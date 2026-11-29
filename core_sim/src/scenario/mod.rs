@@ -732,12 +732,14 @@ pub fn finish_scenario(
     {
         let mut registry = world.resource_mut::<crate::BeliefRegistry>();
         for entry in &setup.tiles {
-            if let Some(amount) = entry.belief {
-                registry.add(
-                    bevy::math::UVec2::new(entry.at[0], entry.at[1]),
-                    crate::BeliefSource::Deaths,
-                    amount,
-                );
+            for (source, amount) in entry.staged_belief() {
+                if let Some(amount) = amount {
+                    registry.add(
+                        bevy::math::UVec2::new(entry.at[0], entry.at[1]),
+                        source,
+                        amount,
+                    );
+                }
             }
         }
     }

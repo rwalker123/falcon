@@ -67,7 +67,8 @@ holding belief has an entry, so an untouched map checkpoints an empty map.
   ignored, which is what keeps every stock monotone and the map sparse. `get(position)` answers the
   TOTAL (`NO_BELIEF`, `0.0`, where nothing has accrued), so every reader of belief is unchanged;
   `sources(position)` answers the three stocks, and `iter()` yields the total. A scenario's staged
-  `belief` is credited to `Deaths` (a standing cemetery).
+  `belief` is credited to `Deaths` (a standing cemetery); its `belief_gatherings` and
+  `belief_monument` keys credit the other two stocks through the same seam.
 - **`credit_deaths(position, deaths, config)`** is the deaths source's one expression,
   `deaths × belief_per_death`, so no call site restates it.
 - **`credit_gathering(position, config)`** is the gatherings source's, `belief_per_gathering`
