@@ -89,3 +89,42 @@ fn an_isolated_band_at_its_ceiling_is_told_once_and_not_again_while_it_stays_cap
     assert!(app.world.resource::<BeatLedger>().has_fired(BEAT_ID));
     assert_eq!(told(&app), 1, "it is told once while the cap holds");
 }
+
+const PLAYTEST: &str = include_str!("../scenarios/growth_stalled_playtest.json");
+/// The play turn on which the checked-in scenario's band first reads capped and the line lands:
+/// two turns after load.
+const PLAYTEST_FIRES_ON_TURN: usize = 2;
+
+/// **The checked-in playtest scenario tells it on turn 2.** Loaded through the library path the
+/// server's `load_scenario` runs: the band opens one turn's births under its ceiling (so the first
+/// sample is not capped and the rising edge exists), and the line lands once births outrun the room.
+#[test]
+fn the_playtest_scenario_tells_it_on_the_second_turn() {
+    let mut app = core_sim::build_test_app();
+    app.world
+        .insert_resource(core_sim::EquipmentConfigHandle::default());
+    let plan = core_sim::scenario::parse_scenario(
+        PLAYTEST,
+        &core_sim::scenario::ScenarioContext::from_world(&app.world),
+    )
+    .unwrap_or_else(|refusals| panic!("refused: {refusals:?}"));
+    core_sim::scenario::build_scenario_world(&mut app, &plan)
+        .unwrap_or_else(|refusals| panic!("refused: {refusals:?}"));
+
+    assert!(
+        !app.world.resource::<BeatLedger>().has_fired(BEAT_ID),
+        "the beat is not told at load"
+    );
+    for turn in 1..=PLAYTEST_FIRES_ON_TURN {
+        assert!(
+            !app.world.resource::<BeatLedger>().has_fired(BEAT_ID),
+            "told before turn {turn}"
+        );
+        run_turn(&mut app);
+    }
+    assert!(
+        app.world.resource::<BeatLedger>().has_fired(BEAT_ID),
+        "told by turn {PLAYTEST_FIRES_ON_TURN}"
+    );
+    assert_eq!(told(&app), 1);
+}
