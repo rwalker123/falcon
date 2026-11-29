@@ -138,23 +138,28 @@ func _build_scout_block() -> VBoxContainer:
 		block.add_child(label)
 	return block
 
-## `{text, short}` — "N scouts ride the tribe's edge" when every member's stretch reaches the range,
-## else the first short stretch named. Members with a stretch of 0 sit inside the others and are ignored.
+## `{text, short}` — "N scouts out, all +T tiles watched" when every member's scouts reach the range, else the
+## first member that falls short named. `scouting_stretch` is a FRACTION (the member's share of the tribe's edge),
+## so it is compared as a float: truncating it to an int read every share below 1 as 0 and counted no scouts.
+## Members with a share of 0 sit inside the others and are ignored.
 func scout_edge_line(tiles: int) -> Dictionary:
 	if tiles <= 0:
 		return {"text": "", "short": false}
-	var riders := 0
+	var scouts := 0
 	for band in members:
 		var row := _scout_row(band)
-		if row.is_empty() or int(row.get(HudTribeVocab.ROW_SCOUTING_STRETCH, 0)) <= 0:
+		if row.is_empty() or float(row.get(HudTribeVocab.ROW_SCOUTING_STRETCH, 0.0)) <= 0.0:
 			continue
-		riders += int(row.get("workers", 0))
+		var workers := int(row.get("workers", 0))
+		scouts += workers
 		var reach := int(row.get(HudTribeVocab.ROW_SCOUTING_REACH, 0))
 		if reach < tiles:
-			return {"text": HudTribeVocab.SCOUT_SHORT_FORMAT % [String(name_of.call(band)), reach, tiles],
-				"short": true}
-	return {"text": HudTribeVocab.SCOUT_EDGE_ONE if riders == 1 else HudTribeVocab.SCOUT_EDGE_FORMAT % riders,
-		"short": false}
+			var band_name := String(name_of.call(band))
+			var text := HudTribeVocab.SCOUT_NONE_FORMAT % band_name if workers <= 0 \
+				else HudTribeVocab.SCOUT_SHORT_FORMAT % [band_name, reach, tiles]
+			return {"text": text, "short": true}
+	return {"text": HudTribeVocab.SCOUT_EDGE_ONE % tiles if scouts == 1 \
+		else HudTribeVocab.SCOUT_EDGE_FORMAT % [scouts, tiles], "short": false}
 
 static func _scout_row(band: Dictionary) -> Dictionary:
 	for row_variant in HudBandLaborState.labor_assignments_of(band):

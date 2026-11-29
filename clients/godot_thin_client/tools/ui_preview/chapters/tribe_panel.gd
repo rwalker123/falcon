@@ -30,6 +30,8 @@ const SALTMARCH := {"name": "Saltmarch", "band_id": 13, "entity": 1103, "x": 46,
 const ASHFELL := {"name": "Ashfell", "band_id": 14, "entity": 1104, "x": 60, "y": 12}
 const ANCHOR := Vector2i(44, 28)
 const SCOUT_RANGE := 2
+## A member's share of the tribe's edge is a fraction on the wire (the live game sends 0.44, 0.61, 0.56).
+const FRACTIONAL_STRETCH := 0.44
 const LEVY_NORMAL := 3
 const PROPOSAL_KEY := "monument@44,28"
 const PROPOSAL_TEXT := "Zeke proposes: raise a monument at (44, 28)"
@@ -64,7 +66,7 @@ func _member(spec: Dictionary, in_tribe: bool, short_stretch: bool) -> Dictionar
 		var copy: Dictionary = (row as Dictionary).duplicate()
 		if String(copy["kind"]) == "scout":
 			copy["for_tribe"] = in_tribe
-			copy["scouting_stretch"] = 1 if in_tribe else 0
+			copy["scouting_stretch"] = FRACTIONAL_STRETCH if in_tribe else 0.0
 			copy["scouting_reach"] = 1 if short_stretch else SCOUT_RANGE
 			copy["scouting_range"] = SCOUT_RANGE
 		else:
@@ -218,7 +220,7 @@ func run(harness) -> void:
 	h._assert_hud("the People bar is one bar with the bands chip (%s)" % zone_text.substr(0, 0),
 		zone_text.contains("3 bands"))
 	h._assert_hud("the scouting line names Greyfen's short stretch",
-		zone_text.contains("Greyfen's stretch sees +1 of +2 tiles"))
+		zone_text.contains("Greyfen's scouts only reach +1 of +2 tiles"))
 	h._assert_hud("the Bands section lists the three members, collapsed, with their sub-lines",
 		_collect_meta(_panel(), HudTribeVocab.BAND_LINE_META).size() == 3
 			and _collect_meta(_panel(), HudTribeVocab.SUB_LINE_META).size() == 3)
@@ -305,8 +307,10 @@ func run(harness) -> void:
 	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
 	h._assert_hud("when every stretch reaches the range the line counts the scouts riding the edge",
-		_labels_text(_panel()).contains("scouts ride the tribe's edge"))
+		_labels_text(_panel()).contains("scouts out, all +2 tiles watched"))
 	h._hud.update_band_alerts(roster)
+
+	_assert_scout_edge_line()
 
 	# ---- DRILL-IN ----------------------------------------------------------------------------------------
 	h._hud.show_unit_selection(roster[1])
@@ -932,3 +936,30 @@ func _assert_same_inset(panel: BandCityPanel, bandpanel, bands: Array, edge: int
 		h._assert_hud("%s: the tribe page's card is as wide as the band page's (%.0f vs %.0f)"
 				% [label, tribe_inset["width"], band_inset["width"]],
 			is_equal_approx(float(tribe_inset["width"]), float(band_inset["width"])))
+
+func _scout_member(band_name: String, workers: int, reach: int, stretch: float) -> Dictionary:
+	return {"name": band_name, "labor_assignments": [{"kind": "scout", "workers": workers,
+		"scouting_range": LIVE_SCOUT_RANGE, "scouting_reach": reach, "scouting_stretch": stretch}]}
+
+func _scout_line(members: Array) -> Dictionary:
+	var page := TribePage.new()
+	page.members = members
+	page.name_of = func(band: Dictionary) -> String: return String(band["name"])
+	return page.scout_edge_line(LIVE_SCOUT_RANGE)
+
+const LIVE_SCOUT_RANGE := 5
+
+## The tribe's scouting line, over fractional stretches as the live game sends them. `scouting_stretch` truncated
+## to an int reads every share below 1 as 0, skips every member and says `0 scouts`.
+func _assert_scout_edge_line() -> void:
+	var covered := _scout_line([_scout_member("Rushford", 3, 5, 0.44), _scout_member("Millstone", 4, 5, 0.61),
+		_scout_member("Duskmere", 0, 5, 0.56)])
+	h._assert_hud("every member reaches the range: the line counts the scouts out, in neutral ink (%s)" % str(covered),
+		covered["text"] == "7 scouts out, all +5 tiles watched" and not bool(covered["short"]))
+	var short := _scout_line([_scout_member("Rushford", 3, 3, 0.44), _scout_member("Millstone", 4, 5, 0.61)])
+	h._assert_hud("a member short of the range with scouts is named, amber (%s)" % str(short),
+		short["text"] == "Rushford's scouts only reach +3 of +5 tiles" and bool(short["short"]))
+	var none := _scout_line([_scout_member("Rushford", 3, 5, 0.44), _scout_member("Millstone", 4, 5, 0.61),
+		_scout_member("Duskmere", 0, 0, 0.56)])
+	h._assert_hud("a member with no scouts is named, amber (%s)" % str(none),
+		none["text"] == "Duskmere has no one free to scout" and bool(none["short"]))

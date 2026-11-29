@@ -37,8 +37,10 @@ Scouting range is read-only there, `+N tiles · set by the tribe`; the stepper l
 
 Two zones, `Tribe` and `Work`. The Tribe zone: the totalled People bar; the Food vital (stock and net summed; turns are
 summed stock over the summed `food_need`, since a tribe has no sim runway); the tribe's one scouting range (stepper
-clamped to `scouting_range_max`) with one line under it, either `N scouts ride the tribe's edge` or the first short
-stretch (`Greyfen's stretch sees +1 of +2 tiles`), members with `scouting_stretch` 0 ignored; the levy ceiling, a
+clamped to `scouting_range_max`) with one line under it, either `N scouts out, all +T tiles watched` or, amber, the
+first member that falls short (`Greyfen's scouts only reach +1 of +2 tiles`, or `Greyfen has no one free to scout` when
+it has no scouts); members with `scouting_stretch` 0 ignored. `scouting_stretch` is a fraction (the member's share of
+the edge), read as a float: an `int()` of it read every share below 1 as 0 and the line counted no scouts; the levy ceiling, a
 four-way option picker. No morale, growth or other per-band vital. The Work zone: a Bands section, then Shared works.
 
 - A band line: a `DisclosureTriangle` fold, the underlined name (drills in), `N jobs · N for the tribe · N idle` (zero
@@ -68,8 +70,7 @@ four-way option picker. No morale, growth or other per-band vital. The Work zone
   stack's minimum width and the scroll's width are within the zone host's width (the check is against the zone host,
   never the card). The same claims are made on the real Rushford / Millstone / Duskmere bands of a playtest export
   (`tools/ui_preview/fixture_rushford_tribe.json`): opened, every order fold opened, the workless members opened, folded
-  again after scrolling to the bottom (no scrollbar, offset 0). The widest content is 308 of the 420px zone. The 2px line
-  at the card's map-facing edge is the dock's seam, drawn the same folded or opened.
+  again after scrolling to the bottom (no scrollbar, offset 0). The widest content is 308 of the 420px zone.
 - An opened line is `_build_tribe_band_rows(band)`: the Work zone's own producers (`_work_section_items`) and row
   builders, so a row cannot differ from the band's own page. Rows open the source's sheet as they do there; the work
   inspector is not mounted on the tribe page.
