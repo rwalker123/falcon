@@ -485,7 +485,12 @@ func _add_row_hover(ctx: DetailFormat.Context, row_key: String, sentence: String
 ## ⛔ **THE FORAGERS ON ONE HEX, summed across every player band, PENDING-AWARE** -- the forage twin of
 ## `_cutters_on_working`, for its reason: the row states the hex's staffing whichever band is picked, and
 ## the card is where the player lands back after the sheet closes.
-func _crew_on_forage(x: int, y: int) -> int:
+func _crew_on_forage(tile_info: Dictionary) -> int:
+    return HudWorkVocab.site_crew(_forage_hands(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))),
+        _forage_builders(tile_info))
+
+## The foragers alone, pending-aware — the `harvesting` half of the site's split.
+func _forage_hands(x: int, y: int) -> int:
     if _band_labor == null or x < 0 or y < 0:
         return 0
     var bands: Array = _band_labor.player_bands() if not _band_labor.player_bands().is_empty() \
@@ -495,6 +500,11 @@ func _crew_on_forage(x: int, y: int) -> int:
         if band_variant is Dictionary and not (band_variant as Dictionary).is_empty():
             total += _band_labor.effective_forage_workers(band_variant as Dictionary, x, y)
     return total
+
+## The site's builders (the patch's, counted once) — the other half of `HudWorkVocab.site_crew`, read off
+## the tile's own patch fields exactly as the compose sheet reads them.
+func _forage_builders(tile_info: Dictionary) -> int:
+    return SourceForecast.build_crew_staffed(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 
 ## **THE TILE-SOURCED BRANCHES' ROWS** (belief's monument, food stores' pit, ...). Nothing names a branch:
 ## each offered branch (`DrawerComposeController.tile_branch_models`) is stated by the row the catalog
@@ -532,6 +542,7 @@ func _append_tile_row(lines: Array[String], ctx: DetailFormat.Context, base_line
                 ctx.door_metas[lines.size()] = HudDisclosureVocab.door_meta(
                     HudDisclosureVocab.DOOR_KIND_TILE, String(model["branch"]))
                 ctx.door_crews[lines.size()] = {"crew": int(model["crew"]), "warn": false}
+                _add_row_hover(ctx, String(model["row_key"]), String(model.get("crew_words", "")))
             else:
                 var refusal: Dictionary = model["refusal"]
                 _add_row_hover(ctx, String(model["row_key"]), HudTileVocab.refusal_hover(refusal))
@@ -706,8 +717,17 @@ func _tile_terrain_lines(tile_info: Dictionary,
             if ctx != null and working_door:
                 ctx.door_metas[lines.size()] = HudDisclosureVocab.door_meta(
                     HudDisclosureVocab.DOOR_KIND_DEPOSIT, _drawercompose.deposit_subject_key(working))
+                var cutters := _cutters_on_working(working)
+                var cutting_builders := SourceForecast.build_crew_staffed(working,
+                    SourceForecast.BARE_SOURCE_PREFIX)
                 ctx.door_crews[lines.size()] = HudDepositVocab.crew_mark(working,
-                    _cutters_on_working(working), bool(working_facts.get("warn", false)))
+                    cutters if cutters == HudDepositVocab.CUTTERS_UNSTATED \
+                        else HudWorkVocab.site_crew(cutters, cutting_builders),
+                    bool(working_facts.get("warn", false)))
+                # The split rides the row's hover, on the same helper the sheet and the Work row use.
+                _add_row_hover(ctx, HudDepositVocab.material_label(working), HudWorkVocab.site_crew_words(
+                    maxi(cutters, 0), cutting_builders,
+                    HudDepositVocab.crew_noun(HudDepositVocab.branch_of(working))))
             var working_lines := HudDepositVocab.deposit_lines(working, deposit_ladder, ctx)
             lines.append_array(working_lines)
             if not working_lines.is_empty():
@@ -795,10 +815,15 @@ func _tile_terrain_lines(tile_info: Dictionary,
             ctx.door_metas[lines.size()] = HudDisclosureVocab.door_meta(
                 HudDisclosureVocab.DOOR_KIND_FORAGE, _drawercompose.forage_subject_key(tile_info))
             ctx.door_crews[lines.size()] = {
-                "crew": _crew_on_forage(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))),
+                "crew": _crew_on_forage(tile_info),
                 "warn": bool(forage_facts.get("warn", false))}
         lines.append_array(_forage_stock_lines(tile_info, true))
         _add_row_hover(ctx, HudFloraVocab.FORAGING_KEY, String(forage_facts.get("hover", "")))
+        if forage_door:
+            _add_row_hover(ctx, HudFloraVocab.FORAGING_KEY, HudWorkVocab.site_crew_words(
+                _forage_hands(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))),
+                _forage_builders(tile_info),
+                HudFormat.plant_crew_label(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)))
         # …AND WHAT THAT STOCK IS MADE OF — one indented row per realized plant, always visible and
         # never behind a disclosure, each led by an icon for what the plant is FOR (staple / cash /
         # fodder) and closing with the biomass its share amounts to. The indent is what says these

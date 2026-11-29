@@ -13,6 +13,12 @@ paths:
 
 # The selection card — ONE card, ONE list, ONE drawer
 
+## The land row and the Foraging row count everyone on the site
+
+The land row's count and the Foraging door's crew are `HudWorkVocab.site_crew` — the hex's foragers plus the
+site's builders (`patch_builders_staffed`), the figure the Work row and the sheet print — and their hovers
+carry `site_crew_words` (`1 harvesting · 4 building`). See `labor-ui.md` → "ONE CREW FIGURE FOR A SITE".
+
 ## Key scripts
 
 | Script | Purpose |

@@ -41,8 +41,8 @@ top of the sections list and partitions the rows through `BandOrdersController.s
   Moonhollow` / `The elders of Moonhollow`; it does nothing on click) left of the dim `ORRIN'S ORDERS` title. With no
   art on disk (`LeaderPortrait.has_art()`) the title stands alone; the title clips, so the header never widens the
   group. Then one line per order in a FIXED order -- Food, Fodder, then
-  the materials in wire order (`HudOrdersVocab.shown_orders` ranks them, so the sheets agree; fodder is
-  skipped while `has_consumers` is false) -- each with a ▸/▾ caret, icon, name (opens the order's
+  the materials in wire order (`HudOrdersVocab.shown_orders` ranks them, so the sheets agree; every
+  order the wire holds is shown, fodder included with or without `has_consumers`, because chief rows are filed under it by kind) -- each with a ▸/▾ caret, icon, name (opens the order's
   sheet), `· 12 turns · keep 20 turns` or `· 12.4 on hand · keep 30`, the state, the order's Priority
   chip, the crew number over a three-way bar (keeps up / refills / short, tooltip carries the numbers).
   **Every order is FOLDED by default**: collapsed shows that line alone. The open state is

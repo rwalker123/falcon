@@ -2042,8 +2042,12 @@ func _mount_work_strip(parent: VBoxContainer, band: Dictionary, kind: String, x:
     var block := VBoxContainer.new()
     block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     block.add_theme_constant_override("separation", HudComposeVocab.CREW_ROW_LABEL_SEPARATION)
-    var row_label := HudWidgets.alloc_section_label(crew_label)
-    row_label.set_meta(HudWidgets.CREW_ROW_LABEL_META, true)
+    # THE LABEL IS `Crew`, NOT THE NOUN: the number under it counts everyone on the site (`site_crew`),
+    # and the noun now rides the words line beneath, which splits that number by what people are doing.
+    var row_label := HudWidgets.alloc_section_label(HudWorkVocab.SITE_CREW_LABEL)
+    # The meta's VALUE is the crew noun the sheet resolved (`Harvesters`), so a reader can still ask which
+    # noun the sheet is about while the face says `Crew`.
+    row_label.set_meta(HudWidgets.CREW_ROW_LABEL_META, crew_label)
     HudWidgets.set_label_tooltip(row_label, label_tooltip)
     block.add_child(row_label)
     var model := WorkStrip.model_from_row(row)
@@ -2057,6 +2061,12 @@ func _mount_work_strip(parent: VBoxContainer, band: Dictionary, kind: String, x:
     # standing one on a worked source), stamped for the harness: the strip itself draws the committed crew.
     strip.set_meta(HudComposeVocab.SHEET_CREW_NUMBER_META, priced_crew)
     block.add_child(strip)
+    var crew_words := HudWorkVocab.site_crew_words(int(row.get("workers", 0)),
+        int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0)), crew_label)
+    if crew_words != "":
+        var words_line := HudWidgets.build_wrapping_status_part(crew_words, HudStyle.INK_DIM)
+        words_line.set_meta(HudWorkVocab.SITE_CREW_WORDS_META, crew_words)
+        block.add_child(words_line)
     var hands_line := WorkStrip.build_hands_line(model)
     if hands_line != null:
         block.add_child(hands_line)
@@ -5175,6 +5185,7 @@ func tile_branch_models(tile_info: Dictionary) -> Array[Dictionary]:
     for branch in HudTileVocab.branches(ladder):
         var crew := _band_labor.tile_crew_total(x, y, branch)
         var improvement := _band_labor.tile_improvement_at(x, y, branch)
+        var builders := SourceForecast.build_crew_staffed(improvement, SourceForecast.BARE_SOURCE_PREFIX)
         var holds := _band_labor.tile_rows_held(x, y, branch) > HudTileVocab.CREW_NONE \
             or not improvement.is_empty()
         if not HudTileVocab.is_offered(ladder, branch, knowledge, holds):
@@ -5186,7 +5197,9 @@ func tile_branch_models(tile_info: Dictionary) -> Array[Dictionary]:
             "branch": branch,
             "row_key": HudTileVocab.readout_row_key(entry, _topbar.ladder_branches()),
             "rung_name": HudTileVocab.standing_rung_name(ladder, branch, improvement, x, y),
-            "crew": crew,
+            # EVERYONE ON THE IMPROVEMENT: the hands on its row plus the builders the sim staffed on its build.
+            "crew": HudWorkVocab.site_crew(crew, builders),
+            "crew_words": HudWorkVocab.site_crew_words(crew, builders, HudWorkVocab.TILE_CREW_NOUN),
             "refusal": HudTileVocab.site_refusal(entry, tile_info),
             "door": _tile_compose_available(tile_info, branch),
         })

@@ -4594,7 +4594,8 @@ func _work_row_posted_party_lines(model: Dictionary) -> Array[String]:
     var target := HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_HERD \
         if String(model.get("kind", "")) == SourceForecast.LABOR_KIND_HUNT \
         else HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_PATCH
-    return HudWorkVocab.party_block_lines(party, _work_row_crew_noun(model).to_lower(), target)
+    return HudWorkVocab.party_block_lines(party, _work_row_crew_noun(model).to_lower(), target,
+        int(model.get(WorkStrip.ROW_BUILDERS_KEY, 0)))
 
 func _work_row_stripe_color(model: Dictionary) -> Color:
     if bool(model.get("warn", false)) or String(model.get("note", "")) != "":

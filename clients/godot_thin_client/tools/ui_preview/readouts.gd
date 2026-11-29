@@ -193,8 +193,10 @@ static func teaching_line(root: Node) -> String:
 	return (node as Label).text if node is Label else ""
 
 static func crew_row_label(root: Node) -> String:
+	# The face reads `Crew`; the meta's value is the crew NOUN the sheet resolved, which is what these
+	# readers are about.
 	var node := Q.find_meta_node(root, HudWidgets.CREW_ROW_LABEL_META)
-	return (node as Label).text if node is Label else ""
+	return String(node.get_meta(HudWidgets.CREW_ROW_LABEL_META)).to_upper() if node is Label else ""
 
 ## **THE KEEPING-ROW READERS ARE RETIRED** (`docs/plan_standing_upkeep.md` §2.5).
 ## `has_crew_row_maintain` / `crew_row_maintain_note` / `maintain_verdict_text` read a stepper and a

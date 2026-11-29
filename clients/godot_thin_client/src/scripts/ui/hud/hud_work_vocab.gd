@@ -1242,7 +1242,7 @@ const WORK_ROW_ACCOUNTS_META := &"work_row_accounts"
 ##
 ## **THE WALK IS ONE WAY AND MEASURED FROM THE APRON** (`walkTiles`), hyphenated as a noun phrase
 ## because it is a property of the posting rather than a trip being taken.
-const WORK_ROW_PARTY_CREW_FORMAT := "%d %s · at (%d, %d) · %d-tile walk"
+const WORK_ROW_PARTY_CREW_FORMAT := "%s · at (%d, %d) · %d-tile walk"
 
 ## …and the hunters ON THE ROAD, appended only when somebody is: out with a pack or walking back.
 ## **IT IS THIS TURN'S LIVE COUNT AND IT MOVES** (`0, 1, 1, 0, 2…`) — the caravan sends one hunter
@@ -1492,12 +1492,14 @@ static func need_from_line(idle_mustered: int, sources: Array) -> String:
 ## `0` as *there is nothing to say*, and a line drawn at `0` would be a promise about something that
 ## is not happening.
 static func party_block_lines(party: Dictionary, crew_noun: String,
-        walk_target: String) -> Array[String]:
+        walk_target: String, builders: int = 0) -> Array[String]:
     if not SourceForecast.party_is_posted(party):
         return []
     var lines: Array[String] = []
+    # The crew clause is the site's ONE split (`site_crew_words`): the posted hands by the row's verb,
+    # then the site's builders, so it adds up to the number the row's strip prints.
     var crew := WORK_ROW_PARTY_CREW_FORMAT % [
-        int(party[SourceForecast.ASSIGNMENT_PARTY_WORKERS_KEY]), crew_noun,
+        site_crew_words(int(party[SourceForecast.ASSIGNMENT_PARTY_WORKERS_KEY]), builders, crew_noun),
         int(party[SourceForecast.ASSIGNMENT_PARTY_X_KEY]),
         int(party[SourceForecast.ASSIGNMENT_PARTY_Y_KEY]),
         int(party[SourceForecast.ASSIGNMENT_WALK_TILES_KEY])]
@@ -3467,6 +3469,36 @@ const CREW_BAR_HOLD_FORMAT := " — %d hold it at the floor"
 const CREW_BAR_DRAW_FORMAT := ", %d more draw it down to it"
 ## The kit's name when the row's table of equipment names no item.
 const CREW_BAR_GEAR_FALLBACK := "gear"
+
+## ---- ONE CREW FIGURE FOR A SITE, AND THE WORDS THAT SPLIT IT ----------------------------------------
+## Everyone the band has on a site is the row's `workers` PLUS the site's `builders_staffed` (the build
+## crew joins the site's crew). The work row's number, the compose sheet's number, the tile card's count
+## and the map hex's badge all print `site_crew`, and every sentence that splits it goes through
+## `site_crew_words`, so no surface can state the workers alone beside a number that includes the builders.
+const SITE_CREW_LABEL := "Crew"
+const SITE_CREW_WORKING_FORMAT := "%d %s"
+## The verb a crew noun's people are doing, keyed by the lower-cased noun the row resolves; a noun with
+## no verb here (`workers`) is said as itself.
+const SITE_CREW_VERBS := {
+    "harvesters": "harvesting", "hunters": "hunting", "herders": "herding",
+    "foresters": "cutting", "diggers": "digging",
+}
+const SITE_CREW_VERB_FALLBACK := "working"
+const SITE_CREW_WORDS_META := &"site_crew_words"
+
+static func site_crew(workers: int, builders: int) -> int:
+    return maxi(workers, 0) + maxi(builders, 0)
+
+## `1 harvesting · 4 building`; a part that is 0 is omitted and a site with nobody on it says `""`.
+static func site_crew_words(workers: int, builders: int, crew_noun: String) -> String:
+    var parts: Array[String] = []
+    if workers > 0:
+        var noun := crew_noun.strip_edges().to_lower()
+        parts.append(SITE_CREW_WORKING_FORMAT % [workers,
+            SITE_CREW_VERBS.get(noun, noun if noun != "" else SITE_CREW_VERB_FALLBACK)])
+    if builders > 0:
+        parts.append(CREW_BAR_BUILDERS_FORMAT % builders)
+    return CREW_BAR_CLAUSE_SEPARATOR.join(PackedStringArray(parts))
 
 ## **THE BAR'S SENTENCE** — `3 keep it up · 2 with baskets · 1 bare-handed — 2 hold it at the floor,
 ## 1 more draw it down to it`. A zero clause is dropped; an empty crew is `CREW_BAR_NOBODY`. The hold

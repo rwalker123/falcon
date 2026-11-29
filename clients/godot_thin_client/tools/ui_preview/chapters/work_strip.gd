@@ -11,11 +11,18 @@ extends RefCounted
 ## The checkpoints this chapter owes the walk -- assertions made plus frames saved, as a FLOOR.
 const EXPECTED_CHECKPOINTS := 19
 
+## ONE CREW FIGURE FOR A SITE: one harvester on a patch whose sow has four builders on it reads 5 on the
+## sheet, the tile card's land row and the Work row, split `1 harvesting · 4 building`.
+const SITE_CREW_HANDS := 1
+const SITE_CREW_BUILDERS := 4
+const SITE_CREW_WORDS := "1 harvesting · 4 building"
+
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
+const Readout := preload("res://tools/ui_preview/readouts.gd")
 
 ## The builders the sim staffed on the worked patch's build, and the most that build could take.
 const SITE_BUILDERS := 2
@@ -40,6 +47,8 @@ func run(harness) -> void:
 	await _hunt_sheet_strip()
 	await _worked_sheet_strip()
 	await _hands_to_bench_strip()
+	await _site_crew_states()
+	_herd_site_crew_claims()
 	h._hud._rungcard.dismiss()
 	h._hud._drawercompose.close_compose_sheet()
 	h._hud._compose.reset_forage_source()
@@ -148,6 +157,62 @@ func _hands_to_bench_strip() -> void:
 	await h._settle()
 	h._assert_hud("an empty sentence draws no label (no layout gap)",
 		_find_meta(h._hud._drawercompose._compose_sheet, HudWorkVocab.WORK_STRIP_HANDS_META) == null)
+
+## The sheet's `Crew` label and words, and the tile card's land row, for ONE harvester + FOUR builders.
+func _site_crew_states() -> void:
+	var band := BandFx.cultivating_forage_band_fixture()
+	var row: Dictionary = band["labor_assignments"][0]
+	row["workers"] = SITE_CREW_HANDS
+	row["keepers_staffed"] = SITE_CREW_HANDS
+	row["kitted_staffed"] = 0
+	row["bare_staffed"] = 0
+	h._hud._band_labor._player_band = band
+	h._hud._band_labor._player_bands = [band]
+	var tile := BaseFx.food_tile_fixture()
+	tile["patch_builders_cap"] = SITE_BUILDERS_CAP
+	h._hud._compose.reset_forage_source()
+	BandFx.staff_builders(h._hud._band_labor, SITE_CREW_BUILDERS)
+	h._show_tile(tile)
+	h._compose_forage(tile)
+	await h._settle()
+	var sheet = h._hud._drawercompose._compose_sheet
+	await h._save("work_strip_site_crew_sheet")
+	var label := _find_meta(sheet, HudWidgets.CREW_ROW_LABEL_META)
+	h._assert_hud("the sheet's crew label reads `Crew`, not the noun (got `%s`)" % [
+			(label as Label).text if label is Label else "<none>"],
+		label is Label and (label as Label).text.to_lower() == HudWorkVocab.SITE_CREW_LABEL.to_lower())
+	h._assert_hud("…while the meta still names the noun the sheet resolved (got `%s`)" % Readout.crew_row_label(sheet),
+		Readout.crew_row_label(sheet) == HudComposeVocab.HARVEST_CREW_LABEL.to_upper())
+	var words := _find_meta(sheet, HudWorkVocab.SITE_CREW_WORDS_META)
+	h._assert_hud("…with the split in words beside the number (got `%s`)" % [
+			(words as Label).text if words is Label else "<none>"],
+		words is Label and (words as Label).text == SITE_CREW_WORDS)
+	h._assert_hud("…and the strip's number is everyone on the site (want %d, got %s)"
+			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, str(ForageFx.strip_model(sheet).get(WorkStrip.M_CREW))],
+		int(ForageFx.strip_model(sheet).get(WorkStrip.M_CREW, -1)) == SITE_CREW_HANDS + SITE_CREW_BUILDERS)
+	h._hud._drawercompose.close_compose_sheet()
+	h._show_tile(tile)
+	await h._settle()
+	await h._save("work_strip_site_crew_tile_card")
+	var land_row := h._hud.subject_list.get_child(0) as Button if h._hud.subject_list != null \
+		and h._hud.subject_list.get_child_count() > 0 else null
+	tile = ForageFx.floorify(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
+	var meta: String = h._hud._selectioncard._land_row_meta(tile)
+	h._assert_hud("the tile card's land row counts everyone on the site (want %d, got `%s`)"
+			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, meta],
+		meta == str(SITE_CREW_HANDS + SITE_CREW_BUILDERS))
+	h._assert_hud("…and its hover is the split (got `%s`)" % [land_row.tooltip_text if land_row != null else "<none>"],
+		land_row != null and land_row.tooltip_text == SITE_CREW_WORDS)
+
+## A herd's roster row counts the hunters PLUS the builders on its pen/taming, and says the split on hover.
+func _herd_site_crew_claims() -> void:
+	var herd := {"id": "site_crew_herd", "huntable": true, "builders_staffed": SITE_CREW_BUILDERS}
+	var card = h._hud._selectioncard
+	h._assert_hud("a herd row with no hunters and %d builders counts the builders (got `%s`)"
+			% [SITE_CREW_BUILDERS, card._herd_row_meta(herd)],
+		card._herd_row_meta(herd) == str(SITE_CREW_BUILDERS))
+	h._assert_hud("...and its hover says so (got `%s`)" % card._herd_site_words(herd),
+		card._herd_site_words(herd) == "%d building" % SITE_CREW_BUILDERS)
 
 ## The ladder chip's press target on a sheet's strip, or `null`.
 func _ladder_button(sheet: Node) -> Button:

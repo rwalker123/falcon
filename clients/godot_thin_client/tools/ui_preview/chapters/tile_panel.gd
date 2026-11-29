@@ -12,6 +12,7 @@ const EXPECTED_CHECKPOINTS := 126
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
+const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 ## `Main`, for its HUD-yield RULE alone (`band_dock_overlays_hud`, `static` so no node is needed) — the
@@ -1348,9 +1349,14 @@ func run(harness) -> void:
 	h._hud._band_labor._player_band = _standing_forage_band_fixture()
 	h._hud._compose.reset_forage_source()
 	h._hud._compose.set_forage_band(-1)
+	# The crew figure is workers PLUS the site's builders (`HudWorkVocab.site_crew`); this frame states the
+	# standing crew alone, so no earlier chapter's dialled builders may ride on the patch.
+	var prior_builders: int = CrewFx.staffed
+	BandFx.without_builders(_standing_forage_band_fixture())
 	h._show_tile(BaseFx.food_tile_fixture())
 	await h._settle()
 	await h._save("tile_panel_standing")
+	CrewFx.staffed = prior_builders
 	# The standing summary's facts now live on the Foraging ROW: the crew (and the over-take's `⚠`) as a
 	# clause, every line of the summary on the row's hover -- crew count, rate, the overstaff note.
 	var standing_text := String(h._hud.tile_detail.text)
