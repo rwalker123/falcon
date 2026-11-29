@@ -454,7 +454,7 @@ pub fn parse_scenario(
     }
     bands::check(&file.factions, ctx, &mut refusals);
     bench::check(&file.factions, ctx, &mut refusals);
-    tribes::check(&file.factions, &mut refusals);
+    tribes::check(&file.factions, ctx, &mut refusals);
     rungs::check(&file.factions, &file.herds, ctx, &mut refusals);
     labor::check(&file.factions, &file.herds, &file.world, ctx, &mut refusals);
     pens::check(&file.factions, &file.herds, &mut refusals);
