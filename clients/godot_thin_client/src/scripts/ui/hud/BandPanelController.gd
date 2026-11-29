@@ -9302,11 +9302,13 @@ func render_tribe(tribe_id: int) -> void:
     })
     var first: Dictionary = members[0]
     var anchor := TribeRoster.gathering_place(members)
-    var subtitle := HudTribeVocab.SUBTITLE_NO_ANCHOR_FORMAT % members.size() if anchor.x < 0 \
-        else HudTribeVocab.SUBTITLE_FORMAT % [members.size(), anchor.x, anchor.y]
+    # The member count rides the stage slot and the gathering place the position slot, exactly as a band's stage
+    # word and coordinates do: the position slot trims with an ellipsis, so a long subtitle cannot widen the card.
+    var subtitle := HudTribeVocab.SUBTITLE_FORMAT % members.size()
+    var anchor_line := "" if anchor.x < 0 else HudTribeVocab.ANCHOR_FORMAT % [anchor.x, anchor.y]
     _panel.set_header(String(first.get(HudTribeVocab.KEY_STAGE_ID, "")),
         String(first.get(HudTribeVocab.KEY_STAGE_ICON, HudFormat.FACTION_PAGE_GLYPH)),
-        HudTribeVocab.TITLE_FORMAT % page.tribe_name, subtitle, "")
+        HudTribeVocab.TITLE_FORMAT % page.tribe_name, subtitle, anchor_line)
     _panel.set_cycler(_cycler_index(), _cycler_count())
     _push_breadcrumb({})
     _panel.set_subject_jumpable(false)

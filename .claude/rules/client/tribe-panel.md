@@ -52,20 +52,24 @@ four-way option picker. No morale, growth or other per-band vital. The Work zone
 - **Both zones' scrolls fill their zone host and declare no height** (`_build_tribe_zone_scroll`): a measured minimum
   goes stale while the header settles and pushes the list's bottom past the panel. Asserted on the left, right and bottom
   docks with every member opened.
-- **Nothing in the Work zone may ask for more width than the zone.** The zone's scroll has horizontal scrolling off, so
-  it reports its content's minimum width as its own; content wider than the zone makes the scroll wider than its zone
-  host, and the host clips, so the right edge (the scrollbar and each row's right-hand controls) is cut off while the
-  card itself keeps its width. The page adds `BAND_ROWS_INDENT` and the scrollbar to whatever a member's rows ask for,
-  so a row that fits the member's own panel can still overflow here. A band line's name is a button that shrinks to its
+- **Both tribe zones keep the band page's inset, and nothing in the Work zone may ask for more width than the zone.**
+  The inset is the card's: the zone host sits 12px inside each edge of a card that is exactly the strip the dock
+  reserves (440 on a vertical dock). The tribe page once drew a 444px card, so its content ran flush against the dock
+  seam on both tabs: the header's second line was one unclipped label (`Tribe · 3 bands · gathering place (13, 11)`,
+  191px) and set the header row's minimum at 420, the card's at 420 + its chrome. The member count now rides the stage
+  slot and the gathering place the position slot (`ANCHOR_FORMAT`), the slot that trims with an ellipsis and carries
+  its whole text on a tooltip, as a band's coordinates do. The Work zone's scroll has horizontal scrolling off, so it
+  reports its content's minimum width as its own; content wider than the zone makes the scroll wider than its zone host
+  and the host clips the right edge, while the card keeps its width. A band line's name is a button that shrinks to its
   text, so an unclipped sim-minted name was such a width: `TribePage.clipped_name` cuts it at `BAND_NAME_MAX_CHARS` with
-  an ellipsis and the full name stays on the button's tooltip. Asserted in `tribe_panel` on the left, right and bottom
-  docks with every member opened, a chief's food and fodder orders opened, a long herd name and a name longer than the
-  dock: the stack's combined minimum width and the scroll's width are both within the zone host's width. The check is
-  against the zone host, never the card, whose width does not move when this goes wrong. The same claims are made on the
-  real Rushford / Millstone / Duskmere bands of a playtest export (`tools/ui_preview/fixture_rushford_tribe.json`, three
-  populations with their herds and patches, trimmed with jq): opened, with the chief's every order fold opened, the two
-  workless members opened, and folded again after scrolling to the bottom (no scrollbar, offset 0). All of them fit: the
-  widest content is 308 of the 420px zone.
+  an ellipsis and the full name stays on the button's tooltip. Asserted in `tribe_panel`: on the left and right docks the
+  tribe page's zone host has the band page's left and right inset and its card the band page's width (`_assert_same_inset`,
+  both tabs); with every member opened, a chief's orders opened, a long herd name and a name longer than the dock, the
+  stack's minimum width and the scroll's width are within the zone host's width (the check is against the zone host,
+  never the card). The same claims are made on the real Rushford / Millstone / Duskmere bands of a playtest export
+  (`tools/ui_preview/fixture_rushford_tribe.json`): opened, every order fold opened, the workless members opened, folded
+  again after scrolling to the bottom (no scrollbar, offset 0). The widest content is 308 of the 420px zone. The 2px line
+  at the card's map-facing edge is the dock's seam, drawn the same folded or opened.
 - An opened line is `_build_tribe_band_rows(band)`: the Work zone's own producers (`_work_section_items`) and row
   builders, so a row cannot differ from the band's own page. Rows open the source's sheet as they do there; the work
   inspector is not mounted on the tribe page.

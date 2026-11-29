@@ -206,8 +206,9 @@ func run(harness) -> void:
 	h._assert_hud("the tribe page's title is the tribe's name (%s)" % _panel()._name_label.text,
 		_panel()._name_label.text == TRIBE_NAME)
 	var subtitle := "Tribe · 3 bands · gathering place (%d, %d)" % [ANCHOR.x, ANCHOR.y]
-	h._assert_hud("…and its subtitle states the bands and the gathering place (%s)" % _panel()._stage_label.text,
-		_panel()._stage_label.text == subtitle)
+	var drawn_subtitle: String = "%s · %s" % [_panel()._stage_label.text, _panel()._position_label.text]
+	h._assert_hud("…and its subtitle states the bands and the gathering place (%s)" % drawn_subtitle,
+		drawn_subtitle == subtitle)
 	h._assert_hud("a band's own breadcrumb is hidden on the tribe page", not _panel()._breadcrumb_row.visible)
 	var band_zone := _collect_meta(_panel(), HudTribeVocab.TRIBE_PAGE_META)
 	h._assert_hud("the tribe page's band zone is built", not band_zone.is_empty())
@@ -865,6 +866,11 @@ func _rushford_walk(panel: BandCityPanel, bandpanel, roster: Array) -> void:
 		float(idle_open["stack"]) <= float(idle_open["zone"]) + 0.5
 			and float(idle_open["scroll"]) <= float(idle_open["zone"]) + 0.5)
 	bandpanel._tribe_open_folds["%d:%d" % [RUSHFORD_TRIBE_ID, int(bands[0]["band_id"])]] = true
+	# The vertical docks only: a horizontal dock card is built from the zones the subject declares (a band three, the
+	# tribe two), so its width and columns legitimately differ between the pages.
+	for edge in [SIDE_LEFT, SIDE_RIGHT]:
+		await _assert_same_inset(panel, bandpanel, bands, edge)
+	panel.set_dock(SIDE_LEFT)
 	var tall_scroll := panel.find_child(HudTribeVocab.WORK_SCROLL_NAME, true, false) as ScrollContainer
 	tall_scroll.scroll_vertical = 100000
 	await h._settle()
@@ -882,3 +888,47 @@ func _rushford_walk(panel: BandCityPanel, bandpanel, roster: Array) -> void:
 			% [closed["stack"], closed["scroll"], closed["zone"]],
 		float(closed["stack"]) <= float(closed["zone"]) + 0.5 and float(closed["scroll"]) <= float(closed["zone"]) + 0.5)
 	h._hud.update_band_alerts(roster)
+
+
+## What the card keeps between its edges and the zone host, and how wide the card is, for the page on screen.
+func _inset_of(panel: BandCityPanel, host_name: String) -> Dictionary:
+	var host := panel.find_child(host_name, true, false) as Control
+	var card := panel.card_rect()
+	if host == null:
+		return {}
+	var rect := host.get_global_rect()
+	return {"left": rect.position.x - card.position.x, "right": card.end.x - rect.end.x,
+		"top": rect.position.y - card.position.y, "bottom": card.end.y - rect.end.y, "width": card.size.x}
+
+## The tribe page keeps the same inset between its zone and the card's edges as a band's own page, on this dock, and
+## its card is no wider than the strip the dock reserves. A card wider than its strip puts the content flush against
+## (or past) the dock seam, which a "within the zone" check cannot see.
+func _assert_same_inset(panel: BandCityPanel, bandpanel, bands: Array, edge: int) -> void:
+	panel.set_dock(edge)
+	for tab in [BandCityPanel.ZONE_BAND, BandCityPanel.ZONE_WORK]:
+		panel.set_active_tab(tab)
+		var host_name := "NarrowZoneHost"
+		bandpanel.render_band(bands[0])
+		await h._settle()
+		await h._settle()
+		var band_inset := _inset_of(panel, host_name)
+		if edge == SIDE_LEFT:
+			await h._save("inset_band_page_%s" % String(tab))
+		bandpanel.render_tribe(RUSHFORD_TRIBE_ID)
+		await h._settle()
+		await h._settle()
+		var tribe_inset := _inset_of(panel, host_name)
+		if edge == SIDE_LEFT:
+			await h._save("inset_tribe_page_%s" % String(tab))
+		var label := "dock %d, %s tab" % [edge, String(tab)]
+		h._assert_hud("%s: both pages found their zone host (%s / %s)" % [label, str(band_inset), str(tribe_inset)],
+			not band_inset.is_empty() and not tribe_inset.is_empty())
+		if band_inset.is_empty() or tribe_inset.is_empty():
+			continue
+		h._assert_hud("%s: the tribe page keeps the band page's right and left inset (right %.1f vs %.1f, left %.1f vs %.1f)"
+				% [label, tribe_inset["right"], band_inset["right"], tribe_inset["left"], band_inset["left"]],
+			is_equal_approx(float(tribe_inset["right"]), float(band_inset["right"]))
+				and is_equal_approx(float(tribe_inset["left"]), float(band_inset["left"])))
+		h._assert_hud("%s: the tribe page's card is as wide as the band page's (%.0f vs %.0f)"
+				% [label, tribe_inset["width"], band_inset["width"]],
+			is_equal_approx(float(tribe_inset["width"]), float(band_inset["width"])))
