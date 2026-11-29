@@ -133,33 +133,59 @@ func _build_scout_block() -> VBoxContainer:
 	if line.text != "":
 		var label := HudWidgets.alloc_hint_label(line.text)
 		label.set_meta(HudTribeVocab.SCOUT_LINE_META, line.text)
+		if String(line.tooltip) != "":
+			HudWidgets.set_label_tooltip(label, String(line.tooltip))
 		if line.short:
 			label.add_theme_color_override("font_color", HudStyle.WARN)
 		block.add_child(label)
 	return block
 
-## `{text, short}` — "N scouts out, all +T tiles watched" when every member's scouts reach the range, else the
-## first member that falls short named. `scouting_stretch` is a FRACTION (the member's share of the tribe's edge),
-## so it is compared as a float: truncating it to an int read every share below 1 as 0 and counted no scouts.
-## Members with a share of 0 sit inside the others and are ignored.
+## `{text, short, tooltip}`: "N scouts out, all +T tiles watched" when every member's side is watched (the tooltip
+## names who is covering whose side, when anyone is), else the first member whose side is still short:
+## "Not enough scouts: X's side sees only +R of +T tiles", or "... X's side is unwatched" at reach 0.
+## `scouting_stretch` is a FRACTION (the member's share of the tribe's edge), so it is compared as a float: truncating
+## it to an int read every share below 1 as 0. A member with a share of 0 has no side and is ignored. A row's
+## `workers` already counts the heads it lent to others, and `scouting_reach` the heads lent to it, so the total is
+## the sum of `workers` and nothing is added to it.
 func scout_edge_line(tiles: int) -> Dictionary:
 	if tiles <= 0:
-		return {"text": "", "short": false}
+		return {"text": "", "short": false, "tooltip": ""}
 	var scouts := 0
+	var short_name := ""
+	var short_reach := 0
+	var lenders: Array[String] = []
+	var borrowers: Array[String] = []
 	for band in members:
 		var row := _scout_row(band)
 		if row.is_empty() or float(row.get(HudTribeVocab.ROW_SCOUTING_STRETCH, 0.0)) <= 0.0:
 			continue
-		var workers := int(row.get("workers", 0))
-		scouts += workers
+		scouts += int(row.get("workers", 0))
+		var band_name := String(name_of.call(band))
 		var reach := int(row.get(HudTribeVocab.ROW_SCOUTING_REACH, 0))
-		if reach < tiles:
-			var band_name := String(name_of.call(band))
-			var text := HudTribeVocab.SCOUT_NONE_FORMAT % band_name if workers <= 0 \
-				else HudTribeVocab.SCOUT_SHORT_FORMAT % [band_name, reach, tiles]
-			return {"text": text, "short": true}
+		if reach < tiles and short_name == "":
+			short_name = band_name
+			short_reach = reach
+		if int(row.get(HudTribeVocab.ROW_SCOUTS_LENT, 0)) > 0:
+			lenders.append(band_name)
+		if int(row.get(HudTribeVocab.ROW_SCOUTS_BORROWED, 0)) > 0:
+			borrowers.append(band_name)
+	if short_name != "":
+		var text := HudTribeVocab.SCOUT_UNWATCHED_FORMAT % short_name if short_reach <= 0 \
+			else HudTribeVocab.SCOUT_PARTIAL_FORMAT % [short_name, short_reach, tiles]
+		return {"text": text, "short": true, "tooltip": ""}
+	var tooltip := ""
+	if not lenders.is_empty() and not borrowers.is_empty():
+		tooltip = (HudTribeVocab.SCOUT_COVER_FORMAT if lenders.size() == 1 else HudTribeVocab.SCOUT_COVER_MANY_FORMAT) \
+			% [_join_names(lenders), _join_names(borrowers)]
 	return {"text": HudTribeVocab.SCOUT_EDGE_ONE % tiles if scouts == 1 \
-		else HudTribeVocab.SCOUT_EDGE_FORMAT % [scouts, tiles], "short": false}
+		else HudTribeVocab.SCOUT_EDGE_FORMAT % [scouts, tiles], "short": false, "tooltip": tooltip}
+
+## `A`, `A and B`, `A, B and C`.
+static func _join_names(names: Array[String]) -> String:
+	if names.size() <= 1:
+		return names[0] if names.size() == 1 else ""
+	return HudTribeVocab.SCOUT_NAME_JOIN.join(names.slice(0, names.size() - 1)) \
+		+ HudTribeVocab.SCOUT_NAME_LAST_JOIN + names[names.size() - 1]
 
 static func _scout_row(band: Dictionary) -> Dictionary:
 	for row_variant in HudBandLaborState.labor_assignments_of(band):

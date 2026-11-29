@@ -220,7 +220,7 @@ func run(harness) -> void:
 	h._assert_hud("the People bar is one bar with the bands chip (%s)" % zone_text.substr(0, 0),
 		zone_text.contains("3 bands"))
 	h._assert_hud("the scouting line names Greyfen's short stretch",
-		zone_text.contains("Greyfen's scouts only reach +1 of +2 tiles"))
+		zone_text.contains("Not enough scouts: Greyfen's side sees only +1 of +2 tiles"))
 	h._assert_hud("the Bands section lists the three members, collapsed, with their sub-lines",
 		_collect_meta(_panel(), HudTribeVocab.BAND_LINE_META).size() == 3
 			and _collect_meta(_panel(), HudTribeVocab.SUB_LINE_META).size() == 3)
@@ -937,9 +937,11 @@ func _assert_same_inset(panel: BandCityPanel, bandpanel, bands: Array, edge: int
 				% [label, tribe_inset["width"], band_inset["width"]],
 			is_equal_approx(float(tribe_inset["width"]), float(band_inset["width"])))
 
-func _scout_member(band_name: String, workers: int, reach: int, stretch: float) -> Dictionary:
+func _scout_member(band_name: String, workers: int, reach: int, stretch: float, lent: int = 0,
+		borrowed: int = 0) -> Dictionary:
 	return {"name": band_name, "labor_assignments": [{"kind": "scout", "workers": workers,
-		"scouting_range": LIVE_SCOUT_RANGE, "scouting_reach": reach, "scouting_stretch": stretch}]}
+		"scouting_range": LIVE_SCOUT_RANGE, "scouting_reach": reach, "scouting_stretch": stretch,
+		"scouts_lent": lent, "scouts_borrowed": borrowed}]}
 
 func _scout_line(members: Array) -> Dictionary:
 	var page := TribePage.new()
@@ -949,17 +951,28 @@ func _scout_line(members: Array) -> Dictionary:
 
 const LIVE_SCOUT_RANGE := 5
 
-## The tribe's scouting line, over fractional stretches as the live game sends them. `scouting_stretch` truncated
-## to an int reads every share below 1 as 0, skips every member and says `0 scouts`.
+## The tribe's scouting line, over fractional stretches as the live game sends them (`scouting_stretch` truncated to
+## an int reads every share below 1 as 0 and skips every member). A row's `workers` already counts the heads it lent
+## to another member's side, so lent heads are never added again.
 func _assert_scout_edge_line() -> void:
 	var covered := _scout_line([_scout_member("Rushford", 3, 5, 0.44), _scout_member("Millstone", 4, 5, 0.61),
 		_scout_member("Duskmere", 0, 5, 0.56)])
-	h._assert_hud("every member reaches the range: the line counts the scouts out, in neutral ink (%s)" % str(covered),
-		covered["text"] == "7 scouts out, all +5 tiles watched" and not bool(covered["short"]))
-	var short := _scout_line([_scout_member("Rushford", 3, 3, 0.44), _scout_member("Millstone", 4, 5, 0.61)])
-	h._assert_hud("a member short of the range with scouts is named, amber (%s)" % str(short),
-		short["text"] == "Rushford's scouts only reach +3 of +5 tiles" and bool(short["short"]))
+	h._assert_hud("every side watched: the line counts the scouts out, in neutral ink, with no cover tooltip (%s)" % str(covered),
+		covered["text"] == "7 scouts out, all +5 tiles watched" and not bool(covered["short"])
+			and covered["tooltip"] == "")
+	var lent := _scout_line([_scout_member("Rushford", 4, 5, 0.44, 1, 0), _scout_member("Millstone", 4, 5, 0.61),
+		_scout_member("Duskmere", 1, 5, 0.56, 0, 1)])
+	h._assert_hud("watched because Rushford covers part of Duskmere's side: same line, the cover on the tooltip (%s)" % str(lent),
+		lent["text"] == "9 scouts out, all +5 tiles watched" and not bool(lent["short"])
+			and lent["tooltip"] == "Rushford is covering part of Duskmere's side")
+	var many := _scout_line([_scout_member("Rushford", 4, 5, 0.3, 1, 0), _scout_member("Millstone", 4, 5, 0.3, 1, 0),
+		_scout_member("Duskmere", 2, 5, 0.4, 0, 2)])
+	h._assert_hud("two lenders are joined naturally (%s)" % str(many),
+		many["tooltip"] == "Rushford and Millstone are covering part of Duskmere's side")
+	var partial := _scout_line([_scout_member("Rushford", 3, 3, 0.44), _scout_member("Millstone", 4, 5, 0.61)])
+	h._assert_hud("a side still short with some reach is named, amber (%s)" % str(partial),
+		partial["text"] == "Not enough scouts: Rushford's side sees only +3 of +5 tiles" and bool(partial["short"]))
 	var none := _scout_line([_scout_member("Rushford", 3, 5, 0.44), _scout_member("Millstone", 4, 5, 0.61),
 		_scout_member("Duskmere", 0, 0, 0.56)])
-	h._assert_hud("a member with no scouts is named, amber (%s)" % str(none),
-		none["text"] == "Duskmere has no one free to scout" and bool(none["short"]))
+	h._assert_hud("a side with no reach is unwatched, amber (%s)" % str(none),
+		none["text"] == "Not enough scouts: Duskmere's side is unwatched" and bool(none["short"]))

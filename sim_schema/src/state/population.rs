@@ -559,6 +559,13 @@ pub struct LaborAssignmentState {
     /// ring). Appended last.
     #[serde(default)]
     pub scouting_stretch: f32,
+    /// On the Scout row, scout heads (inside `workers`) working other tribe members' sides. Appended
+    /// last.
+    #[serde(default)]
+    pub scouts_lent: u32,
+    /// On the Scout row, scout heads from other tribe members working this row's side. Appended last.
+    #[serde(default)]
+    pub scouts_borrowed: u32,
     /// An unarmed hand adds nothing on this take row (`StaffedCrew::bare_idle`). Appended last.
     #[serde(default)]
     pub bare_idle: bool,

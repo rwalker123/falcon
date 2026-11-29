@@ -408,6 +408,26 @@ the budget; `scouting_reach` is `N + (seen - needed)` once `seen >= needed` (the
 stretch deals no scouts and reads reach 0. Visibility and the watched ring keep reading `scouting_reach`
 per band.
 
+**A member's unwatched side passes to the other members** (`tribe_levy::apply_scout_lending`). Once every
+member has staffed its own stretch, each member's shortfall is the scout-tiles its stretch needs less what
+its own scouts see. Short members are served in `BandId` order; for each, the other members are tried
+nearest camp first (wrap-aware hex distance, ties lowest `BandId`). A helper places scouts toward the
+shortfall by the rule its own stretch uses (`staffing::place_scouts`: kitted first from its own shelf and
+vantage tier, then bare) and spends only what its own staffing left: `min(levy budget left after its stretch,
+levy rows and builds, hands free after every crew)` (`staffing::ScoutOffer`, stamped by `staff_rows_settled`).
+It never trims a row of its own and never passes the levy ceiling; the lending stops when the shortfall is
+covered or no helper has anything left. The lent heads sit on the helper's Scout row (`workers`, `staffing`),
+so `advance_tribes` counts each once in `levied`; their scout-tiles count toward the short member's `seen`,
+so its `scouting_reach` is the formula above over own plus borrowed scout-tiles, while a helper's own reach
+counts only its own. The step is derived from every member's own staffing each time it runs and nothing
+else (`LaborAllocation::scout_lending`: the own crew, tile values and spare heads each staffing stamps, and
+the lent and borrowed heads the step writes): the `advance_scout_lending` system runs after the Population
+stage's tail and before `advance_tribes`, and every restaff of a member re-runs it for the tribe, so the
+frame always shows the settled lending. A band that leaves its tribe lends and borrows nothing. The wire
+carries `LaborAssignment.scoutsLent` / `scoutsBorrowed` on the Scout row (0 elsewhere and outside a tribe).
+`SAVE_FORMAT_VERSION` 77 (`ScoutLending` rides the allocation because the lent heads are inside the Scout
+row's `workers`).
+
 **Acting as a tribe reads the levy.** `advance_tribes` (after the labor pass, so it reads this turn's
 staffing) sums, per tribe, the heads on its members' levy rows and their scouts (`levied`, each scout head counted once) and the members'
 staffable pools (`pool`); the reading `min(1, levied / (tribe_acting_full_share x pool))` (0 with no hands) is
@@ -420,7 +440,7 @@ staffable pools (`pool`); the reading `min(1, levied / (tribe_acting_full_share 
 reach_tiles_in_tribe` and at boot `reach_tiles_in_tribe < routes::trail_reach_tiles(ladder)`, beside
 messengers' checks; the supply bins are sized by it too.
 
-**Wire** (appended last): `LaborAssignment.forTribe` / `scoutingStretch`; `PopulationCohortState.tribeLevyCeiling`
+**Wire** (appended last): `LaborAssignment.forTribe` / `scoutingStretch` / `scoutsLent` / `scoutsBorrowed`; `PopulationCohortState.tribeLevyCeiling`
 (`sim_schema::TRIBE_LEVY_*`: 0 not in a tribe, 1 none, 2 low, 3 normal, 4 high), `tribeScoutingRange` and
 `tribeWorks:[TribeWorkState { x, y, branch, targetRung (empty = keep), priority, bands (BandIds carrying a
 levy row for it, nearest first), workers (heads on those carriers' levy rows **plus the builders on the build each carrier declared for that (tile, branch)**, so an approved work being raised never reads 0; a road work has no row, so its heads are the build's builders alone. Restated in the Snapshot stage by `tribe_levy::refresh_all_levy_workers` after the last restaff that can touch a levy row or a build crew, so the frame's `tribeWorks[].workers` equals what the band rows show) }]`, published to every own member band of a
@@ -431,7 +451,7 @@ formed tribe (the `tribeName` rule); a foreign row and a non-member carry the de
 the member `BandId`s in exactly the order of `tribeMemberNames`, parallel to it) and `tribeProposal` (below).
 
 Pinned by `tests/tribe_levy.rs` (the nearest-member row on the encoded frame, overflow and its removal,
-adoption, stop, every refusal, the range lifecycle, the acting reading and its effect on the pair's rate, the
+adoption, stop, every refusal, the range lifecycle, scout lending (nearest helper, tie order, budget, partial cover, the wire fields), the acting reading and its effect on the pair's rate, the
 checkpoint), `staffing::tests` (the levy step, the ceiling ladder, the leaderless budget, scouts after pass 1,
 the stretch, the trim order), `tribe_levy::tests` (the stretch geometry), `route_traffic::a_tribe_pair_pools_out_to_the_tribe_reach_and_no_further`,
 `supply_network_config::tests`, `command_text` (the round trips) and `sim_ai`'s

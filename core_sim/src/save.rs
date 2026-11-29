@@ -171,7 +171,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 74 | Food ages at the source: a work party's load is `WorkParty::load`, FIFO `Lot`s (age, cargo, bulk, classes, goods) in place of the four load scalars, and a `Walker` carries its pack's `lots` in place of `cargo` / `classes` / `bulk` / `goods`; a `HomewardWalk`'s `classes` became `aged` (food by the age it had kept when the walk began). A version-73 blob does not decode. |
 /// | 75 | Settlements are derived (#176): `SimState` gained `settlement_stages` (`SettlementStages`: each band's own stage and each tribe's, the edge gate of the city event) and lost `settlements` (the `Settlement` / `TownCenter` components are deleted); `SedentarizationEntry` lost `stage`; `CommandEventKind` lost `FoundSettlement` and `SedentarizationPrompt` and gained `SettlementStageReached`; the `food_stores:granary` rung exists. A version-74 blob does not decode |
 /// | 76 | The tribe leader proposes tribe works (#863): `SimState` gained `tribe_proposals` (`TribeProposalBook`: per tribe the "Not now" timers and the proposal on offer); a version-75 blob lacks it |
-pub const SAVE_FORMAT_VERSION: u32 = 76;
+/// | 77 | A tribe member's unwatched side passes to the other members: `LaborAllocation` gained `scout_lending` (`ScoutLending`: the band's own scouts and tiles, what it could still lend, and the heads lent and borrowed); a version-76 blob lacks it |
+pub const SAVE_FORMAT_VERSION: u32 = 77;
 
 /// gzip level for the payload document.
 ///

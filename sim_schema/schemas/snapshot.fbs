@@ -2838,6 +2838,12 @@ table LaborAssignment {
   // share of the tribe's scouting edge this band covers (1 = a lone band's whole ring); 1 elsewhere.
   forTribe:bool = false;
   scoutingStretch:float = 1;
+  // *** A TRIBE MEMBER'S SCOUTS LENT AND BORROWED (appended last). *** scoutsLent: on the Scout row,
+  // scout heads working OTHER members' sides (they are inside `workers`). scoutsBorrowed: on the Scout
+  // row, scout heads from other members working THIS row's side. Both 0 off the Scout row and outside
+  // a tribe.
+  scoutsLent:uint = 0;
+  scoutsBorrowed:uint = 0;
 }
 
 // One commodity entry in a band's local goods store (fixed-point quantity, `Scalar::SCALE` = 1.0).

@@ -1698,6 +1698,14 @@ pub fn build_headless_app() -> App {
                 // tail: that one edge puts it after `advance_leadership`, migration, breeding shed,
                 // defection, independence and the culture splits.
                 tribe::advance_tribes.after(sedentarization::sedentarization_tick),
+                // **A member's unwatched side passes to the others** (after every member's labor
+                // staffing, before `advance_tribes` reads the levy). Exclusive, so it takes the same
+                // slot `advance_tribes` does: after the stage's tail, before the tribes.
+                tribe_levy::advance_scout_lending
+                    .after(sedentarization::sedentarization_tick)
+                    .after(mobility::mobility_tick)
+                    .after(systems::publish_trade_telemetry)
+                    .before(tribe::advance_tribes),
                 // **The tribe pass** (#862): the end of the stage, after `advance_tribes`. It
                 // turns each tribe's works into levy rows on the member bands' lists (the next
                 // labor pass staffs them) and syncs the members' scouting ranges. Exclusive, so it

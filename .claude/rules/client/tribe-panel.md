@@ -37,10 +37,15 @@ Scouting range is read-only there, `+N tiles · set by the tribe`; the stepper l
 
 Two zones, `Tribe` and `Work`. The Tribe zone: the totalled People bar; the Food vital (stock and net summed; turns are
 summed stock over the summed `food_need`, since a tribe has no sim runway); the tribe's one scouting range (stepper
-clamped to `scouting_range_max`) with one line under it, either `N scouts out, all +T tiles watched` or, amber, the
-first member that falls short (`Greyfen's scouts only reach +1 of +2 tiles`, or `Greyfen has no one free to scout` when
-it has no scouts); members with `scouting_stretch` 0 ignored. `scouting_stretch` is a fraction (the member's share of
-the edge), read as a float: an `int()` of it read every share below 1 as 0 and the line counted no scouts; the levy ceiling, a
+clamped to `scouting_range_max`) with one line under it, either `N scouts out, all +T tiles watched` (every member's side
+watched; N is the sum of the Scout rows' `workers`, which already counts heads lent to another member's side, so lent
+heads are never added again; the tooltip names the cover, `Rushford is covering part of Duskmere's side`, from the
+rows' `scouts_lent` and `scouts_borrowed`, joined `A and B` / `A, B and C`) or, amber, the first member whose side is
+still short (`Not enough scouts: Greyfen's side sees only +1 of +2 tiles`, or `... Greyfen's side is unwatched` at reach
+0; `scouting_reach` already includes what was lent to that member). Members with `scouting_stretch` 0 have no side and
+are ignored. `scouting_stretch` is a fraction (the member's share of the edge), read as a float: an `int()` of it read
+every share below 1 as 0 and the line counted no scouts. A member's own Scout card states the tribe's range in tiles,
+not a head count, so lent heads do not change it. The levy ceiling is a
 four-way option picker. No morale, growth or other per-band vital. The Work zone: a Bands section, then Shared works.
 
 - A band line: a `DisclosureTriangle` fold, the underlined name (drills in), `N jobs · N for the tribe · N idle` (zero

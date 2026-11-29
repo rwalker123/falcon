@@ -2654,6 +2654,10 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     // otherwise), so the line and the reach beside it agree.
                     // **WHICH ORDER LISTS THIS ROW** (#860): the order `order_rows` names for a
                     // forage, hunt or dig row; a player-crewed row under none.
+                    if matches!(assignment.target, LaborTarget::Scout) {
+                        row.scouts_lent = a.scout_lending.lent();
+                        row.scouts_borrowed = a.scout_lending.borrowed_heads;
+                    }
                     row.order_kind = a
                         .row_order(&assignment.target)
                         .unwrap_or_default()

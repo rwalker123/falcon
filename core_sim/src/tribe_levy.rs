@@ -613,6 +613,10 @@ fn release_non_members(world: &mut World) {
         }
         if tribe.is_none() {
             sync_scout_row(world, entity, None, 0, UNSTRETCHED);
+            // A band that left its tribe lends and borrows nothing.
+            if let Some(mut allocation) = world.get_mut::<LaborAllocation>(entity) {
+                allocation.apply_scout_lending((0, 0), 0, 0);
+            }
         }
     }
 }
@@ -629,6 +633,147 @@ pub fn advance_tribe_levy(world: &mut World) {
     for id in ids {
         apply_tribe_pass(world, id);
         refresh_levy_workers(world, id);
+    }
+}
+
+/// One member's scouting facts as the lending step reads them.
+struct ScoutSide {
+    band: BandId,
+    entity: Entity,
+    camp: UVec2,
+    /// Scout-tiles the member's stretch needs, and how many its own scouts see.
+    needed: u32,
+    own_seen: u32,
+    /// What the member could still lend (spent down as it lends).
+    spare_heads: u32,
+    spare_kitted: u32,
+    kitted_tiles: u32,
+    bare_tiles: u32,
+    lent: (u32, u32),
+    borrowed_heads: u32,
+    borrowed_tiles: u32,
+}
+
+/// **A MEMBER'S UNWATCHED SIDE PASSES TO THE OTHER MEMBERS** (the lending step). Run after every
+/// member has staffed its own stretch (the turn's labor pass, or the restaff a command or a freed
+/// hand ran): each member's shortfall is the scout-tiles its stretch needs less what its own
+/// scouts see. Short members are served in `BandId` order; for each, the other members are tried
+/// nearest camp first (ties lowest `BandId`), and a helper staffs scouts toward the shortfall by the
+/// rule its own stretch uses ([`crate::staffing::place_scouts`]: kitted first, then bare) from
+/// what is left of its levy budget after its own stretch, levy rows and builds
+/// ([`crate::staffing::ScoutOffer`]) - never trimming a row of its own, never past the ceiling.
+/// The lent heads sit on the helper's Scout row; their scout-tiles count toward the short member's
+/// `seen` for its own reach, and the helper's own reach never counts them. Derived from the
+/// members' own staffing every time, so running it twice changes nothing.
+pub fn apply_scout_lending(world: &mut World, id: TribeId) {
+    let Some(scene) = pass_scene(world) else {
+        return;
+    };
+    let Some(tribe) = world.resource::<TribeRegistry>().get(id).cloned() else {
+        return;
+    };
+    let members = resident_members(world, &tribe.members);
+    let mut sides: Vec<ScoutSide> = Vec::new();
+    for member in &members {
+        let Some(allocation) = world.get::<LaborAllocation>(member.entity) else {
+            continue;
+        };
+        let Some(row) = allocation
+            .assignments
+            .iter()
+            .find(|row| matches!(row.target, LaborTarget::Scout) && row.for_tribe == Some(id))
+        else {
+            continue;
+        };
+        let lending = allocation.scout_lending;
+        sides.push(ScoutSide {
+            band: member.band,
+            entity: member.entity,
+            camp: member.camp,
+            needed: crate::staffing::scout_tiles_needed(row.scouting_stretch, row.scouting_range),
+            own_seen: lending.own_seen(),
+            spare_heads: lending.spare_heads,
+            spare_kitted: lending.spare_kitted,
+            kitted_tiles: lending.kitted_tiles,
+            bare_tiles: lending.bare_tiles,
+            lent: (0, 0),
+            borrowed_heads: 0,
+            borrowed_tiles: 0,
+        });
+    }
+    // `sides` is in `BandId` order (the members are).
+    for short in 0..sides.len() {
+        let mut shortfall = sides[short].needed.saturating_sub(sides[short].own_seen);
+        if shortfall == 0 {
+            continue;
+        }
+        let camp = sides[short].camp;
+        let mut helpers: Vec<usize> = (0..sides.len()).filter(|&h| h != short).collect();
+        helpers.sort_by_key(|&h| {
+            (
+                hex_distance_wrapped(camp, sides[h].camp, scene.grid.0, scene.wrap),
+                sides[h].band,
+            )
+        });
+        for h in helpers {
+            if shortfall == 0 {
+                break;
+            }
+            let helper = &sides[h];
+            let (kitted, bare) = crate::staffing::place_scouts(
+                shortfall,
+                helper.kitted_tiles,
+                helper.bare_tiles,
+                helper.spare_kitted.min(helper.spare_heads),
+                helper.spare_heads,
+            );
+            let tiles = kitted * helper.kitted_tiles + bare * helper.bare_tiles;
+            if kitted + bare == 0 {
+                continue;
+            }
+            let helper = &mut sides[h];
+            helper.spare_heads -= kitted + bare;
+            helper.spare_kitted -= kitted;
+            helper.lent.0 += kitted;
+            helper.lent.1 += bare;
+            shortfall = shortfall.saturating_sub(tiles);
+            let short_side = &mut sides[short];
+            short_side.borrowed_heads += kitted + bare;
+            short_side.borrowed_tiles += tiles;
+        }
+    }
+    for side in sides {
+        if let Some(mut allocation) = world.get_mut::<LaborAllocation>(side.entity) {
+            allocation.apply_scout_lending(side.lent, side.borrowed_heads, side.borrowed_tiles);
+        }
+    }
+}
+
+/// The lending step for the tribe a band belongs to (a restaff of one member re-derives it for all).
+pub fn refresh_scout_lending_for_band(world: &mut World, band: Entity) {
+    let Some(band_id) = world.get::<BandId>(band).copied() else {
+        return;
+    };
+    let Some(tribe) = world
+        .get_resource::<TribeRegistry>()
+        .and_then(|registry| registry.tribe_of(band_id))
+        .map(|tribe| tribe.id)
+    else {
+        return;
+    };
+    apply_scout_lending(world, tribe);
+}
+
+/// **THE LENDING STEP FOR EVERY TRIBE**: runs in the Population stage after the labor pass and
+/// before `advance_tribes` reads the levy.
+pub fn advance_scout_lending(world: &mut World) {
+    let ids: Vec<TribeId> = world
+        .resource::<TribeRegistry>()
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    for id in ids {
+        apply_scout_lending(world, id);
     }
 }
 

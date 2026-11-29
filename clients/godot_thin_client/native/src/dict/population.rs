@@ -1417,6 +1417,10 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // share of the tribe's scouting edge (1.0 for a band in no tribe).
             let _ = entry.insert("for_tribe", assignment.forTribe());
             let _ = entry.insert("scouting_stretch", f64::from(assignment.scoutingStretch()));
+            // On the Scout row of a tribe member: heads lent to other members' sides (inside
+            // `workers`) and heads borrowed from them for this row's side. 0 elsewhere.
+            let _ = entry.insert("scouts_lent", i64::from(assignment.scoutsLent()));
+            let _ = entry.insert("scouts_borrowed", i64::from(assignment.scoutsBorrowed()));
             // An unarmed hand adds nothing on this take row (the sim's `StaffedCrew::bare_idle`).
             let _ = entry.insert("bare_idle", assignment.bareIdle());
             // The band order whose chief works this row (#860): "food" | "fodder" | a material id,
