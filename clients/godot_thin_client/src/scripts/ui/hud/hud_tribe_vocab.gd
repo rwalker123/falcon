@@ -124,6 +124,10 @@ const BAND_LINE_FONT_SIZE := 13
 const SUB_LINE_FONT_SIZE := 11
 const MARK_FONT_SIZE := 10
 const BAND_ROWS_INDENT := 22
+## Longest band name a tribe-page line draws whole, and what ends a cut one. 28 characters at `BAND_LINE_FONT_SIZE` leave
+## the fold, the name and the crew bar inside the narrowest Work zone (the bottom dock's 380px).
+const BAND_NAME_MAX_CHARS := 28
+const NAME_ELLIPSIS := "…"
 const NAME_UNDERLINE_WIDTH := 1
 const NAME_UNDERLINE_GAP := 1.0
 const WORK_ROW_PADDING := 4

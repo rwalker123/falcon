@@ -49,6 +49,10 @@ const GREYFEN_TRIBE := 9
 const GREYFEN_IDLE := 3
 ## Bands and rows for the tall left-docked page: each band gets this many extra forage rows.
 const TALL_EXTRA_ROWS := 6
+## The chief given to every opened member on the tall page.
+const CHIEF_NAME := "Orrin"
+## A sim-minted name longer than the dock: the band line must clip it, not widen the panel.
+const LONG_BAND_NAME := "Greyfen-upon-the-Long-and-Winding-Reedwater-Marshes-of-the-North"
 
 func _member(spec: Dictionary, in_tribe: bool, short_stretch: bool) -> Dictionary:
 	var band := BandFx.band_fixture()
@@ -105,6 +109,30 @@ func _roster(short_stretch: bool = true) -> Array:
 		"for_tribe": true, "max_workers": 0, "hold_crew": 0, "reach_crew": 2, "keepers_staffed": 0,
 		"kitted_staffed": 0, "bare_staffed": 2, "useful_crew": 2})
 	return [pinewold, greyfen, saltmarch, _member(ASHFELL, false, false)]
+
+## A chief and standing food / fodder orders on a member, with every forage and hunt row listed under the food
+## order: the widest rows the Work zone draws (the orders group, the `Also` lines, kit clauses, the pill lines).
+func _give_chief_orders(member: Dictionary) -> void:
+	member["leader_kind"] = 1
+	member["name"] = LONG_BAND_NAME
+	member["id"] = LONG_BAND_NAME
+	member["leader_name"] = CHIEF_NAME
+	member["band_orders"] = [
+		{"kind": "food", "target": 20, "priority": "high", "chief_owned": true, "draw": 4.0, "on_hand": 12.0,
+			"has_site": false, "site_x": 0, "site_y": 0, "sustainable": 4.0, "has_consumers": true,
+			"hold_heads": 8, "hold_wanted": 8, "refill_heads": 4, "refill_wanted": 4, "take": 6.0,
+			"limit": "kit", "limit_item": "extraordinarily_long_named_basket_kit_item", "limit_count": 7, "land_gives": 0.0},
+		{"kind": "fodder", "target": 10, "priority": "normal", "chief_owned": true, "draw": 2.0, "on_hand": 6.0,
+			"has_site": false, "site_x": 0, "site_y": 0, "sustainable": 2.0, "has_consumers": true,
+			"hold_heads": 2, "hold_wanted": 2, "refill_heads": 2, "refill_wanted": 2, "take": 3.0,
+			"limit": "", "limit_item": "", "limit_count": 0, "land_gives": 0.0},
+	]
+	for row in member["labor_assignments"]:
+		var kind := String((row as Dictionary).get("kind", ""))
+		if kind == "forage" or kind == "hunt":
+			(row as Dictionary)["fauna_id"] = "an_extraordinarily_long_named_herd_species_here"
+			(row as Dictionary)["order_kind"] = "food"
+			(row as Dictionary)["chief_owned"] = true
 
 func _panel() -> BandCityPanel:
 	return h._hud._bandpanel._panel
@@ -547,14 +575,41 @@ func run(harness) -> void:
 				"sustainable_yield": 0.1, "workers_needed": 1, "overdraws": false, "for_tribe": false,
 				"max_workers": 0, "hold_crew": 0, "reach_crew": 1, "keepers_staffed": 0,
 				"kitted_staffed": 0, "bare_staffed": 1, "useful_crew": 1})
+		_give_chief_orders(member)
+		for order_kind in ["food", "fodder"]:
+			if not bandpanel._orders.is_open(member, order_kind):
+				bandpanel._orders.toggle_fold(member, order_kind)
 		bandpanel._tribe_open_folds["%d:%d" % [TRIBE_ID, int(member["band_id"])]] = true
 	h._hud.update_band_alerts(tall)
+	var opened_folds: Dictionary = bandpanel._tribe_open_folds.duplicate()
 	for edge in [SIDE_LEFT, SIDE_RIGHT, SIDE_BOTTOM]:
 		panel.set_dock(edge)
 		panel.set_active_tab(BandCityPanel.ZONE_WORK)
+		# The card's width with every band folded: opening a band must not widen it (the scroll has no horizontal
+		# scrolling, so it reports its content's minimum width as its own).
+		bandpanel._tribe_open_folds.clear()
 		bandpanel.render_tribe(TRIBE_ID)
 		await h._settle()
 		await h._settle()
+		var folded_width := panel.card_rect().size.x
+		bandpanel._tribe_open_folds.merge(opened_folds, true)
+		bandpanel.render_tribe(TRIBE_ID)
+		await h._settle()
+		await h._settle()
+		var opened_scroll := panel.find_child(HudTribeVocab.WORK_SCROLL_NAME, true, false) as ScrollContainer
+		var stack_width := (opened_scroll.get_child(0) as Control).get_combined_minimum_size().x \
+			if opened_scroll != null and opened_scroll.get_child_count() > 0 else -1.0
+		# The ZONE's width, not the scroll's own: a scroll pushed wider by its content is itself wider than its zone
+		# (the zone host clips), which is the right-edge overflow this guards.
+		var zone_host_node := opened_scroll.get_parent().get_parent() as Control if opened_scroll != null else null
+		var zone_width := zone_host_node.size.x if zone_host_node != null else 0.0
+		var scroll_width := opened_scroll.size.x if opened_scroll != null else 0.0
+		h._assert_hud("dock %d: opening every band keeps the Work zone's content within the zone's width (content min %.0f, scroll %.0f, zone %.0f)"
+				% [edge, stack_width, scroll_width, zone_width],
+			opened_scroll != null and stack_width <= zone_width + 0.5 and scroll_width <= zone_width + 0.5)
+		h._assert_hud("dock %d: opening every band does not widen the panel (%.0f folded, %.0f opened)"
+				% [edge, folded_width, panel.card_rect().size.x],
+			panel.card_rect().size.x <= folded_width + 0.5)
 		var work_scroll := panel.find_child(HudTribeVocab.WORK_SCROLL_NAME, true, false) as ScrollContainer
 		var card_rect := panel.card_rect()
 		var scroll_rect := work_scroll.get_global_rect() if work_scroll != null else Rect2()
@@ -582,6 +637,9 @@ func run(harness) -> void:
 	h._hud.update_band_alerts(roster)
 	h._hud._band_labor.set_forage_patches([])
 	h._hud._band_labor.set_roads([])
+
+	# ---- THE LIVE TRIBE: Rushford, Millstone and Duskmere as a playtest export holds them ----------------
+	await _rushford_walk(panel, bandpanel, roster)
 
 	# Clean up so nothing downstream inherits the tribe or the panel.
 	h._hud.set_band_city_panel(null)
@@ -708,3 +766,119 @@ func _orb_texts(needle: String) -> int:
 			count += 1
 		stack.append_array(node.get_children())
 	return count
+
+const RUSHFORD_FIXTURE := "res://tools/ui_preview/fixture_rushford_tribe.json"
+const RUSHFORD_TRIBE_ID := 1
+
+## Whole-number floats back to ints: the JSON parser reads every number as a float, the native decoder emits ints.
+func _intify(value: Variant) -> Variant:
+	if value is Dictionary:
+		var out := {}
+		for key in (value as Dictionary):
+			out[key] = _intify((value as Dictionary)[key])
+		return out
+	if value is Array:
+		var list: Array = []
+		for item in (value as Array):
+			list.append(_intify(item))
+		return list
+	if value is float and is_equal_approx(value, round(value)) and absf(value) < 1.0e15 \
+			and not str(value).contains("."):
+		return int(value)
+	return value
+
+func _rushford_data() -> Dictionary:
+	var file := FileAccess.open(RUSHFORD_FIXTURE, FileAccess.READ)
+	var parsed: Variant = JSON.parse_string(file.get_as_text()) if file != null else null
+	return _intify(parsed) as Dictionary if parsed is Dictionary else {}
+
+func _zone_fit_report(panel: BandCityPanel) -> Dictionary:
+	var scroll := panel.find_child(HudTribeVocab.WORK_SCROLL_NAME, true, false) as ScrollContainer
+	var host := scroll.get_parent().get_parent() as Control if scroll != null else null
+	return {
+		"stack": (scroll.get_child(0) as Control).get_combined_minimum_size().x if scroll != null and scroll.get_child_count() > 0 else -1.0,
+		"scroll": scroll.size.x if scroll != null else -1.0,
+		"zone": host.size.x if host != null else -1.0,
+		"card": panel.card_rect().size.x,
+	}
+
+func _rushford_walk(panel: BandCityPanel, bandpanel, roster: Array) -> void:
+	var data := _rushford_data()
+	h._assert_hud("the Rushford fixture loads three player bands", (data.get("populations", []) as Array).size() == 3)
+	if (data.get("populations", []) as Array).size() != 3:
+		return
+	h._hud.update_ladder_rungs(data["ladder_rungs"])
+	h._hud.update_ladder_branches(data["ladder_branches"])
+	h._hud.update_ladder_knowledge(data["ladder_knowledge"])
+	h._hud.update_ladder_areas(data["ladder_areas"])
+	h._hud.update_herds(data["herds"])
+	h._hud.update_forage_patches(data["forage_patches"])
+	h._hud.update_deposits(data["deposits"])
+	var bands: Array = []
+	for pop in data["populations"]:
+		bands.append(BandFx.with_band_id(pop))
+	h._hud.update_band_alerts(bands)
+	panel.set_dock(SIDE_LEFT)
+	panel.set_active_tab(BandCityPanel.ZONE_WORK)
+	bandpanel._tribe_open_folds.clear()
+	bandpanel.render_tribe(RUSHFORD_TRIBE_ID)
+	await h._settle()
+	await h._settle()
+	var folded := _zone_fit_report(panel)
+	await h._save("tribe_rushford_folded")
+	bandpanel._tribe_open_folds["%d:%d" % [RUSHFORD_TRIBE_ID, int(bands[0]["band_id"])]] = true
+	bandpanel.render_tribe(RUSHFORD_TRIBE_ID)
+	await h._settle()
+	await h._settle()
+	var opened := _zone_fit_report(panel)
+	await h._save("tribe_rushford_opened")
+	# ...and with the chief's own order folds opened too: the rows the orders list, at their full width.
+	for order in (bands[0]["band_orders"] as Array):
+		for part in [BandOrdersController.PART_ORDER, BandOrdersController.PART_RESERVE]:
+			if not bandpanel._orders.is_open(bands[0], String(order["kind"]), part):
+				bandpanel._orders.toggle_fold(bands[0], String(order["kind"]), part)
+	bandpanel.render_tribe(RUSHFORD_TRIBE_ID)
+	await h._settle()
+	await h._settle()
+	var orders_open := _zone_fit_report(panel)
+	await h._save("tribe_rushford_orders_opened")
+	h._assert_hud("Rushford with every order opened stays within the Work zone's width (content min %.0f, scroll %.0f, zone %.0f)"
+			% [orders_open["stack"], orders_open["scroll"], orders_open["zone"]],
+		float(orders_open["stack"]) <= float(orders_open["zone"]) + 0.5
+			and float(orders_open["scroll"]) <= float(orders_open["zone"]) + 0.5)
+	h._assert_hud("Rushford opened stays within the Work zone's width (content min %.0f, scroll %.0f, zone %.0f)"
+			% [opened["stack"], opened["scroll"], opened["zone"]],
+		float(opened["stack"]) <= float(opened["zone"]) + 0.5 and float(opened["scroll"]) <= float(opened["zone"]) + 0.5)
+	h._assert_hud("Rushford opened does not widen the card (%.0f folded, %.0f opened)" % [folded["card"], opened["card"]],
+		float(opened["card"]) <= float(folded["card"]) + 0.5)
+	# The two members with no work at all (Millstone, Duskmere) opened: the empty-board line the producers draw.
+	bandpanel._tribe_open_folds.clear()
+	for i in [1, 2]:
+		bandpanel._tribe_open_folds["%d:%d" % [RUSHFORD_TRIBE_ID, int(bands[i]["band_id"])]] = true
+	bandpanel.render_tribe(RUSHFORD_TRIBE_ID)
+	await h._settle()
+	await h._settle()
+	var idle_open := _zone_fit_report(panel)
+	await h._save("tribe_rushford_idle_members_opened")
+	h._assert_hud("Millstone and Duskmere opened (no work) stay within the Work zone's width (content min %.0f, scroll %.0f, zone %.0f)"
+			% [idle_open["stack"], idle_open["scroll"], idle_open["zone"]],
+		float(idle_open["stack"]) <= float(idle_open["zone"]) + 0.5
+			and float(idle_open["scroll"]) <= float(idle_open["zone"]) + 0.5)
+	bandpanel._tribe_open_folds["%d:%d" % [RUSHFORD_TRIBE_ID, int(bands[0]["band_id"])]] = true
+	var tall_scroll := panel.find_child(HudTribeVocab.WORK_SCROLL_NAME, true, false) as ScrollContainer
+	tall_scroll.scroll_vertical = 100000
+	await h._settle()
+	bandpanel._tribe_open_folds.clear()
+	bandpanel.render_tribe(RUSHFORD_TRIBE_ID)
+	await h._settle()
+	await h._settle()
+	var after := panel.find_child(HudTribeVocab.WORK_SCROLL_NAME, true, false) as ScrollContainer
+	h._assert_hud("folding the bands again, after scrolling to the bottom, leaves no scrollbar and a zero offset (offset %d)"
+			% after.scroll_vertical,
+		after.scroll_vertical == 0 and not after.get_v_scroll_bar().visible)
+	var closed := _zone_fit_report(panel)
+	await h._save("tribe_rushford_closed_again")
+	h._assert_hud("Rushford folded again is back within the zone (content min %.0f, scroll %.0f, zone %.0f)"
+			% [closed["stack"], closed["scroll"], closed["zone"]],
+		float(closed["stack"]) <= float(closed["zone"]) + 0.5 and float(closed["scroll"]) <= float(closed["zone"]) + 0.5)
+	h._hud.update_band_alerts(roster)

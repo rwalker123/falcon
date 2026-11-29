@@ -52,6 +52,20 @@ four-way option picker. No morale, growth or other per-band vital. The Work zone
 - **Both zones' scrolls fill their zone host and declare no height** (`_build_tribe_zone_scroll`): a measured minimum
   goes stale while the header settles and pushes the list's bottom past the panel. Asserted on the left, right and bottom
   docks with every member opened.
+- **Nothing in the Work zone may ask for more width than the zone.** The zone's scroll has horizontal scrolling off, so
+  it reports its content's minimum width as its own; content wider than the zone makes the scroll wider than its zone
+  host, and the host clips, so the right edge (the scrollbar and each row's right-hand controls) is cut off while the
+  card itself keeps its width. The page adds `BAND_ROWS_INDENT` and the scrollbar to whatever a member's rows ask for,
+  so a row that fits the member's own panel can still overflow here. A band line's name is a button that shrinks to its
+  text, so an unclipped sim-minted name was such a width: `TribePage.clipped_name` cuts it at `BAND_NAME_MAX_CHARS` with
+  an ellipsis and the full name stays on the button's tooltip. Asserted in `tribe_panel` on the left, right and bottom
+  docks with every member opened, a chief's food and fodder orders opened, a long herd name and a name longer than the
+  dock: the stack's combined minimum width and the scroll's width are both within the zone host's width. The check is
+  against the zone host, never the card, whose width does not move when this goes wrong. The same claims are made on the
+  real Rushford / Millstone / Duskmere bands of a playtest export (`tools/ui_preview/fixture_rushford_tribe.json`, three
+  populations with their herds and patches, trimmed with jq): opened, with the chief's every order fold opened, the two
+  workless members opened, and folded again after scrolling to the bottom (no scrollbar, offset 0). All of them fit: the
+  widest content is 308 of the 420px zone.
 - An opened line is `_build_tribe_band_rows(band)`: the Work zone's own producers (`_work_section_items`) and row
   builders, so a row cannot differ from the band's own page. Rows open the source's sheet as they do there; the work
   inspector is not mounted on the tribe page.
@@ -102,4 +116,5 @@ and carries the tribe flag; `TurnOrb._on_proposal_pressed` passes it through `pr
 | `ui/hud/TribeRoster.gd` | All-`static`: who is in a tribe, the switcher's subjects, member order, the gathering place, the three-way crew split |
 | `ui/hud/TribePage.gd` | Builds the tribe page's two zones from a `RefCounted` of collaborators and Callables; emits nothing itself; owns the fold button |
 | `ui/hud/TribePicker.gd` | All-`static`: the tribe-in-place-of-members entry list and the `Band:` row with its fold |
+| `tools/ui_preview/fixture_rushford_tribe.json` | Three real player bands from a playtest export (Rushford's 17 jobs and four orders, Millstone, Duskmere) with the herds and patches they work, read by the chapter's Rushford walk |
 | `tools/ui_preview/chapters/tribe_panel.gd` | The chapter: switcher count, tribe page, drill-in, both pickers' command lines, Crafting, the orb row |

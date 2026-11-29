@@ -238,7 +238,8 @@ func _build_band_line(band: Dictionary) -> HBoxContainer:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation", 0)
 	var band_name := String(name_of.call(band))
-	var link := HudWidgets.build_inline_link(band_name, HudStyle.INK, func() -> void: on_open_band.call(band))
+	var link := HudWidgets.build_inline_link(clipped_name(band_name), HudStyle.INK,
+		func() -> void: on_open_band.call(band))
 	link.add_theme_font_size_override("font_size", HudTribeVocab.BAND_LINE_FONT_SIZE)
 	link.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -266,6 +267,14 @@ func _build_band_line(band: Dictionary) -> HBoxContainer:
 	line.add_child(text)
 	line.add_child(_build_crew(band_name, split))
 	return line
+
+## A band's name as the line draws it: a name past `BAND_NAME_MAX_CHARS` is cut and ends in an ellipsis. The name is a
+## button that shrinks to its text, so an unclipped long name is the line's - and the whole Work zone's - minimum
+## width; the full name stays on the button's tooltip.
+static func clipped_name(band_name: String) -> String:
+	if band_name.length() <= HudTribeVocab.BAND_NAME_MAX_CHARS:
+		return band_name
+	return band_name.substr(0, HudTribeVocab.BAND_NAME_MAX_CHARS - 1) + HudTribeVocab.NAME_ELLIPSIS
 
 ## `N jobs · N for the tribe · N idle`, zero parts dropped.
 static func sub_line(split: Dictionary) -> String:
