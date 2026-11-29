@@ -515,7 +515,40 @@ func _append_tile_branch_rows(lines: Array[String], tile_info: Dictionary,
         var row_key := String(model["row_key"])
         if row_key == DetailFormat.SACRED_GROUND_ROW:
             continue
-        _append_tile_row(lines, ctx, "%s: %s" % [row_key, String(model["rung_name"])], model)
+        var base_line := "%s: %s" % [row_key, String(model["rung_name"])]
+        var store := _own_store_at(tile_info, String(model["branch"]))
+        if not store.is_empty():
+            # #711: the pit's contents and reach come from the ONE composer the Work tab line reads.
+            base_line += HudWorkVocab.STORE_ROW_VALUE_JOINER + HudWorkVocab.stored_line(store["improvement"], true)
+            if ctx != null and HudWorkVocab.stored_line_is_warn(store["improvement"]):
+                ctx.warn_rows[row_key] = true
+        _append_tile_row(lines, ctx, base_line, model)
+        if not store.is_empty():
+            _add_row_hover(ctx, row_key, HudWorkVocab.store_card_hover(store["improvement"],
+                String(store["owner_name"]), float(store["shelf_life"])))
+
+## The branch's published fixed store on this tile when it is one of the PLAYER's bands' (`{}` otherwise):
+## `{improvement, owner_name, shelf_life}`; `shelf_life` is `STORE_NO_SHELF_LIFE` unless the owner's
+## `held_stores` row for the branch carries it.
+func _own_store_at(tile_info: Dictionary, branch: String) -> Dictionary:
+    if _band_labor == null:
+        return {}
+    var improvement := _band_labor.tile_improvement_at(
+        int(tile_info.get("x", -1)), int(tile_info.get("y", -1)), branch)
+    if improvement.is_empty() or HudWorkVocab.stored_line(improvement) == "" \
+            or not bool(improvement.get("has_store_owner", false)):
+        return {}
+    var owner_id := int(improvement.get("store_owner_band", HudConst.NO_BAND_ID))
+    var owner := _band_labor.player_band_by_band_id(owner_id)
+    if owner.is_empty():
+        return {}
+    var held := HudStorageVocab.held_of(owner, branch)
+    return {
+        "improvement": improvement,
+        "owner_name": _band_labor.band_label_for_id(owner_id),
+        "shelf_life": float(held[HudStorageVocab.SHELF_LIFE_KEY]) \
+            if held.has(HudStorageVocab.SHELF_LIFE_KEY) else HudWorkVocab.STORE_NO_SHELF_LIFE,
+    }
 
 func _tile_model_for_row(models: Array[Dictionary], row_key: String) -> Dictionary:
     for model in models:

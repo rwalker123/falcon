@@ -6864,6 +6864,13 @@ table TileImprovementState {
   // raised above it. Derived at capture from the position; nothing is saved for it. The rung is the
   // string (`currentRung`, `buildDestinationRung`); never threshold this float to infer one.
   buildFraction:float = 0;
+  // --- THE STORE'S REACH (appended last, #711) --------------------------------------------------
+  //   storeInReach    - the owner band stands within reach of this store this turn (the same
+  //                     `fixed_store` reach rule the meal, the deposit and `foodInStoresInReach` use),
+  //                     so it can put food in and eat from it. false when unowned, when the owner is
+  //                     out of reach, for every viewer who is not the owner's faction, and for an
+  //                     improvement that is not a store.
+  storeInReach:bool = false;
 }
 
 table RouteSection {

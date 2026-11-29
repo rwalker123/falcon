@@ -223,6 +223,9 @@ pub struct TileImprovementState {
     pub store_spoiled: f32,
     /// The meter on the rung being raised, `0..=1` (`intensification::build_fraction`).
     pub build_fraction: f32,
+    /// The owner band stands within reach of this store this turn (#711); `false` when unowned,
+    /// out of reach, not a store, or for any viewer but the improvement's own people.
+    pub store_in_reach: bool,
 }
 
 impl Default for TileImprovementState {
@@ -257,6 +260,7 @@ impl Default for TileImprovementState {
             store_owner_band: 0,
             store_spoiled: 0.0,
             build_fraction: 0.0,
+            store_in_reach: false,
         }
     }
 }

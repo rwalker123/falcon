@@ -119,6 +119,7 @@ fn create_tile_improvements<'a>(
                     storeOwnerBand: improvement.store_owner_band,
                     storeSpoiled: improvement.store_spoiled,
                     buildFraction: improvement.build_fraction,
+                    storeInReach: improvement.store_in_reach,
                 },
             )
         })
@@ -222,6 +223,7 @@ fn decode_tile_improvement(improvement: fb::TileImprovementState<'_>) -> TileImp
         store_owner_band: improvement.storeOwnerBand(),
         store_spoiled: improvement.storeSpoiled(),
         build_fraction: improvement.buildFraction(),
+        store_in_reach: improvement.storeInReach(),
     }
 }
 

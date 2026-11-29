@@ -248,6 +248,7 @@ struct PitWire {
     has_owner: bool,
     owner: u64,
     spoiled: f32,
+    in_reach: bool,
 }
 
 fn with_envelope<R>(app: &mut App, f: impl FnOnce(fb::WorldSnapshot<'_>) -> R) -> R {
@@ -296,6 +297,7 @@ fn pit_wire(app: &mut App, tile: UVec2) -> PitWire {
             has_owner: row.hasStoreOwner(),
             owner: row.storeOwnerBand(),
             spoiled: row.storeSpoiled(),
+            in_reach: row.storeInReach(),
         }
     })
 }
@@ -872,6 +874,65 @@ fn a_rivals_pit_discloses_its_capacity_and_nothing_inside_it() {
     assert!(!seen.has_owner);
     assert_eq!(seen.owner, 0);
     assert_eq!(seen.spoiled, 0.0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reach on the wire
+// ---------------------------------------------------------------------------------------------
+
+fn move_band_to(app: &mut App, band: Entity, at: UVec2) {
+    let tile = app
+        .world
+        .resource::<TileRegistry>()
+        .index(at.x, at.y)
+        .expect("the harness map carries the tile");
+    app.world
+        .get_mut::<PopulationCohort>(band)
+        .expect("the band")
+        .current_tile = tile;
+}
+
+/// **`storeInReach` IS THE MEAL'S OWN REACH RULE, PUBLISHED** (#711): true while the owner stands
+/// within `reach_tiles` of the pit, false one tile further, false for an unowned pit, false once the
+/// owner walks away, and false to a rival viewer. Read off the encoded snapshot.
+#[test]
+fn a_pit_publishes_whether_its_owner_band_can_reach_it() {
+    let (mut app, band) = world();
+    let edge = UVec2::new(CAMP.0 + reach(&app), CAMP.1);
+    let beyond = UVec2::new(CAMP.0 + reach(&app) + 1, CAMP.1);
+    let unowned = UVec2::new(CAMP.0, CAMP.1 + 1);
+    dig_pit(&mut app, edge, FACTION, Some(BandId(OWNER)));
+    dig_pit(&mut app, beyond, FACTION, Some(BandId(OWNER)));
+    dig_pit(&mut app, unowned, FACTION, None);
+
+    let at_edge = pit_wire(&mut app, edge);
+    assert!(at_edge.has_owner, "liveness: the pit is owned");
+    assert!(
+        at_edge.in_reach,
+        "a pit exactly at the edge of reach is in reach"
+    );
+    assert!(
+        !pit_wire(&mut app, beyond).in_reach,
+        "a pit one tile past reach is not"
+    );
+    assert!(
+        !pit_wire(&mut app, unowned).in_reach,
+        "an unowned pit has nobody to reach it"
+    );
+
+    // The same band moved out of reach of the edge pit: the flag follows the band.
+    let far = UVec2::new(CAMP.0, CAMP.1 + reach(&app) + 6);
+    move_band_to(&mut app, band, far);
+    assert!(
+        !pit_wire(&mut app, edge).in_reach,
+        "the owner moved out of reach"
+    );
+
+    // A rival viewer reads false even where the owner is in reach.
+    move_band_to(&mut app, band, camp());
+    assert!(pit_wire(&mut app, edge).in_reach, "liveness: back in reach");
+    app.world.insert_resource(ViewerFaction(OTHER_PEOPLE));
+    assert!(!pit_wire(&mut app, edge).in_reach, "a rival reads false");
 }
 
 // ---------------------------------------------------------------------------------------------

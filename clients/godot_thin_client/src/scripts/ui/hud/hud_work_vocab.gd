@@ -3403,21 +3403,92 @@ const EXTRACT_ROW_HEIGHT := WORK_ROW_TWO_LINE_HEIGHT + float(TWO_LINE_STEPPER_SE
 ## bare tile, a monument, or a pit whose contents the sim does not publish to this player has no line, never
 ## `0 / 0`. A loss this turn (`store_spoiled > 0`) appends the figure and turns the WHOLE line warn ink, the
 ## yield line's own loss pattern (a Label has one ink).
-const WORK_ROW_STORED_FORMAT := "%d / %d stored"
+## The number pair is joined with NO-BREAK spaces so a narrow column can never split `14 / 400` across lines.
+const STORED_PAIR_FORMAT := "%d\u00a0/\u00a0%d"
+const WORK_ROW_STORED_FORMAT := STORED_PAIR_FORMAT + " stored"
 const WORK_ROW_STORED_SPOILED_FORMAT := " · %d spoiled"
 const WORK_ROW_STORED_META := &"work_row_stored_line"
 const WORK_ROW_STORED_TOOLTIP := "Dry food kept in this pit. The band that dug it adds its dry harvest and eats from it, soonest-to-spoil first."
 
-## The stored line's text, `""` where the row is not a store whose contents are published.
-static func stored_line(improvement: Dictionary) -> String:
+## The reach clause (`store_in_reach`, #711): where the store HAS an owner band and that band is not
+## within reach this turn, nothing goes in or out. The line says so and inks WARN, like a loss does.
+const WORK_ROW_STORED_OUT_OF_REACH := " · out of reach"
+## The hover sentences, each its own line (panel-copy rule). `%s` is the owner band's roster name.
+const STORE_OWNER_HOVER_FORMAT := "Dug by %s."
+const STORE_IN_REACH_HOVER_FORMAT := "%s is close enough to use it: it stores its dry harvest here and eats from it."
+const STORE_OUT_OF_REACH_HOVER_FORMAT := "⚠ %s is too far away to use it. Nothing goes in or out until the band is back near it."
+const STORE_SHELF_LIFE_HOVER_FORMAT := "Dry food keeps %d turns here."
+const STORE_HOVER_SEPARATOR := "\n"
+## The tile card row's value is `<rung name> · <stored line>`.
+const STORE_ROW_VALUE_JOINER := " · "
+## `shelf_life` sentinel: the owner's `held_stores` row carries no figure, so the hover omits the sentence.
+const STORE_NO_SHELF_LIFE := -1.0
+## The card's hazard mark, after the pair: a loss this turn or an owner out of reach.
+const STORE_CARD_HAZARD_SUFFIX := " " + HudSelectionVocab.RUNG_HAZARD_GLYPH
+const STORE_SPOILED_HOVER_FORMAT := "%d food spoiled here this turn."
+
+## The stored line's text, `""` where the row is not a store whose contents are published. THE ONE
+## PRODUCER: the Work tab's third line and the tile card's store row both read it.
+## `for_card` is the tile card's form: the pair alone, plus ` ⚠` where `stored_line_is_warn`.
+static func stored_line(improvement: Dictionary, for_card: bool = false) -> String:
     var capacity := int(roundf(float(improvement.get("store_capacity", 0.0))))
     if capacity <= 0:
         return ""
+    if for_card:
+        # The card's own hazard idiom (`Tended 92% ⚠`): the pair, then the mark; the words ride the hover.
+        var pair := STORED_PAIR_FORMAT % [int(float(improvement.get("stored_food", 0.0))), capacity]
+        return pair + STORE_CARD_HAZARD_SUFFIX if stored_line_is_warn(improvement) else pair
     var text := WORK_ROW_STORED_FORMAT % [int(float(improvement.get("stored_food", 0.0))), capacity]
     var spoiled := int(roundf(float(improvement.get("store_spoiled", 0.0))))
     if spoiled > 0:
         text += WORK_ROW_STORED_SPOILED_FORMAT % spoiled
+    if store_out_of_reach(improvement):
+        text += WORK_ROW_STORED_OUT_OF_REACH
     return text
+
+## Whether the owner band is away from a published store (`has_store_owner` and not `store_in_reach`).
+static func store_out_of_reach(improvement: Dictionary) -> bool:
+    return int(roundf(float(improvement.get("store_capacity", 0.0)))) > 0 \
+        and bool(improvement.get("has_store_owner", false)) \
+        and not bool(improvement.get("store_in_reach", false))
+
+## Whether the stored line reads WARN: a loss this turn or an owner out of reach. The producer says so;
+## no surface guesses from the text.
+static func stored_line_is_warn(improvement: Dictionary) -> bool:
+    return int(roundf(float(improvement.get("store_spoiled", 0.0)))) > 0 \
+        or store_out_of_reach(improvement)
+
+## The reach sentence alone (`""` for an unowned or unpublished store). `owner_name` is the roster name.
+static func store_reach_sentence(improvement: Dictionary, owner_name: String) -> String:
+    if int(roundf(float(improvement.get("store_capacity", 0.0)))) <= 0 \
+            or not bool(improvement.get("has_store_owner", false)) or owner_name == "":
+        return ""
+    return (STORE_OUT_OF_REACH_HOVER_FORMAT if store_out_of_reach(improvement) \
+        else STORE_IN_REACH_HOVER_FORMAT) % owner_name
+
+## The Work tab line's hover: the reach sentence (out of reach only) leads the standing tooltip.
+static func stored_line_tooltip(improvement: Dictionary, owner_name: String) -> String:
+    if store_out_of_reach(improvement):
+        var sentence := store_reach_sentence(improvement, owner_name)
+        if sentence != "":
+            return sentence + STORE_HOVER_SEPARATOR + WORK_ROW_STORED_TOOLTIP
+    return WORK_ROW_STORED_TOOLTIP
+
+## The tile card store row's hover lines, in order: owner, reach, shelf life (only a published figure).
+## `shelf_life_turns` < 0 means none published.
+static func store_card_hover(improvement: Dictionary, owner_name: String, shelf_life_turns: float) -> String:
+    if owner_name == "":
+        return ""
+    var lines: Array[String] = [STORE_OWNER_HOVER_FORMAT % owner_name]
+    var spoiled := int(roundf(float(improvement.get("store_spoiled", 0.0))))
+    if spoiled > 0:
+        lines.append(STORE_SPOILED_HOVER_FORMAT % spoiled)
+    var reach := store_reach_sentence(improvement, owner_name)
+    if reach != "":
+        lines.append(reach)
+    if shelf_life_turns >= 0.0:
+        lines.append(STORE_SHELF_LIFE_HOVER_FORMAT % int(roundf(shelf_life_turns)))
+    return STORE_HOVER_SEPARATOR.join(lines)
 
 ## The pill line's handle.
 const WORK_ROW_PILL_LINE_META := &"work_row_pill_line"
