@@ -482,6 +482,29 @@ func run(harness) -> void:
 	h._assert_hud("a tribe rung press sends `tribe_work 0 11 food_stores 8 8 food_stores:storage_pit` (%s)" % str(tile_lines),
 		tile_lines == ["tribe_work 0 11 %s %d %d food_stores:storage_pit" % [
 			TileBranches.STORES_BRANCH, TileBranches.TILE_X, TileBranches.TILE_Y]])
+	# The stop-building link of the same card, while the pit is being built: it puts the SHARED WORK down. A line with
+	# no `stop` and no rung reads to the sim as "keep the target", so the link would do nothing.
+	var building_row := tb._improvement_row(TileBranches.STORES_BRANCH, "")
+	building_row["is_queued"] = true
+	building_row["build_turns_remaining"] = 5
+	h._hud.update_tile_improvements([building_row])
+	tile_lines.clear()
+	h._hud._rungcard.open_tile_track(TribeRoster.address_band(TribeRoster.members(
+		h._hud._band_labor.player_bands(), TRIBE_ID)), tile_info, TileBranches.STORES_BRANCH, 0, null,
+		{"faction": FACTION, "band_id": 11})
+	await h._settle()
+	var stop_cells := _collect_meta(h._hud._rungcard.card(), HudWorkVocab.WORK_STRIP_STOP_META)
+	h._assert_hud("a tribe's rung card being built offers a stop link (%d)" % stop_cells.size(), stop_cells.size() == 1)
+	if stop_cells.size() == 1:
+		for child in (stop_cells[0] as Node).get_children():
+			if child is Button:
+				(child as Button).pressed.emit()
+				break
+	await h._settle()
+	h._assert_hud("the tribe card's stop link sends `tribe_work 0 11 stop food_stores 33 9` (%s)" % str(tile_lines),
+		tile_lines == ["tribe_work 0 11 stop %s %d %d" % [
+			TileBranches.STORES_BRANCH, TileBranches.TILE_X, TileBranches.TILE_Y]])
+	h._hud.update_tile_improvements([])
 	h._hud._drawercompose.close_compose_sheet()
 	# A member picked on the sheet: today's `assign_labor`.
 	drawer.open_tile_compose(tile_info, TileBranches.STORES_BRANCH)

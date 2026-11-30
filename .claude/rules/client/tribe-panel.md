@@ -97,7 +97,9 @@ opening the fold lists the members indented beneath. The fold (`_tribe_picker_op
   rung id (`route:dirt_road` / `route:paved_road`, off `route_rungs()` by verb, `HudTribeVocab.ROAD_VERB_RUNGS` as the
   fallback); a tile rung sends `tribe_work <f> <b> <branch> <x> <y> <rung_key>` (`RungCardController.open_tile_track`'s
   `tribe` argument, `rung_key_of_verb`); the sheet's commit with no rung sends `tribe_work <f> <b> <branch> <x> <y>`, or
-  `tribe_work <f> <b> stop <branch> <x> <y>` while the tribe holds that work. The crew stepper is not drawn for a tribe;
+  `tribe_work <f> <b> stop <branch> <x> <y>` while the tribe holds that work. The rung card's stop-building link, opened
+  for a tribe, sends that same stop (`COMMAND_STOP`): a `tribe_work` line with no rung reads to the sim as "keep the
+  target", so a rung-less line would leave the build running. The crew stepper is not drawn for a tribe;
   the sheet says `Joins the tribe's shared works.`
 - A member picked: the old commands (`build …`, `assign_labor`).
 - Every tribe command leaves through `tribe_command_requested` (`{action, faction, band_id, …}`), relayed by `Hud` and

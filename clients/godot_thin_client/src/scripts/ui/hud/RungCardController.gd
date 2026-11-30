@@ -281,7 +281,8 @@ func tile_ladder() -> Array[Dictionary]:
 ## `tile_info` the land card's dict, whose `belief` the site gate reads. The press emits
 ## `build <verb> <f> <x> <y>` through `improvement_requested`; no `assign_labor` rides with it.
 ## `tribe` is `{}` for a band's own crew, or the tribe-address context `{faction, band_id}` when the card was
-## opened for a tribe: a pressed rung then states a shared work and the stop-building link clears its target.
+## opened for a tribe: a pressed rung then states a shared work and the stop-building link stops that shared work
+## (`COMMAND_STOP`, the command the tribe page's `✕ Stop` sends; a `tribe_work` line with no rung reads as "keep the target").
 func open_tile_track(band: Dictionary, tile_info: Dictionary, branch: String, crew: int,
         anchor: Control, tribe: Dictionary = {}) -> void:
     if tile_ladder().is_empty():
@@ -308,7 +309,7 @@ func open_tile_track(band: Dictionary, tile_info: Dictionary, branch: String, cr
         func() -> void:
             dismiss()
             if not tribe.is_empty():
-                _emit_tribe_work(tribe, branch, x, y, "")
+                _emit_tribe_work(tribe, branch, x, y, "", HudTribeVocab.COMMAND_STOP)
                 return
             emit_unqueue(band, {"x": x, "y": y, "herd_id": "", "branch": branch,
                 "material": branch, "kind": HudConst.LABOR_KIND_TILE})))
@@ -358,9 +359,10 @@ func rung_key_of_verb(branch: String, verb: String) -> String:
             return HudDepositVocab.catalog_rung_key(entry)
     return ""
 
-func _emit_tribe_work(tribe: Dictionary, branch: String, x: int, y: int, rung: String) -> void:
+func _emit_tribe_work(tribe: Dictionary, branch: String, x: int, y: int, rung: String,
+        action: String = HudTribeVocab.COMMAND_WORK) -> void:
     tribe_work_requested.emit({
-        HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_WORK,
+        HudTribeVocab.ACTION_KEY: action,
         "faction": int(tribe.get("faction", HudConst.PLAYER_FACTION_ID)),
         "band_id": int(tribe.get("band_id", HudConst.NO_BAND_ID)),
         "branch": branch, "x": x, "y": y, "rung": rung,
