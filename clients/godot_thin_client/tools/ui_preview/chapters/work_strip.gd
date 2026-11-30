@@ -23,6 +23,8 @@ const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
+const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
+const DoorQ := preload("res://tools/ui_preview/door_query.gd")
 
 ## The builders the sim staffed on the worked patch's build, and the most that build could take.
 const SITE_BUILDERS := 2
@@ -49,6 +51,8 @@ func run(harness) -> void:
 	await _hands_to_bench_strip()
 	await _site_crew_states()
 	_herd_site_crew_claims()
+	await _far_party_foraging_line()
+	await _late_data_foraging_count()
 	h._hud._rungcard.dismiss()
 	h._hud._drawercompose.close_compose_sheet()
 	h._hud._compose.reset_forage_source()
@@ -203,6 +207,86 @@ func _site_crew_states() -> void:
 		meta == str(SITE_CREW_HANDS + SITE_CREW_BUILDERS))
 	h._assert_hud("…and its hover is the split (got `%s`)" % [land_row.tooltip_text if land_row != null else "<none>"],
 		land_row != null and land_row.tooltip_text == SITE_CREW_WORDS)
+
+## A FAR WORK-PARTY forage row (its harvester is out on the road, walk 10) with four builders on the patch:
+## the land row AND the Foraging line both read the whole crew, the card's two counts never disagreeing.
+const FAR_PARTY_WALK_TILES := 10
+const FAR_PARTY_ON_THE_ROAD := 1
+
+func _far_party_foraging_line() -> void:
+	var band := BandFx.cultivating_forage_band_fixture()
+	var row: Dictionary = band["labor_assignments"][0]
+	row["workers"] = SITE_CREW_HANDS
+	row["keepers_staffed"] = SITE_CREW_HANDS
+	row["kitted_staffed"] = 0
+	row["bare_staffed"] = 0
+	row["party_x"] = int(row["target_x"])
+	row["party_y"] = int(row["target_y"])
+	row["party_workers"] = SITE_CREW_HANDS
+	row["hunters_on_the_road"] = FAR_PARTY_ON_THE_ROAD
+	row["walk_tiles"] = FAR_PARTY_WALK_TILES
+	h._hud._band_labor._player_band = band
+	h._hud._band_labor._player_bands = [band]
+	var tile := BaseFx.food_tile_fixture()
+	h._hud._compose.reset_forage_source()
+	BandFx.staff_builders(h._hud._band_labor, SITE_CREW_BUILDERS)
+	h._show_tile(tile)
+	await h._settle()
+	await h._save("work_strip_far_party_tile_card")
+	var count := DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY)
+	h._assert_hud("a FAR party row's Foraging line shows the site's whole crew (want %d, got `%s`)"
+			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, count],
+		count == str(SITE_CREW_HANDS + SITE_CREW_BUILDERS))
+	# ...and where the row is NOT a door (no band to open the sheet for), the builders are still a crew.
+	h._hud._band_labor._player_band = {}
+	h._hud._band_labor._player_bands = []
+	h._show_tile(tile)
+	await h._settle()
+	var door_less := DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY)
+	h._assert_hud("a Foraging line that is not a door still states the builders (want %d, got `%s`)"
+			% [SITE_CREW_BUILDERS, door_less],
+		door_less == str(SITE_CREW_BUILDERS))
+
+## A CARD FIRST RENDERED BEFORE THE BANDS AND PATCHES ARRIVE must read the whole crew once they land, with no
+## other re-render: the Foraging door's count and the land row come from one reading (`forage_site_crew`)
+## and `Hud.update_band_alerts` / `update_forage_patches` refresh it in place.
+func _late_data_foraging_count() -> void:
+	h._hud.update_band_alerts([])
+	h._hud.update_forage_patches([])
+	h._hud._band_labor._player_band = {}
+	h._hud._band_labor._player_bands = []
+	CrewFx.staffed = CrewFx.UNSET
+	var tile := BaseFx.food_tile_fixture()
+	h._hud._compose.reset_forage_source()
+	h._show_tile(tile)
+	await h._settle()
+	var before := DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY)
+	h._assert_hud("a card rendered before any band or patch data states no crew (got `%s`)" % before,
+		before == "")
+	var band := BandFx.cultivating_forage_band_fixture()
+	var row: Dictionary = band["labor_assignments"][0]
+	row["workers"] = SITE_CREW_HANDS
+	row["keepers_staffed"] = SITE_CREW_HANDS
+	row["kitted_staffed"] = 0
+	row["bare_staffed"] = 0
+	h._hud.update_forage_patches([{"x": int(tile["x"]), "y": int(tile["y"]),
+		"builders_staffed": SITE_CREW_BUILDERS, "builders_kitted": SITE_CREW_BUILDERS,
+		"builders_cap": SITE_CREW_BUILDERS}])
+	h._hud.update_band_alerts([band])
+	await h._settle()
+	await h._save("work_strip_late_data_tile_card")
+	var after := DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY)
+	h._assert_hud("...and once they land the Foraging count reads the whole crew with NO other re-render (want %d, got `%s`)"
+			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, after],
+		after == str(SITE_CREW_HANDS + SITE_CREW_BUILDERS))
+	var forage_hover := String(h._hud._drawer._land_ctx.row_tooltips.get(HudFloraVocab.FORAGING_KEY, ""))
+	h._assert_hud("...and the Foraging hover carries the fresh split, refreshed with the count (got `%s`)" % forage_hover,
+		forage_hover.contains(SITE_CREW_WORDS))
+	var land_texts: Array[String] = []
+	for node in h._hud.subject_list.get_child(0).find_children("*", "Label", true, false):
+		land_texts.append((node as Label).text)
+	h._assert_hud("...and the land row, refreshed by the same hook, agrees (got %s)" % str(land_texts),
+		land_texts.has(str(SITE_CREW_HANDS + SITE_CREW_BUILDERS)))
 
 ## A herd's roster row counts the hunters PLUS the builders on its pen/taming, and says the split on hover.
 func _herd_site_crew_claims() -> void:

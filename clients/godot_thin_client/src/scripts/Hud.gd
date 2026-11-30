@@ -1181,6 +1181,7 @@ func update_tile_improvements(rows_variant: Variant) -> void:
 
 func update_deposits(deposits_variant: Variant) -> void:
     _band_labor.set_deposits(deposits_variant)
+    _refresh_tile_crew_counts()
 
 func update_intensification(intensification_variant: Variant) -> void:
     _topbar.update_intensification(intensification_variant)
@@ -1573,8 +1574,16 @@ func forecast_query() -> ForecastQuery:
 ## Ingests the snapshot forage patches into the per-tile lookup the Current-actions Forage row reads
 ## to cap its worker stepper at max-useful, mirroring MapView's `forage_patch_lookup` ingest. The
 ## per-tile lookup lives on `_band_labor` (`forage_patch_lookup()`).
+## The land row's count and the drawer's door counts, re-read together against the data that just landed.
+func _refresh_tile_crew_counts() -> void:
+    if _selectioncard != null:
+        _selectioncard.refresh_rows()
+    if _drawer != null:
+        _drawer.refresh_land_crew()
+
 func update_forage_patches(patches_variant: Variant) -> void:
     _band_labor.set_forage_patches(patches_variant)
+    _refresh_tile_crew_counts()
 
 ## The player's starting band tile (col,row) — the first player-faction band captured this snapshot
 ## into `_band_labor.player_band()` (via update_band_alerts). Returns (-1,-1) when there is no player band, so a
@@ -2564,6 +2573,8 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # 3. Ingest (overwrites prev_band_sizes) — unchanged.
     _band_labor.set_foreign_bands(foreign_bands)
     _band_labor.ingest_snapshot_bands(new_sizes, player_band, player_bands, player_expeditions)
+    # A tile card already showing re-reads its crew counts against the roster that just landed.
+    _refresh_tile_crew_counts()
     # An open Deny / Trade sheet's highlight and an armed pick are derived from where the bands
     # stand, so they follow this roster (`TargetingController.refresh_live_targets`).
     _targeting.refresh_live_targets()

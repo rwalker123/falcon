@@ -315,6 +315,13 @@ func _resolve_auto_selected_subject() -> void:
 ## Rebuild the subject rows: the LAND first (no group header — it is not one of a group), then a
 ## `Bands (N)` sub-group and a `Wildlife (N)` sub-group, each a dim uppercase header + one
 ## selectable row per occupant. The row matching the current selection is styled as selected.
+## Re-read the subject rows' counts when the bands or patches land under a card that is already showing: the
+## roster's membership key is unchanged so `_rebuild_subject_list` patches the rows in place (the land row's
+## count among them), with no node rebuilt.
+func refresh_rows() -> void:
+	if not _selection.tile_info().is_empty():
+		_rebuild_subject_list()
+
 func _rebuild_subject_list() -> void:
 	if _subject_list == null:
 		return
@@ -435,7 +442,7 @@ func _update_land_row(button: Button, tile_info: Dictionary) -> void:
 	_set_row_meta(button, _land_row_meta(tile_info))
 	_set_row_activity_mark(button, _land_row_activity(tile_info))
 	# The count is everyone on the site; the hover says what they are doing.
-	button.tooltip_text = _forage_site_words(tile_info)
+	button.tooltip_text = forage_site_words(tile_info)
 
 ## The land row's meta, shortest true form: the foragers on this hex · else that the patch is
 ## unworked · else that there is nothing to gather here.
@@ -509,31 +516,43 @@ func _land_row_activity(tile_info: Dictionary) -> String:
 
 ## **EVERYONE THIS FACTION HAS ON THE FORAGE SITE (x, y)** — foragers summed across every player band plus
 ## the site's builders, counted once (they are the PATCH's, not a band's): `HudWorkVocab.site_crew`, the
-## figure the Work row, the sheet and the map badge print. The row states the hex's staffing, not one
-## band's share of it.
-func _forage_workers_on_tile(tile_info: Dictionary) -> int:
-	return HudWorkVocab.site_crew(_forage_hands_on_tile(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))),
-		_forage_builders(tile_info))
+## figure the Work row, the sheet and the map badge print. **THE LAND ROW AND THE DRAWER'S FORAGING DOOR
+## BOTH READ IT HERE** (`forage_site_crew`), so the two counts cannot disagree, and it reads the LIVE
+## patch lookup and the pending-aware crew rather than the card's rendered `tile_info` — a card first
+## rendered before the bands and patches arrived would otherwise hold its first (empty) reading.
+func forage_site_crew(tile_info: Dictionary) -> int:
+	return HudWorkVocab.site_crew(forage_hands(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))),
+		forage_builders(tile_info))
 
-func _forage_hands_on_tile(x: int, y: int) -> int:
+func _forage_workers_on_tile(tile_info: Dictionary) -> int:
+	return forage_site_crew(tile_info)
+
+## Foragers on (x, y) across every player band, pending-aware (the card is where the player lands back after
+## the sheet closes, so a just-sent crew counts).
+func forage_hands(x: int, y: int) -> int:
 	if x < 0 or y < 0:
 		return 0
 	var total := 0
 	var bands: Array = _band_labor.player_bands() if not _band_labor.player_bands().is_empty() else [_band_labor.player_band()]
 	for band_variant in bands:
 		if band_variant is Dictionary and not (band_variant as Dictionary).is_empty():
-			total += int(_band_labor.workers_for_forage(band_variant, x, y))
+			total += int(_band_labor.effective_forage_workers(band_variant, x, y))
 	return total
 
-## The site's builders ride the tile's own patch fields (`patch_builders_staffed`, copied off the patch).
-func _forage_builders(tile_info: Dictionary) -> int:
+## The site's builders: the LIVE patch row when the HUD holds one, else the tile's own copy
+## (`patch_builders_staffed`, a harness or a card that has no patch lookup).
+func forage_builders(tile_info: Dictionary) -> int:
+	var patch: Dictionary = _band_labor.forage_patch_lookup().get(
+		Vector2i(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))), {})
+	if not patch.is_empty():
+		return SourceForecast.build_crew_staffed(patch, HudComposeVocab.BARE_FORECAST_PREFIX)
 	return SourceForecast.build_crew_staffed(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 
 ## The figure's split in words (`1 harvesting · 4 building`), `""` where nobody is on the site.
-func _forage_site_words(tile_info: Dictionary) -> String:
+func forage_site_words(tile_info: Dictionary) -> String:
 	return HudWorkVocab.site_crew_words(
-		_forage_hands_on_tile(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))),
-		_forage_builders(tile_info),
+		forage_hands(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))),
+		forage_builders(tile_info),
 		HudFormat.plant_crew_label(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX))
 
 ## The land row was clicked. It emits `roster_occupant_selected` with the THIRD kind, `"land"` (an

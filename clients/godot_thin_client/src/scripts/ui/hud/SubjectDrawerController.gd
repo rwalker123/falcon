@@ -486,25 +486,81 @@ func _add_row_hover(ctx: DetailFormat.Context, row_key: String, sentence: String
 ## `_cutters_on_working`, for its reason: the row states the hex's staffing whichever band is picked, and
 ## the card is where the player lands back after the sheet closes.
 func _crew_on_forage(tile_info: Dictionary) -> int:
-    return HudWorkVocab.site_crew(_forage_hands(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))),
-        _forage_builders(tile_info))
+    return _selectioncard.forage_site_crew(tile_info)
 
-## The foragers alone, pending-aware — the `harvesting` half of the site's split.
 func _forage_hands(x: int, y: int) -> int:
-    if _band_labor == null or x < 0 or y < 0:
-        return 0
-    var bands: Array = _band_labor.player_bands() if not _band_labor.player_bands().is_empty() \
-        else [_band_labor.player_band()]
-    var total := 0
-    for band_variant in bands:
-        if band_variant is Dictionary and not (band_variant as Dictionary).is_empty():
-            total += _band_labor.effective_forage_workers(band_variant as Dictionary, x, y)
-    return total
+    return _selectioncard.forage_hands(x, y)
 
-## The site's builders (the patch's, counted once) — the other half of `HudWorkVocab.site_crew`, read off
-## the tile's own patch fields exactly as the compose sheet reads them.
 func _forage_builders(tile_info: Dictionary) -> int:
-    return SourceForecast.build_crew_staffed(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)
+    return _selectioncard.forage_builders(tile_info)
+
+## **A DOOR ROW'S COUNT IS REFRESHED IN PLACE** when the bands or patches land under a card that is already
+## showing: every `door_crews` entry that carries a `recount` Callable is re-read through it and the markup
+## alone is rewritten (the markup diff skips an unchanged string), so the snapshot path pays a re-markup of
+## the held lines and no recomposition. Called from `Hud.update_band_alerts` / `update_forage_patches`.
+func refresh_land_crew() -> void:
+    if _land_ctx == null or _tile_detail == null or not _tile_detail.visible:
+        return
+    var changed := false
+    for index in _land_ctx.door_crews:
+        var entry: Dictionary = _land_ctx.door_crews[index]
+        if not entry.has("recount"):
+            continue
+        var crew := int((entry["recount"] as Callable).call())
+        if crew != int(entry.get("crew", 0)):
+            entry["crew"] = crew
+            changed = true
+        # The split in words rides the same refresh, so a stale `1 harvesting` never sits beside a fresh count.
+        var words := String((entry["rewords"] as Callable).call())
+        if words != String(entry.get("words", "")):
+            var key := String(entry["hover_key"])
+            _land_ctx.row_tooltips[key] = _swap_hover_words(
+                String(_land_ctx.row_tooltips.get(key, "")), String(entry.get("words", "")), words)
+            entry["words"] = words
+            changed = true
+    if changed:
+        _apply_land_markup()
+
+## `tip` with the old crew-split sentence swapped for the new one (added when there was none, dropped when there
+## is none now); the rest of the hover is untouched.
+func _swap_hover_words(tip: String, old_words: String, new_words: String) -> String:
+    var sep := HudSelectionVocab.DOOR_HOVER_SEPARATOR
+    if old_words != "" and tip.contains(old_words):
+        if new_words != "":
+            return tip.replace(old_words, new_words)
+        return tip.replace(old_words + sep, "").replace(sep + old_words, "").replace(old_words, "")
+    if new_words == "":
+        return tip
+    return new_words if tip == "" else tip + sep + new_words
+
+func _forage_words(tile_info: Dictionary) -> String:
+    return _selectioncard.forage_site_words(tile_info)
+
+## The working's LIVE row (the HUD's `deposits` section) when it holds one, else the row the card rendered.
+func _live_working(working: Dictionary) -> Dictionary:
+    if _band_labor == null:
+        return working
+    var tile := HudDepositVocab.tile_of(working)
+    var material := HudDepositVocab.material_of(working)
+    for row_variant in _band_labor.deposits():
+        if row_variant is Dictionary and HudDepositVocab.tile_of(row_variant) == tile \
+                and HudDepositVocab.material_of(row_variant) == material:
+            return row_variant
+    return working
+
+func _deposit_crew(working: Dictionary) -> int:
+    var live := _live_working(working)
+    var cutters := _cutters_on_working(live)
+    if cutters == HudDepositVocab.CUTTERS_UNSTATED:
+        return 0
+    return HudWorkVocab.site_crew(cutters,
+        SourceForecast.build_crew_staffed(live, SourceForecast.BARE_SOURCE_PREFIX))
+
+func _deposit_words(working: Dictionary) -> String:
+    var live := _live_working(working)
+    return HudWorkVocab.site_crew_words(maxi(_cutters_on_working(live), 0),
+        SourceForecast.build_crew_staffed(live, SourceForecast.BARE_SOURCE_PREFIX),
+        HudDepositVocab.crew_noun(HudDepositVocab.branch_of(live)))
 
 ## **THE TILE-SOURCED BRANCHES' ROWS** (belief's monument, food stores' pit, ...). Nothing names a branch:
 ## each offered branch (`DrawerComposeController.tile_branch_models`) is stated by the row the catalog
@@ -714,20 +770,26 @@ func _tile_terrain_lines(tile_info: Dictionary,
             var working_door := _drawercompose.deposit_door_open(working)
             var working_facts: Dictionary = _drawercompose.deposit_standing_facts(working) \
                 if working_door else {}
+            var cutters := _cutters_on_working(working)
+            var cutting_builders := SourceForecast.build_crew_staffed(working,
+                SourceForecast.BARE_SOURCE_PREFIX)
             if ctx != null and working_door:
                 ctx.door_metas[lines.size()] = HudDisclosureVocab.door_meta(
                     HudDisclosureVocab.DOOR_KIND_DEPOSIT, _drawercompose.deposit_subject_key(working))
-                var cutters := _cutters_on_working(working)
-                var cutting_builders := SourceForecast.build_crew_staffed(working,
-                    SourceForecast.BARE_SOURCE_PREFIX)
-                ctx.door_crews[lines.size()] = HudDepositVocab.crew_mark(working,
+            # The count is the working's whole crew whether or not the row is a door (see the forage row), and the
+            # entry is registered even at a crew of nothing so a late `update_deposits` / band roster can fill it.
+            var working_words := _deposit_words(working)
+            if ctx != null:
+                var mark := HudDepositVocab.crew_mark(working,
                     cutters if cutters == HudDepositVocab.CUTTERS_UNSTATED \
                         else HudWorkVocab.site_crew(cutters, cutting_builders),
                     bool(working_facts.get("warn", false)))
-                # The split rides the row's hover, on the same helper the sheet and the Work row use.
-                _add_row_hover(ctx, HudDepositVocab.material_label(working), HudWorkVocab.site_crew_words(
-                    maxi(cutters, 0), cutting_builders,
-                    HudDepositVocab.crew_noun(HudDepositVocab.branch_of(working))))
+                mark["recount"] = func() -> int: return _deposit_crew(working)
+                mark["hover_key"] = HudDepositVocab.material_label(working)
+                mark["words"] = working_words
+                mark["rewords"] = func() -> String: return _deposit_words(working)
+                ctx.door_crews[lines.size()] = mark
+            _add_row_hover(ctx, HudDepositVocab.material_label(working), working_words)
             var working_lines := HudDepositVocab.deposit_lines(working, deposit_ladder, ctx)
             lines.append_array(working_lines)
             if not working_lines.is_empty():
@@ -811,19 +873,25 @@ func _tile_terrain_lines(tile_info: Dictionary,
         var forage_door := _drawercompose.forage_door_open(tile_info)
         var forage_facts: Dictionary = _drawercompose.forage_standing_facts(tile_info) \
             if forage_door else {}
+        # **THE COUNT IS THE SITE'S WHOLE CREW WHETHER OR NOT THE ROW IS A DOOR**: a band that works the site
+        # at all (harvesters on the road, walking home, or none with builders present) has a crew to state,
+        # and gating the count on the sheet being openable hid it exactly on those rows.
+        var forage_crew := _crew_on_forage(tile_info)
         if ctx != null and forage_door:
             ctx.door_metas[lines.size()] = HudDisclosureVocab.door_meta(
                 HudDisclosureVocab.DOOR_KIND_FORAGE, _drawercompose.forage_subject_key(tile_info))
+        # Registered even at a crew of nothing (a crew-0 entry draws no mark): the entry carries the `recount`
+        # that `refresh_land_crew` uses when the bands and patches land under an already-showing card.
+        var forage_words := _forage_words(tile_info)
+        if ctx != null:
             ctx.door_crews[lines.size()] = {
-                "crew": _crew_on_forage(tile_info),
-                "warn": bool(forage_facts.get("warn", false))}
+                "crew": forage_crew, "warn": bool(forage_facts.get("warn", false)),
+                "recount": func() -> int: return _crew_on_forage(tile_info),
+                "hover_key": HudFloraVocab.FORAGING_KEY, "words": forage_words,
+                "rewords": func() -> String: return _forage_words(tile_info)}
         lines.append_array(_forage_stock_lines(tile_info, true))
         _add_row_hover(ctx, HudFloraVocab.FORAGING_KEY, String(forage_facts.get("hover", "")))
-        if forage_door:
-            _add_row_hover(ctx, HudFloraVocab.FORAGING_KEY, HudWorkVocab.site_crew_words(
-                _forage_hands(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))),
-                _forage_builders(tile_info),
-                HudFormat.plant_crew_label(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)))
+        _add_row_hover(ctx, HudFloraVocab.FORAGING_KEY, forage_words)
         # …AND WHAT THAT STOCK IS MADE OF — one indented row per realized plant, always visible and
         # never behind a disclosure, each led by an icon for what the plant is FOR (staple / cash /
         # fodder) and closing with the biomass its share amounts to. The indent is what says these

@@ -19,6 +19,25 @@ The land row's count and the Foraging door's crew are `HudWorkVocab.site_crew` �
 site's builders (`patch_builders_staffed`), the figure the Work row and the sheet print — and their hovers
 carry `site_crew_words` (`1 harvesting · 4 building`). See `labor-ui.md` → "ONE CREW FIGURE FOR A SITE".
 
+**The Foraging and deposit count does not wait for the row to be a door.** `door_crews` is set whenever the
+site has a crew (`site_crew > 0`), not only when the sheet can open, so a far work-party row (harvester on the
+road, walking home, or none with builders present) states the same figure as the land row. The door's
+`door_metas` entry stays gated on the sheet being openable.
+
+**One reading, refreshed in place.** The land row and the Foraging door both read
+`SelectionCardController.forage_site_crew` (pending-aware hands plus the site's builders, builders off the LIVE
+patch lookup, falling back to the tile's `patch_builders_staffed`). Every Foraging door entry is registered in
+`door_crews` even at a crew of nothing and carries a `recount` Callable; `Hud.update_band_alerts` and
+`update_forage_patches` call `Hud._refresh_tile_crew_counts` (`SelectionCardController.refresh_rows`, which patches the land row in place, then `SubjectDrawerController.refresh_land_crew`), which re-reads each entry and rewrites
+the MARKUP only (the markup diff skips an unchanged string), so a card first rendered before the bands and
+patches arrived does not keep its empty mark while the land row, refreshed by the roster, reads the crew.
+
+**Deposit door rows and the hover words refresh the same way.** A deposit's entry carries a `recount` too (hands
+across player bands plus the builders on the working's LIVE `deposits` row, `_live_working`), and every door
+entry that states a split carries `rewords` and the `words` it last drew: `refresh_land_crew` swaps that sentence
+inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sits beside a fresh count.
+`Hud.update_deposits` relays to the same `_refresh_tile_crew_counts` as the roster and patch feeds.
+
 ## Key scripts
 
 | Script | Purpose |
