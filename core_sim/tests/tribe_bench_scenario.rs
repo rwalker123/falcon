@@ -127,7 +127,6 @@ fn home_lists_the_road_kit_as_for_the_tribe_after_the_first_turn() {
         .find(|(item, ..)| item == ROAD_KIT_ITEM)
         .unwrap_or_else(|| panic!("{ROAD_KIT_ITEM} is suggested: {:?}", frame.suggestions));
     eprintln!("home turn 1: {ROAD_KIT_ITEM} x{count}, {for_tribe} for the tribe");
-    eprintln!("home all: {:?}", frame.suggestions);
     assert!(*for_tribe > 0, "some of the {count} are for the tribe");
     assert!(sources.iter().any(|for_tribe| *for_tribe));
     assert!(

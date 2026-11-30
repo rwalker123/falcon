@@ -313,6 +313,7 @@ pub(crate) fn patch_landed_share(
         tile,
         String::new(),
         crew,
+        true,
     );
     match candidate {
         Some(found) if found.units_per_hand > NOTHING => {
@@ -330,8 +331,17 @@ fn candidate_of(
     tile: UVec2,
     herd: String,
     crew: f32,
+    fodder_wanted: bool,
 ) -> Option<Candidate> {
-    candidate_of_site(inputs.site, inputs.keeping, target, tile, herd, crew)
+    candidate_of_site(
+        inputs.site,
+        inputs.keeping,
+        target,
+        tile,
+        herd,
+        crew,
+        fodder_wanted,
+    )
 }
 
 fn candidate_of_site(
@@ -341,6 +351,7 @@ fn candidate_of_site(
     tile: UVec2,
     herd: String,
     crew: f32,
+    fodder_wanted: bool,
 ) -> Option<Candidate> {
     let sources = site.sources;
     let refill = sources.labor.keep_on_hand_refill_turns as f32;
@@ -350,14 +361,22 @@ fn candidate_of_site(
     }
     let food_per_hand = probe.per_hand * probe.food_rate;
     let fodder_per_hand = probe.per_hand * probe.fodder_rate;
-    let (order, units_per_hand, rate) =
-        if product_kind(food_per_hand, fodder_per_hand) == FODDER_KIND {
-            (FODDER_KIND, fodder_per_hand, probe.fodder_rate)
-        } else if probe.food_rate > NOTHING {
-            (FOOD_KIND, food_per_hand, probe.food_rate)
-        } else {
+    // **Which order the source feeds**: the one `product_kind` names - except that where nothing draws
+    // on hay (`fodder_wanted` false) a source giving ANY food is food: a crew there brings food home,
+    // and the other order has no want to cap it.
+    let (order, units_per_hand, rate) = if product_kind(food_per_hand, fodder_per_hand)
+        == FODDER_KIND
+        && (fodder_wanted || probe.food_rate <= NOTHING)
+    {
+        if !fodder_wanted {
             return None;
-        };
+        }
+        (FODDER_KIND, fodder_per_hand, probe.fodder_rate)
+    } else if probe.food_rate > NOTHING {
+        (FOOD_KIND, food_per_hand, probe.food_rate)
+    } else {
+        return None;
+    };
     // The pack one hand carries home, in biomass, at the band's best live kit for the job: baskets
     // for a gather, the sled for a hunt (a herd's pack is seated in whole animals).
     let kit = sources.equipment.default_kit(target.kit_job());
@@ -474,6 +493,10 @@ pub fn manage_food_orders(
     let crew = sources.labor.tile_worker_cap as f32;
     let best = DEFAULT_ESCAPEMENT_FLOOR;
 
+    // **Whether the fodder order has anything to feed**: hay eaters and a chief-owned order. Where not, a
+    // source giving ANY food is food whatever it gives of fodder, and a hay-only source is no candidate.
+    let fodder_wanted = allocation.last_fodder_need > NOTHING && allocation.chief_owns(FODDER_KIND);
+
     // Every candidate source, in a stable order.
     let mut candidates: Vec<Candidate> = Vec::new();
     let mut tiles: Vec<UVec2> = sources.forage.patches.keys().copied().collect();
@@ -492,9 +515,14 @@ pub fn manage_food_orders(
         if !patch.is_cultivated() && (sources.season_of)(tile) <= NOTHING {
             continue;
         }
-        if let Some(candidate) =
-            candidate_of(inputs, forage_target(tile, best), tile, String::new(), crew)
-        {
+        if let Some(candidate) = candidate_of(
+            inputs,
+            forage_target(tile, best),
+            tile,
+            String::new(),
+            crew,
+            fodder_wanted,
+        ) {
             candidates.push(candidate);
         }
     }
@@ -512,6 +540,7 @@ pub fn manage_food_orders(
             herd.position(),
             herd.id.clone(),
             crew,
+            fodder_wanted,
         ) {
             candidates.push(candidate);
         }
@@ -529,12 +558,6 @@ pub fn manage_food_orders(
         !rivals.blocks_candidate(&candidate.key, mine_listed)
     });
 
-    // **A fodder order whose band has no fodder consumers lists nothing**: a source that gives more
-    // fodder than food per hand feeds no one then, so it is no candidate (an improvement row already
-    // standing stays, as every improvement does).
-    if allocation.last_fodder_need <= NOTHING {
-        candidates.retain(|candidate| candidate.order != FODDER_KIND);
-    }
     // **A forageable site with a build underway is worked as one site**: builders and harvesters both.
     for candidate in candidates.iter_mut() {
         candidate.build_site = candidate.herd.is_empty()

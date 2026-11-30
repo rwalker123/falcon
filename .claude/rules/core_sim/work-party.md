@@ -515,12 +515,14 @@ labor pass and by every command restaff), `staffing::probe_source`, `staffing::a
   above the floor over `keep_on_hand_refill_turns`, never more than `tile_worker_cap` hands take;
   `staffing::SourceProbe::cap`), best first, until the want is covered; the share is written as a `KeepShare` (`hold`/`take` in biomass, `herd` set for a hunt
   row) that `apply_chief_share` turns into the row's hold, reach and useful takes.
-- **The order a source belongs to is re-read every pass, and a fodder order with no hay eaters lists
+- **The order a source belongs to is re-read every pass, and a fodder order with no hay eaters feeds
   nothing.** Each pass moves a listed row to the order `food_orders::product_kind` names for its source now
   (food unless it gives strictly more fodder than food per hand), so a row stamped under the other order (an
-  approval's stamp, a crop since changed) is not capped at its old order's one head. When the band has no fodder
-  consumers (`last_fodder_need == 0`) a source that gives more fodder than food is no candidate at all; an
-  improvement row already standing stays, as every improvement does.
+  approval's stamp, a crop since changed) is not capped at its old order's one head. **Where nothing draws on
+  hay** (`last_fodder_need == 0`, or the fodder order is not the chief's: `fodder_wanted` in
+  `manage_food_orders`) **a source that gives ANY food is the food order's whatever it gives of fodder**, and a
+  hay-only source is no candidate: a gathering site whose basket is richer in hay than in food was filed under a
+  fodder order with no want and left idle (the town scenario's third band had 83 idle hands three turns in).
 - **A forageable site with a build is one site** (`Candidate::build_site`: a declared build on the patch). It is
   listed ahead of the net-per-hand ranking and takes the **full harvest crew** the land gives at the floor (the
   probe's `cap`, which honours the order's floor and draws the stock above it only over `keep_on_hand_refill_turns`),
