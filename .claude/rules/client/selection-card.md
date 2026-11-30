@@ -235,6 +235,16 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
         NBSPs at `DOOR_FINE_PAD_FONT_SIZE` (fractions of a pixel, no-break). **Across two tables the figures can still
         differ by ~2px** (each table's widest value is measured separately). A value too long for its row wraps in
         the value column and the figure stays in the mark column.
+        **The column is CHECKED AFTER THE RENDER, and the scale is the stretch's.** The pad is an estimate and the table has a
+        minimum width of its own, so `SubjectDrawerController._verify_mark_column` reads the label's laid-out
+        `get_content_width()` one frame after the markup is written (read at once it answers the previous width) and, if it
+        exceeds the label's width, re-renders ONCE with every mark inline after its value (`fill_width` 0: a two-column
+        table that wraps instead of clipping the count). That choice holds until the lines are recomposed, never per width,
+        because the two shapes differ in height and a card toggling with the scrollbar would flip forever; `_apply_land_markup`
+        is re-entrancy guarded. `Context.fill_scale` is `viewport.get_final_transform() * label.get_global_transform_with_canvas()`:
+        the label's canvas transform alone is always 1.0, and the stretch scale (a fullscreen window) is what the device-pixel
+        hinting depends on. Guarded by `chapters/work_strip.gd` `_mark_column_never_clipped` (a scrolling drawer and stretch
+        scales above 1: content width fits the label and the Foraging count is in the parsed text).
       - **THE STANDING SUMMARY IS THE ROW'S**: the crew on that mark (every player band summed,
         pending-aware; the deposit rows' `HudDepositVocab.crew_mark`), the `⚠` of an over-take beside it, and on the row's HOVER
         the summary's text line, its `note`, its `muted_note` and its tooltip, in that order, after any

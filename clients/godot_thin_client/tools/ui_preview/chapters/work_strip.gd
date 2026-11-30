@@ -53,6 +53,7 @@ func run(harness) -> void:
 	_herd_site_crew_claims()
 	await _far_party_foraging_line()
 	await _late_data_foraging_count()
+	await _mark_column_never_clipped()
 	h._hud._rungcard.dismiss()
 	h._hud._drawercompose.close_compose_sheet()
 	h._hud._compose.reset_forage_source()
@@ -319,3 +320,80 @@ func _find_meta(node: Node, meta: StringName) -> Node:
 		if found != null:
 			return found
 	return null
+
+## **THE MARK COLUMN IS NEVER CLIPPED** -- the crew count sits in the table's last column, so a table wider than its
+## label (a scrollbar narrowing a long card, a hinting error at a fullscreen stretch scale) clips exactly the count.
+## The card is a Foraging row with 1 harvester + 10 builders under two deposit rows with long values, rendered (a) in a
+## drawer capped short so it scrolls (label 302 wide, content measured 312 before the post-render correction) and (b) at
+## canvas-stretch scales above 1. Each asserts the label's laid-out content fits and the count is in the parsed text.
+const CLIP_DRAWER_CAP_HEIGHT := 100.0
+const CLIP_STRETCH_BASES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(960, 540)]
+const CLIP_BUILDERS := 10
+const CLIP_WIDTH_SLACK := 0.5
+
+func _clip_card() -> Dictionary:
+	var workings = load("res://tools/ui_preview/chapters/workings.gd").new()
+	workings.h = h
+	var tile := BaseFx.food_tile_fixture()
+	var wood: Dictionary = workings._unopened_wood()
+	var stone: Dictionary = workings._unopened_stone()
+	for deposit in [wood, stone]:
+		deposit["tile_x"] = int(tile["x"])
+		deposit["tile_y"] = int(tile["y"])
+	tile["deposits"] = [wood, stone]
+	var band := BandFx.cultivating_forage_band_fixture()
+	var row: Dictionary = band["labor_assignments"][0]
+	row["workers"] = 1
+	row["keepers_staffed"] = 1
+	row["kitted_staffed"] = 0
+	row["bare_staffed"] = 0
+	h._hud.update_forage_patches([{"x": int(tile["x"]), "y": int(tile["y"]),
+		"builders_staffed": CLIP_BUILDERS, "builders_kitted": CLIP_BUILDERS, "builders_cap": CLIP_BUILDERS}])
+	h._hud.update_band_alerts([band])
+	h._hud.update_deposits([wood, stone])
+	return tile
+
+func _assert_mark_column(tag: String) -> void:
+	var detail: RichTextLabel = h._hud.tile_detail
+	var want := str(1 + CLIP_BUILDERS)
+	var forage_line := ""
+	for line in detail.get_parsed_text().split("\n"):
+		if line.contains("Foraging"):
+			forage_line = line
+	h._assert_hud("%s: the table fits its label (content %s <= %s)" % [tag, str(detail.get_content_width()), str(detail.size.x)],
+		float(detail.get_content_width()) <= detail.size.x + CLIP_WIDTH_SLACK)
+	h._assert_hud("%s: the Foraging count %s is in the rendered text (got `%s`)" % [tag, want, forage_line],
+		forage_line.strip_edges().ends_with(want))
+
+func _mark_column_never_clipped() -> void:
+	h._hud._compose.reset_forage_source()
+	var tile := _clip_card()
+	h._show_tile(tile)
+	await h._settle()
+	var scroll: ScrollContainer = h._hud._drawer._subject_scroll
+	scroll.custom_minimum_size.y = CLIP_DRAWER_CAP_HEIGHT
+	await h._settle()
+	await h._settle()
+	h._assert_hud("the clip case really scrolls (vbar %s, label %s wide)" % [str(scroll.get_v_scroll_bar().visible), str(h._hud.tile_detail.size.x)],
+		scroll.get_v_scroll_bar().visible)
+	_assert_mark_column("scrolling drawer")
+	scroll.custom_minimum_size.y = 0.0
+	await h._settle()
+	var window: Window = h._hud.get_window()
+	var base: Vector2i = window.content_scale_size
+	for stretch_base in CLIP_STRETCH_BASES:
+		window.content_scale_size = stretch_base
+		await h._settle()
+		h._show_tile(tile)
+		await h._settle()
+		await h._settle()
+		var stretch: float = h._hud.tile_detail.get_viewport().get_final_transform().get_scale().x
+		h._assert_hud("stretch %s reads a scale above 1 (%s)" % [str(stretch_base), str(stretch)], stretch > 1.0)
+		h._assert_hud("...and the fill scale the card measures with is that scale (%s)" % str(h._hud._drawer._land_ctx.fill_scale),
+			absf(h._hud._drawer._land_ctx.fill_scale - stretch) < 0.01)
+		_assert_mark_column("stretch %s" % str(stretch_base))
+		await h._save("work_strip_mark_column_%d" % stretch_base.x)
+	window.content_scale_size = base
+	h._hud.update_deposits([])
+	h._hud.update_forage_patches([])
+	await h._settle()

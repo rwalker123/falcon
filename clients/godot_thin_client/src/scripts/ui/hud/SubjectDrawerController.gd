@@ -102,6 +102,13 @@ var _hovered_door: String = ""
 var _pending_hover_clear: String = ""
 var _writing_markup: bool = false
 var _markup_writes: int = 0
+## The padded three-column table overflowed the label, so this card's marks ride inline (see `_apply_land_markup`).
+var _marks_inline: bool = false
+## True while `_apply_land_markup` runs: the label's own `resized` and hover signals must not re-enter it.
+var _applying_land_markup: bool = false
+var _mark_check_pending: bool = false
+## Content wider than the label by less than this is sub-pixel layout noise, not a clipped column.
+const FILL_OVERFLOW_TOLERANCE := 0.5
 var _subject_fit_last_height: float = NAN
 
 func _init(selection: HudSelectionState, band_labor: HudBandLaborState,
@@ -199,6 +206,7 @@ func _render_land_drawer() -> void:
     _tile_detail.visible = not lines.is_empty()
     _land_lines = lines
     _land_ctx = ctx
+    _marks_inline = false
     # A hovered door that this render no longer carries is not hovered.
     if not ctx.door_metas.values().has(_hovered_door):
         _hovered_door = ""
@@ -231,24 +239,34 @@ func _wire_doors() -> void:
 ## (`_tile_detail_lines_cache`) skips an identical string, and the `.text` reset it avoids is also the
 ## one that can make the label fire a hover-ended under a still cursor, which `_writing_markup` ignores.
 func _apply_land_markup() -> void:
-    if _tile_detail == null or _land_ctx == null:
+    if _tile_detail == null or _land_ctx == null or _applying_land_markup:
         return
+    _applying_land_markup = true
+    _apply_land_markup_guarded()
+    _applying_land_markup = false
+
+func _apply_land_markup_guarded() -> void:
     # The wash spans the label (see `DetailFormat.Context.fill_width`), measured in the label's own font.
     _land_ctx.fill_width = _tile_detail.size.x
     _land_ctx.fill_font = _tile_detail.get_theme_font("normal_font")
     _land_ctx.fill_font_size = _tile_detail.get_theme_font_size("normal_font_size")
     _land_ctx.fill_h_separation = float(_tile_detail.get_theme_constant("table_h_separation"))
-    _land_ctx.fill_scale = _tile_detail.get_global_transform_with_canvas().get_scale().x
+    # The canvas-STRETCH scale lives on the viewport's final transform, not the label's canvas transform (which is 1.0
+    # whatever the window), so both are composed.
+    _land_ctx.fill_scale = (_tile_detail.get_viewport().get_final_transform() \
+        * _tile_detail.get_global_transform_with_canvas()).get_scale().x
+    var measured_width := _land_ctx.fill_width
+    if _marks_inline:
+        _land_ctx.fill_width = 0.0
     _land_ctx.hovered_door = _hovered_door
     _land_ctx.selected_door = _drawercompose.open_door_meta()
     _land_ctx.door_tooltips.clear()
-    var markup := DetailFormat.detail_bbcode(_land_lines, _land_ctx)
-    if markup != _tile_detail_lines_cache:
-        _writing_markup = true
-        _markup_writes += 1
-        _tile_detail.text = markup
-        _writing_markup = false
-        _tile_detail_lines_cache = markup
+    _write_land_markup(DetailFormat.detail_bbcode(_land_lines, _land_ctx))
+    # ⛔ **THE MARK COLUMN IS CHECKED AFTER THE RENDER**, one frame later (see `_verify_mark_column`).
+    if _land_ctx.fill_width > 0.0 and not _marks_inline:
+        _verify_mark_column()
+    # The context keeps the label's width either way: `_on_detail_resized` compares against it.
+    _land_ctx.fill_width = measured_width
     # **THE REMEDY IS THE ROW'S HOVER** -- `DetailFormat.wire_row_hovers` shows each registered sentence
     # over its own row only. Written on EVERY render rather than inside the markup diff: it is one string
     # assignment, and the shortfall it answers to can move while every rendered line stands still.
@@ -256,6 +274,35 @@ func _apply_land_markup() -> void:
     # (it clears the tooltip, so a door still under the cursor gets its sentence back)
     if _hovered_door != "":
         _tile_detail.tooltip_text = String(_land_ctx.door_tooltips.get(_hovered_door, ""))
+
+## ⛔ **THE MARK COLUMN IS NEVER CLIPPED.** The padded three-column table is an estimate with a minimum width of its
+## own, so the label's laid-out content width is the truth: a table wider than the label clips its last column, which
+## is the crew count. The label only lays out at its new width after the frame's resort (read at once it answers the
+## PREVIOUS width and misreports an overflow), so the reading is taken a frame later. On a real overflow the card
+## re-renders ONCE with each mark inline after its value (a two-column table, which wraps instead of clipping). The
+## choice holds until the lines are next recomposed (`_render_land_drawer`), NOT per width: the two shapes differ in
+## height, so a card toggling with the scrollbar's presence would flip between them forever.
+func _verify_mark_column() -> void:
+    if _mark_check_pending or _host == null:
+        return
+    _mark_check_pending = true
+    await _host.get_tree().process_frame
+    await RenderingServer.frame_pre_draw
+    _mark_check_pending = false
+    if _tile_detail == null or _land_ctx == null or _marks_inline or _land_ctx.fill_width <= 0.0:
+        return
+    if _tile_detail.get_content_width() - _tile_detail.size.x > FILL_OVERFLOW_TOLERANCE:
+        _marks_inline = true
+        _apply_land_markup()
+
+func _write_land_markup(markup: String) -> void:
+    if markup == _tile_detail_lines_cache:
+        return
+    _writing_markup = true
+    _markup_writes += 1
+    _tile_detail.text = markup
+    _writing_markup = false
+    _tile_detail_lines_cache = markup
 
 ## The label's width settles after the first render (and moves with the dock), and the wash spans it.
 func _on_detail_resized() -> void:
