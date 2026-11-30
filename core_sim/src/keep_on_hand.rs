@@ -573,6 +573,7 @@ pub fn manage_dig_rows(
     allocation.keep_shares.clear();
     allocation.keep_sustainable.clear();
     allocation.keep_unlisted_heads.clear();
+    allocation.keep_build_sites.clear();
     allocation.keep_reach.clear();
     if !has_leader {
         return;

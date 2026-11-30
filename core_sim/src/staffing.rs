@@ -3734,12 +3734,32 @@ pub(crate) fn band_has_a_build_short_of_builders(
                     .assignments
                     .iter()
                     .any(|row| row.for_tribe.is_some() && declaration.source.names(&row.target));
+            // **A forageable site's harvest crew is part of "full"**: its chief row holds fewer heads
+            // than the full harvest crew the food order asked for there (`keep_build_sites`).
+            let harvest_short = match &declaration.source {
+                BuildSource::Patch(tile) => {
+                    let key = format!("f:{},{}", tile.x, tile.y);
+                    allocation.keep_build_sites.get(&key).is_some_and(|wanted| {
+                        let held = allocation
+                            .assignments
+                            .iter()
+                            .find(|row| {
+                                crate::keep_on_hand::source_key(&row.target).as_deref()
+                                    == Some(key.as_str())
+                            })
+                            .map_or(0, |row| row.staffing.total());
+                        held < *wanted
+                    })
+                }
+                _ => false,
+            };
+            let builders_short = allocation
+                .build_crews
+                .iter()
+                .find(|(source, _)| *source == declaration.source)
+                .is_some_and(|(_, crew)| crew.total() < crew.cap);
             !levied
-                && allocation
-                    .build_crews
-                    .iter()
-                    .find(|(source, _)| *source == declaration.source)
-                    .is_some_and(|(_, crew)| crew.total() < crew.cap)
+                && (builders_short || harvest_short)
                 && (staffing.build_can_progress)(declaration)
         })
     })
@@ -3918,14 +3938,14 @@ pub(crate) fn with_band_staffing_over<R>(
     ))
 }
 
-/// **THE BAND'S ALLOCATION WITH ITS KEEP-ON-HAND DIG ROWS PLACED** - [`crate::keep_on_hand::manage_dig_rows`]
-/// run over a copy, read from the world the way a command restaff reads it. The caller writes it back
-/// before staffing. `None` where the band has no cohort or allocation.
-fn managed_dig_allocation(
+/// **THE CHIEF'S SITE READINGS FOR `band`** - the sources, the band's gear, its camp and the walk from
+/// camp to a tile (road bonus included), exactly as the managing pass reads them, handed to `read`. The
+/// proposals rank a build by what its site brings home after the walk through this.
+pub(crate) fn with_dig_site_inputs<R>(
     world: &bevy::prelude::World,
     band: bevy::prelude::Entity,
-) -> Option<LaborAllocation> {
-    let mut allocation = world.get::<LaborAllocation>(band)?.clone();
+    read: impl FnOnce(&crate::keep_on_hand::DigSiteInputs<'_>) -> R,
+) -> Option<R> {
     let cohort = world.get::<crate::components::PopulationCohort>(band)?;
     let faction = cohort.faction;
     let camp = camp_of(world, band);
@@ -3940,6 +3960,60 @@ fn managed_dig_allocation(
         .get::<BandEquipment>(band)
         .cloned()
         .unwrap_or_else(|| BandEquipment::start_stocked_for(&equipment, available as f32));
+    let registry = world.get_resource::<crate::resources::TileRegistry>()?;
+    Some(crate::take_claims::with_world_sources(
+        world,
+        faction,
+        |sources| {
+            let supply = world
+                .resource::<crate::supply_network_config::SupplyNetworkConfigHandle>()
+                .get();
+            let access = crate::routes::road_access_in_world(world, faction, sources.ladder);
+            let widest_route_reach = crate::routes::max_route_reach_tiles(sources.ladder);
+            let geometry = (
+                registry.width,
+                registry.height,
+                world
+                    .resource::<crate::resources::SimulationConfig>()
+                    .map_topology
+                    .wrap_horizontal,
+            );
+            let walk_to = |tile: UVec2| {
+                camp.as_ref().and_then(|camp| {
+                    crate::work_party::resolve_walk(
+                        camp.position,
+                        tile,
+                        sources.labor,
+                        &supply,
+                        world.resource::<crate::routes::RoadRegistry>(),
+                        &access,
+                        widest_route_reach,
+                        geometry,
+                    )
+                })
+            };
+            let inputs = crate::keep_on_hand::DigSiteInputs {
+                sources,
+                band_kit: &band_kit,
+                camp: camp.as_ref(),
+                walk_to: &walk_to,
+            };
+            read(&inputs)
+        },
+    ))
+}
+
+/// **THE BAND'S ALLOCATION WITH ITS KEEP-ON-HAND DIG ROWS PLACED** - [`crate::keep_on_hand::manage_dig_rows`]
+/// run over a copy, read from the world the way a command restaff reads it. The caller writes it back
+/// before staffing. `None` where the band has no cohort or allocation.
+fn managed_dig_allocation(
+    world: &bevy::prelude::World,
+    band: bevy::prelude::Entity,
+) -> Option<LaborAllocation> {
+    let mut allocation = world.get::<LaborAllocation>(band)?.clone();
+    let cohort = world.get::<crate::components::PopulationCohort>(band)?;
+    let faction = cohort.faction;
+    let available = crate::components::available_workers(cohort.working);
     let has_leader = world
         .get::<crate::leadership::BandLeadership>(band)
         .is_some_and(|leadership| leadership.leader.is_some());
@@ -3948,7 +4022,9 @@ fn managed_dig_allocation(
         .get_resource::<crate::resources::SimulationConfig>()
         .is_none_or(|config| config.fog_enabled);
     let registry = world.get_resource::<crate::resources::TileRegistry>()?;
-    crate::take_claims::with_world_sources(world, faction, |sources| {
+    // **The ONE reading of the chief's sites**: the proposals' ranking reads it through the same body.
+    with_dig_site_inputs(world, band, |inputs| {
+        let sources = inputs.sources;
         let tiles = || {
             (0..registry.height).flat_map(move |y| {
                 (0..registry.width).filter_map(move |x| {
@@ -3968,39 +4044,6 @@ fn managed_dig_allocation(
                 tiles(),
             )
         };
-        let supply = world
-            .resource::<crate::supply_network_config::SupplyNetworkConfigHandle>()
-            .get();
-        let access = crate::routes::road_access_in_world(world, faction, sources.ladder);
-        let widest_route_reach = crate::routes::max_route_reach_tiles(sources.ladder);
-        let geometry = (
-            registry.width,
-            registry.height,
-            world
-                .resource::<crate::resources::SimulationConfig>()
-                .map_topology
-                .wrap_horizontal,
-        );
-        let walk_to = |tile: UVec2| {
-            camp.as_ref().and_then(|camp| {
-                crate::work_party::resolve_walk(
-                    camp.position,
-                    tile,
-                    sources.labor,
-                    &supply,
-                    world.resource::<crate::routes::RoadRegistry>(),
-                    &access,
-                    widest_route_reach,
-                    geometry,
-                )
-            })
-        };
-        let inputs = crate::keep_on_hand::DigSiteInputs {
-            sources,
-            band_kit: &band_kit,
-            camp: camp.as_ref(),
-            walk_to: &walk_to,
-        };
         let pool = staffable_pool(&allocation, available);
         let cohort_stores = &cohort.stores;
         let on_hand = |material: &str| cohort_stores.material_total(material).to_f32();
@@ -4009,7 +4052,7 @@ fn managed_dig_allocation(
             .for_band(world.get::<BandId>(band).copied(), faction);
         crate::keep_on_hand::manage_dig_rows(
             &mut allocation,
-            &inputs,
+            inputs,
             has_leader,
             &candidates,
             &on_hand,
@@ -4033,7 +4076,7 @@ fn managed_dig_allocation(
             &mut allocation,
             &crate::food_orders::FoodInputs {
                 keeping: &demographics.keeping,
-                site: &inputs,
+                site: inputs,
                 tile_known: &known_tile,
                 herd_known: &known_herd,
                 pool,
@@ -4045,7 +4088,7 @@ fn managed_dig_allocation(
             has_leader,
             &rivals,
         );
-    });
+    })?;
     Some(allocation)
 }
 

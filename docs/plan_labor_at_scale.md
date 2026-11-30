@@ -398,6 +398,14 @@ keepers for good. So the chief never starts a build. The player starts every bui
 works it once it is finished. There is no *improve the land* order, and the scouting range stays the
 player's band setting (see "Scouts" above), not a chief's order.
 
+**As built: the chief works one site at a time.** A forageable site with a build underway gets its full builder
+crew and its full harvest crew (what the land gives at the order's floor, the stock above it drawn only over
+the refill turns) before any new site is started or any thin row is added elsewhere; the next build is
+proposed only when every build underway has its builders and, on a forageable site, its harvesters; and the
+next site is the one that would bring home the most after the walk. Which order holds a source never caps its
+crew: the order is re-read from what the land gives every pass, and a fodder order with no hay eaters lists
+nothing. Rules and code: `.claude/rules/core_sim/work-party.md` (the food and fodder orders, "A chief proposes a build").
+
 The orders:
 
 - **Food:** *keep N turns of food* — food on hand over what the band eats in a turn.

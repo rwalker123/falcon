@@ -515,6 +515,19 @@ labor pass and by every command restaff), `staffing::probe_source`, `staffing::a
   above the floor over `keep_on_hand_refill_turns`, never more than `tile_worker_cap` hands take;
   `staffing::SourceProbe::cap`), best first, until the want is covered; the share is written as a `KeepShare` (`hold`/`take` in biomass, `herd` set for a hunt
   row) that `apply_chief_share` turns into the row's hold, reach and useful takes.
+- **The order a source belongs to is re-read every pass, and a fodder order with no hay eaters lists
+  nothing.** Each pass moves a listed row to the order `food_orders::product_kind` names for its source now
+  (food unless it gives strictly more fodder than food per hand), so a row stamped under the other order (an
+  approval's stamp, a crop since changed) is not capped at its old order's one head. When the band has no fodder
+  consumers (`last_fodder_need == 0`) a source that gives more fodder than food is no candidate at all; an
+  improvement row already standing stays, as every improvement does.
+- **A forageable site with a build is one site** (`Candidate::build_site`: a declared build on the patch). It is
+  listed ahead of the net-per-hand ranking and takes the **full harvest crew** the land gives at the floor (the
+  probe's `cap`, which honours the order's floor and draws the stock above it only over `keep_on_hand_refill_turns`),
+  whatever the want says; the heads are written to `LaborAllocation::keep_build_sites` (listed or not) for the
+  proposals' wait. A patch nothing can be gathered from (off a gathering site, still wild) is no candidate, so
+  its build gets builders and no harvest row. When the improvement completes the ordinary ranking fills the
+  site, since an improved tile yields more per hand.
 - **The chief lists only as many sources as his hands cover.** Listing stops when the want is covered
   OR the heads the listed set takes reach his head budget, so the staffing's one-head-per-row round
   robin never spreads a few hands over many weak patches. A listed source takes `ceil(share units /
@@ -641,10 +654,18 @@ and works as it did.
   makes the build ineligible.
 - **The chief waits until the builds underway are full.** Before any trigger offers anything,
   `refresh_proposals` asks `staffing::band_has_a_build_short_of_builders`: a declared build of the band's own
-  (not a levy row's) whose last-staffed `BuildCrew` holds fewer builders than its cap and which can make progress
+  (not a levy row's) whose last-staffed `BuildCrew` holds fewer builders than its cap, **or, on a forageable patch,
+  whose chief row holds fewer heads than the full harvest crew the food order asked for there
+  (`LaborAllocation::keep_build_sites`)**, and which can make progress
   (`build_can_progress`: no refusing gate, no materials stall) holds the offer back for that refresh. A build whose
   builders feeding-first pulled counts as short; a stalled one does not. A build is planned as if it gets its
-  maximum builders, and the next one is offered once the builds underway have them.
+  maximum builders, and the next one is offered once the builds underway have them and their sites their harvesters.
+  **The chief works one site at a time** (see "A forageable site with a build is one site" under the food order).
+- **The next build site is ranked by what it brings home after the walk.** `Candidate::landed` is the
+  candidate's food gain times `food_orders::patch_landed_share` (the food order's own caravan forecast for a hand
+  on that patch: the walk past the apron, the road bonus, the basket's transit rot; read through
+  `staffing::with_dig_site_inputs`), and `rank` sorts on it ahead of the raw `food_saved`. A far patch loses to a
+  near one of similar land; inside the apron and for a build that is not on a patch the two are equal.
 - **Idle streak and the words.** `BandProposals::idle_turns` counts consecutive turns of idle hands (the
   turn's pass only). The escalation rung is 0 under `band_orders.proposal_idle_turns_notice` (**3**), 1 from
   it, 2 from `band_orders.proposal_idle_turns_wasted` (**8**). The proposal's text is resolved in the sim:

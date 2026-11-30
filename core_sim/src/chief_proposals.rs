@@ -118,6 +118,11 @@ struct Candidate {
     /// Where it stands in the ladder file: branch index then rung order.
     ladder_order: (usize, u32),
     food_saved: Option<f32>,
+    /// **What the site would bring home AFTER THE WALK**: [`Self::food_saved`] times the share of a
+    /// hand's cut that lands at the camp (`food_orders::patch_landed_share`, the food order's own
+    /// caravan forecast, transit rot included). The ranking's key; equal to `food_saved` inside the
+    /// apron and for a build that is not on a patch.
+    landed: Option<f32>,
     raises: Vec<KeepRaiseState>,
     phrase: String,
     rung_key: String,
@@ -355,6 +360,7 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 target,
                 ladder_order: (branch_index, rung.order),
                 food_saved,
+                landed: None,
                 raises,
                 phrase: proposal_phrase(rung),
                 rung_key,
@@ -442,6 +448,7 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                     target: row.target.clone(),
                     ladder_order: (branch_index, rung.order),
                     food_saved,
+                    landed: None,
                     raises,
                     phrase: proposal_phrase(rung),
                     rung_key: rung.wire_key(),
@@ -546,6 +553,7 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                     target,
                     ladder_order: (branch_index, tended.order),
                     food_saved: Some(food),
+                    landed: None,
                     raises,
                     phrase,
                     rung_key: tended.wire_key(),
@@ -555,6 +563,22 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
             }
         }
     }
+    // **What each patch build would bring home after the walk**, through the food order's own caravan
+    // forecast: a far site loses to a near one of similar land.
+    crate::staffing::with_dig_site_inputs(world, view.entity, |site| {
+        for candidate in found.iter_mut() {
+            let (Some(food), Some(tile), LaborTarget::Forage { .. }) =
+                (candidate.food_saved, candidate.tile, &candidate.target)
+            else {
+                continue;
+            };
+            if let Some(share) =
+                crate::food_orders::patch_landed_share(site, &demographics.keeping, tile)
+            {
+                candidate.landed = Some(food * share);
+            }
+        }
+    });
     found
 }
 
@@ -666,7 +690,7 @@ fn proposal_phrase(rung: &RungDef) -> String {
 /// The ranking: food first, most food first; then the rest in ladder order.
 fn rank(candidates: &mut [Candidate]) {
     candidates.sort_by(|a, b| {
-        let food = |c: &Candidate| c.food_saved.unwrap_or(f32::NEG_INFINITY);
+        let food = |c: &Candidate| c.landed.or(c.food_saved).unwrap_or(f32::NEG_INFINITY);
         food(b)
             .total_cmp(&food(a))
             .then(a.ladder_order.cmp(&b.ladder_order))
@@ -1247,5 +1271,49 @@ mod order_kind_tests {
         assert_eq!(order_kind_of_probe(&off_site_probe(0.2, 1.0)), FODDER_KIND);
         assert_eq!(order_kind_of_probe(&off_site_probe(1.0, 0.2)), FOOD_KIND);
         assert_eq!(order_kind_of_probe(&off_site_probe(0.5, 0.5)), FOOD_KIND);
+    }
+
+    fn ranked_candidate(key: &str, food: f32, landed: Option<f32>) -> Candidate {
+        let branch = BranchId::new("plant");
+        Candidate {
+            key: key.to_string(),
+            branch,
+            dest: RungId::new(branch, "tended"),
+            tile: Some(UVec2::new(1, 1)),
+            target: LaborTarget::Forage {
+                tile: UVec2::new(1, 1),
+                floor: crate::DEFAULT_ESCAPEMENT_FLOOR,
+                species: None,
+                take_species: crate::components::TakeSelection::EVERYTHING,
+            },
+            ladder_order: (0, 0),
+            food_saved: Some(food),
+            landed,
+            raises: Vec::new(),
+            phrase: String::new(),
+            rung_key: String::new(),
+            verb: String::new(),
+            new_ground: true,
+        }
+    }
+
+    /// **A FAR SITE LOSES TO A NEAR ONE OF SIMILAR LAND** - the ranking reads what the improved site
+    /// brings home after the walk, not its raw yield.
+    #[test]
+    fn the_next_build_site_is_ranked_by_what_it_brings_home_after_the_walk() {
+        let mut found = vec![
+            // A richer site far out: most of what a hand cuts never lands.
+            ranked_candidate("far", 10.0, Some(1.0)),
+            ranked_candidate("near", 6.0, Some(6.0)),
+        ];
+        rank(&mut found);
+        assert_eq!(found[0].key, "near");
+        // With no landed figure (a build that is not on a patch) the raw gain ranks.
+        let mut found = vec![
+            ranked_candidate("a", 2.0, None),
+            ranked_candidate("b", 5.0, None),
+        ];
+        rank(&mut found);
+        assert_eq!(found[0].key, "b");
     }
 }

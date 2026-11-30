@@ -258,6 +258,9 @@ struct Candidate {
     cap_units: f32,
     /// The product's units per biomass.
     rate: f32,
+    /// A forageable patch with a build underway on it (Sow, Cultivate, Farm): the chief fills its
+    /// full builder crew AND its full harvest crew before any other site is listed.
+    build_site: bool,
 }
 
 /// Whether a forage or hunt row may neither move nor go: its party is out, a walk of its cargo is on
@@ -292,6 +295,35 @@ pub(crate) fn product_kind(food_per_hand: f32, fodder_per_hand: f32) -> &'static
     }
 }
 
+/// **THE SHARE OF WHAT A HAND CUTS ON THE PATCH AT `tile` THAT LANDS HOME** - the food order's own
+/// net-per-hand over its raw per-hand, struck through the same caravan forecast (the walk past the apron,
+/// the road bonus, the transit rot of the basket). `1` inside the apron, `0` where nothing lands, `None`
+/// where the patch gives no candidate food at all. The proposals rank a build's gain by it.
+pub(crate) fn patch_landed_share(
+    site: &DigSiteInputs<'_>,
+    keeping: &crate::demographics_config::KeepingConfig,
+    tile: UVec2,
+) -> Option<f32> {
+    let sources = site.sources;
+    let crew = sources.labor.tile_worker_cap as f32;
+    let candidate = candidate_of_site(
+        site,
+        keeping,
+        forage_target(tile, DEFAULT_ESCAPEMENT_FLOOR),
+        tile,
+        String::new(),
+        crew,
+    );
+    match candidate {
+        Some(found) if found.units_per_hand > NOTHING => {
+            Some((found.net_units_per_hand / found.units_per_hand).clamp(NOTHING, 1.0))
+        }
+        Some(_) => None,
+        // `candidate_of_site` drops a source nothing lands from: that is a share of nothing.
+        None => Some(NOTHING),
+    }
+}
+
 fn candidate_of(
     inputs: &FoodInputs<'_>,
     target: LaborTarget,
@@ -299,9 +331,20 @@ fn candidate_of(
     herd: String,
     crew: f32,
 ) -> Option<Candidate> {
-    let sources = inputs.site.sources;
+    candidate_of_site(inputs.site, inputs.keeping, target, tile, herd, crew)
+}
+
+fn candidate_of_site(
+    site: &DigSiteInputs<'_>,
+    keeping: &crate::demographics_config::KeepingConfig,
+    target: LaborTarget,
+    tile: UVec2,
+    herd: String,
+    crew: f32,
+) -> Option<Candidate> {
+    let sources = site.sources;
     let refill = sources.labor.keep_on_hand_refill_turns as f32;
-    let probe = probe_source(sources, inputs.site.band_kit, &target, crew, refill)?;
+    let probe = probe_source(sources, site.band_kit, &target, crew, refill)?;
     if !probe.viable {
         return None;
     }
@@ -323,13 +366,13 @@ fn candidate_of(
         sources.equipment.forage_hold_per_worker_biomass(
             sources.labor.forage.hold_per_worker_biomass_capacity,
             &kit,
-            inputs.site.band_kit,
+            site.band_kit,
         )
     } else {
         let carry = sources.equipment.hunt_per_worker_biomass_capacity(
             sources.labor.hunt.per_worker_biomass_capacity,
             &kit,
-            inputs.site.band_kit,
+            site.band_kit,
         );
         sources.herd(&herd).map_or(carry, |found| {
             crate::work_party::hunt_pack_biomass(&found, sources.fauna, carry)
@@ -354,7 +397,7 @@ fn candidate_of(
             .unwrap_or_default();
         sources.patch(tile).map(|patch| {
             crate::work_party::TransitRot::of_patch(
-                inputs.keeping,
+                keeping,
                 &patch,
                 &composition,
                 sources.flora,
@@ -364,11 +407,11 @@ fn candidate_of(
         })
     } else {
         sources.herd(&herd).map(|found| {
-            crate::work_party::TransitRot::of_herd(inputs.keeping, sources.fauna, &found.species)
+            crate::work_party::TransitRot::of_herd(keeping, sources.fauna, &found.species)
         })
     };
     let net_units_per_hand = crate::keep_on_hand::caravan_net_per_hand(
-        inputs.site,
+        site,
         tile,
         pack,
         units_per_hand,
@@ -392,6 +435,7 @@ fn candidate_of(
         // full crew takes.
         cap_units: (probe.cap * rate).min(units_per_hand * crew),
         rate,
+        build_site: false,
     })
 }
 
@@ -484,6 +528,41 @@ pub fn manage_food_orders(
                 .any(|row| source_key(&row.target).is_some_and(|key| key == candidate.key));
         !rivals.blocks_candidate(&candidate.key, mine_listed)
     });
+
+    // **A fodder order whose band has no fodder consumers lists nothing**: a source that gives more
+    // fodder than food per hand feeds no one then, so it is no candidate (an improvement row already
+    // standing stays, as every improvement does).
+    if allocation.last_fodder_need <= NOTHING {
+        candidates.retain(|candidate| candidate.order != FODDER_KIND);
+    }
+    // **A forageable site with a build underway is worked as one site**: builders and harvesters both.
+    for candidate in candidates.iter_mut() {
+        candidate.build_site = candidate.herd.is_empty()
+            && allocation.builds.iter().any(
+                |build| matches!(&build.source, BuildSource::Patch(at) if *at == candidate.tile),
+            );
+    }
+    // **The order a source belongs to is re-read EVERY pass**: a row listed under the other order when
+    // its product now says otherwise (a stamp made at approval, a crop since changed) moves. A row
+    // filed under fodder kept its one head however much food the land gave.
+    let refiled: Vec<(String, &'static str)> = allocation
+        .order_rows
+        .iter()
+        .filter(|(_, kind)| is_row_kind(kind))
+        .filter_map(|(key, kind)| {
+            candidates
+                .iter()
+                .find(|candidate| {
+                    candidate.key == *key
+                        && candidate.order != kind.as_str()
+                        && allocation.chief_owns(candidate.order)
+                })
+                .map(|candidate| (key.clone(), candidate.order))
+        })
+        .collect();
+    for (key, order) in refiled {
+        allocation.order_rows.insert(key, order.to_string());
+    }
 
     // Adoption: a chief's arrival or a whole-kind claim lists the band's existing rows under the
     // order their product belongs to.
@@ -608,9 +687,13 @@ pub fn manage_food_orders(
             })
             .collect();
         ranked.sort_by(|a, b| {
-            b.net_units_per_hand
-                .partial_cmp(&a.net_units_per_hand)
-                .unwrap_or(std::cmp::Ordering::Equal)
+            b.build_site
+                .cmp(&a.build_site)
+                .then(
+                    b.net_units_per_hand
+                        .partial_cmp(&a.net_units_per_hand)
+                        .unwrap_or(std::cmp::Ordering::Equal),
+                )
                 .then(
                     b.cap_units
                         .partial_cmp(&a.cap_units)
@@ -649,17 +732,29 @@ pub fn manage_food_orders(
         let mut set: Vec<&Candidate> = Vec::new();
         let mut shares: Vec<(String, KeepShare)> = Vec::new();
         for candidate in ranked {
-            if want_left <= NOTHING {
+            // A site with a build underway is filled to the FULL harvest crew the land gives at the
+            // floor (the probe's cap, which honours the floor and draws the stock above it only over
+            // the refill turns), whatever the want; the others stop when the want is covered.
+            if want_left <= NOTHING && !candidate.build_site {
                 break;
             }
-            let units = candidate.cap_units.min(want_left);
+            let units = if candidate.build_site {
+                candidate.cap_units
+            } else {
+                candidate.cap_units.min(want_left)
+            };
             let hold_units = units.min(draw_left);
             let take = units / candidate.rate.max(f32::EPSILON);
             // Hands at the probe's per-hand rate (`take` above is biomass, not hands).
             let heads = ((units / candidate.units_per_hand.max(f32::EPSILON)).ceil() as u32)
                 .max(MIN_HEADS_PER_SOURCE);
-            want_left -= units;
+            want_left = (want_left - units).max(NOTHING);
             draw_left -= hold_units;
+            if candidate.build_site {
+                allocation
+                    .keep_build_sites
+                    .insert(candidate.key.clone(), heads);
+            }
             if hands_left == 0 {
                 unlisted_heads += heads;
                 continue;

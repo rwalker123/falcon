@@ -6662,6 +6662,11 @@ pub struct LaborAllocation {
     /// more. The order line adds it to the wanted refill crew so "N hands short" reads the whole
     /// want. Published beside the order; derived, outside equality.
     pub keep_unlisted_heads: std::collections::BTreeMap<String, u32>,
+    /// **THE HARVEST CREW THE CHIEF WANTS ON EACH FORAGEABLE SITE WITH A BUILD UNDERWAY**, by source key
+    /// (`f:x,y`): the heads the site's full harvest crew takes at the probe's per-hand rate
+    /// (`food_orders::manage_food_orders`, listed or not). A proposal waits until every such site holds
+    /// its crew. Derived each pass, outside equality.
+    pub keep_build_sites: std::collections::BTreeMap<String, u32>,
     /// **WHAT THE ORDER'S CHIEF-AVAILABLE SITES CAN GIVE A TURN AGAINST WHAT IT WANTS**, per kind - see
     /// [`KeepReach`]. Published beside the order as its `limit`; derived, outside equality.
     pub keep_reach: std::collections::BTreeMap<String, KeepReach>,
