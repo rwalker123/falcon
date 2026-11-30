@@ -1417,9 +1417,13 @@ fn a_far_pens_milk_and_fleece_are_in_its_caravan_forecast() {
                 row.spoiledRateHome(),
                 row.transitKeepsTurns(),
                 fibre,
+                row.keepHands(),
             )
         };
-        let (party, net_home, spoiled_home, keeps, fibre_home) = read_row(&app);
+        let (party, net_home, spoiled_home, keeps, fibre_home, keep_hands) = read_row(&app);
+        // A site's keepers are never porters: a pen whose whole crew is its keeping sends nothing
+        // home, so its milk spoils at the source and its fleece waits for a carrier.
+        let keepers_only = party <= core_sim::WorkParty::keeping_heads_of(keep_hands);
         assert!(party > 0, "{distance} hexes: the pen's row posts a party");
         // **The stream the forecast must carry**, off the same public seam the turn loads by, at the
         // band's own output multiplier.
@@ -1461,11 +1465,21 @@ fn a_far_pens_milk_and_fleece_are_in_its_caravan_forecast() {
             net_home + spoiled_home,
             stream.provisions
         );
-        assert!(
-            fibre_home >= MOST_OF_THE_STREAM * fleece,
-            "{distance} hexes: the fleece is in materialsRateHome — {fibre_home} of {fleece}"
-        );
-        if walk_rots {
+        if keepers_only {
+            assert!(
+                fibre_home == 0.0 && net_home == 0.0 && spoiled_home > 0.0,
+                "{distance} hexes: a keepers-only pen lands nothing and its milk spoils at the \
+                 source — net {net_home}, spoiled {spoiled_home}, fibre {fibre_home}"
+            );
+        } else {
+            assert!(
+                fibre_home >= MOST_OF_THE_STREAM * fleece,
+                "{distance} hexes: the fleece is in materialsRateHome — {fibre_home} of {fleece}"
+            );
+        }
+        if keepers_only {
+            // Nothing walks, so there is no walk to rot a pack on.
+        } else if walk_rots {
             assert!(
                 spoiled_home > 0.0 && keeps > 0.0,
                 "a six-turn walk spoils the milk: spoiled {spoiled_home}, keeps {keeps}"

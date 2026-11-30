@@ -1061,6 +1061,38 @@ and the walk ride the pack), `systems::labor::transit_rot_tests` (the landing ru
 `work_party_caravan::a_walk_longer_than_flesh_keeps_loses_the_pack_and_a_shorter_one_does_not` (a real
 far hunt at both distances, each with a liveness assertion that food landed).
 
+### A site's keepers are never porters
+
+**No porter leaves while the hands present at the source are no more than the row's keeping heads**
+(`WorkParty::keep_heads`, checked in `close_turn_classed` on every departure, the early-leave path
+included). Keeping is paid only by the hands present (`SiteKeeping::at_the_source`), so a keeper
+walking a load home on a 7-10 turn round trip left the improvement unkept until its grace ran out and
+the rung reverted. The rule is general: any row with keeping, chief-run or player-run, and the
+unit of "keeping" is the row's own figure, never a second formula.
+
+- **`keep_heads` is `ceil(keep_hands)`** (`WorkParty::keeping_heads_of`): the row's fractional keeping
+  hands rounded up, so a sliver of keeping still holds one hand at the site. `0` is a row that keeps
+  nothing, and it sends porters exactly as before. It is transient (`serde(skip)`), restamped every
+  turn like the geometry.
+- **Where it is stamped.** The labor pass stamps it in `post_a_party` from the row's
+  `SiteKeeping::keep_hands` (the keeping planned over the whole crew, before `at_the_source` caps it).
+  The three caravan forecasts (`forecast_hunt_caravan`, `forecast_forage_caravan`,
+  `forecast_extract_caravan`) re-stamp the party they step from their own `keep_hands` argument
+  (`WorkParty::keeping`), so the turn, the assign-time seed and the compose query apply the same cap
+  from the same figure and the forecast follows the turn.
+- **A walk of no length sends nobody**, so the cap does not apply there: a pack lands the turn it
+  fills.
+- **The take of a keeper-only party waits at the source.** It waits for a gatherer to carry it, or it
+  spoils at the source under the rot-at-the-source rule below; there is no special case.
+  `netRateHome` and `loadHomeIn` read `0` for such a row.
+- **A walk out is still unkept.** The whole party walks out before anyone is at the source, so a far
+  patch's keeping starts only when the walk out ends.
+
+Pinned by `work_party::tests::{a_keeper_only_party_sends_no_porter_and_the_keeper_stays_present,
+gatherers_walk_loads_home_and_the_keeper_never_leaves, a_row_with_no_keeping_sends_every_hand_as_before,
+the_forecast_for_a_keeper_only_row_lands_no_load}` and, on the published frame of the town scenario
+with a far patch held tended, `tests/keepers_stay_at_site.rs`.
+
 ### Food ages at the source, and a porter leaves before it spoils
 
 **The load is FIFO lots by the turn they were taken** (`work_party::Lot { age, cargo, bulk, classes,

@@ -4880,6 +4880,7 @@ fn post_a_party(
     roads: &crate::routes::RoadRegistry,
     access: &crate::routes::RoadAccess<'_>,
     widest_route_reach: u32,
+    keep_hands: f32,
 ) -> Option<PartyPosting> {
     let (walk_tiles, walk_turns) = crate::work_party::resolve_walk(
         band_pos,
@@ -4909,6 +4910,8 @@ fn post_a_party(
         walk_tiles,
         walk_turns,
     );
+    // The row's keepers stay at the site: the party sends no porter below them.
+    party.keep_heads = WorkParty::keeping_heads_of(keep_hands);
     let open = party.open_turn();
     if shed {
         let _gone_with_the_shed = party.cut_crew(workers, target);
@@ -7400,6 +7403,9 @@ pub fn advance_labor_allocation(
                             foreign: foreign_roads,
                         },
                         widest_route_reach,
+                        site_keeping
+                            .get(idx)
+                            .map_or(crate::fauna::NO_HANDS, |keeping| keeping.keep_hands),
                     )
                 });
             let workers = posting

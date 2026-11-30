@@ -1117,7 +1117,9 @@ extra unarmed hand that mixed rate. With hoe rate 2, bare 1, bill 4 and one hoe,
   the arm's crew is the hands present; `SiteKeeping::at_the_source` caps the keeping at them and
   scales the work (and its wear) with it — a party still walking out keeps nothing. Found on bench
   seed 22, where a walking party paid a tended patch's whole bill with nobody there; pinned by
-  `work_party_caravan::a_party_walking_out_keeps_nothing_at_the_source`.
+  `work_party_caravan::a_party_walking_out_keeps_nothing_at_the_source`. **The keepers are never the
+  porters**: a party sends no porter while the hands present are no more than the row's keeping heads
+  (`work-party.md` -> "A site's keepers are never porters").
 - **The caravan forecast nets it the same way.** `work_party::forecast_*_caravan` take a
   `keep_hands` — the site's keeping at the row's staffed crew, read off the site as it stands
   (`fauna::crew_keep_hands` / `extraction::crew_keep_hands`, the declared climb included) — and
