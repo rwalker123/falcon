@@ -2529,7 +2529,11 @@ fn trim_one_hand(
             let row_levied = row.2 .0;
             let build_levied = build.3;
             let own_row_against_levy_build = !row_levied && build_levied;
-            if row.1 < build.0 || (row.1 == build.0 && !own_row_against_levy_build) {
+            // A bench crafter goes before a source row's hand at equal priority: the row's hand
+            // brings food home now, where the crafter's shows only once the item is made.
+            let bench_first = build.1 && row.1 == build.0;
+            if row.1 < build.0 || (row.1 == build.0 && !own_row_against_levy_build && !bench_first)
+            {
                 take_one_row_hand(&mut staffed.rows[row.4].1);
             } else {
                 take_buildish(staffed, build.2, build.1);
@@ -4010,7 +4014,22 @@ fn managed_dig_allocation(
     world: &bevy::prelude::World,
     band: bevy::prelude::Entity,
 ) -> Option<LaborAllocation> {
-    let mut allocation = world.get::<LaborAllocation>(band)?.clone();
+    let allocation = world.get::<LaborAllocation>(band)?.clone();
+    let cohort = world.get::<crate::components::PopulationCohort>(band)?;
+    let rivals = crate::source_holders::SourceHolders::from_world(world)
+        .with_reservations(world)
+        .for_band(world.get::<BandId>(band).copied(), cohort.faction);
+    manage_over(world, band, allocation, &rivals)
+}
+
+/// **THE MANAGING PASSES OVER `allocation`, AGAINST `rivals`' HOLDINGS** - the body
+/// [`managed_dig_allocation`] and [`settle_chief_sources`] share.
+fn manage_over(
+    world: &bevy::prelude::World,
+    band: bevy::prelude::Entity,
+    mut allocation: LaborAllocation,
+    rivals: &crate::source_holders::OtherBands,
+) -> Option<LaborAllocation> {
     let cohort = world.get::<crate::components::PopulationCohort>(band)?;
     let faction = cohort.faction;
     let available = crate::components::available_workers(cohort.working);
@@ -4047,16 +4066,13 @@ fn managed_dig_allocation(
         let pool = staffable_pool(&allocation, available);
         let cohort_stores = &cohort.stores;
         let on_hand = |material: &str| cohort_stores.material_total(material).to_f32();
-        let rivals = crate::source_holders::SourceHolders::from_world(world)
-            .with_reservations(world)
-            .for_band(world.get::<BandId>(band).copied(), faction);
         crate::keep_on_hand::manage_dig_rows(
             &mut allocation,
             inputs,
             has_leader,
             &candidates,
             &on_hand,
-            &rivals,
+            rivals,
         );
         let known_tile = |tile: UVec2| {
             !fog_enabled
@@ -4086,10 +4102,69 @@ fn managed_dig_allocation(
                 ),
             },
             has_leader,
-            &rivals,
+            rivals,
         );
     })?;
     Some(allocation)
+}
+
+/// **EVERY CHIEF'S SOURCES, SETTLED TOGETHER BEFORE ANY BAND IS STAFFED** - the single pass that makes a
+/// source two bands of one people could both work the nearest band's whatever the band numbers.
+/// The labor pass settles bands one at a time, so a farther band that runs first would list a source
+/// a nearer one is about to take. This runs every led band's managing passes against the holdings of
+/// the round before (all bands at once, none ahead of another), retires the rows the nearest-band
+/// rule takes away and lets the loser fall through to its next candidate, and repeats until no
+/// listing moves (at most one round per led band: a conflict resolves in favour of the nearer band
+/// every round). The settled rows are written back; the labor pass's own managing pass then finds
+/// them already where it would put them.
+pub fn settle_chief_sources(world: &mut bevy::prelude::World) {
+    let mut led: Vec<(bevy::prelude::Entity, BandId, crate::orders::FactionId)> = world
+        .iter_entities()
+        .filter_map(|entity| {
+            let cohort = entity.get::<crate::components::PopulationCohort>()?;
+            let leadership = entity.get::<crate::leadership::BandLeadership>()?;
+            leadership.leader.as_ref()?;
+            entity.get::<LaborAllocation>()?;
+            Some((entity.id(), *entity.get::<BandId>()?, cohort.faction))
+        })
+        .collect();
+    led.sort_unstable_by_key(|(_, id, _)| id.0);
+    let contested = led
+        .iter()
+        .any(|(_, _, faction)| led.iter().filter(|(_, _, other)| other == faction).count() > 1);
+    if !contested {
+        return;
+    }
+    let mut settled: std::collections::BTreeMap<bevy::prelude::Entity, LaborAllocation> = led
+        .iter()
+        .filter_map(|(entity, ..)| Some((*entity, world.get::<LaborAllocation>(*entity)?.clone())))
+        .collect();
+    for _ in 0..led.len() {
+        let holders = crate::source_holders::SourceHolders::from_world_over(world, &settled)
+            .with_reservations(world);
+        let next: std::collections::BTreeMap<_, _> = led
+            .iter()
+            .filter_map(|(entity, id, faction)| {
+                let rivals = holders.for_band(Some(*id), *faction);
+                let managed = manage_over(world, *entity, settled.get(entity)?.clone(), &rivals)?;
+                Some((*entity, managed))
+            })
+            .collect();
+        let steady = next.iter().all(|(entity, managed)| {
+            settled.get(entity).is_some_and(|before| {
+                before.order_rows == managed.order_rows && before.assignments == managed.assignments
+            })
+        });
+        settled = next;
+        if steady {
+            break;
+        }
+    }
+    for (entity, allocation) in settled {
+        if let Some(mut held) = world.get_mut::<LaborAllocation>(entity) {
+            *held = allocation;
+        }
+    }
 }
 
 /// **STAFF A COPY OF A BAND'S ALLOCATION THE WAY THE COMMAND PATH DOES** — `restaff_band`'s staffing

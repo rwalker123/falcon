@@ -1608,6 +1608,11 @@ pub fn build_headless_app() -> App {
                 systems::bill_and_stock_roads
                     .after(goodwill::credit_stationed_goodwill)
                     .before(systems::advance_labor_allocation),
+                // **Every chief's sources settle together first** (`source_holders`: the nearest
+                // band takes a source two of one people could work, in one pass).
+                staffing::settle_chief_sources
+                    .after(systems::bill_and_stock_roads)
+                    .before(systems::advance_labor_allocation),
                 systems::advance_labor_allocation,
                 // The bench runs right after labor, for two reasons that both have to hold: it
                 // draws on the materials THIS turn's take just delivered, and its crew came out

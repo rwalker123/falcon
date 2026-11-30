@@ -6228,10 +6228,20 @@ pub fn advance_labor_allocation(
     // another band of his people holds, and a band later in band order sees the rows an earlier
     // band's chief just made (refreshed below after each band's managing passes).
     let mut source_holders = crate::source_holders::SourceHolders::from_bands(
-        cohorts
-            .iter()
-            .map(|parts| (parts.4.copied(), parts.1.faction, parts.2)),
+        cohorts.iter().map(|parts| {
+            let camp = tiles
+                .get(parts.1.current_tile)
+                .map(|tile| tile.position)
+                .ok();
+            (parts.4.copied(), parts.1.faction, parts.2, camp)
+        }),
+        (grid_width, wrap_horizontal),
     );
+    // **THE CHIEF ROWS A NEARER BAND TOOK THE SOURCE FROM AFTER THEIR OWN BAND HAD ALREADY RUN**: a
+    // band settled earlier in band order cannot see a nearer band list a source later in the same
+    // pass, so the nearer band names the rows to retire and they go once every band has run, before
+    // anything is published.
+    let mut trailing_rows: Vec<(BandId, String)> = Vec::new();
     for (_, band_entity) in band_order {
         let Ok((
             _,
@@ -6644,6 +6654,26 @@ pub fn advance_labor_allocation(
                     has_leader,
                     &rivals,
                 );
+                for row in &allocation.assignments {
+                    let Some(key) = crate::source_holders::take_source_key(&row.target) else {
+                        continue;
+                    };
+                    if !allocation.order_rows.contains_key(&key) {
+                        continue;
+                    }
+                    let tile = match &row.target {
+                        LaborTarget::Extract { tile, .. } => Some(*tile),
+                        target => crate::food_orders::source_tile(&staff_sources, target),
+                    };
+                    let improved =
+                        crate::food_orders::row_is_improvement(&staff_sources, &row.target);
+                    let Some(tile) = tile.filter(|_| !improved) else {
+                        continue;
+                    };
+                    for loser in rivals.trailing_holders(&key, tile) {
+                        trailing_rows.push((loser, key.clone()));
+                    }
+                }
                 source_holders.set_band(band_id, faction, &allocation);
             }
             let progress_context = BuildProgressContext {
@@ -12289,6 +12319,18 @@ pub fn advance_labor_allocation(
             &mut deposit_build_claims,
             &ladder,
         );
+    }
+    for (loser, key) in trailing_rows {
+        let Some((_, _, mut allocation, ..)) = cohorts
+            .iter_mut()
+            .find(|parts| parts.4.is_some_and(|id| *id == loser))
+        else {
+            continue;
+        };
+        if let Some((target, party)) = crate::food_orders::retire_listed_row(&mut allocation, &key)
+        {
+            stand_down_party(&mut allocation, party, &target, false);
+        }
     }
 }
 

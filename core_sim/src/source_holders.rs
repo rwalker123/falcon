@@ -1,10 +1,17 @@
-//! ⛔ **ONE BAND OF A PEOPLE PER TAKE SOURCE.**
+//! ⛔ **ONE BAND OF A PEOPLE PER TAKE SOURCE, AND THE NEAREST BAND WINS IT.**
 //!
 //! Within one people a forage patch, a herd or a deposit working is worked by ONE band. The labor
 //! pass settles bands in `BandId` order and every take draws the source down at that band's own
 //! floor, so two bands of one people on one source meant the lower-numbered band took its share and
 //! the other brought home nothing. Across peoples nothing changes: bands of different peoples on one
 //! source are still settled in `BandId` order.
+//!
+//! **Which band holds a source the chiefs could both list is the one nearest to it** (wrap-aware hex
+//! distance from the band's camp to the source's tile, [`crate::grid_utils::hex_distance_wrapped`], the
+//! distance the levy and the road carrier read; ties to the lowest `BandId`). A chief-listed row is
+//! displaced only by a nearer band's chief-listed row; a nearer band that does not list the source leaves
+//! it to the next, so land nobody nearer works is never locked out. The player's rows, a row with a build
+//! or a party on it, and an improved source (a tended patch, a Field, a pen) keep the first-holder rule.
 //!
 //! This module is the one seam that answers *which bands of a faction hold a row on this source, and
 //! is each row the chief's (listed under an order) or the player's*:
@@ -27,7 +34,10 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::{Resource, World};
 
+use bevy::prelude::UVec2;
+
 use crate::components::{BandId, LaborAllocation, LaborTarget, PopulationCohort};
+use crate::grid_utils::hex_distance_wrapped;
 use crate::keep_on_hand::source_key;
 use crate::orders::FactionId;
 
@@ -71,21 +81,42 @@ pub struct Holder {
     pub faction: FactionId,
     /// Whether the row is listed under a chief's order (`order_rows`); `false` is the player's.
     pub listed: bool,
+    /// Whether the row cannot be displaced by a nearer band: a build is declared on its source or its
+    /// party is out.
+    pub protected: bool,
 }
 
 /// **EVERY BAND'S HOLDINGS ON THE TAKE SOURCES**, keyed by source key.
 #[derive(Debug, Clone, Default)]
 pub struct SourceHolders {
     by_key: BTreeMap<String, Vec<Holder>>,
+    /// Each band's camp, for the nearest-band rule.
+    camps: BTreeMap<BandId, UVec2>,
+    /// The grid width and whether it wraps: what the distance reads.
+    geometry: (u32, bool),
 }
 
 impl SourceHolders {
     /// The holdings of `bands` (a band with no durable id holds nothing here).
     pub fn from_bands<'a>(
-        bands: impl IntoIterator<Item = (Option<BandId>, FactionId, &'a LaborAllocation)>,
+        bands: impl IntoIterator<
+            Item = (
+                Option<BandId>,
+                FactionId,
+                &'a LaborAllocation,
+                Option<UVec2>,
+            ),
+        >,
+        geometry: (u32, bool),
     ) -> Self {
-        let mut holders = Self::default();
-        for (band, faction, allocation) in bands {
+        let mut holders = Self {
+            geometry,
+            ..Self::default()
+        };
+        for (band, faction, allocation, camp) in bands {
+            if let (Some(band), Some(camp)) = (band, camp) {
+                holders.camps.insert(band, camp);
+            }
             holders.set_band(band, faction, allocation);
         }
         holders
@@ -93,11 +124,38 @@ impl SourceHolders {
 
     /// The holdings of every band in the world.
     pub fn from_world(world: &World) -> Self {
-        Self::from_bands(world.iter_entities().filter_map(|entity| {
-            let cohort = entity.get::<PopulationCohort>()?;
-            let allocation = entity.get::<LaborAllocation>()?;
-            Some((entity.get::<BandId>().copied(), cohort.faction, allocation))
-        }))
+        Self::from_world_over(world, &BTreeMap::new())
+    }
+
+    /// [`Self::from_world`] with the allocations in `over` standing in for the ones the world holds.
+    pub fn from_world_over(
+        world: &World,
+        over: &BTreeMap<bevy::prelude::Entity, LaborAllocation>,
+    ) -> Self {
+        let width = world
+            .get_resource::<crate::resources::TileRegistry>()
+            .map_or(0, |registry| registry.width);
+        let wrap = world
+            .get_resource::<crate::resources::SimulationConfig>()
+            .is_some_and(|config| config.map_topology.wrap_horizontal);
+        Self::from_bands(
+            world.iter_entities().filter_map(|entity| {
+                let cohort = entity.get::<PopulationCohort>()?;
+                let allocation = over
+                    .get(&entity.id())
+                    .or_else(|| entity.get::<LaborAllocation>())?;
+                let camp = world
+                    .get::<crate::components::Tile>(cohort.current_tile)
+                    .map(|tile| tile.position);
+                Some((
+                    entity.get::<BandId>().copied(),
+                    cohort.faction,
+                    allocation,
+                    camp,
+                ))
+            }),
+            (width, wrap),
+        )
     }
 
     /// These holdings plus the sources a scenario load has reserved (a reservation is a player row of
@@ -109,6 +167,7 @@ impl SourceHolders {
                     band: *band,
                     faction: *faction,
                     listed: false,
+                    protected: true,
                 });
             }
         }
@@ -134,10 +193,18 @@ impl SourceHolders {
                 continue;
             };
             let listed = allocation.order_rows.contains_key(&key);
+            let protected = row.party.is_some()
+                || allocation.builds.iter().any(|build| {
+                    matches!((&build.source, &row.target),
+                        (crate::components::BuildSource::Patch(at), LaborTarget::Forage { tile, .. }) if at == tile)
+                        || matches!((&build.source, &row.target),
+                            (crate::components::BuildSource::Herd(id), LaborTarget::Hunt { fauna_id, .. }) if id == fauna_id)
+                });
             self.by_key.entry(key).or_default().push(Holder {
                 band,
                 faction,
                 listed,
+                protected,
             });
         }
     }
@@ -148,15 +215,20 @@ impl SourceHolders {
             .by_key
             .iter()
             .filter_map(|(key, rows)| {
-                let others: Vec<(BandId, bool)> = rows
+                let others: Vec<(BandId, bool, bool)> = rows
                     .iter()
                     .filter(|holder| holder.faction == faction && Some(holder.band) != band)
-                    .map(|holder| (holder.band, holder.listed))
+                    .map(|holder| (holder.band, holder.listed, holder.protected))
                     .collect();
                 (!others.is_empty()).then(|| (key.clone(), others))
             })
             .collect();
-        OtherBands { me: band, held }
+        OtherBands {
+            me: band,
+            held,
+            camps: self.camps.clone(),
+            geometry: self.geometry,
+        }
     }
 }
 
@@ -164,7 +236,10 @@ impl SourceHolders {
 #[derive(Debug, Clone, Default)]
 pub struct OtherBands {
     me: Option<BandId>,
-    held: BTreeMap<String, Vec<(BandId, bool)>>,
+    /// Per key: `(band, listed, protected)` of every other band's row.
+    held: BTreeMap<String, Vec<(BandId, bool, bool)>>,
+    camps: BTreeMap<BandId, UVec2>,
+    geometry: (u32, bool),
 }
 
 impl OtherBands {
@@ -183,29 +258,83 @@ impl OtherBands {
         self.held
             .get(key)?
             .iter()
-            .map(|(band, _)| *band)
+            .map(|(band, _, _)| *band)
             .min_by_key(|band| band.0)
     }
 
-    /// **DOES ANOTHER BAND'S ROW TAKE THE SOURCE FROM THIS BAND'S CHIEF-LISTED ROW?** True when that
-    /// row is the player's, or is chief-listed and its band is the lower-numbered one. Between two
-    /// chief rows the higher `BandId` retires; two player rows are left alone.
-    pub fn outranks_my_listed_row(&self, key: &str) -> bool {
+    /// **IS `other` AHEAD OF THIS BAND FOR THE SOURCE AT `tile`?** Strictly nearer by camp distance, ties to
+    /// the lower `BandId`; where a camp is unknown the `BandId` alone decides (the rule this one replaced).
+    fn ahead_of_me(&self, other: BandId, tile: UVec2) -> bool {
         let me = self.me.map_or(u64::MAX, |band| band.0);
-        self.held
-            .get(key)
-            .is_some_and(|rows| rows.iter().any(|(band, listed)| !listed || band.0 < me))
+        let distance = |band: Option<BandId>| {
+            let camp = self.camps.get(&band?)?;
+            Some(hex_distance_wrapped(
+                *camp,
+                tile,
+                self.geometry.0,
+                self.geometry.1,
+            ))
+        };
+        match (distance(Some(other)), distance(self.me)) {
+            (Some(theirs), Some(mine)) => (theirs, other.0) < (mine, me),
+            _ => other.0 < me,
+        }
     }
 
-    /// **IS `key` OFF LIMITS TO THIS BAND'S CHIEF AS A CANDIDATE?** A source the band holds no row on
-    /// is off limits when any other band of its people holds one; a chief-listed row the band already
-    /// holds is off limits only when it loses the duplicate ([`Self::outranks_my_listed_row`]).
-    pub fn blocks_candidate(&self, key: &str, mine_listed: bool) -> bool {
+    /// **THE OTHER BANDS' CHIEF ROWS ON `key` THAT THIS BAND, BEING NEARER, TAKES THE SOURCE FROM**: listed,
+    /// unprotected rows of bands this one is ahead of. A band the labor pass has already settled this turn
+    /// cannot retire such a row itself, so the pass retires it once every band has run.
+    pub fn trailing_holders(&self, key: &str, tile: UVec2) -> Vec<BandId> {
+        self.held.get(key).map_or_else(Vec::new, |rows| {
+            rows.iter()
+                .filter(|(band, listed, protected)| {
+                    *listed && !*protected && !self.ahead_of_me(*band, tile)
+                })
+                .map(|(band, _, _)| *band)
+                .collect()
+        })
+    }
+
+    /// **DOES ANOTHER BAND'S ROW TAKE THE SOURCE AT `tile` FROM THIS BAND'S CHIEF-LISTED ROW?** True when
+    /// that row is the player's or protected (a build or a party on it), or is chief-listed and its band
+    /// is ahead of this one (nearer, ties to the lower `BandId`). An `improved` source keeps the first-
+    /// holder rule: the lower `BandId` wins between chief rows, as before.
+    pub fn outranks_my_listed_row(&self, key: &str, tile: UVec2, improved: bool) -> bool {
+        let me = self.me.map_or(u64::MAX, |band| band.0);
+        self.held.get(key).is_some_and(|rows| {
+            rows.iter().any(|(band, listed, protected)| {
+                !listed
+                    || *protected
+                    || if improved {
+                        band.0 < me
+                    } else {
+                        self.ahead_of_me(*band, tile)
+                    }
+            })
+        })
+    }
+
+    /// **IS `key` (at `tile`) OFF LIMITS TO THIS BAND'S CHIEF AS A CANDIDATE?** A source the band holds
+    /// no row on is off limits when another band's row there is the player's, is protected, or is a chief
+    /// row of a band AHEAD of this one; a farther band's chief row does not block it (this band is the
+    /// nearer and may take it, and that band's row retires). On an `improved` source any other holder
+    /// blocks. A chief-listed row the band already holds is off limits only when it loses the duplicate
+    /// ([`Self::outranks_my_listed_row`]).
+    pub fn blocks_candidate(
+        &self,
+        key: &str,
+        tile: UVec2,
+        mine_listed: bool,
+        improved: bool,
+    ) -> bool {
         if mine_listed {
-            self.outranks_my_listed_row(key)
-        } else {
-            self.holds(key)
+            return self.outranks_my_listed_row(key, tile, improved);
         }
+        self.held.get(key).is_some_and(|rows| {
+            rows.iter().any(|(band, listed, protected)| {
+                !listed || *protected || improved || self.ahead_of_me(*band, tile)
+            })
+        })
     }
 }
 
@@ -231,4 +360,122 @@ pub fn other_band_working(
     SourceHolders::from_world(world)
         .for_band(world.get::<BandId>(band).copied(), faction)
         .first_holder(&key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::components::{LaborTarget, TakeSelection};
+
+    const FACTION: FactionId = FactionId(0);
+    const GRID_WIDTH: u32 = 80;
+    /// The source every case is about, and the two camps: `NEAR` a few tiles from it, `FAR` many.
+    const SOURCE: UVec2 = UVec2::new(10, 10);
+    const NEAR_CAMP: UVec2 = UVec2::new(10, 12);
+    const FAR_CAMP: UVec2 = UVec2::new(10, 30);
+
+    fn key() -> String {
+        crate::keep_on_hand::source_key(&target()).expect("a forage key")
+    }
+
+    fn target() -> LaborTarget {
+        LaborTarget::Forage {
+            tile: SOURCE,
+            floor: 0.5,
+            species: None,
+            take_species: TakeSelection::EVERYTHING,
+        }
+    }
+
+    /// An allocation holding a row on the source: the chief's (listed) or the player's.
+    fn holding(listed: bool) -> LaborAllocation {
+        let mut allocation = LaborAllocation::default();
+        allocation.set_staffed_row(target(), None, None);
+        if listed {
+            allocation.order_rows.insert(key(), "food".to_string());
+        }
+        allocation
+    }
+
+    /// The near band is `near_id`, the far one `far_id`; each holds what is given (`None` holds nothing).
+    fn view(
+        near_id: u64,
+        far_id: u64,
+        near_holds: Option<bool>,
+        far_holds: Option<bool>,
+    ) -> (OtherBands, OtherBands) {
+        let empty = LaborAllocation::default();
+        let near = near_holds.map(holding);
+        let far = far_holds.map(holding);
+        let holders = SourceHolders::from_bands(
+            [
+                (
+                    Some(BandId(near_id)),
+                    FACTION,
+                    near.as_ref().unwrap_or(&empty),
+                    Some(NEAR_CAMP),
+                ),
+                (
+                    Some(BandId(far_id)),
+                    FACTION,
+                    far.as_ref().unwrap_or(&empty),
+                    Some(FAR_CAMP),
+                ),
+            ],
+            (GRID_WIDTH, true),
+        );
+        (
+            holders.for_band(Some(BandId(near_id)), FACTION),
+            holders.for_band(Some(BandId(far_id)), FACTION),
+        )
+    }
+
+    /// **THE NEAREST BAND WINS, WHATEVER THE BAND IDS (so whatever the processing order)**: the farther
+    /// band's chief row does not block the nearer one, and retires once the nearer one lists it.
+    #[test]
+    fn the_nearer_band_takes_the_source_whatever_the_band_numbers() {
+        for (near_id, far_id) in [(2, 1), (1, 2)] {
+            // The far band holds it as a chief row; the near band is not blocked and may list it.
+            let (near, far) = view(near_id, far_id, None, Some(true));
+            assert!(
+                !near.blocks_candidate(&key(), SOURCE, false, false),
+                "near {near_id} / far {far_id}: the nearer band may take it"
+            );
+            // Once the near band lists it, the far band's row loses the duplicate.
+            let (near, far_after) = view(near_id, far_id, Some(true), Some(true));
+            assert!(far_after.outranks_my_listed_row(&key(), SOURCE, false));
+            assert!(!near.outranks_my_listed_row(&key(), SOURCE, false));
+            // And the far band's candidacy is blocked while the near band holds it.
+            let (_, far_blocked) = view(near_id, far_id, Some(true), None);
+            assert!(far_blocked.blocks_candidate(&key(), SOURCE, false, false));
+            let _ = far;
+        }
+    }
+
+    /// **A NEARER BAND THAT DOES NOT LIST THE SOURCE LEAVES IT TO THE NEXT**: land nobody nearer works is
+    /// never locked out, and the farther band keeps its row.
+    #[test]
+    fn a_nearer_band_that_does_not_list_it_leaves_it_to_the_next() {
+        let (_, far) = view(5, 1, None, None);
+        assert!(!far.blocks_candidate(&key(), SOURCE, false, false));
+        let (_, far) = view(5, 1, None, Some(true));
+        assert!(!far.outranks_my_listed_row(&key(), SOURCE, false));
+    }
+
+    /// **WHAT THE RULE LEAVES ALONE**: a player's row holds the source against everyone, and an improved
+    /// source keeps the first-holder rule.
+    #[test]
+    fn the_players_rows_and_improvements_keep_the_first_holder_rule() {
+        // The far band holds it as the player's row: the near band is blocked.
+        let (near, _) = view(5, 1, None, Some(false));
+        assert!(near.blocks_candidate(&key(), SOURCE, false, false));
+        // An improved source: any other holder blocks, near or not.
+        let (near, _) = view(5, 1, None, Some(true));
+        assert!(near.blocks_candidate(&key(), SOURCE, false, true));
+        // Improved, the far band's chief row loses only to a LOWER band number.
+        let (_, far) = view(5, 1, Some(true), Some(true));
+        assert!(!far.outranks_my_listed_row(&key(), SOURCE, true));
+        let (_, far) = view(0, 1, Some(true), Some(true));
+        assert!(far.outranks_my_listed_row(&key(), SOURCE, true));
+    }
 }

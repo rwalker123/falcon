@@ -204,3 +204,46 @@ fn a_work_the_verb_refuses_stops_the_load_at_the_work() {
         "{refusals:?}"
     );
 }
+
+/// The turns the one-band-per-source reading is taken at.
+const BOOKING_TURNS: u32 = 5;
+
+/// No take source is worked by two bands of the tribe on any published frame.
+#[test]
+fn no_source_is_worked_by_two_bands_on_any_published_frame() {
+    let mut app = load(SCENARIO);
+    let mut worked_rows = 0;
+    for turn in 1..=BOOKING_TURNS {
+        run_turn(&mut app);
+        recapture_snapshot_in_place(&mut app.world);
+        let frame = app
+            .world
+            .resource::<SnapshotHistory>()
+            .latest_entry()
+            .expect("a snapshot was captured")
+            .snapshot;
+        let bytes = sim_schema::encode_snapshot_flatbuffer(frame.as_ref());
+        let decoded =
+            sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("a valid frame");
+        let mut seen: std::collections::HashMap<(String, u32, u32), (u32, u32)> =
+            Default::default();
+        for band in &decoded.populations {
+            for row in band
+                .labor_assignments
+                .iter()
+                .filter(|row| matches!(row.kind.as_str(), "forage" | "extract") && row.workers > 0)
+            {
+                worked_rows += 1;
+                let at = (band.current_x, band.current_y);
+                if let Some(other) = seen.insert((row.kind.clone(), row.target_x, row.target_y), at)
+                {
+                    panic!(
+                        "turn {turn}: ({}, {}) is worked from {other:?} and {at:?}",
+                        row.target_x, row.target_y
+                    );
+                }
+            }
+        }
+    }
+    assert!(worked_rows > 0, "**LIVENESS**: the bands worked sources");
+}

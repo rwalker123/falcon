@@ -521,6 +521,17 @@ fn rank_site(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> Option<
 
 /// **IS THE ROW PINNED** - its party is out, a walk carries its cargo home, or a build is declared on
 /// its site. A pinned row neither moves nor goes.
+/// Whether the working at `tile` holds a rung of its branch (an improvement), which stays with its
+/// band rather than going to the nearest one.
+pub fn working_is_improved(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> bool {
+    inputs
+        .sources
+        .working(tile, material)
+        .is_some_and(|(working, _)| {
+            working.ladder_position() > crate::intensification::RUNG_UNSTARTED
+        })
+}
+
 fn row_is_pinned(allocation: &LaborAllocation, target: &LaborTarget) -> bool {
     let LaborTarget::Extract { tile, material, .. } = target else {
         return false;
@@ -667,7 +678,14 @@ pub fn manage_dig_rows(
                     source_key(&row.target).as_deref() == Some(key.as_str())
                         && is_listed(allocation, &row.target)
                 });
-                !rivals.blocks_candidate(&key, mine_listed)
+                // An unimproved working follows the nearest-band rule like a patch or a herd; one
+                // holding a rung keeps the first-holder rule (`improved`).
+                !rivals.blocks_candidate(
+                    &key,
+                    *tile,
+                    mine_listed,
+                    working_is_improved(inputs, *tile, &material),
+                )
             })
             .filter_map(|tile| rank_site(inputs, tile, &material))
             .collect();
@@ -768,7 +786,13 @@ pub fn manage_dig_rows(
         for (tile, target) in listed_rows {
             // A duplicate this chief loses to another band of his people goes whatever the row is
             // (a row handed to him one at a time included); the cargo rule still holds.
-            let lost = source_key(&target).is_some_and(|key| rivals.outranks_my_listed_row(&key));
+            let lost = source_key(&target).is_some_and(|key| {
+                rivals.outranks_my_listed_row(
+                    &key,
+                    tile,
+                    working_is_improved(inputs, tile, &material),
+                )
+            });
             if !lost && set.iter().any(|site| site.tile == tile) && !held_sites.contains(&tile) {
                 held_sites.push(tile);
             } else if !row_is_pinned(allocation, &target)

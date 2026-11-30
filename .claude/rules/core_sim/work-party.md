@@ -121,7 +121,7 @@ Rows are grouped by
 is not free for the row that was just given it. The crews are applied to a copy and, while the
 hands committed (rows, bench, walkers) exceed the people the band has, one hand comes off the
 lowest-priority row whose crew is above the party already standing (a row cannot be shrunk below its
-party without cutting more hands loose). A build ranks by its site's Priority through `staffing::build_site_priority` (a road build at the Roadwork row's), the same reading the passes and the labor pass use. At equal priority the rows' surplus goes before a build's builders (the passes deal a group's builds their first head before its hold crews, so the trim runs in reverse), **except that a levy head of a tribe member (a levy row's or a levy build's builder) goes before any of the band's own heads of either kind**; within one kind the later index goes first. Pinned also by `staffing::tests::at_equal_priority_a_levy_builder_is_trimmed_before_an_own_row_hand`. Pinned by `staffing::tests::{a_high_roadwork_build_is_trimmed_after_a_normal_row, a_low_roadwork_build_is_trimmed_before_a_normal_row, at_equal_priority_a_row_is_trimmed_before_the_build}`. The near row waits for the walkers to arrive. Pinned by
+party without cutting more hands loose). A build ranks by its site's Priority through `staffing::build_site_priority` (a road build at the Roadwork row's), the same reading the passes and the labor pass use. At equal priority the rows' surplus goes before a build's builders (the passes deal a group's builds their first head before its hold crews, so the trim runs in reverse), **except that a levy head of a tribe member (a levy row's or a levy build's builder) goes before any of the band's own heads of either kind**; within one kind the later index goes first; **a bench crafter's hand goes before a source row's hand at equal priority**, the row's hand bringing food home now. Pinned also by `staffing::tests::at_equal_priority_a_levy_builder_is_trimmed_before_an_own_row_hand`. Pinned by `staffing::tests::{a_high_roadwork_build_is_trimmed_after_a_normal_row, a_low_roadwork_build_is_trimmed_before_a_normal_row, at_equal_priority_a_row_is_trimmed_before_the_build}`. The near row waits for the walkers to arrive. Pinned by
 `work_party_caravan::a_far_party_the_staffing_shrinks_walks_its_cut_hands_home_and_commits_no_hand_twice`.
 
 **Within a priority group every pass deals ONE head at a time, round-robin**, across the group's rows
@@ -731,6 +731,28 @@ approving_declares_the_build_and_raises_the_keep, not_now_hides_the_build_for_th
 approving_with_no_proposal_is_refused}`.
 
 ## One band of a people per source
+
+> **THE NEAREST BAND TAKES IT.** A forage patch or herd that two chiefs of one people could both work goes to the
+> band **nearest to it**: wrap-aware hex distance from the band's camp to the source's tile (a herd's current
+> tile), `grid_utils::hex_distance_wrapped`, the distance the levy and the road carrier read; ties to the lower
+> `BandId`. `source_holders::OtherBands::{blocks_candidate, outranks_my_listed_row}` carry it: a farther band's
+> chief row does NOT block a nearer band's candidacy, and that row retires once the nearer band lists the source;
+> a nearer band that does not list it (want covered, out of hands) leaves it to the next band, so land nobody
+> nearer works is never locked out. **It is settled in one pass, whatever the band numbers.**
+> `staffing::settle_chief_sources` (an exclusive system right before the labor pass) runs every led band's
+> managing passes against the holdings of the round before, all bands at once, retires the rows the rule takes
+> away and lets the loser fall through to its next candidate, repeating until no listing moves (one round per led
+> band at most); the rows it settles are written back, so the labor pass finds them where it would put them.
+> Where the labor pass still differs (a band settled earlier in band order sees a nearer band list a source
+> late), the nearer band names the rows to retire (`OtherBands::trailing_holders`) and the pass retires them once
+> every band has run, before anything is published (`food_orders::retire_listed_row`): a party still walking out
+> has taken nothing and is stood down, while a row with cargo on the road or a build on it stays until the
+> cargo rule releases it. So no frame carries two bands of a people on one source, and swapping two band
+> numbers moves nothing except a tie in distance. **Unchanged:** the player's rows, a row with a build or a
+> party on it (`Holder::protected`) and an improved source (a tended patch, a Field, a pen, a tamed herd, a
+> working holding a rung: `keep_on_hand::working_is_improved`) keep the first-holder rule below; an unimproved
+> deposit working follows the nearest rule like a patch. Levy rows and road carriers use their
+> own nearest rule (`leadership.md`). Pinned by `source_holders::tests` and `tests/town_scenario_near_forage.rs::{no_source_is_worked_by_two_bands_on_any_published_frame, the_nearest_band_takes_a_source_whatever_the_band_numbers, a_band_whose_hands_sit_idle_is_held_by_the_land_not_by_the_nearest_rule}` (the second swaps two bands' numbers) and `tests/tribe_bench_scenario.rs::no_source_is_worked_by_two_bands_on_any_published_frame`.
 
 Engine: `core_sim/src/source_holders.rs`. **Within one people a take source is worked by ONE band.**
 The labor pass settles bands in `BandId` order and every take draws the source down at that band's

@@ -219,7 +219,7 @@ const MIN_HEADS_PER_SOURCE: u32 = 1;
 
 /// Whether a forage or hunt row stands on an improvement (a tended patch, a field, a tamed or
 /// corralled herd), which the chief never retires.
-fn row_is_improvement(
+pub fn row_is_improvement(
     sources: &crate::take_claims::ClaimSources<'_>,
     target: &LaborTarget,
 ) -> bool {
@@ -235,6 +235,18 @@ fn row_is_improvement(
         // A storage build the chief ordered (a drying rack, a pit) is an improvement: it is kept.
         LaborTarget::Band { .. } | LaborTarget::Tile { .. } => true,
         _ => false,
+    }
+}
+
+/// The tile a forage or hunt row's source stands on: the patch's tile, the herd's current tile.
+pub fn source_tile(
+    sources: &crate::take_claims::ClaimSources<'_>,
+    target: &LaborTarget,
+) -> Option<UVec2> {
+    match target {
+        LaborTarget::Forage { tile, .. } => Some(*tile),
+        LaborTarget::Hunt { fauna_id, .. } => sources.herd(fauna_id).map(|herd| herd.position()),
+        _ => None,
     }
 }
 
@@ -261,6 +273,39 @@ struct Candidate {
     /// A forageable patch with a build underway on it (Sow, Cultivate, Farm): the chief fills its
     /// full builder crew AND its full harvest crew before any other site is listed.
     build_site: bool,
+}
+
+/// Retire the chief's row on `key` that a nearer band took the source from, unless its cargo is walking
+/// home, a build is declared on it, or its party has begun hauling. **A party still walking out has
+/// taken nothing**, so it is stood down (returned for the caller to walk home) rather than left to hold
+/// the source beside the nearer band.
+pub fn retire_listed_row(
+    allocation: &mut LaborAllocation,
+    key: &str,
+) -> Option<(LaborTarget, crate::work_party::WorkParty)> {
+    if !allocation.order_rows.contains_key(key) {
+        return None;
+    }
+    let row = allocation
+        .assignments
+        .iter_mut()
+        .find(|row| source_key(&row.target).is_some_and(|held| held == key))?;
+    let target = row.target.clone();
+    let fresh = row.party.take_if(|party| party.is_walking_out());
+    if source_pinned(allocation, &target) {
+        if let Some(row) = allocation
+            .assignments
+            .iter_mut()
+            .find(|row| row.target.same_source(&target))
+        {
+            row.party = fresh;
+        }
+        return None;
+    }
+    allocation.drop_source_row(&target);
+    allocation.order_rows.remove(key);
+    allocation.handed_rows.remove(key);
+    fresh.map(|party| (target, party))
 }
 
 /// Whether a forage or hunt row may neither move nor go: its party is out, a walk of its cargo is on
@@ -555,7 +600,8 @@ pub fn manage_food_orders(
                 .assignments
                 .iter()
                 .any(|row| source_key(&row.target).is_some_and(|key| key == candidate.key));
-        !rivals.blocks_candidate(&candidate.key, mine_listed)
+        let improved = row_is_improvement(sources, &candidate.target);
+        !rivals.blocks_candidate(&candidate.key, candidate.tile, mine_listed, improved)
     });
 
     // **A forageable site with a build underway is worked as one site**: builders and harvesters both.
@@ -822,7 +868,8 @@ pub fn manage_food_orders(
             // A duplicate this chief loses is retired whatever the row is (an improvement, a row
             // handed to him one at a time): the other band keeps the ground. The cargo rule still
             // holds, so a pinned row waits to be unpinned.
-            let lost_to_another_band = rivals.outranks_my_listed_row(&key);
+            let lost_to_another_band = source_tile(sources, &target)
+                .is_some_and(|tile| rivals.outranks_my_listed_row(&key, tile, improvement));
             if (lost_to_another_band
                 || (!in_set && !improvement && !allocation.handed_rows.contains(&key)))
                 && !source_pinned(allocation, &target)
