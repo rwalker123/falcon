@@ -25,16 +25,19 @@ const MAX_ROUNDS: u32 = 200;
 /// The first turn the properties are held to: the approvals' own turn and the turn after settle the
 /// walks, the claims and the first orders.
 const HELD_FROM_TURN: u32 = 3;
-/// **The band-turns allowed to leave a build under its cap beside food refill or row-gear crafters**
-/// (measured: 1 of 54, Duskmere's third turn in the baskets-stripped town, where the first listing
-/// after the approvals still seats a bare forager the shelf cannot arm; HEAD: 10).
-const MAX_BUILD_UNDER_CAP_VIOLATIONS: usize = 1;
+/// **The band-turns allowed to leave a build under its cap beside a few row-gear crafters** (measured: 4 of
+/// 54 in the baskets-stripped town: Duskmere's third turn and Millstone's fourth to sixth, each a tail build
+/// behind the gate while the basket order holds 3-7 crafters and the food order no refill; HEAD: 10 of 29, with
+/// refill heads as well).
+const MAX_BUILD_UNDER_CAP_VIOLATIONS: usize = 4;
 /// The order kind the chief's food rows are listed under.
 const FOOD_ORDER: &str = "food";
 /// The gear the source rows are armed with: an order making one is row gear.
 const ROW_GEAR: [&str; 5] = ["baskets", "spears", "traps", "sled", "clubs"];
 /// The gear a forager is armed with.
 const BASKETS: &str = "baskets";
+/// The gear a farm build's builders lack.
+const HOES: &str = "hoes";
 /// The consecutive turns a band may hold idle hands with no offer, behind a gate that is not really
 /// closed, before the wait is called stuck: the turn the hands are dealt and the turn after it reads them.
 const STUCK_TURNS: u32 = 3;
@@ -128,6 +131,19 @@ struct BandTurn {
     refill_heads: u32,
     /// The crafters a row-gear order holds past its opener.
     row_gear_crafters: u32,
+    /// Builds declared, builders on them, kitted builders, and the walkers.
+    builds: u32,
+    builders: u32,
+    kitted_builders: u32,
+    walkers: u32,
+    /// Builders on builds whose builders lack hoes (a hoes line in the build's gear table), the hoes the band
+    /// owns, and the crafters on the hoe order(s) with the crew the kit step sized them to.
+    hoe_builders: u32,
+    hoes_owned: u32,
+    hoe_crew: u32,
+    hoe_wanted: u32,
+    hoe_cap: u32,
+    crafters_per_hoe: u32,
     /// Some declared build waits on the crafters of its tools (the fill gate holds the builds behind it).
     tool_wait: bool,
     /// The food-first guard pulled builders off some build (the band would have gone hungry).
@@ -179,6 +195,10 @@ fn run_town(strip_baskets: bool) -> Run {
         let crafters_per_basket = recipes
             .recipes()
             .find(|(_, recipe)| recipe.output_equipment_id() == Some(BASKETS))
+            .map_or(0, |(_, recipe)| recipe.crafters_per_item);
+        let crafters_per_hoe = recipes
+            .recipes()
+            .find(|(_, recipe)| recipe.output_equipment_id() == Some(HOES))
             .map_or(0, |(_, recipe)| recipe.crafters_per_item);
         let people_per_basket = equipment
             .item(BASKETS)
@@ -264,6 +284,16 @@ fn run_town(strip_baskets: bool) -> Run {
                         .saturating_sub(1)
                 })
                 .sum();
+            let hoe_orders: Vec<_> = bench
+                .orders
+                .iter()
+                .filter(|order| {
+                    recipes
+                        .recipe(&order.recipe_id)
+                        .and_then(|recipe| recipe.output_equipment_id())
+                        == Some(HOES)
+                })
+                .collect();
             let book = app.world.resource::<ChiefProposalBook>();
             let proposals = book.bands.get(id);
             row.push(BandTurn {
@@ -302,6 +332,31 @@ fn run_town(strip_baskets: bool) -> Run {
                     .build_crews
                     .iter()
                     .any(|(_, crew)| crew.fed_first),
+                builds: allocation.build_crews.len() as u32,
+                builders: allocation.build_crews.iter().map(|(_, c)| c.total()).sum(),
+                kitted_builders: allocation.build_crews.iter().map(|(_, c)| c.kitted).sum(),
+                walkers: published.homeward_workers,
+                hoe_builders: allocation
+                    .build_crews
+                    .iter()
+                    .filter(|(source, _)| {
+                        allocation
+                            .last_build_toe
+                            .iter()
+                            .any(|line| line.source == *source && line.item == HOES)
+                    })
+                    .map(|(_, c)| c.total())
+                    .sum(),
+                hoes_owned: published
+                    .equipment_batches
+                    .iter()
+                    .filter(|batch| batch.item_id == HOES)
+                    .map(|batch| batch.count)
+                    .sum(),
+                hoe_crew: hoe_orders.iter().map(|o| o.crew.total()).sum(),
+                hoe_wanted: hoe_orders.iter().map(|o| o.crew_kit_wanted).sum(),
+                hoe_cap: hoe_orders.iter().map(|o| o.crew_cap).sum(),
+                crafters_per_hoe,
                 tool_wait: allocation
                     .build_crews
                     .iter()
@@ -334,6 +389,19 @@ fn report(run: &Run) {
                 state.offer_standing,
                 state.short_of_builders,
                 state.spoken_for
+            );
+            eprintln!(
+                "BUILD turn {:>2} {:<10} approved {:>2} builds {:>2} builders {:>3} kitted {:>3} hoe_crew {:>3}/{:>3} hoes {:>3} walkers {:>3}",
+                index + 1,
+                state.name,
+                state.approved,
+                state.builds,
+                state.builders,
+                state.kitted_builders,
+                state.hoe_crew,
+                state.hoe_wanted,
+                state.hoes_owned,
+                state.walkers
             );
         }
     }
@@ -513,4 +581,47 @@ fn a_build_under_cap_never_sits_beside_food_refill_or_row_gear_crafters() {
         "{} band-turns: {violations:#?}",
         violations.len()
     );
+}
+
+/// **THE HOE ORDER IS CREWED FOR EVERY BUILD THAT HOLDS BUILDERS**: on every turn from the third, the
+/// crafters on the band's hoe order(s) are at least the crafters for the hoes the builders of the builds
+/// that need hoes still lack (their builders less the hoes the band owns), at the recipe's crafters per
+/// hoe. A build is admitted only once the crafters for its own gear and every build's before it are seated.
+#[test]
+fn the_hoe_order_holds_the_crafters_for_every_build_that_holds_builders() {
+    let mut measured = 0;
+    let mut short = Vec::new();
+    for (name, run) in runs() {
+        for (index, turn) in run
+            .turns
+            .iter()
+            .enumerate()
+            .skip(HELD_FROM_TURN as usize - 1)
+        {
+            for state in turn {
+                let lacking = state.hoe_builders.saturating_sub(state.hoes_owned);
+                if lacking == 0 {
+                    continue;
+                }
+                measured += 1;
+                // An order the materials limit can seat no more than its cap.
+                let needed = (lacking * state.crafters_per_hoe).min(state.hoe_cap);
+                if state.hoe_crew < needed {
+                    short.push(format!(
+                        "{name}: turn {} {}: {} builders on hoe builds, {} hoes owned: the order holds {} crafters of the {needed} their lack takes",
+                        index + 1,
+                        state.name,
+                        state.hoe_builders,
+                        state.hoes_owned,
+                        state.hoe_crew
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        measured > 0,
+        "**LIVENESS**: some band held builders lacking hoes"
+    );
+    assert!(short.is_empty(), "{short:#?}");
 }

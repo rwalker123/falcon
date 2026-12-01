@@ -1304,7 +1304,8 @@ fn kit_lacks(
     // after it gets no builders until that one has its builders AND the crafters of the gear it lacks.
     let mut shelf_left = shelf.clone();
     let mut build_unarmed: BTreeMap<Arc<str>, u32> = BTreeMap::new();
-    let mut build_lacks: Vec<(usize, Vec<Arc<str>>)> = Vec::new();
+    let mut build_lacks: Vec<(usize, BTreeMap<Arc<str>, u32>)> = Vec::new();
+    let mut cumulative_lack: BTreeMap<Arc<str>, u32> = BTreeMap::new();
     let mut fill_order: Vec<usize> = order
         .iter()
         .copied()
@@ -1322,7 +1323,7 @@ fn kit_lacks(
             .and_then(|tile| ledger.tile_room.get(&tile_key(tile)).copied())
             .unwrap_or(u32::MAX);
         let heads = cap_of(row).min(crew.total().saturating_add(room));
-        let mut lacked: Vec<Arc<str>> = Vec::new();
+        let mut lacked = false;
         for (item, people) in &row.kit_wants {
             let units = units_for(heads, *people);
             let held = units_for(crew.kitted, *people);
@@ -1335,12 +1336,15 @@ fn kit_lacks(
             let armed = unarmed.min(*left);
             *left -= armed;
             if unarmed > armed {
-                lacked.push(Arc::clone(item));
+                lacked = true;
+                *cumulative_lack.entry(Arc::clone(item)).or_insert(NOBODY) += unarmed - armed;
             }
         }
-        if !lacked.is_empty() {
-            build_lacks.push((i, lacked));
-            break;
+        // **Each build waits on the crafters of ITS OWN lack plus every build's before it**: the builds
+        // are struck in the fill order, each consuming the shelf, and a build the shelf arms in full
+        // waits on nothing new (it keeps the wait of the builds before it).
+        if lacked {
+            build_lacks.push((i, cumulative_lack.clone()));
         }
     }
     let mut reserved = NOBODY;
@@ -1391,7 +1395,9 @@ struct KitLacks {
     /// The part of [`Self::lacks`] the source rows lack (gear for rows).
     row_lacks: BTreeMap<Arc<str>, u32>,
     reserved: u32,
-    build_lacks: Vec<(usize, Vec<Arc<str>>)>,
+    /// Per build that lacks gear (by input index): the cumulative units per item lacked by it and every
+    /// build before it in the fill order.
+    build_lacks: Vec<(usize, BTreeMap<Arc<str>, u32>)>,
 }
 
 /// **HOW MANY CRAFTERS A KIT ORDER IS WORTH**, `NOBODY` for an order that is no kit order. An order
@@ -1631,23 +1637,22 @@ fn staff_passes_counted(
                     kit_crafters += 1;
                 }
             }
-            // The build in turn waits on every kit order making an item it lacks (or the bench tool
-            // bounding one): the fill gate holds the builds after it until they are crewed.
-            for (build, items) in &build_lacks {
+            // **Each build waits on the kit orders making an item it or a build before it lacks** (or the
+            // bench tool bounding one), for the crafters of the cumulative lack through that build: the
+            // fill gate holds the builds after it until it is complete with its builders AND those
+            // crafters. An order nobody can crew is not waited on.
+            for (build, cumulative) in &build_lacks {
                 ledger.awaiting[*build] = order
                     .iter()
                     .copied()
-                    .filter(|&i| rows[i].is_bench && build_want[i] > NOBODY)
+                    .filter(|&i| rows[i].is_bench)
                     .filter(|&i| {
-                        rows[i].bench_kit.as_ref().is_some_and(|kit| {
-                            items.iter().any(|item| {
-                                kit.makes.contains(item) || kit.tool_serves.contains(item)
-                            })
-                        })
+                        kitted_capacity(&rows[i], NOBODY, shelf) > NOBODY || rows[i].bare_can_work
                     })
-                    .map(|i| KitOrderWait {
-                        order: i,
-                        wanted: build_want[i],
+                    .filter_map(|i| {
+                        let wanted =
+                            kit_crafters_wanted(&rows[i], cumulative).min(cap_of(&rows[i]));
+                        (wanted > NOBODY).then_some(KitOrderWait { order: i, wanted })
                     })
                     .collect();
             }
@@ -4292,10 +4297,34 @@ pub fn band_hands_are_spoken_for(
             }),
         _ => false,
     };
+    // **The chief's food order counted at the hold crew the listing will ask for at the current pool**,
+    // not the crew last staffed: the managing passes run over a copy and the copy is staffed, so a
+    // listing that has grown since the last turn (more hands, a bigger want) is spoken for before the
+    // offers spend the hands. The food refill is not protected against builds and is not counted.
+    // Only a band holding idle hands is offered builds for them: a falling or low-yield offer (no idle
+    // hand) is made on the crew the band has staffed, as before.
+    let has_idle_hands = world
+        .get::<crate::components::PopulationCohort>(band)
+        .zip(world.get::<LaborAllocation>(band))
+        .is_some_and(|(cohort, allocation)| {
+            crate::components::BandWorkforce::resolve(
+                Some(cohort),
+                Some(allocation),
+                world.get::<crate::components::BandBench>(band),
+            )
+            .idle()
+                > NOBODY
+        });
+    let wanted_rows: Option<LaborAllocation> = has_idle_hands
+        .then(|| managed_dig_allocation(world, band))
+        .flatten()
+        .and_then(|managed| staff_allocation_copy(world, band, managed))
+        .map(|(allocation, _)| allocation);
     with_band_staffing(
         world,
         band,
         |staffing, allocation, band_kit, pool, available| {
+            let rows_of = wanted_rows.as_ref().unwrap_or(allocation);
             let levied = |declaration: &crate::components::BuildDeclaration| {
                 staffing
                     .levy
@@ -4320,15 +4349,49 @@ pub fn band_hands_are_spoken_for(
                         .map(|(_, crew)| crew.cap)
                 })
                 .sum();
-            let rows: u32 = allocation
+            // **The food order's hold crews are counted as pass 1c will deal them**: one shelf shared down
+            // the rows, so the heads the baskets cannot arm are worked bare at the bare rate (a row's
+            // published hold crew is struck against the whole shelf and understates the sum).
+            let food_hold: BTreeMap<String, u32> = {
+                let food = build_staff_inputs(staffing, rows_of, band_kit, available);
+                let mut shelf: BTreeMap<Arc<str>, u32> = BTreeMap::new();
+                for row in &food.rows {
+                    for (item, _) in &row.kit_items {
+                        shelf.entry(Arc::clone(item)).or_insert_with(|| {
+                            band_kit.live_units(item, staffing.sources.equipment)
+                        });
+                    }
+                }
+                let mut held: BTreeMap<String, u32> = BTreeMap::new();
+                for (at, row) in food.rows.iter().enumerate().take(food.targets.len()) {
+                    if !row.food_keep_up {
+                        continue;
+                    }
+                    let Some(key) = crate::keep_on_hand::source_key(&food.targets[at]) else {
+                        continue;
+                    };
+                    let kmax = kitted_capacity(row, NOBODY, &shelf);
+                    let heads = hold_heads(row, kmax).min(cap_of(row));
+                    arm(row, NOBODY, heads.min(kmax), &mut shelf);
+                    held.insert(key, heads);
+                }
+                held
+            };
+            let rows: u32 = rows_of
                 .assignments
                 .iter()
                 .filter(|row| row.target.is_sim_staffed())
                 .map(|row| {
-                    let site_crew = crate::keep_on_hand::source_key(&row.target)
-                        .and_then(|key| allocation.keep_build_sites.get(&key).copied())
+                    let key = crate::keep_on_hand::source_key(&row.target);
+                    let site_crew = key
+                        .as_ref()
+                        .and_then(|key| rows_of.keep_build_sites.get(key).copied())
                         .unwrap_or(NOBODY);
-                    row.staffing.hold_crew.max(site_crew)
+                    let hold = key
+                        .as_ref()
+                        .and_then(|key| food_hold.get(key).copied())
+                        .unwrap_or(row.staffing.hold_crew);
+                    hold.max(site_crew)
                 })
                 .sum();
             // The offer would add one more build: room for a crew as large as the largest underway, so the
@@ -7426,6 +7489,77 @@ mod tests {
         assert_eq!(dealt.out[1].total(), 0, "the next build waits");
     }
 
+    /// **EACH BUILD WAITS ON ITS OWN TOOL CRAFTERS**: three farm builds lacking hoes with ONE hoe on the
+    /// shelf. Build 1 lacks 2 hoes (4 crafters at two a hoe), build 2 waits for the cumulative 5 hoes'
+    /// crafters (10) and build 3 for 8 hoes' (16); the order is sized to the last. Control: with a shelf
+    /// that arms every build nobody waits on anyone, and with the pool too small to seat build 2's wait
+    /// the third build holds nobody.
+    #[test]
+    fn each_build_waits_for_its_own_tool_crafters_and_the_ones_before_it() {
+        let rows = || {
+            let mut rows: Vec<StaffRowInput<'_>> = (0..3)
+                .map(|at| {
+                    let mut build = a_build(SourcePriority::Normal, 3, None);
+                    build.kitless = false;
+                    build.kit_wants = vec![(Arc::from("hoes"), 1)];
+                    build.build_work_left = 0.5 + at as f32;
+                    build
+                })
+                .collect();
+            rows.push(a_kit_order(
+                SourcePriority::Normal,
+                20,
+                None,
+                &["hoes"],
+                &[],
+                2,
+                None,
+            ));
+            rows
+        };
+        let shelf = BTreeMap::from([(Arc::from("hoes"), 1)]);
+        let dealt = kit_deal(&rows(), 60, shelf.clone(), KitStep::On);
+        let waits = |build: usize| {
+            dealt
+                .awaited
+                .iter()
+                .filter(|(at, _)| *at == build)
+                .map(|(_, wait)| wait.wanted)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            waits(0),
+            vec![4],
+            "the first build waits for its own two hoes"
+        );
+        assert_eq!(
+            waits(1),
+            vec![10],
+            "the second for the five hoes through it"
+        );
+        assert_eq!(waits(2), vec![16], "the third for all eight");
+        assert_eq!(
+            dealt.kit_wanted[3], 16,
+            "the order is sized to every build's lack"
+        );
+        assert!(
+            dealt.tool_short.iter().all(|short| !short),
+            "all crewed with 60 hands"
+        );
+        let armed = BTreeMap::from([(Arc::from("hoes"), 9)]);
+        let control = kit_deal(&rows(), 60, armed, KitStep::On);
+        assert!(
+            control.awaited.is_empty(),
+            "a shelf that arms every build: nobody waits"
+        );
+        let tight = kit_deal(&rows(), 12, shelf, KitStep::On);
+        assert_eq!(
+            tight.out[2].total(),
+            0,
+            "the third build waits behind the second's crafters"
+        );
+    }
+
     /// **WHEN THE CRAFTERS ARE STAFFED THE NEXT BUILD IS DEALT**, and the bench is crewed ahead of the
     /// builders' bare heads: liveness for the gate above.
     #[test]
@@ -7433,7 +7567,10 @@ mod tests {
         let rows = two_builds_and_a_hoe_order();
         let dealt = kit_deal(&rows, 30, BTreeMap::new(), KitStep::On);
         assert!(dealt.tool_short.iter().all(|short| !short));
-        assert_eq!(dealt.kit_wanted[2], 6, "two crafters a hoe, three hoes");
+        assert_eq!(
+            dealt.kit_wanted[2], 12,
+            "two crafters a hoe, six hoes: each build's builders"
+        );
         assert!(dealt.out[2].total() >= dealt.kit_wanted[2]);
         assert_eq!((dealt.out[0].total(), dealt.out[1].total()), (3, 3));
     }
@@ -7446,8 +7583,8 @@ mod tests {
         let dealt = kit_deal(&rows, 1, BTreeMap::new(), KitStep::On);
         assert_eq!(dealt.out[2].total(), 0, "nobody was left for the bench");
         assert_eq!(
-            dealt.kit_wanted[2], 6,
-            "yet it is worth two crafters a hoe, three hoes"
+            dealt.kit_wanted[2], 12,
+            "yet it is worth two crafters a hoe, six hoes (both builds')"
         );
     }
 
@@ -7488,7 +7625,11 @@ mod tests {
             0,
             "control: with an order to wait on, the second build waits"
         );
-        assert_eq!(with_order.awaited.len(), 1);
+        assert_eq!(
+            with_order.awaited.len(),
+            2,
+            "each build waits on the order, the second for both builds' crafters"
+        );
     }
 
     /// **ROW GEAR COMES AFTER THE BUILDS**: a basket order for a forage row takes no hand while a

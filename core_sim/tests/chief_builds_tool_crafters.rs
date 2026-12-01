@@ -333,7 +333,9 @@ fn the_builds_gear_is_made_and_kitted_builders_follow() {
     for (index, turn) in run.turns.iter().enumerate().skip(1) {
         for state in turn {
             assert!(
-                state.bench_crafters > 0 || state.idle == 0,
+                state.bench_crafters > 0
+                    || state.idle == 0
+                    || state.missing_tool_crafters.is_empty(),
                 "turn {} {}: declared builds stand and the bench holds nobody beside {} idle hands",
                 index + 1,
                 state.name,
