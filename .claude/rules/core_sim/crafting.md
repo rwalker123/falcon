@@ -587,7 +587,7 @@ hands, and **the bench's claim on the pool is `BandBench::claimed_total`**: per 
 staffing whether or not the pool could seat it), so a bench starved of its crew never reads as nobody. The
 chief's hand check (`staffing::band_hands_are_spoken_for`) and his food listing (`FoodInputs::bench_hands`) both
 leave `claimed_total` of the pool to the bench. The bench is therefore
-crewed from idle hands, hands the chief retired and walkers landing, never from a far crew or a declared patch build's builders (`work-party.md` -> "A chief proposes a build"). Pinned by
+crewed from idle hands, hands the chief retired and walkers landing, never from a far crew; a build's crew is the deal's, and a kit order a build waits on keeps its sized crew against a posted party (`work-party.md` -> "A chief proposes a build"). Pinned by
 `tests/bench_and_far_rows.rs`.
 
 **"Could start now" is computed sequentially in rank order against a clone of the band's store**, so two
@@ -608,9 +608,10 @@ cost).
 - **Pass 2 opens with ONE crafter on every workable order that has none, at any priority** (High to Low,
   then queue order), before any group's pass-2 dealing: kitted when the shelf can arm one, else bare where
   a bare hand works. A Low order still gets its first crafter, and the tool goes to the higher priority.
-- **Then, per priority group, the group's bench orders are dealt with the group's builds** (one
-  round-robin set at distance 0, ahead of the group's sources): pass 2 kitted heads up to the cap, pass 3
-  kitted then bare up to the cap.
+- **Then, per priority group, the group's builds are dealt, and after them the group's bench orders** (each
+  a round-robin set at distance 0, ahead of the group's sources): pass 2 kitted heads up to the cap, pass 3
+  kitted then bare up to the cap. An order's crew past the kit step's sized crew is ordinary bench work and
+  never takes a hand a declared build of its group still wants.
 - **The settle trim** (`trim_one_hand`) takes a bench order's heads as it takes a build's of the same
   priority; `StaffedBand::bench` (one `BenchStaffed` per queue index) is written by
   `StaffedBand::apply_bench`, which the turn, `restaff_band` and the preview all call.
@@ -1660,7 +1661,7 @@ auto-craft queued. All three ride `BandRecord::bench` (`SAVE_FORMAT_VERSION` 33)
   suggestion ranks (a kit shortage outranks it). Pinned by
   an auto-bench fixture that queues the hurdles a pen build is short of, and one that skips it and
   stays skipped.
-- **A tool queued for a short kit is crewed in the kit step** (`work-party.md` -> the staffing passes): when a source row is short of an item some recipe makes from the material the tool bounds (the Loom for fibre baskets), the tool's order is crewed to its cap ahead of any bare hold head, in bench rank order with the kit order itself, because a tool nobody works lengthens the wait for the kit. The item's own order is crewed up to `crafters_per_item x units lacked`.
+- **A tool queued for a short kit is crewed in the kit step** (`work-party.md` -> the staffing passes): when a source row is short of an item some recipe makes from the material the tool bounds (the Loom for fibre baskets), the tool's order is crewed to its cap ahead of any bare hold head, in bench rank order with the kit order itself, because a tool nobody works lengthens the wait for the kit. The item's own order is crewed up to `crafters_per_item x units lacked`. The gear a declared build's builders lack is dealt first (out of the hands the shelf cannot arm); the gear source rows lack comes after, out of what is left once every declared build's remaining builders are set aside.
 - **A bench tool that pays for itself is in that list too** ("A bench tool that pays for itself"),
   so a band with enough blocked or suggested work on a material auto-crafts the tool for it first
   (if its craft is known); a band with little work does not.

@@ -328,14 +328,21 @@ fn the_builds_gear_is_made_and_kitted_builders_follow() {
             state.kitted_builders
         );
     }
+    // The builds come before the gear for the source rows, so a bench the declared builds' crews have
+    // left no hand for holds nobody; it never holds nobody while hands stand idle.
     for (index, turn) in run.turns.iter().enumerate().skip(1) {
         for state in turn {
             assert!(
-                state.bench_crafters > 0,
-                "turn {} {}: declared builds stand and the bench holds nobody",
+                state.bench_crafters > 0 || state.idle == 0,
+                "turn {} {}: declared builds stand and the bench holds nobody beside {} idle hands",
                 index + 1,
-                state.name
+                state.name,
+                state.idle
             );
         }
     }
+    assert!(
+        run.turns[1].iter().all(|state| state.bench_crafters > 0),
+        "**LIVENESS**: every band's bench is crewed on the turn after the approvals"
+    );
 }
