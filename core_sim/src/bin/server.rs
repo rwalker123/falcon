@@ -15432,6 +15432,7 @@ mod tests {
                     bare: staffed,
                     cap: RACK_CAP,
                     fed_first: false,
+                    tool_crafters_short: false,
                 },
             )]);
         }

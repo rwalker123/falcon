@@ -63,9 +63,9 @@ pub struct FoodInputs<'a> {
     /// The hands the sim may staff ([`crate::staffing::staffable_pool`]): the working people less the
     /// walkers and every crew the player set by hand.
     pub pool: u32,
-    /// **The hands the bench claims from that pool** ([`crate::components::BandBench::dealt_total`]):
-    /// what the last staffing's deal gave the bench's orders, before any posted party kept the hands
-    /// it stood on. The chief's head budget is the pool less these, so he never lists more sources
+    /// **The hands the bench claims from that pool** ([`crate::components::BandBench::claimed_total`]):
+    /// per order the larger of what the last staffing's deal gave it (before any posted party kept the
+    /// hands it stood on) and the crew the kit step sized it to. The chief's head budget is the pool less these, so he never lists more sources
     /// than the staffing will crew once the bench has taken its share.
     pub bench_hands: u32,
     /// **The hands the declared builds ask for** ([`LaborAllocation::builders_wanted`]: each build's

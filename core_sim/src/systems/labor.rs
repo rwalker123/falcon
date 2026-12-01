@@ -6643,7 +6643,7 @@ pub fn advance_labor_allocation(
                         pool,
                         bench_hands: bench
                             .as_deref()
-                            .map_or(NO_CREW_ON_THIS_ACTIVITY, BandBench::dealt_total),
+                            .map_or(NO_CREW_ON_THIS_ACTIVITY, BandBench::claimed_total),
                         build_heads,
                         readings: crate::food_orders::OrderReadings::of(
                             &cohort,

@@ -100,7 +100,7 @@ impl SupplySource {
 
     /// **Whether this line is a declared build's claim** rather than a pool's, a site crew's or a
     /// take row's.
-    fn is_build(&self) -> bool {
+    pub(crate) fn is_build(&self) -> bool {
         matches!(self, SupplySource::Build { .. })
     }
 

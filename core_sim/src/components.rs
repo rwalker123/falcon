@@ -5700,6 +5700,12 @@ pub struct BenchOrder {
     /// so a bench starved by parties already out still keeps its room. Restamped with
     /// [`Self::crew`]; saved.
     pub crew_dealt: u32,
+    /// **THE CREW THE KIT STEP SIZED THIS ORDER TO** - the crafters it is worth to the builds and
+    /// source rows short of the gear it makes (`crafters_per_item x units lacked`, or its own cap for
+    /// the bench tool bounding such a recipe), whether or not the pool could seat them; nobody for an
+    /// order no one waits on. With [`Self::crew_dealt`] it is the order's claim on the band's hands, so
+    /// a bench starved of its crew never reads as nobody. Restamped with [`Self::crew`]; saved.
+    pub crew_kit_wanted: u32,
     /// **THE HANDS THIS ORDER HAS LENT TO A HUNTING-BY-NEED CREW THIS TURN** - `0` at every turn
     /// boundary (`advance_crafting` clears it), so never persisted.
     #[serde(skip)]
@@ -5771,6 +5777,7 @@ impl BenchOrder {
             crew: BenchCrew::default(),
             crew_cap: 0,
             crew_dealt: 0,
+            crew_kit_wanted: 0,
             lent_to_hunt: 0,
             auto: false,
             kit_order: NOT_A_KIT_PART,
@@ -6151,11 +6158,15 @@ impl BandBench {
         self.orders.iter().map(|order| order.crew.total()).sum()
     }
 
-    /// **THE HANDS THE BENCH CLAIMS FROM THE BAND'S POOL** - the sum of the orders'
-    /// [`BenchOrder::crew_dealt`]: what the last staffing's deal gave the bench, before any posted
-    /// party kept the hands it stood on.
-    pub fn dealt_total(&self) -> u32 {
-        self.orders.iter().map(|order| order.crew_dealt).sum()
+    /// **THE HANDS THE BENCH CLAIMS FROM THE BAND'S POOL, STARVED OR NOT** - per order the larger of
+    /// what the deal gave it ([`BenchOrder::crew_dealt`]) and the crew the kit step sized it to
+    /// ([`BenchOrder::crew_kit_wanted`]). The chief's hand check and his listing budget read it, so a
+    /// bench the deal could not crew still keeps its room.
+    pub fn claimed_total(&self) -> u32 {
+        self.orders
+            .iter()
+            .map(|order| order.crew_dealt.max(order.crew_kit_wanted))
+            .sum()
     }
 
     /// **THE HANDS THE BENCH HAS LENT TO A HUNTING-BY-NEED CREW THIS TURN** - the sum of the orders'
@@ -7305,6 +7316,10 @@ pub struct BuildCrew {
     /// food-first look-ahead found a meal short with the builders working and dealt every source row
     /// before any build. The published reason is [`crate::intensification::BuildGate::FeedingFirst`].
     pub fed_first: bool,
+    /// **THE BUILD'S TOOL CRAFTERS ARE NOT ALL STAFFED**: the build is the one in the fill order, it
+    /// lacks gear the bench makes, and a kit order for that gear holds fewer crafters than the kit step
+    /// sized it to. The chief waits on it as on a missing builder.
+    pub tool_crafters_short: bool,
 }
 
 impl BuildCrew {

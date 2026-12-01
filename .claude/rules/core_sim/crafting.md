@@ -580,9 +580,13 @@ Design: `.claude/rules/core_sim/work-party.md` (the #871 passes). Each **workabl
 
 **A bench order never takes hands off a party already sent to a far patch** (`staffing::keep_posted_parties_whole`;
 `work-party.md` -> "The bench never pulls hands off a party already sent to a far patch"): the deal's crew
-is stamped as `BenchOrder::crew_dealt` (the bench's claim, summed by `BandBench::dealt_total`), the crew the
+is stamped as `BenchOrder::crew_dealt`, the crew the
 frame publishes (`crew_at_tool` / `crew_by_hand`) is what is left after the posted parties kept their
-hands, and the chief's food listing leaves `dealt_total` of the pool to the bench. The bench is therefore
+hands, and **the bench's claim on the pool is `BandBench::claimed_total`**: per order the larger of
+`crew_dealt` and `BenchOrder::crew_kit_wanted` (the crew the kit step sized the order to, stamped by the same
+staffing whether or not the pool could seat it), so a bench starved of its crew never reads as nobody. The
+chief's hand check (`staffing::band_hands_are_spoken_for`) and his food listing (`FoodInputs::bench_hands`) both
+leave `claimed_total` of the pool to the bench. The bench is therefore
 crewed from idle hands, hands the chief retired and walkers landing, never from a far crew or a declared patch build's builders (`work-party.md` -> "A chief proposes a build"). Pinned by
 `tests/bench_and_far_rows.rs`.
 
@@ -1621,7 +1625,15 @@ auto-craft queued. All three ride `BandRecord::bench` (`SAVE_FORMAT_VERSION` 33)
   the first usable suggestion at its whole netted `count` as one `auto` order and **restaffs the band**, and
   the labor passes decide whether it gets a crafter (pass 2 opens with one on every workable order, after
   pass 1). An auto order that got no crafter is workable and below its cap, so the bench has no room and
-  nothing more is queued until it is crewed or done (the anti-flood guard). **It never queues a suggestion
+  nothing more is queued until it is crewed or done (the anti-flood guard). **One kind of pick passes that
+  guard: the gear a declared build's builders lack** (`BenchRoom::BuildGearOnly`): a bench with no room still
+  reads the suggestion list, restricted to the suggestions with a `build` source line
+  (`SupplySource::is_build`), and queues the first usable one (or tops up its own order for the row). The kit
+  step crews the order a build waits on ahead of every bare hold head (`work-party.md` -> the passes table's kit
+  step), so an uncrewed order of another item must not keep it off the bench; the order sizing is unchanged and
+  a band with no build tool claim (`last_build_toe` empty) skips the suggestions at no room as before. Pinned by
+  `tests/auto_craft.rs::a_builds_gear_is_queued_while_another_auto_order_waits_for_crafters` and
+  `tests/chief_builds_tool_crafters.rs::a_declared_builds_gear_is_ordered_and_made`. **It never queues a suggestion
   that is itself short of an input** (the suggested recipe must
   be drawable for ONE item, `systems::recipe_is_drawable`), so the makeable suggestion behind a short one is
   the one queued, and **a suggestion whose row already has an order on the bench** is never queued twice: where that order is

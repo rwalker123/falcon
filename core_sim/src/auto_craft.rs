@@ -199,6 +199,7 @@ fn auto_pick(
 fn fill_idle_bench(
     bench: &mut BandBench,
     suggestions: &[CraftSuggestion],
+    room: BenchRoom,
     offers: &[CraftOfferState],
     store: &crate::components::LocalStore,
     wear: &BandEquipment,
@@ -219,6 +220,18 @@ fn fill_idle_bench(
         )
     };
     unskip(bench, suggestions, drawable);
+    let build_gear: Vec<CraftSuggestion>;
+    let suggestions = match room {
+        BenchRoom::Free => suggestions,
+        BenchRoom::BuildGearOnly => {
+            build_gear = suggestions
+                .iter()
+                .filter(|suggestion| suggestion.sources.iter().any(|line| line.source.is_build()))
+                .cloned()
+                .collect();
+            &build_gear
+        }
+    };
     match auto_pick(bench, suggestions, offers, &configs.recipes, drawable) {
         AutoPick::Queue {
             recipe_id, count, ..
@@ -232,6 +245,15 @@ fn fill_idle_bench(
         }
         AutoPick::Blocked { .. } | AutoPick::Nothing => false,
     }
+}
+
+/// **WHAT THE FILL MAY QUEUE**: any pick when every workable order is at its crew cap, else only the
+/// gear a declared build's builders lack - the order the kit step crews ahead of every bare hold head,
+/// which an uncrewed order of another item must not keep off the bench.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BenchRoom {
+    Free,
+    BuildGearOnly,
 }
 
 /// **IS EVERY WORKABLE ORDER AT ITS CREW CAP?** (Vacuously true with none workable.) When one is
@@ -530,8 +552,17 @@ pub fn auto_craft_fill(world: &mut World, band: Entity) -> bool {
     let Some(configs) = FillConfigs::resolve(world) else {
         return false;
     };
-    // A bench with no room for another order needs no suggestions computed at all.
-    if !bench_has_room_in_world(world, band, original, &configs) {
+    let room = if bench_has_room_in_world(world, band, original, &configs) {
+        BenchRoom::Free
+    } else {
+        BenchRoom::BuildGearOnly
+    };
+    // A bench with no room and no build's tool claim to meet needs no suggestions computed at all.
+    if room == BenchRoom::BuildGearOnly
+        && world
+            .get::<LaborAllocation>(band)
+            .is_none_or(|allocation| allocation.last_build_toe.is_empty())
+    {
         return false;
     }
     let mut bench = original.clone();
@@ -548,6 +579,7 @@ pub fn auto_craft_fill(world: &mut World, band: Entity) -> bool {
         fill_idle_bench(
             &mut bench,
             &suggestions,
+            room,
             &offers,
             &cohort.stores,
             &wear,
