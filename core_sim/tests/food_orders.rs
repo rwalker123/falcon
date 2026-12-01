@@ -828,6 +828,58 @@ fn a_chief_lists_only_as_many_sources_as_his_hands_cover_so_the_best_one_gets_a_
     );
 }
 
+/// The hands the bench claims in the test below.
+const BENCH_CLAIM: u32 = 12;
+
+/// **THE CHIEF'S HEAD BUDGET LEAVES THE HANDS THE BENCH CLAIMS**: with the bench's crew dealt out of
+/// the pool (`crew_dealt`, the staffing's own figure) he lists fewer sources than the same band lists
+/// with no bench, and fewer heads (the source that crosses the budget is still listed, so the sum may
+/// overshoot the hands left by that one source).
+#[test]
+fn the_chiefs_head_budget_leaves_the_hands_the_bench_claims() {
+    const HANDS: f32 = FEW_HANDS * 2.0;
+    let (mut app, band) = world();
+    set_target(&mut app, band, FOOD, 1000);
+    set_larder_with_hands(&mut app, band, NEED, HANDS);
+    let without_bench = chief_rows(&app, band, FOOD);
+    assert!(
+        without_bench.len() > 2,
+        "**LIVENESS**: the chief lists sources with no bench ({})",
+        without_bench.len()
+    );
+    {
+        let mut allocation = app.world.get_mut::<LaborAllocation>(band).unwrap();
+        allocation.assignments.clear();
+        allocation.last_yields.clear();
+        allocation.order_rows.clear();
+        allocation.keep_shares.clear();
+    }
+    let mut bench = core_sim::BandBench::default();
+    let mut order = core_sim::BenchOrder::new("baskets", 1);
+    order.crew_dealt = BENCH_CLAIM;
+    bench.orders.push(order);
+    app.world.entity_mut(band).insert(bench);
+    set_larder_with_hands(&mut app, band, NEED, HANDS);
+    let with_bench = chief_rows(&app, band, FOOD);
+    assert!(
+        !with_bench.is_empty(),
+        "**LIVENESS**: the chief still lists sources beside a bench"
+    );
+    assert!(
+        with_bench.len() < without_bench.len(),
+        "the bench's claim shrinks the roster: {} vs {}",
+        with_bench.len(),
+        without_bench.len()
+    );
+    let heads = |rows: &[(String, f32, bool, u32)]| rows.iter().map(|row| row.3).sum::<u32>();
+    assert!(
+        heads(&with_bench) < heads(&without_bench),
+        "the listed crews are smaller beside a bench: {} vs {}",
+        heads(&with_bench),
+        heads(&without_bench)
+    );
+}
+
 /// The `bandOrders` row for `kind` as the capture publishes it, through the encoded frame.
 fn published_order_state(app: &mut App, kind: &str) -> sim_schema::BandOrderState {
     core_sim::recapture_snapshot_in_place(&mut app.world);

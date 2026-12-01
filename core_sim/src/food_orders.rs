@@ -61,8 +61,13 @@ pub struct FoodInputs<'a> {
     /// Whether the band can see the herd now.
     pub herd_known: &'a dyn Fn(&Herd) -> bool,
     /// The hands the sim may staff ([`crate::staffing::staffable_pool`]): the working people less the
-    /// bench, the walkers and every crew the player set by hand.
+    /// walkers and every crew the player set by hand.
     pub pool: u32,
+    /// **The hands the bench claims from that pool** ([`crate::components::BandBench::dealt_total`]):
+    /// what the last staffing's deal gave the bench's orders, before any posted party kept the hands
+    /// it stood on. The chief's head budget is the pool less these, so he never lists more sources
+    /// than the staffing will crew once the bench has taken its share.
+    pub bench_hands: u32,
     /// The band's readings the two orders are judged on.
     pub readings: OrderReadings,
     /// How food keeps: the table a pack's transit rot is struck against.
@@ -529,7 +534,8 @@ pub fn manage_food_orders(
     has_leader: bool,
     rivals: &crate::source_holders::OtherBands,
 ) {
-    allocation.order_pool = inputs.pool;
+    let pool = inputs.pool.saturating_sub(inputs.bench_hands);
+    allocation.order_pool = pool;
     if !has_leader {
         return;
     }
@@ -689,7 +695,7 @@ pub fn manage_food_orders(
         .map(|row| row.staffing.total())
         .sum::<u32>()
         + allocation.builders_total();
-    let mut hands_left = inputs.pool.saturating_sub(other_heads);
+    let mut hands_left = pool.saturating_sub(other_heads);
 
     for (kind, priority) in orders {
         let order = *allocation.order_for(kind).expect("a chief-owned order");

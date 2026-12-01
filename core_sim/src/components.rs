@@ -5693,6 +5693,13 @@ pub struct BenchOrder {
     /// **THE CAP THE STAFFING USED** - `crafters_per_item x items it could work`. Restamped with
     /// [`Self::crew`].
     pub crew_cap: u32,
+    /// **THE CREW THE PASSES DEALT THIS ORDER BEFORE A POSTED PARTY KEPT ITS HANDS** - the heads the
+    /// staffing's deal gave it from the pool, whether or not the standing parties then left them
+    /// free ([`crate::staffing::StaffedBand::apply_bench`]). It is the bench's claim on the
+    /// band's hands, the figure the chief's food listing leaves room for (`FoodInputs::bench_hands`),
+    /// so a bench starved by parties already out still keeps its room. Restamped with
+    /// [`Self::crew`]; saved.
+    pub crew_dealt: u32,
     /// **THE HANDS THIS ORDER HAS LENT TO A HUNTING-BY-NEED CREW THIS TURN** - `0` at every turn
     /// boundary (`advance_crafting` clears it), so never persisted.
     #[serde(skip)]
@@ -5763,6 +5770,7 @@ impl BenchOrder {
             priority: SourcePriority::default(),
             crew: BenchCrew::default(),
             crew_cap: 0,
+            crew_dealt: 0,
             lent_to_hunt: 0,
             auto: false,
             kit_order: NOT_A_KIT_PART,
@@ -6141,6 +6149,13 @@ impl BandBench {
     /// for "how many hands are at the bench"; there is no separate crew field.
     pub fn crew_total(&self) -> u32 {
         self.orders.iter().map(|order| order.crew.total()).sum()
+    }
+
+    /// **THE HANDS THE BENCH CLAIMS FROM THE BAND'S POOL** - the sum of the orders'
+    /// [`BenchOrder::crew_dealt`]: what the last staffing's deal gave the bench, before any posted
+    /// party kept the hands it stood on.
+    pub fn dealt_total(&self) -> u32 {
+        self.orders.iter().map(|order| order.crew_dealt).sum()
     }
 
     /// **THE HANDS THE BENCH HAS LENT TO A HUNTING-BY-NEED CREW THIS TURN** - the sum of the orders'

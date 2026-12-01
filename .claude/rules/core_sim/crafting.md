@@ -578,6 +578,14 @@ Design: `.claude/rules/core_sim/work-party.md` (the #871 passes). Each **workabl
 | `distance` | 0 (the bench stands at camp) |
 | keep / hold / reach / useful take | nothing |
 
+**A bench order never takes hands off a party already sent to a far patch** (`staffing::keep_posted_parties_whole`;
+`work-party.md` -> "The bench never pulls hands off a party already sent to a far patch"): the deal's crew
+is stamped as `BenchOrder::crew_dealt` (the bench's claim, summed by `BandBench::dealt_total`), the crew the
+frame publishes (`crew_at_tool` / `crew_by_hand`) is what is left after the posted parties kept their
+hands, and the chief's food listing leaves `dealt_total` of the pool to the bench. The bench is therefore
+crewed from idle hands, hands the chief retired and walkers landing, never from a far crew. Pinned by
+`tests/bench_and_far_rows.rs`.
+
 **"Could start now" is computed sequentially in rank order against a clone of the band's store**, so two
 orders cannot both be credited with the same hide (an item that cannot be supplied takes nobody).
 Approximation: the startable count is struck at hand-working amounts (a tool's efficiency only lowers a

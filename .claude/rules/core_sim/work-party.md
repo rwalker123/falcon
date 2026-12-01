@@ -115,6 +115,21 @@ bench is inside the staffing, not netted out of it** (#873): each workable bench
 Rows are grouped by
 `SourcePriority`, High to Low.
 
+**The bench never pulls hands off a party already sent to a far patch** (`staffing::keep_posted_parties_whole`,
+run inside `staff_rows` on every staffing: the turn, the command restaff and the end-of-turn restaff).
+A row with a standing `LaborAssignment::party` (past the apron, out at the source or walking out) is
+re-dealt with no bench input; where the real deal left it under `min(standing party, that crew)` the
+difference comes back off the bench orders (lowest rank first, by-hand crafters first). Cutting such a
+party costs the whole walk back and the walkers count against the pool until they land, so the bench would
+gain nothing for turns. Only the bench gives these hands: a row cut by the pool, a Max, a higher rank, the
+starvation shed or the chief retiring it stays cut. The orders' dealt crew before the return is
+`BenchStaffed::dealt` (stamped `BenchOrder::crew_dealt`). The step that cut Duskmere's parties on turn 2
+was the restaff `auto_craft_fill` runs the moment it queues an order (after the labor pass had posted 17
+parties): the deal's kit step seated 58 crafters ahead of the rows' bare heads, the cut hands became
+walkers, and the settle trim below then took the crafters back off the bench (58 -> 2). Pinned by
+`staffing::tests::a_bench_order_never_takes_hands_off_a_posted_party` and
+`tests/bench_and_far_rows.rs::the_bench_is_not_crewed_out_of_the_parties_already_sent_far`.
+
 **No hand is committed twice** (`staffing::staff_rows_settled`, used by the turn and by
 `restaff_band`). A staffed row that loses hands to the staffing hands them to its party
 (`cut_crew` / `walk_home`), so they land on `homeward` after the pool was struck, and a walking hand
@@ -536,7 +551,11 @@ labor pass and by every command restaff), `staffing::probe_source`, `staffing::a
   units per hand at the floor)` heads, at least one (`MIN_HEADS_PER_SOURCE`; the share's `take` is
   biomass, not hands); the source that crosses the budget is still listed, the rest are not and retire
   like any unlisted chief row. The budget is `FoodInputs::pool` (`staffing::staffable_pool`: working
-  hands less the bench, the walkers and every hand-set crew) less the last staffing
+  hands less the walkers and every hand-set crew) **less `FoodInputs::bench_hands`** (the bench's claim:
+  `BandBench::dealt_total`, the sum of the orders' `crew_dealt`, which the staffing stamps with the crew its
+  deal gave each order before a posted party kept its hands - the staffing's own figure, no second formula
+  and no lever; `LaborAllocation::order_pool` carries the same net pool, so a want the bench left no hands
+  for reads `limit: hands`) less the last staffing
   (`StaffedCrew::total`) of the dig rows, the builders, and the chief's improvement and pinned rows of
   the order that no candidate stands for. A player's forage or hunt row is not subtracted: staffing
   deals every forage and hunt row from the one pool, so its last crew is a result, not a claim - and
@@ -544,7 +563,7 @@ labor pass and by every command restaff), `staffing::probe_source`, `staffing::a
   budget is shared across the orders in fill order (Priority, food first on a tie), so fodder gets what
   food left. The heads the unlisted sources would have asked for are
   `LaborAllocation::keep_unlisted_heads`, added to `refillWanted` in `band_order_rows`, so the order
-  line keeps reading the full want ("N hands short"). Pinned by `food_orders::a_chief_lists_only_as_many_sources_as_his_hands_cover_so_the_best_one_gets_a_crew`.
+  line keeps reading the full want ("N hands short"). Pinned by `food_orders::a_chief_lists_only_as_many_sources_as_his_hands_cover_so_the_best_one_gets_a_crew` and, so the chief leaves the bench its room, `food_orders::the_chiefs_head_budget_leaves_the_hands_the_bench_claims` and `tests/bench_and_far_rows.rs::a_listed_food_row_is_crewed_to_its_hold_crew_on_every_turn_the_bench_has_crafters`. The order is first queued by auto-craft AFTER the labor pass, so that turn's listing cannot know it: the staffing keeps the posted parties whole (next section) and the next turn's listing, which reads the stamped `crew_dealt`, sizes the roster to the room.
 - **Floors.** Best (`DEFAULT_ESCAPEMENT_FLOOR`) below the target, `band_orders.learning_floor` at or
   above it; never lower than Best. A chief's forage row carries the whole basket.
 - **One patch, one order.** A candidate belongs to the order whose product it gives more of per hand

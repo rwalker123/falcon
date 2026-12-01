@@ -2220,6 +2220,9 @@ pub struct BenchStaffed {
     pub crew: crate::components::BenchCrew,
     /// The cap the passes used.
     pub cap: u32,
+    /// What the deal gave the order before a posted party kept the hands it stood on
+    /// ([`keep_posted_parties_whole`]): the bench's claim on the pool.
+    pub dealt: u32,
     /// The order's rank.
     pub priority: SourcePriority,
 }
@@ -2239,6 +2242,7 @@ impl StaffedBand {
             if let Some(order) = bench.orders.get_mut(staffed.order) {
                 order.crew = staffed.crew;
                 order.crew_cap = staffed.cap;
+                order.crew_dealt = staffed.dealt;
             }
         }
     }
@@ -2337,6 +2341,22 @@ pub fn staff_rows<'a>(
     // Bench order, then row order: the counterfactual walked the openers last to first.
     hold_losses.sort_by_key(|loss| loss.order);
     let mut staffed = staffed;
+    // **THE BENCH'S CLAIM, BEFORE A POSTED PARTY KEPT ITS HANDS** - what the deal gave each bench
+    // order, stamped as `crew_dealt` so the chief's listing leaves the room the bench asked for.
+    let dealt_bench: Vec<u32> = (0..inputs.bench_orders.len())
+        .map(|offset| staffed[build_end + offset].total())
+        .collect();
+    keep_posted_parties_whole(
+        &inputs,
+        allocation,
+        PartyKeeping {
+            pool,
+            shelf: &opening_shelf,
+            food: world.food,
+            window: world.sources.labor.food_first_window_turns,
+        },
+        &mut staffed,
+    );
     for ((crew, camp_kill), (row, target)) in staffed
         .iter_mut()
         .zip(&inputs.camp_kills)
@@ -2396,6 +2416,7 @@ pub fn staff_rows<'a>(
             order,
             crew: crate::components::BenchCrew::default(),
             cap: 0,
+            dealt: 0,
             priority: world.bench.orders[order].priority,
         })
         .collect();
@@ -2406,6 +2427,7 @@ pub fn staff_rows<'a>(
             by_hand: crew.bare,
         };
         bench[order].cap = world.bench.orders[order].crew_cap;
+        bench[order].dealt = dealt_bench[offset];
     }
     let scout_offer = ScoutOffer {
         kitted_tiles: inputs.scouts.kitted_tiles,
@@ -2427,6 +2449,90 @@ pub fn staff_rows<'a>(
         first_call,
         hold_losses,
         scout_offer,
+    }
+}
+
+/// What [`keep_posted_parties_whole`] re-deals the rows from: the staffing's own pool, opening shelf
+/// and food ledger, so the counterfactual is the deal the band actually ran less the bench.
+struct PartyKeeping<'s> {
+    pool: u32,
+    shelf: &'s BTreeMap<Arc<str>, u32>,
+    food: FoodLedger,
+    window: u32,
+}
+
+/// **THE BENCH NEVER PULLS HANDS OFF A CREW ALREADY SENT TO A FAR PATCH.** A row whose
+/// `LaborAssignment::party` stands (past the apron, out at the source or walking out) keeps the hands
+/// the party holds against a bench order: cutting them costs the whole walk back and the walkers count
+/// against the pool until they land, so the bench gains nothing for turns. The rows are re-dealt with
+/// no bench input to find what each would hold without it; a posted row dealt under
+/// `min(standing party, that crew)` takes the difference back off the bench orders (lowest rank first,
+/// the hands the bench held by hand first). Only the bench ever gives these hands: a row the pool, a
+/// Max or a higher rank cut stays cut, and a row with no party stands on the deal as it came.
+fn keep_posted_parties_whole(
+    inputs: &StaffInputs<'_>,
+    allocation: &LaborAllocation,
+    keeping: PartyKeeping<'_>,
+    staffed: &mut [StaffedCrew],
+) {
+    let build_end = inputs.targets.len() + inputs.builds.len();
+    if inputs.bench_orders.is_empty() {
+        return;
+    }
+    let standing = |target: &LaborTarget| -> u32 {
+        allocation
+            .assignments
+            .iter()
+            .find(|row| row.target.same_source(target))
+            .and_then(|row| row.party.as_ref())
+            .map_or(NOBODY, |party| party.workers)
+    };
+    if !inputs
+        .targets
+        .iter()
+        .zip(staffed.iter())
+        .any(|(target, crew)| standing(target) > crew.total())
+    {
+        return;
+    }
+    let mut shelf = keeping.shelf.clone();
+    let (without_bench, _) = deal_band_food_first(
+        &inputs.rows[..build_end],
+        keeping.pool,
+        &mut shelf,
+        &inputs.tile_room,
+        &inputs.scouts,
+        keeping.food,
+        keeping.window,
+    );
+    let kept: Vec<u32> = inputs
+        .targets
+        .iter()
+        .enumerate()
+        .map(|(row, target)| standing(target).min(without_bench.out[row].total()))
+        .collect();
+    give_party_hands_back(&kept, build_end, staffed);
+}
+
+/// **MOVE HANDS FROM THE BENCH ORDERS (`staffed[bench_from..]`) BACK TO THE ROWS** until each row
+/// (`staffed[row]`) holds `kept[row]`, lowest-ranked order first, its by-hand crafters before its tool
+/// holders; stops when the bench has none left. A row already at or above its `kept` is not touched.
+fn give_party_hands_back(kept: &[u32], bench_from: usize, staffed: &mut [StaffedCrew]) {
+    for (row, &floor) in kept.iter().enumerate() {
+        while staffed[row].total() < floor {
+            let Some(giver) = (bench_from..staffed.len())
+                .rev()
+                .find(|&at| staffed[at].total() > NOBODY)
+            else {
+                return;
+            };
+            if staffed[giver].bare > NOBODY {
+                staffed[giver].bare -= 1;
+            } else {
+                staffed[giver].kitted -= 1;
+            }
+            staffed[row].bare += 1;
+        }
     }
 }
 
@@ -4160,6 +4266,9 @@ fn manage_over(
                 tile_known: &known_tile,
                 herd_known: &known_herd,
                 pool,
+                bench_hands: world
+                    .get::<crate::components::BandBench>(band)
+                    .map_or(NOBODY, crate::components::BandBench::dealt_total),
                 readings: crate::food_orders::OrderReadings::of(
                     cohort,
                     crate::fixed_store::reachable_food_in_world(world, band),
@@ -4918,6 +5027,41 @@ mod tests {
             .map(|item| (Arc::<str>::from(item), 1))
             .collect();
         row
+    }
+
+    /// **A BENCH ORDER NEVER TAKES HANDS OFF A POSTED PARTY**: the hands a party kept come back off the
+    /// bench (the lowest order first, by-hand crafters before tool holders), and stop where the bench
+    /// has none; a row already at its keep is untouched.
+    #[test]
+    fn a_bench_order_never_takes_hands_off_a_posted_party() {
+        let crew = |kitted: u32, bare: u32| StaffedCrew {
+            kitted,
+            bare,
+            ..StaffedCrew::default()
+        };
+        // Two rows, then two bench orders (the second the lower ranked).
+        let mut staffed = vec![crew(0, 2), crew(0, 5), crew(1, 2), crew(0, 3)];
+        give_party_hands_back(&[6, 5], 2, &mut staffed);
+        assert_eq!(staffed[0].total(), 6, "the cut party is whole again");
+        assert_eq!(staffed[1].total(), 5, "a row at its keep is untouched");
+        assert_eq!(
+            (staffed[2].total(), staffed[3].total()),
+            (2, 0),
+            "the lowest-ranked order gave all it had, then the next its by-hand crafter"
+        );
+        assert_eq!(
+            (staffed[2].kitted, staffed[2].bare),
+            (1, 1),
+            "its tool holder is the last to go"
+        );
+        // The bench runs dry: the row takes what there is and no more.
+        let mut staffed = vec![crew(0, 2), crew(0, 1)];
+        give_party_hands_back(&[9], 1, &mut staffed);
+        assert_eq!(
+            (staffed[0].total(), staffed[1].total()),
+            (3, 0),
+            "liveness: the bench gives everything it has and the loop ends"
+        );
     }
 
     /// **ONLY A HIGH ORDER'S FIRST CRAFTER JOINS PASS ONE**: it goes ahead of the hold crews, so a

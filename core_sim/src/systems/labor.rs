@@ -6638,6 +6638,9 @@ pub fn advance_labor_allocation(
                                 .is_some_and(|ledger| ledger.is_visible(faction, at.x, at.y))
                         },
                         pool,
+                        bench_hands: bench
+                            .as_deref()
+                            .map_or(NO_CREW_ON_THIS_ACTIVITY, BandBench::dealt_total),
                         readings: crate::food_orders::OrderReadings::of(
                             &cohort,
                             crate::fixed_store::reachable_food(

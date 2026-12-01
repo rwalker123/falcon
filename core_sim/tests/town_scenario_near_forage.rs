@@ -258,7 +258,10 @@ fn the_nearest_band_takes_a_source_whatever_the_band_numbers() {
         bands
             .iter()
             .flat_map(|band| band.rows.iter().map(move |(x, y, _)| (band.camp, *x, *y)))
-            .filter(|(_, x, y)| strictly_nearest(*x, *y).is_some())
+            // Only a source worked by the camp strictly nearest it: where that camp's chief has left the
+            // source (it listed fewer rows beside the bench), the next camp to list it is a tie the
+            // band numbers break, which is exactly what the swap moves.
+            .filter(|(camp, x, y)| strictly_nearest(*x, *y) == Some(*camp))
             .collect::<std::collections::BTreeSet<_>>()
     };
     let mut compared = 0;
