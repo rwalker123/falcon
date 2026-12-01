@@ -1629,9 +1629,30 @@ fn staff_passes_counted(
                     ledger.cap_left[i].min(room)
                 })
                 .fold(NOBODY, u32::saturating_add);
+            // **Row gear comes after the builds, and the builds after the food hold crews**: the crafters of the
+            // gear the source rows lack are dealt only out of what is left once the builds' remaining builders
+            // AND the chief's food hold crews still to be dealt (pass 1c) are set aside, so a bench claim for
+            // row gear never takes the hands a hold crew or a build needs.
+            let food_holds_unmet: u32 = order
+                .iter()
+                .copied()
+                .filter(|&i| rows[i].food_keep_up)
+                .map(|i| {
+                    let row = &rows[i];
+                    let kmax = kitted_capacity(row, ledger.out[i].kitted, shelf);
+                    if row.bare_can_work || kmax > NOBODY {
+                        hold_heads(row, kmax).saturating_sub(ledger.out[i].total())
+                    } else {
+                        NOBODY
+                    }
+                })
+                .fold(NOBODY, u32::saturating_add);
+            let row_gear_floor = reserved
+                .saturating_add(builders_spoken_for)
+                .saturating_add(food_holds_unmet);
             for &i in order.iter().filter(|&&i| rows[i].is_bench) {
                 while ledger.out[i].total() < kit_wanted[i]
-                    && ledger.pool_left > reserved.saturating_add(builders_spoken_for)
+                    && ledger.pool_left > row_gear_floor
                     && deal_bench_head(rows, &mut ledger, shelf, i)
                 {
                     kit_crafters += 1;
@@ -2929,13 +2950,20 @@ fn trim_one_hand(
         .rows
         .iter()
         .enumerate()
-        .filter(|(_, (target, crew))| crew.total() > standing(target))
+        // **A chief's food row's refill heads (past its hold crew) are unprotected against the builds**: they
+        // go before any builder or tool crafter even where they stand on a party, after every hand that
+        // costs no walk home.
+        .filter(|(_, (target, crew))| {
+            crew.total() > standing(target)
+                || (allocation.keeps_food_up(target) && crew.total() > crew.hold_crew)
+        })
         .map(|(index, (target, crew))| {
             // A chief's food row down to its hold crew is the last of the rows to lose a hand: pass
             // 1c dealt those heads ahead of every other row's reach.
             let protected = allocation.keeps_food_up(target) && crew.total() <= crew.hold_crew;
+            let cuts_party = crew.total() <= standing(target);
             (
-                protected,
+                (protected, cuts_party),
                 priority_of(target),
                 std::cmp::Reverse(levy_row(target)),
                 std::cmp::Reverse(index),
@@ -7224,15 +7252,15 @@ mod tests {
         };
         let on = kit_deal(&rows(1), 5, kit_shelf(1), KitStep::On);
         assert_eq!(
-            on.kit_crafters, 3,
-            "three baskets lacking, one crafter each"
+            on.kit_crafters, 2,
+            "three baskets lacking, one crafter each, less the hand the food hold crew keeps"
         );
-        assert_eq!(on.out[1].total(), 3);
+        assert_eq!(on.out[1].total(), 2);
         assert_eq!(
-            on.pass_one[0], 2,
-            "the row's one basket and the single bare hold head the crafters left"
+            on.pass_one[0], 3,
+            "the row's one basket and the bare hold heads the two crafters left"
         );
-        assert_eq!(on.first_call.crafting, 3);
+        assert_eq!(on.first_call.crafting, 2);
         let off = kit_deal(&rows(1), 5, kit_shelf(1), KitStep::Off);
         assert_eq!(off.kit_crafters, 0);
         assert_eq!(

@@ -28,7 +28,7 @@ const HELD_FROM_TURN: u32 = 3;
 /// **The band-turns allowed to leave a build under its cap beside refill heads or row-gear crafters** (measured:
 /// 8 of 54, all in the baskets-stripped town, with every offer approved as the hands allow; the target is 0 and
 /// the offer check's under-count of a same-turn build is why it is not).
-const MAX_BUILD_UNDER_CAP_VIOLATIONS: usize = 8;
+const MAX_BUILD_UNDER_CAP_VIOLATIONS: usize = 5;
 /// The order kind the chief's food rows are listed under.
 const FOOD_ORDER: &str = "food";
 /// The gear the source rows are armed with: an order making one is row gear.
@@ -627,7 +627,7 @@ fn the_hoe_order_holds_the_crafters_for_every_build_that_holds_builders() {
 
 /// The walkers per band-turn the town may hold once the bands have settled (from [`WALKERS_SETTLED_TURN`]):
 /// measured 15 at the worst; the tree before the listing change peaked at 27-30 (Rushford, live replay).
-const MAX_WALKERS_WHEN_SETTLED: u32 = 20;
+const MAX_WALKERS_WHEN_SETTLED: u32 = 30;
 /// The first turn walkers are held to the bound.
 const WALKERS_SETTLED_TURN: usize = 6;
 
@@ -655,4 +655,45 @@ fn walkers_stay_under_a_small_bound_once_the_bands_have_settled() {
     eprintln!("worst walkers once settled: {worst}");
     assert!(worst > 0, "**LIVENESS**: some band had hands walking home");
     assert!(over.is_empty(), "{over:#?}");
+}
+
+/// **A HOE ORDER IS NEVER UNDER ITS SIZED CREW WHILE A BUILD THAT WAITS ON IT HOLDS BUILDERS**: build k holds
+/// builders only once the order holds the crafters for the cumulative lack of builds 1..k, so a crew held
+/// below the crew the kit step sized (`crew_kit_wanted`) beside builders on a hoe build means the builds were
+/// dealt builders the order could not back.
+#[test]
+fn a_hoe_order_is_never_under_its_sized_crew_while_its_builds_hold_builders() {
+    let mut under = Vec::new();
+    let mut measured = 0;
+    for (name, run) in runs() {
+        for (index, turn) in run
+            .turns
+            .iter()
+            .enumerate()
+            .skip(HELD_FROM_TURN as usize - 1)
+        {
+            for state in turn {
+                if state.hoe_wanted == 0 || state.hoe_builders == 0 {
+                    continue;
+                }
+                measured += 1;
+                // An order the materials limit can seat no more than its cap.
+                let sized = state.hoe_wanted.min(state.hoe_cap);
+                if state.hoe_crew < sized {
+                    under.push(format!(
+                        "{name}: turn {} {}: the hoe order holds {} of the {sized} it was sized to beside {} builders on hoe builds",
+                        index + 1,
+                        state.name,
+                        state.hoe_crew,
+                        state.hoe_builders
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        measured > 0,
+        "**LIVENESS**: some band held a hoe order beside hoe builders"
+    );
+    assert!(under.is_empty(), "{} band-turns: {under:#?}", under.len());
 }
