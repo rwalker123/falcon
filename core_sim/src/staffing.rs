@@ -630,45 +630,74 @@ fn deal_scouts(
     }
     let allowed = budget.as_deref().copied().unwrap_or(u32::MAX);
     // The stretch needs `stretch x range` scout-tiles (a lone band's `1.0` is the range itself).
-    let needed = (plan.stretch * plan.range as f32).ceil() as u32;
+    let needed = scout_tiles_needed(plan.stretch, plan.range);
     let arming = scout_arming_input(plan);
-    let kitted_wanted = if plan.kitted_tiles == NOBODY {
-        NOBODY
-    } else {
-        needed.div_ceil(plan.kitted_tiles)
-    };
-    let kitted = kitted_capacity(&arming, NOBODY, shelf)
-        .min(kitted_wanted)
-        .min(*pool_left)
-        .min(allowed);
+    let (kitted, bare) = place_scouts(
+        needed,
+        plan.kitted_tiles,
+        plan.bare_tiles,
+        kitted_capacity(&arming, NOBODY, shelf).min(*pool_left),
+        (*pool_left).min(allowed),
+    );
     arm(&arming, NOBODY, kitted, shelf);
-    *pool_left -= kitted;
-    let still_to_reach = needed.saturating_sub(kitted.saturating_mul(plan.kitted_tiles));
-    let bare_wanted = if plan.bare_tiles == NOBODY {
-        NOBODY
-    } else {
-        still_to_reach.div_ceil(plan.bare_tiles)
-    };
-    let bare = bare_wanted.min(*pool_left).min(allowed - kitted);
-    *pool_left -= bare;
+    *pool_left -= kitted + bare;
     if let Some(budget) = budget {
         *budget -= kitted + bare;
     }
     let seen = kitted
         .saturating_mul(plan.kitted_tiles)
         .saturating_add(bare.saturating_mul(plan.bare_tiles));
-    // The reach this band's own stretch buys. At or past the scout-tiles its stretch needs, the
-    // reach is the range plus the raw surplus (a lone band's overshoot); short of them, the
-    // scout-tiles spread over the share of the edge (always under the range, so the two meet).
-    let reach = if seen >= needed {
-        plan.range + (seen - needed)
-    } else {
-        (seen as f32 / plan.stretch).floor() as u32
-    };
     ScoutCrew {
         kitted,
         bare,
-        reach,
+        reach: scouting_reach_of(seen, needed, plan.range, plan.stretch),
+    }
+}
+
+/// The scout-tiles a stretch of the tribe's edge needs: `ceil(stretch x range)`.
+pub fn scout_tiles_needed(stretch: f32, range: u32) -> u32 {
+    (stretch * range as f32).ceil() as u32
+}
+
+/// **THE ONE RULE FOR HOW MANY SCOUTS TO PLACE TOWARD `needed` SCOUT-TILES**: kitted heads first
+/// (`min(kitted_limit, ceil(needed / kitted_tiles), heads_limit)`), then bare for what is left, all
+/// within `heads_limit`. A tier that adds no tiles contributes nobody. The band's own stretch
+/// ([`deal_scouts`]) and the scouts a member lends toward another's side
+/// ([`crate::tribe_levy::apply_scout_lending`]) both place through it. Returns `(kitted, bare)`.
+pub fn place_scouts(
+    needed: u32,
+    kitted_tiles: u32,
+    bare_tiles: u32,
+    kitted_limit: u32,
+    heads_limit: u32,
+) -> (u32, u32) {
+    let kitted_wanted = if kitted_tiles == NOBODY {
+        NOBODY
+    } else {
+        needed.div_ceil(kitted_tiles)
+    };
+    let kitted = kitted_limit.min(kitted_wanted).min(heads_limit);
+    let still_to_reach = needed.saturating_sub(kitted.saturating_mul(kitted_tiles));
+    let bare_wanted = if bare_tiles == NOBODY {
+        NOBODY
+    } else {
+        still_to_reach.div_ceil(bare_tiles)
+    };
+    (kitted, bare_wanted.min(heads_limit - kitted))
+}
+
+/// **THE REACH `seen` SCOUT-TILES BUY A STRETCH THAT NEEDS `needed`**: at or past `needed` the reach
+/// is the range plus the raw surplus (a lone band's overshoot); short of it, the scout-tiles spread
+/// over the share of the edge (always under the range, so the two meet). `0` with no range or a
+/// stretch that covers none of the edge.
+pub fn scouting_reach_of(seen: u32, needed: u32, range: u32, stretch: f32) -> u32 {
+    if range == NOBODY || stretch <= NO_STRETCH {
+        return NOBODY;
+    }
+    if seen >= needed {
+        range + (seen - needed)
+    } else {
+        (seen as f32 / stretch).floor() as u32
     }
 }
 
@@ -1081,6 +1110,7 @@ fn deal_builds(
             dealt.out[i] = built.out[i];
         }
     }
+    dealt.levy_left = built.levy_left;
     dealt
 }
 
@@ -2162,6 +2192,23 @@ pub struct StaffedBand {
     pub first_call: crate::components::FirstCall,
     /// Which High bench order took a take row's hold-crew hands (empty when none did).
     pub hold_losses: Vec<crate::components::HoldLoss>,
+    /// What the band could still lend a tribe member's unwatched side once everything is staffed.
+    pub scout_offer: ScoutOffer,
+}
+
+/// **WHAT A TRIBE MEMBER HAS LEFT TO LEND SCOUTS WITH** once its own stretch, levy rows and builds
+/// are staffed: what one scout of each kind adds, the kitted heads the shelf can still arm, the
+/// levy budget the deal left and the heads actually free. Stamped onto the allocation by
+/// [`StaffedBand::apply_to`] ([`crate::components::ScoutLending`]); the tribe's lending step reads it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ScoutOffer {
+    pub kitted_tiles: u32,
+    pub bare_tiles: u32,
+    pub spare_kitted: u32,
+    /// What is left of the levy budget (0 outside a tribe).
+    pub levy_left: u32,
+    /// `min(levy_left, hands free after every crew)`: set by [`staff_rows_settled`].
+    pub spare_heads: u32,
 }
 
 /// **WHAT THE PASSES DECIDED FOR ONE BENCH ORDER.**
@@ -2202,6 +2249,9 @@ impl StaffedBand {
     pub fn apply_to(self, allocation: &mut LaborAllocation, lost_people: u32) {
         allocation.apply_staffing(self.rows, lost_people);
         allocation.apply_scouting(self.scout);
+        allocation
+            .scout_lending
+            .stamp_own(self.scout, self.scout_offer);
         allocation.apply_build_crews(self.builds);
     }
 }
@@ -2239,7 +2289,7 @@ pub fn staff_rows<'a>(
             first_call,
             pass_one,
             openers,
-            levy_left: _,
+            levy_left,
             kit_crafters: _,
         },
         choice,
@@ -2357,6 +2407,13 @@ pub fn staff_rows<'a>(
         };
         bench[order].cap = world.bench.orders[order].crew_cap;
     }
+    let scout_offer = ScoutOffer {
+        kitted_tiles: inputs.scouts.kitted_tiles,
+        bare_tiles: inputs.scouts.bare_tiles,
+        spare_kitted: kitted_capacity(&scout_arming_input(&inputs.scouts), NOBODY, &shelf),
+        levy_left,
+        spare_heads: NOBODY,
+    };
     StaffedBand {
         rows: inputs
             .targets
@@ -2369,6 +2426,7 @@ pub fn staff_rows<'a>(
         bench,
         first_call,
         hold_losses,
+        scout_offer,
     }
 }
 
@@ -2399,6 +2457,12 @@ pub fn staff_rows_settled<'a>(
         let mut after = allocation.clone();
         staffed.clone().apply_to(&mut after, lost_people);
         let committed = after.assigned_total() + staffed.bench_total() + after.walking_home();
+        // The scouts the band can lend are the hands free once every crew is seated, within what
+        // the levy budget has left: it never trims its own rows to lend.
+        staffed.scout_offer.spare_heads = staffed
+            .scout_offer
+            .levy_left
+            .min(available.saturating_sub(committed));
         if committed <= available {
             return staffed;
         }
@@ -4293,6 +4357,9 @@ fn restaff_band_inner(
     if let Some(mut allocation) = world.get_mut::<LaborAllocation>(band) {
         staffed.apply_to(&mut allocation, lost_people);
     }
+    // A member's staffing changed what it can lend and what it needs: the tribe re-derives who
+    // lends to whom.
+    crate::tribe_levy::refresh_scout_lending_for_band(world, band);
     refresh_band_work_kit_wants(world, band);
 }
 
@@ -5450,6 +5517,7 @@ mod tests {
                 },
             )],
             scout: ScoutCrew::default(),
+            scout_offer: ScoutOffer::default(),
         };
         assert!(trim_one_hand(&allocation, &[], &mut staffed));
         staffed

@@ -6830,6 +6830,66 @@ pub struct LaborAllocation {
     /// **State, not intent**: where the band's people are standing is a fact about the world, so
     /// — like a row's party — it is outside the manual `PartialEq` below.
     pub homeward: Vec<crate::work_party::HomewardWalk>,
+    /// **THE BAND'S SCOUTS LENT AND BORROWED, AND WHAT IT HAS LEFT TO LEND** (a tribe member's
+    /// unwatched side passes to the other members, `tribe_levy::apply_scout_lending`). A derived
+    /// fact, restamped by every staffing and every lending step; it rides the save because the Scout
+    /// row's `workers` includes the lent heads. **Outside the manual `PartialEq` below.**
+    pub scout_lending: ScoutLending,
+}
+
+/// **A BAND'S OWN SCOUTS, WHAT IT COULD STILL LEND, AND THE HEADS LENT AND BORROWED.** The `own_*`,
+/// tile and `spare_*` fields are stamped by the band's staffing ([`ScoutLending::stamp_own`]); the
+/// `lent_*` and `borrowed_*` fields by the tribe's lending step. Lent heads sit on the band's Scout
+/// row (`workers`, `staffing`) and see for another member; borrowed heads are other members' scouts
+/// working this band's side, whose scout-tiles count toward its own `seen`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScoutLending {
+    /// The band's own scouts (its stretch's crew), lent heads excluded.
+    pub own_kitted: u32,
+    pub own_bare: u32,
+    /// Tiles one kitted / one bare scout of the band adds.
+    pub kitted_tiles: u32,
+    pub bare_tiles: u32,
+    /// Heads the band could lend now: the levy budget left after its own crews, within the hands free.
+    pub spare_heads: u32,
+    /// Of those, the kitted ones the shelf can still arm.
+    pub spare_kitted: u32,
+    /// Scout heads on this band's Scout row working other members' sides.
+    pub lent_kitted: u32,
+    pub lent_bare: u32,
+    /// Scout heads from other members working this band's side, and the scout-tiles they see.
+    pub borrowed_heads: u32,
+    pub borrowed_tiles: u32,
+}
+
+impl ScoutLending {
+    /// Restamp the band's own scouts and what it could lend; lent and borrowed heads are cleared
+    /// (the tribe's lending step puts them back).
+    pub fn stamp_own(
+        &mut self,
+        scouts: crate::staffing::ScoutCrew,
+        offer: crate::staffing::ScoutOffer,
+    ) {
+        *self = Self {
+            own_kitted: scouts.kitted,
+            own_bare: scouts.bare,
+            kitted_tiles: offer.kitted_tiles,
+            bare_tiles: offer.bare_tiles,
+            spare_heads: offer.spare_heads,
+            spare_kitted: offer.spare_kitted,
+            ..Self::default()
+        };
+    }
+
+    /// Scout heads lent to other members.
+    pub fn lent(&self) -> u32 {
+        self.lent_kitted + self.lent_bare
+    }
+
+    /// The scout-tiles the band's own scouts see.
+    pub fn own_seen(&self) -> u32 {
+        self.own_kitted * self.kitted_tiles + self.own_bare * self.bare_tiles
+    }
 }
 
 /// Equality is **intent only** — two allocations with equal `assignments`, `upkeep_fund_mode` and
@@ -8190,6 +8250,39 @@ impl LaborAllocation {
             .iter()
             .find(|a| matches!(a.target, LaborTarget::Scout))
             .map_or(0, |a| a.scouting_reach)
+    }
+
+    /// **PUT THE LENT AND BORROWED SCOUTS ONTO THE SCOUT ROW**: the lent heads join its `workers` and
+    /// `staffing`; its `scouting_reach` is the existing formula over the band's own scout-tiles plus
+    /// the borrowed ones (a lender's own reach never counts what it lends). With nothing lent or
+    /// borrowed it restores the row to the band's own staffing. No-op with no Scout row.
+    pub fn apply_scout_lending(
+        &mut self,
+        lent: (u32, u32),
+        borrowed_heads: u32,
+        borrowed_tiles: u32,
+    ) {
+        let lending = &mut self.scout_lending;
+        lending.lent_kitted = lent.0;
+        lending.lent_bare = lent.1;
+        lending.borrowed_heads = borrowed_heads;
+        lending.borrowed_tiles = borrowed_tiles;
+        let lending = self.scout_lending;
+        if let Some(row) = self
+            .assignments
+            .iter_mut()
+            .find(|a| matches!(a.target, LaborTarget::Scout))
+        {
+            row.workers = lending.own_kitted + lending.own_bare + lending.lent();
+            row.staffing.kitted = lending.own_kitted + lending.lent_kitted;
+            row.staffing.bare = lending.own_bare + lending.lent_bare;
+            row.scouting_reach = crate::staffing::scouting_reach_of(
+                lending.own_seen() + lending.borrowed_tiles,
+                crate::staffing::scout_tiles_needed(row.scouting_stretch, row.scouting_range),
+                row.scouting_range,
+                row.scouting_stretch,
+            );
+        }
     }
 
     /// The scouting range the band asked for, in tiles past the local range (`0` with no Scout row).
