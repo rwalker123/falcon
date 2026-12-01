@@ -6481,6 +6481,9 @@ pub fn advance_labor_allocation(
         }
         // The builders are the sim's to place too: they stand at zero for the shed and are restaffed
         // below with the rows.
+        // What the builds ask of the band's hands is read BEFORE the crews are cleared: the chief's
+        // listing below leaves them room (`FoodInputs::build_heads`).
+        let build_heads = allocation.builders_wanted();
         allocation.build_crews.clear();
         let hand_set_before =
             allocation.assigned_total() + bench_hands(&bench) + allocation.walking_home();
@@ -6641,6 +6644,7 @@ pub fn advance_labor_allocation(
                         bench_hands: bench
                             .as_deref()
                             .map_or(NO_CREW_ON_THIS_ACTIVITY, BandBench::dealt_total),
+                        build_heads,
                         readings: crate::food_orders::OrderReadings::of(
                             &cohort,
                             crate::fixed_store::reachable_food(

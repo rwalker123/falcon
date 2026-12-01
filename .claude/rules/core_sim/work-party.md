@@ -464,6 +464,16 @@ regrowth only**: the stock above the floor that a site's cap adds is not folded 
 > order says so, its party walks home through the ordinary cut path, and the first pass that finds it
 > unpinned moves or removes it. No stand-down code runs in the manager, so no path can strand a load.
 > A release removes no row.
+>
+> **A declared build never loses its band.** Every path that retires or moves a chief's row reads the pin
+> (`source_pinned`: the manager, `retire_listed_row`, the nearest-band backstop, the dig manager), so a band
+> keeps a patch or herd until its build is finished or cancelled; a pinned row is staffed by the ordinary deal.
+> **One band of the people declares a source's build**: `labor_commands::the_band_that_holds_the_source` gives
+> `queue_build_on_working_bands` the band that already declares it, else the nearest working band (ties to the
+> lower `BandId`) - a build declared on every working band pinned both rows, so neither could retire and two
+> crews were asked for one patch. And a chief never proposes a build on a source another band of his people
+> declares one on (`chief_proposals::candidates`). Pinned by
+> `tests/chief_builds_crewed.rs::a_declared_build_never_loses_its_band_and_is_never_declared_twice`.
 
 **Wire** (`PopulationCohortState.bandOrders`, appended): one `BandOrderState { kind, target, priority,
 chiefOwned, draw, onHand, hasSite, siteX, siteY, sustainable }` per order the allocation holds, **published only for
@@ -681,6 +691,28 @@ and works as it did.
   (`build_can_progress`: no refusing gate, no materials stall) holds the offer back for that refresh. A build whose
   builders feeding-first pulled counts as short; a stalled one does not. A build is planned as if it gets its
   maximum builders, and the next one is offered once the builds underway have them and their sites their harvesters.
+  **The chief also waits until the hands cover every build underway in full**
+  (`staffing::band_hands_are_spoken_for`): the staffing's own figures against the pool (`staffable_pool`) -
+  each build that can progress at its published `BuildCrew::cap`, each staffed source row at its
+  `StaffedCrew::hold_crew` (raised to the site's full harvest crew `keep_build_sites` where a build stands on a
+  forageable site; a far row's hold crew is the party its walk ties up), and the bench at
+  `BandBench::dealt_total` - plus room for one more build as large as the largest underway. When they do not leave
+  that room no offer is made, so repeated approvals in one turn stop when the hands run out. The earlier check alone
+  passed 24 times for Millstone because it read the crews of the approval's own restaff, where the band still had
+  idle hands and no bench order: it looked full while the turn's deal then spent the hands on the other rows and the
+  bench. **The chief's own listing counts the same builds**: `FoodInputs::build_heads` is
+  `LaborAllocation::builders_wanted` (every build's published cap), read by the labor pass BEFORE it clears the
+  crews for the turn's staffing (it used to read the cleared crews, so the listing spent the whole pool on rows and
+  the builds starved); it comes off the head budget beside the dig rows. Pinned by
+  `tests/chief_builds_crewed.rs::{every_approved_build_is_crewed_on_the_turns_after_the_approvals,
+  the_offers_stop_when_the_hands_run_out_and_every_approved_build_is_crewed}` and
+  `tests/food_orders.rs::the_chiefs_head_budget_leaves_the_builders_the_declared_builds_ask_for`.
+  **A declared patch build is not given up to the bench**: `keep_posted_parties_whole` returns to a declared
+  patch build the crew it is dealt without the bench (the bench is dealt from what the builds leave), the same step
+  that keeps a posted party whole. Herd and tile builds are not kept: a pen ring or a works is built from what the
+  bench makes (hurdles), so keeping its hands from the bench would starve its own inputs (pinned by
+  `scenario_loader::{the_herds_and_pens_playtest_file_places_thins_extends_and_recommits,
+  the_playtest_ring_is_built_only_because_the_band_crafts_hurdles}`).
   **The chief works one site at a time** (see "A forageable site with a build is one site" under the food order).
 - **The next build site is ranked by what it brings home after the walk.** `Candidate::landed` is the
   candidate's food gain times `food_orders::patch_landed_share` (the food order's own caravan forecast for a hand

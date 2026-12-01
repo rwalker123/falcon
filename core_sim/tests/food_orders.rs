@@ -880,6 +880,52 @@ fn the_chiefs_head_budget_leaves_the_hands_the_bench_claims() {
     );
 }
 
+/// The builders the declared builds ask for in the test below.
+const BUILD_ASK: u32 = 12;
+
+/// **THE CHIEF'S HEAD BUDGET LEAVES THE BUILDERS THE DECLARED BUILDS ASK FOR** (`FoodInputs::build_heads`,
+/// the published caps, read before the turn's staffing clears the crews): the same band lists fewer
+/// sources beside builds that ask for hands.
+#[test]
+fn the_chiefs_head_budget_leaves_the_builders_the_declared_builds_ask_for() {
+    const HANDS: f32 = FEW_HANDS * 2.0;
+    let (mut app, band) = world();
+    set_target(&mut app, band, FOOD, 1000);
+    set_larder_with_hands(&mut app, band, NEED, HANDS);
+    let without_builds = chief_rows(&app, band, FOOD);
+    assert!(
+        without_builds.len() > 2,
+        "**LIVENESS**: the chief lists sources with no build ({})",
+        without_builds.len()
+    );
+    {
+        let mut allocation = app.world.get_mut::<LaborAllocation>(band).unwrap();
+        allocation.assignments.clear();
+        allocation.last_yields.clear();
+        allocation.order_rows.clear();
+        allocation.keep_shares.clear();
+        allocation.build_crews.push((
+            core_sim::BuildSource::Patch(bevy::prelude::UVec2::new(0, 0)),
+            core_sim::BuildCrew {
+                cap: BUILD_ASK,
+                ..core_sim::BuildCrew::default()
+            },
+        ));
+    }
+    set_larder_with_hands(&mut app, band, NEED, HANDS);
+    let with_builds = chief_rows(&app, band, FOOD);
+    assert!(
+        !with_builds.is_empty(),
+        "**LIVENESS**: the chief still lists sources beside the builds"
+    );
+    assert!(
+        with_builds.len() < without_builds.len(),
+        "the builds' ask shrinks the roster: {} vs {}",
+        with_builds.len(),
+        without_builds.len()
+    );
+}
+
 /// The `bandOrders` row for `kind` as the capture publishes it, through the encoded frame.
 fn published_order_state(app: &mut App, kind: &str) -> sim_schema::BandOrderState {
     core_sim::recapture_snapshot_in_place(&mut app.world);

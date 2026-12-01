@@ -8557,6 +8557,17 @@ impl LaborAllocation {
         self.build_crews.iter().map(|(_, crew)| crew.total()).sum()
     }
 
+    /// **The builders every declared build could take, summed** - each build's published cap
+    /// ([`BuildCrew::cap`]: the rung's own cap cut by its tile's room, nothing for a build that cannot
+    /// progress). What the builds ask of the band's hands, as against [`Self::builders_total`], what
+    /// the last deal happened to give them.
+    pub fn builders_wanted(&self) -> u32 {
+        self.build_crews
+            .iter()
+            .map(|(_, crew)| crew.cap.max(crew.total()))
+            .sum()
+    }
+
     /// **Drop every entry whose source this band no longer holds** — the per-turn sweep that makes
     /// *"an entry requires a holding"* an invariant rather than a rule five seams have to remember
     /// (§3.2). A row dies on a lapse, a drop, a `cancel_order`, a `normalize` eviction and the

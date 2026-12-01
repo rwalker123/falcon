@@ -68,6 +68,11 @@ pub struct FoodInputs<'a> {
     /// it stood on. The chief's head budget is the pool less these, so he never lists more sources
     /// than the staffing will crew once the bench has taken its share.
     pub bench_hands: u32,
+    /// **The hands the declared builds ask for** ([`LaborAllocation::builders_wanted`]: each build's
+    /// published cap, read from the last staffing before the turn's staffing clears the crews). They
+    /// come off the chief's head budget beside the dig rows, so he lists no more sources than the
+    /// hands left once the builders are dealt.
+    pub build_heads: u32,
     /// The band's readings the two orders are judged on.
     pub readings: OrderReadings,
     /// How food keeps: the table a pack's transit rot is struck against.
@@ -694,7 +699,7 @@ pub fn manage_food_orders(
         .filter(|row| matches!(row.target, LaborTarget::Extract { .. }))
         .map(|row| row.staffing.total())
         .sum::<u32>()
-        + allocation.builders_total();
+        + inputs.build_heads;
     let mut hands_left = pool.saturating_sub(other_heads);
 
     for (kind, priority) in orders {

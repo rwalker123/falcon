@@ -2487,11 +2487,13 @@ fn keep_posted_parties_whole(
             .and_then(|row| row.party.as_ref())
             .map_or(NOBODY, |party| party.workers)
     };
-    if !inputs
-        .targets
-        .iter()
-        .zip(staffed.iter())
-        .any(|(target, crew)| standing(target) > crew.total())
+    let source_rows = inputs.targets.len();
+    if inputs.builds.is_empty()
+        && !inputs
+            .targets
+            .iter()
+            .zip(staffed.iter())
+            .any(|(target, crew)| standing(target) > crew.total())
     {
         return;
     }
@@ -2505,12 +2507,24 @@ fn keep_posted_parties_whole(
         keeping.food,
         keeping.window,
     );
-    let kept: Vec<u32> = inputs
-        .targets
-        .iter()
-        .enumerate()
-        .map(|(row, target)| standing(target).min(without_bench.out[row].total()))
+    // A posted row keeps `min(its party, its crew without the bench)`; a declared PATCH build keeps the whole
+    // crew it is dealt without the bench: the bench is dealt from what the builds leave. A herd's or a
+    // tile's build is not kept: its ring and its works are built from what the bench makes, so keeping its
+    // hands from the bench could starve its own inputs.
+    let kept: Vec<u32> = (0..build_end)
+        .map(|at| match inputs.targets.get(at) {
+            Some(target) => standing(target).min(without_bench.out[at].total()),
+            None => match inputs
+                .builds
+                .get(at - source_rows)
+                .map(|build| &build.source)
+            {
+                Some(BuildSource::Patch(_)) => without_bench.out[at].total(),
+                _ => NOBODY,
+            },
+        })
         .collect();
+    debug_assert_eq!(kept.len(), source_rows + inputs.builds.len());
     give_party_hands_back(&kept, build_end, staffed);
 }
 
@@ -3940,6 +3954,71 @@ pub(crate) fn band_has_a_build_short_of_builders(
     .unwrap_or(false)
 }
 
+/// **WHETHER EVERY HAND THE BAND CAN STAFF IS ALREADY SPOKEN FOR** - the hands the turn's own staffing
+/// will have to deal, counted from its own figures against the pool (`staffable_pool`: the working
+/// people less the walkers and every hand-set crew): each declared build's whole crew (its builders up
+/// to the published cap, a build that can progress and is not the tribe's levy), each staffed source row's
+/// hold crew (`StaffedCrew::hold_crew`, raised to the site's full harvest crew where a build stands on
+/// a forageable site: `keep_build_sites`; a far row's hold crew is the party its walk ties up) and the
+/// crew the bench claims (`BandBench::dealt_total`). A chief offers another build only while this is
+/// `false`: an approval that finds hands left over at its own restaff is not a promise the next turn's
+/// deal can keep, because the hold crews, the bench and the walks are dealt in the same turn.
+pub(crate) fn band_hands_are_spoken_for(
+    world: &bevy::prelude::World,
+    band: bevy::prelude::Entity,
+) -> bool {
+    let bench_claim = world
+        .get::<crate::components::BandBench>(band)
+        .map_or(NOBODY, crate::components::BandBench::dealt_total);
+    with_band_staffing(world, band, |staffing, allocation, _, pool, _| {
+        let levied = |declaration: &crate::components::BuildDeclaration| {
+            staffing
+                .levy
+                .as_ref()
+                .is_some_and(|plan| plan.levies_road_build(&declaration.source))
+                || allocation
+                    .assignments
+                    .iter()
+                    .any(|row| row.for_tribe.is_some() && declaration.source.names(&row.target))
+        };
+        let builders: u32 = allocation
+            .builds
+            .iter()
+            .filter(|declaration| {
+                !levied(declaration) && (staffing.build_can_progress)(declaration)
+            })
+            .filter_map(|declaration| {
+                allocation
+                    .build_crews
+                    .iter()
+                    .find(|(source, _)| *source == declaration.source)
+                    .map(|(_, crew)| crew.cap)
+            })
+            .sum();
+        let rows: u32 = allocation
+            .assignments
+            .iter()
+            .filter(|row| row.target.is_sim_staffed())
+            .map(|row| {
+                let site_crew = crate::keep_on_hand::source_key(&row.target)
+                    .and_then(|key| allocation.keep_build_sites.get(&key).copied())
+                    .unwrap_or(NOBODY);
+                row.staffing.hold_crew.max(site_crew)
+            })
+            .sum();
+        // The offer would add one more build: room for a crew as large as the largest underway, so the
+        // deal that crews it does not leave the last build in the fill order short.
+        let next_build = allocation
+            .build_crews
+            .iter()
+            .map(|(_, crew)| crew.cap)
+            .max()
+            .unwrap_or(NOBODY);
+        builders + rows + bench_claim + next_build >= pool
+    })
+    .unwrap_or(false)
+}
+
 /// **WHETHER THE BAND'S DECLARED BUILD ON `source` CAN MAKE PROGRESS** (open to builders: no refusing
 /// gate, no materials stall, not already standing), by the one predicate staffing deals builders
 /// through. `false` where the band declares no build there.
@@ -4234,6 +4313,7 @@ fn manage_over(
             )
         };
         let pool = staffable_pool(&allocation, available);
+        let build_heads = allocation.builders_wanted();
         let cohort_stores = &cohort.stores;
         let on_hand = |material: &str| cohort_stores.material_total(material).to_f32();
         crate::keep_on_hand::manage_dig_rows(
@@ -4269,6 +4349,7 @@ fn manage_over(
                 bench_hands: world
                     .get::<crate::components::BandBench>(band)
                     .map_or(NOBODY, crate::components::BandBench::dealt_total),
+                build_heads,
                 readings: crate::food_orders::OrderReadings::of(
                     cohort,
                     crate::fixed_store::reachable_food_in_world(world, band),

@@ -418,6 +418,18 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
         if seen_sources.contains(&source) || allocation.has_build(&source) {
             continue;
         }
+        // **A source another band of the people declares a build on is that band's** (the cargo rule
+        // pins its row there): this chief never proposes a build on it.
+        let declared_by_another = bands.iter().any(|other| {
+            other.id != view.id
+                && other.faction == view.faction
+                && world
+                    .get::<LaborAllocation>(other.entity)
+                    .is_some_and(|held| held.has_build(&source))
+        });
+        if declared_by_another {
+            continue;
+        }
         seen_sources.push(source);
         for (branch_index, branch) in ladder.branches_in_config_order().into_iter().enumerate() {
             if ladder.source_kind(branch) != Some(kind) {
@@ -988,7 +1000,9 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
             };
             // **The chief waits until the builds underway are full**: a build of the band's own that
             // is short of builders and could take them holds every trigger's proposal back.
-            if crate::staffing::band_has_a_build_short_of_builders(world, view.entity) {
+            if crate::staffing::band_has_a_build_short_of_builders(world, view.entity)
+                || crate::staffing::band_hands_are_spoken_for(world, view.entity)
+            {
                 continue;
             }
             let mut found = candidates(world, view, &bands);
