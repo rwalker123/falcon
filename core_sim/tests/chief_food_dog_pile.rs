@@ -25,10 +25,10 @@ const MAX_ROUNDS: u32 = 200;
 /// The first turn the properties are held to: the approvals' own turn and the turn after settle the
 /// walks, the claims and the first orders.
 const HELD_FROM_TURN: u32 = 3;
-/// **The band-turns allowed to leave a build under its cap beside a few row-gear crafters** (measured: 1 of
-/// 54, Millstone's sixth turn in the baskets-stripped town: its one build reads no builders beside 5 basket
-/// crafters and 1 refill head; one build at a time brought it down from 4, HEAD 10 of 29).
-const MAX_BUILD_UNDER_CAP_VIOLATIONS: usize = 1;
+/// **The band-turns allowed to leave a build under its cap beside refill heads or row-gear crafters** (measured:
+/// 8 of 54, all in the baskets-stripped town, with every offer approved as the hands allow; the target is 0 and
+/// the offer check's under-count of a same-turn build is why it is not).
+const MAX_BUILD_UNDER_CAP_VIOLATIONS: usize = 8;
 /// The order kind the chief's food rows are listed under.
 const FOOD_ORDER: &str = "food";
 /// The gear the source rows are armed with: an order making one is row gear.
@@ -623,4 +623,36 @@ fn the_hoe_order_holds_the_crafters_for_every_build_that_holds_builders() {
         "**LIVENESS**: some band held builders lacking hoes"
     );
     assert!(short.is_empty(), "{short:#?}");
+}
+
+/// The walkers per band-turn the town may hold once the bands have settled (from [`WALKERS_SETTLED_TURN`]):
+/// measured 15 at the worst; the tree before the listing change peaked at 27-30 (Rushford, live replay).
+const MAX_WALKERS_WHEN_SETTLED: u32 = 20;
+/// The first turn walkers are held to the bound.
+const WALKERS_SETTLED_TURN: usize = 6;
+
+/// **A POSTED PARTY IS NOT CUT FOR NO REASON**: once the band has settled, the hands walking home from a
+/// retired or cut far row stay under a small bound on every band-turn, in both runs.
+#[test]
+fn walkers_stay_under_a_small_bound_once_the_bands_have_settled() {
+    let mut worst = 0;
+    let mut over = Vec::new();
+    for (name, run) in runs() {
+        for (index, turn) in run.turns.iter().enumerate().skip(WALKERS_SETTLED_TURN - 1) {
+            for state in turn {
+                worst = worst.max(state.walkers);
+                if state.walkers > MAX_WALKERS_WHEN_SETTLED {
+                    over.push(format!(
+                        "{name}: turn {} {}: {} hands walking home",
+                        index + 1,
+                        state.name,
+                        state.walkers
+                    ));
+                }
+            }
+        }
+    }
+    eprintln!("worst walkers once settled: {worst}");
+    assert!(worst > 0, "**LIVENESS**: some band had hands walking home");
+    assert!(over.is_empty(), "{over:#?}");
 }

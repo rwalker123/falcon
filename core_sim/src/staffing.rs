@@ -4429,7 +4429,22 @@ pub fn band_hands_are_spoken_for(
                 &knows_craft,
                 &claimed_for,
             );
-            builders + rows + bench_claim + tools.declared + next_build + tools.next_build >= pool
+            // **The next build's harvest crew too**: a build on a forageable patch is dealt its site's full crew
+            // beside its builders and tool crafters, as large as the largest site underway.
+            let next_site = rows_of
+                .keep_build_sites
+                .values()
+                .copied()
+                .max()
+                .unwrap_or(NOBODY);
+            builders
+                + rows
+                + bench_claim
+                + tools.declared
+                + next_build
+                + tools.next_build
+                + next_site
+                >= pool
         },
     )
     .unwrap_or(false)

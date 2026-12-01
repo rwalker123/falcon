@@ -576,6 +576,12 @@ labor pass and by every command restaff), `staffing::probe_source`, `staffing::a
   short of food is still handled by the food-first guard (`staff_band_food_first`), which this does not touch. A patch nothing can be gathered from (off a gathering site, still wild) is no candidate, so
   its build gets builders and no harvest row. When the improvement completes the ordinary ranking fills the
   site, since an improved tile yields more per hand.
+- **The listing keeps what it has posted.** A build site's crew is extra to the want (it takes none of it), so each build
+  the chief lists no longer covers the want sooner and pushes a lower-ranked row off the list; the rows with a standing
+  party are listed ahead of the net-per-hand ranking (their hands are away for the whole walk, so dropping one costs the
+  pool those hands for turns); and a row the deal already staffs is budgeted at the crew the deal gave it (its last
+  `reach_crew`, never more than the estimate), where the per-hand estimate overshot a hunt's whole-hunter crew and the
+  surplus budget pushed far parties off the list.
 - **The chief lists only as many sources as his hands cover.** Listing stops when the want is covered
   OR the heads the listed set takes reach his head budget, so the staffing's one-head-per-row round
   robin never spreads a few hands over many weak patches. A listed source takes `ceil(share units /
@@ -715,12 +721,6 @@ and works as it did.
   the player's; the proposal carries `KeepRaise { material, from, to }` with `from` the order's target
   (`starting_target` where there is none) and `to = from + ceil(pile)`. A material that cannot be gathered
   makes the build ineligible.
-- **A just-approved build is not complete until a labor pass has seated it.** `commit_approval` marks the band
-  (`BandProposals::unseated`, transient) and `refresh_proposals` offers nothing while it stands; the turn's pass
-  (`advance_chief_proposals`, which runs after the labor pass) clears it. The approval's own restaff deals the new
-  build builders from hands the turn's deal will spend elsewhere, so its crews are not read as the build being
-  full: approvals within one turn cannot stack builds (about one approval per band per turn), and no build sits at
-  no builders behind the fill gate.
 - **The chief waits until the builds underway are full.** Before any trigger offers anything,
   `refresh_proposals` asks `staffing::band_has_a_build_short_of_builders`: a declared build of the band's own
   (not a levy row's) whose last-staffed `BuildCrew` holds fewer builders than its cap, **or, on a forageable patch,
@@ -742,7 +742,7 @@ and works as it did.
   to, so a bench the deal starved never reads as nobody), plus **the crafters of the gear the builders lack
   that no order claims yet** (`staffing::BuildTools`: the declared builds walked in fill order at their caps,
   consuming the shelf; the units it cannot arm times `crafters_per_item` of the first recipe the band knows that
-  makes the item, 0 where none does, less what the orders making that item already claim) - plus room for one more build as large as the largest underway **and its own tool crafters** (the largest build's gear on what the shelf has left). When they do not leave
+  makes the item, 0 where none does, less what the orders making that item already claim) - plus room for one more build as large as the largest underway **with its own tool crafters and its site's harvest crew** (the largest `keep_build_sites` entry) (the largest build's gear on what the shelf has left). When they do not leave
   that room no offer is made, so repeated approvals in one turn stop when the hands run out. The earlier check alone
   passed 24 times for Millstone because it read the crews of the approval's own restaff, where the band still had
   idle hands and no bench order: it looked full while the turn's deal then spent the hands on the other rows and the

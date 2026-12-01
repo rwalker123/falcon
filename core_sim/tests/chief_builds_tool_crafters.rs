@@ -16,9 +16,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const SCENARIO: &str = include_str!("../scenarios/settlement_town_playtest.json");
 const PLAYER: FactionId = FactionId(0);
-/// **The approvals the town's chiefs must earn over the run**: one build at a time, so about one a band a
-/// turn (measured: 28).
-const MIN_APPROVALS: u32 = 15;
 /// The turns the town is run for (Ray's live game read its bench at turn 9).
 const TURNS: u32 = 10;
 /// The most approval rounds tried before a turn; every band runs out of offers or hands long before.
@@ -290,7 +287,7 @@ fn the_chief_offers_nothing_while_a_build_is_short() {
     let run = run_town();
     let approved: u32 = run.turns.iter().flatten().map(|state| state.approved).sum();
     assert!(
-        approved > MIN_APPROVALS,
+        approved > 40,
         "**LIVENESS**: the town's chiefs offered ({approved})"
     );
     for (index, turn) in run.turns.iter().enumerate() {
@@ -347,7 +344,7 @@ fn the_builds_gear_is_made_and_kitted_builders_follow() {
         }
     }
     assert!(
-        run.turns[1].iter().any(|state| state.bench_crafters > 0),
-        "**LIVENESS**: some band's bench is crewed on the turn after the approvals"
+        run.turns[1].iter().all(|state| state.bench_crafters > 0),
+        "**LIVENESS**: every band's bench is crewed on the turn after the approvals"
     );
 }

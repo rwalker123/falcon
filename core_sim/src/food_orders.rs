@@ -916,9 +916,20 @@ pub fn manage_food_orders(
                 })
             })
             .collect();
+        // **A posted party is kept before a fresh row**: its hands are away for the whole walk, and dropping
+        // it costs the pool those hands for turns, where dropping a near row without one frees them at once.
+        // So when the budget shrinks (a new build's builders and crafters), the rows with a standing party
+        // are listed ahead of the net-per-hand ranking and the near rows without one go first.
+        let posted: std::collections::BTreeSet<String> = allocation
+            .assignments
+            .iter()
+            .filter(|row| row.party.is_some())
+            .filter_map(|row| source_key(&row.target))
+            .collect();
         ranked.sort_by(|a, b| {
             b.build_site
                 .cmp(&a.build_site)
+                .then(posted.contains(&b.key).cmp(&posted.contains(&a.key)))
                 .then(
                     b.net_units_per_hand
                         .partial_cmp(&a.net_units_per_hand)
@@ -982,10 +993,30 @@ pub fn manage_food_orders(
             };
             let take = units / candidate.rate.max(f32::EPSILON);
             // Hands at the probe's per-hand rate (`take` above is biomass, not hands).
-            let heads = ((units / candidate.units_per_hand.max(f32::EPSILON)).ceil() as u32)
+            let estimated = ((units / candidate.units_per_hand.max(f32::EPSILON)).ceil() as u32)
                 .max(MIN_HEADS_PER_SOURCE);
-            want_left = (want_left - units).max(NOTHING);
-            draw_left -= hold_units.min(draw_left);
+            // **A row the deal already staffs is budgeted at the crew the deal gave it**: the staffing's own
+            // reach crew (a hunt's whole-hunter crew, a tile's room, the Max) is what it will ask again, where the
+            // per-hand estimate overshoots it (a boar hunt estimated at 12 hands is dealt 3) and the surplus
+            // budget pushes the far parties off the list. A build site keeps its full crew.
+            let heads = if candidate.build_site {
+                estimated
+            } else {
+                allocation
+                    .assignments
+                    .iter()
+                    .find(|row| source_key(&row.target).is_some_and(|held| held == candidate.key))
+                    .map(|row| row.staffing.reach_crew)
+                    .filter(|crew| *crew > 0)
+                    .map_or(estimated, |crew| crew.min(estimated))
+            };
+            // **A build site's crew is extra to the want**: it is listed whatever the want says, so what it
+            // takes does not count toward covering the want - otherwise every build site the chief lists
+            // covers the want sooner and pushes a lower-ranked row, and the party posted on it, off the list.
+            if !candidate.build_site {
+                want_left = (want_left - units).max(NOTHING);
+                draw_left -= hold_units.min(draw_left);
+            }
             if candidate.build_site {
                 allocation
                     .keep_build_sites
