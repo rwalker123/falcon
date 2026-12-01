@@ -1759,6 +1759,13 @@ fn staff_passes_counted(
             let (benches, own): (Vec<usize>, Vec<usize>) =
                 builds.iter().partition(|&&i| rows[i].is_bench);
             deal_kitted(rows, &own, &mut ledger, shelf, |_, row, _| cap_of(row));
+            // **Builds come before the food order's refill**: the builds' bare builders (through the fill
+            // gate) are dealt here, ahead of the refill heads below, so a declared build is complete with
+            // its builders before the band spends hands on refill. The food hold crew (1c) and the
+            // food-first guard keep their precedence over builds.
+            deal_round_robin(&own, |i| {
+                ledger.deal_head(i, rows[i].bare_can_work, HeadKind::Bare)
+            });
             deal_kitted(rows, &benches, &mut ledger, shelf, |_, row, _| cap_of(row));
         }
         let food_refill: Vec<usize> = sources
@@ -2259,6 +2266,19 @@ fn live_kit_items(
         .collect()
 }
 
+/// **THE GEAR A CHIEF'S ROW ON `target` WANTS**: every item of the job's default kit, each with the
+/// people one unit arms - what [`probe_source`] reads the source's crew through. The food listing
+/// prices the crafters of the units the shelf cannot arm from it.
+pub(crate) fn source_gear_wants(
+    sources: &ClaimSources<'_>,
+    target: &LaborTarget,
+) -> Vec<(Arc<str>, u32)> {
+    all_kit_items(
+        &sources.equipment.default_kit(target.kit_job()),
+        sources.equipment,
+    )
+}
+
 /// **EVERY ITEM OF A KIT**, live or not, each with the people one unit arms.
 fn all_kit_items(
     kit: &KitChoice,
@@ -2500,6 +2520,7 @@ impl StaffedBand {
             .scout_lending
             .stamp_own(self.scout, self.scout_offer);
         allocation.apply_build_crews(self.builds);
+        allocation.cap_keep_build_sites();
     }
 }
 
@@ -4183,7 +4204,7 @@ pub(crate) fn camp_of(
 /// crew is under its cap and which can make progress this turn (no refusing gate, no materials stall).
 /// A build the food-first look-ahead pulled its builders off counts: it is short and could take them.
 /// The chief waits on it before he offers another build.
-pub(crate) fn band_has_a_build_short_of_builders(
+pub fn band_has_a_build_short_of_builders(
     world: &bevy::prelude::World,
     band: bevy::prelude::Entity,
 ) -> bool {
@@ -4240,7 +4261,7 @@ pub(crate) fn band_has_a_build_short_of_builders(
 /// crew the bench claims (`BandBench::claimed_total`: what the deal gave each order or the kit step sized it to, the larger). A chief offers another build only while this is
 /// `false`: an approval that finds hands left over at its own restaff is not a promise the next turn's
 /// deal can keep, because the hold crews, the bench and the walks are dealt in the same turn.
-pub(crate) fn band_hands_are_spoken_for(
+pub fn band_hands_are_spoken_for(
     world: &bevy::prelude::World,
     band: bevy::prelude::Entity,
 ) -> bool {
@@ -4784,9 +4805,35 @@ fn manage_over(
                 crate::demographics_config::DemographicsConfig::builtin,
                 crate::demographics_config::DemographicsConfigHandle::get,
             );
+        let recipes = world
+            .get_resource::<crate::recipes_config::RecipesConfigHandle>()
+            .map_or_else(
+                crate::recipes_config::RecipesConfig::builtin,
+                crate::recipes_config::RecipesConfigHandle::get,
+            );
+        let gear = crate::food_orders::GearCrafters::of(
+            &recipes,
+            &|craft: &str| match (
+                world.get_resource::<crate::DiscoveryProgressLedger>(),
+                world.get_resource::<crate::intensification::LadderConfigHandle>(),
+            ) {
+                (Some(ledger), Some(ladder)) => crate::crafting::craft_discovery_id(craft)
+                    .is_some_and(|id| {
+                        crate::intensification::knows(
+                            ledger,
+                            faction,
+                            id,
+                            ladder.get().knowledge.completion_threshold,
+                        )
+                    }),
+                _ => false,
+            },
+            world.get::<crate::components::BandBench>(band),
+        );
         crate::food_orders::manage_food_orders(
             &mut allocation,
             &crate::food_orders::FoodInputs {
+                gear: &gear,
                 keeping: &demographics.keeping,
                 site: inputs,
                 tile_known: &known_tile,

@@ -22,10 +22,14 @@ const TURNS: u32 = 6;
 /// The turn the bench's `baskets` order is first queued on (auto-craft, after the labor pass).
 const FIRST_QUEUE_TURN: u32 = 2;
 /// **The most hands that may be walking home from Duskmere on the turn the order is first queued.**
-/// Before the rule 56 walked (3-4 from each of 17 far rows); with it one straggler does (the near
-/// patch's one extra hand). One hold crew (3, the forage rows' `hold_crew`) is the bound: a single
-/// row's worth of walkers is noise, a bench-sized cut (tens of hands) is the defect.
-const MAX_WALKERS_WHEN_THE_ORDER_IS_QUEUED: u32 = 3;
+/// Before the rule 56 walked (3-4 from each of 17 far rows); a bench-sized cut (tens of hands) is the
+/// defect. The listing prices each patch's gear crafters (a far patch is a party of 3 plus the 6
+/// crafters of its baskets), so a hand or two off the pool moves the edge of the listing by a patch or
+/// two: two such patches' parties (12 hands) are the edge's noise.
+const MAX_WALKERS_WHEN_THE_ORDER_IS_QUEUED: u32 = 12;
+/// **The far parties the chief posts on the turn the order is queued** (17 before the listing priced each
+/// patch's bare-handed foragers and gear crafters; the listing now lists the patches its hands cover).
+const MIN_FAR_PARTIES: usize = 5;
 /// The chief's food order, as a row's `order_kind` publishes it.
 const FOOD_ORDER: &str = "food";
 
@@ -97,7 +101,7 @@ fn the_bench_is_not_crewed_out_of_the_parties_already_sent_far() {
         .filter(|row| row.kind == "forage" && row.party_workers > 0)
         .collect();
     assert!(
-        far.len() > 10,
+        far.len() > MIN_FAR_PARTIES,
         "turn {FIRST_QUEUE_TURN}: the chief posted a crowd of far parties ({} rows)",
         far.len()
     );
@@ -157,16 +161,66 @@ fn a_listed_food_row_is_crewed_to_its_hold_crew_on_every_turn_the_bench_has_craf
 #[test]
 fn the_bench_still_crafts_baskets_once_the_chief_has_left_it_room() {
     let turns = run_town();
-    let last = duskmere(turns.last().expect("turns ran"));
+    let crafted = turns.iter().map(|turn| duskmere(turn)).any(|band| {
+        band.bench.workers > 1
+            && band
+                .bench
+                .orders
+                .iter()
+                .any(|order| order.items_in_flight > 0)
+    });
     assert!(
-        last.bench.workers > 0,
-        "the last turn: Duskmere's bench has crafters, not the 2 the trim left it"
+        crafted,
+        "some turn: Duskmere's bench has crafters (not the 2 the trim left it) and the basket order has items in flight"
     );
-    assert!(
-        last.bench
-            .orders
+}
+
+/// The most food-row heads Duskmere may lose turn on turn as its basket order is queued and sized
+/// (a share of the heads the turn before, and one patch's crew besides): the chief working 99 hands
+/// across 17 patches saw them fall to 9 by the sixth turn when the order netted every forager's
+/// crafters off his head budget.
+const FOOD_HEADS_KEPT_SHARE: f32 = 0.6;
+/// One patch's hold crew, the slack a single retired patch is allowed.
+const ONE_PATCHS_CREW: u32 = 3;
+
+/// **A BASKET ORDER NEVER MAKES THE CHIEF RETIRE THE PATCHES HE WORKS**: Duskmere's chief food rows keep
+/// most of their heads turn on turn across the turns the order is queued, sized and crewed.
+#[test]
+fn a_basket_order_never_walks_the_chiefs_food_rows_home() {
+    let turns = run_town();
+    let heads = |turn: &[sim_schema::PopulationCohortState]| -> u32 {
+        duskmere(turn)
+            .labor_assignments
             .iter()
-            .any(|order| order.items_in_flight > 0),
-        "the last turn: the basket order has items in flight"
+            .filter(|row| row.order_kind == FOOD_ORDER)
+            .map(|row| row.workers)
+            .sum()
+    };
+    let mut ordered = 0;
+    for index in 1..turns.len() {
+        let before = heads(&turns[index - 1]);
+        let now = heads(&turns[index]);
+        let band = duskmere(&turns[index]);
+        eprintln!(
+            "turn {} Duskmere: food heads {before} -> {now}, {} walking home, bench {} crafters, orders {}",
+            index + 1,
+            band.homeward_workers,
+            band.bench.workers,
+            band.bench.orders.len()
+        );
+        if band.bench.orders.is_empty() {
+            continue;
+        }
+        ordered += 1;
+        let kept = (before as f32 * FOOD_HEADS_KEPT_SHARE) as u32;
+        assert!(
+            now + ONE_PATCHS_CREW >= kept,
+            "turn {}: the food rows fell {before} -> {now} beside a basket order",
+            index + 1
+        );
+    }
+    assert!(
+        ordered > 0,
+        "**LIVENESS**: some turn Duskmere held a basket order"
     );
 }

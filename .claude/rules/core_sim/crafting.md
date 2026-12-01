@@ -585,8 +585,12 @@ frame publishes (`crew_at_tool` / `crew_by_hand`) is what is left after the post
 hands, and **the bench's claim on the pool is `BandBench::claimed_total`**: per order the larger of
 `crew_dealt` and `BenchOrder::crew_kit_wanted` (the crew the kit step sized the order to, stamped by the same
 staffing whether or not the pool could seat it), so a bench starved of its crew never reads as nobody. The
-chief's hand check (`staffing::band_hands_are_spoken_for`) and his food listing (`FoodInputs::bench_hands`) both
-leave `claimed_total` of the pool to the bench. The bench is therefore
+chief's hand check (`staffing::band_hands_are_spoken_for`) leaves `claimed_total` of the pool to the bench; his food
+listing (`FoodInputs::bench_hands`) leaves the claim of every order except the ones making gear for his own source
+rows, which it prices per listed source instead (`food_orders::GearCrafters`: the units the shelf cannot arm times
+`crafters_per_item` - `work-party.md` -> "The chief lists only as many sources as
+his hands cover"), so the order auto-craft queues for row gear is sized to the patches listed and never makes him
+retire a patch he works. The bench is therefore
 crewed from idle hands, hands the chief retired and walkers landing, never from a far crew; a build's crew is the deal's, and a kit order a build waits on keeps its sized crew against a posted party (`work-party.md` -> "A chief proposes a build"). Pinned by
 `tests/bench_and_far_rows.rs`.
 

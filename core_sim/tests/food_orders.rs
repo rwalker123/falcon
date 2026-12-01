@@ -831,12 +831,13 @@ fn a_chief_lists_only_as_many_sources_as_his_hands_cover_so_the_best_one_gets_a_
 /// The hands the bench claims in the test below.
 const BENCH_CLAIM: u32 = 12;
 
-/// **THE CHIEF'S HEAD BUDGET LEAVES THE HANDS THE BENCH CLAIMS**: with the bench's crew dealt out of
-/// the pool (`crew_dealt`, the staffing's own figure) he lists fewer sources than the same band lists
+/// **THE CHIEF'S HEAD BUDGET LEAVES THE HANDS A BUILD-TOOL ORDER CLAIMS** (an order for the chief's own row
+/// gear is priced per listed source instead, `each_listed_source_pays_the_crafters_of_the_gear_its_harvesters_lack`):
+/// with the bench's crew dealt out of the pool (`crew_dealt`, the staffing's own figure) he lists fewer sources than the same band lists
 /// with no bench, and fewer heads (the source that crosses the budget is still listed, so the sum may
 /// overshoot the hands left by that one source).
 #[test]
-fn the_chiefs_head_budget_leaves_the_hands_the_bench_claims() {
+fn the_chiefs_head_budget_leaves_the_hands_a_build_tool_order_claims() {
     const HANDS: f32 = FEW_HANDS * 2.0;
     let (mut app, band) = world();
     set_target(&mut app, band, FOOD, 1000);
@@ -855,7 +856,7 @@ fn the_chiefs_head_budget_leaves_the_hands_the_bench_claims() {
         allocation.keep_shares.clear();
     }
     let mut bench = core_sim::BandBench::default();
-    let mut order = core_sim::BenchOrder::new("baskets", 1);
+    let mut order = core_sim::BenchOrder::new("hoes", 1);
     order.crew_dealt = BENCH_CLAIM;
     bench.orders.push(order);
     app.world.entity_mut(band).insert(bench);
@@ -2363,5 +2364,170 @@ fn a_build_site_whose_take_rots_on_the_walk_gets_no_harvest_crew() {
     assert!(
         !allocation.keep_build_sites.contains_key(&site_key(far)),
         "and states no harvest crew"
+    );
+}
+
+/// Strip the band's shelf of `item`, then (when `units > 0`) stock `units` of it.
+fn set_shelf(app: &mut App, band: Entity, item: &str, units: u32) {
+    let mut kit = app.world.get_mut::<core_sim::BandEquipment>(band).unwrap();
+    let held = kit.count_of(item);
+    kit.take_units(item, held);
+    if units > 0 {
+        kit.stock(item, units, "plain", None);
+    }
+}
+
+/// The gear a chief's foragers lack in the tests below.
+const BASKETS: &str = "baskets";
+/// Baskets on the shelf enough to arm every hand a fixture deals.
+const BASKETS_FOR_EVERY_HAND: u32 = 400;
+
+/// **A BUILD SITE HOLDS ITS FULL HARVEST CREW WHATEVER THE ORDER'S DRAW LEAVES** (`KeepShare::hold` is the
+/// full share on a site with a build, the draw budget caps only the other rows), with the plain patch as
+/// the control: the same patch with no build holds only what the draw leaves it.
+#[test]
+fn a_build_sites_share_is_held_in_full_and_a_plain_rows_is_capped_by_the_draw() {
+    let (mut app, band) = world();
+    set_target(&mut app, band, FOOD, 1000);
+    set_larder(&mut app, band, NEED);
+    // The patch listed last: the rows before it have used the draw.
+    let tile = chief_rows(&app, band, FOOD)
+        .into_iter()
+        .filter_map(|row| {
+            let (x, y) = row.0.strip_prefix("f:")?.split_once(',')?;
+            Some(bevy::prelude::UVec2::new(x.parse().ok()?, y.parse().ok()?))
+        })
+        .next_back()
+        .expect("a chief row");
+    let share = |app: &App| {
+        app.world
+            .get::<LaborAllocation>(band)
+            .unwrap()
+            .keep_shares
+            .iter()
+            .find(|(kind, share)| kind == FOOD && share.tile == tile)
+            .map(|(_, share)| share.clone())
+            .expect("the patch is listed")
+    };
+    let plain = share(&app);
+    assert!(
+        plain.hold + 1e-3 < plain.take,
+        "**CONTROL**: the draw caps a plain row's hold ({} of {})",
+        plain.hold,
+        plain.take
+    );
+    app.world
+        .get_mut::<LaborAllocation>(band)
+        .unwrap()
+        .declare_build(
+            core_sim::BuildSource::Patch(tile),
+            core_sim::BuildJob::Climb(A_BUILD.parse::<core_sim::RungId>().unwrap()),
+        );
+    set_larder(&mut app, band, NEED);
+    let site = share(&app);
+    assert!(
+        (site.hold - site.take).abs() < 1e-3,
+        "a build site holds its full share: {} of {}",
+        site.hold,
+        site.take
+    );
+}
+
+/// **THE WANTED HARVEST CREW IS CAPPED AT WHAT THE DEAL CAN SEAT**: the staffing's apply limits
+/// `keep_build_sites` to the row's reach crew, and a site with no staffed row keeps its ask.
+#[test]
+fn the_wanted_site_crew_is_capped_at_the_crew_the_deal_seats() {
+    let (mut app, band) = world();
+    set_target(&mut app, band, FOOD, 1000);
+    set_larder(&mut app, band, NEED);
+    let tile = first_food_site(&app, band);
+    let absent = site_key(bevy::prelude::UVec2::new(u32::MAX - 1, u32::MAX - 1));
+    const SEATS: u32 = 2;
+    const ASK: u32 = SEATS + 3;
+    let mut allocation = app.world.get::<LaborAllocation>(band).unwrap().clone();
+    let row = allocation
+        .assignments
+        .iter_mut()
+        .find(|row| source_key(&row.target) == Some(site_key(tile)))
+        .expect("the listed row");
+    row.staffing.reach_crew = SEATS;
+    allocation.keep_build_sites.insert(site_key(tile), ASK);
+    allocation.keep_build_sites.insert(absent.clone(), ASK);
+    allocation.cap_keep_build_sites();
+    assert_eq!(allocation.keep_build_sites[&site_key(tile)], SEATS);
+    assert_eq!(
+        allocation.keep_build_sites[&absent], ASK,
+        "**CONTROL**: a site with no staffed row keeps its ask"
+    );
+}
+
+/// The sources the chief lists under the food order with `HANDS` hands, a bench order for `recipe`
+/// claiming `claim` crafters (none when `claim` is 0), and `baskets` baskets on the shelf.
+fn roster_with(recipe: &str, claim: u32, baskets: u32) -> Vec<(String, f32, bool, u32)> {
+    const HANDS: f32 = FEW_HANDS * 2.0;
+    let (mut app, band) = world();
+    set_shelf(&mut app, band, BASKETS, baskets);
+    set_target(&mut app, band, FOOD, 1000);
+    {
+        let mut bench = core_sim::BandBench::default();
+        if claim > 0 {
+            let mut order = core_sim::BenchOrder::new(recipe, 1);
+            order.crew_dealt = claim;
+            bench.orders.push(order);
+        }
+        app.world.entity_mut(band).insert(bench);
+    }
+    set_larder_with_hands(&mut app, band, NEED, HANDS);
+    chief_rows(&app, band, FOOD)
+}
+
+/// **EACH LISTED SOURCE PAYS THE CRAFTERS OF THE GEAR ITS HARVESTERS LACK**: with the shelf bare of
+/// baskets the same hands list fewer patches than with every hand armed.
+#[test]
+fn each_listed_source_pays_the_crafters_of_the_gear_its_harvesters_lack() {
+    let armed = roster_with(BASKETS, 0, BASKETS_FOR_EVERY_HAND);
+    let bare = roster_with(BASKETS, 0, 0);
+    assert!(
+        armed.len() > 2,
+        "**LIVENESS**: the chief lists sources with every hand armed ({})",
+        armed.len()
+    );
+    assert!(
+        bare.len() < armed.len(),
+        "the unarmed harvesters' crafters come off the budget: {} listed bare, {} armed",
+        bare.len(),
+        armed.len()
+    );
+    assert!(!bare.is_empty(), "the best source is still listed");
+}
+
+/// **AN ORDER FOR THE ROW GEAR IS NOT NETTED OFF THE POOL A SECOND TIME**: a basket order claiming
+/// crafters beside armed harvesters (nothing to craft) leaves the roster as it is with no order, and
+/// beside bare ones it adds nothing to what the listing already counted (the order's crafters cover the
+/// listing's own bill). The control is a build-tool order (hoes), whose claim shrinks the roster.
+#[test]
+fn a_row_gear_order_is_priced_by_the_listing_and_a_build_tool_order_is_netted_off_the_pool() {
+    let none = roster_with(BASKETS, 0, BASKETS_FOR_EVERY_HAND);
+    let row_gear = roster_with(BASKETS, BENCH_CLAIM, BASKETS_FOR_EVERY_HAND);
+    assert_eq!(
+        row_gear.len(),
+        none.len(),
+        "a basket order's claim does not shrink the roster of armed harvesters"
+    );
+    let build_tool = roster_with("hoes", BENCH_CLAIM, BASKETS_FOR_EVERY_HAND);
+    assert!(
+        build_tool.len() < none.len(),
+        "**CONTROL**: a hoe order's claim comes off the pool ({} vs {})",
+        build_tool.len(),
+        none.len()
+    );
+    let bare = roster_with(BASKETS, 0, 0);
+    let bare_with_order = roster_with(BASKETS, BENCH_CLAIM, 0);
+    assert_eq!(
+        bare_with_order.len(),
+        bare.len(),
+        "an order already making the gear is charged once, by the listing: {} with the order, {} without",
+        bare_with_order.len(),
+        bare.len()
     );
 }

@@ -6624,9 +6624,24 @@ pub fn advance_labor_allocation(
                 );
                 let fog = sim_config.fog_enabled;
                 let pool = crate::staffing::staffable_pool(&allocation, available);
+                let gear = crate::food_orders::GearCrafters::of(
+                    &recipes_cfg,
+                    &|craft: &str| {
+                        crate::crafting::craft_discovery_id(craft).is_some_and(|id| {
+                            crate::intensification::knows(
+                                &discovery,
+                                faction,
+                                id,
+                                ladder.knowledge.completion_threshold,
+                            )
+                        })
+                    },
+                    bench.as_deref(),
+                );
                 crate::food_orders::manage_food_orders(
                     &mut allocation,
                     &crate::food_orders::FoodInputs {
+                        gear: &gear,
                         keeping: food_keeping,
                         site: &site_inputs,
                         tile_known: &|tile: UVec2| {

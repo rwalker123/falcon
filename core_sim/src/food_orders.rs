@@ -66,13 +66,19 @@ pub struct FoodInputs<'a> {
     /// **The hands the bench claims from that pool** ([`crate::components::BandBench::claimed_total`]):
     /// per order the larger of what the last staffing's deal gave it (before any posted party kept the
     /// hands it stood on) and the crew the kit step sized it to. The chief's head budget is the pool less these, so he never lists more sources
-    /// than the staffing will crew once the bench has taken its share.
+    /// than the staffing will crew once the bench has taken its share. **The claim of an order making
+    /// gear for the chief's own source rows is not netted off the pool** - the listing prices that
+    /// gear itself ([`GearCrafters`]) - so such an order never makes him retire a row he works.
     pub bench_hands: u32,
     /// **The hands the declared builds ask for** ([`LaborAllocation::builders_wanted`]: each build's
     /// published cap, read from the last staffing before the turn's staffing clears the crews). They
     /// come off the chief's head budget beside the dig rows, so he lists no more sources than the
     /// hands left once the builders are dealt.
     pub build_heads: u32,
+    /// **The crafters the bench's gear for the chief's source rows takes**: what each item costs to
+    /// make and what the bench already claims for it. Each listed source costs its harvesters plus
+    /// the crafters of the gear its harvesters lack.
+    pub gear: &'a GearCrafters,
     /// The band's readings the two orders are judged on.
     pub readings: OrderReadings,
     /// How food keeps: the table a pack's transit rot is struck against.
@@ -260,6 +266,120 @@ pub fn source_tile(
     }
 }
 
+/// **THE CRAFTERS THE GEAR FOR THE CHIEF'S SOURCE ROWS TAKES** - per equipment item, the crafters one
+/// unit costs (`crafters_per_item` of the first recipe the band can work that makes it; no entry: the
+/// band cannot make it, so nobody is counted) and the crafters the bench's orders for it claim (per order
+/// the larger of `crew_dealt` and `crew_kit_wanted`, the figure [`crate::components::BandBench::claimed_total`]
+/// sums), which the listing hands back to the pool and charges per listed source instead.
+#[derive(Debug, Clone, Default)]
+pub struct GearCrafters {
+    /// Crafters per unit of the item.
+    pub per_item: std::collections::BTreeMap<String, u32>,
+    /// Crafters the bench's orders making the item claim.
+    pub claimed: std::collections::BTreeMap<String, u32>,
+}
+
+impl GearCrafters {
+    /// Struck from the recipe book (what the band knows how to make) and the bench's orders.
+    pub fn of(
+        recipes: &crate::recipes_config::RecipesConfig,
+        knows_craft: &dyn Fn(&str) -> bool,
+        bench: Option<&crate::components::BandBench>,
+    ) -> Self {
+        let mut gear = Self::default();
+        for (_, recipe) in recipes.recipes() {
+            let Some(item) = recipe.output_equipment_id() else {
+                continue;
+            };
+            if crate::crafting::first_unknown_craft(recipe, knows_craft).is_some() {
+                continue;
+            }
+            gear.per_item
+                .entry(item.to_string())
+                .or_insert(recipe.crafters_per_item);
+        }
+        for order in bench.map_or(&[][..], |bench| bench.orders.as_slice()) {
+            let Some(item) = recipes
+                .recipe(&order.recipe_id)
+                .and_then(|recipe| recipe.output_equipment_id())
+            else {
+                continue;
+            };
+            *gear.claimed.entry(item.to_string()).or_insert(0) +=
+                order.crew_dealt.max(order.crew_kit_wanted);
+        }
+        gear
+    }
+
+    /// The claim of the orders making any of `items`: what the listing prices itself instead of netting
+    /// it off the pool.
+    fn claimed_for(&self, items: &std::collections::BTreeSet<&str>) -> u32 {
+        self.claimed
+            .iter()
+            .filter(|(item, _)| items.contains(item.as_str()))
+            .map(|(_, crew)| *crew)
+            .sum()
+    }
+}
+
+/// **THE LISTING'S RUNNING GEAR BILL**: the shelf each item has left to arm listed sources. The crafters
+/// a listed source adds are its own unarmed units' (the order the bench holds for the item is sized to
+/// last turn's roster and is not charged again: its claim comes back to the pool in the listing).
+struct GearBill<'a> {
+    gear: &'a GearCrafters,
+    shelf: std::collections::BTreeMap<String, u32>,
+}
+
+impl<'a> GearBill<'a> {
+    fn new(gear: &'a GearCrafters) -> Self {
+        Self {
+            gear,
+            shelf: std::collections::BTreeMap::new(),
+        }
+    }
+
+    /// The crafters listing `candidate` at `heads` hands adds: the units the shelf cannot arm (the
+    /// shelf consumed in listing order) times the crafters one unit costs. An item nobody can make
+    /// counts none.
+    ///
+    /// Also returns **the heads the deal will really seat** for `units` of the product: the heads the
+    /// shelf can arm take the kitted rate (`heads`, struck at the best kit), and the rest of the take
+    /// is worked bare at the bare rate - more hands than the kitted figure, which is what the deal's
+    /// hold crew asks of the pool. A source nobody can work bare takes the heads the shelf arms.
+    fn add(
+        &mut self,
+        site: &DigSiteInputs<'_>,
+        candidate: &Candidate,
+        heads: u32,
+        units: f32,
+    ) -> (u32, u32) {
+        let equipment = site.sources.equipment;
+        let mut added = 0;
+        let mut armable = u32::MAX;
+        for (item, people) in &candidate.gear {
+            let wanted = heads.div_ceil((*people).max(1));
+            let left = self
+                .shelf
+                .entry(item.to_string())
+                .or_insert_with(|| site.band_kit.live_units(item, equipment));
+            armable = armable.min(left.saturating_mul((*people).max(1)));
+            let armed = wanted.min(*left);
+            *left -= armed;
+            let per_item = self.gear.per_item.get(&**item).copied().unwrap_or(0);
+            added += per_item.saturating_mul(wanted - armed);
+        }
+        let seated = if heads <= armable {
+            heads
+        } else if candidate.bare_units_per_hand > NOTHING {
+            let covered = armable as f32 * candidate.units_per_hand;
+            armable + ((units - covered).max(NOTHING) / candidate.bare_units_per_hand).ceil() as u32
+        } else {
+            armable.max(MIN_HEADS_PER_SOURCE)
+        };
+        (added, seated.max(heads.min(MIN_HEADS_PER_SOURCE)))
+    }
+}
+
 /// One forage patch or herd the chief could work.
 struct Candidate {
     target: LaborTarget,
@@ -283,6 +403,10 @@ struct Candidate {
     /// A forageable patch with a build underway on it (Sow, Cultivate, Farm): the chief fills its
     /// full builder crew AND its full harvest crew before any other site is listed.
     build_site: bool,
+    /// The gear the source's crew wants: each item of the job's default kit with the people one unit arms.
+    gear: Vec<(std::sync::Arc<str>, u32)>,
+    /// The product's units one BARE hand brings in a turn at the floor (`0`: a bare hand takes nothing here).
+    bare_units_per_hand: f32,
 }
 
 /// Retire the chief's row on `key` that a nearer band took the source from, unless its cargo is walking
@@ -496,6 +620,16 @@ fn candidate_of_site(
     if net_units_per_hand <= NOTHING {
         return None;
     }
+    let gear = crate::staffing::source_gear_wants(sources, &target);
+    let bare_units_per_hand = probe_source(
+        sources,
+        &crate::components::BandEquipment::default(),
+        &target,
+        crew,
+        refill,
+    )
+    .filter(|bare| bare.viable)
+    .map_or(NOTHING, |bare| bare.per_hand * rate);
     Some(Candidate {
         key: source_key(&target)?,
         net_units_per_hand,
@@ -510,6 +644,8 @@ fn candidate_of_site(
         cap_units: (probe.cap * rate).min(units_per_hand * crew),
         rate,
         build_site: false,
+        gear,
+        bare_units_per_hand,
     })
 }
 
@@ -539,8 +675,7 @@ pub fn manage_food_orders(
     has_leader: bool,
     rivals: &crate::source_holders::OtherBands,
 ) {
-    let pool = inputs.pool.saturating_sub(inputs.bench_hands);
-    allocation.order_pool = pool;
+    allocation.order_pool = inputs.pool.saturating_sub(inputs.bench_hands);
     if !has_leader {
         return;
     }
@@ -614,6 +749,20 @@ pub fn manage_food_orders(
         let improved = row_is_improvement(sources, &candidate.target);
         !rivals.blocks_candidate(&candidate.key, candidate.tile, mine_listed, improved)
     });
+
+    // **The gear orders for his own source rows are priced in the listing, not netted off the pool**:
+    // the bench's claim for the items his candidates' crews want comes back to the pool, and each
+    // listed source then pays the crafters of the gear its harvesters lack. Build-tool orders and every
+    // other order keep their claim off the pool.
+    let gear_items: std::collections::BTreeSet<&str> = candidates
+        .iter()
+        .flat_map(|candidate| candidate.gear.iter().map(|(item, _)| &**item))
+        .collect();
+    let row_gear_claim = inputs.gear.claimed_for(&gear_items).min(inputs.bench_hands);
+    let pool = inputs
+        .pool
+        .saturating_sub(inputs.bench_hands - row_gear_claim);
+    allocation.order_pool = pool;
 
     // **A forageable site with a build underway is worked as one site**: builders and harvesters both.
     for candidate in candidates.iter_mut() {
@@ -701,6 +850,7 @@ pub fn manage_food_orders(
         .sum::<u32>()
         + inputs.build_heads;
     let mut hands_left = pool.saturating_sub(other_heads);
+    let mut gear_bill = GearBill::new(inputs.gear);
 
     for (kind, priority) in orders {
         let order = *allocation.order_for(kind).expect("a chief-owned order");
@@ -823,13 +973,19 @@ pub fn manage_food_orders(
             } else {
                 candidate.cap_units.min(want_left)
             };
-            let hold_units = units.min(draw_left);
+            // A build site holds its FULL harvest crew whatever the draw leaves: the draw budget caps what
+            // the other rows hold, never the crew the site's build waits on.
+            let hold_units = if candidate.build_site {
+                units
+            } else {
+                units.min(draw_left)
+            };
             let take = units / candidate.rate.max(f32::EPSILON);
             // Hands at the probe's per-hand rate (`take` above is biomass, not hands).
             let heads = ((units / candidate.units_per_hand.max(f32::EPSILON)).ceil() as u32)
                 .max(MIN_HEADS_PER_SOURCE);
             want_left = (want_left - units).max(NOTHING);
-            draw_left -= hold_units;
+            draw_left -= hold_units.min(draw_left);
             if candidate.build_site {
                 allocation
                     .keep_build_sites
@@ -839,7 +995,8 @@ pub fn manage_food_orders(
                 unlisted_heads += heads;
                 continue;
             }
-            hands_left = hands_left.saturating_sub(heads);
+            let (crafters, seated) = gear_bill.add(inputs.site, candidate, heads, units);
+            hands_left = hands_left.saturating_sub(seated.saturating_add(crafters));
             shares.push((
                 kind.to_string(),
                 KeepShare {

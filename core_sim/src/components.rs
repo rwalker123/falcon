@@ -8583,6 +8583,25 @@ impl LaborAllocation {
             .sum()
     }
 
+    /// **CAP EACH FORAGEABLE BUILD SITE'S WANTED HARVEST CREW AT WHAT THE DEAL CAN GIVE IT**: the
+    /// staffing's reach crew on the site's chief row (after the row's Max and its tile's room). The
+    /// food order asks for the land's full crew ([`Self::keep_build_sites`]); a tile that seats
+    /// fewer hands makes that ask unreachable, and the proposal gate and the hand count would wait
+    /// for a crew nobody can field. A site with no staffed row keeps its ask. Run by the staffing's
+    /// apply, so every reader sees the capped figure.
+    pub fn cap_keep_build_sites(&mut self) {
+        let rows = &self.assignments;
+        for (key, wanted) in self.keep_build_sites.iter_mut() {
+            let seats = rows
+                .iter()
+                .find(|row| crate::keep_on_hand::source_key(&row.target).as_deref() == Some(key))
+                .map(|row| row.staffing.reach_crew);
+            if let Some(seats) = seats {
+                *wanted = (*wanted).min(seats);
+            }
+        }
+    }
+
     /// **Drop every entry whose source this band no longer holds** — the per-turn sweep that makes
     /// *"an entry requires a holding"* an invariant rather than a rule five seams have to remember
     /// (§3.2). A row dies on a lapse, a drop, a `cancel_order`, a `normalize` eviction and the
