@@ -76,6 +76,11 @@ pub struct BandProposals {
     pub met_builds_ready: u32,
     /// The proposal on offer now (zero or one).
     pub current: Option<ChiefProposalState>,
+    /// **A build was approved since the last labor pass seated its crew**: the chief makes no new offer
+    /// until a turn's labor pass has dealt that build its builders, its site's harvest crew and its tool
+    /// crafters, so approvals within one turn cannot stack builds. Transient (cleared by the turn's pass).
+    #[serde(skip)]
+    pub unseated: bool,
 }
 
 /// Every band's proposal state (`SimState`, saved).
@@ -973,6 +978,8 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
             };
             let state = book.bands.entry(view.id).or_default();
             if advance {
+                // The labor pass ran ahead of this one: every build declared before it has been dealt.
+                state.unseated = false;
                 state.idle_turns = if idle > 0 { state.idle_turns + 1 } else { 0 };
                 let approved = std::mem::take(&mut state.approved);
                 for build in approved {
@@ -985,6 +992,9 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
             }
             state.deferred.retain(|_, until| *until > tick);
             state.current = None;
+            if state.unseated {
+                continue;
+            }
             // **Two triggers**: idle hands, or the food order reading Falling (the one judgement
             // leadership and the wire's order line use). When both hold the idle wording wins; a
             // Falling-only proposal offers only builds that add food.
@@ -1169,6 +1179,7 @@ pub fn commit_approval(
     };
     let credited = !matches!(candidate.target, LaborTarget::Extract { .. });
     world.resource_scope::<ChiefProposalBook, _>(|_, mut book| {
+        book.bands.entry(band).or_default().unseated = true;
         if credited {
             book.bands
                 .entry(band)

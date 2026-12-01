@@ -715,6 +715,12 @@ and works as it did.
   the player's; the proposal carries `KeepRaise { material, from, to }` with `from` the order's target
   (`starting_target` where there is none) and `to = from + ceil(pile)`. A material that cannot be gathered
   makes the build ineligible.
+- **A just-approved build is not complete until a labor pass has seated it.** `commit_approval` marks the band
+  (`BandProposals::unseated`, transient) and `refresh_proposals` offers nothing while it stands; the turn's pass
+  (`advance_chief_proposals`, which runs after the labor pass) clears it. The approval's own restaff deals the new
+  build builders from hands the turn's deal will spend elsewhere, so its crews are not read as the build being
+  full: approvals within one turn cannot stack builds (about one approval per band per turn), and no build sits at
+  no builders behind the fill gate.
 - **The chief waits until the builds underway are full.** Before any trigger offers anything,
   `refresh_proposals` asks `staffing::band_has_a_build_short_of_builders`: a declared build of the band's own
   (not a levy row's) whose last-staffed `BuildCrew` holds fewer builders than its cap, **or, on a forageable patch,

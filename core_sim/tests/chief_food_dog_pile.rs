@@ -25,11 +25,10 @@ const MAX_ROUNDS: u32 = 200;
 /// The first turn the properties are held to: the approvals' own turn and the turn after settle the
 /// walks, the claims and the first orders.
 const HELD_FROM_TURN: u32 = 3;
-/// **The band-turns allowed to leave a build under its cap beside a few row-gear crafters** (measured: 4 of
-/// 54 in the baskets-stripped town: Duskmere's third turn and Millstone's fourth to sixth, each a tail build
-/// behind the gate while the basket order holds 3-7 crafters and the food order no refill; HEAD: 10 of 29, with
-/// refill heads as well).
-const MAX_BUILD_UNDER_CAP_VIOLATIONS: usize = 4;
+/// **The band-turns allowed to leave a build under its cap beside a few row-gear crafters** (measured: 1 of
+/// 54, Millstone's sixth turn in the baskets-stripped town: its one build reads no builders beside 5 basket
+/// crafters and 1 refill head; one build at a time brought it down from 4, HEAD 10 of 29).
+const MAX_BUILD_UNDER_CAP_VIOLATIONS: usize = 1;
 /// The order kind the chief's food rows are listed under.
 const FOOD_ORDER: &str = "food";
 /// The gear the source rows are armed with: an order making one is row gear.
