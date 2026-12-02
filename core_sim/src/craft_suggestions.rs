@@ -687,9 +687,10 @@ fn winning_sources<'a>(
 
 /// **THE FOR-THE-TRIBE SPLIT OF ONE ITEM'S DEMAND** (derived every turn, never saved).
 ///
-/// `total` is the item's whole shortfall `S` ([`whole_shortfall`] over every source line); `tribe` is
-/// `T`, the same formula over the lines whose consumer is a levy row, clipped to `S`. The band's own
-/// demand is `B = S - T`. **The queue meets the band's own demand first, then the tribe's**: of `Q`
+/// `total` is the item's whole shortfall `S` ([`whole_shortfall`] over every source line). The band's
+/// own demand `B` is the same formula over the lines whose consumer is not a levy row, clipped to `S`,
+/// and the tribe's is `T = S - B`: missing units are fractional, so the band's own part is rounded up
+/// first and the rounding unit is the band's, never the tribe's. **The queue meets the band's own demand first, then the tribe's**: of `Q`
 /// units still to make, `clamp(Q - B, 0, T)` are covered tribe units.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TribeDemand {
@@ -703,15 +704,16 @@ const NO_TRIBE_UNITS: u32 = 0;
 impl TribeDemand {
     /// The split over one item's source lines.
     pub fn of(sources: &[SuggestionSourceLine]) -> Self {
-        let sum = |tribe_only: bool| -> f32 {
+        let sum = |is_tribe_line: Option<bool>| -> f32 {
             sources
                 .iter()
-                .filter(|line| line.for_tribe || !tribe_only)
+                .filter(|line| is_tribe_line.is_none_or(|tribe| line.for_tribe == tribe))
                 .map(|line| line.missing_units)
                 .sum()
         };
-        let total = whole_shortfall(sum(false));
-        let tribe = whole_shortfall(sum(true)).min(total);
+        let total = whole_shortfall(sum(None));
+        let own = whole_shortfall(sum(Some(false))).min(total);
+        let tribe = total - own;
         Self { total, tribe }
     }
 

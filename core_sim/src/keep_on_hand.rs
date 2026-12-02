@@ -519,8 +519,6 @@ fn rank_site(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> Option<
     })
 }
 
-/// **IS THE ROW PINNED** - its party is out, a walk carries its cargo home, or a build is declared on
-/// its site. A pinned row neither moves nor goes.
 /// Whether the working at `tile` holds a rung of its branch (an improvement), which stays with its
 /// band rather than going to the nearest one.
 pub fn working_is_improved(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> bool {
@@ -532,6 +530,8 @@ pub fn working_is_improved(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &s
         })
 }
 
+/// **IS THE ROW PINNED** - its party is out, a walk carries its cargo home, or a build is declared on
+/// its site. A pinned row neither moves nor goes.
 fn row_is_pinned(allocation: &LaborAllocation, target: &LaborTarget) -> bool {
     let LaborTarget::Extract { tile, material, .. } = target else {
         return false;

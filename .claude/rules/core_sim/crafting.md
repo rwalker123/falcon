@@ -1509,8 +1509,10 @@ time and is never saved.
   fed by the same `tribe_road_tiles`, so the staffing plan and the suggestions cannot drift. A pool (Roadwork), a site crew and the bench's own line are always the band's. It rides to
   `CraftSuggestionSource.forTribe`.
 - **The split** (`craft_suggestions::TribeDemand`) per item: `S` is the whole shortfall
-  (`whole_shortfall` of every line's missing units, the formula Make next's count uses), `T` the same over
-  the levy lines clipped to `S`, `B = S - T` the band's own. The queue meets the band's own demand first:
+  (`whole_shortfall` of every line's missing units, the formula Make next's count uses), `B` the same over
+  the band's own (non-levy) lines clipped to `S`, `T = S - B` the tribe's. Missing units are fractional, so
+  the band's part rounds up first and the rounding unit is the band's: a band 1.5 short beside a levy row
+  0.5 short is `S = 2`, `B = 2`, `T = 0`. The queue meets the band's own demand first:
   of `Q` units still to make (`queued_units`, parked included) `clamp(Q - B, 0, T)` tribe units are
   covered.
 - **`CraftSuggestion.forTribeCount`** = `min(count, T - covered)`.

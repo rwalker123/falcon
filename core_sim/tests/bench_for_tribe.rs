@@ -348,3 +348,62 @@ fn a_levy_take_rows_short_kit_is_marked_for_the_tribe() {
     assert_eq!(for_tribe, 0);
     assert!(sources.iter().all(|for_tribe| !for_tribe));
 }
+
+/// Overwrite the settled lines with FRACTIONAL shortfalls: the band's own keeping crew lacks `own` hoes
+/// and the levy row's build lacks `tribe` (missing units are fractional in the sim).
+fn set_fractional_shortfalls(app: &mut App, band: Entity, own: f32, tribe: f32) {
+    let mut allocation = app.world.get_mut::<LaborAllocation>(band).unwrap();
+    allocation.last_pool_toe.clear();
+    allocation.last_keeping_issued = vec![KeepingIssue {
+        source: BuildSource::Patch(UVec2::new(9, 9)),
+        item: HOES.to_string(),
+        units: 0.0,
+        required: own,
+    }];
+    allocation.last_build_toe = vec![BuildToeLine {
+        source: BuildSource::Patch(PATCH),
+        item: HOES.to_string(),
+        required: tribe,
+        filled: 0.0,
+    }];
+}
+
+/// **The band's own shortfall is met first, so the rounding unit is the band's.** The band is 1.5 short
+/// and the levy row 0.5: the item is short 2 whole units, and the band's own 1.5 already takes both
+/// (`ceil(1.5)`), leaving the tribe none - not one, as rounding the tribe's 0.5 up first would say.
+#[test]
+fn the_rounding_unit_of_a_shortfall_is_the_bands_not_the_tribes() {
+    let (mut app, band) = world(true, false);
+    set_fractional_shortfalls(&mut app, band, 1.5, 0.5);
+    let frame = read(&mut app, band, HOES);
+    let (count, for_tribe, mut sources) = frame.hoes.expect("hoes are suggested");
+    assert_eq!(count, 2, "liveness: two whole hoes are short");
+    assert_eq!(for_tribe, 0, "the band's own 1.5 rounds up to both units");
+    sources.sort();
+    assert_eq!(
+        sources,
+        vec![false, true],
+        "the levy line is still published"
+    );
+
+    // Two queued: the queue covers the band's own two, and none of them is the tribe's.
+    queue(&mut app, band, 2);
+    let frame = read(&mut app, band, HOES);
+    assert_eq!(frame.orders, vec![0], "no queued unit is for the tribe");
+}
+
+/// **Two slivers do not make a unit for the tribe**: the band 0.4 short and the levy row 0.4 short is
+/// one whole hoe, and it is the band's.
+#[test]
+fn two_slivers_make_one_unit_and_it_is_the_bands() {
+    let (mut app, band) = world(true, false);
+    set_fractional_shortfalls(&mut app, band, 0.4, 0.4);
+    let frame = read(&mut app, band, HOES);
+    let (count, for_tribe, _) = frame.hoes.expect("hoes are suggested");
+    assert_eq!(count, 1, "liveness: one whole hoe is short");
+    assert_eq!(for_tribe, 0, "the band's own sliver takes the unit");
+
+    queue(&mut app, band, 1);
+    let frame = read(&mut app, band, HOES);
+    assert_eq!(frame.orders, vec![0]);
+}

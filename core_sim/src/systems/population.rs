@@ -496,14 +496,6 @@ fn band_food_flow(labor: Option<&LaborAllocation>) -> Option<FoodFlow> {
     })
 }
 
-/// One turn of the demographic model for a single cohort (pure — no ECS): draw per-capita food
-/// from the local larder, then resolve scarcity/cold deaths, births, maturation, aging, and
-/// elder mortality. All bracket flows use the *opening* bracket values and are applied together,
-/// so a newborn does not mature the same turn. The total is clamped to the global cap.
-///
-/// `ceiling` is the breeding ceiling's fertility factor for the band's breeding population this
-/// turn ([`ceiling_factor`], resolved by [`simulate_population`]'s pre-pass); `1` leaves births
-/// exactly what the food model alone gives.
 /// **THE WORKING-AGE HANDS A BAND WILL HAVE WHEN NEXT TURN'S DEMOGRAPHICS HAVE RUN**: the sim's own
 /// [`advance_demographics`] run once over the band's brackets and larder as they stand (no food-flow reading: the neutral
 /// trend, and the ceiling factor at `1`, which only ever withholds births, never working hands), at the temperature of
@@ -536,6 +528,14 @@ pub fn expected_working_next_turn(
     crate::components::available_workers(outcome.state.working)
 }
 
+/// One turn of the demographic model for a single cohort (pure — no ECS): draw per-capita food
+/// from the local larder, then resolve scarcity/cold deaths, births, maturation, aging, and
+/// elder mortality. All bracket flows use the *opening* bracket values and are applied together,
+/// so a newborn does not mature the same turn. The total is clamped to the global cap.
+///
+/// `ceiling` is the breeding ceiling's fertility factor for the band's breeding population this
+/// turn ([`ceiling_factor`], resolved by [`simulate_population`]'s pre-pass); `1` leaves births
+/// exactly what the food model alone gives.
 fn advance_demographics(
     state: DemographicState,
     flow: Option<FoodFlow>,
