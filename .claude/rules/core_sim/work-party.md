@@ -188,7 +188,7 @@ Pinned by `server::tests::a_band_improvements_crew_is_the_keepers_the_sim_staffs
 a_build_lacking_gear_nobody_makes_counts_as_complete_with_bare_builders,
 a_basket_order_takes_no_hand_while_a_declared_build_is_under_cap}` and `tests/chief_builds_dog_pile.rs` |
 | 1c | a **chief's FOOD order** only (`LaborAllocation::keeps_food_up`: a forage or hunt row `order_rows` lists under `food` while the chief owns the kind): per priority group High to Low, round-robin nearest first, hands up to the row's hold crew under its Max, each **kitted** (arming the row's live kit items from the shelf exactly as `deal_kitted` does) while the shelf can arm one more and **bare** past it, only where a bare hand takes something (`deal_food_head`). After every group's pass 1b, before any row's pass 2 |
-| 2 | per priority group High to Low: the group's **builds'** kitted heads up to their cap, then its builds' **bare** heads up to their cap (through the fill gate, so a declared build is complete before the food order's refill), then the group's **bench orders'** kitted heads up to theirs; then a chief's FOOD order's rows (same `keeps_food_up` rows) get hands up to their **reach crew** (hold + refill), round-robin nearest first, each kitted while the shelf can arm one and bare past it, only where a bare hand takes something; then the group's **kitted** hands up to the row's **reach crew**. A High stone refill therefore goes before a Normal food refill, and a Normal food refill before a Normal stone refill; player rows, a released food row, fodder and the materials keep kitted-first |
+| 2 | per priority group High to Low: the group's **builds'** kitted heads up to their cap, then its builds' **bare** heads up to their cap (through the fill gate, so a build the player declared is complete before the food order's refill; a chief job's heads are owed to it, so for a job the order of the passes is no rule), then the group's **bench orders'** kitted heads up to theirs; then a chief's FOOD order's rows (same `keeps_food_up` rows) get hands up to their **reach crew** (hold + refill), round-robin nearest first, each kitted while the shelf can arm one and bare past it, only where a bare hand takes something; then the group's **kitted** hands up to the row's **reach crew**. A High stone refill therefore goes before a Normal food refill, and a Normal food refill before a Normal stone refill; player rows, a released food row, fodder and the materials keep kitted-first |
 | 3 | every build up to its cap (kitted units first, then bare hands, through the fill gate), then each group's bench orders likewise, and every row up to its **useful crew** (the room above the floor, clear-it-now; the crew past which the take stops rising): the kit's units still unspent first, then **bare** hands, only on a web where a bare hand takes something (never on a hunt that needs a weapon) |
 
 **Builds are filled one at a time.** The band's own builds (not a levy build, which the levy step deals)
@@ -201,8 +201,9 @@ deal) a build is dealt a head only when every build before it in that order is *
 refusing gate, a materials stall, a finished climb). Two Normal builds with hands for four staff 3 and 1 (rung
 cap 3), with hands for three 3 and 0; the build closest to done fills first whatever its row index; a High build
 fills before a Normal build starts; a build whose tile has no room left lets the next start. The settle trim
-(`trim_one_hand`) runs the order in reverse: at equal priority the build holding the fewest builders gives its
-hand first (the build filled last), then the later index. A build's published `buildersCap` is its rung cap cut
+(`trim_one_hand`) takes the hands no chief job holds first (`trim_one_free_hand`, by priority: at equal priority the
+build holding the fewest builders gives its hand first, then the later index) and only then a job's, the newest job
+first (`trim_one_job_hand`); the pause loop in `staff_rows_settled` then takes a build the trim left partly crewed whole. A build's published `buildersCap` is its rung cap cut
 by the room its tile has left after the passes. **A build is full only with its tool crafters too**
 (`Ledger::build_is_full` -> `tool_crafters_staffed`): beside its cap, every kit order it waits on (the kit
 step's `Ledger::awaiting`, set for the build in turn) holds the crafters the step sized it to, so the next
@@ -213,8 +214,44 @@ chief proposed. The dog-pile is whole in the published state: no later step hand
 (the posted-party step keeps nothing for builds; the settle trim spares the crew a build waits on and restates
 `tool_crafters_short` over what it leaves). Pinned over the town scenario by `tests/chief_builds_dog_pile.rs`.
 
-**The reason for the order is what each head protects.** Only keepers guard the ground the band
-already has; a hold crew is a food take, so a Normal row's hold crew does not beat a High build, and
+**The chief's jobs are dealt in the order he took them on, each in full or paused whole** (`staffing::admit_commitments`,
+`LaborAllocation::commit_order`, saved). A chief JOB is a build declared by approving one of his offers
+(`LaborAllocation::chief_builds`) or one of his listed food rows. A build's full crew is its builders at the rung cap, its
+site's harvest crew where the patch is forageable and the crafters of the gear those builders lack (the recipe book's
+`crafters_per_item` per item the shelf cannot arm, cumulative over the jobs ahead; an order for the item need not be queued);
+a food row's full crew is its hold crew (a far row's is the party its walk ties up, `StaffRowInput::party_hands`) and the
+crafters of the gear that crew lacks. The pool, less the scouts and every row's keepers, is dealt to the jobs oldest first;
+a job it cannot hold in full is paused whole (a build gets no builders, a food row no hold crew) and its hands stay in the
+pool, so when the pool shrinks the newest job pauses first and every older job stays full. The deal then reserves what the
+admitted jobs are owed (`Ledger::free_hands`): a head that is no committed job's own comes only out of the hands the jobs
+leave free, so refill heads, bench openers and pass 3 never take a hand a job holds, and leftover hands forage. A build the
+player declares is no job: it keeps the passes' partial staffing and is never held back by the reservation. Where a listing
+adds a food row the deal cannot hold in full beside every older job, `StaffedBand::unlisted` takes it off the list again.
+The keepers pass 1a deals (whole keepers and the head carrying a fraction no gatherer rides with, `staffing::keeper_heads`)
+are set aside from the pool ahead of the jobs, and a job's owed hold crew is the heads past them. A food row is taken on at
+the crew it was held at (`commit_crews`, a row held at nothing included), so the listing growing it later is work for
+the free hands. The crafters of row gear come after the builders a player's build still wants and no further: a chief job's
+builders, hold crew and gear crafters are held by `Ledger::free_hands`, not by a floor. A restaff after the labor pass in the
+same turn (a freed hand, an order the auto-craft queued: `Restaff::MidTurn`) is not made when it would take builders off a chief
+build the labor pass held in full; the next labor pass is the authority. A build or row the player stamped keeps no place in
+the order.
+**The offer judges the labor pass by the hands the band expects then**: the gate's second deal (the turn's labor pass) is dealt
+`systems::expected_working_next_turn` hands, the sim's own `advance_demographics` run once over the band's brackets, larder
+and tile temperature under the world's population cap (deaths, people coming of age and people ageing out all land in it;
+the first deal, the approval's own restaff, stays on the hands the band has now). A build the chief offers therefore stays fully
+crewed through the coming turn, and a build the turn pauses is one the actual loss took beyond that forecast. A chief build's
+tiles, builders and tool crafters are held against the same pool. The offer is made only if the deal holds it: `staffing::chief_builds_held_in_full` runs the approval's own restaff and the
+turn's labor pass after it (the managing passes, then `staff_rows_settled`, the first's bench carried into the second) over the
+allocation with the offered build stamped as the newest job, and refuses unless neither pauses a chief build or leaves one short
+of builders, harvest crew or tool crafters. A build that reads no builders while it can progress counts as short.
+Pinned by `staffing::tests::{a_chief_build_is_never_partly_staffed, when_deaths_shrink_the_pool_the_newest_job_pauses_whole,
+leftover_hands_forage_rather_than_partly_staff_a_build}`, `tests/chief_builds_crewed.rs` (every chief build crewed after the approvals, and
+`with_a_steady_pool_no_chief_build_loses_its_crew_turn_on_turn`), `tests/chief_food_dog_pile.rs` (a build under cap beside refill and the
+starved band-turns are both 0) and the server test `a_chief_offers_nothing_while_a_build_is_short_of_builders` (a band about to starve is
+offered no build).
+
+**The reason for the order is what each head protects**, for the hands no chief job holds and for a build the player
+declares. Only keepers guard the ground the band already has; a hold crew is a food take, so a Normal row's hold crew does not beat a High build, and
 a Low build still gets its builder before the Low hold crews but after the High and Normal ones.
 Pinned by `staffing::tests::{a_high_build_gets_its_builder_before_a_normal_rows_hold_crew,
 a_build_ranks_by_its_groups_priority_against_hold_crews}`.
@@ -633,9 +670,8 @@ labor pass and by every command restaff), `staffing::probe_source`, `staffing::a
   (`StaffRowInput::food_keep_up`) therefore get their hold crew right after pass 1b and
   before pass 2, each head kitted where the shelf can arm one (the baskets of a gathering row, the sled of a hauling one) and bare past it, so a shelf of baskets is armed by the chief's food rows before a stone or wood refill takes the same item; fodder, the materials, player-crewed rows (including a released food row or a Player-owned
   food order) and leaderless bands are unchanged. Kitted and bare hold heads alike are ordinary heads, so
-  `order_crew` counts them in `holdHeads`. The settle trim (`trim_one_hand`) takes a protected row last
-  among rows: a food-order row whose crew is down to its `hold_crew` goes after every unprotected
-  row of any priority (against builds the ordinary priority comparison still applies). Pinned by
+  `order_crew` counts them in `holdHeads`. The settle trim takes a listed food row's hold crew only as a
+  job's hands, after every free hand, newest job first (see "The chief's jobs are dealt in the order he took them on"). Pinned by
   `staffing::tests::{a_chiefs_food_hold_is_dealt_bare_before_another_orders_kitted_refill,
   without_the_food_order_the_kitted_refill_still_goes_first,
   a_food_hold_never_deals_bare_where_a_bare_hand_takes_nothing}` and

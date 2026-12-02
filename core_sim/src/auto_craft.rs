@@ -23,6 +23,7 @@
 
 use bevy::prelude::*;
 
+use crate::staffing::Restaff;
 use crate::{
     components::{BandBench, BandEquipment, Expedition, LaborAllocation, PopulationCohort},
     craft_suggestions::{
@@ -543,6 +544,11 @@ fn band_wear(world: &World, band: Entity, equipment: &EquipmentConfig) -> BandEq
 /// Called by the turn system ([`advance_auto_craft`]) and at the end of every command that can
 /// leave the bench with nothing workable or switch auto on.
 pub fn auto_craft_fill(world: &mut World, band: Entity) -> bool {
+    auto_craft_fill_in(world, band, Restaff::Command)
+}
+
+/// [`auto_craft_fill`], restaffing the way `during` says: a turn system restaffs mid-turn, a command as a command.
+fn auto_craft_fill_in(world: &mut World, band: Entity, during: Restaff) -> bool {
     let Some(original) = world.get::<BandBench>(band) else {
         return false;
     };
@@ -595,7 +601,10 @@ pub fn auto_craft_fill(world: &mut World, band: Entity) -> bool {
     // **A new order takes the idle hands THIS turn**: the band is restaffed so the snapshot (and the
     // turn's craft pass) show the new crew at once.
     if queued {
-        crate::staffing::restaff_band(world, band);
+        match during {
+            Restaff::Command => crate::staffing::restaff_band(world, band),
+            Restaff::MidTurn => crate::staffing::restaff_band_mid_turn(world, band),
+        }
     }
     queued
 }
@@ -690,6 +699,6 @@ fn fill_every_empty_auto_bench(world: &mut World) {
         .map(|(entity, _)| entity)
         .collect();
     for band in bands {
-        auto_craft_fill(world, band);
+        auto_craft_fill_in(world, band, Restaff::MidTurn);
     }
 }

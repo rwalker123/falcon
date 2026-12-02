@@ -120,6 +120,9 @@ struct BandTurn {
     build_items: BTreeSet<String>,
     hoes_owned: u32,
     kitted_builders: u32,
+    /// The builders the builds the player declared (the fixture queues one per band) could take: the crafters of their
+    /// gear are dealt out of the hands the chief's jobs leave free, never held for them.
+    player_builders_wanted: u32,
 }
 
 impl BandTurn {
@@ -192,9 +195,16 @@ fn run_town(strip_hoes: bool, working: Option<f32>) -> Run {
                 .iter()
                 .find(|c| c.band_id == id.0)
                 .expect("published");
+            // A build the player declared (the fixture queues one per band) keeps the partial staffing it always had: the
+            // dog-pile is the chief's, so only the builds he took on by an approval are read.
             let builds = allocation
                 .build_crews
                 .iter()
+                .filter(|(source, _)| {
+                    allocation
+                        .chief_builds
+                        .contains(&core_sim::staffing::commit_key_of_build(source))
+                })
                 .map(|(source, crew)| {
                     let blocked = match source {
                         core_sim::BuildSource::Patch(tile) => frame
@@ -231,7 +241,18 @@ fn run_town(strip_hoes: bool, working: Option<f32>) -> Run {
                 .filter(|line| line.filled + 0.001 < line.required)
                 .map(|line| line.item.clone())
                 .collect();
+            let player_builders_wanted = allocation
+                .build_crews
+                .iter()
+                .filter(|(source, _)| {
+                    !allocation
+                        .chief_builds
+                        .contains(&core_sim::staffing::commit_key_of_build(source))
+                })
+                .map(|(_, crew)| crew.cap)
+                .sum();
             row.push(BandTurn {
+                player_builders_wanted,
                 name: published.name.clone(),
                 approved: approved[at],
                 builds,
@@ -329,10 +350,11 @@ fn the_offers_stop_before_the_bench_tool_crews_are_spoken_for() {
                 if wanted > 0 && state.build_items.contains(HOES) {
                     sized += 1;
                     assert!(
-                        crew >= wanted,
-                        "{name}: turn {} {}: the hoe order holds {crew} of the {wanted} it was sized to",
+                        crew + state.player_builders_wanted >= wanted,
+                        "{name}: turn {} {}: the hoe order holds {crew} of the {wanted} it was sized to (less the {} crafters a player's build may take)",
                         index + 1,
-                        state.name
+                        state.name,
+                        state.player_builders_wanted
                     );
                 }
             }

@@ -21,14 +21,11 @@ const PLAYER: FactionId = FactionId(0);
 /// The turns the town is run for.
 const TURNS: u32 = 10;
 /// The most approval rounds tried before a turn; every band runs out of offers or hands long before.
-const MAX_ROUNDS: u32 = 200;
+/// How many times the scripted brain sends `approve_proposal` for one band before it readies.
+const APPROVALS_PER_BAND_PER_TURN: u32 = 30;
 /// The first turn the properties are held to: the approvals' own turn and the turn after settle the
 /// walks, the claims and the first orders.
 const HELD_FROM_TURN: u32 = 3;
-/// **The band-turns allowed to leave a build under its cap beside refill heads or row-gear crafters** (measured:
-/// 8 of 54, all in the baskets-stripped town, with every offer approved as the hands allow; the target is 0 and
-/// the offer check's under-count of a same-turn build is why it is not).
-const MAX_BUILD_UNDER_CAP_VIOLATIONS: usize = 5;
 /// The order kind the chief's food rows are listed under.
 const FOOD_ORDER: &str = "food";
 /// The gear the source rows are armed with: an order making one is row gear.
@@ -130,6 +127,9 @@ struct BandTurn {
     refill_heads: u32,
     /// The crafters a row-gear order holds past its opener.
     row_gear_crafters: u32,
+    /// The published frame's two counts: builds holding fewer builders than their cap, and builds holding none.
+    short_all: u32,
+    unstarted: u32,
     /// Builds declared, builders on them, kitted builders, and the walkers.
     builds: u32,
     builders: u32,
@@ -147,10 +147,29 @@ struct BandTurn {
     tool_wait: bool,
     /// The food-first guard pulled builders off some build (the band would have gone hungry).
     fed_first: bool,
+    /// The hands the band could deal (working-age people less the walkers) when the approvals were made, and after the turn.
+    pool_at_approval: u32,
+    pool_at_turn: u32,
 }
 
 struct Run {
     turns: Vec<Vec<BandTurn>>,
+}
+
+/// The hands the band can deal a job: its working-age people less the hands walking home from a party the turn cut loose.
+fn dealable_hands(app: &mut bevy::prelude::App, band: BandId) -> u32 {
+    let entity = band_entity(app, band);
+    let working = core_sim::available_workers(
+        app.world
+            .get::<core_sim::PopulationCohort>(entity)
+            .unwrap()
+            .working,
+    );
+    let walking = app
+        .world
+        .get::<LaborAllocation>(entity)
+        .map_or(0, LaborAllocation::walking_home);
+    working.saturating_sub(walking)
 }
 
 fn run_town(strip_baskets: bool) -> Run {
@@ -168,26 +187,27 @@ fn run_town(strip_baskets: bool) -> Run {
     let mut run = Run { turns: Vec::new() };
     core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
     for _ in 1..=TURNS {
-        let ids: Vec<BandId> = frame_of(&mut app)
+        let mut ids: Vec<BandId> = frame_of(&mut app)
             .populations
             .iter()
             .filter(|c| c.faction == PLAYER.0 && !c.is_expedition)
             .map(|c| BandId(c.band_id))
             .collect();
+        ids.sort();
         let mut approved = vec![0u32; ids.len()];
-        for _ in 0..MAX_ROUNDS {
-            let mut any = false;
-            for (at, id) in ids.iter().enumerate() {
+        // The live replay's pattern: the scripted brain sends `approve_proposal` `APPROVALS_PER_BAND_PER_TURN`
+        // times for each band in turn (a refused one changes nothing), then readies.
+        for (at, id) in ids.iter().enumerate() {
+            for _ in 0..APPROVALS_PER_BAND_PER_TURN {
                 if approve(&mut app, *id) {
                     approved[at] += 1;
-                    any = true;
                 }
             }
-            if !any {
-                break;
-            }
         }
+        let pools_at_approval: Vec<u32> =
+            ids.iter().map(|id| dealable_hands(&mut app, *id)).collect();
         run_turn(&mut app);
+        let pools_at_turn: Vec<u32> = ids.iter().map(|id| dealable_hands(&mut app, *id)).collect();
         let frame = frame_of(&mut app);
         let recipes = app.world.resource::<RecipesConfigHandle>().get();
         let equipment = app.world.resource::<EquipmentConfigHandle>().get();
@@ -246,9 +266,15 @@ fn run_town(strip_baskets: bool) -> Run {
                         == Some(BASKETS)
                 })
                 .collect();
+            // The dog-pile is the chief's: a build the player declared keeps the partial staffing it always had.
             let short_builds: Vec<(u32, u32)> = allocation
                 .build_crews
                 .iter()
+                .filter(|(source, _)| {
+                    allocation
+                        .chief_builds
+                        .contains(&core_sim::staffing::commit_key_of_build(source))
+                })
                 .filter(|(source, crew)| {
                     let blocked = match source {
                         core_sim::BuildSource::Patch(tile) => frame
@@ -296,6 +322,8 @@ fn run_town(strip_baskets: bool) -> Run {
             let book = app.world.resource::<ChiefProposalBook>();
             let proposals = book.bands.get(id);
             row.push(BandTurn {
+                pool_at_approval: pools_at_approval[at],
+                pool_at_turn: pools_at_turn[at],
                 name: published.name.clone(),
                 approved: approved[at],
                 idle: published.idle_workers,
@@ -331,6 +359,16 @@ fn run_town(strip_baskets: bool) -> Run {
                     .build_crews
                     .iter()
                     .any(|(_, crew)| crew.fed_first),
+                short_all: allocation
+                    .build_crews
+                    .iter()
+                    .filter(|(_, c)| c.total() < c.cap)
+                    .count() as u32,
+                unstarted: allocation
+                    .build_crews
+                    .iter()
+                    .filter(|(_, c)| c.total() == 0)
+                    .count() as u32,
                 builds: allocation.build_crews.len() as u32,
                 builders: allocation.build_crews.iter().map(|(_, c)| c.total()).sum(),
                 kitted_builders: allocation.build_crews.iter().map(|(_, c)| c.kitted).sum(),
@@ -390,14 +428,18 @@ fn report(run: &Run) {
                 state.spoken_for
             );
             eprintln!(
-                "BUILD turn {:>2} {:<10} approved {:>2} builds {:>2} builders {:>3} kitted {:>3} hoe_crew {:>3}/{:>3} hoes {:>3} walkers {:>3}",
+                "BUILD turn {:>2} {:<10} approved {:>2} builds {:>2} short {:>2} unstarted {:>2} builders {:>3} kitted {:>3} idle {:>3} hoe_crew {:>3}/{:>3} (kit wanted {:>3}) hoes {:>3} walkers {:>3}",
                 index + 1,
                 state.name,
                 state.approved,
                 state.builds,
+                state.short_all,
+                state.unstarted,
                 state.builders,
                 state.kitted_builders,
+                state.idle,
                 state.hoe_crew,
+                state.hoe_cap,
                 state.hoe_wanted,
                 state.hoes_owned,
                 state.walkers
@@ -540,9 +582,10 @@ fn the_basket_order_is_sized_to_the_patches_listed_and_baskets_get_made() {
     assert!(made, "**LIVENESS**: baskets were made");
 }
 
-/// **BUILDS COME FIRST**: no band's declared build that can progress holds fewer builders than its cap
-/// while the band's food order holds refill heads (past the protected hold crews) or a row-gear order holds
-/// crafters (the food hold crew and the food-first guard, which sets `fed_first`, go ahead of builds).
+/// **A CHIEF JOB IS DEALT BEFORE THE FREE HANDS**: no band's chief build that can progress holds fewer builders than its
+/// cap while the band's food order holds refill heads (past the hold crews) or a row-gear order holds crafters: refill
+/// and row gear take only the hands the jobs leave free (the food-first guard, which sets `fed_first`, is the one
+/// exception). The bound is 0.
 #[test]
 fn a_build_under_cap_never_sits_beside_food_refill_or_row_gear_crafters() {
     let mut measured = 0;
@@ -576,7 +619,7 @@ fn a_build_under_cap_never_sits_beside_food_refill_or_row_gear_crafters() {
     eprintln!("short builds measured {measured}");
     assert!(measured > 0, "**LIVENESS**: some build sat under its cap");
     assert!(
-        violations.len() <= MAX_BUILD_UNDER_CAP_VIOLATIONS,
+        violations.is_empty(),
         "{} band-turns: {violations:#?}",
         violations.len()
     );
@@ -626,8 +669,8 @@ fn the_hoe_order_holds_the_crafters_for_every_build_that_holds_builders() {
 }
 
 /// The walkers per band-turn the town may hold once the bands have settled (from [`WALKERS_SETTLED_TURN`]):
-/// measured 15 at the worst; the tree before the listing change peaked at 27-30 (Rushford, live replay).
-const MAX_WALKERS_WHEN_SETTLED: u32 = 30;
+/// measured 11 at the worst; the tree before the listing change peaked at 27-30 (Rushford, live replay).
+const MAX_WALKERS_WHEN_SETTLED: u32 = 11;
 /// The first turn walkers are held to the bound.
 const WALKERS_SETTLED_TURN: usize = 6;
 
@@ -696,4 +739,42 @@ fn a_hoe_order_is_never_under_its_sized_crew_while_its_builds_hold_builders() {
         "**LIVENESS**: some band held a hoe order beside hoe builders"
     );
     assert!(under.is_empty(), "{} band-turns: {under:#?}", under.len());
+}
+
+/// **WHAT THE PUBLISHED STATE CANNOT SAY**: a build short of builders with no idle hand reads the same whether it
+/// waits legitimately behind the fill gate (the build before it lacks its tool crafters: `tool_crafters_short`) or the
+/// deal starved it. This test separates the two with the sim's own `tool_crafters_short` flag and counts only the
+/// starved ones. A chief build is paused whole only when the band's dealable hands shrank, and a lost hand pauses at most
+/// one build, so the starved band-turns are 0.
+#[test]
+fn a_build_that_can_progress_is_not_short_of_builders_while_no_gate_holds_it() {
+    let mut starved = Vec::new();
+    for (name, run) in runs() {
+        for (index, turn) in run
+            .turns
+            .iter()
+            .enumerate()
+            .skip(HELD_FROM_TURN as usize - 1)
+        {
+            for state in turn {
+                // A job pauses whole only when the hands the band could deal shrank past what it expected, and one
+                // lost hand pauses at most one build.
+                let lost = state.pool_at_approval.saturating_sub(state.pool_at_turn) as usize;
+                if state.idle == 0 && state.short_builds.len() > lost && !state.tool_wait {
+                    starved.push(format!(
+                        "{name}: turn {} {}: builds (builders, cap) {:?}",
+                        index + 1,
+                        state.name,
+                        state.short_builds
+                    ));
+                }
+            }
+        }
+    }
+    eprintln!("STARVED {}", starved.len());
+    assert!(
+        starved.is_empty(),
+        "{} band-turns: {starved:#?}",
+        starved.len()
+    );
 }

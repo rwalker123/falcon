@@ -282,6 +282,28 @@ pub struct StaffRowInput<'a> {
     /// **A ROW THE CHIEF'S FOOD ORDER KEEPS UP**: its hold crew is dealt bare hands (where a bare
     /// hand takes something) in pass 1c, ahead of every row's kitted reach heads.
     pub food_keep_up: bool,
+    /// **THE JOB'S PLACE IN THE COMMITMENT ORDER** (`LaborAllocation::commit_order`): set on a declared build of the
+    /// band's own and on a chief-listed food row, `None` on every other row. Lower is older.
+    pub commit_rank: Option<u32>,
+    /// **THE JOB THE POOL COULD NOT HOLD IN FULL** ([`admit_commitments`]): a paused food row is dealt its keepers
+    /// and no hold crew, and takes only what is left once every job ahead of it is full (its reach and useful
+    /// heads, bare where no kit is spare); a paused build is dealt nobody.
+    pub paused: bool,
+    /// **THE HEADS THE POOL HOLDS FOR THIS JOB** ([`admit_commitments`]): a committed build's builders at its cap, a
+    /// committed food row's hold crew past its keepers. The deal keeps them out of reach of every head that is not a
+    /// committed job's own, so a job admitted in full is dealt in full whatever order the passes run in.
+    pub owed: u32,
+    /// **THE HANDS A POSTED PARTY OF THIS ROW HOLDS** (`LaborAssignment::party`): a far row's full crew is the party its
+    /// walk ties up, so a committed food row is held for at least this many, keepers included.
+    pub party_hands: u32,
+    /// **THE CREW A COMMITTED FOOD ROW WAS TAKEN ON AT** (`LaborAllocation::commit_crews`; `None` for a job not yet
+    /// held): admission holds the row for no more than this.
+    pub committed_heads: Option<u32>,
+    /// **THE TOOL CRAFTERS THE POOL HOLDS FOR THIS JOB**: the crafters of the gear its crew lacks beyond the shelf.
+    pub crafters_owed: u32,
+    /// **THIS BENCH ORDER MAKES GEAR A COMMITTED JOB LACKS**: its crafters are dealt against the crafters held for
+    /// the jobs ([`Self::crafters_owed`]) before they take free hands.
+    pub serves_owed: bool,
     /// **THE ROW'S TAKE HANDS ARRIVE AS A WHOLE CREW** (a hunt: haul, reach and fight terms are each
     /// ceiled by [`crate::fauna::hunt_crew_for_take`]). Such a crew's last head has slack by
     /// construction, so the fraction of a hand of keeping rides in it exactly as it rides in a
@@ -378,6 +400,14 @@ fn whole_keepers(row: &StaffRowInput<'_>) -> u32 {
     row.keep_hands.max(NO_HANDS).floor() as u32
 }
 
+/// **THE KEEPER HEADS PASS 1A DEALS A ROW**: its whole keepers, and the head carrying the keeping's fraction when that
+/// fraction has no gatherer to ride with. Keepers are never held back by the reservation, so the admission sets them
+/// aside ahead of the jobs, and a job's owed crew is the heads past them.
+fn keeper_heads(row: &StaffRowInput<'_>) -> u32 {
+    let own_fraction_head = keeps_a_fraction(row) && !remainder_rides_with_a_gatherer(row);
+    whole_keepers(row) + u32::from(own_fraction_head)
+}
+
 /// Whether the keeping leaves a fraction of a hand over, which rides inside a gatherer's head.
 fn keeps_a_fraction(row: &StaffRowInput<'_>) -> bool {
     row.keep_hands > whole_keepers(row) as f32
@@ -454,6 +484,199 @@ fn reach_take(row: &StaffRowInput<'_>) -> f32 {
         ReachTarget::Take(target) => target,
         ReachTarget::Nothing | ReachTarget::Heads(_) => NO_TAKE_WANTED,
     }
+}
+
+/// **THE HOLD HEADS THE COMMITTED PASSES DEAL**: [`hold_heads`], nothing for a job the pool could not hold in
+/// full ([`admit_commitments`]), whose reach and useful heads are the end-of-order work the leftover hands do.
+fn committed_hold_heads(row: &StaffRowInput<'_>, armed: u32) -> u32 {
+    if row.paused {
+        NOBODY
+    } else {
+        hold_heads(row, armed)
+    }
+}
+
+/// **THE COMMITMENT DEAL**: the band's jobs - its declared builds and the chief's listed food rows - are taken in
+/// the order they were taken on (`StaffRowInput::commit_rank`, oldest first), each to its FULL crew or not at all:
+///
+/// * a food row's hold crew (a far row's is the party its walk ties up) plus the crafters of the gear that crew lacks
+///   once the shelf has armed what it can;
+/// * a build's builders at its cap, its site's harvest crew (the food row on its tile, which must itself be held in
+///   full) and the crafters of the gear its builders lack.
+///
+/// The budget is the pool less the scouts and every row's keepers (pass 0 and 1a, ahead of the jobs). A job the budget
+/// cannot cover is PAUSED whole: a build gets no builders (its Max drops to nobody), a food row no hold crew, and its
+/// hands stay in the pool for the jobs behind it and for the end-of-order work. So a build is never partly staffed, and
+/// when the pool shrinks it is the newest job that stops, whole, while every older job stays full.
+#[allow(clippy::too_many_arguments)] // the deal's own inputs plus the offer's probe
+fn admit_commitments(
+    rows: &mut [StaffRowInput<'_>],
+    pool: u32,
+    scouts: &ScoutPlan,
+    shelf: &BTreeMap<Arc<str>, u32>,
+    tile_room: &BTreeMap<TileKey, u32>,
+    gear_per_item: &BTreeMap<Arc<str>, u32>,
+    probe: Option<Probe>,
+    paused_out: &mut Vec<usize>,
+) -> bool {
+    let mut jobs: Vec<usize> = (0..rows.len())
+        .filter(|&i| rows[i].commit_rank.is_some())
+        .collect();
+    if jobs.is_empty() && probe.is_none() {
+        return true;
+    }
+    // A food row on a build's site is part of that build (its harvest crew): it is dealt no later than the build, so the
+    // build never waits on a row listed after it.
+    let effective_rank: Vec<(Option<u32>, bool)> = (0..rows.len())
+        .map(|i| {
+            let row = &rows[i];
+            let own = row.commit_rank;
+            if row.is_build || own.is_none() {
+                return (own, row.is_build);
+            }
+            let build_rank = rows
+                .iter()
+                .filter(|other| other.is_build && other.commit_rank.is_some())
+                .filter(|other| other.tile.is_some() && other.tile == row.tile)
+                .filter_map(|other| other.commit_rank)
+                .min();
+            (
+                build_rank.map_or(own, |build| Some(own.map_or(build, |rank| rank.min(build)))),
+                false,
+            )
+        })
+        .collect();
+    jobs.sort_by_key(|&i| (effective_rank[i], i));
+    let mut shelf_left = shelf.clone();
+    let mut budget = pool;
+    let _ = deal_scouts(scouts, &mut budget, None, &mut shelf_left);
+    for row in rows.iter() {
+        if !row.levy && !row.is_build && !row.is_bench {
+            budget = budget.saturating_sub(keeper_heads(row));
+        }
+    }
+    let per_item = gear_per_item;
+    let crafters_per_item =
+        |item: &Arc<str>| -> u32 { per_item.get(item).copied().unwrap_or(NOBODY) };
+    let mut held_tiles: Vec<TileKey> = Vec::new();
+    let mut lacking_items: std::collections::BTreeSet<Arc<str>> = std::collections::BTreeSet::new();
+    let mut any_paused = false;
+    for i in jobs {
+        let row = &rows[i];
+        let room = row
+            .tile
+            .and_then(|tile| tile_room.get(&tile_key(tile)).copied())
+            .unwrap_or(u32::MAX);
+        let heads = if row.is_build {
+            cap_of(row).min(room)
+        } else {
+            let kmax = kitted_capacity(row, NOBODY, &shelf_left);
+            // A job is taken on at the crew it then holds: the listing re-sizing the row up later is end-of-order work
+            // for the free hands, never a claim on what the jobs behind it are owed.
+            let wanted = hold_heads(row, kmax)
+                .max(row.party_hands)
+                .min(cap_of(row))
+                .min(room)
+                .saturating_sub(keeper_heads(row));
+            row.committed_heads.map_or(wanted, |taken_on| {
+                wanted.min(taken_on.max(row.party_hands.saturating_sub(keeper_heads(row))))
+            })
+        };
+        // The gear the crew lacks beyond what the shelf arms.
+        let mut crafters = NOBODY;
+        let mut armed_units: Vec<(Arc<str>, u32)> = Vec::new();
+        let mut job_lacks: Vec<Arc<str>> = Vec::new();
+        for (item, people) in &row.kit_wants {
+            let units = units_for(heads, *people);
+            let left = shelf_left.get(item).copied().unwrap_or(NOBODY);
+            let armed = units.min(left);
+            if units > armed && crafters_per_item(item) > NOBODY {
+                job_lacks.push(Arc::clone(item));
+            }
+            armed_units.push((Arc::clone(item), armed));
+            crafters =
+                crafters.saturating_add(crafters_per_item(item).saturating_mul(units - armed));
+        }
+        // A build waits on its site's harvest crew: the food row on its tile must itself be held.
+        let site_waits = row.is_build
+            && row.tile.is_some_and(|tile| {
+                let key = tile_key(tile);
+                rows.iter().any(|other| {
+                    other.commit_rank.is_some()
+                        && !other.is_build
+                        && other.tile.map(tile_key) == Some(key)
+                        && !held_tiles.contains(&key)
+                })
+            });
+        let total = heads.saturating_add(crafters);
+        if !site_waits && total <= budget {
+            budget -= total;
+            rows[i].owed = heads;
+            rows[i].crafters_owed = crafters;
+            lacking_items.extend(job_lacks);
+            for (item, armed) in armed_units {
+                if let Some(left) = shelf_left.get_mut(&item) {
+                    *left -= armed.min(*left);
+                }
+            }
+            if !rows[i].is_build {
+                if let Some(tile) = rows[i].tile {
+                    held_tiles.push(tile_key(tile));
+                }
+            }
+        } else if rows[i].is_build {
+            rows[i].max = Some(NOBODY);
+            any_paused = true;
+            paused_out.push(i);
+        } else {
+            rows[i].paused = true;
+            any_paused = true;
+            paused_out.push(i);
+        }
+    }
+    for row in rows.iter_mut().filter(|row| row.is_bench) {
+        row.serves_owed = row
+            .bench_kit
+            .as_ref()
+            .is_some_and(|kit| kit.makes.iter().any(|item| lacking_items.contains(item)));
+    }
+    // **The offer's own check**: a further build as large as the template, appended at the end of the order with its
+    // site's harvest crew, is held only if the budget the jobs left covers its builders, its gear's crafters and that crew.
+    probe.is_none_or(|probe| {
+        // A job already paused sits ahead of the new build in the order: nothing is added behind it.
+        if any_paused {
+            return false;
+        }
+        let row = &rows[probe.template];
+        let room = row
+            .tile
+            .and_then(|tile| tile_room.get(&tile_key(tile)).copied())
+            .unwrap_or(u32::MAX);
+        let heads = cap_of(row).min(room);
+        let mut crafters = NOBODY;
+        for (item, people) in &row.kit_wants {
+            let units = units_for(heads, *people);
+            let left = shelf_left.get(item).copied().unwrap_or(NOBODY);
+            crafters = crafters.saturating_add(
+                per_item
+                    .get(item)
+                    .copied()
+                    .unwrap_or(NOBODY)
+                    .saturating_mul(units - units.min(left)),
+            );
+        }
+        heads
+            .saturating_add(crafters)
+            .saturating_add(probe.site_heads)
+            <= budget
+    })
+}
+
+/// **THE BUILD AN OFFER WOULD ADD**, for [`admit_commitments`]: the declared build whose size it takes (an input
+/// index) and the harvest crew of its site.
+struct Probe {
+    template: usize,
+    site_heads: u32,
 }
 
 /// The crew that holds the source at its floor, keepers included. A row with a sustained take (a
@@ -722,6 +945,13 @@ fn scout_arming_input(plan: &ScoutPlan) -> StaffRowInput<'static> {
         kitless: false,
         tile: None,
         food_keep_up: false,
+        commit_rank: None,
+        paused: false,
+        owed: 0,
+        party_hands: 0,
+        committed_heads: None,
+        crafters_owed: 0,
+        serves_owed: false,
         whole_hands: false,
         sustained: None,
         food_per_take: NO_FOOD,
@@ -1268,7 +1498,7 @@ fn kit_lacks(
     let mut wanted: BTreeMap<Arc<str>, (u32, u32, u32)> = BTreeMap::new();
     for &i in order {
         let row = &rows[i];
-        if row.is_build || row.is_bench || row.levy {
+        if row.is_build || row.is_bench || row.levy || row.paused {
             continue;
         }
         let crew = &ledger.out[i];
@@ -1471,7 +1701,17 @@ fn staff_passes_counted(
         cap_left,
         tiles: rows.iter().map(|row| row.tile.map(tile_key)).collect(),
         tile_room: tile_room.clone(),
-        builds_before: builds_before(rows, &order),
+        builds_before: committed_builds_wait_only_on_committed_builds(
+            rows,
+            builds_before(rows, &order),
+        ),
+        owed: rows.iter().map(|row| row.owed).collect(),
+        crafters_owed: rows.iter().map(|row| row.crafters_owed).sum(),
+        serves_owed: rows.iter().map(|row| row.serves_owed).collect(),
+        players_build: rows
+            .iter()
+            .map(|row| is_a_build(row) && row.commit_rank.is_none())
+            .collect(),
         awaiting: vec![Vec::new(); rows.len()],
     };
     let groups = priority_groups(rows, &order);
@@ -1569,7 +1809,7 @@ fn staff_passes_counted(
             }
         }
         deal_kitted(rows, sources, &mut ledger, shelf, |i, row, kmax| {
-            hold_heads(row, kmax).saturating_sub(kept[i])
+            committed_hold_heads(row, kmax).saturating_sub(kept[i])
         });
     }
 
@@ -1621,7 +1861,7 @@ fn staff_passes_counted(
             let builders_spoken_for: u32 = order
                 .iter()
                 .copied()
-                .filter(|&i| is_a_build(&rows[i]) && !rows[i].levy)
+                .filter(|&i| is_a_build(&rows[i]) && !rows[i].levy && rows[i].commit_rank.is_none())
                 .map(|i| {
                     let room = ledger.tiles[i]
                         .and_then(|tile| ledger.tile_room.get(&tile).copied())
@@ -1629,19 +1869,19 @@ fn staff_passes_counted(
                     ledger.cap_left[i].min(room)
                 })
                 .fold(NOBODY, u32::saturating_add);
-            // **Row gear comes after the builds, and the builds after the food hold crews**: the crafters of the
-            // gear the source rows lack are dealt only out of what is left once the builds' remaining builders
-            // AND the chief's food hold crews still to be dealt (pass 1c) are set aside, so a bench claim for
-            // row gear never takes the hands a hold crew or a build needs.
+            // **Row gear comes after a player's builds**: the crafters of the gear the source rows lack are dealt only
+            // out of what is left once the builders a build the player declared still wants are set aside. A chief
+            // job's builders, hold crew and gear crafters are no part of the floor: the commitment deal holds them
+            // ([`Ledger::free_hands`]), so a row-gear crafter takes only what the jobs leave free.
             let food_holds_unmet: u32 = order
                 .iter()
                 .copied()
-                .filter(|&i| rows[i].food_keep_up)
+                .filter(|&i| rows[i].food_keep_up && rows[i].commit_rank.is_none())
                 .map(|i| {
                     let row = &rows[i];
                     let kmax = kitted_capacity(row, ledger.out[i].kitted, shelf);
                     if row.bare_can_work || kmax > NOBODY {
-                        hold_heads(row, kmax).saturating_sub(ledger.out[i].total())
+                        committed_hold_heads(row, kmax).saturating_sub(ledger.out[i].total())
                     } else {
                         NOBODY
                     }
@@ -1698,7 +1938,7 @@ fn staff_passes_counted(
             let held = ledger.out[i].kitted;
             let kmax = kitted_capacity(row, held, shelf);
             let hold = food_target(&mut memo[i], kmax, || {
-                hold_heads(row, kmax).saturating_sub(kept[i])
+                committed_hold_heads(row, kmax).saturating_sub(kept[i])
             });
             let wanted = held + ledger.out[i].bare < hold;
             deal_food_head(rows, &mut ledger, shelf, i, wanted)
@@ -1785,10 +2025,10 @@ fn staff_passes_counted(
             let (benches, own): (Vec<usize>, Vec<usize>) =
                 builds.iter().partition(|&&i| rows[i].is_bench);
             deal_kitted(rows, &own, &mut ledger, shelf, |_, row, _| cap_of(row));
-            // **Builds come before the food order's refill**: the builds' bare builders (through the fill
-            // gate) are dealt here, ahead of the refill heads below, so a declared build is complete with
-            // its builders before the band spends hands on refill. The food hold crew (1c) and the
-            // food-first guard keep their precedence over builds.
+            // **A build the player declared comes before the food order's refill**: its bare builders (through
+            // the fill gate) are dealt here, ahead of the refill heads below, so it is complete before the band spends free
+            // hands on refill. A chief job's heads are owed to it ([`Ledger::free_hands`]), so for them the order
+            // of the passes is no rule.
             deal_round_robin(&own, |i| {
                 ledger.deal_head(i, rows[i].bare_can_work, HeadKind::Bare)
             });
@@ -1930,6 +2170,15 @@ struct Ledger {
     /// [`builds_before`]'s order (empty for every other input). A build is dealt a head only when
     /// every one of them [`Self::build_is_full`].
     builds_before: Vec<Vec<usize>>,
+    /// **THE HEADS HELD FOR EACH COMMITTED JOB** ([`StaffRowInput::owed`]), drawn down as the job is dealt.
+    owed: Vec<u32>,
+    /// **THE TOOL CRAFTERS HELD FOR THE COMMITTED JOBS**, drawn down by the crafters of the orders that make their gear.
+    crafters_owed: u32,
+    /// Which inputs are bench orders making gear a committed job lacks ([`StaffRowInput::serves_owed`]).
+    serves_owed: Vec<bool>,
+    /// **WHICH INPUTS ARE BUILDS THE PLAYER DECLARED**: not a chief job, so they keep the partial staffing they always
+    /// had and are never held back by the hands the chief's jobs hold ("Player order is not gated on need").
+    players_build: Vec<bool>,
     /// **THE KIT ORDERS A BUILD WAITS ON** (set by the kit step for the build in turn; empty for every
     /// other input): the build is not full while one of them holds fewer crafters than it was sized to.
     awaiting: Vec<Vec<KitOrderWait>>,
@@ -1955,9 +2204,28 @@ impl Ledger {
             .all(|wait| self.out[wait.order].total() >= wait.wanted)
     }
 
+    /// **THE HANDS NO COMMITTED JOB HAS A CLAIM ON**: the pool less the heads and crafters held for the jobs admitted in
+    /// full. Only a committed job's own heads (and the crafters of the gear its crew lacks) reach into what is held.
+    fn free_hands(&self) -> u32 {
+        let held: u32 = self.owed.iter().sum::<u32>() + self.crafters_owed;
+        self.pool_left.saturating_sub(held)
+    }
+
     /// Seat one head on row `i` when `wanted` and the pool and the Max allow it.
     fn deal_head(&mut self, i: usize, wanted: bool, kind: HeadKind) -> bool {
         if !wanted || self.pool_left == NOBODY || self.cap_left[i] == NOBODY {
+            return false;
+        }
+        // A head that is no committed job's own comes out of the hands the jobs leave free (a keeper is budgeted
+        // ahead of the jobs and is never held back).
+        let from_a_job = self.owed[i] > NOBODY;
+        let from_the_gear_crafters = self.serves_owed[i] && self.crafters_owed > NOBODY;
+        if !matches!(kind, HeadKind::Keeper)
+            && !from_a_job
+            && !from_the_gear_crafters
+            && !self.players_build[i]
+            && self.free_hands() == NOBODY
+        {
             return false;
         }
         if !self.builds_before[i].iter().all(|&j| self.build_is_full(j)) {
@@ -1981,6 +2249,13 @@ impl Ledger {
         }
         self.pool_left -= 1;
         self.cap_left[i] -= 1;
+        if !matches!(kind, HeadKind::Keeper) {
+            if from_a_job {
+                self.owed[i] -= 1;
+            } else if from_the_gear_crafters {
+                self.crafters_owed -= 1;
+            }
+        }
         if self.levy[i] {
             self.levy_budget -= 1;
         }
@@ -2120,6 +2395,13 @@ fn builds_before(rows: &[StaffRowInput<'_>], order: &[usize]) -> Vec<Vec<usize>>
         .collect();
     own.sort_by(|&a, &b| {
         let (x, y) = (&rows[a], &rows[b]);
+        // The chief's jobs are filled in the order he took them on, ahead of any build the player declared.
+        match (x.commit_rank, y.commit_rank) {
+            (Some(rank_x), Some(rank_y)) => return rank_x.cmp(&rank_y),
+            (Some(_), None) => return std::cmp::Ordering::Less,
+            (None, Some(_)) => return std::cmp::Ordering::Greater,
+            (None, None) => {}
+        }
         y.priority
             .cmp(&x.priority)
             .then(x.build_work_left.total_cmp(&y.build_work_left))
@@ -2129,6 +2411,21 @@ fn builds_before(rows: &[StaffRowInput<'_>], order: &[usize]) -> Vec<Vec<usize>>
     let mut before = vec![Vec::new(); rows.len()];
     for (place, &i) in own.iter().enumerate() {
         before[i] = own[..place].to_vec();
+    }
+    before
+}
+
+/// **A CHIEF BUILD WAITS ON NO BUILD THAT IS NOT A CHIEF JOB**: the fill gate holds a build behind the builds ahead of it
+/// in the fill order, and a build the player declared (no place in the commitment order) is not ahead of the chief's jobs
+/// - they are dealt in the order they were taken on - so it never gates one.
+fn committed_builds_wait_only_on_committed_builds(
+    rows: &[StaffRowInput<'_>],
+    mut before: Vec<Vec<usize>>,
+) -> Vec<Vec<usize>> {
+    for (i, ahead) in before.iter_mut().enumerate() {
+        if rows[i].commit_rank.is_some() {
+            ahead.retain(|&j| rows[j].commit_rank.is_some());
+        }
     }
     before
 }
@@ -2183,6 +2480,10 @@ pub struct StaffingWorld<'a> {
     /// **THE BENCH'S ORDERS** as the passes need them ([`crate::systems::bench_plan`]): which are
     /// workable, their crew caps and their tool.
     pub bench: &'a crate::systems::BenchPlan,
+    /// **THE CRAFTERS ONE UNIT OF EACH EQUIPMENT ITEM TAKES**, from the recipe book as the band's knowledge reads
+    /// it ([`crate::food_orders::GearCrafters::per_item`]): what a job's crew lacking gear costs in crafters
+    /// whether or not an order for the item is queued yet.
+    pub gear_per_item: &'a BTreeMap<String, u32>,
 }
 
 /// **A TILE AS A MAP KEY** — `(y, x)`, row-major like every registry keyed by tile (`UVec2` is not
@@ -2426,6 +2727,8 @@ struct StaffInputs<'a> {
     scouts: ScoutPlan,
     /// The queue index of each bench order input, in the order they follow the builds in `rows`.
     bench_orders: Vec<usize>,
+    /// The crafters one unit of each equipment item takes ([`StaffingWorld::gear_per_item`]).
+    gear_per_item: BTreeMap<Arc<str>, u32>,
 }
 
 /// What a build input carries beyond the passes' view of it.
@@ -2457,6 +2760,16 @@ pub struct StaffedBand {
     /// **WHICH BENCH ORDERS A BUILD WAITS ON** ([`ToolWait`]): the settle trim spares them, and
     /// restates each build's tool-crafter shortage over the crews it leaves.
     pub tool_waits: Vec<ToolWait>,
+    /// The keys of the jobs standing, in the order the staffing saw them ([`LaborAllocation::stamp_commitments`]).
+    pub jobs: Vec<String>,
+    /// The jobs the commitment deal could not hold in full and paused (build keys and source keys).
+    pub paused_jobs: Vec<String>,
+    /// The crew each admitted chief food row was held in full at ([`LaborAllocation::commit_crews`]).
+    pub job_crews: BTreeMap<String, u32>,
+    /// **THE FOOD ROWS LISTED THIS PASS THAT THE DEAL CANNOT HOLD IN FULL**, beside every job older than they are: a
+    /// new row is listed only if the deal holds it, so [`Self::apply_to`] takes them off the list again (a row with a
+    /// party out, cargo on the road or a build on it is pinned and stays, paused, as a posted row does).
+    pub unlisted: Vec<String>,
 }
 
 /// **A BUILD WAITING ON A KIT ORDER'S CREW**: the build (its index in [`StaffedBand::builds`]), the
@@ -2547,7 +2860,63 @@ impl StaffedBand {
             .stamp_own(self.scout, self.scout_offer);
         allocation.apply_build_crews(self.builds);
         allocation.cap_keep_build_sites();
+        allocation.stamp_commitments(&self.jobs, &self.job_crews);
+        for key in &self.unlisted {
+            let _ = crate::food_orders::retire_listed_row(allocation, key);
+        }
     }
+}
+
+/// **STAMP EACH JOB INPUT WITH ITS PLACE IN THE COMMITMENT ORDER** and return the keys of the jobs standing, rows before
+/// builds. A job already stamped keeps its place; a job seen for the first time goes behind every stamped one - the rows
+/// before the builds, as the listing runs before the approvals.
+fn assign_commit_ranks(inputs: &mut StaffInputs<'_>, allocation: &LaborAllocation) -> Vec<String> {
+    let source_rows = inputs.targets.len();
+    let mut jobs: Vec<String> = Vec::new();
+    let mut unstamped = allocation.commit_order.len();
+    let mut rank_of = |key: &String, jobs: &mut Vec<String>| -> u32 {
+        jobs.push(key.clone());
+        allocation.commit_rank_of(key).unwrap_or_else(|| {
+            unstamped += 1;
+            unstamped - 1
+        }) as u32
+    };
+    for (at, target) in inputs.targets.iter().enumerate() {
+        if inputs.rows[at].food_keep_up && !inputs.rows[at].levy {
+            if let Some(key) = crate::keep_on_hand::source_key(target) {
+                inputs.rows[at].committed_heads = allocation.commit_crews.get(&key).copied();
+                inputs.rows[at].commit_rank = Some(rank_of(&key, &mut jobs));
+            }
+        }
+    }
+    for (offset, meta) in inputs.builds.iter().enumerate() {
+        let at = source_rows + offset;
+        let key = commit_key_of_build(&meta.source);
+        if !inputs.rows[at].levy && allocation.chief_builds.contains(&key) {
+            inputs.rows[at].commit_rank = Some(rank_of(&key, &mut jobs));
+        }
+    }
+    jobs
+}
+
+/// **A DECLARED BUILD'S KEY IN THE COMMITMENT ORDER.**
+pub fn commit_key_of_build(source: &BuildSource) -> String {
+    format!("build:{source:?}")
+}
+
+/// The shelf the staffing deals from: every item some row's kit names, at the units the band holds live.
+fn band_kit_shelf(
+    rows: &[StaffRowInput<'_>],
+    band_kit: &BandEquipment,
+    equipment: &crate::equipment_config::EquipmentConfig,
+) -> BTreeMap<Arc<str>, u32> {
+    let mut shelf: BTreeMap<Arc<str>, u32> = BTreeMap::new();
+    for (item, _) in rows.iter().flat_map(|row| row.kit_items.iter()) {
+        shelf
+            .entry(Arc::clone(item))
+            .or_insert_with(|| band_kit.live_units(item, equipment));
+    }
+    shelf
 }
 
 /// **STAFF EVERY STAFFED ROW AND EVERY DECLARED BUILD OF `allocation`** — the world half of the
@@ -2562,8 +2931,100 @@ pub fn staff_rows<'a>(
     pool: u32,
     available: u32,
 ) -> StaffedBand {
+    let mut paused = std::collections::BTreeSet::new();
+    loop {
+        let staffed = staff_rows_with(world, allocation, band_kit, pool, available, &paused);
+        match newest_partial_build(allocation, &staffed, &paused) {
+            Some(key) => {
+                paused.insert(key);
+            }
+            None => return staffed,
+        }
+    }
+}
+
+/// **THE NEWEST BUILD THE DEAL LEFT PARTLY STAFFED**: a build holding some builders but fewer than its cap. A build
+/// is staffed in full or paused whole, so the staffing deals again with that build paused (its hands stay in the pool).
+fn newest_partial_build(
+    allocation: &LaborAllocation,
+    staffed: &StaffedBand,
+    paused: &std::collections::BTreeSet<String>,
+) -> Option<String> {
+    staffed
+        .builds
+        .iter()
+        .filter(|(_, crew)| crew.total() < crew.cap)
+        .map(|(source, _)| commit_key_of_build(source))
+        .filter(|key| !paused.contains(key) && allocation.chief_builds.contains(key))
+        .max_by_key(|key| allocation.commit_rank_of(key).unwrap_or(usize::MAX))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn staff_rows_with<'a>(
+    world: &'a StaffingWorld<'a>,
+    allocation: &LaborAllocation,
+    band_kit: &'a BandEquipment,
+    pool: u32,
+    available: u32,
+    paused: &std::collections::BTreeSet<String>,
+) -> StaffedBand {
     let equipment = world.sources.equipment;
-    let inputs = build_staff_inputs(world, allocation, band_kit, available);
+    let mut inputs = build_staff_inputs(world, allocation, band_kit, available);
+    let source_rows = inputs.targets.len();
+    let jobs = assign_commit_ranks(&mut inputs, allocation);
+    for (offset, meta) in inputs.builds.iter().enumerate() {
+        if paused.contains(&commit_key_of_build(&meta.source)) {
+            inputs.rows[source_rows + offset].max = Some(NOBODY);
+            inputs.rows[source_rows + offset].commit_rank = None;
+        }
+    }
+    let admission_shelf = band_kit_shelf(&inputs.rows, band_kit, equipment);
+    let mut paused_rows: Vec<usize> = Vec::new();
+    admit_commitments(
+        &mut inputs.rows,
+        pool,
+        &inputs.scouts,
+        &admission_shelf,
+        &inputs.tile_room,
+        &inputs.gear_per_item,
+        None,
+        &mut paused_rows,
+    );
+    let mut paused_jobs: Vec<String> = paused_rows
+        .iter()
+        .filter_map(|&at| {
+            if at >= source_rows {
+                inputs
+                    .builds
+                    .get(at - source_rows)
+                    .map(|meta| commit_key_of_build(&meta.source))
+            } else {
+                crate::keep_on_hand::source_key(&inputs.targets[at])
+            }
+        })
+        .collect();
+    paused_jobs.extend(paused.iter().cloned());
+    let unlisted: Vec<String> = paused_jobs
+        .iter()
+        .filter(|key| {
+            !key.starts_with("build:")
+                && allocation.commit_rank_of(key).is_none()
+                && allocation.order_rows.contains_key(key.as_str())
+        })
+        .cloned()
+        .collect();
+    paused_jobs.retain(|key| !unlisted.contains(key));
+    let job_crews: BTreeMap<String, u32> = (0..source_rows)
+        .filter(|&at| inputs.rows[at].commit_rank.is_some() && !inputs.rows[at].paused)
+        .filter_map(|at| {
+            crate::keep_on_hand::source_key(&inputs.targets[at])
+                .map(|key| (key, inputs.rows[at].owed))
+        })
+        .collect();
+    let jobs: Vec<String> = jobs
+        .into_iter()
+        .filter(|key| !unlisted.contains(key))
+        .collect();
     let mut shelf: BTreeMap<Arc<str>, u32> = BTreeMap::new();
     for (item, _) in inputs
         .rows
@@ -2600,7 +3061,6 @@ pub fn staff_rows<'a>(
         world.sources.labor.food_first_window_turns,
     );
     let fed_first = choice.fed_first;
-    let source_rows = inputs.targets.len();
     let build_end = source_rows + inputs.builds.len();
     // **WHICH HIGH ORDER TOOK A HOLD CREW'S HANDS**: only when an opener took a pass-1 hand, rerun
     // pass 1 with one opener fewer at a time; a row's loss to opener `j` is what its pass-1 crew
@@ -2747,6 +3207,10 @@ pub fn staff_rows<'a>(
         first_call,
         hold_losses,
         scout_offer,
+        jobs,
+        paused_jobs,
+        job_crews,
+        unlisted,
         tool_waits: awaited
             .iter()
             .map(|(build, wait)| ToolWait {
@@ -2877,11 +3341,33 @@ pub fn staff_rows_settled<'a>(
     available: u32,
     lost_people: u32,
 ) -> StaffedBand {
-    let mut staffed = staff_rows(world, allocation, band_kit, pool, available);
     let levied_roads: &[UVec2] = world
         .levy
         .as_ref()
         .map_or(&[], |plan| plan.road_tiles.as_slice());
+    let mut paused = std::collections::BTreeSet::new();
+    loop {
+        let staffed = staff_rows_with(world, allocation, band_kit, pool, available, &paused);
+        let staffed = settle_trim(allocation, levied_roads, staffed, available, lost_people);
+        match newest_partial_build(allocation, &staffed, &paused) {
+            Some(key) => {
+                paused.insert(key);
+            }
+            None => {
+                return staffed;
+            }
+        }
+    }
+}
+
+/// The settle trim: while the hands committed exceed the people, one hand comes off the job that can lose it.
+fn settle_trim(
+    allocation: &LaborAllocation,
+    levied_roads: &[UVec2],
+    mut staffed: StaffedBand,
+    available: u32,
+    lost_people: u32,
+) -> StaffedBand {
     loop {
         let mut after = allocation.clone();
         staffed.clone().apply_to(&mut after, lost_people);
@@ -2899,13 +3385,97 @@ pub fn staff_rows_settled<'a>(
     }
 }
 
-/// Take ONE hand off the lowest-priority row or build that can lose it (see the ties below), or
-/// answer `false` when nothing can give one.
+/// **TAKE ONE HAND OFF THE BAND'S WORK**, or answer `false` when nothing can give one. The hands no chief job holds go
+/// first, by the priorities ([`trim_one_free_hand`]); only when none is left does the NEWEST job lose a hand
+/// ([`trim_one_job_hand`]), and the staffing's pause loop then takes that build whole.
 fn trim_one_hand(
     allocation: &LaborAllocation,
     levied_roads: &[UVec2],
     staffed: &mut StaffedBand,
 ) -> bool {
+    trim_one_free_hand(allocation, levied_roads, staffed) || trim_one_job_hand(allocation, staffed)
+}
+
+/// **A CHIEF JOB'S PLACE IN THE COMMITMENT ORDER, NEWEST LAST** (a job not yet stamped is the newest).
+fn job_rank(allocation: &LaborAllocation, key: &str) -> usize {
+    allocation.commit_rank_of(key).unwrap_or(usize::MAX)
+}
+
+/// **THE HANDS A CHIEF JOB HOLDS**: its food row's hold crew, a chief build's builders, and the crafters a build waits on
+/// are not free hands: they are taken only after every hand that is, newest job first.
+fn trim_one_job_hand(allocation: &LaborAllocation, staffed: &mut StaffedBand) -> bool {
+    let standing = |target: &LaborTarget| -> u32 {
+        allocation
+            .assignments
+            .iter()
+            .find(|row| row.target.same_source(target))
+            .map_or(NOBODY, |row| {
+                row.party
+                    .as_ref()
+                    .map_or(NOBODY, |party| party.workers)
+                    .max(allocation.rejoining_to(target))
+            })
+    };
+    let row_pick = staffed
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(_, (target, crew))| {
+            allocation.keeps_food_up(target) && crew.total() > standing(target)
+        })
+        .filter_map(|(index, (target, _))| {
+            let key = crate::keep_on_hand::source_key(target)?;
+            Some((job_rank(allocation, &key), true, index))
+        })
+        .max();
+    let build_pick = staffed
+        .builds
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, crew))| crew.total() > NOBODY)
+        .map(|(index, (source, _))| {
+            (
+                job_rank(allocation, &commit_key_of_build(source)),
+                false,
+                index,
+            )
+        })
+        .max();
+    match row_pick.max(build_pick) {
+        Some((_, true, at)) => take_one_row_hand(&mut staffed.rows[at].1),
+        Some((_, false, at)) => take_one_builder(&mut staffed.builds[at].1),
+        None => {
+            let Some(order) = staffed
+                .bench
+                .iter_mut()
+                .rev()
+                .find(|order| order.crew.total() > NOBODY)
+            else {
+                return false;
+            };
+            take_one_bench_hand(&mut order.crew);
+        }
+    }
+    true
+}
+
+/// Take ONE hand off the lowest-priority row or build that holds no chief job's hand and can lose it (see the ties
+/// below), or answer `false` when nothing can give one.
+fn trim_one_free_hand(
+    allocation: &LaborAllocation,
+    levied_roads: &[UVec2],
+    staffed: &mut StaffedBand,
+) -> bool {
+    let is_job_row = |target: &LaborTarget| {
+        allocation.keeps_food_up(target)
+            && crate::keep_on_hand::source_key(target)
+                .is_some_and(|key| staffed.jobs.contains(&key))
+    };
+    let is_job_build = |source: &BuildSource| {
+        allocation
+            .chief_builds
+            .contains(&commit_key_of_build(source))
+    };
     let standing = |target: &LaborTarget| -> u32 {
         allocation
             .assignments
@@ -2950,20 +3520,18 @@ fn trim_one_hand(
         .rows
         .iter()
         .enumerate()
-        // **A chief's food row's refill heads (past its hold crew) are unprotected against the builds**: they
-        // go before any builder or tool crafter even where they stand on a party, after every hand that
-        // costs no walk home.
+        // A food row's heads past its hold crew are free hands, and so is every hand of a row no chief job holds; a job's
+        // own hold crew is [`trim_one_job_hand`]'s.
         .filter(|(_, (target, crew))| {
-            crew.total() > standing(target)
-                || (allocation.keeps_food_up(target) && crew.total() > crew.hold_crew)
+            let job_hold = is_job_row(target) && crew.total() <= crew.hold_crew;
+            !job_hold
+                && (crew.total() > standing(target)
+                    || (allocation.keeps_food_up(target) && crew.total() > crew.hold_crew))
         })
         .map(|(index, (target, crew))| {
-            // A chief's food row down to its hold crew is the last of the rows to lose a hand: pass
-            // 1c dealt those heads ahead of every other row's reach.
-            let protected = allocation.keeps_food_up(target) && crew.total() <= crew.hold_crew;
             let cuts_party = crew.total() <= standing(target);
             (
-                (protected, cuts_party),
+                cuts_party,
                 priority_of(target),
                 std::cmp::Reverse(levy_row(target)),
                 std::cmp::Reverse(index),
@@ -2975,7 +3543,7 @@ fn trim_one_hand(
         .builds
         .iter()
         .enumerate()
-        .filter(|(_, (_, crew))| crew.total() > NOBODY)
+        .filter(|(_, (source, crew))| crew.total() > NOBODY && !is_job_build(source))
         .map(|(index, (source, crew))| {
             // Builds are filled one at a time, so the build filled last holds the fewest builders:
             // at equal priority the thinnest crew gives its hand first, then the later index.
@@ -2995,7 +3563,7 @@ fn trim_one_hand(
         .bench
         .iter()
         .enumerate()
-        .filter(|(_, order)| order.crew.total() > NOBODY)
+        .filter(|(index, order)| order.crew.total() > NOBODY && !awaited(*index))
         .map(|(index, order)| {
             (
                 awaited(index),
@@ -3322,6 +3890,13 @@ fn build_staff_inputs<'a>(
             kitless: false,
             tile: crate::systems::party_source_position(&target, sources.herds),
             food_keep_up: allocation.keeps_food_up(&target),
+            commit_rank: None,
+            paused: false,
+            owed: 0,
+            party_hands: 0,
+            committed_heads: None,
+            crafters_owed: 0,
+            serves_owed: false,
             whole_hands: false,
             sustained: None,
             food_per_take: NO_FOOD,
@@ -3400,6 +3975,7 @@ fn build_staff_inputs<'a>(
             }
             LaborTarget::Scout | LaborTarget::Warrior => continue,
         }
+        input.party_hands = row.party.as_ref().map_or(NOBODY, |party| party.workers);
         rows.push(input);
         targets.push(target);
         staffed_kits.push(kit.clone());
@@ -3441,6 +4017,11 @@ fn build_staff_inputs<'a>(
         tile_room,
         scouts: scout_plan(world, allocation, band_kit),
         bench_orders,
+        gear_per_item: world
+            .gear_per_item
+            .iter()
+            .map(|(item, crafters)| (Arc::from(item.as_str()), *crafters))
+            .collect(),
     }
 }
 
@@ -3482,6 +4063,13 @@ fn bench_inputs<'a>(world: &StaffingWorld<'a>, rows: &mut Vec<StaffRowInput<'a>>
             kitless: false,
             tile: None,
             food_keep_up: false,
+            commit_rank: None,
+            paused: false,
+            owed: 0,
+            party_hands: 0,
+            committed_heads: None,
+            crafters_owed: 0,
+            serves_owed: false,
         });
         queue_indices.push(index);
     }
@@ -3605,6 +4193,13 @@ fn build_inputs<'a>(
             kitless: toe.tools().is_empty(),
             tile,
             food_keep_up: false,
+            commit_rank: None,
+            paused: false,
+            owed: 0,
+            party_hands: 0,
+            committed_heads: None,
+            crafters_owed: 0,
+            serves_owed: false,
             whole_hands: false,
             sustained: None,
             food_per_take: NO_FOOD,
@@ -4075,6 +4670,7 @@ pub(crate) fn probe_source(
     let work_remaining = |_: &crate::components::BuildDeclaration| NO_HANDS;
     let on_hand = |_: &str| 0.0_f32;
     let no_bench = crate::systems::BenchPlan::default();
+    let no_gear: BTreeMap<String, u32> = BTreeMap::new();
     let world = StaffingWorld {
         sources,
         tile_improvements: &tile_improvements,
@@ -4088,6 +4684,7 @@ pub(crate) fn probe_source(
         food: FoodLedger::OFF,
         levy: None,
         bench: &no_bench,
+        gear_per_item: &no_gear,
     };
     let kit = sources.equipment.default_kit(target.kit_job());
     let kit_items = live_kit_items(&kit, band_kit, &world);
@@ -4107,6 +4704,13 @@ pub(crate) fn probe_source(
         kitless: false,
         tile: None,
         food_keep_up: false,
+        commit_rank: None,
+        paused: false,
+        owed: 0,
+        party_hands: 0,
+        committed_heads: None,
+        crafters_owed: 0,
+        serves_owed: false,
         whole_hands: false,
         sustained: None,
         food_per_take: NO_FOOD,
@@ -4298,39 +4902,9 @@ pub fn band_hands_are_spoken_for(
     world: &bevy::prelude::World,
     band: bevy::prelude::Entity,
 ) -> bool {
-    let bench = world.get::<crate::components::BandBench>(band);
-    let bench_claim = bench.map_or(NOBODY, crate::components::BandBench::claimed_total);
-    let recipes = world
-        .get_resource::<crate::recipes_config::RecipesConfigHandle>()
-        .map_or_else(
-            crate::recipes_config::RecipesConfig::builtin,
-            crate::recipes_config::RecipesConfigHandle::get,
-        );
-    let faction = world
-        .get::<crate::components::PopulationCohort>(band)
-        .map(|cohort| cohort.faction);
-    let knows_craft = |craft: &str| match (
-        faction,
-        world.get_resource::<crate::DiscoveryProgressLedger>(),
-        world.get_resource::<crate::intensification::LadderConfigHandle>(),
-    ) {
-        (Some(faction), Some(ledger), Some(ladder)) => crate::crafting::craft_discovery_id(craft)
-            .is_some_and(|id| {
-                crate::intensification::knows(
-                    ledger,
-                    faction,
-                    id,
-                    ladder.get().knowledge.completion_threshold,
-                )
-            }),
-        _ => false,
-    };
-    // **The chief's food order counted at the hold crew the listing will ask for at the current pool**,
-    // not the crew last staffed: the managing passes run over a copy and the copy is staffed, so a
-    // listing that has grown since the last turn (more hands, a bigger want) is spoken for before the
-    // offers spend the hands. The food refill is not protected against builds and is not counted.
-    // Only a band holding idle hands is offered builds for them: a falling or low-yield offer (no idle
-    // hand) is made on the crew the band has staffed, as before.
+    // **The chief's listing at the current pool**: the managing passes run over a copy and the copy is staffed, so a
+    // listing that has grown since the last turn is counted before the offers spend the hands. Only a band holding idle
+    // hands is offered builds for them: a falling or low-yield offer is made on the crews as staffed.
     let has_idle_hands = world
         .get::<crate::components::PopulationCohort>(band)
         .zip(world.get::<LaborAllocation>(band))
@@ -4353,244 +4927,146 @@ pub fn band_hands_are_spoken_for(
         band,
         |staffing, allocation, band_kit, pool, available| {
             let rows_of = wanted_rows.as_ref().unwrap_or(allocation);
-            let levied = |declaration: &crate::components::BuildDeclaration| {
-                staffing
-                    .levy
-                    .as_ref()
-                    .is_some_and(|plan| plan.levies_road_build(&declaration.source))
-                    || allocation
-                        .assignments
-                        .iter()
-                        .any(|row| row.for_tribe.is_some() && declaration.source.names(&row.target))
+            let mut inputs = build_staff_inputs(staffing, rows_of, band_kit, available);
+            let _ = assign_commit_ranks(&mut inputs, rows_of);
+            let source_rows = inputs.targets.len();
+            // The offer would add one more build as large as the largest underway (the same crew, gear and harvest
+            // crew), appended at the end of the commitment order.
+            let template = (0..inputs.builds.len())
+                .map(|offset| source_rows + offset)
+                .filter(|&at| inputs.rows[at].commit_rank.is_some())
+                .max_by_key(|&at| cap_of(&inputs.rows[at]));
+            let Some(template) = template else {
+                return false;
             };
-            let builders: u32 = allocation
-                .builds
-                .iter()
-                .filter(|declaration| {
-                    !levied(declaration) && (staffing.build_can_progress)(declaration)
-                })
-                .filter_map(|declaration| {
-                    allocation
-                        .build_crews
-                        .iter()
-                        .find(|(source, _)| *source == declaration.source)
-                        .map(|(_, crew)| crew.cap)
-                })
-                .sum();
-            // **The food order's hold crews are counted as pass 1c will deal them**: one shelf shared down
-            // the rows, so the heads the baskets cannot arm are worked bare at the bare rate (a row's
-            // published hold crew is struck against the whole shelf and understates the sum).
-            let food_hold: BTreeMap<String, u32> = {
-                let food = build_staff_inputs(staffing, rows_of, band_kit, available);
-                let mut shelf: BTreeMap<Arc<str>, u32> = BTreeMap::new();
-                for row in &food.rows {
-                    for (item, _) in &row.kit_items {
-                        shelf.entry(Arc::clone(item)).or_insert_with(|| {
-                            band_kit.live_units(item, staffing.sources.equipment)
-                        });
-                    }
-                }
-                let mut held: BTreeMap<String, u32> = BTreeMap::new();
-                for (at, row) in food.rows.iter().enumerate().take(food.targets.len()) {
-                    if !row.food_keep_up {
-                        continue;
-                    }
-                    let Some(key) = crate::keep_on_hand::source_key(&food.targets[at]) else {
-                        continue;
-                    };
-                    let kmax = kitted_capacity(row, NOBODY, &shelf);
-                    let heads = hold_heads(row, kmax).min(cap_of(row));
-                    arm(row, NOBODY, heads.min(kmax), &mut shelf);
-                    held.insert(key, heads);
-                }
-                held
-            };
-            let rows: u32 = rows_of
-                .assignments
-                .iter()
-                .filter(|row| row.target.is_sim_staffed())
-                .map(|row| {
-                    let key = crate::keep_on_hand::source_key(&row.target);
-                    let site_crew = key
-                        .as_ref()
-                        .and_then(|key| rows_of.keep_build_sites.get(key).copied())
-                        .unwrap_or(NOBODY);
-                    let hold = key
-                        .as_ref()
-                        .and_then(|key| food_hold.get(key).copied())
-                        .unwrap_or(row.staffing.hold_crew);
-                    hold.max(site_crew)
-                })
-                .sum();
-            // The offer would add one more build: room for a crew as large as the largest underway, so the
-            // deal that crews it does not leave the last build in the fill order short.
-            let next_build = allocation
-                .build_crews
-                .iter()
-                .map(|(_, crew)| crew.cap)
-                .max()
-                .unwrap_or(NOBODY);
-            // **The crafters of the gear the builders lack**, whether or not the bench has an order for
-            // it yet (an order's own claim is in `bench_claim`).
-            let claimed_for: Vec<(&[Arc<str>], u32)> = bench
-                .map(|bench| {
-                    bench
-                        .orders
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(at, order)| {
-                            let plan = staffing.bench.orders.get(at)?;
-                            Some((
-                                plan.kit.makes.as_slice(),
-                                order.crew_dealt.max(order.crew_kit_wanted),
-                            ))
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let inputs = build_staff_inputs(staffing, allocation, band_kit, available);
-            let tools = BuildTools::of(
-                &inputs,
-                band_kit,
-                staffing.sources.equipment,
-                &recipes,
-                &knows_craft,
-                &claimed_for,
-            );
-            // **The next build's harvest crew too**: a build on a forageable patch is dealt its site's full crew
-            // beside its builders and tool crafters, as large as the largest site underway.
-            let next_site = rows_of
+            let site_heads = rows_of
                 .keep_build_sites
                 .values()
                 .copied()
                 .max()
                 .unwrap_or(NOBODY);
-            builders
-                + rows
-                + bench_claim
-                + tools.declared
-                + next_build
-                + tools.next_build
-                + next_site
-                >= pool
+            let shelf = band_kit_shelf(&inputs.rows, band_kit, staffing.sources.equipment);
+            !admit_commitments(
+                &mut inputs.rows,
+                pool,
+                &inputs.scouts,
+                &shelf,
+                &inputs.tile_room,
+                &inputs.gear_per_item,
+                Some(Probe {
+                    template,
+                    site_heads,
+                }),
+                &mut Vec::new(),
+            )
         },
     )
     .unwrap_or(false)
 }
 
-/// **THE CRAFTERS THE BUILDERS' MISSING GEAR NEEDS**, struck from the staffing's own inputs whether or
-/// not the bench has an order for it yet. The band's own builds are walked in fill order, each at its
-/// cap, consuming the shelf; the units the shelf cannot arm are crafted, each by `crafters_per_item` of
-/// the first recipe the band knows that makes the item (none: nobody to count, the build counts as
-/// complete with bare builders). What an existing order for the item already claims is not counted
-/// twice.
-struct BuildTools {
-    /// The crafters the declared builds' missing gear needs, beyond what the bench already claims.
-    declared: u32,
-    /// The crafters a further build as large as the largest underway would need on what the shelf
-    /// has left.
-    next_build: u32,
+/// **THE GATE IS THE DEAL**: whether the band, with `allocation` (its own plus the build an offer would declare, stamped
+/// as the chief's and so the newest job), holds every build the chief took on in FULL when the deal runs - both times
+/// it runs before the player sees the next turn. The two are the approval's own restaff (the managing passes, then the
+/// staffing, [`restaff_band`]) and the turn's labor pass after it (the managing passes reading the crews the restaff
+/// stamped and the bench it wrote, then the staffing). Each is the code the game runs, on the state the game leaves:
+/// the gate calls [`manage_over`] and [`staff_rows_settled`] and carries the bench the first staffing wrote into the
+/// second. A chief build left paused, or short of builders, harvest crew or tool crafters by either means the hands
+/// do not cover it beside the jobs already underway, and the offer is not made.
+pub fn chief_builds_held_in_full(
+    world: &bevy::prelude::World,
+    band: bevy::prelude::Entity,
+    allocation: LaborAllocation,
+) -> bool {
+    let Some(cohort) = world.get::<crate::components::PopulationCohort>(band) else {
+        return true;
+    };
+    let rivals = crate::source_holders::SourceHolders::from_world(world)
+        .with_reservations(world)
+        .for_band(world.get::<BandId>(band).copied(), cohort.faction);
+    let mut bench = world.get::<crate::components::BandBench>(band).cloned();
+    chief_builds_held_in_full_inner(world, band, allocation, &rivals, &mut bench)
 }
 
-impl BuildTools {
-    fn of(
-        inputs: &StaffInputs<'_>,
-        band_kit: &BandEquipment,
-        equipment: &crate::equipment_config::EquipmentConfig,
-        recipes: &crate::recipes_config::RecipesConfig,
-        knows_craft: &dyn Fn(&str) -> bool,
-        claimed_for: &[(&[Arc<str>], u32)],
-    ) -> Self {
-        let build_end = inputs.targets.len() + inputs.builds.len();
-        let order: Vec<usize> = {
-            let mut order: Vec<usize> = (0..build_end).collect();
-            order.sort_by_key(|&i| (std::cmp::Reverse(inputs.rows[i].priority), i));
-            order
+fn chief_builds_held_in_full_inner(
+    world: &bevy::prelude::World,
+    band: bevy::prelude::Entity,
+    allocation: LaborAllocation,
+    rivals: &crate::source_holders::OtherBands,
+    bench: &mut Option<crate::components::BandBench>,
+) -> bool {
+    let expected = expected_workers_at_the_next_labor_pass(world, band);
+    let mut standing = allocation;
+    for deal in 0..DEALS_BEFORE_THE_PLAYER_SEES_THE_TURN {
+        // The approval's own restaff deals the hands the band has now; the labor pass after it deals the hands the
+        // coming turn's demographics leave.
+        let workers = (deal == LABOR_PASS_DEAL).then_some(expected).flatten();
+        let Some(managed) = manage_over(world, band, standing, rivals, bench.as_ref(), workers)
+        else {
+            return true;
         };
-        let before = builds_before(&inputs.rows[..build_end], &order);
-        let mut fill_order: Vec<usize> = order
-            .iter()
-            .copied()
-            .filter(|&i| is_a_build(&inputs.rows[i]) && !inputs.rows[i].levy)
-            .collect();
-        fill_order.sort_by_key(|&i| before[i].len());
-        let mut shelf: BTreeMap<Arc<str>, u32> = BTreeMap::new();
-        for row in &inputs.rows[..build_end] {
-            for (item, _) in &row.kit_wants {
-                shelf
-                    .entry(Arc::clone(item))
-                    .or_insert_with(|| band_kit.live_units(item, equipment));
-            }
+        let Some(staffed) = with_band_staffing_over(
+            world,
+            band,
+            managed.clone(),
+            bench.as_ref(),
+            workers,
+            |staffing_world, allocation, kit, pool, available| {
+                staff_rows_settled(staffing_world, allocation, kit, pool, available, NOBODY)
+            },
+        ) else {
+            return true;
+        };
+        if let Some(bench) = bench.as_mut() {
+            staffed.apply_bench(bench);
         }
-        let mut lacks: BTreeMap<Arc<str>, u32> = BTreeMap::new();
-        let strike = |row: &StaffRowInput<'_>, shelf: &mut BTreeMap<Arc<str>, u32>| {
-            let heads = cap_of(row);
-            let mut lack: BTreeMap<Arc<str>, u32> = BTreeMap::new();
-            for (item, people) in &row.kit_wants {
-                let units = units_for(heads, *people);
-                let left = shelf.entry(Arc::clone(item)).or_insert(NOBODY);
-                let armed = units.min(*left);
-                *left -= armed;
-                if units > armed {
-                    *lack.entry(Arc::clone(item)).or_insert(NOBODY) += units - armed;
-                }
-            }
-            lack
-        };
-        for &i in &fill_order {
-            let row = &inputs.rows[i];
-            if cap_of(row) == NOBODY {
-                continue;
-            }
-            for (item, units) in strike(row, &mut shelf) {
-                *lacks.entry(item).or_insert(NOBODY) += units;
-            }
-        }
-        let largest = fill_order
-            .iter()
-            .copied()
-            .filter(|&i| cap_of(&inputs.rows[i]) != NOBODY)
-            .max_by_key(|&i| cap_of(&inputs.rows[i]));
-        let next_lacks = largest.map(|i| strike(&inputs.rows[i], &mut shelf));
-        let crafters_for = |item: &Arc<str>, units: u32| -> u32 {
-            let per_item = recipes
-                .recipes()
-                .filter(|(_, recipe)| {
-                    recipe.output_equipment_id() == Some(&**item)
-                        && crate::crafting::first_unknown_craft(recipe, knows_craft).is_none()
-                })
-                .map(|(_, recipe)| recipe.crafters_per_item)
-                .next()
-                .unwrap_or(NOBODY);
-            per_item.saturating_mul(units)
-        };
-        let claimed = |item: &Arc<str>| -> u32 {
-            claimed_for
+        standing = managed;
+        staffed.clone().apply_to(&mut standing, NOBODY);
+        // **Held in full**: no job of the chief's is paused, and no build of his holds fewer builders than the rung's
+        // cap (the published cap is cut by the tile's room, so a paused build on a full tile would read its cap as
+        // nothing).
+        let held = staffed.paused_jobs.is_empty()
+            && standing
+                .build_crews
                 .iter()
-                .filter(|(makes, _)| makes.contains(item))
-                .map(|(_, crew)| *crew)
-                .sum()
-        };
-        let declared = lacks
-            .iter()
-            .map(|(item, units)| crafters_for(item, *units).saturating_sub(claimed(item)))
-            .sum();
-        // The next build's gear is crafted on top of the declared builds' (the same order serves both).
-        let next_build = next_lacks.map_or(NOBODY, |next| {
-            next.iter()
-                .map(|(item, units)| {
-                    let total = lacks.get(item).copied().unwrap_or(NOBODY) + units;
-                    crafters_for(item, total)
-                        .saturating_sub(claimed(item).max(crafters_for(item, total - units)))
-                })
-                .sum()
-        });
-        Self {
-            declared,
-            next_build,
+                .filter(|(source, _)| standing.chief_builds.contains(&commit_key_of_build(source)))
+                .all(|(_, crew)| crew.total() >= crew.cap && !crew.tool_crafters_short);
+        if !held {
+            return false;
         }
     }
+    true
 }
+
+/// **THE WORKING-AGE HANDS THE BAND WILL HAVE AT THE NEXT LABOR PASS**: the sim's own demographic forecast
+/// ([`crate::systems::expected_working_next_turn`]) over the band's brackets, the tile it lives on and the world's
+/// population cap. `None` where any of those is not in the world, which reads as the hands it has now.
+fn expected_workers_at_the_next_labor_pass(
+    world: &bevy::prelude::World,
+    band: bevy::prelude::Entity,
+) -> Option<u32> {
+    let cohort = world.get::<crate::components::PopulationCohort>(band)?;
+    let demographics =
+        world.get_resource::<crate::demographics_config::DemographicsConfigHandle>()?;
+    let cap = world
+        .get_resource::<crate::resources::SimulationConfig>()?
+        .population_cap;
+    let temperature = world
+        .get::<crate::components::Tile>(cohort.home)?
+        .temperature;
+    Some(crate::systems::expected_working_next_turn(
+        cohort,
+        temperature,
+        cap,
+        &demographics.get(),
+    ))
+}
+
+/// Which of the gate's deals is the labor pass (the second).
+const LABOR_PASS_DEAL: usize = 1;
+
+/// **THE DEALS BETWEEN AN APPROVAL AND THE PLAYER'S NEXT LOOK**: the approval's own restaff and the next turn's labor
+/// pass ([`chief_builds_held_in_full`]).
+const DEALS_BEFORE_THE_PLAYER_SEES_THE_TURN: usize = 2;
 
 /// **WHETHER THE BAND'S DECLARED BUILD ON `source` CAN MAKE PROGRESS** (open to builders: no refusing
 /// gate, no materials stall, not already standing), by the one predicate staffing deals builders
@@ -4619,7 +5095,7 @@ fn with_band_staffing<R>(
     body: impl FnOnce(&StaffingWorld<'_>, &LaborAllocation, &BandEquipment, u32, u32) -> R,
 ) -> Option<R> {
     let allocation = world.get::<LaborAllocation>(band)?.clone();
-    with_band_staffing_over(world, band, allocation, body)
+    with_band_staffing_over(world, band, allocation, None, None, body)
 }
 
 /// [`with_band_staffing`] over an allocation the caller supplies instead of the one the band holds -
@@ -4629,11 +5105,14 @@ pub(crate) fn with_band_staffing_over<R>(
     world: &bevy::prelude::World,
     band: bevy::prelude::Entity,
     allocation: LaborAllocation,
+    bench_override: Option<&crate::components::BandBench>,
+    workers_override: Option<u32>,
     body: impl FnOnce(&StaffingWorld<'_>, &LaborAllocation, &BandEquipment, u32, u32) -> R,
 ) -> Option<R> {
     let cohort = world.get::<crate::components::PopulationCohort>(band)?;
     let faction = cohort.faction;
-    let available = crate::components::available_workers(cohort.working);
+    let available =
+        workers_override.unwrap_or_else(|| crate::components::available_workers(cohort.working));
     let band_id = world.get::<BandId>(band).copied();
     let camp = camp_of(world, band);
     let pool = staffable_pool(&allocation, available);
@@ -4723,8 +5202,8 @@ pub(crate) fn with_band_staffing_over<R>(
                     crate::recipes_config::RecipesConfig::builtin,
                     crate::recipes_config::RecipesConfigHandle::get,
                 );
-            let bench_plan = world
-                .get::<crate::components::BandBench>(band)
+            let bench_plan = bench_override
+                .or_else(|| world.get::<crate::components::BandBench>(band))
                 .map(|bench| {
                     crate::systems::bench_plan(
                         bench,
@@ -4736,6 +5215,26 @@ pub(crate) fn with_band_staffing_over<R>(
                     )
                 })
                 .unwrap_or_default();
+            let gear_per_item = crate::food_orders::GearCrafters::of(
+                &recipes,
+                &|craft: &str| match (
+                    world.get_resource::<crate::DiscoveryProgressLedger>(),
+                    world.get_resource::<crate::intensification::LadderConfigHandle>(),
+                ) {
+                    (Some(ledger), Some(ladder)) => crate::crafting::craft_discovery_id(craft)
+                        .is_some_and(|id| {
+                            crate::intensification::knows(
+                                ledger,
+                                faction,
+                                id,
+                                ladder.get().knowledge.completion_threshold,
+                            )
+                        }),
+                    _ => false,
+                },
+                None,
+            )
+            .per_item;
             let staffing_world = StaffingWorld {
                 sources,
                 tile_improvements,
@@ -4758,6 +5257,7 @@ pub(crate) fn with_band_staffing_over<R>(
                     }),
                 levy: levy_of_band(world, band),
                 bench: &bench_plan,
+                gear_per_item: &gear_per_item,
             };
             body(&staffing_world, &allocation, &band_kit, pool, available)
         },
@@ -4841,7 +5341,7 @@ fn managed_dig_allocation(
     let rivals = crate::source_holders::SourceHolders::from_world(world)
         .with_reservations(world)
         .for_band(world.get::<BandId>(band).copied(), cohort.faction);
-    manage_over(world, band, allocation, &rivals)
+    manage_over(world, band, allocation, &rivals, None, None)
 }
 
 /// **THE MANAGING PASSES OVER `allocation`, AGAINST `rivals`' HOLDINGS** - the body
@@ -4851,10 +5351,13 @@ fn manage_over(
     band: bevy::prelude::Entity,
     mut allocation: LaborAllocation,
     rivals: &crate::source_holders::OtherBands,
+    bench_override: Option<&crate::components::BandBench>,
+    workers_override: Option<u32>,
 ) -> Option<LaborAllocation> {
     let cohort = world.get::<crate::components::PopulationCohort>(band)?;
     let faction = cohort.faction;
-    let available = crate::components::available_workers(cohort.working);
+    let available =
+        workers_override.unwrap_or_else(|| crate::components::available_workers(cohort.working));
     let has_leader = world
         .get::<crate::leadership::BandLeadership>(band)
         .is_some_and(|leadership| leadership.leader.is_some());
@@ -4934,7 +5437,7 @@ fn manage_over(
                     }),
                 _ => false,
             },
-            world.get::<crate::components::BandBench>(band),
+            bench_override.or_else(|| world.get::<crate::components::BandBench>(band)),
         );
         crate::food_orders::manage_food_orders(
             &mut allocation,
@@ -4945,8 +5448,8 @@ fn manage_over(
                 tile_known: &known_tile,
                 herd_known: &known_herd,
                 pool,
-                bench_hands: world
-                    .get::<crate::components::BandBench>(band)
+                bench_hands: bench_override
+                    .or_else(|| world.get::<crate::components::BandBench>(band))
                     .map_or(NOBODY, crate::components::BandBench::claimed_total),
                 build_heads,
                 readings: crate::food_orders::OrderReadings::of(
@@ -4999,7 +5502,14 @@ pub fn settle_chief_sources(world: &mut bevy::prelude::World) {
             .iter()
             .filter_map(|(entity, id, faction)| {
                 let rivals = holders.for_band(Some(*id), *faction);
-                let managed = manage_over(world, *entity, settled.get(entity)?.clone(), &rivals)?;
+                let managed = manage_over(
+                    world,
+                    *entity,
+                    settled.get(entity)?.clone(),
+                    &rivals,
+                    None,
+                    None,
+                )?;
                 Some((*entity, managed))
             })
             .collect();
@@ -5036,6 +5546,8 @@ pub fn staff_allocation_copy(
         world,
         band,
         allocation.clone(),
+        None,
+        None,
         |staffing_world, allocation, kit, pool, available| {
             staff_rows_settled(staffing_world, allocation, kit, pool, available, NOBODY)
         },
@@ -5092,7 +5604,13 @@ pub fn restaff_band_after_loss(
     band: bevy::prelude::Entity,
     lost_people: u32,
 ) {
-    restaff_band_inner(world, band, lost_people, ManagingPasses::Run);
+    restaff_band_inner(
+        world,
+        band,
+        lost_people,
+        ManagingPasses::Run,
+        Restaff::Command,
+    );
 }
 
 /// **RESTAFF ONE BAND AT THE END OF THE TURN, AFTER A STEP FREED ITS HANDS** - the same staffing
@@ -5101,7 +5619,13 @@ pub fn restaff_band_after_loss(
 /// it; the next turn's labour pass runs them at its head, so only the staffing is repeated here.
 /// Called by `systems::restaff_freed_hands`.
 pub fn restaff_band_end_of_turn(world: &mut bevy::prelude::World, band: bevy::prelude::Entity) {
-    restaff_band_inner(world, band, NOBODY, ManagingPasses::Skip);
+    restaff_band_inner(world, band, NOBODY, ManagingPasses::Skip, Restaff::MidTurn);
+}
+
+/// **RESTAFF ONE BAND MID-TURN WITH THE MANAGING PASSES**, for a step that changed what the passes read after the labor pass
+/// (an auto-craft order queued onto idle hands). It never cuts a chief build the labor pass held in full ([`Restaff::MidTurn`]).
+pub fn restaff_band_mid_turn(world: &mut bevy::prelude::World, band: bevy::prelude::Entity) {
+    restaff_band_inner(world, band, NOBODY, ManagingPasses::Run, Restaff::MidTurn);
 }
 
 /// Whether a restaff re-runs the chief's managing passes before staffing.
@@ -5116,17 +5640,23 @@ fn restaff_band_inner(
     band: bevy::prelude::Entity,
     lost_people: u32,
     managing: ManagingPasses,
+    during: Restaff,
 ) {
-    if managing == ManagingPasses::Run {
-        if let Some(managed) = managed_dig_allocation(world, band) {
-            if let Some(mut allocation) = world.get_mut::<LaborAllocation>(band) {
-                *allocation = managed;
-            }
-        }
-    }
-    let Some(staffed) = with_band_staffing(
+    let managed = (managing == ManagingPasses::Run)
+        .then(|| managed_dig_allocation(world, band))
+        .flatten();
+    let Some(base) = managed
+        .clone()
+        .or_else(|| world.get::<LaborAllocation>(band).cloned())
+    else {
+        return;
+    };
+    let Some(staffed) = with_band_staffing_over(
         world,
         band,
+        base,
+        None,
+        None,
         |staffing_world, allocation, kit, pool, available| {
             staff_rows_settled(
                 staffing_world,
@@ -5140,6 +5670,22 @@ fn restaff_band_inner(
     ) else {
         return;
     };
+    // **A RESTAFF MID-TURN NEVER UNDOES THE TURN'S LABOR PASS**: the labor pass dealt every job its full crew on the state
+    // it then read; a restaff after it (a freed hand, a bench order the auto-craft queued) reads a state the turn has
+    // since moved on, and must not take builders off a build the pass held in full (the hands it would free come free again at
+    // the next labor pass, which is the authority). The restaff is then not made at all.
+    if during == Restaff::MidTurn {
+        if let Some(held) = world.get::<LaborAllocation>(band) {
+            if staffed_cuts_a_held_build(held, &staffed) {
+                return;
+            }
+        }
+    }
+    if let Some(managed) = managed {
+        if let Some(mut allocation) = world.get_mut::<LaborAllocation>(band) {
+            *allocation = managed;
+        }
+    }
     if let Some(mut bench) = world.get_mut::<crate::components::BandBench>(band) {
         staffed.apply_bench(&mut bench);
     }
@@ -5150,6 +5696,29 @@ fn restaff_band_inner(
     // lends to whom.
     crate::tribe_levy::refresh_scout_lending_for_band(world, band);
     refresh_band_work_kit_wants(world, band);
+}
+
+/// Whether a restaff is made at a command (the player's, an approval's) or mid-turn, after the labor pass.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Restaff {
+    Command,
+    MidTurn,
+}
+
+/// **WHETHER `staffed` WOULD LEAVE A CHIEF BUILD THE BAND HOLDS IN FULL WITH FEWER BUILDERS**: a held build is one whose
+/// published crew stands at its cap.
+fn staffed_cuts_a_held_build(held: &LaborAllocation, staffed: &StaffedBand) -> bool {
+    held.build_crews.iter().any(|(source, crew)| {
+        let key = commit_key_of_build(source);
+        crew.cap > NOBODY
+            && crew.total() >= crew.cap
+            && held.chief_builds.contains(&key)
+            && staffed
+                .builds
+                .iter()
+                .find(|(after, _)| after == source)
+                .is_some_and(|(_, after)| after.total() < crew.total())
+    })
 }
 
 /// **THE KIT THE BAND'S WORK WANTS, PER BAND WITH AN OPEN OUTFITTING WINDOW** - derived each time the
@@ -5296,6 +5865,13 @@ mod tests {
             kitless: false,
             tile: None,
             food_keep_up: false,
+            commit_rank: None,
+            paused: false,
+            owed: 0,
+            party_hands: 0,
+            committed_heads: None,
+            crafters_owed: 0,
+            serves_owed: false,
             whole_hands: false,
             sustained: None,
             food_per_take: NO_FOOD,
@@ -5680,6 +6256,13 @@ mod tests {
             kitless: true,
             tile,
             food_keep_up: false,
+            commit_rank: None,
+            paused: false,
+            owed: 0,
+            party_hands: 0,
+            committed_heads: None,
+            crafters_owed: 0,
+            serves_owed: false,
             whole_hands: false,
             sustained: None,
             food_per_take: NO_FOOD,
@@ -6324,6 +6907,10 @@ mod tests {
             ..StaffedCrew::default()
         };
         let mut staffed = StaffedBand {
+            jobs: Vec::new(),
+            paused_jobs: Vec::new(),
+            job_crews: BTreeMap::new(),
+            unlisted: Vec::new(),
             bench: Vec::new(),
             first_call: Default::default(),
             hold_losses: Vec::new(),
@@ -7728,5 +8315,79 @@ mod tests {
             "the order a build waits on keeps its crew"
         );
         assert_eq!(floored[1].total(), 1, "the other order gave instead");
+    }
+
+    /// A chief build (`commit_rank` set) of rung cap `cap`.
+    fn a_chief_build<'a>(rank: u32, cap: u32) -> StaffRowInput<'a> {
+        let mut row = a_build(SourcePriority::Normal, cap, None);
+        row.commit_rank = Some(rank);
+        row
+    }
+
+    /// The commitment deal over `rows` at `pool` hands, then the passes over what it admitted.
+    fn deal_committed(rows: &mut [StaffRowInput<'_>], pool: u32) -> Vec<RowStaffing> {
+        let mut paused = Vec::new();
+        admit_commitments(
+            rows,
+            pool,
+            &ScoutPlan::default(),
+            &shelf(0),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            None,
+            &mut paused,
+        );
+        staff_band(rows, pool, &mut shelf(0))
+    }
+
+    /// **A CHIEF BUILD IS NEVER PARTLY STAFFED**: hands for one and a half builds seat the older build in full and leave
+    /// the newer one paused whole - where the plain passes would have given it the odd hand.
+    #[test]
+    fn a_chief_build_is_never_partly_staffed() {
+        const RUNG_CAP: u32 = 3;
+        let mut rows = vec![a_chief_build(0, RUNG_CAP), a_chief_build(1, RUNG_CAP)];
+        let out = deal_committed(&mut rows, 4);
+        assert_eq!((out[0].total(), out[1].total()), (RUNG_CAP, 0));
+        let player = vec![
+            a_build(SourcePriority::Normal, RUNG_CAP, None),
+            a_build(SourcePriority::Normal, RUNG_CAP, None),
+        ];
+        let out = staff_band(&player, 4, &mut shelf(0));
+        assert_eq!(
+            (out[0].total(), out[1].total()),
+            (RUNG_CAP, 1),
+            "a build the player declared keeps the partial staffing"
+        );
+    }
+
+    /// **WHEN THE POOL SHRINKS THE NEWEST JOB PAUSES FIRST, WHOLE**: with the hands for both builds each is in full; with
+    /// a death's worth fewer the older build is untouched and the newer is paused whole.
+    #[test]
+    fn when_deaths_shrink_the_pool_the_newest_job_pauses_whole() {
+        const RUNG_CAP: u32 = 3;
+        let mut rows = vec![a_chief_build(0, RUNG_CAP), a_chief_build(1, RUNG_CAP)];
+        let out = deal_committed(&mut rows, 2 * RUNG_CAP);
+        assert_eq!((out[0].total(), out[1].total()), (RUNG_CAP, RUNG_CAP));
+        let mut rows = vec![a_chief_build(0, RUNG_CAP), a_chief_build(1, RUNG_CAP)];
+        let out = deal_committed(&mut rows, 2 * RUNG_CAP - 1);
+        assert_eq!((out[0].total(), out[1].total()), (RUNG_CAP, 0));
+    }
+
+    /// **LEFTOVER HANDS FORAGE**: the hands a committed build is owed are not the forager's, however high the forager
+    /// ranks; what the build leaves goes to the forager, bare-handed.
+    #[test]
+    fn leftover_hands_forage_rather_than_partly_staff_a_build() {
+        const RUNG_CAP: u32 = 3;
+        const POOL: u32 = 5;
+        let mut forager = bare_row(SourcePriority::High, 10.0);
+        forager.kit_items = Vec::new();
+        let mut rows = vec![forager, a_chief_build(0, RUNG_CAP)];
+        let out = deal_committed(&mut rows, POOL);
+        assert_eq!(out[1].total(), RUNG_CAP, "the build is full");
+        assert_eq!(
+            out[0].total(),
+            POOL - RUNG_CAP,
+            "the forager takes the leftover"
+        );
     }
 }

@@ -173,7 +173,9 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 76 | The tribe leader proposes tribe works (#863): `SimState` gained `tribe_proposals` (`TribeProposalBook`: per tribe the "Not now" timers and the proposal on offer); a version-75 blob lacks it |
 /// | 77 | A tribe member's unwatched side passes to the other members: `LaborAllocation` gained `scout_lending` (`ScoutLending`: the band's own scouts and tiles, what it could still lend, and the heads lent and borrowed); a version-76 blob lacks it |
 /// | 78 | The chief's listing leaves room for the bench: `BenchOrder` gained `crew_dealt` (the crew the staffing's deal gave the order before a posted party kept its hands) and `crew_kit_wanted` (the crew the kit step sized it to), which `BandBench::claimed_total` sums into the chief's hand check and the food order's head budget, and `BuildCrew` gained `tool_crafters_short` (the build in turn waits on a kit order that is under its crew); a version-77 blob lacks it |
-pub const SAVE_FORMAT_VERSION: u32 = 78;
+/// | 79 | The chief's jobs are dealt in the order they were taken on: `LaborAllocation` gained `commit_order` (the keys of the declared builds and the chief's listed food rows, oldest first); a version-78 blob lacks it |
+/// | 80 | A chief food row is held at the crew it was taken on at, and the builds the chief took on are told from the player's: `LaborAllocation` gained `commit_crews` and `chief_builds`; a version-79 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 80;
 
 /// gzip level for the payload document.
 ///

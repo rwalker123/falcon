@@ -1000,9 +1000,7 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
             };
             // **The chief waits until the builds underway are full**: a build of the band's own that
             // is short of builders and could take them holds every trigger's proposal back.
-            if crate::staffing::band_has_a_build_short_of_builders(world, view.entity)
-                || crate::staffing::band_hands_are_spoken_for(world, view.entity)
-            {
+            if crate::staffing::band_has_a_build_short_of_builders(world, view.entity) {
                 continue;
             }
             let mut found = candidates(world, view, &bands);
@@ -1013,6 +1011,14 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
                 found.retain(|candidate| candidate.food_saved.is_some_and(|saved| saved > NO_FOOD));
             }
             rank(&mut found);
+            // **The gate is the deal**: the best build is offered only if the band, with it declared as the newest job,
+            // holds every build the chief took on in full once the turn's own deal has run.
+            if found
+                .first()
+                .is_some_and(|best| !offer_is_held_in_full(world, view, best))
+            {
+                continue;
+            }
             if let Some(best) = found.first() {
                 let (trigger, escalation) = if idle_trigger {
                     (
@@ -1040,6 +1046,43 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
             }
         }
     });
+}
+
+/// **WHETHER THE BAND HOLDS THE CANDIDATE IN FULL BESIDE EVERY JOB ALREADY UNDERWAY**: the candidate is declared on a
+/// copy of the band's allocation as the chief's newest build (a new patch's row staged and listed as approving would)
+/// and the turn's own deal is run over it ([`crate::staffing::chief_builds_held_in_full`]). A band or tile build, whose
+/// improvement the approval places in the registry, is read through the hands-are-spoken-for estimate instead.
+fn offer_is_held_in_full(world: &World, view: &BandView, candidate: &Candidate) -> bool {
+    let Some(source) = source_of(&candidate.target) else {
+        return true;
+    };
+    if matches!(
+        candidate.target,
+        LaborTarget::Band { .. } | LaborTarget::Tile { .. }
+    ) {
+        return !crate::staffing::band_hands_are_spoken_for(world, view.entity);
+    }
+    let Some(mut allocation) = world.get::<LaborAllocation>(view.entity).cloned() else {
+        return true;
+    };
+    if candidate.new_ground {
+        allocation.set_staffed_row(candidate.target.clone(), None, None);
+        if let (Some(key), Some(kind)) = (
+            crate::keep_on_hand::source_key(&candidate.target),
+            chiefs_order_kind_of_row(world, view.faction, view.entity, &candidate.target),
+        ) {
+            if allocation.chief_owns(kind) {
+                crate::keep_on_hand::claim_row(&mut allocation, &key, kind);
+            }
+        }
+    }
+    if !allocation.declare_build(source.clone(), BuildJob::Climb(candidate.dest)) {
+        return true;
+    }
+    allocation
+        .chief_builds
+        .insert(crate::staffing::commit_key_of_build(&source));
+    crate::staffing::chief_builds_held_in_full(world, view.entity, allocation)
 }
 
 /// The Population-chain system: see the module documentation. Exclusive because the gates read the
@@ -1152,6 +1195,15 @@ pub fn commit_approval(
         if !allocation.declare_build(source, BuildJob::Climb(candidate.dest)) {
             return Err("That build could not be declared.".to_string());
         }
+    }
+    if let (Some(source), Some(mut allocation)) = (
+        source_of(&candidate.target),
+        world.get_mut::<LaborAllocation>(entity),
+    ) {
+        // The chief took this build on: it joins the commitment order, staffed in full or not at all.
+        allocation
+            .chief_builds
+            .insert(crate::staffing::commit_key_of_build(&source));
     }
     if let Some(mut allocation) = world.get_mut::<LaborAllocation>(entity) {
         for raise in &candidate.raises {

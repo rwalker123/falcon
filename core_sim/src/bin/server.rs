@@ -15148,6 +15148,11 @@ mod tests {
     const NOT_YET_WORKED: f32 = 0.0;
     /// The heads on the low-yield fixture's chief row.
     const LOW_YIELD_HEADS: u32 = 3;
+    /// A larder the band eats for this many turns: under the target the falling-food fixture sets, yet nobody starves
+    /// within the turn, so the chief's forecast of the hands next turn is the hands it has.
+    const LARDER_TURNS_UNDER_THE_TARGET: f32 = 5.0;
+    /// A larder far under one turn's meals: the band loses people to hunger within the turn.
+    const LARDER_THAT_STARVES: f32 = 1.0;
 
     /// A led band on lesson ground with Seed Selection, no idle hand, food met, and a food row on
     /// another patch the chief lists with `heads` bare heads, `keepers` keepers and `realized`.
@@ -15475,9 +15480,11 @@ mod tests {
         );
         {
             let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
-            cohort
-                .stores
-                .reset_food("fresh_plant", scalar_from_f32(1.0));
+            let size = cohort.size;
+            cohort.stores.reset_food(
+                "fresh_plant",
+                scalar_from_f32(size as f32 * LOW_YIELD_MEAL * LARDER_TURNS_UNDER_THE_TARGET),
+            );
             app.world
                 .get_mut::<LaborAllocation>(entity)
                 .unwrap()
@@ -15496,6 +15503,19 @@ mod tests {
             wire_proposal(&mut app, band).map(|offer| offer.trigger),
             Some("food_falling".to_string()),
             "liveness: the same band offers once the build is full"
+        );
+        // **The offer is judged against the hands the band will have**: a larder that starves people before the next labor
+        // pass shrinks that pool, and the build is not held in full beside the jobs already underway.
+        {
+            let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
+            cohort
+                .stores
+                .reset_food("fresh_plant", scalar_from_f32(LARDER_THAT_STARVES));
+        }
+        rack_staffed(&mut app, entity, &rack, RACK_CAP);
+        assert!(
+            wire_proposal(&mut app, band).is_none(),
+            "a band about to starve is offered no build the shrunken pool could not crew"
         );
     }
 

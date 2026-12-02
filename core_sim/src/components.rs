@@ -6380,6 +6380,33 @@ impl LaborAllocation {
         self.row_order(target).map(str::to_string)
     }
 
+    /// **A JOB'S PLACE IN THE COMMITMENT ORDER**, `None` for a key not stamped yet.
+    pub fn commit_rank_of(&self, key: &str) -> Option<usize> {
+        self.commit_order.iter().position(|held| held == key)
+    }
+
+    /// **STAMP THE JOBS A STAFFING JUST SAW**: `jobs` is every job standing now, rows before builds, each group in
+    /// the staffing's own order. A key already held keeps its place, a new one is appended, a key no longer standing
+    /// is dropped.
+    pub fn stamp_commitments(
+        &mut self,
+        jobs: &[String],
+        crews: &std::collections::BTreeMap<String, u32>,
+    ) {
+        self.commit_crews = crews
+            .iter()
+            .filter(|(key, _)| jobs.contains(*key))
+            .map(|(key, heads)| (key.clone(), *heads))
+            .collect();
+        self.commit_order.retain(|held| jobs.contains(held));
+        self.chief_builds.retain(|held| jobs.contains(held));
+        for job in jobs {
+            if !self.commit_order.contains(job) {
+                self.commit_order.push(job.clone());
+            }
+        }
+    }
+
     /// **A ROW THE CHIEF'S FOOD ORDER KEEPS UP**: a forage or hunt row the `food` order lists while
     /// the chief owns it. Its keep-up (hold) crew is dealt bare hands ahead of every row's kitted
     /// reach heads (`staffing`, pass 1c) and is the last thing the settle trim takes.
@@ -6688,6 +6715,19 @@ pub struct LaborAllocation {
     /// more. The order line adds it to the wanted refill crew so "N hands short" reads the whole
     /// want. Published beside the order; derived, outside equality.
     pub keep_unlisted_heads: std::collections::BTreeMap<String, u32>,
+    /// **THE ORDER THE BAND TOOK ITS JOBS ON, oldest first** (`staffing::commit_key_of_build`, and a food row's source key): a
+    /// declared build and a chief-listed food row each hold one place from the staffing that first saw them until
+    /// they are retired or finished. The staffing deals the jobs in this order, each to its full crew or not at all,
+    /// and the settle trim takes the newest job's hands first. Saved: a job's age cannot be rebuilt.
+    pub commit_order: Vec<String>,
+    /// **THE CREW EACH CHIEF FOOD ROW WAS LAST HELD IN FULL AT** (heads past its keepers), by commit key: a job is taken
+    /// on at one crew, and the listing re-sizing the row later (a worn kit, a changed want) is work for the free hands,
+    /// never a claim on what the jobs behind it are owed. Saved with the order it belongs to.
+    pub commit_crews: std::collections::BTreeMap<String, u32>,
+    /// **THE DECLARED BUILDS THE CHIEF TOOK ON BY AN APPROVAL** (`staffing::commit_key_of_build`): the commitment order and
+    /// its all-or-nothing deal cover only these builds and the chief's listed food rows. A build the player declared
+    /// by a verb keeps the staffing it always had, partly staffed at the crew the hands give it. Saved.
+    pub chief_builds: std::collections::BTreeSet<String>,
     /// **THE HARVEST CREW THE CHIEF WANTS ON EACH FORAGEABLE SITE WITH A BUILD UNDERWAY**, by source key
     /// (`f:x,y`): the heads the site's full harvest crew takes at the probe's per-hand rate
     /// (`food_orders::manage_food_orders`, listed or not). A proposal waits until every such site holds

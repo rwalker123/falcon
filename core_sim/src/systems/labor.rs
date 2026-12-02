@@ -6732,6 +6732,21 @@ pub fn advance_labor_allocation(
                     &band_kit,
                 )
             });
+            let gear_per_item = crate::food_orders::GearCrafters::of(
+                &recipes_cfg,
+                &|craft: &str| {
+                    crate::crafting::craft_discovery_id(craft).is_some_and(|id| {
+                        crate::intensification::knows(
+                            &discovery,
+                            faction,
+                            id,
+                            ladder.knowledge.completion_threshold,
+                        )
+                    })
+                },
+                None,
+            )
+            .per_item;
             let staffing_world = crate::staffing::StaffingWorld {
                 sources: &staff_sources,
                 tile_improvements: &tile_improvements,
@@ -6764,6 +6779,7 @@ pub fn advance_labor_allocation(
                     )
                 }),
                 bench: &bench_plan,
+                gear_per_item: &gear_per_item,
             };
             let pool = crate::staffing::staffable_pool(&allocation, available);
             let hand_set_after =

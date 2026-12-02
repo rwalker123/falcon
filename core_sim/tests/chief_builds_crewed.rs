@@ -20,12 +20,6 @@ const PLAYER: FactionId = FactionId(0);
 const TURNS: u32 = 8;
 /// The most approval rounds tried before a turn; every band runs out of offers or hands long before.
 const MAX_ROUNDS: u32 = 200;
-/// The first turn after the approvals: the far builds' parties are still posting, so a few of the last
-/// builds in the fill order read no builders on the first frame. From the second turn none may.
-const FIRST_TURN: u32 = 1;
-/// **The most builds that may read no builders on the first frame** (measured: 3 of Millstone's 23, the
-/// far-east ones, crewed from turn 2). Every later turn is held to zero.
-const MAX_UNCREWED_ON_THE_FIRST_FRAME: usize = 3;
 /// The working-age hands each band is cut to in the hands-limited run: well under what the town's offers
 /// cost (3 builders and a hold crew per build).
 const FEW_HANDS: f32 = 40.0;
@@ -91,6 +85,16 @@ struct BandTurn {
     /// Declared patch builds the band holds no row on.
     rowless: Vec<String>,
     idle: u32,
+    /// Declared patch builds that could progress and read no builders right after this turn's approvals, before the
+    /// turn resolved: the gate and the deal run the same code on the same state, so this must be empty.
+    uncrewed_at_approval: Vec<(u32, u32)>,
+    /// The hands the band could deal (working-age people less the walkers) when the approvals were made, and after the
+    /// turn.
+    pool_at_approval: u32,
+    pool_at_turn: u32,
+    /// The chief's patch builds standing after the turn, and those of them crewed at their cap.
+    standing: Vec<(u32, u32)>,
+    full: Vec<(u32, u32)>,
 }
 
 struct Run {
@@ -101,6 +105,94 @@ struct Run {
     unowned: Vec<(u32, u32)>,
     /// Patches some band's work advanced the build meter of.
     advanced: u32,
+}
+
+/// The band's declared patch builds that can progress and read no builders on `frame`, and those with no row.
+fn uncrewed_of(
+    allocation: &LaborAllocation,
+    frame: &sim_schema::WorldSnapshot,
+) -> (Vec<(u32, u32)>, Vec<String>) {
+    let mut uncrewed = Vec::new();
+    let mut rowless = Vec::new();
+    for declaration in &allocation.builds {
+        let BuildSource::Patch(tile) = &declaration.source else {
+            continue;
+        };
+        // A build the player declared (the fixture queues one per band) keeps the partial staffing it always had: only
+        // the builds the chief took on by an approval are held to the dog-pile.
+        if !allocation
+            .chief_builds
+            .contains(&core_sim::staffing::commit_key_of_build(
+                &declaration.source,
+            ))
+        {
+            continue;
+        }
+        if !allocation
+            .assignments
+            .iter()
+            .any(|row| BuildSource::of(&row.target).as_ref() == Some(&declaration.source))
+        {
+            rowless.push(format!("({},{})", tile.x, tile.y));
+        }
+        let crew = allocation
+            .build_crews
+            .iter()
+            .find(|(source, _)| *source == declaration.source)
+            .map(|(_, crew)| *crew);
+        let reason = frame
+            .forage_patches
+            .iter()
+            .find(|p| p.x == tile.x && p.y == tile.y)
+            .map(|p| p.build_blocked_reason.clone())
+            .unwrap_or_default();
+        // `feeding_first` and every other refusal publish a reason; a build with none can progress.
+        if crew.is_none_or(|c| c.total() == 0) && reason.is_empty() {
+            uncrewed.push((tile.x, tile.y));
+        }
+    }
+    (uncrewed, rowless)
+}
+
+/// The hands the band can deal a job: its working-age people less the hands walking home from a party the turn cut loose.
+/// The chief's patch builds the band holds, and those of them whose crew stands at the cap.
+/// A build by its patch tile.
+type Patches = Vec<(u32, u32)>;
+
+fn chief_patch_builds(allocation: &LaborAllocation) -> (Patches, Patches) {
+    let mut standing = Vec::new();
+    let mut full = Vec::new();
+    for declaration in &allocation.builds {
+        let BuildSource::Patch(tile) = &declaration.source else {
+            continue;
+        };
+        if !allocation
+            .chief_builds
+            .contains(&core_sim::staffing::commit_key_of_build(
+                &declaration.source,
+            ))
+        {
+            continue;
+        }
+        standing.push((tile.x, tile.y));
+        if allocation.build_crews.iter().any(|(source, crew)| {
+            *source == declaration.source && crew.cap > 0 && crew.total() >= crew.cap
+        }) {
+            full.push((tile.x, tile.y));
+        }
+    }
+    (standing, full)
+}
+
+fn working_hands(app: &mut App, band: BandId) -> u32 {
+    let entity = band_entity(app, band);
+    let working =
+        core_sim::available_workers(app.world.get::<PopulationCohort>(entity).unwrap().working);
+    let walking = app
+        .world
+        .get::<LaborAllocation>(entity)
+        .map_or(0, LaborAllocation::walking_home);
+    working.saturating_sub(walking)
 }
 
 fn run_town(working: Option<f32>) -> Run {
@@ -141,6 +233,18 @@ fn run_town(working: Option<f32>) -> Run {
                 break;
             }
         }
+        let frame_now = frame_of(&mut app);
+        let at_approval: Vec<(Vec<(u32, u32)>, u32)> = ids
+            .iter()
+            .map(|id| {
+                let entity = band_entity(&mut app, *id);
+                let allocation = app.world.get::<LaborAllocation>(entity).unwrap();
+                (
+                    uncrewed_of(allocation, &frame_now).0,
+                    working_hands(&mut app, *id),
+                )
+            })
+            .collect();
         run_turn(&mut app);
         let frame = frame_of(&mut app);
         let mut row = Vec::new();
@@ -153,44 +257,24 @@ fn run_town(working: Option<f32>) -> Run {
                 .iter()
                 .find(|c| c.band_id == id.0)
                 .expect("published");
-            let mut uncrewed = Vec::new();
-            let mut rowless = Vec::new();
             for declaration in &allocation.builds {
                 *declarers
                     .entry(format!("{:?}", declaration.source))
                     .or_default() += 1;
-                let BuildSource::Patch(tile) = &declaration.source else {
-                    continue;
-                };
-                if !allocation
-                    .assignments
-                    .iter()
-                    .any(|row| BuildSource::of(&row.target).as_ref() == Some(&declaration.source))
-                {
-                    rowless.push(format!("({},{})", tile.x, tile.y));
-                }
-                let crew = allocation
-                    .build_crews
-                    .iter()
-                    .find(|(source, _)| *source == declaration.source)
-                    .map(|(_, crew)| *crew);
-                let reason = frame
-                    .forage_patches
-                    .iter()
-                    .find(|p| p.x == tile.x && p.y == tile.y)
-                    .map(|p| p.build_blocked_reason.clone())
-                    .unwrap_or_default();
-                // `feeding_first` and every other refusal publish a reason; a build with none can progress.
-                if crew.is_none_or(|c| c.total() == 0) && reason.is_empty() {
-                    uncrewed.push((tile.x, tile.y));
-                }
             }
+            let (uncrewed, rowless) = uncrewed_of(allocation, &frame);
+            let (standing, full) = chief_patch_builds(allocation);
             row.push(BandTurn {
+                standing,
+                full,
                 approved: approved[at],
                 declared: allocation.builds.len() as u32,
                 uncrewed,
                 rowless,
                 idle: published.idle_workers,
+                uncrewed_at_approval: at_approval[at].0.clone(),
+                pool_at_approval: at_approval[at].1,
+                pool_at_turn: working_hands(&mut app, *id),
             });
         }
         run.doubled.extend(
@@ -224,41 +308,43 @@ fn run_town(working: Option<f32>) -> Run {
     run
 }
 
-/// **A band cut to few hands settles by this turn**: its bench's first claim and the walkers its
-/// far rows' retired parties send home land on turns 2 and 3, and the last build in the fill order (the
-/// farthest) reads no builders on one of them. From this turn none may.
-const FEW_HANDS_SETTLED_TURN: u32 = 4;
-/// **The most builds that may read no builders on a turn before the few-handed band settles** (measured:
-/// Duskmere's farthest build, (8,24), on turn 3 only).
-const MAX_UNCREWED_WHILE_SETTLING: usize = 1;
-
-/// **The most builds that may read no builders once the band has settled** (measured: 3, Rushford on turn 3; Duskmere's last two
-/// builds on turn 2 and Rushford's on turn 7; the offer check still under-counts a same-turn build by a few
-/// hands).
-const MAX_BUILDS_BEHIND_THE_GATE: usize = 3;
-
-fn assert_every_declared_build_is_crewed(run: &Run, settled_from: u32) {
+/// **EVERY CHIEF BUILD IS HELD IN FULL, OR PAUSED BECAUSE THE POOL SHRANK.** The offer is made only when the deal holds
+/// the new build and every older job in full, and the gate and the deal run one code path, so:
+///
+/// * the approvals add no uncrewed build: right after a turn's approvals (before the turn resolves) every declared
+///   build that reads no builders was already paused when the turn before ended (a pause stands until the hands
+///   cover the build again, and no offer is made beside one);
+/// * once the turn has resolved, the builds newly paused are excused only by the hands the band lost between the
+///   approvals and the labor pass (deaths beyond the forecast, and hands that walk home from a party the turn cut
+///   loose), and a lost hand pauses at most one build, so they never outnumber the hands lost. A band whose pool did
+///   not shrink pauses nothing new.
+fn assert_every_declared_build_is_crewed(run: &Run) {
     for (index, turn) in run.turns.iter().enumerate() {
-        let number = index as u32 + 1;
+        let number = index + 1;
         for (band, state) in turn.iter().enumerate() {
-            if number < settled_from {
-                let bound = if number == FIRST_TURN {
-                    MAX_UNCREWED_ON_THE_FIRST_FRAME
-                } else {
-                    MAX_UNCREWED_WHILE_SETTLING
-                };
-                assert!(
-                    state.uncrewed.len() <= bound,
-                    "turn {number} band {band}: builds at no builders {:?}",
-                    state.uncrewed
-                );
-            } else {
-                assert!(
-                    state.uncrewed.len() <= MAX_BUILDS_BEHIND_THE_GATE,
-                    "turn {number} band {band}: declared builds at no builders while they can progress: {:?}",
-                    state.uncrewed
-                );
-            }
+            let paused_before: &[(u32, u32)] = index.checked_sub(1).map_or(&[], |previous| {
+                run.turns[previous][band].uncrewed.as_slice()
+            });
+            let added: Vec<_> = state
+                .uncrewed_at_approval
+                .iter()
+                .filter(|build| !paused_before.contains(build))
+                .collect();
+            assert!(
+                added.is_empty(),
+                "turn {number} band {band}: the gate approved builds the deal then left at no builders: {added:?}"
+            );
+            let lost = state.pool_at_approval.saturating_sub(state.pool_at_turn) as usize;
+            let newly: Vec<_> = state
+                .uncrewed
+                .iter()
+                .filter(|build| !state.uncrewed_at_approval.contains(build))
+                .collect();
+            assert!(
+                newly.len() <= lost,
+                "turn {number} band {band}: {} builds newly at no builders {newly:?} with {lost} hands lost since the approvals",
+                newly.len()
+            );
         }
     }
 }
@@ -292,7 +378,7 @@ fn assert_no_build_lost_its_band(run: &Run) {
 #[test]
 fn every_approved_build_is_crewed_on_the_turns_after_the_approvals() {
     let run = run_town(None);
-    assert_every_declared_build_is_crewed(&run, FIRST_TURN + 1);
+    assert_every_declared_build_is_crewed(&run);
     let approved: u32 = run.turns.iter().flatten().map(|state| state.approved).sum();
     assert!(
         approved > 40,
@@ -337,6 +423,44 @@ fn the_offers_stop_when_the_hands_run_out_and_every_approved_build_is_crewed() {
         few.turns[0].iter().any(|state| state.approved > 0),
         "**LIVENESS**: the few-handed bands still approved builds"
     );
-    assert_every_declared_build_is_crewed(&few, FEW_HANDS_SETTLED_TURN);
+    assert_every_declared_build_is_crewed(&few);
     assert_no_build_lost_its_band(&few);
+}
+
+/// **WITH A STEADY POOL NO COMMITTED JOB LOSES HANDS, TURN ON TURN**: a chief build crewed in full when a turn ended is
+/// crewed in full when the next one does, for every band whose dealable hands (working-age people less the walkers) did
+/// not shrink between the two. Only a shrinking pool pauses a job, and it pauses the newest first.
+#[test]
+fn with_a_steady_pool_no_chief_build_loses_its_crew_turn_on_turn() {
+    let mut held = 0;
+    for (label, run) in [
+        ("town", run_town(None)),
+        ("few hands", run_town(Some(FEW_HANDS))),
+    ] {
+        for (index, turn) in run.turns.iter().enumerate().skip(1) {
+            for (band, state) in turn.iter().enumerate() {
+                let before = &run.turns[index - 1][band];
+                if state.pool_at_turn < before.pool_at_turn {
+                    continue;
+                }
+                for build in &before.full {
+                    if !state.standing.contains(build) {
+                        continue;
+                    }
+                    held += 1;
+                    assert!(
+                        state.full.contains(build),
+                        "{label}: turn {} band {band}: build {build:?} was crewed in full and lost its crew with the pool steady ({} -> {})",
+                        index + 1,
+                        before.pool_at_turn,
+                        state.pool_at_turn
+                    );
+                }
+            }
+        }
+    }
+    assert!(
+        held > 0,
+        "**LIVENESS**: some crewed build stood through a steady turn"
+    );
 }
