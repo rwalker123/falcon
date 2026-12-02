@@ -235,6 +235,18 @@ builders, hold crew and gear crafters are held by `Ledger::free_hands`, not by a
 same turn (a freed hand, an order the auto-craft queued: `Restaff::MidTurn`) is not made when it would take builders off a chief
 build the labor pass held in full; the next labor pass is the authority. A build or row the player stamped keeps no place in
 the order.
+**A build owes its site a keeper head from the turn after it starts** (`staffing::site_keeper_head`): a meter carrying work is kept from the
+first work banked (`forage::patch_claims_keeping`), and a site with no take to make has no gatherer for the fraction of a hand to ride
+with, so pass 1a deals it a keeper's head of its own. The admission counts that head in the build's cost (the offer's probe counts one for
+a new site, `KEEPER_HEAD_OF_A_NEW_SITE`) unless a row on the tile already holds keepers or has a take; the head is not owed to the build, it
+arrives as a keeper the turn after. Without it the labor pass after a build's first turn found the pool short of exactly those heads and paused the
+newest build. Pinned by `staffing::tests::a_new_builds_site_keeper_is_held_in_the_deal_before_it_arrives`.
+**The offer's gate counts a committed food row at the crew it holds, never at less** (`StaffingWorld::commit_floor`, set only by
+`chief_builds_held_in_full`): the labor pass prices a row at `min(its sizing now, the crew it was taken on at)`, and the gate at that crew.
+A food site whose need has dropped below the crew it has (a herd hunted to its floor during the turn is sized larger by the labor pass than
+the gate projected) frees no hands for a new job: the chief offers only what lies beyond. The gate's two deals read the crews the real
+allocation was stamped with (`commit_crews`), not the ones its own first deal restamped. The labor pass, the approval's restaff and the player's
+builds are unchanged. Pinned by `staffing::tests::the_gate_holds_a_committed_food_row_at_the_crew_it_holds`.
 **The offer judges the labor pass by the hands the band expects then**: the gate's second deal (the turn's labor pass) is dealt
 `systems::expected_working_next_turn` hands, the sim's own `advance_demographics` run once over the band's brackets, larder
 and tile temperature under the world's population cap (deaths, people coming of age and people ageing out all land in it;

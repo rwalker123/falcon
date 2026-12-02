@@ -6780,6 +6780,7 @@ pub fn advance_labor_allocation(
                 }),
                 bench: &bench_plan,
                 gear_per_item: &gear_per_item,
+                commit_floor: false,
             };
             let pool = crate::staffing::staffable_pool(&allocation, available);
             let hand_set_after =
