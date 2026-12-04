@@ -50,7 +50,7 @@ use crate::components::{
 };
 use crate::fauna::Herd;
 use crate::keep_on_hand::{is_row_kind, source_key, DigSiteInputs, FODDER_KIND, FOOD_KIND};
-use crate::staffing::probe_source;
+use crate::staffing::{deal_budget, price_food_row, probe_source};
 
 /// What the food and fodder orders read of the band beyond its allocation.
 pub struct FoodInputs<'a> {
@@ -230,9 +230,6 @@ pub fn food_order_is_falling(
         == Some(OrderVerdict::Falling)
 }
 
-/// A listed source takes at least one head, however small its share.
-const MIN_HEADS_PER_SOURCE: u32 = 1;
-
 /// Whether a forage or hunt row stands on an improvement (a tended patch, a field, a tamed or
 /// corralled herd), which the chief never retires.
 pub fn row_is_improvement(
@@ -277,6 +274,12 @@ pub struct GearCrafters {
     pub per_item: std::collections::BTreeMap<String, u32>,
     /// Crafters the bench's orders making the item claim.
     pub claimed: std::collections::BTreeMap<String, u32>,
+    /// The recipe the chief queues to make the item (the first one the band can work); the same recipe `per_item` prices.
+    pub recipe_of: std::collections::BTreeMap<String, String>,
+    /// **The crafters the bench's orders for the item can seat** (the cap the last staffing stamped on each: nobody for an
+    /// order short of its inputs). Only an item with an order is here; one with none is priced in full, as the order the chief
+    /// queues for it is not yet seen.
+    pub seats: std::collections::BTreeMap<String, u32>,
 }
 
 impl GearCrafters {
@@ -287,16 +290,20 @@ impl GearCrafters {
         bench: Option<&crate::components::BandBench>,
     ) -> Self {
         let mut gear = Self::default();
-        for (_, recipe) in recipes.recipes() {
+        for (recipe_id, recipe) in recipes.recipes() {
             let Some(item) = recipe.output_equipment_id() else {
                 continue;
             };
             if crate::crafting::first_unknown_craft(recipe, knows_craft).is_some() {
                 continue;
             }
-            gear.per_item
-                .entry(item.to_string())
-                .or_insert(recipe.crafters_per_item);
+            if let std::collections::btree_map::Entry::Vacant(slot) =
+                gear.per_item.entry(item.to_string())
+            {
+                slot.insert(recipe.crafters_per_item);
+                gear.recipe_of
+                    .insert(item.to_string(), recipe_id.to_string());
+            }
         }
         for order in bench.map_or(&[][..], |bench| bench.orders.as_slice()) {
             let Some(item) = recipes
@@ -307,6 +314,7 @@ impl GearCrafters {
             };
             *gear.claimed.entry(item.to_string()).or_insert(0) +=
                 order.crew_dealt.max(order.crew_kit_wanted);
+            *gear.seats.entry(item.to_string()).or_insert(0) += order.crew_cap;
         }
         gear
     }
@@ -328,6 +336,8 @@ impl GearCrafters {
 struct GearBill<'a> {
     gear: &'a GearCrafters,
     shelf: std::collections::BTreeMap<String, u32>,
+    /// The seats each item's orders have left for the crafters the listed sources add.
+    seats_left: std::collections::BTreeMap<String, u32>,
 }
 
 impl<'a> GearBill<'a> {
@@ -335,48 +345,56 @@ impl<'a> GearBill<'a> {
         Self {
             gear,
             shelf: std::collections::BTreeMap::new(),
+            seats_left: gear.seats.clone(),
         }
     }
 
-    /// The crafters listing `candidate` at `heads` hands adds: the units the shelf cannot arm (the
-    /// shelf consumed in listing order) times the crafters one unit costs. An item nobody can make
-    /// counts none.
-    ///
-    /// Also returns **the heads the deal will really seat** for `units` of the product: the heads the
-    /// shelf can arm take the kitted rate (`heads`, struck at the best kit), and the rest of the take
-    /// is worked bare at the bare rate - more hands than the kitted figure, which is what the deal's
-    /// hold crew asks of the pool. A source nobody can work bare takes the heads the shelf arms.
-    fn add(
-        &mut self,
-        site: &DigSiteInputs<'_>,
-        candidate: &Candidate,
-        heads: u32,
-        units: f32,
-    ) -> (u32, u32) {
+    /// The crafters listing `candidate` at `heads` hands adds, priced by [`price_food_row`] - the one arithmetic the
+    /// commitment deal's admission reads - against the shelf as the listing has drawn it down (in listing order). An item
+    /// nobody can make counts none. Returns the crafters and the heads the row is priced at (`heads`, the KITTED crew,
+    /// once).
+    fn add(&mut self, site: &DigSiteInputs<'_>, candidate: &Candidate, heads: u32) -> (u32, u32) {
         let equipment = site.sources.equipment;
-        let mut added = 0;
-        let mut armable = u32::MAX;
-        for (item, people) in &candidate.gear {
-            let wanted = heads.div_ceil((*people).max(1));
-            let left = self
-                .shelf
+        for (item, _) in &candidate.gear {
+            self.shelf
                 .entry(item.to_string())
                 .or_insert_with(|| site.band_kit.live_units(item, equipment));
-            armable = armable.min(left.saturating_mul((*people).max(1)));
-            let armed = wanted.min(*left);
-            *left -= armed;
-            let per_item = self.gear.per_item.get(&**item).copied().unwrap_or(0);
-            added += per_item.saturating_mul(wanted - armed);
         }
-        let seated = if heads <= armable {
-            heads
-        } else if candidate.bare_units_per_hand > NOTHING {
-            let covered = armable as f32 * candidate.units_per_hand;
-            armable + ((units - covered).max(NOTHING) / candidate.bare_units_per_hand).ceil() as u32
-        } else {
-            armable.max(MIN_HEADS_PER_SOURCE)
-        };
-        (added, seated.max(heads.min(MIN_HEADS_PER_SOURCE)))
+        let price = price_food_row(
+            heads,
+            &candidate.gear,
+            &|item| self.shelf.get(&**item).copied().unwrap_or(0),
+            &|item| self.gear.per_item.get(&**item).copied().unwrap_or(0),
+        );
+        for (item, armed) in &price.armed {
+            if let Some(left) = self.shelf.get_mut(&**item) {
+                *left -= *armed;
+            }
+        }
+        // A crafter is priced only where a bench seat stands for him: an item whose order cannot take a crafter (its inputs
+        // are short) adds none, so the hands are not held in the budget for work nobody can do.
+        let crafters = price
+            .lack_units
+            .iter()
+            .map(|(item, units)| {
+                let wanted = self
+                    .gear
+                    .per_item
+                    .get(&**item)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_mul(*units);
+                match self.seats_left.get_mut(&**item) {
+                    Some(room) => {
+                        let seated = wanted.min(*room);
+                        *room -= seated;
+                        seated
+                    }
+                    None => wanted,
+                }
+            })
+            .sum();
+        (crafters, heads)
     }
 }
 
@@ -405,8 +423,9 @@ struct Candidate {
     build_site: bool,
     /// The gear the source's crew wants: each item of the job's default kit with the people one unit arms.
     gear: Vec<(std::sync::Arc<str>, u32)>,
-    /// The product's units one BARE hand brings in a turn at the floor (`0`: a bare hand takes nothing here).
-    bare_units_per_hand: f32,
+    /// The kitted crew that holds the source at its floor ([`crate::staffing::SourceProbe::hold_crew`]): the heads the
+    /// commitment deal prices the row at.
+    hold_crew: u32,
 }
 
 /// Retire the chief's row on `key` that a nearer band took the source from, unless its cargo is walking
@@ -621,15 +640,6 @@ fn candidate_of_site(
         return None;
     }
     let gear = crate::staffing::source_gear_wants(sources, &target);
-    let bare_units_per_hand = probe_source(
-        sources,
-        &crate::components::BandEquipment::default(),
-        &target,
-        crew,
-        refill,
-    )
-    .filter(|bare| bare.viable)
-    .map_or(NOTHING, |bare| bare.per_hand * rate);
     Some(Candidate {
         key: source_key(&target)?,
         net_units_per_hand,
@@ -645,7 +655,7 @@ fn candidate_of_site(
         rate,
         build_site: false,
         gear,
-        bare_units_per_hand,
+        hold_crew: probe.hold_crew,
     })
 }
 
@@ -839,17 +849,23 @@ pub fn manage_food_orders(
     orders.sort_by_key(|order| std::cmp::Reverse(order.1));
 
     // The heads the chief has to deal across both orders, filled in the orders' own sequence: the
-    // pool less what the dig rows held last turn and the builders. A player's forage or hunt row is
+    // commitment deal's budget (pool less scouts and keepers) less the builders. A player's forage or hunt row is
     // NOT subtracted: staffing deals every forage and hunt row from the one pool, round-robin, so
     // its last crew is a result of that deal, not a claim on hands.
-    let other_heads: u32 = allocation
+    let scout_heads: u32 = allocation
         .assignments
         .iter()
-        .filter(|row| matches!(row.target, LaborTarget::Extract { .. }))
+        .filter(|row| matches!(row.target, LaborTarget::Scout))
         .map(|row| row.staffing.total())
-        .sum::<u32>()
-        + inputs.build_heads;
-    let mut hands_left = pool.saturating_sub(other_heads);
+        .sum();
+    let keeper_heads: u32 = allocation
+        .assignments
+        .iter()
+        .filter(|row| row.for_tribe.is_none() && !matches!(row.target, LaborTarget::Scout))
+        .map(|row| row.staffing.keepers)
+        .sum();
+    // The budget the commitment deal deals from, less the builds (the jobs older than any row listed now).
+    let mut hands_left = deal_budget(pool, scout_heads, keeper_heads, inputs.build_heads);
     let mut gear_bill = GearBill::new(inputs.gear);
 
     for (kind, priority) in orders {
@@ -992,24 +1008,16 @@ pub fn manage_food_orders(
                 units.min(draw_left)
             };
             let take = units / candidate.rate.max(f32::EPSILON);
-            // Hands at the probe's per-hand rate (`take` above is biomass, not hands).
-            let estimated = ((units / candidate.units_per_hand.max(f32::EPSILON)).ceil() as u32)
-                .max(MIN_HEADS_PER_SOURCE);
-            // **A row the deal already staffs is budgeted at the crew the deal gave it**: the staffing's own
-            // reach crew (a hunt's whole-hunter crew, a tile's room, the Max) is what it will ask again, where the
-            // per-hand estimate overshoots it (a boar hunt estimated at 12 hands is dealt 3) and the surplus
-            // budget pushes the far parties off the list. A build site keeps its full crew.
-            let heads = if candidate.build_site {
-                estimated
-            } else {
-                allocation
-                    .assignments
-                    .iter()
-                    .find(|row| source_key(&row.target).is_some_and(|held| held == candidate.key))
-                    .map(|row| row.staffing.reach_crew)
-                    .filter(|crew| *crew > 0)
-                    .map_or(estimated, |crew| crew.min(estimated))
-            };
+            // **A listed row is priced as the deal prices it** ([`price_food_row`], through the gear bill): its kitted hold
+            // crew, floored by the hands its standing party already has - the crew the commitment deal admits it at. A
+            // build site's harvest row is the same row, so the site holds exactly what the deal reserves.
+            let party_hands = allocation
+                .assignments
+                .iter()
+                .find(|row| source_key(&row.target).is_some_and(|held| held == candidate.key))
+                .and_then(|row| row.party.as_ref())
+                .map_or(0, |party| party.workers);
+            let heads = candidate.hold_crew.max(party_hands);
             // **A build site's crew is extra to the want**: it is listed whatever the want says, so what it
             // takes does not count toward covering the want - otherwise every build site the chief lists
             // covers the want sooner and pushes a lower-ranked row, and the party posted on it, off the list.
@@ -1026,7 +1034,9 @@ pub fn manage_food_orders(
                 unlisted_heads += heads;
                 continue;
             }
-            let (crafters, seated) = gear_bill.add(inputs.site, candidate, heads, units);
+            // **The last row reached may cross the budget, priced at the hands left** (the commitment deal seats it
+            // partly, so leftover hands forage on it); `hands_left` is then nothing and no later row is listed.
+            let (crafters, seated) = gear_bill.add(inputs.site, candidate, heads);
             hands_left = hands_left.saturating_sub(seated.saturating_add(crafters));
             shares.push((
                 kind.to_string(),

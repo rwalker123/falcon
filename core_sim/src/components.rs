@@ -5395,6 +5395,20 @@ impl BandEquipment {
         Some(ConsumedCondition { retired, tier })
     }
 
+    /// **THE KIT AS NEXT TURN OPENS**: a clone of the ledger charged each item the condition it lost per turn over the wear
+    /// window ([`Self::wear_rate`]), through the ledger's own consumption step, so a shelf read off it holds the units the
+    /// turn's wear leaves live. The real ledger is never touched.
+    pub fn after_a_turns_wear(&self, config: &crate::equipment_config::EquipmentConfig) -> Self {
+        let mut after = self.clone();
+        for item in self.batches.keys() {
+            let rate = self.wear_rate(item);
+            if rate > 0.0 {
+                after.charge_condition(config, item, rate);
+            }
+        }
+        after
+    }
+
     /// **CHARGE `item` a raw amount of CONDITION through the ledger's own consumption step** - the
     /// forecast's spend ([`crate::craft_suggestions`]), run on a clone. Records nothing: no
     /// `retired` memory, no wear window.
@@ -5957,6 +5971,13 @@ impl BandBench {
         self.orders.push(order);
     }
 
+    /// **Move every order the band's own sims queued (auto-craft, the chief's gear) behind the player's**, each group in its
+    /// own order. A scenario's bench section states the queue the player wrote; a restaff in between must not put an order
+    /// of the chief's ahead of it.
+    pub fn queue_player_orders_first(&mut self) {
+        self.orders.sort_by_key(|order| order.auto);
+    }
+
     /// **Change one order's count.** Refused below [`MIN_ORDER_COUNT`], and at or below what the
     /// order has already made — an edit that would finish the order is a removal, which has its own
     /// verb (and its own warning about the pile).
@@ -6385,6 +6406,16 @@ impl LaborAllocation {
         self.commit_order.iter().position(|held| held == key)
     }
 
+    /// **THE CHIEF TAKES A BUILD ON**: it joins the chief's builds and takes its place at the END of the commitment order
+    /// at once, so a food row listed after the approval is a newer job than it (a staffing stamps new rows before new
+    /// builds, which would otherwise rank them ahead of a build approved first).
+    pub fn take_on_build(&mut self, key: String) {
+        if !self.commit_order.contains(&key) {
+            self.commit_order.push(key.clone());
+        }
+        self.chief_builds.insert(key);
+    }
+
     /// **STAMP THE JOBS A STAFFING JUST SAW**: `jobs` is every job standing now, rows before builds, each group in
     /// the staffing's own order. A key already held keeps its place, a new one is appended, a key no longer standing
     /// is dropped.
@@ -6734,6 +6765,11 @@ pub struct LaborAllocation {
     /// its crew. Derived each pass, outside equality.
     #[serde(skip)]
     pub keep_build_sites: std::collections::BTreeMap<String, u32>,
+    /// **THE CROSSING ROW**: the source key of the one chief food row the commitment deal held partly on the last
+    /// staffing (the last job reached takes the leftover hands); `None` when every job was held whole or paused.
+    /// Derived by the staffing, outside equality.
+    #[serde(skip)]
+    pub crossing_row: Option<String>,
     /// **WHAT THE ORDER'S CHIEF-AVAILABLE SITES CAN GIVE A TURN AGAINST WHAT IT WANTS**, per kind - see
     /// [`KeepReach`]. Published beside the order as its `limit`; derived, outside equality.
     pub keep_reach: std::collections::BTreeMap<String, KeepReach>,

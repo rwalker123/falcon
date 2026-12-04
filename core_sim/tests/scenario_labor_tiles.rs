@@ -29,6 +29,9 @@ const HOME: FactionId = FactionId(0);
 const HOME_BAND: &str = "home";
 /// Hands the forage entry asks for: well under the 90 working the shipped band has.
 const CREW: u32 = 2;
+/// A band large enough that the hands its chief's jobs take still leave the entry's crew: the loader is under test here, not
+/// the chief's priority over a sim-staffed player row.
+const BAND_SIZE_WITH_HANDS_TO_SPARE: u64 = 1500;
 /// A species key no roster carries.
 const NO_SUCH_PLANT: &str = "no_such_plant";
 
@@ -202,7 +205,8 @@ fn an_assign_labor_entry_puts_the_named_crew_on_the_row_and_the_control_has_none
         "no entry, no row"
     );
 
-    let file = with_labor(vec![forage_entry(x, y)]);
+    let mut file = with_labor(vec![forage_entry(x, y)]);
+    file["factions"][0]["bands"][0]["size"] = json!(BAND_SIZE_WITH_HANDS_TO_SPARE);
     let (mut app, applied) = load(&file.to_string()).expect("the entry lands");
     let id = *applied.bands.get(HOME_BAND).unwrap();
     let (workers, priority) = forage_row(&mut app, id, [x, y]).expect("the row exists");

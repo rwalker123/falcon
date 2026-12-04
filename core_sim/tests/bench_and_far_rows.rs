@@ -10,7 +10,9 @@
 
 use bevy::prelude::App;
 use core_sim::scenario::{build_scenario_world, parse_scenario, ScenarioContext};
-use core_sim::{build_test_app, run_turn, BandId, EquipmentConfigHandle, FactionId};
+use core_sim::{
+    build_test_app, run_turn, BandId, EquipmentConfigHandle, FactionId, LaborAllocation,
+};
 
 const SCENARIO: &str = include_str!("../scenarios/settlement_town_playtest.json");
 /// The band whose only good ground is far south of its camp.
@@ -45,14 +47,56 @@ fn frame_of(app: &mut App) -> sim_schema::WorldSnapshot {
     sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("frame")
 }
 
+/// Each band's crossing row (the one food row the deal held partly) after a turn, by band id: read off the real
+/// allocation, which the frame does not carry.
+type Crossings = std::collections::BTreeMap<u64, String>;
+
+/// The source key a published food row stands for (the key `LaborAllocation::crossing_row` names).
+fn row_key(row: &sim_schema::LaborAssignmentState) -> String {
+    if row.kind == "hunt" {
+        format!("h:{}", row.fauna_id)
+    } else {
+        format!("f:{},{}", row.target_x, row.target_y)
+    }
+}
+
+/// **A food row holds its full hold crew, except its band's single crossing row** (the last job the deal reached,
+/// which takes the leftover hands). Returns the rows short of it that are not that row, and the count of short rows
+/// the band has - a band with any has no free hands (a short row beside free hands is unexcused).
+fn short_rows<'a>(
+    crossing: Option<&String>,
+    free_hands: u32,
+    rows: impl Iterator<Item = &'a sim_schema::LaborAssignmentState>,
+) -> (Vec<&'a sim_schema::LaborAssignmentState>, usize) {
+    // A row bare hands cannot work, whose kit the shelf cannot arm, is waiting on gear, not short of hands.
+    let waits_on_gear = |row: &sim_schema::LaborAssignmentState| {
+        row.bare_idle && row.kit_toe.iter().any(|line| line.filled < line.required)
+    };
+    let short: Vec<_> = rows
+        .filter(|row| row.workers < row.hold_crew && !waits_on_gear(row))
+        .collect();
+    let count = short.len();
+    let unexcused = short
+        .into_iter()
+        .filter(|row| free_hands > 0 && Some(&row_key(row)) != crossing)
+        .collect();
+    (unexcused, count)
+}
+
 /// Every band's published cohort after each of the scenario's turns, every chief proposal approved
 /// at the head of the turn (as a player who clicks every proposal would).
 fn run_town() -> Vec<Vec<sim_schema::PopulationCohortState>> {
+    run_town_with_crossings().0
+}
+
+/// [`run_town`] and, per turn, each band's [`Crossings`] entry.
+fn run_town_with_crossings() -> (Vec<Vec<sim_schema::PopulationCohortState>>, Vec<Crossings>) {
     let mut app = build_test_app();
     app.world.insert_resource(EquipmentConfigHandle::default());
     let plan = parse_scenario(SCENARIO, &ScenarioContext::from_world(&app.world)).expect("parses");
     build_scenario_world(&mut app, &plan).expect("loads");
     let mut turns = Vec::new();
+    let mut crossings = Vec::new();
     for _ in 1..=TURNS {
         let frame = frame_of(&mut app);
         for cohort in frame
@@ -77,8 +121,17 @@ fn run_town() -> Vec<Vec<sim_schema::PopulationCohortState>> {
                 .filter(|c| c.faction == PLAYER && !c.is_expedition)
                 .collect(),
         );
+        crossings.push(
+            app.world
+                .query::<(&BandId, &LaborAllocation)>()
+                .iter(&app.world)
+                .filter_map(|(id, allocation)| {
+                    allocation.crossing_row.clone().map(|key| (id.0, key))
+                })
+                .collect(),
+        );
     }
-    turns
+    (turns, crossings)
 }
 
 fn duskmere(turn: &[sim_schema::PopulationCohortState]) -> &sim_schema::PopulationCohortState {
@@ -89,7 +142,7 @@ fn duskmere(turn: &[sim_schema::PopulationCohortState]) -> &sim_schema::Populati
 
 #[test]
 fn the_bench_is_not_crewed_out_of_the_parties_already_sent_far() {
-    let turns = run_town();
+    let (turns, crossings) = run_town_with_crossings();
     let queued = duskmere(&turns[FIRST_QUEUE_TURN as usize - 1]);
     assert!(
         !queued.bench.orders.is_empty(),
@@ -110,35 +163,51 @@ fn the_bench_is_not_crewed_out_of_the_parties_already_sent_far() {
         "turn {FIRST_QUEUE_TURN}: {} hands walking home - the bench cut the far parties",
         queued.homeward_workers
     );
-    for row in &far {
-        assert!(
-            row.workers >= row.hold_crew,
+    let crossing = crossings[FIRST_QUEUE_TURN as usize - 1].get(&queued.band_id);
+    let (unexcused, partly_staffed) =
+        short_rows(crossing, queued.idle_workers, far.iter().copied());
+    assert!(
+        partly_staffed == 0 || queued.idle_workers == 0,
+        "turn {FIRST_QUEUE_TURN}: {partly_staffed} far rows are partly staffed with {} free hands",
+        queued.idle_workers
+    );
+    if let Some(row) = unexcused.first() {
+        panic!(
             "turn {FIRST_QUEUE_TURN}: the far row at ({},{}) holds {} of its hold crew {}",
-            row.target_x,
-            row.target_y,
-            row.workers,
-            row.hold_crew
+            row.target_x, row.target_y, row.workers, row.hold_crew
         );
     }
 }
 
 #[test]
 fn a_listed_food_row_is_crewed_to_its_hold_crew_on_every_turn_the_bench_has_crafters() {
-    let turns = run_town();
+    let (turns, crossings) = run_town_with_crossings();
     let mut checked = 0;
     for (index, turn) in turns.iter().enumerate() {
         for band in turn {
             if band.bench.workers == 0 {
                 continue;
             }
-            for row in band
+            let rows: Vec<_> = band
                 .labor_assignments
                 .iter()
                 .filter(|row| row.order_kind == FOOD_ORDER && row.hold_crew > 0)
-            {
-                checked += 1;
-                assert!(
-                    row.workers >= row.hold_crew,
+                .collect();
+            checked += rows.len();
+            let (unexcused, partly_staffed) = short_rows(
+                crossings[index].get(&band.band_id),
+                band.idle_workers,
+                rows.iter().copied(),
+            );
+            assert!(
+                partly_staffed == 0 || band.idle_workers == 0,
+                "turn {} {}: {partly_staffed} chief rows are partly staffed with {} free hands",
+                index + 1,
+                band.name,
+                band.idle_workers
+            );
+            if let Some(row) = unexcused.first() {
+                panic!(
                     "turn {} {}: the chief's {} row at ({},{}) holds {} of its hold crew {} with {} crafters",
                     index + 1,
                     band.name,

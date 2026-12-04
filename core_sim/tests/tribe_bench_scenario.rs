@@ -129,9 +129,13 @@ fn home_lists_the_road_kit_as_for_the_tribe_after_the_first_turn() {
     eprintln!("home turn 1: {ROAD_KIT_ITEM} x{count}, {for_tribe} for the tribe");
     assert!(*for_tribe > 0, "some of the {count} are for the tribe");
     assert!(sources.iter().any(|for_tribe| *for_tribe));
+    // Auto-craft is off, so the road kit is not queued; the chief's own jobs' gear orders are his and may stand.
     assert!(
-        frame.orders.is_empty(),
-        "home has auto-craft off, so nothing is queued for it: {:?}",
+        frame
+            .orders
+            .iter()
+            .all(|(recipe, ..)| recipe != ROAD_KIT_ITEM),
+        "home has auto-craft off, so the road kit is not queued for it: {:?}",
         frame.orders
     );
 }

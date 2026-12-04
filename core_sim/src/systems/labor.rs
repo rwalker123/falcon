@@ -6722,7 +6722,7 @@ pub fn advance_labor_allocation(
                 declared_build_work_remaining(&progress_context, declaration)
             };
             let on_hand = |material: &str| cohort.stores.material_total(material).to_f32();
-            let bench_plan = bench.as_deref().map_or_else(Default::default, |bench| {
+            let mut bench_plan = bench.as_deref().map_or_else(Default::default, |bench| {
                 crate::systems::bench_plan(
                     bench,
                     &cohort.stores,
@@ -6732,7 +6732,7 @@ pub fn advance_labor_allocation(
                     &band_kit,
                 )
             });
-            let gear_per_item = crate::food_orders::GearCrafters::of(
+            let gear = crate::food_orders::GearCrafters::of(
                 &recipes_cfg,
                 &|craft: &str| {
                     crate::crafting::craft_discovery_id(craft).is_some_and(|id| {
@@ -6745,44 +6745,69 @@ pub fn advance_labor_allocation(
                     })
                 },
                 None,
-            )
-            .per_item;
-            let staffing_world = crate::staffing::StaffingWorld {
-                sources: &staff_sources,
-                tile_improvements: &tile_improvements,
-                roads: &roads,
-                on_hand: &on_hand,
-                band: band_id,
-                camp: band_pos.map(|position| crate::staffing::CampSite {
-                    position,
-                    grid_width,
-                    wrap_horizontal,
-                }),
-                tile_hands_elsewhere: &tile_load,
-                build_can_progress: &can_progress,
-                build_work_remaining: &work_remaining,
-                food: crate::staffing::food_ledger_of(
-                    &cohort,
-                    &allocation,
-                    &demographics_cfg,
-                    pooling_steady.get(&band_entity).copied().unwrap_or(0.0),
-                ),
-                levy: band_id.and_then(|id| {
-                    crate::tribe_levy::levy_plan(
-                        configs.tribes.as_deref()?,
-                        &configs.leadership.as_deref()?.get(),
-                        &ladder,
-                        id,
-                        band_leadership
-                            .as_deref()
-                            .is_some_and(|leadership| leadership.leader.is_some()),
-                    )
-                }),
-                bench: &bench_plan,
-                gear_per_item: &gear_per_item,
-                commit_floor: false,
-            };
+            );
             let pool = crate::staffing::staffable_pool(&allocation, available);
+            macro_rules! staffing_world_over {
+                ($plan:expr) => {
+                    crate::staffing::StaffingWorld {
+                        sources: &staff_sources,
+                        tile_improvements: &tile_improvements,
+                        roads: &roads,
+                        on_hand: &on_hand,
+                        band: band_id,
+                        camp: band_pos.map(|position| crate::staffing::CampSite {
+                            position,
+                            grid_width,
+                            wrap_horizontal,
+                        }),
+                        tile_hands_elsewhere: &tile_load,
+                        build_can_progress: &can_progress,
+                        build_work_remaining: &work_remaining,
+                        food: crate::staffing::food_ledger_of(
+                            &cohort,
+                            &allocation,
+                            &demographics_cfg,
+                            pooling_steady.get(&band_entity).copied().unwrap_or(0.0),
+                        ),
+                        levy: band_id.and_then(|id| {
+                            crate::tribe_levy::levy_plan(
+                                configs.tribes.as_deref()?,
+                                &configs.leadership.as_deref()?.get(),
+                                &ladder,
+                                id,
+                                band_leadership
+                                    .as_deref()
+                                    .is_some_and(|leadership| leadership.leader.is_some()),
+                            )
+                        }),
+                        bench: $plan,
+                        gear_per_item: &gear.per_item,
+                        commit_floor: false,
+                    }
+                };
+            }
+            // **The chief queues the gear his jobs' crews lack before the deal**, so the crafters it owes have a bench order to sit at.
+            if let Some(live_bench) = bench.as_deref_mut() {
+                let lacks = crate::staffing::committed_gear_lacks(
+                    &staffing_world_over!(&bench_plan),
+                    &allocation,
+                    &band_kit,
+                    pool,
+                    available,
+                );
+                if crate::staffing::queue_chief_gear_orders(live_bench, &recipes_cfg, &gear, &lacks)
+                {
+                    bench_plan = crate::systems::bench_plan(
+                        live_bench,
+                        &cohort.stores,
+                        &recipes_cfg,
+                        &materials_cfg,
+                        &equipment_cfg,
+                        &band_kit,
+                    );
+                }
+            }
+            let staffing_world = staffing_world_over!(&bench_plan);
             let hand_set_after =
                 allocation.assigned_total() + bench_hands(&bench) + allocation.walking_home();
             let shed_from_hand_set = hand_set_before.saturating_sub(hand_set_after);

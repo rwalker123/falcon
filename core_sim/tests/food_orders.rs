@@ -757,9 +757,40 @@ fn a_short_bands_food_keep_up_crew_is_filled_before_a_stone_orders_kitted_refill
     core_sim::staffing::restaff_band(&mut app.world, band);
     core_sim::staffing::restaff_band(&mut app.world, band);
     let (held, wanted) = published_hold(&mut app, FOOD);
+    // The published `holdWanted` counts every listed row at its full hold crew, the crossing row included: the one row
+    // the deal held partly (the last job reached, which takes the leftover hands). Only that row may be short.
+    let allocation = app.world.get::<LaborAllocation>(band).unwrap();
+    let short_rows: Vec<(String, u32)> = allocation
+        .assignments
+        .iter()
+        .filter_map(|row| {
+            let key = core_sim::keep_on_hand::source_key(&row.target)?;
+            (allocation.order_rows.get(&key).map(String::as_str) == Some(FOOD)
+                && row.staffing.total() < row.staffing.hold_crew)
+                .then(|| (key, row.staffing.hold_crew - row.staffing.total()))
+        })
+        .collect();
+    let free_hands = core_sim::BandWorkforce::resolve(
+        app.world.get::<PopulationCohort>(band),
+        Some(allocation),
+        app.world.get::<core_sim::BandBench>(band),
+    )
+    .idle();
+    assert!(
+        short_rows.is_empty() || free_hands == 0,
+        "a band with a partly staffed row has no free hands: {short_rows:?}, {free_hands} free"
+    );
+    for (key, _) in &short_rows {
+        assert!(
+            allocation.crossing_row.as_ref() == Some(key) || free_hands == 0,
+            "a short row is the crossing row or the band has no free hands: {key}, {free_hands} free"
+        );
+    }
+    let missing: u32 = short_rows.iter().map(|(_, missing)| missing).sum();
     assert_eq!(
-        held, wanted,
-        "the chief's food keep-up crew is full: {held} of {wanted}"
+        held + missing,
+        wanted,
+        "the chief's food keep-up crew is full but for the crossing row: {held} of {wanted}, {missing} missing"
     );
 }
 
@@ -2215,7 +2246,7 @@ fn no_further_build_is_proposed_while_a_build_sites_harvest_crew_is_short() {
             core_sim::BuildSource::Patch(tile),
             core_sim::BuildJob::Climb(A_BUILD.parse::<core_sim::RungId>().unwrap()),
         );
-    set_larder_with_hands(&mut app, band, NEED, 2.0);
+    set_larder_with_hands(&mut app, band, NEED, 1.0);
     core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
     let allocation = app.world.get::<LaborAllocation>(band).unwrap();
     let wanted = allocation

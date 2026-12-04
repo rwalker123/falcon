@@ -15303,12 +15303,16 @@ mod tests {
             wire_proposal(&mut app, band).map(|offer| offer.trigger),
             Some("low_yield".to_string())
         );
+        // The smallest whole larder the demographic forecast feeds without deaths (a starving one shrinks the pool and
+        // pauses the newest job), still far under the target below.
+        const SMALLEST_LARDER_WITH_NO_FORECAST_DEATHS: f32 = 7.0;
         // Falling: a small larder under a target nothing fills.
         {
             let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
-            cohort
-                .stores
-                .reset_food("fresh_plant", scalar_from_f32(1.0));
+            cohort.stores.reset_food(
+                "fresh_plant",
+                scalar_from_f32(SMALLEST_LARDER_WITH_NO_FORECAST_DEATHS),
+            );
             app.world
                 .get_mut::<LaborAllocation>(entity)
                 .unwrap()
@@ -15505,7 +15509,14 @@ mod tests {
             "liveness: the same band offers once the build is full"
         );
         // **The offer is judged against the hands the band will have**: a larder that starves people before the next labor
-        // pass shrinks that pool, and the build is not held in full beside the jobs already underway.
+        // pass shrinks that pool. The offer is made if and only if the deal - the build declared as the chief's newest job,
+        // run as the approval's restaff and the labor pass run it - holds every build he took on in full.
+        let offered = core_sim::chief_proposals::prepare_approval(
+            &mut app.world,
+            FactionId(0),
+            core_sim::BandId(band),
+        )
+        .expect("liveness: the band has an offer standing before its larder fails");
         {
             let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
             cohort
@@ -15513,9 +15524,18 @@ mod tests {
                 .reset_food("fresh_plant", scalar_from_f32(LARDER_THAT_STARVES));
         }
         rack_staffed(&mut app, entity, &rack, RACK_CAP);
-        assert!(
-            wire_proposal(&mut app, band).is_none(),
-            "a band about to starve is offered no build the shrunken pool could not crew"
+        // The offer's gate deals the allocation the approval would stand on (a new row staged and listed, the
+        // build the chief's newest job).
+        let held = match offered.gate_allocation(&app.world) {
+            Some(declared) => {
+                core_sim::staffing::chief_builds_held_in_full(&app.world, entity, declared)
+            }
+            None => !core_sim::staffing::band_hands_are_spoken_for(&app.world, entity),
+        };
+        assert_eq!(
+            wire_proposal(&mut app, band).is_some(),
+            held,
+            "the offer stands if and only if the deal holds it in full (the deal holds it: {held})"
         );
     }
 

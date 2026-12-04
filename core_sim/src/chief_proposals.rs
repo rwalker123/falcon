@@ -132,6 +132,18 @@ struct Candidate {
     new_ground: bool,
 }
 
+impl Candidate {
+    /// Whether approving it stages the row the build stands on (a band or tile improvement, a new patch) rather than
+    /// declaring on a row the band already works - [`Approval::source_build`] is `None` for exactly these.
+    fn places_its_row(&self) -> bool {
+        self.new_ground
+            || matches!(
+                self.target,
+                LaborTarget::Band { .. } | LaborTarget::Tile { .. }
+            )
+    }
+}
+
 /// What a band is, read once.
 pub(crate) struct BandView {
     pub(crate) entity: Entity,
@@ -1050,22 +1062,27 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
 
 /// **WHETHER THE BAND HOLDS THE CANDIDATE IN FULL BESIDE EVERY JOB ALREADY UNDERWAY**: the candidate is declared on a
 /// copy of the band's allocation as the chief's newest build (a new patch's row staged and listed as approving would)
-/// and the turn's own deal is run over it ([`crate::staffing::chief_builds_held_in_full`]). A band or tile build, whose
-/// improvement the approval places in the registry, is read through the hands-are-spoken-for estimate instead.
+/// and the turn's own deal is run over it ([`crate::staffing::chief_builds_held_in_full`]). A band or tile build is
+/// priced the same way: the gate places its improvement on a copy of the registry, so its keeper is in the deal.
 fn offer_is_held_in_full(world: &World, view: &BandView, candidate: &Candidate) -> bool {
-    let Some(source) = source_of(&candidate.target) else {
-        return true;
-    };
-    if matches!(
-        candidate.target,
-        LaborTarget::Band { .. } | LaborTarget::Tile { .. }
-    ) {
-        return !crate::staffing::band_hands_are_spoken_for(world, view.entity);
+    match offered_allocation(world, view, candidate) {
+        Some(allocation) => {
+            crate::staffing::chief_builds_held_in_full(world, view.entity, allocation)
+        }
+        None => true,
     }
-    let Some(mut allocation) = world.get::<LaborAllocation>(view.entity).cloned() else {
-        return true;
-    };
-    if candidate.new_ground {
+}
+
+/// **THE ALLOCATION THE OFFER'S GATE DEALS**: the band's own with the candidate declared as the chief's newest build
+/// (a new patch's row staged and listed as approving would). `None` where the candidate declares nothing.
+fn offered_allocation(
+    world: &World,
+    view: &BandView,
+    candidate: &Candidate,
+) -> Option<LaborAllocation> {
+    let source = source_of(&candidate.target)?;
+    let mut allocation = world.get::<LaborAllocation>(view.entity).cloned()?;
+    if candidate.places_its_row() {
         allocation.set_staffed_row(candidate.target.clone(), None, None);
         if let (Some(key), Some(kind)) = (
             crate::keep_on_hand::source_key(&candidate.target),
@@ -1077,12 +1094,10 @@ fn offer_is_held_in_full(world: &World, view: &BandView, candidate: &Candidate) 
         }
     }
     if !allocation.declare_build(source.clone(), BuildJob::Climb(candidate.dest)) {
-        return true;
+        return None;
     }
-    allocation
-        .chief_builds
-        .insert(crate::staffing::commit_key_of_build(&source));
-    crate::staffing::chief_builds_held_in_full(world, view.entity, allocation)
+    allocation.take_on_build(crate::staffing::commit_key_of_build(&source));
+    Some(allocation)
 }
 
 /// The Population-chain system: see the module documentation. Exclusive because the gates read the
@@ -1098,6 +1113,18 @@ pub struct Approval {
 }
 
 impl Approval {
+    /// The allocation the offer's gate dealt for this build ([`offered_allocation`]).
+    pub fn gate_allocation(&self, world: &World) -> Option<LaborAllocation> {
+        let cohort = world.get::<PopulationCohort>(self.view_entity)?;
+        let view = BandView {
+            entity: self.view_entity,
+            id: *world.get::<BandId>(self.view_entity)?,
+            faction: cohort.faction,
+            forage_rows: Vec::new(),
+        };
+        offered_allocation(world, &view, &self.candidate)
+    }
+
     /// For a build on a source the band already works (a patch, a herd, a deposit): the row's target
     /// and the rung to raise. The caller declares it through the path a player's `build <verb>` on that
     /// source takes and then calls [`commit_approval`] with `declared = true`. `None` for a band or tile
@@ -1134,6 +1161,15 @@ pub fn prepare_approval(
         .into_iter()
         .find(|candidate| candidate.key == key)
         .ok_or_else(|| "That build is no longer possible.".to_string())?;
+    // **The build is the chief's from the moment it is approved**: the declaration's own restaff (which runs before
+    // the approval is committed) must deal it as the chief's newest job, as the offer's gate did, so a source build is
+    // taken on here, ahead of the declaration. A key no declaration follows is dropped by the next staffing.
+    if let (Some(source), Some(mut allocation)) = (
+        source_of(&candidate.target),
+        world.get_mut::<LaborAllocation>(view.entity),
+    ) {
+        allocation.take_on_build(crate::staffing::commit_key_of_build(&source));
+    }
     Ok(Approval {
         view_entity: view.entity,
         candidate,
@@ -1201,9 +1237,7 @@ pub fn commit_approval(
         world.get_mut::<LaborAllocation>(entity),
     ) {
         // The chief took this build on: it joins the commitment order, staffed in full or not at all.
-        allocation
-            .chief_builds
-            .insert(crate::staffing::commit_key_of_build(&source));
+        allocation.take_on_build(crate::staffing::commit_key_of_build(&source));
     }
     if let Some(mut allocation) = world.get_mut::<LaborAllocation>(entity) {
         for raise in &candidate.raises {
@@ -1349,6 +1383,7 @@ mod order_kind_tests {
             sustainable: 0.0,
             cap: 0.0,
             per_hand: 0.0,
+            hold_crew: 0,
             food_rate,
             fodder_rate,
         }

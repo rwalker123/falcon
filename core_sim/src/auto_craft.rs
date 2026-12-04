@@ -248,6 +248,42 @@ fn fill_idle_bench(
     }
 }
 
+/// **THE CHIEF'S GEAR ORDER FOR A JOB'S CREW** - the bench order for `item` (made by `recipe_id`) the deal's whole lack of
+/// it needs, queued through the same `enqueue_auto` the fill uses: no order on the item's row queues one for `lack`; an
+/// auto order that is no kit part is grown until it still owes `lack`; a player's order or a kit part is left alone
+/// (the row is theirs, as in [`auto_pick`]). Returns whether the bench changed.
+pub fn ensure_gear_order(
+    bench: &mut BandBench,
+    recipes: &RecipesConfig,
+    item: &str,
+    recipe_id: &str,
+    lack: u32,
+) -> bool {
+    let on_row = bench.orders.iter().position(|order| {
+        recipes
+            .recipe(&order.recipe_id)
+            .and_then(|recipe| recipe.row_key())
+            == Some(item)
+    });
+    match on_row {
+        None => {
+            bench.enqueue_auto(recipe_id, lack);
+            true
+        }
+        Some(index) => {
+            let order = &mut bench.orders[index];
+            if !order.auto
+                || order.kit_order != crate::components::NOT_A_KIT_PART
+                || order.remaining() >= lack
+            {
+                return false;
+            }
+            order.count = order.made + lack;
+            true
+        }
+    }
+}
+
 /// **WHAT THE FILL MAY QUEUE**: any pick when every workable order is at its crew cap, else only the
 /// gear a declared build's builders lack - the order the kit step crews ahead of every bare hold head,
 /// which an uncrewed order of another item must not keep off the bench.

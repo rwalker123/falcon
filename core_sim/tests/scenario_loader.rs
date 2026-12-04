@@ -1889,9 +1889,11 @@ fn a_bench_section_builds_the_queue_in_file_order() {
         .iter()
         .map(|order| (order.recipe_id.as_str(), order.count, order.kit_order))
         .collect();
+    // The chief's own jobs' gear orders may follow the file's queue; the file's queue keeps its order at the head.
+    let file_queue = vec![(PLAIN_RECIPE, PLAIN_COUNT, 0), (KIT_RECIPE, KIT_COUNT, 1)];
     assert_eq!(
-        queue,
-        vec![(PLAIN_RECIPE, PLAIN_COUNT, 0), (KIT_RECIPE, KIT_COUNT, 1)],
+        queue[..file_queue.len()],
+        file_queue,
         "file order, the kit part grouped under kit order 1"
     );
     assert_eq!(bench.kit_orders.len(), 1);
@@ -1911,7 +1913,8 @@ fn the_shipped_bench_scenario_opens_with_its_queue() {
         .iter()
         .map(|order| (order.recipe_id.as_str(), order.count))
         .collect();
-    assert_eq!(queue, vec![("spears", 4), ("sled", 2)]);
+    // The chief's own jobs' gear orders may follow the file's queue.
+    assert_eq!(queue[..2], [("spears", 4), ("sled", 2)]);
     assert_eq!(bench.kit_orders.len(), 1);
     assert!(bench.auto, "auto-craft is on");
 }

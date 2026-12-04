@@ -150,6 +150,13 @@ struct BandTurn {
     /// The hands the band could deal (working-age people less the walkers) when the approvals were made, and after the turn.
     pool_at_approval: u32,
     pool_at_turn: u32,
+    /// The hands the commitment deal holds for the band's jobs on the turn's final allocation (the one function that
+    /// prices them), and the hands those jobs field there, counted from the allocation alone: the chief's food rows'
+    /// heads past their keepers, the chief builds' builders, and the crew of every bench order making gear.
+    reserved_heads: u32,
+    reserved_crafters: u32,
+    fielded_heads: u32,
+    fielded_crafters: u32,
 }
 
 struct Run {
@@ -319,9 +326,40 @@ fn run_town(strip_baskets: bool) -> Run {
                         == Some(HOES)
                 })
                 .collect();
+            let reserved = core_sim::staffing::chief_jobs_reserved(&app.world, entity)
+                .expect("the band has an allocation");
+            let fielded_heads: u32 = chief_rows
+                .iter()
+                .map(|r| r.staffing.total().saturating_sub(r.staffing.keepers))
+                .sum::<u32>()
+                + allocation
+                    .build_crews
+                    .iter()
+                    .filter(|(source, _)| {
+                        allocation
+                            .chief_builds
+                            .contains(&core_sim::staffing::commit_key_of_build(source))
+                    })
+                    .map(|(_, crew)| crew.total())
+                    .sum::<u32>();
+            let fielded_crafters: u32 = bench
+                .orders
+                .iter()
+                .filter(|order| {
+                    recipes
+                        .recipe(&order.recipe_id)
+                        .and_then(|recipe| recipe.output_equipment_id())
+                        .is_some_and(|item| ROW_GEAR.contains(&item) || item == HOES)
+                })
+                .map(|order| order.crew.total())
+                .sum();
             let book = app.world.resource::<ChiefProposalBook>();
             let proposals = book.bands.get(id);
             row.push(BandTurn {
+                reserved_heads: reserved.heads,
+                reserved_crafters: reserved.crafters,
+                fielded_heads,
+                fielded_crafters,
                 pool_at_approval: pools_at_approval[at],
                 pool_at_turn: pools_at_turn[at],
                 name: published.name.clone(),
@@ -782,4 +820,102 @@ fn a_build_that_can_progress_is_not_short_of_builders_while_no_gate_holds_it() {
         "{} band-turns: {starved:#?}",
         starved.len()
     );
+}
+
+/// The hands a band's reservation may exceed its fielding by: the keeping's fractions ride in the heads of a row
+/// and are rounded once per row, so a row or build may seat a head fewer than its owed crew.
+const KEEPER_FRACTION_SLACK_PER_JOB: u32 = 1;
+
+/// **WHAT THE DEAL RESERVES FOR THE CHIEF'S JOBS IS WHAT THE TURN FIELDS**: on every band-turn from the third, in both
+/// runs, the hands reserved for the chief's jobs (heads and gear crafters, from the one function that prices them) are
+/// fielded by the final allocation - the food rows' heads, the builds' builders and the crafters on the gear orders - less
+/// at most one hand per job for the keeping's fractions. A reserved hand that is not fielded sits idle behind a gate that
+/// reads it spoken for.
+#[test]
+fn the_hands_reserved_for_the_chiefs_jobs_are_the_hands_the_turn_fields() {
+    let mut measured = 0;
+    let mut short = Vec::new();
+    for (name, run) in runs() {
+        for (index, turn) in run
+            .turns
+            .iter()
+            .enumerate()
+            .skip(HELD_FROM_TURN as usize - 1)
+        {
+            for state in turn {
+                let reserved = state.reserved_heads + state.reserved_crafters;
+                let fielded = state.fielded_heads + state.fielded_crafters;
+                measured += usize::from(reserved > 0);
+                let jobs = state.food_rows + state.builds;
+                eprintln!(
+                    "RESERVED {name} t{} {} reserved {}+{} fielded {}+{} idle {}",
+                    index + 1,
+                    state.name,
+                    state.reserved_heads,
+                    state.reserved_crafters,
+                    state.fielded_heads,
+                    state.fielded_crafters,
+                    state.idle
+                );
+                if reserved > fielded + KEEPER_FRACTION_SLACK_PER_JOB * jobs {
+                    short.push(format!(
+                        "{name}: turn {} {}: reserved {} heads + {} crafters, fielded {} + {}",
+                        index + 1,
+                        state.name,
+                        state.reserved_heads,
+                        state.reserved_crafters,
+                        state.fielded_heads,
+                        state.fielded_crafters
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        measured > 0,
+        "**LIVENESS**: some band reserved hands for jobs"
+    );
+    assert!(short.is_empty(), "{} band-turns: {short:#?}", short.len());
+}
+
+/// The idle hands a band may hold once settled, and the turns running it may hold more.
+const MAX_IDLE_HANDS: u32 = 18;
+const MAX_IDLE_TURNS_RUNNING: u32 = 2;
+
+/// **NO BAND SITS ON IDLE HANDS**: from the third turn, in both runs, a band holds more than [`MAX_IDLE_HANDS`] idle
+/// hands for no more than [`MAX_IDLE_TURNS_RUNNING`] turns running.
+#[test]
+fn no_band_holds_a_crowd_of_idle_hands_for_long() {
+    let mut stuck = Vec::new();
+    let mut worst = 0;
+    for (name, run) in runs() {
+        let bands = run.turns[0].len();
+        for at in 0..bands {
+            let mut running = 0;
+            for (index, turn) in run
+                .turns
+                .iter()
+                .enumerate()
+                .skip(HELD_FROM_TURN as usize - 1)
+            {
+                let state = &turn[at];
+                worst = worst.max(state.idle);
+                running = if state.idle > MAX_IDLE_HANDS {
+                    running + 1
+                } else {
+                    0
+                };
+                if running > MAX_IDLE_TURNS_RUNNING {
+                    stuck.push(format!(
+                        "{name}: turn {} {}: {} idle hands, {running} turns running",
+                        index + 1,
+                        state.name,
+                        state.idle
+                    ));
+                }
+            }
+        }
+    }
+    eprintln!("worst idle: {worst}");
+    assert!(stuck.is_empty(), "{stuck:#?}");
 }
