@@ -1,6 +1,6 @@
 {
   "name": "growth_stalled_playtest",
-  "note": "One isolated people of 150 working-heavy souls (ceiling 8 lines x 19 = 152) with a full larder, kits and game around the camp, so food never holds births back. Load it and end two turns: the births outrun the two places left under the ceiling, and the line 'We have stopped growing' lands on the second turn.",
+  "note": "One isolated people of 146 (eight founding lines, so the ceiling is 152) a few places under its ceiling, with six farms held, every early food lesson known and the elders told to keep 80 turns of food on hand, so they keep working the farms and food income runs well above need while the larder holds. Only 2 in 100 are elders, so births outrun deaths. Load it and end two turns: the births fill the room and then outrun it, and the line 'We have stopped growing' lands on the second.",
   "world": {
     "preset": "earthlike",
     "width": 80,
@@ -48,9 +48,82 @@
     {
       "faction": 0,
       "knowledge": [
-        "messengers"
+        "messengers",
+        "ritual",
+        "storage",
+        "knapping",
+        "woodcraft",
+        "bone_working",
+        "tanning",
+        "weaving",
+        "herd_lore",
+        "travois",
+        "cultivation",
+        "herding",
+        "granaries",
+        "quarrying",
+        "roadbuilding",
+        "penning",
+        "seed_selection",
+        "worked_land",
+        "selective_breeding"
       ],
-      "rungs": [],
+      "rungs": [
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              9
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              11,
+              9
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              15,
+              9
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              15,
+              8
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              10,
+              8
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              14,
+              9
+            ]
+          }
+        }
+      ],
       "bands": [
         {
           "id": "home",
@@ -58,15 +131,13 @@
             13,
             11
           ],
-          "size": 150,
+          "size": 146,
           "ages": {
-            "children": 0.15,
-            "working": 0.8,
-            "elders": 0.05
+            "children": 0.3,
+            "working": 0.68,
+            "elders": 0.02
           },
           "founding_lines": 8,
-          "leader": true,
-          "auto_craft": true,
           "larder": [
             {
               "class": "dry",
@@ -75,8 +146,9 @@
           ],
           "stock": {
             "kits": {
+              "gathering": 80,
               "big_game": 12,
-              "gathering": 80
+              "tillage": 20
             },
             "items": {},
             "materials": {
@@ -86,7 +158,17 @@
           }
         }
       ],
-      "labor": [],
+      "labor": [
+        {
+          "band_order": {
+            "band": "home",
+            "kind": "food",
+            "action": "set",
+            "target": 80,
+            "priority": "normal"
+          }
+        }
+      ],
       "roads": [],
       "pens": [],
       "bench": []

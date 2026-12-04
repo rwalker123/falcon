@@ -11,7 +11,7 @@ use bevy::app::App;
 use bevy::prelude::{Entity, With};
 
 use core_sim::{
-    run_turn, scalar_from_f32, BandId, BeatLedger, CommandEventKind, CommandEventLog,
+    run_turn, scalar_from_f32, scalar_one, BandId, BeatLedger, CommandEventKind, CommandEventLog,
     DemographicsConfigHandle, FoundingLines, PopulationCohort, ResidentBand,
 };
 use faction_support::{one_faction_world, HOME};
@@ -94,6 +94,8 @@ const PLAYTEST: &str = include_str!("../scenarios/growth_stalled_playtest.json")
 /// The play turn on which the checked-in scenario's band first reads capped and the line lands:
 /// two turns after load.
 const PLAYTEST_FIRES_ON_TURN: usize = 2;
+/// Further turns the fed, capped band is watched for after the line lands.
+const PLAYTEST_WINDOW_AFTER: usize = 3;
 
 /// **The checked-in playtest scenario tells it on turn 2.** Loaded through the library path the
 /// server's `load_scenario` runs: the band opens one turn's births under its ceiling (so the first
@@ -126,5 +128,16 @@ fn the_playtest_scenario_tells_it_on_the_second_turn() {
         app.world.resource::<BeatLedger>().has_fired(BEAT_ID),
         "told by turn {PLAYTEST_FIRES_ON_TURN}"
     );
+    assert_eq!(told(&app), 1);
+
+    // The band is fed every turn of the window (births are never held back by hunger), and the
+    // line is not told again while the cap holds.
+    for _ in 0..PLAYTEST_WINDOW_AFTER {
+        run_turn(&mut app);
+        let mut bands = app.world.query::<&PopulationCohort>();
+        let cohort = bands.iter(&app.world).next().expect("the band");
+        assert_eq!(cohort.last_fertility_factors.hunger, scalar_one());
+        assert!(cohort.last_breeding.capped, "the band stays at its ceiling");
+    }
     assert_eq!(told(&app), 1);
 }
