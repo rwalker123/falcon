@@ -15148,6 +15148,11 @@ mod tests {
     const NOT_YET_WORKED: f32 = 0.0;
     /// The heads on the low-yield fixture's chief row.
     const LOW_YIELD_HEADS: u32 = 3;
+    /// A larder the band eats for this many turns: under the target the falling-food fixture sets, yet nobody starves
+    /// within the turn, so the chief's forecast of the hands next turn is the hands it has.
+    const LARDER_TURNS_UNDER_THE_TARGET: f32 = 5.0;
+    /// A larder far under one turn's meals: the band loses people to hunger within the turn.
+    const LARDER_THAT_STARVES: f32 = 1.0;
 
     /// A led band on lesson ground with Seed Selection, no idle hand, food met, and a food row on
     /// another patch the chief lists with `heads` bare heads, `keepers` keepers and `realized`.
@@ -15298,12 +15303,16 @@ mod tests {
             wire_proposal(&mut app, band).map(|offer| offer.trigger),
             Some("low_yield".to_string())
         );
+        // The smallest whole larder the demographic forecast feeds without deaths (a starving one shrinks the pool and
+        // pauses the newest job), still far under the target below.
+        const SMALLEST_LARDER_WITH_NO_FORECAST_DEATHS: f32 = 7.0;
         // Falling: a small larder under a target nothing fills.
         {
             let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
-            cohort
-                .stores
-                .reset_food("fresh_plant", scalar_from_f32(1.0));
+            cohort.stores.reset_food(
+                "fresh_plant",
+                scalar_from_f32(SMALLEST_LARDER_WITH_NO_FORECAST_DEATHS),
+            );
             app.world
                 .get_mut::<LaborAllocation>(entity)
                 .unwrap()
@@ -15432,6 +15441,7 @@ mod tests {
                     bare: staffed,
                     cap: RACK_CAP,
                     fed_first: false,
+                    tool_crafters_short: false,
                 },
             )]);
         }
@@ -15474,9 +15484,11 @@ mod tests {
         );
         {
             let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
-            cohort
-                .stores
-                .reset_food("fresh_plant", scalar_from_f32(1.0));
+            let size = cohort.size;
+            cohort.stores.reset_food(
+                "fresh_plant",
+                scalar_from_f32(size as f32 * LOW_YIELD_MEAL * LARDER_TURNS_UNDER_THE_TARGET),
+            );
             app.world
                 .get_mut::<LaborAllocation>(entity)
                 .unwrap()
@@ -15495,6 +15507,35 @@ mod tests {
             wire_proposal(&mut app, band).map(|offer| offer.trigger),
             Some("food_falling".to_string()),
             "liveness: the same band offers once the build is full"
+        );
+        // **The offer is judged against the hands the band will have**: a larder that starves people before the next labor
+        // pass shrinks that pool. The offer is made if and only if the deal - the build declared as the chief's newest job,
+        // run as the approval's restaff and the labor pass run it - holds every build he took on in full.
+        let offered = core_sim::chief_proposals::prepare_approval(
+            &mut app.world,
+            FactionId(0),
+            core_sim::BandId(band),
+        )
+        .expect("liveness: the band has an offer standing before its larder fails");
+        {
+            let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
+            cohort
+                .stores
+                .reset_food("fresh_plant", scalar_from_f32(LARDER_THAT_STARVES));
+        }
+        rack_staffed(&mut app, entity, &rack, RACK_CAP);
+        // The offer's gate deals the allocation the approval would stand on (a new row staged and listed, the
+        // build the chief's newest job).
+        let held = match offered.gate_allocation(&app.world) {
+            Some(declared) => {
+                core_sim::staffing::chief_builds_held_in_full(&app.world, entity, declared)
+            }
+            None => !core_sim::staffing::band_hands_are_spoken_for(&app.world, entity),
+        };
+        assert_eq!(
+            wire_proposal(&mut app, band).is_some(),
+            held,
+            "the offer stands if and only if the deal holds it in full (the deal holds it: {held})"
         );
     }
 

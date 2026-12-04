@@ -2572,6 +2572,7 @@ func _ready() -> void:
 	await _render_storage_row_states()
 
 	await _render_work_party_states()
+	await _render_site_crew_state()
 
 	# The crew-split marks — one square per worker, tending against taking — on every site row.
 
@@ -17082,8 +17083,8 @@ func _assert_a_far_working_states_its_party() -> void:
 		await _put_the_workings_roster_back()
 		return
 	var hover := _workings_row_tooltip(far_row)
-	var crew_line := HudWorkVocab.WORK_ROW_PARTY_CREW_FORMAT % [FAR_WORKING_PARTY_WORKERS,
-		HudDepositVocab.EXTRACTION_CREW_NOUN.to_lower(), ROSTER_FAR_TILE.x, ROSTER_FAR_TILE.y,
+	var crew_line := HudWorkVocab.WORK_ROW_PARTY_CREW_FORMAT % [HudWorkVocab.site_crew_words(
+		FAR_WORKING_PARTY_WORKERS, 0, HudDepositVocab.EXTRACTION_CREW_NOUN), ROSTER_FAR_TILE.x, ROSTER_FAR_TILE.y,
 		FAR_WORKING_WALK_TILES] + HudWorkVocab.WORK_ROW_PARTY_ON_ROAD_FORMAT % FAR_WORKING_ON_ROAD
 	var next_line := HudWorkVocab.WORK_ROW_PARTY_NEXT_LOAD_FORMAT % FAR_WORKING_NEXT_LOAD
 	var rate_line := HudWorkVocab.WORK_ROW_PARTY_RATE_HOME_FORMAT % [
@@ -19023,6 +19024,55 @@ func _work_party_row(herd_id: String, workers: int, walk: int, walk_out: int, on
 		"net_rate_home": rate,
 	}
 
+# =====================================================================================
+#  ONE CREW FIGURE FOR A SITE (the Duskmere (12, 13) report)
+# =====================================================================================
+# A far forage row staffed by ONE harvester on a patch whose sow has FOUR builders on it: the Work row's
+# number, its crew line and its words all read the whole crew (5), split `1 harvesting · 4 building`.
+const SITE_CREW_HANDS := 1
+const SITE_CREW_BUILDERS := 4
+const SITE_CREW_WALK_TILES := 8
+const SITE_CREW_WORDS := "1 harvesting · 4 building"
+
+func _render_site_crew_state() -> void:
+	var patches := _declared_build_patches(1)
+	var patch: Dictionary = patches[0]
+	patch["builders_staffed"] = SITE_CREW_BUILDERS
+	patch["builders_kitted"] = SITE_CREW_BUILDERS
+	patch["builders_cap"] = SITE_CREW_BUILDERS
+	_set_forage_patches([patch])
+	_set_world_herds(_herd_fixtures())
+	var band := _work_party_band_fixture()
+	band["labor_assignments"] = [{
+		"kind": "forage", "workers": SITE_CREW_HANDS, "workers_needed": SITE_CREW_HANDS, "floor": 0.5,
+		"target_x": QUEUE_HEAD_PATCH.x, "target_y": QUEUE_HEAD_PATCH.y, "improvement": "sow",
+		"actual_yield": 0.4, "sustainable_yield": 0.4, "realized_yield": 0.4,
+		"kit_id": BandFx.KIT_DEFAULT_FORAGE,
+		"party_x": QUEUE_HEAD_PATCH.x - SITE_CREW_WALK_TILES, "party_y": QUEUE_HEAD_PATCH.y,
+		"party_workers": SITE_CREW_HANDS, "walk_tiles": SITE_CREW_WALK_TILES, "net_rate_home": 0.4}]
+	_push_bands([band])
+	_panel.set_dock(SIDE_BOTTOM)
+	_panel.set_active_tab(&"work")
+	await _pin_canvas(Vector2i(ULTRAWIDE_WIDTH, DOCKROW_CANVAS.y))
+	await _settle()
+	await _save("band_panel_work_site_crew")
+	var row := _work_row_labelled(HudWorkVocab.WORK_ROW_PLANT_FORMAT % [QUEUE_HEAD_PATCH.x, QUEUE_HEAD_PATCH.y])
+	_assert_band_panel("site crew: the forage row is on the board", row != null)
+	if row != null:
+		var lines := _work_party_lines(row)
+		_assert_band_panel("site crew: the crew line splits the figure by what people do (%s)" % str(lines),
+			not lines.is_empty() and lines[0].begins_with(SITE_CREW_WORDS))
+		var number := _find_meta_control(row, String(HudWorkVocab.WORK_STRIP_CREW_META))
+		_assert_band_panel("site crew: ...beside a number that is ALL of them (want %d)"
+				% (SITE_CREW_HANDS + SITE_CREW_BUILDERS),
+			number != null and int(number.get_meta(HudWorkVocab.WORK_STRIP_CREW_META)) \
+				== SITE_CREW_HANDS + SITE_CREW_BUILDERS)
+	_set_forage_patches([])
+	_push_bands([_band_fixture()])
+	_panel.set_dock(SIDE_LEFT)
+	await _pin_canvas(PREVIEW_SIZE)
+	await _settle()
+
 ## **THE FOUR STATES, IN ONE FRAME AND THEN IN THE NARROWEST ZONE THE PANEL HAS.**
 ##
 ## ⛔ **ONE FRAME, BECAUSE THE IDENTITY IS A CONTRAST.** *A row with no party renders exactly as it
@@ -19090,7 +19140,7 @@ func _assert_work_party_block() -> void:
 	_assert_band_panel("…its crew, where they stand and how far they walk — and no road clause yet (%s)"
 			% [near[0] if not near.is_empty() else "<none>"],
 		not near.is_empty() and near[0] == HudWorkVocab.WORK_ROW_PARTY_CREW_FORMAT % [
-			PARTY_NEAR_WORKERS, hunters, PARTY_SOURCE_X + PARTY_NEAR_WALK_TILES, PARTY_SOURCE_Y,
+			HudWorkVocab.site_crew_words(PARTY_NEAR_WORKERS, 0, hunters), PARTY_SOURCE_X + PARTY_NEAR_WALK_TILES, PARTY_SOURCE_Y,
 			PARTY_NEAR_WALK_TILES])
 	_assert_band_panel("…and when it reaches the herd (%s)" % [near[1] if near.size() > 1 else "<none>"],
 		near.size() > 1 and near[1] == HudWorkVocab.WORK_ROW_PARTY_WALKING_OUT_FORMAT % [
@@ -19107,7 +19157,7 @@ func _assert_work_party_block() -> void:
 	_assert_band_panel("a RUNNING posting names its hunter on the road on the crew line (%s)"
 			% [far[0] if not far.is_empty() else "<none>"],
 		not far.is_empty() and far[0] == HudWorkVocab.WORK_ROW_PARTY_CREW_FORMAT % [
-				PARTY_FAR_WORKERS, hunters, PARTY_SOURCE_X + PARTY_FAR_WALK_TILES, PARTY_SOURCE_Y,
+				HudWorkVocab.site_crew_words(PARTY_FAR_WORKERS, 0, hunters), PARTY_SOURCE_X + PARTY_FAR_WALK_TILES, PARTY_SOURCE_Y,
 				PARTY_FAR_WALK_TILES]
 			+ HudWorkVocab.WORK_ROW_PARTY_ON_ROAD_FORMAT % PARTY_FAR_ON_ROAD)
 	_assert_band_panel("…says when the next load lands home, and that is the whole block (%s)"

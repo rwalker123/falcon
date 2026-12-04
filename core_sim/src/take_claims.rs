@@ -598,12 +598,24 @@ pub fn row_claims_with_idle(
         // take curve's ceiling.
         let mut planned_claim = split.claim;
         let is_chief_row = allocation.row_order(&assignment.target).is_some();
-        if let Some(crew) = wanted_ask_crew(
-            assignment,
-            allocation.hands_present_on(assignment),
-            is_chief_row,
-            dealt[index],
+        // **A COMMITTED FOOD JOB ASKS FOR THE KIT OF THE CREW IT WAS TAKEN ON AT**: the commitment deal reserved that crew and
+        // the crafters of the gear it lacks, so the bench must be told to make that gear while the row, with no kit to arm
+        // its heads, stands below it. Otherwise nothing suggests the order and the reserved crafters stand idle.
+        let hands_present = allocation.hands_present_on(assignment);
+        let taken_on = is_chief_row
+            .then(|| crate::keep_on_hand::source_key(&assignment.target))
+            .flatten()
+            .and_then(|key| allocation.commit_crews.get(&key).copied())
+            .filter(|taken_on| *taken_on > hands_present);
+        let ask_crew = match (
+            wanted_ask_crew(assignment, hands_present, is_chief_row, dealt[index]),
+            taken_on,
         ) {
+            (Some(crew), Some(taken_on)) => Some(crew.max(taken_on)),
+            (None, Some(taken_on)) if assignment.target.is_staffed() => Some(taken_on),
+            (crew, _) => crew,
+        };
+        if let Some(crew) = ask_crew {
             planned_claim = take_kit_claim(
                 sources,
                 band_kit,

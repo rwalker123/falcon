@@ -287,6 +287,7 @@ func run(harness) -> void:
 	# would prove nothing about the wire.
 	h._hud.update_ladder_knowledge(_deposit_knowledge_roster())
 	await h._settle()
+	await _late_data_deposit_count()
 
 	# ⛔ **STATE workings-tile-card — ONE ROW PER MATERIAL, AND THAT IS THE KEY SPEAKING.** The
 	# registry is keyed `(tile, material)`: a wooded highland carries timber AND rock, and working one
@@ -2108,6 +2109,38 @@ func _full_land_tile(visibility_state: String) -> Dictionary:
 	tile["deposits"] = [_unopened_wood(), _unopened_stone()]
 	tile["roads"] = [_worn_path()]
 	return tile
+
+## A CARD FIRST RENDERED BEFORE THE ROSTER AND THE `deposits` SECTION ARRIVE must read the working's whole crew
+## (cutters + the site's builders) and its split hover once they land, with no other re-render. The deposit
+## door row registers a `recount` like the Foraging row's.
+const LATE_DEPOSIT_BUILDERS := 3
+
+func _late_data_deposit_count() -> void:
+	h._hud.update_band_alerts([])
+	h._hud.update_deposits([])
+	h._show_tile(_workings_tile([_wood_working(WOOD_OVER_CUT)]))
+	await h._settle()
+	var before := DoorQ.mark_text(h._hud, "Wood")
+	h._assert_hud("a working's card rendered before any roster or deposit data states no crew (got `%s`)" % before,
+		before == "")
+	var working := _wood_working(WOOD_OVER_CUT)
+	working["builders_staffed"] = LATE_DEPOSIT_BUILDERS
+	working["builders_kitted"] = LATE_DEPOSIT_BUILDERS
+	h._hud.update_deposits([working])
+	h._hud.update_band_alerts([_working_band_fixture()])
+	await h._settle()
+	var want := WORKED_BUTTON_CUTTERS + LATE_DEPOSIT_BUILDERS
+	var after := DoorQ.mark_text(h._hud, "Wood")
+	h._assert_hud("...and once they land the working's count is cutters + builders with NO other re-render (want %d, got `%s`)"
+			% [want, after], after == str(want))
+	var words := HudWorkVocab.site_crew_words(WORKED_BUTTON_CUTTERS, LATE_DEPOSIT_BUILDERS,
+		HudDepositVocab.crew_noun(HudDepositVocab.BRANCH_FORESTRY))
+	var hover := String(h._hud._drawer._land_ctx.row_tooltips.get("Wood", ""))
+	h._assert_hud("...and its hover carries the fresh split `%s`, refreshed with the count (got `%s`)" % [words, hover],
+		words != "" and hover.contains(words))
+	h._hud.update_deposits([])
+	h._hud.update_band_alerts([_band_at_the_working()])
+	await h._settle()
 
 ## **A BAND WORKING THE WOOD AND NOT THE ROCK** — the one shape that puts a crew mark on ONE of
 ## the hex's two deposit rows, which is what makes `workings_worked_buttons` a pair rather than a

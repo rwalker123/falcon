@@ -721,7 +721,9 @@ func _queue_source_badge(hex_center: Vector2, key: String, kind: String, source:
 		# `Vector2.ZERO` where the marker did not draw — read only behind the `slot >= 0` guard.
 		"center": _view.secondary_slot_center(hex_center, slot, radius) if slot >= 0 else Vector2.ZERO,
 		"slot": slot,
-		"crew": crew, "radius": radius,
+		# THE ONE CREW FIGURE: the hands the bands put on this source plus the site's builders
+		# (`HudWorkVocab.site_crew`), the number the Work row, the sheet and the tile card print.
+		"crew": HudWorkVocab.site_crew(crew, builders), "radius": radius,
 		"ring_color": ring_color,
 		"selected": selected,
 		"ready_glyph": String(ready.get("glyph", "")),
@@ -1249,7 +1251,7 @@ func _source_row(key: String, tile: Vector2i, anchor: Vector2, face: Dictionary,
 		"color": color,
 		"sprite": face.get("sprite"),
 		"glyph": String(face.get("glyph", "")),
-		"crew": int(_source_crew.get(key, 0)),
+		"crew": int(badge.get("crew", _source_crew.get(key, 0))),
 		"rate_text": rate_text,
 		"overdraw": overdraw,
 		"build_text": String(badge.get("build_text", "")),

@@ -174,7 +174,11 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 77 | A tribe member's unwatched side passes to the other members: `LaborAllocation` gained `scout_lending` (`ScoutLending`: the band's own scouts and tiles, what it could still lend, and the heads lent and borrowed); a version-76 blob lacks it |
 /// | 78 | Belief carries its sources (#703): `BeliefRegistry` holds per-tile `BeliefSources` (`deaths`, `gatherings`, `improvements`) in place of one scalar, so `SimState.belief` changes shape. A version-77 blob does not decode |
 /// | 79 | The Telling hears a stalled band (`lineage.breeding_capped`): `BreedingReading` (carried on `PopulationCohort::last_breeding`) gained `capped` (true when the breeding ceiling cut that turn's births). A version-78 blob does not decode |
-pub const SAVE_FORMAT_VERSION: u32 = 79;
+/// | 80 | The chief's listing leaves room for the bench: `BenchOrder` gained `crew_dealt` (the crew the staffing's deal gave the order before a posted party kept its hands) and `crew_kit_wanted` (the crew the kit step sized it to), which `BandBench::claimed_total` sums into the chief's hand check and the food order's head budget, and `BuildCrew` gained `tool_crafters_short` (the build in turn waits on a kit order that is under its crew); a version-79 blob lacks it |
+/// | 81 | The chief's jobs are dealt in the order they were taken on: `LaborAllocation` gained `commit_order` (the keys of the declared builds and the chief's listed food rows, oldest first); a version-80 blob lacks it |
+/// | 82 | A chief food row is held at the crew it was taken on at, and the builds the chief took on are told from the player's: `LaborAllocation` gained `commit_crews` and `chief_builds`; a version-81 blob lacks them |
+/// | 83 | A new-ground offer may retire the poorest chief food sites: `BandProposals` gained `retires` (the source keys of the rows the offer on screen retires); a version-82 blob lacks it |
+pub const SAVE_FORMAT_VERSION: u32 = 83;
 
 /// gzip level for the payload document.
 ///

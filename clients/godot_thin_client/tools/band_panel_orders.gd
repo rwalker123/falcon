@@ -209,8 +209,34 @@ func run(harness) -> void:
 	var no_fodder := _all_orders()
 	no_fodder[1]["has_consumers"] = false
 	await _show(chief_band(no_fodder), "band_orders_work_no_fodder")
-	h._assert_band_panel("band orders: fodder is skipped while nothing eats hay (3 got %d)" % _lines().size(),
-		_lines().size() == 3)
+	# NEVER HIDE AN ORDER: fodder with no consumers still has its line, because chief rows are filed under it.
+	h._assert_band_panel("band orders: the fodder line stays while nothing eats hay (4 got %d)" % _lines().size(),
+		_lines().size() == 4)
+	var no_fodder_band := chief_band(no_fodder)
+	h._assert_band_panel("band orders: every wire order is a shown order (so no chief row is filed under an undrawn one)",
+		HudOrdersVocab.shown_orders(no_fodder_band).size() == HudOrdersVocab.all_orders(no_fodder_band).size())
+	# THE ROW FILED UNDER FODDER IS DRAWN, and the Food line's `listed under Fodder` names a line on screen.
+	# The fixture band holds a chief row with `order_kind: "fodder"` (Harvest (70, 19)) and the order has
+	# no consumers, which is the state that used to drop the line and strand the row.
+	var filed_row := HudWorkVocab.WORK_ROW_PLANT_FORMAT % [70, 19]
+	var filed_under_fodder := false
+	for row in no_fodder_band["labor_assignments"]:
+		if String(row.get("order_kind", "")) == "fodder":
+			filed_under_fodder = true
+	h._assert_band_panel("band orders: the fixture really files a chief row under fodder, with no consumers",
+		filed_under_fodder and not bool((no_fodder_band["band_orders"] as Array)[1]["has_consumers"]))
+	# The fold key is the panel band's own id, so the toggles go through the band the panel holds.
+	h._push_bands([no_fodder_band])
+	var held_band: Dictionary = h._hud._band_labor.panel_band()
+	orders.toggle_fold(held_band, "food")
+	orders.toggle_fold(held_band, "fodder")
+	await _show(no_fodder_band, "band_orders_work_no_consumers_open")
+	h._assert_band_panel("band orders: the Fodder line is drawn", _line_kinds().has("fodder"))
+	h._assert_band_panel("…the row filed under Fodder is drawn in the Work tab (%s)" % filed_row, _has(filed_row))
+	h._assert_band_panel("…and the Food line's `listed under Fodder` names that drawn line",
+		_has(HudOrdersVocab.ALSO_UNDER_FORMAT % HudOrdersVocab.order_name("fodder")) and _line_kinds().has("fodder"))
+	orders.toggle_fold(held_band, "food")
+	orders.toggle_fold(held_band, "fodder")
 
 	var slow := _all_orders()
 	slow[2]["refill_heads"] = 1

@@ -332,15 +332,14 @@ static func all_orders(band: Dictionary) -> Array:
             out.append(entry)
     return out
 
-## The orders the Work tab shows: the wire's, in its order, with fodder skipped while nothing eats hay.
+## The orders the Work tab shows: EVERY order the wire holds, in its order. **Nothing is hidden for having
+## no consumers** — `BandPanelController._orders_items` files chief rows under an order by kind, so an
+## order dropped here would leave its rows drawn nowhere and the Food line's `listed under Fodder` naming a
+## heading that is not on screen.
 static func shown_orders(band: Dictionary) -> Array:
     if not has_leader(band):
         return []
-    var out: Array = []
-    for order in all_orders(band):
-        if String(order.get("kind", "")) == KIND_FODDER and not bool(order.get("has_consumers", false)):
-            continue
-        out.append(order)
+    var out: Array = all_orders(band).duplicate()
     # Rank pass: Food, Fodder, then the materials in wire order.
     var ranked: Array = []
     for rank in range(MATERIAL_RANK + 1):

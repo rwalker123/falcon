@@ -5395,6 +5395,20 @@ impl BandEquipment {
         Some(ConsumedCondition { retired, tier })
     }
 
+    /// **THE KIT AS NEXT TURN OPENS**: a clone of the ledger charged each item the condition it lost per turn over the wear
+    /// window ([`Self::wear_rate`]), through the ledger's own consumption step, so a shelf read off it holds the units the
+    /// turn's wear leaves live. The real ledger is never touched.
+    pub fn after_a_turns_wear(&self, config: &crate::equipment_config::EquipmentConfig) -> Self {
+        let mut after = self.clone();
+        for item in self.batches.keys() {
+            let rate = self.wear_rate(item);
+            if rate > 0.0 {
+                after.charge_condition(config, item, rate);
+            }
+        }
+        after
+    }
+
     /// **CHARGE `item` a raw amount of CONDITION through the ledger's own consumption step** - the
     /// forecast's spend ([`crate::craft_suggestions`]), run on a clone. Records nothing: no
     /// `retired` memory, no wear window.
@@ -5693,6 +5707,19 @@ pub struct BenchOrder {
     /// **THE CAP THE STAFFING USED** - `crafters_per_item x items it could work`. Restamped with
     /// [`Self::crew`].
     pub crew_cap: u32,
+    /// **THE CREW THE PASSES DEALT THIS ORDER BEFORE A POSTED PARTY KEPT ITS HANDS** - the heads the
+    /// staffing's deal gave it from the pool, whether or not the standing parties then left them
+    /// free ([`crate::staffing::StaffedBand::apply_bench`]). It is the bench's claim on the
+    /// band's hands, the figure the chief's food listing leaves room for (`FoodInputs::bench_hands`),
+    /// so a bench starved by parties already out still keeps its room. Restamped with
+    /// [`Self::crew`]; saved.
+    pub crew_dealt: u32,
+    /// **THE CREW THE KIT STEP SIZED THIS ORDER TO** - the crafters it is worth to the builds and
+    /// source rows short of the gear it makes (`crafters_per_item x units lacked`, or its own cap for
+    /// the bench tool bounding such a recipe), whether or not the pool could seat them; nobody for an
+    /// order no one waits on. With [`Self::crew_dealt`] it is the order's claim on the band's hands, so
+    /// a bench starved of its crew never reads as nobody. Restamped with [`Self::crew`]; saved.
+    pub crew_kit_wanted: u32,
     /// **THE HANDS THIS ORDER HAS LENT TO A HUNTING-BY-NEED CREW THIS TURN** - `0` at every turn
     /// boundary (`advance_crafting` clears it), so never persisted.
     #[serde(skip)]
@@ -5763,6 +5790,8 @@ impl BenchOrder {
             priority: SourcePriority::default(),
             crew: BenchCrew::default(),
             crew_cap: 0,
+            crew_dealt: 0,
+            crew_kit_wanted: 0,
             lent_to_hunt: 0,
             auto: false,
             kit_order: NOT_A_KIT_PART,
@@ -5940,6 +5969,13 @@ impl BandBench {
         let mut order = BenchOrder::new(recipe_id, count);
         order.auto = true;
         self.orders.push(order);
+    }
+
+    /// **Move every order the band's own sims queued (auto-craft, the chief's gear) behind the player's**, each group in its
+    /// own order. A scenario's bench section states the queue the player wrote; a restaff in between must not put an order
+    /// of the chief's ahead of it.
+    pub fn queue_player_orders_first(&mut self) {
+        self.orders.sort_by_key(|order| order.auto);
     }
 
     /// **Change one order's count.** Refused below [`MIN_ORDER_COUNT`], and at or below what the
@@ -6141,6 +6177,17 @@ impl BandBench {
     /// for "how many hands are at the bench"; there is no separate crew field.
     pub fn crew_total(&self) -> u32 {
         self.orders.iter().map(|order| order.crew.total()).sum()
+    }
+
+    /// **THE HANDS THE BENCH CLAIMS FROM THE BAND'S POOL, STARVED OR NOT** - per order the larger of
+    /// what the deal gave it ([`BenchOrder::crew_dealt`]) and the crew the kit step sized it to
+    /// ([`BenchOrder::crew_kit_wanted`]). The chief's hand check and his listing budget read it, so a
+    /// bench the deal could not crew still keeps its room.
+    pub fn claimed_total(&self) -> u32 {
+        self.orders
+            .iter()
+            .map(|order| order.crew_dealt.max(order.crew_kit_wanted))
+            .sum()
     }
 
     /// **THE HANDS THE BENCH HAS LENT TO A HUNTING-BY-NEED CREW THIS TURN** - the sum of the orders'
@@ -6352,6 +6399,43 @@ impl LaborAllocation {
     /// player-crewed row under none.
     pub fn order_of_row(&self, target: &LaborTarget) -> Option<String> {
         self.row_order(target).map(str::to_string)
+    }
+
+    /// **A JOB'S PLACE IN THE COMMITMENT ORDER**, `None` for a key not stamped yet.
+    pub fn commit_rank_of(&self, key: &str) -> Option<usize> {
+        self.commit_order.iter().position(|held| held == key)
+    }
+
+    /// **THE CHIEF TAKES A BUILD ON**: it joins the chief's builds and takes its place at the END of the commitment order
+    /// at once, so a food row listed after the approval is a newer job than it (a staffing stamps new rows before new
+    /// builds, which would otherwise rank them ahead of a build approved first).
+    pub fn take_on_build(&mut self, key: String) {
+        if !self.commit_order.contains(&key) {
+            self.commit_order.push(key.clone());
+        }
+        self.chief_builds.insert(key);
+    }
+
+    /// **STAMP THE JOBS A STAFFING JUST SAW**: `jobs` is every job standing now, rows before builds, each group in
+    /// the staffing's own order. A key already held keeps its place, a new one is appended, a key no longer standing
+    /// is dropped.
+    pub fn stamp_commitments(
+        &mut self,
+        jobs: &[String],
+        crews: &std::collections::BTreeMap<String, u32>,
+    ) {
+        self.commit_crews = crews
+            .iter()
+            .filter(|(key, _)| jobs.contains(*key))
+            .map(|(key, heads)| (key.clone(), *heads))
+            .collect();
+        self.commit_order.retain(|held| jobs.contains(held));
+        self.chief_builds.retain(|held| jobs.contains(held));
+        for job in jobs {
+            if !self.commit_order.contains(job) {
+                self.commit_order.push(job.clone());
+            }
+        }
     }
 
     /// **A ROW THE CHIEF'S FOOD ORDER KEEPS UP**: a forage or hunt row the `food` order lists while
@@ -6662,6 +6746,30 @@ pub struct LaborAllocation {
     /// more. The order line adds it to the wanted refill crew so "N hands short" reads the whole
     /// want. Published beside the order; derived, outside equality.
     pub keep_unlisted_heads: std::collections::BTreeMap<String, u32>,
+    /// **THE ORDER THE BAND TOOK ITS JOBS ON, oldest first** (`staffing::commit_key_of_build`, and a food row's source key): a
+    /// declared build and a chief-listed food row each hold one place from the staffing that first saw them until
+    /// they are retired or finished. The staffing deals the jobs in this order, each to its full crew or not at all,
+    /// and the settle trim takes the newest job's hands first. Saved: a job's age cannot be rebuilt.
+    pub commit_order: Vec<String>,
+    /// **THE CREW EACH CHIEF FOOD ROW WAS LAST HELD IN FULL AT** (heads past its keepers), by commit key: a job is taken
+    /// on at one crew, and the listing re-sizing the row later (a worn kit, a changed want) is work for the free hands,
+    /// never a claim on what the jobs behind it are owed. Saved with the order it belongs to.
+    pub commit_crews: std::collections::BTreeMap<String, u32>,
+    /// **THE DECLARED BUILDS THE CHIEF TOOK ON BY AN APPROVAL** (`staffing::commit_key_of_build`): the commitment order and
+    /// its all-or-nothing deal cover only these builds and the chief's listed food rows. A build the player declared
+    /// by a verb keeps the staffing it always had, partly staffed at the crew the hands give it. Saved.
+    pub chief_builds: std::collections::BTreeSet<String>,
+    /// **THE HARVEST CREW THE CHIEF WANTS ON EACH FORAGEABLE SITE WITH A BUILD UNDERWAY**, by source key
+    /// (`f:x,y`): the heads the site's full harvest crew takes at the probe's per-hand rate
+    /// (`food_orders::manage_food_orders`, listed or not). A proposal waits until every such site holds
+    /// its crew. Derived each pass, outside equality.
+    #[serde(skip)]
+    pub keep_build_sites: std::collections::BTreeMap<String, u32>,
+    /// **THE CROSSING ROW**: the source key of the one chief food row the commitment deal held partly on the last
+    /// staffing (the last job reached takes the leftover hands); `None` when every job was held whole or paused.
+    /// Derived by the staffing, outside equality.
+    #[serde(skip)]
+    pub crossing_row: Option<String>,
     /// **WHAT THE ORDER'S CHIEF-AVAILABLE SITES CAN GIVE A TURN AGAINST WHAT IT WANTS**, per kind - see
     /// [`KeepReach`]. Published beside the order as its `limit`; derived, outside equality.
     pub keep_reach: std::collections::BTreeMap<String, KeepReach>,
@@ -7284,6 +7392,10 @@ pub struct BuildCrew {
     /// food-first look-ahead found a meal short with the builders working and dealt every source row
     /// before any build. The published reason is [`crate::intensification::BuildGate::FeedingFirst`].
     pub fed_first: bool,
+    /// **THE BUILD'S TOOL CRAFTERS ARE NOT ALL STAFFED**: the build is the one in the fill order, it
+    /// lacks gear the bench makes, and a kit order for that gear holds fewer crafters than the kit step
+    /// sized it to. The chief waits on it as on a missing builder.
+    pub tool_crafters_short: bool,
 }
 
 impl BuildCrew {
@@ -8534,6 +8646,36 @@ impl LaborAllocation {
     /// **The builders on every declared build, summed** — the hands the builds hold this turn.
     pub fn builders_total(&self) -> u32 {
         self.build_crews.iter().map(|(_, crew)| crew.total()).sum()
+    }
+
+    /// **The builders every declared build could take, summed** - each build's published cap
+    /// ([`BuildCrew::cap`]: the rung's own cap cut by its tile's room, nothing for a build that cannot
+    /// progress). What the builds ask of the band's hands, as against [`Self::builders_total`], what
+    /// the last deal happened to give them.
+    pub fn builders_wanted(&self) -> u32 {
+        self.build_crews
+            .iter()
+            .map(|(_, crew)| crew.cap.max(crew.total()))
+            .sum()
+    }
+
+    /// **CAP EACH FORAGEABLE BUILD SITE'S WANTED HARVEST CREW AT WHAT THE DEAL CAN GIVE IT**: the
+    /// staffing's reach crew on the site's chief row (after the row's Max and its tile's room). The
+    /// food order asks for the land's full crew ([`Self::keep_build_sites`]); a tile that seats
+    /// fewer hands makes that ask unreachable, and the proposal gate and the hand count would wait
+    /// for a crew nobody can field. A site with no staffed row keeps its ask. Run by the staffing's
+    /// apply, so every reader sees the capped figure.
+    pub fn cap_keep_build_sites(&mut self) {
+        let rows = &self.assignments;
+        for (key, wanted) in self.keep_build_sites.iter_mut() {
+            let seats = rows
+                .iter()
+                .find(|row| crate::keep_on_hand::source_key(&row.target).as_deref() == Some(key))
+                .map(|row| row.staffing.reach_crew);
+            if let Some(seats) = seats {
+                *wanted = (*wanted).min(seats);
+            }
+        }
     }
 
     /// **Drop every entry whose source this band no longer holds** — the per-turn sweep that makes

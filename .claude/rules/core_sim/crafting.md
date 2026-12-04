@@ -578,6 +578,22 @@ Design: `.claude/rules/core_sim/work-party.md` (the #871 passes). Each **workabl
 | `distance` | 0 (the bench stands at camp) |
 | keep / hold / reach / useful take | nothing |
 
+**A bench order never takes hands off a party already sent to a far patch** (`staffing::keep_posted_parties_whole`;
+`work-party.md` -> "The bench never pulls hands off a party already sent to a far patch"): the deal's crew
+is stamped as `BenchOrder::crew_dealt`, the crew the
+frame publishes (`crew_at_tool` / `crew_by_hand`) is what is left after the posted parties kept their
+hands, and **the bench's claim on the pool is `BandBench::claimed_total`**: per order the larger of
+`crew_dealt` and `BenchOrder::crew_kit_wanted` (the crew the kit step sized the order to, stamped by the same
+staffing whether or not the pool could seat it), so a bench starved of its crew never reads as nobody. The
+chief's hand check (`staffing::band_hands_are_spoken_for`) leaves `claimed_total` of the pool to the bench; his food
+listing (`FoodInputs::bench_hands`) leaves the claim of every order except the ones making gear for his own source
+rows, which it prices per listed source instead (`food_orders::GearCrafters`: the units the shelf cannot arm times
+`crafters_per_item` - `work-party.md` -> "The chief lists only as many sources as
+his hands cover"), so the order auto-craft queues for row gear is sized to the patches listed and never makes him
+retire a patch he works. The bench is therefore
+crewed from idle hands, hands the chief retired and walkers landing, never from a far crew; a build's crew is the deal's, and a kit order a build waits on keeps its sized crew against a posted party (`work-party.md` -> "A chief proposes a build"). Pinned by
+`tests/bench_and_far_rows.rs`.
+
 **"Could start now" is computed sequentially in rank order against a clone of the band's store**, so two
 orders cannot both be credited with the same hide (an item that cannot be supplied takes nobody).
 Approximation: the startable count is struck at hand-working amounts (a tool's efficiency only lowers a
@@ -596,9 +612,10 @@ cost).
 - **Pass 2 opens with ONE crafter on every workable order that has none, at any priority** (High to Low,
   then queue order), before any group's pass-2 dealing: kitted when the shelf can arm one, else bare where
   a bare hand works. A Low order still gets its first crafter, and the tool goes to the higher priority.
-- **Then, per priority group, the group's bench orders are dealt with the group's builds** (one
-  round-robin set at distance 0, ahead of the group's sources): pass 2 kitted heads up to the cap, pass 3
-  kitted then bare up to the cap.
+- **Then, per priority group, the group's builds are dealt, and after them the group's bench orders** (each
+  a round-robin set at distance 0, ahead of the group's sources): pass 2 kitted heads up to the cap, pass 3
+  kitted then bare up to the cap. An order's crew past the kit step's sized crew is ordinary bench work and
+  never takes a hand a declared build of its group still wants.
 - **The settle trim** (`trim_one_hand`) takes a bench order's heads as it takes a build's of the same
   priority; `StaffedBand::bench` (one `BenchStaffed` per queue index) is written by
   `StaffedBand::apply_bench`, which the turn, `restaff_band` and the preview all call.
@@ -1476,6 +1493,42 @@ merge) and, off the encoded frame, by
 `::a_suggestion_does_not_rise_on_the_turn_its_item_is_made` and
 `::a_detached_party_publishes_no_suggestions` (paired with its home band carrying the same lines).
 
+## What is for the tribe (#864)
+
+A tribe has no bench: its work arrives as levy rows (`LaborAssignment::for_tribe`) on a member band's own
+list, and that band's bench makes their gear (`work-party.md`, `leadership.md` -> "A tribe levies its
+bands"). The bench marks which units are for the tribe. Everything below is derived each turn at publish
+time and is never saved.
+
+- **Which lines are the tribe's** - `ToolShortfallLine::for_tribe` (not part of `SupplySource`, which is a
+  key). A take row's line is the tribe's when its labor row has `for_tribe`; a declared build's line when a
+  levy row on the band's list names its source (`BuildSource::names`, the test `staffing` uses for the
+  chief's wait), **or a tribe road work names its tile**: a road build has no labor row, so the capture
+  passes the band's levied road tiles (`tribe_levy::band_levied_road_tiles`, off the `TribeRegistry`)
+  and `tribe_levy::road_build_is_levied` answers - the same helper `LevyPlan::levies_road_build` calls,
+  fed by the same `tribe_road_tiles`, so the staffing plan and the suggestions cannot drift. A pool (Roadwork), a site crew and the bench's own line are always the band's. It rides to
+  `CraftSuggestionSource.forTribe`.
+- **The split** (`craft_suggestions::TribeDemand`) per item: `S` is the whole shortfall
+  (`whole_shortfall` of every line's missing units, the formula Make next's count uses), `B` the same over
+  the band's own (non-levy) lines clipped to `S`, `T = S - B` the tribe's. Missing units are fractional, so
+  the band's part rounds up first and the rounding unit is the band's: a band 1.5 short beside a levy row
+  0.5 short is `S = 2`, `B = 2`, `T = 0`. The queue meets the band's own demand first:
+  of `Q` units still to make (`queued_units`, parked included) `clamp(Q - B, 0, T)` tribe units are
+  covered.
+- **`CraftSuggestion.forTribeCount`** = `min(count, T - covered)`.
+- **Coming up** has no per-line split (a wear forecast is one number per item off the summed `required`),
+  so `forTribeCount` counts only the shortfall share of `count`; an item that is only coming up reads `0`.
+  A build-material suggestion and a bench-tool suggestion read `0`.
+- **`BenchOrder.forTribe`** (`craft_suggestions::bench_orders_for_tribe`, stamped by the capture off the
+  same lines and winning pass): per item the queue is a line of units - parked finished ones first, then each
+  order's `count - made` in queue order. The first `B` places are the band's, the next `covered` the
+  tribe's; an order's `forTribe` is the overlap of its units with the tribe's places (in items). An order
+  auto-craft queued from a tribe-only suggestion therefore reads `forTribe == count`.
+- A band in no tribe publishes `0` and `false` everywhere. Auto-craft is unchanged: it counts every row.
+
+Pinned off the encoded frame by `core_sim/tests/bench_for_tribe.rs` (declared-build line, levy take row,
+the split, the queue order, auto-craft) and `tests/tribe_levy.rs::a_tribe_roads_short_builders_kit_is_marked_for_the_tribe`.
+
 ## Kit orders — a whole kit queued as ONE grouped order (#780)
 
 Design: `docs/plan_crafting_and_materials.md` §7, "Ordering a whole kit". A kit is a set of items for a
@@ -1579,7 +1632,15 @@ auto-craft queued. All three ride `BandRecord::bench` (`SAVE_FORMAT_VERSION` 33)
   the first usable suggestion at its whole netted `count` as one `auto` order and **restaffs the band**, and
   the labor passes decide whether it gets a crafter (pass 2 opens with one on every workable order, after
   pass 1). An auto order that got no crafter is workable and below its cap, so the bench has no room and
-  nothing more is queued until it is crewed or done (the anti-flood guard). **It never queues a suggestion
+  nothing more is queued until it is crewed or done (the anti-flood guard). **One kind of pick passes that
+  guard: the gear a declared build's builders lack** (`BenchRoom::BuildGearOnly`): a bench with no room still
+  reads the suggestion list, restricted to the suggestions with a `build` source line
+  (`SupplySource::is_build`), and queues the first usable one (or tops up its own order for the row). The kit
+  step crews the order a build waits on ahead of every bare hold head (`work-party.md` -> the passes table's kit
+  step), so an uncrewed order of another item must not keep it off the bench; the order sizing is unchanged and
+  a band with no build tool claim (`last_build_toe` empty) skips the suggestions at no room as before. Pinned by
+  `tests/auto_craft.rs::a_builds_gear_is_queued_while_another_auto_order_waits_for_crafters` and
+  `tests/chief_builds_tool_crafters.rs::a_declared_builds_gear_is_ordered_and_made`. **It never queues a suggestion
   that is itself short of an input** (the suggested recipe must
   be drawable for ONE item, `systems::recipe_is_drawable`), so the makeable suggestion behind a short one is
   the one queued, and **a suggestion whose row already has an order on the bench** is never queued twice: where that order is
@@ -1606,7 +1667,7 @@ auto-craft queued. All three ride `BandRecord::bench` (`SAVE_FORMAT_VERSION` 33)
   suggestion ranks (a kit shortage outranks it). Pinned by
   an auto-bench fixture that queues the hurdles a pen build is short of, and one that skips it and
   stays skipped.
-- **A tool queued for a short kit is crewed in the kit step** (`work-party.md` -> the staffing passes): when a source row is short of an item some recipe makes from the material the tool bounds (the Loom for fibre baskets), the tool's order is crewed to its cap ahead of any bare hold head, in bench rank order with the kit order itself, because a tool nobody works lengthens the wait for the kit. The item's own order is crewed up to `crafters_per_item x units lacked`.
+- **A tool queued for a short kit is crewed in the kit step** (`work-party.md` -> the staffing passes): when a source row is short of an item some recipe makes from the material the tool bounds (the Loom for fibre baskets), the tool's order is crewed to its cap ahead of any bare hold head, in bench rank order with the kit order itself, because a tool nobody works lengthens the wait for the kit. The item's own order is crewed up to `crafters_per_item x units lacked`. The gear a declared build's builders lack is dealt first (out of the hands the shelf cannot arm); the gear source rows lack comes after, out of what is left once every declared build's remaining builders are set aside.
 - **A bench tool that pays for itself is in that list too** ("A bench tool that pays for itself"),
   so a band with enough blocked or suggested work on a material auto-crafts the tool for it first
   (if its craft is known); a band with little work does not.

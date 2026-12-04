@@ -11,11 +11,20 @@ extends RefCounted
 ## The checkpoints this chapter owes the walk -- assertions made plus frames saved, as a FLOOR.
 const EXPECTED_CHECKPOINTS := 19
 
+## ONE CREW FIGURE FOR A SITE: one harvester on a patch whose sow has four builders on it reads 5 on the
+## sheet, the tile card's land row and the Work row, split `1 harvesting · 4 building`.
+const SITE_CREW_HANDS := 1
+const SITE_CREW_BUILDERS := 4
+const SITE_CREW_WORDS := "1 harvesting · 4 building"
+
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
+const Readout := preload("res://tools/ui_preview/readouts.gd")
+const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
+const DoorQ := preload("res://tools/ui_preview/door_query.gd")
 
 ## The builders the sim staffed on the worked patch's build, and the most that build could take.
 const SITE_BUILDERS := 2
@@ -40,6 +49,11 @@ func run(harness) -> void:
 	await _hunt_sheet_strip()
 	await _worked_sheet_strip()
 	await _hands_to_bench_strip()
+	await _site_crew_states()
+	_herd_site_crew_claims()
+	await _far_party_foraging_line()
+	await _late_data_foraging_count()
+	await _mark_column_never_clipped()
 	h._hud._rungcard.dismiss()
 	h._hud._drawercompose.close_compose_sheet()
 	h._hud._compose.reset_forage_source()
@@ -149,6 +163,142 @@ func _hands_to_bench_strip() -> void:
 	h._assert_hud("an empty sentence draws no label (no layout gap)",
 		_find_meta(h._hud._drawercompose._compose_sheet, HudWorkVocab.WORK_STRIP_HANDS_META) == null)
 
+## The sheet's `Crew` label and words, and the tile card's land row, for ONE harvester + FOUR builders.
+func _site_crew_states() -> void:
+	var band := BandFx.cultivating_forage_band_fixture()
+	var row: Dictionary = band["labor_assignments"][0]
+	row["workers"] = SITE_CREW_HANDS
+	row["keepers_staffed"] = SITE_CREW_HANDS
+	row["kitted_staffed"] = 0
+	row["bare_staffed"] = 0
+	h._hud._band_labor._player_band = band
+	h._hud._band_labor._player_bands = [band]
+	var tile := BaseFx.food_tile_fixture()
+	tile["patch_builders_cap"] = SITE_BUILDERS_CAP
+	h._hud._compose.reset_forage_source()
+	BandFx.staff_builders(h._hud._band_labor, SITE_CREW_BUILDERS)
+	h._show_tile(tile)
+	h._compose_forage(tile)
+	await h._settle()
+	var sheet = h._hud._drawercompose._compose_sheet
+	await h._save("work_strip_site_crew_sheet")
+	var label := _find_meta(sheet, HudWidgets.CREW_ROW_LABEL_META)
+	h._assert_hud("the sheet's crew label reads `Crew`, not the noun (got `%s`)" % [
+			(label as Label).text if label is Label else "<none>"],
+		label is Label and (label as Label).text.to_lower() == HudWorkVocab.SITE_CREW_LABEL.to_lower())
+	h._assert_hud("…while the meta still names the noun the sheet resolved (got `%s`)" % Readout.crew_row_label(sheet),
+		Readout.crew_row_label(sheet) == HudComposeVocab.HARVEST_CREW_LABEL.to_upper())
+	var words := _find_meta(sheet, HudWorkVocab.SITE_CREW_WORDS_META)
+	h._assert_hud("…with the split in words beside the number (got `%s`)" % [
+			(words as Label).text if words is Label else "<none>"],
+		words is Label and (words as Label).text == SITE_CREW_WORDS)
+	h._assert_hud("…and the strip's number is everyone on the site (want %d, got %s)"
+			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, str(ForageFx.strip_model(sheet).get(WorkStrip.M_CREW))],
+		int(ForageFx.strip_model(sheet).get(WorkStrip.M_CREW, -1)) == SITE_CREW_HANDS + SITE_CREW_BUILDERS)
+	h._hud._drawercompose.close_compose_sheet()
+	h._show_tile(tile)
+	await h._settle()
+	await h._save("work_strip_site_crew_tile_card")
+	var land_row := h._hud.subject_list.get_child(0) as Button if h._hud.subject_list != null \
+		and h._hud.subject_list.get_child_count() > 0 else null
+	tile = ForageFx.floorify(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
+	var meta: String = h._hud._selectioncard._land_row_meta(tile)
+	h._assert_hud("the tile card's land row counts everyone on the site (want %d, got `%s`)"
+			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, meta],
+		meta == str(SITE_CREW_HANDS + SITE_CREW_BUILDERS))
+	h._assert_hud("…and its hover is the split (got `%s`)" % [land_row.tooltip_text if land_row != null else "<none>"],
+		land_row != null and land_row.tooltip_text == SITE_CREW_WORDS)
+
+## A FAR WORK-PARTY forage row (its harvester is out on the road, walk 10) with four builders on the patch:
+## the land row AND the Foraging line both read the whole crew, the card's two counts never disagreeing.
+const FAR_PARTY_WALK_TILES := 10
+const FAR_PARTY_ON_THE_ROAD := 1
+
+func _far_party_foraging_line() -> void:
+	var band := BandFx.cultivating_forage_band_fixture()
+	var row: Dictionary = band["labor_assignments"][0]
+	row["workers"] = SITE_CREW_HANDS
+	row["keepers_staffed"] = SITE_CREW_HANDS
+	row["kitted_staffed"] = 0
+	row["bare_staffed"] = 0
+	row["party_x"] = int(row["target_x"])
+	row["party_y"] = int(row["target_y"])
+	row["party_workers"] = SITE_CREW_HANDS
+	row["hunters_on_the_road"] = FAR_PARTY_ON_THE_ROAD
+	row["walk_tiles"] = FAR_PARTY_WALK_TILES
+	h._hud._band_labor._player_band = band
+	h._hud._band_labor._player_bands = [band]
+	var tile := BaseFx.food_tile_fixture()
+	h._hud._compose.reset_forage_source()
+	BandFx.staff_builders(h._hud._band_labor, SITE_CREW_BUILDERS)
+	h._show_tile(tile)
+	await h._settle()
+	await h._save("work_strip_far_party_tile_card")
+	var count := DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY)
+	h._assert_hud("a FAR party row's Foraging line shows the site's whole crew (want %d, got `%s`)"
+			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, count],
+		count == str(SITE_CREW_HANDS + SITE_CREW_BUILDERS))
+	# ...and where the row is NOT a door (no band to open the sheet for), the builders are still a crew.
+	h._hud._band_labor._player_band = {}
+	h._hud._band_labor._player_bands = []
+	h._show_tile(tile)
+	await h._settle()
+	var door_less := DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY)
+	h._assert_hud("a Foraging line that is not a door still states the builders (want %d, got `%s`)"
+			% [SITE_CREW_BUILDERS, door_less],
+		door_less == str(SITE_CREW_BUILDERS))
+
+## A CARD FIRST RENDERED BEFORE THE BANDS AND PATCHES ARRIVE must read the whole crew once they land, with no
+## other re-render: the Foraging door's count and the land row come from one reading (`forage_site_crew`)
+## and `Hud.update_band_alerts` / `update_forage_patches` refresh it in place.
+func _late_data_foraging_count() -> void:
+	h._hud.update_band_alerts([])
+	h._hud.update_forage_patches([])
+	h._hud._band_labor._player_band = {}
+	h._hud._band_labor._player_bands = []
+	CrewFx.staffed = CrewFx.UNSET
+	var tile := BaseFx.food_tile_fixture()
+	h._hud._compose.reset_forage_source()
+	h._show_tile(tile)
+	await h._settle()
+	var before := DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY)
+	h._assert_hud("a card rendered before any band or patch data states no crew (got `%s`)" % before,
+		before == "")
+	var band := BandFx.cultivating_forage_band_fixture()
+	var row: Dictionary = band["labor_assignments"][0]
+	row["workers"] = SITE_CREW_HANDS
+	row["keepers_staffed"] = SITE_CREW_HANDS
+	row["kitted_staffed"] = 0
+	row["bare_staffed"] = 0
+	h._hud.update_forage_patches([{"x": int(tile["x"]), "y": int(tile["y"]),
+		"builders_staffed": SITE_CREW_BUILDERS, "builders_kitted": SITE_CREW_BUILDERS,
+		"builders_cap": SITE_CREW_BUILDERS}])
+	h._hud.update_band_alerts([band])
+	await h._settle()
+	await h._save("work_strip_late_data_tile_card")
+	var after := DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY)
+	h._assert_hud("...and once they land the Foraging count reads the whole crew with NO other re-render (want %d, got `%s`)"
+			% [SITE_CREW_HANDS + SITE_CREW_BUILDERS, after],
+		after == str(SITE_CREW_HANDS + SITE_CREW_BUILDERS))
+	var forage_hover := String(h._hud._drawer._land_ctx.row_tooltips.get(HudFloraVocab.FORAGING_KEY, ""))
+	h._assert_hud("...and the Foraging hover carries the fresh split, refreshed with the count (got `%s`)" % forage_hover,
+		forage_hover.contains(SITE_CREW_WORDS))
+	var land_texts: Array[String] = []
+	for node in h._hud.subject_list.get_child(0).find_children("*", "Label", true, false):
+		land_texts.append((node as Label).text)
+	h._assert_hud("...and the land row, refreshed by the same hook, agrees (got %s)" % str(land_texts),
+		land_texts.has(str(SITE_CREW_HANDS + SITE_CREW_BUILDERS)))
+
+## A herd's roster row counts the hunters PLUS the builders on its pen/taming, and says the split on hover.
+func _herd_site_crew_claims() -> void:
+	var herd := {"id": "site_crew_herd", "huntable": true, "builders_staffed": SITE_CREW_BUILDERS}
+	var card = h._hud._selectioncard
+	h._assert_hud("a herd row with no hunters and %d builders counts the builders (got `%s`)"
+			% [SITE_CREW_BUILDERS, card._herd_row_meta(herd)],
+		card._herd_row_meta(herd) == str(SITE_CREW_BUILDERS))
+	h._assert_hud("...and its hover says so (got `%s`)" % card._herd_site_words(herd),
+		card._herd_site_words(herd) == "%d building" % SITE_CREW_BUILDERS)
+
 ## The ladder chip's press target on a sheet's strip, or `null`.
 func _ladder_button(sheet: Node) -> Button:
 	var strip := ForageFx.find_strip(sheet)
@@ -170,3 +320,80 @@ func _find_meta(node: Node, meta: StringName) -> Node:
 		if found != null:
 			return found
 	return null
+
+## **THE MARK COLUMN IS NEVER CLIPPED** -- the crew count sits in the table's last column, so a table wider than its
+## label (a scrollbar narrowing a long card, a hinting error at a fullscreen stretch scale) clips exactly the count.
+## The card is a Foraging row with 1 harvester + 10 builders under two deposit rows with long values, rendered (a) in a
+## drawer capped short so it scrolls (label 302 wide, content measured 312 before the post-render correction) and (b) at
+## canvas-stretch scales above 1. Each asserts the label's laid-out content fits and the count is in the parsed text.
+const CLIP_DRAWER_CAP_HEIGHT := 100.0
+const CLIP_STRETCH_BASES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(960, 540)]
+const CLIP_BUILDERS := 10
+const CLIP_WIDTH_SLACK := 0.5
+
+func _clip_card() -> Dictionary:
+	var workings = load("res://tools/ui_preview/chapters/workings.gd").new()
+	workings.h = h
+	var tile := BaseFx.food_tile_fixture()
+	var wood: Dictionary = workings._unopened_wood()
+	var stone: Dictionary = workings._unopened_stone()
+	for deposit in [wood, stone]:
+		deposit["tile_x"] = int(tile["x"])
+		deposit["tile_y"] = int(tile["y"])
+	tile["deposits"] = [wood, stone]
+	var band := BandFx.cultivating_forage_band_fixture()
+	var row: Dictionary = band["labor_assignments"][0]
+	row["workers"] = 1
+	row["keepers_staffed"] = 1
+	row["kitted_staffed"] = 0
+	row["bare_staffed"] = 0
+	h._hud.update_forage_patches([{"x": int(tile["x"]), "y": int(tile["y"]),
+		"builders_staffed": CLIP_BUILDERS, "builders_kitted": CLIP_BUILDERS, "builders_cap": CLIP_BUILDERS}])
+	h._hud.update_band_alerts([band])
+	h._hud.update_deposits([wood, stone])
+	return tile
+
+func _assert_mark_column(tag: String) -> void:
+	var detail: RichTextLabel = h._hud.tile_detail
+	var want := str(1 + CLIP_BUILDERS)
+	var forage_line := ""
+	for line in detail.get_parsed_text().split("\n"):
+		if line.contains("Foraging"):
+			forage_line = line
+	h._assert_hud("%s: the table fits its label (content %s <= %s)" % [tag, str(detail.get_content_width()), str(detail.size.x)],
+		float(detail.get_content_width()) <= detail.size.x + CLIP_WIDTH_SLACK)
+	h._assert_hud("%s: the Foraging count %s is in the rendered text (got `%s`)" % [tag, want, forage_line],
+		forage_line.strip_edges().ends_with(want))
+
+func _mark_column_never_clipped() -> void:
+	h._hud._compose.reset_forage_source()
+	var tile := _clip_card()
+	h._show_tile(tile)
+	await h._settle()
+	var scroll: ScrollContainer = h._hud._drawer._subject_scroll
+	scroll.custom_minimum_size.y = CLIP_DRAWER_CAP_HEIGHT
+	await h._settle()
+	await h._settle()
+	h._assert_hud("the clip case really scrolls (vbar %s, label %s wide)" % [str(scroll.get_v_scroll_bar().visible), str(h._hud.tile_detail.size.x)],
+		scroll.get_v_scroll_bar().visible)
+	_assert_mark_column("scrolling drawer")
+	scroll.custom_minimum_size.y = 0.0
+	await h._settle()
+	var window: Window = h._hud.get_window()
+	var base: Vector2i = window.content_scale_size
+	for stretch_base in CLIP_STRETCH_BASES:
+		window.content_scale_size = stretch_base
+		await h._settle()
+		h._show_tile(tile)
+		await h._settle()
+		await h._settle()
+		var stretch: float = h._hud.tile_detail.get_viewport().get_final_transform().get_scale().x
+		h._assert_hud("stretch %s reads a scale above 1 (%s)" % [str(stretch_base), str(stretch)], stretch > 1.0)
+		h._assert_hud("...and the fill scale the card measures with is that scale (%s)" % str(h._hud._drawer._land_ctx.fill_scale),
+			absf(h._hud._drawer._land_ctx.fill_scale - stretch) < 0.01)
+		_assert_mark_column("stretch %s" % str(stretch_base))
+		await h._save("work_strip_mark_column_%d" % stretch_base.x)
+	window.content_scale_size = base
+	h._hud.update_deposits([])
+	h._hud.update_forage_patches([])
+	await h._settle()

@@ -315,6 +315,13 @@ func _resolve_auto_selected_subject() -> void:
 ## Rebuild the subject rows: the LAND first (no group header — it is not one of a group), then a
 ## `Bands (N)` sub-group and a `Wildlife (N)` sub-group, each a dim uppercase header + one
 ## selectable row per occupant. The row matching the current selection is styled as selected.
+## Re-read the subject rows' counts when the bands or patches land under a card that is already showing: the
+## roster's membership key is unchanged so `_rebuild_subject_list` patches the rows in place (the land row's
+## count among them), with no node rebuilt.
+func refresh_rows() -> void:
+	if not _selection.tile_info().is_empty():
+		_rebuild_subject_list()
+
 func _rebuild_subject_list() -> void:
 	if _subject_list == null:
 		return
@@ -434,11 +441,13 @@ func _update_land_row(button: Button, tile_info: Dictionary) -> void:
 	_set_row_name(button, String(tile_info.get("terrain_label", "Unknown")), selected)
 	_set_row_meta(button, _land_row_meta(tile_info))
 	_set_row_activity_mark(button, _land_row_activity(tile_info))
+	# The count is everyone on the site; the hover says what they are doing.
+	button.tooltip_text = forage_site_words(tile_info)
 
 ## The land row's meta, shortest true form: the foragers on this hex · else that the patch is
 ## unworked · else that there is nothing to gather here.
 func _land_row_meta(tile_info: Dictionary) -> String:
-	var workers := _forage_workers_on_tile(int(tile_info.get("x", -1)), int(tile_info.get("y", -1)))
+	var workers := _forage_workers_on_tile(tile_info)
 	# Gated on the module KEY, never on its label: a tile with no module still ships the label
 	# `"None"`, which would render as a source called "None" instead of the honest "No forage".
 	if workers > 0 or DetailFormat.tile_is_workable(tile_info):
@@ -500,22 +509,51 @@ func _band_row_glyph(unit: Dictionary) -> String:
 ## `_land_row_meta` uses for its count, asked as its own question so the count and the mark can never
 ## disagree about whether this hex is a source — the pair reads `2 <forage>` or neither half at all.
 func _land_row_activity(tile_info: Dictionary) -> String:
-	var workers := _forage_workers_on_tile(int(tile_info.get("x", -1)), int(tile_info.get("y", -1)))
+	var workers := _forage_workers_on_tile(tile_info)
 	if workers > 0 or DetailFormat.tile_is_workable(tile_info):
 		return SourceForecast.LABOR_KIND_FORAGE
 	return ""
 
-## Foragers this faction has on (x, y), summed across every player band — the row states the hex's
-## staffing, not one band's share of it.
-func _forage_workers_on_tile(x: int, y: int) -> int:
+## **EVERYONE THIS FACTION HAS ON THE FORAGE SITE (x, y)** — foragers summed across every player band plus
+## the site's builders, counted once (they are the PATCH's, not a band's): `HudWorkVocab.site_crew`, the
+## figure the Work row, the sheet and the map badge print. **THE LAND ROW AND THE DRAWER'S FORAGING DOOR
+## BOTH READ IT HERE** (`forage_site_crew`), so the two counts cannot disagree, and it reads the LIVE
+## patch lookup and the pending-aware crew rather than the card's rendered `tile_info` — a card first
+## rendered before the bands and patches arrived would otherwise hold its first (empty) reading.
+func forage_site_crew(tile_info: Dictionary) -> int:
+	return HudWorkVocab.site_crew(forage_hands(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))),
+		forage_builders(tile_info))
+
+func _forage_workers_on_tile(tile_info: Dictionary) -> int:
+	return forage_site_crew(tile_info)
+
+## Foragers on (x, y) across every player band, pending-aware (the card is where the player lands back after
+## the sheet closes, so a just-sent crew counts).
+func forage_hands(x: int, y: int) -> int:
 	if x < 0 or y < 0:
 		return 0
 	var total := 0
 	var bands: Array = _band_labor.player_bands() if not _band_labor.player_bands().is_empty() else [_band_labor.player_band()]
 	for band_variant in bands:
 		if band_variant is Dictionary and not (band_variant as Dictionary).is_empty():
-			total += int(_band_labor.workers_for_forage(band_variant, x, y))
+			total += int(_band_labor.effective_forage_workers(band_variant, x, y))
 	return total
+
+## The site's builders: the LIVE patch row when the HUD holds one, else the tile's own copy
+## (`patch_builders_staffed`, a harness or a card that has no patch lookup).
+func forage_builders(tile_info: Dictionary) -> int:
+	var patch: Dictionary = _band_labor.forage_patch_lookup().get(
+		Vector2i(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))), {})
+	if not patch.is_empty():
+		return SourceForecast.build_crew_staffed(patch, HudComposeVocab.BARE_FORECAST_PREFIX)
+	return SourceForecast.build_crew_staffed(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)
+
+## The figure's split in words (`1 harvesting · 4 building`), `""` where nobody is on the site.
+func forage_site_words(tile_info: Dictionary) -> String:
+	return HudWorkVocab.site_crew_words(
+		forage_hands(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))),
+		forage_builders(tile_info),
+		HudFormat.plant_crew_label(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX))
 
 ## The land row was clicked. It emits `roster_occupant_selected` with the THIRD kind, `"land"` (an
 ## additive kind on the existing `(kind, id)` contract — no id, so `LAND_SUBJECT_ID`), because
@@ -645,7 +683,7 @@ func _build_herd_row(herd: Dictionary) -> Button:
 	# The hunters' MARK, on the land row's own footing — see `_roster_activity_mark`.
 	var mark := _roster_activity_mark(_herd_row_activity(herd))
 	row.add_child(mark)
-	button.tooltip_text = label
+	button.tooltip_text = _with_site_words(label, _herd_site_words(herd))
 	button.add_child(row)
 	button.pressed.connect(_on_roster_row_selected.bind("herd", herd_id))
 	_store_row_refs(button, row, name_label, meta_label, mark, icon)
@@ -664,7 +702,7 @@ func _update_herd_row(button: Button, herd: Dictionary) -> void:
 	_set_row_name(button, String(herd.get("species", label)), selected)
 	_set_row_meta(button, _herd_row_meta(herd))
 	_set_row_activity_mark(button, _herd_row_activity(herd))
-	button.tooltip_text = label
+	button.tooltip_text = _with_site_words(label, _herd_site_words(herd))
 
 ## The herd row's meta — the deliberate twin of `_land_row_meta`'s rule: a workable source states
 ## its staffing, anything else states nothing. A huntable herd with nobody on it states the ZERO,
@@ -673,9 +711,13 @@ func _update_herd_row(button: Button, herd: Dictionary) -> void:
 ## trailing node, not part of this string — so the row reads `0` under a drawn bow. A NON-huntable
 ## herd is not a source at all, so it earns no meta — exactly as a module-less tile earns no worker
 ## meta.
+## A row's hover with the site's split under its name.
+func _with_site_words(label: String, words: String) -> String:
+	return label if words == "" else label + "\n" + words
+
 func _herd_row_meta(herd: Dictionary) -> String:
 	var herd_id := String(herd.get("id", "")).strip_edges()
-	var workers := _hunt_workers_on_herd(herd_id)
+	var workers := _herd_site_crew(herd)
 	if workers > 0 or bool(herd.get("huntable", false)):
 		return HudSelectionVocab.HERD_META_WORKERS_FORMAT % workers
 	return ""
@@ -685,9 +727,26 @@ func _herd_row_meta(herd: Dictionary) -> String:
 ## source, so it states no count AND wears no mark.
 func _herd_row_activity(herd: Dictionary) -> String:
 	var herd_id := String(herd.get("id", "")).strip_edges()
-	if _hunt_workers_on_herd(herd_id) > 0 or bool(herd.get("huntable", false)):
+	if _herd_site_crew(herd) > 0 or bool(herd.get("huntable", false)):
 		return SourceForecast.LABOR_KIND_HUNT
 	return ""
+
+## **EVERYONE ON THE HERD'S SITE**: the hunters/herders plus the builders on its pen or taming
+## (`HudWorkVocab.site_crew`), the figure the Work row and the sheet print.
+func _herd_site_crew(herd: Dictionary) -> int:
+	return HudWorkVocab.site_crew(_hunt_workers_on_herd(String(herd.get("id", "")).strip_edges()),
+		_herd_builders(herd))
+
+func _herd_builders(herd: Dictionary) -> int:
+	return SourceForecast.build_crew_staffed(herd, HudComposeVocab.BARE_FORECAST_PREFIX)
+
+## The split in words (`3 hunting · 2 building`), `""` where nobody is on the herd.
+func _herd_site_words(herd: Dictionary) -> String:
+	var noun := HudComposeVocab.HERD_CREW_LABEL \
+		if SourceForecast.is_managed_hunt_source(herd, SourceForecast.IMPROVEMENT_NONE) \
+		else HudComposeVocab.HUNT_CREW_LABEL
+	return HudWorkVocab.site_crew_words(
+		_hunt_workers_on_herd(String(herd.get("id", "")).strip_edges()), _herd_builders(herd), noun)
 
 ## Hunters this faction has on `herd_id`, summed across every player band's hunt assignment. The row
 ## states the herd's TOTAL staffing, not one band's share of it — the same rule

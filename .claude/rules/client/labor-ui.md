@@ -359,6 +359,31 @@ that width). The caller mounts it after the strip (`DrawerComposeController` on 
 a board row in a column only when there is a sentence). Nothing at all for `""` (no node, no gap). It rides `HudBandLaborState`'s hand-listed row map (a string, so
 not in `STAFFED_KEYS`' int copy) and the row models' `hands_to_bench`; the client never re-derives it.
 
+## ONE CREW FIGURE FOR A SITE — workers plus builders, split in words (Duskmere (12, 13))
+
+A site's crew is the row's `workers` PLUS the site's `builders_staffed` (the build crew joins the site's
+crew). `HudWorkVocab.site_crew(workers, builders)` is that figure and `site_crew_words(workers, builders,
+crew_noun)` its split (`1 harvesting · 4 building`; a 0 part is omitted; the verb is `SITE_CREW_VERBS` keyed
+by the lower-cased crew noun, an unlisted noun is said as itself). Every surface prints the figure and
+splits it through those two:
+- **Work row:** the strip's number is `M_CREW`; the party line's crew clause is `party_block_lines(...,
+  builders)` (`1 harvesting · 4 building · at (x, y) · N-tile walk`, travel clauses unchanged).
+- **Compose sheet** (`DrawerComposeController._mount_work_strip`): the label reads `Crew`
+  (`SITE_CREW_LABEL`) — the `CREW_ROW_LABEL_META` VALUE is still the resolved noun — and the words ride a
+  muted line (`SITE_CREW_WORDS_META`) under the strip.
+- **Tile card:** the land row's count and the Foraging door's crew are `site_crew` (hands summed across
+  player bands, builders counted once off the tile's `patch_builders_staffed`); the land row's and the
+  Foraging row's hovers carry the words.
+- **Map hex badge:** `BandOverlayRenderer._queue_source_badge` stores `site_crew(crew, builders)` as the
+  badge's `crew`, and the source list's row reads that same entry's figure.
+The tile card's other per-source counts use the same pair, each kind's builders read the way its sheet
+reads them: a herd's roster row (`SelectionCardController._herd_site_crew`, builders off the herd's
+`builders_staffed`, hover `3 hunting · 2 building`), a deposit working's door row
+(`SubjectDrawerController`, builders off the deposit's `builders_staffed`), and a tile improvement's door row
+(`DrawerComposeController.tile_branch_models`: `crew` is `site_crew`, `crew_words` the split in
+`TILE_CREW_NOUN`). A band improvement (a storage rack) and a road are not tile-card per-source counts and
+keep their own readouts.
+
 ## Key scripts
 
 | Script | Purpose |

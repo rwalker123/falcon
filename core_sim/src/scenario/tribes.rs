@@ -15,9 +15,10 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use super::bands::{FactionSection, ScenarioSetup};
-use super::ScenarioRefusal;
+use super::{ScenarioContext, ScenarioRefusal};
 use crate::belief::BeliefRegistry;
-use crate::components::BandId;
+use crate::components::{BandId, SourcePriority};
+use crate::ladder_ids::BranchId;
 use crate::tribe::{found_scenario_tribe, MIN_TRIBE_BANDS};
 
 /// One tribe the file founds.
@@ -26,10 +27,36 @@ use crate::tribe::{found_scenario_tribe, MIN_TRIBE_BANDS};
 pub struct TribeEntry {
     /// The scenario ids of the member bands, all of this faction.
     pub bands: Vec<String>,
+    /// Optional: the works the tribe owns at load, each replayed through the `tribe_work` verb after
+    /// the tribe is founded. Absent adds none.
+    pub works: Option<Vec<WorkEntry>>,
+}
+
+/// One tribe work, in the shape of the `tribe_work` command: a member band names it, as a player's
+/// command does.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorkEntry {
+    /// The member band the command is addressed to (a scenario band id of THIS tribe).
+    #[schemars(extend("x-pick" = "band"))]
+    pub band: String,
+    /// A ladder branch: a tile-kind branch or the route branch.
+    pub branch: String,
+    /// The work's tile.
+    #[schemars(extend("x-pick" = "tile"))]
+    pub at: [u32; 2],
+    /// The rung the work declares a build to (`route:dirt_road`); `null` keeps what stands.
+    pub target_rung: Option<String>,
+    /// `high`, `normal` or `low`; `null` is the verb's default.
+    pub priority: Option<String>,
 }
 
 /// Pass 1: a tribe is two or more bands of this faction, each listed once in the whole faction.
-pub(super) fn check(factions: &[FactionSection], refusals: &mut Vec<ScenarioRefusal>) {
+pub(super) fn check(
+    factions: &[FactionSection],
+    ctx: &ScenarioContext,
+    refusals: &mut Vec<ScenarioRefusal>,
+) {
     for (i, section) in factions.iter().enumerate() {
         let declared: BTreeSet<&str> = section.bands.iter().map(|band| band.id.as_str()).collect();
         let mut claimed: BTreeMap<&str, usize> = BTreeMap::new();
@@ -58,6 +85,21 @@ pub(super) fn check(factions: &[FactionSection], refusals: &mut Vec<ScenarioRefu
                     refusals.push(ScenarioRefusal::new(
                         path,
                         format!("'{band}' is already in factions[{i}].tribes[{first}]"),
+                    ));
+                }
+            }
+            for (w, work) in entry.works.iter().flatten().enumerate() {
+                let path = format!("{at}.works[{w}]");
+                if !entry.bands.contains(&work.band) {
+                    refusals.push(ScenarioRefusal::new(
+                        format!("{path}.band"),
+                        format!("'{}' is not a member of this tribe", work.band),
+                    ));
+                }
+                if ctx.ladder.branch_def(BranchId::new(&work.branch)).is_none() {
+                    refusals.push(ScenarioRefusal::new(
+                        format!("{path}.branch"),
+                        format!("'{}' is not a ladder branch", work.branch),
                     ));
                 }
             }
@@ -101,11 +143,60 @@ pub(super) fn apply(world: &mut World, setup: &ScenarioSetup, refusals: &mut Vec
                 continue;
             }
             founded = true;
+            replay_works(world, setup, faction_setup.faction, entry, &at, refusals);
         }
     }
     // A tribe founded here has no resolved stage yet: resolve it now, through the game's own system,
     // so the world opens (and publishes) with its settlement's stage rather than a turn late.
     if founded {
         world.run_system_once(crate::advance_settlements);
+    }
+}
+
+/// **Replay a tribe's works** through the `tribe_work` verb body the server runs, in file order. The
+/// first refusal stops this tribe's works at `factions[i].tribes[k].works[w]`, with the verb's message.
+fn replay_works(
+    world: &mut World,
+    setup: &ScenarioSetup,
+    faction: crate::orders::FactionId,
+    entry: &TribeEntry,
+    at: &str,
+    refusals: &mut Vec<ScenarioRefusal>,
+) {
+    for (w, work) in entry.works.iter().flatten().enumerate() {
+        let path = format!("{at}.works[{w}]");
+        let Some(band) = setup.spawned.get(&work.band).copied() else {
+            continue;
+        };
+        let priority = match work.priority.as_deref() {
+            None => None,
+            Some(token) => match SourcePriority::from_token(token) {
+                Some(priority) => Some(priority),
+                None => {
+                    refusals.push(ScenarioRefusal::new(
+                        format!("{path}.priority"),
+                        format!(
+                            "Unknown work priority '{token}' - expected {}, {} or {}.",
+                            SourcePriority::High.as_str(),
+                            SourcePriority::Normal.as_str(),
+                            SourcePriority::Low.as_str()
+                        ),
+                    ));
+                    return;
+                }
+            },
+        };
+        if let Err(refusal) = crate::tribe_levy::tribe_work(
+            world,
+            faction,
+            band,
+            &work.branch,
+            UVec2::new(work.at[0], work.at[1]),
+            work.target_rung.as_deref(),
+            priority,
+        ) {
+            refusals.push(ScenarioRefusal::new(path, refusal.message));
+            return;
+        }
     }
 }

@@ -102,6 +102,13 @@ var _hovered_door: String = ""
 var _pending_hover_clear: String = ""
 var _writing_markup: bool = false
 var _markup_writes: int = 0
+## The padded three-column table overflowed the label, so this card's marks ride inline (see `_apply_land_markup`).
+var _marks_inline: bool = false
+## True while `_apply_land_markup` runs: the label's own `resized` and hover signals must not re-enter it.
+var _applying_land_markup: bool = false
+var _mark_check_pending: bool = false
+## Content wider than the label by less than this is sub-pixel layout noise, not a clipped column.
+const FILL_OVERFLOW_TOLERANCE := 0.5
 var _subject_fit_last_height: float = NAN
 
 func _init(selection: HudSelectionState, band_labor: HudBandLaborState,
@@ -199,6 +206,7 @@ func _render_land_drawer() -> void:
     _tile_detail.visible = not lines.is_empty()
     _land_lines = lines
     _land_ctx = ctx
+    _marks_inline = false
     # A hovered door that this render no longer carries is not hovered.
     if not ctx.door_metas.values().has(_hovered_door):
         _hovered_door = ""
@@ -231,24 +239,34 @@ func _wire_doors() -> void:
 ## (`_tile_detail_lines_cache`) skips an identical string, and the `.text` reset it avoids is also the
 ## one that can make the label fire a hover-ended under a still cursor, which `_writing_markup` ignores.
 func _apply_land_markup() -> void:
-    if _tile_detail == null or _land_ctx == null:
+    if _tile_detail == null or _land_ctx == null or _applying_land_markup:
         return
+    _applying_land_markup = true
+    _apply_land_markup_guarded()
+    _applying_land_markup = false
+
+func _apply_land_markup_guarded() -> void:
     # The wash spans the label (see `DetailFormat.Context.fill_width`), measured in the label's own font.
     _land_ctx.fill_width = _tile_detail.size.x
     _land_ctx.fill_font = _tile_detail.get_theme_font("normal_font")
     _land_ctx.fill_font_size = _tile_detail.get_theme_font_size("normal_font_size")
     _land_ctx.fill_h_separation = float(_tile_detail.get_theme_constant("table_h_separation"))
-    _land_ctx.fill_scale = _tile_detail.get_global_transform_with_canvas().get_scale().x
+    # The canvas-STRETCH scale lives on the viewport's final transform, not the label's canvas transform (which is 1.0
+    # whatever the window), so both are composed.
+    _land_ctx.fill_scale = (_tile_detail.get_viewport().get_final_transform() \
+        * _tile_detail.get_global_transform_with_canvas()).get_scale().x
+    var measured_width := _land_ctx.fill_width
+    if _marks_inline:
+        _land_ctx.fill_width = 0.0
     _land_ctx.hovered_door = _hovered_door
     _land_ctx.selected_door = _drawercompose.open_door_meta()
     _land_ctx.door_tooltips.clear()
-    var markup := DetailFormat.detail_bbcode(_land_lines, _land_ctx)
-    if markup != _tile_detail_lines_cache:
-        _writing_markup = true
-        _markup_writes += 1
-        _tile_detail.text = markup
-        _writing_markup = false
-        _tile_detail_lines_cache = markup
+    _write_land_markup(DetailFormat.detail_bbcode(_land_lines, _land_ctx))
+    # ⛔ **THE MARK COLUMN IS CHECKED AFTER THE RENDER**, one frame later (see `_verify_mark_column`).
+    if _land_ctx.fill_width > 0.0 and not _marks_inline:
+        _verify_mark_column()
+    # The context keeps the label's width either way: `_on_detail_resized` compares against it.
+    _land_ctx.fill_width = measured_width
     # **THE REMEDY IS THE ROW'S HOVER** -- `DetailFormat.wire_row_hovers` shows each registered sentence
     # over its own row only. Written on EVERY render rather than inside the markup diff: it is one string
     # assignment, and the shortfall it answers to can move while every rendered line stands still.
@@ -256,6 +274,35 @@ func _apply_land_markup() -> void:
     # (it clears the tooltip, so a door still under the cursor gets its sentence back)
     if _hovered_door != "":
         _tile_detail.tooltip_text = String(_land_ctx.door_tooltips.get(_hovered_door, ""))
+
+## ⛔ **THE MARK COLUMN IS NEVER CLIPPED.** The padded three-column table is an estimate with a minimum width of its
+## own, so the label's laid-out content width is the truth: a table wider than the label clips its last column, which
+## is the crew count. The label only lays out at its new width after the frame's resort (read at once it answers the
+## PREVIOUS width and misreports an overflow), so the reading is taken a frame later. On a real overflow the card
+## re-renders ONCE with each mark inline after its value (a two-column table, which wraps instead of clipping). The
+## choice holds until the lines are next recomposed (`_render_land_drawer`), NOT per width: the two shapes differ in
+## height, so a card toggling with the scrollbar's presence would flip between them forever.
+func _verify_mark_column() -> void:
+    if _mark_check_pending or _host == null:
+        return
+    _mark_check_pending = true
+    await _host.get_tree().process_frame
+    await RenderingServer.frame_pre_draw
+    _mark_check_pending = false
+    if _tile_detail == null or _land_ctx == null or _marks_inline or _land_ctx.fill_width <= 0.0:
+        return
+    if _tile_detail.get_content_width() - _tile_detail.size.x > FILL_OVERFLOW_TOLERANCE:
+        _marks_inline = true
+        _apply_land_markup()
+
+func _write_land_markup(markup: String) -> void:
+    if markup == _tile_detail_lines_cache:
+        return
+    _writing_markup = true
+    _markup_writes += 1
+    _tile_detail.text = markup
+    _writing_markup = false
+    _tile_detail_lines_cache = markup
 
 ## The label's width settles after the first render (and moves with the dock), and the wash spans it.
 func _on_detail_resized() -> void:
@@ -485,16 +532,82 @@ func _add_row_hover(ctx: DetailFormat.Context, row_key: String, sentence: String
 ## ⛔ **THE FORAGERS ON ONE HEX, summed across every player band, PENDING-AWARE** -- the forage twin of
 ## `_cutters_on_working`, for its reason: the row states the hex's staffing whichever band is picked, and
 ## the card is where the player lands back after the sheet closes.
-func _crew_on_forage(x: int, y: int) -> int:
-    if _band_labor == null or x < 0 or y < 0:
+func _crew_on_forage(tile_info: Dictionary) -> int:
+    return _selectioncard.forage_site_crew(tile_info)
+
+func _forage_hands(x: int, y: int) -> int:
+    return _selectioncard.forage_hands(x, y)
+
+func _forage_builders(tile_info: Dictionary) -> int:
+    return _selectioncard.forage_builders(tile_info)
+
+## **A DOOR ROW'S COUNT IS REFRESHED IN PLACE** when the bands or patches land under a card that is already
+## showing: every `door_crews` entry that carries a `recount` Callable is re-read through it and the markup
+## alone is rewritten (the markup diff skips an unchanged string), so the snapshot path pays a re-markup of
+## the held lines and no recomposition. Called from `Hud.update_band_alerts` / `update_forage_patches`.
+func refresh_land_crew() -> void:
+    if _land_ctx == null or _tile_detail == null or not _tile_detail.visible:
+        return
+    var changed := false
+    for index in _land_ctx.door_crews:
+        var entry: Dictionary = _land_ctx.door_crews[index]
+        if not entry.has("recount"):
+            continue
+        var crew := int((entry["recount"] as Callable).call())
+        if crew != int(entry.get("crew", 0)):
+            entry["crew"] = crew
+            changed = true
+        # The split in words rides the same refresh, so a stale `1 harvesting` never sits beside a fresh count.
+        var words := String((entry["rewords"] as Callable).call())
+        if words != String(entry.get("words", "")):
+            var key := String(entry["hover_key"])
+            _land_ctx.row_tooltips[key] = _swap_hover_words(
+                String(_land_ctx.row_tooltips.get(key, "")), String(entry.get("words", "")), words)
+            entry["words"] = words
+            changed = true
+    if changed:
+        _apply_land_markup()
+
+## `tip` with the old crew-split sentence swapped for the new one (added when there was none, dropped when there
+## is none now); the rest of the hover is untouched.
+func _swap_hover_words(tip: String, old_words: String, new_words: String) -> String:
+    var sep := HudSelectionVocab.DOOR_HOVER_SEPARATOR
+    if old_words != "" and tip.contains(old_words):
+        if new_words != "":
+            return tip.replace(old_words, new_words)
+        return tip.replace(old_words + sep, "").replace(sep + old_words, "").replace(old_words, "")
+    if new_words == "":
+        return tip
+    return new_words if tip == "" else tip + sep + new_words
+
+func _forage_words(tile_info: Dictionary) -> String:
+    return _selectioncard.forage_site_words(tile_info)
+
+## The working's LIVE row (the HUD's `deposits` section) when it holds one, else the row the card rendered.
+func _live_working(working: Dictionary) -> Dictionary:
+    if _band_labor == null:
+        return working
+    var tile := HudDepositVocab.tile_of(working)
+    var material := HudDepositVocab.material_of(working)
+    for row_variant in _band_labor.deposits():
+        if row_variant is Dictionary and HudDepositVocab.tile_of(row_variant) == tile \
+                and HudDepositVocab.material_of(row_variant) == material:
+            return row_variant
+    return working
+
+func _deposit_crew(working: Dictionary) -> int:
+    var live := _live_working(working)
+    var cutters := _cutters_on_working(live)
+    if cutters == HudDepositVocab.CUTTERS_UNSTATED:
         return 0
-    var bands: Array = _band_labor.player_bands() if not _band_labor.player_bands().is_empty() \
-        else [_band_labor.player_band()]
-    var total := 0
-    for band_variant in bands:
-        if band_variant is Dictionary and not (band_variant as Dictionary).is_empty():
-            total += _band_labor.effective_forage_workers(band_variant as Dictionary, x, y)
-    return total
+    return HudWorkVocab.site_crew(cutters,
+        SourceForecast.build_crew_staffed(live, SourceForecast.BARE_SOURCE_PREFIX))
+
+func _deposit_words(working: Dictionary) -> String:
+    var live := _live_working(working)
+    return HudWorkVocab.site_crew_words(maxi(_cutters_on_working(live), 0),
+        SourceForecast.build_crew_staffed(live, SourceForecast.BARE_SOURCE_PREFIX),
+        HudDepositVocab.crew_noun(HudDepositVocab.branch_of(live)))
 
 ## **THE TILE-SOURCED BRANCHES' ROWS** (belief's monument, food stores' pit, ...). Nothing names a branch:
 ## each offered branch (`DrawerComposeController.tile_branch_models`) is stated by the row the catalog
@@ -571,6 +684,7 @@ func _append_tile_row(lines: Array[String], ctx: DetailFormat.Context, base_line
                 ctx.door_metas[lines.size()] = HudDisclosureVocab.door_meta(
                     HudDisclosureVocab.DOOR_KIND_TILE, String(model["branch"]))
                 ctx.door_crews[lines.size()] = {"crew": int(model["crew"]), "warn": false}
+                _add_row_hover(ctx, String(model["row_key"]), String(model.get("crew_words", "")))
             else:
                 var refusal: Dictionary = model["refusal"]
                 _add_row_hover(ctx, String(model["row_key"]), HudTileVocab.refusal_hover(refusal))
@@ -742,11 +856,26 @@ func _tile_terrain_lines(tile_info: Dictionary,
             var working_door := _drawercompose.deposit_door_open(working)
             var working_facts: Dictionary = _drawercompose.deposit_standing_facts(working) \
                 if working_door else {}
+            var cutters := _cutters_on_working(working)
+            var cutting_builders := SourceForecast.build_crew_staffed(working,
+                SourceForecast.BARE_SOURCE_PREFIX)
             if ctx != null and working_door:
                 ctx.door_metas[lines.size()] = HudDisclosureVocab.door_meta(
                     HudDisclosureVocab.DOOR_KIND_DEPOSIT, _drawercompose.deposit_subject_key(working))
-                ctx.door_crews[lines.size()] = HudDepositVocab.crew_mark(working,
-                    _cutters_on_working(working), bool(working_facts.get("warn", false)))
+            # The count is the working's whole crew whether or not the row is a door (see the forage row), and the
+            # entry is registered even at a crew of nothing so a late `update_deposits` / band roster can fill it.
+            var working_words := _deposit_words(working)
+            if ctx != null:
+                var mark := HudDepositVocab.crew_mark(working,
+                    cutters if cutters == HudDepositVocab.CUTTERS_UNSTATED \
+                        else HudWorkVocab.site_crew(cutters, cutting_builders),
+                    bool(working_facts.get("warn", false)))
+                mark["recount"] = func() -> int: return _deposit_crew(working)
+                mark["hover_key"] = HudDepositVocab.material_label(working)
+                mark["words"] = working_words
+                mark["rewords"] = func() -> String: return _deposit_words(working)
+                ctx.door_crews[lines.size()] = mark
+            _add_row_hover(ctx, HudDepositVocab.material_label(working), working_words)
             var working_lines := HudDepositVocab.deposit_lines(working, deposit_ladder, ctx)
             lines.append_array(working_lines)
             if not working_lines.is_empty():
@@ -830,14 +959,25 @@ func _tile_terrain_lines(tile_info: Dictionary,
         var forage_door := _drawercompose.forage_door_open(tile_info)
         var forage_facts: Dictionary = _drawercompose.forage_standing_facts(tile_info) \
             if forage_door else {}
+        # **THE COUNT IS THE SITE'S WHOLE CREW WHETHER OR NOT THE ROW IS A DOOR**: a band that works the site
+        # at all (harvesters on the road, walking home, or none with builders present) has a crew to state,
+        # and gating the count on the sheet being openable hid it exactly on those rows.
+        var forage_crew := _crew_on_forage(tile_info)
         if ctx != null and forage_door:
             ctx.door_metas[lines.size()] = HudDisclosureVocab.door_meta(
                 HudDisclosureVocab.DOOR_KIND_FORAGE, _drawercompose.forage_subject_key(tile_info))
+        # Registered even at a crew of nothing (a crew-0 entry draws no mark): the entry carries the `recount`
+        # that `refresh_land_crew` uses when the bands and patches land under an already-showing card.
+        var forage_words := _forage_words(tile_info)
+        if ctx != null:
             ctx.door_crews[lines.size()] = {
-                "crew": _crew_on_forage(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))),
-                "warn": bool(forage_facts.get("warn", false))}
+                "crew": forage_crew, "warn": bool(forage_facts.get("warn", false)),
+                "recount": func() -> int: return _crew_on_forage(tile_info),
+                "hover_key": HudFloraVocab.FORAGING_KEY, "words": forage_words,
+                "rewords": func() -> String: return _forage_words(tile_info)}
         lines.append_array(_forage_stock_lines(tile_info, true))
         _add_row_hover(ctx, HudFloraVocab.FORAGING_KEY, String(forage_facts.get("hover", "")))
+        _add_row_hover(ctx, HudFloraVocab.FORAGING_KEY, forage_words)
         # …AND WHAT THAT STOCK IS MADE OF — one indented row per realized plant, always visible and
         # never behind a disclosure, each led by an icon for what the plant is FOR (staple / cash /
         # fodder) and closing with the biomass its share amounts to. The indent is what says these

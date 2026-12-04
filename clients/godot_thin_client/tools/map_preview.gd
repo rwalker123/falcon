@@ -116,6 +116,8 @@ const WORK_DRAWDOWN_FLOOR := 0.15
 ## then puts mid-Cultivate and `_snapshot_work_unstaffed` leaves rotting. Named because four fixtures
 ## and every build-state probe have to mean the same hex.
 const WORK_CULTIVATE_X := 9
+## The workers on the mid-Cultivate patch's labor row in `_snapshot_work`.
+const WORK_CULTIVATE_WORKERS := 3
 const WORK_CULTIVATE_Y := 8
 ## The wolf pack `_snapshot_work` hunts — a "wild"-ceiling herd that offers no rung and builds nothing,
 ## which is what makes it the CONTROL wherever a verb glyph's ABSENCE is the claim.
@@ -846,6 +848,12 @@ func _ready() -> void:
 	await _settle()
 	await _save("map_worked_ready")
 	var cultivate_key: String = _map.secondary_food_key(WORK_CULTIVATE_X, WORK_CULTIVATE_Y)
+	# ONE CREW FIGURE FOR A SITE: this frame's mid-Cultivate patch has 3 workers on its row and
+	# `WORKED_READY_BUILDERS` builders on its build, and its `⚒` plate and source-list row read the whole 5.
+	var site_badge: Dictionary = _map._band_overlays._badge_entry_for(cultivate_key)
+	_assert_map("map_worked_ready — the patch's `⚒` badge counts workers PLUS builders (got %d, want %d)"
+			% [int(site_badge.get("crew", -1)), WORK_CULTIVATE_WORKERS + WORKED_READY_BUILDERS],
+		int(site_badge.get("crew", -1)) == WORK_CULTIVATE_WORKERS + WORKED_READY_BUILDERS)
 	var ready_build_face := _badge_face(cultivate_key)
 	_display_snapshot(_snapshot_work_unstaffed())
 	_map.selected_unit_id = BAND_ENTITY

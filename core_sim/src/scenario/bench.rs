@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use super::{ExportIds, FactionSection, ScenarioContext, ScenarioRefusal, ScenarioSetup};
-use crate::command_seam::{apply_bench_enqueue, apply_bench_enqueue_kit};
+use crate::command_seam::{apply_bench_enqueue, apply_bench_enqueue_kit, resolve_band};
 use crate::components::{BandBench, MIN_ORDER_COUNT, NOT_A_KIT_PART};
 use crate::orders::FactionId;
 
@@ -178,6 +178,12 @@ pub(super) fn apply(world: &mut World, setup: &ScenarioSetup) -> Result<(), Scen
             };
             if let Err(refusal) = outcome {
                 return Err(ScenarioRefusal::new(at, refusal.to_string()));
+            }
+            // The restaff the enqueue ran may have queued the chief's gear orders: they follow the file's queue.
+            if let Ok(entity) = resolve_band(world, faction, band) {
+                if let Some(mut bench) = world.get_mut::<crate::components::BandBench>(entity) {
+                    bench.queue_player_orders_first();
+                }
             }
         }
     }

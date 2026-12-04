@@ -539,5 +539,15 @@ resolved once (`advance_settlements`), so the world opens at its stage.
 |---|---|---|
 | `tribes[].bands` | the member bands' scenario ids, all of this faction (a tribe is one people, so another people's band is "not a band of this faction") | fewer than `MIN_TRIBE_BANDS` (2) bands at `tribes[k].bands`; an id the faction does not declare; an id listed twice in one tribe or in two tribes; at apply time, no member with a leader (`leader: true`, or one the build turn emerged) at `tribes[k]`; no place of belief on the map |
 
-Export writes no tribes and notes "tribes are not exported".
+**`tribes[].works`** is optional (the key is an `Option`, so existing files are untouched): a list of
+`{ band, branch, at: [x, y], target_rung, priority }` (`target_rung` and `priority` may be `null`), each
+the `tribe_work` command (`tribe_levy::tribe_work`, the body the server's verb runs) addressed to a
+member band. Pass 1 refuses a `band` that is not a member of THIS tribe entry and a `branch` the ladder
+does not carry (paths `tribes[k].works[w].band` / `.branch`). The works replay in file order right after
+the tribe is founded and before the labor replay, so a road work's trail must be seated by the `roads`
+section (`rung: trail`) and its lesson listed in `knowledge`; any refusal the verb makes (an unknown
+priority included) stops that tribe's works at `factions[i].tribes[k].works[w]` with the verb's message.
+`core_sim/scenarios/tribe_bench_playtest.json` uses it (tests: `tests/tribe_bench_scenario.rs`).
+
+Export writes no tribes and notes "tribes are not exported" (so no works either).
 

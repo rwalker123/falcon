@@ -403,6 +403,13 @@ pub struct WorkParty {
     /// no ledger term; the forecast counts it in its spoiled figure. Transient.
     #[serde(skip)]
     pub rotted_at_source: f32,
+    /// **THE WHOLE HEADS THE ROW'S KEEPING NEEDS** — `ceil` of the row's fractional keeping hands
+    /// ([`Self::keeping_heads_of`]), restamped every turn by whoever steps the party (the labor
+    /// pass, the seed, the query). A site's keepers stay at the site: no porter leaves while the
+    /// hands present are no more than this ([`Self::close_turn_classed`]). `0` on a row that keeps
+    /// nothing, which sends porters exactly as it always did. Transient, like the geometry.
+    #[serde(skip)]
+    pub keep_heads: u32,
     /// **THE HUNTERS ON THE ROAD** — at most the party, in the order they left.
     pub on_the_road: Vec<Walker>,
     /// **THE PER-TURN RATE ARRIVING AT THE HOME BAND** — the cargo home per turn over the forecast
@@ -646,6 +653,18 @@ impl WorkParty {
         self.workers = workers;
         self.walk_tiles = walk_tiles;
         self.walk_turns = walk_turns;
+    }
+
+    /// **The whole heads a row's keeping needs** — the fractional keeping hands rounded UP, so a
+    /// sliver of keeping still holds one hand at the site. `0` for no keeping.
+    pub fn keeping_heads_of(keep_hands: f32) -> u32 {
+        keep_hands.max(crate::fauna::NO_HANDS).ceil() as u32
+    }
+
+    /// This party with its keepers stamped from the row's fractional keeping hands.
+    pub fn keeping(mut self, keep_hands: f32) -> Self {
+        self.keep_heads = Self::keeping_heads_of(keep_hands);
+        self
     }
 
     /// Is the whole party still on its walk out?
@@ -895,6 +914,12 @@ impl WorkParty {
         let mut present = self.hunters_present();
         if pack_bulk > NOTHING_CARRIED {
             while present > NOBODY_ON_THE_ROAD {
+                // ⛔ **A SITE'S KEEPERS STAY AT THE SITE.** Keeping is paid only by the hands at
+                // the source, so a porter never leaves while the hands present are no more than
+                // the row's keeping heads; the load waits for a gatherer or spoils at the source.
+                if self.walk_turns != NO_WALK && present <= self.keep_heads {
+                    break;
+                }
                 let load = self.load_bulk();
                 let full = load > NOTHING_CARRIED && (!pack_bulk.is_finite() || load >= pack_bulk);
                 let leaves_early = !full
@@ -1743,6 +1768,7 @@ pub fn forecast_hunt_caravan(
     // **What a material weighs** — the bulk a pen's fleece fills a pack with ([`standing_stream`]).
     materials: &crate::materials_config::MaterialsConfig,
 ) -> CaravanForecast {
+    let party = &party.clone().keeping(keep_hands);
     let rot = TransitRot::of_herd(keeping, fauna, &herd.species);
     let mut forecast = forecast_hunt_caravan_rot(
         party,
@@ -1953,6 +1979,7 @@ pub fn forecast_extract_caravan(
     keep_hands: f32,
     horizon: u32,
 ) -> CaravanForecast {
+    let party = &party.clone().keeping(keep_hands);
     let mut projection = crate::extraction::DepositProjection::new(working);
     forecast_caravan(party, horizon, pack, NO_TRANSIT_ROT, |present| {
         let cutters = take_hands_present(present, keep_hands);
@@ -2027,6 +2054,7 @@ pub fn forecast_forage_caravan(
     // **How food keeps** (#706) — the basket's classes, decomposed as the take site credits them.
     keeping: &crate::demographics_config::KeepingConfig,
 ) -> CaravanForecast {
+    let party = &party.clone().keeping(keep_hands);
     let mut projection = ForageProjection::new(patch);
     let rot = TransitRot::of_patch(
         keeping,
@@ -2977,6 +3005,102 @@ mod tests {
             party.take_rotted_at_source(),
             NOTHING_CARRIED,
             "last turn's rot is not this turn's"
+        );
+    }
+
+    /// The one-way walk the keepers-at-the-site fixtures use, in turns.
+    const KEEPERS_WALK: u32 = 6;
+    /// A take big enough to fill a pack every turn.
+    const A_PACK_A_TURN: f32 = 5.0;
+    /// Turns the keepers fixtures run.
+    const KEEPERS_TURNS: u32 = 12;
+
+    /// A far party of `workers` hands standing at the source, keeping `keep_hands`.
+    fn keeping_party(workers: u32, keep_hands: f32) -> WorkParty {
+        let mut party =
+            WorkParty::posted(UVec2::ZERO, KEEPERS_WALK, KEEPERS_WALK).keeping(keep_hands);
+        party.workers = workers;
+        party.walk_out_remaining = NO_WALK;
+        party
+    }
+
+    /// One caravan turn at a take of `bulk`, returning the hands present at the source after it.
+    fn keepers_turn(party: &mut WorkParty, bulk: f32) -> u32 {
+        party.open_turn();
+        party.close_turn(SourceTake { cargo: bulk, bulk }, A_PACK_A_TURN);
+        party.hunters_present()
+    }
+
+    /// ⛔ **A SITE'S KEEPERS STAY AT THE SITE** — a party that is only its keeper sends nobody home,
+    /// turn after turn, and its take waits in the load.
+    #[test]
+    fn a_keeper_only_party_sends_no_porter_and_the_keeper_stays_present() {
+        let mut party = keeping_party(1, 0.6);
+        for _ in 0..KEEPERS_TURNS {
+            assert_eq!(
+                keepers_turn(&mut party, A_PACK_A_TURN),
+                1,
+                "the keeper is present"
+            );
+            assert_eq!(party.hunters_on_the_road(), NOBODY_ON_THE_ROAD);
+        }
+        assert!(
+            party.load_bulk() > NOTHING_CARRIED,
+            "the take waits at the source for a carrier"
+        );
+    }
+
+    /// Gatherers past the keepers still walk loads home; the keepers never do.
+    #[test]
+    fn gatherers_walk_loads_home_and_the_keeper_never_leaves() {
+        let mut party = keeping_party(3, 1.0);
+        let mut ever_walked = false;
+        for _ in 0..KEEPERS_TURNS {
+            let present = keepers_turn(&mut party, A_PACK_A_TURN * 3.0);
+            assert!(present >= 1, "a keeper is at the source every turn");
+            ever_walked |= party.hunters_on_the_road() > NOBODY_ON_THE_ROAD;
+        }
+        assert!(ever_walked, "the gatherers carry loads: liveness");
+    }
+
+    /// A row that keeps nothing sends its last hand too, exactly as before.
+    #[test]
+    fn a_row_with_no_keeping_sends_every_hand_as_before() {
+        let mut party = keeping_party(1, NO_HANDS_KEPT);
+        assert_eq!(
+            keepers_turn(&mut party, A_PACK_A_TURN),
+            0,
+            "the lone hand walks the pack"
+        );
+        assert_eq!(party.hunters_on_the_road(), 1);
+    }
+
+    /// The keeping figure of a row that keeps nothing.
+    const NO_HANDS_KEPT: f32 = 0.0;
+
+    /// ⛔ **THE FORECAST FOLLOWS THE TURN** — a keeper-only far row lands no load within the horizon,
+    /// where the same row with no keeping lands one.
+    #[test]
+    fn the_forecast_for_a_keeper_only_row_lands_no_load() {
+        const HORIZON: u32 = 40;
+        let by_hand = |keep_hands: f32| {
+            let party = keeping_party(1, keep_hands);
+            forecast_caravan(&party, HORIZON, A_PACK_A_TURN, NO_TRANSIT_ROT, |present| {
+                Some(SourceTake {
+                    cargo: A_PACK_A_TURN * take_hands_present(present, keep_hands),
+                    bulk: A_PACK_A_TURN * present as f32,
+                })
+            })
+        };
+        assert_eq!(
+            by_hand(0.6).first_load_turn,
+            NO_LOAD_WITHIN_HORIZON,
+            "the keeper never leaves, so nothing lands"
+        );
+        assert_ne!(
+            by_hand(NO_HANDS_KEPT).first_load_turn,
+            NO_LOAD_WITHIN_HORIZON,
+            "control: with no keeping the lone hand walks a load home"
         );
     }
 }

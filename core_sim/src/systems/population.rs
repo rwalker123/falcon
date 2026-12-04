@@ -496,6 +496,38 @@ fn band_food_flow(labor: Option<&LaborAllocation>) -> Option<FoodFlow> {
     })
 }
 
+/// **THE WORKING-AGE HANDS A BAND WILL HAVE WHEN NEXT TURN'S DEMOGRAPHICS HAVE RUN**: the sim's own
+/// [`advance_demographics`] run once over the band's brackets and larder as they stand (no food-flow reading: the neutral
+/// trend, and the ceiling factor at `1`, which only ever withholds births, never working hands), at the temperature of
+/// the tile it lives on and under the world's population cap. Deaths (starvation and temperature), people coming of age
+/// from the children and people ageing into the elders are all in it, because they are all `advance_demographics`' own
+/// flows; the labor pass of that turn deals the hands this returns. Read by the chief's offer gate
+/// ([`crate::staffing::chief_builds_held_in_full`]).
+pub fn expected_working_next_turn(
+    cohort: &crate::components::PopulationCohort,
+    temperature: Scalar,
+    population_cap: u32,
+    demo: &DemographicsConfig,
+) -> u32 {
+    let state = DemographicState {
+        children: cohort.children,
+        working: cohort.working,
+        elders: cohort.elders,
+        food_store: cohort.stores.get(FOOD),
+        party_working: cohort.fed_party_workers,
+        reachable_store_food: scalar_zero(),
+    };
+    let outcome = advance_demographics(
+        state,
+        None,
+        temperature,
+        scalar_from_u32(population_cap),
+        scalar_one(),
+        demo,
+    );
+    crate::components::available_workers(outcome.state.working)
+}
+
 /// One turn of the demographic model for a single cohort (pure — no ECS): draw per-capita food
 /// from the local larder, then resolve scarcity/cold deaths, births, maturation, aging, and
 /// elder mortality. All bracket flows use the *opening* bracket values and are applied together,
@@ -3225,6 +3257,11 @@ mod food_flow_tests {
             keep_shares: Default::default(),
             keep_sustainable: Default::default(),
             keep_unlisted_heads: Default::default(),
+            commit_order: Default::default(),
+            commit_crews: Default::default(),
+            chief_builds: Default::default(),
+            keep_build_sites: Default::default(),
+            crossing_row: Default::default(),
             keep_reach: Default::default(),
             order_pool: Default::default(),
             unannounced_takeover: Default::default(),
@@ -3295,6 +3332,11 @@ mod food_flow_tests {
             keep_shares: Default::default(),
             keep_sustainable: Default::default(),
             keep_unlisted_heads: Default::default(),
+            commit_order: Default::default(),
+            commit_crews: Default::default(),
+            chief_builds: Default::default(),
+            keep_build_sites: Default::default(),
+            crossing_row: Default::default(),
             keep_reach: Default::default(),
             order_pool: Default::default(),
             unannounced_takeover: Default::default(),
