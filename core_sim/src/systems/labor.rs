@@ -1949,6 +1949,7 @@ fn head_rung_gate(
     map_seed: u64,
     wrap_horizontal: bool,
     belief: &BeliefRegistry,
+    patch_read_regrown_first: bool,
 ) -> BuildGate {
     if let BuildSource::Tile { tile, branch } = source {
         return tile_head_gate(
@@ -2018,7 +2019,17 @@ fn head_rung_gate(
             let Some(ground) = ground.as_ref() else {
                 return BuildGate::Unworked;
             };
-            let patch = forage_registry.patch(*tile);
+            // **A patch is judged as the next take finds it** where the staffing reads between turns (the command's restaff):
+            // its room above the floor is the regrown stand's, or a build on a patch held at its floor would read no room
+            // (`BuildGate::Escapement`) until the turn's regrowth had run.
+            let regrown;
+            let patch = match forage_registry.patch(*tile) {
+                Some(held) if patch_read_regrown_first => {
+                    regrown = crate::forage::next_turns_stand(held, &labor.forage);
+                    Some(&regrown)
+                }
+                held => held,
+            };
             // A rung that cannot place a source needs one to be there.
             if patch.is_none() && !rung.places_source {
                 return BuildGate::Unworked;
@@ -3170,6 +3181,7 @@ fn band_banking(
             map_seed,
             wrap_horizontal,
             belief,
+            false,
         )
     })
 }
@@ -3300,6 +3312,7 @@ pub(crate) fn declared_build_can_progress(
             sources.map_seed,
             context.wrap_horizontal,
             context.belief,
+            matches!(sources.start, crate::fauna::ProjectionStart::BeforeRegrowth),
         )
         .holds(),
         // A ring and a commitment name no rung gate: their own flags are their whole gate, and
