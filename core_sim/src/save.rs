@@ -173,7 +173,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 76 | The tribe leader proposes tribe works (#863): `SimState` gained `tribe_proposals` (`TribeProposalBook`: per tribe the "Not now" timers and the proposal on offer); a version-75 blob lacks it |
 /// | 77 | A tribe member's unwatched side passes to the other members: `LaborAllocation` gained `scout_lending` (`ScoutLending`: the band's own scouts and tiles, what it could still lend, and the heads lent and borrowed); a version-76 blob lacks it |
 /// | 78 | Belief carries its sources (#703): `BeliefRegistry` holds per-tile `BeliefSources` (`deaths`, `gatherings`, `improvements`) in place of one scalar, so `SimState.belief` changes shape. A version-77 blob does not decode |
-pub const SAVE_FORMAT_VERSION: u32 = 78;
+/// | 79 | The Telling hears a stalled band (`lineage.breeding_capped`): `BreedingReading` (carried on `PopulationCohort::last_breeding`) gained `capped` (true when the breeding ceiling cut that turn's births). A version-78 blob does not decode |
+pub const SAVE_FORMAT_VERSION: u32 = 79;
 
 /// gzip level for the payload document.
 ///
