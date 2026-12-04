@@ -340,6 +340,61 @@ fn the_published_work_workers_follow_the_levy_rows_after_the_last_restaff() {
     assert_eq!(published(&mut app), RESTAFFED);
 }
 
+/// A tile work with a declared build states the builders on that build beside its levy row's heads, as a
+/// road work already does: three builders raising it publish `workers >= 3`, not 0.
+#[test]
+fn a_declared_tile_builds_builders_are_counted_in_the_published_work_workers() {
+    const BUILDERS: u32 = 3;
+    let (mut app, _tribe, _one, two, _three) = tribe_of_two();
+    let target = format!("{PIT_BRANCH}:{PIT_RUNG}");
+    learn_for(&mut app, &target);
+    tribe_work(
+        &mut app.world,
+        FACTION,
+        id(1),
+        PIT_BRANCH,
+        SITE,
+        Some(&target),
+        None,
+    )
+    .unwrap();
+    let source = BuildSource::Tile {
+        tile: SITE,
+        branch: BranchId::new(PIT_BRANCH),
+    };
+    {
+        let mut allocation = app.world.get_mut::<LaborAllocation>(two).unwrap();
+        for row in allocation
+            .assignments
+            .iter_mut()
+            .filter(|row| row.for_tribe.is_some())
+        {
+            row.workers = 0;
+        }
+        allocation.apply_build_crews(vec![(
+            source,
+            BuildCrew {
+                kitted: BUILDERS,
+                bare: 0,
+                cap: BUILDERS,
+                fed_first: false,
+            },
+        )]);
+    }
+    app.world
+        .run_system_once(core_sim::tribe_levy::refresh_all_levy_workers);
+    let published = with_row(&mut app, 2, |row| {
+        row.tribeWorks()
+            .expect("the works ride the row")
+            .get(0)
+            .workers()
+    });
+    assert!(
+        published >= BUILDERS,
+        "the builders on the declared build are on the work: {published}"
+    );
+}
+
 /// A work with no rung is taken where the band's own `assign_labor ... tile` would be: refused on
 /// another people's improvement with the same sentence, and an empty site is placed at the root.
 #[test]
@@ -1086,4 +1141,214 @@ fn a_road_work_is_refused_with_the_gates_own_sentence_without_the_knowledge() {
         refusal.message
     );
     assert!(registry(&app).get(tribe).unwrap().works.is_empty());
+}
+
+// ----- A member's unwatched side passes to the other members (scout lending) -----
+
+/// The tribe's one scouting range in the lending tests, tiles past the local range.
+const LENT_RANGE: u32 = 6;
+/// Far enough apart that no two members' discs touch, so each member's stretch is a whole ring.
+const FAR_APART: u32 = 10;
+/// A levy ceiling that lets a member give every free hand.
+const FULL_LEVY: &str = "high";
+/// The lowest ceiling that takes anything: a quarter of the free hands.
+const LOW_LEVY: &str = "low";
+/// `LOW_LEVY`'s share as a divisor (`leadership_config.levy_share_low` is 0.25).
+const LOW_LEVY_DIVISOR: u32 = 4;
+/// Hands that leave a member's own rows fed and some free: it lends a few heads under a full levy.
+const PLENTY_HANDS: u32 = 30;
+/// Hands that leave a member exactly one head free after its own rows and stretch.
+const LEAN_HANDS: u32 = 26;
+
+/// Three kin bands in one tribe on a row, `FAR_APART` tiles from each other, in the order of
+/// `ns`, each with the working hands `hands` names; the tribe's range is `LENT_RANGE`.
+fn lending_tribe(ns: [u64; 3], hands: [u32; 3], levy: &str) -> (App, [Entity; 3]) {
+    let mut app = spawn_world();
+    let mut entities = Vec::new();
+    for (slot, n) in ns.iter().enumerate() {
+        let entity = member(&mut app, *n, 40, 1);
+        app.world
+            .get_mut::<PopulationCohort>(entity)
+            .unwrap()
+            .working = core_sim::scalar_from_f32(hands[slot] as f32);
+        stand_at(
+            &mut app,
+            entity,
+            PLACE + UVec2::new(FAR_APART * (slot as u32 + 1), 0),
+        );
+        entities.push(entity);
+    }
+    tie_all(&mut app, &ns);
+    until_formed(&mut app);
+    tribe_levy(&mut app.world, FACTION, id(ns[0]), levy).unwrap();
+    tribe_scout(&mut app.world, FACTION, id(ns[0]), LENT_RANGE).unwrap();
+    (app, [entities[0], entities[1], entities[2]])
+}
+
+struct ScoutFacts {
+    workers: u32,
+    reach: u32,
+    own_heads: u32,
+    own_tiles: u32,
+    lent: u32,
+    borrowed: u32,
+    borrowed_tiles: u32,
+    stretch: f32,
+}
+
+fn scout_facts(app: &App, entity: Entity) -> ScoutFacts {
+    let allocation = app.world.get::<LaborAllocation>(entity).unwrap();
+    let row = allocation
+        .assignments
+        .iter()
+        .find(|row| matches!(row.target, LaborTarget::Scout))
+        .expect("a tribe member holds a Scout row");
+    let lending = allocation.scout_lending;
+    ScoutFacts {
+        workers: row.workers,
+        reach: row.scouting_reach,
+        own_heads: lending.own_kitted + lending.own_bare,
+        own_tiles: lending.own_seen(),
+        lent: lending.lent(),
+        borrowed: lending.borrowed_heads,
+        borrowed_tiles: lending.borrowed_tiles,
+        stretch: row.scouting_stretch,
+    }
+}
+
+fn wire_scouts(app: &mut App, n: u64) -> (u32, u32, u32) {
+    with_row(app, n, |row| {
+        let scout = row
+            .laborAssignments()
+            .expect("labor rows")
+            .iter()
+            .find(|assignment| assignment.kind() == Some("scout"))
+            .expect("the Scout row is published");
+        (scout.workers(), scout.scoutsLent(), scout.scoutsBorrowed())
+    })
+}
+
+#[test]
+fn a_member_with_no_hands_has_its_side_watched_by_the_nearest_member_with_budget() {
+    // Band 1 has nobody to send; bands 2 (nearest) and 3 can.
+    let (mut app, [one, two, three]) = lending_tribe([1, 2, 3], [0, 30, 30], FULL_LEVY);
+    let short = scout_facts(&app, one);
+    let helper = scout_facts(&app, two);
+    let far = scout_facts(&app, three);
+    assert_eq!(short.stretch, 1.0, "a lone ring");
+    assert_eq!(
+        short.own_heads, 0,
+        "liveness: band 1 fields no scout of its own"
+    );
+    assert!(short.borrowed > 0, "liveness: its side is watched");
+    assert!(
+        short.borrowed_tiles >= LENT_RANGE,
+        "the nearest member covers the whole side"
+    );
+    assert_eq!(
+        short.reach, short.borrowed_tiles,
+        "own none, so the existing formula over the lent tiles"
+    );
+    assert!(
+        short.reach >= LENT_RANGE,
+        "its reach reaches the tribe's range"
+    );
+    assert_eq!(helper.lent, short.borrowed);
+    assert_eq!(
+        helper.workers,
+        helper.own_heads + helper.lent,
+        "lent heads count in its workers"
+    );
+    assert_eq!(far.lent, 0, "the farther member is not asked");
+    // The published fields, not only the in-process ones.
+    let (workers, lent, borrowed) = wire_scouts(&mut app, 2);
+    assert_eq!((workers, lent, borrowed), (helper.workers, helper.lent, 0));
+    let (workers, lent, borrowed) = wire_scouts(&mut app, 1);
+    assert_eq!((workers, lent, borrowed), (0, 0, short.borrowed));
+    assert_eq!(wire_scouts(&mut app, 3), (far.workers, 0, 0));
+}
+
+#[test]
+fn the_helpers_own_reach_does_not_count_what_it_lends() {
+    let (app, [_, two, _]) = lending_tribe([1, 2, 3], [0, 30, 30], FULL_LEVY);
+    let helper = scout_facts(&app, two);
+    assert!(helper.lent > 0, "liveness: it lends");
+    assert!(helper.own_tiles >= LENT_RANGE, "its own stretch is whole");
+    assert_eq!(
+        helper.reach,
+        LENT_RANGE + (helper.own_tiles - LENT_RANGE),
+        "the existing formula over its own scout-tiles only"
+    );
+}
+
+#[test]
+fn an_equal_distance_goes_to_the_lowest_band_id() {
+    // Band 5 in the middle: bands 4 and 3 stand the same distance from it, either side.
+    let (app, [four, five, three]) = lending_tribe([4, 5, 3], [30, 0, 30], FULL_LEVY);
+    assert!(scout_facts(&app, five).borrowed > 0, "liveness");
+    assert!(scout_facts(&app, three).lent > 0, "band 3 lends");
+    assert_eq!(scout_facts(&app, four).lent, 0, "band 4 does not");
+}
+
+#[test]
+fn with_no_helper_budget_the_side_stays_short_and_nothing_is_lent_or_borrowed() {
+    let (mut app, [one, two, three]) = lending_tribe([1, 2, 3], [0, 0, 0], FULL_LEVY);
+    for entity in [one, two, three] {
+        let facts = scout_facts(&app, entity);
+        assert_eq!((facts.lent, facts.borrowed, facts.reach), (0, 0, 0));
+    }
+    assert_eq!(wire_scouts(&mut app, 1), (0, 0, 0));
+}
+
+#[test]
+fn a_helper_with_part_of_a_side_to_spare_covers_only_that_part() {
+    // Band 2's free hands, after its own rows and its own stretch, run out one head short of
+    // covering band 1's side: bands 1 and 3 both have no hands, band 1 is served first.
+    let (mut app, [one, two, three]) = lending_tribe([1, 2, 3], [0, LEAN_HANDS, 0], FULL_LEVY);
+    let short = scout_facts(&app, one);
+    let helper = scout_facts(&app, two);
+    assert!(helper.lent > 0, "liveness: it lends what it has left");
+    assert!(
+        helper.own_tiles >= LENT_RANGE,
+        "its own side comes first, whole"
+    );
+    assert!(short.borrowed_tiles > 0 && short.borrowed_tiles < LENT_RANGE);
+    assert_eq!(
+        short.reach,
+        core_sim::staffing::scouting_reach_of(
+            short.own_tiles + short.borrowed_tiles,
+            LENT_RANGE,
+            LENT_RANGE,
+            short.stretch
+        ),
+        "the existing formula over own plus lent scout-tiles"
+    );
+    assert!(short.reach < LENT_RANGE, "still short of the range");
+    assert_eq!(
+        scout_facts(&app, three).borrowed,
+        0,
+        "nothing left for band 3"
+    );
+    assert_eq!(wire_scouts(&mut app, 1).2, short.borrowed);
+    assert_eq!(wire_scouts(&mut app, 2).1, helper.lent);
+}
+
+#[test]
+fn lent_heads_stay_inside_the_helpers_levy_budget_and_never_trim_its_own_rows() {
+    // The same band under a full levy and under a low one. The low ceiling's budget is a quarter
+    // of the free hands: its own stretch is dealt whole, and what it can lend is what that budget
+    // has left, even though free hands remain.
+    let (full_app, [_, full, _]) = lending_tribe([1, 2, 3], [0, PLENTY_HANDS, 0], FULL_LEVY);
+    let (low_app, [_, low, _]) = lending_tribe([1, 2, 3], [0, PLENTY_HANDS, 0], LOW_LEVY);
+    let (full, low) = (scout_facts(&full_app, full), scout_facts(&low_app, low));
+    assert!(full.lent > 0, "liveness: the full levy lends");
+    assert_eq!(
+        low.own_heads, full.own_heads,
+        "its own rows are never trimmed"
+    );
+    assert!(low.lent < full.lent, "the lower ceiling lends less");
+    assert!(
+        low.own_heads + low.lent <= PLENTY_HANDS / LOW_LEVY_DIVISOR,
+        "own scouts plus lent stay inside the levy ceiling"
+    );
 }

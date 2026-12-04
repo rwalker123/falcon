@@ -132,6 +132,7 @@ pub mod trade_history;
 pub mod treaties;
 mod tribe;
 pub mod tribe_levy;
+pub mod tribe_proposals;
 mod turn_pipeline_config;
 pub mod turn_profile;
 mod victory;
@@ -158,7 +159,8 @@ pub use band_names::{
 };
 pub use belief::{
     advance_improvement_belief, advance_ritual_trickle, credit_ritual_lesson,
-    credit_ritual_practice, BeliefRegistry, NO_BELIEF, RITUAL_DISCOVERY_ID, RITUAL_KNOWLEDGE,
+    credit_ritual_practice, BeliefRegistry, BeliefSource, BeliefSources, NO_BELIEF,
+    RITUAL_DISCOVERY_ID, RITUAL_KNOWLEDGE,
 };
 pub use belief_config::{
     load_belief_config_from_env, BeliefConfig, BeliefConfigHandle, BeliefConfigMetadata,
@@ -1139,6 +1141,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(systems::HeartLedger::default())
         .insert_resource(systems::CulturePressureLedger::default())
         .insert_resource(chief_proposals::ChiefProposalBook::default())
+        .insert_resource(tribe_proposals::TribeProposalBook::default())
         .insert_resource(systems::BreedingBreakOffs::default())
         .insert_resource(culture::CultureSplitQueue::default())
         .insert_resource(lineage::FreeBreedingPeoples::default())
@@ -1696,6 +1699,14 @@ pub fn build_headless_app() -> App {
                 // tail: that one edge puts it after `advance_leadership`, migration, breeding shed,
                 // defection, independence and the culture splits.
                 tribe::advance_tribes.after(sedentarization::sedentarization_tick),
+                // **A member's unwatched side passes to the others** (after every member's labor
+                // staffing, before `advance_tribes` reads the levy). Exclusive, so it takes the same
+                // slot `advance_tribes` does: after the stage's tail, before the tribes.
+                tribe_levy::advance_scout_lending
+                    .after(sedentarization::sedentarization_tick)
+                    .after(mobility::mobility_tick)
+                    .after(systems::publish_trade_telemetry)
+                    .before(tribe::advance_tribes),
                 // **The tribe pass** (#862): the end of the stage, after `advance_tribes`. It
                 // turns each tribe's works into levy rows on the member bands' lists (the next
                 // labor pass staffs them) and syncs the members' scouting ranges. Exclusive, so it
@@ -1704,6 +1715,9 @@ pub fn build_headless_app() -> App {
                     .after(tribe::advance_tribes)
                     .after(mobility::mobility_tick)
                     .after(systems::publish_trade_telemetry),
+                // **The tribe leader's proposal** (#863): after the tribe pass, so it reads the fresh
+                // levy and the builds' crews the labor pass staffed. Exclusive, like the pass it follows.
+                tribe_proposals::advance_tribe_proposals.after(tribe_levy::advance_tribe_levy),
                 // **Settlement stages are read off the tribes this turn settled**: a tribe formed,
                 // joined or dissolved this turn is read as it now stands. The tribe closeness pull, which
                 // runs earlier, sees last turn's stages.

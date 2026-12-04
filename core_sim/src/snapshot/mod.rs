@@ -628,6 +628,10 @@ mod indexed_diff_tests {
             forage_capacity: 0.0,
             underlying_terrain: TerrainType::AlluvialPlain,
             belief: crate::belief::NO_BELIEF,
+            belief_from_deaths: crate::belief::NO_BELIEF,
+            belief_from_gatherings: crate::belief::NO_BELIEF,
+            belief_from_monument: crate::belief::NO_BELIEF,
+            belief_weight: crate::belief::NO_BELIEF,
             river_edges: 0,
             river_inflow: 0,
             river_channel: 0,
@@ -1049,6 +1053,10 @@ mod tests {
             forage_capacity: 0.0,
             underlying_terrain: TerrainType::AlluvialPlain,
             belief: crate::belief::NO_BELIEF,
+            belief_from_deaths: crate::belief::NO_BELIEF,
+            belief_from_gatherings: crate::belief::NO_BELIEF,
+            belief_from_monument: crate::belief::NO_BELIEF,
+            belief_weight: crate::belief::NO_BELIEF,
             river_edges: 0,
             river_inflow: 0,
             river_channel: 0,
@@ -1092,6 +1100,7 @@ mod tests {
                 &morale_cfg,
                 graze,
                 forage,
+                crate::belief::BeliefSources::default(),
                 crate::belief::NO_BELIEF,
             )
             .forage_capacity
@@ -1604,6 +1613,7 @@ mod tests {
             builds: Vec::new(),
             build_crews: Vec::new(),
             homeward: Vec::new(),
+            scout_lending: Default::default(),
             last_yields: vec![
                 SourceYield {
                     keep_hands: crate::fauna::NO_HANDS,
@@ -1794,6 +1804,7 @@ mod tests {
             builds: Vec::new(),
             build_crews: Vec::new(),
             homeward: Vec::new(),
+            scout_lending: Default::default(),
             last_yields: vec![
                 SourceYield {
                     fodder: HAY_FODDER,
@@ -1894,6 +1905,7 @@ mod tests {
             builds: Vec::new(),
             build_crews: Vec::new(),
             homeward: Vec::new(),
+            scout_lending: Default::default(),
             last_yields: Vec::new(),
             last_raid_forfeit: 0.0,
             last_food_left_behind: 0.0,
@@ -2146,6 +2158,10 @@ mod tests {
             forage_capacity: 0.0,
             underlying_terrain: TerrainType::AlluvialPlain,
             belief: crate::belief::NO_BELIEF,
+            belief_from_deaths: crate::belief::NO_BELIEF,
+            belief_from_gatherings: crate::belief::NO_BELIEF,
+            belief_from_monument: crate::belief::NO_BELIEF,
+            belief_weight: crate::belief::NO_BELIEF,
             river_edges: 0,
             river_inflow: 0,
             river_channel: 0,

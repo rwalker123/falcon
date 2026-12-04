@@ -7725,7 +7725,18 @@ fn handle_tribe_order(
             core_sim::tribe_levy::tribe_scout(&mut app.world, faction, band, range)
                 .map(|(echo, _)| echo)
         }
+        TribeOrderAction::ApproveProposal { key } => {
+            core_sim::tribe_proposals::approve_tribe_proposal(&mut app.world, faction, band, &key)
+        }
+        TribeOrderAction::DeferProposal { key } => {
+            core_sim::tribe_proposals::defer_tribe_proposal(&mut app.world, faction, band, &key)
+        }
     };
+    // The works or the ceiling may have moved: the leader's offer is re-derived (a proposal answer
+    // already did).
+    if result.is_ok() {
+        core_sim::tribe_proposals::refresh_tribe_proposals(&mut app.world);
+    }
     match result {
         Ok(label) => push_band_event(
             app,
@@ -28613,9 +28624,11 @@ mod tests {
         let ask =
             |app: &bevy::prelude::App| validate_tile_verb(app, faction, WORKING, branch, rung);
 
-        app.world
-            .resource_mut::<core_sim::BeliefRegistry>()
-            .add(WORKING, ENOUGH);
+        app.world.resource_mut::<core_sim::BeliefRegistry>().add(
+            WORKING,
+            core_sim::BeliefSource::Deaths,
+            ENOUGH,
+        );
         let unlearned = ask(&app).expect_err("ritual is not learned");
         assert!(unlearned.contains("Ritual"), "{unlearned}");
 
@@ -28627,9 +28640,11 @@ mod tests {
         );
 
         *app.world.resource_mut::<core_sim::BeliefRegistry>() = core_sim::BeliefRegistry::default();
-        app.world
-            .resource_mut::<core_sim::BeliefRegistry>()
-            .add(WORKING, SHORT_OF_ONE);
+        app.world.resource_mut::<core_sim::BeliefRegistry>().add(
+            WORKING,
+            core_sim::BeliefSource::Deaths,
+            SHORT_OF_ONE,
+        );
         let short = ask(&app).expect_err("half a dead-equivalent is not a gathering ground");
         assert!(short.contains("belief"), "{short}");
     }

@@ -605,6 +605,9 @@ const BAND_ZONE_TIER_TALL := 2
 ## segments partition — drawing them as a slice made the segments sum past their own denominator.
 ## The fact still has to be reachable, so it reads here.
 const PEOPLE_AWAY_FORMAT := " · %d away"
+## The People head's cohesion clause: how many a band can hold together as one, amber when it holds more.
+const PEOPLE_HOLDS_FORMAT := "· holds %d"
+const PEOPLE_HOLDS_TOOLTIP_FORMAT := "About %d can hold together as one band. Sacred ground underfoot lets more stay. Past that, people drift off to another band."
 
 ## **HANDS WALKING HOME FROM A STOOD-DOWN FAR PARTY** (#706). A far posting that ends hands nothing
 ## over at once: every porter finishes its walk and the hands at the source carry the load home. They
@@ -1048,6 +1051,8 @@ const SCROLL_CARRY_STATE_ARMED := &"armed"
 const SCROLL_CARRY_STATE_APPLY := &"apply"
 const SCROLL_CARRY_NO_SUBJECT := -3
 const SCROLL_CARRY_FACTION_SUBJECT := -2
+## A tribe's page: one subject key for every tribe, like the faction page's.
+const SCROLL_CARRY_TRIBE_SUBJECT := -3
 
 ## Sized so a TYPICAL label — `Forage (nn, nn)`, `Hunt Woolly Mammoth` — fits whole beside the row's
 ## fixed furniture. At 300 a 1920 bottom dock took 4 columns and cut the labels mid-coordinate

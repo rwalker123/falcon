@@ -1393,6 +1393,7 @@ fn publish_breeding_readings(cohorts: &mut DemographicBands, breeding: &Breeding
             ceiling: ceiling
                 .people
                 .unwrap_or(crate::lineage::NO_INBREEDING_CEILING),
+            capped: ceiling.factor < scalar_one(),
             members,
             peoples: ceiling.peoples.clone(),
         };
@@ -3238,6 +3239,7 @@ mod food_flow_tests {
             builds: Vec::new(),
             build_crews: Vec::new(),
             homeward: Vec::new(),
+            scout_lending: Default::default(),
         };
         assert!(
             band_food_flow(Some(&labor)).is_none(),
@@ -3307,6 +3309,7 @@ mod food_flow_tests {
             builds: Vec::new(),
             build_crews: Vec::new(),
             homeward: Vec::new(),
+            scout_lending: Default::default(),
         };
         let flow = band_food_flow(Some(&labor)).expect("projected telemetry is real data");
         assert!(
