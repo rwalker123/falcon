@@ -1033,6 +1033,9 @@ class Context extends RefCounted:
     ## literal to compare against and the producer has to say which keys it wrote. `row_tooltips` one
     ## field up is the same shape for the same reason: only the producer knows.
     var deposit_rows: Dictionary = {}
+    ## Row keys whose VALUE reads WARN ink -- `{key: true}`, filled by the producer that knows (the tile
+    ## card's fixed-store row: a loss this turn or an owner out of reach, #711).
+    var warn_rows: Dictionary = {}
     var food_turns: float = NAN
     ## The FODDER larder's runway, for the `Fodder:` row's value tint — the food field's twin, filled
     ## by `BandDetailLines._band_fodder_line` and read by `_value_hex` through the same
@@ -1540,6 +1543,8 @@ static func _value_hex(key: String, value: String, ctx: Context) -> String:
         # be a constant here. The fork itself is the branch's own, keyed on the hazard mark its
         # composer put there rather than on a second reading of the working.
         return HudDepositVocab.deposit_land_value_hex(value)
+    elif ctx.warn_rows.has(key):
+        return HudStyle.WARN_HEX
     elif key == HudFloraVocab.FIELD_ROW:
         # Plant rung 3 — the patch twin of the Corral row's tint (ink while building, signal once
         # complete). Same shape as Cultivation's; kept its own case because a Field is a different

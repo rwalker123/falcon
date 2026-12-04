@@ -4424,6 +4424,20 @@ pub fn capture_snapshot(
         // **THE TILE IMPROVEMENTS THE VIEWER HAS EXPLORED** - the road list's gate, for the road's
         // reason: an improvement is in the ground and does not wander off. The builder's scratch is
         // withheld unless one of the viewer's own bands has it queued.
+        // **Which stores their owner band can reach this turn** (#711) - resident bands only (a party
+        // carries its home band's id and owns nothing), through the meal's own reach helper.
+        let stores_in_reach = crate::fixed_store::stores_in_reach_of(
+            &preservation_scene,
+            populations
+                .iter()
+                .filter_map(|(_, cohort, _, _, expedition, band_id, ..)| {
+                    let band = band_id.copied()?;
+                    let at = tile_positions
+                        .get(&cohort.current_tile.to_bits())
+                        .copied()?;
+                    expedition.is_none().then_some((band, cohort.faction, at))
+                }),
+        );
         let tile_improvement_states = crate::snapshot::routes::tile_improvement_states(
             &tile_improvements,
             &visibility_ledger,
@@ -4432,6 +4446,7 @@ pub fn capture_snapshot(
             &ladder_config,
             &demographics_config.keeping,
             &build_kit_ids,
+            &stores_in_reach,
         );
         // **THE DEPOSITS THE VIEWER HAS EXPLORED** — the road list's `Discovered` gate, because a
         // quarry does not wander off either, over the deposit-bearing ground sweep 1 picked out. See

@@ -626,7 +626,13 @@ owner. Sharing between bands goes through the owner's larder and ordinary poolin
 - **Wire** (appended): `TileImprovementState.storedFood` / `storeCapacity` (`0` = not a store) /
   `hasStoreOwner` / `storeOwnerBand` (a bool beside the id, because `0` is a real `BandId`) /
   `storeSpoiled`; contents, owner and spoiled read zero/false to any viewer but the improvement's
-  people, capacity follows the row's fog. `PopulationCohortState.foodIntoStore` / `foodFromStore` /
+  people, capacity follows the row's fog. `storeInReach` (#711, appended last) is whether the owner
+  band stands within reach of the store this turn: `snapshot::capture` builds the set of reachable
+  `(x, y, branch)` stores from the resident bands through `fixed_store::stores_in_reach_of`, which
+  calls `owned_stores_in_reach` (the meal's, the deposit's and `foodInStoresInReach`'s one reach
+  rule), and `snapshot::routes::tile_improvement_states` publishes membership under the same
+  own-faction gate as the owner id; unowned, out of reach, not a store (`storeCapacity == 0`) and
+  every other viewer read `false`. `PopulationCohortState.foodIntoStore` / `foodFromStore` /
   `foodInStoresInReach` (not on the foreign-row allow-list). Native keys are the snake_case.
 
 Pinned by `core_sim/tests/fixed_stores.rs` (deposit by class and up to capacity, out of reach does

@@ -2489,3 +2489,18 @@ Appended after the family-limit states. Frames `band_orders_work_all` (+ `_foot`
 `_slow`, `_short` and `_leaderless`; the last asserts a leaderless band draws no group. `command_guard`
 drives `BandOrdersController` for all three `band_order` forms and routes each line through the real
 server parser.
+
+## `command_guard`'s BAND-IMPROVEMENT drives (issue #711)
+
+The drying rack's two command forms are driven through the real `Main` builders, one per band-kind
+branch in `BAND_BRANCHES` (today `camp_stores`):
+
+- **`assign_labor <f> <b> band <branch> <n>`** through `Hud._emit_assign_labor` with
+  `HudConst.LABOR_KIND_BAND` and workers 0, which is the line the rack's Build button emits. It is the
+  twelfth targeted `assign_labor` drive (`ASSIGN_LABOR_GRAMMAR_DRIVES` 12, `ASSIGN_LABOR_EXPECTED` 16).
+- **`unqueue <f> <band_id> branch=<id>`** through `BandPanelController._emit_band_improvement_unqueue`,
+  the Work tab's Stop button. It is the fifth `unqueue` form (`EXPECTED_KINDS` `unqueue` 5). The line
+  names its band, so `xtask`'s `band_handle` already resolves it and needed no change.
+
+`branch=` is the only `branch=` address the client emits: `work_priority` and `stop_labor` have no
+control that names a band improvement, so neither is driven in that form.

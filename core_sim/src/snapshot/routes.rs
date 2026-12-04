@@ -29,6 +29,7 @@ const NO_DESTINATION: &str = "";
 /// `demand - supplied == shortfall` must hold verbatim on the wire, so all three resolve through
 /// [`crate::tile_improvement::TileImprovement::keeping_basis`], the stamp `advance_tile_improvements`
 /// struck and the labour pass paid against this turn.
+#[allow(clippy::too_many_arguments)] // One capture seam; each argument is a distinct input.
 pub(crate) fn tile_improvement_states(
     registry: &crate::tile_improvement::TileImprovementRegistry,
     visibility: &crate::visibility::VisibilityLedger,
@@ -37,6 +38,7 @@ pub(crate) fn tile_improvement_states(
     ladder: &LadderConfig,
     keeping: &crate::demographics_config::KeepingConfig,
     build_kits: &crate::snapshot::subsistence::QueuedBuildSources,
+    stores_in_reach: &std::collections::BTreeSet<(u32, u32, crate::intensification::BranchId)>,
 ) -> Vec<sim_runtime::TileImprovementState> {
     registry
         .iter()
@@ -83,6 +85,16 @@ pub(crate) fn tile_improvement_states(
                 } else {
                     0.0
                 },
+                // Same gate as the owner id; `stores_in_reach` is built from the owner bands'
+                // own positions through `fixed_store::owned_stores_in_reach`, and a non-store
+                // (capacity 0) holds no rung with a store spec so is never in it.
+                store_in_reach: own
+                    && capacity > 0.0
+                    && stores_in_reach.contains(&(
+                        improvement.tile.x,
+                        improvement.tile.y,
+                        improvement.branch,
+                    )),
                 tile_x: improvement.tile.x,
                 tile_y: improvement.tile.y,
                 branch: improvement.branch.as_str().to_string(),

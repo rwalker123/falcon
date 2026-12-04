@@ -3239,9 +3239,10 @@ func _build_tile_row(band: Dictionary, model: Dictionary) -> PanelContainer:
     var stored := HudWorkVocab.stored_line(improvement)
     if stored != "":
         var stored_line := _build_working_yield_line(stored,
-            HudStyle.WARN if float(improvement.get("store_spoiled", 0.0)) >= 0.5 else HudStyle.INK_DIM,
+            HudStyle.WARN if HudWorkVocab.stored_line_is_warn(improvement) else HudStyle.INK_DIM,
             HudWorkVocab.WORK_ROW_STORED_META)
-        (stored_line.get_child(0) as Label).tooltip_text = HudWorkVocab.WORK_ROW_STORED_TOOLTIP
+        (stored_line.get_child(0) as Label).tooltip_text = HudWorkVocab.stored_line_tooltip(improvement,
+            _band_labor.band_label_for_id(int(improvement.get("store_owner_band", HudConst.NO_BAND_ID))))
         col.add_child(stored_line)
     var party := SourceForecast.party_readout(assignment)
     if SourceForecast.party_is_posted(party):
