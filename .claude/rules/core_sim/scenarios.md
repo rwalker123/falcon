@@ -45,7 +45,7 @@ section's is in `routes.md`, the bench section's is in `crafting.md`.
 1. **Parse and resolve names** (`parse_scenario`), with no world built. Every struct is
    `deny_unknown_fields`, there are no serde defaults, and a key is optional only where the
    command it replays has an `Option` (a band's `outfit`, `leader`, `auto_craft` and `stock`; a labor entry's target,
-   kit, species, floor; a tile's `terrain`, `flora` and `belief`, of which one is required; a road's
+   kit, species, floor; a tile's `terrain`, `flora` and `belief` / `belief_gatherings` / `belief_monument` (one stock per source), of which one is required; a road's
    `keeper`, which a trail has none of). Every other section key is required (`[]` for none). Names are
    checked against the live
    app's config handles (presets, profiles, archetypes, knowledge tags, keeping classes, kits,

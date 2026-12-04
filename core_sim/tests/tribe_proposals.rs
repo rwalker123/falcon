@@ -196,9 +196,11 @@ fn learn_for(app: &mut App, rung: &str) {
 /// The gathering place can take a monument: the lesson and the belief.
 fn ready_the_monument(app: &mut App) {
     learn(app, RITUAL_DISCOVERY_ID);
-    app.world
-        .resource_mut::<BeliefRegistry>()
-        .add(PLACE, BELIEF_ON_THE_PLACE);
+    app.world.resource_mut::<BeliefRegistry>().add(
+        PLACE,
+        core_sim::BeliefSource::Deaths,
+        BELIEF_ON_THE_PLACE,
+    );
     refresh_tribe_proposals(&mut app.world);
 }
 
@@ -227,9 +229,11 @@ fn a_monument_is_proposed_once_ritual_is_known_and_the_place_holds_belief_and_no
     let (mut app, tribe, _one, _two) = tribe_of_two();
     assert!(offer(&app, tribe).is_none(), "nothing to propose yet");
     // Belief without the lesson: refused by the gate `tribe_work` runs.
-    app.world
-        .resource_mut::<BeliefRegistry>()
-        .add(PLACE, BELIEF_ON_THE_PLACE);
+    app.world.resource_mut::<BeliefRegistry>().add(
+        PLACE,
+        core_sim::BeliefSource::Deaths,
+        BELIEF_ON_THE_PLACE,
+    );
     refresh_tribe_proposals(&mut app.world);
     assert!(offer(&app, tribe).is_none(), "no ritual, no monument");
     // The lesson without the belief.

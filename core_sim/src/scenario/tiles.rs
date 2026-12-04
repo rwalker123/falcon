@@ -43,6 +43,25 @@ pub struct TileOverride {
     /// the dead a long game would have buried there. Absent adds none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub belief: Option<f32>,
+    /// Belief the tile holds from gatherings held there, in dead-equivalents, credited to
+    /// [`crate::BeliefSource::Gatherings`]. `belief` stays the dead. Absent adds none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub belief_gatherings: Option<f32>,
+    /// Belief the tile holds from a monument, in dead-equivalents, credited to
+    /// [`crate::BeliefSource::Improvement`]. Absent adds none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub belief_monument: Option<f32>,
+}
+
+impl TileOverride {
+    /// The staged belief stocks, one per source, for the registry's one `add` seam.
+    pub fn staged_belief(&self) -> [(crate::BeliefSource, Option<f32>); 3] {
+        [
+            (crate::BeliefSource::Deaths, self.belief),
+            (crate::BeliefSource::Gatherings, self.belief_gatherings),
+            (crate::BeliefSource::Improvement, self.belief_monument),
+        ]
+    }
 }
 
 impl TileOverride {
@@ -122,18 +141,32 @@ pub(super) fn check(
                 format!("tile ({x},{y}) is listed twice"),
             ));
         }
-        if entry.terrain.is_none() && entry.flora.is_none() && entry.belief.is_none() {
+        if entry.terrain.is_none()
+            && entry.flora.is_none()
+            && entry
+                .staged_belief()
+                .iter()
+                .all(|(_, amount)| amount.is_none())
+        {
             refusals.push(ScenarioRefusal::new(
                 &at,
                 "name a terrain, a flora basket, a belief or any of them: an entry with none changes nothing",
             ));
         }
-        if let Some(belief) = entry.belief {
-            if !belief.is_finite() || belief <= crate::NO_BELIEF {
-                refusals.push(ScenarioRefusal::new(
-                    format!("{at}.belief"),
-                    "belief must be a finite amount above zero: belief only ever accrues",
-                ));
+        for (key, amount) in [
+            ("belief", entry.belief),
+            ("belief_gatherings", entry.belief_gatherings),
+            ("belief_monument", entry.belief_monument),
+        ] {
+            if let Some(amount) = amount {
+                if !amount.is_finite() || amount <= crate::NO_BELIEF {
+                    refusals.push(ScenarioRefusal::new(
+                        format!("{at}.{key}"),
+                        format!(
+                            "{key} must be a finite amount above zero: belief only ever accrues"
+                        ),
+                    ));
+                }
             }
         }
         if let Some(name) = &entry.terrain {
