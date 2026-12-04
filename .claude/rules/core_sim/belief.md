@@ -471,7 +471,7 @@ is in `campaign.md` §Sedentarization.
   in `same_published_state` at hundredths and are not fog-gated.
 - **`SimState::belief`** carries the registry whole (per-source); a restore inserts it back. It is
   state, not derived, for the road's reason: nothing can rebuild it. The per-source shape is
-  `SAVE_FORMAT_VERSION` 76.
+  `SAVE_FORMAT_VERSION` 78.
 - Classified in `sim_state_coverage.rs` — `BeliefRegistry` as sim state, the config handle and
   metadata as config resources.
 - **`PopulationCohortState.moraleCulture:long`** (appended last on the table, fixed-point like its

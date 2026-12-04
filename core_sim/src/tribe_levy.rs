@@ -110,21 +110,21 @@ pub fn scouting_stretches(
 }
 
 /// A member band as the pass reads it.
-struct Member {
-    band: BandId,
-    entity: Entity,
-    camp: UVec2,
+pub(crate) struct Member {
+    pub(crate) band: BandId,
+    pub(crate) entity: Entity,
+    pub(crate) camp: UVec2,
 }
 
 /// The world's grid and wrap, the supply reach and the ladder the pass reads.
-struct PassScene {
-    grid: (u32, u32),
-    wrap: bool,
-    reach: u32,
-    ladder: std::sync::Arc<crate::intensification::LadderConfig>,
+pub(crate) struct PassScene {
+    pub(crate) grid: (u32, u32),
+    pub(crate) wrap: bool,
+    pub(crate) reach: u32,
+    pub(crate) ladder: std::sync::Arc<crate::intensification::LadderConfig>,
 }
 
-fn pass_scene(world: &World) -> Option<PassScene> {
+pub(crate) fn pass_scene(world: &World) -> Option<PassScene> {
     let tiles = world.get_resource::<crate::resources::TileRegistry>()?;
     Some(PassScene {
         grid: (tiles.width, tiles.height),
@@ -140,7 +140,7 @@ fn pass_scene(world: &World) -> Option<PassScene> {
     })
 }
 
-fn resident_members(world: &mut World, tribe: &BTreeSet<BandId>) -> Vec<Member> {
+pub(crate) fn resident_members(world: &mut World, tribe: &BTreeSet<BandId>) -> Vec<Member> {
     let mut found: Vec<(BandId, Entity)> = world
         .query_filtered::<(Entity, &BandId), With<ResidentBand>>()
         .iter(world)
@@ -613,6 +613,10 @@ fn release_non_members(world: &mut World) {
         }
         if tribe.is_none() {
             sync_scout_row(world, entity, None, 0, UNSTRETCHED);
+            // A band that left its tribe lends and borrows nothing.
+            if let Some(mut allocation) = world.get_mut::<LaborAllocation>(entity) {
+                allocation.apply_scout_lending((0, 0), 0, 0);
+            }
         }
     }
 }
@@ -629,6 +633,147 @@ pub fn advance_tribe_levy(world: &mut World) {
     for id in ids {
         apply_tribe_pass(world, id);
         refresh_levy_workers(world, id);
+    }
+}
+
+/// One member's scouting facts as the lending step reads them.
+struct ScoutSide {
+    band: BandId,
+    entity: Entity,
+    camp: UVec2,
+    /// Scout-tiles the member's stretch needs, and how many its own scouts see.
+    needed: u32,
+    own_seen: u32,
+    /// What the member could still lend (spent down as it lends).
+    spare_heads: u32,
+    spare_kitted: u32,
+    kitted_tiles: u32,
+    bare_tiles: u32,
+    lent: (u32, u32),
+    borrowed_heads: u32,
+    borrowed_tiles: u32,
+}
+
+/// **A MEMBER'S UNWATCHED SIDE PASSES TO THE OTHER MEMBERS** (the lending step). Run after every
+/// member has staffed its own stretch (the turn's labor pass, or the restaff a command or a freed
+/// hand ran): each member's shortfall is the scout-tiles its stretch needs less what its own
+/// scouts see. Short members are served in `BandId` order; for each, the other members are tried
+/// nearest camp first (ties lowest `BandId`), and a helper staffs scouts toward the shortfall by the
+/// rule its own stretch uses ([`crate::staffing::place_scouts`]: kitted first, then bare) from
+/// what is left of its levy budget after its own stretch, levy rows and builds
+/// ([`crate::staffing::ScoutOffer`]) - never trimming a row of its own, never past the ceiling.
+/// The lent heads sit on the helper's Scout row; their scout-tiles count toward the short member's
+/// `seen` for its own reach, and the helper's own reach never counts them. Derived from the
+/// members' own staffing every time, so running it twice changes nothing.
+pub fn apply_scout_lending(world: &mut World, id: TribeId) {
+    let Some(scene) = pass_scene(world) else {
+        return;
+    };
+    let Some(tribe) = world.resource::<TribeRegistry>().get(id).cloned() else {
+        return;
+    };
+    let members = resident_members(world, &tribe.members);
+    let mut sides: Vec<ScoutSide> = Vec::new();
+    for member in &members {
+        let Some(allocation) = world.get::<LaborAllocation>(member.entity) else {
+            continue;
+        };
+        let Some(row) = allocation
+            .assignments
+            .iter()
+            .find(|row| matches!(row.target, LaborTarget::Scout) && row.for_tribe == Some(id))
+        else {
+            continue;
+        };
+        let lending = allocation.scout_lending;
+        sides.push(ScoutSide {
+            band: member.band,
+            entity: member.entity,
+            camp: member.camp,
+            needed: crate::staffing::scout_tiles_needed(row.scouting_stretch, row.scouting_range),
+            own_seen: lending.own_seen(),
+            spare_heads: lending.spare_heads,
+            spare_kitted: lending.spare_kitted,
+            kitted_tiles: lending.kitted_tiles,
+            bare_tiles: lending.bare_tiles,
+            lent: (0, 0),
+            borrowed_heads: 0,
+            borrowed_tiles: 0,
+        });
+    }
+    // `sides` is in `BandId` order (the members are).
+    for short in 0..sides.len() {
+        let mut shortfall = sides[short].needed.saturating_sub(sides[short].own_seen);
+        if shortfall == 0 {
+            continue;
+        }
+        let camp = sides[short].camp;
+        let mut helpers: Vec<usize> = (0..sides.len()).filter(|&h| h != short).collect();
+        helpers.sort_by_key(|&h| {
+            (
+                hex_distance_wrapped(camp, sides[h].camp, scene.grid.0, scene.wrap),
+                sides[h].band,
+            )
+        });
+        for h in helpers {
+            if shortfall == 0 {
+                break;
+            }
+            let helper = &sides[h];
+            let (kitted, bare) = crate::staffing::place_scouts(
+                shortfall,
+                helper.kitted_tiles,
+                helper.bare_tiles,
+                helper.spare_kitted.min(helper.spare_heads),
+                helper.spare_heads,
+            );
+            let tiles = kitted * helper.kitted_tiles + bare * helper.bare_tiles;
+            if kitted + bare == 0 {
+                continue;
+            }
+            let helper = &mut sides[h];
+            helper.spare_heads -= kitted + bare;
+            helper.spare_kitted -= kitted;
+            helper.lent.0 += kitted;
+            helper.lent.1 += bare;
+            shortfall = shortfall.saturating_sub(tiles);
+            let short_side = &mut sides[short];
+            short_side.borrowed_heads += kitted + bare;
+            short_side.borrowed_tiles += tiles;
+        }
+    }
+    for side in sides {
+        if let Some(mut allocation) = world.get_mut::<LaborAllocation>(side.entity) {
+            allocation.apply_scout_lending(side.lent, side.borrowed_heads, side.borrowed_tiles);
+        }
+    }
+}
+
+/// The lending step for the tribe a band belongs to (a restaff of one member re-derives it for all).
+pub fn refresh_scout_lending_for_band(world: &mut World, band: Entity) {
+    let Some(band_id) = world.get::<BandId>(band).copied() else {
+        return;
+    };
+    let Some(tribe) = world
+        .get_resource::<TribeRegistry>()
+        .and_then(|registry| registry.tribe_of(band_id))
+        .map(|tribe| tribe.id)
+    else {
+        return;
+    };
+    apply_scout_lending(world, tribe);
+}
+
+/// **THE LENDING STEP FOR EVERY TRIBE**: runs in the Population stage after the labor pass and
+/// before `advance_tribes` reads the levy.
+pub fn advance_scout_lending(world: &mut World) {
+    let ids: Vec<TribeId> = world
+        .resource::<TribeRegistry>()
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    for id in ids {
+        apply_scout_lending(world, id);
     }
 }
 
@@ -656,8 +801,18 @@ pub fn refresh_levy_workers(world: &mut World, id: TribeId) {
                 (Some(source), Some(allocation)) => {
                     allocation.build_crew(source).map_or(0, |crew| crew.total())
                 }
+                // A tile work's heads are its levy row's plus the builders on the build the carrier
+                // declared for it (a work with no rung declares none).
                 (None, Some(allocation)) => {
-                    levy_row_of(allocation, work.tile, work.branch).map_or(0, |row| row.workers)
+                    let row = levy_row_of(allocation, work.tile, work.branch)
+                        .map_or(0, |row| row.workers);
+                    let builders = allocation
+                        .build_crew(&BuildSource::Tile {
+                            tile: work.tile,
+                            branch: work.branch,
+                        })
+                        .map_or(0, |crew| crew.total());
+                    row + builders
                 }
                 (_, None) => 0,
             };
@@ -704,7 +859,10 @@ pub struct TribeRefusal {
     pub message: String,
 }
 
-fn refuse<T>(token: &'static str, message: impl Into<String>) -> Result<T, TribeRefusal> {
+pub(crate) fn refuse<T>(
+    token: &'static str,
+    message: impl Into<String>,
+) -> Result<T, TribeRefusal> {
     Err(TribeRefusal {
         token,
         message: message.into(),
@@ -712,7 +870,7 @@ fn refuse<T>(token: &'static str, message: impl Into<String>) -> Result<T, Tribe
 }
 
 /// The tribe the band names, for the band's own faction.
-fn tribe_of_band(
+pub(crate) fn tribe_of_band(
     world: &mut World,
     faction: FactionId,
     band: BandId,
@@ -879,7 +1037,7 @@ pub fn tribe_work(
 
 /// The gate a road work's carrier would meet if it declared the build itself: the band's own
 /// `grade` / `pave` gate, asked of the band the tribe would hand the tile to.
-fn road_work_gate(
+pub(crate) fn road_work_gate(
     world: &mut World,
     id: TribeId,
     faction: FactionId,

@@ -1613,6 +1613,7 @@ mod tests {
             builds: Vec::new(),
             build_crews: Vec::new(),
             homeward: Vec::new(),
+            scout_lending: Default::default(),
             last_yields: vec![
                 SourceYield {
                     keep_hands: crate::fauna::NO_HANDS,
@@ -1803,6 +1804,7 @@ mod tests {
             builds: Vec::new(),
             build_crews: Vec::new(),
             homeward: Vec::new(),
+            scout_lending: Default::default(),
             last_yields: vec![
                 SourceYield {
                     fodder: HAY_FODDER,
@@ -1903,6 +1905,7 @@ mod tests {
             builds: Vec::new(),
             build_crews: Vec::new(),
             homeward: Vec::new(),
+            scout_lending: Default::default(),
             last_yields: Vec::new(),
             last_raid_forfeit: 0.0,
             last_food_left_behind: 0.0,
