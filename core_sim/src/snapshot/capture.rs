@@ -176,6 +176,9 @@ pub struct SnapshotContext<'w> {
     /// the own cohort rows. `Option` so a hand-rolled capture world that never installed it
     /// publishes the defaults.
     pub tribes: Option<Res<'w, crate::tribe::TribeRegistry>>,
+    /// What each tribe's leader proposes now (`crate::tribe_proposals`), published on every member
+    /// band's row. `Option` for the same reason as `tribes`.
+    pub tribe_proposals: Option<Res<'w, crate::tribe_proposals::TribeProposalBook>>,
     pub supply_membership: Res<'w, SupplyNetworkMembership>,
     /// The supply-network tuning — read for the base of a band's **ferry reach**
     /// ([`crate::carry::move_ferry_reach_tiles`]), echoed on every cohort. `Option` so a
@@ -2831,6 +2834,7 @@ pub fn capture_snapshot(
         settlement_stages,
         leadership_config,
         tribes,
+        tribe_proposals,
         supply_membership,
         supply_network,
         hearts,
@@ -2893,14 +2897,22 @@ pub fn capture_snapshot(
     {
         // Sweep 1 of 2 — the ONLY walk of the full tile query.
         let _s = crate::turn_profile::scope("snapshot.build.tiles");
+        let wellbeing_for_tiles = wellbeing.get();
         for (entity, tile, food_module) in tiles.iter() {
+            // **Sacred ground** — the band's own adoption line and saturating weight, derived here
+            // from live config so the client restates neither.
+            let tile_belief = belief.sources(tile.position);
+            let belief_weight = wellbeing_for_tiles
+                .culture
+                .sacred_weight(tile_belief.total());
             tile_states.push(tile_state(
                 entity,
                 tile,
                 &morale_pressure_cfg,
                 graze_registry.patch(tile.position),
                 &labor_config.forage,
-                belief.get(tile.position),
+                tile_belief,
+                belief_weight,
             ));
             tile_tags.set(tile.position, tile.terrain_tags);
             if let Some(module) = food_module {
@@ -3522,6 +3534,7 @@ pub fn capture_snapshot(
                                     &band_names,
                                     &band_sizes,
                                     settlement_stages.as_deref(),
+                                    tribe_proposals.as_deref(),
                                 )
                             })
                         })
