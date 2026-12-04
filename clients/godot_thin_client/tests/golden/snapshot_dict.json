@@ -16563,6 +16563,7 @@
       "neglect_grace_remaining": 28,
       "neglect_turns": 69,
       "store_capacity": 106.93,
+      "store_in_reach": true,
       "store_owner_band": 31,
       "store_spoiled": 79.93,
       "stored_food": 28.75,
@@ -16619,6 +16620,7 @@
       "neglect_grace_remaining": 199,
       "neglect_turns": 78,
       "store_capacity": 19.26,
+      "store_in_reach": false,
       "store_owner_band": 154,
       "store_spoiled": 32.43,
       "stored_food": 21.709999,
@@ -16635,7 +16637,7 @@
           "required": 35.419998
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_needed": 197
     },
     {
@@ -16675,6 +16677,7 @@
       "neglect_grace_remaining": 74,
       "neglect_turns": 103,
       "store_capacity": 30.91,
+      "store_in_reach": true,
       "store_owner_band": 21,
       "store_spoiled": 18.16,
       "stored_food": 25.450001,
@@ -16691,13 +16694,17 @@
           "required": 91.32
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_needed": 16
     }
   ],
   "tiles": [
     {
       "belief": 23.15,
+      "belief_from_deaths": 110.82,
+      "belief_from_gatherings": 66.720001,
+      "belief_from_monument": 14.18,
+      "belief_weight": 51.240002,
       "culture_layer": 111,
       "element": 155,
       "entity": 0,
@@ -16719,6 +16726,10 @@
     },
     {
       "belief": 20.17,
+      "belief_from_deaths": 49.509998,
+      "belief_from_gatherings": 44.790001,
+      "belief_from_monument": 68.669998,
+      "belief_weight": 35.57,
       "culture_layer": 156,
       "element": 68,
       "entity": 1,
@@ -16740,6 +16751,10 @@
     },
     {
       "belief": 74.18,
+      "belief_from_deaths": 24.440001,
+      "belief_from_gatherings": 39.139999,
+      "belief_from_monument": 36.439999,
+      "belief_weight": 35.639999,
       "culture_layer": 105,
       "element": 153,
       "entity": 2,
@@ -16761,6 +16776,10 @@
     },
     {
       "belief": 2.45,
+      "belief_from_deaths": 80.660004,
+      "belief_from_gatherings": 48.32,
+      "belief_from_monument": 30.059999,
+      "belief_weight": 26.15,
       "culture_layer": 126,
       "element": 122,
       "entity": 3,
@@ -16782,6 +16801,10 @@
     },
     {
       "belief": 87.919998,
+      "belief_from_deaths": 15.46,
+      "belief_from_gatherings": 96.650002,
+      "belief_from_monument": 69.330002,
+      "belief_weight": 13.28,
       "culture_layer": 3,
       "element": 159,
       "entity": 4,
@@ -16803,6 +16826,10 @@
     },
     {
       "belief": 33.77,
+      "belief_from_deaths": 44.740002,
+      "belief_from_gatherings": 107.309998,
+      "belief_from_monument": 87.349998,
+      "belief_weight": 57.290001,
       "culture_layer": 144,
       "element": 184,
       "entity": 5,
@@ -16824,6 +16851,10 @@
     },
     {
       "belief": 39.369999,
+      "belief_from_deaths": 86.980003,
+      "belief_from_gatherings": 106.169998,
+      "belief_from_monument": 93.099998,
+      "belief_weight": 86.809998,
       "culture_layer": 165,
       "element": 197,
       "entity": 6,
@@ -16845,6 +16876,10 @@
     },
     {
       "belief": 25.219999,
+      "belief_from_deaths": 26.200001,
+      "belief_from_gatherings": 49.009998,
+      "belief_from_monument": 72.18,
+      "belief_weight": 64.18,
       "culture_layer": 2,
       "element": 110,
       "entity": 7,
@@ -16866,6 +16901,10 @@
     },
     {
       "belief": 64.879997,
+      "belief_from_deaths": 54.990002,
+      "belief_from_gatherings": 44.630001,
+      "belief_from_monument": 37.830002,
+      "belief_weight": 55.75,
       "culture_layer": 95,
       "element": 115,
       "entity": 8,
@@ -16887,6 +16926,10 @@
     },
     {
       "belief": 66.779999,
+      "belief_from_deaths": 58.84,
+      "belief_from_gatherings": 26.5,
+      "belief_from_monument": 77.279999,
+      "belief_weight": 41.259998,
       "culture_layer": 84,
       "element": 12,
       "entity": 9,
@@ -16908,6 +16951,10 @@
     },
     {
       "belief": 37.73,
+      "belief_from_deaths": 33.32,
+      "belief_from_gatherings": 110.57,
+      "belief_from_monument": 82.43,
+      "belief_weight": 7.79,
       "culture_layer": 200,
       "element": 184,
       "entity": 10,
@@ -16929,6 +16976,10 @@
     },
     {
       "belief": 47.860001,
+      "belief_from_deaths": 36.259998,
+      "belief_from_gatherings": 51.610001,
+      "belief_from_monument": 65.709999,
+      "belief_weight": 73.080002,
       "culture_layer": 67,
       "element": 111,
       "entity": 11,

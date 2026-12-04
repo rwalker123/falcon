@@ -637,6 +637,14 @@ func _drive_assign_labor_kits() -> void:
 			TARGET_X, TARGET_Y, "", SourceForecast.FLOOR_UNNAMED, String(tile_branch),
 			SourceForecast.IMPROVEMENT_NONE, KitRoster.NO_KIT_ID)
 		await _settle()
+	# **THE BAND IMPROVEMENT'S CREW LINE** (a drying rack): `assign_labor <f> <b> band <branch> <n>`, the
+	# branch riding the `species` token, no tile, no floor and no kit. Driven with workers 0, which is
+	# what the rack's Build button emits, once per band-kind branch.
+	for band_branch in BAND_BRANCHES:
+		_hud._emit_assign_labor(band, HudConst.LABOR_KIND_BAND, 0, -1, -1, "",
+			SourceForecast.FLOOR_UNNAMED, String(band_branch),
+			SourceForecast.IMPROVEMENT_NONE, KitRoster.NO_KIT_ID)
+		await _settle()
 	# **THE THIRD GRAMMAR — A BAND-WIDE ROLE, AND EVERY ROLE, NOT A REPRESENTATIVE ONE.**
 	# `assign_labor <faction> <band> <role> <workers>` takes no tile, no herd, no floor and no
 	# species, so its tail is CLOSED but for the kit token.
@@ -758,6 +766,12 @@ func _drive_unqueue() -> void:
 				"material": DEPOSIT_MATERIAL},
 			{"kind": HudConst.LABOR_KIND_ROADWORK, "x": TARGET_X, "y": TARGET_Y, "herd_id": "", "road": true}]:
 		_hud._rungcard.emit_unqueue(band, model)
+		await _settle()
+	# A BAND improvement's withdrawal, `unqueue <f> <band_id> branch=<id>`, from the Work tab's Stop
+	# button (`BandPanelController._emit_band_improvement_unqueue`) -- the only `branch=` line the client
+	# emits; it names its band, which the server's parser reads positionally.
+	for band_branch in BAND_BRANCHES:
+		_hud._bandpanel._emit_band_improvement_unqueue(band, String(band_branch))
 		await _settle()
 	_hud._band_labor._pending_labor.clear()
 
@@ -1068,6 +1082,9 @@ const DEPOSIT_VERBS := ["fell", "coppice", "quarry"]
 ## The tile-sourced branches' ids and their build verbs, as the catalog declares them. `build <verb> <f> <x> <y>`
 ## names no band and no material; the crew row names the branch.
 const TILE_BRANCHES := ["belief", "food_stores"]
+## The band-kind (band improvement, drying rack) branches, as the catalog declares them: the crew line
+## `assign_labor <f> <b> band <branch> <n>` and the `unqueue <f> <band> branch=<id>` withdrawal name them.
+const BAND_BRANCHES := ["camp_stores"]
 const TILE_VERBS := ["raise", "dig"]
 
 func _ladder_catalog() -> Array:
@@ -1325,7 +1342,7 @@ const ASSIGN_LABOR_UNKNOWN_ROLE := "stonemason"
 ## a tile, a material AND an optional floor, where every role in that list takes a bare worker count. It is
 ## driven here for the reason the whole sweep exists: a grammar the server's dispatch takes and
 ## `sim_runtime::command_text` does not is refused INSIDE the client, with nothing failing anywhere.
-const ASSIGN_LABOR_GRAMMAR_DRIVES := 11
+const ASSIGN_LABOR_GRAMMAR_DRIVES := 12
 
 ## …and the BARE `builders` line beside its tailed one — the exact line the pool's `+` emits — plus the
 ## FAR HERD's commit (`_drive_far_herd_assign_labor`), the hunt line a sheet past the apron sends.
@@ -1333,7 +1350,7 @@ const ASSIGN_LABOR_BARE_DRIVES := 1
 
 ## What `EXPECTED_KINDS` must say for `assign_labor`. Spelled here because a `const` initializer
 ## cannot call `Array.size()`, and re-derived at runtime so the two cannot drift.
-const ASSIGN_LABOR_EXPECTED := 15
+const ASSIGN_LABOR_EXPECTED := 16
 
 ## **THE LIST ABOVE IS THE WHOLE OF WHAT THE CLIENT CAN SAY, ASSERTED RATHER THAN TRUSTED.**
 ##
@@ -1438,8 +1455,9 @@ const EXPECTED_KINDS := {
 	# THREE — the patch, herd and working forms of a staffed row's end (#871), all from the sheet's
 	# `Stop working here`; the inspector's tile-branch / camp-stores / roadwork forms went with it.
 	"stop_labor": 3,
-	# FOUR — every form a queue row can withdraw.
-	"unqueue": 4,
+	# FIVE — every form a queue row can withdraw: patch, herd, working, road, and a band improvement's
+	# `branch=<id>` (one per band-kind branch in `BAND_BRANCHES`, which is one).
+	"unqueue": 5,
 	# ONE — the Deny verb's sheet, opened on the herd its pick landed on, is the raid's only launch site.
 	"send_denial_raid": 1,
 	# ONE — the Trade verb's sheet is the shipment's only launch site, and one line carries every pile.

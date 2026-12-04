@@ -23,13 +23,16 @@ const DoorQ := preload("res://tools/ui_preview/door_query.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 ## The checkpoints this chapter owes the walk (a FLOOR; see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 37
+const EXPECTED_CHECKPOINTS := 55
 
 var h
 
 const TILE_X := 33
 const TILE_Y := 9
 const BELIEF_BRANCH := "belief"
+## The sacred-ground strength a tile holding belief carries here (the sim's `belief_weight`; the row is shown
+## wherever it is above zero).
+const BELIEF_WEIGHT := 0.4
 const STORES_BRANCH := "food_stores"
 const RITUAL := "ritual"
 const STORAGE := "storage"
@@ -126,6 +129,7 @@ func _tile(belief: float) -> Dictionary:
 	}
 	if belief > 0.0:
 		tile["belief"] = belief
+		tile["belief_weight"] = BELIEF_WEIGHT
 	return tile
 
 func _improvement_row(branch: String, rung: String) -> Dictionary:
@@ -497,6 +501,7 @@ func run(harness) -> void:
 	await _door_state_claims()
 	await _crew_sheet_chip_claims()
 	await _tile_row_art_claims()
+	await _store_reach_claims()
 	await _short_crew_claims()
 
 	# Leave the HUD as the next chapter found it.
@@ -740,9 +745,9 @@ func _tile_row_art_claims() -> void:
 				and (standing as TextureRect).get_combined_minimum_size().y >= HudWorkVocab.WORK_ROW_RUNG_WIDTH)
 		var stored_node := Q.find_meta_node(built_row, HudWorkVocab.WORK_ROW_STORED_META)
 		if branch == STORES_BRANCH:
-			h._assert_hud("tile row (food_stores), built store: line three reads exactly `14 / 400 stored` (%s)"
+			h._assert_hud("tile row (food_stores), built store: line three reads exactly `14 / 400 stored` (no-break spaces) (%s)"
 					% [(stored_node as Label).text if stored_node is Label else "no line"],
-				stored_node is Label and (stored_node as Label).text == "14 / 400 stored"
+				stored_node is Label and (stored_node as Label).text == STORE_LINE
 					and (stored_node as Label).tooltip_text == HudWorkVocab.WORK_ROW_STORED_TOOLTIP)
 		else:
 			h._assert_hud("tile row (%s), built monument: no stored line" % branch, stored_node == null)
@@ -757,7 +762,7 @@ func _tile_row_art_claims() -> void:
 	column.add_child(spoil_row)
 	var spoil_node := Q.find_meta_node(spoil_row, HudWorkVocab.WORK_ROW_STORED_META)
 	h._assert_hud("tile row, spoiling store: `14 / 400 stored · 3 spoiled` in warn ink",
-		spoil_node is Label and (spoil_node as Label).text == "14 / 400 stored · 3 spoiled"
+		spoil_node is Label and (spoil_node as Label).text == STORE_LINE_SPOILING
 			and (spoil_node as Label).get_theme_color("font_color") == HudStyle.WARN)
 	# A pit whose contents are not published (capacity 0) draws no line, never `0 / 0`.
 	var unpublished := _improvement_row(STORES_BRANCH, "food_stores:storage_pit")
@@ -772,6 +777,138 @@ func _tile_row_art_claims() -> void:
 	host.queue_free()
 	h._hud.update_tile_beliefs({})
 	await h._settle()
+
+## ---- A STORAGE PIT'S CONTENTS AND REACH, ON BOTH SURFACES (issue #711) --------------------------------
+const NBSP := "\u00a0"
+const STORE_PAIR := "14" + NBSP + "/" + NBSP + "400"
+const STORE_LINE := STORE_PAIR + " stored"
+const STORE_LINE_SPOILING := STORE_LINE + " · 3 spoiled"
+const STORE_LINE_OUT := STORE_LINE + " · out of reach"
+## The tile card's form: no `stored`, the rest of the clauses identical.
+const CARD_LINE := STORE_PAIR
+const CARD_LINE_WARN := STORE_PAIR + " ⚠"
+const PIT_NAME := "Storage pit"
+const SHELF_LIFE_TURNS := 6.0
+const OTHER_PEOPLES_BAND_ID_OFFSET := 900
+const SPOILED_THIS_TURN := 3.0
+
+func _store_row(owned: bool, owner_id: int, in_reach: bool, spoiled: float) -> Dictionary:
+	var row := _improvement_row(STORES_BRANCH, "food_stores:storage_pit")
+	row["stored_food"] = STORED_FOOD
+	row["store_capacity"] = STORE_CAPACITY
+	row["store_spoiled"] = spoiled
+	row["has_store_owner"] = owned
+	row["store_owner_band"] = owner_id
+	row["store_in_reach"] = in_reach
+	return row
+
+## The Work tab's store line for one staged row (null where none is drawn).
+func _work_line(band: Dictionary, row: Dictionary) -> Label:
+	_stage(band, [row], 1.0, 1.0)
+	var bp = h._hud._bandpanel
+	var built: Control = bp._build_tile_row(band,
+		bp._tile_model(band, TILE_X, TILE_Y, STORES_BRANCH, _tile_assignment(STORES_BRANCH, CREW_TWO)))
+	h._hud.add_child(built)
+	var out := Q.find_meta_node(built, HudWorkVocab.WORK_ROW_STORED_META) as Label
+	built.get_parent().remove_child(built)
+	return out
+
+func _store_card_markup(band: Dictionary, row: Dictionary, held: Array) -> String:
+	band["held_stores"] = held
+	_stage(band, [row], 1.0, 1.0)
+	h._show_tile(_tile(BELIEF_PRESENT))
+	await h._settle()
+	return String(h._hud.tile_detail.text)
+
+func _warn_value(markup: String, value: String) -> bool:
+	return markup.contains("[color=#%s]%s" % [HudStyle.WARN_HEX, value])
+
+func _plain_value(markup: String, value: String) -> bool:
+	return markup.contains("[color=#%s]%s" % [HudStyle.INK_HEX, value])
+
+func _store_reach_claims() -> void:
+	var band := _band(CREW_NONE, CREW_NONE)
+	var own_id := int(band["band_id"])
+	var band_name := HudFormat.band_name(band)
+	# -- the Work tab line: in reach (no clause), out of reach (clause + WARN), unowned (no clause)
+	var in_reach := _work_line(band, _store_row(true, own_id, true, 0.0))
+	var out_reach := _work_line(band, _store_row(true, own_id, false, 0.0))
+	var unowned := _work_line(band, _store_row(false, 0, false, 0.0))
+	var spoil_out := _work_line(band, _store_row(true, own_id, false, SPOILED_THIS_TURN))
+	h._assert_hud("work line, in reach: `%s`, plain ink, the standing tooltip" % STORE_LINE,
+		in_reach != null and in_reach.text == STORE_LINE
+			and in_reach.get_theme_color("font_color") == HudStyle.INK_DIM
+			and in_reach.tooltip_text == HudWorkVocab.WORK_ROW_STORED_TOOLTIP)
+	h._assert_hud("work line, out of reach: `%s` in WARN, the reach sentence leading the hover" % STORE_LINE_OUT,
+		out_reach != null and out_reach.text == STORE_LINE_OUT
+			and out_reach.get_theme_color("font_color") == HudStyle.WARN
+			and out_reach.tooltip_text.begins_with(HudWorkVocab.STORE_OUT_OF_REACH_HOVER_FORMAT % band_name)
+			and out_reach.tooltip_text.ends_with(HudWorkVocab.WORK_ROW_STORED_TOOLTIP))
+	h._assert_hud("work line, unowned with store_in_reach false: no reach clause, plain ink",
+		unowned != null and unowned.text == STORE_LINE
+			and unowned.get_theme_color("font_color") == HudStyle.INK_DIM)
+	h._assert_hud("work line, spoiling AND out of reach: both clauses, spoiled first",
+		spoil_out != null and spoil_out.text == STORE_LINE_SPOILING + " · out of reach")
+
+	# -- the tile card row
+	var held := [{"rung": "food_stores:storage_pit", "keeping": "dry", "shelf_life_turns": SHELF_LIFE_TURNS}]
+	var near := await _store_card_markup(band, _store_row(true, own_id, true, 0.0), held)
+	var near_hover := _reason_text(STORES_BRANCH)
+	h._assert_hud("tile card, in reach: `Storage pit · 14 / 400`, no WARN ink",
+		near.contains("%s · %s" % [PIT_NAME, CARD_LINE]) and _plain_value(near, PIT_NAME)
+			and not near.contains("⚠") and not near.contains("out of reach") and not near.contains("stored") and not _warn_value(near, PIT_NAME))
+	h._assert_hud("tile card, in reach: the row is still a door", _is_door(STORES_BRANCH))
+	await h._save("tile_store_in_reach")
+	var far := await _store_card_markup(band, _store_row(true, own_id, false, 0.0), held)
+	var far_hover := _reason_text(STORES_BRANCH)
+	h._assert_hud("tile card, out of reach: the pair plus ⚠, WARN ink, no words",
+		far.contains("%s · %s" % [PIT_NAME, CARD_LINE_WARN]) and _warn_value(far, PIT_NAME)
+			and not far.contains("out of reach"))
+	await h._save("tile_store_out_of_reach")
+	var spoiled_card := await _store_card_markup(band, _store_row(true, own_id, true, SPOILED_THIS_TURN), held)
+	h._assert_hud("tile card, spoiling in reach: the pair plus ⚠, WARN ink, the spoiled line on the hover",
+		spoiled_card.contains("%s · %s" % [PIT_NAME, CARD_LINE_WARN]) and _warn_value(spoiled_card, PIT_NAME)
+			and not spoiled_card.contains("spoiled") and _reason_text(STORES_BRANCH).contains(HudWorkVocab.STORE_SPOILED_HOVER_FORMAT % 3))
+	# -- the hover
+	var owner_line := HudWorkVocab.STORE_OWNER_HOVER_FORMAT % band_name
+	var near_ok := HudWorkVocab.STORE_IN_REACH_HOVER_FORMAT % band_name
+	var far_ok := HudWorkVocab.STORE_OUT_OF_REACH_HOVER_FORMAT % band_name
+	var shelf_ok := HudWorkVocab.STORE_SHELF_LIFE_HOVER_FORMAT % int(SHELF_LIFE_TURNS)
+	h._assert_hud("hover, in reach: owner, in-reach sentence, shelf life, each its own line (%s)" % near_hover,
+		near_hover.contains(owner_line + "\n") and near_hover.contains(near_ok) and near_hover.contains(shelf_ok)
+			and not near_hover.contains(far_ok))
+	h._assert_hud("hover, out of reach: owner and the too-far sentence, not the in-reach one (%s)" % far_hover,
+		far_hover.contains(owner_line) and far_hover.contains(far_ok) and not far_hover.contains(near_ok))
+	var no_shelf := await _store_card_markup(band, _store_row(true, own_id, true, 0.0), [])
+	var no_shelf_hover := _reason_text(STORES_BRANCH)
+	h._assert_hud("hover: no shelf-life sentence where the held_stores row is not published",
+		no_shelf.contains(CARD_LINE) and not no_shelf_hover.contains("Dry food keeps")
+			and no_shelf_hover.contains(owner_line))
+	# -- a store owned by a band that is not the player's, an unowned one, an unpublished one
+	var foreign := await _store_card_markup(band,
+		_store_row(true, own_id + OTHER_PEOPLES_BAND_ID_OFFSET, false, 0.0), held)
+	var foreign_hover := _reason_text(STORES_BRANCH)
+	h._assert_hud("tile card, store owned by a band that is not ours: the rung name only, nothing on the hover",
+		_plain_value(foreign, PIT_NAME) and not foreign.contains("stored") and not foreign.contains("out of reach")
+			and not foreign_hover.contains("Dug by"))
+	var orphan := await _store_card_markup(band, _store_row(false, 0, false, 0.0), held)
+	h._assert_hud("tile card, store with no owner: the rung name only",
+		_plain_value(orphan, PIT_NAME) and not orphan.contains("stored"))
+	var unpublished := _improvement_row(STORES_BRANCH, "food_stores:storage_pit")
+	unpublished["has_store_owner"] = true
+	unpublished["store_owner_band"] = own_id
+	var bare := await _store_card_markup(band, unpublished, held)
+	h._assert_hud("tile card, store with nothing published: the rung name only, never `0 / 0`",
+		_plain_value(bare, PIT_NAME) and not bare.contains("0 / 0"))
+	# -- a monument row is unchanged beside an out-of-reach pit
+	_stage(band, [_improvement_row(BELIEF_BRANCH, "belief:monument"), _store_row(true, own_id, false, 0.0)], 1.0, 1.0)
+	h._show_tile(_tile(BELIEF_PRESENT))
+	await h._settle()
+	var mon := String(h._hud.tile_detail.text)
+	h._assert_hud("tile card, monument row: no store clause and no store hover",
+		not _reason_text(BELIEF_BRANCH).contains("Dug by") and not mon.contains("Monument ·"))
+	_stage(_band(CREW_NONE, CREW_NONE), [], 0.0, 0.0)
+	h._hud.update_tile_improvements([])
 
 ## **A STAFFED ROW SHORT OF THE CREW IT ASKED FOR WEARS THE ONE `⚠`** (`HudWorkVocab.crew_shortfall`): the
 ## reason rides `warn_lines`, so a row already warning carries both sentences in the same hover. Every

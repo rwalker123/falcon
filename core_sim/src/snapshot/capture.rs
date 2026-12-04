@@ -2897,14 +2897,22 @@ pub fn capture_snapshot(
     {
         // Sweep 1 of 2 — the ONLY walk of the full tile query.
         let _s = crate::turn_profile::scope("snapshot.build.tiles");
+        let wellbeing_for_tiles = wellbeing.get();
         for (entity, tile, food_module) in tiles.iter() {
+            // **Sacred ground** — the band's own adoption line and saturating weight, derived here
+            // from live config so the client restates neither.
+            let tile_belief = belief.sources(tile.position);
+            let belief_weight = wellbeing_for_tiles
+                .culture
+                .sacred_weight(tile_belief.total());
             tile_states.push(tile_state(
                 entity,
                 tile,
                 &morale_pressure_cfg,
                 graze_registry.patch(tile.position),
                 &labor_config.forage,
-                belief.get(tile.position),
+                tile_belief,
+                belief_weight,
             ));
             tile_tags.set(tile.position, tile.terrain_tags);
             if let Some(module) = food_module {
@@ -4428,6 +4436,20 @@ pub fn capture_snapshot(
         // **THE TILE IMPROVEMENTS THE VIEWER HAS EXPLORED** - the road list's gate, for the road's
         // reason: an improvement is in the ground and does not wander off. The builder's scratch is
         // withheld unless one of the viewer's own bands has it queued.
+        // **Which stores their owner band can reach this turn** (#711) - resident bands only (a party
+        // carries its home band's id and owns nothing), through the meal's own reach helper.
+        let stores_in_reach = crate::fixed_store::stores_in_reach_of(
+            &preservation_scene,
+            populations
+                .iter()
+                .filter_map(|(_, cohort, _, _, expedition, band_id, ..)| {
+                    let band = band_id.copied()?;
+                    let at = tile_positions
+                        .get(&cohort.current_tile.to_bits())
+                        .copied()?;
+                    expedition.is_none().then_some((band, cohort.faction, at))
+                }),
+        );
         let tile_improvement_states = crate::snapshot::routes::tile_improvement_states(
             &tile_improvements,
             &visibility_ledger,
@@ -4436,6 +4458,7 @@ pub fn capture_snapshot(
             &ladder_config,
             &demographics_config.keeping,
             &build_kit_ids,
+            &stores_in_reach,
         );
         // **THE DEPOSITS THE VIEWER HAS EXPLORED** — the road list's `Discovered` gate, because a
         // quarry does not wander off either, over the deposit-bearing ground sweep 1 picked out. See

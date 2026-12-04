@@ -1,0 +1,52 @@
+{
+  "name": "sacred_ground_playtest",
+  "opening": false,
+  "note": "Sacred ground (#703). Rushford (120, home) stands on (13, 11), a place holding 12 dead + 4 gatherings + 3 monument (and a held monument adding 0.1 a turn): select the tile to see Sacred ground and a three-part From bar, and its People header reads 'holds' well above 150. Overcrowded (300) stands on bare ground at (16, 11), three tiles east: it reads a ceiling near 150 in amber (the dead its own people bury raise it a little each turn) and its morale shows 'too many to hold together'; walk it onto (13, 11) and the ceiling rises. (13, 4) is an abandoned place of 8 dead, beyond either band's reach: Sacred ground, 'None of your bands honours it', a single-source From bar. (10, 11) holds 0.5 dead, short of the line: no row, no overlay tint. Larders last ~20 turns.",
+  "world": {
+    "preset": "earthlike",
+    "width": 80,
+    "height": 52,
+    "seed": 41733,
+    "profile": "late_forager_tribe",
+    "archetypes": { "major": 0, "minor": 0 }
+  },
+  "factions": [
+    {
+      "faction": 0,
+      "knowledge": ["messengers", "ritual"],
+      "rungs": [
+        { "held": { "rung": "belief:monument", "at": [13, 11] } }
+      ],
+      "bands": [
+        {
+          "id": "home",
+          "at": [13, 11],
+          "size": 120,
+          "ages": { "children": 0.2, "working": 0.7, "elders": 0.1 },
+          "founding_lines": 8,
+          "larder": [{ "class": "dry", "amount": 400.0 }],
+          "leader": true
+        },
+        {
+          "id": "crowded",
+          "at": [16, 11],
+          "size": 300,
+          "ages": { "children": 0.2, "working": 0.7, "elders": 0.1 },
+          "founding_lines": 8,
+          "larder": [{ "class": "dry", "amount": 1000.0 }]
+        }
+      ],
+      "labor": [],
+      "roads": [],
+      "pens": [],
+      "bench": []
+    }
+  ],
+  "tiles": [
+    { "at": [13, 11], "belief": 12.0, "belief_gatherings": 4.0, "belief_monument": 3.0 },
+    { "at": [13, 4], "belief": 8.0 },
+    { "at": [10, 11], "belief": 0.5 }
+  ],
+  "herds": [],
+  "deposits": []
+}

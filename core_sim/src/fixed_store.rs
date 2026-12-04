@@ -105,6 +105,23 @@ impl ReachableStores {
     }
 }
 
+/// **THE STORES EACH OF `bands` OWNS AND CAN REACH**, as `(x, y, branch)` keys - the source of the
+/// published `storeInReach` flag. Each `(band, faction, position)` goes through
+/// [`owned_stores_in_reach`], the one reach rule the meal, the deposit and the runway read, so the
+/// flag and the meal cannot disagree.
+pub fn stores_in_reach_of(
+    scene: &PreservationScene,
+    bands: impl IntoIterator<Item = (BandId, FactionId, UVec2)>,
+) -> BTreeSet<(u32, u32, BranchId)> {
+    let mut reached = BTreeSet::new();
+    for (band, faction, at) in bands {
+        for site in owned_stores_in_reach(scene, band, faction, at) {
+            reached.insert((site.tile.x, site.tile.y, site.branch));
+        }
+    }
+    reached
+}
+
 /// **[`ReachableStores`] for one band** - `band`/`at` absent (a party, a hand-built row) reach
 /// nothing. The one helper the runway and the fertility reserve both call.
 pub fn reachable_stores(

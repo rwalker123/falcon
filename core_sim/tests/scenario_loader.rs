@@ -2146,3 +2146,65 @@ fn band_order_pass_one_collects_every_refusal_in_one_load() {
         assert!(paths.contains(&expected), "missing {expected}: {paths:?}");
     }
 }
+
+// ---- the stores playtest (#711) ----
+
+/// The checked-in stores playtest fixture (`run_stack.sh --scenario core_sim/scenarios/stores_playtest.json`).
+const STORES_PLAYTEST: &str = include_str!("../scenarios/stores_playtest.json");
+/// Turns the stores playtest is driven for the camp pit to take in dry food: the first dry take
+/// lands on turn 6, when the far forage parties walk their first packs home.
+const STORES_PLAYTEST_TURNS: u32 = 10;
+
+/// Each held pit's `(stored, owner, in reach)`, read off the ENCODED snapshot.
+fn pit_on_the_wire(app: &mut App, tile: UVec2) -> (f32, Option<u64>, bool) {
+    use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+    core_sim::recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<core_sim::SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
+    let row = envelope
+        .payload_as_snapshot()
+        .and_then(|snapshot| snapshot.routes())
+        .and_then(|section| section.tileImprovements())
+        .expect("the improvement section")
+        .iter()
+        .find(|row| row.tileX() == tile.x && row.tileY() == tile.y && row.storeCapacity() > 0.0)
+        .expect("the pit's row is published");
+    let owner = row.hasStoreOwner().then(|| row.storeOwnerBand());
+    (row.storedFood(), owner, row.storeInReach())
+}
+
+#[test]
+fn the_stores_playtest_opens_with_one_pit_in_reach_and_one_out_and_fills_the_near_one() {
+    let file: Value = serde_json::from_str(STORES_PLAYTEST).expect("the playtest file is JSON");
+    let at = |i: usize| {
+        let held = &file["factions"][0]["rungs"][i]["held"]["at"];
+        UVec2::new(
+            held[0].as_u64().expect("x") as u32,
+            held[1].as_u64().expect("y") as u32,
+        )
+    };
+    let (near, far) = (at(0), at(1));
+
+    let (mut app, applied) = load(STORES_PLAYTEST).expect("the stores playtest loads");
+    let home = applied.bands["home"].0;
+
+    let (_, near_owner, near_in_reach) = pit_on_the_wire(&mut app, near);
+    let (_, far_owner, far_in_reach) = pit_on_the_wire(&mut app, far);
+    assert_eq!(near_owner, Some(home), "the camp pit is the band's");
+    assert_eq!(far_owner, Some(home), "the far pit is the band's too");
+    assert!(near_in_reach, "the camp pit is in reach");
+    assert!(!far_in_reach, "the far pit is past reach");
+
+    for _ in 0..STORES_PLAYTEST_TURNS {
+        run_turn(&mut app);
+    }
+    let (stored, _, still_in_reach) = pit_on_the_wire(&mut app, near);
+    assert!(still_in_reach, "the band has not walked away");
+    assert!(stored > 0.0, "the camp pit takes in the band's dry harvest");
+}
