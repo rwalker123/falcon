@@ -99,8 +99,8 @@
         "id": "growth_needs_other_peoples.too_closely_tied",
         "fit": {},
         "voice": {
-          "mythic": "We have stopped growing. Our families are too closely tied for more children to come. Find other peoples and stay near them; while we are in touch, their families let ours grow.",
-          "warm": "We've stopped growing — we're all too closely related for more children to come. Find other peoples and stay close to them; as long as we keep in touch, their families let ours grow."
+          "mythic": "We have stopped growing. Our families are too closely tied: a child comes now only where one of us has gone. Find other peoples and stay near them; while we are in touch, their families let ours grow.",
+          "warm": "We've stopped growing — we're all too closely related, so a baby only comes when someone dies. Find other peoples and stay close to them; as long as we keep in touch, their families let ours grow."
         }
       }
     ],
