@@ -332,7 +332,6 @@ fn create_populations<'a>(
                         // `extract`, the `fauna_id` convention: an absent string is "no selection".
                         let branch = builder.create_string(&assignment.branch);
                         let order_kind = builder.create_string(&assignment.order_kind);
-                        let hands_to_bench = builder.create_string(&assignment.hands_to_bench);
                         let material = if assignment.material.is_empty() {
                             None
                         } else {
@@ -510,7 +509,6 @@ fn create_populations<'a>(
                                 bareIdle: assignment.bare_idle,
                                 orderKind: Some(order_kind),
                                 chiefOwned: assignment.chief_owned,
-                                handsToBench: Some(hands_to_bench),
                                 eatenShortfall: assignment.eaten_shortfall,
                             },
                         )
@@ -1711,7 +1709,6 @@ fn decode_labor_assignment(
         bare_idle: assignment.bareIdle(),
         order_kind: text(assignment.orderKind()),
         chief_owned: assignment.chiefOwned(),
-        hands_to_bench: text(assignment.handsToBench()),
         eaten_shortfall: assignment.eatenShortfall(),
     })
 }
@@ -2327,6 +2324,8 @@ fn decode_population(
             }),
             text: text(row.text()),
             trigger: text(row.trigger()),
+            feedable: row.feedable(),
+            mouths: row.mouths(),
         }),
         storage_saves: map_rows(cohort.storageSaves(), |row| StorageSaveState {
             rung: text(row.rung()),
@@ -2838,6 +2837,8 @@ fn create_chief_proposals<'a>(
                     keepRaises: Some(keep_raises),
                     text: Some(text),
                     trigger: Some(trigger),
+                    feedable: row.feedable,
+                    mouths: row.mouths,
                 },
             )
         })

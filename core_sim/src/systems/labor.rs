@@ -3238,34 +3238,6 @@ pub(crate) fn build_rung_in_flight(
     }
 }
 
-/// **THE WORK A DECLARED BUILD STILL OWES** - the sum of the legs its turn estimate dates
-/// ([`head_build_legs`], or the pen ring's one leg), so the staffing orders builds by the figure the
-/// published countdown is struck from. A commitment (`SetHerdOutput`) lays no leg and owes nothing.
-pub(crate) fn declared_build_work_remaining(
-    context: &BuildProgressContext<'_>,
-    declaration: &BuildDeclaration,
-) -> f32 {
-    let sources = context.sources;
-    match declaration.declared {
-        BuildJob::Climb(destination) => head_build_legs(
-            &declaration.source,
-            destination,
-            sources.forage,
-            sources.herds,
-            context.roads,
-            context.tile_improvements,
-            sources.deposits,
-            sources.ladder,
-        )
-        .iter()
-        .map(|(_, owed, _)| *owed)
-        .sum(),
-        BuildJob::ExtendPen => head_ring_leg(&declaration.source, sources.herds, sources.ladder)
-            .map_or(NOTHING_DEMANDED, |(_, owed, _)| owed),
-        BuildJob::SetHerdOutput(_) => NOTHING_DEMANDED,
-    }
-}
-
 /// **CAN THIS DECLARED BUILD MAKE PROGRESS THIS TURN?** — the question staffing asks before it gives a
 /// build a builder (*"a build that cannot progress gets no builders"*): the declared job is not
 /// already standing, the rung's own gate holds, and the store holds something of each material the
@@ -6625,6 +6597,13 @@ pub fn advance_labor_allocation(
                     band_kit: &band_kit,
                     camp: camp.as_ref(),
                     walk_to: &walk_to,
+                    hands: available,
+                    fence_tiles: supply_cfg.local_range(
+                        crate::messengers::knows_messengers(&discovery, faction, &ladder.knowledge),
+                        configs.tribes.as_deref().is_some_and(|tribes| {
+                            band_id.is_some_and(|id| tribes.tribe_of(id).is_some())
+                        }),
+                    ),
                 };
                 let rivals = source_holders.for_band(band_id, faction);
                 crate::keep_on_hand::manage_dig_rows(
@@ -6731,9 +6710,6 @@ pub fn advance_labor_allocation(
             let can_progress = |declaration: &BuildDeclaration| {
                 declared_build_can_progress(&progress_context, &allocation, declaration)
             };
-            let work_remaining = |declaration: &BuildDeclaration| {
-                declared_build_work_remaining(&progress_context, declaration)
-            };
             let on_hand = |material: &str| cohort.stores.material_total(material).to_f32();
             let mut bench_plan = bench.as_deref().map_or_else(Default::default, |bench| {
                 crate::systems::bench_plan(
@@ -6745,20 +6721,6 @@ pub fn advance_labor_allocation(
                     &band_kit,
                 )
             });
-            let gear = crate::food_orders::GearCrafters::of(
-                &recipes_cfg,
-                &|craft: &str| {
-                    crate::crafting::craft_discovery_id(craft).is_some_and(|id| {
-                        crate::intensification::knows(
-                            &discovery,
-                            faction,
-                            id,
-                            ladder.knowledge.completion_threshold,
-                        )
-                    })
-                },
-                None,
-            );
             let pool = crate::staffing::staffable_pool(&allocation, available);
             macro_rules! staffing_world_over {
                 ($plan:expr) => {
@@ -6775,13 +6737,6 @@ pub fn advance_labor_allocation(
                         }),
                         tile_hands_elsewhere: &tile_load,
                         build_can_progress: &can_progress,
-                        build_work_remaining: &work_remaining,
-                        food: crate::staffing::food_ledger_of(
-                            &cohort,
-                            &allocation,
-                            &demographics_cfg,
-                            pooling_steady.get(&band_entity).copied().unwrap_or(0.0),
-                        ),
                         levy: band_id.and_then(|id| {
                             crate::tribe_levy::levy_plan(
                                 configs.tribes.as_deref()?,
@@ -6794,18 +6749,30 @@ pub fn advance_labor_allocation(
                             )
                         }),
                         bench: $plan,
-                        gear_per_item: &gear.per_item,
                         commit_floor: false,
                     }
                 };
             }
-            // **The chief queues the gear his jobs' crews lack before the deal**, so the crafters it owes have a bench order to sit at.
+            // **The chief queues the gear his jobs' crews lack before the deal**, so the crafters have a bench order to sit at.
             if let Some(live_bench) = bench.as_deref_mut() {
+                let gear = crate::food_orders::GearCrafters::of(
+                    &recipes_cfg,
+                    &|craft: &str| {
+                        crate::crafting::craft_discovery_id(craft).is_some_and(|id| {
+                            crate::intensification::knows(
+                                &discovery,
+                                faction,
+                                id,
+                                ladder.knowledge.completion_threshold,
+                            )
+                        })
+                    },
+                    None,
+                );
                 let lacks = crate::staffing::committed_gear_lacks(
                     &staffing_world_over!(&bench_plan),
                     &allocation,
                     &band_kit,
-                    pool,
                     available,
                 );
                 if crate::staffing::queue_chief_gear_orders(live_bench, &recipes_cfg, &gear, &lacks)
@@ -12653,28 +12620,7 @@ fn publish_build_chain(
             .unwrap_or_default()
             .total();
         let mut legs: Vec<crate::intensification::PublishedBuildLeg> = Vec::new();
-        let fed_first = builders == NO_CREW_ON_THIS_ACTIVITY
-            && allocation
-                .build_crew(&entry.source)
-                .is_some_and(|crew| crew.fed_first);
-        // **A cause that stops the build whatever the larder holds outranks "feeding first"**: a store
-        // that cannot feed the build (Materials) and a gate that refuses it are why it holds nobody,
-        // and saying the band is eating first would hide them.
-        let gate_refuses = quote
-            .as_ref()
-            .map(BuildQuote::blocking_gate)
-            .is_some_and(|gate| !gate.holds());
-        let materials_stalled = stalled.contains(&entry.source)
-            && quote
-                .as_ref()
-                .is_none_or(|quote| quote.blocking_gate().holds());
         let (published, reason) = match quote.as_ref().and_then(|quote| quote.turns(builders)) {
-            // **A BUILD THE BAND IS NOT STAFFING SO IT CAN EAT** says so, ahead of any date a quote
-            // at zero builders could state.
-            _ if fed_first && !materials_stalled && !gate_refuses => (
-                Some(crate::intensification::BuildTurns::Blocked),
-                crate::intensification::BuildGate::FeedingFirst,
-            ),
             Some(crate::intensification::BuildTurns::Turns(turns)) => {
                 // **THE LEGS ARE DATED ON THE SAME RUNNING SUM** — each leg's own span in climb
                 // order — so the last leg's number is exactly the build's, by construction rather
@@ -15672,6 +15618,11 @@ mod labor_yield_tests {
     /// per-worker biomass cap never binds (so a Sustain take is set by the regrowth ceiling).
     const WORKERS: u32 = 10;
 
+    /// **The harvesters a fixture leaves on a build's own tile.** The deal funds a tile's harvest
+    /// row first and its builders from the tile's room after (`tile_worker_cap`), so a fixture that
+    /// wants builders states a harvest crew that leaves room for them.
+    const SITE_HARVESTERS: u32 = 1;
+
     /// **How far a build walk is allowed to run per turn of accrual it needs.** A build's crew is
     /// its whole throughput, but it accrues only on turns its floor leaves something standing, so a
     /// walk bounded at the accrual's own turn count would race the harness's take crew. Generous by
@@ -18295,8 +18246,12 @@ mod labor_yield_tests {
         // WHOLE keeper** - the remainder of that last keeper works the take bare, which the passes do
         // not arm. So the payout lies between the forecast struck at the armed hands alone and the
         // one struck at every take hand (the all-kitted reading the forecast is quoted at).
-        let armed_only =
-            forecast_expected_take(&patch_forecast, field_staffing.kitted as f32, 0.5).provisions;
+        let armed_only = forecast_expected_take(
+            &patch_forecast,
+            (field_staffing.kitted as f32).min(field_take_hands),
+            0.5,
+        )
+        .provisions;
         let all_take_hands =
             forecast_expected_take(&patch_forecast, field_take_hands, 0.5).provisions;
         assert!(armed_only > 0.0);
@@ -18935,67 +18890,11 @@ mod labor_yield_tests {
             "the payoff exceeds what the build turn paid: {tended} vs {preparing}"
         );
 
-        // **…and a SPARSE crew is charged exactly the same way.** The budget is a share of the
-        // crew's own turn, so the cost does not depend on whether hands or the ceiling was the
-        // binding term — which is precisely what the retired dip could not say.
-        let sparse_take = |improvement: Option<VerbId>| {
-            let (mut world, tile) = world_with_source(CAP);
-            world.resource_mut::<SimulationConfig>().map_seed = WORTH_TENDING_SEED;
-            grant_knowledge(&mut world, CULTIVATION_DISCOVERY_ID);
-            let band = spawn_band(
-                &mut world,
-                tile,
-                vec![LaborAssignment {
-                    party: None,
-                    muster_crew: 0,
-                    planned_crew: 0,
-                    scouting_range: 0,
-                    scouting_reach: 0,
-                    for_tribe: None,
-                    scouting_stretch: 1.0,
-                    max_workers: Some(SOLE_FORAGER),
-                    staffing: Default::default(),
-                    target: LaborTarget::Forage {
-                        tile: SOURCE,
-                        floor: 0.5,
-                        species: None,
-                        take_species: TakeSelection::EVERYTHING,
-                    },
-                    workers: SOLE_FORAGER,
-                    kit: None,
-                    priority: SourcePriority::default(),
-                }],
-            );
-            if let Some(declared) = improvement {
-                // **A pool of the same size stands on the build** — what this fixture meant when
-                // one crew did every job (`docs/plan_standing_upkeep.md` §2.5).
-                declare_patch_build(&mut world, band, SOURCE, declared, SOLE_FORAGER);
-            }
-            world.run_system_once(advance_labor_allocation);
-            world.get::<LaborAllocation>(band).unwrap().last_yields[0].actual
-        };
-        let sparse_building = sparse_take(Some(shipped::cultivate()));
-        let sparse_gathering = sparse_take(None);
-        assert!(
-            sparse_gathering > 0.0,
-            "the lone forager must gather something: {sparse_gathering}"
-        );
-        assert!(
-            (sparse_building - sparse_gathering).abs() < FORECAST_EPSILON,
-            "…and exactly as much with a Cultivate staffed beside them: {sparse_building} vs \
-             {sparse_gathering}"
-        );
         // The exact composition `min(effective_workers × per_worker, ceiling)` is pinned per
         // component and at both binding regimes by
         // `forage_forecast_equals_actual_take_for_every_floor_and_staffing`, against a real
         // `advance_labor_allocation` run — not restated here.
     }
-
-    /// **One forager**, so the crew's throughput is the binding term rather than the patch's
-    /// standing stock. It used to be the only regime in which the build dip was visible at all;
-    /// under one work budget the build's cost is visible at every staffing, and this fixture now
-    /// shows that the *sparse* end is charged the same way as the saturating one.
-    const SOLE_FORAGER: u32 = 1;
 
     /// **Corral mirrors Cultivate.** With Penning known and a domesticated herd it owns, a band
     /// working it under `Corral` takes **nothing** while the pen accrues — its whole work budget is
@@ -19712,14 +19611,14 @@ mod labor_yield_tests {
                 scouting_reach: 0,
                 for_tribe: None,
                 scouting_stretch: 1.0,
-                max_workers: Some(WORKERS + keepers),
+                max_workers: Some(SITE_HARVESTERS + keepers),
                 staffing: Default::default(),
                 target: LaborTarget::Hunt {
                     fauna_id: HERD_ID.to_string(),
                     floor: BUILDER_FLOOR,
                     move_with_herd: false,
                 },
-                workers: WORKERS + keepers,
+                workers: SITE_HARVESTERS + keepers,
                 kit: None,
                 priority: SourcePriority::default(),
             }],
@@ -19773,7 +19672,7 @@ mod labor_yield_tests {
         let completed = only_source_assignment(&world, band);
         assert_eq!(
             completed.max_workers,
-            Some(WORKERS + keepers),
+            Some(SITE_HARVESTERS + keepers),
             "the Max stays on the herd"
         );
         assert!(completed.workers > 0, "the crew stays on the herd");
@@ -20324,14 +20223,14 @@ mod labor_yield_tests {
                 scouting_reach: 0,
                 for_tribe: None,
                 scouting_stretch: 1.0,
-                max_workers: Some(WORKERS),
+                max_workers: Some(SITE_HARVESTERS),
                 staffing: Default::default(),
                 target: LaborTarget::Hunt {
                     fauna_id: HERD_ID.to_string(),
                     floor: BUILDER_FLOOR,
                     move_with_herd: false,
                 },
-                workers: WORKERS,
+                workers: SITE_HARVESTERS,
                 kit: None,
                 priority: SourcePriority::default(),
             }],
@@ -20465,8 +20364,13 @@ mod labor_yield_tests {
 
     fn world_with_a_sow_queued_behind_a_pen() -> (World, Entity) {
         let (mut world, band) = world_with_a_pen_build();
-        // **A FED BAND**: the staffing feeds a band that would miss a meal before it builds
-        // (`labor_config.food_first_window_turns`), which is not what this fixture measures.
+        // **A FED BAND**, so the larder is not what this fixture measures.
+        // **AND A BAND WITH HANDS FOR BOTH BUILDS**: the deal funds each tile's harvesters first, so
+        // the pool must cover the two harvest rows and both builds' builders.
+        world
+            .get_mut::<crate::components::PopulationCohort>(band)
+            .expect("the fixture band has a cohort")
+            .working = scalar_from_f32((2 * (SITE_HARVESTERS + WORKERS)) as f32);
         world
             .get_mut::<crate::components::PopulationCohort>(band)
             .expect("the fixture band has a cohort")
@@ -20498,7 +20402,7 @@ mod labor_yield_tests {
                 scouting_reach: 0,
                 for_tribe: None,
                 scouting_stretch: 1.0,
-                max_workers: Some(WORKERS),
+                max_workers: Some(SITE_HARVESTERS),
                 staffing: Default::default(),
                 target: LaborTarget::Forage {
                     tile: SOURCE,
@@ -20510,7 +20414,7 @@ mod labor_yield_tests {
                     species: Some(SOWABLE_SPECIES.to_string()),
                     take_species: TakeSelection::EVERYTHING,
                 },
-                workers: WORKERS,
+                workers: SITE_HARVESTERS,
                 kit: None,
                 priority: SourcePriority::default(),
             });
@@ -20903,40 +20807,6 @@ mod labor_yield_tests {
             crate::intensification::BuildGate::Materials,
             "**AND IT SAYS WHY** — the rung's own gate HOLDS here, so a chain pass reading that \
              would publish a block with no cause; the remedy is the bench, not the Builders role"
-        );
-    }
-
-    /// **A MATERIALLY STALLED BUILD SAYS SO ON A FOOD-FIRST TURN.** A dry pen build and a `sow` queued
-    /// behind it, on a band whose larder is empty: the sow would hold builders, so the food-first
-    /// look-ahead fires - and the pen, which could not progress anyway, must still publish
-    /// `Materials`, not `feeding_first`.
-    #[test]
-    fn a_materials_stalled_build_publishes_materials_on_a_food_first_turn() {
-        let (mut dry, band) = world_with_a_sow_queued_behind_a_pen();
-        stock_pen_materials_units(&mut dry, band, 0.0);
-        dry.get_mut::<PopulationCohort>(band)
-            .expect("the fixture band")
-            .stores = LocalStore::new();
-        dry.run_system_once(advance_labor_allocation);
-        let fed_first_builds = dry
-            .get::<LaborAllocation>(band)
-            .expect("the allocation")
-            .builds
-            .iter()
-            .filter_map(|entry| {
-                dry.get::<LaborAllocation>(band)
-                    .and_then(|allocation| allocation.build_crew(&entry.source))
-            })
-            .filter(|crew| crew.fed_first)
-            .count();
-        assert!(
-            fed_first_builds >= 1,
-            "liveness: the look-ahead fired and the buildable sow waits on the food"
-        );
-        assert_eq!(
-            published_pen_block_reason(&dry),
-            crate::intensification::BuildGate::Materials,
-            "the dry store is why the pen holds nobody, not feeding first"
         );
     }
 

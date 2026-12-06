@@ -502,7 +502,7 @@ fn band_food_flow(labor: Option<&LaborAllocation>) -> Option<FoodFlow> {
 /// the tile it lives on and under the world's population cap. Deaths (starvation and temperature), people coming of age
 /// from the children and people ageing into the elders are all in it, because they are all `advance_demographics`' own
 /// flows; the labor pass of that turn deals the hands this returns. Read by the chief's offer gate
-/// ([`crate::staffing::chief_builds_held_in_full`]).
+/// ([`crate::staffing::builds_held_in_full`]).
 pub fn expected_working_next_turn(
     cohort: &crate::components::PopulationCohort,
     temperature: Scalar,
@@ -3257,11 +3257,8 @@ mod food_flow_tests {
             keep_shares: Default::default(),
             keep_sustainable: Default::default(),
             keep_unlisted_heads: Default::default(),
-            commit_order: Default::default(),
-            commit_crews: Default::default(),
-            chief_builds: Default::default(),
+            food_short: Default::default(),
             keep_build_sites: Default::default(),
-            crossing_row: Default::default(),
             keep_reach: Default::default(),
             order_pool: Default::default(),
             unannounced_takeover: Default::default(),
@@ -3332,11 +3329,8 @@ mod food_flow_tests {
             keep_shares: Default::default(),
             keep_sustainable: Default::default(),
             keep_unlisted_heads: Default::default(),
-            commit_order: Default::default(),
-            commit_crews: Default::default(),
-            chief_builds: Default::default(),
+            food_short: Default::default(),
             keep_build_sites: Default::default(),
-            crossing_row: Default::default(),
             keep_reach: Default::default(),
             order_pool: Default::default(),
             unannounced_takeover: Default::default(),

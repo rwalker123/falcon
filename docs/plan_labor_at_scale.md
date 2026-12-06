@@ -221,7 +221,7 @@ material's sheet — see "Band orders — the chief" below:
 A deposit's current "useful crew" (the crew that cuts everything above the floor in one turn — 958
 cutters on the Firbrook deadfall) is not a target anywhere in this design.
 
-**No separate food-first rule is needed.** The passes already order the work: every food source's hold
+**No separate food-first rule is needed.** The closest-first deal already orders the work (the sites nearest camp are funded first; see `.claude/rules/core_sim/work-party.md` -> "Closest site first"); in the original passes: every food source's hold
 crew is in pass 1, and a mine's pass-1 share is only what the band draws each turn. Refilling a
 stockpile is pass 2, so it never takes hands from food that is merely holding. Beyond that, priority
 decides.

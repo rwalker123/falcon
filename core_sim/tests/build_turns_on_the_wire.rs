@@ -1566,6 +1566,17 @@ fn a_blocked_head_publishes_no_supply_against_the_zero_demand_it_publishes() {
         }
         let keepers = keeping_demand_in_hands(&app, source);
         staff_the_keeping(&mut app, source, keepers);
+        // **THE POOL COVERS THE SITE'S BUILDERS TOO**: the deal funds the patch row (keeping and
+        // gathering) first and its builders from the hands left, so the band has to hold them.
+        for (mut cohort, allocation) in app
+            .world
+            .query::<(&mut core_sim::PopulationCohort, &LaborAllocation)>()
+            .iter_mut(&mut app.world)
+        {
+            if !allocation.builds.is_empty() {
+                cohort.working = scalar_from_f32(cohort.working.to_f32() + BUILDERS as f32);
+            }
+        }
         core_sim::run_turn(&mut app);
         recapture_snapshot_in_place(&mut app.world);
         (

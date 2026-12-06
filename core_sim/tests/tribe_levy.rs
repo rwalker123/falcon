@@ -377,8 +377,6 @@ fn a_declared_tile_builds_builders_are_counted_in_the_published_work_workers() {
                 kitted: BUILDERS,
                 bare: 0,
                 cap: BUILDERS,
-                fed_first: false,
-                tool_crafters_short: false,
             },
         )]);
     }
@@ -485,8 +483,6 @@ fn a_levy_build_dealt_no_builder_because_the_budget_ran_out_overflows() {
                 kitted: 0,
                 bare: 0,
                 cap: CAP,
-                fed_first: false,
-                tool_crafters_short: false,
             },
         )]);
     apply_tribe_pass(&mut app.world, tribe);
@@ -1222,13 +1218,23 @@ const LOW_LEVY: &str = "low";
 const LOW_LEVY_DIVISOR: u32 = 4;
 /// Hands that leave a member's own rows fed and some free: it lends a few heads under a full levy.
 const PLENTY_HANDS: u32 = 30;
-/// Hands that leave a member exactly one head free after its own rows and stretch.
-const LEAN_HANDS: u32 = 26;
+/// Hands that leave a member a head or two free after its own steady crews and stretch (the sim funds a row's
+/// steady crew, not every hand it could use, and the bench's gear order is dealt first, so the lean band is two hands
+/// larger than the 15 it was before gear came first).
+const LEAN_HANDS: u32 = 17;
 
 /// Three kin bands in one tribe on a row, `FAR_APART` tiles from each other, in the order of
 /// `ns`, each with the working hands `hands` names; the tribe's range is `LENT_RANGE`.
 fn lending_tribe(ns: [u64; 3], hands: [u32; 3], levy: &str) -> (App, [Entity; 3]) {
     let mut app = spawn_world();
+    // The lending reads the hands a member has FREE after its own crews, so its chief keeps no stone or
+    // wood store here (a store's crew is dealt ahead of the levy and would soak the free hands).
+    {
+        let mut handle = app.world.resource_mut::<core_sim::LaborConfigHandle>();
+        let mut config = (*handle.0).clone();
+        config.band_orders.ordered_kinds = vec!["food".to_string()];
+        handle.0 = std::sync::Arc::new(config);
+    }
     let mut entities = Vec::new();
     for (slot, n) in ns.iter().enumerate() {
         let entity = member(&mut app, *n, 40, 1);

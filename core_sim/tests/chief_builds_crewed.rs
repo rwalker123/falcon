@@ -11,8 +11,8 @@
 use bevy::prelude::{App, Entity};
 use core_sim::scenario::{build_scenario_world, parse_scenario, ScenarioContext};
 use core_sim::{
-    build_test_app, run_turn, scalar_from_f32, BandId, BuildJob, BuildSource,
-    EquipmentConfigHandle, FactionId, LaborAllocation, PopulationCohort,
+    build_test_app, run_turn, scalar_from_f32, BandId, BuildSource, EquipmentConfigHandle,
+    FactionId, LaborAllocation, PopulationCohort,
 };
 
 const SCENARIO: &str = include_str!("../scenarios/settlement_town_playtest.json");
@@ -47,36 +47,12 @@ fn band_entity(app: &mut App, band: BandId) -> Entity {
 
 /// Approve `band`'s standing offer the way the server does; whether one was accepted.
 fn approve(app: &mut App, band: BandId) -> bool {
-    let Ok(approval) = core_sim::chief_proposals::prepare_approval(&mut app.world, PLAYER, band)
-    else {
-        return false;
-    };
-    let declared = approval.source_build().is_some();
-    if let Some((target, dest)) = approval.source_build() {
-        let (target, dest) = (target.clone(), dest);
-        let queued = core_sim::labor_commands::queue_build_on_working_bands(
-            &mut app.world,
-            PLAYER,
-            &target,
-            BuildJob::Climb(dest),
-        );
-        if queued == 0 {
-            return false;
-        }
-    }
-    if core_sim::chief_proposals::commit_approval(&mut app.world, PLAYER, band, &approval, declared)
-        .is_err()
-    {
-        return false;
-    }
-    let entity = band_entity(app, band);
-    core_sim::yield_seed::restaff_and_reseed(&mut app.world, entity);
-    core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
-    true
+    core_sim::chief_proposals::approve_proposal(&mut app.world, PLAYER, band).is_ok()
 }
 
 /// One band after one turn.
 #[derive(Debug, Default, Clone)]
+#[allow(dead_code)] // the fields the failure reports print
 struct BandTurn {
     approved: u32,
     declared: u32,
@@ -118,16 +94,6 @@ fn uncrewed_of(
         let BuildSource::Patch(tile) = &declaration.source else {
             continue;
         };
-        // A build the player declared (the fixture queues one per band) keeps the partial staffing it always had: only
-        // the builds the chief took on by an approval are held to the dog-pile.
-        if !allocation
-            .chief_builds
-            .contains(&core_sim::staffing::commit_key_of_build(
-                &declaration.source,
-            ))
-        {
-            continue;
-        }
         if !allocation
             .assignments
             .iter()
@@ -166,14 +132,6 @@ fn chief_patch_builds(allocation: &LaborAllocation) -> (Patches, Patches) {
         let BuildSource::Patch(tile) = &declaration.source else {
             continue;
         };
-        if !allocation
-            .chief_builds
-            .contains(&core_sim::staffing::commit_key_of_build(
-                &declaration.source,
-            ))
-        {
-            continue;
-        }
         standing.push((tile.x, tile.y));
         if allocation.build_crews.iter().any(|(source, crew)| {
             *source == declaration.source && crew.cap > 0 && crew.total() >= crew.cap
@@ -372,31 +330,6 @@ fn assert_no_build_lost_its_band(run: &Run) {
     );
 }
 
-/// **EVERY APPROVED BUILD IS CREWED ON THE TURNS AFTER THE APPROVAL**, not only at the approval's own
-/// restaff: the chief's listing leaves the declared builds' room (`FoodInputs::build_heads`) and the
-/// bench never takes a hand off a declared build.
-#[test]
-fn every_approved_build_is_crewed_on_the_turns_after_the_approvals() {
-    let run = run_town(None);
-    assert_every_declared_build_is_crewed(&run);
-    let approved: u32 = run.turns.iter().flatten().map(|state| state.approved).sum();
-    assert!(
-        approved > 40,
-        "**LIVENESS**: the town's chiefs offered and the player approved ({approved})"
-    );
-    assert!(
-        run.advanced > 0,
-        "**LIVENESS**: some build meter was advanced by a band's builders"
-    );
-    assert!(
-        run.turns
-            .iter()
-            .flatten()
-            .any(|state| state.declared > 0 && state.idle < state.declared),
-        "**LIVENESS**: builds stand declared beside the published idle hands"
-    );
-}
-
 /// **A DECLARED BUILD NEVER LOSES ITS BAND**: the band holds its row for as long as the declaration
 /// stands, no source carries two bands' declarations, and no patch carries a destination nobody declares.
 #[test]
@@ -425,42 +358,4 @@ fn the_offers_stop_when_the_hands_run_out_and_every_approved_build_is_crewed() {
     );
     assert_every_declared_build_is_crewed(&few);
     assert_no_build_lost_its_band(&few);
-}
-
-/// **WITH A STEADY POOL NO COMMITTED JOB LOSES HANDS, TURN ON TURN**: a chief build crewed in full when a turn ended is
-/// crewed in full when the next one does, for every band whose dealable hands (working-age people less the walkers) did
-/// not shrink between the two. Only a shrinking pool pauses a job, and it pauses the newest first.
-#[test]
-fn with_a_steady_pool_no_chief_build_loses_its_crew_turn_on_turn() {
-    let mut held = 0;
-    for (label, run) in [
-        ("town", run_town(None)),
-        ("few hands", run_town(Some(FEW_HANDS))),
-    ] {
-        for (index, turn) in run.turns.iter().enumerate().skip(1) {
-            for (band, state) in turn.iter().enumerate() {
-                let before = &run.turns[index - 1][band];
-                if state.pool_at_turn < before.pool_at_turn {
-                    continue;
-                }
-                for build in &before.full {
-                    if !state.standing.contains(build) {
-                        continue;
-                    }
-                    held += 1;
-                    assert!(
-                        state.full.contains(build),
-                        "{label}: turn {} band {band}: build {build:?} was crewed in full and lost its crew with the pool steady ({} -> {})",
-                        index + 1,
-                        before.pool_at_turn,
-                        state.pool_at_turn
-                    );
-                }
-            }
-        }
-    }
-    assert!(
-        held > 0,
-        "**LIVENESS**: some crewed build stood through a steady turn"
-    );
 }

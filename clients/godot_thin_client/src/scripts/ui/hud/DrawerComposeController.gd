@@ -2086,9 +2086,6 @@ func _mount_work_strip(parent: VBoxContainer, band: Dictionary, kind: String, x:
         var words_line := HudWidgets.build_wrapping_status_part(crew_words, HudStyle.INK_DIM)
         words_line.set_meta(HudWorkVocab.SITE_CREW_WORDS_META, crew_words)
         block.add_child(words_line)
-    var hands_line := WorkStrip.build_hands_line(model)
-    if hands_line != null:
-        block.add_child(hands_line)
     _mount_row_details(block, row)
     if warn_line != "":
         var warn := HudWidgets.build_wrapping_status_part(warn_line, HudStyle.WARN)

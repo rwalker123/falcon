@@ -351,14 +351,6 @@ The two halves: the Work tab is `band-city-panel.md` → "STAFFED WORK ROWS"; th
 ON THE COMPOSE SHEETS" at the end of this file.
 
 
-**A take row whose hold crew gave hands to a bench order says so** (`LaborAssignment.handsToBench`, native key
-`hands_to_bench`, `HudWorkVocab.ROW_HANDS_TO_BENCH_KEY`): the sim's finished sentence (`1 to the Spears order, 1 to
-the Baskets order`), `""` = none. `WorkStrip.build_hands_line` draws it verbatim — amber (`HudStyle.WARN`), right-aligned under the crew figure it
-explains, on its own line directly under the strip at the strip's full width (ellipsis + full-text hover only past
-that width). The caller mounts it after the strip (`DrawerComposeController` on the sheets; `_build_row_strip` wraps
-a board row in a column only when there is a sentence). Nothing at all for `""` (no node, no gap). It rides `HudBandLaborState`'s hand-listed row map (a string, so
-not in `STAFFED_KEYS`' int copy) and the row models' `hands_to_bench`; the client never re-derives it.
-
 ## ONE CREW FIGURE FOR A SITE — workers plus builders, split in words (Duskmere (12, 13))
 
 A site's crew is the row's `workers` PLUS the site's `builders_staffed` (the build crew joins the site's

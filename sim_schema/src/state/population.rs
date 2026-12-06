@@ -569,10 +569,6 @@ pub struct LaborAssignmentState {
     /// An unarmed hand adds nothing on this take row (`StaffedCrew::bare_idle`). Appended last.
     #[serde(default)]
     pub bare_idle: bool,
-    /// Hands this row's hold crew gave up to High bench orders this turn, named by the sim
-    /// (`"1 to the Spears order, 1 to the Baskets order"`). Empty = none. Appended last.
-    #[serde(default)]
-    pub hands_to_bench: String,
 }
 
 /// **ONE LINE OF ONE TAKE ROW'S TABLE OF EQUIPMENT** — a row of [`LaborAssignmentState::kit_toe`].
@@ -2368,6 +2364,14 @@ pub struct ChiefProposalState {
     /// What raised the proposal: `"idle"` or `"food_falling"`. Appended last.
     #[serde(default)]
     pub trigger: String,
+    /// For the chief's land warning (`trigger == "land_shortfall"`): how many of the band the land
+    /// inside his reach, improved as far as the band knows how, can feed. Zero on a build offer. Appended last.
+    #[serde(default)]
+    pub feedable: u32,
+    /// For the land warning: how many mouths the band has (`N` of "feeds about F of our N"). Zero on a
+    /// build offer. Appended last.
+    #[serde(default)]
+    pub mouths: u32,
 }
 
 /// **ONE PRESERVATION RUNG THE BAND HOLDS** — a row of [`PopulationCohortState::held_stores`].

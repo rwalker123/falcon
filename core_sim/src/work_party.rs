@@ -1013,7 +1013,8 @@ impl WorkParty {
     /// above zero (zero is a stand-down, [`Self::walk_home`]). Nobody is back in the band at once:
     ///
     /// - **the hands at the source go first**, each walking the whole walk home carrying nothing —
-    ///   the load stays with those who remain;
+    ///   the load stays with those who remain; the site's keepers ([`Self::keep_heads`]) are the
+    ///   last of them to go;
     /// - past them, **porters on the road**, nearest home first: one carrying a pack finishes its
     ///   walk and lands it but does not walk back out; one heading back out empty turns round;
     /// - a party **still walking out** sends the dropped hands back the turns it has covered.
@@ -1037,19 +1038,21 @@ impl WorkParty {
                 self.walk_turns.saturating_sub(self.walk_out_remaining),
             ));
         } else {
-            let from_the_source = dropped.min(self.hunters_present());
+            // The site's keepers stay: a cut takes the hands at the source above the keepers, then the porters,
+            // and reaches the keepers only when it cuts below them.
+            let spare_at_the_source = self.hunters_present().saturating_sub(self.keep_heads);
+            let from_the_spare = dropped.min(spare_at_the_source);
+            let from_the_road = ((dropped - from_the_spare) as usize).min(self.on_the_road.len());
+            let from_the_keepers = dropped - from_the_spare - from_the_road as u32;
             walks.push(HomewardWalk::empty_handed(
                 target,
-                from_the_source,
+                from_the_spare + from_the_keepers,
                 self.walk_turns,
             ));
-            let mut from_the_road = (dropped - from_the_source) as usize;
             // Nearest home first: a pack about to land, or a porter just out of the door.
             let mut order: Vec<usize> = (0..self.on_the_road.len()).collect();
             order.sort_by_key(|&i| HomewardWalk::turns_home_of(&self.on_the_road[i]));
             let mut leaving: Vec<usize> = order.into_iter().take(from_the_road).collect();
-            from_the_road -= leaving.len();
-            debug_assert_eq!(from_the_road, 0, "a cut never exceeds the party");
             leaving.sort_unstable_by(|a, b| b.cmp(a));
             for i in leaving {
                 let walker = self.on_the_road.remove(i);

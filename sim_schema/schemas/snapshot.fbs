@@ -1887,6 +1887,11 @@ table ChiefProposal {
   // What raised the proposal: "idle" (the band has idle hands) or "food_falling" (the chief's food
   // order reads Falling). Appended last.
   trigger:string;
+  // The chief's LAND WARNING (trigger "land_shortfall", advice only - it performs no action): how many of
+  // the band the land inside his reach can feed once improved as far as the band's knowledge goes, and how
+  // many mouths the band has. Both 0 on a build offer. Appended last.
+  feedable:uint = 0;
+  mouths:uint = 0;
 }
 
 // One keeping class's spoilage per turn - a row of `PopulationCohortState.spoilAhead`.
@@ -2836,9 +2841,6 @@ table LaborAssignment {
   // for a row no order covers. chiefOwned: the same fact as a bool (orderKind is not empty).
   orderKind:string;
   chiefOwned:bool = false;
-  // HANDS THIS ROW'S HOLD CREW GAVE UP TO HIGH BENCH ORDERS THIS TURN, resolved sim-side:
-  // "1 to the Spears order, 1 to the Baskets order" (bench order). "" = none.
-  handsToBench:string;
   // THE SHARE OF realizedYield (and of arrivalSchedule) THE HOME BAND CANNOT EAT BEFORE IT SPOILS: a far
   // hunt's aged packs outrun the band's meals. 0 = all of it is eaten. realizedYield is the row's display
   // figure (the walk's rot alone); a seat that VALUES the source reads realizedYield x (1 - eatenShortfall).

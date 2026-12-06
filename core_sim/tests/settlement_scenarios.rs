@@ -469,23 +469,59 @@ fn every_band_opens_with_auto_craft_on_and_the_bench_tools_its_crafts_use() {
     }
 }
 
+/// **THE SHELF ARMS THE HEADS IT CAN, NEAREST ROW FIRST**: at load, the heads working a kit job carry as many of the
+/// job's kit as the shelf holds units for, and a head is bare only once the shelf has none left to arm it with. So the
+/// kitted heads of each job equal the lesser of what its kit rows' heads number and the heads the shelf's live units arm.
 #[test]
-fn every_worker_on_a_kit_job_is_equipped_at_load() {
+fn the_shelf_arms_every_head_it_can_on_a_kit_job_at_load() {
     for text in [TOWN, CITY] {
         let mut app = load(text);
-        let mut query = app.world.query::<(&BandId, &LaborAllocation)>();
-        let mut rows = 0;
-        for (id, labor) in query.iter(&app.world) {
+        let equipment = app.world.resource::<EquipmentConfigHandle>().get();
+        let mut query = app
+            .world
+            .query::<(&BandId, &LaborAllocation, &BandEquipment)>();
+        let mut kit_rows = 0;
+        let mut kitted_heads = 0;
+        for (id, labor, shelf) in query.iter(&app.world) {
+            let mut jobs: BTreeMap<String, (u32, u32, Option<u32>)> = BTreeMap::new();
             for assignment in &labor.assignments {
-                rows += 1;
+                let kit = assignment
+                    .kit
+                    .clone()
+                    .unwrap_or_else(|| equipment.default_kit(assignment.target.kit_job()));
+                let armed_by_the_shelf = kit
+                    .uses()
+                    .filter_map(|item| {
+                        let per_unit = equipment.item(item)?.workers_per_unit;
+                        Some(shelf.live_units(item, &equipment) * per_unit)
+                    })
+                    .min();
+                let Some(armed_by_the_shelf) = armed_by_the_shelf else {
+                    continue;
+                };
+                kit_rows += 1;
+                let entry = jobs
+                    .entry(format!("{:?}", assignment.target.kit_job()))
+                    .or_insert((0, 0, Some(armed_by_the_shelf)));
+                entry.0 += assignment.staffing.kitted;
+                entry.1 += assignment.staffing.kitted + assignment.staffing.bare;
+            }
+            for (job, (kitted, heads, armed_by_the_shelf)) in jobs {
+                let armed_by_the_shelf = armed_by_the_shelf.unwrap_or(0);
+                kitted_heads += kitted;
                 assert_eq!(
-                    assignment.staffing.bare, 0,
-                    "band {}: {:?} has bare-handed workers",
-                    id.0, assignment.target
+                    kitted,
+                    heads.min(armed_by_the_shelf),
+                    "band {}: {job} has {kitted} kitted of {heads} heads with the shelf arming {armed_by_the_shelf}",
+                    id.0
                 );
             }
         }
-        assert!(rows > 0, "the bands work rows at load");
+        assert!(kit_rows > 0, "the bands work kit rows at load");
+        assert!(
+            kitted_heads > 0,
+            "**LIVENESS**: some head is kitted at load"
+        );
     }
 }
 

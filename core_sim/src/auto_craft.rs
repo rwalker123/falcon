@@ -250,7 +250,7 @@ fn fill_idle_bench(
 
 /// **THE CHIEF'S GEAR ORDER FOR A JOB'S CREW** - the bench order for `item` (made by `recipe_id`) the deal's whole lack of
 /// it needs, queued through the same `enqueue_auto` the fill uses: no order on the item's row queues one for `lack`; an
-/// auto order that is no kit part is grown until it still owes `lack`; a player's order or a kit part is left alone
+/// auto order that is no kit part is sized to owe exactly `lack` (grown or cut, never under its items in flight); a player's order or a kit part is left alone
 /// (the row is theirs, as in [`auto_pick`]). Returns whether the bench changed.
 pub fn ensure_gear_order(
     bench: &mut BandBench,
@@ -266,19 +266,25 @@ pub fn ensure_gear_order(
             == Some(item)
     });
     match on_row {
+        None if lack == 0 => false,
         None => {
             bench.enqueue_auto(recipe_id, lack);
             true
         }
         Some(index) => {
             let order = &mut bench.orders[index];
-            if !order.auto
-                || order.kit_order != crate::components::NOT_A_KIT_PART
-                || order.remaining() >= lack
-            {
+            if !order.auto || order.kit_order != crate::components::NOT_A_KIT_PART {
                 return false;
             }
-            order.count = order.made + lack;
+            // **Sized to the kit the jobs lack NOW, in both directions**: the order owes exactly `lack` more items
+            // (never fewer than the ones already in flight, whose set-aside pile is spent), so a lack that fell
+            // since the order was queued (a row the chief no longer lists, gear that has been made) shrinks the
+            // order and its crew cap with it instead of holding crafters for kit nobody lacks.
+            let owed = lack.max(order.items.len() as u32);
+            if order.remaining() == owed {
+                return false;
+            }
+            order.count = order.made + owed;
             true
         }
     }

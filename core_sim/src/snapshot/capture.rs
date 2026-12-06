@@ -3613,10 +3613,8 @@ pub fn capture_snapshot(
                     let chief_proposals: Vec<_> = match (expedition.is_none(), band_id) {
                         (true, Some(band)) => chief_proposals
                             .as_deref()
-                            .and_then(|book| book.current(*band))
-                            .cloned()
-                            .into_iter()
-                            .collect(),
+                            .map(|book| book.published(*band))
+                            .unwrap_or_default(),
                         _ => Vec::new(),
                     };
                     Some(population_state(PopulationStateInputs {

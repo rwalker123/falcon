@@ -7409,6 +7409,7 @@
           "branch": "populations[0].chief_proposals[0].branch",
           "build_key": "populations[0].chief_proposals[0].build_key",
           "escalation": 194,
+          "feedable": 33,
           "food_saved": 85.080002,
           "has_tile": true,
           "idle": 103,
@@ -7420,6 +7421,7 @@
               "to": 143
             }
           ],
+          "mouths": 109,
           "phrase": "populations[0].chief_proposals[0].phrase",
           "reason": "populations[0].chief_proposals[0].reason",
           "rung": "populations[0].chief_proposals[0].rung",
@@ -7433,6 +7435,7 @@
           "branch": "populations[0].chief_proposals[1].branch",
           "build_key": "populations[0].chief_proposals[1].build_key",
           "escalation": 103,
+          "feedable": 76,
           "food_saved": 36.02,
           "has_tile": false,
           "idle": 138,
@@ -7444,6 +7447,7 @@
               "to": 136
             }
           ],
+          "mouths": 116,
           "phrase": "populations[0].chief_proposals[1].phrase",
           "reason": "populations[0].chief_proposals[1].reason",
           "rung": "populations[0].chief_proposals[1].rung",
@@ -7457,6 +7461,7 @@
           "branch": "populations[0].chief_proposals[2].branch",
           "build_key": "populations[0].chief_proposals[2].build_key",
           "escalation": 132,
+          "feedable": 195,
           "food_saved": 28.75,
           "has_tile": false,
           "idle": 137,
@@ -7468,6 +7473,7 @@
               "to": 117
             }
           ],
+          "mouths": 7,
           "phrase": "populations[0].chief_proposals[2].phrase",
           "reason": "populations[0].chief_proposals[2].reason",
           "rung": "populations[0].chief_proposals[2].rung",
@@ -8995,7 +9001,6 @@
           "fodder_rate_home": 27.309999,
           "fodder_yield": 46.790001,
           "for_tribe": false,
-          "hands_to_bench": "1 to the Spears order",
           "hold_crew": 110,
           "homeward_all_home_in": 104,
           "homeward_food": 9.24,
@@ -9140,7 +9145,6 @@
           "fodder_rate_home": 107.879997,
           "fodder_yield": 0.25,
           "for_tribe": true,
-          "hands_to_bench": "1 to the Spears order",
           "hold_crew": 157,
           "homeward_all_home_in": 89,
           "homeward_food": 83.559998,
@@ -9285,7 +9289,6 @@
           "fodder_rate_home": 71.980003,
           "fodder_yield": 99.410004,
           "for_tribe": false,
-          "hands_to_bench": "1 to the Spears order",
           "hold_crew": 12,
           "homeward_all_home_in": 14,
           "homeward_food": 13.97,
@@ -10453,6 +10456,7 @@
           "branch": "populations[1].chief_proposals[0].branch",
           "build_key": "populations[1].chief_proposals[0].build_key",
           "escalation": 197,
+          "feedable": 90,
           "food_saved": 100.160004,
           "has_tile": true,
           "idle": 144,
@@ -10464,6 +10468,7 @@
               "to": 34
             }
           ],
+          "mouths": 194,
           "phrase": "populations[1].chief_proposals[0].phrase",
           "reason": "populations[1].chief_proposals[0].reason",
           "rung": "populations[1].chief_proposals[0].rung",
@@ -10477,6 +10482,7 @@
           "branch": "populations[1].chief_proposals[1].branch",
           "build_key": "populations[1].chief_proposals[1].build_key",
           "escalation": 104,
+          "feedable": 159,
           "food_saved": 39.389999,
           "has_tile": false,
           "idle": 141,
@@ -10488,6 +10494,7 @@
               "to": 9
             }
           ],
+          "mouths": 59,
           "phrase": "populations[1].chief_proposals[1].phrase",
           "reason": "populations[1].chief_proposals[1].reason",
           "rung": "populations[1].chief_proposals[1].rung",
@@ -10501,6 +10508,7 @@
           "branch": "populations[1].chief_proposals[2].branch",
           "build_key": "populations[1].chief_proposals[2].build_key",
           "escalation": 43,
+          "feedable": 168,
           "food_saved": 27.18,
           "has_tile": false,
           "idle": 102,
@@ -10512,6 +10520,7 @@
               "to": 44
             }
           ],
+          "mouths": 176,
           "phrase": "populations[1].chief_proposals[2].phrase",
           "reason": "populations[1].chief_proposals[2].reason",
           "rung": "populations[1].chief_proposals[2].rung",
@@ -12039,7 +12048,6 @@
           "fodder_rate_home": 48.48,
           "fodder_yield": 0.66,
           "for_tribe": false,
-          "hands_to_bench": "1 to the Spears order",
           "hold_crew": 43,
           "homeward_all_home_in": 159,
           "homeward_food": 111.660004,
@@ -12184,7 +12192,6 @@
           "fodder_rate_home": 47.799999,
           "fodder_yield": 2.93,
           "for_tribe": true,
-          "hands_to_bench": "1 to the Spears order",
           "hold_crew": 52,
           "homeward_all_home_in": 110,
           "homeward_food": 105.349998,
@@ -12329,7 +12336,6 @@
           "fodder_rate_home": 36.439999,
           "fodder_yield": 59.09,
           "for_tribe": false,
-          "hands_to_bench": "1 to the Spears order",
           "hold_crew": 77,
           "homeward_all_home_in": 169,
           "homeward_food": 15.3,
@@ -13441,6 +13447,7 @@
           "branch": "populations[2].chief_proposals[0].branch",
           "build_key": "populations[2].chief_proposals[0].build_key",
           "escalation": 40,
+          "feedable": 151,
           "food_saved": 8.84,
           "has_tile": true,
           "idle": 61,
@@ -13452,6 +13459,7 @@
               "to": 41
             }
           ],
+          "mouths": 35,
           "phrase": "populations[2].chief_proposals[0].phrase",
           "reason": "populations[2].chief_proposals[0].reason",
           "rung": "populations[2].chief_proposals[0].rung",
@@ -13465,6 +13473,7 @@
           "branch": "populations[2].chief_proposals[1].branch",
           "build_key": "populations[2].chief_proposals[1].build_key",
           "escalation": 149,
+          "feedable": 34,
           "food_saved": 85.330002,
           "has_tile": false,
           "idle": 184,
@@ -13476,6 +13485,7 @@
               "to": 178
             }
           ],
+          "mouths": 58,
           "phrase": "populations[2].chief_proposals[1].phrase",
           "reason": "populations[2].chief_proposals[1].reason",
           "rung": "populations[2].chief_proposals[1].rung",
@@ -13489,6 +13499,7 @@
           "branch": "populations[2].chief_proposals[2].branch",
           "build_key": "populations[2].chief_proposals[2].build_key",
           "escalation": 70,
+          "feedable": 37,
           "food_saved": 37.450001,
           "has_tile": false,
           "idle": 107,
@@ -13500,6 +13511,7 @@
               "to": 131
             }
           ],
+          "mouths": 81,
           "phrase": "populations[2].chief_proposals[2].phrase",
           "reason": "populations[2].chief_proposals[2].reason",
           "rung": "populations[2].chief_proposals[2].rung",
@@ -15027,7 +15039,6 @@
           "fodder_rate_home": 28.66,
           "fodder_yield": 102.470001,
           "for_tribe": false,
-          "hands_to_bench": "1 to the Spears order",
           "hold_crew": 68,
           "homeward_all_home_in": 6,
           "homeward_food": 28.629999,
@@ -15172,7 +15183,6 @@
           "fodder_rate_home": 112.059998,
           "fodder_yield": 20.6,
           "for_tribe": true,
-          "hands_to_bench": "1 to the Spears order",
           "hold_crew": 83,
           "homeward_all_home_in": 183,
           "homeward_food": 84.739998,
@@ -15317,7 +15327,6 @@
           "fodder_rate_home": 71.290001,
           "fodder_yield": 96.949997,
           "for_tribe": false,
-          "hands_to_bench": "1 to the Spears order",
           "hold_crew": 38,
           "homeward_all_home_in": 24,
           "homeward_food": 77.099998,

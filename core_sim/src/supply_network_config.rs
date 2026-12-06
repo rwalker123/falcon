@@ -139,6 +139,18 @@ impl SupplyNetworkConfig {
         free_reach.max(self.reach_tiles_in_tribe)
     }
 
+    /// **THE BAND'S LOCAL RANGE - the fence on the sites its chief picks** (`work-party.md`, "Closest
+    /// site first"): the free pooling reach of the band's people ([`Self::pooling_reach`]), widened to
+    /// the tribe's where the band is in one ([`Self::tribe_pooling_reach`]). No lever of its own.
+    pub fn local_range(&self, knows_messengers: bool, in_tribe: bool) -> u32 {
+        let free = self.pooling_reach(knows_messengers);
+        if in_tribe {
+            self.tribe_pooling_reach(free)
+        } else {
+            free
+        }
+    }
+
     /// Messengers only ever reaches further: `reach_tiles <= reach_tiles_with_messengers`, and a
     /// tribe's reach is no less than messengers' (`reach_tiles_with_messengers <=
     /// reach_tiles_in_tribe`).

@@ -186,6 +186,30 @@ efficiency 0.5 gives 0.9. `tribe_orders_carried_out_for_member` is the tribe lea
 `over_reach_efficiency` again when the member band has no leader of its own, the same lossy shape.
 Tax, aid and tribe staffing read `orders_carried_out`.
 
+## The chief warns when the land cannot feed everyone
+
+Advice only: it performs no action. Code: `core_sim/src/land_warning.rs` (the reading),
+`chief_proposals::refresh_proposals` (the clock and the row), `tests/land_warning.rs`.
+
+- **Ceiling** = the sum, over the food sites INSIDE THE CHIEF'S FENCE (`work-party.md`, "Closest site first":
+  the band's local range), of each site's steady take at the best rung the band reaches with the knowledge
+  it HAS: a rung already built counts, a build in progress counts at its finished yield, a known rung nobody
+  has started counts as if built (its beneath rungs counting too, and on a plant the site rule admitting
+  it), and a rung whose lesson is not learned does not count. Plants are priced by `forage::rung_payoff`,
+  herds by their sustained MSY at the rung times the species' provisions rate.
+- **Need** = the food the band eats a turn (`PopulationCohort::last_food_need`).
+- When ceiling < need for `labor_config.band_orders.land_shortfall_warn_turns` (**3**, a playtest dial)
+  turns running (counted by the turn's own pass: `BandProposals::land_shortfall_turns`), the chief
+  publishes "Our land can't feed us all. It feeds about F of our N." with the two suggestions, split the
+  band or move camp. It clears the pass the ceiling covers the need. Where the improved land would cover
+  the need there is NO warning: the chief proposes the build instead.
+- **Dismissal** is `defer_proposal` with the key `chief_proposals::LAND_SHORTFALL_KEY`
+  (`proposal_not_now_turns`). The warning cannot be approved: it is not the band's `current` offer.
+- **Wire**: a row of `PopulationCohortState.chiefProposals` (`BandProposals::advice`, published after the
+  build offer by `ChiefProposalBook::published`) with `trigger = "land_shortfall"`, `buildKey =
+  "land_shortfall"`, `text` the sentence, `phrase` the suggestions, and the two appended
+  `ChiefProposal` fields `feedable` (F) and `mouths` (N), both `0` on a build offer. Save format 85.
+
 ## A tribe is earned: close bands that share a gathering place, one of them chiefed
 
 Design: `docs/plan_labor_at_scale.md` ("Leaders: four levels of orders", level 2). Code:
@@ -387,16 +411,14 @@ budget and trimmed before the band's own builders at equal priority; with a `non
 Every other member drops a declaration it holds on such a tile. The wire's `TribeWorkState` names the
 carrier in `bands` and the builders on the build in `workers`.
 
-**The levy in staffing** (`staffing.rs`; the passes table is `work-party.md`). A member's levy rows
-(`StaffRowInput::levy`) and its scouts are skipped in passes 0 and 1. After every group's pass 1 the **levy
-budget** is `floor(share x factor x hands_left)` - `share` the ceiling's lever (`none` 0), `factor` the share
+**The levy in staffing** (`staffing.rs`; the deal is `work-party.md` -> "Closest site first, each fully funded"). A member's levy
+rows (`StaffRowInput::levy`) and its scouts are dealt AHEAD of the band's own sites, from the levy
+budget `floor(share x factor x pool)` - `share` the ceiling's lever (`none` 0), `factor` the share
 of the tribe leader's orders that reach the member
 (`leadership::tribe_orders_carried_out_for_member`, so a band with no leader of its own gets the
-over-reach efficiency again), `hands_left` the pool after pass 1 - and at least one head while `share > 0`
-and a hand is left. The levy step deals the scouts first, then per Priority group the levy rows' keepers,
-first builder and hold crews, every head counted against the budget; passes 2 and 3 deal levy rows like any
-row but stop when the budget is spent. The builds-last deal (`staff_band_food_first`) spends what the first
-deal left of the budget (`LevyPlan::fixed_budget`). The settle trim takes a levy head (a levy row's or a levy build's builder) before any of the band's own heads (a row's or a build's) at equal priority; the existing tie-breaks apply after that. A band in no tribe is exactly as before (scouts in pass 0, no levy rows).
+over-reach efficiency again), `pool` the staffable pool - and at least one head while `share > 0`
+and a hand is left. The deal funds the scouts first, then the levy rows closest first, every head counted against the
+budget; the band's own sites are dealt from what is left. The settle trim takes a levy head (a levy row's or a levy build's builder) before any of the band's own heads (a row's or a build's) at equal priority; the existing tie-breaks apply after that. A band in no tribe is exactly as before (scouts in pass 0, no levy rows).
 
 **One scouting range, each band its stretch.** Each member's Scout row carries the tribe's range N and a
 `scouting_stretch` (`scouting_stretches`): the union of hex discs of radius `supply_network_config.reach_tiles`

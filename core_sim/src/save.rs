@@ -178,7 +178,9 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 81 | The chief's jobs are dealt in the order they were taken on: `LaborAllocation` gained `commit_order` (the keys of the declared builds and the chief's listed food rows, oldest first); a version-80 blob lacks it |
 /// | 82 | A chief food row is held at the crew it was taken on at, and the builds the chief took on are told from the player's: `LaborAllocation` gained `commit_crews` and `chief_builds`; a version-81 blob lacks them |
 /// | 83 | A new-ground offer may retire the poorest chief food sites: `BandProposals` gained `retires` (the source keys of the rows the offer on screen retires); a version-82 blob lacks it |
-pub const SAVE_FORMAT_VERSION: u32 = 83;
+/// | 84 | The band's hands are dealt closest site first: `LaborAllocation` lost `commit_order`, `commit_crews` and `chief_builds`, `BuildCrew` lost `fed_first` and `tool_crafters_short`, `BandBench` lost `first_call` and `hold_losses`, `BenchOrder` lost `crew_dealt` and `crew_kit_wanted`; a version-83 blob carries them |
+/// | 85 | The chief's land warning: `BandProposals` gained `advice` and `land_shortfall_turns`; a version-84 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 85;
 
 /// gzip level for the payload document.
 ///

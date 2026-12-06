@@ -124,6 +124,21 @@ fn set_target(app: &mut App, band: Entity, kind: &str, target: u32) {
     );
 }
 
+/// The steady crews (`reach_crew`) of every row the chief lists under `kind`, summed.
+fn listed_heads(app: &App, band: Entity, kind: &str) -> u32 {
+    let allocation = app.world.get::<LaborAllocation>(band).unwrap();
+    allocation
+        .assignments
+        .iter()
+        .filter(|row| {
+            source_key(&row.target).is_some_and(|key| {
+                allocation.order_rows.get(&key).map(String::as_str) == Some(kind)
+            })
+        })
+        .map(|row| row.staffing.reach_crew)
+        .sum()
+}
+
 /// `(key, floor, whole basket, crew)` of every row the chief lists under `kind`.
 fn chief_rows(app: &App, band: Entity, kind: &str) -> Vec<(String, f32, bool, u32)> {
     let allocation = app.world.get::<LaborAllocation>(band).unwrap();
@@ -780,12 +795,6 @@ fn a_short_bands_food_keep_up_crew_is_filled_before_a_stone_orders_kitted_refill
         short_rows.is_empty() || free_hands == 0,
         "a band with a partly staffed row has no free hands: {short_rows:?}, {free_hands} free"
     );
-    for (key, _) in &short_rows {
-        assert!(
-            allocation.crossing_row.as_ref() == Some(key) || free_hands == 0,
-            "a short row is the crossing row or the band has no free hands: {key}, {free_hands} free"
-        );
-    }
     let missing: u32 = short_rows.iter().map(|(_, missing)| missing).sum();
     assert_eq!(
         held + missing,
@@ -840,9 +849,25 @@ fn a_chief_lists_only_as_many_sources_as_his_hands_cover_so_the_best_one_gets_a_
         crews.iter().sum::<u32>() <= FEW_HANDS as u32,
         "no more heads than hands: {crews:?}"
     );
+    // **Gear first**: with no baskets on the shelf the bench's gear order is dealt before any steady crew and takes
+    // the hands, so no row is staffed this turn. The premise this test used to state (a bare hand on the best source)
+    // is gone; what the listing still states is the steady crew each listed source is sized to.
+    let listed: Vec<u32> = {
+        let allocation = app.world.get::<LaborAllocation>(band).unwrap();
+        allocation
+            .assignments
+            .iter()
+            .filter(|row| {
+                source_key(&row.target).is_some_and(|key| {
+                    allocation.order_rows.get(&key).map(String::as_str) == Some(FOOD)
+                })
+            })
+            .map(|row| row.staffing.reach_crew)
+            .collect()
+    };
     assert!(
-        crews.iter().any(|crew| *crew > 1),
-        "the best source is staffed with more than one bare hand: {crews:?}"
+        listed.iter().any(|crew| *crew > 1),
+        "the best source is listed at a steady crew of more than one head: {listed:?} (staffed {crews:?})"
     );
     assert!(
         few.iter()
@@ -866,7 +891,9 @@ const BENCH_CLAIM: u32 = 12;
 /// gear is priced per listed source instead, `each_listed_source_pays_the_crafters_of_the_gear_its_harvesters_lack`):
 /// with the bench's crew dealt out of the pool (`crew_dealt`, the staffing's own figure) he lists fewer sources than the same band lists
 /// with no bench, and fewer heads (the source that crosses the budget is still listed, so the sum may
-/// overshoot the hands left by that one source).
+/// overshoot the hands left by that one source). **Heads are the listed steady crews** (`reach_crew`), not the heads
+/// staffed this turn: with gear first the bench's crew is dealt ahead of every steady crew, so a beside-the-bench row can
+/// stand at fewer staffed heads or more depending on the turn, while the crews the listing sizes are what the budget fixes.
 #[test]
 fn the_chiefs_head_budget_leaves_the_hands_a_build_tool_order_claims() {
     const HANDS: f32 = FEW_HANDS * 2.0;
@@ -874,6 +901,7 @@ fn the_chiefs_head_budget_leaves_the_hands_a_build_tool_order_claims() {
     set_target(&mut app, band, FOOD, 1000);
     set_larder_with_hands(&mut app, band, NEED, HANDS);
     let without_bench = chief_rows(&app, band, FOOD);
+    let without_bench_heads = listed_heads(&app, band, FOOD);
     assert!(
         without_bench.len() > 2,
         "**LIVENESS**: the chief lists sources with no bench ({})",
@@ -888,7 +916,10 @@ fn the_chiefs_head_budget_leaves_the_hands_a_build_tool_order_claims() {
     }
     let mut bench = core_sim::BandBench::default();
     let mut order = core_sim::BenchOrder::new("hoes", 1);
-    order.crew_dealt = BENCH_CLAIM;
+    order.crew = core_sim::BenchCrew {
+        at_tool: 0,
+        by_hand: BENCH_CLAIM,
+    };
     bench.orders.push(order);
     app.world.entity_mut(band).insert(bench);
     set_larder_with_hands(&mut app, band, NEED, HANDS);
@@ -903,12 +934,10 @@ fn the_chiefs_head_budget_leaves_the_hands_a_build_tool_order_claims() {
         with_bench.len(),
         without_bench.len()
     );
-    let heads = |rows: &[(String, f32, bool, u32)]| rows.iter().map(|row| row.3).sum::<u32>();
+    let with_bench_heads = listed_heads(&app, band, FOOD);
     assert!(
-        heads(&with_bench) < heads(&without_bench),
-        "the listed crews are smaller beside a bench: {} vs {}",
-        heads(&with_bench),
-        heads(&without_bench)
+        with_bench_heads < without_bench_heads,
+        "the listed crews are smaller beside a bench: {with_bench_heads} vs {without_bench_heads}"
     );
 }
 
@@ -1558,83 +1587,6 @@ fn a_forage_row_on_ground_that_refuses_gathering_is_dealt_no_gatherers() {
 // The chief's food ranking: net per hand after the walk, then what the source gives, then key.
 // ---------------------------------------------------------------------------------------------
 
-/// A patch left almost bare: a thin source.
-const THIN_STOCK_FRACTION: f32 = 0.02;
-
-/// **INSIDE THE APRON A BIGGER PATCH BEATS A NEARER THIN ONE.** Every gathering patch in reach is
-/// left nearly bare except one standing at its full stock, which is not the nearest; the chief's
-/// first share (the ranking's head, `keep_shares` in rank order) goes to it, where "shortest walk"
-/// used to hand the nearer thin patch the head of the list.
-#[test]
-fn inside_the_apron_a_bigger_patch_is_ranked_over_a_nearer_thin_one() {
-    use bevy::prelude::UVec2;
-    let (mut app, band) = world();
-    let camp = {
-        let cohort = app.world.get::<PopulationCohort>(band).unwrap();
-        app.world
-            .get::<core_sim::Tile>(cohort.current_tile)
-            .unwrap()
-            .position
-    };
-    let (width, wrap) = {
-        let registry = app.world.resource::<core_sim::TileRegistry>();
-        (
-            registry.width,
-            app.world
-                .resource::<SimulationConfig>()
-                .map_topology
-                .wrap_horizontal,
-        )
-    };
-    let range = app
-        .world
-        .resource::<LaborConfigHandle>()
-        .get()
-        .band_work_range;
-    let distance =
-        |tile: UVec2| core_sim::grid_utils::hex_distance_wrapped(camp, tile, width, wrap);
-    let mut in_reach: Vec<UVec2> = app
-        .world
-        .resource::<core_sim::ForageRegistry>()
-        .patches
-        .keys()
-        .copied()
-        .filter(|tile| distance(*tile) <= range)
-        .collect();
-    in_reach.sort_by_key(|tile| (distance(*tile), tile.y, tile.x));
-    let nearest = in_reach[0];
-    let big = *in_reach
-        .iter()
-        .find(|tile| distance(**tile) > distance(nearest))
-        .expect("**LIVENESS**: a farther patch is in reach");
-    {
-        let mut forage = app.world.resource_mut::<core_sim::ForageRegistry>();
-        for tile in &in_reach {
-            let patch = forage.patches.get_mut(tile).expect("the patch");
-            patch.biomass = if *tile == big {
-                patch.carrying_capacity
-            } else {
-                patch.carrying_capacity * THIN_STOCK_FRACTION
-            };
-        }
-    }
-    set_target(&mut app, band, FOOD, 1000);
-    set_larder(&mut app, band, NEED);
-    let first = app
-        .world
-        .get::<LaborAllocation>(band)
-        .unwrap()
-        .keep_shares
-        .iter()
-        .find(|(kind, _)| kind == FOOD)
-        .map(|(_, share)| share.tile)
-        .expect("**LIVENESS**: the chief shares the want out");
-    assert_eq!(
-        first, big,
-        "the full patch at {big:?} outranks the nearer thin ones (nearest {nearest:?})"
-    );
-}
-
 /// Hexes past the apron the far patch stands: the walk is priced, never refused.
 const FAR_PAST_THE_APRON: u32 = 2;
 /// Flesh keeps this many turns (`demographics_config.json` -> `keeping.classes`); a walk this long
@@ -1642,6 +1594,24 @@ const FAR_PAST_THE_APRON: u32 = 2;
 const FLESH_SHELF_TURNS: u32 = 4;
 
 type Distance = Box<dyn Fn(bevy::prelude::UVec2) -> u32>;
+
+/// How far the staged band's local range reaches in the tests that put the chief's food past the apron.
+/// The chief only picks sites inside the band's local range (`supply_network_config.reach_tiles`), so a
+/// fixture that wants him walking to far ground gives the band the range to reach it.
+const A_WIDE_LOCAL_RANGE: u32 = 12;
+
+/// Widen the band's local range (all three tiers, which validation keeps ordered) to
+/// [`A_WIDE_LOCAL_RANGE`].
+fn widen_the_local_range(app: &mut App) {
+    let mut handle = app
+        .world
+        .resource_mut::<core_sim::SupplyNetworkConfigHandle>();
+    let mut config = (*handle.0).clone();
+    config.reach_tiles = A_WIDE_LOCAL_RANGE;
+    config.reach_tiles_with_messengers = A_WIDE_LOCAL_RANGE;
+    config.reach_tiles_in_tribe = A_WIDE_LOCAL_RANGE;
+    handle.0 = std::sync::Arc::new(config);
+}
 
 /// The camp's hex distance function over the world's wrap, and the apron.
 fn distance_and_range(app: &App, band: Entity) -> (Distance, u32) {
@@ -1678,6 +1648,7 @@ fn distance_and_range(app: &App, band: Entity) -> (Distance, u32) {
 #[test]
 fn a_band_whose_only_food_is_past_the_apron_gets_a_chief_row_on_it() {
     let (mut app, band) = world();
+    widen_the_local_range(&mut app);
     let (distance, range) = distance_and_range(&app, band);
     app.world
         .resource_mut::<core_sim::HerdRegistry>()
@@ -1758,6 +1729,7 @@ fn a_near_source_is_ranked_over_an_equally_productive_far_one() {
 fn a_flesh_herd_whose_walk_outlasts_the_shelf_life_is_no_candidate() {
     use bevy::prelude::UVec2;
     let (mut app, band) = world();
+    widen_the_local_range(&mut app);
     set_target(&mut app, band, FOOD, 1000);
     set_larder(&mut app, band, NEED);
     let (key, ..) = chief_rows(&app, band, FOOD)
@@ -1916,8 +1888,10 @@ fn a_pit_out_of_reach_is_not_counted() {
     );
 }
 
-/// With larder + pit at the target the chief stops refilling: the published refill falls against the
-/// same band with an empty pit.
+/// With larder + pit at the target the chief stops refilling: the steady crew the order wants falls against the
+/// same band with an empty pit. **The premise this test used to state is gone**: a listed row's steady crew is its whole
+/// share (`reach_crew == hold_crew`), so the published refill part is nothing below the target as well, and what falls at
+/// the target is the steady crew itself (the want is the draw alone, no deficit on top).
 #[test]
 fn with_larder_and_pit_at_the_target_the_chief_stops_refilling() {
     let empty = food_order_with(LARDER_TURNS, 0.0, A_TARGET, false);
@@ -1928,14 +1902,20 @@ fn with_larder_and_pit_at_the_target_the_chief_stops_refilling() {
         false,
     );
     assert!(
-        empty.refill_wanted > 0,
-        "liveness: the band below its target wants a refill crew"
+        empty.hold_wanted > 0,
+        "liveness: the band below its target wants a steady crew"
     );
     assert_eq!(
-        full.refill_wanted, 0,
-        "at the target the refill crew is not wanted"
+        empty.refill_wanted + full.refill_wanted,
+        0,
+        "the steady crew is the whole share: no refill part is published"
     );
-    assert!(full.refill_heads < empty.refill_heads);
+    assert!(
+        full.hold_wanted < empty.hold_wanted,
+        "at the target the want is the draw alone, so the steady crew falls ({} vs {})",
+        full.hold_wanted,
+        empty.hold_wanted
+    );
     assert!(full.hold_wanted > 0, "the keep-up crew still works");
 }
 
@@ -2072,55 +2052,6 @@ fn a_band_with_no_fodder_consumers_lists_no_fodder_rows() {
     );
 }
 
-/// **A FORAGEABLE SITE WITH A BUILD UNDERWAY IS LISTED FIRST AND TAKES ITS FULL HARVEST CREW**, ahead of
-/// the net-per-hand ranking and whatever the want says: its heads are what the proposals wait on.
-#[test]
-fn a_forageable_site_with_a_build_gets_its_full_harvest_crew_before_any_other_site() {
-    let (mut app, band) = world();
-    let tiles = gathering_tiles(&mut app, band, 2);
-    set_target(&mut app, band, FOOD, 1000);
-    set_larder(&mut app, band, NEED);
-    // The build goes on the site the ranking would NOT list first.
-    let build_tile = chief_rows(&app, band, FOOD)
-        .into_iter()
-        .filter_map(|row| {
-            let (x, y) = row.0.strip_prefix("f:")?.split_once(',')?;
-            Some(bevy::prelude::UVec2::new(x.parse().ok()?, y.parse().ok()?))
-        })
-        .next_back()
-        .expect("a chief row");
-    let _ = tiles;
-    app.world
-        .get_mut::<LaborAllocation>(band)
-        .unwrap()
-        .declare_build(
-            core_sim::BuildSource::Patch(build_tile),
-            core_sim::BuildJob::Climb(A_BUILD.parse::<core_sim::RungId>().unwrap()),
-        );
-    set_larder(&mut app, band, NEED);
-    let allocation = app.world.get::<LaborAllocation>(band).unwrap();
-    let wanted = *allocation
-        .keep_build_sites
-        .get(&site_key(build_tile))
-        .expect("the build site's harvest crew is stated");
-    assert!(wanted > 1, "a full crew, not the want's one head: {wanted}");
-    let first_listed = allocation
-        .keep_shares
-        .iter()
-        .find(|(kind, _)| kind == FOOD)
-        .map(|(_, share)| share.tile);
-    assert_eq!(
-        first_listed,
-        Some(build_tile),
-        "build sites are listed first"
-    );
-    assert!(
-        crew_on(&app, band, build_tile) >= wanted,
-        "the site holds its full harvest crew: {} of {wanted}",
-        crew_on(&app, band, build_tile)
-    );
-}
-
 /// **A SITE WHERE NOTHING CAN BE GATHERED GETS BUILDERS AND NO HARVEST ROW** (B2).
 #[test]
 fn a_site_nothing_can_be_gathered_from_has_no_harvest_row() {
@@ -2204,6 +2135,9 @@ fn a_build_sites_harvest_crew_never_draws_the_patch_below_its_floor() {
     }
 }
 
+/// A band of one hand: the build site's row takes it and the build is left short of its builders.
+const ONE_HAND: f32 = 1.0;
+
 /// **THE NEXT BUILD IS PROPOSED ONLY WHEN EVERY BUILD UNDERWAY HAS ITS BUILDERS AND, ON A FORAGEABLE SITE,
 /// ITS FULL HARVEST CREW** (B4): with the site's harvest crew stated and unmet no proposal stands;
 /// once it is met (here by dropping the statement) one does.
@@ -2246,18 +2180,17 @@ fn no_further_build_is_proposed_while_a_build_sites_harvest_crew_is_short() {
             core_sim::BuildSource::Patch(tile),
             core_sim::BuildJob::Climb(A_BUILD.parse::<core_sim::RungId>().unwrap()),
         );
-    set_larder_with_hands(&mut app, band, NEED, 1.0);
+    set_larder_with_hands(&mut app, band, NEED, ONE_HAND);
     core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
     let allocation = app.world.get::<LaborAllocation>(band).unwrap();
-    let wanted = allocation
-        .keep_build_sites
-        .get(&site_key(tile))
-        .copied()
-        .unwrap_or(0);
-    let held = crew_on(&app, band, tile);
+    let short = allocation
+        .build_crews
+        .iter()
+        .any(|(_, crew)| crew.total() < crew.cap);
     assert!(
-        held < wanted,
-        "the site's crew is short: {held} of {wanted}"
+        short,
+        "liveness: the build underway is short of what it can take: {:?}",
+        allocation.build_crews
     );
     assert!(
         app.world
@@ -2413,11 +2346,12 @@ const BASKETS: &str = "baskets";
 /// Baskets on the shelf enough to arm every hand a fixture deals.
 const BASKETS_FOR_EVERY_HAND: u32 = 400;
 
-/// **A BUILD SITE HOLDS ITS FULL HARVEST CREW WHATEVER THE ORDER'S DRAW LEAVES** (`KeepShare::hold` is the
-/// full share on a site with a build, the draw budget caps only the other rows), with the plain patch as
-/// the control: the same patch with no build holds only what the draw leaves it.
+/// **A LISTED ROW'S STEADY CREW IS ITS WHOLE SHARE, BUILD SITE OR NOT** (`KeepShare::hold` is the full share on every
+/// listed row, struck with every head armed): the order's draw no longer splits a plain row's crew into a hold part
+/// and a refill part. This test used to pin the opposite on its control (the draw capped a plain row's hold); that
+/// premise is gone with the steady-crew rule.
 #[test]
-fn a_build_sites_share_is_held_in_full_and_a_plain_rows_is_capped_by_the_draw() {
+fn a_listed_rows_steady_crew_is_its_whole_share_a_build_site_or_not() {
     let (mut app, band) = world();
     set_target(&mut app, band, FOOD, 1000);
     set_larder(&mut app, band, NEED);
@@ -2442,8 +2376,12 @@ fn a_build_sites_share_is_held_in_full_and_a_plain_rows_is_capped_by_the_draw() 
     };
     let plain = share(&app);
     assert!(
-        plain.hold + 1e-3 < plain.take,
-        "**CONTROL**: the draw caps a plain row's hold ({} of {})",
+        plain.take > 0.0,
+        "**LIVENESS**: the plain row is listed with a share"
+    );
+    assert!(
+        (plain.hold - plain.take).abs() < 1e-3,
+        "a plain row holds its whole share ({} of {})",
         plain.hold,
         plain.take
     );
@@ -2503,7 +2441,12 @@ fn roster_with(recipe: &str, claim: u32, baskets: u32) -> Vec<(String, f32, bool
         let mut bench = core_sim::BandBench::default();
         if claim > 0 {
             let mut order = core_sim::BenchOrder::new(recipe, 1);
-            order.crew_dealt = claim;
+            order.crew = core_sim::BenchCrew {
+                at_tool: 0,
+                by_hand: claim,
+            };
+            // An order seats the crafters it claims (one short of its inputs seats nobody and is priced in full).
+            order.crew_cap = claim;
             bench.orders.push(order);
         }
         app.world.entity_mut(band).insert(bench);
@@ -2534,8 +2477,8 @@ fn each_listed_source_pays_the_crafters_of_the_gear_its_harvesters_lack() {
 
 /// **AN ORDER FOR THE ROW GEAR IS NOT NETTED OFF THE POOL A SECOND TIME**: a basket order claiming
 /// crafters beside armed harvesters (nothing to craft) leaves the roster as it is with no order, and
-/// beside bare ones it adds nothing to what the listing already counted (the order's crafters cover the
-/// listing's own bill). The control is a build-tool order (hoes), whose claim shrinks the roster.
+/// beside bare ones it is not charged again (the order's seated crafters cover the
+/// listing's own bill, so the roster is no smaller than with no order). The control is a build-tool order (hoes), whose claim shrinks the roster.
 #[test]
 fn a_row_gear_order_is_priced_by_the_listing_and_a_build_tool_order_is_netted_off_the_pool() {
     let none = roster_with(BASKETS, 0, BASKETS_FOR_EVERY_HAND);
@@ -2554,11 +2497,16 @@ fn a_row_gear_order_is_priced_by_the_listing_and_a_build_tool_order_is_netted_of
     );
     let bare = roster_with(BASKETS, 0, 0);
     let bare_with_order = roster_with(BASKETS, BENCH_CLAIM, 0);
-    assert_eq!(
-        bare_with_order.len(),
-        bare.len(),
-        "an order already making the gear is charged once, by the listing: {} with the order, {} without",
+    assert!(
+        bare_with_order.len() >= bare.len(),
+        "an order already making the gear is not charged a second time: {} with the order, {} without",
         bare_with_order.len(),
         bare.len()
+    );
+    assert!(
+        bare_with_order.len() <= none.len(),
+        "the unarmed harvesters still cost what the armed ones do not: {} with the order, {} armed",
+        bare_with_order.len(),
+        none.len()
     );
 }

@@ -2426,9 +2426,12 @@ fn a_herds_regrowth_staffs_the_hands_that_average_it_not_a_whole_animal_a_turn()
             "the staffing's useful crew and the row's workersNeeded are one function of one room, \
              the useful crew held to what the tile seats"
         );
+        // **The row's floor (0.38) is the player's, below Best**, so its full crew is the one that draws the stock
+        // down to that floor: it moves with the stock above the floor (`needed`), and is never the crew a whole
+        // animal in one turn asks for (the restaff's own reading above, before the herd is drawn on).
         assert!(
-            row.hold <= row.useful && row.hold < WHOLE_ANIMAL_CREW,
-            "the hold crew ({}) is a rate's worth of hands every turn",
+            row.hold == row.useful && row.hold == row.needed.min(tile_room),
+            "the full crew ({}) is the crew that draws the herd down to the player's floor",
             row.hold
         );
         food += row.food;

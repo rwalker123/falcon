@@ -729,7 +729,10 @@ fn spawn_the_herding_band(
     declared: VerbId,
 ) {
     let hunters = 2;
-    let keepers = 12;
+    // **Few enough that the row leaves its tile room for the builders**: the deal funds a tile's
+    // harvest row (keepers included) first and the builders from the room left under
+    // `tile_worker_cap`. The herd's keeping is seated by `seat_the_keeping`, not by these hands.
+    let keepers = 4;
     app.world.spawn((
         PopulationCohort {
             home: tile,

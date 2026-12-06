@@ -78,6 +78,7 @@ mod knowledge_ledger;
 pub mod labor_commands;
 mod labor_config;
 pub mod ladder_ids;
+pub mod land_warning;
 mod leader_names;
 mod leadership;
 mod leadership_config;
@@ -1822,6 +1823,9 @@ pub fn build_headless_app() -> App {
                 // **Hands a build or a retired bench order freed this turn are dealt before the
                 // frame is cut.** Every crew-freeing step is in an earlier stage.
                 systems::restaff_freed_hands.run_if(population_stage_enabled()),
+                // **The offers are gated again on the staffing that restaff leaves**, so an offer on the
+                // frame is one the deal holds in full.
+                chief_proposals::regate_chief_proposals.run_if(population_stage_enabled()),
                 // **The tribe's carrier heads are read after the last restaff that can touch a levy
                 // row**, so `tribeWorks[].workers` is the heads the frame's levy rows hold.
                 tribe_levy::refresh_all_levy_workers.run_if(population_stage_enabled()),

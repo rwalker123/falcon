@@ -10,8 +10,7 @@ use bevy::prelude::{App, Entity};
 use core_sim::chief_proposals::ChiefProposalBook;
 use core_sim::scenario::{build_scenario_world, parse_scenario, ScenarioContext};
 use core_sim::{
-    build_test_app, run_turn, BandId, BuildJob, BuildSource, EquipmentConfigHandle, FactionId,
-    LaborAllocation,
+    build_test_app, run_turn, BandId, EquipmentConfigHandle, FactionId, LaborAllocation,
 };
 
 const SCENARIO: &str = include_str!("../scenarios/settlement_town_playtest.json");
@@ -52,11 +51,7 @@ fn wild_town() -> App {
         if let Some(mut allocation) = app.world.get_mut::<LaborAllocation>(entity) {
             allocation.builds.clear();
             allocation.build_crews.clear();
-            allocation.chief_builds.clear();
             allocation.keep_build_sites.clear();
-            allocation
-                .commit_order
-                .retain(|key| !key.starts_with("build:"));
         }
         core_sim::yield_seed::restaff_and_reseed(&mut app.world, entity);
     }
@@ -85,32 +80,8 @@ fn player_bands(app: &mut App) -> Vec<(BandId, Entity)> {
     bands
 }
 
-fn approve(app: &mut App, band: BandId, entity: Entity) -> bool {
-    let Ok(approval) = core_sim::chief_proposals::prepare_approval(&mut app.world, PLAYER, band)
-    else {
-        return false;
-    };
-    let declared = approval.source_build().is_some();
-    if let Some((target, dest)) = approval.source_build() {
-        let (target, dest) = (target.clone(), dest);
-        if core_sim::labor_commands::queue_build_on_working_bands(
-            &mut app.world,
-            PLAYER,
-            &target,
-            BuildJob::Climb(dest),
-        ) == 0
-        {
-            return false;
-        }
-    }
-    if core_sim::chief_proposals::commit_approval(&mut app.world, PLAYER, band, &approval, declared)
-        .is_err()
-    {
-        return false;
-    }
-    core_sim::yield_seed::restaff_and_reseed(&mut app.world, entity);
-    core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
-    true
+fn approve(app: &mut App, band: BandId) -> bool {
+    core_sim::chief_proposals::approve_proposal(&mut app.world, PLAYER, band).is_ok()
 }
 
 /// The retirement set and the offer's key standing for `band`.
@@ -121,85 +92,151 @@ fn standing(app: &App, band: BandId) -> Option<(String, Vec<String>)> {
     Some((key, retires))
 }
 
-/// A band whose pool is spent on poor committed rows is offered the planting, approving it retires exactly the set the
-/// offer carried (whole rows), and the field is fully crewed on the next staffing.
-#[test]
-fn a_spent_pool_of_poor_rows_is_offered_the_planting_and_the_field_is_crewed() {
+/// The most hands past a spent pool the search for an offer goes.
+const MOST_HANDS_PAST_THE_POOL: u32 = 40;
+/// The hands the band is first given, to read what its committed rows' steady crews and bench take.
+const HANDS_TO_READ_THE_POOL: f32 = 80.0;
+/// Turns the town is run before the offer is read, for the bands' pooled stores to settle.
+const TURNS_FOR_THE_STORES_TO_SETTLE: u32 = 3;
+/// Turns after the approval a build must still hold its full builder crew.
+const TURNS_A_BUILD_STAYS_CREWED: u32 = 3;
+
+fn set_working(app: &mut App, entity: Entity, hands: f32) {
+    let mut cohort = app
+        .world
+        .get_mut::<core_sim::PopulationCohort>(entity)
+        .unwrap();
+    cohort.working = core_sim::scalar_from_f32(hands);
+}
+
+/// The hands a band's committed rows and bench take at their steady crews: its pool when spent.
+fn spent_pool(app: &mut App, entity: Entity) -> u32 {
+    set_working(app, entity, HANDS_TO_READ_THE_POOL);
+    core_sim::yield_seed::restaff_and_reseed(&mut app.world, entity);
+    let allocation = app.world.get::<LaborAllocation>(entity).unwrap();
+    let bench = app.world.get::<core_sim::BandBench>(entity);
+    allocation
+        .assignments
+        .iter()
+        .map(|row| row.staffing.total())
+        .sum::<u32>()
+        + bench.map_or(0, core_sim::BandBench::crew_total)
+}
+
+/// The wild town run until its bands' pooled stores and yields settle, with `band` holding its spent pool plus
+/// `extra` hands and the chief's offer standing. Also returns the spent pool.
+///
+/// **The town is settled first because a band's stores move between bands every turn** (supply pooling) and its
+/// rows' yields are rewritten by the turn: an offer read on a freshly restaged band is dealt against stores and
+/// yields the first turn then changes, which no offer gate can foresee.
+fn spent_town(band: BandId, extra: u32) -> (App, Entity, u32) {
     let mut app = wild_town();
-    let mut retiring_offers = 0;
-    let mut crewed_checks = 0;
-    for _ in 0..TURNS {
-        let mut crewed_next: Vec<(BandId, Entity, String, Vec<String>)> = Vec::new();
-        for (band, entity) in player_bands(&mut app) {
-            state_row_yields(&mut app, entity, POOR_ROW_YIELD);
-            core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
-            for _ in 0..30 {
-                let offer = standing(&app, band);
-                let before = app.world.get::<LaborAllocation>(entity).cloned().unwrap();
-                if !approve(&mut app, band, entity) {
-                    break;
-                }
-                let Some((key, retires)) = offer else {
-                    continue;
-                };
-                if retires.is_empty() {
-                    continue;
-                }
-                retiring_offers += 1;
-                assert!(key.starts_with(PLANT_KEY), "only new ground retires: {key}");
-                let after = app.world.get::<LaborAllocation>(entity).unwrap();
-                let tile = key.trim_start_matches(PLANT_KEY);
-                let build_rank = after
-                    .builds
-                    .iter()
-                    .find_map(|declared| match &declared.source {
-                        BuildSource::Patch(at) if format!("{},{}", at.x, at.y) == tile => after
-                            .commit_rank_of(&core_sim::staffing::commit_key_of_build(
-                                &declared.source,
-                            )),
-                        _ => None,
-                    })
-                    .expect("the approved planting is a declared, committed build");
-                for retired in &retires {
-                    assert!(
-                        before.commit_order.contains(retired),
-                        "{retired} was a committed job"
-                    );
-                    // The chief's listing may take the source up again, but as a job newer than the build.
-                    assert!(
-                        after
-                            .commit_rank_of(retired)
-                            .is_none_or(|rank| rank > build_rank),
-                        "{retired} keeps no place ahead of the build it was retired for"
-                    );
-                }
-                crewed_next.push((band, entity, tile.to_string(), retires));
-            }
-        }
+    for _ in 0..TURNS_FOR_THE_STORES_TO_SETTLE {
         run_turn(&mut app);
-        for (_, entity, tile, retires) in crewed_next {
+    }
+    let entity = player_bands(&mut app)
+        .into_iter()
+        .find(|(id, _)| *id == band)
+        .expect("the band")
+        .1;
+    let pool = spent_pool(&mut app, entity);
+    // **Every band is given the same hands**: the supply network equalizes stores per hand, so one band restated
+    // alone would ship its wood and stone out to its neighbours on the first turn, and the stores a build's
+    // refill crews are sized on would not be the ones the offer was dealt against.
+    for (_, other) in player_bands(&mut app) {
+        set_working(&mut app, other, (pool + extra) as f32);
+    }
+    core_sim::yield_seed::restaff_and_reseed(&mut app.world, entity);
+    core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
+    (app, entity, pool)
+}
+
+/// **A PLANTING IS OFFERED ONLY WHEN THE HANDS TO CREW IT ARE THERE, AND THEN IT IS CREWED IN FULL AND STAYS CREWED.**
+/// A band whose hands are exactly its committed rows' and bench's steady crews is offered nothing (the deal funds
+/// builds after them); with the fewest hands past that pool that let the deal hold the build in full the offer is
+/// made, approving it through the shipped path crews the build in full, and it stays crewed for the turns after.
+#[test]
+fn a_spent_pool_is_offered_a_planting_only_with_the_hands_to_crew_it_and_it_stays_crewed() {
+    let mut app = wild_town();
+    let bands = player_bands(&mut app);
+    let mut offered_bands = 0;
+    for (band, _) in bands {
+        let fewest = (0..=MOST_HANDS_PAST_THE_POOL)
+            .find(|extra| standing(&spent_town(band, *extra).0, band).is_some());
+        let Some(extra) = fewest else {
+            continue;
+        };
+        offered_bands += 1;
+        assert!(
+            extra > 0,
+            "{band:?}: a pool spent on its rows' steady crews has no hands for a build"
+        );
+        assert!(
+            standing(&spent_town(band, extra - 1).0, band).is_none(),
+            "{band:?}: one hand short of the build's cap is refused"
+        );
+        let (mut app, entity, _) = spent_town(band, extra);
+        assert!(approve(&mut app, band), "{band:?}: the offer is approved");
+        for turn in 0..=TURNS_A_BUILD_STAYS_CREWED {
             let allocation = app.world.get::<LaborAllocation>(entity).unwrap();
-            let crew = allocation.build_crews.iter().find(|(source, _)| {
-                matches!(source, BuildSource::Patch(at) if format!("{},{}", at.x, at.y) == tile)
-            });
-            let Some((_, crew)) = crew else { continue };
-            crewed_checks += 1;
             assert!(
-                crew.total() >= crew.cap && crew.cap > 0,
-                "the field at {tile} is fully crewed after retiring {retires:?}: {} of {}",
-                crew.total(),
-                crew.cap
+                !allocation.build_crews.is_empty(),
+                "{band:?}: the approved build is crewed {turn} turns after the approval"
             );
+            for (source, crew) in &allocation.build_crews {
+                assert!(
+                    crew.cap > 0 && crew.total() >= crew.cap,
+                    "{band:?}: {source:?} holds its full crew {turn} turns after the approval: {} of {}",
+                    crew.total(),
+                    crew.cap
+                );
+            }
+            run_turn(&mut app);
         }
     }
     assert!(
-        retiring_offers > 0,
-        "the town's spent pools were offered a planting that retired rows"
+        offered_bands > 0,
+        "liveness: at least one band is offered a planting once it has the hands"
     );
-    assert!(
-        crewed_checks > 0,
-        "a retiring offer's field was declared and crewed"
-    );
+}
+
+/// **THE CREW THE OFFER'S GATE PROMISED IS THE CREW THE NEXT REAL TURN DEALS**: for each band at the fewest hands that
+/// get an offer, the build's builders on the approval turn (the crew the gate held in full) equal the builders the
+/// next real labor pass deals, source for source.
+#[test]
+fn the_crew_the_gate_promised_is_the_crew_the_next_real_turn_deals() {
+    let mut app = wild_town();
+    let mut compared = 0;
+    for (band, _) in player_bands(&mut app) {
+        let Some(extra) = (0..=MOST_HANDS_PAST_THE_POOL)
+            .find(|extra| standing(&spent_town(band, *extra).0, band).is_some())
+        else {
+            continue;
+        };
+        let (mut app, entity, _) = spent_town(band, extra);
+        assert!(approve(&mut app, band), "{band:?}: the offer is approved");
+        let crews = |app: &App| -> Vec<(String, u32, u32)> {
+            let allocation = app.world.get::<LaborAllocation>(entity).unwrap();
+            allocation
+                .build_crews
+                .iter()
+                .map(|(source, crew)| (format!("{source:?}"), crew.total(), crew.cap))
+                .collect()
+        };
+        let promised = crews(&app);
+        assert!(
+            !promised.is_empty(),
+            "{band:?}: the approval declared a crewed build"
+        );
+        run_turn(&mut app);
+        assert_eq!(
+            crews(&app),
+            promised,
+            "{band:?}: the next real turn deals the crew the gate promised"
+        );
+        compared += 1;
+    }
+    assert!(compared > 0, "liveness: a band was offered and compared");
 }
 
 /// With every committed row yielding more than the field, no row is retired and a spent pool gets no planting offer.
@@ -236,7 +273,7 @@ fn only_a_new_ground_offer_ever_retires_a_row() {
                     "{key} retires {retires:?} but is not new ground"
                 );
             }
-            approve(&mut app, band, entity);
+            approve(&mut app, band);
         }
         run_turn(&mut app);
     }

@@ -45,7 +45,6 @@ pub fn levy_plan(
     Some(LevyPlan {
         share: tribe.levy.share(config),
         factor: tribe_orders_carried_out_for_member(config, &reach, member_has_own_leader),
-        fixed_budget: None,
         road_tiles: tribe_road_tiles(tribe, ladder),
     })
 }
