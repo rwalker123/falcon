@@ -534,6 +534,14 @@ are *draw down to survive*'s case, which now also considers a forage row the sim
 while the band has idle hands (`workers == 0 && idle_workers > 0`), pricing it at the idle crew, and
 lowers its floor. The no-op "N idle hands -> forage X" order used to win arbitration every turn
 (score about 0.7 against about 0.08) and starved the drawdown on bench seed 3.
+**The sim funds a listed row to its steady crew and no further, so a hand the free-hand deal puts on a row the band
+holds stays idle.** *Negative income* therefore lists, beside the deal's sites, the next-closest workable patch in reach
+it does not hold (`Food::next_closest_unlisted`: closest first, ties to the better rate, then the tile), each priced at
+its sustained crew and through `improves`, while the idle hands net of those dealt onto sites it does not hold are above
+nothing, until they are spoken for or no site is left.
+**The new sites are looked for inside the band's local range** (`moveFerryReachTiles`, the base `reach_tiles`; never under `work_range`), not inside the apron: `cluster_sites_within`. A tribe's or messengers' wider fence is not on the wire, so the seat reads the base.
+
+**A band with no chief orders its own kit** (`food:gear:<band>`, `specialists/food/gear.rs`; a standing proposal, scored like the storage build): only a chief queues gear, so for a band with `leaderKind == 0` the seat sends one `bench_enqueue <recipe> <count>` per item its forage and hunt rows lack. The lack is the rows' published `kitToe` `required - filled`, summed per item and rounded up - the items `auto_craft::ensure_gear_order` queues (the sim then seats `count x crafters_per_item` crafters). The recipe is the sim's own pick (the first recipe in key order making the item whose `requires_knowledge` crafts the people knows; `recipes.json` is a file include). No order is placed while one for the item is open (`made < count`).
 
 **No kit, no hunt.** `equipment.json`: *"A SPAWNING BAND OWNS NO EQUIPMENT AT ALL … HUNTING YIELDS
 NOTHING AT ANY CREW SIZE until a spear is crafted"*; a seat that sends no loadout plays bare-handed

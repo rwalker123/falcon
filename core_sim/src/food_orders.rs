@@ -903,8 +903,12 @@ pub fn manage_food_orders(
         .filter(|row| row.for_tribe.is_none() && !matches!(row.target, LaborTarget::Scout))
         .map(|row| row.staffing.keepers)
         .sum();
-    // The listing's budget, less the builds (the jobs older than any row listed now).
-    let mut hands_left = deal_budget(pool, scout_heads, keeper_heads, inputs.build_heads);
+    // **The listing's budget, builds NOT taken off it**: "for sites you are already harvesting, the next priority is
+    // builds" - a site the band already works keeps its steady crew before any build gets a hand, so the builders
+    // come off what the worked rows leave (`build_reserve`, held back from the NEW sites only), exactly the order the
+    // deal deals them in.
+    let mut hands_left = deal_budget(pool, scout_heads, keeper_heads, 0);
+    let build_reserve = inputs.build_heads;
     let mut gear_bill = GearBill::new(inputs.gear);
 
     for (kind, priority) in orders {
@@ -1029,6 +1033,27 @@ pub fn manage_food_orders(
             .sum();
         hands_left = hands_left.saturating_sub(kept_heads);
         let mut unlisted_heads: u32 = 0;
+        // The steady crews of the worked rows still to be listed: a new site never takes the hands they need.
+        let is_worked = |key: &String| {
+            allocation.assignments.iter().any(|row| {
+                source_key(&row.target).is_some_and(|held| &held == key)
+                    && (row.staffing.total() > 0 || row.party.is_some())
+            })
+        };
+        let heads_of = |candidate: &Candidate| {
+            let party_hands = allocation
+                .assignments
+                .iter()
+                .find(|row| source_key(&row.target).is_some_and(|held| held == candidate.key))
+                .and_then(|row| row.party.as_ref())
+                .map_or(0, |party| party.workers);
+            candidate.hold_crew.max(party_hands)
+        };
+        let mut worked_pending: u32 = ranked
+            .iter()
+            .filter(|candidate| is_worked(&candidate.key))
+            .map(|candidate| heads_of(candidate))
+            .sum();
         allocation.keep_reach.insert(
             kind.to_string(),
             crate::components::KeepReach {
@@ -1079,7 +1104,19 @@ pub fn manage_food_orders(
                     .keep_build_sites
                     .insert(candidate.key.clone(), heads);
             }
-            if hands_left == 0 {
+            let worked = is_worked(&candidate.key);
+            if worked {
+                worked_pending = worked_pending.saturating_sub(heads);
+            }
+            // A new site gets only what the worked rows and the builds leave; a worked row, the whole budget.
+            let available = if worked {
+                hands_left
+            } else {
+                hands_left
+                    .saturating_sub(worked_pending)
+                    .saturating_sub(build_reserve)
+            };
+            if available == 0 {
                 unlisted_heads += heads;
                 continue;
             }

@@ -15203,6 +15203,9 @@ mod tests {
                 ..Default::default()
             });
         }
+        if spare_for_builds.is_none() {
+            stock_the_spear_inputs(&mut app, entity);
+        }
         {
             let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
             cohort.last_food_need = cohort.size as f32 * LOW_YIELD_MEAL;
@@ -15392,26 +15395,38 @@ mod tests {
 
     /// Put wood in the band's store, so a build that eats it is not stalled on materials.
     fn stock_wood(app: &mut bevy::prelude::App, entity: Entity) {
-        const WOOD_ON_HAND: u32 = 1000;
+        stock_material(app, entity, "wood");
+    }
+
+    /// The scenes' bench order is a spear order: stock what a spear is made of, so the gate prices the order at the
+    /// crew the store can work (the gate reads the inputs the store holds, exactly as the labor pass does).
+    fn stock_the_spear_inputs(app: &mut bevy::prelude::App, entity: Entity) {
+        for material in ["bone", "fibre", "hide"] {
+            stock_material(app, entity, material);
+        }
+    }
+
+    fn stock_material(app: &mut bevy::prelude::App, entity: Entity, material: &str) {
+        const UNITS_ON_HAND: u32 = 1000;
         let materials = app
             .world
             .resource::<core_sim::MaterialsConfigHandle>()
             .get();
         let readings: std::collections::BTreeMap<String, f32> = materials
-            .material("wood")
-            .expect("the roster carries wood")
+            .material(material)
+            .expect("the roster carries the material")
             .characteristics
             .iter()
             .map(|axis| (axis.clone(), core_sim::OPENING_MATERIAL_READING))
             .collect();
         let key = materials
-            .band_key("wood", &readings)
-            .expect("wood has a band key");
+            .band_key(material, &readings)
+            .expect("the material has a band key");
         app.world
             .get_mut::<PopulationCohort>(entity)
             .expect("cohort")
             .stores
-            .deposit_material("wood", key, Scalar::from_u32(WOOD_ON_HAND), &readings);
+            .deposit_material(material, key, Scalar::from_u32(UNITS_ON_HAND), &readings);
     }
 
     /// The drying rack's declaration, taken from the idle fixture after an approval.

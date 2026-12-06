@@ -11,19 +11,18 @@
 //! 1. **The band's own sites**, ordered by the player's priority group (High to Low), then by tier
 //!    ([`tier_of`]), then by hex distance from camp (nearest first), then by row index. Each site is
 //!    funded ([`fund_site`]) with every hand it can use before the next gets one, so when the hands
-//!    run out the farther sites get nothing. The tiers, in the order they are dealt:
-//!    - **the bench** (camp, distance 0): each workable order's crafters up to its crew cap, kitted
-//!      then bare - including the gear orders that arm the steady crews below, sized to the kit
-//!      those crews lack (`committed_gear_lacks`: each row's [`steady_heads`] struck with every head
-//!      armed, less what the shelf holds), so missing kit is made before anyone works bare;
-//!    - **steady crews on the sites the band works**: the keepers, then kitted heads while the
-//!      shelf arms one, then bare heads where a bare hand takes something, up to [`steady_heads`] -
-//!      the hold crew struck as if every head held the kit, under the player's Max and the tile's
-//!      room. A row the player set below Best is funded to the crew that draws the stock down to
-//!      that floor ([`drawdown_heads`]) instead. No site takes extra hands to draw its stock down;
-//!    - **builds**, each to its builder cap;
-//!    - **new food sites**: a food row the chief lists that had no crew and no party last turn and
-//!      holds no build. While the band is short of food this tier is dealt before the builds.
+//!    run out the farther sites get nothing. **A food site (a forage or hunt row) is dealt WHOLE: the
+//!    crafters of the kit its steady crew lacks ([`deal_gear_slices`], from the bench orders making that
+//!    kit), then its steady crew** - the keepers, then kitted heads while the shelf arms one, then bare
+//!    heads where a bare hand takes something, up to [`steady_heads`] (the hold crew struck as if every
+//!    head held the kit, under the player's Max and the tile's room; a row the player set below Best is
+//!    funded to [`drawdown_heads`] instead). The tiers, in the order they are dealt:
+//!    - **not short of food**: the worked sites (food sites with their kit, stores, improvements and the
+//!      bench orders kitting no food site, at camp), then **builds**, each to its builder cap, then the
+//!      **new food sites** (a food row the chief lists that had no crew and no party last turn and holds
+//!      no build);
+//!    - **short of food**: the worked food sites, then the new food sites, then everything else (stores,
+//!      non-food bench orders), then the builds;
 //!
 //! Whatever is left is idle. The Max caps every site: nothing puts a row's total above it. A crew is
 //! sized `ceil(keep_hands + gather hands)`, rounded ONCE: the keeper keeps first and gathers with
@@ -172,6 +171,17 @@ pub struct StaffRowInput<'a> {
     /// build): the deal's last tier, dealt after the steady crews and the builds (before the builds while the
     /// band is short of food).
     pub new_site: bool,
+    /// **A FOOD SITE** - a forage or hunt row: its slot in the deal carries the crafters of the kit its steady crew
+    /// lacks ([`deal_gear_slices`]), then its steady crew.
+    pub food_site: bool,
+    /// **EVERY ITEM OF THE ROW'S KIT, live or not**, each with the people one unit arms: what the row's steady crew
+    /// would want armed, which the lack of is the gear its slot's crafters make. Empty on a bench order and a build.
+    pub kit_wants: Vec<(Arc<str>, u32)>,
+    /// **WHAT A BENCH ORDER MAKES** (equipment item ids): the items whose lack at a food site the order's crafters
+    /// are dealt for, in that site's slot. Empty on every row that is not a bench order.
+    pub gear_makes: Vec<Arc<str>>,
+    /// A bench order's `crafters_per_item`: the crafters one missing unit of its item takes.
+    pub crafters_per_item: u32,
     /// **THE PLAYER SET THIS ROW'S FLOOR BELOW BEST** (Deplete, Eradicate, a lower floor): its full crew is the
     /// one that draws the stock down to that floor ([`drawdown_heads`]), not the steady crew. Never set on a chief's
     /// row, which is never worked below Best.
@@ -415,32 +425,52 @@ fn steady_heads(row: &StaffRowInput<'_>) -> u32 {
 }
 
 /// Tiers of the hand-out within a priority group (see [`deal_closest_first`]); the order of the numbers is
-/// the order of the deal.
-const TIER_BENCH: u8 = 0;
-const TIER_STEADY: u8 = 1;
-/// A band short of food deals its new food sites before the builds.
-const TIER_NEW_FOOD_FIRST: u8 = 2;
-const TIER_BUILD: u8 = 2;
-const TIER_BUILD_AFTER_NEW: u8 = 3;
-const TIER_NEW_FOOD: u8 = 3;
+/// the order of the deal. A band that is not short of food deals its worked sites (a food site carrying its kit's
+/// crafters, the stores, the bench orders that kit no food site), then its builds, then its new food sites.
+const TIER_STEADY: u8 = 0;
+const TIER_BUILD: u8 = 1;
+const TIER_NEW_FOOD: u8 = 2;
+/// A band short of food deals its food sites whole - the worked ones, then the new ones - before anything else.
+const TIER_SHORT_WORKED_FOOD: u8 = 0;
+const TIER_SHORT_NEW_FOOD: u8 = 1;
+/// ... then the stores and the bench orders that kit no food site, then the builds.
+const TIER_SHORT_OTHER: u8 = 2;
+const TIER_SHORT_BUILD: u8 = 3;
 
-/// **THE TIER OF A SITE** within its priority group: the bench, the steady crews on the sites the band works,
-/// the builds, then the new food sites - the last two swapped while the band is short of food.
+/// **THE TIER OF A SITE** within its priority group (see the constants above).
 fn tier_of(row: &StaffRowInput<'_>, food_short: bool) -> u8 {
-    if row.is_bench {
-        TIER_BENCH
+    if food_short {
+        if is_a_build(row) {
+            TIER_SHORT_BUILD
+        } else if row.new_site {
+            TIER_SHORT_NEW_FOOD
+        } else if row.food_site && !row.is_bench {
+            TIER_SHORT_WORKED_FOOD
+        } else {
+            TIER_SHORT_OTHER
+        }
     } else if is_a_build(row) {
-        if food_short {
-            TIER_BUILD_AFTER_NEW
-        } else {
-            TIER_BUILD
-        }
+        TIER_BUILD
     } else if row.new_site {
-        if food_short {
-            TIER_NEW_FOOD_FIRST
-        } else {
-            TIER_NEW_FOOD
-        }
+        TIER_NEW_FOOD
+    } else {
+        TIER_STEADY
+    }
+}
+
+/// The builds' tier for a band that is, or is not, short of food.
+fn build_tier_of(food_short: bool) -> u8 {
+    if food_short {
+        TIER_SHORT_BUILD
+    } else {
+        TIER_BUILD
+    }
+}
+
+/// The tier of a bench order's own remainder (what is left of its crew after the food sites' slots took theirs).
+fn bench_tier_of(food_short: bool) -> u8 {
+    if food_short {
+        TIER_SHORT_OTHER
     } else {
         TIER_STEADY
     }
@@ -644,6 +674,10 @@ const NO_STRETCH: f32 = 0.0;
 fn scout_arming_input(plan: &ScoutPlan) -> StaffRowInput<'static> {
     StaffRowInput {
         new_site: false,
+        food_site: false,
+        kit_wants: Vec::new(),
+        gear_makes: Vec::new(),
+        crafters_per_item: NOBODY,
         draws_down: false,
         priority: SourcePriority::default(),
         max: None,
@@ -717,6 +751,8 @@ fn deal_closest_first(
             std::cmp::Reverse(rows[i].priority),
             tier_of(&rows[i], food_short),
             rows[i].distance,
+            // At camp a bench order's remainder is dealt before the sites standing on the camp hex.
+            !rows[i].is_bench,
             i,
         )
     });
@@ -763,7 +799,20 @@ fn deal_closest_first(
         }
     }
     // ## The list: the band's own sites, closest first, each in full.
+    // The crafters of each bench order the food sites' kit lacks are reserved for those sites' slots; the rest of an
+    // order's crew (it kits no food site) is a site of its own at camp.
+    let mut reserved = reserve_site_gear(rows, &order, &ledger.out, shelf);
     for &i in order.iter().filter(|&&i| !rows[i].levy) {
+        let row = &rows[i];
+        if row.is_bench {
+            let own = ledger.cap_left[i].saturating_sub(reserved[i]);
+            fund_crafting_heads(rows, &mut ledger, shelf, i, own);
+            continue;
+        }
+        // A food site is dealt WHOLE: the crafters of the kit its steady crew lacks, then the steady crew.
+        if row.food_site && !is_a_build(row) {
+            deal_gear_slices(rows, &mut ledger, shelf, &mut reserved, i);
+        }
         fund_site(rows, &mut ledger, shelf, i);
     }
     Dealt {
@@ -783,10 +832,7 @@ fn fund_site(
 ) {
     let row = &rows[i];
     if row.is_bench || is_a_build(row) {
-        // Kitted heads while the shelf arms one, then bare: a bare-handed builder always
-        // contributes, a bare crafter only where the material has a hand-working rate.
-        while deal_armed_head(rows, ledger, shelf, i) {}
-        while ledger.deal_head(i, row.is_build || row.bare_can_work, HeadKind::Bare) {}
+        fund_crafting_heads(rows, ledger, shelf, i, u32::MAX);
         return;
     }
     // The keepers are part of the site's crew: the whole keepers, then the head that carries the
@@ -831,6 +877,124 @@ fn fund_site(
         while ledger.out[i].kitted + ledger.out[i].bare < useful
             && ledger.deal_head(i, true, HeadKind::Bare)
         {}
+    }
+}
+
+/// **SEAT UP TO `limit` HEADS ON A BENCH ORDER OR A BUILD**: kitted heads while the shelf arms one, then bare - a
+/// bare-handed builder always contributes, a bare crafter only where the material has a hand-working rate. Returns the
+/// heads seated.
+fn fund_crafting_heads(
+    rows: &[StaffRowInput<'_>],
+    ledger: &mut Ledger,
+    shelf: &mut BTreeMap<Arc<str>, u32>,
+    i: usize,
+    limit: u32,
+) -> u32 {
+    let row = &rows[i];
+    let mut seated = NOBODY;
+    while seated < limit && deal_armed_head(rows, ledger, shelf, i) {
+        seated += 1;
+    }
+    while seated < limit && ledger.deal_head(i, row.is_build || row.bare_can_work, HeadKind::Bare) {
+        seated += 1;
+    }
+    seated
+}
+
+/// **WHAT A FOOD SITE'S KIT LACKS**, per item, for the units its steady crew wants armed (`hold_crew`) less what the
+/// shelf holds: `(item, missing units)` in kit order.
+fn kit_lack(
+    row: &StaffRowInput<'_>,
+    hold_crew: u32,
+    shelf: &BTreeMap<Arc<str>, u32>,
+) -> Vec<(Arc<str>, u32)> {
+    row.kit_wants
+        .iter()
+        .map(|(item, people)| {
+            let held = shelf.get(item).copied().unwrap_or(NOBODY);
+            (
+                Arc::clone(item),
+                units_for(hold_crew, *people).saturating_sub(held),
+            )
+        })
+        .collect()
+}
+
+/// **THE CRAFTERS EACH BENCH ORDER OWES THE FOOD SITES' SLOTS**: walking the food sites in the deal's order with a copy
+/// of the shelf (each site arming what it can, as the deal will), what each site's kit lacks is the crafters of the
+/// order making that item - `crafters_per_item` a unit, up to the order's crew cap. What the sites do not lack leaves
+/// the order's crew to be a bench site of its own.
+fn reserve_site_gear(
+    rows: &[StaffRowInput<'_>],
+    order: &[usize],
+    out: &[RowStaffing],
+    shelf: &BTreeMap<Arc<str>, u32>,
+) -> Vec<u32> {
+    let mut reserved = vec![NOBODY; rows.len()];
+    let mut left = shelf.clone();
+    for &site in order.iter().filter(|&&i| {
+        rows[i].food_site && !rows[i].is_bench && !is_a_build(&rows[i]) && !rows[i].levy
+    }) {
+        for (item, missing) in kit_lack(&rows[site], out[site].hold_crew, &left) {
+            let held = left.get(&item).copied().unwrap_or(NOBODY);
+            let wanted = units_for(out[site].hold_crew, people_per_unit(&rows[site], &item));
+            left.insert(Arc::clone(&item), held - wanted.min(held));
+            let mut missing = missing;
+            for bench in (0..rows.len()).filter(|&b| {
+                rows[b].is_bench && !rows[b].levy && rows[b].gear_makes.contains(&item)
+            }) {
+                if missing == NOBODY {
+                    break;
+                }
+                let room = cap_of(&rows[bench]).saturating_sub(reserved[bench]);
+                let crafters = missing
+                    .saturating_mul(rows[bench].crafters_per_item)
+                    .min(room);
+                reserved[bench] += crafters;
+                missing =
+                    missing.saturating_sub(units_for(crafters, rows[bench].crafters_per_item));
+            }
+        }
+    }
+    reserved
+}
+
+/// The people one unit of `item` arms in `row`'s kit.
+fn people_per_unit(row: &StaffRowInput<'_>, item: &Arc<str>) -> u32 {
+    row.kit_wants
+        .iter()
+        .find(|(want, _)| want == item)
+        .map_or(AT_LEAST_ONE_HAND, |(_, people)| *people)
+}
+
+/// **THE KIT CRAFTERS OF A FOOD SITE'S SLOT**: for each item of the site's kit its steady crew would want armed and the
+/// shelf (as the sites before it left it) cannot, the crafters of the bench orders making that item -
+/// `crafters_per_item` for each missing unit, up to what [`reserve_site_gear`] set aside on each order - are dealt before
+/// the site's own crew, so they come off the hands the site's bare gatherers would have been.
+fn deal_gear_slices(
+    rows: &[StaffRowInput<'_>],
+    ledger: &mut Ledger,
+    shelf: &mut BTreeMap<Arc<str>, u32>,
+    reserved: &mut [u32],
+    site: usize,
+) {
+    let crew = ledger.out[site].hold_crew;
+    for (item, mut missing) in kit_lack(&rows[site], crew, shelf) {
+        for order in 0..rows.len() {
+            if missing == NOBODY {
+                break;
+            }
+            let bench = &rows[order];
+            if !bench.is_bench || bench.levy || !bench.gear_makes.contains(&item) {
+                continue;
+            }
+            let wanted = missing
+                .saturating_mul(bench.crafters_per_item)
+                .min(reserved[order]);
+            let seated = fund_crafting_heads(rows, ledger, shelf, order, wanted);
+            reserved[order] -= seated;
+            missing = missing.saturating_sub(units_for(seated, bench.crafters_per_item));
+        }
     }
 }
 
@@ -1232,6 +1396,8 @@ pub struct StaffedBand {
     /// **Each row's tier and the builds' tier** ([`tier_of`]): the settle trim takes the last tier's hand first.
     pub row_tier: Vec<u8>,
     pub build_tier: u8,
+    /// The tier of the bench orders' crews ([`bench_tier_of`]).
+    pub bench_tier: u8,
     /// **The declared builds that cannot progress this turn** (a refusing gate, a materials stall, a
     /// finished climb): the deal gives them nobody by construction, so a crew of nobody is no shortfall.
     pub stalled_builds: Vec<BuildSource>,
@@ -1315,7 +1481,7 @@ pub fn staff_rows<'a>(
     for (item, _) in inputs
         .rows
         .iter()
-        .flat_map(|row| row.kit_items.iter())
+        .flat_map(|row| row.kit_items.iter().chain(row.kit_wants.iter()))
         .chain(inputs.scouts.kit_items.iter())
     {
         shelf
@@ -1426,16 +1592,14 @@ pub fn staff_rows<'a>(
         .iter()
         .map(|row| tier_of(row, allocation.food_short))
         .collect();
-    let build_tier = if allocation.food_short {
-        TIER_BUILD_AFTER_NEW
-    } else {
-        TIER_BUILD
-    };
+    let build_tier = build_tier_of(allocation.food_short);
+    let bench_tier = bench_tier_of(allocation.food_short);
     StaffedBand {
         row_distance,
         build_distance,
         row_tier,
         build_tier,
+        bench_tier,
         stalled_builds,
         rows: inputs
             .targets
@@ -1520,31 +1684,29 @@ fn recall_for_short_sites(
             .map_or(SourcePriority::default(), |row| row.priority)
     };
     loop {
-        let sites: Vec<(usize, SourcePriority, u32)> = staffed
+        let sites: Vec<(usize, SourcePriority, (u8, u32))> = staffed
             .rows
             .iter()
             .enumerate()
             .map(|(index, (target, _))| {
                 let distance = staffed.row_distance.get(index).copied().unwrap_or(NOBODY);
-                (index, priority_of(target), distance)
+                let tier = staffed.row_tier.get(index).copied().unwrap_or(TIER_STEADY);
+                (index, priority_of(target), (tier, distance))
             })
             .collect();
-        // The farthest row of the lowest group that holds hands.
-        let Some(&(far, far_priority, far_distance)) = sites
+        // The farthest row of the lowest group, in the deal's own order (tier, then distance), that holds hands.
+        let Some(&(far, far_priority, far_place)) = sites
             .iter()
             .filter(|(index, _, _)| staffed.rows[*index].1.total() > NOBODY)
-            .min_by_key(|(index, priority, distance)| {
-                (*priority, std::cmp::Reverse(*distance), *index)
-            })
+            .min_by_key(|(index, priority, place)| (*priority, std::cmp::Reverse(*place), *index))
         else {
             return;
         };
         let short: u32 = sites
             .iter()
-            .filter(|&&(index, priority, distance)| {
+            .filter(|&&(index, priority, place)| {
                 !staffed.rows[index].1.bare_idle
-                    && (priority > far_priority
-                        || (priority == far_priority && distance < far_distance))
+                    && (priority > far_priority || (priority == far_priority && place < far_place))
             })
             .map(|&(index, _, _)| {
                 let crew = &staffed.rows[index].1;
@@ -1658,7 +1820,7 @@ fn trim_one_hand(
                 (
                     order.priority,
                     Reverse(false),
-                    Reverse(TIER_BENCH),
+                    Reverse(staffed.bench_tier),
                     Reverse(NOBODY),
                     Reverse(index),
                 ),
@@ -1922,6 +2084,10 @@ fn build_staff_inputs<'a>(
         let declared = declared_on(allocation, &target);
         let mut input = StaffRowInput {
             new_site: false,
+            food_site: false,
+            kit_wants: Vec::new(),
+            gear_makes: Vec::new(),
+            crafters_per_item: NOBODY,
             draws_down: false,
             priority: row.priority,
             max: row.max_workers,
@@ -2023,6 +2189,13 @@ fn build_staff_inputs<'a>(
             }
             LaborTarget::Scout | LaborTarget::Warrior => continue,
         }
+        input.food_site = matches!(
+            target,
+            LaborTarget::Forage { .. } | LaborTarget::Hunt { .. }
+        );
+        if input.food_site {
+            input.kit_wants = all_kit_items(kit, equipment);
+        }
         rows.push(input);
         targets.push(target);
         staffed_kits.push(kit.clone());
@@ -2079,6 +2252,10 @@ fn bench_inputs<'a>(world: &StaffingWorld<'a>, rows: &mut Vec<StaffRowInput<'a>>
         }
         rows.push(StaffRowInput {
             new_site: false,
+            food_site: false,
+            kit_wants: Vec::new(),
+            gear_makes: plan.kit.makes.clone(),
+            crafters_per_item: plan.per_item,
             draws_down: false,
             priority: plan.priority,
             max: Some(plan.crew_cap),
@@ -2203,6 +2380,10 @@ fn build_inputs<'a>(
         let can_progress = rung_cap > NOBODY && (world.build_can_progress)(declaration);
         rows.push(StaffRowInput {
             new_site: false,
+            food_site: false,
+            kit_wants: Vec::new(),
+            gear_makes: Vec::new(),
+            crafters_per_item: NOBODY,
             draws_down: false,
             priority,
             max: Some(if can_progress {
@@ -2603,6 +2784,10 @@ pub(crate) fn probe_source(
     let kit_items = live_kit_items(&kit, band_kit, &world);
     let mut input = StaffRowInput {
         new_site: false,
+        food_site: false,
+        kit_wants: Vec::new(),
+        gear_makes: Vec::new(),
+        crafters_per_item: NOBODY,
         draws_down: false,
         priority: SourcePriority::default(),
         max: None,
@@ -3218,18 +3403,14 @@ pub(crate) fn with_band_staffing_over<R>(
             let bench_plan = bench_override
                 .or_else(|| world.get::<crate::components::BandBench>(band))
                 .map(|bench| {
-                    let mut plan = crate::systems::bench_plan(
+                    crate::systems::bench_plan(
                         bench,
                         stores,
                         &recipes,
                         sources.materials,
                         sources.equipment,
                         &band_kit,
-                    );
-                    if commit_floor {
-                        plan.as_if_stocked(bench);
-                    }
-                    plan
+                    )
                 })
                 .unwrap_or_default();
             let staffing_world = StaffingWorld {
@@ -3886,6 +4067,10 @@ mod tests {
     ) -> StaffRowInput<'a> {
         StaffRowInput {
             new_site: false,
+            food_site: false,
+            kit_wants: Vec::new(),
+            gear_makes: Vec::new(),
+            crafters_per_item: NOBODY,
             draws_down: false,
             priority,
             max,
@@ -4018,6 +4203,10 @@ mod tests {
     ) -> StaffRowInput<'a> {
         StaffRowInput {
             new_site: false,
+            food_site: false,
+            kit_wants: Vec::new(),
+            gear_makes: Vec::new(),
+            crafters_per_item: NOBODY,
             draws_down: false,
             priority,
             max: Some(rung_cap),

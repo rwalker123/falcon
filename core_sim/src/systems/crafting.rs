@@ -624,23 +624,6 @@ pub struct BenchPlan {
     pub rank: Vec<usize>,
 }
 
-impl BenchPlan {
-    /// **THE PLAN AS THE BENCH WILL BE WHEN THE INPUTS ARRIVE**: every order whose recipe is in the book is taken
-    /// as workable up to `crafters_per_item x the items it still has to make`, whether or not the store holds its
-    /// inputs today. The offer gate prices next turn's seats with it, because the stock the labor pass will find is
-    /// not knowable at offer time (the turn's income lifts an order's cap, and an order that cannot be worked today
-    /// may be worked then): a gate that priced today's stock would seat fewer crafters than the turn does.
-    pub fn as_if_stocked(&mut self, bench: &BandBench) {
-        for (plan, order) in self.orders.iter_mut().zip(&bench.orders) {
-            if plan.per_item == 0 {
-                continue;
-            }
-            plan.workable = true;
-            plan.crew_cap = plan.crew_cap.max(plan.per_item * order.remaining());
-        }
-    }
-}
-
 /// **WHAT EACH ORDER CAN TAKE** - workable, its cap, its tool.
 ///
 /// **The cap is struck sequentially in rank order against a clone of the band's store**: each

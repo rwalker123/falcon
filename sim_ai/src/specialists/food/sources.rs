@@ -766,6 +766,18 @@ pub(crate) fn cluster_sites<'v>(
     standing: Tile,
     is_dead: &IsDead<'_>,
 ) -> Vec<(&'v ForagePatchState, f32)> {
+    cluster_sites_within(view, memory, band, standing, band.work_range, is_dead)
+}
+
+/// [`cluster_sites`] over every site within `reach` of `standing` rather than the band's `work_range`.
+pub(crate) fn cluster_sites_within<'v>(
+    view: &'v SeatView,
+    memory: &SeatMemory,
+    band: &PopulationCohortState,
+    standing: Tile,
+    reach: u32,
+    is_dead: &IsDead<'_>,
+) -> Vec<(&'v ForagePatchState, f32)> {
     let grid = view.grid();
     view.snapshot
         .forage_patches
@@ -776,7 +788,7 @@ pub(crate) fn cluster_sites<'v>(
             let tile = Tile::new(patch.x, patch.y);
             let key = SourceKey::Patch(tile);
             (view.is_discovered(tile)
-                && grid.distance(standing, tile) <= band.work_range
+                && grid.distance(standing, tile) <= reach
                 && !foreign_band_at(view, band.faction, tile)
                 && !worked_by_another_own_band(view, band, &key)
                 && !is_dead(&key))

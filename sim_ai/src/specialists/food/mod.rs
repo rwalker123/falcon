@@ -48,6 +48,7 @@
 //! the default too, except where *draw down to survive* states one, and a rule re-issuing a worked
 //! row carries that row's floor ([`Food::assign`]).
 
+mod gear;
 pub mod ledger;
 mod rules;
 mod sources;
@@ -99,6 +100,8 @@ pub const INTENT_UPGRADE: &str = "upgrade";
 pub const INTENT_DRAWDOWN: &str = "drawdown";
 pub const INTENT_HOLD: &str = "hold";
 pub const INTENT_ROOM: &str = "room";
+/// The intent of ordering the kit a leaderless band's food rows lack at its bench.
+pub const INTENT_GEAR: &str = "gear";
 
 pub struct Food {
     faction: u32,
@@ -596,6 +599,7 @@ impl Specialist for Food {
             out.proposals
                 .extend(self.draw_down_to_survive(view, plan, memory, band, &in_force));
             out.proposals.extend(self.build_storage(band));
+            out.proposals.extend(self.order_gear(view, band));
             out.proposals.extend(self.answer_proposal(band));
         }
         out

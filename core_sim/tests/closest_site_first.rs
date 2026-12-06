@@ -33,6 +33,10 @@ const BUILD_CAP: u32 = 4;
 fn site(distance: u32) -> StaffRowInput<'static> {
     StaffRowInput {
         new_site: false,
+        food_site: false,
+        kit_wants: Vec::new(),
+        gear_makes: Vec::new(),
+        crafters_per_item: 0,
         draws_down: false,
         priority: SourcePriority::Normal,
         max: None,
@@ -179,6 +183,89 @@ fn a_fed_band_deals_a_build_before_a_new_food_site_and_a_short_band_the_reverse(
     };
     assert_eq!(deal_with(false), vec![0, BUILD_CAP]);
     assert_eq!(deal_with(true), vec![STEADY_CREW, BUILD_CAP - STEADY_CREW]);
+}
+
+const BASKET: &str = "basket";
+/// The crafters one missing basket takes.
+const CRAFTERS_PER_BASKET: u32 = 2;
+
+/// A food site whose steady crew wants one basket a head.
+fn basket_site(distance: u32) -> StaffRowInput<'static> {
+    StaffRowInput {
+        food_site: true,
+        kit_wants: vec![(Arc::from(BASKET), 1)],
+        ..site(distance)
+    }
+}
+
+/// The bench order making baskets, crewed `CRAFTERS_PER_BASKET` a missing one.
+fn basket_order(baskets: u32) -> StaffRowInput<'static> {
+    StaffRowInput {
+        gear_makes: vec![Arc::from(BASKET)],
+        crafters_per_item: CRAFTERS_PER_BASKET,
+        ..bench_order(baskets * CRAFTERS_PER_BASKET)
+    }
+}
+
+fn deal_with_shelf(
+    rows: &[StaffRowInput<'_>],
+    pool: u32,
+    baskets_on_shelf: u32,
+    food_short: bool,
+) -> Vec<u32> {
+    let mut shelf: BTreeMap<Arc<str>, u32> = BTreeMap::new();
+    shelf.insert(Arc::from(BASKET), baskets_on_shelf);
+    staff_band_short_of_food(rows, pool, &mut shelf, food_short)
+        .iter()
+        .map(|crew| crew.total())
+        .collect()
+}
+
+#[test]
+fn a_short_band_funds_its_far_food_site_whole_before_the_store_and_the_loom() {
+    // Rows: the far food site, a stone store and a loom order at camp, the basket order the site's crew lacks.
+    let store = StaffRowInput {
+        food_site: false,
+        ..site(0)
+    };
+    let rows = [
+        basket_site(2),
+        store,
+        bench_order(BENCH_CAP),
+        basket_order(STEADY_CREW),
+    ];
+    let kit_crafters = STEADY_CREW * CRAFTERS_PER_BASKET;
+    // The hands cover the site's kit crafters and its steady crew and nothing else.
+    assert_eq!(
+        deal_with_shelf(&rows, kit_crafters + STEADY_CREW, 0, true),
+        vec![STEADY_CREW, 0, 0, kit_crafters]
+    );
+    // Not short: the store and the loom stand at camp, so they come first and the site waits.
+    assert_eq!(
+        deal_with_shelf(&rows, STEADY_CREW + BENCH_CAP, 0, false),
+        vec![0, STEADY_CREW, BENCH_CAP, 0]
+    );
+}
+
+#[test]
+fn a_far_food_sites_basket_crafters_are_dealt_in_its_slot_after_a_nearer_sites_crew() {
+    // The near site takes the baskets on the shelf; the far one lacks its own, so its crafters follow the near crew.
+    let near = StaffRowInput {
+        kit_items: vec![(Arc::from(BASKET), 1)],
+        ..basket_site(1)
+    };
+    let rows = [near, basket_site(3), basket_order(STEADY_CREW)];
+    let kit_crafters = STEADY_CREW * CRAFTERS_PER_BASKET;
+    // Too few hands: the near crew first (armed), then the far site's crafters, the far crew not at all.
+    assert_eq!(
+        deal_with_shelf(&rows, STEADY_CREW + 2, STEADY_CREW, false),
+        vec![STEADY_CREW, 0, 2]
+    );
+    // Enough: the far site's crafters, then its crew.
+    assert_eq!(
+        deal_with_shelf(&rows, 2 * STEADY_CREW + kit_crafters, STEADY_CREW, false),
+        vec![STEADY_CREW, STEADY_CREW, kit_crafters]
+    );
 }
 
 #[test]
