@@ -1707,3 +1707,59 @@ func _low_yield_state() -> void:
 	h._assert_turn_orb("low yield with idle hands — only the idle row carries the proposal",
 		idle_rows.size() == 1
 			and String((idle_rows[0] as Dictionary).get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS)
+	await _land_shortfall_state()
+
+
+# ---- THE CHIEF'S LAND WARNING: ADVICE BESIDE A BUILD OFFER, NO APPROVE --------------------------------
+const LAND_BUILD_KEY := "land_shortfall"
+const LAND_FEEDABLE := 18
+const LAND_MOUTHS := 30
+const LAND_HEADLINE := "Our land can't feed us all — it feeds about 18 of our 30."
+
+## A band with a build offer first and the land warning behind it, as the wire publishes them.
+func _land_band(with_offer: bool) -> Dictionary:
+	var band := _proposal_band(0, PROPOSAL_TEXT_IDLE, [], with_offer)
+	band["idle_workers"] = PROPOSAL_IDLE_HANDS if with_offer else FALLING_NO_IDLE_HANDS
+	(band["chief_proposals"] as Array).append({"build_key": LAND_BUILD_KEY, "trigger": "land_shortfall",
+		"text": "Orrin warns: Our land can't feed us all.", "phrase": "split the band, or move camp",
+		"feedable": LAND_FEEDABLE, "mouths": LAND_MOUTHS, "escalation": 2})
+	return band
+
+func _land_shortfall_state() -> void:
+	var band := _land_band(true)
+	h._hud.update_band_alerts([band])
+	h._hud.turn_orb.open_popover()
+	await h._settle()
+	var pop = h._hud.turn_orb._popover
+	h._assert_turn_orb("land warning — headline and suggestion are on the orb",
+		NodeQuery.has_label_containing(pop, LAND_HEADLINE)
+			and NodeQuery.has_label_containing(pop, HudAttentionVocab.LAND_ADVICE_SUGGESTION))
+	h._assert_turn_orb("land warning — the build offer beside it keeps its sentence and its Approve",
+		NodeQuery.has_label_containing(pop, PROPOSAL_TEXT_IDLE)
+			and _proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).size() == 1)
+	h._assert_turn_orb("land warning — two Not now buttons (offer + advice), only ONE Approve",
+		_proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 2)
+	await h._save("chief_land_warning")
+	var lines: Array = []
+	var record := func(p: Dictionary) -> void:
+		lines.append(String(MAIN_SCRIPT.format_chief_proposal(p).get("line", "")))
+	h._hud.chief_proposal_requested.connect(record)
+	for not_now in _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL):
+		(not_now as Button).pressed.emit()
+	h._hud.chief_proposal_requested.disconnect(record)
+	h._assert_turn_orb("land warning — one Not now sends `defer_proposal 0 %d land_shortfall`, the other the offer's key (got %s)"
+		% [PROPOSAL_BAND_ID, str(lines)],
+		lines.has("defer_proposal 0 %d %s" % [PROPOSAL_BAND_ID, LAND_BUILD_KEY])
+			and lines.has("defer_proposal 0 %d %s" % [PROPOSAL_BAND_ID, PROPOSAL_BUILD_KEY]))
+	h._hud.turn_orb.toggle_popover()
+	h._hud.turn_orb.set_attention([])
+	# Warning alone (no offer): its own entry, nothing to approve.
+	h._hud.update_band_alerts([_land_band(false)])
+	h._hud.turn_orb.open_popover()
+	await h._settle()
+	h._assert_turn_orb("land warning alone — no Approve anywhere",
+		_proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).is_empty()
+			and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 1)
+	await h._save("chief_land_warning_alone")
+	h._hud.turn_orb.toggle_popover()
+	h._hud.turn_orb.set_attention([])

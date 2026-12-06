@@ -405,6 +405,21 @@ const ATTENTION_FOOD_FALLING_DETAIL := "Chief proposes a fix"
 const ATTENTION_KIND_LOW_YIELD := "low_yield"
 const ATTENTION_LOW_YIELD_LABEL_FORMAT := "%s hands wasted"
 const ATTENTION_LOW_YIELD_DETAIL := "Chief proposes new ground"
+## **THE CHIEF'S LAND WARNING** (`trigger == "land_shortfall"`): ADVICE, never a build offer. The sim publishes
+## it as a second `chief_proposals` row beside any build offer, so it rides an entry of its own and the build
+## offer's row is never displaced by it. It has no Approve - only "Not now", which sends the same
+## `defer_proposal` with the row's own build key (`land_shortfall`).
+const PROPOSAL_TRIGGER_LAND_SHORTFALL := "land_shortfall"
+const ATTENTION_KIND_LAND_SHORTFALL := "land_shortfall"
+const ATTENTION_LAND_SHORTFALL_LABEL_FORMAT := "%s land is short"
+const ATTENTION_LAND_SHORTFALL_DETAIL := "Chief's advice"
+## The wire's two counts: how many of the band the land feeds, and how many mouths there are.
+const PROPOSAL_FEEDABLE_KEY := "feedable"
+const PROPOSAL_MOUTHS_KEY := "mouths"
+## The block flag that makes the orb draw advice (two lines, Not now only) instead of an offer.
+const PROPOSAL_ADVICE_KEY := "advice"
+const LAND_ADVICE_HEADLINE_FORMAT := "Our land can't feed us all — it feeds about %d of our %d."
+const LAND_ADVICE_SUGGESTION := "Split the band or move camp."
 ## The entry key the orb reads the proposal block from, and what that block carries.
 const ATTENTION_PROPOSAL := "proposal"
 const PROPOSAL_BAND_ID := "band_id"

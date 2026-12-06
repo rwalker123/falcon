@@ -443,12 +443,48 @@ func _idle_workers_row(entry: Dictionary) -> Dictionary:
         row[HudAttentionVocab.ATTENTION_PROPOSAL] = block
     return row
 
+## The band's first published chief row that is (`advice` true) or is not the land warning, `{}` when none.
+## The warning rides BEHIND the build offer on the wire, so a build offer is read past it.
+func _chief_row_where(entry: Dictionary, advice: bool) -> Dictionary:
+    var proposals: Array = entry.get(HudAttentionVocab.CHIEF_PROPOSALS_KEY, [])
+    for row in proposals:
+        if not (row is Dictionary):
+            continue
+        var is_advice := String((row as Dictionary).get(HudAttentionVocab.PROPOSAL_TRIGGER_KEY, "")) \
+            == HudAttentionVocab.PROPOSAL_TRIGGER_LAND_SHORTFALL
+        if is_advice == advice:
+            return row
+    return {}
+
+## The chief's land warning as an entry of its own, `{}` while he has none out. Independent of the idle /
+## falling / low-yield chain: it is advice beside whatever offer that chain carries, not another offer.
+func _land_shortfall_row(entry: Dictionary) -> Dictionary:
+    var advice := _chief_row_where(entry, true)
+    if advice.is_empty():
+        return {}
+    return {
+        "kind": HudAttentionVocab.ATTENTION_KIND_LAND_SHORTFALL,
+        "owner": int(entry.get("entity", -1)),
+        "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+        "label": HudAttentionVocab.ATTENTION_LAND_SHORTFALL_LABEL_FORMAT % HudFormat.band_name(entry),
+        "detail": HudAttentionVocab.ATTENTION_LAND_SHORTFALL_DETAIL,
+        "x": int(entry.get("current_x", -1)), "y": int(entry.get("current_y", -1)),
+        HudAttentionVocab.ATTENTION_PROPOSAL: {
+            HudAttentionVocab.PROPOSAL_ADVICE_KEY: true,
+            HudAttentionVocab.PROPOSAL_BUILD_KEY: String(advice.get(HudAttentionVocab.PROPOSAL_BUILD_KEY, "")),
+            HudAttentionVocab.PROPOSAL_FEEDABLE_KEY: int(advice.get(HudAttentionVocab.PROPOSAL_FEEDABLE_KEY, 0)),
+            HudAttentionVocab.PROPOSAL_MOUTHS_KEY: int(advice.get(HudAttentionVocab.PROPOSAL_MOUTHS_KEY, 0)),
+            HudAttentionVocab.PROPOSAL_ESCALATION_KEY: 0,
+            HudAttentionVocab.PROPOSAL_BAND_ID: int(entry.get("band_id", HudConst.NO_BAND_ID)),
+            HudAttentionVocab.PROPOSAL_FACTION: int(entry.get("faction", HudConst.PLAYER_FACTION_ID)),
+        },
+    }
+
 ## The orb's proposal block for a band's published proposal, `{}` when it has none.
 func _proposal_block_of(entry: Dictionary) -> Dictionary:
-    var proposals: Array = entry.get(HudAttentionVocab.CHIEF_PROPOSALS_KEY, [])
-    if proposals.is_empty() or not (proposals[0] is Dictionary):
+    var proposal := _chief_row_where(entry, false)
+    if proposal.is_empty():
         return {}
-    var proposal: Dictionary = proposals[0]
     return {
         HudAttentionVocab.PROPOSAL_TEXT_KEY: String(proposal.get(HudAttentionVocab.PROPOSAL_TEXT_KEY, "")),
         HudAttentionVocab.PROPOSAL_BUILD_KEY: String(proposal.get(HudAttentionVocab.PROPOSAL_BUILD_KEY, "")),
@@ -627,6 +663,9 @@ func build_band_attention(player_bands: Array, player_expeditions: Array) -> Arr
                 var low_yield_row := _low_yield_row(entry)
                 if not low_yield_row.is_empty():
                     attention.append(low_yield_row)
+        var land_row := _land_shortfall_row(entry)
+        if not land_row.is_empty():
+            attention.append(land_row)
         # Producer 5 — a starving pen this band keeps (amber/warn; see HudAttentionVocab.ATTENTION_KIND_STARVING_PEN
         # for why it is not critical). Keyed off the band's OWN Corral assignments, never a scan of
         # every herd on the wire: that is what makes it the PLAYER's pen (a herd carries no owner
