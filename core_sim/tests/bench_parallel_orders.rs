@@ -108,6 +108,37 @@ fn work_the_bench(app: &mut App) {
     app.world.run_system_once(advance_crafting);
 }
 
+/// **1. Every workable order runs at once; each gets its first crafter before either gets a second,
+/// and a High order is filled to its cap before a Normal order's second crafter.**
+#[test]
+fn every_workable_order_gets_a_first_crafter_and_high_fills_before_normal_gets_a_second() {
+    // Three hands, two orders: one each first, then the third goes to the High order.
+    let (mut app, band) = world(3);
+    bank(&mut app, band, HIDE, PLENTY, &HIDE_AXES);
+    bank(&mut app, band, FIBRE, PLENTY, &FIBRE_AXES);
+    queue(&mut app, band, SLED, 4, SourcePriority::Normal);
+    queue(&mut app, band, BASKETS, 4, SourcePriority::High);
+    staff(&mut app, band);
+    let orders = &bench(&app, band).orders;
+    assert_eq!(
+        orders[0].crew.total(),
+        1,
+        "the Normal order has its first crafter and no more"
+    );
+    assert_eq!(
+        orders[1].crew.total(),
+        2,
+        "the High order took the third hand"
+    );
+    // Liveness: both really work in one turn.
+    work_the_bench(&mut app);
+    let orders = &bench(&app, band).orders;
+    assert!(
+        orders.iter().all(|order| !order.items.is_empty()),
+        "both orders started an item the same turn"
+    );
+}
+
 /// **2. The cap: Baskets x2 (2 per item) with 6 spare hands takes 4 and works 2 items side by side;
 /// a Spears x1 order never takes more than 1 however many hands are idle.**
 #[test]
@@ -251,15 +282,11 @@ fn removing_an_order_returns_its_set_aside_exactly() {
     );
 }
 
-/// The hands the sled fixture needs for its High order to be crewed in full and the other order to get one.
-const HANDS_FOR_THE_HIGH_ORDER_AND_ONE_MORE: u32 = 9;
-
-/// **6. One tool, two orders**: the High order is crewed in full first, and one of its crafters holds the
-/// tanning frame (the tool's rate and grade ceiling, one wear on completion); the other order gets the hands left over
-/// and works by hand at the material's bare rate.
+/// **6. One tool, two orders**: the High order's crafter holds the tanning frame (the tool's rate and
+/// grade ceiling, one wear on completion); the other works by hand at the material's bare rate.
 #[test]
 fn one_tool_goes_to_the_higher_order_and_the_other_works_by_hand() {
-    let (mut app, band) = world(HANDS_FOR_THE_HIGH_ORDER_AND_ONE_MORE);
+    let (mut app, band) = world(2);
     bank(&mut app, band, HIDE, PLENTY, &HIDE_AXES);
     bank(&mut app, band, FIBRE, PLENTY, &FIBRE_AXES);
     app.world
@@ -271,12 +298,8 @@ fn one_tool_goes_to_the_higher_order_and_the_other_works_by_hand() {
     staff(&mut app, band);
     let orders = &bench(&app, band).orders;
     assert_eq!(
-        orders[1].crew.total(),
-        orders[1].crew_cap,
-        "the High order is crewed in full before the other gets a hand"
-    );
-    assert_eq!(
-        orders[1].crew.at_tool, 1,
+        (orders[1].crew.at_tool, orders[1].crew.by_hand),
+        (1, 0),
         "the High order's crafter holds the frame"
     );
     assert_eq!(
@@ -359,15 +382,11 @@ fn auto_craft_adds_nothing_while_an_order_is_below_its_cap() {
     assert_eq!(bench(&app, band).orders.len(), 1);
 }
 
-/// Two orders of three items at two crafters an item: the hands that crew both in full (each order is dealt its whole
-/// crew before the next gets a hand).
-const HANDS_FOR_BOTH_FRAME_ORDERS: u32 = 12;
-
 /// **12. The encoded frame carries each order's priority, crew, cap, per-item crew, items in flight,
 /// rate and set-aside, and the bench's `workers` and `setAside` agree with the sim.**
 #[test]
 fn the_encoded_frame_carries_the_staffed_orders() {
-    let (mut app, band) = world(HANDS_FOR_BOTH_FRAME_ORDERS);
+    let (mut app, band) = world(6);
     bank(&mut app, band, HIDE, PLENTY, &HIDE_AXES);
     bank(&mut app, band, FIBRE, PLENTY, &FIBRE_AXES);
     queue(&mut app, band, SLED, 3, SourcePriority::Low);
@@ -471,6 +490,8 @@ fn auto_craft_adds_exactly_one_order_when_crafters_are_free() {
 // ---------------------------------------------------------------------------------------------
 
 const HOES: &str = "hoes";
+/// The lead of the reason a crewless order publishes when every staffable hand was dealt first.
+const EVERY_HAND_NEEDED_FIRST: &str = "Every hand is needed first";
 /// The scouting range the fixture states: more tiles than the band has hands, so every staffable
 /// hand scouts.
 const SCOUTING_RANGE_WANTING_EVERY_HAND: u32 = 9;
@@ -581,6 +602,34 @@ fn auto_band(hands: u32, scouting_range: u32, stocked: bool) -> (App, Entity) {
     app.world.get_mut::<BandBench>(band).unwrap().auto = true;
     staff(&mut app, band);
     (app, band)
+}
+
+/// **Ray's case: every hand is taken before the bench is dealt any.** Auto still queues the top
+/// suggestion; the order has no crafter and its `blockedReason` names what took the hands.
+#[test]
+fn auto_queues_with_no_hand_to_spare_and_the_order_names_what_took_the_hands() {
+    let (mut app, band) = auto_band(6, SCOUTING_RANGE_WANTING_EVERY_HAND, true);
+    assert!(
+        auto_craft_fill(&mut app.world, band),
+        "no idle hand is not a reason to hold the order back"
+    );
+    let frame = read_wait_frame(&mut app, band);
+    assert_eq!(frame.idle_workers, 0, "liveness: every hand is spoken for");
+    assert_eq!(frame.orders, 1, "the auto order is on the bench");
+    let (reason, crew) = frame.order_rows[0].clone();
+    assert_eq!(crew, 0, "it got no crafter");
+    let scouts = app
+        .world
+        .get::<BandBench>(band)
+        .unwrap()
+        .first_call
+        .scouting;
+    assert!(scouts > 0, "liveness: the scouts took hands");
+    assert_eq!(
+        reason,
+        format!("{EVERY_HAND_NEEDED_FIRST}: {scouts} scouting")
+    );
+    assert_eq!(frame.reason, "", "auto is not blocked on a suggestion");
 }
 
 /// **Control: with hands to spare the same auto order is queued and crewed**, and says nothing.
@@ -710,21 +759,63 @@ fn auto_band_with_a_kitted_forage_row(hands: u32) -> (App, Entity, u32) {
     (app, band, hold)
 }
 
+/// **Ray's case: kitted hold crews take every staffable hand.** Auto still queues the top suggestion;
+/// the order has no crafter and its `blockedReason` names the hold crews, counted off the staffing.
+#[test]
+fn a_hold_crew_that_takes_every_hand_is_named_on_the_uncrewed_auto_order() {
+    // Learn the row's hold crew on a roomy band, then give a band exactly that many hands.
+    let (_, _, hold) = auto_band_with_a_kitted_forage_row(HANDS_BEYOND_THE_HOLD_CREW * 4);
+    assert!(hold > 0, "liveness: a kitted row holds a crew");
+    let (mut app, band, same_hold) = auto_band_with_a_kitted_forage_row(hold);
+    assert_eq!(
+        same_hold, hold,
+        "the hold crew does not depend on the pool here"
+    );
+    assert!(auto_craft_fill(&mut app.world, band), "auto queues anyway");
+    let frame = read_wait_frame(&mut app, band);
+    assert_eq!(frame.idle_workers, 0, "liveness: no hand is idle");
+    assert_eq!(frame.orders, 1, "the auto order is on the bench");
+    let (reason, crew) = frame.order_rows[0].clone();
+    assert_eq!(crew, 0, "the hold crew took every hand before the bench");
+    assert_eq!(
+        reason,
+        format!("{EVERY_HAND_NEEDED_FIRST}: {hold} holding rows")
+    );
+}
+
+/// **Control: the same row with hands to spare leaves the order a crafter**, and nothing is blocked.
+#[test]
+fn a_hold_crew_that_leaves_a_hand_leaves_the_auto_order_a_crafter() {
+    let (_, _, hold) = auto_band_with_a_kitted_forage_row(HANDS_BEYOND_THE_HOLD_CREW * 4);
+    let (mut app, band, _) = auto_band_with_a_kitted_forage_row(hold + HANDS_BEYOND_THE_HOLD_CREW);
+    assert!(auto_craft_fill(&mut app.world, band));
+    let frame = read_wait_frame(&mut app, band);
+    assert_eq!(frame.orders, 1);
+    let (reason, crew) = frame.order_rows[0].clone();
+    assert!(crew > 0, "the order took a crafter");
+    assert_eq!(reason, "");
+}
+
 // ---------------------------------------------------------------------------------------------
 // A High bench order takes its FIRST crafter ahead of the hold crews, and the row that paid says so.
 // ---------------------------------------------------------------------------------------------
 
 /// The recipes the High-order fixtures queue; both draw only bone, fibre and hide, which the band banks.
 const FIRST_ORDER_RECIPE: &str = "hoes";
+const SECOND_ORDER_RECIPE: &str = "traps";
 /// Items per fixture order: enough that no order's cap is one crafter.
 const ITEMS_PER_ORDER: u32 = 3;
 /// The kind the encoded forage row publishes.
 const FORAGE_KIND: &str = "forage";
+/// The reason's name for a High opener's hands.
+const HIGH_CRAFTING_WORD: &str = "crafting";
 
 /// What the encoded frame says about the forage row and the bench orders.
 struct FirstFrame {
-    /// `workers` of the forage row.
-    forage: u32,
+    /// `(workers, handsToBench)` of the forage row.
+    forage: (u32, String),
+    /// `handsToBench` of every published row.
+    every_hands_to_bench: Vec<String>,
     /// `(displayName, crew, blockedReason)` per order, queue order.
     orders: Vec<(String, u32, String)>,
 }
@@ -752,11 +843,20 @@ fn read_first_frame(app: &mut App, band: Entity) -> FirstFrame {
     let forage = rows
         .iter()
         .find(|row| row.kind() == Some(FORAGE_KIND))
-        .map(|row| row.workers())
+        .map(|row| {
+            (
+                row.workers(),
+                row.handsToBench().unwrap_or_default().to_string(),
+            )
+        })
         .expect("the forage row is published");
     let bench = cohort.bench().expect("the bench row");
     FirstFrame {
         forage,
+        every_hands_to_bench: rows
+            .iter()
+            .map(|row| row.handsToBench().unwrap_or_default().to_string())
+            .collect(),
         orders: bench
             .orders()
             .map(|rows| {
@@ -788,7 +888,59 @@ fn hold_band_with_orders(spare: u32, orders: &[(&str, SourcePriority)]) -> (App,
     (app, band, hold)
 }
 
-/// **4. A High order with hands to spare is crewed and the hold crew stays whole.**
+/// **1. A High order takes one crafter off the hold crew, and the row names the order.**
+#[test]
+fn a_high_order_takes_a_hand_from_the_hold_crew_and_the_row_names_it() {
+    let (mut app, band, hold) =
+        hold_band_with_orders(0, &[(FIRST_ORDER_RECIPE, SourcePriority::High)]);
+    let frame = read_first_frame(&mut app, band);
+    let (name, crew, reason) = frame.orders[0].clone();
+    assert_eq!(crew, 1, "the High order has its first crafter");
+    assert_eq!(reason, "");
+    assert_eq!(frame.forage.0, hold - 1, "the hold crew gave up one hand");
+    assert_eq!(frame.forage.1, format!("1 to the {name} order"));
+}
+
+/// **2. Control: the same band with the order at Normal gives it nobody.**
+#[test]
+fn a_normal_order_takes_no_hand_from_the_hold_crew() {
+    let (mut app, band, hold) =
+        hold_band_with_orders(0, &[(FIRST_ORDER_RECIPE, SourcePriority::Normal)]);
+    let frame = read_first_frame(&mut app, band);
+    let (_, crew, reason) = frame.orders[0].clone();
+    assert_eq!(crew, 0, "a Normal order waits behind the hold crew");
+    assert!(
+        reason.starts_with(EVERY_HAND_NEEDED_FIRST),
+        "got {reason:?}"
+    );
+    assert_eq!(frame.forage.0, hold);
+    assert_eq!(frame.forage.1, "");
+}
+
+/// **3. Two High orders each take one hand, and the row names both in bench order.**
+#[test]
+fn two_high_orders_each_take_one_hand_and_the_row_names_both() {
+    let (mut app, band, hold) = hold_band_with_orders(
+        0,
+        &[
+            (FIRST_ORDER_RECIPE, SourcePriority::High),
+            (SECOND_ORDER_RECIPE, SourcePriority::High),
+        ],
+    );
+    let frame = read_first_frame(&mut app, band);
+    assert_eq!(frame.orders[0].1, 1, "the first order has one crafter");
+    assert_eq!(frame.orders[1].1, 1, "the second order has one crafter");
+    assert_eq!(frame.forage.0, hold - 2);
+    assert_eq!(
+        frame.forage.1,
+        format!(
+            "1 to the {} order, 1 to the {} order",
+            frame.orders[0].0, frame.orders[1].0
+        )
+    );
+}
+
+/// **4. A High order with hands to spare is crewed and no row paid for it.**
 #[test]
 fn a_high_order_with_hands_to_spare_costs_no_row_anything() {
     let (mut app, band, hold) = hold_band_with_orders(
@@ -797,7 +949,33 @@ fn a_high_order_with_hands_to_spare_costs_no_row_anything() {
     );
     let frame = read_first_frame(&mut app, band);
     assert!(frame.orders[0].1 >= 1, "the High order is crewed");
-    assert!(frame.forage >= hold, "the hold crew is whole");
+    assert!(frame.forage.0 >= hold, "the hold crew is whole");
+    assert!(
+        frame.every_hands_to_bench.iter().all(String::is_empty),
+        "no row gave a hand up: {:?}",
+        frame.every_hands_to_bench
+    );
+}
+
+/// **5. A crewless Normal order behind a High opener names the opener in its reason.**
+#[test]
+fn a_crewless_normal_order_names_the_high_crafting_ahead_of_it() {
+    let (mut app, band, _) = hold_band_with_orders(
+        0,
+        &[
+            (FIRST_ORDER_RECIPE, SourcePriority::High),
+            (SECOND_ORDER_RECIPE, SourcePriority::Normal),
+        ],
+    );
+    let frame = read_first_frame(&mut app, band);
+    assert_eq!(frame.orders[1].1, 0, "the Normal order has no crafter");
+    let first_call = app.world.get::<BandBench>(band).unwrap().first_call;
+    assert_eq!(first_call.crafting, 1, "one High opener dealt");
+    assert!(
+        frame.orders[1].2.ends_with(HIGH_CRAFTING_WORD),
+        "got {:?}",
+        frame.orders[1].2
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -888,8 +1066,7 @@ fn run_until_the_order_retires(row_max: u32) -> ((u32, u32), (u32, u32)) {
     bank(&mut app, band, FIBRE, PLENTY, &FIBRE_AXES);
     bank(&mut app, band, HIDE, PLENTY, &HIDE_AXES);
     add_a_forage_row(&mut app, band, row_max);
-    // High: the forage patch is on the camp's own hex, so at Normal it ties the bench and takes every hand first.
-    queue(&mut app, band, SPEARS, 1, SourcePriority::High);
+    queue(&mut app, band, SPEARS, 1, SourcePriority::Normal);
     staff(&mut app, band);
     // The first frame predates the fixture; the turn after it is the first one the staffing shapes.
     app.update();
@@ -991,10 +1168,9 @@ fn auto_never_raises_a_players_order() {
 // THE KIT STEP: missing kit is made before anyone works bare
 // ---------------------------------------------------------------------------------------------
 
-/// A band of twenty hands (the High basket order takes its twelve crafters first, ahead of the row on the camp's own
-/// hex, and the row works bare with the rest) with one basket and a forage row crewed from them, a basket order queued
+/// A band of fourteen hands with one basket and a forage row crewed from them, a basket order queued
 /// and fibre and hide in store: the row is short of baskets.
-const KIT_STEP_HANDS: u32 = 20;
+const KIT_STEP_HANDS: u32 = 14;
 const KIT_STEP_BASKETS_HELD: u32 = 1;
 const KIT_STEP_BASKETS_ORDERED: u32 = 6;
 /// Turns the fixture may run before the order must have made a basket.
@@ -1053,11 +1229,15 @@ fn run_the_basket_kit_case(held_at_start: u32) {
         band,
         BASKETS,
         KIT_STEP_BASKETS_ORDERED,
-        SourcePriority::High,
+        SourcePriority::Normal,
     );
     staff(&mut app, band);
     let (workers, kitted_before, crafters) = read_kit_frame(&mut app, band);
     assert!(crafters > 0, "the basket order is crewed");
+    assert!(
+        bench(&app, band).first_call.crafting > 0,
+        "the kit step's crafters are counted in the first call"
+    );
     assert!(workers > kitted_before, "liveness: bare hands work the row");
     for _ in 0..TURNS_TO_MAKE_A_BASKET {
         app.update();

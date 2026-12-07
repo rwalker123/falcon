@@ -527,8 +527,7 @@ pub(crate) fn patch_landed_share(
     keeping: &crate::demographics_config::KeepingConfig,
     tile: UVec2,
 ) -> Option<f32> {
-    let sources = site.sources;
-    let crew = probe_crew(sources.labor.tile_worker_cap, site.hands);
+    let crew = probe_crew(crate::staffing::UNBOUNDED_TILE_HANDS, site.hands);
     let candidate = candidate_of_site(
         site,
         keeping,
@@ -722,14 +721,15 @@ pub fn manage_food_orders(
     has_leader: bool,
     rivals: &crate::source_holders::OtherBands,
 ) {
-    allocation.order_pool = inputs.pool.saturating_sub(inputs.bench_hands);
     allocation.food_short = false;
     if !has_leader {
+        allocation.order_pool = inputs.pool;
         return;
     }
+    allocation.order_pool = inputs.pool.saturating_sub(inputs.bench_hands);
     let sources = inputs.site.sources;
     let refill = sources.labor.keep_on_hand_refill_turns as f32;
-    let crew = probe_crew(sources.labor.tile_worker_cap, inputs.pool);
+    let crew = probe_crew(crate::staffing::UNBOUNDED_TILE_HANDS, inputs.pool);
     let best = DEFAULT_ESCAPEMENT_FLOOR;
 
     // **Whether the fodder order has anything to feed**: hay eaters and a chief-owned order. Where not, a

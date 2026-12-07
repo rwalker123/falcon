@@ -1548,7 +1548,13 @@ pub fn queue_build_on_working_bands(
     let bands = if is_pen_climb(world, &source, declared) {
         bands_that_may_queue_the_pen(world, &source, bands)
     } else {
-        the_band_that_holds_the_source(world, &source, bands)
+        // Only the bands with a leader are narrowed to one: a band with no leader keeps its row as it did, whatever
+        // the others do.
+        let (led, mut leaderless): (Vec<_>, Vec<_>) = bands
+            .into_iter()
+            .partition(|(entity, ..)| crate::staffing::band_has_a_leader(world, *entity));
+        leaderless.extend(the_band_that_holds_the_source(world, &source, led));
+        leaderless
     };
     for (entity, workers, band_target) in &bands {
         {

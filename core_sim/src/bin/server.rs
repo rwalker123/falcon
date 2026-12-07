@@ -15477,6 +15477,7 @@ mod tests {
                     kitted: 0,
                     bare: staffed,
                     cap: RACK_CAP,
+                    fed_first: false,
                 },
             )]);
         }

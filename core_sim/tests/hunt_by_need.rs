@@ -2260,10 +2260,8 @@ fn a_waiting_rows_planned_crew_is_equipped_ahead_of_the_hunt() {
 const BENCH_CREW: u32 = 2;
 /// The bench's job: the sled (8 work; hide and fibre, both banked by the fixture).
 const BENCH_RECIPE: &str = "sled";
-/// One sled: an order whose crew cap (two crafters an item) is exactly [`BENCH_CREW`], so the closest-first deal seats the
-/// bench with no more than the crew the fixture states, and one the crew never finishes, so a turn's progress is never a
-/// completion.
-const UNFINISHED_ORDER: u32 = 1;
+/// An order the fixture never finishes, so a turn's progress is never a completion.
+const UNFINISHED_ORDER: u32 = 1_000;
 /// A band with no idle hands: the two donor rows and the bench hold everybody.
 const NO_IDLE_HANDS: Stock = Stock {
     working: LOW_DONOR_HANDS + NORMAL_DONOR_HANDS + BENCH_CREW,

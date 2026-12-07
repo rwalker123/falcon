@@ -377,6 +377,7 @@ fn a_declared_tile_builds_builders_are_counted_in_the_published_work_workers() {
                 kitted: BUILDERS,
                 bare: 0,
                 cap: BUILDERS,
+                fed_first: false,
             },
         )]);
     }
@@ -483,6 +484,7 @@ fn a_levy_build_dealt_no_builder_because_the_budget_ran_out_overflows() {
                 kitted: 0,
                 bare: 0,
                 cap: CAP,
+                fed_first: false,
             },
         )]);
     apply_tribe_pass(&mut app.world, tribe);

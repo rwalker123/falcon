@@ -73,6 +73,11 @@ use crate::take_claims::{declared_on, planned_keep_hands, ClaimSources};
 /// `crew_that_reaches` reaches the same place with `floor(peak ÷ per_worker) + 1` hands.
 pub const REACH_STRICTLY_ABOVE_PEAK: f32 = 0.001;
 
+/// **THE HANDS A TILE HOLDS FOR A BAND WITH A LEADER: EVERY HAND.** A hex is crowded only at army and city scale, so the
+/// leader's deal and his listing read no cap from `labor_config.tile_worker_cap`; that lever bounds a band with no leader
+/// alone (`leaderless_staffing.rs`).
+pub const UNBOUNDED_TILE_HANDS: u32 = 1_000_000;
+
 /// **NO TAKE IS WANTED** — a source with nothing workable above its floor, a tile improvement or a
 /// road pool (keepers only).
 const NO_TAKE_WANTED: f32 = 0.0;
@@ -1546,6 +1551,7 @@ pub fn staff_rows<'a>(
                     kitted: crew.kitted,
                     bare: crew.bare,
                     cap: meta.cap.min(crew.total().saturating_add(room_left)),
+                    fed_first: false,
                 },
             )
         })
@@ -2204,7 +2210,7 @@ fn build_staff_inputs<'a>(
     let builds = build_inputs(world, allocation, band_kit, &mut rows);
     let bench_orders = bench_inputs(world, &mut rows);
     // The room each referenced tile has for this band: the cap less what the other bands hold.
-    let tile_cap = sources.labor.tile_worker_cap;
+    let tile_cap = UNBOUNDED_TILE_HANDS;
     let mut tile_room: BTreeMap<TileKey, u32> = BTreeMap::new();
     for tile in rows.iter().filter_map(|row| row.tile).map(tile_key) {
         tile_room.entry(tile).or_insert_with(|| {
@@ -3367,6 +3373,7 @@ pub(crate) fn with_band_staffing_over<R>(
                 .get_resource::<crate::resources::SimulationConfig>()
                 .is_some_and(|config| config.map_topology.wrap_horizontal);
             let progress_context = crate::systems::BuildProgressContext {
+                led: band_has_a_leader(world, band),
                 sources,
                 roads,
                 tile_improvements,
@@ -3530,7 +3537,7 @@ pub(crate) fn with_dig_site_inputs<R>(
 /// **THE BAND'S ALLOCATION WITH ITS KEEP-ON-HAND DIG ROWS PLACED** - [`crate::keep_on_hand::manage_dig_rows`]
 /// run over a copy, read from the world the way a command restaff reads it. The caller writes it back
 /// before staffing. `None` where the band has no cohort or allocation.
-fn managed_dig_allocation(
+pub(crate) fn managed_dig_allocation(
     world: &bevy::prelude::World,
     band: bevy::prelude::Entity,
 ) -> Option<LaborAllocation> {
@@ -3750,6 +3757,9 @@ pub fn staff_allocation_copy(
     band: bevy::prelude::Entity,
     allocation: LaborAllocation,
 ) -> Option<(LaborAllocation, Vec<BenchStaffed>)> {
+    if !band_has_a_leader(world, band) {
+        return crate::leaderless_staffing::staff_allocation_copy(world, band, allocation);
+    }
     let staffed = with_band_staffing_over(
         world,
         band,
@@ -3839,6 +3849,14 @@ pub fn restaff_band_mid_turn(world: &mut bevy::prelude::World, band: bevy::prelu
     restaff_band_inner(world, band, NOBODY, ManagingPasses::Run, Restaff::MidTurn);
 }
 
+/// **WHETHER A BAND HAS A LEADER** (a chief or an elders' council): the one switch between this module's staffing and
+/// `leaderless_staffing`'s, read at every per-band entry where a band gets its workers.
+pub(crate) fn band_has_a_leader(world: &bevy::prelude::World, band: bevy::prelude::Entity) -> bool {
+    world
+        .get::<crate::leadership::BandLeadership>(band)
+        .is_some_and(|leadership| leadership.leader.is_some())
+}
+
 /// Whether a restaff re-runs the chief's managing passes before staffing.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ManagingPasses {
@@ -3853,6 +3871,18 @@ fn restaff_band_inner(
     managing: ManagingPasses,
     during: Restaff,
 ) {
+    // A band with no leader is restaffed by main's passes, whatever the moment.
+    if !band_has_a_leader(world, band) {
+        match managing {
+            ManagingPasses::Run => {
+                crate::leaderless_staffing::restaff_band_after_loss(world, band, lost_people)
+            }
+            ManagingPasses::Skip => {
+                crate::leaderless_staffing::restaff_band_end_of_turn(world, band)
+            }
+        }
+        return;
+    }
     let managed = (managing == ManagingPasses::Run)
         .then(|| managed_dig_allocation(world, band))
         .flatten();
@@ -3973,7 +4003,9 @@ pub fn refresh_band_work_kit_wants(world: &mut bevy::prelude::World, band: bevy:
     let open = world
         .get_resource::<crate::starting_loadout::StartingLoadout>()
         .is_some_and(|windows| windows.is_open(id));
-    let wants = if open {
+    let wants = if open && !band_has_a_leader(world, band) {
+        crate::leaderless_staffing::work_kit_wants(world, band)
+    } else if open {
         with_band_staffing(
             world,
             band,
@@ -4003,6 +4035,9 @@ pub fn unlimited_shelf_crews(
     world: &bevy::prelude::World,
     band: bevy::prelude::Entity,
 ) -> Option<Vec<(LaborTarget, StaffedCrew)>> {
+    if !band_has_a_leader(world, band) {
+        return crate::leaderless_staffing::unlimited_shelf_crews(world, band);
+    }
     with_band_staffing(
         world,
         band,

@@ -56,8 +56,6 @@ const TAKE_WHAT_THE_RUNG_REACHES: f32 = core_sim::STRIP_IT_BARE;
 /// floor of `0` `intensification::learn_multiplier` is `0`, so a fixture built at the take seam's
 /// identity would quietly stop teaching its rung's lesson.
 const A_FRESH_ASSIGNMENTS_FLOOR: f32 = core_sim::DEFAULT_ESCAPEMENT_FLOOR;
-/// A floor the player set below Best on purpose (a stand is drawn down to it).
-const A_FLOOR_BELOW_BEST: f32 = 0.0;
 
 /// **A 3×1 world of one terrain, with a band standing on tile (0, 0).** Deliberately the smallest
 /// world `advance_labor_allocation` will run against: what these tests measure is a deposit, and a
@@ -419,17 +417,6 @@ fn a_crew_with_axes_cuts_more_off_a_felling_working_and_wears_only_the_axes() {
             .expect("the seated working")
             .upkeep_demanded = Some(0.0);
         let band = spawn_extractors(&mut world, home, WOOD, CREW);
-        // **The player set a floor below Best on purpose**: at Best the sim funds only the steady crew that holds
-        // the stand, so the four fellers this test measures are the crew that draws it down to the player's floor.
-        for assignment in &mut world
-            .get_mut::<LaborAllocation>(band)
-            .expect("the fixture band has an allocation")
-            .assignments
-        {
-            if let LaborTarget::Extract { floor, .. } = &mut assignment.target {
-                *floor = A_FLOOR_BELOW_BEST;
-            }
-        }
         send_with_the_woodcutting_kit(&mut world, band);
         if let Some(ledger) = ledger {
             world.entity_mut(band).insert(ledger);

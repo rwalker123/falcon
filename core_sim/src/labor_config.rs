@@ -604,6 +604,11 @@ pub struct LaborConfig {
     /// stock returns to the target in about this many turns. Validated `>= 1`: a zero would divide
     /// the deficit by nothing. A playtest dial (opening value 10).
     pub keep_on_hand_refill_turns: u32,
+    /// **HOW FAR AHEAD THE STAFFING OF A BAND WITH NO LEADER LOOKS FOR A MEAL THE BAND WOULD COME UP SHORT OF**, in turns
+    /// (`leaderless_staffing`). After the normal builds-first deal the band's larder is walked forward this many turns at the
+    /// crews just dealt; if any meal in the window comes up short, the band is re-staffed with every source
+    /// row dealt before any build. `0` switches the look-ahead off. A playtest dial (opening value 5).
+    pub food_first_window_turns: u32,
     /// **HOW HARD THE CHIEF CATCHES A STORE UP** (`work-party.md`, "Closest site first"). A keep-on-hand
     /// store of stone or wood is crewed for last turn's draw (the steady take) plus `deficit x this`
     /// more units a turn while it stands below its target: `0` is the baseline alone, `1` the whole

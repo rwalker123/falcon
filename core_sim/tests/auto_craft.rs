@@ -14,10 +14,10 @@ use core_sim::auto_craft::{
     set_auto_craft,
 };
 use core_sim::{
-    advance_crafting, build_test_app, scalar_from_f32, BandBench, BandEquipment, BenchOrder,
-    BuildSource, DiscoveryProgressLedger, DrawnInputs, DrawnMaterial, ItemInFlight, KeepingIssue,
-    LaborAllocation, LadderConfigHandle, MaterialDraw, MaterialsConfigHandle, PopulationCohort,
-    RecipesConfigHandle, ResidentBand, Scalar,
+    advance_crafting, build_test_app, scalar_from_f32, BandBench, BandEquipment, BandLeader,
+    BandLeadership, BenchOrder, BuildSource, DiscoveryProgressLedger, DrawnInputs, DrawnMaterial,
+    ItemInFlight, KeepingIssue, LaborAllocation, LadderConfigHandle, LeaderKind, MaterialDraw,
+    MaterialsConfigHandle, PopulationCohort, RecipesConfigHandle, ResidentBand, Scalar,
 };
 use std::collections::BTreeMap;
 
@@ -541,6 +541,15 @@ fn skipping_an_auto_head_with_nothing_set_aside_leaves_the_store_unchanged() {
 #[test]
 fn a_builds_gear_is_queued_while_another_auto_order_waits_for_crafters() {
     let (mut app, band) = world();
+    // The build's gear is the chief's job: a band with no leader queues none (`BenchRoom::BuildGearOnly`).
+    app.world
+        .get_mut::<BandLeadership>(band)
+        .expect("a spawned band carries its leadership")
+        .leader = Some(BandLeader {
+        name: "Orrin".to_string(),
+        kind: LeaderKind::Chief,
+        since_turn: 1,
+    });
     auto_bench(&mut app, band, STANDING_CREW);
     {
         let mut allocation = app

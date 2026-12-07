@@ -392,6 +392,7 @@ pub fn forecast_source_seed(
                     *floor,
                     take_species,
                     keep_hands,
+                    crate::staffing::band_has_a_leader(world, band),
                     labor.yield_average_horizon_turns,
                     &world
                         .resource::<crate::DemographicsConfigHandle>()
@@ -554,6 +555,7 @@ pub fn forecast_source_seed(
                     output_mult,
                     *floor,
                     keep_hands,
+                    crate::staffing::band_has_a_leader(world, band),
                     labor.yield_average_horizon_turns,
                     &world
                         .resource::<crate::DemographicsConfigHandle>()
@@ -677,6 +679,7 @@ pub fn forecast_source_seed(
                             &ladder,
                             workers,
                         ),
+                        crate::staffing::band_has_a_leader(world, band),
                         labor.yield_average_horizon_turns,
                     )
                     .home_by_turn

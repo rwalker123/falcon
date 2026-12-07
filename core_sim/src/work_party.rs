@@ -1762,6 +1762,8 @@ pub fn forecast_hunt_caravan(
     // **What the row's crew spends keeping the herd** — netted off the hands present every turn
     // ([`take_hands_present`]).
     keep_hands: f32,
+    // Whether the band has a leader: a leaderless band's keepers walk porters like any other hand.
+    keepers_stay: bool,
     horizon: u32,
     // **How food keeps** (#706) — a herd's take is its species' one class.
     keeping: &crate::demographics_config::KeepingConfig,
@@ -1771,7 +1773,9 @@ pub fn forecast_hunt_caravan(
     // **What a material weighs** — the bulk a pen's fleece fills a pack with ([`standing_stream`]).
     materials: &crate::materials_config::MaterialsConfig,
 ) -> CaravanForecast {
-    let party = &party.clone().keeping(keep_hands);
+    let party = &party
+        .clone()
+        .keeping(if keepers_stay { keep_hands } else { 0.0 });
     let rot = TransitRot::of_herd(keeping, fauna, &herd.species);
     let mut forecast = forecast_hunt_caravan_rot(
         party,
@@ -1980,9 +1984,13 @@ pub fn forecast_extract_caravan(
     // **What the row's crew spends keeping the working** — the cutters are the hands present less
     // it ([`take_hands_present`]), and they alone bring tools and carry.
     keep_hands: f32,
+    // Whether the band has a leader: a leaderless band's keepers walk porters like any other hand.
+    keepers_stay: bool,
     horizon: u32,
 ) -> CaravanForecast {
-    let party = &party.clone().keeping(keep_hands);
+    let party = &party
+        .clone()
+        .keeping(if keepers_stay { keep_hands } else { 0.0 });
     let mut projection = crate::extraction::DepositProjection::new(working);
     forecast_caravan(party, horizon, pack, NO_TRANSIT_ROT, |present| {
         let cutters = take_hands_present(present, keep_hands);
@@ -2053,11 +2061,15 @@ pub fn forecast_forage_caravan(
     // **What the row's crew spends keeping the patch** — netted off the hands present every turn
     // ([`take_hands_present`]).
     keep_hands: f32,
+    // Whether the band has a leader: a leaderless band's keepers walk porters like any other hand.
+    keepers_stay: bool,
     horizon: u32,
     // **How food keeps** (#706) — the basket's classes, decomposed as the take site credits them.
     keeping: &crate::demographics_config::KeepingConfig,
 ) -> CaravanForecast {
-    let party = &party.clone().keeping(keep_hands);
+    let party = &party
+        .clone()
+        .keeping(if keepers_stay { keep_hands } else { 0.0 });
     let mut projection = ForageProjection::new(patch);
     let rot = TransitRot::of_patch(
         keeping,

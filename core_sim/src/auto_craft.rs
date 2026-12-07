@@ -607,9 +607,10 @@ fn auto_craft_fill_in(world: &mut World, band: Entity, during: Restaff) -> bool 
     };
     // A bench with no room and no build's tool claim to meet needs no suggestions computed at all.
     if room == BenchRoom::BuildGearOnly
-        && world
-            .get::<LaborAllocation>(band)
-            .is_none_or(|allocation| allocation.last_build_toe.is_empty())
+        && (!crate::staffing::band_has_a_leader(world, band)
+            || world
+                .get::<LaborAllocation>(band)
+                .is_none_or(|allocation| allocation.last_build_toe.is_empty()))
     {
         return false;
     }

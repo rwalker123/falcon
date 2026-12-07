@@ -514,7 +514,7 @@ fn rank_site(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> Option<
     // crew takes.
     let per_hand = payoff.yield_per_worker_turn + best_kit;
     let cap = if cap.is_finite() {
-        cap.min(per_hand * sources.labor.tile_worker_cap as f32)
+        cap.min(per_hand * crate::staffing::UNBOUNDED_TILE_HANDS as f32)
     } else {
         cap
     };

@@ -2541,12 +2541,13 @@ fn two_hunt_rows_naming_one_kit_cannot_arm_more_hunters_than_the_band_owns() {
         "the two rows between them cannot outfit more hunters than the band owns traps: \
          {shared_rows:?}"
     );
-    // **Closest site first**: the first row takes every trap it can arm, the next gets what is left.
-    let all = TRAPS_FOR_HALF_THE_BAND as f32;
+    // **The short stock is dealt one head at a time across a rank** (#871): two equal-priority
+    // rows take a trap in turn, so each is armed on half the stock rather than one taking it all.
+    let half = TRAPS_FOR_HALF_THE_BAND as f32 / 2.0;
     assert_eq!(
         shared_rows,
-        vec![(ROW_CREW, all), (ROW_CREW, 0.0)],
-        "the nearer row takes the traps first, the next gets what is left"
+        vec![(ROW_CREW, half), (ROW_CREW, half)],
+        "the two rows split the traps round-robin"
     );
     assert!(
         shared_take < stocked_take,
@@ -2738,11 +2739,12 @@ fn two_rows_on_different_kits_cannot_each_sled_a_full_crew() {
          a kit-id grouping would have handed each row its own full set"
     );
     let rows = published_row_coverage(&app, band);
-    // **Closest site first**: the first row takes every shared sled it can arm, the next gets what is left.
-    let all = SLEDS_FOR_HALF_THE_BAND as f32;
+    // **Dealt round-robin** (#871): the two equal-priority rows take a sled in turn, so each reads
+    // half the shared item.
+    let half = SLEDS_FOR_HALF_THE_BAND as f32 / 2.0;
     assert_eq!(
         rows,
-        vec![(ROW_CREW, all), (ROW_CREW, 0.0)],
+        vec![(ROW_CREW, half), (ROW_CREW, half)],
         "…and each row is outfitted only as far as the shared item reaches: {rows:?}"
     );
 }

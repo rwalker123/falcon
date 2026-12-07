@@ -5032,17 +5032,12 @@ fn a_builder_freed_by_a_finished_build_is_dealt_before_the_frame_is_cut() {
     const NEARLY_BUILT: f32 = 0.999;
     /// The band's id on the wire.
     const FIXTURE_BAND: u64 = 77_002;
-    /// The turns of food the fixture's larder covers.
-    const FOOD_COVERED_TURNS: u32 = 5;
     /// Food a hand eats in a turn, rounded far up, so the larder covers the window with margin.
     const FOOD_PER_HAND_PER_TURN_MARGIN: f32 = 10.0;
 
-    // `(idle, hands on the waiting build, hands on the waiting build before the turn)` of the band's
-    // frame after the turn. The waiting build is a second declared build (a storage pit) that the
-    // deal funds after the finishing one and that wants more builders than the hands left it, so the
-    // freed builder has a place. Without it nothing in the deal has room (a forage row is funded to
-    // its steady crew and no further), so the freed hand is idle: the control.
-    let run = |with_waiting_build: bool| -> (u32, u32, u32, u32) {
+    // `(idle, forage row workers)` of the band's frame after the turn, and the row's crew the turn
+    // opened with.
+    let run = |row_max: Option<u32>| -> (u32, u32, u32) {
         let mut app = core_sim::build_test_app();
         app.update();
         let (tile, coord) = prime_thriving_patch(&mut app);
@@ -5075,6 +5070,11 @@ fn a_builder_freed_by_a_finished_build_is_dealt_before_the_frame_is_cut() {
             patch.species = Some(crop);
         }
         let band = spawn_forager_of(&mut app, tile, coord, Some(shipped::cultivate()), 1);
+        let window = app
+            .world
+            .resource::<LaborConfigHandle>()
+            .get()
+            .food_first_window_turns;
         {
             let mut entity = app.world.entity_mut(band);
             entity.insert(core_sim::BandId(FIXTURE_BAND));
@@ -5092,64 +5092,23 @@ fn a_builder_freed_by_a_finished_build_is_dealt_before_the_frame_is_cut() {
                 .add_food(
                     "dry",
                     scalar_from_f32(
-                        (FOOD_COVERED_TURNS + 1) as f32
-                            * HANDS as f32
-                            * FOOD_PER_HAND_PER_TURN_MARGIN,
+                        (window + 1) as f32 * HANDS as f32 * FOOD_PER_HAND_PER_TURN_MARGIN,
                     ),
                 );
-        }
-        let pit_tile = UVec2::new(coord.x + 1, coord.y);
-        if with_waiting_build {
-            let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
-            let branch = core_sim::BranchId::new("food_stores");
-            app.world
-                .resource_mut::<core_sim::TileImprovementRegistry>()
-                .place(pit_tile, branch, FactionId(0), &ladder);
-            app.world
-                .resource_mut::<DiscoveryProgressLedger>()
-                .add_progress(
-                    FactionId(0),
-                    core_sim::spoilage::STORAGE_DISCOVERY_ID,
-                    scalar_one(),
-                );
-            let mut allocation = app
-                .world
-                .get_mut::<LaborAllocation>(band)
-                .expect("allocation");
-            allocation.set_staffed_row(
-                LaborTarget::Tile {
-                    tile: pit_tile,
-                    branch,
-                },
-                None,
-                None,
-            );
-            allocation.declare_build(
-                core_sim::BuildSource::Tile {
-                    tile: pit_tile,
-                    branch,
-                },
-                core_sim::BuildJob::Climb(core_sim::RungId::new(
-                    core_sim::BranchId::new("food_stores"),
-                    "storage_pit",
-                )),
-            );
+            let mut allocation = entity.get_mut::<LaborAllocation>().expect("allocation");
+            for row in allocation.assignments.iter_mut() {
+                row.max_workers = row_max;
+            }
         }
         core_sim::staffing::restaff_band(&mut app.world, band);
-        let pit_source = core_sim::BuildSource::Tile {
-            tile: pit_tile,
-            branch: core_sim::BranchId::new("food_stores"),
-        };
-        let builders_on_pit = |app: &App| -> u32 {
-            app.world
-                .get::<LaborAllocation>(band)
-                .unwrap()
-                .build_crews
-                .iter()
-                .find(|(source, _)| *source == pit_source)
-                .map_or(0, |(_, crew)| crew.kitted + crew.bare)
-        };
-        let row_before: u32 = builders_on_pit(&app);
+        let row_before: u32 = app
+            .world
+            .get::<LaborAllocation>(band)
+            .unwrap()
+            .assignments
+            .iter()
+            .map(|row| row.workers)
+            .sum();
         let builders_before = app
             .world
             .get::<LaborAllocation>(band)
@@ -5162,9 +5121,8 @@ fn a_builder_freed_by_a_finished_build_is_dealt_before_the_frame_is_cut() {
                 .get::<LaborAllocation>(band)
                 .unwrap()
                 .builds
-                .iter()
-                .all(|build| !matches!(build.source, core_sim::BuildSource::Patch(_))),
-            "liveness: the cultivate build completed this turn"
+                .is_empty(),
+            "liveness: the build completed this turn"
         );
         let snapshot = app
             .world
@@ -5185,33 +5143,25 @@ fn a_builder_freed_by_a_finished_build_is_dealt_before_the_frame_is_cut() {
             .iter()
             .find(|cohort| cohort.bandId() == FIXTURE_BAND)
             .expect("the band is published");
-        let row_after = builders_on_pit(&app);
-        (
-            cohort.idleWorkers(),
-            row_after,
-            row_before,
-            builders_before - row_before,
-        )
+        let row_after: u32 = cohort
+            .laborAssignments()
+            .into_iter()
+            .flatten()
+            .map(|row| row.workers())
+            .sum();
+        (cohort.idleWorkers(), row_after, row_before)
     };
 
-    let (idle, on_pit_after, on_pit_before, freed) = run(true);
-    let gained = on_pit_after - on_pit_before;
-    assert!(
-        gained > 0,
-        "it went onto the next build in the deal with room: {on_pit_before} -> {on_pit_after}"
-    );
-    assert_eq!(
-        idle,
-        freed - gained,
-        "the freed hands went to the waiting build up to its cap and the rest are idle ({freed} freed)"
-    );
+    let (idle, row_after, row_before) = run(None);
+    assert_eq!(idle, 0, "the freed builder was dealt in the same turn");
+    assert!(row_after > row_before, "it went onto the row with room");
 
-    let (idle_alone, ..) = run(false);
+    let (_, _, row_before) = run(None);
+    let (idle_full, row_full, _) = run(Some(row_before));
     assert_eq!(
-        idle_alone,
-        idle + on_pit_after,
-        "control: with no waiting build nothing in the deal has room (a row is funded to its steady crew), \
-         so the hands the build took stay idle"
+        (idle_full, row_full),
+        (1, row_before),
+        "control: the row is at its Max, so the freed hand stays idle"
     );
 }
 
@@ -5320,7 +5270,7 @@ fn a_far_forage_rows_published_rate_home_is_the_rate_the_query_quotes(baskets: u
         on_the_road,
         "liveness: the caravan puts somebody on the road"
     );
-    let (published, floor, take_species, staffed_crew) = {
+    let (published, floor, take_species) = {
         let allocation = app.world.get::<LaborAllocation>(band).expect("the band");
         let (floor, take_species) = match &allocation.assignments[0].target {
             LaborTarget::Forage {
@@ -5344,8 +5294,6 @@ fn a_far_forage_rows_published_rate_home_is_the_rate_the_query_quotes(baskets: u
                 .net_rate_home,
             floor,
             take_species,
-            // **The sim staffs the crew** (#871): the sheet is asked about the crew the row actually holds.
-            allocation.assignments[0].workers,
         )
     };
     let kit_id = app
@@ -5366,7 +5314,7 @@ fn a_far_forage_rows_published_rate_home_is_the_rate_the_query_quotes(baskets: u
                 take_species,
             },
             kit_id,
-            workers: staffed_crew,
+            workers: CREW,
             floor,
         }),
     );

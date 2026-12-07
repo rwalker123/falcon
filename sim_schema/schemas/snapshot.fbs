@@ -2841,6 +2841,9 @@ table LaborAssignment {
   // for a row no order covers. chiefOwned: the same fact as a bool (orderKind is not empty).
   orderKind:string;
   chiefOwned:bool = false;
+  // HANDS THIS ROW'S HOLD CREW GAVE UP TO HIGH BENCH ORDERS THIS TURN, resolved sim-side:
+  // "1 to the Spears order, 1 to the Baskets order" (bench order). "" = none.
+  handsToBench:string;
   // THE SHARE OF realizedYield (and of arrivalSchedule) THE HOME BAND CANNOT EAT BEFORE IT SPOILS: a far
   // hunt's aged packs outrun the band's meals. 0 = all of it is eaten. realizedYield is the row's display
   // figure (the walk's rot alone); a seat that VALUES the source reads realizedYield x (1 - eatenShortfall).

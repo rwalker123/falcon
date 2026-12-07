@@ -119,6 +119,10 @@ mod snapshot_overlays_config;
 pub mod source_holders;
 pub mod spoilage;
 pub mod staffing;
+// The staffing of a band with no leader, frozen as main had it: parts of it (the tests seams, the whole-world helpers a
+// band with a leader reads from `staffing`) are reached only through the entries `staffing` dispatches to.
+#[allow(dead_code)]
+pub mod leaderless_staffing;
 pub mod staffing_preview;
 mod start_profile;
 pub mod starting_loadout;

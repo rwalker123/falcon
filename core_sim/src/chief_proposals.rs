@@ -1626,7 +1626,7 @@ pub fn probed_order_kind_of_row(
     );
     crate::take_claims::with_world_sources(world, faction, |sources| {
         let refill = sources.labor.keep_on_hand_refill_turns as f32;
-        let crew = crate::food_orders::probe_crew(sources.labor.tile_worker_cap, hands);
+        let crew = crate::food_orders::probe_crew(crate::staffing::UNBOUNDED_TILE_HANDS, hands);
         let probe = crate::staffing::probe_source(sources, kit, target, crew, refill)?;
         Some(order_kind_of_probe(&probe))
     })

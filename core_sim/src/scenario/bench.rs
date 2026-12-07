@@ -180,7 +180,10 @@ pub(super) fn apply(world: &mut World, setup: &ScenarioSetup) -> Result<(), Scen
                 return Err(ScenarioRefusal::new(at, refusal.to_string()));
             }
             // The restaff the enqueue ran may have queued the chief's gear orders: they follow the file's queue.
-            if let Ok(entity) = resolve_band(world, faction, band) {
+            if let Some(entity) = resolve_band(world, faction, band)
+                .ok()
+                .filter(|entity| crate::staffing::band_has_a_leader(world, *entity))
+            {
                 if let Some(mut bench) = world.get_mut::<crate::components::BandBench>(entity) {
                     bench.queue_player_orders_first();
                 }
