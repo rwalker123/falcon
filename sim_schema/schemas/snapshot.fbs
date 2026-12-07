@@ -1775,9 +1775,8 @@ table BandImprovementState {
   // buildersStaffed - the builders on this build this turn, the bare-handed and the kitted together.
   // buildersKitted  - of those, the ones holding the build kit the rung uses (every builder, when
   //                   the rung asks for no tool).
-  // buildersCap     - the most builders the build could take THIS turn: the rung's `maxBuilders`,
-  //                   cut by the room the tile left (`tile_worker_cap` is shared by every band
-  //                   working the tile). 0 when nobody has declared a build here.
+  // buildersCap     - the most builders the build could take THIS turn: the rung's `maxBuilders`.
+  //                   0 when nobody has declared a build here.
   // buildToe        - the tools the build's builders asked the band for and what the settlement gave
   //                   them, one line per tool (`pool` reads "build"): the shortfall a builder is
   //                   bare-handed for. Absent when the rung asks for no tool.
@@ -2268,7 +2267,7 @@ table BandOrderState {
   // *** WHAT HOLDS THE ORDER UP. *** One of "" (no hands short), "land" (even every hand would not
   // cover it: the hands wanted exceed the band's staffable pool, or all the order's candidate sites
   // together give less a turn than it wants - refillWanted is then capped at the pool and landGives
-  // is what the sites give), "full" (a listed row's tile holds no more hands), "kit" (hands short, the band has idle hands to fill them, but they
+  // is what the sites give), "kit" (hands short, the band has idle hands to fill them, but they
   // would lack the kit item named in limitItem) or "hands" (hands short, nothing else in the way).
   limit:string;
   // The kit item (equipment id) the order's rows are short of when limit is "kit"; "" otherwise.
@@ -2278,8 +2277,7 @@ table BandOrderState {
   // 0 otherwise, and 0 when the land has no bound (a deposit that never renews).
   landGives:float = 0;
   // When limit is "kit": how many of limitItem's units the order's listed rows lack (required less
-  // filled, summed over the rows, rounded up); 0 otherwise. Limit "full" means a listed row's site
-  // holds no more hands.
+  // filled, summed over the rows, rounded up); 0 otherwise.
   limitCount:uint = 0;
 }
 
@@ -3878,9 +3876,8 @@ table ForagePatchState {
   // buildersStaffed - the builders on this build this turn, the bare-handed and the kitted together.
   // buildersKitted  - of those, the ones holding the build kit the rung uses (every builder, when
   //                   the rung asks for no tool).
-  // buildersCap     - the most builders the build could take THIS turn: the rung's `maxBuilders`,
-  //                   cut by the room the tile left (`tile_worker_cap` is shared by every band
-  //                   working the tile). 0 when nobody has declared a build here.
+  // buildersCap     - the most builders the build could take THIS turn: the rung's `maxBuilders`.
+  //                   0 when nobody has declared a build here.
   // buildToe        - the tools the build's builders asked the band for and what the settlement gave
   //                   them, one line per tool (`pool` reads "build"): the shortfall a builder is
   //                   bare-handed for. Absent when the rung asks for no tool.
@@ -4857,9 +4854,8 @@ table HerdTelemetryState {
   // buildersStaffed - the builders on this build this turn, the bare-handed and the kitted together.
   // buildersKitted  - of those, the ones holding the build kit the rung uses (every builder, when
   //                   the rung asks for no tool).
-  // buildersCap     - the most builders the build could take THIS turn: the rung's `maxBuilders`,
-  //                   cut by the room the tile left (`tile_worker_cap` is shared by every band
-  //                   working the tile). 0 when nobody has declared a build here.
+  // buildersCap     - the most builders the build could take THIS turn: the rung's `maxBuilders`.
+  //                   0 when nobody has declared a build here.
   // buildToe        - the tools the build's builders asked the band for and what the settlement gave
   //                   them, one line per tool (`pool` reads "build"): the shortfall a builder is
   //                   bare-handed for. Absent when the rung asks for no tool.
@@ -6597,9 +6593,8 @@ table DepositState {
   // buildersStaffed - the builders on this build this turn, the bare-handed and the kitted together.
   // buildersKitted  - of those, the ones holding the build kit the rung uses (every builder, when
   //                   the rung asks for no tool).
-  // buildersCap     - the most builders the build could take THIS turn: the rung's `maxBuilders`,
-  //                   cut by the room the tile left (`tile_worker_cap` is shared by every band
-  //                   working the tile). 0 when nobody has declared a build here.
+  // buildersCap     - the most builders the build could take THIS turn: the rung's `maxBuilders`.
+  //                   0 when nobody has declared a build here.
   // buildToe        - the tools the build's builders asked the band for and what the settlement gave
   //                   them, one line per tool (`pool` reads "build"): the shortfall a builder is
   //                   bare-handed for. Absent when the rung asks for no tool.
@@ -6810,9 +6805,8 @@ table RouteState {
   // buildersStaffed - the builders on this build this turn, the bare-handed and the kitted together.
   // buildersKitted  - of those, the ones holding the build kit the rung uses (every builder, when
   //                   the rung asks for no tool).
-  // buildersCap     - the most builders the build could take THIS turn: the rung's `maxBuilders`,
-  //                   cut by the room the tile left (`tile_worker_cap` is shared by every band
-  //                   working the tile). 0 when nobody has declared a build here.
+  // buildersCap     - the most builders the build could take THIS turn: the rung's `maxBuilders`.
+  //                   0 when nobody has declared a build here.
   // buildToe        - the tools the build's builders asked the band for and what the settlement gave
   //                   them, one line per tool (`pool` reads "build"): the shortfall a builder is
   //                   bare-handed for. Absent when the rung asks for no tool.
@@ -6886,9 +6880,8 @@ table TileImprovementState {
   // buildersStaffed - the builders on this build this turn, the bare-handed and the kitted together.
   // buildersKitted  - of those, the ones holding the build kit the rung uses (every builder, when
   //                   the rung asks for no tool).
-  // buildersCap     - the most builders the build could take THIS turn: the rung's `maxBuilders`,
-  //                   cut by the room the tile left (`tile_worker_cap` is shared by every band
-  //                   working the tile). 0 when nobody has declared a build here.
+  // buildersCap     - the most builders the build could take THIS turn: the rung's `maxBuilders`.
+  //                   0 when nobody has declared a build here.
   // buildToe        - the tools the build's builders asked the band for and what the settlement gave
   //                   them, one line per tool (`pool` reads "build"): the shortfall a builder is
   //                   bare-handed for. Absent when the rung asks for no tool.

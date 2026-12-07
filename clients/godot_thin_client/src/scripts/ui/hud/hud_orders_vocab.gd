@@ -95,8 +95,6 @@ const LIMIT_NONE := ""
 const LIMIT_HANDS := "hands"
 const LIMIT_KIT := "kit"
 const LIMIT_LAND := "land"
-## Every site the order works is full: a tile holds only so many workers (`limit`, wire value "full").
-const LIMIT_FULL := "full"
 const LIMIT_COUNT_KEY := "limit_count"
 const STATE_HOLDING_BARE := "Holding"
 const STATE_SLOW_BARE := "Refilling slowly"
@@ -106,12 +104,9 @@ const STATE_SLOW_KIT_FORMAT := "Refilling slowly — short %s"
 const STATE_HOLDING_LAND_FORMAT := "Holding — %s"
 const STATE_SLOW_LAND_FORMAT := "Refilling slowly — %s"
 const LAND_GIVES_FORMAT := "the %s near camp give %.1f a turn at most"
-const STATE_HOLDING_FULL_FORMAT := "Holding — %s"
-const STATE_SLOW_FULL_FORMAT := "Refilling slowly — %s"
 const STATE_FALLING_LIMIT_FORMAT := "Falling — %s"
 const STATE_FALLING_BARE := "Falling"
 const KIT_SHORT_PHRASE_FORMAT := "short %s"
-const LAND_FULL_FORMAT := "the %s near camp are full"
 const LAND_GIVES_NOTHING_FORMAT := "the %s near camp give too little"
 ## What the order's sites are called: food and fodder have patches, a material has stands.
 const LAND_SITE_WORDS := {KIND_FOOD: "patches", KIND_FODDER: "patches"}
@@ -119,7 +114,6 @@ const LAND_SITE_MATERIAL_WORDS := "stands"
 const LIMIT_TIP_HANDS := "The band has no more hands to send."
 const LIMIT_TIP_KIT_FORMAT := "Hands are free, but the band has no more %s to give them."
 const LIMIT_TIP_LAND := "More hands would not bring in more: the sites in reach give no more than this."
-const LIMIT_TIP_FULL := "A tile holds only so many workers, and these are full. Better kit or more sites is what raises the take."
 const STATE_AT_TARGET := "At target"
 const STATE_REFILL_ETA_FORMAT := "Refilling · back to %s in ≈%s"
 const STATE_REFILL_FORMAT := "Refilling · back to %s"
@@ -524,21 +518,20 @@ static func refill_short(order: Dictionary) -> int:
     return maxi(int(order.get("refill_wanted", 0)) - int(order.get("refill_heads", 0)), 0)
 
 ## Is the order falling in earnest: the take under the draw AND something holding the order up -- a hold
-## crew short, or a named `limit` (kit, full, land or hands).
+## crew short, or a named `limit` (kit, land or hands).
 static func is_falling(order: Dictionary) -> bool:
     return float(order.get("take", 0.0)) < float(order.get("draw", 0.0)) \
         and (hold_short(order) > 0 or String(order.get(LIMIT_KEY, LIMIT_NONE)) != LIMIT_NONE)
 
-## Is the order held up by a limit that is not hands (kit or full) and still short of its target? Those
+## Is the order held up by a limit that is not hands (kit only) and still short of its target? Those
 ## enter the limit-worded state even with no hands short.
 static func is_limit_held(order: Dictionary) -> bool:
     var limit := String(order.get(LIMIT_KEY, LIMIT_NONE))
-    return (limit == LIMIT_KIT or limit == LIMIT_FULL) \
+    return limit == LIMIT_KIT \
         and float(order.get("on_hand", 0.0)) < float(order.get("target", 0))
 
-## **WHY THE ORDER IS HELD UP, in words** for kit / full / land: `short 7 baskets`, `the patches near camp
-## are full`, `the patches near camp give 4.2 a turn at most`. `""` for hands, no limit, or a kit limit
-## with nothing countable. The Falling line, the slow line and the summary all use this one phrase.
+## **WHY THE ORDER IS HELD UP, in words** for kit / land: `short 7 baskets`,
+## `the patches near camp give 4.2 a turn at most`. `""` for hands, no limit, or a kit limit with nothing countable. The Falling line, the slow line and the summary all use this one phrase.
 static func limit_phrase(order: Dictionary, item_names: Dictionary) -> String:
     var kind := String(order.get("kind", ""))
     var words := String(LAND_SITE_WORDS.get(kind, LAND_SITE_MATERIAL_WORDS))
@@ -549,8 +542,6 @@ static func limit_phrase(order: Dictionary, item_names: Dictionary) -> String:
                 count = hold_short(order) + refill_short(order)
             var noun := kit_noun(order, item_names, count) if count > 0 else ""
             return (KIT_SHORT_PHRASE_FORMAT % noun) if noun != "" else ""
-        LIMIT_FULL:
-            return LAND_FULL_FORMAT % words
         LIMIT_LAND:
             var gives := float(order.get(LAND_GIVES_KEY, 0.0))
             return (LAND_GIVES_FORMAT % [words, gives]) if gives > 0.0 else (LAND_GIVES_NOTHING_FORMAT % words)
@@ -560,8 +551,6 @@ static func limit_tip(order: Dictionary, item_names: Dictionary) -> String:
     match String(order.get(LIMIT_KEY, LIMIT_NONE)):
         LIMIT_KIT:
             return LIMIT_TIP_KIT_FORMAT % kit_item_name(order, item_names)
-        LIMIT_FULL:
-            return LIMIT_TIP_FULL
         LIMIT_LAND:
             return LIMIT_TIP_LAND
         LIMIT_HANDS:
@@ -571,7 +560,7 @@ static func limit_tip(order: Dictionary, item_names: Dictionary) -> String:
 ## `{text, tone}`: the first state that matches --
 ## 1. the supply is below the draw (any kind): amber Falling, naming where the shortfall is;
 ## 2. the take under the draw AND (a hold crew short OR a named limit): red Falling, naming the limit;
-## 3. a hold crew short, a refill crew short that has some heads, or a kit/full limit below target: amber
+## 3. a hold crew short, a refill crew short that has some heads, or a kit limit below target: amber
 ##    Refilling slowly;
 ## 4. a refill wanted with no refill heads: amber Holding;
 ## 5. on hand has reached the target: At target;
@@ -618,10 +607,6 @@ static func _refill_short_state(order: Dictionary, kind: String, item_names: Dic
                 var noun := phrase.trim_prefix(KIT_SHORT_PHRASE_FORMAT % "")
                 return {"text": (STATE_HOLDING_KIT_FORMAT if holding else STATE_SLOW_KIT_FORMAT) % noun,
                     "tone": TONE_WARN, "tip": limit_tip(order, item_names)}
-        LIMIT_FULL:
-            var full := limit_phrase(order, item_names)
-            return {"text": (STATE_HOLDING_FULL_FORMAT if holding else STATE_SLOW_FULL_FORMAT) % full,
-                "tone": TONE_WARN, "tip": LIMIT_TIP_FULL}
         LIMIT_LAND:
             var why := limit_phrase(order, item_names)
             return {"text": (STATE_HOLDING_LAND_FORMAT if holding else STATE_SLOW_LAND_FORMAT) % why,
@@ -663,7 +648,7 @@ static func join_names(names: Array) -> String:
     return head + NAMES_AND + String(names[names.size() - 1])
 
 ## The summary's `{line, warning, tone}` over the shown orders. "hands" appears only where a held-up
-## order's limit is hands (or none): a kit/full/land limit is worded as its line words it.
+## order's limit is hands (or none): a kit/land limit is worded as its line words it.
 static func summary_of(band: Dictionary, orders: Array, item_names: Dictionary = {}) -> Dictionary:
     var takes := 0
     var falling: Array = []

@@ -2294,7 +2294,6 @@ pub struct RungBuild {
     /// left, so a big job is a long one rather than a crowd. Required on every rung with a `build`
     /// block — there is no default, because a cap nobody chose is a number nobody can find the dial
     /// for. Validated `> 0`: a zero would make the rung unbuildable while reading like a live dial.
-    /// A source's tile may cut the crew further (`labor_config.json` → `tile_worker_cap`).
     pub max_builders: u32,
     /// **The neglect GRACE — the UN-WORKED-BUILD trigger, which is now the ANIMAL branch's alone.**
     /// How many consecutive turns a source may go un-worked before this rung's neglect penalty

@@ -128,9 +128,6 @@ const MECHANIC_GRID: UVec2 = UVec2::new(96, 64);
 /// did not pin one would ask a different question every run.
 const PINNED_SEED: u64 = 119_304_647;
 
-/// More hands than any fixture row and build stand on one hex together.
-const ROOM_FOR_EVERY_ROW_ON_THE_TILE: u32 = 1000;
-
 fn spawn_world() -> App {
     spawn_world_on(MECHANIC_GRID, PINNED_SEED)
 }
@@ -179,12 +176,7 @@ fn spawn_world_on(grid_size: UVec2, seed: u64) -> App {
     app.world.insert_resource(HerdTelemetry::default());
     app.world.insert_resource(HerdDensityMap::default());
     app.world.insert_resource(FaunaConfigHandle::default());
-    // **The tile is not what these fixtures measure**: a Field's keeping crew plus its builders
-    // would exceed the shipped per-tile cap, and the cap would then thin the build under test.
-    let mut labor = (*core_sim::LaborConfig::builtin()).clone();
-    labor.tile_worker_cap = ROOM_FOR_EVERY_ROW_ON_THE_TILE;
-    app.world
-        .insert_resource(LaborConfigHandle::new(std::sync::Arc::new(labor)));
+    app.world.insert_resource(LaborConfigHandle::default());
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world

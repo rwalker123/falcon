@@ -6218,10 +6218,8 @@ pub fn advance_labor_allocation(
     // **EVERY BAND'S CREW ON EVERY SOURCE, READ ONCE BEFORE ANY BAND IS PAID** — the denominator a
     // source's keeping bill is shared by when several bands work it ([`SiteCrews`]).
     let mut site_crews = SiteCrews::of(cohorts.iter().map(|parts| parts.2));
-    // **BANDS ARE STAFFED IN BAND-ID ORDER**, never the query's: a tile's `tile_worker_cap` is shared
-    // by the bands working it and a later band sees only the room earlier ones left, so the order is
-    // a rule of the game. A query's order follows entity layout, which a rollback's respawn does not
-    // reproduce — and the replay would then divide a contested tile differently.
+    // **BANDS ARE STAFFED IN BAND-ID ORDER**, never the query's: the order is a rule of the game. A
+    // query's order follows entity layout, which a rollback's respawn does not reproduce.
     let mut band_order: Vec<(u64, Entity)> = cohorts
         .iter()
         .map(|parts| (parts.4.map_or(u64::MAX, |id| id.0), parts.0))
@@ -6239,9 +6237,6 @@ pub fn advance_labor_allocation(
         &demographics_cfg,
         &supply_cfg,
     );
-    // **THE HANDS THE BANDS STAFFED EARLIER THIS TURN HOLD ON EACH TILE** — what a later band's tile
-    // room is cut by.
-    let mut tile_load: BTreeMap<crate::staffing::TileKey, u32> = BTreeMap::new();
     // **EVERY BAND'S HOLDINGS ON THE TAKE SOURCES** (`source_holders`): a chief never lists a source
     // another band of his people holds, and a band later in band order sees the rows an earlier
     // band's chief just made (refreshed below after each band's managing passes).
@@ -6773,7 +6768,6 @@ pub fn advance_labor_allocation(
                             grid_width,
                             wrap_horizontal,
                         }),
-                        tile_hands_elsewhere: &tile_load,
                         build_can_progress: &can_progress,
                         levy: band_id.and_then(|id| {
                             crate::tribe_levy::levy_plan(
@@ -6862,7 +6856,6 @@ pub fn advance_labor_allocation(
                         grid_width,
                         wrap_horizontal,
                     }),
-                    tile_hands_elsewhere: &tile_load,
                     build_can_progress: &can_progress,
                     build_work_remaining: &work_remaining,
                     food: crate::leaderless_staffing::food_ledger_of(
@@ -6897,10 +6890,6 @@ pub fn advance_labor_allocation(
                 staffed.apply_to(&mut allocation, lost_to_staffed);
             }
             site_crews.restate(&hands_before, &staffed_hands_by_source(&allocation));
-        }
-        // This band's placements are now part of what the bands after it see on each tile.
-        for (tile, hands) in crate::staffing::tile_hands_of(&allocation, &registry) {
-            *tile_load.entry(tile).or_insert(NO_CREW_ON_THIS_ACTIVITY) += hands;
         }
         // ## ⛔ HUNTING BY NEED — THE CREW IS MUSTERED HERE, AND HANDED BACK AFTER THE ROW WALK
         //

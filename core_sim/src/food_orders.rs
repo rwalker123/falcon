@@ -527,7 +527,7 @@ pub(crate) fn patch_landed_share(
     keeping: &crate::demographics_config::KeepingConfig,
     tile: UVec2,
 ) -> Option<f32> {
-    let crew = probe_crew(crate::staffing::UNBOUNDED_TILE_HANDS, site.hands);
+    let crew = probe_crew(site.hands);
     let candidate = candidate_of_site(
         site,
         keeping,
@@ -674,8 +674,7 @@ fn candidate_of_site(
         order,
         units_per_hand,
         sustainable_units: probe.sustainable * rate,
-        // A tile holds at most `tile_worker_cap` hands, so no source can be asked for more than a
-        // full crew takes.
+        // No source is asked for more than the crew the band could field takes.
         cap_units: (probe.cap * rate).min(units_per_hand * crew),
         rate,
         build_site: false,
@@ -685,11 +684,11 @@ fn candidate_of_site(
     })
 }
 
-/// **THE HEAD COUNT A SOURCE IS PROBED AT**: the hands the band could field, held to the tile's cap and
-/// never below one. It is the crew the deal itself strikes kit coverage over, so the probe's per-hand
-/// rate is the one the deal will see; the cap alone (a hex limit that no longer binds) is no crew.
-pub(crate) fn probe_crew(tile_worker_cap: u32, hands: u32) -> f32 {
-    tile_worker_cap.min(hands.max(MIN_PROBE_CREW)) as f32
+/// **THE HEAD COUNT A SOURCE IS PROBED AT**: the hands the band could field, never below one. It is
+/// the crew the deal itself strikes kit coverage over, so the probe's per-hand rate is the one the
+/// deal will see.
+pub(crate) fn probe_crew(hands: u32) -> f32 {
+    hands.max(MIN_PROBE_CREW) as f32
 }
 
 /// The fewest heads a probe prices a source at.
@@ -729,7 +728,7 @@ pub fn manage_food_orders(
     allocation.order_pool = inputs.pool.saturating_sub(inputs.bench_hands);
     let sources = inputs.site.sources;
     let refill = sources.labor.keep_on_hand_refill_turns as f32;
-    let crew = probe_crew(crate::staffing::UNBOUNDED_TILE_HANDS, inputs.pool);
+    let crew = probe_crew(inputs.pool);
     let best = DEFAULT_ESCAPEMENT_FLOOR;
 
     // **Whether the fodder order has anything to feed**: hay eaters and a chief-owned order. Where not, a

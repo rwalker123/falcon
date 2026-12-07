@@ -66,7 +66,7 @@ fn world_of(terrain: TerrainType) -> (World, Entity) {
     config.map_topology.wrap_horizontal = false;
     world.insert_resource(config);
     world.insert_resource(core_sim::FaunaConfigHandle::default());
-    world.insert_resource(core_sim::labor_config_with_room_on_the_tile());
+    world.insert_resource(core_sim::LaborConfigHandle::default());
     world.insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     world.insert_resource(core_sim::FloraConfigHandle::default());
     world.insert_resource(LadderConfigHandle::default());

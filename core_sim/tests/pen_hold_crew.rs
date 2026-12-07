@@ -35,7 +35,7 @@ const WORKING: u32 = 12;
 fn world(regrowth: Option<f32>) -> (App, String, UVec2) {
     let mut app = build_test_app();
     app.world
-        .insert_resource(core_sim::labor_config_with_room_on_the_tile());
+        .insert_resource(core_sim::LaborConfigHandle::default());
     app.world
         .resource_mut::<core_sim::SimulationConfig>()
         .map_seed = SEED;
@@ -296,7 +296,7 @@ const A_SLIVERS_HANDS: u32 = 2;
 fn a_wild_herd_at_its_floor_does_not_draw_hands_off_a_herd_with_room() {
     let mut app = build_test_app();
     app.world
-        .insert_resource(core_sim::labor_config_with_room_on_the_tile());
+        .insert_resource(core_sim::LaborConfigHandle::default());
     app.world
         .resource_mut::<core_sim::SimulationConfig>()
         .map_seed = SEED;

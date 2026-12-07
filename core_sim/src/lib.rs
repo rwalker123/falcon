@@ -2047,18 +2047,6 @@ pub fn seat_builders(world: &mut World, band: Entity, idle: u32) {
     cohort.working = crate::scalar::Scalar::from_u32(committed + idle);
 }
 
-/// **A labor config with room for every crew a fixture stands on one hex** - the shipped config
-/// with `tile_worker_cap` lifted past any fixture crew, for the harnesses whose one source row plus
-/// its builders would otherwise meet the per-tile cap rather than the thing under test. A test
-/// helper; nothing in the sim calls it.
-pub fn labor_config_with_room_on_the_tile() -> LaborConfigHandle {
-    /// More hands than any fixture stands on one hex.
-    const ROOM_FOR_EVERY_FIXTURE_CREW: u32 = 1000;
-    let mut labor = (*LaborConfig::builtin()).clone();
-    labor.tile_worker_cap = ROOM_FOR_EVERY_FIXTURE_CREW;
-    LaborConfigHandle::new(std::sync::Arc::new(labor))
-}
-
 /// **The idle hands a fixture stated for a band's builds** - recorded by [`seat_builders`] so
 /// [`reseat_builders`] can restate them after a fixture resizes the band or changes its rows.
 #[derive(bevy::prelude::Component, Debug, Clone, Copy, PartialEq, Eq)]

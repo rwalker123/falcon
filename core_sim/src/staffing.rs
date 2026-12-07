@@ -15,7 +15,7 @@
 //!    crafters of the kit its steady crew lacks ([`deal_gear_slices`], from the bench orders making that
 //!    kit), then its steady crew** - the keepers, then kitted heads while the shelf arms one, then bare
 //!    heads where a bare hand takes something, up to [`steady_heads`] (the hold crew struck as if every
-//!    head held the kit, under the player's Max and the tile's room; a row the player set below Best is
+//!    head held the kit, under the player's Max; a row the player set below Best is
 //!    funded to [`drawdown_heads`] instead). The tiers, in the order they are dealt:
 //!    - **not short of food**: the worked sites (food sites with their kit, stores, improvements and the
 //!      bench orders kitting no food site, at camp), then **builds**, each to its builder cap, then the
@@ -32,9 +32,8 @@
 //!
 //! A declared build is a **build input** beside the row inputs (`StaffRowInput::is_build`), staffed
 //! from the same pool and shelf: a site in the builds tier, funded to its cap (the rung's
-//! `max_builders`, cut by the room the tile left). A bare-handed builder always contributes, and a
-//! build that cannot progress has a cap of nothing and takes nobody. A tile's room is shared by
-//! every row and build on it and by the other bands (`tile_worker_cap`). Levy builds keep the levy
+//! `max_builders`). A bare-handed builder always contributes, and a
+//! build that cannot progress has a cap of nothing and takes nobody. Levy builds keep the levy
 //! step's own deal.
 //!
 //! # Two halves, so the deal can be tested without a world
@@ -72,11 +71,6 @@ use crate::take_claims::{declared_on, planned_keep_hands, ClaimSources};
 /// today's stock: a crew that takes exactly the peak holds the stock where it is. The client's
 /// `crew_that_reaches` reaches the same place with `floor(peak ÷ per_worker) + 1` hands.
 pub const REACH_STRICTLY_ABOVE_PEAK: f32 = 0.001;
-
-/// **THE HANDS A TILE HOLDS FOR A BAND WITH A LEADER: EVERY HAND.** A hex is crowded only at army and city scale, so the
-/// leader's deal and his listing read no cap from `labor_config.tile_worker_cap`; that lever bounds a band with no leader
-/// alone (`leaderless_staffing.rs`).
-pub const UNBOUNDED_TILE_HANDS: u32 = 1_000_000;
 
 /// **NO TAKE IS WANTED** — a source with nothing workable above its floor, a tile improvement or a
 /// road pool (keepers only).
@@ -154,8 +148,7 @@ pub struct StaffRowInput<'a> {
     pub is_bench: bool,
     /// A build whose rung asks for no tool: every builder counts as kitted.
     pub kitless: bool,
-    /// The tile the row's or build's hands stand on, when it is tile-bound; its room is shared with
-    /// every other row and build on it and with the other bands.
+    /// The tile the row's or build's hands stand on, when it is tile-bound.
     pub tile: Option<UVec2>,
     /// **THE ROW'S TAKE HANDS ARRIVE AS A WHOLE CREW** (a hunt: haul, reach and fight terms are each
     /// ceiled by [`crate::fauna::hunt_crew_for_take`]). Such a crew's last head has slack by
@@ -488,7 +481,7 @@ pub fn staff_band(
     pool: u32,
     shelf: &mut BTreeMap<Arc<str>, u32>,
 ) -> Vec<RowStaffing> {
-    staff_passes(rows, pool, shelf, &BTreeMap::new())
+    staff_passes(rows, pool, shelf)
 }
 
 /// [`staff_band`] for a band `food_short` of food: its new food sites are dealt before its builds.
@@ -498,15 +491,7 @@ pub fn staff_band_short_of_food(
     shelf: &mut BTreeMap<Arc<str>, u32>,
     food_short: bool,
 ) -> Vec<RowStaffing> {
-    deal_closest_first(
-        rows,
-        pool,
-        shelf,
-        &BTreeMap::new(),
-        &ScoutPlan::default(),
-        food_short,
-    )
-    .out
+    deal_closest_first(rows, pool, shelf, &ScoutPlan::default(), food_short).out
 }
 
 /// **THE BAND'S SCOUTING RANGE AS THE DEAL SEES IT** (#875) - the tiles past the local range the
@@ -714,9 +699,8 @@ fn staff_passes(
     rows: &[StaffRowInput<'_>],
     pool: u32,
     shelf: &mut BTreeMap<Arc<str>, u32>,
-    tile_room: &BTreeMap<TileKey, u32>,
 ) -> Vec<RowStaffing> {
-    deal_closest_first(rows, pool, shelf, tile_room, &ScoutPlan::default(), false).out
+    deal_closest_first(rows, pool, shelf, &ScoutPlan::default(), false).out
 }
 
 /// **WHAT THE DEAL GAVE** each input, the scouts and what is left of the levy budget.
@@ -735,7 +719,7 @@ struct Dealt {
 /// then by row; each is funded with every hand it can use before the next gets one:
 ///
 /// - **a source row**: its keepers, then kitted heads while the shelf arms one, then bare heads
-///   where a bare hand takes something, up to its steady crew ([`steady_heads`]) under its Max and its tile's room;
+///   where a bare hand takes something, up to its steady crew ([`steady_heads`]) under its Max;
 /// - **a build**: kitted builders then bare, up to its builder cap (a build that cannot progress has
 ///   a cap of nothing and takes nobody, so the next site is funded);
 /// - **a bench order**: kitted crafters then bare, up to its crew cap.
@@ -746,7 +730,6 @@ fn deal_closest_first(
     rows: &[StaffRowInput<'_>],
     pool: u32,
     shelf: &mut BTreeMap<Arc<str>, u32>,
-    tile_room: &BTreeMap<TileKey, u32>,
     scouts: &ScoutPlan,
     food_short: bool,
 ) -> Dealt {
@@ -763,20 +746,13 @@ fn deal_closest_first(
     });
 
     let mut out: Vec<RowStaffing> = vec![StaffedCrew::default(); rows.len()];
-    // ## What each row would aim at ignoring the pool and the other rows - published after the Max
-    // and after the room its tile has left this band (`tile_room`): a tile never holds more than
-    // that, so no target names a head the tile cannot seat. `tile_short` is what the room cut off.
+    // ## What each row would aim at ignoring the pool and the other rows - published after the Max.
     for &i in &order {
         let row = &rows[i];
-        let room = row
-            .tile
-            .and_then(|tile| tile_room.get(&tile_key(tile)).copied())
-            .unwrap_or(u32::MAX);
         let steady = steady_heads(row).min(cap_of(row));
-        out[i].hold_crew = steady.min(room);
-        out[i].reach_crew = out[i].hold_crew;
-        out[i].useful_crew = out[i].hold_crew;
-        out[i].tile_short = steady.saturating_sub(out[i].hold_crew);
+        out[i].hold_crew = steady;
+        out[i].reach_crew = steady;
+        out[i].useful_crew = steady;
     }
     let mut ledger = Ledger {
         levy: rows.iter().map(|row| row.levy).collect(),
@@ -784,8 +760,6 @@ fn deal_closest_first(
         out,
         pool_left: pool,
         cap_left: rows.iter().map(cap_of).collect(),
-        tiles: rows.iter().map(|row| row.tile.map(tile_key)).collect(),
-        tile_room: tile_room.clone(),
     };
 
     // ## Ahead of the list: a lone band's scouts come off the top of the whole pool; a tribe
@@ -828,7 +802,7 @@ fn deal_closest_first(
 }
 
 /// **FUND ONE SITE IN FULL** (see [`deal_closest_first`]): every hand the site can use, or what is
-/// left of the pool, the Max, the tile's room and the levy budget allow.
+/// left of the pool, the Max and the levy budget allow.
 fn fund_site(
     rows: &[StaffRowInput<'_>],
     ledger: &mut Ledger,
@@ -1036,9 +1010,6 @@ struct Ledger {
     out: Vec<RowStaffing>,
     pool_left: u32,
     cap_left: Vec<u32>,
-    /// The tile each input's hands stand on, and the room each tile has left for this band.
-    tiles: Vec<Option<TileKey>>,
-    tile_room: BTreeMap<TileKey, u32>,
 }
 
 impl Ledger {
@@ -1049,14 +1020,6 @@ impl Ledger {
         }
         if self.levy[i] && self.levy_budget == NOBODY {
             return false;
-        }
-        // The tile holds only so many hands, across every row and build on it (and, through the
-        // room it started with, every other band). A tile with no entry is unbounded.
-        if let Some(room) = self.tiles[i].and_then(|tile| self.tile_room.get_mut(&tile)) {
-            if *room == NOBODY {
-                return false;
-            }
-            *room -= 1;
         }
         match kind {
             HeadKind::Keeper => self.out[i].keepers += 1,
@@ -1086,10 +1049,6 @@ pub struct StaffingWorld<'a> {
     /// **The tile the band stands on** and the map it stands on, which a row's distance is measured
     /// from. `None` reads every row at distance 0.
     pub camp: Option<CampSite>,
-    /// **The hands every OTHER band has on each tile** — what a tile's `tile_worker_cap` is shared
-    /// with. In the turn it is the room earlier bands left (bands are staffed in a deterministic
-    /// order); from a command it is every other band's current placements.
-    pub tile_hands_elsewhere: &'a BTreeMap<TileKey, u32>,
     /// **Whether a declared build can make progress this turn** — not complete, not gated, not stalled
     /// on materials. A build that cannot gets no builders.
     pub build_can_progress: &'a dyn Fn(&crate::components::BuildDeclaration) -> bool,
@@ -1124,26 +1083,6 @@ pub fn build_site_tile(source: &BuildSource, herds: &crate::fauna::HerdRegistry)
         BuildSource::Herd(id) => herds.find(id).map(|herd| herd.position()),
         BuildSource::Band { .. } => None,
     }
-}
-
-/// **THE HANDS ONE BAND HAS ON EACH TILE** — its source rows' crews and its builds' builders,
-/// summed per tile. What every other band's staffing subtracts from a tile's room.
-pub fn tile_hands_of(
-    allocation: &LaborAllocation,
-    herds: &crate::fauna::HerdRegistry,
-) -> BTreeMap<TileKey, u32> {
-    let mut hands: BTreeMap<TileKey, u32> = BTreeMap::new();
-    for row in &allocation.assignments {
-        if let Some(tile) = crate::systems::party_source_position(&row.target, herds) {
-            *hands.entry(tile_key(tile)).or_insert(NOBODY) += row.workers;
-        }
-    }
-    for (source, crew) in &allocation.build_crews {
-        if let Some(tile) = build_site_tile(source, herds) {
-            *hands.entry(tile_key(tile)).or_insert(NOBODY) += crew.total();
-        }
-    }
-    hands
 }
 
 /// Where the band's camp is, and the grid the hex distance wraps over.
@@ -1360,8 +1299,6 @@ struct StaffInputs<'a> {
     camp_kills: Vec<bool>,
     /// The declared builds, in the order they follow the source rows.
     builds: Vec<BuildMeta>,
-    /// The room each referenced tile has for this band: the cap less the other bands' hands.
-    tile_room: BTreeMap<TileKey, u32>,
     /// The band's scouting range (`range` 0 when it has no Scout row).
     scouts: ScoutPlan,
     /// The queue index of each bench order input, in the order they follow the builds in `rows`.
@@ -1501,7 +1438,6 @@ pub fn staff_rows<'a>(
         &inputs.rows,
         pool,
         &mut shelf,
-        &inputs.tile_room,
         &inputs.scouts,
         allocation.food_short,
     );
@@ -1520,37 +1456,18 @@ pub fn staff_rows<'a>(
                 LaborTarget::Forage { .. } | LaborTarget::Hunt { .. } | LaborTarget::Extract { .. }
             );
     }
-    // The hands every input holds on each tile once the deal is done: what is left of a tile's
-    // room is what a build there could still take beyond its crew.
-    let mut tile_held: BTreeMap<TileKey, u32> = BTreeMap::new();
-    for (row, crew) in inputs.rows.iter().zip(&staffed) {
-        if let Some(tile) = row.tile {
-            *tile_held.entry(tile_key(tile)).or_default() += crew.total();
-        }
-    }
     let builds = inputs
         .builds
         .iter()
         .zip(&staffed[source_rows..])
         .zip(&inputs.rows[source_rows..])
-        .map(|((meta, crew), row)| {
-            // **The cap is the rung's, cut by the room the tile has left** (the target the deal
-            // gives a build): a build on a full tile reads its crew as its cap.
-            let room_left = row
-                .tile
-                .map(tile_key)
-                .and_then(|key| {
-                    inputs.tile_room.get(&key).map(|room| {
-                        room.saturating_sub(tile_held.get(&key).copied().unwrap_or(NOBODY))
-                    })
-                })
-                .unwrap_or(u32::MAX);
+        .map(|((meta, crew), _row)| {
             (
                 meta.source.clone(),
                 BuildCrew {
                     kitted: crew.kitted,
                     bare: crew.bare,
-                    cap: meta.cap.min(crew.total().saturating_add(room_left)),
+                    cap: meta.cap,
                     fed_first: false,
                 },
             )
@@ -1963,7 +1880,6 @@ pub fn work_kit_plan<'a>(
         &inputs.rows,
         pool,
         &mut shelf,
-        &inputs.tile_room,
         &inputs.scouts,
         allocation.food_short,
     );
@@ -2209,38 +2125,12 @@ fn build_staff_inputs<'a>(
     }
     let builds = build_inputs(world, allocation, band_kit, &mut rows);
     let bench_orders = bench_inputs(world, &mut rows);
-    // The room each referenced tile has for this band: the cap less what the other bands hold.
-    let tile_cap = UNBOUNDED_TILE_HANDS;
-    let mut tile_room: BTreeMap<TileKey, u32> = BTreeMap::new();
-    for tile in rows.iter().filter_map(|row| row.tile).map(tile_key) {
-        tile_room.entry(tile).or_insert_with(|| {
-            tile_cap.saturating_sub(
-                world
-                    .tile_hands_elsewhere
-                    .get(&tile)
-                    .copied()
-                    .unwrap_or(NOBODY),
-            )
-        });
-    }
-    // A build's published cap is also bounded by the room its tile started with.
-    let builds = builds
-        .into_iter()
-        .zip(rows.iter().skip(targets.len()))
-        .map(|(mut meta, row)| {
-            if let Some(room) = row.tile.and_then(|tile| tile_room.get(&tile_key(tile))) {
-                meta.cap = meta.cap.min(*room);
-            }
-            meta
-        })
-        .collect();
     StaffInputs {
         rows,
         targets,
         kits: staffed_kits,
         camp_kills: staffed_camp_kills,
         builds,
-        tile_room,
         scouts: scout_plan(world, allocation, band_kit),
         bench_orders,
     }
@@ -2769,7 +2659,6 @@ pub(crate) fn probe_source(
 ) -> Option<SourceProbe> {
     let tile_improvements = crate::tile_improvement::TileImprovementRegistry::default();
     let roads = crate::routes::RoadRegistry::default();
-    let elsewhere: BTreeMap<TileKey, u32> = BTreeMap::new();
     let can_progress = |_: &crate::components::BuildDeclaration| false;
     let on_hand = |_: &str| 0.0_f32;
     let no_bench = crate::systems::BenchPlan::default();
@@ -2779,7 +2668,6 @@ pub(crate) fn probe_source(
         roads: &roads,
         band: None,
         camp: None,
-        tile_hands_elsewhere: &elsewhere,
         build_can_progress: &can_progress,
         on_hand: &on_hand,
         levy: None,
@@ -3039,11 +2927,6 @@ pub fn committed_gear_lacks<'a>(
     let equipment = world.sources.equipment;
     let inputs = build_staff_inputs(world, allocation, band_kit, available);
     let source_rows = inputs.targets.len();
-    let room_of = |row: &StaffRowInput<'_>| {
-        row.tile
-            .and_then(|tile| inputs.tile_room.get(&tile_key(tile)).copied())
-            .unwrap_or(u32::MAX)
-    };
     let mut wants: BTreeMap<Arc<str>, u32> = BTreeMap::new();
     let mut want = |heads: u32, items: &[(Arc<str>, u32)]| {
         for (item, people) in items {
@@ -3055,9 +2938,7 @@ pub fn committed_gear_lacks<'a>(
             continue;
         }
         let row = &inputs.rows[at];
-        let heads = hold_heads(row, EVERY_HEAD_ARMED)
-            .min(cap_of(row))
-            .min(room_of(row));
+        let heads = hold_heads(row, EVERY_HEAD_ARMED).min(cap_of(row));
         want(heads, &all_kit_items(&inputs.kits[at], equipment));
     }
     for (offset, meta) in inputs.builds.iter().enumerate() {
@@ -3065,7 +2946,7 @@ pub fn committed_gear_lacks<'a>(
             continue;
         }
         let row = &inputs.rows[source_rows + offset];
-        let heads = cap_of(row).min(room_of(row));
+        let heads = cap_of(row);
         want(heads, &meta.kit);
     }
     wants
@@ -3333,23 +3214,6 @@ pub(crate) fn with_band_staffing_over<R>(
     };
     let no_improvements = crate::tile_improvement::TileImprovementRegistry::default();
     let no_roads = crate::routes::RoadRegistry::default();
-    let no_herds = crate::fauna::HerdRegistry::default();
-    let herds = world
-        .get_resource::<crate::fauna::HerdRegistry>()
-        .unwrap_or(&no_herds);
-    // Every OTHER band's current placements share a tile's room with this one.
-    let mut elsewhere: BTreeMap<TileKey, u32> = BTreeMap::new();
-    for (other, other_allocation) in world
-        .iter_entities()
-        .filter_map(|entity| Some((entity.id(), entity.get::<LaborAllocation>()?)))
-    {
-        if other == band {
-            continue;
-        }
-        for (tile, hands) in tile_hands_of(other_allocation, herds) {
-            *elsewhere.entry(tile).or_insert(NOBODY) += hands;
-        }
-    }
     let no_discovery = crate::resources::DiscoveryProgressLedger::default();
     let no_sites = crate::resources::FoodSiteRegistry::default();
     let no_belief = crate::belief::BeliefRegistry::default();
@@ -3426,7 +3290,6 @@ pub(crate) fn with_band_staffing_over<R>(
                 roads,
                 band: band_id,
                 camp,
-                tile_hands_elsewhere: &elsewhere,
                 build_can_progress: &can_progress,
                 on_hand: &on_hand,
                 levy: levy_of_band(world, band),
@@ -4318,59 +4181,6 @@ mod tests {
         ];
         let out = staff_band(&rows, 10, &mut shelf(0));
         assert_eq!((out[0].total(), out[1].total()), (0, 2));
-    }
-
-    /// **A TILE CAPS EVERYONE ON IT**: two builds on one tile share its room.
-    #[test]
-    fn two_builds_on_one_tile_share_its_room() {
-        const TILE_ROOM: u32 = 3;
-        let site = UVec2::new(4, 7);
-        let rows = vec![
-            a_build(SourcePriority::Normal, 4, Some(site)),
-            a_build(SourcePriority::Normal, 4, Some(site)),
-        ];
-        let room = BTreeMap::from([(tile_key(site), TILE_ROOM)]);
-        let out = staff_passes(&rows, 20, &mut shelf(0), &room);
-        assert_eq!(
-            (out[0].total(), out[1].total()),
-            (TILE_ROOM, 0),
-            "the first build takes the whole room and the second has none to start in"
-        );
-    }
-
-    /// **A ROW'S CREW TARGETS NEVER EXCEED WHAT ITS TILE CAN HOLD**, and `tile_short` is the excess
-    /// the room cut off.
-    #[test]
-    fn a_rows_targets_are_capped_at_its_tile_room_and_tile_short_is_the_excess() {
-        const TILE_ROOM: u32 = 3;
-        let site = UVec2::new(4, 7);
-        let mut row = linear_row(
-            SourcePriority::Normal,
-            None,
-            0,
-            8.0,
-            8.0,
-            1.0,
-            1.0,
-            spears(),
-        );
-        row.tile = Some(site);
-        let rows = vec![row];
-        let uncapped = staff_band(&rows, 20, &mut shelf(10));
-        assert!(
-            uncapped[0].reach_crew > TILE_ROOM,
-            "the fixture must aim past the room"
-        );
-        assert_eq!(uncapped[0].tile_short, 0, "no room entry, nothing cut");
-        let room = BTreeMap::from([(tile_key(site), TILE_ROOM)]);
-        let out = staff_passes(&rows, 20, &mut shelf(10), &room);
-        assert!(out[0].reach_crew <= TILE_ROOM && out[0].useful_crew <= TILE_ROOM);
-        assert!(out[0].hold_crew <= out[0].reach_crew);
-        assert_eq!(
-            out[0].tile_short,
-            uncapped[0].hold_crew.max(uncapped[0].reach_crew) - out[0].reach_crew
-        );
-        assert!(out[0].tile_short > 0);
     }
 
     /// A row holding `hold` take per turn, one kitted hand taking `RATE` of it, bare hands 1.

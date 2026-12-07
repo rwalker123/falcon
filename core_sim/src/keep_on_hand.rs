@@ -510,14 +510,7 @@ fn rank_site(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> Option<
     } else {
         (UNBOUNDED_SITE, UNBOUNDED_SITE)
     };
-    // A tile holds at most `tile_worker_cap` hands, so no stand can be asked for more than a full
-    // crew takes.
     let per_hand = payoff.yield_per_worker_turn + best_kit;
-    let cap = if cap.is_finite() {
-        cap.min(per_hand * crate::staffing::UNBOUNDED_TILE_HANDS as f32)
-    } else {
-        cap
-    };
     let net_per_hand = match sources.materials.material(material) {
         Some(def) => caravan_net_per_hand(
             inputs,

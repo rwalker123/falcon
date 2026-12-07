@@ -138,7 +138,7 @@ fn spawn_world() -> App {
         .resource_mut::<FaunaConfigHandle>()
         .hold_wariness_at_zero();
     app.world
-        .insert_resource(core_sim::labor_config_with_room_on_the_tile());
+        .insert_resource(core_sim::LaborConfigHandle::default());
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world.insert_resource(FloraConfigHandle::default());
@@ -647,6 +647,9 @@ fn headless_with_species(display_name: &str) -> (App, String, UVec2) {
         herd.carrying_capacity = TEST_CAPACITY;
         herd.biomass = TEST_CAPACITY;
         herd.biomass_before_regrowth = TEST_CAPACITY;
+        // The forecast expects last turn's predation to repeat before the hunt, but this file runs
+        // only the labor pass, so predation never happens: clear the setup turn's meal.
+        herd.predator_eaten_this_turn = 0.0;
         herd.hunt_credit = 0.0;
         herd.position()
     };

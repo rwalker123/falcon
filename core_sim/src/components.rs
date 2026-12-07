@@ -3937,10 +3937,6 @@ pub struct StaffedCrew {
     /// the row's kit ask is its hold crew, not the hands present
     /// ([`crate::take_claims::wanted_ask_crew`]). Default `false` keeps the hands-present ask.
     pub bare_idle: bool,
-    /// The heads the row's tile could not fit: the crew the row would aim at (hold or reach, after
-    /// the Max, before the tile's room) less the crew it aims at once the room caps it. `0` on an
-    /// untiled row and on a tile with room for the whole aim; `> 0` means the site is full.
-    pub tile_short: u32,
 }
 
 impl StaffedCrew {

@@ -181,7 +181,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 84 | The band's hands are dealt closest site first: `LaborAllocation` lost `commit_order`, `commit_crews` and `chief_builds`, `BuildCrew` lost `fed_first` and `tool_crafters_short`, `BandBench` lost `first_call` and `hold_losses`, `BenchOrder` lost `crew_dealt` and `crew_kit_wanted`; a version-83 blob carries them |
 /// | 85 | The chief's land warning: `BandProposals` gained `advice` and `land_shortfall_turns`; a version-84 blob lacks them |
 /// | 86 | A band with no leader is staffed by main's passes again (`leaderless_staffing`): `BuildCrew` regained `fed_first`, `BandBench` regained `first_call` and `hold_losses`; a version-85 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 86;
+/// | 87 | A hex has no worker cap: `StaffedCrew` lost `tile_short` (the heads a tile could not fit); a version-86 blob carries it |
+pub const SAVE_FORMAT_VERSION: u32 = 87;
 
 /// gzip level for the payload document.
 ///
