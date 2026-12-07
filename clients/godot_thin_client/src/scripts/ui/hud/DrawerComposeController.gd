@@ -2080,6 +2080,9 @@ func _mount_work_strip(parent: VBoxContainer, band: Dictionary, kind: String, x:
     # standing one on a worked source), stamped for the harness: the strip itself draws the committed crew.
     strip.set_meta(HudComposeVocab.SHEET_CREW_NUMBER_META, priced_crew)
     block.add_child(strip)
+    var hands_line := WorkStrip.build_hands_line(model)
+    if hands_line != null:
+        block.add_child(hands_line)
     var crew_words := HudWorkVocab.site_crew_words(int(row.get("workers", 0)),
         int(row.get(WorkStrip.ROW_BUILDERS_KEY, 0)), crew_label)
     if crew_words != "":
