@@ -20,12 +20,12 @@ use super::ledger::{
     survives, Book, Change, PatchBook, Projection, Reassignment, BEST_FLOOR,
 };
 use super::sources::{
-    cluster_sites, cluster_sites_within, crew_take, deal_free_hands, eaten_realized,
-    foreign_band_at, is_walkable, keeping_hands, patch_per_worker_yield, surplus_hands,
-    sustained_hands, workable_patch_at, DealtSite, IsDead, KeptSite, Source, SourceKey,
+    cluster_sites, crew_take, deal_free_hands, eaten_realized, foreign_band_at, is_walkable,
+    keeping_hands, patch_per_worker_yield, surplus_hands, sustained_hands, workable_patch_at,
+    DealtSite, KeptSite, Source, SourceKey,
 };
 use super::{
-    Food, INTENT_ASSIGN, INTENT_DRAWDOWN, INTENT_FEED_MOVE, INTENT_GEAR, INTENT_HOLD, INTENT_HUNT,
+    Food, INTENT_ASSIGN, INTENT_DRAWDOWN, INTENT_FEED_MOVE, INTENT_HOLD, INTENT_HUNT,
     INTENT_PROPOSAL, INTENT_ROOM, INTENT_SETTLE, INTENT_SPLIT, INTENT_STORAGE, INTENT_UPGRADE,
     NO_MAX, ROLE_FORAGE, ROLE_HUNT,
 };
@@ -35,9 +35,6 @@ use crate::ground::{BandGround, Shape, Site};
 use crate::orchestrator::{FoodGoals, GroundRung, Plan};
 use crate::specialists::{intent_key, Cost, Memo, Proposal, SPECIALIST_FOOD};
 use crate::view::{band_tile, SeatMemory, SeatView};
-
-/// **THE FEWEST HANDS A NEWLY LISTED SITE IS PRICED AT** - a site whose sustained crew rounds to nobody still takes one.
-const MIN_HANDS_PER_NEW_SITE: u32 = 1;
 
 /// The rules, as the decision log names them.
 pub(super) const REASON_NEGATIVE_INCOME: &str = "negative income";
@@ -71,8 +68,6 @@ const PAUSED_FLOOR: f32 = 1.0;
 const MAKE_ROOM_SCORE: f32 = 1.0;
 /// The score of ordering a storage build: a duty like holding what the band has, not a rival bid.
 const STORAGE_BUILD_SCORE: f32 = 1.0;
-/// The score of ordering the kit the band's food rows lack: a duty like holding what the band has, not a rival bid.
-const GEAR_ORDER_SCORE: f32 = 1.0;
 /// The role token of a band-improvement crew (`assign_labor ... band <branch>`).
 const ROLE_BAND: &str = "band";
 /// The role token of a tile-improvement crew (`assign_labor ... tile <branch> <x> <y>`).
@@ -682,76 +677,6 @@ impl Food {
         take >= self.floors.runway_gain_fraction * moved as f32 * rate
     }
 
-    /// **THE NEXT-CLOSEST SITES THE BAND DOES NOT LIST YET, for the hands still idle.** The sim funds a listed row to
-    /// its steady crew and no more, so a hand dealt onto a row the band already holds is not placed: it stays idle until
-    /// a new row is listed. While the band's idle hands (net of those the deal put on sites it does not hold yet)
-    /// are above nothing, each unlisted workable patch in reach is listed closest first (ties to the better rate,
-    /// then the tile) with its sustained crew, until the idle hands are spoken for or no site is left.
-    fn next_closest_unlisted(
-        &self,
-        view: &SeatView,
-        memory: &SeatMemory,
-        band: &PopulationCohortState,
-        dealt: &[DealtSite],
-        budget: u32,
-        is_dead: &IsDead<'_>,
-    ) -> Vec<DealtSite> {
-        let onto_new: u32 = dealt
-            .iter()
-            .filter(|site| !Self::holds_row(band, &SourceKey::Patch(site.tile)))
-            .map(DealtSite::hands)
-            .sum();
-        // Never past the hands the proposal may place (its worker budget): the arbiter rejects a larger one whole.
-        let placed: u32 = dealt.iter().map(DealtSite::hands).sum();
-        let mut idle = band
-            .idle_workers
-            .saturating_sub(onto_new)
-            .min(budget.saturating_sub(placed));
-        let standing = band_tile(band);
-        let grid = view.grid();
-        // The band's local range (what the wire echoes as `moveFerryReachTiles`), never less than its apron.
-        let reach = band.move_ferry_reach_tiles.max(band.work_range);
-        let mut candidates: Vec<_> =
-            cluster_sites_within(view, memory, band, standing, reach, is_dead)
-                .into_iter()
-                .filter(|(patch, _)| {
-                    let tile = Tile::new(patch.x, patch.y);
-                    !Self::holds_row(band, &SourceKey::Patch(tile))
-                        && dealt.iter().all(|site| site.tile != tile)
-                })
-                .collect();
-        candidates.sort_by(|(a, a_rate), (b, b_rate)| {
-            let a_tile = Tile::new(a.x, a.y);
-            let b_tile = Tile::new(b.x, b.y);
-            grid.distance(standing, a_tile)
-                .cmp(&grid.distance(standing, b_tile))
-                .then_with(|| b_rate.total_cmp(a_rate))
-                .then_with(|| (a.y, a.x).cmp(&(b.y, b.x)))
-        });
-        let mut listed = Vec::new();
-        for (patch, rate) in candidates {
-            if idle == 0 {
-                break;
-            }
-            let tile = Tile::new(patch.x, patch.y);
-            let hands = sustained_hands(patch, rate).clamp(MIN_HANDS_PER_NEW_SITE, idle);
-            let ceiling =
-                regrowth_at(&patch.regrowth_samples, BEST_FLOOR) * patch.provisions_per_biomass;
-            let take = crew_take(hands, rate, ceiling);
-            if !self.improves(view, memory, band, tile, hands, take) {
-                continue;
-            }
-            idle -= hands;
-            listed.push(DealtSite {
-                tile,
-                sustained: hands,
-                surplus: 0,
-                take,
-            });
-        }
-        listed
-    }
-
     /// **Whether a worked row is overused**, read by job.
     ///
     /// A **hunt** row reads the sim's `overdraws`: a kill turn cashes a whole banked animal, so a
@@ -829,7 +754,7 @@ impl Food {
             let improves = |tile: Tile, hands: u32, take: f32| {
                 self.improves(view, memory, band, tile, hands, take)
             };
-            let mut sites = deal_free_hands(
+            let sites = deal_free_hands(
                 view,
                 memory,
                 band,
@@ -842,9 +767,6 @@ impl Food {
                 },
                 &improves,
             );
-            // The sim staffs a row it holds at its steady crew and no further, so the hands the deal put onto a
-            // held row are idle still: they need a site that is not listed yet.
-            sites.extend(self.next_closest_unlisted(view, memory, band, &sites, budget, &is_dead));
             // The hands dealt onto a row the band holds are staffed by the sim whatever is sent: they
             // price the change (the pool they leave is real) but only a NEW source is a command.
             let dealt: u32 = sites.iter().map(DealtSite::hands).sum();
@@ -7080,56 +7002,6 @@ mod tests {
         }
     }
 
-    /// A band whose forage row lacks `lack` baskets (`kitToe`: required - filled).
-    fn a_band_lacking_baskets(lack: f32) -> SeatView {
-        let mut view = a_view();
-        let band = &mut view.snapshot.populations[0];
-        band.leader_kind = 0;
-        band.labor_assignments = vec![LaborAssignmentState {
-            kit_toe: vec![sim_runtime::KitToeLineState {
-                item_id: "baskets".into(),
-                required: lack + 1.0,
-                filled: 1.0,
-            }],
-            ..forage_row(NEAR_PATCH, 4, 1.0)
-        }];
-        view
-    }
-
-    #[test]
-    fn a_leaderless_band_orders_the_baskets_its_forage_row_lacks() {
-        let view = a_band_lacking_baskets(2.4);
-        let proposal = food()
-            .order_gear(&view, own_band(&view))
-            .expect("the row lacks kit and the band has no chief");
-        assert!(proposal.standing);
-        assert_eq!(proposal.intent, format!("food:{INTENT_GEAR}:{BAND}"));
-        match proposal.commands.as_slice() {
-            [CommandPayload::BenchEnqueue {
-                recipe_id, count, ..
-            }] => {
-                assert_eq!(recipe_id, "baskets");
-                assert_eq!(*count, 3, "ceil of the 2.4 baskets lacking");
-            }
-            other => panic!("expected one bench_enqueue, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn no_second_order_while_one_for_the_item_is_open_and_none_under_a_chief() {
-        let mut view = a_band_lacking_baskets(2.0);
-        view.snapshot.populations[0].bench.orders = vec![sim_runtime::BenchOrderState {
-            recipe_id: "baskets".into(),
-            count: 3,
-            made: 1,
-            ..Default::default()
-        }];
-        assert!(food().order_gear(&view, own_band(&view)).is_none());
-        let mut view = a_band_lacking_baskets(2.0);
-        view.snapshot.populations[0].leader_kind = 1;
-        assert!(food().order_gear(&view, own_band(&view)).is_none());
-    }
-
     fn make_room(view: &SeatView) -> Option<Proposal> {
         food()
             .make_room_change(view, &plan_with_food_share(1.0), &memory(), own_band(view))
@@ -7286,31 +7158,6 @@ impl Food {
             ),
             memo: None,
             standing: false,
-        })
-    }
-
-    /// **ORDER THE KIT THE BAND'S FOOD ROWS LACK** (`food:gear:<band>`, [`super::gear`]): a band with no chief has
-    /// nobody who queues its gear, so the seat places the bench orders a player would.
-    pub fn order_gear(&self, view: &SeatView, band: &PopulationCohortState) -> Option<Proposal> {
-        let orders = super::gear::gear_orders(view, self.faction, band);
-        if orders.is_empty() {
-            return None;
-        }
-        let reason = orders
-            .iter()
-            .map(|(_, what)| what.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let commands: Vec<CommandPayload> =
-            orders.into_iter().map(|(command, _)| command).collect();
-        Some(Proposal {
-            cost: Cost::claimed(0, band.band_id, &commands),
-            commands,
-            intent: intent_key(SPECIALIST_FOOD, INTENT_GEAR, band.band_id),
-            score: GEAR_ORDER_SCORE * self.weight,
-            reason: format!("gear the food rows lack: {reason}"),
-            memo: None,
-            standing: true,
         })
     }
 
