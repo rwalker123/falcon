@@ -158,7 +158,7 @@ crafters, stores, tile and band improvements, and the bench orders that kit no f
 food sites.
 
 **A band short of food** (`LaborAllocation::food_short`, set by `manage_food_orders`: the food order reads Falling, or the
-food want exceeds what the rows the band already works brought in last turn) deals: (1) the worked food sites, closest
+food want exceeds what the rows the band already works brought in last turn; **the test reads the band's food order whoever owns it** - the chief's or, once the player releases it, the player's, whose rows all count as what comes in - and a band with no leader never reads it) deals: (1) the worked food sites, closest
 first, each whole; (2) the new food sites, closest first, each whole; (3) everything else - stores, non-food bench orders,
 improvements - closest first; (4) builds.
 

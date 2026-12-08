@@ -711,6 +711,64 @@ fn hunt_target(id: &str, floor: f32) -> LaborTarget {
     }
 }
 
+/// **SHORT OF FOOD**: the food order reads Falling, or its want (the draw plus the deficit spread over
+/// `refill` turns) exceeds what the sites the band already works brought in last turn - every food row
+/// that is not the chief's listed row, plus the chief's own rows with a crew or a party out. The deal
+/// then funds the food sites before the builds and the other orders' rows. Read the same whoever owns
+/// the order.
+fn food_is_short(
+    allocation: &LaborAllocation,
+    inputs: &FoodInputs<'_>,
+    order: &BandOrder,
+    refill: f32,
+) -> bool {
+    let kind = FOOD_KIND;
+    let draw = inputs.readings.draw(kind, allocation);
+    let turns = inputs.readings.turns(kind, allocation);
+    let target_turns = order.target as f32;
+    let want = if draw > NOTHING {
+        let deficit_units = if turns < target_turns {
+            (target_turns - turns) * draw
+        } else {
+            NOTHING
+        };
+        draw + deficit_units / refill
+    } else {
+        NOTHING
+    };
+    let mut incoming = NOTHING;
+    for (index, row) in allocation.assignments.iter().enumerate() {
+        if matches!(row.target, LaborTarget::Extract { .. }) {
+            continue;
+        }
+        let Some(key) = source_key(&row.target) else {
+            continue;
+        };
+        if allocation.order_rows.get(&key).map(String::as_str) == Some(kind) {
+            continue;
+        }
+        let Some(yields) = allocation.last_yields.get(index) else {
+            continue;
+        };
+        incoming += yields.actual;
+    }
+    let worked_chief_take: f32 = allocation
+        .assignments
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.staffing.total() > 0 || row.party.is_some())
+        .filter(|(_, row)| allocation.row_order(&row.target) == Some(kind))
+        .filter_map(|(index, _)| allocation.last_yields.get(index))
+        .map(|yields| yields.actual)
+        .sum();
+    let falling = inputs
+        .readings
+        .figures(kind, order, allocation, &|_| NOTHING)
+        .verdict()
+        == Some(OrderVerdict::Falling);
+    falling || want > incoming + worked_chief_take
+}
+
 /// **KEEP THE CHIEF'S FOOD AND FODDER ROWS WHERE HIS ORDERS SAY** - run right after
 /// [`crate::keep_on_hand::manage_dig_rows`], before staffing, by the turn and by every command
 /// restaff. See the module documentation.
@@ -878,6 +936,15 @@ pub fn manage_food_orders(
         }
     }
 
+    // **SHORT OF FOOD whoever owns the order**: a food order the player holds is read exactly as the
+    // chief's is (its rows are the player's, so every one counts as incoming); the chief's own is
+    // read in the loop below, once the listing has settled its rows.
+    if !allocation.chief_owns(FOOD_KIND) {
+        if let Some(order) = allocation.order_for(FOOD_KIND).copied() {
+            allocation.food_short = food_is_short(allocation, inputs, &order, refill);
+        }
+    }
+
     // The orders, in Priority order, food first on a tie.
     let mut orders: Vec<(&'static str, SourcePriority)> = [FOOD_KIND, FODDER_KIND]
         .into_iter()
@@ -957,24 +1024,7 @@ pub fn manage_food_orders(
             };
         }
         if kind == FOOD_KIND {
-            // **SHORT OF FOOD**: the order reads Falling, or the want exceeds what the sites the band already
-            // works (a row with a crew or a party out) brought in last turn. The deal then funds the chief's
-            // new food sites before the builds.
-            let worked_chief_take: f32 = allocation
-                .assignments
-                .iter()
-                .enumerate()
-                .filter(|(_, row)| row.staffing.total() > 0 || row.party.is_some())
-                .filter(|(_, row)| allocation.row_order(&row.target) == Some(kind))
-                .filter_map(|(index, _)| allocation.last_yields.get(index))
-                .map(|yields| yields.actual)
-                .sum();
-            let falling = inputs
-                .readings
-                .figures(kind, &order, allocation, &|_| NOTHING)
-                .verdict()
-                == Some(OrderVerdict::Falling);
-            allocation.food_short = falling || want > incoming + worked_chief_take;
+            allocation.food_short = food_is_short(allocation, inputs, &order, refill);
         }
         let mut want_left = (want - incoming).max(NOTHING);
 

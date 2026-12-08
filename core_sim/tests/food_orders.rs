@@ -2510,3 +2510,111 @@ fn a_row_gear_order_is_priced_by_the_listing_and_a_build_tool_order_is_netted_of
         none.len()
     );
 }
+
+/// **SHORT OF FOOD HAS NOTHING TO DO WITH WHO OWNS IT**: a led band whose player released the food order
+/// is still short of food, so its food rows are crewed before a closer stone order's rows take the hands.
+#[test]
+fn a_released_food_order_still_reads_short_and_its_rows_are_crewed_before_stone() {
+    use bevy::prelude::UVec2;
+    use core_sim::keep_on_hand::release_order;
+    use core_sim::{BandEquipment, Tile, TileRegistry};
+
+    let (mut app, band) = world();
+    {
+        let mut handle = app.world.resource_mut::<LaborConfigHandle>();
+        let mut config = (*handle.0).clone();
+        config.band_orders.ordered_kinds = vec![FOOD.to_string(), "stone".to_string()];
+        handle.0 = std::sync::Arc::new(config);
+    }
+    let camp: UVec2 = {
+        let tile = app
+            .world
+            .get::<PopulationCohort>(band)
+            .unwrap()
+            .current_tile;
+        app.world.get::<Tile>(tile).unwrap().position
+    };
+    let rock = app
+        .world
+        .resource::<TileRegistry>()
+        .index(camp.x, camp.y)
+        .unwrap();
+    app.world.get_mut::<Tile>(rock).unwrap().terrain = sim_schema::TerrainType::AlpineMountain;
+    {
+        let mut equipment = app.world.get_mut::<BandEquipment>(band).unwrap();
+        *equipment = BandEquipment::default();
+        equipment.stock("sled", 30, "plain", None);
+    }
+    for (kind, priority) in [
+        (FOOD, SourcePriority::Normal),
+        ("stone", SourcePriority::Normal),
+    ] {
+        app.world
+            .get_mut::<LaborAllocation>(band)
+            .unwrap()
+            .orders
+            .insert(
+                kind.to_string(),
+                BandOrder {
+                    target: 1000,
+                    priority,
+                    owner: OrderOwner::Chief,
+                },
+            );
+    }
+    app.world
+        .get_mut::<LaborAllocation>(band)
+        .unwrap()
+        .last_material_need
+        .insert("stone".to_string(), NEED);
+    // A larder well below the target, and nothing coming in.
+    set_larder(&mut app, band, NEED);
+    let food_rows = chief_rows(&app, band, FOOD);
+    assert!(
+        !food_rows.is_empty(),
+        "**LIVENESS**: the chief lists food sites"
+    );
+    let (_, stone_wanted, ..) = app
+        .world
+        .get::<LaborAllocation>(band)
+        .unwrap()
+        .order_crew("stone");
+    assert!(
+        stone_wanted > 0,
+        "**LIVENESS**: the stone order wants hands"
+    );
+
+    // Both orders sit in one priority group, so the tiers alone decide who is dealt first.
+    // The player releases the food order: its rows become his, the stone order stays the chief's.
+    release_order(
+        &mut app.world.get_mut::<LaborAllocation>(band).unwrap(),
+        FOOD,
+    );
+    {
+        let mut allocation = app.world.get_mut::<LaborAllocation>(band).unwrap();
+        allocation.last_yields.clear();
+    }
+    // Hands for the released rows' crews only, so stone takes them all unless food is read as short.
+    let released_crew: u32 = food_rows.iter().map(|row| row.3).sum::<u32>().max(1);
+    set_hands(&mut app, band, released_crew as f32);
+    core_sim::staffing::restaff_band(&mut app.world, band);
+    core_sim::staffing::restaff_band(&mut app.world, band);
+
+    let allocation = app.world.get::<LaborAllocation>(band).unwrap();
+    assert!(
+        allocation.food_short,
+        "a band short of food reads short whoever owns the order"
+    );
+    let food_heads: u32 = allocation
+        .assignments
+        .iter()
+        .filter(|row| {
+            source_key(&row.target).is_some_and(|key| food_rows.iter().any(|f| f.0 == key))
+        })
+        .map(|row| row.staffing.total())
+        .sum();
+    assert!(
+        food_heads > 0,
+        "the released food rows are crewed before stone takes the hands (got {food_heads} of {released_crew})"
+    );
+}
