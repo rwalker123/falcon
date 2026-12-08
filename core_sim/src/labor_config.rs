@@ -549,6 +549,10 @@ pub struct BandOrdersConfig {
     /// **How many turns "Not now" hides a proposed build** (`defer_proposal`). At least 1. An opening
     /// value, a playtest dial.
     pub proposal_not_now_turns: u32,
+    /// **Consecutive turns the land inside the chief's fence, improved as far as the band's knowledge
+    /// reaches, must fall short of what the band eats before the chief warns** ("Our land can't feed
+    /// us all"). At least 1. An opening value (3), a playtest dial.
+    pub land_shortfall_warn_turns: u32,
     /// **THE LOW-YIELD LINE of a chief's third proposal trigger**: a chief-listed food row's take head
     /// brings home less than this share of one person's meal (a turn's food need over the band's
     /// headcount), so the hands on it are working for almost nothing. Finite and above zero. An
@@ -585,26 +589,23 @@ pub struct LaborConfig {
     /// the same people on the same ground. A second travel rate for a party would be two answers to
     /// one question.
     pub band_move_tiles_per_turn: u32,
-    /// **THE MOST HANDS ONE TILE HOLDS** (`docs/plan_labor_at_scale.md` → "Builds join the site's
-    /// crew"). Keepers, builders and harvesters of every band working a source on the tile count
-    /// together, and staffing never puts the total past this. The sources it bounds are the tile-bound
-    /// ones (a patch, a deposit, a tile improvement, a herd at its current tile, a road build); a band
-    /// improvement sits on the band and the Roadwork keeping pool is band-wide, so neither is counted.
-    /// Bands are staffed in a deterministic order and a later band sees only the room earlier ones
-    /// left. Validated `>= 1`: a zero would leave every tile unworkable. A playtest lever (opening
-    /// value 12).
-    pub tile_worker_cap: u32,
     /// **HOW MANY TURNS A KEEP-ON-HAND DEFICIT IS SPREAD OVER** (`docs/plan_labor_at_scale.md` → "Two
     /// interfaces: what grows back, and what is mined"). A band holding a keep-on-hand target for a
     /// mined material digs at its per-turn draw plus `deficit / keep_on_hand_refill_turns`, so the
     /// stock returns to the target in about this many turns. Validated `>= 1`: a zero would divide
     /// the deficit by nothing. A playtest dial (opening value 10).
     pub keep_on_hand_refill_turns: u32,
-    /// **HOW FAR AHEAD THE STAFFING LOOKS FOR A MEAL THE BAND WOULD COME UP SHORT OF**, in turns. After
-    /// the normal builds-first deal the band's larder is walked forward this many turns at the crews
-    /// just dealt; if any meal in the window comes up short, the band is re-staffed with every source
+    /// **HOW FAR AHEAD THE STAFFING OF A BAND WITH NO LEADER LOOKS FOR A MEAL THE BAND WOULD COME UP SHORT OF**, in turns
+    /// (`leaderless_staffing`). After the normal builds-first deal the band's larder is walked forward this many turns at the
+    /// crews just dealt; if any meal in the window comes up short, the band is re-staffed with every source
     /// row dealt before any build. `0` switches the look-ahead off. A playtest dial (opening value 5).
     pub food_first_window_turns: u32,
+    /// **HOW HARD THE CHIEF CATCHES A STORE UP** (`work-party.md`, "Closest site first"). A keep-on-hand
+    /// store of stone or wood is crewed for last turn's draw (the steady take) plus `deficit x this`
+    /// more units a turn while it stands below its target: `0` is the baseline alone, `1` the whole
+    /// deficit in one turn. At or above the target the baseline alone. Validated finite and in
+    /// `[0, 1]`. A playtest dial (opening value 0.25).
+    pub store_refill_aggressiveness: f32,
     /// **THE BAND ORDERS** (#860): which kinds take an order and the chief's opening target for each.
     pub band_orders: BandOrdersConfig,
     /// **The forward-projection horizon for a source's steady `realized` yield**, in turns. Each
@@ -683,15 +684,6 @@ impl LaborConfig {
                 value: self.arrivals_horizon_turns.to_string(),
             });
         }
-        // A zero cap would leave every tile unworkable.
-        if self.tile_worker_cap == 0 {
-            return Err(LaborConfigError::Invalid {
-                field: "tile_worker_cap",
-                constraint: "be at least 1 (the most hands one tile holds across every band)"
-                    .to_string(),
-                value: self.tile_worker_cap.to_string(),
-            });
-        }
         // The refill rate divides the deficit by this.
         if self.keep_on_hand_refill_turns == 0 {
             return Err(LaborConfigError::Invalid {
@@ -699,6 +691,17 @@ impl LaborConfig {
                 constraint: "be at least 1 (the turns a keep-on-hand deficit is refilled over)"
                     .to_string(),
                 value: self.keep_on_hand_refill_turns.to_string(),
+            });
+        }
+        if !self.store_refill_aggressiveness.is_finite()
+            || !(0.0..=1.0).contains(&self.store_refill_aggressiveness)
+        {
+            return Err(LaborConfigError::Invalid {
+                field: "store_refill_aggressiveness",
+                constraint:
+                    "be finite and in [0, 1] (the share of a store's deficit asked of it a turn)"
+                        .to_string(),
+                value: self.store_refill_aggressiveness.to_string(),
             });
         }
         // Every ordered kind is named once and opens above zero (a zero target is no order).
@@ -762,6 +765,13 @@ impl LaborConfig {
                 field: "band_orders.proposal_not_now_turns",
                 constraint: "be at least 1".to_string(),
                 value: self.band_orders.proposal_not_now_turns.to_string(),
+            });
+        }
+        if self.band_orders.land_shortfall_warn_turns == 0 {
+            return Err(LaborConfigError::Invalid {
+                field: "band_orders.land_shortfall_warn_turns",
+                constraint: "be at least 1".to_string(),
+                value: self.band_orders.land_shortfall_warn_turns.to_string(),
             });
         }
         // A party walks at the band's own pace, so a zero would make a far posting's walk never

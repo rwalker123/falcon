@@ -620,6 +620,19 @@ hands; located at the band's tile; the same proposal block rides under it, so Ap
 Precedence is idle row, then the falling row, then this one, so one proposal is never on two rows;
 `refresh_idle_rows` covers all three kinds. `turn_orb.gd::_low_yield_state` renders it (`chief_proposal_low_yield`).
 
+**The chief's land warning (`trigger == "land_shortfall"`) is ADVICE, not an offer, and rides an entry of its own.**
+The sim publishes it as a SECOND `chief_proposals` row behind any build offer, so `_proposal_block_of` reads
+the first row that is NOT the warning (a build offer is never displaced by it) and
+`AttentionController._land_shortfall_row` reads the warning row, independent of the idle / falling / low-yield
+chain (`land_shortfall` kind, warn, `"<band> land is short"` / `"Chief's advice"`, located at the band). Its block
+carries `advice: true` plus the wire's `feedable` and `mouths`; the orb composes the two lines itself from those
+two counts (`LAND_ADVICE_HEADLINE_FORMAT`: "Our land can't feed us all — it feeds about F of our N.", then the
+muted `LAND_ADVICE_SUGGESTION`: "Split the band or move camp.", both at `ADVICE_FONT_SIZE` so they stay two
+lines in the popover) and draws **Not now only, no Approve**. Not now sends the existing
+`defer_proposal <faction> <band> land_shortfall` (the row's own `build_key`). `refresh_idle_rows` leaves the row
+alone. Harness: `turn_orb.gd::_land_shortfall_state` (`chief_land_warning` beside an offer,
+`chief_land_warning_alone`); both Not now keys and the single Approve are asserted.
+
 - **The orb draws it under the entry's row** (`TurnOrb._reason_block` / `_proposal_block`): the sentence, then
   `Not now` and `Approve`. The orb stays producer-agnostic: it reports a press as
   `proposal_action_requested({action, band_id, faction, build_key})` and does not read what a proposal means.

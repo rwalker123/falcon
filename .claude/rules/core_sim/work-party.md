@@ -110,37 +110,178 @@ player's count; **the Scout row is the sim's too, from a range rather than a Max
 
 **The pool** is `staffable_pool`: the working people less the hands still walking home and every crew
 the player set by hand (the rows that are not sim-staffed: Warrior and a need row's muster). **The crafting
-bench is inside the staffing, not netted out of it** (#873): each workable bench order is a pass input
-(`StaffRowInput::is_bench`) dealt with its group's builds; only a High order's first crafter is a pass-1 head, and pass 2 opens with one crafter on every workable order that has none (`crafting.md` -> "Staffing - orders join the passes like builds").
+bench is inside the staffing, not netted out of it** (#873): each workable bench order is a site at distance 0
+(`StaffRowInput::is_bench`), crewed with its group's builds ahead of the group's farther sources (`crafting.md` -> "Staffing - orders join the deal like builds").
 Rows are grouped by
 `SourcePriority`, High to Low.
+
+### Closest site first, each fully funded - and "full" is STEADY (the whole deal)
+
+**This is the staffing of a band WITH a leader** (`staffing.rs`). A band with no leader is dealt by main's passes (`leaderless_staffing.rs`, "The staffing of a band with no leader" below) and neither deal caps a crew by its hex.
+
+> "Fully fund the entire work site before moving on, starting from closest."
+>
+> "'steady' state is what full means. Not spend all hands at once to get a big bang. Are you trying to over harvest?"
+>
+> "you aren't measuring bare handed forage. You are measuring with baskets, if you don't have enough baskets, then you
+> start crafting them. Then for sites you are already harvesting, the next priority is builds. We want to get to the
+> high yielding builds."
+>
+> "I would allocate the hands, but if, without a kit, they can't provide any food, specifically hunts, they move to
+> crafting, then back when they are done."
+
+This is how a band's hands are handed out, every turn and on every restaff and preview: ONE function,
+`staffing::deal_closest_first` (`staff_band` is its pure entry), reached through `staff_rows_settled` from the
+labor pass, `restaff_band` and the preview's copy. Nothing else decides who gets hands.
+
+**Scouts and the tribe levy** are dealt ahead of everything (a lone band's scouts off the top of the pool; a tribe
+member's scouts and levy rows from the levy budget `floor(share x factor x pool)`, at least one head while the ceiling
+allows). Then, inside each player priority group (High, Normal, Low), the sites in tiers (`staffing::tier_of`),
+each tier closest first (wrap-aware hex distance from camp, `StaffRowInput::distance`), ties by row order.
+
+> "when you do a food site, it is ALL of it, including gear."
+
+**A food site's slot is its kit's crafters, then its steady crew.** A food site is a forage or hunt row
+(`StaffRowInput::food_site`). When the deal reaches it, it first seats the crafters of the kit its steady crew lacks
+(`staffing::deal_gear_slices`): for each item of the row's kit (`kit_wants`, live or not) the units its steady crew
+wants armed (`units_for(hold_crew, people per unit)`) less what the shelf still holds after the sites dealt before it,
+times the recipe's `crafters_per_item`, taken from the bench orders making that item (`gear_makes`), each up to its crew
+cap, kitted then bare. Then the site's own crew is dealt (below). Gear is not a tier ahead of every site, and inside a
+site it still comes before the bare hands, so a site's crafters may come off the bare gatherers it would otherwise have
+had. The chief sizes the gear order to the whole lack of his listed rows and builds (`committed_gear_lacks`); the deal
+attributes that lack site by site, closest first, and what an order's crew holds past the sites' lacks (the gear a
+declared build wants, a player's surplus) is dealt as the order's own site, last. A bench order that makes no food site's
+kit (a loom, a bone awl, a build's tool) and a store (a keep-on-hand extract row) are not food sites.
+
+**A band not short of food** deals, in this order: (1) the worked sites, closest first - food sites carrying their kit's
+crafters, stores, tile and band improvements, and the bench orders that kit no food site at camp - ; (2) builds; (3) new
+food sites.
+
+**A band short of food** (`LaborAllocation::food_short`, set by `manage_food_orders`: the food order reads Falling, or the
+food want exceeds what the rows the band already works brought in last turn; **the test reads the band's food order whoever owns it** - the chief's or, once the player releases it, the player's, whose rows all count as what comes in - and a band with no leader never reads it) deals: (1) the worked food sites, closest
+first, each whole; (2) the new food sites, closest first, each whole; (3) everything else - stores, non-food bench orders,
+improvements - closest first; (4) builds.
+
+A site in the worked tier:
+
+- **Steady crews.** A source row's full crew is its hold crew struck as if every head held
+   the row's kit (`staffing::steady_heads` = `hold_heads(row, EVERY_HEAD_ARMED)`, keepers included) under the player's Max
+   and nothing else. A hand-crewed seam's count (`ReachTarget::Heads`) is the player's own crew and is its steady
+   crew. Kitted heads while the shelf arms one, then bare heads **where a bare hand takes something**; the crew count does
+   not grow because heads are bare. **Where a bare hand takes nothing** (`bare_can_work == false`, a hunt with no
+   spears) no bare head is placed on the site: those hands are the crafters of the bench order making the kit (dealt in that site's slot,
+   up to its crew cap), and once the kit exists the next deal puts them on the site armed. No site takes extra hands to
+   draw its stock down (there is no reach or useful crew in the deal); the published `reach_crew` / `useful_crew`
+   state the steady crew.
+- **Builds**, each to its builder cap (kitted then bare); a build that cannot progress has a cap of nothing and takes
+  nobody. A build on a worked hex is just a build: the harvest row sits in the worked tier, its build in the builds tier, and with
+  no hex cap both are funded in full.
+- **New food sites**: a food row the chief lists that had no crew and no party last turn and holds no build
+  (`StaffRowInput::new_site`).
+
+**The player's floor sets what "full" is.** At Best or higher (every chief row, every player row at Best or above) a row's
+full crew is the steady crew above. A row the player set **below Best on purpose** (Deplete, Eradicate, a lower floor;
+`StaffRowInput::draws_down`, set for a forage or hunt row and an extract row the chief does not list, whose floor is under
+`DEFAULT_ESCAPEMENT_FLOOR`) is funded to the crew that draws the stock down to THAT floor (`staffing::drawdown_heads`: the
+hands whose take reaches the room above the floor, keepers included, never under the hold crew), still under the player's
+Max and struck the same way: kitted heads first, bare only where `bare_can_work`, unarmed hunt hands to
+the kit order. It sits in the worked tier like any worked row. The chief never sets a floor below Best, so he never over-harvests;
+floor 0 (Eradicate) is the crew that strips the stock, never a crew of nobody. The published `hold_crew` / `reach_crew` /
+`useful_crew` state that crew.
+
+**Leftover hands stay idle** (published `idleWorkers`, the chief's proposal trigger); no tier takes them past a steady
+crew. When the hands run out the last tier's farthest work goes without. **A hex has no worker cap**: a hex's limit
+is a population limit, and it has nothing to do with how workers are assigned. A crew is sized by the row's floor and the
+player's Max alone, so a site that needs fifty bare hands to reach its floor is dealt fifty; building kits or setting a Max
+is the player's call. A source's own steady crew bounds its row; the kit-coverage head count a probe prices a row at is
+`food_orders::probe_crew(hands)` = `max(hands, 1)`.
+
+**Kit**: within a site, kitted hands first while the shelf can arm one. One shelf per item, shared.
+
+**The fence: the chief only picks sites inside the band's local range.** The range is
+`supply_network_config.reach_tiles` (**3**), widened to `reach_tiles_with_messengers` for a people that knows
+`messengers` and to `reach_tiles_in_tribe` for a band in a tribe
+(`SupplyNetworkConfig::local_range`, read by `staffing::chief_fence_tiles`; no lever of its own), carried
+to the managing passes as `keep_on_hand::DigSiteInputs::fence_tiles`. It bounds the chief's food listing
+(`manage_food_orders` candidates), his stores' dig sites (`manage_dig_rows`) and the sites of his build
+proposals (`chief_proposals::candidates`: a worked source's rung upgrade and the new-ground Cultivate).
+**A player's row or order is never fenced.** Inside the fence the order is closest first with an
+eligibility check per purpose; there is no scoring. **Nothing eligible inside the fence leaves the want
+unmet**: he does not walk farther, and the chief's land warning (`leadership.md`) is what says so.
+> "once we let the distance grow, your algorithm started going 20 tiles away" - the fence is the fix.
+
+**A store (keep-on-hand stone or wood) is crewed for what it draws and a share of what it lacks.** The
+crew is the steady crew of the order's site in the worked tier, ahead of builds (a store is not a food site: while the band is short of food it is dealt after every food site): last turn's draw plus
+`deficit x store_refill_aggressiveness` (below the target), under the player's Max, kitted heads first and
+bare heads where a bare hand takes something. **The site is the closest site inside the fence that can hold
+the branch's working rung**: its tile's deposit capacity must reach the largest `min_deposit_capacity` any
+rung of the branch asks of the ground (`keep_on_hand::store_site_floor`: the quarry's **100** on the
+extraction branch, the coppice's **70** on forestry; none where the branch asks nothing, so any deposit
+serves). A small loose scatter is therefore never a store's site (it stays usable for a player's row). The
+closest eligible site is filled to the store's ask before a second (the second only when the first's
+reachable stock or the player's Max cannot cover it), and the chief then offers the quarry or felling
+build on it by the normal proposal path.
+
+**The chief picks his food sites closest first** (`food_orders::manage_food_orders`): candidates rank by distance from
+camp, ties by richer net food per hand, then the most the source gives, then the key, and are listed until the want is
+covered or the hands run out. A source whose food rots on the walk, or that a crew cannot take anything from, is no
+candidate; one band takes a source (the nearest); a gathering site's season rule stands. A row a closer candidate
+displaces is dropped like any unlisted row (a party already out walks home by the usual return rules; `source_pinned`
+cargo rules stand).
+**A row whose crew cannot be armed covers no want**: a candidate whose bare crew takes nothing
+(`SourceProbe::bare_can_work` false) and for which the shelf, as the listing has drawn it down, holds fewer kit units
+than its hold crew needs (`GearBill::leaves_the_crew_unarmed`) is listed (its gear order is queued) but lands no food
+next turn, so the want is not reduced by it and the next site a bare crew can work is listed.
+**The chief queues gear for his own jobs only**: `staffing::committed_gear_lacks` sums the kit his listed food rows
+and the band's declared builds lack at their kitted steady crews, and a build the tribe levies is the tribe's (its gear
+is suggested, marked for the tribe, and queued only by auto-craft), so it adds nothing to the chief's queue.
+**A cut crew keeps the site's keepers**: `WorkParty::cut_crew` takes the hands at the source above
+`keep_heads` first, then porters on the road, and reaches the keepers only when the cut goes below them.
+
+**The settle trim** (`staffing::trim_one_hand`) runs when the hands committed (rows, bench, walkers) exceed the people:
+it takes the other end of the same order, the lowest priority group's FARTHEST site's hand first (a levy head before the
+band's own, a bench crafter before a source row's hand and a builder after it at equal distance), never a row below the
+party it stands on.
+
+**The hands an offer is crewed from are the hands left after the bench and every steady crew**,
+plus the hands of the rows the offer itself retires (`retirement_for`); a band whose steady crews hold every
+hand is offered nothing. **A builder freed by a finished build goes to the next job in the deal order that has
+room, else it is idle** (`systems::restaff_freed_hands`): a forage row is funded to its steady crew and no
+further, so only a waiting build or another site short of its crew takes the hand.
+
+**The chief's offer gate is the deal** (`staffing::builds_held_in_full`): it runs the approval's own restaff and the
+turn's labor pass after it (the managing passes, then `staff_rows_settled`, the first's bench carried into the second)
+over the allocation with the offered build declared, and refuses unless every declared build that can progress holds
+its full builder cap. A build the deal would leave short is farther than the sites the hands were spent on, so the
+offer is not made. The second deal is dealt `systems::expected_working_next_turn` hands, the sim's own demographic
+forecast, so a build offered stays crewed through the coming turn (a starving larder shrinks that forecast, and the
+farthest site, the new build, is the one the hands run out before). **The gate reads what the approval writes before its
+restaff**: `yield_seed::seed_new_builds` re-seeds the declared build's source row on the gate's copy of the allocation
+(`yield_seed::forecast_source_seed`, the read-only half of `seed_source_yield`), because the chief's food listing nets
+what the band already brings in off those rows. **An offer is gated
+again on the staffing the turn leaves** (`chief_proposals::regate_chief_proposals`, after `restaff_freed_hands` in the
+Snapshot chain), so the offer on the frame is one the deal holds, not one judged before the turn's last restaff moved
+hands.
+**The gate reads the stores as the world holds them**, so it cannot see supply pooling move a store between bands on the
+coming turn (the network equalizes stores per hand): a band whose hands were restated alone ships wood and stone out on its
+first turn, a store's refill crew is sized on the deficit that opens, and a build the gate held in full can read short for
+a turn or two. A settled band's stocks are already balanced, so the gate and the turn agree
+(`tests/chief_retires_poor_sites.rs::the_crew_the_gate_promised_is_the_crew_the_next_real_turn_deals`, which gives every
+band the same hands for that reason).
+
+Pinned by `tests/closest_site_first.rs`.
 
 **No hand is committed twice** (`staffing::staff_rows_settled`, used by the turn and by
 `restaff_band`). A staffed row that loses hands to the staffing hands them to its party
 (`cut_crew` / `walk_home`), so they land on `homeward` after the pool was struck, and a walking hand
 is not free for the row that was just given it. The crews are applied to a copy and, while the
-hands committed (rows, bench, walkers) exceed the people the band has, one hand comes off the
-lowest-priority row whose crew is above the party already standing (a row cannot be shrunk below its
-party without cutting more hands loose). A build ranks by its site's Priority through `staffing::build_site_priority` (a road build at the Roadwork row's), the same reading the passes and the labor pass use. At equal priority the rows' surplus goes before a build's builders (the passes deal a group's builds their first head before its hold crews, so the trim runs in reverse), **except that a levy head of a tribe member (a levy row's or a levy build's builder) goes before any of the band's own heads of either kind**; within one kind the later index goes first. Pinned also by `staffing::tests::at_equal_priority_a_levy_builder_is_trimmed_before_an_own_row_hand`. Pinned by `staffing::tests::{a_high_roadwork_build_is_trimmed_after_a_normal_row, a_low_roadwork_build_is_trimmed_before_a_normal_row, at_equal_priority_a_row_is_trimmed_before_the_build}`. The near row waits for the walkers to arrive. Pinned by
+hands committed (rows, bench, walkers) exceed the people the band has, one hand comes off the farthest site of the lowest priority group (a row cannot be shrunk below its party without cutting more hands loose; see the settle trim above).
 `work_party_caravan::a_far_party_the_staffing_shrinks_walks_its_cut_hands_home_and_commits_no_hand_twice`.
-
-**Within a priority group every pass deals ONE head at a time, round-robin**, across the group's rows
-that still want a head in that pass, until no row in the group wants one, the pool is empty or (for a
-kitted head) the shelf cannot arm one more; only then does the next lower group get that pass. Pass 1
-runs over every group before pass 2 starts, and pass 2 before pass 3, so kitted heads still come
-before bare ones across priorities. A round deals **nearest row to camp first** (hex distance from
-the band's tile to the row's site, a hunt row's herd at its current tile, `StaffRowInput::distance`;
-Roadwork has no single site and reads 0), ties to the earlier row; distance orders a round and never
-excludes or demotes a row, so a far row is dealt every round just after the nearer ones. Two
-equal-priority bare rows with 4 heads staff 2 / 2, and with 3 heads the nearer row gets the odd one.
-Each step re-reads the row's want against the live shelf and armed count, so a row stops taking once
-one more head would pass its target; keepers are dealt round-robin before that group's kitted hold
-heads, and pass 3 deals the group's unspent-kit heads before its bare heads.
 
 **Sim-staffed crews never block a player-set order.** They are what is left after the player's own
 orders, so every ceiling a player-set crew clamps against counts them as available:
 `LaborAllocation::set_assignment` nets only the other **player-set** rows (Warrior, a need row) out of
-the headroom. `assignable` (the pool less the walkers) and the published `idleWorkers` (what pass 3 left
+the headroom. `assignable` (the pool less the walkers) and the published `idleWorkers` (what the deal left
 over, the bench's crew counted in the committed hands) keep their meaning. Every `assign_labor` and every
 bench command restaffs the band, so the sources give up the hands at once.
 The party verbs (`send_scout`, `send_expedition`, `send_denial_raid`, `station_expedition`,
@@ -155,42 +296,15 @@ places it at the branch's root. A rack at its root owes no bill and so stands at
 its rung is staffed with the hands that keep it, under the Max.
 Pinned by `server::tests::a_band_improvements_crew_is_the_keepers_the_sim_staffs_under_the_players_max`.
 
-**Three passes**, each capped by the row's Max:
+**The deal runs in this order, each capped by the row's Max:** the band's scouts off the top of the pool and shelf (a tribe member's, and its levy rows, from the levy budget first), then the sites, closest first, each in full (above).
 
-| pass | what it hands out |
-|---|---|
-| 0 | the band's **scouts** (below), off the top of the pool and shelf, before any row |
-| levy | **a tribe member only** (`leadership.md` -> "A tribe levies its bands"), after pass 1 and before pass 2: a budget `floor(share x factor x hands_left)` (at least one head while the ceiling allows any) is struck over the hands pass 1 left; the member's **scouts** are dealt first, then per priority group the **levy rows'** (`StaffRowInput::levy`, the rows the tribe pass put on the list) keepers, first builder and kitted hold crew, every head counted against the budget. Levy rows and scouts are skipped in passes 0 and 1, and passes 2 and 3 deal a levy row like any other but stop when the budget is spent. A band in no tribe has no levy step |
-| 1a | the site's **keepers** on every row at every priority, High to Low: `floor(keep_hands)` whole-keeper heads round-robin, then, for a row with a fraction of a hand of keeping left, one head that carries it (a kitted gatherer if the shelf can arm one, else a bare one where a bare hand works, else a keeper; a row with no hold take gives it a keeper's head so the improvement is kept) |
-| 1b | per priority group High to Low: the group's **builds'** first builder (kitted if the shelf can arm one, else bare), dealt only to a build the **fill gate** admits ("Builds are filled one at a time" below): while the first build in the fill order is under its cap no other own build gets one; then - in the High group only - each **High bench order's first crafter** (queue order; ahead of every hold crew, since the High group is dealt first), then the group's **kitted** hands up to the row's **hold crew** |
-| kit step | **after 1b, before 1c**, every band: a bench order that makes an equipment item some **source row** (forage, hunt, extract; not a levy row, build or scout) is **short of** is crewed before any bare hold head. A row is short of item X when its **reach crew** at full kit (`max(hold, reach)`, the crew pass 2 arms; under its Max and its tile's room; not the useful crew, which pass 3 fills bare) holds more heads than the units of X the band's kitted heads and the shelf still arm at this point; **the step only takes hands the shelf cannot arm**: per item `min(units left on the shelf, units still wanted armed) x people per unit` heads are reserved, and crafters are dealt only out of `pool_left - reserved`, so every shelf unit a row wants has a hand left to arm it in pass 2; `staffing::kit_lacks` sums the lacked units per item over the rows (read off `StaffRowInput::kit_wants`, every item of the row's chosen kit **live or not**, so a band whose baskets have all worn out, or that never had any, is short of them with nothing held; arming still reads the live `kit_items` only. A dead item cannot be priced through the row's coverage, so the row is taken to want its bare useful crew in it, at least one head where the row has any take, which keeps a hunt bare hands cannot wound short of spears). A **kit order** is a workable order whose recipe outputs such an item (crafters up to `crafters_per_item x units lacked`, under its cap) or whose output is the **bench tool** that bounds the bench material of a recipe making such an item (crafters up to its own cap: a tool nobody holds lengthens the wait). Orders go in bench rank order; each head is kitted (holding the bench tool) where the shelf can arm one, else bare where a bare hand works - `deal_bench_head`, the head the openers use. Pass 2's opener then skips them as usual. The crafters count in `first_call.crafting` (the reason word reads `crafting`, no longer `High crafting`) and so come off the tribe levy budget. `systems::BenchOrderPlan::kit` (`BenchKit`: the items made, the items a tool order serves, `crafters_per_item`, the credit below) is what `bench_plan` states and `bench_inputs` carries onto `StaffRowInput::bench_kit` |
-| 1c | a **chief's FOOD order** only (`LaborAllocation::keeps_food_up`: a forage or hunt row `order_rows` lists under `food` while the chief owns the kind): per priority group High to Low, round-robin nearest first, hands up to the row's hold crew under its Max, each **kitted** (arming the row's live kit items from the shelf exactly as `deal_kitted` does) while the shelf can arm one more and **bare** past it, only where a bare hand takes something (`deal_food_head`). After every group's pass 1b, before any row's pass 2 |
-| 2 | per priority group High to Low: the group's **builds'** kitted heads up to their cap, through the fill gate; then a chief's FOOD order's rows (same `keeps_food_up` rows) get hands up to their **reach crew** (hold + refill), round-robin nearest first, each kitted while the shelf can arm one and bare past it, only where a bare hand takes something; then the group's **kitted** hands up to the row's **reach crew**. A High stone refill therefore goes before a Normal food refill, and a Normal food refill before a Normal stone refill; player rows, a released food row, fodder and the materials keep kitted-first |
-| 3 | every build up to its cap (kitted units first, then bare hands, through the fill gate) and every row up to its **useful crew** (the room above the floor, clear-it-now; the crew past which the take stops rising): the kit's units still unspent first, then **bare** hands, only on a web where a bare hand takes something (never on a hunt that needs a weapon) |
-
-**Builds are filled one at a time.** The band's own builds (not a levy build, which the levy step deals)
-are put in one fill order: priority group High to Low, then the least work still owed on the climb
-(`StaffRowInput::build_work_left`, the legs' `work_remaining` the build's turn estimate is struck from,
-`systems::declared_build_work_remaining`), then nearest to camp, then row index. **The fill gate**
-(`Ledger::deal_head`): in every pass that deals builders (1b, 2, 3 and the food-first guard's builds-last
-deal) a build is dealt a head only when every build before it in that order is **full** - at its cap (its
-`max_builders` less what it holds, and its tile with no room left) or unable to take any (a cap of nothing: a
-refusing gate, a materials stall, a finished climb). Two Normal builds with hands for four staff 3 and 1 (rung
-cap 3), with hands for three 3 and 0; the build closest to done fills first whatever its row index; a High build
-fills before a Normal build starts; a build whose tile has no room left lets the next start. The settle trim
-(`trim_one_hand`) runs the order in reverse: at equal priority the build holding the fewest builders gives its
-hand first (the build filled last), then the later index. A build's published `buildersCap` is its rung cap cut
-by the room its tile has left after the passes.
-
-**The reason for the order is what each head protects.** Only keepers guard the ground the band
-already has; a hold crew is a food take, so a Normal row's hold crew does not beat a High build, and
-a Low build still gets its builder before the Low hold crews but after the High and Normal ones.
-Pinned by `staffing::tests::{a_high_build_gets_its_builder_before_a_normal_rows_hold_crew,
-a_build_ranks_by_its_groups_priority_against_hold_crews}`.
+**Every offer runs the deal gate, a tile or band improvement included.** `chief_proposals::offered_allocation` stages the row and declares the build for a patch, herd, deposit, tile or band candidate alike; an improvement the registry does not hold yet is placed at its branch's root on a copy of the registry (`staffing::staged_improvements`, the placement `commit_approval` makes), so the keepers its record owes are read by the one keeper code (`tile_keepers`, `band_keepers`) in both of the gate's deals. No offer reads `band_hands_are_spoken_for` any more.
+**The gate prices a tile or band improvement's keepers at its live `upkeep_demand`, not the stamped bill** (`staffing::keeping_bill`, `commit_floor` only): a rung that completes during a turn leaves the stamp one turn stale, and the labor pass after it reads the bill the billing pass re-stamps, so the gate counts the keepers the completed rung will owe.
+**The gate prices bench seats at the caps the store's inputs give now, exactly as the labor pass does** (`systems::bench_plan`, no lift): an order the store cannot start holds no crafter in the gate's deal, so the gate and the next real turn run one deal on one input.
 
 **A crew's heads round once.** `StaffRowInput::keep_hands` is the keeping, FRACTIONAL
 (`planned_keep_hands`, unceiled), and every target is `ceil(keep_hands + gather hands)`
-(`staffing::{hold,reach,useful}_heads`): in the turn a keeper keeps first and gathers with what is
+(`staffing::{hold_heads, drawdown_heads}`): in the turn a keeper keeps first and gathers with what is
 left (`SiteKeeping`'s split is fractional, `crew - keep_hands`), so the keeping's fraction costs no
 head of its own. A hunt row's take hands arrive as a WHOLE crew (`fauna::hunt_crew_for_take` ceils haul, reach and fight; `StaffRowInput::whole_hands`), whose last head has slack by construction, so only `floor(keep_hands)` whole keepers add heads and the fraction rides in the hunters' slack (a tame warren's 0.0046 keeping on one hunter is one head, not `ceil(1.0046)` = two). A row with no take to make still gets `ceil(keep_hands)`. `keepersStaffed` is the
 heads whose turn is entirely keeping (`floor(keep_hands)`, plus one when the fraction has no
@@ -199,8 +313,6 @@ kittedStaffed + bareStaffed == workers` still holds, and `take_claims::row_claim
 remainder (`keepers - keep_hands`, floored at zero) reads zero for it because the gatherer's head is
 already counted in `kitted`. Pinned by `staffing::tests::{keeping_and_gathering_round_once,
 a_keeping_only_row_gets_a_whole_keeper_for_a_fraction}`.
-
-**A band that would go hungry feeds itself before it builds** (`staffing::staff_band_food_first`, the one deal the turn, the command restaff and the preview all run). The passes deal as above (a group's builds ahead of its hold crews). Then `staffing::band_runs_short` walks the larder forward `labor_config.food_first_window_turns` (**5**; `0` is off) turns at the crews that deal produced, in the runway's own order: each turn the meal is checked and eaten first, then the income lands. The terms (`staffing::FoodLedger`, `food_ledger_of`): the larder (`stores.get(FOOD)`); **this turn's meal demand** (`food_demand` over the cohort's current brackets and the party it feeds, not last turn's `last_food_need`; the turn path and the command path both have it); the **standing income** that is not a staffed row, which is the band's steady pooling net (`snapshot::pooling_steady_nets`, the term the published runway adds; the turn reads the pre-pass map, the command path recomputes it over the world) plus each **need row at its `sustainable`** rate (as `FoodFlow` reads it); and each staffed food row's take at its crew (`crew_take_capacity`: the row's own `hands` closure bisected, capped at the room above the floor, the regrowth at the floor refilling it, priced at `food_per_take`). From the turn after it completes at the builders it was dealt, a finishing build adds its rung's food gain (`BuildFinish`): a **patch** build is `forage::rung_payoff` at the destination rung less the held one, over `patch_build_legs`' remaining work; a **herd** build is `fauna::herd_msy_biomass_at` (the one sustained-MSY expression behind the forecast's `managed_yield` / `pastoral_yield` and the wire's `rungQuotes[].foodYield`) at the destination block less the held block, at the species' `hunt_yield`, over the destination rung's price on this species less the work the herd has banked; both at one bare builder's `PER_WORKER_OUTPUT` a turn. A deposit, road, tile or band build yields no food and adds none. **Rot is not in the walk** (a lot spoiling before it is eaten would shorten the runway further; leaving it out errs toward keeping the builders). **The guard deals up to three times** (`deal_band_food_first`): **A** with the kit step on and builds in turn; if builders were dealt and A runs short, **B** with the kit step on and builds last; if the last deal tried seated any kit crafter and still runs short, **C** with the kit step OFF and builds last (the crafters go behind the food crews); otherwise the last deal tried is returned. **`band_runs_short` credits the kit**: a kit order (an order making equipment, not a bench tool, which earns nothing) with its dealt crew finishes its remaining units at turn `ceil(work remaining / per-turn progress)` - per-turn progress is the bench's own order rate, `kitted x tool-crafter rate + bare x hand rate` with `craft speed x progress_per_worker_turn` per crafter (`systems::KitCredit`) - and from that turn the food rows whose whole kit is that item take as if that many more of their heads were armed (High priority and nearest first, never above the crew dealt; `crew_take_capacity` re-struck on the raised `kitted`). If any meal in the window comes up short and some build holds builders, the band is re-dealt with every source row before any build: the sources get the whole pool and shelf, the builds only what is left (their tile room less what the sources took), and the keepers (pass 1a) and the chief's food order (1c) are unchanged. A hunt row's take hands are WHOLE crews, so `crew_take_capacity` takes only the whole keepers off the crew and lets the keeping's fraction ride in the hunters' slack where it fits (`keeping_fraction_fits`, the rule `crew_heads` deals by); pricing it at `crew - keep_hands` fractional hands made every target need more than the crew had and read a one-rabbit-hunter warren as no food. A build left with no builders by this carries `BuildCrew::fed_first` **only if it would have held builders in the builds-first deal** (its row's Max above nobody, i.e. a cap and a climb that can progress), and `publish_build_chain` gives it `BuildTurns::Blocked` with `BuildGate::FeedingFirst`, wire `buildBlockedReason` **`feeding_first`** - **after** a Materials stall and a refusing gate, which outrank it (a build that could not progress anyway says why). Pinned also by `staffing::tests::a_hunt_with_a_sliver_of_keeping_counts_its_take_and_the_builder_stays` and `labor_yield_tests::a_materials_stalled_build_publishes_materials_on_a_food_first_turn`. Pinned by `staffing::tests::{a_band_that_would_starve_is_restaffed_builds_last, a_band_that_survives_the_window_keeps_its_builder, a_build_finishing_in_the_window_counts_its_gain, a_herd_build_finishing_in_the_window_keeps_its_builder, a_band_fed_by_its_network_keeps_its_builder, food_first_is_stable}` and `fauna::tests::a_rungs_msy_biomass_is_the_forecasts_and_orders_the_ladder`.
 
 **A hunt row's three targets (hold, reach, useful) are sized by `fauna::hunt_crew_for_take`**, the
 one crew function `workers_needed` also reads: haul, reach and fight against a take RATE, capped at
@@ -231,27 +343,19 @@ sled the wood row holds is not also reserved for the hunt. **A mustered need row
 row's full kit (`kit_choice`), and so do the take's pricing and the crew curves, so no yield, forecast or
 `workersNeeded` figure moves; only which items the budget, the staffing and the published lines
 count does. **Hold crew** is the hands that take the
-regrowth at the floor; **reach crew** is the hands whose take is strictly above the peak regrowth
-between the floor and today's stock (`REACH_STRICTLY_ABOVE_PEAK`), so they draw the stock down
-toward the floor. **A hunt row's hold crew is sized on the regrowth at the floor, not on this turn's room.** `hold_take` is bounded by the room above the floor now, which can be under what the herd regrows each turn (a penned herd standing near its floor); the keeping's fraction rides in a hunter's slack only where the slack, with the keeping taken out of the hunter's work, reaches that regrowth. `StaffRowInput::sustained` carries the regrowth and a hands closure with the room bound lifted for exactly that fit test (`staffing::hold_heads`; `hunt_input` sets it where `hold > room` **and the row keeps something** - a wild herd keeps nobody and takes its room this turn, so sizing it on a regrowth its room cannot yield dealt it bare hands in pass 3, six of a band's eight on a boar herd with a 0.00 take: AI bench seed 37, pinned by `pen_hold_crew::a_wild_herd_at_its_floor_does_not_draw_hands_off_a_herd_with_room`), and the reach and useful crews are never under the hold crew. A pen whose regrowth one hand's slack covers stays at one head. Pinned by `staffing::tests::a_pens_hold_crew_is_sized_on_the_regrowth_its_slack_must_reach` and, through the command restaff on a penned herd, `tests/pen_hold_crew.rs`. **A forage row on ground that refuses gathering is dealt no gatherers**: `forage_input` reads the gather season (`forage::gather_season`, zero for wild ground off a gathering site), and at a zero season the row's hold, reach and useful takes stay at nothing, so staffing deals only its keepers and any build on the patch (a build's builders are dealt as builds). Pinned on the encoded frame by `food_orders::a_forage_row_on_ground_that_refuses_gathering_is_dealt_no_gatherers`. A hand-crewed seam that never renews takes `ReachTarget::Heads(Max - keepers)`; a material a chief keeps on hand is staffed from its deficit instead ("A chief keeps an ordered material on hand" below). A source
+regrowth at the floor - the steady crew the deal funds a worked row to. The crew that draws the
+stock down toward the floor (hands whose take is strictly above the peak regrowth between the floor
+and today's stock, `REACH_STRICTLY_ABOVE_PEAK`) is dealt only to a row the player set below Best
+(`drawdown_heads`). **A hunt row's hold crew is sized on the regrowth at the floor, not on this turn's room.** `hold_take` is bounded by the room above the floor now, which can be under what the herd regrows each turn (a penned herd standing near its floor); the keeping's fraction rides in a hunter's slack only where the slack, with the keeping taken out of the hunter's work, reaches that regrowth. `StaffRowInput::sustained` carries the regrowth and a hands closure with the room bound lifted for exactly that fit test (`staffing::hold_heads`; `hunt_input` sets it where `hold > room` **and the row keeps something** - a wild herd keeps nobody and takes its room this turn, so sizing it on a regrowth its room cannot yield dealt it bare hands as a useful-crew head, six of a band's eight on a boar herd with a 0.00 take: AI bench seed 37, pinned by `pen_hold_crew::a_wild_herd_at_its_floor_does_not_draw_hands_off_a_herd_with_room`), and the reach and useful crews are never under the hold crew. A pen whose regrowth one hand's slack covers stays at one head. Pinned by `leaderless_staffing::tests::a_pens_hold_crew_is_sized_on_the_regrowth_its_slack_must_reach` and, through the command restaff on a penned herd, `tests/pen_hold_crew.rs`. **A forage row on ground that refuses gathering is dealt no gatherers**: `forage_input` reads the gather season (`forage::gather_season`, zero for wild ground off a gathering site), and at a zero season the row's hold, reach and useful takes stay at nothing, so staffing deals only its keepers and any build on the patch (a build's builders are dealt as builds). Pinned on the encoded frame by `food_orders::a_forage_row_on_ground_that_refuses_gathering_is_dealt_no_gatherers`. A hand-crewed seam that never renews takes `ReachTarget::Heads(Max - keepers)`; a material a chief keeps on hand is staffed from its deficit instead ("A chief keeps an ordered material on hand" below). A source
 already at or under its floor staffs its keepers only. Each web builds its own take-per-hand
 (`forage_input`, `hunt_input`, `extract_input`; a tile improvement and Roadwork size by their
 keeping bill alone) and at least one hand is asked of a take that rounds to nothing
 (`AT_LEAST_ONE_HAND`).
 
-**The published reach and useful crews state the crew actually dealt.** The targets are struck at the best kit the shelf could arm, but pass 3 deals bare hands (about a fifth as effective as a basket) past the kit's supply, so a row can be dealt more heads than its kitted aim named. After pass 3 the staffing raises each row's `reach_crew` to at least the heads it was dealt and `useful_crew` to at least `reach_crew`; the deal itself is not capped. So a chief row's published `useful_crew` covers its hands, and the food order's `holdHeads + refillHeads` equals the hands staffed on its rows. A build left with no builders by `feeding_first` stays so; this changes no crew. Pinned on the encoded frame by `food_orders::a_forage_row_on_ground_that_refuses_gathering_is_dealt_no_gatherers`.
-
-**A row's crew targets never exceed what its tile can hold.** `hold_crew`, `reach_crew` and
-`useful_crew` are capped at the room the row's tile has left for this band (`tile_worker_cap` less the
-hands every other band holds there; an untiled row is unbounded), on top of the Max. The heads the
-cap cut off ride the row as `StaffedCrew::tile_short` = the uncapped aim (the larger of hold and
-reach, after the Max) less the capped reach crew; `> 0` means the row's site is full. It is outside
-`LaborAssignment`'s equality with the rest of `staffing`, rides the save (`SAVE_FORMAT_VERSION` 64)
-and has no wire field of its own: the capture reads it into `BandOrderState.limit` (below). Pinned by
-`staffing::tests::a_rows_targets_are_capped_at_its_tile_room_and_tile_short_is_the_excess`.
+**The published reach and useful crews state the steady crew the deal funds** (`reach_crew == useful_crew == hold_crew` after the Max), so the food order's `holdHeads` is the crew the site holds and its `refillHeads` is nothing. Pinned on the encoded frame by `food_orders::a_forage_row_on_ground_that_refuses_gathering_is_dealt_no_gatherers`.
 
 **What is written on the row** is `workers` plus `StaffedCrew { keepers, kitted, bare, hold_crew,
-reach_crew, useful_crew, tile_short }` (`staffing`), applied by `LaborAllocation::apply_staffing(staffed, lost_people)`. A far
+reach_crew, useful_crew }` (`staffing`), applied by `LaborAllocation::apply_staffing(staffed, lost_people)`. A far
 row that loses hands hands them to its party (`cut_crew` / `walk_home`); hands lost to people the band
 no longer has are discarded where they stand (`discard_lost_hands`), not walked home, so the loss is
 not counted against next turn's pool and cut again.
@@ -265,8 +369,8 @@ a row with a Max asks at `min(Max, useful_crew)`; a **player** row with no Max t
 one head (a row the player made is a row they want worked); a no-Max row where an unarmed hand adds
 nothing (`StaffedCrew::bare_idle`, the staffing's `bare_can_work == false` on a take row: a quarry
 bare hands cannot wound) asks at `max(hands present, hold_crew)`, the crew that holds the source at
-its floor, so the shortage of the kit that crew needs is stated even though pass 3 adds no bare
-heads; any other row asks at the hands present (a no-Max `useful_crew` is the take curve's ceiling,
+its floor, so the shortage of the kit that crew needs is stated even though no bare
+heads are added; any other row asks at the hands present (a no-Max `useful_crew` is the take curve's ceiling,
 never a crew the band would field).
 **A chief's row (one `order_rows` lists, `row_order` non-empty) asks only for the hands it has, plus
 the hands he would have sent had the kit been there**: staffed, it asks at the hands present; staffed
@@ -283,7 +387,7 @@ idle_hands_deal_one_asking_head_each_to_the_unstaffed_chief_rows}`. Read only wh
 muster-cut donor row falls back to its hands present, so a lent hand's kit is not asked for twice),
 and it still counts only take hands that would take something with the kit. A row's published `kitToe`
 states `required` from the ask and `filled` from the grant, so a row the pool starved of every head
-(passes 1b/2 deal every row's kitted heads before any bare head) still reads `required` > 0,
+(the deal ran out of hands before it reached the row) still reads `required` > 0,
 `filled` 0 for the kit it lacked. **The denied part of the ask is covered by the shelf**: `craft_suggestions::take_row_gear` publishes `filled` = the grant + the band's units still unclaimed after the whole settlement (`BandItemBudget::unclaimed_units`), up to the denied part (`required` less the granted claim in the item's units), so a row short of hands but not of kit reads `filled == required` and only genuinely missing kit reads short. The grant (`claims`, `item_budget`) is unchanged. Approximation: two starved rows can both count the same free unit, so a suggestion may undercount by the units they share. Craft suggestions and auto-craft read the same lines, so they ask
 for that kit too.
 
@@ -295,6 +399,76 @@ reads its staffed crew before the next turn. `render_command_line` writes `stop_
 parser's own shapes (a seat's `decisions.jsonl` / `commands.jsonl` line parses back), and the AI's
 `Cost::claimed` gives a stop the row key of the `assign_labor` that sets the same row, so a stop and
 an assign on one row cannot both pass arbitration in a turn.
+
+## The staffing of a band with no leader: main's passes, kept as they were (`leaderless_staffing.rs`)
+
+**A band with no leader (`BandLeadership::leader` is `None`; a chief and an elders' council both count as a leader) is dealt its hands by the passes below, exactly as they were before the closest-site-first deal, less the hex cap.** They live, frozen, in `core_sim/src/leaderless_staffing.rs` (`staff_band`, `staff_rows_settled`, `staff_band_food_first`, the kit step, the round-robin and the food-first look-ahead); the module's header says so, and the names in this section are that module's. One switch at each per-band entry picks the staffing (`staffing::band_has_a_leader`): the turn's labor pass, `staffing::restaff_band*` (the command restaff and `systems::restaff_freed_hands` at the end of a turn), and the staffing preview (`staffing::staff_allocation_copy`). Where a shared helper changed for the leader's deal (the keeping bill, the settle trim, the build gate's regrown read of a patch, a party's keepers staying at the site, the chief's gear queue and bench room, the one-builder-band rule of a declared build), a band with no leader reads the original. `BuildCrew::fed_first`, `BandBench::first_call` / `hold_losses` and `BuildGate::FeedingFirst` are written by these passes alone, and the leader's deal clears `first_call` / `hold_losses` so a band that gains a leader publishes none. The staffing of a band WITH a leader is "Closest site first" above.
+
+**Shared with the leader's deal, as stated above:** the end-of-turn restaff, which rows are the sim's answer and the Max, the pool, sim-staffed crews never blocking a player-set order, the band-improvement row, a crew's heads rounding once, a hunt row's targets from `fauna::hunt_crew_for_take`, the kit a kitted hand holds and the camp-kill kit, what is written on the row, kit claims, and the commands. What differs is below.
+
+**The bench is a pass input, not a site** (#873): each workable bench order is dealt with its group's builds; only a High order's first crafter is a pass-1 head, and pass 2 opens with one crafter on every workable order that has none (`crafting.md` -> "Staffing - orders join the passes like builds").
+
+**No hand is committed twice** (`leaderless_staffing::staff_rows_settled`, used by the turn and by
+`restaff_band`). A staffed row that loses hands to the staffing hands them to its party
+(`cut_crew` / `walk_home`), so they land on `homeward` after the pool was struck, and a walking hand
+is not free for the row that was just given it. The crews are applied to a copy and, while the
+hands committed (rows, bench, walkers) exceed the people the band has, one hand comes off the
+lowest-priority row whose crew is above the party already standing (a row cannot be shrunk below its
+party without cutting more hands loose). A build ranks by its site's Priority through `leaderless_staffing::build_site_priority` (a road build at the Roadwork row's), the same reading the passes and the labor pass use. At equal priority the rows' surplus goes before a build's builders (the passes deal a group's builds their first head before its hold crews, so the trim runs in reverse), **except that a levy head of a tribe member (a levy row's or a levy build's builder) goes before any of the band's own heads of either kind**; within one kind the later index goes first. Pinned also by `leaderless_staffing::tests::at_equal_priority_a_levy_builder_is_trimmed_before_an_own_row_hand`. Pinned by `leaderless_staffing::tests::{a_high_roadwork_build_is_trimmed_after_a_normal_row, a_low_roadwork_build_is_trimmed_before_a_normal_row, at_equal_priority_a_row_is_trimmed_before_the_build}`. The near row waits for the walkers to arrive. Pinned by
+`work_party_caravan::a_far_party_the_staffing_shrinks_walks_its_cut_hands_home_and_commits_no_hand_twice`.
+
+**Within a priority group every pass deals ONE head at a time, round-robin**, across the group's rows
+that still want a head in that pass, until no row in the group wants one, the pool is empty or (for a
+kitted head) the shelf cannot arm one more; only then does the next lower group get that pass. Pass 1
+runs over every group before pass 2 starts, and pass 2 before pass 3, so kitted heads still come
+before bare ones across priorities. A round deals **nearest row to camp first** (hex distance from
+the band's tile to the row's site, a hunt row's herd at its current tile, `StaffRowInput::distance`;
+Roadwork has no single site and reads 0), ties to the earlier row; distance orders a round and never
+excludes or demotes a row, so a far row is dealt every round just after the nearer ones. Two
+equal-priority bare rows with 4 heads staff 2 / 2, and with 3 heads the nearer row gets the odd one.
+Each step re-reads the row's want against the live shelf and armed count, so a row stops taking once
+one more head would pass its target; keepers are dealt round-robin before that group's kitted hold
+heads, and pass 3 deals the group's unspent-kit heads before its bare heads.
+
+**Three passes**, each capped by the row's Max:
+
+| pass | what it hands out |
+|---|---|
+| 0 | the band's **scouts** (below), off the top of the pool and shelf, before any row |
+| levy | **a tribe member only** (`leadership.md` -> "A tribe levies its bands"), after pass 1 and before pass 2: a budget `floor(share x factor x hands_left)` (at least one head while the ceiling allows any) is struck over the hands pass 1 left; the member's **scouts** are dealt first, then per priority group the **levy rows'** (`StaffRowInput::levy`, the rows the tribe pass put on the list) keepers, first builder and kitted hold crew, every head counted against the budget. Levy rows and scouts are skipped in passes 0 and 1, and passes 2 and 3 deal a levy row like any other but stop when the budget is spent. A band in no tribe has no levy step |
+| 1a | the site's **keepers** on every row at every priority, High to Low: `floor(keep_hands)` whole-keeper heads round-robin, then, for a row with a fraction of a hand of keeping left, one head that carries it (a kitted gatherer if the shelf can arm one, else a bare one where a bare hand works, else a keeper; a row with no hold take gives it a keeper's head so the improvement is kept) |
+| 1b | per priority group High to Low: the group's **builds'** first builder (kitted if the shelf can arm one, else bare), dealt only to a build the **fill gate** admits ("Builds are filled one at a time" below): while the first build in the fill order is under its cap no other own build gets one; then - in the High group only - each **High bench order's first crafter** (queue order; ahead of every hold crew, since the High group is dealt first), then the group's **kitted** hands up to the row's **hold crew** |
+| kit step | **after 1b, before 1c**, every band: a bench order that makes an equipment item some **source row** (forage, hunt, extract; not a levy row, build or scout) is **short of** is crewed before any bare hold head. A row is short of item X when its **reach crew** at full kit (`max(hold, reach)`, the crew pass 2 arms; under its Max; not the useful crew, which pass 3 fills bare) holds more heads than the units of X the band's kitted heads and the shelf still arm at this point; **the step only takes hands the shelf cannot arm**: per item `min(units left on the shelf, units still wanted armed) x people per unit` heads are reserved, and crafters are dealt only out of `pool_left - reserved`, so every shelf unit a row wants has a hand left to arm it in pass 2; `leaderless_staffing::kit_lacks` sums the lacked units per item over the rows (read off `StaffRowInput::kit_wants`, every item of the row's chosen kit **live or not**, so a band whose baskets have all worn out, or that never had any, is short of them with nothing held; arming still reads the live `kit_items` only. A dead item cannot be priced through the row's coverage, so the row is taken to want its bare useful crew in it, at least one head where the row has any take, which keeps a hunt bare hands cannot wound short of spears). A **kit order** is a workable order whose recipe outputs such an item (crafters up to `crafters_per_item x units lacked`, under its cap) or whose output is the **bench tool** that bounds the bench material of a recipe making such an item (crafters up to its own cap: a tool nobody holds lengthens the wait). Orders go in bench rank order; each head is kitted (holding the bench tool) where the shelf can arm one, else bare where a bare hand works - `deal_bench_head`, the head the openers use. Pass 2's opener then skips them as usual. The crafters count in `first_call.crafting` (the reason word reads `crafting`, no longer `High crafting`) and so come off the tribe levy budget. `systems::BenchOrderPlan::kit` (`BenchKit`: the items made, the items a tool order serves, `crafters_per_item`, the credit below) is what `bench_plan` states and `bench_inputs` carries onto `StaffRowInput::bench_kit` |
+| 1c | a **chief's FOOD order** only (`LaborAllocation::keeps_food_up`: a forage or hunt row `order_rows` lists under `food` while the chief owns the kind): per priority group High to Low, round-robin nearest first, hands up to the row's hold crew under its Max, each **kitted** (arming the row's live kit items from the shelf exactly as `deal_kitted` does) while the shelf can arm one more and **bare** past it, only where a bare hand takes something (`deal_food_head`). After every group's pass 1b, before any row's pass 2 |
+| 2 | per priority group High to Low: the group's **builds'** kitted heads up to their cap, through the fill gate; then a chief's FOOD order's rows (same `keeps_food_up` rows) get hands up to their **reach crew** (hold + refill), round-robin nearest first, each kitted while the shelf can arm one and bare past it, only where a bare hand takes something; then the group's **kitted** hands up to the row's **reach crew**. A High stone refill therefore goes before a Normal food refill, and a Normal food refill before a Normal stone refill; player rows, a released food row, fodder and the materials keep kitted-first |
+| 3 | every build up to its cap (kitted units first, then bare hands, through the fill gate) and every row up to its **useful crew** (the room above the floor, clear-it-now; the crew past which the take stops rising): the kit's units still unspent first, then **bare** hands, only on a web where a bare hand takes something (never on a hunt that needs a weapon) |
+
+**Builds are filled one at a time.** The band's own builds (not a levy build, which the levy step deals)
+are put in one fill order: priority group High to Low, then the least work still owed on the climb
+(`StaffRowInput::build_work_left`, the legs' `work_remaining` the build's turn estimate is struck from,
+`systems::declared_build_work_remaining`), then nearest to camp, then row index. **The fill gate**
+(`Ledger::deal_head`): in every pass that deals builders (1b, 2, 3 and the food-first guard's builds-last
+deal) a build is dealt a head only when every build before it in that order is **full** - at its cap (its
+`max_builders` less what it holds) or unable to take any (a cap of nothing: a
+refusing gate, a materials stall, a finished climb). Two Normal builds with hands for four staff 3 and 1 (rung
+cap 3), with hands for three 3 and 0; the build closest to done fills first whatever its row index; a High build
+fills before a Normal build starts. The settle trim
+(`trim_one_hand`) runs the order in reverse: at equal priority the build holding the fewest builders gives its
+hand first (the build filled last), then the later index. A build's published `buildersCap` is its rung cap.
+
+**The reason for the order is what each head protects.** Only keepers guard the ground the band
+already has; a hold crew is a food take, so a Normal row's hold crew does not beat a High build, and
+a Low build still gets its builder before the Low hold crews but after the High and Normal ones.
+Pinned by `leaderless_staffing::tests::{a_high_build_gets_its_builder_before_a_normal_rows_hold_crew,
+a_build_ranks_by_its_groups_priority_against_hold_crews}`.
+
+**A band that would go hungry feeds itself before it builds** (`leaderless_staffing::staff_band_food_first`, the one deal the turn, the command restaff and the preview all run). The passes deal as above (a group's builds ahead of its hold crews). Then `leaderless_staffing::band_runs_short` walks the larder forward `labor_config.food_first_window_turns` (**5**; `0` is off) turns at the crews that deal produced, in the runway's own order: each turn the meal is checked and eaten first, then the income lands. The terms (`leaderless_staffing::FoodLedger`, `food_ledger_of`): the larder (`stores.get(FOOD)`); **this turn's meal demand** (`food_demand` over the cohort's current brackets and the party it feeds, not last turn's `last_food_need`; the turn path and the command path both have it); the **standing income** that is not a staffed row, which is the band's steady pooling net (`snapshot::pooling_steady_nets`, the term the published runway adds; the turn reads the pre-pass map, the command path recomputes it over the world) plus each **need row at its `sustainable`** rate (as `FoodFlow` reads it); and each staffed food row's take at its crew (`crew_take_capacity`: the row's own `hands` closure bisected, capped at the room above the floor, the regrowth at the floor refilling it, priced at `food_per_take`). From the turn after it completes at the builders it was dealt, a finishing build adds its rung's food gain (`BuildFinish`): a **patch** build is `forage::rung_payoff` at the destination rung less the held one, over `patch_build_legs`' remaining work; a **herd** build is `fauna::herd_msy_biomass_at` (the one sustained-MSY expression behind the forecast's `managed_yield` / `pastoral_yield` and the wire's `rungQuotes[].foodYield`) at the destination block less the held block, at the species' `hunt_yield`, over the destination rung's price on this species less the work the herd has banked; both at one bare builder's `PER_WORKER_OUTPUT` a turn. A deposit, road, tile or band build yields no food and adds none. **Rot is not in the walk** (a lot spoiling before it is eaten would shorten the runway further; leaving it out errs toward keeping the builders). **The guard deals up to three times** (`deal_band_food_first`): **A** with the kit step on and builds in turn; if builders were dealt and A runs short, **B** with the kit step on and builds last; if the last deal tried seated any kit crafter and still runs short, **C** with the kit step OFF and builds last (the crafters go behind the food crews); otherwise the last deal tried is returned. **`band_runs_short` credits the kit**: a kit order (an order making equipment, not a bench tool, which earns nothing) with its dealt crew finishes its remaining units at turn `ceil(work remaining / per-turn progress)` - per-turn progress is the bench's own order rate, `kitted x tool-crafter rate + bare x hand rate` with `craft speed x progress_per_worker_turn` per crafter (`systems::KitCredit`) - and from that turn the food rows whose whole kit is that item take as if that many more of their heads were armed (High priority and nearest first, never above the crew dealt; `crew_take_capacity` re-struck on the raised `kitted`). If any meal in the window comes up short and some build holds builders, the band is re-dealt with every source row before any build: the sources get the whole pool and shelf, the builds only what is left, and the keepers (pass 1a) and the chief's food order (1c) are unchanged. A hunt row's take hands are WHOLE crews, so `crew_take_capacity` takes only the whole keepers off the crew and lets the keeping's fraction ride in the hunters' slack where it fits (`keeping_fraction_fits`, the rule `crew_heads` deals by); pricing it at `crew - keep_hands` fractional hands made every target need more than the crew had and read a one-rabbit-hunter warren as no food. A build left with no builders by this carries `BuildCrew::fed_first` **only if it would have held builders in the builds-first deal** (its row's Max above nobody, i.e. a cap and a climb that can progress), and `publish_build_chain` gives it `BuildTurns::Blocked` with `BuildGate::FeedingFirst`, wire `buildBlockedReason` **`feeding_first`** - **after** a Materials stall and a refusing gate, which outrank it (a build that could not progress anyway says why). Pinned also by `leaderless_staffing::tests::a_hunt_with_a_sliver_of_keeping_counts_its_take_and_the_builder_stays` and `labor_yield_tests::a_materials_stalled_build_publishes_materials_on_a_food_first_turn`. Pinned by `leaderless_staffing::tests::{a_band_that_would_starve_is_restaffed_builds_last, a_band_that_survives_the_window_keeps_its_builder, a_build_finishing_in_the_window_counts_its_gain, a_herd_build_finishing_in_the_window_keeps_its_builder, a_band_fed_by_its_network_keeps_its_builder, food_first_is_stable}` and `fauna::tests::a_rungs_msy_biomass_is_the_forecasts_and_orders_the_ladder`.
+
+**Hold, reach and useful crews.** **Hold crew** is the hands that take the regrowth at the floor; **reach crew** is the hands whose take is strictly above the peak regrowth between the floor and today's stock (`REACH_STRICTLY_ABOVE_PEAK`), so they draw the stock down toward the floor; **useful crew** is the hands past which the take stops rising (the room above the floor, clear-it-now). Pass 3 fills a row to its useful crew in one turn, bounded by the row's Max alone: there is no hex cap.
+
+**The published reach and useful crews state the crew actually dealt.** The targets are struck at the best kit the shelf could arm, but pass 3 deals bare hands (about a fifth as effective as a basket) past the kit's supply, so a row can be dealt more heads than its kitted aim named. After pass 3 the staffing raises each row's `reach_crew` to at least the heads it was dealt and `useful_crew` to at least `reach_crew`; the deal itself is not capped. So a chief row's published `useful_crew` covers its hands, and the food order's `holdHeads + refillHeads` equals the hands staffed on its rows. A build left with no builders by `feeding_first` stays so; this changes no crew. Pinned on the encoded frame by `food_orders::a_forage_row_on_ground_that_refuses_gathering_is_dealt_no_gatherers`.
+
+
 
 ## A chief keeps an ordered material on hand; before a chief, or once released, the player crews it (#860, #874)
 
@@ -400,15 +574,16 @@ order).
   `last_material_need` (the holdings' upkeep), `last_road_material_bill` (written by
   `bill_and_stock_roads` from the roads the band keeps) and `last_build_material_draw` (written by
   `advance_labor_allocation` from the funded builds' wants). Published as `BandOrderState.draw`.
-- **the want** = the draw plus the deficit spread over `keep_on_hand_refill_turns` (**10**, validated
-  >= 1, a playtest dial); zero at or above the target. The managing pass splits it across the sites
-  (below) and staffing reads each row's part.
+- **the want** = last turn's draw (the steady take: every draw on the store, builds included) plus,
+  while below the target, `deficit x store_refill_aggressiveness` (**0.25**, validated in `[0, 1]`, a
+  playtest dial; `0` = the baseline alone, `1` = the whole deficit in one turn); at or above the target the
+  draw alone. The managing pass splits it across the sites (below) and staffing reads each row's part.
 - **staffing** (`extract_input`, for a row a `Chief`-owned order lists): the row reads its **share**
   (`LaborAllocation::keep_share(kind, tile)`, written by `manage_dig_rows` before every staffing). Share
-  zero (at or above the target) -> take 0, reach `Nothing`, nobody digs, **the row's keepers still come**
-  (`keep_hands`). Otherwise pass 1 `hold_take = share.hold` (the row's part of the draw), pass 2
-  `ReachTarget::Take(share.take)`, pass 3 the same take (bare hands fill a reach the kit could not,
-  never past the share); each capped by the room (`deposit_crew_needed`'s own sizing). A row with no
+  zero (no draw and at or above the target) -> take 0, reach `Nothing`, nobody digs, **the row's keepers
+  still come** (`keep_hands`). Otherwise the row's STEADY crew is its whole share: `hold_take =
+  useful_take = share.take`, `ReachTarget::Take(share.take)` (the baseline and the catch-up are both the worked tier,
+  ahead of builds), capped by the room (`deposit_crew_needed`'s own sizing). A row with no
   share (a pinned row off the set) is staffed to nobody. The order's priority ranks the rows.
 
 **The game picks the sites and owns the rows it lists while the chief holds the order**
@@ -416,13 +591,15 @@ order).
 restaff, `staffing::managed_dig_allocation`; a band that crews by hand is not touched, nor is a stand the player crews). Candidates are
 the faction's discovered tiles holding the material (the `deposit_states` fog gate) with something
 reachable above `DEPOSIT_EMPTY`; opened or not (`ClaimSources::working` derives the unopened one).
-Rank (`SiteRank`): most **net per hand** first - what one hand brings HOME a turn: `per_hand` (`yield_per_worker_turn` of the working's ladder position plus the best `deposit_take_per_worker` among kits whose items the band holds live) run through the work-party caravan forecast (`work_party::forecast_caravan`, one hand posted over `resolve_walk`'s walk from the apron with the road bonus, the pack `material_pack(haul carry, weight)` at the best live kit's haul carry, so a sled counts and a sledless band's bare pack is small); inside the apron there is no walk and net equals `per_hand`. Then **the most the tile can give a turn** (`gives`: the site's `cap`, regrowth plus the stock above the floor over the refill turns, held to a full crew; for stone, whose cap is unbounded, the stock still reachable in the ground), then tile order. There is no "shortest walk" key: distance acts only through the net figure, so a thin stand one tile out no longer beats a big forest two out, a quarry outranks a nearer gathering site, and a far face beats a near one only when its cut still pays after the walk. The walk reaches the ranking through `DigSiteInputs::walk_to`. Pinned by `tests/keep_on_hand.rs::{inside_the_apron_the_bigger_forest_is_picked_over_a_nearer_thin_stand, a_far_face_beats_a_near_stand_only_when_sleds_carry_its_cut_home, stone_ties_on_what_is_left_in_the_ground}`.
+Candidates are filtered to the chief's fence and to ground that can hold the branch's working rung
+("Closest site first"), then ordered **nearest to camp first** (`DigSiteInputs::distance`); only among equally
+near sites does `SiteRank` break the tie: most **net per hand** - what one hand brings HOME a turn: `per_hand` (`yield_per_worker_turn` of the working's ladder position plus the best `deposit_take_per_worker` among kits whose items the band holds live) run through the work-party caravan forecast (`work_party::forecast_caravan`, one hand posted over `resolve_walk`'s walk from the apron with the road bonus, the pack `material_pack(haul carry, weight)` at the best live kit's haul carry) - then **the most the tile can give a turn** (`gives`), then tile order. Pinned by `tests/keep_on_hand.rs::{a_site_that_can_hold_a_quarry_beats_a_nearer_scatter_and_a_tie_goes_to_the_nearer, a_thin_stand_nearer_than_a_big_forest_is_never_the_stores_site, a_far_face_past_the_fence_is_never_picked_whatever_the_kit, a_scatter_too_thin_for_a_quarry_is_never_a_store_site}`.
 
 **As many rows as the want needs.** Walking the ranking, each site gets a share of the want: up to its
 **cap** - what it gives a turn at the order's floor without drawing it down (for a site that regrows,
 `deposit_regrowth(floor_stock) - floor_stock`, the same figure `extract_input` calls the hold) **plus its
 stock above the floor spread over `keep_on_hand_refill_turns`** (`max(0, stock - floor_stock) / refill`; no new
-lever), and never more than a full tile crew takes (`per_hand x tile_worker_cap`). The floor stays the floor:
+lever), and never more than the band's hands take. The floor stays the floor:
 the chief never draws a stand below `deposit_effective_floor`. A deposit that never regrows
 (`NEVER_RENEWS`) is **unbounded**, as before. The walk stops when the want is covered. So a full stand is asked
 for its stock, and the hands stack on rich stands instead of one head per stand: the want is not split into
@@ -449,6 +626,16 @@ regrowth only**: the stock above the floor that a site's cap adds is not folded 
 > order says so, its party walks home through the ordinary cut path, and the first pass that finds it
 > unpinned moves or removes it. No stand-down code runs in the manager, so no path can strand a load.
 > A release removes no row.
+>
+> **A declared build never loses its band.** Every path that retires or moves a chief's row reads the pin
+> (`source_pinned`: the manager, `retire_listed_row`, the nearest-band backstop, the dig manager), so a band
+> keeps a patch or herd until its build is finished or cancelled; a pinned row is staffed by the ordinary deal.
+> **One band of the people declares a source's build**: `labor_commands::the_band_that_holds_the_source` gives
+> `queue_build_on_working_bands` the band that already declares it, else the nearest working band (ties to the
+> lower `BandId`) - a build declared on every working band pinned both rows, so neither could retire and two
+> crews were asked for one patch. And a chief never proposes a build on a source another band of his people
+> declares one on (`chief_proposals::candidates`). Pinned by
+> `tests/chief_builds_crewed.rs::a_declared_build_never_loses_its_band_and_is_never_declared_twice`.
 
 **Wire** (`PopulationCohortState.bandOrders`, appended): one `BandOrderState { kind, target, priority,
 chiefOwned, draw, onHand, hasSite, siteX, siteY, sustainable }` per order the allocation holds, **published only for
@@ -468,15 +655,12 @@ coverage); the hands short are the hold crew's shortfall (`holdWanted - holdHead
 
 | `limit` | when | other fields |
 |---|---|---|
-| `"kit"` (full tile) | a row the order lists has a full tile (`StaffedCrew::tile_short > 0`) **and** a full row reads a `kitToe` line with `required > filled` - whether or not any hands are short | `limitItem` is that line's item id; `limitCount` is the units of it the order's listed rows lack, `ceil(sum of (required - filled))` over every listed row's lines for the item |
-| `"full"` | a listed row's tile is full and no full row is short of kit: the site holds no more hands | |
 | `"land"` | the hands wanted exceed the band's staffable pool (`LaborAllocation::order_pool`, `staffing::staffable_pool` as the last managing pass read it), **or** every candidate site's cap summed (`LaborAllocation::keep_reach[kind].gives`) is below the order's want net of what the player's own rows bring in | `refillWanted` is capped at the pool (never a hand count larger than the band); `landGives` is the sum of the caps (`0` where a never-renewing deposit makes the land unbounded) |
-| `"kit"` (idle hands) | hands short, the band's idle hands (`idleWorkers`, what pass 3 left unused) number at least the heads short, and a row the order lists reads a `kitToe` line with `required > filled` | `limitItem` and `limitCount` as above |
+| `"kit"` (idle hands) | hands short, the band's idle hands (`idleWorkers`, what the deal left unused) number at least the heads short, and a row the order lists reads a `kitToe` line with `required > filled` | `limitItem` is that line's item id; `limitCount` is the units of it the order's listed rows lack, `ceil(sum of (required - filled))` over every listed row's lines for the item |
 | `"hands"` | hands short, nothing above | |
 | `""` | no hands short | |
 
-The full-tile rows come first because a full tile is why the take falls short even with nobody short
-of hands: the client reads the take against the draw to say whether the order is falling and uses
+The client reads the take against the draw to say whether the order is falling and uses
 `limit` / `limitItem` / `limitCount` to say why. Pinned by `snapshot::population::order_limit_tests`.
 
 `keep_reach` and `order_pool` are derived allocation fields written by the managing pass (outside equality,
@@ -512,16 +696,53 @@ labor pass and by every command restaff), `staffing::probe_source`, `staffing::a
   ineligible is retired by the ordinary retirement and cargo rules. Ranked by the order's
   net product per hand (the product per hand at the floor, kitted as the band is, run through the work-party caravan forecast over the walk past the apron at the best live kit's carry: baskets for a gather, the sled's pack for a hunt; `keep_on_hand::caravan_net_per_hand`, the helper the dig sites share), then the most the source gives a turn at the floor (`cap_units`), then the source key. There is no "shortest walk" key; distance acts only through the net figure. Candidates are not range-gated: a source past the apron is a candidate whose net per hand the walk lowers, exactly as for a dig site, **except that a food source is priced net of the walk's transit rot** (`work_party::TransitRot`, built by `TransitRot::of_herd` / `TransitRot::of_patch`, the constructors the hunt and forage caravan forecasts use: a herd's one keeping class, a patch's basket shares, against the keeping table). A pack whose walk is at least its class's shelf life lands none of it (flesh keeps 4 turns), so a source whose net per hand is nothing is **no candidate**: it is never listed and never counts toward `keep_reach` / `land_gives`. That is the range bound, with no distance lever of its own. A fodder candidate carries no rot (hay has no keeping class) and dig sites pass `NO_TRANSIT_ROT` (a material keeps). The band's eat-in-time cap (`TransitRot::eaten_at`) is not applied. Pinned by `food_orders::inside_the_apron_a_bigger_patch_is_ranked_over_a_nearer_thin_one`.
   Each is given a share up to its cap (what it gives at the floor without being drawn down plus its stock
-  above the floor over `keep_on_hand_refill_turns`, never more than `tile_worker_cap` hands take;
+  above the floor over `keep_on_hand_refill_turns`, never more than the band's hands take;
   `staffing::SourceProbe::cap`), best first, until the want is covered; the share is written as a `KeepShare` (`hold`/`take` in biomass, `herd` set for a hunt
   row) that `apply_chief_share` turns into the row's hold, reach and useful takes.
+- **The order a source belongs to is re-read every pass, and a fodder order with no hay eaters feeds
+  nothing.** Each pass moves a listed row to the order `food_orders::product_kind` names for its source now
+  (food unless it gives strictly more fodder than food per hand), so a row stamped under the other order (an
+  approval's stamp, a crop since changed) is not capped at its old order's one head. **Where nothing draws on
+  hay** (`last_fodder_need == 0`, or the fodder order is not the chief's: `fodder_wanted` in
+  `manage_food_orders`) **a source that gives ANY food is the food order's whatever it gives of fodder**, and a
+  hay-only source is no candidate: a gathering site whose basket is richer in hay than in food was filed under a
+  fodder order with no want and left idle (the town scenario's third band had 83 idle hands three turns in).
+- **A forageable site with a build is one site** (`Candidate::build_site`: a declared build on the patch). It is
+  listed ahead of the net-per-hand ranking and takes the **full harvest crew** the land gives at the floor (the
+  probe's `cap`, which honours the order's floor and draws the stock above it only over `keep_on_hand_refill_turns`),
+  whatever the want says (every listed row's hold is its full share, build site or not - see "A listed row's steady crew
+  is its whole share" below - so the deal dog-piles the site's harvest crew with its builders); the heads are written to `LaborAllocation::keep_build_sites`
+  (listed or not) for the proposals' wait. **The figure is capped at what the deal can seat**: the staffing's apply
+  (`LaborAllocation::cap_keep_build_sites`) limits each entry to its row's `StaffedCrew::reach_crew` (after the row's
+  Max and the land's cap), so `band_has_a_build_short_of_builders` compares against the crew the deal targets and never waits for one it cannot give. A patch nothing can be gathered from (off a gathering site, still wild) is no candidate, so
+  its build gets builders and no harvest row. When the improvement completes the ordinary ranking fills the
+  site, since an improved tile yields more per hand.
+- **The listing keeps what it has posted.** A build site's crew is extra to the want (it takes none of it), so each build
+  the chief lists no longer covers the want sooner and pushes a lower-ranked row off the list; the rows with a standing
+  party are listed ahead of the net-per-hand ranking (their hands are away for the whole walk, so dropping one costs the
+  pool those hands for turns); and a row the deal already staffs is budgeted at the crew the deal gave it (its last
+  `reach_crew`, never more than the estimate), where the per-hand estimate overshot a hunt's whole-hunter crew and the
+  surplus budget pushed far parties off the list.
 - **The chief lists only as many sources as his hands cover.** Listing stops when the want is covered
   OR the heads the listed set takes reach his head budget, so the staffing's one-head-per-row round
   robin never spreads a few hands over many weak patches. A listed source takes `ceil(share units /
   units per hand at the floor)` heads, at least one (`MIN_HEADS_PER_SOURCE`; the share's `take` is
   biomass, not hands); the source that crosses the budget is still listed, the rest are not and retire
-  like any unlisted chief row. The budget is `FoodInputs::pool` (`staffing::staffable_pool`: working
-  hands less the bench, the walkers and every hand-set crew) less the last staffing
+  like any unlisted chief row. **A listed source costs the hands the deal will seat on it plus the crafters of the gear they lack**: the heads the shelf can arm are struck at the kitted rate and the rest of the take is worked bare at the bare rate (`Candidate::bare_units_per_hand`, a probe over an empty shelf; a source nobody can work bare takes the heads the shelf arms), so the listing never budgets fewer hands than the hold crew the deal funds. The gear itself
+  (`food_orders::GearBill`): per item of the source's default kit (`staffing::source_gear_wants`, the baskets of a
+  forage row, the spears and sled of a hunt) the units the live shelf cannot arm - the shelf consumed in listing
+  order - times the `crafters_per_item` of the first recipe the band knows that makes the item (`GearCrafters`; none
+  known: nobody counted), so the basket order auto-craft queues is sized to the patches actually listed and grows
+  patch by patch. Build-site candidates are listed first and
+  pay the same. **An order making that gear is not charged a second time**: the claim of the orders
+  making any item a candidate's crew wants comes back to the pool (`bench_hands` less `GearCrafters::claimed_for`),
+  the listing's own bill standing for it;
+  build-tool orders and every other order keep their claim off it. A row-gear order therefore never makes the listing retire a
+  row he works: the order is sized from the listed rows' own gear lack, and the listing already holds back its crafters. The budget is `FoodInputs::pool` (`staffing::staffable_pool`: working
+  hands less the walkers and every hand-set crew) **less `FoodInputs::bench_hands`** (the bench's claim:
+  `BandBench::claimed_total`, the sum of the crews the deal seated on the orders - the staffing's own figure, no second formula
+  and no lever; `LaborAllocation::order_pool` carries the same net pool, so a want the bench left no hands
+  for reads `limit: hands`) less the last staffing
   (`StaffedCrew::total`) of the dig rows, the builders, and the chief's improvement and pinned rows of
   the order that no candidate stands for. A player's forage or hunt row is not subtracted: staffing
   deals every forage and hunt row from the one pool, so its last crew is a result, not a claim - and
@@ -529,7 +750,7 @@ labor pass and by every command restaff), `staffing::probe_source`, `staffing::a
   budget is shared across the orders in fill order (Priority, food first on a tie), so fodder gets what
   food left. The heads the unlisted sources would have asked for are
   `LaborAllocation::keep_unlisted_heads`, added to `refillWanted` in `band_order_rows`, so the order
-  line keeps reading the full want ("N hands short"). Pinned by `food_orders::a_chief_lists_only_as_many_sources_as_his_hands_cover_so_the_best_one_gets_a_crew`.
+  line keeps reading the full want ("N hands short"). Pinned by `food_orders::a_chief_lists_only_as_many_sources_as_his_hands_cover_so_the_best_one_gets_a_crew` and, so the chief leaves the bench its room, `food_orders::the_chiefs_head_budget_leaves_the_hands_a_build_tool_order_claims`, `food_orders::each_listed_source_pays_the_crafters_of_the_gear_its_harvesters_lack`, `food_orders::a_row_gear_order_is_priced_by_the_listing_and_a_build_tool_order_is_netted_off_the_pool`, `food_orders::a_build_sites_share_is_held_in_full_and_a_plain_rows_is_capped_by_the_draw`, `tests/chief_food_dog_pile.rs` and `tests/bench_and_far_rows.rs::a_basket_order_never_walks_the_chiefs_food_rows_home` and `tests/bench_and_far_rows.rs::a_listed_food_row_is_crewed_to_its_hold_crew_on_every_turn_the_bench_has_crafters`. The order is first queued by auto-craft AFTER the labor pass, so that turn's listing prices its gear from the recipe book rather than from an order: the staffing keeps the posted parties whole (next section) and the next turn's listing reads the order's stamped claim as the crafters already covered.
 - **Floors.** Best (`DEFAULT_ESCAPEMENT_FLOOR`) below the target, `band_orders.learning_floor` at or
   above it; never lower than Best. A chief's forage row carries the whole basket.
 - **One patch, one order.** A candidate belongs to the order whose product it gives more of per hand
@@ -544,32 +765,33 @@ labor pass and by every command restaff), `staffing::probe_source`, `staffing::a
   the whole kind. Arrival and a whole-kind claim adopt every existing forage and hunt row
   (`adopt_pending`) under the order its product belongs to. Hand commands on a listed row are refused
   with the step-1 sentence.
-- **The food order's refill crew is dealt before another order's kitted refill at the same Priority (pass 2).** Pass 1c protects only the hold crew; the refill (`reach_crew - hold_crew`) is dealt in pass 2 at the head of the food rows' own priority group, each head kitted where the shelf can arm one and bare past it, so a stone or wood refill stacked on a rich stand cannot starve the food refill at equal Priority while a higher Priority group still goes first. Pinned by `staffing::tests::{a_chiefs_food_refill_is_dealt_bare_before_a_kitted_stone_refill_at_equal_priority, a_high_stone_refill_still_goes_before_a_normal_food_refill, a_chiefs_food_heads_are_kitted_while_the_shelf_arms_them, a_chiefs_food_row_arms_a_shared_item_before_an_equal_stone_row}`.
-- **The food order's keep-up crew is dealt before any reach (pass 1c).** Passes otherwise run kitted
-  first across priorities, so a band short of gathering kit used to hand its sleds' kitted stone or wood
-  refill heads before a food row's bare hold heads, and food fell. The food order's rows
-  (`StaffRowInput::food_keep_up`) therefore get their hold crew right after pass 1b and
-  before pass 2, each head kitted where the shelf can arm one (the baskets of a gathering row, the sled of a hauling one) and bare past it, so a shelf of baskets is armed by the chief's food rows before a stone or wood refill takes the same item; fodder, the materials, player-crewed rows (including a released food row or a Player-owned
-  food order) and leaderless bands are unchanged. Kitted and bare hold heads alike are ordinary heads, so
-  `order_crew` counts them in `holdHeads`. The settle trim (`trim_one_hand`) takes a protected row last
-  among rows: a food-order row whose crew is down to its `hold_crew` goes after every unprotected
-  row of any priority (against builds the ordinary priority comparison still applies). Pinned by
-  `staffing::tests::{a_chiefs_food_hold_is_dealt_bare_before_another_orders_kitted_refill,
-  without_the_food_order_the_kitted_refill_still_goes_first,
-  a_food_hold_never_deals_bare_where_a_bare_hand_takes_nothing}` and
-  `food_orders::a_short_bands_food_keep_up_crew_is_filled_before_a_stone_orders_kitted_refill`.
+- **The chief's food rows are ordinary sites.** They are funded in the closest-first order ("Closest site first, each fully funded"), kitted heads where the shelf can arm one (the baskets of a gathering row, the sled of a hauling one) and bare past it; the chief lists his food sites closest first too, so a near site is never displaced by a far one. `order_crew` counts every head in `holdHeads` / `refillHeads`.
 - **Hunting herds move.** Each pass re-ranks. A hunt row whose herd is still a candidate stays; one
   whose herd is gone, out of sight or no longer huntable is retired and the next best herd takes its
   share - unless the row is pinned (`food_orders::source_pinned`: a party out, a walk of its cargo home,
   or a build declared on its source), in which case it stays at no share until the pass that finds it
   unpinned. **A row on an improvement** (a tended patch or Field, a tamed herd or a pen) is never retired
   by the chief, even at a zero share, so its keepers keep coming; he never starts a build.
+- **A listed row's steady crew is its whole share, struck with every head armed.** `KeepShare::hold` equals `take` on
+  every row the chief lists (the order's draw no longer splits a plain row into a hold part and a refill part), so the
+  crew the listing prices (`price_food_row` over `hold_heads(row, EVERY_HEAD_ARMED)`), the gear order is sized to
+  (`committed_gear_lacks`) and the deal funds (the worked tier) are one number: the published `reach_crew == useful_crew ==
+  hold_crew`, and `refillHeads` / `refillWanted` read nothing. What falls at the target is the steady crew itself (the
+  want is the draw alone, no deficit on top). Pinned by `food_orders::{a_listed_rows_steady_crew_is_its_whole_share_a_build_site_or_not,
+  with_larder_and_pit_at_the_target_the_chief_stops_refilling}`.
+- **Gear first inside the site, and the order is sized to the kit actually missing.** The order the chief queues for
+  his jobs' kit (`queue_chief_gear_orders` -> `auto_craft::ensure_gear_order`) owes exactly `lack` items, `lack` = kitted
+  steady heads (his listed food rows' `hold_heads` at `EVERY_HEAD_ARMED` and his declared builds' builder caps) less the
+  kit live on the shelf, times `crafters_per_item` crafters; it is cut as well as grown (never under the items already in
+  flight), and an auto order whose item nobody lacks any more is cut to what is in flight, so no crafter is held for kit
+  nobody needs. Its crafters are dealt in the slot of the food site whose crew lacks the kit, ahead of that site's own crew, and may
+  take that site's bare gatherers: a bare hand is hardly useful beyond the first forage sites. Pinned by `chief_food_dog_pile::the_basket_order_is_sized_to_the_patches_listed_and_baskets_get_made`.
 - **The order's crew and take** (`BandOrderState.holdHeads` / `holdWanted` / `refillHeads` /
   `refillWanted` / `take`, for every kind): the staffing's own numbers, not a re-derivation.
   `LaborAllocation::order_crew(kind)` sums over the order's rows (`order_of_row`: the forage, hunt and dig rows `order_rows` lists) each row's `StaffedCrew`: the
-  `hold_crew` is the keep-up heads wanted (pass 1), `reach_crew - hold_crew` the refill heads wanted
-  (pass 2; zero when the share has no refill, at or above the target), and the heads staffed
-  (`total()`) fill pass 1 first and then pass 2, so `holdHeads = min(staffed, hold_wanted)` and
+  `hold_crew` is the keep-up heads wanted, `reach_crew - hold_crew` the refill heads wanted
+  (zero when the share has no refill, at or above the target), and the heads staffed
+  (`total()`) fill the hold crew first and then the refill, so `holdHeads = min(staffed, hold_wanted)` and
   `refillHeads = min(staffed - holdHeads, refill_wanted)`. A short band therefore staffs a High
   order's keep-up crew in full and a Low order's short (`holdHeads < holdWanted`). `take` is
   `order_take(kind)`: what the order's rows brought in LAST turn (`last_yields`: `actual` for food,
@@ -590,7 +812,7 @@ a_band_order_needs_a_leader_and_the_chief_owns_the_material_until_it_is_released
 an_elders_council_is_named_in_the_refusal, a_never_renewing_dig_with_no_count_is_refused_and_a_count_is_not}`.
 
 **Wire** (`LaborAssignment`, appended): `maxWorkers` (`0` = no Max), `holdCrew`, `reachCrew`,
-`usefulCrew` (pass 3's ceiling, keepers included, after the Max), `keepersStaffed`, `kittedStaffed`, `bareStaffed` (the last three sum to `workers` on a staffed row), `handsToBench` (string, appended last: the hands the row's hold crew gave up to High bench orders, `1 to the Spears order, 1 to the Baskets order`, `""` = none).
+`usefulCrew` (the steady crew the deal funds a site to, keepers included, after the Max), `keepersStaffed`, `kittedStaffed`, `bareStaffed` (the last three sum to `workers` on a staffed row).
 `SAVE_FORMAT_VERSION` 52 (the staffing), 53 (the dig load).
 
 **Approximations to know.** The command-time restaff reads the world before the coming turn's
@@ -632,7 +854,7 @@ and works as it did.
   `storageSaves.foodSaved`, gated by `band_orders.storage_build_min_saved`; a storage rung below the lever
   is not a candidate; a patch rung's value is `forage::rung_payoff` at the destination less the held rung, a
   herd rung's the sustained MSY at the destination block less the held block at the species' hunt yield -
-  the figures `staffing::{patch,herd}_build_finish` read; a deposit rung has none), then builds with no food figure in ladder order (branch order, rung order), then
+  the figures `chief_proposals::source_food_gain` reads; a deposit rung has none), then builds with no food figure in ladder order (branch order, rung order), then
   the build key.
 - **A material shortfall rides the proposal.** A rung whose `build.materials` the band does not hold is
   still eligible when the material is an ordered kind (`band_orders.ordered_kinds`) and its order is not
@@ -641,10 +863,31 @@ and works as it did.
   makes the build ineligible.
 - **The chief waits until the builds underway are full.** Before any trigger offers anything,
   `refresh_proposals` asks `staffing::band_has_a_build_short_of_builders`: a declared build of the band's own
-  (not a levy row's) whose last-staffed `BuildCrew` holds fewer builders than its cap and which can make progress
-  (`build_can_progress`: no refusing gate, no materials stall) holds the offer back for that refresh. A build whose
-  builders feeding-first pulled counts as short; a stalled one does not. A build is planned as if it gets its
-  maximum builders, and the next one is offered once the builds underway have them.
+  (not a levy row's) whose last-staffed `BuildCrew` holds fewer builders than its cap, **or, on a forageable patch,
+  whose chief row holds fewer heads than the full harvest crew the food order asked for there
+  (`LaborAllocation::keep_build_sites`)**, and which can make progress
+  (`build_can_progress`: no refusing gate, no materials stall) holds the offer back for that refresh. A build that can progress and holds fewer builders than its cap is short; a stalled one does not. A build is planned as if it gets its
+  maximum builders, and the next one is offered once the builds underway have them and their sites their harvesters.
+  **The chief offers a build only if the deal would crew it in full** (`staffing::builds_held_in_full`, above): the offer is judged by the closest-first deal with the build declared, so repeated approvals in one turn stop when the hands run out.
+The earlier check alone
+  passed 24 times for Millstone because it read the crews of the approval's own restaff, where the band still had
+  idle hands and no bench order: it looked full while the turn's deal then spent the hands on the other rows and the
+  bench. **The chief's own listing counts the same builds**: `FoodInputs::build_heads` is
+  `LaborAllocation::builders_wanted` (every build's published cap), read by the labor pass BEFORE it clears the
+  crews for the turn's staffing (it used to read the cleared crews, so the listing spent the whole pool on rows and
+  the builds starved); it is held back from the NEW food sites' share of the head budget, never from a worked row's: a site the band already works (a crew or a party out last turn) keeps its steady crew before any build gets a hand, the deal's own order, so the builders get what the worked rows leave. Pinned by
+  `tests/chief_builds_crewed.rs::{every_approved_build_is_crewed_on_the_turns_after_the_approvals,
+  the_offers_stop_when_the_hands_run_out_and_every_approved_build_is_crewed}` and
+  `tests/food_orders.rs::the_chiefs_head_budget_leaves_the_builders_the_declared_builds_ask_for`.
+  **A declared build is not exempt from the bench's claim**: the bench stands at camp and is crewed first, so a build's crew is the deal's; the bench's own claim stays (a pen ring or a works is built
+  from what the bench makes, `scenario_loader::{the_herds_and_pens_playtest_file_places_thins_extends_and_recommits,
+  the_playtest_ring_is_built_only_because_the_band_crafts_hurdles}`).
+  **The chief works one site at a time** (see "A forageable site with a build is one site" under the food order).
+- **The next build site is ranked by what it brings home after the walk.** `Candidate::landed` is the
+  candidate's food gain times `food_orders::patch_landed_share` (the food order's own caravan forecast for a hand
+  on that patch: the walk past the apron, the road bonus, the basket's transit rot; read through
+  `staffing::with_dig_site_inputs`), and `rank` sorts on it ahead of the raw `food_saved`. A far patch loses to a
+  near one of similar land; inside the apron and for a build that is not on a patch the two are equal.
 - **Idle streak and the words.** `BandProposals::idle_turns` counts consecutive turns of idle hands (the
   turn's pass only). The escalation rung is 0 under `band_orders.proposal_idle_turns_notice` (**3**), 1 from
   it, 2 from `band_orders.proposal_idle_turns_wasted` (**8**). The proposal's text is resolved in the sim:
@@ -655,10 +898,14 @@ and works as it did.
 - **Approve** (`approve_proposal <faction> <band>`): `chief_proposals::prepare_approval` re-runs the
   candidates (the offer may be stale) and refuses if the chosen build is gone. A band or tile build is then
   placed, and a forage patch's new row staged (`set_staffed_row`) and declared
-  (`BuildJob::Climb(rung)`) by `commit_approval`; **a new forage row is listed under the chief's order of the kind it serves when he owns that order** (`keep_on_hand::claim_row`, as "Hand it to <leader>": in `order_rows` and `handed_rows`, so his pass never retires it and outside his chosen set it stays listed at zero hands; the kind is `food_orders::product_kind` over the probe's per-hand products, food unless the patch gives strictly more fodder), and stays the player's row when the player owns that order. The published row then reads `chiefOwned` true and `orderKind` `food`. A build on a worked source leaves that row's owner as it is; a build on a worked source is declared by the server
+  (`BuildJob::Climb(rung)`) by `commit_approval`; **a new forage row is listed under the chief's order of the kind it serves when he owns that order** (`keep_on_hand::claim_row`, as "Hand it to <leader>": in `order_rows` and `handed_rows`, so his pass never retires it and outside his chosen set it stays listed at zero hands; the kind is `food_orders::product_kind` over the probe's per-hand products, food unless the patch gives strictly more fodder), and stays the player's row when the player owns that order. The published row then reads `chiefOwned` true and `orderKind` `food`. A build on a worked source leaves that row's owner as it is; a build on a worked source is declared
   through `queue_build_on_working_bands`, the path a player's `build <verb>` on that source takes, and
   `commit_approval(.., declared = true)` follows. Both raise each keep order through
-  `keep_on_hand::set_order` (priority kept) and the server restaffs the band. The build is tracked on
+  `keep_on_hand::set_order` (priority kept), then the band is restaffed and reseeded. **That whole sequence is ONE
+  library function, `chief_proposals::approve_proposal`**: the server's `approve_proposal` command handler only
+  parses, selects the band and reports its `Err`, and the tests call the same function, so a test approves exactly as
+  the player's click does. A stale offer comes back as `Err("That build is no longer possible.")`; a test helper checks
+  the error rather than discarding it. The build is tracked on
   `BandProposals::approved` (completion: the improvement, patch or herd standing at or above the rung; a
   deposit build earns no order-met credit).
 - **A rival seat answers the same way a player does** (`ai-driver.md` -> "Storage"): it reads
@@ -673,6 +920,7 @@ and works as it did.
   is skipped. Its food figure is the Tended payoff less the current payoff (0 on an off-site wild patch,
   which gives nothing today, so the figure is the whole Tended payoff). Approving it stages the forage
   row on the patch (the chief's when he owns the food order, the player's otherwise) and declares Tended in one step. Key `plant:tended@x,y`.
+  **A new-ground offer may retire the poorest chief food sites to free its crew** (`chief_proposals::retirement_for`), from any trigger, and only new ground (a storage pit or a rung on a worked source is still refused when the free hands do not cover it). Where the gate refuses a new-ground offer only because the committed jobs spend the pool, the chief retires whole chief food rows - the forage and hunt rows listed under the food order, never a player's row, a row with a party out or cargo walking home or a build on its source (`food_orders::source_pinned`), nor a build site's harvest row - lowest `SourceYield::sustainable` first, the fewest whose freed hands (their dealt heads and the gear crafters dealt for them) let the gate's deal hold the build in full. Only rows no farther from camp than the farthest build the gate holds in full (the offered build and the chief's earlier ones) are candidates, because the deal funds closest first and a farther row holds no hand any of those builds is owed (`retirable_food_rows`' bound). Only rows whose summed sustainable yield is below the field's expected yield (`Candidate::food_saved`, the "+N food a turn once tended" the offer states) may go; where those rows cannot free enough hands the offer stays refused. The set rides the offer (`BandProposals::retires`, saved, not on the wire), the gate deals the allocation without those rows, `prepare_approval` carries the set and `commit_approval` removes the rows from the allocation and the chief's roster before the build is taken on, so the AI seat gets the same behavior. The offer's `reason` (and so its text) ends `replaces forage at 18,32 and 22,33`. The chief's listing may take a retired source up again afterwards, as a job newer than the build. A row on an improvement (`food_orders::row_is_improvement`) is never retired. **The new-ground candidate list skips a patch with no room above the learning floor** (`forage::patch_take_room`), because the build gate would refuse it (`BuildGate::Escapement`) and the offer could never be crewed; and **the build gate reads a patch regrown first where the staffing reads between turns** (`head_rung_gate`'s `patch_read_regrown_first`, set from `ProjectionStart::BeforeRegrowth`), so a command's restaff and the turn agree on a patch held at its floor. Pinned by `tests/chief_retires_poor_sites.rs`.
 - **Second trigger: the food order is Falling.** A leaderful band whose food order reads Falling
   (`food_orders::food_order_is_falling`, the `OrderReadings::figures` verdict) is offered a proposal even
   with 0 idle hands. A Falling-only proposal offers only builds with a positive food figure. Text:
@@ -707,7 +955,61 @@ a_completed_approved_build_counts_once_as_an_order_met}` and, through the real p
 approving_declares_the_build_and_raises_the_keep, not_now_hides_the_build_for_the_levers_turns_and_then_it_returns,
 approving_with_no_proposal_is_refused}`.
 
+### A food row's crew is priced ONCE, and the deal places what it prices
+
+- **One arithmetic.** `staffing::price_food_row(heads, kit_wants, shelf_left, crafters_per_item)` is the only place a
+  food row's gear is priced: the units a crew's heads want, the units the shelf arms and the crafters of the rest
+  (`FoodRowPrice`; the caller draws the shelf down in commit order). The chief's listing (`GearBill::add`), the offer
+  gate's listing all call it. A row is priced at its KITTED hold crew
+  (`hold_heads(row, EVERY_HEAD_ARMED)`, carried to the listing as `SourceProbe::hold_crew`, floored by the standing party's
+  hands) plus the crafters of the kits that crew lacks after the shelf; a bare crew is never a second price on the same hands.
+  **The last row reached may cross the budget**: the listing lists it priced at the hands left.
+- **The chief queues his jobs' gear orders before the deal.** When a build or a food row he took on has a crew lacking
+  gear, `staffing::queue_chief_gear_orders` puts the bench order for it on the bench BEFORE `staff_rows_settled`
+  (the labor pass after `manage_food_orders`, `restaff_band`, and each deal of the offer gate), whether or not auto-craft
+  is on, because the job is his. `staffing::committed_gear_lacks` reads the whole lack (the kit items his listed food rows and declared builds want at their kitted steady crews, a row's hold crew under its Max, a build's builder cap, less the shelf's live units, per item) and
+  `auto_craft::ensure_gear_order` queues it through `enqueue_auto` or grows the band's own auto order to still owe it
+  (a player's order or a kit part is never touched); an item no known recipe makes queues nothing and is priced at
+  no crafters. In the offer gate the gate queues its gear orders through the same `queue_chief_gear_orders` over a copy of the band's bench and
+  carries the bench the first deal wrote into the second, and prices seats exactly as the turn does. The gate's rivals are
+  the world's rows for the approval's restaff and the rows `settle_chief_sources` leaves (`settled_chief_allocations`) for
+  the labor pass's deal.
+- **A build that cannot progress is never "short".** `StaffedBand::stalled_builds` lists the declared builds whose Max is nobody on input; the offer gate (`builds_held_in_full`) skips them, so one lingering stalled build never holds every offer behind it.
+- **Task tests**: `tests/chief_food_dog_pile.rs::{the_hands_reserved_for_the_chiefs_jobs_are_the_hands_the_turn_fields,
+  no_band_holds_a_crowd_of_idle_hands_for_long}` (both runs, every band-turn); the offer gate's contract is
+  `server::tests::a_chief_offers_nothing_while_a_build_is_short_of_builders` (the offer stands if and only if the deal
+  holds it in full).
+
 ## One band of a people per source
+
+> **A SITE TWO OF THE PLAYER'S BANDS WANT GOES TO THE BAND WHOSE CAMP IS CLOSER**, and the other band's chief lists his
+> next-closest site. This holds for the chief's proposals as well as his listing: `chief_proposals::closer_chief_wants`
+> drops a new-ground patch from a band's candidates when another band of the faction with a leader has a camp strictly
+> closer (a tie goes to the lower `BandId`) and the patch inside its own apron and fence, so which band's offer is
+> approved first never decides. Pinned by `closest_site_first::in_the_town_no_site_has_hands_while_a_closer_one_is_short`
+> (Duskmere works (12,13) by turn 5).
+>
+> **THE NEAREST BAND TAKES IT.** A forage patch or herd that two chiefs of one people could both work goes to the
+> band **nearest to it**: wrap-aware hex distance from the band's camp to the source's tile (a herd's current
+> tile), `grid_utils::hex_distance_wrapped`, the distance the levy and the road carrier read; ties to the lower
+> `BandId`. `source_holders::OtherBands::{blocks_candidate, outranks_my_listed_row}` carry it: a farther band's
+> chief row does NOT block a nearer band's candidacy, and that row retires once the nearer band lists the source;
+> a nearer band that does not list it (want covered, out of hands) leaves it to the next band, so land nobody
+> nearer works is never locked out. **It is settled in one pass, whatever the band numbers.**
+> `staffing::settle_chief_sources` (an exclusive system right before the labor pass) runs every led band's
+> managing passes against the holdings of the round before, all bands at once, retires the rows the rule takes
+> away and lets the loser fall through to its next candidate, repeating until no listing moves (one round per led
+> band at most); the rows it settles are written back, so the labor pass finds them where it would put them.
+> Where the labor pass still differs (a band settled earlier in band order sees a nearer band list a source
+> late), the nearer band names the rows to retire (`OtherBands::trailing_holders`) and the pass retires them once
+> every band has run, before anything is published (`food_orders::retire_listed_row`): a party still walking out
+> has taken nothing and is stood down, while a row with cargo on the road or a build on it stays until the
+> cargo rule releases it. So no frame carries two bands of a people on one source, and swapping two band
+> numbers moves nothing except a tie in distance. **Unchanged:** the player's rows, a row with a build or a
+> party on it (`Holder::protected`) and an improved source (a tended patch, a Field, a pen, a tamed herd, a
+> working holding a rung: `keep_on_hand::working_is_improved`) keep the first-holder rule below; an unimproved
+> deposit working follows the nearest rule like a patch. Levy rows and road carriers use their
+> own nearest rule (`leadership.md`). Pinned by `source_holders::tests` and `tests/town_scenario_near_forage.rs::{no_source_is_worked_by_two_bands_on_any_published_frame, the_nearest_band_takes_a_source_whatever_the_band_numbers, a_band_whose_hands_sit_idle_is_held_by_the_land_not_by_the_nearest_rule}` (the second swaps two bands' numbers) and `tests/tribe_bench_scenario.rs::no_source_is_worked_by_two_bands_on_any_published_frame`.
 
 Engine: `core_sim/src/source_holders.rs`. **Within one people a take source is worked by ONE band.**
 The labor pass settles bands in `BandId` order and every take draws the source down at that band's
@@ -773,9 +1075,9 @@ clamp note on the feed line; `scout 0` drops the row. The Scout row exists exact
   `EquipmentConfig::scout_vantage_range`: a kitted scout the row's kit at its equipped tier
   (`labor_config.scout.vantage_range`, 2), a bare scout the bare tier (1, `KitChoice` none). The
   tiers are plain values on `staffing::ScoutPlan`.
-- **The scouts come off the top** (`staffing::staff_passes_scouting`, `deal_scouts`): the range is
-  an explicit player order, so it is dealt before pass 1a's keepers, out of the whole pool and
-  shelf, and every pass then staffs from what is left (a band too small for everything staffs the
+- **The scouts come off the top** (`staffing::deal_closest_first`, `deal_scouts`): the range is
+  an explicit player order, so it is dealt before any site, out of the whole pool and
+  shelf, and the sites then staff from what is left (a band too small for everything staffs the
   full range and a keeper, hold or reach crew goes short). Kitted first — `min(wayfinding heads the shelf can arm for
   the row's kit, ceil(N / kitted_tiles), pool)`, so kit `none` arms no one — then bare for what is
   left of `N`; `reach = kitted × kitted_tiles + bare × bare_tiles`, every tile the crew sees: less
@@ -793,8 +1095,8 @@ clamp note on the feed line; `scout 0` drops the row. The Scout row exists exact
   no step 1).
 - **A tribe member's range is the tribe's, and each band scouts its stretch** (#862): the Scout row
   carries the tribe's range N and `LaborAssignment::scouting_stretch` (the member's share of the tribe's
-  scouting edge, `1.0` for a band in no tribe); the scouts are dealt in the levy step, after pass 1 and
-  within the levy budget, the stretch needing `ceil(stretch x N)` scout-tiles and `scouting_reach` being
+  scouting edge, `1.0` for a band in no tribe); the scouts are dealt ahead of the sites, within the
+  levy budget, the stretch needing `ceil(stretch x N)` scout-tiles and `scouting_reach` being
   `N + (seen - needed)` once `seen >= needed` and `floor(seen / stretch)` short of it (a zero stretch deals no scouts). `assign_labor ... scout` on a member is refused
   `scouting_set_by_tribe` when it names a range other than the band's current one (the kit picker's restatement of the current range applies the kit); the tribe sets the range with `tribe_scout`. `leadership.md` -> "A tribe levies
   its bands" has the geometry and the wire.
@@ -829,7 +1131,7 @@ restaffs the whole band by Priority and can take hands from lower rows.
 `Extract { x, y, material }`, the work-party forecast's own source messages), `kit_id` (empty = the
 default `assign_labor` resolves for that row), `floor`, `priority` (`high` | `normal` | `low`, empty =
 normal) and `max_workers` (`0` = no Max). **The reply**: `workers` with its `keepers` / `kitted` /
-`bare` split, `idle_before` / `idle_after` (the published `idleWorkers` meaning: hands pass 3 left
+`bare` split, `idle_before` / `idle_after` (the published `idleWorkers` meaning: hands the deal left
 unused, without and with the row) and `losses`: one `{ kind, x, y, herd_id, material, branch, before,
 after, order_name }` per row whose crew falls, High priority first then row order, declared builds
 next (`kind` is `build:<kind>` for their builders), bench orders last (`kind` is `bench`,
@@ -870,8 +1172,8 @@ in `query_seat_gate.rs`, and `sim_runtime`'s `the_staffing_preview_round_trips`.
 | File | Purpose |
 |------|---------|
 | `src/data/labor_config.json` | `band_work_range` (**2**) is the apron: past it every job posts a party, and the walk is measured from it. `band_move_tiles_per_turn` (**1**) is read a second time as the party's walking speed — the walk out and every porter's walk home — and is validated `>= 1` for that reason. **No lever of this arc's own exists**: the share of a party on the road falls out of carry, take rate and distance |
-| `src/data/labor_config.json` (`food_first_window_turns`) | **5**, playtest dial, `0` switches it off: how many turns ahead the staffing walks the larder for a missed meal before it lets builders work (see "A band that would go hungry feeds itself before it builds"). A Workbench row (`/food_first_window_turns`) |
-| `src/data/labor_config.json` (keep-on-hand) | `keep_on_hand_refill_turns` (**10**, validated `>= 1`, playtest dial): the turns an ordered material's keep-on-hand deficit is spread over - the dig takes `draw + deficit / this` |
+| `src/data/labor_config.json` (a band with no leader) | `food_first_window_turns` (**5**, `0` = off, playtest dial): how many turns ahead `leaderless_staffing` looks for a meal the band would miss with its builders working; a Workbench row |
+| `src/data/labor_config.json` (keep-on-hand) | `store_refill_aggressiveness` (**0.25**, validated in `[0, 1]`, playtest dial): the share of a below-target store's deficit asked of it each turn, on top of last turn's draw. `keep_on_hand_refill_turns` (**10**, validated `>= 1`, playtest dial) is the turns a site's stock above its floor is spread over for its cap, and the turns the food order's deficit is spread over |
 | `src/data/labor_config.json` (`band_orders`) | `ordered_kinds` (**`["stone", "wood", "food", "fodder"]`**, playtest lever): the kinds a chief takes orders for - `food`, `fodder` or a material id; each listed kind needs a `starting_target` above zero. `starting_target` (**stone 30, wood 30, food 20, fodder 10**, playtest levers): the target a chief opens each kind at when he arrives, and a claim falls back to - units for a material, turns for food and fodder. `learning_floor` (**0.8**, validated in `(0.5, 1.0]`, playtest dial): the floor the chief works his food and fodder rows at while the order is at or above its target; it **must equal the client's Learning preset**, `SourceForecast.FLOOR_PRESET_VALUES[FLOOR_PRESET_LEARN]` (`0.80`, `clients/godot_thin_client/src/scripts/ui/hud/SourceForecast.gd`) - pinned by `food_orders::the_shipped_learning_floor_is_the_clients_learning_preset`, which reads the client file. Below the target he works Best. The `starting_target` values are Workbench rows (`/band_orders/starting_target/*`). `storage_build_min_saved` (**0.2**) gates a storage rung as a proposal candidate. `proposal_idle_turns_notice` (**3**, `>= 1`), `proposal_idle_turns_wasted` (**8**, `>=` the notice) and `proposal_not_now_turns` (**20**, `>= 1`), and `proposal_low_yield_share` (**0.5**, finite and `> 0`: the share of one person's meal a chief food row's take head must reach not to count as low-yield) are the chief's build proposal levers ("A chief proposes a build"), all Workbench rows and playtest dials |
 | `src/data/labor_config.json` (`forage.hold_per_worker_biomass_capacity`) | **12.0**, PROVISIONAL: what a bare-handed gatherer's load holds, in biomass — the far forage party's pack without a basket. The basket's tier supplies `forage_hold` **40.0** in `equipment.json`. Separate from `forage.per_worker_biomass_capacity` (**1.6**), the per-turn picking rate |
 | `src/data/supply_network_config.json` | Read, not written: `reach_tiles` is subtracted from `supply::free_pooling_reach_tiles` to give the **road bonus** — how much of a walk a road takes away. `friction` is **not** read: distance is paid in walking |
@@ -1015,6 +1317,38 @@ Pinned by `work_party::tests::a_pack_carries_its_loads_classes_home_with_its_wal
 and the walk ride the pack), `systems::labor::transit_rot_tests` (the landing rule), and
 `work_party_caravan::a_walk_longer_than_flesh_keeps_loses_the_pack_and_a_shorter_one_does_not` (a real
 far hunt at both distances, each with a liveness assertion that food landed).
+
+### A site's keepers are never porters
+
+**No porter leaves while the hands present at the source are no more than the row's keeping heads**
+(`WorkParty::keep_heads`, checked in `close_turn_classed` on every departure, the early-leave path
+included). Keeping is paid only by the hands present (`SiteKeeping::at_the_source`), so a keeper
+walking a load home on a 7-10 turn round trip left the improvement unkept until its grace ran out and
+the rung reverted. The rule is general: any row with keeping, chief-run or player-run, and the
+unit of "keeping" is the row's own figure, never a second formula.
+
+- **`keep_heads` is `ceil(keep_hands)`** (`WorkParty::keeping_heads_of`): the row's fractional keeping
+  hands rounded up, so a sliver of keeping still holds one hand at the site. `0` is a row that keeps
+  nothing, and it sends porters exactly as before. It is transient (`serde(skip)`), restamped every
+  turn like the geometry.
+- **Where it is stamped.** The labor pass stamps it in `post_a_party` from the row's
+  `SiteKeeping::keep_hands` (the keeping planned over the whole crew, before `at_the_source` caps it).
+  The three caravan forecasts (`forecast_hunt_caravan`, `forecast_forage_caravan`,
+  `forecast_extract_caravan`) re-stamp the party they step from their own `keep_hands` argument
+  (`WorkParty::keeping`), so the turn, the assign-time seed and the compose query apply the same cap
+  from the same figure and the forecast follows the turn.
+- **A walk of no length sends nobody**, so the cap does not apply there: a pack lands the turn it
+  fills.
+- **The take of a keeper-only party waits at the source.** It waits for a gatherer to carry it, or it
+  spoils at the source under the rot-at-the-source rule below; there is no special case.
+  `netRateHome` and `loadHomeIn` read `0` for such a row.
+- **A walk out is still unkept.** The whole party walks out before anyone is at the source, so a far
+  patch's keeping starts only when the walk out ends.
+
+Pinned by `work_party::tests::{a_keeper_only_party_sends_no_porter_and_the_keeper_stays_present,
+gatherers_walk_loads_home_and_the_keeper_never_leaves, a_row_with_no_keeping_sends_every_hand_as_before,
+the_forecast_for_a_keeper_only_row_lands_no_load}` and, on the published frame of the town scenario
+with a far patch held tended, `tests/keepers_stay_at_site.rs`.
 
 ### Food ages at the source, and a porter leaves before it spoils
 

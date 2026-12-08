@@ -598,12 +598,9 @@ pub fn row_claims_with_idle(
         // take curve's ceiling.
         let mut planned_claim = split.claim;
         let is_chief_row = allocation.row_order(&assignment.target).is_some();
-        if let Some(crew) = wanted_ask_crew(
-            assignment,
-            allocation.hands_present_on(assignment),
-            is_chief_row,
-            dealt[index],
-        ) {
+        let hands_present = allocation.hands_present_on(assignment);
+        let ask_crew = wanted_ask_crew(assignment, hands_present, is_chief_row, dealt[index]);
+        if let Some(crew) = ask_crew {
             planned_claim = take_kit_claim(
                 sources,
                 band_kit,

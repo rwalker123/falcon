@@ -14,10 +14,10 @@ use core_sim::auto_craft::{
     set_auto_craft,
 };
 use core_sim::{
-    advance_crafting, build_test_app, scalar_from_f32, BandBench, BandEquipment, BenchOrder,
-    BuildSource, DiscoveryProgressLedger, DrawnInputs, DrawnMaterial, ItemInFlight, KeepingIssue,
-    LaborAllocation, LadderConfigHandle, MaterialDraw, MaterialsConfigHandle, PopulationCohort,
-    RecipesConfigHandle, ResidentBand, Scalar,
+    advance_crafting, build_test_app, scalar_from_f32, BandBench, BandEquipment, BandLeader,
+    BandLeadership, BenchOrder, BuildSource, DiscoveryProgressLedger, DrawnInputs, DrawnMaterial,
+    ItemInFlight, KeepingIssue, LaborAllocation, LadderConfigHandle, LeaderKind, MaterialDraw,
+    MaterialsConfigHandle, PopulationCohort, RecipesConfigHandle, ResidentBand, Scalar,
 };
 use std::collections::BTreeMap;
 
@@ -532,4 +532,66 @@ fn skipping_an_auto_head_with_nothing_set_aside_leaves_the_store_unchanged() {
     let before = hide_total(&app, band);
     auto_craft_skip(&mut app.world, band).expect("the unworkable auto head skips");
     assert_eq!(hide_total(&app, band), before);
+}
+
+/// **A BUILD'S GEAR IS QUEUED EVEN WHILE ANOTHER AUTO ORDER WAITS FOR CRAFTERS**: an auto baskets order
+/// stands below its crew cap with nobody on it (so the bench has no room for an ordinary pick), and a
+/// declared build whose builders lack hoes still gets its hoes order - the order the kit step crews
+/// ahead of every bare hold head. Without a build's claim the same bench queues nothing.
+#[test]
+fn a_builds_gear_is_queued_while_another_auto_order_waits_for_crafters() {
+    let (mut app, band) = world();
+    // The build's gear is the chief's job: a band with no leader queues none (`BenchRoom::BuildGearOnly`).
+    app.world
+        .get_mut::<BandLeadership>(band)
+        .expect("a spawned band carries its leadership")
+        .leader = Some(BandLeader {
+        name: "Orrin".to_string(),
+        kind: LeaderKind::Chief,
+        since_turn: 1,
+    });
+    auto_bench(&mut app, band, STANDING_CREW);
+    {
+        let mut allocation = app
+            .world
+            .get_mut::<LaborAllocation>(band)
+            .expect("a spawned band carries an allocation");
+        allocation.last_pool_toe.clear();
+        allocation.last_keeping_issued.clear();
+        allocation.last_build_toe.clear();
+    }
+    // A keeping line short of clubs: an ordinary pick an empty bench would queue.
+    short_of(&mut app, band, &[(SECOND_SITE, CLUBS, 4.0)]);
+    bank_hide_and_fibre(&mut app, band);
+    bank_bone(&mut app, band);
+    app.world
+        .get_mut::<BandBench>(band)
+        .expect("bench")
+        .enqueue_auto(BASKETS_RECIPE_ID, 3);
+    app.world.get_mut::<BandBench>(band).expect("bench").auto = true;
+    // The staffing's own statement: the order is workable and holds nobody, below its cap.
+    app.world.get_mut::<BandBench>(band).expect("bench").orders[0].crew_cap = CREW;
+    assert!(
+        !auto_craft_fill(&mut app.world, band),
+        "no build claims gear: the uncrewed baskets keep the bench full against the clubs"
+    );
+    assert_eq!(queued_items(&app, band), vec![BASKETS.to_string()]);
+
+    app.world
+        .get_mut::<LaborAllocation>(band)
+        .expect("allocation")
+        .last_build_toe = vec![core_sim::BuildToeLine {
+        source: BuildSource::Patch(FIRST_SITE),
+        item: HOES.to_string(),
+        required: 3.0,
+        filled: 0.0,
+    }];
+    assert!(
+        auto_craft_fill(&mut app.world, band),
+        "LIVENESS: the build's hoes are queued"
+    );
+    assert_eq!(
+        queued_items(&app, band),
+        vec![BASKETS.to_string(), HOES.to_string()]
+    );
 }

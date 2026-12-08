@@ -14,9 +14,10 @@
 //!   the row posts a party and the walk is priced by the caravan forecast net of the transit rot of
 //!   the food it carries, so a source whose food would rot on the way home is no candidate. Each is probed through
 //!   the staffing's own reading ([`crate::staffing::probe_source`]) so a herd the band's kit cannot
-//!   wound is no candidate. Ranked by the net food (or fodder) a hand brings home (per hand at the floor
-//!   through the caravan forecast over the walk past the apron), then the most the source gives a turn,
-//!   then the source key; each is given a share up to its **cap**, best first - what it gives at the
+//!   wound is no candidate. Ranked **closest to camp first** (wrap-aware hex distance, a herd at its current
+//!   tile; ties by the net food (or fodder) a hand brings home through the caravan forecast over the walk past
+//!   the apron, then the most the source gives a turn, then the source key), so a near site never loses to a
+//!   far one; each is given a share up to its **cap** - what it gives at the
 //!   floor without being drawn down plus its stock above the floor over `keep_on_hand_refill_turns`,
 //!   never more than a full tile crew takes ([`crate::staffing::SourceProbe::cap`]; the floor stays the
 //!   floor) - until the want is covered **or the heads the listed set takes reach the heads
@@ -50,7 +51,7 @@ use crate::components::{
 };
 use crate::fauna::Herd;
 use crate::keep_on_hand::{is_row_kind, source_key, DigSiteInputs, FODDER_KIND, FOOD_KIND};
-use crate::staffing::probe_source;
+use crate::staffing::{deal_budget, price_food_row, probe_source};
 
 /// What the food and fodder orders read of the band beyond its allocation.
 pub struct FoodInputs<'a> {
@@ -61,8 +62,24 @@ pub struct FoodInputs<'a> {
     /// Whether the band can see the herd now.
     pub herd_known: &'a dyn Fn(&Herd) -> bool,
     /// The hands the sim may staff ([`crate::staffing::staffable_pool`]): the working people less the
-    /// bench, the walkers and every crew the player set by hand.
+    /// walkers and every crew the player set by hand.
     pub pool: u32,
+    /// **The hands the bench claims from that pool** ([`crate::components::BandBench::claimed_total`]):
+    /// per order the larger of what the last staffing's deal gave it (before any posted party kept the
+    /// hands it stood on) and the crew the kit step sized it to. The chief's head budget is the pool less these, so he never lists more sources
+    /// than the staffing will crew once the bench has taken its share. **The claim of an order making
+    /// gear for the chief's own source rows is not netted off the pool** - the listing prices that
+    /// gear itself ([`GearCrafters`]) - so such an order never makes him retire a row he works.
+    pub bench_hands: u32,
+    /// **The hands the declared builds ask for** ([`LaborAllocation::builders_wanted`]: each build's
+    /// published cap, read from the last staffing before the turn's staffing clears the crews). They
+    /// come off the chief's head budget beside the dig rows, so he lists no more sources than the
+    /// hands left once the builders are dealt.
+    pub build_heads: u32,
+    /// **The crafters the bench's gear for the chief's source rows takes**: what each item costs to
+    /// make and what the bench already claims for it. Each listed source costs its harvesters plus
+    /// the crafters of the gear its harvesters lack.
+    pub gear: &'a GearCrafters,
     /// The band's readings the two orders are judged on.
     pub readings: OrderReadings,
     /// How food keeps: the table a pack's transit rot is struck against.
@@ -214,12 +231,9 @@ pub fn food_order_is_falling(
         == Some(OrderVerdict::Falling)
 }
 
-/// A listed source takes at least one head, however small its share.
-const MIN_HEADS_PER_SOURCE: u32 = 1;
-
 /// Whether a forage or hunt row stands on an improvement (a tended patch, a field, a tamed or
 /// corralled herd), which the chief never retires.
-fn row_is_improvement(
+pub fn row_is_improvement(
     sources: &crate::take_claims::ClaimSources<'_>,
     target: &LaborTarget,
 ) -> bool {
@@ -238,12 +252,181 @@ fn row_is_improvement(
     }
 }
 
+/// The tile a forage or hunt row's source stands on: the patch's tile, the herd's current tile.
+pub fn source_tile(
+    sources: &crate::take_claims::ClaimSources<'_>,
+    target: &LaborTarget,
+) -> Option<UVec2> {
+    match target {
+        LaborTarget::Forage { tile, .. } => Some(*tile),
+        LaborTarget::Hunt { fauna_id, .. } => sources.herd(fauna_id).map(|herd| herd.position()),
+        _ => None,
+    }
+}
+
+/// **THE CRAFTERS THE GEAR FOR THE CHIEF'S SOURCE ROWS TAKES** - per equipment item, the crafters one
+/// unit costs (`crafters_per_item` of the first recipe the band can work that makes it; no entry: the
+/// band cannot make it, so nobody is counted) and the crafters the bench's orders for it claim (per order
+/// the larger of `crew_dealt` and `crew_kit_wanted`, the figure [`crate::components::BandBench::claimed_total`]
+/// sums), which the listing hands back to the pool and charges per listed source instead.
+#[derive(Debug, Clone, Default)]
+pub struct GearCrafters {
+    /// Crafters per unit of the item.
+    pub per_item: std::collections::BTreeMap<String, u32>,
+    /// Crafters the bench's orders making the item claim.
+    pub claimed: std::collections::BTreeMap<String, u32>,
+    /// The recipe the chief queues to make the item (the first one the band can work); the same recipe `per_item` prices.
+    pub recipe_of: std::collections::BTreeMap<String, String>,
+    /// **The crafters the bench's orders for the item can seat** (the cap the last staffing stamped on each: nobody for an
+    /// order short of its inputs). Only an item with an order is here; one with none is priced in full, as the order the chief
+    /// queues for it is not yet seen.
+    pub seats: std::collections::BTreeMap<String, u32>,
+}
+
+impl GearCrafters {
+    /// Struck from the recipe book (what the band knows how to make) and the bench's orders.
+    pub fn of(
+        recipes: &crate::recipes_config::RecipesConfig,
+        knows_craft: &dyn Fn(&str) -> bool,
+        bench: Option<&crate::components::BandBench>,
+    ) -> Self {
+        let mut gear = Self::default();
+        for (recipe_id, recipe) in recipes.recipes() {
+            let Some(item) = recipe.output_equipment_id() else {
+                continue;
+            };
+            if crate::crafting::first_unknown_craft(recipe, knows_craft).is_some() {
+                continue;
+            }
+            if let std::collections::btree_map::Entry::Vacant(slot) =
+                gear.per_item.entry(item.to_string())
+            {
+                slot.insert(recipe.crafters_per_item);
+                gear.recipe_of
+                    .insert(item.to_string(), recipe_id.to_string());
+            }
+        }
+        for order in bench.map_or(&[][..], |bench| bench.orders.as_slice()) {
+            let Some(item) = recipes
+                .recipe(&order.recipe_id)
+                .and_then(|recipe| recipe.output_equipment_id())
+            else {
+                continue;
+            };
+            *gear.claimed.entry(item.to_string()).or_insert(0) += order.crew.total();
+            *gear.seats.entry(item.to_string()).or_insert(0) += order.crew_cap;
+        }
+        gear
+    }
+
+    /// The claim of the orders making any of `items`: what the listing prices itself instead of netting
+    /// it off the pool.
+    fn claimed_for(&self, items: &std::collections::BTreeSet<&str>) -> u32 {
+        self.claimed
+            .iter()
+            .filter(|(item, _)| items.contains(item.as_str()))
+            .map(|(_, crew)| *crew)
+            .sum()
+    }
+}
+
+/// **THE LISTING'S RUNNING GEAR BILL**: the shelf each item has left to arm listed sources. The crafters
+/// a listed source adds are its own unarmed units' (the order the bench holds for the item is sized to
+/// last turn's roster and is not charged again: its claim comes back to the pool in the listing).
+struct GearBill<'a> {
+    gear: &'a GearCrafters,
+    shelf: std::collections::BTreeMap<String, u32>,
+    /// The seats each item's orders have left for the crafters the listed sources add.
+    seats_left: std::collections::BTreeMap<String, u32>,
+}
+
+impl<'a> GearBill<'a> {
+    fn new(gear: &'a GearCrafters) -> Self {
+        Self {
+            gear,
+            shelf: std::collections::BTreeMap::new(),
+            seats_left: gear.seats.clone(),
+        }
+    }
+
+    /// **WHETHER A BARE HAND AT `candidate` TAKES NOTHING AND THE SHELF CANNOT ARM ITS KITTED CREW**: the source wants gear
+    /// (a basket for a gather) its bare crew cannot do without, and the shelf, as the listing has drawn it down, holds
+    /// fewer units than `heads` need. Such a row lands no food next turn, so it does not cover the want.
+    fn leaves_the_crew_unarmed(
+        &self,
+        site: &DigSiteInputs<'_>,
+        candidate: &Candidate,
+        heads: u32,
+    ) -> bool {
+        let equipment = site.sources.equipment;
+        !candidate.bare_can_take
+            && candidate.gear.iter().any(|(item, people)| {
+                let on_shelf = self
+                    .shelf
+                    .get(&**item)
+                    .copied()
+                    .unwrap_or_else(|| site.band_kit.live_units(item, equipment));
+                on_shelf < crate::staffing::units_for(heads, *people)
+            })
+    }
+
+    /// The crafters listing `candidate` at `heads` hands adds, priced by [`price_food_row`] - the one arithmetic the
+    /// offer gate's listing reads too - against the shelf as the listing has drawn it down (in listing order). An item
+    /// nobody can make counts none. Returns the crafters and the heads the row is priced at (`heads`, the KITTED crew,
+    /// once).
+    fn add(&mut self, site: &DigSiteInputs<'_>, candidate: &Candidate, heads: u32) -> (u32, u32) {
+        let equipment = site.sources.equipment;
+        for (item, _) in &candidate.gear {
+            self.shelf
+                .entry(item.to_string())
+                .or_insert_with(|| site.band_kit.live_units(item, equipment));
+        }
+        let price = price_food_row(
+            heads,
+            &candidate.gear,
+            &|item| self.shelf.get(&**item).copied().unwrap_or(0),
+            &|item| self.gear.per_item.get(&**item).copied().unwrap_or(0),
+        );
+        for (item, armed) in &price.armed {
+            if let Some(left) = self.shelf.get_mut(&**item) {
+                *left -= *armed;
+            }
+        }
+        // A crafter is priced only where a bench seat stands for him: an item whose order cannot take a crafter (its inputs
+        // are short) adds none, so the hands are not held in the budget for work nobody can do.
+        let crafters = price
+            .lack_units
+            .iter()
+            .map(|(item, units)| {
+                let wanted = self
+                    .gear
+                    .per_item
+                    .get(&**item)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_mul(*units);
+                match self.seats_left.get_mut(&**item) {
+                    Some(room) => {
+                        let seated = wanted.min(*room);
+                        *room -= seated;
+                        seated
+                    }
+                    None => wanted,
+                }
+            })
+            .sum();
+        (crafters, heads)
+    }
+}
+
 /// One forage patch or herd the chief could work.
 struct Candidate {
     target: LaborTarget,
     key: String,
     tile: UVec2,
     herd: String,
+    /// **Hex distance from camp to the source's tile** (a herd: where it stands now): the chief's ranking key.
+    distance: u32,
     /// What one hand brings HOME a turn after the walk (`keep_on_hand::caravan_net_per_hand`);
     /// equal to [`Self::units_per_hand`] inside the apron.
     net_units_per_hand: f32,
@@ -258,6 +441,49 @@ struct Candidate {
     cap_units: f32,
     /// The product's units per biomass.
     rate: f32,
+    /// A forageable patch with a build underway on it (Sow, Cultivate, Farm): the chief fills its
+    /// full builder crew AND its full harvest crew before any other site is listed.
+    build_site: bool,
+    /// The gear the source's crew wants: each item of the job's default kit with the people one unit arms.
+    gear: Vec<(std::sync::Arc<str>, u32)>,
+    /// The kitted crew that holds the source at its floor ([`crate::staffing::SourceProbe::hold_crew`]): the heads the
+    /// listing prices the row at.
+    hold_crew: u32,
+    /// Whether a bare-handed crew takes anything from the source ([`crate::staffing::SourceProbe::bare_can_work`]).
+    bare_can_take: bool,
+}
+
+/// Retire the chief's row on `key` that a nearer band took the source from, unless its cargo is walking
+/// home, a build is declared on it, or its party has begun hauling. **A party still walking out has
+/// taken nothing**, so it is stood down (returned for the caller to walk home) rather than left to hold
+/// the source beside the nearer band.
+pub fn retire_listed_row(
+    allocation: &mut LaborAllocation,
+    key: &str,
+) -> Option<(LaborTarget, crate::work_party::WorkParty)> {
+    if !allocation.order_rows.contains_key(key) {
+        return None;
+    }
+    let row = allocation
+        .assignments
+        .iter_mut()
+        .find(|row| source_key(&row.target).is_some_and(|held| held == key))?;
+    let target = row.target.clone();
+    let fresh = row.party.take_if(|party| party.is_walking_out());
+    if source_pinned(allocation, &target) {
+        if let Some(row) = allocation
+            .assignments
+            .iter_mut()
+            .find(|row| row.target.same_source(&target))
+        {
+            row.party = fresh;
+        }
+        return None;
+    }
+    allocation.drop_source_row(&target);
+    allocation.order_rows.remove(key);
+    allocation.handed_rows.remove(key);
+    fresh.map(|party| (target, party))
 }
 
 /// Whether a forage or hunt row may neither move nor go: its party is out, a walk of its cargo is on
@@ -292,29 +518,87 @@ pub(crate) fn product_kind(food_per_hand: f32, fodder_per_hand: f32) -> &'static
     }
 }
 
+/// **THE SHARE OF WHAT A HAND CUTS ON THE PATCH AT `tile` THAT LANDS HOME** - the food order's own
+/// net-per-hand over its raw per-hand, struck through the same caravan forecast (the walk past the apron,
+/// the road bonus, the transit rot of the basket). `1` inside the apron, `0` where nothing lands, `None`
+/// where the patch gives no candidate food at all. The proposals rank a build's gain by it.
+pub(crate) fn patch_landed_share(
+    site: &DigSiteInputs<'_>,
+    keeping: &crate::demographics_config::KeepingConfig,
+    tile: UVec2,
+) -> Option<f32> {
+    let crew = probe_crew(site.hands);
+    let candidate = candidate_of_site(
+        site,
+        keeping,
+        forage_target(tile, DEFAULT_ESCAPEMENT_FLOOR),
+        tile,
+        String::new(),
+        crew,
+        true,
+    );
+    match candidate {
+        Some(found) if found.units_per_hand > NOTHING => {
+            Some((found.net_units_per_hand / found.units_per_hand).clamp(NOTHING, 1.0))
+        }
+        Some(_) => None,
+        // `candidate_of_site` drops a source nothing lands from: that is a share of nothing.
+        None => Some(NOTHING),
+    }
+}
+
 fn candidate_of(
     inputs: &FoodInputs<'_>,
     target: LaborTarget,
     tile: UVec2,
     herd: String,
     crew: f32,
+    fodder_wanted: bool,
 ) -> Option<Candidate> {
-    let sources = inputs.site.sources;
+    candidate_of_site(
+        inputs.site,
+        inputs.keeping,
+        target,
+        tile,
+        herd,
+        crew,
+        fodder_wanted,
+    )
+}
+
+fn candidate_of_site(
+    site: &DigSiteInputs<'_>,
+    keeping: &crate::demographics_config::KeepingConfig,
+    target: LaborTarget,
+    tile: UVec2,
+    herd: String,
+    crew: f32,
+    fodder_wanted: bool,
+) -> Option<Candidate> {
+    let sources = site.sources;
     let refill = sources.labor.keep_on_hand_refill_turns as f32;
-    let probe = probe_source(sources, inputs.site.band_kit, &target, crew, refill)?;
+    let probe = probe_source(sources, site.band_kit, &target, crew, refill)?;
     if !probe.viable {
         return None;
     }
     let food_per_hand = probe.per_hand * probe.food_rate;
     let fodder_per_hand = probe.per_hand * probe.fodder_rate;
-    let (order, units_per_hand, rate) =
-        if product_kind(food_per_hand, fodder_per_hand) == FODDER_KIND {
-            (FODDER_KIND, fodder_per_hand, probe.fodder_rate)
-        } else if probe.food_rate > NOTHING {
-            (FOOD_KIND, food_per_hand, probe.food_rate)
-        } else {
+    // **Which order the source feeds**: the one `product_kind` names - except that where nothing draws
+    // on hay (`fodder_wanted` false) a source giving ANY food is food: a crew there brings food home,
+    // and the other order has no want to cap it.
+    let (order, units_per_hand, rate) = if product_kind(food_per_hand, fodder_per_hand)
+        == FODDER_KIND
+        && (fodder_wanted || probe.food_rate <= NOTHING)
+    {
+        if !fodder_wanted {
             return None;
-        };
+        }
+        (FODDER_KIND, fodder_per_hand, probe.fodder_rate)
+    } else if probe.food_rate > NOTHING {
+        (FOOD_KIND, food_per_hand, probe.food_rate)
+    } else {
+        return None;
+    };
     // The pack one hand carries home, in biomass, at the band's best live kit for the job: baskets
     // for a gather, the sled for a hunt (a herd's pack is seated in whole animals).
     let kit = sources.equipment.default_kit(target.kit_job());
@@ -323,13 +607,13 @@ fn candidate_of(
         sources.equipment.forage_hold_per_worker_biomass(
             sources.labor.forage.hold_per_worker_biomass_capacity,
             &kit,
-            inputs.site.band_kit,
+            site.band_kit,
         )
     } else {
         let carry = sources.equipment.hunt_per_worker_biomass_capacity(
             sources.labor.hunt.per_worker_biomass_capacity,
             &kit,
-            inputs.site.band_kit,
+            site.band_kit,
         );
         sources.herd(&herd).map_or(carry, |found| {
             crate::work_party::hunt_pack_biomass(&found, sources.fauna, carry)
@@ -354,7 +638,7 @@ fn candidate_of(
             .unwrap_or_default();
         sources.patch(tile).map(|patch| {
             crate::work_party::TransitRot::of_patch(
-                inputs.keeping,
+                keeping,
                 &patch,
                 &composition,
                 sources.flora,
@@ -364,11 +648,11 @@ fn candidate_of(
         })
     } else {
         sources.herd(&herd).map(|found| {
-            crate::work_party::TransitRot::of_herd(inputs.keeping, sources.fauna, &found.species)
+            crate::work_party::TransitRot::of_herd(keeping, sources.fauna, &found.species)
         })
     };
     let net_units_per_hand = crate::keep_on_hand::caravan_net_per_hand(
-        inputs.site,
+        site,
         tile,
         pack,
         units_per_hand,
@@ -379,21 +663,36 @@ fn candidate_of(
     if net_units_per_hand <= NOTHING {
         return None;
     }
+    let gear = crate::staffing::source_gear_wants(sources, &target);
     Some(Candidate {
         key: source_key(&target)?,
         net_units_per_hand,
         target,
         tile,
         herd,
+        distance: site.camp.map_or(0, |camp| camp.distance_to(tile)),
         order,
         units_per_hand,
         sustainable_units: probe.sustainable * rate,
-        // A tile holds at most `tile_worker_cap` hands, so no source can be asked for more than a
-        // full crew takes.
+        // No source is asked for more than the crew the band could field takes.
         cap_units: (probe.cap * rate).min(units_per_hand * crew),
         rate,
+        build_site: false,
+        gear,
+        hold_crew: probe.hold_crew,
+        bare_can_take: probe.bare_can_work,
     })
 }
+
+/// **THE HEAD COUNT A SOURCE IS PROBED AT**: the hands the band could field, never below one. It is
+/// the crew the deal itself strikes kit coverage over, so the probe's per-hand rate is the one the
+/// deal will see.
+pub(crate) fn probe_crew(hands: u32) -> f32 {
+    hands.max(MIN_PROBE_CREW) as f32
+}
+
+/// The fewest heads a probe prices a source at.
+const MIN_PROBE_CREW: u32 = 1;
 
 fn forage_target(tile: UVec2, floor: f32) -> LaborTarget {
     LaborTarget::Forage {
@@ -412,6 +711,64 @@ fn hunt_target(id: &str, floor: f32) -> LaborTarget {
     }
 }
 
+/// **SHORT OF FOOD**: the food order reads Falling, or its want (the draw plus the deficit spread over
+/// `refill` turns) exceeds what the sites the band already works brought in last turn - every food row
+/// that is not the chief's listed row, plus the chief's own rows with a crew or a party out. The deal
+/// then funds the food sites before the builds and the other orders' rows. Read the same whoever owns
+/// the order.
+fn food_is_short(
+    allocation: &LaborAllocation,
+    inputs: &FoodInputs<'_>,
+    order: &BandOrder,
+    refill: f32,
+) -> bool {
+    let kind = FOOD_KIND;
+    let draw = inputs.readings.draw(kind, allocation);
+    let turns = inputs.readings.turns(kind, allocation);
+    let target_turns = order.target as f32;
+    let want = if draw > NOTHING {
+        let deficit_units = if turns < target_turns {
+            (target_turns - turns) * draw
+        } else {
+            NOTHING
+        };
+        draw + deficit_units / refill
+    } else {
+        NOTHING
+    };
+    let mut incoming = NOTHING;
+    for (index, row) in allocation.assignments.iter().enumerate() {
+        if matches!(row.target, LaborTarget::Extract { .. }) {
+            continue;
+        }
+        let Some(key) = source_key(&row.target) else {
+            continue;
+        };
+        if allocation.order_rows.get(&key).map(String::as_str) == Some(kind) {
+            continue;
+        }
+        let Some(yields) = allocation.last_yields.get(index) else {
+            continue;
+        };
+        incoming += yields.actual;
+    }
+    let worked_chief_take: f32 = allocation
+        .assignments
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.staffing.total() > 0 || row.party.is_some())
+        .filter(|(_, row)| allocation.row_order(&row.target) == Some(kind))
+        .filter_map(|(index, _)| allocation.last_yields.get(index))
+        .map(|yields| yields.actual)
+        .sum();
+    let falling = inputs
+        .readings
+        .figures(kind, order, allocation, &|_| NOTHING)
+        .verdict()
+        == Some(OrderVerdict::Falling);
+    falling || want > incoming + worked_chief_take
+}
+
 /// **KEEP THE CHIEF'S FOOD AND FODDER ROWS WHERE HIS ORDERS SAY** - run right after
 /// [`crate::keep_on_hand::manage_dig_rows`], before staffing, by the turn and by every command
 /// restaff. See the module documentation.
@@ -421,21 +778,28 @@ pub fn manage_food_orders(
     has_leader: bool,
     rivals: &crate::source_holders::OtherBands,
 ) {
-    allocation.order_pool = inputs.pool;
+    allocation.food_short = false;
     if !has_leader {
+        allocation.order_pool = inputs.pool;
         return;
     }
+    allocation.order_pool = inputs.pool.saturating_sub(inputs.bench_hands);
     let sources = inputs.site.sources;
     let refill = sources.labor.keep_on_hand_refill_turns as f32;
-    let crew = sources.labor.tile_worker_cap as f32;
+    let crew = probe_crew(inputs.pool);
     let best = DEFAULT_ESCAPEMENT_FLOOR;
+
+    // **Whether the fodder order has anything to feed**: hay eaters and a chief-owned order. Where not, a
+    // source giving ANY food is food whatever it gives of fodder, and a hay-only source is no candidate.
+    let fodder_wanted = allocation.last_fodder_need > NOTHING && allocation.chief_owns(FODDER_KIND);
 
     // Every candidate source, in a stable order.
     let mut candidates: Vec<Candidate> = Vec::new();
     let mut tiles: Vec<UVec2> = sources.forage.patches.keys().copied().collect();
     tiles.sort_by_key(|tile| (tile.y, tile.x));
     for tile in tiles {
-        if !(inputs.tile_known)(tile) {
+        // **The chief's fence**: he only picks sites inside the band's local range.
+        if !(inputs.tile_known)(tile) || !inputs.site.inside_fence(tile) {
             continue;
         }
         let Some(patch) = sources.forage.patch(tile) else {
@@ -448,9 +812,14 @@ pub fn manage_food_orders(
         if !patch.is_cultivated() && (sources.season_of)(tile) <= NOTHING {
             continue;
         }
-        if let Some(candidate) =
-            candidate_of(inputs, forage_target(tile, best), tile, String::new(), crew)
-        {
+        if let Some(candidate) = candidate_of(
+            inputs,
+            forage_target(tile, best),
+            tile,
+            String::new(),
+            crew,
+            fodder_wanted,
+        ) {
             candidates.push(candidate);
         }
     }
@@ -459,7 +828,7 @@ pub fn manage_food_orders(
             .fauna
             .species_by_display(&herd.species)
             .is_some_and(|def| def.diet == crate::fauna_config::Diet::Herbivore);
-        if !herbivore || !(inputs.herd_known)(herd) {
+        if !herbivore || !(inputs.herd_known)(herd) || !inputs.site.inside_fence(herd.position()) {
             continue;
         }
         if let Some(candidate) = candidate_of(
@@ -468,6 +837,7 @@ pub fn manage_food_orders(
             herd.position(),
             herd.id.clone(),
             crew,
+            fodder_wanted,
         ) {
             candidates.push(candidate);
         }
@@ -482,8 +852,52 @@ pub fn manage_food_orders(
                 .assignments
                 .iter()
                 .any(|row| source_key(&row.target).is_some_and(|key| key == candidate.key));
-        !rivals.blocks_candidate(&candidate.key, mine_listed)
+        let improved = row_is_improvement(sources, &candidate.target);
+        !rivals.blocks_candidate(&candidate.key, candidate.tile, mine_listed, improved)
     });
+
+    // **The gear orders for his own source rows are priced in the listing, not netted off the pool**:
+    // the bench's claim for the items his candidates' crews want comes back to the pool, and each
+    // listed source then pays the crafters of the gear its harvesters lack. Build-tool orders and every
+    // other order keep their claim off the pool.
+    let gear_items: std::collections::BTreeSet<&str> = candidates
+        .iter()
+        .flat_map(|candidate| candidate.gear.iter().map(|(item, _)| &**item))
+        .collect();
+    let row_gear_claim = inputs.gear.claimed_for(&gear_items).min(inputs.bench_hands);
+    let pool = inputs
+        .pool
+        .saturating_sub(inputs.bench_hands - row_gear_claim);
+    allocation.order_pool = pool;
+
+    // **A forageable site with a build underway is worked as one site**: builders and harvesters both.
+    for candidate in candidates.iter_mut() {
+        candidate.build_site = candidate.herd.is_empty()
+            && allocation.builds.iter().any(
+                |build| matches!(&build.source, BuildSource::Patch(at) if *at == candidate.tile),
+            );
+    }
+    // **The order a source belongs to is re-read EVERY pass**: a row listed under the other order when
+    // its product now says otherwise (a stamp made at approval, a crop since changed) moves. A row
+    // filed under fodder kept its one head however much food the land gave.
+    let refiled: Vec<(String, &'static str)> = allocation
+        .order_rows
+        .iter()
+        .filter(|(_, kind)| is_row_kind(kind))
+        .filter_map(|(key, kind)| {
+            candidates
+                .iter()
+                .find(|candidate| {
+                    candidate.key == *key
+                        && candidate.order != kind.as_str()
+                        && allocation.chief_owns(candidate.order)
+                })
+                .map(|candidate| (key.clone(), candidate.order))
+        })
+        .collect();
+    for (key, order) in refiled {
+        allocation.order_rows.insert(key, order.to_string());
+    }
 
     // Adoption: a chief's arrival or a whole-kind claim lists the band's existing rows under the
     // order their product belongs to.
@@ -522,6 +936,15 @@ pub fn manage_food_orders(
         }
     }
 
+    // **SHORT OF FOOD whoever owns the order**: a food order the player holds is read exactly as the
+    // chief's is (its rows are the player's, so every one counts as incoming); the chief's own is
+    // read in the loop below, once the listing has settled its rows.
+    if !allocation.chief_owns(FOOD_KIND) {
+        if let Some(order) = allocation.order_for(FOOD_KIND).copied() {
+            allocation.food_short = food_is_short(allocation, inputs, &order, refill);
+        }
+    }
+
     // The orders, in Priority order, food first on a tie.
     let mut orders: Vec<(&'static str, SourcePriority)> = [FOOD_KIND, FODDER_KIND]
         .into_iter()
@@ -531,17 +954,28 @@ pub fn manage_food_orders(
     orders.sort_by_key(|order| std::cmp::Reverse(order.1));
 
     // The heads the chief has to deal across both orders, filled in the orders' own sequence: the
-    // pool less what the dig rows held last turn and the builders. A player's forage or hunt row is
+    // listing's budget (`deal_budget`: pool less scouts and keepers) less the builders. A player's forage or hunt row is
     // NOT subtracted: staffing deals every forage and hunt row from the one pool, round-robin, so
     // its last crew is a result of that deal, not a claim on hands.
-    let other_heads: u32 = allocation
+    let scout_heads: u32 = allocation
         .assignments
         .iter()
-        .filter(|row| matches!(row.target, LaborTarget::Extract { .. }))
+        .filter(|row| matches!(row.target, LaborTarget::Scout))
         .map(|row| row.staffing.total())
-        .sum::<u32>()
-        + allocation.builders_total();
-    let mut hands_left = inputs.pool.saturating_sub(other_heads);
+        .sum();
+    let keeper_heads: u32 = allocation
+        .assignments
+        .iter()
+        .filter(|row| row.for_tribe.is_none() && !matches!(row.target, LaborTarget::Scout))
+        .map(|row| row.staffing.keepers)
+        .sum();
+    // **The listing's budget, builds NOT taken off it**: "for sites you are already harvesting, the next priority is
+    // builds" - a site the band already works keeps its steady crew before any build gets a hand, so the builders
+    // come off what the worked rows leave (`build_reserve`, held back from the NEW sites only), exactly the order the
+    // deal deals them in.
+    let mut hands_left = deal_budget(pool, scout_heads, keeper_heads, 0);
+    let build_reserve = inputs.build_heads;
+    let mut gear_bill = GearBill::new(inputs.gear);
 
     for (kind, priority) in orders {
         let order = *allocation.order_for(kind).expect("a chief-owned order");
@@ -589,8 +1023,10 @@ pub fn manage_food_orders(
                 yields.fodder
             };
         }
+        if kind == FOOD_KIND {
+            allocation.food_short = food_is_short(allocation, inputs, &order, refill);
+        }
         let mut want_left = (want - incoming).max(NOTHING);
-        let mut draw_left = draw.min(want_left);
 
         let mut ranked: Vec<&Candidate> = candidates
             .iter()
@@ -607,10 +1043,17 @@ pub fn manage_food_orders(
                 })
             })
             .collect();
+        // **Closest to camp first** (wrap-aware hex distance): the chief lists the sources nearest the camp
+        // until the want is covered or the hands run out, so a near site never loses to a far one. Net food per
+        // hand only breaks a tie at equal distance, then the most the source gives a turn, then the key.
         ranked.sort_by(|a, b| {
-            b.net_units_per_hand
-                .partial_cmp(&a.net_units_per_hand)
-                .unwrap_or(std::cmp::Ordering::Equal)
+            a.distance
+                .cmp(&b.distance)
+                .then(
+                    b.net_units_per_hand
+                        .partial_cmp(&a.net_units_per_hand)
+                        .unwrap_or(std::cmp::Ordering::Equal),
+                )
                 .then(
                     b.cap_units
                         .partial_cmp(&a.cap_units)
@@ -639,6 +1082,27 @@ pub fn manage_food_orders(
             .sum();
         hands_left = hands_left.saturating_sub(kept_heads);
         let mut unlisted_heads: u32 = 0;
+        // The steady crews of the worked rows still to be listed: a new site never takes the hands they need.
+        let is_worked = |key: &String| {
+            allocation.assignments.iter().any(|row| {
+                source_key(&row.target).is_some_and(|held| &held == key)
+                    && (row.staffing.total() > 0 || row.party.is_some())
+            })
+        };
+        let heads_of = |candidate: &Candidate| {
+            let party_hands = allocation
+                .assignments
+                .iter()
+                .find(|row| source_key(&row.target).is_some_and(|held| held == candidate.key))
+                .and_then(|row| row.party.as_ref())
+                .map_or(0, |party| party.workers);
+            candidate.hold_crew.max(party_hands)
+        };
+        let mut worked_pending: u32 = ranked
+            .iter()
+            .filter(|candidate| is_worked(&candidate.key))
+            .map(|candidate| heads_of(candidate))
+            .sum();
         allocation.keep_reach.insert(
             kind.to_string(),
             crate::components::KeepReach {
@@ -649,22 +1113,66 @@ pub fn manage_food_orders(
         let mut set: Vec<&Candidate> = Vec::new();
         let mut shares: Vec<(String, KeepShare)> = Vec::new();
         for candidate in ranked {
-            if want_left <= NOTHING {
+            // A site with a build underway is filled to the FULL harvest crew the land gives at the
+            // floor (the probe's cap, which honours the floor and draws the stock above it only over
+            // the refill turns), whatever the want; the others stop when the want is covered.
+            if want_left <= NOTHING && !candidate.build_site {
                 break;
             }
-            let units = candidate.cap_units.min(want_left);
-            let hold_units = units.min(draw_left);
+            let units = if candidate.build_site {
+                candidate.cap_units
+            } else {
+                candidate.cap_units.min(want_left)
+            };
+            // **A listed row's steady crew is its whole share**, struck with every head armed (`hold_heads` over
+            // `EVERY_HEAD_ARMED`): the draw does not split it into a hold part and a refill part, so the crew the
+            // listing prices, the gear order is sized to and the deal funds are one number.
+            let hold_units = units;
             let take = units / candidate.rate.max(f32::EPSILON);
-            // Hands at the probe's per-hand rate (`take` above is biomass, not hands).
-            let heads = ((units / candidate.units_per_hand.max(f32::EPSILON)).ceil() as u32)
-                .max(MIN_HEADS_PER_SOURCE);
-            want_left -= units;
-            draw_left -= hold_units;
-            if hands_left == 0 {
+            // **A listed row is priced as the deal prices it** ([`price_food_row`], through the gear bill): its kitted hold
+            // crew, floored by the hands its standing party already has - the steady crew the deal funds it at. A
+            // build site's harvest row is the same row, so the site holds exactly what the deal reserves.
+            let party_hands = allocation
+                .assignments
+                .iter()
+                .find(|row| source_key(&row.target).is_some_and(|held| held == candidate.key))
+                .and_then(|row| row.party.as_ref())
+                .map_or(0, |party| party.workers);
+            let heads = candidate.hold_crew.max(party_hands);
+            // **A build site's crew is extra to the want**: it is listed whatever the want says, so what it
+            // takes does not count toward covering the want - otherwise every build site the chief lists
+            // covers the want sooner and pushes a lower-ranked row, and the party posted on it, off the list.
+            // **A row whose crew cannot be armed lands no food**, so it does not cover the want either: the chief lists
+            // the next site a bare crew can work, and the gear order he queues arms this one when it is made.
+            let unarmed = gear_bill.leaves_the_crew_unarmed(inputs.site, candidate, heads);
+            if !candidate.build_site && !unarmed {
+                want_left = (want_left - units).max(NOTHING);
+            }
+            if candidate.build_site {
+                allocation
+                    .keep_build_sites
+                    .insert(candidate.key.clone(), heads);
+            }
+            let worked = is_worked(&candidate.key);
+            if worked {
+                worked_pending = worked_pending.saturating_sub(heads);
+            }
+            // A new site gets only what the worked rows and the builds leave; a worked row, the whole budget.
+            let available = if worked {
+                hands_left
+            } else {
+                hands_left
+                    .saturating_sub(worked_pending)
+                    .saturating_sub(build_reserve)
+            };
+            if available == 0 {
                 unlisted_heads += heads;
                 continue;
             }
-            hands_left = hands_left.saturating_sub(heads);
+            // **The last row reached may cross the budget, priced at the hands left** (the deal funds it
+            // with the hands left); `hands_left` is then nothing and no later row is listed.
+            let (crafters, seated) = gear_bill.add(inputs.site, candidate, heads);
+            hands_left = hands_left.saturating_sub(seated.saturating_add(crafters));
             shares.push((
                 kind.to_string(),
                 KeepShare {
@@ -704,7 +1212,8 @@ pub fn manage_food_orders(
             // A duplicate this chief loses is retired whatever the row is (an improvement, a row
             // handed to him one at a time): the other band keeps the ground. The cargo rule still
             // holds, so a pinned row waits to be unpinned.
-            let lost_to_another_band = rivals.outranks_my_listed_row(&key);
+            let lost_to_another_band = source_tile(sources, &target)
+                .is_some_and(|tile| rivals.outranks_my_listed_row(&key, tile, improvement));
             if (lost_to_another_band
                 || (!in_set && !improvement && !allocation.handed_rows.contains(&key)))
                 && !source_pinned(allocation, &target)

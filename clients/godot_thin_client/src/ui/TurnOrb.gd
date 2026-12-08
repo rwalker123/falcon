@@ -87,6 +87,8 @@ const KIND_STARVING := "starving"
 const KIND_FOOD_FALLING := "food_falling"
 # A low-yield proposal of new ground (no idle hands: everyone works, for almost nothing).
 const KIND_LOW_YIELD := "low_yield"
+# The chief's land warning: advice beside any offer, answered with Not now alone.
+const KIND_LAND_SHORTFALL := "land_shortfall"
 # The tribe leader's proposal (`.claude/rules/client/tribe-panel.md`): one row per tribe, answered with `tribe_proposal`.
 const KIND_TRIBE_PROPOSAL := HudTribeVocab.ORB_KIND
 const KIND_LOSING_POPULATION := "losing_population"
@@ -139,6 +141,7 @@ const KIND_ICON := {
 	KIND_LOSING_POPULATION: "▼",
 	KIND_FOOD_FALLING: "▼",
 	KIND_LOW_YIELD: "🛠",
+	KIND_LAND_SHORTFALL: "▼",
 	KIND_TRIBE_PROPOSAL: "★",
 	KIND_AWAITING_ORDERS: FoodIcons.STATUS_ICONS[FoodIcons.STATUS_AWAITING],
 	KIND_STARVING_PEN: FoodIcons.POLICY_ICONS[FoodIcons.POLICY_CORRAL],
@@ -371,6 +374,9 @@ const SEV_STRIPE_WIDTH := 3
 const ROW_ICON_SIZE := 30
 ## The gap around a proposal block's sentence and its buttons.
 const PROPOSAL_BLOCK_PADDING := 6
+## The land warning's two lines are set a size down so the headline and the suggestion stay two lines
+## inside `POPOVER_WIDTH` (at the default size the headline alone wraps to two).
+const ADVICE_FONT_SIZE := 12
 # **THE DETAIL IS SMALL PRINT AND NOW SAYS SO.** It took the theme's default size, i.e. the LABEL's,
 # and read as a second headline in a fainter ink — while the rows CLIP, so every point it did not
 # need was a word of the detail cut off the card. Under-kept rows carry three facts (the pool, its
@@ -1177,12 +1183,25 @@ func _proposal_block(proposal: Dictionary) -> Control:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", PROPOSAL_BLOCK_PADDING)
 	panel.add_child(col)
+	var is_advice := bool(proposal.get(HudAttentionVocab.PROPOSAL_ADVICE_KEY, false))
 	var text := Label.new()
-	text.text = String(proposal.get(HudAttentionVocab.PROPOSAL_TEXT_KEY, ""))
+	if is_advice:
+		text.text = HudAttentionVocab.LAND_ADVICE_HEADLINE_FORMAT % [
+			int(proposal.get(HudAttentionVocab.PROPOSAL_FEEDABLE_KEY, 0)),
+			int(proposal.get(HudAttentionVocab.PROPOSAL_MOUTHS_KEY, 0))]
+		text.add_theme_font_size_override("font_size", ADVICE_FONT_SIZE)
+	else:
+		text.text = String(proposal.get(HudAttentionVocab.PROPOSAL_TEXT_KEY, ""))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size = Vector2(POPOVER_WIDTH - 2 * ROW_H_PADDING - SEV_STRIPE_WIDTH, 0)
 	text.add_theme_color_override("font_color", HudStyle.WARN if wasted else HudStyle.INK)
 	col.add_child(text)
+	if is_advice:
+		var suggestion := Label.new()
+		suggestion.text = HudAttentionVocab.LAND_ADVICE_SUGGESTION
+		suggestion.add_theme_color_override("font_color", HudStyle.INK_DIM)
+		suggestion.add_theme_font_size_override("font_size", ADVICE_FONT_SIZE)
+		col.add_child(suggestion)
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	buttons.add_theme_constant_override("separation", ROW_SEPARATION)
@@ -1194,6 +1213,8 @@ func _proposal_block(proposal: Dictionary) -> Control:
 	HudStyle.apply_button(not_now, "ghost")
 	not_now.pressed.connect(_on_proposal_pressed.bind(HudAttentionVocab.PROPOSAL_ACTION_DEFER, proposal))
 	buttons.add_child(not_now)
+	if is_advice:
+		return panel
 	var approve := Button.new()
 	approve.text = HudAttentionVocab.PROPOSAL_APPROVE_LABEL
 	approve.tooltip_text = HudAttentionVocab.PROPOSAL_APPROVE_TOOLTIP

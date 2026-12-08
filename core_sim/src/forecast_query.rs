@@ -1811,6 +1811,7 @@ fn work_party_forecast(
                 output_multiplier,
                 ask.floor,
                 keep_hands,
+                crate::staffing::band_has_a_leader(world, band),
                 horizon,
                 &demographics.keeping,
                 crate::snapshot::net_eat_without(
@@ -1839,6 +1840,7 @@ fn work_party_forecast(
                 ask.floor,
                 take,
                 keep_hands,
+                crate::staffing::band_has_a_leader(world, band),
                 horizon,
                 &demographics.keeping,
             )
@@ -1857,6 +1859,7 @@ fn work_party_forecast(
             deposit_gear_per_worker(working),
             ask.floor,
             keep_hands,
+            crate::staffing::band_has_a_leader(world, band),
             horizon,
         ),
     };

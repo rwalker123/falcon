@@ -1207,6 +1207,12 @@ Corral, a wild-ceiling wolf offers nothing), `map_raid_party_quarry`, `map_overf
 — of which `map_working_beside_herd` is the PARITY frame, a worked working and a hunted herd in one
 picture with each hex probed for its own web's mark colour and for the absence of the other's.
 
+## The worked-source badge's `⚒N` is the whole site crew
+
+The badge entry's `crew` is `HudWorkVocab.site_crew(hands, builders)` (`builders` = the source's
+`builders_staffed`), and the source list's row reads that entry's `crew`, so the hex, the list, the Work row
+and the tile card print one number. See `labor-ui.md` → "ONE CREW FIGURE FOR A SITE".
+
 ## The held-step mark on a worked marker (issue #175)
 
 `BandOverlayRenderer.held_step_mark` / `held_working_mark` and the upper-left disc are specified in

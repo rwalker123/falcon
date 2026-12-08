@@ -117,12 +117,7 @@ fn base_world() -> App {
     app.world.insert_resource(GrazeRegistry::default());
     app.world.insert_resource(ForageRegistry::default());
     app.world.insert_resource(FaunaConfigHandle::default());
-    // **The tile is not what this fixture measures**: two pens and a ring stand on one hex, and the
-    // shipped tile cap would hand the ring nobody. Room for all of them is stated outright.
-    let mut labor = (*core_sim::LaborConfig::builtin()).clone();
-    labor.tile_worker_cap = ROOM_FOR_EVERY_ROW_ON_THE_TILE;
-    app.world
-        .insert_resource(LaborConfigHandle::new(std::sync::Arc::new(labor)));
+    app.world.insert_resource(LaborConfigHandle::default());
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world
@@ -545,9 +540,6 @@ fn a_pen_holding_twice_the_herd_is_billed_twice_the_material() {
 /// How many times over the band is sized against the rows it staffs, so `normalize` sheds nobody and
 /// every arrangement drives the **same** crew.
 const BAND_HEADROOM: u32 = 2;
-
-/// The tile cap this fixture installs: more than every row and the ring could ever put on one hex.
-const ROOM_FOR_EVERY_ROW_ON_THE_TILE: u32 = 1000;
 
 /// Hands beyond the rows' own crews for the declared build to take: the sim staffs the rows first,
 /// then deals the build the hands left up to its rung's cap, so the fixture states them outright.

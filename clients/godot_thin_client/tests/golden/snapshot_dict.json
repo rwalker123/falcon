@@ -7194,6 +7194,7 @@
                 "material_id": "populations[0].bench.orders[0].drawn_inputs[2].material_id"
               }
             ],
+            "for_tribe": 15,
             "items_in_flight": 72,
             "kit_order": 146,
             "lent_to_hunt": 32,
@@ -7252,6 +7253,7 @@
                 "material_id": "populations[0].bench.orders[1].drawn_inputs[2].material_id"
               }
             ],
+            "for_tribe": 92,
             "items_in_flight": 191,
             "kit_order": 169,
             "lent_to_hunt": 49,
@@ -7310,6 +7312,7 @@
                 "material_id": "populations[0].bench.orders[2].drawn_inputs[2].material_id"
               }
             ],
+            "for_tribe": 65,
             "items_in_flight": 114,
             "kit_order": 48,
             "lent_to_hunt": 42,
@@ -7406,6 +7409,7 @@
           "branch": "populations[0].chief_proposals[0].branch",
           "build_key": "populations[0].chief_proposals[0].build_key",
           "escalation": 194,
+          "feedable": 33,
           "food_saved": 85.080002,
           "has_tile": true,
           "idle": 103,
@@ -7417,6 +7421,7 @@
               "to": 143
             }
           ],
+          "mouths": 109,
           "phrase": "populations[0].chief_proposals[0].phrase",
           "reason": "populations[0].chief_proposals[0].reason",
           "rung": "populations[0].chief_proposals[0].rung",
@@ -7430,6 +7435,7 @@
           "branch": "populations[0].chief_proposals[1].branch",
           "build_key": "populations[0].chief_proposals[1].build_key",
           "escalation": 103,
+          "feedable": 76,
           "food_saved": 36.02,
           "has_tile": false,
           "idle": 138,
@@ -7441,6 +7447,7 @@
               "to": 136
             }
           ],
+          "mouths": 116,
           "phrase": "populations[0].chief_proposals[1].phrase",
           "reason": "populations[0].chief_proposals[1].reason",
           "rung": "populations[0].chief_proposals[1].rung",
@@ -7454,6 +7461,7 @@
           "branch": "populations[0].chief_proposals[2].branch",
           "build_key": "populations[0].chief_proposals[2].build_key",
           "escalation": 132,
+          "feedable": 195,
           "food_saved": 28.75,
           "has_tile": false,
           "idle": 137,
@@ -7465,6 +7473,7 @@
               "to": 117
             }
           ],
+          "mouths": 7,
           "phrase": "populations[0].chief_proposals[2].phrase",
           "reason": "populations[0].chief_proposals[2].reason",
           "rung": "populations[0].chief_proposals[2].rung",
@@ -7640,6 +7649,7 @@
           "count": 85,
           "display_name": "populations[0].craft_suggestions[0].display_name",
           "expires_in_turns": 84.720001,
+          "for_tribe_count": 140,
           "item_id": "hoes",
           "lead_turns": 197,
           "reason": "populations[0].craft_suggestions[0].reason",
@@ -7666,6 +7676,7 @@
           "sources": [
             {
               "fauna_id": "populations[0].craft_suggestions[0].sources[0].fauna_id",
+              "for_tribe": true,
               "job": "populations[0].craft_suggestions[0].sources[0].job",
               "kind": "populations[0].craft_suggestions[0].sources[0].kind",
               "material": "populations[0].craft_suggestions[0].sources[0].material",
@@ -7677,6 +7688,7 @@
             },
             {
               "fauna_id": "populations[0].craft_suggestions[0].sources[1].fauna_id",
+              "for_tribe": false,
               "job": "populations[0].craft_suggestions[0].sources[1].job",
               "kind": "populations[0].craft_suggestions[0].sources[1].kind",
               "material": "populations[0].craft_suggestions[0].sources[1].material",
@@ -7688,6 +7700,7 @@
             },
             {
               "fauna_id": "populations[0].craft_suggestions[0].sources[2].fauna_id",
+              "for_tribe": false,
               "job": "populations[0].craft_suggestions[0].sources[2].job",
               "kind": "populations[0].craft_suggestions[0].sources[2].kind",
               "material": "populations[0].craft_suggestions[0].sources[2].material",
@@ -7708,6 +7721,7 @@
           "count": 126,
           "display_name": "populations[0].craft_suggestions[1].display_name",
           "expires_in_turns": 94.589996,
+          "for_tribe_count": 139,
           "item_id": "spears",
           "lead_turns": 136,
           "reason": "populations[0].craft_suggestions[1].reason",
@@ -7734,6 +7748,7 @@
           "sources": [
             {
               "fauna_id": "populations[0].craft_suggestions[1].sources[0].fauna_id",
+              "for_tribe": true,
               "job": "populations[0].craft_suggestions[1].sources[0].job",
               "kind": "populations[0].craft_suggestions[1].sources[0].kind",
               "material": "populations[0].craft_suggestions[1].sources[0].material",
@@ -7745,6 +7760,7 @@
             },
             {
               "fauna_id": "populations[0].craft_suggestions[1].sources[1].fauna_id",
+              "for_tribe": false,
               "job": "populations[0].craft_suggestions[1].sources[1].job",
               "kind": "populations[0].craft_suggestions[1].sources[1].kind",
               "material": "populations[0].craft_suggestions[1].sources[1].material",
@@ -7756,6 +7772,7 @@
             },
             {
               "fauna_id": "populations[0].craft_suggestions[1].sources[2].fauna_id",
+              "for_tribe": false,
               "job": "populations[0].craft_suggestions[1].sources[2].job",
               "kind": "populations[0].craft_suggestions[1].sources[2].kind",
               "material": "populations[0].craft_suggestions[1].sources[2].material",
@@ -10227,6 +10244,7 @@
                 "material_id": "populations[1].bench.orders[0].drawn_inputs[2].material_id"
               }
             ],
+            "for_tribe": 84,
             "items_in_flight": 7,
             "kit_order": 161,
             "lent_to_hunt": 185,
@@ -10285,6 +10303,7 @@
                 "material_id": "populations[1].bench.orders[1].drawn_inputs[2].material_id"
               }
             ],
+            "for_tribe": 95,
             "items_in_flight": 104,
             "kit_order": 186,
             "lent_to_hunt": 112,
@@ -10343,6 +10362,7 @@
                 "material_id": "populations[1].bench.orders[2].drawn_inputs[2].material_id"
               }
             ],
+            "for_tribe": 14,
             "items_in_flight": 177,
             "kit_order": 159,
             "lent_to_hunt": 131,
@@ -10439,6 +10459,7 @@
           "branch": "populations[1].chief_proposals[0].branch",
           "build_key": "populations[1].chief_proposals[0].build_key",
           "escalation": 197,
+          "feedable": 90,
           "food_saved": 100.160004,
           "has_tile": true,
           "idle": 144,
@@ -10450,6 +10471,7 @@
               "to": 34
             }
           ],
+          "mouths": 194,
           "phrase": "populations[1].chief_proposals[0].phrase",
           "reason": "populations[1].chief_proposals[0].reason",
           "rung": "populations[1].chief_proposals[0].rung",
@@ -10463,6 +10485,7 @@
           "branch": "populations[1].chief_proposals[1].branch",
           "build_key": "populations[1].chief_proposals[1].build_key",
           "escalation": 104,
+          "feedable": 159,
           "food_saved": 39.389999,
           "has_tile": false,
           "idle": 141,
@@ -10474,6 +10497,7 @@
               "to": 9
             }
           ],
+          "mouths": 59,
           "phrase": "populations[1].chief_proposals[1].phrase",
           "reason": "populations[1].chief_proposals[1].reason",
           "rung": "populations[1].chief_proposals[1].rung",
@@ -10487,6 +10511,7 @@
           "branch": "populations[1].chief_proposals[2].branch",
           "build_key": "populations[1].chief_proposals[2].build_key",
           "escalation": 43,
+          "feedable": 168,
           "food_saved": 27.18,
           "has_tile": false,
           "idle": 102,
@@ -10498,6 +10523,7 @@
               "to": 44
             }
           ],
+          "mouths": 176,
           "phrase": "populations[1].chief_proposals[2].phrase",
           "reason": "populations[1].chief_proposals[2].reason",
           "rung": "populations[1].chief_proposals[2].rung",
@@ -10673,6 +10699,7 @@
           "count": 100,
           "display_name": "populations[1].craft_suggestions[0].display_name",
           "expires_in_turns": 38.599998,
+          "for_tribe_count": 5,
           "item_id": "hoes",
           "lead_turns": 126,
           "reason": "populations[1].craft_suggestions[0].reason",
@@ -10699,6 +10726,7 @@
           "sources": [
             {
               "fauna_id": "populations[1].craft_suggestions[0].sources[0].fauna_id",
+              "for_tribe": true,
               "job": "populations[1].craft_suggestions[0].sources[0].job",
               "kind": "populations[1].craft_suggestions[0].sources[0].kind",
               "material": "populations[1].craft_suggestions[0].sources[0].material",
@@ -10710,6 +10738,7 @@
             },
             {
               "fauna_id": "populations[1].craft_suggestions[0].sources[1].fauna_id",
+              "for_tribe": false,
               "job": "populations[1].craft_suggestions[0].sources[1].job",
               "kind": "populations[1].craft_suggestions[0].sources[1].kind",
               "material": "populations[1].craft_suggestions[0].sources[1].material",
@@ -10721,6 +10750,7 @@
             },
             {
               "fauna_id": "populations[1].craft_suggestions[0].sources[2].fauna_id",
+              "for_tribe": false,
               "job": "populations[1].craft_suggestions[0].sources[2].job",
               "kind": "populations[1].craft_suggestions[0].sources[2].kind",
               "material": "populations[1].craft_suggestions[0].sources[2].material",
@@ -10741,6 +10771,7 @@
           "count": 131,
           "display_name": "populations[1].craft_suggestions[1].display_name",
           "expires_in_turns": 79.279999,
+          "for_tribe_count": 134,
           "item_id": "spears",
           "lead_turns": 187,
           "reason": "populations[1].craft_suggestions[1].reason",
@@ -10767,6 +10798,7 @@
           "sources": [
             {
               "fauna_id": "populations[1].craft_suggestions[1].sources[0].fauna_id",
+              "for_tribe": true,
               "job": "populations[1].craft_suggestions[1].sources[0].job",
               "kind": "populations[1].craft_suggestions[1].sources[0].kind",
               "material": "populations[1].craft_suggestions[1].sources[0].material",
@@ -10778,6 +10810,7 @@
             },
             {
               "fauna_id": "populations[1].craft_suggestions[1].sources[1].fauna_id",
+              "for_tribe": false,
               "job": "populations[1].craft_suggestions[1].sources[1].job",
               "kind": "populations[1].craft_suggestions[1].sources[1].kind",
               "material": "populations[1].craft_suggestions[1].sources[1].material",
@@ -10789,6 +10822,7 @@
             },
             {
               "fauna_id": "populations[1].craft_suggestions[1].sources[2].fauna_id",
+              "for_tribe": false,
               "job": "populations[1].craft_suggestions[1].sources[2].job",
               "kind": "populations[1].craft_suggestions[1].sources[2].kind",
               "material": "populations[1].craft_suggestions[1].sources[2].material",
@@ -13204,6 +13238,7 @@
                 "material_id": "populations[2].bench.orders[0].drawn_inputs[2].material_id"
               }
             ],
+            "for_tribe": 181,
             "items_in_flight": 54,
             "kit_order": 156,
             "lent_to_hunt": 190,
@@ -13262,6 +13297,7 @@
                 "material_id": "populations[2].bench.orders[1].drawn_inputs[2].material_id"
               }
             ],
+            "for_tribe": 90,
             "items_in_flight": 125,
             "kit_order": 187,
             "lent_to_hunt": 63,
@@ -13320,6 +13356,7 @@
                 "material_id": "populations[2].bench.orders[2].drawn_inputs[2].material_id"
               }
             ],
+            "for_tribe": 179,
             "items_in_flight": 132,
             "kit_order": 22,
             "lent_to_hunt": 172,
@@ -13416,6 +13453,7 @@
           "branch": "populations[2].chief_proposals[0].branch",
           "build_key": "populations[2].chief_proposals[0].build_key",
           "escalation": 40,
+          "feedable": 151,
           "food_saved": 8.84,
           "has_tile": true,
           "idle": 61,
@@ -13427,6 +13465,7 @@
               "to": 41
             }
           ],
+          "mouths": 35,
           "phrase": "populations[2].chief_proposals[0].phrase",
           "reason": "populations[2].chief_proposals[0].reason",
           "rung": "populations[2].chief_proposals[0].rung",
@@ -13440,6 +13479,7 @@
           "branch": "populations[2].chief_proposals[1].branch",
           "build_key": "populations[2].chief_proposals[1].build_key",
           "escalation": 149,
+          "feedable": 34,
           "food_saved": 85.330002,
           "has_tile": false,
           "idle": 184,
@@ -13451,6 +13491,7 @@
               "to": 178
             }
           ],
+          "mouths": 58,
           "phrase": "populations[2].chief_proposals[1].phrase",
           "reason": "populations[2].chief_proposals[1].reason",
           "rung": "populations[2].chief_proposals[1].rung",
@@ -13464,6 +13505,7 @@
           "branch": "populations[2].chief_proposals[2].branch",
           "build_key": "populations[2].chief_proposals[2].build_key",
           "escalation": 70,
+          "feedable": 37,
           "food_saved": 37.450001,
           "has_tile": false,
           "idle": 107,
@@ -13475,6 +13517,7 @@
               "to": 131
             }
           ],
+          "mouths": 81,
           "phrase": "populations[2].chief_proposals[2].phrase",
           "reason": "populations[2].chief_proposals[2].reason",
           "rung": "populations[2].chief_proposals[2].rung",
@@ -13650,6 +13693,7 @@
           "count": 135,
           "display_name": "populations[2].craft_suggestions[0].display_name",
           "expires_in_turns": 63.07,
+          "for_tribe_count": 50,
           "item_id": "hoes",
           "lead_turns": 7,
           "reason": "populations[2].craft_suggestions[0].reason",
@@ -13676,6 +13720,7 @@
           "sources": [
             {
               "fauna_id": "populations[2].craft_suggestions[0].sources[0].fauna_id",
+              "for_tribe": true,
               "job": "populations[2].craft_suggestions[0].sources[0].job",
               "kind": "populations[2].craft_suggestions[0].sources[0].kind",
               "material": "populations[2].craft_suggestions[0].sources[0].material",
@@ -13687,6 +13732,7 @@
             },
             {
               "fauna_id": "populations[2].craft_suggestions[0].sources[1].fauna_id",
+              "for_tribe": false,
               "job": "populations[2].craft_suggestions[0].sources[1].job",
               "kind": "populations[2].craft_suggestions[0].sources[1].kind",
               "material": "populations[2].craft_suggestions[0].sources[1].material",
@@ -13698,6 +13744,7 @@
             },
             {
               "fauna_id": "populations[2].craft_suggestions[0].sources[2].fauna_id",
+              "for_tribe": false,
               "job": "populations[2].craft_suggestions[0].sources[2].job",
               "kind": "populations[2].craft_suggestions[0].sources[2].kind",
               "material": "populations[2].craft_suggestions[0].sources[2].material",
@@ -13718,6 +13765,7 @@
           "count": 184,
           "display_name": "populations[2].craft_suggestions[1].display_name",
           "expires_in_turns": 98.82,
+          "for_tribe_count": 137,
           "item_id": "spears",
           "lead_turns": 162,
           "reason": "populations[2].craft_suggestions[1].reason",
@@ -13744,6 +13792,7 @@
           "sources": [
             {
               "fauna_id": "populations[2].craft_suggestions[1].sources[0].fauna_id",
+              "for_tribe": true,
               "job": "populations[2].craft_suggestions[1].sources[0].job",
               "kind": "populations[2].craft_suggestions[1].sources[0].kind",
               "material": "populations[2].craft_suggestions[1].sources[0].material",
@@ -13755,6 +13804,7 @@
             },
             {
               "fauna_id": "populations[2].craft_suggestions[1].sources[1].fauna_id",
+              "for_tribe": false,
               "job": "populations[2].craft_suggestions[1].sources[1].job",
               "kind": "populations[2].craft_suggestions[1].sources[1].kind",
               "material": "populations[2].craft_suggestions[1].sources[1].material",
@@ -13766,6 +13816,7 @@
             },
             {
               "fauna_id": "populations[2].craft_suggestions[1].sources[2].fauna_id",
+              "for_tribe": false,
               "job": "populations[2].craft_suggestions[1].sources[2].job",
               "kind": "populations[2].craft_suggestions[1].sources[2].kind",
               "material": "populations[2].craft_suggestions[1].sources[2].material",

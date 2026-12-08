@@ -1548,7 +1548,13 @@ pub fn queue_build_on_working_bands(
     let bands = if is_pen_climb(world, &source, declared) {
         bands_that_may_queue_the_pen(world, &source, bands)
     } else {
-        bands
+        // Only the bands with a leader are narrowed to one: a band with no leader keeps its row as it did, whatever
+        // the others do.
+        let (led, mut leaderless): (Vec<_>, Vec<_>) = bands
+            .into_iter()
+            .partition(|(entity, ..)| crate::staffing::band_has_a_leader(world, *entity));
+        leaderless.extend(the_band_that_holds_the_source(world, &source, led));
+        leaderless
     };
     for (entity, workers, band_target) in &bands {
         {
@@ -1637,6 +1643,64 @@ pub fn bands_that_may_queue_the_pen(
             bands.sort_by_key(|(entity, ..)| world.get::<BandId>(*entity).copied());
             bands.truncate(PEN_QUEUERS_PER_HERD);
         }
+    }
+    bands
+}
+
+/// **ONE BAND OF A PEOPLE DECLARES A SOURCE'S BUILD** (`work-party.md` -> "One band of a people per
+/// source"): of the bands working `source`, the one that already declares a build there, else the
+/// nearest to it by camp (ties to the lower `BandId`, the nearest-band rule of `source_holders`). A
+/// build declared on two bands would be pinned on both (`source_pinned`), so neither row could retire
+/// and two crews would be asked for one patch. Every other band's row waits to be retired by the
+/// nearest-band rule. A source worked by one band is untouched.
+pub fn the_band_that_holds_the_source(
+    world: &World,
+    source: &BuildSource,
+    mut bands: Vec<(Entity, u32, LaborTarget)>,
+) -> Vec<(Entity, u32, LaborTarget)> {
+    if bands.len() < 2 {
+        return bands;
+    }
+    if let Some(holder) = bands.iter().find_map(|(entity, ..)| {
+        world
+            .get::<LaborAllocation>(*entity)
+            .is_some_and(|allocation| allocation.has_build(source))
+            .then_some(*entity)
+    }) {
+        bands.retain(|(entity, ..)| *entity == holder);
+        return bands;
+    }
+    let (Some(registry), Some(config), Some(herds)) = (
+        world.get_resource::<crate::resources::TileRegistry>(),
+        world.get_resource::<crate::resources::SimulationConfig>(),
+        world.get_resource::<HerdRegistry>(),
+    ) else {
+        return bands;
+    };
+    let wrap = config.map_topology.wrap_horizontal;
+    let rank = |entity: Entity, target: &LaborTarget| {
+        let camp = world
+            .get::<PopulationCohort>(entity)
+            .and_then(|cohort| world.get::<crate::Tile>(cohort.current_tile))
+            .map(|tile| tile.position);
+        let site = crate::systems::party_source_position(target, herds);
+        let distance = match (camp, site) {
+            (Some(camp), Some(site)) => {
+                crate::grid_utils::hex_distance_wrapped(camp, site, registry.width, wrap)
+            }
+            _ => u32::MAX,
+        };
+        (
+            distance,
+            world.get::<BandId>(entity).map_or(u64::MAX, |id| id.0),
+        )
+    };
+    if let Some(best) = bands
+        .iter()
+        .min_by_key(|(entity, _, target)| rank(*entity, target))
+        .map(|(entity, ..)| *entity)
+    {
+        bands.retain(|(entity, ..)| *entity == best);
     }
     bands
 }

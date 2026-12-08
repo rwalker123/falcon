@@ -39,6 +39,7 @@ use crate::extraction::{
     working_default_kit, DEPOSIT_EMPTY, NO_DEPOSIT_GEAR,
 };
 use crate::extraction_config::{ExtractionConfig, NEVER_RENEWS, NO_DEPOSIT};
+use crate::intensification::NO_DEPOSIT_FLOOR;
 use crate::leadership::{BandLeadership, LeaderKind};
 use crate::staffing::CampSite;
 use crate::take_claims::ClaimSources;
@@ -384,6 +385,27 @@ pub struct DigSiteInputs<'a> {
     /// **The walk from camp to a tile** - `(tiles, turns)` from the apron with the road bonus
     /// ([`crate::work_party::resolve_walk`]), `None` inside the apron.
     pub walk_to: &'a dyn Fn(UVec2) -> Option<(u32, u32)>,
+    /// **The hands the band could field** ([`crate::components::available_workers`]): the head count a
+    /// source is probed at, so the shelf's kit covers the share of that crew it would in the deal.
+    pub hands: u32,
+    /// **The fence on the chief's sites**: the band's local range in hex steps
+    /// ([`crate::supply_network_config::SupplyNetworkConfig::local_range`]). A site the chief picks (a
+    /// store's dig site, a food row, a build proposal's site) lies within it of camp; a player's row is
+    /// never fenced.
+    pub fence_tiles: u32,
+}
+
+impl DigSiteInputs<'_> {
+    /// Whether `tile` lies inside the chief's fence (a world with no camp has no fence).
+    pub fn inside_fence(&self, tile: UVec2) -> bool {
+        self.camp
+            .is_none_or(|camp| camp.distance_to(tile) <= self.fence_tiles)
+    }
+
+    /// Hex steps from camp to `tile` (zero with no camp).
+    pub fn distance(&self, tile: UVec2) -> u32 {
+        self.camp.map_or(0, |camp| camp.distance_to(tile))
+    }
 }
 
 /// **WHAT ONE HAND BRINGS HOME A TURN FROM `tile`** - the one ranking helper the chief's dig sites and
@@ -488,14 +510,7 @@ fn rank_site(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> Option<
     } else {
         (UNBOUNDED_SITE, UNBOUNDED_SITE)
     };
-    // A tile holds at most `tile_worker_cap` hands, so no stand can be asked for more than a full
-    // crew takes.
     let per_hand = payoff.yield_per_worker_turn + best_kit;
-    let cap = if cap.is_finite() {
-        cap.min(per_hand * sources.labor.tile_worker_cap as f32)
-    } else {
-        cap
-    };
     let net_per_hand = match sources.materials.material(material) {
         Some(def) => caravan_net_per_hand(
             inputs,
@@ -517,6 +532,47 @@ fn rank_site(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> Option<
         sustainable,
         cap,
     })
+}
+
+/// **THE LEAST STONE (OR TIMBER) A STORE'S SITE MUST HOLD**: the largest `min_deposit_capacity` any rung
+/// of the deposit's branch asks of the ground - the quarry's on the extraction branch, the coppice's
+/// on forestry. [`NO_DEPOSIT_FLOOR`] where the branch has no such rung, so any deposit of the
+/// material is a site.
+pub fn store_site_floor(
+    ladder: &crate::intensification::LadderConfig,
+    extraction: &ExtractionConfig,
+    material: &str,
+) -> f32 {
+    let Some(deposit) = extraction.deposit(material) else {
+        return NO_DEPOSIT_FLOOR;
+    };
+    ladder
+        .rungs_of(deposit.branch)
+        .iter()
+        .filter_map(|rung| rung.site_requirement.as_ref())
+        .map(|site| site.min_deposit_capacity)
+        .fold(NO_DEPOSIT_FLOOR, f32::max)
+}
+
+/// Whether the ground at `tile` can hold the working rung of `material`'s branch ("can a quarry ever
+/// go here"); a small loose scatter cannot, and is never a store's site.
+fn site_can_hold_the_working(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> bool {
+    let sources = inputs.sources;
+    (sources.ground_of)(tile).is_some_and(|ground| {
+        tile_deposit_capacity(sources.extraction, material, &ground)
+            >= store_site_floor(sources.ladder, sources.extraction, material)
+    })
+}
+
+/// Whether the working at `tile` holds a rung of its branch (an improvement), which stays with its
+/// band rather than going to the nearest one.
+pub fn working_is_improved(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> bool {
+    inputs
+        .sources
+        .working(tile, material)
+        .is_some_and(|(working, _)| {
+            working.ladder_position() > crate::intensification::RUNG_UNSTARTED
+        })
 }
 
 /// **IS THE ROW PINNED** - its party is out, a walk carries its cargo home, or a build is declared on
@@ -573,6 +629,7 @@ pub fn manage_dig_rows(
     allocation.keep_shares.clear();
     allocation.keep_sustainable.clear();
     allocation.keep_unlisted_heads.clear();
+    allocation.keep_build_sites.clear();
     allocation.keep_reach.clear();
     if !has_leader {
         return;
@@ -666,12 +723,28 @@ pub fn manage_dig_rows(
                     source_key(&row.target).as_deref() == Some(key.as_str())
                         && is_listed(allocation, &row.target)
                 });
-                !rivals.blocks_candidate(&key, mine_listed)
+                // An unimproved working follows the nearest-band rule like a patch or a herd; one
+                // holding a rung keeps the first-holder rule (`improved`).
+                !rivals.blocks_candidate(
+                    &key,
+                    *tile,
+                    mine_listed,
+                    working_is_improved(inputs, *tile, &material),
+                )
             })
+            // **The chief's fence and what a store's site must be able to hold**: inside the band's
+            // local range, on ground that can take the branch's working rung (a quarry, a felling).
+            .filter(|tile| inputs.inside_fence(*tile))
+            .filter(|tile| site_can_hold_the_working(inputs, *tile, &material))
             .filter_map(|tile| rank_site(inputs, tile, &material))
             .collect();
+        // **Closest site first**: the nearest eligible site is filled to the store's ask before a
+        // second; the net-per-hand ranking only breaks ties between equally distant sites.
         ranked.sort_by(|a, b| {
-            if a.beats(b) {
+            let (near_a, near_b) = (inputs.distance(a.tile), inputs.distance(b.tile));
+            if near_a != near_b {
+                near_a.cmp(&near_b)
+            } else if a.beats(b) {
                 std::cmp::Ordering::Less
             } else if b.beats(a) {
                 std::cmp::Ordering::Greater
@@ -699,21 +772,16 @@ pub fn manage_dig_rows(
             .filter(|payoff| payoff.material == material)
             .map(|payoff| payoff.amount)
             .sum();
-        // The want: what the band uses plus a tenth of the gap, nothing at or above the target.
+        // The want: last turn's draw (the steady take - every draw on the store, builds included) plus,
+        // while the store stands below its target, the deficit times `store_refill_aggressiveness`.
+        // At or above the target the baseline alone.
         let draw = allocation.material_draw(&material);
         let deficit = order.target as f32 - on_hand(&material);
-        let gross_want = if deficit > NO_TAKE {
-            draw + deficit / inputs.sources.labor.keep_on_hand_refill_turns as f32
-        } else {
-            NO_TAKE
-        };
+        let gross_want =
+            draw + deficit.max(NO_TAKE) * inputs.sources.labor.store_refill_aggressiveness;
         let want = (gross_want - incoming).max(NO_TAKE);
         let mut want_left = want;
-        let mut draw_left = if deficit > NO_TAKE {
-            draw.min(want)
-        } else {
-            NO_TAKE
-        };
+        let mut draw_left = draw.min(want);
         let mut set: Vec<SiteRank> = Vec::new();
         for site in &ranked {
             if !set.is_empty() && want_left <= NO_TAKE {
@@ -767,7 +835,13 @@ pub fn manage_dig_rows(
         for (tile, target) in listed_rows {
             // A duplicate this chief loses to another band of his people goes whatever the row is
             // (a row handed to him one at a time included); the cargo rule still holds.
-            let lost = source_key(&target).is_some_and(|key| rivals.outranks_my_listed_row(&key));
+            let lost = source_key(&target).is_some_and(|key| {
+                rivals.outranks_my_listed_row(
+                    &key,
+                    tile,
+                    working_is_improved(inputs, tile, &material),
+                )
+            });
             if !lost && set.iter().any(|site| site.tile == tile) && !held_sites.contains(&tile) {
                 held_sites.push(tile);
             } else if !row_is_pinned(allocation, &target)

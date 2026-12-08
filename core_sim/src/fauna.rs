@@ -12537,7 +12537,7 @@ pub(crate) fn hunt_forecast(
 /// forecast's `managed_yield` / `pastoral_yield` and the wire's `rungQuotes[].foodYield`, struck on
 /// the same `biomass_before_regrowth` basis and `carrying_capacity` as the wild ceiling, so the only
 /// difference between two blocks is the rung's own ecology. `Wild` is the herd's current ecology.
-/// The staffing's food-first check reads it for what a finished Tame or Corral adds to the larder.
+/// The chief's build proposals read it for what a finished Tame or Corral adds to the larder.
 pub fn herd_msy_biomass_at(herd: &Herd, fauna: &FaunaConfig, payoff: HerdPayoff) -> f32 {
     let ecology = match payoff {
         HerdPayoff::Pen => pen_ecology_for(herd, fauna),
@@ -15602,7 +15602,7 @@ mod tests {
         )
     }
 
-    /// **ONE DEFINITION OF A RUNG'S SUSTAINED MSY**: the staffing's food-first check and the forecast
+    /// **ONE DEFINITION OF A RUNG'S SUSTAINED MSY**: the chief's build proposals and the forecast
     /// read the same biomass, and the ladder is ordered on it (wild < pastoral < pen).
     #[test]
     fn a_rungs_msy_biomass_is_the_forecasts_and_orders_the_ladder() {

@@ -88,7 +88,7 @@ fn base_world() -> App {
     app.world.insert_resource(ForageRegistry::default());
     app.world.insert_resource(FaunaConfigHandle::default());
     app.world
-        .insert_resource(core_sim::labor_config_with_room_on_the_tile());
+        .insert_resource(core_sim::LaborConfigHandle::default());
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world

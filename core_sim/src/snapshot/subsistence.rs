@@ -206,7 +206,7 @@ pub(crate) struct QueuedBuildSources {
 /// `buildersCap` / `buildToe`), aggregated over the viewer's own bands.
 ///
 /// Staffed and kitted add across bands (each band's builders are different people); the cap is the
-/// largest any band was offered, because it is the rung's own limit cut by the tile's room and is
+/// largest any band was offered, because it is the rung's own builder limit and is
 /// not additive. The tool lines merge per item, summing what was asked and what was issued.
 #[derive(Default, Clone)]
 pub(crate) struct PublishedBuildCrew {

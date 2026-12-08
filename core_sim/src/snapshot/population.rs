@@ -507,6 +507,7 @@ fn need_row_assessment(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn hunt_turn_lines(
     allocation: &LaborAllocation,
+    levied_roads: &[UVec2],
     idle: u32,
     is_local: &dyn Fn(&LaborTarget) -> bool,
     bench: Option<crate::components::MusterBench>,
@@ -539,6 +540,7 @@ pub(crate) fn hunt_turn_lines(
     });
     Some(crate::craft_suggestions::band_tool_shortfall_lines(
         &pass.allocation,
+        levied_roads,
         take_rows,
         equipment,
     ))
@@ -1484,6 +1486,9 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// The formed tribe the band belongs to; `None` in no tribe, for a foreign or detached row and
     /// for a hand-built fixture.
     pub(crate) tribe_membership: Option<TribeMembership>,
+    /// **The road tiles whose builds are this band's tribe levy** (`tribe_levy::band_levied_road_tiles`),
+    /// so a levy road build's tools read for the tribe in the craft suggestions.
+    pub(crate) levied_roads: Vec<UVec2>,
     /// The band's own settlement stage as `advance_settlements` resolved it (an index into the
     /// stage config); `None` before any turn has resolved it, which publishes the stage its people
     /// alone reach.
@@ -1955,29 +1960,22 @@ pub const LIMIT_LAND: &str = "land";
 pub const LIMIT_KIT: &str = "kit";
 /// Hands are short and nothing else is in the way.
 pub const LIMIT_HANDS: &str = "hands";
-/// A row the order lists has a full tile: it holds no more hands, whatever the band could send.
-pub const LIMIT_FULL: &str = "full";
 
 /// **STATE WHAT HOLDS EACH ORDER UP** (`BandOrderState::limit`), read off the staffing's own numbers
-/// once the band's rows are published. `tile_short` is the row-aligned `StaffedCrew::tile_short`.
+/// once the band's rows are published.
 /// The decision, in order:
 ///
-/// 1. **full / kit**: a row the order lists has a full tile (`tile_short > 0`). If such a row reads
-///    a kit item `required > filled`, the limit is `kit` - `limit_item` names it and `limit_count`
-///    is the units the order's listed rows lack of it, rounded up - else `full`. This holds with
-///    no hands short: a full tile with baskets missing is the reason the take falls short;
-/// 2. **land**: the hands wanted exceed the staffable pool (`order_pool`), or the sum of every
+/// 1. **land**: the hands wanted exceed the staffable pool (`order_pool`), or the sum of every
 ///    candidate site's per-turn cap (`keep_reach.gives`) is below the order's want. The wanted heads
 ///    are then capped at the pool and `land_gives` carries what the sites could give;
-/// 3. hands short (hold short plus refill short) with the band's idle hands (`idleWorkers`) at least
-///    that many and a listed row's `kitToe` short of an item: `kit` (item and count as in 1), else
-///    `hands`;
-/// 4. otherwise `""`.
+/// 2. hands short (hold short plus refill short) with the band's idle hands (`idleWorkers`) at least
+///    that many and a listed row's `kitToe` short of an item: `kit` - `limit_item` names it and
+///    `limit_count` is the units the order's listed rows lack of it, rounded up - else `hands`;
+/// 3. otherwise `""`.
 pub(crate) fn apply_order_limits(
     orders: &mut [sim_schema::BandOrderState],
     allocation: &LaborAllocation,
     rows: &[sim_schema::LaborAssignmentState],
-    tile_short: &[u32],
     idle_workers: u32,
 ) {
     for order in orders.iter_mut() {
@@ -1986,9 +1984,8 @@ pub(crate) fn apply_order_limits(
                 .enumerate()
                 .filter(|(_, row)| row.order_kind == order.kind)
         };
-        let short_item_of = |full_only: bool| {
+        let short_item = || {
             listed()
-                .filter(|(i, _)| !full_only || tile_short.get(*i).copied().unwrap_or(0) > 0)
                 .flat_map(|(_, row)| row.kit_toe.iter())
                 .find(|line| line.required > line.filled)
                 .map(|line| line.item_id.clone())
@@ -2001,18 +1998,6 @@ pub(crate) fn apply_order_limits(
                 .sum();
             units.ceil() as u32
         };
-        let site_is_full = listed().any(|(i, _)| tile_short.get(i).copied().unwrap_or(0) > 0);
-        if site_is_full {
-            match short_item_of(true) {
-                Some(item) => {
-                    order.limit_count = lacking(&item);
-                    order.limit = LIMIT_KIT.to_string();
-                    order.limit_item = item;
-                }
-                None => order.limit = LIMIT_FULL.to_string(),
-            }
-            continue;
-        }
         let sites_short = allocation.keep_reach.get(&order.kind).is_some_and(|reach| {
             reach.want > 0.0 && reach.gives.is_some_and(|gives| gives < reach.want)
         });
@@ -2033,7 +2018,7 @@ pub(crate) fn apply_order_limits(
             order.limit = LIMIT_NONE.to_string();
             continue;
         }
-        match short_item_of(false) {
+        match short_item() {
             Some(item) if idle_workers >= short => {
                 order.limit_count = lacking(&item);
                 order.limit = LIMIT_KIT.to_string();
@@ -2064,6 +2049,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         leadership_threshold,
         tribe,
         tribe_membership,
+        levied_roads,
         settlement_stage,
         reach,
         cohort,
@@ -3023,6 +3009,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     let hunt_turn_lines = match (expedition, allocation) {
         (None, Some(alloc)) => hunt_turn_lines(
             alloc,
+            &levied_roads,
             idle_workers,
             &donor_is_local,
             donor_bench.clone(),
@@ -3045,6 +3032,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 });
             let mut suggestions = crate::craft_suggestions::band_suggestions(
                 alloc,
+                &levied_roads,
                 take_rows,
                 hunt_turn_lines.as_deref(),
                 bench,
@@ -3118,6 +3106,38 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                         equipment: craft_inputs.equipment,
                     });
             }
+            // **WHICH OF EACH ORDER'S ITEMS ARE FOR THE TRIBE** - the same lines and the same winning
+            // pass Make next ranks by, split band-first then tribe (`bench_orders_for_tribe`).
+            if let Some(bench) = bench {
+                let tribe_rows = row_gear
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(row, (_, _, kit_toe))| {
+                        kit_toe.iter().map(move |line| {
+                            (row, line.item_id.as_str(), line.required, line.filled)
+                        })
+                    });
+                let lines = crate::craft_suggestions::band_tool_shortfall_lines(
+                    alloc,
+                    &levied_roads,
+                    tribe_rows,
+                    craft_inputs.equipment,
+                );
+                let passes: Vec<&[crate::craft_suggestions::ToolShortfallLine]> =
+                    std::iter::once(lines.as_slice())
+                        .chain(hunt_turn_lines.as_deref())
+                        .collect();
+                let demands =
+                    crate::craft_suggestions::tribe_demands(&passes, craft_inputs.equipment);
+                let shares = crate::craft_suggestions::bench_orders_for_tribe(
+                    bench,
+                    craft_inputs.recipes,
+                    &demands,
+                );
+                for (order, share) in bench_state.orders.iter_mut().zip(shares) {
+                    order.for_tribe = share;
+                }
+            }
             let mut states = crate::snapshot::crafting::craft_suggestion_states(suggestions);
             // **What the whole count needs that the stock cannot cover**, off the same forecast the
             // bench's orders publish — a suggestion lands at the queue's end.
@@ -3148,6 +3168,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 });
             let lines = crate::craft_suggestions::band_tool_shortfall_lines(
                 alloc,
+                &levied_roads,
                 take_rows,
                 craft_inputs.equipment,
             );
@@ -3170,16 +3191,10 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     let materials_free =
         crate::snapshot::crafting::materials_free(&queue_forecast, &cohort.stores, craft_inputs);
     if let Some(allocation) = allocation {
-        let tile_short: Vec<u32> = allocation
-            .assignments
-            .iter()
-            .map(|row| row.staffing.tile_short)
-            .collect();
         apply_order_limits(
             &mut band_orders,
             allocation,
             &labor_assignments,
-            &tile_short,
             idle_workers,
         );
     }
@@ -4252,6 +4267,7 @@ mod tests {
             leadership_threshold: 0.0,
             tribe: None,
             tribe_membership: None,
+            levied_roads: Vec::new(),
             settlement_stage: None,
             reach: ReachReadout::default(),
             // No world, so no outfitting window either.
@@ -4958,28 +4974,6 @@ mod order_limit_tests {
 
     const KIND: &str = "stone";
     const POOL: u32 = 10;
-    /// No listed row's tile is full.
-    const NOT_FULL: [u32; 8] = [0; 8];
-    /// Every listed row's tile is full.
-    const ALL_FULL: [u32; 8] = [1; 8];
-
-    fn limit_full_tiles(
-        order: sim_schema::BandOrderState,
-        rows: &[sim_schema::LaborAssignmentState],
-        tile_short: &[u32],
-        idle: u32,
-    ) -> sim_schema::BandOrderState {
-        let mut orders = vec![order];
-        apply_order_limits(
-            &mut orders,
-            &allocation(Some(9.0), 5.0),
-            rows,
-            tile_short,
-            idle,
-        );
-        orders.remove(0)
-    }
-
     fn order(refill_wanted: u32, refill_heads: u32) -> sim_schema::BandOrderState {
         sim_schema::BandOrderState {
             kind: KIND.to_string(),
@@ -5019,7 +5013,7 @@ mod order_limit_tests {
         idle: u32,
     ) -> sim_schema::BandOrderState {
         let mut orders = vec![order];
-        apply_order_limits(&mut orders, allocation, rows, &NOT_FULL, idle);
+        apply_order_limits(&mut orders, allocation, rows, idle);
         orders.remove(0)
     }
 
@@ -5089,34 +5083,12 @@ mod order_limit_tests {
     }
 
     #[test]
-    fn a_full_tile_with_a_kit_short_reads_kit_with_the_count_even_with_no_hands_short() {
-        let mut second = row_short_of("sled");
-        second.kit_toe[0].required = 3.5;
-        second.kit_toe[0].filled = 1.0;
-        let rows = [row_short_of("sled"), second];
-        let out = limit_full_tiles(order(5, 5), &rows, &ALL_FULL, 0);
-        assert_eq!(out.limit, LIMIT_KIT);
-        assert_eq!(out.limit_item, "sled");
-        assert_eq!(out.limit_count, 5, "(2 - 0) + (3.5 - 1) = 4.5 rounds up");
-    }
-
-    #[test]
-    fn a_full_tile_with_no_kit_short_reads_full() {
-        let mut row = row_short_of("sled");
-        row.kit_toe[0].filled = row.kit_toe[0].required;
-        let out = limit_full_tiles(order(5, 5), &[row], &ALL_FULL, 9);
-        assert_eq!(out.limit, LIMIT_FULL);
-        assert_eq!(out.limit_item, "");
-        assert_eq!(out.limit_count, 0);
-    }
-
-    #[test]
     fn hold_short_only_with_idle_hands_and_kit_short_reads_kit() {
         let mut o = order(3, 3);
         o.hold_wanted = 4;
         o.hold_heads = 2;
         let rows = [row_short_of("sled")];
-        let out = limit_full_tiles(o, &rows, &NOT_FULL, 2);
+        let out = limit_of(o, &allocation(Some(9.0), 5.0), &rows, 2);
         assert_eq!(out.limit, LIMIT_KIT);
         assert_eq!(out.limit_count, 2);
     }

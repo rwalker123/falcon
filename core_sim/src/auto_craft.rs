@@ -23,6 +23,7 @@
 
 use bevy::prelude::*;
 
+use crate::staffing::Restaff;
 use crate::{
     components::{BandBench, BandEquipment, Expedition, LaborAllocation, PopulationCohort},
     craft_suggestions::{
@@ -199,6 +200,7 @@ fn auto_pick(
 fn fill_idle_bench(
     bench: &mut BandBench,
     suggestions: &[CraftSuggestion],
+    room: BenchRoom,
     offers: &[CraftOfferState],
     store: &crate::components::LocalStore,
     wear: &BandEquipment,
@@ -219,6 +221,18 @@ fn fill_idle_bench(
         )
     };
     unskip(bench, suggestions, drawable);
+    let build_gear: Vec<CraftSuggestion>;
+    let suggestions = match room {
+        BenchRoom::Free => suggestions,
+        BenchRoom::BuildGearOnly => {
+            build_gear = suggestions
+                .iter()
+                .filter(|suggestion| suggestion.sources.iter().any(|line| line.source.is_build()))
+                .cloned()
+                .collect();
+            &build_gear
+        }
+    };
     match auto_pick(bench, suggestions, offers, &configs.recipes, drawable) {
         AutoPick::Queue {
             recipe_id, count, ..
@@ -232,6 +246,57 @@ fn fill_idle_bench(
         }
         AutoPick::Blocked { .. } | AutoPick::Nothing => false,
     }
+}
+
+/// **THE CHIEF'S GEAR ORDER FOR A JOB'S CREW** - the bench order for `item` (made by `recipe_id`) the deal's whole lack of
+/// it needs, queued through the same `enqueue_auto` the fill uses: no order on the item's row queues one for `lack`; an
+/// auto order that is no kit part is sized to owe exactly `lack` (grown or cut, never under its items in flight); a player's order or a kit part is left alone
+/// (the row is theirs, as in [`auto_pick`]). Returns whether the bench changed.
+pub fn ensure_gear_order(
+    bench: &mut BandBench,
+    recipes: &RecipesConfig,
+    item: &str,
+    recipe_id: &str,
+    lack: u32,
+) -> bool {
+    let on_row = bench.orders.iter().position(|order| {
+        recipes
+            .recipe(&order.recipe_id)
+            .and_then(|recipe| recipe.row_key())
+            == Some(item)
+    });
+    match on_row {
+        None if lack == 0 => false,
+        None => {
+            bench.enqueue_auto(recipe_id, lack);
+            true
+        }
+        Some(index) => {
+            let order = &mut bench.orders[index];
+            if !order.auto || order.kit_order != crate::components::NOT_A_KIT_PART {
+                return false;
+            }
+            // **Sized to the kit the jobs lack NOW, in both directions**: the order owes exactly `lack` more items
+            // (never fewer than the ones already in flight, whose set-aside pile is spent), so a lack that fell
+            // since the order was queued (a row the chief no longer lists, gear that has been made) shrinks the
+            // order and its crew cap with it instead of holding crafters for kit nobody lacks.
+            let owed = lack.max(order.items.len() as u32);
+            if order.remaining() == owed {
+                return false;
+            }
+            order.count = order.made + owed;
+            true
+        }
+    }
+}
+
+/// **WHAT THE FILL MAY QUEUE**: any pick when every workable order is at its crew cap, else only the
+/// gear a declared build's builders lack - the order the kit step crews ahead of every bare hold head,
+/// which an uncrewed order of another item must not keep off the bench.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BenchRoom {
+    Free,
+    BuildGearOnly,
 }
 
 /// **IS EVERY WORKABLE ORDER AT ITS CREW CAP?** (Vacuously true with none workable.) When one is
@@ -363,7 +428,16 @@ fn band_suggestions_and_offers(
     });
     // **The hunt-turn pass**, so a kit a going-out hunt crew is short of is in the list auto-craft
     // works down exactly as it is in the panel's (`snapshot::population::hunt_turn_lines`).
-    let hunt_turn = hunt_turn_pass(world, cohort, allocation, bench, &wear, configs);
+    let levied_roads = levied_roads_of(world, band);
+    let hunt_turn = hunt_turn_pass(
+        world,
+        cohort,
+        allocation,
+        &levied_roads,
+        bench,
+        &wear,
+        configs,
+    );
     let ladder = world.get_resource::<LadderConfigHandle>()?.get();
     let labor = world.get_resource::<crate::LaborConfigHandle>()?.get();
     let expedition = world.get_resource::<crate::ExpeditionConfigHandle>()?.get();
@@ -395,6 +469,7 @@ fn band_suggestions_and_offers(
     // The offers come first: the wear forecast reads the recipe each item's row marks `suggested`.
     let mut suggestions = band_suggestions(
         allocation,
+        &levied_roads,
         take_rows,
         hunt_turn.as_deref(),
         Some(bench),
@@ -443,6 +518,7 @@ fn hunt_turn_pass(
     world: &World,
     cohort: &PopulationCohort,
     allocation: &LaborAllocation,
+    levied_roads: &[bevy::prelude::UVec2],
     bench: &BandBench,
     wear: &BandEquipment,
     configs: &FillConfigs,
@@ -468,6 +544,7 @@ fn hunt_turn_pass(
     with_world_sources(world, cohort.faction, |sources| {
         crate::snapshot::population::hunt_turn_lines(
             allocation,
+            levied_roads,
             idle,
             &is_local,
             crate::components::MusterBench::of(bench),
@@ -477,6 +554,19 @@ fn hunt_turn_pass(
             None,
         )
     })
+}
+
+/// **The road tiles whose builds are this band's tribe levy**, the capture's own reading
+/// (`tribe_levy::band_levied_road_tiles`); empty for a band in no tribe or a world with none.
+fn levied_roads_of(world: &World, band: Entity) -> Vec<bevy::prelude::UVec2> {
+    let (Some(registry), Some(ladder), Some(id)) = (
+        world.get_resource::<crate::tribe::TribeRegistry>(),
+        world.get_resource::<LadderConfigHandle>(),
+        world.get::<crate::components::BandId>(band),
+    ) else {
+        return Vec::new();
+    };
+    crate::tribe_levy::band_levied_road_tiles(registry, &ladder.get(), *id)
 }
 
 /// The band's kit ledger — a band with none reads as start-stocked, as the snapshot's does.
@@ -496,6 +586,11 @@ fn band_wear(world: &World, band: Entity, equipment: &EquipmentConfig) -> BandEq
 /// Called by the turn system ([`advance_auto_craft`]) and at the end of every command that can
 /// leave the bench with nothing workable or switch auto on.
 pub fn auto_craft_fill(world: &mut World, band: Entity) -> bool {
+    auto_craft_fill_in(world, band, Restaff::Command)
+}
+
+/// [`auto_craft_fill`], restaffing the way `during` says: a turn system restaffs mid-turn, a command as a command.
+fn auto_craft_fill_in(world: &mut World, band: Entity, during: Restaff) -> bool {
     let Some(original) = world.get::<BandBench>(band) else {
         return false;
     };
@@ -505,8 +600,18 @@ pub fn auto_craft_fill(world: &mut World, band: Entity) -> bool {
     let Some(configs) = FillConfigs::resolve(world) else {
         return false;
     };
-    // A bench with no room for another order needs no suggestions computed at all.
-    if !bench_has_room_in_world(world, band, original, &configs) {
+    let room = if bench_has_room_in_world(world, band, original, &configs) {
+        BenchRoom::Free
+    } else {
+        BenchRoom::BuildGearOnly
+    };
+    // A bench with no room and no build's tool claim to meet needs no suggestions computed at all.
+    if room == BenchRoom::BuildGearOnly
+        && (!crate::staffing::band_has_a_leader(world, band)
+            || world
+                .get::<LaborAllocation>(band)
+                .is_none_or(|allocation| allocation.last_build_toe.is_empty()))
+    {
         return false;
     }
     let mut bench = original.clone();
@@ -523,6 +628,7 @@ pub fn auto_craft_fill(world: &mut World, band: Entity) -> bool {
         fill_idle_bench(
             &mut bench,
             &suggestions,
+            room,
             &offers,
             &cohort.stores,
             &wear,
@@ -538,7 +644,10 @@ pub fn auto_craft_fill(world: &mut World, band: Entity) -> bool {
     // **A new order takes the idle hands THIS turn**: the band is restaffed so the snapshot (and the
     // turn's craft pass) show the new crew at once.
     if queued {
-        crate::staffing::restaff_band(world, band);
+        match during {
+            Restaff::Command => crate::staffing::restaff_band(world, band),
+            Restaff::MidTurn => crate::staffing::restaff_band_mid_turn(world, band),
+        }
     }
     queued
 }
@@ -633,6 +742,6 @@ fn fill_every_empty_auto_bench(world: &mut World) {
         .map(|(entity, _)| entity)
         .collect();
     for band in bands {
-        auto_craft_fill(world, band);
+        auto_craft_fill_in(world, band, Restaff::MidTurn);
     }
 }

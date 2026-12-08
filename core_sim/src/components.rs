@@ -3937,10 +3937,6 @@ pub struct StaffedCrew {
     /// the row's kit ask is its hold crew, not the hands present
     /// ([`crate::take_claims::wanted_ask_crew`]). Default `false` keeps the hands-present ask.
     pub bare_idle: bool,
-    /// The heads the row's tile could not fit: the crew the row would aim at (hold or reach, after
-    /// the Max, before the tile's room) less the crew it aims at once the room caps it. `0` on an
-    /// untiled row and on a tile with room for the whole aim; `> 0` means the site is full.
-    pub tile_short: u32,
 }
 
 impl StaffedCrew {
@@ -5395,6 +5391,20 @@ impl BandEquipment {
         Some(ConsumedCondition { retired, tier })
     }
 
+    /// **THE KIT AS NEXT TURN OPENS**: a clone of the ledger charged each item the condition it lost per turn over the wear
+    /// window ([`Self::wear_rate`]), through the ledger's own consumption step, so a shelf read off it holds the units the
+    /// turn's wear leaves live. The real ledger is never touched.
+    pub fn after_a_turns_wear(&self, config: &crate::equipment_config::EquipmentConfig) -> Self {
+        let mut after = self.clone();
+        for item in self.batches.keys() {
+            let rate = self.wear_rate(item);
+            if rate > 0.0 {
+                after.charge_condition(config, item, rate);
+            }
+        }
+        after
+    }
+
     /// **CHARGE `item` a raw amount of CONDITION through the ledger's own consumption step** - the
     /// forecast's spend ([`crate::craft_suggestions`]), run on a clone. Records nothing: no
     /// `retired` memory, no wear window.
@@ -5942,6 +5952,13 @@ impl BandBench {
         self.orders.push(order);
     }
 
+    /// **Move every order the band's own sims queued (auto-craft, the chief's gear) behind the player's**, each group in its
+    /// own order. A scenario's bench section states the queue the player wrote; a restaff in between must not put an order
+    /// of the chief's ahead of it.
+    pub fn queue_player_orders_first(&mut self) {
+        self.orders.sort_by_key(|order| order.auto);
+    }
+
     /// **Change one order's count.** Refused below [`MIN_ORDER_COUNT`], and at or below what the
     /// order has already made — an edit that would finish the order is a removal, which has its own
     /// verb (and its own warning about the pile).
@@ -6141,6 +6158,12 @@ impl BandBench {
     /// for "how many hands are at the bench"; there is no separate crew field.
     pub fn crew_total(&self) -> u32 {
         self.orders.iter().map(|order| order.crew.total()).sum()
+    }
+
+    /// **THE HANDS THE BENCH CLAIMS FROM THE BAND'S POOL** - the crews the deal seated on its
+    /// orders. The chief's listing budget reads it.
+    pub fn claimed_total(&self) -> u32 {
+        self.crew_total()
     }
 
     /// **THE HANDS THE BENCH HAS LENT TO A HUNTING-BY-NEED CREW THIS TURN** - the sum of the orders'
@@ -6355,8 +6378,7 @@ impl LaborAllocation {
     }
 
     /// **A ROW THE CHIEF'S FOOD ORDER KEEPS UP**: a forage or hunt row the `food` order lists while
-    /// the chief owns it. Its keep-up (hold) crew is dealt bare hands ahead of every row's kitted
-    /// reach heads (`staffing`, pass 1c) and is the last thing the settle trim takes.
+    /// the chief owns it. Its steady crew is what `staffing::committed_gear_lacks` sizes the chief's gear order to.
     pub fn keeps_food_up(&self, target: &LaborTarget) -> bool {
         matches!(
             target,
@@ -6662,6 +6684,17 @@ pub struct LaborAllocation {
     /// more. The order line adds it to the wanted refill crew so "N hands short" reads the whole
     /// want. Published beside the order; derived, outside equality.
     pub keep_unlisted_heads: std::collections::BTreeMap<String, u32>,
+    /// **THE HARVEST CREW THE CHIEF WANTS ON EACH FORAGEABLE SITE WITH A BUILD UNDERWAY**, by source key
+    /// (`f:x,y`): the heads the site's full harvest crew takes at the probe's per-hand rate
+    /// (`food_orders::manage_food_orders`, listed or not). A proposal waits until every such site holds
+    /// its crew. Derived each pass, outside equality.
+    #[serde(skip)]
+    pub keep_build_sites: std::collections::BTreeMap<String, u32>,
+    /// **THE BAND IS SHORT OF FOOD** (the food order reads Falling, or the food want exceeds what the
+    /// sites the band already works bring in): the deal then funds the chief's new food sites BEFORE
+    /// the builds. Derived each pass by `food_orders::manage_food_orders`, outside equality.
+    #[serde(skip)]
+    pub food_short: bool,
     /// **WHAT THE ORDER'S CHIEF-AVAILABLE SITES CAN GIVE A TURN AGAINST WHAT IT WANTS**, per kind - see
     /// [`KeepReach`]. Published beside the order as its `limit`; derived, outside equality.
     pub keep_reach: std::collections::BTreeMap<String, KeepReach>,
@@ -8534,6 +8567,36 @@ impl LaborAllocation {
     /// **The builders on every declared build, summed** — the hands the builds hold this turn.
     pub fn builders_total(&self) -> u32 {
         self.build_crews.iter().map(|(_, crew)| crew.total()).sum()
+    }
+
+    /// **The builders every declared build could take, summed** - each build's published cap
+    /// ([`BuildCrew::cap`]: the rung's own builder cap, nothing for a build that cannot
+    /// progress). What the builds ask of the band's hands, as against [`Self::builders_total`], what
+    /// the last deal happened to give them.
+    pub fn builders_wanted(&self) -> u32 {
+        self.build_crews
+            .iter()
+            .map(|(_, crew)| crew.cap.max(crew.total()))
+            .sum()
+    }
+
+    /// **CAP EACH FORAGEABLE BUILD SITE'S WANTED HARVEST CREW AT WHAT THE DEAL CAN GIVE IT**: the
+    /// staffing's reach crew on the site's chief row (after the row's Max). The
+    /// food order asks for the land's full crew ([`Self::keep_build_sites`]); a deal that crews the
+    /// row with fewer hands makes that ask unreachable, and the proposal gate and the hand count would wait
+    /// for a crew nobody can field. A site with no staffed row keeps its ask. Run by the staffing's
+    /// apply, so every reader sees the capped figure.
+    pub fn cap_keep_build_sites(&mut self) {
+        let rows = &self.assignments;
+        for (key, wanted) in self.keep_build_sites.iter_mut() {
+            let seats = rows
+                .iter()
+                .find(|row| crate::keep_on_hand::source_key(&row.target).as_deref() == Some(key))
+                .map(|row| row.staffing.reach_crew);
+            if let Some(seats) = seats {
+                *wanted = (*wanted).min(seats);
+            }
+        }
     }
 
     /// **Drop every entry whose source this band no longer holds** — the per-turn sweep that makes

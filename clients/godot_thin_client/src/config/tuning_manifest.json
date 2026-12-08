@@ -100,17 +100,6 @@
           "hint": "Tiles a band covers per turn when relocating."
         },
         {
-          "pointer": "/tile_worker_cap",
-          "label": "Tile worker cap",
-          "type": "int",
-          "min": 1,
-          "max": 40,
-          "step": 1,
-          "default": 12,
-          "unit": "workers",
-          "hint": "Most hands one tile holds across every band: keepers, builders and harvesters together."
-        },
-        {
           "pointer": "/food_first_window_turns",
           "label": "Food-first look-ahead (turns)",
           "type": "int",
@@ -131,6 +120,17 @@
           "default": 10,
           "unit": "turns",
           "hint": "Turns a keep-on-hand deficit is spread over: a band digging a mined material to its target works at its draw plus deficit / this."
+        },
+        {
+          "pointer": "/store_refill_aggressiveness",
+          "label": "Store catch-up",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.25,
+          "unit": "share",
+          "hint": "How much of a below-target stone or wood store's deficit the chief asks of it each turn, on top of what is drawn from it: 0 holds the level, 1 refills in one turn."
         },
         {
           "pointer": "/band_orders/starting_target/stone",
@@ -208,6 +208,17 @@
           "default": 20,
           "unit": "turns",
           "hint": "How long a build you answered 'Not now' stays out of the chief's proposals."
+        },
+        {
+          "pointer": "/band_orders/land_shortfall_warn_turns",
+          "label": "Land warning after (turns)",
+          "type": "int",
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "default": 3,
+          "unit": "turns",
+          "hint": "How many turns in a row the land in the chief's reach, improved as far as your people know how, must fall short of the band's food need before he warns that it cannot feed everyone."
         },
         {
           "pointer": "/band_orders/starting_target/food",

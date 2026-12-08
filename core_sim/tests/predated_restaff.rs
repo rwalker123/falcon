@@ -34,7 +34,7 @@ const WORKING: u32 = 12;
 fn world(regrowth: Option<f32>) -> (App, String, UVec2) {
     let mut app = build_test_app();
     app.world
-        .insert_resource(core_sim::labor_config_with_room_on_the_tile());
+        .insert_resource(core_sim::LaborConfigHandle::default());
     app.world
         .resource_mut::<core_sim::SimulationConfig>()
         .map_seed = SEED;

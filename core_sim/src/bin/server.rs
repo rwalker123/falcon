@@ -32,11 +32,11 @@ use core_sim::{
     apply_port_base, available_workers, carry_runtime_owned_fields, carry_world_identity,
     load_simulation_config_for_new_world, resolve_active_profile, BandBench, BandEquipment,
     BandTravel, BandWorkforce, BeatCatalogHandle, BeatConfigHandle, BeatLedger, BenchQueueError,
-    BuildJob, BuildSource, CombatConfigHandle, Expedition, ExpeditionConfigHandle,
-    ExpeditionMission, ExpeditionPhase, FoodMix, ForkAnswerError, HuntingParty, KitChoice, KitJob,
-    LaborAllocation, LaborTarget, LadderConfig, LadderConfigHandle, LocalStore, MaterialDraw,
-    ResidentBand, SourcePriority, TransferCause, TransferCrossing, TransferDirection,
-    UpkeepFundMode, MIN_ORDER_COUNT,
+    BuildSource, CombatConfigHandle, Expedition, ExpeditionConfigHandle, ExpeditionMission,
+    ExpeditionPhase, FoodMix, ForkAnswerError, HuntingParty, KitChoice, KitJob, LaborAllocation,
+    LaborTarget, LadderConfig, LadderConfigHandle, LocalStore, MaterialDraw, ResidentBand,
+    SourcePriority, TransferCause, TransferCrossing, TransferDirection, UpkeepFundMode,
+    MIN_ORDER_COUNT,
 };
 // Used by the test modules (through `use super::*`) and by nothing in the server proper since the
 // bench's recipe check moved to `core_sim::command_seam`. Not `#[cfg(test)]`: the first such marker
@@ -7786,53 +7786,23 @@ fn handle_band_order(
 /// build as a player's declaration would and raises the keep orders it carries, in one step; the band
 /// is then restaffed so the builders show on the wire at once and the next proposal is offered.
 fn handle_approve_proposal(app: &mut bevy::prelude::App, faction: FactionId, band_id: u64) {
-    let Some(band) = select_starting_band(
+    if select_starting_band(
         app,
         faction,
         Some(band_id),
         "approve_proposal",
         CommandEventKind::Extraction,
-    ) else {
+    )
+    .is_none()
+    {
         return;
-    };
-    let approval =
-        match core_sim::chief_proposals::prepare_approval(&mut app.world, faction, BandId(band_id))
-        {
-            Ok(approval) => approval,
-            Err(reason) => {
-                emit_command_failure(app, CommandEventKind::Extraction, faction, reason);
-                return;
-            }
-        };
-    // A build on a source the band already works goes through the path a player's `build <verb>` on
-    // that source takes; a band or tile improvement is declared by the commit.
-    let declared = if let Some((target, dest)) = approval.source_build() {
-        let (target, dest) = (target.clone(), dest);
-        if queue_build_on_working_bands(app, faction, &target, BuildJob::Climb(dest)) == 0 {
-            emit_command_failure(
-                app,
-                CommandEventKind::Extraction,
-                faction,
-                "No band of yours works that source any more.",
-            );
-            return;
-        }
-        true
-    } else {
-        false
-    };
-    if let Err(reason) = core_sim::chief_proposals::commit_approval(
-        &mut app.world,
-        faction,
-        BandId(band_id),
-        &approval,
-        declared,
-    ) {
+    }
+    if let Err(reason) =
+        core_sim::chief_proposals::approve_proposal(&mut app.world, faction, BandId(band_id))
+    {
         emit_command_failure(app, CommandEventKind::Extraction, faction, reason);
         return;
     }
-    restaff_and_reseed(app, band.entity);
-    core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
     info!(
         target: "shadow_scale::command",
         command = "approve_proposal",
@@ -7987,7 +7957,7 @@ fn handle_work_priority(
 
 /// Every band of `faction` with a row on this source — the set the source-wide queue verbs act over, and
 /// the same "a verb reaches only bands that already work the source" rule
-/// [`queue_build_on_working_bands`] applies.
+/// `core_sim::labor_commands::queue_build_on_working_bands` applies.
 ///
 /// **A row at zero take counts**, unlike the queueing path's: a holding the player is putting down
 /// or withdrawing is exactly the row that may have no gatherers left on it.
@@ -8025,22 +7995,6 @@ fn bands_queueing_source(
         .filter(|(_, _, allocation)| allocation.has_build(source))
         .map(|(entity, _, _)| entity)
         .collect()
-}
-
-/// **QUEUE A BUILD ON EVERY BAND OF `faction` ALREADY WORKING `target`'s SOURCE**; see
-/// [`core_sim::labor_commands::queue_build_on_working_bands`].
-fn queue_build_on_working_bands(
-    app: &mut bevy::prelude::App,
-    faction: FactionId,
-    target: &LaborTarget,
-    declared: BuildJob,
-) -> usize {
-    core_sim::labor_commands::queue_build_on_working_bands(
-        &mut app.world,
-        faction,
-        target,
-        declared,
-    )
 }
 
 fn handle_reload_simulation_config(app: &mut bevy::prelude::App, path: Option<String>) {
@@ -11395,6 +11349,7 @@ fn handle_rollback(
 #[cfg(test)]
 mod tests {
     use core_sim::shipped;
+    use core_sim::BuildJob;
     use core_sim::NO_CREW_ON_THIS_ACTIVITY;
 
     /// ⛔ **`RUST_LOG` MUST NOT BE ABLE TO DISABLE THE RIVALS.** The launcher supervises `sim_ai`
@@ -14493,6 +14448,10 @@ mod tests {
         proposal_world_with(chief, true)
     }
 
+    /// Working hands the proposal fixtures stand up with: the chief's food rows take their steady crews first
+    /// and a build offered is funded from what they leave.
+    const HANDS_FOR_THE_OFFER_TO_BE_CREWED: u32 = 60;
+
     /// [`proposal_world`], with or without the storage lesson (without it the camp builds are not
     /// candidates, so a worked source's rung is the only offer).
     fn proposal_world_with(chief: bool, storage: bool) -> (bevy::prelude::App, FactionId, u64) {
@@ -14522,6 +14481,13 @@ mod tests {
             .find(|(_, id)| id.0 == band)
             .map(|(entity, _)| entity)
             .expect("the band");
+        // **Hands for the offer to be crewed from.** The offer gate asks whether a declared build holds its full
+        // crew from the hands left after the bench and the steady crews, and the chief's food rows fund theirs
+        // first (closest first); the start band's hands alone are all spent on them.
+        app.world
+            .get_mut::<PopulationCohort>(entity)
+            .expect("cohort")
+            .working = Scalar::from_u32(HANDS_FOR_THE_OFFER_TO_BE_CREWED);
         app.world
             .get_mut::<PopulationCohort>(entity)
             .expect("cohort")
@@ -14801,6 +14767,9 @@ mod tests {
         );
     }
 
+    /// The food a proposal-world band stands on at its work, enough that the forecast feeds all its hands.
+    const FED_BAND_LARDER: f32 = 1_000.0;
+
     /// Stand the proposal world's band on `coord` (so the patch there is inside its work range) with
     /// fog off and hands to spare, cultivation known.
     fn proposal_band_on(
@@ -14821,6 +14790,11 @@ mod tests {
             let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
             cohort.current_tile = tile;
             cohort.working = scalar_from_f32(60.0);
+            // A fed band: a starving larder shrinks the hands the next labor pass deals (the demographic forecast the gate
+            // reads), and the farthest site, the new build, is the one the hands run out before.
+            cohort
+                .stores
+                .reset_food("fresh_plant", scalar_from_f32(FED_BAND_LARDER));
         }
         // The chief's takeover runs on the first managing pass (it adopts the rows that exist then);
         // run it now so a row the approval stages later is not swept into it.
@@ -15148,6 +15122,11 @@ mod tests {
     const NOT_YET_WORKED: f32 = 0.0;
     /// The heads on the low-yield fixture's chief row.
     const LOW_YIELD_HEADS: u32 = 3;
+    /// A larder the band eats for this many turns: under the target the falling-food fixture sets, yet nobody starves
+    /// within the turn, so the chief's forecast of the hands next turn is the hands it has.
+    const LARDER_TURNS_UNDER_THE_TARGET: f32 = 5.0;
+    /// A larder far under one turn's meals: the band loses people to hunger within the turn.
+    const LARDER_THAT_STARVES: f32 = 1.0;
 
     /// A led band on lesson ground with Seed Selection, no idle hand, food met, and a food row on
     /// another patch the chief lists with `heads` bare heads, `keepers` keepers and `realized`.
@@ -15157,7 +15136,35 @@ mod tests {
         realized: f32,
         listed: bool,
     ) -> (bevy::prelude::App, u64, Entity, UVec2) {
+        low_yield_scene_with(keepers, heads, realized, listed, None)
+    }
+
+    /// The crafters of the sized scene's bench order: an ordinary order.
+    const ORDINARY_BENCH_CREW: u32 = 4;
+    /// A lumpy take the sized scene's row landed last turn, far over the band's want: the band is fed (the food
+    /// order is not short), so a new food site is dealt after the builds, while the row's steady `realized` stays
+    /// almost nothing.
+    const LUMPY_TAKE_COVERING_THE_WANT: f32 = 1_000.0;
+
+    /// [`low_yield_scene`], and with `spare_for_builds: Some(n)` **a small band whose pool is exactly spent**: an
+    /// ordinary bench order of [`ORDINARY_BENCH_CREW`] crafters, the listed row's hands, and `n` more for builds the
+    /// scene already holds, so the band has no idle hand. The chief keeps food only (stone and wood stores would
+    /// crew in tier 2 and take the hands a retired row frees) and the band is fed (see
+    /// [`LUMPY_TAKE_COVERING_THE_WANT`]).
+    fn low_yield_scene_with(
+        keepers: u32,
+        heads: u32,
+        realized: f32,
+        listed: bool,
+        spare_for_builds: Option<u32>,
+    ) -> (bevy::prelude::App, u64, Entity, UVec2) {
         let (mut app, faction, band) = proposal_world_with(true, true);
+        if spare_for_builds.is_some() {
+            let mut handle = app.world.resource_mut::<LaborConfigHandle>();
+            let mut config = (*handle.0).clone();
+            config.band_orders.ordered_kinds = vec!["food".to_string()];
+            handle.0 = std::sync::Arc::new(config);
+        }
         let coord = find_lesson_ground(&app, true);
         let entity = proposal_band_on(&mut app, faction, band, coord);
         grant_seed_selection(&mut app, faction);
@@ -15166,18 +15173,39 @@ mod tests {
             .into_iter()
             .find(|patch| *patch != coord)
             .expect("a second patch");
-        app.world.entity_mut(entity).insert(core_sim::BandBench {
-            orders: vec![{
-                const MORE_HANDS_THAN_ANY_BAND: u32 = 1_000_000;
-                let mut order = core_sim::BenchOrder::new("spear", 1);
-                order.crew = core_sim::BenchCrew {
-                    at_tool: 0,
-                    by_hand: MORE_HANDS_THAN_ANY_BAND,
-                };
-                order
-            }],
-            ..Default::default()
-        });
+        if let Some(spare) = spare_for_builds {
+            app.world
+                .get_mut::<PopulationCohort>(entity)
+                .expect("cohort")
+                .working = scalar_from_f32((ORDINARY_BENCH_CREW + keepers + heads + spare) as f32);
+            app.world.entity_mut(entity).insert(core_sim::BandBench {
+                orders: vec![{
+                    let mut order = core_sim::BenchOrder::new("spear", ORDINARY_BENCH_CREW);
+                    order.crew = core_sim::BenchCrew {
+                        at_tool: 0,
+                        by_hand: ORDINARY_BENCH_CREW,
+                    };
+                    order
+                }],
+                ..Default::default()
+            });
+        } else {
+            app.world.entity_mut(entity).insert(core_sim::BandBench {
+                orders: vec![{
+                    const MORE_HANDS_THAN_ANY_BAND: u32 = 1_000_000;
+                    let mut order = core_sim::BenchOrder::new("spear", 1);
+                    order.crew = core_sim::BenchCrew {
+                        at_tool: 0,
+                        by_hand: MORE_HANDS_THAN_ANY_BAND,
+                    };
+                    order
+                }],
+                ..Default::default()
+            });
+        }
+        if spare_for_builds.is_none() {
+            stock_the_spear_inputs(&mut app, entity);
+        }
         {
             let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
             cohort.last_food_need = cohort.size as f32 * LOW_YIELD_MEAL;
@@ -15216,6 +15244,9 @@ mod tests {
             allocation.assignments[index].staffing.keepers = keepers;
             allocation.assignments[index].staffing.bare = heads;
             allocation.last_yields[index].realized = realized;
+            if spare_for_builds.is_some() {
+                allocation.last_yields[index].actual = LUMPY_TAKE_COVERING_THE_WANT;
+            }
         }
         core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         (app, band, entity, worked)
@@ -15290,20 +15321,25 @@ mod tests {
         );
     }
 
-    /// **PRECEDENCE**: idle hands win, then a falling food order, then low-yield hands.
+    /// **A FALLING ORDER REFUSES THE LOW-YIELD OFFER, BENCH OR NO BENCH**: low-yield hands are offered; with food falling new
+    /// sites are dealt before the build, so the offer is refused, and clearing the bench does not free enough hands.
     #[test]
-    fn idle_hands_and_a_falling_order_outrank_the_low_yield_trigger() {
+    fn a_falling_order_refuses_the_low_yield_offer_with_or_without_a_bench() {
         let (mut app, band, entity, _) = low_yield_scene(0, LOW_YIELD_HEADS, ALMOST_NOTHING, true);
         assert_eq!(
             wire_proposal(&mut app, band).map(|offer| offer.trigger),
             Some("low_yield".to_string())
         );
+        // The smallest whole larder the demographic forecast feeds without deaths (a starving one shrinks the pool and
+        // pauses the newest job), still far under the target below.
+        const SMALLEST_LARDER_WITH_NO_FORECAST_DEATHS: f32 = 7.0;
         // Falling: a small larder under a target nothing fills.
         {
             let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
-            cohort
-                .stores
-                .reset_food("fresh_plant", scalar_from_f32(1.0));
+            cohort.stores.reset_food(
+                "fresh_plant",
+                scalar_from_f32(SMALLEST_LARDER_WITH_NO_FORECAST_DEATHS),
+            );
             app.world
                 .get_mut::<LaborAllocation>(entity)
                 .unwrap()
@@ -15313,20 +15349,18 @@ mod tests {
                 .target = 1000;
         }
         core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
-        assert_eq!(
-            wire_proposal(&mut app, band).map(|offer| offer.trigger),
-            Some("food_falling".to_string()),
-            "a falling order wins over low-yield hands"
+        assert!(
+            wire_proposal(&mut app, band).is_none(),
+            "food is short, so new sites go before the build and the bench leaves it too few hands: no offer"
         );
-        // Idle hands: the bench no longer takes everyone.
+        // The bench no longer takes everyone: the offer is still refused, the new sites take the hands first.
         app.world
             .entity_mut(entity)
             .insert(core_sim::BandBench::default());
         core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
-        assert_eq!(
-            wire_proposal(&mut app, band).map(|offer| offer.trigger),
-            Some("idle".to_string()),
-            "idle hands win over everything"
+        assert!(
+            wire_proposal(&mut app, band).is_none(),
+            "with the bench gone the new sites still take the hands before the build"
         );
     }
 
@@ -15361,26 +15395,38 @@ mod tests {
 
     /// Put wood in the band's store, so a build that eats it is not stalled on materials.
     fn stock_wood(app: &mut bevy::prelude::App, entity: Entity) {
-        const WOOD_ON_HAND: u32 = 1000;
+        stock_material(app, entity, "wood");
+    }
+
+    /// The scenes' bench order is a spear order: stock what a spear is made of, so the gate prices the order at the
+    /// crew the store can work (the gate reads the inputs the store holds, exactly as the labor pass does).
+    fn stock_the_spear_inputs(app: &mut bevy::prelude::App, entity: Entity) {
+        for material in ["bone", "fibre", "hide"] {
+            stock_material(app, entity, material);
+        }
+    }
+
+    fn stock_material(app: &mut bevy::prelude::App, entity: Entity, material: &str) {
+        const UNITS_ON_HAND: u32 = 1000;
         let materials = app
             .world
             .resource::<core_sim::MaterialsConfigHandle>()
             .get();
         let readings: std::collections::BTreeMap<String, f32> = materials
-            .material("wood")
-            .expect("the roster carries wood")
+            .material(material)
+            .expect("the roster carries the material")
             .characteristics
             .iter()
             .map(|axis| (axis.clone(), core_sim::OPENING_MATERIAL_READING))
             .collect();
         let key = materials
-            .band_key("wood", &readings)
-            .expect("wood has a band key");
+            .band_key(material, &readings)
+            .expect("the material has a band key");
         app.world
             .get_mut::<PopulationCohort>(entity)
             .expect("cohort")
             .stores
-            .deposit_material("wood", key, Scalar::from_u32(WOOD_ON_HAND), &readings);
+            .deposit_material(material, key, Scalar::from_u32(UNITS_ON_HAND), &readings);
     }
 
     /// The drying rack's declaration, taken from the idle fixture after an approval.
@@ -15458,7 +15504,7 @@ mod tests {
             Some("idle".to_string()),
             "the same build at its cap leaves him free to offer"
         );
-        // Low-yield hands, then a falling food order.
+        // Low-yield hands.
         let (mut app, band, entity, _) = low_yield_scene(0, LOW_YIELD_HEADS, ALMOST_NOTHING, true);
         stock_wood(&mut app, entity);
         rack_staffed(&mut app, entity, &rack, 1);
@@ -15472,30 +15518,163 @@ mod tests {
             Some("low_yield".to_string()),
             "liveness: the same band offers once the build is full"
         );
+        // **The offer is judged against the hands the band will have**: a larder that starves people before the next labor
+        // pass shrinks that pool. The offer is made if and only if the deal - the build declared as the chief's newest job,
+        // run as the approval's restaff and the labor pass run it - holds every build he took on in full.
+        let offered = core_sim::chief_proposals::prepare_approval(
+            &mut app.world,
+            FactionId(0),
+            core_sim::BandId(band),
+        )
+        .expect("liveness: the band has an offer standing before its larder fails");
         {
             let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
             cohort
                 .stores
-                .reset_food("fresh_plant", scalar_from_f32(1.0));
-            app.world
-                .get_mut::<LaborAllocation>(entity)
-                .unwrap()
-                .orders
-                .get_mut("food")
-                .unwrap()
-                .target = 1000;
+                .reset_food("fresh_plant", scalar_from_f32(LARDER_THAT_STARVES));
         }
-        rack_staffed(&mut app, entity, &rack, 1);
-        assert!(
-            wire_proposal(&mut app, band).is_none(),
-            "a build at 1 of {RACK_CAP} holds the falling-food offer back"
+        rack_staffed(&mut app, entity, &rack, RACK_CAP);
+        // The offer's gate deals the allocation the approval would stand on (a new row staged and listed, the
+        // build the chief's newest job).
+        let held = match offered.gate_allocation(&app.world) {
+            Some(declared) => core_sim::staffing::builds_held_in_full(&app.world, entity, declared),
+            None => true,
+        };
+        assert_eq!(
+            wire_proposal(&mut app, band).is_some(),
+            held,
+            "the offer stands if and only if the deal holds it in full (the deal holds it: {held})"
         );
+    }
+
+    /// The most hands the sized scene is searched for the fewest that get an offer made.
+    const MOST_SPARE_HANDS_SEARCHED: u32 = 200;
+    /// Turns after the approval a build must still hold its full builder crew.
+    const TURNS_A_BUILD_STAYS_CREWED: u32 = 3;
+
+    /// Make the scene's food order read Falling: a small larder under a target nothing fills.
+    fn let_food_fall(app: &mut bevy::prelude::App, entity: Entity) {
+        {
+            let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
+            let size = cohort.size;
+            cohort.stores.reset_food(
+                "fresh_plant",
+                scalar_from_f32(size as f32 * LOW_YIELD_MEAL * LARDER_TURNS_UNDER_THE_TARGET),
+            );
+        }
+        app.world
+            .get_mut::<LaborAllocation>(entity)
+            .unwrap()
+            .orders
+            .get_mut("food")
+            .unwrap()
+            .target = 1000;
+        core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
+    }
+
+    /// The sized scene with `spare` hands for builds, its food order falling or not, and whether the chief offers.
+    fn sized_scene(
+        spare: u32,
+        falling: bool,
+    ) -> (bevy::prelude::App, u64, Entity, Option<WireProposal>) {
+        let (mut app, band, entity, _) =
+            low_yield_scene_with(0, LOW_YIELD_HEADS, ALMOST_NOTHING, true, Some(spare));
+        if falling {
+            let_food_fall(&mut app, entity);
+        }
+        let offer = wire_proposal(&mut app, band);
+        (app, band, entity, offer)
+    }
+
+    /// The fewest spare hands at which the sized scene's offer is made.
+    fn fewest_spare_hands_for_an_offer(falling: bool) -> u32 {
+        (0..=MOST_SPARE_HANDS_SEARCHED)
+            .find(|spare| sized_scene(*spare, falling).3.is_some())
+            .expect("some number of spare hands gets the offer made")
+    }
+
+    /// Approve through the shipped path, then check every declared build holds its full builder crew on the approval
+    /// turn and on each of the turns after.
+    fn approve_and_hold_the_builds(app: &mut bevy::prelude::App, band: u64, entity: Entity) {
+        core_sim::chief_proposals::approve_proposal(
+            &mut app.world,
+            FactionId(0),
+            core_sim::BandId(band),
+        )
+        .expect("the standing offer is approved");
+        for turn in 0..=TURNS_A_BUILD_STAYS_CREWED {
+            let allocation = app.world.get::<LaborAllocation>(entity).unwrap();
+            assert!(
+                !allocation.builds.is_empty() && !allocation.build_crews.is_empty(),
+                "the approved build is declared and crewed ({turn} turns after the approval)"
+            );
+            for (source, crew) in &allocation.build_crews {
+                assert!(
+                    crew.cap > 0 && crew.total() >= crew.cap,
+                    "the build {source:?} holds its full crew {turn} turns after the approval: {} of {}",
+                    crew.total(),
+                    crew.cap
+                );
+            }
+            core_sim::run_turn(app);
+        }
+    }
+
+    /// **A FALLING FOOD ORDER REFUSES THE OFFER**: food is short, so new food sites are dealt before builds and the
+    /// bench's hands go first; a build on the offered row would not be crewed in full. The same scene offers while
+    /// food is not falling.
+    #[test]
+    fn a_falling_food_order_refuses_an_offer_the_bench_and_new_sites_leave_no_hands_for() {
+        let rack = approved_rack_declaration();
+        let (mut app, band, entity, _) = low_yield_scene(0, LOW_YIELD_HEADS, ALMOST_NOTHING, true);
+        stock_wood(&mut app, entity);
         rack_staffed(&mut app, entity, &rack, RACK_CAP);
         assert_eq!(
             wire_proposal(&mut app, band).map(|offer| offer.trigger),
-            Some("food_falling".to_string()),
-            "liveness: the same band offers once the build is full"
+            Some("low_yield".to_string()),
+            "liveness: with food not falling the same band offers"
         );
+        let_food_fall(&mut app, entity);
+        assert!(
+            wire_proposal(&mut app, band).is_none(),
+            "food is short, so new sites are dealt first and the offer cannot be crewed in full"
+        );
+    }
+
+    /// **WITH JUST ENOUGH HANDS THE OFFER IS MADE, CREWED IN FULL AND STAYS CREWED**: the bench, the row's steady crew
+    /// and the build's cap. One hand fewer and it is refused.
+    #[test]
+    fn an_offer_is_made_only_with_the_hands_to_crew_it_and_is_then_crewed_in_full() {
+        let enough = fewest_spare_hands_for_an_offer(false);
+        assert!(
+            enough > 0,
+            "liveness: the scene refuses with no spare hands"
+        );
+        let (_, _, _, short) = sized_scene(enough - 1, false);
+        assert!(
+            short.is_none(),
+            "one hand short of the build's cap: refused"
+        );
+        let (mut app, band, entity, offer) = sized_scene(enough, false);
+        assert!(offer.is_some(), "with the hands it is offered");
+        approve_and_hold_the_builds(&mut app, band, entity);
+    }
+
+    /// **FALLING FOOD COSTS THE OFFER THE NEW SITES' HANDS TOO**: with food short, new food sites are dealt before the
+    /// build, so the offer needs more hands than with food met - and with them it is made and stays crewed.
+    #[test]
+    fn a_falling_food_offer_waits_for_the_new_sites_hands_and_is_then_crewed_in_full() {
+        let fed = fewest_spare_hands_for_an_offer(false);
+        let falling = fewest_spare_hands_for_an_offer(true);
+        assert!(
+            falling > fed,
+            "liveness: short food needs more hands ({falling}) than met food ({fed})"
+        );
+        let (_, _, _, short) = sized_scene(falling - 1, true);
+        assert!(short.is_none(), "one hand short: refused");
+        let (mut app, band, entity, offer) = sized_scene(falling, true);
+        assert!(offer.is_some(), "with the hands it is offered");
+        approve_and_hold_the_builds(&mut app, band, entity);
     }
 
     /// **A BUILD THAT CANNOT TAKE BUILDERS DOES NOT HOLD HIM BACK**: the rack eats wood, and with none
@@ -16584,8 +16763,10 @@ mod tests {
             1,
             "the re-crew replaces the row on the same source, it does not add one"
         );
+        // **The player's word is the Max; the crew the sim staffs under it is its own answer** (#871).
         assert_eq!(
-            allocation.assignments[0].workers, EASED_OFF_WORKERS,
+            allocation.assignments[0].max_workers,
+            Some(EASED_OFF_WORKERS),
             "the eased-off crew is what the command must be able to apply"
         );
         assert_eq!(
@@ -25864,6 +26045,10 @@ mod tests {
     fn work_priority_marks_a_row_lives_on_the_wire_and_survives_an_edit() {
         use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
+        /// How many hands the edit raises the row's Max by, and the floor it asks the sim to work down to.
+        const EDIT_RAISES_THE_MAX_BY: u32 = 5;
+        const EDIT_FLOOR_BELOW_BEST: f32 = 0.0;
+
         let mut app = build_world_app();
         let faction = FactionId(0);
         let tile = UVec2::new(3, 3);
@@ -25932,20 +26117,27 @@ mod tests {
             faction,
             Some(FIXTURE_BAND_ID),
             "forage".to_string(),
-            crew_before + 1,
+            crew_before + EDIT_RAISES_THE_MAX_BY,
             Some(tile.x),
             Some(tile.y),
             None,
             None,
-            None,
+            // **A floor the player sets below Best**: at Best the sim funds the steady crew whatever the Max says,
+            // so the edit that visibly lands is the one that asks the sim to draw the stand down.
+            Some(EDIT_FLOOR_BELOW_BEST),
             None,
             Vec::new(),
             false,
         );
+        let (rank_after, crew_after) = forage_row(&mut app).expect("the row survived the edit");
         assert_eq!(
-            forage_row(&mut app),
-            Some((fb::SourcePriority::Low, crew_before + 1)),
-            "the edit LANDED and the mark survived it"
+            rank_after,
+            fb::SourcePriority::Low,
+            "the mark survived the edit"
+        );
+        assert!(
+            crew_after > crew_before,
+            "the edit LANDED: the deeper floor staffs more hands ({crew_before} -> {crew_after})"
         );
 
         // An unknown level is refused by name — it must NOT silently land on the default, which is
@@ -30532,6 +30724,17 @@ mod tests {
 
     /// Stand a forage row on `patch` with a Max of `max` (`0` = no Max).
     fn forage_row(app: &mut bevy::prelude::App, band: BandId, patch: UVec2, max: u32) {
+        forage_row_at(app, band, patch, max, None);
+    }
+
+    /// A forage row at a floor the player named (`None` = the shipped default, Best).
+    fn forage_row_at(
+        app: &mut bevy::prelude::App,
+        band: BandId,
+        patch: UVec2,
+        max: u32,
+        floor: Option<f32>,
+    ) {
         handle_assign_labor(
             app,
             FactionId(0),
@@ -30542,7 +30745,7 @@ mod tests {
             Some(patch.y),
             None,
             None,
-            None,
+            floor,
             None,
             Vec::new(),
             false,
@@ -30658,6 +30861,9 @@ mod tests {
         );
     }
 
+    /// The floor of a row the player set to take a stand down to nothing (Eradicate).
+    const A_STRIP_FLOOR: f32 = 0.0;
+
     /// A band whose every hand the sim has staffed onto sources, and its entity.
     fn fully_staffed_band(app: &mut bevy::prelude::App) -> (BandId, Entity) {
         let band = band_with_an_open_loadout_window(app);
@@ -30667,8 +30873,10 @@ mod tests {
             let patch = registry.patch_mut(*pos).expect("a seeded patch");
             patch.biomass = patch.carrying_capacity;
         }
+        // **The player set every row to strip its patch**: at Best the sim funds only the steady crews and leaves
+        // the rest idle, so a band whose every hand is on a source is one whose rows draw their stands down.
         for patch in &patches {
-            forage_row(app, band, *patch, 0);
+            forage_row_at(app, band, *patch, 0, Some(A_STRIP_FLOOR));
         }
         let staffed = staffed_hands(app, entity);
         let pool = band_workforce(app, entity).pool;
@@ -32342,6 +32550,7 @@ mod long_move_tests {
                 .expect("a cohort")
                 .working,
         );
+        const A_STRIP_FLOOR: f32 = 0.0;
         // Forage rows on the nearest patches, each with a Max of every hand: the sim staffs them from
         // the pool, so together they take everyone the band has.
         let camp = position(&app, home);
@@ -32368,7 +32577,8 @@ mod long_move_tests {
                 Some(at.y),
                 None,
                 None,
-                None,
+                // The player set the rows to strip their patches, so each draws on every hand it can use.
+                Some(A_STRIP_FLOOR),
                 None,
                 Vec::new(),
                 false,

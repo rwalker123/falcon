@@ -1997,6 +1997,7 @@ fn animal_landed(herd: &Herd, def: &SpeciesDef, workers: u32, s: &Shipped) -> La
         UNIT_OUTPUT_MULTIPLIER,
         DEFAULT_ESCAPEMENT_FLOOR,
         0.0,
+        false,
         s.labor.yield_average_horizon_turns,
         &demographics.keeping,
         // What the typical band eats a turn: a pack that lands aged by its walk keeps only the
@@ -2055,6 +2056,7 @@ fn plant_landed(species: &str, terrain: TerrainType, s: &Shipped) -> Landed {
         DEFAULT_ESCAPEMENT_FLOOR,
         &TakeSelection::EVERYTHING,
         0.0,
+        false,
         s.labor.yield_average_horizon_turns,
         &DemographicsConfig::builtin().keeping,
     );

@@ -12,9 +12,9 @@ use core_sim::auto_craft::auto_craft_fill;
 use core_sim::staffing::restaff_band;
 use core_sim::{
     advance_crafting, build_test_app, recapture_snapshot_in_place, scalar_from_f32, BandBench,
-    BandEquipment, BenchOrder, BuildSource, KeepingIssue, LaborAllocation, LocalStore,
-    MaterialsConfigHandle, PopulationCohort, ResidentBand, SimulationTick, SnapshotHistory,
-    SourcePriority,
+    BandEquipment, BandLeader, BandLeadership, BenchOrder, BuildSource, KeepingIssue,
+    LaborAllocation, LeaderKind, LocalStore, MaterialsConfigHandle, PopulationCohort, ResidentBand,
+    SimulationTick, SnapshotHistory, SourcePriority,
 };
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 use std::collections::BTreeMap;
@@ -849,7 +849,7 @@ fn read_first_frame(app: &mut App, band: Entity) -> FirstFrame {
                 row.handsToBench().unwrap_or_default().to_string(),
             )
         })
-        .expect("the forage row is published");
+        .unwrap_or_default();
     let bench = cohort.bench().expect("the bench row");
     FirstFrame {
         forage,
@@ -937,6 +937,52 @@ fn two_high_orders_each_take_one_hand_and_the_row_names_both() {
             "1 to the {} order, 1 to the {} order",
             frame.orders[0].0, frame.orders[1].0
         )
+    );
+}
+
+/// **3b. A band that gains a leader leaves the leaderless bench state behind.** The leaderless
+/// passes write `first_call` and `hold_losses`; the leader's deal writes neither, so they must be
+/// cleared when it restaffs, or the wire keeps publishing the last leaderless values.
+#[test]
+fn a_band_that_gains_a_leader_publishes_no_leaderless_bench_state() {
+    let (mut app, band, _) = hold_band_with_orders(
+        0,
+        &[
+            (FIRST_ORDER_RECIPE, SourcePriority::High),
+            (SECOND_ORDER_RECIPE, SourcePriority::High),
+        ],
+    );
+    let before = read_first_frame(&mut app, band);
+    assert!(
+        before
+            .every_hands_to_bench
+            .iter()
+            .any(|text| !text.is_empty()),
+        "liveness: the leaderless deal published a hands-to-bench line"
+    );
+    assert!(
+        !bench(&app, band).hold_losses.is_empty() && bench(&app, band).first_call.pool > 0,
+        "liveness: the leaderless deal wrote first_call and hold_losses"
+    );
+    app.world
+        .get_mut::<BandLeadership>(band)
+        .expect("a spawned band carries its leadership")
+        .leader = Some(BandLeader {
+        name: "Orrin".to_string(),
+        kind: LeaderKind::Chief,
+        since_turn: 1,
+    });
+    staff(&mut app, band);
+    assert!(
+        bench(&app, band).hold_losses.is_empty(),
+        "the leader's deal leaves no hold losses"
+    );
+    assert_eq!(bench(&app, band).first_call, Default::default());
+    let after = read_first_frame(&mut app, band);
+    assert!(
+        after.every_hands_to_bench.iter().all(String::is_empty),
+        "no hands-to-bench text for a led band: {:?}",
+        after.every_hands_to_bench
     );
 }
 

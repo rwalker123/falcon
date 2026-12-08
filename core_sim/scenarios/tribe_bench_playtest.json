@@ -1,0 +1,272 @@
+{
+  "name": "tribe_bench_playtest",
+  "opening": false,
+  "note": "A tribe of three kin bands under chiefs (home at (13, 11), east at (16, 11), south at (13, 14)). The tribe owns five works: grade the trail tiles at (14, 11), (15, 11) and (14, 12) to dirt road, pave the dirt road at (15, 10), and dig a storage pit at south's camp (a pit needs no tools, so it marks nothing). Every band holds its own kits and plenty of wood, stone, bone and fibre, but NO earthmoving or stone dressing tools, so the road builders go short. WHAT TO LOOK AT, after pressing End Turn once: select home (auto-craft off), open Crafting, read Make next: Earthmoving x6 reads 'for the tribe'. Then select east (auto-craft on): its bench queue holds Stone dressing x4 and Earthmoving x3, each marked 'for the tribe'; they are made over the next few turns and the marks go with the orders.",
+  "world": {
+    "preset": "earthlike",
+    "width": 80,
+    "height": 52,
+    "seed": 41733,
+    "profile": "late_forager_tribe",
+    "archetypes": {
+      "major": 0,
+      "minor": 0
+    }
+  },
+  "factions": [
+    {
+      "faction": 0,
+      "knowledge": [
+        "messengers",
+        "ritual",
+        "storage",
+        "roadbuilding",
+        "paving",
+        "knapping",
+        "woodcraft",
+        "bone_working",
+        "tanning",
+        "weaving"
+      ],
+      "rungs": [],
+      "bands": [
+        {
+          "id": "home",
+          "at": [
+            13,
+            11
+          ],
+          "size": 300,
+          "ages": {
+            "children": 0.2,
+            "working": 0.7,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 700.0
+            }
+          ],
+          "leader": true,
+          "stock": {
+            "kits": {
+              "gathering": 20,
+              "big_game": 10,
+              "sledding": 10
+            },
+            "items": {
+              "loom": 1,
+              "tanning_frame": 1,
+              "bone_awl": 1,
+              "billet": 1,
+              "axe": 4,
+              "wedges": 4
+            },
+            "materials": {
+              "bone": 12,
+              "fibre": 120,
+              "hide": 40,
+              "wood": 60,
+              "stone": 40
+            }
+          }
+        },
+        {
+          "id": "east",
+          "at": [
+            16,
+            11
+          ],
+          "size": 150,
+          "ages": {
+            "children": 0.2,
+            "working": 0.7,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 700.0
+            }
+          ],
+          "leader": true,
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 20,
+              "big_game": 10,
+              "sledding": 10
+            },
+            "items": {
+              "loom": 1,
+              "tanning_frame": 1,
+              "bone_awl": 1,
+              "billet": 1,
+              "axe": 4,
+              "wedges": 4
+            },
+            "materials": {
+              "bone": 12,
+              "fibre": 120,
+              "hide": 40,
+              "wood": 60,
+              "stone": 40
+            }
+          }
+        },
+        {
+          "id": "south",
+          "at": [
+            13,
+            14
+          ],
+          "size": 150,
+          "ages": {
+            "children": 0.2,
+            "working": 0.7,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 700.0
+            }
+          ],
+          "leader": true,
+          "stock": {
+            "kits": {
+              "gathering": 20,
+              "big_game": 10,
+              "sledding": 10
+            },
+            "items": {
+              "loom": 1,
+              "tanning_frame": 1,
+              "bone_awl": 1,
+              "billet": 1,
+              "axe": 4,
+              "wedges": 4
+            },
+            "materials": {
+              "bone": 12,
+              "fibre": 120,
+              "hide": 40,
+              "wood": 60,
+              "stone": 40
+            }
+          }
+        }
+      ],
+      "tribes": [
+        {
+          "bands": [
+            "home",
+            "east",
+            "south"
+          ],
+          "works": [
+            {
+              "band": "home",
+              "branch": "route",
+              "at": [
+                14,
+                11
+              ],
+              "target_rung": "route:dirt_road",
+              "priority": null
+            },
+            {
+              "band": "home",
+              "branch": "route",
+              "at": [
+                15,
+                11
+              ],
+              "target_rung": "route:dirt_road",
+              "priority": null
+            },
+            {
+              "band": "home",
+              "branch": "route",
+              "at": [
+                14,
+                12
+              ],
+              "target_rung": "route:dirt_road",
+              "priority": null
+            },
+            {
+              "band": "south",
+              "branch": "food_stores",
+              "at": [
+                13,
+                14
+              ],
+              "target_rung": "food_stores:storage_pit",
+              "priority": null
+            },
+            {
+              "band": "east",
+              "branch": "route",
+              "at": [
+                15,
+                10
+              ],
+              "target_rung": "route:paved_road",
+              "priority": null
+            }
+          ]
+        }
+      ],
+      "labor": [],
+      "roads": [
+        {
+          "at": [
+            14,
+            11
+          ],
+          "rung": "trail"
+        },
+        {
+          "at": [
+            15,
+            11
+          ],
+          "rung": "trail"
+        },
+        {
+          "at": [
+            14,
+            12
+          ],
+          "rung": "trail"
+        },
+        {
+          "at": [
+            15,
+            10
+          ],
+          "rung": "dirt_road",
+          "keeper": "east"
+        }
+      ],
+      "pens": [],
+      "bench": []
+    }
+  ],
+  "tiles": [
+    {
+      "at": [
+        13,
+        11
+      ],
+      "belief": 12.0
+    }
+  ],
+  "herds": [],
+  "deposits": []
+}

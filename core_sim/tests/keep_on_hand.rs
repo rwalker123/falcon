@@ -29,6 +29,13 @@ const ROCK: TerrainType = TerrainType::AlpineMountain;
 const BARREN: TerrainType = TerrainType::DeepOcean;
 const A_BIG_TARGET: u32 = 500;
 
+/// **The target whose deficit asks `want` units a turn of a store at nothing on hand** - the want is
+/// `deficit x store_refill_aggressiveness` (`work-party.md`, "Closest site first").
+fn deficit_for(want: f32) -> u32 {
+    let aggressiveness = core_sim::LaborConfig::builtin().store_refill_aggressiveness;
+    (want / aggressiveness).ceil() as u32
+}
+
 /// A world whose band has a chief already: the first managing pass is his arrival.
 fn world() -> (App, Entity, UVec2) {
     let (mut app, band, camp) = leaderless_world();
@@ -407,7 +414,7 @@ fn the_draw_sums_the_three_seams_and_sets_the_hold_crew() {
 }
 
 #[test]
-fn a_quarry_outranks_a_nearer_gathering_site_and_a_tie_goes_to_the_nearer() {
+fn a_site_that_can_hold_a_quarry_beats_a_nearer_scatter_and_a_tie_goes_to_the_nearer() {
     let (mut app, band, camp) = world();
     let width = app.world.resource::<TileRegistry>().width;
     let near = UVec2::new((camp.x + 1) % width, camp.y);
@@ -425,6 +432,9 @@ fn a_quarry_outranks_a_nearer_gathering_site_and_a_tie_goes_to_the_nearer() {
         "on a tie the nearer wins"
     );
 
+    // The nearer ground is a loose scatter no quarry could go on: it is never a store's site, so the
+    // farther rock (inside the fence) is.
+    reground(&mut app, near, TerrainType::PrairieSteppe);
     seat(&mut app, far, shipped::extraction_quarry());
     core_sim::staffing::restaff_band(&mut app.world, band);
     assert_eq!(
@@ -433,7 +443,7 @@ fn a_quarry_outranks_a_nearer_gathering_site_and_a_tie_goes_to_the_nearer() {
             .map(|r| r.0)
             .collect::<Vec<_>>(),
         vec![far],
-        "a quarry (more per hand) outranks the nearer gathering site"
+        "a site a quarry can go on beats a nearer scatter that cannot hold one"
     );
 }
 
@@ -799,7 +809,7 @@ fn a_wood_order_takes_several_stands_when_one_gives_too_little() {
     let each = one_stands_cap(&mut app, band);
     assert!(each > 0.0, "**LIVENESS**: a woodland stand regrows");
     // A want of one and a half stands' regrowth, with nothing on hand and no draw.
-    keep_wood(&mut app, band, (each * 15.0).ceil() as u32);
+    keep_wood(&mut app, band, deficit_for(each * 1.5));
     let rows = wood_rows(&app, band);
     assert_eq!(
         rows.iter().map(|row| row.0).collect::<Vec<_>>(),
@@ -825,7 +835,7 @@ fn a_wood_order_takes_several_stands_when_one_gives_too_little() {
 fn the_stand_list_shrinks_when_the_want_falls_and_a_pinned_row_stays() {
     let (mut app, band, stands) = timber_world();
     let each = one_stands_cap(&mut app, band);
-    keep_wood(&mut app, band, (each * 25.0).ceil() as u32);
+    keep_wood(&mut app, band, deficit_for(each * 2.5));
     assert_eq!(
         wood_rows(&app, band).len(),
         STANDS,
@@ -860,7 +870,7 @@ fn the_stand_list_shrinks_when_the_want_falls_and_a_pinned_row_stays() {
             goods: Default::default(),
             rejoins_row: false,
         });
-    keep_wood(&mut app, band, (each * 5.0).ceil() as u32);
+    keep_wood(&mut app, band, deficit_for(each * 0.5));
     let rows = wood_rows(&app, band);
     assert_eq!(
         rows.iter().map(|row| row.0).collect::<Vec<_>>(),
@@ -933,7 +943,7 @@ fn stands_that_regrow_less_than_the_draw_are_all_worked_at_best_and_publish_the_
 fn releasing_wood_keeps_every_row_with_its_crew_as_the_max() {
     let (mut app, band, _) = timber_world();
     let each = one_stands_cap(&mut app, band);
-    keep_wood(&mut app, band, (each * 25.0).ceil() as u32);
+    keep_wood(&mut app, band, deficit_for(each * 2.5));
     let before = app
         .world
         .get::<LaborAllocation>(band)
@@ -1015,7 +1025,7 @@ fn a_band_short_of_hands_reports_the_low_orders_hold_crew_short_while_the_high_o
             allocation.orders.insert(
                 kind.to_string(),
                 BandOrder {
-                    target: A_BIG_TARGET,
+                    target: A_SMALL_WOOD_TARGET,
                     priority,
                     owner: OrderOwner::Chief,
                 },
@@ -1183,7 +1193,7 @@ fn a_player_stand_under_a_chiefs_wood_order_stays_the_players() {
         &core_sim::keep_on_hand::dig_key(WOOD, stands[0].x, stands[0].y),
     );
     hand_wood(&mut app, band, stands[0], 2);
-    keep_wood(&mut app, band, (each * 15.0).ceil() as u32);
+    keep_wood(&mut app, band, deficit_for(each * 1.5));
     assert_eq!(
         listed_wood(&app, band),
         stands[1..].to_vec(),
@@ -1235,7 +1245,7 @@ fn releasing_one_stand_leaves_the_order_the_chiefs_and_claiming_it_back_clears_t
     use core_sim::keep_on_hand::{claim_row, dig_key, release_row};
     let (mut app, band, _stands) = timber_world();
     let each = one_stands_cap(&mut app, band);
-    keep_wood(&mut app, band, (each * 15.0).ceil() as u32);
+    keep_wood(&mut app, band, deficit_for(each * 1.5));
     let listed = listed_wood(&app, band);
     assert_eq!(listed.len(), 2, "**LIVENESS**: two chief stands");
     let key = dig_key(WOOD, listed[0].x, listed[0].y);
@@ -1280,7 +1290,7 @@ fn a_stand_handed_over_below_the_chiefs_set_stays_listed_in_reserve() {
     use core_sim::keep_on_hand::{claim_row, dig_key, release_row};
     let (mut app, band, stands) = timber_world();
     let each = one_stands_cap(&mut app, band);
-    keep_wood(&mut app, band, (each * 0.5).ceil() as u32);
+    keep_wood(&mut app, band, deficit_for(each * 0.05));
     assert_eq!(
         listed_wood(&app, band).len(),
         1,
@@ -1323,7 +1333,7 @@ fn a_stand_handed_over_below_the_chiefs_set_stays_listed_in_reserve() {
 fn a_hand_command_is_refused_on_a_listed_stand_and_taken_on_a_players() {
     let (mut app, band, stands) = timber_world();
     let each = one_stands_cap(&mut app, band);
-    keep_wood(&mut app, band, (each * 15.0).ceil() as u32);
+    keep_wood(&mut app, band, deficit_for(each * 1.5));
     hand_wood(&mut app, band, stands[2], 2);
     let allocation = app.world.get::<LaborAllocation>(band).unwrap();
     let keeper = core_sim::keep_on_hand::Keeper::of(app.world.get::<BandLeadership>(band), "Camp");
@@ -1405,7 +1415,7 @@ fn a_full_stand_gives_its_stock_above_the_floor_so_one_row_covers_a_want_past_it
     // A want past what one stand regrows, inside what one full stand can be asked.
     let want = regrowth * 1.5;
     assert!(want < cap, "the fixture's want fits one stand");
-    keep_wood(&mut app, band, (want * 10.0).ceil() as u32);
+    keep_wood(&mut app, band, deficit_for(want));
     let rows = wood_rows(&app, band);
     assert_eq!(
         rows.iter().map(|row| row.0).collect::<Vec<_>>(),
@@ -1415,11 +1425,11 @@ fn a_full_stand_gives_its_stock_above_the_floor_so_one_row_covers_a_want_past_it
     let order = published_order(&mut app, WOOD);
     let allocation = app.world.get::<LaborAllocation>(band).unwrap();
     assert_eq!(
-        order.refill_wanted,
-        allocation.order_crew(WOOD).3,
+        order.hold_wanted,
+        allocation.order_crew(WOOD).1,
         "the published hands wanted are the one row's, with no head per stand left over"
     );
-    assert!(order.refill_wanted > 0, "**LIVENESS**: the row wants hands");
+    assert!(order.hold_wanted > 0, "**LIVENESS**: the row wants hands");
     assert!(
         (order.sustainable - regrowth * STANDS as f32).abs() < 1e-3,
         "sustainable stays regrowth only: {} vs {}",
@@ -1485,14 +1495,15 @@ fn a_stand_worked_through_real_turns_is_never_drawn_below_its_floor() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The chief's ranking: net per hand after the walk, then what the tile gives, then tile order.
+// The chief's site choice: inside the fence, on ground that can hold the branch's working, nearest first.
 // ---------------------------------------------------------------------------------------------
 
 /// A small standing order: one stand covers it, so only the first-ranked stand is listed.
 const A_SMALL_WOOD_TARGET: u32 = 10;
-/// Thin ground: a stand the shipped wood table holds a quarter of a woodland's capacity on.
-const THIN_STAND: TerrainType = TerrainType::Floodplain;
-/// How far out the far face stands, in tiles from camp (past the two-tile apron).
+/// Thin ground: a stand too small for the forestry branch's working rung (the shipped wood table holds
+/// 60 here against the rung's 70), so it is never a store's site.
+const THIN_STAND: TerrainType = TerrainType::PeatHeath;
+/// How far out the far face stands, in tiles from camp (past the chief's fence).
 const FAR_FACE: u32 = 8;
 /// Sleds and axes the band holds in the kitted case.
 const KIT_UNITS: u32 = 4;
@@ -1547,10 +1558,10 @@ fn chosen_wood(app: &App, band: Entity) -> Vec<UVec2> {
     wood_rows(app, band).iter().map(|row| row.0).collect()
 }
 
-/// **A THIN STAND NEARER THAN A BIG FOREST NO LONGER WINS ON DISTANCE.** Both are inside the apron,
-/// so no walk separates them and the chief takes the stand that can give more.
+/// **A THIN STAND NEARER THAN A BIG FOREST IS NEVER A STORE'S SITE.** The stand cannot hold the
+/// forestry branch's working rung, so the chief takes the nearest ground that can.
 #[test]
-fn inside_the_apron_the_bigger_forest_is_picked_over_a_nearer_thin_stand() {
+fn a_thin_stand_nearer_than_a_big_forest_is_never_the_stores_site() {
     let (mut app, band, camp, width) = wood_ranking_world();
     let thin = UVec2::new((camp.x + 1) % width, camp.y);
     let big = UVec2::new((camp.x + 2) % width, camp.y);
@@ -1562,15 +1573,14 @@ fn inside_the_apron_the_bigger_forest_is_picked_over_a_nearer_thin_stand() {
     assert_eq!(
         chosen_wood(&app, band),
         vec![big],
-        "the big forest gives more a turn, and both are inside the apron"
+        "the thin stand cannot hold the working rung, so the nearest stand that can is the site"
     );
 }
 
-/// **A WALK IS PAID FOR BY THE PACK THE PORTER CARRIES.** A felling face past the apron cuts more a
-/// hand than the deadfall beside camp, but its cut walks home: with no sled a bare porter's pack is
-/// small and the walk eats the difference; with sleds the pack is big and the face wins.
+/// **THE FENCE HOLDS WHATEVER THE KIT.** A felling face past the chief's fence is never his store's
+/// site, with sleds in hand or without: the nearer stand inside the fence is.
 #[test]
-fn a_far_face_beats_a_near_stand_only_when_sleds_carry_its_cut_home() {
+fn a_far_face_past_the_fence_is_never_picked_whatever_the_kit() {
     let (mut app, band, camp, width) = wood_ranking_world();
     let near = UVec2::new((camp.x + 1) % width, camp.y);
     let far = UVec2::new((camp.x + FAR_FACE) % width, camp.y);
@@ -1582,27 +1592,27 @@ fn a_far_face_beats_a_near_stand_only_when_sleds_carry_its_cut_home() {
     assert_eq!(
         chosen_wood(&app, band),
         vec![near],
-        "without a sled the walk costs the far face more than it cuts over the near stand"
+        "without a sled the far face is past the fence"
     );
     hold_cutting_kit(&mut app, band, KIT_UNITS);
     core_sim::staffing::restaff_band(&mut app.world, band);
     assert_eq!(
         chosen_wood(&app, band),
-        vec![far],
-        "with sleds a porter hauls the far face's cut home and the face wins"
+        vec![near],
+        "with sleds the far face is still past the fence"
     );
 }
 
-/// **STONE NEVER REGROWS, SO THE TILE WITH MORE STOCK LEFT RANKS FIRST.** Two gathering scatters
-/// inside the apron, the nearer thin: the chief digs the bigger body.
+/// **A SCATTER TOO THIN FOR A QUARRY IS NEVER A STORE'S SITE.** Two sites inside the fence, the
+/// nearer a loose scatter: the chief digs the body a quarry can go on.
 #[test]
-fn stone_ties_on_what_is_left_in_the_ground() {
+fn a_scatter_too_thin_for_a_quarry_is_never_a_store_site() {
     let (mut app, band, camp) = world();
     let width = app.world.resource::<TileRegistry>().width;
     let near = UVec2::new((camp.x + 1) % width, camp.y);
     let far = UVec2::new((camp.x + 2) % width, camp.y);
     bare_the_map(&mut app);
-    reground(&mut app, near, TerrainType::RollingHills);
+    reground(&mut app, near, TerrainType::PrairieSteppe);
     reground(&mut app, far, ROCK);
     keep(&mut app, band, A_BIG_TARGET);
     assert_eq!(
@@ -1611,7 +1621,7 @@ fn stone_ties_on_what_is_left_in_the_ground() {
             .map(|r| r.0)
             .collect::<Vec<_>>(),
         vec![far],
-        "the bigger body is picked over the nearer thin one"
+        "the scatter is no site, so the body a quarry can go on is picked"
     );
 }
 

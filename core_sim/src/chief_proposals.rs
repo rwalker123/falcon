@@ -50,6 +50,9 @@ use crate::supply_network_config::SupplyNetworkConfigHandle;
 use crate::tile_improvement::TileImprovementRegistry;
 use crate::{CommandEventEntry, CommandEventKind};
 
+/// The escapement room at or under which a patch has nothing standing above its floor.
+const NO_ROOM_ABOVE_THE_FLOOR: f32 = 0.0;
+
 /// A build an approval is waiting on: tracked so its completion is credited once.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ApprovedBuild {
@@ -76,6 +79,15 @@ pub struct BandProposals {
     pub met_builds_ready: u32,
     /// The proposal on offer now (zero or one).
     pub current: Option<ChiefProposalState>,
+    /// **The chief's land warning** (advice only), published beside the build offer while it stands.
+    pub advice: Option<ChiefProposalState>,
+    /// Consecutive turns the land in reach, improved as far as the band's knowledge goes, fell short of
+    /// what the band eats ([]).
+    pub land_shortfall_turns: u32,
+    /// **THE CHIEF FOOD ROWS THE OFFER ON SCREEN RETIRES** (their source keys, poorest first): a new-ground offer the
+    /// pool cannot crew beside every committed row is made over these rows' freed hands ([`retirement_for`]), and
+    /// approving it removes exactly them. Empty for every other offer. In-sim only, not on the wire.
+    pub retires: Vec<String>,
 }
 
 /// Every band's proposal state (`SimState`, saved).
@@ -99,6 +111,21 @@ impl ChiefProposalBook {
             .and_then(|state| state.current.as_ref())
     }
 
+    /// Every row published for `band`: its build offer, then its land warning.
+    pub fn published(&self, band: BandId) -> Vec<ChiefProposalState> {
+        self.bands
+            .get(&band)
+            .map(|state| {
+                state
+                    .current
+                    .iter()
+                    .chain(state.advice.iter())
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// Credits the leader has been judged on become spent, and this turn's completions become next
     /// turn's judgement. Called once a turn at the foot of `advance_leadership`.
     pub fn rotate_met_builds(&mut self) {
@@ -118,6 +145,11 @@ struct Candidate {
     /// Where it stands in the ladder file: branch index then rung order.
     ladder_order: (usize, u32),
     food_saved: Option<f32>,
+    /// **What the site would bring home AFTER THE WALK**: [`Self::food_saved`] times the share of a
+    /// hand's cut that lands at the camp (`food_orders::patch_landed_share`, the food order's own
+    /// caravan forecast, transit rot included). The ranking's key; equal to `food_saved` inside the
+    /// apron and for a build that is not on a patch.
+    landed: Option<f32>,
     raises: Vec<KeepRaiseState>,
     phrase: String,
     rung_key: String,
@@ -125,6 +157,18 @@ struct Candidate {
     /// A patch the band holds no row on yet (the one exception to "never a new source"): approving
     /// it stages the row as a player's row and declares the build in one step.
     new_ground: bool,
+}
+
+impl Candidate {
+    /// Whether approving it stages the row the build stands on (a band or tile improvement, a new patch) rather than
+    /// declaring on a row the band already works - [`Approval::source_build`] is `None` for exactly these.
+    fn places_its_row(&self) -> bool {
+        self.new_ground
+            || matches!(
+                self.target,
+                LaborTarget::Band { .. } | LaborTarget::Tile { .. }
+            )
+    }
 }
 
 /// What a band is, read once.
@@ -142,6 +186,31 @@ pub const TRIGGER_IDLE: &str = "idle";
 pub const TRIGGER_FOOD_FALLING: &str = "food_falling";
 /// The `trigger` a proposal rides: hands working for almost nothing on the chief's food rows.
 pub const TRIGGER_LOW_YIELD: &str = "low_yield";
+/// The `trigger` of the chief's land warning: advice, not a build offer.
+pub const TRIGGER_LAND_SHORTFALL: &str = "land_shortfall";
+/// The build key the land warning answers to: `defer_proposal` with it dismisses the warning.
+pub const LAND_SHORTFALL_KEY: &str = "land_shortfall";
+
+/// The land warning's row: "Our land can't feed us all. It feeds about F of our N.", with the two things
+/// the band can do about it. Advice only - nothing here declares or changes anything.
+fn land_advice(keeper: &Keeper, reading: &crate::land_warning::LandReading) -> ChiefProposalState {
+    let feedable = reading.feedable();
+    let phrase = "split the band, or move camp".to_string();
+    ChiefProposalState {
+        build_key: LAND_SHORTFALL_KEY.to_string(),
+        phrase: phrase.clone(),
+        escalation: FALLING_ESCALATION,
+        text: format!(
+            "{} warns: Our land can't feed us all. It feeds about {feedable} of our {}. Perhaps {phrase}.",
+            keeper.subject, reading.mouths
+        ),
+        trigger: TRIGGER_LAND_SHORTFALL.to_string(),
+        feedable,
+        mouths: reading.mouths,
+        ..Default::default()
+    }
+}
+
 /// The escalation rung of a proposal raised by a falling food order (amber).
 const FALLING_ESCALATION: u32 = 2;
 /// The escalation rung of a proposal raised by low-yield hands: the notice rung.
@@ -284,6 +353,40 @@ pub(crate) fn band_spoilage_for(
     }))
 }
 
+/// **WHETHER ANOTHER BAND OF THE FACTION, WITH A LEADER AND A CAMP CLOSER TO `tile`, HAS IT INSIDE ITS OWN RANGE**
+/// (the apron and the chief's fence): that band's chief offers the site, so this band's chief lists his next closest.
+/// `distance` is this band's own distance to the tile; a tie goes to the lower `BandId`.
+fn closer_chief_wants(
+    world: &World,
+    view: &BandView,
+    bands: &[BandView],
+    tile: UVec2,
+    distance: u32,
+    apron: u32,
+) -> bool {
+    let Some(supply) = world.get_resource::<SupplyNetworkConfigHandle>() else {
+        return false;
+    };
+    bands
+        .iter()
+        .filter(|other| other.id != view.id && other.faction == view.faction)
+        .filter(|other| {
+            world
+                .get::<crate::leadership::BandLeadership>(other.entity)
+                .is_some_and(|leadership| leadership.leader.is_some())
+        })
+        .any(|other| {
+            let Some(camp) = crate::staffing::camp_of(world, other.entity) else {
+                return false;
+            };
+            let other_distance = camp.distance_to(tile);
+            let fence = crate::staffing::chief_fence_tiles(world, other.entity, &supply.get());
+            let closer =
+                other_distance < distance || (other_distance == distance && other.id < view.id);
+            closer && other_distance <= apron.min(fence)
+        })
+}
+
 fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candidate> {
     let Some(cohort) = world.get::<PopulationCohort>(view.entity) else {
         return Vec::new();
@@ -293,12 +396,29 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
     };
     let ladder = world.resource::<LadderConfigHandle>().get();
     let labor = world.resource::<LaborConfigHandle>().get();
+    let demographics = world.resource::<DemographicsConfigHandle>().get();
     let flora = world.resource::<FloraConfigHandle>().get();
     let sim_config = world.resource::<SimulationConfig>();
     let tile_registry = world.resource::<TileRegistry>();
     let forage = world.resource::<ForageRegistry>();
     let improvements = world.resource::<TileImprovementRegistry>();
     let at = band_tile(world, cohort);
+    // **The chief's fence**: a build he proposes stands inside the band's local range.
+    let fence = world
+        .get_resource::<SupplyNetworkConfigHandle>()
+        .map_or(u32::MAX, |handle| {
+            crate::staffing::chief_fence_tiles(world, view.entity, &handle.get())
+        });
+    let inside_fence = |tile: UVec2| {
+        at.is_none_or(|camp| {
+            crate::grid_utils::hex_distance_wrapped(
+                camp,
+                tile,
+                tile_registry.width,
+                sim_config.map_topology.wrap_horizontal,
+            ) <= fence
+        })
+    };
     let Some(spoilage) = band_spoilage_for(world, view) else {
         return Vec::new();
     };
@@ -376,6 +496,7 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 target,
                 ladder_order: (branch_index, rung.order),
                 food_saved,
+                landed: None,
                 raises,
                 phrase: proposal_phrase(rung),
                 rung_key,
@@ -409,6 +530,21 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
             continue;
         };
         if seen_sources.contains(&source) || allocation.has_build(&source) {
+            continue;
+        }
+        if tile.is_some_and(|tile| !inside_fence(tile)) {
+            continue;
+        }
+        // **A source another band of the people declares a build on is that band's** (the cargo rule
+        // pins its row there): this chief never proposes a build on it.
+        let declared_by_another = bands.iter().any(|other| {
+            other.id != view.id
+                && other.faction == view.faction
+                && world
+                    .get::<LaborAllocation>(other.entity)
+                    .is_some_and(|held| held.has_build(&source))
+        });
+        if declared_by_another {
             continue;
         }
         seen_sources.push(source);
@@ -463,6 +599,7 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                     target: row.target.clone(),
                     ladder_order: (branch_index, rung.order),
                     food_saved,
+                    landed: None,
                     raises,
                     phrase: proposal_phrase(rung),
                     rung_key: rung.wire_key(),
@@ -512,7 +649,13 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 let unseen = fog
                     && !visibility
                         .is_some_and(|ledger| ledger.is_discovered(view.faction, tile.x, tile.y));
-                if distance > apron || worked || unseen {
+                if distance > apron.min(fence) || worked || unseen {
+                    continue;
+                }
+                // **A site two of the player's bands want goes to the band whose camp is closer**: a nearer
+                // band's chief with the patch inside his own range is the one who offers it, so which band's
+                // offer is approved first never decides (ties to the lower `BandId`).
+                if closer_chief_wants(world, view, bands, tile, distance, apron) {
                     continue;
                 }
                 let target = LaborTarget::Forage {
@@ -522,6 +665,15 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                     take_species: crate::components::TakeSelection::EVERYTHING,
                 };
                 if BuildSource::of(&target).is_some_and(|source| allocation.has_build(&source)) {
+                    continue;
+                }
+                // **A patch with no room above the floor the chief will work it at cannot be built on**: the
+                // build gate refuses it (`BuildGate::Escapement`), so the offer could never be crewed. The floor is
+                // the learning floor, the higher of the two the chief's food order works a row at.
+                if forage.patches.get(&tile).is_some_and(|patch| {
+                    crate::forage::patch_take_room(patch, labor.band_orders.learning_floor)
+                        <= NO_ROOM_ABOVE_THE_FLOOR
+                }) {
                     continue;
                 }
                 if crate::build_gates::validate_improvement(world, view.faction, &target, verb_id)
@@ -567,6 +719,7 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                     target,
                     ladder_order: (branch_index, tended.order),
                     food_saved: Some(food),
+                    landed: None,
                     raises,
                     phrase,
                     rung_key: tended.wire_key(),
@@ -576,6 +729,22 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
             }
         }
     }
+    // **What each patch build would bring home after the walk**, through the food order's own caravan
+    // forecast: a far site loses to a near one of similar land.
+    crate::staffing::with_dig_site_inputs(world, view.entity, |site| {
+        for candidate in found.iter_mut() {
+            let (Some(food), Some(tile), LaborTarget::Forage { .. }) =
+                (candidate.food_saved, candidate.tile, &candidate.target)
+            else {
+                continue;
+            };
+            if let Some(share) =
+                crate::food_orders::patch_landed_share(site, &demographics.keeping, tile)
+            {
+                candidate.landed = Some(food * share);
+            }
+        }
+    });
     found
 }
 
@@ -611,8 +780,7 @@ fn keep_raises(
     Some(raises)
 }
 
-/// **The food a turn a source build adds**, from the figures the staffing's own food-first check reads
-/// (`staffing::{patch,herd}_build_finish`): a patch's `forage::rung_payoff` at the destination rung less
+/// **The food a turn a source build adds**, from the figures the forecast reads: a patch's `forage::rung_payoff` at the destination rung less
 /// the held one, a herd's sustained MSY at the destination block less the held block at the species'
 /// hunt yield. `None` where the rung adds no food (and for a deposit, which yields none).
 fn source_food_gain(
@@ -687,7 +855,7 @@ pub(crate) fn proposal_phrase(rung: &RungDef) -> String {
 /// The ranking: food first, most food first; then the rest in ladder order.
 fn rank(candidates: &mut [Candidate]) {
     candidates.sort_by(|a, b| {
-        let food = |c: &Candidate| c.food_saved.unwrap_or(f32::NEG_INFINITY);
+        let food = |c: &Candidate| c.landed.or(c.food_saved).unwrap_or(f32::NEG_INFINITY);
         food(b)
             .total_cmp(&food(a))
             .then(a.ladder_order.cmp(&b.ladder_order))
@@ -763,6 +931,7 @@ pub fn escalation_rung(idle_turns: u32, notice: u32, wasted: u32) -> u32 {
 }
 
 /// The fully resolved proposal row for the chosen candidate.
+#[allow(clippy::too_many_arguments)] // the pass's own readings, resolved into one row
 fn resolve(
     candidate: &Candidate,
     keeper: &Keeper,
@@ -771,8 +940,9 @@ fn resolve(
     idle_turns: u32,
     escalation: u32,
     low_yield: u32,
+    retires: &[String],
 ) -> ChiefProposalState {
-    let reason = candidate
+    let mut reason = candidate
         .food_saved
         .map(|saved| {
             if candidate.new_ground {
@@ -787,6 +957,12 @@ fn resolve(
             }
         })
         .unwrap_or_default();
+    if let Some(replaced) = replaces_phrase(retires) {
+        if !reason.is_empty() {
+            reason.push_str(", ");
+        }
+        reason.push_str(&replaced);
+    }
     let verb = if keeper.plural { "propose" } else { "proposes" };
     let lead = if trigger == TRIGGER_FOOD_FALLING {
         "Food falling".to_string()
@@ -827,6 +1003,8 @@ fn resolve(
         keep_raises: candidate.raises.clone(),
         text,
         trigger: trigger.to_string(),
+        feedable: 0,
+        mouths: 0,
     }
 }
 
@@ -948,6 +1126,34 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
             }
             state.deferred.retain(|_, until| *until > tick);
             state.current = None;
+            state.advice = None;
+            if let (true, Some(keeper)) = (led, keeper.as_ref()) {
+                let reading = band_tile(
+                    world,
+                    world.get::<PopulationCohort>(view.entity).expect("cohort"),
+                )
+                .zip(world.get_resource::<SupplyNetworkConfigHandle>())
+                .and_then(|(camp, supply)| {
+                    let fence =
+                        crate::staffing::chief_fence_tiles(world, view.entity, &supply.get());
+                    crate::land_warning::read_land(world, view, camp, fence)
+                });
+                if let Some(reading) = reading {
+                    if advance {
+                        state.land_shortfall_turns = if reading.is_short() {
+                            state.land_shortfall_turns + 1
+                        } else {
+                            0
+                        };
+                    }
+                    if reading.is_short()
+                        && state.land_shortfall_turns >= orders.land_shortfall_warn_turns
+                        && !state.deferred.contains_key(LAND_SHORTFALL_KEY)
+                    {
+                        state.advice = Some(land_advice(keeper, &reading));
+                    }
+                }
+            }
             // **Two triggers**: idle hands, or the food order reading Falling (the one judgement
             // leadership and the wire's order line use). When both hold the idle wording wins; a
             // Falling-only proposal offers only builds that add food.
@@ -974,6 +1180,18 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
                 found.retain(|candidate| candidate.food_saved.is_some_and(|saved| saved > NO_FOOD));
             }
             rank(&mut found);
+            // **The gate is the deal**: the best build is offered only if the band, with it declared as the newest job,
+            // holds every build the chief took on in full once the turn's own deal has run. A new-ground offer the pool
+            // alone refuses may retire the poorest food sites to free its crew ([`retirement_for`]).
+            state.retires.clear();
+            if let Some(best) = found.first() {
+                if !offer_is_held_in_full(world, view, best, &[]) {
+                    match retirement_for(world, view, best) {
+                        Some(retires) => state.retires = retires,
+                        None => continue,
+                    }
+                }
+            }
             if let Some(best) = found.first() {
                 let (trigger, escalation) = if idle_trigger {
                     (
@@ -997,10 +1215,185 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
                     state.idle_turns,
                     escalation,
                     low_yield,
+                    &state.retires,
                 ));
             }
         }
     });
+}
+
+/// **WHETHER THE BAND HOLDS THE CANDIDATE IN FULL BESIDE EVERY JOB ALREADY UNDERWAY**: the candidate is declared on a
+/// copy of the band's allocation as the chief's newest build (a new patch's row staged and listed as approving would)
+/// and the turn's own deal is run over it ([`crate::staffing::builds_held_in_full`]). A band or tile build is
+/// priced the same way: the gate places its improvement on a copy of the registry, so its keeper is in the deal.
+fn offer_is_held_in_full(
+    world: &World,
+    view: &BandView,
+    candidate: &Candidate,
+    retires: &[String],
+) -> bool {
+    match offered_allocation(world, view, candidate, retires) {
+        Some(allocation) => crate::staffing::builds_held_in_full(world, view.entity, allocation),
+        None => true,
+    }
+}
+
+/// **THE CHIEF FOOD ROWS A NEW-GROUND OFFER MAY RETIRE**: the chief's committed forage and hunt rows (listed under the
+/// food order) that are not pinned (no party out, no cargo walking home, no build on
+/// the source) and stand on no improvement (a tended patch or a tamed herd, which the chief never retires) and carry no build site's harvest crew, with their sustainable yield, poorest first.
+fn retirable_food_rows(
+    allocation: &LaborAllocation,
+    sources: &crate::take_claims::ClaimSources<'_>,
+    no_farther_than: Option<(&crate::staffing::CampSite, u32)>,
+) -> Vec<(String, f32)> {
+    let mut rows: Vec<(String, f32)> = allocation
+        .assignments
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| {
+            matches!(
+                row.target,
+                LaborTarget::Forage { .. } | LaborTarget::Hunt { .. }
+            )
+        })
+        .filter_map(|(index, row)| {
+            let key = crate::keep_on_hand::source_key(&row.target)?;
+            let listed = allocation.order_rows.get(&key).map(String::as_str)
+                == Some(crate::keep_on_hand::FOOD_KIND);
+            let free = !crate::food_orders::source_pinned(allocation, &row.target)
+                && !crate::food_orders::row_is_improvement(sources, &row.target)
+                && !allocation.keep_build_sites.contains_key(&key);
+            // Hands go to the closest site first, so a row farther than every build the gate holds in full
+            // (the new one and the chief's earlier ones) holds no hand any of them is owed: only rows no
+            // farther than the farthest of them free hands.
+            let nearer = no_farther_than.is_none_or(|(camp, site_distance)| {
+                crate::systems::party_source_position(&row.target, sources.herds)
+                    .is_some_and(|at| camp.distance_to(at) <= site_distance)
+            });
+            let sustainable = allocation.last_yields.get(index)?.sustainable;
+            (listed && free && nearer).then_some((key, sustainable))
+        })
+        .collect();
+    rows.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+    rows
+}
+
+/// Remove the chief food rows named by `keys` from the allocation: the row, its listing and its place in the
+/// chief's roster, so the hands they held are free for the build taken on after.
+fn retire_food_rows(allocation: &mut LaborAllocation, keys: &[String]) {
+    for key in keys {
+        let target = allocation
+            .assignments
+            .iter()
+            .find(|row| crate::keep_on_hand::source_key(&row.target).as_ref() == Some(key))
+            .map(|row| row.target.clone());
+        if let Some(target) = target {
+            allocation.drop_source_row(&target);
+        }
+        allocation.order_rows.remove(key);
+        allocation.handed_rows.remove(key);
+    }
+}
+
+/// **WHICH POOR FOOD SITES A NEW-GROUND OFFER RETIRES TO BE CREWED**, for an offer the pool alone refuses: the fewest
+/// of the chief's retirable food rows, lowest sustainable yield first and whole rows only, whose retirement lets the
+/// deal hold the build in full ([`offer_is_held_in_full`] over the allocation without them). Only rows whose summed
+/// sustainable yield is below the planted field's expected yield (`Candidate::food_saved`, the "+N food a turn once tended" the offer states; `landed` reads 0 for an off-site wild patch)
+/// may go; if those cannot free enough hands there is no set. `None` for any build that is not new ground.
+fn retirement_for(world: &World, view: &BandView, candidate: &Candidate) -> Option<Vec<String>> {
+    if !candidate.new_ground {
+        return None;
+    }
+    let field_yield = candidate.food_saved?;
+    let allocation = world.get::<LaborAllocation>(view.entity)?;
+    let camp = crate::staffing::camp_of(world, view.entity);
+    let rows = crate::take_claims::with_world_sources(world, view.faction, |sources| {
+        let farthest_build = camp.as_ref().map(|camp| {
+            let held = allocation
+                .builds
+                .iter()
+                .filter_map(|build| crate::staffing::build_site_tile(&build.source, sources.herds));
+            let farthest = held
+                .chain(candidate.tile)
+                .map(|tile| camp.distance_to(tile))
+                .max()
+                .unwrap_or_default();
+            (camp, farthest)
+        });
+        retirable_food_rows(allocation, sources, farthest_build)
+    });
+    let mut within = 0;
+    let mut total = 0.0;
+    for (_, sustainable) in &rows {
+        total += sustainable;
+        if total >= field_yield {
+            break;
+        }
+        within += 1;
+    }
+    let keys = |count: usize| -> Vec<String> {
+        rows[..count].iter().map(|(key, _)| key.clone()).collect()
+    };
+    if within == 0 || !offer_is_held_in_full(world, view, candidate, &keys(within)) {
+        return None;
+    }
+    // The fewest rows that free enough hands: retiring more rows only frees more, so the count is searched by halving.
+    let (mut lacking, mut enough) = (0, within);
+    while enough - lacking > 1 {
+        let mid = (lacking + enough) / 2;
+        if offer_is_held_in_full(world, view, candidate, &keys(mid)) {
+            enough = mid;
+        } else {
+            lacking = mid;
+        }
+    }
+    Some(keys(enough))
+}
+
+/// "replaces forage at 18,32 and 22,33" for the rows an offer retires (`None` for none).
+fn replaces_phrase(retires: &[String]) -> Option<String> {
+    let sites: Vec<String> = retires
+        .iter()
+        .map(|key| match key.split_once(':') {
+            Some(("f", at)) => format!("forage at {at}"),
+            Some(("h", herd)) => format!("the hunt of {herd}"),
+            _ => key.clone(),
+        })
+        .collect();
+    let (last, rest) = sites.split_last()?;
+    Some(if rest.is_empty() {
+        format!("replaces {last}")
+    } else {
+        format!("replaces {} and {last}", rest.join(", "))
+    })
+}
+
+/// **THE ALLOCATION THE OFFER'S GATE DEALS**: the band's own with the candidate declared as the chief's newest build
+/// (a new patch's row staged and listed as approving would). `None` where the candidate declares nothing.
+fn offered_allocation(
+    world: &World,
+    view: &BandView,
+    candidate: &Candidate,
+    retires: &[String],
+) -> Option<LaborAllocation> {
+    let source = source_of(&candidate.target)?;
+    let mut allocation = world.get::<LaborAllocation>(view.entity).cloned()?;
+    retire_food_rows(&mut allocation, retires);
+    if candidate.places_its_row() {
+        allocation.set_staffed_row(candidate.target.clone(), None, None);
+        if let (Some(key), Some(kind)) = (
+            crate::keep_on_hand::source_key(&candidate.target),
+            chiefs_order_kind_of_row(world, view.faction, view.entity, &candidate.target),
+        ) {
+            if allocation.chief_owns(kind) {
+                crate::keep_on_hand::claim_row(&mut allocation, &key, kind);
+            }
+        }
+    }
+    if !allocation.declare_build(source.clone(), BuildJob::Climb(candidate.dest)) {
+        return None;
+    }
+    Some(allocation)
 }
 
 /// The Population-chain system: see the module documentation. Exclusive because the gates read the
@@ -1009,13 +1402,35 @@ pub fn advance_chief_proposals(world: &mut World) {
     refresh_proposals(world, true);
 }
 
+/// **THE OFFERS, JUDGED ON THE STAFFING THE PLAYER SEES**: the turn's last restaff (`restaff_freed_hands`) can move
+/// hands after [`advance_chief_proposals`] gated the offers, and the gate judges the deal the approval and the next turn
+/// run on the staffing it reads. This pass gates them again once the staffing is final, so the offer on the frame is the
+/// one the deal holds. It moves no idle streak and credits no approval (that is the turn's own pass).
+pub fn regate_chief_proposals(world: &mut World) {
+    refresh_proposals(world, false);
+}
+
 /// A proposal that has been checked against the world as it stands now, ready to commit.
 pub struct Approval {
     view_entity: Entity,
     candidate: Candidate,
+    /// The chief food rows the offer retires (source keys), as the book held them when the player answered.
+    retires: Vec<String>,
 }
 
 impl Approval {
+    /// The allocation the offer's gate dealt for this build ([`offered_allocation`]).
+    pub fn gate_allocation(&self, world: &World) -> Option<LaborAllocation> {
+        let cohort = world.get::<PopulationCohort>(self.view_entity)?;
+        let view = BandView {
+            entity: self.view_entity,
+            id: *world.get::<BandId>(self.view_entity)?,
+            faction: cohort.faction,
+            forage_rows: Vec::new(),
+        };
+        offered_allocation(world, &view, &self.candidate, &self.retires)
+    }
+
     /// For a build on a source the band already works (a patch, a herd, a deposit): the row's target
     /// and the rung to raise. The caller declares it through the path a player's `build <verb>` on that
     /// source takes and then calls [`commit_approval`] with `declared = true`. `None` for a band or tile
@@ -1047,6 +1462,12 @@ pub fn prepare_approval(
         .current(band)
         .map(|proposal| proposal.build_key.clone())
         .ok_or_else(|| "Nobody is proposing a build for that band.".to_string())?;
+    let retires = world
+        .resource::<ChiefProposalBook>()
+        .bands
+        .get(&band)
+        .map(|state| state.retires.clone())
+        .unwrap_or_default();
     let all = resident_bands(world);
     let candidate = candidates(world, &view, &all)
         .into_iter()
@@ -1055,6 +1476,7 @@ pub fn prepare_approval(
     Ok(Approval {
         view_entity: view.entity,
         candidate,
+        retires,
     })
 }
 
@@ -1081,6 +1503,10 @@ pub fn commit_approval(
             .unwrap_or(name)
     };
     if !declared {
+        // The rows the offer retires go first, so their hands are free when the build is taken on.
+        if let Some(mut allocation) = world.get_mut::<LaborAllocation>(entity) {
+            retire_food_rows(&mut allocation, &approval.retires);
+        }
         {
             let mut improvements = world.resource_mut::<TileImprovementRegistry>();
             match &candidate.target {
@@ -1193,22 +1619,53 @@ pub fn probed_order_kind_of_row(
     target: &LaborTarget,
 ) -> Option<&'static str> {
     let kit = world.get::<crate::components::BandEquipment>(entity)?;
+    let hands = crate::components::available_workers(
+        world
+            .get::<crate::components::PopulationCohort>(entity)?
+            .working,
+    );
     crate::take_claims::with_world_sources(world, faction, |sources| {
         let refill = sources.labor.keep_on_hand_refill_turns as f32;
-        let crew = sources.labor.tile_worker_cap as f32;
+        let crew = crate::food_orders::probe_crew(hands);
         let probe = crate::staffing::probe_source(sources, kit, target, crew, refill)?;
         Some(order_kind_of_probe(&probe))
     })
 }
 
-/// **APPROVE A BAND OR TILE PROPOSAL IN ONE STEP** (a build on a worked source needs the server's
-/// declaration path: [`prepare_approval`] / [`commit_approval`]).
+/// **APPROVE THE CHIEF'S BUILD PROPOSAL - THE WHOLE OF WHAT THE PLAYER'S CLICK DOES**, the one function the
+/// server's `approve_proposal` command and the tests both run: [`prepare_approval`] (the proposal may be
+/// stale), the build declared on every band already working a source the offer builds on (the path a player's
+/// `build <verb>` takes; a band or tile improvement is declared by the commit), [`commit_approval`] (which raises
+/// the keep orders the offer carries), then the band restaffed and reseeded so the builders show at once and the
+/// next offer is made. `Err` carries the sentence the player is told; nothing is changed when it is returned
+/// before the commit.
 pub fn approve_proposal(world: &mut World, faction: FactionId, band: BandId) -> Result<(), String> {
     let approval = prepare_approval(world, faction, band)?;
-    if approval.source_build().is_some() {
-        return Err("That build is declared through the build command.".to_string());
+    let declared = if let Some((target, dest)) = approval.source_build() {
+        let (target, dest) = (target.clone(), dest);
+        if crate::labor_commands::queue_build_on_working_bands(
+            world,
+            faction,
+            &target,
+            BuildJob::Climb(dest),
+        ) == 0
+        {
+            return Err("No band of yours works that source any more.".to_string());
+        }
+        true
+    } else {
+        false
+    };
+    commit_approval(world, faction, band, &approval, declared)?;
+    if let Some(entity) = resident_bands(world)
+        .iter()
+        .find(|view| view.id == band && view.faction == faction)
+        .map(|view| view.entity)
+    {
+        crate::yield_seed::restaff_and_reseed(world, entity);
     }
-    commit_approval(world, faction, band, &approval, false)
+    refresh_proposals(world, false);
+    Ok(())
 }
 
 /// **"NOT NOW"** (`defer_proposal <faction> <band> <build-key>`): hide that build for
@@ -1258,6 +1715,8 @@ mod order_kind_tests {
             sustainable: 0.0,
             cap: 0.0,
             per_hand: 0.0,
+            hold_crew: 0,
+            bare_can_work: true,
             food_rate,
             fodder_rate,
         }
@@ -1268,5 +1727,49 @@ mod order_kind_tests {
         assert_eq!(order_kind_of_probe(&off_site_probe(0.2, 1.0)), FODDER_KIND);
         assert_eq!(order_kind_of_probe(&off_site_probe(1.0, 0.2)), FOOD_KIND);
         assert_eq!(order_kind_of_probe(&off_site_probe(0.5, 0.5)), FOOD_KIND);
+    }
+
+    fn ranked_candidate(key: &str, food: f32, landed: Option<f32>) -> Candidate {
+        let branch = BranchId::new("plant");
+        Candidate {
+            key: key.to_string(),
+            branch,
+            dest: RungId::new(branch, "tended"),
+            tile: Some(UVec2::new(1, 1)),
+            target: LaborTarget::Forage {
+                tile: UVec2::new(1, 1),
+                floor: crate::DEFAULT_ESCAPEMENT_FLOOR,
+                species: None,
+                take_species: crate::components::TakeSelection::EVERYTHING,
+            },
+            ladder_order: (0, 0),
+            food_saved: Some(food),
+            landed,
+            raises: Vec::new(),
+            phrase: String::new(),
+            rung_key: String::new(),
+            verb: String::new(),
+            new_ground: true,
+        }
+    }
+
+    /// **A FAR SITE LOSES TO A NEAR ONE OF SIMILAR LAND** - the ranking reads what the improved site
+    /// brings home after the walk, not its raw yield.
+    #[test]
+    fn the_next_build_site_is_ranked_by_what_it_brings_home_after_the_walk() {
+        let mut found = vec![
+            // A richer site far out: most of what a hand cuts never lands.
+            ranked_candidate("far", 10.0, Some(1.0)),
+            ranked_candidate("near", 6.0, Some(6.0)),
+        ];
+        rank(&mut found);
+        assert_eq!(found[0].key, "near");
+        // With no landed figure (a build that is not on a patch) the raw gain ranks.
+        let mut found = vec![
+            ranked_candidate("a", 2.0, None),
+            ranked_candidate("b", 5.0, None),
+        ];
+        rank(&mut found);
+        assert_eq!(found[0].key, "b");
     }
 }

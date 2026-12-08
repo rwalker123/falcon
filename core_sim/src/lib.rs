@@ -78,6 +78,7 @@ mod knowledge_ledger;
 pub mod labor_commands;
 mod labor_config;
 pub mod ladder_ids;
+pub mod land_warning;
 mod leader_names;
 mod leadership;
 mod leadership_config;
@@ -118,6 +119,10 @@ mod snapshot_overlays_config;
 pub mod source_holders;
 pub mod spoilage;
 pub mod staffing;
+// The staffing of a band with no leader, frozen as main had it: parts of it (the tests seams, the whole-world helpers a
+// band with a leader reads from `staffing`) are reached only through the entries `staffing` dispatches to.
+#[allow(dead_code)]
+pub mod leaderless_staffing;
 pub mod staffing_preview;
 mod start_profile;
 pub mod starting_loadout;
@@ -1611,6 +1616,11 @@ pub fn build_headless_app() -> App {
                 systems::bill_and_stock_roads
                     .after(goodwill::credit_stationed_goodwill)
                     .before(systems::advance_labor_allocation),
+                // **Every chief's sources settle together first** (`source_holders`: the nearest
+                // band takes a source two of one people could work, in one pass).
+                staffing::settle_chief_sources
+                    .after(systems::bill_and_stock_roads)
+                    .before(systems::advance_labor_allocation),
                 systems::advance_labor_allocation,
                 // The bench runs right after labor, for two reasons that both have to hold: it
                 // draws on the materials THIS turn's take just delivered, and its crew came out
@@ -1817,6 +1827,9 @@ pub fn build_headless_app() -> App {
                 // **Hands a build or a retired bench order freed this turn are dealt before the
                 // frame is cut.** Every crew-freeing step is in an earlier stage.
                 systems::restaff_freed_hands.run_if(population_stage_enabled()),
+                // **The offers are gated again on the staffing that restaff leaves**, so an offer on the
+                // frame is one the deal holds in full.
+                chief_proposals::regate_chief_proposals.run_if(population_stage_enabled()),
                 // **The tribe's carrier heads are read after the last restaff that can touch a levy
                 // row**, so `tribeWorks[].workers` is the heads the frame's levy rows hold.
                 tribe_levy::refresh_all_levy_workers.run_if(population_stage_enabled()),
@@ -2032,18 +2045,6 @@ pub fn seat_builders(world: &mut World, band: Entity, idle: u32) {
         .get_mut::<PopulationCohort>(band)
         .expect("the fixture band has a cohort");
     cohort.working = crate::scalar::Scalar::from_u32(committed + idle);
-}
-
-/// **A labor config with room for every crew a fixture stands on one hex** - the shipped config
-/// with `tile_worker_cap` lifted past any fixture crew, for the harnesses whose one source row plus
-/// its builders would otherwise meet the per-tile cap rather than the thing under test. A test
-/// helper; nothing in the sim calls it.
-pub fn labor_config_with_room_on_the_tile() -> LaborConfigHandle {
-    /// More hands than any fixture stands on one hex.
-    const ROOM_FOR_EVERY_FIXTURE_CREW: u32 = 1000;
-    let mut labor = (*LaborConfig::builtin()).clone();
-    labor.tile_worker_cap = ROOM_FOR_EVERY_FIXTURE_CREW;
-    LaborConfigHandle::new(std::sync::Arc::new(labor))
 }
 
 /// **The idle hands a fixture stated for a band's builds** - recorded by [`seat_builders`] so

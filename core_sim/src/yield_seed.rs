@@ -85,6 +85,58 @@ pub fn seed_source_yield(
     improvement: Option<RungId>,
     workers: u32,
 ) {
+    let seeded = world.get::<LaborAllocation>(band).and_then(|allocation| {
+        forecast_source_seed(world, allocation, band, target, improvement, workers)
+    });
+    if let Some(seeded) = seeded {
+        band_allocation_mut(world, band).set_source_yield(target, seeded);
+    }
+}
+
+/// **SEED THE ROWS A NEW DECLARED BUILD DIPS, ON A COPY OF THE BAND'S ALLOCATION** - what
+/// `labor_commands::queue_build_on_working_bands` writes before its restaff: for each build `allocation`
+/// declares that the band's own allocation does not, the yield row of the band's staffed row on that source,
+/// forecast with the build priced in. The chief's managing pass reads those rows (what the band already brings
+/// in lowers the food it still lists), so the offer's gate reads the same rows the approval's restaff will.
+pub fn seed_new_builds(world: &World, band: Entity, allocation: &mut LaborAllocation) {
+    let held = world.get::<LaborAllocation>(band);
+    let new_sources: Vec<BuildSource> = allocation
+        .builds
+        .iter()
+        .map(|declaration| declaration.source.clone())
+        .filter(|source| held.is_none_or(|held| held.build_declaration(source).is_none()))
+        .collect();
+    for source in new_sources {
+        let rows: Vec<(LaborTarget, u32)> = allocation
+            .assignments
+            .iter()
+            .filter(|row| BuildSource::of(&row.target).as_ref() == Some(&source))
+            .filter(|row| row.workers > 0 || row.target.is_staffed())
+            .map(|row| (row.target.clone(), row.workers))
+            .collect();
+        for (target, workers) in rows {
+            let improvement = build_rung_on_source(allocation, &target, world);
+            if let Some(seeded) =
+                forecast_source_seed(world, allocation, band, &target, improvement, workers)
+            {
+                allocation.set_source_yield(&target, seeded);
+            }
+        }
+    }
+}
+
+/// **THE YIELD ROW [`seed_source_yield`] WOULD WRITE FOR `target`, READ OFF `allocation`** - the forecast
+/// over the allocation the caller names (the band's own, or a copy the offer's gate has declared a build
+/// on), and `None` where the resolution path would pay nothing. It writes nothing, so a read-only caller
+/// prices the seed a command would leave on the row.
+pub fn forecast_source_seed(
+    world: &World,
+    allocation: &LaborAllocation,
+    band: Entity,
+    target: &LaborTarget,
+    improvement: Option<RungId>,
+    workers: u32,
+) -> Option<crate::SourceYield> {
     // Unassigned (`workers == 0`): `set_assignment` already dropped the source's row with its
     // assignment. Scout/Warrior are band-wide roles with no food yield — the resolution path leaves
     // them at zero, so seeding must too.
@@ -94,13 +146,11 @@ pub fn seed_source_yield(
             LaborTarget::Forage { .. } | LaborTarget::Hunt { .. } | LaborTarget::Extract { .. }
         )
     {
-        return;
+        return None;
     }
     // **The band's people, and what they have learned** (#799): the seed resolves the reach the
     // turn's take will have, so a band that knows `drives` is quoted the driven herd.
-    let Some(cohort) = world.get::<PopulationCohort>(band) else {
-        return;
-    };
+    let cohort = world.get::<PopulationCohort>(band)?;
     let faction = cohort.faction;
     let drives_known = crate::roaming_skills::world_faction_knows(
         world,
@@ -127,7 +177,7 @@ pub fn seed_source_yield(
             .get::<BandEquipment>(band)
             .cloned()
             .unwrap_or_default();
-        world.get::<LaborAllocation>(band).and_then(|allocation| {
+        Some(allocation).and_then(|allocation| {
             let index = allocation
                 .assignments
                 .iter()
@@ -153,20 +203,14 @@ pub fn seed_source_yield(
             ))
         })
     };
-    let Some((crew_kit, crew_priority, item_budget, other_rows, crew_split, row_claims)) =
-        crew_gear
-    else {
-        return;
-    };
+    let (crew_kit, crew_priority, item_budget, other_rows, crew_split, row_claims) = crew_gear?;
     let current_tile = cohort.current_tile;
     // The band's productivity multiplier is applied at payout in the resolution path, so the forecast
     // must fold it in too (the snapshot's per-source forecast is captured at 1.0 and scaled client-side
     // by this same multiplier).
     let wellbeing = world.resource::<WellbeingConfigHandle>().get();
     let output_mult = output_multiplier(cohort, &wellbeing).to_f32();
-    let Some(band_pos) = world.get::<Tile>(current_tile).map(|tile| tile.position) else {
-        return;
-    };
+    let band_pos = world.get::<Tile>(current_tile).map(|tile| tile.position)?;
     let labor = world.resource::<LaborConfigHandle>().get();
     // **The reported band's width** (`combat_config.forecast_range_sigmas`) — a readout lever, not a
     // model term (`docs/plan_hunt_through_combat.md` §6.4). Read on both webs so the one
@@ -188,10 +232,9 @@ pub fn seed_source_yield(
             // ⛔ **PAST THE BAND'S WORK RANGE THE ROW IS A CARAVAN, AND IS SEEDED AS ONE** — never
             // declined. The row survives past range now, so a seed that returned here published
             // `+0.00` for the whole first turn of every far posting.
-            let caravan = caravan_seed_party(world, band, target, *tile, band_pos, workers);
-            let Some(tile_entity) = world.resource::<TileRegistry>().index(tile.x, tile.y) else {
-                return;
-            };
+            let caravan =
+                caravan_seed_party(world, allocation, band, target, *tile, band_pos, workers);
+            let tile_entity = world.resource::<TileRegistry>().index(tile.x, tile.y)?;
             // No food module → no wild **gather** season (`NO_FORAGE_SEASON`), exactly as the labor
             // arm reads it. Not an early return: since slice 5 a sown Field may stand on a
             // module-less tile, and its managed harvest is biomass-based and seasonless — returning
@@ -201,7 +244,7 @@ pub fn seed_source_yield(
                 .get::<FoodModuleTag>(tile_entity)
                 .map_or(NO_FORAGE_SEASON, |module| module.seasonal_weight.max(0.0));
             let Some(patch) = world.resource::<ForageRegistry>().patch(*tile) else {
-                return; // unseeded patch → the turn pays 0 (a bare-ground sow's honest opening row).
+                return None; // unseeded patch → the turn pays 0 (a bare-ground sow's honest opening row).
             };
             // Gathering is site-bound: a wild patch on ground the wild rung refuses has no gather
             // season, exactly as the labor arm reads it (`forage::gather_season`).
@@ -349,6 +392,7 @@ pub fn seed_source_yield(
                     *floor,
                     take_species,
                     keep_hands,
+                    crate::staffing::band_has_a_leader(world, band),
                     labor.yield_average_horizon_turns,
                     &world
                         .resource::<crate::DemographicsConfigHandle>()
@@ -363,12 +407,19 @@ pub fn seed_source_yield(
             fauna_id, floor, ..
         } => {
             let Some(herd) = world.resource::<HerdRegistry>().find(fauna_id) else {
-                return; // herd gone → the assignment lapses next turn.
+                return None; // herd gone → the assignment lapses next turn.
             };
             // Past the band's work range a hunt is seeded as a caravan, exactly as a gather is and
             // exactly as the turn posts it — the seed and the turn share one distance rule.
-            let caravan =
-                caravan_seed_party(world, band, target, herd.position(), band_pos, workers);
+            let caravan = caravan_seed_party(
+                world,
+                allocation,
+                band,
+                target,
+                herd.position(),
+                band_pos,
+                workers,
+            );
             let fauna = world.resource::<FaunaConfigHandle>().get();
             // **The seed must be priced at THIS band's SLED tier** (the minimal TOE), or the
             // exact-forecast-equals-actual invariant breaks the moment a band's baskets run dry:
@@ -504,12 +555,13 @@ pub fn seed_source_yield(
                     output_mult,
                     *floor,
                     keep_hands,
+                    crate::staffing::band_has_a_leader(world, band),
                     labor.yield_average_horizon_turns,
                     &world
                         .resource::<crate::DemographicsConfigHandle>()
                         .get()
                         .keeping,
-                    world.get::<LaborAllocation>(band).map_or(
+                    Some(allocation).map_or(
                         crate::work_party::NOTHING_CAPS_THE_MEAL,
                         |allocation| {
                             crate::work_party::band_net_eat_without(
@@ -547,13 +599,10 @@ pub fn seed_source_yield(
             // ⛔ **PAST THE BAND'S WORK RANGE THE ROW IS A CARAVAN, AND IS SEEDED AS ONE** — the
             // Forage arm's rule. A far working posts a party now rather than lapsing, so a seed that
             // declined it would publish nothing for the whole first turn of every far posting.
-            let caravan = caravan_seed_party(world, band, target, *tile, band_pos, workers);
-            let Some(tile_entity) = world.resource::<TileRegistry>().index(tile.x, tile.y) else {
-                return;
-            };
-            let Some(ground) = world.get::<Tile>(tile_entity).cloned() else {
-                return;
-            };
+            let caravan =
+                caravan_seed_party(world, allocation, band, target, *tile, band_pos, workers);
+            let tile_entity = world.resource::<TileRegistry>().index(tile.x, tile.y)?;
+            let ground = world.get::<Tile>(tile_entity).cloned()?;
             let extraction = world.resource::<ExtractionConfigHandle>().get();
             let ladder = world.resource::<LadderConfigHandle>().get();
             // **THE WORKING AS THE NEXT TURN WILL FIND IT.** A working nobody has opened is
@@ -562,16 +611,14 @@ pub fn seed_source_yield(
             // crew put on fresh ground) has a figure at all. Ground that holds none of it opens no
             // working and pays nothing — absence is the answer, and `validate_labor_policy` has
             // already refused the command in that case.
-            let Some(working) = crate::extraction::projected_working(
+            let working = crate::extraction::projected_working(
                 world.resource::<crate::DepositRegistry>(),
                 *tile,
                 material,
                 &ground,
                 &extraction,
                 &ladder,
-            ) else {
-                return;
-            };
+            )?;
             // **THE CREW'S KIT, claimed whole like every job's** — its tools' `deposit_take` apply
             // on the rungs they name, and its haul carry caps the cut and is a far party's pack.
             let equipment_cfg = world.resource::<EquipmentConfigHandle>().get();
@@ -581,13 +628,11 @@ pub fn seed_source_yield(
                 .unwrap_or_default();
             let held_rung = working.standing().held;
             let held_key = held_rung.wire_key();
-            let Some(carry) = crate::extraction::DepositCarry::of(
+            let carry = crate::extraction::DepositCarry::of(
                 &labor,
                 &world.resource::<crate::MaterialsConfigHandle>().get(),
                 material,
-            ) else {
-                return;
-            };
+            )?;
             // **REGROW FIRST, THEN TAKE, through the one projection the turn's forecast steps**
             // (`crate::extraction::DepositProjection`). The seed is read between turns, so the
             // live stock is the one *this* turn's take already drew down; pricing against it quotes
@@ -634,6 +679,7 @@ pub fn seed_source_yield(
                             &ladder,
                             workers,
                         ),
+                        crate::staffing::band_has_a_leader(world, band),
                         labor.yield_average_horizon_turns,
                     )
                     .home_by_turn
@@ -652,10 +698,7 @@ pub fn seed_source_yield(
                     // of the crew's lift — the turn's own split — and its take kit is budgeted less
                     // the keeping tools this crew's keeping is issued first
                     // (`extraction::prospective_deposit_gear`, the quote's own ration).
-                    let allocation = world
-                        .get::<LaborAllocation>(band)
-                        .cloned()
-                        .unwrap_or_default();
+                    let allocation = allocation.clone();
                     let keeping = crate::extraction::crew_keeping_issue(
                         &equipment_cfg,
                         &band_wear,
@@ -715,9 +758,9 @@ pub fn seed_source_yield(
         | LaborTarget::Band { .. }
         | LaborTarget::Scout
         | LaborTarget::Warrior
-        | LaborTarget::Roadwork => return,
+        | LaborTarget::Roadwork => return None,
     };
-    band_allocation_mut(world, band).set_source_yield(target, seeded);
+    Some(seeded)
 }
 
 /// **THE CARAVAN A FAR ROW'S SEED STEPS FROM**, or `None` inside the band's work range.
@@ -727,6 +770,7 @@ pub fn seed_source_yield(
 /// the one resolver the turn and the query read (`crate::work_party::resolve_walk`).
 pub fn caravan_seed_party(
     world: &World,
+    allocation: &LaborAllocation,
     band: Entity,
     target: &LaborTarget,
     source_pos: UVec2,
@@ -761,15 +805,11 @@ pub fn caravan_seed_party(
         crate::routes::max_route_reach_tiles(&ladder),
         geometry,
     )?;
-    let mut party = world
-        .get::<LaborAllocation>(band)
-        .and_then(|allocation| {
-            allocation
-                .assignments
-                .iter()
-                .find(|row| row.target.same_source(target))
-                .and_then(|row| row.party.clone())
-        })
+    let mut party = allocation
+        .assignments
+        .iter()
+        .find(|row| row.target.same_source(target))
+        .and_then(|row| row.party.clone())
         .unwrap_or_else(|| crate::WorkParty::posted(source_pos, walk_tiles, walk_turns));
     party.restamp(source_pos, workers, walk_tiles, walk_turns);
     Some(party)

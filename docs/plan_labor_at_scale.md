@@ -221,7 +221,7 @@ material's sheet — see "Band orders — the chief" below:
 A deposit's current "useful crew" (the crew that cuts everything above the floor in one turn — 958
 cutters on the Firbrook deadfall) is not a target anywhere in this design.
 
-**No separate food-first rule is needed.** The passes already order the work: every food source's hold
+**No separate food-first rule is needed.** The closest-first deal already orders the work (the sites nearest camp are funded first; see `.claude/rules/core_sim/work-party.md` -> "Closest site first"); in the original passes: every food source's hold
 crew is in pass 1, and a mine's pass-1 share is only what the band draws each turn. Refilling a
 stockpile is pass 2, so it never takes hands from food that is merely holding. Beyond that, priority
 decides.
@@ -397,6 +397,14 @@ keepers for good. So the chief never starts a build. The player starts every bui
 `⌃` button as before — on a row the chief runs too — and the chief sends its keepers and builders and
 works it once it is finished. There is no *improve the land* order, and the scouting range stays the
 player's band setting (see "Scouts" above), not a chief's order.
+
+**As built: the chief works one site at a time.** A forageable site with a build underway gets its full builder
+crew and its full harvest crew (what the land gives at the order's floor, the stock above it drawn only over
+the refill turns) before any new site is started or any thin row is added elsewhere; the next build is
+proposed only when every build underway has its builders and, on a forageable site, its harvesters; and the
+next site is the one that would bring home the most after the walk. Which order holds a source never caps its
+crew: the order is re-read from what the land gives every pass, and a fodder order with no hay eaters lists
+nothing. Rules and code: `.claude/rules/core_sim/work-party.md` (the food and fodder orders, "A chief proposes a build").
 
 The orders:
 
