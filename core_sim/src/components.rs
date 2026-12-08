@@ -8570,7 +8570,7 @@ impl LaborAllocation {
     }
 
     /// **The builders every declared build could take, summed** - each build's published cap
-    /// ([`BuildCrew::cap`]: the rung's own cap cut by its tile's room, nothing for a build that cannot
+    /// ([`BuildCrew::cap`]: the rung's own builder cap, nothing for a build that cannot
     /// progress). What the builds ask of the band's hands, as against [`Self::builders_total`], what
     /// the last deal happened to give them.
     pub fn builders_wanted(&self) -> u32 {
@@ -8581,9 +8581,9 @@ impl LaborAllocation {
     }
 
     /// **CAP EACH FORAGEABLE BUILD SITE'S WANTED HARVEST CREW AT WHAT THE DEAL CAN GIVE IT**: the
-    /// staffing's reach crew on the site's chief row (after the row's Max and its tile's room). The
-    /// food order asks for the land's full crew ([`Self::keep_build_sites`]); a tile that seats
-    /// fewer hands makes that ask unreachable, and the proposal gate and the hand count would wait
+    /// staffing's reach crew on the site's chief row (after the row's Max). The
+    /// food order asks for the land's full crew ([`Self::keep_build_sites`]); a deal that crews the
+    /// row with fewer hands makes that ask unreachable, and the proposal gate and the hand count would wait
     /// for a crew nobody can field. A site with no staffed row keeps its ask. Run by the staffing's
     /// apply, so every reader sees the capped figure.
     pub fn cap_keep_build_sites(&mut self) {

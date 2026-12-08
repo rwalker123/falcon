@@ -1382,6 +1382,10 @@ impl StaffedBand {
     /// **WRITE THE BENCH'S CREWS ONTO THE BENCH** - each order's crew and cap, restamped every
     /// staffing. The turn, the command restaff and the preview's copy all go through it.
     pub fn apply_bench(&self, bench: &mut crate::components::BandBench) {
+        // The closest-first deal has no first call and no hold-crew loss; only the leaderless passes
+        // write them, so a band that gained a leader must not keep the last leaderless values.
+        bench.first_call = crate::components::FirstCall::default();
+        bench.hold_losses.clear();
         for staffed in &self.bench {
             if let Some(order) = bench.orders.get_mut(staffed.order) {
                 order.crew = staffed.crew;
@@ -2917,7 +2921,7 @@ fn staged_improvements(
 
 /// **THE UNITS OF GEAR THE CHIEF'S JOBS LACK**, per item: the kit items his listed food rows (`keeps_food_up`) and the
 /// builds declared on the band (the tribe's levied builds are its own to suggest) want at their full kitted crews (a row's hold crew, the crew the chief's listing sized it to,
-/// under its Max and its tile's room; a build's builder cap), less what the shelf holds live. This is what the bench is asked to make; it never orders hands.
+/// under its Max; a build's builder cap), less what the shelf holds live. This is what the bench is asked to make; it never orders hands.
 pub fn committed_gear_lacks<'a>(
     world: &'a StaffingWorld<'a>,
     allocation: &LaborAllocation,
@@ -3104,8 +3108,7 @@ pub fn builds_held_in_full(
         }
         standing = managed;
         staffed.clone().apply_to(&mut standing, NOBODY);
-        // **Held in full**: no build that can progress holds fewer builders than the rung's cap (the published
-        // cap is cut by the tile's room).
+        // **Held in full**: no build that can progress holds fewer builders than the rung's cap.
         if staffed.builds.iter().any(|(source, crew)| {
             !staffed.stalled_builds.contains(source) && crew.total() < crew.cap
         }) {
