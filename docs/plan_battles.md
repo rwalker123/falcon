@@ -212,6 +212,39 @@ A unit breaks when it can no longer hold its position, and how it broke decides 
   one position, so a side routs when the units holding it break.
 - **A routed defender's camp is open**: the attacker reaches the people hiding there.
 
+### What history says about breaking
+
+The break point and pursuit levers are set against what battles actually did. Sources, by claim:
+
+- **Armies broke early.** Pre-gunpowder armies broke at about **5–10% killed**: in 17 hoplite battles
+  the winner lost about 5% and the loser about 14%, and a loser rarely lost more than a fifth
+  (Krentz, *GRBS* 26, 1985); Roman battles of 200–168 BC give about 4% against 16% (Rosenstein, via
+  ACOUP, 2022).
+- **No fixed percentage holds.** A study of 43 WWII battalion breaks found an average near 40% but a
+  range from 1% to nearly 100%, and called a fixed threshold "a gross oversimplification" (Clark,
+  ORO 1954, via the Dupuy Institute). US doctrine's 20% attacking / 40% defending has no traced data
+  behind it. One Union regiment took 82% at Gettysburg and held; an army routed at First Bull Run at
+  about 10–16%.
+- **The killing came in the pursuit.** Victors often lost about 5%; the defeated frequently lost over
+  half killed or captured where faster cavalry pursued or the army was encircled (Sabin, *JRS* 90,
+  2000). At Pharsalus Caesar lost "scarcely two hundred" while twelve thousand were cut down
+  "between the battle field and their camp" (du Picq, *Battle Studies*).
+- **Flank, rear and surprise broke armies out of proportion to losses.** Victory "was almost always an
+  attack from the flank or rear, a surprise action" (du Picq); Dupuy's model prices complete surprise
+  at about twice the combat power, fading over three days.
+- **Unpursued troops came back fast.** Broken battalions reorganised and attacked again within 4–24
+  hours (Clark); the Union army at First Bull Run mostly re-formed. Cavalry pursuit, encirclement and
+  losing sight of the leader stopped a rally.
+
+What the levers take from it:
+
+- **A break is a morale event that losses feed into, not a loss quota.** The break point is low —
+  well under half — and a defending unit holds longer than an attacking one. Flank, rear and
+  surprise, and later training, generals and terrain, move it more than losses do.
+- **A short break is short.** A surprised unit that is not pursued is back within the turn or the next.
+- **Pursuit is where the loser's losses come from** — most of them with faster pursuers — which is
+  why *Pursue* and speed are levers, not afterthoughts.
+
 ### Counters live on the weapon
 
 **A weapon states its values against a kind of target**: a pike states a high `attack` against
@@ -262,6 +295,12 @@ fast weapon) and **targets per strike** (an area weapon). The engine multiplies 
 weapon values against target kinds. None of them needs code that names a weapon. Each needs new kinds
 of value — a mount, *mounted*, *ranged* — that arrive with the slice that brings them.
 
+## Prototypes
+
+`docs/prototypes/battles/` holds the interactive prototypes (see its README): the Warrior card with
+the army's split and the militia setting, and a battle at the camp — the brawl — that runs the
+combat engine's shape round by round with every lever in a setup strip.
+
 ## Open questions
 
 These are feel, and are tried in the prototypes rather than settled on paper.
@@ -270,7 +309,14 @@ These are feel, and are tried in the prototypes rather than settled on paper.
    something the player can see done — a unit broken, a side given way, ground taken — not one
    exchange of blows. The rounds per turn and what fills one are config levers.
 2. **Break points.** The losses that break a unit, how long a surprised unit is gone, and how long a
-   broken one is home rebuilding.
+   broken one is home rebuilding — set against "What history says about breaking" above.
+3. **Weapon defence against the hard gate.** A blow does `max(0, attack − defense)`, so a defence at or
+   above the enemy's `attack` makes a unit untouchable, and an `attack` at or below its `defense` does
+   nothing. Against the shipped wolf (attack 3, defence 3), a spear that defends more than it hits
+   either cannot be hurt by wolves or cannot hurt them. The prototype's spear therefore hits more than
+   it defends (4 against 2.8). Either the gate is what makes a mismatch (a pike line a horse cannot
+   hurt), or weapon defence works differently from the gate — for example only shifting losses from
+   killed to wounded, which `defense` already does.
 
 ## Related
 

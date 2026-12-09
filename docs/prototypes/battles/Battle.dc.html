@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Battle at the camp</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e9e6df}
+.knob{display:flex;flex-direction:column;gap:3px;font:12px system-ui,sans-serif;color:#3b3b3b}
+.knob select,.knob input{font:13px system-ui,sans-serif;padding:3px 4px}
+.g{font-family:"Noto Sans",system-ui,sans-serif;color:#f4ead7}
+.g select,.g button{font-family:inherit}
+.pill{border:1px solid #46372a;border-radius:10px;padding:1px 8px;font-size:11px;color:#bdab90;background:rgba(0,0,0,.25)}
+.row{display:flex;align-items:center;gap:10px;padding:7px 10px;border-bottom:1px solid #2f261d}
+.bar{flex:1;height:8px;background:#14100d;border:1px solid #46372a;border-radius:4px;display:flex;overflow:hidden}
+.ord{background:#1d1812;color:#f4ead7;border:1px solid #46372a;border-radius:4px;font-size:12px;padding:3px 4px}
+.btn{background:#3d3226;color:#fbf3e2;border:1px solid #a08d6d;border-radius:4px;padding:8px 18px;font-size:14px;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1440px; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 18px; font-family: system-ui, sans-serif">
+
+<div style="border: 2px dashed #9a948a; border-radius: 8px; padding: 12px 16px; background: #f6f3ec; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 13px; color: #5a554c"><b>Prototype setup — not part of the game.</b> Pick a scenario, then press Start battle. In the game, the band's own state sets these. Try: the wolf battle carries over — set a unit that is still standing to Pursue and end the turn. Then switch to Raiders and compare Militia None with Half.</div>
+<div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end">
+<label class="knob">Attacker<select value="{{kind}}" onChange="{{setKind}}"><option value="wolves">Grey wolf pack</option><option value="raiders">Raiders (clubs)</option></select></label>
+<label class="knob">Attackers<input type="number" min="1" max="60" value="{{atkCount}}" onChange="{{setAtk}}" style="width: 60px"></label>
+<label class="knob">Warriors<input type="number" min="0" max="40" value="{{warriors}}" onChange="{{setWarriors}}" style="width: 60px"></label>
+<label class="knob">Workers in camp<input type="number" min="0" max="80" value="{{workers}}" onChange="{{setWorkers}}" style="width: 60px"></label>
+<label class="knob">Spare clubs<input type="number" min="0" max="80" value="{{clubs}}" onChange="{{setClubs}}" style="width: 60px"></label>
+<label class="knob">Spare spears<input type="number" min="0" max="80" value="{{spears}}" onChange="{{setSpears}}" style="width: 60px"></label>
+<label class="knob">Exchanges per round<input type="number" min="1" max="10" value="{{xpr}}" onChange="{{setXpr}}" style="width: 60px"></label>
+<label class="knob">Rounds per turn<input type="number" min="1" max="10" value="{{rpt}}" onChange="{{setRpt}}" style="width: 60px"></label>
+<label class="knob">Break point — attack<input type="number" min="0.05" max="1" step="0.05" value="{{breakAtt}}" onChange="{{setBreakAtt}}" style="width: 60px"></label>
+<label class="knob">Break point — defence<input type="number" min="0.05" max="1" step="0.05" value="{{breakDef}}" onChange="{{setBreakDef}}" style="width: 60px"></label>
+<label class="knob">Stray share<input type="number" min="0" max="1" step="0.05" value="{{stray}}" onChange="{{setStray}}" style="width: 60px"></label>
+<button onClick="{{start}}" style="padding: 6px 14px; font-size: 13px">Start battle</button>
+</div>
+<div style="font-size: 12px; color: #5a554c">The army's Defence ↔ Attack share and the militia setting come from the Warrior card (set them here for the prototype): Defence share <input type="number" min="0" max="1" step="0.1" value="{{defShare}}" onChange="{{setDef}}" style="width: 50px"> · Militia when attacked <select value="{{militia}}" onChange="{{setMilitia}}"><option value="none">None</option><option value="half">Half</option><option value="all">All</option></select></div>
+</div>
+
+<div class="g" style="background: #1c2a2c; border-radius: 6px; padding: 18px; display: flex; gap: 18px; align-items: flex-start">
+
+<div style="width: 470px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 12px; color: #8d7e68; letter-spacing: .08em">BATTLE VIEW — THE CAMP, ZOOMED IN</div>
+<svg width="470" height="420" viewBox="0 0 470 420" role="img" aria-label="The camp's hex, its six sides and the attacker's hex">
+<g stroke="#46372a" stroke-width="2" fill="#1b1611">
+<polygon points="235,110 305,150 305,230 235,270 165,230 165,150"></polygon>
+<polygon points="305,0 375,40 375,120 305,160 235,120 235,40" fill="#2a1c1a" stroke="#5a3a36"></polygon>
+<polygon points="165,0 235,40 235,120 165,160 95,120 95,40"></polygon>
+<polygon points="375,150 445,190 445,270 375,310 305,270 305,190"></polygon>
+<polygon points="95,150 165,190 165,270 95,310 25,270 25,190"></polygon>
+<polygon points="305,260 375,300 375,380 305,420 235,380 235,300"></polygon>
+<polygon points="165,260 235,300 235,380 165,420 95,380 95,300"></polygon>
+</g>
+<line x1="235" y1="110" x2="305" y2="150" stroke="{{frontColor}}" stroke-width="7"></line>
+<text x="305" y="70" text-anchor="middle" fill="#c05a41" font-size="13">{{atkLabel}}</text>
+<text x="305" y="90" text-anchor="middle" fill="#c05a41" font-size="13">{{atkLeft}} of {{atkStart}}</text>
+<text x="290" y="125" text-anchor="middle" fill="#efe3cd" font-size="11" transform="rotate(30 290 125)">FRONT</text>
+<text x="235" y="168" text-anchor="middle" fill="#f4ead7" font-size="12">Army {{armyLeft}}</text>
+<text x="235" y="192" text-anchor="middle" fill="#bdab90" font-size="12">Militia {{militiaLeft}}</text>
+<text x="235" y="216" text-anchor="middle" fill="#8d7e68" font-size="12">{{hidden}} hiding</text>
+<text x="235" y="236" text-anchor="middle" fill="#8d7e68" font-size="11">Orrin's band</text>
+</svg>
+<div style="font-size: 12px; color: #bdab90; line-height: 1.45">The attack comes from the hex to the north-east, so that side is the camp's front. In the brawl every unit fights on the front; the other five sides stay unguarded until a later slice places units on them.</div>
+</div>
+
+<div style="flex: 1; min-width: 0; background: #221b15; border: 1px solid #46372a; border-radius: 6px; display: flex; flex-direction: column">
+<div style="padding: 14px 16px; border-bottom: 1px solid #46372a; display: flex; align-items: center; gap: 12px">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a83125" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"></path><path d="M12 10v5M12 18v.5"></path></svg>
+<div style="flex: 1">
+<div style="font-size: 17px">{{title}}</div>
+<div style="font-size: 12px; color: #bdab90">{{subtitle}}</div>
+</div>
+<span class="pill" style="color: {{statusColor}}; border-color: {{statusColor}}">{{status}}</span>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0">
+<div style="border-right: 1px solid #46372a">
+<div style="padding: 8px 10px; font-size: 12px; color: #8d7e68; letter-spacing: .06em">YOUR SIDE · {{mySum}}</div>
+<sc-for list="{{mine}}" as="u" hint-placeholder-count="3">
+<div class="row">
+<div style="width: 150px; font-size: 13px">{{u.label}}<div style="font-size: 11px; color: #8d7e68">{{u.stats}}</div></div>
+<span class="pill">{{u.stance}}</span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 3px">
+<div class="bar"><div style="width: {{u.standPct}}; background: {{u.barColor}}"></div><div style="width: {{u.woundPct}}; background: #e0a63c"></div><div style="width: {{u.killPct}}; background: #c05a41"></div></div>
+<div style="font-size: 11px; color: #bdab90">{{u.countText}}<span style="color: {{u.brokenColor}}"> {{u.brokenText}}</span></div>
+</div>
+<select class="ord" value="{{u.order}}" onChange="{{u.setOrder}}" aria-label="Order for next turn">
+<option value="hold">Hold</option><option value="advance">Advance</option><option value="flank" disabled="disabled">Flank — no open side</option><option value="pursue">Pursue</option><option value="regroup">Regroup</option>
+</select>
+</div>
+</sc-for>
+<sc-if value="{{noMilitia}}" hint-placeholder-val="{{ false }}"><div style="padding: 8px 10px; font-size: 12px; color: #8d7e68">{{militiaNote}}</div></sc-if>
+</div>
+<div>
+<div style="padding: 8px 10px; font-size: 12px; color: #8d7e68; letter-spacing: .06em">ATTACKER · {{theirSum}}</div>
+<sc-for list="{{theirs}}" as="u" hint-placeholder-count="1">
+<div class="row">
+<div style="width: 150px; font-size: 13px">{{u.label}}<div style="font-size: 11px; color: #8d7e68">{{u.stats}}</div></div>
+<span class="pill">{{u.stance}}</span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 3px">
+<div class="bar"><div style="width: {{u.standPct}}; background: #c05a41"></div><div style="width: {{u.woundPct}}; background: #e0a63c"></div><div style="width: {{u.killPct}}; background: #5a3a36"></div></div>
+<div style="font-size: 11px; color: #bdab90">{{u.countText}}<span style="color: {{u.brokenColor}}"> {{u.brokenText}}</span></div>
+</div>
+</div>
+</sc-for>
+<div style="padding: 10px; font-size: 12px; color: #bdab90; line-height: 1.5">{{scoutLine}}</div>
+</div>
+</div>
+
+<div style="border-top: 1px solid #46372a; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 12px; color: #8d7e68; letter-spacing: .06em">{{logHead}}</div>
+<sc-for list="{{log}}" as="l" hint-placeholder-count="3">
+<div style="display: flex; gap: 10px; font-size: 13px"><span style="width: 64px; color: #8d7e68; flex-shrink: 0">{{l.round}}</span><span style="color: {{l.color}}">{{l.text}}</span></div>
+</sc-for>
+</div>
+
+<div style="border-top: 1px solid #46372a; padding: 12px 16px; display: flex; align-items: center; gap: 12px">
+<div style="flex: 1; font-size: 13px; color: {{outcomeColor}}">{{outcome}}</div>
+<button class="ord" onClick="{{retreat}}" style="padding: 8px 14px; font-size: 13px; color: #f0c3bd; background: #2a1c1a; border-color: #5a3a36">Retreat</button>
+<button class="btn" onClick="{{endTurn}}">{{endLabel}}</button>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+const PERSON = { attack: 1, defense: 1, durability: 20 };
+const WEAPONS = {
+  clubs:  { name: 'clubs',  warrior: { attack: 6, defense: 2 },   militia: { attack: 3, defense: 1.5 } },
+  spears: { name: 'spears', warrior: { attack: 4, defense: 2.8 }, militia: { attack: 2.5, defense: 2.2 } },
+};
+const ATTACKERS = {
+  wolves:  { name: 'A grey wolf pack', unit: 'Wolves', attack: 3, defense: 3, durability: 20 },
+  raiders: { name: 'Raiders of the Hill people', unit: 'Raiders · clubs', attack: 6, defense: 2, durability: 20 },
+};
+const DEPENDENTS = 15;
+const ORDER_NAME = { hold: 'Hold', advance: 'Advance', pursue: 'Pursue', regroup: 'Regroup' };
+
+function armBand(s) {
+  const pool = { clubs: s.clubs, spears: s.spears };
+  const takeOne = (order) => { for (const w of order) if (pool[w] > 0) { pool[w]--; return w; } return null; };
+  const byDef = (role) => Object.keys(WEAPONS).sort((a, b) => WEAPONS[b][role].defense - WEAPONS[a][role].defense);
+  const byAtt = (role) => Object.keys(WEAPONS).sort((a, b) => WEAPONS[b][role].attack - WEAPONS[a][role].attack);
+  const nDef = Math.round(s.warriors * s.defShare), nAtt = s.warriors - nDef;
+  const tally = {};
+  const add = (key) => { tally[key] = (tally[key] || 0) + 1; };
+  let d = nDef, a = nAtt;
+  while (d > 0 || a > 0) {
+    if (d > 0 && (a === 0 || d / Math.max(1, nDef) >= a / Math.max(1, nAtt))) { add('warrior|Defence|' + (takeOne(byDef('warrior')) || 'bare')); d--; }
+    else { add('warrior|Attack|' + (takeOne(byAtt('warrior')) || 'bare')); a--; }
+  }
+  const want = s.militia === 'all' ? s.workers : s.militia === 'half' ? Math.floor(s.workers / 2) : 0;
+  let mustered = 0;
+  for (let i = 0; i < want; i++) { const w = takeOne(byDef('militia')); if (!w) break; add('militia|Defence|' + w); mustered++; }
+  const units = Object.keys(tally).map((key) => {
+    const [role, stance, w] = key.split('|');
+    const v = w === 'bare' ? PERSON : WEAPONS[w][role];
+    const who = role === 'warrior' ? 'Warriors' : 'Militia';
+    return { key, label: who + ' · ' + (w === 'bare' ? 'bare hands' : WEAPONS[w].name), role, stance,
+      count: tally[key], start: tally[key], attack: v.attack, defense: v.defense, durability: PERSON.durability,
+      damage: 0, killed: 0, wounded: 0, broken: null, order: stance === 'Attack' ? 'advance' : 'hold' };
+  });
+  units.sort((x, y) => (x.role === y.role ? 0 : x.role === 'warrior' ? -1 : 1));
+  return { units, mustered, wanted: want };
+}
+
+function exchange(sides) {
+  const live = sides.map((side) => side.filter((u) => !u.broken && u.count > 0));
+  const deltas = [];
+  for (let i = 0; i < 2; i++) {
+    const self = live[i], enemy = live[1 - i].filter((u) => u.order !== 'regroup');
+    const weight = (u) => (u.order === 'regroup' ? 0.5 : 1) * u.count;
+    const total = self.reduce((t, u) => t + weight(u), 0);
+    const powerEnemy = enemy.reduce((t, u) => t + u.count * u.attack, 0);
+    const countSelf = self.reduce((t, u) => t + u.count, 0);
+    for (const u of self) {
+      const share = total > 0 ? weight(u) / total : 0;
+      let dmg = 0;
+      for (const e of enemy) dmg += e.count * share * Math.max(0, e.attack - u.defense);
+      const inc = countSelf > 0 ? powerEnemy / countSelf : 0;
+      deltas.push([u, dmg, inc + u.defense > 0 ? inc / (inc + u.defense) : 0]);
+    }
+  }
+  for (const [u, dmg, kf] of deltas) {
+    u.damage += dmg;
+    const n = Math.min(u.count, Math.floor(u.damage / u.durability));
+    if (n > 0) { u.damage -= n * u.durability; u.count -= n; const k = Math.round(n * kf); u.killed += k; u.wounded += n - k; }
+  }
+}
+
+function name(u) { return u.role === 'warrior' ? u.label + ' (' + u.stance.toLowerCase() + ')' : u.label; }
+
+function runRound(b, cfg, roundNo) {
+  const out = [];
+  const before = b.sides.map((s) => s.map((u) => u.count));
+  for (let i = 0; i < cfg.xpr; i++) exchange(b.sides);
+  const lossText = (si) => b.sides[si].map((u, i) => [u, before[si][i] - u.count]).filter(([, n]) => n > 0)
+    .map(([u, n]) => name(u) + ' −' + n).join(', ');
+  const mine = lossText(0), theirs = lossText(1);
+  out.push({ round: roundNo, text: (theirs ? 'They lose ' + theirs + '. ' : 'They lose no one. ') + (mine ? 'You lose ' + mine + '.' : 'You lose no one.'), color: '#f4ead7' });
+  b.sides.forEach((side, si) => side.forEach((u) => {
+    if (!u.broken && (u.start - u.count) / u.start >= (u.stance === 'Defence' ? cfg.breakDef : cfg.breakAtt)) {
+      u.broken = 'losses';
+      out.push({ round: '', text: (si === 0 ? 'Your ' : 'Their ') + name(u) + ' break — too many lost to hold. Gone home to rebuild.', color: si === 0 ? '#c05a41' : '#94a361' });
+    }
+  }));
+  const myLost = b.sides[0].reduce((t, u, i) => t + before[0][i] - u.count, 0);
+  b.strayAcc += myLost * cfg.stray;
+  const st = Math.min(b.hidden, Math.floor(b.strayAcc));
+  if (st > 0) { b.strayAcc -= st; b.hidden -= st; b.civ += st; out.push({ round: '', text: st + ' of the people hiding in camp hurt by stray blows.', color: '#e0a63c' }); }
+  const routed = b.sides.map((side) => side.every((u) => u.broken || u.count <= 0));
+  if (routed[0] && routed[1]) {
+    b.over = 'both';
+    out.push({ round: '', text: 'Both sides break at once. The attackers flee too, so the camp is spared.', color: '#e0a63c' });
+  } else if (routed[0] || routed[1]) {
+    if (routed[0]) {
+      b.over = 'lost';
+      const dmg = b.sides[1].filter((u) => !u.broken).reduce((t, u) => t + u.count * Math.max(0, u.attack - PERSON.defense), 0);
+      const n = Math.min(b.hidden, Math.floor((dmg * cfg.xpr) / PERSON.durability));
+      b.hidden -= n; b.civ += n;
+      out.push({ round: '', text: 'Your defence gives way. The attackers reach the camp: ' + n + ' of the people hiding there are lost.', color: '#a83125' });
+    } else {
+      b.over = 'won';
+      const pursuers = b.sides[0].filter((u) => !u.broken && u.order === 'pursue');
+      let n = 0;
+      if (pursuers.length) {
+        const loser = b.sides[1].filter((u) => u.count > 0);
+        const total = loser.reduce((t, u) => t + u.count, 0);
+        for (const u of loser) {
+          let dmg = 0;
+          for (const p of pursuers) dmg += p.count * (u.count / total) * Math.max(0, p.attack - u.defense) * cfg.xpr;
+          u.damage += dmg;
+          const k = Math.min(u.count, Math.floor(u.damage / u.durability));
+          u.damage -= k * u.durability; u.count -= k; u.killed += k; n += k;
+        }
+      }
+      out.push({ round: '', text: 'The attackers break and flee.' + (pursuers.length ? (n > 0 ? ' Your pursuers cut down ' + n + ' more as they run.' : ' Your pursuers cannot catch any of them.') : ' Nobody was ordered to pursue, so they get away.'), color: '#94a361' });
+    }
+  }
+  return out;
+}
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { kind: 'wolves', atkCount: 16, warriors: 6, workers: 20, clubs: 10, spears: 4,
+      xpr: 2, rpt: 3, breakAtt: 0.2, breakDef: 0.35, stray: 0.1, defShare: 0.5, militia: 'half', b: null, tick: 0 };
+  }
+  componentDidMount() { this.start(); }
+  start() {
+    const s = this.state;
+    const arm = armBand(s);
+    const a = ATTACKERS[s.kind];
+    const enemy = { key: 'enemy', label: a.unit, role: 'enemy', stance: 'Attack', count: s.atkCount, start: s.atkCount,
+      attack: a.attack, defense: a.defense, durability: a.durability, damage: 0, killed: 0, wounded: 0, broken: null, order: 'advance' };
+    const b = { sides: [arm.units, [enemy]], turn: 0, round: 0, log: [], over: null, retreated: false,
+      hidden: s.workers - arm.mustered + DEPENDENTS, civ: 0, strayAcc: 0, mustered: arm.mustered, wanted: arm.wanted, kind: s.kind };
+    this.runTurn(b);
+    this.setState({ b, tick: s.tick + 1 });
+  }
+  runTurn(b) {
+    b.turn++;
+    b.log = [];
+    for (let r = 0; r < this.state.rpt && !b.over; r++) { b.round++; b.log.push(...runRound(b, this.state, 'Round ' + b.round)); }
+  }
+  renderVals() {
+    const s = this.state, b = s.b;
+    const num = (k, parse) => (e) => this.setState({ [k]: parse(e.target.value) });
+    const unitRow = (u, mine) => {
+      const lostK = u.killed, lostW = u.wounded;
+      const pct = (n) => (100 * n / u.start).toFixed(1) + '%';
+      return {
+        label: u.label, stance: u.stance,
+        stats: 'hits ' + u.attack + ' · guards ' + u.defense,
+        standPct: pct(u.count), woundPct: pct(lostW), killPct: pct(lostK),
+        barColor: u.role === 'militia' ? '#6f9fc4' : '#efe3cd',
+        countText: u.count + ' of ' + u.start + ' standing · ' + lostK + ' dead, ' + lostW + ' wounded',
+        brokenText: u.broken ? '· BROKEN' : '', brokenColor: mine ? '#c05a41' : '#94a361',
+        order: u.order,
+        setOrder: (e) => { u.order = e.target.value; this.setState({ tick: s.tick + 1 }); },
+      };
+    };
+    const vals = {
+      kind: s.kind, atkCount: s.atkCount, warriors: s.warriors, workers: s.workers, clubs: s.clubs, spears: s.spears,
+      xpr: s.xpr, rpt: s.rpt, breakAtt: s.breakAtt, breakDef: s.breakDef, stray: s.stray, defShare: s.defShare, militia: s.militia,
+      setKind: num('kind', String), setAtk: num('atkCount', Number), setWarriors: num('warriors', Number), setWorkers: num('workers', Number),
+      setClubs: num('clubs', Number), setSpears: num('spears', Number), setXpr: num('xpr', Number), setRpt: num('rpt', Number),
+      setBreakAtt: num('breakAtt', Number), setBreakDef: num('breakDef', Number), setStray: num('stray', Number), setDef: num('defShare', Number), setMilitia: num('militia', String),
+      start: () => this.start(),
+    };
+    if (!b) return { ...vals, mine: [], theirs: [], log: [] };
+    const a = ATTACKERS[b.kind];
+    const mineU = b.sides[0], theirU = b.sides[1];
+    const sum = (us) => us.reduce((t, u) => t + u.count, 0) + ' of ' + us.reduce((t, u) => t + u.start, 0) + ' standing';
+    const armyLeft = mineU.filter((u) => u.role === 'warrior').reduce((t, u) => t + u.count, 0);
+    const milLeft = mineU.filter((u) => u.role === 'militia').reduce((t, u) => t + u.count, 0);
+    const status = b.retreated ? 'Retreated' : b.over === 'both' ? 'Both broke' : b.over === 'won' ? 'Won' : b.over === 'lost' ? 'Routed' : 'Carries over';
+    const outcome = b.retreated ? 'You broke off. The camp is open to them.'
+      : b.over === 'both' ? 'Nobody holds the field. Broken units on both sides go home to rebuild.'
+      : b.over === 'won' ? 'The camp held. Warriors and militia go back to their work next turn.'
+      : b.over === 'lost' ? 'The camp fell. Broken units go home to rebuild.'
+      : 'Not settled after ' + s.rpt + ' rounds — it carries over. Set orders, then end the turn.';
+    return {
+      ...vals,
+      title: 'Battle at the camp — turn ' + b.turn,
+      subtitle: a.name + ' attacks Orrin’s band from the north-east.',
+      status, statusColor: b.over === 'won' ? '#94a361' : b.over || b.retreated ? '#c05a41' : '#e0a63c',
+      mySum: sum(mineU), theirSum: sum(theirU),
+      mine: mineU.map((u) => unitRow(u, true)), theirs: theirU.map((u) => unitRow(u, false)),
+      noMilitia: b.mustered < b.wanted || b.wanted === 0,
+      militiaNote: b.wanted === 0 ? 'Militia when attacked is None: the workers in camp are hiding.'
+        : 'Militia: ' + b.mustered + ' of the ' + b.wanted + ' called mustered — the rest had no weapon they can wield, so they hide.',
+      scoutLine: b.kind === 'wolves' ? 'Wolves have no stance or orders: they press until they break.'
+        : 'Your scouts saw them coming from one hex: one party, no flanking force.',
+      logHead: 'THIS TURN — ' + b.log.filter((l) => l.round).length + ' ROUNDS',
+      log: b.log,
+      outcome, outcomeColor: b.over === 'won' ? '#94a361' : b.over || b.retreated ? '#c05a41' : '#f4ead7',
+      endLabel: b.over || b.retreated ? 'Battle over' : 'End turn',
+      endTurn: () => { if (!b.over && !b.retreated) { this.runTurn(b); this.setState({ tick: s.tick + 1 }); } },
+      retreat: () => { if (!b.over) { b.retreated = true; this.setState({ tick: s.tick + 1 }); } },
+      frontColor: b.over === 'lost' || b.retreated ? '#a83125' : '#efe3cd',
+      atkLabel: a.unit, atkLeft: theirU[0].count, atkStart: theirU[0].start,
+      armyLeft, militiaLeft: milLeft, hidden: b.hidden,
+    };
+  }
+}
+</script>
+</body>
+</html>

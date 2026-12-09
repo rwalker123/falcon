@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Warrior card — army and militia</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e9e6df}
+.g{font-family:"Noto Sans",system-ui,sans-serif;color:#f4ead7}
+.card{background:#1b1611;border:1px solid #46372a;border-radius:4px;padding:8px;display:flex;flex-direction:column;gap:8px}
+.ghost{background:#1d1812;border:1px solid #46372a;border-radius:7px;color:#f4ead7;font-family:inherit;cursor:pointer}
+.seg{flex:1;background:#1d1812;border:1px solid #46372a;color:#bdab90;font:inherit;font-size:12px;padding:5px 0;cursor:pointer}
+.on{background:#3d3226;color:#fbf3e2;border-color:#a08d6d}
+.hint{font-size:12px;color:#8d7e68;line-height:1.35}
+</style>
+</helmet>
+<div style="width: 980px; box-sizing: border-box; padding: 24px; display: flex; gap: 24px; align-items: flex-start; font-family: system-ui, sans-serif">
+
+<div class="g" style="width: 400px; flex-shrink: 0; background: #221b15; border: 1px solid #46372a; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box">
+<div style="display: flex; flex-direction: column"><span style="font-size: 15px">Saltmarch</span><span style="font-size: 11px; color: #8d7e68">Camp (71, 18)</span></div>
+<div style="display: flex; gap: 12px; font-size: 11px; color: #8d7e68"><span style="color: #f4ead7; border-bottom: 1px solid #f4ead7">Band</span><span>Work</span><span>Parties</span><span>Trade</span><span>Peoples</span></div>
+<div style="display: grid; grid-template-columns: 90px 1fr; row-gap: 4px; font-size: 13px">
+<span style="text-decoration: underline">Food ▸</span><span style="color: #94a361">84  (22 turns) · +0.26 /turn</span>
+<span>Fodder</span><span>—</span>
+<span style="text-decoration: underline">Morale ▸</span><span style="color: #94a361">82%</span>
+<span>Growth ▸</span><span>188% of normal</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; justify-content: space-between; font-size: 10px; color: #8d7e68"><span>PEOPLE</span><span>38</span></div>
+<div style="display: flex; height: 6px; gap: 2px"><div style="flex: 9; background: #d9a35a"></div><div style="flex: 13; background: #bdab90"></div><div style="flex: 3; background: #e0a63c"></div><div style="flex: {{warriors}}; background: #6f9fc4"></div></div>
+<div style="font-size: 10px; color: #8d7e68">9 scouting · 13 working · 3 idle · {{warriors}} warriors · 14 dependents</div>
+</div>
+<div style="border: 1px solid #e0a63c; border-radius: 4px; padding: 8px; display: flex; flex-direction: column; gap: 2px"><span style="color: #e0a63c; font-size: 14px">3 idle</span><span style="font-size: 10px; color: #bdab90">Not on any job. Put them on a work row, or send them out as a party.</span></div>
+
+<div style="display: flex; gap: 8px; align-items: stretch">
+<div class="card" style="width: 150px; flex-shrink: 0">
+<span style="font-size: 12px">Scouting range</span>
+<div style="display: flex; align-items: center; justify-content: center; gap: 6px"><button class="ghost" style="width: 28px; height: 28px" aria-label="Fewer scouts">−</button><span style="font-size: 13px">+3 tiles</span><button class="ghost" style="width: 28px; height: 28px" aria-label="More scouts">+</button></div>
+<div class="ghost" style="font-size: 11px; padding: 4px 8px">Wayfinding kit ⌄</div>
+<span class="hint">2 scouts</span>
+</div>
+
+<div class="card" style="flex: 1; border-color: {{cardBorder}}">
+<span style="font-size: 12px">Warrior</span>
+<div style="display: flex; align-items: center; justify-content: center; gap: 6px"><button class="ghost" onClick="{{less}}" style="width: 28px; height: 28px" aria-label="Fewer warriors">−</button><span style="font-size: 13px; width: 32px; text-align: center">{{warriors}}</span><button class="ghost" onClick="{{more}}" style="width: 28px; height: 28px" aria-label="More warriors">+</button></div>
+<div class="ghost" style="font-size: 11px; padding: 4px 8px">Warrior kit ⌄</div>
+<span style="font-size: 11px; color: #bdab90">{{armyLine}}</span>
+
+<div style="display: flex; flex-direction: column; gap: 4px; border-top: 1px solid #2f261d; padding-top: 8px">
+<div style="display: flex; justify-content: space-between; font-size: 11px; color: #bdab90"><span>Defence {{defPct}}</span><span>Attack {{attPct}}</span></div>
+<input type="range" min="0" max="10" value="{{defTenths}}" onChange="{{setDef}}" aria-label="Army split between defence and attack" style="width: 100%; accent-color: #a08d6d; direction: rtl">
+<span class="hint">{{splitLine}}</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 4px; border-top: 1px solid #2f261d; padding-top: 8px">
+<span style="font-size: 11px; color: #bdab90">Militia when attacked</span>
+<div style="display: flex"><button class="{{segNone}}" onClick="{{pickNone}}" style="border-radius: 4px 0 0 4px">None</button><button class="{{segHalf}}" onClick="{{pickHalf}}">Half</button><button class="{{segAll}}" onClick="{{pickAll}}" style="border-radius: 0 4px 4px 0">All</button></div>
+<span class="hint">{{militiaLine}}</span>
+</div>
+
+<span style="font-size: 12px; color: {{alertColor}}; line-height: 1.35">{{alert}}</span>
+</div>
+</div>
+</div>
+
+<div style="flex: 1; border: 2px dashed #9a948a; border-radius: 8px; padding: 14px 16px; background: #f6f3ec; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: #3b3b3b">
+<b>Prototype setup — not part of the game.</b>
+<span>The band panel is copied from the game's Band tab; the Warrior card gains three things: the army's Defence ↔ Attack split, the militia setting for an attack nobody saw coming, and what the band has to arm them with.</span>
+<label style="display: flex; gap: 8px; align-items: center">Workers in camp <input type="number" min="0" max="60" value="{{workers}}" onChange="{{setWorkers}}" style="width: 60px"></label>
+<label style="display: flex; gap: 8px; align-items: center">Spare clubs <input type="number" min="0" max="60" value="{{clubs}}" onChange="{{setClubs}}" style="width: 60px"></label>
+<label style="display: flex; gap: 8px; align-items: center">Spare spears <input type="number" min="0" max="60" value="{{spears}}" onChange="{{setSpears}}" style="width: 60px"></label>
+<label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" checked="{{threat}}" onChange="{{toggleThreat}}"> Predator nearby</label>
+<span style="color: #5a554c">Try: set Spare clubs to 2 and Militia to All — the card says how many can actually muster. Then drag the slider and watch the spears move between the two halves of the army.</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":980,"height":760}}'>
+const WEAPONS = {
+  clubs:  { warrior: { attack: 6, defense: 2 },   militia: { attack: 3, defense: 1.5 } },
+  spears: { warrior: { attack: 4, defense: 2.8 }, militia: { attack: 2.5, defense: 2.2 } },
+};
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { warriors: 6, def: 5, militia: 'half', workers: 13, clubs: 10, spears: 4, threat: false };
+  }
+  renderVals() {
+    const s = this.state;
+    const pool = { clubs: s.clubs, spears: s.spears };
+    const take = (order) => { for (const w of order) if (pool[w] > 0) { pool[w]--; return w; } return null; };
+    const nDef = Math.round(s.warriors * s.def / 10), nAtt = s.warriors - nDef;
+    const got = { def: { clubs: 0, spears: 0, bare: 0 }, att: { clubs: 0, spears: 0, bare: 0 } };
+    let d = nDef, a = nAtt;
+    while (d > 0 || a > 0) {
+      if (d > 0 && (a === 0 || d / Math.max(1, nDef) >= a / Math.max(1, nAtt))) { got.def[take(['spears', 'clubs']) || 'bare']++; d--; }
+      else { got.att[take(['clubs', 'spears']) || 'bare']++; a--; }
+    }
+    const want = s.militia === 'all' ? s.workers : s.militia === 'half' ? Math.floor(s.workers / 2) : 0;
+    let mustered = 0;
+    while (mustered < want && take(['spears', 'clubs'])) mustered++;
+    const kit = (g) => ['spears', 'clubs', 'bare'].filter((k) => g[k] > 0).map((k) => g[k] + ' ' + (k === 'bare' ? 'bare-handed' : k)).join(', ');
+    const seg = (v) => (s.militia === v ? 'seg on' : 'seg');
+    const setN = (k) => (e) => this.setState({ [k]: Math.max(0, Number(e.target.value) || 0) });
+    return {
+      warriors: s.warriors, workers: s.workers, clubs: s.clubs, spears: s.spears, threat: s.threat,
+      less: () => this.setState({ warriors: Math.max(0, s.warriors - 1) }),
+      more: () => this.setState({ warriors: s.warriors + 1 }),
+      armyLine: 'In camp: ' + s.clubs + ' clubs · ' + s.spears + ' spears',
+      defTenths: s.def, setDef: (e) => this.setState({ def: Number(e.target.value) }),
+      defPct: s.def * 10 + '%', attPct: (10 - s.def) * 10 + '%',
+      splitLine: (nDef ? nDef + ' on defence: ' + kit(got.def) : 'None on defence') + '. ' + (nAtt ? nAtt + ' on attack: ' + kit(got.att) : 'None on attack') + '.',
+      segNone: seg('none'), segHalf: seg('half'), segAll: seg('all'),
+      pickNone: () => this.setState({ militia: 'none' }), pickHalf: () => this.setState({ militia: 'half' }), pickAll: () => this.setState({ militia: 'all' }),
+      militiaLine: want === 0 ? 'Workers in camp hide when the camp is attacked.'
+        : mustered === 0 ? 'None can muster — no weapons left after the army.'
+        : mustered < want ? mustered + ' of ' + want + ' can muster — only ' + mustered + ' weapons left after the army.'
+        : mustered + ' workers muster, armed from the spare weapons, and go back to work after.',
+      alert: s.threat ? '⚠ Predator nearby — ' + s.warriors + ' on guard' + (mustered ? ', ' + mustered + ' militia ready' : '') : 'Guards the band — matters once threats arrive.',
+      alertColor: s.threat ? '#a83125' : '#8d7e68',
+      cardBorder: s.threat ? '#a83125' : '#46372a',
+      setWorkers: setN('workers'), setClubs: setN('clubs'), setSpears: setN('spears'),
+      toggleThreat: () => this.setState({ threat: !s.threat }),
+    };
+  }
+}
+</script>
+</body>
+</html>

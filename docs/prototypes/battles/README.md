@@ -1,0 +1,27 @@
+# Battles — UX prototypes
+
+The interactive prototypes for `docs/plan_battles.md` (#850), kept here so they outlive the design
+session. Each file is one artboard of the "Battles prototypes (#850)" canvas
+(https://claude.ai/artifact/5AYosyC3PChEwsFBLF1KdC — private to its owner).
+
+**They are the canvas's source, not standalone pages.** Each `.dc.html` loads `./support.js`, the
+canvas's own runtime, which is not in this folder — opened directly in a browser they will not run.
+Read them for layout, wording and the fight logic in each file's `<script>`; view them live on the
+canvas. Every number in them is a placeholder chosen to make the screen react, not a tuned value.
+
+The band panel is copied from a fresh `band_panel_preview` frame in the default Ember theme; the
+Warrior card's three additions are the only intended differences.
+
+| File | Artboard | What to try |
+|---|---|---|
+| `Main.dc.html` | 1 · Warrior card — the army's Defence ↔ Attack split, *Militia when attacked*, the weapons in camp | Set spare clubs low and Militia to All: the card says how many can muster. Drag the slider: spears move to the defence half. |
+| `Battle.dc.html` | 2 · Battle at the camp — the brawl: the zoomed battle view, the battle panel, round-by-round log, orders for the next turn | The wolf battle carries over; set a standing unit to Pursue and end the turn. Switch to Raiders and compare Militia None with Half. |
+
+**The fight logic in `Battle.dc.html` mirrors `combat::resolve_fight`'s shape** — the hard gate
+`max(0, attack − defense)`, blows spread over a side by headcount, units down from damage against
+durability, the killed share — with the person (attack 1, defence 1, durability 20) and the grey wolf
+(attack 3, defence 3, durability 20) at their shipped values. The weapons' battle values, the
+militia's lower values, the break points and the stray share are prototype levers. A round is
+*exchanges per round* exchanges; a turn runs *rounds per turn* rounds.
+
+`canvas.json` is the canvas layout (board positions and titles).
