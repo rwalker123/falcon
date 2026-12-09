@@ -1,46 +1,125 @@
-# Plan: Battles — an attack resolves in the attacker's turn
+# Plan: Battles — an attack resolves with the turn, over rounds
 
 Status: **design, early.** The spec for [#850](https://github.com/rwalker123/falcon/issues/850). Parent arc: [#500](https://github.com/rwalker123/falcon/issues/500) (Combat
-engine). Raised while designing labor at scale (`docs/plan_labor_at_scale.md`), which leaves *who
-defends* to this doc.
+engine). Raised while designing labor at scale (`docs/plan_labor_at_scale.md`), which leaves *the
+militia* to this doc.
 
 ## Why this doc exists
 
 Combat today is a single resolution. A predator raid is one call to `combat::resolve_fight` per turn
 the pack stays within `predators.raid_radius`, applied to the band side only: the pack takes no
-losses and never breaks off. Nobody chooses the defence — the defenders are whatever the Warrior role
-is staffed with.
+losses and never breaks off. The defenders are whoever fills the Warrior role, and nobody can add to
+them when the camp is attacked.
 
-Labor at scale retires the standing Warrior count, so the defence has to be chosen somewhere else. The
-answer is a battle with its own flow, the way most 4X games run one.
+A battle with its own flow, the way most 4X games run one, lets both sides fight it out and lets the
+defender call up a militia beside the army.
 
 ## Decided
 
-### An attack resolves in the attacker's turn
+### A battle resolves when the turn resolves
 
-The attacker attacks during their own turn. A **battle panel** opens and the battle plays out as a
-series of combat **rounds**. If it is not resolved after a preset round limit, it **carries over** to
-the next turn.
+Every seat gives its orders in the same turn and the whole turn resolves after the last seat is ready
+(`core_sim/CLAUDE.md` → "Turn Loop"); there is no attacker's turn. A battle fits that loop:
+
+- **The attack is an order.** The attacker orders it like any other order in the turn.
+- **The rounds run in the turn's resolution.** The battle plays out as a series of combat **rounds**,
+  up to a preset round limit.
+- **The panel opens at the start of the next turn**, for both sides, with the round-by-round result.
+- **A battle not settled by the round limit carries over.** Each side's orders for the next turn
+  include its battle orders — press on, retreat, or change the militia — and the battle resumes when
+  that turn resolves. Damage already carries between turns on `combat::DamageLedger`.
+- **The defender's first round is answered in advance.** The defender could not see the attack coming,
+  so round one's militia comes from a standing setting on the Warrior card: *Militia when attacked:
+  None / Half / All*, capped by the weapons the militia can wield, with Half's share a config lever.
+  From the next turn on, the defender orders it on the panel like the attacker.
+
+A battle is a pending item the same shape as a diplomacy dealing (`.claude/rules/core_sim/diplomacy.md`
+→ "The pending item"): addressed to a people, answered by an order, and silence takes the standing
+answer.
+
+Resolving a battle the moment it is ordered was rejected: the result would depend on which seat
+ordered first in the shared order window, and the defender would already have given that turn's
+orders, perhaps sending away the workers who would have formed the militia.
+
+### A predator attack is a battle that starts in the turn's resolution
+
+Animals give no orders. A pack's attack starts when the turn resolves, the same as an ordered attack,
+and the defending player sees the panel when their next turn begins.
 
 ### Both sides take casualties, and either side can end it
 
 The fight is ordinary combat, resolved by the combat system, and both sides take losses. Each side
 ends the battle in one of three ways:
 
-- **Routed** — forced to retreat by too much damage;
+- **Routed** — its formation breaks (below);
 - **Eliminated**;
 - **Retreats** — chooses to break off.
 
 The attacker and the defender have the same three outcomes.
 
-### The defender sees the attack and picks the defence
+### The army defends; the defender can call up the militia beside it
+
+The band's **army** is the Warrior count the player sets, as from the start of the game — a standing
+count, not chosen per battle (`docs/plan_labor_at_scale.md` → "Warriors"). Fighting is the warriors'
+job; they are never put to work. Training and equipment for warriors come later; the army grows into
+a professional one over time.
 
 When a band's camp is attacked, the panel explains the attacker — who it is, its count, its strength —
-and shows what the band can field: its workers in camp and the weapons they would carry. The defender
-picks how many defend. A work party out past the camp's range is not in camp and cannot defend.
-Defenders leave their work while the battle runs and go back to it afterwards.
+and shows the band's side: the army and the **militia**. The militia are the band's workers in camp,
+armed from the band's spare weapons; the defender picks how many to call up. A work party out past the
+camp's range is not in camp and cannot join the militia. The militia leave their work while the
+battle runs and go back to it afterwards.
 
 **A predator pack and another faction's raiders use the same flow.**
+
+### The militia musters only with a weapon it can wield
+
+- **Who may wield a weapon is the weapon's config, never code.** A weapon's `jobs` list already says
+  who may use it; the militia is one more entry on it. Nothing names a particular weapon: clubs and
+  spears are today's catalog, and a weapon added later declares its own wielders.
+- **The militia may wield any weapon that lists it**, at the weapon's militia value — spears as well
+  as clubs. A hunter who spears a deer can hold that spear in the camp's defence; the lower militia
+  value is what keeps a militia member under a warrior with the same weapon.
+- **No weapon, no muster.** The militia is capped at the spare weapons it can wield — ones not already
+  carried by a warrior. A worker with nothing to fight with stays out of the battle, so a bare-handed
+  fighter never enters one.
+
+### Each fighter takes a stance; the army's slider sets the split
+
+- **A stance belongs to each fighter: defence or attack.** Every fighter strikes with their weapon's
+  `attack` and guards with its `defense`, whatever their stance. A defender who is charged kills the
+  attacker who comes at them.
+- **Today the stance picks the weapon.** Each fighter takes the best weapon on hand for their stance —
+  the highest `defense` for a defender, the highest `attack` for an attacker — among the weapons they
+  can wield; with nothing better on hand, they take whatever is available. "Best" reads the weapons'
+  declared values; nothing names a weapon. Where a unit stands is the formation's (below).
+- **The army has a slider**, *Defence ↔ Attack*, set as a share: 80% defence puts eight of ten
+  warriors on defence. It is the first formation's one control (below). It sits on the Warrior card
+  and can be moved on the battle panel from the next turn. The opening share is a config lever.
+- **The militia is always defensive** for now, with no slider. A stance is per fighter, so a militia
+  slider later is only a control to show.
+- **The army arms before the militia.** Within the army, the two stances draw in the slider's ratio,
+  so neither takes every scarce weapon.
+- **A battle at the camp draws on every weapon in camp** and outranks the hunt that turn. Hunters
+  already out on a hunt keep theirs.
+
+### People who do not fight hide
+
+- **While the defence holds**, the people in camp who are not fighting are hidden. They take only a
+  small stray share of casualties each round — a config lever, opening low.
+- **When the defending side is routed or eliminated**, the attacker reaches the camp and the hidden
+  people take the losses.
+- This replaces the raid's fixed exposed populace (`predators.raid_exposure`,
+  `.claude/rules/core_sim/combat.md` → "Predator raids"): people in camp are no longer an unarmed
+  contingent in every fight.
+
+### The chief keeps weapons on hand
+
+Spears wear out, so a band cannot wait for a war to find its weapons breaking. **Every weapon takes a
+*keep N on hand* order** on the chief's sheet, beside food, fodder, stone and wood
+(`docs/plan_labor_at_scale.md` → "The orders"): clubs and spears today, any weapon added later. The
+self-filling bench crafts toward it like the other orders. On a band with no chief, the player sets
+it.
 
 ### What must survive from the combat engine
 
@@ -53,20 +132,131 @@ From #500, and not up for change here:
 - **Damage carries between turns** on `combat::DamageLedger` — which is what a battle carried over
   into the next turn needs.
 
+## The battle model: units, formations, counters
+
+**A battle is won by breaking the other side's formation.** The play is creating mismatches — getting
+your cavalry onto their clubmen while they try to put their pikes in its path. Clubs and spears are
+today's catalog; the model below assumes nothing about them, so later unit kinds are new config and
+new formations, not a rewrite.
+
+### Units
+
+A **unit** is a group of people fighting with the same weapon and stance: clubmen, spearmen, the
+militia, later pikemen, archers, cavalry. It is the combat engine's contingent, given a name and a
+place. A unit's kind is what it carries: a mount is gear like a weapon, and it is what makes a unit
+*mounted*.
+
+### Formations: positions are directions on the map
+
+- **A position is a direction on the map, not a slot on a board.** A camp sits on one hex with six
+  sides. The side the attack comes from is the defender's **front**; the sides beside it are its
+  **flanks**; the far side is its **rear**. Where the attacking parties stand on the map is what
+  decides which side each one strikes.
+- **A formation says which units guard which sides.** The defender's standing formation assigns its
+  units to the camp's sides; the militia hold the camp at the centre, with the people who do not
+  fight hidden there. The attacker's formation is where its parties are when it attacks: a second
+  party coming from another hex strikes a flank.
+- **The same rules hold at every scale.** As armies grow, a battle spreads over several hexes and a
+  front becomes a line of hexes; a flank is an attack from a second direction and a rear attack is
+  encirclement, which also cuts a unit off from its supply (the band supply network) and lowers its
+  break point. A camp brawl is one hex; a twentieth-century front is many. Only the number of hexes
+  changes.
+- **Each round is a list of engagements** — this unit strikes that one with this much of its
+  strength — built from the two sides' formations, then resolved by the combat engine. The engine
+  resolves whatever list it is handed; the formation is what builds the list.
+- **Facing builds the list.** A unit strikes, and is struck by, what comes at the side it guards; a
+  unit behind another is out of reach while the one in front of it holds. Units sharing a position
+  share its blows by headcount — the brawl rule, kept locally.
+- **Range reaches past facing.** A ranged unit strikes any enemy within its range, from wherever it
+  stands — across a camp with bows, across hexes with artillery and aircraft; a melee unit strikes
+  only what it faces (`RangeBand` already sits on `CombatStats`, and #501 owns the ranged
+  pre-phase).
+- **A flank or rear attack breaks the formation.** A unit struck from the side keeps guarding, less
+  well: its `defense` is cut and its break point lowered. Struck from the rear, both are cut further.
+  These are the biggest levers on a rout. Each cut is a config lever; flank and rear are the first
+  of several such modifiers — generals and terrain will help a unit defend and hold the same way. The
+  weapon's own values stay stated values (`.claude/rules/core_sim/equipment.md`); a modifier is the
+  situation's, applied to them in the fight.
+- **Units move only by their orders.** Every unit carries one order, given before the turn resolves,
+  and simple rules carry it out round by round — the rounds of a turn run with no one at the
+  controls. A unit is never picked up and set down elsewhere: it is where it is on the map when the
+  battle starts. Between turns the player sees what happened and changes orders, not positions.
+- **The orders are a short list**, among them *Hold*, *Advance*, *Flank* (go round to an open side, and
+  at a larger scale an open hex — only a unit faster than what it faces), *Pursue* a broken unit,
+  and *Regroup* (drop back to a defensive position when caught out). Speed is a value the unit
+  carries, from its mount. The full list and each order's rules are their own design.
+- **The first round is blind.** Each side's formation is set before the attack is seen — the
+  defender's in advance, as with the militia. What a side knows of the other's formation is what its
+  **scouts** saw: where the enemy's parties are on the map, and how the camp's sides are guarded. A
+  side that did not scout guesses. From the next turn both sides see the battle and answer it with orders.
+- **The first formation is the brawl**: one side, every unit on it, blows shared by headcount — what
+  combat does today. The army's *Defence ↔ Attack* slider is its one control. Guarding the camp's
+  sides arrives with the first slice that has something to place on them.
+
+### A unit breaks; a broken formation is a rout
+
+- **A unit breaks** when its losses this battle pass its break point. A broken unit leaves the fight,
+  and the enemy that faced it is free next round to turn on the flank or rear it was covering.
+- **A side routs when its formation breaks** — when its front gives way. In the brawl the front is the
+  one position, so a side routs when the units holding it break.
+- **A routed defender's camp is open**: the attacker reaches the people hiding there.
+
+### Counters live on the weapon
+
+**A weapon states its values against a kind of target**: a pike states a high `attack` against
+mounted units; a shield states a high `defense` against ranged strikes. This is the shape a trap's
+`attack` bounded by `max_body_mass` already has (`.claude/rules/core_sim/equipment.md`) — a stated
+value for a stated target, never a multiplier and never a named weapon in code.
+
+Two values reserved for weapons that need them, each defaulting to one: **strikes per round** (a
+fast weapon) and **targets per strike** (an area weapon). The engine multiplies them in.
+
+### The model, run through three cases
+
+**Pikes against cavalry.**
+- **Attacker:** its foot comes at the camp from one hex; its cavalry rides round to come from the
+  hex beside it, at a flank where it expects clubmen.
+- **Defender, round one (blind):** pikes on the side facing the foot, clubmen on the side the cavalry
+  comes at. The cavalry strikes the clubmen: the club's `attack` against a mounted unit is low and
+  the cavalry's is high, so the clubmen take heavy losses.
+- **The next turn:** the defender sees it. The clubmen are ordered to *Regroup* behind the front, and
+  the pikes, whose own side has the foot in front of it, to *Advance* on the cavalry coming through
+  the gap. Pikes against cavalry: the
+  pike's `attack` against mounted clears the cavalry's `defense` by far, and the cavalry breaks. Had
+  the defender's scouts seen the cavalry ride round, the pikes would have guarded that side from the
+  start.
+- **Holds:** positions, a counter stated on the weapon, the blind first round, scouting, answering
+  with orders not by moving units. **Needs:** a mount as gear and a *mounted* target kind.
+
+**A shield wall against archers.**
+- **Attacker:** archers in the rear, spearmen at the front.
+- **Defender:** a shield wall at the front, clubmen behind.
+- **Each round:** the archers strike the shield wall past their own front — range reaches past facing.
+  The shields' `defense` against ranged turns most of it aside. The defender's answer is to order a
+  mobile unit to *Flank*, round to the archers, who are melee-weak.
+- **Holds:** range past facing, defence stated against a strike kind. **Needs:** a *ranged* strike
+  kind (from `RangeBand`), and #501's ranged phase.
+
+**A flank attack.**
+- **Attacker:** its main party comes at the camp's front; a strong club unit comes from the next hex,
+  at a side the defender guards thinly.
+- **Round one:** the thin side breaks.
+- **Round two, same turn:** the club unit, under a *Flank* order, is free and turns into the
+  defender's front from the side. The front is facing forward, so its `defense` is cut and its
+  break point lowered. The front breaks, and the defender routs.
+- **Holds:** a broken position frees the unit that faced it, a flank attack cuts defence and the break
+  point, and a front breaking is a rout.
+
+**What the cases show:** the model expresses all three with units, positions, facing, range, speed and
+weapon values against target kinds. None of them needs code that names a weapon. Each needs new kinds
+of value — a mount, *mounted*, *ranged* — that arrive with the slice that brings them.
+
 ## Open questions
 
-1. **When a battle resolves.** Today every order is collected and the whole turn is resolved after End
-   Turn. A battle that plays out inside the attacker's turn means a battle can be resolved the moment
-   it is ordered. How does that fit the turn loop — and with several seats, and AI factions taking
-   their turns?
-2. **The absent defender.** The defender is not at the controls during the attacker's turn — another
-   player, an AI, or the player while a rival attacks. Their side of the panel needs an answer set in
-   advance: a defence stance, or rules for who musters. What is it?
-3. **Animals have no turn.** A predator attack has no attacker's turn to resolve in. Does it resolve at
-   the start of the defending player's turn, so the player sees the panel when their turn begins?
-4. **Rounds.** How many rounds before a battle carries over, and what one round is in
+1. **Rounds.** How many rounds before a battle carries over, and what one round is in
    `resolve_fight` terms.
-5. **Rout.** How much damage routs a side, and does a routed pack stay away for some turns?
+2. **Break points.** How many losses break a unit, and does a routed pack stay away for some turns?
+   Does an attacking unit pursue a broken one where a defending unit holds?
 
 ## Related
 
@@ -75,6 +265,6 @@ From #500, and not up for change here:
 - [#365](https://github.com/rwalker123/falcon/issues/365) — emergent predator raids (when a raid starts)
 - [#369](https://github.com/rwalker123/falcon/issues/369) — rival raiders reuse the casualty interface
 - [#851](https://github.com/rwalker123/falcon/issues/851) — predator raids damage only the band (held for this design)
-- `docs/plan_labor_at_scale.md` — retires the standing Warrior count
+- `docs/plan_labor_at_scale.md` — the army is the Warrior count the player sets; warriors are never put to work
 - `docs/plan_predators.md`, `docs/plan_hunt_through_combat.md` §4 — the raid and the fight as built
 - `.claude/rules/core_sim/combat.md` — as-built combat
