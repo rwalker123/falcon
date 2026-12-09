@@ -1913,6 +1913,9 @@ pub enum ConfigOverrideKind {
     /// The intensification ladder (`intensification_ladder.json`) - staged for the messengers
     /// lesson's pace and price.
     IntensificationLadder,
+    /// The settlement stage ladder (`settlement_stage_config.json`) - the camp, village, town and
+    /// city thresholds; a scenario's `config` section lowers them for a playtest.
+    SettlementStage,
 }
 
 impl ConfigOverrideKind {
@@ -1934,6 +1937,7 @@ impl ConfigOverrideKind {
         ConfigOverrideKind::SupplyNetwork,
         ConfigOverrideKind::Connections,
         ConfigOverrideKind::IntensificationLadder,
+        ConfigOverrideKind::SettlementStage,
     ];
 
     /// The wire spelling, shared with the client's `tuning_manifest.json` `kind` field.
@@ -1954,6 +1958,7 @@ impl ConfigOverrideKind {
             ConfigOverrideKind::SupplyNetwork => "supply_network",
             ConfigOverrideKind::Connections => "connections",
             ConfigOverrideKind::IntensificationLadder => "intensification_ladder",
+            ConfigOverrideKind::SettlementStage => "settlement_stage",
         }
     }
 
@@ -4277,6 +4282,7 @@ fn config_override_kind_to_proto(kind: ConfigOverrideKind) -> pb::ConfigOverride
         ConfigOverrideKind::SupplyNetwork => pb::ConfigOverrideKind::SupplyNetwork,
         ConfigOverrideKind::Connections => pb::ConfigOverrideKind::Connections,
         ConfigOverrideKind::IntensificationLadder => pb::ConfigOverrideKind::IntensificationLadder,
+        ConfigOverrideKind::SettlementStage => pb::ConfigOverrideKind::SettlementStage,
     }
 }
 
@@ -4299,6 +4305,7 @@ fn config_override_kind_from_proto(value: i32) -> Result<ConfigOverrideKind, Com
         Ok(pb::ConfigOverrideKind::IntensificationLadder) => {
             Ok(ConfigOverrideKind::IntensificationLadder)
         }
+        Ok(pb::ConfigOverrideKind::SettlementStage) => Ok(ConfigOverrideKind::SettlementStage),
         Ok(pb::ConfigOverrideKind::Unspecified) | Err(_) => Err(CommandDecodeError::InvalidEnum {
             field: "ConfigOverrideKind",
             value,

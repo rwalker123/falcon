@@ -647,5 +647,6 @@
       "origin": "worldgen"
     }
   ],
+  "config": {},
   "deposits": []
 }

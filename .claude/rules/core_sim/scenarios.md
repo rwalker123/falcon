@@ -8,6 +8,8 @@ paths:
   - "core_sim/tests/scenario_rungs.rs"
   - "core_sim/tests/scenario_labor_tiles.rs"
   - "core_sim/tests/scenario_export.rs"
+  - "core_sim/tests/scenario_config.rs"
+  - "core_sim/tests/city_playtest_scenario.rs"
   - "core_sim/src/labor_commands.rs"
   - "core_sim/src/source_holders.rs"
   - "xtask/src/main.rs"
@@ -38,6 +40,7 @@ section's is in `routes.md`, the bench section's is in `crafting.md`.
 | The editor's path policy, the file list, the schema | `resolve_scenario_path`, `list_scenario_files`, `scenario_schema`, `SCENARIO_DIR` in `core_sim/src/scenario/mod.rs` |
 | Checked-in scenarios | `core_sim/scenarios/<name>.json` (reviewed fixtures, not watched): `breeding_ceiling_150.json`, `growth_stalled_playtest.json` (one isolated band of 146 under a 152 ceiling with six held farms, every food lesson and a chief food order of 80 turns so income stays above need; `guidance.growth_needs_other_peoples` lands on the second turn after load, pinned by `tests/telling_growth_stalled.rs`), `kept_roads.json` and the `*_playtest.json` files, among them `tribe_forming_playtest.json` (the town file's three chief bands and belief with no `tribes` entry, no pit and no labor row: the tribe forms on turn 18 and the leader's monument offer appears that turn; `tests/settlement_scenarios.rs` pins it), `settlement_town_playtest.json` and `settlement_city_playtest.json` (a village a pit short of a town, a town a granary short of a city; `tests/settlement_scenarios.rs` pins each crossing). Both hold only chief bands (3 and 10, 150 people each, `leader: true`, `auto_craft: true`, three tiles apart) and a knowledge list of every early-game and food tag (the city adds `selective_breeding`); every band opens with a `stock` (kits sized to the work its band does at load so none works bare-handed, one each of `loom`, `tanning_frame`, `bone_awl`, `billet`, a few `axe`/`wedges`, and a bone/fibre/hide/wood/stone reserve for auto craft); every band's elders keep the food order the load gives a led band (no `band_order` and no forage or hunt row is stated; the elders pick the sites and the `herds` entries are the game around the camps), and only the home band states a labor row, the tile row that crews the build with its own hands (the chief food order deals the build its first builder before its hold crews and the build's cap before its refill, so the build holds its full crew). The build's `progress` (town pit 25 of 40, city granary 105 of 120) sets the crossing at about turn 5 and turn 4: a tile build takes at most its rung's `max_builders` heads, so the pace is set by `progress`, not by the head count. `stores_playtest.json` is the storage pit's tile card and Work tab line: one chief band holding two pits (`held` rungs), one at its camp and one five tiles out, past `reach_tiles`, so its `storeInReach` reads false from turn 1; a tile row of 2 keeps each pit, since an unkept pit fills in within a few turns. The camp pit takes its first dry food about turn 6, when the elders' forage parties land their first packs (`scenario_loader::the_stores_playtest_opens_with_one_pit_in_reach_and_one_out_and_fills_the_near_one`). Nothing spoils in a pit on a playtest's scale: a lot rots whole at the pit's 120-turn life, so `storeSpoiled` reads 0 there until a pit falls in |
 | Checked-in scenario, tribe bench | `core_sim/scenarios/tribe_bench_playtest.json`: three chief bands (`home`, `east` with `auto_craft`, `south`) in one tribe whose `works` grade three trails, pave a dirt road and dig a pit, with no road or builder tools in any stock, so Make next marks the road kit "for the tribe" (#864; `tests/tribe_bench_scenario.rs`). A storage pit asks for no tool, so it marks nothing |
+| Checked-in scenario, city | `core_sim/scenarios/city_playtest.json`: the file to playtest the city layer (wards, the Mayor, ward focus, the join offer, decay). Its `config` lowers the settlement ladder (`settlement_stage`: town 150 people + a pit, city 300 people + a granary + 600 food + 30 belief; shipped 300 / 1000 / 1500 / 30), so a hundred-person-band tribe is a city. Four chief bands (`home` (13, 11), `east`, `west`, `south`, 100 people each, three tiles apart, one `tribes` entry, belief 40 on the gathering place) each hold three farms (`plant:farm`) and two pens (`animal:pen`, on `placed` aurochs, boar and wild_sheep herds within three tiles), a held `food_stores:granary` at (13, 10) kept by a four-hand tile row of `home`, a 500 dry larder and a `stock` (kits, one each of `loom` / `tanning_frame` / `bone_awl` / `billet`, `axe` / `wedges`, a material reserve); every band is a chief's, the elders keep each band's food, and `knowledge` lists every tag `start_profile_knowledge_tags.json` carries. A fifth chief band, `outlier`, stands at (13, 4), seven tiles north of the city and past the free pooling reach, in no tribe, for the join offer (5 turns) and the automatic join (5 more). The granary needs its keepers: unkept it falls back to a pit and the city loses its granary row at turn 5. `tests/city_playtest_scenario.rs` runs 60 turns with no command: the city forms on turn 1, never falls, no ward dies of hunger and the ward head-count never drops below 95% of its value at formation |
 | Sending one | `cargo xtask command load_scenario <path>` · `scripts/run_stack.sh --scenario <path>` |
 | Exporting one | `scenario::export_scenario` (each section module's `export`); `handle_export_scenario` in `bin/server.rs`; `ExportScenarioCommand` = CommandEnvelope **102**, answered on `ScenarioOpReply` (**14**); `cargo xtask command export_scenario <path>` |
 
@@ -78,6 +81,45 @@ server stays idle. The reply and the server log both carry the full list. On suc
 retires the old publisher, advances and stamps the epoch, attaches the sink, publishes a fresh full
 frame (`publish_loaded_world`), and **re-bases the command log after setup**, so a rollback can
 never undo the scenario.
+
+## The `config` section: tuners for one world
+
+`config` (a **required** top-level key, `{}` for none) maps a `ConfigOverrideKind` name (its
+`as_str()`: `settlement_stage`, `leadership`, `simulation`, ...) to a **sparse patch** object, the shape
+`set_config_override` takes. It lets a playtest file carry its own tuning (the town and city thresholds
+lowered, say) instead of telling the designer to edit config by hand.
+
+- **Pass 1** (`check_config`): an unknown kind, a patch that is not an object, or a merge the kind's own
+  `from_json_str` refuses is a refusal at `config.<kind>`, collected with the rest. A repeated kind is a
+  serde error (`unique_config_kinds`). The merge-and-validate body is
+  `config_override::merge_and_validate`, the one `install_config_override` (the Workbench) also runs:
+  the patch is deep-merged into the kind's **current effective** JSON (a Workbench-staged override
+  underneath still counts; a merge patch **replaces arrays**, so restate a whole `stages` list), then
+  validated. The validated texts ride the `ScenarioPlan` (`config_layers`).
+- **Precedence**: scenario layer, then the staged registry, then `*_CONFIG_PATH`, then the default file,
+  then the builtin. The layer is `config_load::enter_scenario_layer`, a **thread-local** map consulted
+  first by `override_path_for`, so `load_config_from_env` (and with it the `simulation` kind's
+  `load_simulation_config_for_new_world`, and the config fingerprint, which records the bytes that
+  loaded) picks it up with no per-kind code. Each merged text is written under
+  `std::env::temp_dir()` (a `.partial` file, then a rename) and removed when the guard drops.
+- **Scope**: `ScenarioPlan::with_config_layer(|| build)` wraps the WHOLE candidate build. The server's
+  `build_scenario_candidate` runs `load_simulation_config_for_new_world`, `prepare_world_app` and
+  `build_scenario_world` inside it; a test builds `build_headless_app` / `build_test_app` and
+  `build_scenario_world` inside it too. Because it is thread-local and ends with the closure, a parallel
+  test cannot see another's layer and a later `new_game` boots on the shipped or Workbench config.
+  `build_scenario_world` refuses (`config`) a plan that sets config when no layer is live, rather than
+  silently ignoring the tuning. The pass-1 context app is built outside the layer, so it holds the
+  shipped config; only the candidate gets the patches.
+- **What it does not do**: a `new_game`, or a `load_game` of a save of that world, boots on the
+  shipped or Workbench config, since a save never carries config, only its fingerprint (the drift
+  warning then fires). `reload_config` reloads the watched shipped file into the running world and drops
+  the layer's numbers from it.
+- **Export**: `ScenarioConfigPatches` (a resource set by `build_scenario_world`, not part of
+  `SimState`) remembers the patches; `export_scenario` writes them back as `config`, and a world not
+  built from a scenario writes `{}`. The round trip converges.
+- **Schema**: `config` is `{ type: object, additionalProperties: { type: object, additionalProperties: true } }`:
+  a map keyed by kind name whose values are free-form objects. `tests/scenario_schema.rs` accepts
+  `additionalProperties: true` as "any keys" and leaves the contents to the kind's own `from_json_str`.
 
 ## The apply order uses the game's own turn-1 machinery
 

@@ -3035,7 +3035,6 @@ fn build_scenario_candidate(
     };
     let watch_paths = collect_watch_paths(app);
     let world_args = &plan.file.world;
-    let new_config = load_simulation_config_for_new_world(app.world.resource::<SimulationConfig>());
     info!(
         target: "shadow_scale::scenario",
         %path,
@@ -3046,11 +3045,18 @@ fn build_scenario_candidate(
         "scenario.begin"
     );
 
-    // **One body with the tests**: the grid, profile, roster, setup, first turn and `finish_scenario`
-    // are `build_scenario_world`'s.
-    let mut candidate = prepare_world_app(new_config, false, command_sender, &watch_paths);
-    let applied = build_scenario_world(&mut candidate, &plan)?;
-    Ok((candidate, applied))
+    // **The scenario's `config` is live for this whole closure and on this thread only**: the
+    // simulation config's fresh load, `build_headless_app`'s every `load_*_from_env`, and the build
+    // itself all read it, and the next `new_game` reads the shipped or Workbench-staged config again.
+    let outgoing = app.world.resource::<SimulationConfig>();
+    plan.with_config_layer(|| {
+        let new_config = load_simulation_config_for_new_world(outgoing);
+        // **One body with the tests**: the grid, profile, roster, setup, first turn and
+        // `finish_scenario` are `build_scenario_world`'s.
+        let mut candidate = prepare_world_app(new_config, false, command_sender, &watch_paths);
+        let applied = build_scenario_world(&mut candidate, &plan)?;
+        Ok((candidate, applied))
+    })?
 }
 
 /// **Build a world from a scenario file, or refuse it and leave everything as it was.**

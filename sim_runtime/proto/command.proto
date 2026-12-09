@@ -859,6 +859,9 @@ enum ConfigOverrideKind {
   CONFIG_OVERRIDE_KIND_SUPPLY_NETWORK = 13;
   CONFIG_OVERRIDE_KIND_CONNECTIONS = 14;
   CONFIG_OVERRIDE_KIND_INTENSIFICATION_LADDER = 15;
+  // The settlement stage ladder (docs/plan_city_from_tribe.md) - the town and city thresholds a
+  // scenario's `config` section lowers. Append-only.
+  CONFIG_OVERRIDE_KIND_SETTLEMENT_STAGE = 16;
 }
 
 // Stage a config-tuning override that takes effect at the NEXT new_game — `build_headless_app`
