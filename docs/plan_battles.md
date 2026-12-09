@@ -156,6 +156,9 @@ place. A unit's kind is what it carries: a mount is gear like a weapon, and it i
   units to the camp's sides; the militia hold the camp at the centre, with the people who do not
   fight hidden there. The attacker's formation is where its parties are when it attacks: a second
   party coming from another hex strikes a flank.
+- **A zoomed-in battle view is where a formation is set up.** It is the map, closer: the camp's hex,
+  its six sides and the hexes around it, where the player puts units on the sides they guard and
+  sees the parties coming. Zooming in changes the view, not the model.
 - **The same rules hold at every scale.** As armies grow, a battle spreads over several hexes and a
   front becomes a line of hexes; a flank is an attack from a second direction and a rear attack is
   encirclement, which also cuts a unit off from its supply (the band supply network) and lowers its
@@ -181,10 +184,11 @@ place. A unit's kind is what it carries: a mount is gear like a weapon, and it i
   and simple rules carry it out round by round — the rounds of a turn run with no one at the
   controls. A unit is never picked up and set down elsewhere: it is where it is on the map when the
   battle starts. Between turns the player sees what happened and changes orders, not positions.
-- **The orders are a short list**, among them *Hold*, *Advance*, *Flank* (go round to an open side, and
-  at a larger scale an open hex — only a unit faster than what it faces), *Pursue* a broken unit,
-  and *Regroup* (drop back to a defensive position when caught out). Speed is a value the unit
-  carries, from its mount. The full list and each order's rules are their own design.
+- **The orders, to start:** *Hold* (keep the side it guards), *Advance* (close on what it faces),
+  *Flank* (go round to an open side, and at a larger scale an open hex — only a unit faster than what
+  it faces), *Pursue* (follow a broken unit), *Regroup* (drop back to a defensive position when caught
+  out) and *Retreat* (break off — the side's own choice to end the battle). Speed is a value the unit
+  carries, from its mount. Each order's exact rules are tried in the prototypes.
 - **The first round is blind.** Each side's formation is set before the attack is seen — the
   defender's in advance, as with the militia. What a side knows of the other's formation is what its
   **scouts** saw: where the enemy's parties are on the map, and how the camp's sides are guarded. A
@@ -195,8 +199,15 @@ place. A unit's kind is what it carries: a mount is gear like a weapon, and it i
 
 ### A unit breaks; a broken formation is a rout
 
-- **A unit breaks** when its losses this battle pass its break point. A broken unit leaves the fight,
-  and the enemy that faced it is free next round to turn on the flank or rear it was covering.
+A unit breaks when it can no longer hold its position, and how it broke decides how long it is gone:
+
+- **Surprise breaks it for a short time.** Struck from a flank or the rear, a unit can break before
+  its losses are heavy. It runs and regroups: out of the fight for a few rounds, then back in, unless
+  it is pursued.
+- **Losses break it for a long time.** A unit whose losses pass its break point cannot hold at all.
+  It goes home to rebuild with fresh recruits, and is gone for many turns.
+- **A broken unit leaves its side open.** The enemy that faced it is free next round to turn on the
+  flank or rear it was covering. Pursuit is what turns a short break into a long one.
 - **A side routs when its formation breaks** — when its front gives way. In the brawl the front is the
   one position, so a side routs when the units holding it break.
 - **A routed defender's camp is open**: the attacker reaches the people hiding there.
@@ -253,10 +264,13 @@ of value — a mount, *mounted*, *ranged* — that arrive with the slice that br
 
 ## Open questions
 
-1. **Rounds.** How many rounds before a battle carries over, and what one round is in
-   `resolve_fight` terms.
-2. **Break points.** How many losses break a unit, and does a routed pack stay away for some turns?
-   Does an attacking unit pursue a broken one where a defending unit holds?
+These are feel, and are tried in the prototypes rather than settled on paper.
+
+1. **Rounds.** How many rounds a turn runs, and how much one round does. A round must end with
+   something the player can see done — a unit broken, a side given way, ground taken — not one
+   exchange of blows. The rounds per turn and what fills one are config levers.
+2. **Break points.** The losses that break a unit, how long a surprised unit is gone, and how long a
+   broken one is home rebuilding.
 
 ## Related
 
