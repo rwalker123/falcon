@@ -96,6 +96,14 @@ battle runs and go back to it afterwards.
 - **The army has a slider**, *Defence ↔ Attack*, set as a share: 80% defence puts eight of ten
   warriors on defence. It is the first formation's one control (below). It sits on the Warrior card
   and can be moved on the battle panel from the next turn. The opening share is a config lever.
+- **The Warrior card has no kit picker.** The slider decides which weapon each fighter takes, so a
+  kit choice would be a second answer to the same question. What the slider resolves to is the
+  **TOE** (table of equipment) — the word the pool cards already use for the tools a pool's sites
+  need (`docs/plan_pool_toe.md`): a link on the card opens it beside the band panel — one row per
+  stance and weapon, with how many take it and its attack and defence for that wielder. The army and
+  the militia each have one. The card itself carries only a one-line count (*6 armed*, amber when
+  some go bare-handed or some militia cannot muster), so it stays the same size when an army has
+  many unit kinds.
 - **The militia is always defensive** for now, with no slider. A stance is per fighter, so a militia
   slider later is only a control to show.
 - **The army arms before the militia.** Within the army, the two stances draw in the slider's ratio,
@@ -300,6 +308,18 @@ of value — a mount, *mounted*, *ranged* — that arrive with the slice that br
 `docs/prototypes/battles/` holds the interactive prototypes (see its README): the Warrior card with
 the army's split and the militia setting, and a battle at the camp — the brawl — that runs the
 combat engine's shape round by round with every lever in a setup strip.
+
+What the battle screen settled:
+
+- **A unit is one line:** its name, stance, a strength bar (standing, wounded, dead) with a tick
+  where it breaks, a *Broken* badge, and its order for the next turn. The counts and the unit's
+  attack and defence are the bar's tooltip; the side's TOE is a link in its header. Words like
+  *3 of 3 standing · 0 dead, 0 wounded* do not scale past a handful of units.
+- **The round log lives in the event dock**, not the battle panel. Battle rows are a third dock
+  channel, **Battles**, beside World and System. When a battle starts the dock expands onto Battles
+  alone, at every rung; closing the battle panel puts back the player's own dock settings. The
+  battle start, a unit breaking and the battle's end are Alerts; a round is Notable.
+- **The battle panel keeps one summary line for the turn:** rounds fought, and losses on each side.
 
 ## Open questions
 

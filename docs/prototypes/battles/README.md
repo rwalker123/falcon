@@ -9,13 +9,14 @@ canvas's own runtime, which is not in this folder — opened directly in a brows
 Read them for layout, wording and the fight logic in each file's `<script>`; view them live on the
 canvas. Every number in them is a placeholder chosen to make the screen react, not a tuned value.
 
-The band panel is copied from a fresh `band_panel_preview` frame in the default Ember theme; the
-Warrior card's three additions are the only intended differences.
+The band panel is copied from a fresh `band_panel_preview` frame in the default Ember theme. The
+Warrior card drops its kit picker — the Defence ↔ Attack slider decides which weapon each fighter
+takes — and its additions are the only intended differences.
 
 | File | Artboard | What to try |
 |---|---|---|
-| `Main.dc.html` | 1 · Warrior card — the army's Defence ↔ Attack split, *Militia when attacked*, the weapons in camp | Set spare clubs low and Militia to All: the card says how many can muster. Drag the slider: spears move to the defence half. |
-| `Battle.dc.html` | 2 · Battle at the camp — the brawl: the zoomed battle view, the battle panel, round-by-round log, orders for the next turn | The wolf battle carries over; set a standing unit to Pursue and end the turn. Switch to Raiders and compare Militia None with Half. |
+| `Main.dc.html` | 1 · Warrior card — the army's Defence ↔ Attack split, *Militia when attacked*, and a **TOE** (table of equipment) link for each, opening a panel beside the band panel | Drag the slider: the Army TOE moves spears to the defence rows. Set Clubs to 2 and Militia to All: the card line turns amber and the Militia TOE says who hides. |
+| `Battle.dc.html` | 2 · Battle at the camp — the brawl: the zoomed battle view, the battle panel (one line per unit: a strength bar with its break tick, a Broken badge, the order), and the round log in the **event dock**, which the battle expands onto a new Battles filter | Hover a bar for the full count. The wolf battle carries over; set a unit to Pursue and end the turn. When it is over, Close returns the dock to the player's own settings. |
 
 **The fight logic in `Battle.dc.html` mirrors `combat::resolve_fight`'s shape** — the hard gate
 `max(0, attack − defense)`, blows spread over a side by headcount, units down from damage against
