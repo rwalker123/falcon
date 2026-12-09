@@ -2208,3 +2208,54 @@ fn the_stores_playtest_opens_with_one_pit_in_reach_and_one_out_and_fills_the_nea
     assert!(still_in_reach, "the band has not walked away");
     assert!(stored > 0.0, "the camp pit takes in the band's dry harvest");
 }
+
+const WRITING_BOOKS_PLAYTEST: &str = include_str!("../scenarios/writing_books_playtest.json");
+
+/// Turns the writing playtest is driven: long enough for the traffic to teach writing.
+const WRITING_BOOKS_PLAYTEST_TURNS: u32 = 30;
+
+/// **THE WRITING PLAYTEST GOES OVER ITS BOOKS, BLEEDS, AND LEARNS ITS WAY OUT** (#712): three
+/// granaries and the pooling links between four kin bands put more on the books than the room
+/// without writing, so pooled food is miscounted from the first turns; the traffic teaches writing.
+#[test]
+fn the_writing_playtest_goes_over_its_books_and_learns_writing() {
+    let (mut app, _) = load(WRITING_BOOKS_PLAYTEST).expect("the writing playtest loads");
+    let mut over_room_turns = 0;
+    let mut miscounted = 0.0_f32;
+    let mut learned_on = None;
+    for turn in 1..=WRITING_BOOKS_PLAYTEST_TURNS {
+        run_turn(&mut app);
+        let reading = app.world.resource::<core_sim::FactionBooks>().reading(HOME);
+        let lost: f32 = app
+            .world
+            .query::<&PopulationCohort>()
+            .iter(&app.world)
+            .map(|cohort| cohort.last_food_miscounted)
+            .sum();
+        let progress = app
+            .world
+            .resource::<DiscoveryProgressLedger>()
+            .get_progress(HOME, core_sim::WRITING_DISCOVERY_ID)
+            .to_f32();
+        println!(
+            "turn {turn}: granaries {} routes {} kept {} room {} share {:.3} lost {:.2} writing {:.2}",
+            reading.granaries,
+            reading.routes,
+            reading.kept,
+            reading.room,
+            reading.miscount_fraction,
+            lost,
+            progress
+        );
+        if reading.over_room() {
+            over_room_turns += 1;
+        }
+        miscounted += lost;
+        if learned_on.is_none() && progress >= 1.0 {
+            learned_on = Some(turn);
+        }
+    }
+    assert!(over_room_turns > 0, "the people goes over its books");
+    assert!(miscounted > 0.0, "food goes missing to miscount");
+    assert!(learned_on.is_some(), "the traffic teaches writing");
+}
