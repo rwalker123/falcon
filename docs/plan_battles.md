@@ -314,7 +314,8 @@ What the battle screen settled:
 - **The battle panel lists the formation, not the TOE.** One line per group holding a position —
   who (Army, Militia), where (Front), a strength bar (standing, wounded, dead) with a tick where it
   breaks, a *Broken* badge, and its one order for the next turn. In the brawl that is two lines: the
-  army and the militia, both on the front. Stances and weapons are behind the side's **TOE** link,
+  army and the militia, both on the front. Stances and weapons are behind the side's **TOE** link —
+  the same TOE panel the Warrior card opens, with its Army and Militia tabs —
   so a new weapon adds a TOE row, never a panel row; more lines come only with more positions. The
   counts are the bar's tooltip — words like *3 of 3 standing · 0 dead, 0 wounded* do not scale.
 - **A group breaks as one**, when its losses pass its break point: the stance break points

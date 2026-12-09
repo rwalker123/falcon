@@ -24,8 +24,13 @@ body{margin:0;background:#e9e6df}
 .chip.on{background:#3d3226;color:#fbf3e2;border-color:#a08d6d}
 .lbl{position:absolute;transform:translateX(-50%);text-align:center;white-space:nowrap;pointer-events:none}
 .link{background:none;border:none;padding:0;font:inherit;font-size:12px;color:#f4ead7;text-decoration:underline;cursor:pointer}
-.toe{display:grid;grid-template-columns:1fr 64px 60px 64px;font-size:12px}
-.toe span{padding:4px 10px;border-bottom:1px solid #2f261d}
+.seg{flex:1;background:#1d1812;border:1px solid #46372a;color:#bdab90;font:inherit;font-size:12px;padding:5px 0;cursor:pointer}
+.seg.on{background:#3d3226;color:#fbf3e2;border-color:#a08d6d}
+.ghost{background:#1d1812;border:1px solid #46372a;border-radius:7px;color:#f4ead7;font-family:inherit;cursor:pointer}
+.hint{font-size:12px;color:#8d7e68;line-height:1.35}
+.toe{display:grid;grid-template-columns:62px 1fr 66px 60px 66px;font-size:12px}
+.toe span{padding:5px 4px;border-bottom:1px solid #2f261d}
+.toe .h{font-size:10px;color:#8d7e68;letter-spacing:.06em}
 .n{text-align:right}
 </style>
 </helmet>
@@ -53,7 +58,20 @@ body{margin:0;background:#e9e6df}
 <div class="g" style="background: #1c2a2c; border-radius: 6px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; gap: 18px; align-items: flex-start">
 
-<div style="width: 430px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px">
+<div style="width: 430px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; position: relative">
+<sc-if value="{{toeOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; z-index: 2; left: 0; top: 0; width: 400px; background: #221b15; border: 1px solid #46372a; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 15px; flex: 1">Table of equipment</span><button class="ghost" onClick="{{toggleToe}}" style="width: 24px; height: 24px; font-size: 12px" aria-label="Close">✕</button></div>
+<div style="display: flex"><button class="{{tabArmy}}" onClick="{{openArmy}}" style="border-radius: 4px 0 0 4px">Army · {{armyN}}</button><button class="{{tabMil}}" onClick="{{openMilitia}}" style="border-radius: 0 4px 4px 0">Militia · {{milN}}</button></div>
+<div class="toe">
+<span class="h">STANCE</span><span class="h">WEAPON</span><span class="h n">FIGHTERS</span><span class="h n">ATTACK</span><span class="h n">DEFENCE</span>
+<sc-for list="{{toeRows}}" as="r" hint-placeholder-count="3">
+<span style="color: #bdab90">{{r.stance}}</span><span style="color: {{r.color}}">{{r.weapon}}</span><span class="n">{{r.count}}</span><span class="n">{{r.attack}}</span><span class="n">{{r.defense}}</span>
+</sc-for>
+</div>
+<span style="font-size: 12px; color: #e0a63c; line-height: 1.35">{{toeNote}}</span>
+</div>
+</sc-if>
 <div style="font-size: 12px; color: #8d7e68; letter-spacing: .08em">BATTLE VIEW — THE CAMP, ZOOMED IN</div>
 <div style="position: relative; width: 430px; height: 400px">
 <svg width="430" height="400" viewBox="20 10 430 400" role="img" aria-label="The camp's hex, its six sides and the attacker's hex" style="position: absolute; left: 0; top: 0">
@@ -92,12 +110,6 @@ body{margin:0;background:#e9e6df}
 <div class="bar" title="{{mySumTip}}"><div style="width: {{mySumPct}}; background: #efe3cd"></div></div>
 <button class="link" onClick="{{toggleToe}}">TOE ▸</button>
 </div>
-<sc-if value="{{toeOpen}}" hint-placeholder-val="{{ false }}">
-<div class="toe" style="background: #1b1611; border-top: 1px solid #2f261d">
-<span style="font-size: 10px; color: #8d7e68">WHO · STANCE · WEAPON</span><span class="n" style="font-size: 10px; color: #8d7e68">FIGHTERS</span><span class="n" style="font-size: 10px; color: #8d7e68">ATTACK</span><span class="n" style="font-size: 10px; color: #8d7e68">DEFENCE</span>
-<sc-for list="{{toeRows}}" as="t" hint-placeholder-count="3"><span>{{t.label}}</span><span class="n">{{t.count}}</span><span class="n">{{t.attack}}</span><span class="n">{{t.defense}}</span></sc-for>
-</div>
-</sc-if>
 <sc-for list="{{mine}}" as="u" hint-placeholder-count="2">
 <div class="row" title="{{u.tip}}">
 <div style="width: 90px; flex-shrink: 0; font-size: 13px">{{u.label}}</div>
@@ -314,7 +326,7 @@ class Component extends DCLogic {
       xpr: 2, rpt: 3, breakAtt: 0.2, breakDef: 0.35, stray: 0.1, defShare: 0.5, militia: 'half', b: null, tick: 0,
       // The player's own dock settings, before the battle took the dock over.
       player: { world: true, system: true, battles: true, floor: 'notable', open: false },
-      dock: null, toeOpen: false };
+      dock: null, toeOpen: false, toeTab: 'army' };
   }
   componentDidMount() { this.start(); }
   start() {
@@ -409,7 +421,14 @@ class Component extends DCLogic {
       theirSumPct: (100 * thNow / Math.max(1, thStart)).toFixed(1) + '%', theirSumTip: thNow + ' of ' + thStart + ' standing',
       mine: groupsOf(mineU).map((g) => groupRow(g, true)), theirs: groupsOf(theirU).map((g) => groupRow(g, false)),
       toeOpen: s.toeOpen, toggleToe: () => this.setState({ toeOpen: !s.toeOpen }),
-      toeRows: mineU.map((u) => ({ label: GROUP_NAME[u.group] + ' · ' + u.stance.toLowerCase() + ' · ' + u.weapon, count: u.start, attack: u.attack, defense: u.defense })),
+      openArmy: () => this.setState({ toeTab: 'army' }), openMilitia: () => this.setState({ toeTab: 'militia' }),
+      tabArmy: s.toeTab === 'army' ? 'seg on' : 'seg', tabMil: s.toeTab === 'militia' ? 'seg on' : 'seg',
+      armyN: mineU.filter((u) => u.group === 'army').reduce((n, u) => n + u.start, 0),
+      milN: mineU.filter((u) => u.group === 'militia').reduce((n, u) => n + u.start, 0),
+      toeRows: mineU.filter((u) => u.group === s.toeTab).map((u) => ({ stance: u.stance, weapon: u.weapon === 'bare hands' ? 'Bare hands' : u.weapon[0].toUpperCase() + u.weapon.slice(1, -1),
+        count: u.start, attack: u.attack, defense: u.defense, color: u.weapon === 'bare hands' ? '#e0a63c' : '#f4ead7' })),
+      toeNote: s.toeTab === 'militia' && b.wanted > b.mustered ? (b.wanted - b.mustered) + ' of the ' + b.wanted + ' called have no weapon they can wield, so they hide.'
+        : s.toeTab === 'militia' && b.wanted === 0 ? 'Militia when attacked is None — nobody is called.' : '',
       hasMilNote: b.wanted > 0 && b.mustered < b.wanted,
       militiaNote: (b.wanted - b.mustered) + ' of the militia called had no weapon — hiding',
       scoutLine: b.kind === 'wolves' ? 'Wolves have no stance or orders: they press until they break.'
