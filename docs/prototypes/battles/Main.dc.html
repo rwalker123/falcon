@@ -163,7 +163,7 @@ class Component extends DCLogic {
       militiaLine: r.called === 0 ? 'Workers hide' : hiding ? r.mustered + ' of ' + r.called + ' can muster' : r.mustered + ' muster',
       milColor: hiding ? '#e0a63c' : '#bdab90',
       openArmy: () => this.setState({ toe: 'army' }), openMilitia: () => this.setState({ toe: 'militia' }), closeToe: () => this.setState({ toe: null }),
-      toeOpen: s.toe !== null, tabArmy: isArmy ? 'seg on' : 'seg', tabMil: isArmy ? 'seg' : 'seg on', milCalled: r.called,
+      toeOpen: s.toe !== null, tabArmy: isArmy ? 'seg on' : 'seg', tabMil: isArmy ? 'seg' : 'seg on', milCalled: r.mustered,
       toeLead: isArmy ? 'Each warrior takes the best weapon left for their stance. The army arms first.'
         : 'The militia always defends, and takes the best defensive weapon it can wield from what the army left.',
       rows: isArmy ? rows(r.army, 'warrior') : rows(r.mil, 'militia'),

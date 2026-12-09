@@ -151,7 +151,7 @@ body{margin:0;background:#e9e6df}
 <span style="font-size: 13px; color: {{outcomeColor}}">{{outcome}}</span>
 <span style="font-size: 12px; color: #8d7e68">{{turnLine}}</span>
 </div>
-<sc-if value="{{live}}" hint-placeholder-val="{{ true }}"><button class="ord" onClick="{{retreat}}" style="width: auto; padding: 8px 14px; font-size: 13px; color: #f0c3bd; background: #2a1c1a; border-color: #5a3a36">Retreat</button></sc-if>
+<sc-if value="{{live}}" hint-placeholder-val="{{ true }}"><button class="ord" onClick="{{retreat}}" style="width: auto; padding: 8px 14px; font-size: 13px; color: #f0c3bd; background: #2a1c1a; border-color: #5a3a36">{{retreatLabel}}</button></sc-if>
 <button class="btn" onClick="{{endTurn}}">{{endLabel}}</button>
 </div>
 </div>
@@ -188,7 +188,7 @@ const WEAPONS = {
 };
 const ATTACKERS = {
   wolves:  { name: 'A grey wolf pack', who: 'a grey wolf pack attacks', unit: 'Wolves', attack: 3, defense: 3, durability: 20 },
-  raiders: { name: 'Raiders of the Hill people', who: 'raiders of the Hill people attack', unit: 'Raiders · clubs', attack: 6, defense: 2, durability: 20 },
+  raiders: { name: 'Raiders of the Hill people', who: 'raiders of the Hill people attack', unit: 'Raiders', attack: 6, defense: 2, durability: 20 },
 };
 const DEPENDENTS = 15;
 const RUNGS = { alert: 3, notable: 2, routine: 1 };
@@ -249,7 +249,12 @@ function exchange(sides) {
   for (const [u, dmg, kf] of deltas) {
     u.damage += dmg;
     const n = Math.min(u.count, Math.floor(u.damage / u.durability));
-    if (n > 0) { u.damage -= n * u.durability; u.count -= n; const k = Math.round(n * kf); u.killed += k; u.wounded += n - k; }
+    if (n > 0) {
+      u.damage -= n * u.durability; u.count -= n;
+      u.killAcc = (u.killAcc || 0) + n * kf;
+      const k = Math.min(n, Math.floor(u.killAcc + 1e-9)); u.killAcc -= k;
+      u.killed += k; u.wounded += n - k;
+    }
   }
 }
 
@@ -273,6 +278,14 @@ function gname(g) { return GROUP_NAME[g.key] || ATTACKERS[KIND].unit; }
 
 // One round → rows for the event dock's Battles channel. A round is Notable; a unit breaking, the
 // camp reached, and the battle's end are Alerts.
+// The attackers reach the hidden people: one round's worth of blows from those still fighting.
+function campFalls(b, cfg) {
+  const dmg = b.sides[1].filter((u) => !u.broken).reduce((t, u) => t + u.count * Math.max(0, u.attack - PERSON.defense), 0);
+  const n = Math.min(b.hidden, Math.floor((dmg * cfg.xpr) / PERSON.durability));
+  b.hidden -= n; b.civ += n;
+  return n;
+}
+
 function runRound(b, cfg, roundNo) {
   const out = [];
   const ev = (rung, label, detail, color) => out.push({ channel: 'battles', rung, label, detail, color });
@@ -286,22 +299,20 @@ function runRound(b, cfg, roundNo) {
     const start = tally(g, (u) => u.start), lost = start - tally(g, (u) => u.count);
     if (!g.units[0].broken && start && lost / start >= groupBreakAt(g, cfg)) {
       g.units.forEach((u) => { u.broken = 'losses'; });
-      ev('alert', (si === 0 ? 'Your ' : 'Their ') + gname(g) + (g.key === 'enemy' ? ' break' : ' breaks'), 'too many lost to hold the front — gone home to rebuild', si === 0 ? '#c05a41' : '#94a361');
+      ev('alert', (si === 0 ? 'Your ' : 'Their ') + gname(g) + (g.key === 'enemy' ? ' break' : ' breaks'), g.key === 'enemy' ? 'too many lost — they turn and run' : 'too many lost to hold the front — gone home to rebuild', si === 0 ? '#c05a41' : '#94a361');
     }
   }));
   const myLost = b.sides[0].reduce((t, u, i) => t + before[0][i] - u.count, 0);
   b.strayAcc += myLost * cfg.stray;
   const st = Math.min(b.hidden, Math.floor(b.strayAcc));
-  if (st > 0) { b.strayAcc -= st; b.hidden -= st; b.civ += st; ev('notable', 'Stray blows', st + ' of the people hiding in camp hurt'); }
+  if (st > 0) { b.strayAcc -= st; b.hidden -= st; b.civ += st; ev('notable', 'Stray blows', st + ' of the people hiding in camp killed'); }
   const routed = b.sides.map((side) => side.every((u) => u.broken || u.count <= 0));
   if (routed[0] && routed[1]) {
     b.over = 'both';
     ev('alert', 'Both sides break', 'the attackers flee too, so the camp is spared', '#e0a63c');
   } else if (routed[0]) {
     b.over = 'lost';
-    const dmg = b.sides[1].filter((u) => !u.broken).reduce((t, u) => t + u.count * Math.max(0, u.attack - PERSON.defense), 0);
-    const n = Math.min(b.hidden, Math.floor((dmg * cfg.xpr) / PERSON.durability));
-    b.hidden -= n; b.civ += n;
+    const n = campFalls(b, cfg);
     ev('alert', 'The camp falls', n + ' of the people hiding there are lost', '#c05a41');
   } else if (routed[1]) {
     b.over = 'won';
@@ -355,10 +366,16 @@ class Component extends DCLogic {
       if (b.wanted > b.mustered) rows.push({ channel: 'battles', rung: 'notable', label: 'Militia short', detail: (b.wanted - b.mustered) + ' of the ' + b.wanted + ' called had no weapon they can wield, so they hide' });
     }
     const before = b.sides.map((s) => s.reduce((n, u) => n + u.count, 0));
+    const civBefore = b.civ;
     let rounds = 0;
-    for (let r = 0; r < this.state.rpt && !b.over; r++) { b.round++; rounds++; rows.push(...runRound(b, this.state, b.round)); }
+    if (b.retreatOrdered) {
+      b.retreated = true;
+      const n = campFalls(b, this.state);
+      rows.push({ channel: 'battles', rung: 'alert', label: 'You retreat', detail: 'your side breaks off; the attackers reach the camp — ' + n + ' of the people hiding there are lost', color: '#c05a41' });
+    }
+    for (let r = 0; r < this.state.rpt && !b.over && !b.retreated; r++) { b.round++; rounds++; rows.push(...runRound(b, this.state, b.round)); }
     const after = b.sides.map((s) => s.reduce((n, u) => n + u.count, 0));
-    b.last = { rounds, mine: before[0] - after[0], theirs: before[1] - after[1] };
+    b.last = { rounds, mine: before[0] - after[0], theirs: before[1] - after[1], hiding: b.civ - civBefore };
     rows.push(...WORLD_ROWS);
     b.events.push(...rows.map((r) => ({ ...r, turn: t })));
   }
@@ -404,10 +421,11 @@ class Component extends DCLogic {
     const armyLeft = mineU.filter((u) => u.role === 'warrior').reduce((t, u) => t + u.count, 0);
     const milLeft = mineU.filter((u) => u.role === 'militia').reduce((t, u) => t + u.count, 0);
     const status = b.retreated ? 'Retreated' : b.over === 'both' ? 'Both broke' : b.over === 'won' ? 'Won' : b.over === 'lost' ? 'Routed' : 'Carries over';
-    const outcome = b.retreated ? 'You broke off. The camp is open to them.'
+    const outcome = b.retreated ? 'You broke off. The camp was open to them.'
       : b.over === 'both' ? 'Nobody holds the field. Broken units go home to rebuild.'
       : b.over === 'won' ? 'The camp held. Warriors and militia go back to their work next turn.'
       : b.over === 'lost' ? 'The camp fell. Broken units go home to rebuild.'
+      : b.retreatOrdered ? 'Retreat ordered — your side breaks off when the turn ends.'
       : 'Not settled — it carries over. Set orders, then end the turn.';
     const L = b.last;
     const d = s.dock;
@@ -418,7 +436,11 @@ class Component extends DCLogic {
         glyph: e.channel === 'battles' && e.rung === 'alert' ? '⚔' : GLYPH[e.rung][0],
         glyphColor: e.channel === 'battles' && e.rung === 'alert' ? '#a83125' : GLYPH[e.rung][1],
         label: e.label, labelColor: e.color || (e.rung === 'routine' ? '#bdab90' : '#f4ead7'), detail: e.detail }));
-    const shown = d.open ? feed : feed.slice(0, 3); // collapsed: the bar's three newest rows
+    // Collapsed: the bar's three newest rows, newest first (the expanded log reads each turn in order).
+    const shown = d.open ? feed : b.events.filter((e) => d[e.channel] && RUNGS[e.rung] >= floor).slice(-3).reverse()
+      .map((e) => ({ turn: 'TURN ' + e.turn, glyph: e.channel === 'battles' && e.rung === 'alert' ? '⚔' : GLYPH[e.rung][0],
+        glyphColor: e.channel === 'battles' && e.rung === 'alert' ? '#a83125' : GLYPH[e.rung][1],
+        label: e.label, labelColor: e.color || (e.rung === 'routine' ? '#bdab90' : '#f4ead7'), detail: e.detail }));
     const chip = (on) => (on ? 'chip on' : 'chip');
     const setDock = (patch) => this.setState({ dock: { ...d, ...patch } });
     return {
@@ -441,14 +463,15 @@ class Component extends DCLogic {
       scoutLine: b.kind === 'wolves' ? 'Wolves have no stance or orders: they press until they break.'
         : 'Your scouts saw one party coming from one hex — no flanking force.',
       outcome, outcomeColor: b.over === 'won' ? '#94a361' : b.over || b.retreated ? '#c05a41' : '#f4ead7',
-      turnLine: 'This turn: ' + L.rounds + (L.rounds === 1 ? ' round' : ' rounds') + ' · you lost ' + L.mine + ' · they lost ' + L.theirs + ' · round log in Events ▾',
+      turnLine: 'This turn: ' + (L.rounds ? L.rounds + (L.rounds === 1 ? ' round' : ' rounds') : 'no rounds') + ' · you lost ' + L.mine + (L.hiding ? ' fighting and ' + L.hiding + ' hiding' : '') + ' · they lost ' + L.theirs + ' · round log in Events ▾',
       live,
       endLabel: live ? 'End turn' : 'Close',
       endTurn: () => {
         if (live) { this.runTurn(b, false); bump(); }
         else { this.setState({ dock: { ...s.player } }); }
       },
-      retreat: () => { if (live) { b.retreated = true; b.events.push({ turn: b.turn, channel: 'battles', rung: 'alert', label: 'You retreat', detail: 'the camp is open to them', color: '#c05a41' }); bump(); } },
+      retreat: () => { if (live) { b.retreatOrdered = !b.retreatOrdered; bump(); } },
+      retreatLabel: b.retreatOrdered ? 'Cancel retreat' : 'Retreat',
       frontColor: b.over === 'lost' || b.retreated ? '#a83125' : '#efe3cd',
       atkLabel: a.unit, atkCount2: theirU[0].count + ' of ' + theirU[0].start,
       armyLbl: 'Army ' + armyLeft, milLbl: 'Militia ' + milLeft, hideLbl: b.hidden + ' hiding',

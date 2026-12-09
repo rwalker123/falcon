@@ -349,6 +349,30 @@ These are feel, and are tried in the prototypes rather than settled on paper.
    it defends (4 against 2.8). Either the gate is what makes a mismatch (a pike line a horse cannot
    hurt), or weapon defence works differently from the gate — for example only shifting losses from
    killed to wounded, which `defense` already does.
+4. **What a fallen camp costs.** "The hidden people take the losses" sets no size. The prototype
+   gives them one round's blows from the attackers still fighting, once — which makes an undefended
+   camp cheaper than a militia that cannot hurt the attacker: against 16 wolves, no defence loses 3
+   hidden people, and a spear militia loses 7 of its own and then 3 hidden. Whether the attackers
+   keep striking the camp, take food instead, or leave, decides whether defending ever pays.
+5. **How a predator pack becomes a fighting force.** A wolf pack is a biomass herd, not a headcount,
+   and today's raid fields one aggressor at `attack × aggression` (`.claude/rules/core_sim/combat.md`
+   → "Predator raids"). The prototype fields 16 wolves at their bare `attack`. How biomass turns into
+   fighters, and whether `aggression` scales their attack in a battle, is undecided — tuning against
+   the prototype's pack will not carry over until it is.
+6. **The first turn's orders.** Orders are given between turns, and the first turn is answered by
+   standing settings. The army starts on *Hold*, so an attacker that breaks in the first turn is
+   never pursued. A standing order on the Warrior card (*Pursue a broken attacker*), or no pursuit in
+   the first turn, are the two readings.
+7. **When a side routs, and when both break.** The brawl routs a side when every group on its front
+   has broken; whether the army breaking alone is enough is open. When both sides break in the same
+   round the prototype spares the camp — a ruling the spec does not make. Whether a *Retreat* opens
+   the camp is open too; the prototype says it does.
+8. **How the engine takes a battle.** `resolve_fight` fights all-against-all sides and decides a
+   `victor` by power and a loser `disengaged` past `disengage_fraction`. A battle needs a list of
+   engagements (above), the *Regroup* order's reduced share of blows, and break points in place of
+   `victor` and `disengaged`. Whether battles extend `resolve_fight` or wrap it, and whether
+   `victor` and `disengage_fraction` retire, is decided by the first implementation slice.
+   *Advance* does nothing yet in the brawl: it means something only once there is ground to close.
 
 ## Related
 
