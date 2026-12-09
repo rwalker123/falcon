@@ -193,8 +193,8 @@ place. A unit's kind is what it carries: a mount is gear like a weapon, and it i
   controls. A unit is never picked up and set down elsewhere: it is where it is on the map when the
   battle starts. Between turns the player sees what happened and changes orders, not positions.
 - **The orders, to start:** *Hold* (keep the side it guards), *Advance* (close on what it faces),
-  *Flank* (go round to an open side, and at a larger scale an open hex — only a unit faster than what
-  it faces), *Pursue* (follow a broken unit), *Regroup* (drop back to a defensive position when caught
+  *Flank* (go round to an enemy group's open side — see "Facing" below), *Move to* (guard another of
+  your own sides or hexes), *Turn* (face another way), *Pursue* (follow a broken unit), *Regroup* (drop back to a defensive position when caught
   out) and *Retreat* (break off — the side's own choice to end the battle). Speed is a value the unit
   carries, from its mount. Each order's exact rules are tried in the prototypes.
 - **The first round is blind.** Each side's formation is set before the attack is seen — the
@@ -204,6 +204,55 @@ place. A unit's kind is what it carries: a mount is gear like a weapon, and it i
 - **The first formation is the brawl**: one side, every unit on it, blows shared by headcount — what
   combat does today. The army's *Defence ↔ Attack* slider is its one control. Guarding the camp's
   sides arrives with the first slice that has something to place on them.
+
+### Facing: where a flank is
+
+**A flank is relative to the group you attack, never a fixed place on the map.** "Left" and "right"
+are only labels for the two sides of a group's facing.
+
+- **Every group faces one way.** It faces whatever engaged it **first**, and keeps that facing while
+  the fight goes on: facing never turns on its own. A group not yet fighting faces the way its
+  order takes it.
+- **Its front, flanks and rear are hexes measured from its facing.** Of the six hexes round a group,
+  the one it faces is its front, the two either side of the front are its flanks, and the three
+  behind are its rear. At the camp's one-hex scale the same words name the camp's sides.
+- **A flank counts only while it is open.** Each side of a group — left or right of its facing — is
+  covered while a friendly group holds either hex on that side, its flank or the rear hex behind it.
+  In a line of groups the middle ones cover each other, so only the line's ends have open
+  flanks: a line is turned by getting round an end, or by breaking through, which makes two new
+  ends.
+- **Flank and rear come from the angle of arrival, not from the order.** Any blow that lands from a
+  group's flank or rear hex takes the flank or rear modifiers (defence cut, break point lowered),
+  whether it came by *Flank*, by *Advance*, or by a second party arriving. The same rule tells a
+  player why their own group was flanked.
+
+**The *Flank* order names a target, not a direction.**
+
+- The player picks the **enemy group** to flank. The game picks the hex: the nearest one that is
+  open, beside the target, and not its front. Where both flanks are open the nearer is taken; the
+  player can pick the other hex on the map instead.
+- **A group can flank only a target it can get round:** one that is **pinned** — already engaged by
+  another of the player's groups, so it cannot turn away — or one it is faster than. This is the
+  hammer and the anvil: one group holds the enemy in front while another goes round it.
+- **Going round takes time.** A flanking group spends at least a round moving and strikes nothing
+  while it moves; the groups it left take the blows meant for it.
+- The order is offered only when such a hex exists and can be reached; otherwise it is greyed with
+  the reason (*both sides covered*, *faster than you and free to turn*).
+
+**Enemies in front and behind.**
+
+- **The later arrival strikes the rear.** A group engaged from in front and then from behind keeps
+  its facing, so the second enemy takes the rear modifiers — the worst place a group can be.
+- **Arriving in the same round**, the group faces the stronger.
+- **What the player can do:** order the group to ***Turn*** (it takes a round, and the old front
+  becomes its rear — worth it only when the new threat is the bigger one); ***Regroup***, if a side
+  is still open to fall back through; or send another group to **cover its rear**, which pins the
+  attacker there.
+- **Encircled** — no open side and no friendly group beside it — a group cannot regroup or retreat,
+  is cut off from supply, and its break point falls further than a rear attack's. Encirclement is
+  how history destroyed armies rather than beat them.
+- **A group splitting to face two ways** (an orbis, a square) is a later order, with larger
+  formations.
 
 ### A unit breaks; a broken formation is a rout
 
@@ -306,8 +355,10 @@ of value — a mount, *mounted*, *ranged* — that arrive with the slice that br
 ## Prototypes
 
 `docs/prototypes/battles/` holds the interactive prototypes (see its README): the Warrior card with
-the army's split and the militia setting, and a battle at the camp — the brawl — that runs the
-combat engine's shape round by round with every lever in a setup strip.
+the army's split and the militia setting; a battle at the camp — the brawl — that runs the
+combat engine's shape round by round with every lever in a setup strip, and lets the army *Flank*
+round the north-west hex while the militia pins the attacker; and a facing explorer that shows, on a
+hex map, the rules of "Facing" above.
 
 What the battle screen settled:
 

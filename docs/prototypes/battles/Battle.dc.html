@@ -42,7 +42,7 @@ body{margin:0;background:#e9e6df}
 <div style="width: 1440px; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 18px; font-family: system-ui, sans-serif">
 
 <div style="border: 2px dashed #9a948a; border-radius: 8px; padding: 12px 16px; background: #f6f3ec; display: flex; flex-direction: column; gap: 10px">
-<div style="font-size: 13px; color: #5a554c"><b>Prototype setup — not part of the game.</b> Pick a scenario, then press Start battle. In the game, the band's own state sets these. Try: the panel lists the formation — who holds each position, with one order each; the weapons are behind TOE ▸. Hover a bar for the full count. The round-by-round log is in the event dock below, on its Battles filter. The wolf battle carries over — set the Army to Pursue and end the turn; when it is over, Close returns the dock to how it was.</div>
+<div style="font-size: 13px; color: #5a554c"><b>Prototype setup — not part of the game.</b> In the game, the band's own state sets these. Try: <b>Preset: raiders, try a flank</b>. End the turn on Hold and both sides break. Start it again, set the Army to <b>Flank</b> and end the turn: it goes round to the north-west hex while the militia pins the raiders, then strikes their side — lower defence, lower break point. With Militia None, nothing pins them and Flank is greyed. <b>Preset: wolves</b> shows spears against beasts and a pack that sniffs round the camp and leaves. Hover a bar for its full count; the round log is in the event dock below.</div>
 <div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end">
 <label class="knob">Attacker<select value="{{kind}}" onChange="{{setKind}}"><option value="wolves">Grey wolf pack</option><option value="raiders">Raiders (clubs)</option></select></label>
 <label class="knob">Attackers<input type="number" min="1" max="60" value="{{atkCount}}" onChange="{{setAtk}}" style="width: 60px"></label>
@@ -55,7 +55,11 @@ body{margin:0;background:#e9e6df}
 <label class="knob">Break point — attack<input type="number" min="0.05" max="1" step="0.05" value="{{breakAtt}}" onChange="{{setBreakAtt}}" style="width: 60px"></label>
 <label class="knob">Break point — defence<input type="number" min="0.05" max="1" step="0.05" value="{{breakDef}}" onChange="{{setBreakDef}}" style="width: 60px"></label>
 <label class="knob">Stray share<input type="number" min="0" max="1" step="0.05" value="{{stray}}" onChange="{{setStray}}" style="width: 60px"></label>
+<label class="knob">Flanked: defence ×<input type="number" min="0.05" max="1" step="0.05" value="{{flankDef}}" onChange="{{setFlankDef}}" style="width: 60px"></label>
+<label class="knob">Flanked: break point ×<input type="number" min="0.05" max="1" step="0.05" value="{{flankBreak}}" onChange="{{setFlankBreak}}" style="width: 60px"></label>
 <button onClick="{{start}}" style="padding: 6px 14px; font-size: 13px">Start battle</button>
+<button onClick="{{presetWolves}}" style="padding: 6px 14px; font-size: 13px">Preset: wolves</button>
+<button onClick="{{presetFlank}}" style="padding: 6px 14px; font-size: 13px">Preset: raiders, try a flank</button>
 </div>
 <div style="font-size: 12px; color: #5a554c">The army's Defence ↔ Attack share and the militia setting come from the Warrior card (set them here for the prototype): Defence share <input type="number" min="0" max="1" step="0.1" value="{{defShare}}" onChange="{{setDef}}" style="width: 50px"> · Militia when attacked <select value="{{militia}}" onChange="{{setMilitia}}"><option value="none">None</option><option value="half">Half</option><option value="all">All</option></select></div>
 </div>
@@ -93,7 +97,8 @@ body{margin:0;background:#e9e6df}
 </svg>
 <div class="lbl" style="left: 285px; top: 50px; font-size: 13px; color: #c05a41">{{atkLabel}}<br>{{atkCount2}}</div>
 <div class="lbl" style="left: 268px; top: 118px; font-size: 10px; color: #efe3cd; letter-spacing: .1em; transform: translateX(-50%) rotate(30deg)">FRONT</div>
-<div class="lbl" style="left: 215px; top: 148px; font-size: 12px; line-height: 1.6"><span style="color: #f4ead7">{{armyLbl}}</span><br><span style="color: #6f9fc4">{{milLbl}}</span><br><span style="color: #8d7e68">{{hideLbl}}</span></div>
+<div class="lbl" style="left: 145px; top: 62px; font-size: 12px; color: #f4ead7; visibility: {{armyAwayVis}}">{{armyLbl}}<br><span style="font-size: 10px; color: #bdab90">{{armyAwayNote}}</span></div>
+<div class="lbl" style="left: 215px; top: 148px; font-size: 12px; line-height: 1.6"><span style="color: #f4ead7; visibility: {{armyHomeVis}}">{{armyLbl}}</span><br><span style="color: #6f9fc4">{{milLbl}}</span><br><span style="color: #8d7e68">{{hideLbl}}</span></div>
 </div>
 <div style="font-size: 12px; color: #bdab90; line-height: 1.45">The attack comes from the north-east, so that side is the camp's front. In the brawl, the first formation, the army and the militia both hold the front.</div>
 </div>
@@ -123,7 +128,7 @@ body{margin:0;background:#e9e6df}
 <span style="width: 22px; text-align: right; font-size: 12px; color: #bdab90">{{u.count}}</span>
 <span class="pill" style="width: 52px; text-align: center; color: {{u.brokenColor}}; border-color: {{u.brokenBorder}}; visibility: {{u.badgeVis}}">{{u.brokenText}}</span>
 <select class="ord" value="{{u.order}}" onChange="{{u.setOrder}}" disabled="{{u.ordDisabled}}" aria-label="Order for next turn">
-<option value="hold">Hold</option><option value="advance" disabled="{{u.homeOnly}}">Advance</option><option value="flank" disabled="disabled">Flank — no open side</option><option value="pursue" disabled="{{u.homeOnly}}">Pursue</option><option value="regroup">Regroup</option>
+<option value="hold">Hold</option><option value="advance" disabled="{{u.homeOnly}}">Advance</option><option value="flank" disabled="{{u.flankOff}}">{{u.flankText}}</option><option value="pursue" disabled="{{u.homeOnly}}">Pursue</option><option value="regroup">Regroup</option>
 </select>
 </div>
 </sc-for>
@@ -184,11 +189,11 @@ body{margin:0;background:#e9e6df}
 const PERSON = { attack: 1, defense: 1, durability: 20 };
 const WEAPONS = {
   clubs:  { name: 'clubs',  warrior: { attack: 6, defense: 2 },   militia: { attack: 3, defense: 1.5 } },
-  spears: { name: 'spears', warrior: { attack: 4, defense: 2.8 }, militia: { attack: 2.5, defense: 2.2 } },
+  spears: { name: 'spears', warrior: { attack: 4, defense: 2.8, beast: 20 }, militia: { attack: 2.5, defense: 2.2, beast: 12 } },
 };
 const ATTACKERS = {
-  wolves:  { name: 'A grey wolf pack', who: 'a grey wolf pack attacks', unit: 'Wolves', attack: 3, defense: 3, durability: 20 },
-  raiders: { name: 'Raiders of the Hill people', who: 'raiders of the Hill people attack', unit: 'Raiders', attack: 6, defense: 2, durability: 20 },
+  wolves:  { name: 'A grey wolf pack', who: 'a grey wolf pack attacks', unit: 'Wolves', attack: 3, defense: 3, durability: 20, beast: true, success: 'sniff' },
+  raiders: { name: 'Raiders of the Hill people', who: 'raiders of the Hill people attack', unit: 'Raiders', attack: 6, defense: 2, durability: 20, beast: false, success: 'search' },
 };
 const DEPENDENTS = 15;
 const RUNGS = { alert: 3, notable: 2, routine: 1 };
@@ -222,28 +227,38 @@ function armBand(s) {
     const [role, stance, w] = key.split('|');
     const v = w === 'bare' ? PERSON : WEAPONS[w][role];
     return { key, group: role === 'warrior' ? 'army' : 'militia', weapon: w === 'bare' ? 'bare hands' : WEAPONS[w].name, role, stance,
-      count: tally[key], start: tally[key], attack: v.attack, defense: v.defense, durability: PERSON.durability,
-      damage: 0, killed: 0, wounded: 0, broken: null, order: 'hold' };
+      count: tally[key], start: tally[key], attack: v.attack, beastAttack: v.beast || v.attack, defense: v.defense, durability: PERSON.durability,
+      damage: 0, killed: 0, wounded: 0, broken: null, order: 'hold', pos: 'front' };
   });
   units.sort((x, y) => (x.role === y.role ? 0 : x.role === 'warrior' ? -1 : 1));
   return { units, mustered, wanted: want };
 }
 
-function exchange(sides) {
-  const live = sides.map((side) => side.filter((u) => !u.broken && u.count > 0));
+// Facing: the enemy faces your front and strikes only what is there. A group on its flank strikes it
+// at a cut defence and is not struck back, until your front is gone and the enemy turns to face it.
+// A group going round strikes nothing and is struck by nothing.
+function exchange(sides, cfg, b) {
+  const live = sides.map((side) => side.filter((u) => !u.broken && u.count > 0 && u.pos !== 'moving'));
+  const flanked = !b.enemyTurned && live[0].some((u) => u.pos === 'flank');
   const deltas = [];
   for (let i = 0; i < 2; i++) {
-    const self = live[i], enemy = live[1 - i].filter((u) => u.order !== 'regroup');
+    let self = live[i];
+    if (i === 0 && !b.enemyTurned) self = self.filter((u) => u.pos === 'front');
+    const enemy = live[1 - i].filter((u) => u.order !== 'regroup');
     const weight = (u) => (u.order === 'regroup' ? 0.5 : 1) * u.count;
     const total = self.reduce((t, u) => t + weight(u), 0);
-    const powerEnemy = enemy.reduce((t, u) => t + u.count * u.attack, 0);
+    const powerEnemy = enemy.reduce((t, e) => t + e.count * (self[0] ? atk(e, self[0]) : e.attack), 0);
     const countSelf = self.reduce((t, u) => t + u.count, 0);
     for (const u of self) {
       const share = total > 0 ? weight(u) / total : 0;
       let dmg = 0;
-      for (const e of enemy) dmg += e.count * share * Math.max(0, e.attack - u.defense);
+      for (const e of enemy) {
+        const def = i === 1 && e.pos === 'flank' && flanked ? u.defense * cfg.flankDef : u.defense;
+        dmg += e.count * share * Math.max(0, atk(e, u) - def);
+      }
+      const def = i === 1 && flanked ? u.defense * cfg.flankDef : u.defense;
       const inc = countSelf > 0 ? powerEnemy / countSelf : 0;
-      deltas.push([u, dmg, inc + u.defense > 0 ? inc / (inc + u.defense) : 0]);
+      deltas.push([u, dmg, inc + def > 0 ? inc / (inc + def) : 0]);
     }
   }
   for (const [u, dmg, kf] of deltas) {
@@ -268,6 +283,7 @@ function groupsOf(side) {
   for (const u of side) { let g = out.find((x) => x.key === u.group); if (!g) out.push(g = { key: u.group, units: [] }); g.units.push(u); }
   return out;
 }
+const atk = (e, u) => (u.beast ? e.beastAttack || e.attack : e.attack);
 const tally = (g, f) => g.units.reduce((t, u) => t + f(u), 0);
 function groupBreakAt(g, cfg) {
   const start = tally(g, (u) => u.start);
@@ -280,6 +296,7 @@ function gname(g) { return GROUP_NAME[g.key] || ATTACKERS[KIND].unit; }
 // camp reached, and the battle's end are Alerts.
 // The attackers reach the hidden people: one round's worth of blows from those still fighting.
 function campFalls(b, cfg) {
+  if (ATTACKERS[b.kind].success === 'sniff') return 0;
   const dmg = b.sides[1].filter((u) => !u.broken).reduce((t, u) => t + u.count * Math.max(0, u.attack - PERSON.defense), 0);
   const n = Math.min(b.hidden, Math.floor((dmg * cfg.xpr) / PERSON.durability));
   b.hidden -= n; b.civ += n;
@@ -290,20 +307,31 @@ function runRound(b, cfg, roundNo) {
   const out = [];
   const ev = (rung, label, detail, color) => out.push({ channel: 'battles', rung, label, detail, color });
   const before = b.sides.map((s) => s.map((u) => u.count));
-  for (let i = 0; i < cfg.xpr; i++) exchange(b.sides);
+  // A group ordered to Flank spends this round going round to the north-west hex.
+  const goers = groupsOf(b.sides[0]).filter((g) => !g.units[0].broken && g.units[0].order === 'flank' && g.units[0].pos === 'front');
+  goers.forEach((g) => { g.units.forEach((u) => { u.pos = 'moving'; }); ev('notable', gname(g) + ' goes round', 'to the north-west hex — it strikes nothing this round'); });
+  for (let i = 0; i < cfg.xpr; i++) exchange(b.sides, cfg, b);
+  goers.forEach((g) => { g.units.forEach((u) => { if (u.pos === 'moving') u.pos = 'flank'; }); ev('alert', gname(g) + ' is on their flank', 'from next round it strikes their side', '#94a361'); });
   const lossText = (si) => groupsOf(b.sides[si]).map((g) => [g, g.units.reduce((t, u) => t + before[si][b.sides[si].indexOf(u)] - u.count, 0)])
     .filter(([, n]) => n > 0).map(([g, n]) => gname(g) + ' −' + n).join(', ');
   const mine = lossText(0), theirs = lossText(1);
   ev('notable', 'Round ' + roundNo, (theirs ? 'They lose ' + theirs + '. ' : 'They lose no one. ') + (mine ? 'You lose ' + mine + '.' : 'You lose no one.'));
   b.sides.forEach((side, si) => groupsOf(side).forEach((g) => {
     const start = tally(g, (u) => u.start), lost = start - tally(g, (u) => u.count);
-    if (!g.units[0].broken && start && lost / start >= groupBreakAt(g, cfg)) {
+    const flankedNow = si === 1 && !b.enemyTurned && b.sides[0].some((u) => u.pos === 'flank' && !u.broken && u.count > 0);
+    const bp = groupBreakAt(g, cfg) * (flankedNow ? cfg.flankBreak : 1);
+    if (!g.units[0].broken && start && lost / start >= bp) {
       g.units.forEach((u) => { u.broken = 'losses'; });
-      ev('alert', (si === 0 ? 'Your ' : 'Their ') + gname(g) + (g.key === 'enemy' ? ' break' : ' breaks'), g.key === 'enemy' ? 'too many lost — they turn and run' : 'too many lost to hold the front — gone home to rebuild', si === 0 ? '#c05a41' : '#94a361');
+      ev('alert', (si === 0 ? 'Your ' : 'Their ') + gname(g) + (g.key === 'enemy' ? ' break' : ' breaks'), g.key === 'enemy' ? (flankedNow && lost / start < groupBreakAt(g, cfg) ? 'outflanked — with your Army on their side they turn and run' : 'too many lost — they turn and run') : 'too many lost to hold the front — gone home to rebuild', si === 0 ? '#c05a41' : '#94a361');
     }
   }));
+  if (!b.enemyTurned && b.sides[0].some((u) => u.pos === 'flank' && !u.broken && u.count > 0)
+    && !b.sides[0].some((u) => u.pos === 'front' && !u.broken && u.count > 0) && b.sides[1].some((u) => !u.broken)) {
+    b.enemyTurned = true;
+    ev('alert', 'They turn', 'nothing holds your front any more, so they face the group on their flank', '#e0a63c');
+  }
   const myLost = b.sides[0].reduce((t, u, i) => t + before[0][i] - u.count, 0);
-  b.strayAcc += myLost * cfg.stray;
+  if (ATTACKERS[b.kind].success !== 'sniff') b.strayAcc += myLost * cfg.stray;
   const st = Math.min(b.hidden, Math.floor(b.strayAcc));
   if (st > 0) { b.strayAcc -= st; b.hidden -= st; b.civ += st; ev('notable', 'Stray blows', st + ' of the people hiding in camp killed'); }
   const routed = b.sides.map((side) => side.every((u) => u.broken || u.count <= 0));
@@ -313,7 +341,8 @@ function runRound(b, cfg, roundNo) {
   } else if (routed[0]) {
     b.over = 'lost';
     const n = campFalls(b, cfg);
-    ev('alert', 'The camp falls', n + ' of the people hiding there are lost', '#c05a41');
+    ev('alert', 'The camp falls', ATTACKERS[b.kind].success === 'sniff' ? 'the wolves sniff round the camp and leave — the people hiding are safe'
+      : 'they search out the people hiding: ' + n + ' are lost', '#c05a41');
   } else if (routed[1]) {
     b.over = 'won';
     const pursuers = b.sides[0].filter((u) => !u.broken && u.order === 'pursue');
@@ -323,7 +352,7 @@ function runRound(b, cfg, roundNo) {
       const total = loser.reduce((t, u) => t + u.count, 0);
       for (const u of loser) {
         let dmg = 0;
-        for (const p of pursuers) dmg += p.count * (u.count / total) * Math.max(0, p.attack - u.defense) * cfg.xpr;
+        for (const p of pursuers) dmg += p.count * (u.count / total) * Math.max(0, atk(p, u) - u.defense) * cfg.xpr;
         u.damage += dmg;
         const k = Math.min(u.count, Math.floor(u.damage / u.durability));
         u.damage -= k * u.durability; u.count -= k; u.killed += k; n += k;
@@ -338,19 +367,22 @@ class Component extends DCLogic {
   constructor(props) {
     super(props);
     this.state = { kind: 'wolves', atkCount: 16, warriors: 6, workers: 20, clubs: 10, spears: 4,
-      xpr: 2, rpt: 3, breakAtt: 0.2, breakDef: 0.35, stray: 0.1, defShare: 0.5, militia: 'half', b: null, tick: 0,
+      xpr: 2, rpt: 3, breakAtt: 0.2, breakDef: 0.35, stray: 0.1, flankDef: 0.6, flankBreak: 0.7, defShare: 0.5, militia: 'half', b: null, tick: 0,
       // The player's own dock settings, before the battle took the dock over.
       player: { world: true, system: true, battles: true, floor: 'notable', open: false },
       dock: null, toeOpen: false, toeTab: 'army' };
   }
   componentDidMount() { this.start(); }
-  start() {
+  // A preset's values are written straight into state so this battle starts from them; setState
+  // below re-renders the setup strip with them.
+  start(over) {
+    if (over) Object.assign(this.state, over);
     const s = this.state;
     const arm = armBand(s);
     const a = ATTACKERS[s.kind];
     KIND = s.kind;
     const enemy = { key: 'enemy', group: 'enemy', role: 'enemy', stance: 'Attack', count: s.atkCount, start: s.atkCount,
-      attack: a.attack, defense: a.defense, durability: a.durability, damage: 0, killed: 0, wounded: 0, broken: null, order: 'advance' };
+      attack: a.attack, beast: a.beast, defense: a.defense, durability: a.durability, damage: 0, killed: 0, wounded: 0, broken: null, order: 'advance' };
     const b = { sides: [arm.units, [enemy]], turn: 0, round: 0, events: [], over: null, retreated: false, closed: false,
       hidden: s.workers - arm.mustered + DEPENDENTS, civ: 0, strayAcc: 0, mustered: arm.mustered, wanted: arm.wanted, kind: s.kind, last: null };
     this.runTurn(b, true);
@@ -371,7 +403,7 @@ class Component extends DCLogic {
     if (b.retreatOrdered) {
       b.retreated = true;
       const n = campFalls(b, this.state);
-      rows.push({ channel: 'battles', rung: 'alert', label: 'You retreat', detail: 'your side breaks off; the attackers reach the camp — ' + n + ' of the people hiding there are lost', color: '#c05a41' });
+      rows.push({ channel: 'battles', rung: 'alert', label: 'You retreat', detail: 'your side breaks off — ' + (ATTACKERS[b.kind].success === 'sniff' ? 'the wolves sniff round the camp and leave' : 'the raiders search the camp: ' + n + ' of the people hiding there are lost'), color: '#c05a41' });
     }
     for (let r = 0; r < this.state.rpt && !b.over && !b.retreated; r++) { b.round++; rounds++; rows.push(...runRound(b, this.state, b.round)); }
     const after = b.sides.map((s) => s.reduce((n, u) => n + u.count, 0));
@@ -384,17 +416,26 @@ class Component extends DCLogic {
     const num = (k, parse) => (e) => this.setState({ [k]: parse(e.target.value) });
     const vals = {
       kind: s.kind, atkCount: s.atkCount, warriors: s.warriors, workers: s.workers, clubs: s.clubs, spears: s.spears,
-      xpr: s.xpr, rpt: s.rpt, breakAtt: s.breakAtt, breakDef: s.breakDef, stray: s.stray, defShare: s.defShare, militia: s.militia,
+      xpr: s.xpr, rpt: s.rpt, breakAtt: s.breakAtt, breakDef: s.breakDef, stray: s.stray, flankDef: s.flankDef, flankBreak: s.flankBreak, defShare: s.defShare, militia: s.militia,
       setKind: num('kind', String), setAtk: num('atkCount', Number), setWarriors: num('warriors', Number), setWorkers: num('workers', Number),
       setClubs: num('clubs', Number), setSpears: num('spears', Number), setXpr: num('xpr', Number), setRpt: num('rpt', Number),
-      setBreakAtt: num('breakAtt', Number), setBreakDef: num('breakDef', Number), setStray: num('stray', Number), setDef: num('defShare', Number), setMilitia: num('militia', String),
+      setBreakAtt: num('breakAtt', Number), setBreakDef: num('breakDef', Number), setStray: num('stray', Number), setFlankDef: num('flankDef', Number), setFlankBreak: num('flankBreak', Number), setDef: num('defShare', Number), setMilitia: num('militia', String),
       start: () => this.start(),
+      presetWolves: () => this.start({ kind: 'wolves', atkCount: 16, warriors: 6, workers: 20, clubs: 10, spears: 4, rpt: 3, militia: 'half' }),
+      presetFlank: () => this.start({ kind: 'raiders', atkCount: 20, warriors: 8, workers: 30, clubs: 20, spears: 10, rpt: 1, militia: 'half' }),
     };
     if (!b) return { ...vals, mine: [], theirs: [], feed: [], toeRows: [] };
     const bump = () => this.setState({ tick: s.tick + 1 });
     const a = ATTACKERS[b.kind];
     const mineU = b.sides[0], theirU = b.sides[1];
     const live = !b.over && !b.retreated;
+    // Flank needs an open side (the north-west hex) and a target that cannot turn away: the wolves
+    // are faster than people, so something must pin them — your militia holding the front.
+    const myGroups = groupsOf(mineU);
+    const pins = (g) => myGroups.some((o) => o !== g && o.units[0].pos === 'front' && !o.units[0].broken && tally(o, (u) => u.count) > 0);
+    const canFlank = (g) => g.key !== 'militia' && (g.units[0].pos !== 'front' || pins(g));
+    const flankText = (g) => (g.key === 'militia' ? 'Flank — the militia hold the camp'
+      : g.units[0].pos !== 'front' ? 'Flank' : pins(g) ? 'Flank — round to the north-west' : 'Flank — nothing pins them');
     const groupRow = (g, mine) => {
       const start = tally(g, (u) => u.start), count = tally(g, (u) => u.count);
       const killed = tally(g, (u) => u.killed), wounded = tally(g, (u) => u.wounded);
@@ -404,7 +445,7 @@ class Component extends DCLogic {
       const make = mine ? ['Defence', 'Attack'].map((st) => [st, tally(g, (u) => (u.stance === st ? u.start : 0))]).filter(([, n]) => n)
         .map(([st, n]) => n + ' on ' + st.toLowerCase()).join(', ') + ' — weapons in the TOE.' : 'Attack ' + g.units[0].attack + ', defence ' + g.units[0].defense + '.';
       return {
-        label: gname(g), pos: 'Front', count,
+        label: gname(g), pos: ({ front: 'Front', moving: 'Going round', flank: 'Their flank' })[g.units[0].pos] || 'Front', count,
         tip: gname(g) + ' on the front — ' + count + ' of ' + start + ' still fighting\n'
           + 'The bar is the group as it started: ' + (g.key === 'militia' ? 'blue' : mine ? 'light' : 'red') + ' still fighting, amber wounded, ' + (mine ? 'red' : 'dark') + ' dead (' + wounded + ' wounded, ' + killed + ' dead).\n'
           + 'The white tick is where it breaks: after losing ' + Math.ceil(bp * start) + '.\n' + make,
@@ -412,12 +453,13 @@ class Component extends DCLogic {
         barColor: g.key === 'militia' ? '#6f9fc4' : '#efe3cd',
         brokenText: broken ? 'Broken' : down ? 'Down' : '', brokenColor: mine ? '#c05a41' : '#94a361',
         brokenBorder: mine ? '#c05a41' : '#94a361', badgeVis: broken || down ? 'visible' : 'hidden',
-        order: g.units[0].order, ordDisabled: !live || broken || down, homeOnly: g.key === 'militia',
+        order: g.units[0].order, ordDisabled: !live || broken || down, homeOnly: g.key === 'militia', flankOff: !canFlank(g), flankText: flankText(g),
         setOrder: (e) => { g.units.forEach((u) => { u.order = e.target.value; }); bump(); },
       };
     };
     const sumOf = (us) => [us.reduce((t, u) => t + u.count, 0), us.reduce((t, u) => t + u.start, 0)];
     const [myNow, myStart] = sumOf(mineU), [thNow, thStart] = sumOf(theirU);
+    const armyAway = (mineU.find((u) => u.group === 'army' && u.pos !== 'front') || {}).pos || null;
     const armyLeft = mineU.filter((u) => u.role === 'warrior').reduce((t, u) => t + u.count, 0);
     const milLeft = mineU.filter((u) => u.role === 'militia').reduce((t, u) => t + u.count, 0);
     const status = b.retreated ? 'Retreated' : b.over === 'both' ? 'Both broke' : b.over === 'won' ? 'Won' : b.over === 'lost' ? 'Routed' : 'Carries over';
@@ -474,7 +516,9 @@ class Component extends DCLogic {
       retreatLabel: b.retreatOrdered ? 'Cancel retreat' : 'Retreat',
       frontColor: b.over === 'lost' || b.retreated ? '#a83125' : '#efe3cd',
       atkLabel: a.unit, atkCount2: theirU[0].count + ' of ' + theirU[0].start,
-      armyLbl: 'Army ' + armyLeft, milLbl: 'Militia ' + milLeft, hideLbl: b.hidden + ' hiding',
+      armyLbl: 'Army ' + armyLeft,
+      armyHomeVis: armyAway ? 'hidden' : 'visible', armyAwayVis: armyAway ? 'visible' : 'hidden',
+      armyAwayNote: armyAway === 'moving' ? 'going round' : 'on their flank', milLbl: 'Militia ' + milLeft, hideLbl: b.hidden + ' hiding',
       chWorld: chip(d.world), chSystem: chip(d.system), chBattles: chip(d.battles),
       tWorld: () => setDock({ world: !d.world }), tSystem: () => setDock({ system: !d.system }), tBattles: () => setDock({ battles: !d.battles }),
       flAlert: chip(d.floor === 'alert'), flNotable: chip(d.floor === 'notable'), flAll: chip(d.floor === 'routine'),

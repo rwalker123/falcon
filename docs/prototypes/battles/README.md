@@ -16,13 +16,15 @@ takes — and its additions are the only intended differences.
 | File | Artboard | What to try |
 |---|---|---|
 | `Main.dc.html` | 1 · Warrior card — the army's Defence ↔ Attack split, *Militia when attacked*, and a **TOE** (table of equipment) link for each, opening a panel beside the band panel | Drag the slider: the Army TOE moves spears to the defence rows. Set Clubs to 2 and Militia to All: the card line turns amber and the Militia TOE says who hides. |
-| `Battle.dc.html` | 2 · Battle at the camp — the brawl: the zoomed battle view, the battle panel (the formation: one line per group holding a position — Army and Militia on the front — with a strength bar and its break tick, a Broken badge and one order; stances and weapons behind the TOE link), and the round log in the **event dock**, which the battle expands onto a new Battles filter | Hover a bar for the full count. The wolf battle carries over; set the Army to Pursue and end the turn. When it is over, Close returns the dock to the player's own settings. |
+| `Battle.dc.html` | 2 · Battle at the camp — the brawl: the zoomed battle view, the battle panel (the formation: one line per group holding a position, with a strength bar and its break tick, a Broken badge and one order; stances and weapons behind the TOE link), the round log in the **event dock** on its Battles filter, and **Flank** round the north-west hex while the militia pins the attacker | **Preset: raiders, try a flank** — end the turn on Hold, then start again with the Army on Flank. With Militia None, nothing pins them and Flank is greyed. **Preset: wolves** — spears against beasts, and a pack that sniffs round the camp and leaves. |
+| `Facing.dc.html` | 3 · Facing — a rules explorer for "Facing: where a flank is": no fighting, only geometry. Place groups on a hex map, turn them, and read off front, flanks and rear, open and covered sides, who strikes whom, encirclement, and where **Flank** would go | Presets: **A line of three** (only the ends have open flanks), **Front and rear**, **Encircled**, **Camp and wolves** (then *Move it there*). |
 
 **The fight logic in `Battle.dc.html` mirrors `combat::resolve_fight`'s shape** — the hard gate
 `max(0, attack − defense)`, blows spread over a side by headcount, units down from damage against
 durability, the killed share — with the person (attack 1, defence 1, durability 20) and the grey wolf
 (attack 3, defence 3, durability 20) at their shipped values. The weapons' battle values, the
-militia's lower values, the break points and the stray share are prototype levers. A round is
+militia's lower values, the break points, the stray share and the flank cuts are prototype levers; a
+spear's attack against beasts is the hunting spear's shipped 20 (12 for the militia). A round is
 *exchanges per round* exchanges; a turn runs *rounds per turn* rounds.
 
 `canvas.json` is the canvas layout (board positions and titles).
