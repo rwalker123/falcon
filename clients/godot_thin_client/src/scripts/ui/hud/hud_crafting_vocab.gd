@@ -592,13 +592,18 @@ const FOR_TRIBE_META := "crafting_for_tribe_mark"
 const FOR_TRIBE_MARK_FONT_SIZE := 11
 const FOR_TRIBE_MARK_SEPARATION := 0
 
-## The mark for `n` of `total` items: whole, part, or nothing.
-static func for_tribe_mark(n: int, total: int) -> String:
+const FOR_CITY_ALL_MARK := " — for the city"
+const FOR_CITY_PART_MARK_FORMAT := " — %d for the city"
+const CITY_VIEW_NOTHING_FORMAT := "%s — nothing for the city"
+const CITY_VIEW_NOBODY := "No ward is making anything for the city."
+
+## The mark for `n` of `total` items: whole, part, or nothing. `city` words it for a ward of a city.
+static func for_tribe_mark(n: int, total: int, city: bool = false) -> String:
 	if n <= 0:
 		return ""
 	if n >= total:
-		return FOR_TRIBE_ALL_MARK
-	return FOR_TRIBE_PART_MARK_FORMAT % n
+		return FOR_CITY_ALL_MARK if city else FOR_TRIBE_ALL_MARK
+	return (FOR_CITY_PART_MARK_FORMAT if city else FOR_TRIBE_PART_MARK_FORMAT) % n
 
 # ---- the tribe view (CraftingTribeView.gd) -----------------------------------------------------------
 const BAND_NAME_KEY := "name"

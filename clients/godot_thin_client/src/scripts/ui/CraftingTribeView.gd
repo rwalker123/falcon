@@ -12,11 +12,12 @@ static func build(members: Array[Dictionary]) -> Control:
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", HudCraftingVocab.TRIBE_VIEW_SEPARATION)
 	var any := false
+	var city := not members.is_empty() and int(members[0].get("city_id", 0)) != 0
 	for band in members:
 		var lines := _lines_for(band)
 		var band_name := String(band.get(HudCraftingVocab.BAND_NAME_KEY, ""))
 		if lines.is_empty():
-			root.add_child(_label(HudCraftingVocab.TRIBE_VIEW_NOTHING_FORMAT % band_name,
+			root.add_child(_label((HudCraftingVocab.CITY_VIEW_NOTHING_FORMAT if city else HudCraftingVocab.TRIBE_VIEW_NOTHING_FORMAT) % band_name,
 				HudCraftingVocab.TRIBE_VIEW_LINE_FONT_SIZE, HudStyle.INK_DIM))
 			continue
 		any = true
@@ -30,7 +31,7 @@ static func build(members: Array[Dictionary]) -> Control:
 			box.add_child(margin)
 		root.add_child(box)
 	if not any:
-		root.add_child(_label(HudCraftingVocab.TRIBE_VIEW_NOBODY,
+		root.add_child(_label(HudCraftingVocab.CITY_VIEW_NOBODY if city else HudCraftingVocab.TRIBE_VIEW_NOBODY,
 			HudCraftingVocab.TRIBE_VIEW_LINE_FONT_SIZE, HudStyle.INK_DIM))
 	return root
 

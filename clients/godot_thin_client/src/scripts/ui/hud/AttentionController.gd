@@ -537,6 +537,41 @@ func tribe_proposal_attention(player_bands: Array) -> Array:
         })
     return rows
 
+## **ONE ORB ROW PER BAND THAT HAS BEEN OFFERED THE CITY** (#865, `docs/plan_city_from_tribe.md` §1): a band of the
+## city's people that is linked and stays put carries `city_join_offer` once its clock has run the offer turns.
+## The row reads `Greyfen can join Reedwater` with one **Join now** button (`city_join`) and the line `joins in N turns
+## unless it moves`; there is no Not now, because moving the band is the only way to say no. It locates the band.
+func city_join_attention(player_bands: Array) -> Array:
+    var rows: Array = []
+    for band_variant in player_bands:
+        if not (band_variant is Dictionary):
+            continue
+        var band: Dictionary = band_variant
+        if bool(band.get("is_expedition", false)) or TribeRoster.is_ward(band) \
+                or not bool(band.get(HudTribeVocab.KEY_CITY_JOIN_OFFER, false)):
+            continue
+        var left := int(band.get(HudTribeVocab.KEY_CITY_JOIN_TURNS_LEFT, 0))
+        var label := HudTribeVocab.JOIN_OFFER_LABEL_FORMAT % [HudFormat.band_name(band),
+            String(band.get(HudTribeVocab.KEY_CITY_JOIN_TARGET_NAME, ""))]
+        rows.append({
+            "kind": HudTribeVocab.ORB_JOIN_KIND,
+            "owner": int(band.get("entity", -1)),
+            "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+            "label": label,
+            "detail": HudTribeVocab.JOIN_OFFER_DETAIL,
+            "x": int(band.get("current_x", -1)), "y": int(band.get("current_y", -1)),
+            HudAttentionVocab.ATTENTION_PROPOSAL: {
+                HudAttentionVocab.PROPOSAL_TEXT_KEY: HudFormat.join_clock_text(left),
+                HudAttentionVocab.PROPOSAL_BUILD_KEY: "",
+                HudAttentionVocab.PROPOSAL_ESCALATION_KEY: 0,
+                HudAttentionVocab.PROPOSAL_TRIGGER_KEY: "",
+                HudAttentionVocab.PROPOSAL_BAND_ID: int(band.get("band_id", HudConst.NO_BAND_ID)),
+                HudAttentionVocab.PROPOSAL_FACTION: int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
+                HudTribeVocab.ORB_JOIN_FLAG: true,
+            },
+        })
+    return rows
+
 ## The row a FALLING-FOOD proposal rides, `{}` unless the band's published proposal was raised by falling
 ## food. The server prefers the idle wording when hands are idle, and the idle row (which then carries
 ## the proposal) wins here too, so one proposal is never offered on two rows.
@@ -696,6 +731,7 @@ func build_band_attention(player_bands: Array, player_expeditions: Array) -> Arr
     attention.append_array(_herd_thinning_attention(player_bands))
     # The tribe leader's proposal rows - after the band loop, since a tribe is read once whatever its size.
     attention.append_array(tribe_proposal_attention(player_bands))
+    attention.append_array(city_join_attention(player_bands))
     return attention
 
 ## **THE EVENT HALF OF THE ORB REGISTRY** — the crew hand-off rows, the gathering rows, then the leader-emerged rows,

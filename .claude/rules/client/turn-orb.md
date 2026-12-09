@@ -647,3 +647,12 @@ alone. Harness: `turn_orb.gd::_land_shortfall_state` (`chief_land_warning` besid
   (`chapters/turn_orb.gd`), with the two commands and the no-proposal case asserted; `command_guard` drives
   both verbs through the orb's signal (`approve_proposal` / `defer_proposal` in `EXPECTED_KINDS`), and
   `xtask`'s `band_handle` resolves their band.
+
+## The city join offer (#865)
+
+`AttentionController.city_join_attention` raises one row per own band that is not a ward and carries
+`city_join_offer`: `<band> can join <city>`, detail `Joins the city`, locating the band, riding the proposal block
+(`ATTENTION_PROPOSAL`) with `HudTribeVocab.ORB_JOIN_FLAG`. `TurnOrb._proposal_block` draws the join shape: the line
+`joins in N turns unless it moves` and ONE **Join now** button, no Not now (the sim has no refusal verb: the only way to
+say no is to move the band). The press reports `action: join`, and `Main.format_chief_proposal` spells it
+`city_join <faction> <band>`. Frame `city_orb_join_offer` (`chapters/city_panel.gd`).

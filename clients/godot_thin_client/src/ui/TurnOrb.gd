@@ -91,6 +91,8 @@ const KIND_LOW_YIELD := "low_yield"
 const KIND_LAND_SHORTFALL := "land_shortfall"
 # The tribe leader's proposal (`.claude/rules/client/tribe-panel.md`): one row per tribe, answered with `tribe_proposal`.
 const KIND_TRIBE_PROPOSAL := HudTribeVocab.ORB_KIND
+# A band that can join its people's city (#865): one row per offered band, answered with `city_join`.
+const KIND_CITY_JOIN_OFFER := HudTribeVocab.ORB_JOIN_KIND
 const KIND_LOSING_POPULATION := "losing_population"
 const KIND_AWAITING_ORDERS := "awaiting_orders"
 # A penned herd its keeper cannot feed — it shrinks every turn (docs/plan_corral_managed_population.md).
@@ -143,6 +145,7 @@ const KIND_ICON := {
 	KIND_LOW_YIELD: "🛠",
 	KIND_LAND_SHORTFALL: "▼",
 	KIND_TRIBE_PROPOSAL: "★",
+	KIND_CITY_JOIN_OFFER: "★",
 	KIND_AWAITING_ORDERS: FoodIcons.STATUS_ICONS[FoodIcons.STATUS_AWAITING],
 	KIND_STARVING_PEN: FoodIcons.POLICY_ICONS[FoodIcons.POLICY_CORRAL],
 	KIND_UNDER_KEPT_RUNG: FoodIcons.POLICY_ICONS[FoodIcons.POLICY_SOW],
@@ -1184,6 +1187,7 @@ func _proposal_block(proposal: Dictionary) -> Control:
 	col.add_theme_constant_override("separation", PROPOSAL_BLOCK_PADDING)
 	panel.add_child(col)
 	var is_advice := bool(proposal.get(HudAttentionVocab.PROPOSAL_ADVICE_KEY, false))
+	var is_join := bool(proposal.get(HudTribeVocab.ORB_JOIN_FLAG, false))
 	var text := Label.new()
 	if is_advice:
 		text.text = HudAttentionVocab.LAND_ADVICE_HEADLINE_FORMAT % [
@@ -1206,6 +1210,17 @@ func _proposal_block(proposal: Dictionary) -> Control:
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	buttons.add_theme_constant_override("separation", ROW_SEPARATION)
 	col.add_child(buttons)
+	if is_join:
+		# The offer's one button: there is no "not now" - the only way to say no is to move the band.
+		var join := Button.new()
+		join.text = HudTribeVocab.JOIN_NOW_LABEL
+		join.tooltip_text = HudTribeVocab.JOIN_NOW_TOOLTIP
+		join.focus_mode = Control.FOCUS_NONE
+		HudStyle.apply_button(join, "primary")
+		join.set_meta(HudTribeVocab.ORB_JOIN_FLAG, true)
+		join.pressed.connect(_on_proposal_pressed.bind(HudTribeVocab.ORB_JOIN_ACTION, proposal))
+		buttons.add_child(join)
+		return panel
 	var not_now := Button.new()
 	not_now.text = HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL
 	not_now.tooltip_text = HudAttentionVocab.PROPOSAL_NOT_NOW_TOOLTIP
@@ -1232,6 +1247,7 @@ func _on_proposal_pressed(action: String, proposal: Dictionary) -> void:
 		HudAttentionVocab.PROPOSAL_BUILD_KEY: String(proposal.get(HudAttentionVocab.PROPOSAL_BUILD_KEY, "")),
 		# A tribe leader's block says so, and `Main.format_chief_proposal` answers it as `tribe_proposal`.
 		HudTribeVocab.ORB_PROPOSAL_TRIBE_FLAG: bool(proposal.get(HudTribeVocab.ORB_PROPOSAL_TRIBE_FLAG, false)),
+		HudTribeVocab.ORB_JOIN_FLAG: bool(proposal.get(HudTribeVocab.ORB_JOIN_FLAG, false)),
 	})
 
 func _reason_row(entry: Variant) -> Button:

@@ -6628,3 +6628,13 @@ tooltip on the `+N tiles` value (`labor-ui.md` -> "THE SCOUT CARD STATES A RANGE
 The card's content is therefore shorter than the Warrior's; the pair still renders level (the row
 stretches them), and the chartless band flank's balance floor is 0.60 (measured 61% in
 `band_panel_band_columns_two`). Asserted in `_assert_scouting_range_card`.
+
+## A city's page and a ward's header (#865)
+
+The panel's subject can be a city: `BandPanelController._city_page_id` is the tribe page's twin (`render_city`, the
+`TribePage` in city mode, `CITY_ZONE_LAYOUT` naming the first tab `City`). A ward's own panel titles itself
+`<name> ward` (`TribeRoster.band_label` in `render_band`'s `set_header`), its breadcrumb reads `‹ Reedwater › Greyfen
+ward` and returns to the city page, and the leader block words the head by `HudFormat.band_leader_phrase`
+(`Alderman` / `Ward council`, the seat's `Mayor` / `City assembly`). A band with a join clock states
+`Can join <city> — joins in N turns unless it moves` in the tribe block of its Band tab. The rationale and the wire
+are in `tribe-panel.md` -> "A city on screen".
