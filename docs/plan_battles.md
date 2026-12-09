@@ -317,7 +317,9 @@ What the battle screen settled:
   army and the militia, both on the front. Stances and weapons are behind the side's **TOE** link —
   the same TOE panel the Warrior card opens, with its Army and Militia tabs —
   so a new weapon adds a TOE row, never a panel row; more lines come only with more positions. The
-  counts are the bar's tooltip — words like *3 of 3 standing · 0 dead, 0 wounded* do not scale.
+  counts are the bar's hover tooltip, which also says what the bar is: the group as it started, its
+  colours (still fighting, wounded, dead), and the tick where it breaks. Words like
+  *3 of 3 standing · 0 dead, 0 wounded* do not scale.
 - **A group breaks as one**, when its losses pass its break point: the stance break points
   weighted by headcount. Breaking is the position's, not the weapon's — a group can no longer hold
   where it stands.
@@ -326,7 +328,9 @@ What the battle screen settled:
 - **The round log lives in the event dock**, not the battle panel. Battle rows are a third dock
   channel, **Battles**, beside World and System. When a battle starts the dock expands onto Battles
   alone, at every rung; closing the battle panel puts back the player's own dock settings. The
-  battle start, a unit breaking and the battle's end are Alerts; a round is Notable.
+  battle start, a unit breaking and the battle's end are Alerts; a round is Notable. A militia
+  shortfall (called but with no weapon they can wield) is a Notable row at the battle's start and a
+  line in the Militia TOE — not a line on the panel.
 - **The battle panel keeps one summary line for the turn:** rounds fought, and losses on each side.
 
 ## Open questions

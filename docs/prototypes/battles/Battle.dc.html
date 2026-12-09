@@ -17,6 +17,11 @@ body{margin:0;background:#e9e6df}
 .pill{flex-shrink:0;box-sizing:border-box;border:1px solid #46372a;border-radius:10px;padding:1px 8px;font-size:11px;color:#bdab90;background:rgba(0,0,0,.25);white-space:nowrap}
 .row{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #2f261d}
 .bar{position:relative;flex:1;min-width:110px;height:10px;background:#14100d;border:1px solid #46372a;border-radius:3px;display:flex;overflow:hidden}
+.tw{position:relative;flex:1;min-width:110px;display:flex}
+.tw .bar{min-width:0}
+.tt{display:none;position:absolute;z-index:5;left:0;top:16px;width:270px;background:#14100d;border:1px solid #a08d6d;border-radius:4px;padding:8px 10px;font-size:12px;line-height:1.45;color:#f4ead7;white-space:pre-line;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.tw:hover .tt{display:block}
+.tt b{font-weight:600}
 .tick{position:absolute;top:-1px;bottom:-1px;width:2px;background:#f4ead7;opacity:.75}
 .ord{width:112px;flex-shrink:0;background:#1d1812;color:#f4ead7;border:1px solid #46372a;border-radius:4px;font-size:12px;padding:3px 4px}
 .btn{background:#3d3226;color:#fbf3e2;border:1px solid #a08d6d;border-radius:4px;padding:8px 18px;font-size:14px;cursor:pointer}
@@ -107,14 +112,14 @@ body{margin:0;background:#e9e6df}
 <div style="border-right: 1px solid #46372a">
 <div style="padding: 8px 10px; display: flex; align-items: center; gap: 10px">
 <span style="font-size: 12px; color: #8d7e68; letter-spacing: .06em">YOUR SIDE</span>
-<div class="bar" title="{{mySumTip}}"><div style="width: {{mySumPct}}; background: #efe3cd"></div></div>
+<div class="tw"><div class="bar"><div style="width: {{mySumPct}}; background: #efe3cd"></div></div><div class="tt">{{mySumTip}}</div></div>
 <button class="link" onClick="{{toggleToe}}">TOE ▸</button>
 </div>
 <sc-for list="{{mine}}" as="u" hint-placeholder-count="2">
-<div class="row" title="{{u.tip}}">
+<div class="row">
 <div style="width: 90px; flex-shrink: 0; font-size: 13px">{{u.label}}</div>
 <span class="pill" style="width: 64px; text-align: center">{{u.pos}}</span>
-<div class="bar"><div style="width: {{u.standPct}}; background: {{u.barColor}}"></div><div style="width: {{u.woundPct}}; background: #e0a63c"></div><div style="width: {{u.killPct}}; background: #c05a41"></div><div class="tick" style="left: {{u.tickPct}}"></div></div>
+<div class="tw"><div class="bar"><div style="width: {{u.standPct}}; background: {{u.barColor}}"></div><div style="width: {{u.woundPct}}; background: #e0a63c"></div><div style="width: {{u.killPct}}; background: #c05a41"></div><div class="tick" style="left: {{u.tickPct}}"></div></div><div class="tt">{{u.tip}}</div></div>
 <span style="width: 22px; text-align: right; font-size: 12px; color: #bdab90">{{u.count}}</span>
 <span class="pill" style="width: 52px; text-align: center; color: {{u.brokenColor}}; border-color: {{u.brokenBorder}}; visibility: {{u.badgeVis}}">{{u.brokenText}}</span>
 <select class="ord" value="{{u.order}}" onChange="{{u.setOrder}}" disabled="{{u.ordDisabled}}" aria-label="Order for next turn">
@@ -122,18 +127,17 @@ body{margin:0;background:#e9e6df}
 </select>
 </div>
 </sc-for>
-<sc-if value="{{hasMilNote}}" hint-placeholder-val="{{ false }}"><div style="padding: 6px 10px; font-size: 12px; color: #e0a63c">{{militiaNote}}</div></sc-if>
 </div>
 <div>
 <div style="padding: 8px 10px; display: flex; align-items: center; gap: 10px">
 <span style="font-size: 12px; color: #8d7e68; letter-spacing: .06em">ATTACKER</span>
-<div class="bar" title="{{theirSumTip}}"><div style="width: {{theirSumPct}}; background: #c05a41"></div></div>
+<div class="tw"><div class="bar"><div style="width: {{theirSumPct}}; background: #c05a41"></div></div><div class="tt">{{theirSumTip}}</div></div>
 </div>
 <sc-for list="{{theirs}}" as="u" hint-placeholder-count="1">
-<div class="row" title="{{u.tip}}">
+<div class="row">
 <div style="width: 90px; flex-shrink: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{u.label}}</div>
 <span class="pill" style="width: 64px; text-align: center">{{u.pos}}</span>
-<div class="bar"><div style="width: {{u.standPct}}; background: #c05a41"></div><div style="width: {{u.woundPct}}; background: #e0a63c"></div><div style="width: {{u.killPct}}; background: #5a3a36"></div><div class="tick" style="left: {{u.tickPct}}"></div></div>
+<div class="tw"><div class="bar"><div style="width: {{u.standPct}}; background: #c05a41"></div><div style="width: {{u.woundPct}}; background: #e0a63c"></div><div style="width: {{u.killPct}}; background: #5a3a36"></div><div class="tick" style="left: {{u.tickPct}}"></div></div><div class="tt">{{u.tip}}</div></div>
 <span style="width: 22px; text-align: right; font-size: 12px; color: #bdab90">{{u.count}}</span>
 <span class="pill" style="width: 52px; text-align: center; color: {{u.brokenColor}}; border-color: {{u.brokenBorder}}; visibility: {{u.badgeVis}}">{{u.brokenText}}</span>
 </div>
@@ -346,7 +350,10 @@ class Component extends DCLogic {
     b.turn++;
     const t = b.turn;
     const rows = [];
-    if (first) rows.push({ channel: 'battles', rung: 'alert', label: 'Battle at the camp', detail: ATTACKERS[b.kind].who + ' from the north-east', color: '#c05a41' });
+    if (first) {
+      rows.push({ channel: 'battles', rung: 'alert', label: 'Battle at the camp', detail: ATTACKERS[b.kind].who + ' from the north-east', color: '#c05a41' });
+      if (b.wanted > b.mustered) rows.push({ channel: 'battles', rung: 'notable', label: 'Militia short', detail: (b.wanted - b.mustered) + ' of the ' + b.wanted + ' called had no weapon they can wield, so they hide' });
+    }
     const before = b.sides.map((s) => s.reduce((n, u) => n + u.count, 0));
     let rounds = 0;
     for (let r = 0; r < this.state.rpt && !b.over; r++) { b.round++; rounds++; rows.push(...runRound(b, this.state, b.round)); }
@@ -381,7 +388,9 @@ class Component extends DCLogic {
         .map(([st, n]) => n + ' on ' + st.toLowerCase()).join(', ') + ' — weapons in the TOE.' : 'Attack ' + g.units[0].attack + ', defence ' + g.units[0].defense + '.';
       return {
         label: gname(g), pos: 'Front', count,
-        tip: gname(g) + ' on the front: ' + count + ' of ' + start + ' standing, ' + killed + ' dead, ' + wounded + ' wounded. Breaks after losing ' + Math.ceil(bp * start) + '. ' + make,
+        tip: gname(g) + ' on the front — ' + count + ' of ' + start + ' still fighting\n'
+          + 'The bar is the group as it started: ' + (g.key === 'militia' ? 'blue' : mine ? 'light' : 'red') + ' still fighting, amber wounded, ' + (mine ? 'red' : 'dark') + ' dead (' + wounded + ' wounded, ' + killed + ' dead).\n'
+          + 'The white tick is where it breaks: after losing ' + Math.ceil(bp * start) + '.\n' + make,
         standPct: pct(count), woundPct: pct(wounded), killPct: pct(killed), tickPct: (100 * (1 - bp)).toFixed(1) + '%',
         barColor: g.key === 'militia' ? '#6f9fc4' : '#efe3cd',
         brokenText: broken ? 'Broken' : down ? 'Down' : '', brokenColor: mine ? '#c05a41' : '#94a361',
@@ -417,8 +426,8 @@ class Component extends DCLogic {
       title: 'Battle at the camp — turn ' + b.turn,
       subtitle: a.name + ' attacks Orrin’s band from the north-east.',
       status, statusColor: b.over === 'won' ? '#94a361' : b.over || b.retreated ? '#c05a41' : '#e0a63c',
-      mySumPct: (100 * myNow / Math.max(1, myStart)).toFixed(1) + '%', mySumTip: myNow + ' of ' + myStart + ' standing',
-      theirSumPct: (100 * thNow / Math.max(1, thStart)).toFixed(1) + '%', theirSumTip: thNow + ' of ' + thStart + ' standing',
+      mySumPct: (100 * myNow / Math.max(1, myStart)).toFixed(1) + '%', mySumTip: 'Your side — ' + myNow + ' of ' + myStart + ' still fighting\nEveryone you have in the battle, army and militia together. Each group has its own bar below.',
+      theirSumPct: (100 * thNow / Math.max(1, thStart)).toFixed(1) + '%', theirSumTip: 'The attacker — ' + thNow + ' of ' + thStart + ' still fighting\nAs far as your scouts can count them.',
       mine: groupsOf(mineU).map((g) => groupRow(g, true)), theirs: groupsOf(theirU).map((g) => groupRow(g, false)),
       toeOpen: s.toeOpen, toggleToe: () => this.setState({ toeOpen: !s.toeOpen }),
       openArmy: () => this.setState({ toeTab: 'army' }), openMilitia: () => this.setState({ toeTab: 'militia' }),
@@ -429,8 +438,6 @@ class Component extends DCLogic {
         count: u.start, attack: u.attack, defense: u.defense, color: u.weapon === 'bare hands' ? '#e0a63c' : '#f4ead7' })),
       toeNote: s.toeTab === 'militia' && b.wanted > b.mustered ? (b.wanted - b.mustered) + ' of the ' + b.wanted + ' called have no weapon they can wield, so they hide.'
         : s.toeTab === 'militia' && b.wanted === 0 ? 'Militia when attacked is None — nobody is called.' : '',
-      hasMilNote: b.wanted > 0 && b.mustered < b.wanted,
-      militiaNote: (b.wanted - b.mustered) + ' of the militia called had no weapon — hiding',
       scoutLine: b.kind === 'wolves' ? 'Wolves have no stance or orders: they press until they break.'
         : 'Your scouts saw one party coming from one hex — no flanking force.',
       outcome, outcomeColor: b.over === 'won' ? '#94a361' : b.over || b.retreated ? '#c05a41' : '#f4ead7',
