@@ -182,7 +182,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 85 | The chief's land warning: `BandProposals` gained `advice` and `land_shortfall_turns`; a version-84 blob lacks them |
 /// | 86 | A band with no leader is staffed by main's passes again (`leaderless_staffing`): `BuildCrew` regained `fed_first`, `BandBench` regained `first_call` and `hold_losses`; a version-85 blob lacks them |
 /// | 87 | A hex has no worker cap: `StaffedCrew` lost `tile_short` (the heads a tile could not fit); a version-86 blob carries it |
-pub const SAVE_FORMAT_VERSION: u32 = 87;
+/// | 88 | A city grows out of a tribe (#865): `SimState` gained `cities` (`CityRegistry`: every city with its wards, seat, mayor, failing clock and ward focus, every band's join clock, the teaching marks) and `SettlementStages` gained `city_candidates`; a version-87 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 88;
 
 /// gzip level for the payload document.
 ///

@@ -126,6 +126,17 @@ fn create_populations<'a>(
             let tribe_settlement_stage = create_stage_view(builder, &cohort.tribe_settlement_stage);
             let tribe_member_bands = builder.create_vector(&cohort.tribe_member_bands);
             let tribe_proposal = create_tribe_proposal(builder, &cohort.tribe_proposal);
+            let city_name = builder.create_string(&cohort.city_name);
+            let city_ward_bands = builder.create_vector(&cohort.city_ward_bands);
+            let city_ward_names: Vec<_> = cohort
+                .city_ward_names
+                .iter()
+                .map(|name| builder.create_string(name))
+                .collect();
+            let city_ward_names = builder.create_vector(&city_ward_names);
+            let city_mayor_name = builder.create_string(&cohort.city_mayor_name);
+            let city_join_target_name = builder.create_string(&cohort.city_join_target_name);
+            let city_stage = create_stage_view(builder, &cohort.city_stage);
             let harvest = cohort.harvest_task.as_ref().map(|task| {
                 let module = builder.create_string(&task.module);
                 let band_label = builder.create_string(&task.band_label);
@@ -1246,6 +1257,22 @@ fn create_populations<'a>(
                     tribeId: cohort.tribe_id,
                     tribeMemberBands: Some(tribe_member_bands),
                     tribeProposal: Some(tribe_proposal),
+                    cityId: cohort.city_id,
+                    cityName: Some(city_name),
+                    cityWardBands: Some(city_ward_bands),
+                    cityWardNames: Some(city_ward_names),
+                    cityMayorName: Some(city_mayor_name),
+                    cityMayorKind: cohort.city_mayor_kind,
+                    cityStage: Some(city_stage),
+                    cityFailingTurns: cohort.city_failing_turns,
+                    cityGraceTurns: cohort.city_grace_turns,
+                    cityShortOf: cohort.city_short_of,
+                    cityJoinTurns: cohort.city_join_turns,
+                    cityJoinOffer: cohort.city_join_offer,
+                    cityJoinTarget: cohort.city_join_target,
+                    wardFocus: cohort.ward_focus,
+                    cityJoinTargetName: Some(city_join_target_name),
+                    cityJoinTurnsLeft: cohort.city_join_turns_left,
                 },
             )
         })
@@ -1927,6 +1954,28 @@ fn decode_population(
             .map(|bands| bands.iter().collect())
             .unwrap_or_default(),
         tribe_proposal: decode_tribe_proposal(cohort.tribeProposal()),
+        city_id: cohort.cityId(),
+        city_name: text(cohort.cityName()),
+        city_ward_bands: cohort
+            .cityWardBands()
+            .map(|bands| bands.iter().collect())
+            .unwrap_or_default(),
+        city_ward_names: cohort
+            .cityWardNames()
+            .map(|names| names.iter().map(str::to_string).collect())
+            .unwrap_or_default(),
+        city_mayor_name: text(cohort.cityMayorName()),
+        city_mayor_kind: cohort.cityMayorKind(),
+        city_stage: decode_stage_view(cohort.cityStage()),
+        city_failing_turns: cohort.cityFailingTurns(),
+        city_grace_turns: cohort.cityGraceTurns(),
+        city_short_of: cohort.cityShortOf(),
+        city_join_turns: cohort.cityJoinTurns(),
+        city_join_offer: cohort.cityJoinOffer(),
+        city_join_target: cohort.cityJoinTarget(),
+        ward_focus: cohort.wardFocus(),
+        city_join_target_name: text(cohort.cityJoinTargetName()),
+        city_join_turns_left: cohort.cityJoinTurnsLeft(),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),

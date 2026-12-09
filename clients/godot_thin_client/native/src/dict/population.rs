@@ -2339,6 +2339,59 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         let _ = tribe_proposal.insert("for_band", proposal.forBand() as i64);
     }
     let _ = dict.insert("tribe_proposal", &tribe_proposal);
+    // A CITY GROWS OUT OF A TRIBE (#865), every own ward band: `city_id` (0 = not a ward), `city_name`,
+    // `city_ward_bands` / `city_ward_names` (parallel, sim order), `city_mayor_name`, `city_mayor_kind`
+    // (0 none, 1 mayor, 2 city assembly), `city_stage_{id,label,icon}`, the decay clock
+    // `city_failing_turns` / `city_grace_turns`, `city_short_of` (bits: 1 people, 2 granary, 4 food,
+    // 8 belief), the join clock of a band that is not a ward (`city_join_turns`, `city_join_offer`,
+    // `city_join_target`) and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief).
+    let _ = dict.insert("city_id", cohort.cityId() as i64);
+    let _ = dict.insert("city_name", cohort.cityName().unwrap_or(""));
+    let mut city_ward_bands = VarArray::new();
+    if let Some(bands) = cohort.cityWardBands() {
+        for band in bands.iter() {
+            city_ward_bands.push(&(band as i64).to_variant());
+        }
+    }
+    let _ = dict.insert("city_ward_bands", &city_ward_bands);
+    let mut city_ward_names = VarArray::new();
+    if let Some(names) = cohort.cityWardNames() {
+        for name in names.iter() {
+            city_ward_names.push(&GString::from(name).to_variant());
+        }
+    }
+    let _ = dict.insert("city_ward_names", &city_ward_names);
+    let _ = dict.insert("city_mayor_name", cohort.cityMayorName().unwrap_or(""));
+    let _ = dict.insert("city_mayor_kind", i64::from(cohort.cityMayorKind()));
+    let city_stage = cohort.cityStage();
+    let _ = dict.insert(
+        "city_stage_id",
+        city_stage.and_then(|s| s.id()).unwrap_or(""),
+    );
+    let _ = dict.insert(
+        "city_stage_label",
+        city_stage.and_then(|s| s.label()).unwrap_or(""),
+    );
+    let _ = dict.insert(
+        "city_stage_icon",
+        city_stage.and_then(|s| s.icon()).unwrap_or(""),
+    );
+    let _ = dict.insert("city_failing_turns", i64::from(cohort.cityFailingTurns()));
+    let _ = dict.insert("city_grace_turns", i64::from(cohort.cityGraceTurns()));
+    let _ = dict.insert("city_short_of", i64::from(cohort.cityShortOf()));
+    let _ = dict.insert("city_join_turns", i64::from(cohort.cityJoinTurns()));
+    let _ = dict.insert("city_join_offer", cohort.cityJoinOffer());
+    let _ = dict.insert("city_join_target", cohort.cityJoinTarget() as i64);
+    let _ = dict.insert("ward_focus", i64::from(cohort.wardFocus()));
+    // The join clock echoed: the city's name and the turns until the band joins on its own (0 = no clock).
+    let _ = dict.insert(
+        "city_join_target_name",
+        cohort.cityJoinTargetName().unwrap_or(""),
+    );
+    let _ = dict.insert(
+        "city_join_turns_left",
+        i64::from(cohort.cityJoinTurnsLeft()),
+    );
     // The most tiles past the local range a scouting range may name (the stepper's ceiling); the
     // local range itself is `move_ferry_reach_tiles`.
     let _ = dict.insert("scouting_range_max", i64::from(cohort.scoutingRangeMax()));

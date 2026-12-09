@@ -206,6 +206,9 @@ pub struct SimState {
     /// stored stage is the edge gate of the stage-reached event, and the capture publishes it
     /// before a restored world has run a turn.
     pub settlement_stages: SettlementStages,
+    /// Every city and every band's join clock (`city::CityRegistry`, #865). **State, not derived**:
+    /// a city's identity, its failing clock and the join clocks persist across turns.
+    pub cities: crate::city::CityRegistry,
     /// Every road in the world, one record per tile, with its keeper and its position on the route
     /// branch. **State, not derived** — for a stronger reason than the ties above it: a road is *in
     /// the ground* and outlives the bands that wore it in, so there is nothing to rebuild one
@@ -478,6 +481,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
         gatherings: world.resource::<GatheringLedger>().clone(),
         tribes: world.resource::<TribeRegistry>().clone(),
         settlement_stages: world.resource::<SettlementStages>().clone(),
+        cities: world.resource::<crate::city::CityRegistry>().clone(),
         roads: world.resource::<RoadRegistry>().clone(),
         tile_improvements: world.resource::<TileImprovementRegistry>().clone(),
         corruption: world.resource::<CorruptionLedgers>().clone(),
@@ -753,6 +757,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.culture_pressure.clone());
     world.insert_resource(state.chief_proposals.clone());
     world.insert_resource(state.tribe_proposals.clone());
+    world.insert_resource(state.cities.clone());
     world.insert_resource(state.free_breeding.clone());
     world.insert_resource(state.deposits.clone());
     world.insert_resource(state.forage.clone());

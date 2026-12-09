@@ -14,14 +14,15 @@
 //! The readers that run earlier in the turn (`advance_leadership`, `advance_tribes`' settlement
 //! pull) see the previous turn's stages.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     belief::BeliefRegistry,
-    components::{BandId, PopulationCohort, ResidentBand, FOOD},
+    city::{self, CityBandParts, CityRegistry, LinkWorld},
+    components::{BandId, PopulationCohort, ResidentBand, Tile, FOOD},
     demographics_config::{DemographicsConfigHandle, KeepingConfig},
     intensification::{LadderConfig, LadderConfigHandle},
     ladder_ids::RungId,
@@ -35,6 +36,14 @@ use crate::{
     tribe::{Tribe, TribeId, TribeRegistry},
 };
 
+/// **A group of bands that meets the city row and no city stands on yet** (`crate::city` founds it).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CityCandidate {
+    /// The tribe the group belongs to; `None` for a lone chiefed band.
+    pub tribe: Option<TribeId>,
+    pub members: BTreeSet<BandId>,
+}
+
 /// **Every settlement's stage this turn**, as an index into `settlement_stage_config.json`'s
 /// ordered `stages`. Checkpoint state: the stored value is the edge gate of the stage-reached event
 /// and what the wire publishes right after a load.
@@ -45,6 +54,9 @@ pub struct SettlementStages {
     bands: BTreeMap<BandId, u32>,
     /// Each tribe's stage, read over all its members.
     tribes: BTreeMap<TribeId, u32>,
+    /// The groups that meet the city row this turn with no city standing on them: for a tribe the
+    /// largest linked group of its members, for a lone chiefed band itself. Ascending by tribe.
+    pub city_candidates: Vec<CityCandidate>,
 }
 
 impl SettlementStages {
@@ -101,6 +113,20 @@ fn settlement_inputs(
         .find_map(|member| member.anchor)
         .map_or(0.0, |anchor| belief.get(anchor));
     inputs
+}
+
+/// **The inputs over the bands `members` name**, among the readings.
+pub(crate) fn inputs_over(
+    members: impl IntoIterator<Item = BandId>,
+    readings: &BTreeMap<BandId, BandReading>,
+    belief: &BeliefRegistry,
+    ladder: &LadderConfig,
+) -> SettlementStageInputs {
+    let readings: Vec<&BandReading> = members
+        .into_iter()
+        .filter_map(|band| readings.get(&band))
+        .collect();
+    settlement_inputs(&readings, belief, ladder)
 }
 
 /// The lowercase stage name a feed line uses ("city").
@@ -186,6 +212,12 @@ pub(crate) fn band_stage(
 
 /// **Resolve every settlement's stage**, then tell the player of any that newly reached an
 /// `announce` stage. Bands and tribes are visited in id order, so the feed is deterministic.
+///
+/// **The city row counts the would-be wards** (`crate::city`): a tribe whose members as a whole
+/// reach the city row is re-checked over each *linked group* of its members (herd-followers left
+/// out); with no city standing and no group passing, the tribe reads the highest row below the city
+/// row. A tribe with a city reads the row over the city's wards. The groups that pass are parked in
+/// [`SettlementStages::city_candidates`] for `advance_cities` to found.
 #[allow(clippy::too_many_arguments)] // Bevy system parameters require explicit resource access
 pub fn advance_settlements(
     tick: Res<SimulationTick>,
@@ -194,21 +226,38 @@ pub fn advance_settlements(
     demographics: Res<DemographicsConfigHandle>,
     belief: Res<BeliefRegistry>,
     tribes: Res<TribeRegistry>,
+    cities: Res<CityRegistry>,
+    links: LinkWorld,
     improvements: Option<Res<TileImprovementRegistry>>,
     mut stages: ResMut<SettlementStages>,
     mut event_log: ResMut<CommandEventLog>,
-    bands: Query<(&BandId, &PopulationCohort), With<ResidentBand>>,
+    tiles: Query<&Tile>,
+    bands: Query<CityBandParts, With<ResidentBand>>,
 ) {
     let config = stage_config.get();
     let ladder = ladder.get();
     let demographics = demographics.get();
     let keeping = &demographics.keeping;
+    let city_index = config.city_index();
 
-    let readings = read_bands(bands.iter(), improvements.as_deref(), &ladder, keeping);
+    let readings = read_bands(
+        bands.iter().map(|(band, cohort, ..)| (band, cohort)),
+        improvements.as_deref(),
+        &ladder,
+        keeping,
+    );
+    let views = city::read_views(bands.iter(), &tiles);
+    let linker = links.linker();
 
     let resolve = |members: &[&BandReading]| -> u32 {
         let inputs = settlement_inputs(members, &belief, &ladder);
         stage_index(&inputs, &config.stages, &ladder).unwrap_or(0) as u32
+    };
+    // The highest row BELOW the city row: what a settlement whose would-be wards miss the city row
+    // reads.
+    let resolve_below_city = |members: &[&BandReading]| -> u32 {
+        let inputs = settlement_inputs(members, &belief, &ladder);
+        stage_index(&inputs, &config.stages[..city_index], &ladder).unwrap_or(0) as u32
     };
 
     let mut next = SettlementStages::default();
@@ -222,12 +271,70 @@ pub fn advance_settlements(
             .iter()
             .filter_map(|band| readings.get(band))
             .collect();
-        if !members.is_empty() {
-            next.tribes.insert(tribe.id, resolve(&members));
+        if members.is_empty() {
+            continue;
+        }
+        let mut stage = resolve(&members);
+        if stage as usize >= city_index {
+            if let Some(city) = cities.city_of_tribe(tribe.id) {
+                let wards: Vec<&BandReading> = city
+                    .wards
+                    .iter()
+                    .filter_map(|band| readings.get(band))
+                    .collect();
+                if resolve(&wards) < city_index as u32 {
+                    stage = resolve_below_city(&members);
+                }
+            } else {
+                // The would-be wards: each linked group of the tribe's members that is led.
+                let groups = city::linked_groups(tribe.members.iter().copied(), &views, &linker);
+                let best = groups
+                    .into_iter()
+                    .filter(|group| {
+                        let group_readings: Vec<&BandReading> =
+                            group.iter().filter_map(|band| readings.get(band)).collect();
+                        resolve(&group_readings) as usize >= city_index
+                            && city::largest_chiefed(group.iter(), &views).is_some()
+                    })
+                    .max_by_key(|group| {
+                        (
+                            group.iter().map(|b| views[b].size).sum::<u32>(),
+                            std::cmp::Reverse(group.iter().next().copied()),
+                        )
+                    });
+                match best {
+                    Some(members) => next.city_candidates.push(CityCandidate {
+                        tribe: Some(tribe.id),
+                        members,
+                    }),
+                    None => stage = resolve_below_city(&members),
+                }
+            }
+        }
+        next.tribes.insert(tribe.id, stage);
+    }
+    // A lone chiefed band at the city row founds a city of its own.
+    for band in readings.keys() {
+        if tribes.tribe_of(*band).is_some()
+            || cities.is_ward(*band)
+            || (next.bands[band] as usize) < city_index
+        {
+            continue;
+        }
+        if views
+            .get(band)
+            .is_some_and(|view| view.leader.is_some() && !view.following)
+        {
+            next.city_candidates.push(CityCandidate {
+                tribe: None,
+                members: BTreeSet::from([*band]),
+            });
         }
     }
 
-    // The rising crossings, against the stored stage: a tribe first, then each lone band.
+    // The rising crossings, against the stored stage: a tribe first, then each lone band. A city
+    // that stands on the settlement says nothing: a stage that dips and recovers inside the grace
+    // is not announced again.
     let rose =
         |previous: u32, now: u32| -> Option<&crate::settlement_stage_config::SettlementStageDef> {
             let def = config.stages.get(now as usize)?;
@@ -237,6 +344,9 @@ pub fn advance_settlements(
         let Some(&now) = next.tribes.get(&tribe.id) else {
             continue;
         };
+        if cities.city_of_tribe(tribe.id).is_some() {
+            continue;
+        }
         // A tribe with no stored stage (formed this turn) inherits the highest stage its members
         // already stood at, so a stage a band had announced is not announced again for the tribe.
         let previous = stages.tribes.get(&tribe.id).copied().unwrap_or_else(|| {
@@ -254,7 +364,7 @@ pub fn advance_settlements(
         }
     }
     for (band, reading) in &readings {
-        if tribes.tribe_of(*band).is_some() {
+        if tribes.tribe_of(*band).is_some() || cities.is_ward(*band) {
             continue;
         }
         let now = next.bands[band];

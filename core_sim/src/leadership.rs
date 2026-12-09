@@ -196,22 +196,39 @@ pub fn emergence_entry(
     band: BandId,
     leader: &BandLeader,
 ) -> CommandEventEntry {
-    let label = match leader.kind {
-        LeaderKind::Chief => format!("{} is chief", leader.name),
-        LeaderKind::ElderCouncil => {
+    emergence_entry_in(tick, faction, band, leader, None)
+}
+
+/// [`emergence_entry`] for a band that may be a ward: **a ward's leader takes the city title**
+/// (#865) - "Orrin is alderman" / "The ward council forms; Orrin speaks for it" - and the detail
+/// carries `city=<id>` beside the unchanged `kind=` token, so the client words it.
+pub fn emergence_entry_in(
+    tick: u64,
+    faction: crate::orders::FactionId,
+    band: BandId,
+    leader: &BandLeader,
+    city: Option<crate::city::CityId>,
+) -> CommandEventEntry {
+    let label = match (leader.kind, city.is_some()) {
+        (LeaderKind::Chief, false) => format!("{} is chief", leader.name),
+        (LeaderKind::Chief, true) => format!("{} is alderman", leader.name),
+        (LeaderKind::ElderCouncil, false) => {
             format!("The elders' council forms; {} speaks for it", leader.name)
         }
+        (LeaderKind::ElderCouncil, true) => {
+            format!("The ward council forms; {} speaks for it", leader.name)
+        }
     };
+    let mut detail = format!("kind={} name={}", leader.kind.as_str(), leader.name);
+    if let Some(city) = city {
+        detail.push_str(&format!(" city={}", city.0));
+    }
     CommandEventEntry::new(
         tick,
         CommandEventKind::LeaderEmerged,
         faction,
         label,
-        Some(format!(
-            "kind={} name={}",
-            leader.kind.as_str(),
-            leader.name
-        )),
+        Some(detail),
     )
     .with_band(band)
 }
@@ -409,6 +426,7 @@ pub fn advance_leadership(
     mut event_log: ResMut<CommandEventLog>,
     mut bands: Query<LeadershipBandItems, With<ResidentBand>>,
     mut proposals: ResMut<crate::chief_proposals::ChiefProposalBook>,
+    cities: Res<crate::city::CityRegistry>,
 ) {
     let config = config.get();
     // Every band's OWN stage as of this turn -- the same reading `advance_settlements` makes, via
@@ -449,7 +467,13 @@ pub fn advance_leadership(
             names.catalog().name_for_band(sim_config.map_seed, **band)
         });
         if let Some(leader) = emerged {
-            event_log.push(emergence_entry(tick.0, cohort.faction, **band, &leader));
+            event_log.push(emergence_entry_in(
+                tick.0,
+                cohort.faction,
+                **band,
+                &leader,
+                cities.city_of(**band).map(|city| city.id),
+            ));
         }
     }
     drop(open);

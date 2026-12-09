@@ -84,6 +84,9 @@ pub struct PreservationScene<'a> {
     pub reach_tiles: u32,
     /// The grid's width and whether it wraps horizontally, for the hex distance.
     pub grid: (u32, bool),
+    /// The cities (`crate::city`): a ward uses every store its city's wards own
+    /// (`crate::fixed_store::owned_stores_in_reach`). `None` reads as no city anywhere.
+    pub cities: Option<&'a crate::city::CityRegistry>,
 }
 
 impl PreservationScene<'_> {
@@ -434,6 +437,8 @@ pub fn rot_band_larders(
                     .as_deref()
                     .is_some_and(|config| config.map_topology.wrap_horizontal),
             ),
+            // Rot reads only what a band preserves with, never which stores it may use.
+            cities: None,
         }),
         _ => None,
     };

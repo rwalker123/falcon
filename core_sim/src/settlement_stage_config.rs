@@ -57,6 +57,29 @@ pub struct StageCriteria {
 }
 
 impl StageCriteria {
+    /// **The criteria `inputs` miss**, as `sim_schema::CITY_SHORT_*` bits: people, the store rung
+    /// (the granary), the stored food and the belief on the gathering place.
+    pub fn shortfall(&self, inputs: &SettlementStageInputs, ladder: &LadderConfig) -> u8 {
+        let mut missing = 0;
+        if self.min_size > inputs.size {
+            missing |= sim_schema::CITY_SHORT_PEOPLE;
+        }
+        if self.min_store_rung.is_some_and(|required| {
+            !inputs
+                .store
+                .is_some_and(|held| ladder.at_or_above(held, required))
+        }) {
+            missing |= sim_schema::CITY_SHORT_GRANARY;
+        }
+        if self.min_food.is_some_and(|min| inputs.food < min) {
+            missing |= sim_schema::CITY_SHORT_FOOD;
+        }
+        if self.min_belief.is_some_and(|min| inputs.belief < min) {
+            missing |= sim_schema::CITY_SHORT_BELIEF;
+        }
+        missing
+    }
+
     /// A row that asks for people alone.
     pub fn people(min_size: u32) -> Self {
         Self {
@@ -91,6 +114,9 @@ pub struct SettlementStageConfig {
     /// The id of the stage from which a tribe's settlement pulls nearby bands into the tribe bank
     /// (`tribe::CloseInputs::settlement`); every stage below it pulls nothing.
     pub pull_from_stage: String,
+    /// The id of the row a tribe becomes a city at (`crate::city`): the row whose criteria the
+    /// settlement's linked wards must meet for a city to form and to hold.
+    pub city_stage: String,
 }
 
 impl Default for SettlementStageConfig {
@@ -209,6 +235,14 @@ impl SettlementStageConfig {
         self.stages
             .iter()
             .rposition(|stage| stage.criteria.asks_people_only() && stage.criteria.min_size <= size)
+    }
+
+    /// **The index of the city row**; `stages.len()` (never reached) when the id names no stage.
+    pub fn city_index(&self) -> usize {
+        self.stages
+            .iter()
+            .position(|stage| stage.id == self.city_stage)
+            .unwrap_or(self.stages.len())
     }
 
     /// The index of the stage a settlement starts pulling from; `stages.len()` (never reached)
@@ -360,6 +394,10 @@ mod tests {
         assert!(
             config.pull_from_index() < config.stages.len(),
             "pull_from_stage must name a stage"
+        );
+        assert!(
+            config.city_index() < config.stages.len(),
+            "city_stage must name a stage"
         );
     }
 

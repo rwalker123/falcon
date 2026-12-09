@@ -1635,6 +1635,13 @@ enum Command {
         action: sim_runtime::BandOrderAction,
         row: Option<sim_runtime::BandOrderRow>,
     },
+    /// **A city's order** (#865), addressed by a ward (a join, by the offered band). See
+    /// `handle_city_order`.
+    CityOrder {
+        faction: FactionId,
+        band_id: u64,
+        action: sim_runtime::CityOrderAction,
+    },
     /// **A tribe's order** (#862), addressed by a member band. See `handle_tribe_order`.
     TribeOrder {
         faction: FactionId,
@@ -3851,6 +3858,17 @@ fn handle_move_band(
     ) else {
         return;
     };
+    // **A ward does not move** (#865): its city's stores and link hold it where it stands. A party
+    // carries its home band's id, so only a resident band is refused.
+    if app.world.get::<Expedition>(band.entity).is_none() {
+        if let Some(reason) = band
+            .id
+            .and_then(|id| core_sim::city::ward_stays_put_refusal(&app.world, id, &band.label))
+        {
+            emit_command_failure(app, CommandEventKind::CancelOrder, faction, reason);
+            return;
+        }
+    }
     // **A long move leaves behind what the band cannot carry** (#732) — but not here. The band
     // leaves when the turn advances, so the shed runs at DEPARTURE, on the order's first step
     // (`systems::advance_band_movement`), measured from where the band then stands. Accepting the
@@ -7756,6 +7774,42 @@ fn handle_tribe_order(
     }
 }
 
+/// **A CITY'S ORDER** (#865) - `city_focus <faction> <band> <focus>` | `city_join <faction> <band>`.
+/// Echoes on the band's feed; a refusal goes out as a command failure naming its token.
+fn handle_city_order(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    band_id: u64,
+    action: sim_runtime::CityOrderAction,
+) {
+    use sim_runtime::CityOrderAction;
+    let band = BandId(band_id);
+    let tick = app.world.resource::<SimulationTick>().0;
+    let result = match action {
+        CityOrderAction::Focus { focus } => {
+            core_sim::city::city_focus(&mut app.world, faction, band, &focus)
+        }
+        CityOrderAction::Join => core_sim::city::city_join(&mut app.world, faction, band),
+    };
+    match result {
+        Ok(label) => push_band_event(
+            app,
+            tick,
+            CommandEventKind::Extraction,
+            faction,
+            Some(band),
+            label,
+            Some("status=applied".to_string()),
+        ),
+        Err(refusal) => emit_command_failure(
+            app,
+            CommandEventKind::Extraction,
+            faction,
+            format!("{} ({})", refusal.message, refusal.token),
+        ),
+    }
+}
+
 /// **A BAND ORDER** (#860) - `band_order <faction> <band> <kind> set <target> <priority>` |
 /// `release` | `claim`. `set` stores the target and priority, `release` is Crew it yourself (the
 /// chief's rows stay and become the player's), `claim` is Hand it to the chief. Each restaffs at
@@ -8897,6 +8951,15 @@ fn command_from_payload(
             band_id,
             build_key,
         }),
+        ProtoCommandPayload::CityOrder {
+            faction_id,
+            band_id,
+            action,
+        } => Some(Command::CityOrder {
+            faction: FactionId(faction_id),
+            band_id,
+            action,
+        }),
         ProtoCommandPayload::TribeOrder {
             faction_id,
             band_id,
@@ -9364,6 +9427,9 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::TribeBandLeft => "Tribe left",
         CommandEventKind::TribeDissolved => "Tribe dissolved",
         CommandEventKind::SettlementStageReached => "Settlement stage reached",
+        CommandEventKind::CityFell => "City fell",
+        CommandEventKind::WardJoined => "Ward joined",
+        CommandEventKind::WardLeft => "Ward left",
         CommandEventKind::NarrativeBeat => "The Telling",
         CommandEventKind::NarrativeFork => "The Telling",
         CommandEventKind::ExpeditionSent => "Expedition sent",
@@ -9657,6 +9723,7 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::StopLabor { faction, .. } => Some((*faction, "stop_labor")),
         Command::BandOrder { faction, .. } => Some((*faction, "band_order")),
         Command::TribeOrder { faction, .. } => Some((*faction, "tribe_order")),
+        Command::CityOrder { faction, .. } => Some((*faction, "city_order")),
         Command::ApproveProposal { faction, .. } => Some((*faction, "approve_proposal")),
         Command::DeferProposal { faction, .. } => Some((*faction, "defer_proposal")),
         Command::WorkPriority { faction, .. } => Some((*faction, "work_priority")),
@@ -10194,6 +10261,13 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             action,
         } => {
             handle_tribe_order(app, faction, band_id, action);
+        }
+        Command::CityOrder {
+            faction,
+            band_id,
+            action,
+        } => {
+            handle_city_order(app, faction, band_id, action);
         }
         Command::ApproveProposal { faction, band_id } => {
             handle_approve_proposal(app, faction, band_id);

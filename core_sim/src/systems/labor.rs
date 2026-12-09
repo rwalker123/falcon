@@ -281,6 +281,8 @@ pub struct PerTileWorks<'w> {
     pub tile_improvements: ResMut<'w, crate::tile_improvement::TileImprovementRegistry>,
     /// What each faction has explored - the fog gate the keep-on-hand dig sites are picked behind.
     pub visibility: Option<Res<'w, crate::visibility::VisibilityLedger>>,
+    /// The cities: a ward's food order reads its head-count share of the city's stores.
+    pub cities: Option<Res<'w, crate::city::CityRegistry>>,
 }
 
 /// The config handles [`advance_labor_allocation`] reads, bundled into one `SystemParam` so the
@@ -6023,6 +6025,7 @@ pub fn advance_labor_allocation(
         mut roads,
         mut tile_improvements,
         visibility,
+        cities,
     } = per_tile;
     // # ⛔ THIS PASS MAY RUN ONCE PER LOGISTICS CLEAR, AND A SECOND RUN OVERSTATES THE KEEPING
     //
@@ -6690,6 +6693,7 @@ pub fn advance_labor_allocation(
                                     improvements: &tile_improvements,
                                     reach_tiles: supply_cfg.reach_tiles,
                                     grid: (grid_width, wrap_horizontal),
+                                    cities: cities.as_deref(),
                                 },
                                 band_id,
                                 faction,
@@ -12261,6 +12265,7 @@ pub fn advance_labor_allocation(
                 improvements: &tile_improvements,
                 reach_tiles: supply_cfg.reach_tiles,
                 grid: (grid_width, wrap_horizontal),
+                cities: None,
             }
             .held_by(band_id);
             let decided: Vec<(usize, u32, u32)> = need_rows

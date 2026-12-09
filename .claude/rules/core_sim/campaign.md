@@ -589,7 +589,12 @@ owner. Sharing between bands goes through the owner's larder and ordinary poolin
   unowned store is adopted by the lowest `BandId` of its people with a staffed `LaborTarget::Tile`
   row on it. A split keeps the parent's `BandId`, so the parent keeps the pit; bands do not merge.
 - **"Within reach"** is `hex_distance_wrapped(band, store) <= supply_network_config.reach_tiles`. A
-  band only ever uses stores it OWNS, nearest first (ties by tile).
+  band uses the stores it OWNS, nearest first (ties by tile); **a ward of a city also uses every store
+  another ward of its city owns** that stands within `reach_tiles` of that owner ward, after its own and
+  by distance from the ward, all through `owned_stores_in_reach`, so the meal, the deposit, the runway,
+  the fertility reserve, the food order and `storeInReach` agree. A ward READS a head-count share of the
+  city's stores (`ward_people / city_people`) where it counts them as its own food, and the meal draws
+  wards in `BandId` order. `leadership.md` -> "A city grows out of a tribe" has the whole rule.
 - **Three systems in the Population chain:**
   - `draw_from_stores` (`.before(simulate_population)`, so the births pre-pass sees it): across the
     larder and the stores in reach it plans the meal (`spoilage::plan_meal`, `min(demand, larder +
@@ -1006,6 +1011,11 @@ sharing" is just the high-throughput/low-friction limit. The per-commodity math 
 unit-tested `balance_commodity`. Config: `supply_network_config.json`.
 
 > #### The link is a rider on a CONNECTION, and both halves of the rule are load-bearing
+>
+> **The pair test is ONE function, `supply::bands_link`** (same people, `link_holds`, a live tie), called by
+> `balance_supply_networks` for pooling and by `city::Linker` for a city's ward set, so what pools and
+> what a ward may share cannot drift apart. The caller passes the pair's free reach
+> (`SupplyNetworkConfig::local_range`); pooling's behaviour is unchanged.
 >
 > **An undirected logistics link exists between two resident bands iff both hold** (`supply::tie_is_live`,
 > arc #527 §Q4):
@@ -1693,6 +1703,14 @@ tribe's leader, so the tribe's stage feeds no chief credit), through the same `r
 `band_stage` functions `advance_settlements` calls, so the two share one definition of a band's
 reading. Readers of `SettlementStages` that run before `advance_settlements` see the previous turn's
 stages.
+
+**The city row counts the would-be wards** (#865). A tribe whose members as a whole reach the city row
+(`settlement_stage_config.json` -> `city_stage`) is re-checked over each **linked group** of its members
+(the food-sharing link test, herd-followers left out, a chiefed band required): with no city standing it
+reads the highest row below the city row unless a group passes, and the largest passing group founds the
+city (`SettlementStages::city_candidates`). A tribe with a city reads the row over the city's wards, and
+the stage-reached line is not re-fired while the city stands. Village and town are unchanged.
+`leadership.md` -> "A city grows out of a tribe" has the layer.
 
 **Reaching city is the trigger.** The first turn a settlement newly reaches an `announce` stage pushes
 a `CommandEventKind::SettlementStageReached` (`settlement_stage_reached`): label "The Reedwater tribe

@@ -68,6 +68,20 @@ pub enum TribeOrderAction {
     DeferProposal { key: String },
 }
 
+/// The wire tokens of a [`CommandPayload::CityOrder`]'s action.
+pub const CITY_ACTION_FOCUS: &str = "focus";
+pub const CITY_ACTION_JOIN: &str = "join";
+
+/// **What a city is ordered to do** (#865). A focus travels as the player's word; which exist is the
+/// sim's to say, and it refuses an unknown one by name.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CityOrderAction {
+    /// Set the focus of the addressed ward (`none|food|crafts|learning|belief`).
+    Focus { focus: String },
+    /// Join the addressed band to the city it is offered.
+    Join,
+}
+
 /// Supported command payloads.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
@@ -371,6 +385,12 @@ pub enum CommandPayload {
         faction_id: u32,
         band_id: u64,
         action: TribeOrderAction,
+    },
+    /// **A city's order** (#865), addressed by one of its wards (a join, by the offered band).
+    CityOrder {
+        faction_id: u32,
+        band_id: u64,
+        action: CityOrderAction,
     },
     /// **Approve the chief's build proposal** for one band (`approve_proposal <faction> <band>`).
     ApproveProposal {
@@ -2422,6 +2442,27 @@ impl CommandEnvelope {
                 }
                 pb::command_envelope::Command::TribeOrder(cmd)
             }
+            CommandPayload::CityOrder {
+                faction_id,
+                band_id,
+                action,
+            } => {
+                let mut cmd = pb::CityOrderCommand {
+                    faction_id: *faction_id,
+                    band_id: *band_id,
+                    ..Default::default()
+                };
+                match action {
+                    CityOrderAction::Focus { focus } => {
+                        cmd.action = CITY_ACTION_FOCUS.to_string();
+                        cmd.focus = focus.clone();
+                    }
+                    CityOrderAction::Join => {
+                        cmd.action = CITY_ACTION_JOIN.to_string();
+                    }
+                }
+                pb::command_envelope::Command::CityOrder(cmd)
+            }
             CommandPayload::BandOrder {
                 faction_id,
                 band_id,
@@ -3315,6 +3356,20 @@ impl CommandEnvelope {
                     _ => {
                         return Err(CommandDecodeError::InvalidEnum {
                             field: "TribeOrderCommand.action",
+                            value: -1,
+                        })
+                    }
+                },
+            },
+            pb::command_envelope::Command::CityOrder(cmd) => CommandPayload::CityOrder {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                action: match cmd.action.as_str() {
+                    CITY_ACTION_FOCUS => CityOrderAction::Focus { focus: cmd.focus },
+                    CITY_ACTION_JOIN => CityOrderAction::Join,
+                    _ => {
+                        return Err(CommandDecodeError::InvalidEnum {
+                            field: "CityOrderCommand.action",
                             value: -1,
                         })
                     }

@@ -307,6 +307,7 @@ pub(crate) fn band_spoilage_for(
         improvements,
         reach_tiles,
         grid: (tile_registry.width, sim_config.map_topology.wrap_horizontal),
+        cities: world.get_resource::<crate::city::CityRegistry>(),
     };
     let composition = |tile: UVec2| {
         let entity = tile_registry.index(tile.x, tile.y)?;

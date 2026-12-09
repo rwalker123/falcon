@@ -191,6 +191,30 @@ fn auto_pick(
     blocked.unwrap_or(AutoPick::Nothing)
 }
 
+/// **HOW MANY ORDERS A CRAFTS-FOCUS WARD KEEPS QUEUED**: its spare hands (`BandWorkforce::idle`),
+/// `0` for a band that is no ward or whose focus is not crafts, so the shipped one-order-at-a-time
+/// fill is unchanged for them.
+fn crafts_focus_depth(world: &World, band: Entity) -> u32 {
+    let (Some(id), Some(cities)) = (
+        world.get::<crate::components::BandId>(band),
+        world.get_resource::<crate::city::CityRegistry>(),
+    ) else {
+        return 0;
+    };
+    let focused = cities
+        .city_of(*id)
+        .is_some_and(|city| city.focus_of(*id) == crate::city::WardFocus::Crafts);
+    if !focused {
+        return 0;
+    }
+    crate::components::BandWorkforce::resolve(
+        world.get::<PopulationCohort>(band),
+        world.get::<LaborAllocation>(band),
+        world.get::<BandBench>(band),
+    )
+    .idle()
+}
+
 /// **THE PURE FILL** - un-skip, pick, and queue the pick at its whole netted count. Returns whether
 /// an order was queued.
 ///
@@ -615,6 +639,7 @@ fn auto_craft_fill_in(world: &mut World, band: Entity, during: Restaff) -> bool 
         return false;
     }
     let mut bench = original.clone();
+    let crafts_depth = crafts_focus_depth(world, band);
     let queued = {
         let Some((suggestions, offers)) =
             band_suggestions_and_offers(world, band, &bench, &configs)
@@ -625,15 +650,44 @@ fn auto_craft_fill_in(world: &mut World, band: Entity, during: Restaff) -> bool 
             return false;
         };
         let wear = band_wear(world, band, &configs.equipment);
-        fill_idle_bench(
-            &mut bench,
-            &suggestions,
-            room,
-            &offers,
-            &cohort.stores,
-            &wear,
-            &configs,
-        )
+        let fill = |bench: &mut BandBench, suggestions: &[CraftSuggestion]| {
+            fill_idle_bench(
+                bench,
+                suggestions,
+                room,
+                &offers,
+                &cohort.stores,
+                &wear,
+                &configs,
+            )
+        };
+        let queued = fill(&mut bench, &suggestions);
+        // **A crafts-focus ward keeps its bench queued up to its spare hands**, not one order at a
+        // time (#865): it keeps filling from the suggestions whose row has no order yet (a top-up of
+        // an order already queued adds no crew) while the bench holds fewer orders than the ward has
+        // spare hands.
+        if queued {
+            while (bench.orders.len() as u32) < crafts_depth {
+                let rest: Vec<CraftSuggestion> = suggestions
+                    .iter()
+                    .filter(|suggestion| {
+                        !bench.orders.iter().any(|order| {
+                            configs
+                                .recipes
+                                .recipe(&order.recipe_id)
+                                .and_then(|recipe| recipe.row_key())
+                                == Some(suggestion.item.as_str())
+                        })
+                    })
+                    .cloned()
+                    .collect();
+                let before = bench.orders.len();
+                if !fill(&mut bench, &rest) || bench.orders.len() == before {
+                    break;
+                }
+            }
+        }
+        queued
     };
     // The un-skip may have changed the set even when nothing was queued.
     if let Some(mut live) = world.get_mut::<BandBench>(band) {

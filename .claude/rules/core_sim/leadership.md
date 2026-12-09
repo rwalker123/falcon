@@ -9,6 +9,8 @@ paths:
   - "core_sim/src/data/leader_names.json"
   - "core_sim/tests/leadership.rs"
   - "core_sim/src/tribe.rs"
+  - "core_sim/src/city.rs"
+  - "core_sim/tests/city.rs"
   - "core_sim/tests/tribe.rs"
   - "core_sim/src/tribe_levy.rs"
   - "core_sim/tests/tribe_levy.rs"
@@ -74,7 +76,7 @@ gets one — once, permanently.
 
 | File | Purpose |
 |---|---|
-| `src/data/leadership_config.json` (env `LEADERSHIP_CONFIG_PATH`; `leadership_config.rs`) | `practice_threshold` (10.0), `practice_per_directed_build` (3.0), `practice_per_split` (3.0), `practice_per_herd_hex` (1.0), `practice_per_stage_reached` (5.0); and the tribe levers `tribe_weight_origin` (3.0), `tribe_weight_likeness` (3.0), `tribe_weight_tie` (2.0), `tribe_weight_belief` (1.0), `tribe_weight_acting` (3.0), `tribe_weight_settlement` (2.0), `tribe_weight_monument` (2.0), `tribe_weight_settlement` (2.0), `tribe_points_fade_turns` (100.0), `tribe_score_threshold` (100.0); and the reach levers `reach_chief_people` (150.0), `reach_paramount_bands` (4.0), `over_reach_efficiency` (0.5); and the levy levers `levy_share_low` (0.25), `levy_share_normal` (0.5), `levy_share_high` (1.0), `tribe_acting_full_share` (0.2). Strict: every key required, unknown keys rejected; the practice levers, the fade turns, the threshold and the two reaches finite and `> 0`, the seven weights finite and `>= 0`, `over_reach_efficiency` finite and in `(0, 1]`, the three levy shares `0 < low <= normal <= high <= 1`, `tribe_acting_full_share` in `(0, 1]`. All are Workbench levers (`ConfigOverrideKind::Leadership`, proto 11) |
+| `src/data/leadership_config.json` (env `LEADERSHIP_CONFIG_PATH`; `leadership_config.rs`) | `practice_threshold` (10.0), `practice_per_directed_build` (3.0), `practice_per_split` (3.0), `practice_per_herd_hex` (1.0), `practice_per_stage_reached` (5.0); and the tribe levers `tribe_weight_origin` (3.0), `tribe_weight_likeness` (3.0), `tribe_weight_tie` (2.0), `tribe_weight_belief` (1.0), `tribe_weight_acting` (3.0), `tribe_weight_settlement` (2.0), `tribe_weight_monument` (2.0), `tribe_weight_settlement` (2.0), `tribe_points_fade_turns` (100.0), `tribe_score_threshold` (100.0); and the reach levers `reach_chief_people` (150.0), `reach_paramount_bands` (4.0), `over_reach_efficiency` (0.5); and the levy levers `levy_share_low` (0.25), `levy_share_normal` (0.5), `levy_share_high` (1.0), `tribe_acting_full_share` (0.2); and the city levers `city_decay_grace_turns` (20), `city_join_offer_turns` (5), `city_join_auto_turns` (5), `specialization_food_extra_turns` (10), `teaching_share_per_teacher` (0.002), `rites_belief_per_worker` (0.003), `rites_half_saturation` (50.0) ("A city grows out of a tribe"). Strict: every key required, unknown keys rejected; the practice levers, the fade turns, the threshold and the two reaches finite and `> 0`, the seven weights finite and `>= 0`, `over_reach_efficiency` finite and in `(0, 1]`, the three levy shares `0 < low <= normal <= high <= 1`, `tribe_acting_full_share` in `(0, 1]`. All are Workbench levers (`ConfigOverrideKind::Leadership`, proto 11) |
 | `src/data/leader_names.json` (env `LEADER_NAMES_PATH`; `leader_names.rs`) | The leader-name pool — content, not tuning. A duplicate or empty pool is refused at load |
 | `intensification_ladder.json` → `rungs[].directed_work` | `true` on `cultivate`, `sow`, `tame` and `corral` |
 
@@ -524,6 +526,145 @@ Pinned by `tests/tribe_proposals.rs` (the monument's lesson and belief gates, th
 band without one and not for the one that owns a pit, a short crew holding the offer back and a stalled build not,
 the road's one-work-per-tile approval, defer and its return, a stale approve refused by token, the book across a
 checkpoint, and the encoded frame's rows) and `command_text`'s round trips.
+
+## A city grows out of a tribe (#865)
+
+Design: `docs/plan_city_from_tribe.md` and `docs/plan_labor_at_scale.md` ("Leaders: four levels of
+orders"). Code: `core_sim/src/city.rs`, `tests/city.rs`; the city row and the candidates are
+`settlement.rs`, the store rule is `fixed_store.rs`, the cut-off pairs are `tribe.rs`.
+
+**A city is a layer on top, as a tribe is on its bands.** Every band keeps its larder, bench, leader
+and rows; the tribe keeps its works, levy and scouting range. The city adds who its **wards** are, its
+**Mayor**, shared use of its wards' stores, wards that stay put and the titles. The city and its tribe
+are the same bands: there is no band half in, half out.
+
+### Wards, the seat and the Mayor
+
+A **ward** is a band of the city's people on the city's gathering place (one belief anchor) and
+**linked** to the other wards by the food-sharing link test, `supply::bands_link` (one function, read
+by `balance_supply_networks` for pooling and by the city for its ward set: the free reach a pair of one
+tribe holds, `supply_network_config.reach_tiles_in_tribe` 5, widened by a trail or road to 6 / 10 / 16,
+and a live tie). Linked is re-read every turn (`city::linked_groups`, over `city::LinkWorld`), so a road
+that decays drops a ward (`WardLeft`). A band holding a `move_with_herd` hunt row is never a ward.
+
+**The seat** is the band the city is led from: the tribe leader's band while it is a chiefed ward,
+else the largest chiefed ward (a lone band: itself). **The Mayor** (Hierarchical, `CityLeaderKind::Mayor`)
+or **city assembly** is the seat's own `BandLeader`, promoted exactly as the tribe's leader is; while a
+city stands on a tribe, `advance_tribes` re-promotes the tribe's leader from the seat, so the two are
+one person. The sim sends kinds (`kind=mayor|city_assembly` on the wire, `CITY_LEADER_*`) and the client
+words them; a ward's own leader reads **Alderman** / **Ward council**, and the `LeaderEmerged` line for a
+band that is a ward says "Orrin is alderman" / "The ward council forms; Orrin speaks for it"
+(`leadership::emergence_entry_in`, detail `kind=` unchanged, plus `city=<id>`).
+
+A city needs a leader: with no chiefed ward left it comes off (`CityFell`). A lone band with no chief
+never forms one, as no tribe forms without a chief (such a band still reads its stage; the layer does not
+form).
+
+### Forming: the city row counts the would-be wards
+
+`advance_settlements` resolves a tribe's stage over all members as before. When that lands at or above
+the city row (`settlement_stage_config.json` -> `city_stage`, **"city"**), it re-checks the row over each
+**linked group** of the tribe's members (herd-followers left out, a chiefed band required) and, with
+no city standing, falls to the highest row below the city row if no group passes. The largest passing
+group is parked in `SettlementStages::city_candidates`; `advance_cities` (Population stage,
+`.after(advance_settlements).before(advance_tribe_levy)`) founds the city from it the first turn. A lone
+chiefed band at the row is a candidate of its own. **The announcement is the existing
+`SettlementStageReached` line, and it is not re-fired while a city stands** (a stage that dips and
+recovers inside the grace says nothing). The city is named for the tribe, minus its " tribe" suffix (a
+lone band: its own name), fixed at forming.
+
+### The tribe splits when the city forms
+
+`advance_tribes` reads the `CityRegistry`: wards of one city are **close to one another whatever their
+points banks hold**, and a pair across the city's edge (one ward, one not) is **not close** at all, its
+bank untouched. `resolve_matches` takes a `keepers` map (the tribe a city stands on -> the seat), so the
+city's side keeps the `TribeId`, the name, the works and the levy whatever the member counts. The bands
+left out form their own tribe under today's rules if two or more are close and chiefed (a lone one is a
+lone band); the feed is today's `TribeBandLeft` and `TribeFormed` lines. When the city falls the cross
+pairs count again and two tribes on one gathering place merge once their banks are full.
+
+### Joining
+
+Bands there at forming are wards at once. A later band of the city's people, on its gathering place,
+linked to a ward, not following a herd, runs a **join clock** (`CityRegistry::join_clocks`, per band,
+checkpoint state): it rises while the band stays put; a move, a lost link or a herd drops or resets it.
+At `city_join_offer_turns` (**5**) the offer opens (`cityJoinOffer`); at `city_join_auto_turns` (**5**)
+more the band joins on its own. `city_join <faction> <band>` joins it at once once the offer is open
+(refused `no_join_offer`). **A band that follows a migratory herd never joins**, so moving is the only way
+to say no. AI factions take the automatic join; nothing offers them anything. A ward joined this way
+enters the tribe a turn later through the wards-are-close rule above. A band split off a ward is a
+newcomer and goes through the clock.
+
+### Decay
+
+The city holds while its wards meet the city row (`advance_cities` reads the row over the wards with the
+same `settlement::inputs_over` the tribe uses). Each turn they do not, `failing_turns` rises; a turn
+they do, it returns to 0, silently. At `leadership_config.city_decay_grace_turns` (**20**, `>= 1`) the
+layer comes off with "Reedwater is no longer a city" (`CityFell`); the tribe (if the bands are still
+close), its bands and their buildings remain, and the buildings decay under their own upkeep. The wire's
+`cityShortOf` is the criteria the wards miss (`StageCriteria::shortfall`, `CITY_SHORT_*`: 1 people, 2
+granary, 4 food, 8 belief).
+
+### Stores: who may use them, and what a ward reads
+
+The store's `owner` stays a band; ownership does not move. **`fixed_store::owned_stores_in_reach` is the
+one seam**: a ward's stores are its own within reach, nearest first, then every other ward's store that
+stands within `reach_tiles` of its owner ward, by distance from the ward (`PreservationScene::cities`
+carries the registry; each ward's tile and head-count are kept on the `City`). The meal's draw, the
+deposit, the runway, the fertility reserve, the food order and `storeInReach` all go through it. The
+draw runs wards in `BandId` order. **A ward READS a head-count share** (`reachable_stores`: the stores'
+food times `ward_people / city_people`) wherever it counts the stores as its own food, so every chief
+does not count the same granary; the tether, the stage and a capture read the contents once.
+
+### Wards stay put
+
+`move_band` is refused for a ward ("Greyfen is a ward of Reedwater - a city does not move.",
+`city::ward_stays_put_refusal`, expedition parties excepted), a follow-the-herd row is refused at
+`assign_labor` for a ward, and `follow_hunted_herds` skips wards. Because a band holding such a row is
+never counted into a city, no ward ever holds one, so nothing switches a row at forming.
+
+### The four focuses (`city_focus <faction> <band> <focus>`)
+
+A ward's spare hands (`BandWorkforce::idle`) go toward a focus the city sets (`City::focus`, default
+none; wire `wardFocus`). `city::advance_ward_focus` (after `advance_cities`) feeds each into one
+existing seam:
+
+| Focus | Seam | Lever (opening) |
+|---|---|---|
+| Food | `LaborAllocation::food_focus_turns`, which `food_orders::order_target_turns` adds to the food order's target (the chief's want, the leader's judgement and the wire line read the one function), so more sources are crewed and the surplus reaches the city's stores by the deposit rule | `specialization_food_extra_turns` **10** |
+| Crafts | `auto_craft`: a crafts-focus ward keeps queueing from the suggestions whose row has no order yet (a top-up of a queued row adds no crew), up to its spare hands, instead of one order per fill | none |
+| Learning | each lesson whose ledger progress rose since last turn gains `teaching_share_per_teacher x teachers` of that rise through the ledger; the mark is struck after the boost, so a boost is never taught again, and a lesson nobody practised rises by nothing | `teaching_share_per_teacher` **0.002** |
+| Belief | `BeliefRegistry::credit_improvement` (the seam a kept monument pays through) at the ward's gathering place: `rites_belief_per_worker x half x n / (n + half)` per turn, so each extra hand adds less | `rites_belief_per_worker` **0.003**, `rites_half_saturation` **50** |
+
+**The opening values were measured, not guessed.** In `settlement_city_playtest.json` each ward holds
+about 100 spare hands (pool 107, idle 88-102). A lesson costs 20 practice at `learn_rate` 1.0 (20 worked
+turns), so 100 teachers at 0.002 add 20% to the practice a lesson earns (a 20-turn lesson in about 17).
+A kept monument pays 0.1 belief a turn, and 100 rites hands at 0.003 / half 50 add 0.1 a turn too (the
+curve flattens at 0.15), against a city row that asks for 30. All are playtest dials, Workbench rows
+under the Leadership kind.
+
+### State, save and wire
+
+`CityRegistry` (`SimState::cities`, `SAVE_FORMAT_VERSION` 88): per city `{ id, faction, name, seat,
+tribe, wards, ward_tiles, ward_people, mayor, since_turn, failing_turns, stage, short_of, focus }`, every
+band's join clock, the teaching marks; `SettlementStages::city_candidates` rides with it. Events:
+`CityFell`, `WardJoined` ("Greyfen becomes a ward of Reedwater"), `WardLeft` ("Greyfen is cut off from
+Reedwater"), each against the band.
+
+Wire, appended to `PopulationCohortState` (own bands only, each ward carries a copy, the tribe
+precedent): `cityId` (0 = not a ward), `cityName`, `cityWardBands` / `cityWardNames` (parallel, sim
+order), `cityMayorName`, `cityMayorKind` (`CITY_LEADER_*`: 0 none, 1 mayor, 2 city assembly),
+`cityStage` (a `SettlementStageView`), `cityFailingTurns`, `cityGraceTurns` (0 = not a ward),
+`cityShortOf`, `cityJoinTurns` / `cityJoinOffer` / `cityJoinTarget` / `cityJoinTargetName` /
+`cityJoinTurnsLeft` (a band that is not a ward, on a join clock; the last two are the city's name and the
+turns until the band joins on its own, so the client reads no config), `wardFocus` (`WARD_FOCUS_*`: 0 none, 1 food, 2 crafts, 3 learning, 4 belief). Native keys
+are the snake_case (`city_stage_id` / `_label` / `_icon` for the stage). Commands: `city_focus` and
+`city_join`, one proto message `CityOrderCommand` (field 106), `CommandPayload::CityOrder`, handled by
+`handle_city_order`; `xtask`'s command guard classifies it band-addressed.
+
+Pinned by `tests/city.rs` (forming and the mayor, the crafts focus's depth against a plain ward's one, the fallen city's two tribes merging the turn after, the linked-only count and the trail, the split, the
+join clock and `city_join`, a herd or a move resetting it, a ward cut off, shared stores and the share
+reading, decay and a silent recovery, the focuses, the checkpoint).
 
 ## Scenario section
 

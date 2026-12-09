@@ -1850,6 +1850,13 @@ pub enum CommandEventKind {
     /// band in none) newly meets it. Edge-gated on `SettlementStages`' stored stage, so it fires
     /// once per rising crossing (`.claude/rules/core_sim/campaign.md` -> "Settlements").
     SettlementStageReached,
+    /// **A city's layer came off** (`crate::city`): its wards missed the city row for the grace, or
+    /// no ward kept a leader. Against the seat band; detail `city=<id>`. Appended last.
+    CityFell,
+    /// **A band became a ward of a city**: against that band; detail `city=<id> band=<BandId>`.
+    WardJoined,
+    /// **A ward was cut off from its city** (its link broke): the [`Self::WardJoined`] shape.
+    WardLeft,
 }
 
 impl CommandEventKind {
@@ -1906,6 +1913,9 @@ impl CommandEventKind {
             CommandEventKind::TribeBandLeft => "tribe_band_left",
             CommandEventKind::TribeDissolved => "tribe_dissolved",
             CommandEventKind::SettlementStageReached => "settlement_stage_reached",
+            CommandEventKind::CityFell => "city_fell",
+            CommandEventKind::WardJoined => "ward_joined",
+            CommandEventKind::WardLeft => "ward_left",
         }
     }
 }

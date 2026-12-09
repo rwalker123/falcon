@@ -217,6 +217,15 @@ struct Node {
 }
 
 impl Node {
+    /// The link test's view of this node.
+    fn end(&self) -> LinkEnd {
+        LinkEnd {
+            band: self.band,
+            faction: self.faction,
+            pos: self.pos,
+        }
+    }
+
     fn store_of(&self, commodity: &str) -> Scalar {
         self.stores
             .iter()
@@ -271,8 +280,52 @@ fn tie_is_live(ledger: &ConnectionLedger, a: BandId, b: BandId) -> bool {
 /// one people — each within reach of a foreign band B, and neither within reach of the other — land
 /// in one component and pool *through* B, relaying goods across a stranger's camp. Gating the union
 /// reproduces exactly the pairing the proximity-only network had, with no relay.
-fn pools_freely(a: &Node, b: &Node) -> bool {
-    a.faction == b.faction
+fn pools_freely(a: FactionId, b: FactionId) -> bool {
+    a == b
+}
+
+/// One end of a link test: a band, its people and the tile it stands on.
+#[derive(Debug, Clone, Copy)]
+pub struct LinkEnd {
+    pub band: BandId,
+    pub faction: FactionId,
+    pub pos: UVec2,
+}
+
+/// ⛔ **THE ONE FOOD-SHARING LINK TEST** - are these two bands linked? Both ends one people
+/// ([`pools_freely`]), the distance inside the pair's free reach or the reach the road between
+/// them holds open ([`link_holds`]), and a live tie ([`tie_is_live`]).
+///
+/// **Two readers, one test**: [`balance_supply_networks`] unions the pairs it passes into supply
+/// networks (the larder pooling), and a city's ward set (`crate::city`) is the connected set of its
+/// bands this passes pairwise - so what a ward may share and what pools can never drift apart.
+/// `free_reach` is the pair's free reach before roads (`SupplyNetworkConfig::local_range`).
+#[allow(clippy::too_many_arguments)] // The geometry a hex distance needs, plus the two reaches.
+pub fn bands_link(
+    roads: &crate::routes::RoadRegistry,
+    access: &crate::routes::RoadAccess<'_>,
+    ledger: &ConnectionLedger,
+    a: &LinkEnd,
+    b: &LinkEnd,
+    free_reach: u32,
+    widest_route_reach: u32,
+    width: u32,
+    height: u32,
+    wrap: bool,
+) -> bool {
+    pools_freely(a.faction, b.faction)
+        && link_holds(
+            roads,
+            access,
+            a.pos,
+            b.pos,
+            free_reach,
+            widest_route_reach,
+            width,
+            height,
+            wrap,
+        )
+        && tie_is_live(ledger, a.band, b.band)
 }
 
 /// ⛔ **CAN THESE TWO CAMPS POOL AT THIS DISTANCE — THE FREE REACH, **OR** WHAT THE ROAD BETWEEN
@@ -799,31 +852,28 @@ pub fn balance_supply_networks(
                     if j <= i {
                         continue; // each unordered pair once; also skips self
                     }
-                    if pools_freely(&nodes[i], &nodes[j])
-                        && link_holds(
-                            &roads,
-                            &rights.access(nodes[i].faction, foreign),
-                            nodes[i].pos,
-                            nodes[j].pos,
-                            // Both nodes are one people here (`pools_freely` short-circuits).
-                            {
-                                let free =
-                                    cfg.pooling_reach(messengers.contains(&nodes[i].faction));
-                                if tribes.as_deref().is_some_and(|registry| {
-                                    registry.share_a_tribe(nodes[i].band, nodes[j].band)
-                                }) {
-                                    cfg.tribe_pooling_reach(free)
-                                } else {
-                                    free
-                                }
-                            },
-                            widest_route_reach,
-                            width,
-                            height,
-                            wrap,
-                        )
-                        && tie_is_live(&ledger, nodes[i].band, nodes[j].band)
-                    {
+                    if bands_link(
+                        &roads,
+                        &rights.access(nodes[i].faction, foreign),
+                        &ledger,
+                        &nodes[i].end(),
+                        &nodes[j].end(),
+                        // Both nodes are one people here (`bands_link` short-circuits otherwise).
+                        {
+                            let free = cfg.pooling_reach(messengers.contains(&nodes[i].faction));
+                            if tribes.as_deref().is_some_and(|registry| {
+                                registry.share_a_tribe(nodes[i].band, nodes[j].band)
+                            }) {
+                                cfg.tribe_pooling_reach(free)
+                            } else {
+                                free
+                            }
+                        },
+                        widest_route_reach,
+                        width,
+                        height,
+                        wrap,
+                    ) {
                         // **THE COMMONEST TRAFFIC IN THE GAME, recorded where it is known.** Two
                         // camps pooling a larder are people walking between them, turn after turn —
                         // #532's *"it must not be the one case that produces no trail because nobody

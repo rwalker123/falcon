@@ -1729,6 +1729,40 @@ table PopulationCohortState {
   tribeMemberBands:[ulong];
   // What the tribe leader proposes now (the same row on every member band); an empty key = none.
   tribeProposal:TribeProposalState;
+  // *** A CITY GROWS OUT OF A TRIBE (#865, appended last). *** Published to every own WARD band of a
+  // city (each carries a copy, the tribe precedent); a foreign row and a band that is not a ward carry
+  // the defaults. The words are composed by the client; the sim sends kinds.
+  // The city's durable id; 0 = not a ward.
+  cityId:ulong = 0;
+  // "Reedwater": the tribe's name without " tribe".
+  cityName:string;
+  // The wards' BandIds and names, parallel, in sim order.
+  cityWardBands:[ulong];
+  cityWardNames:[string];
+  // The Mayor's (or the city assembly's speaker's) name, and the kind (sim_schema::CITY_LEADER_*:
+  // 0 none, 1 mayor, 2 city assembly).
+  cityMayorName:string;
+  cityMayorKind:ubyte = 0;
+  // The city's stage over its wards (the same view `settlementStage` uses).
+  cityStage:SettlementStageView;
+  // The decay clock: turns the wards have missed the city row, and its limit (0 = not a ward).
+  cityFailingTurns:uint = 0;
+  cityGraceTurns:uint = 0;
+  // Bitmask (sim_schema::CITY_SHORT_*) of the city-row criteria the wards miss: 1 people, 2 granary,
+  // 4 food, 8 belief.
+  cityShortOf:ubyte = 0;
+  // THE JOIN CLOCK of a band that is NOT a ward: turns on the clock (0 = none), whether the join is
+  // on offer now, and the city's id. `city_join <faction> <band>` answers the offer.
+  cityJoinTurns:uint = 0;
+  cityJoinOffer:bool = false;
+  cityJoinTarget:ulong = 0;
+  // The focus the city set on this ward (sim_schema::WARD_FOCUS_*: 0 none, 1 food, 2 crafts,
+  // 3 learning, 4 belief). `city_focus <faction> <band> <focus>`.
+  wardFocus:ubyte = 0;
+  // THE JOIN CLOCK, ECHOED so the client needs no config: the target city's name, and the turns until the
+  // band joins on its own (0 = no clock).
+  cityJoinTargetName:string;
+  cityJoinTurnsLeft:uint = 0;
 }
 
 
