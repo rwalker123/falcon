@@ -16,7 +16,7 @@ takes — and its additions are the only intended differences.
 | File | Artboard | What to try |
 |---|---|---|
 | `Main.dc.html` | 1 · Warrior card — the army's Defence ↔ Attack split, *Militia when attacked*, and a **TOE** (table of equipment) link for each, opening a panel beside the band panel | Drag the slider: the Army TOE moves spears to the defence rows. Set Clubs to 2 and Militia to All: the card line turns amber and the Militia TOE says who hides. |
-| `Battle.dc.html` | 2 · Battle at the camp — the brawl: the zoomed battle view, the battle panel (one line per unit: a strength bar with its break tick, a Broken badge, the order), and the round log in the **event dock**, which the battle expands onto a new Battles filter | Hover a bar for the full count. The wolf battle carries over; set a unit to Pursue and end the turn. When it is over, Close returns the dock to the player's own settings. |
+| `Battle.dc.html` | 2 · Battle at the camp — the brawl: the zoomed battle view, the battle panel (the formation: one line per group holding a position — Army and Militia on the front — with a strength bar and its break tick, a Broken badge and one order; stances and weapons behind the TOE link), and the round log in the **event dock**, which the battle expands onto a new Battles filter | Hover a bar for the full count. The wolf battle carries over; set the Army to Pursue and end the turn. When it is over, Close returns the dock to the player's own settings. |
 
 **The fight logic in `Battle.dc.html` mirrors `combat::resolve_fight`'s shape** — the hard gate
 `max(0, attack − defense)`, blows spread over a side by headcount, units down from damage against

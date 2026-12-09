@@ -311,10 +311,17 @@ combat engine's shape round by round with every lever in a setup strip.
 
 What the battle screen settled:
 
-- **A unit is one line:** its name, stance, a strength bar (standing, wounded, dead) with a tick
-  where it breaks, a *Broken* badge, and its order for the next turn. The counts and the unit's
-  attack and defence are the bar's tooltip; the side's TOE is a link in its header. Words like
-  *3 of 3 standing · 0 dead, 0 wounded* do not scale past a handful of units.
+- **The battle panel lists the formation, not the TOE.** One line per group holding a position —
+  who (Army, Militia), where (Front), a strength bar (standing, wounded, dead) with a tick where it
+  breaks, a *Broken* badge, and its one order for the next turn. In the brawl that is two lines: the
+  army and the militia, both on the front. Stances and weapons are behind the side's **TOE** link,
+  so a new weapon adds a TOE row, never a panel row; more lines come only with more positions. The
+  counts are the bar's tooltip — words like *3 of 3 standing · 0 dead, 0 wounded* do not scale.
+- **A group breaks as one**, when its losses pass its break point: the stance break points
+  weighted by headcount. Breaking is the position's, not the weapon's — a group can no longer hold
+  where it stands.
+- **The militia's orders are Hold and Regroup.** It holds the camp, so it does not advance or
+  pursue.
 - **The round log lives in the event dock**, not the battle panel. Battle rows are a third dock
   channel, **Battles**, beside World and System. When a battle starts the dock expands onto Battles
   alone, at every rung; closing the battle panel puts back the player's own dock settings. The
