@@ -199,6 +199,9 @@ fn validate_supply_network(json: &str) -> Result<(), String> {
     let ladder = current_ladder()?;
     config
         .validate_against_trail(crate::routes::trail_reach_tiles(&ladder))
+        .map_err(|err| err.to_string())?;
+    config
+        .validate_against_ladder(&ladder)
         .map_err(|err| err.to_string())
 }
 
@@ -209,6 +212,9 @@ fn validate_ladder(json: &str) -> Result<(), String> {
     let supply = current_supply_network()?;
     supply
         .validate_against_trail(crate::routes::trail_reach_tiles(&ladder))
+        .map_err(|err| err.to_string())?;
+    supply
+        .validate_against_ladder(&ladder)
         .map_err(|err| err.to_string())
 }
 

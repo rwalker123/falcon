@@ -85,6 +85,8 @@ pub struct SnapshotContext<'w> {
     pub victory: Res<'w, VictoryState>,
     pub faction_inventory: Res<'w, FactionInventory>,
     pub sedentarization: Res<'w, SedentarizationScore>,
+    /// What each people keeps on its books (#712). `Option` on `faction_names' rule.
+    pub books: Option<Res<'w, crate::writing::FactionBooks>>,
     pub mobility: Res<'w, crate::mobility::MobilityScore>,
     pub discovered_sites: Res<'w, DiscoveredSites>,
     pub sites_config: Res<'w, SitesConfigHandle>,
@@ -2799,6 +2801,7 @@ pub fn capture_snapshot(
         victory,
         faction_inventory,
         sedentarization,
+        books,
         mobility,
         discovered_sites,
         sites_config,
@@ -4272,7 +4275,8 @@ pub fn capture_snapshot(
         });
         drop(herds_scope);
         let faction_inventory_state = snapshot_faction_inventory(&faction_inventory, viewer);
-        let sedentarization_state = snapshot_sedentarization(&sedentarization, viewer);
+        let sedentarization_state =
+            snapshot_sedentarization(&sedentarization, books.as_deref(), viewer);
         let discovered_sites_state =
             snapshot_discovered_sites(&discovered_sites, &sites_config, viewer);
         // **Faction is a property of the ENDPOINT** — resolved here, once, so the connection ledger

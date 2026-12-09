@@ -1,0 +1,46 @@
+class_name HudBooksVocab
+
+## **THE BOOKS READOUT** (#712, Writing) — the words and readings behind the Food panel's
+## `Books: N kept, room for M` line and the `Lost to miscount` row's explanation.
+##
+## A people keeps "books" on its granaries and on the pooling routes goods moved along this turn, and can
+## keep track of `books_room` of them (more once it learns writing). Past that a share of the food going
+## through them goes missing. The sim publishes every figure on the faction's sedentarization entry
+## (`books_kept` / `books_room` / `books_granaries` / `books_routes` / `books_miscount_share`); this
+## module only phrases them and never re-derives one.
+
+const KEPT_KEY := "books_kept"
+const ROOM_KEY := "books_room"
+const GRANARIES_KEY := "books_granaries"
+const ROUTES_KEY := "books_routes"
+const SHARE_KEY := "books_miscount_share"
+
+## The row's lead (also its hover key's stem) — `detail_bbcode` matches the line on it.
+const BOOKS_LINE_LEAD := "Books: "
+const BOOKS_HOVER_KEY := "Books"
+const BOOKS_LINE_FORMAT := BOOKS_LINE_LEAD + "%d kept, room for %d"
+const BOOKS_TOOLTIP_FORMAT := "Books are your granaries and the routes goods moved along this turn (%s, %s). " \
+	+ "Your people can keep track of %d; past that, %d%% of the food going through them goes missing. " \
+	+ "Learning writing makes room for more."
+const PERCENT_PER_UNIT := 100.0
+
+static func has_books(entry: Dictionary) -> bool:
+	return int(entry.get(KEPT_KEY, 0)) > 0
+
+static func is_over_room(entry: Dictionary) -> bool:
+	return int(entry.get(KEPT_KEY, 0)) > int(entry.get(ROOM_KEY, 0))
+
+static func line(entry: Dictionary) -> String:
+	return BOOKS_LINE_FORMAT % [int(entry.get(KEPT_KEY, 0)), int(entry.get(ROOM_KEY, 0))]
+
+static func _counted(count: int, singular: String, plural: String) -> String:
+	return "%d %s" % [count, singular if count == 1 else plural]
+
+static func tooltip(entry: Dictionary) -> String:
+	if not has_books(entry):
+		return ""
+	return BOOKS_TOOLTIP_FORMAT % [
+		_counted(int(entry.get(GRANARIES_KEY, 0)), "granary", "granaries"),
+		_counted(int(entry.get(ROUTES_KEY, 0)), "route", "routes"),
+		int(entry.get(ROOM_KEY, 0)),
+		roundi(float(entry.get(SHARE_KEY, 0.0)) * PERCENT_PER_UNIT)]

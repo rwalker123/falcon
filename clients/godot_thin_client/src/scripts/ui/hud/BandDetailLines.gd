@@ -325,8 +325,14 @@ var _food_flow_present: bool = false
 ## own word. Empty Callable (a harness that builds the lines alone) reads as no catalog.
 var _ladder_rungs_fn: Callable = Callable()
 
+## The player faction's sedentarization entry (`FactionReadouts.faction_sedentarization`), which carries
+## the books figures (#712). Empty Callable reads as no entry, so no Books line.
+var _faction_books_fn: Callable = Callable()
+
 func _init(band_labor: HudBandLaborState, disclosures: DisclosureController,
-        herd_label_for_id: Callable, ladder_rungs: Callable = Callable()) -> void:
+        herd_label_for_id: Callable, ladder_rungs: Callable = Callable(),
+        faction_books: Callable = Callable()) -> void:
+    _faction_books_fn = faction_books
     _ladder_rungs_fn = ladder_rungs
     _band_labor = band_labor
     _disclosures = disclosures
@@ -421,9 +427,19 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
         # it); `DisclosureController.register` stashes the rows for the popover and records the row so
         # the formatter draws the caret + clickable meta. The rows are NEVER appended here — inline
         # growth is what clipped the zone.
+        # The books (#712): the people's granaries + routes against their room, the cause behind the
+        # `Lost to miscount` row. Faction-wide, so read off the faction entry, not the band.
+        var books: Dictionary = _faction_books_fn.call() if _faction_books_fn.is_valid() else {}
+        var books_tip := HudBooksVocab.tooltip(books)
+        context.books_over_room = HudBooksVocab.is_over_room(books)
+        if HudBooksVocab.has_books(books):
+            lines.append(HudBooksVocab.line(books))
+            context.row_tooltips[HudBooksVocab.BOOKS_HOVER_KEY] = books_tip
         if _food_flow_present:
             _disclosures.register(HudDisclosureVocab.DETAIL_ROW_FOOD, HudDisclosureVocab.BREAKDOWN_KIND_FOOD, unit_data,
                 _disclosures.food_breakdown_lines(unit_data))
+            _disclosures.set_popover_tooltip(HudDisclosureVocab.BREAKDOWN_KIND_FOOD, unit_data,
+                books_tip if DetailFormat.band_food_miscounted(unit_data) >= SourceForecast.FOOD_FLOW_MIN else "")
         # The band's fodder (hay) larder, beneath its food larder — **on every one of our bands**,
         # live where the band HAS stockpiled hay or OWES its pens one, dormant where it does not.
         # An always-present row is what makes the account discoverable before a player has one; the

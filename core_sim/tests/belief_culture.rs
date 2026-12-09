@@ -1704,3 +1704,62 @@ fn the_tethers_input_points_sum_to_the_raw_score_on_the_encoded_snapshot() {
     assert!((tamed.population - control.population).abs() < GAP_TOLERANCE);
     assert!((tamed.surplus - control.surplus).abs() < GAP_TOLERANCE);
 }
+
+/// **THE BOOKS REACH THE ENCODED SNAPSHOT (#712)**: the faction's reading rides its
+/// `SedentarizationState` row (`booksKept`, `booksRoom`, `booksGranaries`, `booksRoutes`,
+/// `booksMiscountShare`) and a band's miscount rides its `PopulationCohortState.foodMiscounted`.
+#[test]
+fn the_books_and_the_miscount_reach_the_encoded_snapshot() {
+    const GRANARIES: u32 = 2;
+    const ROUTES: u32 = 4;
+    const MISCOUNT: f32 = 1.5;
+    let mut app = one_faction_world();
+    app.world.insert_resource(BeliefRegistry::default());
+    app.world.insert_resource(SedentarizationScore::default());
+    app.world.run_system_once(sedentarization_tick);
+    let config = core_sim::ManagementConfig::default();
+    let reading = core_sim::BooksReading::of(&config, GRANARIES, ROUTES, false);
+    let mut books = core_sim::FactionBooks::default();
+    books.begin_turn(
+        std::collections::BTreeMap::from([(HOME, reading)]),
+        std::collections::BTreeMap::new(),
+    );
+    app.world.insert_resource(books);
+    let band = {
+        let mut query = app
+            .world
+            .query_filtered::<Entity, (With<PopulationCohort>, With<ResidentBand>)>();
+        query.iter(&app.world).next().expect("a resident band")
+    };
+    app.world
+        .get_mut::<PopulationCohort>(band)
+        .expect("cohort")
+        .last_food_miscounted = MISCOUNT;
+
+    let bytes = publish(&mut app);
+    let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
+    let snapshot = envelope.payload_as_snapshot().expect("a snapshot payload");
+    let row = snapshot
+        .subsistence()
+        .and_then(|section| section.sedentarization())
+        .expect("the sedentarization rows are published")
+        .iter()
+        .find(|row| row.faction() == HOME.0)
+        .expect("the viewer's row");
+    assert_eq!(row.booksKept(), GRANARIES + ROUTES);
+    assert_eq!(row.booksRoom(), reading.room);
+    assert_eq!(row.booksGranaries(), GRANARIES);
+    assert_eq!(row.booksRoutes(), ROUTES);
+    assert!(
+        row.booksMiscountShare() > 0.0,
+        "kept over room must miscount"
+    );
+    assert_eq!(row.booksMiscountShare(), reading.miscount_fraction);
+    let published = snapshot
+        .population()
+        .and_then(|section| section.populations())
+        .expect("the cohort list is published")
+        .iter()
+        .any(|cohort| (cohort.foodMiscounted() - MISCOUNT).abs() < 1e-4);
+    assert!(published, "the band's miscount reaches the wire");
+}

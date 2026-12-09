@@ -2049,6 +2049,10 @@ pub struct PopulationCohortState {
     /// What the tribe leader proposes now (empty `key` = nothing). Appended last.
     #[serde(default)]
     pub tribe_proposal: TribeProposalState,
+    /// **Food lost to the miscount this turn** (#712): the last term of the larder identity. Own
+    /// bands only. Appended last.
+    #[serde(default)]
+    pub food_miscounted: f32,
 }
 
 /// **THE TRIBE LEADER'S PROPOSAL** - [`PopulationCohortState::tribe_proposal`]. See `snapshot.fbs`'s

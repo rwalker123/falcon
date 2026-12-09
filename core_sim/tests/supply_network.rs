@@ -128,6 +128,7 @@ fn spawn_band_of(app: &mut App, x: u32, y: u32, food: i64, faction: FactionId) -
                 fed_party_workers: Default::default(),
                 last_food_spoiled: 0.0,
                 last_food_into_store: 0.0,
+                last_food_miscounted: 0.0,
                 last_food_from_store: 0.0,
                 last_food_kept: 0.0,
                 last_turn_food_transfers: Default::default(),
@@ -1234,4 +1235,139 @@ fn pooling_links_are_per_band_and_the_span_is_the_networks_longest_link() {
         membership.pooling_links_of(loner).is_empty() && membership.span_tiles_of(loner) == 0,
         "a band in no network holds no links and no span"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// #712 - the books: a pooling route is on the books only when it shipped, and a people over room
+// loses a share of what it sends.
+// ---------------------------------------------------------------------------------------------
+
+/// Stand the fixture's books at `room` things kept without loss (and `room_with_writing` once the
+/// people knows writing), with the books resource present so the pass can write into it.
+fn stage_books(app: &mut App, room: u32, room_with_writing: u32) {
+    let mut cfg = (*app.world.resource::<SupplyNetworkConfigHandle>().get()).clone();
+    cfg.management.books_room = room;
+    cfg.management.books_room_with_writing = room_with_writing;
+    *app.world.resource_mut::<SupplyNetworkConfigHandle>() =
+        SupplyNetworkConfigHandle::new(std::sync::Arc::new(cfg));
+    app.world.insert_resource(core_sim::FactionBooks::default());
+}
+
+/// Two tied bands two tiles apart, the first fed and the second empty.
+fn fed_and_empty(app: &mut App) -> (Entity, Entity) {
+    let (w, h) = {
+        let reg = app.world.resource::<TileRegistry>();
+        (reg.width, reg.height)
+    };
+    let (cx, cy) = (w / 4, h / 2);
+    let fed = spawn_band(app, cx, cy, 1_000);
+    let empty = spawn_band(app, cx + 2, cy, 0);
+    seed_mutual_tie(app, fed, empty);
+    attach_allocation(app, fed);
+    attach_allocation(app, empty);
+    (fed, empty)
+}
+
+#[test]
+fn pooled_food_over_room_charges_the_sender_with_the_miscount_and_the_identity_holds() {
+    let mut app = spawn_world();
+    // Room of nothing: the one shipping route is already over room.
+    stage_books(&mut app, 0, 9);
+    let (fed, empty) = fed_and_empty(&mut app);
+    let before = food_of(&app, fed);
+
+    app.world.run_system_once(balance_supply_networks);
+
+    let reading = app
+        .world
+        .resource::<core_sim::FactionBooks>()
+        .reading(TEST_FACTION);
+    assert_eq!(reading.routes, 1, "the shipping link is on the books");
+    assert!(
+        reading.miscount_fraction > 0.0,
+        "liveness: over room loses a share"
+    );
+    let sender = app.world.get::<PopulationCohort>(fed).expect("band");
+    let miscounted = sender.last_food_miscounted;
+    assert!(miscounted > 0.0, "the sender is charged the miscount");
+    assert_eq!(
+        app.world
+            .get::<PopulationCohort>(empty)
+            .expect("band")
+            .last_food_miscounted,
+        0.0,
+        "the receiver is charged nothing"
+    );
+    let sent = ledgers_of(&app, fed).0.sent();
+    let delta = food_of(&app, fed) - before;
+    assert!(
+        (delta + sent + miscounted).abs() < 0.01,
+        "larder delta {delta} = -(sent {sent}) - miscounted {miscounted}"
+    );
+}
+
+#[test]
+fn a_link_counts_on_the_books_only_when_something_shipped() {
+    let mut app = spawn_world();
+    stage_books(&mut app, 0, 9);
+    let (w, h) = {
+        let reg = app.world.resource::<TileRegistry>();
+        (reg.width, reg.height)
+    };
+    let (cx, cy) = (w / 4, h / 2);
+    // Equal larders: linked and tied, but nothing needs to move.
+    let a = spawn_band(&mut app, cx, cy, 1_000);
+    let b = spawn_band(&mut app, cx + 2, cy, 1_000);
+    seed_mutual_tie(&mut app, a, b);
+
+    app.world.run_system_once(balance_supply_networks);
+
+    let books = app.world.resource::<core_sim::FactionBooks>();
+    assert_eq!(
+        books.reading(TEST_FACTION).routes,
+        0,
+        "an idle link is not on the books"
+    );
+    assert_eq!(books.miscount_fraction(TEST_FACTION), 0.0);
+    assert_eq!(
+        app.world
+            .get::<PopulationCohort>(a)
+            .expect("band")
+            .last_food_miscounted,
+        0.0
+    );
+}
+
+#[test]
+fn knowing_writing_lifts_the_room_from_three_to_nine() {
+    let mut app = spawn_world();
+    let shipped = app.world.resource::<SupplyNetworkConfigHandle>().get();
+    assert_eq!(shipped.management.books_room, 3);
+    assert_eq!(shipped.management.books_room_with_writing, 9);
+    // One shipping route, a room of nothing without writing: over room. With writing the same
+    // route sits inside room 9.
+    stage_books(&mut app, 0, 9);
+    let (_fed, _empty) = fed_and_empty(&mut app);
+    app.world.run_system_once(balance_supply_networks);
+    let without = app
+        .world
+        .resource::<core_sim::FactionBooks>()
+        .reading(TEST_FACTION);
+    assert_eq!(without.room, 0);
+    assert!(without.miscount_fraction > 0.0);
+
+    app.world
+        .resource_mut::<DiscoveryProgressLedger>()
+        .add_progress(
+            TEST_FACTION,
+            core_sim::WRITING_DISCOVERY_ID,
+            Scalar::from_i64(1),
+        );
+    app.world.run_system_once(balance_supply_networks);
+    let with = app
+        .world
+        .resource::<core_sim::FactionBooks>()
+        .reading(TEST_FACTION);
+    assert_eq!(with.room, 9, "writing swaps in the larger room");
+    assert_eq!(with.miscount_fraction, 0.0, "nothing is over room any more");
 }

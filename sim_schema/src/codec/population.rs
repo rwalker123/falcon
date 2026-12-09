@@ -1246,6 +1246,7 @@ fn create_populations<'a>(
                     tribeId: cohort.tribe_id,
                     tribeMemberBands: Some(tribe_member_bands),
                     tribeProposal: Some(tribe_proposal),
+                    foodMiscounted: cohort.food_miscounted,
                 },
             )
         })
@@ -1927,6 +1928,7 @@ fn decode_population(
             .map(|bands| bands.iter().collect())
             .unwrap_or_default(),
         tribe_proposal: decode_tribe_proposal(cohort.tribeProposal()),
+        food_miscounted: cohort.foodMiscounted(),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),

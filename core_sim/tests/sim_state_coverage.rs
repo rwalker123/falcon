@@ -196,7 +196,10 @@ const SIM_STATE_RESOURCES: [&str; 63] = [
 /// The second half is the load-bearing one, and it is why `HerdTelemetry`, `PowerGridState` and
 /// `SimulationMetrics` are not here despite each having a system that rebuilds it: `capture_snapshot`
 /// publishes all three within the same turn. See the comment on them in `SIM_STATE_RESOURCES`.
-const DERIVED_RESOURCES: [(&str, &str); 8] = [
+const DERIVED_RESOURCES: [(&str, &str); 9] = [
+    // Rebuilt whole each turn by `balance_supply_networks` (#712): the granaries and routes a people
+    // keeps against its management room. Published as `SedentarizationState.books*`.
+    ("FactionBooks", "supply::balance_supply_networks"),
     // Filled by `reconcile_culture_layers` (Influence) and DRAINED by `advance_culture_splits`
     // (Population) the same turn, so it is empty at the end of every turn.
     ("CultureSplitQueue", "systems::advance_culture_splits"),

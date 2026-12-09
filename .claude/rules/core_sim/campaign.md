@@ -650,8 +650,11 @@ the wire as `PopulationCohortState.foodSpoiled`, appended last:
 
 ```text
 larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled − foodLeftBehind + transferReceived − transferSent
-                − foodIntoStore + foodFromStore
+                − foodIntoStore + foodFromStore − foodMiscounted
 ```
+
+`foodMiscounted` is the food the books lose this turn (#712, "Books" below): a granary deposit's
+miscount lands on the depositing band, and a pooling shipment's on the sending band.
 
 `foodSpoiled` keeps its meaning (what rotted this turn); the larder part is now paid at expiry. A
 rotten caravan pack is **credited as income when it lands and debited as spoilage the same turn**,
@@ -1615,6 +1618,26 @@ its own policy and free equalization is a same-faction one. What holds a link op
 state belongs to the route ladder — there is deliberately no `LogisticsLink` component or resource. See "The link is a rider on a CONNECTION" above. A storage pit is deliberately NOT a node here ("A storage pit is its band's second
 larder"): with population as the balancing weight a peopleless node's fair share is zero. The
 connected-components pass does not define a settlement: a settlement is a tribe or a lone band ("Settlements: derived clusters" below).
+
+### Books — writing caps how much a people can keep track of (#712)
+
+Design: `docs/plan_civilization_steps.md` → "Writing". Engine: `core_sim/src/writing.rs` (`FactionBooks`,
+`BooksReading`, `credit_writing_practice`), the opening in `supply::open_books`, the granary deposit
+loss in `fixed_store.rs`. Config: `supply_network_config.json` → `management`: `books_room` (**3**),
+`books_room_with_writing` (**9**, a value not a bonus), `miscount_share` (**0.25**), `books_from_rung`
+(**`food_stores:granary`**, a ladder rung id checked at boot by `validate_against_ladder`).
+
+- **On the books**: each fixed store of the faction whose held rung is at or above `books_from_rung`
+  (a pit is not), plus each pooling link that shipped a nonzero amount of any commodity this turn.
+  A work party's haul is not on the books. `FactionBooks` is rebuilt each turn (derived, unsaved).
+- **Miscount**: `kept = granaries + routes`; `miscount_fraction = miscount_share × max(0, kept − room) / kept`,
+  room 3, or 9 once the people knows `writing`. Food only: the sender loses the fraction on a pooled
+  shipment, a granary deposit stores the rest (`last_food_miscounted`). Pit deposits never lose.
+- **The lesson**: `writing` (standalone, branch `records`, area `lore`, discovery id 2027) is practised
+  once per people per turn by traffic through the books, faster while over room. The Telling's
+  `written` medium gates on it (`telling.md`).
+- **Wire**: `PopulationCohortState.foodMiscounted` (own bands only); `SedentarizationState.booksKept`,
+  `booksRoom`, `booksGranaries`, `booksRoutes`, `booksMiscountShare`.
 
 ### Sedentarization
 The emergent per-faction "pressure to root in place" — the first slice of the pastoral→

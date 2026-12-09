@@ -1842,6 +1842,12 @@ pub struct PopulationCohort {
     /// - into_store + from_store`. Reset each turn by `fixed_store::draw_from_stores`; on the wire as
     /// `PopulationCohortState.foodIntoStore`.
     pub last_food_into_store: f32,
+    /// **The food the BOOKS lost this turn** (#712): the share of a pooling shipment this band
+    /// sent that went missing (charged to the sender) plus the share of a deposit into a granary
+    /// on the books that never arrived. Food only, and a term of its own in the larder identity:
+    /// `larder_delta == ... - into_store + from_store - miscounted`. Reset each turn by
+    /// `supply::balance_supply_networks`; on the wire as `PopulationCohortState.foodMiscounted`.
+    pub last_food_miscounted: f32,
     /// **The food this band's larder drew from its own storage pits this turn** (#709) - the pit
     /// lots the meal eats, chosen by least shelf life left across the larder and the owned pits
     /// in reach, drawn before the meal (`fixed_store::draw_from_stores`). Non-zero even when the

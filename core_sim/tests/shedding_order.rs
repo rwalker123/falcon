@@ -105,6 +105,7 @@ fn spawn_committed_band(
                 fed_party_workers: Default::default(),
                 last_food_spoiled: 0.0,
                 last_food_into_store: 0.0,
+                last_food_miscounted: 0.0,
                 last_food_from_store: 0.0,
                 last_food_kept: 0.0,
                 last_turn_food_transfers: Default::default(),
