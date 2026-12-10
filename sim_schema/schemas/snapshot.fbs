@@ -1745,6 +1745,9 @@ table PopulationCohortState {
   // warriors, plus workers the militia call asked for that no weapon could arm).
   armedCount:float = 0;
   armedShort:float = 0;
+  // Of `armedShort`, the workers the militia call asked for that no weapon could arm (the bare
+  // warriors are the rest). Appended last.
+  militiaShort:float = 0;
 }
 
 
@@ -7100,6 +7103,9 @@ table BattleGroupState {
   order:string;
   pursue:bool = false;
   contingents:[BattleContingentState];
+  // The loss share of `startCount` at which this group breaks: the stances' break points weighted by
+  // headcount, the figure the engine itself breaks on. Appended last.
+  breakPoint:float = 0;
 }
 
 // ONE BATTLE AT ONE OF THE VIEWER'S CAMPS. The frame is VIEWER-SCOPED: battles at the viewer's own

@@ -290,7 +290,7 @@ fn note_strikes(battle: &Battle, tally: &Tally, report: &mut RoundReport) {
 }
 
 /// The loss share at which a group breaks: its stances' break points, weighted by who stands in each.
-fn break_point(group: &BattleGroup, config: &BattleConfig) -> f32 {
+pub(crate) fn break_point(group: &BattleGroup, config: &BattleConfig) -> f32 {
     let standing = group.standing();
     if standing <= 0.0 {
         return config.break_point_defence;

@@ -3763,6 +3763,9 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         armed_short: warrior_card
             .as_ref()
             .map_or(0.0, |(_, card)| card.armed_short),
+        militia_short: warrior_card
+            .as_ref()
+            .map_or(0.0, |(_, card)| card.militia_short),
         culture_traits,
         culture_ancestor_pull,
         culture_drift_source_band: culture_drift.map_or(0, |pull| pull.source),

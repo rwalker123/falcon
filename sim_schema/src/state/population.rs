@@ -2072,6 +2072,10 @@ pub struct PopulationCohortState {
     /// no weapon could arm. Appended last.
     #[serde(default)]
     pub armed_short: f32,
+    /// Of [`Self::armed_short`], the workers the militia call asked for that no weapon could arm.
+    /// Appended last.
+    #[serde(default)]
+    pub militia_short: f32,
 }
 
 /// **THE TRIBE LEADER'S PROPOSAL** - [`PopulationCohortState::tribe_proposal`]. See `snapshot.fbs`'s

@@ -4377,7 +4377,12 @@ pub fn capture_snapshot(
                     .filter(|(_, cohort, ..)| cohort.faction == viewer)
                     .filter_map(|(_, _, _, _, _, band_id, _, _, _, _)| band_id.copied())
                     .collect();
-                crate::snapshot::battles::battle_states(battles, Some(&*herd_registry), &own_bands)
+                crate::snapshot::battles::battle_states(
+                    battles,
+                    Some(&*herd_registry),
+                    &own_bands,
+                    &combat_config.battle,
+                )
             })
             .unwrap_or_default();
         // **THE VIEWER'S PEOPLE'S TRADE HISTORY**, oldest first — another people's trades are theirs to

@@ -732,6 +732,7 @@ fn seed_snapshot() -> WorldSnapshot {
         cohort.militia_toe = rows();
         cohort.armed_count = 3.0;
         cohort.armed_short = 2.0;
+        cohort.militia_short = 1.0;
         cohort.tribe_proposal = TribeProposalState {
             tile_x: 5,
             tile_y: 6,

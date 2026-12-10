@@ -105,12 +105,13 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   non-empty (`camp_held` / `camp_taken` / `spared`; empty while fought).
 - `BattleState { id, camp, attacker, species, startedTurn, roundsFought, outcome, groups }`; `BattleGroupState { kind
   (army/militia/pack), startCount, standing, killed, wounded, broken, order (hold/regroup/retreat), pursue,
-  contingents }`; each contingent `{ weapon, tier, stance, standing, attack, defense }` (empty `weapon` = bare hands).
+  contingents, breakPoint }` (`breakPoint` is the loss share of `startCount` at which the group breaks, read from
+  `battle::round::break_point`, the function the engine breaks on); each contingent `{ weapon, tier, stance, standing, attack, defense }` (empty `weapon` = bare hands).
 - `PopulationCohortState` gains `armyDefenceShare`, `militiaCall` (none/half/all), `pursueBroken`, `armyToe` /
-  `militiaToe` (`BattleToeRow { stance, item, count, attack, defense }`), `armedCount`, `armedShort`. They are read off
+  `militiaToe` (`BattleToeRow { stance, item, count, attack, defense }`), `armedCount`, `armedShort`, `militiaShort`. They are read off
   `camp_preview`, the same `camp_muster` a battle opens with, so the card cannot drift from what would be fielded.
   `armedCount` is armed army plus armed militia; `armedShort` is bare warriors plus workers the call asked for that no
-  weapon could arm. Own resident bands only (not on the redaction allow-list).
+  weapon could arm; `militiaShort` is the second part alone. Own resident bands only (not on the redaction allow-list).
 - `SubsistenceSection.defaultWarriorKitId` is gone: the Warrior row has no kit.
 
 ## The Warrior card's settings

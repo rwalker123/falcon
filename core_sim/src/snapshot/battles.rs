@@ -8,10 +8,12 @@ use std::collections::BTreeSet;
 use sim_runtime::{BattleContingentState, BattleGroupState, BattleState, BattleToeRowState};
 
 use crate::battle::muster::Muster;
+use crate::battle::round::break_point;
 use crate::battle::{
     Battle, BattleGroup, BattleOutcome, Battles, GroupKind, GroupOrder, MilitiaCall, Pursuit,
     Stance,
 };
+use crate::combat_config::BattleConfig;
 use crate::components::BandId;
 use crate::fauna::HerdRegistry;
 
@@ -63,7 +65,7 @@ pub(crate) fn militia_call_word(call: MilitiaCall) -> &'static str {
     }
 }
 
-fn group_state(group: &BattleGroup) -> BattleGroupState {
+fn group_state(group: &BattleGroup, config: &BattleConfig) -> BattleGroupState {
     BattleGroupState {
         kind: kind_word(group.kind).to_string(),
         start_count: group.start_count,
@@ -73,6 +75,7 @@ fn group_state(group: &BattleGroup) -> BattleGroupState {
         broken: group.broken,
         order: order_word(group.order).to_string(),
         pursue: group.pursuit == Pursuit::Pursue,
+        break_point: break_point(group, config),
         contingents: group
             .contingents
             .iter()
@@ -88,7 +91,11 @@ fn group_state(group: &BattleGroup) -> BattleGroupState {
     }
 }
 
-fn battle_state(battle: &Battle, herds: Option<&HerdRegistry>) -> BattleState {
+fn battle_state(
+    battle: &Battle,
+    herds: Option<&HerdRegistry>,
+    config: &BattleConfig,
+) -> BattleState {
     BattleState {
         id: battle.id.0,
         camp: battle.camp.0,
@@ -100,7 +107,11 @@ fn battle_state(battle: &Battle, herds: Option<&HerdRegistry>) -> BattleState {
         started_turn: battle.started_turn,
         rounds_fought: battle.rounds_fought,
         outcome: outcome_word(battle.outcome).to_string(),
-        groups: battle.groups.iter().map(group_state).collect(),
+        groups: battle
+            .groups
+            .iter()
+            .map(|group| group_state(group, config))
+            .collect(),
     }
 }
 
@@ -109,12 +120,13 @@ pub(crate) fn battle_states(
     battles: &Battles,
     herds: Option<&HerdRegistry>,
     own_bands: &BTreeSet<BandId>,
+    config: &BattleConfig,
 ) -> Vec<BattleState> {
     battles
         .by_id
         .values()
         .filter(|battle| own_bands.contains(&battle.camp))
-        .map(|battle| battle_state(battle, herds))
+        .map(|battle| battle_state(battle, herds, config))
         .collect()
 }
 
@@ -142,6 +154,8 @@ pub(crate) struct WarriorCard {
     pub armed_count: f32,
     /// Bare-handed warriors plus workers the call asked for that no weapon could arm.
     pub armed_short: f32,
+    /// Of [`Self::armed_short`], the workers the call asked for that no weapon could arm.
+    pub militia_short: f32,
 }
 
 impl WarriorCard {
@@ -160,6 +174,7 @@ impl WarriorCard {
             militia_toe: toe_rows(&muster.militia),
             armed_count: armed(&muster.army) + armed(&muster.militia),
             armed_short: bare_army.max(0.0) + muster.militia_short,
+            militia_short: muster.militia_short,
         }
     }
 }
@@ -208,7 +223,12 @@ mod tests {
             vec![group(GroupKind::Army, None, 4.0)],
         );
         let own: BTreeSet<BandId> = [BandId(1)].into_iter().collect();
-        let states = battle_states(&battles, None, &own);
+        let states = battle_states(
+            &battles,
+            None,
+            &own,
+            &crate::combat_config::CombatConfig::builtin().battle,
+        );
         assert_eq!(states.len(), 1, "the other people's camp is theirs to know");
         assert_eq!(states[0].camp, 1);
         assert_eq!(states[0].attacker, "herd-a");
@@ -218,7 +238,13 @@ mod tests {
         assert_eq!(states[0].groups[0].contingents[0].weapon, "club");
 
         let nobody = BTreeSet::new();
-        assert!(battle_states(&battles, None, &nobody).is_empty());
+        assert!(battle_states(
+            &battles,
+            None,
+            &nobody,
+            &crate::combat_config::CombatConfig::builtin().battle
+        )
+        .is_empty());
     }
 
     /// The card's armed and short counts come off the same muster a battle would field.

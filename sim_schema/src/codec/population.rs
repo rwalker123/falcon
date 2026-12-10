@@ -1256,6 +1256,7 @@ fn create_populations<'a>(
                     militiaToe: Some(militia_toe),
                     armedCount: cohort.armed_count,
                     armedShort: cohort.armed_short,
+                    militiaShort: cohort.militia_short,
                 },
             )
         })
@@ -1944,6 +1945,7 @@ fn decode_population(
         militia_toe: crate::codec::battles::decode_toe_rows(cohort.militiaToe()),
         armed_count: cohort.armedCount(),
         armed_short: cohort.armedShort(),
+        militia_short: cohort.militiaShort(),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),

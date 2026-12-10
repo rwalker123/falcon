@@ -44,6 +44,9 @@ pub struct BattleGroupState {
     /// Whether the group chases a broken enemy it can outpace.
     pub pursue: bool,
     pub contingents: Vec<BattleContingentState>,
+    /// The loss share of `start_count` at which the group breaks (the engine's own figure).
+    #[serde(default)]
+    pub break_point: f32,
 }
 
 /// **One battle at one of the viewer's camps.**

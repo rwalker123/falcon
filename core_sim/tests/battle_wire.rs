@@ -168,6 +168,28 @@ fn a_battle_at_the_viewers_camp_reaches_the_decoded_frame() {
         pack.killed + pack.wounded > 0.0 || army.killed + army.wounded > 0.0,
         "blows were struck"
     );
+
+    // The break point is the engine's own figure: the pack stands wholly on the attack, so its point
+    // is the attack lever; the army's is a headcount-weighted blend of the two stances' levers.
+    let battle_levers = core_sim::CombatConfig::builtin().battle.clone();
+    assert!(
+        (pack.break_point - battle_levers.break_point_attack).abs() < f32::EPSILON * 8.0,
+        "pack break point {}",
+        pack.break_point
+    );
+    let (low, high) = (
+        battle_levers
+            .break_point_attack
+            .min(battle_levers.break_point_defence),
+        battle_levers
+            .break_point_attack
+            .max(battle_levers.break_point_defence),
+    );
+    assert!(
+        army.break_point >= low && army.break_point <= high && army.break_point > 0.0,
+        "army break point {} outside {low}..={high}",
+        army.break_point
+    );
 }
 
 /// **The cohort row carries the Warrior card as a battle would muster it.**
@@ -191,6 +213,7 @@ fn the_cohort_row_carries_the_warrior_cards_numbers() {
     );
     assert!(band.armed_count > 0.0, "armed: {}", band.armed_count);
     assert_eq!(band.armed_short, 0.0, "a club for every warrior");
+    assert_eq!(band.militia_short, 0.0, "nobody was called to the militia");
 }
 
 /// **A card set by the command is what the next frame shows.**
@@ -211,4 +234,29 @@ fn a_warrior_settings_command_changes_the_card_the_frame_shows() {
     assert_eq!(band.army_defence_share, 0.25);
     assert_eq!(band.militia_call, "half");
     assert!(!band.pursue_broken);
+}
+
+/// **The militia's shortfall rides apart from the card's armed-short total.** Every club is in the
+/// army's hands, so a call for everyone leaves the called workers bare: `militiaShort` is that
+/// part, and `armedShort` is at least it.
+#[test]
+fn a_militia_call_no_weapon_can_arm_reads_as_militia_short() {
+    let (mut app, band_id) = camp_with_a_pack();
+    core_sim::battle::orders::apply_warrior_settings(
+        &mut app.world,
+        FactionId(PLAYER),
+        band_id,
+        None,
+        Some("all"),
+        None,
+    )
+    .expect("the card is set");
+    let frame = decoded_frame(&mut app);
+    let band = player_band(&frame);
+    assert!(
+        band.militia_short > 0.0,
+        "militia short: {}",
+        band.militia_short
+    );
+    assert!(band.armed_short >= band.militia_short);
 }

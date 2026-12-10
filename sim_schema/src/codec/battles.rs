@@ -88,6 +88,7 @@ fn create_groups<'a>(
                     order: Some(order),
                     pursue: group.pursue,
                     contingents: Some(contingents),
+                    breakPoint: group.break_point,
                 },
             )
         })
@@ -163,6 +164,7 @@ fn decode_group(group: fb::BattleGroupState<'_>) -> BattleGroupState {
         broken: group.broken(),
         order: text(group.order()),
         pursue: group.pursue(),
+        break_point: group.breakPoint(),
         contingents: map_rows(group.contingents(), |c| BattleContingentState {
             weapon: text(c.weapon()),
             tier: text(c.tier()),
