@@ -10,6 +10,9 @@
 //! **State holds no `Entity`.** A battle names its camp by [`BandId`] and its attacker by herd id, so
 //! the [`Battles`] resource rides a checkpoint and a save as it stands.
 
+pub mod muster;
+pub mod round;
+
 use std::collections::BTreeMap;
 
 use bevy::prelude::Resource;

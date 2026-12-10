@@ -31,6 +31,40 @@ on which side with which weapon, calls the resolver once per round, and carries 
 (`Hold` / `Regroup` / `Retreat`) - `MilitiaCall` (`None` / `Half` / `All`) - `Pursuit` - `Contingent` - `BattleGroup`
 (with a `combat::DamageLedger` per group) - `Battle` - `Battles` (`begin`, `at_camp`).
 
+## The muster (`battle/muster.rs`, pure)
+
+`muster(&MusterInput) -> Muster` splits the army by the defence share, then draws weapons:
+
+- **The army arms before the militia.** Within the army the two stances draw in the slider's ratio when a weapon is
+  scarce (a pass gives every stance pointing at one weapon its share of the stock in proportion to its remaining demand).
+- **A stance takes the best weapon on hand for it** - highest declared `defense` on defence, highest `attack` on attack -
+  among the weapons its wielder may hold (`Weapon::warrior` / `::militia`, priced by `EquipmentConfig::wield_profile`,
+  per tier before per item); ties break by item then tier, so the answer never depends on list order. A warrior with
+  no weapon fights bare-handed at the `person` row's stats; a worker with none does not muster (`militia_short`).
+- **The militia is always on defence**, `workers_in_camp x` the call (`None` 0, `Half` = `battle.militia_half_share`,
+  `All` 1), capped by what its weapons can arm. The caller leaves out workers and weapons held by a posted party.
+- `pack_group` builds the attacking pack at its species' full `combat` profile.
+
+## The round engine (`battle/round.rs`, pure)
+
+`fight_round` / `fight_turn` (`battle.rounds_per_turn` rounds, stopping at an outcome) mutate a `Battle` and report
+per-group losses, hidden losses, strikes by weapon (the wear seam) and the outcome.
+
+- One `resolve_fight` per defending group against the attackers' share of blows for it: headcount, with a group on
+  Regroup counted at `battle.regroup_blow_share` (and giving back only that share of its damage). Only a defender's
+  Regroup is honoured; an attacking group's order is read for Retreat alone.
+- While the defence holds and hidden people are in camp, `battle.stray_share` of the attackers' blows go at them (one
+  more `resolve_fight`) and the fighters get the rest. A routed defence is not fought again: the outcome is `CampTaken`
+  before any blow, and reaching the hidden is the success action's job.
+- Damage goes through each group's `DamageLedger` (whole bodies down, the rest carried), and the bodies come off the
+  blocks in proportion to the damage each took; the killed/wounded split is the resolver's.
+- A group breaks as one when its loss share reaches its stances' break points weighted by standing; a side routs when
+  no group on it still fights; both routing in one round is `Spared`; an Army `Retreat` order is `CampTaken`.
+- A group that broke this round takes a pursuit round (`battle.pursuit_blow_share`, no blows back) from each opposing
+  group set to Pursue that `movement::outpaces` it. Not on a `Spared` round.
+- Seeds: the caller's `(map_seed, tick, battle id)` seed is mixed with the round and the call, so every draw is its own
+  stream and the same battle resolves identically on a rollback replay.
+
 ## The Warrior card's settings
 
 Three fields on `LaborAllocation`, all included in its `PartialEq` (they are intent, not telemetry):
