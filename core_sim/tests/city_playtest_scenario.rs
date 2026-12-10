@@ -327,3 +327,81 @@ fn the_city_playtest_forms_a_city_in_a_few_turns_holds_it_and_feeds_it() {
     );
     assert!(!app.world.resource::<CityRegistry>().is_empty());
 }
+
+/// The verb that declares a band's drying rack.
+const RACK_VERB: &str = "rack";
+/// The labor role of a band-improvement crew row.
+const RACK_ROLE: &str = "band";
+/// The band branch the rack stands on.
+const RACK_BRANCH: &str = "camp_stores";
+/// The rack row's Max: the player's count, above the rung's two builders.
+const RACK_CREW_MAX: u32 = 2;
+/// The rung a declared rack climbs to, as the wire names it.
+const RACK_RUNG: &str = "camp_stores:drying_rack";
+
+/// **A build the player queues gets its builders.** The file keeps every hand busy with standing
+/// wood and stone orders; those orders are Low priority so a queued build (Normal) is crewed ahead
+/// of them. At Normal they took every spare hand and no ward's drying rack ever got a builder.
+#[test]
+fn a_drying_rack_queued_in_every_band_is_crewed_on_the_next_turn() {
+    let mut app = load();
+    let mut query = app.world.query::<(&BandId, &PopulationCohort)>();
+    let bands: Vec<(BandId, core_sim::FactionId)> = query
+        .iter(&app.world)
+        .map(|(id, cohort)| (*id, cohort.faction))
+        .collect();
+    assert_eq!(bands.len(), BAND_COUNT);
+    for (band, faction) in &bands {
+        // The player's order: a crew row on the rack's branch, then the build on it.
+        let crew = core_sim::labor_commands::AssignLaborOrder {
+            role: RACK_ROLE.to_string(),
+            workers: RACK_CREW_MAX,
+            target_x: None,
+            target_y: None,
+            fauna_id: None,
+            species: Some(RACK_BRANCH.to_string()),
+            floor: None,
+            kit_id: None,
+            take_species: Vec::new(),
+            move_with_herd: false,
+        };
+        core_sim::labor_commands::apply_assign_labor(&mut app.world, *faction, Some(band.0), crew)
+            .unwrap_or_else(|refusal| {
+                panic!("band {}: the rack row is refused: {refusal}", band.0)
+            });
+        let request = core_sim::command_seam::BuildRungRequest {
+            band_id: Some(band.0),
+            verb: RACK_VERB.to_string(),
+            target_x: None,
+            target_y: None,
+            herd_id: None,
+            material: None,
+            branch: None,
+        };
+        core_sim::command_seam::apply_build_rung(&mut app.world, *faction, &request)
+            .unwrap_or_else(|refusal| panic!("band {}: the rack is refused: {refusal:?}", band.0));
+    }
+    run_turn(&mut app);
+    let frame = published(&mut app);
+    let mut faults = Vec::new();
+    for band in &frame.populations {
+        match band
+            .band_improvements
+            .iter()
+            .find(|row| row.build_destination_rung == RACK_RUNG)
+        {
+            None => faults.push(format!("{}: no rack build on the frame", band.name)),
+            Some(row) if row.builders_cap == 0 || row.builders_staffed < row.builders_cap => faults
+                .push(format!(
+                    "{}: rack builders {} of {}",
+                    band.name, row.builders_staffed, row.builders_cap
+                )),
+            Some(_) => {}
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "queued racks short of builders:\n{}",
+        faults.join("\n")
+    );
+}
