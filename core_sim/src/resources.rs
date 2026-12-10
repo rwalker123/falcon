@@ -1679,11 +1679,18 @@ pub enum CommandEventKind {
     /// importance one. It is deliberately **not** the wounded-only twin of [`Self::HuntDanger`]: that
     /// line stays gated on a death, and this carries `hunters_wounded` on every hunt instead.
     HuntReport,
-    /// A **carnivore raided a band's camp** (Predators Phase 1b, `docs/plan_predators.md`). A
-    /// carnivore with `aggression > 0` within `predators.raid_radius` of a band turns on it, and the
-    /// band is defended by its **Warriors** — the Warrior role's **first live consumer**. Fires each
-    /// casualty-causing raid turn (edge-gating a repeated raid to one line is deferred to Phase 3).
-    PredatorRaid,
+    /// **A pack reached a camp and a battle began** (`docs/plan_battles.md`). Detail carries the
+    /// opening headcounts of the army, the militia and the pack.
+    BattleStarted,
+    /// **One turn's rounds at a camp** - what the fight cost both sides, and the food a casualty-causing
+    /// first turn forfeited (` forfeit=<f>`). Notable.
+    BattleRound,
+    /// **A group broke** - the warriors, the militia or the pack.
+    BattleGroupBroke,
+    /// **A battle settled** - the camp held, fell, or was spared. Alert-worthy.
+    BattleEnded,
+    /// **Part of the militia the call raised found no weapon** and did not muster. Notable.
+    MilitiaShort,
     CancelOrder,
     SiteDiscovered,
     /// **Two bands met after having no live tie** - a gathering (`docs/plan_civilization_steps.md`
@@ -1874,7 +1881,11 @@ impl CommandEventKind {
             CommandEventKind::BenchMaterialShort => "bench_material_short",
             CommandEventKind::HuntDanger => "hunt_danger",
             CommandEventKind::HuntReport => "hunt_report",
-            CommandEventKind::PredatorRaid => "predator_raid",
+            CommandEventKind::BattleStarted => "battle_started",
+            CommandEventKind::BattleRound => "battle_round",
+            CommandEventKind::BattleGroupBroke => "battle_group_broke",
+            CommandEventKind::BattleEnded => "battle_ended",
+            CommandEventKind::MilitiaShort => "militia_short",
             CommandEventKind::CancelOrder => "cancel_order",
             CommandEventKind::SiteDiscovered => "site_discovered",
             CommandEventKind::GatheringHeld => "gathering_held",

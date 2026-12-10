@@ -1695,6 +1695,7 @@ mod tests {
             army_defence_share: Default::default(),
             militia_call: Default::default(),
             pursue: Default::default(),
+            militia_in_battle: 0,
         };
         let (mut cohort, allocation) = food_test_cohort(
             Scalar::from_f32(0.0),
@@ -1858,6 +1859,7 @@ mod tests {
             army_defence_share: Default::default(),
             militia_call: Default::default(),
             pursue: Default::default(),
+            militia_in_battle: 0,
         };
         let (cohort, allocation) = food_test_cohort(
             Scalar::from_f32(0.0),
@@ -1955,6 +1957,7 @@ mod tests {
             army_defence_share: Default::default(),
             militia_call: Default::default(),
             pursue: Default::default(),
+            militia_in_battle: 0,
         };
         let (cohort, allocation) = food_test_cohort(
             Scalar::from_f32(0.0),

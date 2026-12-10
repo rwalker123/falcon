@@ -1139,8 +1139,8 @@ fn a_never_made_item_is_distinguishable_from_one_worn_dry() {
 #[test]
 fn the_life_wording_is_in_the_items_own_use_quanta_and_the_noun_comes_from_its_quantum() {
     let (mut app, band) = world();
-    // `clubs` are the `warrior` kit's, which the profile's default outfit does not include, so the
-    // fixture declares the gear it needs rather than inheriting whatever the opening happens to buy.
+    // `clubs` are the army's weapon (`army_weapon`), which the spawn stocks, but the fixture declares
+    // the gear it needs rather than inheriting whatever the opening happens to buy.
     restock_the_fixture_band(&mut app, band);
     // Charge one use of each, so no row is `Untouched` and every one has to state a count.
     {

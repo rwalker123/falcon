@@ -3006,3 +3006,15 @@ on new tuning.
 See Also: `combat.md` (the resolver and the `person` roster row the attack tier composes onto),
 `yield-forecast.md` (the forecast-equals-actual invariant both seed arms preserve),
 `docs/plan_early_game_labor.md`, `docs/plan_hunt_through_combat.md` §4.8.
+
+
+## The Warrior row has no kit (battles)
+
+The `warrior` kit, `default_kits.warrior` and `EquipmentConfig::warrior_profile` are gone; `assign_labor` refuses a
+kit on `warrior`. `KitJob::Warrior` survives as a **wielder** (`ItemDefinition::wield`, `KitJob::WIELDERS`), and the
+Warrior and militia jobs both read `default_kits.militia` (`none`). The army is armed from the shelf by each weapon's
+`wield` block (`battles.md`). `army_weapon` (top-level key in `equipment.json`, `clubs`, validated to name an item
+whose `wield` lists `warrior`) is the item the Warrior row's `kitToe` line asks for, so auto-craft keeps making it
+for the camp; clubs wear per blow struck. Anywhere this file above describes the warrior kit, the Warrior row's clubs
+claim or `advance_predator_raids`' warrior line, read it as this section. `warriorAttack` on the wire is the best
+warrior `attack` among the weapons in camp (the `person` attack when none).

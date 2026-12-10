@@ -6852,6 +6852,12 @@ pub struct LaborAllocation {
     pub militia_call: crate::battle::MilitiaCall,
     /// **The Warrior card's pursue switch** ([`crate::battle::Pursuit`]); opens at `Pursue`.
     pub pursue: crate::battle::Pursuit,
+    /// **The militia a carried-over battle has pulled out of this turn's labor pool** — the workers
+    /// [`crate::battle::muster_carried_battles`] stamped before labor ran, so
+    /// `advance_labor_allocation` staffs from the pool less these hands (the battle outranks the
+    /// hunt). Per-turn, never saved, outside the equality: `resolve_battles` clears it every turn.
+    #[serde(skip)]
+    pub militia_in_battle: u32,
     /// **THE BUILDERS STAFFING PUT ON EACH DECLARED BUILD THIS TURN**, keyed by source — a road has
     /// no labor row to carry a crew, which is why this is not a field of [`LaborAssignment`].
     /// Restated whole by every staffing run ([`Self::apply_build_crews`]); **excluded from equality**

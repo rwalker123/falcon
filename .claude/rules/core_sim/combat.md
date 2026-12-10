@@ -488,61 +488,42 @@ one-turn prey-position lag, and config.
 
 ### Predator raids (Phase 1b) — the raid trigger + the Warrior goes live
 
-**A carnivore with `aggression > 0` within `predators.raid_radius` of a resident band raids its camp**,
-and the band is defended by its **Warriors** — the long-inert Warrior role's **first live consumer**.
-Design: `docs/plan_predators.md` § "Phase 1b". `SpeciesDef.aggression` (set on the wolf row since
-Phase 0, inert until now) is the trigger; `diet` gates it to carnivores.
+**A carnivore with `aggression > 0` within `predators.raid_radius` of a resident band attacks its camp, and
+the camp answers with a battle** (`battles.md`). The raid's single-representative fight, its fixed exposed
+populace (`predators.raid_exposure`, deleted) and the Warrior row's kit are gone: `battle::resolve_battles`
+(`battle/system.rs`) replaces `advance_predator_raids` at its slot in the Population stage (after
+`announce_bench_material_short`, before `advance_population_migration`), and `battle::muster_carried_battles`
+runs before `advance_labor_allocation`. `SpeciesDef.aggression` and `diet` remain the gate: carnivore,
+`aggression > 0`, within `raid_radius` (odd-r `hex_distance_wrapped`), no new draw.
 
-- **`advance_predator_raids`** (`systems/labor.rs`, sibling of the Phase-0 hunt-danger adapter) runs in
-  the **Population stage right after `advance_labor_allocation`** (so warrior counts and band positions
-  are current) and **before `advance_population_migration`**. For each `ResidentBand` × each carnivore
-  herd, if the pack's **raid attack `= combat.attack × aggression > 0`** (aggression 0 ⇒ no raid) and it
-  is within `predators.raid_radius` (odd-r `hex_distance_wrapped`) of the band, it builds a
-  `FightPayload`, resolves it through the neutral `combat::resolve_fight`, and applies **only the
-  band/defender side's** casualties — **working-age only this phase** (`cohort.apply_combat_casualties`,
-  one mutation per band; multiple raiders are additive/order-independent). `wounded` is surfaced in the
-  feed but mechanically inert (recovery is a later slice, exactly as in Phase 0).
-- **The band side is TWO contingents, and that is load-bearing** — the placeholder resolver clamps a
-  side's losses to *its own* headcount, so a `count 0` side takes ZERO losses. A warriors-only band side
-  would therefore give a **0-warrior band zero casualties** — the exact inverse of "an under-guarded
-  band costs it people". So the fight is: **Aggressor** = one representative of the pack
-  (`count 1.0`, profile `combat` with `attack = attack × aggression`) — a Phase-1b simplification that
-  keeps `power_enemy` modest so a handful of warriors can meaningfully cut the loss ratio (the whole pack
-  engaged would make every raid a massacre); **Defender** = the band's **Warriors** (`count =
-  workers_on(Warrior)` clamped to working-age, profile = **`EquipmentConfig::warrior_profile`** — the
-  armed defenders that add power and shift the split toward wounded) **plus the exposed populace**
-  (`count = min(predators.raid_exposure, working_age − warriors)`, profile `{ attack 0, person.defense,
-  person.range }` — the unarmed folk that can die and dilute the blow but add no offense). The seed is
-  rollback-stable and distinct per (predator, band) pair (both the herd id and the band entity hashed).
-- **THE WARRIORS ARE KITTED, so their `attack` is not the `person` row's `1`.** The Warrior labor row
-  carries a kit like every other role (`equipment.md` → "The two band-wide roles have a kit axis
-  now"), and `warrior_profile` swaps the whole attack tier off it — the shipped `warrior` kit's
-  `clubs` put a start-kitted band's defenders at **6**, and a band whose clubs are spent drops back to
-  the bare `1`. **Tuning `raid_exposure` or a species' `aggression` against `person.attack` therefore
-  computes the defender's offense six times too low.** Only the warrior contingent is armed: the
-  exposed populace stays at `attack 0` whatever the band carries, which is the whole reason it is a
-  separate contingent. The clubs wear one use per fight resolved, charged after the raids so this
-  turn is defended at the tier it was priced with.
-- **A watched ring keeps packs out of raid range** (#875): wild carnivores keep off the ground a
-  band's scouts watch (`reach_tiles + scouting_reach`; `fauna.md` → "A band's watched ring pushes a
-  wild carnivore off"), and the ring's radius exceeds `raid_radius`, so a pack held outside it never
-  triggers a raid. There is no raid-side special case; a band with scouts on duty takes no raid from a
-  pack that began four tiles away, and the no-scout control does
+- **The pack is its herd's biomass over the species' `body_mass`**, each at the species' full `combat` profile
+  (no aggression multiplier), and **its dead come off the herd's biomass** (`killed x body_mass`) - what closed
+  #851. A wolf pack is therefore far deadlier than the raid's one representative; the opening values are
+  playtest questions.
+- **The camp side** is the Warriors (`workers_on(Warrior)`, clamped to working-age), the militia the Warrior card
+  calls, and the hidden remainder (workers in camp who are neither). A worker in a posted work party is not in
+  camp, and neither are the weapons its row's kit carries (`battle::camp_weapons`). The Warrior row has no kit:
+  fighters are armed from the shelf by each weapon's `wield` block (`equipment.md`).
+- **The success action** is a species field, `battle_success`; the wolf's `sniff_and_leave` means a pack that wins
+  does not pursue (`battle::pack_pursuit` is the one reader) and the people hidden in the camp take no losses from
+  it: an undefended camp is taken and nobody dies. Hiding from wolves is safe.
+- **A battle runs `battle.rounds_per_turn` rounds a turn and carries over** while unsettled; there is at most one
+  battle per camp. A battle that ended is dropped at the start of the next turn.
+- **A watched ring keeps packs out of raid range** (#875): wild carnivores keep off the ground a band's scouts
+  watch (`reach_tiles + scouting_reach`; `fauna.md` -> "A band's watched ring pushes a wild carnivore off"), and
+  the ring's radius exceeds `raid_radius`, so a pack held outside it never opens a battle
   (`tests/watched_ground.rs::a_band_with_scouts_on_duty_is_not_raided_and_one_without_is`).
-- **Config** — two `#[serde(default)]` levers on `PredatorConfig` (`fauna_config.json` `predators`
-  block), both playtest dials: **`raid_radius`** (`2` — how close the pack must be to raid; its own
-  lever, deliberately tighter than the `prey_sense_radius` disk) and **`raid_exposure`** (`4.0` — how
-  many working-age folk stand exposed beyond the warriors, bounding a raid to a skirmish).
-  `FaunaConfig::validate` rejects `raid_radius < 1` and a non-finite/`<= 0` `raid_exposure`.
-- **Feed** — `CommandEventKind::PredatorRaid` (`"predator_raid"`, server label "Predator raid") fires
-  each casualty-causing raid turn: label names the **species** (`"A {species} raid cost {N} lives"`),
-  detail carries the fractional `killed`/`wounded` + `warriors` + `species`. Edge-gating a repeated raid
-  to one line is deferred to Phase 3.
-- **The Warrior labor branch stays a no-op in the labor pass** (warriors do no per-worker yield) but is
-  **no longer inert overall** — the warrior head-count is consumed here as the band's defending
-  contingent. Tests: `core_sim/tests/predator_raid.rs` (unguarded band bleeds + narrates; warriors cut
-  losses; no raid from a herbivore or an out-of-range carnivore; aggression scales lethality;
-  determinism) + the two `fauna_config` rejection tests.
+- **Config** - `predators.raid_radius` (`2`, a playtest dial; validated `>= 1`) stays a fauna behaviour lever.
+  `predators.raid_exposure` is deleted.
+- **Feed** - `CommandEventKind::{BattleStarted, BattleRound, BattleGroupBroke, BattleEnded, MilitiaShort}`
+  (`battle_started`, `battle_round`, `battle_group_broke`, `battle_ended`, `militia_short`), all with a `band=`
+  token. `BattleEnded` is the Alert-worthy one; `BattleRound` and `MilitiaShort` are Notable. `BattleRound`'s detail
+  is `killed= wounded= hidden_killed= pack_killed= forfeit= species=` (`killed` is the people lost, hidden
+  included).
+- **Weapons wear per blow struck** (`strikes_landed`, `WearQuantum::Strike`), charged after the rounds on each
+  struck item through `BandEquipment::wear_item`.
+- Tests: `core_sim/tests/battle_camp.rs`, the muster and round unit tests, and the two `fauna_config` rejection
+  tests.
 
 #### Phase 3 — raids forfeit food + the raid legibility pair on the wire
 
@@ -550,16 +531,15 @@ Phase 0, inert until now) is the trigger; `diet` gates it to carnivores.
 people were defending or fleeing, not gathering, so a raid that costs lives (`total_killed > 0`) also
 costs a fraction of **that turn's food income** — a real larder debit, capped at what the larder holds.
 
-- **In `advance_predator_raids`** the band query is now `&mut LaborAllocation`. Each band's
+- **In `battle::resolve_battles`** each band's
   `allocation.last_raid_forfeit` is **reset to `0.0` at the top of its iteration** (this system is its
-  only writer, so a non-raided band reads `0`). After the raid loop, if casualties occurred:
+  only writer, so a band not attacked reads `0`). On a battle's **first turn** only (labor already ran that turn; later turns ran labor without the militia), if people were killed:
   `income = Σ alloc.last_yields[i].actual` (this turn's income — `advance_labor_allocation` ran earlier
   in the Population stage and already credited it), `forfeit = predators.raid_yield_forfeit_fraction ×
   income`, debited via `cohort.stores.take(FOOD, forfeit)` (whose **return** — the actually-taken
   amount — is recorded in `last_raid_forfeit`, so a thin larder forfeits only what it held and an idle
-  band with `income == 0` forfeits nothing). The forfeit is folded into the `PredatorRaid` feed line's
-  detail (` forfeit=<f>`); the feed lines are **deferred** so the band-level forfeit can be appended
-  before they are pushed.
+  band with `income == 0` forfeits nothing). The forfeit rides the `BattleRound` feed line's
+  detail (` forfeit=<f>`).
 - **`predators.raid_yield_forfeit_fraction`** (`fauna_config.json` `predators` block, default **0.25**,
   a playtest dial) — `#[serde(default)]` on `PredatorConfig`; `FaunaConfig::validate` rejects
   not-finite or outside `[0, 1]` (`validate_rejects_an_out_of_range_raid_yield_forfeit_fraction`).
@@ -577,11 +557,11 @@ costs a fraction of **that turn's food income** — a real larder debit, capped 
 - **The ledger identity gains a term** (see `campaign.md`): the forfeit is a real larder debit in
   neither `foodIncome` nor `foodConsumption`, so
   `larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled` (+ the transfer pair),
-  pinned through a real raid turn by
+  pinned through a real battle turn by
   `integration_tests/tests/raid_food_ledger.rs`. **`raidForfeit` is a PAST-turn stochastic debit, NOT a
   recurring cost** — it is deliberately **absent** from the `turnsOfFood` forward-runway drain
   (`larder_runway_turns`), which drains only by `consumption`.
-- Tests: `core_sim/tests/predator_raid.rs` gains the working-band-forfeits / idle-band-forfeits-nothing /
+- Tests: `core_sim/tests/battle_camp.rs` carries the working-band-forfeits / idle-band-forfeits-nothing /
   forfeit-capped-at-larder cases; the config rejection rides `fauna_config.rs`'s unit tests.
 - **Client half — LANDED (this PR).** The native reader (`native/src/dict/population.rs`) decodes
   `raidRadius`/`raidForfeit` into the cohort dict; the client's extensible `KIND_STYLE` (then on `CommandFeedController`, now `HudEventVocab`)

@@ -1708,49 +1708,28 @@ fn a_crew_short_of_sleds_carries_between_the_bare_and_the_geared() {
     );
 }
 
-/// **THE WARRIOR KIT ARMS THE CAMP, through the SAME `attack` stat and the same seam a spear does.**
-///
-/// A weapon is a weapon whichever role carries it — what keeps a club out of a hunt and a spear out
-/// of a raid is the kit's `jobs` list, not a second stat. The unequipped side is `creatures.json`'s
-/// `person.combat.attack`, exactly as it is for spears, so a band whose clubs are gone defends with
-/// its hands.
+/// **THE ARMY IS ARMED BY A WEAPON'S `wield` BLOCK, not by a kit.** The Warrior row carries no kit
+/// (the `warrior` kit is gone); a battle arms each fighter from the shelf, and what a club is worth in
+/// a warrior's hands is the item's own declaration, above the bare hand's `person` attack.
 #[test]
-fn the_warrior_kit_swaps_the_defenders_attack_tier() {
+fn clubs_arm_the_army_through_their_wield_block() {
     let equipment = equipment();
     let bare = CreaturesConfig::builtin().person();
-    let fresh = outfitted();
-    let warrior = equipment
-        .kit("warrior")
-        .expect("the shipped roster carries the warrior kit");
-
-    let armed = equipment.warrior_profile(bare, &warrior, &fresh);
-    let spent = equipment.warrior_profile(
-        bare,
-        &warrior,
-        &worn(&[(
-            CLUBS,
-            equipment
-                .item(CLUBS)
-                .unwrap()
-                .default_tier()
-                .starting_durability,
-        )]),
-    );
-
     assert!(
-        armed.attack > bare.attack,
+        equipment.kit("warrior").is_none(),
+        "the Warrior row has no kit"
+    );
+    let tier = equipment.item(CLUBS).unwrap().default_tier().id.clone();
+    let wielded = equipment
+        .wield_profile(CLUBS, &tier, core_sim::KitJob::Warrior)
+        .expect("clubs declare a warrior wield");
+    assert!(
+        wielded.attack > bare.attack,
         "clubs must beat the bare hand's {} (got {})",
         bare.attack,
-        armed.attack
+        wielded.attack
     );
-    assert_eq!(
-        spent.attack, bare.attack,
-        "and a dry warrior kit steps exactly onto the person roster's own attack, not an \
-         interpolated value"
-    );
-    // The rest of the profile is untouched — a weapon is a weapon, and armour is not this item.
-    assert_eq!(armed.defense, bare.defense);
-    assert_eq!(armed.durability, bare.durability);
+    assert_eq!(equipment.army_weapon.as_deref(), Some(CLUBS));
 }
 
 /// **EVERY KIT CARRIES A QUANTUM THAT IS NOT A TURN**, and a JOB's gear is never charged on another

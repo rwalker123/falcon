@@ -601,19 +601,18 @@ pub use systems::spawn_initial_world;
 pub use systems::{
     advance_band_independence, advance_band_movement, advance_crafting, advance_culture_pressure,
     advance_culture_splits, advance_expeditions, advance_labor_allocation, advance_party_defection,
-    advance_population_migration, advance_predator_raids, advance_tick,
-    announce_bench_material_short, band_label, bench_material_rate, bench_plan, bench_tiers,
-    bill_and_stock_roads, break_off_breeding_excess, bring_the_dropped_party_home,
-    culture_strength, deliver_bench_output, denial_forecast, expedition_returned_event,
-    fold_party_into_band, follow_hunted_herds, grow_faction_roster, hunt_per_worker_provisions,
-    hunt_report_event, hunt_take, joining_pressure, output_multiplier, party_owes_a_report,
-    prospective_keep_hands, publish_turn_transfers, settle_bands_roadwork, settle_scarce_tools,
-    shed_breeding_excess, simulate_population, simulate_power, source_has_a_meter_at_risk,
-    split_band_from_parent, split_band_from_parent_with, split_refusals, BenchPlan, BenchTiers,
-    BreakOffAsk, BreedingBreakOffs, CulturePressureLedger, CulturePressureReading, DenialForecast,
-    DenialOutcome, HeartLedger, HeartReading, HuntOutcome, JoiningPhase, LineDivision, PartyGear,
-    PartySightings, PoolToolPlan, PowerSimParams, RaidRoll, SplitBand, SplitRefusal, SplitRefusals,
-    ToolClaimStage, TradeDiffusionEvent, POST_RECALLED,
+    advance_population_migration, advance_tick, announce_bench_material_short, band_label,
+    bench_material_rate, bench_plan, bench_tiers, bill_and_stock_roads, break_off_breeding_excess,
+    bring_the_dropped_party_home, culture_strength, deliver_bench_output, denial_forecast,
+    expedition_returned_event, fold_party_into_band, follow_hunted_herds, grow_faction_roster,
+    hunt_per_worker_provisions, hunt_report_event, hunt_take, joining_pressure, output_multiplier,
+    party_owes_a_report, prospective_keep_hands, publish_turn_transfers, settle_bands_roadwork,
+    settle_scarce_tools, shed_breeding_excess, simulate_population, simulate_power,
+    source_has_a_meter_at_risk, split_band_from_parent, split_band_from_parent_with,
+    split_refusals, BenchPlan, BenchTiers, BreakOffAsk, BreedingBreakOffs, CulturePressureLedger,
+    CulturePressureReading, DenialForecast, DenialOutcome, HeartLedger, HeartReading, HuntOutcome,
+    JoiningPhase, LineDivision, PartyGear, PartySightings, PoolToolPlan, PowerSimParams, RaidRoll,
+    SplitBand, SplitRefusal, SplitRefusals, ToolClaimStage, TradeDiffusionEvent, POST_RECALLED,
 };
 pub use systems::{
     apply_biome_palette_clamp, apply_tag_budget_solver, bias_food_sites_toward_fresh_water,
@@ -1647,14 +1646,18 @@ pub fn build_headless_app() -> App {
                 // follows the draw directly.
                 systems::announce_bench_material_short
                     .after(auto_craft::advance_auto_craft_after_bench),
-                // Predator raids fire right after labor so warrior counts and band positions are
-                // current: a carnivore with `aggression > 0` within `predators.raid_radius` of a band
-                // raids its camp, the band defended by its Warriors (the role's first live consumer).
-                systems::advance_predator_raids.after(systems::announce_bench_material_short),
+                // A carried-over battle's militia leave the labor pool before labor staffs it.
+                battle::muster_carried_battles
+                    .after(staffing::settle_chief_sources)
+                    .before(systems::advance_labor_allocation),
+                // Battles resolve right after labor so warrior counts and band positions are
+                // current: a carnivore with `aggression > 0` within `predators.raid_radius` of a
+                // camp opens a battle, or a carried-over one is fought on (`battle::system`).
+                battle::resolve_battles.after(systems::announce_bench_material_short),
                 // Wellbeing migration runs after demographics + this turn's yield payouts so
                 // morale/discontent are current and productivity has already been applied at each
                 // yield site; it then relocates discontented people (population conserved).
-                systems::advance_population_migration.after(systems::advance_predator_raids),
+                systems::advance_population_migration.after(battle::resolve_battles),
                 // A breeding population above its ceiling sheds the excess (#690): after
                 // migration, which overwrites each band's `last_emigrated` / `last_immigrated`,
                 // and before independence, which judges the roster the break-off may grow.

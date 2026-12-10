@@ -65,6 +65,33 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - Seeds: the caller's `(map_seed, tick, battle id)` seed is mixed with the round and the call, so every draw is its own
   stream and the same battle resolves identically on a rollback replay.
 
+## The live system (`battle/system.rs`)
+
+- `resolve_battles` replaces `advance_predator_raids` at its slot (Population stage, after
+  `announce_bench_material_short`, before `advance_population_migration`). Per band in `BandId` order: reset
+  `last_raid_forfeit` and `militia_in_battle`; carry on the camp's unsettled battle, else open one against the first
+  herd (registry order) that is a carnivore with `aggression > 0` and a `body_mass`, holding at least one body, within
+  `predators.raid_radius`. The opening muster uses the Warrior card's settings, `camp_weapons` and the army/militia
+  split of `battle/muster.rs`; the pack is `herd.biomass / body_mass` bodies at the species' `combat`, with
+  `pack_pursuit(species.battle_success)` as its pursuit. A carried battle whose herd has left the registry ends
+  `CampHeld`.
+- The seed is `map_seed ^ tick ^ hash(battle id)`; the engine mixes in round and call.
+- After `fight_turn`: pack deaths come off the herd's biomass, weapons wear per struck blow, people killed (army,
+  militia and hidden) come off the cohort through `apply_combat_casualties` and credit belief where the band stands,
+  and on the battle's first turn a casualty-causing fight forfeits `raid_yield_forfeit_fraction` of the turn's income
+  (`combat.md` -> Phase 3). The ledger identity is unchanged.
+- `muster_carried_battles` runs before `advance_labor_allocation`: for a battle begun on an earlier turn it stamps the
+  militia's standing head count on `LaborAllocation::militia_in_battle` (never saved, outside the equality), and the
+  labor pass staffs from the pool less those hands, so the battle outranks the work. `resolve_battles` clears it.
+- `camp_weapons` is the weapon list every reader shares: each item some wielder may hold, per tier, less the units a
+  posted party's row kit carries (`ceil(party hands / workers_per_unit)` per item). The snapshot's `warriorAttack` is
+  the best warrior `attack` on that list, the `person` attack when it is empty.
+- The Warrior row has no kit. `EquipmentConfig::army_weapon` (`equipment.json`, `clubs`) names the one item its
+  `kitToe` line asks the shelf for (`craft_suggestions::army_weapon_line`: one unit per `workers_per_unit`
+  warriors against the live units held), which is what keeps auto-craft making clubs; what a fighter may wield stays
+  every weapon's `wield` block.
+- Feed kinds and their detail: `combat.md` -> Predator raids.
+
 ## The Warrior card's settings
 
 Three fields on `LaborAllocation`, all included in its `PartialEq` (they are intent, not telemetry):

@@ -2130,7 +2130,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     let hunt_choice = job_choice(crate::equipment_config::KitJob::Hunt);
     let forage_choice = job_choice(crate::equipment_config::KitJob::Forage);
     let scout_choice = job_choice(crate::equipment_config::KitJob::Scout);
-    let warrior_choice = job_choice(crate::equipment_config::KitJob::Warrior);
     // **One row per ITEM the config carries, not three named floats.** The list is driven by the
     // *config* rather than by the band's sparse ledger, so an item the band has never held still has
     // a row — it reads `count 0` rather than going missing.
@@ -2333,13 +2332,16 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         &scout_choice,
         &kit,
     );
-    // **The same `attack` stat and the same seam the hunter's resolves through** — a weapon is a
-    // weapon whichever role carries it, and what keeps a spear out of a raid is the kit's `jobs`
-    // list. So this is *not* `hunter_attack` read twice: the two resolve through different kits.
-    let warrior_attack = kit_levers
-        .config
-        .warrior_profile(kit_levers.person_intrinsic, &warrior_choice, &kit)
-        .attack;
+    // **What the army strikes with**: the best attack any weapon on the camp's shelf gives a warrior
+    // (`wield` block, per tier), the bare hand's `person` attack when it holds none. The Warrior row
+    // has no kit; the muster arms the army from the shelf.
+    let warrior_attack = allocation
+        .map(|alloc| crate::battle::camp_weapons(kit_levers.config, &kit, alloc))
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|weapon| weapon.warrior)
+        .map(|profile| profile.attack)
+        .fold(kit_levers.person_intrinsic.attack, f32::max);
     // **WHAT EVERY OFFERED KIT WOULD GRANT THIS BAND, at its live wear** — the picker's real
     // numbers, resolved here so the client never steps a tier down for itself.
     //

@@ -235,7 +235,7 @@ interrupt.
 
 **Combat casualties are the deliberate exception.** `PopulationCohort::apply_combat_casualties`
 (hunt danger, predator raids) takes people out of the working bracket without passing through
-`DemographicFlows`; those deaths narrate as `HuntDanger` / `PredatorRaid` rows carrying their own
+`DemographicFlows`; those deaths narrate as `HuntDanger` / `BattleRound` rows carrying their own
 `killed=` detail, so the player is told — just not as a `died` row. That means the ledger identity
 **does not hold across a raid turn** (measured: the residue is exactly the casualties). The ledger
 guard asserts no casualty event fired on its pinned seed, so a seed change that starts raiding fails

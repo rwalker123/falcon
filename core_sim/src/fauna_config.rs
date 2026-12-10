@@ -773,18 +773,12 @@ pub struct PredatorConfig {
     #[serde(default = "default_pursuit_radius")]
     pub pursuit_radius: u32,
     /// **The raid trigger reach** (Predators Phase 1b, `docs/plan_predators.md`) — how close (odd-r hex
-    /// distance) a carnivore must be to a band to raid its camp (`systems::advance_predator_raids`). Its
+    /// distance) a carnivore must be to a band to raid its camp (`battle::resolve_battles`). Its
     /// **own** lever: a raid is the pack reaching the camp, distinct from — and deliberately **tighter
     /// than** — the `prey_sense_radius` disk the pack senses game across. Validated `>= 1`. A playtest
     /// dial.
     #[serde(default = "default_raid_radius")]
     pub raid_radius: u32,
-    /// **How many of a band's working-age people are exposed to a raid** (Predators Phase 1b) — the
-    /// defender-side populace that can be killed. Bounds a raid so it is a *skirmish*, not a massacre:
-    /// only this many folk (beyond the warriors) stand in the pack's path each raid turn. Validated
-    /// finite `> 0`. A playtest dial.
-    #[serde(default = "default_raid_exposure")]
-    pub raid_exposure: f32,
     /// **The share of a band's food income a casualty-causing raid forfeits** (Predators Phase 3,
     /// `docs/plan_predators.md`) — the band's people were defending or fleeing, not gathering, so a raid
     /// that costs lives also costs a fraction of **that turn's** food income, debited from the larder
@@ -803,7 +797,6 @@ impl Default for PredatorConfig {
             prey_sense_radius: DEFAULT_PREY_SENSE_RADIUS,
             pursuit_radius: default_pursuit_radius(),
             raid_radius: default_raid_radius(),
-            raid_exposure: default_raid_exposure(),
             raid_yield_forfeit_fraction: default_raid_yield_forfeit_fraction(),
         }
     }
@@ -837,11 +830,6 @@ fn default_pursuit_radius() -> u32 {
 /// [`PredatorConfig::raid_radius`].
 fn default_raid_radius() -> u32 {
     2
-}
-/// Default number of a band's working-age folk exposed to a raid. See
-/// [`PredatorConfig::raid_exposure`].
-fn default_raid_exposure() -> f32 {
-    4.0
 }
 /// Default share of a band's food income a casualty-causing raid forfeits. See
 /// [`PredatorConfig::raid_yield_forfeit_fraction`].
@@ -3156,16 +3144,6 @@ fn validate_predators(predators: &PredatorConfig) -> Result<(), FaunaConfigError
             value: predators.raid_radius.to_string(),
         });
     }
-    if !predators.raid_exposure.is_finite() || predators.raid_exposure <= 0.0 {
-        return Err(FaunaConfigError::Invalid {
-            field: "predators.raid_exposure",
-            constraint:
-                "be finite and > 0 (a 0 exposure leaves no defender-side populace, so a raid \
-                         can kill no one and the trigger is inert)"
-                    .to_string(),
-            value: predators.raid_exposure.to_string(),
-        });
-    }
     require_in_unit_range(
         "predators.raid_yield_forfeit_fraction",
         predators.raid_yield_forfeit_fraction,
@@ -4168,13 +4146,6 @@ mod tests {
     fn validate_rejects_a_zero_pursuit_radius() {
         let err = reject(|json| json["predators"]["pursuit_radius"] = (0).into());
         assert_rejects_field(err, "predators.pursuit_radius");
-    }
-
-    /// A non-positive `raid_exposure` leaves no defender-side populace, so a raid can kill nobody.
-    #[test]
-    fn validate_rejects_a_non_positive_raid_exposure() {
-        let err = reject(|json| json["predators"]["raid_exposure"] = (0.0).into());
-        assert_rejects_field(err, "predators.raid_exposure");
     }
 
     /// The raid yield-forfeit is a FRACTION of the band's food income (Predators Phase 3): a value

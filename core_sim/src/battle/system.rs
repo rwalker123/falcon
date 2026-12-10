@@ -1,0 +1,510 @@
+//! **The live battle system** — the two systems that put the pure muster and round engine
+//! ([`super::muster`], [`super::round`]) on the turn schedule, and the success-action seam.
+//!
+//! - [`muster_carried_battles`] runs **before labor**: a battle carried over from an earlier turn has
+//!   its militia in the fight, so those hands are taken out of the labor pool for the turn
+//!   (`LaborAllocation::militia_in_battle`) and the battle outranks the hunt.
+//! - [`resolve_battles`] runs where the old raid did, **after labor**: it opens a battle where a
+//!   pack has reached a camp, fights the turn's rounds, applies the losses (people off the camp,
+//!   pack bodies off the herd's biomass), wears the weapons that struck, and writes the feed.
+//!
+//! Nothing here has a tunable number: every one is a `battle` lever in `combat_config.json`, a
+//! species field, or an equipment `wield` block.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use bevy::prelude::*;
+
+use super::muster::{muster, pack_group, Bare, MusterInput, Weapon};
+use super::round::{fight_turn, Bodies, RoundContext, RoundReport};
+use super::{Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, Pursuit};
+use crate::belief::BeliefRegistry;
+use crate::belief_config::BeliefConfigHandle;
+use crate::combat_config::CombatConfigHandle;
+use crate::components::{
+    BandEquipment, BandId, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand, Tile,
+};
+use crate::creatures_config::CreaturesConfigHandle;
+use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob, WearQuantum};
+use crate::fauna::HerdRegistry;
+use crate::fauna_config::{BattleSuccess, Diet, FaunaConfigHandle, SpeciesDef};
+use crate::movement::MovementGrid;
+use crate::resources::{
+    CommandEventEntry, CommandEventKind, CommandEventLog, SimulationConfig, SimulationTick,
+};
+use crate::scalar::scalar_from_f32;
+
+/// **Whether a pack chases a broken enemy — read off its species' success action**, through this one
+/// function so a later raider variant that does pursue changes one arm, not the call sites.
+/// `SniffAndLeave` sniffs round the camp and goes: it does not pursue.
+pub fn pack_pursuit(success: BattleSuccess) -> Pursuit {
+    match success {
+        BattleSuccess::SniffAndLeave => Pursuit::Hold,
+    }
+}
+
+/// The config handles both systems read, bundled so the systems stay inside Bevy's argument budget
+/// (the `RaidConfigs` idiom this replaces).
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct BattleConfigs<'w> {
+    pub fauna: Res<'w, FaunaConfigHandle>,
+    pub combat: Res<'w, CombatConfigHandle>,
+    pub creatures: Res<'w, CreaturesConfigHandle>,
+    pub equipment: Res<'w, EquipmentConfigHandle>,
+    pub belief: Res<'w, BeliefConfigHandle>,
+}
+
+/// **Units of each weapon in camp, per tier** — every weapon some wielder may hold, priced through
+/// [`Weapon::from_config`], less the units a posted work party carries (a party's kit leaves with
+/// it: `ceil(party hands / workers_per_unit)` of each item its row's kit uses).
+pub fn camp_weapons(
+    config: &EquipmentConfig,
+    wear: &BandEquipment,
+    allocation: &LaborAllocation,
+) -> Vec<Weapon> {
+    let mut away: BTreeMap<String, u32> = BTreeMap::new();
+    for assignment in &allocation.assignments {
+        let Some(party) = &assignment.party else {
+            continue;
+        };
+        let kit = assignment.kit_choice(config);
+        for item in kit.uses() {
+            let per_unit = config
+                .item(item)
+                .map_or(1, |def| def.workers_per_unit.max(1));
+            *away.entry(item.to_string()).or_default() += party.workers.div_ceil(per_unit);
+        }
+    }
+    let items: BTreeSet<&str> = KitJob::WIELDERS
+        .iter()
+        .flat_map(|wielder| config.weapons_for(*wielder))
+        .collect();
+    let mut weapons = Vec::new();
+    for item in items {
+        let mut gone = away.get(item).copied().unwrap_or(0);
+        let mut by_tier: BTreeMap<&str, u32> = BTreeMap::new();
+        for batch in wear.batches_of(item) {
+            *by_tier.entry(batch.tier.as_str()).or_default() += batch.count;
+        }
+        for (tier, count) in by_tier {
+            let taken = gone.min(count);
+            gone -= taken;
+            if count > taken {
+                weapons.push(Weapon::from_config(
+                    config,
+                    item,
+                    tier,
+                    (count - taken) as f32,
+                ));
+            }
+        }
+    }
+    weapons
+}
+
+/// **Before labor: the militia of a carried-over battle leave the labor pool.** A battle that began
+/// on an earlier turn is still being fought, so the militia it called are in it, not at work; the
+/// count is stamped on the allocation for `advance_labor_allocation` to net out of its pool and
+/// cleared by [`resolve_battles`] at the turn's end.
+pub fn muster_carried_battles(
+    battles: Res<Battles>,
+    tick: Res<SimulationTick>,
+    mut bands: Query<(&BandId, &mut LaborAllocation), With<ResidentBand>>,
+) {
+    for (band_id, mut allocation) in &mut bands {
+        allocation.militia_in_battle = battles
+            .at_camp(*band_id)
+            .filter(|battle| battle.started_turn < tick.0)
+            .and_then(|battle| battle.group(GroupKind::Militia))
+            .map_or(0, |militia| militia.standing().ceil() as u32);
+    }
+}
+
+/// The rollback-stable seed of one battle's turn: `(map_seed, tick, battle id)`, mixed with the
+/// round and the call inside the engine.
+fn battle_seed(map_seed: u64, tick: u64, id: BattleId) -> u64 {
+    let mut hasher = crate::hashing::FnvHasher::new();
+    std::hash::Hash::hash(&id.0, &mut hasher);
+    map_seed ^ tick ^ std::hash::Hasher::finish(&hasher)
+}
+
+/// What one battle did to one band this turn, summed over its rounds.
+#[derive(Debug, Default, Clone, Copy)]
+struct TurnTotals {
+    people_killed: f32,
+    people_wounded: f32,
+    pack_killed: f32,
+    hidden_killed: f32,
+}
+
+impl TurnTotals {
+    fn of(reports: &[RoundReport]) -> Self {
+        let mut totals = Self::default();
+        for report in reports {
+            for loss in &report.losses {
+                match loss.kind {
+                    GroupKind::Army | GroupKind::Militia => {
+                        totals.people_killed += loss.killed;
+                        totals.people_wounded += loss.wounded;
+                    }
+                    GroupKind::Pack => totals.pack_killed += loss.killed,
+                }
+            }
+            totals.people_killed += report.hidden_killed;
+            totals.people_wounded += report.hidden_wounded;
+            totals.hidden_killed += report.hidden_killed;
+        }
+        totals
+    }
+}
+
+/// What the battle system reads and writes of one band.
+type CampParts = (
+    Entity,
+    &'static BandId,
+    &'static mut PopulationCohort,
+    &'static mut LaborAllocation,
+    Option<&'static mut BandEquipment>,
+);
+
+/// The people a camp can field right now.
+struct Camp {
+    working: f32,
+    warriors: f32,
+    /// Workers away in posted work parties — not in camp.
+    posted: f32,
+}
+
+impl Camp {
+    fn of(cohort: &PopulationCohort, allocation: &LaborAllocation) -> Self {
+        let working = cohort.working.to_f32().max(0.0);
+        Self {
+            working,
+            warriors: (allocation.workers_on(&LaborTarget::Warrior) as f32).min(working),
+            posted: allocation
+                .assignments
+                .iter()
+                .filter_map(|row| row.party.as_ref())
+                .map(|party| party.workers as f32)
+                .sum(),
+        }
+    }
+
+    fn in_camp(&self) -> f32 {
+        (self.working - self.warriors - self.posted).max(0.0)
+    }
+}
+
+/// The feed line for one band, with the band id on it.
+fn line(
+    tick: u64,
+    kind: CommandEventKind,
+    faction: crate::orders::FactionId,
+    band: BandId,
+    label: String,
+    detail: String,
+) -> CommandEventEntry {
+    CommandEventEntry::new(tick, kind, faction, label, Some(detail)).with_band(band)
+}
+
+/// **Open a battle** at `camp` against the first pack that has reached it: a carnivore whose species
+/// `aggression > 0`, within `predators.raid_radius`. No new draw — the gate is the one the raid had.
+#[allow(clippy::too_many_arguments)]
+fn find_attacker<'a>(
+    herds: &'a HerdRegistry,
+    fauna: &'a crate::fauna_config::FaunaConfig,
+    camp: UVec2,
+    width: u32,
+    wrap: bool,
+) -> Option<(usize, &'a SpeciesDef)> {
+    herds.herds.iter().enumerate().find_map(|(index, herd)| {
+        let def = fauna.species_by_display(&herd.species)?;
+        let reaches = def.diet == Diet::Carnivore
+            && def.aggression > 0.0
+            && def.body_mass > 0.0
+            && herd.biomass >= def.body_mass.min(f32::MAX)
+            && crate::grid_utils::hex_distance_wrapped(herd.current_pos, camp, width, wrap)
+                <= fauna.predators.raid_radius;
+        reaches.then_some((index, def))
+    })
+}
+
+/// **Resolve every camp's battle for the turn.** Runs after labor, where the raid did.
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_battles(
+    mut herds: ResMut<HerdRegistry>,
+    mut battles: ResMut<Battles>,
+    configs: BattleConfigs,
+    sim_config: Res<SimulationConfig>,
+    tick: Res<SimulationTick>,
+    mut event_log: ResMut<CommandEventLog>,
+    tiles: Query<&Tile>,
+    mut bands: Query<CampParts, With<ResidentBand>>,
+    mut belief: ResMut<BeliefRegistry>,
+) {
+    let fauna = configs.fauna.get();
+    let combat = configs.combat.get();
+    let tuning = combat.tuning();
+    let person = configs.creatures.get().person();
+    let equipment = configs.equipment.get();
+    let belief_cfg = configs.belief.get();
+    let grid = MovementGrid {
+        width: sim_config.grid_size.x,
+        wrap: sim_config.map_topology.wrap_horizontal,
+    };
+    let map_seed = sim_config.map_seed;
+    let tick = tick.0;
+
+    // A battle that ended on an earlier turn has been published; drop it.
+    battles.by_id.retain(|_, battle| battle.outcome.is_none());
+
+    let mut order: Vec<(BandId, Entity)> = bands
+        .iter()
+        .map(|(entity, band_id, ..)| (*band_id, entity))
+        .collect();
+    order.sort();
+
+    for (band_id, entity) in order {
+        let Ok((_, _, mut cohort, mut alloc, mut band_equipment)) = bands.get_mut(entity) else {
+            continue;
+        };
+        // Both are this system's to reset: a band not attacked this turn reads zero forfeit, and the
+        // militia stamp lives for one labor pass.
+        alloc.last_raid_forfeit = 0.0;
+        alloc.militia_in_battle = 0;
+        let Ok(camp_pos) = tiles.get(cohort.current_tile).map(|t| t.position) else {
+            continue;
+        };
+        let faction = cohort.faction;
+        let camp = Camp::of(&cohort, &alloc);
+        if camp.working <= 0.0 {
+            continue;
+        }
+
+        // Carry on a battle already fought, else open one if a pack has reached the camp.
+        let carried = battles.at_camp(band_id).map(|battle| battle.id);
+        let mut first_turn = false;
+        let mut militia_short = 0.0;
+        let battle_id = if let Some(id) = carried {
+            id
+        } else {
+            let Some((index, def)) = find_attacker(&herds, &fauna, camp_pos, grid.width, grid.wrap)
+            else {
+                continue;
+            };
+            first_turn = true;
+            let herd = &herds.herds[index];
+            let weapons = band_equipment
+                .as_deref()
+                .map(|wear| camp_weapons(&equipment, wear, &alloc))
+                .unwrap_or_default();
+            let mustered = muster(&MusterInput {
+                warriors: camp.warriors,
+                defence_share: alloc.army_defence_share_or(combat.battle.opening_defence_share),
+                workers_in_camp: camp.in_camp(),
+                militia_call: alloc.militia_call,
+                weapons: &weapons,
+                bare: Bare {
+                    attack: person.attack,
+                    defense: person.defense,
+                },
+                army_order: Default::default(),
+                pursuit: alloc.pursue,
+                battle: &combat.battle,
+            });
+            militia_short = mustered.militia_short;
+            let mut pack = pack_group(herd.biomass / def.body_mass, def.combat);
+            pack.pursuit = pack_pursuit(def.battle_success);
+            let mut groups = mustered.into_groups();
+            groups.push(pack);
+            let id = battles.begin(band_id, herd.id.clone(), tick, groups);
+            let battle = &battles.by_id[&id];
+            event_log.push(line(
+                tick,
+                CommandEventKind::BattleStarted,
+                faction,
+                band_id,
+                format!("A {} pack attacks the camp", def.display_name),
+                format!(
+                    "band={} battle={} army={:.3} militia={:.3} pack={:.3} species={}",
+                    band_id.0,
+                    id.0,
+                    battle.group(GroupKind::Army).map_or(0.0, |g| g.start_count),
+                    battle
+                        .group(GroupKind::Militia)
+                        .map_or(0.0, |g| g.start_count),
+                    battle.group(GroupKind::Pack).map_or(0.0, |g| g.start_count),
+                    def.display_name
+                ),
+            ));
+            id
+        };
+
+        let Some(battle) = battles.by_id.get_mut(&battle_id) else {
+            continue;
+        };
+        let Some(herd_index) = herds.herds.iter().position(|h| h.id == battle.attacker) else {
+            end_battle(
+                battle,
+                BattleOutcome::CampHeld,
+                "The pack is gone",
+                tick,
+                faction,
+                band_id,
+                &mut event_log,
+            );
+            continue;
+        };
+        let Some(def) = fauna.species_by_display(&herds.herds[herd_index].species) else {
+            continue;
+        };
+        if militia_short > 0.0 {
+            event_log.push(line(
+                tick,
+                CommandEventKind::MilitiaShort,
+                faction,
+                band_id,
+                "Some of the militia have no weapon".to_string(),
+                format!(
+                    "band={} battle={} short={:.3}",
+                    band_id.0, battle_id.0, militia_short
+                ),
+            ));
+        }
+
+        // Everyone in camp who is neither army nor militia is hidden.
+        let militia_standing = battle
+            .group(GroupKind::Militia)
+            .map_or(0.0, BattleGroup::standing);
+        let hidden = (camp.in_camp() - militia_standing).max(0.0);
+        let ctx = RoundContext {
+            bodies: Bodies {
+                people: person,
+                pack: def.combat,
+            },
+            combat: &tuning,
+            battle: &combat.battle,
+            movement: combat.battle.movement_tuning(),
+            grid,
+            camp: camp_pos,
+            pack_speed: def.speed,
+            hidden,
+            seed: battle_seed(map_seed, tick, battle_id),
+        };
+        let reports = fight_turn(battle, &ctx);
+        let totals = TurnTotals::of(&reports);
+
+        // The pack's dead come off the herd's biomass — what closes #851.
+        let herd = &mut herds.herds[herd_index];
+        herd.biomass = (herd.biomass - totals.pack_killed * def.body_mass).max(0.0);
+
+        // Weapons wear per blow struck.
+        if let Some(wear) = band_equipment.as_mut() {
+            for tally in reports.iter().flat_map(|report| &report.strikes) {
+                if let Some(item) = tally.weapon.as_deref() {
+                    wear.wear_item(&equipment, item, WearQuantum::Strike, tally.strikes);
+                }
+            }
+        }
+
+        // A casualty-causing first turn also costs food: labor already ran, so the forfeit is a
+        // debit on the income it credited. Later turns ran labor without the militia.
+        let mut forfeit = 0.0;
+        if first_turn && totals.people_killed > 0.0 {
+            let income: f32 = alloc.last_yields.iter().map(|y| y.actual).sum();
+            forfeit = fauna.predators.raid_yield_forfeit_fraction * income;
+            let taken = cohort
+                .stores
+                .take_food_mix(scalar_from_f32(forfeit))
+                .total()
+                .to_f32();
+            alloc.last_raid_forfeit = taken;
+            forfeit = taken;
+        }
+        let died = cohort.apply_combat_casualties(scalar_from_f32(totals.people_killed));
+        belief.credit_deaths(camp_pos, died.to_f32(), &belief_cfg);
+
+        let rounds = reports.len();
+        event_log.push(line(
+            tick,
+            CommandEventKind::BattleRound,
+            faction,
+            band_id,
+            format!("{} lives lost at the camp", totals.people_killed.round() as u32),
+            format!(
+                "band={} battle={} rounds={} killed={:.3} wounded={:.3} hidden_killed={:.3} pack_killed={:.3} forfeit={:.3} species={}",
+                band_id.0,
+                battle_id.0,
+                rounds,
+                totals.people_killed,
+                totals.people_wounded,
+                totals.hidden_killed,
+                totals.pack_killed,
+                forfeit,
+                def.display_name
+            ),
+        ));
+        for report in &reports {
+            for loss in report.losses.iter().filter(|loss| loss.broke) {
+                let who = match loss.kind {
+                    GroupKind::Army => "The warriors broke".to_string(),
+                    GroupKind::Militia => "The militia broke".to_string(),
+                    GroupKind::Pack => format!("The {} pack broke", def.display_name),
+                };
+                event_log.push(line(
+                    tick,
+                    CommandEventKind::BattleGroupBroke,
+                    faction,
+                    band_id,
+                    who,
+                    format!(
+                        "band={} battle={} group={:?}",
+                        band_id.0, battle_id.0, loss.kind
+                    ),
+                ));
+            }
+        }
+        if let Some(outcome) = reports.iter().rev().find_map(|report| report.outcome) {
+            let label = match outcome {
+                BattleOutcome::CampHeld => "The camp held",
+                BattleOutcome::CampTaken => "The camp fell to the pack",
+                BattleOutcome::Spared => "Both sides broke; the camp is spared",
+            };
+            end_battle(
+                battle,
+                outcome,
+                label,
+                tick,
+                faction,
+                band_id,
+                &mut event_log,
+            );
+        }
+    }
+}
+
+/// Settle a battle and tell the camp's people. The success action of a pack that won
+/// ([`BattleSuccess::SniffAndLeave`]) is the pack going away and the hidden taking no further losses,
+/// which needs no state: the battle is over and the rounds stop reaching them.
+fn end_battle(
+    battle: &mut Battle,
+    outcome: BattleOutcome,
+    label: &str,
+    tick: u64,
+    faction: crate::orders::FactionId,
+    band: BandId,
+    event_log: &mut CommandEventLog,
+) {
+    battle.outcome = Some(outcome);
+    event_log.push(line(
+        tick,
+        CommandEventKind::BattleEnded,
+        faction,
+        band,
+        label.to_string(),
+        format!(
+            "band={} battle={} outcome={:?} rounds={}",
+            band.0, battle.id.0, outcome, battle.rounds_fought
+        ),
+    ));
+}

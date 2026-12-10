@@ -15,10 +15,6 @@ use crate::snapshot_overlays_config::SnapshotOverlaysConfig;
 use crate::{
     band_names::BandNameCatalog,
     biome_palette::BiomePalette,
-    combat::{
-        resolve_fight, CombatStats, Contingent, ContingentId, FightPayload, Force, ForceId,
-        Posture, TerrainContext,
-    },
     combat_config::CombatConfigHandle,
     components::{
         available_workers, fragments_from_contract, fragments_to_contract, BandBench,
