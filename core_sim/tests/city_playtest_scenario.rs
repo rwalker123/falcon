@@ -7,7 +7,11 @@
 //! * **the economy works, read off the PUBLISHED snapshot** (what the client sees): at load and on
 //!   turns 1, 3 and 60 no band has an idle hand (`idleWorkers`, the quantity the client's "N idle
 //!   workers" prompt reads), no staffed row has a bare-handed worker, no kit is short, and every
-//!   band's food income covers its food need.
+//!   band's food income covers its food need;
+//! * **every corral is kept** (the herds are held as `animal:pen`): on the same frames each of the
+//!   pens is fully fed from its fenced grass (`penFedFraction` 1, nothing short for hay), its
+//!   keepers' bill is met (`upkeepShortfall` 0), and over the whole run no herd is announced
+//!   under-herded after the first turn, starving or lost.
 
 use std::collections::BTreeSet;
 
@@ -35,6 +39,19 @@ const WARD_PEOPLE_FLOOR_SHARE: f64 = 0.95;
 const OUTLIER: &str = "outlier";
 /// The bands of the tribe, and so the wards.
 const WARD_COUNT: usize = 4;
+/// The corrals the file holds (two or three per band, 11 herds in all); a herd's published id is
+/// its file id behind the loader's prefix.
+const PEN_COUNT: usize = 11;
+/// The prefix a scenario herd's id carries on the wire.
+const SCENARIO_HERD_PREFIX: &str = "scenario_";
+/// The lowest `penFedFraction` that reads as fully fed: the wire carries an `f32` that can sit an
+/// ulp under 1.
+const FULLY_FED: f32 = 0.999;
+/// The most hay a turn a pen may publish as short and still read as fed by its grass: the grass
+/// draw is fixed-point, so a fully fed pen can show a rounding crumb.
+const HAY_SHORT_ROUNDING: f32 = 0.01;
+/// The turns after load whose "too few herders" notice is the load's own (see `pen_trouble`).
+const LOAD_LAG_TURNS: u64 = 1;
 /// The bands of the file: the wards and the outlier.
 const BAND_COUNT: usize = WARD_COUNT + 1;
 /// The city row's people threshold the file's `config` sets (shipped: 1000).
@@ -68,7 +85,7 @@ fn published(app: &mut App) -> WorldSnapshot {
 }
 
 /// What the published frame says about the economy of every band: one line per fault.
-fn economy_faults(frame: &WorldSnapshot) -> Vec<String> {
+fn economy_faults(frame: &WorldSnapshot, keeping_judged: bool) -> Vec<String> {
     let mut faults = Vec::new();
     if frame.populations.len() != BAND_COUNT {
         faults.push(format!("{} bands published", frame.populations.len()));
@@ -102,7 +119,68 @@ fn economy_faults(frame: &WorldSnapshot) -> Vec<String> {
             }
         }
     }
+    faults.extend(pen_faults(frame, keeping_judged));
     faults
+}
+
+/// What the published frame says about the corrals: one line per fault. `keeping_judged` is false
+/// on the load frame, where no turn has yet stamped what the keepers supplied, so a pen's
+/// `upkeepShortfall` there is the whole bill rather than a failure.
+fn pen_faults(frame: &WorldSnapshot, keeping_judged: bool) -> Vec<String> {
+    let pens: Vec<_> = frame
+        .herds
+        .iter()
+        .filter(|herd| herd.id.starts_with(SCENARIO_HERD_PREFIX))
+        .collect();
+    let mut faults = Vec::new();
+    if pens.len() != PEN_COUNT {
+        faults.push(format!("{} corrals published", pens.len()));
+    }
+    for herd in pens {
+        let who = format!("{} ({})", herd.id, herd.species);
+        if herd.owner.is_none() {
+            faults.push(format!("{who}: not held by anyone"));
+        }
+        if herd.pen_fed_fraction < FULLY_FED {
+            faults.push(format!(
+                "{who}: fed {:.2}, pasture {:.2}, short {:.2} hay",
+                herd.pen_fed_fraction, herd.pen_pasture_fraction, herd.pen_fodder_shortfall
+            ));
+        }
+        if herd.pen_fodder_shortfall > HAY_SHORT_ROUNDING {
+            faults.push(format!(
+                "{who}: short {:.2} hay a turn",
+                herd.pen_fodder_shortfall
+            ));
+        }
+        if keeping_judged && herd.upkeep_shortfall > 0.0 {
+            faults.push(format!(
+                "{who}: keeping short by {:.3}",
+                herd.upkeep_shortfall
+            ));
+        }
+    }
+    faults
+}
+
+/// The feed lines that say a corral is failing: under-herded (animals drifting off), starving and lost.
+/// Collected by sequence number, so a line seen on two turns counts once. The first turn is not
+/// judged for the under-herded notice: the load stamped no keepers yet, so the notice fires once
+/// for every pen on it (inside the pen rung's grace, nothing sheds), and the published
+/// `upkeepShortfall` is what judges the keeping from turn 1 on.
+fn pen_trouble(app: &App, seen: &mut BTreeSet<u64>) {
+    for entry in app.world.resource::<CommandEventLog>().iter() {
+        let failing = match entry.kind {
+            CommandEventKind::HerdUnderHerded => entry.tick > LOAD_LAG_TURNS,
+            CommandEventKind::Corral => entry.detail.as_deref().is_some_and(|detail| {
+                detail.contains("status=starving") || detail.contains("status=escaped")
+            }),
+            _ => false,
+        };
+        if failing {
+            seen.insert(entry.seq);
+        }
+    }
 }
 
 fn people_of(app: &mut App, ids: &BTreeSet<BandId>) -> u32 {
@@ -150,7 +228,7 @@ fn band_id_of(app: &mut App, name: &str) -> BandId {
 
 fn check_economy(app: &mut App, turn: u32) {
     let frame = published(app);
-    let faults = economy_faults(&frame);
+    let faults = economy_faults(&frame, turn > 0);
     for band in &frame.populations {
         println!(
             "turn {turn}: {} idle {} income {:.1} need {:.1} larder {:.0}",
@@ -196,12 +274,14 @@ fn the_city_playtest_forms_a_city_in_a_few_turns_holds_it_and_feeds_it() {
     let outlier = band_id_of(&mut app, OUTLIER);
     let at_load = all_people(&mut app);
     check_economy(&mut app, 0);
+    let mut pen_trouble_seen = BTreeSet::new();
     let mut formed_on = None;
     let mut wards: BTreeSet<BandId> = BTreeSet::new();
     let mut wards_at_formation = 0;
     let mut lowest = u32::MAX;
     for turn in 1..=TURNS {
         run_turn(&mut app);
+        pen_trouble(&app, &mut pen_trouble_seen);
         if CHECKED_TURNS.contains(&turn) {
             check_economy(&mut app, turn);
         }
@@ -232,6 +312,11 @@ fn the_city_playtest_forms_a_city_in_a_few_turns_holds_it_and_feeds_it() {
         all_people(&mut app)
     );
     assert_eq!(starved, 0, "nobody starves");
+    assert!(
+        pen_trouble_seen.is_empty(),
+        "{} feed lines say a corral is under-herded, starving or lost",
+        pen_trouble_seen.len()
+    );
     assert!(
         f64::from(lowest) >= f64::from(wards_at_formation) * WARD_PEOPLE_FLOOR_SHARE,
         "the wards fell to {lowest} from {wards_at_formation}"

@@ -1,6 +1,6 @@
 {
   "name": "city_playtest",
-  "note": "A working city, ready to playtest the city layer (wards, the Mayor, ward focus, the join offer, decay). Four chief bands around (13, 11) on seed 41733 (Rushford 100 people, Millstone 100, Foxhollow 100, Duskmere 60, three tiles apart) are one tribe that becomes a CITY on the first turn and holds it: a granary stands at the gathering place (13, 10) with 40 belief, kept by four hands. Every band has all its hands at work from turn 1: its farms (3 to 7 held Farms, crewed by hand), two or three tamed herds (aurochs and boar, worked for meat) and, with the hands that are left, quarrying stone and felling wood (the elders keep 5000 of each on hand). Every job has its kit, so nobody works bare-handed, and every band's food income is above what it eats. The fifth band (Brookfell, 60 people, a chief, farms and herds of its own) stands at (23, 11), seven tiles east of the city and past the free pooling reach, in no tribe: move it in (or build a trail toward it) and watch the Join now offer appear after 5 turns on the spot, then the automatic join 5 turns later. THIS FILE LOWERS THE CITY THRESHOLDS through its config section: town 150 people + a storage pit, city 300 people + a granary + 600 food + 30 belief (shipped: 300 / 1000 / 1500 / 30). The people more than double in the first 60 turns and the farms keep up with them to there; a much longer playtest will want more farms.",
+  "note": "A working city, ready to playtest the city layer (wards, the Mayor, ward focus, the join offer, decay). Four chief bands around (13, 11) on seed 41733 (Rushford 100 people, Millstone 100, Foxhollow 100, Duskmere 60, three tiles apart) are one tribe that becomes a CITY on the first turn and holds it: a granary stands at the gathering place (13, 10) with 40 belief, kept by four hands. Every band has all its hands at work from turn 1: its farms (3 to 7 held Farms, crewed by hand), two or three corralled herds (aurochs and boar held as pens, worked for meat; the Brookfell flock is a sheep pen) and, with the hands that are left, quarrying stone and felling wood (the elders keep 5000 of each on hand). Every job has its kit, so nobody works bare-handed, every band holds 20 hurdles (a pen's fence eats a few hundredths of a hurdle a turn; with none in store the pen goes under-kept, sheds animals and pays nothing), and every band's food income is above what it eats. The fifth band (Brookfell, 60 people, a chief, three farms and herds of its own) stands at (23, 11), seven tiles east of the city and past the free pooling reach, in no tribe: move it in (or build a trail toward it) and watch the Join now offer appear after 5 turns on the spot, then the automatic join 5 turns later. THIS FILE LOWERS THE CITY THRESHOLDS through its config section: town 150 people + a storage pit, city 300 people + a granary + 600 food + 30 belief (shipped: 300 / 1000 / 1500 / 30). The people more than double in the first 60 turns and the farms keep up with them to there; a much longer playtest will want more farms. Every pen stands on its own prairie tile and is fully fed from its fenced grass for the whole run, so no hay field is needed; four wild herds that grazed the pen tiles down (a sheep at (11, 11), a boar spawned at (11, 9), a rabbit warren at (23, 10), a sheep at (13, 15)) are removed with `gone` entries.",
   "opening": false,
   "world": {
     "preset": "earthlike",
@@ -139,13 +139,13 @@
         },
         {
           "held": {
-            "rung": "animal:pastoral",
+            "rung": "animal:pen",
             "herd": "home_aurochs"
           }
         },
         {
           "held": {
-            "rung": "animal:pastoral",
+            "rung": "animal:pen",
             "herd": "home_boar"
           }
         },
@@ -196,13 +196,13 @@
         },
         {
           "held": {
-            "rung": "animal:pastoral",
+            "rung": "animal:pen",
             "herd": "east_aurochs"
           }
         },
         {
           "held": {
-            "rung": "animal:pastoral",
+            "rung": "animal:pen",
             "herd": "east_boar"
           }
         },
@@ -235,13 +235,13 @@
         },
         {
           "held": {
-            "rung": "animal:pastoral",
+            "rung": "animal:pen",
             "herd": "west_aurochs"
           }
         },
         {
           "held": {
-            "rung": "animal:pastoral",
+            "rung": "animal:pen",
             "herd": "west_boar"
           }
         },
@@ -292,13 +292,13 @@
         },
         {
           "held": {
-            "rung": "animal:pastoral",
+            "rung": "animal:pen",
             "herd": "south_aurochs"
           }
         },
         {
           "held": {
-            "rung": "animal:pastoral",
+            "rung": "animal:pen",
             "herd": "south_boar"
           }
         },
@@ -331,55 +331,19 @@
         },
         {
           "held": {
-            "rung": "plant:farm",
-            "at": [
-              22,
-              12
-            ]
-          }
-        },
-        {
-          "held": {
-            "rung": "plant:farm",
-            "at": [
-              22,
-              10
-            ]
-          }
-        },
-        {
-          "held": {
-            "rung": "plant:farm",
-            "at": [
-              22,
-              11
-            ]
-          }
-        },
-        {
-          "held": {
-            "rung": "plant:farm",
-            "at": [
-              23,
-              11
-            ]
-          }
-        },
-        {
-          "held": {
-            "rung": "animal:pastoral",
+            "rung": "animal:pen",
             "herd": "outlier_aurochs"
           }
         },
         {
           "held": {
-            "rung": "animal:pastoral",
+            "rung": "animal:pen",
             "herd": "outlier_boar"
           }
         },
         {
           "held": {
-            "rung": "animal:pastoral",
+            "rung": "animal:pen",
             "herd": "outlier_sheep"
           }
         }
@@ -430,7 +394,8 @@
               "fibre": 80,
               "hide": 40,
               "wood": 30,
-              "stone": 15
+              "stone": 15,
+              "hurdles": 20
             }
           }
         },
@@ -479,7 +444,8 @@
               "fibre": 80,
               "hide": 40,
               "wood": 30,
-              "stone": 15
+              "stone": 15,
+              "hurdles": 20
             }
           }
         },
@@ -528,7 +494,8 @@
               "fibre": 80,
               "hide": 40,
               "wood": 30,
-              "stone": 15
+              "stone": 15,
+              "hurdles": 20
             }
           }
         },
@@ -577,7 +544,8 @@
               "fibre": 80,
               "hide": 40,
               "wood": 30,
-              "stone": 15
+              "stone": 15,
+              "hurdles": 20
             }
           }
         },
@@ -626,7 +594,8 @@
               "fibre": 80,
               "hide": 40,
               "wood": 30,
-              "stone": 15
+              "stone": 15,
+              "hurdles": 20
             }
           }
         }
@@ -1289,50 +1258,6 @@
         {
           "assign_labor": {
             "band": "outlier",
-            "role": "forage",
-            "workers": 12,
-            "take_species": [],
-            "move_with_herd": false,
-            "target_x": 22,
-            "target_y": 12
-          }
-        },
-        {
-          "assign_labor": {
-            "band": "outlier",
-            "role": "forage",
-            "workers": 12,
-            "take_species": [],
-            "move_with_herd": false,
-            "target_x": 22,
-            "target_y": 10
-          }
-        },
-        {
-          "assign_labor": {
-            "band": "outlier",
-            "role": "forage",
-            "workers": 12,
-            "take_species": [],
-            "move_with_herd": false,
-            "target_x": 22,
-            "target_y": 11
-          }
-        },
-        {
-          "assign_labor": {
-            "band": "outlier",
-            "role": "forage",
-            "workers": 12,
-            "take_species": [],
-            "move_with_herd": false,
-            "target_x": 23,
-            "target_y": 11
-          }
-        },
-        {
-          "assign_labor": {
-            "band": "outlier",
             "role": "hunt",
             "workers": 8,
             "take_species": [],
@@ -1393,38 +1318,6 @@
             "level": "high",
             "target_x": 24,
             "target_y": 12
-          }
-        },
-        {
-          "work_priority": {
-            "band": "outlier",
-            "level": "high",
-            "target_x": 22,
-            "target_y": 12
-          }
-        },
-        {
-          "work_priority": {
-            "band": "outlier",
-            "level": "high",
-            "target_x": 22,
-            "target_y": 10
-          }
-        },
-        {
-          "work_priority": {
-            "band": "outlier",
-            "level": "high",
-            "target_x": 22,
-            "target_y": 11
-          }
-        },
-        {
-          "work_priority": {
-            "band": "outlier",
-            "level": "high",
-            "target_x": 23,
-            "target_y": 11
           }
         },
         {
@@ -1546,8 +1439,8 @@
       "id": "south_aurochs",
       "species": "aurochs",
       "at": [
-        14,
-        13
+        13,
+        15
       ],
       "stock": 1.0,
       "origin": "placed"
@@ -1591,6 +1484,50 @@
       ],
       "stock": 1.0,
       "origin": "placed"
+    },
+    {
+      "id": "gone_wild_sheep_11_11",
+      "species": "wild_sheep",
+      "at": [
+        11,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "worldgen",
+      "gone": true
+    },
+    {
+      "id": "gone_boar_11_9",
+      "species": "boar",
+      "at": [
+        11,
+        9
+      ],
+      "stock": 1.0,
+      "origin": "worldgen",
+      "gone": true
+    },
+    {
+      "id": "gone_rabbit_23_10",
+      "species": "rabbit",
+      "at": [
+        23,
+        10
+      ],
+      "stock": 1.0,
+      "origin": "worldgen",
+      "gone": true
+    },
+    {
+      "id": "gone_wild_sheep_13_15",
+      "species": "wild_sheep",
+      "at": [
+        13,
+        15
+      ],
+      "stock": 1.0,
+      "origin": "worldgen",
+      "gone": true
     }
   ],
   "deposits": []
