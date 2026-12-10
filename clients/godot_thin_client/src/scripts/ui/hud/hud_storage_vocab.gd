@@ -119,7 +119,7 @@ static func spoil_fix_line(band: Dictionary, catalog: Array) -> String:
 	if best.is_empty() or bool(best.get(DECLARED_KEY, false)) or not bool(best.get(LESSON_KNOWN_KEY, false)):
 		return SPOIL_FIX_CHIEF_FORMAT % possessive if chief else SPOIL_FIX_PLAYER
 	var store := rung_name(catalog, String(best.get(RUNG_KEY, "")))
-	var saved := format_food(float(best.get(FOOD_SAVED_KEY, 0.0)))
+	var saved := saves_text(band, best)
 	if chief:
 		return SPOIL_FIX_CHIEF_STORE_FORMAT % [possessive, store, saved]
 	return SPOIL_FIX_PLAYER_STORE_FORMAT % [store, saved]
@@ -139,6 +139,22 @@ static func best_save_row(band: Dictionary) -> Dictionary:
 			best = row
 	return best
 
+## The saving a rung would make, as the clause's figure: one `storage_saves` row is its plain figure; a rung with
+## a row per keeping class (each priced alone, so never summed) reads each class: `meat 1.2, greens 0.8`.
+static func saves_text(band: Dictionary, best: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for row_variant in band.get(STORAGE_SAVES_KEY, []):
+		if not (row_variant is Dictionary):
+			continue
+		var row: Dictionary = row_variant
+		if String(row.get(RUNG_KEY, "")) == String(best.get(RUNG_KEY, "")) \
+				and float(row.get(FOOD_SAVED_KEY, 0.0)) > FOOD_EPSILON:
+			parts.append(SAVES_CLASS_FORMAT % [keeping_word(String(row.get(KEEPING_KEY, ""))),
+				format_food(float(row.get(FOOD_SAVED_KEY, 0.0)))])
+	if parts.size() <= 1:
+		return format_food(float(best.get(FOOD_SAVED_KEY, 0.0)))
+	return SAVES_CLASS_JOIN.join(parts)
+
 ## The band panel's spoilage sentence, or `""` when nothing spoils. The fix clause names the best
 ## saving row: a declared build reads `<rung> being built`, an unlearned one `needs Storage`, else what
 ## it would save.
@@ -156,7 +172,7 @@ static func spoil_line(band: Dictionary, catalog: Array) -> String:
 	if not bool(best.get(LESSON_KNOWN_KEY, false)):
 		return line + SPOIL_FIX_JOIN + SPOIL_FIX_NEEDS_LESSON
 	return line + SPOIL_FIX_JOIN + SPOIL_FIX_SAVES_FORMAT % [
-		name, format_food(float(best.get(FOOD_SAVED_KEY, 0.0)))]
+		name, saves_text(band, best)]
 
 ## The hover: the per-class breakdown in the food words the panel already uses.
 static func spoil_tooltip(band: Dictionary) -> String:
@@ -182,6 +198,12 @@ const STORE_BUILDING_LINE := "building"
 const STORE_BUILDING_PERCENT_FORMAT := "building, %d%%"
 const STORE_BUILT_LINE := "built"
 const STORE_KEEPS_FORMAT := "%s keeps %d turns"
+## Each further class on a rung that keeps several: `meat keeps 20 turns, greens 30`.
+const STORE_KEEPS_MORE_FORMAT := "%s %d"
+const STORE_KEEPS_JOIN := ", "
+## The saving clause of a rung that saves several classes, each priced alone: `meat 1.2, greens 0.8`.
+const SAVES_CLASS_FORMAT := "%s %s"
+const SAVES_CLASS_JOIN := ", "
 ## A build fraction the caller has no meter for (the subline then says `building` alone).
 const NO_BUILD_FRACTION := -1.0
 const PERCENT_SCALE := 100.0
@@ -239,12 +261,20 @@ static func store_rung_key(band: Dictionary, branch: String) -> String:
 	return rung.split(RUNG_ID_SEPARATOR)[-1] if rung != "" else ""
 
 ## The band's `held_stores` row for the branch (`{rung, keeping, shelf_life_turns}`), `{}` while unheld.
+## A rung that preserves several keeping classes publishes one row each; this is the FIRST (a shelf-life
+## figure for callers that say one number); `held_rows_of` is all of them.
 static func held_of(band: Dictionary, branch: String) -> Dictionary:
+	var rows := held_rows_of(band, branch)
+	return rows[0] if not rows.is_empty() else {}
+
+## Every `held_stores` row for the branch, in the wire's (table) order: one per keeping class the rung preserves.
+static func held_rows_of(band: Dictionary, branch: String) -> Array:
+	var rows: Array = []
 	for row_variant in band.get(HELD_STORES_KEY, []):
 		if row_variant is Dictionary and String((row_variant as Dictionary).get(RUNG_KEY, "")) \
 				.begins_with(branch + RUNG_ID_SEPARATOR):
-			return row_variant
-	return {}
+			rows.append(row_variant)
+	return rows
 
 ## The band improvement's published build meter (`band_improvements[].build_fraction`), or none.
 static func band_build_fraction(band: Dictionary, branch: String) -> float:
@@ -319,16 +349,24 @@ static func tile_store_state(tile_row: Dictionary, rung_key: String) -> int:
 		return StoreState.BUILT
 	return StoreState.BUILDING if bool(tile_row.get("is_queued", false)) else StoreState.NOT_BUILT
 
-## `meat keeps 20 turns`: the held rung's keeping class in the panel's food words and its shelf life.
-static func held_line(held: Dictionary) -> String:
-	return STORE_KEEPS_FORMAT % [keeping_word(String(held.get(KEEPING_KEY, ""))),
-		roundi(float(held.get(SHELF_LIFE_KEY, 0.0)))]
+## `meat keeps 20 turns` / `meat keeps 20 turns, greens 30`: every held class of the rung, in the panel's
+## food words with its shelf life, one line.
+static func held_line(held_rows: Array) -> String:
+	var parts: PackedStringArray = []
+	for row_variant in held_rows:
+		if not (row_variant is Dictionary):
+			continue
+		var row: Dictionary = row_variant
+		var word := keeping_word(String(row.get(KEEPING_KEY, "")))
+		var turns := roundi(float(row.get(SHELF_LIFE_KEY, 0.0)))
+		parts.append(STORE_KEEPS_FORMAT % [word, turns] if parts.is_empty() else STORE_KEEPS_MORE_FORMAT % [word, turns])
+	return STORE_KEEPS_JOIN.join(parts)
 
-## `held` is the band's `held_stores` row for a BUILT store: with none, the line is plain `built`.
-static func state_line(state: int, fraction: float = NO_BUILD_FRACTION, held: Dictionary = {}) -> String:
+## `held_rows` are the band's `held_stores` rows for a BUILT store: with none, the line is plain `built`.
+static func state_line(state: int, fraction: float = NO_BUILD_FRACTION, held_rows: Array = []) -> String:
 	match state:
 		StoreState.BUILT:
-			return held_line(held) if not held.is_empty() else STORE_BUILT_LINE
+			return held_line(held_rows) if not held_rows.is_empty() else STORE_BUILT_LINE
 		StoreState.BUILDING:
 			if fraction < 0.0:
 				return STORE_BUILDING_LINE

@@ -610,6 +610,25 @@ func _low_yield_row(entry: Dictionary) -> Dictionary:
         HudAttentionVocab.ATTENTION_PROPOSAL: block,
     }
 
+## The row a SPOILING proposal (a storage build, raised because food is rotting) rides, `{}` unless the
+## band's published proposal has that trigger. Lowest precedence: idle, falling and low-yield rows first.
+func _spoiling_row(entry: Dictionary) -> Dictionary:
+    if not _idle_workers_row(entry).is_empty() or not _food_falling_row(entry).is_empty() \
+            or not _low_yield_row(entry).is_empty():
+        return {}
+    var block := _proposal_block_of(entry)
+    if String(block.get(HudAttentionVocab.PROPOSAL_TRIGGER_KEY, "")) != HudAttentionVocab.PROPOSAL_TRIGGER_SPOILING:
+        return {}
+    return {
+        "kind": HudAttentionVocab.ATTENTION_KIND_SPOILING,
+        "owner": int(entry.get("entity", -1)),
+        "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+        "label": HudAttentionVocab.ATTENTION_SPOILING_LABEL_FORMAT % HudFormat.band_name(entry),
+        "detail": HudAttentionVocab.ATTENTION_SPOILING_DETAIL,
+        "x": int(entry.get("current_x", -1)), "y": int(entry.get("current_y", -1)),
+        HudAttentionVocab.ATTENTION_PROPOSAL: block,
+    }
+
 ## The band half with every idle-workers row recomputed against the CURRENT pending overlay. A stepper
 ## press changes `people_idle` but not the snapshot, and a full `build_band_attention` then would run
 ## the losing-population producer against `prev_band_sizes` that ingest has already overwritten and so
@@ -627,6 +646,8 @@ func refresh_idle_rows(attention: Array, player_bands: Array) -> Array:
                 row = _food_falling_row(band_variant)
             if row.is_empty():
                 row = _low_yield_row(band_variant)
+            if row.is_empty():
+                row = _spoiling_row(band_variant)
             if not row.is_empty():
                 out.append(row)
     return out
@@ -636,7 +657,8 @@ static func _is_idle_or_falling_row(row: Dictionary) -> bool:
     var kind := String(row.get("kind", ""))
     return kind == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS \
         or kind == HudAttentionVocab.ATTENTION_KIND_FOOD_FALLING \
-        or kind == HudAttentionVocab.ATTENTION_KIND_LOW_YIELD
+        or kind == HudAttentionVocab.ATTENTION_KIND_LOW_YIELD \
+        or kind == HudAttentionVocab.ATTENTION_KIND_SPOILING
 
 func build_band_attention(player_bands: Array, player_expeditions: Array) -> Array:
     var attention: Array = []
@@ -698,6 +720,10 @@ func build_band_attention(player_bands: Array, player_expeditions: Array) -> Arr
                 var low_yield_row := _low_yield_row(entry)
                 if not low_yield_row.is_empty():
                     attention.append(low_yield_row)
+                else:
+                    var spoiling_row := _spoiling_row(entry)
+                    if not spoiling_row.is_empty():
+                        attention.append(spoiling_row)
         var land_row := _land_shortfall_row(entry)
         if not land_row.is_empty():
             attention.append(land_row)

@@ -14473,6 +14473,15 @@ mod tests {
     }
 
     /// The band's proposal as a client reads it: recapture, encode, walk the cohort row.
+    /// The fourth trigger (food rotting that storage would save) off: the storage lever set out of
+    /// reach, for a test about the other three triggers whose fixture band happens to rot food.
+    fn without_spoiling_trigger(app: &mut bevy::prelude::App) {
+        let mut handle = app.world.resource_mut::<LaborConfigHandle>();
+        let mut config = (*handle.0).clone();
+        config.band_orders.storage_build_min_saved = f32::MAX;
+        handle.0 = std::sync::Arc::new(config);
+    }
+
     fn wire_proposal(app: &mut bevy::prelude::App, band: u64) -> Option<WireProposal> {
         use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
         app.world
@@ -14637,6 +14646,7 @@ mod tests {
             }],
             ..Default::default()
         });
+        without_spoiling_trigger(&mut app);
         core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         assert!(
             wire_proposal(&mut app, band).is_none(),
@@ -15152,6 +15162,7 @@ mod tests {
             }
         }
         // Control: plenty of food (not Falling: the order is met) and no idle hands - no proposal.
+        without_spoiling_trigger(&mut app);
         set_food(&mut app, 1_000_000.0);
         assert!(
             wire_proposal(&mut app, band).is_none(),
@@ -15372,22 +15383,30 @@ mod tests {
     #[test]
     fn a_row_above_the_line_a_keeper_only_row_and_a_player_row_are_not_counted() {
         let (mut app, band, _, _) = low_yield_scene(0, LOW_YIELD_HEADS, PLENTY, true);
+        without_spoiling_trigger(&mut app);
+        core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         assert!(
             wire_proposal(&mut app, band).is_none(),
             "heads bringing home plenty are not low-yield"
         );
         let (mut app, band, _, _) = low_yield_scene(LOW_YIELD_HEADS, 0, ALMOST_NOTHING, true);
+        without_spoiling_trigger(&mut app);
+        core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         assert!(
             wire_proposal(&mut app, band).is_none(),
             "a keeper-only row has no take head"
         );
         let (mut app, band, _, _) = low_yield_scene(0, LOW_YIELD_HEADS, ALMOST_NOTHING, false);
+        without_spoiling_trigger(&mut app);
+        core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         assert!(
             wire_proposal(&mut app, band).is_none(),
             "a player's row is not the chief's to judge"
         );
         // A row no turn has worked yet (its yield record still empty) is not judged.
         let (mut app, band, _, _) = low_yield_scene(0, LOW_YIELD_HEADS, NOT_YET_WORKED, true);
+        without_spoiling_trigger(&mut app);
+        core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         assert!(
             wire_proposal(&mut app, band).is_none(),
             "a row nobody has worked yet is not working for almost nothing"
@@ -15448,6 +15467,7 @@ mod tests {
     #[test]
     fn the_low_yield_share_moves_the_line() {
         let (mut app, band, _, _) = low_yield_scene(0, LOW_YIELD_HEADS, ALMOST_NOTHING, true);
+        without_spoiling_trigger(&mut app);
         let set_share = |app: &mut bevy::prelude::App, share: f32| {
             let mut handle = app.world.resource_mut::<LaborConfigHandle>();
             let mut config = (*handle.0).clone();

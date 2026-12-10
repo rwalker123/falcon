@@ -6153,7 +6153,7 @@ priority list. A staffed row's `workers` is the SIM's answer, so the Work tab dr
   building : not built; its percent is `band_improvements[branch].build_fraction`. The pit's state comes from
   its tile-improvement row (`current_rung`, `is_queued`, `build_fraction`). A held row's subline is the
   keeping class in the band panel's food words (`HudStorageVocab.KEEPING_WORDS`: `meat`, `greens`, `grain`)
-  and `shelf_life_turns`; `held_stores` is scoped to the tile the band keeps, so only the camp-tile pit row
+  and `shelf_life_turns`. A rung that preserves several classes (the rack: flesh and fresh_plant) publishes one `held_stores` row per class, and the subline lists them all in wire order on one line, `meat keeps 20 turns, greens 30` (`HudStorageVocab.held_rows_of` / `held_line`); the spoilage line's `would save` clause likewise lists each class's `storage_saves` row (`meat 1.2, greens 0.8`, `saves_text`), never a sum, since each is priced alone. `held_stores` is scoped to the tile the band keeps, so only the camp-tile pit row
   reads it and a pit elsewhere reads plain `built`.
 - **A MATERIALS-BLOCKED RACK SAYS WHAT IT WAITS ON, AND A RACK UNDER CONSTRUCTION COUNTS ITS BUILDERS.**
   When the rack's `band_improvements` entry reads `build_blocked_reason == "materials"` the subline is

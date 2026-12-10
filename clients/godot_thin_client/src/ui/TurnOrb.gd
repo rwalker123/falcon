@@ -87,6 +87,8 @@ const KIND_STARVING := "starving"
 const KIND_FOOD_FALLING := "food_falling"
 # A low-yield proposal of new ground (no idle hands: everyone works, for almost nothing).
 const KIND_LOW_YIELD := "low_yield"
+# A storage proposal (food rotting; no idle hands, not falling, no low-yield hands).
+const KIND_SPOILING := "spoiling"
 # The chief's land warning: advice beside any offer, answered with Not now alone.
 const KIND_LAND_SHORTFALL := "land_shortfall"
 # The tribe leader's proposal (`.claude/rules/client/tribe-panel.md`): one row per tribe, answered with `tribe_proposal`.
@@ -143,6 +145,7 @@ const KIND_ICON := {
 	KIND_LOSING_POPULATION: "▼",
 	KIND_FOOD_FALLING: "▼",
 	KIND_LOW_YIELD: "🛠",
+	KIND_SPOILING: "🏺",
 	KIND_LAND_SHORTFALL: "▼",
 	KIND_TRIBE_PROPOSAL: "★",
 	KIND_CITY_JOIN_OFFER: "★",
@@ -178,6 +181,7 @@ const KIND_ICON_SPRITE := {
 	KIND_KNOWLEDGE_LEARNED: HudKnowledgeVocab.LAUNCH_MARK,
 	KIND_IDLE_WORKERS: "workers",
 	KIND_LOW_YIELD: "workers",
+	KIND_SPOILING: "storage_pit",
 	KIND_CREW_HANDOFF: "workers",
 	KIND_GATHERING: "gathering",
 	# **AN EMPTY BOWL, NOT THE 🍖 IT REPLACES.** A meat cut is the state this alert does NOT

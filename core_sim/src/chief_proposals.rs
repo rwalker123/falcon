@@ -186,6 +186,8 @@ pub const TRIGGER_IDLE: &str = "idle";
 pub const TRIGGER_FOOD_FALLING: &str = "food_falling";
 /// The `trigger` a proposal rides: hands working for almost nothing on the chief's food rows.
 pub const TRIGGER_LOW_YIELD: &str = "low_yield";
+/// The `trigger` a proposal rides: food rotting that a storage build the band can raise would save.
+pub const TRIGGER_SPOILING: &str = "spoiling";
 /// The `trigger` of the chief's land warning: advice, not a build offer.
 pub const TRIGGER_LAND_SHORTFALL: &str = "land_shortfall";
 /// The build key the land warning answers to: `defer_proposal` with it dismisses the warning.
@@ -215,6 +217,8 @@ fn land_advice(keeper: &Keeper, reading: &crate::land_warning::LandReading) -> C
 const FALLING_ESCALATION: u32 = 2;
 /// The escalation rung of a proposal raised by low-yield hands: the notice rung.
 const LOW_YIELD_ESCALATION: u32 = 1;
+/// The escalation rung of a proposal raised by spoiling food: the notice rung.
+const SPOILING_ESCALATION: u32 = 1;
 
 fn resident_bands(world: &mut World) -> Vec<BandView> {
     let mut query = world.query_filtered::<(
@@ -474,17 +478,22 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
             }
             // **A storage rung's figure is the band's own `storageSaves` row**, and it is gated by the
             // lever: a rack that would save next to nothing is not proposed.
+            // A rung that keeps several classes (the rack: meat and greens) has a row per class; its
+            // figure is the joint saving with every class it keeps held (`rung_food_saved`).
             let rung_key = rung.wire_key();
             let save = spoilage
                 .storage_saves
                 .iter()
                 .find(|row| row.rung == rung_key);
-            let food_saved = match save {
-                Some(row) if row.lesson_known && !row.declared && row.food_saved >= threshold => {
-                    Some(row.food_saved)
+            let joint = spoilage.rung_food_saved.get(&rung_key).copied();
+            let food_saved = match (save, joint) {
+                (Some(row), Some(saved))
+                    if row.lesson_known && !row.declared && saved >= threshold =>
+                {
+                    Some(saved)
                 }
-                Some(_) => continue,
-                None => None,
+                (Some(_), _) => continue,
+                (None, _) => None,
             };
             let Some(raises) = keep_raises(cohort, allocation, &labor, &build.materials) else {
                 continue;
@@ -875,6 +884,26 @@ fn hands_phrase(escalation: u32, idle: u32, idle_turns: u32) -> String {
     }
 }
 
+/// The lead of a proposal raised by spoiling food.
+const SPOILING_LEAD: &str = "Food spoiling";
+
+/// **WHETHER THE BAND'S FOOD IS ROTTING IN A WAY A STORAGE BUILD WOULD SAVE**: a row of its own
+/// `storageSaves` (the reading the storage candidates are priced from) whose lesson is known, that
+/// nothing declares yet, and that saves at least `storage_build_min_saved`. The fourth trigger's
+/// test; checked before the candidate list is built, so a quiet band builds none.
+fn storage_would_save(world: &World, view: &BandView, threshold: f32) -> bool {
+    band_spoilage_for(world, view).is_some_and(|spoilage| {
+        spoilage.storage_saves.iter().any(|row| {
+            row.lesson_known
+                && !row.declared
+                && spoilage
+                    .rung_food_saved
+                    .get(&row.rung)
+                    .is_some_and(|saved| *saved >= threshold)
+        })
+    })
+}
+
 /// "3 hands working for almost nothing" / "1 hand working for almost nothing".
 fn low_yield_phrase(hands: u32) -> String {
     let noun = if hands == 1 { "hand" } else { "hands" };
@@ -969,6 +998,8 @@ fn resolve(
         "Food falling".to_string()
     } else if trigger == TRIGGER_LOW_YIELD {
         low_yield_phrase(low_yield)
+    } else if trigger == TRIGGER_SPOILING {
+        SPOILING_LEAD.to_string()
     } else {
         hands_phrase(escalation, idle, idle_turns)
     };
@@ -1160,10 +1191,18 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
             // Falling-only proposal offers only builds that add food.
             // **A third trigger**: hands working for almost nothing on the chief's food rows, with no
             // idle hand and food not falling. It offers new ground only.
+            // **A fourth trigger**: food rotting that a storage build would save, with no other trigger
+            // holding. It offers storage builds only (a band or tile build whose figure is a
+            // `storageSaves` row), so a busy, fed band still hears that its meat is rotting.
             let idle_trigger = idle > 0;
             let low_yield_trigger = !idle_trigger && !falling && low_yield > 0;
+            let spoiling_trigger = led
+                && !idle_trigger
+                && !falling
+                && !low_yield_trigger
+                && storage_would_save(world, view, orders.storage_build_min_saved);
             let (true, Some(keeper)) = (
-                led && (idle_trigger || falling || low_yield_trigger),
+                led && (idle_trigger || falling || low_yield_trigger || spoiling_trigger),
                 keeper,
             ) else {
                 continue;
@@ -1177,6 +1216,14 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
             found.retain(|candidate| !state.deferred.contains_key(&candidate.key));
             if low_yield_trigger {
                 found.retain(|candidate| candidate.new_ground);
+            } else if spoiling_trigger {
+                found.retain(|candidate| {
+                    candidate.food_saved.is_some()
+                        && matches!(
+                            candidate.target,
+                            LaborTarget::Band { .. } | LaborTarget::Tile { .. }
+                        )
+                });
             } else if !idle_trigger {
                 found.retain(|candidate| candidate.food_saved.is_some_and(|saved| saved > NO_FOOD));
             }
@@ -1205,8 +1252,10 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
                     )
                 } else if falling {
                     (TRIGGER_FOOD_FALLING, FALLING_ESCALATION)
-                } else {
+                } else if low_yield_trigger {
                     (TRIGGER_LOW_YIELD, LOW_YIELD_ESCALATION)
+                } else {
+                    (TRIGGER_SPOILING, SPOILING_ESCALATION)
                 };
                 state.current = Some(resolve(
                     best,

@@ -618,12 +618,19 @@ proposes an off-site Cultivate because people on the food rows work for almost n
 `"<band> hands wasted"`, detail `"Chief proposes new ground"`; the `workers` icon, since the row is about the
 hands; located at the band's tile; the same proposal block rides under it, so Approve / Not now relay unchanged).
 Precedence is idle row, then the falling row, then this one, so one proposal is never on two rows;
-`refresh_idle_rows` covers all three kinds. `turn_orb.gd::_low_yield_state` renders it (`chief_proposal_low_yield`).
+`refresh_idle_rows` covers all four kinds. `turn_orb.gd::_low_yield_state` renders it (`chief_proposal_low_yield`).
+
+**A proposal raised by spoiling (`trigger == "spoiling"`) is a storage build** (drying rack, pit, granary) for a led band
+with no idle hand, food not falling and no low-yield hands: the sim's lowest-precedence trigger.
+`AttentionController._spoiling_row` gives it a `spoiling` entry (warn; label `"<band> food spoiling"`, detail
+`"Chief proposes storage"`; the `storage_pit` hud mark, glyph `🏺`; the same proposal block rides under it). It is
+built only when the idle, falling and low-yield rows are all empty, and `_is_idle_or_falling_row` lists it so a pending
+edit can swap it. `turn_orb.gd::_spoiling_state` renders it (`chief_proposal_spoiling`).
 
 **The chief's land warning (`trigger == "land_shortfall"`) is ADVICE, not an offer, and rides an entry of its own.**
 The sim publishes it as a SECOND `chief_proposals` row behind any build offer, so `_proposal_block_of` reads
 the first row that is NOT the warning (a build offer is never displaced by it) and
-`AttentionController._land_shortfall_row` reads the warning row, independent of the idle / falling / low-yield
+`AttentionController._land_shortfall_row` reads the warning row, independent of the idle / falling / low-yield / spoiling
 chain (`land_shortfall` kind, warn, `"<band> land is short"` / `"Chief's advice"`, located at the band). Its block
 carries `advice: true` plus the wire's `feedable` and `mouths`; the orb composes the two lines itself from those
 two counts (`LAND_ADVICE_HEADLINE_FORMAT`: "Our land can't feed us all — it feeds about F of our N.", then the

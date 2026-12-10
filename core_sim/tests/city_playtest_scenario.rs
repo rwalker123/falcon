@@ -405,3 +405,35 @@ fn a_drying_rack_queued_in_every_band_is_crewed_on_the_next_turn() {
         faults.join("\n")
     );
 }
+
+/// The turns the spoiling offer is given to appear in.
+const SPOILING_OFFER_TURNS: u32 = 12;
+
+/// **A busy, fed band whose meat rots is offered the drying rack.** No ward of the file has an idle
+/// hand, a falling food order or a hand working for almost nothing, so before the fourth trigger no
+/// chief ever proposed a build here, while the published `storageSaves` said a rack would save food.
+/// The offer reads `trigger = "spoiling"` and names the rack.
+#[test]
+fn a_busy_band_whose_meat_rots_is_offered_a_drying_rack() {
+    let mut app = load();
+    let mut offered = None;
+    for turn in 1..=SPOILING_OFFER_TURNS {
+        run_turn(&mut app);
+        let frame = published(&mut app);
+        offered = frame.populations.iter().find_map(|band| {
+            band.chief_proposals
+                .iter()
+                .find(|offer| offer.trigger == core_sim::chief_proposals::TRIGGER_SPOILING)
+                .map(|offer| (turn, band.name.clone(), band.idle_workers, offer.clone()))
+        });
+        if offered.is_some() {
+            break;
+        }
+    }
+    let (turn, band, idle, offer) = offered.expect("a band is offered a storage build for its rot");
+    println!("turn {turn}: {band} offered: {}", offer.text);
+    assert_eq!(idle, 0, "the offer is not the idle-hands one");
+    assert_eq!(offer.rung, RACK_RUNG, "the rack is what saves rotting meat");
+    assert!(offer.food_saved > 0.0, "it states the food it saves");
+    assert!(offer.text.starts_with("Food spoiling"), "{}", offer.text);
+}

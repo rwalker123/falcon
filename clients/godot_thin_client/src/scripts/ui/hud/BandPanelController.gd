@@ -3023,7 +3023,7 @@ func _tile_model(band: Dictionary, x: int, y: int, branch: String, assignment: D
         model["rung_name"] = HudStorageVocab.state_line(state,
             float(row.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION)),
             # `held_stores` is scoped to the tile the band keeps, so only the camp tile's row reads its shelf life.
-            HudStorageVocab.held_of(band, branch) if distance == 0 else {})
+            HudStorageVocab.held_rows_of(band, branch) if distance == 0 else [])
     _put_staffed_fields(model, _band_labor.effective_worker_map(band).get(key, {}), assignment)
     return model
 
@@ -3105,7 +3105,7 @@ func _name_band_store(model: Dictionary, band: Dictionary, catalog: Array) -> vo
         state = HudStorageVocab.StoreState.NOT_BUILT
     model["name"] = HudRouteVocab.rung_name_in(catalog, HudStorageVocab.store_rung_key(band, branch))
     model["rung_name"] = HudStorageVocab.state_line(state,
-        HudStorageVocab.band_build_fraction(band, branch), HudStorageVocab.held_of(band, branch))
+        HudStorageVocab.band_build_fraction(band, branch), HudStorageVocab.held_rows_of(band, branch))
     model["offer_build"] = HudStorageVocab.offers_build(band, branch) \
         or (stopped and HudStorageVocab.is_known_unheld_band_store(band, branch))
     model["building"] = state == HudStorageVocab.StoreState.BUILDING
