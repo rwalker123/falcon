@@ -21,13 +21,15 @@ body{margin:0;background:#e9e6df}
 .tw .bar{min-width:0}
 .tt{display:none;position:absolute;z-index:5;left:0;top:16px;width:270px;background:#14100d;border:1px solid #a08d6d;border-radius:4px;padding:8px 10px;font-size:12px;line-height:1.45;color:#f4ead7;white-space:pre-line;box-shadow:0 4px 12px rgba(0,0,0,.5)}
 .tw:hover .tt{display:block}
+.pw{position:relative;flex-shrink:0}
+.pw:hover .tt{display:block}
 .tt b{font-weight:600}
 .tick{position:absolute;top:-1px;bottom:-1px;width:2px;background:#f4ead7;opacity:.75}
 .ord{width:112px;flex-shrink:0;background:#1d1812;color:#f4ead7;border:1px solid #46372a;border-radius:4px;font-size:12px;padding:3px 4px}
 .btn{background:#3d3226;color:#fbf3e2;border:1px solid #a08d6d;border-radius:4px;padding:8px 18px;font-size:14px;cursor:pointer}
 .chip{background:#1d1812;border:1px solid #46372a;border-radius:4px;color:#bdab90;font-size:11px;padding:3px 8px;cursor:pointer}
 .chip.on{background:#3d3226;color:#fbf3e2;border-color:#a08d6d}
-.ptog{flex-shrink:0;width:74px;box-sizing:border-box;background:#1d1812;border:1px solid #46372a;border-radius:4px;color:#8d7e68;font-size:11px;padding:4px 0;cursor:pointer;text-align:center}
+.ptog{flex-shrink:0;width:28px;height:24px;box-sizing:border-box;font-weight:700;background:#1d1812;border:1px solid #46372a;border-radius:4px;color:#8d7e68;font-size:11px;padding:4px 0;cursor:pointer;text-align:center}
 .ptog.on{background:#2e3d22;border-color:#94a361;color:#dfe8c4}
 .ptog:disabled{opacity:.4;cursor:default}
 .lbl{position:absolute;transform:translateX(-50%);text-align:center;white-space:nowrap;pointer-events:none}
@@ -116,7 +118,7 @@ body{margin:0;background:#e9e6df}
 <span class="pill" style="color: {{statusColor}}; border-color: {{statusColor}}">{{status}}</span>
 </div>
 
-<div style="display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr)">
+<div style="display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr)">
 <div style="border-right: 1px solid #46372a">
 <div style="padding: 8px 10px; display: flex; align-items: center; gap: 10px">
 <span style="font-size: 12px; color: #8d7e68; letter-spacing: .06em">YOUR SIDE</span>
@@ -130,7 +132,7 @@ body{margin:0;background:#e9e6df}
 <div class="tw"><div class="bar"><div style="width: {{u.standPct}}; background: {{u.barColor}}"></div><div style="width: {{u.woundPct}}; background: #e0a63c"></div><div style="width: {{u.killPct}}; background: #c05a41"></div><div class="tick" style="left: {{u.tickPct}}"></div></div><div class="tt">{{u.tip}}</div></div>
 <span style="width: 22px; text-align: right; font-size: 12px; color: #bdab90">{{u.count}}</span>
 <span class="pill" style="width: 52px; text-align: center; color: {{u.brokenColor}}; border-color: {{u.brokenBorder}}; visibility: {{u.badgeVis}}">{{u.brokenText}}</span>
-<button class="{{u.pCls}}" onClick="{{u.togglePursue}}" disabled="{{u.pOff}}" title="{{u.pTip}}">{{u.pText}}</button>
+<div class="pw"><button class="{{u.pCls}}" onClick="{{u.togglePursue}}" disabled="{{u.pOff}}" aria-label="Pursue if they break">{{u.pText}}</button><div class="tt" style="left: auto; right: 0; top: 28px; width: 240px">{{u.pTip}}</div></div>
 <select class="ord" value="{{u.order}}" onChange="{{u.setOrder}}" disabled="{{u.ordDisabled}}" aria-label="Order for next turn">
 <option value="hold">Hold</option><option value="advance" disabled="{{u.homeOnly}}">Advance</option><option value="flank" disabled="{{u.flankOff}}">{{u.flankText}}</option><option value="regroup">Regroup</option>
 </select>
@@ -461,9 +463,9 @@ class Component extends DCLogic {
         brokenBorder: mine ? '#c05a41' : '#94a361', badgeVis: broken || down ? 'visible' : 'hidden',
         order: g.units[0].order, ordDisabled: !live || broken || down, homeOnly: g.key === 'militia', flankOff: !canFlank(g), flankText: flankText(g),
         setOrder: (e) => { g.units.forEach((u) => { u.order = e.target.value; }); bump(); },
-        pCls: g.units[0].pursue ? 'ptog on' : 'ptog', pText: g.units[0].pursue ? 'Pursue ✓' : 'Pursue',
+        pCls: g.units[0].pursue ? 'ptog on' : 'ptog', pText: '»',
         pOff: !mine || g.key === 'militia' || !live || broken || down,
-        pTip: g.key === 'militia' ? 'The militia hold the camp; they do not pursue.' : 'If the attackers break, this group follows and cuts down the ones it catches.',
+        pTip: g.key === 'militia' ? 'Pursue — the militia hold the camp; they do not pursue.' : g.units[0].pursue ? 'Pursue: ON — if the attackers break, this group follows and cuts down the ones it catches. Click to let them go.' : 'Pursue: OFF — if the attackers break, this group lets them go. Click to pursue.',
         togglePursue: () => { g.units.forEach((u) => { u.pursue = !u.pursue; }); bump(); },
       };
     };
