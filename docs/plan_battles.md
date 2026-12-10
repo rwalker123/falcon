@@ -264,25 +264,33 @@ are only labels for the two sides of a group's facing.
 ### The field: who is in a battle
 
 A battle has no fixed size. A camp brawl is one hex, and a front is many. What decides who is in it
-is reach, not a radius drawn round the camp.
+is reach and movement, both of them values the unit carries, not a radius drawn round the camp.
 
-- **The field is every hex within one round's reach of an enemy group in the battle.** On foot that
-  is the hexes beside it. A bow reaches two hexes, and later a horse or a gun reaches further, so the
-  field grows with the weapons in it. The battle starts with the attacker's groups that reach the
-  camp, and the groups standing there.
-- **A group standing in the field is in the battle.** It takes orders on the battle panel and fights
-  from the first round. Both sides join this way, so the battle grows as groups close and shrinks as
-  they break or leave.
-- **A group outside the field joins only if it is ordered to March.** It never joins on its own: a
-  band ten hexes off keeps working. Marching, it walks a set distance each round and joins the round
-  it comes within reach, on whichever side of the enemy it comes from. So a group coming up from the
-  side arrives on a flank without any Flank order. Attackers still on the way arrive the same way.
+- **Reach is how far a group can strike from where it stands.** A step for a spear, two hexes for a
+  bow, further for guns; for aircraft, the radius they can fly out from their airfield and strike.
+  It is the unit's own value, like `RangeBand` (see "Range reaches past facing").
+- **A group an enemy in the battle can strike is in the battle**, whether or not the player wanted
+  it there. The hexes the enemy reaches are what the battle view shades. The battle starts with the
+  attacker's groups that reach the camp, and the groups standing in it.
+- **Any other group is in the battle only by order.** *March* sends it toward the enemy until the
+  enemy is within its reach, and it joins that round, on whichever side it comes from: a group
+  coming up from the side arrives on a flank with no Flank order. *Support* is for a group that can
+  already strike from where it stands — guns behind the line, an air wing at its airfield — and it
+  joins without moving. Out of the enemy's reach it is not struck back, except by the enemy's own
+  long reach (counter-battery fire, fighters, anti-air), which is how later eras answer it.
+- **No group joins on its own.** A band ten hexes off keeps working, and every gun in range is not
+  pulled into every skirmish.
+- **A march moves by the movement model every mover shares.** There is no battle speed: how far a
+  group gets in a turn comes from the same rules that move a band or a party across the map —
+  terrain, roads, vehicles, mounts, its load — and a round is that turn's movement divided by the
+  rounds. A road from a band's camp to the battle brings its army sooner; drawn guns off-road come
+  slowly; an air wing does not march at all.
 - **A work party is not a fighting group.** It is not in camp, so it is not the militia either, and
-  it cannot be called (the rule from "The army defends" above). The groups that can march are the
-  armies of the player's bands.
-- **The battle panel has three lists.** *In the battle* holds the groups in the field. *On the way*
-  holds the groups marching, each with when it joins and on which side. *Could come* holds the
-  player's armies outside the field, each with when it would join if sent, and a March button.
+  it cannot be called (the rule from "The army defends" above).
+- **The battle panel has three lists.** *In the battle* holds the groups in it — a group striking
+  from beyond the enemy's reach says so. *On the way* holds the groups marching, each with when it
+  joins and on which side. *Could join* holds the player's groups not in it, each with when it would
+  join if marched, or *can strike from where it stands*, and its March or Support button.
 
 ### A unit breaks; a broken formation is a rout
 
@@ -452,11 +460,12 @@ These are feel, and are tried in the prototypes rather than settled on paper.
    the camp and leaves — hiding from wolves is safe. A raider searches out the hidden people and
    kills or carries them off, or takes stores. How much each costs is open, and is tuned with the
    weapons against beasts (open question 3: a spear militia must kill wolves easily).
-5. **How fast a group marches to a battle.** A band moving camp walks 1 hex a turn
-   (`band_move_tiles_per_turn`), carrying everything it owns. A fighting group carries little, and in
-   the prototypes it moves a hex a round, as the Flank order does, so 3 hexes a turn. The march speed
-   is a config lever, and a mount raises it. It sets how far away a group can be and still matter: at
-   3 hexes a turn, an army 10 hexes off joins in the third turn of a battle that may be over by then.
+5. **The movement model.** A march reads the movement every mover shares, so the battle adds no
+   speed of its own, but that model is thin today: a band walks `band_move_tiles_per_turn` (1 hex a
+   turn) carrying everything it owns, and nothing yet varies it by terrain, road, vehicle or load.
+   An army carrying little should outpace a band moving camp, so load belongs in the model, as it
+   already does in the carry. Until the model grows those inputs, the prototypes take a light group
+   on foot at 3 hexes a turn (a hex a round), the pace the Flank order already uses.
 
 ## Related
 

@@ -15,27 +15,25 @@ body{margin:0;background:#e9e6df}
 .hexin{position:absolute;inset:1px;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
 .tok{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-width:26px;padding:1px 3px;border-radius:9px;font-size:9px;font-weight:600;text-align:center;line-height:11px;white-space:pre-line;pointer-events:none}
 .tool{padding:5px 10px;font:12px system-ui,sans-serif;cursor:pointer;border:1px solid #9a948a;background:#fff;border-radius:4px}
-.tool.on{background:#3b3b3b;color:#fff}
 .btn{background:#1d1812;border:1px solid #46372a;border-radius:4px;color:#f4ead7;font:inherit;font-size:12px;padding:3px 9px;cursor:pointer}
 .btn.on{background:#2e3d22;border-color:#94a361;color:#e6f0cc}
 .sec{font-size:11px;color:#8d7e68;letter-spacing:.08em;margin-top:6px}
-.r{display:grid;grid-template-columns:150px 34px 1fr 76px;gap:8px;align-items:center;font-size:13px;padding:5px 0;border-bottom:1px solid #2f261d}
+.r{display:grid;grid-template-columns:150px 34px 1fr 76px;gap:8px;align-items:center;font-size:13px;padding:5px 0;border-bottom:1px solid #2f261d;cursor:pointer}
 .r.sel{background:#2b231b}
 .dim{color:#8d7e68}
 .pill{font-size:11px;border:1px solid #46372a;border-radius:10px;padding:1px 8px;color:#bdab90;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tw{position:relative}
-.tt{display:none;position:absolute;z-index:5;background:#0f0c09;border:1px solid #46372a;border-radius:4px;padding:6px 8px;font-size:12px;line-height:1.4;color:#e6dcc6;width:260px;left:0;top:22px}
-.tw:hover .tt{display:block}
 </style>
 </helmet>
 <div style="width: 1500px; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 16px; font-family: system-ui, sans-serif">
 
 <div style="border: 2px dashed #9a948a; border-radius: 8px; padding: 12px 16px; background: #f6f3ec; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: #3b3b3b">
-<div><b>Prototype setup — not part of the game.</b> Who is in a big battle, and who can join it. Geometry only, no fighting. Three raider groups: two strike the camp, a third is still coming. Your groups are spread up to ten hexes away. <b>The field</b> (shaded) is every hex within one round's reach of an enemy group in the battle. A group standing in it is in the battle. A group outside it joins only if you order it to <b>March</b>, and it arrives on whichever side it comes from. Click a group, set some marching, then <b>End turn</b>.</div>
+<div><b>Prototype setup — not part of the game.</b> Who is in a big battle, and who can join it. Geometry only, no fighting. Three raider groups: two strike the camp, a third is still coming. Your groups are spread up to ten hexes away. <b>Shaded:</b> where an enemy in the battle can strike. A group standing there is in the battle whether you like it or not. Anyone else joins only by your order: <b>March</b> to come within its reach, or <b>Support</b> if it can already strike from where it stands. Each group's march is its own, from the movement model (roads, terrain, vehicles). Turn on <b>Later era</b> for guns and an air wing that strike from far off.</div>
 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap">
 <label>Rounds per turn <select onChange="{{setRounds}}" value="{{roundsSel}}"><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
-<label>A fighting group marches <select onChange="{{setSpeed}}" value="{{speedSel}}"><option value="1">1 hex a round (on foot)</option><option value="2">2 hexes a round (mounted — later)</option></select></label>
-<label><input type="checkbox" checked="{{bows}}" onChange="{{toggleBows}}"> Ashfell's army carries bows (range 2 — later)</label>
+<label>On foot, off road, a group marches <select onChange="{{setFoot}}" value="{{footSel}}"><option value="2">2 hexes a turn</option><option value="3">3 hexes a turn</option><option value="4">4 hexes a turn</option></select></label>
+<label><input type="checkbox" checked="{{road}}" onChange="{{toggleRoad}}"> A road runs from Duskmere to the camp</label>
+<label><input type="checkbox" checked="{{bows}}" onChange="{{toggleBows}}"> Ashfell's army carries bows</label>
+<label><input type="checkbox" checked="{{later}}" onChange="{{toggleLater}}"> Later era: guns and an air wing</label>
 <button class="tool" onClick="{{reset}}">Reset</button>
 </div>
 </div>
@@ -51,8 +49,8 @@ body{margin:0;background:#e9e6df}
 </sc-for>
 </div>
 <div style="font-size: 12px; color: #8d7e68; display: flex; gap: 14px; flex-wrap: wrap">
-<span><span style="color: #c9a75c">■</span> the field — in reach this round</span>
-<sc-if value="{{bows}}" hint-placeholder-val="{{ false }}"><span><span style="color: #7d6a3c">■</span> bow reach</span></sc-if>
+<span><span style="color: #c9a75c">■</span> an enemy in the battle can strike here</span>
+<span><span style="color: #5f7f86">■</span> the selected group can strike from here</span>
 <span><span style="color: #efe3cd">●</span> yours</span><span><span style="color: #c05a41">●</span> raiders</span><span><span style="color: #7d8a90">●</span> work party</span>
 </div>
 </div>
@@ -60,25 +58,24 @@ body{margin:0;background:#e9e6df}
 <div style="flex: 1; min-width: 0; background: #221b15; border: 1px solid #46372a; border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px">
 <div style="display: flex; align-items: center; gap: 10px">
 <span style="font-size: 16px; flex: 1">Battle at Orrin's camp — turn {{turn}}</span>
-<span class="pill">{{fieldPill}}</span>
 <button class="btn on" onClick="{{endTurn}}">End turn ▸</button>
 </div>
 <span class="dim" style="font-size: 12px">{{subline}}</span>
 
 <div class="sec">IN THE BATTLE</div>
 <sc-for list="{{inRows}}" as="u" hint-placeholder-count="5">
-<div class="{{u.cls}}" onClick="{{u.click}}"><span style="color: {{u.ink}}">{{u.name}}</span><span class="dim">{{u.count}}</span><span class="pill">{{u.where}}</span><span></span></div>
+<div class="{{u.cls}}" onClick="{{u.click}}"><span style="color: {{u.ink}}">{{u.name}}</span><span class="dim">{{u.count}}</span><span class="pill" title="{{u.where}}">{{u.where}}</span><span></span></div>
 </sc-for>
 
 <div class="sec">ON THE WAY</div>
 <sc-if value="{{noWay}}" hint-placeholder-val="{{ false }}"><span class="dim" style="font-size: 13px; padding: 4px 0">Nobody is marching.</span></sc-if>
 <sc-for list="{{wayRows}}" as="u" hint-placeholder-count="2">
-<div class="{{u.cls}}" onClick="{{u.click}}"><span style="color: {{u.ink}}">{{u.name}}</span><span class="dim">{{u.count}}</span><span class="pill">{{u.where}}</span><span>{{u.btnLabel}}</span></div>
+<div class="{{u.cls}}" onClick="{{u.click}}"><span style="color: {{u.ink}}">{{u.name}}</span><span class="dim">{{u.count}}</span><span class="pill" title="{{u.where}}">{{u.where}}</span><span></span></div>
 </sc-for>
 
-<div class="sec">COULD COME — YOUR GROUPS OUTSIDE THE FIELD</div>
+<div class="sec">COULD JOIN — YOUR GROUPS NOT IN IT</div>
 <sc-for list="{{couldRows}}" as="u" hint-placeholder-count="3">
-<div class="{{u.cls}}" onClick="{{u.click}}"><span>{{u.name}}</span><span class="dim">{{u.count}}</span><span class="pill">{{u.where}}</span><button class="btn" onClick="{{u.march}}" style="visibility: {{u.btnVis}}">March</button></div>
+<div class="{{u.cls}}" onClick="{{u.click}}"><span>{{u.name}}</span><span class="dim">{{u.count}}</span><span class="pill" title="{{u.where}}">{{u.where}}</span><button class="btn" onClick="{{u.act}}" style="visibility: {{u.btnVis}}">{{u.btn}}</button></div>
 </sc-for>
 
 <div style="font-size: 12px; color: #8d7e68; line-height: 1.5; border-top: 1px solid #46372a; padding-top: 10px; margin-top: 8px">{{selLine}}</div>
@@ -87,7 +84,7 @@ body{margin:0;background:#e9e6df}
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1500,"height":720}}'>
-const COLS = 17, ROWS = 11, W = 48, H = 42, S = 24;
+const COLS = 17, ROWS = 11, H = 42, S = 24;
 const DIRS = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0]];
 const DIR_NAME = ['north', 'north-east', 'south-east', 'south', 'south-west', 'north-west'];
 const toAxial = (col, row) => [col, row - (col - (col & 1)) / 2];
@@ -100,9 +97,10 @@ const ARC = (rel) => (rel === 0 ? 'front' : rel === 1 || rel === 5 ? 'flank' : '
 const N = 0, NE = 1, SE = 2, S_ = 3, SW = 4, NW = 5;
 const CAMP = toAxial(8, 5);
 const rep = (d, n) => Array(n).fill(d);
+const hexes_ = (n) => n + (n === 1 ? ' hex' : ' hexes');
 
 function startGroups() {
-  const g = (id, name, side, pos, count, extra) => ({ id, name, side, pos, count, kind: 'army', march: false, facing: 0, ...extra });
+  const g = (id, name, side, pos, count, extra) => ({ id, name, side, pos, count, kind: 'army', order: '', facing: 0, prog: 0, ...extra });
   return [
     g('a', 'Orrin’s army', 'you', CAMP, 6, { short: 'Army' }),
     g('m', 'Orrin’s militia', 'you', CAMP, 7, { kind: 'militia', short: 'Mil' }),
@@ -110,31 +108,49 @@ function startGroups() {
     g('d', 'Duskmere’s army', 'you', walk(CAMP, rep(S_, 5)), 8, { short: 'Dusk' }),
     g('f', 'Farrow’s army', 'you', walk(CAMP, [SE, NE, SE, NE, SE, NE, SE, NE, SE, NE]), 6, { short: 'Far' }),
     g('h', 'Orrin’s hunters', 'you', walk(CAMP, rep(NW, 4)), 4, { kind: 'work', short: 'Hunt' }),
+    g('gun', 'Farrow’s guns', 'you', walk(CAMP, [SE, NE, SE, NE, SE, NE, S_]), 4, { kind: 'guns', short: 'Gun', era: 'later' }),
+    g('air', 'Air wing (airfield)', 'you', walk(CAMP, [SW, NW, SW, NW, SW, NW, SW, NW, S_, S_]), 3, { kind: 'air', short: 'Air', era: 'later' }),
     g('e1', 'Raiders 1', 'enemy', walk(CAMP, [NE]), 10, { facing: SW, short: 'R1' }),
     g('e2', 'Raiders 2', 'enemy', walk(CAMP, [N]), 8, { facing: S_, short: 'R2' }),
-    g('e3', 'Raiders 3', 'enemy', walk(CAMP, rep(SE, 5)), 9, { facing: NW, short: 'R3', march: true }),
+    g('e3', 'Raiders 3', 'enemy', walk(CAMP, rep(SE, 5)), 9, { facing: NW, short: 'R3', order: 'march' }),
   ];
 }
 
 class Component extends DCLogic {
   constructor(props) {
     super(props);
-    this.state = { groups: startGroups(), turn: 1, rounds: 3, speed: 1, bows: false, sel: 'k' };
+    this.state = { groups: startGroups(), turn: 1, rounds: 3, foot: 3, road: false, bows: false, later: false, sel: 'k' };
   }
-  reach(u) { return u.id === 'k' && this.state.bows ? 2 : 1; }
+  live() { return this.state.groups.filter((u) => u.era !== 'later' || this.state.later); }
+  // How far a group can strike. Every number here is the unit's own value; nothing is a battle rule.
+  reach(u) { return u.kind === 'guns' ? 6 : u.kind === 'air' ? 12 : u.id === 'k' && this.state.bows ? 2 : 1; }
+  // Hexes a turn, from the movement model every mover shares: terrain, roads, vehicles, load.
+  move(u) {
+    if (u.kind === 'air') return 0;
+    if (u.kind === 'guns') return 1;
+    return u.id === 'd' && this.state.road ? this.state.foot * 2 : this.state.foot;
+  }
+  moveWhy(u) {
+    if (u.kind === 'air') return 'strikes from its airfield; does not march';
+    if (u.kind === 'guns') return 'drawn guns, off road: 1 hex a turn';
+    return 'on foot, ' + (u.id === 'd' && this.state.road ? 'on the road: ' : 'off road: ') + hexes_(this.move(u)) + ' a turn';
+  }
   fights(u) { return u.kind !== 'work'; }
-  // In the battle: enemy groups beside the camp start it; then anyone within their own reach of an
-  // enemy group already in it joins, on both sides, until nothing changes.
+  // In the battle: a group an enemy in it can strike is in it, like it or not. A group of yours the
+  // enemy cannot reach is in it only if you ordered it to march or support and it can strike.
   inBattle(groups) {
-    const ids = new Set(groups.filter((u) => u.side === 'enemy' && dist(u.pos, CAMP) <= 1).map((u) => u.id));
-    groups.filter((u) => u.side === 'you' && this.fights(u) && dist(u.pos, CAMP) === 0).forEach((u) => ids.add(u.id));
+    const ids = new Set();
+    groups.forEach((u) => { if (u.side === 'enemy' && dist(u.pos, CAMP) <= this.reach(u)) ids.add(u.id); });
+    groups.forEach((u) => { if (u.side === 'you' && this.fights(u) && dist(u.pos, CAMP) === 0) ids.add(u.id); });
     let grew = true;
     while (grew) {
       grew = false;
       for (const u of groups) {
         if (ids.has(u.id) || !this.fights(u)) continue;
         const foes = groups.filter((o) => o.side !== u.side && ids.has(o.id));
-        if (foes.some((o) => dist(u.pos, o.pos) <= Math.max(this.reach(u), this.reach(o)))) { ids.add(u.id); grew = true; }
+        const struck = foes.some((o) => dist(u.pos, o.pos) <= this.reach(o));
+        const strikes = u.order && foes.some((o) => dist(u.pos, o.pos) <= this.reach(u));
+        if (struck || strikes) { ids.add(u.id); grew = true; }
       }
     }
     return ids;
@@ -144,111 +160,118 @@ class Component extends DCLogic {
     const pool = foes.length ? foes : groups.filter((o) => o.side !== u.side && this.fights(o));
     return pool.slice().sort((a, b) => dist(u.pos, a.pos) - dist(u.pos, b.pos))[0];
   }
-  // Rounds of marching before a group stands within its reach of its target.
-  roundsAway(u, t) { return Math.max(0, Math.ceil((dist(u.pos, t.pos) - this.reach(u)) / this.state.speed)); }
   eta(u, groups, ids) {
     const t = this.targetOf(u, groups, ids);
     if (!t) return null;
-    const r = this.roundsAway(u, t), R = this.state.rounds;
-    const turn = this.state.turn + Math.floor(r / R), round = (r % R) + 1;
-    // The side it comes in on: the hex beside the target on its line of march.
+    const gap = Math.max(0, dist(u.pos, t.pos) - this.reach(u)), R = this.state.rounds, m = this.move(u);
+    if (gap > 0 && m === 0) return { t, never: true };
+    const r = gap === 0 ? 0 : Math.ceil((gap * R) / m);
     let best = null;
     for (let d = 0; d < 6; d++) { const h = walk(t.pos, [d]); if (!best || dist(h, u.pos) < dist(best, u.pos)) best = h; }
     const arc = ARC((dirTo(t.pos, best) - t.facing + 6) % 6);
-    return { t, r, turn, round, arc };
+    return { t, r, turn: this.state.turn + Math.floor(r / R), round: (r % R) + 1, arc, ranged: this.reach(u) > 1 };
   }
   step(u, groups, steps) {
     const t = this.targetOf(u, groups, this.inBattle(groups));
     if (!t) return u;
     let p = u.pos;
     for (let i = 0; i < steps && dist(p, t.pos) > this.reach(u); i++) {
-      const opts = DIRS.map((_, d) => walk(p, [d])).filter(([q, r]) => inGrid(q, r) && !groups.some((o) => o.side !== u.side && o.pos[0] === q && o.pos[1] === r));
+      const opts = DIRS.map((_, d) => walk(p, [d])).filter(([q, r]) => inGrid(q, r) && !groups.some((o) => o !== u && o.pos[0] === q && o.pos[1] === r));
       opts.sort((a, b) => dist(a, t.pos) - dist(b, t.pos));
       if (!opts.length || dist(opts[0], t.pos) >= dist(p, t.pos)) break;
       p = opts[0];
     }
-    const facing = dist(p, t.pos) === 1 ? dirTo(p, t.pos) : u.facing;
-    return { ...u, pos: p, facing };
-  }
-  renderVals() {
-    const s = this.state, groups = s.groups, ids = this.inBattle(groups);
-    const enemiesIn = groups.filter((o) => o.side === 'enemy' && ids.has(o.id));
-    const yoursIn = groups.filter((o) => o.side === 'you' && ids.has(o.id));
-    const sel = groups.find((u) => u.id === s.sel);
-    const hexes = [];
-    let fieldCount = 0;
-    for (let col = 0; col < COLS; col++) for (let row = 0; row < ROWS; row++) {
-      const [q, r] = toAxial(col, row), here = groups.filter((u) => u.pos[0] === q && u.pos[1] === r);
-      const melee = enemiesIn.some((e) => dist([q, r], e.pos) <= 1) || (enemiesIn.length && dist([q, r], CAMP) === 0);
-      const bow = s.bows && enemiesIn.some((e) => dist([q, r], e.pos) <= 2);
-      if (melee) fieldCount++;
-      const top = here[0];
-      hexes.push({
-        x: col * S * 1.5 + 4, y: row * H + (col & 1 ? H / 2 : 0) + 4,
-        fill: melee ? '#4b3f24' : bow ? '#33301f' : q === CAMP[0] && r === CAMP[1] ? '#2a2620' : '#1b1611',
-        edge: sel && here.includes(sel) ? '#f4ead7' : melee ? '#c9a75c' : bow ? '#7d6a3c' : '#2f3a3b',
-        label: here.map((u) => u.short).join('\n'), tokVis: here.length ? 'visible' : 'hidden',
-        tokBg: !top ? '#000' : top.side === 'enemy' ? '#c05a41' : top.kind === 'work' ? '#7d8a90' : '#efe3cd',
-        tokInk: top && top.side === 'you' ? '#1b1611' : '#fbf3e2',
-        ring: top && top.march ? '0 0 0 2px #94a361' : 'none',
-        click: () => { if (here.length) this.setState({ sel: (here.find((u) => u.id !== s.sel) || here[0]).id }); },
-      });
-    }
-    const pick = (u) => () => this.setState({ sel: u.id });
-    const cls = (u) => (u.id === s.sel ? 'r sel' : 'r');
-    const posLine = (u) => (dist(u.pos, CAMP) === 0 ? 'Camp' : DIR_NAME[dirTo(CAMP, walk(CAMP, [this.nearestDir(u.pos)]))] + ' · ' + dist(u.pos, CAMP) + ' hex' + (dist(u.pos, CAMP) === 1 ? '' : 'es'));
-    const when = (e) => { const k = e.turn - s.turn; return (k === 0 ? 'this turn' : k === 1 ? 'next turn' : 'in ' + k + ' turns') + ', round ' + e.round; };
-    const etaText = (e) => !e ? '—' : 'joins ' + when(e) + ', on ' + e.t.name + '’s ' + e.arc;
-    const wouldText = (e) => !e ? '—' : 'would join ' + when(e) + ', on ' + e.t.name + '’s ' + e.arc;
-    const inRows = [...yoursIn, ...enemiesIn].map((u) => ({ name: u.name, count: u.count, where: posLine(u), cls: cls(u), click: pick(u), ink: u.side === 'enemy' ? '#e39a85' : '#f4ead7' }));
-    const outside = groups.filter((u) => !ids.has(u.id));
-    const wayRows = outside.filter((u) => u.march).map((u) => {
-      const e = this.eta(u, groups, ids);
-      return { name: u.name, count: u.count, where: etaText(e), cls: cls(u), click: pick(u), ink: u.side === 'enemy' ? '#e39a85' : '#f4ead7',
-        btnLabel: '' };
-    });
-    const couldRows = outside.filter((u) => u.side === 'you' && !u.march).map((u) => {
-      const e = u.kind === 'work' ? null : this.eta(u, groups, ids);
-      return { name: u.name, count: u.count, cls: cls(u), click: pick(u),
-        where: u.kind === 'work' ? 'work party · not a fighting group' : dist(u.pos, CAMP) + ' hexes · ' + wouldText(e),
-        btnVis: u.kind === 'work' ? 'hidden' : 'visible',
-        march: () => this.setState({ groups: groups.map((o) => (o.id === u.id ? { ...o, march: true } : o)), sel: u.id }) };
-    });
-    let selLine = 'Click a group on the map or in a list.';
-    if (sel) {
-      const e = this.eta(sel, groups, ids);
-      if (ids.has(sel.id)) selLine = sel.name + ' is in the battle: it stands within ' + (this.reach(sel) === 2 ? 'bow range' : 'one step') + ' of an enemy group in it. It takes orders on this panel and fights from round 1.';
-      else if (sel.kind === 'work') selLine = sel.name + ' are a work party: not armed for battle, and not in camp, so not the militia either. They carry on working.';
-      else if (sel.side === 'enemy') selLine = sel.name + ' is ' + dist(sel.pos, CAMP) + ' hexes out and coming: it ' + etaText(e) + '.';
-      else if (sel.march) selLine = sel.name + ' is marching ' + s.speed + (s.speed === 1 ? ' hex' : ' hexes') + ' a round. It ' + etaText(e) + '. It joins the battle the round it comes within reach, and takes orders from then.';
-      else selLine = sel.name + ' is ' + dist(sel.pos, CAMP) + ' hexes away and not in the battle. Ordered to March, it ' + wouldText(e) + '. Left alone, it stays where it is.';
-    }
-    const R = s.rounds;
-    return {
-      hexes, turn: s.turn, inRows, wayRows, couldRows, noWay: !wayRows.length, selLine,
-      fieldPill: 'Field · ' + fieldCount + ' hexes',
-      subline: 'Raiders attack from the north and north-east. ' + R + ' rounds a turn; a fighting group marches ' + s.speed + (s.speed === 1 ? ' hex' : ' hexes') + ' a round, so ' + R * s.speed + ' a turn.',
-      roundsSel: String(s.rounds), speedSel: String(s.speed), bows: s.bows,
-      setRounds: (ev) => this.setState({ rounds: Number(ev.target.value) }),
-      setSpeed: (ev) => this.setState({ speed: Number(ev.target.value) }),
-      toggleBows: () => this.setState({ bows: !s.bows }),
-      reset: () => this.setState({ groups: startGroups(), turn: 1, sel: 'k' }),
-      endTurn: () => {
-        let g2 = groups;
-        for (let rd = 0; rd < s.rounds; rd++) {
-          const now = this.inBattle(g2);
-          g2 = g2.map((u) => (u.march && !now.has(u.id) ? this.step(u, g2, s.speed) : u));
-        }
-        const fin = this.inBattle(g2);
-        g2 = g2.map((u) => (fin.has(u.id) ? { ...u, march: false } : u));
-        this.setState({ groups: g2, turn: s.turn + 1 });
-      },
-    };
+    return { ...u, pos: p, facing: dist(p, t.pos) === 1 ? dirTo(p, t.pos) : u.facing };
   }
   nearestDir(p) {
     let best = 0, bd = 1e9;
     for (let d = 0; d < 6; d++) { const v = walk(CAMP, rep(d, Math.max(1, dist(p, CAMP)))); const x = dist(v, p); if (x < bd) { bd = x; best = d; } }
     return best;
+  }
+  renderVals() {
+    const s = this.state, groups = this.live(), ids = this.inBattle(groups);
+    const enemiesIn = groups.filter((o) => o.side === 'enemy' && ids.has(o.id));
+    const sel = groups.find((u) => u.id === s.sel);
+    const hexes = [];
+    for (let col = 0; col < COLS; col++) for (let row = 0; row < ROWS; row++) {
+      const [q, r] = toAxial(col, row), here = groups.filter((u) => u.pos[0] === q && u.pos[1] === r);
+      const danger = enemiesIn.some((e) => dist([q, r], e.pos) <= this.reach(e));
+      const mine = sel && sel.side === 'you' && this.fights(sel) && enemiesIn.some((e) => dist([q, r], e.pos) <= this.reach(sel)) && !danger;
+      const top = here[0];
+      hexes.push({
+        x: col * S * 1.5 + 4, y: row * H + (col & 1 ? H / 2 : 0) + 4,
+        fill: danger ? '#4b3f24' : mine ? '#22363a' : q === CAMP[0] && r === CAMP[1] ? '#2a2620' : '#1b1611',
+        edge: sel && here.includes(sel) ? '#f4ead7' : danger ? '#c9a75c' : mine ? '#5f7f86' : '#2f3a3b',
+        label: here.map((u) => u.short).join('\n'), tokVis: here.length ? 'visible' : 'hidden',
+        tokBg: !top ? '#000' : top.side === 'enemy' ? '#c05a41' : top.kind === 'work' ? '#7d8a90' : '#efe3cd',
+        tokInk: top && top.side === 'you' ? '#1b1611' : '#fbf3e2',
+        ring: here.some((u) => u.order === 'march' && !ids.has(u.id)) ? '0 0 0 2px #94a361' : 'none',
+        click: () => { if (here.length) this.setState({ sel: (here.find((u) => u.id !== s.sel) || here[0]).id }); },
+      });
+    }
+    const pick = (u) => () => this.setState({ sel: u.id });
+    const cls = (u) => (u.id === s.sel ? 'r sel' : 'r');
+    const where = (u) => (dist(u.pos, CAMP) === 0 ? 'Camp' : DIR_NAME[this.nearestDir(u.pos)] + ' · ' + hexes_(dist(u.pos, CAMP)));
+    const when = (e) => { const k = e.turn - s.turn; return (k === 0 ? 'this turn' : k === 1 ? 'next turn' : 'in ' + k + ' turns') + ', round ' + e.round; };
+    const etaText = (u, e, verb) => {
+      if (!e) return '—';
+      if (e.never) return 'out of reach — ' + this.moveWhy(u);
+      return verb + ' ' + when(e) + ', ' + (this.reach(u) > 1 ? 'striking ' + e.t.name + ' from up to ' + hexes_(this.reach(u)) : 'on ' + e.t.name + '’s ' + e.arc);
+    };
+    const inWhere = (u) => {
+      if (u.side === 'enemy' || this.reach(u) === 1) return where(u);
+      const t = this.targetOf(u, groups, ids);
+      return 'strikes ' + (t ? t.name : '') + ' from ' + hexes_(t ? dist(u.pos, t.pos) : 0) + ' — out of their reach';
+    };
+    const ink = (u) => (u.side === 'enemy' ? '#e39a85' : '#f4ead7');
+    const inRows = groups.filter((u) => ids.has(u.id)).sort((a, b) => (a.side === b.side ? 0 : a.side === 'you' ? -1 : 1))
+      .map((u) => ({ name: u.name, count: u.count, where: inWhere(u), cls: cls(u), click: pick(u), ink: ink(u) }));
+    const outside = groups.filter((u) => !ids.has(u.id));
+    const wayRows = outside.filter((u) => u.order === 'march').map((u) => ({ name: u.name, count: u.count, where: etaText(u, this.eta(u, groups, ids), 'joins'), cls: cls(u), click: pick(u), ink: ink(u) }));
+    const setOrder = (u, order) => () => this.setState({ groups: s.groups.map((o) => (o.id === u.id ? { ...o, order } : o)), sel: u.id });
+    const couldRows = outside.filter((u) => u.side === 'you' && !u.order).map((u) => {
+      if (u.kind === 'work') return { name: u.name, count: u.count, cls: cls(u), click: pick(u), where: 'work party · not a fighting group', btnVis: 'hidden', btn: '', act: () => {} };
+      const e = this.eta(u, groups, ids);
+      const now = e && !e.never && e.r === 0;
+      return { name: u.name, count: u.count, cls: cls(u), click: pick(u),
+        where: now ? 'can strike from where it stands' : hexes_(dist(u.pos, CAMP)) + ' · ' + etaText(u, e, 'would join'),
+        btnVis: e && !e.never ? 'visible' : 'hidden', btn: now ? 'Support' : 'March', act: setOrder(u, now ? 'support' : 'march') };
+    });
+    let selLine = 'Click a group on the map or in a list.';
+    if (sel) {
+      const e = this.eta(sel, groups, ids);
+      const mv = ' Movement: ' + this.moveWhy(sel) + '. Reach: ' + hexes_(this.reach(sel)) + '.';
+      if (ids.has(sel.id)) {
+        const struck = groups.some((o) => o.side !== sel.side && ids.has(o.id) && dist(sel.pos, o.pos) <= this.reach(o));
+        selLine = sel.name + ' is in the battle' + (struck ? ': an enemy in it can strike it.' : ': you ordered it in, and it strikes from beyond the enemy’s reach.') + mv;
+      } else if (sel.kind === 'work') selLine = sel.name + ' are a work party: not armed for battle, and not in camp, so not the militia either. They carry on working.';
+      else if (sel.side === 'enemy') selLine = sel.name + ' is ' + hexes_(dist(sel.pos, CAMP)) + ' out and coming: it ' + etaText(sel, e, 'joins') + '.';
+      else if (sel.order === 'march') selLine = sel.name + ' is marching. It ' + etaText(sel, e, 'joins') + '.' + mv;
+      else selLine = sel.name + ' is not in the battle.' + mv + (e && e.never ? ' The battle is beyond its reach.' : e && e.r === 0 ? ' It can strike from where it stands: order it to Support.' : ' Ordered to March, it ' + etaText(sel, e, 'would join') + '.');
+    }
+    return {
+      hexes, turn: s.turn, inRows, wayRows, couldRows, noWay: !wayRows.length, selLine,
+      subline: 'Raiders attack from the north and north-east. ' + s.rounds + ' rounds a turn; each group marches at its own pace.',
+      roundsSel: String(s.rounds), footSel: String(s.foot), road: s.road, bows: s.bows, later: s.later,
+      setRounds: (ev) => this.setState({ rounds: Number(ev.target.value) }),
+      setFoot: (ev) => this.setState({ foot: Number(ev.target.value) }),
+      toggleRoad: () => this.setState({ road: !s.road }),
+      toggleBows: () => this.setState({ bows: !s.bows }),
+      toggleLater: () => this.setState({ later: !s.later, sel: !s.later ? 'gun' : 'k' }),
+      reset: () => this.setState({ groups: startGroups(), turn: 1, sel: 'k' }),
+      endTurn: () => {
+        let all = s.groups;
+        for (let rd = 0; rd < s.rounds; rd++) {
+          const live = all.filter((u) => u.era !== 'later' || s.later), now = this.inBattle(live);
+          all = all.map((u) => {
+            if (u.order !== 'march' || now.has(u.id) || !live.includes(u)) return u;
+            const prog = u.prog + this.move(u) / s.rounds, steps = Math.floor(prog + 1e-9);
+            return { ...this.step(u, live, steps), prog: prog - steps };
+          });
+        }
+        this.setState({ groups: all, turn: s.turn + 1 });
+      },
+    };
   }
 }
 </script>
