@@ -2073,9 +2073,13 @@ urn: Flat vector game icon of a squat ancient clay funerary urn seen straight on
 # words `Pursue` and `Broken` pushed it wider than the panel. The prototype draws them as the text
 # glyphs `»` and `✕` (`docs/prototypes/battles/Battle.dc.html`); those stay the fallback.
 #
-# STATUS: PROMPTS ONLY. Not generated, not keyed, and NOT in `ui/HudSprites.gd`'s table — the
-# battles arc has no client code yet, and that table's `warn: true` rests on every listed mark
-# having a call site. Add each id to the table in the same change that draws it.
+# STATUS: `broken` is generated and keyed (`hud/broken.png`: the four-piece snapped shaft, chosen
+# over the two-piece one because its break sits at the centre and survives as a gap at 13px, where
+# a break at one tip vanishes and the mark reads as crossed weapons). `pursue` is generated and keyed
+# too (`hud/pursue.png`: the two chevrons with a clear gap, chosen over the pair that touched along a
+# hairline, which merges into one blob at 13px).
+# Neither is in `ui/HudSprites.gd`'s table yet — that table's `warn: true` rests on every listed
+# mark having a call site, so each id joins it in the same change that draws it.
 #
 # THEY TAKE THE `hud/` SUB-STYLE stated at the top of the HUD / ACTIVITY MARKS section — no
 # outline, front-on, flat fill on the near-black panel, magenta ground, judged at 13px by INK
