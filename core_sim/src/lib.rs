@@ -19,6 +19,7 @@ pub mod auto_craft;
 pub mod band_improvement;
 mod band_names;
 pub mod band_spoilage;
+pub mod battle;
 pub mod belief;
 mod belief_config;
 pub mod belief_relay;
@@ -91,6 +92,7 @@ pub mod messengers;
 pub mod metrics;
 mod mobility;
 mod mobility_config;
+pub mod movement;
 pub mod network;
 mod orders;
 pub mod personalities;
@@ -1076,6 +1078,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(diplomacy_handle)
         .insert_resource(diplomacy_metadata)
         .insert_resource(dealings::PendingDealings::default())
+        .insert_resource(battle::Battles::default())
         .insert_resource(goodwill::Goodwill::default())
         .insert_resource(treaties::Treaties::default())
         .insert_resource(trade_history::TradeHistory::default())

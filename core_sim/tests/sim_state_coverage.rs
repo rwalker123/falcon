@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 63] = [
+const SIM_STATE_RESOURCES: [&str; 64] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -87,6 +87,9 @@ const SIM_STATE_RESOURCES: [&str; 63] = [
     // have already left the sender, so a restore that dropped the book would strand a party in a
     // camp with nobody waiting on it.
     "PendingDealings",
+    // Every battle and the counter its next id comes from: a fight in flight carries damage,
+    // orders and broken groups nothing can rebuild, so a restore puts the book back whole.
+    "Battles",
     // What each people thinks of each other, as its reasons, and what it is known to think of you
     // — credits accumulate over turns and nothing rebuilds them.
     "Goodwill",

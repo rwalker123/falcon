@@ -70,6 +70,95 @@ pub struct CombatConfig {
     /// cannot move a single animal. Finite and `> 0`: a `0` would report a point estimate as a
     /// certainty, which is exactly the promise this slice exists to stop making.
     pub forecast_range_sigmas: f32,
+    /// **The brawl at a camp** — every lever a battle (`crate::battle`) reads. Required: a combat
+    /// config without it is broken, not "default".
+    pub battle: BattleConfig,
+}
+
+/// **Battle tuning** (`combat_config.json` → `battle`, `.claude/rules/core_sim/battles.md`). Every
+/// one is an opening value to playtest, never a fact about the world; battle code reads these and
+/// holds no number of its own.
+#[derive(Debug, Clone, Deserialize)]
+pub struct BattleConfig {
+    /// Rounds a battle fights inside one turn's resolution. A battle unsettled after them carries
+    /// over to the next turn. Whole, `>= 1`.
+    pub rounds_per_turn: u32,
+    /// Share of the blows a group on **Regroup** takes, against `1` for a group that holds. In
+    /// `[0, 1]`.
+    pub regroup_blow_share: f32,
+    /// Share of the attacker's blows that land on the camp's **hidden non-fighters** each round
+    /// while the defence holds. In `[0, 1]`; once the defence routs the attacker reaches them
+    /// through its success action instead.
+    pub stray_share: f32,
+    /// Loss share (of start headcount) at which a group on **defence** breaks. In `(0, 1]`.
+    pub break_point_defence: f32,
+    /// Loss share at which a group on **attack** breaks. In `(0, 1]`.
+    pub break_point_attack: f32,
+    /// Share of a normal round's blows a pursuit round strikes a fleeing group with. In `(0, 1]`.
+    pub pursuit_blow_share: f32,
+    /// The share of the workers in camp a militia call of **Half** raises. In `(0, 1]`.
+    pub militia_half_share: f32,
+    /// The army's opening defence share — what a Warrior card starts at before the player moves the
+    /// slider. In `[0, 1]`.
+    pub opening_defence_share: f32,
+    /// Hexes a turn for people on foot (`crate::movement`): the opening value of the one number a
+    /// pursuit compares a beast's `speed` against. Finite and `> 0`.
+    pub people_on_foot_speed: f32,
+}
+
+impl BattleConfig {
+    /// The levers `crate::movement` reads.
+    pub fn movement_tuning(&self) -> crate::movement::MovementTuning {
+        crate::movement::MovementTuning {
+            people_on_foot: self.people_on_foot_speed,
+        }
+    }
+
+    fn validate(&self) -> Result<(), CombatConfigError> {
+        if self.rounds_per_turn == 0 {
+            return Err(CombatConfigError::Invalid {
+                field: "battle.rounds_per_turn",
+                constraint: "be at least 1".to_string(),
+                value: self.rounds_per_turn.to_string(),
+            });
+        }
+        require_unit_range("battle.regroup_blow_share", self.regroup_blow_share, true)?;
+        require_unit_range("battle.stray_share", self.stray_share, true)?;
+        require_unit_range(
+            "battle.break_point_defence",
+            self.break_point_defence,
+            false,
+        )?;
+        require_unit_range("battle.break_point_attack", self.break_point_attack, false)?;
+        require_unit_range("battle.pursuit_blow_share", self.pursuit_blow_share, false)?;
+        require_unit_range("battle.militia_half_share", self.militia_half_share, false)?;
+        require_unit_range(
+            "battle.opening_defence_share",
+            self.opening_defence_share,
+            true,
+        )?;
+        require_positive_finite("battle.people_on_foot_speed", self.people_on_foot_speed)
+    }
+}
+
+/// `value` must be finite and in `[0, 1]` (`zero_ok`) or `(0, 1]`.
+fn require_unit_range(
+    field: &'static str,
+    value: f32,
+    zero_ok: bool,
+) -> Result<(), CombatConfigError> {
+    let floor_ok = if zero_ok { value >= 0.0 } else { value > 0.0 };
+    if !value.is_finite() || !floor_ok || value > MAX_FRACTION {
+        return Err(CombatConfigError::Invalid {
+            field,
+            constraint: format!(
+                "be finite and in {}0, {MAX_FRACTION}]",
+                if zero_ok { "[" } else { "(" }
+            ),
+            value: value.to_string(),
+        });
+    }
+    Ok(())
 }
 
 impl CombatConfig {
@@ -176,6 +265,7 @@ impl CombatConfig {
         // A width in sigmas, so unbounded above but never `0`: a zero-width range reports a
         // distribution as a promise, which is the failure mode the range readout exists to end.
         require_positive_finite("forecast_range_sigmas", self.forecast_range_sigmas)?;
+        self.battle.validate()?;
         Ok(())
     }
 }
@@ -363,6 +453,58 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn the_shipped_battle_block_carries_the_opening_values() {
+        let battle = &CombatConfig::builtin().battle;
+        assert_eq!(battle.rounds_per_turn, 3);
+        assert_eq!(battle.stray_share, 0.1);
+        assert_eq!(battle.break_point_defence, 0.35);
+        assert_eq!(battle.break_point_attack, 0.2);
+        assert_eq!(battle.militia_half_share, 0.5);
+        assert_eq!(battle.opening_defence_share, 0.8);
+        assert_eq!(battle.people_on_foot_speed, 3.0);
+    }
+
+    /// Every battle lever is validated and rejected at the edit, by name.
+    #[test]
+    fn validate_rejects_each_out_of_range_battle_lever() {
+        type Poke = fn(&mut BattleConfig);
+        let cases: [(&str, Poke); 9] = [
+            ("battle.rounds_per_turn", |b| b.rounds_per_turn = 0),
+            ("battle.regroup_blow_share", |b| b.regroup_blow_share = 1.5),
+            ("battle.stray_share", |b| b.stray_share = -0.1),
+            ("battle.break_point_defence", |b| {
+                b.break_point_defence = 0.0
+            }),
+            ("battle.break_point_attack", |b| b.break_point_attack = 2.0),
+            ("battle.pursuit_blow_share", |b| b.pursuit_blow_share = 0.0),
+            ("battle.militia_half_share", |b| {
+                b.militia_half_share = f32::NAN
+            }),
+            ("battle.opening_defence_share", |b| {
+                b.opening_defence_share = 1.01
+            }),
+            ("battle.people_on_foot_speed", |b| {
+                b.people_on_foot_speed = 0.0
+            }),
+        ];
+        for (name, poke) in cases {
+            let mut config = CombatConfig::builtin().as_ref().clone();
+            poke(&mut config.battle);
+            match config.validate() {
+                Err(CombatConfigError::Invalid { field, .. }) => assert_eq!(field, name),
+                other => panic!("{name} should be rejected, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_combat_config_without_a_battle_block_is_broken() {
+        let mut value: serde_json::Value = serde_json::from_str(BUILTIN_COMBAT_CONFIG).unwrap();
+        value.as_object_mut().unwrap().remove("battle");
+        assert!(CombatConfig::from_json_str(&value.to_string()).is_err());
     }
 
     #[test]

@@ -819,6 +819,13 @@ pub struct EquipmentTier {
     /// the same stat.
     #[serde(default)]
     pub effects: Vec<EquipmentEffect>,
+    /// **What this tier is worth to each wielder**, overriding the item-level
+    /// [`ItemDefinition::wield`] entry for the same wielder. Absent = the tier inherits the item's
+    /// block, so a flint club can hit harder in a battle than a plain one the way it does on a
+    /// hunt, and a tier that says nothing changes nothing. Read only through
+    /// [`EquipmentConfig::wield_profile`].
+    #[serde(default)]
+    pub wield: BTreeMap<KitJob, WieldProfile>,
 }
 
 /// **One piece of equipment.** It owns what it does (`effects`), what wears it (`wear`) and the
@@ -3066,14 +3073,37 @@ impl EquipmentConfig {
         }
     }
 
-    /// **Every item a wielder may hold as a weapon, with what it is worth in their hands** — the
-    /// items whose [`ItemDefinition::wield`] block lists `wielder`, in item-id order. A battle's
-    /// muster picks from this list by the declared numbers; nothing in code names a weapon.
-    pub fn weapons_for(&self, wielder: KitJob) -> Vec<(&str, WieldProfile)> {
+    /// **Every item a wielder may hold as a weapon** — the items whose `wield` block (on the item or
+    /// on any of its tiers) lists `wielder`, in item-id order. A battle's muster takes its candidates
+    /// from here and prices each at its tier through [`Self::wield_profile`]; nothing in code names a
+    /// weapon.
+    pub fn weapons_for(&self, wielder: KitJob) -> Vec<&str> {
         self.items
             .iter()
-            .filter_map(|(id, item)| item.wield.get(&wielder).map(|w| (id.as_str(), *w)))
+            .filter(|(_, item)| {
+                item.wield.contains_key(&wielder)
+                    || item
+                        .tiers
+                        .iter()
+                        .any(|tier| tier.wield.contains_key(&wielder))
+            })
+            .map(|(id, _)| id.as_str())
             .collect()
+    }
+
+    /// **THE ONE READER OF A WEAPON'S BATTLE VALUES** — what `item` at `tier` is worth in a
+    /// `wielder`'s hands. The tier's own entry wins; absent, the item-level block answers; absent
+    /// there too, the item is no weapon for that wielder (`None`). An unknown item reads as `None`;
+    /// an unknown tier falls back to the item-level block rather than to the default tier, so a
+    /// stale batch never borrows another tier's numbers.
+    pub fn wield_profile(&self, item: &str, tier: &str, wielder: KitJob) -> Option<WieldProfile> {
+        let def = self.items.get(item)?;
+        def.tiers
+            .iter()
+            .find(|candidate| candidate.id == tier)
+            .and_then(|candidate| candidate.wield.get(&wielder))
+            .or_else(|| def.wield.get(&wielder))
+            .copied()
     }
 
     /// **What a verb runs on when the player names no kit.** Infallible after load: `validate`
@@ -4034,10 +4064,24 @@ impl EquipmentConfig {
     /// Only [`KitJob::WIELDERS`] may appear (a weapon wielded "as a hunter" would be a second
     /// authority over the hunt's `attack`), and attack and defence are finite and non-negative.
     fn validate_wield(id: &str, item: &ItemDefinition) -> Result<(), EquipmentConfigError> {
-        for (job, profile) in &item.wield {
+        Self::validate_wield_block(&format!("items.{id}.wield"), &item.wield)?;
+        for tier in &item.tiers {
+            Self::validate_wield_block(
+                &format!("items.{id}.tiers.{}.wield", tier.id),
+                &tier.wield,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn validate_wield_block(
+        path: &str,
+        block: &BTreeMap<KitJob, WieldProfile>,
+    ) -> Result<(), EquipmentConfigError> {
+        for (job, profile) in block {
             if !KitJob::WIELDERS.contains(job) {
                 return Err(EquipmentConfigError::Invalid {
-                    field: format!("items.{id}.wield.{}", job.as_str()),
+                    field: format!("{path}.{}", job.as_str()),
                     constraint: format!(
                         "name a wielder a battle fields ({})",
                         KitJob::WIELDERS.map(KitJob::as_str).join(", ")
@@ -4048,7 +4092,7 @@ impl EquipmentConfig {
             for (name, value) in [("attack", profile.attack), ("defense", profile.defense)] {
                 if !value.is_finite() || value < 0.0 {
                     return Err(EquipmentConfigError::Invalid {
-                        field: format!("items.{id}.wield.{}.{name}", job.as_str()),
+                        field: format!("{path}.{}.{name}", job.as_str()),
                         constraint: "be finite and not negative".to_string(),
                         value: value.to_string(),
                     });
@@ -6342,48 +6386,84 @@ mod tests {
     #[test]
     fn the_shipped_weapons_declare_their_wielders_values() {
         let config = EquipmentConfig::builtin();
-        let warrior: BTreeMap<&str, WieldProfile> =
-            config.weapons_for(KitJob::Warrior).into_iter().collect();
-        let militia: BTreeMap<&str, WieldProfile> =
-            config.weapons_for(KitJob::Militia).into_iter().collect();
+        assert_eq!(config.weapons_for(KitJob::Warrior), ["clubs", "spears"]);
+        assert_eq!(config.weapons_for(KitJob::Militia), ["clubs", "spears"]);
+        let at = |item: &str, tier: &str, job| config.wield_profile(item, tier, job).unwrap();
         assert_eq!(
-            warrior.keys().copied().collect::<Vec<_>>(),
-            ["clubs", "spears"]
-        );
-        assert_eq!(
-            militia.keys().copied().collect::<Vec<_>>(),
-            ["clubs", "spears"]
-        );
-        assert_eq!(
-            warrior["spears"],
+            at("spears", "plain", KitJob::Warrior),
             WieldProfile {
                 attack: 20.0,
                 defense: 2.8
             }
         );
         assert_eq!(
-            militia["spears"],
+            at("spears", "plain", KitJob::Militia),
             WieldProfile {
                 attack: 12.0,
                 defense: 2.8
             }
         );
         assert_eq!(
-            warrior["clubs"],
+            at("clubs", "plain", KitJob::Warrior),
             WieldProfile {
                 attack: 6.0,
                 defense: 2.0
             }
         );
         assert_eq!(
-            militia["clubs"],
+            at("clubs", "plain", KitJob::Militia),
             WieldProfile {
                 attack: 3.0,
                 defense: 1.5
             }
         );
-        // A non-weapon lists no wielder, so it never reaches a muster.
-        assert!(!warrior.contains_key("sled"));
+        // Shipped tiers declare nothing of their own, so every tier answers the item-level block.
+        assert_eq!(
+            at("clubs", "flint", KitJob::Warrior),
+            at("clubs", "plain", KitJob::Warrior)
+        );
+        // A non-weapon is no weapon for anyone.
+        assert!(config
+            .wield_profile("sled", "plain", KitJob::Warrior)
+            .is_none());
+    }
+
+    /// A tier's own `wield` entry overrides the item-level one for that wielder only.
+    #[test]
+    fn a_tiers_wield_entry_overrides_the_item_level_block_for_that_wielder() {
+        let shipped = include_str!("data/equipment.json");
+        let mut value: serde_json::Value = serde_json::from_str(shipped).unwrap();
+        let flint = value["items"]["clubs"]["tiers"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|tier| tier["id"] == "flint")
+            .unwrap();
+        flint["wield"] = serde_json::json!({ "warrior": { "attack": 9.0, "defense": 2.5 } });
+        let config = EquipmentConfig::from_json_str(&value.to_string()).unwrap();
+        let at = |tier: &str, job| config.wield_profile("clubs", tier, job).unwrap();
+        assert_eq!(
+            at("flint", KitJob::Warrior),
+            WieldProfile {
+                attack: 9.0,
+                defense: 2.5
+            }
+        );
+        assert_eq!(
+            at("plain", KitJob::Warrior),
+            WieldProfile {
+                attack: 6.0,
+                defense: 2.0
+            }
+        );
+        // The militia, unmentioned by the tier, still reads the item-level block.
+        assert_eq!(
+            at("flint", KitJob::Militia),
+            WieldProfile {
+                attack: 3.0,
+                defense: 1.5
+            }
+        );
     }
 
     /// A `wield` block may name only the fighting roles, and rejects an unknown job at parse.

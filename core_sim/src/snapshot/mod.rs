@@ -1692,6 +1692,9 @@ mod tests {
             last_fodder_transfers: Default::default(),
             last_transfer_crossings: Vec::new(),
             upkeep_fund_mode: crate::intensification::UpkeepFundMode::default(),
+            army_defence_share: Default::default(),
+            militia_call: Default::default(),
+            pursue: Default::default(),
         };
         let (mut cohort, allocation) = food_test_cohort(
             Scalar::from_f32(0.0),
@@ -1852,6 +1855,9 @@ mod tests {
             last_fodder_transfers: Default::default(),
             last_transfer_crossings: Vec::new(),
             upkeep_fund_mode: crate::intensification::UpkeepFundMode::default(),
+            army_defence_share: Default::default(),
+            militia_call: Default::default(),
+            pursue: Default::default(),
         };
         let (cohort, allocation) = food_test_cohort(
             Scalar::from_f32(0.0),
@@ -1946,6 +1952,9 @@ mod tests {
             last_fodder_transfers: Default::default(),
             last_transfer_crossings: Vec::new(),
             upkeep_fund_mode: crate::intensification::UpkeepFundMode::default(),
+            army_defence_share: Default::default(),
+            militia_call: Default::default(),
+            pursue: Default::default(),
         };
         let (cohort, allocation) = food_test_cohort(
             Scalar::from_f32(0.0),

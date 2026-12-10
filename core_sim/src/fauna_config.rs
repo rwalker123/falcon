@@ -42,6 +42,25 @@ pub enum Diet {
     Carnivore,
 }
 
+/// **What a pack does once it has won a battle at a camp** — the species' success action
+/// (`.claude/rules/core_sim/battles.md`). Persisted-enum convention. A raider variant (it takes
+/// something) is the place this grows; nothing builds it yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BattleSuccess {
+    /// The pack goes away: the hidden take no further losses from it. The default.
+    #[default]
+    SniffAndLeave,
+}
+
+impl BattleSuccess {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SniffAndLeave => "sniff_and_leave",
+        }
+    }
+}
+
 impl Diet {
     /// Stable string key (the JSON spelling and any future snapshot field).
     pub fn as_str(&self) -> &'static str {
@@ -459,6 +478,16 @@ pub struct SpeciesDef {
     /// finite & in `[0, 1]`.
     #[serde(default)]
     pub aggression: f32,
+    /// **Hexes a turn this species covers** — the one number `crate::movement::hexes_this_turn`
+    /// reads for a beast, so a battle's pursuit asks the function and never this field. `0` = the
+    /// species never gives chase (every herbivore ships it); a species that raids a camp
+    /// (a carnivore with `aggression > 0`) must be faster than nothing. Validated finite and `>= 0`.
+    #[serde(default)]
+    pub speed: f32,
+    /// **What the pack does once its battle at a camp is won** ([`BattleSuccess`]). Validated by
+    /// the enum itself: an unknown name does not parse.
+    #[serde(default)]
+    pub battle_success: BattleSuccess,
     /// **Does it fight back when attacked?** `0..1` — the probability it turns and fights a hunting
     /// party rather than *fleeing*. The other half of the behaviour split (with [`SpeciesDef::aggression`]):
     /// `aggression` is "does it start it", `ferocity` is "does it finish it". **Danger is DERIVED, never
@@ -2390,6 +2419,13 @@ impl FaunaConfig {
             // there is no coherent zero: a body that soaks nothing is not "unprotected", it is absent.
             require_positive_finite(species_field("combat.durability"), def.combat.durability)?;
             require_in_unit_range(species_field("aggression"), def.aggression)?;
+            // A raider that cannot move cannot reach a camp or give chase, so a carnivore with
+            // `aggression > 0` demands a speed; every other species may leave it `0` (a herbivore's
+            // `aggression` is how it fights a hunter, not a raid on a camp).
+            require_non_negative_finite(species_field("speed"), def.speed)?;
+            if def.diet == Diet::Carnivore && def.aggression > 0.0 {
+                require_positive_finite(species_field("speed"), def.speed)?;
+            }
             // `ferocity` is a probability (fights back vs flees), so the same `[0, 1]` bound as
             // `aggression`. It scales the animal's effective attack in the hunt-casualty adapters.
             require_in_unit_range(species_field("ferocity"), def.ferocity)?;
@@ -3920,6 +3956,30 @@ mod tests {
 
     /// A negative shed rate would *add* animals to an under-contained herd (`docs/plan_fauna_neglect_escape.md`
     /// §3.4). Each of the three neglect-escape dials must be finite & non-negative.
+    /// A raider that cannot move cannot reach a camp or give chase, and a negative speed is nonsense.
+    #[test]
+    fn validate_rejects_a_raiding_species_with_no_speed_and_a_negative_speed() {
+        let err = reject(|json| json["species"]["wolf"]["speed"] = (0.0).into());
+        assert_rejects_field(err, "species.wolf.speed");
+        let err = reject(|json| json["species"]["deer"]["speed"] = (-1.0).into());
+        assert_rejects_field(err, "species.deer.speed");
+    }
+
+    #[test]
+    fn the_wolf_outruns_people_and_carries_a_battle_success() {
+        let fauna = FaunaConfig::builtin();
+        let wolf = fauna.species_by_display("Grey Wolf Pack").unwrap();
+        assert_eq!(wolf.speed, 6.0);
+        assert_eq!(wolf.battle_success, BattleSuccess::SniffAndLeave);
+        assert_eq!(BattleSuccess::default(), BattleSuccess::SniffAndLeave);
+    }
+
+    #[test]
+    fn an_unknown_battle_success_does_not_parse() {
+        let err = reject(|json| json["species"]["wolf"]["battle_success"] = "raid".into());
+        assert!(err.to_string().contains("battle_success") || err.to_string().contains("raid"));
+    }
+
     #[test]
     fn validate_rejects_a_negative_pastoral_escape_fraction() {
         for bad in [-0.01, -1.0] {

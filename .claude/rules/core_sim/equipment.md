@@ -1433,6 +1433,9 @@ weapons a wielder may hold. `EquipmentStat::Defense` names the stat a wielder bl
 no unequipped side - the bare hand's defence is the `person` roster row's, like `attack`).
 
 - `KitJob::Militia` is a wielder, not a labor row: `default_kits.militia` is `none`, and `none` lists it.
+- **A tier may carry its own `wield` block** (`EquipmentTier.wield`), so a flint club can differ from a bone one in a
+  wielder's hands; the item-level block is the fallback. The muster reads it through one function,
+  `EquipmentConfig::wield_profile(item, tier, wielder)`. Shipped tiers repeat the item values.
 - Shipped: spears warrior `20 / 2.8`, militia `12 / 2.8`; clubs warrior `6 / 2.0`, militia `3 / 1.5`. Defences
   stay under the wolf's attack `3` so wolves can still hurt defenders. Opening values, playtest levers.
 - `validate` rejects a `wield` job outside `KitJob::WIELDERS` and a non-finite or negative value; an unknown

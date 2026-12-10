@@ -182,7 +182,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 85 | The chief's land warning: `BandProposals` gained `advice` and `land_shortfall_turns`; a version-84 blob lacks them |
 /// | 86 | A band with no leader is staffed by main's passes again (`leaderless_staffing`): `BuildCrew` regained `fed_first`, `BandBench` regained `first_call` and `hold_losses`; a version-85 blob lacks them |
 /// | 87 | A hex has no worker cap: `StaffedCrew` lost `tile_short` (the heads a tile could not fit); a version-86 blob carries it |
-pub const SAVE_FORMAT_VERSION: u32 = 87;
+/// | 88 | Battles (#850): `SimState` gained `battles` (`Battles`, every battle and its id counter), `LaborAllocation` gained the Warrior card's `army_defence_share`, `militia_call` and `pursue`, and `FaunaConfig` species gained `speed` / `battle_success` (config only); a version-87 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 88;
 
 /// gzip level for the payload document.
 ///

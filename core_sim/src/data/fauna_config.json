@@ -615,6 +615,8 @@
       "combat": { "attack": 3.0, "defense": 3.0, "durability": 20, "wariness": 0.70, "range": "melee" },
       "ferocity": 0.8,
       "aggression": 0.6,
+      "speed": 6.0,
+      "battle_success": "sniff_and_leave",
       "prey_ratio": 0.10,
       "fodder_per_biomass": 0.0,
       "hunt_yield": {

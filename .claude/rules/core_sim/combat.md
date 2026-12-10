@@ -595,3 +595,6 @@ costs a fraction of **that turn's food income** — a real larder debit, capped 
 
 ---
 
+## Battles wrap this resolver
+
+`combat_config.json` carries a required `battle` block (levers for the brawl at a camp). `resolve_fight` is unchanged; see `battles.md`.

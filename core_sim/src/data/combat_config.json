@@ -10,5 +10,17 @@
   "_comment_forecast_range_sigmas": "How WIDE the pre-commit forecast's reported range is, in standard deviations of the take's own binomials (docs/plan_hunt_through_combat.md 6.4). A forecast has no event seed - retreat_seed is composed from (map_seed, tick, herd, party) and a projection cannot know a future tick - so it makes NO draw and reads the distribution instead: the point estimate is the mean and the reported low/high are this many sigmas either side. Ships 2.0, ~95% of a normal-approximated binomial, which is the '6-11, likely 9' the design asks for. It is a READOUT width, never a model term: nothing the sim resolves reads it. THE BAND IT SETS IS REAL ON EVERY WILD-HUNT AND RAID ROW - the roster authors combat.wariness at 0.10-0.85, so the retreat stage draws and its binomial has spread, and this lever is what decides how wide the reported low/high sit around it. (An earlier draft of this line ended 'at the shipped wariness 0 / hit_chance 1.0 the distribution is degenerate', which was true only before those values were authored.) Where NO stage draws the range still collapses to a point on its own, with no flag: the plant web, a pen, and a species a test holds at wariness 0. hit_chance 1.0 makes the FIGHT'S stage degenerate, not the whole distribution.",
   "forecast_range_sigmas": 2.0,
   "_comment_hunt_injury_damage_per_animal": "Damage a hunt does to its own party per ANIMAL ENGAGED, independent of what the quarry swings (docs/plan_hunt_through_combat.md 4.6). Hunters fall, break bones, are trampled in a drive, cut themselves butchering - a harmless animal is not a risk-free day out. It scales with the ENGAGEMENT, not the quarry (more animals worked, more chances to get hurt), which is why it is one lever here and not a per-species field: the danger is in the activity, not in the rabbit. Rides the expedition_danger_multiplier like every other blow. Ships 0.15 - against a person's durability 20 that is a body down per ~133 animal-contacts, texture rather than a second combat model.",
-  "hunt_injury_damage_per_animal": 0.15
+  "hunt_injury_damage_per_animal": 0.15,
+  "_comment_battle": "THE BRAWL AT A CAMP (docs/plan_battles.md, .claude/rules/core_sim/battles.md). Every value is an OPENING value to playtest, and battle code holds no number of its own. rounds_per_turn: rounds fought inside one turn's resolution (a battle unsettled after them carries over). regroup_blow_share: share of blows a group on Regroup takes against 1 for Hold. stray_share: share of the attacker's blows that reach the camp's hidden non-fighters each round while the defence holds. break_point_defence / break_point_attack: loss share of start headcount at which a group on that stance breaks (a defender holds on longer than an attacker presses). pursuit_blow_share: share of a normal round's blows a pursuit round strikes a fleeing group with. militia_half_share: share of the workers in camp a Half call raises. opening_defence_share: where a Warrior card's army slider starts. people_on_foot_speed: hexes a turn for people on foot, the one number crate::movement compares a beast's species speed against.",
+  "battle": {
+    "rounds_per_turn": 3,
+    "regroup_blow_share": 0.25,
+    "stray_share": 0.1,
+    "break_point_defence": 0.35,
+    "break_point_attack": 0.2,
+    "pursuit_blow_share": 0.5,
+    "militia_half_share": 0.5,
+    "opening_defence_share": 0.8,
+    "people_on_foot_speed": 3.0
+  }
 }
