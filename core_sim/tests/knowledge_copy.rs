@@ -1,6 +1,7 @@
-//! A knowledge no rung teaches has no catalog-derived note on the client's knowledge screen, so
-//! its "What it lets you do" and "How it is learned" copy comes only from two GDScript tables.
-//! `ritual` and then `writing` shipped with those blank; this guard fails the build instead.
+//! Every knowledge the ladder teaches (rung `earns_knowledge` plus `standalone_knowledges`) needs
+//! authored copy in two GDScript tables for the knowledge screen's "What it lets you do" and "How
+//! it is learned" text. A standalone one has no catalog-derived fallback at all (`ritual`, then
+//! `writing`, shipped blank); a rung-taught lesson should carry authored text too.
 
 use std::fs;
 use std::path::PathBuf;
@@ -12,22 +13,48 @@ const UNLOCK_NOTES_TABLE: &str = "KNOWLEDGE_UNLOCK_NOTES";
 const PRACTISE_NOTES_FILE: &str =
     "../clients/godot_thin_client/src/scripts/ui/hud/hud_knowledge_vocab.gd";
 const PRACTISE_NOTES_TABLE: &str = "PRACTISE_NOTES";
-/// A standalone knowledge known to be in the roster, so a parser that finds nothing cannot pass.
+/// A standalone knowledge known to be taught, so a parser that finds nothing cannot pass.
 const LIVENESS_ID: &str = "ritual";
+/// A rung-taught knowledge known to be taught, so the rung half cannot silently collect nothing.
+const RUNG_LIVENESS_ID: &str = "conservationism";
 
 fn manifest_path(rel: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel)
 }
 
-fn standalone_ids() -> Vec<String> {
+/// Every `earns_knowledge` string anywhere under `value` (the rungs sit under per-branch lists).
+fn collect_earned(value: &serde_json::Value, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, v) in map {
+                match (key.as_str(), v.as_str()) {
+                    ("earns_knowledge", Some(id)) => out.push(id.to_string()),
+                    _ => collect_earned(v, out),
+                }
+            }
+        }
+        serde_json::Value::Array(items) => items.iter().for_each(|v| collect_earned(v, out)),
+        _ => {}
+    }
+}
+
+/// Every knowledge the ladder teaches: each rung's `earns_knowledge` plus every standalone one,
+/// de-duplicated.
+fn taught_ids() -> Vec<String> {
     let text = fs::read_to_string(manifest_path(LADDER_JSON)).expect("read ladder json");
     let json: serde_json::Value = serde_json::from_str(&text).expect("parse ladder json");
-    json["standalone_knowledges"]
-        .as_array()
-        .expect("standalone_knowledges array")
-        .iter()
-        .map(|e| e["knowledge"].as_str().expect("knowledge id").to_string())
-        .collect()
+    let mut ids = Vec::new();
+    collect_earned(&json, &mut ids);
+    ids.extend(
+        json["standalone_knowledges"]
+            .as_array()
+            .expect("standalone_knowledges array")
+            .iter()
+            .map(|e| e["knowledge"].as_str().expect("knowledge id").to_string()),
+    );
+    let mut seen = std::collections::HashSet::new();
+    ids.retain(|id| seen.insert(id.clone()));
+    ids
 }
 
 /// Ids in the table's literal block that carry a non-empty string value. Only lines inside
@@ -76,8 +103,8 @@ fn check_source(source: &str, label: &str, table: &str, ids: &[String]) {
     let gone = missing(source, table, ids);
     assert!(
         gone.is_empty(),
-        "standalone knowledge(s) {gone:?} have no copy in {table} ({label}). No rung teaches them, \
-         so this table is what the knowledge screen shows for them; add a non-empty entry."
+        "knowledge(s) {gone:?} the ladder teaches have no copy in {table} ({label}). This table is \
+         what the knowledge screen shows for a knowledge the ladder teaches; add a non-empty entry."
     );
 }
 
@@ -87,12 +114,16 @@ fn check(file: &str, table: &str, ids: &[String]) {
 }
 
 #[test]
-fn every_standalone_knowledge_has_client_copy() {
-    let ids = standalone_ids();
-    assert!(!ids.is_empty(), "no standalone_knowledges parsed");
+fn every_taught_knowledge_has_client_copy() {
+    let ids = taught_ids();
+    assert!(!ids.is_empty(), "no taught knowledges parsed");
     assert!(
         ids.iter().any(|i| i == LIVENESS_ID),
-        "`{LIVENESS_ID}` not standalone"
+        "`{LIVENESS_ID}` not collected"
+    );
+    assert!(
+        ids.iter().any(|i| i == RUNG_LIVENESS_ID),
+        "`{RUNG_LIVENESS_ID}` not collected: the rung half found nothing"
     );
     check(UNLOCK_NOTES_FILE, UNLOCK_NOTES_TABLE, &ids);
     check(PRACTISE_NOTES_FILE, PRACTISE_NOTES_TABLE, &ids);

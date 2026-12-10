@@ -129,6 +129,16 @@ const KNOWLEDGE_UNLOCK_NOTES := {
 	# Ritual (#692): taught by gatherings, unlocks the monument.
 	"ritual": "Raise a monument at a gathering ground, a place where your dead lie or bands have met.",
 	"messengers": "Bands share food up to 4 tiles apart instead of 3, news passes through one more band, and kin stay in touch about twice as long.",
+	# Forestry and extraction (intensification_ladder.json: felling / coppice / quarry rungs'
+	# `extraction_payoff.yield_per_worker_turn`, `regrowth_multiplier`; deadfall and surface gathering are the
+	# floor rungs they are quoted against).
+	"woodcraft": "The Fell order is now available on woods: 2 wood per worker a turn, against 0.3 from deadfall.",
+	"conservationism": "The Coppice order is now available on rich woods: 2.5 wood per worker a turn, and the wood grows back twice as fast.",
+	"quarrying": "The Quarry order is now available on rich rock: 2.2 stone per worker a turn, against 0.4 from surface gathering.",
+	# Granaries: the `food_stores:granary` rung (`store`), which supply_network_config `books_from_rung` puts on the books.
+	"granaries": "The Store order is now available on a storage pit, to raise a granary. Each granary you hold goes on your books.",
+	# Selective breeding: the pen rung's `knowledge_gains` (regrowth_gain 1.25) lifts EVERY penned herd, not only a ranch.
+	"selective_breeding": "Every herd in a pen breeds 1.25 times as fast, a small pen as well as a ranch.",
 	# Writing (#712): taught by traffic through the books; lifts the books' room and opens the written medium.
 	"writing": "Your people can keep track of 9 granaries and routes instead of 3, so less food goes missing, and their story can be written down.",
 }

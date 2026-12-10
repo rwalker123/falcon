@@ -513,12 +513,37 @@ static func _craft_node(row: Dictionary, model: Dictionary) -> Dictionary:
 		HudKnowledgeVocab.NODE_IN_USE_COUNT: 1 if in_use else 0,
 		HudKnowledgeVocab.NODE_UNSPENT_TESTABLE: true,
 		HudKnowledgeVocab.NODE_UNSPENT: known and not in_use,
-		HudKnowledgeVocab.NODE_NOTE: HudKnowledgeVocab.CRAFT_UNLOCK_NOTE_FORMAT % display,
+		HudKnowledgeVocab.NODE_NOTE: craft_unlock_note(craft_id, display, model.get(MODEL_RECIPES, [])),
 		HudKnowledgeVocab.NODE_PRACTISE: HudKnowledgeVocab.CRAFT_PRACTISE_NOTE,
 		HudKnowledgeVocab.NODE_NEW: _is_new(craft_id, _state_for(craft_fraction(row), known), model),
 		HudKnowledgeVocab.NODE_CONTACT_LESSON: contact_lesson_for(craft_id,
 			_state_for(craft_fraction(row), known), model),
 	}
+
+## **WHAT A CRAFT LETS YOU MAKE**, built from the recipe catalog: `Your people can make: a, b, c, d, +N more.`
+## Names are the recipes' `display_name`, de-duplicated (a recipe may come in several material variants), in
+## catalog order and capped at `CRAFT_MAKES_NAME_CAP`. A craft no recipe names falls back to the generic line.
+static func craft_unlock_note(craft_id: String, display: String, recipes: Array) -> String:
+	var names: Array[String] = []
+	for recipe_variant in recipes:
+		if not (recipe_variant is Dictionary):
+			continue
+		var recipe: Dictionary = recipe_variant
+		if String(recipe.get(HudCraftingVocab.RECIPE_CRAFT_KEY, "")) != craft_id:
+			continue
+		var name := String(recipe.get(HudCraftingVocab.RECIPE_DISPLAY_NAME_KEY, "")).strip_edges().to_lower()
+		if name != "" and not names.has(name):
+			names.append(name)
+	if names.is_empty():
+		return HudKnowledgeVocab.CRAFT_UNLOCK_NOTE_FORMAT % display
+	var shown: Array[String] = []
+	for index in mini(names.size(), HudKnowledgeVocab.CRAFT_MAKES_NAME_CAP):
+		shown.append(names[index])
+	var list := HudKnowledgeVocab.CRAFT_MAKES_SEPARATOR.join(shown)
+	if names.size() > HudKnowledgeVocab.CRAFT_MAKES_NAME_CAP:
+		list += HudKnowledgeVocab.CRAFT_MAKES_SEPARATOR \
+			+ HudKnowledgeVocab.CRAFT_MAKES_MORE_FORMAT % (names.size() - HudKnowledgeVocab.CRAFT_MAKES_NAME_CAP)
+	return HudKnowledgeVocab.CRAFT_MAKES_FORMAT % list
 
 ## **A CRAFT TRACK'S 0..1, AGAINST THE SIM'S OWN DENOMINATOR.** `completion_threshold` rides on the
 ## wire precisely so the client draws no scale of its own (`CraftKnowledgeState`), and a guessed

@@ -704,6 +704,7 @@ func _knowledge_frames() -> void:
 	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
 	await h._settle()
 	await _writing_reading()
+	await _help_text_reading()
 
 	# **STATE 4 — A FILTER LIVE, so the DIMMING is in a frame.** Non-matching nodes keep their place
 	# at `FILTERED_OUT_ALPHA`; the shape of the tree is most of what this screen teaches.
@@ -2591,6 +2592,8 @@ func _recipe(id: String, craft: String, equipment_id: String, material_id: Strin
 		output[HudCraftingVocab.RECIPE_OUTPUT_MATERIAL_ID_KEY] = material_id
 	return {
 		HudCraftingVocab.RECIPE_ID_KEY: id,
+		# The wire's `display_name` is the item's own name, which the craft's unlock line lists.
+		HudCraftingVocab.RECIPE_DISPLAY_NAME_KEY: (equipment_id if equipment_id != "" else material_id).capitalize(),
 		HudCraftingVocab.RECIPE_CRAFT_KEY: craft,
 		HudCraftingVocab.RECIPE_OUTPUTS_KEY: [output],
 	}
@@ -2697,4 +2700,85 @@ func _writing_reading() -> void:
 	h._hud.update_sedentarization([])
 	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
 	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
+	await h._settle()
+
+# ---- every knowledge has help text, and no reading breathes -------------------------------------------
+
+const CRAFT_KNAPPING := "knapping"
+## Seven knapping recipes: more than `CRAFT_MAKES_NAME_CAP`, so the "+N more" tail is in a frame.
+const KNAPPING_RECIPE_NAMES := ["Spear", "Scraper", "Knife", "Blade", "Axe", "Adze", "Awl head"]
+
+func _knapping_recipes() -> Array:
+	var recipes := []
+	for name in KNAPPING_RECIPE_NAMES:
+		recipes.append({
+			HudCraftingVocab.RECIPE_ID_KEY: "knap_" + String(name).to_lower(),
+			HudCraftingVocab.RECIPE_DISPLAY_NAME_KEY: name,
+			HudCraftingVocab.RECIPE_CRAFT_KEY: CRAFT_KNAPPING,
+			HudCraftingVocab.RECIPE_OUTPUTS_KEY: [{HudCraftingVocab.RECIPE_OUTPUT_EQUIPMENT_ID_KEY: "x"}],
+		})
+	return recipes
+
+## `knowledge_panel_help_craft` / `knowledge_panel_help_ladder`: the screen over the COMPLETE roster, every
+## node known. Asserts every node carries a note and a practise line, the crafts' unlock line names recipes
+## the fixture carries (and falls back to the generic line for a craft with none), and that opening any
+## reading leaves the card where it was.
+func _help_text_reading() -> void:
+	var tracks := KnowledgeFx.tracks_all_at(PROGRESS_KNOWN)
+	for key in [KnowledgeFx.KNOWLEDGE_WRITING, KnowledgeFx.KNOWLEDGE_GRANARIES, KnowledgeFx.KNOWLEDGE_RITUAL,
+			KnowledgeFx.KNOWLEDGE_MESSENGERS]:
+		tracks[key] = PROGRESS_KNOWN
+	h._hud.update_intensification([_wire_tracks(tracks)])
+	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster_complete())
+	var crafts := _craft_knowledge_all_known()
+	crafts.append(_craft(CRAFT_KNAPPING, "Knapping", true, CRAFT_THRESHOLD))
+	var recipes := _recipes()
+	recipes.append_array(_knapping_recipes())
+	h._hud.update_crafting_catalogues([], [], recipes, crafts)
+	await h._settle()
+	var controller = h._hud.knowledge_panel()
+	var seen := 0
+	for node in controller.nodes():
+		var key := String(node[HudKnowledgeVocab.NODE_KEY])
+		seen += 1
+		h._assert_hud("knowledge help (%s) — has an unlock note" % key,
+			String(node[HudKnowledgeVocab.NODE_NOTE]).strip_edges() != "")
+		h._assert_hud("knowledge help (%s) — has a practise line" % key,
+			String(node[HudKnowledgeVocab.NODE_PRACTISE]).strip_edges() != "")
+	var expected := KnowledgeFx.ladder_roster_complete().size() + crafts.size()
+	h._assert_hud("knowledge help — the complete roster was walked (%d of %d nodes)" % [seen, expected],
+		seen == expected)
+	# Falsifiable against the fixture's recipes: the line names exactly what the fixture's recipes make.
+	var tanning := String(_node_in(controller.nodes(), CRAFT_TANNING)[HudKnowledgeVocab.NODE_NOTE])
+	h._assert_hud("knowledge help — tanning's line is built from its recipes (`%s`)" % tanning,
+		tanning == "Your people can make: tunic, leather.")
+	var weaving := String(_node_in(controller.nodes(), CRAFT_WEAVING)[HudKnowledgeVocab.NODE_NOTE])
+	h._assert_hud("knowledge help — weaving names its basket (`%s`)" % weaving,
+		weaving == "Your people can make: basket.")
+	var knapping := String(_node_in(controller.nodes(), CRAFT_KNAPPING)[HudKnowledgeVocab.NODE_NOTE])
+	h._assert_hud("knowledge help — knapping lists %d names then `+3 more` (`%s`)"
+			% [HudKnowledgeVocab.CRAFT_MAKES_NAME_CAP, knapping],
+		knapping == "Your people can make: spear, scraper, knife, blade, +3 more.")
+	h._assert_hud("knowledge help — a craft with no recipe keeps the generic line",
+		KnowledgeRoster.craft_unlock_note("nothing", "Nothing", recipes)
+			== HudKnowledgeVocab.CRAFT_UNLOCK_NOTE_FORMAT % "Nothing")
+	var panel: KnowledgePanel = controller.panel()
+	var closed_card: Vector2 = panel.card().size
+	var tallest := ""
+	for node in controller.nodes():
+		var key := String(node[HudKnowledgeVocab.NODE_KEY])
+		await _press_node(key)
+		if not panel.card().size.is_equal_approx(closed_card):
+			h._assert_hud("knowledge help (%s) — the card does not breathe (%s -> %s)"
+					% [key, str(closed_card), str(panel.card().size)], false)
+			tallest = key
+		if key == CRAFT_KNAPPING:
+			await h._save("knowledge_panel_help_craft")
+		elif key == "woodcraft":
+			await h._save("knowledge_panel_help_ladder")
+		await _press_node(key)
+	h._assert_hud("knowledge help — no reading on the complete roster breathes", tallest == "")
+	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
+	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
+	h._hud.update_crafting_catalogues([], [], _recipes(), _craft_knowledge_mixed())
 	await h._settle()

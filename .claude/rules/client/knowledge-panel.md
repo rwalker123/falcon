@@ -921,6 +921,29 @@ and the generic `DETAIL_WHERE_UNLOCKLESS` shows. No other knowledge has an overr
 `knowledge_panel_writing` frame pushes `KnowledgeFx.ladder_roster_with_writing()` and asserts all three
 shapes, the fallback, both note columns, and that the card does not breathe. `writing` sets `DETAIL_BLOCK_MIN_HEIGHT` (190): all three columns wrap to four lines at the card's width.
 
+## Which knowledges carry authored text
+
+Every knowledge on the screen has a non-empty unlock note and practise line; the preview chapter's
+`knowledge_panel_help_*` states walk the complete fixture roster (`KnowledgeFx.ladder_roster_complete()` plus
+the four crafts) and assert it, and that no reading makes the card grow. Ladder knowledges take them from
+`FactionReadouts.KNOWLEDGE_UNLOCK_NOTES` / `HudKnowledgeVocab.PRACTISE_NOTES`: `cultivation`, `seed_selection`,
+`worked_land`, `herding`, `penning`, `roadbuilding`, `paving`, `herd_lore`, `travois`, `drives`, `storage`,
+`ritual`, `messengers`, `writing`, and the five forestry / extraction / stores / breeding entries below.
+Numbers in these notes are the ladder config's: `woodcraft` (Fell: 2 wood per worker a turn against deadfall's 0.3),
+`conservationism` (Coppice: 2.5 wood, `regrowth_multiplier` 2), `quarrying` (Quarry: 2.2 stone against surface
+gathering's 0.4), `granaries` (the Store order raises a granary, which `books_from_rung` puts on the books),
+`selective_breeding` (the pen's `regrowth_gain` 1.25, which lifts every penned herd, not only a ranch; learned
+by keeping a ranch, a pen with `min_rings` 2). The authored `selective_breeding` note replaces the catalog-derived
+one. Practise lines follow the rung that `earns_knowledge` the lesson: deadfall teaches woodcraft, felling
+conservationism, surface gathering quarrying, the storage pit granaries.
+
+A craft's unlock line is built from the recipe catalog `KnowledgePanelController.set_catalogues` receives:
+`KnowledgeRoster.craft_unlock_note` lists the de-duplicated lowercased `display_name` of every recipe whose `craft` is
+that craft, as `Your people can make: a, b, c, d, +N more.`, capped at `HudKnowledgeVocab.CRAFT_MAKES_NAME_CAP`
+(4, chosen so the column stays inside `DETAIL_BLOCK_MIN_HEIGHT`). A craft with no recipe on the wire keeps
+`CRAFT_UNLOCK_NOTE_FORMAT`. The craft practise line is unchanged: the sim credits a craft's lesson per item finished at
+a bench, for the recipe's own `craft` (`systems/crafting.rs`, `credit_craft_lesson`).
+
 ## Worked Land and Selective breeding (issue #175)
 
 Both lessons are roster rows. Where the hand-written `KNOWLEDGE_UNLOCK_NOTES` has no sentence the node

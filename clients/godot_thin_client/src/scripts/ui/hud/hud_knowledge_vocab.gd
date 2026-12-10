@@ -445,6 +445,13 @@ const PRACTISE_NOTES := {
 	# Messengers (docs/plan_far_kin.md) — taught by staying in touch with far kin and by trade
 	# expeditions between your own bands.
 	"messengers": "Learned by keeping in touch with kin who live far away, and by trade trips and envoys between your own bands.",
+	# Forestry / extraction: each is earned by working the rung beneath the one it unlocks
+	# (`earns_knowledge` on deadfall, felling, surface gathering, storage pit; the pen's ranch size tier).
+	"woodcraft": "Your people learn it by gathering deadfall from woods.",
+	"conservationism": "Your people learn it by working woods they have already felled.",
+	"quarrying": "Your people learn it by gathering stone lying on the surface.",
+	"granaries": "Your people learn it by keeping a storage pit they have dug.",
+	"selective_breeding": "Your people learn it by keeping a ranch, a pen you have fenced out to 2 rings.",
 	# Writing (#712) — taught by traffic through the books, faster while the books are over room.
 	"writing": "Learned by moving goods through your granaries and along routes, and faster while your books are over their limit.",
 }
@@ -455,7 +462,16 @@ const PRACTISE_NOTES := {
 const CRAFT_PRACTISE_NOTE := "Your people learn it by finishing things at the bench that are made of it."
 ## What a craft lets you do. The sim resolves the craft's DISPLAY NAME; this is the only sentence the
 ## client composes about one, and it says the thing a craft actually buys.
+## The fallback, for a craft with no recipe on the wire.
 const CRAFT_UNLOCK_NOTE_FORMAT := "Things made of %s can be worked at a bench."
+## **WHAT A CRAFT LETS YOU MAKE, FROM THE RECIPE CATALOG** the crafting panel already receives: the
+## recipes whose `craft` is this craft, by their display names, lowercased as the work strip words a kit.
+const CRAFT_MAKES_FORMAT := "Your people can make: %s."
+const CRAFT_MAKES_SEPARATOR := ", "
+const CRAFT_MAKES_MORE_FORMAT := "+%d more"
+## How many recipe names the line lists before "+N more". Chosen so the unlock column stays inside
+## `DETAIL_BLOCK_MIN_HEIGHT` at the card's width (the harness opens every craft to prove it).
+const CRAFT_MAKES_NAME_CAP := 4
 
 ## ⛔ **`UNLOCKLESS_TRACKS` IS RETIRED — *step or capability* FALLS OUT OF THE CONFIG NOW.**
 ##
