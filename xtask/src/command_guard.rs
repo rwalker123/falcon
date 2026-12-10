@@ -442,6 +442,9 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         | CommandPayload::BenchRemoveKit { band_id, .. }
         | CommandPayload::BenchRaiseKit { band_id, .. }
         | CommandPayload::BenchAuto { band_id, .. }
+        // …and the two battle verbs: the Warrior card and a battle's groups belong to one camp.
+        | CommandPayload::WarriorSettings { band_id, .. }
+        | CommandPayload::BattleOrder { band_id, .. }
         | CommandPayload::BenchAutoSkip { band_id, .. } => Some(*band_id),
         // ⛔ **AND `abandon` NAMES A PLACE** (arc #532). The roadwork roster's `✕` is its only
         // emitter and it deliberately carries no band token: the sim drops every holding this

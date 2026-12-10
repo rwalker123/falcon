@@ -348,6 +348,18 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "bench_auto <faction_id> <band_id> on|off",
     },
     CommandVerbHelp {
+        verb: "warrior_settings",
+        aliases: &[],
+        summary: "SET A BAND'S WARRIOR CARD for the next battle at its camp. `defence=<0..1>` is the share of the ARMY set to defence (the rest attacks); `militia=none|half|all` is how much of the band's workers are called to the camp when a battle opens (the militia is always on defence and arms from the weapons the army leaves); `pursue=on|off` sends the army after a broken foe it outpaces. Name at least one; a setting left out stays as it was. A battle already under way keeps the groups it opened with - use `battle_order` on it.",
+        usage: "warrior_settings <faction_id> <band_id> [defence=<0..1>] [militia=none|half|all] [pursue=on|off]",
+    },
+    CommandVerbHelp {
+        verb: "battle_order",
+        aliases: &[],
+        summary: "ORDER ONE GROUP OF THE BATTLE AT A BAND'S CAMP, effective from the next round. `hold` fights on, `regroup` pulls back to recover (it deals and takes a fraction of the blows), `retreat` quits the field - an army that retreats gives up the camp; the militia cannot retreat. `pursue=on|off` sets whether the group chases a broken foe. Refused when no battle is under way at the camp.",
+        usage: "battle_order <faction_id> <band_id> army|militia hold|regroup|retreat [pursue=on|off]",
+    },
+    CommandVerbHelp {
         verb: "bench_auto_skip",
         aliases: &[],
         summary: "SKIP THE AUTO ORDER THE BENCH IS WAITING ON: its item is set aside (it returns when the queue is next empty and the item can be drawn) and the next suggestion is queued. Refused unless the bench has no workable order and the head order is an auto order.",
@@ -522,6 +534,41 @@ pub enum CommandParseError {
     InvalidConfigOverrideKind(String),
     #[error("unexpected token '{0}'")]
     UnexpectedToken(String),
+}
+
+/// The `warrior_settings` key naming the army's defence share.
+const WARRIOR_KEY_DEFENCE: &str = "defence";
+/// The `warrior_settings` key naming the militia call.
+const WARRIOR_KEY_MILITIA: &str = "militia";
+/// The key naming a pursue switch, on `warrior_settings` and `battle_order`.
+const BATTLE_KEY_PURSUE: &str = "pursue";
+/// The militia-call words, matching `MilitiaCall`'s wire words.
+const MILITIA_CALL_WORDS: [&str; 3] = ["none", "half", "all"];
+/// The groups a battle order may name; the pack is never orderable.
+const BATTLE_ORDER_GROUPS: [&str; 2] = ["army", "militia"];
+/// The orders a battle order may give, matching `GroupOrder`'s wire words.
+const BATTLE_ORDER_WORDS: [&str; 3] = ["hold", "regroup", "retreat"];
+
+/// One of a closed set of words, lowercased, or the parse error naming it.
+fn parse_word(
+    value: &str,
+    words: &[&str],
+    context: &'static str,
+) -> Result<String, CommandParseError> {
+    let lowered = value.to_ascii_lowercase();
+    if words.contains(&lowered.as_str()) {
+        Ok(lowered)
+    } else {
+        Err(CommandParseError::UnexpectedArgument(format!(
+            "{context}: '{value}' (one of {})",
+            words.join("|")
+        )))
+    }
+}
+
+/// `pursue=on|off`'s value.
+fn parse_pursue(value: &str) -> Result<bool, CommandParseError> {
+    parse_bool(value, "pursue")
 }
 
 pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseError> {
@@ -1758,6 +1805,78 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 faction_id: parse_u32(faction_str, "bench_auto faction")?,
                 band_id: parse_u64(band_str, "bench_auto band_id")?,
                 enabled,
+            })
+        }
+        "warrior_settings" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let band_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("band_id"))?;
+            let mut defence_share = None;
+            let mut militia_call = None;
+            let mut pursue = None;
+            for token in parts.by_ref() {
+                let (key, value) = token
+                    .split_once('=')
+                    .ok_or_else(|| CommandParseError::UnexpectedToken(token.to_string()))?;
+                match key.to_ascii_lowercase().as_str() {
+                    WARRIOR_KEY_DEFENCE => {
+                        defence_share = Some(parse_f32(value, "warrior_settings defence")?);
+                    }
+                    WARRIOR_KEY_MILITIA => {
+                        militia_call = Some(parse_word(
+                            value,
+                            &MILITIA_CALL_WORDS,
+                            "warrior_settings militia",
+                        )?);
+                    }
+                    BATTLE_KEY_PURSUE => pursue = Some(parse_pursue(value)?),
+                    _ => return Err(CommandParseError::UnexpectedToken(token.to_string())),
+                }
+            }
+            if defence_share.is_none() && militia_call.is_none() && pursue.is_none() {
+                return Err(CommandParseError::MissingArgument(
+                    "a setting (defence=, militia= or pursue=)",
+                ));
+            }
+            Ok(CommandPayload::WarriorSettings {
+                faction_id: parse_u32(faction_str, "warrior_settings faction")?,
+                band_id: parse_u64(band_str, "warrior_settings band_id")?,
+                defence_share,
+                militia_call,
+                pursue,
+            })
+        }
+        "battle_order" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let band_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("band_id"))?;
+            let group = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("army|militia"))?;
+            let order = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("hold|regroup|retreat"))?;
+            let mut pursue = None;
+            for token in parts.by_ref() {
+                match token.split_once('=') {
+                    Some((key, value)) if key.eq_ignore_ascii_case(BATTLE_KEY_PURSUE) => {
+                        pursue = Some(parse_pursue(value)?);
+                    }
+                    _ => return Err(CommandParseError::UnexpectedToken(token.to_string())),
+                }
+            }
+            Ok(CommandPayload::BattleOrder {
+                faction_id: parse_u32(faction_str, "battle_order faction")?,
+                band_id: parse_u64(band_str, "battle_order band_id")?,
+                group: parse_word(group, &BATTLE_ORDER_GROUPS, "battle_order group")?,
+                order: parse_word(order, &BATTLE_ORDER_WORDS, "battle_order order")?,
+                pursue,
             })
         }
         "bench_auto_skip" => {
@@ -3015,6 +3134,15 @@ fn parse_security_policy(token: &str) -> Result<SecurityPolicyKind, CommandParse
 /// (`commands_text`), and the server writes it into a run record's `commands.jsonl` for every
 /// command a seat sent. Any other verb falls back to its `Debug` form, which is readable and
 /// deliberately does not parse.
+/// A switch as the grammar spells it.
+fn on_off(on: bool) -> &'static str {
+    if on {
+        "on"
+    } else {
+        "off"
+    }
+}
+
 pub fn render_command_line(payload: &CommandPayload) -> String {
     match payload {
         CommandPayload::AssignLabor {
@@ -3204,6 +3332,38 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
         } => {
             let band = band_id.map_or_else(|| NO_BAND.to_owned(), |band| band.to_string());
             format!("split_band {faction_id} {band} {workers}")
+        }
+        CommandPayload::WarriorSettings {
+            faction_id,
+            band_id,
+            defence_share,
+            militia_call,
+            pursue,
+        } => {
+            let mut line = format!("warrior_settings {faction_id} {band_id}");
+            if let Some(share) = defence_share {
+                line.push_str(&format!(" {WARRIOR_KEY_DEFENCE}={share}"));
+            }
+            if let Some(call) = militia_call {
+                line.push_str(&format!(" {WARRIOR_KEY_MILITIA}={call}"));
+            }
+            if let Some(on) = pursue {
+                line.push_str(&format!(" {BATTLE_KEY_PURSUE}={}", on_off(*on)));
+            }
+            line
+        }
+        CommandPayload::BattleOrder {
+            faction_id,
+            band_id,
+            group,
+            order,
+            pursue,
+        } => {
+            let mut line = format!("battle_order {faction_id} {band_id} {group} {order}");
+            if let Some(on) = pursue {
+                line.push_str(&format!(" {BATTLE_KEY_PURSUE}={}", on_off(*on)));
+            }
+            line
         }
         CommandPayload::Orders {
             faction_id,
@@ -5986,6 +6146,85 @@ mod tests {
 
     /// **A tribe's orders are band-addressed and round-trip** (#862): the shapes
     /// `render_command_line` writes parse back to the same payload, and the proto round trip keeps it.
+    #[test]
+    fn the_battle_verbs_parse_render_back_and_round_trip_the_proto() {
+        use crate::commands::CommandEnvelope;
+        let cases = [
+            (
+                "warrior_settings 1 7 defence=0.6 militia=half pursue=on",
+                CommandPayload::WarriorSettings {
+                    faction_id: 1,
+                    band_id: 7,
+                    defence_share: Some(0.6),
+                    militia_call: Some("half".into()),
+                    pursue: Some(true),
+                },
+            ),
+            (
+                "warrior_settings 1 7 pursue=off",
+                CommandPayload::WarriorSettings {
+                    faction_id: 1,
+                    band_id: 7,
+                    defence_share: None,
+                    militia_call: None,
+                    pursue: Some(false),
+                },
+            ),
+            (
+                "battle_order 1 7 army regroup",
+                CommandPayload::BattleOrder {
+                    faction_id: 1,
+                    band_id: 7,
+                    group: "army".into(),
+                    order: "regroup".into(),
+                    pursue: None,
+                },
+            ),
+            (
+                "battle_order 1 7 militia hold pursue=off",
+                CommandPayload::BattleOrder {
+                    faction_id: 1,
+                    band_id: 7,
+                    group: "militia".into(),
+                    order: "hold".into(),
+                    pursue: Some(false),
+                },
+            ),
+        ];
+        for (line, payload) in cases {
+            assert_eq!(parse_command_line(line).expect(line), payload, "{line}");
+            assert_eq!(render_command_line(&payload), line);
+            let envelope = CommandEnvelope {
+                payload,
+                correlation_id: None,
+            };
+            let bytes = envelope.encode_to_vec().expect("encode");
+            assert_eq!(
+                CommandEnvelope::decode(&bytes).expect("decode"),
+                envelope,
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_battle_verbs_refuse_what_their_grammar_does_not_take() {
+        for line in [
+            "warrior_settings 1 7",
+            "warrior_settings 1 7 militia=most",
+            "warrior_settings 1 7 defence=lots",
+            "warrior_settings 1 7 stance=on",
+            "warrior_settings 1 7 half",
+            "battle_order 1 7 army",
+            "battle_order 1 7 pack hold",
+            "battle_order 1 7 army charge",
+            "battle_order 1 7 army hold extra",
+            "battle_order 1 7 army hold pursue=maybe",
+        ] {
+            assert!(parse_command_line(line).is_err(), "{line}");
+        }
+    }
+
     #[test]
     fn the_tribe_verbs_parse_and_render_back_and_round_trip_the_proto() {
         use crate::commands::{CommandEnvelope, TribeOrderAction};

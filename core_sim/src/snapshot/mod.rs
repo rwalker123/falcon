@@ -113,7 +113,7 @@ use crate::crisis::{
     CrisisTrendSample as InternalCrisisTrendSample,
 };
 
-mod battles;
+pub(crate) mod battles;
 mod campaign;
 mod capture;
 mod connections;

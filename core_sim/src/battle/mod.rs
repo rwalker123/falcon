@@ -11,6 +11,7 @@
 //! the [`Battles`] resource rides a checkpoint and a save as it stands.
 
 pub mod muster;
+pub mod orders;
 pub mod round;
 pub mod system;
 

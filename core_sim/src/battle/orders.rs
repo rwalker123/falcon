@@ -1,0 +1,224 @@
+//! **The two battle commands' bodies** — `warrior_settings` and `battle_order`
+//! (`.claude/rules/core_sim/battles.md` → "The commands").
+//!
+//! Both resolve the band among the faction's own resident bands (the `labor_commands` pattern), report a
+//! refusal on the [`CommandEventKind::BattleRound`] channel, and return what the caller needs to
+//! write the feed line. The words they take are the wire's: `snapshot/battles.rs` writes the same
+//! tokens back out.
+
+use bevy::prelude::World;
+
+use super::{Battles, GroupKind, GroupOrder, MilitiaCall, Pursuit};
+use crate::command_seam::CommandRefusal;
+use crate::labor_commands::{refused, select_starting_band};
+use crate::orders::FactionId;
+use crate::resources::CommandEventKind;
+use crate::LaborAllocation;
+
+/// The wire word for [`MilitiaCall::None`].
+const CALL_NONE: &str = "none";
+/// The wire word for [`MilitiaCall::Half`].
+const CALL_HALF: &str = "half";
+/// The wire word for [`MilitiaCall::All`].
+const CALL_ALL: &str = "all";
+/// The wire word for [`GroupKind::Army`].
+const GROUP_ARMY: &str = "army";
+/// The wire word for [`GroupKind::Militia`].
+const GROUP_MILITIA: &str = "militia";
+/// The wire word for [`GroupOrder::Hold`].
+const ORDER_HOLD: &str = "hold";
+/// The wire word for [`GroupOrder::Regroup`].
+const ORDER_REGROUP: &str = "regroup";
+/// The wire word for [`GroupOrder::Retreat`].
+const ORDER_RETREAT: &str = "retreat";
+
+/// What a `warrior_settings` leaves for the caller's feed line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WarriorSettingsApplied {
+    pub band_label: String,
+    pub band_id: Option<crate::components::BandId>,
+    /// The card as it now stands: defence share (`None` = the lever's opening share), call, pursue.
+    pub defence_share: Option<f32>,
+    pub militia_call: MilitiaCall,
+    /// [`Self::militia_call`] as the wire spells it.
+    pub militia_word: &'static str,
+    pub pursue: Pursuit,
+}
+
+/// What a `battle_order` leaves for the caller's feed line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BattleOrderApplied {
+    pub band_label: String,
+    pub band_id: Option<crate::components::BandId>,
+    pub group: GroupKind,
+    pub order: GroupOrder,
+    pub pursue: Pursuit,
+}
+
+fn pursuit_of(on: bool) -> Pursuit {
+    if on {
+        Pursuit::Pursue
+    } else {
+        Pursuit::Hold
+    }
+}
+
+fn parse_call(word: &str) -> Option<MilitiaCall> {
+    match word {
+        CALL_NONE => Some(MilitiaCall::None),
+        CALL_HALF => Some(MilitiaCall::Half),
+        CALL_ALL => Some(MilitiaCall::All),
+        _ => None,
+    }
+}
+
+/// **SET THE WARRIOR CARD** — the body of `warrior_settings <faction> <band> [defence=] [militia=]
+/// [pursue=]`. A setting left `None` stands as it was; at least one must be given. The card is
+/// standing intent, read when the next battle opens ([`super::camp_preview`] reads it for the
+/// cohort's numbers); a battle under way keeps the groups it opened with.
+pub fn apply_warrior_settings(
+    world: &mut World,
+    faction: FactionId,
+    band: u64,
+    defence_share: Option<f32>,
+    militia_call: Option<&str>,
+    pursue: Option<bool>,
+) -> Result<WarriorSettingsApplied, CommandRefusal> {
+    let kind = CommandEventKind::BattleRound;
+    if defence_share.is_none() && militia_call.is_none() && pursue.is_none() {
+        return Err(refused(
+            kind,
+            "warrior_settings names nothing to set (defence, militia or pursue).",
+        ));
+    }
+    if let Some(share) = defence_share {
+        if !share.is_finite() || !(0.0..=1.0).contains(&share) {
+            return Err(refused(
+                kind,
+                format!("The army's defence share is {share}; it must be between 0 and 1."),
+            ));
+        }
+    }
+    let call = match militia_call {
+        None => None,
+        Some(word) => Some(parse_call(word).ok_or_else(|| {
+            refused(
+                kind,
+                format!(
+                    "'{word}' is not a militia call; use {CALL_NONE}, {CALL_HALF} or {CALL_ALL}."
+                ),
+            )
+        })?),
+    };
+    let selected = select_starting_band(world, faction, Some(band), "warrior_settings")
+        .map_err(|reason| refused(kind, reason))?;
+    let Some(mut allocation) = world.get_mut::<LaborAllocation>(selected.entity) else {
+        return Err(refused(
+            kind,
+            format!("{} has no labor card to set.", selected.label),
+        ));
+    };
+    if let Some(share) = defence_share {
+        allocation.army_defence_share = Some(share);
+    }
+    if let Some(call) = call {
+        allocation.militia_call = call;
+    }
+    if let Some(on) = pursue {
+        allocation.pursue = pursuit_of(on);
+    }
+    Ok(WarriorSettingsApplied {
+        band_label: selected.label,
+        band_id: selected.id,
+        defence_share: allocation.army_defence_share,
+        militia_call: allocation.militia_call,
+        militia_word: crate::snapshot::battles::militia_call_word(allocation.militia_call),
+        pursue: allocation.pursue,
+    })
+}
+
+/// **ORDER ONE GROUP OF THE BATTLE AT A CAMP** — the body of `battle_order <faction> <band>
+/// army|militia hold|regroup|retreat [pursue=]`. Read by the next round. Refused when no battle is
+/// under way at the camp, the group is not in it or has broken, or the order is not one the group
+/// can give (the militia has no camp to give up, so it cannot retreat).
+pub fn apply_battle_order(
+    world: &mut World,
+    faction: FactionId,
+    band: u64,
+    group: &str,
+    order: &str,
+    pursue: Option<bool>,
+) -> Result<BattleOrderApplied, CommandRefusal> {
+    let kind = CommandEventKind::BattleRound;
+    let group_kind = match group {
+        GROUP_ARMY => GroupKind::Army,
+        GROUP_MILITIA => GroupKind::Militia,
+        other => {
+            return Err(refused(
+                kind,
+                format!("'{other}' cannot be ordered; use {GROUP_ARMY} or {GROUP_MILITIA}."),
+            ))
+        }
+    };
+    let group_order = match order {
+        ORDER_HOLD => GroupOrder::Hold,
+        ORDER_REGROUP => GroupOrder::Regroup,
+        ORDER_RETREAT => GroupOrder::Retreat,
+        other => {
+            return Err(refused(
+                kind,
+                format!(
+                    "'{other}' is not a battle order; use {ORDER_HOLD}, {ORDER_REGROUP} or {ORDER_RETREAT}."
+                ),
+            ))
+        }
+    };
+    if group_kind == GroupKind::Militia && group_order == GroupOrder::Retreat {
+        return Err(refused(
+            kind,
+            "The militia has no camp to give up and cannot retreat; use hold or regroup.",
+        ));
+    }
+    let selected = select_starting_band(world, faction, Some(band), "battle_order")
+        .map_err(|reason| refused(kind, reason))?;
+    let Some(camp) = selected.id else {
+        return Err(refused(kind, format!("{} has no camp id.", selected.label)));
+    };
+    let mut battles = world.resource_mut::<Battles>();
+    let Some(battle_id) = battles.at_camp(camp).map(|b| b.id) else {
+        return Err(refused(
+            kind,
+            format!("No battle is under way at {}.", selected.label),
+        ));
+    };
+    let battle = battles
+        .by_id
+        .get_mut(&battle_id)
+        .expect("the battle at_camp just named");
+    let Some(target) = battle.group_mut(group_kind) else {
+        return Err(refused(
+            kind,
+            format!("The battle at {} has no {group} to order.", selected.label),
+        ));
+    };
+    if target.broken {
+        return Err(refused(
+            kind,
+            format!(
+                "The {group} at {} has broken and takes no orders.",
+                selected.label
+            ),
+        ));
+    }
+    target.order = group_order;
+    if let Some(on) = pursue {
+        target.pursuit = pursuit_of(on);
+    }
+    Ok(BattleOrderApplied {
+        band_label: selected.label,
+        band_id: selected.id,
+        group: group_kind,
+        order: group_order,
+        pursue: target.pursuit,
+    })
+}

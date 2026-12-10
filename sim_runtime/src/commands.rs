@@ -504,6 +504,24 @@ pub enum CommandPayload {
         faction_id: u32,
         band_id: u64,
     },
+    /// **THE WARRIOR CARD'S SETTINGS FOR ONE BAND** - proto field 106. A field left `None` is left as
+    /// it stands; at least one is set. `militia_call` is `"none"`, `"half"` or `"all"`.
+    WarriorSettings {
+        faction_id: u32,
+        band_id: u64,
+        defence_share: Option<f32>,
+        militia_call: Option<String>,
+        pursue: Option<bool>,
+    },
+    /// **AN ORDER TO ONE GROUP OF THE BATTLE AT A BAND'S CAMP** - proto field 107. `group` is
+    /// `"army"` or `"militia"`, `order` is `"hold"`, `"regroup"` or `"retreat"`.
+    BattleOrder {
+        faction_id: u32,
+        band_id: u64,
+        group: String,
+        order: String,
+        pursue: Option<bool>,
+    },
     /// The Telling: answer a pending narrative fork with one of its authored choices.
     AnswerFork {
         faction_id: u32,
@@ -2557,6 +2575,32 @@ impl CommandEnvelope {
                 band_id: *band_id,
                 enabled: *enabled,
             }),
+            CommandPayload::WarriorSettings {
+                faction_id,
+                band_id,
+                defence_share,
+                militia_call,
+                pursue,
+            } => pb::command_envelope::Command::WarriorSettings(pb::WarriorSettingsCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                defence_share: *defence_share,
+                militia_call: militia_call.clone(),
+                pursue: *pursue,
+            }),
+            CommandPayload::BattleOrder {
+                faction_id,
+                band_id,
+                group,
+                order,
+                pursue,
+            } => pb::command_envelope::Command::BattleOrder(pb::BattleOrderCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                group: group.clone(),
+                order: order.clone(),
+                pursue: *pursue,
+            }),
             CommandPayload::BenchAutoSkip {
                 faction_id,
                 band_id,
@@ -3402,6 +3446,22 @@ impl CommandEnvelope {
                 faction_id: cmd.faction_id,
                 band_id: cmd.band_id,
                 enabled: cmd.enabled,
+            },
+            pb::command_envelope::Command::WarriorSettings(cmd) => {
+                CommandPayload::WarriorSettings {
+                    faction_id: cmd.faction_id,
+                    band_id: cmd.band_id,
+                    defence_share: cmd.defence_share,
+                    militia_call: cmd.militia_call,
+                    pursue: cmd.pursue,
+                }
+            }
+            pb::command_envelope::Command::BattleOrder(cmd) => CommandPayload::BattleOrder {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                group: cmd.group,
+                order: cmd.order,
+                pursue: cmd.pursue,
             },
             pb::command_envelope::Command::BenchAutoSkip(cmd) => CommandPayload::BenchAutoSkip {
                 faction_id: cmd.faction_id,
@@ -5039,6 +5099,27 @@ mod tests {
             CommandPayload::ExportScenario {
                 request_id: 18,
                 path: "out.json".to_string(),
+            },
+            CommandPayload::WarriorSettings {
+                faction_id: 1,
+                band_id: 7,
+                defence_share: Some(0.6),
+                militia_call: Some("half".to_string()),
+                pursue: Some(true),
+            },
+            CommandPayload::WarriorSettings {
+                faction_id: 1,
+                band_id: 7,
+                defence_share: None,
+                militia_call: None,
+                pursue: Some(false),
+            },
+            CommandPayload::BattleOrder {
+                faction_id: 1,
+                band_id: 7,
+                group: "army".to_string(),
+                order: "regroup".to_string(),
+                pursue: None,
             },
         ] {
             let envelope = CommandEnvelope {

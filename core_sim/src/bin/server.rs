@@ -1675,6 +1675,22 @@ enum Command {
         band_id: u64,
         enabled: bool,
     },
+    /// **Set the Warrior card's settings for one band** — see `handle_warrior_settings`.
+    WarriorSettings {
+        faction: FactionId,
+        band_id: u64,
+        defence_share: Option<f32>,
+        militia_call: Option<String>,
+        pursue: Option<bool>,
+    },
+    /// **Order one group of the battle at a band's camp** — see `handle_battle_order`.
+    BattleOrder {
+        faction: FactionId,
+        band_id: u64,
+        group: String,
+        order: String,
+        pursue: Option<bool>,
+    },
     /// **Skip the auto order the bench is waiting on** — see `handle_bench_auto_skip`.
     BenchAutoSkip {
         faction: FactionId,
@@ -7247,6 +7263,107 @@ fn handle_bench_auto(
     );
 }
 
+/// **SET THE WARRIOR CARD** — `warrior_settings <faction> <band> [defence=] [militia=] [pursue=]`
+/// (`.claude/rules/core_sim/battles.md` → "The commands"). Standing intent: the next battle at the
+/// camp opens with it.
+fn handle_warrior_settings(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    band_id: u64,
+    defence_share: Option<f32>,
+    militia_call: Option<String>,
+    pursue: Option<bool>,
+) {
+    let applied = match core_sim::battle::orders::apply_warrior_settings(
+        &mut app.world,
+        faction,
+        band_id,
+        defence_share,
+        militia_call.as_deref(),
+        pursue,
+    ) {
+        Ok(applied) => applied,
+        Err(core_sim::command_seam::CommandRefusal::Refused { kind, reason }) => {
+            emit_command_failure(app, kind, faction, reason);
+            return;
+        }
+        Err(refusal) => {
+            emit_command_failure(
+                app,
+                CommandEventKind::BattleRound,
+                faction,
+                refusal.to_string(),
+            );
+            return;
+        }
+    };
+    let tick = app.world.resource::<SimulationTick>().0;
+    push_band_event(
+        app,
+        tick,
+        CommandEventKind::BattleRound,
+        faction,
+        applied.band_id,
+        format!("{}: Warrior card set", applied.band_label),
+        Some(format!(
+            "status=applied action=warrior_settings band={band_id} defence={} militia={} pursue={}",
+            applied
+                .defence_share
+                .map_or_else(|| "opening".to_owned(), |share| share.to_string()),
+            applied.militia_word,
+            applied.pursue == core_sim::battle::Pursuit::Pursue,
+        )),
+    );
+}
+
+/// **ORDER ONE GROUP OF THE BATTLE AT A CAMP** — `battle_order <faction> <band> army|militia
+/// hold|regroup|retreat [pursue=]`. Read by the battle's next round.
+fn handle_battle_order(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    band_id: u64,
+    group: String,
+    order: String,
+    pursue: Option<bool>,
+) {
+    let applied = match core_sim::battle::orders::apply_battle_order(
+        &mut app.world,
+        faction,
+        band_id,
+        &group,
+        &order,
+        pursue,
+    ) {
+        Ok(applied) => applied,
+        Err(core_sim::command_seam::CommandRefusal::Refused { kind, reason }) => {
+            emit_command_failure(app, kind, faction, reason);
+            return;
+        }
+        Err(refusal) => {
+            emit_command_failure(
+                app,
+                CommandEventKind::BattleRound,
+                faction,
+                refusal.to_string(),
+            );
+            return;
+        }
+    };
+    let tick = app.world.resource::<SimulationTick>().0;
+    push_band_event(
+        app,
+        tick,
+        CommandEventKind::BattleRound,
+        faction,
+        applied.band_id,
+        format!("{}: the {group} is ordered to {order}", applied.band_label),
+        Some(format!(
+            "status=applied action=battle_order band={band_id} group={group} order={order} pursue={}",
+            applied.pursue == core_sim::battle::Pursuit::Pursue,
+        )),
+    );
+}
+
 /// **SKIP THE AUTO ORDER THE BENCH IS WAITING ON** — `bench_auto_skip <faction> <band>`.
 ///
 /// Valid only when the bench has **no order it can work** and its **head order is auto-craft's**;
@@ -8951,6 +9068,32 @@ fn command_from_payload(
             order,
             level,
         }),
+        ProtoCommandPayload::WarriorSettings {
+            faction_id,
+            band_id,
+            defence_share,
+            militia_call,
+            pursue,
+        } => Some(Command::WarriorSettings {
+            faction: FactionId(faction_id),
+            band_id,
+            defence_share,
+            militia_call,
+            pursue,
+        }),
+        ProtoCommandPayload::BattleOrder {
+            faction_id,
+            band_id,
+            group,
+            order,
+            pursue,
+        } => Some(Command::BattleOrder {
+            faction: FactionId(faction_id),
+            band_id,
+            group,
+            order,
+            pursue,
+        }),
         ProtoCommandPayload::BenchAuto {
             faction_id,
             band_id,
@@ -9666,6 +9809,8 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::WorkPriority { faction, .. } => Some((*faction, "work_priority")),
         Command::BenchPriority { faction, .. } => Some((*faction, "bench_priority")),
         Command::BenchAuto { faction, .. } => Some((*faction, "bench_auto")),
+        Command::WarriorSettings { faction, .. } => Some((*faction, "warrior_settings")),
+        Command::BattleOrder { faction, .. } => Some((*faction, "battle_order")),
         Command::BenchAutoSkip { faction, .. } => Some((*faction, "bench_auto_skip")),
         Command::UpkeepMode { faction, .. } => Some((*faction, "upkeep_mode")),
         Command::ExtendPen { faction, .. } => Some((*faction, "extend_pen")),
@@ -10273,6 +10418,24 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
         }
         Command::BenchAutoSkip { faction, band_id } => {
             handle_bench_auto_skip(app, faction, band_id);
+        }
+        Command::WarriorSettings {
+            faction,
+            band_id,
+            defence_share,
+            militia_call,
+            pursue,
+        } => {
+            handle_warrior_settings(app, faction, band_id, defence_share, militia_call, pursue);
+        }
+        Command::BattleOrder {
+            faction,
+            band_id,
+            group,
+            order,
+            pursue,
+        } => {
+            handle_battle_order(app, faction, band_id, group, order, pursue);
         }
         Command::CancelOrder {
             faction,

@@ -983,6 +983,32 @@ message BenchAutoSkipCommand {
   uint64 band_id = 2;
 }
 
+// The Warrior card's settings for one band: how the army splits between defence and attack, how
+// much of the militia (the workers) is called to a battle, and whether the army pursues a broken
+// foe. A field left unset is left as it stands; at least one must be set. Standing intent, read
+// when the next battle opens.
+message WarriorSettingsCommand {
+  uint32 faction_id = 1;
+  uint64 band_id = 2;
+  // Share of the army set to defence, 0..1.
+  optional float defence_share = 3;
+  // "none", "half" or "all".
+  optional string militia_call = 4;
+  optional bool pursue = 5;
+}
+
+// An order to one group of the battle at a band's camp, effective from the next round.
+message BattleOrderCommand {
+  uint32 faction_id = 1;
+  uint64 band_id = 2;
+  // "army" or "militia" (the pack is not orderable).
+  string group = 3;
+  // "hold", "regroup" or "retreat" (the militia cannot retreat).
+  string order = 4;
+  // Sets whether the group pursues a broken foe; unset leaves it.
+  optional bool pursue = 5;
+}
+
 // ---------------------------------------------------------------------------------------------
 // SAVE GAME — four operations over three envelopes and one query.
 //
@@ -2015,5 +2041,8 @@ message CommandEnvelope {
     ListScenariosCommand list_scenarios = 103;
     ReadScenarioCommand read_scenario = 104;
     WriteScenarioCommand write_scenario = 105;
+    // 105 is held by `write_scenario`, so the battle commands take 106-107 (append-only).
+    WarriorSettingsCommand warrior_settings = 106;
+    BattleOrderCommand battle_order = 107;
   }
 }

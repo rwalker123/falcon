@@ -120,6 +120,27 @@ Three fields on `LaborAllocation`, all included in its `PartialEq` (they are int
 `army_defence_share_or`, because the component's `Default` would otherwise give `0`), `militia_call: MilitiaCall`,
 `pursue: Pursuit`.
 
+## The commands (`battle/orders.rs`, proto 106 and 107)
+
+Two verbs, both addressed to a band, gated by `commanding_faction` like every faction-bearing order, refused
+on the `battle_round` feed channel, and replayable (they mutate the world):
+
+- `warrior_settings <faction> <band> [defence=<0..1>] [militia=none|half|all] [pursue=on|off]`
+  (`WarriorSettingsCommand`, every setting optional on the wire, at least one required). It writes the three
+  fields of the Warrior card on the band's `LaborAllocation`; a field left out stands as it was. The card is
+  standing intent for the **next** battle: a battle under way keeps the groups it opened with. A share outside
+  `0..=1` or a call that is not `none`/`half`/`all` refuses the whole command and changes nothing.
+- `battle_order <faction> <band> army|militia hold|regroup|retreat [pursue=on|off]` (`BattleOrderCommand`).
+  It sets `order` (and, when named, `pursuit`) on that group of the unsettled battle at the camp; the next
+  round reads it. Refused when no battle is under way at the camp, the group is not in the battle or has
+  broken, the group is the pack (never orderable), or the order is a militia `retreat` (the militia has no
+  camp to give up). An army `retreat` is legal and ends the battle `CampTaken`.
+- The grammar is `sim_runtime::command_text` (`parse_command_line` and `render_command_line` round-trip it;
+  the words are the wire's); `xtask` `command_guard` treats both as band-addressed. `sim_ai` sends neither, so
+  `Cost::claimed` claims nothing for them.
+- The two bodies are `apply_warrior_settings` and `apply_battle_order`; the server's handlers only report the
+  refusal or write the feed line.
+
 ## Species fields
 
 `SpeciesDef.speed` (hexes a turn; `0` = never gives chase) is required positive for a **carnivore** with

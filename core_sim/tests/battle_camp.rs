@@ -626,3 +626,199 @@ fn a_pack_that_lost_runs_off_and_does_not_raid_again() {
     next_turn(&mut app);
     assert_eq!(battles_started(&app), started, "no new battle");
 }
+
+// ---------------------------------------------------------------------------------------------
+// The two commands — `warrior_settings` and `battle_order` (`battles.md` → "The commands").
+// ---------------------------------------------------------------------------------------------
+
+use core_sim::battle::orders::{apply_battle_order, apply_warrior_settings};
+use core_sim::battle::{GroupKind, GroupOrder, MilitiaCall, Pursuit};
+
+/// The id `resident_band` stamps on its band.
+const CAMP_BAND: u64 = 1;
+
+/// `resident_band`, marked a starting unit so a command can address it.
+fn commandable_band(app: &mut App, tile: Entity, working: u32, warriors: u32) -> Entity {
+    let band = resident_band(app, tile, working, warriors);
+    app.world.entity_mut(band).insert(core_sim::StartingUnit {
+        kind: "band".to_string(),
+        tags: Vec::new(),
+    });
+    band
+}
+
+/// **The Warrior card is set, and only the fields named move.**
+#[test]
+fn warrior_settings_set_the_named_fields_and_leave_the_rest() {
+    let (mut app, _pos, tile) = arena();
+    let band = commandable_band(&mut app, tile, 30, 4);
+
+    apply_warrior_settings(
+        &mut app.world,
+        FactionId(0),
+        CAMP_BAND,
+        Some(0.4),
+        Some("half"),
+        None,
+    )
+    .expect("applies");
+    let card = app.world.get::<LaborAllocation>(band).unwrap();
+    assert_eq!(card.army_defence_share, Some(0.4));
+    assert_eq!(card.militia_call, MilitiaCall::Half);
+    assert_eq!(card.pursue, Pursuit::Pursue, "untouched");
+
+    apply_warrior_settings(
+        &mut app.world,
+        FactionId(0),
+        CAMP_BAND,
+        None,
+        None,
+        Some(false),
+    )
+    .expect("applies");
+    let card = app.world.get::<LaborAllocation>(band).unwrap();
+    assert_eq!(card.army_defence_share, Some(0.4), "kept");
+    assert_eq!(card.militia_call, MilitiaCall::Half, "kept");
+    assert_eq!(card.pursue, Pursuit::Hold);
+}
+
+/// **A card the grammar cannot hold is refused whole, and changes nothing.**
+#[test]
+fn warrior_settings_refuse_what_they_cannot_hold() {
+    let (mut app, _pos, tile) = arena();
+    let band = commandable_band(&mut app, tile, 30, 4);
+    for (share, call, pursue) in [
+        (None, None, None),
+        (Some(1.5), None, None),
+        (Some(-0.1), None, None),
+        (Some(f32::NAN), None, None),
+        (Some(0.5), Some("most"), None),
+    ] {
+        assert!(
+            apply_warrior_settings(&mut app.world, FactionId(0), CAMP_BAND, share, call, pursue)
+                .is_err(),
+            "{share:?} {call:?} {pursue:?}"
+        );
+    }
+    assert_eq!(
+        app.world
+            .get::<LaborAllocation>(band)
+            .unwrap()
+            .army_defence_share,
+        None,
+        "a refused command left the card alone"
+    );
+    // Another people's band and an unknown band are refused too.
+    assert!(apply_warrior_settings(
+        &mut app.world,
+        FactionId(1),
+        CAMP_BAND,
+        Some(0.5),
+        None,
+        None
+    )
+    .is_err());
+    assert!(
+        apply_warrior_settings(&mut app.world, FactionId(0), 999, Some(0.5), None, None).is_err()
+    );
+}
+
+/// A battle in flight at the camp, opened by hand so a test orders it before any round is fought:
+/// an army, optionally a broken militia, and the pack.
+fn open_battle(app: &mut App, broken_militia: bool) {
+    use core_sim::battle::{BattleGroup, Contingent, Stance};
+    let group = |kind: GroupKind, stance: Stance, broken: bool| BattleGroup {
+        kind,
+        start_count: 5.0,
+        contingents: vec![Contingent {
+            weapon: None,
+            tier: None,
+            stance,
+            standing: 5.0,
+            attack: 1.0,
+            defense: 1.0,
+        }],
+        killed: 0.0,
+        wounded: 0.0,
+        order: GroupOrder::default(),
+        pursuit: Pursuit::default(),
+        broken,
+        ledger: core_sim::combat::DamageLedger::default(),
+    };
+    let mut groups = vec![group(GroupKind::Army, Stance::Defence, false)];
+    if broken_militia {
+        groups.push(group(GroupKind::Militia, Stance::Defence, true));
+    }
+    groups.push(group(GroupKind::Pack, Stance::Attack, false));
+    app.world.resource_mut::<Battles>().begin(
+        core_sim::BandId(CAMP_BAND),
+        "pred_wolf".to_string(),
+        0,
+        groups,
+    );
+}
+
+/// **An order lands on the group it names and is read by the next round.**
+#[test]
+fn a_battle_order_reaches_the_group_it_names() {
+    let (mut app, _pos, tile) = arena();
+    commandable_band(&mut app, tile, 30, 4);
+    open_battle(&mut app, false);
+
+    let applied = apply_battle_order(
+        &mut app.world,
+        FactionId(0),
+        CAMP_BAND,
+        "army",
+        "regroup",
+        Some(false),
+    )
+    .expect("applies");
+    assert_eq!(applied.order, GroupOrder::Regroup);
+    let battle = the_battle(&app);
+    let army = battle
+        .groups
+        .iter()
+        .find(|g| g.kind == GroupKind::Army)
+        .expect("an army");
+    assert_eq!(army.order, GroupOrder::Regroup);
+    assert_eq!(army.pursuit, Pursuit::Hold);
+}
+
+/// **The refusals a battle order owns**: no battle, an unknown group or order, a militia retreat,
+/// a group the battle does not have.
+#[test]
+fn a_battle_order_is_refused_without_a_battle_or_a_legal_order() {
+    let (mut app, _pos, tile) = arena();
+    commandable_band(&mut app, tile, 30, 4);
+    let none_here = apply_battle_order(
+        &mut app.world,
+        FactionId(0),
+        CAMP_BAND,
+        "army",
+        "hold",
+        None,
+    )
+    .expect_err("no battle yet");
+    assert!(none_here.to_string().contains("No battle"));
+
+    open_battle(&mut app, true);
+    for (group, order) in [("pack", "hold"), ("army", "charge"), ("militia", "retreat")] {
+        assert!(
+            apply_battle_order(&mut app.world, FactionId(0), CAMP_BAND, group, order, None)
+                .is_err(),
+            "{group} {order}"
+        );
+    }
+    // The militia broke: it takes no orders.
+    let broken = apply_battle_order(
+        &mut app.world,
+        FactionId(0),
+        CAMP_BAND,
+        "militia",
+        "hold",
+        None,
+    )
+    .expect_err("a broken group");
+    assert!(broken.to_string().contains("broken"));
+}
