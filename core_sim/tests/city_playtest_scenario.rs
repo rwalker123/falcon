@@ -1,7 +1,13 @@
 //! **`core_sim/scenarios/city_playtest.json`**: the file a designer loads to playtest the city layer
-//! (wards, the Mayor, ward focus, the join offer, decay). Its acceptance: with no player command the
-//! four-band tribe becomes a city within a few turns and holds it for 60 turns without a ward losing
-//! people to hunger, and the fifth band stands outside it.
+//! (wards, the Mayor, ward focus, the join offer, decay). Its acceptance, with no player command:
+//!
+//! * the four-band tribe becomes a city within a few turns and holds it for 60 turns, and nobody
+//!   starves;
+//! * the fifth band stands outside it;
+//! * **the economy works, read off the PUBLISHED snapshot** (what the client sees): at load and on
+//!   turns 1, 3 and 60 no band has an idle hand (`idleWorkers`, the quantity the client's "N idle
+//!   workers" prompt reads), no staffed row has a bare-handed worker, no kit is short, and every
+//!   band's food income covers its food need.
 
 use std::collections::BTreeSet;
 
@@ -10,13 +16,16 @@ use core_sim::city::CityRegistry;
 use core_sim::scenario::{build_scenario_world, parse_scenario, ScenarioContext};
 use core_sim::{
     build_test_app, run_turn, BandId, CommandEventKind, CommandEventLog, EquipmentConfigHandle,
-    PopulationCohort, SettlementStageConfigHandle, TribeRegistry,
+    PopulationCohort, SettlementStageConfigHandle, SnapshotHistory, TribeRegistry,
 };
 use serde_json::Value;
+use sim_schema::WorldSnapshot;
 
 const FILE: &str = include_str!("../scenarios/city_playtest.json");
 /// The turns the playtest runs with no player command.
 const TURNS: u32 = 60;
+/// The turns whose published frame is checked for a working economy (and the load itself, turn 0).
+const CHECKED_TURNS: [u32; 4] = [0, 1, 3, TURNS];
 /// The most turns the city may take to form after load.
 const FORMING_CAP: u32 = 5;
 /// The share of its head-count at formation the city may dip to (elders age out before the
@@ -26,6 +35,8 @@ const WARD_PEOPLE_FLOOR_SHARE: f64 = 0.95;
 const OUTLIER: &str = "outlier";
 /// The bands of the tribe, and so the wards.
 const WARD_COUNT: usize = 4;
+/// The bands of the file: the wards and the outlier.
+const BAND_COUNT: usize = WARD_COUNT + 1;
 /// The city row's people threshold the file's `config` sets (shipped: 1000).
 const FILE_CITY_MIN_SIZE: u32 = 300;
 
@@ -41,6 +52,57 @@ fn load() -> App {
     })
     .unwrap_or_else(|refusals| panic!("refused: {refusals:?}"))
     .unwrap_or_else(|refusals| panic!("refused: {refusals:?}"))
+}
+
+/// **The frame a client would be sent**: the live world recaptured, encoded and decoded.
+fn published(app: &mut App) -> WorldSnapshot {
+    core_sim::recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("a valid frame")
+}
+
+/// What the published frame says about the economy of every band: one line per fault.
+fn economy_faults(frame: &WorldSnapshot) -> Vec<String> {
+    let mut faults = Vec::new();
+    if frame.populations.len() != BAND_COUNT {
+        faults.push(format!("{} bands published", frame.populations.len()));
+    }
+    for band in &frame.populations {
+        let who = format!("{} ({}, {})", band.name, band.current_x, band.current_y);
+        if band.idle_workers != 0 {
+            faults.push(format!("{who}: {} idle workers", band.idle_workers));
+        }
+        if band.food_income < band.food_need {
+            faults.push(format!(
+                "{who}: food income {:.1} under need {:.1}",
+                band.food_income, band.food_need
+            ));
+        }
+        if band.food_shortfall > 0.0 {
+            faults.push(format!("{who}: food shortfall {:.1}", band.food_shortfall));
+        }
+        for row in &band.labor_assignments {
+            if row.bare_staffed > 0 {
+                faults.push(format!(
+                    "{who}: {} row at ({}, {}) has {} bare hands",
+                    row.kind, row.target_x, row.target_y, row.bare_staffed
+                ));
+            }
+        }
+        for kit in &band.kit_needs {
+            let short: u32 = kit.items.iter().map(|item| item.short).sum();
+            if short > 0 {
+                faults.push(format!("{who}: kit {} is {short} short", kit.kit_id));
+            }
+        }
+    }
+    faults
 }
 
 fn people_of(app: &mut App, ids: &BTreeSet<BandId>) -> u32 {
@@ -86,6 +148,26 @@ fn band_id_of(app: &mut App, name: &str) -> BandId {
     ids[index]
 }
 
+fn check_economy(app: &mut App, turn: u32) {
+    let frame = published(app);
+    let faults = economy_faults(&frame);
+    for band in &frame.populations {
+        println!(
+            "turn {turn}: {} idle {} income {:.1} need {:.1} larder {:.0}",
+            band.name,
+            band.idle_workers,
+            band.food_income,
+            band.food_need,
+            band.stores.iter().map(|s| s.quantity).sum::<i64>() as f64 / 1e6,
+        );
+    }
+    assert!(
+        faults.is_empty(),
+        "turn {turn}: the published economy is not working:\n{}",
+        faults.join("\n")
+    );
+}
+
 #[test]
 fn the_city_playtest_forms_a_city_in_a_few_turns_holds_it_and_feeds_it() {
     let mut app = load();
@@ -113,12 +195,16 @@ fn the_city_playtest_forms_a_city_in_a_few_turns_holds_it_and_feeds_it() {
     );
     let outlier = band_id_of(&mut app, OUTLIER);
     let at_load = all_people(&mut app);
+    check_economy(&mut app, 0);
     let mut formed_on = None;
     let mut wards: BTreeSet<BandId> = BTreeSet::new();
     let mut wards_at_formation = 0;
     let mut lowest = u32::MAX;
     for turn in 1..=TURNS {
         run_turn(&mut app);
+        if CHECKED_TURNS.contains(&turn) {
+            check_economy(&mut app, turn);
+        }
         let cities = app.world.resource::<CityRegistry>();
         match (cities.iter().next(), formed_on) {
             (Some(city), None) => {
@@ -142,10 +228,9 @@ fn the_city_playtest_forms_a_city_in_a_few_turns_holds_it_and_feeds_it() {
     let ward_people_end = people_of(&mut app, &wards);
     let starved = starvation_deaths(&app);
     println!(
-        "city playtest: formed on turn {formed_on}; ward people {wards_at_formation} at formation, {ward_people_end} at turn {TURNS}; all people {at_load} at load, {} at turn {TURNS}; starvation deaths {starved}",
+        "city playtest: formed on turn {formed_on}; ward people {wards_at_formation} at formation, {ward_people_end} at turn {TURNS}; all people {at_load} at load, {} at turn {TURNS}; starvation deaths {starved}; lowest ward head-count {lowest}",
         all_people(&mut app)
     );
-    println!("lowest ward head-count after formation: {lowest}");
     assert_eq!(starved, 0, "nobody starves");
     assert!(
         f64::from(lowest) >= f64::from(wards_at_formation) * WARD_PEOPLE_FLOOR_SHARE,
