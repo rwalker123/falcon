@@ -22,6 +22,7 @@ body{margin:0;background:#e9e6df}
 .tt{display:none;position:absolute;z-index:5;left:0;top:16px;width:270px;background:#14100d;border:1px solid #a08d6d;border-radius:4px;padding:8px 10px;font-size:12px;line-height:1.45;color:#f4ead7;white-space:pre-line;box-shadow:0 4px 12px rgba(0,0,0,.5)}
 .tw:hover .tt{display:block}
 .pw{position:relative;flex-shrink:0}
+.brk{display:flex;align-items:center;justify-content:center;width:22px;height:22px;box-sizing:border-box;border:1px solid;border-radius:50%;font-size:12px;font-weight:700;background:rgba(0,0,0,.25)}
 .pw:hover .tt{display:block}
 .tt b{font-weight:600}
 .tick{position:absolute;top:-1px;bottom:-1px;width:2px;background:#f4ead7;opacity:.75}
@@ -131,7 +132,7 @@ body{margin:0;background:#e9e6df}
 <span class="pill" style="width: 64px; text-align: center">{{u.pos}}</span>
 <div class="tw"><div class="bar"><div style="width: {{u.standPct}}; background: {{u.barColor}}"></div><div style="width: {{u.woundPct}}; background: #e0a63c"></div><div style="width: {{u.killPct}}; background: #c05a41"></div><div class="tick" style="left: {{u.tickPct}}"></div></div><div class="tt">{{u.tip}}</div></div>
 <span style="width: 22px; text-align: right; font-size: 12px; color: #bdab90">{{u.count}}</span>
-<span class="pill" style="width: 52px; text-align: center; color: {{u.brokenColor}}; border-color: {{u.brokenBorder}}; visibility: {{u.badgeVis}}">{{u.brokenText}}</span>
+<div class="pw" style="visibility: {{u.badgeVis}}"><span class="brk" style="color: {{u.brokenColor}}; border-color: {{u.brokenBorder}}">{{u.brokenText}}</span><div class="tt" style="left: auto; right: 0; top: 26px; width: 220px">{{u.brokenTip}}</div></div>
 <div class="pw"><button class="{{u.pCls}}" onClick="{{u.togglePursue}}" disabled="{{u.pOff}}" aria-label="Pursue if they break">{{u.pText}}</button><div class="tt" style="left: auto; right: 0; top: 28px; width: 240px">{{u.pTip}}</div></div>
 <select class="ord" value="{{u.order}}" onChange="{{u.setOrder}}" disabled="{{u.ordDisabled}}" aria-label="Order for next turn">
 <option value="hold">Hold</option><option value="advance" disabled="{{u.homeOnly}}">Advance</option><option value="flank" disabled="{{u.flankOff}}">{{u.flankText}}</option><option value="regroup">Regroup</option>
@@ -150,7 +151,7 @@ body{margin:0;background:#e9e6df}
 <span class="pill" style="width: 64px; text-align: center">{{u.pos}}</span>
 <div class="tw"><div class="bar"><div style="width: {{u.standPct}}; background: #c05a41"></div><div style="width: {{u.woundPct}}; background: #e0a63c"></div><div style="width: {{u.killPct}}; background: #5a3a36"></div><div class="tick" style="left: {{u.tickPct}}"></div></div><div class="tt">{{u.tip}}</div></div>
 <span style="width: 22px; text-align: right; font-size: 12px; color: #bdab90">{{u.count}}</span>
-<span class="pill" style="width: 52px; text-align: center; color: {{u.brokenColor}}; border-color: {{u.brokenBorder}}; visibility: {{u.badgeVis}}">{{u.brokenText}}</span>
+<div class="pw" style="visibility: {{u.badgeVis}}"><span class="brk" style="color: {{u.brokenColor}}; border-color: {{u.brokenBorder}}">{{u.brokenText}}</span><div class="tt" style="left: auto; right: 0; top: 26px; width: 220px">{{u.brokenTip}}</div></div>
 </div>
 </sc-for>
 <div style="padding: 8px 10px; font-size: 12px; color: #8d7e68; line-height: 1.4">{{scoutLine}}</div>
@@ -459,7 +460,7 @@ class Component extends DCLogic {
           + 'The white tick is where it breaks: after losing ' + Math.ceil(bp * start) + '.\n' + make,
         standPct: pct(count), woundPct: pct(wounded), killPct: pct(killed), tickPct: (100 * (1 - bp)).toFixed(1) + '%',
         barColor: g.key === 'militia' ? '#6f9fc4' : '#efe3cd',
-        brokenText: broken ? 'Broken' : down ? 'Down' : '', brokenColor: mine ? '#c05a41' : '#94a361',
+        brokenText: down ? '†' : broken ? '✕' : '', brokenTip: down ? (mine ? 'Down — no one left standing in this group.' : 'Down — none of them left standing.') : broken ? (mine ? 'Broken — too many lost to hold the front. Gone home to rebuild.' : 'Broken — they turned and ran.') : '', brokenColor: mine ? '#c05a41' : '#94a361',
         brokenBorder: mine ? '#c05a41' : '#94a361', badgeVis: broken || down ? 'visible' : 'hidden',
         order: g.units[0].order, ordDisabled: !live || broken || down, homeOnly: g.key === 'militia', flankOff: !canFlank(g), flankText: flankText(g),
         setOrder: (e) => { g.units.forEach((u) => { u.order = e.target.value; }); bump(); },
