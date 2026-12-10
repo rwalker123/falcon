@@ -25,6 +25,28 @@ const BOOKS_TOOLTIP_FORMAT := "Books are your granaries and the routes goods mov
 	+ "Learning writing makes room for more."
 const PERCENT_PER_UNIT := 100.0
 
+## The knowledge whose `Where, now` is the live books reading rather than the generic unlockless line.
+const WRITING_KNOWLEDGE_ID := "writing"
+const WHERE_EMPTY := "Nothing is on your books this turn: no granaries, and no routes carried goods."
+const WHERE_WITHIN_FORMAT := "Your books hold %d granaries and routes; your people can keep track of %d, so nothing goes missing."
+const WHERE_OVER_FORMAT := "Your books hold %d granaries and routes; your people can keep track of %d, so %d%% of the food going through them goes missing."
+
+## `Where, now` for the known `writing` node. `""` when the entry carries no books reading (no
+## sedentarization row), so the caller falls back to its generic sentence.
+static func where_now(entry: Dictionary) -> String:
+	if not entry.has(KEPT_KEY):
+		return ""
+	var kept := int(entry.get(KEPT_KEY, 0))
+	var room := int(entry.get(ROOM_KEY, 0))
+	if kept <= 0:
+		return WHERE_EMPTY
+	if kept <= room:
+		return WHERE_WITHIN_FORMAT % [kept, room]
+	return WHERE_OVER_FORMAT % [kept, room, miscount_percent(entry)]
+
+static func miscount_percent(entry: Dictionary) -> int:
+	return roundi(float(entry.get(SHARE_KEY, 0.0)) * PERCENT_PER_UNIT)
+
 static func has_books(entry: Dictionary) -> bool:
 	return int(entry.get(KEPT_KEY, 0)) > 0
 
@@ -44,4 +66,4 @@ static func tooltip(entry: Dictionary) -> String:
 		_counted(int(entry.get(GRANARIES_KEY, 0)), "granary", "granaries"),
 		_counted(int(entry.get(ROUTES_KEY, 0)), "route", "routes"),
 		int(entry.get(ROOM_KEY, 0)),
-		roundi(float(entry.get(SHARE_KEY, 0.0)) * PERCENT_PER_UNIT)]
+		miscount_percent(entry)]

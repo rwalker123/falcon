@@ -368,7 +368,7 @@ directions from the middle of the screen on every click. Two mechanisms, and bot
 Asserted as the CONSEQUENCE rather than as either mechanism (`_assert_card_does_not_breathe`), so it
 survives a different implementation of the same promise: **both axes, on the open AND on the toggle
 back**. Width alone passes with the height reserve deleted; opening alone passes with a card that
-grows and never comes back. Measured at 1920×1080: **820 × 477 in all three states.**
+grows and never comes back. Measured at 1920×1080: **820 × 477 in all three states** at the original 184 reserve; the reserve is now 190 (`writing` is the tallest reading), which lifts the card by those 6px to 820 × 483.
 
 ### SELECTION IS A TOGGLE, AND IT NEEDS NO NEW STATE
 
@@ -468,7 +468,7 @@ the pill that earned it. `EMPTY_NOTE_META` and `FILTER_EMPTY_FORMAT` are unchang
 
 ⛔ **ON the row, not UNDER it, because `_header` is outside the scroll and `_header_height()` feeds
 `fit_to_content`.** Mounted as a row of its own, the caption grows the card by its own height the
-moment a player presses a pill that matches nothing — measured at **477 → 499**, which is the lurch
+moment a player presses a pill that matches nothing — measured at **477 → 499** (at the 184 reserve), which is the lurch
 the reading's reserve exists to prevent arriving through the other surface. A pill is a `Button`
 styled by `HudStyle.apply_pill_toggle`, so its vertical padding is `PILL_PADDING_V` (4) and not the
 `BUTTON_PADDING_V` (9) a plain button carries — and a `FILTER_FONT_SIZE` line inside that padding
@@ -901,6 +901,25 @@ by trade trips and envoys between your own bands.`). The numbers are written int
 other entries. The `knowledge_panel_messengers` frame pushes
 `KnowledgeFx.ladder_roster_with_messengers()` for that one state, because the area and size assertions
 count the shipped roster.
+
+`writing` (#712) is a standalone knowledge: branch `records`, area `lore`. Its copy is
+`KNOWLEDGE_UNLOCK_NOTES["writing"]` (`Your people can keep track of 9 granaries and routes instead of 3,
+so less food goes missing, and their story can be written down.`) and
+`PRACTISE_NOTES["writing"]` (`Learned by moving goods through your granaries and along routes, and
+faster while your books are over their limit.`).
+
+Its **`Where, now` is the faction's live books reading**, not the unlockless sentence. The controller adds
+the player's sedentarization entry to the model (`KnowledgeRoster.MODEL_SEDENTARIZATION`); for the KNOWN
+`writing` node (`HudBooksVocab.WRITING_KNOWLEDGE_ID`) `KnowledgeRoster` stores `HudBooksVocab.where_now`
+in `NODE_WHERE_OVERRIDE`, and `KnowledgePanel._where_text` prefers a non-empty override. Three shapes,
+numbers from the wire (`books_kept` / `books_room` / `books_miscount_share`, percent rounded by the same
+`HudBooksVocab.miscount_percent` the Books line's tooltip uses): nothing kept -> `Nothing is on your books
+this turn: no granaries, and no routes carried goods.`; kept <= room -> `Your books hold 7 granaries and
+routes; your people can keep track of 9, so nothing goes missing.`; kept > room -> `... so 6% of the food
+going through them goes missing.` With no sedentarization row or no `books_kept` key the override is `""`
+and the generic `DETAIL_WHERE_UNLOCKLESS` shows. No other knowledge has an override. The
+`knowledge_panel_writing` frame pushes `KnowledgeFx.ladder_roster_with_writing()` and asserts all three
+shapes, the fallback, both note columns, and that the card does not breathe. `writing` sets `DETAIL_BLOCK_MIN_HEIGHT` (190): all three columns wrap to four lines at the card's width.
 
 ## Worked Land and Selective breeding (issue #175)
 

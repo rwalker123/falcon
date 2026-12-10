@@ -182,6 +182,10 @@ const NODE_NEW := "new_this_turn"
 const NODE_NOTE := "note"
 ## How it is learned — `PRACTISE_NOTES` / `CRAFT_PRACTISE_NOTE`.
 const NODE_PRACTISE := "practise"
+## Optional: the node's own `Where, now` sentence, when the knowledge states a live reading instead of
+## the generic one (`writing` -> the faction's books, `HudBooksVocab.where_now`). Absent or `""` means
+## the panel's usual shapes apply.
+const NODE_WHERE_OVERRIDE := "where_override"
 ## The improvement verb this knowledge gates (`SourceForecast.IMPROVEMENT_*`), `""` when it gates
 ## none. The handle the unspent test uses, and it is taken from `RungGates.RUNG_KNOWLEDGE_TRACKS`
 ## rather than restated, so what this panel calls "using it" cannot drift from what the compose sheet
@@ -441,6 +445,8 @@ const PRACTISE_NOTES := {
 	# Messengers (docs/plan_far_kin.md) — taught by staying in touch with far kin and by trade
 	# expeditions between your own bands.
 	"messengers": "Learned by keeping in touch with kin who live far away, and by trade trips and envoys between your own bands.",
+	# Writing (#712) — taught by traffic through the books, faster while the books are over room.
+	"writing": "Learned by moving goods through your granaries and along routes, and faster while your books are over their limit.",
 }
 
 ## The craft half, which needs no table: every craft is learned the same way, and the sim charges the
@@ -590,10 +596,12 @@ const DETAIL_SECTION_MIN_WIDTH := 40.0
 ##
 ## **MEASURED, not chosen.** Set to `0.0` and walked over every node the shipped roster carries, the
 ## card reads 324 closed and 463 open at its widest reading (`cultivation`, whose three sections are
-## the longest copy in the table) — so the open block wants 169 and this leaves ~15px of slack for a
-## copy edit. A shorter reserve does not break the layout, it only lets the card breathe again for
+## the longest copy in the table) — so the open block wants 169. **`writing` is now the tallest reading**
+## (its three columns each wrap to four lines, and the over-limit Where sentence carries two numbers that
+## cannot be cut): its open block measures 190 (the card grew 6px at the old 184 reserve), which is what
+## this is set to, with no slack. A shorter reserve does not break the layout, it only lets the card breathe again for
 ## whichever node overflows it, which is why the preview chapter opens EVERY node rather than one.
-const DETAIL_BLOCK_MIN_HEIGHT := 184.0
+const DETAIL_BLOCK_MIN_HEIGHT := 190.0
 
 ## How much a node dimmed by the filter keeps. Non-matching chips DIM rather than disappear, and this
 ## is how far — far enough to read as "not this" at a glance, not so far as to be unreadable, since

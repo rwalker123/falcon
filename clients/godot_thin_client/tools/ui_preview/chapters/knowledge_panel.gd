@@ -703,6 +703,7 @@ func _knowledge_frames() -> void:
 	await _press_node(KnowledgeFx.KNOWLEDGE_MESSENGERS)
 	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
 	await h._settle()
+	await _writing_reading()
 
 	# **STATE 4 — A FILTER LIVE, so the DIMMING is in a frame.** Non-matching nodes keep their place
 	# at `FILTERED_OUT_ALPHA`; the shape of the tree is most of what this screen teaches.
@@ -2641,3 +2642,59 @@ func _band(assignments: Array) -> Dictionary:
 		"morale": 0.8,
 		"labor_assignments": assignments,
 	})
+
+# ---- writing (#712): the reading's copy and its live books `Where, now` ----------------------------
+
+const WRITING_KEPT_EMPTY := 0
+const WRITING_KEPT_WITHIN := 7
+const WRITING_KEPT_OVER := 12
+const WRITING_ROOM := 9
+## 0.25 * (12 - 9) / 12 = 6.25% -> reads "6%".
+const WRITING_SHARE_OVER := 0.0625
+
+func _books_entry(kept: int, share: float) -> Dictionary:
+	return {"faction": HudConst.PLAYER_FACTION_ID, "score": 40.0, "stage": "soft",
+		HudBooksVocab.KEPT_KEY: kept, HudBooksVocab.ROOM_KEY: WRITING_ROOM,
+		HudBooksVocab.GRANARIES_KEY: kept, HudBooksVocab.ROUTES_KEY: 0,
+		HudBooksVocab.SHARE_KEY: share}
+
+## `knowledge_panel_writing`: the known `writing` node's reading with both note columns filled and the
+## `Where, now` sentence for each of the books' three shapes, plus the no-sedentarization fallback.
+func _writing_reading() -> void:
+	var tracks := _tracks_mixed()
+	tracks[KnowledgeFx.KNOWLEDGE_WRITING] = PROGRESS_KNOWN
+	h._hud.update_intensification([_wire_tracks(tracks)])
+	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster_with_writing())
+	var cases := [
+		[_books_entry(WRITING_KEPT_EMPTY, 0.0), HudBooksVocab.WHERE_EMPTY, "empty"],
+		[_books_entry(WRITING_KEPT_WITHIN, 0.0),
+			"Your books hold 7 granaries and routes; your people can keep track of 9, so nothing goes missing.", "within"],
+		[{}, HudKnowledgeVocab.DETAIL_WHERE_UNLOCKLESS, "fallback"],
+		[_books_entry(WRITING_KEPT_OVER, WRITING_SHARE_OVER),
+			"Your books hold 12 granaries and routes; your people can keep track of 9, so 6% of the food going through them goes missing.", "over"],
+	]
+	for case in cases:
+		var entry: Dictionary = case[0]
+		h._hud.update_sedentarization([] if entry.is_empty() else [entry])
+		await h._settle()
+		var closed_card: Vector2 = h._hud.knowledge_panel().panel().card().size
+		await _press_node(KnowledgeFx.KNOWLEDGE_WRITING)
+		var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
+		h._assert_hud("knowledge writing (%s) — Where, now reads `%s`" % [case[2], case[1]],
+			NodeQuery.has_label_containing(panel, String(case[1])))
+		h._assert_hud("knowledge writing (%s) — the unlock column is filled" % case[2],
+			NodeQuery.has_label_containing(panel,
+				String(FactionReadouts.KNOWLEDGE_UNLOCK_NOTES[KnowledgeFx.KNOWLEDGE_WRITING])))
+		h._assert_hud("knowledge writing (%s) — the practise column is filled" % case[2],
+			NodeQuery.has_label_containing(panel,
+				String(HudKnowledgeVocab.PRACTISE_NOTES[KnowledgeFx.KNOWLEDGE_WRITING])))
+		h._assert_hud("knowledge writing (%s) — the card does not breathe (%s -> %s)"
+				% [case[2], str(closed_card), str(panel.card().size)],
+			panel.card().size.is_equal_approx(closed_card))
+		if case[2] == "over":
+			await h._save("knowledge_panel_writing")
+		await _press_node(KnowledgeFx.KNOWLEDGE_WRITING)
+	h._hud.update_sedentarization([])
+	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
+	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
+	await h._settle()

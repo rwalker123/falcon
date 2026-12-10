@@ -820,6 +820,9 @@ func _detail_stylebox(open: bool) -> StyleBoxFlat:
 ## What `Where, now` says. Three shapes, and the third exists because a knowledge that unlocks
 ## nothing has no source to stand on it.
 func _where_text(node: Dictionary) -> String:
+	var override := String(node.get(HudKnowledgeVocab.NODE_WHERE_OVERRIDE, ""))
+	if override != "":
+		return override
 	if not bool(node.get(HudKnowledgeVocab.NODE_UNSPENT_TESTABLE, false)):
 		return HudKnowledgeVocab.DETAIL_WHERE_UNLOCKLESS
 	var in_use := int(node.get(HudKnowledgeVocab.NODE_IN_USE_COUNT, 0))

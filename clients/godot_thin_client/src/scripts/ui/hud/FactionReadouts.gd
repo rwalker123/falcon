@@ -129,6 +129,8 @@ const KNOWLEDGE_UNLOCK_NOTES := {
 	# Ritual (#692): taught by gatherings, unlocks the monument.
 	"ritual": "Raise a monument at a gathering ground, a place where your dead lie or bands have met.",
 	"messengers": "Bands share food up to 4 tiles apart instead of 3, news passes through one more band, and kin stay in touch about twice as long.",
+	# Writing (#712): taught by traffic through the books; lifts the books' room and opens the written medium.
+	"writing": "Your people can keep track of 9 granaries and routes instead of 3, so less food goes missing, and their story can be written down.",
 }
 
 # --- Owned state (moved off HudLayer) ---
