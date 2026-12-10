@@ -270,6 +270,8 @@ var _server_build: String = "?"
 ## card's placement and its height fit still fall out of one number. Two rects rather than one
 ## because the HUD's own layout must NOT move for an overlay — that is what "overlay" means.
 @onready var floating_room: Control = $FloatingRoom
+## The gap between the two docks: the room the battle cards float in, so they cover neither dock.
+@onready var center_room: Control = $LayoutRoot/RootColumn/ContentRow/CenterSpacer
 @onready var left_dock_region: MarginContainer = $LayoutRoot/RootColumn/ContentRow/LeftDock
 @onready var right_dock_region: MarginContainer = $LayoutRoot/RootColumn/ContentRow/RightDock
 @onready var bottom_bar: HBoxContainer = $LayoutRoot/RootColumn/BottomBar
@@ -872,7 +874,7 @@ func _ready() -> void:
     _bandpanel.crafting_requested.connect(
         func(band: Dictionary) -> void: _crafting.toggle_for(band))
     _battles = BattleController.new()
-    _battles.setup(self, _band_labor, floating_room)
+    _battles.setup(self, _band_labor, center_room)
     _battles.battle_order_requested.connect(
         func(payload: Dictionary) -> void: battle_order_requested.emit(payload))
     _battles.battle_panel_closed.connect(

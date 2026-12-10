@@ -2631,139 +2631,57 @@ word, so either alone says nothing about whether the control reflects the band's
 `upkeepFundMode` — with the NEGATIVE on the reference band beside them (nothing to keep, no control).
 `_assert_upkeep_mode_control` adds the press, read off the emitted payload, which no frame can carry.
 
-## The Warrior card carries the army's battle settings, and has no kit
+## The Warrior card carries the army's battle settings; the Scout card carries the one role kit
 
-> The Warrior has no kit picker and no gear line: `KitRoster` carries no warrior job, and
-> `KIT_PICKER_ROLES` is the Scout alone. Wherever the section below speaks of a warrior kit, a
-> Warrior picker or the Warrior card's gear line, that is the arrangement the battles arc retired
-> (`docs/plan_battles.md`). The Scout card's picker is unchanged.
+**Only the Scout card has a kit.** `BandPanelController.KIT_PICKER_ROLES` is the Scout alone,
+`KitRoster.ROLE_AXES` names one axis (the Scout's vantage) and `KitRoster` carries no warrior job. The
+Warrior card holds the army's battle settings instead.
 
-`BandPanelController._build_warrior_controls` mounts, under the stepper: the army's **Defence share**
-slider (`80% defence`, sent on release), **Militia when attacked** `None / Half / All`, **If attackers
-break** `Pursue / Let them go`, then one line `N armed` beside a `TOE` link. Each control emits
-`warrior_settings_requested` carrying ONLY the setting it changed (`HudBattleVocab`'s `defence` /
-`militia` / `pursue` keys), relayed through `HudLayer` to `Main.format_warrior_settings`; the card reads each
-setting back off the cohort (`army_defence_share`, `militia_call`, `pursue_broken`) and keeps no
-optimistic copy. The armed line is amber when `armed_short > 0`, its tooltip counting how many go
-bare-handed or cannot muster. The card is the same size however many weapon kinds the band holds: the
-per-weapon detail is the TOE's. `toe_requested` is emitted by the link and relayed by `HudLayer`.
-Strings and tokens are `hud_battle_vocab.gd`. The Clubs durability row stays on the Kit popover: clubs
-are still a band item that wears.
+**The Warrior card** (`BandPanelController._build_warrior_controls`) mounts, under the stepper: the
+army's **Defence share** slider (`80% defence`, sent on release), **Militia when attacked**
+`None / Half / All`, **If attackers break** `Pursue / Let them go`, then one line `N armed` beside a `TOE`
+link. Each control emits `warrior_settings_requested` carrying ONLY the setting it changed
+(`HudBattleVocab`'s `defence` / `militia` / `pursue` keys), relayed through `HudLayer` to
+`Main.format_warrior_settings`; the card reads each setting back off the cohort (`army_defence_share`,
+`militia_call`, `pursue_broken`) and keeps no optimistic copy. The armed line is amber when
+`armed_short > 0`, its tooltip counting how many go bare-handed or cannot muster. The card is the same
+size however many weapon kinds the band holds: the per-weapon detail is the TOE's. The link emits
+`toe_requested`, which `Hud.gd` routes to `BattleController.open_toe`. Strings and tokens are
+`hud_battle_vocab.gd`. The Clubs durability row stays on the Kit popover: clubs are a band item that wears.
 
-## The role cards carry the band's OTHER two kits
+**The Scout card** is headed `Scouting range`: a `+N tiles` stepper and the kit picker beneath it. It
+carries no gear line; the scouting detail rides the `+N tiles` tooltip, which does not quote the kit's
+sight. A scout card at range `+0` states nothing below its controls. The job mark on the picker is
+bundled art on the `OptionButton`'s own `icon` (`HudComposeVocab.KIT_JOB_MARKS`), shared with the roster
+row and the mission button for the same job, and the face carries the kit's name alone.
 
-A wayfinding kit and a warrior kit were applied to the Scout and Warrior rows **silently**: the cards
-named neither, and `KitRoster.build_kit_row` was mounted only on the four hunt/forage compose sheets,
-so naming a kit on a band-wide role was a command-line act (`assign_labor … scout 3 kit none`). Each
-card now reads
-
-```
-Scout                                      Warrior
-      [−]  1  [+]                                [−]  0  [+]
-[▩ Wayfinding kit  ⌄]                      [▩ Warrior kit  ⌄]
-2-tile sight per vantage · Wayfinding 66   attack 6 defending the camp · Clubs 22
-Posts scouts that see around …             Guards the band — matters once …
-```
-
-**`▩` IN THAT SKETCH IS BUNDLED ART, NOT A GLYPH** (issue #249). The job mark rides the
-`OptionButton`'s own `icon` property — free on that widget, its dropdown chevron being the separate
-`arrow` THEME item — and the face carries the kit's NAME alone. All four jobs have art
-(`HudComposeVocab.KIT_JOB_MARKS`) and a job the table has never heard of draws
-`KIT_JOB_MARK_FALLBACK`, so no face here is a glyph except on a failed load. The mark is the
-ACTIVITY's, shared with the roster row and the mission button for the same job — the compass and axe
-this sketch used to draw were that job spelled a second way.
-
-**THE CONTROLS LEAD AND THE PROSE TRAILS, and the gear line is the PICKER's help text.** A card is
-read every turn and acted on with two controls; the description is what a player reads ONCE, to learn
-what the role is. The gear line states what the SELECTED kit buys and moves when the picker moves, so
-nothing may come between the two — `build_kit_row` returns them as ONE block, which makes that
-adjacency structural rather than a rule this call site has to remember.
-
-**BOTH CARDS DRAW TO THE HEIGHT OF THE TALLER ONE, and nothing was ever shrinking them.** The row's
-`HBoxContainer` stretches a child to the row height wherever the child asks to FILL its cross axis,
-and `SIZE_FILL` is `Control`'s own default, which `PanelContainer` does not override (measured). So
-the card RECTS were level under the old ordering too; what read as ragged was the CONTENT — the
-Scout's three-line description pushed its picker, gear line and stepper 17px below the Warrior's and
-left dead space under the Warrior's stepper. With the controls first they land on the same lines in
-both cards and only the trailing prose differs in length. The flag is written out at the call site
-rather than inherited, because the alternative is a hardcoded minimum height that would be wrong the
-next time a description or a kit name changes length; `_assert_role_cards_are_level` is the guard
-(Scout wants 193px, Warrior 176px, both RENDER 193px), sabotage-verified against `SIZE_SHRINK_BEGIN`.
-
-**WHICH ITEM BACKS A ROLE IS DERIVED, and the warrior is why it needed a new seam.**
-`KitRoster.AXIS_ITEMS` maps an axis to its item, and `attack` maps to the SPEARS — right on a hunt
-sheet, wrong here, because a warrior kit buys the same stat off `clubs`. `KitRoster.ROLE_AXES` names
-each band-wide role's axis and `JOB_AXIS_ITEMS` / `item_for_axis(job, axis)` resolve the item per JOB,
-which is what the axis table's own note always said the lookup was keyed on. **Nothing outside
-`KitRoster` names an item**, so a roster that moves the handling of a stat moves the card with it.
-
-**THE LINE IS THE GEAR POPOVER'S OWN WORDS** (`DetailFormat.KIT_ROLE_SCOUT_VANTAGE_FORMAT` /
-`KIT_ROLE_WARRIOR_ATTACK_FORMAT`, `kit_item_label`, `kit_condition_face`), reached through
-`KitRoster.role_hint`. The Kit row's popover states the identical pair for the identical band
-(`▲ Wayfinding 66 — 2-tile sight per vantage`), and two phrasings of one reading is how a card and
-the popover above it come to disagree.
-
-**IT FOLLOWS THE SELECTION, NOT THE WIRE'S RESOLVED TIER.** The cohort's `scoutVantageRange` /
-`warriorAttack` are quoted at each job's DEFAULT kit, so a card that read them would print
-`attack 6 defending the camp` beside a `No kit` selection. `KitRoster.role_gear` resolves the tier
-from the SELECTED kit against the band's own item condition — the role twin of `effective_tiers`,
-which exists separately precisely because that one is job-blind and would step a warrior down on
-spent spears.
-
-**THE PICK EMITS ON THE PRESS**, like the work inspector's policy picker and unlike a compose sheet:
-a card has no Send to commit at, so a pick that only moved client state would leave the sim running
-the kit the card had stopped naming. The command re-states the role's current head count and moves
-only the kit token, which `Main._kit_token` omits when the choice equals the job default — so a
-player who never opens the picker emits the byte-identical line they always did. **An UNSTAFFED role
-emits nothing**: `assign_labor … scout 0` drops the assignment and the sim resolves no kit for it, so
-the pick is held and rides the first `+`.
-
-**THE SELECTION LIVES ON `BandPanelController._role_kit_ids`, keyed `"<band entity>:<role>"`** — zone
-state that survives a snapshot, this controller's own remit (`_work_filter`, `_send_expedition_count`), and
-explicitly not a state model's, a model being for a field two clusters read. The role cards had
-nowhere to keep per-row state before this; `ComposeState` was rejected because it is the model for
-what a *sheet* is composing and a card has no composing act to bracket. It is keyed by BAND because
-the cycler walks bands, and it is SEEDED from the wire — the role's own resolved
-`LaborAssignment.kitId` — so a fresh session shows what the sim is actually running rather than a
-default.
-
-**GREYING: there is none, and the seam is still there.** `build_kit_row` asks `KitRoster.kit_offer`
-per entry as it does everywhere; that test answers "offered" for every job but `hunt`, there being no
-quarry whose outcome a band-wide kit could fail to change. A future rule lands automatically.
-
-**Two card-shaped deviations from the compose sheets' row, both forced and both measured:**
-
-- **No field key.** The card is already headed `Scout`, and `COMPOSE_FIELD_KEY_WIDTH` (64) of a
-  ~137px card leaves the control ~73px. `build_kit_row`'s `key_text` is `""` here.
-- **`compact_chrome`** — `HudWidgets.compact` at the WORK zone's own row size and padding. It buys
-  both things the card is short of: the ~42px ghost stylebox is a fifth of the card's height, and at
-  the default type size `clip_text` rendered the face as **`🧭 Wayfinding ki`**, naming a kit whose
-  name it had eaten the end of.
-
-**WHAT IT COSTS THE FLANK, MEASURED:** the WORKFORCE column went **326px** charted against a 275px
-two-column box (from ~263), which took the band zone's charted split from 94% level to exactly the
-then-75% floor. (Arc #527 has since re-authored the split into ONE layout and re-measured that column
-at **256px**; see "The band zone's tier reads the whole STACKING BUDGET" before adding a row to it.) In the one-column horizontal dock
-the flank reads **416px of a 300px box**, so the role steppers sit further under the zone's scroll fold
-than before; that zone SCROLLS, so nothing is lost, and the standing lever if the steppers must be
-reachable without a gesture is a density cut at SHORT (see "`PANEL_HEIGHT_WIDE` is the BODY's budget").
-**The card ORDERING is part of that measurement** — with the description above the controls WORKFORCE
-measured 332 and the charted split failed the floor at 74%.
-
-**Frame + assertions:** `band_panel_role_kits` (the LEFT dock, both cards). Three claims a picture
-cannot make, each sabotage-verified against a DISJOINT mutation — `_assert_role_cards_are_level`
-compares the two cards' RENDERED heights behind a precondition that their CONTENT heights differ (two
-cards of equal content are level for free) —
-`_assert_role_card_gear` compares both cards' face and gear line by EQUALITY (the Scout card has no gear line, and its `+N tiles` tooltip is asserted to omit the kit's sight line) against expectations
-that name their item LABEL outright (composing them through `item_for_axis` would assert only that
-the derivation agrees with itself; dropping the job override fails the WARRIOR card alone, naming
-`attack 6 defending the camp · Spears 74`), and `_assert_role_kit_command_carries_the_pick` drives
-the picker's real `item_selected` wiring and reads `Main.format_assign_labor`'s line off the emitted
-payload — a PAIR, the non-default pick carrying `kit none` and the default pick carrying no tail at
-all, since either alone passes on a builder that gets the tail exactly backwards. `cargo xtask
-command-guard` carries the other half: it now drives a band-wide role with a non-default kit and
-parses `assign_labor 0 <band> scout 2 kit none` with the real server parser, a grammar whose tail was
-closed until this.
+- **Both cards draw to the height of the taller one.** The row's `HBoxContainer` stretches a child to
+  the row height wherever the child asks to FILL its cross axis, and `SIZE_FILL` is `Control`'s default,
+  which `PanelContainer` does not override. The flag is written out at the call site;
+  `_assert_role_cards_are_level` compares the two cards' RENDERED heights behind a precondition that
+  their content heights differ, and was sabotage-verified against `SIZE_SHRINK_BEGIN`.
+- **The kit line follows the SELECTED kit.** `KitRoster.role_gear` resolves the tier from the selected
+  kit against the band's own item condition, because the cohort's `scoutVantageRange` is quoted at the
+  job's DEFAULT kit and would sit beside a `No kit` selection. The Kit row's popover states the same
+  vantage in the same words (`DetailFormat.KIT_ROLE_SCOUT_VANTAGE_FORMAT`).
+- **The pick emits on the press**, like the work inspector's policy picker: a card has no Send, so a
+  pick that only moved client state would leave the sim running the kit the card had stopped naming. The
+  command re-states the role's head count and moves only the kit token, which `Main._kit_token` omits at
+  the job default. An unstaffed role emits nothing: the pick is held and rides the first `+`.
+- **The selection lives on `BandPanelController._role_kit_ids`**, keyed `"<band entity>:<role>"` (zone
+  state that survives a snapshot; `ComposeState` is for what a sheet is composing). It is keyed by band
+  because the cycler walks bands, and seeded from the wire's resolved `LaborAssignment.kitId`.
+- **Nothing is greyed**: `build_kit_row` asks `KitRoster.kit_offer` per entry as everywhere, and a
+  band-wide role has no quarry a kit could fail to change.
+- **Two card-shaped deviations from the compose sheets' row**: no field key (the card is already
+  headed, and the key would leave the control ~73px of a ~137px card), and `compact_chrome`
+  (`HudWidgets.compact` at the work zone's row size, so the face does not clip to `Wayfinding ki`).
+- **Frame and assertions:** `band_panel_role_kits` (the LEFT dock, both cards).
+  `_assert_role_card_gear` asserts the Scout card carries a picker and no gear line;
+  `_assert_role_kit_command_carries_the_pick` drives the picker's real `item_selected` wiring and reads
+  `Main.format_assign_labor`'s line off the emitted payload, as a PAIR (the non-default pick carries
+  `kit none`, the default pick no tail). `cargo xtask command-guard` parses
+  `assign_labor 0 <band> scout 2 kit none` with the real server parser.
 
 ## THE BUILD CREW CHIP — a declared build is worked by its own site's crew (`docs/plan_labor_at_scale.md`)
 

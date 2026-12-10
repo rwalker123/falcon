@@ -7163,6 +7163,7 @@ func _kit_breakdown_line(popover: String, label: String) -> String:
 ## look; the command lines, read through the real `Main.format_warrior_settings`, are the claim a picture
 ## cannot make. The control below it is a fully armed band, whose line must NOT be amber.
 func _warrior_card_states() -> void:
+	_begin_state("warrior card")
 	var band: Dictionary = _arrivals_starving_band_fixture().duplicate(true)
 	band[HudBattleVocab.ARMY_DEFENCE_SHARE_KEY] = 0.8
 	band[HudBattleVocab.MILITIA_CALL_KEY] = HudBattleVocab.MILITIA_CALL_HALF
@@ -7226,12 +7227,14 @@ func _warrior_card_states() -> void:
 	await _battle_real_input_states(band)
 	_push_bands([_arrivals_starving_band_fixture()])
 	await _settle()
+	_end_state("warrior card")
 
 ## **THE TOE LINK AND THE BATTLE PANEL, DRIVEN BY REAL POINTER INPUT** — a click at each control's own
 ## centre through `_drive_click`, never `pressed.emit()`: the claims are that the press REACHES the
 ## control (the cards are free-floating, over the dock) and that the line the server would parse is
 ## the one the player's choice names, so each is asserted by EQUALITY on the built command.
 func _battle_real_input_states(band: Dictionary) -> void:
+	_begin_state("battle real input")
 	var camp := int(band.get("band_id", int(band.get("entity", 0)) + BandFx.FIXTURE_BAND_ID_OFFSET))
 	var armed := BattleFx.with_toe(band, 3.0)
 	_push_bands([armed])
@@ -7287,6 +7290,7 @@ func _battle_real_input_states(band: Dictionary) -> void:
 	_hud.update_battles([])
 	_hud.battles().close_toe()
 	await _settle()
+	_end_state("battle real input")
 
 func _find_first_of(node: Node, class_label: String) -> Node:
 	if node.is_class(class_label):
@@ -13130,6 +13134,22 @@ func _fail(message: String) -> void:
 	_failures += 1
 	push_error("band_panel_preview: FAIL — %s" % message)
 
+## **A RUNTIME ERROR INSIDE A STATE DOES NOT REACH `_fail`, AND THAT IS WHY STATES REPORT THEIR OWN END.**
+## Godot prints `SCRIPT ERROR` and ABORTS the failing call, which answers its return type's default; the
+## coroutine awaiting it simply carries on. This harness is one long `await`ing walk, so the states after
+## the abort still run, every claim the aborted state had left to make is never made, and the run exits 0
+## with a healthy-looking `PASS` count and the state's frames missing (measured: the battle states'
+## `PASS` lines were simply absent from a run that exited 0). A state that must not vanish therefore
+## brackets itself with `_begin_state` / `_end_state`, and `_finish` fails any that began and never ended.
+## Every path that leaves the state early is already a counted failure, so only the abort is caught here.
+var _open_states: Dictionary = {}
+
+func _begin_state(state: String) -> void:
+	_open_states[state] = true
+
+func _end_state(state: String) -> void:
+	_open_states.erase(state)
+
 ## Is this run using the headless display driver, i.e. is there no window behind `_pin_window`?
 ##
 ## **A CONDITION THAT FAILS ONLY BECAUSE THERE IS NO RENDERER IS NOT A FAILURE.** `--headless` is the
@@ -13158,6 +13178,8 @@ func _finish() -> void:
 		_watchdog.disarm()
 	# ⛔ **ASKED BEFORE THE VERDICT IS TAKEN**, or a foreign event would be reported and not counted.
 	_assert_harness_owns_the_pointer()
+	for state in _open_states.keys():
+		_fail("state '%s' began and never reached its end: a SCRIPT ERROR above aborted it, so the claims after it were never made" % state)
 	if _failures > 0:
 		print("band_panel_preview: RUN FAILED — %d failure(s); see the FAIL lines above" % _failures)
 	else:

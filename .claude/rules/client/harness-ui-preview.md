@@ -3975,9 +3975,9 @@ is compared with the grammar text. The fixtures reuse `chapters/workings.gd`'s d
 
 ## `chapters/battles.gd` -- the TOE and the battle panel
 
-Appended last in `CHAPTERS`, after `tribe_panel`. Six frames: `toe_army`, `toe_militia_none`,
-`toe_militia_short`, `battle_mid`, `battle_regroup_pursue_off`, `battle_settled`, and 26 `: PASS`
-(`EXPECTED_CHECKPOINTS` 32 counts assertions plus frames, re-measured). Fixtures are
+Appended last in `CHAPTERS`, after `tribe_panel`. Seven frames: `toe_army`, `toe_militia_none`,
+`toe_militia_short`, `battle_mid`, `battle_regroup_pursue_off`, `battle_with_toe`, `battle_settled`, and 40 `: PASS`
+(`EXPECTED_CHECKPOINTS` 47 counts assertions plus frames, re-measured). Fixtures are
 `tools/ui_preview/fixtures_battle.gd` (`BattleFx`): `battle(...)` builds a battle at a camp with army 8
 start / 6 standing, militia 6 / 1 and a pack of 9 / 5, and `with_toe(band, armed_short)` adds the army
 and militia TOE rows (spears x5, bare hands x3; bare hands x4).
@@ -3988,4 +3988,8 @@ one row per group, `Hold` primary, no `Retreat` on the militia, no orders on the
 the pursuit switch as a button, no outcome line while ongoing, and that a settled battle keeps its panel
 after `update_battles([])` with the outcome stated and no orders offered. The real-click command checks
 are `band_panel_preview`'s (`harness-band-panel.md`).
+
+**The cards are asserted to cover nothing else** (`_assert_clear_of_hud`): inside `Hud.center_room`
+horizontally, clear of both dock regions, with an opaque ground, for the TOE, the battle panel and the TOE
+open beneath the battle panel (`battle_with_toe`, which also asserts the two cards do not intersect).
 

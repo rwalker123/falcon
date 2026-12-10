@@ -6,7 +6,7 @@ extends RefCounted
 ## The Warrior card (their opener) lives on the Band panel, so its frames and the real-input checks
 ## are `band_panel_preview`'s; this chapter judges what the HUD itself hosts.
 
-const EXPECTED_CHECKPOINTS := 32
+const EXPECTED_CHECKPOINTS := 47
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
@@ -49,6 +49,7 @@ func _toe(band: Dictionary, camp: int) -> void:
 		h._assert_hud("toe: the bare-handed row says so, in amber",
 			bare != null and bare.text == HudBattleVocab.TOE_BARE_HANDS
 			and bare.get_theme_color("font_color") == HudStyle.WARN)
+	_assert_clear_of_hud("toe", panel)
 	await h._save("toe_army")
 	panel.select_tab(HudBattleVocab.GROUP_MILITIA)
 	await h._settle()
@@ -67,6 +68,22 @@ func _toe(band: Dictionary, camp: int) -> void:
 	await h._save("toe_militia_short")
 	h._assert_hud("toe: a second press on the link closes it", _toggle_closes(battles, camp))
 	h._hud.update_band_alerts([band])
+
+## **A FLOATING BATTLE CARD COVERS NO OTHER HUD SURFACE.** It floats in the gap between the two docks
+## (`Hud.center_room`), so it must sit inside that gap horizontally and so clear both dock regions, and its
+## ground must be opaque: a translucent card shows the surface behind it through its own text.
+func _assert_clear_of_hud(what: String, card: Control) -> void:
+	var rect := card.get_global_rect()
+	var room: Rect2 = h._hud.center_room.get_global_rect()
+	h._assert_hud("%s: the card sits in the gap between the docks (%s in %s)" % [what, rect, room],
+		rect.position.x >= room.position.x - 0.5 and rect.end.x <= room.end.x + 0.5)
+	h._assert_hud("%s: it clears the left dock" % what,
+		not rect.intersects(h._hud.left_dock_region.get_global_rect()))
+	h._assert_hud("%s: it clears the right dock" % what,
+		not rect.intersects(h._hud.right_dock_region.get_global_rect()))
+	var ground := (card.find_child("*Card", true, false) as PanelContainer)
+	var box := ground.get_theme_stylebox("panel") as StyleBoxFlat if ground != null else null
+	h._assert_hud("%s: its ground is opaque" % what, box != null and is_equal_approx(box.bg_color.a, 1.0))
 
 func _toggle_closes(battles, camp: int) -> bool:
 	battles.open_toe({"band_id": camp})
@@ -95,6 +112,7 @@ func _battle(camp: int) -> void:
 		panel.find_child("Pursue_army", true, false) is Button)
 	h._assert_hud("battle: no outcome line while it is undecided",
 		panel.find_child("OutcomeLine", true, false) == null)
+	_assert_clear_of_hud("battle", panel)
 	await h._save("battle_mid")
 	h._hud.update_battles([BattleFx.battle(camp, HudBattleVocab.OUTCOME_ONGOING,
 		HudBattleVocab.ORDER_REGROUP, false, false)])
@@ -102,6 +120,20 @@ func _battle(camp: int) -> void:
 	h._assert_hud("battle: the army's Regroup is now the live order",
 		battles.battle_panel().find_child("Order_army_regroup", true, false) != null)
 	await h._save("battle_regroup_pursue_off")
+	# Both cards up together share the one room: the TOE goes under the battle panel, covering nothing.
+	battles.open_toe({"band_id": camp})
+	await h._settle()
+	await h._settle()
+	var toe: ToePanel = battles.toe_panel()
+	h._assert_hud("battles: the TOE and the battle panel are open together",
+		battles.is_toe_open() and battles.is_battle_open())
+	if toe != null:
+		_assert_clear_of_hud("toe beside an open battle", toe)
+		h._assert_hud("battles: the TOE does not cover the battle panel",
+			not toe.get_global_rect().intersects(battles.battle_panel().get_global_rect()))
+	await h._save("battle_with_toe")
+	battles.close_toe()
+	await h._settle()
 
 func _settled(camp: int) -> void:
 	var battles = h._hud.battles()

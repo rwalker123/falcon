@@ -90,6 +90,7 @@ func render_battle() -> void:
 		return
 	_ensure_battle_panel()
 	_battle_panel.render({BattlePanel.PAYLOAD_BATTLE: _battles[_shown_id]})
+	_refit_toe_under_battle()
 
 ## The player's close, or the loss of the battle: the panel goes, the battle is not reopened, and the
 ## event dock is told to give the player's settings back.
@@ -107,7 +108,15 @@ func _close_shown() -> void:
 	_shown_id = NO_BATTLE
 	if _battle_panel != null and is_instance_valid(_battle_panel):
 		_battle_panel.dismiss()
+	_refit_toe_under_battle()
 	battle_panel_closed.emit()
+
+## The TOE sits below an open battle panel, so it re-places whenever the battle panel appears,
+## changes size or goes. Queued after the battle panel's own refit, which waits the same frame.
+func _refit_toe_under_battle() -> void:
+	if _toe_panel != null and is_instance_valid(_toe_panel):
+		_toe_panel.stack_below = _battle_panel
+		_toe_panel.refit()
 
 func is_battle_open() -> bool:
 	return _battle_panel != null and is_instance_valid(_battle_panel) and _battle_panel.is_open()
@@ -206,6 +215,7 @@ func _ensure_toe_panel() -> void:
 		return
 	_toe_panel = ToePanel.new()
 	_toe_panel.room_bounds = _room_bounds
+	_toe_panel.stack_below = _battle_panel
 	_host.add_child(_toe_panel)
 	_toe_panel.closed.connect(close_toe)
 

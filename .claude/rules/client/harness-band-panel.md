@@ -103,6 +103,18 @@ precondition (the destination list's range must exceed the carried offset) was r
 `BAND_ZONE_PAGE_CANVAS` 420 -> 340, not by lowering a threshold. The harness tally is now 1376
 `: PASS` / 461 `assert OK`, exit 0 (re-measured, not summed).
 
+## A state that errors at run time must not vanish: `_begin_state` / `_end_state`
+
+Godot prints `SCRIPT ERROR` and aborts the failing call, which answers its return type's default; the
+coroutine awaiting it carries on. This harness is one long `await`ing walk, so a runtime error inside a
+state never reaches `_fail`: the states after it still run, the aborted state's remaining claims are
+never made, and the run exits 0. (Measured: the battle real-input state's `PASS` lines were simply absent
+from a run that exited 0, with `SCRIPT ERROR` the only evidence.) A state that must not vanish brackets
+itself with `_begin_state(name)` / `_end_state(name)`, and `_finish` fails any state that began and never
+ended. `_warrior_card_states` and `_battle_real_input_states` are bracketed. Sabotage-verified by
+reading `band["band_id"]` off a band with no such key: exit 1, `state 'battle real input' began and never
+reached its end`. A new state whose loss would not otherwise change the tally joins it.
+
 ## The faction page's `Fodder:` row and its open drill-down
 
 **One frame and twelve `: PASS`** — measured `138 / 803` → `139 / 815` on one windowed run, `assert

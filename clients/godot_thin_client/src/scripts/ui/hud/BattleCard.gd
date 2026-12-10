@@ -22,6 +22,16 @@ var _body: VBoxContainer = null
 var _fit_pending: bool = false
 ## Where along the room's free width the card sits: 0 hugs the left edge, 1 the right.
 var _placement_x: float = 0.0
+## A sibling card this one sits BELOW instead of over (the TOE under an open battle panel): the two
+## share one room and must never cover each other.
+var stack_below: Control = null
+
+## The shared card chrome with an OPAQUE ground: these cards float over the map, and the translucent
+## `PANEL` fill lets whatever is under them show through the text.
+static func _opaque_stylebox() -> StyleBoxFlat:
+	var sb := HudStyle.card_stylebox()
+	sb.bg_color = HudStyle.PANEL_SOLID
+	return sb
 
 func configure(node_name: String, title_text: String, width: float, placement_x: float) -> void:
 	name = node_name
@@ -37,7 +47,7 @@ func configure(node_name: String, title_text: String, width: float, placement_x:
 	_card.name = node_name + "Card"
 	_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
-	_card.add_theme_stylebox_override("panel", HudStyle.card_stylebox())
+	_card.add_theme_stylebox_override("panel", _opaque_stylebox())
 	add_child(_card)
 
 	_column = VBoxContainer.new()
@@ -144,6 +154,9 @@ func refit() -> void:
 	max_height = room.size.y
 	var header_height := _header.get_combined_minimum_size().y + HudBattleVocab.CARD_RULE_THICKNESS
 	fit_to_content(_body.get_combined_minimum_size().y + pad_extra.y + header_height, chrome.y, _scroll)
+	var top := room.position.y
+	if stack_below != null and is_instance_valid(stack_below) and stack_below.visible:
+		top = maxf(top, stack_below.position.y + stack_below.size.y + HudBattleVocab.CARD_MARGIN)
 	position = Vector2(
 		room.position.x + maxf(room.size.x - size.x, 0.0) * _placement_x,
-		room.position.y)
+		top)

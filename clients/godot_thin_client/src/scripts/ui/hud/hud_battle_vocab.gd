@@ -141,7 +141,7 @@ const CARD_ROW_FONT_SIZE := 13
 const CARD_SMALL_FONT_SIZE := 11
 ## Where along the room's free width each card sits: 0 hugs the left edge, 1 the right.
 const BATTLE_PLACEMENT_X := 0.5
-const TOE_PLACEMENT_X := 1.0
+const TOE_PLACEMENT_X := 0.0
 
 # ---- The TOE panel (`ToePanel`) -----------------------------------------------------------------------
 
