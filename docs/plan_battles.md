@@ -261,6 +261,29 @@ are only labels for the two sides of a group's facing.
 - **A group splitting to face two ways** (an orbis, a square) is a later order, with larger
   formations.
 
+### The field: who is in a battle
+
+A battle has no fixed size. A camp brawl is one hex, and a front is many. What decides who is in it
+is reach, not a radius drawn round the camp.
+
+- **The field is every hex within one round's reach of an enemy group in the battle.** On foot that
+  is the hexes beside it. A bow reaches two hexes, and later a horse or a gun reaches further, so the
+  field grows with the weapons in it. The battle starts with the attacker's groups that reach the
+  camp, and the groups standing there.
+- **A group standing in the field is in the battle.** It takes orders on the battle panel and fights
+  from the first round. Both sides join this way, so the battle grows as groups close and shrinks as
+  they break or leave.
+- **A group outside the field joins only if it is ordered to March.** It never joins on its own: a
+  band ten hexes off keeps working. Marching, it walks a set distance each round and joins the round
+  it comes within reach, on whichever side of the enemy it comes from. So a group coming up from the
+  side arrives on a flank without any Flank order. Attackers still on the way arrive the same way.
+- **A work party is not a fighting group.** It is not in camp, so it is not the militia either, and
+  it cannot be called (the rule from "The army defends" above). The groups that can march are the
+  armies of the player's bands.
+- **The battle panel has three lists.** *In the battle* holds the groups in the field. *On the way*
+  holds the groups marching, each with when it joins and on which side. *Could come* holds the
+  player's armies outside the field, each with when it would join if sent, and a March button.
+
 ### A unit breaks; a broken formation is a rout
 
 A unit breaks when it can no longer hold its position, and how it broke decides how long it is gone:
@@ -429,6 +452,11 @@ These are feel, and are tried in the prototypes rather than settled on paper.
    the camp and leaves — hiding from wolves is safe. A raider searches out the hidden people and
    kills or carries them off, or takes stores. How much each costs is open, and is tuned with the
    weapons against beasts (open question 3: a spear militia must kill wolves easily).
+5. **How fast a group marches to a battle.** A band moving camp walks 1 hex a turn
+   (`band_move_tiles_per_turn`), carrying everything it owns. A fighting group carries little, and in
+   the prototypes it moves a hex a round, as the Flank order does, so 3 hexes a turn. The march speed
+   is a config lever, and a mount raises it. It sets how far away a group can be and still matter: at
+   3 hexes a turn, an army 10 hexes off joins in the third turn of a battle that may be over by then.
 
 ## Related
 
