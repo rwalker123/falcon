@@ -80,6 +80,10 @@
     },
     "spears": {
       "display_name": "Spears",
+      "wield": {
+        "warrior": { "attack": 20.0, "defense": 2.8 },
+        "militia": { "attack": 12.0, "defense": 2.8 }
+      },
       "wear": [
         {
           "per": "strike",
@@ -374,6 +378,10 @@
     },
     "clubs": {
       "display_name": "Clubs",
+      "wield": {
+        "warrior": { "attack": 6.0, "defense": 2.0 },
+        "militia": { "attack": 3.0, "defense": 1.5 }
+      },
       "wear": [
         {
           "per": "strike",
@@ -689,6 +697,7 @@
         "forage",
         "scout",
         "warrior",
+        "militia",
         "agriculture",
         "husbandry",
         "builders",
@@ -705,6 +714,7 @@
     "forage": "gathering",
     "scout": "wayfinding",
     "warrior": "warrior",
+    "militia": "none",
     "agriculture": "none",
     "husbandry": "none",
     "builders": "none",

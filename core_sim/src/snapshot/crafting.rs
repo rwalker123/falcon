@@ -301,7 +301,8 @@ impl EquippedElsewhere {
             | EquipmentStat::Exposure
             | EquipmentStat::CraftSpeed
             | EquipmentStat::CraftQualityCeiling
-            | EquipmentStat::CraftMaterialEfficiency => None,
+            | EquipmentStat::CraftMaterialEfficiency
+            | EquipmentStat::Defense => None,
         }
     }
 }

@@ -387,7 +387,8 @@ message AssignLaborCommand {
   // THE KIT this crew works under (equipment.json `kits`). Absent = the job's default. An unknown
   // id, or one whose `jobs` does not cover this role, is a COMMAND FAILURE with a reason — never a
   // silent fall back to the default, because naming a kit is how the player compares tiers.
-  // Ignored by the band-wide roles (scout/warrior), which consume no kit component.
+  // Ignored by the scout role, which consumes no kit component. The warrior row names no kit and
+  // assign_labor refuses one (the army wields the best weapons on the shelf for its stance).
   // Appended (append-only).
   optional string kit_id = 11;
   // WHICH PLANTS A FORAGE CREW CARRIES HOME (the selective gather) - flora_config.json species keys.

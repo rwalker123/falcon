@@ -1084,6 +1084,15 @@ pub fn apply_assign_labor(
         target,
         LaborTarget::Roadwork | LaborTarget::Tile { .. } | LaborTarget::Band { .. }
     );
+    // ⛔ **THE WARRIOR ROW CARRIES NO KIT, AND NAMING ONE IS REFUSED.** What the army wields is
+    // picked at a battle's muster from the weapons on the shelf by the stance slider
+    // (`docs/plan_battles.md`), so a kit stored on the row would reach nothing.
+    if matches!(target, LaborTarget::Warrior) && kit_id.is_some() {
+        return Err(refused(
+            event_kind,
+            "assign_labor: the warrior row names no kit — the army wields the best weapons on the shelf for its stance.",
+        ));
+    }
     if staffing_a_standing_pool && kit_id.is_some() {
         let refusal = match target {
             LaborTarget::Tile { .. } => {

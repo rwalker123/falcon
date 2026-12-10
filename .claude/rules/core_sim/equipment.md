@@ -1423,6 +1423,24 @@ kill-stop (`fauna::animals_the_pack_seats`) and its haul — so a sledless poste
 ferries less. A **camp kill** (within `band_work_range`) hauls nothing: no carry cap on its count, no
 sled wear, and every hunt keeps its whole kill — see "A camp kill is not carry-bound" below.
 
+## Weapons are wielded by a role — the `wield` block (battles, `docs/plan_battles.md`)
+
+An item may carry a **`wield`** block, keyed by wielder (`KitJob::WIELDERS` = `warrior`, `militia`),
+each `{ attack, defense }`. **Absent = no weapon in a battle.** It is what a weapon is worth in that
+wielder's hands (a spear is full strength to an army fighter and `12` to a militiaman), so the number
+lives with the weapon and nothing in code names one; `EquipmentConfig::weapons_for(wielder)` lists the
+weapons a wielder may hold. `EquipmentStat::Defense` names the stat a wielder blocks with (no neutral,
+no unequipped side - the bare hand's defence is the `person` roster row's, like `attack`).
+
+- `KitJob::Militia` is a wielder, not a labor row: `default_kits.militia` is `none`, and `none` lists it.
+- Shipped: spears warrior `20 / 2.8`, militia `12 / 2.8`; clubs warrior `6 / 2.0`, militia `3 / 1.5`. Defences
+  stay under the wolf's attack `3` so wolves can still hurt defenders. Opening values, playtest levers.
+- `validate` rejects a `wield` job outside `KitJob::WIELDERS` and a non-finite or negative value; an unknown
+  job token fails at parse.
+- **The Warrior row names no kit**: `assign_labor` refuses one by name. The warrior kit (`clubs`),
+  `KitJob::Warrior` and `default_kits.warrior` stay until the battle system replaces the predator-raid
+  resolver that still reads them.
+
 ## Config files
 
 | File | Purpose |
