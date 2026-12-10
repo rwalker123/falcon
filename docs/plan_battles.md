@@ -292,6 +292,30 @@ is reach and movement, both of them values the unit carries, not a radius drawn 
   joins and on which side. *Could join* holds the player's groups not in it, each with when it would
   join if marched, or *can strike from where it stands*, and its March or Support button.
 
+#### For the implementer: every distance goes through a function, never a number
+
+Movement and reach will each grow a real model — roads, terrain, vehicles, mounts and load for
+movement; weapons, ranged phases and airfields for reach. The battle code must not know what any of
+those are. **It asks a function, and nothing in it reads a number for either.** No hex counts in
+battle code, no `1` meaning "a spear reaches one hex", no `3` meaning "a group marches three hexes a
+turn" — not even as a named constant. When the movement model arrives, only the functions' bodies
+change; no battle call site moves.
+
+| Question | Function the battle calls | What it returns today |
+|---|---|---|
+| How far does this group get in a turn, going this way? | `movement::hexes_this_turn(group, from, toward)` | the opening value, a config lever; later the movement model |
+| How far does it get in one round? | derived from the above and the rounds per turn, in one place | — |
+| How many turns, or rounds, until it is within reach of that enemy? | `movement::rounds_to_reach(group, target)` | the above, stepped along the path |
+| How far can this group strike from where it stands? | `reach::strike_reach(group)` | read off the unit's `RangeBand`; melee reads as adjacent |
+| Can A strike B now? | `reach::can_strike(a, b)` | distance against `strike_reach(a)` |
+| Can this group be called at all? | `battle::is_fighting_group(group)` | armies and the camp's militia; not a work party |
+
+This is the pattern the repo already uses: `carry::per_worker_carry` and
+`carry::move_ferry_reach_tiles` are function seams that every caller asks, so a cart or a road
+changes one body (`.claude/rules/core_sim/band-carry.md`). The prototypes' numbers (3 hexes a turn on
+foot, 2 for a bow, 6 for guns, 12 for an air wing) are placeholders for the functions' opening
+values, not rules.
+
 ### A unit breaks; a broken formation is a rout
 
 A unit breaks when it can no longer hold its position, and how it broke decides how long it is gone:
