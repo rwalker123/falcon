@@ -521,6 +521,32 @@ table SettlementStageView {
   icon:string;   // opaque presentation token (emoji now, asset key later)
 }
 
+// THE SETTLEMENT'S PROGRESS TOWARD ITS NEXT STAGE, appended last on `PopulationCohortState`. `stageId` is
+// the NEXT stage's view (empty = nothing to show: top stage, a ward of a standing city, a foreign
+// band). A `*Need` of 0 means the stage does not ask that criterion; `storeNeedRung` is "" when it asks
+// no store. Every figure is the one the stage resolution reads.
+table SettlementProgressState {
+  stageId:string;
+  stageLabel:string;
+  stageIcon:string;
+  people:uint = 0;
+  peopleNeed:uint = 0;
+  // City row only: the people of the largest linked group the city rule would count; else equals `people`.
+  peopleLinked:uint = 0;
+  // The store rung the stage asks, as `<branch>:<id>` ("" = none), and its label.
+  storeNeedRung:string;
+  storeNeedLabel:string;
+  // Label of the highest store rung the settlement holds ("" = none).
+  storeHaveLabel:string;
+  storeMet:bool = false;
+  // When not met: the build fraction (0..1) of a member's build toward the needed rung, else 0.
+  storeBuildFraction:float = 0;
+  food:float = 0;
+  foodNeed:float = 0;
+  belief:float = 0;
+  beliefNeed:float = 0;
+}
+
 table PopulationCohortState {
   entity:ulong;
   home:ulong;
@@ -1763,6 +1789,8 @@ table PopulationCohortState {
   // band joins on its own (0 = no clock).
   cityJoinTargetName:string;
   cityJoinTurnsLeft:uint = 0;
+  // The settlement's progress toward its next stage (see `SettlementProgressState`). Appended last.
+  settlementProgress:SettlementProgressState;
 }
 
 

@@ -3,6 +3,7 @@ paths:
   - "clients/godot_thin_client/src/scripts/ui/hud/{TribeRoster,TribePage,TribePicker,hud_tribe_vocab}.gd"
   - "clients/godot_thin_client/tools/ui_preview/chapters/tribe_panel.gd"
   - "clients/godot_thin_client/tools/ui_preview/chapters/city_panel.gd"
+  - "clients/godot_thin_client/tools/ui_preview/chapters/settlement_progress.gd"
 ---
 
 # The tribe on screen (#863)
@@ -106,6 +107,20 @@ opening the fold lists the members indented beneath. The fold (`_tribe_picker_op
 - Every tribe command leaves through `tribe_command_requested` (`{action, faction, band_id, …}`), relayed by `Hud` and
   spelled by `Main.format_tribe_command`; `tribe_levy <f> <b> none|low|normal|high` and the tribe page's Stop share it.
 
+## "Toward <stage>" (`settlement_progress`)
+
+Every own band row carries `settlement_progress`: its settlement's NEXT stage (the tribe's if the band is in one, else
+the lone band's) and what that stage asks; a `*_need` of 0 means it does not ask that criterion, `stage_id == ""` means
+nothing to show (top stage, a standing city's ward, a foreign band). `TribePage.build_settlement_block` draws it once:
+a header (`StageSprites` art, else the stage emoji, then `Toward City`) and one row per asked criterion, each a head
+line (label, `have / need`, `✓` when met) over a thin `ProgressBar`. People reads `people_linked / people_need`
+(only linked bands count toward a city) with a quiet `N more in bands not linked yet` while `people_linked < people`.
+Store has no bar unless building: met is the name with `✓`, building a bar at `store_build_fraction` labelled
+`Granary · building`, otherwise `Needs a granary` in WARN plus `(has Storage pit)` when `store_have_label` is set. Food
+and belief are plain bars. A met row is HEALTHY with a full bar. The tribe page reads the address band's block, at the
+top of the Tribe zone; the band page shows it for a band whose `tribe_name` is empty (a member's own page leaves it to
+the tribe's). Handles and words are `HudTribeVocab.SETTLEMENT_*`.
+
 ## Materials & Crafting
 
 `CraftingPanelController` lists the tribe in place of its members with the same fold (`TribePicker.entries`). A picked
@@ -182,4 +197,5 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 | `ui/hud/TribePicker.gd` | All-`static`: the tribe-in-place-of-members entry list and the `Band:` row with its fold |
 | `tools/ui_preview/fixture_rushford_tribe.json` | Three real player bands from a playtest export (Rushford's 17 jobs and four orders, Millstone, Duskmere) with the herds and patches they work, read by the chapter's Rushford walk |
 | `tools/ui_preview/chapters/tribe_panel.gd` | The chapter: switcher count, tribe page, drill-in, both pickers' command lines, Crafting, the orb row |
+| `tools/ui_preview/chapters/settlement_progress.gd` | The `Toward <stage>` chapter: a tribe toward a city (people short with a linked note, granary building / needed / met, food short, belief met), a lone band toward a village, empty `stage_id` drawing nothing; rows found by `SETTLEMENT_*_META` |
 | `tools/ui_preview/chapters/city_panel.gd` | The city chapter: the switcher collapse, the city page healthy and failing, the focus commands, a drilled ward (Alderman) and the seat (Mayor), the picker, the join clock and the orb offer |

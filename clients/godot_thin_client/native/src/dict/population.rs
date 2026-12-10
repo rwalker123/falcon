@@ -162,6 +162,31 @@ fn tribe_closeness_to_dict(state: Option<fb::TribeClosenessState<'_>>) -> VarDic
     out
 }
 
+/// One `SettlementProgressState` as a dict of its snake_case fields. Absent reads the empty
+/// reading (`stage_id == ""`, every figure zero).
+fn settlement_progress_dict(state: Option<fb::SettlementProgressState<'_>>) -> VarDictionary {
+    let mut out = VarDictionary::new();
+    let Some(s) = state else {
+        return out;
+    };
+    let _ = out.insert("stage_id", s.stageId().unwrap_or(""));
+    let _ = out.insert("stage_label", s.stageLabel().unwrap_or(""));
+    let _ = out.insert("stage_icon", s.stageIcon().unwrap_or(""));
+    let _ = out.insert("people", i64::from(s.people()));
+    let _ = out.insert("people_need", i64::from(s.peopleNeed()));
+    let _ = out.insert("people_linked", i64::from(s.peopleLinked()));
+    let _ = out.insert("store_need_rung", s.storeNeedRung().unwrap_or(""));
+    let _ = out.insert("store_need_label", s.storeNeedLabel().unwrap_or(""));
+    let _ = out.insert("store_have_label", s.storeHaveLabel().unwrap_or(""));
+    let _ = out.insert("store_met", s.storeMet());
+    let _ = out.insert("store_build_fraction", f64::from(s.storeBuildFraction()));
+    let _ = out.insert("food", f64::from(s.food()));
+    let _ = out.insert("food_need", f64::from(s.foodNeed()));
+    let _ = out.insert("belief", f64::from(s.belief()));
+    let _ = out.insert("belief_need", f64::from(s.beliefNeed()));
+    out
+}
+
 fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     let mut dict = VarDictionary::new();
     let _ = dict.insert("entity", cohort.entity() as i64);
@@ -2391,6 +2416,12 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     let _ = dict.insert(
         "city_join_turns_left",
         i64::from(cohort.cityJoinTurnsLeft()),
+    );
+    // The settlement's progress toward its NEXT stage: `settlement_progress` is a dict (empty
+    // `stage_id` = nothing to show; a `*_need` of 0 = the stage does not ask that criterion).
+    let _ = dict.insert(
+        "settlement_progress",
+        &settlement_progress_dict(cohort.settlementProgress()),
     );
     // The most tiles past the local range a scouting range may name (the stepper's ceiling); the
     // local range itself is `move_ferry_reach_tiles`.

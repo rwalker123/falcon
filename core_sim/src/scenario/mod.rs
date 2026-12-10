@@ -1142,6 +1142,13 @@ pub fn finish_scenario(
         refusals.push(refusal);
         return Err(refusals);
     }
+    // **Resolve the settlements once more on the finished world**: the tribes, the held rungs and the
+    // builds were applied after the build turn's own pass, so the stages and the progress toward the
+    // next one the load frame publishes would otherwise read the world before the file's setup.
+    bevy::ecs::system::RunSystemOnce::run_system_once(
+        world,
+        crate::settlement::advance_settlements,
+    );
     Ok(ScenarioApplied {
         bands: setup.spawned,
         herds,

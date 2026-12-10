@@ -1531,6 +1531,7 @@ mod tests {
             city_join: None,
             levied_roads: Vec::new(),
             settlement_stage: None,
+            settlement_progress: Default::default(),
             reach: Default::default(),
             // No world, so no outfitting window either.
             loadout_window: None,

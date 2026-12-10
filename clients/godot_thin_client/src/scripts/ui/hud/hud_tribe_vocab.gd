@@ -310,3 +310,52 @@ const JOIN_BAND_LINE_META := "city_join_line"
 const ORB_JOIN_FLAG := "city_join"
 const ORB_JOIN_ACTION := "join"
 const ORB_JOIN_KIND := "city_join_offer"
+
+# ---- "Toward <stage>": the settlement's next stage and what it still asks (`settlement_progress`) ---------------------
+## The cohort's key and the block's fields; a `*_need` of 0 means the stage does not ask that criterion.
+const KEY_SETTLEMENT_PROGRESS := "settlement_progress"
+const SP_STAGE_ID := "stage_id"
+const SP_STAGE_LABEL := "stage_label"
+const SP_STAGE_ICON := "stage_icon"
+const SP_PEOPLE := "people"
+const SP_PEOPLE_NEED := "people_need"
+const SP_PEOPLE_LINKED := "people_linked"
+const SP_STORE_NEED_LABEL := "store_need_label"
+const SP_STORE_NEED_RUNG := "store_need_rung"
+const SP_STORE_HAVE_LABEL := "store_have_label"
+const SP_STORE_MET := "store_met"
+const SP_STORE_BUILD_FRACTION := "store_build_fraction"
+const SP_FOOD := "food"
+const SP_FOOD_NEED := "food_need"
+const SP_BELIEF := "belief"
+const SP_BELIEF_NEED := "belief_need"
+## Handles: the block (valued with the stage id), each criterion row (valued with its id), each row's bar (valued with its fraction).
+const SETTLEMENT_BLOCK_META := "settlement_progress_block"
+const SETTLEMENT_ROW_META := "settlement_progress_row"
+const SETTLEMENT_BAR_META := "settlement_progress_bar"
+const SETTLEMENT_NOTE_META := "settlement_progress_note"
+const SETTLEMENT_MARK_META := "settlement_progress_done_mark"
+const SETTLEMENT_ROW_PEOPLE := "people"
+const SETTLEMENT_ROW_STORE := "store"
+const SETTLEMENT_ROW_FOOD := "food"
+const SETTLEMENT_ROW_BELIEF := "belief"
+## Words.
+const SETTLEMENT_HEADER_FORMAT := "Toward %s"
+const SETTLEMENT_PEOPLE_LABEL := "People"
+const SETTLEMENT_FOOD_LABEL := "Food stored"
+const SETTLEMENT_BELIEF_LABEL := "Belief at the gathering place"
+const SETTLEMENT_FIGURE_FORMAT := "%d / %d"
+const SETTLEMENT_UNLINKED_FORMAT := "%d more in bands not linked yet"
+const SETTLEMENT_STORE_MET_FORMAT := "%s"
+const SETTLEMENT_STORE_BUILDING_FORMAT := "%s · building"
+const SETTLEMENT_STORE_NEEDED_FORMAT := "Needs a %s"
+const SETTLEMENT_STORE_HAS_FORMAT := "(has %s)"
+const SETTLEMENT_DONE_MARK := "✓"
+## Geometry: the stage mark's box and size, the bar's height and corner radius, the font of a quiet note.
+const SETTLEMENT_ICON_BOX := 22.0
+const SETTLEMENT_ICON_FONT_SIZE := 16
+const SETTLEMENT_BAR_HEIGHT := 6.0
+const SETTLEMENT_BAR_RADIUS := 3
+const SETTLEMENT_NOTE_FONT_SIZE := 11
+const SETTLEMENT_ROW_SEPARATION := 2
+const SETTLEMENT_BLOCK_SEPARATION := 6

@@ -746,6 +746,23 @@ fn seed_snapshot() -> WorldSnapshot {
         cohort.ward_focus = WARD_FOCUS_LEARNING;
         cohort.city_join_target_name = "city".to_string();
         cohort.city_join_turns_left = 4;
+        cohort.settlement_progress = crate::state::SettlementProgressState {
+            stage_id: "city".to_string(),
+            stage_label: "City".to_string(),
+            stage_icon: "c".to_string(),
+            people: 800,
+            people_need: 1000,
+            people_linked: 700,
+            store_need_rung: "food_stores:granary".to_string(),
+            store_need_label: "Granary".to_string(),
+            store_have_label: "Storage pit".to_string(),
+            store_met: false,
+            store_build_fraction: 0.25,
+            food: 900.0,
+            food_need: 1500.0,
+            belief: 12.0,
+            belief_need: 30.0,
+        };
         cohort.tribe_proposal = TribeProposalState {
             tile_x: 5,
             tile_y: 6,

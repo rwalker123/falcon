@@ -2097,6 +2097,30 @@ pub struct PopulationCohortState {
     /// Turns until the band joins on its own (`0` = no clock). Appended last.
     #[serde(default)]
     pub city_join_turns_left: u32,
+    /// The settlement's progress toward its next stage; empty `stage_id` = nothing to show. Appended last.
+    #[serde(default)]
+    pub settlement_progress: SettlementProgressState,
+}
+
+/// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).
+/// A `*_need` of `0` means the stage does not ask that criterion.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct SettlementProgressState {
+    pub stage_id: String,
+    pub stage_label: String,
+    pub stage_icon: String,
+    pub people: u32,
+    pub people_need: u32,
+    pub people_linked: u32,
+    pub store_need_rung: String,
+    pub store_need_label: String,
+    pub store_have_label: String,
+    pub store_met: bool,
+    pub store_build_fraction: f32,
+    pub food: f32,
+    pub food_need: f32,
+    pub belief: f32,
+    pub belief_need: f32,
 }
 
 /// **THE TRIBE LEADER'S PROPOSAL** - [`PopulationCohortState::tribe_proposal`]. See `snapshot.fbs`'s

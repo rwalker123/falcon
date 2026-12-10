@@ -3700,6 +3700,24 @@ pub fn capture_snapshot(
                         settlement_stage: band_id
                             .zip(settlement_stages.as_deref())
                             .and_then(|(band, stages)| stages.of_band(*band)),
+                        settlement_progress: if expedition.is_none() {
+                            band_id
+                                .zip(settlement_stages.as_deref())
+                                .map(|(band, stages)| {
+                                    let tribe = tribes
+                                        .as_deref()
+                                        .and_then(|registry| registry.tribe_of(*band))
+                                        .map(|tribe| tribe.id);
+                                    crate::snapshot::population::settlement_progress_view(
+                                        stages.progress_of(*band, tribe),
+                                        &settlement_stage_config,
+                                        &ladder_config,
+                                    )
+                                })
+                                .unwrap_or_default()
+                        } else {
+                            Default::default()
+                        },
                         reach,
                         cohort,
                         allocation,

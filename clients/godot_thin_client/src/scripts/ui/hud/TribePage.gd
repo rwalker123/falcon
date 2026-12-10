@@ -38,6 +38,133 @@ var city_mode: bool = false
 ## `Callable(band, token: String)` — set a ward's focus.
 var on_focus: Callable = Callable()
 
+# ---- "Toward <stage>" ------------------------------------------------------------------------------------
+
+## **THE NEXT SETTLEMENT STAGE AND WHAT IT STILL ASKS**, off a cohort's `settlement_progress`: a header (the stage's
+## sprite, else its emoji, then `Toward City`) and one short bar per criterion the stage asks. `null` when the block
+## is empty (`stage_id == ""`: the top stage, a standing city's ward, a foreign band). Static, so the tribe page and
+## the band page (a band in no tribe) build the one readout.
+static func build_settlement_block(progress: Dictionary) -> VBoxContainer:
+	var stage_id := String(progress.get(HudTribeVocab.SP_STAGE_ID, ""))
+	if stage_id == "":
+		return null
+	var block := VBoxContainer.new()
+	block.set_meta(HudTribeVocab.SETTLEMENT_BLOCK_META, stage_id)
+	block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	block.add_theme_constant_override("separation", HudTribeVocab.SETTLEMENT_BLOCK_SEPARATION)
+	var head := HBoxContainer.new()
+	head.add_child(HudWidgets.build_marker_icon(StageSprites.for_stage(stage_id),
+		String(progress.get(HudTribeVocab.SP_STAGE_ICON, "")), HudTribeVocab.SETTLEMENT_ICON_BOX,
+		HudTribeVocab.SETTLEMENT_ICON_FONT_SIZE))
+	var title := Label.new()
+	title.text = HudTribeVocab.SETTLEMENT_HEADER_FORMAT % String(progress.get(HudTribeVocab.SP_STAGE_LABEL, stage_id))
+	title.add_theme_color_override("font_color", HudStyle.INK)
+	head.add_child(title)
+	block.add_child(head)
+	var people_need := int(progress.get(HudTribeVocab.SP_PEOPLE_NEED, 0))
+	if people_need > 0:
+		var linked := int(progress.get(HudTribeVocab.SP_PEOPLE_LINKED, 0))
+		var total := int(progress.get(HudTribeVocab.SP_PEOPLE, linked))
+		var note := HudTribeVocab.SETTLEMENT_UNLINKED_FORMAT % (total - linked) if linked < total else ""
+		block.add_child(_settlement_row(HudTribeVocab.SETTLEMENT_ROW_PEOPLE, HudTribeVocab.SETTLEMENT_PEOPLE_LABEL,
+			float(linked), float(people_need), note))
+	_add_store_row(block, progress)
+	var food_need := float(progress.get(HudTribeVocab.SP_FOOD_NEED, 0.0))
+	if food_need > 0.0:
+		block.add_child(_settlement_row(HudTribeVocab.SETTLEMENT_ROW_FOOD, HudTribeVocab.SETTLEMENT_FOOD_LABEL,
+			float(progress.get(HudTribeVocab.SP_FOOD, 0.0)), food_need, ""))
+	var belief_need := float(progress.get(HudTribeVocab.SP_BELIEF_NEED, 0.0))
+	if belief_need > 0.0:
+		block.add_child(_settlement_row(HudTribeVocab.SETTLEMENT_ROW_BELIEF, HudTribeVocab.SETTLEMENT_BELIEF_LABEL,
+			float(progress.get(HudTribeVocab.SP_BELIEF, 0.0)), belief_need, ""))
+	return block
+
+## The store criterion: a met store is a done mark alone; one being built carries a bar at its fraction; otherwise the
+## amber need and, when the band holds a lesser store, what it has.
+static func _add_store_row(block: VBoxContainer, progress: Dictionary) -> void:
+	var need_label := String(progress.get(HudTribeVocab.SP_STORE_NEED_LABEL, ""))
+	if need_label == "" and String(progress.get(HudTribeVocab.SP_STORE_NEED_RUNG, "")) == "":
+		return
+	var row := _settlement_row_shell(HudTribeVocab.SETTLEMENT_ROW_STORE)
+	var fraction := clampf(float(progress.get(HudTribeVocab.SP_STORE_BUILD_FRACTION, 0.0)), 0.0, 1.0)
+	if bool(progress.get(HudTribeVocab.SP_STORE_MET, false)):
+		row.add_child(_settlement_head(HudTribeVocab.SETTLEMENT_STORE_MET_FORMAT % need_label, "", true))
+	elif fraction > 0.0:
+		row.add_child(_settlement_head(HudTribeVocab.SETTLEMENT_STORE_BUILDING_FORMAT % need_label, "", false))
+		row.add_child(_settlement_bar(fraction, false))
+	else:
+		var needs := Label.new()
+		needs.text = HudTribeVocab.SETTLEMENT_STORE_NEEDED_FORMAT % need_label.to_lower()
+		needs.add_theme_color_override("font_color", HudStyle.WARN)
+		row.add_child(needs)
+		var have := String(progress.get(HudTribeVocab.SP_STORE_HAVE_LABEL, ""))
+		if have != "":
+			row.add_child(_settlement_note(HudTribeVocab.SETTLEMENT_STORE_HAS_FORMAT % have))
+	block.add_child(row)
+
+static func _settlement_row_shell(row_id: String) -> VBoxContainer:
+	var row := VBoxContainer.new()
+	row.set_meta(HudTribeVocab.SETTLEMENT_ROW_META, row_id)
+	row.add_theme_constant_override("separation", HudTribeVocab.SETTLEMENT_ROW_SEPARATION)
+	return row
+
+## One bar row: `label ........ have / need`, the bar, and an optional quiet note. Met reads full, HEALTHY, with the mark.
+static func _settlement_row(row_id: String, label: String, have: float, need: float, note: String) -> VBoxContainer:
+	var row := _settlement_row_shell(row_id)
+	var met := have >= need
+	row.add_child(_settlement_head(label, HudTribeVocab.SETTLEMENT_FIGURE_FORMAT % [int(floor(have)), int(round(need))], met))
+	row.add_child(_settlement_bar(clampf(have / need, 0.0, 1.0), met))
+	if note != "":
+		row.add_child(_settlement_note(note))
+	return row
+
+static func _settlement_head(label: String, figure: String, met: bool) -> HBoxContainer:
+	var head := HBoxContainer.new()
+	var key := Label.new()
+	key.text = label
+	key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	key.add_theme_color_override("font_color", HudStyle.HEALTHY if met else HudStyle.INK)
+	head.add_child(key)
+	if figure != "":
+		var value := Label.new()
+		value.text = figure
+		value.add_theme_color_override("font_color", HudStyle.INK_DIM)
+		head.add_child(value)
+	if met:
+		var mark := Label.new()
+		mark.text = HudTribeVocab.SETTLEMENT_DONE_MARK
+		mark.set_meta(HudTribeVocab.SETTLEMENT_MARK_META, true)
+		mark.add_theme_color_override("font_color", HudStyle.HEALTHY)
+		head.add_child(mark)
+	return head
+
+static func _settlement_bar(fraction: float, met: bool) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.min_value = 0.0
+	bar.max_value = 1.0
+	bar.value = fraction
+	bar.custom_minimum_size = Vector2(0.0, HudTribeVocab.SETTLEMENT_BAR_HEIGHT)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background", _settlement_box(HudStyle.LINE_SOFT))
+	bar.add_theme_stylebox_override("fill", _settlement_box(HudStyle.HEALTHY if met else HudStyle.SIGNAL))
+	bar.set_meta(HudTribeVocab.SETTLEMENT_BAR_META, fraction)
+	return bar
+
+static func _settlement_box(color: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(HudTribeVocab.SETTLEMENT_BAR_RADIUS)
+	return box
+
+static func _settlement_note(text: String) -> Label:
+	var note := Label.new()
+	note.text = text
+	note.set_meta(HudTribeVocab.SETTLEMENT_NOTE_META, true)
+	note.add_theme_font_size_override("font_size", HudTribeVocab.SETTLEMENT_NOTE_FONT_SIZE)
+	note.add_theme_color_override("font_color", HudStyle.INK_FAINT)
+	return note
+
 # ---- the band zone -----------------------------------------------------------------------------------
 
 func build_band_zone() -> VBoxContainer:
@@ -54,6 +181,10 @@ func build_band_zone() -> VBoxContainer:
 		var failing := _build_failing_line()
 		if failing != null:
 			stack.add_child(failing)
+	var toward := build_settlement_block(
+		TribeRoster.address_band(members).get(HudTribeVocab.KEY_SETTLEMENT_PROGRESS, {}))
+	if toward != null:
+		stack.add_child(toward)
 	stack.add_child(_build_food_label())
 	var people := _build_people_block()
 	if people != null:

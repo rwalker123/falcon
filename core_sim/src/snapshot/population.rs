@@ -1578,6 +1578,9 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// stage config); `None` before any turn has resolved it, which publishes the stage its people
     /// alone reach.
     pub(crate) settlement_stage: Option<usize>,
+    /// The settlement's progress toward its next stage (empty = nothing to show); a hand-built
+    /// fixture publishes the empty reading.
+    pub(crate) settlement_progress: sim_schema::state::SettlementProgressState,
     /// The band's leader reach and the factor its orders arrive at (default for a foreign row, a
     /// party and a hand-built fixture).
     pub(crate) reach: ReachReadout,
@@ -1917,6 +1920,45 @@ pub(crate) fn settlement_stage_view(
         .unwrap_or_default()
 }
 
+/// **The settlement's progress toward its next stage, as published**: the next stage's view, then the
+/// figures [`crate::settlement::advance_settlements`] read the stage resolution from, with the store
+/// rungs named through the ladder. `None` is the empty reading (nothing to show).
+pub(crate) fn settlement_progress_view(
+    progress: Option<&crate::settlement::StageProgress>,
+    config: &crate::settlement_stage_config::SettlementStageConfig,
+    ladder: &crate::intensification::LadderConfig,
+) -> sim_schema::state::SettlementProgressState {
+    let Some(progress) = progress else {
+        return Default::default();
+    };
+    let stage = settlement_stage_view(Some(progress.stage as usize), config);
+    let label_of = |rung: Option<crate::ladder_ids::RungId>| {
+        rung.and_then(|rung| ladder.rung_by_id(rung))
+            .map(|def| def.label.clone())
+            .unwrap_or_default()
+    };
+    sim_schema::state::SettlementProgressState {
+        stage_id: stage.id,
+        stage_label: stage.label,
+        stage_icon: stage.icon,
+        people: progress.people,
+        people_need: progress.people_need,
+        people_linked: progress.people_linked,
+        store_need_rung: progress
+            .store_need
+            .map(|rung| rung.wire_key())
+            .unwrap_or_default(),
+        store_need_label: label_of(progress.store_need),
+        store_have_label: label_of(progress.store_have),
+        store_met: progress.store_met,
+        store_build_fraction: progress.store_build_fraction,
+        food: progress.food,
+        food_need: progress.food_need,
+        belief: progress.belief,
+        belief_need: progress.belief_need,
+    }
+}
+
 /// ⛔ **A FOREIGN BAND'S ROW, REDACTED TO WHAT AN OBSERVER CAN ACTUALLY SEE.**
 ///
 /// Standing on a ridge watching a stranger's camp tells you **where they are, roughly how many
@@ -2138,6 +2180,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         city_join,
         levied_roads,
         settlement_stage,
+        settlement_progress,
         reach,
         cohort,
         allocation,
@@ -3836,6 +3879,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .map(|j| j.target_name.clone())
             .unwrap_or_default(),
         city_join_turns_left: city_join.as_ref().map_or(0, |j| j.turns_left),
+        settlement_progress,
         city_join_offer: city_join.as_ref().is_some_and(|j| j.offer),
         city_join_target: city_join.as_ref().map_or(0, |j| j.target),
         ward_focus: city
@@ -4394,6 +4438,7 @@ mod tests {
             city_join: None,
             levied_roads: Vec::new(),
             settlement_stage: None,
+            settlement_progress: Default::default(),
             reach: ReachReadout::default(),
             // No world, so no outfitting window either.
             loadout_window: None,

@@ -20,8 +20,9 @@ use crate::state::population::{
     KitNeedRecipeState, KitNeedState, KitToeLineState, LaborAssignmentState, MaterialAmountState,
     MaterialBatchState, MaterialShortfallState, PoolCrewLineState, PoolToeLineState,
     PoolingLinkState, PopulationCohortState, PopulationDemographicsState, ScoutTaskState,
-    SettlementStageViewState, SourcePriorityState, StorageSaveState, TransferCrossingState,
-    TribeClosenessState, TribePairState, TribeProposalState, TribeWorkState, WorkKitWantState,
+    SettlementProgressState, SettlementStageViewState, SourcePriorityState, StorageSaveState,
+    TransferCrossingState, TribeClosenessState, TribePairState, TribeProposalState, TribeWorkState,
+    WorkKitWantState,
 };
 use crate::state::subsistence::BuildLegState;
 use crate::world::{WorldDelta, WorldSnapshot};
@@ -137,6 +138,8 @@ fn create_populations<'a>(
             let city_mayor_name = builder.create_string(&cohort.city_mayor_name);
             let city_join_target_name = builder.create_string(&cohort.city_join_target_name);
             let city_stage = create_stage_view(builder, &cohort.city_stage);
+            let settlement_progress =
+                create_settlement_progress(builder, &cohort.settlement_progress);
             let harvest = cohort.harvest_task.as_ref().map(|task| {
                 let module = builder.create_string(&task.module);
                 let band_label = builder.create_string(&task.band_label);
@@ -1273,6 +1276,7 @@ fn create_populations<'a>(
                     wardFocus: cohort.ward_focus,
                     cityJoinTargetName: Some(city_join_target_name),
                     cityJoinTurnsLeft: cohort.city_join_turns_left,
+                    settlementProgress: Some(settlement_progress),
                 },
             )
         })
@@ -1976,6 +1980,7 @@ fn decode_population(
         ward_focus: cohort.wardFocus(),
         city_join_target_name: text(cohort.cityJoinTargetName()),
         city_join_turns_left: cohort.cityJoinTurnsLeft(),
+        settlement_progress: decode_settlement_progress(cohort.settlementProgress()),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),
@@ -2530,6 +2535,64 @@ fn create_stage_view<'a>(
             icon: Some(icon),
         },
     )
+}
+
+/// A `SettlementProgressState` table.
+fn create_settlement_progress<'a>(
+    builder: &mut FbBuilder<'a>,
+    progress: &SettlementProgressState,
+) -> WIPOffset<fb::SettlementProgressState<'a>> {
+    let stage_id = builder.create_string(&progress.stage_id);
+    let stage_label = builder.create_string(&progress.stage_label);
+    let stage_icon = builder.create_string(&progress.stage_icon);
+    let store_need_rung = builder.create_string(&progress.store_need_rung);
+    let store_need_label = builder.create_string(&progress.store_need_label);
+    let store_have_label = builder.create_string(&progress.store_have_label);
+    fb::SettlementProgressState::create(
+        builder,
+        &fb::SettlementProgressStateArgs {
+            stageId: Some(stage_id),
+            stageLabel: Some(stage_label),
+            stageIcon: Some(stage_icon),
+            people: progress.people,
+            peopleNeed: progress.people_need,
+            peopleLinked: progress.people_linked,
+            storeNeedRung: Some(store_need_rung),
+            storeNeedLabel: Some(store_need_label),
+            storeHaveLabel: Some(store_have_label),
+            storeMet: progress.store_met,
+            storeBuildFraction: progress.store_build_fraction,
+            food: progress.food,
+            foodNeed: progress.food_need,
+            belief: progress.belief,
+            beliefNeed: progress.belief_need,
+        },
+    )
+}
+
+/// A `SettlementProgressState` table.
+fn decode_settlement_progress(
+    progress: Option<fb::SettlementProgressState<'_>>,
+) -> SettlementProgressState {
+    progress
+        .map(|p| SettlementProgressState {
+            stage_id: text(p.stageId()),
+            stage_label: text(p.stageLabel()),
+            stage_icon: text(p.stageIcon()),
+            people: p.people(),
+            people_need: p.peopleNeed(),
+            people_linked: p.peopleLinked(),
+            store_need_rung: text(p.storeNeedRung()),
+            store_need_label: text(p.storeNeedLabel()),
+            store_have_label: text(p.storeHaveLabel()),
+            store_met: p.storeMet(),
+            store_build_fraction: p.storeBuildFraction(),
+            food: p.food(),
+            food_need: p.foodNeed(),
+            belief: p.belief(),
+            belief_need: p.beliefNeed(),
+        })
+        .unwrap_or_default()
 }
 
 /// A `TribeProposalState` table.

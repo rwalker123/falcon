@@ -44,10 +44,34 @@ pub struct CityCandidate {
     pub members: BTreeSet<BandId>,
 }
 
+/// **A settlement's progress toward the stage AFTER the one it is at**, read through the same
+/// inputs the stage resolution reads ([`inputs_over`]). Parked in [`SettlementStages`] by
+/// [`advance_settlements`], so a restored world publishes it before any turn runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StageProgress {
+    /// The next stage, an index into the stage config.
+    pub stage: u32,
+    /// People over the members, the stage's `min_size`, and the people of the largest linked group
+    /// (the city row's count; every other row reads `people`).
+    pub people: u32,
+    pub people_need: u32,
+    pub people_linked: u32,
+    /// The store rung the stage asks, if any, and the highest store rung the settlement holds.
+    pub store_need: Option<RungId>,
+    pub store_have: Option<RungId>,
+    pub store_met: bool,
+    /// While the store is not met: the best build fraction among the members' builds toward it.
+    pub store_build_fraction: f32,
+    pub food: f32,
+    pub food_need: f32,
+    pub belief: f32,
+    pub belief_need: f32,
+}
+
 /// **Every settlement's stage this turn**, as an index into `settlement_stage_config.json`'s
 /// ordered `stages`. Checkpoint state: the stored value is the edge gate of the stage-reached event
 /// and what the wire publishes right after a load.
-#[derive(Resource, Default, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Resource, Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SettlementStages {
     /// Each resident band's OWN stage, read over that band alone. This is what a band in no tribe
     /// is, what chief credit reads, and what a tribe member's row publishes as its own.
@@ -57,12 +81,26 @@ pub struct SettlementStages {
     /// The groups that meet the city row this turn with no city standing on them: for a tribe the
     /// largest linked group of its members, for a lone chiefed band itself. Ascending by tribe.
     pub city_candidates: Vec<CityCandidate>,
+    /// Each formed tribe's progress toward its next stage; absent at the top row and for a tribe
+    /// with a city standing.
+    progress_tribes: BTreeMap<TribeId, StageProgress>,
+    /// Each lone band's (in no tribe, not a ward) progress toward its next stage.
+    progress_bands: BTreeMap<BandId, StageProgress>,
 }
 
 impl SettlementStages {
     /// The stage index of `band` read over itself, if it was resident when last resolved.
     pub fn of_band(&self, band: BandId) -> Option<usize> {
         self.bands.get(&band).map(|index| *index as usize)
+    }
+
+    /// The progress toward the next stage of the settlement `band` wears the stage of: its tribe's if
+    /// it is in one (`tribe`), else its own as a lone band.
+    pub fn progress_of(&self, band: BandId, tribe: Option<TribeId>) -> Option<&StageProgress> {
+        match tribe {
+            Some(tribe) => self.progress_tribes.get(&tribe),
+            None => self.progress_bands.get(&band),
+        }
     }
 
     /// The stage index of `tribe`, if it existed when last resolved.
@@ -127,6 +165,61 @@ pub(crate) fn inputs_over(
         .filter_map(|band| readings.get(&band))
         .collect();
     settlement_inputs(&readings, belief, ladder)
+}
+
+/// **Progress toward the stage after `current`** over `members`, or `None` at the top row.
+/// `linked_people` is the people of the largest linked group (read only for the city row).
+#[allow(clippy::too_many_arguments)]
+fn progress_toward(
+    current: u32,
+    members: &BTreeSet<BandId>,
+    linked_people: u32,
+    readings: &BTreeMap<BandId, BandReading>,
+    belief: &BeliefRegistry,
+    ladder: &LadderConfig,
+    config: &SettlementStageConfig,
+    improvements: Option<&TileImprovementRegistry>,
+) -> Option<StageProgress> {
+    let next = current as usize + 1;
+    let criteria = &config.stages.get(next)?.criteria;
+    let inputs = inputs_over(members.iter().copied(), readings, belief, ladder);
+    let store_met = criteria.min_store_rung.is_none_or(|required| {
+        inputs
+            .store
+            .is_some_and(|held| ladder.at_or_above(held, required))
+    });
+    let store_build_fraction = match criteria.min_store_rung {
+        Some(required) if !store_met => improvements
+            .into_iter()
+            .flat_map(|registry| registry.iter())
+            .filter(|imp| {
+                imp.owner.is_some_and(|owner| members.contains(&owner))
+                    && imp.branch == required.branch
+                    && imp.at_risk_rung() != imp.held_rung()
+            })
+            .map(|imp| imp.build_fraction(ladder))
+            .fold(0.0_f32, f32::max),
+        _ => 0.0,
+    };
+    let people_linked = if next == config.city_index() {
+        linked_people
+    } else {
+        inputs.size
+    };
+    Some(StageProgress {
+        stage: next as u32,
+        people: inputs.size,
+        people_need: criteria.min_size,
+        people_linked,
+        store_need: criteria.min_store_rung,
+        store_have: inputs.store,
+        store_met,
+        store_build_fraction,
+        food: inputs.food,
+        food_need: criteria.min_food.unwrap_or(0.0),
+        belief: inputs.belief,
+        belief_need: criteria.min_belief.unwrap_or(0.0),
+    })
 }
 
 /// The lowercase stage name a feed line uses ("city").
@@ -312,6 +405,55 @@ pub fn advance_settlements(
             }
         }
         next.tribes.insert(tribe.id, stage);
+    }
+    // Each settlement's progress toward its next stage, through the same inputs.
+    for tribe in tribes.iter() {
+        let Some(&stage) = next.tribes.get(&tribe.id) else {
+            continue;
+        };
+        if cities.city_of_tribe(tribe.id).is_some() {
+            continue;
+        }
+        let linked_people = city::linked_groups(tribe.members.iter().copied(), &views, &linker)
+            .iter()
+            .map(|group| {
+                group
+                    .iter()
+                    .filter_map(|band| readings.get(band))
+                    .map(|reading| reading.size)
+                    .sum::<u32>()
+            })
+            .max()
+            .unwrap_or(0);
+        if let Some(progress) = progress_toward(
+            stage,
+            &tribe.members,
+            linked_people,
+            &readings,
+            &belief,
+            &ladder,
+            &config,
+            improvements.as_deref(),
+        ) {
+            next.progress_tribes.insert(tribe.id, progress);
+        }
+    }
+    for (band, reading) in &readings {
+        if tribes.tribe_of(*band).is_some() || cities.is_ward(*band) {
+            continue;
+        }
+        if let Some(progress) = progress_toward(
+            next.bands[band],
+            &BTreeSet::from([*band]),
+            reading.size,
+            &readings,
+            &belief,
+            &ladder,
+            &config,
+            improvements.as_deref(),
+        ) {
+            next.progress_bands.insert(*band, progress);
+        }
     }
     // A lone chiefed band at the city row founds a city of its own.
     for band in readings.keys() {

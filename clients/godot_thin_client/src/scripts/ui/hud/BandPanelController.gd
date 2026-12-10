@@ -944,6 +944,10 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
     # The leader block is FIRST in the flat stack and in the left column (#859).
     var leader: Control = _build_leader_block(band) if with_vitals else null
     var tribe: Control = _build_tribe_block(band) if with_vitals else null
+    # A band in no tribe shows its own next stage here; a tribe member's belongs to the tribe page.
+    var toward: Control = null
+    if with_vitals and String(band.get(HudTribeVocab.KEY_TRIBE_NAME, "")) == "":
+        toward = TribePage.build_settlement_block(band.get(HudTribeVocab.KEY_SETTLEMENT_PROGRESS, {}))
     var people := _build_people_block(band)
     # The chart is ALWAYS built; only its height answers the tier. `TALL` gets the full series, every
     # shorter tier the compact one — same series, same empty marker, drawn denser.
@@ -980,6 +984,8 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
         blocks.append({"control": leader, "column": BAND_COLUMN_LARDER})
     if tribe != null:
         blocks.append({"control": tribe, "column": BAND_COLUMN_LARDER})
+    if toward != null:
+        blocks.append({"control": toward, "column": BAND_COLUMN_LARDER})
     if vitals != null:
         blocks.append({"control": vitals, "column": BAND_COLUMN_LARDER})
     if people != null:
