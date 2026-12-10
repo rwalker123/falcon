@@ -769,6 +769,9 @@ village: Flat vector game icon of a small cluster of three simple houses with pi
 # bigger village; one larger dressed-stone hall with a columned front, flanked by houses, is
 # a different KIND of thing, which is what the progression needs. No wall — the wall is
 # the city's mark.
+# KEY IT TIGHT: the terracotta roofs sit ~117 from the magenta in RGB, inside the JPEG ramp's
+# --hi 170, so that ramp left them half-transparent and they read brown over terrain. Shipped
+# with --lo 45 --hi 110 (roofs fully opaque, no rim).
 town: Flat vector game icon of a small town, one larger public hall of pale dressed stone with a low triangular pediment roof and a short row of thick columns across its front standing in the middle, with two simple houses with pitched terracotta roofs pressed close on either side and lower than the hall, shown from the side, drawn as a bold simplified silhouette with a thick dark charcoal outline around the entire group, flat limited color palette in pale sandstone stone and muted terracotta roofs above pale clay walls that stay clearly lighter than the outline, simple two-tone shading, few windows drawn as small dark rectangles, crisp clean edges, centered with even padding on a plain solid magenta background with the flat magenta touching the subject on every side, no rounded square, no tile, no card, no badge, no frame, no border, no flag, no people, floating with no ground shadow, minimal graphic style that stays clearly readable when scaled down to 24 pixels, strategy game map marker icon
 
 # city.png — stage id city (🏙️ City)
