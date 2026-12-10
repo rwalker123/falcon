@@ -194,9 +194,14 @@ place. A unit's kind is what it carries: a mount is gear like a weapon, and it i
   battle starts. Between turns the player sees what happened and changes orders, not positions.
 - **The orders, to start:** *Hold* (keep the side it guards), *Advance* (close on what it faces),
   *Flank* (go round to an enemy group's open side — see "Facing" below), *Move to* (guard another of
-  your own sides or hexes), *Turn* (face another way), *Pursue* (follow a broken unit), *Regroup* (drop back to a defensive position when caught
-  out) and *Retreat* (break off — the side's own choice to end the battle). Speed is a value the unit
-  carries, from its mount. Each order's exact rules are tried in the prototypes.
+  your own sides or hexes), *Turn* (face another way), *Regroup* (drop back to a defensive position
+  when caught out) and *Retreat* (break off — the side's own choice to end the battle). Speed is a
+  value the unit carries, from its mount. Each order's exact rules are tried in the prototypes.
+- **Pursuit is a standing setting, not an order.** A break happens in the middle of a turn's rounds,
+  when no one can give orders, so a group is set in advance to **pursue** a broken enemy or **let it
+  go**, beside whatever its order is — a group can Flank *and* pursue. The Warrior card sets the
+  default (*If attackers break: Pursue / Let them go*); each group's row on the battle panel can
+  change it. Pursuit catches only an enemy slower than the pursuers — wolves outrun people.
 - **The first round is blind.** Each side's formation is set before the attack is seen — the
   defender's in advance, as with the militia. What a side knows of the other's formation is what its
   **scouts** saw: where the enemy's parties are on the map, and how the camp's sides are guarded. A
@@ -248,7 +253,9 @@ are only labels for the two sides of a group's facing.
   becomes its rear — worth it only when the new threat is the bigger one); ***Regroup***, if a side
   is still open to fall back through; or send another group to **cover its rear**, which pins the
   attacker there.
-- **Encircled** — no open side and no friendly group beside it — a group cannot regroup or retreat,
+- **Encircled** — no friendly group beside it, and every empty hex round it lies next to two or more
+  enemy groups, so there is no way out. Enemies in front and behind alone do not encircle a group: it
+  can still slip out sideways. Encircled, a group cannot regroup or retreat,
   is cut off from supply, and its break point falls further than a rear attack's. Encirclement is
   how history destroyed armies rather than beat them.
 - **A group splitting to face two ways** (an orbis, a square) is a later order, with larger
@@ -374,8 +381,8 @@ What the battle screen settled:
 - **A group breaks as one**, when its losses pass its break point: the stance break points
   weighted by headcount. Breaking is the position's, not the weapon's — a group can no longer hold
   where it stands.
-- **The militia's orders are Hold and Regroup.** It holds the camp, so it does not advance or
-  pursue.
+- **The militia's orders are Hold and Regroup.** It holds the camp, so it does not advance, flank
+  or pursue.
 - **The round log lives in the event dock**, not the battle panel. Battle rows are a third dock
   channel, **Battles**, beside World and System. When a battle starts the dock expands onto Battles
   alone, at every rung; closing the battle panel puts back the player's own dock settings. The
@@ -388,8 +395,8 @@ What the battle screen settled:
 
 - **A predator pack's fighters are its headcount:** the herd's biomass divided by one animal's
   mass, each at its full `attack`. `aggression` decides only whether the pack attacks at all.
-- **The army can pursue in the first turn.** The Warrior card carries a standing order, *Pursue a
-  broken attacker*, beside *Militia when attacked*; from the second turn the panel's orders rule.
+- **The army can pursue in the first turn**, because pursuit is a standing setting (above): the
+  Warrior card's *If attackers break: Pursue / Let them go*, beside *Militia when attacked*.
 - **A side routs when every group on its front has broken.** The army breaking while the militia
   holds is not a rout. **When both sides break in the same round, the camp is spared.** **A
   *Retreat* gives up the camp**: the attacker has won, and takes its success action.

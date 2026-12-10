@@ -66,6 +66,11 @@ body{margin:0;background:#e9e6df}
 <div style="display: flex; gap: 6px; align-items: baseline"><button class="link" onClick="{{openMilitia}}">TOE ▸</button><span style="font-size: 11px; color: {{milColor}}">{{militiaLine}}</span></div>
 </div>
 
+<div style="display: flex; flex-direction: column; gap: 4px; border-top: 1px solid #2f261d; padding-top: 8px">
+<span style="font-size: 11px; color: #bdab90">If attackers break</span>
+<div style="display: flex"><button class="{{segPursue}}" onClick="{{pickPursue}}" style="border-radius: 4px 0 0 4px">Pursue</button><button class="{{segLetGo}}" onClick="{{pickLetGo}}" style="border-radius: 0 4px 4px 0">Let them go</button></div>
+</div>
+
 <span style="font-size: 12px; color: {{alertColor}}; line-height: 1.35">{{alert}}</span>
 </div>
 </div>
@@ -140,7 +145,7 @@ function rows(tally, role) {
 class Component extends DCLogic {
   constructor(props) {
     super(props);
-    this.state = { warriors: 6, def: 5, militia: 'half', workers: 13, clubs: 10, spears: 4, threat: false, toe: 'army' };
+    this.state = { warriors: 6, def: 5, militia: 'half', workers: 13, clubs: 10, spears: 4, threat: false, toe: 'army', pursue: true };
   }
   renderVals() {
     const s = this.state;
@@ -159,6 +164,8 @@ class Component extends DCLogic {
       armyLine: s.warriors === 0 ? 'No warriors' : bare ? (s.warriors - bare) + ' armed · ' + bare + ' bare-handed' : s.warriors + ' armed',
       armyColor: bare ? '#e0a63c' : '#bdab90',
       segNone: seg('none'), segHalf: seg('half'), segAll: seg('all'),
+      segPursue: s.pursue ? 'seg on' : 'seg', segLetGo: s.pursue ? 'seg' : 'seg on',
+      pickPursue: () => this.setState({ pursue: true }), pickLetGo: () => this.setState({ pursue: false }),
       pickNone: () => this.setState({ militia: 'none' }), pickHalf: () => this.setState({ militia: 'half' }), pickAll: () => this.setState({ militia: 'all' }),
       militiaLine: r.called === 0 ? 'Workers hide' : hiding ? r.mustered + ' of ' + r.called + ' can muster' : r.mustered + ' muster',
       milColor: hiding ? '#e0a63c' : '#bdab90',

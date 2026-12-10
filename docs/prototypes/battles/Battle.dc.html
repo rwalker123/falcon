@@ -27,6 +27,9 @@ body{margin:0;background:#e9e6df}
 .btn{background:#3d3226;color:#fbf3e2;border:1px solid #a08d6d;border-radius:4px;padding:8px 18px;font-size:14px;cursor:pointer}
 .chip{background:#1d1812;border:1px solid #46372a;border-radius:4px;color:#bdab90;font-size:11px;padding:3px 8px;cursor:pointer}
 .chip.on{background:#3d3226;color:#fbf3e2;border-color:#a08d6d}
+.ptog{flex-shrink:0;width:74px;box-sizing:border-box;background:#1d1812;border:1px solid #46372a;border-radius:4px;color:#8d7e68;font-size:11px;padding:4px 0;cursor:pointer;text-align:center}
+.ptog.on{background:#2e3d22;border-color:#94a361;color:#dfe8c4}
+.ptog:disabled{opacity:.4;cursor:default}
 .lbl{position:absolute;transform:translateX(-50%);text-align:center;white-space:nowrap;pointer-events:none}
 .link{background:none;border:none;padding:0;font:inherit;font-size:12px;color:#f4ead7;text-decoration:underline;cursor:pointer}
 .seg{flex:1;background:#1d1812;border:1px solid #46372a;color:#bdab90;font:inherit;font-size:12px;padding:5px 0;cursor:pointer}
@@ -61,7 +64,7 @@ body{margin:0;background:#e9e6df}
 <button onClick="{{presetWolves}}" style="padding: 6px 14px; font-size: 13px">Preset: wolves</button>
 <button onClick="{{presetFlank}}" style="padding: 6px 14px; font-size: 13px">Preset: raiders, try a flank</button>
 </div>
-<div style="font-size: 12px; color: #5a554c">The army's Defence ↔ Attack share and the militia setting come from the Warrior card (set them here for the prototype): Defence share <input type="number" min="0" max="1" step="0.1" value="{{defShare}}" onChange="{{setDef}}" style="width: 50px"> · Militia when attacked <select value="{{militia}}" onChange="{{setMilitia}}"><option value="none">None</option><option value="half">Half</option><option value="all">All</option></select></div>
+<div style="font-size: 12px; color: #5a554c">The army's Defence ↔ Attack share and the militia setting come from the Warrior card (set them here for the prototype): Defence share <input type="number" min="0" max="1" step="0.1" value="{{defShare}}" onChange="{{setDef}}" style="width: 50px"> · If attackers break <select value="{{pursueSel}}" onChange="{{setPursue}}"><option value="yes">Pursue</option><option value="no">Let them go</option></select> · Militia when attacked <select value="{{militia}}" onChange="{{setMilitia}}"><option value="none">None</option><option value="half">Half</option><option value="all">All</option></select></div>
 </div>
 
 <div class="g" style="background: #1c2a2c; border-radius: 6px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
@@ -113,7 +116,7 @@ body{margin:0;background:#e9e6df}
 <span class="pill" style="color: {{statusColor}}; border-color: {{statusColor}}">{{status}}</span>
 </div>
 
-<div style="display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr)">
+<div style="display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr)">
 <div style="border-right: 1px solid #46372a">
 <div style="padding: 8px 10px; display: flex; align-items: center; gap: 10px">
 <span style="font-size: 12px; color: #8d7e68; letter-spacing: .06em">YOUR SIDE</span>
@@ -127,8 +130,9 @@ body{margin:0;background:#e9e6df}
 <div class="tw"><div class="bar"><div style="width: {{u.standPct}}; background: {{u.barColor}}"></div><div style="width: {{u.woundPct}}; background: #e0a63c"></div><div style="width: {{u.killPct}}; background: #c05a41"></div><div class="tick" style="left: {{u.tickPct}}"></div></div><div class="tt">{{u.tip}}</div></div>
 <span style="width: 22px; text-align: right; font-size: 12px; color: #bdab90">{{u.count}}</span>
 <span class="pill" style="width: 52px; text-align: center; color: {{u.brokenColor}}; border-color: {{u.brokenBorder}}; visibility: {{u.badgeVis}}">{{u.brokenText}}</span>
+<button class="{{u.pCls}}" onClick="{{u.togglePursue}}" disabled="{{u.pOff}}" title="{{u.pTip}}">{{u.pText}}</button>
 <select class="ord" value="{{u.order}}" onChange="{{u.setOrder}}" disabled="{{u.ordDisabled}}" aria-label="Order for next turn">
-<option value="hold">Hold</option><option value="advance" disabled="{{u.homeOnly}}">Advance</option><option value="flank" disabled="{{u.flankOff}}">{{u.flankText}}</option><option value="pursue" disabled="{{u.homeOnly}}">Pursue</option><option value="regroup">Regroup</option>
+<option value="hold">Hold</option><option value="advance" disabled="{{u.homeOnly}}">Advance</option><option value="flank" disabled="{{u.flankOff}}">{{u.flankText}}</option><option value="regroup">Regroup</option>
 </select>
 </div>
 </sc-for>
@@ -192,7 +196,7 @@ const WEAPONS = {
   spears: { name: 'spears', warrior: { attack: 4, defense: 2.8, beast: 20 }, militia: { attack: 2.5, defense: 2.2, beast: 12 } },
 };
 const ATTACKERS = {
-  wolves:  { name: 'A grey wolf pack', who: 'a grey wolf pack attacks', unit: 'Wolves', attack: 3, defense: 3, durability: 20, beast: true, success: 'sniff' },
+  wolves:  { name: 'A grey wolf pack', who: 'a grey wolf pack attacks', unit: 'Wolves', attack: 3, defense: 3, durability: 20, beast: true, success: 'sniff', faster: true },
   raiders: { name: 'Raiders of the Hill people', who: 'raiders of the Hill people attack', unit: 'Raiders', attack: 6, defense: 2, durability: 20, beast: false, success: 'search' },
 };
 const DEPENDENTS = 15;
@@ -228,7 +232,7 @@ function armBand(s) {
     const v = w === 'bare' ? PERSON : WEAPONS[w][role];
     return { key, group: role === 'warrior' ? 'army' : 'militia', weapon: w === 'bare' ? 'bare hands' : WEAPONS[w].name, role, stance,
       count: tally[key], start: tally[key], attack: v.attack, beastAttack: v.beast || v.attack, defense: v.defense, durability: PERSON.durability,
-      damage: 0, killed: 0, wounded: 0, broken: null, order: 'hold', pos: 'front' };
+      damage: 0, killed: 0, wounded: 0, broken: null, order: 'hold', pos: 'front', pursue: role === 'warrior' && !!s.pursue };
   });
   units.sort((x, y) => (x.role === y.role ? 0 : x.role === 'warrior' ? -1 : 1));
   return { units, mustered, wanted: want };
@@ -345,9 +349,10 @@ function runRound(b, cfg, roundNo) {
       : 'they search out the people hiding: ' + n + ' are lost', '#c05a41');
   } else if (routed[1]) {
     b.over = 'won';
-    const pursuers = b.sides[0].filter((u) => !u.broken && u.order === 'pursue');
+    // Pursuit is a standing setting, not an order: a group set to pursue follows the moment they break.
+    const pursuers = b.sides[0].filter((u) => !u.broken && u.count > 0 && u.pursue && u.pos !== 'moving');
     let n = 0;
-    if (pursuers.length) {
+    if (pursuers.length && !ATTACKERS[b.kind].faster) {
       const loser = b.sides[1].filter((u) => u.count > 0);
       const total = loser.reduce((t, u) => t + u.count, 0);
       for (const u of loser) {
@@ -358,7 +363,7 @@ function runRound(b, cfg, roundNo) {
         u.damage -= k * u.durability; u.count -= k; u.killed += k; n += k;
       }
     }
-    ev('alert', 'The attackers flee', pursuers.length ? (n > 0 ? 'your pursuers cut down ' + n + ' more' : 'your pursuers cannot catch any of them') : 'nobody was ordered to pursue, so they get away', '#94a361');
+    ev('alert', 'The attackers flee', pursuers.length ? (ATTACKERS[b.kind].faster ? 'they outrun your pursuers' : n > 0 ? 'your pursuers cut down ' + n + ' more' : 'your pursuers cannot catch any of them') : 'nobody was set to pursue, so they get away', '#94a361');
   }
   return out;
 }
@@ -367,7 +372,7 @@ class Component extends DCLogic {
   constructor(props) {
     super(props);
     this.state = { kind: 'wolves', atkCount: 16, warriors: 6, workers: 20, clubs: 10, spears: 4,
-      xpr: 2, rpt: 3, breakAtt: 0.2, breakDef: 0.35, stray: 0.1, flankDef: 0.6, flankBreak: 0.7, defShare: 0.5, militia: 'half', b: null, tick: 0,
+      xpr: 2, rpt: 3, breakAtt: 0.2, breakDef: 0.35, stray: 0.1, pursue: true, flankDef: 0.6, flankBreak: 0.7, defShare: 0.5, militia: 'half', b: null, tick: 0,
       // The player's own dock settings, before the battle took the dock over.
       player: { world: true, system: true, battles: true, floor: 'notable', open: false },
       dock: null, toeOpen: false, toeTab: 'army' };
@@ -421,6 +426,7 @@ class Component extends DCLogic {
       setClubs: num('clubs', Number), setSpears: num('spears', Number), setXpr: num('xpr', Number), setRpt: num('rpt', Number),
       setBreakAtt: num('breakAtt', Number), setBreakDef: num('breakDef', Number), setStray: num('stray', Number), setFlankDef: num('flankDef', Number), setFlankBreak: num('flankBreak', Number), setDef: num('defShare', Number), setMilitia: num('militia', String),
       start: () => this.start(),
+      pursueSel: s.pursue ? 'yes' : 'no', setPursue: (e) => this.setState({ pursue: e.target.value === 'yes' }),
       presetWolves: () => this.start({ kind: 'wolves', atkCount: 16, warriors: 6, workers: 20, clubs: 10, spears: 4, rpt: 3, militia: 'half' }),
       presetFlank: () => this.start({ kind: 'raiders', atkCount: 20, warriors: 8, workers: 30, clubs: 20, spears: 10, rpt: 1, militia: 'half' }),
     };
@@ -455,6 +461,10 @@ class Component extends DCLogic {
         brokenBorder: mine ? '#c05a41' : '#94a361', badgeVis: broken || down ? 'visible' : 'hidden',
         order: g.units[0].order, ordDisabled: !live || broken || down, homeOnly: g.key === 'militia', flankOff: !canFlank(g), flankText: flankText(g),
         setOrder: (e) => { g.units.forEach((u) => { u.order = e.target.value; }); bump(); },
+        pCls: g.units[0].pursue ? 'ptog on' : 'ptog', pText: g.units[0].pursue ? 'Pursue ✓' : 'Pursue',
+        pOff: !mine || g.key === 'militia' || !live || broken || down,
+        pTip: g.key === 'militia' ? 'The militia hold the camp; they do not pursue.' : 'If the attackers break, this group follows and cuts down the ones it catches.',
+        togglePursue: () => { g.units.forEach((u) => { u.pursue = !u.pursue; }); bump(); },
       };
     };
     const sumOf = (us) => [us.reduce((t, u) => t + u.count, 0), us.reduce((t, u) => t + u.start, 0)];
