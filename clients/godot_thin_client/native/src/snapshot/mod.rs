@@ -1459,10 +1459,6 @@ pub(crate) fn snapshot_to_dict(
     if let Some(default_scout_kit) = snapshot.subsistence().and_then(|s| s.defaultScoutKitId()) {
         let _ = dict.insert("default_scout_kit_id", default_scout_kit);
     }
-    if let Some(default_warrior_kit) = snapshot.subsistence().and_then(|s| s.defaultWarriorKitId())
-    {
-        let _ = dict.insert("default_warrior_kit_id", default_warrior_kit);
-    }
     // **THE RANGING PARTY'S DEFAULT** — the `expedition` job's, which the two PROVISIONED missions
     // (Scout, Trade) launch on. It gets a key of its own beside the four above because one kit arms
     // BOTH of the ways a detached party feeds itself, gathering and hunting; quoting the hunt

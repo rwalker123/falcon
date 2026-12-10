@@ -2049,6 +2049,29 @@ pub struct PopulationCohortState {
     /// What the tribe leader proposes now (empty `key` = nothing). Appended last.
     #[serde(default)]
     pub tribe_proposal: TribeProposalState,
+    /// **The Warrior card** (`docs/plan_battles.md`), own bands only. The share of the army standing on
+    /// defence, in `0..=1`. Appended last.
+    #[serde(default)]
+    pub army_defence_share: f32,
+    /// The militia call: `"none"`, `"half"` or `"all"`. Appended last.
+    #[serde(default)]
+    pub militia_call: String,
+    /// Whether the army chases a broken enemy it can outpace. Appended last.
+    #[serde(default)]
+    pub pursue_broken: bool,
+    /// What the army would fight with if the pack came now, one row per (stance, weapon). Appended last.
+    #[serde(default)]
+    pub army_toe: Vec<crate::state::battles::BattleToeRowState>,
+    /// The same for the militia the call raises. Appended last.
+    #[serde(default)]
+    pub militia_toe: Vec<crate::state::battles::BattleToeRowState>,
+    /// People who would fight holding a weapon. Appended last.
+    #[serde(default)]
+    pub armed_count: f32,
+    /// People who would fight without one: bare-handed warriors plus workers called to the militia that
+    /// no weapon could arm. Appended last.
+    #[serde(default)]
+    pub armed_short: f32,
 }
 
 /// **THE TRIBE LEADER'S PROPOSAL** - [`PopulationCohortState::tribe_proposal`]. See `snapshot.fbs`'s

@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 
-use super::muster::{muster, pack_group, Bare, MusterInput, Weapon};
+use super::muster::{muster, pack_group, Bare, Muster, MusterInput, Weapon};
 use super::round::{fight_turn, Bodies, RoundContext, RoundReport};
 use super::{Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, Pursuit};
 use crate::belief::BeliefRegistry;
@@ -28,7 +28,9 @@ use crate::creatures_config::CreaturesConfigHandle;
 use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob, WearQuantum};
 use crate::fauna::HerdRegistry;
 use crate::fauna_config::{BattleSuccess, Diet, FaunaConfigHandle, SpeciesDef};
+use crate::graze::GrazeRegistry;
 use crate::movement::MovementGrid;
+use crate::resources::TileRegistry;
 use crate::resources::{
     CommandEventEntry, CommandEventKind, CommandEventLog, SimulationConfig, SimulationTick,
 };
@@ -195,6 +197,54 @@ impl Camp {
     }
 }
 
+/// **The camp's muster as it stands**: the army and the militia its Warrior card calls, armed from
+/// `weapons`. The one call the opening of a battle and the wire's preview both make, so the card shows
+/// what a battle would field.
+fn camp_muster(
+    camp: &Camp,
+    allocation: &LaborAllocation,
+    weapons: &[Weapon],
+    bare: Bare,
+    battle: &crate::combat_config::BattleConfig,
+) -> Muster {
+    muster(&MusterInput {
+        warriors: camp.warriors,
+        defence_share: allocation.army_defence_share_or(battle.opening_defence_share),
+        workers_in_camp: camp.in_camp(),
+        militia_call: allocation.militia_call,
+        weapons,
+        bare,
+        army_order: Default::default(),
+        pursuit: allocation.pursue,
+        battle,
+    })
+}
+
+/// **What the camp would field if the pack came now** - the Warrior card's readout. Armed from the
+/// camp's own weapons ([`camp_weapons`]), so it is what [`resolve_battles`] would muster.
+pub fn camp_preview(
+    equipment: &EquipmentConfig,
+    battle: &crate::combat_config::BattleConfig,
+    person: crate::combat::CombatStats,
+    cohort: &PopulationCohort,
+    allocation: &LaborAllocation,
+    wear: Option<&BandEquipment>,
+) -> Muster {
+    let weapons = wear
+        .map(|wear| camp_weapons(equipment, wear, allocation))
+        .unwrap_or_default();
+    camp_muster(
+        &Camp::of(cohort, allocation),
+        allocation,
+        &weapons,
+        Bare {
+            attack: person.attack,
+            defense: person.defense,
+        },
+        battle,
+    )
+}
+
 /// The feed line for one band, with the band id on it.
 fn line(
     tick: u64,
@@ -239,6 +289,8 @@ pub fn resolve_battles(
     tick: Res<SimulationTick>,
     mut event_log: ResMut<CommandEventLog>,
     tiles: Query<&Tile>,
+    tile_registry: Res<TileRegistry>,
+    graze: Option<Res<GrazeRegistry>>,
     mut bands: Query<CampParts, With<ResidentBand>>,
     mut belief: ResMut<BeliefRegistry>,
 ) {
@@ -254,6 +306,9 @@ pub fn resolve_battles(
     };
     let map_seed = sim_config.map_seed;
     let tick = tick.0;
+    let grid_height = sim_config.grid_size.y.max(1);
+    let empty_graze = GrazeRegistry::default();
+    let graze = graze.as_deref().unwrap_or(&empty_graze);
 
     // A battle that ended on an earlier turn has been published; drop it.
     battles.by_id.retain(|_, battle| battle.outcome.is_none());
@@ -298,20 +353,16 @@ pub fn resolve_battles(
                 .as_deref()
                 .map(|wear| camp_weapons(&equipment, wear, &alloc))
                 .unwrap_or_default();
-            let mustered = muster(&MusterInput {
-                warriors: camp.warriors,
-                defence_share: alloc.army_defence_share_or(combat.battle.opening_defence_share),
-                workers_in_camp: camp.in_camp(),
-                militia_call: alloc.militia_call,
-                weapons: &weapons,
-                bare: Bare {
+            let mustered = camp_muster(
+                &camp,
+                &alloc,
+                &weapons,
+                Bare {
                     attack: person.attack,
                     defense: person.defense,
                 },
-                army_order: Default::default(),
-                pursuit: alloc.pursue,
-                battle: &combat.battle,
-            });
+                &combat.battle,
+            );
             militia_short = mustered.militia_short;
             let mut pack = pack_group(herd.biomass / def.body_mass, def.combat);
             pack.pursuit = pack_pursuit(def.battle_success);
@@ -478,6 +529,24 @@ pub fn resolve_battles(
                 faction,
                 band_id,
                 &mut event_log,
+            );
+            // Whichever side won, the pack is done at this camp: a sniff-and-leave pack goes away and
+            // a routed one runs off. It is driven out past `raid_radius`, so it cannot open another
+            // battle next turn.
+            let herd = &mut herds.herds[herd_index];
+            let def = fauna.species_by_display(&herd.species);
+            crate::fauna::drive_pack_off(
+                herd,
+                def,
+                band_id,
+                camp_pos,
+                fauna.predators.raid_radius,
+                &tile_registry,
+                &tiles,
+                graze,
+                grid.width,
+                grid_height,
+                grid.wrap,
             );
         }
     }

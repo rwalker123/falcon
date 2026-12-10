@@ -108,7 +108,6 @@ pub(crate) fn serialize_subsistence_section<'a>(
     let default_hunt_kit_id = builder.create_string(&snapshot.default_hunt_kit_id);
     let default_forage_kit_id = builder.create_string(&snapshot.default_forage_kit_id);
     let default_scout_kit_id = builder.create_string(&snapshot.default_scout_kit_id);
-    let default_warrior_kit_id = builder.create_string(&snapshot.default_warrior_kit_id);
     let default_expedition_kit_id = builder.create_string(&snapshot.default_expedition_kit_id);
     let default_extract_kit_id = builder.create_string(&snapshot.default_extract_kit_id);
     let equipment_config_json = builder.create_string(&snapshot.equipment_config_json);
@@ -135,7 +134,6 @@ pub(crate) fn serialize_subsistence_section<'a>(
             defaultHuntKitId: Some(default_hunt_kit_id),
             defaultForageKitId: Some(default_forage_kit_id),
             defaultScoutKitId: Some(default_scout_kit_id),
-            defaultWarriorKitId: Some(default_warrior_kit_id),
             defaultExpeditionKitId: Some(default_expedition_kit_id),
             defaultExtractKitId: Some(default_extract_kit_id),
             // The designer surface's read-only catalogue — the whole TOE config as one JSON string.
@@ -202,10 +200,6 @@ pub(crate) fn serialize_subsistence_section_delta<'a>(
         .default_scout_kit_id
         .as_ref()
         .map(|id| builder.create_string(id));
-    let default_warrior_kit_id = delta
-        .default_warrior_kit_id
-        .as_ref()
-        .map(|id| builder.create_string(id));
     let default_expedition_kit_id = delta
         .default_expedition_kit_id
         .as_ref()
@@ -263,7 +257,6 @@ pub(crate) fn serialize_subsistence_section_delta<'a>(
             defaultHuntKitId: default_hunt_kit_id,
             defaultForageKitId: default_forage_kit_id,
             defaultScoutKitId: default_scout_kit_id,
-            defaultWarriorKitId: default_warrior_kit_id,
             defaultExpeditionKitId: default_expedition_kit_id,
             defaultExtractKitId: default_extract_kit_id,
             equipmentConfigJson: equipment_config_json,
@@ -1534,7 +1527,6 @@ pub(crate) fn decode_subsistence_section(
     snapshot.default_hunt_kit_id = text(section.defaultHuntKitId());
     snapshot.default_forage_kit_id = text(section.defaultForageKitId());
     snapshot.default_scout_kit_id = text(section.defaultScoutKitId());
-    snapshot.default_warrior_kit_id = text(section.defaultWarriorKitId());
     snapshot.default_expedition_kit_id = text(section.defaultExpeditionKitId());
     snapshot.default_extract_kit_id = text(section.defaultExtractKitId());
     snapshot.equipment_config_json = text(section.equipmentConfigJson());
@@ -1570,7 +1562,6 @@ pub(crate) fn decode_subsistence_section_delta(
     delta.default_hunt_kit_id = section.defaultHuntKitId().map(str::to_owned);
     delta.default_forage_kit_id = section.defaultForageKitId().map(str::to_owned);
     delta.default_scout_kit_id = section.defaultScoutKitId().map(str::to_owned);
-    delta.default_warrior_kit_id = section.defaultWarriorKitId().map(str::to_owned);
     delta.default_expedition_kit_id = section.defaultExpeditionKitId().map(str::to_owned);
     delta.default_extract_kit_id = section.defaultExtractKitId().map(str::to_owned);
     delta.equipment_config_json = section.equipmentConfigJson().map(str::to_owned);

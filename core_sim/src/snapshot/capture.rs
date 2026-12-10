@@ -72,6 +72,8 @@ pub struct SnapshotContext<'w> {
     pub pending_dealings: Option<Res<'w, crate::dealings::PendingDealings>>,
     /// Every people's past trades — published as the viewer's own people's records only.
     pub trade_history: Option<Res<'w, crate::trade_history::TradeHistory>>,
+    /// Every battle in the world - published as the battles at the viewer's own camps.
+    pub battles: Option<Res<'w, crate::battle::Battles>>,
     /// What other peoples are known to think of each viewer — published as the viewer's own rows.
     pub known_goodwill: Option<Res<'w, crate::goodwill::KnownGoodwill>>,
     /// Every people's live opinion of every other — published as the viewer's OWN rows only (what
@@ -336,6 +338,7 @@ pub(crate) struct SeatPublishState {
     treaties: Whole<Vec<TreatyState>>,
     standing_links: Whole<Vec<StandingLinkState>>,
     trade_history: Whole<Vec<TradeRecordState>>,
+    battles: Whole<Vec<BattleState>>,
     goodwill: Whole<Vec<GoodwillState>>,
     own_goodwill: Whole<Vec<GoodwillState>>,
     goodwill_cuts: Whole<GoodwillCutsState>,
@@ -385,7 +388,6 @@ pub(crate) struct SeatPublishState {
     /// The two band-wide roles' defaults, diffed like the two above — per-world constants that
     /// re-send only on a world rebuild.
     default_scout_kit_id: Whole<String>,
-    default_warrior_kit_id: Whole<String>,
     /// The ranging party's default, diffed like the four above — a per-world constant.
     default_expedition_kit_id: Whole<String>,
     default_extract_kit_id: Whole<String>,
@@ -716,6 +718,7 @@ struct CampaignParts {
     treaties: Option<Vec<TreatyState>>,
     standing_links: Option<Vec<StandingLinkState>>,
     trade_history: Option<Vec<TradeRecordState>>,
+    battles: Option<Vec<BattleState>>,
     goodwill: Option<Vec<GoodwillState>>,
     own_goodwill: Option<Vec<GoodwillState>>,
     goodwill_cuts: Option<GoodwillCutsState>,
@@ -749,6 +752,7 @@ struct CampaignBaselines<'a> {
     treaties: &'a mut Whole<Vec<TreatyState>>,
     standing_links: &'a mut Whole<Vec<StandingLinkState>>,
     trade_history: &'a mut Whole<Vec<TradeRecordState>>,
+    battles: &'a mut Whole<Vec<BattleState>>,
     goodwill: &'a mut Whole<Vec<GoodwillState>>,
     own_goodwill: &'a mut Whole<Vec<GoodwillState>>,
     goodwill_cuts: &'a mut Whole<GoodwillCutsState>,
@@ -801,6 +805,7 @@ fn diff_campaign(
         treaties: diff_whole(baseline.treaties, &snapshot.treaties, write),
         standing_links: diff_whole(baseline.standing_links, &snapshot.standing_links, write),
         trade_history: diff_whole(baseline.trade_history, &snapshot.trade_history, write),
+        battles: diff_whole(baseline.battles, &snapshot.battles, write),
         goodwill: diff_whole(baseline.goodwill, &snapshot.goodwill, write),
         own_goodwill: diff_whole(baseline.own_goodwill, &snapshot.own_goodwill, write),
         goodwill_cuts: diff_whole(baseline.goodwill_cuts, &snapshot.goodwill_cuts, write),
@@ -834,7 +839,6 @@ struct SubsistenceParts {
     default_hunt_kit_id: Option<String>,
     default_forage_kit_id: Option<String>,
     default_scout_kit_id: Option<String>,
-    default_warrior_kit_id: Option<String>,
     default_expedition_kit_id: Option<String>,
     default_extract_kit_id: Option<String>,
     equipment_config_json: Option<String>,
@@ -858,7 +862,6 @@ fn diff_subsistence(
     default_hunt_kit_id: &mut Whole<String>,
     default_forage_kit_id: &mut Whole<String>,
     default_scout_kit_id: &mut Whole<String>,
-    default_warrior_kit_id: &mut Whole<String>,
     default_expedition_kit_id: &mut Whole<String>,
     default_extract_kit_id: &mut Whole<String>,
     equipment_config_json: &mut Whole<String>,
@@ -887,11 +890,6 @@ fn diff_subsistence(
         default_scout_kit_id: diff_whole(
             default_scout_kit_id,
             &snapshot.default_scout_kit_id,
-            write,
-        ),
-        default_warrior_kit_id: diff_whole(
-            default_warrior_kit_id,
-            &snapshot.default_warrior_kit_id,
             write,
         ),
         default_expedition_kit_id: diff_whole(
@@ -1041,6 +1039,7 @@ impl SeatPublishState {
             treaties: Whole::default(),
             standing_links: Whole::default(),
             trade_history: Whole::default(),
+            battles: Whole::default(),
             goodwill: Whole::default(),
             own_goodwill: Whole::default(),
             goodwill_cuts: Whole::default(),
@@ -1075,7 +1074,6 @@ impl SeatPublishState {
             default_hunt_kit_id: Whole::default(),
             default_forage_kit_id: Whole::default(),
             default_scout_kit_id: Whole::default(),
-            default_warrior_kit_id: Whole::default(),
             default_expedition_kit_id: Whole::default(),
             default_extract_kit_id: Whole::default(),
             equipment_config_json: Whole::default(),
@@ -1218,6 +1216,7 @@ impl SeatPublishState {
             treaties,
             standing_links,
             trade_history,
+            battles,
             goodwill,
             own_goodwill,
             goodwill_cuts,
@@ -1242,7 +1241,6 @@ impl SeatPublishState {
             default_hunt_kit_id,
             default_forage_kit_id,
             default_scout_kit_id,
-            default_warrior_kit_id,
             default_expedition_kit_id,
             default_extract_kit_id,
             equipment_config_json,
@@ -1347,6 +1345,7 @@ impl SeatPublishState {
                             treaties,
                             standing_links,
                             trade_history,
+                            battles,
                             goodwill,
                             own_goodwill,
                             goodwill_cuts,
@@ -1371,7 +1370,6 @@ impl SeatPublishState {
                         default_hunt_kit_id,
                         default_forage_kit_id,
                         default_scout_kit_id,
-                        default_warrior_kit_id,
                         default_expedition_kit_id,
                         default_extract_kit_id,
                         equipment_config_json,
@@ -1465,6 +1463,7 @@ impl SeatPublishState {
             treaties: campaign_parts.treaties,
             standing_links: campaign_parts.standing_links,
             trade_history: campaign_parts.trade_history,
+            battles: campaign_parts.battles,
             goodwill: campaign_parts.goodwill,
             own_goodwill: campaign_parts.own_goodwill,
             goodwill_cuts: campaign_parts.goodwill_cuts,
@@ -1489,7 +1488,6 @@ impl SeatPublishState {
             default_hunt_kit_id: subsistence_parts.default_hunt_kit_id,
             default_forage_kit_id: subsistence_parts.default_forage_kit_id,
             default_scout_kit_id: subsistence_parts.default_scout_kit_id,
-            default_warrior_kit_id: subsistence_parts.default_warrior_kit_id,
             default_expedition_kit_id: subsistence_parts.default_expedition_kit_id,
             default_extract_kit_id: subsistence_parts.default_extract_kit_id,
             equipment_config_json: subsistence_parts.equipment_config_json,
@@ -1680,6 +1678,7 @@ impl SeatPublishState {
             .reset(entry.snapshot.standing_links.clone());
         self.trade_history
             .reset(entry.snapshot.trade_history.clone());
+        self.battles.reset(entry.snapshot.battles.clone());
         self.goodwill.reset(entry.snapshot.goodwill.clone());
         self.own_goodwill.reset(entry.snapshot.own_goodwill.clone());
         self.goodwill_cuts
@@ -1739,8 +1738,6 @@ impl SeatPublishState {
             .reset(entry.snapshot.default_forage_kit_id.clone());
         self.default_scout_kit_id
             .reset(entry.snapshot.default_scout_kit_id.clone());
-        self.default_warrior_kit_id
-            .reset(entry.snapshot.default_warrior_kit_id.clone());
         self.default_expedition_kit_id
             .reset(entry.snapshot.default_expedition_kit_id.clone());
         self.default_extract_kit_id
@@ -1911,7 +1908,6 @@ impl SeatPublishState {
             default_hunt_kit_id: None,
             default_forage_kit_id: None,
             default_scout_kit_id: None,
-            default_warrior_kit_id: None,
             default_expedition_kit_id: None,
             default_extract_kit_id: None,
             equipment_config_json: None,
@@ -1925,6 +1921,7 @@ impl SeatPublishState {
             treaties: None,
             standing_links: None,
             trade_history: None,
+            battles: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2069,7 +2066,6 @@ impl SeatPublishState {
             default_hunt_kit_id: None,
             default_forage_kit_id: None,
             default_scout_kit_id: None,
-            default_warrior_kit_id: None,
             default_expedition_kit_id: None,
             default_extract_kit_id: None,
             equipment_config_json: None,
@@ -2083,6 +2079,7 @@ impl SeatPublishState {
             treaties: None,
             standing_links: None,
             trade_history: None,
+            battles: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2211,7 +2208,6 @@ impl SeatPublishState {
             default_hunt_kit_id: None,
             default_forage_kit_id: None,
             default_scout_kit_id: None,
-            default_warrior_kit_id: None,
             default_expedition_kit_id: None,
             default_extract_kit_id: None,
             equipment_config_json: None,
@@ -2225,6 +2221,7 @@ impl SeatPublishState {
             treaties: None,
             standing_links: None,
             trade_history: None,
+            battles: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2792,6 +2789,7 @@ pub fn capture_snapshot(
         treaties,
         pending_dealings,
         trade_history,
+        battles,
         known_goodwill,
         goodwill,
         diplomacy_config,
@@ -3258,6 +3256,7 @@ pub fn capture_snapshot(
             // The detached party's *equipped* observation radius, beside the posted vantage's — the
             // second axis the one wayfinding item lifts.
             equipped_expedition_sight_range: expedition_cfg.observe_sight_range as f32,
+            battle: &combat_config.battle,
         };
         // **The crafting readout's config half, resolved ONCE for the capture.** `craftOffers` is
         // bands × recipes, and everything that is a function of the recipe alone — its group, its bench
@@ -4369,6 +4368,18 @@ pub fn capture_snapshot(
                 )
             })
             .unwrap_or_default();
+        // **THE BATTLES AT THE VIEWER'S CAMPS** - another people's camps are theirs to know.
+        let battle_states = battles
+            .as_deref()
+            .map(|battles| {
+                let own_bands: std::collections::BTreeSet<BandId> = populations
+                    .iter()
+                    .filter(|(_, cohort, ..)| cohort.faction == viewer)
+                    .filter_map(|(_, _, _, _, _, band_id, _, _, _, _)| band_id.copied())
+                    .collect();
+                crate::snapshot::battles::battle_states(battles, Some(&*herd_registry), &own_bands)
+            })
+            .unwrap_or_default();
         // **THE VIEWER'S PEOPLE'S TRADE HISTORY**, oldest first — another people's trades are theirs to
         // know.
         let trade_history_states = trade_history
@@ -4622,9 +4633,6 @@ pub fn capture_snapshot(
             default_scout_kit_id: equipment_config
                 .default_kit_id(crate::equipment_config::KitJob::Scout)
                 .to_string(),
-            default_warrior_kit_id: equipment_config
-                .default_kit_id(crate::equipment_config::KitJob::Warrior)
-                .to_string(),
             // **The ranging party's default** — the launch verbs' answer when the player names no kit,
             // published beside the four role defaults for the same reason they are: the client's launch
             // sheet has to open on the kit the sim will actually resolve.
@@ -4672,6 +4680,7 @@ pub fn capture_snapshot(
             treaties: treaty_states,
             standing_links: standing_link_states,
             trade_history: trade_history_states,
+            battles: battle_states,
             goodwill: goodwill_states,
             own_goodwill: own_goodwill_states,
             goodwill_cuts: goodwill_cuts_state,

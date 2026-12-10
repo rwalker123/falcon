@@ -75,14 +75,14 @@ pub const GRID_CELLS: usize = (GRID_W * GRID_H) as usize;
 /// Rows per repeated section. More than one, so a per-row sentinel varies with the row index and a
 /// builder that returns the first element for every row (or reuses one offset) is visible.
 ///
-/// ⛔ **THREE, BECAUSE A TABLE CARRIES FOUR FLAGS AND EVERY ONE OF THEM MUST TAKE BOTH VALUES.** A
+/// ⛔ **FOUR, BECAUSE A TABLE CARRIES UP TO FOURTEEN FLAGS AND EVERY ONE OF THEM MUST TAKE BOTH VALUES.** A
 /// bool↔bool swap inside a table is only visible when the two flags disagree on some row, so each
 /// flag of a table needs its own value *sequence* across the rows ([`flag_value`]) — and a sequence
 /// that is constant leaves one of that flag's two encodings off the wire entirely, which is the
 /// hole `true`-everywhere saturation used to have. With `n` rows there are `2ⁿ − 2` non-constant
-/// sequences; the widest tables here (`herds`, `forage_patches`, `populations`) carry four flags,
-/// and two rows offer only two non-constant sequences. Three rows offer six.
-pub const ROWS: usize = 3;
+/// sequences; the widest table here (`populations`) carries more than six flags, and three rows
+/// offer only six non-constant sequences. Four rows offer fourteen.
+pub const ROWS: usize = 4;
 
 /// ⛔ **A ROW'S X AND Y MUST NEVER BE EQUAL.** The offset the structural fixups give a row's `y`
 /// over its `x`.
@@ -723,6 +723,15 @@ fn seed_snapshot() -> WorldSnapshot {
         // The tribe on screen (#863): the id, the member ids parallel to the names, a proposal.
         cohort.tribe_id = 3;
         cohort.tribe_member_bands = vec![0u64; ROWS];
+        // The Warrior card (docs/plan_battles.md): scalars away from their defaults and a toe row of
+        // each kind, so a dropped key shows.
+        cohort.army_defence_share = 0.75;
+        cohort.militia_call = "half".to_string();
+        cohort.pursue_broken = !seeded_on(row);
+        cohort.army_toe = rows();
+        cohort.militia_toe = rows();
+        cohort.armed_count = 3.0;
+        cohort.armed_short = 2.0;
         cohort.tribe_proposal = TribeProposalState {
             tile_x: 5,
             tile_y: 6,
@@ -1056,6 +1065,17 @@ fn seed_snapshot() -> WorldSnapshot {
         }
     }
 
+    // --- battles ---------------------------------------------------------
+    // The battles at the viewer's camps; each carries groups and each group contingents, so every
+    // level needs elements or the decode guard never reaches the inner ones.
+    s.battles = rows();
+    for battle in &mut s.battles {
+        battle.groups = rows();
+        for group in &mut battle.groups {
+            group.contingents = rows();
+        }
+    }
+
     // --- goodwill --------------------------------------------------------
     // What other peoples are known to think of the viewer's; the cuts are a single table, saturated
     // with the rest.
@@ -1355,7 +1375,7 @@ fn flag_value(ordinal: usize, row: usize) -> bool {
 /// **One value sequence per flag ordinal**, as a bitmask over the [`ROWS`]: bit `r` is the value the
 /// flag takes in row `r`.
 ///
-/// These are every mask over three rows except all-zero and all-one — distinct, so no two flags of a
+/// These are every mask over four rows except all-zero and all-one — distinct, so no two flags of a
 /// table read alike, and non-constant, so no flag's encoding goes untested ([`flag_value`]).
 ///
 /// They are listed in **complementary pairs**, which buys two more properties: consecutive ordinals
@@ -1365,7 +1385,10 @@ fn flag_value(ordinal: usize, row: usize) -> bool {
 ///
 /// A table that grows past `FLAG_ROW_MASKS.len()` booleans wraps and two of its flags collide;
 /// `no_two_flags_of_a_table_read_alike` fails naming them, and the fix is another row ([`ROWS`]).
-const FLAG_ROW_MASKS: [u32; 6] = [0b001, 0b110, 0b010, 0b101, 0b011, 0b100];
+const FLAG_ROW_MASKS: [u32; 14] = [
+    0b0001, 0b1110, 0b0010, 0b1101, 0b0100, 0b1011, 0b1000, 0b0111, 0b0011, 0b1100, 0b0101, 0b1010,
+    0b0110, 0b1001,
+];
 
 /// FNV-1a over the path. Any stable hash would do; this one keeps the fixture reproducible across
 /// machines and Rust versions (`DefaultHasher` guarantees neither).

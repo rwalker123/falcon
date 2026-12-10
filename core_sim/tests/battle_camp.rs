@@ -551,3 +551,78 @@ fn a_battle_is_deterministic() {
     };
     assert_eq!(run(), run());
 }
+
+/// Run one more turn of the battle system: the next tick, the same world.
+fn next_turn(app: &mut App) {
+    app.world.resource_mut::<SimulationTick>().0 += 1;
+    app.world.run_system_once(resolve_battles);
+}
+
+/// How many battles have begun, by the feed.
+fn battles_started(app: &App) -> usize {
+    app.world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|e| e.kind.as_str() == "battle_started")
+        .count()
+}
+
+/// The pack's distance from the camp, in hexes.
+fn pack_distance(app: &App, camp: UVec2) -> u32 {
+    let config = app.world.resource::<SimulationConfig>();
+    core_sim::grid_utils::hex_distance_wrapped(
+        app.world.resource::<HerdRegistry>().herds[0].current_pos,
+        camp,
+        config.grid_size.x,
+        config.map_topology.wrap_horizontal,
+    )
+}
+
+/// **A pack that wins goes away.** The camp falls to the wolves, who sniff round and leave: the next
+/// turn there is no new battle, and the pack stands outside the raid radius.
+#[test]
+fn a_pack_that_won_leaves_and_does_not_raid_again() {
+    let (mut app, pos, tile) = arena();
+    seat(&mut app, "pred_wolf", WOLF, pos);
+    resident_band(&mut app, tile, 30, 0);
+    app.world.run_system_once(resolve_battles);
+    assert_eq!(
+        the_battle(&app).outcome,
+        Some(core_sim::battle::BattleOutcome::CampTaken)
+    );
+    let started = battles_started(&app);
+    let radius = core_sim::FaunaConfigHandle::default()
+        .get()
+        .predators
+        .raid_radius;
+    assert!(pack_distance(&app, pos) > radius, "the pack went away");
+    next_turn(&mut app);
+    assert_eq!(battles_started(&app), started, "no new battle");
+}
+
+/// **A pack that is beaten runs off too.**
+#[test]
+fn a_pack_that_lost_runs_off_and_does_not_raid_again() {
+    let (mut app, pos, tile) = arena();
+    seat(&mut app, "pred_wolf", WOLF, pos);
+    let band = resident_band(&mut app, tile, 30, 30);
+    arm_with_clubs(&mut app, band, 30);
+    app.world.run_system_once(resolve_battles);
+    assert_ne!(
+        the_battle(&app).outcome,
+        Some(core_sim::battle::BattleOutcome::CampTaken),
+        "fixture: the camp must not fall"
+    );
+    assert!(
+        the_battle(&app).outcome.is_some(),
+        "fixture: a settled battle"
+    );
+    let started = battles_started(&app);
+    let radius = core_sim::FaunaConfigHandle::default()
+        .get()
+        .predators
+        .raid_radius;
+    assert!(pack_distance(&app, pos) > radius, "the pack ran off");
+    next_turn(&mut app);
+    assert_eq!(battles_started(&app), started, "no new battle");
+}

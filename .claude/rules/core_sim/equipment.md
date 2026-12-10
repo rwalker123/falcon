@@ -2758,7 +2758,7 @@ tables, which are gone.
 | Field | Meaning |
 |---|---|
 | `SubsistenceSection.kits:[KitOption]` | **The roster, once per world** — `id`, `displayName`, `jobs`, `itemIds`, and the tiers each kit grants a party whose components are **fresh** (`attack`, `huntCarryPerWorkerBiomass`, `forageCarryPerWorkerBiomass`, plus the appended `scoutVantageRange` and `expeditionSightRange`), so the picker renders real numbers without a second copy of the TOE table. **The two sight fields are not one number read twice** — a posted vantage and a ranging party are different observers with different *bare* readings (1 tile against 6), so a launch sheet quoting the vantage's would understate a bare party's reach sixfold |
-| `SubsistenceSection.defaultHuntKitId` / `defaultForageKitId` / `defaultScoutKitId` / `defaultWarriorKitId:string` | What each verb runs on when the player names none — **and, for Hunt, only where there is no quarry to score against**; a herd names its own below. The last two arrived with the expanded roster; before it the band-wide roles had no kit axis and so no default to name |
+| `SubsistenceSection.defaultHuntKitId` / `defaultForageKitId` / `defaultScoutKitId:string` | What each verb runs on when the player names none — **and, for Hunt, only where there is no quarry to score against**; a herd names its own below. The last two arrived with the expanded roster; before it the band-wide roles had no kit axis and so no default to name |
 | `PopulationCohortState.kitId:string` | Which kit the row's **hunt-job** tiers are quoted at — an in-flight party's **own** kit (one kit, so it covers *every* tier on that party's row), a resident band's **hunt job default** (a band has one kit per assignment and this row is per cohort). See "One choice per JOB" below for the three tiers it deliberately does **not** answer for on a resident band |
 | `LaborAssignment.kitId:string` | The kit that row's yields are priced at, **resolved** — never "unspecified" and never `""`: a band-wide role publishes its own job's default now |
 | `LaborAssignment.kitWorkersHolding:float` | **Workers on THIS row holding a complete `kitId` kit**, over the `workers` already on the row — *"2 of 4 outfitted"*. Before it a work row structurally could not say it was short: it named its kit and nothing about how far that kit went. It is the **`min` over the kit's items** of that row's `workers_holding`, because three spears and no sled field *zero* stalking kits rather than three; the per-item reading is `KitItemCondition.workersHolding`, which is where a readout goes to name *which* thing is missing. **`== workers` when the kit carries nothing** — `none` has nothing to be short of, and a `0` there would read as *everybody short* |
@@ -2907,7 +2907,7 @@ an in-flight party's own kit if it has one, otherwise that **job's** default.
 | `hunterAttack`, `huntCarryPerWorkerBiomass` | the **hunt** default | `PopulationCohortState.kitId` |
 | `forageCarryPerWorkerBiomass` | the **forage** default | `SubsistenceSection.defaultForageKitId` |
 | `scoutVantageRange` | the **scout** default | `SubsistenceSection.defaultScoutKitId` |
-| `warriorAttack` | the **warrior** default | `SubsistenceSection.defaultWarriorKitId` |
+| `warriorAttack` | the best weapon in camp the army may wield (`battles.md`); there is no warrior kit | `PopulationCohortState.warriorAttack` |
 
 **A PEN IS ON THE HUNT ROW and needs no field of its own** — a pen is worked from a Hunt assignment
 *and on the Hunt row's own carry* (issue #543), so `huntCarryPerWorkerBiomass` answers for it and

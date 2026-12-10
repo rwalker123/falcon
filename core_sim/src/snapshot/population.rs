@@ -1207,6 +1207,8 @@ pub(crate) struct BandKitLevers<'a> {
     /// two observers have different **bare** readings; see
     /// [`crate::equipment_config::EquipmentStat::ExpeditionSightRange`].
     pub(crate) equipped_expedition_sight_range: f32,
+    /// `combat_config.json` -> `battle` - the levers the Warrior card's muster readout is priced at.
+    pub(crate) battle: &'a crate::combat_config::BattleConfig,
 }
 
 /// **The two configs an assigned hunt row's useful-crew cap needs beyond the band's own gear** —
@@ -2342,6 +2344,22 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         .filter_map(|weapon| weapon.warrior)
         .map(|profile| profile.attack)
         .fold(kit_levers.person_intrinsic.attack, f32::max);
+    // **THE WARRIOR CARD** (`docs/plan_battles.md`): what the camp would field if a pack came now -
+    // the very muster a battle opens with. A detached party has no camp to defend.
+    let warrior_card = match (allocation, expedition) {
+        (Some(alloc), None) => Some((
+            alloc,
+            crate::snapshot::battles::WarriorCard::of(&crate::battle::camp_preview(
+                kit_levers.config,
+                kit_levers.battle,
+                kit_levers.person_intrinsic,
+                cohort,
+                alloc,
+                Some(&kit),
+            )),
+        )),
+        _ => None,
+    };
     // **WHAT EVERY OFFERED KIT WOULD GRANT THIS BAND, at its live wear** — the picker's real
     // numbers, resolved here so the client never steps a tier down for itself.
     //
@@ -3720,6 +3738,31 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .map(|t| t.proposal.clone())
             .unwrap_or_default(),
         tribe_member_names: tribe_membership.map(|t| t.member_names).unwrap_or_default(),
+        army_defence_share: warrior_card.as_ref().map_or(0.0, |(alloc, _)| {
+            alloc.army_defence_share_or(kit_levers.battle.opening_defence_share)
+        }),
+        militia_call: warrior_card
+            .as_ref()
+            .map(|(alloc, _)| crate::snapshot::battles::militia_call_word(alloc.militia_call))
+            .unwrap_or_default()
+            .to_string(),
+        pursue_broken: warrior_card
+            .as_ref()
+            .is_some_and(|(alloc, _)| alloc.pursue == crate::battle::Pursuit::Pursue),
+        army_toe: warrior_card
+            .as_ref()
+            .map(|(_, card)| card.army_toe.clone())
+            .unwrap_or_default(),
+        militia_toe: warrior_card
+            .as_ref()
+            .map(|(_, card)| card.militia_toe.clone())
+            .unwrap_or_default(),
+        armed_count: warrior_card
+            .as_ref()
+            .map_or(0.0, |(_, card)| card.armed_count),
+        armed_short: warrior_card
+            .as_ref()
+            .map_or(0.0, |(_, card)| card.armed_short),
         culture_traits,
         culture_ancestor_pull,
         culture_drift_source_band: culture_drift.map_or(0, |pull| pull.source),
@@ -4134,8 +4177,12 @@ mod tests {
             std::sync::Arc<crate::equipment_config::EquipmentConfig>,
         > = std::sync::OnceLock::new();
         let config = EQUIPMENT.get_or_init(crate::equipment_config::EquipmentConfig::builtin);
+        static COMBAT: std::sync::OnceLock<std::sync::Arc<crate::combat_config::CombatConfig>> =
+            std::sync::OnceLock::new();
+        let combat = COMBAT.get_or_init(crate::combat_config::CombatConfig::builtin);
         BandKitLevers {
             config,
+            battle: &combat.battle,
             person_intrinsic: crate::creatures_config::CreaturesConfig::builtin().person(),
             baseline_haul_rate: crate::labor_config::LaborConfig::builtin()
                 .hunt

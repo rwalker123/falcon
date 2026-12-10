@@ -126,6 +126,9 @@ fn create_populations<'a>(
             let tribe_settlement_stage = create_stage_view(builder, &cohort.tribe_settlement_stage);
             let tribe_member_bands = builder.create_vector(&cohort.tribe_member_bands);
             let tribe_proposal = create_tribe_proposal(builder, &cohort.tribe_proposal);
+            let militia_call = builder.create_string(&cohort.militia_call);
+            let army_toe = crate::codec::battles::create_toe_rows(builder, &cohort.army_toe);
+            let militia_toe = crate::codec::battles::create_toe_rows(builder, &cohort.militia_toe);
             let harvest = cohort.harvest_task.as_ref().map(|task| {
                 let module = builder.create_string(&task.module);
                 let band_label = builder.create_string(&task.band_label);
@@ -1246,6 +1249,13 @@ fn create_populations<'a>(
                     tribeId: cohort.tribe_id,
                     tribeMemberBands: Some(tribe_member_bands),
                     tribeProposal: Some(tribe_proposal),
+                    armyDefenceShare: cohort.army_defence_share,
+                    militiaCall: Some(militia_call),
+                    pursueBroken: cohort.pursue_broken,
+                    armyToe: Some(army_toe),
+                    militiaToe: Some(militia_toe),
+                    armedCount: cohort.armed_count,
+                    armedShort: cohort.armed_short,
                 },
             )
         })
@@ -1927,6 +1937,13 @@ fn decode_population(
             .map(|bands| bands.iter().collect())
             .unwrap_or_default(),
         tribe_proposal: decode_tribe_proposal(cohort.tribeProposal()),
+        army_defence_share: cohort.armyDefenceShare(),
+        militia_call: text(cohort.militiaCall()),
+        pursue_broken: cohort.pursueBroken(),
+        army_toe: crate::codec::battles::decode_toe_rows(cohort.armyToe()),
+        militia_toe: crate::codec::battles::decode_toe_rows(cohort.militiaToe()),
+        armed_count: cohort.armedCount(),
+        armed_short: cohort.armedShort(),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),

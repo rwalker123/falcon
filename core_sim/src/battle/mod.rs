@@ -20,7 +20,8 @@ use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
 pub use system::{
-    camp_weapons, muster_carried_battles, pack_pursuit, resolve_battles, BattleConfigs,
+    camp_preview, camp_weapons, muster_carried_battles, pack_pursuit, resolve_battles,
+    BattleConfigs,
 };
 
 use crate::combat::DamageLedger;

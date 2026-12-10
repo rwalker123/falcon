@@ -4885,6 +4885,51 @@ fn relocate_toward_resource(
 /// No pack was kept off: the readout's zero.
 pub const NO_PACKS_KEPT_OFF: u32 = 0;
 
+/// **A pack that ended a battle goes away**: it takes [`step_out_of_watch`]'s step (the one the watched
+/// ring pushes a wild carnivore by) until it stands farther than `min_distance` from `camp`, or no step
+/// increases the distance. The species' dwell cadence is skipped - a pack leaving a camp does not wait
+/// out its dwell - and restarted after the last step, as a roam step restarts it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn drive_pack_off(
+    herd: &mut Herd,
+    def: Option<&SpeciesDef>,
+    band: BandId,
+    camp: UVec2,
+    min_distance: u32,
+    registry: &TileRegistry,
+    tiles: &Query<&Tile>,
+    graze: &GrazeRegistry,
+    width: u32,
+    height: u32,
+    wrap: bool,
+) {
+    let ring = WatchedRing {
+        band,
+        camp,
+        radius: min_distance,
+    };
+    let mut changed_by: Option<BandId> = None;
+    while hex_distance_wrapped(herd.current_pos, camp, width, wrap) <= min_distance {
+        herd.dwell_remaining = 0;
+        let before = herd.current_pos;
+        step_out_of_watch(
+            herd,
+            def,
+            &ring,
+            registry,
+            tiles,
+            graze,
+            width,
+            height,
+            wrap,
+            &mut changed_by,
+        );
+        if herd.current_pos == before {
+            break;
+        }
+    }
+}
+
 /// **One band's watched ring** (#875): the band, where it camps and how far it watches
 /// ([`crate::visibility_systems::watched_radius`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

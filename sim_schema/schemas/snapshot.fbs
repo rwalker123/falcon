@@ -1729,6 +1729,22 @@ table PopulationCohortState {
   tribeMemberBands:[ulong];
   // What the tribe leader proposes now (the same row on every member band); an empty key = none.
   tribeProposal:TribeProposalState;
+  // *** THE WARRIOR CARD (docs/plan_battles.md, appended last). *** Own bands only; a foreign band carries
+  // the defaults. The share of the army standing on defence (the card's slider), in 0..1.
+  armyDefenceShare:float = 0;
+  // The militia call: "none", "half" or "all".
+  militiaCall:string;
+  // Whether the army chases a broken enemy it can outpace (the card's pursue switch).
+  pursueBroken:bool = false;
+  // What the army would fight with if the pack came now, one row per (stance, weapon); bare hands is a
+  // row with an empty `item`. Headcounts are the sim's muster, never a client sum.
+  armyToe:[BattleToeRow];
+  // The same for the militia the call raises (always on defence).
+  militiaToe:[BattleToeRow];
+  // People who would fight holding a weapon, and people who would fight without one (bare-handed
+  // warriors, plus workers the militia call asked for that no weapon could arm).
+  armedCount:float = 0;
+  armedShort:float = 0;
 }
 
 
@@ -5937,7 +5953,6 @@ table SubsistenceSection {
   // `""` on those rows and there was no default to name. Both always name a roster entry, exactly
   // like the two above.
   defaultScoutKitId:string;
-  defaultWarriorKitId:string;
   // --- THE CRAFTING CATALOGUES, once per world (appended last) -----------------------------------
   // Per-world constants, diffed like `kits` and re-sent only on a world rebuild. They are TYPED
   // fields and not a second `equipmentConfigJson`: that blob is the Workbench's designer catalogue
@@ -7053,6 +7068,58 @@ table TradeHistorySection {
   records:[TradeRecordState];
 }
 
+// --- Battles (docs/plan_battles.md) ---------------------------------------------------------------
+// ONE ROW OF THE WARRIOR CARD'S TOE - how many fighters of one stance hold one weapon, priced as a battle
+// would price them. `item` is empty for bare hands.
+table BattleToeRow {
+  stance:string;
+  item:string;
+  count:float = 0;
+  attack:float = 0;
+  defense:float = 0;
+}
+
+// One block of a group's fighters: one weapon at one tier in one stance.
+table BattleContingentState {
+  weapon:string;
+  tier:string;
+  stance:string;
+  standing:float = 0;
+  attack:float = 0;
+  defense:float = 0;
+}
+
+// One side's group in a battle. kind: "army", "militia" or "pack". order: "hold", "regroup" or "retreat".
+table BattleGroupState {
+  kind:string;
+  startCount:float = 0;
+  standing:float = 0;
+  killed:float = 0;
+  wounded:float = 0;
+  broken:bool = false;
+  order:string;
+  pursue:bool = false;
+  contingents:[BattleContingentState];
+}
+
+// ONE BATTLE AT ONE OF THE VIEWER'S CAMPS. The frame is VIEWER-SCOPED: battles at the viewer's own
+// bands only. `outcome` is empty while the fighting goes on, else "camp_held", "camp_taken" or "spared".
+// A settled battle rides the frame of the turn it ended on and is gone the next.
+table BattleState {
+  id:ulong = 0;
+  camp:ulong = 0;
+  attacker:string;
+  species:string;
+  startedTurn:ulong = 0;
+  roundsFought:uint = 0;
+  outcome:string;
+  groups:[BattleGroupState];
+}
+
+table BattlesSection {
+  battles:[BattleState];
+}
+
 // --- Treaties (docs/plan_early_diplomacy.md §3, issue #233) --------------------------------------
 // ONE STANDING EXCHANGE of an agreed trade: a shipment carrying `sent` between the two peoples is
 // paid `returned` on arrival. `sent` is from the SHIPPING people's point of view. No ratings.
@@ -7268,6 +7335,8 @@ table WorldSnapshot {
   treaties:TreatySection;
   // The viewer's people's trade history, appended after treaties: viewer-scoped, oldest first.
   tradeHistory:TradeHistorySection;
+  // The battles at the viewer's camps, appended after tradeHistory: viewer-scoped.
+  battles:BattlesSection;
 }
 
 table WorldDelta {
@@ -7295,6 +7364,8 @@ table WorldDelta {
   treaties:TreatySection;
   // Mirrors `WorldSnapshot.tradeHistory`; the whole list is re-sent when it changes.
   tradeHistory:TradeHistorySection;
+  // Mirrors `WorldSnapshot.battles`; the whole list is re-sent when it changes.
+  battles:BattlesSection;
 }
 
 union SnapshotPayload {

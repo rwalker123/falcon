@@ -264,7 +264,6 @@ mod tests {
             default_hunt_kit_id: "big_game".to_string(),
             default_forage_kit_id: "gathering".to_string(),
             default_scout_kit_id: "wayfinding".to_string(),
-            default_warrior_kit_id: "warrior".to_string(),
             default_expedition_kit_id: "ranging".to_string(),
             default_extract_kit_id: "stonework".to_string(),
             herds: vec![HerdTelemetryState {
@@ -302,7 +301,6 @@ mod tests {
         // The two band-wide roles' defaults ride the same way — they had no kit axis, and therefore
         // no default to name, until the roster gained wayfinding gear and clubs.
         assert_eq!(subsistence.defaultScoutKitId(), Some("wayfinding"));
-        assert_eq!(subsistence.defaultWarriorKitId(), Some("warrior"));
         assert_eq!(subsistence.defaultExpeditionKitId(), Some("ranging"));
         assert_eq!(subsistence.defaultExtractKitId(), Some("stonework"));
         let option = subsistence.kits().expect("the roster is published").get(0);

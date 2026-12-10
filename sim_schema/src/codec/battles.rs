@@ -1,0 +1,203 @@
+//! Battles-section FlatBuffers serialization - the fights at the viewer's camps, plus the Warrior
+//! card's toe rows the cohort carries.
+
+use crate::codec::{map_rows, map_rows_if_present, text, FbBuilder};
+use crate::state::battles::{
+    BattleContingentState, BattleGroupState, BattleState, BattleToeRowState,
+};
+use crate::world::{WorldDelta, WorldSnapshot};
+use flatbuffers::WIPOffset;
+use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+
+/// The toe rows of a cohort's Warrior card.
+pub(crate) fn create_toe_rows<'a>(
+    builder: &mut FbBuilder<'a>,
+    rows: &[BattleToeRowState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::BattleToeRow<'a>>>> {
+    let offsets: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let stance = builder.create_string(&row.stance);
+            let item = builder.create_string(&row.item);
+            fb::BattleToeRow::create(
+                builder,
+                &fb::BattleToeRowArgs {
+                    stance: Some(stance),
+                    item: Some(item),
+                    count: row.count,
+                    attack: row.attack,
+                    defense: row.defense,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+pub(crate) fn decode_toe_rows(
+    rows: Option<flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<fb::BattleToeRow<'_>>>>,
+) -> Vec<BattleToeRowState> {
+    map_rows(rows, |row| BattleToeRowState {
+        stance: text(row.stance()),
+        item: text(row.item()),
+        count: row.count(),
+        attack: row.attack(),
+        defense: row.defense(),
+    })
+}
+
+fn create_groups<'a>(
+    builder: &mut FbBuilder<'a>,
+    groups: &[BattleGroupState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::BattleGroupState<'a>>>> {
+    let offsets: Vec<_> = groups
+        .iter()
+        .map(|group| {
+            let contingents: Vec<_> = group
+                .contingents
+                .iter()
+                .map(|c| {
+                    let weapon = builder.create_string(&c.weapon);
+                    let tier = builder.create_string(&c.tier);
+                    let stance = builder.create_string(&c.stance);
+                    fb::BattleContingentState::create(
+                        builder,
+                        &fb::BattleContingentStateArgs {
+                            weapon: Some(weapon),
+                            tier: Some(tier),
+                            stance: Some(stance),
+                            standing: c.standing,
+                            attack: c.attack,
+                            defense: c.defense,
+                        },
+                    )
+                })
+                .collect();
+            let contingents = builder.create_vector(&contingents);
+            let kind = builder.create_string(&group.kind);
+            let order = builder.create_string(&group.order);
+            fb::BattleGroupState::create(
+                builder,
+                &fb::BattleGroupStateArgs {
+                    kind: Some(kind),
+                    startCount: group.start_count,
+                    standing: group.standing,
+                    killed: group.killed,
+                    wounded: group.wounded,
+                    broken: group.broken,
+                    order: Some(order),
+                    pursue: group.pursue,
+                    contingents: Some(contingents),
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+fn create_battles<'a>(
+    builder: &mut FbBuilder<'a>,
+    battles: &[BattleState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::BattleState<'a>>>> {
+    let offsets: Vec<_> = battles
+        .iter()
+        .map(|battle| {
+            let groups = create_groups(builder, &battle.groups);
+            let attacker = builder.create_string(&battle.attacker);
+            let species = builder.create_string(&battle.species);
+            let outcome = builder.create_string(&battle.outcome);
+            fb::BattleState::create(
+                builder,
+                &fb::BattleStateArgs {
+                    id: battle.id,
+                    camp: battle.camp,
+                    attacker: Some(attacker),
+                    species: Some(species),
+                    startedTurn: battle.started_turn,
+                    roundsFought: battle.rounds_fought,
+                    outcome: Some(outcome),
+                    groups: Some(groups),
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+pub(crate) fn serialize_battles_section<'a>(
+    builder: &mut FbBuilder<'a>,
+    snapshot: &WorldSnapshot,
+) -> WIPOffset<fb::BattlesSection<'a>> {
+    let battles = create_battles(builder, &snapshot.battles);
+    fb::BattlesSection::create(
+        builder,
+        &fb::BattlesSectionArgs {
+            battles: Some(battles),
+        },
+    )
+}
+
+pub(crate) fn serialize_battles_section_delta<'a>(
+    builder: &mut FbBuilder<'a>,
+    delta: &WorldDelta,
+) -> WIPOffset<fb::BattlesSection<'a>> {
+    // `None` means "unchanged this frame"; the whole list is re-sent when it changes.
+    let battles = delta
+        .battles
+        .as_ref()
+        .map(|battles| create_battles(builder, battles));
+    fb::BattlesSection::create(builder, &fb::BattlesSectionArgs { battles })
+}
+
+// ---------------------------------------------------------------------------
+// Decoders - the inverse of every `create_*` above.
+// ---------------------------------------------------------------------------
+
+fn decode_group(group: fb::BattleGroupState<'_>) -> BattleGroupState {
+    BattleGroupState {
+        kind: text(group.kind()),
+        start_count: group.startCount(),
+        standing: group.standing(),
+        killed: group.killed(),
+        wounded: group.wounded(),
+        broken: group.broken(),
+        order: text(group.order()),
+        pursue: group.pursue(),
+        contingents: map_rows(group.contingents(), |c| BattleContingentState {
+            weapon: text(c.weapon()),
+            tier: text(c.tier()),
+            stance: text(c.stance()),
+            standing: c.standing(),
+            attack: c.attack(),
+            defense: c.defense(),
+        }),
+    }
+}
+
+fn decode_battle(battle: fb::BattleState<'_>) -> BattleState {
+    BattleState {
+        id: battle.id(),
+        camp: battle.camp(),
+        attacker: text(battle.attacker()),
+        species: text(battle.species()),
+        started_turn: battle.startedTurn(),
+        rounds_fought: battle.roundsFought(),
+        outcome: text(battle.outcome()),
+        groups: map_rows(battle.groups(), decode_group),
+    }
+}
+
+pub(crate) fn decode_battles_section(
+    section: fb::BattlesSection<'_>,
+    snapshot: &mut WorldSnapshot,
+) {
+    snapshot.battles = map_rows(section.battles(), decode_battle);
+}
+
+pub(crate) fn decode_battles_section_delta(
+    section: fb::BattlesSection<'_>,
+    delta: &mut WorldDelta,
+) {
+    // Absent is "unchanged this frame", exactly as the serializer left it.
+    delta.battles = map_rows_if_present(section.battles(), decode_battle);
+}

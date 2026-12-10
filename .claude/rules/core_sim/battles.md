@@ -90,7 +90,28 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   `kitToe` line asks the shelf for (`craft_suggestions::army_weapon_line`: one unit per `workers_per_unit`
   warriors against the live units held), which is what keeps auto-craft making clubs; what a fighter may wield stays
   every weapon's `wield` block.
+- **A pack that ends a battle leaves.** After `end_battle`, `fauna::drive_pack_off` walks the herd away from the camp
+  with the watched ring's own step (`step_out_of_watch`, `fauna.md` -> "A band's watched ring pushes a wild carnivore
+  off"), clearing its dwell, until it stands beyond `predators.raid_radius`. This covers a won battle
+  (`SniffAndLeave`), a routed pack and a spared camp, so a pack in range does not open a fresh battle every turn. A pack
+  with no step that increases its distance (cornered) stays where it is.
 - Feed kinds and their detail: `combat.md` -> Predator raids.
+
+## The wire (`snapshot/battles.rs`, `sim_schema/src/{state,codec}/battles.rs`)
+
+- `BattlesSection { battles: [BattleState] }` rides `WorldSnapshot.battles` / `WorldDelta.battles` (`None` = unchanged,
+  else the whole list). **Viewer-scoped**: only battles at the viewer's own bands' camps, in id order. A settled
+  battle is pruned at the start of the next `resolve_battles`, so it is on the wire for exactly one frame, `outcome`
+  non-empty (`camp_held` / `camp_taken` / `spared`; empty while fought).
+- `BattleState { id, camp, attacker, species, startedTurn, roundsFought, outcome, groups }`; `BattleGroupState { kind
+  (army/militia/pack), startCount, standing, killed, wounded, broken, order (hold/regroup/retreat), pursue,
+  contingents }`; each contingent `{ weapon, tier, stance, standing, attack, defense }` (empty `weapon` = bare hands).
+- `PopulationCohortState` gains `armyDefenceShare`, `militiaCall` (none/half/all), `pursueBroken`, `armyToe` /
+  `militiaToe` (`BattleToeRow { stance, item, count, attack, defense }`), `armedCount`, `armedShort`. They are read off
+  `camp_preview`, the same `camp_muster` a battle opens with, so the card cannot drift from what would be fielded.
+  `armedCount` is armed army plus armed militia; `armedShort` is bare warriors plus workers the call asked for that no
+  weapon could arm. Own resident bands only (not on the redaction allow-list).
+- `SubsistenceSection.defaultWarriorKitId` is gone: the Warrior row has no kit.
 
 ## The Warrior card's settings
 
