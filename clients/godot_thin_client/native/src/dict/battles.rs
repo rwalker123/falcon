@@ -66,6 +66,7 @@ fn groups_to_array(
         let _ = dict.insert("killed", f64::from(group.killed()));
         let _ = dict.insert("wounded", f64::from(group.wounded()));
         let _ = dict.insert("broken", group.broken());
+        let _ = dict.insert("break_point", f64::from(group.breakPoint()));
         // "hold", "regroup" or "retreat"; empty on the pack.
         let _ = dict.insert("order", group.order().unwrap_or_default());
         let _ = dict.insert("pursue", group.pursue());

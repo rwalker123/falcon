@@ -13,6 +13,8 @@ const ARMY_TOE_KEY := "army_toe"
 const MILITIA_TOE_KEY := "militia_toe"
 const ARMED_COUNT_KEY := "armed_count"
 const ARMED_SHORT_KEY := "armed_short"
+## Of `armed_short`, the workers the militia call asked for that no weapon could arm.
+const MILITIA_SHORT_KEY := "militia_short"
 
 # ---- The wire: the `battles` section (`dict/battles.rs`) -------------------------------------------
 

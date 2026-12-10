@@ -6,7 +6,7 @@ extends RefCounted
 ## The Warrior card (their opener) lives on the Band panel, so its frames and the real-input checks
 ## are `band_panel_preview`'s; this chapter judges what the HUD itself hosts.
 
-const EXPECTED_CHECKPOINTS := 47
+const EXPECTED_CHECKPOINTS := 51
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
@@ -16,10 +16,13 @@ var h
 ## The numbers the fixtures state, named so each assertion reads as a claim rather than a literal.
 const ARMY_BODIES_SHORT := 3.0
 const MILITIA_BODIES := 4.0
+## Fewer than `ARMY_BODIES_SHORT` on purpose: the Militia tab states the MILITIA's shortfall, so a tab that
+## read the combined `armed_short` instead would say 3 and fail.
+const MILITIA_BODIES_SHORT := 2.0
 
 func run(harness) -> void:
 	h = harness
-	var band := BattleFx.with_toe(BandFx.band_fixture(), ARMY_BODIES_SHORT)
+	var band := BattleFx.with_toe(BandFx.band_fixture(), ARMY_BODIES_SHORT, MILITIA_BODIES_SHORT)
 	h._hud.update_band_alerts([band])
 	var camp := int(band["band_id"])
 	await _toe(band, camp)
@@ -61,8 +64,10 @@ func _toe(band: Dictionary, camp: int) -> void:
 	called[HudBattleVocab.MILITIA_CALL_KEY] = HudBattleVocab.MILITIA_CALL_HALF
 	h._hud.update_band_alerts([called])
 	await h._settle()
-	var short := _label_with(panel, HudBattleVocab.TOE_MILITIA_SHORT_FORMAT % roundi(ARMY_BODIES_SHORT))
-	h._assert_hud("toe: a called militia short of arms states the count", short != null)
+	var short := _label_with(panel, HudBattleVocab.TOE_MILITIA_SHORT_FORMAT % roundi(MILITIA_BODIES_SHORT))
+	h._assert_hud("toe: a called militia short of arms states the MILITIA's own count (militia_short)", short != null)
+	h._assert_hud("toe: …and not the combined armed_short",
+		_label_with(panel, HudBattleVocab.TOE_MILITIA_SHORT_FORMAT % roundi(ARMY_BODIES_SHORT)) == null)
 	if short != null:
 		h._assert_hud("toe: …in amber", short.get_theme_color("font_color") == HudStyle.WARN)
 	await h._save("toe_militia_short")
@@ -113,6 +118,14 @@ func _battle(camp: int) -> void:
 	h._assert_hud("battle: no outcome line while it is undecided",
 		panel.find_child("OutcomeLine", true, false) == null)
 	_assert_clear_of_hud("battle", panel)
+	# The tick draws from the live `break_point` field: each bar's tick sits where its OWN group's loss
+	# share leaves it standing, three groups at three different shares.
+	for entry in [[HudBattleVocab.GROUP_ARMY, BattleFx.ARMY_BREAK_POINT],
+			[HudBattleVocab.GROUP_MILITIA, BattleFx.MILITIA_BREAK_POINT],
+			[HudBattleVocab.GROUP_PACK, BattleFx.PACK_BREAK_POINT]]:
+		var bar = panel.find_child("Bar_" + String(entry[0]), true, false)
+		h._assert_hud("battle: the %s bar's tick is drawn from its own break_point (%s)" % [entry[0], entry[1]],
+			bar != null and is_equal_approx(float(bar.tick_share), 1.0 - float(entry[1])))
 	await h._save("battle_mid")
 	h._hud.update_battles([BattleFx.battle(camp, HudBattleVocab.OUTCOME_ONGOING,
 		HudBattleVocab.ORDER_REGROUP, false, false)])

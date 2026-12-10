@@ -3976,10 +3976,10 @@ is compared with the grammar text. The fixtures reuse `chapters/workings.gd`'s d
 ## `chapters/battles.gd` -- the TOE and the battle panel
 
 Appended last in `CHAPTERS`, after `tribe_panel`. Seven frames: `toe_army`, `toe_militia_none`,
-`toe_militia_short`, `battle_mid`, `battle_regroup_pursue_off`, `battle_with_toe`, `battle_settled`, and 40 `: PASS`
-(`EXPECTED_CHECKPOINTS` 47 counts assertions plus frames, re-measured). Fixtures are
+`toe_militia_short`, `battle_mid`, `battle_regroup_pursue_off`, `battle_with_toe`, `battle_settled`, and 44 `: PASS`
+(`EXPECTED_CHECKPOINTS` 51 counts assertions plus frames, re-measured). Fixtures are
 `tools/ui_preview/fixtures_battle.gd` (`BattleFx`): `battle(...)` builds a battle at a camp with army 8
-start / 6 standing, militia 6 / 1 and a pack of 9 / 5, and `with_toe(band, armed_short)` adds the army
+start / 6 standing, militia 6 / 1 and a pack of 9 / 5, and `with_toe(band, armed_short, militia_short)` adds the army
 and militia TOE rows (spears x5, bare hands x3; bare hands x4).
 
 The TOE half asserts the grid's five headings, the bare-handed row in amber, the Militia tab's `None`
@@ -3992,4 +3992,9 @@ are `band_panel_preview`'s (`harness-band-panel.md`).
 **The cards are asserted to cover nothing else** (`_assert_clear_of_hud`): inside `Hud.center_room`
 horizontally, clear of both dock regions, with an opaque ground, for the TOE, the battle panel and the TOE
 open beneath the battle panel (`battle_with_toe`, which also asserts the two cards do not intersect).
+
+Every group in `BattleFx.battle` carries its own `break_point` (army 0.5, militia 0.35, pack 0.2, three
+different values), and the chapter asserts each bar's tick sits at `1 - break_point` for its OWN group.
+`armed_short` (3) and `militia_short` (2) differ on purpose, so the Militia tab's note is asserted to
+state 2 and not the combined 3.
 

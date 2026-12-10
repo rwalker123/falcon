@@ -11,6 +11,7 @@
       "camp": 78,
       "groups": [
         {
+          "break_point": 54.720001,
           "broken": true,
           "contingents": [
             {
@@ -55,6 +56,7 @@
           "wounded": 30.129999
         },
         {
+          "break_point": 34.849998,
           "broken": false,
           "contingents": [
             {
@@ -99,6 +101,7 @@
           "wounded": 107.07
         },
         {
+          "break_point": 3.77,
           "broken": false,
           "contingents": [
             {
@@ -143,6 +146,7 @@
           "wounded": 63.240002
         },
         {
+          "break_point": 1.17,
           "broken": false,
           "contingents": [
             {
@@ -198,6 +202,7 @@
       "camp": 155,
       "groups": [
         {
+          "break_point": 68.0,
           "broken": true,
           "contingents": [
             {
@@ -242,6 +247,7 @@
           "wounded": 39.450001
         },
         {
+          "break_point": 11.31,
           "broken": false,
           "contingents": [
             {
@@ -286,6 +292,7 @@
           "wounded": 99.75
         },
         {
+          "break_point": 89.739998,
           "broken": false,
           "contingents": [
             {
@@ -330,6 +337,7 @@
           "wounded": 25.91
         },
         {
+          "break_point": 11.34,
           "broken": false,
           "contingents": [
             {
@@ -385,6 +393,7 @@
       "camp": 36,
       "groups": [
         {
+          "break_point": 22.370001,
           "broken": true,
           "contingents": [
             {
@@ -429,6 +438,7 @@
           "wounded": 16.6
         },
         {
+          "break_point": 19.77,
           "broken": false,
           "contingents": [
             {
@@ -473,6 +483,7 @@
           "wounded": 31.02
         },
         {
+          "break_point": 73.32,
           "broken": false,
           "contingents": [
             {
@@ -517,6 +528,7 @@
           "wounded": 10.51
         },
         {
+          "break_point": 53.450001,
           "broken": false,
           "contingents": [
             {
@@ -572,6 +584,7 @@
       "camp": 25,
       "groups": [
         {
+          "break_point": 78.260002,
           "broken": true,
           "contingents": [
             {
@@ -616,6 +629,7 @@
           "wounded": 101.349998
         },
         {
+          "break_point": 67.839996,
           "broken": false,
           "contingents": [
             {
@@ -660,6 +674,7 @@
           "wounded": 12.33
         },
         {
+          "break_point": 60.700001,
           "broken": false,
           "contingents": [
             {
@@ -704,6 +719,7 @@
           "wounded": 17.75
         },
         {
+          "break_point": 95.449997,
           "broken": false,
           "contingents": [
             {
@@ -17729,6 +17745,7 @@
         }
       ],
       "militia_call": "half",
+      "militia_short": 55.889999,
       "militia_toe": [
         {
           "attack": 56.189999,
@@ -22307,6 +22324,7 @@
         }
       ],
       "militia_call": "half",
+      "militia_short": 32.049999,
       "militia_toe": [
         {
           "attack": 98.510002,
@@ -26992,6 +27010,7 @@
         }
       ],
       "militia_call": "half",
+      "militia_short": 57.619999,
       "militia_toe": [
         {
           "attack": 44.029999,
@@ -31570,6 +31589,7 @@
         }
       ],
       "militia_call": "half",
+      "militia_short": 48.41,
       "militia_toe": [
         {
           "attack": 18.209999,

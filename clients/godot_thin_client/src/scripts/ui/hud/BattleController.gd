@@ -206,7 +206,7 @@ func render_toe() -> void:
 		ToePanel.PAYLOAD_ARMY_ROWS: band.get(HudBattleVocab.ARMY_TOE_KEY, []),
 		ToePanel.PAYLOAD_MILITIA_ROWS: band.get(HudBattleVocab.MILITIA_TOE_KEY, []),
 		ToePanel.PAYLOAD_MILITIA_CALL: band.get(HudBattleVocab.MILITIA_CALL_KEY, HudBattleVocab.MILITIA_CALL_NONE),
-		ToePanel.PAYLOAD_ARMED_SHORT: band.get(HudBattleVocab.ARMED_SHORT_KEY, 0),
+		ToePanel.PAYLOAD_MILITIA_SHORT: band.get(HudBattleVocab.MILITIA_SHORT_KEY, 0),
 		ToePanel.PAYLOAD_ITEM_NAMES: _item_names,
 	})
 

@@ -24,15 +24,24 @@ static func _group(kind: String, start: float, standing: float, killed: float, w
 		HudBattleVocab.GROUP_PURSUE_KEY: pursue,
 	}
 
-## One camp battle. `outcome` is `HudBattleVocab.OUTCOME_*`. The army carries a `break_point` share so
-## the bar's tick is drawn; the militia and the pack do not, which is the wire's own shape today.
+## The loss share at which each group breaks, as the wire's `breakPoint` states it (every group carries
+## one, the pack included). Deliberately three different values so a tick drawn off the wrong group's
+## figure fails rather than coinciding.
+const ARMY_BREAK_POINT := 0.5
+const MILITIA_BREAK_POINT := 0.35
+const PACK_BREAK_POINT := 0.2
+
+## One camp battle. `outcome` is `HudBattleVocab.OUTCOME_*`. Every group carries `break_point`, the shape
+## the decoded dict has.
 static func battle(camp_band_id: int, outcome: String, army_order: String, army_pursue: bool,
 		militia_broken: bool) -> Dictionary:
 	var army := _group(HudBattleVocab.GROUP_ARMY, 8.0, 6.0, 1.0, 2.0, false, army_order, army_pursue)
-	army[HudBattleVocab.GROUP_BREAK_POINT_KEY] = 0.5
+	army[HudBattleVocab.GROUP_BREAK_POINT_KEY] = ARMY_BREAK_POINT
 	var militia := _group(HudBattleVocab.GROUP_MILITIA, 6.0, 1.0, 4.0, 1.0, militia_broken,
 		HudBattleVocab.ORDER_HOLD, false)
+	militia[HudBattleVocab.GROUP_BREAK_POINT_KEY] = MILITIA_BREAK_POINT
 	var pack := _group(HudBattleVocab.GROUP_PACK, 9.0, 5.0, 3.0, 1.0, false, "", false)
+	pack[HudBattleVocab.GROUP_BREAK_POINT_KEY] = PACK_BREAK_POINT
 	pack["contingents"] = [_contingent(3.0, 4.0), _contingent(2.0, 6.0)]
 	return {
 		HudBattleVocab.BATTLE_ID_KEY: BATTLE_ID,
@@ -54,7 +63,7 @@ static func toe_row(stance: String, item: String, count: float, attack: float, d
 
 ## The TOE rows a band with an armed and a bare-handed army (an empty `item` is bare hands) and a
 ## militia of workers.
-static func with_toe(band: Dictionary, armed_short: float) -> Dictionary:
+static func with_toe(band: Dictionary, armed_short: float, militia_short: float) -> Dictionary:
 	var out := band.duplicate(true)
 	out[HudBattleVocab.ARMY_TOE_KEY] = [
 		toe_row("defence", "spear", 5.0, 6.0, 2.0),
@@ -65,4 +74,5 @@ static func with_toe(band: Dictionary, armed_short: float) -> Dictionary:
 	]
 	out[HudBattleVocab.ARMED_COUNT_KEY] = 5.0
 	out[HudBattleVocab.ARMED_SHORT_KEY] = armed_short
+	out[HudBattleVocab.MILITIA_SHORT_KEY] = militia_short
 	return out

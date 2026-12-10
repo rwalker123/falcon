@@ -103,17 +103,24 @@ precondition (the destination list's range must exceed the carried offset) was r
 `BAND_ZONE_PAGE_CANVAS` 420 -> 340, not by lowering a threshold. The harness tally is now 1376
 `: PASS` / 461 `assert OK`, exit 0 (re-measured, not summed).
 
-## A state that errors at run time must not vanish: `_begin_state` / `_end_state`
+## A state that errors at run time must not vanish: the script-error logger
 
-Godot prints `SCRIPT ERROR` and aborts the failing call, which answers its return type's default; the
-coroutine awaiting it carries on. This harness is one long `await`ing walk, so a runtime error inside a
-state never reaches `_fail`: the states after it still run, the aborted state's remaining claims are
+Godot prints `SCRIPT ERROR` and aborts only the failing call, which answers its return type's default;
+the coroutine awaiting it carries on. This harness is one long `await`ing walk, so a runtime error inside
+a state never reaches `_fail`: the states after it still run, the aborted state's remaining claims are
 never made, and the run exits 0. (Measured: the battle real-input state's `PASS` lines were simply absent
-from a run that exited 0, with `SCRIPT ERROR` the only evidence.) A state that must not vanish brackets
-itself with `_begin_state(name)` / `_end_state(name)`, and `_finish` fails any state that began and never
-ended. `_warrior_card_states` and `_battle_real_input_states` are bracketed. Sabotage-verified by
-reading `band["band_id"]` off a band with no such key: exit 1, `state 'battle real input' began and never
-reached its end`. A new state whose loss would not otherwise change the tally joins it.
+from a run that exited 0, with `SCRIPT ERROR` the only evidence.)
+
+`tools/script_error_logger.gd` is a `Logger` the harness registers with `OS.add_logger` at the top of
+`_ready`; the engine tells it of every script error whichever state raised it, and `_finish` removes it
+and fails the run if any arrived, naming the first (`file:line in function: message`). It covers every
+state, including ones added later. A begin/end bracket per state was considered and rejected: an abort
+skips the CALL SITE's own end, so the bracket would have to live inside each of ~60 state functions and
+before each of their `return`s.
+
+Sabotage-verified on an old state: a `["no_such_key"]` read injected at the top of
+`_assert_tribe_scout_card` took the run from exit 0 / 1376 `PASS` to exit 1 / 1371, with `FAIL — 1 SCRIPT
+ERROR(s) aborted a state mid-way … in _assert_tribe_scout_card`.
 
 ## The faction page's `Fodder:` row and its open drill-down
 

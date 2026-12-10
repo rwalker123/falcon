@@ -11,7 +11,7 @@ class_name ToePanel
 const PAYLOAD_ARMY_ROWS := "army_rows"
 const PAYLOAD_MILITIA_ROWS := "militia_rows"
 const PAYLOAD_MILITIA_CALL := "militia_call"
-const PAYLOAD_ARMED_SHORT := "armed_short"
+const PAYLOAD_MILITIA_SHORT := "militia_short"
 const PAYLOAD_ITEM_NAMES := "item_names"
 
 var _tab: String = HudBattleVocab.GROUP_ARMY
@@ -39,7 +39,7 @@ func render(payload: Dictionary) -> void:
 	var note := ""
 	if _tab == HudBattleVocab.GROUP_MILITIA:
 		var call := String(payload.get(PAYLOAD_MILITIA_CALL, HudBattleVocab.MILITIA_CALL_NONE))
-		var short := int(payload.get(PAYLOAD_ARMED_SHORT, 0))
+		var short := int(payload.get(PAYLOAD_MILITIA_SHORT, 0))
 		if call == HudBattleVocab.MILITIA_CALL_NONE:
 			note = HudBattleVocab.TOE_MILITIA_NONE
 		elif short > 0:
