@@ -22,14 +22,15 @@ const SPRITE_PATHS := {
 	"nomadic": SPRITE_DIR + "nomadic.png",
 	"camp": SPRITE_DIR + "camp.png",
 	"village": SPRITE_DIR + "village.png",
+	"town": SPRITE_DIR + "town.png",
 	"city": SPRITE_DIR + "city.png",
 }
 
 ## Bundled sprite for a settlement stage, or `null` when this stage has no art (the caller then
 ## falls back to the server's emoji glyph). The `null` case is load-bearing, not defensive:
 ## `data/settlement_stage_config.json` is user-editable, so a game can define stages beyond the
-## stages bundled here (town has no art yet), and those must keep rendering their configured
-## emoji. The load-and-cache behaviour lives in `IconSprites` — shared with `FaunaSprites`/`SiteSprites` — so this stays a
+## stages bundled here, and those must keep rendering their configured emoji. The load-and-cache
+## behaviour lives in `IconSprites` — shared with `FaunaSprites`/`SiteSprites` — so this stays a
 ## pure key→path table.
 static func for_stage(stage_id: String) -> Texture2D:
 	if stage_id == "" or not SPRITE_PATHS.has(stage_id):
