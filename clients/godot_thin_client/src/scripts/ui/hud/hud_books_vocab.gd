@@ -19,8 +19,9 @@ const SHARE_KEY := "books_miscount_share"
 const BOOKS_LINE_LEAD := "Books: "
 const BOOKS_HOVER_KEY := "Books"
 const BOOKS_LINE_FORMAT := BOOKS_LINE_LEAD + "%d kept, room for %d"
-const BOOKS_TOOLTIP_FORMAT := "Books are your granaries and the routes goods moved along this turn (%s, %s). " \
-	+ "Your people can keep track of %d; past that, %d%% of the food going through them goes missing. " \
+## One sentence per line: a single run-on line spanned the whole map on a 2560-wide viewport.
+const BOOKS_TOOLTIP_FORMAT := "Books are your granaries and the routes goods moved along this turn (%s, %s).\n" \
+	+ "Your people can keep track of %d; past that, %d%% of the food going through them goes missing.\n" \
 	+ "Learning writing makes room for more."
 const PERCENT_PER_UNIT := 100.0
 

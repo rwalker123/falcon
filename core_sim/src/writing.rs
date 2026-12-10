@@ -14,12 +14,13 @@
 //! `miscount_share x (kept - room) / kept` of the FOOD moving through the books goes missing.
 //!
 //! The reading is **recomputed every turn** by the supply pass and held in [`FactionBooks`]; it is
-//! not saved state. `writing` itself is learned through [`LadderKnowledge::ledger_credit`], the seam
+//! carried in `SimState` because the snapshot publishes it. `writing` itself is learned through [`LadderKnowledge::ledger_credit`], the seam
 //! `ritual` and `messengers` use, once per people per turn ([`credit_writing_practice`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::{Res, ResMut, Resource};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     intensification::{knows, LadderConfigHandle, LadderKnowledge},
@@ -56,7 +57,7 @@ pub fn knows_writing(
 }
 
 /// **One people's books this turn.**
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct BooksReading {
     /// Granaries on the books plus routes that shipped goods.
     pub kept: u32,
@@ -92,11 +93,16 @@ impl BooksReading {
 
 /// **EVERY PEOPLE'S BOOKS THIS TURN** - rewritten by `supply::balance_supply_networks` at the top
 /// of the Logistics stage, read by `fixed_store::deposit_into_stores` and the snapshot, and used by
-/// [`credit_writing_practice`]. Derived, never saved.
-#[derive(Resource, Debug, Clone, Default)]
+/// [`credit_writing_practice`]. **Checkpoint state, not derived**: it is rebuilt every turn, but the
+/// snapshot publishes it (`SedentarizationState.books*`) and a save load publishes its first frame
+/// with no turn in between, so `readings` and `on_books` ride `SimState`. `touched` is within-turn
+/// scratch (cleared by `begin_turn`, written by the deposit systems, read only by
+/// [`credit_writing_practice`] after them in the same turn), so it is not carried.
+#[derive(Resource, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct FactionBooks {
     readings: BTreeMap<FactionId, BooksReading>,
     on_books: BTreeMap<FactionId, BTreeSet<StoreKey>>,
+    #[serde(skip)]
     touched: BTreeSet<StoreKey>,
 }
 

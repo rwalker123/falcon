@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 63] = [
+const SIM_STATE_RESOURCES: [&str; 64] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -187,6 +187,11 @@ const SIM_STATE_RESOURCES: [&str; 63] = [
     // turn in between. Filed as derived, that frame drew every band as network 0 with no links. It
     // rides each band's record (`BandRecord::supply`) because the resource is keyed by `Entity`.
     "SupplyNetworkMembership",
+    // **The books reading (#712), the same failure** — rebuilt every turn by
+    // `balance_supply_networks`, published as `SedentarizationState.books*`, read by the fixed-store
+    // deposits. A load publishes its first frame with no turn in between, so it rides `SimState`
+    // (`readings` and `on_books`; the within-turn `touched` scratch restores empty).
+    "FactionBooks",
     // Previous-turn positions, so `calculate_visibility` can sweep the corridor a band crossed.
     "VisibilitySweepTracker",
 ];
@@ -196,10 +201,7 @@ const SIM_STATE_RESOURCES: [&str; 63] = [
 /// The second half is the load-bearing one, and it is why `HerdTelemetry`, `PowerGridState` and
 /// `SimulationMetrics` are not here despite each having a system that rebuilds it: `capture_snapshot`
 /// publishes all three within the same turn. See the comment on them in `SIM_STATE_RESOURCES`.
-const DERIVED_RESOURCES: [(&str, &str); 9] = [
-    // Rebuilt whole each turn by `balance_supply_networks` (#712): the granaries and routes a people
-    // keeps against its management room. Published as `SedentarizationState.books*`.
-    ("FactionBooks", "supply::balance_supply_networks"),
+const DERIVED_RESOURCES: [(&str, &str); 8] = [
     // Filled by `reconcile_culture_layers` (Influence) and DRAINED by `advance_culture_splits`
     // (Population) the same turn, so it is empty at the end of every turn.
     ("CultureSplitQueue", "systems::advance_culture_splits"),
