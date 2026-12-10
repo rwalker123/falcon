@@ -4,6 +4,7 @@ use flatbuffers::{ForwardsUOffset, Vector};
 use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 
+use crate::dict::battles::toe_rows_to_array;
 use crate::dict::campaign::{kit_allocations_to_array, material_allocations_to_array};
 use crate::dict::economy::fragment_to_dict;
 use crate::dict::subsistence::regrowth_samples_packed;
@@ -2339,6 +2340,15 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         let _ = tribe_proposal.insert("for_band", proposal.forBand() as i64);
     }
     let _ = dict.insert("tribe_proposal", &tribe_proposal);
+    // **THE WARRIOR CARD** (`docs/plan_battles.md`): the army's defence share (0..1), the militia call
+    // ("none" / "half" / "all"), the pursue switch, the two TOE tables and the armed / short headcounts.
+    let _ = dict.insert("army_defence_share", f64::from(cohort.armyDefenceShare()));
+    let _ = dict.insert("militia_call", cohort.militiaCall().unwrap_or_default());
+    let _ = dict.insert("pursue_broken", cohort.pursueBroken());
+    let _ = dict.insert("army_toe", &toe_rows_to_array(cohort.armyToe()));
+    let _ = dict.insert("militia_toe", &toe_rows_to_array(cohort.militiaToe()));
+    let _ = dict.insert("armed_count", f64::from(cohort.armedCount()));
+    let _ = dict.insert("armed_short", f64::from(cohort.armedShort()));
     // The most tiles past the local range a scouting range may name (the stepper's ceiling); the
     // local range itself is `move_ferry_reach_tiles`.
     let _ = dict.insert("scouting_range_max", i64::from(cohort.scoutingRangeMax()));

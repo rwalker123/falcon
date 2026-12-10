@@ -155,6 +155,12 @@ signal band_order_requested(payload: Dictionary)
 ## `set_open_borders <faction> open|closed`. A FACTION policy — whether another people's leavers and
 ## defecting parties may join this people's bands. RELAYED from `BandPanelController`, its only emitter.
 signal open_borders_requested(payload: Dictionary)
+signal warrior_settings_requested(payload: Dictionary)
+## One group's order in the battle at the camp (`battle_order <faction> <band> army|militia <order> [pursue=]`).
+## Payload keys: { faction, band_id, group, order, pursue? }. RELAYED from `BattleController`.
+signal battle_order_requested(payload: Dictionary)
+## The battle panel closed (the player's close, or its battle is gone): `Main` ends the event dock's battle focus.
+signal battle_panel_closed
 ## Emitted for the diplomacy verbs (early diplomacy, issue #233): answering a dealing, proposing a trade
 ## over a standing link, and the faction page's gift toggle. `payload["command"]` names the verb
 ## (`Main.DIPLOMACY_*`) and `Main.format_diplomacy_command` spells it. RELAYED from
@@ -487,6 +493,9 @@ var _dockrow: DockRowController = null
 # controller's; `_bandpanel.crafting_requested` is the launch edge, so the two controllers never talk
 # to each other directly.
 var _crafting: CraftingPanelController = null
+# The BATTLES cluster (`docs/plan_battles.md`): the battle panel and the Warrior card's TOE panel, two
+# free-floating cards on the same floating room, with the battles the server sent held by id.
+var _battles: BattleController = null
 # The KNOWLEDGE SCREEN cluster (`docs/plan_knowledge_screen.md` §3): its own free-floating panel,
 # launched from the Band/City panel HEADER beside the ⚒, showing what the faction knows, what it is
 # learning and what it has earned and is not using. It emits NO command signals at all — knowledge is
@@ -784,6 +793,12 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: tribe_command_requested.emit(payload))
     _bandpanel.open_borders_requested.connect(
         func(payload: Dictionary) -> void: open_borders_requested.emit(payload))
+    _bandpanel.warrior_settings_requested.connect(
+        func(payload: Dictionary) -> void: warrior_settings_requested.emit(payload))
+    # The Warrior card's TOE link opens the table of equipment. Mediated HERE, in the coordinator: the
+    # card and the battles controller never hold each other.
+    _bandpanel.toe_requested.connect(
+        func(payload: Dictionary) -> void: _battles.open_toe(payload))
     _bandpanel.diplomacy_command_requested.connect(
         func(payload: Dictionary) -> void: diplomacy_command_requested.emit(payload))
     # The work row's in-flight build chip joins the site sheet's `Stop building` on the ONE
@@ -856,6 +871,12 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: bench_raise_kit_requested.emit(payload))
     _bandpanel.crafting_requested.connect(
         func(band: Dictionary) -> void: _crafting.toggle_for(band))
+    _battles = BattleController.new()
+    _battles.setup(self, _band_labor, floating_room)
+    _battles.battle_order_requested.connect(
+        func(payload: Dictionary) -> void: battle_order_requested.emit(payload))
+    _battles.battle_panel_closed.connect(
+        func() -> void: battle_panel_closed.emit())
     # An order line's `· short 3 hoes` clause OPENS the bench (never toggles it shut) on that band; the
     # bench has no open-at-item seam, so it opens as the header's `⚒` does.
     _bandorders.crafting_requested.connect(
@@ -1412,15 +1433,14 @@ func update_food_modules(modules_variant: Variant) -> void:
 ## The world's KIT ROSTER and the FIVE job defaults (`docs/plan_denial_raid.md`) — the compose
 ## sheets' picker list, ingested once per world onto `_band_labor` (`kits()` / `default_kit_id()`).
 ## `Main` forwards the wire keys together because they are one fact; a roster whose defaults named
-## kits it did not contain would open every picker on an entry it cannot show. Scout and Warrior
-## joined the list when the roster gained gear for them — until then the band-wide roles had no kit
-## axis and published `""` — and EXPEDITION joined it with the ranging kit, which is what a
+## kits it did not contain would open every picker on an entry it cannot show. Scout
+## joined the list when the roster gained gear for it, and EXPEDITION joined it with the ranging kit, which is what a
 ## provisioned party gathers and hunts on (`KitRoster.JOB_EXPEDITION`).
 func update_kit_roster(kits_variant: Variant, default_hunt: Variant, default_forage: Variant,
-        default_scout: Variant, default_warrior: Variant, default_expedition: Variant,
+        default_scout: Variant, default_expedition: Variant,
         default_extract: Variant = KitRoster.NO_KIT_ID) -> void:
     _band_labor.set_kit_roster(kits_variant, String(default_hunt), String(default_forage),
-        String(default_scout), String(default_warrior), String(default_expedition),
+        String(default_scout), String(default_expedition),
         String(default_extract))
 
 ## The world's CRAFTING CATALOGUES (`docs/plan_crafting_and_materials.md` §7) — the materials, the
@@ -1460,6 +1480,14 @@ func close_crafting_panel() -> void:
 func crafting_panel() -> CraftingPanelController:
     return _crafting
 
+## The snapshot's `battles` section (the viewer's own camp battles). Reached BY NAME from `Main`.
+func update_battles(battles: Variant) -> void:
+    _battles.update_battles(battles)
+
+## The battles cluster, for the harnesses' assertions.
+func battles() -> BattleController:
+    return _battles
+
 ## **THE CAMPAIGN'S HALF OF THE OUTFITTING WINDOW** (issue #629, `CampaignSection.openingLoadout`) —
 ## the pick list, the two pre-fills and the craftable recipe ids, one per world. Absence means
 ## unchanged, like every other whole section.
@@ -1477,6 +1505,8 @@ func update_equipment_config(config_json: Variant) -> void:
     _loadout.set_equipment_config(config_json)
     # ...and the Materials & Crafting panel reads a bench tool's craft stats off the same blob.
     _crafting.set_equipment_config(config_json)
+    # ...and the TOE names its weapons off the same roster.
+    _battles.set_item_display_names(_loadout.item_display_names())
     # The item NAMES ride to the Band panel, whose kit and tool lines name the short items.
     _bandpanel.set_item_display_names(_loadout.item_display_names())
 
@@ -2070,6 +2100,8 @@ func set_overlay_inset(id: StringName, edge: int, size: float) -> void:
 func _refit_floating_cards() -> void:
     if _crafting != null:
         _crafting.refit_room()
+    if _battles != null:
+        _battles.refit_room()
     if _knowledge != null:
         _knowledge.refit_room()
     if _loadout != null:
@@ -2194,6 +2226,8 @@ func reset_world_state() -> void:
     # low range — so a panel left open would silently re-resolve onto a different band's bench and
     # rail. Closing is the honest answer: nothing about the previous world's crafting survives.
     _crafting.close()
+    # Battles and the TOE are keyed to the old world's bands and camps.
+    _battles.reset_world_state()
     # The knowledge screen holds a per-TURN diff of what was learned, keyed to the OLD world's turn
     # counter, alongside its selection and filter. A new world's turn 0 differs from that stale
     # `_diff_turn`, so the diff branch would run on the first observation and report every track the
@@ -2626,6 +2660,8 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # ledger's life all move every turn. Refreshed from the same seam as the dock, so the two can
     # never be a turn apart about the same band.
     _crafting.refresh_snapshot()
+    # The TOE reads the cohort's rows, which move with the muster.
+    _battles.refresh_snapshot()
     # The knowledge screen is live too, and its readouts run whether or not the panel is OPEN: the
     # launcher's pip is on the Band/City header and the orb's knowledge rows are on the orb, and both
     # have to be right on a turn nobody opened the screen.

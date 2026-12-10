@@ -2631,6 +2631,25 @@ word, so either alone says nothing about whether the control reflects the band's
 `upkeepFundMode` — with the NEGATIVE on the reference band beside them (nothing to keep, no control).
 `_assert_upkeep_mode_control` adds the press, read off the emitted payload, which no frame can carry.
 
+## The Warrior card carries the army's battle settings, and has no kit
+
+> The Warrior has no kit picker and no gear line: `KitRoster` carries no warrior job, and
+> `KIT_PICKER_ROLES` is the Scout alone. Wherever the section below speaks of a warrior kit, a
+> Warrior picker or the Warrior card's gear line, that is the arrangement the battles arc retired
+> (`docs/plan_battles.md`). The Scout card's picker is unchanged.
+
+`BandPanelController._build_warrior_controls` mounts, under the stepper: the army's **Defence share**
+slider (`80% defence`, sent on release), **Militia when attacked** `None / Half / All`, **If attackers
+break** `Pursue / Let them go`, then one line `N armed` beside a `TOE` link. Each control emits
+`warrior_settings_requested` carrying ONLY the setting it changed (`HudBattleVocab`'s `defence` /
+`militia` / `pursue` keys), relayed through `HudLayer` to `Main.format_warrior_settings`; the card reads each
+setting back off the cohort (`army_defence_share`, `militia_call`, `pursue_broken`) and keeps no
+optimistic copy. The armed line is amber when `armed_short > 0`, its tooltip counting how many go
+bare-handed or cannot muster. The card is the same size however many weapon kinds the band holds: the
+per-weapon detail is the TOE's. `toe_requested` is emitted by the link and relayed by `HudLayer`.
+Strings and tokens are `hud_battle_vocab.gd`. The Clubs durability row stays on the Kit popover: clubs
+are still a band item that wears.
+
 ## The role cards carry the band's OTHER two kits
 
 A wayfinding kit and a warrior kit were applied to the Scout and Warrior rows **silently**: the cards

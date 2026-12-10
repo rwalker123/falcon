@@ -70,6 +70,39 @@ that restores the old shape leaves the panel bounded by a rule the live client d
 it silently un-split the chrome for every state that ran after it, so the frame and the assertions
 disagreed about the same panel. The rule is a `static` for exactly this reason; ask it, never restate it.
 
+## The Warrior card's battle controls, the TOE link and the battle panel (`_warrior_card_states`)
+
+**The default band fixture carries the server's shipped opening Warrior settings** — 80% defence,
+militia `None`, pursuit on (`combat_config.json` `opening_defence_share`) — in BOTH fixture homes,
+`BandFx.band_fixture()` and this file's own `_band_fixture()`, so the default `band_panel_*` frame reads
+like a real new band: `80% defence`, `None` lit, `Pursue` lit.
+
+**The Warrior card carries no kit picker and no gear line.** The Scout card is the only role card with a
+picker, so `_assert_role_card_gear` states the Scout half alone (a picker and no gear line, and its
+tooltip omits the kit's sight line) and `band_panel_role_kits` renders both cards for the level-height
+claim and the Scouting range card's.
+
+One frame, `band_panel_warrior_card_short` (an army of 8 armed, 3 short, 80% defence, militia Half,
+pursuit on), and nine `: PASS`: the card draws, `8 armed` is stated, its ink is amber while short and
+not amber on a fully armed army, its tooltip counts the unarmed, the slider states the cohort's share,
+and the three controls are driven (the militia and pursuit buttons pressed, the slider released) with
+the lines read through the real `Main.format_warrior_settings` by equality - each carrying ONLY its own
+setting.
+
+**`_battle_real_input_states` follows it, and every press in it is a real click** (`_drive_click`, never
+`pressed.emit()`): the `TOE` link on the Warrior card opens the table (`band_panel_toe_open`); a battle
+pushed through `update_battles` opens the battle panel (`band_panel_battle_mid`); a click on the army's
+`Retreat` and one on its pursuit switch send exactly `battle_order 0 <camp> army retreat` and
+`battle_order 0 <camp> army hold pursue=off`, read through the real `Main.format_battle_order` by
+equality; and a click on the panel's `Close` button closes it and emits `battle_panel_closed` once.
+Six `: PASS`. The cards float over the dock, so a click that lands proves the press reaches the control.
+
+**One repair came with the taller card.** The Warrior card is ~110px taller than it was, which pushed
+the faction page's band zone below the carried scroll place in `band_panel_scroll_carry.gd`; its
+precondition (the destination list's range must exceed the carried offset) was restored by shortening
+`BAND_ZONE_PAGE_CANVAS` 420 -> 340, not by lowering a threshold. The harness tally is now 1376
+`: PASS` / 461 `assert OK`, exit 0 (re-measured, not summed).
+
 ## The faction page's `Fodder:` row and its open drill-down
 
 **One frame and twelve `: PASS`** — measured `138 / 803` → `139 / 815` on one windowed run, `assert
@@ -569,10 +602,10 @@ OK` / 278 `: PASS`** and `ui_preview` **279 frames / 639 `PASS`, exit 0** once t
 CARDS' KIT PICKER had landed on top of the FODDER FACE (#449), the EXPANDED TOE ROSTER, the KIT
 OFFER TEST and the GEAR BREAKDOWN's three new rows.
 
-**The role-card picker contributes ONE frame, TWO `assert OK` and THIRTEEN `PASS` here and nothing
-to `ui_preview`** — `band_panel_role_kits` (the LEFT dock, both cards) with its bounds/content-fits
-pair, `_assert_role_card_gear`'s six, `_assert_role_cards_are_level`'s two and
-`_assert_role_kit_command_carries_the_pick`'s five. The figures before it were **86 / 225 / 265**.
+**The Scout card's picker is what `band_panel_role_kits` (the LEFT dock, both cards) asserts**: its
+bounds/content-fits pair, `_assert_role_card_gear` (the Scout card carries a picker and no gear line),
+`_assert_role_cards_are_level` and `_assert_role_kit_command_carries_the_pick`. Nothing here is claimed
+about a Warrior kit: that card has none.
 
 **The gear breakdown contributes ONE frame, ONE `assert OK` and EIGHT `PASS` to `band_panel_preview`
 and nothing to `ui_preview`** — `band_panel_kit_expanded` (the dock's own Kit popover, opened on the

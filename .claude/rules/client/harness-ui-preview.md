@@ -3972,3 +3972,20 @@ Appended last in `CHAPTERS`. Frames `band_orders_stone_chief`, `_stone_yours`, `
 `_wood_short`, `_food_below`, `_food_above`, `_fodder`, `_hunt_chief`, `_hunt_yours`. Every button is
 found by its meta and pressed, and the line `Main.format_band_order` renders from the emitted payload
 is compared with the grammar text. The fixtures reuse `chapters/workings.gd`'s deposits.
+
+## `chapters/battles.gd` -- the TOE and the battle panel
+
+Appended last in `CHAPTERS`, after `tribe_panel`. Six frames: `toe_army`, `toe_militia_none`,
+`toe_militia_short`, `battle_mid`, `battle_regroup_pursue_off`, `battle_settled`, and 26 `: PASS`
+(`EXPECTED_CHECKPOINTS` 32 counts assertions plus frames, re-measured). Fixtures are
+`tools/ui_preview/fixtures_battle.gd` (`BattleFx`): `battle(...)` builds a battle at a camp with army 8
+start / 6 standing, militia 6 / 1 and a pack of 9 / 5, and `with_toe(band, armed_short)` adds the army
+and militia TOE rows (spears x5, bare hands x3; bare hands x4).
+
+The TOE half asserts the grid's five headings, the bare-handed row in amber, the Militia tab's `None`
+note, and a called militia that is short with the amber count. The battle half asserts the header,
+one row per group, `Hold` primary, no `Retreat` on the militia, no orders on the pack, the broken mark,
+the pursuit switch as a button, no outcome line while ongoing, and that a settled battle keeps its panel
+after `update_battles([])` with the outcome stated and no orders offered. The real-click command checks
+are `band_panel_preview`'s (`harness-band-panel.md`).
+

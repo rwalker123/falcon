@@ -69,6 +69,12 @@ signal tribe_command_requested(payload: Dictionary)
 # `FactionRollup` is static and declares no signal, so the toggle reaches this through the Callable
 # `render_faction` threads in, and this controller is the signal's only emitter.
 signal open_borders_requested(payload: Dictionary)
+# A Warrior-card setting was changed (`defence` / `militia` / `pursue`, ONE key per press) - relayed to
+# HudLayer.warrior_settings_requested and spelled by `Main.format_warrior_settings`.
+# `{ faction, band_id, <setting> }`.
+signal warrior_settings_requested(payload: Dictionary)
+# The Warrior card's TOE link was pressed: `{ band_id }`. Relayed to HudLayer.toe_requested.
+signal toe_requested(payload: Dictionary)
 # A DIPLOMACY verb (early diplomacy, issue #233): answering a dealing, proposing a trade over a standing
 # link, the faction page's gift toggle -- relayed to HudLayer.diplomacy_command_requested and spelled by
 # `Main.format_diplomacy_command`. `payload["command"]` names the verb. Its own signal for
@@ -1780,7 +1786,9 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
             "", SourceForecast.IMPROVEMENT_NONE, commanded_kit_id),
         false, {}, HudWorkVocab.STEPPER_NO_IDLE_REASON)
     col.add_child(stepper)
-    # **ONLY SCOUT AND WARRIOR MOUNT A KIT PICKER** (`KIT_PICKER_ROLES`). The keeping roles this
+    if kind == HudConst.LABOR_KIND_WARRIOR:
+        _build_warrior_controls(col, band)
+    # **ONLY SCOUT MOUNTS A KIT PICKER** (`KIT_PICKER_ROLES`). The keeping roles this
     # card used to carry are retired (`docs/plan_site_crews.md`): a site's keeping tools follow from
     # its own rung and are settled sim-side, so there is no per-band keeping kit to choose.
     if kind in KIT_PICKER_ROLES:
@@ -1810,6 +1818,96 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
         col.add_child(hint_label)
     return card
 
+## **THE WARRIOR CARD'S BATTLE SETTINGS** (`docs/plan_battles.md`): the army's Defence/Attack share, the
+## militia call and the pursuit choice, then the one-line armed count and the TOE link. Every control
+## sends `warrior_settings_requested` carrying ONLY the setting it changed, and the card reads each
+## setting back off the snapshot - no optimistic copy. The card stays one size however many weapon kinds
+## the band holds: the count is one line, the per-weapon detail is the TOE's.
+func _build_warrior_controls(col: VBoxContainer, band: Dictionary) -> void:
+    var share := clampf(float(band.get(HudBattleVocab.ARMY_DEFENCE_SHARE_KEY, 0.0)), 0.0, 1.0)
+    var slider_label := Label.new()
+    slider_label.text = HudBattleVocab.DEFENCE_SLIDER_FORMAT % roundi(share * HudBattleVocab.DEFENCE_PERCENT_SCALE)
+    slider_label.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+    slider_label.add_theme_color_override("font_color", HudStyle.INK_DIM)
+    HudWidgets.set_label_tooltip(slider_label, HudBattleVocab.DEFENCE_SLIDER_TOOLTIP)
+    col.add_child(slider_label)
+    var slider := HSlider.new()
+    slider.min_value = 0.0
+    slider.max_value = 1.0
+    slider.step = 1.0 / HudBattleVocab.DEFENCE_PERCENT_SCALE
+    slider.set_value_no_signal(share)
+    slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    slider.tooltip_text = HudBattleVocab.DEFENCE_SLIDER_TOOLTIP
+    slider.value_changed.connect(func(v: float) -> void:
+        slider_label.text = HudBattleVocab.DEFENCE_SLIDER_FORMAT % roundi(v * HudBattleVocab.DEFENCE_PERCENT_SCALE))
+    # Sent on release, not per drag tick: one command per decision.
+    slider.drag_ended.connect(func(changed: bool) -> void:
+        if changed:
+            _emit_warrior_setting(band, "defence", slider.value))
+    col.add_child(slider)
+    var militia_now := String(band.get(HudBattleVocab.MILITIA_CALL_KEY, HudBattleVocab.MILITIA_CALL_NONE))
+    col.add_child(_build_warrior_choice_row(HudBattleVocab.MILITIA_KEY_TEXT, HudBattleVocab.MILITIA_TOOLTIP,
+        HudBattleVocab.MILITIA_CALLS.map(func(c: String) -> Array: return [c, HudBattleVocab.MILITIA_LABELS[c]]),
+        militia_now, func(c: String) -> void: _emit_warrior_setting(band, "militia", c)))
+    var pursue_now := bool(band.get(HudBattleVocab.PURSUE_BROKEN_KEY, false))
+    col.add_child(_build_warrior_choice_row(HudBattleVocab.PURSUE_KEY_TEXT, HudBattleVocab.PURSUE_TOOLTIP,
+        [[true, HudBattleVocab.PURSUE_LABEL_ON], [false, HudBattleVocab.PURSUE_LABEL_OFF]],
+        pursue_now, func(p: bool) -> void: _emit_warrior_setting(band, "pursue", p)))
+    var line := HBoxContainer.new()
+    var armed := Label.new()
+    var short := int(band.get(HudBattleVocab.ARMED_SHORT_KEY, 0))
+    armed.text = HudBattleVocab.ARMED_FORMAT % int(band.get(HudBattleVocab.ARMED_COUNT_KEY, 0))
+    armed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    armed.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+    armed.add_theme_color_override("font_color", HudStyle.WARN if short > 0 else HudStyle.INK_DIM)
+    HudWidgets.set_label_tooltip(armed, HudBattleVocab.ARMED_TOOLTIP_SHORT_FORMAT % short \
+        if short > 0 else HudBattleVocab.ARMED_TOOLTIP_FULL)
+    line.add_child(armed)
+    var toe := Button.new()
+    toe.text = HudBattleVocab.TOE_LINK_TEXT
+    toe.tooltip_text = HudBattleVocab.TOE_LINK_TOOLTIP
+    HudStyle.apply_button(toe, "ghost")
+    HudWidgets.trim_button_padding(toe, HudWorkVocab.WORK_STEPPER_PADDING_V)
+    toe.pressed.connect(func() -> void:
+        toe_requested.emit({"band_id": int(band.get("band_id", HudConst.NO_BAND_ID))}))
+    line.add_child(toe)
+    col.add_child(line)
+
+## A key label over a row of small exclusive buttons; the current value wears the `primary` variant.
+## `options` is `[[value, label], ...]`.
+func _build_warrior_choice_row(key_text: String, tip: String, options: Array, current: Variant,
+        on_pick: Callable) -> VBoxContainer:
+    var box := VBoxContainer.new()
+    box.add_theme_constant_override("separation", HudBattleVocab.CHOICE_SEPARATION)
+    var key := Label.new()
+    key.text = key_text
+    key.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+    key.add_theme_color_override("font_color", HudStyle.INK_DIM)
+    HudWidgets.set_label_tooltip(key, tip)
+    box.add_child(key)
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", HudBattleVocab.CHOICE_SEPARATION)
+    for opt in options:
+        var btn := Button.new()
+        btn.text = String(opt[1])
+        btn.tooltip_text = tip
+        btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        HudStyle.apply_button(btn, "primary" if opt[0] == current else "ghost")
+        HudWidgets.trim_button_padding(btn, HudWorkVocab.WORK_STEPPER_PADDING_V)
+        var value: Variant = opt[0]
+        btn.pressed.connect(func() -> void: on_pick.call(value))
+        row.add_child(btn)
+    box.add_child(row)
+    return box
+
+func _emit_warrior_setting(band: Dictionary, setting: String, value: Variant) -> void:
+    var payload := {
+        "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
+        "band_id": int(band.get("band_id", HudConst.NO_BAND_ID)),
+    }
+    payload[setting] = value
+    warrior_settings_requested.emit(payload)
+
 ## The role card mounts the shared kit row with NO field key — see `_build_role_card`.
 const ROLE_CARD_KIT_KEY_TEXT := ""
 
@@ -1817,7 +1915,7 @@ const ROLE_CARD_KIT_KEY_TEXT := ""
 ##
 ## **Does this role's card NAME a kit at all?** Only these two (`_role_states_a_kit`). A role that
 ## names none is not the same as one naming the default: see `_build_role_card`.
-const KIT_PICKER_ROLES := [HudConst.LABOR_KIND_SCOUT, HudConst.LABOR_KIND_WARRIOR]
+const KIT_PICKER_ROLES := [HudConst.LABOR_KIND_SCOUT]
 
 func _role_states_a_kit(kind: String) -> bool:
     return kind in KIT_PICKER_ROLES

@@ -3,6 +3,7 @@
 //! belongs in its section's module here; only helpers with consumers in two or more
 //! sections live in this file.
 
+pub(crate) mod battles;
 pub(crate) mod campaign;
 pub(crate) mod connections;
 pub(crate) mod culture;

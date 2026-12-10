@@ -3570,19 +3570,19 @@ func _shrug_with_a_link_state() -> void:
 
 const KIT_STALKING := "big_game"
 const KIT_HARVESTING := "gathering"
-const KIT_WARRIOR := "warrior"
+const KIT_TILLAGE := "tillage"
 const KIT_WAYFINDING := "wayfinding"
 const KIT_RANGING := "ranging"
 const KIT_HUNTERS := 6
 const KIT_HARVESTERS := 5
-const KIT_WARRIORS := 4
+const KIT_TILLERS := 4
 const KIT_SCOUTS := 2
 const KIT_SPEARS_HAVE := 4
 const KIT_SLED_HAVE := 1
 const KIT_SLED_QUEUED := 1
 const KIT_BASKETS_HAVE := 4
 const KIT_BASKETS_QUEUED := 1
-const KIT_CLUBS_HAVE := 5
+const KIT_HOES_HAVE := 5
 const SLED_HIDE_RECIPE := "sled"
 const SLED_FRAMED_RECIPE := "sled_framed"
 const SLED_HIDE_LABEL := "Hide"
@@ -3658,25 +3658,25 @@ func _kit_order_states() -> void:
 		_face_count(panel) == "1"
 			and (_by_meta(panel, HudCraftingVocab.KIT_PICKER_MINUS_META, KIT_STALKING) as Button).disabled)
 
-	# THE CASE RAY HIT: every warrior already has a club, and the order is still allowed — Start live.
-	await _press_control(_by_meta(panel, HudCraftingVocab.KIT_MAKE_BUTTON_META, KIT_WARRIOR) as Control)
+	# THE CASE RAY HIT: every tiller already has a hoe, and the order is still allowed — Start live.
+	await _press_control(_by_meta(panel, HudCraftingVocab.KIT_MAKE_BUTTON_META, KIT_TILLAGE) as Control)
 	h._assert_hud("crafting/kits — opening another kit's picker closes the first",
 		_by_meta(panel, HudCraftingVocab.KIT_PICKER_META, KIT_STALKING) == null
-			and _by_meta(panel, HudCraftingVocab.KIT_PICKER_META, KIT_WARRIOR) != null)
-	h._assert_hud("crafting/kits — a kit every warrior already has still queues: Start LIVE, footer says what it queues (%s)"
-			% [_text_of(_by_meta(panel, HudCraftingVocab.KIT_PICKER_MESSAGE_META, KIT_WARRIOR))],
-		_text_of(_by_meta(panel, HudCraftingVocab.KIT_PICKER_MESSAGE_META, KIT_WARRIOR))
+			and _by_meta(panel, HudCraftingVocab.KIT_PICKER_META, KIT_TILLAGE) != null)
+	h._assert_hud("crafting/kits — a kit every tiller already has still queues: Start LIVE, footer says what it queues (%s)"
+			% [_text_of(_by_meta(panel, HudCraftingVocab.KIT_PICKER_MESSAGE_META, KIT_TILLAGE))],
+		_text_of(_by_meta(panel, HudCraftingVocab.KIT_PICKER_MESSAGE_META, KIT_TILLAGE))
 				== "Queues 1 item as one kit order"
-			and not (_by_meta(panel, HudCraftingVocab.KIT_PICKER_START_META, KIT_WARRIOR) as Button).disabled)
+			and not (_by_meta(panel, HudCraftingVocab.KIT_PICKER_START_META, KIT_TILLAGE) as Button).disabled)
 	h._assert_hud("crafting/kits — …its OWNED reads the units the band holds, dim (%s)"
 			% [_text_of(_by_meta(panel, HudCraftingVocab.KIT_PICKER_OWNED_META, "clubs"))],
 		_text_of(_by_meta(panel, HudCraftingVocab.KIT_PICKER_OWNED_META, "clubs")) == "×5")
 	h._assert_hud("crafting/kits — …and the open kit's Make reads Close",
-		(_by_meta(panel, HudCraftingVocab.KIT_MAKE_BUTTON_META, KIT_WARRIOR) as Button).text == "Close")
+		(_by_meta(panel, HudCraftingVocab.KIT_MAKE_BUTTON_META, KIT_TILLAGE) as Button).text == "Close")
 	await h._save("crafting_kit_picker_all_equipped")
-	await _press_control(_by_meta(panel, HudCraftingVocab.KIT_PICKER_CANCEL_META, KIT_WARRIOR) as Control)
+	await _press_control(_by_meta(panel, HudCraftingVocab.KIT_PICKER_CANCEL_META, KIT_TILLAGE) as Control)
 	h._assert_hud("crafting/kits — Cancel closes it",
-		_by_meta(panel, HudCraftingVocab.KIT_PICKER_META, KIT_WARRIOR) == null)
+		_by_meta(panel, HudCraftingVocab.KIT_PICKER_META, KIT_TILLAGE) == null)
 
 	# The ONE disable: an item the sim has no queueable recipe for.
 	var blocked_band := _kit_band()
@@ -3747,7 +3747,7 @@ func _assert_the_kits_group_reads(panel: CraftingPanel) -> void:
 	var ids: Array = []
 	_collect_meta_values(panel, HudCraftingVocab.KIT_ROW_META, ids)
 	h._assert_hud("crafting/kits — one row per kit, in config order (%s)" % [ids],
-		ids == [KIT_STALKING, KIT_HARVESTING, KIT_WARRIOR, KIT_WAYFINDING, KIT_RANGING])
+		ids == [KIT_STALKING, KIT_HARVESTING, KIT_TILLAGE, KIT_WAYFINDING, KIT_RANGING])
 
 	# Stalking: spears 4 of 6 and a sled 1 of 6 -> the kit is equipped for 1, and spears are the gap
 	# nobody has queued.
@@ -3770,15 +3770,15 @@ func _assert_the_kits_group_reads(panel: CraftingPanel) -> void:
 		_text_of(harvesting_why) == "Baskets 1 short, 1 coming"
 			and harvesting_why.get_theme_color("font_color") == HudStyle.INK_DIM
 			and _owned_of(panel, KIT_HARVESTING) == "4 of 5 equipped")
-	# Warrior: everyone has a club -> a faint reason, and NO row is ever dimmed.
-	var warrior_why := _by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_WARRIOR) as Label
-	h._assert_hud("crafting/kits — a covered kit reads faint (%s)" % [_text_of(warrior_why)],
-		_text_of(warrior_why) == "All 4 warriors equipped"
-			and warrior_why.get_theme_color("font_color") == HudStyle.INK_FAINT)
+	# Tillage: everyone has a hoe -> a faint reason, and NO row is ever dimmed.
+	var tillage_why := _by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_TILLAGE) as Label
+	h._assert_hud("crafting/kits — a covered kit reads faint (%s)" % [_text_of(tillage_why)],
+		_text_of(tillage_why) == "All 4 tillers equipped"
+			and tillage_why.get_theme_color("font_color") == HudStyle.INK_FAINT)
 	h._assert_hud("crafting/kits — …and no kit row is dimmed, the covered or the unused one included (%s / %s)"
-			% [_effective_alpha(_label_with_text(panel, "Warrior kit")),
+			% [_effective_alpha(_label_with_text(panel, "Tillage kit")),
 				_effective_alpha(_label_with_text(panel, "Ranging kit"))],
-		is_equal_approx(_effective_alpha(_label_with_text(panel, "Warrior kit")), 1.0)
+		is_equal_approx(_effective_alpha(_label_with_text(panel, "Tillage kit")), 1.0)
 			and is_equal_approx(_effective_alpha(_label_with_text(panel, "Ranging kit")), 1.0))
 	# Wayfinding: nobody has the gear -> the pill.
 	h._assert_hud("crafting/kits — a kit nothing claims is quiet: Not used / Not in use, no `without` (%s / %s)"
@@ -4039,8 +4039,8 @@ func _kit_needs() -> Array:
 			_need_item("baskets", 1, KIT_BASKETS_HAVE, KIT_BASKETS_QUEUED, KIT_HARVESTERS, KIT_HARVESTERS - KIT_BASKETS_HAVE, [
 				_need_recipe(BASKETS_REED_RECIPE, 1.0, [["fibre", 2.0], ["hide", 0.2]]),
 				_need_recipe(BASKETS_WITHY_RECIPE, 1.0, [["wood", 1.0], ["fibre", 2.0]])])]),
-		_need(KIT_WARRIOR, "Warrior kit", ["warrior"], KIT_WARRIORS, [
-			_need_item("clubs", 1, KIT_CLUBS_HAVE, 0, KIT_WARRIORS, 0, [
+		_need(KIT_TILLAGE, "Tillage kit", ["agriculture"], KIT_TILLERS, [
+			_need_item("clubs", 1, KIT_HOES_HAVE, 0, KIT_TILLERS, 0, [
 				_need_recipe("clubs", 1.0, [["bone", 0.3], ["hide", 0.2]])])]),
 		_need(KIT_WAYFINDING, "Wayfinding kit", ["scout"], KIT_SCOUTS, [
 			_need_item("wayfinding", 1, 0, 0, 0, 0, [

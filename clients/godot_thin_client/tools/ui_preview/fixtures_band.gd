@@ -84,6 +84,11 @@ static func band_fixture() -> Dictionary:
 		"entity": 904,
 		"faction": 0,
 		"pos": [71, 18],
+		# The Warrior card's settings as a NEW band opens with them (`combat_config.json` `battle`:
+		# `opening_defence_share` 0.8; the militia call and the pursuit switch default to None / Pursue).
+		HudBattleVocab.ARMY_DEFENCE_SHARE_KEY: 0.8,
+		HudBattleVocab.MILITIA_CALL_KEY: HudBattleVocab.MILITIA_CALL_NONE,
+		HudBattleVocab.PURSUE_BROKEN_KEY: true,
 		# Good food state: a long larder runway (≥ warn) + positive net (0.94 − 0.68 = +0.26) → the
 		# Food line reads "… · +0.26 /turn" and the category breakdown is collapsed (clickable open).
 		"turns_of_food": 22.0,
@@ -566,11 +571,9 @@ const KIT_ID_BIG_GAME := "big_game"
 const KIT_ID_TRAPPING := "trapping"
 const KIT_ID_GATHERING := "gathering"
 const KIT_ID_NONE := "none"
-## The two BAND-WIDE roles have a kit axis now — they had none while nothing in the roster was gear
-## for them, and `LaborAssignment.kitId` published `""` on those rows. Each names its own default,
-## exactly as `equipment.json`'s `default_kits` does.
+## The Scout is a BAND-WIDE role with a kit axis and names its own default, exactly as
+## `equipment.json`'s `default_kits` does. The Warrior has no kit.
 const KIT_ID_WAYFINDING := "wayfinding"
-const KIT_ID_WARRIOR := "warrior"
 const KIT_ID_HURDLING := "hurdling"
 const KIT_ID_TILLAGE := "tillage"
 ## **THE RANGING KIT — the only entry on the `expedition` job** (`equipment.json`). It lists that job
@@ -585,13 +588,10 @@ const KIT_RANGING_DISPLAY_NAME := "Ranging kit"
 const KIT_DEFAULT_HUNT := KIT_ID_BIG_GAME
 const KIT_DEFAULT_FORAGE := KIT_ID_GATHERING
 const KIT_DEFAULT_SCOUT := KIT_ID_WAYFINDING
-const KIT_DEFAULT_WARRIOR := KIT_ID_WARRIOR
 const KIT_DEFAULT_EXPEDITION := KIT_ID_RANGING
 
-## The `clubs` tier the warrior kit grants — well under the spear's 20, because a raid is people
-## fighting animals at the camp with whatever is by the fire rather than a hunting party that chose
-## its ground. It is the same `attack` stat the hunt reads; what keeps a club out of a hunt is the
-## kit's `jobs` list, which is why this value can sit in the same roster without disturbing it.
+## The `clubs` attack the army wields — well under the spear's 20, because a battle is people
+## fighting animals at the camp with whatever is by the fire. It is what `warrior_attack` carries.
 const KIT_ATTACK_CLUBS := 6.0
 
 ## The world's kit roster, in `equipment.json` order — the picker's list, and the ONE roster both
@@ -651,17 +651,6 @@ static func kit_roster_fixture() -> Array:
 			"build_work_per_worker": KIT_BUILD_WORK_NEUTRAL,
 			"build_work_branch": KitRoster.BUILD_BRANCH_NONE,
 			"item_ids": [KIT_ITEM_WAYFINDING],
-		},
-		{
-			"id": KIT_ID_WARRIOR, "display_name": "Warrior kit", "jobs": ["warrior"],
-			"attack": KIT_ATTACK_CLUBS,
-			"hunt_carry_per_worker_biomass": KIT_HUNT_CARRY_BARE,
-			"forage_carry_per_worker_biomass": KIT_FORAGE_CARRY_BARE,
-			"scout_vantage_range": KIT_SCOUT_VANTAGE_BARE,
-			"expedition_sight_range": KIT_EXPEDITION_SIGHT_BARE,
-			"build_work_per_worker": KIT_BUILD_WORK_NEUTRAL,
-			"build_work_branch": KitRoster.BUILD_BRANCH_NONE,
-			"item_ids": [KIT_ITEM_CLUBS],
 		},
 		{
 			"id": KIT_ID_HURDLING, "display_name": "Hurdling kit",
@@ -744,7 +733,7 @@ static func kit_roster_fixture() -> Array:
 		},
 		{
 			"id": KIT_ID_NONE, "display_name": "No kit",
-			"jobs": ["hunt", "forage", "scout", "warrior", "builders",
+			"jobs": ["hunt", "forage", "scout", "builders",
 				"agriculture", "husbandry",
 				KitRoster.JOB_EXPEDITION],
 			"attack": KIT_ATTACK_BARE,
@@ -785,11 +774,8 @@ static func kit_roster_fixture() -> Array:
 ## PICKER's list, this is the BAND's answer sheet, and the trapping kit is a shipped kit that one chapter
 ## stages against a roster of its own. A row for a kit no roster offers is never looked up.
 ##
-## **THE WARRIOR'S ATTACK IS ITS OWN ARGUMENT, and it is not the hunter's.** One roster kit resolves
-## `attack` off `clubs` rather than `spears`, so a table that reused the hunt tier would quote the camp's
-## defenders a spear's 20 — the exact mis-pairing the per-kit rows exist to make impossible.
 static func kit_tiers_rows(attack: float, hunt_carry: float, forage_carry: float,
-		warrior_attack: float, scout_vantage: float) -> Array:
+		scout_vantage: float) -> Array:
 	return [
 		{"kit_id": KIT_ID_BIG_GAME, "attack": attack,
 			"hunt_carry_per_worker_biomass": hunt_carry,
@@ -807,10 +793,6 @@ static func kit_tiers_rows(attack: float, hunt_carry: float, forage_carry: float
 			"hunt_carry_per_worker_biomass": KIT_HUNT_CARRY_BARE,
 			"forage_carry_per_worker_biomass": KIT_FORAGE_CARRY_BARE,
 			"scout_vantage_range": scout_vantage},
-		{"kit_id": KIT_ID_WARRIOR, "attack": warrior_attack,
-			"hunt_carry_per_worker_biomass": KIT_HUNT_CARRY_BARE,
-			"forage_carry_per_worker_biomass": KIT_FORAGE_CARRY_BARE,
-			"scout_vantage_range": KIT_SCOUT_VANTAGE_BARE},
 		{"kit_id": KIT_ID_NONE, "attack": KIT_ATTACK_BARE,
 			"hunt_carry_per_worker_biomass": KIT_HUNT_CARRY_BARE,
 			"forage_carry_per_worker_biomass": KIT_FORAGE_CARRY_BARE,
@@ -833,7 +815,7 @@ static func with_equipped_kit(band: Dictionary) -> Dictionary:
 		[KIT_ITEM_SPEARS, KIT_ITEM_SLED])
 	band[DetailFormat.BAND_QUOTED_KIT_ID_KEY] = KIT_ID_BIG_GAME
 	band["kit_tiers"] = kit_tiers_rows(KIT_ATTACK_EQUIPPED, KIT_HUNT_CARRY_EQUIPPED,
-		KIT_FORAGE_CARRY_EQUIPPED, KIT_ATTACK_CLUBS, KIT_SCOUT_VANTAGE_EQUIPPED)
+		KIT_FORAGE_CARRY_EQUIPPED, KIT_SCOUT_VANTAGE_EQUIPPED)
 	band["hunter_attack"] = KIT_ATTACK_EQUIPPED
 	band["hunt_carry_per_worker_biomass"] = KIT_HUNT_CARRY_EQUIPPED
 	band["forage_carry_per_worker_biomass"] = KIT_FORAGE_CARRY_EQUIPPED
@@ -858,7 +840,7 @@ static func with_baskets_dry(band: Dictionary) -> Dictionary:
 	# The WAYFINDING gear is untouched here, so the scout's reach is unmoved too: a band that has worn
 	# its baskets out can still see as far as it ever could.
 	band["kit_tiers"] = kit_tiers_rows(KIT_ATTACK_EQUIPPED, KIT_HUNT_CARRY_EQUIPPED,
-		KIT_FORAGE_CARRY_BARE, KIT_ATTACK_CLUBS, KIT_SCOUT_VANTAGE_EQUIPPED)
+		KIT_FORAGE_CARRY_BARE, KIT_SCOUT_VANTAGE_EQUIPPED)
 	band["forage_carry_per_worker_biomass"] = KIT_FORAGE_CARRY_BARE
 	return band
 
@@ -879,7 +861,7 @@ static func with_bare_hands(band: Dictionary) -> Dictionary:
 	band["hunt_crews"] = hunt_crews_uniform(KIT_ATTACK_BARE, [])
 	band[DetailFormat.BAND_QUOTED_KIT_ID_KEY] = KIT_ID_BIG_GAME
 	band["kit_tiers"] = kit_tiers_rows(KIT_ATTACK_BARE, KIT_HUNT_CARRY_BARE, KIT_FORAGE_CARRY_BARE,
-		KIT_ATTACK_BARE, KIT_SCOUT_VANTAGE_BARE)
+		KIT_SCOUT_VANTAGE_BARE)
 	band["hunter_attack"] = KIT_ATTACK_BARE
 	band["hunt_carry_per_worker_biomass"] = KIT_HUNT_CARRY_BARE
 	band["forage_carry_per_worker_biomass"] = KIT_FORAGE_CARRY_BARE

@@ -345,12 +345,10 @@ const HERD_DEFAULT_KIT_KEY := "default_kit_id"
 const JOB_HUNT := SourceForecast.LABOR_KIND_HUNT
 const JOB_FORAGE := SourceForecast.LABOR_KIND_FORAGE
 
-## **The two BAND-WIDE roles have a kit axis now.** They had none while nothing in the roster was
-## gear for them — `LaborAssignment.kitId` published `""` on those rows — and the wayfinding and
-## warrior kits are what changed that. Spelled the same as the wire's `jobs` entries and the
-## `assign_labor` roles, like the pair above.
+## **The Scout is a BAND-WIDE role with a kit axis** (the wayfinding kit). Spelled the same as the
+## wire's `jobs` entries and the `assign_labor` roles, like the pair above. **The Warrior has none**:
+## the army fights with the best weapon in camp, so there is no warrior kit to name.
 const JOB_SCOUT := "scout"
-const JOB_WARRIOR := "warrior"
 
 ## **THE RANGING PARTY'S JOB — one crew, two ways to feed itself** (`equipment.json` → the ranging
 ## kit, `.claude/rules/core_sim/expeditions.md`). It is the job the two PROVISIONED missions launch
@@ -421,12 +419,11 @@ static func extract_kits_for_working(kits: Array, working: Dictionary) -> Array:
 const SOURCE_DEFAULT_KIT_JOBS := [JOB_HUNT, JOB_EXTRACT]
 
 ## **THE AXIS EACH BAND-WIDE ROLE IS PRICED ON** — a Scout's kit buys what a posted vantage can make
-## out, a Warrior's buys the `attack` the camp is defended at. Only the two roles with no source to
-## work appear: a hunt or forage crew is priced on a CARRY axis instead (`JOB_CARRY_AXES`), and a
-## role axis and a carry axis must not collapse into one table.
+## out. Only a role with a kit and no source to work appears: a hunt or forage crew is priced on a
+## CARRY axis instead (`JOB_CARRY_AXES`), and a role axis and a carry axis must not collapse into one
+## table.
 const ROLE_AXES := {
 	JOB_SCOUT: KIT_SCOUT_VANTAGE_KEY,
-	JOB_WARRIOR: KIT_ATTACK_KEY,
 }
 
 ## Is this a BAND-WIDE role — one standing slot, no source, priced on `ROLE_AXES`? The one test, so a
@@ -1303,8 +1300,7 @@ static func band_kit_tiers(band: Dictionary, kit_id: String) -> Dictionary:
 ## is priced on `scout_vantage_range`, which is not one of them.
 ##
 ## **THE TIER READS THE BAND'S OWN ROW, EXACTLY AS `effective_tiers` DOES** (`_row_tier`), so a
-## Warrior card reads the band's sim-resolved `attack` under the warrior kit — clubs, not spears — and
-## a Scout card reads its sim-resolved `scout_vantage_range` under the wayfinding kit, 1 tile once
+## Scout card reads its sim-resolved `scout_vantage_range` under the wayfinding kit, 1 tile once
 ## that gear is dry rather than the roster's fresh 2. **Never a client-side step-down**: the item
 ## behind an axis is per kit, and guessing it is the defect the per-band field exists to remove.
 ##
@@ -1946,9 +1942,6 @@ static func _role_effect_phrase(job: String, tier: float) -> String:
 		JOB_SCOUT:
 			return DetailFormat.KIT_ROLE_SCOUT_VANTAGE_FORMAT % String.num(
 				tier, DetailFormat.KIT_VANTAGE_DECIMALS)
-		JOB_WARRIOR:
-			return DetailFormat.KIT_ROLE_WARRIOR_ATTACK_FORMAT % String.num(
-				tier, DetailFormat.KIT_CONDITION_DECIMALS)
 	return ""
 
 ## One item's condition clause, appended only where there is something true to say: the band has to

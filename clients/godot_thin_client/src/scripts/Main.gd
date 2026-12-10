@@ -428,6 +428,12 @@ func _ready() -> void:
             hud.connect("tribe_command_requested", Callable(self, "_on_hud_tribe_command"))
         if hud.has_signal("open_borders_requested") and not hud.is_connected("open_borders_requested", Callable(self, "_on_hud_open_borders")):
             hud.connect("open_borders_requested", Callable(self, "_on_hud_open_borders"))
+        if hud.has_signal("warrior_settings_requested") and not hud.is_connected("warrior_settings_requested", Callable(self, "_on_hud_warrior_settings")):
+            hud.connect("warrior_settings_requested", Callable(self, "_on_hud_warrior_settings"))
+        if hud.has_signal("battle_order_requested") and not hud.is_connected("battle_order_requested", Callable(self, "_on_hud_battle_order")):
+            hud.connect("battle_order_requested", Callable(self, "_on_hud_battle_order"))
+        if hud.has_signal("battle_panel_closed") and not hud.is_connected("battle_panel_closed", Callable(self, "_on_hud_battle_panel_closed")):
+            hud.connect("battle_panel_closed", Callable(self, "_on_hud_battle_panel_closed"))
         if hud.has_signal("diplomacy_command_requested") and not hud.is_connected("diplomacy_command_requested", Callable(self, "_on_hud_diplomacy_command")):
             hud.connect("diplomacy_command_requested", Callable(self, "_on_hud_diplomacy_command"))
         if hud.has_signal("improvement_requested") and not hud.is_connected("improvement_requested", Callable(self, "_on_hud_improvement")):
@@ -1112,6 +1118,10 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         _hud_invoke("update_contact_lessons", [snapshot["contact_lessons"]])
     if snapshot.has("discovered_sites") and SnapshotSections.changed(snapshot, "discovered_sites"):
         _hud_invoke("update_discoveries", [snapshot["discovered_sites"]])
+    # The viewer's own camp battles: a whole-section replace, so presence is the change signal and an
+    # empty list means "no battle now".
+    if snapshot.has("battles") and SnapshotSections.changed(snapshot, "battles"):
+        _hud_invoke("update_battles", [snapshot["battles"]])
     if snapshot.has("grid"):
         _hud_invoke("set_grid_dimensions", [snapshot["grid"]])
     if snapshot.has("food_modules") and SnapshotSections.changed(snapshot, "food_modules"):
@@ -1157,13 +1167,12 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         # The KIT ROSTER + the FIVE job defaults, forwarded as ONE call: the compose sheets' pickers
         # need the list and the "what does the verb take when I name none" answer together, and a
         # roster ingested without its defaults would open every picker on nothing. Gated on `kits`
-        # alone — the defaults are scalars riding the same section and change with it. The scout and
-        # warrior entries arrived with the expanded roster; before it the band-wide roles had no kit
-        # axis and so no default to name. The EXPEDITION entry arrived with the ranging kit, which is
+        # alone — the defaults are scalars riding the same section and change with it. The scout
+        # entry arrived with the expanded roster; the Warrior has no kit and so no default. The EXPEDITION entry arrived with the ranging kit, which is
         # what a provisioned party gathers and hunts on (`KitRoster.JOB_EXPEDITION`).
         _hud_invoke("update_kit_roster", [snapshot["kits"],
             snapshot.get("default_hunt_kit_id", ""), snapshot.get("default_forage_kit_id", ""),
-            snapshot.get("default_scout_kit_id", ""), snapshot.get("default_warrior_kit_id", ""),
+            snapshot.get("default_scout_kit_id", ""),
             snapshot.get("default_expedition_kit_id", ""),
             snapshot.get("default_extract_kit_id", "")])
     # The CRAFTING CATALOGUES, forwarded as ONE call for the reason the kit roster is: they are one
@@ -2676,6 +2685,55 @@ static func format_band_order(payload: Dictionary) -> Dictionary:
             return {"line": "%s %s%s" % [head, action, address], "message": message}
     return {}
 
+## **`warrior_settings <faction> <band> [defence=<0..1>] [militia=none|half|all] [pursue=on|off]`** --
+## the Warrior card's settings for the next battle at the band's camp (`docs/plan_battles.md`). Only
+## the keys the payload NAMES are sent, so one control sends one setting and leaves the others as the
+## sim holds them. Declines on no band, on no setting, and on a militia word the grammar does not know.
+static func format_warrior_settings(payload: Dictionary) -> Dictionary:
+    var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
+    if band_id == HudConst.NO_BAND_ID:
+        return {}
+    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
+    var line := "warrior_settings %d %d" % [faction, band_id]
+    var named := 0
+    if payload.has("defence"):
+        var share := clampf(float(payload["defence"]), 0.0, 1.0)
+        line += " " + HudBattleVocab.SETTING_DEFENCE_FORMAT % String.num(
+            share, HudBattleVocab.DEFENCE_SHARE_DECIMALS)
+        named += 1
+    if payload.has("militia"):
+        var call := String(payload["militia"]).strip_edges().to_lower()
+        if not HudBattleVocab.MILITIA_CALLS.has(call):
+            return {}
+        line += " " + HudBattleVocab.SETTING_MILITIA_FORMAT % call
+        named += 1
+    if payload.has("pursue"):
+        line += " " + HudBattleVocab.SETTING_PURSUE_FORMAT % (
+            HudBattleVocab.TOKEN_ON if bool(payload["pursue"]) else HudBattleVocab.TOKEN_OFF)
+        named += 1
+    if named == 0:
+        return {}
+    return {"line": line, "message": HudBattleVocab.WARRIOR_SETTINGS_MESSAGE}
+
+## **`battle_order <faction> <band> army|militia hold|regroup|retreat [pursue=on|off]`** -- one group's
+## order for the next round of the battle at the band's camp. The pack is never orderable and the
+## militia cannot retreat, so those decline here rather than reaching a server that refuses them.
+static func format_battle_order(payload: Dictionary) -> Dictionary:
+    var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
+    var group := String(payload.get("group", "")).strip_edges().to_lower()
+    var order := String(payload.get("order", "")).strip_edges().to_lower()
+    if band_id == HudConst.NO_BAND_ID or not HudBattleVocab.GROUPS_ORDERABLE.has(group) \
+            or not HudBattleVocab.ORDERS.has(order):
+        return {}
+    if group == HudBattleVocab.GROUP_MILITIA and order == HudBattleVocab.ORDER_RETREAT:
+        return {}
+    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
+    var line := "battle_order %d %d %s %s" % [faction, band_id, group, order]
+    if payload.has("pursue"):
+        line += " " + HudBattleVocab.SETTING_PURSUE_FORMAT % (
+            HudBattleVocab.TOKEN_ON if bool(payload["pursue"]) else HudBattleVocab.TOKEN_OFF)
+    return {"line": line, "message": HudBattleVocab.BATTLE_ORDER_MESSAGE_FORMAT % [group.capitalize(), order]}
+
 ## **`set_open_borders <faction> open|closed`** — the player people's Open Borders policy (issue #512,
 ## `docs/plan_band_fission.md` §Defection): whether another people's leavers and defecting parties may
 ## join its bands. A faction-wide setting, so it names no band. The state is REQUIRED in the payload —
@@ -3026,6 +3084,21 @@ func _on_hud_band_order(payload: Dictionary) -> void:
 ## off `faction_policies`, which the server's recapture after this command carries back.
 func _on_hud_open_borders(payload: Dictionary) -> void:
     _send_formatted_command(format_open_borders(payload))
+
+## Send one Warrior-card setting. No optimistic write: the settings ride the cohort the server
+## recaptures after the command.
+func _on_hud_warrior_settings(payload: Dictionary) -> void:
+    _send_formatted_command(format_warrior_settings(payload))
+
+## Send one group's order in the battle at the camp. No optimistic write: the group's `order` rides the
+## next `battles` section the server sends.
+func _on_hud_battle_order(payload: Dictionary) -> void:
+    _send_formatted_command(format_battle_order(payload))
+
+## The battle panel closed: the event dock gives the player's own settings back.
+func _on_hud_battle_panel_closed() -> void:
+    if event_dock != null and event_dock.has_method("end_battle_focus"):
+        event_dock.call("end_battle_focus")
 
 ## Send one of the diplomacy commands (answer a dealing, propose a trade, the gift toggle). No
 ## optimistic write: the pending item leaves the next `dealings` section the server sends.

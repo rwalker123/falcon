@@ -10,6 +10,7 @@ use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 use std::collections::BTreeSet;
 
+use crate::dict::battles::battles_to_array;
 use crate::dict::campaign::{
     campaign_label_to_dict, campaign_profiles_to_array, command_events_to_array,
     faction_names_to_array, faction_policies_to_array, opening_loadout_to_dict,
@@ -1652,6 +1653,11 @@ pub(crate) fn snapshot_to_dict(
     // The viewer's people's trade history, oldest first: a whole-section replace like `dealings`.
     if let Some(records) = snapshot.tradeHistory().and_then(|s| s.records()) {
         let _ = dict.insert("trade_history", &trade_history_to_array(records));
+    }
+
+    // The viewer's own camp battles: a whole-section replace, the same shape the delta carries.
+    if let Some(battles) = snapshot.battles().and_then(|s| s.battles()) {
+        let _ = dict.insert("battles", &battles_to_array(battles));
     }
 
     // ...and the improvements on TILE-kind branches, the same section and the same whole-section

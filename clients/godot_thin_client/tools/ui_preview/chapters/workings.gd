@@ -1170,7 +1170,7 @@ func run(harness) -> void:
 	# about the fallback. The prologue roster is restored on the way out.
 	h._hud.update_kit_roster(_deposit_kit_roster(),
 		BandFx.KIT_DEFAULT_HUNT, BandFx.KIT_DEFAULT_FORAGE,
-		BandFx.KIT_DEFAULT_SCOUT, BandFx.KIT_DEFAULT_WARRIOR,
+		BandFx.KIT_DEFAULT_SCOUT,
 		BandFx.KIT_DEFAULT_EXPEDITION, BandFx.KIT_ID_NONE)
 	h._hud._compose.set_deposit_kit_id(KitRoster.NO_KIT_ID)
 	h._hud.forecast_query().reset()
@@ -1259,7 +1259,7 @@ func run(harness) -> void:
 	h._hud.close_compose_sheet()
 	h._hud.update_kit_roster(BandFx.kit_roster_fixture(),
 		BandFx.KIT_DEFAULT_HUNT, BandFx.KIT_DEFAULT_FORAGE,
-		BandFx.KIT_DEFAULT_SCOUT, BandFx.KIT_DEFAULT_WARRIOR,
+		BandFx.KIT_DEFAULT_SCOUT,
 		BandFx.KIT_DEFAULT_EXPEDITION)
 	h._hud.forecast_query().reset()
 	h._hud._compose.set_deposit_kit_id(KitRoster.NO_KIT_ID)
@@ -1501,10 +1501,10 @@ func _deposit_kit_states() -> void:
 	var prev_kits: Array = labor.kits()
 	var prev_defaults := [
 		labor.default_kit_id(KitRoster.JOB_HUNT), labor.default_kit_id(KitRoster.JOB_FORAGE),
-		labor.default_kit_id(KitRoster.JOB_SCOUT), labor.default_kit_id(KitRoster.JOB_WARRIOR),
+		labor.default_kit_id(KitRoster.JOB_SCOUT),
 		labor.default_kit_id(KitRoster.JOB_EXPEDITION)]
 	h._hud.update_kit_roster(_deposit_kit_roster(), BandFx.KIT_DEFAULT_HUNT,
-		BandFx.KIT_DEFAULT_FORAGE, BandFx.KIT_DEFAULT_SCOUT, BandFx.KIT_DEFAULT_WARRIOR,
+		BandFx.KIT_DEFAULT_FORAGE, BandFx.KIT_DEFAULT_SCOUT,
 		BandFx.KIT_DEFAULT_EXPEDITION)
 	h._hud.update_band_alerts([_band_at_the_working()])
 	h._show_tile(_workings_tile([_wood_working(WOOD_OVER_CUT), _stone_working(STONE_TAKE)]))
@@ -1605,7 +1605,7 @@ func _deposit_kit_states() -> void:
 	h._hud._compose.set_deposit_kit_id(KitRoster.NO_KIT_ID)
 	await _crew_curve_states()
 	h._hud.update_kit_roster(prev_kits, prev_defaults[0], prev_defaults[1], prev_defaults[2],
-		prev_defaults[3], prev_defaults[4])
+		prev_defaults[3])
 	h._show_tile(_workings_tile([]))
 	await h._settle()
 
@@ -1696,10 +1696,10 @@ func _crew_curve_states() -> void:
 	var prev_kits: Array = labor.kits()
 	var prev_defaults := [
 		labor.default_kit_id(KitRoster.JOB_HUNT), labor.default_kit_id(KitRoster.JOB_FORAGE),
-		labor.default_kit_id(KitRoster.JOB_SCOUT), labor.default_kit_id(KitRoster.JOB_WARRIOR),
+		labor.default_kit_id(KitRoster.JOB_SCOUT),
 		labor.default_kit_id(KitRoster.JOB_EXPEDITION)]
 	h._hud.update_kit_roster(_deposit_kit_roster(), BandFx.KIT_DEFAULT_HUNT,
-		BandFx.KIT_DEFAULT_FORAGE, BandFx.KIT_DEFAULT_SCOUT, BandFx.KIT_DEFAULT_WARRIOR,
+		BandFx.KIT_DEFAULT_FORAGE, BandFx.KIT_DEFAULT_SCOUT,
 		BandFx.KIT_DEFAULT_EXPEDITION)
 	h._hud.update_band_alerts([_curve_band(CURVE_BAND_SLEDS, CURVE_BAND_AXES)])
 	var wood := _curve_wood(true)
@@ -1838,7 +1838,7 @@ func _crew_curve_states() -> void:
 			== HudDepositVocab.DEPOSIT_TAKE_UNKNOWN_DEPOSIT)
 	h._hud._compose.set_deposit_kit_id(KitRoster.NO_KIT_ID)
 	h._hud.update_kit_roster(prev_kits, prev_defaults[0], prev_defaults[1], prev_defaults[2],
-		prev_defaults[3], prev_defaults[4])
+		prev_defaults[3])
 	await h._settle()
 
 ## The three gear-bearing figures at `crew`, each asserted against the authored row for that crew and

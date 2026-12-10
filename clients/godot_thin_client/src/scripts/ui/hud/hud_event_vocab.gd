@@ -38,14 +38,33 @@ const RUNG_ORDER: Array[String] = [RUNG_ALERT, RUNG_NOTABLE, RUNG_ROUTINE]
 ## since an unknown kind that defaulted to Alert would interrupt for anything the sim ever adds.
 const DEFAULT_RUNG := RUNG_ROUTINE
 
-# ---- the two channels ------------------------------------------------------
+# ---- the three channels ----------------------------------------------------
 const CHANNEL_WORLD := "world"
 const CHANNEL_SYSTEM := "system"
-const CHANNEL_ORDER: Array[String] = [CHANNEL_WORLD, CHANNEL_SYSTEM]
+## A battle at the player's camp: its start, each round, a side breaking, its end, and the militia
+## failing to muster. Its own channel so a battle's round log can be read alone
+## (`BATTLE_FOCUS_CHANNELS`) without the world's births and discoveries between the rows.
+const CHANNEL_BATTLES := "battles"
+const CHANNEL_ORDER: Array[String] = [CHANNEL_WORLD, CHANNEL_SYSTEM, CHANNEL_BATTLES]
 const CHANNEL_LABELS := {
 	CHANNEL_WORLD: "World",
 	CHANNEL_SYSTEM: "System",
+	CHANNEL_BATTLES: "Battles",
 }
+
+## The five kinds a battle writes (`.claude/rules/core_sim/battles.md`), which replaced
+## `predator_raid`. Spelled once here so the rung, channel and style tables agree on the set.
+const KIND_BATTLE_STARTED := "battle_started"
+const KIND_BATTLE_ROUND := "battle_round"
+const KIND_BATTLE_GROUP_BROKE := "battle_group_broke"
+const KIND_BATTLE_ENDED := "battle_ended"
+const KIND_MILITIA_SHORT := "militia_short"
+
+## While a battle is open the dock expands onto this channel set ALONE, at the loosest detail floor,
+## so every round reads whatever the player's own settings are. The player's settings are held aside
+## and restored when the battle closes (`EventDockPanel.begin_battle_focus` / `end_battle_focus`).
+const BATTLE_FOCUS_CHANNELS: Array[String] = [CHANNEL_BATTLES]
+const BATTLE_FOCUS_DETAIL_LEVEL := "routine"
 const DEFAULT_CHANNEL := CHANNEL_WORLD
 
 ## The client's OWN kind — socket state, a rejected command, a rollback, and the HUD's own refusals
@@ -159,7 +178,12 @@ const IGNORED_KINDS := {
 ##     not, however consequential the bracket it moves them into.
 const RUNG_BY_KIND := {
 	# Alert — violence, an investment lost, and the client's own faults.
-	"predator_raid": RUNG_ALERT,
+	KIND_BATTLE_STARTED: RUNG_ALERT,
+	KIND_BATTLE_GROUP_BROKE: RUNG_ALERT,
+	KIND_BATTLE_ENDED: RUNG_ALERT,
+	# A round and a short muster are the battle's running account, not a new danger.
+	KIND_BATTLE_ROUND: RUNG_NOTABLE,
+	KIND_MILITIA_SHORT: RUNG_NOTABLE,
 	"hunt_danger": RUNG_ALERT,
 	KIND_SYSTEM: RUNG_ALERT,
 	# **A FOUNDING IS AN ALERT, AND `expedition_arrived` SITTING AT NOTABLE TWO LINES DOWN IS WHY THIS
@@ -306,6 +330,11 @@ const RUNG_BY_KIND := {
 const CHANNEL_BY_KIND := {
 	KIND_SYSTEM: CHANNEL_SYSTEM,
 	KIND_COMMAND_ECHO: CHANNEL_SYSTEM,
+	KIND_BATTLE_STARTED: CHANNEL_BATTLES,
+	KIND_BATTLE_ROUND: CHANNEL_BATTLES,
+	KIND_BATTLE_GROUP_BROKE: CHANNEL_BATTLES,
+	KIND_BATTLE_ENDED: CHANNEL_BATTLES,
+	KIND_MILITIA_SHORT: CHANNEL_BATTLES,
 	# **A KIT WEARING OUT AND A GOOD RUNNING OUT ARE WORLD EVENTS**, on the channel that carries the
 	# births and the raids — they happen to a BAND, in the world, on the sim's own turn, exactly as a
 	# rung going feral does. They are stated rather than left to `DEFAULT_CHANNEL` for the reason the
@@ -522,7 +551,11 @@ static func apply_palette() -> void:
 		RUNG_ROUTINE: {"glyph": "◦", "color": HudStyle.INK_FAINT},
 	}
 	KIND_STYLE = {
-		"predator_raid": {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_BATTLE_STARTED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_BATTLE_ROUND: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_BATTLE_GROUP_BROKE: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_BATTLE_ENDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_MILITIA_SHORT: {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
 		"hunt_danger": {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
 	}
 	DETAIL_STATUS_STYLE = {

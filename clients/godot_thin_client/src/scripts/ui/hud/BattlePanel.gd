@@ -1,0 +1,273 @@
+extends BattleCard
+class_name BattlePanel
+
+## **THE BATTLE PANEL** (`docs/plan_battles.md`, "The battle panel lists the formation, not the TOE"):
+## the brawl at one camp. A header names the attacker, one row per group holding a position, and ONE
+## summary line. It renders the sim's `BattleState` and derives nothing but the two loss totals.
+##
+## **A ROW IS GRAPHICS, NOT WORDS.** Who (Army / Militia / the pack), where (Front), a strength bar
+## split standing / wounded / dead with a tick where the group breaks, a broken mark and a pursue
+## mark (both icons with hover tooltips), and the group's one order for the next turn. Counts live in
+## the bar's tooltip; stances and weapons live behind the side's TOE link, never as rows here.
+##
+## **A SETTLED BATTLE HIDES ITS ORDERS** and shows its outcome in the header instead; the controller
+## holds the last state because the server sends the result for one frame only.
+
+signal order_requested(group: String, order: String)
+signal pursue_requested(group: String, on: bool)
+
+const PAYLOAD_BATTLE := "battle"
+
+var _payload: Dictionary = {}
+
+func _ready() -> void:
+	configure("BattlePanel", HudBattleVocab.BATTLE_TITLE, HudBattleVocab.BATTLE_WIDTH,
+		HudBattleVocab.BATTLE_PLACEMENT_X)
+
+func render(payload: Dictionary) -> void:
+	_payload = payload
+	var battle: Dictionary = payload.get(PAYLOAD_BATTLE, {})
+	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
+	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
+	var body := fresh_body()
+	body.add_child(_build_header(battle, groups, outcome))
+	var rows := VBoxContainer.new()
+	rows.name = "BattleRows"
+	rows.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ROW_SEPARATION)
+	for group_variant in groups:
+		rows.add_child(_build_row(group_variant as Dictionary, outcome == HudBattleVocab.OUTCOME_ONGOING))
+	body.add_child(rows)
+	body.add_child(_build_summary(battle, groups))
+	present()
+
+# ---- header -----------------------------------------------------------------
+
+func _build_header(battle: Dictionary, groups: Array, outcome: String) -> Control:
+	var box := VBoxContainer.new()
+	box.name = "BattleHeader"
+	var attacker := String(battle.get(HudBattleVocab.BATTLE_ATTACKER_KEY, "")).capitalize()
+	var count := 0.0
+	var strength := 0.0
+	for group_variant in groups:
+		var group: Dictionary = group_variant
+		if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) != HudBattleVocab.GROUP_PACK:
+			continue
+		count += float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0))
+		for block in group.get("contingents", []):
+			strength += float((block as Dictionary).get("standing", 0.0)) \
+				* float((block as Dictionary).get("attack", 0.0))
+	var line := Label.new()
+	line.name = "AttackerLine"
+	line.text = HudBattleVocab.BATTLE_HEADER_FORMAT % [attacker, roundi(count),
+		String.num(strength, HudBattleVocab.BATTLE_STRENGTH_DECIMALS)]
+	line.add_theme_font_size_override("font_size", HudBattleVocab.CARD_ROW_FONT_SIZE)
+	line.add_theme_color_override("font_color", HudStyle.INK)
+	box.add_child(line)
+	if outcome != HudBattleVocab.OUTCOME_ONGOING:
+		var result := Label.new()
+		result.name = "OutcomeLine"
+		result.text = String(HudBattleVocab.BATTLE_OUTCOME_LINES.get(outcome, outcome))
+		result.add_theme_font_size_override("font_size", HudBattleVocab.CARD_ROW_FONT_SIZE)
+		result.add_theme_color_override("font_color", _outcome_ink(outcome))
+		box.add_child(result)
+	return box
+
+func _outcome_ink(outcome: String) -> Color:
+	match outcome:
+		HudBattleVocab.OUTCOME_CAMP_HELD:
+			return HudStyle.HEALTHY
+		HudBattleVocab.OUTCOME_CAMP_TAKEN:
+			return HudStyle.DANGER
+	return HudStyle.WARN
+
+# ---- one group's row ----------------------------------------------------------
+
+func _build_row(group: Dictionary, live: bool) -> Control:
+	var kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
+	var ours := kind != HudBattleVocab.GROUP_PACK
+	var broken := bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false))
+	var standing := float(group.get(HudBattleVocab.GROUP_STANDING_KEY, 0.0))
+	var down := standing <= 0.0
+	var row := HBoxContainer.new()
+	row.name = "Row_" + kind
+	row.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ROW_SEPARATION)
+
+	var who := Label.new()
+	who.text = String(HudBattleVocab.GROUP_LABELS.get(kind, kind.capitalize()))
+	who.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_ROW_LABEL_WIDTH, 0.0)
+	who.add_theme_font_size_override("font_size", HudBattleVocab.CARD_ROW_FONT_SIZE)
+	who.add_theme_color_override("font_color", HudStyle.INK)
+	row.add_child(who)
+
+	var where := Label.new()
+	where.text = HudBattleVocab.BATTLE_WHERE_FRONT
+	where.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_WHERE_WIDTH, 0.0)
+	where.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
+	where.add_theme_color_override("font_color", HudStyle.INK_FAINT)
+	HudWidgets.set_label_tooltip(where, HudBattleVocab.BATTLE_WHERE_TOOLTIP)
+	row.add_child(where)
+
+	row.add_child(_build_bar(group, kind))
+
+	var broken_tip := ""
+	if down or broken:
+		broken_tip = HudBattleVocab.BATTLE_BROKEN_TOOLTIP_DOWN if down \
+			else (HudBattleVocab.BATTLE_BROKEN_TOOLTIP_OURS if ours else HudBattleVocab.BATTLE_BROKEN_TOOLTIP_THEIRS)
+	row.add_child(_mark_slot(HudBattleVocab.BATTLE_MARK_BROKEN, HudBattleVocab.BATTLE_MARK_BROKEN_GLYPH,
+		broken_tip, HudStyle.DANGER if ours else HudStyle.HEALTHY, broken_tip != ""))
+	row.add_child(_build_pursue_slot(group, kind, live and not broken and not down))
+
+	if live and HudBattleVocab.ORDERS_BY_GROUP.has(kind):
+		row.add_child(_build_orders(kind, String(group.get(HudBattleVocab.GROUP_ORDER_KEY,
+			HudBattleVocab.ORDER_HOLD)), not (broken or down)))
+	return row
+
+func _build_bar(group: Dictionary, kind: String) -> Control:
+	var start := maxf(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)), 1.0)
+	var standing := float(group.get(HudBattleVocab.GROUP_STANDING_KEY, 0.0))
+	var wounded := float(group.get(HudBattleVocab.GROUP_WOUNDED_KEY, 0.0))
+	var killed := float(group.get(HudBattleVocab.GROUP_KILLED_KEY, 0.0))
+	var bar := BattleBar.new()
+	bar.name = "Bar_" + kind
+	bar.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_BAR_MIN_WIDTH, HudBattleVocab.BATTLE_BAR_HEIGHT)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var fighting_ink := _fighting_ink(kind)
+	bar.standing_share = standing / start
+	bar.wounded_share = wounded / start
+	bar.dead_share = killed / start
+	bar.standing_ink = fighting_ink
+	bar.wounded_ink = HudStyle.WARN
+	bar.dead_ink = HudStyle.DANGER if kind != HudBattleVocab.GROUP_PACK \
+		else fighting_ink.darkened(HudBattleVocab.BATTLE_DEAD_DARKEN)
+	bar.tick_share = -1.0
+	var tip := HudBattleVocab.BATTLE_BAR_TOOLTIP_FORMAT % [
+		String(HudBattleVocab.GROUP_LABELS.get(kind, kind)), roundi(standing), roundi(start),
+		roundi(wounded), roundi(killed)]
+	if group.has(HudBattleVocab.GROUP_BREAK_POINT_KEY):
+		var share := clampf(float(group[HudBattleVocab.GROUP_BREAK_POINT_KEY]), 0.0, 1.0)
+		bar.tick_share = 1.0 - share
+		tip += HudBattleVocab.BATTLE_BAR_TOOLTIP_BREAK_FORMAT % ceili(share * start)
+	bar.tooltip_text = tip
+	return bar
+
+func _fighting_ink(kind: String) -> Color:
+	match kind:
+		HudBattleVocab.GROUP_MILITIA:
+			return HudStyle.VOICE_INK
+		HudBattleVocab.GROUP_PACK:
+			return HudStyle.DANGER
+	return HudStyle.INK
+
+## A fixed-width slot holding one icon mark (or nothing), so every row's marks line up whether or not
+## the mark shows. `HudSprites` supplies the art; the glyph is the fallback when the PNG is missing.
+func _mark_slot(mark_id: String, glyph: String, tip: String, ink: Color, shown: bool) -> Control:
+	var slot := Control.new()
+	slot.name = "Mark_" + mark_id
+	slot.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_MARK_BOX, HudBattleVocab.BATTLE_MARK_BOX)
+	if not shown:
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return slot
+	var icon := HudWidgets.build_marker_icon(HudSprites.for_mark(mark_id), glyph,
+		HudBattleVocab.BATTLE_MARK_BOX, HudBattleVocab.BATTLE_MARK_FONT_SIZE, ink)
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	slot.add_child(icon)
+	slot.tooltip_text = tip
+	slot.mouse_filter = Control.MOUSE_FILTER_PASS
+	return slot
+
+func _build_pursue_slot(group: Dictionary, kind: String, can_set: bool) -> Control:
+	var on := bool(group.get(HudBattleVocab.GROUP_PURSUE_KEY, false))
+	if kind == HudBattleVocab.GROUP_PACK:
+		var fixed := _mark_slot(HudBattleVocab.BATTLE_MARK_PURSUE, HudBattleVocab.BATTLE_MARK_PURSUE_GLYPH,
+			HudBattleVocab.BATTLE_PURSUE_TOOLTIP_FIXED, HudStyle.INK_DIM, on)
+		return fixed
+	if kind == HudBattleVocab.GROUP_MILITIA:
+		var held := _mark_slot(HudBattleVocab.BATTLE_MARK_PURSUE, HudBattleVocab.BATTLE_MARK_PURSUE_GLYPH,
+			HudBattleVocab.BATTLE_PURSUE_TOOLTIP_MILITIA, HudStyle.INK_FAINT, true)
+		held.modulate.a = HudBattleVocab.BATTLE_MARK_OFF_ALPHA
+		return held
+	var button := Button.new()
+	button.name = "Pursue_" + kind
+	button.flat = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_MARK_BOX, HudBattleVocab.BATTLE_MARK_BOX)
+	button.tooltip_text = HudBattleVocab.BATTLE_PURSUE_TOOLTIP_ON if on else HudBattleVocab.BATTLE_PURSUE_TOOLTIP_OFF
+	var texture := HudSprites.for_mark(HudBattleVocab.BATTLE_MARK_PURSUE)
+	if texture != null:
+		button.icon = texture
+		button.expand_icon = true
+	else:
+		button.text = HudBattleVocab.BATTLE_MARK_PURSUE_GLYPH
+		button.add_theme_font_size_override("font_size", HudBattleVocab.BATTLE_MARK_FONT_SIZE)
+	if not on:
+		button.modulate.a = HudBattleVocab.BATTLE_MARK_OFF_ALPHA
+	button.disabled = not can_set
+	button.pressed.connect(func() -> void: pursue_requested.emit(kind, not on))
+	return button
+
+func _build_orders(kind: String, current: String, enabled: bool) -> Control:
+	var box := HBoxContainer.new()
+	box.name = "Orders_" + kind
+	box.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ORDER_SEPARATION)
+	for order in HudBattleVocab.ORDERS_BY_GROUP[kind]:
+		var button := Button.new()
+		button.name = "Order_%s_%s" % [kind, order]
+		button.text = String(HudBattleVocab.ORDER_LABELS[order])
+		button.tooltip_text = String(HudBattleVocab.ORDER_TOOLTIPS[order])
+		button.focus_mode = Control.FOCUS_NONE
+		button.disabled = not enabled
+		HudStyle.apply_button(button, "primary" if order == current else "ghost")
+		HudWidgets.trim_button_padding(button, HudWorkVocab.WORK_STEPPER_PADDING_V)
+		var chosen: String = order
+		button.pressed.connect(func() -> void: order_requested.emit(kind, chosen))
+		box.add_child(button)
+	return box
+
+# ---- summary ----------------------------------------------------------------
+
+## ONE line: rounds fought and the killed on each side. Whole bodies, summed off the groups the sim sent.
+func _build_summary(battle: Dictionary, groups: Array) -> Control:
+	var ours := 0.0
+	var theirs := 0.0
+	for group_variant in groups:
+		var group: Dictionary = group_variant
+		var killed := float(group.get(HudBattleVocab.GROUP_KILLED_KEY, 0.0))
+		if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) == HudBattleVocab.GROUP_PACK:
+			theirs += killed
+		else:
+			ours += killed
+	var rounds := int(battle.get(HudBattleVocab.BATTLE_ROUNDS_KEY, 0))
+	var label := Label.new()
+	label.name = "SummaryLine"
+	label.text = (HudBattleVocab.BATTLE_SUMMARY_ONE_ROUND % [roundi(ours), roundi(theirs)]) if rounds == 1 \
+		else (HudBattleVocab.BATTLE_SUMMARY_FORMAT % [rounds, roundi(ours), roundi(theirs)])
+	label.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
+	label.add_theme_color_override("font_color", HudStyle.INK_DIM)
+	return label
+
+## The strength bar: standing, then wounded, then dead, each a share of the group's STARTING count,
+## with an optional white tick where the group breaks.
+class BattleBar extends Control:
+	var standing_share := 0.0
+	var wounded_share := 0.0
+	var dead_share := 0.0
+	var standing_ink := Color.WHITE
+	var wounded_ink := Color.WHITE
+	var dead_ink := Color.WHITE
+	var tick_share := -1.0
+
+	func _draw() -> void:
+		var width := size.x
+		var height := size.y
+		draw_rect(Rect2(0.0, 0.0, width, height), HudStyle.LINE_SOFT)
+		var x := 0.0
+		for segment in [[standing_share, standing_ink], [wounded_share, wounded_ink]]:
+			var w := clampf(float(segment[0]), 0.0, 1.0) * width
+			draw_rect(Rect2(x, 0.0, w, height), segment[1] as Color)
+			x += w
+		var dead_w := clampf(dead_share, 0.0, 1.0) * width
+		draw_rect(Rect2(width - dead_w, 0.0, dead_w, height), dead_ink)
+		if tick_share >= 0.0:
+			draw_rect(Rect2(tick_share * width - HudBattleVocab.BATTLE_TICK_WIDTH * 0.5, 0.0,
+				HudBattleVocab.BATTLE_TICK_WIDTH, height), HudStyle.INK)
