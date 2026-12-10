@@ -371,8 +371,10 @@ What the battle screen settled:
 
 - **The battle panel lists the formation, not the TOE.** One line per group holding a position —
   who (Army, Militia), where (Front), a strength bar (standing, wounded, dead) with a tick where it
-  breaks, a broken mark (✕), a pursue mark (»), and its one order for the next turn — marks, not words, each with a hover tooltip. In the brawl that is two lines: the
-  army and the militia, both on the front. Stances and weapons are behind the side's **TOE** link —
+  breaks, a broken mark (✕), a pursue mark (»), and its one order for the next turn — marks, not
+  words, each with a hover tooltip; their art prompts are `pursue` and `broken` in
+  `clients/godot_thin_client/assets/icons/icon_prompts.txt` → "BATTLE MARKS". In the brawl that is
+  two lines: the army and the militia, both on the front. Stances and weapons are behind the side's **TOE** link —
   the same TOE panel the Warrior card opens, with its Army and Militia tabs —
   so a new weapon adds a TOE row, never a panel row; more lines come only with more positions. The
   counts are the bar's hover tooltip, which also says what the bar is: the group as it started, its

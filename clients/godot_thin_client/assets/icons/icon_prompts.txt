@@ -2061,3 +2061,46 @@ station: Flat vector game icon of a simple heavy anchor seen straight on from th
 
 # urn.png — the belief place, where a band's dead lie.
 urn: Flat vector game icon of a squat ancient clay funerary urn seen straight on from the front in a symmetrical upright pose, a round swelling belly narrowing to a short neck with a flared rim, two small loop handles on the shoulders, a fitted domed lid with a small round knob, one plain broad band painted around the belly, no other decoration, no pattern, no flowers, no smoke, no flames, no bones, no skull, no cross, no text, no pedestal, drawn as a bold simplified silhouette with a thick dark charcoal outline around the entire urn, flat limited color palette in warm terracotta clay with a dark umber-brown painted band and a pale sandy-cream lid, no purple, no pink, simple two-tone shading that stays clearly lighter than the outline, crisp clean edges, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the urn on every side, no ground, no shadow, minimal graphic style that stays clearly readable when scaled down to 24 pixels, strategy game map marker icon
+
+
+# ============================================================================
+# BATTLE MARKS  ->  assets/icons/hud/   (ui/HudSprites.gd)
+# ============================================================================
+#
+# The two marks on a group's row in the battle panel (issue #850, `docs/plan_battles.md` → "The
+# battle panel lists the formation, not the TOE"). Each replaces a WORD the row could not afford:
+# the row is one line per group — who, where, a strength bar, these two marks, its order — and the
+# words `Pursue` and `Broken` pushed it wider than the panel. The prototype draws them as the text
+# glyphs `»` and `✕` (`docs/prototypes/battles/Battle.dc.html`); those stay the fallback.
+#
+# STATUS: PROMPTS ONLY. Not generated, not keyed, and NOT in `ui/HudSprites.gd`'s table — the
+# battles arc has no client code yet, and that table's `warn: true` rests on every listed mark
+# having a call site. Add each id to the table in the same change that draws it.
+#
+# THEY TAKE THE `hud/` SUB-STYLE stated at the top of the HUD / ACTIVITY MARKS section — no
+# outline, front-on, flat fill on the near-black panel, magenta ground, judged at 13px by INK
+# COVERAGE. Same pipeline: key at `--size 256`, mipmaps on.
+#
+# ⛔ BOTH ARE DRAWN IN ONE PALE NEUTRAL TONE, AND THAT IS DELIBERATE — the game TINTS them. The
+# same broken mark means bad news on your rows (`HudStyle.DANGER`) and good news on the attacker's
+# (`HudStyle.HEALTHY`), and the pursue mark's ON/OFF state is the button's colour. A mark drawn in
+# its own hue would fight the modulate; a near-white one takes it cleanly (`workers.png` is tinted
+# INK / INK_DIM the same way). So these take the pale-subject ramp (`--lo 85 --hi 240`) and none of
+# the hue-lane reasoning of the #249 batch applies.
+#
+# ⛔ `broken` ALSO COVERS A GROUP WITH NO ONE LEFT. The prototype briefly drew a `†` for that, and a
+# dagger-cross reads as a modern grave — the reason `urn`'s note above bans one. The bar already
+# shows nobody standing; the tooltip says which case it is.
+
+
+# pursue.png — the row's Pursue toggle: if the attackers break, this group follows them.
+# MUST NOT READ AS `move` — that is ONE CURVED arrow with a shaft. This is two STRAIGHT chevrons
+# with no shaft, the `»` the prototype uses, which is what says "after them" rather than "go there".
+# The two chevrons are drawn NESTED and touching so the ink is one mass (`scout` v1's lesson).
+pursue: Flat vector interface mark of two bold solid chevrons pointing to the right, one nested directly behind the other and touching it so they form a single joined double-chevron shape, each chevron a thick blunt-tipped V turned on its side with arms no thinner than one sixth of the icon width, no arrow shaft, no curve, no line, no feet, no footprints, no figure, no weapon, no motion lines, no speed streaks, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in one flat very pale warm white so the game can tint it, no second color, no shading, no gradient, against a very dark near-black interface panel, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no circle, no frame, no border, the flat magenta touching the chevrons on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# broken.png — the group has broken: too many lost, it has turned and run (or none are left).
+# A SNAPPED SPEAR laid as an X, so it reads as the `✕` it replaces at 13px and as "broken" when
+# it has the pixels. The two halves CROSS, which keeps the ink one mass; the jagged ends are the
+# only detail and must stay large or they blur into a plain cross.
+broken: Flat vector interface mark of a thick wooden spear shaft snapped in two, the two broken halves crossed over each other at their middles to form a bold X shape, each half a straight thick bar no thinner than one sixth of the icon width with one plain end and one large jagged splintered break, a simple leaf-shaped spearhead on the end of one half only, no hand, no arm, no figure, no blood, no skull, no shield, no second weapon, no motion lines, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in one flat very pale warm white so the game can tint it, no second color, no shading, no gradient, against a very dark near-black interface panel, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no circle, no frame, no border, the flat magenta touching the spear on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
