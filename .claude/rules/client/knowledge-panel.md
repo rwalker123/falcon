@@ -917,7 +917,10 @@ numbers from the wire (`books_kept` / `books_room` / `books_miscount_share`, per
 this turn: no granaries, and no routes carried goods.`; kept <= room -> `Your books hold 7 granaries and
 routes; your people can keep track of 9, so nothing goes missing.`; kept > room -> `... so 6% of the food
 going through them goes missing.` With no sedentarization row or no `books_kept` key the override is `""`
-and the generic `DETAIL_WHERE_UNLOCKLESS` shows. No other knowledge has an override. The
+and the generic `DETAIL_WHERE_UNLOCKLESS` shows. The Books line's tooltip loss sentence follows the same
+current-state split (the published share is THIS turn's miscount, 0 within room): within room `Your people can
+keep track of 9, so nothing goes missing.`; over `... keep track of 9, and 6% of the food going through them is
+going missing.` No other knowledge has an override. The
 `knowledge_panel_writing` frame pushes `KnowledgeFx.ladder_roster_with_writing()` and asserts all three
 shapes, the fallback, both note columns, and that the card does not breathe. `writing` sets `DETAIL_BLOCK_MIN_HEIGHT` (190): all three columns wrap to four lines at the card's width.
 

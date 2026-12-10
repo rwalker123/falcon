@@ -1628,7 +1628,10 @@ loss in `fixed_store.rs`. Config: `supply_network_config.json` → `management`:
 (**`food_stores:granary`**, a ladder rung id checked at boot by `validate_against_ladder`).
 
 - **On the books**: each fixed store of the faction whose held rung is at or above `books_from_rung`
-  (a pit is not), plus each pooling link that shipped a nonzero amount of any commodity this turn.
+  (a pit is not), plus every pooling link of a supply network that shipped a nonzero amount of any
+  commodity this turn. The count is per network, not per link: the balancer pays receivers from a
+  shared pot, so which link carried the goods is not known, and a link whose two camps traded
+  nothing still counts when its network shipped.
   A work party's haul is not on the books. `FactionBooks` is rebuilt each turn but is checkpoint state (`SimState::books`): the snapshot publishes it and a save load publishes its first frame with no turn in between, so filed as derived a world over its books loaded reading all zeros. `readings` and `on_books` ride; the within-turn `touched` scratch restores empty (cleared by `begin_turn`, read only by `credit_writing_practice` after the deposits). Guard: `tests/books_restore.rs`.
 - **Miscount**: `kept = granaries + routes`; `miscount_fraction = miscount_share × max(0, kept − room) / kept`,
   room 3, or 9 once the people knows `writing`. Food only: the sender loses the fraction on a pooled

@@ -691,8 +691,9 @@ the lesson's pace.
   first store sized for a people, the one the city stage reads, and the first that holds enough
   surplus to move around. The cut is a config rung (`books_from_rung`), the shape of the city stage's
   `min_store_rung`.
-- **A route on the books is a pooling link that shipped goods this turn.** A road is a tile, not a
-  path; the object goods travel over is the logistics link between two bands. A work party's haul is
+- **A route on the books is a pooling link of a network that shipped goods this turn.** A road is a
+  tile, not a path; the object goods travel over is the logistics link between two bands. Every
+  link of a network that shipped counts, since the shared pot does not say which link carried what. A work party's haul is
   not on the books: its own band carries it home, the way a field is kept by the band that eats it.
 - **The loss is spread, not aimed.** Over capacity, every thing on the books loses
   `miscount share × (kept − room) ÷ kept` of the food moving through it — into a granary, or shipped

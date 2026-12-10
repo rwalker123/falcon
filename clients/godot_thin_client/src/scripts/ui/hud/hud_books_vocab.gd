@@ -21,8 +21,11 @@ const BOOKS_HOVER_KEY := "Books"
 const BOOKS_LINE_FORMAT := BOOKS_LINE_LEAD + "%d kept, room for %d"
 ## One sentence per line: a single run-on line spanned the whole map on a 2560-wide viewport.
 const BOOKS_TOOLTIP_FORMAT := "Books are your granaries and the routes goods moved along this turn (%s, %s).\n" \
-	+ "Your people can keep track of %d; past that, %d%% of the food going through them goes missing.\n" \
+	+ "%s\n" \
 	+ "Learning writing makes room for more."
+## The loss sentence says what is happening NOW (the published share is this turn's miscount, 0 within room).
+const TOOLTIP_LOSS_WITHIN_FORMAT := "Your people can keep track of %d, so nothing goes missing."
+const TOOLTIP_LOSS_OVER_FORMAT := "Your people can keep track of %d, and %d%% of the food going through them is going missing."
 const PERCENT_PER_UNIT := 100.0
 
 ## The knowledge whose `Where, now` is the live books reading rather than the generic unlockless line.
@@ -62,8 +65,11 @@ static func _counted(count: int, singular: String, plural: String) -> String:
 static func tooltip(entry: Dictionary) -> String:
 	if not has_books(entry):
 		return ""
+	var room := int(entry.get(ROOM_KEY, 0))
+	var loss := TOOLTIP_LOSS_WITHIN_FORMAT % room
+	if is_over_room(entry):
+		loss = TOOLTIP_LOSS_OVER_FORMAT % [room, miscount_percent(entry)]
 	return BOOKS_TOOLTIP_FORMAT % [
 		_counted(int(entry.get(GRANARIES_KEY, 0)), "granary", "granaries"),
 		_counted(int(entry.get(ROUTES_KEY, 0)), "route", "routes"),
-		int(entry.get(ROOM_KEY, 0)),
-		miscount_percent(entry)]
+		loss]

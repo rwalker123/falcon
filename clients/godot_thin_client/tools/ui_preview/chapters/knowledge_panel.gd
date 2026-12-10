@@ -2697,6 +2697,12 @@ func _writing_reading() -> void:
 		if case[2] == "over":
 			await h._save("knowledge_panel_writing")
 		await _press_node(KnowledgeFx.KNOWLEDGE_WRITING)
+	var within_tip := HudBooksVocab.tooltip(_books_entry(WRITING_KEPT_WITHIN, 0.0))
+	h._assert_hud("books tooltip (within room) says nothing goes missing and has no `0%`",
+		within_tip.contains("can keep track of 9, so nothing goes missing.") and not within_tip.contains("0%"))
+	var over_tip := HudBooksVocab.tooltip(_books_entry(WRITING_KEPT_OVER, WRITING_SHARE_OVER))
+	h._assert_hud("books tooltip (over room) states the current percent",
+		over_tip.contains("can keep track of 9, and 6% of the food going through them is going missing."))
 	h._hud.update_sedentarization([])
 	h._hud.update_intensification([_wire_tracks(_tracks_mixed())])
 	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
