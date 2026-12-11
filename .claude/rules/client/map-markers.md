@@ -347,15 +347,16 @@ The party stays in `units`, so the select-then-cycle ring and Occupants still li
 its host's drawn token (a stale ghost) is not badged and draws its own disc. `BandMarkerRenderer.station_badge_tiles()` / `station_badge_geometry()` report where the badge drew
 (`harness-map-probes.md` → `map_station_badge`).
 
-**THE MAP MARKER DRAWS ART, THE GLYPH IS ITS FALLBACK.** Scout, deny, trade and station resolve bundled PNGs
+**THE MAP MARKER DRAWS ART, THE GLYPH IS ITS FALLBACK.** Scout, deny, trade, station and envoy resolve bundled PNGs
 through `ExpeditionSprites.for_mission` (`assets/icons/expeditions/` — the footprints, the animal
-skull and the cloth bundle, the band verb's `hud/` subjects redrawn in the map-marker house style),
+skull, the cloth bundle and the rolled hide, the band verb's `hud/` subjects redrawn in the map-marker house style),
 drawn by `MapView._draw_marker_sprite` centred in the same dark disc and faction ring, in a box of
 `EXPEDITION_SPRITE_SIZE_FACTOR` × the marker's diameter. The keyed PNGs carry their own padding, so
 that box sits a little inside the ring where the glyph factor would overrun it. **Hunt has no art**
 (the expedition hunt is being retired): it answers `null` and keeps its 🏹 through the glyph path,
 as would any mission whose art failed to load. The party's mission-to-art key follows the glyph's
-own default, so a party that is not hunting, denying or trading reads as a scout on both faces.
+own default, so a party on none of the named missions reads as a scout on both faces. An envoy read as
+a scout this way until it took its own branch and art (`MapView.EXPEDITION_ENVOY_*`).
 
 **The phase decorations draw over whichever face the marker wears** (`_draw_expedition_phase_marks`),
 and they stay gated on `is_hunt`. The green pip means *"carrying a haul HOME"*; a denial party's haul
@@ -425,9 +426,10 @@ new (its travel line covers it).
 - **The badge** (`BandMarkerRenderer._draw_band_follow_badge`): drawn on the active band when
   `MapView.unit_follows_herd` — ANY hunt row with the flag. It sits at the token's upper-right, on the
   food dot's diagonal but PAST it (`BAND_FOLLOW_BADGE_OFFSET_FACTOR`), and is gated on
-  `ICON_MIN_DETAIL_RADIUS` like the nameplate. **The disc is LIGHT (`HudStyle.INK`) with a
-  `PANEL_SOLID` rim, and that was measured**: the footprints are a dark colour-font glyph that ignores
-  the tint, so on a `PANEL_SOLID` disc they vanished on the first render.
+  `ICON_MIN_DETAIL_RADIUS` like the nameplate. It draws the `HudSprites` `follow` hoofprint, which is
+  pale, on a DARK disc (`PANEL_SOLID`) with an `INK` rim. **The 👣 glyph fallback keeps the LIGHT disc
+  (`HudStyle.INK`) with a `PANEL_SOLID` rim, and that was measured**: the footprints are a dark
+  colour-font glyph that ignores the tint, so on a `PANEL_SOLID` disc they vanished on the first render.
 - **The ring and the arrow** (`SecondaryMarkerRenderer`): `MapView.followed_herd_ids()` — player bands
   only — is pushed each frame (`set_followed_herds`, the `set_hidden_source_state` pattern). A followed
   herd gets a thin dashed `SIGNAL` ring (`_draw_follow_ring`, `HERD_FOLLOW_RING_*`, drawn UNDER the

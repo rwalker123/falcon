@@ -1366,6 +1366,14 @@ const WORK_ROW_PARTY_META := &"work_row_party"
 ## while it is on — ONE status line above the row's work-party lines saying where the band stands.
 ## Cancelling the hunt is the row's existing unassign; there is no control to end following on its own.
 const WORK_ROW_FOLLOW_TOGGLE := "👣 Move camp with the herd"
+## The toggle's face when the `HudSprites` hoofprint (`FOLLOW_MARK`) loads: the art rides the button's
+## `icon`, so the text drops the glyph — art OR glyph, never both.
+const WORK_ROW_FOLLOW_TOGGLE_ART_TEXT := "Move camp with the herd"
+## The `HudSprites` mark for following a herd: one cloven hoofprint. The toggle and the map badge draw it.
+const FOLLOW_MARK := "follow"
+## What the hoofprint may occupy on the toggle's face, through the stock `icon_max_width`: the text's
+## own height, so the mark reads as the glyph it replaced.
+const WORK_ROW_FOLLOW_TOGGLE_ICON_MAX_WIDTH := 14
 const WORK_ROW_FOLLOW_MOVING_FORMAT := "Moving with it · next (%d, %d)"
 const WORK_ROW_FOLLOW_CAMPED := "Camped in the herd. Kills land in camp."
 const WORK_ROW_FOLLOW_BEHIND_FORMAT := "Catching up · %d hexes behind"
@@ -2631,6 +2639,9 @@ const ROADWORK_ROSTER_HEAD_HEIGHT := 22.0
 ## (`2 tiles SE`), line two its rung and state (`road_row_value`), and the build crew chip only while a
 ## road build is declared on it. The row's click jumps the map to the road.
 const ROADWORK_ROSTER_ICON := "🛤"
+## The `HudSprites` mark a road row, the road inspector and the road crew line all draw; the glyph above
+## is its fallback when the art does not load.
+const ROAD_MARK := "road"
 const ROADWORK_ROSTER_NAME_META := &"roadwork_roster_name"
 const ROADWORK_ROSTER_VALUE_META := &"roadwork_roster_value"
 

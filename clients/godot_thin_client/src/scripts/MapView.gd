@@ -683,6 +683,11 @@ const BAND_LETHAL_MARK_CLEARANCE_FACTOR := 0.5
 # question. There is no size FLOOR any more: a floor would draw an illegible mark rather than none,
 # and would have to fight the offset above to avoid landing on the token.
 const BAND_LETHAL_MARK_MIN_RADIUS := 28.0
+# The ⚠ is drawn with a STROKE of its own colour around it. The bundled monochrome symbol font
+# (`SymbolFonts`) draws it as a thin outlined triangle, not the filled emoji it was sized against, and
+# at the gate radius those hairlines blended into the terrain until the mark read as nothing
+# (`map_preview` → `map_band_lethal_mark_gate`). The stroke gives the outline back its weight.
+const BAND_LETHAL_MARK_STROKE_PX := 3
 
 # --- MIGRATION MODE marks (docs/plan_roaming_bands.md §Migration mode) -------------------------
 # A band with ANY hunt row that moves its camp with a migratory herd wears a small 👣 badge at the
@@ -770,6 +775,10 @@ const EXPEDITION_TRADE_GLYPH := "📦"
 # wears (`HudFormat.PANEL_EXPEDITION_STATION_GLYPH`); its art is `expeditions/station.png`, the glyph the fallback.
 const EXPEDITION_STATION_MISSION := "station"
 const EXPEDITION_STATION_GLYPH := "⚓" + SymbolFonts.TEXT_PRESENTATION
+# ENVOY — a party carrying a message to another people. Its own marker, the rolled hide its Parties row
+# wears (`HudFormat.PANEL_EXPEDITION_ENVOY_GLYPH`); its art is `expeditions/envoy.png`, the glyph the fallback.
+const EXPEDITION_ENVOY_MISSION := "envoy"
+const EXPEDITION_ENVOY_GLYPH := "✉"
 
 ## Channel key -> the tint its ramp climbs to. BUILT IN `apply_palette`, not here: every value in it is
 ## a themed colour, and a dictionary initializer runs at script load, before any theme is installed —
@@ -2855,13 +2864,19 @@ func _draw_label(pos: Vector2, text: String, max_width: float, font_size: int, c
 		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, max_width, font_size, color)
 ## Draw a marker glyph with a subtle drop shadow (replaces the old dark backing disc):
 ## the glyph once offset in near-black, then again on top, centered on `center`.
-func _draw_marker_glyph(center: Vector2, glyph: String, size: int, color: Color) -> void:
+## `stroke` > 0 thickens a thin glyph: the shadow and the glyph are each also drawn as an outline of
+## that width in their own colour (see `BAND_LETHAL_MARK_STROKE_PX`).
+func _draw_marker_glyph(center: Vector2, glyph: String, size: int, color: Color, stroke: int = 0) -> void:
 	var font: Font = ThemeDB.fallback_font
 	if font == null or glyph == "":
 		return
 	var text_size: Vector2 = font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
 	var baseline := Vector2(center.x - text_size.x * 0.5, center.y + size * 0.34)
+	if stroke > 0:
+		draw_string_outline(font, baseline + MARKER_GLYPH_SHADOW_OFFSET, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, size, stroke, MARKER_GLYPH_SHADOW_COLOR)
 	draw_string(font, baseline + MARKER_GLYPH_SHADOW_OFFSET, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, size, MARKER_GLYPH_SHADOW_COLOR)
+	if stroke > 0:
+		draw_string_outline(font, baseline, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, size, stroke, color)
 	draw_string(font, baseline, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 ## Sprite sibling of `_draw_marker_glyph`: a bundled marker texture in a `size`×`size` box centered

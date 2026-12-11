@@ -2171,10 +2171,11 @@ urn: Flat vector game icon of a squat ancient clay funerary urn seen straight on
 envoy: Flat vector interface mark of a single rolled-up hide message bundle lying horizontally, one fat short cylinder about twice as long as it is tall, the two round ends showing one simple spiral each, tied around its middle with one wide band of cord, the bundle filling about three quarters of the canvas width, no stick, no hand, no seal, no wax, no ribbon bow, no letter, no paper, no envelope, no feather, no text, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a pale birch-white hide and a soft sage-teal cord in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, the spirals cut as thin magenta lines, no ground, no shadow, no background scenery, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the bundle on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
 
 # road.png — the road crew: the Band page's roadwork roster rows and the road-crew pool card
-# (`HudWorkVocab.ROADWORK_ROSTER_ICON` / `POOL_ICON_ROAD_CREW`, built today as
-# `HudWidgets.build_marker_icon(null, "🛤", …)` — the slot is there, the texture is null).
-# A WINDING PATH OF LAID STONES receding upward, never rails (🛤 is a railway) and never a straight
-# wedge (that is the `sow` field's furrows below). An S-curve is a silhouette nothing else here has.
+# (`HudWorkVocab.ROAD_MARK`, the glyph `ROADWORK_ROSTER_ICON` / `POOL_ICON_ROAD_CREW` its fallback).
+# SHIPPED: keyed from the first corner-to-corner render at --lo 85 --hi 200.
+# A TOP-DOWN ROAD OF EVEN WIDTH, never rails (🛤 is a railway). Two earlier drafts failed at 13px: a
+# path receding upward read as a cairn, and a vertical S filled a quarter of the square and read as a
+# wiggle. Corner to corner at half the icon's width is what fills the square once trimmed.
 road: Flat vector interface mark of a short section of road seen from directly above, flat top-down map view with no perspective, one very WIDE band of even width sweeping in a single broad gentle curve from the bottom-left corner of the icon to the top-right corner so that it fills the whole square, the band nearly half the icon width and the same width all the way along, the band divided into three large paving slabs by two straight gaps running across the road, the gaps filled with the SAME flat magenta as the background, no thin strip, no worm shape, no stacked stones, no pile, no cairn, no rails, no railway, no sleepers, no cart, no wheel, no grass, no fence, no signpost, no people, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm pale sandstone and a light cream in two flat tones alternating slab to slab so the fill alone carries the silhouette against a very dark near-black interface panel, no ground beyond the road itself, no shadow, no background scenery, no text, on a plain solid magenta background with the road ends stopping short of the image edges, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the road on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
 
 # follow.png — "move camp with the herd": the Band page's follow toggle
@@ -2184,8 +2185,8 @@ road: Flat vector interface mark of a short section of road seen from directly a
 # drawing mean two things. Following a herd is following ITS tracks, so the print is the animal's —
 # two teardrop halves side by side, a silhouette no human print has. One print, not a trail: piece
 # count is what kills a 13px mark (`scout` v1).
-# The map badge currently sits on a LIGHT disc because the emoji ignored its tint; with pale art it
-# takes the dark-disc treatment the expedition markers use.
+# SHIPPED: the one-tone render (its centre gap stays a clean line at 13px). `HudWorkVocab.FOLLOW_MARK`;
+# the toggle carries it as `Button.icon`, and the map badge draws it on a dark disc.
 follow: Flat vector interface mark of a single large cloven animal hoofprint seen from directly above, two plump teardrop-shaped halves standing side by side with a narrow straight gap between them, both pointed ends toward the top, the gap filled with the SAME flat magenta as the background so the two halves read as split, no human foot, no toes, no shoe, no second print, no trail, no arrow, no animal, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm pale clay and a light cream in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, the gap no thinner than one eighth of the icon width, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the hoofprint on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
 
 # ---- THE ORDERS PANEL SET ---------------------------------------------------------------------
@@ -2262,7 +2263,8 @@ quarry: Flat vector interface mark of a single antler pick held diagonally, one 
 # Pipeline and style as the EXPEDITION MARKERS section: key `--size 256 --lo 55 --hi 170`, `.import`
 # mipmaps on with `size_limit=64`, judge at 24-41px over a dark disc over terrain. The subject is
 # `hud/envoy.png`'s, redrawn in the map style — one mission, one mark, at every scale.
-# Needs a row in `ExpeditionSprites.SPRITE_PATHS` when it lands (today: four keys, envoy absent).
+# SHIPPED: keyed from the two-spiral render; `ExpeditionSprites` carries it, and an envoy party has its
+# own marker branch (it drew the scout's flag before).
 
 # envoy.png — an envoy party out on the map.
 envoy: Flat vector game icon of a single rolled-up hide message bundle lying horizontally, one fat short cylinder about twice as long as it is tall, the two round ends showing one simple spiral each, tied around its middle with one wide band of cord, the bundle filling about three quarters of the canvas width, no stick, no hand, no seal, no wax, no ribbon bow, no letter, no paper, no envelope, no feather, no text, drawn as a bold simplified silhouette with a thick dark charcoal outline around the entire bundle, flat limited color palette in pale birch-white hide with a soft sage-teal cord, simple two-tone shading that stays clearly lighter than the outline, crisp clean edges, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the bundle on every side, no ground, no shadow, minimal graphic style that stays clearly readable when scaled down to 24 pixels, strategy game map marker icon

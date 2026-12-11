@@ -2546,7 +2546,8 @@ func _build_roadwork_pool_line(band: Dictionary, unseen: bool = false) -> PanelC
     return _build_pool_line(band, HudWorkVocab.ROLE_NAME_ROADWORK, HudWorkVocab.ROADWORK_ROLE_HINT,
         HudConst.LABOR_KIND_ROADWORK,
         _band_labor.effective_role_workers(band, HudConst.LABOR_KIND_ROADWORK), cover,
-        HudWorkVocab.POOL_ICON_ROAD_CREW, HudWorkVocab.ROAD_CREW_POOL_SUBLINE, "", extras)
+        HudWorkVocab.POOL_ICON_ROAD_CREW, HudWorkVocab.ROAD_CREW_POOL_SUBLINE, "", extras,
+        HudWorkVocab.ROAD_MARK)
 
 ## The road crew owes keeping on roads the band cannot see — the honesty rule's case 2, a quiet line
 ## under the pool row in its indent.
@@ -2575,7 +2576,7 @@ func _build_roadwork_unseen_line() -> MarginContainer:
 ## kit, so its command carries `NO_KIT_ID` and the sim resolves its own default.
 func _build_pool_line(band: Dictionary, role_name: String, hint: String, kind: String,
         effective: Dictionary, cover: Dictionary, icon: String, subline: String,
-        detail: String = "", extras: Array = []) -> PanelContainer:
+        detail: String = "", extras: Array = [], mark: String = "") -> PanelContainer:
     var workers := int(effective.get("workers", 0))
     var pending := bool(effective.get("pending", false))
     var coverage_line := HudWorkVocab.upkeep_pool_coverage_line(cover)
@@ -2597,7 +2598,7 @@ func _build_pool_line(band: Dictionary, role_name: String, hint: String, kind: S
     row.set_meta(HudWorkVocab.POOL_CARD_IDLE_META, idle_line if wants_idle_mark else "")
     row.tooltip_text = HudFormat.join_tooltip_lines([hint, coverage_line, tool_line, idle_line])
     row.mouse_filter = Control.MOUSE_FILTER_PASS
-    line.add_child(HudWidgets.build_marker_icon(null, icon, HudWorkVocab.WORK_ROW_ICON_WIDTH,
+    line.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(mark), icon, HudWorkVocab.WORK_ROW_ICON_WIDTH,
         HudWorkVocab.WORK_ROW_FONT_SIZE))
     var title := Label.new()
     title.text = role_name
@@ -2786,7 +2787,8 @@ func _build_roadwork_roster_row(band: Dictionary, model: Dictionary) -> PanelCon
     row.gui_input.connect(func(event: InputEvent) -> void:
         if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
             _toggle_work_inspector(String(model.get("key", ""))))
-    line.add_child(HudWidgets.build_marker_icon(null, HudWorkVocab.ROADWORK_ROSTER_ICON,
+    line.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(HudWorkVocab.ROAD_MARK),
+        HudWorkVocab.ROADWORK_ROSTER_ICON,
         HudWorkVocab.WORK_ROW_ICON_WIDTH, HudWorkVocab.WORK_ROW_FONT_SIZE))
     var title := Label.new()
     title.text = String(model["locator"])
@@ -4561,7 +4563,13 @@ func _need_animal_noun(herd: Dictionary, herd_id: String) -> String:
 func _build_follow_toggle(band: Dictionary, model: Dictionary) -> Button:
     var on := bool(model.get("move_with_herd", false))
     var btn := Button.new()
-    btn.text = HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE
+    var mark := HudSprites.for_mark(HudWorkVocab.FOLLOW_MARK)
+    if mark != null:
+        btn.icon = mark
+        btn.add_theme_constant_override("icon_max_width", HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_ICON_MAX_WIDTH)
+        btn.text = HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_ART_TEXT
+    else:
+        btn.text = HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE
     btn.toggle_mode = true
     btn.button_pressed = on
     btn.focus_mode = Control.FOCUS_NONE
@@ -4721,7 +4729,8 @@ func _build_road_inspector(band: Dictionary, model: Dictionary) -> PanelContaine
     strip.add_child(col)
     var head := HBoxContainer.new()
     head.add_theme_constant_override("separation", HudWorkVocab.WORK_ROW_SEPARATION)
-    head.add_child(HudWidgets.build_marker_icon(null, HudWorkVocab.ROADWORK_ROSTER_ICON,
+    head.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(HudWorkVocab.ROAD_MARK),
+        HudWorkVocab.ROADWORK_ROSTER_ICON,
         HudWorkVocab.WORK_ROW_ICON_WIDTH, HudWorkVocab.WORK_ROW_FONT_SIZE))
     var title := Label.new()
     title.text = String(model.get("locator", "")) + HudWorkVocab.WORK_INSPECT_RUNG_SEPARATOR \

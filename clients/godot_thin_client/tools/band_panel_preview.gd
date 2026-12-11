@@ -12106,8 +12106,13 @@ func _follow_case(save_name: String, followed: bool, herd_tile: Vector2i, next_t
 	for toggle in toggles:
 		if (toggle as Button).button_pressed:
 			pressed += 1
-		if (toggle as Button).text != HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE:
-			_fail("%s: the toggle reads `%s`" % [save_name, (toggle as Button).text])
+		# Art OR glyph: with the hoofprint loaded the face is the icon plus the glyph-less words.
+		var follow_art := HudSprites.for_mark(HudWorkVocab.FOLLOW_MARK)
+		var expected_face := HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_ART_TEXT if follow_art != null \
+			else HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE
+		if (toggle as Button).text != expected_face or (toggle as Button).icon != follow_art:
+			_fail("%s: the toggle reads `%s` with icon %s" % [save_name, (toggle as Button).text,
+				(toggle as Button).icon])
 	if pressed != (1 if followed else 0):
 		_fail("%s: %d toggle(s) pressed, expected %d" % [save_name, pressed, 1 if followed else 0])
 	var lines: Array[String] = []

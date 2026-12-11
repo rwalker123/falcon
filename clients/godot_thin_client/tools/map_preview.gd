@@ -1302,6 +1302,10 @@ func _ready() -> void:
 		ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_STATION) != null
 			and ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_STATION)
 				!= ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_SCOUT))
+	_assert_map("an envoy party resolves its OWN marker art, not the glyph and not the scout's",
+		ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_ENVOY) != null
+			and ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_ENVOY)
+				!= ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_SCOUT))
 	_assert_map("scout, deny and trade parties resolve marker art",
 		ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_SCOUT) != null
 			and ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_DENY) != null
@@ -4983,6 +4987,10 @@ func _snapshot_expedition_art() -> Dictionary:
 	var station := _expedition(9214, 8, 2, "stationed")
 	station["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_STATION
 	snap["populations"].append(station)
+	# An envoy party: its own `expeditions/envoy.png` in the disc, where it wore the scout's art before.
+	var envoy := _expedition(9215, 12, 6, "outbound")
+	envoy["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_ENVOY
+	snap["populations"].append(envoy)
 	return snap
 
 ## A selected band in transit: carries `is_traveling` + a `travel_target` a few hexes SE of its
