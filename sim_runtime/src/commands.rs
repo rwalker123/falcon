@@ -512,6 +512,8 @@ pub enum CommandPayload {
         defence_share: Option<f32>,
         militia_call: Option<String>,
         pursue: Option<bool>,
+        /// `"strike_hard"` or `"wear_down"`.
+        front: Option<String>,
     },
     /// **AN ORDER TO ONE GROUP OF THE BATTLE AT A BAND'S CAMP** - proto field 107. `group` is
     /// `"army"` or `"militia"`, `order` is `"hold"`, `"regroup"` or `"retreat"`.
@@ -521,6 +523,8 @@ pub enum CommandPayload {
         group: String,
         order: String,
         pursue: Option<bool>,
+        /// `"strike_hard"` or `"wear_down"`.
+        front: Option<String>,
     },
     /// The Telling: answer a pending narrative fork with one of its authored choices.
     AnswerFork {
@@ -2581,12 +2585,14 @@ impl CommandEnvelope {
                 defence_share,
                 militia_call,
                 pursue,
+                front,
             } => pb::command_envelope::Command::WarriorSettings(pb::WarriorSettingsCommand {
                 faction_id: *faction_id,
                 band_id: *band_id,
                 defence_share: *defence_share,
                 militia_call: militia_call.clone(),
                 pursue: *pursue,
+                front: front.clone(),
             }),
             CommandPayload::BattleOrder {
                 faction_id,
@@ -2594,12 +2600,14 @@ impl CommandEnvelope {
                 group,
                 order,
                 pursue,
+                front,
             } => pb::command_envelope::Command::BattleOrder(pb::BattleOrderCommand {
                 faction_id: *faction_id,
                 band_id: *band_id,
                 group: group.clone(),
                 order: order.clone(),
                 pursue: *pursue,
+                front: front.clone(),
             }),
             CommandPayload::BenchAutoSkip {
                 faction_id,
@@ -3454,6 +3462,7 @@ impl CommandEnvelope {
                     defence_share: cmd.defence_share,
                     militia_call: cmd.militia_call,
                     pursue: cmd.pursue,
+                    front: cmd.front,
                 }
             }
             pb::command_envelope::Command::BattleOrder(cmd) => CommandPayload::BattleOrder {
@@ -3462,6 +3471,7 @@ impl CommandEnvelope {
                 group: cmd.group,
                 order: cmd.order,
                 pursue: cmd.pursue,
+                front: cmd.front,
             },
             pb::command_envelope::Command::BenchAutoSkip(cmd) => CommandPayload::BenchAutoSkip {
                 faction_id: cmd.faction_id,
@@ -5106,6 +5116,7 @@ mod tests {
                 defence_share: Some(0.6),
                 militia_call: Some("half".to_string()),
                 pursue: Some(true),
+                front: Some("wear_down".to_string()),
             },
             CommandPayload::WarriorSettings {
                 faction_id: 1,
@@ -5113,6 +5124,7 @@ mod tests {
                 defence_share: None,
                 militia_call: None,
                 pursue: Some(false),
+                front: None,
             },
             CommandPayload::BattleOrder {
                 faction_id: 1,
@@ -5120,6 +5132,7 @@ mod tests {
                 group: "army".to_string(),
                 order: "regroup".to_string(),
                 pursue: None,
+                front: Some("strike_hard".to_string()),
             },
         ] {
             let envelope = CommandEnvelope {

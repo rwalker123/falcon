@@ -1748,6 +1748,14 @@ table PopulationCohortState {
   // Of `armedShort`, the workers the militia call asked for that no weapon could arm (the bare
   // warriors are the rest). Appended last.
   militiaShort:float = 0;
+  // The Warrior card's front order, "strike_hard" or "wear_down" (appended last); and the band's army
+  // and militia skill, each as the raw level and its tier word ("raw", "trained", "seasoned",
+  // "veteran"). Own bands only.
+  frontOrder:string;
+  armySkill:float = 0;
+  armySkillTier:string;
+  militiaSkill:float = 0;
+  militiaSkillTier:string;
 }
 
 
@@ -7090,6 +7098,8 @@ table BattleContingentState {
   standing:float = 0;
   attack:float = 0;
   defense:float = 0;
+  // The block's standing-weighted mean tiredness, 0 (fresh) to 1. Appended last.
+  tiredness:float = 0;
 }
 
 // One side's group in a battle. kind: "army", "militia" or "pack". order: "hold", "regroup" or "retreat".
@@ -7106,6 +7116,14 @@ table BattleGroupState {
   // The loss share of `startCount` at which this group breaks: the stances' break points weighted by
   // headcount, the figure the engine itself breaks on. Appended last.
   breakPoint:float = 0;
+  // The group's front order: "strike_hard" or "wear_down". Appended last.
+  frontOrder:string;
+  // The standing-weighted mean tiredness of the group, 0 (fresh) to 1.
+  tiredness:float = 0;
+  // The group's skill level (0 for a pack) and its tier word: "raw", "trained", "seasoned" or
+  // "veteran".
+  skill:float = 0;
+  skillTier:string;
 }
 
 // ONE BATTLE AT ONE OF THE VIEWER'S CAMPS. The frame is VIEWER-SCOPED: battles at the viewer's own
@@ -7120,6 +7138,9 @@ table BattleState {
   roundsFought:uint = 0;
   outcome:string;
   groups:[BattleGroupState];
+  // Which sides were caught unready when the battle opened (their round 1 is weaker). Appended last.
+  surprisedDefence:bool = false;
+  surprisedAttack:bool = false;
 }
 
 table BattlesSection {

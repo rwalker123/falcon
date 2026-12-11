@@ -8,7 +8,7 @@
 
 use bevy::prelude::World;
 
-use super::{Battles, GroupKind, GroupOrder, MilitiaCall, Pursuit};
+use super::{Battles, FrontOrder, GroupKind, GroupOrder, MilitiaCall, Pursuit};
 use crate::command_seam::CommandRefusal;
 use crate::labor_commands::{refused, select_starting_band};
 use crate::orders::FactionId;
@@ -21,6 +21,10 @@ const CALL_NONE: &str = "none";
 const CALL_HALF: &str = "half";
 /// The wire word for [`MilitiaCall::All`].
 const CALL_ALL: &str = "all";
+/// The wire word for [`FrontOrder::StrikeHard`].
+pub const FRONT_STRIKE_HARD: &str = "strike_hard";
+/// The wire word for [`FrontOrder::WearThemDown`].
+pub const FRONT_WEAR_DOWN: &str = "wear_down";
 /// The wire word for [`GroupKind::Army`].
 const GROUP_ARMY: &str = "army";
 /// The wire word for [`GroupKind::Militia`].
@@ -43,6 +47,9 @@ pub struct WarriorSettingsApplied {
     /// [`Self::militia_call`] as the wire spells it.
     pub militia_word: &'static str,
     pub pursue: Pursuit,
+    pub front: FrontOrder,
+    /// [`Self::front`] as the wire spells it.
+    pub front_word: &'static str,
 }
 
 /// What a `battle_order` leaves for the caller's feed line.
@@ -53,6 +60,23 @@ pub struct BattleOrderApplied {
     pub group: GroupKind,
     pub order: GroupOrder,
     pub pursue: Pursuit,
+    pub front: FrontOrder,
+}
+
+/// The wire word of a front order.
+pub fn front_word(front: FrontOrder) -> &'static str {
+    match front {
+        FrontOrder::StrikeHard => FRONT_STRIKE_HARD,
+        FrontOrder::WearThemDown => FRONT_WEAR_DOWN,
+    }
+}
+
+fn parse_front(word: &str) -> Option<FrontOrder> {
+    match word {
+        FRONT_STRIKE_HARD => Some(FrontOrder::StrikeHard),
+        FRONT_WEAR_DOWN => Some(FrontOrder::WearThemDown),
+        _ => None,
+    }
 }
 
 fn pursuit_of(on: bool) -> Pursuit {
@@ -73,7 +97,7 @@ fn parse_call(word: &str) -> Option<MilitiaCall> {
 }
 
 /// **SET THE WARRIOR CARD** — the body of `warrior_settings <faction> <band> [defence=] [militia=]
-/// [pursue=]`. A setting left `None` stands as it was; at least one must be given. The card is
+/// [pursue=] [front=]`. A setting left `None` stands as it was; at least one must be given. The card is
 /// standing intent, read when the next battle opens ([`super::camp_preview`] reads it for the
 /// cohort's numbers); a battle under way keeps the groups it opened with.
 pub fn apply_warrior_settings(
@@ -83,14 +107,26 @@ pub fn apply_warrior_settings(
     defence_share: Option<f32>,
     militia_call: Option<&str>,
     pursue: Option<bool>,
+    front: Option<&str>,
 ) -> Result<WarriorSettingsApplied, CommandRefusal> {
     let kind = CommandEventKind::BattleRound;
-    if defence_share.is_none() && militia_call.is_none() && pursue.is_none() {
+    if defence_share.is_none() && militia_call.is_none() && pursue.is_none() && front.is_none() {
         return Err(refused(
             kind,
-            "warrior_settings names nothing to set (defence, militia or pursue).",
+            "warrior_settings names nothing to set (defence, militia, pursue or front).",
         ));
     }
+    let front = match front {
+        None => None,
+        Some(word) => Some(parse_front(word).ok_or_else(|| {
+            refused(
+                kind,
+                format!(
+                    "'{word}' is not a front order; use {FRONT_STRIKE_HARD} or {FRONT_WEAR_DOWN}."
+                ),
+            )
+        })?),
+    };
     if let Some(share) = defence_share {
         if !share.is_finite() || !(0.0..=1.0).contains(&share) {
             return Err(refused(
@@ -127,6 +163,9 @@ pub fn apply_warrior_settings(
     if let Some(on) = pursue {
         allocation.pursue = pursuit_of(on);
     }
+    if let Some(front) = front {
+        allocation.front_order = front;
+    }
     Ok(WarriorSettingsApplied {
         band_label: selected.label,
         band_id: selected.id,
@@ -134,11 +173,13 @@ pub fn apply_warrior_settings(
         militia_call: allocation.militia_call,
         militia_word: crate::snapshot::battles::militia_call_word(allocation.militia_call),
         pursue: allocation.pursue,
+        front: allocation.front_order,
+        front_word: front_word(allocation.front_order),
     })
 }
 
 /// **ORDER ONE GROUP OF THE BATTLE AT A CAMP** — the body of `battle_order <faction> <band>
-/// army|militia hold|regroup|retreat [pursue=]`. Read by the next round. Refused when no battle is
+/// army|militia hold|regroup|retreat [pursue=] [front=]`. Read by the next round. Refused when no battle is
 /// under way at the camp, the group is not in it or has broken, or the order is not one the group
 /// can give (the militia has no camp to give up, so it cannot retreat).
 pub fn apply_battle_order(
@@ -148,8 +189,20 @@ pub fn apply_battle_order(
     group: &str,
     order: &str,
     pursue: Option<bool>,
+    front: Option<&str>,
 ) -> Result<BattleOrderApplied, CommandRefusal> {
     let kind = CommandEventKind::BattleRound;
+    let front = match front {
+        None => None,
+        Some(word) => Some(parse_front(word).ok_or_else(|| {
+            refused(
+                kind,
+                format!(
+                    "'{word}' is not a front order; use {FRONT_STRIKE_HARD} or {FRONT_WEAR_DOWN}."
+                ),
+            )
+        })?),
+    };
     let group_kind = match group {
         GROUP_ARMY => GroupKind::Army,
         GROUP_MILITIA => GroupKind::Militia,
@@ -214,11 +267,15 @@ pub fn apply_battle_order(
     if let Some(on) = pursue {
         target.pursuit = pursuit_of(on);
     }
+    if let Some(front) = front {
+        target.front = front;
+    }
     Ok(BattleOrderApplied {
         band_label: selected.label,
         band_id: selected.id,
         group: group_kind,
         order: group_order,
         pursue: target.pursuit,
+        front: target.front,
     })
 }

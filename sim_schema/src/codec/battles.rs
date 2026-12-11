@@ -69,6 +69,7 @@ fn create_groups<'a>(
                             standing: c.standing,
                             attack: c.attack,
                             defense: c.defense,
+                            tiredness: c.tiredness,
                         },
                     )
                 })
@@ -76,6 +77,8 @@ fn create_groups<'a>(
             let contingents = builder.create_vector(&contingents);
             let kind = builder.create_string(&group.kind);
             let order = builder.create_string(&group.order);
+            let front_order = builder.create_string(&group.front_order);
+            let skill_tier = builder.create_string(&group.skill_tier);
             fb::BattleGroupState::create(
                 builder,
                 &fb::BattleGroupStateArgs {
@@ -89,6 +92,10 @@ fn create_groups<'a>(
                     pursue: group.pursue,
                     contingents: Some(contingents),
                     breakPoint: group.break_point,
+                    frontOrder: Some(front_order),
+                    tiredness: group.tiredness,
+                    skill: group.skill,
+                    skillTier: Some(skill_tier),
                 },
             )
         })
@@ -118,6 +125,8 @@ fn create_battles<'a>(
                     roundsFought: battle.rounds_fought,
                     outcome: Some(outcome),
                     groups: Some(groups),
+                    surprisedDefence: battle.surprised_defence,
+                    surprisedAttack: battle.surprised_attack,
                 },
             )
         })
@@ -165,6 +174,10 @@ fn decode_group(group: fb::BattleGroupState<'_>) -> BattleGroupState {
         order: text(group.order()),
         pursue: group.pursue(),
         break_point: group.breakPoint(),
+        front_order: text(group.frontOrder()),
+        tiredness: group.tiredness(),
+        skill: group.skill(),
+        skill_tier: text(group.skillTier()),
         contingents: map_rows(group.contingents(), |c| BattleContingentState {
             weapon: text(c.weapon()),
             tier: text(c.tier()),
@@ -172,6 +185,7 @@ fn decode_group(group: fb::BattleGroupState<'_>) -> BattleGroupState {
             standing: c.standing(),
             attack: c.attack(),
             defense: c.defense(),
+            tiredness: c.tiredness(),
         }),
     }
 }
@@ -186,6 +200,8 @@ fn decode_battle(battle: fb::BattleState<'_>) -> BattleState {
         rounds_fought: battle.roundsFought(),
         outcome: text(battle.outcome()),
         groups: map_rows(battle.groups(), decode_group),
+        surprised_defence: battle.surprisedDefence(),
+        surprised_attack: battle.surprisedAttack(),
     }
 }
 

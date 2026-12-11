@@ -15,7 +15,7 @@
   "forecast_range_sigmas": 2.0,
   "_comment_hunt_injury_damage_per_animal": "Damage a hunt does to its own party per ANIMAL ENGAGED, independent of what the quarry swings (docs/plan_hunt_through_combat.md 4.6). Hunters fall, break bones, are trampled in a drive, cut themselves butchering - a harmless animal is not a risk-free day out. It scales with the ENGAGEMENT, not the quarry (more animals worked, more chances to get hurt), which is why it is one lever here and not a per-species field: the danger is in the activity, not in the rabbit. Rides the expedition_danger_multiplier like every other blow. Ships 0.15 - against a person's durability 20 that is a body down per ~133 animal-contacts, texture rather than a second combat model.",
   "hunt_injury_damage_per_animal": 0.15,
-  "_comment_battle": "THE BRAWL AT A CAMP (docs/plan_battles.md, .claude/rules/core_sim/battles.md). Every value is an OPENING value to playtest, and battle code holds no number of its own. rounds_per_turn: rounds fought inside one turn's resolution (a battle unsettled after them carries over). regroup_blow_share: share of blows a group on Regroup takes against 1 for Hold. stray_share: share of the attacker's blows that reach the camp's hidden non-fighters each round while the defence holds. break_point_defence / break_point_attack: loss share of start headcount at which a group on that stance breaks (a defender holds on longer than an attacker presses). pursuit_blow_share: share of a normal round's blows a pursuit round strikes a fleeing group with. militia_half_share: share of the workers in camp a Half call raises. opening_defence_share: where a Warrior card's army slider starts. people_on_foot_speed: hexes a turn for people on foot, the one number crate::movement compares a beast's species speed against.",
+  "_comment_battle": "THE BRAWL AT A CAMP (docs/plan_battles.md, .claude/rules/core_sim/battles.md). Every value is an OPENING value to playtest, and battle code holds no number of its own. rounds_per_turn: rounds fought inside one turn's resolution (a battle unsettled after them carries over). regroup_blow_share: share of blows a group on Regroup takes against 1 for Hold. stray_share: share of the attacker's blows that reach the camp's hidden non-fighters each round while the defence holds. break_point_defence / break_point_attack: loss share of start headcount at which a group on that stance breaks (a defender holds on longer than an attacker presses). pursuit_blow_share: share of a normal round's blows a pursuit round strikes a fleeing group with. militia_half_share: share of the workers in camp a Half call raises. opening_defence_share: where a Warrior card's army slider starts. people_on_foot_speed: hexes a turn for people on foot, the one number crate::movement compares a beast's species speed against. tiredness_per_round: tiredness a cohort at the front gains a round (times its species tire_rate); tiredness_floor: a tired cohort fights at max(floor, 1 - tiredness) of its landing and defence; recovery_waiting / recovery_regroup / recovery_overnight: tiredness recovered per round while waiting, per round by a group on Regroup, and between turns. skill_max: top of the skill scale (skill multiplies attack and defence by 1 + skill); skill_trained: where the army trains to in peace; train_rate_per_turn: peacetime gain per turn; battle_gain: gain per round fought, times (1 - skill / skill_max); skill_tier_*: the cut points of the Raw / Trained / Seasoned / Veteran words. surprise_ready_share: the share of a surprised side that can be engaged in round 1; surprise_landing: how much worse it lands.",
   "battle": {
     "rounds_per_turn": 3,
     "regroup_blow_share": 0.25,
@@ -25,6 +25,20 @@
     "pursuit_blow_share": 0.5,
     "militia_half_share": 0.5,
     "opening_defence_share": 0.8,
-    "people_on_foot_speed": 3.0
+    "people_on_foot_speed": 3.0,
+    "tiredness_per_round": 0.15,
+    "tiredness_floor": 0.4,
+    "recovery_waiting": 0.1,
+    "recovery_regroup": 0.05,
+    "recovery_overnight": 0.8,
+    "skill_max": 0.5,
+    "skill_trained": 0.15,
+    "train_rate_per_turn": 0.01,
+    "battle_gain": 0.02,
+    "skill_tier_trained": 0.10,
+    "skill_tier_seasoned": 0.25,
+    "skill_tier_veteran": 0.40,
+    "surprise_ready_share": 0.5,
+    "surprise_landing": 0.6
   }
 }

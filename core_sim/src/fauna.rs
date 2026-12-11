@@ -274,6 +274,10 @@ pub struct Herd {
     pub step_index: usize,
     /// Live position — walked one hex per move by `advance_herds` (no longer `route[step_index]`).
     pub current_pos: UVec2,
+    /// **Where the herd stood at the end of the turn before** - stamped at the top of `advance_herds`,
+    /// before the herd moves. What a battle's surprise rule reads (`battle::is_surprised`): sight is
+    /// judged at the end of the previous turn, so the attacker's position then, never its position now.
+    pub previous_pos: UVec2,
     /// Grazing pause countdown (graze-wander cadence); moves only when this hits 0.
     pub dwell_remaining: u32,
     /// Current movement mode (graze-wander for game, loiter/migrate for migratory).
@@ -863,6 +867,7 @@ impl Herd {
             route,
             step_index: 0,
             current_pos,
+            previous_pos: current_pos,
             dwell_remaining: 0,
             roam,
             next_pos: None,
@@ -3217,6 +3222,10 @@ pub fn advance_herds(
         density.height = 0;
         density.samples.clear();
         return;
+    }
+    // **The end of last turn's positions**, before anything moves this turn.
+    for herd in registry.herds.iter_mut() {
+        herd.previous_pos = herd.current_pos;
     }
     let fauna = fauna_config.get();
     let ladder = ladder_config.get();

@@ -127,6 +127,9 @@ fn create_populations<'a>(
             let tribe_member_bands = builder.create_vector(&cohort.tribe_member_bands);
             let tribe_proposal = create_tribe_proposal(builder, &cohort.tribe_proposal);
             let militia_call = builder.create_string(&cohort.militia_call);
+            let front_order = builder.create_string(&cohort.front_order);
+            let army_skill_tier = builder.create_string(&cohort.army_skill_tier);
+            let militia_skill_tier = builder.create_string(&cohort.militia_skill_tier);
             let army_toe = crate::codec::battles::create_toe_rows(builder, &cohort.army_toe);
             let militia_toe = crate::codec::battles::create_toe_rows(builder, &cohort.militia_toe);
             let harvest = cohort.harvest_task.as_ref().map(|task| {
@@ -1257,6 +1260,11 @@ fn create_populations<'a>(
                     armedCount: cohort.armed_count,
                     armedShort: cohort.armed_short,
                     militiaShort: cohort.militia_short,
+                    frontOrder: Some(front_order),
+                    armySkill: cohort.army_skill,
+                    armySkillTier: Some(army_skill_tier),
+                    militiaSkill: cohort.militia_skill,
+                    militiaSkillTier: Some(militia_skill_tier),
                 },
             )
         })
@@ -1946,6 +1954,11 @@ fn decode_population(
         armed_count: cohort.armedCount(),
         armed_short: cohort.armedShort(),
         militia_short: cohort.militiaShort(),
+        front_order: text(cohort.frontOrder()),
+        army_skill: cohort.armySkill(),
+        army_skill_tier: text(cohort.armySkillTier()),
+        militia_skill: cohort.militiaSkill(),
+        militia_skill_tier: text(cohort.militiaSkillTier()),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),

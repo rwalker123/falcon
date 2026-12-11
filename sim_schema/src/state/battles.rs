@@ -27,6 +27,9 @@ pub struct BattleContingentState {
     pub standing: f32,
     pub attack: f32,
     pub defense: f32,
+    /// The block's standing-weighted mean tiredness, `0` fresh to `1`.
+    #[serde(default)]
+    pub tiredness: f32,
 }
 
 /// **One side's group in a battle.**
@@ -47,6 +50,18 @@ pub struct BattleGroupState {
     /// The loss share of `start_count` at which the group breaks (the engine's own figure).
     #[serde(default)]
     pub break_point: f32,
+    /// `"strike_hard"` or `"wear_down"`.
+    #[serde(default)]
+    pub front_order: String,
+    /// The group's standing-weighted mean tiredness, `0` fresh to `1`.
+    #[serde(default)]
+    pub tiredness: f32,
+    /// The group's skill level (`0` for a pack).
+    #[serde(default)]
+    pub skill: f32,
+    /// `"raw"`, `"trained"`, `"seasoned"` or `"veteran"`.
+    #[serde(default)]
+    pub skill_tier: String,
 }
 
 /// **One battle at one of the viewer's camps.**
@@ -64,4 +79,10 @@ pub struct BattleState {
     /// Empty while the fighting goes on, else `"camp_held"`, `"camp_taken"` or `"spared"`.
     pub outcome: String,
     pub groups: Vec<BattleGroupState>,
+    /// The camp's side was caught unready when the battle opened.
+    #[serde(default)]
+    pub surprised_defence: bool,
+    /// The attacking side was caught unready when the battle opened.
+    #[serde(default)]
+    pub surprised_attack: bool,
 }

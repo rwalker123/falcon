@@ -34,6 +34,10 @@ pub struct CreatureDef {
     /// Intrinsic per-unit combat profile (bare, before any equipment loadout).
     #[serde(default)]
     pub combat: CombatStats,
+    /// How fast this creature tires at the front of a battle (`battle.tiredness_per_round`
+    /// multiplier). Absent = [`crate::fauna_config::DEFAULT_TIRE_RATE`]; finite and `>= 0`.
+    #[serde(default = "crate::fauna_config::default_tire_rate_pub")]
+    pub tire_rate: f32,
 }
 
 /// Root creatures configuration.
@@ -77,6 +81,12 @@ impl CreaturesConfig {
             .unwrap_or_default()
     }
 
+    /// The base human's tiredness rate - the multiplier on `battle.tiredness_per_round`.
+    pub fn person_tire_rate(&self) -> f32 {
+        self.by_id(PERSON_ID)
+            .map_or(crate::fauna_config::DEFAULT_TIRE_RATE, |def| def.tire_rate)
+    }
+
     /// The base `"person"` row must exist (the hunt adapter reads it) and every row's `combat` must be
     /// a legal profile: `attack >= 0` finite, `defense > 0` finite (it is a denominator in the
     /// kill/wound split).
@@ -96,6 +106,13 @@ impl CreaturesConfig {
                 Box::leak(format!("creatures.{id}.combat.attack").into_boxed_str());
             let defense_field: &'static str =
                 Box::leak(format!("creatures.{id}.combat.defense").into_boxed_str());
+            if !def.tire_rate.is_finite() || def.tire_rate < 0.0 {
+                return Err(CreaturesConfigError::Invalid {
+                    field: Box::leak(format!("creatures.{id}.tire_rate").into_boxed_str()),
+                    constraint: "be finite and at least 0".to_string(),
+                    value: def.tire_rate.to_string(),
+                });
+            }
             if !def.combat.attack.is_finite() || def.combat.attack < 0.0 {
                 return Err(CreaturesConfigError::Invalid {
                     field: attack_field,

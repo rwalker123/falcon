@@ -733,6 +733,11 @@ fn seed_snapshot() -> WorldSnapshot {
         cohort.armed_count = 3.0;
         cohort.armed_short = 2.0;
         cohort.militia_short = 1.0;
+        cohort.front_order = "wear_down".to_string();
+        cohort.army_skill = 0.2;
+        cohort.army_skill_tier = "trained".to_string();
+        cohort.militia_skill = 0.05;
+        cohort.militia_skill_tier = "raw".to_string();
         cohort.tribe_proposal = TribeProposalState {
             tile_x: 5,
             tile_y: 6,

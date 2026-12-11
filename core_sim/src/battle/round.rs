@@ -25,8 +25,13 @@
 
 use bevy::math::UVec2;
 
+use crate::battle::front::{
+    effective, is_present, order_landing, place, side_surprised, Placement,
+};
+use crate::battle::skill::after_a_round;
 use crate::battle::{
-    is_fighting_group, Battle, BattleGroup, BattleOutcome, GroupKind, GroupOrder, Pursuit, Stance,
+    is_fighting_group, Battle, BattleGroup, BattleOutcome, Cohort, GroupKind, GroupOrder, Pursuit,
+    Stance, FRESH,
 };
 use crate::combat::{
     resolve_fight, CombatStats, CombatTuning, Contingent, ContingentId, ContingentResult,
@@ -56,7 +61,7 @@ pub struct Bodies {
 }
 
 impl Bodies {
-    fn of(&self, kind: GroupKind) -> CombatStats {
+    pub(crate) fn of(&self, kind: GroupKind) -> CombatStats {
         match kind {
             GroupKind::Army | GroupKind::Militia => self.people,
             GroupKind::Pack => self.pack,
@@ -76,6 +81,10 @@ pub struct RoundContext<'a> {
     pub camp: UVec2,
     /// The pack species' `speed`.
     pub pack_speed: f32,
+    /// How fast people tire at the front (the `person` row's `tire_rate`).
+    pub people_tire_rate: f32,
+    /// How fast the pack's species tires at the front (its `tire_rate`).
+    pub pack_tire_rate: f32,
     /// The camp's hidden non-fighters (people in camp who are neither army nor militia).
     pub hidden: f32,
     /// Rollback-stable: composed by the caller from `(map_seed, tick, battle id)`.
@@ -83,6 +92,14 @@ pub struct RoundContext<'a> {
 }
 
 impl RoundContext<'_> {
+    /// The multiplier on `battle.tiredness_per_round` a group of `kind` tires at.
+    fn tire_rate(&self, kind: GroupKind) -> f32 {
+        match kind {
+            GroupKind::Army | GroupKind::Militia => self.people_tire_rate,
+            GroupKind::Pack => self.pack_tire_rate,
+        }
+    }
+
     fn mover(&self, kind: GroupKind) -> Mover {
         match kind {
             GroupKind::Army | GroupKind::Militia => Mover::People,
@@ -155,9 +172,13 @@ fn mix(seed: u64, call: u64) -> u64 {
     seed ^ call.wrapping_add(1).wrapping_mul(SEED_STRIDE)
 }
 
-fn origin(id: &ContingentId) -> Option<(usize, usize)> {
-    let (g, c) = id.as_str().split_once(':')?;
-    Some((g.parse().ok()?, c.parse().ok()?))
+/// `(group, block, cohort)` of a contingent id the engine built (`"g:b:k"`).
+fn origin(id: &ContingentId) -> Option<(usize, usize, usize)> {
+    let mut parts = id.as_str().split(':');
+    let g = parts.next()?.parse().ok()?;
+    let b = parts.next()?.parse().ok()?;
+    let k = parts.next()?.parse().ok()?;
+    Some((g, b, k))
 }
 
 /// One side of a clash: groups (by index) with the share of their headcount that takes part and the
@@ -167,60 +188,92 @@ fn origin(id: &ContingentId) -> Option<(usize, usize)> {
 struct Side {
     groups: Vec<(usize, f32, f32)>,
     received: f32,
+    /// Fights surprised (round 1 of a surprised side): the cohorts land at `surprise_landing`.
+    surprised: bool,
 }
 
 /// Damage and strikes gathered over a round's clashes, before the ledgers settle them.
 struct Tally {
-    damage: Vec<Vec<f32>>,
+    /// Damage taken, by `[group][block][cohort]`.
+    damage: Vec<Vec<Vec<f32>>>,
     killed_rows: Vec<f32>,
     down_rows: Vec<f32>,
+    /// Strikes landed, by `[group][block]` (wear is per block).
     strikes: Vec<Vec<f32>>,
 }
 
 impl Tally {
     fn new(battle: &Battle) -> Self {
-        let blank = |g: &BattleGroup| vec![0.0; g.contingents.len()];
         Self {
-            damage: battle.groups.iter().map(blank).collect(),
+            damage: battle
+                .groups
+                .iter()
+                .map(|g| {
+                    g.contingents
+                        .iter()
+                        .map(|b| vec![0.0; b.cohorts.len()])
+                        .collect()
+                })
+                .collect(),
             killed_rows: vec![0.0; battle.groups.len()],
             down_rows: vec![0.0; battle.groups.len()],
-            strikes: battle.groups.iter().map(blank).collect(),
+            strikes: battle
+                .groups
+                .iter()
+                .map(|g| vec![0.0; g.contingents.len()])
+                .collect(),
         }
     }
 
-    fn record(&mut self, group: usize, block: usize, row: &ContingentResult, received: f32) {
-        self.damage[group][block] += row.damage_dealt * received;
+    fn record(
+        &mut self,
+        (group, block, cohort): (usize, usize, usize),
+        row: &ContingentResult,
+        received: f32,
+    ) {
+        self.damage[group][block][cohort] += row.damage_dealt * received;
         self.killed_rows[group] += row.killed * received;
         self.down_rows[group] += (row.killed + row.wounded) * received;
         self.strikes[group][block] += row.strikes_landed;
     }
 }
 
-fn force_of(battle: &Battle, ctx: &RoundContext, side: &Side, id: u64) -> Force {
+fn force_of(
+    battle: &Battle,
+    ctx: &RoundContext,
+    placement: &Placement,
+    side: &Side,
+    id: u64,
+) -> Force {
     let mut contingents = Vec::new();
     for &(gi, scale, landing) in &side.groups {
         let group = &battle.groups[gi];
         let body = ctx.bodies.of(group.kind);
-        for (ci, block) in group.contingents.iter().enumerate() {
-            if block.standing <= 0.0 {
-                continue;
+        for (bi, block) in group.contingents.iter().enumerate() {
+            for (ki, cohort) in block.cohorts.iter().enumerate() {
+                // **Who is engaged is the placement's headcount** (`battle/front.rs`): a waiting
+                // fighter is left out of the clash, so it deals nothing and is not struck. The
+                // side's `scale` is its share of the clash.
+                let engaged = placement.engaged[gi][bi][ki].min(cohort.standing);
+                if engaged <= 0.0 {
+                    continue;
+                }
+                // **`landing` is the one seam situational factors enter through**; skill, tiredness
+                // and surprise come from `front::effective`, a Regroup order and a pursuit round
+                // pass their share in `landing`.
+                let eff = effective(group, block, cohort.tiredness, ctx.battle, side.surprised);
+                let mut contingent = Contingent::new(
+                    ContingentId(format!("{gi}:{bi}:{ki}")),
+                    engaged * scale,
+                    CombatStats {
+                        attack: eff.attack,
+                        defense: eff.defense,
+                        ..body
+                    },
+                );
+                contingent.landing = landing * eff.landing;
+                contingents.push(contingent);
             }
-            // **Who is engaged is the headcount the side's share puts on the clash** — `Contingent::new`
-            // engages all of it; a later order that commits fewer (a front order) sets `engaged` here.
-            // **`landing` is the one seam situational factors enter through**: a Regroup order and a
-            // pursuit round pass their share of blows here. Skill, tiredness and surprise plug in at
-            // this same line.
-            let mut contingent = Contingent::new(
-                ContingentId(format!("{gi}:{ci}")),
-                block.standing * scale,
-                CombatStats {
-                    attack: block.attack,
-                    defense: block.defense,
-                    ..body
-                },
-            );
-            contingent.landing = landing;
-            contingents.push(contingent);
         }
     }
     Force {
@@ -236,11 +289,18 @@ fn force_of(battle: &Battle, ctx: &RoundContext, side: &Side, id: u64) -> Force 
 
 /// Resolve one clash of `a` against `b` through `combat::resolve_fight`, gathering what each side
 /// suffers (kept per its `received` share) and the strikes each landed.
-fn clash(battle: &Battle, ctx: &RoundContext, tally: &mut Tally, seed: u64, a: &Side, b: &Side) {
+fn clash(
+    battle: &Battle,
+    ctx: &RoundContext,
+    placement: &Placement,
+    tally: &mut Tally,
+    seed: u64,
+    (a, b): (&Side, &Side),
+) {
     let payload = FightPayload {
         sides: vec![
-            force_of(battle, ctx, a, SIDE_A),
-            force_of(battle, ctx, b, SIDE_B),
+            force_of(battle, ctx, placement, a, SIDE_A),
+            force_of(battle, ctx, placement, b, SIDE_B),
         ],
         terrain: Vec::new(),
         seed,
@@ -248,18 +308,34 @@ fn clash(battle: &Battle, ctx: &RoundContext, tally: &mut Tally, seed: u64, a: &
     let outcome = resolve_fight(&payload, ctx.combat);
     for row in &outcome.results {
         let side = if row.force == ForceId(SIDE_A) { a } else { b };
-        let Some((group, block)) = origin(&row.kind) else {
+        let Some(from) = origin(&row.kind) else {
             continue;
         };
-        tally.record(group, block, row, side.received);
+        tally.record(from, row, side.received);
     }
 }
 
 /// Settle a tally onto the groups: each group's gathered damage goes through its ledger, and the
-/// bodies it finishes come off its blocks in proportion to the damage each block took.
-fn settle(battle: &mut Battle, ctx: &RoundContext, tally: &Tally, report: &mut RoundReport) {
+/// bodies it finishes come off its cohorts in proportion to the damage each took. Returns the bodies
+/// removed from each cohort, `[group][block][cohort]`.
+fn settle(
+    battle: &mut Battle,
+    ctx: &RoundContext,
+    tally: &Tally,
+    report: &mut RoundReport,
+) -> Vec<Vec<Vec<f32>>> {
+    let mut removed_by_cohort: Vec<Vec<Vec<f32>>> = battle
+        .groups
+        .iter()
+        .map(|g| {
+            g.contingents
+                .iter()
+                .map(|b| vec![0.0; b.cohorts.len()])
+                .collect()
+        })
+        .collect();
     for (gi, group) in battle.groups.iter_mut().enumerate() {
-        let total: f32 = tally.damage[gi].iter().sum();
+        let total: f32 = tally.damage[gi].iter().flatten().sum();
         if total <= 0.0 {
             continue;
         }
@@ -271,16 +347,21 @@ fn settle(battle: &mut Battle, ctx: &RoundContext, tally: &Tally, report: &mut R
             NO_SPLIT_KILLED_SHARE
         };
         let mut removed = 0.0;
-        for (block, damage) in group.contingents.iter_mut().zip(&tally.damage[gi]) {
-            let taken = (down * damage / total).min(block.standing);
-            block.standing -= taken;
-            removed += taken;
+        for (bi, block) in group.contingents.iter_mut().enumerate() {
+            for (ki, cohort) in block.cohorts.iter_mut().enumerate() {
+                let damage = tally.damage[gi][bi][ki];
+                let taken = (down * damage / total).min(cohort.standing);
+                cohort.standing -= taken;
+                removed += taken;
+                removed_by_cohort[gi][bi][ki] = taken;
+            }
         }
         group.killed += removed * killed_share;
         group.wounded += removed * (1.0 - killed_share);
         report.losses[gi].killed += removed * killed_share;
         report.losses[gi].wounded += removed * (1.0 - killed_share);
     }
+    removed_by_cohort
 }
 
 fn note_strikes(battle: &Battle, tally: &Tally, report: &mut RoundReport) {
@@ -315,17 +396,17 @@ pub(crate) fn break_point(group: &BattleGroup, config: &BattleConfig) -> f32 {
                 Stance::Defence => config.break_point_defence,
                 Stance::Attack => config.break_point_attack,
             };
-            point * b.standing / standing
+            point * b.standing() / standing
         })
         .sum()
 }
 
-/// A group's share of the blows its side takes: its headcount, cut to the regroup share while it
-/// falls back.
-fn blow_weight(group: &BattleGroup, config: &BattleConfig) -> f32 {
+/// A group's share of the blows its side takes: the headcount it has engaged, cut to the regroup
+/// share while it falls back.
+fn blow_weight(group: &BattleGroup, engaged: f32, config: &BattleConfig) -> f32 {
     match group.order {
-        GroupOrder::Regroup => group.standing() * config.regroup_blow_share,
-        GroupOrder::Hold | GroupOrder::Retreat => group.standing(),
+        GroupOrder::Regroup => engaged * config.regroup_blow_share,
+        GroupOrder::Hold | GroupOrder::Retreat => engaged,
     }
 }
 
@@ -378,18 +459,31 @@ pub fn fight_round(battle: &mut Battle, ctx: &RoundContext) -> RoundReport {
     }
 
     battle.rounds_fought += 1;
-    let seed = mix(ctx.seed, u64::from(battle.rounds_fought));
+    let round = battle.rounds_fought;
+    let seed = mix(ctx.seed, u64::from(round));
     let mut call = 0_u64;
     let mut next_seed = || {
         call += 1;
         mix(seed, call)
     };
 
+    // **Who is on the front this round** - the places close combat gives each side, filled by each
+    // group's front order. A waiting fighter takes no part in any clash below.
+    let placement = place(battle, ctx);
+    let engaged_in = |gi: usize| placement.group_total(gi) > 0.0;
     let defenders: Vec<usize> = (0..battle.groups.len())
-        .filter(|&i| battle.groups[i].kind.defends() && is_fighting_group(&battle.groups[i]))
+        .filter(|&i| {
+            battle.groups[i].kind.defends()
+                && is_present(battle, &battle.groups[i], round)
+                && engaged_in(i)
+        })
         .collect();
     let attackers: Vec<usize> = (0..battle.groups.len())
-        .filter(|&i| !battle.groups[i].kind.defends() && is_fighting_group(&battle.groups[i]))
+        .filter(|&i| {
+            !battle.groups[i].kind.defends()
+                && is_present(battle, &battle.groups[i], round)
+                && engaged_in(i)
+        })
         .collect();
     let broke_before: Vec<f32> = battle
         .groups
@@ -400,38 +494,38 @@ pub fn fight_round(battle: &mut Battle, ctx: &RoundContext) -> RoundReport {
 
     let weights: Vec<f32> = defenders
         .iter()
-        .map(|&i| blow_weight(&battle.groups[i], ctx.battle))
+        .map(|&i| blow_weight(&battle.groups[i], placement.group_total(i), ctx.battle))
         .collect();
     let weight_total: f32 = weights.iter().sum();
+    let defenders_engaged: f32 = defenders.iter().map(|&d| placement.group_total(d)).sum();
     let hidden_in_play = ctx.hidden > 0.0;
     let reaching_fighters = if hidden_in_play {
         1.0 - ctx.battle.stray_share
     } else {
         1.0
     };
+    let defence_surprised = side_surprised(battle, true, round);
+    let attack_surprised = side_surprised(battle, false, round);
 
     let mut tally = Tally::new(battle);
     for (&gi, weight) in defenders.iter().zip(&weights) {
+        if attackers.is_empty() {
+            break;
+        }
         // A group's share of the attackers' blows; with every group's weight at zero the blows fall
-        // by headcount alone.
+        // by the headcount engaged alone.
         let share = if weight_total > 0.0 {
             weight / weight_total
         } else {
-            battle.groups[gi].standing()
-                / defenders
-                    .iter()
-                    .map(|&d| battle.groups[d].standing())
-                    .sum::<f32>()
+            placement.group_total(gi) / defenders_engaged
         };
-        // A group falling back lands only `regroup_blow_share` of its blows — through `landing`, so
-        // the whole group still stands in the clash.
-        let landing = match battle.groups[gi].order {
-            GroupOrder::Regroup => ctx.battle.regroup_blow_share,
-            GroupOrder::Hold | GroupOrder::Retreat => NEUTRAL_LANDING,
-        };
+        // A group falling back lands only `regroup_blow_share` of its blows - through `landing`, so
+        // the whole engaged group still stands in the clash.
+        let landing = order_landing(&battle.groups[gi], ctx.battle);
         let a = Side {
             groups: vec![(gi, 1.0, landing)],
             received: 1.0,
+            surprised: defence_surprised,
         };
         let b = Side {
             groups: attackers
@@ -439,13 +533,15 @@ pub fn fight_round(battle: &mut Battle, ctx: &RoundContext) -> RoundReport {
                 .map(|&i| (i, share * reaching_fighters, NEUTRAL_LANDING))
                 .collect(),
             received: 1.0,
+            surprised: attack_surprised,
         };
-        clash(battle, ctx, &mut tally, next_seed(), &a, &b);
+        clash(battle, ctx, &placement, &mut tally, next_seed(), (&a, &b));
     }
     if hidden_in_play && ctx.battle.stray_share > 0.0 {
         stray_blows(
             battle,
             ctx,
+            &placement,
             &mut tally,
             next_seed(),
             &attackers,
@@ -453,7 +549,8 @@ pub fn fight_round(battle: &mut Battle, ctx: &RoundContext) -> RoundReport {
         );
     }
     note_strikes(battle, &tally, &mut report);
-    settle(battle, ctx, &tally, &mut report);
+    let removed = settle(battle, ctx, &tally, &mut report);
+    tire_and_teach(battle, ctx, &placement, &removed, &was_fighting);
     report.fought = true;
 
     // Breaking: a group that was fighting and now has lost its break point's share of its start
@@ -479,6 +576,7 @@ pub fn fight_round(battle: &mut Battle, ctx: &RoundContext) -> RoundReport {
 fn stray_blows(
     battle: &Battle,
     ctx: &RoundContext,
+    placement: &Placement,
     tally: &mut Tally,
     seed: u64,
     attackers: &[usize],
@@ -503,9 +601,10 @@ fn stray_blows(
             .map(|&i| (i, ctx.battle.stray_share, NEUTRAL_LANDING))
             .collect(),
         received: 0.0,
+        surprised: side_surprised(battle, false, battle.rounds_fought),
     };
     let payload = FightPayload {
-        sides: vec![hidden, force_of(battle, ctx, &strays, SIDE_B)],
+        sides: vec![hidden, force_of(battle, ctx, placement, &strays, SIDE_B)],
         terrain: Vec::new(),
         seed,
     };
@@ -513,8 +612,8 @@ fn stray_blows(
         if row.force == ForceId(SIDE_A) {
             report.hidden_killed += row.killed;
             report.hidden_wounded += row.wounded;
-        } else if let Some((group, block)) = origin(&row.kind) {
-            tally.record(group, block, &row, strays.received);
+        } else if let Some(from) = origin(&row.kind) {
+            tally.record(from, &row, strays.received);
         }
     }
 }
@@ -528,6 +627,7 @@ fn pursue(
     report: &mut RoundReport,
     seed: u64,
 ) {
+    let everyone = Placement::everyone(battle);
     for (n, &quarry) in newly_broken.iter().enumerate() {
         let quarry_kind = battle.groups[quarry].kind;
         let chasers: Vec<usize> = (0..battle.groups.len())
@@ -553,6 +653,7 @@ fn pursue(
         let a = Side {
             groups: vec![(quarry, 1.0, NEUTRAL_LANDING)],
             received: 1.0,
+            surprised: false,
         };
         let b = Side {
             groups: chasers
@@ -560,13 +661,79 @@ fn pursue(
                 .map(|&i| (i, 1.0, ctx.battle.pursuit_blow_share))
                 .collect(),
             received: 0.0,
+            surprised: false,
         };
-        clash(battle, ctx, &mut tally, mix(seed, n as u64), &a, &b);
+        clash(
+            battle,
+            ctx,
+            &everyone,
+            &mut tally,
+            mix(seed, n as u64),
+            (&a, &b),
+        );
         note_strikes(battle, &tally, report);
         let before = (battle.groups[quarry].killed, battle.groups[quarry].wounded);
         settle(battle, ctx, &tally, report);
         report.losses[quarry].pursued +=
             battle.groups[quarry].killed - before.0 + battle.groups[quarry].wounded - before.1;
+    }
+}
+
+/// **After a round: tiredness and skill.** A group on Regroup recovers `recovery_regroup` in every
+/// cohort. Otherwise the engaged part of each cohort gains `tiredness_per_round x tire_rate` and the
+/// waiting part recovers `recovery_waiting`, so a cohort splits in two and the list is merged back
+/// ([`crate::battle::Contingent::merge_cohorts`]). A people's group that was engaged learns from it
+/// (`skill::after_a_round`).
+fn tire_and_teach(
+    battle: &mut Battle,
+    ctx: &RoundContext,
+    placement: &Placement,
+    removed: &[Vec<Vec<f32>>],
+    was_fighting: &[bool],
+) {
+    let cfg = ctx.battle;
+    for (gi, group) in battle.groups.iter_mut().enumerate() {
+        if !was_fighting[gi] {
+            continue;
+        }
+        let gain = cfg.tiredness_per_round * ctx.tire_rate(group.kind);
+        let regroup = group.order == GroupOrder::Regroup;
+        for (bi, block) in group.contingents.iter_mut().enumerate() {
+            let mut next = Vec::with_capacity(block.cohorts.len() * 2);
+            for (ki, cohort) in block.cohorts.iter().enumerate() {
+                let engaged = (placement.engaged[gi][bi][ki] - removed[gi][bi][ki])
+                    .clamp(0.0, cohort.standing);
+                // A group falling back recovers at the regroup rate instead of tiring.
+                let engaged_tiredness = if regroup {
+                    (cohort.tiredness - cfg.recovery_regroup).max(FRESH)
+                } else {
+                    (cohort.tiredness + gain).min(1.0)
+                };
+                next.push(Cohort {
+                    standing: engaged,
+                    tiredness: engaged_tiredness,
+                });
+                next.push(Cohort {
+                    standing: cohort.standing - engaged,
+                    tiredness: (cohort.tiredness - cfg.recovery_waiting).max(FRESH),
+                });
+            }
+            block.cohorts = next;
+            block.merge_cohorts();
+        }
+        if group.kind.defends() && placement.group_total(gi) > 0.0 {
+            group.skill = after_a_round(group.skill, cfg);
+        }
+    }
+}
+
+/// **Overnight**: between one turn's rounds and the next, every fighter recovers
+/// `battle.recovery_overnight` of its tiredness.
+pub fn rest_overnight(battle: &mut Battle, config: &BattleConfig) {
+    for group in &mut battle.groups {
+        for block in &mut group.contingents {
+            block.recover(config.recovery_overnight);
+        }
     }
 }
 
@@ -662,6 +829,7 @@ mod tests {
                 defense: PERSON.defense,
             },
             army_order: GroupOrder::Hold,
+            front: crate::battle::FrontOrder::default(),
             pursuit: Pursuit::Pursue,
             battle: &battle,
         });
@@ -695,6 +863,8 @@ mod tests {
             grid: GRID,
             camp: UVec2::new(5, 5),
             pack_speed,
+            people_tire_rate: 1.0,
+            pack_tire_rate: 1.0,
             hidden,
             seed: 7,
         }
@@ -921,6 +1091,326 @@ mod tests {
         assert_eq!(second.len(), 1);
         assert_eq!(b.rounds_fought, 2);
         assert!(b.group(GroupKind::Army).unwrap().ledger.pending() > banked);
+    }
+
+    // ---- The battle layer: front order, rotation, tiredness, skill, surprise (#850) ----------
+
+    use crate::battle::{
+        fatigue_multiplier, Contingent as Block, FrontOrder, Surprise, SURPRISE_ROUND,
+    };
+    use crate::combat::{StrikeDraw, EXPECTED_STRIKES};
+
+    /// A combat tuning that reads every roll at its expectation, so a comparison between two
+    /// battles is exact rather than a draw.
+    fn expectation() -> CombatTuning {
+        CombatTuning {
+            draw: StrikeDraw::Quantile {
+                sigmas: EXPECTED_STRIKES,
+            },
+            ..CombatTuning::default()
+        }
+    }
+
+    /// An army of unequal blocks `(attack, defense, count)`, all on defence and fresh.
+    fn army_of(blocks: &[(f32, f32, f32)], front: FrontOrder) -> BattleGroup {
+        let mut army = group_of(GroupKind::Army, 1.0, false);
+        army.contingents = blocks
+            .iter()
+            .map(|&(attack, defense, count)| {
+                Block::fresh(None, None, Stance::Defence, count, attack, defense)
+            })
+            .collect();
+        army.start_count = blocks.iter().map(|b| b.2).sum();
+        army.front = front;
+        army
+    }
+
+    fn engaged_by_block(placement: &Placement) -> Vec<f32> {
+        placement.engaged[0]
+            .iter()
+            .map(|cohorts| cohorts.iter().sum())
+            .collect()
+    }
+
+    /// Three blocks of three against one wolf (four places): a glass cannon, a sturdy hitter, and a
+    /// defender with no attack.
+    fn front_fixture(front: FrontOrder) -> (Battle, CombatTuning, BattleConfig) {
+        let blocks = [(6.0, 0.0, 3.0), (3.0, 12.0, 3.0), (0.0, 12.0, 3.0)];
+        let b = open(vec![army_of(&blocks, front), pack_group(1.0, WOLF)]);
+        (b, expectation(), config())
+    }
+
+    #[test]
+    fn strike_hard_puts_the_highest_damage_cohort_in_front() {
+        let (b, combat, cfg) = front_fixture(FrontOrder::StrikeHard);
+        let placed = engaged_by_block(&place(&b, &context(&combat, &cfg, WOLF_SPEED, 0.0)));
+        assert_eq!(placed, vec![3.0, 1.0, 0.0], "glass cannon, then sturdy");
+    }
+
+    #[test]
+    fn wear_them_down_puts_a_sturdy_hitter_ahead_of_a_glass_cannon_and_a_zero_attack_last() {
+        let (b, combat, cfg) = front_fixture(FrontOrder::WearThemDown);
+        let placed = engaged_by_block(&place(&b, &context(&combat, &cfg, WOLF_SPEED, 0.0)));
+        assert_eq!(placed, vec![1.0, 3.0, 0.0], "sturdy first, glass next");
+        assert_eq!(placed[2], 0.0, "a defender with no attack ranks last");
+    }
+
+    /// People with bare hands against two wolves: eight places, the rest wait.
+    fn crowd(people: f32) -> Battle {
+        open(vec![
+            group_of(GroupKind::Army, people, false),
+            pack_group(2.0, WOLF),
+        ])
+    }
+
+    #[test]
+    fn those_who_wait_take_no_damage_and_deal_none_and_fresh_cohorts_rotate_in() {
+        let combat = expectation();
+        let cfg = config();
+        let ctx = context(&combat, &cfg, WOLF_SPEED, 0.0);
+        let mut crowded = crowd(20.0);
+        let mut exact = crowd(8.0);
+        let first = fight_round(&mut crowded, &ctx);
+        let exact_first = fight_round(&mut exact, &ctx);
+        // Only the eight at the front fought: the same round as a camp of exactly eight.
+        assert_eq!(first.losses[1], exact_first.losses[1], "the pack's loss");
+        assert_eq!(first.strikes, exact_first.strikes, "and the blows landed");
+        let army = crowded.group(GroupKind::Army).unwrap();
+        let waiting = army.contingents[0]
+            .cohorts
+            .iter()
+            .find(|c| c.tiredness == 0.0)
+            .expect("the waiting cohort is still fresh");
+        assert_eq!(waiting.standing, 12.0, "the waiting twelve took nothing");
+        let tired = army.contingents[0]
+            .cohorts
+            .iter()
+            .find(|c| c.tiredness > 0.0)
+            .expect("the front tired");
+        assert!((tired.tiredness - cfg.tiredness_per_round).abs() < 1e-6);
+        // Next round the fresh cohort outranks the tired one and steps in.
+        let next = place(&crowded, &ctx);
+        let by_cohort: Vec<(f32, f32)> = army.contingents[0]
+            .cohorts
+            .iter()
+            .zip(&next.engaged[0][0])
+            .map(|(c, e)| (c.tiredness, *e))
+            .collect();
+        for (tiredness, engaged) in by_cohort {
+            if tiredness == 0.0 {
+                assert_eq!(engaged, 8.0, "the fresh cohort fills the places");
+            } else {
+                assert_eq!(engaged, 0.0, "the tired cohort stands back");
+            }
+        }
+    }
+
+    /// Everything the group took, in damage: whole bodies and what the ledger holds.
+    fn damage_taken(group: &BattleGroup) -> f32 {
+        (group.killed + group.wounded) * PERSON.durability + group.ledger.pending()
+    }
+
+    #[test]
+    fn a_bigger_group_outlasts_a_smaller_one_of_the_same_kit_through_rotation() {
+        let combat = expectation();
+        let cfg = config();
+        let ctx = context(&combat, &cfg, WOLF_SPEED, 0.0);
+        let (mut small, mut big) = (crowd(8.0), crowd(24.0));
+        for _ in 0..3 {
+            fight_round(&mut small, &ctx);
+            fight_round(&mut big, &ctx);
+        }
+        assert!(
+            damage_taken(big.group(GroupKind::Army).unwrap())
+                < damage_taken(small.group(GroupKind::Army).unwrap()),
+            "rotation spreads the strain over fresh fighters"
+        );
+    }
+
+    #[test]
+    fn tiredness_floors_and_overnight_rest_recovers_it() {
+        let cfg = config();
+        assert_eq!(
+            fatigue_multiplier(1.0, cfg.tiredness_floor),
+            cfg.tiredness_floor
+        );
+        assert_eq!(fatigue_multiplier(0.0, cfg.tiredness_floor), 1.0);
+        let combat = expectation();
+        let ctx = context(&combat, &cfg, SLOW_SPEED, 0.0);
+        let harmless = CombatStats {
+            attack: 0.0,
+            ..WOLF
+        };
+        let mut b = open(vec![
+            group_of(GroupKind::Army, 6.0, false),
+            pack_group(400.0, harmless),
+        ]);
+        for _ in 0..20 {
+            fight_round(&mut b, &ctx);
+        }
+        let army = b.group(GroupKind::Army).unwrap();
+        assert!(army.mean_tiredness() <= 1.0, "tiredness never passes 1");
+        assert!(army.mean_tiredness() > 0.9, "a long fight tires everyone");
+        let eff = effective(army, &army.contingents[0], 1.0, &cfg, false);
+        assert!(
+            (eff.landing - cfg.tiredness_floor).abs() < 1e-6,
+            "an exhausted group still fights, at the floor"
+        );
+        let before = army.mean_tiredness();
+        rest_overnight(&mut b, &cfg);
+        let after = b.group(GroupKind::Army).unwrap().mean_tiredness();
+        assert!(
+            (before - after - cfg.recovery_overnight).abs() < 1e-4,
+            "{before} -> {after}"
+        );
+        rest_overnight(&mut b, &cfg);
+        assert_eq!(b.group(GroupKind::Army).unwrap().mean_tiredness(), 0.0);
+    }
+
+    #[test]
+    fn wolves_tire_faster_than_people_at_equal_engagement() {
+        let combat = expectation();
+        let cfg = config();
+        let wolf_rate = crate::fauna_config::FaunaConfig::builtin()
+            .species_by_display("Grey Wolf Pack")
+            .expect("the shipped wolf")
+            .tire_rate;
+        let person_rate = crate::creatures_config::CreaturesConfig::builtin().person_tire_rate();
+        assert!(wolf_rate > person_rate);
+        let mut ctx = context(&combat, &cfg, SLOW_SPEED, 0.0);
+        ctx.people_tire_rate = person_rate;
+        ctx.pack_tire_rate = wolf_rate;
+        // Everyone on both sides is engaged: eight people, two wolves, room for all.
+        let mut b = open(vec![
+            group_of(GroupKind::Army, 8.0, false),
+            pack_group(2.0, WOLF),
+        ]);
+        fight_round(&mut b, &ctx);
+        let people = b.group(GroupKind::Army).unwrap().mean_tiredness();
+        let wolves = b.group(GroupKind::Pack).unwrap().mean_tiredness();
+        assert!(
+            wolves > people && people > 0.0,
+            "wolves {wolves} against people {people}"
+        );
+    }
+
+    #[test]
+    fn a_regrouping_group_recovers_its_waiting_at_the_waiting_rate_and_its_engaged_at_the_regroup_rate(
+    ) {
+        let combat = expectation();
+        let cfg = config();
+        let ctx = context(&combat, &cfg, SLOW_SPEED, 0.0);
+        let mut b = crowd(20.0);
+        for block in &mut b.groups[0].contingents {
+            for cohort in &mut block.cohorts {
+                cohort.tiredness = 0.5;
+            }
+        }
+        b.groups[0].order = GroupOrder::Regroup;
+        fight_round(&mut b, &ctx);
+        let cohorts = &b.group(GroupKind::Army).unwrap().contingents[0].cohorts;
+        let at = |t: f32| cohorts.iter().any(|c| (c.tiredness - t).abs() < 1e-6);
+        assert!(
+            at(0.5 - cfg.recovery_waiting),
+            "waiting at the waiting rate"
+        );
+        assert!(
+            at(0.5 - cfg.recovery_regroup),
+            "engaged at the regroup rate, and not tired"
+        );
+        assert!(cfg.recovery_regroup < cfg.recovery_waiting);
+    }
+
+    #[test]
+    fn battle_teaches_the_people_and_never_the_beasts() {
+        let combat = expectation();
+        let cfg = config();
+        let ctx = context(&combat, &cfg, SLOW_SPEED, 0.0);
+        let mut b = crowd(8.0);
+        fight_round(&mut b, &ctx);
+        let first = b.group(GroupKind::Army).unwrap().skill;
+        assert!(first > 0.0, "a round fought teaches");
+        fight_round(&mut b, &ctx);
+        let second = b.group(GroupKind::Army).unwrap().skill - first;
+        assert!(second > 0.0 && second < first, "less each time");
+        assert_eq!(b.group(GroupKind::Pack).unwrap().skill, 0.0);
+    }
+
+    #[test]
+    fn a_skilled_army_beats_the_same_army_unskilled() {
+        let combat = expectation();
+        let cfg = config();
+        let ctx = context(&combat, &cfg, SLOW_SPEED, 0.0);
+        let run = |skill: f32| {
+            let mut army = group_of(GroupKind::Army, 8.0, true);
+            army.skill = skill;
+            let mut b = open(vec![army, pack_group(40.0, WOLF)]);
+            fight_round(&mut b, &ctx);
+            (
+                damage_taken(b.group(GroupKind::Army).unwrap()),
+                damage_taken(b.group(GroupKind::Pack).unwrap()),
+            )
+        };
+        let (raw_taken, raw_dealt) = run(0.0);
+        let (skilled_taken, skilled_dealt) = run(cfg.skill_max);
+        assert!(skilled_dealt > raw_dealt, "it lands more and harder");
+        assert!(skilled_taken < raw_taken, "and is harder to hit");
+    }
+
+    /// Ten people, six of them a militia, against two wolves; the camp was caught unready.
+    fn surprised_camp() -> Battle {
+        let mut b = open(vec![
+            group_of(GroupKind::Army, 10.0, false),
+            group_of(GroupKind::Militia, 6.0, true),
+            pack_group(20.0, WOLF),
+        ]);
+        b.surprise = Surprise {
+            defence: true,
+            attack: false,
+        };
+        b
+    }
+
+    #[test]
+    fn a_surprised_camp_fights_round_one_with_part_of_its_force_and_its_militia_joins_in_round_two()
+    {
+        let combat = expectation();
+        let cfg = config();
+        let ctx = context(&combat, &cfg, SLOW_SPEED, 0.0);
+        let mut b = surprised_camp();
+        b.rounds_fought = SURPRISE_ROUND;
+        let one = place(&b, &ctx);
+        let army = one.group_total(0);
+        assert!(
+            army <= cfg.surprise_ready_share * 10.0 + 1e-6 && army > 0.0,
+            "part of the army: {army}"
+        );
+        assert_eq!(one.group_total(1), 0.0, "the militia has not arrived");
+        b.rounds_fought = SURPRISE_ROUND + 1;
+        assert!(place(&b, &ctx).group_total(1) > 0.0, "round two: it fights");
+
+        // The same camp not surprised lands more in round one.
+        let mut ready = surprised_camp();
+        ready.surprise = Surprise::default();
+        let mut caught = surprised_camp();
+        fight_round(&mut ready, &ctx);
+        let report = fight_round(&mut caught, &ctx);
+        assert!(
+            damage_taken(caught.group(GroupKind::Pack).unwrap())
+                < damage_taken(ready.group(GroupKind::Pack).unwrap()),
+            "a surprised camp lands less"
+        );
+        assert!(
+            report.strikes.iter().all(|s| s.group != GroupKind::Militia),
+            "no militia blow in round one"
+        );
+        // Surprise is round one only: a later round is the ordinary fight.
+        let mut later = surprised_camp();
+        later.rounds_fought = 4;
+        let mut plain = surprised_camp();
+        plain.surprise = Surprise::default();
+        plain.rounds_fought = 4;
+        assert_eq!(place(&later, &ctx), place(&plain, &ctx));
     }
 
     #[test]

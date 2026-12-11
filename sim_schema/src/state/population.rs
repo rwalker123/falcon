@@ -2076,6 +2076,21 @@ pub struct PopulationCohortState {
     /// Appended last.
     #[serde(default)]
     pub militia_short: f32,
+    /// The Warrior card's front order, `"strike_hard"` or `"wear_down"`. Appended last.
+    #[serde(default)]
+    pub front_order: String,
+    /// The army's skill level. Appended last.
+    #[serde(default)]
+    pub army_skill: f32,
+    /// The army's tier word: `"raw"`, `"trained"`, `"seasoned"` or `"veteran"`. Appended last.
+    #[serde(default)]
+    pub army_skill_tier: String,
+    /// The militia's skill level. Appended last.
+    #[serde(default)]
+    pub militia_skill: f32,
+    /// The militia's tier word. Appended last.
+    #[serde(default)]
+    pub militia_skill_tier: String,
 }
 
 /// **THE TRIBE LEADER'S PROPOSAL** - [`PopulationCohortState::tribe_proposal`]. See `snapshot.fbs`'s

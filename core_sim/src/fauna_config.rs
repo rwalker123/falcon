@@ -494,6 +494,11 @@ pub struct SpeciesDef {
     /// `0.1` and gives up the moment it is bloodied. Validated in `(0, 1]` when present.
     #[serde(default)]
     pub break_point: Option<f32>,
+    /// **How fast this species tires at the front of a battle** - the multiplier on
+    /// `battle.tiredness_per_round` (a person is `1`; a wolf pack tires faster and gives up
+    /// early). Absent = [`DEFAULT_TIRE_RATE`]. Validated finite and `>= 0`.
+    #[serde(default = "default_tire_rate")]
+    pub tire_rate: f32,
     /// **Does it fight back when attacked?** `0..1` — the probability it turns and fights a hunting
     /// party rather than *fleeing*. The other half of the behaviour split (with [`SpeciesDef::aggression`]):
     /// `aggression` is "does it start it", `ferocity` is "does it finish it". **Danger is DERIVED, never
@@ -590,6 +595,18 @@ fn default_husbandry_density() -> f32 {
 /// radius for a migratory herd whose species row can't be resolved (`Herd::graze_range_radius`).
 pub(crate) fn default_loiter_radius() -> u32 {
     2
+}
+
+/// A species that authors no `tire_rate` tires at the person's pace.
+pub const DEFAULT_TIRE_RATE: f32 = 1.0;
+
+fn default_tire_rate() -> f32 {
+    DEFAULT_TIRE_RATE
+}
+
+/// [`default_tire_rate`] for the creatures roster's serde default.
+pub(crate) fn default_tire_rate_pub() -> f32 {
+    DEFAULT_TIRE_RATE
 }
 
 impl SpeciesDef {
@@ -2446,6 +2463,7 @@ impl FaunaConfig {
                 species_field("combat.crowd_falloff"),
                 def.combat.crowd_falloff,
             )?;
+            require_non_negative_finite(species_field("tire_rate"), def.tire_rate)?;
             if let Some(point) = def.break_point {
                 require_positive_finite(species_field("break_point"), point)?;
                 require_in_unit_range(species_field("break_point"), point)?;

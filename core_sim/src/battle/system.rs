@@ -16,7 +16,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy::prelude::*;
 
 use super::muster::{muster, pack_group, Bare, Muster, MusterInput, Weapon};
-use super::round::{fight_turn, Bodies, RoundContext, RoundReport};
+use super::round::{fight_turn, rest_overnight, Bodies, RoundContext, RoundReport};
+use super::surprise::{is_surprised, WorldView};
 use super::{Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, Pursuit};
 use crate::belief::BeliefRegistry;
 use crate::belief_config::BeliefConfigHandle;
@@ -215,6 +216,7 @@ fn camp_muster(
         weapons,
         bare,
         army_order: Default::default(),
+        front: allocation.front_order,
         pursuit: allocation.pursue,
         battle,
     })
@@ -293,6 +295,7 @@ pub fn resolve_battles(
     graze: Option<Res<GrazeRegistry>>,
     mut bands: Query<CampParts, With<ResidentBand>>,
     mut belief: ResMut<BeliefRegistry>,
+    visibility: Option<Res<crate::visibility::VisibilityLedger>>,
 ) {
     let fauna = configs.fauna.get();
     let combat = configs.combat.get();
@@ -335,6 +338,9 @@ pub fn resolve_battles(
         if camp.working <= 0.0 {
             continue;
         }
+        // **Recruits dilute the army's skill** (`skill::BandSkill::settle_headcount`): a headcount
+        // that grew since the level was last settled means warriors at skill 0 joined.
+        alloc.skill.settle_headcount(camp.warriors);
 
         // Carry on a battle already fought, else open one if a pack has reached the camp.
         let carried = battles.at_camp(band_id).map(|battle| battle.id);
@@ -345,6 +351,8 @@ pub fn resolve_battles(
         } else {
             let Some((index, def)) = find_attacker(&herds, &fauna, camp_pos, grid.width, grid.wrap)
             else {
+                // **The army trains in peace**: a turn with no battle at the camp.
+                alloc.skill.train_in_peace(&combat.battle);
                 continue;
             };
             first_turn = true;
@@ -369,7 +377,19 @@ pub fn resolve_battles(
             pack.break_point = def.break_point;
             let mut groups = mustered.into_groups();
             groups.push(pack);
+            // **Surprise** is asked of one function: the camp is surprised if the attacker's tiles
+            // at the end of the turn before were outside its faction's sight.
+            let surprised = is_surprised(
+                &WorldView {
+                    visibility: visibility.as_deref(),
+                },
+                faction,
+                &[herd.previous_pos],
+            );
             let id = battles.begin(band_id, herd.id.clone(), tick, groups);
+            if let Some(opened) = battles.by_id.get_mut(&id) {
+                opened.surprise.defence = surprised;
+            }
             let battle = &battles.by_id[&id];
             event_log.push(line(
                 tick,
@@ -442,8 +462,29 @@ pub fn resolve_battles(
             pack_speed: def.speed,
             hidden,
             seed: battle_seed(map_seed, tick, battle_id),
+            people_tire_rate: configs.creatures.get().person_tire_rate(),
+            pack_tire_rate: def.tire_rate,
         };
+        // **Overnight**: a battle carried from an earlier turn has rested since its last round.
+        if battle.started_turn < tick {
+            rest_overnight(battle, &combat.battle);
+        }
+        // The band's skill is the authority; the groups work on a copy for the turn's rounds.
+        for group in &mut battle.groups {
+            group.skill = match group.kind {
+                GroupKind::Army => alloc.skill.army,
+                GroupKind::Militia => alloc.skill.militia,
+                GroupKind::Pack => 0.0,
+            };
+        }
         let reports = fight_turn(battle, &ctx);
+        for group in &battle.groups {
+            match group.kind {
+                GroupKind::Army => alloc.skill.army = group.skill,
+                GroupKind::Militia => alloc.skill.militia = group.skill,
+                GroupKind::Pack => {}
+            }
+        }
         let totals = TurnTotals::of(&reports);
 
         // The pack's dead come off the herd's biomass — what closes #851.

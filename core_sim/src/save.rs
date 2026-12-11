@@ -183,7 +183,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 86 | A band with no leader is staffed by main's passes again (`leaderless_staffing`): `BuildCrew` regained `fed_first`, `BandBench` regained `first_call` and `hold_losses`; a version-85 blob lacks them |
 /// | 87 | A hex has no worker cap: `StaffedCrew` lost `tile_short` (the heads a tile could not fit); a version-86 blob carries it |
 /// | 88 | Battles (#850): `SimState` gained `battles` (`Battles`, every battle and its id counter), `BattleGroup` gained `break_point`, `LaborAllocation` gained the Warrior card's `army_defence_share`, `militia_call` and `pursue`, and `FaunaConfig` species gained `speed` / `battle_success` (config only); a version-87 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 88;
+/// | 89 | Battles layer (#850): `Contingent` holds `cohorts` (standing and tiredness) instead of one `standing`, `BattleGroup` gained `front` and `skill`, `Battle` gained `surprise`, `Herd` gained `previous_pos`, and `LaborAllocation` gained `front_order` and the band's `skill` (`BandSkill`); a version-88 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 89;
 
 /// gzip level for the payload document.
 ///

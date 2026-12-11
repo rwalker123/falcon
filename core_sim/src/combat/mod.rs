@@ -658,7 +658,7 @@ pub fn blows_reaching(
             let targets = targets.max(WHOLE_BODY);
             // **Size scales the ring**: the cap and the full-strength count are for a person-sized
             // target and grow with `size` ([`size_factor`]); the cap never falls under one attacker.
-            let cap = (cap.max(0.0) * size).max(ONE_ATTACKER);
+            let cap = close_combat_cap(cap, size);
             let per_target = (attackers / targets).min(cap);
             let full = (full_strength * size).clamp(0.0, cap);
             let weighted = if per_target <= full {
@@ -678,6 +678,13 @@ pub fn blows_reaching(
             (targets * weighted).min(attackers)
         }
     }
+}
+
+/// **The most attackers that fit round ONE target of size `size`** - `close_combat_max x size`,
+/// never under one attacker ([`size_factor`] gives the size). The one statement of the ring, read by
+/// [`blows_reaching`] and by the battle layer's places at the front (`battle::front`).
+pub fn close_combat_cap(cap: f32, size: f32) -> f32 {
+    (cap.max(0.0) * size).max(ONE_ATTACKER)
 }
 
 /// **The share of ONE attacker's swings that fit round its target** — close combat per hunter.

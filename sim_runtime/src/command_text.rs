@@ -350,14 +350,14 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "warrior_settings",
         aliases: &[],
-        summary: "SET A BAND'S WARRIOR CARD for the next battle at its camp. `defence=<0..1>` is the share of the ARMY set to defence (the rest attacks); `militia=none|half|all` is how much of the band's workers are called to the camp when a battle opens (the militia is always on defence and arms from the weapons the army leaves); `pursue=on|off` sends the army after a broken foe it outpaces. Name at least one; a setting left out stays as it was. A battle already under way keeps the groups it opened with - use `battle_order` on it.",
-        usage: "warrior_settings <faction_id> <band_id> [defence=<0..1>] [militia=none|half|all] [pursue=on|off]",
+        summary: "SET A BAND'S WARRIOR CARD for the next battle at its camp. `defence=<0..1>` is the share of the ARMY set to defence (the rest attacks); `militia=none|half|all` is how much of the band's workers are called to the camp when a battle opens (the militia is always on defence and arms from the weapons the army leaves); `pursue=on|off` sends the army after a broken foe it outpaces; `front=strike_hard|wear_down` ranks the fighters for the places at the front (strike_hard: the most damage this round goes first; wear_down: the most damage before they fall goes first). Name at least one; a setting left out stays as it was. A battle already under way keeps the groups it opened with - use `battle_order` on it.",
+        usage: "warrior_settings <faction_id> <band_id> [defence=<0..1>] [militia=none|half|all] [pursue=on|off] [front=strike_hard|wear_down]",
     },
     CommandVerbHelp {
         verb: "battle_order",
         aliases: &[],
-        summary: "ORDER ONE GROUP OF THE BATTLE AT A BAND'S CAMP, effective from the next round. `hold` fights on, `regroup` pulls back to recover (it deals and takes a fraction of the blows), `retreat` quits the field - an army that retreats gives up the camp; the militia cannot retreat. `pursue=on|off` sets whether the group chases a broken foe. Refused when no battle is under way at the camp.",
-        usage: "battle_order <faction_id> <band_id> army|militia hold|regroup|retreat [pursue=on|off]",
+        summary: "ORDER ONE GROUP OF THE BATTLE AT A BAND'S CAMP, effective from the next round. `hold` fights on, `regroup` pulls back to recover (it deals and takes a fraction of the blows), `retreat` quits the field - an army that retreats gives up the camp; the militia cannot retreat. `pursue=on|off` sets whether the group chases a broken foe; `front=strike_hard|wear_down` sets how it ranks its fighters for the places at the front. Refused when no battle is under way at the camp.",
+        usage: "battle_order <faction_id> <band_id> army|militia hold|regroup|retreat [pursue=on|off] [front=strike_hard|wear_down]",
     },
     CommandVerbHelp {
         verb: "bench_auto_skip",
@@ -540,6 +540,10 @@ pub enum CommandParseError {
 const WARRIOR_KEY_DEFENCE: &str = "defence";
 /// The `warrior_settings` key naming the militia call.
 const WARRIOR_KEY_MILITIA: &str = "militia";
+/// The key naming a front order, on `warrior_settings` and `battle_order`.
+const BATTLE_KEY_FRONT: &str = "front";
+/// The front-order words, matching `battle::FrontOrder`'s wire words.
+const FRONT_ORDER_WORDS: [&str; 2] = ["strike_hard", "wear_down"];
 /// The key naming a pursue switch, on `warrior_settings` and `battle_order`.
 const BATTLE_KEY_PURSUE: &str = "pursue";
 /// The militia-call words, matching `MilitiaCall`'s wire words.
@@ -1817,6 +1821,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             let mut defence_share = None;
             let mut militia_call = None;
             let mut pursue = None;
+            let mut front = None;
             for token in parts.by_ref() {
                 let (key, value) = token
                     .split_once('=')
@@ -1833,12 +1838,23 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         )?);
                     }
                     BATTLE_KEY_PURSUE => pursue = Some(parse_pursue(value)?),
+                    BATTLE_KEY_FRONT => {
+                        front = Some(parse_word(
+                            value,
+                            &FRONT_ORDER_WORDS,
+                            "warrior_settings front",
+                        )?);
+                    }
                     _ => return Err(CommandParseError::UnexpectedToken(token.to_string())),
                 }
             }
-            if defence_share.is_none() && militia_call.is_none() && pursue.is_none() {
+            if defence_share.is_none()
+                && militia_call.is_none()
+                && pursue.is_none()
+                && front.is_none()
+            {
                 return Err(CommandParseError::MissingArgument(
-                    "a setting (defence=, militia= or pursue=)",
+                    "a setting (defence=, militia=, pursue= or front=)",
                 ));
             }
             Ok(CommandPayload::WarriorSettings {
@@ -1847,6 +1863,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 defence_share,
                 militia_call,
                 pursue,
+                front,
             })
         }
         "battle_order" => {
@@ -1863,10 +1880,14 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 .next()
                 .ok_or(CommandParseError::MissingArgument("hold|regroup|retreat"))?;
             let mut pursue = None;
+            let mut front = None;
             for token in parts.by_ref() {
                 match token.split_once('=') {
                     Some((key, value)) if key.eq_ignore_ascii_case(BATTLE_KEY_PURSUE) => {
                         pursue = Some(parse_pursue(value)?);
+                    }
+                    Some((key, value)) if key.eq_ignore_ascii_case(BATTLE_KEY_FRONT) => {
+                        front = Some(parse_word(value, &FRONT_ORDER_WORDS, "battle_order front")?);
                     }
                     _ => return Err(CommandParseError::UnexpectedToken(token.to_string())),
                 }
@@ -1877,6 +1898,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 group: parse_word(group, &BATTLE_ORDER_GROUPS, "battle_order group")?,
                 order: parse_word(order, &BATTLE_ORDER_WORDS, "battle_order order")?,
                 pursue,
+                front,
             })
         }
         "bench_auto_skip" => {
@@ -3339,6 +3361,7 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             defence_share,
             militia_call,
             pursue,
+            front,
         } => {
             let mut line = format!("warrior_settings {faction_id} {band_id}");
             if let Some(share) = defence_share {
@@ -3350,6 +3373,9 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             if let Some(on) = pursue {
                 line.push_str(&format!(" {BATTLE_KEY_PURSUE}={}", on_off(*on)));
             }
+            if let Some(front) = front {
+                line.push_str(&format!(" {BATTLE_KEY_FRONT}={front}"));
+            }
             line
         }
         CommandPayload::BattleOrder {
@@ -3358,10 +3384,14 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             group,
             order,
             pursue,
+            front,
         } => {
             let mut line = format!("battle_order {faction_id} {band_id} {group} {order}");
             if let Some(on) = pursue {
                 line.push_str(&format!(" {BATTLE_KEY_PURSUE}={}", on_off(*on)));
+            }
+            if let Some(front) = front {
+                line.push_str(&format!(" {BATTLE_KEY_FRONT}={front}"));
             }
             line
         }
@@ -6151,13 +6181,14 @@ mod tests {
         use crate::commands::CommandEnvelope;
         let cases = [
             (
-                "warrior_settings 1 7 defence=0.6 militia=half pursue=on",
+                "warrior_settings 1 7 defence=0.6 militia=half pursue=on front=wear_down",
                 CommandPayload::WarriorSettings {
                     faction_id: 1,
                     band_id: 7,
                     defence_share: Some(0.6),
                     militia_call: Some("half".into()),
                     pursue: Some(true),
+                    front: Some("wear_down".into()),
                 },
             ),
             (
@@ -6168,6 +6199,7 @@ mod tests {
                     defence_share: None,
                     militia_call: None,
                     pursue: Some(false),
+                    front: None,
                 },
             ),
             (
@@ -6178,6 +6210,18 @@ mod tests {
                     group: "army".into(),
                     order: "regroup".into(),
                     pursue: None,
+                    front: None,
+                },
+            ),
+            (
+                "battle_order 1 7 army hold front=strike_hard",
+                CommandPayload::BattleOrder {
+                    faction_id: 1,
+                    band_id: 7,
+                    group: "army".into(),
+                    order: "hold".into(),
+                    pursue: None,
+                    front: Some("strike_hard".into()),
                 },
             ),
             (
@@ -6188,6 +6232,7 @@ mod tests {
                     group: "militia".into(),
                     order: "hold".into(),
                     pursue: Some(false),
+                    front: None,
                 },
             ),
         ];
@@ -6215,6 +6260,7 @@ mod tests {
             "warrior_settings 1 7 defence=lots",
             "warrior_settings 1 7 stance=on",
             "warrior_settings 1 7 half",
+            "warrior_settings 1 7 front=charge",
             "battle_order 1 7 army",
             "battle_order 1 7 pack hold",
             "battle_order 1 7 army charge",

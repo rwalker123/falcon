@@ -618,6 +618,7 @@
       "speed": 6.0,
       "battle_success": "sniff_and_leave",
       "break_point": 0.1,
+      "tire_rate": 2.0,
       "prey_ratio": 0.10,
       "fodder_per_biomass": 0.0,
       "hunt_yield": {

@@ -8,10 +8,11 @@ use std::collections::BTreeSet;
 use sim_runtime::{BattleContingentState, BattleGroupState, BattleState, BattleToeRowState};
 
 use crate::battle::muster::Muster;
+use crate::battle::orders::front_word;
 use crate::battle::round::break_point;
 use crate::battle::{
-    Battle, BattleGroup, BattleOutcome, Battles, GroupKind, GroupOrder, MilitiaCall, Pursuit,
-    Stance,
+    Battle, BattleGroup, BattleOutcome, Battles, Contingent, GroupKind, GroupOrder, MilitiaCall,
+    Pursuit, SkillTier, Stance,
 };
 use crate::combat_config::BattleConfig;
 use crate::components::BandId;
@@ -76,6 +77,10 @@ fn group_state(group: &BattleGroup, config: &BattleConfig) -> BattleGroupState {
         order: order_word(group.order).to_string(),
         pursue: group.pursuit == Pursuit::Pursue,
         break_point: break_point(group, config),
+        front_order: front_word(group.front).to_string(),
+        tiredness: group.mean_tiredness(),
+        skill: group.skill,
+        skill_tier: SkillTier::of(group.skill, config).word().to_string(),
         contingents: group
             .contingents
             .iter()
@@ -83,9 +88,14 @@ fn group_state(group: &BattleGroup, config: &BattleConfig) -> BattleGroupState {
                 weapon: c.weapon.clone().unwrap_or_default(),
                 tier: c.tier.clone().unwrap_or_default(),
                 stance: stance_word(c.stance).to_string(),
-                standing: c.standing,
+                standing: c.standing(),
                 attack: c.attack,
                 defense: c.defense,
+                tiredness: if c.standing() > 0.0 {
+                    c.tiredness_sum() / c.standing()
+                } else {
+                    0.0
+                },
             })
             .collect(),
     }
@@ -112,6 +122,8 @@ fn battle_state(
             .iter()
             .map(|group| group_state(group, config))
             .collect(),
+        surprised_defence: battle.surprise.defence,
+        surprised_attack: battle.surprise.attack,
     }
 }
 
@@ -135,11 +147,11 @@ fn toe_rows(group: &BattleGroup) -> Vec<BattleToeRowState> {
     group
         .contingents
         .iter()
-        .filter(|c| c.standing > 0.0)
+        .filter(|c| c.standing() > 0.0)
         .map(|c| BattleToeRowState {
             stance: stance_word(c.stance).to_string(),
             item: c.weapon.clone().unwrap_or_default(),
-            count: c.standing,
+            count: c.standing(),
             attack: c.attack,
             defense: c.defense,
         })
@@ -165,7 +177,7 @@ impl WarriorCard {
                 .contingents
                 .iter()
                 .filter(|c| c.weapon.is_some())
-                .map(|c| c.standing)
+                .map(Contingent::standing)
                 .sum()
         };
         let bare_army = muster.army.standing() - armed(&muster.army);
@@ -182,21 +194,20 @@ impl WarriorCard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::battle::Contingent;
     use crate::combat::DamageLedger;
 
     fn group(kind: GroupKind, weapon: Option<&str>, standing: f32) -> BattleGroup {
         BattleGroup {
             kind,
             start_count: standing,
-            contingents: vec![Contingent {
-                weapon: weapon.map(str::to_string),
-                tier: None,
-                stance: Stance::Defence,
+            contingents: vec![Contingent::fresh(
+                weapon.map(str::to_string),
+                None,
+                Stance::Defence,
                 standing,
-                attack: 2.0,
-                defense: 1.0,
-            }],
+                2.0,
+                1.0,
+            )],
             killed: 1.0,
             wounded: 0.5,
             order: GroupOrder::Hold,
@@ -204,6 +215,8 @@ mod tests {
             broken: false,
             ledger: DamageLedger::default(),
             break_point: None,
+            front: Default::default(),
+            skill: 0.0,
         }
     }
 

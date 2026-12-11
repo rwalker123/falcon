@@ -112,6 +112,37 @@ pub struct BattleConfig {
     /// Hexes a turn for people on foot (`crate::movement`): the opening value of the one number a
     /// pursuit compares a beast's `speed` against. Finite and `> 0`.
     pub people_on_foot_speed: f32,
+    /// Tiredness a fighter at the front gains each round, before its species' `tire_rate`. In
+    /// `[0, 1]`.
+    pub tiredness_per_round: f32,
+    /// The least a tired cohort fights at (`m = max(this, 1 - tiredness)`): an exhausted group
+    /// still fights. In `(0, 1]`.
+    pub tiredness_floor: f32,
+    /// Tiredness a waiting cohort recovers each round. In `[0, 1]`.
+    pub recovery_waiting: f32,
+    /// Tiredness every cohort of a group on Regroup recovers each round. In `[0, 1]`.
+    pub recovery_regroup: f32,
+    /// Tiredness everyone recovers between one turn and the next. In `[0, 1]`.
+    pub recovery_overnight: f32,
+    /// The top of the skill scale: a skill level lives in `[0, skill_max]` and multiplies a group's
+    /// attack and defence by `(1 + skill)`. Finite and `> 0`.
+    pub skill_max: f32,
+    /// The level the army trains to in peace. In `[0, skill_max]`.
+    pub skill_trained: f32,
+    /// Skill the army gains per turn out of battle while under `skill_trained`. Finite, `>= 0`.
+    pub train_rate_per_turn: f32,
+    /// Skill a group gains for a round fought, scaled by `(1 - skill / skill_max)`. Finite, `>= 0`.
+    pub battle_gain: f32,
+    /// The skill at which the tier word reads *trained*; below it, *raw*. Positive.
+    pub skill_tier_trained: f32,
+    /// The skill at which the tier word reads *seasoned*. Above `skill_tier_trained`.
+    pub skill_tier_seasoned: f32,
+    /// The skill at which the tier word reads *veteran*. Above `skill_tier_seasoned`.
+    pub skill_tier_veteran: f32,
+    /// The share of a surprised side that can be engaged in round 1. In `(0, 1]`.
+    pub surprise_ready_share: f32,
+    /// The landing multiplier a surprised side fights round 1 at. In `(0, 1]`.
+    pub surprise_landing: f32,
 }
 
 impl BattleConfig {
@@ -145,8 +176,63 @@ impl BattleConfig {
             self.opening_defence_share,
             true,
         )?;
-        require_positive_finite("battle.people_on_foot_speed", self.people_on_foot_speed)
+        require_positive_finite("battle.people_on_foot_speed", self.people_on_foot_speed)?;
+        require_unit_range("battle.tiredness_per_round", self.tiredness_per_round, true)?;
+        require_unit_range("battle.tiredness_floor", self.tiredness_floor, false)?;
+        require_unit_range("battle.recovery_waiting", self.recovery_waiting, true)?;
+        require_unit_range("battle.recovery_regroup", self.recovery_regroup, true)?;
+        require_unit_range("battle.recovery_overnight", self.recovery_overnight, true)?;
+        require_positive_finite("battle.skill_max", self.skill_max)?;
+        if !self.skill_trained.is_finite()
+            || self.skill_trained < 0.0
+            || self.skill_trained > self.skill_max
+        {
+            return Err(CombatConfigError::Invalid {
+                field: "battle.skill_trained",
+                constraint: "be finite and in [0, skill_max]".to_string(),
+                value: self.skill_trained.to_string(),
+            });
+        }
+        require_non_negative_finite("battle.train_rate_per_turn", self.train_rate_per_turn)?;
+        require_non_negative_finite("battle.battle_gain", self.battle_gain)?;
+        require_positive_finite("battle.skill_tier_trained", self.skill_tier_trained)?;
+        if !self.skill_tier_seasoned.is_finite()
+            || self.skill_tier_seasoned <= self.skill_tier_trained
+        {
+            return Err(CombatConfigError::Invalid {
+                field: "battle.skill_tier_seasoned",
+                constraint: "be finite and above skill_tier_trained".to_string(),
+                value: self.skill_tier_seasoned.to_string(),
+            });
+        }
+        if !self.skill_tier_veteran.is_finite()
+            || self.skill_tier_veteran <= self.skill_tier_seasoned
+        {
+            return Err(CombatConfigError::Invalid {
+                field: "battle.skill_tier_veteran",
+                constraint: "be finite and above skill_tier_seasoned".to_string(),
+                value: self.skill_tier_veteran.to_string(),
+            });
+        }
+        require_unit_range(
+            "battle.surprise_ready_share",
+            self.surprise_ready_share,
+            false,
+        )?;
+        require_unit_range("battle.surprise_landing", self.surprise_landing, false)
     }
+}
+
+/// `value` must be finite and at least `0`.
+fn require_non_negative_finite(field: &'static str, value: f32) -> Result<(), CombatConfigError> {
+    if !value.is_finite() || value < 0.0 {
+        return Err(CombatConfigError::Invalid {
+            field,
+            constraint: "be finite and at least 0".to_string(),
+            value: value.to_string(),
+        });
+    }
+    Ok(())
 }
 
 /// `value` must be finite and in `[0, 1]` (`zero_ok`) or `(0, 1]`.
@@ -512,7 +598,7 @@ mod tests {
     #[test]
     fn validate_rejects_each_out_of_range_battle_lever() {
         type Poke = fn(&mut BattleConfig);
-        let cases: [(&str, Poke); 9] = [
+        let cases: [(&str, Poke); 23] = [
             ("battle.rounds_per_turn", |b| b.rounds_per_turn = 0),
             ("battle.regroup_blow_share", |b| b.regroup_blow_share = 1.5),
             ("battle.stray_share", |b| b.stray_share = -0.1),
@@ -530,6 +616,32 @@ mod tests {
             ("battle.people_on_foot_speed", |b| {
                 b.people_on_foot_speed = 0.0
             }),
+            ("battle.tiredness_per_round", |b| {
+                b.tiredness_per_round = -0.1
+            }),
+            ("battle.tiredness_floor", |b| b.tiredness_floor = 0.0),
+            ("battle.recovery_waiting", |b| b.recovery_waiting = 1.5),
+            ("battle.recovery_regroup", |b| b.recovery_regroup = -1.0),
+            ("battle.recovery_overnight", |b| {
+                b.recovery_overnight = f32::NAN
+            }),
+            ("battle.skill_max", |b| b.skill_max = 0.0),
+            ("battle.skill_trained", |b| b.skill_trained = 0.9),
+            ("battle.train_rate_per_turn", |b| {
+                b.train_rate_per_turn = -1.0
+            }),
+            ("battle.battle_gain", |b| b.battle_gain = f32::INFINITY),
+            ("battle.skill_tier_trained", |b| b.skill_tier_trained = 0.0),
+            ("battle.skill_tier_seasoned", |b| {
+                b.skill_tier_seasoned = b.skill_tier_trained
+            }),
+            ("battle.skill_tier_veteran", |b| {
+                b.skill_tier_veteran = b.skill_tier_seasoned
+            }),
+            ("battle.surprise_ready_share", |b| {
+                b.surprise_ready_share = 0.0
+            }),
+            ("battle.surprise_landing", |b| b.surprise_landing = 1.5),
         ];
         for (name, poke) in cases {
             let mut config = CombatConfig::builtin().as_ref().clone();

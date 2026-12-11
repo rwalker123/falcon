@@ -995,6 +995,10 @@ message WarriorSettingsCommand {
   // "none", "half" or "all".
   optional string militia_call = 4;
   optional bool pursue = 5;
+  // How the army and the militia rank their fighters for the places at the front:
+  // "strike_hard" (the most damage this round goes first) or "wear_down" (the most damage before
+  // they fall goes first). Unset leaves it.
+  optional string front = 6;
 }
 
 // An order to one group of the battle at a band's camp, effective from the next round.
@@ -1007,6 +1011,8 @@ message BattleOrderCommand {
   string order = 4;
   // Sets whether the group pursues a broken foe; unset leaves it.
   optional bool pursue = 5;
+  // Sets the group's front order, "strike_hard" or "wear_down"; unset leaves it.
+  optional string front = 6;
 }
 
 // ---------------------------------------------------------------------------------------------

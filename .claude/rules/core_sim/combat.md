@@ -48,9 +48,10 @@ the casualty math lives in a first-class module, never as a bespoke hunt formula
   ```
 
   - **`landing` is the seam** — `Contingent::landing` (default `NEUTRAL_LANDING` 1.0) multiplies the
-    chance to land. Order share (a Regroup group, a pursuit round), and later skill, tiredness and surprise,
-    are all `landing` values, never a second hit formula. `Contingent::engaged` is the number of its bodies
-    an enemy can reach (default `count`; the battle layer's front order will supply less).
+    chance to land. Order share (a Regroup group, a pursuit round), tiredness and surprise are all `landing`
+    values, never a second hit formula. `Contingent::engaged` is the number of its bodies an enemy can reach
+    (default `count`); the battle layer keeps a fighter out of the clash by leaving it out of the `Force`
+    (`battles.md` -> front), and `close_combat_cap` is the one statement of the ring `blows_reaching` and the front read.
   - **Close combat** (`blows_reaching`, `AttackKind::Melee`): at most `close_combat_max` attackers fit round
     one target; the first `full_strength` of them count 1 and each one past it counts `(1 − crowd_falloff)`
     less than the last, and blows are `min(attackers, targets × curve(attackers / targets))`. `full_strength` /

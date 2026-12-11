@@ -12,7 +12,9 @@
 //! - **A warrior with no weapon fights bare-handed; a worker with none does not muster.**
 //! - **The militia is always on defence**, and is capped by the spare weapons it can wield.
 
-use crate::battle::{BattleGroup, Contingent, GroupKind, GroupOrder, MilitiaCall, Pursuit, Stance};
+use crate::battle::{
+    BattleGroup, Contingent, FrontOrder, GroupKind, GroupOrder, MilitiaCall, Pursuit, Stance,
+};
 use crate::combat::{CombatStats, DamageLedger};
 use crate::combat_config::BattleConfig;
 use crate::equipment_config::{EquipmentConfig, KitJob, WieldProfile};
@@ -75,6 +77,8 @@ pub struct MusterInput<'a> {
     /// Standing answers the Warrior card carries for the battle's first round.
     pub army_order: GroupOrder,
     pub pursuit: Pursuit,
+    /// The Warrior card's front order, carried by both groups the muster raises.
+    pub front: FrontOrder,
     pub battle: &'a BattleConfig,
 }
 
@@ -122,14 +126,14 @@ pub fn muster(input: &MusterInput) -> Muster {
     );
     for (stance, unarmed) in army_demand {
         if unarmed > 0.0 {
-            army_contingents.push(Contingent {
-                weapon: None,
-                tier: None,
+            army_contingents.push(Contingent::fresh(
+                None,
+                None,
                 stance,
-                standing: unarmed,
-                attack: input.bare.attack,
-                defense: input.bare.defense,
-            });
+                unarmed,
+                input.bare.attack,
+                input.bare.defense,
+            ));
         }
     }
 
@@ -157,6 +161,7 @@ pub fn muster(input: &MusterInput) -> Muster {
             army_contingents,
             input.army_order,
             input.pursuit,
+            input.front,
         ),
         militia: group(
             GroupKind::Militia,
@@ -164,6 +169,7 @@ pub fn muster(input: &MusterInput) -> Muster {
             militia_contingents,
             GroupOrder::Hold,
             input.pursuit,
+            input.front,
         ),
         militia_called: called,
         militia_short: short,
@@ -176,6 +182,7 @@ fn group(
     contingents: Vec<Contingent>,
     order: GroupOrder,
     pursuit: Pursuit,
+    front: FrontOrder,
 ) -> BattleGroup {
     BattleGroup {
         kind,
@@ -188,6 +195,8 @@ fn group(
         broken: false,
         ledger: DamageLedger::default(),
         break_point: None,
+        front,
+        skill: 0.0,
     }
 }
 
@@ -197,16 +206,17 @@ pub fn pack_group(count: f32, body: CombatStats) -> BattleGroup {
     group(
         GroupKind::Pack,
         count,
-        vec![Contingent {
-            weapon: None,
-            tier: None,
-            stance: Stance::Attack,
-            standing: count,
-            attack: body.attack,
-            defense: body.defense,
-        }],
+        vec![Contingent::fresh(
+            None,
+            None,
+            Stance::Attack,
+            count,
+            body.attack,
+            body.defense,
+        )],
         GroupOrder::Hold,
         Pursuit::default(),
+        FrontOrder::default(),
     )
 }
 
@@ -296,20 +306,20 @@ fn arm(
                 && c.weapon.as_deref() == Some(weapons[weapon].item.as_str())
                 && c.tier.as_deref() == Some(weapons[weapon].tier.as_str())
         }) {
-            existing.standing += count;
+            existing.cohorts[0].standing += count;
             continue;
         }
         let Some(profile) = weapons[weapon].profile_for(kind) else {
             continue;
         };
-        out.push(Contingent {
-            weapon: Some(weapons[weapon].item.clone()),
-            tier: Some(weapons[weapon].tier.clone()),
+        out.push(Contingent::fresh(
+            Some(weapons[weapon].item.clone()),
+            Some(weapons[weapon].tier.clone()),
             stance,
-            standing: count,
-            attack: profile.attack,
-            defense: profile.defense,
-        });
+            count,
+            profile.attack,
+            profile.defense,
+        ));
     }
     out
 }
@@ -363,6 +373,7 @@ mod tests {
                 defense: 1.0,
             },
             army_order: GroupOrder::Hold,
+            front: FrontOrder::default(),
             pursuit: Pursuit::Pursue,
             battle,
         }
@@ -377,7 +388,7 @@ mod tests {
             .contingents
             .iter()
             .filter(|c| c.weapon.as_deref() == Some(item) && c.stance == stance)
-            .map(|c| c.standing)
+            .map(Contingent::standing)
             .sum()
     }
 
@@ -386,7 +397,7 @@ mod tests {
             .contingents
             .iter()
             .filter(|c| c.weapon.is_none())
-            .map(|c| c.standing)
+            .map(Contingent::standing)
             .sum()
     }
 

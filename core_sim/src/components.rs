@@ -6852,6 +6852,12 @@ pub struct LaborAllocation {
     pub militia_call: crate::battle::MilitiaCall,
     /// **The Warrior card's pursue switch** ([`crate::battle::Pursuit`]); opens at `Pursue`.
     pub pursue: crate::battle::Pursuit,
+    /// **The Warrior card's front order** ([`crate::battle::FrontOrder`]): how the army and the
+    /// militia rank their fighters for the places at the front; opens at Strike hard. Intent.
+    pub front_order: crate::battle::FrontOrder,
+    /// **The band's skill levels** - the army's and the militia's ([`crate::battle::BandSkill`]).
+    /// State, not intent: it rides the save with the component and is outside the equality.
+    pub skill: crate::battle::BandSkill,
     /// **The militia a carried-over battle has pulled out of this turn's labor pool** — the workers
     /// [`crate::battle::muster_carried_battles`] stamped before labor ran, so
     /// `advance_labor_allocation` staffs from the pool less these hands (the battle outranks the
@@ -6955,6 +6961,7 @@ impl PartialEq for LaborAllocation {
             && self.army_defence_share == other.army_defence_share
             && self.militia_call == other.militia_call
             && self.pursue == other.pursue
+            && self.front_order == other.front_order
     }
 }
 

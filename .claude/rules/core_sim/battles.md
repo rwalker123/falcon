@@ -22,7 +22,7 @@ on which side with which weapon, calls the resolver once per round, and carries 
 - **`victor` and `disengaged` are not read inside a battle.** They are `resolve_fight` outputs for the callers that
   fight once; a battle keeps its own per-group ledgers and breaks groups on its own thresholds.
 - **State holds no `Entity`.** A battle names its camp by `BandId` and its attacker by herd id, so the `Battles`
-  resource rides the checkpoint and the save as it stands (`SimState::battles`, `SAVE_FORMAT_VERSION` 88).
+  resource rides the checkpoint and the save as it stands (`SimState::battles`, `SAVE_FORMAT_VERSION` 89).
 - **Every draw is seeded from `(map_seed, tick, battle id, round)`**, rollback-stable like the herd movement draws.
 
 ## Types (`battle/mod.rs`)
@@ -65,6 +65,37 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - Seeds: the caller's `(map_seed, tick, battle id)` seed is mixed with the round and the call, so every draw is its own
   stream and the same battle resolves identically on a rollback replay.
 
+## The front, tiredness, skill and surprise (`battle/front.rs`, `skill.rs`, `surprise.rs`)
+
+- **A `Contingent` is a list of cohorts** `(standing, tiredness)`; `standing()` sums them. Cohorts of one block merge
+  when their tiredness differs by less than `COHORT_MERGE_GAP`. Losses come off the engaged cohorts.
+- **The places at the front** are `close_combat_max x size_factor(enemy body)` per enemy body standing
+  (`combat::close_combat_cap`, the one statement of the ring `blows_reaching` also reads), filled from the side's whole
+  pool of cohorts. `front::place` ranks every cohort by one function: **strike hard** scores expected damage per round
+  (`expected_damage_per_blow` with skill, tiredness, order and surprise applied through `front::effective`);
+  **wear them down** multiplies that by the rounds the fighter lasts at the front (durability over the enemy's expected
+  incoming damage per front body). Ties break by `(group, block, cohort)`. Each candidate is scored under its own group's
+  `FrontOrder`, so an army and a militia on different orders share one pool.
+- **Those not placed wait**: their cohorts are left out of the clash `Force`, so they deal nothing and are not struck
+  (zeroing `engaged` alone would not stop a contingent counting as an attacker). The hidden-people stray share is unchanged.
+- **Tiredness**: engaged portions gain `tiredness_per_round x species tire_rate` (`SpeciesDef.tire_rate`, `CreatureDef.tire_rate`:
+  person 1.0, wolf 2.0); waiting portions recover `recovery_waiting`; a group on Regroup is falling back, so its engaged portions recover `recovery_regroup` instead of tiring while
+  its waiting portions still recover `recovery_waiting`; `rest_overnight` takes `recovery_overnight` off when a battle is carried into a later turn. A cohort fights at
+  `m = max(tiredness_floor, 1 - tiredness)`, applied to landing and defence (`fatigue_multiplier`).
+- **Skill** is `BandSkill { army, militia, army_headcount }` on `LaborAllocation` (saved, outside its `PartialEq`). It
+  multiplies attack and defence by `(1 + skill)` (so it scales blow damage as well as the chance to land). The army trains in
+  peace toward `skill_trained` at `train_rate_per_turn` on turns no pack reaches the camp; each round adds
+  `battle_gain x (1 - skill / skill_max)` to an engaged Army or Militia group, never past `skill_max`; recruits dilute the army
+  by headcount-weighted mean (`settle_headcount`); the militia's skill is band-level and only battle raises it.
+  `SkillTier::of` gives raw/trained/seasoned/veteran from the three tier cuts.
+- **Front order** (`FrontOrder::StrikeHard` default / `WearThemDown`) is `LaborAllocation::front_order` (inside its `PartialEq`),
+  copied onto the army group at the muster and changeable mid-battle per group by `battle_order`.
+- **Surprise**: `battle::is_surprised(&WorldView, camp faction, attacker tiles)` is true when none of the attacker's tiles was
+  `VisibilityState::Active` in the camp faction's map at the end of the previous turn (`Herd.previous_pos`, stamped at the top
+  of `advance_herds`; a world with no ledger or faction map counts as surprised). `Battle.surprise { defence, attack }` is set
+  when a battle opens. In round 1 only (`SURPRISE_ROUND`) a surprised side engages at most `surprise_ready_share` of its pool,
+  lands at `surprise_landing`, and a surprised camp's militia is absent until round 2.
+
 ## The live system (`battle/system.rs`)
 
 - `resolve_battles` replaces `advance_predator_raids` at its slot (Population stage, after
@@ -103,12 +134,12 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   else the whole list). **Viewer-scoped**: only battles at the viewer's own bands' camps, in id order. A settled
   battle is pruned at the start of the next `resolve_battles`, so it is on the wire for exactly one frame, `outcome`
   non-empty (`camp_held` / `camp_taken` / `spared`; empty while fought).
-- `BattleState { id, camp, attacker, species, startedTurn, roundsFought, outcome, groups }`; `BattleGroupState { kind
+- `BattleState { id, camp, attacker, species, startedTurn, roundsFought, outcome, groups, surprisedDefence, surprisedAttack }`; `BattleGroupState { kind
   (army/militia/pack), startCount, standing, killed, wounded, broken, order (hold/regroup/retreat), pursue,
-  contingents, breakPoint }` (`breakPoint` is the loss share of `startCount` at which the group breaks, read from
-  `battle::round::break_point`, the function the engine breaks on); each contingent `{ weapon, tier, stance, standing, attack, defense }` (empty `weapon` = bare hands).
+  contingents, breakPoint, frontOrder, tiredness, skill, skillTier }` (`tiredness` is the standing-weighted mean; `breakPoint` is the loss share of `startCount` at which the group breaks, read from
+  `battle::round::break_point`, the function the engine breaks on); each contingent `{ weapon, tier, stance, standing, attack, defense, tiredness }` (empty `weapon` = bare hands).
 - `PopulationCohortState` gains `armyDefenceShare`, `militiaCall` (none/half/all), `pursueBroken`, `armyToe` /
-  `militiaToe` (`BattleToeRow { stance, item, count, attack, defense }`), `armedCount`, `armedShort`, `militiaShort`. They are read off
+  `militiaToe` (`BattleToeRow { stance, item, count, attack, defense }`), `armedCount`, `armedShort`, `militiaShort`, `frontOrder`, `armySkill` / `armySkillTier`, `militiaSkill` / `militiaSkillTier`. They are read off
   `camp_preview`, the same `camp_muster` a battle opens with, so the card cannot drift from what would be fielded.
   `armedCount` is armed army plus armed militia; `armedShort` is bare warriors plus workers the call asked for that no
   weapon could arm; `militiaShort` is the second part alone. Own resident bands only (not on the redaction allow-list).
@@ -116,7 +147,7 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 
 ## The Warrior card's settings
 
-Three fields on `LaborAllocation`, all included in its `PartialEq` (they are intent, not telemetry):
+Fields on `LaborAllocation` (plus `front_order`, below), the intent ones included in its `PartialEq` (they are intent, not telemetry; the band's `skill` is state and is not):
 `army_defence_share: Option<f32>` (absent = the lever `battle.opening_defence_share`, read through
 `army_defence_share_or`, because the component's `Default` would otherwise give `0`), `militia_call: MilitiaCall`,
 `pursue: Pursuit`.
@@ -126,12 +157,12 @@ Three fields on `LaborAllocation`, all included in its `PartialEq` (they are int
 Two verbs, both addressed to a band, gated by `commanding_faction` like every faction-bearing order, refused
 on the `battle_round` feed channel, and replayable (they mutate the world):
 
-- `warrior_settings <faction> <band> [defence=<0..1>] [militia=none|half|all] [pursue=on|off]`
+- `warrior_settings <faction> <band> [defence=<0..1>] [militia=none|half|all] [pursue=on|off] [front=strike_hard|wear_down]`
   (`WarriorSettingsCommand`, every setting optional on the wire, at least one required). It writes the three
   fields of the Warrior card on the band's `LaborAllocation`; a field left out stands as it was. The card is
   standing intent for the **next** battle: a battle under way keeps the groups it opened with. A share outside
   `0..=1` or a call that is not `none`/`half`/`all` refuses the whole command and changes nothing.
-- `battle_order <faction> <band> army|militia hold|regroup|retreat [pursue=on|off]` (`BattleOrderCommand`).
+- `battle_order <faction> <band> army|militia hold|regroup|retreat [pursue=on|off] [front=strike_hard|wear_down]` (`BattleOrderCommand`).
   It sets `order` (and, when named, `pursuit`) on that group of the unsettled battle at the camp; the next
   round reads it. Refused when no battle is under way at the camp, the group is not in the battle or has
   broken, the group is the pack (never orderable), or the order is a militia `retreat` (the militia has no
@@ -152,4 +183,4 @@ on the `battle_round` feed channel, and replayable (they mutate the world):
 
 | File | Purpose |
 |------|---------|
-| `src/data/combat_config.json` → `battle` | `rounds_per_turn` 3, `regroup_blow_share` 0.25, `stray_share` 0.1, `break_point_defence` 0.35, `break_point_attack` 0.2, `pursuit_blow_share` 0.5, `militia_half_share` 0.5, `opening_defence_share` 0.8, `people_on_foot_speed` 3.0. All opening values to playtest; the block is required. |
+| `src/data/combat_config.json` → `battle` | `rounds_per_turn` 3, `regroup_blow_share` 0.25, `stray_share` 0.1, `break_point_defence` 0.35, `break_point_attack` 0.2, `pursuit_blow_share` 0.5, `militia_half_share` 0.5, `opening_defence_share` 0.8, `people_on_foot_speed` 3.0. `tiredness_per_round` 0.15, `tiredness_floor` 0.4, `recovery_waiting` 0.1, `recovery_regroup` 0.05, `recovery_overnight` 0.8, `skill_max` 0.5, `skill_trained` 0.15, `train_rate_per_turn` 0.01, `battle_gain` 0.02, `skill_tier_trained` 0.10 / `skill_tier_seasoned` 0.25 / `skill_tier_veteran` 0.40, `surprise_ready_share` 0.5, `surprise_landing` 0.6. All opening values to playtest; the block is required. |

@@ -10,9 +10,12 @@
 //! **State holds no `Entity`.** A battle names its camp by [`BandId`] and its attacker by herd id, so
 //! the [`Battles`] resource rides a checkpoint and a save as it stands.
 
+pub mod front;
 pub mod muster;
 pub mod orders;
 pub mod round;
+pub mod skill;
+pub mod surprise;
 pub mod system;
 
 use std::collections::BTreeMap;
@@ -20,6 +23,8 @@ use std::collections::BTreeMap;
 use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
+pub use skill::{BandSkill, SkillTier};
+pub use surprise::{is_surprised, WorldView};
 pub use system::{
     camp_preview, camp_weapons, muster_carried_battles, pack_pursuit, resolve_battles,
     BattleConfigs,
@@ -96,18 +101,120 @@ pub enum Pursuit {
     Hold,
 }
 
+/// **How a group ranks its fighters for the places at the front** (the Warrior card's setting, and a
+/// per-battle order). One ranking with one setting changed (`battle/front.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum FrontOrder {
+    /// The most damage **this round** goes first. The standing answer.
+    #[default]
+    StrikeHard,
+    /// The most damage **before they fall** goes first: how long a fighter lasts at the front times
+    /// what it deals each round.
+    WearThemDown,
+}
+
+/// Two cohorts of one block whose tiredness differs by less than this are merged after a round, so a
+/// block's cohort list stays bounded. A structural constant, not a tuning lever: it only keeps the
+/// list short, and at this gap the merge moves a fighter's tiredness by at most this much.
+pub const COHORT_MERGE_GAP: f32 = 0.02;
+
+/// A cohort that has none of its fighters left is dropped when the list is merged.
+const EMPTY_COHORT: f32 = 0.0;
+
+/// Tiredness of a fighter who has not fought.
+pub const FRESH: f32 = 0.0;
+
+/// **Fighters of one block who are equally tired.** Tiredness is in `[0, 1]`, `0` fresh.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Cohort {
+    pub standing: f32,
+    pub tiredness: f32,
+}
+
+/// **The multiplier a cohort fights at for its tiredness** - `max(floor, 1 - tiredness)`. It scales
+/// the cohort's landing chance and its defence (a tired fighter lands less and is easier to hit).
+pub fn fatigue_multiplier(tiredness: f32, floor: f32) -> f32 {
+    (1.0 - tiredness).max(floor)
+}
+
 /// **One block of fighters with one weapon and one stance.** `weapon` is `None` for bare hands (or a
 /// beast's own body). `attack` / `defense` are the per-unit values the muster priced it at, stored so
-/// a round resolves, and the wire reads, exactly what was mustered.
+/// a round resolves, and the wire reads, exactly what was mustered. The block's fighters are kept as
+/// a short list of [`Cohort`]s by tiredness.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Contingent {
     pub weapon: Option<String>,
     pub tier: Option<String>,
     pub stance: Stance,
-    /// Fighters still standing in this block (fractional, like every headcount in the sim).
-    pub standing: f32,
     pub attack: f32,
     pub defense: f32,
+    /// Fighters still standing in this block (fractional, like every headcount in the sim), by how
+    /// tired they are. Never empty of meaning: a block with nobody left holds no cohort.
+    pub cohorts: Vec<Cohort>,
+}
+
+impl Contingent {
+    /// A block of `standing` fresh fighters.
+    pub fn fresh(
+        weapon: Option<String>,
+        tier: Option<String>,
+        stance: Stance,
+        standing: f32,
+        attack: f32,
+        defense: f32,
+    ) -> Self {
+        Self {
+            weapon,
+            tier,
+            stance,
+            attack,
+            defense,
+            cohorts: vec![Cohort {
+                standing,
+                tiredness: FRESH,
+            }],
+        }
+    }
+
+    /// Fighters still standing in this block.
+    pub fn standing(&self) -> f32 {
+        self.cohorts.iter().map(|c| c.standing).sum()
+    }
+
+    /// The block's standing-weighted mean tiredness (`0` when nobody stands).
+    pub fn tiredness_sum(&self) -> f32 {
+        self.cohorts.iter().map(|c| c.standing * c.tiredness).sum()
+    }
+
+    /// Merge cohorts whose tiredness differs by less than [`COHORT_MERGE_GAP`] and drop the empty
+    /// ones, so the list stays bounded however many rounds were fought.
+    pub fn merge_cohorts(&mut self) {
+        self.cohorts.retain(|c| c.standing > EMPTY_COHORT);
+        self.cohorts
+            .sort_by(|a, b| a.tiredness.total_cmp(&b.tiredness));
+        let mut merged: Vec<Cohort> = Vec::with_capacity(self.cohorts.len());
+        for cohort in self.cohorts.drain(..) {
+            match merged.last_mut() {
+                Some(last) if cohort.tiredness - last.tiredness < COHORT_MERGE_GAP => {
+                    let total = last.standing + cohort.standing;
+                    last.tiredness = (last.tiredness * last.standing
+                        + cohort.tiredness * cohort.standing)
+                        / total;
+                    last.standing = total;
+                }
+                _ => merged.push(cohort),
+            }
+        }
+        self.cohorts = merged;
+    }
+
+    /// Everyone recovers `amount` of tiredness, floored at fresh.
+    pub fn recover(&mut self, amount: f32) {
+        for cohort in &mut self.cohorts {
+            cohort.tiredness = (cohort.tiredness - amount).max(FRESH);
+        }
+        self.merge_cohorts();
+    }
 }
 
 /// **One side's group in a battle**: its contingents, what it has lost, and what it has been told.
@@ -131,12 +238,31 @@ pub struct BattleGroup {
     /// ([`crate::battle::round::break_point`]). Only a pack carries one: a species that holds
     /// differently from the global attack break point authors `break_point` in its fauna row.
     pub break_point: Option<f32>,
+    /// How this group ranks its fighters for the places at the front.
+    pub front: FrontOrder,
+    /// This group's skill level (`[0, skill_max]`): multiplies its people's attack and defence by
+    /// `(1 + skill)`. A working copy of the band's [`BandSkill`], copied in before a turn's rounds
+    /// and written back after; a pack's stays `0`.
+    pub skill: f32,
 }
 
 impl BattleGroup {
     /// Fighters still standing across every contingent.
     pub fn standing(&self) -> f32 {
-        self.contingents.iter().map(|c| c.standing).sum()
+        self.contingents.iter().map(Contingent::standing).sum()
+    }
+
+    /// The standing-weighted mean tiredness of the group (`0` when nobody stands).
+    pub fn mean_tiredness(&self) -> f32 {
+        let standing = self.standing();
+        if standing <= 0.0 {
+            return FRESH;
+        }
+        self.contingents
+            .iter()
+            .map(Contingent::tiredness_sum)
+            .sum::<f32>()
+            / standing
     }
 
     /// Losses (killed and wounded) as a share of the start headcount; `0` for an empty group.
@@ -183,7 +309,34 @@ pub struct Battle {
     pub groups: Vec<BattleGroup>,
     /// `None` while the fighting goes on.
     pub outcome: Option<BattleOutcome>,
+    /// Which sides were caught unready when the battle opened ([`is_surprised`]).
+    pub surprise: Surprise,
 }
+
+/// **Which sides of a battle are surprised.** Its effect is round 1 only
+/// (`battle.surprise_ready_share`, `battle.surprise_landing`, and a surprised camp's militia arrives
+/// a round late).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Surprise {
+    /// The camp's side (army and militia).
+    pub defence: bool,
+    /// The attacking side.
+    pub attack: bool,
+}
+
+impl Surprise {
+    /// Whether the side `defends` names is surprised.
+    pub fn of_side(&self, defends: bool) -> bool {
+        if defends {
+            self.defence
+        } else {
+            self.attack
+        }
+    }
+}
+
+/// The round a battle's surprise bites in: its first.
+pub const SURPRISE_ROUND: u32 = 1;
 
 impl Battle {
     /// The group of `kind`, if the battle has one.
@@ -227,6 +380,7 @@ impl Battles {
                 rounds_fought: 0,
                 groups,
                 outcome: None,
+                surprise: Surprise::default(),
             },
         );
         id
@@ -248,14 +402,14 @@ mod tests {
         BattleGroup {
             kind,
             start_count: standing,
-            contingents: vec![Contingent {
-                weapon: None,
-                tier: None,
-                stance: Stance::Defence,
+            contingents: vec![Contingent::fresh(
+                None,
+                None,
+                Stance::Defence,
                 standing,
-                attack: 1.0,
-                defense: 1.0,
-            }],
+                1.0,
+                1.0,
+            )],
             killed: 0.0,
             wounded: 0.0,
             order: GroupOrder::default(),
@@ -263,6 +417,8 @@ mod tests {
             broken: false,
             ledger: DamageLedger::default(),
             break_point: None,
+            front: FrontOrder::default(),
+            skill: 0.0,
         }
     }
 

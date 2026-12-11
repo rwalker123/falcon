@@ -3,8 +3,10 @@
   "_comment_durability": "DURABILITY is how much damage a body soaks before it goes down (docs/plan_hunt_through_combat.md 4.2) - authored, never derived from mass. A person is on the BOAR/WOLF tier (20): a body with neither bulk nor armour, which takes a few solid hits and no more. It is what turns an animal's ferocity-scaled attack into casualties, so it is the single dial that says how costly a dangerous hunt and a predator raid are.",
   "_comment_crowd": "full_strength / crowd_falloff are the body's CLOSE-COMBAT SHAPE (docs/plan_battles.md, the roll): how many fight one target at full weight, and the loss per attacker past that. A person's bare hands open at 4 / 0.2 - four hands fit round a body and the next are barely in the way - and a weapon replaces the pair with its own (equipment.json wield blocks).",
   "_comment_body_mass": "BODY_MASS is the person's size in biomass units (~15 lb per unit, fauna_config _comment_biomass_scale): ten units is a 150 lb adult. It is the REFERENCE the close-combat crowd scales by (docs/plan_battles.md, Close combat): close_combat_max and every full_strength are the numbers for a person-sized target and grow with (target body_mass / this)^(1/3), the ring round a body growing with its length. Battles between people therefore keep the authored 4 / 2 / 3; a mammoth can be ringed by about 17. It must equal combat::DEFAULT_PERSON_BODY_MASS (pinned by a test).",
+  "_comment_tire_rate": "TIRE_RATE is the multiplier on combat_config battle.tiredness_per_round a creature tires at at the front of a battle (docs/plan_battles.md, Tiredness). A person is 1; a wolf pack (fauna_config) tires faster.",
   "creatures": {
     "person": {
+      "tire_rate": 1.0,
       "combat": { "attack": 1.0, "defense": 1.0, "durability": 20.0, "range": "melee", "full_strength": 4.0, "crowd_falloff": 0.2, "body_mass": 10.0 }
     }
   }

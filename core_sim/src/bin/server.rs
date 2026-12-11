@@ -1682,6 +1682,7 @@ enum Command {
         defence_share: Option<f32>,
         militia_call: Option<String>,
         pursue: Option<bool>,
+        front: Option<String>,
     },
     /// **Order one group of the battle at a band's camp** — see `handle_battle_order`.
     BattleOrder {
@@ -1690,6 +1691,7 @@ enum Command {
         group: String,
         order: String,
         pursue: Option<bool>,
+        front: Option<String>,
     },
     /// **Skip the auto order the bench is waiting on** — see `handle_bench_auto_skip`.
     BenchAutoSkip {
@@ -7273,6 +7275,7 @@ fn handle_warrior_settings(
     defence_share: Option<f32>,
     militia_call: Option<String>,
     pursue: Option<bool>,
+    front: Option<String>,
 ) {
     let applied = match core_sim::battle::orders::apply_warrior_settings(
         &mut app.world,
@@ -7281,6 +7284,7 @@ fn handle_warrior_settings(
         defence_share,
         militia_call.as_deref(),
         pursue,
+        front.as_deref(),
     ) {
         Ok(applied) => applied,
         Err(core_sim::command_seam::CommandRefusal::Refused { kind, reason }) => {
@@ -7306,12 +7310,13 @@ fn handle_warrior_settings(
         applied.band_id,
         format!("{}: Warrior card set", applied.band_label),
         Some(format!(
-            "status=applied action=warrior_settings band={band_id} defence={} militia={} pursue={}",
+            "status=applied action=warrior_settings band={band_id} defence={} militia={} pursue={} front={}",
             applied
                 .defence_share
                 .map_or_else(|| "opening".to_owned(), |share| share.to_string()),
             applied.militia_word,
             applied.pursue == core_sim::battle::Pursuit::Pursue,
+            applied.front_word,
         )),
     );
 }
@@ -7325,6 +7330,7 @@ fn handle_battle_order(
     group: String,
     order: String,
     pursue: Option<bool>,
+    front: Option<String>,
 ) {
     let applied = match core_sim::battle::orders::apply_battle_order(
         &mut app.world,
@@ -7333,6 +7339,7 @@ fn handle_battle_order(
         &group,
         &order,
         pursue,
+        front.as_deref(),
     ) {
         Ok(applied) => applied,
         Err(core_sim::command_seam::CommandRefusal::Refused { kind, reason }) => {
@@ -7358,8 +7365,9 @@ fn handle_battle_order(
         applied.band_id,
         format!("{}: the {group} is ordered to {order}", applied.band_label),
         Some(format!(
-            "status=applied action=battle_order band={band_id} group={group} order={order} pursue={}",
+            "status=applied action=battle_order band={band_id} group={group} order={order} pursue={} front={}",
             applied.pursue == core_sim::battle::Pursuit::Pursue,
+            core_sim::battle::orders::front_word(applied.front),
         )),
     );
 }
@@ -9074,12 +9082,14 @@ fn command_from_payload(
             defence_share,
             militia_call,
             pursue,
+            front,
         } => Some(Command::WarriorSettings {
             faction: FactionId(faction_id),
             band_id,
             defence_share,
             militia_call,
             pursue,
+            front,
         }),
         ProtoCommandPayload::BattleOrder {
             faction_id,
@@ -9087,12 +9097,14 @@ fn command_from_payload(
             group,
             order,
             pursue,
+            front,
         } => Some(Command::BattleOrder {
             faction: FactionId(faction_id),
             band_id,
             group,
             order,
             pursue,
+            front,
         }),
         ProtoCommandPayload::BenchAuto {
             faction_id,
@@ -10425,8 +10437,17 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             defence_share,
             militia_call,
             pursue,
+            front,
         } => {
-            handle_warrior_settings(app, faction, band_id, defence_share, militia_call, pursue);
+            handle_warrior_settings(
+                app,
+                faction,
+                band_id,
+                defence_share,
+                militia_call,
+                pursue,
+                front,
+            );
         }
         Command::BattleOrder {
             faction,
@@ -10434,8 +10455,9 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             group,
             order,
             pursue,
+            front,
         } => {
-            handle_battle_order(app, faction, band_id, group, order, pursue);
+            handle_battle_order(app, faction, band_id, group, order, pursue, front);
         }
         Command::CancelOrder {
             faction,

@@ -3771,6 +3771,31 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         militia_short: warrior_card
             .as_ref()
             .map_or(0.0, |(_, card)| card.militia_short),
+        front_order: warrior_card
+            .as_ref()
+            .map(|(alloc, _)| crate::battle::orders::front_word(alloc.front_order))
+            .unwrap_or_default()
+            .to_string(),
+        army_skill: warrior_card
+            .as_ref()
+            .map_or(0.0, |(alloc, _)| alloc.skill.army),
+        army_skill_tier: warrior_card
+            .as_ref()
+            .map(|(alloc, _)| {
+                crate::battle::SkillTier::of(alloc.skill.army, kit_levers.battle).word()
+            })
+            .unwrap_or_default()
+            .to_string(),
+        militia_skill: warrior_card
+            .as_ref()
+            .map_or(0.0, |(alloc, _)| alloc.skill.militia),
+        militia_skill_tier: warrior_card
+            .as_ref()
+            .map(|(alloc, _)| {
+                crate::battle::SkillTier::of(alloc.skill.militia, kit_levers.battle).word()
+            })
+            .unwrap_or_default()
+            .to_string(),
         culture_traits,
         culture_ancestor_pull,
         culture_drift_source_band: culture_drift.map_or(0, |pull| pull.source),

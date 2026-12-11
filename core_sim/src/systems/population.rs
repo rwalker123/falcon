@@ -3277,6 +3277,8 @@ mod food_flow_tests {
             army_defence_share: Default::default(),
             militia_call: Default::default(),
             pursue: Default::default(),
+            front_order: Default::default(),
+            skill: Default::default(),
             militia_in_battle: 0,
         };
         assert!(
@@ -3353,6 +3355,8 @@ mod food_flow_tests {
             army_defence_share: Default::default(),
             militia_call: Default::default(),
             pursue: Default::default(),
+            front_order: Default::default(),
+            skill: Default::default(),
             militia_in_battle: 0,
         };
         let flow = band_food_flow(Some(&labor)).expect("projected telemetry is real data");

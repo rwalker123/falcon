@@ -232,6 +232,7 @@ fn a_warrior_settings_command_changes_the_card_the_frame_shows() {
         Some(0.25),
         Some("half"),
         Some(false),
+        None,
     )
     .expect("the card is set");
     let frame = decoded_frame(&mut app);
@@ -254,6 +255,7 @@ fn a_militia_call_no_weapon_can_arm_reads_as_militia_short() {
         None,
         Some("all"),
         None,
+        None,
     )
     .expect("the card is set");
     let frame = decoded_frame(&mut app);
@@ -264,4 +266,57 @@ fn a_militia_call_no_weapon_can_arm_reads_as_militia_short() {
         band.militia_short
     );
     assert!(band.armed_short >= band.militia_short);
+}
+
+/// **The battle layer's fields reach the decoded frame**: the front order on the card and on each
+/// group, the band's skill with its tier word, the group's tiredness and skill, and surprise.
+#[test]
+fn the_front_order_skill_tiredness_and_surprise_reach_the_decoded_frame() {
+    let (mut app, band_id) = camp_with_a_pack();
+    core_sim::battle::orders::apply_warrior_settings(
+        &mut app.world,
+        FactionId(PLAYER),
+        band_id,
+        None,
+        None,
+        None,
+        Some("wear_down"),
+    )
+    .expect("the card is set");
+    let frame = decoded_frame(&mut app);
+    let band = player_band(&frame);
+    assert_eq!(band.front_order, "wear_down");
+    assert_eq!(band.army_skill_tier, "raw");
+    assert_eq!(band.militia_skill_tier, "raw");
+
+    run_turn(&mut app);
+    let frame = decoded_frame(&mut app);
+    let battle = &frame.battles[0];
+    let army = battle
+        .groups
+        .iter()
+        .find(|g| g.kind == "army")
+        .expect("an army");
+    let pack = battle
+        .groups
+        .iter()
+        .find(|g| g.kind == "pack")
+        .expect("the pack");
+    assert_eq!(army.front_order, "wear_down");
+    assert!(army.tiredness > 0.0, "a fought army is tired");
+    assert!(pack.tiredness > 0.0, "and so is the pack");
+    assert!(army.skill > 0.0, "battle taught the army");
+    assert_eq!(pack.skill, 0.0);
+    assert!(
+        army.contingents.iter().any(|c| c.tiredness > 0.0),
+        "the contingent rows carry tiredness"
+    );
+    // The pack stood on a tile the camp's band was watching the turn before: no surprise.
+    assert!(!battle.surprised_defence, "the camp had the pack in sight");
+    assert!(!battle.surprised_attack);
+    let band = player_band(&frame);
+    assert!(
+        band.army_skill > 0.0,
+        "the band keeps what the battle taught"
+    );
 }

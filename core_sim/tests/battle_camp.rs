@@ -660,6 +660,7 @@ fn warrior_settings_set_the_named_fields_and_leave_the_rest() {
         Some(0.4),
         Some("half"),
         None,
+        None,
     )
     .expect("applies");
     let card = app.world.get::<LaborAllocation>(band).unwrap();
@@ -674,6 +675,7 @@ fn warrior_settings_set_the_named_fields_and_leave_the_rest() {
         None,
         None,
         Some(false),
+        None,
     )
     .expect("applies");
     let card = app.world.get::<LaborAllocation>(band).unwrap();
@@ -695,8 +697,16 @@ fn warrior_settings_refuse_what_they_cannot_hold() {
         (Some(0.5), Some("most"), None),
     ] {
         assert!(
-            apply_warrior_settings(&mut app.world, FactionId(0), CAMP_BAND, share, call, pursue)
-                .is_err(),
+            apply_warrior_settings(
+                &mut app.world,
+                FactionId(0),
+                CAMP_BAND,
+                share,
+                call,
+                pursue,
+                None
+            )
+            .is_err(),
             "{share:?} {call:?} {pursue:?}"
         );
     }
@@ -715,12 +725,20 @@ fn warrior_settings_refuse_what_they_cannot_hold() {
         CAMP_BAND,
         Some(0.5),
         None,
+        None,
         None
     )
     .is_err());
-    assert!(
-        apply_warrior_settings(&mut app.world, FactionId(0), 999, Some(0.5), None, None).is_err()
-    );
+    assert!(apply_warrior_settings(
+        &mut app.world,
+        FactionId(0),
+        999,
+        Some(0.5),
+        None,
+        None,
+        None
+    )
+    .is_err());
 }
 
 /// A battle in flight at the camp, opened by hand so a test orders it before any round is fought:
@@ -730,14 +748,7 @@ fn open_battle(app: &mut App, broken_militia: bool) {
     let group = |kind: GroupKind, stance: Stance, broken: bool| BattleGroup {
         kind,
         start_count: 5.0,
-        contingents: vec![Contingent {
-            weapon: None,
-            tier: None,
-            stance,
-            standing: 5.0,
-            attack: 1.0,
-            defense: 1.0,
-        }],
+        contingents: vec![Contingent::fresh(None, None, stance, 5.0, 1.0, 1.0)],
         killed: 0.0,
         wounded: 0.0,
         order: GroupOrder::default(),
@@ -745,6 +756,8 @@ fn open_battle(app: &mut App, broken_militia: bool) {
         broken,
         ledger: core_sim::combat::DamageLedger::default(),
         break_point: None,
+        front: core_sim::battle::FrontOrder::default(),
+        skill: 0.0,
     };
     let mut groups = vec![group(GroupKind::Army, Stance::Defence, false)];
     if broken_militia {
@@ -773,6 +786,7 @@ fn a_battle_order_reaches_the_group_it_names() {
         "army",
         "regroup",
         Some(false),
+        None,
     )
     .expect("applies");
     assert_eq!(applied.order, GroupOrder::Regroup);
@@ -799,6 +813,7 @@ fn a_battle_order_is_refused_without_a_battle_or_a_legal_order() {
         "army",
         "hold",
         None,
+        None,
     )
     .expect_err("no battle yet");
     assert!(none_here.to_string().contains("No battle"));
@@ -806,8 +821,16 @@ fn a_battle_order_is_refused_without_a_battle_or_a_legal_order() {
     open_battle(&mut app, true);
     for (group, order) in [("pack", "hold"), ("army", "charge"), ("militia", "retreat")] {
         assert!(
-            apply_battle_order(&mut app.world, FactionId(0), CAMP_BAND, group, order, None)
-                .is_err(),
+            apply_battle_order(
+                &mut app.world,
+                FactionId(0),
+                CAMP_BAND,
+                group,
+                order,
+                None,
+                None
+            )
+            .is_err(),
             "{group} {order}"
         );
     }
@@ -818,6 +841,7 @@ fn a_battle_order_is_refused_without_a_battle_or_a_legal_order() {
         CAMP_BAND,
         "militia",
         "hold",
+        None,
         None,
     )
     .expect_err("a broken group");
