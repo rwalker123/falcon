@@ -1,0 +1,55 @@
+{
+  "name": "battles_playtest",
+  "note": "Turn 1: a Grey Wolf Pack of about 11 stands on the home camp and the camp's first battle opens, with 8 warriors (the Warrior card holds 10 clubs and 3 spears, so the TOE shows two weapons and everyone is armed) against it; look at the Warrior card settings, the TOE, the battle panel and the Battles dock channel. A second pack starts five hexes west and walks in on its own, opening another battle about turn 7. The rest of the band is a working economy: six held farms, the forage sites, and hunts on the sheep, boar and aurochs nearby.",
+  "world": {"preset": "earthlike", "width": 80, "height": 52, "seed": 41733, "profile": "late_forager_tribe", "archetypes": {"major": 0, "minor": 0}},
+  "factions": [
+    {
+      "faction": 0,
+      "knowledge": ["messengers", "cultivation", "seed_selection", "worked_land", "woodcraft"],
+      "rungs": [
+        {"held": {"rung": "plant:farm", "at": [12, 12]}},
+        {"held": {"rung": "plant:farm", "at": [14, 12]}},
+        {"held": {"rung": "plant:farm", "at": [13, 10]}},
+        {"held": {"rung": "plant:farm", "at": [14, 10]}},
+        {"held": {"rung": "plant:farm", "at": [15, 12]}},
+        {"held": {"rung": "plant:farm", "at": [15, 13]}}
+      ],
+      "bands": [
+        {"id": "home", "at": [13, 11], "size": 80, "ages": {"children": 0.25, "working": 0.65, "elders": 0.1}, "founding_lines": 6, "larder": [{"class": "dry", "amount": 400.0}], "auto_craft": true, "stock": {"kits": {"gathering": 20, "big_game": 10, "tillage": 20}, "items": {"clubs": 10, "spears": 3}, "materials": {"wood": 30}}}
+      ],
+      "labor": [
+        {"assign_labor": {"band": "home", "role": "warrior", "workers": 8, "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "forage", "workers": 8, "target_x": 12, "target_y": 12, "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "forage", "workers": 8, "target_x": 14, "target_y": 12, "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "forage", "workers": 8, "target_x": 13, "target_y": 10, "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "forage", "workers": 8, "target_x": 14, "target_y": 10, "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "forage", "workers": 8, "target_x": 15, "target_y": 12, "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "forage", "workers": 8, "target_x": 15, "target_y": 13, "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "forage", "workers": 4, "target_x": 12, "target_y": 13, "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "hunt", "workers": 10, "fauna_id": "boar", "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "hunt", "workers": 10, "fauna_id": "aurochs", "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "hunt", "workers": 8, "fauna_id": "sheep", "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "hunt", "workers": 8, "fauna_id": "sheep2", "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "hunt", "workers": 6, "fauna_id": "rabbit", "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "hunt", "workers": 6, "fauna_id": "fowl", "take_species": [], "move_with_herd": false}},
+        {"assign_labor": {"band": "home", "role": "hunt", "workers": 6, "fauna_id": "deer", "take_species": [], "move_with_herd": false}}
+      ],
+      "roads": [],
+      "pens": [],
+      "bench": []
+    }
+  ],
+  "tiles": [],
+  "herds": [
+    {"id": "near_pack", "species": "wolf", "at": [13, 11], "stock": 0.13, "origin": "placed"},
+    {"id": "far_pack", "species": "wolf", "at": [10, 7], "stock": 0.2, "origin": "placed"},
+    {"id": "fowl", "species": "fowl", "at": [16, 11], "stock": 1.0, "origin": "worldgen"},
+    {"id": "boar", "species": "boar", "at": [11, 9], "stock": 1.0, "origin": "worldgen"},
+    {"id": "aurochs", "species": "aurochs", "at": [19, 13], "stock": 1.0, "origin": "worldgen"},
+    {"id": "deer", "species": "deer", "at": [10, 1], "stock": 1.0, "origin": "worldgen"},
+    {"id": "sheep2", "species": "wild_sheep", "at": [13, 15], "stock": 1.0, "origin": "worldgen"},
+    {"id": "rabbit", "species": "rabbit", "at": [15, 15], "stock": 1.0, "origin": "worldgen"},
+    {"id": "sheep", "species": "wild_sheep", "at": [11, 11], "stock": 1.0, "origin": "worldgen"}
+  ],
+  "deposits": []
+}
