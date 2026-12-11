@@ -16,6 +16,8 @@ var _view: MapView = null
 #   _secondary_overflow:    tile -> count of entries past SECONDARY_VISIBLE_CAP
 var _secondary_slot_lookup: Dictionary = {}
 var _secondary_overflow: Dictionary = {}
+var _belief_places: Dictionary = {}
+
 ## The WORKED workings this frame, pushed in by `MapView._draw` — see `set_worked_workings`.
 ##   key (`working_key`) -> {"tile": Vector2i, "material": String, "crew": int}
 var _worked_workings: Dictionary = {}
@@ -47,6 +49,13 @@ func compute_slots() -> void:
 	if _view.last_hex_radius < _view.ICON_MIN_DETAIL_RADIUS:
 		return
 	var per_tile: Dictionary = {}   # Vector2i -> Array[String] of entry keys, priority order
+	# SACRED GROUND IS THE FIRST CATEGORY, so its urn always holds slot 0 (`SECONDARY_SLOT_OFFSETS[0]`,
+	# upper-left) and every other category shifts down a slot. It still counts toward
+	# `SECONDARY_VISIBLE_CAP`. Sorted so two sacred tiles' order never depends on band order; the key is
+	# per tile, so the order within a tile is moot. NO fog filter: the player's own sacred ground draws
+	# whatever the visibility.
+	for btile in _belief_places:
+		_append_secondary(per_tile, btile, belief_key(btile.x, btile.y))
 	for wsite in _view.discovered_sites:
 		var wx := int((wsite as Dictionary).get("x", -1))
 		var wy := int((wsite as Dictionary).get("y", -1))
@@ -138,6 +147,16 @@ func food_key(x: int, y: int) -> String:
 
 func herd_key(herd_id: String) -> String:
 	return "herd:%s" % herd_id
+
+## …and the SACRED GROUND's: one per tile, however many bands hold it.
+func belief_key(x: int, y: int) -> String:
+	return "belief:%d,%d" % [x, y]
+
+## The tiles of the player's sacred ground this frame (`{Vector2i: true}`, from
+## `BandOverlayRenderer.compute_belief_places`), pushed in ahead of `compute_slots` — the
+## `set_worked_workings` hand-off, for the same reason: renderers do not hold each other.
+func set_belief_places(places: Dictionary) -> void:
+	_belief_places = places if places is Dictionary else {}
 
 ## …and the WORKING's, whose identity is the `(tile, material)` PAIR (issue #650) — a hex cutting
 ## timber AND quarrying rock holds two workings, and a tile-only key would collapse them into one
@@ -248,6 +267,11 @@ func draw_workings(radius: float, origin: Vector2) -> void:
 		else:
 			_view._draw_marker_glyph(icon_center, String(face.get("glyph", "")),
 				_secondary_icon_size(radius), _view.SECONDARY_ICON_COLOR)
+
+## The side, in px, every secondary marker is drawn at — public so the sacred-ground urn (drawn by
+## `BandOverlayRenderer`) sizes to the same corner box.
+func secondary_icon_size(radius: float) -> int:
+	return _secondary_icon_size(radius)
 
 func _secondary_icon_size(radius: float) -> int:
 	return int(maxf(_view.SECONDARY_ICON_MIN_SIZE, radius * _view.SECONDARY_ICON_SIZE_FACTOR))

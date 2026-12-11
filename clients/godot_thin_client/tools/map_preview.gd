@@ -7700,6 +7700,7 @@ func _exchange_network_states() -> void:
 ## real region has exactly this shape, and an outline traced as a circle could not follow the bend.
 ## The road is also in the snapshot, so the frame shows the outline following it.
 const ANCESTORS_ANCHOR := Vector2i(4, 4)
+const SACRED_SLOT_HERD_ID := "sacred_slot_herd"
 const ANCESTORS_DISK_RADIUS := 2
 ## One tile either side of the road is within walking reach of it.
 const ANCESTORS_ROAD_REACH := 1
@@ -8269,3 +8270,32 @@ func _band_ancestors_states() -> void:
 	_assert_map("ancestors — the shown region lets go when the selection changes",
 		_count_changed_pixels(shown_frame, await _capture(),
 			_hex_probe_rect(shown_frame, ANCESTORS_BEND_TILE, ANCESTORS_PROBE_RADII)) > 0)
+	# **A BAND STANDING ON ITS OWN SACRED GROUND** — the case the urn used to vanish in (it sat at the hex
+	# centre, under the band token). Sacred ground is the FIRST secondary category, so the urn's key holds
+	# slot 0 and a food site and a herd on the same hex follow it into slots 1 and 2.
+	var on_ground := _snapshot_band_ancestors(true)
+	var on_band: Dictionary = (on_ground["populations"] as Array)[0]
+	on_band["current_x"] = ANCESTORS_ANCHOR.x
+	on_band["current_y"] = ANCESTORS_ANCHOR.y
+	on_ground["food_modules"] = [{"x": ANCESTORS_ANCHOR.x, "y": ANCESTORS_ANCHOR.y,
+		"module": "berry_patch", "kind": "forage"}]
+	on_ground["herds"] = [{
+		"id": SACRED_SLOT_HERD_ID, "label": "Red Deer (%s)" % SACRED_SLOT_HERD_ID, "species": "Red Deer",
+		"size_class": "big", "huntable": true, "ecology_phase": "thriving",
+		"x": ANCESTORS_ANCHOR.x, "y": ANCESTORS_ANCHOR.y, "biomass": 600.0, "carrying_capacity": 900.0,
+		"graze_range_radius": 1,
+	}]
+	_display_snapshot(on_ground)
+	_map.selected_unit_id = -1
+	_map._fit_map_to_view()
+	await _settle()
+	await _save("map_band_on_sacred_ground")
+	var urn_slot: int = _map.secondary_slot_of(_map.secondary_belief_key(ANCESTORS_ANCHOR.x, ANCESTORS_ANCHOR.y))
+	var food_slot: int = _map.secondary_slot_of(_map.secondary_food_key(ANCESTORS_ANCHOR.x, ANCESTORS_ANCHOR.y))
+	var herd_slot: int = _map.secondary_slot_of(_map.secondary_herd_key(SACRED_SLOT_HERD_ID))
+	_assert_map("sacred ground — a band on its anchor tile: the urn holds slot 0 (got %d)" % urn_slot,
+		urn_slot == 0)
+	_assert_map("sacred ground — a food site on that tile follows into slot 1 (got %d)" % food_slot,
+		food_slot == 1)
+	_assert_map("sacred ground — a herd on that tile follows into slot 2 (got %d)" % herd_slot,
+		herd_slot == 2)

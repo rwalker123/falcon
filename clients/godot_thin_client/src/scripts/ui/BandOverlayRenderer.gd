@@ -293,15 +293,13 @@ const ANCESTORS_RELAY_UNDER_WIDTH := 5.5
 const ANCESTORS_RELAY_UNDER_ALPHA := 0.5
 # THE ANCHOR MARKER is the `BeliefSprites` urn at true marker size, on a dark backing disc ringed in
 # violet — the expedition marker's composite (`BandMarkerRenderer._draw_expedition_body`), so it reads
-# over any terrain. The disc is a band token's radius and the sprite spans `ANCESTORS_SPRITE_FACTOR`
-# of the disc's DIAMETER, which lands the urn in the 24–41 px band the other map markers draw at.
-# `ANCESTORS_GLYPH` in violet is the fallback when the sprite does not load.
+# over any terrain. It sits in the hex's corner slot 0 like every secondary marker, so the disc's DIAMETER
+# is the secondary icon size (`MapView.secondary_icon_size`) and the sprite spans `ANCESTORS_SPRITE_FACTOR`
+# of it. `ANCESTORS_GLYPH` in violet is the fallback when the sprite does not load.
 const ANCESTORS_GLYPH := "⚱"
-const ANCESTORS_DISC_FACTOR := 0.34           # disc radius, of hex radius (= BAND_TOKEN_RADIUS_FACTOR)
 const ANCESTORS_DISC_ALPHA := 0.55
 const ANCESTORS_RING_WIDTH := 2.0
 const ANCESTORS_SPRITE_FACTOR := 0.95         # sprite size, of the disc's diameter
-const ANCESTORS_SPRITE_MIN_SIZE := 12.0       # px
 const ANCESTORS_GLYPH_FONT_FACTOR := 1.4      # of disc diameter — the ⚱ sits small in its em box
 const ANCESTORS_GLYPH_FONT_MIN := 14
 
@@ -1599,6 +1597,20 @@ func _draw_band_ancestors(band: Dictionary, band_col: int, eff_col: int, radius:
 ## popover's `show ▸` asked for is outlined: the HOLDER band's published `belief_reach_x/y`, never a reach
 ## computed here. The shown region lasts until the band selection changes or another `show ▸` replaces it.
 func draw_belief_places(radius: float, origin: Vector2) -> void:
+	for tile in compute_belief_places():
+		# **THE URN SITS IN SLOT 0 AT EVERY ZOOM.** `SecondaryMarkerRenderer.compute_slots` gives sacred
+		# ground the first slot of its hex, but it returns early at far zoom and then assigns nothing; the
+		# urn has always drawn at every zoom, so it is drawn at the slot-0 offset directly rather than
+		# asking the slot lookup — the one exception to "a marker draws where `slot_of` says".
+		var hex_center: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin)
+		_draw_ancestors_marker(_view.secondary_slot_center(hex_center, 0, radius), radius)
+	_draw_shown_belief_region(radius, origin)
+
+## THE SET OF SACRED-GROUND TILES, `{Vector2i: true}` — the distinct anchor tiles of the player's bands
+## that hold one. ONE function, read by the slot pass (`SecondaryMarkerRenderer.set_belief_places`) and
+## the draw above, so the slot a hex reserves and the urn drawn in it cannot disagree. Selection-free and
+## fog-free: the player's own sacred ground is always known.
+func compute_belief_places() -> Dictionary:
 	var marked := {}
 	for unit_variant in _view.units:
 		if not (unit_variant is Dictionary) or not HudConst.is_player_unit(unit_variant):
@@ -1610,8 +1622,7 @@ func draw_belief_places(radius: float, origin: Vector2) -> void:
 		if marked.has(tile) or tile.y < 0 or tile.y >= _view.grid_height:
 			continue
 		marked[tile] = true
-		_draw_ancestors_marker(_view._hex_center_wrapped(tile.x, tile.y, radius, origin), radius)
-	_draw_shown_belief_region(radius, origin)
+	return marked
 
 ## Ask for a sacred ground's reach to be shaded (the Beliefs popover's `show ▸`). Tied to the band selected NOW:
 ## once the selection moves, `_draw_shown_belief_region` lets it go.
@@ -1692,17 +1703,17 @@ func _draw_reach_outline(edges: Array[PackedVector2Array], color: Color, width: 
 ## The belief place's MARKER: dark disc, violet ring, then the `BeliefSprites` urn — or the violet ⚱
 ## glyph when the sprite does not load.
 func _draw_ancestors_marker(center: Vector2, radius: float) -> void:
-	var disc_radius := radius * ANCESTORS_DISC_FACTOR
+	var disc_diameter := float(_view.secondary_icon_size(radius))
+	var disc_radius := disc_diameter * 0.5
 	_view.draw_circle(center, disc_radius, Color(HudStyle.GROUND, ANCESTORS_DISC_ALPHA))
 	_view.draw_arc(center, disc_radius, 0.0, TAU, WORKED_RING_SEGMENTS, HudStyle.BELIEF,
 		ANCESTORS_RING_WIDTH, true)
 	var urn := BeliefSprites.urn()
 	if urn != null:
-		_view._draw_marker_sprite(center, urn,
-			int(maxf(ANCESTORS_SPRITE_MIN_SIZE, disc_radius * 2.0 * ANCESTORS_SPRITE_FACTOR)))
+		_view._draw_marker_sprite(center, urn, int(disc_diameter * ANCESTORS_SPRITE_FACTOR))
 		return
 	_view._draw_marker_glyph(center, ANCESTORS_GLYPH,
-		maxi(ANCESTORS_GLYPH_FONT_MIN, int(round(disc_radius * 2.0 * ANCESTORS_GLYPH_FONT_FACTOR))),
+		maxi(ANCESTORS_GLYPH_FONT_MIN, int(round(disc_diameter * ANCESTORS_GLYPH_FONT_FACTOR))),
 		HudStyle.BELIEF)
 
 ## Membership in the ancestors' reach region for a tile given in the band's EFFECTIVE column frame:

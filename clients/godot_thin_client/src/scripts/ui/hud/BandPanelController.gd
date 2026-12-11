@@ -3398,7 +3398,9 @@ func _build_extract_row(band: Dictionary, model: Dictionary) -> PanelContainer:
     row.gui_input.connect(func(event: InputEvent) -> void:
         if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
             _open_source_sheet(model))
-    line.add_child(HudWidgets.build_marker_icon(null, FoodIcons.for_material(material),
+    # The material's bundled art (`hud/wood.png`, `hud/stone.png`, the one the order lines draw), sized as the
+    # forage and hunt rows size theirs; the emoji is only the fallback when the texture does not load.
+    line.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(material), FoodIcons.for_material(material),
         HudWorkVocab.WORK_ROW_ICON_WIDTH, HudWorkVocab.WORK_ROW_FONT_SIZE))
     var title := Label.new()
     title.text = String(model["name"])

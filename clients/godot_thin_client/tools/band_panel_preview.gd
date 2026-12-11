@@ -17217,6 +17217,18 @@ func _put_the_workings_roster_back() -> void:
 func _workings_block() -> Control:
 	return _work_section_head(HudWorkVocab.WORK_SECTION_GROUNDWORK)
 
+## Does `node` or a descendant draw `texture` in a `TextureRect`? False for a null texture, so a missing
+## art file fails the claim rather than passing it.
+func _control_wears_texture(node: Node, texture: Texture2D) -> bool:
+	if texture == null:
+		return false
+	if node is TextureRect and (node as TextureRect).texture == texture:
+		return true
+	for child in node.get_children():
+		if _control_wears_texture(child, texture):
+			return true
+	return false
+
 func _workings_rows_drawn() -> Array[Control]:
 	return _collect_meta_controls(_panel, HudWorkVocab.WORKINGS_ROSTER_ROW_META, [])
 
@@ -17267,8 +17279,15 @@ func _assert_the_workings_roster_names_its_workings() -> void:
 		return
 	var rows := _workings_rows_drawn()
 	var keys: Array = []
+	var art_materials := {}
 	for row in rows:
-		keys.append(String(row.get_meta(HudWorkVocab.WORKINGS_ROSTER_ROW_META)))
+		var row_key := String(row.get_meta(HudWorkVocab.WORKINGS_ROSTER_ROW_META))
+		keys.append(row_key)
+		var material := row_key.get_slice(":", 1)
+		art_materials[material] = art_materials.get(material, true) and _control_wears_texture(row, HudSprites.for_mark(material))
+	# A workings row's icon is the material's bundled art, not its emoji.
+	_assert_band_panel("the workings rows draw a texture icon for wood and for stone (%s)" % art_materials,
+		art_materials.get(WORKINGS_WOOD, false) == true and art_materials.get(WORKINGS_STONE, false) == true)
 	# ⛔ **THE NEGATIVE FIRST.** A working this band has no `extract` row for is on the wire and must
 	# not be listed — a roster keyed on the DEPOSIT list rather than on the band's holdings would draw
 	# it, and the count alone would not say which extra row it found.

@@ -1034,9 +1034,9 @@ it. Frames `map_band_ancestors_always` / `_show` (`map_preview`).
   dropped from it (the direct set is passed as `skip`), and the direct outline is drawn after it, so a
   shared border reads as the strong "near" line and the faint line marks only "near through kin".
 - **The anchor mark** (`_draw_ancestors_marker`, called by `draw_belief_places`) is the expedition marker's composite: a dark disc
-  (`HudStyle.GROUND`, a band token's radius) ringed in violet, with the `BeliefSprites.urn()` sprite
+  (`HudStyle.GROUND`, one secondary-icon size across) ringed in violet, with the `BeliefSprites.urn()` sprite
   centred on it through `MapView._draw_marker_sprite`, sized at `ANCESTORS_SPRITE_FACTOR` of the disc's
-  diameter — the 24–41 px band the other map markers draw at. When the sprite does not load, the
+  diameter. It is drawn in the hex's corner slot 0, not at the centre (`map-markers.md` → "Sacred ground"). When the sprite does not load, the
   violet `ANCESTORS_GLYPH` ⚱ is drawn on the same disc.
 - **Both ride `HudStyle.BELIEF`**, a light violet authored in every theme (ember `#bf86f2`, loam
   `#b08cf5`, kiln `#c987ea`, console `#b679ff`) and read at the draw site so a theme swap re-tints

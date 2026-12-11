@@ -44,7 +44,7 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
 - **SECONDARY — herds / food sites / wondrous sites / worked WORKINGS** ring the hex in **fixed edge
   slots**
   (`SECONDARY_SLOT_OFFSETS`, near the hex corners), computed once per frame in
-  `_compute_secondary_slots` by category priority **wonder → food → herd → working** (sequential fill,
+  `_compute_secondary_slots` by category priority **sacred → wonder → food → herd → working** (sequential fill,
   so icons never jump frame-to-frame). Cap `SECONDARY_VISIBLE_CAP` (3) visible icons; extras
   collapse into a `+N` overflow chip (`_draw_secondary_overflow`). Glyphs drop the old dark
   backing disc for a 1px drop shadow (`_draw_marker_glyph`). Herd migration arrow is thinner
@@ -79,7 +79,8 @@ request.
 
 **IT IS A FOURTH SECONDARY CATEGORY, APPENDED LAST, AND THE EXISTING THREE DO NOT MOVE.** Sequential
 fill is what stops icons jumping frame-to-frame, so a new category earns the END of `wonder → food →
-herd` rather than a place inside it; on the rare hex already carrying three secondaries the working
+herd` rather than a place inside it (sacred ground is the one category placed FIRST — see "Sacred ground"
+below); on the rare hex already carrying three secondaries the working
 falls into the `+N` chip, which reports it as `⚒` through the roll-up the chip already carries. A
 worked working is **not promoted** past a herd for the same reason a ready source is not — see
 "A ready source is deliberately NOT promoted into a visible slot" in the slot-lookup section.
@@ -522,3 +523,24 @@ dot at upper-right, which is why upper-left is where the disc goes.
 `tribe_member_names`, `Village · 3 bands`) when the band is in a tribe, else its own
 `settlement_stage_*`. The map token, the selection card's roster row and the Band panel header all read
 it, so one band wears one mark everywhere.
+
+## Sacred ground holds slot 0
+
+The player's sacred-ground urn is the FIRST secondary category (`sacred → wonder → food → herd →
+working`), so on its hex it always holds `SECONDARY_SLOT_OFFSETS[0]` (upper-left) and every other icon
+shifts down one slot. It counts toward `SECONDARY_VISIBLE_CAP`, so a hex with the urn shows at most two
+other icons before the `+N` chip. It used to be drawn at the hex centre, under the band tokens, and a
+band standing on its own sacred ground hid it.
+
+- **The tile set is one function.** `BandOverlayRenderer.compute_belief_places()` returns the distinct
+  `belief_anchor_x/y` tiles of the player's bands with `has_belief_anchor`; `MapView._draw` threads it into
+  `SecondaryMarkerRenderer.set_belief_places` ahead of `compute_slots` (the `set_worked_workings` hand-off)
+  and `draw_belief_places` reads the same function, so the reserved slot and the drawn urn cannot disagree.
+  `belief_key(x, y)` is the slot key. There is no fog filter: the player's own sacred ground draws whatever
+  the visibility.
+- **FAR-ZOOM EXCEPTION.** `compute_slots` returns early below `ICON_MIN_DETAIL_RADIUS` and assigns nothing,
+  but the urn has always drawn at every zoom, so `draw_belief_places` draws it at the slot-0 offset directly
+  instead of asking `slot_of` — the one marker that does not follow the slot lookup.
+- **Size and look** are the secondary icon size (`MapView.secondary_icon_size`): a dark disc that diameter,
+  a `HudStyle.BELIEF` ring, the `BeliefSprites` urn (the `⚱` glyph as fallback). It draws under the band
+  tokens, where it no longer collides with them. The reach outlines and `show_belief_place` are unchanged.

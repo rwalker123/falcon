@@ -385,7 +385,7 @@ const BAND_COUNT_BADGE_OFFSET := Vector2(0.34, 0.30)  # from token center (× he
 # Secondary edge icons: fixed corner slots around the hex (pointy-top; the top &
 # bottom are sharp vertices, so slots hug the upper flanks + sides where a glyph
 # reads cleanly and clears the center token + its bottom-right count badge). Filled
-# deterministically by category priority (wonder → food → herd) so icons never jump
+# deterministically by category priority (sacred → wonder → food → herd → working) so icons never jump
 # frame-to-frame. Offsets are × hex radius from the hex center.
 const SECONDARY_SLOT_OFFSETS: Array[Vector2] = [
 	Vector2(-0.61, -0.56),   # upper-left
@@ -2246,6 +2246,7 @@ func _draw() -> void:
 	# in — the inverse of the `hidden_source_state` hand-off below, and the same rule: threaded
 	# across, never held, so neither renderer depends on the other.
 	_secondary_markers.set_worked_workings(_band_overlays.compute_worked_workings())
+	_secondary_markers.set_belief_places(_band_overlays.compute_belief_places())
 	_secondary_markers.compute_slots()
 
 	# Every player band's worked sources — a ring on each source's OWN marker, bold for the selected
@@ -5798,6 +5799,12 @@ func secondary_slot_of(key: String) -> int:
 
 func secondary_slot_center(tile_center: Vector2, slot: int, radius: float) -> Vector2:
 	return _secondary_markers.slot_center(tile_center, slot, radius)
+
+func secondary_belief_key(x: int, y: int) -> String:
+	return _secondary_markers.belief_key(x, y)
+
+func secondary_icon_size(radius: float) -> int:
+	return _secondary_markers.secondary_icon_size(radius)
 
 func secondary_food_key(x: int, y: int) -> String:
 	return _secondary_markers.food_key(x, y)
