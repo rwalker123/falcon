@@ -45,6 +45,8 @@ fn contingents_to_array(
         let _ = dict.insert("standing", f64::from(block.standing()));
         let _ = dict.insert("attack", f64::from(block.attack()));
         let _ = dict.insert("defense", f64::from(block.defense()));
+        // The block's standing-weighted mean tiredness, 0 (fresh) to 1.
+        let _ = dict.insert("tiredness", f64::from(block.tiredness()));
         array.push(&dict.to_variant());
     }
     array
@@ -70,6 +72,12 @@ fn groups_to_array(
         // "hold", "regroup" or "retreat"; empty on the pack.
         let _ = dict.insert("order", group.order().unwrap_or_default());
         let _ = dict.insert("pursue", group.pursue());
+        // "strike_hard" or "wear_down"; the group's standing-weighted mean tiredness (0 fresh .. 1);
+        // its skill level (0 for a pack) and tier word ("raw" .. "veteran").
+        let _ = dict.insert("front_order", group.frontOrder().unwrap_or_default());
+        let _ = dict.insert("tiredness", f64::from(group.tiredness()));
+        let _ = dict.insert("skill", f64::from(group.skill()));
+        let _ = dict.insert("skill_tier", group.skillTier().unwrap_or_default());
         let _ = dict.insert("contingents", &contingents_to_array(group.contingents()));
         array.push(&dict.to_variant());
     }
@@ -90,6 +98,9 @@ pub(crate) fn battles_to_array(list: Vector<'_, ForwardsUOffset<fb::BattleState<
         let _ = dict.insert("rounds_fought", i64::from(battle.roundsFought()));
         let _ = dict.insert("outcome", battle.outcome().unwrap_or_default());
         let _ = dict.insert("groups", &groups_to_array(battle.groups()));
+        // Which sides were caught unready when the battle opened.
+        let _ = dict.insert("surprised_defence", battle.surprisedDefence());
+        let _ = dict.insert("surprised_attack", battle.surprisedAttack());
         array.push(&dict.to_variant());
     }
     array

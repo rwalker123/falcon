@@ -20,6 +20,7 @@
               "stance": "battles[0].groups[0].contingents[0].stance",
               "standing": 93.440002,
               "tier": "battles[0].groups[0].contingents[0].tier",
+              "tiredness": 62.279999,
               "weapon": "battles[0].groups[0].contingents[0].weapon"
             },
             {
@@ -28,6 +29,7 @@
               "stance": "battles[0].groups[0].contingents[1].stance",
               "standing": 62.349998,
               "tier": "battles[0].groups[0].contingents[1].tier",
+              "tiredness": 22.290001,
               "weapon": "battles[0].groups[0].contingents[1].weapon"
             },
             {
@@ -36,6 +38,7 @@
               "stance": "battles[0].groups[0].contingents[2].stance",
               "standing": 82.589996,
               "tier": "battles[0].groups[0].contingents[2].tier",
+              "tiredness": 46.119999,
               "weapon": "battles[0].groups[0].contingents[2].weapon"
             },
             {
@@ -44,15 +47,20 @@
               "stance": "battles[0].groups[0].contingents[3].stance",
               "standing": 107.129997,
               "tier": "battles[0].groups[0].contingents[3].tier",
+              "tiredness": 41.32,
               "weapon": "battles[0].groups[0].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[0].groups[0].front_order",
           "killed": 11.34,
           "kind": "battles[0].groups[0].kind",
           "order": "battles[0].groups[0].order",
           "pursue": false,
+          "skill": 23.9,
+          "skill_tier": "battles[0].groups[0].skill_tier",
           "standing": 70.620003,
           "start_count": 88.459999,
+          "tiredness": 50.150002,
           "wounded": 30.129999
         },
         {
@@ -65,6 +73,7 @@
               "stance": "battles[0].groups[1].contingents[0].stance",
               "standing": 26.66,
               "tier": "battles[0].groups[1].contingents[0].tier",
+              "tiredness": 7.89,
               "weapon": "battles[0].groups[1].contingents[0].weapon"
             },
             {
@@ -73,6 +82,7 @@
               "stance": "battles[0].groups[1].contingents[1].stance",
               "standing": 100.559998,
               "tier": "battles[0].groups[1].contingents[1].tier",
+              "tiredness": 92.589996,
               "weapon": "battles[0].groups[1].contingents[1].weapon"
             },
             {
@@ -81,6 +91,7 @@
               "stance": "battles[0].groups[1].contingents[2].stance",
               "standing": 46.66,
               "tier": "battles[0].groups[1].contingents[2].tier",
+              "tiredness": 30.24,
               "weapon": "battles[0].groups[1].contingents[2].weapon"
             },
             {
@@ -89,15 +100,20 @@
               "stance": "battles[0].groups[1].contingents[3].stance",
               "standing": 30.35,
               "tier": "battles[0].groups[1].contingents[3].tier",
+              "tiredness": 12.01,
               "weapon": "battles[0].groups[1].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[0].groups[1].front_order",
           "killed": 58.59,
           "kind": "battles[0].groups[1].kind",
           "order": "battles[0].groups[1].order",
           "pursue": true,
+          "skill": 18.51,
+          "skill_tier": "battles[0].groups[1].skill_tier",
           "standing": 101.709999,
           "start_count": 79.029999,
+          "tiredness": 57.439999,
           "wounded": 107.07
         },
         {
@@ -110,6 +126,7 @@
               "stance": "battles[0].groups[2].contingents[0].stance",
               "standing": 68.18,
               "tier": "battles[0].groups[2].contingents[0].tier",
+              "tiredness": 96.970001,
               "weapon": "battles[0].groups[2].contingents[0].weapon"
             },
             {
@@ -118,6 +135,7 @@
               "stance": "battles[0].groups[2].contingents[1].stance",
               "standing": 48.389999,
               "tier": "battles[0].groups[2].contingents[1].tier",
+              "tiredness": 51.439999,
               "weapon": "battles[0].groups[2].contingents[1].weapon"
             },
             {
@@ -126,6 +144,7 @@
               "stance": "battles[0].groups[2].contingents[2].stance",
               "standing": 11.49,
               "tier": "battles[0].groups[2].contingents[2].tier",
+              "tiredness": 7.96,
               "weapon": "battles[0].groups[2].contingents[2].weapon"
             },
             {
@@ -134,15 +153,20 @@
               "stance": "battles[0].groups[2].contingents[3].stance",
               "standing": 8.82,
               "tier": "battles[0].groups[2].contingents[3].tier",
+              "tiredness": 29.16,
               "weapon": "battles[0].groups[2].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[0].groups[2].front_order",
           "killed": 23.67,
           "kind": "battles[0].groups[2].kind",
           "order": "battles[0].groups[2].order",
           "pursue": true,
+          "skill": 43.959999,
+          "skill_tier": "battles[0].groups[2].skill_tier",
           "standing": 57.849998,
           "start_count": 107.75,
+          "tiredness": 26.1,
           "wounded": 63.240002
         },
         {
@@ -155,6 +179,7 @@
               "stance": "battles[0].groups[3].contingents[0].stance",
               "standing": 53.970001,
               "tier": "battles[0].groups[3].contingents[0].tier",
+              "tiredness": 9.11,
               "weapon": "battles[0].groups[3].contingents[0].weapon"
             },
             {
@@ -163,6 +188,7 @@
               "stance": "battles[0].groups[3].contingents[1].stance",
               "standing": 49.799999,
               "tier": "battles[0].groups[3].contingents[1].tier",
+              "tiredness": 16.5,
               "weapon": "battles[0].groups[3].contingents[1].weapon"
             },
             {
@@ -171,6 +197,7 @@
               "stance": "battles[0].groups[3].contingents[2].stance",
               "standing": 12.23,
               "tier": "battles[0].groups[3].contingents[2].tier",
+              "tiredness": 84.860001,
               "weapon": "battles[0].groups[3].contingents[2].weapon"
             },
             {
@@ -179,15 +206,20 @@
               "stance": "battles[0].groups[3].contingents[3].stance",
               "standing": 34.310001,
               "tier": "battles[0].groups[3].contingents[3].tier",
+              "tiredness": 20.120001,
               "weapon": "battles[0].groups[3].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[0].groups[3].front_order",
           "killed": 76.830002,
           "kind": "battles[0].groups[3].kind",
           "order": "battles[0].groups[3].order",
           "pursue": true,
+          "skill": 108.900002,
+          "skill_tier": "battles[0].groups[3].skill_tier",
           "standing": 59.240002,
           "start_count": 15.17,
+          "tiredness": 103.800003,
           "wounded": 50.639999
         }
       ],
@@ -195,7 +227,9 @@
       "outcome": "battles[0].outcome",
       "rounds_fought": 126,
       "species": "battles[0].species",
-      "started_turn": 158
+      "started_turn": 158,
+      "surprised_attack": true,
+      "surprised_defence": false
     },
     {
       "attacker": "battles[1].attacker",
@@ -211,6 +245,7 @@
               "stance": "battles[1].groups[0].contingents[0].stance",
               "standing": 26.42,
               "tier": "battles[1].groups[0].contingents[0].tier",
+              "tiredness": 52.73,
               "weapon": "battles[1].groups[0].contingents[0].weapon"
             },
             {
@@ -219,6 +254,7 @@
               "stance": "battles[1].groups[0].contingents[1].stance",
               "standing": 65.589996,
               "tier": "battles[1].groups[0].contingents[1].tier",
+              "tiredness": 74.139999,
               "weapon": "battles[1].groups[0].contingents[1].weapon"
             },
             {
@@ -227,6 +263,7 @@
               "stance": "battles[1].groups[0].contingents[2].stance",
               "standing": 10.77,
               "tier": "battles[1].groups[0].contingents[2].tier",
+              "tiredness": 69.169998,
               "weapon": "battles[1].groups[0].contingents[2].weapon"
             },
             {
@@ -235,15 +272,20 @@
               "stance": "battles[1].groups[0].contingents[3].stance",
               "standing": 40.560001,
               "tier": "battles[1].groups[0].contingents[3].tier",
+              "tiredness": 12.81,
               "weapon": "battles[1].groups[0].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[1].groups[0].front_order",
           "killed": 96.779999,
           "kind": "battles[1].groups[0].kind",
           "order": "battles[1].groups[0].order",
           "pursue": false,
+          "skill": 72.93,
+          "skill_tier": "battles[1].groups[0].skill_tier",
           "standing": 80.57,
           "start_count": 45.799999,
+          "tiredness": 3.7,
           "wounded": 39.450001
         },
         {
@@ -256,6 +298,7 @@
               "stance": "battles[1].groups[1].contingents[0].stance",
               "standing": 50.07,
               "tier": "battles[1].groups[1].contingents[0].tier",
+              "tiredness": 103.860001,
               "weapon": "battles[1].groups[1].contingents[0].weapon"
             },
             {
@@ -264,6 +307,7 @@
               "stance": "battles[1].groups[1].contingents[1].stance",
               "standing": 51.459999,
               "tier": "battles[1].groups[1].contingents[1].tier",
+              "tiredness": 96.080002,
               "weapon": "battles[1].groups[1].contingents[1].weapon"
             },
             {
@@ -272,6 +316,7 @@
               "stance": "battles[1].groups[1].contingents[2].stance",
               "standing": 62.84,
               "tier": "battles[1].groups[1].contingents[2].tier",
+              "tiredness": 15.41,
               "weapon": "battles[1].groups[1].contingents[2].weapon"
             },
             {
@@ -280,15 +325,20 @@
               "stance": "battles[1].groups[1].contingents[3].stance",
               "standing": 93.93,
               "tier": "battles[1].groups[1].contingents[3].tier",
+              "tiredness": 49.720001,
               "weapon": "battles[1].groups[1].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[1].groups[1].front_order",
           "killed": 24.299999,
           "kind": "battles[1].groups[1].kind",
           "order": "battles[1].groups[1].order",
           "pursue": true,
+          "skill": 95.82,
+          "skill_tier": "battles[1].groups[1].skill_tier",
           "standing": 4.81,
           "start_count": 101.120003,
+          "tiredness": 107.860001,
           "wounded": 99.75
         },
         {
@@ -301,6 +351,7 @@
               "stance": "battles[1].groups[2].contingents[0].stance",
               "standing": 71.339996,
               "tier": "battles[1].groups[2].contingents[0].tier",
+              "tiredness": 75.220001,
               "weapon": "battles[1].groups[2].contingents[0].weapon"
             },
             {
@@ -309,6 +360,7 @@
               "stance": "battles[1].groups[2].contingents[1].stance",
               "standing": 82.889999,
               "tier": "battles[1].groups[2].contingents[1].tier",
+              "tiredness": 5.72,
               "weapon": "battles[1].groups[2].contingents[1].weapon"
             },
             {
@@ -317,6 +369,7 @@
               "stance": "battles[1].groups[2].contingents[2].stance",
               "standing": 27.049999,
               "tier": "battles[1].groups[2].contingents[2].tier",
+              "tiredness": 28.639999,
               "weapon": "battles[1].groups[2].contingents[2].weapon"
             },
             {
@@ -325,15 +378,20 @@
               "stance": "battles[1].groups[2].contingents[3].stance",
               "standing": 68.0,
               "tier": "battles[1].groups[2].contingents[3].tier",
+              "tiredness": 81.709999,
               "weapon": "battles[1].groups[2].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[1].groups[2].front_order",
           "killed": 102.400002,
           "kind": "battles[1].groups[2].kind",
           "order": "battles[1].groups[2].order",
           "pursue": true,
+          "skill": 69.349998,
+          "skill_tier": "battles[1].groups[2].skill_tier",
           "standing": 16.59,
           "start_count": 57.849998,
+          "tiredness": 8.09,
           "wounded": 25.91
         },
         {
@@ -346,6 +404,7 @@
               "stance": "battles[1].groups[3].contingents[0].stance",
               "standing": 12.5,
               "tier": "battles[1].groups[3].contingents[0].tier",
+              "tiredness": 53.330002,
               "weapon": "battles[1].groups[3].contingents[0].weapon"
             },
             {
@@ -354,6 +413,7 @@
               "stance": "battles[1].groups[3].contingents[1].stance",
               "standing": 37.360001,
               "tier": "battles[1].groups[3].contingents[1].tier",
+              "tiredness": 55.610001,
               "weapon": "battles[1].groups[3].contingents[1].weapon"
             },
             {
@@ -362,6 +422,7 @@
               "stance": "battles[1].groups[3].contingents[2].stance",
               "standing": 48.169998,
               "tier": "battles[1].groups[3].contingents[2].tier",
+              "tiredness": 30.629999,
               "weapon": "battles[1].groups[3].contingents[2].weapon"
             },
             {
@@ -370,15 +431,20 @@
               "stance": "battles[1].groups[3].contingents[3].stance",
               "standing": 22.1,
               "tier": "battles[1].groups[3].contingents[3].tier",
+              "tiredness": 109.400002,
               "weapon": "battles[1].groups[3].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[1].groups[3].front_order",
           "killed": 98.139999,
           "kind": "battles[1].groups[3].kind",
           "order": "battles[1].groups[3].order",
           "pursue": true,
+          "skill": 20.889999,
+          "skill_tier": "battles[1].groups[3].skill_tier",
           "standing": 111.980003,
           "start_count": 70.139999,
+          "tiredness": 11.56,
           "wounded": 69.529999
         }
       ],
@@ -386,7 +452,9 @@
       "outcome": "battles[1].outcome",
       "rounds_fought": 65,
       "species": "battles[1].species",
-      "started_turn": 127
+      "started_turn": 127,
+      "surprised_attack": false,
+      "surprised_defence": true
     },
     {
       "attacker": "battles[2].attacker",
@@ -402,6 +470,7 @@
               "stance": "battles[2].groups[0].contingents[0].stance",
               "standing": 66.699997,
               "tier": "battles[2].groups[0].contingents[0].tier",
+              "tiredness": 37.610001,
               "weapon": "battles[2].groups[0].contingents[0].weapon"
             },
             {
@@ -410,6 +479,7 @@
               "stance": "battles[2].groups[0].contingents[1].stance",
               "standing": 19.889999,
               "tier": "battles[2].groups[0].contingents[1].tier",
+              "tiredness": 104.580002,
               "weapon": "battles[2].groups[0].contingents[1].weapon"
             },
             {
@@ -418,6 +488,7 @@
               "stance": "battles[2].groups[0].contingents[2].stance",
               "standing": 10.01,
               "tier": "battles[2].groups[0].contingents[2].tier",
+              "tiredness": 61.099998,
               "weapon": "battles[2].groups[0].contingents[2].weapon"
             },
             {
@@ -426,15 +497,20 @@
               "stance": "battles[2].groups[0].contingents[3].stance",
               "standing": 7.34,
               "tier": "battles[2].groups[0].contingents[3].tier",
+              "tiredness": 82.300003,
               "weapon": "battles[2].groups[0].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[2].groups[0].front_order",
           "killed": 85.309998,
           "kind": "battles[2].groups[0].kind",
           "order": "battles[2].groups[0].order",
           "pursue": false,
+          "skill": 54.0,
+          "skill_tier": "battles[2].groups[0].skill_tier",
           "standing": 97.610001,
           "start_count": 13.85,
+          "tiredness": 3.66,
           "wounded": 16.6
         },
         {
@@ -447,6 +523,7 @@
               "stance": "battles[2].groups[1].contingents[0].stance",
               "standing": 52.490002,
               "tier": "battles[2].groups[1].contingents[0].tier",
+              "tiredness": 62.25,
               "weapon": "battles[2].groups[1].contingents[0].weapon"
             },
             {
@@ -455,6 +532,7 @@
               "stance": "battles[2].groups[1].contingents[1].stance",
               "standing": 48.32,
               "tier": "battles[2].groups[1].contingents[1].tier",
+              "tiredness": 69.639999,
               "weapon": "battles[2].groups[1].contingents[1].weapon"
             },
             {
@@ -463,6 +541,7 @@
               "stance": "battles[2].groups[1].contingents[2].stance",
               "standing": 10.75,
               "tier": "battles[2].groups[1].contingents[2].tier",
+              "tiredness": 25.5,
               "weapon": "battles[2].groups[1].contingents[2].weapon"
             },
             {
@@ -471,15 +550,20 @@
               "stance": "battles[2].groups[1].contingents[3].stance",
               "standing": 32.830002,
               "tier": "battles[2].groups[1].contingents[3].tier",
+              "tiredness": 73.260002,
               "weapon": "battles[2].groups[1].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[2].groups[1].front_order",
           "killed": 25.969999,
           "kind": "battles[2].groups[1].kind",
           "order": "battles[2].groups[1].order",
           "pursue": true,
+          "skill": 6.44,
+          "skill_tier": "battles[2].groups[1].skill_tier",
           "standing": 71.980003,
           "start_count": 33.77,
+          "tiredness": 108.379997,
           "wounded": 31.02
         },
         {
@@ -492,6 +576,7 @@
               "stance": "battles[2].groups[2].contingents[0].stance",
               "standing": 91.959999,
               "tier": "battles[2].groups[2].contingents[0].tier",
+              "tiredness": 2.92,
               "weapon": "battles[2].groups[2].contingents[0].weapon"
             },
             {
@@ -500,6 +585,7 @@
               "stance": "battles[2].groups[2].contingents[1].stance",
               "standing": 60.869999,
               "tier": "battles[2].groups[2].contingents[1].tier",
+              "tiredness": 75.43,
               "weapon": "battles[2].groups[2].contingents[1].weapon"
             },
             {
@@ -508,6 +594,7 @@
               "stance": "battles[2].groups[2].contingents[2].stance",
               "standing": 81.110001,
               "tier": "battles[2].groups[2].contingents[2].tier",
+              "tiredness": 99.260002,
               "weapon": "battles[2].groups[2].contingents[2].weapon"
             },
             {
@@ -516,15 +603,20 @@
               "stance": "battles[2].groups[2].contingents[3].stance",
               "standing": 105.650002,
               "tier": "battles[2].groups[2].contingents[3].tier",
+              "tiredness": 94.459999,
               "weapon": "battles[2].groups[2].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[2].groups[2].front_order",
           "killed": 72.980003,
           "kind": "battles[2].groups[2].kind",
           "order": "battles[2].groups[2].order",
           "pursue": true,
+          "skill": 33.939999,
+          "skill_tier": "battles[2].groups[2].skill_tier",
           "standing": 83.360001,
           "start_count": 107.059998,
+          "tiredness": 27.709999,
           "wounded": 10.51
         },
         {
@@ -537,6 +629,7 @@
               "stance": "battles[2].groups[3].contingents[0].stance",
               "standing": 25.18,
               "tier": "battles[2].groups[3].contingents[0].tier",
+              "tiredness": 61.029999,
               "weapon": "battles[2].groups[3].contingents[0].weapon"
             },
             {
@@ -545,6 +638,7 @@
               "stance": "battles[2].groups[3].contingents[1].stance",
               "standing": 72.059998,
               "tier": "battles[2].groups[3].contingents[1].tier",
+              "tiredness": 33.23,
               "weapon": "battles[2].groups[3].contingents[1].weapon"
             },
             {
@@ -553,6 +647,7 @@
               "stance": "battles[2].groups[3].contingents[2].stance",
               "standing": 45.18,
               "tier": "battles[2].groups[3].contingents[2].tier",
+              "tiredness": 83.379997,
               "weapon": "battles[2].groups[3].contingents[2].weapon"
             },
             {
@@ -561,15 +656,20 @@
               "stance": "battles[2].groups[3].contingents[3].stance",
               "standing": 28.870001,
               "tier": "battles[2].groups[3].contingents[3].tier",
+              "tiredness": 65.150002,
               "weapon": "battles[2].groups[3].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[2].groups[3].front_order",
           "killed": 7.73,
           "kind": "battles[2].groups[3].kind",
           "order": "battles[2].groups[3].order",
           "pursue": true,
+          "skill": 28.549999,
+          "skill_tier": "battles[2].groups[3].skill_tier",
           "standing": 1.95,
           "start_count": 97.629997,
+          "tiredness": 62.02,
           "wounded": 60.43
         }
       ],
@@ -577,7 +677,9 @@
       "outcome": "battles[2].outcome",
       "rounds_fought": 100,
       "species": "battles[2].species",
-      "started_turn": 188
+      "started_turn": 188,
+      "surprised_attack": false,
+      "surprised_defence": true
     },
     {
       "attacker": "battles[3].attacker",
@@ -593,6 +695,7 @@
               "stance": "battles[3].groups[0].contingents[0].stance",
               "standing": 24.18,
               "tier": "battles[3].groups[0].contingents[0].tier",
+              "tiredness": 96.220001,
               "weapon": "battles[3].groups[0].contingents[0].weapon"
             },
             {
@@ -601,6 +704,7 @@
               "stance": "battles[3].groups[0].contingents[1].stance",
               "standing": 90.629997,
               "tier": "battles[3].groups[0].contingents[1].tier",
+              "tiredness": 61.779999,
               "weapon": "battles[3].groups[0].contingents[1].weapon"
             },
             {
@@ -609,6 +713,7 @@
               "stance": "battles[3].groups[0].contingents[2].stance",
               "standing": 63.75,
               "tier": "battles[3].groups[0].contingents[2].tier",
+              "tiredness": 47.060001,
               "weapon": "battles[3].groups[0].contingents[2].weapon"
             },
             {
@@ -617,15 +722,20 @@
               "stance": "battles[3].groups[0].contingents[3].stance",
               "standing": 107.779999,
               "tier": "battles[3].groups[0].contingents[3].tier",
+              "tiredness": 57.91,
               "weapon": "battles[3].groups[0].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[3].groups[0].front_order",
           "killed": 26.84,
           "kind": "battles[3].groups[0].kind",
           "order": "battles[3].groups[0].order",
           "pursue": false,
+          "skill": 23.09,
+          "skill_tier": "battles[3].groups[0].skill_tier",
           "standing": 12.51,
           "start_count": 17.870001,
+          "tiredness": 76.010002,
           "wounded": 101.349998
         },
         {
@@ -638,6 +748,7 @@
               "stance": "battles[3].groups[1].contingents[0].stance",
               "standing": 22.719999,
               "tier": "battles[3].groups[1].contingents[0].tier",
+              "tiredness": 17.27,
               "weapon": "battles[3].groups[1].contingents[0].weapon"
             },
             {
@@ -646,6 +757,7 @@
               "stance": "battles[3].groups[1].contingents[1].stance",
               "standing": 68.019997,
               "tier": "battles[3].groups[1].contingents[1].tier",
+              "tiredness": 106.870003,
               "weapon": "battles[3].groups[1].contingents[1].weapon"
             },
             {
@@ -654,6 +766,7 @@
               "stance": "battles[3].groups[1].contingents[2].stance",
               "standing": 4.79,
               "tier": "battles[3].groups[1].contingents[2].tier",
+              "tiredness": 0.67,
               "weapon": "battles[3].groups[1].contingents[2].weapon"
             },
             {
@@ -662,15 +775,20 @@
               "stance": "battles[3].groups[1].contingents[3].stance",
               "standing": 85.839996,
               "tier": "battles[3].groups[1].contingents[3].tier",
+              "tiredness": 8.54,
               "weapon": "battles[3].groups[1].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[3].groups[1].front_order",
           "killed": 25.24,
           "kind": "battles[3].groups[1].kind",
           "order": "battles[3].groups[1].order",
           "pursue": true,
+          "skill": 59.27,
+          "skill_tier": "battles[3].groups[1].skill_tier",
           "standing": 94.919998,
           "start_count": 37.68,
+          "tiredness": 42.459999,
           "wounded": 12.33
         },
         {
@@ -683,6 +801,7 @@
               "stance": "battles[3].groups[2].contingents[0].stance",
               "standing": 48.099998,
               "tier": "battles[3].groups[2].contingents[0].tier",
+              "tiredness": 58.169998,
               "weapon": "battles[3].groups[2].contingents[0].weapon"
             },
             {
@@ -691,6 +810,7 @@
               "stance": "battles[3].groups[2].contingents[1].stance",
               "standing": 51.549999,
               "tier": "battles[3].groups[2].contingents[1].tier",
+              "tiredness": 25.84,
               "weapon": "battles[3].groups[2].contingents[1].weapon"
             },
             {
@@ -699,6 +819,7 @@
               "stance": "battles[3].groups[2].contingents[2].stance",
               "standing": 102.690002,
               "tier": "battles[3].groups[2].contingents[2].tier",
+              "tiredness": 82.550003,
               "weapon": "battles[3].groups[2].contingents[2].weapon"
             },
             {
@@ -707,15 +828,20 @@
               "stance": "battles[3].groups[2].contingents[3].stance",
               "standing": 84.699997,
               "tier": "battles[3].groups[2].contingents[3].tier",
+              "tiredness": 97.910004,
               "weapon": "battles[3].groups[2].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[3].groups[2].front_order",
           "killed": 74.919998,
           "kind": "battles[3].groups[2].kind",
           "order": "battles[3].groups[2].order",
           "pursue": true,
+          "skill": 45.77,
+          "skill_tier": "battles[3].groups[2].skill_tier",
           "standing": 54.189999,
           "start_count": 31.92,
+          "tiredness": 83.379997,
           "wounded": 17.75
         },
         {
@@ -728,6 +854,7 @@
               "stance": "battles[3].groups[3].contingents[0].stance",
               "standing": 65.110001,
               "tier": "battles[3].groups[3].contingents[0].tier",
+              "tiredness": 85.199997,
               "weapon": "battles[3].groups[3].contingents[0].weapon"
             },
             {
@@ -736,6 +863,7 @@
               "stance": "battles[3].groups[3].contingents[1].stance",
               "standing": 30.299999,
               "tier": "battles[3].groups[3].contingents[1].tier",
+              "tiredness": 99.139999,
               "weapon": "battles[3].groups[3].contingents[1].weapon"
             },
             {
@@ -744,6 +872,7 @@
               "stance": "battles[3].groups[3].contingents[2].stance",
               "standing": 41.34,
               "tier": "battles[3].groups[3].contingents[2].tier",
+              "tiredness": 24.870001,
               "weapon": "battles[3].groups[3].contingents[2].weapon"
             },
             {
@@ -752,15 +881,20 @@
               "stance": "battles[3].groups[3].contingents[3].stance",
               "standing": 107.889999,
               "tier": "battles[3].groups[3].contingents[3].tier",
+              "tiredness": 37.110001,
               "weapon": "battles[3].groups[3].contingents[3].weapon"
             }
           ],
+          "front_order": "battles[3].groups[3].front_order",
           "killed": 42.119999,
           "kind": "battles[3].groups[3].kind",
           "order": "battles[3].groups[3].order",
           "pursue": true,
+          "skill": 97.239998,
+          "skill_tier": "battles[3].groups[3].skill_tier",
           "standing": 29.049999,
           "start_count": 62.360001,
+          "tiredness": 0.16,
           "wounded": 101.269997
         }
       ],
@@ -768,7 +902,9 @@
       "outcome": "battles[3].outcome",
       "rounds_fought": 183,
       "species": "battles[3].species",
-      "started_turn": 101
+      "started_turn": 101,
+      "surprised_attack": false,
+      "surprised_defence": true
     }
   ],
   "campaign_label": {
@@ -13535,6 +13671,8 @@
       "armed_count": 110.669998,
       "armed_short": 5.03,
       "army_defence_share": 15.58,
+      "army_skill": 103.970001,
+      "army_skill_tier": "trained",
       "army_toe": [
         {
           "attack": 96.559998,
@@ -15194,6 +15332,7 @@
       "founding_lines": 72,
       "founding_min_workers": 13,
       "founding_parent_min_workers": 132,
+      "front_order": "wear_down",
       "generation": 178,
       "grievance": 0.000154,
       "has_belief_anchor": true,
@@ -17746,6 +17885,8 @@
       ],
       "militia_call": "half",
       "militia_short": 55.889999,
+      "militia_skill": 68.410004,
+      "militia_skill_tier": "raw",
       "militia_toe": [
         {
           "attack": 56.189999,
@@ -18200,6 +18341,8 @@
       "armed_count": 46.290001,
       "armed_short": 97.550003,
       "army_defence_share": 61.220001,
+      "army_skill": 49.580002,
+      "army_skill_tier": "trained",
       "army_toe": [
         {
           "attack": 100.160004,
@@ -19859,6 +20002,7 @@
       "founding_lines": 189,
       "founding_min_workers": 168,
       "founding_parent_min_workers": 115,
+      "front_order": "wear_down",
       "generation": 195,
       "grievance": 0.000053,
       "has_belief_anchor": false,
@@ -22325,6 +22469,8 @@
       ],
       "militia_call": "half",
       "militia_short": 32.049999,
+      "militia_skill": 83.43,
+      "militia_skill_tier": "raw",
       "militia_toe": [
         {
           "attack": 98.510002,
@@ -22800,6 +22946,8 @@
       "armed_count": 1.81,
       "armed_short": 24.99,
       "army_defence_share": 29.889999,
+      "army_skill": 60.580002,
+      "army_skill_tier": "trained",
       "army_toe": [
         {
           "attack": 104.379997,
@@ -24459,6 +24607,7 @@
       "founding_lines": 58,
       "founding_min_workers": 87,
       "founding_parent_min_workers": 118,
+      "front_order": "wear_down",
       "generation": 72,
       "grievance": 0.00018,
       "has_belief_anchor": true,
@@ -27011,6 +27160,8 @@
       ],
       "militia_call": "half",
       "militia_short": 57.619999,
+      "militia_skill": 109.279999,
+      "militia_skill_tier": "raw",
       "militia_toe": [
         {
           "attack": 44.029999,
@@ -27465,6 +27616,8 @@
       "armed_count": 67.330002,
       "armed_short": 17.549999,
       "army_defence_share": 96.989998,
+      "army_skill": 8.03,
+      "army_skill_tier": "trained",
       "army_toe": [
         {
           "attack": 99.720001,
@@ -29124,6 +29277,7 @@
       "founding_lines": 103,
       "founding_min_workers": 18,
       "founding_parent_min_workers": 165,
+      "front_order": "wear_down",
       "generation": 137,
       "grievance": 0.000047,
       "has_belief_anchor": true,
@@ -31590,6 +31744,8 @@
       ],
       "militia_call": "half",
       "militia_short": 48.41,
+      "militia_skill": 33.32,
+      "militia_skill_tier": "raw",
       "militia_toe": [
         {
           "attack": 18.209999,

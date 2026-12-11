@@ -2685,7 +2685,7 @@ static func format_band_order(payload: Dictionary) -> Dictionary:
             return {"line": "%s %s%s" % [head, action, address], "message": message}
     return {}
 
-## **`warrior_settings <faction> <band> [defence=<0..1>] [militia=none|half|all] [pursue=on|off]`** --
+## **`warrior_settings <faction> <band> [defence=<0..1>] [militia=none|half|all] [pursue=on|off] [front=strike_hard|wear_down]`** --
 ## the Warrior card's settings for the next battle at the band's camp (`docs/plan_battles.md`). Only
 ## the keys the payload NAMES are sent, so one control sends one setting and leaves the others as the
 ## sim holds them. Declines on no band, on no setting, and on a militia word the grammar does not know.
@@ -2711,11 +2711,17 @@ static func format_warrior_settings(payload: Dictionary) -> Dictionary:
         line += " " + HudBattleVocab.SETTING_PURSUE_FORMAT % (
             HudBattleVocab.TOKEN_ON if bool(payload["pursue"]) else HudBattleVocab.TOKEN_OFF)
         named += 1
+    if payload.has("front"):
+        var front := String(payload["front"]).strip_edges().to_lower()
+        if not HudBattleVocab.FRONTS.has(front):
+            return {}
+        line += " " + HudBattleVocab.SETTING_FRONT_FORMAT % front
+        named += 1
     if named == 0:
         return {}
     return {"line": line, "message": HudBattleVocab.WARRIOR_SETTINGS_MESSAGE}
 
-## **`battle_order <faction> <band> army|militia hold|regroup|retreat [pursue=on|off]`** -- one group's
+## **`battle_order <faction> <band> army|militia hold|regroup|retreat [pursue=on|off] [front=strike_hard|wear_down]`** -- one group's
 ## order for the next round of the battle at the band's camp. The pack is never orderable and the
 ## militia cannot retreat, so those decline here rather than reaching a server that refuses them.
 static func format_battle_order(payload: Dictionary) -> Dictionary:
@@ -2732,6 +2738,11 @@ static func format_battle_order(payload: Dictionary) -> Dictionary:
     if payload.has("pursue"):
         line += " " + HudBattleVocab.SETTING_PURSUE_FORMAT % (
             HudBattleVocab.TOKEN_ON if bool(payload["pursue"]) else HudBattleVocab.TOKEN_OFF)
+    if payload.has("front"):
+        var front := String(payload["front"]).strip_edges().to_lower()
+        if not HudBattleVocab.FRONTS.has(front):
+            return {}
+        line += " " + HudBattleVocab.SETTING_FRONT_FORMAT % front
     return {"line": line, "message": HudBattleVocab.BATTLE_ORDER_MESSAGE_FORMAT % [group.capitalize(), order]}
 
 ## **`set_open_borders <faction> open|closed`** — the player people's Open Borders policy (issue #512,

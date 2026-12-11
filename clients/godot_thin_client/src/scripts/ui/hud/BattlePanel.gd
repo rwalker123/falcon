@@ -15,6 +15,7 @@ class_name BattlePanel
 
 signal order_requested(group: String, order: String)
 signal pursue_requested(group: String, on: bool)
+signal front_requested(group: String, front: String)
 
 const PAYLOAD_BATTLE := "battle"
 
@@ -35,7 +36,14 @@ func render(payload: Dictionary) -> void:
 	rows.name = "BattleRows"
 	rows.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ROW_SEPARATION)
 	for group_variant in groups:
-		rows.add_child(_build_row(group_variant as Dictionary, outcome == HudBattleVocab.OUTCOME_ONGOING))
+		var group: Dictionary = group_variant
+		var live := outcome == HudBattleVocab.OUTCOME_ONGOING
+		var block := VBoxContainer.new()
+		block.name = "Group_" + String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
+		block.add_theme_constant_override("separation", HudBattleVocab.BATTLE_DETAIL_SEPARATION)
+		block.add_child(_build_row(group, live))
+		block.add_child(_build_detail_row(group, live))
+		rows.add_child(block)
 	body.add_child(rows)
 	body.add_child(_build_summary(battle, groups))
 	present()
@@ -62,7 +70,16 @@ func _build_header(battle: Dictionary, groups: Array, outcome: String) -> Contro
 		String.num(strength, HudBattleVocab.BATTLE_STRENGTH_DECIMALS)]
 	line.add_theme_font_size_override("font_size", HudBattleVocab.CARD_ROW_FONT_SIZE)
 	line.add_theme_color_override("font_color", HudStyle.INK)
-	box.add_child(line)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", HudBattleVocab.BATTLE_HEADER_SEPARATION)
+	top.add_child(line)
+	if bool(battle.get(HudBattleVocab.BATTLE_SURPRISED_DEFENCE_KEY, false)):
+		top.add_child(_surprise_tag("SurprisedTag", HudBattleVocab.BATTLE_TAG_SURPRISED,
+			HudBattleVocab.BATTLE_TAG_SURPRISED_TOOLTIP))
+	if bool(battle.get(HudBattleVocab.BATTLE_SURPRISED_ATTACK_KEY, false)):
+		top.add_child(_surprise_tag("CaughtUnreadyTag", HudBattleVocab.BATTLE_TAG_CAUGHT_UNREADY,
+			HudBattleVocab.BATTLE_TAG_CAUGHT_UNREADY_TOOLTIP))
+	box.add_child(top)
 	if outcome != HudBattleVocab.OUTCOME_ONGOING:
 		var result := Label.new()
 		result.name = "OutcomeLine"
@@ -71,6 +88,15 @@ func _build_header(battle: Dictionary, groups: Array, outcome: String) -> Contro
 		result.add_theme_color_override("font_color", _outcome_ink(outcome))
 		box.add_child(result)
 	return box
+
+func _surprise_tag(node_name: String, text: String, tip: String) -> Label:
+	var tag := Label.new()
+	tag.name = node_name
+	tag.text = text
+	tag.add_theme_font_size_override("font_size", HudBattleVocab.BATTLE_TAG_FONT_SIZE)
+	tag.add_theme_color_override("font_color", HudStyle.WARN)
+	HudWidgets.set_label_tooltip(tag, tip)
+	return tag
 
 func _outcome_ink(outcome: String) -> Color:
 	match outcome:
@@ -121,6 +147,58 @@ func _build_row(group: Dictionary, live: bool) -> Control:
 		row.add_child(_build_orders(kind, String(group.get(HudBattleVocab.GROUP_ORDER_KEY,
 			HudBattleVocab.ORDER_HOLD)), not (broken or down)))
 	return row
+
+## The line under a group's row: its skill tier word, its tiredness (a thin bar, amber past half) and,
+## for the army and militia, its front order. The pack has no skill tier word and no front order to give.
+func _build_detail_row(group: Dictionary, live: bool) -> Control:
+	var kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
+	var row := HBoxContainer.new()
+	row.name = "Detail_" + kind
+	row.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ROW_SEPARATION)
+	var skill := Label.new()
+	skill.name = "SkillWord_" + kind
+	var tier := String(group.get(HudBattleVocab.GROUP_SKILL_TIER_KEY, ""))
+	skill.text = String(HudBattleVocab.SKILL_LABELS.get(tier, "")) if kind != HudBattleVocab.GROUP_PACK else ""
+	skill.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_ROW_LABEL_WIDTH + HudBattleVocab.BATTLE_WHERE_WIDTH
+		+ HudBattleVocab.BATTLE_ROW_SEPARATION, 0.0)
+	skill.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
+	skill.add_theme_color_override("font_color", HudStyle.INK_DIM)
+	row.add_child(skill)
+	var tired := float(group.get(HudBattleVocab.GROUP_TIREDNESS_KEY, 0.0))
+	var bar := TirednessBar.new()
+	bar.name = "Tired_" + kind
+	bar.share = tired
+	bar.ink = HudStyle.WARN if tired > HudBattleVocab.BATTLE_TIRED_WARN_SHARE else HudStyle.INK_DIM
+	bar.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_TIRED_BAR_MIN_WIDTH, HudBattleVocab.BATTLE_TIRED_BAR_HEIGHT)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.tooltip_text = HudBattleVocab.BATTLE_TIRED_TOOLTIP_FORMAT % roundi(
+		tired * HudBattleVocab.BATTLE_TIRED_PERCENT_SCALE)
+	row.add_child(bar)
+	if HudBattleVocab.ORDERS_BY_GROUP.has(kind):
+		var broken := bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false))
+		var down := float(group.get(HudBattleVocab.GROUP_STANDING_KEY, 0.0)) <= 0.0
+		row.add_child(_build_fronts(kind, String(group.get(HudBattleVocab.GROUP_FRONT_KEY,
+			HudBattleVocab.FRONT_STRIKE_HARD)), live and not (broken or down)))
+	return row
+
+func _build_fronts(kind: String, current: String, enabled: bool) -> Control:
+	var box := HBoxContainer.new()
+	box.name = "Fronts_" + kind
+	box.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ORDER_SEPARATION)
+	for front in HudBattleVocab.FRONTS:
+		var button := Button.new()
+		button.name = "Front_%s_%s" % [kind, front]
+		button.text = String(HudBattleVocab.FRONT_LABELS[front])
+		button.tooltip_text = HudBattleVocab.BATTLE_FRONT_TOOLTIP_PREFIX + String(HudBattleVocab.FRONT_TOOLTIPS[front])
+		button.focus_mode = Control.FOCUS_NONE
+		button.disabled = not enabled
+		HudStyle.apply_button(button, "primary" if front == current else "ghost")
+		HudWidgets.trim_button_padding(button, HudWorkVocab.WORK_STEPPER_PADDING_V)
+		var chosen: String = front
+		button.pressed.connect(func() -> void: front_requested.emit(kind, chosen))
+		box.add_child(button)
+	return box
 
 func _build_bar(group: Dictionary, kind: String) -> Control:
 	var start := maxf(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)), 1.0)
@@ -271,3 +349,13 @@ class BattleBar extends Control:
 		if tick_share >= 0.0:
 			draw_rect(Rect2(tick_share * width - HudBattleVocab.BATTLE_TICK_WIDTH * 0.5, 0.0,
 				HudBattleVocab.BATTLE_TICK_WIDTH, height), HudStyle.INK)
+
+
+## The thin tiredness bar: fresh on the left, filled toward spent on the right.
+class TirednessBar extends Control:
+	var share := 0.0
+	var ink := Color.WHITE
+
+	func _draw() -> void:
+		draw_rect(Rect2(0.0, 0.0, size.x, size.y), HudStyle.LINE_SOFT)
+		draw_rect(Rect2(0.0, 0.0, clampf(share, 0.0, 1.0) * size.x, size.y), ink)

@@ -16,6 +16,13 @@ const ARMED_SHORT_KEY := "armed_short"
 ## Of `armed_short`, the workers the militia call asked for that no weapon could arm.
 const MILITIA_SHORT_KEY := "militia_short"
 
+## The front order the cohort carries ("strike_hard" / "wear_down"), the army's skill tier word and the
+## militia's. The skill LEVELS ride the wire too, but the bar is drawn by tier: the level's ceiling is a
+## sim lever the wire does not carry.
+const FRONT_ORDER_KEY := "front_order"
+const ARMY_SKILL_TIER_KEY := "army_skill_tier"
+const MILITIA_SKILL_TIER_KEY := "militia_skill_tier"
+
 # ---- The wire: the `battles` section (`dict/battles.rs`) -------------------------------------------
 
 const BATTLES_KEY := "battles"
@@ -36,6 +43,18 @@ const ORDER_REGROUP := "regroup"
 const ORDER_RETREAT := "retreat"
 const ORDERS := [ORDER_HOLD, ORDER_REGROUP, ORDER_RETREAT]
 
+## The front orders: how a group ranks its fighters for the places at the front.
+const FRONT_STRIKE_HARD := "strike_hard"
+const FRONT_WEAR_DOWN := "wear_down"
+const FRONTS := [FRONT_STRIKE_HARD, FRONT_WEAR_DOWN]
+
+## The skill tiers, lowest first; the skill bar lights segments up to the current one.
+const SKILL_RAW := "raw"
+const SKILL_TRAINED := "trained"
+const SKILL_SEASONED := "seasoned"
+const SKILL_VETERAN := "veteran"
+const SKILL_TIERS := [SKILL_RAW, SKILL_TRAINED, SKILL_SEASONED, SKILL_VETERAN]
+
 const TOKEN_ON := "on"
 const TOKEN_OFF := "off"
 
@@ -43,6 +62,7 @@ const TOKEN_OFF := "off"
 const SETTING_DEFENCE_FORMAT := "defence=%s"
 const SETTING_MILITIA_FORMAT := "militia=%s"
 const SETTING_PURSUE_FORMAT := "pursue=%s"
+const SETTING_FRONT_FORMAT := "front=%s"
 
 ## Decimals the defence share is sent with: whole percent steps of the slider.
 const DEFENCE_SHARE_DECIMALS := 2
@@ -79,6 +99,21 @@ const ARMED_TOOLTIP_FULL := "Every one of the army has a weapon."
 const TOE_LINK_TEXT := "TOE"
 const TOE_LINK_TOOLTIP := "The army's table of equipment: what it carries and what it lacks."
 
+const FRONT_KEY_TEXT := "Front line"
+const FRONT_LABELS := {FRONT_STRIKE_HARD: "Strike hard", FRONT_WEAR_DOWN: "Wear them down"}
+const FRONT_TOOLTIPS := {
+	FRONT_STRIKE_HARD: "The biggest hitters go in first, to take the enemy out fast.",
+	FRONT_WEAR_DOWN: "Sturdy fighters who hit back go in first; the big hitters stay fresh for later.",
+}
+
+const SKILL_LABELS := {SKILL_RAW: "Raw", SKILL_TRAINED: "Trained", SKILL_SEASONED: "Seasoned", SKILL_VETERAN: "Veteran"}
+const SKILL_ARMY_TOOLTIP_FORMAT := "Army skill: %s. Trains to Trained in peace; only battle takes it higher. New warriors pull it down."
+const SKILL_MILITIA_TOOLTIP_FORMAT := "\nMilitia skill: %s — learned only in battle."
+const SKILL_SEGMENT_HEIGHT := 6.0
+const SKILL_SEGMENT_GAP := 2.0
+const SKILL_BAR_WIDTH := 52.0
+const SKILL_ROW_SEPARATION := 6
+
 const CHOICE_SEPARATION := 4
 
 # ---- The wire: one battle and its groups (`dict/battles.rs`) ---------------------------------------
@@ -98,6 +133,12 @@ const GROUP_WOUNDED_KEY := "wounded"
 const GROUP_BROKEN_KEY := "broken"
 const GROUP_ORDER_KEY := "order"
 const GROUP_PURSUE_KEY := "pursue"
+const GROUP_FRONT_KEY := "front_order"
+## The group's standing-weighted mean tiredness, 0 (fresh) to 1.
+const GROUP_TIREDNESS_KEY := "tiredness"
+const GROUP_SKILL_TIER_KEY := "skill_tier"
+const BATTLE_SURPRISED_DEFENCE_KEY := "surprised_defence"
+const BATTLE_SURPRISED_ATTACK_KEY := "surprised_attack"
 ## The share (0..1) of a group's starting count it may lose before it breaks. NOT on the wire yet
 ## (`BattleGroupState` has no such field): the bar draws its tick only for a group that carries it.
 const GROUP_BREAK_POINT_KEY := "break_point"
@@ -212,3 +253,21 @@ const BATTLE_DEAD_DARKEN := 0.55
 ## Pursue mark alpha when the mark is a read-out rather than a switch.
 const BATTLE_MARK_FIXED_ALPHA := 0.6
 const BATTLE_MARK_OFF_ALPHA := 0.35
+
+# ---- The battle panel: the front, tiredness, skill and surprise -----------------------------------------
+
+const BATTLE_TIRED_TOOLTIP_FORMAT := "Tiredness %d%% — tired fighters land fewer blows and are easier to hit; waiting fighters and Regroup recover"
+const BATTLE_TIRED_PERCENT_SCALE := 100
+## A group tires amber once its tiredness passes this share.
+const BATTLE_TIRED_WARN_SHARE := 0.5
+const BATTLE_TIRED_BAR_HEIGHT := 5.0
+const BATTLE_TIRED_BAR_MIN_WIDTH := 80.0
+const BATTLE_SKILL_WORD_WIDTH := 70.0
+const BATTLE_FRONT_TOOLTIP_PREFIX := "Front line: "
+const BATTLE_TAG_SURPRISED := "Surprised"
+const BATTLE_TAG_SURPRISED_TOOLTIP := "The attackers weren't seen coming: half the camp fought round 1, and the militia joined a round late."
+const BATTLE_TAG_CAUGHT_UNREADY := "Caught them unready"
+const BATTLE_TAG_CAUGHT_UNREADY_TOOLTIP := "They were caught unready: only part of their force fought round 1, and those who did landed fewer blows."
+const BATTLE_TAG_FONT_SIZE := 11
+const BATTLE_HEADER_SEPARATION := 10
+const BATTLE_DETAIL_SEPARATION := 2

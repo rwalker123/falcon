@@ -6,7 +6,7 @@ extends RefCounted
 ## The Warrior card (their opener) lives on the Band panel, so its frames and the real-input checks
 ## are `band_panel_preview`'s; this chapter judges what the HUD itself hosts.
 
-const EXPECTED_CHECKPOINTS := 51
+const EXPECTED_CHECKPOINTS := 58
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
@@ -133,6 +133,32 @@ func _battle(camp: int) -> void:
 	h._assert_hud("battle: the army's Regroup is now the live order",
 		battles.battle_panel().find_child("Order_army_regroup", true, false) != null)
 	await h._save("battle_regroup_pursue_off")
+	# A surprised camp with a tired army and both front orders (army Wear them down, militia Strike hard).
+	h._hud.update_battles([BattleFx.battle(camp, HudBattleVocab.OUTCOME_ONGOING,
+		HudBattleVocab.ORDER_HOLD, true, false, true, true, BattleFx.TIRED_ARMY,
+		HudBattleVocab.FRONT_WEAR_DOWN, HudBattleVocab.FRONT_STRIKE_HARD)])
+	await h._settle()
+	var surprised_panel: BattlePanel = battles.battle_panel()
+	var tag := surprised_panel.find_child("SurprisedTag", true, false) as Label
+	h._assert_hud("battle: a surprised camp wears the amber Surprised tag",
+		tag != null and tag.text == HudBattleVocab.BATTLE_TAG_SURPRISED
+		and tag.get_theme_color("font_color") == HudStyle.WARN
+		and tag.tooltip_text == HudBattleVocab.BATTLE_TAG_SURPRISED_TOOLTIP)
+	h._assert_hud("battle: surprised attackers wear the Caught-them-unready tag",
+		surprised_panel.find_child("CaughtUnreadyTag", true, false) != null)
+	var tired := surprised_panel.find_child("Tired_army", true, false)
+	h._assert_hud("battle: a tired army's bar is amber and its tooltip states the percent",
+		tired != null and tired.ink == HudStyle.WARN and tired.tooltip_text
+		== HudBattleVocab.BATTLE_TIRED_TOOLTIP_FORMAT % 75)
+	var fresh := surprised_panel.find_child("Tired_militia", true, false)
+	h._assert_hud("battle: a fresh militia's bar is not amber", fresh != null and fresh.ink != HudStyle.WARN)
+	var army_skill := surprised_panel.find_child("SkillWord_army", true, false) as Label
+	h._assert_hud("battle: the army's skill tier word is shown",
+		army_skill != null and army_skill.text == HudBattleVocab.SKILL_LABELS[HudBattleVocab.SKILL_TRAINED])
+	h._assert_hud("battle: the army's current front (Wear them down) is offered; the pack has none",
+		surprised_panel.find_child("Front_army_wear_down", true, false) != null
+		and surprised_panel.find_child("Fronts_pack", true, false) == null)
+	await h._save("battle_surprised_tired")
 	# Both cards up together share the one room: the TOE goes under the battle panel, covering nothing.
 	battles.open_toe({"band_id": camp})
 	await h._settle()

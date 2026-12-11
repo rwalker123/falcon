@@ -7170,6 +7170,9 @@ func _warrior_card_states() -> void:
 	band[HudBattleVocab.ARMY_DEFENCE_SHARE_KEY] = 0.8
 	band[HudBattleVocab.MILITIA_CALL_KEY] = HudBattleVocab.MILITIA_CALL_HALF
 	band[HudBattleVocab.PURSUE_BROKEN_KEY] = true
+	band[HudBattleVocab.FRONT_ORDER_KEY] = HudBattleVocab.FRONT_STRIKE_HARD
+	band[HudBattleVocab.ARMY_SKILL_TIER_KEY] = HudBattleVocab.SKILL_SEASONED
+	band[HudBattleVocab.MILITIA_SKILL_TIER_KEY] = HudBattleVocab.SKILL_RAW
 	band[HudBattleVocab.ARMED_COUNT_KEY] = 8.0
 	band[HudBattleVocab.ARMED_SHORT_KEY] = 3.0
 	_push_bands([band])
@@ -7195,17 +7198,30 @@ func _warrior_card_states() -> void:
 	_collect_buttons(card, buttons)
 	var all_button: Button = null
 	var let_go_button: Button = null
+	var front_picker := card.find_child("FrontPicker", true, false) as OptionButton
 	for node in buttons:
 		var btn := node as Button
 		if btn.text == String(HudBattleVocab.MILITIA_LABELS[HudBattleVocab.MILITIA_CALL_ALL]):
 			all_button = btn
 		elif btn.text == HudBattleVocab.PURSUE_LABEL_OFF:
 			let_go_button = btn
+
 	_assert_band_panel("Warrior card: the militia and pursuit buttons are present",
 		all_button != null and let_go_button != null)
-	if all_button != null and let_go_button != null:
+	_assert_band_panel("Warrior card: the front control is present with its tooltips",
+		front_picker != null and front_picker.item_count == HudBattleVocab.FRONTS.size()
+		and front_picker.get_item_text(front_picker.selected) == HudBattleVocab.FRONT_LABELS[HudBattleVocab.FRONT_STRIKE_HARD]
+		and front_picker.get_item_tooltip(1) == HudBattleVocab.FRONT_TOOLTIPS[HudBattleVocab.FRONT_WEAR_DOWN])
+	var skill_bar := card.find_child("ArmySkillBar", true, false) as SkillTierBar
+	_assert_band_panel("Warrior card: the army skill bar reads the tier off the cohort (seasoned)",
+		skill_bar != null and skill_bar.tier == HudBattleVocab.SKILL_SEASONED
+		and skill_bar.tooltip_text == HudBattleVocab.SKILL_ARMY_TOOLTIP_FORMAT % "Seasoned"
+		and _find_label_prefixed(card, "Seasoned") != null)
+	if all_button != null and let_go_button != null and front_picker != null:
 		all_button.pressed.emit()
 		let_go_button.pressed.emit()
+		front_picker.select(1)
+		front_picker.item_selected.emit(1)
 		var slider := _find_first_of(card, "HSlider") as HSlider
 		_assert_band_panel("Warrior card: a defence slider is present", slider != null)
 		if slider != null:
@@ -7215,8 +7231,9 @@ func _warrior_card_states() -> void:
 		for payload in sent:
 			lines.append(String(MAIN_SCRIPT.format_warrior_settings(payload).get("line", "")))
 		_assert_band_panel("Warrior card: each control sends ONLY its own setting (%s)" % [lines],
-			sent.size() == 3 and lines == ["warrior_settings 0 %d militia=all" % int(sent[0]["band_id"]),
+			sent.size() == 4 and lines == ["warrior_settings 0 %d militia=all" % int(sent[0]["band_id"]),
 				"warrior_settings 0 %d pursue=off" % int(sent[0]["band_id"]),
+				"warrior_settings 0 %d front=wear_down" % int(sent[0]["band_id"]),
 				"warrior_settings 0 %d defence=0.5" % int(sent[0]["band_id"])])
 	_hud.warrior_settings_requested.disconnect(capture)
 	band[HudBattleVocab.ARMED_SHORT_KEY] = 0.0
@@ -7273,11 +7290,16 @@ func _battle_real_input_states(band: Dictionary) -> void:
 	_assert_band_panel("battle: the army's pursue switch is there", pursue != null)
 	if pursue != null:
 		await _drive_click(_canvas_to_window(pursue.get_global_rect().get_center()))
+	var wear_down := _hud.battles().battle_panel().find_child("Front_army_wear_down", true, false) as Button
+	_assert_band_panel("battle: the army's Wear them down is there", wear_down != null)
+	if wear_down != null:
+		await _drive_click(_canvas_to_window(wear_down.get_global_rect().get_center()))
 	var lines: Array = []
 	for payload in sent:
 		lines.append(String(MAIN_SCRIPT.format_battle_order(payload).get("line", "")))
-	_assert_band_panel("battle: a real Retreat click and a real pursue click send exactly their lines (%s)" % [lines],
-		lines == ["battle_order 0 %d army retreat" % camp, "battle_order 0 %d army hold pursue=off" % camp])
+	_assert_band_panel("battle: real Retreat, pursue and front clicks send exactly their lines (%s)" % [lines],
+		lines == ["battle_order 0 %d army retreat" % camp, "battle_order 0 %d army hold pursue=off" % camp,
+			"battle_order 0 %d army hold front=wear_down" % camp])
 	var close_button := _hud.battles().battle_panel().find_child("Close", true, false) as Button
 	_assert_band_panel("battle: the panel has its close button", close_button != null)
 	if close_button != null:

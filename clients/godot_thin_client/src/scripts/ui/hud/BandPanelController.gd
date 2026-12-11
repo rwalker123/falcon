@@ -972,6 +972,10 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
     # its people | the larder's outlook and what the hands can be set to*, which is defensible and NOT
     # why it was chosen: it is the arrangement that fits (the charted column is 291 of a 358px box).
     #
+    # **RE-AUTHORED AGAIN WHEN THE WARRIOR CARD GREW (front picker + skill bar, #850)**: ROLES measured
+    # 356 against vitals + PEOPLE 260 and outlook 116, so `vitals + PEOPLE + outlook | ROLES` is now the
+    # fit: 260/356 = 73% chartless, 376/356 = 95% charted (the table above is the earlier measurement).
+    #
     # **THE FLOOR STAYS AT 0.65**: the chartless flank's 67% is its arithmetic ceiling here, as it has
     # been, since its two columns hold what they hold however the blocks are dealt out.
     #
@@ -987,7 +991,7 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
     if people != null:
         blocks.append({"control": people, "column": BAND_COLUMN_LARDER})
     if outlook != null:
-        blocks.append({"control": outlook, "column": BAND_COLUMN_PEOPLE})
+        blocks.append({"control": outlook, "column": BAND_COLUMN_LARDER})
     blocks.append({"control": roles, "column": BAND_COLUMN_PEOPLE})
 
     # BOTH layouts go inside the scroll — the flat stack and the two-column row alike. A widened flank
@@ -1846,13 +1850,19 @@ func _build_warrior_controls(col: VBoxContainer, band: Dictionary) -> void:
             _emit_warrior_setting(band, "defence", slider.value))
     col.add_child(slider)
     var militia_now := String(band.get(HudBattleVocab.MILITIA_CALL_KEY, HudBattleVocab.MILITIA_CALL_NONE))
-    col.add_child(_build_warrior_choice_row(HudBattleVocab.MILITIA_KEY_TEXT, HudBattleVocab.MILITIA_TOOLTIP,
+    var militia_tier := String(band.get(HudBattleVocab.MILITIA_SKILL_TIER_KEY, HudBattleVocab.SKILL_RAW))
+    col.add_child(_build_warrior_choice_row(HudBattleVocab.MILITIA_KEY_TEXT,
+        HudBattleVocab.MILITIA_TOOLTIP + HudBattleVocab.SKILL_MILITIA_TOOLTIP_FORMAT % _skill_word(militia_tier),
         HudBattleVocab.MILITIA_CALLS.map(func(c: String) -> Array: return [c, HudBattleVocab.MILITIA_LABELS[c]]),
         militia_now, func(c: String) -> void: _emit_warrior_setting(band, "militia", c)))
     var pursue_now := bool(band.get(HudBattleVocab.PURSUE_BROKEN_KEY, false))
     col.add_child(_build_warrior_choice_row(HudBattleVocab.PURSUE_KEY_TEXT, HudBattleVocab.PURSUE_TOOLTIP,
         [[true, HudBattleVocab.PURSUE_LABEL_ON], [false, HudBattleVocab.PURSUE_LABEL_OFF]],
         pursue_now, func(p: bool) -> void: _emit_warrior_setting(band, "pursue", p)))
+    var front_now := String(band.get(HudBattleVocab.FRONT_ORDER_KEY, HudBattleVocab.FRONT_STRIKE_HARD))
+    col.add_child(_build_front_picker(front_now,
+        func(f: String) -> void: _emit_warrior_setting(band, "front", f)))
+    col.add_child(_build_army_skill_row(String(band.get(HudBattleVocab.ARMY_SKILL_TIER_KEY, HudBattleVocab.SKILL_RAW))))
     var line := HBoxContainer.new()
     var armed := Label.new()
     var short := int(band.get(HudBattleVocab.ARMED_SHORT_KEY, 0))
@@ -1872,6 +1882,58 @@ func _build_warrior_controls(col: VBoxContainer, band: Dictionary) -> void:
         toe_requested.emit({"band_id": int(band.get("band_id", HudConst.NO_BAND_ID))}))
     line.add_child(toe)
     col.add_child(line)
+
+## The front order as a drop-down under its key: the two labels are too long to share the card's width
+## as buttons side by side, and stacking them would make the card taller than its flank balances. `item_selected` sends the setting; the
+## card reads the current pick back off the cohort on the next snapshot.
+func _build_front_picker(current: String, on_pick: Callable) -> VBoxContainer:
+    var row := VBoxContainer.new()
+    row.name = "FrontRow"
+    row.add_theme_constant_override("separation", HudBattleVocab.CHOICE_SEPARATION)
+    var key := Label.new()
+    key.text = HudBattleVocab.FRONT_KEY_TEXT
+    key.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+    key.add_theme_color_override("font_color", HudStyle.INK_DIM)
+    row.add_child(key)
+    var picker := OptionButton.new()
+    picker.name = "FrontPicker"
+    picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    picker.clip_text = true
+    picker.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+    for i in HudBattleVocab.FRONTS.size():
+        var front: String = HudBattleVocab.FRONTS[i]
+        picker.add_item(String(HudBattleVocab.FRONT_LABELS[front]), i)
+        picker.set_item_tooltip(i, String(HudBattleVocab.FRONT_TOOLTIPS[front]))
+        picker.set_item_metadata(i, front)
+        if front == current:
+            picker.select(i)
+    picker.tooltip_text = String(HudBattleVocab.FRONT_TOOLTIPS.get(current, ""))
+    picker.item_selected.connect(func(index: int) -> void: on_pick.call(String(picker.get_item_metadata(index))))
+    row.add_child(picker)
+    return row
+
+func _skill_word(tier: String) -> String:
+    return String(HudBattleVocab.SKILL_LABELS.get(tier, tier.capitalize()))
+
+## The army's skill: four tier segments with the tier word beside them. Read off the cohort, never
+## computed here.
+func _build_army_skill_row(tier: String) -> HBoxContainer:
+    var row := HBoxContainer.new()
+    row.name = "ArmySkillRow"
+    row.add_theme_constant_override("separation", HudBattleVocab.SKILL_ROW_SEPARATION)
+    var tip := HudBattleVocab.SKILL_ARMY_TOOLTIP_FORMAT % _skill_word(tier)
+    var bar := SkillTierBar.new()
+    bar.name = "ArmySkillBar"
+    bar.tier = tier
+    bar.tooltip_text = tip
+    row.add_child(bar)
+    var word := Label.new()
+    word.text = _skill_word(tier)
+    word.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+    word.add_theme_color_override("font_color", HudStyle.INK_DIM)
+    HudWidgets.set_label_tooltip(word, tip)
+    row.add_child(word)
+    return row
 
 ## A key label over a row of small exclusive buttons; the current value wears the `primary` variant.
 ## `options` is `[[value, label], ...]`.

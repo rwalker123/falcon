@@ -734,19 +734,24 @@ func _drive_warrior_verbs() -> void:
 	var base := {"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID}
 	for settings in [
 			{"defence": 0.8}, {"militia": HudBattleVocab.MILITIA_CALL_HALF}, {"pursue": true},
-			{"defence": 0.25, "militia": HudBattleVocab.MILITIA_CALL_ALL, "pursue": false}]:
+			{"front": HudBattleVocab.FRONT_WEAR_DOWN},
+			{"defence": 0.25, "militia": HudBattleVocab.MILITIA_CALL_ALL, "pursue": false,
+				"front": HudBattleVocab.FRONT_STRIKE_HARD}]:
 		var payload := base.duplicate()
 		payload.merge(settings)
 		_record("warrior_settings", payload, MAIN_SCRIPT.format_warrior_settings(payload))
 	for order in [
 			{"group": "army", "order": "hold"}, {"group": "army", "order": "retreat", "pursue": true},
-			{"group": "militia", "order": "regroup"}, {"group": "militia", "order": "hold", "pursue": false}]:
+			{"group": "militia", "order": "regroup"}, {"group": "militia", "order": "hold", "pursue": false},
+			{"group": "army", "order": "hold", "front": HudBattleVocab.FRONT_WEAR_DOWN},
+			{"group": "militia", "order": "regroup", "pursue": false, "front": HudBattleVocab.FRONT_STRIKE_HARD}]:
 		var payload := base.duplicate()
 		payload.merge(order)
 		_record("battle_order", payload, MAIN_SCRIPT.format_battle_order(payload))
 	var no_line := [
 		MAIN_SCRIPT.format_warrior_settings(base),
 		MAIN_SCRIPT.format_warrior_settings({"band_id": BAND_ID, "militia": "most"}),
+		MAIN_SCRIPT.format_warrior_settings({"band_id": BAND_ID, "front": "sideways"}),
 		MAIN_SCRIPT.format_battle_order({"band_id": BAND_ID, "group": "militia", "order": "retreat"}),
 		MAIN_SCRIPT.format_battle_order({"band_id": BAND_ID, "group": "pack", "order": "hold"}),
 	]
@@ -1542,9 +1547,9 @@ const EXPECTED_KINDS := {
 	"defer_proposal": 1,
 	# ONE - a tribe member's scout stepper, the only emitter of `tribe_scout`; names the band positionally.
 	"tribe_scout": 1,
-	# FOUR EACH -- the Warrior card's settings (three alone, then all three) and a battle's orders.
-	"warrior_settings": 4,
-	"battle_order": 4,
+	# The Warrior card's settings (four alone, then all four) and a battle's orders, with and without a front.
+	"warrior_settings": 5,
+	"battle_order": 6,
 }
 
 func _assert_every_command_emitted() -> void:

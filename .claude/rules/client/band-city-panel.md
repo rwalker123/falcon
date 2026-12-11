@@ -2301,6 +2301,11 @@ restores the food-outlook chart and the role cards' hint text that SHORT hides. 
 flank filled 49% of the room and rendered bare `Scout` / `− 2 +` steppers — the width complaint
 answered by moving the emptiness rather than removing it.
 
+**THE SPLIT WAS RE-MEASURED WHEN THE WARRIOR CARD GREW (front picker and skill bar, #850).** ROLES is now
+356px against 260 for vitals + PEOPLE and 116 for the outlook, so the authored split is
+`vitals + PEOPLE + outlook | ROLES`: 260 / 356 = 73% chartless and 376 / 356 = 95% charted, against the
+old split's 55% charted. The table below is the earlier measurement, kept for the orderings it ranks.
+
 **The blocks are heterogeneous, so which column each lands in is AUTHORED, never reflowed.** When
 the Workforce bar joined the People bar (issue #878) every ordering was re-measured at TALL against the
 358px box, chartless and charted (`band_panel_band_columns_two` / `_charted`):
@@ -2640,7 +2645,13 @@ Warrior card holds the army's battle settings instead.
 **The Warrior card** (`BandPanelController._build_warrior_controls`) mounts, under the stepper: the
 army's **Defence share** slider (`80% defence`, sent on release), **Militia when attacked**
 `None / Half / All`, **If attackers break** `Pursue / Let them go`, then one line `N armed` beside a `TOE`
-link. Each control emits `warrior_settings_requested` carrying ONLY the setting it changed
+link. Between the pursue row and the armed line sit the **Front line** drop-down (`Strike hard` /
+`Wear them down`, an `OptionButton` because the two labels do not fit side by side in the card's width and
+stacked buttons would unbalance the flank) and the **army skill bar**: four `SkillTierBar` segments lit up
+to the tier word beside them (`armySkillTier`, `Raw` .. `Veteran`). The bar is drawn by TIER, not level:
+the level's ceiling (`skill_max`) is a sim lever the wire does not carry. The militia's tier rides the
+`Militia when attacked` tooltip. A front pick sends `front=<word>` alone and the card reads it back off
+`front_order`. Each control emits `warrior_settings_requested` carrying ONLY the setting it changed
 (`HudBattleVocab`'s `defence` / `militia` / `pursue` keys), relayed through `HudLayer` to
 `Main.format_warrior_settings`; the card reads each setting back off the cohort (`army_defence_share`,
 `militia_call`, `pursue_broken`) and keeps no optimistic copy. The armed line is amber when
@@ -2648,6 +2659,15 @@ link. Each control emits `warrior_settings_requested` carrying ONLY the setting 
 size however many weapon kinds the band holds: the per-weapon detail is the TOE's. The link emits
 `toe_requested`, which `Hud.gd` routes to `BattleController.open_toe`. Strings and tokens are
 `hud_battle_vocab.gd`. The Clubs durability row stays on the Kit popover: clubs are a band item that wears.
+
+**The battle panel's per-group detail line** (`BattlePanel._build_detail_row`, node `Detail_<kind>`) sits
+under each group's row: its skill tier word (`SkillWord_<kind>`, none on the pack), a thin tiredness bar
+(`Tired_<kind>`, amber past `BATTLE_TIRED_WARN_SHARE`, the tooltip states the percent) and, on the army and
+militia, the same two front choices as buttons (`Front_<kind>_<front>`). A front pick emits
+`battle_order` carrying the group's CURRENT order plus `front=`, because the verb requires an order, as
+the pursue mark does. The header carries amber `Surprised` (`surprised_defence`) and `Caught them unready`
+(`surprised_attack`) tags. The decoded keys are `front_order`, `tiredness`, `skill`, `skill_tier` on a
+group and the two `surprised_*` flags on a battle.
 
 **The Scout card** is headed `Scouting range`: a `+N tiles` stepper and the kit picker beneath it. It
 carries no gear line; the scouting detail rides the `+N tiles` tooltip, which does not quote the kit's

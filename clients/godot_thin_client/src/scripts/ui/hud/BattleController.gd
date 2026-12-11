@@ -133,6 +133,7 @@ func _ensure_battle_panel() -> void:
 	_battle_panel.closed.connect(close_battle_panel)
 	_battle_panel.order_requested.connect(_on_order_requested)
 	_battle_panel.pursue_requested.connect(_on_pursue_requested)
+	_battle_panel.front_requested.connect(_on_front_requested)
 
 func _on_order_requested(group: String, order: String) -> void:
 	var payload := _command_payload(group)
@@ -149,6 +150,16 @@ func _on_pursue_requested(group: String, on: bool) -> void:
 		return
 	payload["order"] = String(_group_of(group).get(HudBattleVocab.GROUP_ORDER_KEY, HudBattleVocab.ORDER_HOLD))
 	payload["pursue"] = on
+	battle_order_requested.emit(payload)
+
+## A front pick re-ranks the group's fighters. The verb requires an order, so the group's current one
+## rides along unchanged.
+func _on_front_requested(group: String, front: String) -> void:
+	var payload := _command_payload(group)
+	if payload.is_empty():
+		return
+	payload["order"] = String(_group_of(group).get(HudBattleVocab.GROUP_ORDER_KEY, HudBattleVocab.ORDER_HOLD))
+	payload["front"] = front
 	battle_order_requested.emit(payload)
 
 func _group_of(kind: String) -> Dictionary:

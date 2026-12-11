@@ -2350,6 +2350,19 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     let _ = dict.insert("armed_count", f64::from(cohort.armedCount()));
     let _ = dict.insert("armed_short", f64::from(cohort.armedShort()));
     let _ = dict.insert("militia_short", f64::from(cohort.militiaShort()));
+    // The front order ("strike_hard" / "wear_down") and the army's and militia's skill level with its
+    // tier word ("raw" / "trained" / "seasoned" / "veteran").
+    let _ = dict.insert("front_order", cohort.frontOrder().unwrap_or_default());
+    let _ = dict.insert("army_skill", f64::from(cohort.armySkill()));
+    let _ = dict.insert(
+        "army_skill_tier",
+        cohort.armySkillTier().unwrap_or_default(),
+    );
+    let _ = dict.insert("militia_skill", f64::from(cohort.militiaSkill()));
+    let _ = dict.insert(
+        "militia_skill_tier",
+        cohort.militiaSkillTier().unwrap_or_default(),
+    );
     // The most tiles past the local range a scouting range may name (the stepper's ceiling); the
     // local range itself is `move_ferry_reach_tiles`.
     let _ = dict.insert("scouting_range_max", i64::from(cohort.scoutingRangeMax()));
