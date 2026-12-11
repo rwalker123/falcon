@@ -133,10 +133,12 @@ it.
 
 From #500, and not up for change here:
 
-- **The gate is a hard subtraction**: `max(0, attack − defense)` is exactly zero below the gate.
 - **`resolve_fight` is pure** and deterministic from its seed; callers describe composition
   (contingents), never a single power number.
-- **A side is several contingents**, each gated on its own and carrying its own casualties.
+- **A side is several contingents**, each rolled on its own and carrying its own casualties.
+
+The old hard gate (`max(0, attack − defense)`, exactly zero below it) is **retired** — see "The
+roll" below. It made a defence at or above an attack untouchable, which is not how a fight works.
 - **Damage carries between turns** on `combat::DamageLedger` — which is what a battle carried over
   into the next turn needs.
 
@@ -463,6 +465,105 @@ What the battle screen settled:
   `disengaged` are not read. *Advance* does nothing in the brawl — it means something once there is
   ground to close.
 
+## Decided: the roll, close combat, the front, skill, tiredness and surprise
+
+Settled with Ray after slice 1 shipped. **One rule for every fight**: these change
+`combat::resolve_fight` itself, so hunts, predation and battles all roll the same dice.
+
+### The roll
+
+- **A blow lands with a chance:** `attack ÷ (attack + defense)`, times the situation (the order's
+  share of blows, skill, tiredness, surprise — one landing multiplier per contingent, the seam every
+  situational factor plugs into). Equal fighters land half their blows; doubling both sides changes
+  nothing, so bronze against bronze plays like stone against stone. **There is no gate**: a weaker
+  attacker lands less often, but it still lands.
+- **A landed blow does the attacker's attack in damage**, through its own function
+  (`blow_damage(attacker, target)`). Armour arrives as a target stat that takes force out of a blow
+  that lands, and goes in that function, so no caller changes.
+- **Damage still adds up in fractions of a body**, spilling to the next body as it does now. There is
+  no escape rule and no healing between turns. A bare-handed hunter makes a kill over a long time —
+  a rock, or running a boar to collapse — which is the trickle the fractions already give.
+- **A lucky blow** downs its target outright, with chance `(blow damage ÷ toughness) ^ steepness`
+  per landed blow (`steepness` a lever, opening 2). It applies in hunts and battles. Rock against boar
+  (1 against 20): 1 in 400 landed blows. Rock or trap against mammoth (500): 1 in 250,000 — never in
+  practice. A club against a person (6 against 20): 9% of landed blows, which is the lever to watch.
+- **Killed or wounded** keeps today's split (more defenders and more defence → more wounded); a seeded
+  fight rolls it for each body that goes down.
+- **The test is "boar sometimes, mammoth never"**, measured as a before→after table of food per
+  hunter for every species, bare-handed, with clubs and with the hunting kit. Species and hunt numbers
+  are not retuned to restore old values without Ray.
+
+### Close combat: how many can engage one target
+
+- **At most 4 close-combat attackers engage one target in a round**, whatever the weapon (one lever).
+- **Each weapon says how many attack at full strength, and how fast extras fall off**: bare hands 4;
+  knives 3, the 4th loses a little; spears 2, the 3rd and 4th lose a moderate amount; clubs 2, the 3rd
+  and 4th lose a lot (the wide swing). A species carries the same pair on its combat block.
+- **No second rank.** Every attacker needs a clear line to the target; a spear is not wielded over
+  the heads of the people in front.
+- **Attackers past the cap wait.** Waiting is the **rotation**: each round the most tired fighters at
+  the front step back and fresh ones step in, so a bigger group outlasts a smaller one without
+  throwing everyone in at once.
+- **Ranged and area attacks are different** and are not built yet; the function that counts the
+  blows reaching a target has their slots, commented. Ranged: no limit on how many shoot at one
+  target; the chance to land falls with distance and cover through the reach seam. Area: a blow hits a
+  place, and its damage spreads over everyone standing there, so a packed crowd suffers more.
+- **Missiles into a real melee hit each side at the same chance.** Nobody does that on purpose, so
+  there is no order for it: a missile group whose target is locked in melee holds or retargets.
+
+### The front: who goes in first
+
+The places at the front are filled from the group's whole pool, ranked by what each fighter would
+do against this target — weapon, skill and tiredness all count. **The player sets the ranking**, as an
+order beside Hold and Regroup, on the Warrior card and in the battle panel:
+
+- **Strike hard** (the default): the most damage **this round** goes first. The big hitters lead, to
+  take the enemy out fast — the choice when you hold the better weapons.
+- **Wear them down**: the most damage **before they fall** goes first — how long a fighter lasts at
+  the front times what they deal each round. A sturdy fighter who hits back leads; a big hitter with
+  poor defence stays fresh at the back; a defender with no attack ranks low too. The enemy spends its
+  strength and stamina on the hardest line to break, then rotation brings the fresh big hitters in.
+  Shields, when they come, put their bearers in front with no rule of their own.
+
+Both are one ranking with one setting changed (one round, or a fighter's time at the front).
+
+### Skill
+
+- **A group of fighters has a skill level** that raises its attack and defence in the roll: 0 for an
+  untrained person, up to about +50% for a seasoned veteran.
+- **The army trains.** It is never put to work, so in peace its skill climbs slowly to *Trained*.
+  Only battle takes it higher: each round fought adds a little, less each time.
+- **The militia starts untrained**, and a militia called up again and again learns a little.
+- **Losses and recruits water it down.** Dead veterans take their skill with them and new warriors
+  pull the average down, so rebuilding an army after a costly battle takes time.
+- **Beasts have no skill level**; theirs is already in their attack and defence.
+- On screen: a bar on the Warrior card — *Raw / Trained / Seasoned / Veteran*.
+
+### Tiredness
+
+- **A fighter at the front tires each round**, and a tired fighter lands less often and is easier to
+  hit, down to a floor (an exhausted group still fights).
+- **Waiting fighters recover**, a group on *Regroup* recovers a little, and everyone recovers most of
+  it overnight between turns. The rotation is what makes this matter.
+- **Species tire at their own rate** — a wolf pack tires fast, which pushes it to give up early.
+- Levers: tiredness per round, the floor, recovery waiting and overnight.
+
+### Surprise
+
+- **A surprised side fights badly in round 1**: only part of it is ready, and those who are land
+  fewer blows. A surprised camp's militia arrives a round late.
+- **Who is surprised is asked of a function.** Today: a camp is surprised if the attackers were not
+  in the band's sight the turn before. Scouting, sentries and ambushes plug into the same function
+  later — an army marching into a trap, or an ambush that is ready while the attacker is not.
+- Levers: the share of a surprised side that fights in round 1, and how much worse it lands.
+
+### Wolves are a nuisance
+
+- **A species may carry its own break point**; a *sniff and leave* pack (the wolf) breaks at its
+  first real loss, so a raid is one round. The wolf's attack is tuned so a typical raid on a camp
+  with an army costs a wound, not a death; a camp with no army loses a few people. Rival bands are
+  where battles get interesting.
+
 ## Open questions
 
 These are feel, and are tried in the prototypes rather than settled on paper.
@@ -472,13 +573,8 @@ These are feel, and are tried in the prototypes rather than settled on paper.
    exchange of blows. The rounds per turn and what fills one are config levers.
 2. **Break points.** The losses that break a unit, how long a surprised unit is gone, and how long a
    broken one is home rebuilding — set against "What history says about breaking" above.
-3. **Weapon defence against the hard gate.** A blow does `max(0, attack − defense)`, so a defence at or
-   above the enemy's `attack` makes a unit untouchable, and an `attack` at or below its `defense` does
-   nothing. Against the shipped wolf (attack 3, defence 3), a spear that defends more than it hits
-   either cannot be hurt by wolves or cannot hurt them. The prototype's spear therefore hits more than
-   it defends (4 against 2.8). Either the gate is what makes a mismatch (a pike line a horse cannot
-   hurt), or weapon defence works differently from the gate — for example only shifting losses from
-   killed to wounded, which `defense` already does.
+3. **Weapon defence against the hard gate.** *Settled:* the gate is retired; defence lowers the
+   chance a blow lands. See "The roll".
 4. **What a winning attacker does.** A rout only says the defence gave way; what happens next is the
    attacker's own **success action**, declared per attacker kind in config. A predator sniffs round
    the camp and leaves — hiding from wolves is safe. A raider searches out the hidden people and
