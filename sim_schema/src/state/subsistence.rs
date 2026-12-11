@@ -153,6 +153,21 @@ pub struct SedentarizationState {
     /// The population input's raw points this turn, before the EMA.
     #[serde(default)]
     pub population_points: f32,
+    /// **The books** (#712): granaries plus shipping routes this people keeps. Appended last.
+    #[serde(default)]
+    pub books_kept: u32,
+    /// The management room: 3, or 9 once the people know writing.
+    #[serde(default)]
+    pub books_room: u32,
+    /// Granaries on the books.
+    #[serde(default)]
+    pub books_granaries: u32,
+    /// Routes on the books (pooling links that shipped this turn).
+    #[serde(default)]
+    pub books_routes: u32,
+    /// The share of food a shipment or granary deposit loses to the miscount.
+    #[serde(default)]
+    pub books_miscount_share: f32,
 }
 
 /// One faction's mobility score (#800) — the roaming counterpart of [`SedentarizationState`].

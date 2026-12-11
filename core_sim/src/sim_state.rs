@@ -344,6 +344,11 @@ pub struct SimState {
     pub power_grid: crate::power::PowerGridState,
     pub herd_telemetry: crate::fauna::HerdTelemetry,
     pub crisis_overlay: CrisisOverlayCache,
+    /// **`FactionBooks` (#712) is the same failure in the supply arc**: rebuilt every turn by
+    /// `balance_supply_networks`, but published as `SedentarizationState.books*` and read by the
+    /// fixed-store deposits, so a load's first frame needs the reading. Only `readings` and
+    /// `on_books` ride; the within-turn `touched` scratch restores empty.
+    pub books: crate::writing::FactionBooks,
 
     // --- resources whose config is deliberately left behind ---
     /// The live crises, named by the archetype id each was seeded from. **Not the ledger itself**:
@@ -564,6 +569,10 @@ pub fn capture_sim_state(world: &World) -> SimState {
         power_grid: world.resource::<crate::power::PowerGridState>().clone(),
         herd_telemetry: world.resource::<crate::fauna::HerdTelemetry>().clone(),
         crisis_overlay: world.resource::<CrisisOverlayCache>().clone(),
+        books: world
+            .get_resource::<crate::writing::FactionBooks>()
+            .cloned()
+            .unwrap_or_default(),
         culture: world.resource::<CultureManager>().checkpoint(),
         influencers: world.resource::<InfluentialRoster>().checkpoint(),
         knowledge: world.resource::<KnowledgeLedger>().checkpoint(),
@@ -795,6 +804,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.power_grid.clone());
     world.insert_resource(state.herd_telemetry.clone());
     world.insert_resource(state.crisis_overlay.clone());
+    world.insert_resource(state.books.clone());
 
     // --- pass 4c: resources whose config must NOT come from the checkpoint --------------------
     // `restore_checkpoint` writes state and leaves the config field alone, so each of these keeps

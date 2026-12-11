@@ -177,7 +177,8 @@ fn the_food_ledger_reconciles_with_a_predator_raid() {
         - cohort.raid_forfeit
         - cohort.food_spoiled
         - cohort.food_into_store
-        + cohort.food_from_store;
+        + cohort.food_from_store
+        - cohort.food_miscounted;
     assert!(
         (delta - ledger).abs() < EPSILON,
         "larder_delta must equal foodIncome − foodConsumption − raidForfeit − foodSpoiled: \

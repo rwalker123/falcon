@@ -66,6 +66,16 @@ pub(crate) fn sedentarization_to_array(
         let _ = dict.insert("surplus_points", state.surplusPoints());
         let _ = dict.insert("land_points", state.landPoints());
         let _ = dict.insert("population_points", state.populationPoints());
+        // The books (#712): granaries + routes kept against the management room, and the share of
+        // a shipment or deposit the over-room count loses.
+        let _ = dict.insert("books_kept", state.booksKept());
+        let _ = dict.insert("books_room", state.booksRoom());
+        let _ = dict.insert("books_granaries", state.booksGranaries());
+        let _ = dict.insert("books_routes", state.booksRoutes());
+        let _ = dict.insert(
+            "books_miscount_share",
+            f64::from(state.booksMiscountShare()),
+        );
         array.push(&dict.to_variant());
     }
     array

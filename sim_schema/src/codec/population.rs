@@ -1260,6 +1260,7 @@ fn create_populations<'a>(
                     tribeId: cohort.tribe_id,
                     tribeMemberBands: Some(tribe_member_bands),
                     tribeProposal: Some(tribe_proposal),
+                    foodMiscounted: cohort.food_miscounted,
                     cityId: cohort.city_id,
                     cityName: Some(city_name),
                     cityWardBands: Some(city_ward_bands),
@@ -1958,6 +1959,7 @@ fn decode_population(
             .map(|bands| bands.iter().collect())
             .unwrap_or_default(),
         tribe_proposal: decode_tribe_proposal(cohort.tribeProposal()),
+        food_miscounted: cohort.foodMiscounted(),
         city_id: cohort.cityId(),
         city_name: text(cohort.cityName()),
         city_ward_bands: cohort

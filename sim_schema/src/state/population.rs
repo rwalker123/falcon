@@ -2100,6 +2100,10 @@ pub struct PopulationCohortState {
     /// The settlement's progress toward its next stage; empty `stage_id` = nothing to show. Appended last.
     #[serde(default)]
     pub settlement_progress: SettlementProgressState,
+    /// **Food lost to the miscount this turn** (#712): the last term of the larder identity. Own
+    /// bands only. Appended last.
+    #[serde(default)]
+    pub food_miscounted: f32,
 }
 
 /// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).

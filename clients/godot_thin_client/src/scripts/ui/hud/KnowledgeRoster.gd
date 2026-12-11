@@ -405,6 +405,9 @@ const MODEL_AREA_ORDER := "area_order"
 ## another people that knows it (#531). Joined onto a node by knowledge id; absent or empty means no
 ## node is being taught this way, and every node still draws.
 const MODEL_CONTACT_LESSONS := "contact_lessons"
+## The player faction's sedentarization entry (`FactionReadouts.faction_sedentarization`), read only for
+## `writing`'s `Where, now` (its books reading). Absent or `{}` leaves the generic sentence.
+const MODEL_SEDENTARIZATION := "sedentarization"
 
 # ---- the two node builders -----------------------------------------------------------------------
 
@@ -436,6 +439,9 @@ static func _ladder_node(entry: Dictionary, domain: StringName, model: Dictionar
 	# The player-facing name is the SIM's (`display_name`), so no client surface authors a second
 	# spelling of a discovery. The raw id is the honest fallback for a row that carried none.
 	var label := String(entry.get(HudKnowledgeVocab.ROSTER_DISPLAY_NAME, "")).strip_edges()
+	var where_override := ""
+	if track == HudBooksVocab.WRITING_KNOWLEDGE_ID and state == HudKnowledgeVocab.NODE_STATE_KNOWN:
+		where_override = HudBooksVocab.where_now(model.get(MODEL_SEDENTARIZATION, {}))
 	return {
 		HudKnowledgeVocab.NODE_KEY: track,
 		HudKnowledgeVocab.NODE_LABEL: label if label != "" else track,
@@ -457,6 +463,7 @@ static func _ladder_node(entry: Dictionary, domain: StringName, model: Dictionar
 		HudKnowledgeVocab.NODE_NOTE: String(FactionReadouts.KNOWLEDGE_UNLOCK_NOTES.get(track,
 			catalog_lesson_note(track, catalog))),
 		HudKnowledgeVocab.NODE_PRACTISE: String(HudKnowledgeVocab.PRACTISE_NOTES.get(track, "")),
+		HudKnowledgeVocab.NODE_WHERE_OVERRIDE: where_override,
 		HudKnowledgeVocab.NODE_NEW: _is_new(track, state, model),
 		HudKnowledgeVocab.NODE_CONTACT_LESSON: contact_lesson_for(track, state, model),
 	}
@@ -506,12 +513,37 @@ static func _craft_node(row: Dictionary, model: Dictionary) -> Dictionary:
 		HudKnowledgeVocab.NODE_IN_USE_COUNT: 1 if in_use else 0,
 		HudKnowledgeVocab.NODE_UNSPENT_TESTABLE: true,
 		HudKnowledgeVocab.NODE_UNSPENT: known and not in_use,
-		HudKnowledgeVocab.NODE_NOTE: HudKnowledgeVocab.CRAFT_UNLOCK_NOTE_FORMAT % display,
+		HudKnowledgeVocab.NODE_NOTE: craft_unlock_note(craft_id, display, model.get(MODEL_RECIPES, [])),
 		HudKnowledgeVocab.NODE_PRACTISE: HudKnowledgeVocab.CRAFT_PRACTISE_NOTE,
 		HudKnowledgeVocab.NODE_NEW: _is_new(craft_id, _state_for(craft_fraction(row), known), model),
 		HudKnowledgeVocab.NODE_CONTACT_LESSON: contact_lesson_for(craft_id,
 			_state_for(craft_fraction(row), known), model),
 	}
+
+## **WHAT A CRAFT LETS YOU MAKE**, built from the recipe catalog: `Your people can make: a, b, c, d, +N more.`
+## Names are the recipes' `display_name`, de-duplicated (a recipe may come in several material variants), in
+## catalog order and capped at `CRAFT_MAKES_NAME_CAP`. A craft no recipe names falls back to the generic line.
+static func craft_unlock_note(craft_id: String, display: String, recipes: Array) -> String:
+	var names: Array[String] = []
+	for recipe_variant in recipes:
+		if not (recipe_variant is Dictionary):
+			continue
+		var recipe: Dictionary = recipe_variant
+		if String(recipe.get(HudCraftingVocab.RECIPE_CRAFT_KEY, "")) != craft_id:
+			continue
+		var name := String(recipe.get(HudCraftingVocab.RECIPE_DISPLAY_NAME_KEY, "")).strip_edges().to_lower()
+		if name != "" and not names.has(name):
+			names.append(name)
+	if names.is_empty():
+		return HudKnowledgeVocab.CRAFT_UNLOCK_NOTE_FORMAT % display
+	var shown: Array[String] = []
+	for index in mini(names.size(), HudKnowledgeVocab.CRAFT_MAKES_NAME_CAP):
+		shown.append(names[index])
+	var list := HudKnowledgeVocab.CRAFT_MAKES_SEPARATOR.join(shown)
+	if names.size() > HudKnowledgeVocab.CRAFT_MAKES_NAME_CAP:
+		list += HudKnowledgeVocab.CRAFT_MAKES_SEPARATOR \
+			+ HudKnowledgeVocab.CRAFT_MAKES_MORE_FORMAT % (names.size() - HudKnowledgeVocab.CRAFT_MAKES_NAME_CAP)
+	return HudKnowledgeVocab.CRAFT_MAKES_FORMAT % list
 
 ## **A CRAFT TRACK'S 0..1, AGAINST THE SIM'S OWN DENOMINATOR.** `completion_threshold` rides on the
 ## wire precisely so the client draws no scale of its own (`CraftKnowledgeState`), and a guessed

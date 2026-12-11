@@ -4,5 +4,11 @@
   "reach_tiles_in_tribe": 5,
   "throughput_per_turn": 50.0,
   "friction": 0.05,
-  "min_transfer_fraction": 0.0025
+  "min_transfer_fraction": 0.0025,
+  "management": {
+    "books_room": 3,
+    "books_room_with_writing": 9,
+    "miscount_share": 0.25,
+    "books_from_rung": "food_stores:granary"
+  }
 }

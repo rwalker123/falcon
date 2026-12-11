@@ -431,20 +431,31 @@ pub(crate) fn resolve_worked_sources<'a>(
 /// look at, so it has no visible tier (`factions.md` → "Which frame sections are viewer-scoped").
 pub(crate) fn snapshot_sedentarization(
     score: &SedentarizationScore,
+    books: Option<&crate::writing::FactionBooks>,
     viewer: FactionId,
 ) -> Vec<SchemaSedentarizationState> {
     score
         .iter_sorted()
         .into_iter()
         .filter(|(faction, _)| *faction == viewer)
-        .map(|(faction, entry)| SchemaSedentarizationState {
-            faction: faction.0,
-            score: entry.score,
-            belief_points: entry.belief_points,
-            domestication_points: entry.domestication_points,
-            surplus_points: entry.surplus_points,
-            land_points: entry.land_points,
-            population_points: entry.population_points,
+        .map(|(faction, entry)| {
+            let reading = books
+                .map(|books| books.reading(faction))
+                .unwrap_or_default();
+            SchemaSedentarizationState {
+                faction: faction.0,
+                score: entry.score,
+                belief_points: entry.belief_points,
+                domestication_points: entry.domestication_points,
+                surplus_points: entry.surplus_points,
+                land_points: entry.land_points,
+                population_points: entry.population_points,
+                books_kept: reading.kept,
+                books_room: reading.room,
+                books_granaries: reading.granaries,
+                books_routes: reading.routes,
+                books_miscount_share: reading.miscount_fraction,
+            }
         })
         .collect()
 }

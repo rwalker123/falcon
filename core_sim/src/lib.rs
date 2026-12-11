@@ -120,6 +120,7 @@ mod snapshot_overlays_config;
 pub mod source_holders;
 pub mod spoilage;
 pub mod staffing;
+pub mod writing;
 // The staffing of a band with no leader, frozen as main had it: parts of it (the tests seams, the whole-world helpers a
 // band with a leader reads from `staffing`) are reached only through the entries `staffing` dispatches to.
 #[allow(dead_code)]
@@ -398,6 +399,10 @@ pub use treaties::{
     credit_treaty_goodwill, dissolve_extinct_peoples, end_treaty, match_bundles, Bundle,
     BundleMatch, EnvoyOutcome, Treaties, Treaty, TreatyTerms, NO_TREATIES,
 };
+pub use writing::{
+    credit_writing_practice, knows_writing, BooksReading, FactionBooks, WRITING_DISCOVERY_ID,
+    WRITING_KNOWLEDGE,
+};
 // The drainage-network measurement instrument (consumed by the `#[ignore]`d census test).
 pub use band_improvement::{
     advance_band_improvements, band_rung_cost, band_rung_span, band_standing_at, is_band_branch,
@@ -529,8 +534,8 @@ pub use supply::{
     SupplyNetworkMembership, WalkReach,
 };
 pub use supply_network_config::{
-    load_supply_network_config_from_env, SupplyNetworkConfig, SupplyNetworkConfigHandle,
-    SupplyNetworkConfigMetadata,
+    load_supply_network_config_from_env, ManagementConfig, SupplyNetworkConfig,
+    SupplyNetworkConfigHandle, SupplyNetworkConfigMetadata,
 };
 pub use tile_improvement::{
     advance_tile_improvements, is_tile_branch, tile_rung_cost, tile_rung_span, tile_standing_at,
@@ -993,6 +998,10 @@ pub fn build_headless_app() -> App {
     {
         panic!("supply network config does not reconcile with the intensification ladder: {err}");
     }
+    // **The books' rung is a rung the ladder defines** (`management.books_from_rung`).
+    if let Err(err) = supply_network_config.validate_against_ladder(&ladder_for_reconcile) {
+        panic!("supply network config does not reconcile with the intensification ladder: {err}");
+    }
     let supply_network_handle =
         supply_network_config::SupplyNetworkConfigHandle::new(supply_network_config);
     let (wellbeing_config, wellbeing_metadata) = wellbeing_config::load_wellbeing_config_from_env();
@@ -1139,6 +1148,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(wellbeing_handle)
         .insert_resource(wellbeing_metadata)
         .insert_resource(supply::SupplyNetworkMembership::default())
+        .insert_resource(writing::FactionBooks::default())
         .insert_resource(visibility::VisibilityLedger::default())
         .insert_resource(visibility::VisibilitySweepTracker::default())
         .insert_resource(connections::ConnectionLedger::default())
@@ -1796,6 +1806,12 @@ pub fn build_headless_app() -> App {
                 // **Far kin in touch teach messengers** (`messengers.rs`): reads the ties this
                 // turn's sight and relay just refreshed, and credits the same discovery ledger
                 // the knowledge rider writes, so it is ordered behind it.
+                // **Writing is learned by keeping books** (`writing.rs`): reads the granaries and
+                // routes the Logistics and Population stages parked, credits the same ledger.
+                writing::credit_writing_practice
+                    .after(sites::discover_sites)
+                    .after(knowledge_contact::learn_over_connections)
+                    .after(messengers::credit_far_kin_contact),
                 messengers::credit_far_kin_contact
                     .after(sites::discover_sites)
                     .after(knowledge_contact::learn_over_connections),

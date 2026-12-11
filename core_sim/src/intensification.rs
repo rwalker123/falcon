@@ -3655,6 +3655,16 @@ pub struct LadderKnowledge {
     /// arrival tile, so a longer trip teaches more. At `0.5` a ten-tile delivery is worth 5 of the
     /// 20. `0` switches it off. PLAYTEST DIAL; validated finite and `>= 0`.
     pub messengers_lesson_per_tile: f32,
+    /// **What each thing on the books that carried traffic this turn is worth toward the writing
+    /// lesson, in PRACTICE UNITS** (`writing.rs`): a pooling link that shipped goods, or a granary
+    /// on the books with a deposit or a draw. Credited once per people per turn through
+    /// [`Self::ledger_credit`]. At `0.5` against a `writing` cost of `20`, two things in use take
+    /// 20 turns. `0` switches it off. PLAYTEST DIAL; validated finite and `>= 0`.
+    pub writing_lesson_per_thing: f32,
+    /// **How much faster writing is learned while the books are over room** (kept > room): the
+    /// turn's practice is multiplied by this. `1` makes the overrun teach nothing extra. PLAYTEST
+    /// DIAL; validated finite and `>= 1`.
+    pub writing_lesson_over_room_multiplier: f32,
     /// **How much rot is one full turn of STORAGE practice** (#707), in turns of the band's OWN
     /// need: food rotting in one turn equal to this many turns of need counts as one full turn of
     /// practice (`learn_rate` worth). A sibling of [`Self::learn_rate`] because the quantum differs;
@@ -5121,6 +5131,7 @@ impl LadderConfig {
         let gathering_taught = [
             crate::belief::RITUAL_KNOWLEDGE,
             crate::messengers::MESSENGERS_KNOWLEDGE,
+            crate::writing::WRITING_KNOWLEDGE,
         ];
         for name in taught
             .chain(crate::crafting::CRAFTS_WITH_A_DISCOVERY.iter().copied())
@@ -5638,6 +5649,10 @@ fn validate_knowledge(knowledge: &LadderKnowledge) -> Result<(), LadderConfigErr
             "messengers_lesson_per_tile",
             knowledge.messengers_lesson_per_tile,
         ),
+        (
+            "writing_lesson_per_thing",
+            knowledge.writing_lesson_per_thing,
+        ),
     ] {
         if !value.is_finite() || value < 0.0 {
             return Err(LadderConfigError::Invalid {
@@ -5648,6 +5663,20 @@ fn validate_knowledge(knowledge: &LadderKnowledge) -> Result<(), LadderConfigErr
                 value: format!("{field} = {value}"),
             });
         }
+    }
+    if !knowledge.writing_lesson_over_room_multiplier.is_finite()
+        || knowledge.writing_lesson_over_room_multiplier < 1.0
+    {
+        return Err(LadderConfigError::Invalid {
+            field: "knowledge".to_string(),
+            constraint: "multiply the writing practice by a finite factor of at least `1` - a \
+                         factor below it would slow the lesson exactly when the books overrun"
+                .to_string(),
+            value: format!(
+                "writing_lesson_over_room_multiplier = {}",
+                knowledge.writing_lesson_over_room_multiplier
+            ),
+        });
     }
     if !knowledge.storage_lesson_rot_turns.is_finite() || knowledge.storage_lesson_rot_turns <= 0.0
     {
@@ -7312,7 +7341,11 @@ mod tests {
     /// `match` the name lookup used to be.
     #[test]
     fn every_knowledge_name_resolves_through_the_tag_table_to_its_coded_id() {
-        let coded: [(&str, u32); 15] = [
+        let coded: [(&str, u32); 16] = [
+            (
+                crate::writing::WRITING_KNOWLEDGE,
+                crate::writing::WRITING_DISCOVERY_ID,
+            ),
             (
                 crate::belief::RITUAL_KNOWLEDGE,
                 crate::belief::RITUAL_DISCOVERY_ID,

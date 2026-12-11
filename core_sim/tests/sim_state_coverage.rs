@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 64] = [
+const SIM_STATE_RESOURCES: [&str; 65] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -189,6 +189,11 @@ const SIM_STATE_RESOURCES: [&str; 64] = [
     // turn in between. Filed as derived, that frame drew every band as network 0 with no links. It
     // rides each band's record (`BandRecord::supply`) because the resource is keyed by `Entity`.
     "SupplyNetworkMembership",
+    // **The books reading (#712), the same failure** — rebuilt every turn by
+    // `balance_supply_networks`, published as `SedentarizationState.books*`, read by the fixed-store
+    // deposits. A load publishes its first frame with no turn in between, so it rides `SimState`
+    // (`readings` and `on_books`; the within-turn `touched` scratch restores empty).
+    "FactionBooks",
     // Previous-turn positions, so `calculate_visibility` can sweep the corridor a band crossed.
     "VisibilitySweepTracker",
 ];
