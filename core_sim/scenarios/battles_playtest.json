@@ -1,5 +1,6 @@
 {
   "name": "battles_playtest",
+  "opening": false,
   "note": "Turn 1: a Grey Wolf Pack of about 11 stands on the home camp and the camp's first battle opens, with 8 warriors (the Warrior card holds 10 clubs and 3 spears, so the TOE shows two weapons and everyone is armed) against it; look at the Warrior card settings, the TOE, the battle panel and the Battles dock channel. A second pack starts five hexes west and walks in on its own, opening another battle about turn 7. The rest of the band is a working economy: six held farms, the forage sites, and hunts on the sheep, boar and aurochs nearby.",
   "world": {"preset": "earthlike", "width": 80, "height": 52, "seed": 41733, "profile": "late_forager_tribe", "archetypes": {"major": 0, "minor": 0}},
   "factions": [
@@ -15,7 +16,7 @@
         {"held": {"rung": "plant:farm", "at": [15, 13]}}
       ],
       "bands": [
-        {"id": "home", "at": [13, 11], "size": 80, "ages": {"children": 0.25, "working": 0.65, "elders": 0.1}, "founding_lines": 6, "larder": [{"class": "dry", "amount": 400.0}], "auto_craft": true, "stock": {"kits": {"gathering": 20, "big_game": 10, "tillage": 20}, "items": {"clubs": 10, "spears": 3}, "materials": {"wood": 30}}}
+        {"id": "home", "at": [13, 11], "size": 80, "ages": {"children": 0.25, "working": 0.65, "elders": 0.1}, "founding_lines": 6, "larder": [{"class": "dry", "amount": 400.0}], "auto_craft": true, "stock": {"kits": {"gathering": 26, "big_game": 13, "trapping": 5, "tillage": 20}, "items": {"clubs": 10, "spears": 3}, "materials": {"wood": 30}}}
       ],
       "labor": [
         {"assign_labor": {"band": "home", "role": "warrior", "workers": 8, "take_species": [], "move_with_herd": false}},

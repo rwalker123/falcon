@@ -9,8 +9,8 @@
 use bevy::prelude::*;
 use core_sim::scenario::{build_scenario_world, parse_scenario, ScenarioContext};
 use core_sim::{
-    build_test_app, recapture_snapshot_in_place, run_turn, EquipmentConfigHandle,
-    FaunaConfigHandle, HerdRegistry, SnapshotHistory,
+    build_test_app, recapture_snapshot_in_place, run_turn, BandId, EquipmentConfigHandle,
+    FaunaConfigHandle, HerdRegistry, LaborAllocation, SnapshotHistory, StartingLoadout,
 };
 use serde_json::Value;
 use sim_schema::WorldSnapshot;
@@ -185,4 +185,37 @@ fn the_far_pack_walks_in_and_opens_a_second_battle() {
     }
     let turn = arrived.expect("the far pack opens a battle within the window");
     assert!(turn > 1, "the far pack is not there on turn 1");
+}
+
+/// **The file opens mid-game, every kit job kitted**: no band holds an open outfitting window (the
+/// player is never asked what to carry), and every head the file puts on a hunt or forage row
+/// carries that row's kit from the band's stock, so no hand works bare.
+#[test]
+fn the_scenario_opens_with_no_outfitting_window_and_every_kit_row_kitted() {
+    let mut app = load();
+    assert_eq!(
+        app.world.resource::<StartingLoadout>().open_count(),
+        0,
+        "no band holds an open outfitting window"
+    );
+    let mut query = app.world.query::<(&BandId, &LaborAllocation)>();
+    let mut kitted_heads = 0;
+    for (id, labor) in query.iter(&app.world) {
+        for assignment in &labor.assignments {
+            kitted_heads += assignment.staffing.kitted;
+            assert_eq!(
+                assignment.staffing.bare,
+                0,
+                "band {}: a {:?} row has {} bare of {} heads",
+                id.0,
+                assignment.target,
+                assignment.staffing.bare,
+                assignment.staffing.kitted + assignment.staffing.bare
+            );
+        }
+    }
+    assert!(
+        kitted_heads > 0,
+        "**LIVENESS**: some head is kitted at load"
+    );
 }
