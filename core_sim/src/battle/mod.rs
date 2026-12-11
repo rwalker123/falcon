@@ -126,6 +126,11 @@ pub struct BattleGroup {
     /// Damage dealt to this group that has not yet finished a body — carried between rounds and
     /// turns ([`DamageLedger`]).
     pub ledger: DamageLedger,
+    /// **This group's own break point** — the loss share of `start_count` at which it breaks,
+    /// replacing the stances' weighted points. `None` = the stances' points
+    /// ([`crate::battle::round::break_point`]). Only a pack carries one: a species that holds
+    /// differently from the global attack break point authors `break_point` in its fauna row.
+    pub break_point: Option<f32>,
 }
 
 impl BattleGroup {
@@ -257,6 +262,7 @@ mod tests {
             pursuit: Pursuit::default(),
             broken: false,
             ledger: DamageLedger::default(),
+            break_point: None,
         }
     }
 

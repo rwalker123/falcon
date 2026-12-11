@@ -744,6 +744,7 @@ fn open_battle(app: &mut App, broken_militia: bool) {
         pursuit: Pursuit::default(),
         broken,
         ledger: core_sim::combat::DamageLedger::default(),
+        break_point: None,
     };
     let mut groups = vec![group(GroupKind::Army, Stance::Defence, false)];
     if broken_militia {

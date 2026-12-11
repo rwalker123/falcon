@@ -38,13 +38,21 @@ pub struct CombatConfig {
     /// supply, plus a *home-advantage* discount for local hunts) will supersede this flat dial. Ships
     /// finite & `> 0`.
     pub expedition_danger_multiplier: f32,
-    /// **The probability one unit's attack lands** — where the resolver's variance lives
-    /// (`docs/plan_hunt_through_combat.md` §4.7), drawn per unit so it is *binomial in force size*.
-    /// Ships **1.0**, which is an *exact identity*: no draw is made and no randomness consumed, so
-    /// the take stays deterministic and the forecast's reported range is a **point**
-    /// ([`Self::forecast_range_sigmas`]). Authoring a sub-1 chance is what makes the range real.
-    /// Ships finite, `> 0` and `<= 1`.
-    pub hit_chance: f32,
+    /// **The most attackers that can fight ONE target at once** in close combat
+    /// ([`crate::combat::blows_reaching`]) — the world's cap; each weapon and species authors its own
+    /// `full_strength` / `crowd_falloff` shape under it. Ships **4**; finite and `>= 1`.
+    pub close_combat_max: f32,
+    /// **The least a crew's expected take per hunter per turn must be, in FOOD, for the staffing
+    /// readouts to plan around it** (`fauna::crew_worth_planning`). The roll gives every pairing a
+    /// chance, so a bare hand on a boar is not forbidden, only worthless; this is where worthless
+    /// starts. Below it the auto-hunt does not send the crew and the kit picker does not count the
+    /// hand as armed; the player can still send it. Ships **0.02** (bare hands on a boar take about
+    /// 0.012 and fall under it). Finite and `>= 0`.
+    pub min_viable_take: f32,
+    /// **How steeply the lucky blow climbs with a blow's weight against the target's durability**:
+    /// a landed blow downs its target outright with chance `min(1, (blow / durability)^this)`.
+    /// Ships **2**; finite and `>= 1` (below 1 a feather would out-roll a hammer).
+    pub lucky_steepness: f32,
     /// **How much of its own `durability` a wounded body knits back per turn out of contact** — the
     /// decay half of [`crate::combat::DamageLedger`]. Ships **0.2** (five quiet turns clear any
     /// wound); finite, `> 0` and `<= 1`.
@@ -189,7 +197,10 @@ impl CombatConfig {
         CombatTuning {
             lethality: self.lethality,
             disengage_fraction: self.disengage_fraction,
-            hit_chance: self.hit_chance,
+            close_combat_max: self.close_combat_max,
+            person_body_mass: crate::combat::DEFAULT_PERSON_BODY_MASS,
+            min_viable_take: self.min_viable_take,
+            lucky_steepness: self.lucky_steepness,
             wound_recovery_rate: self.wound_recovery_rate,
             // Config describes a **live** fight; a forecast substitutes its own draw mode at the
             // point of use (`fauna::HuntDraw`), never in the loaded tuning.
@@ -233,16 +244,26 @@ impl CombatConfig {
                 value: self.disengage_fraction.to_string(),
             });
         }
-        // A probability, so the same `(0, 1]` bound. **`0` is rejected**, not treated as "never
-        // hits": a fight where no attack ever lands is the whole subsystem silently disabled, which
-        // is exactly what the `lethality`/`disengage_fraction` bounds above exist to refuse.
-        require_positive_finite("hit_chance", self.hit_chance)?;
-        if self.hit_chance > MAX_FRACTION {
+        // A crowd of fewer than one attacker round a target is no fight at all, and a lucky
+        // exponent under one lets a light blow out-roll a heavy one.
+        if !self.min_viable_take.is_finite() || self.min_viable_take < 0.0 {
             return Err(CombatConfigError::Invalid {
-                field: "hit_chance",
-                constraint: format!("be at most {MAX_FRACTION}"),
-                value: self.hit_chance.to_string(),
+                field: "min_viable_take",
+                constraint: "be finite and at least 0".to_string(),
+                value: self.min_viable_take.to_string(),
             });
+        }
+        for (field, value) in [
+            ("close_combat_max", self.close_combat_max),
+            ("lucky_steepness", self.lucky_steepness),
+        ] {
+            if !value.is_finite() || value < 1.0 {
+                return Err(CombatConfigError::Invalid {
+                    field,
+                    constraint: "be finite and at least 1".to_string(),
+                    value: value.to_string(),
+                });
+            }
         }
         // A share of `durability`, so the same `(0, 1]` bound. **`0` is rejected** on the same
         // reasoning as the dials above: a ledger that never decays is a wound the quarry carries for
@@ -307,6 +328,26 @@ impl ConfigLoadError for CombatConfigError {
     /// there and wrong, which the boot loader refuses to paper over with the builtin.
     fn is_not_found(&self) -> bool {
         matches!(self, Self::Read { source, .. } if source.kind() == io::ErrorKind::NotFound)
+    }
+}
+
+/// **TEST-ONLY SEAM: resolve every LIVE hunt at the roll's expectation instead of drawing it.**
+///
+/// Not a config lever and never inserted by the shipped game — the shipped game always rolls. A
+/// harness (`crate::build_test_app`) inserts it so a take is a function of the crew, the floor and
+/// the quarry alone and `forecast == actual` is exact. The live hunt systems
+/// (`advance_labor_allocation`, `advance_expeditions`) read it through [`live_hunt_draw`]; a test
+/// about the draw itself removes the resource.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct HoldHuntsAtExpectation;
+
+/// **The draw a live hunt resolves at** — the per-event `seed` unless [`HoldHuntsAtExpectation`] is
+/// present, in which case the roll's expectation. The one place both live hunt systems read it.
+pub fn live_hunt_draw(hold: Option<&HoldHuntsAtExpectation>, seed: u64) -> crate::fauna::HuntDraw {
+    if hold.is_some() {
+        crate::fauna::HuntDraw::EXPECTED
+    } else {
+        crate::fauna::HuntDraw::Seeded(seed)
     }
 }
 

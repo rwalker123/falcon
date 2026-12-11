@@ -1800,7 +1800,7 @@ message HuntCrewTakeRow {
   // exactly `sqrt(w)`. It cannot be reconstructed from one figure; that is why there is a row.
   //
   // `likely` is the EXPECTATION over the seed, never a re-draw. Where no stage is stochastic - a
-  // species at `wariness 0`, at the shipped `combat_config.hit_chance = 1.0` - all three are
+  // species at `wariness 0`, with no crowd or lucky-blow spread on the fight - all three are
   // BIT-IDENTICAL, because both binomials answer their degenerate identity whatever quantile is
   // asked for.
   float animals_low = 2;

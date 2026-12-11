@@ -4,8 +4,8 @@
 //! # The sim resolves the refusal; the client renders it
 //!
 //! There is no *"you cannot craft that"* branch in the sim's **resolution** — every refusal is a
-//! zero (a zero bench rate, a zero draw, a zero crew), exactly as `max(0, attack − defense)` refuses
-//! a hunt. But a bench that silently does nothing is not an answer, so this module **publishes the
+//! zero (a zero bench rate, a zero draw, a zero crew), as a bare hand on a mammoth is a
+//! sliver rather than a refusal. But a bench that silently does nothing is not an answer, so this module **publishes the
 //! refusal as words**: one [`CraftOfferState`] per recipe, always, carrying a resolved `reason` and
 //! a `severity`.
 //!

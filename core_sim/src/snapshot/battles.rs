@@ -203,6 +203,7 @@ mod tests {
             pursuit: Pursuit::Pursue,
             broken: false,
             ledger: DamageLedger::default(),
+            break_point: None,
         }
     }
 

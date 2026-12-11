@@ -323,38 +323,51 @@ fn ferocity_scales_the_danger_of_a_hunt() {
                 Force {
                     id: ForceId(0),
                     posture: Posture::Aggressor,
-                    contingents: vec![Contingent {
-                        kind: ContingentId::from("person"),
-                        count: 4.0,
-                        profile: CombatStats {
+                    contingents: vec![Contingent::new(
+                        ContingentId::from("person"),
+                        4.0,
+                        CombatStats {
                             attack: 1.0,
                             defense: 1.0,
                             durability: PERSON_DURABILITY,
                             range: RangeBand::Melee,
                             wariness: 0.0,
+                            full_strength: 1.0,
+                            crowd_falloff: 0.0,
+                            body_mass: 0.0,
                         },
-                    }],
+                    )],
                 },
                 Force {
                     id: ForceId(1),
                     posture: Posture::Defender,
-                    contingents: vec![Contingent {
-                        kind: ContingentId::from("beast"),
-                        count: 1.0,
-                        profile: CombatStats {
+                    contingents: vec![Contingent::new(
+                        ContingentId::from("beast"),
+                        1.0,
+                        CombatStats {
                             attack: 8.0 * ferocity, // the adapter's `attack × ferocity`
                             defense: 12.0,
                             durability: MAMMOTH_DURABILITY,
                             range: RangeBand::Melee,
                             wariness: 0.0,
+                            full_strength: 1.0,
+                            crowd_falloff: 0.0,
+                            body_mass: 0.0,
                         },
-                    }],
+                    )],
                 },
             ],
             terrain: vec![],
             seed: 0,
         };
-        let out = resolve_fight(&payload, &CombatTuning::default());
+        // The roll's expectation, so one swing is not a coin toss the assertion rides on.
+        let expected = CombatTuning {
+            draw: core_sim::StrikeDraw::Quantile {
+                sigmas: core_sim::EXPECTED_STRIKES,
+            },
+            ..CombatTuning::default()
+        };
+        let out = resolve_fight(&payload, &expected);
         out.results
             .iter()
             .find(|r| r.force == ForceId(0))
@@ -374,7 +387,7 @@ fn ferocity_scales_the_danger_of_a_hunt() {
 /// of the builtin config. Named because a silent mismatch turns every `is_err()` below into an
 /// assertion that the *unmodified* builtin fails to parse, which it never will; the
 /// `the_rejection_fixtures_still_match_the_shipped_config` guard below is what makes that loud.
-const MAMMOTH_COMBAT_BLOCK: &str = r#""combat": { "attack": 8.0, "defense": 12.0, "durability": 500, "wariness": 0.10, "range": "melee" }"#;
+const MAMMOTH_COMBAT_BLOCK: &str = r#""combat": { "attack": 8.0, "defense": 12.0, "durability": 500, "wariness": 0.10, "range": "melee", "full_strength": 2.0, "crowd_falloff": 0.3 }"#;
 
 /// The wolf's shipped `combat` block, verbatim — same role, for the carnivore fixtures.
 const WOLF_COMBAT_BLOCK: &str =
@@ -397,8 +410,8 @@ fn the_rejection_fixtures_still_match_the_shipped_config() {
 /// Config validation rejects the illegitimate combat/aggression dials.
 #[test]
 fn fauna_config_rejects_illegitimate_combat_dials() {
-    // **A zero `combat.defense` is now LEGAL and authored** — it is the hard gate of
-    // `docs/plan_hunt_through_combat.md` §4.2, and `0` is the meaningful statement *"no protection at
+    // **A zero `combat.defense` is now LEGAL and authored** — the roll's `attack / (attack +
+    // defense)` then lands every blow (`docs/plan_hunt_through_combat.md` §4.2), and `0` is the meaningful statement *"no protection at
     // all"* that the five small-game rows carry (a bare-handed band can still take a rabbit). What is
     // rejected is a NEGATIVE one, which would hand an attacker free damage.
     let negative_defense = FaunaConfig::from_json_str(&core_sim::BUILTIN_FAUNA_CONFIG.replace(

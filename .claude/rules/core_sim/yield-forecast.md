@@ -424,7 +424,7 @@ rather than being two shapes. Pinned by
 > > `low == actual == high == the take`, bit-for-bit.
 >
 > **It landed degenerate and that is why it landed safely.** When slice 6 shipped, `wariness` was `0`
-> across the roster and `hit_chance` was `1.0`, so both binomials took their exact identities at every
+> across the roster and the fight landed every blow, so both binomials took their exact identities at every
 > quantile, the reported range was a **point**, and the band could be wired through every forecast
 > path with **no number in the game moving**.
 >
@@ -459,7 +459,7 @@ rather than being two shapes. Pinned by
 > **The range is an ANSWER, not a term, and the boundary rule above says why**: the take passes
 > through `quantise_animal_take`'s `floor()`, so a band on the animals brought down is **not** a band
 > on the food — on a slow breeder both bounds routinely land on the same whole animal. Publishing
-> `wariness` / `hit_chance` as terms would put a second, non-linear copy of the take model in a
+> `wariness` / the blow roll as terms would put a second, non-linear copy of the take model in a
 > language with no tests over it, the same reasoning that makes `regrowthSamples` sampled.
 >
 > **A RESOLVED row is a fact, not a forecast**, and reports `YieldRange::certain` — the take happened,
@@ -545,8 +545,7 @@ rather than being two shapes. Pinned by
 >   at the mean head count, which over-read the true mean on Wild Aurochs (fresh herd, crews 16–21:
 >   `7.2` against `6.912`) and on a wounded Thunder Mammoth herd (crews 20–22: `48.0` against
 >   `43.2`).
-> - **Averaging the edges is not an option either** — it collapses the band to a point at the shipped
->   `hit_chance 1.0` and deletes the retreat's spread, which is the risk the player is choosing.
+> - **Averaging the edges is not an option either** — it collapses the band to a point and deletes the retreat's spread, which is the risk the player is choosing.
 > - **The curve's band brackets its mean** across the roster (every species, crews 1–24,
 >   `the_curve_band_brackets_its_mean_across_the_roster`).
 > - **The seeded range's band is made of outcomes, and its mean can sit outside it.** On a
@@ -583,11 +582,11 @@ rather than being two shapes. Pinned by
 > `tradeYield*` siblings are off the wire since arc #527). Guarded by
 > `core_sim/tests/hunt_forecast_range.rs` on the exported snapshot: the
 > degenerate identity (bit-for-bit, animal web × a defaulting and an inedible species × the floor),
-> the plant web's structural point-ness at an absurd width, a resolved row's collapse under a **live**
-> sub-1 `hit_chance`, and the widened band's containment across 400 seeds — paired with three liveness
+> the plant web's structural point-ness at an absurd width, a resolved row's collapse under the **live**
+> blow roll, and the widened band's containment across 400 seeds — paired with three liveness
 > assertions, because *"the answer is between 6 and 11"* passes when the feature is dead (§6.3). The
 > sensitive halves are unit tests on the two quantile functions
-> (`combat::tests::a_certain_hit_chance_has_no_spread_to_quantile`,
+> (`combat::tests::a_certain_chance_has_no_spread_to_quantile`,
 > `fauna::tests::zero_wariness_has_no_spread_for_the_forecast_to_report`), because the wire test reads
 > the take *after* the quantiser, which absorbs a small perturbation.
 >
@@ -697,9 +696,8 @@ client's compose-time "Expected yield" row promises. Shape:
   it reads the fight at its own quantile — **no draw at all** — over every outcome of the retreat
   (see "THE EXPECTATION IS THE TAKE'S MEAN"), rather than the stand-in seed the
   first cut used (`FORECAST_FIGHT_SEED` survives only as the unread stream seed a quantile-mode fight
-  hands to `resolve_fight`). At the shipped `combat_config.hit_chance` of `1.0` the fight makes no
-  draw either way, so this is bit-identical to what the seed produced; what it buys is that a sub-1
-  chance now yields the **expectation** instead of one arbitrary sample. See "THE INVARIANT IS
+  hands to `resolve_fight`). A quantile-mode fight reads the **expectation** of the blow roll instead of one
+  arbitrary sample. See "THE INVARIANT IS
   RESTATED" below.
 
   > **⛔ A PEN FORECASTS A FIGHT, BECAUSE ITS PAYOUT RESOLVES ONE** (`docs/plan_standing_upkeep.md`

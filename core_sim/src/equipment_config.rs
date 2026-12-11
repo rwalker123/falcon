@@ -98,7 +98,7 @@ pub const NO_SATURATING_CREW: u32 = 0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EquipmentStat {
-    /// A hunter's per-unit `attack` — the left side of §4.2's gate `max(0, attack − defense)`.
+    /// A hunter's per-unit `attack` — the numerator of the roll's landing chance `attack / (attack + defense)` and the weight of a landed blow.
     /// Declared **equipped**; the bare hand's `1.0` is the `person` roster row.
     Attack,
     /// The per-hunter **hunt** haul rate. Declared **equipped, on the item's TIER** — the sledded
@@ -264,8 +264,8 @@ pub enum EquipmentStat {
     /// ([`crate::crafting::HAND_WORKING_MATERIAL_EFFICIENCY`]) — a bench with nothing on it saves
     /// nothing.
     CraftMaterialEfficiency,
-    /// **What a fighter holding this weapon blocks with** — the right-hand side of a battle's
-    /// `max(0, attack − defense)` gate, read for the *wielder* the weapon is held as
+    /// **What a fighter holding this weapon blocks with** — the `defense` of the roll's landing chance
+    /// `attack / (attack + defense)`, read for the *wielder* the weapon is held as
     /// ([`WieldProfile::defense`]). It has no unequipped side and no neutral: a bare hand's defence
     /// is the `person` roster row's (`creatures.json`), the same one-home split
     /// [`Self::Attack`] has. Declared on the item's [`ItemDefinition::wield`] block, never as a tier
@@ -1356,15 +1356,22 @@ impl KitJob {
     }
 }
 
-/// **What a weapon is worth to one kind of wielder** — the attack it strikes with and the defence
-/// it blocks with. A spear is a full-strength weapon in a warrior's hands and a poorer one in a
-/// militiaman's; the difference is this block, not a multiplier in code.
+/// **What a weapon is worth to one kind of wielder** — the attack it strikes with, the defence
+/// it blocks with, and how it crowds. A spear is a full-strength weapon in a warrior's hands and a
+/// poorer one in a militiaman's; the difference is this block, not a multiplier in code.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WieldProfile {
-    /// The wielder's `attack` with this weapon — the left side of the fight's gate.
+    /// The wielder's `attack` with this weapon — the weight of one landed blow.
     pub attack: f32,
     /// The wielder's `defense` with this weapon ([`EquipmentStat::Defense`]).
     pub defense: f32,
+    /// How many wielders of this weapon fight ONE target at full strength in close combat
+    /// ([`crate::combat::CombatStats::full_strength`]). Required on every wield block.
+    pub full_strength: f32,
+    /// How fast a crowd of this weapon loses its worth past `full_strength`
+    /// ([`crate::combat::CombatStats::crowd_falloff`]): attacker `full_strength + j` weighs
+    /// `(1 - crowd_falloff)^j`. `0.0..=1.0`; a club is steep, a spear moderate. Required.
+    pub crowd_falloff: f32,
 }
 
 /// One roster entry: a **named mask** over the item table.
@@ -3271,10 +3278,32 @@ impl EquipmentConfig {
         quarry: Quarry,
     ) -> CombatStats {
         match kit.declares_equipped(EquipmentStat::Attack, wear, self, quarry) {
-            Some(attack) => CombatStats {
-                attack,
-                ..intrinsic
-            },
+            Some(attack) => {
+                // **The weapon brings its crowd shape with its attack** — a spear line fits two to
+                // a target, a club crowd is steeper than that — read off the weapon's warrior wield
+                // block, the one place a weapon's close-combat values live. A weapon with no wield
+                // block (the passive device) leaves the body's own shape.
+                let shape = self
+                    .attack_item_id(kit, wear)
+                    .and_then(|item| {
+                        let live = self.live_item(item, wear)?;
+                        live.tier
+                            .wield
+                            .get(&KitJob::Warrior)
+                            .or_else(|| live.item.wield.get(&KitJob::Warrior))
+                            .copied()
+                    })
+                    .map_or(
+                        (intrinsic.full_strength, intrinsic.crowd_falloff),
+                        |wield| (wield.full_strength, wield.crowd_falloff),
+                    );
+                CombatStats {
+                    attack,
+                    full_strength: shape.0,
+                    crowd_falloff: shape.1,
+                    ..intrinsic
+                }
+            }
             None => intrinsic,
         }
     }
@@ -4109,6 +4138,20 @@ impl EquipmentConfig {
                     });
                 }
             }
+            if !profile.full_strength.is_finite() || profile.full_strength <= 0.0 {
+                return Err(EquipmentConfigError::Invalid {
+                    field: format!("{path}.{}.full_strength", job.as_str()),
+                    constraint: "be finite and above 0".to_string(),
+                    value: profile.full_strength.to_string(),
+                });
+            }
+            if !profile.crowd_falloff.is_finite() || !(0.0..=1.0).contains(&profile.crowd_falloff) {
+                return Err(EquipmentConfigError::Invalid {
+                    field: format!("{path}.{}.crowd_falloff", job.as_str()),
+                    constraint: "be finite and in [0, 1]".to_string(),
+                    value: profile.crowd_falloff.to_string(),
+                });
+            }
         }
         Ok(())
     }
@@ -4532,7 +4575,7 @@ impl EquipmentConfig {
     /// stat would parse, validate, and then do **nothing** — the "looks live but isn't" failure
     /// `.claude/rules/core_sim/config-loading.md` exists to close. It is rejected loudly instead, and
     /// the message says which stats do honour one so the author knows what to do about it. Widening
-    /// this is the natural follow-on when the ranged work (#501) gives `hit_chance` a quarry.
+    /// this is the natural follow-on when the ranged work (#501) gives a ranged attack a quarry.
     fn validate_mass_bounds(
         id: &str,
         index: usize,
@@ -4817,8 +4860,8 @@ impl ConfigLoadError for EquipmentConfigError {
 /// renders these numbers rather than re-deriving them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ResolvedKitTiers {
-    /// A hunter's combat `attack` under this kit — what the gate `max(0, attack − defense)` compares
-    /// against a herd's `defense`. **Unbounded**: see [`Self::attack_min_body_mass`].
+    /// A hunter's combat `attack` under this kit — the numerator of the landing chance against
+    /// a herd's `defense`. **Unbounded**: see [`Self::attack_min_body_mass`].
     pub attack: f32,
     /// Per-hunter HUNT haul rate (biomass/turn) — the sled's tier. **A PEN IS COLLECTED ON THIS
     /// ONE TOO**: carry is a fact about the people and their gear, not about the ground they stand
@@ -6404,28 +6447,36 @@ mod tests {
             at("spears", "plain", KitJob::Warrior),
             WieldProfile {
                 attack: 20.0,
-                defense: 2.8
+                defense: 2.8,
+                full_strength: 2.0,
+                crowd_falloff: 0.3,
             }
         );
         assert_eq!(
             at("spears", "plain", KitJob::Militia),
             WieldProfile {
                 attack: 12.0,
-                defense: 2.8
+                defense: 2.8,
+                full_strength: 2.0,
+                crowd_falloff: 0.3,
             }
         );
         assert_eq!(
             at("clubs", "plain", KitJob::Warrior),
             WieldProfile {
                 attack: 6.0,
-                defense: 2.0
+                defense: 2.0,
+                full_strength: 2.0,
+                crowd_falloff: 0.6,
             }
         );
         assert_eq!(
             at("clubs", "plain", KitJob::Militia),
             WieldProfile {
                 attack: 3.0,
-                defense: 1.5
+                defense: 1.5,
+                full_strength: 2.0,
+                crowd_falloff: 0.6,
             }
         );
         // Shipped tiers declare nothing of their own, so every tier answers the item-level block.
@@ -6450,21 +6501,25 @@ mod tests {
             .iter_mut()
             .find(|tier| tier["id"] == "flint")
             .unwrap();
-        flint["wield"] = serde_json::json!({ "warrior": { "attack": 9.0, "defense": 2.5 } });
+        flint["wield"] = serde_json::json!({ "warrior": { "attack": 9.0, "defense": 2.5, "full_strength": 2.0, "crowd_falloff": 0.6 } });
         let config = EquipmentConfig::from_json_str(&value.to_string()).unwrap();
         let at = |tier: &str, job| config.wield_profile("clubs", tier, job).unwrap();
         assert_eq!(
             at("flint", KitJob::Warrior),
             WieldProfile {
                 attack: 9.0,
-                defense: 2.5
+                defense: 2.5,
+                full_strength: 2.0,
+                crowd_falloff: 0.6,
             }
         );
         assert_eq!(
             at("plain", KitJob::Warrior),
             WieldProfile {
                 attack: 6.0,
-                defense: 2.0
+                defense: 2.0,
+                full_strength: 2.0,
+                crowd_falloff: 0.6,
             }
         );
         // The militia, unmentioned by the tier, still reads the item-level block.
@@ -6472,7 +6527,9 @@ mod tests {
             at("flint", KitJob::Militia),
             WieldProfile {
                 attack: 3.0,
-                defense: 1.5
+                defense: 1.5,
+                full_strength: 2.0,
+                crowd_falloff: 0.6,
             }
         );
     }
@@ -6481,12 +6538,14 @@ mod tests {
     #[test]
     fn validate_rejects_a_wield_block_naming_a_non_fighting_or_unknown_job() {
         let shipped = include_str!("data/equipment.json");
-        let needle = r#""militia": { "attack": 12.0, "defense": 2.8 }"#;
+        let needle = r#""militia": { "attack": 12.0, "defense": 2.8, "full_strength": 2.0, "crowd_falloff": 0.3 }"#;
         assert!(shipped.contains(needle), "fixture anchor moved");
         for (job, accepted_by_parse) in [("hunt", true), ("sailor", false)] {
             let json = shipped.replacen(
                 needle,
-                &format!(r#""{job}": {{ "attack": 12.0, "defense": 2.8 }}"#),
+                &format!(
+                    r#""{job}": {{ "attack": 12.0, "defense": 2.8, "full_strength": 2.0, "crowd_falloff": 0.3 }}"#
+                ),
                 1,
             );
             let err = EquipmentConfig::from_json_str(&json).expect_err("not a wielder");
@@ -6504,8 +6563,8 @@ mod tests {
     fn validate_rejects_a_negative_wield_value() {
         let shipped = include_str!("data/equipment.json");
         let json = shipped.replacen(
-            r#""militia": { "attack": 12.0, "defense": 2.8 }"#,
-            r#""militia": { "attack": 12.0, "defense": -1.0 }"#,
+            r#""militia": { "attack": 12.0, "defense": 2.8, "full_strength": 2.0, "crowd_falloff": 0.3 }"#,
+            r#""militia": { "attack": 12.0, "defense": -1.0, "full_strength": 2.0, "crowd_falloff": 0.3 }"#,
             1,
         );
         let err = EquipmentConfig::from_json_str(&json).expect_err("negative defence");

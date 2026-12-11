@@ -263,7 +263,7 @@ const WORLD_STATIC_RESOURCES: [&str; 17] = [
 ];
 
 /// Infrastructure, session-scoped, or not understood. The last three are the honest ones.
-const NOT_SIM_STATE_RESOURCES: [(&str, &str); 13] = [
+const NOT_SIM_STATE_RESOURCES: [(&str, &str); 14] = [
     (
         "WorldgenHerdRoster",
         "what `spawn_initial_herds` made, kept for the scenario export to find a worldgen herd that \
@@ -311,6 +311,11 @@ const NOT_SIM_STATE_RESOURCES: [(&str, &str); 13] = [
     (
         "TurnQueue",
         "server-side order intake, owned by `bin/server.rs` outside the turn",
+    ),
+    (
+        "HoldHuntsAtExpectation",
+        "a test-only marker `build_test_app` inserts so a harness's live hunts resolve at the roll's \
+         expectation; the shipped game never inserts it, and it carries no state",
     ),
     // The three below are classified honestly rather than plausibly. Each is a candidate for
     // deletion, and saying so here is more useful than filing it somewhere it looks understood.

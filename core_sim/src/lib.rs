@@ -176,14 +176,15 @@ pub use belief_config::{
 pub use belief_relay::{resolve_belief_relay, BeliefRelay, RelayBand};
 pub use carry::{carry_capacity, per_worker_carry, CarryConfig, CarryLoad};
 pub use combat::{
-    attacks_landed_at, landed_strikes_seeded, resolve_fight, strike_damage, units_brought_down,
+    attacks_landed_at, blow_damage, blows_reaching, blows_struck_seeded, expected_damage_per_blow,
+    landing_chance, lucky_chance, resolve_fight, units_brought_down, AttackKind, Blows,
     CombatStats, CombatTuning, Contingent, ContingentId, ContingentResult, DamageLedger,
     FightOutcome, FightPayload, Force, ForceId, Posture, RangeBand, StrikeDraw, TerrainContext,
-    EXPECTED_STRIKES,
+    EXPECTED_STRIKES, NEUTRAL_LANDING,
 };
 pub use combat_config::{
     load_combat_config_from_env, CombatConfig, CombatConfigHandle, CombatConfigMetadata,
-    BUILTIN_COMBAT_CONFIG,
+    HoldHuntsAtExpectation, BUILTIN_COMBAT_CONFIG,
 };
 pub use components::{
     available_workers, floor_is_valid, floor_overdraws, take_overdraws, BandBench, BandEquipment,
@@ -1981,6 +1982,11 @@ pub fn build_test_app() -> App {
     app.world.resource_mut::<SimulationConfig>().map_seed = HARNESS_MAP_SEED;
     app.world
         .insert_resource(crate::equipment_config::EquipmentConfigHandle::for_a_stocked_fixture());
+    // A harness take is a function of the crew, the floor and the quarry: every live hunt resolves
+    // at the roll's expectation, so `forecast == actual` is exact. This is a test-only resource, not
+    // a game setting; a test about the draw itself removes it.
+    app.world
+        .insert_resource(crate::combat_config::HoldHuntsAtExpectation);
     app
 }
 

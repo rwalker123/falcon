@@ -187,6 +187,7 @@ fn group(
         pursuit,
         broken: false,
         ledger: DamageLedger::default(),
+        break_point: None,
     }
 }
 
@@ -327,7 +328,12 @@ mod tests {
         warrior: Option<(f32, f32)>,
         militia: Option<(f32, f32)>,
     ) -> Weapon {
-        let profile = |(attack, defense)| WieldProfile { attack, defense };
+        let profile = |(attack, defense)| WieldProfile {
+            attack,
+            defense,
+            full_strength: 2.0,
+            crowd_falloff: 0.3,
+        };
         Weapon {
             item: item.to_string(),
             tier: "plain".to_string(),

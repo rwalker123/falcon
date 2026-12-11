@@ -294,6 +294,8 @@ pub struct LaborConfigs<'w> {
     pub ladder: Res<'w, LadderConfigHandle>,
     pub wellbeing: Res<'w, WellbeingConfigHandle>,
     pub combat: Res<'w, CombatConfigHandle>,
+    /// Test-only: present in a harness, holds live hunts at the roll's expectation.
+    pub hold_hunts: Option<Res<'w, crate::combat_config::HoldHuntsAtExpectation>>,
     pub creatures: Res<'w, CreaturesConfigHandle>,
     pub equipment: Res<'w, EquipmentConfigHandle>,
     /// The materials table — needed to turn a source's stated reading into the batch's merge key
@@ -6067,6 +6069,7 @@ pub fn advance_labor_allocation(
     // the hunting party (the hunters on that herd) vs the animal's fighting stock and applies the
     // band-side casualties. Hoisted out of the per-cohort loop — neither changes within a turn.
     let combat_config = configs.combat.get();
+    let hold_hunts = configs.hold_hunts.as_ref().map(|hold| **hold);
     let combat_tuning = combat_config.tuning();
     // The hunt's own baseline hazard, per animal engaged — hoisted with the tuning it rides beside.
     let hunt_injury_damage = combat_config.hunt_injury_damage_per_animal;
@@ -9296,12 +9299,10 @@ pub fn advance_labor_allocation(
                             &party_for(herd.body_mass),
                             &fauna,
                             f32::INFINITY,
-                            fauna::HuntDraw::Seeded(fauna::retreat_seed(
-                                sim_config.map_seed,
-                                tick.0,
-                                &herd.id,
-                                workers,
-                            )),
+                            crate::combat_config::live_hunt_draw(
+                                hold_hunts.as_ref(),
+                                fauna::retreat_seed(sim_config.map_seed, tick.0, &herd.id, workers),
+                            ),
                         );
                         let take = outcome.take;
                         // **A pen charges TWO quanta over TWO DIFFERENT NUMBERS: the sled is charged
@@ -9949,12 +9950,10 @@ pub fn advance_labor_allocation(
                         &party_for(herd.body_mass),
                         &fauna,
                         f32::INFINITY,
-                        fauna::HuntDraw::Seeded(fauna::retreat_seed(
-                            sim_config.map_seed,
-                            tick.0,
-                            &herd.id,
-                            workers,
-                        )),
+                        crate::combat_config::live_hunt_draw(
+                            hold_hunts.as_ref(),
+                            fauna::retreat_seed(sim_config.map_seed, tick.0, &herd.id, workers),
+                        ),
                     );
                     let take = outcome.take;
                     // **BOTH KITS ARE CHARGED FOR USE, AND ONLY FOR USE** (the minimal TOE,
@@ -10660,8 +10659,8 @@ pub fn advance_labor_allocation(
                         eaten_fraction: 1.0,
                         arrivals,
                         // Resolved: a fact, so the band is a point. This is
-                        // the row whose *seeded* twin carries a real distribution once `wariness` or
-                        // a sub-1 `hit_chance` is authored.
+                        // the row whose *seeded* twin carries a real distribution: `wariness` and
+                        // the fight's blow roll.
                         range: YieldRange::certain(provisions.to_f32()),
                     };
                     // **The fight already happened — inside the take** (`docs/plan_hunt_through_combat.md`
@@ -17560,6 +17559,8 @@ mod labor_yield_tests {
                 for improvement in hunt_improvements() {
                     for workers in [1u32, 2, 20] {
                         let (mut world, tile) = world_with_source(CAP);
+                        // The forecast is the take's expectation, so the live take is held there.
+                        world.insert_resource(crate::combat_config::HoldHuntsAtExpectation);
                         reseat_herd(&mut world, biomass, BIG_HERD_CAP);
                         let herd = world
                             .resource::<HerdRegistry>()

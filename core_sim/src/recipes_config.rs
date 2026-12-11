@@ -73,7 +73,7 @@ pub struct CraftingTuning {
     /// tool's equipped value or — with no tool — the material's own
     /// [`crate::materials_config::HandWorking::rate`], which is `0` for a material that cannot be
     /// worked bare-handed. **That zero is the whole refusal mechanism**: there is no *"you cannot
-    /// craft that"* branch anywhere, exactly as `max(0, attack − defense)` refuses a hunt.
+    /// craft that"* branch anywhere, as a bare hand's chance on a mammoth is a sliver rather than a refusal.
     pub progress_per_worker_turn: f32,
 }
 

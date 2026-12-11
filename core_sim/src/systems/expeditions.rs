@@ -169,6 +169,8 @@ pub struct ExpeditionConfigs<'w> {
     /// seam a band's forage reads.
     pub food_sites: Res<'w, crate::FoodSiteRegistry>,
     pub combat: Res<'w, CombatConfigHandle>,
+    /// Test-only: present in a harness, holds live hunts at the roll's expectation.
+    pub hold_hunts: Option<Res<'w, crate::combat_config::HoldHuntsAtExpectation>>,
     pub creatures: Res<'w, CreaturesConfigHandle>,
     /// The TOE kit table — a detached party resolves its own attack/haul tiers off it and wears them.
     pub equipment: Res<'w, EquipmentConfigHandle>,
@@ -1377,6 +1379,7 @@ pub fn advance_expeditions(
     // the same beast costs it more. The resolver tuning is scaled by `expedition_danger_multiplier`;
     // the base human's intrinsic profile is the same `person` the resident band fields. Resolved once.
     let combat_config = configs.combat.get();
+    let hold_hunts = configs.hold_hunts.as_deref();
     // Through the named constructor, not an open-coded multiply: the pre-launch forecasts resolve the
     // *same* party and one of them had already forgotten the scaling. See
     // `CombatConfig::expedition_tuning`.
@@ -2203,7 +2206,7 @@ pub fn advance_expeditions(
                         &party_for(scout_quarry_mass),
                         &fauna,
                         carry_room,
-                        fauna::HuntDraw::Seeded(seed),
+                        crate::combat_config::live_hunt_draw(hold_hunts, seed),
                     );
                     let take = outcome.take;
                     // **A roadside kill wears the scout's kit like any other** — the hunting kit per
@@ -2989,7 +2992,7 @@ pub fn advance_expeditions(
                             wariness,
                             quarry_fight,
                             &party_for(body_mass),
-                            RaidRoll::Live(seed),
+                            RaidRoll::Live(crate::combat_config::live_hunt_draw(hold_hunts, seed)),
                             stop,
                             &mut herd.hunt_credit,
                         );
@@ -3815,8 +3818,7 @@ fn expedition_take_biomass(
     // clamped engagement between crews needs the reach it was clamped from ([`fauna::Contact`]).
     let contact = fauna::Contact { reach, engaged };
     let (stayed, fight) = match roll {
-        RaidRoll::Live(seed) => {
-            let draw = fauna::HuntDraw::Seeded(seed);
+        RaidRoll::Live(draw) => {
             let stayed = party.stayers(contact, wariness, draw);
             // **The fight decides the kill** (§4) — the same resolution the resident band runs.
             // A detached party builds nothing, so its whole crew fights.
@@ -4175,7 +4177,7 @@ pub enum RaidRoll {
     /// **A live raid** — the retreat and the attack rolls drawn from this per-event seed
     /// ([`fauna::retreat_seed`]), never a shared RNG stream, or raid ordering would change outcomes
     /// and rollback would stop reproducing (§6.2).
-    Live(u64),
+    Live(fauna::HuntDraw),
     /// **A forecast** — a projection has no tick to seed with (`fauna::HuntDraw`), so it reads the
     /// kill off the retreat's outcomes: their mean, or one edge of the band.
     Forecast(fauna::TakeReading),
@@ -4329,8 +4331,8 @@ struct DenialProjection {
 /// exactly the quarry the range exists for.
 ///
 /// **A range is a POINT when the three agree**, the same reading every other range on the wire asks
-/// for: at `wariness 0` and `hit_chance 1.0` every stage takes its exact identity and all three runs
-/// return the same turn.
+/// for: a species at `wariness 0` with no fight to roll takes its exact identity at every stage and all
+/// three runs return the same turn.
 ///
 /// **Each run reads the kill off the retreat's outcomes** ([`RaidRoll::Forecast`]): the middle run at
 /// their mean, the two ends at [`fauna::retreat_band_edge`]'s quantiles of them, each turn — so an

@@ -366,6 +366,7 @@ pub fn resolve_battles(
             militia_short = mustered.militia_short;
             let mut pack = pack_group(herd.biomass / def.body_mass, def.combat);
             pack.pursuit = pack_pursuit(def.battle_success);
+            pack.break_point = def.break_point;
             let mut groups = mustered.into_groups();
             groups.push(pack);
             let id = battles.begin(band_id, herd.id.clone(), tick, groups);

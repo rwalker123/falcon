@@ -14641,6 +14641,17 @@ mod tests {
             config.band_orders.storage_build_min_saved = 0.0;
             handle.0 = std::sync::Arc::new(config);
         }
+        {
+            // The proposals under test are about the order the hands are dealt in, not about whether a
+            // hunt is worth planning, so every site counts as one: no hunt is held back by the
+            // viability floor.
+            let shipped = app.world.resource::<core_sim::CombatConfigHandle>().get();
+            let mut config = (*shipped).clone();
+            config.min_viable_take = 0.0;
+            app.world
+                .resource_mut::<core_sim::CombatConfigHandle>()
+                .replace(std::sync::Arc::new(config));
+        }
         let entity = app
             .world
             .query::<(bevy::prelude::Entity, &BandId)>()
@@ -21906,6 +21917,12 @@ mod tests {
             seeded > 0.0,
             "a staffed, thriving herd must not read +0.00 before the turn: {seeded}"
         );
+        let staffed = app
+            .world
+            .get::<LaborAllocation>(band)
+            .expect("the band keeps its allocation")
+            .assignments[0]
+            .workers;
         let labor = app.world.resource::<LaborConfigHandle>().get();
         let fauna = app.world.resource::<FaunaConfigHandle>().get();
         let herd = app.world.resource::<HerdRegistry>().find(&id).unwrap();
@@ -21915,7 +21932,9 @@ mod tests {
             equipped_haul_reference(),
             &HuntingParty::builtin_equipped(),
             1.0,
-            BAND_WORKERS,
+            // The crew the row actually holds: the sim staffs a room-bound row with the hands it
+            // can use, which is fewer than the five asked for, and the seed prices that crew.
+            staffed,
             // A wild herd owes no keeping, so the whole crew hunts.
             core_sim::NO_HANDS,
             0.5,

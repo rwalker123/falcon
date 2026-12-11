@@ -2469,7 +2469,8 @@ fn hunt_input<'a>(
     input.bare_can_work = !matches!(
         crate::fauna::FightRate::of(
             &bare_party,
-            crate::fauna::herd_fight_stage(&herd, fauna).as_ref()
+            crate::fauna::herd_fight_stage(&herd, fauna).as_ref(),
+            crate::fauna::UNCROWDED_BODIES,
         ),
         crate::fauna::FightRate::CannotWound
     );

@@ -1738,7 +1738,7 @@ pub struct HuntCrewTakeRow {
     /// exactly `√w`, so it cannot be reconstructed from one figure.
     ///
     /// `likely` is the **expectation** over the seed, never a re-draw. Where no stage is stochastic
-    /// — a species at `wariness 0`, at the shipped `combat_config.hit_chance = 1.0` — all three are
+    /// — a species at `wariness 0`, with no spread on the fight — all three are
     /// **bit-identical**, because both binomials answer their degenerate identity whatever quantile
     /// is asked for.
     pub animals_low: f32,

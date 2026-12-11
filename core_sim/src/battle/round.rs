@@ -30,7 +30,7 @@ use crate::battle::{
 };
 use crate::combat::{
     resolve_fight, CombatStats, CombatTuning, Contingent, ContingentId, ContingentResult,
-    FightPayload, Force, ForceId, Posture,
+    FightPayload, Force, ForceId, Posture, NEUTRAL_LANDING,
 };
 use crate::combat_config::BattleConfig;
 use crate::movement::{outpaces, MovementGrid, MovementTuning, Mover};
@@ -160,10 +160,12 @@ fn origin(id: &ContingentId) -> Option<(usize, usize)> {
     Some((g.parse().ok()?, c.parse().ok()?))
 }
 
-/// One side of a clash: groups (by index) with the share of their headcount that takes part, and the
-/// share of the damage dealt to them that is kept (`0` to leave a side unscathed, as a pursuit does).
+/// One side of a clash: groups (by index) with the share of their headcount that takes part and the
+/// landing multiplier they fight at ([`Contingent::landing`] — a falling-back group or a pursuit
+/// round lands fewer blows, it does not field fewer people), and the share of the damage dealt to
+/// them that is kept (`0` to leave a side unscathed, as a pursuit does).
 struct Side {
-    groups: Vec<(usize, f32)>,
+    groups: Vec<(usize, f32, f32)>,
     received: f32,
 }
 
@@ -196,22 +198,29 @@ impl Tally {
 
 fn force_of(battle: &Battle, ctx: &RoundContext, side: &Side, id: u64) -> Force {
     let mut contingents = Vec::new();
-    for &(gi, scale) in &side.groups {
+    for &(gi, scale, landing) in &side.groups {
         let group = &battle.groups[gi];
         let body = ctx.bodies.of(group.kind);
         for (ci, block) in group.contingents.iter().enumerate() {
             if block.standing <= 0.0 {
                 continue;
             }
-            contingents.push(Contingent {
-                kind: ContingentId(format!("{gi}:{ci}")),
-                count: block.standing * scale,
-                profile: CombatStats {
+            // **Who is engaged is the headcount the side's share puts on the clash** — `Contingent::new`
+            // engages all of it; a later order that commits fewer (a front order) sets `engaged` here.
+            // **`landing` is the one seam situational factors enter through**: a Regroup order and a
+            // pursuit round pass their share of blows here. Skill, tiredness and surprise plug in at
+            // this same line.
+            let mut contingent = Contingent::new(
+                ContingentId(format!("{gi}:{ci}")),
+                block.standing * scale,
+                CombatStats {
                     attack: block.attack,
                     defense: block.defense,
                     ..body
                 },
-            });
+            );
+            contingent.landing = landing;
+            contingents.push(contingent);
         }
     }
     Force {
@@ -291,6 +300,9 @@ fn note_strikes(battle: &Battle, tally: &Tally, report: &mut RoundReport) {
 
 /// The loss share at which a group breaks: its stances' break points, weighted by who stands in each.
 pub(crate) fn break_point(group: &BattleGroup, config: &BattleConfig) -> f32 {
+    if let Some(own) = group.break_point {
+        return own;
+    }
     let standing = group.standing();
     if standing <= 0.0 {
         return config.break_point_defence;
@@ -411,20 +423,22 @@ pub fn fight_round(battle: &mut Battle, ctx: &RoundContext) -> RoundReport {
                     .map(|&d| battle.groups[d].standing())
                     .sum::<f32>()
         };
-        let gives_back = match battle.groups[gi].order {
+        // A group falling back lands only `regroup_blow_share` of its blows — through `landing`, so
+        // the whole group still stands in the clash.
+        let landing = match battle.groups[gi].order {
             GroupOrder::Regroup => ctx.battle.regroup_blow_share,
-            GroupOrder::Hold | GroupOrder::Retreat => 1.0,
+            GroupOrder::Hold | GroupOrder::Retreat => NEUTRAL_LANDING,
         };
         let a = Side {
-            groups: vec![(gi, 1.0)],
+            groups: vec![(gi, 1.0, landing)],
             received: 1.0,
         };
         let b = Side {
             groups: attackers
                 .iter()
-                .map(|&i| (i, share * reaching_fighters))
+                .map(|&i| (i, share * reaching_fighters, NEUTRAL_LANDING))
                 .collect(),
-            received: gives_back,
+            received: 1.0,
         };
         clash(battle, ctx, &mut tally, next_seed(), &a, &b);
     }
@@ -473,20 +487,20 @@ fn stray_blows(
     let hidden = Force {
         id: ForceId(SIDE_A),
         posture: Posture::Defender,
-        contingents: vec![Contingent {
-            kind: ContingentId("hidden".to_string()),
-            count: ctx.hidden,
+        contingents: vec![Contingent::new(
+            ContingentId("hidden".to_string()),
+            ctx.hidden,
             // Non-fighters strike at no one: only their `defense` is read.
-            profile: CombatStats {
+            CombatStats {
                 attack: 0.0,
                 ..ctx.bodies.people
             },
-        }],
+        )],
     };
     let strays = Side {
         groups: attackers
             .iter()
-            .map(|&i| (i, ctx.battle.stray_share))
+            .map(|&i| (i, ctx.battle.stray_share, NEUTRAL_LANDING))
             .collect(),
         received: 0.0,
     };
@@ -537,13 +551,13 @@ fn pursue(
         }
         let mut tally = Tally::new(battle);
         let a = Side {
-            groups: vec![(quarry, 1.0)],
+            groups: vec![(quarry, 1.0, NEUTRAL_LANDING)],
             received: 1.0,
         };
         let b = Side {
             groups: chasers
                 .iter()
-                .map(|&i| (i, ctx.battle.pursuit_blow_share))
+                .map(|&i| (i, 1.0, ctx.battle.pursuit_blow_share))
                 .collect(),
             received: 0.0,
         };
@@ -584,6 +598,9 @@ mod tests {
         durability: 20.0,
         range: crate::combat::RangeBand::Melee,
         wariness: 0.0,
+        full_strength: 1.0,
+        crowd_falloff: 0.0,
+        body_mass: 0.0,
     };
     const WOLF: CombatStats = CombatStats {
         attack: 3.0,
@@ -591,6 +608,9 @@ mod tests {
         durability: 20.0,
         range: crate::combat::RangeBand::Melee,
         wariness: 0.0,
+        full_strength: 1.0,
+        crowd_falloff: 0.0,
+        body_mass: 0.0,
     };
     const WOLF_SPEED: f32 = 6.0;
     const SLOW_SPEED: f32 = 1.0;
@@ -607,7 +627,14 @@ mod tests {
     }
 
     fn spear() -> Weapon {
-        let profile = |attack, defense| Some(WieldProfile { attack, defense });
+        let profile = |attack, defense| {
+            Some(WieldProfile {
+                attack,
+                defense,
+                full_strength: 2.0,
+                crowd_falloff: 0.3,
+            })
+        };
         Weapon {
             item: "spear".to_string(),
             tier: "plain".to_string(),
@@ -695,7 +722,7 @@ mod tests {
     fn a_defence_that_cannot_hurt_the_pack_breaks_and_the_camp_is_taken() {
         let combat = CombatTuning::default();
         let cfg = config();
-        // Bare hands (attack 1) are under the wolf's defence 3: the gate gives them no blow at all.
+        // Bare hands (attack 1) are under the wolf's defence 3: the roll gives them a sliver of a chance, far under the wolf's.
         let mut b = open(vec![
             group_of(GroupKind::Army, 5.0, false),
             pack_group(20.0, WOLF),

@@ -464,13 +464,21 @@ impl NeedAssessment {
 }
 
 /// **DO THE BARE HANDS ALREADY WOUND THIS QUARRY?** - the band's unequipped hunter profile
-/// (`inputs.intrinsic`) through the gate ([`crate::combat::strike_damage`]) against the quarry the
+/// (`inputs.intrinsic`) through the viability reading ([`crate::fauna::crew_worth_planning`]) against the quarry the
 /// hunt curve prices (`next_turns_quarry`, `herd_fight_stage`). A quarry with no fight stage (a pen)
-/// has no gate at all.
+/// has nothing to wound.
+/// Bare hands carry no kit, so they scatter nothing beyond the quarry's own wariness.
+const BARE_HANDS_DISPERSION: f32 = 1.0;
+
 fn bare_hands_wound(inputs: &HuntCrewCurveInputs<'_>) -> bool {
     let quarry = next_turns_quarry(inputs.herd, inputs.fauna);
     herd_fight_stage(&quarry, inputs.fauna).is_none_or(|fight| {
-        crate::combat::strike_damage(inputs.intrinsic.attack, fight.profile.defense) > 0.0
+        crate::fauna::crew_worth_planning(
+            &inputs.intrinsic,
+            BARE_HANDS_DISPERSION,
+            &fight,
+            &inputs.tuning,
+        )
     })
 }
 

@@ -429,10 +429,14 @@ fn the_published_cap_is_the_curves_plateau_on_a_fight_bound_quarry() {
 fn the_published_cap_is_the_curves_plateau_on_an_engagement_bound_quarry() {
     let mut app = world_hunting(BOAR, stocked());
     let bound = crews_the_fight_binds(&app, &stocked());
+    // **At the crew the curve plateaus at, not at every crew.** The roll lets a lone hunter or a
+    // pair miss, so the fight binds the smallest crews even on a boar; what makes it the
+    // engagement-bound fixture is that the reach, not the fight, binds the crews that decide the
+    // plateau — the largest one asked about.
     assert!(
-        bound.is_empty(),
-        "PRECONDITION: the boar fixture must be ENGAGEMENT-bound at every crew it is asked about — \
-         the fight cut the take at crews {bound:?}, which puts it in the aurochs' regime"
+        !bound.contains(&POOL),
+        "PRECONDITION: the boar fixture must be ENGAGEMENT-bound at the largest crew it is asked \
+         about — the fight cut the take at crews {bound:?}, which puts it in the aurochs' regime"
     );
 
     let published = published_useful_workers(&app);
@@ -487,10 +491,10 @@ fn the_two_fixtures_sit_in_different_binding_regimes() {
     let aurochs_bound = crews_the_fight_binds(&aurochs, &stocked());
     let boar_bound = crews_the_fight_binds(&boar, &stocked());
     assert!(
-        !aurochs_bound.is_empty() && boar_bound.is_empty(),
-        "the fight must cut the aurochs take somewhere in the asked range (it cuts at \
-         {aurochs_bound:?}) and nowhere in the boar's (it cuts at {boar_bound:?}) — one regime \
-         each, or the pair tests one thing twice"
+        aurochs_bound.contains(&POOL) && !boar_bound.contains(&POOL),
+        "the fight must cut the aurochs take at the largest crew asked (it cuts at \
+         {aurochs_bound:?}) and not the boar's (it cuts at {boar_bound:?}) — one regime each, or \
+         the pair tests one thing twice"
     );
 }
 
@@ -551,14 +555,12 @@ fn the_cap_differs_from_the_fightless_quotient_on_a_fight_bound_quarry() {
     );
 }
 
-/// **A CREW THAT CANNOT HURT THE QUARRY CAPS AT ZERO.**
+/// **A CREW NOT WORTH PLANNING AROUND ARMS NOBODY.**
 ///
-/// Bare hands are `attack 1` (the `person` roster row) against the aurochs' `defense 6`, so
-/// `max(0, a − d)` is **exactly** zero: no headcount produces damage, and the honest ceiling is *no
-/// hands are useful here* rather than the one-worker floor a barren-source convention would give.
-///
-/// It is also the case the fightless quotient gets most wrong — it would happily name a crew of
-/// dozens for a party that cannot scratch the animal.
+/// Bare hands are `attack 1` against the aurochs' `defense 6`: the roll lets them land a sliver (so
+/// the take is small but not zero), and that sliver is under `min_viable_take` per hunter, so the
+/// crew the sheet would name is *no hands are useful here* rather than the dozens a fightless
+/// quotient would call for.
 #[test]
 fn a_crew_that_cannot_hurt_the_quarry_is_capped_at_nothing() {
     // **The EMPTY ledger, which is what owning nothing looks like** — not `start_stocked`, which is
@@ -570,16 +572,28 @@ fn a_crew_that_cannot_hurt_the_quarry_is_capped_at_nothing() {
         "PRECONDITION: the party must still REACH animals ({stayed} stayed to be fought) — a cap of \
          zero has to come from the fight, not from an engagement that never happened"
     );
-    assert_eq!(
-        rate, 0.0,
-        "PRECONDITION: bare hands against `defense 6` land exactly nothing, at any headcount"
+    let (armed_rate, _) = take_and_reach(&app, POOL, &stocked());
+    assert!(
+        rate < armed_rate * NEGLIGIBLE_NEXT_TO_SPEARS,
+        "PRECONDITION: bare hands against `defense 6` land a sliver of what spears do at the same \
+         headcount ({rate} against {armed_rate}) - the roll gives them a chance, not a licence"
     );
+    let mut app = app;
+    let reply = crew_take_reply(&mut app, default_hunt_kit());
     assert_eq!(
-        published_useful_workers(&app),
-        NO_USEFUL_CREW,
-        "a party that cannot bring the quarry down has no useful crew size at all"
+        reply.armed_crew, NO_USEFUL_CREW,
+        "a party whose expected take per hunter is under the viability floor has no crew worth \
+         planning, whatever sliver the roll lets it land"
     );
 }
+
+/// A bare party's take, as a share of an armed party's at the same headcount, under which it is a
+/// sliver rather than a take (the roll lets bare hands land a little; it does not make them hunters).
+const NEGLIGIBLE_NEXT_TO_SPEARS: f32 = 0.05;
+
+/// The most the first unarmed hand may add, as a share of the last armed hand's gain, for the curve
+/// to read as stopped by the gear (measured about a fifth).
+const BARE_HAND_MARGINAL_SHARE: f32 = 0.25;
 
 // =============================================================================================
 // A PEN IS COLLECTED, NOT STALKED — and the row says so from the sim side
@@ -2144,14 +2158,29 @@ fn a_band_short_of_spears_is_capped_at_the_hunters_it_armed() {
     assert_eq!(
         reply.armed_crew, SPEARS_OWNED,
         "a band holding {SPEARS_OWNED} spears arms {SPEARS_OWNED} of its {POOL} hands against a \
-         quarry bare hands cannot scratch"
+         quarry bare hands barely scratch"
     );
-    assert_eq!(
-        reply.armed_crew, plateau,
-        "the armed count ({}) and the curve's own plateau ({plateau}) are the two halves of \
-         'max N workers useful here — the rest have no spears'; halves that disagree describe a \
-         stop that did not happen",
+    // Bare hands land a sliver now, so the plateau (the last rise past a 0.1% tolerance) can sit
+    // past the armed hands. What marks the stop is the marginal hand: the first unarmed hand adds
+    // much less than the last armed one.
+    assert!(
+        reply.armed_crew <= plateau,
+        "the armed hands ({}) cannot outnumber the hands the curve rises for ({plateau})",
         reply.armed_crew
+    );
+    let take_at = |hands: u32| {
+        curve
+            .iter()
+            .find(|(workers, _)| *workers == hands)
+            .map(|(_, likely)| *likely)
+            .expect("the curve has a row for every crew size")
+    };
+    let last_armed_hand = take_at(SPEARS_OWNED) - take_at(SPEARS_OWNED - 1);
+    let first_bare_hand = take_at(SPEARS_OWNED + 1) - take_at(SPEARS_OWNED);
+    assert!(
+        first_bare_hand < last_armed_hand * BARE_HAND_MARGINAL_SHARE,
+        "the first hand with no spear ({first_bare_hand}) adds a sliver of what the last armed \
+         hand did ({last_armed_hand}): that is where the gear stops the curve"
     );
     assert_eq!(
         reply.weapon_item_id, SPEARS,
@@ -2181,9 +2210,9 @@ fn a_band_stocked_for_the_pool_arms_every_hand() {
     // would take something (`hunt_useful_take_hands`), so it is the useful crew when that is under
     // the pool - never fewer than the hands the curve says are worth having.
     assert!(
-        reply.armed_crew >= plateau,
-        "every useful hand ({plateau}) holds a spear in a {POOL}-hand pool stocked for all of it: \
-         {} armed",
+        reply.armed_crew > NO_USEFUL_CREW && reply.armed_crew <= plateau,
+        "a pool stocked for every hand arms the hands worth planning ({} armed), which cannot be \
+         more than the hands the curve still rises for ({plateau})",
         reply.armed_crew
     );
     assert_eq!(reply.weapon_item_id, SPEARS);
@@ -2288,6 +2317,10 @@ const WHOLE_ANIMAL_CREW: u32 = 11;
 /// Turns the drive runs for.
 const DRIVE_TURNS: usize = 20;
 
+/// How far above `workersNeeded` the staffed useful crew may sit, as a share of it: the bare hands
+/// the staffing search keeps (measured 1 to 2 hands in 6 to 11, a quarter at most).
+const BARE_HANDS_SHARE_OF_CREW: f32 = 0.3;
+
 /// The crews off the ENCODED hunt row.
 struct HuntCrews {
     hold: u32,
@@ -2375,9 +2408,12 @@ fn a_herds_regrowth_staffs_the_hands_that_average_it_not_a_whole_animal_a_turn()
         crews.reach,
         crews.useful
     );
-    assert_eq!(
-        crews.useful, crews.plateau,
-        "…and the curve's plateau is the crew past which the take stops rising"
+    assert!(
+        crews.useful <= crews.plateau,
+        "…the curve may keep creeping past the useful crew (bare hands land a sliver), never stop \
+         short of it: useful {} plateau {}",
+        crews.useful,
+        crews.plateau
     );
 
     // Drive the real turn path with the staffed crew: it must hold the herd at its floor.
@@ -2415,9 +2451,16 @@ fn a_herds_regrowth_staffs_the_hands_that_average_it_not_a_whole_animal_a_turn()
             .run_system_once(core_sim::advance_labor_allocation);
         recapture_snapshot_in_place(&mut app.world);
         let row = published_hunt_crews(&app);
-        assert_eq!(
-            row.useful, row.needed,
-            "the staffing's useful crew and the row's workersNeeded are one function of one room"
+        // The staffing searches the armed count for the crew that covers the room; `workersNeeded`
+        // reads the coverage of the crew it was handed. Bare hands land a little, so the searched
+        // crew may keep a few bare hands the needed count does not, a share of the crew at most
+        // and never the other way round.
+        assert!(
+            row.needed <= row.useful
+                && row.useful as f32 <= row.needed as f32 * (1.0 + BARE_HANDS_SHARE_OF_CREW),
+            "the staffing's useful crew ({}) and the row's workersNeeded ({}) read one room",
+            row.useful,
+            row.needed
         );
         assert!(
             row.hold <= row.useful && row.hold < WHOLE_ANIMAL_CREW,

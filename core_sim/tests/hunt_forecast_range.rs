@@ -341,18 +341,18 @@ fn exported_row(app: &App, band: bevy::prelude::Entity) -> sim_runtime::LaborAss
         .clone()
 }
 
-/// **THE DEGENERATE RANGE IS EXACT — on the exported snapshot, in both currencies.**
+/// **THE RANGE IS A POINT WHERE NOTHING IS ROLLED, AND BRACKETS THE TAKE WHERE SOMETHING IS** — on
+/// the exported snapshot, in the food currency.
 ///
-/// With `wariness 0` and `hit_chance 1.0` nothing in the take is stochastic, so the reported low,
-/// likely and high must be **the same bits**, and that one number must be what the turn then pays.
-/// This is the provable-identity shape slice 2 used, moved onto the readout: the whole slice can
-/// ship with the range wired through every path and *no* number in the game moving.
+/// The roll is live for every defended quarry (`attack / (attack + defense)` per swing, a lucky blow
+/// on top), so the species the roster ships as Red Deer has a real band; the inedible one pays no
+/// food at all and its band is honestly all-zero, bit-for-bit. For the defended one the quoted
+/// likely sits inside its own low/high, the band has width, and the take the turn then pays under
+/// its own seeded draw lands inside it.
 ///
-/// Swept across both webs' shapes on the animal side — a **defaulting** species (food, the global
-/// rate) and an **inedible** one (whose food band is honestly all-zero) — and across the floor,
-/// because the floor is what decides whether the escapement or the crew binds.
+/// Swept across the floor, because the floor is what decides whether the escapement or the crew binds.
 #[test]
-fn the_degenerate_range_is_a_point_and_it_is_the_take_the_sim_pays() {
+fn the_range_brackets_the_take_the_sim_pays_and_is_a_point_where_nothing_rolls() {
     for species in [DEFAULTING_SPECIES, INEDIBLE_SPECIES] {
         for floor in [0.0, 0.3, FOOD_PEAK] {
             let (mut app, id, pos) = headless_with_species(species);
@@ -361,43 +361,46 @@ fn the_degenerate_range_is_a_point_and_it_is_the_take_the_sim_pays() {
             recapture_snapshot_in_place(&mut app.world);
             let seeded = exported_row(&app, band);
 
-            // **Bit-for-bit**, not within an epsilon: the three readings come out of one function at
-            // three quantiles, so any difference at all is a real one.
-            assert_eq!(
-                (seeded.actual_yield_low, seeded.actual_yield_high),
-                (seeded.actual_yield, seeded.actual_yield),
-                "{species} @ floor {floor}: with no stochastic term the FOOD range must be the \
-                 point estimate, bit-for-bit: {seeded:?}"
-            );
-
-            // ...and the point is the take. (Within a `Scalar` grid step — see [`YIELD_EPSILON`];
-            // the *range* above is the bit-for-bit claim.)
             app.world.run_system_once(advance_labor_allocation);
             recapture_snapshot_in_place(&mut app.world);
             let paid = exported_row(&app, band);
-            assert!(
-                (seeded.actual_yield - paid.actual_yield).abs() <= YIELD_EPSILON,
-                "{species} @ floor {floor}: forecast FOOD {} must equal the paid {}",
-                seeded.actual_yield,
-                paid.actual_yield
-            );
-            // **Liveness, where there is a payload to be live about.** A range that is a point
-            // because the take is zero "passes" every assertion above, so the EDIBLE species must
-            // actually take something. The inedible one honestly pays no food at any floor — its
-            // whole payload is hides the forecast does not project — so its arm asserts exactly
-            // that, which is a claim rather than an exemption.
+
             if species == INEDIBLE_SPECIES {
+                // **Bit-for-bit**: no edible payload means no food term to spread.
+                assert_eq!(
+                    (seeded.actual_yield_low, seeded.actual_yield, seeded.actual_yield_high),
+                    (0.0, 0.0, 0.0),
+                    "{species} @ floor {floor}: an inedible quarry's food band is all zero: {seeded:?}"
+                );
                 assert_eq!(
                     paid.actual_yield, 0.0,
                     "{species} @ floor {floor}: an inedible quarry pays no food, and the row must \
                      say so rather than inventing one ({paid:?})"
                 );
-            } else {
-                assert!(
-                    paid.actual_yield > 0.0,
-                    "{species} @ floor {floor}: the harness must actually take something ({paid:?})"
-                );
+                continue;
             }
+            assert!(
+                seeded.actual_yield_low <= seeded.actual_yield
+                    && seeded.actual_yield <= seeded.actual_yield_high,
+                "{species} @ floor {floor}: the likely take sits inside its own band: {seeded:?}"
+            );
+            // **Liveness**: the band has width — the roll is live — and the take is real.
+            assert!(
+                seeded.actual_yield_high > seeded.actual_yield_low,
+                "{species} @ floor {floor}: a defended quarry's food range must have width: {seeded:?}"
+            );
+            assert!(
+                paid.actual_yield > 0.0,
+                "{species} @ floor {floor}: the harness must actually take something ({paid:?})"
+            );
+            assert!(
+                seeded.actual_yield_low <= paid.actual_yield + YIELD_EPSILON
+                    && paid.actual_yield <= seeded.actual_yield_high + YIELD_EPSILON,
+                "{species} @ floor {floor}: the paid {} must fall inside the quoted band [{}, {}]",
+                paid.actual_yield,
+                seeded.actual_yield_low,
+                seeded.actual_yield_high
+            );
         }
     }
 }
@@ -406,7 +409,7 @@ fn the_degenerate_range_is_a_point_and_it_is_the_take_the_sim_pays() {
 ///
 /// The band is a pre-commit statement about a draw that has not happened. Once the turn resolves
 /// there is no distribution left, so the exported row's low/high collapse onto its `actualYield`
-/// **whatever the config's stochastic terms say** — asserted here under a live sub-1 `hit_chance`,
+/// **whatever the config's stochastic terms say** — asserted here under a live coin-flip roll,
 /// where a row that merely inherited the seed's band would visibly disagree.
 #[test]
 fn a_resolved_row_reports_the_point_it_paid_even_when_the_take_is_stochastic() {
@@ -428,21 +431,24 @@ fn a_resolved_row_reports_the_point_it_paid_even_when_the_take_is_stochastic() {
     );
 }
 
-/// The test-local `hit_chance` that makes the fight genuinely stochastic. Half, because a binomial's
-/// variance is maximised there, so the widened range is at its most visible.
-const COIN_FLIP_HIT_CHANCE: f32 = 0.5;
+/// The test-local defence that makes the fight genuinely stochastic: the spear's own `attack`, so
+/// the roll `attack / (attack + defense)` is a coin flip. A binomial's variance is maximised there,
+/// so the widened range is at its most visible.
+const COIN_FLIP_DEFENSE: f32 = 20.0;
 
-/// Replace the world's combat tuning with one whose attack rolls are a coin flip. **The roster ships
-/// `1.0`**, which is an exact identity that draws nothing, so a test that wants to see a range has to
-/// author the stochastic term itself.
+/// Give the frail species a defence that makes every swing a coin flip. **The roster ships it
+/// defenceless**, where every swing lands (`attack / (attack + 0)` is one) and nothing is drawn, so a
+/// test that wants to see a range has to author the stochastic term itself.
 fn make_the_fight_stochastic(app: &mut App) {
-    let mut combat = CombatConfig::builtin().as_ref().clone();
-    combat.hit_chance = COIN_FLIP_HIT_CHANCE;
-    combat
-        .validate()
-        .expect("a coin-flip hit chance is a legal tuning");
+    let mut fauna = (*app.world.resource::<FaunaConfigHandle>().get()).clone();
+    let frail = fauna
+        .species
+        .values_mut()
+        .find(|def| def.display_name == FRAIL_SPECIES)
+        .expect("the frail species is on the roster");
+    frail.combat.defense = COIN_FLIP_DEFENSE;
     app.world
-        .insert_resource(CombatConfigHandle::new(std::sync::Arc::new(combat)));
+        .insert_resource(FaunaConfigHandle::new(std::sync::Arc::new(fauna)));
 }
 
 /// How many independent per-event seeds the containment sweep draws. Large enough that a coverage
@@ -459,7 +465,7 @@ const RANGE_COVERAGE_FLOOR: f64 = 0.85;
 
 /// **THE RANGE WIDENS WHEN THERE IS SOMETHING TO BE UNCERTAIN ABOUT — and it contains the take.**
 ///
-/// Drives a test-local `hit_chance` of `0.5` (the roster ships `1.0`), then draws the *live* take at
+/// Drives a test-local defence that makes the roll a coin flip (the roster ships the species defenceless), then draws the *live* take at
 /// [`CONTAINMENT_SEEDS`] independent per-event seeds and checks each against the reported band.
 ///
 /// **Three liveness assertions ride with it, because a range assertion alone is the weakest shape
@@ -719,14 +725,14 @@ fn a_harmless_hunt_publishes_its_wounded_without_a_danger_line() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// §6.5 — A FIGHT THE PARTY CANNOT WIN MUST SAY SO BEFORE IT IS LAUNCHED
+// §6.5 — A FIGHT THE PARTY CANNOT PROFIT FROM MUST SAY SO BEFORE IT IS LAUNCHED
 // ---------------------------------------------------------------------------------------------
 
 /// The shipped megafauna: `defense 12`, `durability 500` — the row a bare-handed band (`attack 1`)
-/// cannot hurt at any headcount, and the reason §6.5 exists.
+/// lands almost nothing on at any headcount, and the reason §6.5 exists.
 const GATED_SPECIES: &str = "Thunder Mammoths";
 
-/// **THE GATE IS COMPOSABLE FROM EXPORTED TERMS — and the sim exports no verdict.**
+/// **THE ROLL IS COMPOSABLE FROM EXPORTED TERMS — and the sim exports no verdict.**
 ///
 /// §6.5 wants two independent signals before a launch: the panel checks the gate *in words*, and the
 /// forecast independently estimates **zero food**. This pins the sim's half of both.
@@ -773,31 +779,29 @@ fn the_exported_terms_compose_the_gate_and_the_forecast_agrees() {
     // for the other would fail.
     assert!(herd.defense > 0.0 && herd.durability > herd.defense);
 
-    // The gate, composed exactly as a client would — bare hands cannot hurt it, spears can.
+    // The roll, composed exactly as a client would from the same exported terms: the share of a
+    // swing that lands is `attack / (attack + defense)`, so spears land a larger share than bare
+    // hands against the same megafauna defence.
     let bare = HuntingParty::builtin_unequipped()
         .best_equipped_hunter()
         .attack;
     let speared = HuntingParty::builtin_equipped()
         .best_equipped_hunter()
         .attack;
-    assert_eq!(
-        (bare - herd.defense).max(0.0),
-        0.0,
-        "bare hands must compose to a zero effective attack against megafauna"
-    );
+    let lands =
+        |attack: f32| core_sim::landing_chance(attack, herd.defense, core_sim::NEUTRAL_LANDING);
     assert!(
-        (speared - herd.defense).max(0.0) > 0.0,
-        "spears must compose to a positive one"
+        lands(speared) > lands(bare),
+        "spears must land a larger share of their swings than bare hands: {} vs {}",
+        lands(speared),
+        lands(bare)
     );
 
-    // ...and the forecast's independent signal: a bare-handed band is quoted **zero food**, from a
-    // different path (the fight inside `hunt_source_yield_preview`), so a failure in either still
-    // leaves the player warned.
-    // A crew above the one-turn threshold `ceil(durability / (attack − defense))` = 63, so a
-    // *speared* party's honest one-turn quote is non-zero and the liveness half below means
-    // something. (Below it the fight is steep rather than absolute — the party grinds the animal
-    // down over turns — which is `HuntTakeBound::Fight`, not the gate.)
-    const ABOVE_THE_ONE_TURN_THRESHOLD: u32 = 80;
+    // ...and the forecast's independent signal: a bare-handed band is quoted far less than a
+    // speared one, from a different path (the fight inside `hunt_source_yield_preview`), so a
+    // failure in either still leaves the player warned. The steady headline (`realized`) is read,
+    // because a mammoth is more than one turn's work for any crew the crowd cap lets fight it.
+    const CREW: u32 = 80;
     let quote = |party: HuntingParty, workers: u32| {
         let fauna = app.world.resource::<FaunaConfigHandle>().get();
         let labor = app.world.resource::<LaborConfigHandle>().get();
@@ -819,29 +823,23 @@ fn the_exported_terms_compose_the_gate_and_the_forecast_agrees() {
             true,
         )
     };
-    let bare_handed = quote(
-        HuntingParty::builtin_unequipped(),
-        ABOVE_THE_ONE_TURN_THRESHOLD,
-    );
-    assert_eq!(
-        (
-            bare_handed.actual,
-            bare_handed.range.low,
-            bare_handed.range.high
-        ),
-        (0.0, 0.0, 0.0),
-        "below the gate the forecast must quote zero at EVERY quantile — the range cannot promise \
-         a take the gate forbids"
-    );
-    // **Liveness**: the same crew with spears is quoted something, or the zero above would be a
-    // fact about the harness rather than about the gate.
-    let speared_quote = quote(
-        HuntingParty::builtin_equipped(),
-        ABOVE_THE_ONE_TURN_THRESHOLD,
+    let bare_handed = quote(HuntingParty::builtin_unequipped(), CREW);
+    let speared_quote = quote(HuntingParty::builtin_equipped(), CREW);
+    // **Liveness**: the same crew with spears is quoted something, or the comparison below would be
+    // a fact about the harness rather than about the roll.
+    assert!(
+        speared_quote.realized > 0.0,
+        "the same crew with spears must be quoted a real take: {speared_quote:?}"
     );
     assert!(
-        speared_quote.actual > 0.0,
-        "the same crew with spears must be quoted a real take: {speared_quote:?}"
+        bare_handed.realized < speared_quote.realized,
+        "a bare-handed band must be quoted less than a speared one: {} vs {}",
+        bare_handed.realized,
+        speared_quote.realized
+    );
+    assert!(
+        bare_handed.range.low <= bare_handed.actual && bare_handed.actual <= bare_handed.range.high,
+        "the quote sits inside its own band: {bare_handed:?}"
     );
 }
 

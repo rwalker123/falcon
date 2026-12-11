@@ -110,6 +110,34 @@ impl CreaturesConfig {
                     value: def.combat.defense.to_string(),
                 });
             }
+            // The close-combat shape ([`crate::combat::blows_reaching`]).
+            if !def.combat.full_strength.is_finite() || def.combat.full_strength <= 0.0 {
+                return Err(CreaturesConfigError::Invalid {
+                    field: Box::leak(
+                        format!("creatures.{id}.combat.full_strength").into_boxed_str(),
+                    ),
+                    constraint: "be finite and greater than 0".to_string(),
+                    value: def.combat.full_strength.to_string(),
+                });
+            }
+            if !def.combat.body_mass.is_finite() || def.combat.body_mass < 0.0 {
+                return Err(CreaturesConfigError::Invalid {
+                    field: Box::leak(format!("creatures.{id}.combat.body_mass").into_boxed_str()),
+                    constraint: "be finite and at least 0 (0 = unstated)".to_string(),
+                    value: def.combat.body_mass.to_string(),
+                });
+            }
+            if !def.combat.crowd_falloff.is_finite()
+                || !(0.0..=1.0).contains(&def.combat.crowd_falloff)
+            {
+                return Err(CreaturesConfigError::Invalid {
+                    field: Box::leak(
+                        format!("creatures.{id}.combat.crowd_falloff").into_boxed_str(),
+                    ),
+                    constraint: "be finite and in [0, 1]".to_string(),
+                    value: def.combat.crowd_falloff.to_string(),
+                });
+            }
         }
         Ok(())
     }
@@ -214,6 +242,32 @@ mod tests {
         assert_eq!(person.attack, 1.0);
         assert_eq!(person.defense, 1.0);
         assert_eq!(person.range, RangeBand::Melee);
+    }
+
+    /// The person's `body_mass` is the reference the close-combat crowd scales by, and the combat
+    /// tuning carries its own copy of it: the two must be one number.
+    #[test]
+    fn the_persons_body_mass_is_the_combat_tunings_reference() {
+        let config = CreaturesConfig::builtin();
+        assert_eq!(
+            config.person().body_mass,
+            crate::combat::DEFAULT_PERSON_BODY_MASS
+        );
+        assert_eq!(
+            config.person().body_mass,
+            crate::combat_config::CombatConfig::builtin()
+                .tuning()
+                .person_body_mass
+        );
+    }
+
+    #[test]
+    fn validate_rejects_a_negative_body_mass() {
+        let json = r#"{ "creatures": { "person": { "combat": { "attack": 1.0, "defense": 1.0, "body_mass": -1.0 } } } }"#;
+        assert!(matches!(
+            CreaturesConfig::from_json_str(json),
+            Err(CreaturesConfigError::Invalid { .. })
+        ));
     }
 
     #[test]

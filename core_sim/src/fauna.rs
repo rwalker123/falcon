@@ -79,9 +79,8 @@ const RETREAT_SEED_SALT: u64 = 0x5CA7_7E12_D00D_1E55;
 /// `docs/plan_hunt_through_combat.md` §4.7 asks for variance **binomial in force size**, which is a
 /// statement about two independent stages: a party that reaches few animals *and* misses them is a
 /// different distribution from one where the two coincide by construction. The defect is invisible at
-/// the shipped `hit_chance` of `1.0` — [`crate::combat::attacks_landed`] short-circuits before it
-/// draws — and authoring a sub-1 chance is exactly what `combat_config.json` calls the next tuning
-/// step, so it is salted apart now rather than after it starts biasing takes.
+/// a fight that lands every blow — and every blow lands with `attack / (attack + defense)` now, so
+/// the fight always draws and the two stages must never share a stream.
 const FIGHT_SEED_SALT: u64 = 0xF16E_5EED_C0DE_1A75;
 
 /// RNG salt for the per-turn neglect-escape shed jitter (`docs/plan_fauna_neglect_escape.md` §3.1),
@@ -7100,8 +7099,8 @@ pub fn forecast_expected_take(
 ///
 /// **Both sentences are now live.** Slice 7 authored a non-zero `wariness` on every species
 /// (`docs/plan_hunt_through_combat.md` §3.1), so the animal web's band is a real one — the first
-/// sentence — while the **plant** web has no retreat and no fight at all and `hit_chance` is still
-/// `1.0`, so a gather stays a point. That degeneracy is not a coincidence to be re-derived at each
+/// sentence — while the **plant** web has no retreat and no fight at all,
+/// so a gather stays a point. That degeneracy is not a coincidence to be re-derived at each
 /// site: it falls out of [`animals_that_stay`] and [`crate::combat::attacks_landed_at`] sharing the
 /// live path's own early returns, which is what keeps a wariness-`0` species (config-only now) and
 /// the whole plant web bit-for-bit exact.
@@ -7130,8 +7129,8 @@ pub struct TakeRange {
     ///
     /// **A range is a POINT exactly when `low == likely == high`**, and that is a reading a consumer
     /// makes rather than a stored flag: the sim publishes the three numbers and *"say 9, not 6–11"*
-    /// falls out of comparing them. It is the **shipped** case — `wariness 0` and `hit_chance 1.0`
-    /// make every quantile the same identity — so a reader who does not know that renders a
+    /// falls out of comparing them. It is the **shipped** case — `wariness 0` on a species the fight
+    /// does not bind (a harmless quarry, a pen) makes every quantile the same identity — so a reader who does not know that renders a
     /// zero-width range on every source in the game.
     pub high: YieldAccounts,
 }
@@ -7534,7 +7533,7 @@ pub fn project_arrivals_hunt(
     // **The fight is resolved PER TURN, not once for the run**, because its wounds accumulate
     // (§4.2): a sub-threshold party lands nothing for several turns and then a whole animal, and that
     // pulse is exactly what this schedule exists to draw. Only the quarry's *body* is constant.
-    // Inert to the seed at the shipped `hit_chance` (see [`FORECAST_FIGHT_SEED`]).
+    // A forecast draws nothing, so the seed is inert (see [`FORECAST_FIGHT_SEED`]).
     // **`None` AT A PEN** ([`herd_fight_stage`]) — the projection runs the same kill arm the turn
     // does, so a pen projects a slaughter exactly as it resolves one.
     let mut kill = KillCarry::new(&quarry, fauna);
@@ -8080,7 +8079,11 @@ pub(crate) fn forecast_source_yield(
                         .as_ref()
                         .filter(|_| !forecast.slaughters)
                         .map_or(FightRate::NoFight, |(party, quarry)| {
-                            FightRate::of(party, Some(quarry))
+                            FightRate::of(
+                                party,
+                                Some(quarry),
+                                forecast.engage_rate * party.stay_fraction(quarry.profile.wariness),
+                            )
                         }),
                 ),
                 Some(axis) => workers_needed_for_take(
@@ -8946,72 +8949,66 @@ pub fn expected_stayers(outcomes: &[RetreatOutcome]) -> f32 {
     retreat_mean(outcomes, |stayed| stayed)
 }
 
-/// No animal stands — the seed of the largest-outcome search in [`OutcomeKills::resolve`].
+/// No animal stands — the empty-distribution answer of a band edge.
 const NO_STAYERS: f32 = 0.0;
 
-/// **THE KILL ARM AT EVERY RETREAT OUTCOME, FROM ONE FIGHT** — what [`resolve_hunt_kill`] would
-/// answer at each outcome's `stayed`, without resolving it once per outcome.
+/// **THE KILL ARM AT EVERY RETREAT OUTCOME** — what [`resolve_hunt_kill`] would answer at each
+/// outcome's `stayed`.
 ///
-/// On a fight the damage does not depend on how many animals stand to take it (see
-/// [`expected_kill_over_retreat`]'s "ONE FIGHT PER CALL"), so the fight is resolved once, at the
-/// largest outcome and at the caller's `draw`, and every outcome reads `min(blow, stayed)` off it. A
-/// slaughter has no fight and is read per outcome directly.
+/// On a fight the damage DOES depend on how many animals stand to take it: close combat
+/// ([`combat::blows_reaching`]) caps how many blows fit round the bodies there, so a crowd against
+/// half a body swings fewer blows than the same crowd against two. The fight is therefore resolved
+/// at each outcome's own `stayed`, at the caller's `draw`. (Resolving it once at the largest outcome
+/// and clamping, as a mean-swing clamp would, over-quotes by exactly the concavity of the crowd
+/// curve.) A slaughter has no fight and is read per outcome directly.
 pub struct OutcomeKills<'a> {
     workers: f32,
     party: &'a HuntingParty,
     quarry: Option<&'a QuarryFight>,
     wounds: DamageLedger,
-    /// The fight's blow in bodies at the largest outcome — `None` on a slaughter.
-    blow: Option<f32>,
+    draw: HuntDraw,
 }
 
 impl<'a> OutcomeKills<'a> {
-    /// Resolve the kill arm once for `outcomes` at `draw` — the fight's own quantile, which is how a
+    /// Describe the kill arm for `outcomes` at `draw` — the fight's own quantile, which is how a
     /// band edge reads the fight's spread beside the retreat's.
     pub fn resolve(
-        outcomes: &[RetreatOutcome],
+        _outcomes: &[RetreatOutcome],
         workers: f32,
         party: &'a HuntingParty,
         quarry: Option<&'a QuarryFight>,
         wounds: DamageLedger,
         draw: HuntDraw,
     ) -> Self {
-        // The fight alone: the damage a party deals does not depend on how many animals stand, and
-        // the fenced share is set aside per outcome in `rate`.
-        let blow = quarry.map(|fight| {
-            let most = outcomes
-                .iter()
-                .map(|outcome| outcome.stayed)
-                .fold(NO_STAYERS, f32::max);
-            resolve_hunt_fight(
-                most * (WHOLE_HERD_FENCED - fight.fenced),
-                workers,
-                party,
-                &fight.unfenced(),
-                draw,
-            )
-            .expected_brought_down
-        });
         Self {
             workers,
             party,
             quarry,
             wounds,
-            blow,
+            draw,
         }
     }
 
     /// **Bodies a turn at `stayed`, un-floored** — [`HuntFight::expected_brought_down`].
     pub fn rate(&self, stayed: f32) -> f32 {
-        match (self.blow, self.quarry) {
-            (Some(blow), Some(fight)) => {
-                // The penned share goes down outright; the rest is the fight's, capped at the bodies
-                // it is still fought over.
+        match self.quarry {
+            Some(fight) => {
+                // The penned share goes down outright; the rest is the fight's, resolved at the
+                // bodies it is still fought over.
                 let penned = stayed * fight.fenced;
-                blow.min(stayed - penned) + penned
+                let fought = stayed - penned;
+                resolve_hunt_fight(
+                    fought,
+                    self.workers,
+                    self.party,
+                    &fight.unfenced(),
+                    self.draw,
+                )
+                .expected_brought_down
+                .min(fought)
+                    + penned
             }
-            (Some(blow), None) => blow.min(stayed),
-            (None, _) => self.slaughter(stayed).expected_brought_down,
+            None => self.slaughter(stayed).expected_brought_down,
         }
     }
 
@@ -9019,12 +9016,12 @@ impl<'a> OutcomeKills<'a> {
     /// rate banked onto the quarry's own wounds, so a herd already wounded finishes its body when the
     /// live take would.
     pub fn whole(&self, stayed: f32) -> f32 {
-        match (self.blow, self.quarry) {
-            (Some(_), Some(fight)) => {
+        match self.quarry {
+            Some(fight) => {
                 let mut wounds = fight.wounds;
                 wounds.bank_units(self.rate(stayed), &fight.profile)
             }
-            _ => self.slaughter(stayed).brought_down,
+            None => self.slaughter(stayed).brought_down,
         }
     }
 
@@ -9039,7 +9036,7 @@ impl<'a> OutcomeKills<'a> {
     ///   [`EngagementQuantum::WholeAnimals`] - a floor with no carry - and [`Self::rate`] at
     ///   [`EngagementQuantum::Rate`].
     pub fn projected(&self, stayed: f32, quantum: EngagementQuantum) -> f32 {
-        match (self.blow, quantum) {
+        match (self.quarry, quantum) {
             (None, EngagementQuantum::WholeAnimals) => self.whole(stayed),
             _ => self.rate(stayed),
         }
@@ -9201,7 +9198,7 @@ impl KillCarry {
 /// So a forecast asks for a **quantile of the distribution the take will draw from** instead:
 /// `sigmas = `[`crate::combat::EXPECTED_STRIKES`] is its point estimate, and `±forecast_range_sigmas`
 /// are the bounds it reports as a range. Where there is no randomness — the plant web, a pen, or a
-/// species held at `wariness 0`, all at the shipped `hit_chance 1.0` — every stage takes its exact
+/// species held at `wariness 0` with no fight to roll — every stage takes its exact
 /// identity whatever `sigmas` says, so low, likely and high collapse onto the one number the take
 /// pays, **bit-for-bit**. On the animal web they no longer do: slice 7's authored `wariness` (§3.1)
 /// is what makes the reported band real.
@@ -9237,8 +9234,8 @@ impl HuntDraw {
     /// **The salt is what makes the hunt's two stages independent.** Both stages reseed a fresh
     /// `SmallRng` from a `u64` rather than sharing one advancing stream, so handing the retreat's seed
     /// straight to the fight would replay the same uniforms in the same order and lock *"animal k
-    /// stayed"* to *"hunter k landed"*. See [`FIGHT_SEED_SALT`] for why that matters the moment
-    /// `hit_chance` drops below `1.0`.
+    /// stayed"* to *"hunter k landed"*. See [`FIGHT_SEED_SALT`] for why that matters because
+    /// the fight rolls whether each blow lands.
     pub fn seed(self) -> u64 {
         match self {
             HuntDraw::Seeded(seed) => seed ^ FIGHT_SEED_SALT,
@@ -9275,6 +9272,10 @@ pub struct QuarryFight {
     /// pastoral herd (all of it fought, exactly as before); a closed pen is not a `QuarryFight` at all
     /// ([`herd_fight_stage`] answers `None`), so `1` is never stored here.
     pub fenced: f32,
+    /// **Food one whole body of this quarry is worth** - `body_mass x hunt.provisions_per_biomass`,
+    /// at the GLOBAL meat rate whatever the species pays (an inedible quarry paid in pelts is judged
+    /// on the same scale as meat). Read only by the viability reading ([`crew_worth_planning`]).
+    pub food_per_body: f32,
 }
 
 /// **NO PART OF THE HERD IS FENCED** - [`QuarryFight::fenced`] on the range and at a halter.
@@ -9709,21 +9710,24 @@ impl HuntingParty {
 /// species in one turn:
 ///
 /// ```text
-/// min(engage_rate, (attack − defense) / durability) × (1 − clamp(wariness × dispersion, 0, 1)) × body_mass
+/// min(engage_rate, landing_chance × blow_damage / durability) × (1 − clamp(wariness × dispersion, 0, 1)) × body_mass
 /// ```
 ///
 /// The three bounds a hunt actually has, in order: what one hunter **reaches**, what one hunter can
 /// **bring down**, and what **stays** to be brought down. Composed from the resolver's own
-/// primitives ([`combat::strike_damage`], [`combat::units_brought_down`]) and the retreat's own
-/// helper ([`HuntingParty::stay_fraction`]) rather than re-spelled, so it cannot become a second
-/// take model: the same `min(reach, damage/durability)` the fight pays, read as a rate.
+/// primitives ([`combat::expected_damage_per_blow`], [`combat::units_brought_down`]) and the
+/// retreat's own helper ([`HuntingParty::stay_fraction`]) rather than re-spelled, so it cannot
+/// become a second take model: the same `min(reach, damage/durability)` the fight pays, read as a
+/// rate at the expectation of the roll.
 ///
 /// **It sees no carry tier, no crew size, no escapement floor and no quantiser** — it is the
 /// *ceiling*, which is exactly what makes it a fair comparison between two kits against one quarry:
 /// every term it drops is a property of the band or the herd rather than of the kit.
 ///
-/// `0` for a quarry the kit cannot hurt at all (`attack ≤ defense`) — the gate refusing the hunt,
-/// which is what makes a trapping party score zero on a Red Deer.
+/// A kit that cannot hurt the quarry scores a vanishing take rather than a hard `0`: there is no
+/// gate in a fight, so the score is the roll's own expectation and the *viability* floor
+/// ([`crew_worth_planning`]) belongs to the crew readouts, not to this ranking. The comparison runs at the combat tuning's default dials, since it
+/// only ranks kits against each other.
 ///
 /// **It takes the two terms a KIT moves** — the kit-composed hunter profile and the kit's
 /// `dispersion` — rather than a whole [`HuntingParty`], because the party's other two fields
@@ -9732,7 +9736,15 @@ impl HuntingParty {
 /// comparison neither field enters.
 pub fn per_hunter_take_biomass(hunter: CombatStats, dispersion: f32, species: &SpeciesDef) -> f32 {
     let quarry = species.combat;
-    let damage = combat::strike_damage(hunter.attack, quarry.defense);
+    let tuning = CombatTuning::default();
+    let damage =
+        combat::expected_damage_per_blow(&hunter, combat::NEUTRAL_LANDING, &quarry, &tuning)
+            * combat::close_combat_share(
+                &hunter,
+                &quarry,
+                species.engage_rate * stay_fraction(quarry.wariness, dispersion),
+                &tuning,
+            );
     let brought_down = combat::units_brought_down(damage, &quarry, species.engage_rate);
     brought_down * stay_fraction(quarry.wariness, dispersion) * species.body_mass.max(0.0)
 }
@@ -9970,14 +9982,14 @@ impl HuntFight {
 /// *recoverable* losses for a force that fights again; a hunting party finishes what it brings down,
 /// so an animal on the ground is meat either way. Reading only `killed` would apply a silent
 /// few-percent haircut that varies with party size — and would break §4.6's ceiling arithmetic, which
-/// is `min(engage_rate, (attack − defense)/durability) × body_mass` exactly.
+/// is `min(engage_rate, expected_damage_per_blow / durability) × body_mass`.
 ///
 /// # The one-sided fast path (§4.5)
 ///
 /// **Snaring rabbits is not a war.** When the animal contributes no attack, the party's casualties are
 /// *structurally* zero — there is no damage to take — so the payload, the party's `Force` and the
 /// battle report are all skipped and `fought` reports `false`. It is a genuine short-circuit and **not
-/// a second model**: it composes the very same [`crate::combat::strike_damage`] /
+/// a second model**: it composes the very same [`crate::combat::blows_struck`] /
 /// [`crate::combat::units_brought_down`] primitives [`crate::combat::resolve_fight`] does, so the kill
 /// count is identical either way. A second *formula* for small game would recreate exactly the
 /// parallel-model problem §0 exists to delete.
@@ -9986,14 +9998,14 @@ impl HuntFight {
 ///
 /// Damage that does not finish a body this turn is banked on the quarry ([`QuarryFight::wounds`] in,
 /// [`HuntFight::wounds`] out), so twenty hunters with weak spears wear a mammoth down over several
-/// turns instead of bouncing off it forever. **Without it the gate is absolute rather than steep**:
-/// `ceil(durability / (attack − defense))` would be a hard threshold — 63 hunters for a mammoth at
-/// the shipped spear — and a party of 62 would take casualties every turn and never kill anything, on
-/// any horizon.
+/// turns instead of bouncing off it forever. **Without it a fight that does not finish a body would
+/// be forgotten**: a party whose blows are light against a heavy body would bounce off it every turn
+/// and never kill anything, on any horizon, however long it kept at it.
 ///
-/// **The gate itself is untouched.** Below it [`crate::combat::strike_damage`] is exactly `0`, and no
-/// length of horizon accumulates zero into a kill: eight hundred bare-handed people still cannot take
-/// a mammoth. Why banking a *flow* is right where banking the escapement *stock* was not is recorded
+/// **Every pairing has a chance to land** ([`crate::combat::landing_chance`]), so there is no
+/// threshold to be absolute about. What keeps eight hundred bare-handed people off a mammoth is
+/// close combat: at most `close_combat_max` of them reach the one body, each landing a feeble blow
+/// against its `defense`. Why banking a *flow* is right where banking the escapement *stock* was not is recorded
 /// on [`DamageLedger`], because that is the objection this design invites.
 ///
 /// # The hunt itself injures people (§4.6)
@@ -10074,31 +10086,37 @@ pub fn resolve_hunt_fight(
         // **The one-sided engagement.** The animal cannot hurt anyone, so the fight itself costs
         // nothing and the kill is all the resolver would have computed.
         //
-        // **Summed over the crews, exactly as the resolver sums its contingents** — a crew whose
-        // attack the quarry's defense swallows contributes a hard zero here for the same reason it
-        // does there ([`combat::strike_damage`]), so the short-circuit stays a short-circuit and
-        // not a second model.
-        let landed_per_crew: Vec<f32> = party
+        // **Summed over the crews, exactly as the resolver sums its contingents**, through the same
+        // [`combat::blows_struck`] — close combat, the roll and the lucky blow — so the
+        // short-circuit stays a short-circuit and not a second model. Each crew draws from its own
+        // stream (the seed offset by its index) so two crews do not replay one uniform.
+        let blows_per_crew: Vec<combat::Blows> = party
             .crews
             .iter()
-            .map(|crew| {
-                // A crew whose attack the quarry's defence swallows lands nothing, exactly as the
-                // resolver's gate would have it — so it is charged nothing below.
-                if !crew_can_wound(&crew.hunter, &quarry.profile) {
-                    return 0.0;
-                }
-                combat::landed_strikes_seeded(hunters * crew.share, &tuning, draw.seed())
+            .enumerate()
+            .map(|(index, crew)| {
+                combat::blows_struck_seeded(
+                    hunters * crew.share,
+                    &crew.hunter,
+                    combat::NEUTRAL_LANDING,
+                    &quarry.profile,
+                    stayed,
+                    &tuning,
+                    draw.seed().wrapping_add(index as u64),
+                )
             })
             .collect();
-        let damage: f32 = party
-            .crews
-            .iter()
-            .zip(&landed_per_crew)
-            .map(|(crew, landed)| {
-                landed * combat::strike_damage(crew.hunter.attack, quarry.profile.defense)
-            })
-            .sum();
-        let blow = wounds.strike_blow(damage * tuning.lethality, &quarry.profile, stayed);
+        let landed_per_crew: Vec<f32> = blows_per_crew.iter().map(|blows| blows.landed).collect();
+        let damage: f32 = blows_per_crew.iter().map(|blows| blows.damage).sum();
+        let laws = party_swing_laws(party, hunters, &quarry.profile, stayed, &tuning);
+        let blow = strike_the_quarry(
+            &mut wounds,
+            damage * tuning.lethality,
+            &laws,
+            &quarry.profile,
+            stayed,
+            &tuning,
+        );
         return HuntFight {
             brought_down: blow.units_down,
             expected_brought_down: blow.expected_units_down,
@@ -10117,30 +10135,32 @@ pub fn resolve_hunt_fight(
             Force {
                 id: HUNTING_PARTY_FORCE,
                 posture: Posture::Aggressor,
-                // **ONE CONTINGENT PER CREW**, because the resolver gates every attacker/target pair
-                // on that attacker's own `attack` ([`combat::resolve_fight`]): a bare-handed run
-                // inside a speared party lands *exactly zero* on a defence it cannot clear, where
-                // one averaged profile would have let it borrow the spears' attack. Nothing about
-                // the resolver changes — the party is simply described honestly.
+                // **ONE CONTINGENT PER CREW**, because the resolver rolls every attacker/target pair
+                // on that attacker's own `attack` and crowd shape ([`combat::resolve_fight`]): a
+                // bare-handed run inside a speared party lands on its own odds, where one averaged
+                // profile would have let it borrow the spears' attack. Nothing about the resolver
+                // changes — the party is simply described honestly.
                 contingents: party
                     .crews
                     .iter()
                     .enumerate()
-                    .map(|(index, crew)| Contingent {
-                        kind: hunter_contingent_id(index),
-                        count: hunters * crew.share,
-                        profile: crew.hunter,
+                    .map(|(index, crew)| {
+                        Contingent::new(
+                            hunter_contingent_id(index),
+                            hunters * crew.share,
+                            crew.hunter,
+                        )
                     })
                     .collect(),
             },
             Force {
                 id: QUARRY_FORCE,
                 posture: Posture::Defender,
-                contingents: vec![Contingent {
-                    kind: ContingentId::from(QUARRY_CONTINGENT),
-                    count: stayed,
-                    profile: quarry.fighting_profile(),
-                }],
+                contingents: vec![Contingent::new(
+                    ContingentId::from(QUARRY_CONTINGENT),
+                    stayed,
+                    quarry.fighting_profile(),
+                )],
             },
         ],
         // The engagement's hex is the herd's, and the placeholder resolver ignores it; a hunt has no
@@ -10170,7 +10190,15 @@ pub fn resolve_hunt_fight(
             landed_per_crew.push(result.strikes_landed);
         }
     }
-    let blow = wounds.strike_blow(quarry_damage, &quarry.profile, stayed);
+    let laws = party_swing_laws(party, hunters, &quarry.fighting_profile(), stayed, &tuning);
+    let blow = strike_the_quarry(
+        &mut wounds,
+        quarry_damage,
+        &laws,
+        &quarry.profile,
+        stayed,
+        &tuning,
+    );
     HuntFight {
         // **Whole animals** — the same rule `quantise_animal_take` exists for. A fractional kill left
         // un-floored would let `killed_biomass` and the reported `killed` count disagree, so the
@@ -10188,6 +10216,59 @@ pub fn resolve_hunt_fight(
             absorbed_share(blow.absorbed, quarry_damage),
         ),
     }
+}
+
+/// **The swing distribution of every crew of `party` at `stayed` bodies of `target`** — what
+/// [`combat::resolve_fight`] rolls for the party's contingents, read as laws so a forecast can take
+/// the clamp's expectation ([`combat::expected_absorbed_damage`]).
+pub(crate) fn party_swing_laws(
+    party: &HuntingParty,
+    hunters: f32,
+    target: &CombatStats,
+    stayed: f32,
+    tuning: &CombatTuning,
+) -> Vec<combat::SwingLaw> {
+    party
+        .crews
+        .iter()
+        .map(|crew| {
+            combat::swing_law(
+                hunters * crew.share,
+                &crew.hunter,
+                combat::NEUTRAL_LANDING,
+                target,
+                stayed,
+                tuning,
+            )
+        })
+        .collect()
+}
+
+/// **Bank one turn's blow on the quarry's ledger — the live blow, or a forecast's TRUE
+/// EXPECTATION of it.** The ledger clamps a blow at the bodies standing
+/// ([`DamageLedger::strike_blow`]), and a clamp is concave: a forecast at the point estimate
+/// ([`combat::StrikeDraw::is_expectation`]) therefore banks `E[min(D, cap)]` over the roll's
+/// distribution ([`combat::expected_absorbed_damage`]) rather than `min(E[D], cap)`, which would
+/// quote the take of a fight whose lucky blows and spread spill past what stands as if they never
+/// did. A live blow, and every other quantile (where the clamp commutes with the quantile), is
+/// banked as drawn. `dealt` is the un-clamped damage the wear charge is scaled against.
+fn strike_the_quarry(
+    wounds: &mut DamageLedger,
+    dealt: f32,
+    laws: &[combat::SwingLaw],
+    quarry: &CombatStats,
+    stayed: f32,
+    tuning: &CombatTuning,
+) -> combat::StruckBlow {
+    if !tuning.draw.is_expectation() {
+        return wounds.strike_blow(dealt, quarry, stayed);
+    }
+    let cap = combat::damage_absorbed(f32::INFINITY, quarry, stayed);
+    let lethality = tuning.lethality.max(f32::EPSILON);
+    let expected = combat::expected_absorbed_damage(laws, cap / lethality) * tuning.lethality;
+    // Already under the cap, so the ledger's own clamp is the identity; `absorbed` over `dealt` is
+    // then the share of the swing that did work, which the wear charge scales by.
+    wounds.strike_blow(expected, quarry, stayed)
 }
 
 /// **How much of a party's blow the bodies could take, as a fraction** — the scale a strike charge
@@ -10240,7 +10321,7 @@ fn strike_charges(
 /// like every other blow.
 ///
 /// **It is not gated**: a ravine does not have to beat your `defense` to hurt you, so
-/// [`crate::combat::strike_damage`] is deliberately absent here.
+/// the roll ([`crate::combat::landing_chance`]) is deliberately absent here.
 ///
 /// # Always WOUNDED, never killed — and that is the gate doing its job, not an exemption
 ///
@@ -10310,9 +10391,9 @@ const QUARRY_CONTINGENT: &str = "quarry";
 /// makes **no draw at all**, so the payload's `seed` is inert by construction rather than by luck.
 /// It survives because `FightPayload` requires the field.
 ///
-/// It used to be the constant a forecast *did* draw with, on the reasoning that the shipped
-/// `hit_chance` of `1.0` made it unobservable. True, and the wrong shape: it would have started
-/// reporting an arbitrary sample as the answer the moment a sub-1 chance was authored. See
+/// It used to be the constant a forecast *did* draw with, on the reasoning that the fight's
+/// draw was unobservable at an all-landing roll. True, and the wrong shape: it would report an
+/// arbitrary sample as the answer. See
 /// [`HuntDraw`].
 pub const FORECAST_FIGHT_SEED: u64 = 0;
 
@@ -10903,16 +10984,30 @@ pub fn hunt_engage_workers(ceiling: f32, body: f32, engage_rate: f32, stay: f32)
 pub enum FightRate {
     /// The quarry stages no fight (a pen slaughters), so the fight asks for no hands.
     NoFight,
-    /// Bodies one hunter brings down a turn: `(attack - defense) x lethality x hit_chance /
-    /// durability`, the damage that banks between turns on the wound ledger.
+    /// Bodies one hunter brings down a turn: the expected damage of one swing (it lands, and may be
+    /// lucky) `x lethality / durability`, the damage that banks between turns on the wound ledger.
+    /// Close combat's crowd cap is not in a per-hunter rate: it binds a crowd, and a crew term that
+    /// grew a ceiling would stop being the linear rate its inversion needs.
     BodiesPerHunter(f32),
     /// The party's best hunter cannot wound the quarry: no headcount of it takes anything.
     CannotWound,
 }
 
+/// No engagement stage to crowd the fight — every swing fits ([`FightRate::of`]).
+pub const UNCROWDED_BODIES: f32 = f32::INFINITY;
+
 impl FightRate {
     /// The fight `party` stages against `quarry` (`None` = [`herd_fight_stage`]'s pen answer).
-    pub fn of(party: &HuntingParty, quarry: Option<&QuarryFight>) -> FightRate {
+    ///
+    /// `bodies_per_hunter` is the bodies one hunter puts on the ground to fight (`engage_rate ×
+    /// stay`): close combat's crowd cap is a share of each hunter's swings
+    /// ([`combat::close_combat_share`]) that holds at every crew size, so the rate stays linear and
+    /// is still the rate the fight pays. [`UNCROWDED_BODIES`] where the caller has no engagement.
+    pub fn of(
+        party: &HuntingParty,
+        quarry: Option<&QuarryFight>,
+        bodies_per_hunter: f32,
+    ) -> FightRate {
         let Some(quarry) = quarry else {
             return FightRate::NoFight;
         };
@@ -10922,12 +11017,25 @@ impl FightRate {
         let tuning = &party.tuning;
         // The fight is only on the animals still fought: a part-fenced herd presents `1 - fenced` of
         // what stays to the weapons, so a hunter's bodies per head reached are that much higher.
-        let bodies_per_hunter =
-            crate::combat::strike_damage(crew.hunter.attack, quarry.profile.defense)
-                * tuning.lethality
-                * tuning.hit_chance
-                / quarry.profile.durability
-                / (WHOLE_HERD_FENCED - quarry.fenced).max(f32::EPSILON);
+        if !crew_worth_planning(&crew.hunter, crew.dispersion, quarry, tuning) {
+            return FightRate::CannotWound;
+        }
+        let unfenced = (WHOLE_HERD_FENCED - quarry.fenced).max(f32::EPSILON);
+        let crowd = crate::combat::close_combat_share(
+            &crew.hunter,
+            &quarry.profile,
+            bodies_per_hunter * unfenced,
+            tuning,
+        );
+        let bodies_per_hunter = crate::combat::expected_damage_per_blow(
+            &crew.hunter,
+            crate::combat::NEUTRAL_LANDING,
+            &quarry.profile,
+            tuning,
+        ) * crowd
+            * tuning.lethality
+            / quarry.profile.durability
+            / unfenced;
         if bodies_per_hunter.is_finite() && bodies_per_hunter > NO_HANDS {
             FightRate::BodiesPerHunter(bodies_per_hunter)
         } else {
@@ -10996,7 +11104,7 @@ pub fn hunt_crew_room(herd: &Herd, fauna: &FaunaConfig, floor: f32) -> f32 {
 /// ⛔ **THE TAKE HANDS THAT WOULD TAKE SOMETHING WITH THE KIT ON THIS HERD** — the crew that brings
 /// the row's room down and carries it home at one fully equipped hunter's rates
 /// (`docs/plan_site_crews.md` §2.3): [`hunt_take_workers`]' carry and reach, and the **fight** — a
-/// hunter's spear brings down `(attack − defense) × lethality × hit_chance ÷ durability` bodies a
+/// hunter's spear brings down `landing_chance × blow_damage × lethality ÷ durability` bodies a
 /// turn, and a crew that cannot fell the peak drop does not reach the room however much it can
 /// carry. A party that cannot wound the quarry at all takes nothing, so claims nothing.
 pub fn hunt_useful_take_hands(
@@ -11007,7 +11115,12 @@ pub fn hunt_useful_take_hands(
     equipped_party: &HuntingParty,
 ) -> f32 {
     let room = hunt_crew_room(herd, fauna, floor);
-    let fight = FightRate::of(equipped_party, herd_fight_stage(herd, fauna).as_ref());
+    let fight = FightRate::of(
+        equipped_party,
+        herd_fight_stage(herd, fauna).as_ref(),
+        herd_engage_rate(herd, fauna, equipped_party.drives_known)
+            * equipped_party.stay_fraction(herd_wariness(herd, fauna)),
+    );
     let carry_and_reach = hunt_take_workers(
         room,
         herd.body_mass,
@@ -11132,7 +11245,11 @@ fn hunt_crew_terms(
     let fight = hunt_fight_workers(
         target,
         body,
-        FightRate::of(party, herd_fight_stage(herd, fauna).as_ref()),
+        FightRate::of(
+            party,
+            herd_fight_stage(herd, fauna).as_ref(),
+            herd_engage_rate(herd, fauna, drives_known) * stay,
+        ),
     );
     (haul.max(reach), fight)
 }
@@ -12047,7 +12164,7 @@ pub fn hunt_crew_take_curve(inputs: &HuntCrewCurveInputs<'_>) -> Vec<HuntCrewTak
             // like everything else on this curve, save its own [`ONE_WHOLE_ANIMAL`] minimum.
             //
             // ⛔ **THE SHIPPED ROSTER DOES NOT REACH IT**, and that is a measurement rather than an
-            // assumption: this arm binds only where `body_mass × (attack − defense) ÷ durability`
+            // assumption: this arm binds only where `body_mass × expected_damage_per_blow ÷ durability`
             // exceeds the crew's `hunt_carry` tier, and the largest per-worker kill on any of the
             // seven `husbandry_ceiling: "pen"` species is the aurochs' `120 × 14 ÷ 150 = 11.2`
             // biomass a turn — under the **bare** tier's `12`, let alone the equipped `40`. It is
@@ -12125,13 +12242,17 @@ pub fn hunt_crew_take_curve(inputs: &HuntCrewCurveInputs<'_>) -> Vec<HuntCrewTak
                 // `retreat_outcomes` always lists at least one outcome.
                 .unwrap_or(NO_STAYERS)
             };
+            let likely = retreat_mean(&outcomes, |stayed| take_at(&expected, stayed));
             HuntCrewTake {
                 workers: crew,
-                // No clamp. `low <= likely <= high` is asserted across the roster by
-                // `forecast_query`'s `the_curve_band_brackets_its_mean_across_the_roster`.
-                low: edge(-sigmas),
-                likely: retreat_mean(&outcomes, |stayed| take_at(&expected, stayed)),
-                high: edge(sigmas),
+                // **The band always holds its mean.** The edges are quantiles of the landed count
+                // and the lucky blow is carried at its expectation, so where both edges sit at the
+                // standing-body clamp the true expectation `E[min(D, cap)]` can fall under them;
+                // `low <= likely <= high` is asserted across the roster by `forecast_query`'s
+                // `the_curve_band_brackets_its_mean_across_the_roster`.
+                low: edge(-sigmas).min(likely),
+                likely,
+                high: edge(sigmas).max(likely),
             }
         })
         .collect()
@@ -12154,21 +12275,58 @@ pub fn hunt_crew_take_curve(inputs: &HuntCrewCurveInputs<'_>) -> Vec<HuntCrewTak
 // applies neither of them twice. The **carry** bound is what genuinely differs, and it survives as a
 // `.min()` above.
 
-/// **CAN THIS HUNTER HURT THIS QUARRY AT ALL** — the fight's own gate, named so the two readings of
-/// it cannot drift.
+/// **IS THIS CREW WORTH PLANNING AROUND AT THIS QUARRY** - the *viability* reading the crew and kit
+/// readouts ask, named so they cannot drift.
 ///
-/// It is [`combat::strike_damage`] `> 0`, the single primitive every damage on this web is struck
-/// from, and it has exactly two readers: [`resolve_hunt_fight`]'s one-sided arm, where a crew the
-/// quarry's defence swallows lands nothing, and [`hunt_armed_crew`], which counts the hands on the
-/// other side of it. A second spelling of `attack > defense` beside those is how the take and the
-/// readout describing it come to disagree.
+/// The fight has no gate: a bare hand lands on a mammoth with chance `1/13` and the resolver just
+/// rolls it. But a staffing readout inverts a *rate*, and the rate of a hopeless pairing is a
+/// vanishing positive number whose inversion is thousands of hunters, so the readouts need a rule
+/// for where a pairing stops being worth planning around. It is this: the crew's **expected take per
+/// hunter per turn, in food** ([`expected_food_per_hunter`] - the expectation the forecast reads) is
+/// at least [`CombatTuning::min_viable_take`]. It has exactly those readers and no part in
+/// resolving a blow; the player can still send a crew below it, the auto-hunt will not.
 ///
-/// **Not `attack ≥ defense`** — that is [`attack_clears_defense`], the *predator's prey* rule, and
-/// the two are deliberately different at equality: a wolf counts a herd it exactly matches as prey,
-/// while a hunter who exactly matches a quarry's defence does it no damage and takes nothing.
-fn crew_can_wound(hunter: &CombatStats, quarry: &CombatStats) -> bool {
-    combat::strike_damage(hunter.attack, quarry.defense) > 0.0
+/// **Not `attack >= defense`** - that is [`attack_clears_defense`], the *predator's prey* rule.
+pub(crate) fn crew_worth_planning(
+    hunter: &CombatStats,
+    dispersion: f32,
+    quarry: &QuarryFight,
+    tuning: &CombatTuning,
+) -> bool {
+    expected_food_per_hunter(hunter, dispersion, quarry, tuning) >= tuning.min_viable_take
 }
+
+/// **The food one hunter's expected take is worth in a turn** - the fight's expected bodies per
+/// hunter ([`combat::expected_damage_per_blow`] over `durability`, `lethality` applied) of those
+/// that stay ([`stay_fraction`]), at the quarry's food per body. **Reach is not in it**: the
+/// engagement binds only where the fight is the faster stage, and there the take is a body or more
+/// a turn, far above any floor, so omitting it moves no verdict.
+pub(crate) fn expected_food_per_hunter(
+    hunter: &CombatStats,
+    dispersion: f32,
+    quarry: &QuarryFight,
+    tuning: &CombatTuning,
+) -> f32 {
+    let bodies =
+        combat::expected_damage_per_blow(hunter, combat::NEUTRAL_LANDING, &quarry.profile, tuning)
+            * combat::close_combat_share(hunter, &quarry.profile, WHOLE_BODY_PER_HUNTER, tuning)
+            * tuning.lethality
+            / quarry.profile.durability.max(f32::EPSILON);
+    let worth = if quarry.food_per_body > 0.0 {
+        quarry.food_per_body
+    } else {
+        UNPRICED_BODY_WORTH
+    };
+    bodies * stay_fraction(quarry.profile.wariness, dispersion) * worth
+}
+
+/// What a body is worth to the viability reading when the roster does not price it (an off-roster
+/// fixture species has no `body_mass`, so no food per body): one unit a body, so the reading asks
+/// whether a hunter can bring down bodies at all rather than judging a price nobody authored.
+const UNPRICED_BODY_WORTH: f32 = 1.0;
+
+/// One body a hunter - the crowd [`expected_food_per_hunter`] reads a lone hunter at.
+const WHOLE_BODY_PER_HUNTER: f32 = 1.0;
 
 /// **HOW MANY OF THE LARGEST ASKED CREW CARRY SOMETHING THAT CAN HURT THIS QUARRY** — the count
 /// behind *"max N workers useful here — the rest have no spears"*, in whole hands.
@@ -12238,7 +12396,9 @@ pub fn hunt_armed_crew(inputs: &HuntCrewCurveInputs<'_>) -> u32 {
         .crews()
         .iter()
         .zip(&party.crews)
-        .filter(|(_, crew)| crew_can_wound(&crew.hunter, &fight.profile))
+        .filter(|(_, crew)| {
+            crew_worth_planning(&crew.hunter, crew.dispersion, &fight, &party.tuning)
+        })
         .map(|(crew, _)| crew.workers)
         .sum();
     armed.floor() as u32
@@ -12252,8 +12412,9 @@ pub fn hunt_armed_crew(inputs: &HuntCrewCurveInputs<'_>) -> u32 {
 const ONE_WHOLE_ANIMAL: f32 = 1.0;
 
 /// **NO CREW IS USEFUL HERE** — what [`hunt_useful_crew`] answers when no crew in the curve brings
-/// anything down at all: a bare-handed party against a `defense` it cannot clear lands exactly zero
-/// however many people it sends, and *"one worker is useful"* would be a false floor.
+/// anything down at all: a crew none of whom is worth planning around (its expected take per hunter
+/// is under `min_viable_take`, [`crew_worth_planning`]) however many people it sends, and *"one
+/// worker is useful"* would be a false floor.
 ///
 /// It is also what an **empty** curve reads, which is the same statement about a crew pool of
 /// nobody. The wire's [`sim_schema::state::LaborAssignmentState::hunt_useful_workers`] carries it as
@@ -13329,6 +13490,41 @@ fn is_land_tile(position: UVec2, registry: &TileRegistry, tiles: &Query<&Tile>) 
 
 #[cfg(test)]
 mod tests {
+    /// **The crowd scales with the target's size** - `close_combat_max x (mass / person)^(1/3)`,
+    /// never under one attacker: a wolf about three, a boar four, an aurochs nine, a mammoth
+    /// seventeen, a fowl one.
+    #[test]
+    fn the_crowd_cap_grows_with_the_cube_root_of_the_targets_mass() {
+        let fauna = FaunaConfig::builtin();
+        let tuning = CombatTuning::default();
+        let cap_for = |display: &str| {
+            let quarry = fauna.quarry_fight_for(display);
+            (tuning.close_combat_max * combat::size_factor(&quarry.profile, &tuning))
+                .max(combat::ONE_ATTACKER)
+        };
+        for (display, expected) in [
+            ("Grey Wolf Pack", 3.0),
+            ("Wild Boar", 4.0),
+            ("Wild Aurochs", 9.0),
+            ("Thunder Mammoths", 17.0),
+            ("Wild Fowl", 1.0),
+        ] {
+            let cap = cap_for(display);
+            assert!(
+                (cap - expected).abs() < 0.5,
+                "{display}: cap {cap}, expected about {expected}"
+            );
+        }
+        assert_eq!(
+            combat::size_factor(
+                &crate::creatures_config::CreaturesConfig::builtin().person(),
+                &tuning
+            ),
+            combat::NEUTRAL_SIZE,
+            "a person is the reference size"
+        );
+    }
+
     /// The crew terms' target in animals a turn (the rate the crew is sized on).
     fn peak_animal_drop(ceiling: f32, body: f32) -> f32 {
         animals_a_turn(ceiling, body)
@@ -13383,35 +13579,35 @@ mod tests {
         assert!((mean - (1.0 - MAMMOTH_WARINESS)).abs() < CDF_TOLERANCE);
     }
 
-    /// **A HUNT'S KILL ARM DEALS ONE DAMAGE, WHATEVER STANDS TO TAKE IT** — the property
-    /// [`expected_kill_over_retreat`] resolves the fight once per call on.
+    /// **A HUNT'S KILL ARM DEALS ONE DAMAGE DISTRIBUTION, WHATEVER STANDS TO TAKE IT** - the
+    /// property [`expected_kill_over_retreat`] resolves the fight once per call on.
     ///
-    /// Swept over `stayed ∈ (0, n]` at a fixed party, the kill arm's un-floored reading must be
-    /// `min(D / durability, stayed)` for **one constant** `D`: the damage is independent of the
-    /// standing count, which enters only through the per-turn clamp. `D` is read at a standing count
-    /// far above anything the party can finish, where the clamp cannot bind. Three arms: a quarry that
-    /// fights back (the full `combat::resolve_fight` payload), one that does not (the one-sided arm),
-    /// and a slaughter (a pen — everything standing goes down, so `D` is unbounded).
+    /// The roll makes the damage a random sum, so the expected kill at `s` standing is
+    /// `E[min(D / durability, s)]`, which is **concave in `s`** and never above the clamp of the
+    /// mean. Swept over `stayed` at a fixed party the reading must therefore be: (1) never above
+    /// `min(D̄, s)`; (2) non-decreasing in `s`, rising by no more than the standing count does (the
+    /// clamp has slope at most one); (3) near the mean damage at the sweep's top; (4) for a
+    /// slaughter, exactly `min(D̄, s)` (a pen's bodies all go down, no roll). Three arms: a quarry
+    /// that fights back, one that does not, and a slaughter.
     ///
     /// ⛔ **This holds only while a hunt fields a SINGLE quarry group.** `combat::resolve_fight`
     /// splits the attackers across a side's contingents by head count; with one quarry contingent the
-    /// whole party's damage lands on it at any count. A hunt that fielded several quarry groups would
-    /// spread the damage by count and break this — and with it the one-fight shortcut.
+    /// whole party's damage lands on it at any count.
     #[test]
     fn a_hunts_fight_reads_one_damage_at_every_standing_count() {
-        /// The hunters swinging — enough to finish more than one body a turn on every quarry below
-        /// and fewer than the sweep's top, so the sweep crosses from clamp-bound to damage-bound
-        /// inside its range.
+        /// The hunters swinging.
         const HUNTERS: f32 = 3.0;
-        /// The sweep's top, in animals standing — at least this, and past twice what the damage can
-        /// finish, so both sides of the clamp are crossed — and how many points it is walked in.
+        /// The sweep's top, in animals standing, how far past the mean damage it reaches, and how many
+        /// points it is walked in.
         const MOST_STANDING: f32 = 8.0;
         const OVERSHOOT: f32 = 2.0;
         const SWEEP_POINTS: u16 = 64;
-        /// A standing count no party here can finish, so the clamp cannot bind and the reading is
-        /// the raw damage over durability.
+        /// A standing count no party here can finish, so the clamp cannot bind.
         const UNCLAMPED: f32 = 10_000.0;
         const EPSILON: f32 = 1e-4;
+        /// How near the mean the reading must be where the sweep's top is twice the mean damage:
+        /// a concave clamp loses only the mass of the damage's upper tail.
+        const NEAR_THE_MEAN: f32 = 0.25;
 
         let fauna = FaunaConfig::builtin();
         let party = HuntingParty::builtin_equipped();
@@ -13439,30 +13635,37 @@ mod tests {
             ("flees", Some(&flees)),
             ("slaughter", None),
         ] {
-            let damage_in_bodies = reading(quarry, UNCLAMPED);
-            assert!(
-                damage_in_bodies > 0.0,
-                "{arm}: the party must hurt the quarry"
-            );
-            let top = MOST_STANDING.max(OVERSHOOT * damage_in_bodies.min(UNCLAMPED / OVERSHOOT));
+            let mean_damage = reading(quarry, UNCLAMPED);
+            assert!(mean_damage > 0.0, "{arm}: the party must hurt the quarry");
+            let top = MOST_STANDING.max(OVERSHOOT * mean_damage.min(UNCLAMPED / OVERSHOOT));
+            let step = top / f32::from(SWEEP_POINTS);
+            let mut previous = 0.0;
             for point in 1..=SWEEP_POINTS {
-                let stayed = top * f32::from(point) / f32::from(SWEEP_POINTS);
-                let expected = damage_in_bodies.min(stayed);
+                let stayed = step * f32::from(point);
                 let got = reading(quarry, stayed);
+                let ceiling = mean_damage.min(stayed);
                 assert!(
-                    (got - expected).abs() <= EPSILON * expected.max(1.0),
-                    "{arm}: at {stayed} standing the kill read {got}, where one constant damage \
-                     ({damage_in_bodies} bodies) clamped to what stands says {expected}"
+                    got <= ceiling + EPSILON * ceiling.max(1.0),
+                    "{arm}: at {stayed} standing the kill read {got}, above the clamped mean {ceiling}"
                 );
-            }
-            if quarry.is_some() {
                 assert!(
-                    damage_in_bodies < top,
-                    "{arm}: the sweep must reach the counts the damage cannot finish \
-                     ({damage_in_bodies} bodies against {top} standing), or the clamp never binds \
-                     and half the property is untested"
+                    got + EPSILON >= previous && got - previous <= step + EPSILON,
+                    "{arm}: the reading must be non-decreasing and rise no faster than the standing \
+                     count ({previous} -> {got} over {step})"
                 );
+                if quarry.is_none() {
+                    assert!(
+                        (got - ceiling).abs() <= EPSILON * ceiling.max(1.0),
+                        "{arm}: a slaughter takes everything that stands, up to the mean damage"
+                    );
+                }
+                previous = got;
             }
+            let target = mean_damage.min(top);
+            assert!(
+                (previous - target).abs() <= target * NEAR_THE_MEAN,
+                "{arm}: at the sweep's top ({top}) the reading {previous} is near the mean {target}"
+            );
         }
     }
     use crate::scalar::{scalar_from_f32, scalar_one, scalar_zero};
@@ -14098,7 +14301,7 @@ mod tests {
     ///
     /// Every draw site reseeds a *fresh* `SmallRng` from a `u64`; nothing passes one advancing stream
     /// along. So a fight handed the retreat's own seed replays the **same uniforms in the same
-    /// order**, and `gen_bool(wariness)` / `gen_bool(hit_chance)` become two thresholds on one
+    /// order**, and `gen_bool(wariness)` / the blow's `gen_bool(landing chance)` become two thresholds on one
     /// uniform — nested events, not independent ones. "They use different code paths" is exactly the
     /// reasoning that would miss it, so this test computes the Pearson correlation of the two stages'
     /// counts across many events and requires it to be near zero.
@@ -14127,6 +14330,7 @@ mod tests {
         const ENGAGED: f32 = 24.0;
         /// Mid-range on both dials: a Bernoulli's variance peaks at `0.5`, so any coupling shows.
         const WARINESS: f32 = 0.5;
+        /// The chance one swing lands — mid-range for the same reason.
         const HIT_CHANCE: f32 = 0.5;
         /// What "decorrelated" is allowed to mean for a sample of [`EVENTS`] draws.
         const INDEPENDENT_CORRELATION: f64 = 0.1;
@@ -14134,7 +14338,6 @@ mod tests {
         const COUPLED_CORRELATION: f64 = 0.5;
 
         let tuning = combat::CombatTuning {
-            hit_chance: HIT_CHANCE,
             draw: combat::StrikeDraw::Seeded,
             ..Default::default()
         };
@@ -14146,7 +14349,10 @@ mod tests {
                     // its tick, so varying *both* together would cancel and hold the seed constant.
                     let draw = HuntDraw::Seeded(retreat_seed(MAP_SEED, event, "game_deer_1", 12));
                     let stayed = animals_that_stay(ENGAGED, WARINESS, draw);
-                    let landed = combat::landed_strikes_seeded(ENGAGED, &tuning, fight_seed(draw));
+                    let mut rng = <rand::rngs::SmallRng as rand::SeedableRng>::seed_from_u64(
+                        fight_seed(draw),
+                    );
+                    let landed = combat::landed_strikes(ENGAGED, HIT_CHANCE, &tuning, &mut rng);
                     (f64::from(stayed), f64::from(landed))
                 })
                 .collect();

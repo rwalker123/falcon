@@ -499,6 +499,12 @@ Settled with Ray after slice 1 shipped. **One rule for every fight**: these chan
 - **Each weapon says how many attack at full strength, and how fast extras fall off**: bare hands 4;
   knives 3, the 4th loses a little; spears 2, the 3rd and 4th lose a moderate amount; clubs 2, the 3rd
   and 4th lose a lot (the wide swing). A species carries the same pair on its combat block.
+- **The cap and the full-strength numbers are for a person-sized target and scale with the target's
+  size**: both are multiplied by `(target body_mass ÷ person body_mass)^(1/3)` (the person's mass is
+  authored in `creatures.json`), and the cap never falls under one attacker. A wolf takes about 3, a
+  boar 4, an aurochs 9, a mammoth 17. A battle against people has the factor 1, so the 4 / 2 / 3 above
+  hold. One function, `combat::size_factor`, computes it for the fight, the per-hunter rate and every
+  forecast.
 - **No second rank.** Every attacker needs a clear line to the target; a spear is not wielded over
   the heads of the people in front.
 - **Attackers past the cap wait.** Waiting is the **rotation**: each round the most tired fighters at

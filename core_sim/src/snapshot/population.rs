@@ -134,7 +134,7 @@ pub(crate) fn labor_assignment_to_state(
         kit_id: resolved_kit.id().to_string(),
         // **HOW MANY HANDS THIS QUARRY CAN USE, FIGHT INCLUDED** — `0` on every non-hunt row, which
         // has no quarry to fight. Answered by the sim precisely because the client cannot: the
-        // fight arm needs `combat_config.hit_chance`, which never crosses the wire.
+        // fight arm needs the combat tuning and the quarry's profile, which never cross the wire.
         hunt_useful_workers,
         // **THE PLAYER'S OWN RANK ON THIS ROW**, captured live off the allocation exactly as the
         // other intent fields are — the mark is set at command time and the server re-captures after

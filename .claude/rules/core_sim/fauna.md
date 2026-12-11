@@ -873,11 +873,10 @@ deleted along with the Fog-of-Knowledge `fogRaster` overlay it existed to feed (
 > must not stand in for it. Pinned by
 > `forecast_query::tests::a_wild_herds_once_tamed_figure_is_the_tamed_herds_own_row`.
 >
-> **The gate both readings run on is one function**, `fauna::crew_can_wound` — a positive
-> `combat::strike_damage`, which `resolve_hunt_fight`'s one-sided arm reads too, so the count of armed
-> hands and the fight that pays them cannot disagree about who lands anything. It is deliberately not
-> `attack_clears_defense`, the predator's `attack >= defense` prey rule: the two differ at equality,
-> where a hunter does no damage.
+> **The viability reading both run on is one function**, `fauna::crew_worth_planning` — the crew's expected
+> take per hunter per turn in food is at least `combat_config.min_viable_take` (the roll itself has no
+> gate: any pairing lands with chance `attack / (attack + defense)`, so the fight never reads it). It is
+> deliberately not `attack_clears_defense`, the predator's `attack >= defense` prey rule.
 >
 > **Quantisation never divides by a food number it has not established is positive.** The old
 > "flooring in provisions and in biomass agree, a positive linear factor cancels" note is **false** for
@@ -1057,8 +1056,8 @@ deleted along with the Fog-of-Knowledge `fogRaster` overlay it existed to feed (
 >     is what makes that visible rather than mysterious.
 >
 >     **The fight is also the one bound with MEMORY.** Damage carries between turns on `Herd::wounds`
->     (`combat::DamageLedger`), so a party below `ceil(durability / (attack − defense))` brings down
->     nothing for several turns and then a whole animal — the gate is *steep*, not absolute. Every
+>     (`combat::DamageLedger`), so a party whose blows are light against the body brings down
+>     nothing for several turns and then a whole animal. Every
 >     take and forecast path must resolve its quarry through **`fauna::herd_quarry_fight`** and store
 >     `HuntFight::wounds` back, and every forward projection resolves the fight **inside** its loop.
 >     `combat.md` → "Damage carries between turns" owns the mechanism and the rollback contract.
@@ -1144,7 +1143,7 @@ deleted along with the Fog-of-Knowledge `fogRaster` overlay it existed to feed (
 >   target is meat per turn and the crew is the smallest whose haul, reach and **fight** all cover it:
 >   `max(haul, ceil(animals a turn / (engage_rate x stay)), ceil(animals a turn / bodies per
 >   hunter))`, `animals a turn = target / body` (`FightRate` is the fight's per-hunter bodies, from
->   `(attack - defense) x lethality x hit_chance / durability`). The staffing passes ask it for the
+>   `expected_damage_per_blow x lethality / durability`, close combat applied). The staffing passes ask it for the
 >   hold, reach and useful targets (`staffing::hunt_input`), the labor arm and the assign-time seed
 >   ask it for `workers_needed` through `hunt_crew_needed`, and the kit claim's twin
 >   `hunt_useful_take_hands` reads the same terms - so the hold, reach and useful crews and

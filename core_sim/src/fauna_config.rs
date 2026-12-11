@@ -203,7 +203,7 @@ pub struct SpeciesDef {
     /// surround one mammoth (`0.05`); one hunter can work a line of snares (`10`).
     ///
     /// **It says nothing about how fast they die.** That is the fight's business — durability against
-    /// `hunters × max(0, attack − defense)`. Folding lethality in here would be a kill model living
+    /// the blows the hunters land ([`crate::combat::landing_chance`] × `blow_damage`). Folding lethality in here would be a kill model living
     /// outside the resolver, which is the duplication that arc exists to delete, and it is what let a
     /// hand-authored "turns per kill" table look plausible during design.
     ///
@@ -488,6 +488,12 @@ pub struct SpeciesDef {
     /// the enum itself: an unknown name does not parse.
     #[serde(default)]
     pub battle_success: BattleSuccess,
+    /// **The loss share of its starting headcount at which this species' pack breaks** in a battle
+    /// at a camp. Absent = the global attack break point (`battle.break_point_attack`), so only a
+    /// species that holds differently carries one: a wolf pack that sniffs and leaves opens at
+    /// `0.1` and gives up the moment it is bloodied. Validated in `(0, 1]` when present.
+    #[serde(default)]
+    pub break_point: Option<f32>,
     /// **Does it fight back when attacked?** `0..1` — the probability it turns and fights a hunting
     /// party rather than *fleeing*. The other half of the behaviour split (with [`SpeciesDef::aggression`]):
     /// `aggression` is "does it start it", `ferocity` is "does it finish it". **Danger is DERIVED, never
@@ -1467,8 +1473,8 @@ pub struct HusbandryConfig {
     ///
     /// A managed animal does not defend itself like a wild one: it is handled daily, it does not
     /// bolt, and it is brought down by people it has no reason to fear. This scales **both** halves of
-    /// what the resolver's gate reads — `defense` (whether a strike lands at all,
-    /// `combat::strike_damage`) and `durability` (how many strikes a body absorbs) — so a haltered
+    /// what the roll reads — `defense` (how likely a blow is to land,
+    /// `combat::landing_chance`) and `durability` (how many blows a body absorbs) — so a haltered
     /// animal is both easier to hurt and quicker to finish, in one dial rather than two that could
     /// drift apart.
     ///
@@ -2143,7 +2149,12 @@ impl FaunaConfig {
     }
 
     pub fn from_json_str(json: &str) -> Result<Self, FaunaConfigError> {
-        let config: FaunaConfig = serde_json::from_str(json)?;
+        let mut config: FaunaConfig = serde_json::from_str(json)?;
+        // **A species' close-combat size IS its `body_mass`** - stamped once here so the combat
+        // body and the herd's animal quantum can never name two sizes for one animal.
+        for def in config.species.values_mut() {
+            def.combat.body_mass = def.body_mass;
+        }
         config.validate()?;
         Ok(config)
     }
@@ -2166,8 +2177,9 @@ impl FaunaConfig {
     /// — one more field, hoisted to a shared helper because eleven suites need it and a copy in each
     /// would drift.
     ///
-    /// **It is not a general "make the hunt deterministic" switch**: the fight's own draw is
-    /// `combat_config.hit_chance`, which ships at `1.0` and is already an identity.
+    /// **It is not a general "make the hunt deterministic" switch**: the fight's own draw is the
+    /// blow roll ([`crate::combat::blows_struck`]), which a harness holds at its expectation through
+    /// `HoldHuntsAtExpectation`, never through this config.
     pub fn without_retreat(&self) -> Self {
         let mut config = self.clone();
         for def in config.species.values_mut() {
@@ -2392,8 +2404,8 @@ impl FaunaConfig {
             require_at_least_one(species_field("pastoral_density"), def.pastoral_density)?;
             require_at_least_one(species_field("pen_density"), def.pen_density)?;
             // **The intrinsic combat body** (Predators Phase 0, `docs/plan_predators.md`). `attack` may
-            // be `0` (most prey just runs — a harmless hunt), and so may **`defense`**: it is the hard
-            // gate `max(0, attack − defense)` (`docs/plan_hunt_through_combat.md` §4.2), and `0` is the
+            // be `0` (most prey just runs — a harmless hunt), and so may **`defense`**: it is the
+            // `defense` of the roll `attack / (attack + defense)` (`docs/plan_battles.md`), and `0` is the
             // meaningful statement *"no protection at all"* that the five small-game rows carry — the
             // whole of why a bare-handed band can still take a rabbit. It appears in the kill/wound
             // split's denominator too, where `resolve_fight` already guards the `0/0` a harmless
@@ -2424,6 +2436,20 @@ impl FaunaConfig {
             // wariness-`0` early return is skipped, and `NaN.min(1.0)` is `1.0` in Rust, so every
             // engaged animal retreats and the species' take is **silently zero** on every hunt.
             require_in_unit_range(species_field("combat.wariness"), def.combat.wariness)?;
+            // The close-combat shape ([`crate::combat::blows_reaching`]): `full_strength` is a head
+            // count of attackers per target (so `> 0`), `crowd_falloff` a loss per attacker past it.
+            require_positive_finite(
+                species_field("combat.full_strength"),
+                def.combat.full_strength,
+            )?;
+            require_in_unit_range(
+                species_field("combat.crowd_falloff"),
+                def.combat.crowd_falloff,
+            )?;
+            if let Some(point) = def.break_point {
+                require_positive_finite(species_field("break_point"), point)?;
+                require_in_unit_range(species_field("break_point"), point)?;
+            }
             // **Carnivore coherence** (Predators Phase 1a, `docs/plan_predators.md`). A carnivore's
             // carrying capacity is `Σ prey_flow / prey_per_biomass`, so `prey_per_biomass` is a
             // denominator and must be `> 0` (a `0` yields infinite `K`). And a carnivore whose `attack`
@@ -2772,12 +2798,14 @@ impl FaunaConfig {
                 ferocity: 0.0,
                 wounds: crate::combat::DamageLedger::default(),
                 fenced: crate::fauna::NOTHING_FENCED,
+                food_per_body: 0.0,
             },
             |def| crate::fauna::QuarryFight {
                 profile: def.combat,
                 ferocity: def.ferocity,
                 wounds: crate::combat::DamageLedger::default(),
                 fenced: crate::fauna::NOTHING_FENCED,
+                food_per_body: def.body_mass.max(0.0) * self.hunt.provisions_per_biomass,
             },
         )
     }

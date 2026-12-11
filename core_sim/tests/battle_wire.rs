@@ -169,11 +169,16 @@ fn a_battle_at_the_viewers_camp_reaches_the_decoded_frame() {
         "blows were struck"
     );
 
-    // The break point is the engine's own figure: the pack stands wholly on the attack, so its point
-    // is the attack lever; the army's is a headcount-weighted blend of the two stances' levers.
+    // The break point is the engine's own figure: the pack's is its species' own `break_point`
+    // (the wolf sniffs and leaves), the army's a headcount-weighted blend of the two stances'
+    // levers.
     let battle_levers = core_sim::CombatConfig::builtin().battle.clone();
+    let wolf_break_point = core_sim::FaunaConfig::builtin()
+        .species_by_display("Grey Wolf Pack")
+        .and_then(|def| def.break_point)
+        .expect("the wolf authors its own break point");
     assert!(
-        (pack.break_point - battle_levers.break_point_attack).abs() < f32::EPSILON * 8.0,
+        (pack.break_point - wolf_break_point).abs() < f32::EPSILON * 8.0,
         "pack break point {}",
         pack.break_point
     );

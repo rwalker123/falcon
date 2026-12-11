@@ -671,7 +671,9 @@ fn run_herd_with_crew(
             &crate::fauna::HuntingParty::builtin_equipped(),
             &fauna,
             NO_CARRY_LIMIT,
-            PROBE_RETREAT_SEED,
+            // The probe reads the floor's effect, not the roll's luck: every turn resolves at the
+            // expectation, so a sub-threshold party banks damage and kills on a later turn.
+            crate::fauna::HuntDraw::EXPECTED,
         )
         .take;
         let provisions = hunt_yield
@@ -922,7 +924,7 @@ fn a_deeper_floor_never_takes_less_on_turn_one_on_either_web() {
             // `hunt_fight::a_sub_threshold_party_kills_after_enough_turns`, and it is why the zeros
             // below are read off `first_turn_take` rather than the 600-turn total beside it.
             if crew >= hunters_to_bring_one_down(key) {
-                assert_live_below_capacity(&animal, &format!("{key}, {crew} hunters"));
+                assert_live_at_depth(&animal, &format!("{key}, {crew} hunters"));
             } else {
                 assert!(
                     animal.iter().all(|take| *take == 0.0),
@@ -947,7 +949,7 @@ fn a_deeper_floor_never_takes_less_on_turn_one_on_either_web() {
 }
 
 /// **The smallest party that can bring one animal of this species down in a single turn** —
-/// `ceil(durability / max(0, attack − defense))` at the shipped kitted tier
+/// `ceil(durability / (landing_chance × blow_damage))` at the shipped kitted tier
 /// (`docs/plan_hunt_through_combat.md` §4.2), derived from config rather than tabulated so a retune
 /// of any of the three inputs moves it.
 ///
@@ -958,6 +960,9 @@ fn a_deeper_floor_never_takes_less_on_turn_one_on_either_web() {
 ///
 /// A party that cannot beat the quarry's `defense` at all can never bring one down, at any headcount
 /// — §0.2's founding case — so this answers [`u32::MAX`] there rather than a large finite crew.
+/// The probe hunter carries no scatter beyond the quarry's own wariness.
+const PROBE_DISPERSION: f32 = 1.0;
+
 fn hunters_to_bring_one_down(species_key: &str) -> u32 {
     let fauna = probe_fauna();
     let party = crate::fauna::HuntingParty::builtin_equipped();
@@ -965,11 +970,17 @@ fn hunters_to_bring_one_down(species_key: &str) -> u32 {
         .species
         .get(species_key)
         .expect("probe names a shipped species");
-    let per_hunter =
-        crate::combat::strike_damage(party.best_equipped_hunter().attack, quarry.combat.defense);
-    if per_hunter <= 0.0 {
+    let hunter = party.best_equipped_hunter();
+    let fight = fauna.quarry_fight_for(&quarry.display_name);
+    if !crate::fauna::crew_worth_planning(&hunter, PROBE_DISPERSION, &fight, &party.tuning) {
         return u32::MAX;
     }
+    let per_hunter = crate::combat::expected_damage_per_blow(
+        &hunter,
+        crate::combat::NEUTRAL_LANDING,
+        &quarry.combat,
+        &crate::combat::CombatTuning::default(),
+    );
     (quarry.combat.durability / per_hunter).ceil() as u32
 }
 
@@ -994,6 +1005,30 @@ fn assert_live_below_capacity(takes: &[f32], label: &str) {
             );
         }
     }
+}
+
+/// **The animal web's liveness bound: the whole-body quantum and the crowd cap decide how shallow a
+/// floor still pays on turn one.** A close-combat crowd is capped at `close_combat_max × size_factor`
+/// attackers per body, so against a heavy body no headcount finishes one in a turn: a mammoth's room
+/// above a shallow floor is a few bodies, each taking less than a body of expected damage, and
+/// the turn honestly pays no whole body there (the damage banks and lands on a later turn). So the
+/// claim is the part that holds at every size: leaving the stock standing takes exactly nothing, the
+/// deepest floor (nothing left standing) takes something, and the takes never fall as the floor
+/// deepens (asserted by the caller).
+fn assert_live_at_depth(takes: &[f32], label: &str) {
+    for (floor, take) in DESCENDING_FLOORS.iter().zip(takes.iter()) {
+        if *floor >= TAKE_NOTHING_FLOOR {
+            assert_eq!(
+                *take, 0.0,
+                "{label}, floor {floor}: leaving the whole stock standing takes nothing: {takes:?}"
+            );
+        }
+    }
+    let deepest = takes.last().copied().unwrap_or(0.0);
+    assert!(
+        deepest > SOME_TAKE,
+        "{label}: stripping the stock bare must take something on turn one: {takes:?}"
+    );
 }
 
 /// **The other half of the trade, and the PIVOT AT `K/2`** (`docs/plan_harvest_floor.md` §2).

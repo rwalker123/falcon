@@ -18,7 +18,7 @@ paths:
 Authoritative design: `docs/plan_early_game_labor.md` → "Equipment / TOE" (slice 5 of that arc);
 `docs/plan_hunt_through_combat.md` §4.8 says why a *minimal* subset had to land before the hunt
 resolves through combat — a bare-handed hunter's `attack` is `1`, below every megafauna's `defense`,
-so without a spear the fight's gate `max(0, attack − defense)` is the entire game.
+so without a spear the fight's roll `attack / (attack + defense)` lands rarely on megafauna and the crowd cap keeps a bare crowd off it.
 
 ## Two nouns, and they are not the same
 
@@ -1761,7 +1761,7 @@ for tier in High, Normal, Low:
 >   (`EquipmentConfig::one_equipped_hand`). Each web's own function answers it —
 >   `forage::forage_useful_take_hands` (the patch's take room over one basketed gatherer's carry
 >   this season), `fauna::hunt_useful_take_hands` (the take crew's carry and reach **and the
->   fight**: a spear fells `(attack − defense) × lethality × hit_chance ÷ durability` bodies a
+>   fight**: a spear fells `expected_damage_per_blow × lethality ÷ durability` bodies a
 >   turn, and a party that cannot wound the quarry claims nothing) and
 >   `extraction::deposit_useful_take_hands` (the reachable room over one equipped cutter's lift).
 >   It reads the site and the band's gear, **never the crew**, which is what holds a claim — and
@@ -2354,7 +2354,7 @@ stands that turn.
   per biomass hauled — the same use quanta a resident band pays. Before slice 4 a raid ran on free,
   immortal equipment, which is the cost model `docs/plan_denial_raid.md` §1.2 depends on.
 - **The sled only decides a take where the fight leaves it room.** §4.6's per-hunter-turn ceiling is
-  `min(engage_rate, (attack − defense) / durability) × body_mass`; the sled is a lever only where that
+  `min(engage_rate, expected_damage_per_blow / durability) × body_mass`; the sled is a lever only where that
   sits between the two haul rates (12 and 40). A Red Deer's is `11.4` — under both, so neither tier
   binds on deer — while a Wild Horse's is `20.0`, which is why
   `both_hunt_carry_tiers_are_live_and_a_sledless_party_hauls_less` measures horses.
@@ -2590,10 +2590,10 @@ a scoring question" below. The score is §4.6's own per-hunter-turn ceiling,
 `fauna::per_hunter_take_biomass`:
 
 ```text
-min(engage_rate, (attack − defense) / durability) × (1 − clamp(wariness × dispersion, 0, 1)) × body_mass
+min(engage_rate, expected_damage_per_blow / durability) × (1 − clamp(wariness × dispersion, 0, 1)) × body_mass
 ```
 
-composed from the resolver's own `combat::strike_damage` / `combat::units_brought_down` and the
+composed from the resolver's own `combat::blows_struck` / `combat::units_brought_down` and the
 retreat's own `fauna::stay_fraction`, so it is the take model read as a rate rather than a second
 copy of it. It sees **no** carry tier, crew size, escapement floor or quantiser — every term it drops
 is a property of the *band* or the *herd* rather than of the kit, which is what makes it a fair
@@ -2730,7 +2730,7 @@ one place):
 |---|---|
 | `kitItemConditions:[KitItemCondition]` | **One row per item the config carries** — `itemId` + `remaining` on the 0–100 scale, `0` = dry. It replaced three fixed floats (`huntingKitDurability` / `sledKitDurability` / `basketKitDurability`), which are off the wire. **Driven by the CONFIG's item table, not the band's sparse ledger**, so an item is never missing from the list — but since the count slice an item the band does not **own** reads `0`, not full, and `remaining` is the condition left on the **serving batch** (the most-worn live one), which is what makes it a fuel gauge for the unit actually in hand. **`count` rides beside it** since the crafting wire stage, and it is what stops a client inferring ownership from a condition of zero: `remaining == 0` means *owns none*, never *"owns one that is dry"* — a batch with no units left is removed. Which of *worn out* / *never made* a zero is, is `equipmentBatches`' answer (`crafting.md` → "On the wire"). **`workersHolding` / `workersOnQuotedJob` ride beside both** since the partly-equipped slice, and they are ONE SENTENCE — *"`workersHolding` of `workersOnQuotedJob`"*. `count` is UNITS owned, the numerator is PEOPLE reached (the two differ whenever the band is short or holds the spawn's reserve), and the denominator is the head count of the rows the item is quoted over. **Quoted over every assignment whose resolved kit carries it**, summed — see below |
 | `equipmentBatches:[EquipmentBatchState]` | **One row per BATCH**, plus one `count: 0` row per config item the band owns none of — `itemId`, `tierId`, `grade`, `count`, `remaining`, and the **life wording in use quanta, never percent**. It is the crafting arc's field; the rationale, the `Worn out` / `Never made` split and the `BandEquipment::retired` tally it needed are in `crafting.md` → "On the wire" |
-| `hunterAttack:float` | The band's resolved per-hunter `attack` (1 bare / 20 kitted) — the left side of the fight's gate against a herd's `HerdTelemetryState.defense`. **It is the BEST-EQUIPPED crew's tier, not the whole band's**, and `huntCrews` is the rest of the party — see below |
+| `hunterAttack:float` | The band's resolved per-hunter `attack` (1 bare / 20 kitted) — the numerator of the roll's landing chance against a herd's `HerdTelemetryState.defense`. **It is the BEST-EQUIPPED crew's tier, not the whole band's**, and `huntCrews` is the rest of the party — see below |
 | `huntCrews:[BandKitCrew]` | **How this band's gear divides its HUNT workers** — `workers` + that run's own `hunterAttack` + the `itemIds` it holds, best-equipped first, `Σ workers ==` the hunt head count. **Never empty**: a uniform band is one row |
 | `huntCarryPerWorkerBiomass:float` | The band's resolved per-worker **hunt** haul rate (40 sledded / 12 sledless) |
 | `forageCarryPerWorkerBiomass:float` | The band's resolved per-**gatherer** throughput, *before* the tile's seasonal weight (8 with baskets / 1.6 bare-handed) |

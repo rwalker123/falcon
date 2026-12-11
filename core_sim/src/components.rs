@@ -4656,7 +4656,7 @@ pub struct SourceYield {
 /// `fauna::quantise_animal_take`'s `floor()`, so a band on the animals brought down is **not** a band
 /// on the food — on a slow breeder both bounds routinely land on the same whole animal and the range
 /// is a point at a staffing where the underlying draw genuinely varies. Publishing `wariness` and
-/// `hit_chance` as terms instead would put a second, non-linear copy of the model in a language with
+/// the blow roll as terms instead would put a second, non-linear copy of the model in a language with
 /// no tests over it, which is the same reason `regrowthSamples` ships sampled.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct YieldRange {
