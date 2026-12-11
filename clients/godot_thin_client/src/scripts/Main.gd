@@ -2429,6 +2429,12 @@ static func format_chief_proposal(payload: Dictionary) -> Dictionary:
     var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
     # **A TRIBE LEADER'S PROPOSAL carries the tribe flag and goes out as `tribe_proposal`, NEVER as
     # `approve_proposal`**: `tribe_proposal <f> <b> approve|defer <key>`, addressed by the tribe's first member.
+    # **A CITY JOIN OFFER'S ONE BUTTON** (#865) goes out as `city_join <f> <b>` - it is no proposal of a chief's.
+    if bool(payload.get(HudTribeVocab.ORB_JOIN_FLAG, false)):
+        if String(payload.get("action", "")) != HudTribeVocab.ORB_JOIN_ACTION:
+            return {}
+        return format_tribe_command({"band_id": band_id, "faction": faction,
+            HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_CITY_JOIN})
     if bool(payload.get(HudTribeVocab.ORB_PROPOSAL_TRIBE_FLAG, false)):
         var key := String(payload.get("build_key", "")).strip_edges()
         var action := String(payload.get("action", ""))
@@ -2601,7 +2607,8 @@ static func format_tribe_scout(payload: Dictionary) -> Dictionary:
     var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
     return {
         "line": "tribe_scout %d %d %d" % [faction, band_id, maxi(int(payload["range"]), 0)],
-        "message": HudWorkVocab.SCOUT_TRIBE_COMMAND_MESSAGE,
+        "message": HudWorkVocab.SCOUT_CITY_COMMAND_MESSAGE if bool(payload.get("city", false)) \
+            else HudWorkVocab.SCOUT_TRIBE_COMMAND_MESSAGE,
     }
 
 ## **THE TRIBE'S OWN COMMANDS**, each addressed by the tribe's first member band (`band_id`):
@@ -2625,6 +2632,16 @@ static func format_tribe_command(payload: Dictionary) -> Dictionary:
                 return {}
             return {"line": "tribe_levy %d %d %s" % [faction, band_id, level],
                 "message": "Set the tribe's levy to %s." % level}
+        HudTribeVocab.COMMAND_CITY_FOCUS:
+            # `city_focus <f> <ward band> none|food|crafts|learning|belief` - the ward's focus (#865).
+            var token := String(payload.get("focus", "")).strip_edges().to_lower()
+            for focus in HudTribeVocab.WARD_FOCUSES:
+                if String(focus["token"]) == token:
+                    return {"line": "city_focus %d %d %s" % [faction, band_id, token],
+                        "message": "Set the ward's focus to %s." % token}
+            return {}
+        HudTribeVocab.COMMAND_CITY_JOIN:
+            return {"line": "city_join %d %d" % [faction, band_id], "message": "Joined the city."}
         HudTribeVocab.COMMAND_STOP, HudTribeVocab.COMMAND_WORK:
             var branch := String(payload.get("branch", "")).strip_edges()
             var x := int(payload.get("x", -1))

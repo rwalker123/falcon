@@ -187,6 +187,19 @@ impl OrderFigures {
     }
 }
 
+/// **THE TURNS AN ORDER WANTS KEPT**: its target, and for the food order of a food-focus ward the
+/// extra turns its city asks (`LaborAllocation::food_focus_turns`, #865). Every reader of the
+/// food order's target goes through here, so the chief's want, the leader's judgement and the wire's
+/// line agree.
+pub fn order_target_turns(kind: &str, order: &BandOrder, allocation: &LaborAllocation) -> f32 {
+    let extra = if kind == FOOD_KIND {
+        allocation.food_focus_turns
+    } else {
+        0
+    };
+    (order.target + extra) as f32
+}
+
 impl OrderReadings {
     /// The figures of the order `order` for `kind`. `material_on_hand` is the band's store total of a
     /// material kind, in units.
@@ -203,7 +216,7 @@ impl OrderReadings {
             } else {
                 material_on_hand(kind)
             },
-            target: order.target as f32,
+            target: order_target_turns(kind, order, allocation),
             take: allocation.order_take(kind),
             draw: self.draw(kind, allocation),
             has_consumers: kind != FODDER_KIND || allocation.last_fodder_need > NOTHING,
@@ -725,7 +738,7 @@ fn food_is_short(
     let kind = FOOD_KIND;
     let draw = inputs.readings.draw(kind, allocation);
     let turns = inputs.readings.turns(kind, allocation);
-    let target_turns = order.target as f32;
+    let target_turns = order_target_turns(kind, order, allocation);
     let want = if draw > NOTHING {
         let deficit_units = if turns < target_turns {
             (target_turns - turns) * draw
@@ -981,7 +994,7 @@ pub fn manage_food_orders(
         let order = *allocation.order_for(kind).expect("a chief-owned order");
         let draw = inputs.readings.draw(kind, allocation);
         let turns = inputs.readings.turns(kind, allocation);
-        let target_turns = order.target as f32;
+        let target_turns = order_target_turns(kind, &order, allocation);
         let below = turns < target_turns;
         let want = if draw > NOTHING {
             let deficit_units = if below {

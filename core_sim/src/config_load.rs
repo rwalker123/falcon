@@ -13,10 +13,14 @@
 //! at boot there is no world to keep.
 
 use std::{
+    cell::RefCell,
     collections::HashMap,
-    env,
+    env, fs, io,
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock, RwLock},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, OnceLock, RwLock,
+    },
 };
 
 /// Staged in-process config overrides: `*_CONFIG_PATH` name → the file to load instead.
@@ -34,6 +38,79 @@ static OVERRIDE_PATHS: OnceLock<RwLock<HashMap<String, PathBuf>>> = OnceLock::ne
 
 fn override_paths() -> &'static RwLock<HashMap<String, PathBuf>> {
     OVERRIDE_PATHS.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+thread_local! {
+    /// The scenario layer: `*_CONFIG_PATH` name → the merged file a scenario's `config` section
+    /// wrote for it, for the build running **on this thread** right now. Consulted ahead of
+    /// [`OVERRIDE_PATHS`] by [`override_path_for`]; empty everywhere else.
+    ///
+    /// **Thread-local on purpose**: the staged registry is process-global because the Workbench
+    /// stages for the *next* `new_game` of the whole server, but a scenario's tuning belongs to ONE
+    /// candidate build. A process-global layer would leak into a parallel test's build, or into a
+    /// `new_game` that arrives while a scenario build is in flight on another thread.
+    static SCENARIO_LAYER: RefCell<HashMap<String, PathBuf>> = RefCell::new(HashMap::new());
+}
+
+/// Names a scenario layer's scratch directory apart from every other build's in this process.
+static SCENARIO_LAYER_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+/// The scratch directory's name prefix, under [`env::temp_dir`] (outside the repo tree).
+const SCENARIO_LAYER_DIR_PREFIX: &str = "shadow_scale_scenario_config";
+
+/// The suffix a layer file carries while it is being written, before the rename that publishes it.
+const SCENARIO_LAYER_PARTIAL_SUFFIX: &str = "partial";
+
+/// **A scenario's config layer, live for as long as this guard is.** See [`enter_scenario_layer`].
+#[must_use = "the layer ends the moment the guard drops"]
+pub struct ScenarioLayerGuard {
+    /// The layer this one replaced (a nested scope), put back on drop.
+    previous: HashMap<String, PathBuf>,
+    dir: PathBuf,
+}
+
+impl Drop for ScenarioLayerGuard {
+    fn drop(&mut self) {
+        SCENARIO_LAYER.with(|layer| *layer.borrow_mut() = std::mem::take(&mut self.previous));
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// **Enter a scenario's config layer on this thread.** Each `(env_var, file_name, text)` is written
+/// to a fresh per-build directory under the OS temp dir (a `.partial` file, then a rename, so a
+/// reader never sees half a file) and registered as the file `env_var` names, **ahead of** the
+/// staged registry. Precedence while the guard lives is therefore scenario layer → staged registry
+/// → `*_CONFIG_PATH` → default file → builtin.
+///
+/// The caller validated every text before this (a scenario's pass 1 runs the kind's own
+/// `from_json_str` on it), because the boot loader panics on a present-but-broken file by design.
+/// Drop the guard when the candidate build is over; the files go with it.
+pub fn enter_scenario_layer(layers: &[(&str, &str, &str)]) -> io::Result<ScenarioLayerGuard> {
+    let dir = env::temp_dir().join(format!(
+        "{SCENARIO_LAYER_DIR_PREFIX}_{}_{}",
+        std::process::id(),
+        SCENARIO_LAYER_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir_all(&dir)?;
+    let mut entries = HashMap::new();
+    for (env_var, file_name, text) in layers {
+        let path = dir.join(format!("{file_name}.json"));
+        let partial = path.with_extension(SCENARIO_LAYER_PARTIAL_SUFFIX);
+        let written = fs::write(&partial, text).and_then(|()| fs::rename(&partial, &path));
+        if let Err(err) = written {
+            let _ = fs::remove_dir_all(&dir);
+            return Err(err);
+        }
+        entries.insert((*env_var).to_string(), path);
+    }
+    let previous =
+        SCENARIO_LAYER.with(|layer| std::mem::replace(&mut *layer.borrow_mut(), entries));
+    Ok(ScenarioLayerGuard { previous, dir })
+}
+
+/// Whether a scenario layer is live on this thread (a scoped candidate build is running).
+pub fn scenario_layer_active() -> bool {
+    SCENARIO_LAYER.with(|layer| !layer.borrow().is_empty())
 }
 
 /// A poisoned registry lock means some thread panicked mid-update, not that the map is unusable —
@@ -62,7 +139,9 @@ pub fn clear_override_paths() {
 /// only other reader (`config_override`) uses it to answer "what would load right now?" before
 /// merging a patch into it.
 pub(crate) fn override_path_for(env_var: &str) -> Option<PathBuf> {
-    recover(override_paths().read()).get(env_var).cloned()
+    SCENARIO_LAYER
+        .with(|layer| layer.borrow().get(env_var).cloned())
+        .or_else(|| recover(override_paths().read()).get(env_var).cloned())
 }
 
 /// Implemented by every boot-time config error enum. The NotFound-vs-broken split is the ONE
@@ -118,7 +197,8 @@ fn load_failure_remedy(env_var: &str) -> String {
 /// Boot-load a config from the staged override, `env_var`, or the default data path, emitting the
 /// `shadow_scale::config` load event.
 ///
-/// Precedence is **registry → `*_CONFIG_PATH` → default file → builtin**: a path staged with
+/// Precedence is **scenario layer → registry → `*_CONFIG_PATH` → default file → builtin** (the
+/// scenario layer is [`enter_scenario_layer`], thread-local to one candidate build): a path staged with
 /// [`set_override_path`] wins over the environment, because it was set by a human at the client's
 /// tuning panel *during this run* while the env var was fixed at launch. Both are "an override the
 /// operator named", so both take the same strict failure handling below.

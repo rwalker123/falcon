@@ -1115,6 +1115,21 @@ pub fn apply_assign_labor(
     if let Some(reason) = kept_on_hand_refusal(world, &band, &target) {
         return Err(refused(event_kind, reason));
     }
+    // **A ward does not follow a herd**: its camp stays put (`crate::city`).
+    if matches!(
+        target,
+        LaborTarget::Hunt {
+            move_with_herd: true,
+            ..
+        }
+    ) {
+        if let Some(reason) = band
+            .id
+            .and_then(|id| crate::city::ward_stays_put_refusal(world, id, &band.label))
+        {
+            return Err(refused(event_kind, reason));
+        }
+    }
     if let Some(reason) = another_band_refusal(world, &target, band.entity) {
         return Err(refused(event_kind, reason));
     }

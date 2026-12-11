@@ -183,7 +183,9 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 86 | A band with no leader is staffed by main's passes again (`leaderless_staffing`): `BuildCrew` regained `fed_first`, `BandBench` regained `first_call` and `hold_losses`; a version-85 blob lacks them |
 /// | 87 | A hex has no worker cap: `StaffedCrew` lost `tile_short` (the heads a tile could not fit); a version-86 blob carries it |
 /// | 88 | The books reading is checkpoint state (#712): `SimState` gained `books` (`FactionBooks`: per people its `BooksReading` and the granaries on its books), which the snapshot publishes as `SedentarizationState.books*`, so a loaded world's first frame carries it; a version-87 blob lacks it |
-pub const SAVE_FORMAT_VERSION: u32 = 88;
+/// | 89 | A city grows out of a tribe (#865): `SimState` gained `cities` (`CityRegistry`: every city with its wards, seat, mayor, failing clock and ward focus, every band's join clock, the teaching marks) `SettlementStages` gained `city_candidates`, and `LaborAllocation.food_focus_turns` is saved (a ward focus's extra food turns, read before `advance_ward_focus` restamps it); a version-88 blob lacks them |
+/// | 90 | A settlement's progress toward its next stage: `SettlementStages` gained `progress_tribes` and `progress_bands` (`StageProgress`: the people, store rung, food and belief the next row asks and the settlement holds, parked by `advance_settlements`, published on `PopulationCohortState.settlementProgress`); a version-89 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 90;
 
 /// gzip level for the payload document.
 ///

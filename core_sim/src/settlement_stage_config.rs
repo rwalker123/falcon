@@ -57,6 +57,29 @@ pub struct StageCriteria {
 }
 
 impl StageCriteria {
+    /// **The criteria `inputs` miss**, as `sim_schema::CITY_SHORT_*` bits: people, the store rung
+    /// (the granary), the stored food and the belief on the gathering place.
+    pub fn shortfall(&self, inputs: &SettlementStageInputs, ladder: &LadderConfig) -> u8 {
+        let mut missing = 0;
+        if self.min_size > inputs.size {
+            missing |= sim_schema::CITY_SHORT_PEOPLE;
+        }
+        if self.min_store_rung.is_some_and(|required| {
+            !inputs
+                .store
+                .is_some_and(|held| ladder.at_or_above(held, required))
+        }) {
+            missing |= sim_schema::CITY_SHORT_GRANARY;
+        }
+        if self.min_food.is_some_and(|min| inputs.food < min) {
+            missing |= sim_schema::CITY_SHORT_FOOD;
+        }
+        if self.min_belief.is_some_and(|min| inputs.belief < min) {
+            missing |= sim_schema::CITY_SHORT_BELIEF;
+        }
+        missing
+    }
+
     /// A row that asks for people alone.
     pub fn people(min_size: u32) -> Self {
         Self {
@@ -91,6 +114,9 @@ pub struct SettlementStageConfig {
     /// The id of the stage from which a tribe's settlement pulls nearby bands into the tribe bank
     /// (`tribe::CloseInputs::settlement`); every stage below it pulls nothing.
     pub pull_from_stage: String,
+    /// The id of the row a tribe becomes a city at (`crate::city`): the row whose criteria the
+    /// settlement's linked wards must meet for a city to form and to hold.
+    pub city_stage: String,
 }
 
 impl Default for SettlementStageConfig {
@@ -108,8 +134,23 @@ impl SettlementStageConfig {
         )
     }
 
-    pub fn from_json_str(json: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(json)
+    /// Parse and validate: `pull_from_stage` and `city_stage` must each name an entry in `stages`.
+    /// An unknown id would otherwise read as "a stage past the end" and silently never fire.
+    pub fn from_json_str(json: &str) -> Result<Self, SettlementStageConfigError> {
+        let config: Self = serde_json::from_str(json)?;
+        for (field, id) in [
+            ("pull_from_stage", &config.pull_from_stage),
+            ("city_stage", &config.city_stage),
+        ] {
+            if !config.stages.iter().any(|stage| &stage.id == id) {
+                return Err(SettlementStageConfigError::Invalid {
+                    field,
+                    constraint: "name an id in `stages`".to_string(),
+                    value: format!("{id:?}"),
+                });
+            }
+        }
+        Ok(config)
     }
 
     pub fn from_file(path: &Path) -> Result<Self, SettlementStageConfigError> {
@@ -118,7 +159,7 @@ impl SettlementStageConfig {
                 path: path.to_path_buf(),
                 source,
             })?;
-        Ok(SettlementStageConfig::from_json_str(&contents)?)
+        SettlementStageConfig::from_json_str(&contents)
     }
 }
 
@@ -211,6 +252,14 @@ impl SettlementStageConfig {
             .rposition(|stage| stage.criteria.asks_people_only() && stage.criteria.min_size <= size)
     }
 
+    /// **The index of the city row**; `stages.len()` (never reached) when the id names no stage.
+    pub fn city_index(&self) -> usize {
+        self.stages
+            .iter()
+            .position(|stage| stage.id == self.city_stage)
+            .unwrap_or(self.stages.len())
+    }
+
     /// The index of the stage a settlement starts pulling from; `stages.len()` (never reached)
     /// when the id names no stage.
     pub fn pull_from_index(&self) -> usize {
@@ -242,6 +291,12 @@ pub enum SettlementStageConfigError {
     },
     #[error("failed to parse settlement stage config: {0}")]
     Parse(#[from] serde_json::Error),
+    #[error("invalid settlement stage config: `{field}` must {constraint}, got {value}")]
+    Invalid {
+        field: &'static str,
+        constraint: String,
+        value: String,
+    },
 }
 
 impl ConfigLoadError for SettlementStageConfigError {
@@ -361,6 +416,31 @@ mod tests {
             config.pull_from_index() < config.stages.len(),
             "pull_from_stage must name a stage"
         );
+        assert!(
+            config.city_index() < config.stages.len(),
+            "city_stage must name a stage"
+        );
+    }
+
+    #[test]
+    fn a_city_or_pull_stage_naming_no_stage_is_refused() {
+        let shipped: serde_json::Value =
+            serde_json::from_str(BUILTIN_SETTLEMENT_STAGE_CONFIG).unwrap();
+        assert!(
+            SettlementStageConfig::from_json_str(&shipped.to_string()).is_ok(),
+            "the shipped file parses"
+        );
+        for field in ["city_stage", "pull_from_stage"] {
+            let mut value = shipped.clone();
+            value[field] = serde_json::json!("citty");
+            let message = SettlementStageConfig::from_json_str(&value.to_string())
+                .expect_err("an unknown stage id is refused")
+                .to_string();
+            assert!(
+                message.contains(field) && message.contains("citty"),
+                "{message}"
+            );
+        }
     }
 
     #[test]

@@ -514,7 +514,9 @@ func _build_tribe_body(members: Array) -> void:
 		view.set_meta(HudTribeVocab.CRAFTING_TRIBE_VIEW_META, true)
 		_main.add_child(view)
 		return
-	var line := HudWidgets.alloc_hint_label(HudTribeVocab.CRAFTING_NO_BENCH)
+	var is_city := not members.is_empty() and TribeRoster.is_ward(members[0])
+	var line := HudWidgets.alloc_hint_label(
+		HudTribeVocab.CITY_CRAFTING_NO_BENCH if is_city else HudTribeVocab.CRAFTING_NO_BENCH)
 	line.set_meta(HudTribeVocab.CRAFTING_PLACEHOLDER_META, true)
 	_main.add_child(line)
 
@@ -3063,7 +3065,7 @@ func _build_suggestion_row(suggestion: Dictionary, payload: Dictionary) -> Contr
 	title.add_theme_font_size_override("font_size", HudCraftingVocab.SUGGESTION_NAME_FONT_SIZE)
 	title.add_theme_color_override("font_color", HudStyle.INK)
 	var tribe_mark := HudCraftingVocab.for_tribe_mark(
-		int(suggestion.get(HudCraftingVocab.SUGGESTION_FOR_TRIBE_COUNT_KEY, 0)), count)
+		int(suggestion.get(HudCraftingVocab.SUGGESTION_FOR_TRIBE_COUNT_KEY, 0)), count, _payload_is_ward(payload))
 	if tribe_mark == "":
 		words.add_child(title)
 	else:
@@ -3136,6 +3138,10 @@ func _build_suggestion_row(suggestion: Dictionary, payload: Dictionary) -> Contr
 	return row
 
 ## The muted "— for the tribe" tail on an item's own line.
+## Is the band on this payload a ward of a city? Its tribe wording is the city's then (`HudTribeVocab.CITY_*`).
+func _payload_is_ward(payload: Dictionary) -> bool:
+	return TribeRoster.is_ward(payload.get(PAYLOAD_BAND, {}))
+
 func _for_tribe_label(mark: String) -> Label:
 	var label := Label.new()
 	label.text = mark
@@ -3422,7 +3428,7 @@ func _build_order_row(index: int, order: Dictionary, bench: Dictionary, payload:
 	name_label.set_meta(HudCraftingVocab.ORDER_NAME_META, index)
 	name_row.add_child(name_label)
 	var order_tribe_mark := HudCraftingVocab.for_tribe_mark(
-		int(order.get(HudCraftingVocab.ORDER_FOR_TRIBE_KEY, 0)), maxi(count - made, 0))
+		int(order.get(HudCraftingVocab.ORDER_FOR_TRIBE_KEY, 0)), maxi(count - made, 0), _payload_is_ward(payload))
 	if order_tribe_mark != "":
 		name_row.add_child(_for_tribe_label(order_tribe_mark))
 	if bool(order.get(HudCraftingVocab.ORDER_AUTO_KEY, false)):

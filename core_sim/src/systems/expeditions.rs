@@ -917,6 +917,7 @@ type FollowingBand = (
     &'static PopulationCohort,
     &'static LaborAllocation,
     Option<&'static mut BandTravel>,
+    Option<&'static BandId>,
 );
 
 /// **MIGRATION MODE — a band whose hunt row says `move_with_herd` walks toward that herd**
@@ -939,10 +940,15 @@ type FollowingBand = (
 pub fn follow_hunted_herds(
     mut commands: Commands,
     herds: Res<HerdRegistry>,
+    cities: Res<crate::city::CityRegistry>,
     tiles: Query<&Tile>,
     mut bands: Query<FollowingBand, (With<ResidentBand>, Without<Expedition>)>,
 ) {
-    for (entity, cohort, allocation, travel) in bands.iter_mut() {
+    for (entity, cohort, allocation, travel, band_id) in bands.iter_mut() {
+        // A ward stays put: it follows no herd.
+        if band_id.is_some_and(|id| cities.is_ward(*id)) {
+            continue;
+        }
         let Some(herd) = allocation.followed_herd().and_then(|id| herds.find(id)) else {
             continue;
         };

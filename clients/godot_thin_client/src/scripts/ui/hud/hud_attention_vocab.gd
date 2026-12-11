@@ -394,6 +394,8 @@ const PROPOSAL_TRIGGER_KEY := "trigger"
 const PROPOSAL_TRIGGER_FOOD_FALLING := "food_falling"
 ## The trigger of a proposal of NEW GROUND (an off-site Cultivate) raised because the band's food rows pay almost nothing.
 const PROPOSAL_TRIGGER_LOW_YIELD := "low_yield"
+## The trigger of a STORAGE build (drying rack, pit, granary) raised because food is rotting; the lowest-precedence trigger.
+const PROPOSAL_TRIGGER_SPOILING := "spoiling"
 ## **THE FALLING-FOOD ROW.** A Falling-only proposal is raised with NO idle hands, so it has no idle-workers
 ## entry to ride; this is the entry that carries it. WARN, like the idle row: a loss in progress the
 ## player can still answer, not yet a starving crisis. The sim's sentence rides beneath it as the block.
@@ -405,6 +407,11 @@ const ATTENTION_FOOD_FALLING_DETAIL := "Chief proposes a fix"
 const ATTENTION_KIND_LOW_YIELD := "low_yield"
 const ATTENTION_LOW_YIELD_LABEL_FORMAT := "%s hands wasted"
 const ATTENTION_LOW_YIELD_DETAIL := "Chief proposes new ground"
+## **THE SPOILING ROW.** A spoiling proposal is raised with no idle hands, food not falling and no low-yield hands,
+## so it too needs an entry of its own. WARN: food is being lost, not yet a crisis.
+const ATTENTION_KIND_SPOILING := "spoiling"
+const ATTENTION_SPOILING_LABEL_FORMAT := "%s food spoiling"
+const ATTENTION_SPOILING_DETAIL := "Chief proposes storage"
 ## **THE CHIEF'S LAND WARNING** (`trigger == "land_shortfall"`): ADVICE, never a build offer. The sim publishes
 ## it as a second `chief_proposals` row beside any build offer, so it rides an entry of its own and the build
 ## offer's row is never displaced by it. It has no Approve - only "Not now", which sends the same

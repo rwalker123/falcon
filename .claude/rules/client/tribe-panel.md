@@ -2,6 +2,8 @@
 paths:
   - "clients/godot_thin_client/src/scripts/ui/hud/{TribeRoster,TribePage,TribePicker,hud_tribe_vocab}.gd"
   - "clients/godot_thin_client/tools/ui_preview/chapters/tribe_panel.gd"
+  - "clients/godot_thin_client/tools/ui_preview/chapters/city_panel.gd"
+  - "clients/godot_thin_client/tools/ui_preview/chapters/settlement_progress.gd"
 ---
 
 # The tribe on screen (#863)
@@ -105,6 +107,20 @@ opening the fold lists the members indented beneath. The fold (`_tribe_picker_op
 - Every tribe command leaves through `tribe_command_requested` (`{action, faction, band_id, …}`), relayed by `Hud` and
   spelled by `Main.format_tribe_command`; `tribe_levy <f> <b> none|low|normal|high` and the tribe page's Stop share it.
 
+## "Toward <stage>" (`settlement_progress`)
+
+Every own band row carries `settlement_progress`: its settlement's NEXT stage (the tribe's if the band is in one, else
+the lone band's) and what that stage asks; a `*_need` of 0 means it does not ask that criterion, `stage_id == ""` means
+nothing to show (top stage, a standing city's ward, a foreign band). `TribePage.build_settlement_block` draws it once:
+a header (`StageSprites` art, else the stage emoji, then `Toward City`) and one row per asked criterion, each a head
+line (label, `have / need`, `✓` when met) over a thin `ProgressBar`. People reads `people_linked / people_need`
+(only linked bands count toward a city) with a quiet `N more in bands not linked yet` while `people_linked < people`.
+Store has no bar unless building: met is the name with `✓`, building a bar at `store_build_fraction` labelled
+`Granary · building`, otherwise `Needs a granary` in WARN plus `(has Storage pit)` when `store_have_label` is set. Food
+and belief are plain bars. A met row is HEALTHY with a full bar. The tribe page reads the address band's block, at the
+top of the Tribe zone; the band page shows it for a band whose `tribe_name` is empty (a member's own page leaves it to
+the tribe's). Handles and words are `HudTribeVocab.SETTLEMENT_*`.
+
 ## Materials & Crafting
 
 `CraftingPanelController` lists the tribe in place of its members with the same fold (`TribePicker.entries`). A picked
@@ -120,13 +136,66 @@ selected member's walk is its tribe's members. The header ⚒ pressed on the tri
 and carries the tribe flag; `TurnOrb._on_proposal_pressed` passes it through `proposal_action_requested` and
 `Main.format_chief_proposal` answers it `tribe_proposal <f> <b> approve|defer <key>`, never `approve_proposal`.
 
+## A city on screen (#865, `docs/plan_city_from_tribe.md` §9)
+
+A city is a layer over a tribe's bands, and the client shows it INSTEAD of the tribe: the city's bands ARE its tribe.
+Every own band of a city is a **ward** and carries `city_id` (0 = not a ward), `city_name`, `city_ward_bands` /
+`city_ward_names` (parallel, sim order), `city_mayor_name` / `city_mayor_kind` (1 mayor, 2 city assembly),
+`city_stage_*`, `city_failing_turns` / `city_grace_turns`, `city_short_of` (bits 1 people, 2 granary, 4 food, 8 belief)
+and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that is not a ward carries the join clock
+(`city_join_turns`, `city_join_offer`, `city_join_target(_name)`, `city_join_turns_left`). Every key is a const in
+`HudTribeVocab` (`KEY_CITY_*`, `KEY_WARD_FOCUS`), and so is every word (`CITY_*`, `WARD_*`, `MAYOR_*`, `ALDERMAN_*`,
+`JOIN_*`).
+
+- **Switcher.** `TribeRoster.subjects` gives a city ONE `kind: "city"` entry named by `city_name`, carrying the city's
+  `tribe_id` and its wards in `city_ward_bands` order (`TribeRoster.wards`); a tribe entry lists only its non-ward
+  members, so a tribe never shows twice. `is_member` stays `tribe_id != 0`, because the Mayor is the tribe's leader and
+  the leader's proposal row (`tribe_proposal_attention`) still keys on the tribe.
+- **The city page is `BandPanelController._city_page_id`**, the tribe page's twin keyed by `city_id` (a lone chiefed
+  band is a city with no tribe behind it, so the key cannot be `tribe_id`). `render_city` and `render_tribe` share
+  `_render_group_page`; `render_tribe` of a tribe whose bands are wards renders the city, so a caller holding a
+  `tribe_id` (the tile card's shared-works landing) lands on the right page. Every gate asks `_is_aggregate_page()`.
+- **`TribePage` in city mode** (`city_mode`): the header is the city name over `City · 3 wards · Mayor Tamsin` (an
+  assembly: `City · 3 wards · City assembly — Tamsin speaks`, `HudFormat.city_subtitle`, in the position slot that trims
+  with an ellipsis); the Tribe zone opens with ONE amber line while `city_failing_turns > 0`, `Failing: short of a
+  granary · 14 turns left` (`TribePage.failing_text`: the `city_short_of` bits named in the row's own order and joined
+  `A, B and C`; turns left = grace less failed, never below 1); the Work zone's Bands section is the **Wards** list: each
+  line is the band line (fold, underlined `<name> ward` link that drills in, sub line, crew bar) plus a
+  `Focus [None|Food|Crafts|Learning|Belief]` picker whose pick leaves through `tribe_command_requested` as
+  `{action: city_focus, focus: <token>}` addressed by THAT ward, spelled `city_focus <f> <band> <token>` by
+  `Main.format_tribe_command`. Fold keys are `c<city_id>:<band_id>`. Works, levy and scouting are the tribe's, unchanged.
+- **Drilled in.** A ward's panel is titled `Greyfen ward` (`TribeRoster.band_label`), with the breadcrumb
+  `‹ Reedwater › Greyfen ward` (the `‹` half renders the city page), and the drilled walk is the city's wards.
+  `HudFormat.band_leader_phrase` words a ward's head by §6: `Alderman Orrin` / `Ward council — Orrin speaks`, and for the
+  seat ward (its `leader_name` equals `city_mayor_name`) `Mayor Tamsin` / `City assembly — Tamsin speaks`.
+- **`Band:` picker.** A city is the tribe-kind entry `Reedwater city` with its wards indented as `Greyfen ward`, picked
+  and addressed exactly as the tribe is (the city's tribe id); a city with no tribe lists its ward as a plain band. The
+  fold's tooltips say `city's wards`. Materials & Crafting walks a city as its tribe (`subject_index_of_tribe` matches a
+  city entry by its tribe id).
+- **The join offer** is the orb row `Greyfen can join Reedwater` (`AttentionController.city_join_attention`, one per
+  band whose `city_join_offer` is set, locating the band) with ONE button, **Join now** — no Not now, since moving the
+  band is the only way to say no — and the line `joins in N turns unless it moves` (`HudFormat.join_clock_text`).
+  The block carries `ORB_JOIN_FLAG`; `Main.format_chief_proposal` answers it `city_join <f> <b>`, never a proposal answer.
+  A band that is not a ward and has a clock running also states `Can join Reedwater — joins in 4 turns unless it moves`
+  as a warn line in the Band tab's tribe block (`HudFormat.city_join_line`).
+- **Inside a city nothing says "tribe".** The city and its tribe are the same bands, so every phrase a ward can show has
+  a city twin that REPLACES the tribe's (all `HudTribeVocab.CITY_*` / `HudWorkVocab.SCOUT_CITY_*` /
+  `HudCraftingVocab.*CITY*` constants, chosen by `TribeRoster.is_ward`): the Band tab's tribe line reads
+  `City: Reedwater · 3 wards` (hover: names, then `Led by Mayor Tamsin` / the assembly), the scout card
+  `+N tiles · set by the city` / `City range`, a levied row `for the city`, the sub line and crew tooltip
+  `N for the city`, the People legend `3 wards`, and Materials & Crafting's marks and tribe view `for the city`.
+- **Events** `city_fell` (Alert), `ward_joined` and `ward_left` (Notable) are rungs in `hud_event_vocab.gd`; the labels
+  are the sim's.
+
 ## Key scripts
 
 | Script | Purpose |
 |--------|---------|
 | `ui/hud/hud_tribe_vocab.gd` | `HudTribeVocab` — the wire keys, levy levels, command actions, every on-screen word and size the tribe surfaces use |
-| `ui/hud/TribeRoster.gd` | All-`static`: who is in a tribe, the switcher's subjects, member order, the gathering place, the three-way crew split |
+| `ui/hud/TribeRoster.gd` | All-`static`: who is in a tribe or a city's wards, the switcher's subjects, member order, the gathering place, the three-way crew split |
 | `ui/hud/TribePage.gd` | Builds the tribe page's two zones from a `RefCounted` of collaborators and Callables; emits nothing itself; owns the fold button |
 | `ui/hud/TribePicker.gd` | All-`static`: the tribe-in-place-of-members entry list and the `Band:` row with its fold |
 | `tools/ui_preview/fixture_rushford_tribe.json` | Three real player bands from a playtest export (Rushford's 17 jobs and four orders, Millstone, Duskmere) with the herds and patches they work, read by the chapter's Rushford walk |
 | `tools/ui_preview/chapters/tribe_panel.gd` | The chapter: switcher count, tribe page, drill-in, both pickers' command lines, Crafting, the orb row |
+| `tools/ui_preview/chapters/settlement_progress.gd` | The `Toward <stage>` chapter: a tribe toward a city (people short with a linked note, granary building / needed / met, food short, belief met), a lone band toward a village, empty `stage_id` drawing nothing; rows found by `SETTLEMENT_*_META` |
+| `tools/ui_preview/chapters/city_panel.gd` | The city chapter: the switcher collapse, the city page healthy and failing, the focus commands, a drilled ward (Alderman) and the seat (Mayor), the picker, the join clock and the orb offer |

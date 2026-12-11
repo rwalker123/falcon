@@ -88,6 +88,14 @@ pub fn spawn_world() -> App {
         .insert_resource(core_sim::TribeRegistry::default());
     app.world
         .insert_resource(core_sim::SettlementStages::default());
+    // The city layer `advance_settlements` reads: the registry and the link test's world.
+    app.world.insert_resource(core_sim::CityRegistry::default());
+    app.world
+        .insert_resource(core_sim::ConnectionLedger::default());
+    app.world
+        .insert_resource(core_sim::routes::RoadRegistry::default());
+    app.world
+        .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world
         .insert_resource(core_sim::SettlementStageConfigHandle::default());
     app.world

@@ -286,6 +286,13 @@ func _on_cycle_requested(delta: int) -> void:
 	if String(next[TribeRoster.SUBJECT_KIND]) == TribeRoster.SUBJECT_TRIBE:
 		_on_tribe_selected(int(next[TribeRoster.SUBJECT_TRIBE_ID]))
 		return
+	if String(next[TribeRoster.SUBJECT_KIND]) == TribeRoster.SUBJECT_CITY:
+		# A city's bench view is its tribe's; a lone-ward city (no tribe) opens its one ward.
+		if TribeRoster.subject_tribe_id(next) != HudTribeVocab.NO_TRIBE:
+			_on_tribe_selected(TribeRoster.subject_tribe_id(next))
+		else:
+			_on_band_selected(int((next[TribeRoster.SUBJECT_MEMBERS][0] as Dictionary).get("entity", NO_BAND_ENTITY)))
+		return
 	_on_band_selected(int((next[TribeRoster.SUBJECT_BAND_DICT] as Dictionary).get("entity", NO_BAND_ENTITY)))
 
 ## **EVERY ORDER HAS A COUNT**, so a count below one is not an order and nothing goes out.

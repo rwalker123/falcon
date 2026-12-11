@@ -502,6 +502,7 @@ func run(harness) -> void:
 	await _crew_sheet_chip_claims()
 	await _tile_row_art_claims()
 	await _store_reach_claims()
+	await _held_rack_claims()
 	await _short_crew_claims()
 
 	# Leave the HUD as the next chapter found it.
@@ -825,6 +826,52 @@ func _warn_value(markup: String, value: String) -> bool:
 
 func _plain_value(markup: String, value: String) -> bool:
 	return markup.contains("[color=#%s]%s" % [HudStyle.INK_HEX, value])
+
+# ---- A HELD DRYING RACK KEEPS TWO CLASSES: ONE `held_stores` ROW EACH, ONE LINE --------------------
+const RACK_BRANCH := "camp_stores"
+const RACK_RUNG := "camp_stores:drying_rack"
+const RACK_FLESH_TURNS := 20.0
+const RACK_PLANT_TURNS := 30.0
+const RACK_HELD_LINE := "meat keeps 20 turns, greens 30"
+const RACK_SAVED_FLESH := 1.2
+const RACK_SAVED_PLANT := 0.8
+const RACK_SAVES_TEXT := "meat 1.2, greens 0.8"
+const RACK_FRAME_POSITION := Vector2(500.0, 300.0)
+const RACK_FRAME_SCALE := Vector2(2.0, 2.0)
+
+func _held_rack_claims() -> void:
+	var band := _band(CREW_NONE, CREW_NONE)
+	band["storage_saves"] = []
+	band["held_stores"] = [
+		{"rung": RACK_RUNG, "keeping": "flesh", "shelf_life_turns": RACK_FLESH_TURNS},
+		{"rung": RACK_RUNG, "keeping": "fresh_plant", "shelf_life_turns": RACK_PLANT_TURNS}]
+	var model := {"kind": HudConst.LABOR_KIND_BAND, "branch": RACK_BRANCH, "workers": 0, "placeholder": true}
+	var bp = h._hud._bandpanel
+	bp._name_band_store(model, band, [])
+	h._assert_hud("held rack: both classes on the one subline (got `%s`)" % String(model["rung_name"]),
+		String(model["rung_name"]) == RACK_HELD_LINE)
+	band["held_stores"] = [band["held_stores"][0]]
+	var one := {"kind": HudConst.LABOR_KIND_BAND, "branch": RACK_BRANCH, "workers": 0, "placeholder": true}
+	bp._name_band_store(one, band, [])
+	h._assert_hud("held store with one class: the plain `meat keeps 20 turns` (got `%s`)" % String(one["rung_name"]),
+		String(one["rung_name"]) == "meat keeps 20 turns")
+	var unbuilt := {"spoil_ahead": [{"keeping": "flesh", "food": 2.0}], "storage_saves": [
+		{"rung": RACK_RUNG, "keeping": "flesh", "food_saved": RACK_SAVED_FLESH, "lesson_known": true},
+		{"rung": RACK_RUNG, "keeping": "fresh_plant", "food_saved": RACK_SAVED_PLANT, "lesson_known": true}]}
+	h._assert_hud("unbuilt rack: the spoil line lists each class's saving, never a sum",
+		HudStorageVocab.spoil_line(unbuilt, []).contains("would save " + RACK_SAVES_TEXT))
+	band["held_stores"] = [
+		{"rung": RACK_RUNG, "keeping": "flesh", "shelf_life_turns": RACK_FLESH_TURNS},
+		{"rung": RACK_RUNG, "keeping": "fresh_plant", "shelf_life_turns": RACK_PLANT_TURNS}]
+	var shown: Control = bp._build_band_improvement_row(band, model)
+	shown.position = RACK_FRAME_POSITION
+	shown.scale = RACK_FRAME_SCALE
+	shown.custom_minimum_size = Vector2(h._hud.get_viewport().get_visible_rect().size.x * 0.3, 0.0)
+	h._hud.add_child(shown)
+	await h._settle()
+	await h._save("held_rack_two_classes")
+	h._hud.remove_child(shown)
+	shown.free()
 
 func _store_reach_claims() -> void:
 	var band := _band(CREW_NONE, CREW_NONE)

@@ -19,9 +19,10 @@ file is the rationale for the shared seam that replaced them (`config_load.rs`, 
 
 ## The rule: only an absent DEFAULT path falls back
 
-Precedence is **staged override → `*_CONFIG_PATH` → default file → builtin** (the first rung is the
-in-process registry described under "Staged overrides" below; before that arc there were only the
-last three). "Override named" in the table means *either* of the first two.
+Precedence is **scenario layer → staged override → `*_CONFIG_PATH` → default file → builtin** (the
+second rung is the in-process registry described under "Staged overrides" below; the first is a
+scenario's thread-local `config` layer, scoped to one candidate build, `scenarios.md` → "The `config`
+section"; before those there were only the last three). "Override named" in the table means *either* of the first two.
 
 | Situation | Outcome |
 |---|---|
@@ -184,7 +185,7 @@ env var, the shipped path, the builtin, and a `validate` fn that runs the kind's
 until it names a config. Installing means: resolve the kind's *current effective* JSON (same
 precedence as above, so successive edits accumulate rather than each starting from the shipped
 file), deep-merge the sparse patch (RFC 7386 minus null-deletion), **validate**, and only then write
-`config_overrides/<kind>.json` and register it.
+`config_overrides/<kind>.json` and register it. The merge-and-validate half is `merge_and_validate`, shared with a scenario's `config` section.
 
 **Validating before installing is the whole safety argument, not defensive coding.** The boot path
 panics on a present-but-broken file *on purpose*; an override staged without validation would
@@ -195,7 +196,7 @@ no file, registers nothing, and leaves the running world untouched; it logs
 `config_override.rejected` at `warn!`.
 
 The stageable kinds are `simulation`, `labor`, `demographics`, `expedition`, `combat`, `materials`,
-`recipes`, `wellbeing`, `fauna`, `mobility`, `leadership`, `turn_pipeline`, `supply_network`, `connections` and `intensification_ladder` (`ConfigOverrideKind::ALL`; proto `CONFIG_OVERRIDE_KIND_FAUNA = 9`,
+`recipes`, `wellbeing`, `fauna`, `mobility`, `leadership`, `turn_pipeline`, `supply_network`, `connections`, `intensification_ladder` and `settlement_stage` (proto `CONFIG_OVERRIDE_KIND_SETTLEMENT_STAGE = 16`, env `SETTLEMENT_STAGE_CONFIG_PATH`, `SettlementStageConfig::from_json_str`; a merge patch replaces arrays, so a stage threshold is staged by restating the whole `stages` list) (`ConfigOverrideKind::ALL`; proto `CONFIG_OVERRIDE_KIND_FAUNA = 9`,
 env `FAUNA_CONFIG_PATH`, `FaunaConfig::from_json_str`). `fauna` is staged for the `drives` levers
 `hunt.drive_engage_gain` and `hunt.drive_full_head_count` (#799); it validates against itself only
 (the materials cross-check stays a boot-path concern), and

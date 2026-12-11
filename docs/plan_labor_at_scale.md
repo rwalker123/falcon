@@ -95,7 +95,7 @@ pass 1 at the crew its keeping bill needs.
 ### Per-source settings are the bottom layer, and leaders add the layers above
 
 The floors, priorities, maxes and rung builds above are what the player sets on each source. As the
-people grow they gain leaders — a band's chief, a tribe's, a city's ruler, a nation's — and each
+people grow they gain leaders — a band's chief, a tribe's paramount chief, a city's Mayor, a nation's Ruler — and each
 leader takes goals from the player and sets the layer below it. See "Leaders: four levels of
 orders". Nothing is taken away as the game grows: a lower layer stays reachable, a click or two
 deeper.
@@ -270,7 +270,7 @@ that today only changes a label or an icon now changes what the player manages.
 |---|---|---|---|
 | **1. Band** | One band, as today | The band does enough work that needs an organiser (below) | a **chief** (Hierarchical) or an **elders' council** (Egalitarian) |
 | **2. Tribe** | Bands of one people that share a belief anchor and stay in touch | The linked bands share a **gathering place** they walk to and work on | a **paramount chief** or a **council of chiefs** |
-| **3. City** | A tribe (or a lone band) whose settlement stage reaches *city* (#176), still independent | The first turn it meets the city row — people, a granary, a food stock and belief | a **ruler** or an **assembly** |
+| **3. City** | A tribe (or a lone band) whose settlement stage reaches *city* (#176), still independent | The first turn it meets the city row — people, a granary, a food stock and belief | a **Mayor** or a **city assembly** |
 | **4. Nation** | Cities, tribes and bands united as one faction | Union by conquest or confederation (civilization steps 8–11, #695) | a **faction leader** — a king or a high council |
 
 - **Every people reaches every level.** Hierarchical or Egalitarian changes the kind of leader, not
@@ -555,14 +555,31 @@ list every band. It is the same panel, rows and work strip, rolled up:
   - **When a tribe forms** it takes the largest range among its bands; a band that joins takes the
     tribe's; when a tribe dissolves each band keeps the tribe's range as its own.
 
-**3. City orders — the ruler.**
+**3. City orders — the Mayor.**
 
-- **A city grows out of a tribe and replaces it**, the way a tribe replaced its bands: on the
-  first turn the tribe's settlement stage reaches *city* — the city row includes a granary
-  (`docs/plan_settlement_population.md` → "Settlements — derived clusters, never founded") — the city takes the tribe's place in the band switcher, its bands one click down.
-  A lone band can grow into a city the same way. **Inside a city a band is called a quarter**
-  (*Greyfen quarter*, *3 quarters*) — the old word for a part of a city, each grown from the band that
-  settled there.
+- **A city grows out of a tribe** — a city-state, one thing, focused on logistics and the work only a
+  city can do. It is a **layer on top of its tribe**, as the tribe is on its bands: every band keeps
+  its larder, bench and leader, and the tribe its works and levy. On the first turn a linked group of
+  the tribe's bands meets the city row — the row includes a granary
+  (`docs/plan_settlement_population.md` → "Settlements — derived clusters, never founded") — the city
+  takes the tribe's place in the band switcher, its bands one click down. A lone band can grow into a
+  city the same way. Build spec: `docs/plan_city_from_tribe.md`.
+- **Inside a city a band is a ward** (*Greyfen ward*, *3 wards*), led by its **Alderman** (a ward
+  council for an Egalitarian people). The city's head is its **Mayor** (or a **city assembly**): the
+  tribe's paramount chief, promoted. Leaders stay in place as the levels grow; only the title changes.
+  **Ruler** is the nation's head, and **Governor** a province's (#947).
+- **A ward is linked to the city** by trail or road — the same link test food sharing uses — so a
+  city grows with its roads. The city and its tribe are always the same bands: the bands left out when
+  it forms are cut off and may form their own tribe. A band that settles linked to the city is offered
+  to join and joins on its own a few turns later; moving says no, and a band following a migratory herd
+  never joins. **Wards do not move.**
+- **The city's stores are every ward's.** Each ward's pits and the granary serve every ward; a ward
+  counts its head-count share of them as its food. How much each ward actually gets is the city's
+  ration policy (#868), which may withhold food from a ward at the cost of that ward's goodwill.
+- **Each ward has a focus** for its spare hands: food, crafts, learning (teaching lessons its people
+  already practise) or belief (rites at the gathering place).
+- **A city can fall.** Short of its row for a grace of turns, the city layer comes off; the tribe and
+  its bands remain, and its buildings decay under their own upkeep.
 - **Trades:** the player sets a share of working-age people (crafters, builders, traders) taken out of
   the pool for good. A full-time trade is better at its work than whoever is spare — a full-time
   crafter works faster and to a better result — and that is what pays for the hands the pool loses,
@@ -622,7 +639,7 @@ list every band. It is the same panel, rows and work strip, rolled up:
   that share of what the ceiling allows (rounded down, never below one hand while the ceiling allows
   any), and what the tribe's works still need goes to the next nearest member — less exact, never
   refused.
-- A ruler's and a faction leader's reach is the **management capacity** writing lifts
+- A Mayor's and a faction leader's reach is the **management capacity** writing lifts
   (`docs/plan_civilization_steps.md` → "Writing: the third ceiling caps management").
 
 Over its capacity a leader carries orders out worse — lossy, never a refusal — the same shape as

@@ -74,6 +74,11 @@ pub(crate) const NOTHING_DEMANDED: f32 = 0.0;
 /// fraction, so a tier the remaining store covers is paid in full and never more than once.
 pub(crate) const FULLY_SERVED: f32 = 1.0;
 
+/// **HOW FAR UNDER 1 A PEN'S FED FRACTION CAN SUM AND STILL BE FULLY FED** - the f32 rounding of
+/// `(grass + hay) / demand` when the two terms cover the demand between them; a few ulps at 1.0.
+/// Anything further under is a real shortfall.
+pub(crate) const FED_ROUNDING: f32 = 1.0e-5;
+
 /// **A BAND WITH NO HAY LEDGER AT ALL** — what `LaborAllocation`'s three fodder rates are cleared to
 /// at the top of every band's turn, before the exits that can end it without reaching the re-sum.
 /// Named for [`NOTHING_DEMANDED`]'s reason: this is the exact "keeps no pens, works no Fields"
@@ -281,6 +286,8 @@ pub struct PerTileWorks<'w> {
     pub tile_improvements: ResMut<'w, crate::tile_improvement::TileImprovementRegistry>,
     /// What each faction has explored - the fog gate the keep-on-hand dig sites are picked behind.
     pub visibility: Option<Res<'w, crate::visibility::VisibilityLedger>>,
+    /// The cities: a ward's food order reads its head-count share of the city's stores.
+    pub cities: Option<Res<'w, crate::city::CityRegistry>>,
 }
 
 /// The config handles [`advance_labor_allocation`] reads, bundled into one `SystemParam` so the
@@ -5229,8 +5236,15 @@ fn settle_pen_hay(
         // A pen that demands nothing (no biomass left) is not starving — the same
         // nothing-demanded reading `Herd::pen_fed_fraction` has always carried.
         let fed_fraction = if bid.demand_grass > NOTHING_DEMANDED {
-            ((herd.footprint_intake + fodder_share) / bid.demand_grass)
-                .clamp(NOTHING_DEMANDED, FULLY_SERVED)
+            let fed = ((herd.footprint_intake + fodder_share) / bid.demand_grass)
+                .clamp(NOTHING_DEMANDED, FULLY_SERVED);
+            // Grass plus the hay that covers the rest sums to the demand only up to f32 rounding,
+            // so a pen whose two terms cover it in full can land an ulp under 1 and read as hungry.
+            if fed >= FULLY_SERVED - FED_ROUNDING {
+                FULLY_SERVED
+            } else {
+                fed
+            }
         } else {
             FULLY_SERVED
         };
@@ -6023,6 +6037,7 @@ pub fn advance_labor_allocation(
         mut roads,
         mut tile_improvements,
         visibility,
+        cities,
     } = per_tile;
     // # ⛔ THIS PASS MAY RUN ONCE PER LOGISTICS CLEAR, AND A SECOND RUN OVERSTATES THE KEEPING
     //
@@ -6690,6 +6705,7 @@ pub fn advance_labor_allocation(
                                     improvements: &tile_improvements,
                                     reach_tiles: supply_cfg.reach_tiles,
                                     grid: (grid_width, wrap_horizontal),
+                                    cities: cities.as_deref(),
                                 },
                                 band_id,
                                 faction,
@@ -12261,6 +12277,7 @@ pub fn advance_labor_allocation(
                 improvements: &tile_improvements,
                 reach_tiles: supply_cfg.reach_tiles,
                 grid: (grid_width, wrap_horizontal),
+                cities: None,
             }
             .held_by(band_id);
             let decided: Vec<(usize, u32, u32)> = need_rows

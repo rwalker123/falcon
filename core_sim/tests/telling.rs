@@ -363,7 +363,7 @@ fn a_settlement_reaching_city_fires_its_beat_once() {
     const UNREACHED_CITY_SIZE: u32 = 1_000_000;
     let ladder_with_city_at = |min_size: u32| {
         let json = format!(
-            r#"{{ "pull_from_stage": "city", "stages": [
+            r#"{{ "pull_from_stage": "city", "city_stage": "city", "stages": [
                 {{ "id": "nomadic", "label": "Nomadic band", "icon": "n", "criteria": {{ "min_size": 0 }} }},
                 {{ "id": "city", "label": "City", "icon": "c", "criteria": {{ "min_size": {min_size} }}, "announce": true }}
             ] }}"#

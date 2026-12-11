@@ -1635,6 +1635,13 @@ enum Command {
         action: sim_runtime::BandOrderAction,
         row: Option<sim_runtime::BandOrderRow>,
     },
+    /// **A city's order** (#865), addressed by a ward (a join, by the offered band). See
+    /// `handle_city_order`.
+    CityOrder {
+        faction: FactionId,
+        band_id: u64,
+        action: sim_runtime::CityOrderAction,
+    },
     /// **A tribe's order** (#862), addressed by a member band. See `handle_tribe_order`.
     TribeOrder {
         faction: FactionId,
@@ -3028,7 +3035,6 @@ fn build_scenario_candidate(
     };
     let watch_paths = collect_watch_paths(app);
     let world_args = &plan.file.world;
-    let new_config = load_simulation_config_for_new_world(app.world.resource::<SimulationConfig>());
     info!(
         target: "shadow_scale::scenario",
         %path,
@@ -3039,11 +3045,18 @@ fn build_scenario_candidate(
         "scenario.begin"
     );
 
-    // **One body with the tests**: the grid, profile, roster, setup, first turn and `finish_scenario`
-    // are `build_scenario_world`'s.
-    let mut candidate = prepare_world_app(new_config, false, command_sender, &watch_paths);
-    let applied = build_scenario_world(&mut candidate, &plan)?;
-    Ok((candidate, applied))
+    // **The scenario's `config` is live for this whole closure and on this thread only**: the
+    // simulation config's fresh load, `build_headless_app`'s every `load_*_from_env`, and the build
+    // itself all read it, and the next `new_game` reads the shipped or Workbench-staged config again.
+    let outgoing = app.world.resource::<SimulationConfig>();
+    plan.with_config_layer(|| {
+        let new_config = load_simulation_config_for_new_world(outgoing);
+        // **One body with the tests**: the grid, profile, roster, setup, first turn and
+        // `finish_scenario` are `build_scenario_world`'s.
+        let mut candidate = prepare_world_app(new_config, false, command_sender, &watch_paths);
+        let applied = build_scenario_world(&mut candidate, &plan)?;
+        Ok((candidate, applied))
+    })?
 }
 
 /// **Build a world from a scenario file, or refuse it and leave everything as it was.**
@@ -3851,6 +3864,17 @@ fn handle_move_band(
     ) else {
         return;
     };
+    // **A ward does not move** (#865): its city's stores and link hold it where it stands. A party
+    // carries its home band's id, so only a resident band is refused.
+    if app.world.get::<Expedition>(band.entity).is_none() {
+        if let Some(reason) = band
+            .id
+            .and_then(|id| core_sim::city::ward_stays_put_refusal(&app.world, id, &band.label))
+        {
+            emit_command_failure(app, CommandEventKind::CancelOrder, faction, reason);
+            return;
+        }
+    }
     // **A long move leaves behind what the band cannot carry** (#732) — but not here. The band
     // leaves when the turn advances, so the shed runs at DEPARTURE, on the order's first step
     // (`systems::advance_band_movement`), measured from where the band then stands. Accepting the
@@ -7756,6 +7780,42 @@ fn handle_tribe_order(
     }
 }
 
+/// **A CITY'S ORDER** (#865) - `city_focus <faction> <band> <focus>` | `city_join <faction> <band>`.
+/// Echoes on the band's feed; a refusal goes out as a command failure naming its token.
+fn handle_city_order(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    band_id: u64,
+    action: sim_runtime::CityOrderAction,
+) {
+    use sim_runtime::CityOrderAction;
+    let band = BandId(band_id);
+    let tick = app.world.resource::<SimulationTick>().0;
+    let result = match action {
+        CityOrderAction::Focus { focus } => {
+            core_sim::city::city_focus(&mut app.world, faction, band, &focus)
+        }
+        CityOrderAction::Join => core_sim::city::city_join(&mut app.world, faction, band),
+    };
+    match result {
+        Ok(label) => push_band_event(
+            app,
+            tick,
+            CommandEventKind::Extraction,
+            faction,
+            Some(band),
+            label,
+            Some("status=applied".to_string()),
+        ),
+        Err(refusal) => emit_command_failure(
+            app,
+            CommandEventKind::Extraction,
+            faction,
+            format!("{} ({})", refusal.message, refusal.token),
+        ),
+    }
+}
+
 /// **A BAND ORDER** (#860) - `band_order <faction> <band> <kind> set <target> <priority>` |
 /// `release` | `claim`. `set` stores the target and priority, `release` is Crew it yourself (the
 /// chief's rows stay and become the player's), `claim` is Hand it to the chief. Each restaffs at
@@ -8897,6 +8957,15 @@ fn command_from_payload(
             band_id,
             build_key,
         }),
+        ProtoCommandPayload::CityOrder {
+            faction_id,
+            band_id,
+            action,
+        } => Some(Command::CityOrder {
+            faction: FactionId(faction_id),
+            band_id,
+            action,
+        }),
         ProtoCommandPayload::TribeOrder {
             faction_id,
             band_id,
@@ -9364,6 +9433,9 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::TribeBandLeft => "Tribe left",
         CommandEventKind::TribeDissolved => "Tribe dissolved",
         CommandEventKind::SettlementStageReached => "Settlement stage reached",
+        CommandEventKind::CityFell => "City fell",
+        CommandEventKind::WardJoined => "Ward joined",
+        CommandEventKind::WardLeft => "Ward left",
         CommandEventKind::NarrativeBeat => "The Telling",
         CommandEventKind::NarrativeFork => "The Telling",
         CommandEventKind::ExpeditionSent => "Expedition sent",
@@ -9657,6 +9729,7 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::StopLabor { faction, .. } => Some((*faction, "stop_labor")),
         Command::BandOrder { faction, .. } => Some((*faction, "band_order")),
         Command::TribeOrder { faction, .. } => Some((*faction, "tribe_order")),
+        Command::CityOrder { faction, .. } => Some((*faction, "city_order")),
         Command::ApproveProposal { faction, .. } => Some((*faction, "approve_proposal")),
         Command::DeferProposal { faction, .. } => Some((*faction, "defer_proposal")),
         Command::WorkPriority { faction, .. } => Some((*faction, "work_priority")),
@@ -10194,6 +10267,13 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             action,
         } => {
             handle_tribe_order(app, faction, band_id, action);
+        }
+        Command::CityOrder {
+            faction,
+            band_id,
+            action,
+        } => {
+            handle_city_order(app, faction, band_id, action);
         }
         Command::ApproveProposal { faction, band_id } => {
             handle_approve_proposal(app, faction, band_id);
@@ -14394,6 +14474,15 @@ mod tests {
     }
 
     /// The band's proposal as a client reads it: recapture, encode, walk the cohort row.
+    /// The fourth trigger (food rotting that storage would save) off: the storage lever set out of
+    /// reach, for a test about the other three triggers whose fixture band happens to rot food.
+    fn without_spoiling_trigger(app: &mut bevy::prelude::App) {
+        let mut handle = app.world.resource_mut::<LaborConfigHandle>();
+        let mut config = (*handle.0).clone();
+        config.band_orders.storage_build_min_saved = f32::MAX;
+        handle.0 = std::sync::Arc::new(config);
+    }
+
     fn wire_proposal(app: &mut bevy::prelude::App, band: u64) -> Option<WireProposal> {
         use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
         app.world
@@ -14558,6 +14647,7 @@ mod tests {
             }],
             ..Default::default()
         });
+        without_spoiling_trigger(&mut app);
         core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         assert!(
             wire_proposal(&mut app, band).is_none(),
@@ -15073,6 +15163,7 @@ mod tests {
             }
         }
         // Control: plenty of food (not Falling: the order is met) and no idle hands - no proposal.
+        without_spoiling_trigger(&mut app);
         set_food(&mut app, 1_000_000.0);
         assert!(
             wire_proposal(&mut app, band).is_none(),
@@ -15293,22 +15384,30 @@ mod tests {
     #[test]
     fn a_row_above_the_line_a_keeper_only_row_and_a_player_row_are_not_counted() {
         let (mut app, band, _, _) = low_yield_scene(0, LOW_YIELD_HEADS, PLENTY, true);
+        without_spoiling_trigger(&mut app);
+        core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         assert!(
             wire_proposal(&mut app, band).is_none(),
             "heads bringing home plenty are not low-yield"
         );
         let (mut app, band, _, _) = low_yield_scene(LOW_YIELD_HEADS, 0, ALMOST_NOTHING, true);
+        without_spoiling_trigger(&mut app);
+        core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         assert!(
             wire_proposal(&mut app, band).is_none(),
             "a keeper-only row has no take head"
         );
         let (mut app, band, _, _) = low_yield_scene(0, LOW_YIELD_HEADS, ALMOST_NOTHING, false);
+        without_spoiling_trigger(&mut app);
+        core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         assert!(
             wire_proposal(&mut app, band).is_none(),
             "a player's row is not the chief's to judge"
         );
         // A row no turn has worked yet (its yield record still empty) is not judged.
         let (mut app, band, _, _) = low_yield_scene(0, LOW_YIELD_HEADS, NOT_YET_WORKED, true);
+        without_spoiling_trigger(&mut app);
+        core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         assert!(
             wire_proposal(&mut app, band).is_none(),
             "a row nobody has worked yet is not working for almost nothing"
@@ -15369,6 +15468,7 @@ mod tests {
     #[test]
     fn the_low_yield_share_moves_the_line() {
         let (mut app, band, _, _) = low_yield_scene(0, LOW_YIELD_HEADS, ALMOST_NOTHING, true);
+        without_spoiling_trigger(&mut app);
         let set_share = |app: &mut bevy::prelude::App, share: f32| {
             let mut handle = app.world.resource_mut::<LaborConfigHandle>();
             let mut config = (*handle.0).clone();

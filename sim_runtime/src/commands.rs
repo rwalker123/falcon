@@ -68,6 +68,20 @@ pub enum TribeOrderAction {
     DeferProposal { key: String },
 }
 
+/// The wire tokens of a [`CommandPayload::CityOrder`]'s action.
+pub const CITY_ACTION_FOCUS: &str = "focus";
+pub const CITY_ACTION_JOIN: &str = "join";
+
+/// **What a city is ordered to do** (#865). A focus travels as the player's word; which exist is the
+/// sim's to say, and it refuses an unknown one by name.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CityOrderAction {
+    /// Set the focus of the addressed ward (`none|food|crafts|learning|belief`).
+    Focus { focus: String },
+    /// Join the addressed band to the city it is offered.
+    Join,
+}
+
 /// Supported command payloads.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
@@ -371,6 +385,12 @@ pub enum CommandPayload {
         faction_id: u32,
         band_id: u64,
         action: TribeOrderAction,
+    },
+    /// **A city's order** (#865), addressed by one of its wards (a join, by the offered band).
+    CityOrder {
+        faction_id: u32,
+        band_id: u64,
+        action: CityOrderAction,
     },
     /// **Approve the chief's build proposal** for one band (`approve_proposal <faction> <band>`).
     ApproveProposal {
@@ -1893,6 +1913,9 @@ pub enum ConfigOverrideKind {
     /// The intensification ladder (`intensification_ladder.json`) - staged for the messengers
     /// lesson's pace and price.
     IntensificationLadder,
+    /// The settlement stage ladder (`settlement_stage_config.json`) - the camp, village, town and
+    /// city thresholds; a scenario's `config` section lowers them for a playtest.
+    SettlementStage,
 }
 
 impl ConfigOverrideKind {
@@ -1914,6 +1937,7 @@ impl ConfigOverrideKind {
         ConfigOverrideKind::SupplyNetwork,
         ConfigOverrideKind::Connections,
         ConfigOverrideKind::IntensificationLadder,
+        ConfigOverrideKind::SettlementStage,
     ];
 
     /// The wire spelling, shared with the client's `tuning_manifest.json` `kind` field.
@@ -1934,6 +1958,7 @@ impl ConfigOverrideKind {
             ConfigOverrideKind::SupplyNetwork => "supply_network",
             ConfigOverrideKind::Connections => "connections",
             ConfigOverrideKind::IntensificationLadder => "intensification_ladder",
+            ConfigOverrideKind::SettlementStage => "settlement_stage",
         }
     }
 
@@ -2421,6 +2446,27 @@ impl CommandEnvelope {
                     }
                 }
                 pb::command_envelope::Command::TribeOrder(cmd)
+            }
+            CommandPayload::CityOrder {
+                faction_id,
+                band_id,
+                action,
+            } => {
+                let mut cmd = pb::CityOrderCommand {
+                    faction_id: *faction_id,
+                    band_id: *band_id,
+                    ..Default::default()
+                };
+                match action {
+                    CityOrderAction::Focus { focus } => {
+                        cmd.action = CITY_ACTION_FOCUS.to_string();
+                        cmd.focus = focus.clone();
+                    }
+                    CityOrderAction::Join => {
+                        cmd.action = CITY_ACTION_JOIN.to_string();
+                    }
+                }
+                pb::command_envelope::Command::CityOrder(cmd)
             }
             CommandPayload::BandOrder {
                 faction_id,
@@ -3315,6 +3361,20 @@ impl CommandEnvelope {
                     _ => {
                         return Err(CommandDecodeError::InvalidEnum {
                             field: "TribeOrderCommand.action",
+                            value: -1,
+                        })
+                    }
+                },
+            },
+            pb::command_envelope::Command::CityOrder(cmd) => CommandPayload::CityOrder {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                action: match cmd.action.as_str() {
+                    CITY_ACTION_FOCUS => CityOrderAction::Focus { focus: cmd.focus },
+                    CITY_ACTION_JOIN => CityOrderAction::Join,
+                    _ => {
+                        return Err(CommandDecodeError::InvalidEnum {
+                            field: "CityOrderCommand.action",
                             value: -1,
                         })
                     }
@@ -4222,6 +4282,7 @@ fn config_override_kind_to_proto(kind: ConfigOverrideKind) -> pb::ConfigOverride
         ConfigOverrideKind::SupplyNetwork => pb::ConfigOverrideKind::SupplyNetwork,
         ConfigOverrideKind::Connections => pb::ConfigOverrideKind::Connections,
         ConfigOverrideKind::IntensificationLadder => pb::ConfigOverrideKind::IntensificationLadder,
+        ConfigOverrideKind::SettlementStage => pb::ConfigOverrideKind::SettlementStage,
     }
 }
 
@@ -4244,6 +4305,7 @@ fn config_override_kind_from_proto(value: i32) -> Result<ConfigOverrideKind, Com
         Ok(pb::ConfigOverrideKind::IntensificationLadder) => {
             Ok(ConfigOverrideKind::IntensificationLadder)
         }
+        Ok(pb::ConfigOverrideKind::SettlementStage) => Ok(ConfigOverrideKind::SettlementStage),
         Ok(pb::ConfigOverrideKind::Unspecified) | Err(_) => Err(CommandDecodeError::InvalidEnum {
             field: "ConfigOverrideKind",
             value,

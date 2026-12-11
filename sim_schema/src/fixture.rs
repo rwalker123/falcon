@@ -81,8 +81,9 @@ pub const GRID_CELLS: usize = (GRID_W * GRID_H) as usize;
 /// that is constant leaves one of that flag's two encodings off the wire entirely, which is the
 /// hole `true`-everywhere saturation used to have. With `n` rows there are `2ⁿ − 2` non-constant
 /// sequences; the widest tables here (`herds`, `forage_patches`, `populations`) carry four flags,
-/// and two rows offer only two non-constant sequences. Three rows offer six.
-pub const ROWS: usize = 3;
+/// and two rows offer only two non-constant sequences. Three rows offer six, four rows fourteen (the
+/// cohort table passed six booleans with the city's join offer, #865).
+pub const ROWS: usize = 4;
 
 /// ⛔ **A ROW'S X AND Y MUST NEVER BE EQUAL.** The offset the structural fixups give a row's `y`
 /// over its `x`.
@@ -723,6 +724,45 @@ fn seed_snapshot() -> WorldSnapshot {
         // The tribe on screen (#863): the id, the member ids parallel to the names, a proposal.
         cohort.tribe_id = 3;
         cohort.tribe_member_bands = vec![0u64; ROWS];
+        // A city grows out of a tribe (#865): every appended field non-default, the two parallel
+        // vectors seeded, and the city's stage a real view.
+        cohort.city_id = 2;
+        cohort.city_name = "city".to_string();
+        cohort.city_ward_bands = vec![0u64; ROWS];
+        cohort.city_ward_names = vec![String::new(); ROWS];
+        cohort.city_mayor_name = "mayor".to_string();
+        cohort.city_mayor_kind = CITY_LEADER_MAYOR;
+        cohort.city_stage = crate::state::SettlementStageViewState {
+            id: "city".to_string(),
+            label: "City".to_string(),
+            icon: "c".to_string(),
+        };
+        cohort.city_failing_turns = 3;
+        cohort.city_grace_turns = 20;
+        cohort.city_short_of = CITY_SHORT_GRANARY;
+        cohort.city_join_turns = 6;
+        cohort.city_join_offer = true;
+        cohort.city_join_target = 2;
+        cohort.ward_focus = WARD_FOCUS_LEARNING;
+        cohort.city_join_target_name = "city".to_string();
+        cohort.city_join_turns_left = 4;
+        cohort.settlement_progress = crate::state::SettlementProgressState {
+            stage_id: "city".to_string(),
+            stage_label: "City".to_string(),
+            stage_icon: "c".to_string(),
+            people: 800,
+            people_need: 1000,
+            people_linked: 700,
+            store_need_rung: "food_stores:granary".to_string(),
+            store_need_label: "Granary".to_string(),
+            store_have_label: "Storage pit".to_string(),
+            store_met: false,
+            store_build_fraction: 0.25,
+            food: 900.0,
+            food_need: 1500.0,
+            belief: 12.0,
+            belief_need: 30.0,
+        };
         cohort.tribe_proposal = TribeProposalState {
             tile_x: 5,
             tile_y: 6,
@@ -1355,7 +1395,7 @@ fn flag_value(ordinal: usize, row: usize) -> bool {
 /// **One value sequence per flag ordinal**, as a bitmask over the [`ROWS`]: bit `r` is the value the
 /// flag takes in row `r`.
 ///
-/// These are every mask over three rows except all-zero and all-one — distinct, so no two flags of a
+/// These are every mask over four rows except all-zero and all-one — distinct, so no two flags of a
 /// table read alike, and non-constant, so no flag's encoding goes untested ([`flag_value`]).
 ///
 /// They are listed in **complementary pairs**, which buys two more properties: consecutive ordinals
@@ -1365,7 +1405,10 @@ fn flag_value(ordinal: usize, row: usize) -> bool {
 ///
 /// A table that grows past `FLAG_ROW_MASKS.len()` booleans wraps and two of its flags collide;
 /// `no_two_flags_of_a_table_read_alike` fails naming them, and the fix is another row ([`ROWS`]).
-const FLAG_ROW_MASKS: [u32; 6] = [0b001, 0b110, 0b010, 0b101, 0b011, 0b100];
+const FLAG_ROW_MASKS: [u32; 14] = [
+    0b0001, 0b1110, 0b0010, 0b1101, 0b0100, 0b1011, 0b1000, 0b0111, 0b0011, 0b1100, 0b0101, 0b1010,
+    0b0110, 0b1001,
+];
 
 /// FNV-1a over the path. Any stable hash would do; this one keeps the fixture reproducible across
 /// machines and Rust versions (`DefaultHasher` guarantees neither).

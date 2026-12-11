@@ -899,6 +899,76 @@
           "step": 0.5,
           "default": 2.0,
           "hint": "Closeness two bands get while either belongs to a tribe at village stage or above — a settlement pulls nearby bands in."
+        },
+        {
+          "pointer": "/city_decay_grace_turns",
+          "label": "Turns before a city fails",
+          "type": "int",
+          "min": 1,
+          "max": 200,
+          "step": 1,
+          "default": 20,
+          "hint": "Turns a city's wards may miss the city row (people, granary, food, belief) before the city comes off. The tribe and its bands remain."
+        },
+        {
+          "pointer": "/city_join_offer_turns",
+          "label": "Turns before a join offer",
+          "type": "int",
+          "min": 1,
+          "max": 50,
+          "step": 1,
+          "default": 5,
+          "hint": "Turns a band that is linked to a city and stays put waits before the player is offered 'Join now'."
+        },
+        {
+          "pointer": "/city_join_auto_turns",
+          "label": "Turns from offer to join",
+          "type": "int",
+          "min": 1,
+          "max": 50,
+          "step": 1,
+          "default": 5,
+          "hint": "Turns after the offer before the band joins the city on its own. Moving, losing the link or following a herd resets it."
+        },
+        {
+          "pointer": "/specialization_food_extra_turns",
+          "label": "Food focus: extra turns kept",
+          "type": "int",
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "default": 10,
+          "hint": "Turns of food a food-focus ward's chief keeps on hand above the band's order, so it crews more sources for the city's stores."
+        },
+        {
+          "pointer": "/teaching_share_per_teacher",
+          "label": "Learning focus: teaching share",
+          "type": "float",
+          "min": 0,
+          "max": 0.02,
+          "step": 0.001,
+          "default": 0.002,
+          "hint": "Share of the practice the city's people earn on a lesson that each spare hand of a learning-focus ward teaches on top. It never teaches a lesson nobody practises."
+        },
+        {
+          "pointer": "/rites_belief_per_worker",
+          "label": "Belief focus: belief per hand",
+          "type": "float",
+          "min": 0,
+          "max": 0.02,
+          "step": 0.001,
+          "default": 0.003,
+          "hint": "Belief a belief-focus ward's spare hands add at the gathering place per hand per turn, before the curve flattens."
+        },
+        {
+          "pointer": "/rites_half_saturation",
+          "label": "Belief focus: hands at half",
+          "type": "float",
+          "min": 1,
+          "max": 500,
+          "step": 1,
+          "default": 50.0,
+          "hint": "The spare-hand count at which a belief-focus ward's rites curve is half spent. Fewer: a few hands do most of the work."
         }
       ]
     },

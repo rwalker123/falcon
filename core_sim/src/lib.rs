@@ -26,6 +26,7 @@ mod biome_palette;
 pub mod build_gates;
 pub mod carry;
 pub mod chief_proposals;
+pub mod city;
 pub mod climate;
 pub mod combat;
 mod combat_config;
@@ -408,6 +409,7 @@ pub use band_improvement::{
     BandImprovement, BandImprovementKey, BandImprovementRegistry, BAND_KEEPING_LOAD,
     NO_HANDS_ON_THE_BAND_IMPROVEMENT,
 };
+pub use city::{City, CityId, CityRegistry, WardFocus};
 pub use extraction::{
     advance_deposits, deposit_at_risk_rung, deposit_keeper_loads, deposit_keeping_basis,
     deposit_measure, deposit_meter_rot, deposit_rungs_in_climb_order, deposit_upkeep_demand,
@@ -1153,6 +1155,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(connections::GatheringLedger::default())
         .insert_resource(tribe::TribeRegistry::default())
         .insert_resource(settlement::SettlementStages::default())
+        .insert_resource(city::CityRegistry::default())
         .insert_resource(systems::HeartLedger::default())
         .insert_resource(systems::CulturePressureLedger::default())
         .insert_resource(chief_proposals::ChiefProposalBook::default())
@@ -1743,6 +1746,17 @@ pub fn build_headless_app() -> App {
                 // runs earlier, sees last turn's stages.
                 settlement::advance_settlements
                     .after(tribe::advance_tribes)
+                    .before(tribe_levy::advance_tribe_levy),
+                // **Cities grow out of the settlement the tribes settled** (#865): founded from the
+                // linked group `advance_settlements` found at the city row, held while the wards meet
+                // it, and the join clocks run. After the settlement pass, before the tribe pass.
+                city::advance_cities
+                    .after(settlement::advance_settlements)
+                    .before(tribe_levy::advance_tribe_levy),
+                // **The ward focuses** (#865): the spare hands the labor pass left, toward food, crafts,
+                // learning or belief. After the cities, before the tribe pass.
+                city::advance_ward_focus
+                    .after(city::advance_cities)
                     .before(tribe_levy::advance_tribe_levy),
                 // The roaming counterpart: after `advance_band_movement`, which records the turn's
                 // steps following a herd (any roam state) and which this drains — that order is

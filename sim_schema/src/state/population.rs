@@ -2049,10 +2049,82 @@ pub struct PopulationCohortState {
     /// What the tribe leader proposes now (empty `key` = nothing). Appended last.
     #[serde(default)]
     pub tribe_proposal: TribeProposalState,
+    /// The city this band is a ward of (`0` = not a ward). Own bands only. Appended last.
+    #[serde(default)]
+    pub city_id: u64,
+    /// The city's name. Appended last.
+    #[serde(default)]
+    pub city_name: String,
+    /// The city's ward bands, parallel to `city_ward_names`, in sim order. Appended last.
+    #[serde(default)]
+    pub city_ward_bands: Vec<u64>,
+    /// The ward bands' names, parallel to `city_ward_bands`. Appended last.
+    #[serde(default)]
+    pub city_ward_names: Vec<String>,
+    /// The Mayor's (or the city assembly's speaker's) name. Appended last.
+    #[serde(default)]
+    pub city_mayor_name: String,
+    /// `CITY_LEADER_*`. Appended last.
+    #[serde(default)]
+    pub city_mayor_kind: u8,
+    /// The city's stage over its wards. Appended last.
+    #[serde(default)]
+    pub city_stage: SettlementStageViewState,
+    /// Turns the wards have missed the city row (the decay clock). Appended last.
+    #[serde(default)]
+    pub city_failing_turns: u32,
+    /// The decay clock's limit (`city_decay_grace_turns`); `0` for a band that is not a ward.
+    #[serde(default)]
+    pub city_grace_turns: u32,
+    /// `CITY_SHORT_*` bits of the city-row criteria the wards miss. Appended last.
+    #[serde(default)]
+    pub city_short_of: u8,
+    /// Turns this band has been on a city's join clock (`0` = none). Appended last.
+    #[serde(default)]
+    pub city_join_turns: u32,
+    /// Whether the join is on offer now. Appended last.
+    #[serde(default)]
+    pub city_join_offer: bool,
+    /// The city the join clock is aimed at (`0` = none). Appended last.
+    #[serde(default)]
+    pub city_join_target: u64,
+    /// `WARD_FOCUS_*`: the focus the city set on this ward. Appended last.
+    #[serde(default)]
+    pub ward_focus: u8,
+    /// The name of the city the join clock is aimed at (empty = no clock). Appended last.
+    #[serde(default)]
+    pub city_join_target_name: String,
+    /// Turns until the band joins on its own (`0` = no clock). Appended last.
+    #[serde(default)]
+    pub city_join_turns_left: u32,
+    /// The settlement's progress toward its next stage; empty `stage_id` = nothing to show. Appended last.
+    #[serde(default)]
+    pub settlement_progress: SettlementProgressState,
     /// **Food lost to the miscount this turn** (#712): the last term of the larder identity. Own
     /// bands only. Appended last.
     #[serde(default)]
     pub food_miscounted: f32,
+}
+
+/// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).
+/// A `*_need` of `0` means the stage does not ask that criterion.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct SettlementProgressState {
+    pub stage_id: String,
+    pub stage_label: String,
+    pub stage_icon: String,
+    pub people: u32,
+    pub people_need: u32,
+    pub people_linked: u32,
+    pub store_need_rung: String,
+    pub store_need_label: String,
+    pub store_have_label: String,
+    pub store_met: bool,
+    pub store_build_fraction: f32,
+    pub food: f32,
+    pub food_need: f32,
+    pub belief: f32,
+    pub belief_need: f32,
 }
 
 /// **THE TRIBE LEADER'S PROPOSAL** - [`PopulationCohortState::tribe_proposal`]. See `snapshot.fbs`'s
@@ -2100,6 +2172,33 @@ pub const TRIBE_LEADER_NONE: u8 = 0;
 pub const TRIBE_LEADER_PARAMOUNT_CHIEF: u8 = 1;
 /// `PopulationCohortState::tribe_leader_kind`: a member band's elders' council, promoted.
 pub const TRIBE_LEADER_COUNCIL_OF_CHIEFS: u8 = 2;
+
+/// `PopulationCohortState::city_mayor_kind`: the band is not a ward.
+pub const CITY_LEADER_NONE: u8 = 0;
+/// `PopulationCohortState::city_mayor_kind`: the seat ward's chief, promoted.
+pub const CITY_LEADER_MAYOR: u8 = 1;
+/// `PopulationCohortState::city_mayor_kind`: the seat ward's elders' council, promoted.
+pub const CITY_LEADER_ASSEMBLY: u8 = 2;
+
+/// `PopulationCohortState::ward_focus`: the city set nothing on the ward.
+pub const WARD_FOCUS_NONE: u8 = 0;
+/// `PopulationCohortState::ward_focus`: spare workers go toward food.
+pub const WARD_FOCUS_FOOD: u8 = 1;
+/// `PopulationCohortState::ward_focus`: spare workers go toward crafts.
+pub const WARD_FOCUS_CRAFTS: u8 = 2;
+/// `PopulationCohortState::ward_focus`: spare workers go toward learning.
+pub const WARD_FOCUS_LEARNING: u8 = 3;
+/// `PopulationCohortState::ward_focus`: spare workers go toward belief.
+pub const WARD_FOCUS_BELIEF: u8 = 4;
+
+/// `PopulationCohortState::city_short_of` bit: the wards miss the city row's people.
+pub const CITY_SHORT_PEOPLE: u8 = 1 << 0;
+/// `PopulationCohortState::city_short_of` bit: the wards hold no store of the city row's rung.
+pub const CITY_SHORT_GRANARY: u8 = 1 << 1;
+/// `PopulationCohortState::city_short_of` bit: the wards miss the city row's stored food.
+pub const CITY_SHORT_FOOD: u8 = 1 << 2;
+/// `PopulationCohortState::city_short_of` bit: the gathering place misses the city row's belief.
+pub const CITY_SHORT_BELIEF: u8 = 1 << 3;
 
 /// **THE SEVEN INPUTS TO A TRIBE'S POINTS RATE** — the weights, or one pair's inputs times them.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
