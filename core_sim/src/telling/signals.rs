@@ -29,6 +29,7 @@ use crate::{
     settlement_stage_config::SettlementStageConfig,
     sites::DiscoveredSites,
     tribe::TribeRegistry,
+    writing::WRITING_DISCOVERY_ID,
 };
 
 /// A content-facing signal name (e.g. `"sedentarization.score"`).
@@ -73,7 +74,7 @@ pub const SETTLEMENT_CITY_STAGE_ID: &str = "city";
 pub const LINEAGE_BREEDING_CAPPED: &str = "lineage.breeding_capped";
 
 /// Every signal id content may reference, other than the per-axis culture family.
-const BASE_SIGNALS: [&str; 18] = [
+const BASE_SIGNALS: [&str; 19] = [
     VOICE_MEDIUM_INDEX,
     "turn.index",
     "band.count",
@@ -91,6 +92,7 @@ const BASE_SIGNALS: [&str; 18] = [
     LINEAGE_BREEDING_CAPPED,
     "discovery.progress.cultivation",
     "discovery.progress.herding",
+    "discovery.progress.writing",
     "fauna.collapsing_group_count",
 ];
 
@@ -355,6 +357,7 @@ pub fn sample_signals(sources: &SignalSources<'_>) -> (SignalSample, CumulativeT
     for (signal, discovery_id) in [
         ("discovery.progress.cultivation", CULTIVATION_DISCOVERY_ID),
         ("discovery.progress.herding", HERDING_DISCOVERY_ID),
+        ("discovery.progress.writing", WRITING_DISCOVERY_ID),
     ] {
         let progress = sources
             .discovery_progress

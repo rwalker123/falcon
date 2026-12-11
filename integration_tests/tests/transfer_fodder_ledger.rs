@@ -89,6 +89,7 @@ struct Rows {
     /// `foodIntoStore` / `foodFromStore` (#709) — the identity's two store terms.
     food_into_store: f32,
     food_from_store: f32,
+    food_miscounted: f32,
     /// `expeditionCargoFodder` — the hay an in-flight party is carrying, on its own wire field.
     cargo_fodder: f32,
 }
@@ -105,6 +106,7 @@ impl Rows {
             - self.food_sent
             - self.food_into_store
             + self.food_from_store
+            - self.food_miscounted
     }
 }
 
@@ -142,6 +144,7 @@ fn rows_of(app: &bevy::prelude::App, band: BandId) -> Rows {
         food_sent: row.transferSent(),
         food_into_store: row.foodIntoStore(),
         food_from_store: row.foodFromStore(),
+        food_miscounted: row.foodMiscounted(),
         cargo_fodder: row.expeditionCargoFodder(),
     }
 }

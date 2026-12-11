@@ -159,6 +159,7 @@ fn spawn_band(app: &mut App, placed: &Placed) -> Entity {
                 last_food_need: 0.0,
                 last_food_spoiled: 0.0,
                 last_food_into_store: 0.0,
+                last_food_miscounted: 0.0,
                 last_food_from_store: 0.0,
                 last_food_kept: 0.0,
                 fed_party_workers: Default::default(),

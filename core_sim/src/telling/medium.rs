@@ -216,4 +216,32 @@ mod tests {
         let advanced = advance(&config, &harness.ctx(&sample), &AttainedMedium::default());
         assert_eq!(advanced.index, 2);
     }
+
+    /// **The shipped `written` medium follows the writing lesson, not sedentarization** (#712): a
+    /// fully settled people that cannot write stays `painted`, and a people that has learned to
+    /// write is `written` however little it has settled.
+    #[test]
+    fn the_shipped_written_medium_follows_writing_progress() {
+        let config = crate::telling::config::BeatConfig::builtin();
+        let harness = Harness::new();
+        let sample = |settled: f64, writing: f64| {
+            SignalSample::from_pairs([
+                ("sedentarization.score".to_string(), settled),
+                ("discovery.progress.writing".to_string(), writing),
+            ])
+        };
+        let settled_only = sample(100.0, 0.0);
+        let advanced = advance(
+            &config,
+            &harness.ctx(&settled_only),
+            &AttainedMedium::default(),
+        );
+        assert_eq!(
+            advanced.id, "painted",
+            "settling alone never reaches written"
+        );
+        let writes = sample(0.0, 1.0);
+        let advanced = advance(&config, &harness.ctx(&writes), &AttainedMedium::default());
+        assert_eq!(advanced.id, "written");
+    }
 }

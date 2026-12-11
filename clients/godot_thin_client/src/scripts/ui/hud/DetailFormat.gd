@@ -174,19 +174,25 @@ const FOOD_LABEL_RAID_FORFEIT := "%s Lost to raids" % RAID_GLYPH
 # shelf life plus any caravan pack that rotted on the walk home. The sim answers it as
 # `PopulationCohortState.foodSpoiled` (the client never re-derives it), and it is a loss term of the
 # larder identity exactly as the raid debit is:
-# `larder_delta == income − consumption − raid_forfeit − food_spoiled − food_left_behind + received − sent`.
+# `larder_delta == income − consumption − raid_forfeit − food_spoiled − food_miscounted − food_left_behind + received − sent`.
 const FOOD_LABEL_SPOILED := "Spoiled"
+
+# The MISCOUNT debit (#712): food that went missing because the people kept more books (granaries +
+# pooling routes) than they have room to keep track of. Its own subtracted term in the larder identity
+# beside `food_spoiled`, read off `PopulationCohortState.foodMiscounted` (never re-derived); the readout
+# that explains it is `HudBooksVocab`.
+const FOOD_LABEL_MISCOUNTED := "Lost to miscount"
 
 # The LEFT-BEHIND debit (#732): food a long move dropped — the band moved farther than its ferry reach
 # and the sim shed it down to what its workers can carry. The sim answers it as
 # `PopulationCohortState.foodLeftBehind` (the client never re-derives it), accumulated from the move
 # command to the next turn frame like the transfer pair, and it is a loss term of the identity:
-# `larder_delta == income − consumption − raid_forfeit − food_spoiled − food_left_behind + received − sent`.
+# `larder_delta == income − consumption − raid_forfeit − food_spoiled − food_miscounted − food_left_behind + received − sent`.
 const FOOD_LABEL_LEFT_BEHIND := "Left behind"
 
 # The TRANSFER glyph (arc #527): food that crossed between bands, in or out. Those crossings are the
 # fifth and sixth terms of the larder identity
-#   larder_delta == income − consumption − raid_forfeit − food_spoiled − food_left_behind
+#   larder_delta == income − consumption − raid_forfeit − food_spoiled − food_miscounted − food_left_behind
 #                   + received − sent
 # and they close a hole that was NEVER about trade alone: `balance_supply_networks` has been pooling
 # food between neighbouring larders every turn since turn one, so any two co-networked bands had a
@@ -1047,6 +1053,8 @@ class Context extends RefCounted:
     ## larders read. NAN when no bill row was emitted (a band holding nothing that eats a good), which
     ## is what stops the previous band's tint reaching a row that is not there.
     var material_turns: float = NAN
+    ## The people's books exceed their room (`HudBooksVocab.is_over_room`), for the `Books:` line's amber.
+    var books_over_room: bool = false
     var morale: float = NAN
     ## The band's fertility MULTIPLIER (`hunger x reserve x trend`), 1.0 = its normal birth rate.
     ## NAN when there is no band, or when the sim published no reading yet (the not-projected
@@ -1210,6 +1218,15 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
                 out += "[/table]\n"
                 table_open = false
             out += "[color=#%s]%s[/color]\n" % [HudStyle.DANGER_HEX, line]
+            continue
+        # **THE BOOKS LINE** (#712): `Books: 5 kept, room for 3`, amber when over room, with its hover.
+        if line.begins_with(HudBooksVocab.BOOKS_LINE_LEAD):
+            if table_open:
+                out += "[/table]\n"
+                table_open = false
+            out += hover_wrap(HudBooksVocab.BOOKS_HOVER_KEY, "[color=#%s]%s[/color]" % [
+                HudStyle.WARN_HEX if context != null and context.books_over_room else HudStyle.INK_DIM_HEX,
+                line], context) + "\n"
             continue
         # **THE SPOILAGE LINE** is a hazard sentence that also carries a hover (the per-class breakdown),
         # so it is matched on its phrase before the generic hazard branch and wrapped like a row.
@@ -3436,7 +3453,7 @@ static func morale_is_concerning(unit_data: Dictionary) -> bool:
 ## Positive → the larder is growing. `raid_forfeit` is the sim's own answer for the third term
 ## (`PopulationCohortState.raidForfeit`, Predators Phase 3 — food lost to raids this turn); the
 ## client must NOT re-derive it, and the full identity
-## `larder_delta == income − consumption − raid_forfeit − food_spoiled − food_left_behind + transfers`
+## `larder_delta == income − consumption − raid_forfeit − food_spoiled − food_miscounted − food_left_behind + transfers`
 ## is pinned sim-side
 ## (`integration_tests/tests/{pen_food_ledger,raid_food_ledger,spoilage_food_ledger,transfer_food_ledger}.rs`) — the
 ## BREAKDOWN is what states it in full, this headline being the steady rate rather than the ledger.
@@ -3454,6 +3471,7 @@ static func band_net_food(band: Dictionary) -> float:
         - band_food_need(band) \
         - band_raid_forfeit(band) \
         - band_food_spoiled(band) \
+        - band_food_miscounted(band) \
         - band_food_left_behind(band)
 
 ## What the band NEEDED to eat this turn (`food_need`). Its `food_consumption` is what it ATE —
@@ -3516,6 +3534,12 @@ static func band_raid_forfeit(band: Dictionary) -> float:
 ## ledger then omits the row entirely.
 static func band_food_spoiled(band: Dictionary) -> float:
     return float(band.get("food_spoiled", 0.0))
+
+## What this band's food lost to miscount this turn (`PopulationCohortState.foodMiscounted`, #712) —
+## the share of food moving through granaries and routes past the people's management room. 0 within
+## room — the ledger then omits the row entirely.
+static func band_food_miscounted(band: Dictionary) -> float:
+    return float(band.get("food_miscounted", 0.0))
 
 ## What a long move left behind of this band's food (`PopulationCohortState.foodLeftBehind`, #732) —
 ## accumulated from the move command to the next turn frame, as the transfer pair is. 0 on a frame no
@@ -3665,6 +3689,7 @@ static func band_has_food_flow(band: Dictionary) -> bool:
         or band_food_need(band) >= SourceForecast.FOOD_FLOW_MIN \
         or band_raid_forfeit(band) >= SourceForecast.FOOD_FLOW_MIN \
         or band_food_spoiled(band) >= SourceForecast.FOOD_FLOW_MIN \
+        or band_food_miscounted(band) >= SourceForecast.FOOD_FLOW_MIN \
         or band_food_left_behind(band) >= SourceForecast.FOOD_FLOW_MIN \
         or band_transfer_received_turn(band) >= SourceForecast.FOOD_FLOW_MIN \
         or band_transfer_sent_turn(band) >= SourceForecast.FOOD_FLOW_MIN

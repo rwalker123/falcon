@@ -3614,6 +3614,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         // food in the stores it owns within reach (the part of its runway and reserve that is not
         // in the larder).
         food_into_store: cohort.last_food_into_store,
+        food_miscounted: cohort.last_food_miscounted,
         food_from_store: cohort.last_food_from_store,
         food_in_stores_in_reach: reachable_stores.total().to_f32(),
         pooling_steady_net: pooling_steady,
@@ -4194,6 +4195,7 @@ mod tests {
             fed_party_workers: Default::default(),
             last_food_spoiled: 0.0,
             last_food_into_store: 0.0,
+            last_food_miscounted: 0.0,
             last_food_from_store: 0.0,
             last_food_kept: 0.0,
             last_turn_food_transfers: Default::default(),

@@ -383,6 +383,13 @@ func _band_alert_fixture() -> Array:
 		{"faction": 0, "entity": 103, "size": 45, "turns_of_food": 999.0, "activity": "idle", "current_x": 12, "current_y": 9},
 	]
 
+const BOOKS_FIXTURE_KEPT := 5
+const BOOKS_FIXTURE_ROOM := 3
+const BOOKS_FIXTURE_GRANARIES := 2
+const BOOKS_FIXTURE_ROUTES := 3
+const BOOKS_FIXTURE_SHARE := 0.1
+const BOOKS_FIXTURE_MISCOUNTED := 4.0
+
 ## Predators Phase 3 — a band UNDER an active raid, both legibility surfaces lit at once:
 ##   • `raid_radius` 3 (the sim's echoed `predators.raid_radius`) + a VISIBLE camp-menacing predator
 ##     placed one tile off the band's [71,18] in the world-herd list (`_raiding_predator_herd_fixture`)
@@ -557,7 +564,7 @@ func run(harness) -> void:
 	# reappears — or a headline that stops equalling the rows beneath it — is invisible in a PNG, and
 	# this is the fixture with a pen on it, so it is the one where a resurrected `🐄 Pen feed (animals)`
 	# row would show. Both halves are claimed: the ARITHMETIC identity
-	# `net == income − consumption − raid_forfeit − food_spoiled − food_left_behind`, evaluated against the fixture's own numbers rather
+	# `net == income − consumption − raid_forfeit − food_spoiled − food_miscounted − food_left_behind`, evaluated against the fixture's own numbers rather
 	# than against a re-run of the code under test, and the ABSENCE of any animal-feed row from the
 	# breakdown the popover above just drew.
 	var pen_band := _pen_keeper_band_fixture()
@@ -829,6 +836,34 @@ func run(harness) -> void:
 		left_behind_row_found and absf(DetailFormat.band_net_food(kept_band)
 			- DetailFormat.band_net_food(raided_band)
 			- DetailFormat.band_food_left_behind(raided_band)) < LEDGER_EPSILON)
+	# State 1e-books — the books (#712): five kept against room for three (2 granaries + 3 routes), a
+	# 10% share lost, 4.0 food miscounted this turn. The amber `Books: 5 kept, room for 3` line sits under
+	# the Food row and the `Lost to miscount` row sits in the ledger popover beside Spoiled.
+	var books_band := raided_band.duplicate()
+	books_band["food_miscounted"] = BOOKS_FIXTURE_MISCOUNTED
+	h._hud._band_labor._player_band = books_band
+	h._hud.update_sedentarization([{"faction": 0, "score": 40.0, "stage": "soft",
+		"books_kept": BOOKS_FIXTURE_KEPT, "books_room": BOOKS_FIXTURE_ROOM,
+		"books_granaries": BOOKS_FIXTURE_GRANARIES, "books_routes": BOOKS_FIXTURE_ROUTES,
+		"books_miscount_share": BOOKS_FIXTURE_SHARE}])
+	h._hud.show_unit_selection(books_band)
+	await h._settle()
+	_click_disclosure(BAND_DISCLOSURE_FOOD)
+	await h._settle()
+	await h._save("books_miscount")
+	_click_disclosure(BAND_DISCLOSURE_FOOD)
+	var miscount_row_found := false
+	for line in h._hud._disclosures.food_breakdown_lines(books_band):
+		if String(line).contains(DetailFormat.FOOD_LABEL_MISCOUNTED):
+			miscount_row_found = true
+	var counted_band := books_band.duplicate()
+	counted_band["food_miscounted"] = 0.0
+	h._assert_hud("a band that lost food to miscount itemizes it, and its net carries the loss",
+		miscount_row_found and absf(DetailFormat.band_net_food(counted_band)
+			- DetailFormat.band_net_food(books_band)
+			- DetailFormat.band_food_miscounted(books_band)) < LEDGER_EPSILON)
+	h._hud.update_sedentarization([])
+	h._hud._band_labor._player_band = raided_band
 	h._set_world_herds(HerdFx.world_herds_fixture())   # restore the shared world-herd list
 
 	# **HAND THE REFERENCE BAND BACK, exactly as the retired FILL-TARGET block did on its way out.**

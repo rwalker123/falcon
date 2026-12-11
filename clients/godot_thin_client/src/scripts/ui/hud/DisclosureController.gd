@@ -59,6 +59,8 @@ var _disclosure_state: Dictionary = {}
 var _breakdown_payloads: Dictionary = {}
 ## The disclosure key whose popover is currently up, `NO_OPEN_KEY` = none. It is what "open" means
 ## now, so it is also what flips the row's caret.
+## Whole-card hover per breakdown key (see `set_popover_tooltip`).
+var _popover_tooltips: Dictionary = {}
 var _breakdown_popover_key: String = NO_OPEN_KEY
 ## The one popover both hosts share, built lazily on the first disclosure click.
 var _breakdown_popover: PopupPanel = null
@@ -219,6 +221,11 @@ func food_breakdown_lines(band: Dictionary) -> Array[String]:
     var spoiled := DetailFormat.band_food_spoiled(band)
     if spoiled >= SourceForecast.FOOD_FLOW_MIN:
         lines.append(DetailFormat.food_breakdown_row(-spoiled, DetailFormat.FOOD_LABEL_SPOILED))
+    # The miscount debit (#712): food lost because the people keep more books than they have room for.
+    # Its own story (fewer granaries/routes, or learn writing), so its own row, only on a turn it bit.
+    var miscounted := DetailFormat.band_food_miscounted(band)
+    if miscounted >= SourceForecast.FOOD_FLOW_MIN:
+        lines.append(DetailFormat.food_breakdown_row(-miscounted, DetailFormat.FOOD_LABEL_MISCOUNTED))
     # The left-behind debit (#732): food a long move dropped because the band could not carry it. Its
     # own story (move shorter, or carry less), so its own row, only on a frame a long move preceded.
     var left_behind := DetailFormat.band_food_left_behind(band)
@@ -631,7 +638,19 @@ func _refresh_popover_text() -> void:
     # A RichTextLabel has no per-line tooltip, so the Beliefs popover explains what grows sacred ground on the
     # whole card's hover.
     _breakdown_popover_label.tooltip_text = HudDisclosureVocab.BELIEFS_PLACE_TOOLTIP \
-        if _breakdown_popover_key.begins_with(HudDisclosureVocab.BREAKDOWN_KIND_BELIEFS + ":") else ""
+        if _breakdown_popover_key.begins_with(HudDisclosureVocab.BREAKDOWN_KIND_BELIEFS + ":") else \
+        String(_popover_tooltips.get(_breakdown_popover_key, ""))
+
+## Give the breakdown popover of one disclosure a whole-card hover (the books explanation on the Food
+## ledger, #712). Keyed like the payload; call it beside `register`, which restates a live popover.
+func set_popover_tooltip(kind: String, band: Dictionary, text: String) -> void:
+    var key := DetailFormat.breakdown_key(kind, band)
+    if text == "":
+        _popover_tooltips.erase(key)
+    else:
+        _popover_tooltips[key] = text
+    if _breakdown_popover_key == key:
+        _refresh_popover_text()
 
 ## Re-render whichever hosts can be showing a disclosure caret, so it flips with the popover. Both
 ## hosts, unconditionally — that is the `is_panel` fork this cluster exists to remove.

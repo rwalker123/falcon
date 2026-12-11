@@ -75,6 +75,7 @@ fn spawn_band(app: &mut App, id: u64, faction: FactionId, at: UVec2) -> Entity {
                 fed_party_workers: Default::default(),
                 last_food_spoiled: 0.0,
                 last_food_into_store: 0.0,
+                last_food_miscounted: 0.0,
                 last_food_from_store: 0.0,
                 last_food_kept: 0.0,
                 last_turn_food_transfers: Default::default(),
@@ -1056,5 +1057,81 @@ fn a_granary_takes_a_deposit_up_to_two_thousand_and_a_pit_up_to_four_hundred() {
     assert!(
         (contents[1] - GRANARY_CAPACITY).abs() < EPSILON,
         "the granary is full at its own capacity: {contents:?}"
+    );
+}
+
+/// How many things over the shipped room the staged books are.
+const THINGS_OVER_ROOM: u32 = 1;
+
+/// Stage `FACTION`'s books as over room by [`THINGS_OVER_ROOM`], with `on_books` the stores on them.
+/// Returns the staged miscount fraction.
+fn stage_over_room_books(app: &mut App, on_books: &[(u32, u32, BranchId)]) -> f32 {
+    use std::collections::{BTreeMap, BTreeSet};
+    let management = app
+        .world
+        .resource::<SupplyNetworkConfigHandle>()
+        .get()
+        .management
+        .clone();
+    let reading = core_sim::BooksReading::of(
+        &management,
+        management.books_room + THINGS_OVER_ROOM,
+        0,
+        false,
+    );
+    let fraction = reading.miscount_fraction;
+    let keys: BTreeSet<_> = on_books.iter().cloned().collect();
+    app.world
+        .resource_mut::<core_sim::FactionBooks>()
+        .begin_turn(
+            BTreeMap::from([(FACTION, reading)]),
+            BTreeMap::from([(FACTION, keys)]),
+        );
+    fraction
+}
+
+/// **A GRANARY DEPOSIT LOSES THE OVER-ROOM SHARE AND A PIT DEPOSIT LOSES NOTHING** (#712).
+#[test]
+fn a_granary_deposit_over_room_loses_the_share_and_a_pit_never_does() {
+    let granary = RungId::new(food_stores(), "granary");
+    const TAKE: f32 = 100.0;
+    let mut results = Vec::new();
+    for rung in [storage_pit(), granary] {
+        let (mut app, band) = world();
+        let ladder = app.world.resource::<LadderConfigHandle>().get();
+        let (base, width) = tile_rung_span(rung, &ladder);
+        app.world
+            .resource_mut::<TileImprovementRegistry>()
+            .place_owned(camp(), food_stores(), FACTION, Some(BandId(OWNER)), &ladder)
+            .set_position(base + width, &ladder);
+        opening(&mut app);
+        // Only a granary is ever named on the books; the pit is never a thing they keep.
+        let on_books: Vec<_> = if rung == granary {
+            vec![(camp().x, camp().y, food_stores())]
+        } else {
+            Vec::new()
+        };
+        let fraction = stage_over_room_books(&mut app, &on_books);
+        land(&mut app, band, DRY, TAKE);
+        deposit(&mut app);
+        results.push((
+            pit_contents(&app, camp()),
+            cohort(&app, band).last_food_miscounted,
+            fraction,
+        ));
+    }
+    let (pit_held, pit_lost, _) = results[0];
+    let (granary_held, granary_lost, fraction) = results[1];
+    assert!(fraction > 0.0, "the staged books are over room");
+    assert!(pit_held > 0.0, "the pit took the deposit (liveness)");
+    assert_eq!(pit_lost, 0.0, "a pit deposit never loses");
+    assert!(
+        (granary_lost - TAKE * fraction).abs() < EPSILON,
+        "the granary deposit lost {granary_lost}, expected {}",
+        TAKE * fraction
+    );
+    assert!(
+        (granary_held - (TAKE - granary_lost)).abs() < EPSILON,
+        "the store received the rest: held {granary_held}"
     );
 }

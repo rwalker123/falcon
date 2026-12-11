@@ -182,6 +182,10 @@ const NODE_NEW := "new_this_turn"
 const NODE_NOTE := "note"
 ## How it is learned — `PRACTISE_NOTES` / `CRAFT_PRACTISE_NOTE`.
 const NODE_PRACTISE := "practise"
+## Optional: the node's own `Where, now` sentence, when the knowledge states a live reading instead of
+## the generic one (`writing` -> the faction's books, `HudBooksVocab.where_now`). Absent or `""` means
+## the panel's usual shapes apply.
+const NODE_WHERE_OVERRIDE := "where_override"
 ## The improvement verb this knowledge gates (`SourceForecast.IMPROVEMENT_*`), `""` when it gates
 ## none. The handle the unspent test uses, and it is taken from `RungGates.RUNG_KNOWLEDGE_TRACKS`
 ## rather than restated, so what this panel calls "using it" cannot drift from what the compose sheet
@@ -441,6 +445,15 @@ const PRACTISE_NOTES := {
 	# Messengers (docs/plan_far_kin.md) — taught by staying in touch with far kin and by trade
 	# expeditions between your own bands.
 	"messengers": "Learned by keeping in touch with kin who live far away, and by trade trips and envoys between your own bands.",
+	# Forestry / extraction: each is earned by working the rung beneath the one it unlocks
+	# (`earns_knowledge` on deadfall, felling, surface gathering, storage pit; the pen's ranch size tier).
+	"woodcraft": "Your people learn it by gathering deadfall from woods.",
+	"conservationism": "Your people learn it by working woods they have already felled.",
+	"quarrying": "Your people learn it by gathering stone lying on the surface.",
+	"granaries": "Your people learn it by keeping a storage pit they have dug.",
+	"selective_breeding": "Your people learn it by keeping a ranch, a pen you have fenced out to 2 rings.",
+	# Writing (#712) — taught by traffic through the books, faster while the books are over room.
+	"writing": "Learned by moving goods through your granaries and along routes, and faster while your books are over their limit.",
 }
 
 ## The craft half, which needs no table: every craft is learned the same way, and the sim charges the
@@ -449,7 +462,16 @@ const PRACTISE_NOTES := {
 const CRAFT_PRACTISE_NOTE := "Your people learn it by finishing things at the bench that are made of it."
 ## What a craft lets you do. The sim resolves the craft's DISPLAY NAME; this is the only sentence the
 ## client composes about one, and it says the thing a craft actually buys.
+## The fallback, for a craft with no recipe on the wire.
 const CRAFT_UNLOCK_NOTE_FORMAT := "Things made of %s can be worked at a bench."
+## **WHAT A CRAFT LETS YOU MAKE, FROM THE RECIPE CATALOG** the crafting panel already receives: the
+## recipes whose `craft` is this craft, by their display names, lowercased as the work strip words a kit.
+const CRAFT_MAKES_FORMAT := "Your people can make: %s."
+const CRAFT_MAKES_SEPARATOR := ", "
+const CRAFT_MAKES_MORE_FORMAT := "+%d more"
+## How many recipe names the line lists before "+N more". Chosen so the unlock column stays inside
+## `DETAIL_BLOCK_MIN_HEIGHT` at the card's width (the harness opens every craft to prove it).
+const CRAFT_MAKES_NAME_CAP := 4
 
 ## ⛔ **`UNLOCKLESS_TRACKS` IS RETIRED — *step or capability* FALLS OUT OF THE CONFIG NOW.**
 ##
@@ -590,10 +612,12 @@ const DETAIL_SECTION_MIN_WIDTH := 40.0
 ##
 ## **MEASURED, not chosen.** Set to `0.0` and walked over every node the shipped roster carries, the
 ## card reads 324 closed and 463 open at its widest reading (`cultivation`, whose three sections are
-## the longest copy in the table) — so the open block wants 169 and this leaves ~15px of slack for a
-## copy edit. A shorter reserve does not break the layout, it only lets the card breathe again for
+## the longest copy in the table) — so the open block wants 169. **`writing` is now the tallest reading**
+## (its three columns each wrap to four lines, and the over-limit Where sentence carries two numbers that
+## cannot be cut): its open block measures 190 (the card grew 6px at the old 184 reserve), which is what
+## this is set to, with no slack. A shorter reserve does not break the layout, it only lets the card breathe again for
 ## whichever node overflows it, which is why the preview chapter opens EVERY node rather than one.
-const DETAIL_BLOCK_MIN_HEIGHT := 184.0
+const DETAIL_BLOCK_MIN_HEIGHT := 190.0
 
 ## How much a node dimmed by the filter keeps. Non-matching chips DIM rather than disappear, and this
 ## is how far — far enough to read as "not this" at a glance, not so far as to be unreadable, since

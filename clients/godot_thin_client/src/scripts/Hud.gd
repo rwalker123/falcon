@@ -755,7 +755,8 @@ func _ready() -> void:
     # `BandPanelController`'s vitals label + parties inspector strip.
     # It takes NO faction-scope cluster: the dormant `Fodder:` row's hover is a fixed sentence
     # (`DetailFormat.fodder_dormant_row`).
-    _banddetail = BandDetailLines.new(_band_labor, _disclosures, _herd_label_for_id, _topbar.ladder_rungs)
+    _banddetail = BandDetailLines.new(_band_labor, _disclosures, _herd_label_for_id, _topbar.ladder_rungs,
+        _topbar.faction_sedentarization)
     # The Band/City panel. Constructed AFTER `_disclosures` (the vitals row wires its carets through
     # it) and `_banddetail` (it renders its rows), and handed the SAME state models, the selection card
     # it routes map focus through, the HUD CanvasLayer as the host it parents its confirm dialog into,

@@ -34,12 +34,40 @@ use crate::components::{
 };
 use crate::demographics_config::{DemographicsConfigHandle, KeepingConfig, StoreSpec};
 use crate::intensification::{BranchId, LadderConfig, LadderConfigHandle};
+use crate::ladder_ids::RungId;
 use crate::orders::FactionId;
 use crate::resources::{SimulationConfig, TileRegistry};
 use crate::scalar::{scalar_from_f32, scalar_zero, Scalar};
 use crate::spoilage::{HeldPreservation, PreservationScene};
 use crate::supply_network_config::SupplyNetworkConfigHandle;
 use crate::tile_improvement::TileImprovementRegistry;
+use crate::writing::{FactionBooks, StoreKey};
+
+/// **THE GRANARIES ON EACH PEOPLE'S BOOKS** (#712): every fixed store of the people whose held rung
+/// is at or above `books_from_rung` on its branch, owned or not, in reach or not. A storage pit
+/// sits below the rung and is never on the books. Keyed `(x, y, branch)`, the key
+/// [`FactionBooks`] names a store by.
+pub fn granaries_on_the_books(
+    improvements: &TileImprovementRegistry,
+    keeping: &KeepingConfig,
+    ladder: &LadderConfig,
+    books_from_rung: RungId,
+) -> BTreeMap<FactionId, BTreeSet<StoreKey>> {
+    let mut on_books: BTreeMap<FactionId, BTreeSet<StoreKey>> = BTreeMap::new();
+    for improvement in improvements.iter() {
+        let held = improvement.held_rung();
+        if keeping.store_spec(ladder, held).is_none() || !ladder.at_or_above(held, books_from_rung)
+        {
+            continue;
+        }
+        on_books.entry(improvement.faction).or_default().insert((
+            improvement.tile.x,
+            improvement.tile.y,
+            improvement.branch,
+        ));
+    }
+    on_books
+}
 
 /// **ONE STORE A BAND OWNS AND CAN REACH**, with what its held rung makes of it.
 #[derive(Debug, Clone)]
@@ -291,6 +319,7 @@ pub fn draw_from_stores(
     tile_registry: Option<Res<TileRegistry>>,
     sim_config: Option<Res<SimulationConfig>>,
     improvements: Option<ResMut<TileImprovementRegistry>>,
+    mut books: Option<ResMut<FactionBooks>>,
     tiles: Query<&Tile>,
     parties: Query<(&PopulationCohort, &Expedition), Without<ResidentBand>>,
     mut cohorts: Query<(Entity, &mut PopulationCohort, Option<&BandId>), With<ResidentBand>>,
@@ -383,6 +412,11 @@ pub fn draw_from_stores(
                 part,
             );
             drawn += taken.total();
+            if taken.total() > scalar_zero() {
+                if let Some(books) = books.as_deref_mut() {
+                    books.touch((site.tile.x, site.tile.y, site.branch));
+                }
+            }
             cohort.stores.add_food_mix(&taken);
         }
         cohort.last_food_from_store = drawn.to_f32();
@@ -451,6 +485,7 @@ pub fn deposit_into_stores(
     tile_registry: Option<Res<TileRegistry>>,
     sim_config: Option<Res<SimulationConfig>>,
     improvements: Option<ResMut<TileImprovementRegistry>>,
+    mut books: Option<ResMut<FactionBooks>>,
     tiles: Query<&Tile>,
     mut cohorts: DepositBands,
 ) {
@@ -533,6 +568,7 @@ pub fn deposit_into_stores(
             tile.position,
         );
         let mut deposited = scalar_zero();
+        let mut miscounted = scalar_zero();
         for site in sites {
             let Some(improvement) = improvements.get_mut(site.tile, site.branch) else {
                 continue;
@@ -545,9 +581,31 @@ pub fn deposit_into_stores(
                 |class, lot| lot.stored == JUST_STORED && site.spec.holds(class),
                 room,
             );
-            deposited += moved.total();
-            improvement.contents.merge(&moved);
+            if moved.total() <= scalar_zero() {
+                continue;
+            }
+            let key: StoreKey = (site.tile.x, site.tile.y, site.branch);
+            // **THE BOOKS MISCOUNT WHAT GOES INTO A GRANARY ON THEM** (#712): the store receives
+            // the rest, a storage pit's deposit never loses, and the loss is the band's own
+            // `foodMiscounted` term (the larder gave up all of `moved`).
+            let moved_total = moved.total();
+            let arrived = match books.as_deref_mut() {
+                Some(books) => {
+                    books.touch(key);
+                    if books.is_on_books(cohort.faction, key) {
+                        let kept = scalar_from_f32(1.0 - books.miscount_fraction(cohort.faction));
+                        moved.proportional(moved_total * kept)
+                    } else {
+                        moved
+                    }
+                }
+                None => moved,
+            };
+            deposited += arrived.total();
+            miscounted += moved_total - arrived.total();
+            improvement.contents.merge(&arrived);
         }
         cohort.last_food_into_store = deposited.to_f32();
+        cohort.last_food_miscounted += miscounted.to_f32();
     }
 }

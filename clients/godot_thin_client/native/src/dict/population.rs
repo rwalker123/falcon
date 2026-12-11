@@ -2357,6 +2357,9 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     // food in the stores the band owns within reach.
     let _ = dict.insert("food_into_store", f64::from(cohort.foodIntoStore()));
     let _ = dict.insert("food_from_store", f64::from(cohort.foodFromStore()));
+    // The books' miscount (#712): food lost this turn to the people keeping more granaries and
+    // routes than its management room holds. A ledger term, own bands only.
+    let _ = dict.insert("food_miscounted", f64::from(cohort.foodMiscounted()));
     let _ = dict.insert(
         "food_in_stores_in_reach",
         f64::from(cohort.foodInStoresInReach()),
