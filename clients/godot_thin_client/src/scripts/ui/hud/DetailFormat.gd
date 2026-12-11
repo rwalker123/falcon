@@ -1232,7 +1232,7 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
             # …and the food popover's starving sentence, which rides under its hunger row.
             elif line.strip_edges().begins_with(FOOD_STARVING_LEAD):
                 row_hex = HudStyle.DANGER_HEX
-            out += "[color=#%s]%s[/color]\n" % [row_hex, line]
+            out += "[color=#%s]%s[/color]\n" % [row_hex, SymbolSprites.swap_glyph_hex(line, row_hex)]
             continue
         # **A FULL-WIDTH SENTENCE THAT LEADS WITH THE HAZARD MARK IS A WARNING, and that is now the
         # rule rather than a list of known sentences.** It tested `line == OVERGRAZING_WARNING`
@@ -1246,7 +1246,8 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
             if table_open:
                 out += "[/table]\n"
                 table_open = false
-            out += "[color=#%s]%s[/color]\n" % [HudStyle.DANGER_HEX, line]
+            out += "[color=#%s]%s[/color]\n" % [HudStyle.DANGER_HEX,
+                SymbolSprites.swap_glyph_hex(line, HudStyle.DANGER_HEX)]
             continue
         # **THE BOOKS LINE** (#712): `Books: 5 kept, room for 3`, amber when over room, with its hover.
         if line.begins_with(HudBooksVocab.BOOKS_LINE_LEAD):
@@ -1265,20 +1266,23 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
                 out += "[/table]\n"
                 table_open = false
             out += hover_wrap(HudStorageVocab.SPOIL_HOVER_KEY,
-                "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX, line], context) + "\n"
+                "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX,
+                    SymbolSprites.swap_glyph_hex(line, HudStyle.WARN_HEX)], context) + "\n"
             continue
         if line.begins_with(HudSelectionVocab.RUNG_HAZARD_GLYPH):
             if table_open:
                 out += "[/table]\n"
                 table_open = false
-            out += "[color=#%s]%s[/color]\n" % [HudStyle.WARN_HEX, line]
+            out += "[color=#%s]%s[/color]\n" % [HudStyle.WARN_HEX,
+                SymbolSprites.swap_glyph_hex(line, HudStyle.WARN_HEX)]
             continue
         var kv := _split_kv(line)
         if kv.is_empty():
             if table_open:
                 out += "[/table]\n"
                 table_open = false
-            out += "[color=#%s]%s[/color]\n" % [HudStyle.INK_DIM_HEX, line]
+            out += "[color=#%s]%s[/color]\n" % [HudStyle.INK_DIM_HEX,
+                SymbolSprites.swap_glyph_hex(line, HudStyle.INK_DIM_HEX)]
         else:
             if not table_open:
                 out += "[table=3]" if fills else "[table=2]"
@@ -1290,8 +1294,9 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
             if fills:
                 table_key_widths[table_index] = maxf(table_key_widths[table_index],
                     _rendered_width(context, row_key))
-            var value_run := "[color=#%s]%s[/color]" % [_value_hex(row_key, String(kv[1]), context),
-                rung_badge_markup(String(kv[1]))]
+            var value_hex := _value_hex(row_key, String(kv[1]), context)
+            var value_run := "[color=#%s]%s[/color]" % [value_hex,
+                SymbolSprites.swap_glyph_hex(rung_badge_markup(String(kv[1])), value_hex)]
             if context.value_runs.has(line_index):
                 value_run = String(context.value_runs[line_index])
             var key_run := _key_cell(row_key, context)
@@ -1461,7 +1466,8 @@ static func door_mark(crew_info: Dictionary) -> Dictionary:
         if bool(crew_info.get("warn", false)):
             var warn := HudSelectionVocab.DOOR_WARN_SUFFIX.replace(" ", HudDisclosureVocab.DOOR_MARK_NBSP)
             plain += warn
-            text += "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX, warn]
+            text += "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX,
+                SymbolSprites.swap_glyph_hex(warn, HudStyle.WARN_HEX)]
     return {"bbcode": img + text, "plain": plain}
 
 ## A door row's cell content under its `door:` meta (see `Context.door_metas`).

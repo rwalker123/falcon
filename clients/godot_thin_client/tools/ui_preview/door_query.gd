@@ -133,8 +133,8 @@ static func mark_images(hud: Node, key: String, nth: int = 0) -> int:
 ## The row's image tint as the 8-digit `RRGGBBAA` hex, `""` for no image.
 static func mark_tint(hud: Node, key: String, nth: int = 0) -> String:
 	var row := row_markup(hud, key, nth)
-	var img := row.find(IMG_OPEN + "")
-	if img < 0 or not row.contains(_mark_path()):
+	var img := _mark_img_start(row)
+	if img < 0:
 		return ""
 	var at := row.find("color=#", img)
 	return row.substr(at + 7, 8) if at >= 0 else ""
@@ -142,10 +142,14 @@ static func mark_tint(hud: Node, key: String, nth: int = 0) -> String:
 ## The plain text after the row's image (BBCode tags stripped, spaces trimmed): the crew count and any warn mark.
 static func mark_text(hud: Node, key: String, nth: int = 0) -> String:
 	var row := row_markup(hud, key, nth)
-	var at := row.find(IMG_CLOSE)
+	var at := row.find(IMG_CLOSE, maxi(row.find(_mark_path()), 0))
 	if at < 0:
 		return ""
 	var tail := row.substr(at + IMG_CLOSE.length())
+	# The warn mark is art now (`[img…]res://…/warn.png[/img]`): read it back as the glyph it stands for, so
+	# the count-and-mark text is still `4 ⚠` and the claim still fails if the warning goes away.
+	tail = tail.replace(SymbolSprites.bbcode(SymbolSprites.KEY_WARN, SymbolSprites.INLINE_PX,
+		HudStyle.WARN), SymbolSprites.WARN_GLYPH)
 	var plain := ""
 	var in_tag := false
 	for ch in tail:
@@ -159,14 +163,15 @@ static func mark_text(hud: Node, key: String, nth: int = 0) -> String:
 
 ## True when the warn glyph is wrapped in the WARN ink.
 static func warn_mark_in_warn_ink(hud: Node, key: String, nth: int = 0) -> bool:
-	return row_markup(hud, key, nth).contains("[color=#%s]%s[/color]" % [
-		HudStyle.WARN_HEX, HudSelectionVocab.DOOR_WARN_SUFFIX.replace(" ", NBSP)])
+	var suffix := HudSelectionVocab.DOOR_WARN_SUFFIX.replace(" ", NBSP)
+	var art := SymbolSprites.swap_glyph_hex(suffix, HudStyle.WARN_HEX)
+	return row_markup(hud, key, nth).contains("[color=#%s]%s[/color]" % [HudStyle.WARN_HEX, art])
 
 ## True when the image sits in the row's THIRD cell (the mark column), i.e. after two closed cells: every figure shares
 ## that column's left edge.
 static func mark_in_column(hud: Node, key: String, nth: int = 0) -> bool:
 	var row := row_markup(hud, key, nth)
-	var img := row.find(IMG_OPEN)
+	var img := _mark_img_start(row)
 	return img > 0 and row.substr(0, img).count("[/cell]") == 2
 
 ## The card-wide claims every chapter that renders door rows makes: each named door row carries the workers image
@@ -187,6 +192,12 @@ static func assert_marks(h: Object, label: String, door_keys: Array, aligned: bo
 	h._assert_hud("%s: one workers image per door, plus one per readout that states a crew, none on any other readout (%d images, %d doors, %d crewed readouts)"
 			% [label, images, doors, crewed_readouts],
 		images == doors + crewed_readouts)
+
+## Where the WORKERS mark's `[img=` opens in a row, `-1` for none. Other images ride a row too (the warn art,
+## a rung badge), so "the first image" is not the mark.
+static func _mark_img_start(row: String) -> int:
+	var path_at := row.find(_mark_path())
+	return -1 if path_at < 0 else row.rfind(IMG_OPEN, path_at)
 
 ## The workers sprite's `res://` path, the needle that tells a door's mark from the basket rows' `[img]`s.
 static func _mark_path() -> String:

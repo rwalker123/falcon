@@ -382,6 +382,8 @@ end or bottom-right (`BAND_COUNT_BADGE_OFFSET`). Up-left is the one free corner.
 points wherever the destination is and can reserve nothing; it is a thin line and reads through a
 glyph.)
 
+**THE MARK IS BUNDLED ART, TINTED.** `_draw_band_lethal_mark` draws `SymbolSprites` `warn` (one white tone) through `_draw_marker_sprite` tinted `HudStyle.DANGER`, falling back to the ⚠ glyph when the art is absent. The overflow chip's `+N ⚠` (`MapView._draw_count_pill`) and a source badge's hazard suffix (`BandOverlayRenderer._draw_source_badge`, when the rung art draws) take the same art tinted `HudStyle.WARN` / the rung colour; the glyph stays in the string the harness reads. See `sprites-widgets.md` → "The symbols family".
+
 ### Two things the FIRST cut got wrong, and both needed a render to find
 
 - **The offset must know the GLYPH's size, not just the token's.** It started as a fixed multiple of

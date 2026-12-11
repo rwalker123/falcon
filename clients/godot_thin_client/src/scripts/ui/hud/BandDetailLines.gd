@@ -1222,7 +1222,8 @@ func _culture_pressure_compact_clause(unit_data: Dictionary) -> String:
             if phase >= HudDisclosureVocab.CULTURE_PRESSURE_PHASE_FORCED \
             else HudDisclosureVocab.CULTURE_PRESSURE_COMPACT_ASKED_FORMAT
         return BELIEFS_TERM_SEPARATOR + "[color=#%s]%s %s[/color]" % [
-            HudStyle.WARN_HEX, HudSelectionVocab.RUNG_HAZARD_GLYPH, format % people]
+            HudStyle.WARN_HEX, SymbolSprites.swap_glyph_hex(HudSelectionVocab.RUNG_HAZARD_GLYPH,
+                HudStyle.WARN_HEX), format % people]
     return ""
 
 static func _culture_pressure_turns(turns: int) -> String:

@@ -841,11 +841,17 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	var art_side := float(font_size) * BADGE_ART_FACTOR
 	var prefix_text := String(rung[BADGE_RUNG_PREFIX])
 	var suffix_text := String(rung[BADGE_RUNG_SUFFIX])
+	# The unstaffed face's `⚠` is the bundled `warn` art, tinted the plate's rung colour, in the
+	# glyph's place: drawn after the rung art, the glyph dropped from the suffix text.
+	var warn_art: Texture2D = SymbolSprites.for_symbol(SymbolSprites.KEY_WARN) \
+		if rung_art != null and suffix_text.contains(SymbolSprites.WARN_GLYPH) else null
+	if warn_art != null:
+		suffix_text = suffix_text.replace(SymbolSprites.WARN_GLYPH, "")
 	var run: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	if rung_art != null:
 		var art_run: Vector2 = font.get_string_size(prefix_text + suffix_text + crew_text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-		run = Vector2(art_run.x + art_side, art_run.y)
+		run = Vector2(art_run.x + art_side + (art_side if warn_art != null else 0.0), art_run.y)
 	var pad := font_size * BADGE_PAD_FACTOR
 	var center: Vector2 = entry["center"] + Vector2(0.0, radius * BADGE_OFFSET_FACTOR)
 	var box := Rect2(center - Vector2(run.x * 0.5 + pad, run.y * 0.5 + pad * 0.5),
@@ -863,6 +869,10 @@ func _draw_source_badge(entry: Dictionary) -> void:
 		_view._draw_marker_sprite(baseline + Vector2(art_side * 0.5,
 			-font_size * 0.5 + font.get_descent(font_size)), rung_art, int(art_side))
 		baseline.x += art_side
+		if warn_art != null:
+			_view._draw_marker_sprite(baseline + Vector2(art_side * 0.5,
+				-font_size * 0.5 + font.get_descent(font_size)), warn_art, int(art_side), rung_color)
+			baseline.x += art_side
 		if suffix_text != "":
 			_view.draw_string(font, baseline, suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, rung_color)
 			baseline.x += font.get_string_size(suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x

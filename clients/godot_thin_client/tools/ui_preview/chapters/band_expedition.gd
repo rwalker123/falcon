@@ -2045,7 +2045,7 @@ func _culture_pressure_states() -> void:
 		text.contains(PRESSURE_MORE_NEEDLE) and not text.contains("Stonekin")
 		and not text.contains("Dunemen"))
 	h._assert_hud("phases 2 and 3 are in the WARNING ink",
-		String(h._hud.occupant_detail.text).contains("[color=#%s]%s" % [
+		Readout.art_to_glyph(String(h._hud.occupant_detail.text)).contains("[color=#%s]%s" % [
 			HudStyle.WARN_HEX, HudSelectionVocab.RUNG_HAZARD_GLYPH]))
 	var line_height := float(baseline_height) / BELIEFS_BASELINE_ROWS
 	var added := float(h._hud.occupant_detail.get_content_height() - baseline_height)

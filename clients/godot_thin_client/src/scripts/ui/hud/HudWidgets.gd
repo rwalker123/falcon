@@ -84,7 +84,7 @@ static func build_worker_stepper(label_text: String, count: int, plus_enabled: b
     # Overhunting flag: a WARN-tinted ⚠ sits directly after the label (before the stepper), so an
     # overdrawn herd row pops without recoloring the whole label. Forage never trips this.
     if warn:
-        row.add_child(build_row_note_label(HudComposeVocab.OVERHUNT_FLAG, HudStyle.WARN, row_tooltip))
+        row.add_child(build_warn_flag(HudStyle.WARN, row_tooltip))
     # Overstaffing note ("· only 1 of 5 working"): WARN-tinted, sits after the label/⚠ so the wasted
     # labor reads at a glance without recoloring the whole row. Deliberately NOT the ⚠ flag — that
     # means "overdrawing" (ecological); this means "extra workers idle here" (see
@@ -142,7 +142,7 @@ static func build_two_line_stepper(label_text: String, count: int, plus_enabled:
     if status_glyph != "":
         status_flow.add_child(build_status_part(status_glyph, row_ink))
     if warn:
-        status_flow.add_child(build_status_part(HudComposeVocab.OVERHUNT_FLAG, HudStyle.WARN))
+        status_flow.add_child(build_warn_flag(HudStyle.WARN, row_tooltip, HudWorkVocab.ALLOC_SECTION_FONT_SIZE))
     if note != "":
         status_flow.add_child(build_status_part(note, HudStyle.WARN))
     if muted_note != "":
@@ -180,6 +180,22 @@ static func build_row_name_label(text: String, ink: Color, row_tooltip: String, 
     return plain
 
 ## A single-line note Label (⚠ / overstaff / yield band) for the one-line stepper form.
+## The overdraw flag as a Control: the bundled `warn` art tinted `color` (a lone glyph leading its own
+## cell, so it is a TextureRect rather than a Label), or the glyph Label when the art is missing. The
+## model string `HudComposeVocab.OVERHUNT_FLAG` stays a glyph; this is where it becomes art.
+static func build_warn_flag(color: Color, row_tooltip: String, font_size: int = 0) -> Control:
+    var px := font_size if font_size > 0 else SymbolSprites.INLINE_PX
+    var rect := SymbolSprites.warn_rect(px, color)
+    if rect == null:
+        var label := build_row_note_label(HudComposeVocab.OVERHUNT_FLAG, color, row_tooltip)
+        if font_size > 0:
+            label.add_theme_font_size_override("font_size", font_size)
+        return label
+    if row_tooltip != "":
+        rect.tooltip_text = row_tooltip
+        rect.mouse_filter = Control.MOUSE_FILTER_PASS
+    return rect
+
 static func build_row_note_label(text: String, color: Color, row_tooltip: String) -> Label:
     var label := Label.new()
     label.text = text
@@ -1694,6 +1710,13 @@ static func build_yields_row(rows: Array, number_tint: Color, note: String, note
     for row in rows:
         flow.add_child(_yield_reading(row, number_tint))
     if note != "":
+        # A note that LEADS with the hazard glyph wears the art in its place (render-time swap).
+        var lead := SymbolSprites.WARN_GLYPH
+        var mark: Control = SymbolSprites.warn_rect(SymbolSprites.INLINE_PX, note_tint) \
+            if note.begins_with(lead) else null
+        if mark != null:
+            flow.add_child(mark)
+            note = note.trim_prefix(lead).strip_edges(true, false)
         flow.add_child(_readout_unit_label(note, note_tint))
     block.add_child(flow)
     return block

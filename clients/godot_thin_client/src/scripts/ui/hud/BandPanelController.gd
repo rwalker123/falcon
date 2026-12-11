@@ -3811,7 +3811,14 @@ func _deposit_ladder() -> Array[Dictionary]:
 ## answering the same question — *which marks is this thing flying* — and a harness must identify it
 ## by handle rather than by text: the glyph is what is under test, so matching on it would assert the
 ## string the caller just passed in.
-func _pool_card_mark(glyph: String, ink: Color) -> Label:
+func _pool_card_mark(glyph: String, ink: Color) -> Control:
+    # The hazard glyph wears the bundled `warn` art (tinted `ink`) — the meta still carries the GLYPH,
+    # which is what a harness reads, so the model's needle is unchanged.
+    if glyph == SymbolSprites.WARN_GLYPH:
+        var art := SymbolSprites.warn_rect(HudWorkVocab.WORK_ROW_FONT_SIZE, ink)
+        if art != null:
+            art.set_meta(HudWorkVocab.WORK_ROW_MARKS_META, glyph)
+            return art
     var mark := Label.new()
     mark.text = glyph
     mark.set_meta(HudWorkVocab.WORK_ROW_MARKS_META, glyph)
@@ -4255,6 +4262,11 @@ func _build_stop_chip(band: Dictionary, model: Dictionary, src: Dictionary, face
         ink: Color) -> Button:
     var chip := Button.new()
     chip.text = face
+    # A face that LEADS with the hazard glyph wears the art as the button's icon, the glyph dropped.
+    var warn_led := face.begins_with(SymbolSprites.WARN_GLYPH) \
+        and SymbolSprites.apply_button_icon(chip, HudWorkVocab.WORK_ROW_FONT_SIZE, ink)
+    if warn_led:
+        chip.text = face.trim_prefix(SymbolSprites.WARN_GLYPH)
     chip.focus_mode = Control.FOCUS_NONE
     chip.tooltip_text = DetailFormat.build_crew_tooltip(src, SourceForecast.BARE_SOURCE_PREFIX,
         _item_display_names)

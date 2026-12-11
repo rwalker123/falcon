@@ -4,6 +4,26 @@
 ## to one arc does not touch the same file as adding a state to another. See
 ## `.claude/rules/client/test-harnesses.md`.
 
+## **A WARNING IS SHOWN AS ART** — a `TextureRect` wearing the bundled `warn` symbol, or a rich-text
+## label carrying its `[img]`. The art replaced the `⚠` glyph at render time, so an assertion that
+## "a warning is shown here" reads this instead of the glyph; it still fails when the warning goes away.
+## Also true while the art is MISSING and the glyph Label stands in (the fallback is a warning too).
+static func has_warn_art(root: Node) -> bool:
+	if root == null:
+		return false
+	var tex := SymbolSprites.for_symbol(SymbolSprites.KEY_WARN)
+	if tex != null and root is TextureRect and (root as TextureRect).texture == tex:
+		return true
+	if root is RichTextLabel and (root as RichTextLabel).text.contains(
+			String(SymbolSprites.SPRITE_PATHS[SymbolSprites.KEY_WARN])):
+		return true
+	if tex == null and has_label_containing(root, SymbolSprites.WARN_GLYPH):
+		return true
+	for child in root.get_children():
+		if has_warn_art(child):
+			return true
+	return false
+
 static func has_label_containing(root: Node, text: String) -> bool:
 	if root == null:
 		return false

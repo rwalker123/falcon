@@ -122,6 +122,8 @@ var _rows: Array[Button] = []
 var _row_icons: Array[TextureRect] = []
 var _row_glyphs: Array[Label] = []
 var _row_crews: Array[Label] = []
+## Meta on a warn-art TextureRect a cell wears (`_attach_warn_art`), so a restate can find and drop it.
+const WARN_MARK_META := &"band_source_warn_mark"
 var _row_rates: Array[Label] = []
 var _row_details: Array[Label] = []
 var _prev_button: Button = null
@@ -233,6 +235,48 @@ func _elided(label: Label) -> Label:
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.clip_text = true
 	return label
+
+## **THE CELL'S `⚠` BECOMES THE BUNDLED ART, AT RENDER TIME.** The model strings (`rate_text`,
+## `attention_text`) keep the glyph — harnesses and the tooltip read it — so the swap happens here, on the
+## Label: the glyph is cut from the displayed text and a tinted `warn` TextureRect child takes its place,
+## at the cell's left edge when the glyph LED the text (the text is pushed right by a content margin on
+## the Label's own stylebox) or just after the text when it TRAILED. No art → the glyph stays in the text.
+func _attach_warn_art(label: Label, ink: Color) -> void:
+	for child in label.get_children():
+		if child.has_meta(WARN_MARK_META):
+			label.remove_child(child)
+			child.queue_free()
+	label.remove_theme_stylebox_override("normal")
+	var text := label.text
+	if not text.contains(SymbolSprites.WARN_GLYPH):
+		return
+	var mark := SymbolSprites.warn_rect(ROW_FONT_SIZE, ink)
+	if mark == null:
+		return
+	mark.set_meta(WARN_MARK_META, true)
+	mark.size = Vector2(ROW_FONT_SIZE, ROW_FONT_SIZE)
+	var font := label.get_theme_font("font")
+	var at_start := text.strip_edges().begins_with(SymbolSprites.WARN_GLYPH)
+	var glyph_at := text.find(SymbolSprites.WARN_GLYPH)
+	var y := (ROW_HEIGHT - float(ROW_FONT_SIZE)) * 0.5
+	var slot_w := float(ROW_FONT_SIZE + SymbolSprites.MARK_GAP_PX)
+	if at_start:
+		label.text = text.replace(SymbolSprites.WARN_GLYPH, "").strip_edges()
+		var indent := StyleBoxEmpty.new()
+		indent.content_margin_left = slot_w
+		label.add_theme_stylebox_override("normal", indent)
+		mark.position = Vector2(0.0, y)
+	else:
+		# The glyph sits mid-text or trailing: its slot is held open with spaces so the art lands where
+		# the glyph stood and the text after it is not drawn over.
+		var space_w := font.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, ROW_FONT_SIZE).x
+		var pad := " ".repeat(maxi(1, int(ceil(slot_w / maxf(space_w, 1.0)))))
+		var before := text.substr(0, glyph_at)
+		var after := text.substr(glyph_at + SymbolSprites.WARN_GLYPH.length())
+		label.text = (before + pad + after).rstrip(" ")
+		var before_w := font.get_string_size(before, HORIZONTAL_ALIGNMENT_LEFT, -1, ROW_FONT_SIZE).x
+		mark.position = Vector2(before_w, y)
+	label.add_child(mark)
 
 ## A row's text cell. Font sizes are set with `add_theme_font_size_override` — `Typography.gd` is a
 ## no-op shim and styling through it fails silently.
@@ -378,9 +422,10 @@ func _render_page() -> void:
 		_row_glyphs[i].visible = sprite == null and glyph != ""
 		_row_crews[i].text = "%s%d" % [HudSelectionVocab.SOURCE_CREW_MARK,
 			int(model.get("crew", 0))]
+		var rate_ink: Color = HudStyle.WARN if bool(model.get("overdraw", false)) else HudStyle.HEALTHY
 		_row_rates[i].text = String(model.get("rate_text", ""))
-		_row_rates[i].add_theme_color_override("font_color",
-			HudStyle.WARN if bool(model.get("overdraw", false)) else HudStyle.HEALTHY)
+		_row_rates[i].add_theme_color_override("font_color", rate_ink)
+		_attach_warn_art(_row_rates[i], rate_ink)
 		# The attention state takes the cell where it has one; the build countdown otherwise; the
 		# hands walking home from the source last, in the Workforce zone's quiet ink. Only one of the
 		# first two can be true of a row — the rank is resolved from them.
@@ -397,13 +442,15 @@ func _render_page() -> void:
 			detail_ink = HudStyle.INK_DIM
 		_row_details[i].text = detail
 		_row_details[i].add_theme_color_override("font_color", detail_ink)
+		_attach_warn_art(_row_details[i], detail_ink)
 		# **THE HOVER CARRIES BOTH ELIDED CELLS**, so nothing on this row can become unreachable: the
 		# rate first (its own column clips a multi-material take), then the detail — and the walker
 		# line where the cell went to a louder fact. A row with no detail states the rate alone
 		# rather than trailing a separator over nothing.
 		var hover: Array[String] = []
-		if _row_rates[i].text != "":
-			hover.append(_row_rates[i].text)
+		var rate_full := String(model.get("rate_text", ""))
+		if rate_full != "":
+			hover.append(rate_full)
 		if detail != "":
 			hover.append(detail)
 		if homeward_text != "" and homeward_text != detail:

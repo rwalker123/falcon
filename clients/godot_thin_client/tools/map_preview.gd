@@ -3282,6 +3282,15 @@ func _assert_ladder(label: String, actual: float, expected: float) -> void:
 
 ## The general form of the above, for a claim that is already a bool. Same PASS/FAIL wording and the
 ## same sink, so one grep reads every assertion in this harness and `$?` agrees with it.
+## True when every whitespace-separated token of `text` appears among `haystack`'s tokens. The warn art
+## swap leaves a held-open gap where the glyph stood, so a cell is compared by its words, not its spacing.
+func _tokens_all_in(text: String, haystack: String) -> bool:
+	var have := haystack.split(" ", false)
+	for token in text.split(" ", false):
+		if not have.has(token):
+			return false
+	return true
+
 func _assert_map(label: String, condition: bool) -> void:
 	if condition:
 		print("map_preview: PASS — %s" % label)
@@ -7203,8 +7212,9 @@ func _source_list_states() -> void:
 			== TextServer.OVERRUN_TRIM_ELLIPSIS
 		and _map._source_list._row_rates[0].clip_text
 		and _map._source_list._row_rates[0].text != ""
-		and _map._source_list._rows[0].tooltip_text.contains(
-			_map._source_list._row_rates[0].text))
+		and _tokens_all_in(_map._source_list._row_rates[0].text,
+			_map._source_list._rows[0].tooltip_text.replace(SymbolSprites.WARN_GLYPH, " ")))
+
 
 	# State "source list quadrant" (issue #650) — **THE PLACEMENT RULE, ASKED AS ARITHMETIC.** Driven
 	# against a synthetic `bounds` rather than by panning the map: where the panel opens is a

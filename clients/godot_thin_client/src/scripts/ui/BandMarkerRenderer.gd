@@ -647,6 +647,12 @@ func _draw_band_lethal_mark(unit: Dictionary, center: Vector2, token_radius: flo
 	# `BAND_LETHAL_MARK_CLEARANCE_FACTOR`.
 	var mark_center := center + Vector2(-1.0, -1.0).normalized() \
 		* (token_radius + float(size) * _view.BAND_LETHAL_MARK_CLEARANCE_FACTOR)
+	# The bundled `warn` art tinted DANGER (the symbols family is one white tone tinted in code); the
+	# glyph is the fallback when the art is missing.
+	var lethal_art := SymbolSprites.for_symbol(SymbolSprites.KEY_WARN)
+	if lethal_art != null:
+		_view._draw_marker_sprite(mark_center, lethal_art, size, HudStyle.DANGER)
+		return
 	_view._draw_marker_glyph(mark_center, _view.BAND_LETHAL_MARK_GLYPH, size, HudStyle.DANGER,
 		_view.BAND_LETHAL_MARK_STROKE_PX)
 

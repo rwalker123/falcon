@@ -2234,7 +2234,7 @@ func _overdraw_agreement_state() -> void:
 	# The two surfaces, read back off the RENDER rather than off the model — the drawer's standing
 	# summary is the tile card's tooltip producer, and the sheet's is the compose model.
 	h._assert_hud("the drawer's standing summary flies the ⚠ on this source",
-		Q.has_label_containing(h._hud.herd_assign_controls, HudComposeVocab.OVERHUNT_FLAG))
+		Q.has_warn_art(h._hud.herd_assign_controls))
 	h._assert_hud("…and so does the sheet beside it, on the same source",
 		Readout.yields_text(h._hud._drawercompose._compose_sheet)
 			.to_upper().contains(HudComposeVocab.LOCAL_HUNT_OVERDRAW_NOTE.to_upper()))

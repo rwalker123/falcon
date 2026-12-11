@@ -333,7 +333,25 @@ const DETAIL_EXCERPT_ABSENT := "<row absent>"
 ## into two colour spans, so the rendered source never contains the line contiguously, and the bare
 ## value is no better a needle (a `50` appears in any percentage two rows up). Excerpt from the KEY,
 ## then assert on what follows it.
+## **THE WARN ART READ BACK AS THE GLYPH IT STANDS FOR.** The hazard glyph is swapped for tinted `[img]` art
+## at render time (`SymbolSprites`), so a harness reading rendered markup would no longer find it. This puts
+## the glyph back in place of each warn `[img]` — and only those — so an assertion that "the row is marked"
+## still fails if the warning goes away, and one that the mark is WARN-inked still reads the colour run.
+static func art_to_glyph(bbcode: String) -> String:
+	var warn_img := RegEx.create_from_string("\\[img=\\d+x\\d+ color=#[0-9a-fA-F]{8}\\]%s\\[/img\\]"
+		% String(SymbolSprites.SPRITE_PATHS[SymbolSprites.KEY_WARN]).replace(".", "\\."))
+	return warn_img.sub(bbcode, SymbolSprites.WARN_GLYPH, true)
+
+## A RichTextLabel's text as a reader sees it, WITH the warn art read back as its glyph: the label's own
+## BBCode, art turned to the glyph, every other image and tag stripped. `get_parsed_text()` cannot say this —
+## it answers one placeholder for every image, so it cannot tell a warning from a workers figure.
+static func plain_glyph_text(label: RichTextLabel) -> String:
+	var text := art_to_glyph(label.text)
+	text = RegEx.create_from_string("\\[img[^\\]]*\\][^\\[]*\\[/img\\]").sub(text, "", true)
+	return RegEx.create_from_string("\\[[^\\]]*\\]").sub(text, "", true)
+
 static func detail_excerpt(bbcode: String, key: String) -> String:
+	bbcode = art_to_glyph(bbcode)
 	# A row's per-row hover region (`[url=hover:<key>]…[/url]`) is invisible markup that would otherwise
 	# sit between the key and its value and spend the fixed window.
 	var hover_open := RegEx.create_from_string(

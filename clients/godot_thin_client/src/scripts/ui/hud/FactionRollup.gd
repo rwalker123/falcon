@@ -590,7 +590,8 @@ static func _alert_clause(count: int, hex: String) -> String:
 
 static func _alert_text(count: int, hex: String) -> String:
     var word := HudWorkVocab.FACTION_ALERT_ONE if count == 1 else HudWorkVocab.FACTION_ALERT_MANY % count
-    return "[color=#%s]%s %s[/color]" % [hex, HudWorkVocab.FACTION_ALERT_GLYPH, word]
+    return "[color=#%s]%s %s[/color]" % [hex,
+        SymbolSprites.swap_glyph_hex(HudWorkVocab.FACTION_ALERT_GLYPH, hex), word]
 
 ## The band page's own trend arrow, on a delta this page composed. Silent inside the epsilon, so a
 ## faction that is merely holding steady does not wear an arrow that means nothing.

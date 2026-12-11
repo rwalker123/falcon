@@ -2952,13 +2952,36 @@ const COUNT_PILL_NO_BORDER_WIDTH := 0.0
 
 ## A small dark rounded pill with centered text — shared by the primary `×N` count
 ## badge and the secondary `+N` overflow chip.
+##
+## A `⚠` in `text` is drawn as the bundled `warn` art (tinted WARN) in the glyph's place — the text
+## is split around it, so a pill never mixes the art with a glyph. With no art the glyph stays.
 func _draw_count_pill(center: Vector2, text: String) -> void:
 	var font: Font = ThemeDB.fallback_font
 	if font == null or text == "":
 		return
-	var text_size: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE)
-	_draw_pill_plate(center, text_size, MARKER_BADGE_PAD_X, MARKER_BADGE_BG)
-	draw_string(font, Vector2(center.x - text_size.x * 0.5, center.y + text_size.y * 0.32), text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE, MARKER_BADGE_FG)
+	var warn_art := SymbolSprites.for_symbol(SymbolSprites.KEY_WARN) \
+		if text.contains(SymbolSprites.WARN_GLYPH) else null
+	if warn_art == null:
+		var text_size: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE)
+		_draw_pill_plate(center, text_size, MARKER_BADGE_PAD_X, MARKER_BADGE_BG)
+		draw_string(font, Vector2(center.x - text_size.x * 0.5, center.y + text_size.y * 0.32), text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE, MARKER_BADGE_FG)
+		return
+	var parts := text.split(SymbolSprites.WARN_GLYPH, true, 1)
+	var before: String = parts[0]
+	var after: String = parts[1]
+	var art_side := float(MARKER_BADGE_FONT_SIZE)
+	var before_w: float = font.get_string_size(before, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE).x
+	var after_w: float = font.get_string_size(after, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE).x
+	var run := Vector2(before_w + art_side + after_w,
+		font.get_string_size("0", HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE).y)
+	_draw_pill_plate(center, run, MARKER_BADGE_PAD_X, MARKER_BADGE_BG)
+	var x := center.x - run.x * 0.5
+	var baseline_y := center.y + run.y * 0.32
+	draw_string(font, Vector2(x, baseline_y), before, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE, MARKER_BADGE_FG)
+	x += before_w
+	draw_texture_rect(warn_art, Rect2(Vector2(x, center.y - art_side * 0.5), Vector2(art_side, art_side)), false, HudStyle.WARN)
+	x += art_side
+	draw_string(font, Vector2(x, baseline_y), after, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE, MARKER_BADGE_FG)
 
 func _overlay_array(key: String) -> PackedFloat32Array:
 	var variant: Variant = overlay_channels.get(key, null)

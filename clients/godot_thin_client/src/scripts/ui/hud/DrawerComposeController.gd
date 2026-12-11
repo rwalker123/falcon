@@ -1712,7 +1712,8 @@ func _yield_preview_bbcode(model: Dictionary, overdraw_suffix: String) -> String
     var body := ""
     if bool(model[YIELD_MODEL_OVERDRAW]):
         body = "[color=#%s]%s %s%s[/color]" % [
-            HudStyle.WARN_HEX, HudComposeVocab.OVERHUNT_FLAG, text, overdraw_suffix]
+            HudStyle.WARN_HEX, SymbolSprites.swap_glyph(HudComposeVocab.OVERHUNT_FLAG, HudStyle.WARN),
+            text, overdraw_suffix]
     else:
         body = "[color=#%s]%s%s[/color]" % [
             HudStyle.HEALTHY_HEX, text, SourceForecast.YIELD_TOOLTIP_RENEWABLE]
@@ -6386,7 +6387,7 @@ func _build_standing_summary_from_model(model: Dictionary) -> Control:
     # ⚠ = ecological (the take outruns regrowth); the notes = labor (extra workers idle here / the
     # crew could not carry what the source offered). Same three parts, same three colours as a row.
     if bool(model["warn"]):
-        flow.add_child(HudWidgets.build_row_note_label(HudComposeVocab.OVERHUNT_FLAG, HudStyle.WARN, tooltip))
+        flow.add_child(HudWidgets.build_warn_flag(HudStyle.WARN, tooltip))
     var note := String(model["note"])
     if note != "":
         flow.add_child(HudWidgets.build_row_note_label(note,
@@ -6409,7 +6410,11 @@ func _update_standing_summary(flow: HFlowContainer, model: Dictionary) -> void:
     (flow.get_child(idx) as Label).text = String(model["text"])
     idx += 1
     if bool(model["warn"]):
-        HudWidgets.set_label_tooltip(flow.get_child(idx) as Label, tooltip)  # OVERHUNT_FLAG face is constant
+        var flag := flow.get_child(idx)  # the flag's face is constant; only its tooltip is patched
+        if flag is Label:
+            HudWidgets.set_label_tooltip(flag as Label, tooltip)
+        else:
+            (flag as Control).tooltip_text = tooltip
         idx += 1
     var note := String(model["note"])
     if note != "":

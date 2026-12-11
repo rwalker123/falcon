@@ -1,5 +1,7 @@
 extends Node
 
+const Readout := preload("res://tools/ui_preview/readouts.gd")
+
 ## Dev-only preview harness for the dockable Band / City panel (slice 2 scaffold).
 ##
 ## Instances the real BandCityPanel alongside a real HudLayer, wires the panel's
@@ -3856,7 +3858,8 @@ func _pool_card_answers(role_name: String) -> Dictionary:
 		"glyphs": drawn.map(func(c: Control) -> String:
 			return String(c.get_meta(HudWorkVocab.WORK_ROW_MARKS_META))),
 		"mark_ink": Color.TRANSPARENT if drawn.is_empty() \
-			else drawn[0].get_theme_color(FONT_COLOR_THEME_KEY),
+			else (drawn[0].modulate if drawn[0] is TextureRect \
+				else drawn[0].get_theme_color(FONT_COLOR_THEME_KEY)),
 		"title_ink": Color.TRANSPARENT if title == null \
 			else title.get_theme_color(FONT_COLOR_THEME_KEY),
 	}
@@ -4250,16 +4253,17 @@ func _assert_kit_short_marks() -> void:
 	_assert_band_panel("work kit mark — …and neither does the row on the kit that carries nothing (\"%s\")"
 		% String(itemless_model.get("kit_note", "")), String(itemless_model.get("kit_note", "x")) == "")
 	# **AND IT IS REALLY DRAWN, in the amber that says *look here*.** Found by META on the strip's ⚠.
-	var drawn: Label = null
+	var drawn: TextureRect = null
 	for control in _collect_meta_controls(_panel, HudWorkVocab.WORK_STRIP_WARN_META, []):
-		if (control.get_meta(HudWorkVocab.WORK_STRIP_WARN_META) as Array).has(short_note) and control is Label:
-			drawn = control as Label
+		if (control.get_meta(HudWorkVocab.WORK_STRIP_WARN_META) as Array).has(short_note) and control is TextureRect:
+			drawn = control as TextureRect
 	_assert_band_panel("work kit mark — …and a row on the board really MOUNTS it (%s)"
 			% ("found" if drawn != null else "no strip ⚠ carries it"), drawn != null)
 	if drawn == null:
 		return
-	_assert_band_panel("work kit mark — …in the WARN amber",
-		drawn.get_theme_color(FONT_COLOR_THEME_KEY).is_equal_approx(HudStyle.WARN))
+	_assert_band_panel("work kit mark — …as the bundled warn art, in the WARN amber",
+		drawn.texture == SymbolSprites.for_symbol(SymbolSprites.KEY_WARN)
+		and drawn.texture != null and drawn.modulate.is_equal_approx(HudStyle.WARN))
 
 ## The press target inside a strip's ladder chip (the chip is a container; its `Button` is the control).
 func _chip_button(chip: Node) -> Button:
@@ -9546,7 +9550,7 @@ func _has_text_containing(node: Node, text: String) -> bool:
 ## `RichTextLabel` under the zone is it; the zone has no other.
 func _faction_vitals_text(zone: Node) -> String:
 	if zone is RichTextLabel:
-		return (zone as RichTextLabel).text
+		return Readout.art_to_glyph((zone as RichTextLabel).text)
 	for child in zone.get_children():
 		var found := _faction_vitals_text(child)
 		if found != "":
@@ -15555,7 +15559,8 @@ func _assert_beliefs_compact_clause() -> void:
 		{"faction": 11, "pressure": 1.8, "phase": 2, "close": true, "turns_to_next": 4}]
 	var pressed_joined := "\n".join(_hud._banddetail.unit_summary_lines(
 		pressed, "", DetailFormat.Context.new(), true))
-	var forced_clause := "[color=#%s]%s %s[/color]" % [HudStyle.WARN_HEX, HudSelectionVocab.RUNG_HAZARD_GLYPH,
+	var forced_clause := "[color=#%s]%s %s[/color]" % [HudStyle.WARN_HEX,
+		SymbolSprites.swap_glyph_hex(HudSelectionVocab.RUNG_HAZARD_GLYPH, HudStyle.WARN_HEX),
 		HudDisclosureVocab.CULTURE_PRESSURE_COMPACT_FORCED_FORMAT % "Reedwalkers"]
 	_assert_band_panel("culture pressure compact: the strongest phase>=2 row wears one amber clause",
 		pressed_joined.contains(forced_clause) and not pressed_joined.contains("Ashfolk"))
@@ -15672,7 +15677,7 @@ func _pooled_receiver_band_fixture() -> Dictionary:
 func _all_text_under(node: Node) -> String:
 	var out := ""
 	if node is RichTextLabel:
-		out += (node as RichTextLabel).get_parsed_text() + "\n"
+		out += Readout.plain_glyph_text(node as RichTextLabel) + "\n"
 	elif node is Label:
 		out += (node as Label).text + "\n"
 	for child in node.get_children():

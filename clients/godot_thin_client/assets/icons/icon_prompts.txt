@@ -2316,6 +2316,7 @@ envoy: Flat vector game icon of a single rolled-up hide message bundle lying hor
 # warn.png — ⚠, the client's warning mark (37 call sites: overhunt flags, unstaffed badges, lethal
 # band mark, overflow marker, inline warnings).
 warn: Flat vector interface symbol of a warning sign, one bold equilateral triangle with softly rounded corners pointing upward, a thick exclamation mark inside it cut clean through the triangle as a hole filled with the SAME flat magenta as the background, the exclamation mark a thick vertical bar above a round dot, drawn as a single solid shape in pure flat white only, one single colour, no second tone, no shading, no gradient, no outline of any kind and no dark border, no yellow, no black, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the triangle on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+# SHIPPED: keyed --lo 85 --hi 200, flattened to one white tone.
 
 # flag.png — ⚑, the pennant: the turn orb's opening-loadout rows, the foreign-rung mark on the
 # selection card, the scout map glyph's fallback.

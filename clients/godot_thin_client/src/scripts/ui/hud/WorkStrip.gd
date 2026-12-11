@@ -178,8 +178,14 @@ static func build(model: Dictionary, handlers: Dictionary, sheet: bool = false) 
         marks.add_child(floor_label)
     var warn_lines: Array = model.get(M_WARN_LINES, [])
     if not warn_lines.is_empty():
-        var warn := _mark_label(HudSelectionVocab.RUNG_HAZARD_GLYPH, HudStyle.WARN,
-            HudWorkVocab.WORK_STRIP_WARN_SEPARATOR.join(PackedStringArray(warn_lines)))
+        var warn_tip := HudWorkVocab.WORK_STRIP_WARN_SEPARATOR.join(PackedStringArray(warn_lines))
+        var warn: Control = SymbolSprites.warn_rect(HudWorkVocab.WORK_ROW_FONT_SIZE, HudStyle.WARN)
+        if warn != null:
+            # The art in the glyph's place; PASS so the tooltip shows and the press still reaches the row.
+            warn.mouse_filter = Control.MOUSE_FILTER_PASS
+            warn.tooltip_text = warn_tip
+        else:
+            warn = _mark_label(HudSelectionVocab.RUNG_HAZARD_GLYPH, HudStyle.WARN, warn_tip)
         warn.set_meta(HudWorkVocab.WORK_STRIP_WARN_META, warn_lines)
         marks.add_child(warn)
     var info_tip := String(model.get(M_INFO_TIP, ""))
