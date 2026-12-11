@@ -2878,7 +2878,7 @@ const RUNG_TRACK_TITLE := "TAKE IT TO…"
 ## buildable rung an ENABLED button, a locked one a DISABLED button whose right-hand side is the lock
 ## and the blocker in WARN — `🔒 Roadbuilding` — and whose hover says how to unlock it. The rung the
 ## source stands on, and the rungs below it, are plain markers.
-const RUNG_LOCKED_FACE_FORMAT := "🔒 %s"
+const RUNG_LOCKED_FACE_FORMAT := "🔒" + SymbolFonts.TEXT_PRESENTATION + " %s"
 
 ## The hover's first line on a rung locked on a CRAFT — the craft's display name off the ladder's own
 ## knowledge roster, then the rung as the `once it's …` clause says it (`tending_rung_phrase`).

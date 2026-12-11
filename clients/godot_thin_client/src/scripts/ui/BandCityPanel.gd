@@ -408,7 +408,7 @@ const CRAFTING_TOOLTIP := HudCraftingVocab.LAUNCH_TOOLTIP
 ## ⚒'s are: the header and the panel it opens cannot then drift apart.
 const KNOWLEDGE_GLYPH := HudKnowledgeVocab.LAUNCH_GLYPH
 const KNOWLEDGE_TOOLTIP := HudKnowledgeVocab.LAUNCH_TOOLTIP
-const DEFAULT_STAGE_GLYPH := "⛺" # ⛺  nomadic fallback
+const DEFAULT_STAGE_GLYPH := "⛺" + SymbolFonts.TEXT_PRESENTATION # ⛺  nomadic fallback
 ## The subject cluster's affordance, cleared while the subject is not jumpable (`set_subject_jumpable`).
 const SUBJECT_JUMP_TOOLTIP := "Jump to this band on the map"
 

@@ -125,7 +125,7 @@ func _set_controls_enabled(enabled: bool) -> void:
 
 func _render_locked() -> void:
 	if _summary_text != null:
-		_summary_text.text = "[b]Crisis Telemetry[/b]\n[i]🔒 Locked — the crisis dashboard comes online once your civilization completes a Crisis-field Great Discovery.[/i]"
+		_summary_text.text = "[b]Crisis Telemetry[/b]\n[i]🔒\uFE0E Locked — the crisis dashboard comes online once your civilization completes a Crisis-field Great Discovery.[/i]"
 	if _alerts_text != null:
 		_alerts_text.text = "[i]Crisis alerts appear here after the Crisis capability unlocks.[/i]"
 

@@ -258,7 +258,7 @@ func _render() -> void:
 
 func _render_locked() -> void:
 	if _summary_text != null:
-		_summary_text.text = "[b]Knowledge Ledger[/b]\n[i]🔒 Locked — the espionage & counter-intelligence ledger comes online once your civilization unlocks Tier II espionage.[/i]"
+		_summary_text.text = "[b]Knowledge Ledger[/b]\n[i]🔒\uFE0E Locked — the espionage & counter-intelligence ledger comes online once your civilization unlocks Tier II espionage.[/i]"
 	if _events_text != null:
 		_events_text.text = "[i]Knowledge telemetry appears here after espionage is unlocked.[/i]"
 	if _progress_list != null:

@@ -4315,7 +4315,7 @@ func _snapshot_work() -> Dictionary:
 	# while the DRAWDOWN forage genuinely overdraws → `overdraws=true` → ⚠. The two flags are
 	# independent of the floor MARK beside them, which is why one frame carries both spreads.
 	var assignments := [
-		# The FLOOR drives the yield label's trailing zone mark (♻ peak / ⇊ drawdown / 💀 strip /
+		# The FLOOR drives the yield label's trailing zone mark (♻ peak / ⇊ drawdown / ☠ strip /
 		# ⬆ learning / ⊘ untouched) — two different ones here so the map read is verifiable in one
 		# frame. `_assert_work_floor_marks` pins that they stay different.
 		{"kind": "forage", "workers": 5, "target_x": FORAGE_A_X, "target_y": FORAGE_A_Y, "floor": WORK_PEAK_FLOOR, "actual_yield": 0.48, "sustainable_yield": 0.48, "overdraws": false},

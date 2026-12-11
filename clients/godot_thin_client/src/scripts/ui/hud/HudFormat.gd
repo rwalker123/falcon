@@ -45,7 +45,7 @@ const PANEL_EXPEDITION_TRADE_GLYPH := "📦"
 ## The STATIONED party's mark (issue #774) — a party that has dropped anchor at a tied band. Text, not
 ## the FALLBACK only (`hud/station.png` is its art), and `expedition_mission_glyph` must not hand it
 ## the scout flag, which would read a posted party as one out looking for something.
-const PANEL_EXPEDITION_STATION_GLYPH := "⚓"
+const PANEL_EXPEDITION_STATION_GLYPH := "⚓" + SymbolFonts.TEXT_PRESENTATION
 ## An envoy carries a message, not goods: the letter, where a trade party wears the cart.
 const PANEL_EXPEDITION_ENVOY_GLYPH := "✉"
 

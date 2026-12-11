@@ -71,6 +71,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/tribe_panel.gd",
 	"res://tools/ui_preview/chapters/city_panel.gd",
 	"res://tools/ui_preview/chapters/settlement_progress.gd",
+	"res://tools/ui_preview/chapters/symbol_fonts.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in
