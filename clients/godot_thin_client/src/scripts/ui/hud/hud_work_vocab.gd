@@ -1816,7 +1816,11 @@ const WORK_ROW_READY_FORMAT := "⌃%s"
 ## so that slot renders NOTHING at all on the very row this control belongs to. Extending a pen is
 ## what you do AFTER the ladder is finished; the mark is what the job acts on, a ring widening the pen
 ## the mark denotes.
-const WORK_ROW_RING_FORMAT := "%s⌃"
+const WORK_ROW_RING_CHEVRON := "⌃"
+
+## The glyph-fallback face (`<rung glyph>⌃`). Where the verb has bundled art the button carries the art as
+## its icon and its text is the chevron alone, so one button never shows art AND a glyph.
+const WORK_ROW_RING_FORMAT := "%s" + WORK_ROW_RING_CHEVRON
 
 ## …and its hover, which has to say what the mark alone cannot: that the caret is about the PEN's size
 ## rather than about climbing anything.

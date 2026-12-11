@@ -12586,7 +12586,10 @@ func _assert_ring_caret_rides_the_standing_mark() -> void:
 	_assert_band_panel("ring caret — …and the board really draws it as a PRESSABLE mark (%s)"
 			% ("yes" if pressable != null else "no"),
 		mark != null and pressable != null
-			and pressable.text == HudWorkVocab.WORK_ROW_RING_FORMAT % DetailFormat.CORRAL_GLYPH)
+			and ((HudSprites.for_policy("corral") != null and pressable.icon == HudSprites.for_policy("corral")
+				and pressable.text == HudWorkVocab.WORK_ROW_RING_CHEVRON)
+			or (HudSprites.for_policy("corral") == null
+				and pressable.text == HudWorkVocab.WORK_ROW_RING_FORMAT % DetailFormat.CORRAL_GLYPH)))
 	# **THE RING IN FLIGHT WITHDRAWS THE OFFER**, driven off the same fixture so nothing else moves.
 	var ringing := _rung_herd_fixtures()
 	for herd_variant in ringing:
@@ -12636,7 +12639,12 @@ func _assert_rung_labels_are_hoverable() -> void:
 		if String(mark.get_meta(HudWorkVocab.WORK_ROW_RUNG_META)) == "":
 			continue   # a WILD row's reserved-but-empty slot — nothing to hover
 		marked += 1
-		var face: String = mark.text if mark is Label else (mark as Button).text
+		# An ART mark is a TextureRect (no text), so the face names its meta instead.
+		var face: String = String(mark.get_meta(HudWorkVocab.WORK_ROW_RUNG_META))
+		if mark is Label:
+			face = (mark as Label).text
+		elif mark is Button and (mark as Button).text != "":
+			face = (mark as Button).text
 		if mark.tooltip_text == "":
 			_fail("rung mark '%s' carries no tooltip" % face)
 			return

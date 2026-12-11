@@ -60,6 +60,8 @@ const STATE_OPEN := "open"
 const ROW_RUNG_KEY := "rung"
 const ROW_IMPROVEMENT_KEY := "improvement"
 const ROW_NAME_KEY := "name"
+## The verb whose bundled art (`HudSprites.for_policy`) stands in for the glyph leading the row's name.
+const ROW_VERB_ART_KEY := "verb_art"
 const ROW_STATE_KEY := "state"
 const ROW_WORK_KEY := "work_remaining"
 const ROW_TURNS_KEY := "turns_remaining"
@@ -197,6 +199,7 @@ static func track(kind: String, source: Dictionary, prefix: String, improvement:
             ROW_RUNG_KEY: rung_key,
             ROW_IMPROVEMENT_KEY: verb,
             ROW_NAME_KEY: _rung_name(verb, source, prefix),
+            ROW_VERB_ART_KEY: verb,
             ROW_WORK_KEY: WORK_UNKNOWN,
             ROW_TURNS_KEY: SourceForecast.BUILD_TURNS_NO_ESTIMATE,
             ROW_REASONS_KEY: [] as Array[String],
@@ -800,9 +803,15 @@ static func _stamp_row(node: Control, row: Dictionary, state: String) -> void:
     node.set_meta(HudWorkVocab.RUNG_TRACK_RUNG_META, String(row.get(ROW_RUNG_KEY, "")))
     node.tooltip_text = String(row.get(ROW_TOOLTIP_KEY, ""))
 
-static func _row_name_label(row: Dictionary, ink: Color) -> Label:
+static func _row_name_label(row: Dictionary, ink: Color) -> Control:
     var name := Label.new()
     name.text = String(row.get(ROW_NAME_KEY, ""))
+    var art := HudSprites.for_policy(String(row.get(ROW_VERB_ART_KEY, "")))
+    var lead := FoodIcons.for_policy(String(row.get(ROW_VERB_ART_KEY, ""))) + " "
+    if art != null and name.text.begins_with(lead):
+        # Art OR glyph, never both: the name keeps its words and the mark leads it as a texture.
+        name.text = name.text.substr(lead.length())
+        return _name_with_art(name, art, row, ink)
     name.clip_text = true
     name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
     name.custom_minimum_size = Vector2(float(row.get(ROW_NAME_WIDTH_KEY,
@@ -811,6 +820,26 @@ static func _row_name_label(row: Dictionary, ink: Color) -> Label:
     name.add_theme_font_size_override("font_size", HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE)
     name.mouse_filter = Control.MOUSE_FILTER_IGNORE
     return name
+
+## A rung's name led by its verb's ART: one `HBoxContainer` of the mark and the words, the pair taking the
+## name column's width so the row's value column does not move.
+static func _name_with_art(name: Label, art: Texture2D, row: Dictionary, ink: Color) -> Control:
+    var box := HBoxContainer.new()
+    box.custom_minimum_size = Vector2(float(row.get(ROW_NAME_WIDTH_KEY,
+        HudWorkVocab.RUNG_TRACK_NAME_WIDTH)), 0.0)
+    box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var mark := HudWidgets.build_marker_icon(art, "", HudWorkVocab.WORK_ROW_ICON_WIDTH,
+        HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE)
+    mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    box.add_child(mark)
+    name.clip_text = true
+    name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    name.add_theme_color_override("font_color", ink)
+    name.add_theme_font_size_override("font_size", HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE)
+    name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    box.add_child(name)
+    return box
 
 ## **THE RUNG AS A BUTTON.** A `PanelContainer` holds two children over one rect: a ghost `Button` that
 ## is the hit area and the chrome (FIRST, so it draws beneath), and the content — name, face and the

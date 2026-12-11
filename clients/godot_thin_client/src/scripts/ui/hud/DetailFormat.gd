@@ -126,6 +126,35 @@ const CORRAL_GLYPH := "🐄"
 # make pastoral and penned indistinguishable — the one distinction a rung mark exists to draw.
 const CULTIVATION_GLYPH := "🌾"
 
+## The pixel side of a rung badge's art inside a detail row (`rung_badge_markup`); the door mark's size,
+## since both sit in the same rows and a badge drawn bigger than the figure beside it reads as emphasis.
+const RUNG_BADGE_IMG_PX := HudDisclosureVocab.DOOR_MARK_ICON_PX
+
+## **A RUNG BADGE'S GLYPH BECOMES ITS VERB'S ART, AT RENDER TIME.** The `*_built_label` helpers keep
+## returning glyph-led strings (harness needles, `rung_value_hex`'s word needles and every plain-text
+## consumer read them), and the detail renderer — whose host is a `RichTextLabel` — swaps the lead for
+## `[img]` here, the `door_mark` mechanism. The colour emoji 🐄 / 🌾 render differently per platform;
+## the art does not. A verb with no bundled art leaves the glyph in place (the null fallback).
+## Order matters: `Domesticated` (the TAME rung) is matched before the generic corral lead.
+static func rung_badge_markup(text: String) -> String:
+    var pairs := [
+        [husbandry_built_label(), HudConst.LABOR_POLICY_TAME, HUSBANDRY_BUILT_WORD],
+        [cultivation_built_label(), SourceForecast.IMPROVEMENT_CULTIVATE, CULTIVATION_BUILT_WORD],
+        [field_built_label(), HudConst.LABOR_POLICY_SOW, FIELD_BADGE_LABEL],
+        [CORRAL_GLYPH + " ", "corral", ""],
+    ]
+    for pair in pairs:
+        var label := String(pair[0])
+        if not text.contains(label):
+            continue
+        var verb := String(pair[1])
+        var path := String(HudSprites.SPRITE_PATHS.get(verb, ""))
+        if path == "" or HudSprites.for_policy(verb) == null:
+            continue
+        var img := "[img=%dx%d]%s[/img] " % [RUNG_BADGE_IMG_PX, RUNG_BADGE_IMG_PX, path]
+        return text.replace(label, img + String(pair[2]))
+    return text
+
 static func field_glyph() -> String:
     return FoodIcons.for_policy(HudConst.LABOR_POLICY_SOW)
 
@@ -1261,7 +1290,8 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
             if fills:
                 table_key_widths[table_index] = maxf(table_key_widths[table_index],
                     _rendered_width(context, row_key))
-            var value_run := "[color=#%s]%s[/color]" % [_value_hex(row_key, String(kv[1]), context), kv[1]]
+            var value_run := "[color=#%s]%s[/color]" % [_value_hex(row_key, String(kv[1]), context),
+                rung_badge_markup(String(kv[1]))]
             if context.value_runs.has(line_index):
                 value_run = String(context.value_runs[line_index])
             var key_run := _key_cell(row_key, context)

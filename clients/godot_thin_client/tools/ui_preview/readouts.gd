@@ -339,6 +339,9 @@ static func detail_excerpt(bbcode: String, key: String) -> String:
 	var hover_open := RegEx.create_from_string(
 		"\\[url=%s[^\\]]*\\]" % HudDisclosureVocab.ROW_HOVER_META_PREFIX)
 	bbcode = hover_open.sub(bbcode, "", true).replace("[/url]", "")
+	# An inline `[img]` (a rung badge's art, the door's workers figure) is a long path that would spend the
+	# window without being a reading, so it is cut the way a hover run is.
+	bbcode = RegEx.create_from_string("\\[img[^\\]]*\\][^\\[]*\\[/img\\]").sub(bbcode, "", true)
 	var at := bbcode.find(key)
 	if at < 0:
 		return DETAIL_EXCERPT_ABSENT

@@ -45,14 +45,14 @@ const GATE_REASON_SEED_SELECTION_KNOWLEDGE_FORMAT := "Your people know Seed Sele
 const GATE_REASON_PENNING_KNOWLEDGE_FORMAT := "Your people know Penning %d%% — %s hunt a tamed herd to learn it"
 
 # The SOURCE reasons — this one animal/patch's own build meter. `Corral`'s remedy now names the
-# `Tame` VERB (glyph %s), not "Sustain-hunt this Thriving herd": since slice 3a, Sustain tames
+# `Tame` VERB (named in words, no glyph: a colour emoji differs per platform), not "Sustain-hunt this Thriving herd": since slice 3a, Sustain tames
 # nothing. That correction is the single most load-bearing copy fix in this slice — the old sentence
 # is the exact hidden rule the arc exists to kill.
 ## The catalog-driven forms a rung with no hand-written sentence reads through (issue #175): the craft
 ## by its knowledge id, and the rung beneath by its catalog name.
 const GATE_REASON_KNOWLEDGE_FALLBACK_FORMAT := "Your people know %s %d%% — %s keep working this source to learn it"
-const GATE_REASON_RUNG_BELOW_FALLBACK_FORMAT := "The %s is %d%% raised — %s finish it first"
-const GATE_REASON_HERD_DOMESTICATED_FORMAT := "This herd is %d%% tamed — %s Tame it to finish"
+const GATE_REASON_RUNG_BELOW_FALLBACK_FORMAT := "The %s is %d%% raised — finish it first"
+const GATE_REASON_HERD_DOMESTICATED_FORMAT := "This herd is %d%% tamed — Tame it to finish"
 
 # **THE TWO REFUSALS THAT NAME NO REMEDY, because there is not one** — the destination picker's, and
 # its alone. Every other reason here says what is missing AND how to fix it; these say the ladder

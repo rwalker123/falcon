@@ -3344,7 +3344,7 @@ func _put_tile_ladder_chip(strip_row: Dictionary, improvement: Dictionary, tile:
     if HudDepositVocab.is_queued(site) and not next_entry.is_empty():
         var verb := HudDepositVocab.catalog_verb(next_entry)
         strip_row["building_glyph"] = FoodIcons.for_policy(verb)
-        strip_row["building_sprite"] = HudTileVocab.rung_mark(next_entry)
+        strip_row["building_sprite"] = _rung_or_verb_mark(next_entry, verb)
         strip_row["building_name"] = HudDepositVocab.catalog_display_name(next_entry)
         strip_row["building_policy"] = verb
         strip_row["building_progress"] = HudDepositVocab.build_fraction_of(site)
@@ -3358,7 +3358,7 @@ func _put_tile_ladder_chip(strip_row: Dictionary, improvement: Dictionary, tile:
         _topbar.knowledge_labels() if _topbar != null else {}, crew, tile_info)
     if not ready.is_empty():
         strip_row["ready_glyph"] = FoodIcons.for_policy(HudDepositVocab.catalog_verb(ready))
-        strip_row["ready_sprite"] = HudTileVocab.rung_mark(ready)
+        strip_row["ready_sprite"] = _rung_or_verb_mark(ready, HudDepositVocab.catalog_verb(ready))
         strip_row["ready_name"] = HudDepositVocab.catalog_display_name(ready)
 
 ## **ONE WORKING'S ROW — a harvest or hunt row's shape** (the site rows' shell, `_site_row_shell`).
@@ -3458,6 +3458,7 @@ func _extract_strip_row(model: Dictionary, deposit: Dictionary, ladder: Array[Di
     if climbing and not next_entry.is_empty():
         var verb := HudDepositVocab.catalog_verb(next_entry)
         row["building_glyph"] = FoodIcons.for_policy(verb)
+        row["building_sprite"] = _verb_mark(verb)
         row["building_policy"] = verb
         row["building_progress"] = meter
         # The working's own build crew (`builders_staffed` on its `deposits` row) and the hover it states.
@@ -3470,7 +3471,18 @@ func _extract_strip_row(model: Dictionary, deposit: Dictionary, ladder: Array[Di
             _topbar.knowledge_labels() if _topbar != null else {}, cutters)
         if not ready.is_empty():
             row["ready_glyph"] = FoodIcons.for_policy(HudDepositVocab.catalog_verb(ready))
+            row["ready_sprite"] = _verb_mark(HudDepositVocab.catalog_verb(ready))
     return row
+
+## The `HudSprites` mark id for an improvement verb, `""` where the verb has no art (the chip then keeps
+## its text glyph). The mark id IS the verb, so this only asks whether a texture stands behind it.
+static func _verb_mark(verb: String) -> String:
+    return verb.strip_edges().to_lower() if HudSprites.for_policy(verb) != null else ""
+
+## A tile-branch rung's own mark where it has one (`storage_pit`, `monument`), else its verb's.
+static func _rung_or_verb_mark(entry: Dictionary, verb: String) -> String:
+    var mark := HudTileVocab.rung_mark(entry)
+    return mark if mark != "" else _verb_mark(verb)
 
 ## **THE GROUNDWORK ROW'S YIELD LINE** — what this band's crew takes (`+0.30 wood /turn`, off the band's
 ## own `extract` row through `SourceForecast.source_yield_readout`, the harvest row's accounts
@@ -5389,6 +5401,7 @@ func _work_source_model(band: Dictionary, key: Variant, m: Dictionary, kind: Str
         "muted_note": String(yld.get("muted_note", "")), "warn_lines": warn_lines,
         # The source's STANDING RUNG — orthogonal to `marks`, which carries the verb in flight.
         "rung_glyph": String(rung.get("glyph", "")), "rung_tooltip": String(rung.get("tooltip", "")),
+        "rung_sprite": String(rung.get("sprite", "")),
         # …and the same rung's FACE, for the inspector strip's head line (§4.9 item 12c). It rides
         # the model beside the glyph because the two are one answer in two registers — a mark for
         # the row, a face for the strip — and `SourceForecast.standing_improvement` is the single
@@ -5413,6 +5426,7 @@ func _work_source_model(band: Dictionary, key: Variant, m: Dictionary, kind: Str
         "ring_progress": SourceForecast.pen_extend_fraction(live_herd),
         # The rung this source could climb NOW ("" for none) — see `ready` above.
         "ready_policy": String(ready.get("policy", "")), "ready_glyph": String(ready.get("glyph", "")),
+        "ready_sprite": _verb_mark(String(ready.get("policy", ""))),
         # …and the hover BOTH the mark and the row state, resolved once above.
         "ready_tooltip": ready_tooltip,
         # The LEG the crew is on right now, and how far into it. Both Work-tab readouts spend
@@ -5421,6 +5435,7 @@ func _work_source_model(band: Dictionary, key: Variant, m: Dictionary, kind: Str
         # than the entry's destination.
         "building_policy": String(building.get("policy", "")),
         "building_glyph": String(building.get("glyph", "")),
+        "building_sprite": _verb_mark(String(building.get("policy", ""))),
         "building_progress": float(building.get("progress", 0.0)),
         # **A RING QUOTES ITS OWN METER, BECAUSE THE LADDER HAS NOTHING TO QUOTE FOR IT.** An
         # `extend_pen` entry widens the pen rung its herd already stands on — there is no leg to
@@ -5656,22 +5671,22 @@ func _work_source_rung(kind: String, patch: Dictionary, herd: Dictionary) -> Dic
         SourceForecast.IMPROVEMENT_SOW:
             var field_crop := String(patch.get("committed_display_name", "")).strip_edges()
             return {
-                "glyph": DetailFormat.field_glyph(),
+                "glyph": DetailFormat.field_glyph(), "sprite": HudConst.LABOR_POLICY_SOW,
                 "tooltip": HudWorkVocab.WORK_ROW_RUNG_FIELD_TOOLTIP if field_crop == "" \
                     else HudWorkVocab.WORK_ROW_RUNG_FIELD_CROP_FORMAT % field_crop,
             }
         SourceForecast.IMPROVEMENT_CULTIVATE:
             var crop := String(patch.get("committed_display_name", "")).strip_edges()
             return {
-                "glyph": DetailFormat.CULTIVATION_GLYPH,
+                "glyph": DetailFormat.CULTIVATION_GLYPH, "sprite": SourceForecast.IMPROVEMENT_CULTIVATE,
                 "tooltip": HudWorkVocab.WORK_ROW_RUNG_TENDED_TOOLTIP if crop == "" \
                     else HudWorkVocab.WORK_ROW_RUNG_TENDED_CROP_FORMAT % crop,
             }
         SourceForecast.IMPROVEMENT_CORRAL:
-            return {"glyph": DetailFormat.CORRAL_GLYPH,
+            return {"glyph": DetailFormat.CORRAL_GLYPH, "sprite": "corral",
                 "tooltip": HudWorkVocab.WORK_ROW_RUNG_PENNED_TOOLTIP}
         SourceForecast.IMPROVEMENT_TAME:
-            return {"glyph": DetailFormat.pastoral_glyph(),
+            return {"glyph": DetailFormat.pastoral_glyph(), "sprite": HudConst.LABOR_POLICY_TAME,
                 "tooltip": HudWorkVocab.WORK_ROW_RUNG_PASTORAL_TOOLTIP}
     return {}
 

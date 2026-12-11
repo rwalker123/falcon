@@ -190,6 +190,11 @@ const KIND_ICON_SPRITE := {
 	# silhouette — and it does not have to carry the meaning alone: the row's DANGER stripe is
 	# immediately to its left and its label is immediately to its right.
 	KIND_STARVING: "starving",
+	# The three under-kept / starving-pen rows wear their ladder verb's art (`HudSprites.for_policy`'s
+	# mark id IS the verb); the `KIND_ICON` glyph is the fallback if the texture is null.
+	KIND_STARVING_PEN: FoodIcons.POLICY_CORRAL,
+	KIND_UNDER_KEPT_RUNG: FoodIcons.POLICY_SOW,
+	KIND_UNDER_KEPT_HERD: FoodIcons.POLICY_TAME,
 }
 
 # ---- geometry (named constants; no magic literals) -------------------------

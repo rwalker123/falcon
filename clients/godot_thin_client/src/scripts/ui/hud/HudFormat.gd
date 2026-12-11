@@ -431,11 +431,6 @@ static func join_tooltip_lines(lines: Array) -> String:
     return SourceForecast.TOOLTIP_LINE_SEPARATOR.join(parts)
 
 
-## rung readout shares (the gate-reason lines, the work inspector's standing-investment line and its
-## confirm), so a rung can never read one way beside the picker and another in the dialog.
-static func policy_face(policy: String) -> String:
-    return "%s%s" % [source_icon_prefix(FoodIcons.for_policy(policy)), policy.capitalize()]
-
 ## **THE PLANT WEB'S CREW NOUN, AND THE ONE PLACE IT IS DECIDED.** It is `Harvesters` at every rung —
 ## wild stand, Tended Patch, Field — because the crew never changes; only the ground does, and the
 ## row's rung MARK already says which ground it is (`docs/plan_standing_upkeep.md` §4.9 item 12c).

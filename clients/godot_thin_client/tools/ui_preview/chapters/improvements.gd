@@ -288,7 +288,7 @@ const BUILD_CREW_UNDIPPED_TAKE := "0.96"
 ## longer exists. The caller spells the expected value from the shipped format, so the claim stays
 ## about which of the four hazard states this is and what colour it wears.
 func _rung_value_markup(value: String, hex: String) -> String:
-	return "[color=#%s]%s[/color]" % [hex, value]
+	return "[color=#%s]%s[/color]" % [hex, DetailFormat.rung_badge_markup(value)]
 
 ## **ONE RUNG ROW'S VALUE AT A GIVEN PUBLISHED TURN ANSWER**, asked of the producer over a source
 ## dict carrying nothing but that answer and this chapter's meter — the shape that reaches the states
