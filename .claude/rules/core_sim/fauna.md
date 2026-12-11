@@ -878,6 +878,17 @@ deleted along with the Fog-of-Knowledge `fogRaster` overlay it existed to feed (
 > gate: any pairing lands with chance `attack / (attack + defense)`, so the fight never reads it). It is
 > deliberately not `attack_clears_defense`, the predator's `attack >= defense` prey rule.
 >
+> **The useful-crew plateau reads the same floor per hand.** `fauna::hunt_useful_crew(curve, floor_animals)`
+> counts a rise in the curve only when the rise shared over the hands it adds
+> (`(row.likely - best) / (row.workers - plateau)`) passes `fauna::hand_is_viable` against
+> `fauna::viable_marginal_animals` = `min_viable_take` over the herd's `food_per_body` (the same price
+> `expected_food_per_hunter` reads, with its unpriced fallback). A hand whose reach lets the armed hands'
+> blows land on more bodies adds real take and passes; a hand adding under the floor does not. The
+> staffing's crews and a row's `workersNeeded` are read off the same curve and the same plateau
+> (`fauna::CrewCurve`, below), so they cannot differ from it. The unarmed hands the plateau counts are
+> **beaters**: the roll lets a bare hand widen the party's reach so the armed hands' blows find more
+> bodies, and alone a bare hand still takes next to nothing.
+>
 > **Quantisation never divides by a food number it has not established is positive.** The old
 > "flooring in provisions and in biomass agree, a positive linear factor cancels" note is **false** for
 > an inedible species: `provisions_per_biomass == 0` makes `floor(food_ceiling / food_per_animal)` a
@@ -1139,33 +1150,52 @@ deleted along with the Fog-of-Knowledge `fogRaster` overlay it existed to feed (
 >   the pen's no-engagement-stage reading as the liveness half — that harness holds `wariness` at its
 >   identity, so the retreat's own effect is pinned separately by
 >   `the_exported_crew_is_what_the_retreat_lets_land`).
-> - **A hunt crew is sized on a RATE, through ONE function** (`fauna::hunt_crew_for_take`). The
->   target is meat per turn and the crew is the smallest whose haul, reach and **fight** all cover it:
->   `max(haul, ceil(animals a turn / (engage_rate x stay)), ceil(animals a turn / bodies per
->   hunter))`, `animals a turn = target / body` (`FightRate` is the fight's per-hunter bodies, from
->   `expected_damage_per_blow x lethality / durability`, close combat applied). The staffing passes ask it for the
->   hold, reach and useful targets (`staffing::hunt_input`), the labor arm and the assign-time seed
->   ask it for `workers_needed` through `hunt_crew_needed`, and the kit claim's twin
->   `hunt_useful_take_hands` reads the same terms - so the hold, reach and useful crews and
->   `workers_needed` are one function of the target, and the curve's plateau (`hunt_useful_crew`) lands
->   on the same crew. Two things it deliberately does NOT do:
->   - **It does not size a whole animal in one turn.** The crew terms were `floor(target / body) + 1`
->     - enough hands to fell a whole animal in a single turn - and a herd whose regrowth is a third of
->     an animal a turn was staffed with eleven hunters (the live Wild Aurochs row). The fight banks
->     across turns on the wound ledger, the reach is fractional and a source that cannot spare a body
->     pauses and accumulates, so the take is a rate and the crew is the hands that average it.
->   - **It does not ask a crew for more than the take can reach.** The engagement is clamped to the
->     room before the retreat, so the most that lands is `room x stay`; the target is capped there
->     (`hunt_crew_terms`), which is why the useful crew and the curve's plateau agree (7 and 7 on the
->     live row, where the room alone would have asked for 9).
->   The retreat still prices a target BELOW that cap (a hold or reach
->   crew: `a_wary_boar_herd_needs_the_hands_the_retreat_costs`), and cancels at the room itself
->   (`the_exported_crew_is_what_the_retreat_lets_land`). `FightRate::CannotWound` is `None` from `hunt_crew_for_take` (no headcount of that party takes
->   anything), and `hunt_crew_needed` reads the haul and reach alone there. Pinned by
+> - **A hunt crew is read off the CREW CURVE, the ONE authority** (`fauna::CrewCurve`, over
+>   `fauna::hunt_crew_take_curve_with`). The closed-form crew (`hunt_crew_for_take`,
+>   `hunt_crew_needed`, `hunt_crew_terms`: haul, reach and fight inverted against a target) is
+>   **retired**: it named a crew the curve's plateau did not wherever the curve kept rising from reach
+>   alone. The curve resolves keep-first, the party, the engagement, the retreat and the fight per
+>   crew size, so every reader sizes the hands off its rows:
+>   - the **plateau** is `hunt_useful_crew` over the curve at the viable-hand floor
+>     (`viable_marginal_animals`, `min_viable_take`) - the wire's `huntUsefulWorkers`, the staffing's
+>     useful crew and a row's `workersNeeded` are that one number;
+>   - a **target** below the room (the hold and reach crews) is the smallest crew whose expected take
+>     reaches it (`CrewCurve::hands_for`, never above the plateau); the whole room is the plateau;
+>   - **a hand with no weapon is a beater.** The roll lets an unarmed hand widen the party's reach so
+>     the armed hands' blows find more bodies; it counts when the rise it adds passes the viable-hand
+>     floor, and alone it takes about nothing. The plateau is therefore the curve's viable-floor
+>     plateau and `armed_crew` is the hands the band can arm - they are different numbers on purpose.
+>   `None` (the plateau is zero) is a party no headcount of which takes anything.
+
+  **Cost and reach.** The curve resolves one crew size at a time and stops once
+  `CURVE_FLAT_TAIL` rows in a row add no viable rise, so a band of a hundred hands pricing a herd that
+  tops out at nine resolves about seventeen rows; `combat::expected_absorbed_damage` (the fight's
+  exact clamp, quadratic in the swings) is memoised on its inputs because every staffing probe of one
+  herd resolves the same rows. A `workersNeeded` is read over the band's own hands (the pool), so it
+  is never above them. **A bare hand is dealt to a hunt row when it beats**: the chief's staffing
+  (`staffing::hunt_input`) reads `bare_can_work` as "a bare party wounds the quarry, or the curve
+  beside the heads the band's own gear arms still rises" (`HuntHands::beaters_add`), and the leaderless
+  staffing reads it the same way (two staffing paths never disagree about one quarry); its bare deal
+  stops at `min(useful crew at the heads kitted, useful crew with every head armed)`, so the staffed
+  useful crew is the row's `workersNeeded`. **Per-turn memo:** `staffing::SHARED_CURVES` (thread-local,
+  cleared as each labor pass opens) shares resolved curves across probes, keyed on the herd's and the
+  gear's content, the configs, kit, rank, floor and arming; a curve resolved to a deeper crew bound
+  answers a shallower bound by truncation (`CrewCurve::for_bound`).
+>
+>   The **staffing** arms each crew size from the units its own deal still has on the shelf
+>   (`staffing::HuntHands`, one memoised curve per floor and armed count, `CurveBand::LikelyOnly` so no
+>   edge fights are resolved); an unbounded room (the sustained take's fit) is the curve at floor `0`.
+>   `workersNeeded` (the labor arms and the assign-time seed) arms each crew from the row's units plus
+>   the shelf (`BandItemBudget::reach_units_for_source`) and reads the herd **before the take draws it
+>   down**. The hold, reach and useful crews and `workers_needed` are one function of the target,
+>   and the curve's plateau lands on the same crew. It does not size a whole animal in one turn: the
+>   fight banks across turns on the wound ledger and the reach is fractional, so a herd regrowing a
+>   third of an animal a turn holds with the hands that average it (the live Wild Aurochs row: four
+>   against the old eleven). Pinned by
 >   `hunt_useful_crew_on_the_wire::a_herds_regrowth_staffs_the_hands_that_average_it_not_a_whole_animal_a_turn`
->   (the live row's hold crew is 4 against the old 11, the staffed useful crew equals `workersNeeded`
->   every turn and the curve's plateau before a turn, and 20 turns of the real passes take what the
->   herd regrows).
+>   (the staffed useful crew equals `workersNeeded` every turn and the wire's plateau before a turn,
+>   and 20 turns of the real passes take what the herd regrows) and, for the beaters,
+>   `a_band_short_of_spears_arms_its_spears_and_its_unarmed_hands_beat_for_them`.
 > - **Wild hunting is untouched, deliberately.** No maintenance (the herd isn't yours), but it keeps
 >   its carry cap. **The models differ because the products differ: hunt = reach + carry; harvest =
 >   maintain + take.**

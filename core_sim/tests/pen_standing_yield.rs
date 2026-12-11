@@ -1270,11 +1270,10 @@ fn the_seeded_row_equals_the_first_resolved_row_at_every_commitment() {
     }
 }
 
-/// **THE TAKE CREW'S STRUCTURAL MINIMUM** — `fauna::peak_animal_drop` is `floor(room / body) + 1`,
-/// and the `+ 1` is the partial body a turn's regrowth could tip over, so even an empty room asks
-/// for one hauler. It is what a fully committed herd's row reports, and it is a fact about that
-/// seam rather than about the standing split.
-const PARTIAL_BODY_CREW: u32 = 1;
+/// **A COMMITTED HERD'S TAKE CREW IS NOBODY** - the crew curve (`fauna::CrewCurve`) prices the meat
+/// side alone, and at `f = 1` no meat is taken at any crew size, so its plateau is zero and the row
+/// asks for its keeping alone.
+const COMMITTED_TAKE_CREW: u32 = 0;
 
 /// **NO NUMBER OF EXTRA HANDS INCREASES MILK**, so the staffing signals answer for the meat side
 /// alone — the crew question is *"would another pair of hands bring more home"*, and a standing
@@ -1304,7 +1303,7 @@ fn the_take_crew_answers_for_the_meat_side_alone() {
         .find(&milk_herd)
         .expect("the milk herd survives")
         .upkeep_hands;
-    let take_and_keeping = (PARTIAL_BODY_CREW as f32 + milk_keeping).ceil() as u32;
+    let take_and_keeping = core_sim::crew_needed_with_keeping(COMMITTED_TAKE_CREW, milk_keeping);
 
     assert!(
         all_meat.workers_needed > 0,
@@ -1313,9 +1312,8 @@ fn the_take_crew_answers_for_the_meat_side_alone() {
     );
     assert_eq!(
         all_milk.workers_needed, take_and_keeping,
-        "a herd nothing is ever taken from asks for the take crew's structural MINIMUM plus its \
-         keeping, however much milk it gives — `fauna::peak_animal_drop`'s `+ 1` is the partial body a turn's \
-         regrowth could tip over, and it is the whole of what is left here: {all_milk:?}"
+        "a herd nothing is ever taken from asks for its keeping alone, however much milk it gives: \
+         the curve's plateau is zero where no meat is taken: {all_milk:?}"
     );
     assert!(
         all_milk.workers_needed <= all_meat.workers_needed,

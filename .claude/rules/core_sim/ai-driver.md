@@ -544,16 +544,22 @@ under**, and **credits no more hands than the units it holds**: per herd, the ki
 `HerdTelemetryState::default_kit_id` (*"the one `assign_labor … hunt <herd> <n>` resolves when
 the player names none"*), else `WorldSnapshot::default_hunt_kit_id` (`herd_kit_id`, `sources.rs`);
 its units are, over the kit's `KitOptionState::item_ids`, the least of the summed `count` of the
-band's `equipment_batches` rows for each item (`kit_units_held` — a party needs every item of the
+band's `equipment_batches` rows for each item (`kit_units_held` - a party needs every item of the
 kit; an item-less kit bounds nothing, a kit the roster does not list arms nobody), **less the
 hands the sim reads as useful on the band's other hunt rows under the same kit**
 (`min(workers, hunt_useful_workers)` per row: the units are the band's, not the herd's, so one
-spear arms one hunter on one herd, not one on each — and a row nobody is useful on is the row
-rule 1 empties first, so its hands free their units). The `Source`
-carries that as `crew_cap` — the units held or the curve's plateau, whichever is fewer:
-`expected` / `marginal` count no hand past it, and `usable(existing,
-more)` is what a rule may *send* — rule 1's single-source candidate, the row-to-empty candidates,
-*feed while moving* and *spare hands into hunts* all assign a herd at most its units.
+spear arms one hunter on one herd, not one on each - and a row nobody is useful on is the row
+rule 1 empties first, so its hands free their units). **A band with no unit left is no source
+for the herd; a band with one is, and the crew the `Source` credits (`crew_cap`) is the curve's
+plateau, never the units held.** The sim prices each crew size from its own share of the band's
+gear (the other rows' claims netted: `HuntCrewCurveInputs::other_rows`) and counts the unarmed
+hands the quarry lets beat for the armed ones (`core_sim` `fauna.md` -> the crew curve), so
+re-capping the crew by the units held priced a beater at nothing: a 4-hand band with 3 spears read
+a boar at 3 hands while the sim staffed and took with 4, and the seat's search found no better job
+for its hands (seed 11, tick 11). `expected` / `marginal` count no hand past the plateau, and
+`usable(existing, more)` is what a rule may *send* - rule 1's single-source candidate, the
+row-to-empty candidates, *feed while moving* and *spare hands into hunts* all assign a herd at most
+its plateau.
 
 **A herd is forecast by the sim's crew take, never by its row's rate.** The herd row's
 `per_worker_yield` is the kit's **carry** (the big-game sled, `40 biomass × 0.02` = 0.8, at the
@@ -1011,8 +1017,8 @@ the published per-worker rate alone.** Three facts of the frame forced this:
 **`Land` and `Food` rank ground by one reading, and it counts herds** (`cluster_take`,
 `herd_streams` in `specialists/food/sources.rs`): beside the workable patches, every huntable
 herd a camp on the candidate tile could hunt is dealt hands up to its **sustained crew** (the
-smallest crew whose kept take reaches the herd's regrowth at Best, within the kit units held and
-less the units the band's other hunt rows hold) at the sim's crew-take curve, struck by the stream
+smallest crew whose kept take reaches the herd's regrowth at Best, within the curve's plateau) at the
+sim's crew-take curve, struck by the stream
 keep above. **A herd counts only where the sim has priced it for that tile, never by a guess**: from
 the band's own tile the curve is the one it asked (the take that lands home, herds within
 `hunt_reach`); from another tile within `work_range` of the herd the take is a camp kill's, the
@@ -1466,7 +1472,8 @@ reads every death as zero. The cause vocabulary (`hunger` / `cold` / `heat` / `a
 `reason`, `commands`, `commands_text`), `plan` (`tick`, `stance`, `since_tick`, `budgets`,
 `priorities`), `alarm` (`tick`, `specialist`, `alarm`), `ready` (`tick`), `link` (`tick`,
 `event: command_reconnect | stream_reopen`), and `demand` (`tick`, `requester`, `band`,
-`resource`, `amount`, `state`, `granted`, `reason` — the board's transitions, above). Only `decision`,
+`resource`, `amount`, `state`, `granted`, `reason` — the board's transitions, above), and
+`income_search` (`tick`, `band`, `fired`, `ended`, `gate` — below). Only `decision`, `income_search`,
 `ready` and `link` are written by the two shipped brains; `plan` and `alarm` are the
 orchestrator's (`plan_ai_driver.md` §3) and `demand` the board's.
 
@@ -1595,7 +1602,7 @@ resolve on the rivals' `ready` alone (`SeatTurnGate` → `TurnWait::Resolve`).
 | Layer | Measures |
 |---|---|
 | whole seat | every `ScoreRow` scalar at the last row; `knowledge.intensification.<id>`, `knowledge.craft.<id>`, `victory.<mode>`; `deaths.<cause>` for **every** cause (0 when none, so two runs always carry the same keys); `hunger_deaths_total` and `commands_failed_total` over the run |
-| per specialist (`specialist.<name>.`) | `accepted`, `rejected.<rejected_by>`, `acceptance_rate`, `liveness` (1.0 iff accepted > 0 in **every** window of `LIVENESS_WINDOW_TURNS` = 10 over the run's tick span), `intent_churn` (mean distinct accepted intents per window); and `intent.<specialist>:<kind>`, the share of every accepted decision under each intent class |
+| per specialist (`specialist.<name>.`) | `accepted`, `rejected.<rejected_by>`, `acceptance_rate`, `liveness` (1.0 iff accepted > 0 in **every** window of `LIVENESS_WINDOW_TURNS` = 10 over the run's tick span; the utility seat's test gate is the weaker, seat-level one in "The `income_search` row" below), `intent_churn` (mean distinct accepted intents per window); and `intent.<specialist>:<kind>`, the share of every accepted decision under each intent class |
 | orchestrator | `orchestrator.stance_switches_per_100_turns`, `orchestrator.alarm_latency_turns` (mean ticks from an `alarm` to the next `plan` whose budgets differ from the one in force) — `null` on a seat whose brain writes no `plan`/`alarm` records (Pass, Scripted) |
 | the demand board | `board.posted`, `board.expired`, `board.declined`, `board.fulfilment_rate`, `board.latency_turns`, `board.<requester>.fulfilment_rate` (the board section above); reported, not ratcheted |
 | the ground at the start | `ground.sustained_take_at_start` (what the start band's sites give per turn at the Best floor's regrowth from the tile it stands on — `food::cluster_take_sustained`, the cluster dealt with each site capped at its sustained regrowth and its `sustained_hands`), `ground.best_cluster_in_horizon` (the best such reading over the discovered, walkable tiles within `land.horizon_tiles`), `ground.consumption_at_start` (the first row's `food_consumption`); off the **first `observations.jsonl` record** (`GroundObservation` on every band observation), read there and not off the scoreboard row because the reading needs the seat's memory and the profile's horizon; `None` on a seat with no observation log; reported, not ratcheted — the world sets them, and they are what the default seeds are chosen by |
@@ -2062,12 +2069,31 @@ Seconds, not minutes; the 30-turn baselines are not generated by a test.
 ⛔ **The liveness the test gates on is the seat's, read off `decisions.jsonl`, not
 `specialist.food.liveness`.** On a one-band seat a proposal that claims the band's rows or its
 move shuts the others out for the turn, so a window in which `Land`
-wins the band twice is a window `Food` lost to ordinary arbitration — on Tiny seed 11 that is the
+wins the band twice is a window `Food` lost to ordinary arbitration - on Tiny seed 11 that is the
 run's two-tick second window, and `specialist.food.liveness` reads 0 while the seat is plainly
 playing. Gating on it would fail a healthy seat, and the only ways to clear it change the brain
 (the same argument the ratchet's "never wins" gate rests on, above). So the test cuts the same
-windows over the scoreboard's tick span and requires an accepted decision from **some** specialist
-in each.
+windows over the scoreboard's tick span, and **a window passes by one of two things**:
+
+- **(a)** an accepted decision from some specialist falls in it; or
+- **(b)** on every observed tick in it, every band whose Food trigger fired recorded an
+  `income_search` row that ended `no_improving_candidate` or `blocked`. A tick with no
+  `income_search` row, or a fired row that ended `proposed` (a proposal that then won nothing),
+  fails the window.
+
+**At least one window must pass by (a)**, so a seat that never acts cannot pass on (b)'s silence
+alone. The span assertion and `specialist.food.accepted > 0` stand as before.
+
+**The `income_search` row** (`decisions.jsonl`, `kind: income_search`, `IncomeSearchRecord`):
+one per own band per tick, written by the brain from `Proposals.searches` (Food fills it:
+`Food::assess_income_searched`). `fired` is rule 1's trigger - the band's `food_income <
+food_need`, idle hands, or surplus/dead rows in the seat's memory; `ended` is `not_fired` |
+`proposed` | `no_improving_candidate` (the candidate search priced everything and none closes the
+goal gap) | `blocked`, and a blocked row's `gate` names what stopped it before pricing: `no_goals`,
+`traveling` (a band under way), `born_by_split` (a freshly split band), `room_wanted` (a build
+wants the room) or `no_budget`. The trigger's definition lives in the specialist and the test
+reads whether it fired from the row, so a change to the specialist's trigger reaches the test
+through the log and not through a copy of it. The viewer does not draw the rows.
 
 `ai_seat_scenario.rs` is a built `server` and a built `sim_ai --brain scripted --faction 1 --turns
 3`, over the real sockets. The script's one order is `split_band {faction} {own_band:0} 4` — the

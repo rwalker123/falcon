@@ -6021,6 +6021,7 @@ pub fn advance_labor_allocation(
     // ([`settle_hunt_band_side`]).
     mut belief: ResMut<BeliefRegistry>,
 ) {
+    crate::staffing::clear_shared_curves();
     let PerTileWorks {
         mut roads,
         mut tile_improvements,
@@ -9219,12 +9220,30 @@ pub fn advance_labor_allocation(
                         // **One draw model means one basis** — the same [`fauna::take_room`] the
                         // range take is bounded by, growth share and all, so a penned herd below its
                         // own climbing floor is not quietly harvested on a different rule.
-                        // **THE MEAT SIDE OF THE ROOM** (`docs/plan_pen_standing_yield.md` §1). It
-                        // sizes this row's `workers_needed`, and no number of extra hands increases
-                        // milk — so a committed herd wants haulers for the cull it will actually
-                        // perform, which is the same scaled room the seed's `ceiling_at` quotes.
-                        let production =
-                            fauna::herd_take_room(herd, *floor, &fauna) * herd.meat_take_fraction();
+                        // **THE CREW THE ROW ASKS FOR, STRUCK PRE-TAKE** - the curve's plateau
+                        // ([`curve_workers_needed`]) on the herd the keepers find, before the
+                        // slaughter draws it down. A pen's handling crew, never a haul count.
+                        let workers_needed = curve_workers_needed(
+                            herd,
+                            &fauna,
+                            &equipment_cfg,
+                            &crew_kit,
+                            &band_kit,
+                            &item_budget,
+                            &assignment.target,
+                            allocation.priority_on(&assignment.target),
+                            CurveCombat {
+                                intrinsic: person_profile,
+                                tuning: combat_tuning,
+                                hunt_injury_damage_per_animal: hunt_injury_damage,
+                                range_sigmas: combat_config.forecast_range_sigmas,
+                            },
+                            *floor,
+                            baseline_haul_rate,
+                            drives_known,
+                            available,
+                            dealt_kitted_heads(assignment),
+                        );
                         // **Collection** (slice 7 — the Field's twin): the keeper still has to carry
                         // the meat home, so the take is capped by the crew's own throughput — the
                         // *same* `per_worker_biomass_capacity` a wild hunt is capped by. The pen
@@ -9857,33 +9876,8 @@ pub fn advance_labor_allocation(
                             // haul term out of the `max` and leaves the handling crew — the crew a
                             // pen actually wants — to answer alone.
                             // **Crew-independent** (`docs/plan_site_crews.md` §4): the haul walked over
-                            // the row's own units, armed hands first ([`fauna::hunt_crew_needed`]).
-                            workers_needed: fauna::hunt_crew_needed(
-                                production,
-                                herd,
-                                &fauna,
-                                &item_budget.reach_coverage_for_source(
-                                    &assignment.target,
-                                    &crew_kit,
-                                    take_hands,
-                                    &band_kit,
-                                    &equipment_cfg,
-                                ),
-                                |kit| {
-                                    equipment_cfg.hunt_per_worker_biomass_capacity(
-                                        baseline_haul_rate,
-                                        kit,
-                                        &band_kit,
-                                    )
-                                },
-                                equipment_cfg.hunt_per_worker_biomass_capacity(
-                                    baseline_haul_rate,
-                                    &equipment_cfg.no_kit(),
-                                    &band_kit,
-                                ),
-                                &party_for(herd.body_mass),
-                                drives_known,
-                            ),
+                            // the row's own units, armed hands first ([`fauna::CrewCurve`]).
+                            workers_needed,
                             overdraws: false,
                         };
                         // **THE BAND'S SIDE OF THE SAME FIGHT** — a contained bull still gores. The
@@ -9911,6 +9905,30 @@ pub fn advance_labor_allocation(
                     // to **whole animals** against the crew's collection (slice 8). It hands back the
                     // kill in biomass — killed / carried / wasted — and has already drawn every animal
                     // killed off the herd. The hunt keeps `killed_biomass()`, the whole kill.
+                    // **THE CREW THE ROW ASKS FOR, STRUCK PRE-TAKE** - the curve's plateau
+                    // ([`curve_workers_needed`]) on the herd as `hunt_take` finds it, before the
+                    // kill draws it down.
+                    let workers_needed = curve_workers_needed(
+                        herd,
+                        &fauna,
+                        &equipment_cfg,
+                        &crew_kit,
+                        &band_kit,
+                        &item_budget,
+                        &assignment.target,
+                        allocation.priority_on(&assignment.target),
+                        CurveCombat {
+                            intrinsic: person_profile,
+                            tuning: combat_tuning,
+                            hunt_injury_damage_per_animal: hunt_injury_damage,
+                            range_sigmas: combat_config.forecast_range_sigmas,
+                        },
+                        *floor,
+                        baseline_haul_rate,
+                        drives_known,
+                        available,
+                        dealt_kitted_heads(assignment),
+                    );
                     let biomass_before = herd.biomass;
                     // **The escapement room, resolved PRE-take** — the stock standing above this
                     // assignment's floor, in biomass and before the whole-animal quantiser. Two
@@ -10574,38 +10592,8 @@ pub fn advance_labor_allocation(
                     // pen's site went on inverting a sled the take had stopped reading.
                     //
                     // **Crew-independent** (`docs/plan_site_crews.md` §4): the haul walked over the
-                    // row's own units, armed hands first ([`fauna::hunt_crew_needed`]), so a hand
+                    // row's own units, armed hands first ([`fauna::CrewCurve`]), so a hand
                     // the row's units do not reach is counted bare rather than diluting every hand.
-                    let workers_needed = fauna::hunt_crew_needed(
-                        // **The meat side of the room, and ONLY here.** The two gates above read
-                        // `standing_above_floor` raw and must go on doing so: a fully committed herd
-                        // is still a herd to gentle, to fence and to learn from. What scales is the
-                        // crew this row asks for, because no number of extra hands increases milk.
-                        standing_above_floor * herd.meat_take_fraction(),
-                        herd,
-                        &fauna,
-                        &item_budget.reach_coverage_for_source(
-                            &assignment.target,
-                            &crew_kit,
-                            take_hands,
-                            &band_kit,
-                            &equipment_cfg,
-                        ),
-                        |kit| {
-                            equipment_cfg.hunt_per_worker_biomass_capacity(
-                                baseline_haul_rate,
-                                kit,
-                                &band_kit,
-                            )
-                        },
-                        equipment_cfg.hunt_per_worker_biomass_capacity(
-                            baseline_haul_rate,
-                            &equipment_cfg.no_kit(),
-                            &band_kit,
-                        ),
-                        &party_for(herd.body_mass),
-                        drives_known,
-                    );
                     // **The arrival schedule — computed POST-take, unlike `realized`.** It
                     // answers "when does the next food land", so it must start from the state the
                     // turn leaves behind: projecting from the pre-take state would re-promise the
@@ -16205,20 +16193,7 @@ mod labor_yield_tests {
             }],
         );
 
-        // The crew the escapement ceiling asks for, off the same helper the sim uses.
-        let expected_crew = {
-            let fauna = world.resource::<FaunaConfigHandle>().get();
-            let herd = world.resource::<HerdRegistry>().find(HERD_ID).unwrap();
-            crate::fauna::hunt_haul_workers(
-                crate::fauna::hunt_escapement_ceiling(
-                    0.5,
-                    herd.biomass,
-                    crate::fauna::herd_capacity(herd, &fauna),
-                ),
-                herd.body_mass,
-                equipped_haul_rate(),
-            )
-        };
+        let expected_crew = SLOW_BREEDER_CURVE_CREW;
 
         world.run_system_once(advance_labor_allocation);
 
@@ -16229,7 +16204,7 @@ mod labor_yield_tests {
         );
         assert_eq!(
             hunt.workers_needed, expected_crew,
-            "the crew is the one the escapement ceiling needs: {hunt:?}"
+            "the crew is the curve's plateau on the pre-take herd: {hunt:?}"
         );
         assert!(
             hunt.workers_needed < assigned,
@@ -16915,27 +16890,25 @@ mod labor_yield_tests {
                 true,
             )
         };
-        assert_eq!(
-            seed.workers_needed, taming.workers_needed,
+        // (`workers_needed` is not compared: the assign-time seed overrides this preview's count with
+        // the curve's plateau in `yield_seed`, which the wire pins.)
+        assert!(
+            (seed.actual - taming.actual).abs() < FORECAST_EPSILON,
             "seed == resolved: {seed:?} vs {taming:?}"
         );
 
-        // The property the count exists to guarantee: at `workers_needed` the crew can actually lift
-        // the meat the ceiling allows, a rate (`ceiling` of biomass a turn).
-        let ceiling = crate::fauna::escapement_ceiling(
-            crate::fauna::MSY_BIOMASS_FRACTION,
-            SLOW_BREEDER_KILL_BIOMASS,
-            SLOW_BREEDER_CAP,
-        );
-        let peak_biomass = ceiling;
-        assert!(
-            hunting.workers_needed as f32 * equipped_haul_rate() >= peak_biomass,
-            "the reported crew must be able to haul the room it was sized on: {} hands carry \
-             {} of {peak_biomass}",
-            hunting.workers_needed,
-            hunting.workers_needed as f32 * equipped_haul_rate()
+        // The crew is the hunt crew curve's plateau on the pre-take herd (`fauna::CrewCurve`), which
+        // does not size a crew to lift the whole room in one turn: the fight banks across turns.
+        assert_eq!(
+            hunting.workers_needed, SLOW_BREEDER_CURVE_CREW,
+            "the reported crew is the curve's plateau: {hunting:?}"
         );
     }
+
+    /// **The slow-breeder fixture's crew: the hunt crew curve's plateau** (`fauna::CrewCurve`) on the
+    /// pre-take herd, at the harness's equipped band, measured. It is the one crew the take stops
+    /// rising past, so it does not move with a wait turn or a kill turn.
+    const SLOW_BREEDER_CURVE_CREW: u32 = 2;
 
     /// Reseat the harness herd as a **Wild-Aurochs-shaped slow breeder**: a `body_mass` heavier than one
     /// turn's regrowth at the operating point (`r·K/4 = 0.05·400/4 = 5 ≪ 80`), so it **pulses** — it
@@ -17165,25 +17138,9 @@ mod labor_yield_tests {
     /// *add workers* on one row. The ceiling-derived crew cannot flicker with the pulse, because it is
     /// taken on the same number `wasted_yield` is.
     #[test]
-    fn a_slow_breeder_hunt_reports_its_carry_crew_on_a_wait_turn_never_zero() {
-        let per_worker = equipped_haul_rate();
-        // The crew each turn's ceiling asks for, off the same helper the sim uses.
-        let crew_for = |biomass: f32| {
-            crate::fauna::hunt_haul_workers(
-                crate::fauna::escapement_ceiling(
-                    crate::fauna::MSY_BIOMASS_FRACTION,
-                    biomass,
-                    SLOW_BREEDER_CAP,
-                ),
-                SLOW_BREEDER_BODY,
-                per_worker,
-            )
-        };
-        let wait_crew = crew_for(SLOW_BREEDER_BIOMASS);
-        assert!(
-            wait_crew >= 1,
-            "the fixture must need a hauler, or the wait-turn collapse is invisible"
-        );
+    fn a_slow_breeder_hunt_reports_the_curve_plateau_crew_on_a_wait_turn_never_zero() {
+        // The crew is the curve's plateau, which a wait turn does not move: the curve is a RATE.
+        let wait_crew = SLOW_BREEDER_CURVE_CREW;
 
         // Wait turn: the room above the floor is under one body, so nothing drops — but the crew is
         // still the one the ceiling asks for, NOT the old `0`.
@@ -17194,16 +17151,16 @@ mod labor_yield_tests {
         );
         assert_eq!(
             wait.workers_needed, wait_crew,
-            "the wait-turn crew is the ceiling's carry crew, not the lumpy 0: {wait:?}"
+            "the wait-turn crew is the curve's plateau, not the lumpy 0: {wait:?}"
         );
 
         // Kill turn: the room clears a body, an animal lands, and the crew is still the ceiling's.
-        let kill_crew = crew_for(SLOW_BREEDER_KILL_BIOMASS);
+        let kill_crew = SLOW_BREEDER_CURVE_CREW;
         let kill = slow_breeder_hunt(SLOW_BREEDER_KILL_BIOMASS, kill_crew);
         assert!(kill.actual > 0.0, "the whole animal lands: {kill:?}");
         assert_eq!(
             kill.workers_needed, kill_crew,
-            "the kill-turn crew is the ceiling's carry crew too: {kill:?}"
+            "the kill-turn crew is the curve's plateau too: {kill:?}"
         );
         assert_eq!(
             kill.wasted, 0.0,
@@ -17230,7 +17187,7 @@ mod labor_yield_tests {
     /// pulse), so the band panel's overstaff note and the compose panel's stepper cap read the same
     /// take number.
     #[test]
-    fn a_domesticated_slow_breeder_reports_its_keeping_plus_its_steady_crew() {
+    fn a_domesticated_slow_breeder_reports_its_keeping_plus_the_curve_plateau_crew() {
         let (mut world, tile) = world_with_source(CAP);
         reseat_slow_breeder(&mut world, SLOW_BREEDER_BIOMASS);
         // Tame it outright so it owes a standing herder cost (owner = the band's faction).
@@ -17268,42 +17225,15 @@ mod labor_yield_tests {
                 priority: SourcePriority::default(),
             }],
         );
-        // The sim's expectation: one crew, `max(herders, steady_haul)` — taken on the **pre-take**
-        // herd, which is the state the labor arm sizes the crew against (an escapement ceiling falls
-        // with the take that just drew it, so reading it afterwards would measure a different turn).
-        let (herders, steady_haul, client_max_useful) = {
+        // The sim's expectation: one crew, the keeping's hands plus the curve's plateau, taken on the
+        // **pre-take** herd (the state the labor arm sizes the crew against).
+        let herders = {
             let fauna = world.resource::<FaunaConfigHandle>().get();
             let ladder = world.resource::<LadderConfigHandle>().get();
             let herd = world.resource::<HerdRegistry>().find(HERD_ID).unwrap();
-            let herders = crate::fauna::herd_herders_needed(herd, &fauna, &ladder);
-            let ceiling_biomass = crate::fauna::hunt_escapement_ceiling(
-                0.5,
-                herd.biomass,
-                crate::fauna::herd_capacity(herd, &fauna),
-            );
-            let steady_haul = crate::fauna::hunt_haul_workers(
-                ceiling_biomass,
-                herd.body_mass,
-                equipped_haul_rate(),
-            );
-            // The client's `_max_useful_workers`, in food-space off the same forecast the compose panel
-            // reads: ceil((floor(ceiling / foodPerAnimal) + 1) × foodPerAnimal / perWorkerYield).
-            let forecast = crate::fauna::hunt_forecast(
-                herd,
-                &fauna,
-                equipped_haul_rate(),
-                &crate::fauna::HuntingParty::builtin_equipped(),
-                1.0,
-            );
-            let ceiling = forecast
-                .ceiling_at(crate::fauna::MSY_BIOMASS_FRACTION)
-                .provisions;
-            let food_per_animal = forecast.body_mass_yield.provisions;
-            let per_worker_yield = forecast.per_worker_yield.provisions;
-            let _ = food_per_animal;
-            let client = (ceiling / per_worker_yield).ceil().max(1.0) as u32;
-            (herders, steady_haul, client)
+            crate::fauna::herd_herders_needed(herd, &fauna, &ladder)
         };
+        let steady_haul = SLOW_BREEDER_CURVE_CREW;
         world.run_system_once(advance_labor_allocation);
         let yielded = world.get::<LaborAllocation>(band).unwrap().last_yields[0].clone();
 
@@ -17325,15 +17255,7 @@ mod labor_yield_tests {
         assert_eq!(
             yielded.workers_needed,
             fauna::crew_needed_with_keeping(steady_haul, keep_hands),
-            "a managed herd reports its keeping hands plus the steady haul: {yielded:?}"
-        );
-        // The compose forecast regrows the herd first (it prices NEXT turn's take), while the labor
-        // arm sizes the crew on the pre-take herd, so on a rate the two differ by the hand the one
-        // turn's regrowth adds - never the other way round.
-        assert!(
-            (steady_haul..=steady_haul + 1).contains(&client_max_useful),
-            "the sim's steady haul crew ({steady_haul}) and the client's max-useful count \
-             ({client_max_useful}) differ by at most the one turn's regrowth"
+            "a managed herd reports its keeping hands plus the curve's plateau: {yielded:?}"
         );
         assert!(
             assigned > yielded.workers_needed,
@@ -21613,3 +21535,85 @@ mod transit_rot_tests {
         assert!(stores.food().is_empty());
     }
 }
+
+/// The combat inputs a crew curve is resolved with.
+struct CurveCombat {
+    intrinsic: crate::CombatStats,
+    tuning: crate::combat::CombatTuning,
+    hunt_injury_damage_per_animal: f32,
+    range_sigmas: f32,
+}
+
+/// ⛔ **A HUNT ROW'S `workers_needed` IS THE CREW CURVE'S PLATEAU** ([`fauna::CrewCurve`]) - the
+/// one authority the wire's `huntUsefulWorkers` and the staffing read too, so the three cannot name
+/// different crews. Each crew is armed from the row's own units plus what is still on the shelf
+/// ([`crate::equipment_config::BandItemBudget::reach_units_for_source`]); the herd is read as the
+/// take found it. Hands that only beat game toward the armed ones are inside the curve's rows.
+#[allow(clippy::too_many_arguments)] // the row's own inputs
+fn curve_workers_needed(
+    herd: &fauna::Herd,
+    fauna: &crate::fauna_config::FaunaConfig,
+    equipment: &crate::equipment_config::EquipmentConfig,
+    kit: &crate::equipment_config::KitChoice,
+    wear: &crate::components::BandEquipment,
+    budget: &crate::equipment_config::BandItemBudget,
+    target: &LaborTarget,
+    priority: crate::components::SourcePriority,
+    combat: CurveCombat,
+    floor: f32,
+    baseline_haul_rate: f32,
+    drives_known: bool,
+    pool: u32,
+    dealt_kitted: Option<u32>,
+) -> u32 {
+    let units = budget.reach_units_for_source(target, wear, equipment);
+    // The crew is read as the staffing dealt it: each item arms the heads the staffing kitted and no
+    // more, so a crew of armed heads and the beaters beside them is priced as it stands.
+    let armed_units = |item: &str| {
+        let held = units(item);
+        match (dealt_kitted, equipment.item(item)) {
+            (Some(kitted), Some(def)) => {
+                held.min(kitted.div_ceil(def.workers_per_unit.max(1)) as f32)
+            }
+            _ => held,
+        }
+    };
+    let coverage_of = |_crew: u32, workers: f32, _useful: f32| {
+        equipment.coverage_from_units(kit, workers, wear, armed_units)
+    };
+    fauna::CrewCurve::resolve(
+        &fauna::HuntCrewCurveInputs {
+            herd,
+            fauna,
+            equipment,
+            kit,
+            wear,
+            other_rows: &[],
+            muster: None,
+            priority,
+            intrinsic: combat.intrinsic,
+            tuning: combat.tuning,
+            hunt_injury_damage_per_animal: combat.hunt_injury_damage_per_animal,
+            range_sigmas: combat.range_sigmas,
+            floor,
+            baseline_haul_rate,
+            drives_known,
+            max_workers: pool.max(CURVE_MIN_WORKERS),
+            keeping: None,
+            camp_kill: false,
+        },
+        herd,
+        &coverage_of,
+    )
+    .plateau()
+}
+
+/// The heads the staffing kitted on a row, where its stamp is current (it staffed exactly the hands
+/// the row holds).
+fn dealt_kitted_heads(assignment: &LaborAssignment) -> Option<u32> {
+    let staffing = &assignment.staffing;
+    (staffing.total() == assignment.workers && assignment.workers > 0).then_some(staffing.kitted)
+}
+
+/// The smallest crew a hunt row's curve is asked about: one hand.
+const CURVE_MIN_WORKERS: u32 = 1;

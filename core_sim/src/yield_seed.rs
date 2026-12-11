@@ -497,36 +497,40 @@ pub fn forecast_source_seed(
                 // No posting ⇒ a camp kill: nothing is hauled, so the pack bounds nothing.
                 caravan.is_none(),
             );
-            // ⛔ **THE TAKE CREW, STRUCK AS THE TURN STRIKES IT** — crew-independent, the haul
-            // walked over this row's own units ([`crate::hunt_crew_needed`]), on the herd as the
-            // next turn's take will find it, with the keeping folded in once.
+            // ⛔ **THE TAKE CREW, STRUCK AS THE TURN STRIKES IT** - the crew curve's plateau
+            // ([`crate::CrewCurve`]), each crew armed from this row's own units plus the shelf, on
+            // the herd as the next turn's take will find it, with the keeping folded in once.
             let quarry = crate::next_turns_quarry(herd, &fauna);
-            let carry = |kit: &crate::KitChoice| {
-                equipment_cfg.hunt_per_worker_biomass_capacity(
-                    labor.hunt.per_worker_biomass_capacity,
-                    kit,
-                    &band_wear,
-                )
+            let units = item_budget.reach_units_for_source(target, &band_wear, &equipment_cfg);
+            let coverage_of = |_crew: u32, workers: f32, _useful: f32| {
+                equipment_cfg.coverage_from_units(&crew_kit, workers, &band_wear, &units)
             };
-            seeded.workers_needed = crate::crew_needed_with_keeping(
-                crate::hunt_crew_needed(
-                    crate::hunt_crew_room(&quarry, &fauna, *floor),
-                    &quarry,
-                    &fauna,
-                    &item_budget.reach_coverage_for_source(
-                        target,
-                        &crew_kit,
-                        crew_split.take_hands(workers),
-                        &band_wear,
-                        &equipment_cfg,
-                    ),
-                    carry,
-                    carry(&equipment_cfg.no_kit()),
-                    &hunting_party,
+            let take_crew = crate::fauna::CrewCurve::resolve(
+                &crate::fauna::HuntCrewCurveInputs {
+                    herd: &quarry,
+                    fauna: &fauna,
+                    equipment: &equipment_cfg,
+                    kit: &crew_kit,
+                    wear: &band_wear,
+                    other_rows: &[],
+                    muster: None,
+                    priority: crew_priority,
+                    intrinsic: world.resource::<CreaturesConfigHandle>().get().person(),
+                    tuning: combat_cfg.tuning(),
+                    hunt_injury_damage_per_animal: combat_cfg.hunt_injury_damage_per_animal,
+                    range_sigmas: combat_cfg.forecast_range_sigmas,
+                    floor: *floor,
+                    baseline_haul_rate: labor.hunt.per_worker_biomass_capacity,
                     drives_known,
-                ),
-                keep_hands,
-            );
+                    max_workers: available_workers(cohort.working).max(CURVE_MIN_WORKERS),
+                    keeping: None,
+                    camp_kill: false,
+                },
+                &quarry,
+                &coverage_of,
+            )
+            .plateau();
+            seeded.workers_needed = crate::crew_needed_with_keeping(take_crew, keep_hands);
             if let Some(party) = caravan {
                 let pricing = crate::work_party::CaravanPricing::resolve(
                     &equipment_cfg,
@@ -889,3 +893,6 @@ pub fn build_rung_on_source_at(
     let allocation = world.get::<LaborAllocation>(band)?.clone();
     build_rung_on_source(&allocation, target, world)
 }
+
+/// The smallest crew a hunt row's curve is asked about: one hand.
+const CURVE_MIN_WORKERS: u32 = 1;

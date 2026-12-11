@@ -1871,31 +1871,63 @@ impl BandItemBudget {
         wear: &crate::components::BandEquipment,
         config: &EquipmentConfig,
     ) -> KitCoverage {
-        let row = self.row_of(source);
-        // **An item no row claims is all "settled" already** ([`Self::units_for_row`] answers the
-        // whole live stock), so counting it again as spare would double it. A camp-kill hunt row
-        // does not claim the sled its full kit names, which is how an item reaches this unclaimed.
-        let spare = |item: &str| {
-            if self.is_claimed(item) {
-                self.unclaimed_units(item, wear, config)
-            } else {
-                NO_UNITS_IN_HAND
-            }
-        };
-        let spare_hands: f32 = kit
-            .uses
+        let spare_hands = self.spare_hands_for_kit(kit, wear, config);
+        config.coverage_from_units(
+            kit,
+            take_hands + spare_hands,
+            wear,
+            self.reach_units_for_source(source, wear, config),
+        )
+    }
+
+    /// The hands the units still on the shelf would arm for `kit`.
+    fn spare_hands_for_kit(
+        &self,
+        kit: &KitChoice,
+        wear: &crate::components::BandEquipment,
+        config: &EquipmentConfig,
+    ) -> f32 {
+        kit.uses
             .iter()
             .map(|item| {
-                spare(item)
+                self.spare_units(item, wear, config)
                     * config
                         .item(item)
                         .map_or_else(one_worker, |def| def.workers_per_unit)
                         as f32
             })
-            .sum();
-        config.coverage_from_units(kit, take_hands + spare_hands, wear, |item| {
-            self.units_for_row(item, row, wear, config) + spare(item)
-        })
+            .sum()
+    }
+
+    /// **An item no row claims is all "settled" already** ([`Self::units_for_row`] answers the
+    /// whole live stock), so counting it again as spare would double it. A camp-kill hunt row does
+    /// not claim the sled its full kit names, which is how an item reaches this unclaimed.
+    fn spare_units(
+        &self,
+        item: &str,
+        wear: &crate::components::BandEquipment,
+        config: &EquipmentConfig,
+    ) -> f32 {
+        if self.is_claimed(item) {
+            self.unclaimed_units(item, wear, config)
+        } else {
+            NO_UNITS_IN_HAND
+        }
+    }
+
+    /// **THE UNITS A ROW'S CREW COULD REACH WITH**, per item: what it was settled plus what is
+    /// still on the shelf. The curve arms a crew of any size from this, so a hand past the settled
+    /// units takes a spare kit if one is lying there and works bare if not.
+    pub fn reach_units_for_source<'s>(
+        &'s self,
+        source: &crate::components::LaborTarget,
+        wear: &'s crate::components::BandEquipment,
+        config: &'s EquipmentConfig,
+    ) -> impl Fn(&str) -> f32 + 's {
+        let row = self.row_of(source);
+        move |item| {
+            self.units_for_row(item, row, wear, config) + self.spare_units(item, wear, config)
+        }
     }
 
     /// Whether any row of the budget carries `item` in its kit.

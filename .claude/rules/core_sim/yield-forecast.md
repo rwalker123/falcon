@@ -765,8 +765,9 @@ client's compose-time "Expected yield" row promises. Shape:
 > - **Forage** — `forage::forage_crew_needed`: `ceil(hands_to_reach(room) + keep_hands)`, the keep
 >   hands folded in and rounded **once**. Rounding the take half first and then adding the keep
 >   reported a hand more than the crew needs. The post-pass that adds keeping skips forage rows.
-> - **Hunt** — `fauna::hunt_crew_needed`: the haul half walked the same way, `max` the reach half
->   (`hunt_engage_workers` at the party's own retreat); the keeping is still added by
+> - **Hunt** — the crew curve's plateau (`fauna::CrewCurve`, the same plateau the wire's
+>   `huntUsefulWorkers` publishes; unarmed hands that only beat game toward the armed ones count),
+>   each crew armed from the row's own units plus the shelf; the keeping is still added by
 >   `crew_needed_with_keeping`, because a hunt's take crew is whole hunters.
 > - **A labor-bound row reads ABOVE its crew** — another hand would take more, so the cap allows it.
 >   It used to read the crew itself, which refused the `+` on exactly the rows a hand helps.

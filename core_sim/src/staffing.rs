@@ -42,7 +42,7 @@
 //! closure (`hands`: the take hands that reach a target take with the first `k` of them armed) so the
 //! deal is one algorithm for forage, hunt and extraction alike. [`staff_rows`] builds those
 //! inputs from the world through the **same** primitives the walk takes with
-//! ([`crate::take_claims::ClaimSources`], `forage_crew_take_room`, `hunt_crew_needed`,
+//! ([`crate::take_claims::ClaimSources`], `forage_crew_take_room`, `CrewCurve`,
 //! `deposit_crew_needed`, `KitCoverage::hands_to_reach`), and is callable from the turn and from a
 //! command handler alike, which is how the snapshot shows the new crew the moment the player acts.
 //!
@@ -78,6 +78,12 @@ const NO_TAKE_WANTED: f32 = 0.0;
 
 /// **NOBODY** — the empty crew.
 const NOBODY: u32 = 0;
+/// One head armed: the smallest party the beaters can work beside.
+const ONE_ARMED_HEAD: u32 = 1;
+/// The smallest crew a hunt row's curve is asked about: one hand.
+const MIN_CURVE_WORKERS: u32 = 1;
+/// The escapement floor of an unbounded room: nothing is held back, so the room does not clamp.
+const NO_FLOOR: f32 = 0.0;
 
 /// **ANY TAKE AT ALL NEEDS A HAND** - a source bounded by neither carry nor reach (a pen is a
 /// larder, its engagement unbounded) reports no crew for a target, but nothing is taken by nobody.
@@ -151,7 +157,7 @@ pub struct StaffRowInput<'a> {
     /// The tile the row's or build's hands stand on, when it is tile-bound.
     pub tile: Option<UVec2>,
     /// **THE ROW'S TAKE HANDS ARRIVE AS A WHOLE CREW** (a hunt: haul, reach and fight terms are each
-    /// ceiled by [`crate::fauna::hunt_crew_for_take`]). Such a crew's last head has slack by
+    /// ceiled by [`crate::fauna::CrewCurve`]). Such a crew's last head has slack by
     /// construction, so the fraction of a hand of keeping rides in it exactly as it rides in a
     /// fractional gatherer's head: only the whole keepers add heads.
     pub whole_hands: bool,
@@ -1176,6 +1182,285 @@ fn all_kit_items(
             Some((Arc::<str>::from(item), def.workers_per_unit))
         })
         .collect()
+}
+
+/// **THE HANDS A HUNT ROW WANTS, READ OFF THE CREW CURVE** (`fauna::CrewCurve`) - shared by both
+/// staffings. A curve is resolved per (floor, armed) and memoised, because the hands closures are
+/// asked many times a deal. Each crew is armed from the units this deal has on the shelf.
+pub(crate) struct HuntHands<'a> {
+    sources: &'a ClaimSources<'a>,
+    band_kit: &'a BandEquipment,
+    kit: KitChoice,
+    items: Vec<(Arc<str>, u32)>,
+    priority: SourcePriority,
+    workers: u32,
+    herd: std::rc::Rc<crate::fauna::Herd>,
+    floor: f32,
+    curves: std::rc::Rc<std::cell::RefCell<CurveMemo>>,
+    /// Content hashes of the herd and the band's gear: what the shared curve memo is keyed on.
+    herd_fingerprint: u64,
+    gear_fingerprint: u64,
+}
+
+/// **THE CURVES THIS TURN HAS ALREADY RESOLVED**, shared by every staffing probe on the thread: the
+/// staffing rebuilds its sources for every probe, so a per-probe memo never hits. A curve is a
+/// function of the herd's state, the band's gear, the configs, the kit, the rank, the crew bound, the
+/// floor and the units armed, and the key carries each of them (the state and the gear by content
+/// hash, the configs by identity), so a curve is never read for inputs it was not struck from. The
+/// memo is emptied at the top of every turn's labor pass and whenever it reaches
+/// [`SHARED_CURVES_MAX_ENTRIES`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct SharedCurveKey {
+    herd: u64,
+    gear: u64,
+    configs: (usize, usize, usize, usize),
+    drives_known: bool,
+    kit: String,
+    priority: SourcePriority,
+    floor_bits: u32,
+    armed_units: Vec<u32>,
+}
+
+/// How many distinct curves the shared memo holds before it starts over.
+const SHARED_CURVES_MAX_ENTRIES: usize = 16_384;
+
+thread_local! {
+    static SHARED_CURVES: std::cell::RefCell<
+        std::collections::HashMap<SharedCurveKey, std::rc::Rc<crate::fauna::CrewCurve>>,
+    > = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Empty the shared curve memo: called as a turn's labor pass opens.
+pub fn clear_shared_curves() {
+    SHARED_CURVES.with(|memo| memo.borrow_mut().clear());
+}
+
+/// A hasher fed straight from a `Debug` rendering, so a fingerprint allocates no string.
+struct HashWriter(std::collections::hash_map::DefaultHasher);
+
+impl std::fmt::Write for HashWriter {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        std::hash::Hasher::write(&mut self.0, text.as_bytes());
+        Ok(())
+    }
+}
+
+/// A content hash of a value's debug rendering.
+fn debug_fingerprint(value: &impl std::fmt::Debug) -> u64 {
+    use std::fmt::Write;
+    let mut writer = HashWriter(std::collections::hash_map::DefaultHasher::new());
+    let _ = write!(writer, "{value:?}");
+    std::hash::Hasher::finish(&writer.0)
+}
+
+/// A content hash of a herd's state: every field a crew curve can read. Its route, its step and
+/// its position are the herd's walk, which the curve never reads, so they stay out (rendering them
+/// is what made the whole-herd debug hash cost more than the curve it saved).
+fn herd_fingerprint(herd: &crate::fauna::Herd) -> u64 {
+    use std::hash::Hash;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    herd.id.hash(&mut hasher);
+    herd.species.hash(&mut hasher);
+    for stat in [
+        herd.biomass,
+        herd.carrying_capacity,
+        herd.fodder_per_biomass,
+        herd.regrowth_rate,
+        herd.body_mass,
+        herd.hunt_credit,
+        herd.taming_cost_multiplier,
+        herd.breeding_gain,
+    ] {
+        stat.to_bits().hash(&mut hasher);
+    }
+    herd.pen_radius.hash(&mut hasher);
+    debug_fingerprint(&(
+        &herd.size_class,
+        &herd.husbandry_ceiling,
+        &herd.ecology_phase,
+        &herd.owner,
+        &herd.builder_band,
+        &herd.corralled_at,
+    ))
+    .hash(&mut hasher);
+    std::hash::Hasher::finish(&hasher)
+}
+
+/// A curve is keyed by its floor and the units of each kit item the armed heads hold: two armed
+/// counts that arm the same units are one curve.
+type CurveMemo = std::collections::HashMap<(u32, Vec<u32>), std::rc::Rc<crate::fauna::CrewCurve>>;
+
+impl<'a> HuntHands<'a> {
+    #[allow(clippy::too_many_arguments)] // the row's own inputs
+    pub(crate) fn new(
+        sources: &'a ClaimSources<'a>,
+        band_kit: &'a BandEquipment,
+        kit: &KitChoice,
+        items: Vec<(Arc<str>, u32)>,
+        priority: SourcePriority,
+        crew: f32,
+        herd: &crate::fauna::Herd,
+        floor: f32,
+    ) -> Self {
+        Self {
+            sources,
+            band_kit,
+            kit: kit.clone(),
+            items,
+            priority,
+            workers: (crew.ceil() as u32).max(MIN_CURVE_WORKERS),
+            herd: std::rc::Rc::new(herd.clone()),
+            floor,
+            curves: std::rc::Rc::default(),
+            herd_fingerprint: herd_fingerprint(herd),
+            gear_fingerprint: debug_fingerprint(band_kit),
+        }
+    }
+
+    /// Whether a bare hand beside the heads the band's own gear arms still adds a viable rise: the
+    /// curve's plateau at the row's floor reaches past the armed heads. The armed heads are what the
+    /// kit's scarcest item arms from the band's live stock (at least one: a lone armed head is the
+    /// smallest party the beaters can work beside).
+    pub(crate) fn beaters_add(&self) -> bool {
+        let equipment = self.sources.equipment;
+        let held = self
+            .items
+            .iter()
+            .map(|(item, people)| {
+                self.band_kit
+                    .live_units(item, equipment)
+                    .saturating_mul((*people).max(1))
+            })
+            .min()
+            .unwrap_or(NOBODY);
+        // The staffing arms heads only up to the crew the kit alone would field (the all-armed plateau).
+        let kitted_crew = self.curve(self.floor, u32::MAX).plateau();
+        let armed = held.min(kitted_crew).max(ONE_ARMED_HEAD).min(self.workers);
+        self.curve(self.floor, armed).plateau() > armed
+    }
+
+    /// The hands closure for a room bound: the take sizes on the room, the sustained take's fit on none.
+    pub(crate) fn within(&self, room_bound: f32) -> Box<dyn Fn(f32, u32) -> Option<f32> + 'a> {
+        // An unbounded room is the curve at floor `0`: the room stops clamping, and the reach and
+        // the fight size the crew.
+        let curve_floor = if room_bound.is_finite() {
+            self.floor
+        } else {
+            NO_FLOOR
+        };
+        let this = Self {
+            sources: self.sources,
+            band_kit: self.band_kit,
+            kit: self.kit.clone(),
+            items: self.items.clone(),
+            priority: self.priority,
+            workers: self.workers,
+            herd: self.herd.clone(),
+            floor: self.floor,
+            curves: self.curves.clone(),
+            herd_fingerprint: self.herd_fingerprint,
+            gear_fingerprint: self.gear_fingerprint,
+        };
+        Box::new(move |target, armed| {
+            let curve = this.curve(curve_floor, armed);
+            // The whole room is the curve's plateau: the hands past which the take stops rising.
+            let crew = if room_bound.is_finite() && target >= room_bound {
+                Some(curve.plateau()).filter(|hands| *hands > NOBODY)
+            } else {
+                curve.hands_for(target)
+            };
+            crew.map(|crew| crew as f32)
+        })
+    }
+
+    fn curve(&self, floor: f32, armed: u32) -> std::rc::Rc<crate::fauna::CrewCurve> {
+        let key = (
+            floor.to_bits(),
+            self.items
+                .iter()
+                .map(|(_, people)| units_for(armed, *people))
+                .collect::<Vec<u32>>(),
+        );
+        if let Some(curve) = self.curves.borrow().get(&key) {
+            return curve.clone();
+        }
+        let sources = self.sources;
+        let shared_key = SharedCurveKey {
+            herd: self.herd_fingerprint,
+            gear: self.gear_fingerprint,
+            configs: (
+                std::ptr::from_ref(sources.fauna) as usize,
+                std::ptr::from_ref(sources.equipment) as usize,
+                std::ptr::from_ref(sources.combat) as usize,
+                std::ptr::from_ref(sources.labor) as usize,
+            ),
+            drives_known: sources.drives_known,
+            kit: format!(
+                "{}:{:?}",
+                self.kit.id(),
+                self.kit.uses().collect::<Vec<_>>()
+            ),
+            priority: self.priority,
+            floor_bits: floor.to_bits(),
+            armed_units: key.1.clone(),
+        };
+        if let Some(curve) = SHARED_CURVES.with(|memo| {
+            memo.borrow()
+                .get(&shared_key)
+                .and_then(|curve| curve.for_bound(self.workers))
+        }) {
+            self.curves.borrow_mut().insert(key, curve.clone());
+            return curve;
+        }
+        let equipment = sources.equipment;
+        let coverage_of = |_crew: u32, workers: f32, _useful: f32| {
+            equipment.coverage_from_units(&self.kit, workers, self.band_kit, |item| {
+                self.items
+                    .iter()
+                    .find(|(id, _)| id.as_ref() == item)
+                    .map_or(0.0, |(_, people)| units_for(armed, *people) as f32)
+            })
+        };
+        let curve = std::rc::Rc::new(crate::fauna::CrewCurve::resolve(
+            &crate::fauna::HuntCrewCurveInputs {
+                herd: &self.herd,
+                fauna: sources.fauna,
+                equipment,
+                kit: &self.kit,
+                wear: self.band_kit,
+                other_rows: &[],
+                muster: None,
+                priority: self.priority,
+                intrinsic: sources.person,
+                tuning: sources.combat.tuning(),
+                hunt_injury_damage_per_animal: sources.combat.hunt_injury_damage_per_animal,
+                range_sigmas: sources.combat.forecast_range_sigmas,
+                floor,
+                baseline_haul_rate: sources.labor.hunt.per_worker_biomass_capacity,
+                drives_known: sources.drives_known,
+                max_workers: self.workers,
+                keeping: None,
+                camp_kill: false,
+            },
+            &self.herd,
+            &coverage_of,
+        ));
+        SHARED_CURVES.with(|memo| {
+            let mut memo = memo.borrow_mut();
+            if memo.len() >= SHARED_CURVES_MAX_ENTRIES {
+                memo.clear();
+            }
+            // Keep the deeper curve: it answers every bound a shallower one does.
+            if memo
+                .get(&shared_key)
+                .is_none_or(|held| held.resolved_bound() < self.workers)
+            {
+                memo.insert(shared_key, curve.clone());
+            }
+        });
+        self.curves.borrow_mut().insert(key, curve.clone());
+        curve
+    }
 }
 
 /// A coverage closure: the crews when the first `k` heads are armed and the rest bare.
@@ -2474,34 +2759,23 @@ fn hunt_input<'a>(
         ),
         crate::fauna::FightRate::CannotWound
     );
-    let base = sources.labor.hunt.per_worker_biomass_capacity;
-    let bare_carry =
-        equipment.hunt_per_worker_biomass_capacity(base, &equipment.no_kit(), band_kit);
-    let drives = sources.drives_known;
-    // The hands closure for a room bound: the take sizes on the room, the sustained take's fit on none.
-    let coverage = std::rc::Rc::new(coverage);
-    let party_of = std::rc::Rc::new(party_of);
-    let hands_within = |room_bound: f32| -> Box<dyn Fn(f32, u32) -> Option<f32> + 'a> {
-        let (coverage, party_of) = (coverage.clone(), party_of.clone());
-        let hands_herd = herd.clone();
-        let no_kit_carry = bare_carry;
-        Box::new(move |target, armed| {
-            let cov = coverage(armed);
-            let party = party_of(&cov, &hands_herd);
-            crate::fauna::hunt_crew_for_take(
-                target,
-                room_bound,
-                &hands_herd,
-                fauna,
-                &cov,
-                |crew_kit| equipment.hunt_per_worker_biomass_capacity(base, crew_kit, band_kit),
-                no_kit_carry,
-                &party,
-                drives,
-            )
-            .map(|crew| crew as f32)
-        })
-    };
+    // ⛔ **THE CREW IS READ OFF THE CURVE** (`fauna::CrewCurve`), the one authority the wire's
+    // plateau reads too.
+    let curves = HuntHands::new(
+        sources,
+        band_kit,
+        kit,
+        input.kit_items.clone(),
+        input.priority,
+        crew,
+        &herd,
+        floor,
+    );
+    let hands_within = |room_bound: f32| curves.within(room_bound);
+    // ⛔ **A BARE HAND WORKS WHERE IT CANNOT WOUND IF IT BEATS FOR AN ARMED ONE**: the roll lets an
+    // unarmed hand widen the party's reach, and the curve counts it where the rise passes the
+    // viable-hand floor. A row where a bare hand beside one armed head adds nothing stays bare-idle.
+    input.bare_can_work = input.bare_can_work || curves.beaters_add();
     input.hands = hands_within(room);
     if room <= NO_TAKE_WANTED {
         return;

@@ -2898,6 +2898,9 @@ const SLEDDING_KIT: &str = "sledding";
 /// The gear the band holds: a spear and a sled for each of three hunters.
 const HELD_SPEARS: u32 = 3;
 const HELD_SLEDS: u32 = 3;
+/// The camp-kill scene's spears: fewer than the hold crew the herd's room asks for (the crew curve's
+/// plateau reads three hands at the herd's room, so three spears would arm the whole of it).
+const SHORT_SPEARS: u32 = 2;
 /// The band's hands, as in the playtest band.
 const OXENFORD_WORKING: u32 = 11;
 
@@ -2913,7 +2916,7 @@ struct KitScene {
 
 /// A band with [`HELD_SPEARS`] spears and [`HELD_SLEDS`] sleds, a no-Max hunt row on the defended
 /// game at `herd_at`, and a no-Max wood row on the camp's own (wooded) tile on the sled kit.
-fn oxenford(herd_at: UVec2) -> KitScene {
+fn oxenford(herd_at: UVec2, spears: u32) -> KitScene {
     let stock = Stock {
         herd_at,
         working: OXENFORD_WORKING,
@@ -2931,7 +2934,7 @@ fn oxenford(herd_at: UVec2) -> KitScene {
         .get_mut::<core_sim::Tile>(camp_tile)
         .expect("the camp tile carries terrain")
         .terrain = sim_schema::TerrainType::MixedWoodland;
-    arm_the_band_with(&mut app, band, HELD_SPEARS, HELD_SLEDS);
+    arm_the_band_with(&mut app, band, spears, HELD_SLEDS);
     let equipment = app
         .world
         .resource::<core_sim::EquipmentConfigHandle>()
@@ -3006,20 +3009,17 @@ impl KitScene {
 /// and the top craft suggestion is spears.
 #[test]
 fn a_camp_kill_hunt_staffs_every_spear_and_asks_for_the_spears_its_hold_crew_needs() {
-    let scene = oxenford(CAMP);
+    let scene = oxenford(CAMP, SHORT_SPEARS);
     assert!(
-        scene.hold_crew > HELD_SPEARS,
+        scene.hold_crew > SHORT_SPEARS,
         "premise: the herd needs more hunters than there are spears (hold crew {})",
         scene.hold_crew
     );
-    assert_eq!(
-        scene.kitted_staffed, HELD_SPEARS,
-        "all three spears are staffed"
-    );
+    assert_eq!(scene.kitted_staffed, SHORT_SPEARS, "every spear is staffed");
     assert_eq!(scene.toe(SLED), None, "a camp kill claims no sled");
     assert_eq!(
         scene.toe(SPEARS),
-        Some((scene.hold_crew as f32, HELD_SPEARS as f32)),
+        Some((scene.hold_crew as f32, SHORT_SPEARS as f32)),
         "the spear line reads the hold crew required, the spears held filled"
     );
     assert_eq!(
@@ -3034,7 +3034,7 @@ fn a_camp_kill_hunt_staffs_every_spear_and_asks_for_the_spears_its_hold_crew_nee
 /// still claims the whole kit, sled included.
 #[test]
 fn a_far_hunt_still_claims_the_sled() {
-    let scene = oxenford(FAR_HERD_AT);
+    let scene = oxenford(FAR_HERD_AT, HELD_SPEARS);
     assert!(
         scene.toe(SLED).is_some(),
         "a far hunt claims its sled: {:?}",

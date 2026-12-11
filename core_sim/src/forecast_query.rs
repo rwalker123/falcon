@@ -2859,7 +2859,7 @@ mod tests {
                 })
                 .collect();
         assert!(
-            crate::fauna::hunt_useful_crew(&curve) > crate::fauna::NO_USEFUL_CREW,
+            crate::fauna::hunt_useful_crew(&curve, crate::fauna::NO_MARGINAL_FLOOR) > crate::fauna::NO_USEFUL_CREW,
             "a herd paying a real take must publish a real useful-crew cap, not `no crew is useful \
              here`"
         );
@@ -2902,6 +2902,7 @@ mod tests {
                     high: row.animals_high,
                 })
                 .collect::<Vec<_>>(),
+            crate::fauna::NO_MARGINAL_FLOOR,
         );
         let takes: Vec<f32> = rows.iter().map(|row| row.animals_likely).collect();
         assert!(
@@ -3388,7 +3389,7 @@ mod tests {
                 high: row.animals_high,
             })
             .collect();
-        let useful = crate::fauna::hunt_useful_crew(&takes);
+        let useful = crate::fauna::hunt_useful_crew(&takes, crate::fauna::NO_MARGINAL_FLOOR);
         let peak = rows
             .iter()
             .map(|row| row.animals_likely)

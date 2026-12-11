@@ -276,6 +276,31 @@ pub struct Proposals {
     /// What this specialist asks the board for this turn (`board.rs`) — a kit or a material for
     /// a band whose outfitting window is open. Empty for a specialist with nothing to ask.
     pub demands: Vec<Demand>,
+    /// How each own band's income search ended this turn - only the Food specialist fills it.
+    pub searches: Vec<IncomeSearch>,
+}
+
+/// **How one band's income search ended** (rule 1, `Food::assess_income_searched`): the brain
+/// writes it as an `income_search` decision record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IncomeSearch {
+    pub band: u64,
+    /// Rule 1's trigger: income below need, idle hands, or surplus rows in the seat's memory.
+    pub fired: bool,
+    pub ended: SearchEnd,
+}
+
+/// The end of an income search.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchEnd {
+    /// The trigger did not fire.
+    NotFired,
+    /// A candidate closed some of the goal gap and became a proposal.
+    Proposed,
+    /// The trigger fired and no candidate was found that improves on standing still.
+    NoImprovingCandidate,
+    /// The trigger fired and a gate stopped the search; the token names it.
+    Blocked(&'static str),
 }
 
 pub trait Specialist {

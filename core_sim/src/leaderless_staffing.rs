@@ -80,7 +80,7 @@
 //! closure (`hands`: the take hands that reach a target take with the first `k` of them armed) so the
 //! passes are one algorithm for forage, hunt and extraction alike. [`staff_rows`] builds those
 //! inputs from the world through the **same** primitives the walk takes with
-//! ([`crate::take_claims::ClaimSources`], `forage_crew_take_room`, `hunt_crew_needed`,
+//! ([`crate::take_claims::ClaimSources`], `forage_crew_take_room`, `CrewCurve`,
 //! `deposit_crew_needed`, `KitCoverage::hands_to_reach`), and is callable from the turn and from a
 //! command handler alike, which is how the snapshot shows the new crew the moment the player acts.
 //!
@@ -300,7 +300,7 @@ pub struct StaffRowInput<'a> {
     /// hand takes something) in pass 1c, ahead of every row's kitted reach heads.
     pub food_keep_up: bool,
     /// **THE ROW'S TAKE HANDS ARRIVE AS A WHOLE CREW** (a hunt: haul, reach and fight terms are each
-    /// ceiled by [`crate::fauna::hunt_crew_for_take`]). Such a crew's last head has slack by
+    /// ceiled by [`crate::fauna::CrewCurve`]). Such a crew's last head has slack by
     /// construction, so the fraction of a hand of keeping rides in it exactly as it rides in a
     /// fractional gatherer's head: only the whole keepers add heads.
     pub whole_hands: bool,
@@ -1324,7 +1324,10 @@ fn staff_passes_counted(
         let row = &rows[i];
         let kmax = kitted_capacity(row, NOBODY, shelf);
         let max_cap = cap_of(row);
-        let hold = hold_heads(row, kmax).min(max_cap);
+        // The published hold crew is struck as if every head held the kit: the crew the source wants,
+        // so a kit shortfall reads against the units held. (The curve at the held units alone can
+        // never name more hands than there are spears.)
+        let hold = hold_heads(row, EVERY_HEAD_ARMED).min(max_cap);
         let reach = reach_heads(row, kmax).max(hold).min(max_cap);
         let useful = useful_heads(row, kmax).max(reach).min(max_cap);
         out[i].hold_crew = hold;
@@ -3259,34 +3262,20 @@ fn hunt_input<'a>(
         ),
         crate::fauna::FightRate::CannotWound
     );
-    let base = sources.labor.hunt.per_worker_biomass_capacity;
-    let bare_carry =
-        equipment.hunt_per_worker_biomass_capacity(base, &equipment.no_kit(), band_kit);
-    let drives = sources.drives_known;
-    // The hands closure for a room bound: the take sizes on the room, the sustained take's fit on none.
-    let coverage = std::rc::Rc::new(coverage);
-    let party_of = std::rc::Rc::new(party_of);
-    let hands_within = |room_bound: f32| -> Box<dyn Fn(f32, u32) -> Option<f32> + 'a> {
-        let (coverage, party_of) = (coverage.clone(), party_of.clone());
-        let hands_herd = herd.clone();
-        let no_kit_carry = bare_carry;
-        Box::new(move |target, armed| {
-            let cov = coverage(armed);
-            let party = party_of(&cov, &hands_herd);
-            crate::fauna::hunt_crew_for_take(
-                target,
-                room_bound,
-                &hands_herd,
-                fauna,
-                &cov,
-                |crew_kit| equipment.hunt_per_worker_biomass_capacity(base, crew_kit, band_kit),
-                no_kit_carry,
-                &party,
-                drives,
-            )
-            .map(|crew| crew as f32)
-        })
-    };
+    let curves = crate::staffing::HuntHands::new(
+        sources,
+        band_kit,
+        kit,
+        input.kit_items.clone(),
+        input.priority,
+        crew,
+        &herd,
+        floor,
+    );
+    let hands_within = |room_bound: f32| curves.within(room_bound);
+    // A bare hand works where it cannot wound if it beats for an armed one: the same reading as the
+    // chief's staffing (`staffing::hunt_input`), so the two paths deal one quarry the same hands.
+    input.bare_can_work = input.bare_can_work || curves.beaters_add();
     input.hands = hands_within(room);
     if room <= NO_TAKE_WANTED {
         return;

@@ -11135,124 +11135,13 @@ pub fn hunt_useful_take_hands(
     }
 }
 
-/// ⛔ **A HUNT ROW'S TAKE CREW, CREW-INDEPENDENT** (`docs/plan_site_crews.md` §4) — the haul half
-/// walked over the row's own coverage best-equipped first
-/// ([`crate::equipment_config::KitCoverage::hands_to_reach`]), so hands the row's units do not reach
-/// are counted at the bare carry rather than diluting the carry of every hand; and the reach half
-/// ([`hunt_engage_workers`]) at the party's own retreat. `room` is the row's room on the meat side
-/// ([`hunt_crew_room`]), read before the take draws it down.
-///
-/// ⛔ **THIS IS THE ONE CREW FUNCTION** for a hunt row: the staffing passes ask it for the hold,
-/// reach and useful targets, the labor arm and the assign-time seed ask it for `workers_needed`, and
-/// the kit claim reads its twin [`hunt_useful_take_hands`]. All of them size the crew on the take as
-/// the sim resolves it - a RATE ([`animals_a_turn`]) through the haul, the reach and the fight - so
-/// the hold crew, the useful crew and `workers_needed` cannot name different crews for one target.
-/// `party` supplies the retreat (`stay`) and the fight; `None` where it cannot wound the quarry.
-#[allow(clippy::too_many_arguments)] // the crew's inputs: target, room, herd, coverage and its rates
-pub fn hunt_crew_for_take(
-    target: f32,
-    room: f32,
-    herd: &Herd,
-    fauna: &FaunaConfig,
-    coverage: &crate::equipment_config::KitCoverage,
-    carry_per_worker: impl Fn(&crate::equipment_config::KitChoice) -> f32,
-    bare_carry: f32,
-    party: &HuntingParty,
-    drives_known: bool,
-) -> Option<u32> {
-    let (reach_and_haul, fight) = hunt_crew_terms(
-        target,
-        room,
-        herd,
-        fauna,
-        coverage,
-        carry_per_worker,
-        bare_carry,
-        party,
-        drives_known,
-    );
-    fight.map(|fight| reach_and_haul.max(fight))
-}
-
-/// [`hunt_crew_for_take`] for a row's `workers_needed`, whose target is the whole `room`: a party
-/// that cannot wound the quarry reads the haul and reach it would need, since the row has no use for
-/// `None`.
-#[allow(clippy::too_many_arguments)] // the crew's inputs: room, herd, coverage and its rates
-pub fn hunt_crew_needed(
-    room: f32,
-    herd: &Herd,
-    fauna: &FaunaConfig,
-    coverage: &crate::equipment_config::KitCoverage,
-    carry_per_worker: impl Fn(&crate::equipment_config::KitChoice) -> f32,
-    bare_carry: f32,
-    party: &HuntingParty,
-    drives_known: bool,
-) -> u32 {
-    let (reach_and_haul, fight) = hunt_crew_terms(
-        room,
-        room,
-        herd,
-        fauna,
-        coverage,
-        carry_per_worker,
-        bare_carry,
-        party,
-        drives_known,
-    );
-    reach_and_haul.max(fight.unwrap_or(NO_CREW_ON_THIS_ACTIVITY))
-}
-
-/// The crew's terms: `(max(haul, reach), fight)`, the fight `None` where the party cannot wound.
-///
-/// # The target is capped at what the take can reach: `room x stay`
-///
-/// The engagement is clamped to the room BEFORE the retreat, so the most a take ever lands is the
-/// room's animals times the share that stand ([`HuntingParty::stay_fraction`]): a wary herd keeps
-/// the rest. Asking a crew for the whole room is asking for a take no crew makes, and the curve's
-/// plateau ([`hunt_useful_crew`]) is the crew that reaches `room x stay`. The cap is applied here,
-/// once, so the staffing, `workers_needed` and the plateau name one crew.
-#[allow(clippy::too_many_arguments)] // the crew's inputs: target, room, herd, coverage and its rates
-fn hunt_crew_terms(
-    target: f32,
-    room: f32,
-    herd: &Herd,
-    fauna: &FaunaConfig,
-    coverage: &crate::equipment_config::KitCoverage,
-    carry_per_worker: impl Fn(&crate::equipment_config::KitChoice) -> f32,
-    bare_carry: f32,
-    party: &HuntingParty,
-    drives_known: bool,
-) -> (u32, Option<u32>) {
-    let body = herd.body_mass;
-    if !body.is_finite() || body <= 0.0 {
-        return (NO_CREW_ON_THIS_ACTIVITY, Some(NO_CREW_ON_THIS_ACTIVITY));
-    }
-    let stay = party.stay_fraction(herd_wariness(herd, fauna));
-    let target = target.min(room.max(0.0) * stay);
-    let haul = coverage
-        .hands_to_reach(
-            target.max(0.0),
-            |kit| herd_carry_rate(herd, fauna, carry_per_worker(kit)),
-            herd_carry_rate(herd, fauna, bare_carry),
-        )
-        .ceil() as u32;
-    let reach = hunt_engage_workers(
-        target,
-        body,
-        herd_engage_rate(herd, fauna, drives_known),
-        stay,
-    );
-    let fight = hunt_fight_workers(
-        target,
-        body,
-        FightRate::of(
-            party,
-            herd_fight_stage(herd, fauna).as_ref(),
-            herd_engage_rate(herd, fauna, drives_known) * stay,
-        ),
-    );
-    (haul.max(reach), fight)
-}
+// **RETIRED: `hunt_crew_for_take`, `hunt_crew_needed` and their private `hunt_crew_terms`** - the
+// closed-form crew (haul, reach and fight inverted against a target rate). It named a crew the
+// curve's plateau did not wherever the curve kept rising from reach alone, so the staffing, the
+// row's `workersNeeded` and the wire's `huntUsefulWorkers` could each state a different crew for one
+// row. The crew curve ([`CrewCurve`], over [`hunt_crew_take_curve_with`]) is the one authority now:
+// every reader sizes the hands off its rows, and a bare hand that only beats game toward the armed
+// ones' blows is a row of it like any other.
 
 /// **RETIRED: `hunt_provisions(biomass, &FaunaConfig, mult)`** — the single global biomass→provisions
 /// conversion, `take × hunt.provisions_per_biomass × output_multiplier`.
@@ -12117,145 +12006,233 @@ fn curve_useful_take_hands(inputs: &HuntCrewCurveInputs<'_>, quarry: &Herd) -> f
 /// The clone is what keeps *"nothing here touches the herd"* true.
 pub fn hunt_crew_take_curve(inputs: &HuntCrewCurveInputs<'_>) -> Vec<HuntCrewTake> {
     let quarry = next_turns_quarry(inputs.herd, inputs.fauna);
-    let sigmas = inputs.range_sigmas.abs();
-    // **WHETHER THIS CURVE CARRIES A HAUL BOUND AT ALL** — a fact about the rung. The curve is a
-    // STAFFING plan, not this turn's need: it keeps its carriers because a herd near camp today may
-    // be beyond reach tomorrow, and a posted party's pack is what bounds that kill
-    // (`equipment_toe::a_pen_is_not_carry_bound_while_a_posted_hunt_still_is`).
-    // It selects no rate: what a keeper carries is the band's own `hunt_carry`, the same number a
-    // stalking party hauls at (issue #543). Resolved once, out here, because the *rate* is per crew
-    // size (coverage stretches a band's sleds differently over four keepers than over twelve).
-    //
-    // # ⛔ IT ASKS [`herd_collection`], AND A BARE `is_corralled()` HERE WAS A DIVERGENCE
-    //
-    // `husbandry.pen_is_a_larder` retires the carry bound **at a pen**: what a keeper does not
-    // butcher this turn is not wasted meat, it is next turn's stock, still breeding. That flag is one
-    // infinity at [`herd_collection`], and its own note names the sites that must read it — the
-    // quantiser's pack seat, the smooth projection's `min`, `hunt_take_bound`'s carryable. **This
-    // curve is a fourth such site and it was composing its own carry instead**, so a penned row
-    // published a `huntUsefulWorkers` plateaued on a ceiling the take does not apply: the Work
-    // board's `+` gate offered keepers against the sled, at a rung where the sled binds nothing, and
-    // the number moved with the band's kit on a take that does not read one.
-    // The retreat and the kill arm at this herd's rung — quarry facts, the same on every row.
-    let wariness = herd_wariness(&quarry, inputs.fauna);
-    let quarry_fight = Some(herd_kill_stage(&quarry, inputs.fauna));
-    let useful = curve_useful_take_hands(inputs, &quarry);
-    let keepers_haul_it_home = quarry.is_corralled()
-        && !herd_collection(&quarry, inputs.fauna, ONE_WORKER, inputs.baseline_haul_rate)
-            .is_infinite();
-    (1..=inputs.max_workers)
-        .map(|crew| {
-            // **The crew keeps first** — every term below reads the hands left to take with.
-            let workers =
-                crew as f32 - crew_keep_hands(inputs.keeping, inputs.equipment, inputs.wear, crew);
-            let coverage = curve_coverage(inputs, crew, workers, useful);
-            let party = PartyResolution {
-                equipment: inputs.equipment,
-                coverage: &coverage,
-                wear: inputs.wear,
-                intrinsic: inputs.intrinsic,
-                tuning: inputs.tuning,
-                hunt_injury_damage_per_animal: inputs.hunt_injury_damage_per_animal,
-                drives_known: inputs.drives_known,
-            }
-            .party_against(crate::equipment_config::Quarry::Mass(quarry.body_mass));
-            // **The keepers' haul, in animals a turn** — `None` on the range, where the haul is a
-            // bound the *take* applies afterwards rather than a term of the kill rate. Un-floored
-            // like everything else on this curve, save its own [`ONE_WHOLE_ANIMAL`] minimum.
-            //
-            // ⛔ **THE SHIPPED ROSTER DOES NOT REACH IT**, and that is a measurement rather than an
-            // assumption: this arm binds only where `body_mass × expected_damage_per_blow ÷ durability`
-            // exceeds the crew's `hunt_carry` tier, and the largest per-worker kill on any of the
-            // seven `husbandry_ceiling: "pen"` species is the aurochs' `120 × 14 ÷ 150 = 11.2`
-            // biomass a turn — under the **bare** tier's `12`, let alone the equipped `40`. It is
-            // kept because it is the honest model (a keeper still has to carry the meat home, and it
-            // is the one term that makes a penned row differ from a stalking one at all) and because
-            // a retune of `durability`, `attack` or a carry tier can walk into it; it is exercised
-            // by an authored fixture, `hunt_useful_crew_on_the_wire::
-            // a_pens_curve_is_bounded_by_what_its_keepers_can_carry_home`, exactly as
-            // `husbandry.pen_engage_gain`'s handling arm is.
-            let carry = keepers_haul_it_home.then(|| {
-                let per_worker = coverage.weighted_rate(|kit| {
-                    inputs.equipment.hunt_per_worker_biomass_capacity(
-                        inputs.baseline_haul_rate,
-                        kit,
-                        inputs.wear,
-                    )
-                });
-                (workers * per_worker / quarry.body_mass)
-                    // **The carry arm still cannot bind below one body**, exactly as
-                    // `quantise_animal_take`'s `carryable.max(1.0)` does not: a keeper who cannot
-                    // haul a whole beast still walks one out and keeps the whole kill. That is a fact
-                    // about the animal, not a rounding, so it survives the rate.
-                    .max(ONE_WHOLE_ANIMAL)
-            });
-            // **THE ONE CALLER THAT WANTS A RATE** — these rows are documented as a per-turn rate,
-            // and are un-floored at the room and the fight. See [`EngagementQuantum`].
-            let reached = engagement_reach(
-                &quarry,
-                inputs.fauna,
-                workers,
-                inputs.floor,
-                EngagementQuantum::Rate,
-                inputs.drives_known,
-            );
-            let contact = Contact {
-                reach: reached.reach,
-                engaged: reached.engaged,
-            };
-            // **ONE DISTRIBUTION FOR ALL THREE ROWS** — the retreat's discrete outcomes, enumerated
-            // once. `likely` is the take's MEAN over them, not the take at the retreat's mean: the
-            // fight clamps each turn's blow to the bodies standing, and that clamp is concave, so the
-            // two differ wherever the fight and the retreat both bind ([`retreat_outcomes`]). It is
-            // the same mean the work row's `realized` and arrival schedule average through, so the
-            // sheet and the row quote one take. The edges are [`retreat_band_edge`] over the same
-            // outcomes, each at the fight's own `±sigmas` draw.
-            let outcomes = party.stayer_outcomes(contact, wariness);
-            let take_at = |kills: &OutcomeKills, stayed: f32| {
-                let brought_down = kills.projected(stayed, EngagementQuantum::Rate);
-                // A `min` against a term that does not move with the outcome is monotone, so it
-                // cannot reorder the outcomes an edge is read from.
-                carry.map_or(brought_down, |carry| brought_down.min(carry))
-            };
-            let kills_at = |draw: HuntDraw| {
-                OutcomeKills::resolve(
-                    &outcomes,
-                    workers,
-                    &party,
-                    quarry_fight.as_ref(),
-                    quarry.wounds,
-                    draw,
-                )
-            };
-            let expected = kills_at(HuntDraw::EXPECTED);
-            let edge = |edge_sigmas: f32| {
-                let kills = kills_at(HuntDraw::Quantile {
-                    sigmas: edge_sigmas,
-                });
-                retreat_band_edge(
-                    outcomes
-                        .iter()
-                        .map(|outcome| (outcome.probability, take_at(&kills, outcome.stayed))),
-                    edge_sigmas,
-                    |take| *take,
-                )
-                // `retreat_outcomes` always lists at least one outcome.
-                .unwrap_or(NO_STAYERS)
-            };
-            let likely = retreat_mean(&outcomes, |stayed| take_at(&expected, stayed));
-            HuntCrewTake {
-                workers: crew,
-                // **The band always holds its mean.** The edges are quantiles of the landed count
-                // and the lucky blow is carried at its expectation, so where both edges sit at the
-                // standing-body clamp the true expectation `E[min(D, cap)]` can fall under them;
-                // `low <= likely <= high` is asserted across the roster by `forecast_query`'s
-                // `the_curve_band_brackets_its_mean_across_the_roster`.
-                low: edge(-sigmas).min(likely),
-                likely,
-                high: edge(sigmas).max(likely),
-            }
-        })
+    hunt_crew_take_curve_with(
+        inputs,
+        &quarry,
+        &|crew, workers, useful| curve_coverage(inputs, crew, workers, useful),
+        CurveBand::Full,
+        inputs.max_workers,
+    )
+}
+
+/// **HOW MUCH OF THE DISTRIBUTION A CURVE READS.** The crew-sizing readers (the staffing, the
+/// row's `workersNeeded`) ask only for the mean take, so they skip the two edge fights per row.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CurveBand {
+    /// `low`, `likely` and `high`.
+    Full,
+    /// `likely` alone; `low` and `high` read `likely`.
+    LikelyOnly,
+}
+
+/// **THE CURVE ITSELF, OVER A QUARRY AND A COVERAGE THE CALLER NAMES** — [`hunt_crew_take_curve`]'s
+/// body, the one arithmetic behind the compose sheet, the wire's plateau and the staffing's crews.
+///
+/// `quarry` is the herd **as the take will find it** (the caller regrows it, or reads the herd the
+/// turn has already regrown). `coverage_of(crew, take_hands, useful)` is the kit coverage of a crew
+/// of `crew` heads taking with `take_hands`: the public curve arms from the band's budget
+/// ([`curve_coverage`]); the staffing arms from the units its deal still has on the shelf.
+pub fn hunt_crew_take_curve_with(
+    inputs: &HuntCrewCurveInputs<'_>,
+    quarry: &Herd,
+    coverage_of: &dyn Fn(u32, f32, f32) -> crate::equipment_config::KitCoverage,
+    band: CurveBand,
+    largest_crew: u32,
+) -> Vec<HuntCrewTake> {
+    let rows = CurveRows::new(inputs, quarry, coverage_of);
+    (1..=largest_crew.min(inputs.max_workers))
+        .map(|crew| rows.row(crew, band))
         .collect()
+}
+
+/// **THE QUARRY-SIDE FACTS OF ONE CURVE, resolved once, and the rows read off them** - a row is one
+/// crew size, so a reader that wants only the first few (a hold crew) resolves only those.
+struct CurveRows<'a> {
+    inputs: &'a HuntCrewCurveInputs<'a>,
+    quarry: Herd,
+    coverage_of: &'a dyn Fn(u32, f32, f32) -> crate::equipment_config::KitCoverage,
+    sigmas: f32,
+    wariness: f32,
+    quarry_fight: Option<QuarryFight>,
+    useful: f32,
+    keepers_haul_it_home: bool,
+}
+
+impl<'a> CurveRows<'a> {
+    fn new(
+        inputs: &'a HuntCrewCurveInputs<'a>,
+        quarry: &Herd,
+        coverage_of: &'a dyn Fn(u32, f32, f32) -> crate::equipment_config::KitCoverage,
+    ) -> Self {
+        let quarry = quarry.clone();
+        let sigmas = inputs.range_sigmas.abs();
+        // **WHETHER THIS CURVE CARRIES A HAUL BOUND AT ALL** — a fact about the rung. The curve is a
+        // STAFFING plan, not this turn's need: it keeps its carriers because a herd near camp today may
+        // be beyond reach tomorrow, and a posted party's pack is what bounds that kill
+        // (`equipment_toe::a_pen_is_not_carry_bound_while_a_posted_hunt_still_is`).
+        // It selects no rate: what a keeper carries is the band's own `hunt_carry`, the same number a
+        // stalking party hauls at (issue #543). Resolved once, out here, because the *rate* is per crew
+        // size (coverage stretches a band's sleds differently over four keepers than over twelve).
+        //
+        // # ⛔ IT ASKS [`herd_collection`], AND A BARE `is_corralled()` HERE WAS A DIVERGENCE
+        //
+        // `husbandry.pen_is_a_larder` retires the carry bound **at a pen**: what a keeper does not
+        // butcher this turn is not wasted meat, it is next turn's stock, still breeding. That flag is one
+        // infinity at [`herd_collection`], and its own note names the sites that must read it — the
+        // quantiser's pack seat, the smooth projection's `min`, `hunt_take_bound`'s carryable. **This
+        // curve is a fourth such site and it was composing its own carry instead**, so a penned row
+        // published a `huntUsefulWorkers` plateaued on a ceiling the take does not apply: the Work
+        // board's `+` gate offered keepers against the sled, at a rung where the sled binds nothing, and
+        // the number moved with the band's kit on a take that does not read one.
+        // The retreat and the kill arm at this herd's rung — quarry facts, the same on every row.
+        let wariness = herd_wariness(&quarry, inputs.fauna);
+        let quarry_fight = Some(herd_kill_stage(&quarry, inputs.fauna));
+        let useful = curve_useful_take_hands(inputs, &quarry);
+        let keepers_haul_it_home = quarry.is_corralled()
+            && !herd_collection(&quarry, inputs.fauna, ONE_WORKER, inputs.baseline_haul_rate)
+                .is_infinite();
+        Self {
+            inputs,
+            quarry,
+            coverage_of,
+            sigmas,
+            wariness,
+            quarry_fight,
+            useful,
+            keepers_haul_it_home,
+        }
+    }
+
+    /// The row for a crew of `crew` heads.
+    fn row(&self, crew: u32, band: CurveBand) -> HuntCrewTake {
+        let inputs = self.inputs;
+        let quarry = &self.quarry;
+        let coverage_of = self.coverage_of;
+        let (sigmas, wariness, useful, keepers_haul_it_home) = (
+            self.sigmas,
+            self.wariness,
+            self.useful,
+            self.keepers_haul_it_home,
+        );
+        let quarry_fight = self.quarry_fight;
+        // **The crew keeps first** — every term below reads the hands left to take with.
+        let workers =
+            crew as f32 - crew_keep_hands(inputs.keeping, inputs.equipment, inputs.wear, crew);
+        let coverage = coverage_of(crew, workers, useful);
+        let party = PartyResolution {
+            equipment: inputs.equipment,
+            coverage: &coverage,
+            wear: inputs.wear,
+            intrinsic: inputs.intrinsic,
+            tuning: inputs.tuning,
+            hunt_injury_damage_per_animal: inputs.hunt_injury_damage_per_animal,
+            drives_known: inputs.drives_known,
+        }
+        .party_against(crate::equipment_config::Quarry::Mass(quarry.body_mass));
+        // **The keepers' haul, in animals a turn** — `None` on the range, where the haul is a
+        // bound the *take* applies afterwards rather than a term of the kill rate. Un-floored
+        // like everything else on this curve, save its own [`ONE_WHOLE_ANIMAL`] minimum.
+        //
+        // ⛔ **THE SHIPPED ROSTER DOES NOT REACH IT**, and that is a measurement rather than an
+        // assumption: this arm binds only where `body_mass × expected_damage_per_blow ÷ durability`
+        // exceeds the crew's `hunt_carry` tier, and the largest per-worker kill on any of the
+        // seven `husbandry_ceiling: "pen"` species is the aurochs' `120 × 14 ÷ 150 = 11.2`
+        // biomass a turn — under the **bare** tier's `12`, let alone the equipped `40`. It is
+        // kept because it is the honest model (a keeper still has to carry the meat home, and it
+        // is the one term that makes a penned row differ from a stalking one at all) and because
+        // a retune of `durability`, `attack` or a carry tier can walk into it; it is exercised
+        // by an authored fixture, `hunt_useful_crew_on_the_wire::
+        // a_pens_curve_is_bounded_by_what_its_keepers_can_carry_home`, exactly as
+        // `husbandry.pen_engage_gain`'s handling arm is.
+        let carry = keepers_haul_it_home.then(|| {
+            let per_worker = coverage.weighted_rate(|kit| {
+                inputs.equipment.hunt_per_worker_biomass_capacity(
+                    inputs.baseline_haul_rate,
+                    kit,
+                    inputs.wear,
+                )
+            });
+            (workers * per_worker / quarry.body_mass)
+                // **The carry arm still cannot bind below one body**, exactly as
+                // `quantise_animal_take`'s `carryable.max(1.0)` does not: a keeper who cannot
+                // haul a whole beast still walks one out and keeps the whole kill. That is a fact
+                // about the animal, not a rounding, so it survives the rate.
+                .max(ONE_WHOLE_ANIMAL)
+        });
+        // **THE ONE CALLER THAT WANTS A RATE** — these rows are documented as a per-turn rate,
+        // and are un-floored at the room and the fight. See [`EngagementQuantum`].
+        let reached = engagement_reach(
+            quarry,
+            inputs.fauna,
+            workers,
+            inputs.floor,
+            EngagementQuantum::Rate,
+            inputs.drives_known,
+        );
+        let contact = Contact {
+            reach: reached.reach,
+            engaged: reached.engaged,
+        };
+        // **ONE DISTRIBUTION FOR ALL THREE ROWS** — the retreat's discrete outcomes, enumerated
+        // once. `likely` is the take's MEAN over them, not the take at the retreat's mean: the
+        // fight clamps each turn's blow to the bodies standing, and that clamp is concave, so the
+        // two differ wherever the fight and the retreat both bind ([`retreat_outcomes`]). It is
+        // the same mean the work row's `realized` and arrival schedule average through, so the
+        // sheet and the row quote one take. The edges are [`retreat_band_edge`] over the same
+        // outcomes, each at the fight's own `±sigmas` draw.
+        let outcomes = party.stayer_outcomes(contact, wariness);
+        let take_at = |kills: &OutcomeKills, stayed: f32| {
+            let brought_down = kills.projected(stayed, EngagementQuantum::Rate);
+            // A `min` against a term that does not move with the outcome is monotone, so it
+            // cannot reorder the outcomes an edge is read from.
+            carry.map_or(brought_down, |carry| brought_down.min(carry))
+        };
+        let kills_at = |draw: HuntDraw| {
+            OutcomeKills::resolve(
+                &outcomes,
+                workers,
+                &party,
+                quarry_fight.as_ref(),
+                quarry.wounds,
+                draw,
+            )
+        };
+        let expected = kills_at(HuntDraw::EXPECTED);
+        let edge = |edge_sigmas: f32| {
+            let kills = kills_at(HuntDraw::Quantile {
+                sigmas: edge_sigmas,
+            });
+            retreat_band_edge(
+                outcomes
+                    .iter()
+                    .map(|outcome| (outcome.probability, take_at(&kills, outcome.stayed))),
+                edge_sigmas,
+                |take| *take,
+            )
+            // `retreat_outcomes` always lists at least one outcome.
+            .unwrap_or(NO_STAYERS)
+        };
+        let likely = retreat_mean(&outcomes, |stayed| take_at(&expected, stayed));
+        if band == CurveBand::LikelyOnly {
+            return HuntCrewTake {
+                workers: crew,
+                low: likely,
+                likely,
+                high: likely,
+            };
+        }
+        HuntCrewTake {
+            workers: crew,
+            // **The band always holds its mean.** The edges are quantiles of the landed count
+            // and the lucky blow is carried at its expectation, so where both edges sit at the
+            // standing-body clamp the true expectation `E[min(D, cap)]` can fall under them;
+            // `low <= likely <= high` is asserted across the roster by `forecast_query`'s
+            // `the_curve_band_brackets_its_mean_across_the_roster`.
+            low: edge(-sigmas).min(likely),
+            likely,
+            high: edge(sigmas).max(likely),
+        }
+    }
 }
 
 // **RETIRED: `pen_crew_take_curve(quarry, inputs)`** — the pen's own crew curve, which priced the
@@ -12455,18 +12432,51 @@ pub(crate) const CREW_TAKE_RISE_TOLERANCE: f32 = 0.001;
 /// length, which is what the client's `crew_take_curve_settled` does.
 ///
 /// [`NO_USEFUL_CREW`] when nothing in the curve brings anything down.
-pub fn hunt_useful_crew(curve: &[HuntCrewTake]) -> u32 {
+pub fn hunt_useful_crew(curve: &[HuntCrewTake], floor_animals: f32) -> u32 {
     let mut plateau = NO_USEFUL_CREW;
     let mut best = 0.0f32;
     for row in curve {
         // A non-finite row is not a bigger take, it is an unpriceable one — the reading a source
         // with no engagement stage at all produces — so it never counts as a rise.
         if row.likely.is_finite() && row.likely > best * (1.0 + CREW_TAKE_RISE_TOLERANCE) {
-            best = row.likely;
-            plateau = row.workers;
+            // The hands this row adds over the last crew that was worth having each have to be worth
+            // having: the rise is shared out over them and read through the one viability rule.
+            let added_hands = (row.workers - plateau).max(1) as f32;
+            if hand_is_viable((row.likely - best) / added_hands, floor_animals) {
+                best = row.likely;
+                plateau = row.workers;
+            }
         }
     }
     plateau
+}
+
+/// The viable-hand floor that admits every rise: for a reading of the curve's own shape, where no
+/// herd or tuning is in hand to price a hand against.
+#[cfg(test)]
+pub const NO_MARGINAL_FLOOR: f32 = 0.0;
+
+/// **THE VIABLE-HAND RULE** — the one definition of whether a hand is worth having at a quarry,
+/// read by the useful-crew plateau ([`hunt_useful_crew`]) and by the crew-for-a-take reading the
+/// staffing and `workersNeeded` share ([`CrewCurve`]): a hand is useful only when what it
+/// MARGINALLY adds, in animals a turn, reaches `floor_animals` ([`viable_marginal_animals`]). It is
+/// the per-hunter reading [`crew_worth_planning`] makes of a whole party, asked of the next hand.
+pub(crate) fn hand_is_viable(marginal_animals: f32, floor_animals: f32) -> bool {
+    marginal_animals >= floor_animals
+}
+
+/// **THE VIABLE-HAND FLOOR IN ANIMALS A TURN** — [`CombatTuning::min_viable_take`] (food a hunter
+/// turn) over what one animal of this herd is worth, the same `food_per_body` [`QuarryFight`]
+/// prices a body at ([`expected_food_per_hunter`], including its unpriced fallback), so the floor
+/// is the lever [`crew_worth_planning`] reads and never a second one.
+pub fn viable_marginal_animals(herd: &Herd, fauna: &FaunaConfig, tuning: &CombatTuning) -> f32 {
+    let worth = herd_quarry_fight(herd, fauna).food_per_body;
+    let worth = if worth > 0.0 {
+        worth
+    } else {
+        UNPRICED_BODY_WORTH
+    };
+    tuning.min_viable_take / worth
 }
 
 /// **THE SMALLEST CREW THAT BRINGS DOWN `animals` A TURN** — the first row of `curve` (ascending
@@ -12481,6 +12491,104 @@ pub fn hunt_crew_for_animals(curve: &[HuntCrewTake], animals: f32, useful: u32) 
             row.likely.is_finite() && row.likely * (1.0 + CREW_TAKE_RISE_TOLERANCE) >= animals
         })
         .map_or(useful, |row| row.workers)
+}
+
+/// How many crew sizes in a row must add no viable rise before a [`CrewCurve`] stops resolving
+/// rows: the curve has flattened.
+const CURVE_FLAT_TAIL: u32 = 8;
+
+/// **THE CREW CURVE A STAFFING OR A `workersNeeded` READS** — the mean-take rows of
+/// [`hunt_crew_take_curve_with`] on the quarry as the take will find it, with the viable-hand
+/// plateau ([`hunt_useful_crew`]) struck once. The curve is the one authority for *"how many hands
+/// does this row want"*: the unarmed hands the roll lets beat game toward the armed ones' blows are
+/// in its rows, so they are in every crew read off it.
+pub struct CrewCurve {
+    rows: Vec<HuntCrewTake>,
+    useful: u32,
+    body_mass: f32,
+    /// The viable-rise floor the plateau was read at.
+    floor: f32,
+    /// The crew bound the curve was resolved to.
+    bound: u32,
+}
+
+impl CrewCurve {
+    /// Resolve the curve for `inputs` over `quarry`, arming each crew from `coverage_of`.
+    pub fn resolve(
+        inputs: &HuntCrewCurveInputs<'_>,
+        quarry: &Herd,
+        coverage_of: &dyn Fn(u32, f32, f32) -> crate::equipment_config::KitCoverage,
+    ) -> Self {
+        let floor = viable_marginal_animals(quarry, inputs.fauna, &inputs.tuning);
+        // Each row is a fight resolved over the retreat's outcomes, so the rows are resolved one
+        // crew at a time and the curve stops once CURVE_FLAT_TAIL rows in a row add no viable
+        // rise: a band of a hundred hands pricing a herd that tops out at nine does not resolve a
+        // hundred rows.
+        let source = CurveRows::new(inputs, quarry, coverage_of);
+        let mut rows = Vec::new();
+        let mut useful = NO_USEFUL_CREW;
+        for crew in 1..=inputs.max_workers {
+            rows.push(source.row(crew, CurveBand::LikelyOnly));
+            useful = hunt_useful_crew(&rows, floor);
+            if crew - useful >= CURVE_FLAT_TAIL {
+                break;
+            }
+        }
+        Self {
+            useful,
+            rows,
+            body_mass: quarry.body_mass,
+            floor,
+            bound: inputs.max_workers,
+        }
+    }
+
+    /// This curve as it would resolve for a crew bound of `bound`, when the rows already resolved
+    /// settle it: the rows are one-crew-at-a-time and independent of the bound, so a bound inside the
+    /// resolved rows is their prefix, and a bound past a curve that stopped on its flat tail is the
+    /// same curve. `None` where the bound reaches past rows that stopped only on their own bound.
+    pub fn for_bound(self: &std::rc::Rc<Self>, bound: u32) -> Option<std::rc::Rc<Self>> {
+        let resolved = self.rows.len();
+        let stopped_on_tail = resolved < self.bound as usize;
+        if bound as usize >= resolved {
+            return (stopped_on_tail || bound == self.bound).then(|| self.clone());
+        }
+        let rows = self.rows[..bound as usize].to_vec();
+        Some(std::rc::Rc::new(Self {
+            useful: hunt_useful_crew(&rows, self.floor),
+            rows,
+            body_mass: self.body_mass,
+            floor: self.floor,
+            bound,
+        }))
+    }
+
+    /// The crew bound this curve was resolved to.
+    pub fn resolved_bound(&self) -> u32 {
+        self.bound
+    }
+
+    /// The plateau: the most hands the row can use.
+    pub fn plateau(&self) -> u32 {
+        self.useful
+    }
+
+    /// The fewest hands whose expected take reaches `target` biomass a turn, never above the
+    /// plateau. `None` where no headcount of this party takes anything (the plateau is zero).
+    pub fn hands_for(&self, target: f32) -> Option<u32> {
+        if self.useful == NO_USEFUL_CREW {
+            return None;
+        }
+        if target.is_nan() || target <= 0.0 || !self.body_mass.is_finite() || self.body_mass <= 0.0
+        {
+            return Some(NO_CREW_ON_THIS_ACTIVITY);
+        }
+        Some(hunt_crew_for_animals(
+            &self.rows,
+            target / self.body_mass,
+            self.useful,
+        ))
+    }
 }
 
 /// The output multiplier a per-animal food figure is struck at: the wellbeing multiplier is per band

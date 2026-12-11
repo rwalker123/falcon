@@ -23,7 +23,8 @@ use crate::arbiter::{Arbiter, Offered};
 use crate::board::{Board, Entry, Resource};
 use crate::ground::{read_all, GroundLevers, GroundReadings};
 use crate::instruments::decisions::{
-    AlarmRecord, Decision, DecisionRecord, DecisionSink, Outcome, PlanRecord,
+    AlarmRecord, Decision, DecisionRecord, DecisionSink, IncomeSearchRecord, Outcome, PlanRecord,
+    SEARCH_BLOCKED, SEARCH_NOT_FIRED, SEARCH_NO_IMPROVING_CANDIDATE, SEARCH_PROPOSED,
 };
 use crate::instruments::scoreboard::{COMMAND_FAILED_LABEL_SUFFIX, EVENT_TICK_LAG};
 use crate::oracle::{CrewTakeOracle, Unasked};
@@ -35,6 +36,7 @@ use crate::specialists::dealings::Dealings;
 use crate::specialists::food::Food;
 use crate::specialists::land::Land;
 use crate::specialists::scripted::{ScriptError, Scripted};
+use crate::specialists::SearchEnd;
 use crate::specialists::{
     intent_key, Specialist, SpecialistId, DISABLEABLE_SPECIALISTS, SPECIALIST_FOOD, SPECIALIST_LAND,
 };
@@ -365,6 +367,21 @@ impl Brain for Composite {
                     alarm: alarm.kind.as_str().to_owned(),
                 }));
                 self.memory.push_alarm(alarm);
+            }
+            for search in proposals.searches {
+                let (ended, gate) = match search.ended {
+                    SearchEnd::NotFired => (SEARCH_NOT_FIRED, None),
+                    SearchEnd::Proposed => (SEARCH_PROPOSED, None),
+                    SearchEnd::NoImprovingCandidate => (SEARCH_NO_IMPROVING_CANDIDATE, None),
+                    SearchEnd::Blocked(gate) => (SEARCH_BLOCKED, Some(gate.to_owned())),
+                };
+                sink.record(DecisionRecord::IncomeSearch(IncomeSearchRecord {
+                    tick,
+                    band: search.band,
+                    fired: search.fired,
+                    ended: ended.to_owned(),
+                    gate,
+                }));
             }
             demands.extend(proposals.demands);
             offered.extend(proposals.proposals.into_iter().map(|proposal| Offered {

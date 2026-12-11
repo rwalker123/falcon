@@ -854,6 +854,46 @@ pub const EXACT_CLAMP_MAX_SWINGS: u32 = 64;
 /// (it ignores `D >= 0`, which only matters where the cap is within a few sigma of zero). The
 /// fractional part of a swing count contributes its expectation, exactly as the live draw gives it.
 pub fn expected_absorbed_damage(laws: &[SwingLaw], cap: f32) -> f32 {
+    // A pure function of its arguments that a crew curve asks again and again for the same fight
+    // (every staffing probe of one herd resolves the same rows), and the exact arm is quadratic in
+    // the swings: so it is memoised on the bits of its inputs.
+    let key: Vec<u32> = laws
+        .iter()
+        .flat_map(|law| {
+            [
+                law.swings.to_bits(),
+                law.land.to_bits(),
+                law.blow.to_bits(),
+                law.lucky.to_bits(),
+                law.durability.to_bits(),
+            ]
+        })
+        .chain(std::iter::once(cap.to_bits()))
+        .collect();
+    ABSORBED_MEMO.with(|memo| {
+        let mut memo = memo.borrow_mut();
+        if let Some(hit) = memo.get(&key) {
+            return *hit;
+        }
+        let value = expected_absorbed_damage_uncached(laws, cap);
+        if memo.len() >= ABSORBED_MEMO_MAX_ENTRIES {
+            memo.clear();
+        }
+        memo.insert(key, value);
+        value
+    })
+}
+
+/// How many distinct fights [`expected_absorbed_damage`] remembers before it starts over, so the
+/// memo stays bounded on a long run.
+const ABSORBED_MEMO_MAX_ENTRIES: usize = 65_536;
+
+thread_local! {
+    static ABSORBED_MEMO: std::cell::RefCell<std::collections::HashMap<Vec<u32>, f32>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn expected_absorbed_damage_uncached(laws: &[SwingLaw], cap: f32) -> f32 {
     let cap = f64::from(cap.max(0.0));
     let mut fixed = 0.0_f64;
     let mut variance = 0.0_f64;

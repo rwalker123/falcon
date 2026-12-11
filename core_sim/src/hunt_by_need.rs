@@ -519,7 +519,10 @@ fn unarmed_assessment(inputs: &HuntCrewCurveInputs<'_>, meal: &NeedMeal) -> Need
         ..*inputs
     };
     let curve = hunt_crew_take_curve(&reference);
-    let useful = hunt_useful_crew(&curve);
+    let useful = hunt_useful_crew(
+        &curve,
+        crate::fauna::viable_marginal_animals(inputs.herd, inputs.fauna, &inputs.tuning),
+    );
     if useful == NO_USEFUL_CREW {
         return NeedAssessment::NO_CREW;
     }
@@ -558,7 +561,10 @@ pub fn assess_need(
     meal: &NeedMeal,
 ) -> NeedAssessment {
     let curve = hunt_crew_take_curve(inputs);
-    let useful = hunt_useful_crew(&curve);
+    let useful = hunt_useful_crew(
+        &curve,
+        crate::fauna::viable_marginal_animals(inputs.herd, inputs.fauna, &inputs.tuning),
+    );
     if useful == NO_USEFUL_CREW {
         return unarmed_assessment(inputs, meal);
     }

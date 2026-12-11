@@ -354,7 +354,12 @@ fn assigned_hunt_useful_crew(
         kit_levers,
         hunt_crew_levers,
         herds,
-        |inputs| crate::fauna::hunt_useful_crew(&crate::fauna::hunt_crew_take_curve(inputs)),
+        |inputs| {
+            crate::fauna::hunt_useful_crew(
+                &crate::fauna::hunt_crew_take_curve(inputs),
+                crate::fauna::viable_marginal_animals(inputs.herd, inputs.fauna, &inputs.tuning),
+            )
+        },
     )
     .unwrap_or(crate::fauna::NO_USEFUL_CREW)
 }

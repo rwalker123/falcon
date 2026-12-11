@@ -33,7 +33,7 @@ use crate::board::{Demand, Resource, BARE_KIT_ID};
 use crate::geometry::Tile;
 use crate::ground::{BandGround, Shape, Site};
 use crate::orchestrator::{FoodGoals, GroundRung, Plan};
-use crate::specialists::{intent_key, Cost, Memo, Proposal, SPECIALIST_FOOD};
+use crate::specialists::{intent_key, Cost, Memo, Proposal, SearchEnd, SPECIALIST_FOOD};
 use crate::view::{band_tile, SeatMemory, SeatView};
 
 /// The rules, as the decision log names them.
@@ -92,6 +92,13 @@ const HOLD_MIN_HANDS: u32 = 1;
 const WHY_OVERUSED: &str = "overused";
 const WHY_NO_USEFUL_CREW: &str = "no useful crew on";
 const WHY_DEAD_ROW: &str = "dead row";
+/// The gates that stop a fired income search before it prices a candidate (`income_search` rows'
+/// `gate`).
+const GATE_NO_GOALS: &str = "no_goals";
+const GATE_TRAVELING: &str = "traveling";
+const GATE_BORN_BY_SPLIT: &str = "born_by_split";
+const GATE_ROOM_WANTED: &str = "room_wanted";
+const GATE_NO_BUDGET: &str = "no_budget";
 /// A far hunt row whose every pack is lost on the walk home (the crew curve lands nothing at its
 /// distance): the hands spend the walk and the herd feeds nobody.
 const WHY_PACKS_LOST: &str = "every pack lost on the walk to";
@@ -1000,6 +1007,7 @@ impl Food {
     /// gap wins. Answers the proposal and the change it carries,
     /// which the later rules project on top of. Not for a travelling band, nor for a child still
     /// walking to the site it was split toward — it must not strip the parent's ground.
+    #[cfg(test)]
     pub(super) fn assess_income(
         &self,
         view: &SeatView,
@@ -1007,22 +1015,45 @@ impl Food {
         memory: &SeatMemory,
         band: &PopulationCohortState,
     ) -> (Option<Proposal>, Reassignment) {
-        let Some(goals) = plan.food_goals() else {
-            return (None, Reassignment::NONE);
-        };
+        let (proposal, change, _, _) = self.assess_income_searched(view, plan, memory, band);
+        (proposal, change)
+    }
+
+    /// `assess_income` and how the search ended, for the decision log's `income_search`
+    /// row: the **trigger** is `food_income < food_need`, idle hands, or surplus rows in the
+    /// seat's memory; the **gates** are no food goals, a band under way, a freshly split band and
+    /// a build that wants the room; the search **ends** with a proposal or with no candidate that
+    /// closes the goal gap.
+    pub(super) fn assess_income_searched(
+        &self,
+        view: &SeatView,
+        plan: &Plan,
+        memory: &SeatMemory,
+        band: &PopulationCohortState,
+    ) -> (Option<Proposal>, Reassignment, SearchEnd, bool) {
         let fires = band.food_income < band.food_need
             || band.idle_workers > 0
             || !Self::surplus_rows(memory, band).is_empty();
-        if !fires
-            || band.is_traveling
-            || memory.born_by_split(band.band_id).is_some()
-            || self.room_wanted(view, plan, band)
-        {
-            return (None, Reassignment::NONE);
+        let blocked =
+            |gate: &'static str| (None, Reassignment::NONE, SearchEnd::Blocked(gate), fires);
+        if !fires {
+            return (None, Reassignment::NONE, SearchEnd::NotFired, false);
+        }
+        let Some(goals) = plan.food_goals() else {
+            return blocked(GATE_NO_GOALS);
+        };
+        if band.is_traveling {
+            return blocked(GATE_TRAVELING);
+        }
+        if memory.born_by_split(band.band_id).is_some() {
+            return blocked(GATE_BORN_BY_SPLIT);
+        }
+        if self.room_wanted(view, plan, band) {
+            return blocked(GATE_ROOM_WANTED);
         }
         let budget = self.budget_workers(view, plan);
         if budget == 0 {
-            return (None, Reassignment::NONE);
+            return blocked(GATE_NO_BUDGET);
         }
         let sources = self.reachable_sources(view, memory, band);
         let book = Self::book(band);
@@ -1039,7 +1070,12 @@ impl Food {
             }
         }
         let Some((candidate, after, progress)) = best else {
-            return (None, Reassignment::NONE);
+            return (
+                None,
+                Reassignment::NONE,
+                SearchEnd::NoImprovingCandidate,
+                true,
+            );
         };
         let proposal = Proposal {
             cost: Cost::claimed(candidate.hands, band.band_id, &candidate.commands),
@@ -1054,7 +1090,7 @@ impl Food {
             memo: None,
             standing: false,
         };
-        (Some(proposal), candidate.change)
+        (Some(proposal), candidate.change, SearchEnd::Proposed, true)
     }
 
     /// Rule 1 as a proposal alone — what the tests drive; `propose` goes through
@@ -3196,11 +3232,11 @@ mod tests {
     }
 
     /// `equipment.json`: *"HUNTING YIELDS NOTHING AT ANY CREW SIZE until a spear is crafted"* —
-    /// a herd is a source only for a band holding a unit of the kit the herd's row names, and
-    /// for exactly as many hands as it holds units. (Rewritten from the `kit_tiers` reading: the
-    /// gate is now the per-herd kit's units in `equipment_batches`, which also bounds the crew.)
+    /// a herd is a source only for a band holding a unit of the kit the herd's row names, and the
+    /// crew it credits is the sim's curve's plateau (the unarmed hands beat for the armed ones and
+    /// the curve prices them), never the units held.
     #[test]
-    fn a_herd_is_a_source_for_exactly_the_kit_units_held() {
+    fn a_herd_is_a_source_for_a_band_holding_a_unit_and_credits_the_curves_plateau() {
         let spears = |count: u32| {
             a_view_with(|view| {
                 // The rich patch out of sight, the herd big enough to out-earn the near patch.
@@ -3230,15 +3266,15 @@ mod tests {
             assigned_to(&proposal.commands[0]),
             (ROLE_HUNT.to_owned(), NO_MAX, None, Some(HERD_ID.to_owned()))
         );
-        // One spear: a source for one hand — the second adds nothing, and is not sent.
+        // One spear: still a source, and the crew it credits is the sim's curve's plateau, not the
+        // units held: the unarmed hands beat for the armed one and the sim prices them in its rows.
         let one = spears(1);
         let source = herd_source(&one).expect("a source");
-        assert_eq!(source.crew_cap, Some(1));
-        assert_eq!(source.expected(1), 1.5);
-        assert_eq!(source.expected(12), 1.5, "hands past the unit add nothing");
-        assert_eq!(source.marginal(1, 11), 0.0);
-        assert_eq!(source.usable(0, 12), 1);
-        assert_eq!(source.usable(1, 12), 0);
+        assert_eq!(
+            source.crew_cap,
+            Some(17),
+            "the curve's plateau, not the one spear"
+        );
         let mut alone = SeatView {
             snapshot: one.snapshot.clone(),
             last_acted_tick: None,
@@ -3246,12 +3282,11 @@ mod tests {
         alone.snapshot.forage_patches.clear();
         let proposal = specialist
             .negative_income(&alone, &plan, &memory_forecasting(&alone), own_band(&alone))
-            .expect("the one hand");
+            .expect("the hunt");
         assert_eq!(
             assigned_to(&proposal.commands[0]),
             (ROLE_HUNT.to_owned(), NO_MAX, None, Some(HERD_ID.to_owned()))
         );
-        assert_eq!(proposal.cost.workers, 1);
         // The one spear already on this herd: a sibling herd under the same kit is not a source
         // — the units are the band's, not the herd's.
         let mut committed = SeatView {
@@ -3277,7 +3312,7 @@ mod tests {
                 SourceKey::Patch(_) => None,
             })
             .collect();
-        assert_eq!(herd_caps, vec![(HERD_ID.to_owned(), Some(1))]);
+        assert_eq!(herd_caps, vec![(HERD_ID.to_owned(), Some(17))]);
         // No spear: not a source, for rule 1 or rule 4.
         let bare = spears(0);
         assert!(herd_source(&bare).is_none());
@@ -3302,7 +3337,7 @@ mod tests {
         let mut fallback = spears(2);
         fallback.snapshot.herds[0].default_kit_id.clear();
         fallback.snapshot.default_hunt_kit_id = HUNT_KIT.to_owned();
-        assert_eq!(herd_source(&fallback).map(|s| s.crew_cap), Some(Some(2)));
+        assert_eq!(herd_source(&fallback).map(|s| s.crew_cap), Some(Some(17)));
         fallback.snapshot.herds[0].default_kit_id = BARE_KIT.to_owned();
         // A kit that carries nothing bounds nothing; the curve's plateau still does.
         assert_eq!(
@@ -5787,6 +5822,37 @@ mod tests {
             }];
             band.labor_assignments = vec![forage_row(NEAR_PATCH, 12, 12.0)];
         })
+    }
+
+    /// **THE INCOME SEARCH SAYS HOW IT ENDED** - the `income_search` row the bench's liveness
+    /// window reads: a band short of food whose search prices nothing better is
+    /// `NoImprovingCandidate` (trigger fired), the same band under way is `Blocked("traveling")`,
+    /// and a fed band with no idle hands never fired.
+    #[test]
+    fn an_income_search_reports_whether_it_fired_and_how_it_ended() {
+        let specialist = food();
+        let plan = plan_with_food_share(1.0);
+        let ended = |view: &SeatView| {
+            let (_, _, ended, fired) =
+                specialist.assess_income_searched(view, &plan, &memory(), own_band(view));
+            (ended, fired)
+        };
+        let short = a_short_band();
+        assert_eq!(ended(&short), (SearchEnd::NoImprovingCandidate, true));
+        let mut moving = short.snapshot.clone();
+        moving.populations[0].is_traveling = true;
+        let moving = SeatView {
+            snapshot: moving,
+            last_acted_tick: None,
+        };
+        assert_eq!(ended(&moving), (SearchEnd::Blocked("traveling"), true));
+        let mut fed = short.snapshot.clone();
+        fed.populations[0].food_income = fed.populations[0].food_need + 1.0;
+        let fed = SeatView {
+            snapshot: fed,
+            last_acted_tick: None,
+        };
+        assert_eq!(ended(&fed), (SearchEnd::NotFired, false));
     }
 
     /// (The crew reads 6, the site's sustained hands, where it read the profile's 5; the cost
