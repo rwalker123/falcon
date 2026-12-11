@@ -360,7 +360,10 @@ static func by_product_lines(band: Dictionary) -> Array:
         var row := HBoxContainer.new()
         row.add_theme_constant_override("separation", HudOrdersVocab.GROUP_PADDING)
         row.set_meta(HudOrdersVocab.BY_PRODUCT_META, String(entry["material"]))
-        var icon := text(String(entry["icon"]), HudOrdersVocab.LINE_FONT_SIZE, HudStyle.INK)
+        var mark := String(HudOrdersVocab.BY_PRODUCT_MARKS.get(String(entry["material"]), ""))
+        var icon := HudWidgets.build_marker_icon(HudSprites.for_mark(mark) if mark != "" else null,
+            String(entry["icon"]), HudOrdersVocab.BY_PRODUCT_ICON_ART_PX, HudOrdersVocab.LINE_FONT_SIZE,
+            HudStyle.INK)
         icon.custom_minimum_size.x = HudOrdersVocab.ORDER_ICON_WIDTH
         row.add_child(icon)
         var left := text(String(entry["left"]), HudOrdersVocab.LINE_FONT_SIZE - 1, HudStyle.INK_DIM, true)

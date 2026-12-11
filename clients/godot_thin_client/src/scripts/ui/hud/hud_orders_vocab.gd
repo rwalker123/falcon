@@ -184,6 +184,11 @@ const ALSO_FOOD_WORD := "food"
 const BY_PRODUCTS: Array[String] = ["hide", "bone", "fibre"]
 const BY_PRODUCT_NAMES := {"hide": "Hide", "bone": "Bone", "fibre": "Fibre"}
 const BY_PRODUCT_ICONS := {"hide": "🦌", "bone": "🦴", "fibre": "🧵"}
+## The `HudSprites` mark each by-product line draws (`hud/hide.png`, `hud/bone.png`, `hud/fibre.png`);
+## `BY_PRODUCT_ICONS` is the fallback on a null texture.
+const BY_PRODUCT_MARKS := {"hide": "hide", "bone": "bone", "fibre": "fibre"}
+## The by-product mark's art box: these lines are a size smaller than the order lines above them.
+const BY_PRODUCT_ICON_ART_PX := 16.0
 const BY_PRODUCT_SOURCE := {"hide": "hunting", "bone": "hunting", "fibre": "gathering"}
 const BY_PRODUCT_ON_HAND_FORMAT := "%s · %s on hand"
 const BY_PRODUCT_GAIN_FORMAT := "+%.1f a turn from %s"
