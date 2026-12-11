@@ -570,6 +570,114 @@ Both are one ranking with one setting changed (one round, or a fighter's time at
   with an army costs a wound, not a death; a camp with no army loses a few people. Rival bands are
   where battles get interesting.
 
+## Decided: rival bands — the order of battle, sending a unit, and after the battle
+
+Settled with Ray over the rival-bands prototype (canvas *Rival bands prototypes (#850)*). Wolves
+stay one round; this is the next phase of #850. Every choice here is tested against an end state of
+armies, divisions and regiments, command and control, and logistics: what ships now is the bottom of
+that, not a different model.
+
+### The order of battle
+
+- **A people's army is a tree of units.** Each unit has a leader and a few units under it; the
+  smallest units hold the fighters. The tree is as deep as there are warriors to fill it — a rival
+  band's is one or two levels, a nation's five or six — and the same panels show it at every depth.
+- **The militia is its own tree beside the army**, raised from the workers when the camp is
+  attacked. It is never sent anywhere.
+- **The war party is a unit of the army.** Sending warriors at a rival camp is drafting a unit and
+  giving it an objective; the warriors not drafted are the home unit, guarding the camp.
+- **Unit names are the faction's, not the engine's.** The sim stores a unit's *level*; each faction
+  carries a naming ladder in config (one people says platoon, company, regiment; another ten,
+  hundred, thousand). The level mark drawn above a unit's box (•••, I, III, XX, …) follows the level.
+- **Every unit has a named leader with a portrait.** Clicking the portrait opens the leader. The
+  leader's statistics and command effectiveness are #956.
+- **The chart shows one unit, its chain above and two levels below** — "one up, two down". The chain
+  is a clickable trail across the top; any box moves the view to it.
+
+### Orders are inherited
+
+- **A unit follows the nearest leader above it that has given orders**, unless it has its own. Each
+  box says which ("own orders", or "follows 2nd Army"). Changing one setting gives the unit its own
+  orders; *Follow …'s orders instead* drops them.
+- **The orders are**: objective, posture (Attacking, Holding, Regrouping, Resting), stance (the
+  defence share), front line (strike hard / wear them down) and if they break (pursue / let them go).
+  So two units against one camp can fight differently: one strikes hard and pursues, the other wears
+  them down and lets them go.
+- **The Warrior card's stance, front line and pursuit become the home unit's orders.** The card keeps
+  the militia call and links to the order of battle.
+- **A unit can be moved under another leader** (a neighbour under the same higher leader).
+- **Each unit marching on a camp is its own group on the battle panel**, with its own orders.
+
+### The panel
+
+- **A header names the selected unit**: portrait, level mark, name, leader, fighters. The selected
+  box carries the same highlight, so the panel is never read as some other unit's.
+- **Tabs: Orders, Equipment, Leader.** Logistics is not a tab; it is the network (#955).
+- **Equipment is Requested / Has / Short** per item. Requested starts at what the fighters need —
+  one weapon each, the best for each fighter's stance — and is editable; asking for more than the
+  fighters is how a unit carries spares, and asking for fewer sends the rest in bare-handed. Larger
+  units show the totals of the units below them.
+- **In battle every box also shows** morale, fatigue, a status (Engaged, Holding, Regrouping,
+  Resting, Routed; a larger unit counts its routed units) and whether it is in supply.
+
+### Sending a unit, and what it carries
+
+- **A unit sent at a rival camp takes its requested weapons out of the band when it leaves**
+  (`issue_party_kit`, freshest first) and returns them when it folds back; what the band cannot give
+  stays short.
+- **Supplies are food, in turns.** The amount is sized to the march there and back and the player can
+  change it; it is drawn from the band's stores at launch, like an expedition's provisions, and rides
+  in the unit's pack beside its spare weapons.
+- **A unit's supply state is read through one function.** Everything that asks "is this unit
+  supplied, and with what" calls it; the logistics network (#955) replaces its insides. Until then a
+  unit lives on what it carried.
+
+### After a battle is won
+
+The attacker's panel offers three orders once the camp falls.
+
+- **Raid**: take goods and captives, within the pack. Goods and the march food share one carry (the
+  one carry system); captives walk, capped at a number per warrior guarding them.
+- **Raze**: a raid that also burns the stores left behind and wrecks what is built. The band stays
+  where it is, poorer.
+- **Conquer**: the band goes over to the attacker's people through the defection seam, with unrest
+  that fades over a number of turns.
+- Every take, cap and unrest figure is a config lever.
+
+### The AI's appetite for war
+
+- **A weight on the AI profile**, with `will_raid` staying the gate: a profile that will not raid
+  never attacks; one that will weighs a war against its other wants by this weight.
+- What an attack costs in goodwill and treaties is #954.
+
+### Logistics: one network for the whole civilization (#955)
+
+Agreed now, built in #955. Moving material is not military: bands already pool over links that
+roads hold open, and shipments and work-party caravans walk goods home.
+
+- **Every store holder is a point on it**: bands, owned stores, army units.
+- **Two graphs.** Who asks whom follows the chain of command (unit to its leader's unit, up to home;
+  band to tribe to city). How goods travel follows the land: the trails and roads between where the
+  points stand, each with travel turns and a capacity a turn.
+- **A request is a target less what is on hand** — a unit's Requested plus its turns of food; a
+  chief's keep-on-hand order already is one. Eating and wear in battle make new requests, so it runs
+  every turn, for as long as a war lasts.
+- **Each level shares what it holds by priority**, from the askers' posture and per supply class,
+  and passes what is still short up the chain; requests are summed at each level.
+- **Goods are in transit** for the road's walking turns, and a road can be cut by the enemy.
+- **Porters do the hauling**: capacity is porters times the one carry, sped by the road's rung.
+- **Bands move onto it**, replacing per-capita pooling.
+- **The network is a map view**, not a panel tab; the Equipment tab's "on the way" opens it on the
+  unit.
+
+### Later issues in this arc
+
+- [#955](https://github.com/rwalker123/falcon/issues/955) — the shared logistics network: requests
+  up the chain of command, goods over the roads, every turn, for bands and armies alike.
+- [#956](https://github.com/rwalker123/falcon/issues/956) — leaders' statistics and command
+  effectiveness.
+- [#954](https://github.com/rwalker123/falcon/issues/954) — the diplomatic cost of an attack.
+
 ## Open questions
 
 These are feel, and are tried in the prototypes rather than settled on paper.
