@@ -1824,6 +1824,8 @@ func _combat_gate_states() -> void:
 	h._assert_hud("…and the refusal says how to FIX it: \"%s\"" % Readout.hunt_gate_line(bare_sheet),
 		Readout.hunt_gate_line(bare_sheet) == SourceForecast.HUNT_GATE_BLOCKED_ARMED_FORMAT % [
 			SourceForecast.HUNT_FORECAST_WARN_GLYPH, GATE_MAMMOTH_NAME])
+	h._assert_hud("…and the refusal's warning mark is the warn ART, not the glyph text",
+		Readout.hunt_gate_wears_warn_art(bare_sheet))
 	# …and the retired arithmetic is gone, asserted as an absence so it cannot creep back beside it.
 	h._assert_hud("…with neither bare number nor the casualties sentence left on it",
 		not Readout.hunt_gate_line(bare_sheet).contains(RETIRED_GATE_DEFENSE_NEEDLE)

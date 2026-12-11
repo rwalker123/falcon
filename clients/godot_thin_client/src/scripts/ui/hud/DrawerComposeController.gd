@@ -1639,6 +1639,7 @@ func _take_chip_entries(basket: Array[Dictionary], selection: PackedStringArray,
         entries.append({
             "species": species,
             "face": face,
+            HudWidgets.SPECIES_CHIP_ROLE_KEY: String(entry.get("role", "")),
             "state": _take_chip_state(species, selection, single_pick, committed),
         })
     return entries
@@ -2896,7 +2897,7 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
             KitRoster.kit_arms_the_party(kits, selected_kit))
         if bool(gate["blocked"]):
             var gate_label := HudWidgets.forecast_label("[color=#%s]%s[/color]" % [
-                HudStyle.DANGER_HEX, String(gate["text"])])
+                HudStyle.DANGER_HEX, SymbolSprites.swap_glyph(String(gate["text"]), HudStyle.DANGER)])
             gate_label.set_meta(HudWidgets.HUNT_GATE_META, true)
             target.add_child(gate_label)
         # ⛔ **A CLEARED GATE NOW RENDERS NOTHING, and the `else` that stood here is RETIRED.** It mounted

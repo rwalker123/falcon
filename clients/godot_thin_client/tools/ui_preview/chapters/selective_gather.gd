@@ -518,6 +518,28 @@ func _chips() -> Array:
 	return found
 
 
+## True when `node` or a descendant is the role-art `TextureRect` a chip leads with.
+func _wears_role_art(node: Node) -> bool:
+	if node.has_meta(HudWidgets.SPECIES_CHIP_ROLE_ART_META):
+		return true
+	for child in node.get_children():
+		if _wears_role_art(child):
+			return true
+	return false
+
+
+## True when a Label under `node` still leads with a crop role's glyph.
+func _wears_role_glyph(node: Node) -> bool:
+	if node is Label:
+		for role in FoodIcons.CROP_ROLE_ICONS:
+			if (node as Label).text.begins_with(String(FoodIcons.CROP_ROLE_ICONS[role])):
+				return true
+	for child in node.get_children():
+		if _wears_role_glyph(child):
+			return true
+	return false
+
+
 func _collect_chips(node: Node, out: Array) -> void:
 	if node.has_meta(HudWidgets.SPECIES_CHIP_META):
 		out.append(node)
@@ -643,6 +665,12 @@ func run(harness) -> void:
 	var default_states := _chip_states()
 	h._assert_hud("the chip row carries one chip per named plant in the basket",
 		default_states.size() == 3)
+	# The role's glyph leads a chip's face as TEXT only where its art is missing; the art draws as a
+	# `TextureRect` carrying `SPECIES_CHIP_ROLE_ART_META` (a sibling of the chip's Button, under its cell), and
+	# no chip Label keeps the glyph beside it.
+	h._assert_hud("…and a chip's role mark is the role ART, never the 🌾 / 🧵 / 🐄 glyph text",
+		_chips().any(func(chip: Node) -> bool: return _wears_role_art(chip.get_parent()))
+			and _chips().all(func(chip: Node) -> bool: return not _wears_role_glyph(chip.get_parent())))
 	h._assert_hud("…and with nothing ticked every chip reads SELECTED, never off",
 		default_states.values().all(func(state: String) -> bool:
 			return state == HudFloraVocab.TAKE_STATE_SELECTED))

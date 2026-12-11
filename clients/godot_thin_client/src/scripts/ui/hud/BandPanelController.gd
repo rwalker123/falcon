@@ -6628,7 +6628,7 @@ func _mount_kit_gate_line(sheet: VBoxContainer, kits: Array, kit_id: String, ban
     if not bool(gate["blocked"]):
         return
     var gate_label := HudWidgets.forecast_label("[color=#%s]%s[/color]" % [
-        HudStyle.DANGER_HEX, String(gate["text"])])
+        HudStyle.DANGER_HEX, SymbolSprites.swap_glyph(String(gate["text"]), HudStyle.DANGER)])
     gate_label.set_meta(HudWidgets.HUNT_GATE_META, true)
     sheet.add_child(gate_label)
 

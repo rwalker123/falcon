@@ -412,6 +412,14 @@ The turn orb takes a symbol through `TurnOrb._kind_symbol_rect` (the `KIND_ICON`
 `SymbolSprites.key_for_glyph`), not through `KIND_ICON_SPRITE`: that table is for UNTINTED pictures and a
 symbol is tinted with the row's severity accent, so the two branches take opposite treatment by design.
 
+Three more hosts hold art where a Label once held a glyph: a tile-card chip led by `⚠`
+(`SelectionCardController._fill_chip`, which keeps the whole face as `CHIP_TEXT_META`), the hunt-gate
+refusal's RichTextLabel (`swap_glyph` at both mount sites), and the crop-ROLE mark on the take chips
+(`HudWidgets._species_chip`, role art as a leading `TextureRect`) and the crop step's rows
+(`RungLadder._build_crop_row`, role art as `Button.icon`). Sentence Labels that LEAD with `⚠` and trim or
+wrap (the accounts line, the predator-threat hint, the stands-short line) stay text: a leading glyph
+there cannot become a `TextureRect` without splitting the sentence from the control tests key on.
+
 ---
 
 ## The HUD's TEXT surfaces render bundled art too, through one builder

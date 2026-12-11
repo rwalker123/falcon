@@ -10526,6 +10526,9 @@ const CROP_STAPLE_SOW_WORK_COST := 38.0
 
 const CROP_CASH_SOW_WORK_COST := 150.0
 
+## The crop role the staple fixture row above carries (`"role": "staple"`).
+const CROP_STAPLE_ROLE := "staple"
+
 ## The mixed-basket patch, on the track board's own tile. `committed` names the crop the patch's own
 ## price was struck against; `""` leaves the ground uncommitted, where the rung's auto-pick — the
 ## wire's share-DESC FIRST priced entry — is the answer instead.
@@ -10608,6 +10611,12 @@ func _assert_rung_crop_step() -> void:
 	# **THE PRECONDITION IS THAT NOTHING WAS SENT.** "The step is open" and "the rung committed
 	# anyway" are not mutually exclusive states, and only the second is the defect this closes — so
 	# the claim is on the SIGNAL rather than on the card, a declaration being what actually escapes.
+	var staple_row := rows.get(CROP_STAPLE_SPECIES) as Button
+	_assert_band_panel("crop — …and a crop row's role mark is the role ART on the button, not the glyph text",
+		staple_row != null
+			and staple_row.icon == IconSprites.texture_for(CropRoleSprites.path_for(CROP_STAPLE_ROLE))
+			and staple_row.icon != null
+			and not staple_row.text.contains(FoodIcons.for_crop_role(CROP_STAPLE_ROLE)))
 	_assert_band_panel("crop — …and no declaration escaped before a crop was named (%d sent)"
 		% declared.size(), declared.is_empty())
 	_assert_band_panel("crop — …and the plant the wire prices no Sow for is not offered at all",

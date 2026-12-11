@@ -130,6 +130,11 @@ const CROP_COMMITTED_SPECIES_KEY := "committed_species"
 ## The row keys `crop_choices` publishes and `build_crop_step` renders, `track`'s own convention.
 const CROP_SPECIES_KEY := "species"
 const CROP_LABEL_KEY := "label"
+## The plant's crop ROLE; the row's label keeps the role's glyph as its lead and the button swaps it
+## for the role's art (`Button.icon`) at render time.
+const CROP_ROLE_KEY := "role"
+## The `icon_max_width` of a crop row's role art, tracking the row's font.
+const CROP_ROW_ICON_PX := HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE
 ## What this crop would COST and what it would PAY, as one aside beneath the row. It was
 ## `CROP_PAYOFF_KEY` while a crop row carried payoffs alone; a key named for the payoffs while
 ## holding a price is how a reader comes to believe the work figure is one.
@@ -1317,6 +1322,7 @@ static func crop_choices(source: Dictionary, prefix: String,
         rows.append({
             CROP_SPECIES_KEY: String(entry.get("species", "")),
             CROP_LABEL_KEY: _crop_label(entry),
+            CROP_ROLE_KEY: String(entry.get("role", "")),
             CROP_FACE_KEY: _crop_face(entry, improvement, sown),
         })
     if rows.is_empty():
@@ -1406,6 +1412,16 @@ static func build_crop_step(rows: Array[Dictionary], on_pick: Callable,
 static func _build_crop_row(row: Dictionary, on_pick: Callable) -> Button:
     var pick := Button.new()
     pick.text = String(row.get(CROP_LABEL_KEY, ""))
+    var role := String(row.get(CROP_ROLE_KEY, ""))
+    var role_glyph := FoodIcons.for_crop_role(role)
+    var role_path := CropRoleSprites.path_for(role) if role_glyph != "" else ""
+    var role_tex: Texture2D = IconSprites.texture_for(role_path) if role_path != "" else null
+    if role_tex != null and pick.text.begins_with(role_glyph + " "):
+        # Art OR glyph, never both: the label keeps its words and the role's art leads it.
+        pick.text = pick.text.substr(role_glyph.length() + 1)
+        pick.icon = role_tex
+        pick.expand_icon = true
+        pick.add_theme_constant_override("icon_max_width", CROP_ROW_ICON_PX)
     pick.set_meta(HudWorkVocab.RUNG_CROP_ROW_META, String(row.get(CROP_SPECIES_KEY, "")))
     pick.focus_mode = Control.FOCUS_NONE
     pick.alignment = HORIZONTAL_ALIGNMENT_LEFT

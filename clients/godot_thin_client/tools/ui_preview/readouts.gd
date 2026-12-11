@@ -378,7 +378,15 @@ static func detail_excerpt(bbcode: String, key: String) -> String:
 ## being satisfied by it.
 static func hunt_gate_line(root: Node) -> String:
 	var node := Q.find_meta_node(root, HudWidgets.HUNT_GATE_META)
-	return (node as RichTextLabel).get_parsed_text() if node is RichTextLabel else ""
+	return plain_glyph_text(node as RichTextLabel) if node is RichTextLabel else ""
+
+## The hunt-gate line's `⚠` drawn as the bundled warn ART (an `[img]` in the label's BBCode) rather than the
+## glyph text. False when the line is absent.
+static func hunt_gate_wears_warn_art(root: Node) -> bool:
+	var node := Q.find_meta_node(root, HudWidgets.HUNT_GATE_META)
+	return node is RichTextLabel and (node as RichTextLabel).text.contains(
+			String(SymbolSprites.SPRITE_PATHS[SymbolSprites.KEY_WARN])) \
+		and not (node as RichTextLabel).text.contains(SymbolSprites.WARN_GLYPH)
 
 # ⛔ **RETIRED: `hunt_crew_split_line(root)`** — the split party's line, read by its own
 # `HUDWidgets.HUNT_CREW_SPLIT_META`. Both the sentence and the meta are gone: Ray removed it as

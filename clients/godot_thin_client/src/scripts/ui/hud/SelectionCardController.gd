@@ -243,10 +243,10 @@ func _update_chip(chip: PanelContainer, descriptor: Dictionary) -> void:
 	else:
 		chip.tooltip_text = ""
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var label := chip.get_child(0) as Label
-	if label != null:
-		label.text = text
-		label.add_theme_color_override("font_color", tint)
+	_fill_chip(chip, text, tint)
+
+## Meta on a tile chip: its whole face as the model wrote it (the warning glyph included), whatever drew it.
+const CHIP_TEXT_META := &"tile_chip_text"
 
 ## One chip: a pill wearing the palette's chip chrome, tinted by the condition it states. An
 ## optional `tooltip` carries the long form of a condition whose face had to be short; a chip
@@ -258,13 +258,34 @@ func _make_chip(text: String, tint: Color, tooltip: String = "") -> PanelContain
 	if tooltip != "" and tooltip != text:
 		chip.tooltip_text = tooltip
 		chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fill_chip(chip, text, tint)
+	return chip
+
+## The chip's face: one row of an optional leading `warn` ART and the Label. A face led by the warning
+## glyph (`CHIP_CLIMATE_LETHAL_PREFIX`) draws the art, tinted the chip's own ink, in the glyph's place
+## (art OR glyph, never both; a missing art keeps the glyph text). The full model string stays on the
+## chip as `CHIP_TEXT_META` so a reader sees the same face with or without the art.
+func _fill_chip(chip: PanelContainer, text: String, tint: Color) -> void:
+	for child in chip.get_children():
+		chip.remove_child(child)
+		child.queue_free()
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", SymbolSprites.MARK_GAP_PX)
+	var face := text
+	if text.begins_with(HudSelectionVocab.CHIP_CLIMATE_LETHAL_PREFIX):
+		var warn_art := SymbolSprites.warn_rect(HudSelectionVocab.CHIP_FONT_SIZE, tint)
+		if warn_art != null:
+			row.add_child(warn_art)
+			face = text.trim_prefix(HudSelectionVocab.CHIP_CLIMATE_LETHAL_PREFIX)
 	var label := Label.new()
-	label.text = text
+	label.text = face
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_color_override("font_color", tint)
 	label.add_theme_font_size_override("font_size", HudSelectionVocab.CHIP_FONT_SIZE)
-	chip.add_child(label)
-	return chip
+	row.add_child(label)
+	chip.add_child(row)
+	chip.set_meta(CHIP_TEXT_META, text)
 
 ## True when the hex's LIVE contents (occupants, workable sources) are unknowable right now — a
 ## remembered or a never-seen tile. MapView already redacts them from `tile_info` at source (it strips
