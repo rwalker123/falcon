@@ -669,6 +669,23 @@ roads hold open, and shipments and work-party caravans walk goods home.
 - **Bands move onto it**, replacing per-capita pooling.
 - **The network is a map view**, not a panel tab; the Equipment tab's "on the way" opens it on the
   unit.
+- **It carries people too**: replacements (#957) are requested and walked to the units short of
+  them like any other supply.
+
+### Replacements and training (#957)
+
+Agreed now, built in #957. A war lasts long enough that units must be refilled.
+
+- **Every unit has a full strength**, and a unit below it asks for replacements up the chain of
+  command, as it asks for weapons.
+- **Recruits come from the people.** A camp, and later a city, trains them over a number of turns;
+  while training they neither work nor fight, so making soldiers costs working hands.
+- **Training sets a recruit's skill** (the skill above). A raw levy fills a gap fast and fights
+  worse.
+- **Getting them to the unit is logistics** (#955): the same requests, roads and walking turns.
+- **A unit pulled back to Regrouping is first for replacements**, as it is first for weapons.
+- **Open:** who decides how many to train (the player, or a chief's order like keep-on-hand);
+  whether a broken unit rebuilds in place or goes home; whether two weak units can merge.
 
 ### Later issues in this arc
 
@@ -676,6 +693,7 @@ roads hold open, and shipments and work-party caravans walk goods home.
   up the chain of command, goods over the roads, every turn, for bands and armies alike.
 - [#956](https://github.com/rwalker123/falcon/issues/956) — leaders' statistics and command
   effectiveness.
+- [#957](https://github.com/rwalker123/falcon/issues/957) — replacements and training.
 - [#954](https://github.com/rwalker123/falcon/issues/954) — the diplomatic cost of an attack.
 
 ## Open questions
