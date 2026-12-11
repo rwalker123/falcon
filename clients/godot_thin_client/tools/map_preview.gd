@@ -2165,6 +2165,7 @@ func _ready() -> void:
 	await _ready_for_improvement_state()
 	await _worked_working_states()
 	await _source_list_states()
+	_source_list_warn_art_clip_claims()
 	await _faction_palette_state()
 	await _exchange_network_states()
 	# APPENDED, so no earlier frame moves.
@@ -7029,6 +7030,32 @@ func _place_probe(centre: Vector2, bounds: Rect2, entity: int) -> Rect2:
 ## claim is about the placement and not about the flag behind it.
 func _opened_right(panel: Rect2, band_centre: Vector2) -> bool:
 	return panel.position.x >= band_centre.x
+
+## A multi-material overdrawn rate ("<rates> ⚠ <floor>") is wider before its `⚠` than the rate cell, so
+## the unclipped warn art would land over the next column. Such a cell keeps the glyph in its (ellipsised)
+## text; a rate whose `⚠` fits keeps the art.
+const SOURCE_LIST_OVERFLOW_RATE_TEXT := "+0.30 wood +0.20 stone +0.10 food /turn ⚠ 50% left standing"
+const SOURCE_LIST_FITTING_RATE_TEXT := "+0.3 ⚠"
+
+func _source_list_warn_art_clip_claims() -> void:
+	var list := BandSourceList.new()
+	var long_cell := Label.new()
+	long_cell.text = SOURCE_LIST_OVERFLOW_RATE_TEXT
+	list._attach_warn_art(long_cell, HudStyle.WARN, SymbolSprites.KEY_WARN, BandSourceList.RATE_WIDTH)
+	var overhang := false
+	for child in long_cell.get_children():
+		if child is TextureRect and (child as TextureRect).position.x + (child as TextureRect).size.x > BandSourceList.RATE_WIDTH:
+			overhang = true
+	_assert_map("source list — an overflowing overdrawn rate draws no warn art past its cell's right edge", not overhang)
+	_assert_map("…and keeps its glyph in the text instead", long_cell.text.contains(SymbolSprites.WARN_GLYPH))
+	var short_cell := Label.new()
+	short_cell.text = SOURCE_LIST_FITTING_RATE_TEXT
+	list._attach_warn_art(short_cell, HudStyle.WARN, SymbolSprites.KEY_WARN, BandSourceList.RATE_WIDTH)
+	_assert_map("…while a rate whose ⚠ fits still wears the art", short_cell.get_child_count() == 1
+		and not short_cell.text.contains(SymbolSprites.WARN_GLYPH))
+	long_cell.free()
+	short_cell.free()
+	list.free()
 
 func _source_list_states() -> void:
 	await _set_canvas(SOURCE_LIST_WINDOW_SIZE)

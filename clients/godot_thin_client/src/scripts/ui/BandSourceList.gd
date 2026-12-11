@@ -241,7 +241,8 @@ func _elided(label: Label) -> Label:
 ## Label: the glyph is cut from the displayed text and a tinted `warn` TextureRect child takes its place,
 ## at the cell's left edge when the glyph LED the text (the text is pushed right by a content margin on
 ## the Label's own stylebox) or just after the text when it TRAILED. No art → the glyph stays in the text.
-func _attach_warn_art(label: Label, ink: Color, key: String = SymbolSprites.KEY_WARN) -> void:
+func _attach_warn_art(label: Label, ink: Color, key: String = SymbolSprites.KEY_WARN,
+		cell_w: float = INF) -> void:
 	var glyph_text := SymbolSprites.glyph_for(key)
 	for child in label.get_children():
 		if child.has_meta(WARN_MARK_META):
@@ -274,6 +275,15 @@ func _attach_warn_art(label: Label, ink: Color, key: String = SymbolSprites.KEY_
 		var pad := " ".repeat(maxi(1, int(ceil(slot_w / maxf(space_w, 1.0)))))
 		var before := text.substr(0, glyph_at)
 		var after := text.substr(glyph_at + glyph_text.length())
+		# **THE ART IS A CHILD OF THE LABEL AND IS NOT CLIPPED WITH ITS TEXT.** A glyph that sits past the
+		# cell's right edge (an overdrawn multi-material rate in a fixed-width, ellipsised cell) would draw
+		# its art over the neighbouring column (`cell_w` is the column's fixed width, passed in because the
+		# Label is laid out after this runs), so such a cell keeps the glyph in its text, which elides
+		# with the rest exactly as before the art existed.
+		var reach_w := font.get_string_size(before, HORIZONTAL_ALIGNMENT_LEFT, -1, ROW_FONT_SIZE).x + slot_w
+		if reach_w > cell_w:
+			mark.queue_free()
+			return
 		label.text = (before + pad + after).rstrip(" ")
 		var before_w := font.get_string_size(before, HORIZONTAL_ALIGNMENT_LEFT, -1, ROW_FONT_SIZE).x
 		mark.position = Vector2(before_w, y)
@@ -428,7 +438,7 @@ func _render_page() -> void:
 		var rate_ink: Color = HudStyle.WARN if bool(model.get("overdraw", false)) else HudStyle.HEALTHY
 		_row_rates[i].text = String(model.get("rate_text", ""))
 		_row_rates[i].add_theme_color_override("font_color", rate_ink)
-		_attach_warn_art(_row_rates[i], rate_ink)
+		_attach_warn_art(_row_rates[i], rate_ink, SymbolSprites.KEY_WARN, RATE_WIDTH)
 		# The attention state takes the cell where it has one; the build countdown otherwise; the
 		# hands walking home from the source last, in the Workforce zone's quiet ink. Only one of the
 		# first two can be true of a row — the rank is resolved from them.

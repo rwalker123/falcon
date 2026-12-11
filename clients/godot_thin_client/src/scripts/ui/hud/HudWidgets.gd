@@ -179,7 +179,6 @@ static func build_row_name_label(text: String, ink: Color, row_tooltip: String, 
     set_label_tooltip(plain, row_tooltip)
     return plain
 
-## A single-line note Label (⚠ / overstaff / yield band) for the one-line stepper form.
 ## The overdraw flag as a Control: the bundled `warn` art tinted `color` (a lone glyph leading its own
 ## cell, so it is a TextureRect rather than a Label), or the glyph Label when the art is missing. The
 ## model string `HudComposeVocab.OVERHUNT_FLAG` stays a glyph; this is where it becomes art.
@@ -196,6 +195,7 @@ static func build_warn_flag(color: Color, row_tooltip: String, font_size: int = 
         rect.mouse_filter = Control.MOUSE_FILTER_PASS
     return rect
 
+## A single-line note Label (⚠ / overstaff / yield band) for the one-line stepper form.
 static func build_row_note_label(text: String, color: Color, row_tooltip: String) -> Label:
     var label := Label.new()
     label.text = text

@@ -2051,7 +2051,7 @@ position relative to the **food peak** — which is the whole meaning of the dia
 
 | zone | glyph (`FoodIcons.FLOOR_ZONE_ICONS`) | reads |
 |---|---|---|
-| `strip` (= 0) | 💀 | take everything — **plus the web's own consequence** |
+| `strip` (= 0) | ☠ | take everything — **plus the web's own consequence** |
 | `drawdown` (0 < f < peak) | ⇊ | spending the source's future for calories now |
 | `peak` (≈ 0.5) | ♻ | the most food, forever |
 | `learning` (peak < f < 1) | ⬆ | buying ladder progress with calories |
@@ -2061,8 +2061,9 @@ Only **two** facts are composed in rather than tabulated, and both are real: wha
 differs by web (`FLOOR_STRIP_CONSEQUENCE` — a patch reseeds from bare ground, a herd is gone for good,
 and a renewing SEAM is cut to nothing and grows back from a seed, that third entry being read only on
 a working the dial is offered on) and a detached party accrues no husbandry, so the learning zone's promise is false for a raid
-(`FLOOR_LEARNING_HINT_EXPEDITION`). Three glyphs are inherited verbatim from the stances they replace
-(⇊ ♻ 💀 already meant their zone's thing and are legibility-proven at 12–13px); ⬆ was Surplus's and now
+(`FLOOR_LEARNING_HINT_EXPEDITION`). Two glyphs are inherited verbatim from the stances they replace
+(⇊ ♻ already meant their zone's thing and are legibility-proven at 12–13px); strip's emoji 💀 became the
+text-presentation ☠, which the bundled symbol font draws the same on every platform; ⬆ was Surplus's and now
 reads as RAISING the floor, which is safe because nothing renders both vocabularies.
 
 **The knowledge gate-reasons name the floor too.** `intensification::learn_multiplier` is `floor /
