@@ -34,7 +34,7 @@ use crate::geometry::Tile;
 use crate::ground::{BandGround, Shape, Site};
 use crate::orchestrator::{FoodGoals, GroundRung, Plan};
 use crate::specialists::{intent_key, Cost, Memo, Proposal, SearchEnd, SPECIALIST_FOOD};
-use crate::view::{band_tile, SeatMemory, SeatView};
+use crate::view::{band_tile, SeatMemory, SeatView, BAND_MOVE_TILES_PER_TURN};
 
 /// The rules, as the decision log names them.
 pub(super) const REASON_NEGATIVE_INCOME: &str = "negative income";
@@ -103,11 +103,6 @@ const GATE_NO_BUDGET: &str = "no_budget";
 /// distance): the hands spend the walk and the herd feeds nobody.
 const WHY_PACKS_LOST: &str = "every pack lost on the walk to";
 const WHY_LOWEST_ROW: &str = "lowest row";
-
-/// **How far a band walks in a turn**, restated from `core_sim/src/data/labor_config.json` →
-/// `band_move_tiles_per_turn` (`1`): the seat cannot read the sim's config, and the split's
-/// travel is priced in turns. The server's value is the authority.
-const BAND_MOVE_TILES_PER_TURN: u32 = 1;
 
 /// **The plant rungs' gate knowledges**, by the ids `core_sim/src/data/intensification_ladder.json`
 /// declares (`rungs[].unlock_knowledge`): `cultivation` gates `tended`, `seed_selection` gates

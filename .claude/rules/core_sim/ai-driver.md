@@ -977,7 +977,12 @@ the published per-worker rate alone.** Three facts of the frame forced this:
    kill takes at that crew — `ceil(body_food / likely)`, the herd's `food_per_animal` over the
    curve's likely (the rate that lands home) at the crew, **after the turns until the first pack lands**
    (`first_load`: the walk out and the pack filling, so a far row is not judged before anything could
-   have been credited and its hands moved, which restarted the walk) — on a hunt row, and the profile's `food.dead_row_turns` on a patch
+   have been credited and its hands moved, which restarted the walk; **floored by the row's own
+   `walk_tiles`**, out and back at `BAND_MOVE_TILES_PER_TURN`, because a herd steps before the
+   labor pass runs: one shuttling on the apron's edge is priced inside it and resolves a tile out,
+   the crew spends its first turn walking and a one-turn window read it dead — seed 37 t7, `took
+   0.00 of 2.34 expected over 1 turns`) — on a hunt row, and the profile's `food.dead_row_turns` on
+   a patch
    (judged over one turn, a patch that paid nothing once was dead for good: 141 working and 30
    hunger deaths over the eight bench seeds against 157 and 13 before). A hunt row's expected is
    the curve's likely at its crew; a patch row's is **the hands the sim counted**
