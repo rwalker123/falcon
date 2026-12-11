@@ -220,6 +220,12 @@ func _ready() -> void:
 	_pill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pill.add_theme_font_size_override("font_size", HudLoadoutVocab.REOPEN_FONT_SIZE)
 	HudStyle.apply_button(_pill, "primary")
+	# The pennant is the symbols family's `flag` art in the pill's own ink; the glyph stays in
+	# `REOPEN_LABEL` and is the face if the art is missing.
+	if SymbolSprites.apply_button_icon(_pill, HudLoadoutVocab.REOPEN_FONT_SIZE,
+			HudStyle.button_font_color("primary"), SymbolSprites.KEY_FLAG):
+		_pill.text = HudLoadoutVocab.REOPEN_LABEL.trim_prefix(SymbolSprites.glyph_for(SymbolSprites.KEY_FLAG)).strip_edges()
+		_pill.add_theme_constant_override("h_separation", SymbolSprites.MARK_GAP_PX * 2)
 	_pill.pressed.connect(func() -> void: reopened.emit())
 	add_child(_pill)
 

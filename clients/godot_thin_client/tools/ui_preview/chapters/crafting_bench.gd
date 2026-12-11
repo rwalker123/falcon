@@ -328,6 +328,9 @@ func _event_bar_state() -> void:
 	await h._settle()
 	_assert_card_clears_the_event_bar(bar)
 	await h._save("crafting_panel_event_bar")
+	# The panel title's `⚒` is the symbols family's `craft` art, and so is the dock's launcher.
+	h._assert_hud("craft symbol — the panel title wears the `craft` art",
+		preload("res://tools/ui_preview/node_query.gd").has_symbol_art(panel, SymbolSprites.KEY_CRAFT))
 
 	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), 0.0)
 	h._hud.set_reserved_inset(RESERVER_BOTTOM, SIDE_BOTTOM, 0.0)

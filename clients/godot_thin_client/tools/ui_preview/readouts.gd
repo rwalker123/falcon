@@ -338,9 +338,12 @@ const DETAIL_EXCERPT_ABSENT := "<row absent>"
 ## the glyph back in place of each warn `[img]` — and only those — so an assertion that "the row is marked"
 ## still fails if the warning goes away, and one that the mark is WARN-inked still reads the colour run.
 static func art_to_glyph(bbcode: String) -> String:
-	var warn_img := RegEx.create_from_string("\\[img=\\d+x\\d+ color=#[0-9a-fA-F]{8}\\]%s\\[/img\\]"
-		% String(SymbolSprites.SPRITE_PATHS[SymbolSprites.KEY_WARN]).replace(".", "\\."))
-	return warn_img.sub(bbcode, SymbolSprites.WARN_GLYPH, true)
+	var out := bbcode
+	for key in SymbolSprites.SPRITE_PATHS:
+		var img := RegEx.create_from_string("\\[img=\\d+x\\d+ color=#[0-9a-fA-F]{8}\\]%s\\[/img\\]"
+			% String(SymbolSprites.SPRITE_PATHS[key]).replace(".", "\\."))
+		out = img.sub(out, SymbolSprites.glyph_for(String(key)), true)
+	return out
 
 ## A RichTextLabel's text as a reader sees it, WITH the warn art read back as its glyph: the label's own
 ## BBCode, art turned to the glyph, every other image and tag stripped. `get_parsed_text()` cannot say this —

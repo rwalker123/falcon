@@ -9,18 +9,25 @@
 ## "a warning is shown here" reads this instead of the glyph; it still fails when the warning goes away.
 ## Also true while the art is MISSING and the glyph Label stands in (the fallback is a warning too).
 static func has_warn_art(root: Node) -> bool:
+	return has_symbol_art(root, SymbolSprites.KEY_WARN)
+
+## **THE SAME CLAIM FOR ANY SYMBOL KEY** (`SymbolSprites.GLYPHS`): `root` or a descendant wears that symbol's art
+## as a `TextureRect`, a `Button` icon or a rich-text `[img]`. Also true while the art is MISSING and a Label
+## carries the glyph (the fallback is the same mark), so it fails only when the mark is gone altogether.
+static func has_symbol_art(root: Node, key: String) -> bool:
 	if root == null:
 		return false
-	var tex := SymbolSprites.for_symbol(SymbolSprites.KEY_WARN)
+	var tex := SymbolSprites.for_symbol(key)
 	if tex != null and root is TextureRect and (root as TextureRect).texture == tex:
 		return true
-	if root is RichTextLabel and (root as RichTextLabel).text.contains(
-			String(SymbolSprites.SPRITE_PATHS[SymbolSprites.KEY_WARN])):
+	if tex != null and root is Button and (root as Button).icon == tex:
 		return true
-	if tex == null and has_label_containing(root, SymbolSprites.WARN_GLYPH):
+	if root is RichTextLabel and (root as RichTextLabel).text.contains(String(SymbolSprites.SPRITE_PATHS[key])):
+		return true
+	if tex == null and has_label_containing(root, SymbolSprites.glyph_for(key)):
 		return true
 	for child in root.get_children():
-		if has_warn_art(child):
+		if has_symbol_art(child, key):
 			return true
 	return false
 

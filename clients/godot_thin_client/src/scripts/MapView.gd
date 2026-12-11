@@ -2959,14 +2959,22 @@ func _draw_count_pill(center: Vector2, text: String) -> void:
 	var font: Font = ThemeDB.fallback_font
 	if font == null or text == "":
 		return
-	var warn_art := SymbolSprites.for_symbol(SymbolSprites.KEY_WARN) \
-		if text.contains(SymbolSprites.WARN_GLYPH) else null
+	# The ONE family glyph a pill carries (`⚠` for a warned source, `⚒` for a merely worked one) is drawn
+	# as its art in place; a pill with none, or whose art is missing, is plain text.
+	var art_key := ""
+	for key in SymbolSprites.GLYPHS:
+		if text.contains(SymbolSprites.glyph_for(String(key))):
+			art_key = String(key)
+			break
+	var warn_art := SymbolSprites.for_symbol(art_key)
+	var art_glyph := SymbolSprites.glyph_for(art_key)
+	var art_tint: Color = HudStyle.WARN if art_key == SymbolSprites.KEY_WARN else MARKER_BADGE_FG
 	if warn_art == null:
 		var text_size: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE)
 		_draw_pill_plate(center, text_size, MARKER_BADGE_PAD_X, MARKER_BADGE_BG)
 		draw_string(font, Vector2(center.x - text_size.x * 0.5, center.y + text_size.y * 0.32), text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE, MARKER_BADGE_FG)
 		return
-	var parts := text.split(SymbolSprites.WARN_GLYPH, true, 1)
+	var parts := text.split(art_glyph, true, 1)
 	var before: String = parts[0]
 	var after: String = parts[1]
 	var art_side := float(MARKER_BADGE_FONT_SIZE)
@@ -2979,7 +2987,7 @@ func _draw_count_pill(center: Vector2, text: String) -> void:
 	var baseline_y := center.y + run.y * 0.32
 	draw_string(font, Vector2(x, baseline_y), before, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE, MARKER_BADGE_FG)
 	x += before_w
-	draw_texture_rect(warn_art, Rect2(Vector2(x, center.y - art_side * 0.5), Vector2(art_side, art_side)), false, HudStyle.WARN)
+	draw_texture_rect(warn_art, Rect2(Vector2(x, center.y - art_side * 0.5), Vector2(art_side, art_side)), false, art_tint)
 	x += art_side
 	draw_string(font, Vector2(x, baseline_y), after, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE, MARKER_BADGE_FG)
 

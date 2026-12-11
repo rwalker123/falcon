@@ -241,27 +241,28 @@ func _elided(label: Label) -> Label:
 ## Label: the glyph is cut from the displayed text and a tinted `warn` TextureRect child takes its place,
 ## at the cell's left edge when the glyph LED the text (the text is pushed right by a content margin on
 ## the Label's own stylebox) or just after the text when it TRAILED. No art → the glyph stays in the text.
-func _attach_warn_art(label: Label, ink: Color) -> void:
+func _attach_warn_art(label: Label, ink: Color, key: String = SymbolSprites.KEY_WARN) -> void:
+	var glyph_text := SymbolSprites.glyph_for(key)
 	for child in label.get_children():
 		if child.has_meta(WARN_MARK_META):
 			label.remove_child(child)
 			child.queue_free()
 	label.remove_theme_stylebox_override("normal")
 	var text := label.text
-	if not text.contains(SymbolSprites.WARN_GLYPH):
+	if not text.contains(glyph_text):
 		return
-	var mark := SymbolSprites.warn_rect(ROW_FONT_SIZE, ink)
+	var mark := SymbolSprites.symbol_rect(key, ROW_FONT_SIZE, ink)
 	if mark == null:
 		return
 	mark.set_meta(WARN_MARK_META, true)
 	mark.size = Vector2(ROW_FONT_SIZE, ROW_FONT_SIZE)
 	var font := label.get_theme_font("font")
-	var at_start := text.strip_edges().begins_with(SymbolSprites.WARN_GLYPH)
-	var glyph_at := text.find(SymbolSprites.WARN_GLYPH)
+	var at_start := text.strip_edges().begins_with(glyph_text)
+	var glyph_at := text.find(glyph_text)
 	var y := (ROW_HEIGHT - float(ROW_FONT_SIZE)) * 0.5
 	var slot_w := float(ROW_FONT_SIZE + SymbolSprites.MARK_GAP_PX)
 	if at_start:
-		label.text = text.replace(SymbolSprites.WARN_GLYPH, "").strip_edges()
+		label.text = text.replace(glyph_text, "").strip_edges()
 		var indent := StyleBoxEmpty.new()
 		indent.content_margin_left = slot_w
 		label.add_theme_stylebox_override("normal", indent)
@@ -272,7 +273,7 @@ func _attach_warn_art(label: Label, ink: Color) -> void:
 		var space_w := font.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, ROW_FONT_SIZE).x
 		var pad := " ".repeat(maxi(1, int(ceil(slot_w / maxf(space_w, 1.0)))))
 		var before := text.substr(0, glyph_at)
-		var after := text.substr(glyph_at + SymbolSprites.WARN_GLYPH.length())
+		var after := text.substr(glyph_at + glyph_text.length())
 		label.text = (before + pad + after).rstrip(" ")
 		var before_w := font.get_string_size(before, HORIZONTAL_ALIGNMENT_LEFT, -1, ROW_FONT_SIZE).x
 		mark.position = Vector2(before_w, y)
@@ -422,6 +423,8 @@ func _render_page() -> void:
 		_row_glyphs[i].visible = sprite == null and glyph != ""
 		_row_crews[i].text = "%s%d" % [HudSelectionVocab.SOURCE_CREW_MARK,
 			int(model.get("crew", 0))]
+		# The `⚒` leads the cell as the symbols family's `craft` art in the cell's own ink.
+		_attach_warn_art(_row_crews[i], _row_crews[i].get_theme_color("font_color"), SymbolSprites.KEY_CRAFT)
 		var rate_ink: Color = HudStyle.WARN if bool(model.get("overdraw", false)) else HudStyle.HEALTHY
 		_row_rates[i].text = String(model.get("rate_text", ""))
 		_row_rates[i].add_theme_color_override("font_color", rate_ink)

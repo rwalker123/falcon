@@ -1150,6 +1150,8 @@ func _leader_emerged_frame() -> void:
 	h._hud.turn_orb.open_popover()
 	await h._settle()
 	await h._save("turn_orb_leader_emerged")
+	h._assert_hud("star symbol — a leader-emerged row wears the `star` art",
+		preload("res://tools/ui_preview/node_query.gd").has_symbol_art(h._hud.turn_orb, SymbolSprites.KEY_STAR))
 	var rows := _orb_rows()
 	for row in rows:
 		print("ui_preview: orb row  %s | %s" % [String(row["label"]), String(row["detail"])])

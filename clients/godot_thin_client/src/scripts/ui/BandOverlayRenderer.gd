@@ -182,7 +182,7 @@ const HELD_MARK_BORDER_WIDTH := 1.0
 const HELD_MARK_GLYPH_KEY := "held_glyph"
 const HELD_MARK_LABEL_KEY := "held_label"
 ## The held rung's VERB (`cultivate`, `fell`, ...), carried beside the glyph so the disc can ask
-## `HudSprites.for_policy` for art; "" where the disc wears a tier mark (the Pen's `★`), which stays text.
+## `HudSprites.for_policy` for art; "" where the disc wears a tier mark (the Pen's `★`), which is `SymbolSprites` art.
 const HELD_MARK_VERB_KEY := "held_verb"
 ## The art's side as a share of the disc's DIAMETER — the glyph it replaces sat inside the disc at
 ## `HELD_MARK_FONT_FACTOR` of the hex radius, and this fills the same room.
@@ -831,7 +831,10 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	if font == null:
 		return
 	var font_size := int(clampf(radius * BADGE_FONT_SIZE_FACTOR, BADGE_FONT_SIZE_MIN, BADGE_FONT_SIZE_MAX))
-	var crew_text := "%s%d" % [BADGE_CREW_GLYPH, crew]
+	# The `⚒` is the symbols family's `craft` art, tinted the count's own ink, in the glyph's place:
+	# drawn before the number, the glyph dropped from the text (and kept as the fallback if it fails).
+	var crew_art: Texture2D = SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT)
+	var crew_text := "%d" % crew if crew_art != null else "%s%d" % [BADGE_CREW_GLYPH, crew]
 	var rung: Dictionary = badge_rung(entry)
 	var rung_text := String(rung[BADGE_RUNG_TEXT])
 	var rung_color: Color = rung[BADGE_RUNG_COLOR]
@@ -848,10 +851,13 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	if warn_art != null:
 		suffix_text = suffix_text.replace(SymbolSprites.WARN_GLYPH, "")
 	var run: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	if crew_art != null:
+		run.x += art_side
 	if rung_art != null:
 		var art_run: Vector2 = font.get_string_size(prefix_text + suffix_text + crew_text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-		run = Vector2(art_run.x + art_side + (art_side if warn_art != null else 0.0), art_run.y)
+		run = Vector2(art_run.x + art_side + (art_side if warn_art != null else 0.0)
+			+ (art_side if crew_art != null else 0.0), art_run.y)
 	var pad := font_size * BADGE_PAD_FACTOR
 	var center: Vector2 = entry["center"] + Vector2(0.0, radius * BADGE_OFFSET_FACTOR)
 	var box := Rect2(center - Vector2(run.x * 0.5 + pad, run.y * 0.5 + pad * 0.5),
@@ -880,6 +886,10 @@ func _draw_source_badge(entry: Dictionary) -> void:
 		var rung_run: Vector2 = font.get_string_size(rung_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 		_view.draw_string(font, baseline, rung_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, rung_color)
 		baseline.x += rung_run.x
+	if crew_art != null:
+		_view._draw_marker_sprite(baseline + Vector2(art_side * 0.5,
+			-font_size * 0.5 + font.get_descent(font_size)), crew_art, int(art_side), HudStyle.INK_DIM)
+		baseline.x += art_side
 	_view.draw_string(font, baseline, crew_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, HudStyle.INK_DIM)
 
 ## One source's worked mark: the ring on its marker's slot, plus the tile-level outline underneath.
@@ -1951,8 +1961,10 @@ func _draw_held_mark(entry: Dictionary) -> void:
 	if glyph == "":
 		return
 	var art := HudSprites.for_policy(String(entry.get(HELD_MARK_VERB_KEY, "")))
+	# A tier mark (the Pen's `★`) is the symbols family's art in the glyph's own ink, drawn in the same room.
+	var symbol_art: Texture2D = SymbolSprites.for_symbol(SymbolSprites.key_for_glyph(glyph)) if art == null else null
 	var font: Font = ThemeDB.fallback_font
-	if font == null and art == null:
+	if font == null and art == null and symbol_art == null:
 		return
 	var radius := float(entry.get("radius", 0.0))
 	var ring_color: Color = entry.get("ring_color", HudStyle.SIGNAL)
@@ -1963,6 +1975,10 @@ func _draw_held_mark(entry: Dictionary) -> void:
 	if art != null:
 		# Art OR glyph, never both; the disc's ring already carries the source's colour.
 		_view._draw_marker_sprite(anchor, art, maxi(1, int(disc_radius * 2.0 * HELD_MARK_ART_FACTOR)))
+		return
+	if symbol_art != null:
+		_view._draw_marker_sprite(anchor, symbol_art,
+			maxi(1, int(disc_radius * 2.0 * HELD_MARK_ART_FACTOR)), HudStyle.INK)
 		return
 	var font_size := maxi(HELD_MARK_FONT_MIN, int(radius * HELD_MARK_FONT_FACTOR))
 	var run: Vector2 = font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)

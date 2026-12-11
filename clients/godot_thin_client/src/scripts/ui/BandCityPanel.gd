@@ -1119,12 +1119,13 @@ func _build() -> void:
 	# `crafting_requested` edge is a RELAY of `action_invoked`. Registering it here (rather than letting
 	# the crafting controller do it) keeps the button's presence a property of the panel — the ⚒ is
 	# subject-independent chrome that must exist on a band page and on the faction page alike.
-	register_action(ACTION_CRAFTING, CRAFTING_GLYPH, CRAFTING_TOOLTIP)
+	register_action(ACTION_CRAFTING, CRAFTING_GLYPH, CRAFTING_TOOLTIP, Callable(),
+		SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT))
 	# The knowledge screen's CAIRN, on the same footing and for the same reason: what your people know is
 	# a FACTION fact, so it must be reachable from a band page and the faction page alike. It is the one
 	# action wearing bundled art (issue #581) — the mark is resolved HERE, once, and `KNOWLEDGE_GLYPH`
-	# is what the face falls back to if it does not load. `ACTION_CRAFTING`'s ⚒ has no art and is
-	# unchanged, which is the proof the sprite is an OPTION on the descriptor and not a new requirement.
+	# is what the face falls back to if it does not load. `ACTION_CRAFTING`'s ⚒ wears the symbols
+	# family's `craft` art, tinted to the ghost label's ink.
 	register_action(ACTION_KNOWLEDGE, KNOWLEDGE_GLYPH, KNOWLEDGE_TOOLTIP, Callable(),
 		HudSprites.for_mark(HudKnowledgeVocab.LAUNCH_MARK))
 	action_invoked.connect(_on_action_invoked)
@@ -2961,6 +2962,13 @@ static func make_icon_button(glyph: String, tooltip: String, sprite: Texture2D =
 	HudStyle.apply_button(btn, "ghost")
 	if sprite != null:
 		repad_button_for_sprite(btn)
+		# A SYMBOL-family face is one flat white tone and takes the ghost label's own ink in every state
+		# (`SymbolSprites`); a picture keeps its colours, so this only fires for the symbols.
+		if SymbolSprites.is_symbol_texture(sprite):
+			for state in ["icon_normal_color", "icon_pressed_color", "icon_focus_color",
+					"icon_hover_color", "icon_hover_pressed_color"]:
+				btn.add_theme_color_override(state, HudStyle.button_font_color("ghost"))
+			btn.add_theme_color_override("icon_disabled_color", HudStyle.button_font_color("ghost", true))
 	return btn
 
 ## Swap an art-bearing face's LABEL padding for ART padding. Re-asks `HudStyle.button_styleboxes` for

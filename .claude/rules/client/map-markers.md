@@ -506,7 +506,7 @@ dot at upper-right, which is why upper-left is where the disc goes.
   from `HudSelectionVocab.HELD_TIER_MARKS` (falling back to the rung's own) and the tier's label. A deposit
   working carries a rung key instead of quotes, so `held_working_mark` resolves it through `MapView.ladder_rung_catalog`
   and gives its branch's first rung no mark. A step the config adds is drawn with no client edit.
-- **The disc draws the verb's bundled art where there is one** (`HudSprites.for_policy`, through `MapView._draw_marker_sprite`, sized `HELD_MARK_ART_FACTOR` of the disc's diameter), carried on the entry as `held_verb`; the glyph is the fallback, and a tier mark (the Pen's `★`) stays text.
+- **The disc draws the verb's bundled art where there is one** (`HudSprites.for_policy`, through `MapView._draw_marker_sprite`, sized `HELD_MARK_ART_FACTOR` of the disc's diameter), carried on the entry as `held_verb`; the glyph is the fallback, and a tier mark (the Pen's `★`) draws `SymbolSprites` `star` art tinted `HudStyle.INK`.
 - **It rides the badge entry** (`held_glyph`, `held_label`), queued by `_queue_source_badge` and drawn in
   `flush_yield_labels` after the plate, so it exists only where the marker drew. A remembered hex draws no
   worked marker and therefore no mark; its rung is already redacted.

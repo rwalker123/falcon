@@ -881,10 +881,13 @@ static func _build_settling_belief_row(belief_points: float) -> HBoxContainer:
     var row := _stat_row(HudWorkVocab.FACTION_SETTLING_BELIEF_KEY,
         HudWorkVocab.FACTION_SETTLING_BELIEF_VALUE_FORMAT % int(round(belief_points)),
         HudStyle.BELIEF, HudWorkVocab.FACTION_SETTLING_BELIEF_TOOLTIP_FORMAT % int(round(belief_points)))
-    var mark := Label.new()
-    mark.text = BandOverlayRenderer.ANCESTORS_GLYPH
-    mark.add_theme_font_size_override("font_size", STAT_ROW_FONT_SIZE)
-    mark.add_theme_color_override("font_color", HudStyle.BELIEF)
+    var mark: Control = SymbolSprites.symbol_rect(SymbolSprites.KEY_URN, STAT_ROW_FONT_SIZE, HudStyle.BELIEF)
+    if mark == null:
+        var glyph := Label.new()
+        glyph.text = BandOverlayRenderer.ANCESTORS_GLYPH
+        glyph.add_theme_font_size_override("font_size", STAT_ROW_FONT_SIZE)
+        glyph.add_theme_color_override("font_color", HudStyle.BELIEF)
+        mark = glyph
     row.add_child(mark)
     row.move_child(mark, row.get_child_count() - 2)
     return row

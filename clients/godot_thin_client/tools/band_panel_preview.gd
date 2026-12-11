@@ -5814,7 +5814,7 @@ func _assert_action_registry() -> void:
 	# panel registers the ▲ with the cairn art (issue #581), so dropping the argument here would hand
 	# every frame after this block a text face the product does not draw.
 	_panel.register_action(BandCityPanel.ACTION_CRAFTING, BandCityPanel.CRAFTING_GLYPH,
-		BandCityPanel.CRAFTING_TOOLTIP)
+		BandCityPanel.CRAFTING_TOOLTIP, Callable(), SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT))
 	_panel.register_action(BandCityPanel.ACTION_KNOWLEDGE, BandCityPanel.KNOWLEDGE_GLYPH,
 		BandCityPanel.KNOWLEDGE_TOOLTIP, Callable(),
 		HudSprites.for_mark(HudKnowledgeVocab.LAUNCH_MARK))
@@ -6146,7 +6146,7 @@ func _header_button_glyphs() -> Array[String]:
 	var buttons: Array[Node] = []
 	_collect_buttons(_panel._header_full, buttons)
 	for node in buttons:
-		glyphs.append((node as Button).text)
+		glyphs.append(_button_face(node as Button))
 	return glyphs
 
 ## Does the SUBJECT ROW carry the action `id`'s live button? Answered off the REGISTRY the mount
@@ -6169,7 +6169,7 @@ func _bar_button_glyphs() -> Array[String]:
 	var buttons: Array[Node] = []
 	_collect_buttons(_panel._action_row, buttons)
 	for node in buttons:
-		glyphs.append((node as Button).text)
+		glyphs.append(_button_face(node as Button))
 	return glyphs
 
 ## Every glyph on the COLLAPSED RAIL's own action row — the third leg of every pairing claim. It walks
@@ -6179,8 +6179,15 @@ func _rail_button_glyphs() -> Array[String]:
 	var buttons: Array[Node] = []
 	_collect_buttons(_panel._rail_action_row, buttons)
 	for node in buttons:
-		glyphs.append((node as Button).text)
+		glyphs.append(_button_face(node as Button))
 	return glyphs
+
+## A button's face for the pairing claims: its text, or — for a symbols-family art face, whose `text` is empty —
+## the glyph that art stands for, so "the ⚒ is on this mount" still names the ⚒ and fails if it is gone.
+func _button_face(button: Button) -> String:
+	if button.text != "":
+		return button.text
+	return SymbolSprites.glyph_for(SymbolSprites.key_for_texture(button.icon))
 
 func _collect_buttons(node: Node, into: Array[Node]) -> void:
 	if node is Button:
@@ -9848,7 +9855,7 @@ func _assert_faction_settling_belief() -> void:
 			int(TOPBAR_SEDENTARIZATION_BELIEF_POINTS), tied],
 		tied.ends_with("+%d" % int(TOPBAR_SEDENTARIZATION_BELIEF_POINTS)))
 	_assert_band_panel("faction settling belief: ...behind the ancestors mark",
-		_has_label_containing(zone, BandOverlayRenderer.ANCESTORS_GLYPH))
+		preload("res://tools/ui_preview/node_query.gd").has_symbol_art(zone, SymbolSprites.KEY_URN))
 	_assert_settling_tooltips(zone, true)
 	_assert_discovery_tooltips(zone)
 	_hud.update_sedentarization([{"faction": HudConst.PLAYER_FACTION_ID,
@@ -9867,7 +9874,7 @@ func _assert_faction_settling_belief() -> void:
 		untied == HudWorkVocab.FACTION_SETTLING_BELIEF_NONE)
 	_assert_settling_tooltips(zone, false)
 	_assert_band_panel("faction settling belief: ...and carries no ancestors mark",
-		zone != null and not _has_label_containing(zone, BandOverlayRenderer.ANCESTORS_GLYPH))
+		zone != null and not preload("res://tools/ui_preview/node_query.gd").has_symbol_art(zone, SymbolSprites.KEY_URN))
 	# The long sentence must not widen the zone: the Settling meter beside it still renders whole.
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
@@ -15497,7 +15504,8 @@ func _assert_beliefs_compact_clause() -> void:
 	if vitals == null:
 		_fail("beliefs compact assert found no vitals label")
 		return
-	var text: String = vitals.get_parsed_text()
+	# The ancestors mark is `urn` art at render time; read back through the glyph it stands for.
+	var text: String = Readout.plain_glyph_text(vitals)
 	var morale_run := _vitals_run(text, HudDisclosureVocab.DETAIL_ROW_MORALE, [])
 	_assert_band_panel("beliefs compact: the merged Morale line carries the ancestors mark",
 		morale_run.contains(BandOverlayRenderer.ANCESTORS_GLYPH))
