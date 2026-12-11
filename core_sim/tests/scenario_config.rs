@@ -111,3 +111,17 @@ fn the_export_writes_the_patches_back_and_a_plain_world_writes_none() {
         .config
         .is_empty());
 }
+
+/// A `city_stage` naming no row would let no city ever form, so the kind's own parse refuses it.
+#[test]
+fn a_city_stage_naming_no_stage_is_refused_at_its_config_path() {
+    let app = build_test_app();
+    let ctx = ScenarioContext::from_world(&app.world);
+    let refusals = parse_scenario(
+        &with_config(json!({ KIND: { "city_stage": "citty" } })),
+        &ctx,
+    )
+    .expect_err("a city_stage naming no stage is refused in pass 1");
+    let paths: Vec<String> = refusals.into_iter().map(|refusal| refusal.path).collect();
+    assert_eq!(paths, [format!("config.{KIND}")]);
+}

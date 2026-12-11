@@ -226,6 +226,83 @@ fn the_forming_playtest_shows_a_city_filling_in_and_then_forms_it() {
     }
 }
 
+/// The food loaded onto the cut-off band: far above anything the linked bands hold.
+const CUT_OFF_LARDER: f32 = 1_000_000.0;
+/// How far east the cut-off band is moved, in tiles: past every pooling reach.
+const CUT_OFF_DISTANCE: u32 = 15;
+
+/// **"Toward City" reads the group the city check reads.** A city forms only from a linked group that
+/// meets the whole row, so the store, food and belief the readout shows are the largest linked
+/// group's, not the whole tribe's: food held by a band cut off from the others must not count.
+#[test]
+fn toward_city_reads_the_linked_group_not_a_band_cut_off_from_it() {
+    let mut app = load();
+    let frame = published(&mut app);
+    let cut_off = frame
+        .populations
+        .iter()
+        .filter(|band| band.tribe_id != 0)
+        .map(|band| band.band_id)
+        .max()
+        .expect("a tribe band");
+    {
+        let width = app
+            .world
+            .resource::<core_sim::SimulationConfig>()
+            .grid_size
+            .x;
+        let mut query = app
+            .world
+            .query::<(&core_sim::BandId, &mut core_sim::PopulationCohort)>();
+        let target = {
+            let (_, cohort) = query
+                .iter(&app.world)
+                .find(|(id, _)| id.0 == cut_off)
+                .expect("the band");
+            let here = app
+                .world
+                .get::<core_sim::Tile>(cohort.current_tile)
+                .expect("the band stands on a tile")
+                .position;
+            app.world
+                .resource::<core_sim::TileRegistry>()
+                .index((here.x + CUT_OFF_DISTANCE) % width, here.y)
+                .expect("a tile")
+        };
+        for (id, mut cohort) in query.iter_mut(&mut app.world) {
+            if id.0 == cut_off {
+                cohort.current_tile = target;
+                cohort
+                    .stores
+                    .add_food("dry", core_sim::scalar_from_f32(CUT_OFF_LARDER));
+            }
+        }
+    }
+    run_turn(&mut app);
+    let frame = published(&mut app);
+    let progress = &frame
+        .populations
+        .iter()
+        .find(|band| band.band_id != cut_off && band.tribe_id != 0)
+        .expect("a linked band")
+        .settlement_progress;
+    assert_eq!(
+        progress.stage_id, "city",
+        "liveness: the tribe is not a city"
+    );
+    assert!(
+        progress.people_linked < progress.people,
+        "liveness: the cut-off band is outside the linked group ({} of {})",
+        progress.people_linked,
+        progress.people
+    );
+    assert!(
+        progress.food < CUT_OFF_LARDER / 2.0,
+        "the food the cut-off band holds is not the linked group's: {}",
+        progress.food
+    );
+}
+
 /// The head-count of the lone band below the village row.
 const LONE_BAND_PEOPLE: u64 = 60;
 

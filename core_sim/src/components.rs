@@ -6709,9 +6709,10 @@ pub struct LaborAllocation {
     pub order_pool: u32,
     /// **THE TURNS OF FOOD A FOOD-FOCUS WARD KEEPS ON HAND ABOVE ITS ORDER** (`crate::city`,
     /// `leadership_config.specialization_food_extra_turns`); `0` for every other band. Stamped each
-    /// turn by `city::advance_ward_focus`, read by the food order's target. Derived, outside
-    /// equality and not saved.
-    #[serde(skip)]
+    /// turn by `city::advance_ward_focus` at the end of Population, but READ earlier in the turn (the
+    /// labor pass's food order target) and by the first frame after a load, before anything restamps
+    /// it, so it is saved: dropped, a loaded focus ward would read 0 and run 10 turns short.
+    /// Outside equality.
     pub food_focus_turns: u32,
     /// **WHERE THE GAME PICKED TO DIG**, per mined material - the best-ranked site this turn's
     /// management found, whether or not a row stands on it. Published beside the order; derived

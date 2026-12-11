@@ -713,6 +713,95 @@ fn the_registry_and_its_clocks_round_trip_a_checkpoint() {
     assert_eq!(back, before);
 }
 
+/// `(band, take, draw, on hand)` of every food order on the frame the app last published.
+fn wire_food_orders(app: &App) -> Vec<(u64, f32, f32, f32)> {
+    use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+    let snapshot = app
+        .world
+        .resource::<core_sim::SnapshotHistory>()
+        .last_snapshot()
+        .expect("a snapshot was published");
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
+    let section = envelope
+        .payload_as_snapshot()
+        .expect("a snapshot")
+        .population()
+        .expect("the population section");
+    let mut rows = Vec::new();
+    for row in section.populations().expect("populations").iter() {
+        for order in row.bandOrders().into_iter().flatten() {
+            if order.kind() == Some("food") {
+                rows.push((row.bandId(), order.take(), order.draw(), order.onHand()));
+            }
+        }
+    }
+    rows.sort_by_key(|row| row.0);
+    rows
+}
+
+/// **A food-focus ward keeps its extra turns across a save.** `food_focus_turns` is read by the food
+/// order's target (the labor pass's want, the wire's order line) BEFORE `advance_ward_focus`
+/// restamps it, so a load that dropped it would read the first frame and the first labor pass 10
+/// turns short. Liveness: the stamp is non-zero in the live world.
+#[test]
+fn a_food_focus_wards_extra_turns_survive_a_save_and_load() {
+    let mut app = load(CITY);
+    turns_until_a_city(&mut app, FORMING_CAP);
+    let (faction, wards) = {
+        let city = app.world.resource::<CityRegistry>().iter().next().unwrap();
+        (city.faction, city.wards.clone())
+    };
+    let ward = wards
+        .iter()
+        .copied()
+        .find(|band| {
+            let entity = entity_of(&mut app, *band);
+            app.world
+                .get::<LaborAllocation>(entity)
+                .is_some_and(|allocation| allocation.order_for("food").is_some())
+        })
+        .expect("a ward with a food order");
+    city_focus(&mut app.world, faction, ward, "food").unwrap();
+    run_turn(&mut app);
+
+    let extra = app
+        .world
+        .resource::<LeadershipConfigHandle>()
+        .get()
+        .specialization_food_extra_turns;
+    let target_of = |app: &mut App| {
+        let entity = entity_of(app, ward);
+        let allocation = app.world.get::<LaborAllocation>(entity).unwrap();
+        let order = allocation.order_for("food").unwrap();
+        (
+            allocation.food_focus_turns,
+            core_sim::food_orders::order_target_turns("food", order, allocation),
+        )
+    };
+    let live = target_of(&mut app);
+    assert!(
+        live.0 > 0 && live.0 == extra,
+        "liveness: the focus ward carries {extra} extra turns: {live:?}"
+    );
+    let live_wire = wire_food_orders(&app);
+
+    let blob = core_sim::save::encode_save(&app.world).expect("the world encodes");
+    let (mut loaded, _) = core_sim::save::load_save(&blob).expect("the save loads");
+    core_sim::publish_baseline_snapshot(&mut loaded.world);
+
+    assert_eq!(
+        target_of(&mut loaded),
+        live,
+        "the loaded ward must read the extra turns and the target the live one did"
+    );
+    assert_eq!(
+        wire_food_orders(&loaded),
+        live_wire,
+        "the first frame after the load publishes the food orders the live frame did"
+    );
+}
+
 /// The entity of a band.
 fn entity_of(app: &mut App, band: BandId) -> Entity {
     let mut query = app.world.query::<(Entity, &BandId)>();

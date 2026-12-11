@@ -168,12 +168,14 @@ pub(crate) fn inputs_over(
 }
 
 /// **Progress toward the stage after `current`** over `members`, or `None` at the top row.
-/// `linked_people` is the people of the largest linked group (read only for the city row).
+/// `linked` is the largest linked group of `members`. The city row is evaluated per linked group
+/// (`advance_settlements`), so for it the store, food and belief are read over `linked` - the group
+/// whose people `people_linked` counts - while `people` stays the whole tribe's.
 #[allow(clippy::too_many_arguments)]
 fn progress_toward(
     current: u32,
     members: &BTreeSet<BandId>,
-    linked_people: u32,
+    linked: &BTreeSet<BandId>,
     readings: &BTreeMap<BandId, BandReading>,
     belief: &BeliefRegistry,
     ladder: &LadderConfig,
@@ -182,9 +184,18 @@ fn progress_toward(
 ) -> Option<StageProgress> {
     let next = current as usize + 1;
     let criteria = &config.stages.get(next)?.criteria;
-    let inputs = inputs_over(members.iter().copied(), readings, belief, ladder);
+    let all = inputs_over(members.iter().copied(), readings, belief, ladder);
+    let is_city_row = next == config.city_index();
+    let (judged, judged_members) = if is_city_row {
+        (
+            inputs_over(linked.iter().copied(), readings, belief, ladder),
+            linked,
+        )
+    } else {
+        (all, members)
+    };
     let store_met = criteria.min_store_rung.is_none_or(|required| {
-        inputs
+        judged
             .store
             .is_some_and(|held| ladder.at_or_above(held, required))
     });
@@ -193,7 +204,8 @@ fn progress_toward(
             .into_iter()
             .flat_map(|registry| registry.iter())
             .filter(|imp| {
-                imp.owner.is_some_and(|owner| members.contains(&owner))
+                imp.owner
+                    .is_some_and(|owner| judged_members.contains(&owner))
                     && imp.branch == required.branch
                     && imp.at_risk_rung() != imp.held_rung()
             })
@@ -201,23 +213,19 @@ fn progress_toward(
             .fold(0.0_f32, f32::max),
         _ => 0.0,
     };
-    let people_linked = if next == config.city_index() {
-        linked_people
-    } else {
-        inputs.size
-    };
+    let people_linked = if is_city_row { judged.size } else { all.size };
     Some(StageProgress {
         stage: next as u32,
-        people: inputs.size,
+        people: all.size,
         people_need: criteria.min_size,
         people_linked,
         store_need: criteria.min_store_rung,
-        store_have: inputs.store,
+        store_have: judged.store,
         store_met,
         store_build_fraction,
-        food: inputs.food,
+        food: judged.food,
         food_need: criteria.min_food.unwrap_or(0.0),
-        belief: inputs.belief,
+        belief: judged.belief,
         belief_need: criteria.min_belief.unwrap_or(0.0),
     })
 }
@@ -414,21 +422,24 @@ pub fn advance_settlements(
         if cities.city_of_tribe(tribe.id).is_some() {
             continue;
         }
-        let linked_people = city::linked_groups(tribe.members.iter().copied(), &views, &linker)
-            .iter()
-            .map(|group| {
-                group
-                    .iter()
-                    .filter_map(|band| readings.get(band))
-                    .map(|reading| reading.size)
-                    .sum::<u32>()
+        // The largest linked group, with the tie-break the city candidate uses.
+        let linked_group = city::linked_groups(tribe.members.iter().copied(), &views, &linker)
+            .into_iter()
+            .max_by_key(|group| {
+                (
+                    group
+                        .iter()
+                        .filter_map(|band| readings.get(band))
+                        .map(|reading| reading.size)
+                        .sum::<u32>(),
+                    std::cmp::Reverse(group.iter().next().copied()),
+                )
             })
-            .max()
-            .unwrap_or(0);
+            .unwrap_or_default();
         if let Some(progress) = progress_toward(
             stage,
             &tribe.members,
-            linked_people,
+            &linked_group,
             &readings,
             &belief,
             &ladder,
@@ -438,14 +449,14 @@ pub fn advance_settlements(
             next.progress_tribes.insert(tribe.id, progress);
         }
     }
-    for (band, reading) in &readings {
+    for band in readings.keys() {
         if tribes.tribe_of(*band).is_some() || cities.is_ward(*band) {
             continue;
         }
         if let Some(progress) = progress_toward(
             next.bands[band],
             &BTreeSet::from([*band]),
-            reading.size,
+            &BTreeSet::from([*band]),
             &readings,
             &belief,
             &ladder,

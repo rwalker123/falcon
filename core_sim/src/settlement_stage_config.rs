@@ -134,8 +134,23 @@ impl SettlementStageConfig {
         )
     }
 
-    pub fn from_json_str(json: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(json)
+    /// Parse and validate: `pull_from_stage` and `city_stage` must each name an entry in `stages`.
+    /// An unknown id would otherwise read as "a stage past the end" and silently never fire.
+    pub fn from_json_str(json: &str) -> Result<Self, SettlementStageConfigError> {
+        let config: Self = serde_json::from_str(json)?;
+        for (field, id) in [
+            ("pull_from_stage", &config.pull_from_stage),
+            ("city_stage", &config.city_stage),
+        ] {
+            if !config.stages.iter().any(|stage| &stage.id == id) {
+                return Err(SettlementStageConfigError::Invalid {
+                    field,
+                    constraint: "name an id in `stages`".to_string(),
+                    value: format!("{id:?}"),
+                });
+            }
+        }
+        Ok(config)
     }
 
     pub fn from_file(path: &Path) -> Result<Self, SettlementStageConfigError> {
@@ -144,7 +159,7 @@ impl SettlementStageConfig {
                 path: path.to_path_buf(),
                 source,
             })?;
-        Ok(SettlementStageConfig::from_json_str(&contents)?)
+        SettlementStageConfig::from_json_str(&contents)
     }
 }
 
@@ -276,6 +291,12 @@ pub enum SettlementStageConfigError {
     },
     #[error("failed to parse settlement stage config: {0}")]
     Parse(#[from] serde_json::Error),
+    #[error("invalid settlement stage config: `{field}` must {constraint}, got {value}")]
+    Invalid {
+        field: &'static str,
+        constraint: String,
+        value: String,
+    },
 }
 
 impl ConfigLoadError for SettlementStageConfigError {
@@ -399,6 +420,27 @@ mod tests {
             config.city_index() < config.stages.len(),
             "city_stage must name a stage"
         );
+    }
+
+    #[test]
+    fn a_city_or_pull_stage_naming_no_stage_is_refused() {
+        let shipped: serde_json::Value =
+            serde_json::from_str(BUILTIN_SETTLEMENT_STAGE_CONFIG).unwrap();
+        assert!(
+            SettlementStageConfig::from_json_str(&shipped.to_string()).is_ok(),
+            "the shipped file parses"
+        );
+        for field in ["city_stage", "pull_from_stage"] {
+            let mut value = shipped.clone();
+            value[field] = serde_json::json!("citty");
+            let message = SettlementStageConfig::from_json_str(&value.to_string())
+                .expect_err("an unknown stage id is refused")
+                .to_string();
+            assert!(
+                message.contains(field) && message.contains("citty"),
+                "{message}"
+            );
+        }
     }
 
     #[test]
