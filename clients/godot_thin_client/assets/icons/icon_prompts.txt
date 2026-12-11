@@ -2194,17 +2194,21 @@ follow: Flat vector interface mark of a single large cloven animal hoofprint see
 # food.png — the Food order (🍖 today). A HEAPED BOWL, the deliberate twin of `starving.png`'s EMPTY
 # bowl: the two never share a row, and when a player has seen both, full against empty is the
 # right reading. The heap must rise clearly ABOVE the rim — that dome is the whole difference.
+# SHIPPED: the wide low-dome render, keyed --lo 50 --hi 110 (the clay bowl half-keyed at 85/200).
 # Not a meat cut: that is the hunted herd's subject.
 food: Flat vector interface mark of a single eating bowl seen straight on from the front in a symmetrical upright pose, one thick heavy crescent bowl with a plain flat rim, heaped full with a tall rounded dome of food rising well above the rim, the dome one smooth mass with no individual items, no meat, no bone, no fish, no fruit detail, no spoon, no steam, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm pale clay bowl and a rich golden-cream heap in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, at most one division line between bowl and heap, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the bowl on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
 
 # wood.png — the Wood order (🪵 today). The dark-panel twin of `workings/wood.png`'s map marker:
 # same subject, the `hud/` style. One short log, cut end facing the viewer at a slight angle.
+# SHIPPED: the fat log with the large cut end, keyed --lo 50 --hi 110 (the bark keyed away at 85/200).
 wood: Flat vector interface mark of a single short thick log lying horizontally, seen at a slight angle so its round cut end faces the viewer on the right, the cut end showing one simple ring, no branches, no leaves, no axe, no stack, no fire, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm mid-brown bark and a pale cream cut end in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, at most one ring line on the cut end, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the log on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
 
 # stone.png — the Stone order (🪨 today). The dark-panel twin of `workings/stone.png`. A round lump
 # reads as a blob at 13px, so the rock is ANGULAR and has one clear flat facet in the second tone:
 # the facet is what says "stone" rather than "potato". Cool grey, separated from cairn/monument's
 # bone-grey by being one chunky block rather than a stack or a gateway.
+# SHIPPED: the taller block with the clearer top facet. The Fodder order line needs no prompt: it
+# draws the crop-role bale (`crops/fodder.png`).
 stone: Flat vector interface mark of a single chunky angular block of quarried stone with a flat top face and two visible side faces, a few broad straight chipped facets, wider than it is tall, no stack, no cairn, no standing stone, no pick, no hammer, no moss, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a cool pale grey and a lighter silver-grey top face in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the stone on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
 
 # hide.png — the Hide by-product (🦌 today — the deer is the herd, not the hide). A STRETCHED PELT:
