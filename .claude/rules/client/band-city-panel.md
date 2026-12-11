@@ -1153,6 +1153,15 @@ it — that is the state it is always in.
 
 ### What the bar costs, and who pays it
 
+**The bar is an `HFlowContainer` (`ACTION_BAR_SEPARATION` on both axes), so it WRAPS.** Its minimum
+width is one button, so the card's floor does not track the action count. When the buttons do not fit
+the interior they flow onto a second row, and a wrapped bar costs the zone another row's height; the
+width is fixed by `PANEL_WIDTH` on a vertical dock, so the row count is a function of the button
+count. The shipped actions fit one row at 44px. The subject-row and rail mounts are unchanged.
+`_action_bar_height()` reads the bar's combined minimum height, which for a flow container is the
+height at its laid-out width. The harness asserts it against the drawn bar
+(`harness-band-panel.md` -> `_assert_action_registry`).
+
 One row of `_make_icon_button` glyphs measures **44px** — `ACTION_BAR_MARGIN_V` (4, half the body
 gutter) either side of the ghost button's own 36.
 

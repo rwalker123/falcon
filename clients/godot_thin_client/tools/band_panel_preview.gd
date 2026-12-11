@@ -5675,6 +5675,10 @@ const ACTION_BAR_MEASURE_TOLERANCE := 0.5
 const PROBE_ACTION_ID := &"preview_probe"
 const PROBE_ACTION_GLYPH := "✦"
 const PROBE_ACTION_TOOLTIP := "Preview probe action"
+## Extra probe actions the wrap claim registers: enough that the bar cannot fit one row on a LEFT dock
+## (each button is about 40px against a ~400px interior, so this many more than fills two rows).
+const WRAP_PROBE_COUNT := 14
+const WRAP_PROBE_ID_FORMAT := "preview_wrap_probe_%d"
 
 ## GUARD: **ONE REGISTRY, TWO MOUNT POINTS — the actions ride the BAR on a vertical dock and the
 ## SUBJECT ROW on a horizontal one, they RE-HOME when the edge changes under them, and the mount that
@@ -5710,17 +5714,18 @@ func _assert_action_registry() -> void:
 	# feature count.
 	var one_card := card.get_combined_minimum_size().x
 	var one_header := header.get_combined_minimum_size().x
-	var one_bar := _panel._action_row.get_combined_minimum_size().x
+	var one_bar := _action_row_extent()
 
 	_panel.register_action(PROBE_ACTION_ID, PROBE_ACTION_GLYPH, PROBE_ACTION_TOOLTIP)
 	await _settle()
 	var two_card := card.get_combined_minimum_size().x
 	var two_header := header.get_combined_minimum_size().x
-	var two_bar := _panel._action_row.get_combined_minimum_size().x
+	var two_bar := _action_row_extent()
 
-	# VACUITY: the second action must really be ON the bar and really have widened IT, or the two
+	# VACUITY: the extra action must really be ON the bar and really have lengthened its laid-out run
+	# (the flow row's MINIMUM no longer grows with the count, so the extent is the witness), or the two
 	# "unchanged" claims below hold because nothing was added.
-	_assert_band_panel("registering ONE MORE action puts another glyph on the bar (%d buttons of %d expected, row %.0f -> %.0fpx)"
+	_assert_band_panel("registering ONE MORE action puts another glyph on the bar (%d buttons of %d expected, row content %.0f -> %.0fpx)"
 		% [_panel._action_buttons.size(), shipped + 1, one_bar, two_bar],
 		_panel._action_buttons.size() == shipped + 1
 			and two_bar > one_bar + ACTION_BAR_MEASURE_TOLERANCE)
@@ -5735,6 +5740,7 @@ func _assert_action_registry() -> void:
 	var vertical_bar_height := _panel._action_bar_height()
 	var vertical_bar_gap := _header_to_body_gap()
 	var vertical_zone_with_bar := _panel.zone_size(BandCityPanel.ZONE_BAND).y
+	await _assert_action_bar_wraps(vertical_bar_height, vertical_zone_with_bar, two_card)
 
 	# ---- the RE-HOME: a runtime edge change moves the glyphs to the other mount --------------------
 	# The dock is changed exactly as the chooser changes it, with no rebuild and no reload, and the
@@ -5815,6 +5821,65 @@ func _assert_action_registry() -> void:
 	_assert_action_mount_pairing("re-docking TOP -> LEFT", BandCityPanel.ACTION_MOUNT_BAR)
 
 	await _assert_collapse_re_home()
+
+## The laid-out extent of the bar's buttons: the rightmost button's right edge. A flow row's MINIMUM
+## width is one button whatever the count, so growth is read off where the children actually sit.
+func _action_row_extent() -> float:
+	var extent := 0.0
+	for child in _panel._action_row.get_children():
+		var control := child as Control
+		if control != null and control.visible:
+			extent = maxf(extent, control.position.x + control.size.x)
+	return extent
+
+
+## The number of rows the bar's buttons occupy, counted as distinct vertical positions.
+func _action_row_count() -> int:
+	var tops: Array[int] = []
+	for child in _panel._action_row.get_children():
+		var control := child as Control
+		if control != null and control.visible and not tops.has(roundi(control.position.y)):
+			tops.append(roundi(control.position.y))
+	return tops.size()
+
+
+## GUARD: the vertical dock's action bar WRAPS rather than widening the card. Registers enough probe
+## actions that one row cannot hold them, then asserts two rows, an unmoved card minimum, a
+## `_action_bar_height()` equal to the bar's drawn height, and a band zone that lost exactly that
+## height; retiring them returns the bar to one row at its single-row height. PNG-less.
+func _assert_action_bar_wraps(one_row_height: float, one_row_zone: float, card_min: float) -> void:
+	var rows_before := _action_row_count()
+	var ids: Array[StringName] = []
+	for i in WRAP_PROBE_COUNT:
+		var id := StringName(WRAP_PROBE_ID_FORMAT % i)
+		ids.append(id)
+		_panel.register_action(id, PROBE_ACTION_GLYPH, PROBE_ACTION_TOOLTIP)
+	await _settle()
+	await _settle()
+	var rows := _action_row_count()
+	var bar_height: float = _panel._action_bar.size.y
+	var reported: float = _panel._action_bar_height()
+	var zone: float = _panel.zone_size(BandCityPanel.ZONE_BAND).y
+	var card_now: float = _panel._panel.get_combined_minimum_size().x
+	_assert_band_panel("the bar wraps when its buttons cannot fit one row (%d row(s) -> %d, %d buttons)"
+		% [rows_before, rows, _panel._action_buttons.size()], rows_before == 1 and rows >= 2)
+	_assert_band_panel("…and the card's minimum width does not move for it (%.1f -> %.1fpx)"
+		% [card_min, card_now], absf(card_now - card_min) <= ACTION_BAR_MEASURE_TOLERANCE)
+	_assert_band_panel("…and _action_bar_height() is the bar's drawn height (%.1f vs %.1fpx)"
+		% [reported, bar_height], absf(reported - bar_height) <= ACTION_BAR_MEASURE_TOLERANCE
+			and reported > one_row_height + ACTION_BAR_MEASURE_TOLERANCE)
+	_assert_band_panel("…and the band zone lost exactly that extra height (%.0f -> %.0fpx, bar %.0f -> %.0f)"
+		% [one_row_zone, zone, one_row_height, reported],
+		absf((one_row_zone - zone) - (reported - one_row_height)) <= ACTION_BAR_MEASURE_TOLERANCE)
+	for id in ids:
+		_panel.unregister_action(id)
+	await _settle()
+	await _settle()
+	var back_height: float = _panel._action_bar_height()
+	_assert_band_panel("…and retiring them returns the bar to one row at %.0fpx (%d row(s), %.0fpx)"
+		% [one_row_height, _action_row_count(), back_height],
+		_action_row_count() == 1 and absf(back_height - one_row_height) <= ACTION_BAR_MEASURE_TOLERANCE)
+
 
 ## GUARD: **COLLAPSING IS THE THIRD MOUNT'S TRIGGER, and the verbs come back when the panel expands.**
 ## Asked in BOTH orientations, because the rail's own layout differs between them while the mount rule

@@ -546,9 +546,10 @@ var _collapse_button: Button
 var _rail_expand_button: Button
 ## THE ACTION BAR — the VERTICAL dock's mount. `_action_bar` is the outer MarginContainer (what is
 ## hidden, and what `_action_bar_height` measures — the margins are part of the row's cost);
-## `_action_row` is the HBox the buttons live in.
+## `_action_row` is the HFlowContainer the buttons live in: its minimum width is one button, so the
+## card's floor does not track the action count, and a bar too wide for the dock wraps to a second row.
 var _action_bar: MarginContainer
-var _action_row: HBoxContainer
+var _action_row: HFlowContainer
 ## THE SUBJECT ROW's mount — the HORIZONTAL dock's. It sits between the cycler and the dock chooser,
 ## so the row's own contents never move; it is HIDDEN when it is not the live mount or holds nothing,
 ## because a `BoxContainer` skips its separation only around a hidden child.
@@ -1535,9 +1536,10 @@ func _build_action_bar() -> MarginContainer:
 	bar.add_theme_constant_override("margin_top", ACTION_BAR_MARGIN_V)
 	bar.add_theme_constant_override("margin_bottom", ACTION_BAR_MARGIN_V)
 	bar.visible = false
-	_action_row = HBoxContainer.new()
+	_action_row = HFlowContainer.new()
 	_action_row.name = "ActionRow"
-	_action_row.add_theme_constant_override("separation", ACTION_BAR_SEPARATION)
+	_action_row.add_theme_constant_override("h_separation", ACTION_BAR_SEPARATION)
+	_action_row.add_theme_constant_override("v_separation", ACTION_BAR_SEPARATION)
 	bar.add_child(_action_row)
 	return bar
 
@@ -1578,7 +1580,7 @@ func _rebuild_action_mount() -> void:
 	_clear_children(_header_action_row)
 	_clear_children(_rail_action_row)
 	_action_buttons.clear()
-	var host: BoxContainer = _action_host_for(_action_mount)
+	var host: Container = _action_host_for(_action_mount)
 	for spec in _actions:
 		var id := StringName(spec[ACTION_SPEC_ID])
 		var button := make_icon_button(String(spec[ACTION_SPEC_GLYPH]),
@@ -1594,7 +1596,7 @@ func _rebuild_action_mount() -> void:
 
 ## The row a mount id names. Beside `_action_mount_for_state`, so the choice and the hosts it chooses
 ## between cannot drift apart.
-func _action_host_for(mount: int) -> BoxContainer:
+func _action_host_for(mount: int) -> Container:
 	match mount:
 		ACTION_MOUNT_BAR:
 			return _action_row
