@@ -1810,6 +1810,7 @@ units**, complete at its stored `corral_cost`; the pen under construction), `cor
     (`"The <species> herd is starving — the pen has no feed"`, detail `status=starving fed=<f>
     action=corral herd=<id>`), not every turn it continues. **Starving your animals to feed your people
     becomes a *decision*, not an accident.**
+  - *A pen the grass feeds in full is never announced starving.* `starve_underfed_pen` compares the fed fraction to exactly `1.0`, so the fraction has to land on 1.0 and not an ulp under it. Two sums could miss: `fauna::graze_take` used to return `(demand / available) x available`, which is an ulp short of the demand for some pairs, so `footprint_intake / demand` read 0.99999994 (the feed line fired on a pen the log itself printed as `fed=1.00`, 36 times in the 60-turn city playtest); and grass plus the hay that covers the rest sums to the demand only up to rounding. `graze_take` now returns a covered demand exactly (`fauna::tests::a_demand_the_range_covers_is_returned_exactly`), and `settle_pen_hay` snaps a fraction within `FED_ROUNDING` (1e-5) of 1 to 1. `pen_starving` is not on the wire (it only gates the edge line); `penFedFraction` is published as stored, and no client script compares it to 1.
   - *The decision this creates* — the pen stops being a strictly-dominant upgrade and becomes a **wager
     on staying**: it out-pays every other rung, but only while you feed it, every turn, forever — and
     its food cost lands **exactly when food is scarce**, so a bad winter forces a real choice (eat the
@@ -2093,6 +2094,8 @@ extend.`
 |---|---|---|
 | `extend_pen` | required `herd` (scenario id) | a herd id the file's `herds` section does not declare (`pens[k].extend_pen.herd`) |
 | `set_herd_output` | required `herd` (scenario id), `fraction` | an undeclared herd id (`pens[k].set_herd_output.herd`); a fraction not finite or outside `[NO_STANDING_COMMITMENT, WHOLE_HERD_COMMITTED]`, `[0, 1]` (`pens[k].set_herd_output.fraction`) |
+
+A **held** `animal:pen` (`rungs`) is penned where a queued Corral from the band nearest the herd would pen it (`pen_site_in_world`, in the order the `rungs` entries replay, so an earlier pen takes the best tile), and what it then needs is a scenario-file fact: `hurdles` in the keeping band's `stock.materials` (the rung's upkeep eats them every turn, and a band without them sheds the pen after the 6-turn grace), a grass tile no wild herd grazes down (a worldgen herd on the tile is removed with a `gone` entry in `herds`), and enough hands on the herd's `hunt` row. `scenarios.md` -> the city row has the measured numbers.
 
 Both verbs need a band keeping the herd (a hunt row on it, any policy). A band's chief may already
 hold that row from the first turn, so a herd beside the band needs no `assign_labor` entry.

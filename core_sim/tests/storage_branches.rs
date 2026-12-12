@@ -86,6 +86,7 @@ fn spawn_band(app: &mut App) -> Entity {
                 fed_party_workers: Default::default(),
                 last_food_spoiled: 0.0,
                 last_food_into_store: 0.0,
+                last_food_miscounted: 0.0,
                 last_food_from_store: 0.0,
                 last_food_kept: 0.0,
                 last_turn_food_transfers: Default::default(),
@@ -191,41 +192,52 @@ fn preserved_shelf(app: &App, rung: RungId, class: &str) -> u32 {
         .shelf_life_turns as u32
 }
 
-/// **A DRYING RACK KEEPS MEAT TO ITS OWN LIFE.** Without one a flesh lot rots when it reaches its
+/// **A DRYING RACK KEEPS A CLASS TO ITS OWN LIFE.** Without one a lot of the class rots when it reaches its
 /// base shelf life; with one it survives past that and rots at the rack's. Each arm is read on both
 /// sides of its boundary, so a rack that did nothing - or that kept meat for ever - fails.
-#[test]
-fn a_band_holding_a_drying_rack_keeps_a_flesh_lot_to_the_racks_life() {
+fn the_rack_keeps_a_lot_of(class: &str) {
     let (mut app, band) = rot_world();
-    let base = shelf_of(&app, "flesh");
-    let racked = preserved_shelf(&app, drying_rack(), "flesh");
-    assert!(racked > base, "fixture: the rack lengthens flesh");
+    let base = shelf_of(&app, class);
+    let racked = preserved_shelf(&app, drying_rack(), class);
+    assert!(racked > base, "fixture: the rack lengthens {class}");
 
     assert!(
-        rotted_of_a_lot(&mut app, band, "flesh", base - 1) > MOST_OF_THE_LOT,
-        "without a rack a flesh lot rots when its age reaches {base}"
+        rotted_of_a_lot(&mut app, band, class, base - 1) > MOST_OF_THE_LOT,
+        "without a rack a {class} lot rots when its age reaches {base}"
     );
     assert_eq!(
-        rotted_of_a_lot(&mut app, band, "flesh", base - 2),
+        rotted_of_a_lot(&mut app, band, class, base - 2),
         0.0,
         "control: one turn younger it keeps"
     );
 
     hold_the_rack(&mut app, BandId(BAND));
     assert_eq!(
-        rotted_of_a_lot(&mut app, band, "flesh", base - 1),
+        rotted_of_a_lot(&mut app, band, class, base - 1),
         0.0,
         "with a rack the lot that would have rotted at {base} keeps"
     );
     assert_eq!(
-        rotted_of_a_lot(&mut app, band, "flesh", racked - 2),
+        rotted_of_a_lot(&mut app, band, class, racked - 2),
         0.0,
         "and keeps until the turn before the rack's life"
     );
     assert!(
-        rotted_of_a_lot(&mut app, band, "flesh", racked - 1) > MOST_OF_THE_LOT,
+        rotted_of_a_lot(&mut app, band, class, racked - 1) > MOST_OF_THE_LOT,
         "and rots when its age reaches the rack's {racked}"
     );
+}
+
+/// The rack dries meat.
+#[test]
+fn a_band_holding_a_drying_rack_keeps_a_flesh_lot_to_the_racks_life() {
+    the_rack_keeps_a_lot_of("flesh");
+}
+
+/// **The rack dries greens too** (fruit, berries and leaves were dried on the same racks as meat).
+#[test]
+fn a_band_holding_a_drying_rack_keeps_a_greens_lot_to_the_racks_life() {
+    the_rack_keeps_a_lot_of("fresh_plant");
 }
 
 /// **A HALF-BUILT RACK DRIES NOTHING** (`partial_credit: on_completion`).
@@ -333,20 +345,15 @@ fn a_pit_holds_only_the_classes_it_preserves_and_only_once_dug() {
     );
 }
 
-/// **A STORE LENGTHENS THE CLASS IT NAMES AND NO OTHER.** With a rack held, a plant lot still rots at
-/// its base life, the rack keeps flesh and not dry food, and a pit near the band lengthens nothing in
-/// the larder.
+/// **A STORE LENGTHENS THE CLASSES IT NAMES AND NO OTHER.** With a rack held, the rack keeps flesh
+/// (and greens, `a_band_holding_a_drying_rack_keeps_a_greens_lot_to_the_racks_life`) and not dry
+/// food, and a pit near the band lengthens nothing in the larder.
 #[test]
 fn a_store_leaves_every_other_class_at_its_base_life() {
     let (mut app, band) = rot_world();
     hold_the_rack(&mut app, BandId(BAND));
     dig_a_pit(&mut app, camp(), FACTION, 1.0);
 
-    let fresh = shelf_of(&app, "fresh_plant");
-    assert!(
-        rotted_of_a_lot(&mut app, band, "fresh_plant", fresh - 1) > MOST_OF_THE_LOT,
-        "fresh plant food rots at its base life with a rack held"
-    );
     let flesh = preserved_shelf(&app, drying_rack(), "flesh");
     assert_eq!(
         rotted_of_a_lot(&mut app, band, "flesh", flesh - 2),
@@ -1078,11 +1085,16 @@ fn spoiled_of(published: &PublishedSpoilage, class: &str) -> f32 {
         .map_or(0.0, |(_, food)| *food)
 }
 
-/// The shelf life the shipped keeping table gives the rack.
+/// The shelf life the shipped keeping table gives the rack for meat.
 fn app_rack_life() -> f32 {
+    app_rack_life_of(MEAT_CLASS)
+}
+
+/// The shelf life the shipped keeping table gives the rack for one class.
+fn app_rack_life_of(class: &str) -> f32 {
     let mut app = build_test_app();
     app.update();
-    preserved_shelf(&app, drying_rack(), MEAT_CLASS) as f32
+    preserved_shelf(&app, drying_rack(), class) as f32
 }
 
 /// **A band whose meat income exceeds what it eats spoils the surplus, and says what a drying rack
@@ -1125,10 +1137,18 @@ fn a_meat_surplus_publishes_its_spoilage_and_the_rack_that_would_save_it() {
         surplus.held
     );
     let rack_life = app_rack_life();
+    let greens_life = app_rack_life_of("fresh_plant");
     assert_eq!(
         racked.held,
-        vec![(drying_rack().wire_key(), MEAT_CLASS.to_string(), rack_life)],
-        "the held rack reads its keeping and the shelf life the table gives"
+        vec![
+            (drying_rack().wire_key(), MEAT_CLASS.to_string(), rack_life),
+            (
+                drying_rack().wire_key(),
+                "fresh_plant".to_string(),
+                greens_life
+            ),
+        ],
+        "the held rack reads each class it keeps and the shelf life the table gives"
     );
     assert!(
         spoiled_of(&racked, MEAT_CLASS) < spoiled,
@@ -1373,9 +1393,14 @@ fn a_chief_with_idle_hands_proposes_storage_and_declares_nothing() {
     });
     app.world
         .run_system_once(core_sim::chief_proposals::advance_chief_proposals);
+    // No idle hands: the idle offer is gone, and the band's rotting meat raises the spoiling one.
+    let offers = published_offer(&mut app).0;
     assert!(
-        published_offer(&mut app).0.is_empty(),
-        "no idle hands, no proposal"
+        offers
+            .iter()
+            .all(|offer| offer.text.starts_with("Food spoiling")),
+        "no idle hands, no idle-hands proposal: {:?}",
+        offers.iter().map(|offer| &offer.text).collect::<Vec<_>>()
     );
 }
 

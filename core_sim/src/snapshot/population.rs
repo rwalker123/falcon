@@ -1275,6 +1275,86 @@ pub(crate) struct TribeMembership {
     pub(crate) stage: Option<usize>,
 }
 
+/// **The city a band is a ward of, as published** (`crate::city`).
+pub(crate) struct CityMembership {
+    pub(crate) id: u64,
+    pub(crate) name: String,
+    pub(crate) ward_bands: Vec<u64>,
+    pub(crate) ward_names: Vec<String>,
+    pub(crate) mayor_name: String,
+    pub(crate) mayor_kind: u8,
+    /// The city's settlement stage (an index into the stage config).
+    pub(crate) stage: u32,
+    pub(crate) failing_turns: u32,
+    pub(crate) grace_turns: u32,
+    pub(crate) short_of: u8,
+    /// This band's `WARD_FOCUS_*`.
+    pub(crate) focus: u8,
+}
+
+/// **A band's wait to join a city, as published**.
+#[derive(Clone)]
+pub(crate) struct CityJoinReading {
+    pub(crate) turns: u32,
+    /// The target city's name.
+    pub(crate) target_name: String,
+    /// Turns until the band joins on its own.
+    pub(crate) turns_left: u32,
+    pub(crate) offer: bool,
+    pub(crate) target: u64,
+}
+
+/// The join clock `band` runs toward a city, with whether the offer is open.
+pub(crate) fn city_join_reading(
+    registry: &crate::city::CityRegistry,
+    band: BandId,
+    offer_turns: u32,
+    join_after: u32,
+) -> Option<CityJoinReading> {
+    let clock = registry.join_clock(band)?;
+    Some(CityJoinReading {
+        turns: clock.turns,
+        target_name: registry
+            .get(clock.city)
+            .map(|city| city.name.clone())
+            .unwrap_or_default(),
+        turns_left: join_after.saturating_sub(clock.turns),
+        offer: clock.turns >= offer_turns,
+        target: clock.city.0,
+    })
+}
+
+/// The city `band` is a ward of, or `None` for a band that is not one. Wards are listed in
+/// the city's sim order (`BandId`).
+pub(crate) fn city_membership(
+    registry: &crate::city::CityRegistry,
+    band: BandId,
+    names: &BandNameLookup,
+    grace_turns: u32,
+) -> Option<CityMembership> {
+    let city = registry.city_of(band)?;
+    let name_of = |ward: &BandId| {
+        names
+            .get(ward)
+            .filter(|name| !name.is_empty())
+            .cloned()
+            .unwrap_or_else(|| crate::systems::band_label(*ward))
+    };
+    Some(CityMembership {
+        id: city.id.0,
+        name: city.name.clone(),
+        ward_bands: city.wards.iter().map(|ward| ward.0).collect(),
+        ward_names: city.wards.iter().map(name_of).collect(),
+        mayor_name: city.mayor.name.clone(),
+        mayor_kind: city.mayor.kind.wire_code(),
+        stage: city.stage,
+        failing_turns: city.failing_turns,
+        grace_turns,
+        short_of: city.short_of,
+        focus: city.focus_of(band).wire_code(),
+    })
+}
+
 /// **A band's leader reach fields, as published** (`crate::leadership::LeaderReach`): all zero
 /// (the default) is nothing to show.
 #[derive(Default, Clone, Copy)]
@@ -1496,6 +1576,11 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// The formed tribe the band belongs to; `None` in no tribe, for a foreign or detached row and
     /// for a hand-built fixture.
     pub(crate) tribe_membership: Option<TribeMembership>,
+    /// The city the band is a ward of; `None` for a band that is not a ward, a foreign or detached
+    /// row and a hand-built fixture.
+    pub(crate) city: Option<CityMembership>,
+    /// The band's join clock toward a city; `None` with no clock.
+    pub(crate) city_join: Option<CityJoinReading>,
     /// **The road tiles whose builds are this band's tribe levy** (`tribe_levy::band_levied_road_tiles`),
     /// so a levy road build's tools read for the tribe in the craft suggestions.
     pub(crate) levied_roads: Vec<UVec2>,
@@ -1503,6 +1588,9 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// stage config); `None` before any turn has resolved it, which publishes the stage its people
     /// alone reach.
     pub(crate) settlement_stage: Option<usize>,
+    /// The settlement's progress toward its next stage (empty = nothing to show); a hand-built
+    /// fixture publishes the empty reading.
+    pub(crate) settlement_progress: sim_schema::state::SettlementProgressState,
     /// The band's leader reach and the factor its orders arrive at (default for a foreign row, a
     /// party and a hand-built fixture).
     pub(crate) reach: ReachReadout,
@@ -1842,6 +1930,45 @@ pub(crate) fn settlement_stage_view(
         .unwrap_or_default()
 }
 
+/// **The settlement's progress toward its next stage, as published**: the next stage's view, then the
+/// figures [`crate::settlement::advance_settlements`] read the stage resolution from, with the store
+/// rungs named through the ladder. `None` is the empty reading (nothing to show).
+pub(crate) fn settlement_progress_view(
+    progress: Option<&crate::settlement::StageProgress>,
+    config: &crate::settlement_stage_config::SettlementStageConfig,
+    ladder: &crate::intensification::LadderConfig,
+) -> sim_schema::state::SettlementProgressState {
+    let Some(progress) = progress else {
+        return Default::default();
+    };
+    let stage = settlement_stage_view(Some(progress.stage as usize), config);
+    let label_of = |rung: Option<crate::ladder_ids::RungId>| {
+        rung.and_then(|rung| ladder.rung_by_id(rung))
+            .map(|def| def.label.clone())
+            .unwrap_or_default()
+    };
+    sim_schema::state::SettlementProgressState {
+        stage_id: stage.id,
+        stage_label: stage.label,
+        stage_icon: stage.icon,
+        people: progress.people,
+        people_need: progress.people_need,
+        people_linked: progress.people_linked,
+        store_need_rung: progress
+            .store_need
+            .map(|rung| rung.wire_key())
+            .unwrap_or_default(),
+        store_need_label: label_of(progress.store_need),
+        store_have_label: label_of(progress.store_have),
+        store_met: progress.store_met,
+        store_build_fraction: progress.store_build_fraction,
+        food: progress.food,
+        food_need: progress.food_need,
+        belief: progress.belief,
+        belief_need: progress.belief_need,
+    }
+}
+
 /// ⛔ **A FOREIGN BAND'S ROW, REDACTED TO WHAT AN OBSERVER CAN ACTUALLY SEE.**
 ///
 /// Standing on a ridge watching a stranger's camp tells you **where they are, roughly how many
@@ -2060,8 +2187,11 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         leadership_threshold,
         tribe,
         tribe_membership,
+        city,
+        city_join,
         levied_roads,
         settlement_stage,
+        settlement_progress,
         reach,
         cohort,
         allocation,
@@ -2915,6 +3045,10 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         tribe_membership.as_ref().and_then(|t| t.stage),
         settlement_stage_config,
     );
+    let city_stage = settlement_stage_view(
+        city.as_ref().map(|c| c.stage as usize),
+        settlement_stage_config,
+    );
     // **THIS PARTY'S PACK** = `party_workers × the per-worker carry of the pack its MISSION fills`
     // (`0` for a scout and for a normal band). The party's worker count is its working-age head-count.
     //
@@ -3649,6 +3783,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         // food in the stores it owns within reach (the part of its runway and reserve that is not
         // in the larder).
         food_into_store: cohort.last_food_into_store,
+        food_miscounted: cohort.last_food_miscounted,
         food_from_store: cohort.last_food_from_store,
         food_in_stores_in_reach: reachable_stores.total().to_f32(),
         pooling_steady_net: pooling_steady,
@@ -3753,6 +3888,39 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .map(|t| t.proposal.clone())
             .unwrap_or_default(),
         tribe_member_names: tribe_membership.map(|t| t.member_names).unwrap_or_default(),
+        city_id: city.as_ref().map_or(0, |c| c.id),
+        city_name: city.as_ref().map(|c| c.name.clone()).unwrap_or_default(),
+        city_ward_bands: city
+            .as_ref()
+            .map(|c| c.ward_bands.clone())
+            .unwrap_or_default(),
+        city_ward_names: city
+            .as_ref()
+            .map(|c| c.ward_names.clone())
+            .unwrap_or_default(),
+        city_mayor_name: city
+            .as_ref()
+            .map(|c| c.mayor_name.clone())
+            .unwrap_or_default(),
+        city_mayor_kind: city
+            .as_ref()
+            .map_or(sim_schema::CITY_LEADER_NONE, |c| c.mayor_kind),
+        city_stage,
+        city_failing_turns: city.as_ref().map_or(0, |c| c.failing_turns),
+        city_grace_turns: city.as_ref().map_or(0, |c| c.grace_turns),
+        city_short_of: city.as_ref().map_or(0, |c| c.short_of),
+        city_join_turns: city_join.as_ref().map_or(0, |j| j.turns),
+        city_join_target_name: city_join
+            .as_ref()
+            .map(|j| j.target_name.clone())
+            .unwrap_or_default(),
+        city_join_turns_left: city_join.as_ref().map_or(0, |j| j.turns_left),
+        settlement_progress,
+        city_join_offer: city_join.as_ref().is_some_and(|j| j.offer),
+        city_join_target: city_join.as_ref().map_or(0, |j| j.target),
+        ward_focus: city
+            .as_ref()
+            .map_or(sim_schema::WARD_FOCUS_NONE, |c| c.focus),
         army_defence_share: warrior_card
             .as_ref()
             .map_or(0.0, |_| home_orders.defence_share),
@@ -4285,6 +4453,7 @@ mod tests {
             fed_party_workers: Default::default(),
             last_food_spoiled: 0.0,
             last_food_into_store: 0.0,
+            last_food_miscounted: 0.0,
             last_food_from_store: 0.0,
             last_food_kept: 0.0,
             last_turn_food_transfers: Default::default(),
@@ -4359,8 +4528,11 @@ mod tests {
             leadership_threshold: 0.0,
             tribe: None,
             tribe_membership: None,
+            city: None,
+            city_join: None,
             levied_roads: Vec::new(),
             settlement_stage: None,
+            settlement_progress: Default::default(),
             reach: ReachReadout::default(),
             // No world, so no outfitting window either.
             loadout_window: None,

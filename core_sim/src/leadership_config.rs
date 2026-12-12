@@ -69,6 +69,20 @@ pub struct LeadershipConfig {
     pub levy_share_high: f64,
     /// The share of a tribe's working hands that, levied, reads as acting fully as a tribe.
     pub tribe_acting_full_share: f64,
+    /// Turns a city's wards may miss the city row before the city layer comes off (`crate::city`).
+    pub city_decay_grace_turns: u32,
+    /// Turns a linked, stay-put band waits before the player is offered the city's join.
+    pub city_join_offer_turns: u32,
+    /// Further turns after the offer before the band joins on its own.
+    pub city_join_auto_turns: u32,
+    /// Turns of food the keep-on-hand target of a food-focus ward rises by.
+    pub specialization_food_extra_turns: u32,
+    /// The share of a turn's practice a learning-focus ward's spare hand teaches on top, per hand.
+    pub teaching_share_per_teacher: f64,
+    /// Belief a rites-focus ward's spare hands add per hand per turn at the start of the curve.
+    pub rites_belief_per_worker: f64,
+    /// The spare-hand count at which the rites curve is half spent (`n / (n + this)`).
+    pub rites_half_saturation: f64,
 }
 
 /// The **only** `Default`: it parses the builtin JSON, so `default()` and the shipped tuning are
@@ -162,6 +176,32 @@ impl LeadershipConfig {
         {
             return Err(format!(
                 "levy shares must satisfy 0 < low <= normal <= high <= 1, got {low}, {normal}, {high}"
+            ));
+        }
+        for (name, value) in [
+            ("city_decay_grace_turns", self.city_decay_grace_turns),
+            ("city_join_offer_turns", self.city_join_offer_turns),
+            ("city_join_auto_turns", self.city_join_auto_turns),
+        ] {
+            if value < 1 {
+                return Err(format!("{name} must be >= 1, got {value}"));
+            }
+        }
+        for (name, value) in [
+            (
+                "teaching_share_per_teacher",
+                self.teaching_share_per_teacher,
+            ),
+            ("rites_belief_per_worker", self.rites_belief_per_worker),
+        ] {
+            if !(value.is_finite() && value >= 0.0) {
+                return Err(format!("{name} must be finite and >= 0, got {value}"));
+            }
+        }
+        if !(self.rites_half_saturation.is_finite() && self.rites_half_saturation > 0.0) {
+            return Err(format!(
+                "rites_half_saturation must be finite and > 0, got {}",
+                self.rites_half_saturation
             ));
         }
         let full = self.tribe_acting_full_share;

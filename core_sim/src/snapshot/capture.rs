@@ -92,6 +92,8 @@ pub struct SnapshotContext<'w> {
     pub victory: Res<'w, VictoryState>,
     pub faction_inventory: Res<'w, FactionInventory>,
     pub sedentarization: Res<'w, SedentarizationScore>,
+    /// What each people keeps on its books (#712). `Option` on `faction_names' rule.
+    pub books: Option<Res<'w, crate::writing::FactionBooks>>,
     pub mobility: Res<'w, crate::mobility::MobilityScore>,
     pub discovered_sites: Res<'w, DiscoveredSites>,
     pub sites_config: Res<'w, SitesConfigHandle>,
@@ -186,6 +188,8 @@ pub struct SnapshotContext<'w> {
     /// What each tribe's leader proposes now (`crate::tribe_proposals`), published on every member
     /// band's row. `Option` for the same reason as `tribes`.
     pub tribe_proposals: Option<Res<'w, crate::tribe_proposals::TribeProposalBook>>,
+    /// Every city and every band's join clock (`crate::city`), published on every own row.
+    pub cities: Option<Res<'w, crate::city::CityRegistry>>,
     pub supply_membership: Res<'w, SupplyNetworkMembership>,
     /// The supply-network tuning — read for the base of a band's **ferry reach**
     /// ([`crate::carry::move_ferry_reach_tiles`]), echoed on every cohort. `Option` so a
@@ -2816,6 +2820,7 @@ pub fn capture_snapshot(
         victory,
         faction_inventory,
         sedentarization,
+        books,
         mobility,
         discovered_sites,
         sites_config,
@@ -2852,6 +2857,7 @@ pub fn capture_snapshot(
         leadership_config,
         tribes,
         tribe_proposals,
+        cities,
         supply_membership,
         supply_network,
         hearts,
@@ -3190,6 +3196,7 @@ pub fn capture_snapshot(
             improvements: &tile_improvements,
             reach_tiles: supply_network_cfg.reach_tiles,
             grid: (tile_registry.width, config.map_topology.wrap_horizontal),
+            cities: cities.as_deref(),
         };
         // **The baskets of the tiles that hold a patch**, for splitting a forage row's income by keeping
         // class (`band_spoilage::income_by_class`): the flora realisation off the tile, as the labor
@@ -3557,6 +3564,32 @@ pub fn capture_snapshot(
                             })
                         })
                         .flatten();
+                    // The city the band is a ward of, and the join clock of one that is not.
+                    let (city, city_join) = if expedition.is_none() {
+                        band_id
+                            .zip(cities.as_deref())
+                            .map(|(band, registry)| {
+                                let join = crate::snapshot::population::city_join_reading(
+                                    registry,
+                                    *band,
+                                    leadership_cfg.city_join_offer_turns,
+                                    leadership_cfg.city_join_offer_turns
+                                        + leadership_cfg.city_join_auto_turns,
+                                );
+                                (
+                                    crate::snapshot::population::city_membership(
+                                        registry,
+                                        *band,
+                                        &band_names,
+                                        leadership_cfg.city_decay_grace_turns,
+                                    ),
+                                    join,
+                                )
+                            })
+                            .unwrap_or((None, None))
+                    } else {
+                        (None, None)
+                    };
                     // The road tiles this band's tribe levies it for (the staffing plan's own reading).
                     let levied_roads = band_id
                         .zip(tribes.as_deref())
@@ -3690,10 +3723,30 @@ pub fn capture_snapshot(
                             })
                             .flatten(),
                         tribe_membership,
+                        city,
+                        city_join,
                         levied_roads,
                         settlement_stage: band_id
                             .zip(settlement_stages.as_deref())
                             .and_then(|(band, stages)| stages.of_band(*band)),
+                        settlement_progress: if expedition.is_none() {
+                            band_id
+                                .zip(settlement_stages.as_deref())
+                                .map(|(band, stages)| {
+                                    let tribe = tribes
+                                        .as_deref()
+                                        .and_then(|registry| registry.tribe_of(*band))
+                                        .map(|tribe| tribe.id);
+                                    crate::snapshot::population::settlement_progress_view(
+                                        stages.progress_of(*band, tribe),
+                                        &settlement_stage_config,
+                                        &ladder_config,
+                                    )
+                                })
+                                .unwrap_or_default()
+                        } else {
+                            Default::default()
+                        },
                         reach,
                         cohort,
                         allocation,
@@ -4298,7 +4351,8 @@ pub fn capture_snapshot(
         });
         drop(herds_scope);
         let faction_inventory_state = snapshot_faction_inventory(&faction_inventory, viewer);
-        let sedentarization_state = snapshot_sedentarization(&sedentarization, viewer);
+        let sedentarization_state =
+            snapshot_sedentarization(&sedentarization, books.as_deref(), viewer);
         let discovered_sites_state =
             snapshot_discovered_sites(&discovered_sites, &sites_config, viewer);
         // **Faction is a property of the ENDPOINT** — resolved here, once, so the connection ledger

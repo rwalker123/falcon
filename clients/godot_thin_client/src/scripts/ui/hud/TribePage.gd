@@ -32,12 +32,144 @@ var branch_label: Callable = Callable()
 var rung_line: Callable = Callable()
 ## `Callable() -> ScrollContainer` (or null) — the sanctioned scroll host for a zone's stack.
 var make_scroll: Callable = Callable()
+## **CITY MODE** (#865): the page is a city's, `tribe_id` carries the city id, the Bands section is the Wards list (each
+## row with its focus selector) and the Tribe zone opens on the failing line while the city is short.
+var city_mode: bool = false
+## `Callable(band, token: String)` — set a ward's focus.
+var on_focus: Callable = Callable()
+
+# ---- "Toward <stage>" ------------------------------------------------------------------------------------
+
+## **THE NEXT SETTLEMENT STAGE AND WHAT IT STILL ASKS**, off a cohort's `settlement_progress`: a header (the stage's
+## sprite, else its emoji, then `Toward City`) and one short bar per criterion the stage asks. `null` when the block
+## is empty (`stage_id == ""`: the top stage, a standing city's ward, a foreign band). Static, so the tribe page and
+## the band page (a band in no tribe) build the one readout.
+static func build_settlement_block(progress: Dictionary) -> VBoxContainer:
+	var stage_id := String(progress.get(HudTribeVocab.SP_STAGE_ID, ""))
+	if stage_id == "":
+		return null
+	var block := VBoxContainer.new()
+	block.set_meta(HudTribeVocab.SETTLEMENT_BLOCK_META, stage_id)
+	block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	block.add_theme_constant_override("separation", HudTribeVocab.SETTLEMENT_BLOCK_SEPARATION)
+	var head := HBoxContainer.new()
+	head.add_child(HudWidgets.build_marker_icon(StageSprites.for_stage(stage_id),
+		String(progress.get(HudTribeVocab.SP_STAGE_ICON, "")), HudTribeVocab.SETTLEMENT_ICON_BOX,
+		HudTribeVocab.SETTLEMENT_ICON_FONT_SIZE))
+	var title := Label.new()
+	title.text = HudTribeVocab.SETTLEMENT_HEADER_FORMAT % String(progress.get(HudTribeVocab.SP_STAGE_LABEL, stage_id))
+	title.add_theme_color_override("font_color", HudStyle.INK)
+	head.add_child(title)
+	block.add_child(head)
+	var people_need := int(progress.get(HudTribeVocab.SP_PEOPLE_NEED, 0))
+	if people_need > 0:
+		var linked := int(progress.get(HudTribeVocab.SP_PEOPLE_LINKED, 0))
+		var total := int(progress.get(HudTribeVocab.SP_PEOPLE, linked))
+		var note := HudTribeVocab.SETTLEMENT_UNLINKED_FORMAT % (total - linked) if linked < total else ""
+		block.add_child(_settlement_row(HudTribeVocab.SETTLEMENT_ROW_PEOPLE, HudTribeVocab.SETTLEMENT_PEOPLE_LABEL,
+			float(linked), float(people_need), note))
+	_add_store_row(block, progress)
+	var food_need := float(progress.get(HudTribeVocab.SP_FOOD_NEED, 0.0))
+	if food_need > 0.0:
+		block.add_child(_settlement_row(HudTribeVocab.SETTLEMENT_ROW_FOOD, HudTribeVocab.SETTLEMENT_FOOD_LABEL,
+			float(progress.get(HudTribeVocab.SP_FOOD, 0.0)), food_need, ""))
+	var belief_need := float(progress.get(HudTribeVocab.SP_BELIEF_NEED, 0.0))
+	if belief_need > 0.0:
+		block.add_child(_settlement_row(HudTribeVocab.SETTLEMENT_ROW_BELIEF, HudTribeVocab.SETTLEMENT_BELIEF_LABEL,
+			float(progress.get(HudTribeVocab.SP_BELIEF, 0.0)), belief_need, ""))
+	return block
+
+## The store criterion: a met store is a done mark alone; one being built carries a bar at its fraction; otherwise the
+## amber need and, when the band holds a lesser store, what it has.
+static func _add_store_row(block: VBoxContainer, progress: Dictionary) -> void:
+	var need_label := String(progress.get(HudTribeVocab.SP_STORE_NEED_LABEL, ""))
+	if need_label == "" and String(progress.get(HudTribeVocab.SP_STORE_NEED_RUNG, "")) == "":
+		return
+	var row := _settlement_row_shell(HudTribeVocab.SETTLEMENT_ROW_STORE)
+	var fraction := clampf(float(progress.get(HudTribeVocab.SP_STORE_BUILD_FRACTION, 0.0)), 0.0, 1.0)
+	if bool(progress.get(HudTribeVocab.SP_STORE_MET, false)):
+		row.add_child(_settlement_head(HudTribeVocab.SETTLEMENT_STORE_MET_FORMAT % need_label, "", true))
+	elif fraction > 0.0:
+		row.add_child(_settlement_head(HudTribeVocab.SETTLEMENT_STORE_BUILDING_FORMAT % need_label, "", false))
+		row.add_child(_settlement_bar(fraction, false))
+	else:
+		var needs := Label.new()
+		needs.text = HudTribeVocab.SETTLEMENT_STORE_NEEDED_FORMAT % need_label.to_lower()
+		needs.add_theme_color_override("font_color", HudStyle.WARN)
+		row.add_child(needs)
+		var have := String(progress.get(HudTribeVocab.SP_STORE_HAVE_LABEL, ""))
+		if have != "":
+			row.add_child(_settlement_note(HudTribeVocab.SETTLEMENT_STORE_HAS_FORMAT % have))
+	block.add_child(row)
+
+static func _settlement_row_shell(row_id: String) -> VBoxContainer:
+	var row := VBoxContainer.new()
+	row.set_meta(HudTribeVocab.SETTLEMENT_ROW_META, row_id)
+	row.add_theme_constant_override("separation", HudTribeVocab.SETTLEMENT_ROW_SEPARATION)
+	return row
+
+## One bar row: `label ........ have / need`, the bar, and an optional quiet note. Met reads full, HEALTHY, with the mark.
+static func _settlement_row(row_id: String, label: String, have: float, need: float, note: String) -> VBoxContainer:
+	var row := _settlement_row_shell(row_id)
+	var met := have >= need
+	row.add_child(_settlement_head(label, HudTribeVocab.SETTLEMENT_FIGURE_FORMAT % [int(floor(have)), int(round(need))], met))
+	row.add_child(_settlement_bar(clampf(have / need, 0.0, 1.0), met))
+	if note != "":
+		row.add_child(_settlement_note(note))
+	return row
+
+static func _settlement_head(label: String, figure: String, met: bool) -> HBoxContainer:
+	var head := HBoxContainer.new()
+	var key := Label.new()
+	key.text = label
+	key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	key.add_theme_color_override("font_color", HudStyle.HEALTHY if met else HudStyle.INK)
+	head.add_child(key)
+	if figure != "":
+		var value := Label.new()
+		value.text = figure
+		value.add_theme_color_override("font_color", HudStyle.INK_DIM)
+		head.add_child(value)
+	if met:
+		var mark := Label.new()
+		mark.text = HudTribeVocab.SETTLEMENT_DONE_MARK
+		mark.set_meta(HudTribeVocab.SETTLEMENT_MARK_META, true)
+		mark.add_theme_color_override("font_color", HudStyle.HEALTHY)
+		head.add_child(mark)
+	return head
+
+static func _settlement_bar(fraction: float, met: bool) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.min_value = 0.0
+	bar.max_value = 1.0
+	bar.value = fraction
+	bar.custom_minimum_size = Vector2(0.0, HudTribeVocab.SETTLEMENT_BAR_HEIGHT)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background", _settlement_box(HudStyle.LINE_SOFT))
+	bar.add_theme_stylebox_override("fill", _settlement_box(HudStyle.HEALTHY if met else HudStyle.SIGNAL))
+	bar.set_meta(HudTribeVocab.SETTLEMENT_BAR_META, fraction)
+	return bar
+
+static func _settlement_box(color: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(HudTribeVocab.SETTLEMENT_BAR_RADIUS)
+	return box
+
+static func _settlement_note(text: String) -> Label:
+	var note := Label.new()
+	note.text = text
+	note.set_meta(HudTribeVocab.SETTLEMENT_NOTE_META, true)
+	note.add_theme_font_size_override("font_size", HudTribeVocab.SETTLEMENT_NOTE_FONT_SIZE)
+	note.add_theme_color_override("font_color", HudStyle.INK_FAINT)
+	return note
 
 # ---- the band zone -----------------------------------------------------------------------------------
 
 func build_band_zone() -> VBoxContainer:
 	var col := HudWidgets.make_zone_column()
-	col.set_meta(HudTribeVocab.TRIBE_PAGE_META, tribe_id)
+	col.set_meta(HudTribeVocab.CITY_PAGE_META if city_mode else HudTribeVocab.TRIBE_PAGE_META, tribe_id)
 	var stack := col
 	var scroll: Variant = make_scroll.call(HudTribeVocab.BAND_SCROLL_NAME) if make_scroll.is_valid() else null
 	if scroll is ScrollContainer:
@@ -45,6 +177,14 @@ func build_band_zone() -> VBoxContainer:
 		stack = HudWidgets.make_zone_column()
 		stack.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		(scroll as ScrollContainer).add_child(stack)
+	if city_mode:
+		var failing := _build_failing_line()
+		if failing != null:
+			stack.add_child(failing)
+	var toward := build_settlement_block(
+		TribeRoster.address_band(members).get(HudTribeVocab.KEY_SETTLEMENT_PROGRESS, {}))
+	if toward != null:
+		stack.add_child(toward)
 	stack.add_child(_build_food_label())
 	var people := _build_people_block()
 	if people != null:
@@ -52,6 +192,39 @@ func build_band_zone() -> VBoxContainer:
 	stack.add_child(_build_scout_block())
 	stack.add_child(_build_levy_block())
 	return col
+
+## `Failing: short of a granary · 14 turns left`, amber, while the city's decay clock runs; `null` otherwise.
+func _build_failing_line() -> Label:
+	var text := failing_text(TribeRoster.address_band(members))
+	if text == "":
+		return null
+	var label := HudWidgets.alloc_hint_label(text)
+	label.add_theme_color_override("font_color", HudStyle.WARN)
+	label.set_meta(HudTribeVocab.CITY_FAILING_META, text)
+	HudWidgets.set_label_tooltip(label, HudTribeVocab.CITY_FAILING_TOOLTIP)
+	return label
+
+## The failing sentence off one ward's city block, `""` while the city holds (`city_failing_turns` 0). What it is short
+## of is the `city_short_of` bits, named in the row's own order and joined `A, B and C`; the turns left are the grace
+## less the turns already failed, never below 1.
+static func failing_text(ward: Dictionary) -> String:
+	var failed := int(ward.get(HudTribeVocab.KEY_CITY_FAILING_TURNS, 0))
+	if failed <= 0:
+		return ""
+	var bits := int(ward.get(HudTribeVocab.KEY_CITY_SHORT_OF, 0))
+	var parts: Array[String] = []
+	for part in HudTribeVocab.SHORT_OF_PARTS:
+		if bits & int(part["bit"]) != 0:
+			parts.append(String(part["phrase"]))
+	var short_of := ""
+	if parts.size() == 1:
+		short_of = parts[0]
+	elif parts.size() > 1:
+		short_of = HudTribeVocab.SHORT_OF_JOIN.join(parts.slice(0, parts.size() - 1)) \
+			+ HudTribeVocab.SHORT_OF_LAST_JOIN + parts[parts.size() - 1]
+	var left := maxi(int(ward.get(HudTribeVocab.KEY_CITY_GRACE_TURNS, 0)) - failed, 1)
+	return HudTribeVocab.CITY_FAILING_ONE_TURN % short_of if left == 1 \
+		else HudTribeVocab.CITY_FAILING_FORMAT % [short_of, left]
 
 ## The Food vital, summed across the members: the stock is the sum, the net is the sum, and the runway
 ## is the summed stock over the summed meal (`food_need`) — a band's own page reads the sim's runway, and
@@ -112,7 +285,7 @@ func _build_people_block() -> VBoxContainer:
 		HudWorkVocab.PEOPLE_AWAY_TOOLTIP_FORMAT % away if away > 0 else ""))
 	block.add_child(HudWidgets.build_composition_bar(segments))
 	var chip := Label.new()
-	chip.text = HudTribeVocab.BANDS_CHIP_FORMAT % members.size()
+	chip.text = (HudTribeVocab.CITY_WARDS_CHIP_FORMAT if city_mode else HudTribeVocab.BANDS_CHIP_FORMAT) % members.size()
 	chip.add_theme_font_size_override("font_size", HudWorkVocab.COMPOSITION_KEY_FONT_SIZE)
 	chip.add_theme_color_override("font_color", HudStyle.INK_FAINT)
 	block.add_child(HudWidgets.build_composition_key(segments, chip))
@@ -231,11 +404,13 @@ func build_work_zone() -> VBoxContainer:
 	return col
 
 func _fold_key(band: Dictionary) -> String:
-	return "%d:%d" % [tribe_id, int(band.get("band_id", -1))]
+	var prefix := HudTribeVocab.CITY_FOLD_KEY_PREFIX if city_mode else ""
+	return "%s%d:%d" % [prefix, tribe_id, int(band.get("band_id", -1))]
 
 func _build_bands_section() -> VBoxContainer:
 	var block := HudWidgets.make_zone_block()
-	block.add_child(HudWidgets.zone_head(HudTribeVocab.BANDS_HEAD, str(members.size())))
+	block.add_child(HudWidgets.zone_head(HudTribeVocab.WARDS_HEAD if city_mode else HudTribeVocab.BANDS_HEAD,
+		str(members.size())))
 	for band in members:
 		block.add_child(_build_band_line(band))
 		if open_folds.has(_fold_key(band)):
@@ -269,6 +444,8 @@ func _build_band_line(band: Dictionary) -> HBoxContainer:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation", 0)
 	var band_name := String(name_of.call(band))
+	if city_mode:
+		band_name = HudTribeVocab.WARD_NAME_FORMAT % band_name
 	var link := HudWidgets.build_inline_link(clipped_name(band_name), HudStyle.INK,
 		func() -> void: on_open_band.call(band))
 	link.add_theme_font_size_override("font_size", HudTribeVocab.BAND_LINE_FONT_SIZE)
@@ -287,7 +464,7 @@ func _build_band_line(band: Dictionary) -> HBoxContainer:
 	link.add_theme_stylebox_override("normal", underline)
 	text.add_child(link)
 	var sub := Label.new()
-	var sub_text := sub_line(split)
+	var sub_text := sub_line(split, city_mode)
 	sub.text = sub_text
 	sub.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
 	sub.add_theme_color_override("font_color", HudStyle.INK_DIM)
@@ -295,9 +472,35 @@ func _build_band_line(band: Dictionary) -> HBoxContainer:
 	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	sub.set_meta(HudTribeVocab.SUB_LINE_META, sub_text)
 	text.add_child(sub)
+	if city_mode:
+		text.add_child(_build_focus_row(band))
 	line.add_child(text)
 	line.add_child(_build_crew(band_name, split))
 	return line
+
+## A ward's focus selector: `Focus  [None v]`, one of the five tokens `city_focus` takes.
+func _build_focus_row(band: Dictionary) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
+	var key := Label.new()
+	key.text = HudTribeVocab.WARD_FOCUS_HEAD
+	key.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
+	key.add_theme_color_override("font_color", HudStyle.INK_DIM)
+	row.add_child(key)
+	var current := int(band.get(HudTribeVocab.KEY_WARD_FOCUS, HudTribeVocab.WARD_FOCUS_NONE))
+	var entries: Array = []
+	var selected := HudWidgets.NO_ENTRY_SELECTED
+	for i in range(HudTribeVocab.WARD_FOCUSES.size()):
+		var focus: Dictionary = HudTribeVocab.WARD_FOCUSES[i]
+		if int(focus["focus"]) == current:
+			selected = i
+		var token := String(focus["token"])
+		entries.append({"label": String(focus["label"]), "on_pick": func() -> void: on_focus.call(band, token)})
+	var face := String(HudTribeVocab.WARD_FOCUSES[selected]["label"]) if selected >= 0 else ""
+	var picker := HudWidgets.build_option_picker(entries, selected, face, HudTribeVocab.WARD_FOCUS_TOOLTIP)
+	picker.set_meta(HudTribeVocab.WARD_FOCUS_PICKER_META, current)
+	row.add_child(picker)
+	return row
 
 ## A band's name as the line draws it: a name past `BAND_NAME_MAX_CHARS` is cut and ends in an ellipsis. The name is a
 ## button that shrinks to its text, so an unclipped long name is the line's - and the whole Work zone's - minimum
@@ -308,13 +511,13 @@ static func clipped_name(band_name: String) -> String:
 	return band_name.substr(0, HudTribeVocab.BAND_NAME_MAX_CHARS - 1) + HudTribeVocab.NAME_ELLIPSIS
 
 ## `N jobs · N for the tribe · N idle`, zero parts dropped.
-static func sub_line(split: Dictionary) -> String:
+static func sub_line(split: Dictionary, city: bool = false) -> String:
 	var parts: Array[String] = []
 	var jobs := int(split["jobs"])
 	if jobs > 0:
 		parts.append(HudTribeVocab.JOBS_ONE if jobs == 1 else HudTribeVocab.JOBS_FORMAT % jobs)
 	if int(split["tribe_rows"]) > 0:
-		parts.append(HudTribeVocab.FOR_TRIBE_FORMAT % int(split["tribe_rows"]))
+		parts.append((HudTribeVocab.CITY_FOR_FORMAT if city else HudTribeVocab.FOR_TRIBE_FORMAT) % int(split["tribe_rows"]))
 	if int(split["idle"]) > 0:
 		parts.append(HudTribeVocab.IDLE_FORMAT % int(split["idle"]))
 	return HudTribeVocab.SUB_LINE_SEPARATOR.join(parts) if not parts.is_empty() else HudTribeVocab.NO_JOBS_LINE
@@ -324,7 +527,8 @@ func _build_crew(band_name: String, split: Dictionary) -> VBoxContainer:
 	var home := int(split["home"])
 	var tribe := int(split["tribe"])
 	var idle := int(split["idle"])
-	var sentence := HudTribeVocab.CREW_TIP_FORMAT % [band_name, home, tribe, idle]
+	var sentence := (HudTribeVocab.CITY_CREW_TIP_FORMAT if city_mode else HudTribeVocab.CREW_TIP_FORMAT) \
+		% [band_name, home, tribe, idle]
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER

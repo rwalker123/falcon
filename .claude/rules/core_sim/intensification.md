@@ -2613,6 +2613,8 @@ fourth step by that JSON edit (`rung_quotes_generic.rs` lifts the roster to `pla
 
 ## Knowledge no rung teaches — `standalone_knowledges`
 
+Every knowledge the ladder teaches (each rung's `earns_knowledge` plus every `standalone_knowledges` entry) needs authored client copy: an unlock note in `FactionReadouts.KNOWLEDGE_UNLOCK_NOTES` and a practise note in `HudKnowledgeVocab.PRACTISE_NOTES`, both keyed by the knowledge id. A standalone knowledge has no catalog-derived fallback at all; a rung-taught lesson has one but still carries authored text. `tests/knowledge_copy.rs` fails the build when either table lacks a non-empty entry for one (`ritual` and `writing` each shipped blank once).
+
 `knowledge_roster()` derives from the rungs' `earns_knowledge`, so a knowledge taught by a practice
 signal instead of a rung (`storage` by rot, the roaming skills by what a band does) is absent from it
 unless the config files it. The three roaming skills (`herd_lore`, `travois`, `drives`;

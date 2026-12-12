@@ -60,5 +60,6 @@
     { "id": "flock", "species": "fowl", "at": [16, 11], "stock": 1.0, "origin": "worldgen" }
   ],
   "rivals": [],
+  "config": {},
   "deposits": []
 }

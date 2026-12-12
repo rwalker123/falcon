@@ -127,6 +127,11 @@ pub struct BandSpoilage {
     pub storage_build_min_saved: f32,
     /// Every preservation rung the band holds now.
     pub held_stores: Vec<sim_schema::HeldStoreState>,
+    /// **What each store RUNG would save, every class it preserves held at once** (wire key -> food a
+    /// turn). A rung that keeps two classes (the drying rack: meat and greens) has one
+    /// `storage_saves` row per class, each priced alone; this is the joint figure, the one a build
+    /// proposal is ranked and gated on. Not published: the rows are.
+    pub rung_food_saved: BTreeMap<String, f32>,
 }
 
 impl BandSpoilage {
@@ -212,6 +217,8 @@ pub fn band_spoilage(scene: &SpoilScene<'_>) -> BandSpoilage {
         .collect();
     let now_total = total(&now);
     let mut storage_saves = Vec::new();
+    // Per rung, every class it preserves that the band does not already hold, raised together.
+    let mut rung_held: BTreeMap<String, HeldPreservation> = BTreeMap::new();
     for entry in &scene.keeping.preservation {
         let holds = |lives: &HeldPreservation| {
             lives
@@ -222,6 +229,10 @@ pub fn band_spoilage(scene: &SpoilScene<'_>) -> BandSpoilage {
             continue;
         }
         let rung = scene.ladder.rung(entry.rung);
+        rung_held
+            .entry(rung.wire_key())
+            .or_insert_with(|| scene.held.clone())
+            .raise(&entry.class, entry.shelf_life_turns);
         let mut with = scene.held.clone();
         with.raise(&entry.class, entry.shelf_life_turns);
         let food_saved = (now_total - total(&walk(&with))).max(0.0);
@@ -264,11 +275,16 @@ pub fn band_spoilage(scene: &SpoilScene<'_>) -> BandSpoilage {
             tile_kept: scene.ladder.source_kind(entry.rung.branch) == Some(SourceKind::Tile),
         });
     }
+    let rung_food_saved = rung_held
+        .into_iter()
+        .map(|(rung, with)| (rung, (now_total - total(&walk(&with))).max(0.0)))
+        .collect();
     BandSpoilage {
         spoil_ahead,
         storage_saves,
         storage_build_min_saved: scene.build_min_saved,
         held_stores,
+        rung_food_saved,
     }
 }
 

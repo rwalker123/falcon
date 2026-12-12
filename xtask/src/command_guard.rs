@@ -423,6 +423,9 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         // **A tribe's order is addressed by a member band** (#862): the band names its tribe, so the
         // handle is the durable `BandId`, never an `Entity`.
         CommandPayload::TribeOrder { band_id, .. } => Some(*band_id),
+        // **A city's order is addressed by a ward** (#865): a focus names the ward it sets, a join the
+        // offered band, so the handle is the durable `BandId`.
+        CommandPayload::CityOrder { band_id, .. } => Some(*band_id),
         // **THE CHIEF'S PROPOSAL IS A BAND'S**: approving declares that band's build and Not now hides it
         // for that band, so both name it (the orb sends them with the band's durable id).
         CommandPayload::ApproveProposal { band_id, .. } => Some(*band_id),

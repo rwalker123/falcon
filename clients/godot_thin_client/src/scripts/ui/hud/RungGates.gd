@@ -67,12 +67,12 @@ static func source_gates(src: Dictionary, prefix: String, knowledge: Dictionary)
         var below := _required_rung_quote(src, prefix, quote) if RungQuotes.requires_held_below(quote) else {}
         if not below.is_empty() and not bool(below.get(RungQuotes.KEY_REACHED, false)):
             var percent := HudFormat.progress_percent(float(below.get(RungQuotes.KEY_PROGRESS, 0.0)))
-            var below_glyph := FoodIcons.for_policy(RungQuotes.verb_of(below))
+            # The verb is named in words already, so the sentence carries no glyph.
             if RUNG_BELOW_REASON_FORMATS.has(verb):
-                reasons.append(String(RUNG_BELOW_REASON_FORMATS[verb]) % [percent, below_glyph])
+                reasons.append(String(RUNG_BELOW_REASON_FORMATS[verb]) % percent)
             else:
                 reasons.append(HudFloraVocab.GATE_REASON_RUNG_BELOW_FALLBACK_FORMAT % [
-                    RungQuotes.name_of(below), percent, below_glyph])
+                    RungQuotes.name_of(below), percent])
         var refusal := String(quote.get(RungQuotes.KEY_SITE_REFUSAL, "")).strip_edges()
         if refusal == RungQuotes.SITE_REFUSAL_NEEDS_LESSON:
             # Names the lesson off the quote's own relaxation, never a table here.

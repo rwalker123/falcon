@@ -941,7 +941,16 @@ The earlier check alone
   nothing · Orrin proposes: cultivate the patch at (x, y) - +0.4 food a turn once tended` (`1 hand` for one),
   escalation rung 1 (`LOW_YIELD_ESCALATION`), `ChiefProposalState.idle` the true idle count (0), trigger token
   `low_yield` (`TRIGGER_LOW_YIELD`).
-- **Wire**: `ChiefProposal.trigger` (`"idle"`, `"food_falling"` or `"low_yield"`, appended to the table), native key
+- **Fourth trigger: food rotting that storage would save.** A led band with no idle hand, food not Falling
+  and no low-yield hands is offered a proposal when a row of its own `storageSaves` has the lesson known,
+  nothing declared and `foodSaved >= band_orders.storage_build_min_saved` (`chief_proposals::storage_would_save`,
+  checked before the candidate list is built). It offers **storage builds only** (a band or tile candidate
+  whose figure is a `storageSaves` row: the rack, the pit, the granary). **Precedence: idle, Falling,
+  low-yield, spoiling.** Text `Food spoiling · Rushford's elders propose: build a drying rack - 2.5 food a turn
+  spoiling`, escalation rung 1 (`SPOILING_ESCALATION`), trigger token `spoiling` (`TRIGGER_SPOILING`). Without
+  it a busy, fed band was never told its meat was rotting. Pinned by
+  `tests/city_playtest_scenario.rs::a_busy_band_whose_meat_rots_is_offered_a_drying_rack`.
+- **Wire**: `ChiefProposal.trigger` (`"idle"`, `"food_falling"`, `"low_yield"` or `"spoiling"`, appended to the table), native key
   `trigger`. The client's "Food falling" attention entry reads it. A rival seat approves a plant climb even
   when short of food (it costs hands, not food).
 - **Leadership**: an approved build that completes counts once as an order met (`leadership.md`).

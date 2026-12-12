@@ -332,7 +332,7 @@ const POLICY_CAP_MATERIAL_FORMAT := "%s %s/turn"
 # the ONE surface that names its products rather than marking them, and the reason is that two glyph
 # families were doing incompatible jobs side by side: the POLICY glyph (♻ ⬆ ⇊ 💀) says which RUNG, and
 # a second mark beside it naming the PRODUCT left the eye unable to tell which axis it was reading.
-# Line 1 names the rung (`HudFormat.policy_face`), so line 2 names the product.
+# Line 1 names the rung, so line 2 names the product.
 # NO `+` SIGN, deliberately: every rung is a gain, so a sign on a picker face carries no information.
 # It stays on the work rows and map labels, where a `+` genuinely contrasts against consumption.
 # The render-only-when-non-zero rule above still governs — a hay meadow's rung reads `0.40 fodder`

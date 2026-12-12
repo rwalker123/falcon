@@ -34,12 +34,40 @@ use crate::components::{
 };
 use crate::demographics_config::{DemographicsConfigHandle, KeepingConfig, StoreSpec};
 use crate::intensification::{BranchId, LadderConfig, LadderConfigHandle};
+use crate::ladder_ids::RungId;
 use crate::orders::FactionId;
 use crate::resources::{SimulationConfig, TileRegistry};
 use crate::scalar::{scalar_from_f32, scalar_zero, Scalar};
 use crate::spoilage::{HeldPreservation, PreservationScene};
 use crate::supply_network_config::SupplyNetworkConfigHandle;
 use crate::tile_improvement::TileImprovementRegistry;
+use crate::writing::{FactionBooks, StoreKey};
+
+/// **THE GRANARIES ON EACH PEOPLE'S BOOKS** (#712): every fixed store of the people whose held rung
+/// is at or above `books_from_rung` on its branch, owned or not, in reach or not. A storage pit
+/// sits below the rung and is never on the books. Keyed `(x, y, branch)`, the key
+/// [`FactionBooks`] names a store by.
+pub fn granaries_on_the_books(
+    improvements: &TileImprovementRegistry,
+    keeping: &KeepingConfig,
+    ladder: &LadderConfig,
+    books_from_rung: RungId,
+) -> BTreeMap<FactionId, BTreeSet<StoreKey>> {
+    let mut on_books: BTreeMap<FactionId, BTreeSet<StoreKey>> = BTreeMap::new();
+    for improvement in improvements.iter() {
+        let held = improvement.held_rung();
+        if keeping.store_spec(ladder, held).is_none() || !ladder.at_or_above(held, books_from_rung)
+        {
+            continue;
+        }
+        on_books.entry(improvement.faction).or_default().insert((
+            improvement.tile.x,
+            improvement.tile.y,
+            improvement.branch,
+        ));
+    }
+    on_books
+}
 
 /// **ONE STORE A BAND OWNS AND CAN REACH**, with what its held rung makes of it.
 #[derive(Debug, Clone)]
@@ -51,9 +79,15 @@ pub struct StoreSite {
     pub spec: StoreSpec,
 }
 
-/// **THE STORES `band` OWNS WITHIN REACH OF `at`**, nearest first (ties in tile order, row-major,
-/// then branch). A store belongs to the band whose id is its `owner` AND whose people are the
-/// improvement's `faction`; an improvement holding no fixed-store rung is not a store.
+/// **THE STORES `band` MAY USE WITHIN REACH OF `at`**, own first then a city's, each nearest first
+/// (ties in tile order, row-major, then branch). A store belongs to the band whose id is its `owner`
+/// AND whose people are the improvement's `faction`; an improvement holding no fixed-store rung is
+/// not a store.
+///
+/// **A ward uses every city store** (#865): a store owned by another ward of its city, standing
+/// within `reach_tiles` of that owner ward, comes after the ward's own, ordered by distance from `at`.
+/// A band outside a city uses only what it owns. Every reach reader (the meal's draw, the deposit,
+/// the runway, the `storeInReach` flag) goes through here, so they cannot disagree.
 pub fn owned_stores_in_reach(
     scene: &PreservationScene,
     band: BandId,
@@ -61,27 +95,47 @@ pub fn owned_stores_in_reach(
     at: UVec2,
 ) -> Vec<StoreSite> {
     let (width, wrap) = scene.grid;
-    let mut sites: Vec<StoreSite> = scene
+    let city = scene.cities.and_then(|cities| cities.city_of(band));
+    let mut sites: Vec<(bool, StoreSite)> = scene
         .improvements
         .iter()
-        .filter(|improvement| improvement.owner == Some(band) && improvement.faction == faction)
+        .filter(|improvement| improvement.faction == faction)
         .filter_map(|improvement| {
+            let owner = improvement.owner?;
+            let (shared, from) = if owner == band {
+                (false, at)
+            } else {
+                let city = city?;
+                let owner_at = city.ward_tiles.get(&owner).copied()?;
+                if !city.wards.contains(&owner) {
+                    return None;
+                }
+                (true, owner_at)
+            };
             let spec = scene
                 .keeping
                 .store_spec(scene.ladder, improvement.held_rung())?;
+            let from_owner =
+                crate::grid_utils::hex_distance_wrapped(from, improvement.tile, width, wrap);
+            if from_owner > scene.reach_tiles {
+                return None;
+            }
             let distance =
                 crate::grid_utils::hex_distance_wrapped(at, improvement.tile, width, wrap);
-            (distance <= scene.reach_tiles).then_some(StoreSite {
-                tile: improvement.tile,
-                branch: improvement.branch,
-                distance,
-                spec,
-            })
+            Some((
+                shared,
+                StoreSite {
+                    tile: improvement.tile,
+                    branch: improvement.branch,
+                    distance,
+                    spec,
+                },
+            ))
         })
         .collect();
-    // The registry iterates row-major, so a stable sort by distance leaves ties in tile order.
-    sites.sort_by_key(|site| site.distance);
-    sites
+    // The registry iterates row-major, so a stable sort leaves ties in tile order.
+    sites.sort_by_key(|(shared, site)| (*shared, site.distance));
+    sites.into_iter().map(|(_, site)| site).collect()
 }
 
 /// **THE FOOD A BAND CAN REACH IN ITS OWN STORES** - every lot, and the in-store shelf life of each
@@ -124,6 +178,10 @@ pub fn stores_in_reach_of(
 
 /// **[`ReachableStores`] for one band** - `band`/`at` absent (a party, a hand-built row) reach
 /// nothing. The one helper the runway and the fertility reserve both call.
+///
+/// **A ward READS a head-count share of the city's stores**, not the whole granary: every ward's
+/// chief counts the same granary otherwise and every food order undershoots (#865). The meal still
+/// DRAWS from the whole, in `BandId` order ([`draw_from_stores`]).
 pub fn reachable_stores(
     scene: &PreservationScene,
     band: Option<BandId>,
@@ -141,6 +199,15 @@ pub fn reachable_stores(
         reachable.food.merge(&improvement.contents);
         for (class, life) in &site.spec.lives {
             reachable.held.raise(class, *life);
+        }
+    }
+    if let Some(city) = scene.cities.and_then(|cities| cities.city_of(band)) {
+        let share = city.share_of(band);
+        if share < 1.0 {
+            let total = reachable.food.total();
+            reachable.food = reachable
+                .food
+                .proportional(total * scalar_from_f32(share as f32));
         }
     }
     reachable
@@ -191,6 +258,7 @@ pub fn reachable_food_in_world(world: &bevy::prelude::World, entity: Entity) -> 
         improvements,
         reach_tiles: supply.get().reach_tiles,
         grid: (registry.width, wrap),
+        cities: world.get_resource::<crate::city::CityRegistry>(),
     };
     reachable_food(&scene, Some(band), cohort.faction, Some(at))
 }
@@ -205,6 +273,7 @@ pub struct StoreContext<'w> {
     tile_registry: Option<Res<'w, TileRegistry>>,
     sim_config: Option<Res<'w, SimulationConfig>>,
     ladder: Option<Res<'w, LadderConfigHandle>>,
+    cities: Option<Res<'w, crate::city::CityRegistry>>,
 }
 
 impl StoreContext<'_> {
@@ -233,6 +302,7 @@ impl StoreContext<'_> {
                     .as_deref()
                     .is_some_and(|config| config.map_topology.wrap_horizontal),
             ),
+            cities: self.cities.as_deref(),
         };
         Some(f(&scene))
     }
@@ -245,6 +315,7 @@ fn scene_over<'a>(
     improvements: &'a TileImprovementRegistry,
     reach_tiles: u32,
     grid: (u32, bool),
+    cities: Option<&'a crate::city::CityRegistry>,
 ) -> PreservationScene<'a> {
     PreservationScene {
         keeping,
@@ -252,6 +323,7 @@ fn scene_over<'a>(
         improvements,
         reach_tiles,
         grid,
+        cities,
     }
 }
 
@@ -290,7 +362,9 @@ pub fn draw_from_stores(
     supply: Option<Res<SupplyNetworkConfigHandle>>,
     tile_registry: Option<Res<TileRegistry>>,
     sim_config: Option<Res<SimulationConfig>>,
+    cities: Option<Res<crate::city::CityRegistry>>,
     improvements: Option<ResMut<TileImprovementRegistry>>,
+    mut books: Option<ResMut<FactionBooks>>,
     tiles: Query<&Tile>,
     parties: Query<(&PopulationCohort, &Expedition), Without<ResidentBand>>,
     mut cohorts: Query<(Entity, &mut PopulationCohort, Option<&BandId>), With<ResidentBand>>,
@@ -323,6 +397,7 @@ pub fn draw_from_stores(
                 &improvements,
                 world.reach_tiles,
                 world.grid,
+                cities.as_deref(),
             );
             (
                 owned_stores_in_reach(&scene, *band_id, cohort.faction, tile.position),
@@ -383,6 +458,11 @@ pub fn draw_from_stores(
                 part,
             );
             drawn += taken.total();
+            if taken.total() > scalar_zero() {
+                if let Some(books) = books.as_deref_mut() {
+                    books.touch((site.tile.x, site.tile.y, site.branch));
+                }
+            }
             cohort.stores.add_food_mix(&taken);
         }
         cohort.last_food_from_store = drawn.to_f32();
@@ -450,7 +530,9 @@ pub fn deposit_into_stores(
     supply: Option<Res<SupplyNetworkConfigHandle>>,
     tile_registry: Option<Res<TileRegistry>>,
     sim_config: Option<Res<SimulationConfig>>,
+    cities: Option<Res<crate::city::CityRegistry>>,
     improvements: Option<ResMut<TileImprovementRegistry>>,
+    mut books: Option<ResMut<FactionBooks>>,
     tiles: Query<&Tile>,
     mut cohorts: DepositBands,
 ) {
@@ -527,12 +609,14 @@ pub fn deposit_into_stores(
                 &improvements,
                 world.reach_tiles,
                 world.grid,
+                cities.as_deref(),
             ),
             *band_id,
             cohort.faction,
             tile.position,
         );
         let mut deposited = scalar_zero();
+        let mut miscounted = scalar_zero();
         for site in sites {
             let Some(improvement) = improvements.get_mut(site.tile, site.branch) else {
                 continue;
@@ -545,9 +629,31 @@ pub fn deposit_into_stores(
                 |class, lot| lot.stored == JUST_STORED && site.spec.holds(class),
                 room,
             );
-            deposited += moved.total();
-            improvement.contents.merge(&moved);
+            if moved.total() <= scalar_zero() {
+                continue;
+            }
+            let key: StoreKey = (site.tile.x, site.tile.y, site.branch);
+            // **THE BOOKS MISCOUNT WHAT GOES INTO A GRANARY ON THEM** (#712): the store receives
+            // the rest, a storage pit's deposit never loses, and the loss is the band's own
+            // `foodMiscounted` term (the larder gave up all of `moved`).
+            let moved_total = moved.total();
+            let arrived = match books.as_deref_mut() {
+                Some(books) => {
+                    books.touch(key);
+                    if books.is_on_books(cohort.faction, key) {
+                        let kept = scalar_from_f32(1.0 - books.miscount_fraction(cohort.faction));
+                        moved.proportional(moved_total * kept)
+                    } else {
+                        moved
+                    }
+                }
+                None => moved,
+            };
+            deposited += arrived.total();
+            miscounted += moved_total - arrived.total();
+            improvement.contents.merge(&arrived);
         }
         cohort.last_food_into_store = deposited.to_f32();
+        cohort.last_food_miscounted += miscounted.to_f32();
     }
 }

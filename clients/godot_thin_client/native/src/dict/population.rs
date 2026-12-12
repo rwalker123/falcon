@@ -163,6 +163,31 @@ fn tribe_closeness_to_dict(state: Option<fb::TribeClosenessState<'_>>) -> VarDic
     out
 }
 
+/// One `SettlementProgressState` as a dict of its snake_case fields. Absent reads the empty
+/// reading (`stage_id == ""`, every figure zero).
+fn settlement_progress_dict(state: Option<fb::SettlementProgressState<'_>>) -> VarDictionary {
+    let mut out = VarDictionary::new();
+    let Some(s) = state else {
+        return out;
+    };
+    let _ = out.insert("stage_id", s.stageId().unwrap_or(""));
+    let _ = out.insert("stage_label", s.stageLabel().unwrap_or(""));
+    let _ = out.insert("stage_icon", s.stageIcon().unwrap_or(""));
+    let _ = out.insert("people", i64::from(s.people()));
+    let _ = out.insert("people_need", i64::from(s.peopleNeed()));
+    let _ = out.insert("people_linked", i64::from(s.peopleLinked()));
+    let _ = out.insert("store_need_rung", s.storeNeedRung().unwrap_or(""));
+    let _ = out.insert("store_need_label", s.storeNeedLabel().unwrap_or(""));
+    let _ = out.insert("store_have_label", s.storeHaveLabel().unwrap_or(""));
+    let _ = out.insert("store_met", s.storeMet());
+    let _ = out.insert("store_build_fraction", f64::from(s.storeBuildFraction()));
+    let _ = out.insert("food", f64::from(s.food()));
+    let _ = out.insert("food_need", f64::from(s.foodNeed()));
+    let _ = out.insert("belief", f64::from(s.belief()));
+    let _ = out.insert("belief_need", f64::from(s.beliefNeed()));
+    out
+}
+
 fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     let mut dict = VarDictionary::new();
     let _ = dict.insert("entity", cohort.entity() as i64);
@@ -2340,6 +2365,65 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         let _ = tribe_proposal.insert("for_band", proposal.forBand() as i64);
     }
     let _ = dict.insert("tribe_proposal", &tribe_proposal);
+    // A CITY GROWS OUT OF A TRIBE (#865), every own ward band: `city_id` (0 = not a ward), `city_name`,
+    // `city_ward_bands` / `city_ward_names` (parallel, sim order), `city_mayor_name`, `city_mayor_kind`
+    // (0 none, 1 mayor, 2 city assembly), `city_stage_{id,label,icon}`, the decay clock
+    // `city_failing_turns` / `city_grace_turns`, `city_short_of` (bits: 1 people, 2 granary, 4 food,
+    // 8 belief), the join clock of a band that is not a ward (`city_join_turns`, `city_join_offer`,
+    // `city_join_target`) and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief).
+    let _ = dict.insert("city_id", cohort.cityId() as i64);
+    let _ = dict.insert("city_name", cohort.cityName().unwrap_or(""));
+    let mut city_ward_bands = VarArray::new();
+    if let Some(bands) = cohort.cityWardBands() {
+        for band in bands.iter() {
+            city_ward_bands.push(&(band as i64).to_variant());
+        }
+    }
+    let _ = dict.insert("city_ward_bands", &city_ward_bands);
+    let mut city_ward_names = VarArray::new();
+    if let Some(names) = cohort.cityWardNames() {
+        for name in names.iter() {
+            city_ward_names.push(&GString::from(name).to_variant());
+        }
+    }
+    let _ = dict.insert("city_ward_names", &city_ward_names);
+    let _ = dict.insert("city_mayor_name", cohort.cityMayorName().unwrap_or(""));
+    let _ = dict.insert("city_mayor_kind", i64::from(cohort.cityMayorKind()));
+    let city_stage = cohort.cityStage();
+    let _ = dict.insert(
+        "city_stage_id",
+        city_stage.and_then(|s| s.id()).unwrap_or(""),
+    );
+    let _ = dict.insert(
+        "city_stage_label",
+        city_stage.and_then(|s| s.label()).unwrap_or(""),
+    );
+    let _ = dict.insert(
+        "city_stage_icon",
+        city_stage.and_then(|s| s.icon()).unwrap_or(""),
+    );
+    let _ = dict.insert("city_failing_turns", i64::from(cohort.cityFailingTurns()));
+    let _ = dict.insert("city_grace_turns", i64::from(cohort.cityGraceTurns()));
+    let _ = dict.insert("city_short_of", i64::from(cohort.cityShortOf()));
+    let _ = dict.insert("city_join_turns", i64::from(cohort.cityJoinTurns()));
+    let _ = dict.insert("city_join_offer", cohort.cityJoinOffer());
+    let _ = dict.insert("city_join_target", cohort.cityJoinTarget() as i64);
+    let _ = dict.insert("ward_focus", i64::from(cohort.wardFocus()));
+    // The join clock echoed: the city's name and the turns until the band joins on its own (0 = no clock).
+    let _ = dict.insert(
+        "city_join_target_name",
+        cohort.cityJoinTargetName().unwrap_or(""),
+    );
+    let _ = dict.insert(
+        "city_join_turns_left",
+        i64::from(cohort.cityJoinTurnsLeft()),
+    );
+    // The settlement's progress toward its NEXT stage: `settlement_progress` is a dict (empty
+    // `stage_id` = nothing to show; a `*_need` of 0 = the stage does not ask that criterion).
+    let _ = dict.insert(
+        "settlement_progress",
+        &settlement_progress_dict(cohort.settlementProgress()),
+    );
     // **THE WARRIOR CARD** (`docs/plan_battles.md`): the army's defence share (0..1), the militia call
     // ("none" / "half" / "all"), the pursue switch, the two TOE tables and the armed / short headcounts.
     let _ = dict.insert("army_defence_share", f64::from(cohort.armyDefenceShare()));
@@ -2381,6 +2465,9 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     // food in the stores the band owns within reach.
     let _ = dict.insert("food_into_store", f64::from(cohort.foodIntoStore()));
     let _ = dict.insert("food_from_store", f64::from(cohort.foodFromStore()));
+    // The books' miscount (#712): food lost this turn to the people keeping more granaries and
+    // routes than its management room holds. A ledger term, own bands only.
+    let _ = dict.insert("food_miscounted", f64::from(cohort.foodMiscounted()));
     let _ = dict.insert(
         "food_in_stores_in_reach",
         f64::from(cohort.foodInStoresInReach()),

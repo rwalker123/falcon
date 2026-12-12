@@ -690,6 +690,8 @@ func _dismiss_and_reopen() -> void:
 	h._assert_hud("loadout — dismissed leaves a live reopen control on screen",
 		not _controller().is_expanded() and pill != null and pill.visible)
 	await h._save("starting_loadout_dismissed")
+	h._assert_hud("flag symbol — the reopen pill wears the `flag` art and drops the glyph from its text",
+		Q.has_symbol_art(pill, SymbolSprites.KEY_FLAG) and not pill.text.contains(SymbolSprites.glyph_for(SymbolSprites.KEY_FLAG)))
 	# ⛔ **THE SNAPSHOT MUST NOT PUT THE CARD BACK.** Every frame carries the window's section while it
 	# is open, so a re-render gated on *is the surface up* rather than *is the CARD up* re-expands the
 	# picker the player just dismissed, on the very next snapshot and every one after it — which makes

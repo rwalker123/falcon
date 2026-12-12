@@ -490,6 +490,16 @@ message TribeOrderCommand {
   string key = 11;
 }
 
+// A CITY'S ORDER, addressed by one of its wards (#865). `action` is "focus" (focus: none|food|crafts|
+// learning|belief, the focus the city sets on that ward) or "join" (the offered band joins the city it is
+// offered). Refused `band_not_a_ward` / `no_join_offer` otherwise.
+message CityOrderCommand {
+  uint32 faction_id = 1;
+  uint64 band_id = 2;
+  string action = 3;
+  string focus = 4;
+}
+
 // Travel a band toward a target tile at band_move_tiles_per_turn/turn.
 message MoveBandCommand {
   uint32 faction_id = 1;
@@ -850,6 +860,9 @@ enum ConfigOverrideKind {
   CONFIG_OVERRIDE_KIND_SUPPLY_NETWORK = 13;
   CONFIG_OVERRIDE_KIND_CONNECTIONS = 14;
   CONFIG_OVERRIDE_KIND_INTENSIFICATION_LADDER = 15;
+  // The settlement stage ladder (docs/plan_city_from_tribe.md) - the town and city thresholds a
+  // scenario's `config` section lowers. Append-only.
+  CONFIG_OVERRIDE_KIND_SETTLEMENT_STAGE = 16;
 }
 
 // Stage a config-tuning override that takes effect at the NEXT new_game — `build_headless_app`
@@ -2080,10 +2093,12 @@ message CommandEnvelope {
     ListScenariosCommand list_scenarios = 103;
     ReadScenarioCommand read_scenario = 104;
     WriteScenarioCommand write_scenario = 105;
-    // 105 is held by `write_scenario`, so the battle commands take 106-107 (append-only).
-    WarriorSettingsCommand warrior_settings = 106;
-    BattleOrderCommand battle_order = 107;
-    // 107 is held by `battle_order`, so the order-of-battle verbs take 108 (append-only).
-    UnitOrderCommand unit_order = 108;
+    // 105 is held by `write_scenario`, so a city's orders take 106 (append-only).
+    CityOrderCommand city_order = 106;
+    // 106 is held by `city_order`, so the battle commands take 107-108 (append-only).
+    WarriorSettingsCommand warrior_settings = 107;
+    BattleOrderCommand battle_order = 108;
+    // 108 is held by `battle_order`, so the order-of-battle verbs take 109 (append-only).
+    UnitOrderCommand unit_order = 109;
   }
 }

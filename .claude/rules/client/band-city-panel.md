@@ -1153,6 +1153,15 @@ it — that is the state it is always in.
 
 ### What the bar costs, and who pays it
 
+**The bar is an `HFlowContainer` (`ACTION_BAR_SEPARATION` on both axes), so it WRAPS.** Its minimum
+width is one button, so the card's floor does not track the action count. When the buttons do not fit
+the interior they flow onto a second row, and a wrapped bar costs the zone another row's height; the
+width is fixed by `PANEL_WIDTH` on a vertical dock, so the row count is a function of the button
+count. The shipped actions fit one row at 44px. The subject-row and rail mounts are unchanged.
+`_action_bar_height()` reads the bar's combined minimum height, which for a flow container is the
+height at its laid-out width. The harness asserts it against the drawn bar
+(`harness-band-panel.md` -> `_assert_action_registry`).
+
 One row of `_make_icon_button` glyphs measures **44px** — `ACTION_BAR_MARGIN_V` (4, half the body
 gutter) either side of the ghost button's own 36.
 
@@ -6102,7 +6111,7 @@ priority list. A staffed row's `workers` is the SIM's answer, so the Work tab dr
   building : not built; its percent is `band_improvements[branch].build_fraction`. The pit's state comes from
   its tile-improvement row (`current_rung`, `is_queued`, `build_fraction`). A held row's subline is the
   keeping class in the band panel's food words (`HudStorageVocab.KEEPING_WORDS`: `meat`, `greens`, `grain`)
-  and `shelf_life_turns`; `held_stores` is scoped to the tile the band keeps, so only the camp-tile pit row
+  and `shelf_life_turns`. A rung that preserves several classes (the rack: flesh and fresh_plant) publishes one `held_stores` row per class, and the subline lists them all in wire order on one line, `meat keeps 20 turns, greens 30` (`HudStorageVocab.held_rows_of` / `held_line`); the spoilage line's `would save` clause likewise lists each class's `storage_saves` row (`meat 1.2, greens 0.8`, `saves_text`), never a sum, since each is priced alone. `held_stores` is scoped to the tile the band keeps, so only the camp-tile pit row
   reads it and a pit elsewhere reads plain `built`.
 - **A MATERIALS-BLOCKED RACK SAYS WHAT IT WAITS ON, AND A RACK UNDER CONSTRUCTION COUNTS ITS BUILDERS.**
   When the rack's `band_improvements` entry reads `build_blocked_reason == "materials"` the subline is
@@ -6577,3 +6586,13 @@ tooltip on the `+N tiles` value (`labor-ui.md` -> "THE SCOUT CARD STATES A RANGE
 The card's content is therefore shorter than the Warrior's; the pair still renders level (the row
 stretches them), and the chartless band flank's balance floor is 0.60 (measured 61% in
 `band_panel_band_columns_two`). Asserted in `_assert_scouting_range_card`.
+
+## A city's page and a ward's header (#865)
+
+The panel's subject can be a city: `BandPanelController._city_page_id` is the tribe page's twin (`render_city`, the
+`TribePage` in city mode, `CITY_ZONE_LAYOUT` naming the first tab `City`). A ward's own panel titles itself
+`<name> ward` (`TribeRoster.band_label` in `render_band`'s `set_header`), its breadcrumb reads `‹ Reedwater › Greyfen
+ward` and returns to the city page, and the leader block words the head by `HudFormat.band_leader_phrase`
+(`Alderman` / `Ward council`, the seat's `Mayor` / `City assembly`). A band with a join clock states
+`Can join <city> — joins in N turns unless it moves` in the tribe block of its Band tab. The rationale and the wire
+are in `tribe-panel.md` -> "A city on screen".

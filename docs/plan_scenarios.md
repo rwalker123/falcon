@@ -125,7 +125,9 @@ scenario can already use. No second vocabulary has to be maintained alongside it
   `bench`) belong to their arcs (§2.4). **`tiles`, `herds` and `deposits` are top-level keys beside
   `factions`**, because none of them belongs to a faction: a tile and a wild herd have no owner, and
   a deposit's registry is keyed by tile and material, so listing one under a faction would let two
-  factions set the same deposit. The example shows slice 1 plus one labor row and one tile override.
+  factions set the same deposit. **`config` is a top-level key too** (a required `{}` for none): a
+  `ConfigOverrideKind` name to a sparse patch, applied to the world this file builds and to no other
+  (`.claude/rules/core_sim/scenarios.md` -> "The `config` section"). The example shows slice 1 plus one labor row and one tile override.
 
 ### 2.4 Each arc owns its section
 

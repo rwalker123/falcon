@@ -679,9 +679,15 @@ restores the shipped `⚒` registration and the LEFT dock on the way out.
   so a rail that kept a copy of the expanded chrome's buttons fails rather than reading as "the glyph
   is there".
 - **The WIDTH claims** (LEFT dock) register a second action through the REAL `register_action` and
-  assert the subject row's minimum width and the docked card's are unmoved (302.0 / 326.0, against the
-  380px the dock reserves), with the **vacuity** that the action ROW's own minimum did grow (30 ->
-  71px) — otherwise both hold because nothing was added.
+  assert the subject row's minimum width and the docked card's are unmoved, with the **vacuity** that
+  the button count grew AND the bar's laid-out extent (the rightmost button's right edge, read by
+  `_action_row_extent`) grew — otherwise both hold because nothing was added. The bar is an
+  `HFlowContainer`, whose minimum width is one button, so its minimum is no witness.
+- **The WRAP claim** (`_assert_action_bar_wraps`, five `PASS`, run inside the same block so no frame
+  moves) registers `WRAP_PROBE_COUNT` more probe actions on the LEFT dock and asserts the bar became
+  two or more rows (counted as distinct button tops), the card's minimum width did not move,
+  `_action_bar_height()` equals the bar's drawn height, and the band zone lost exactly the added
+  height. It then retires the probes and asserts one row at the single-row height again.
 - **The HORIZONTAL claims** assert the body sits **flush** under the subject row with actions
   registered (gap 0.0px, against 44.0 on the vertical dock — the paired positive), and that retiring
   every action does not move the TOP dock's strip by a pixel (395 -> 395), with the vacuity that the

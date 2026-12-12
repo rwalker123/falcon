@@ -1639,6 +1639,7 @@ func _take_chip_entries(basket: Array[Dictionary], selection: PackedStringArray,
         entries.append({
             "species": species,
             "face": face,
+            HudWidgets.SPECIES_CHIP_ROLE_KEY: String(entry.get("role", "")),
             "state": _take_chip_state(species, selection, single_pick, committed),
         })
     return entries
@@ -1712,7 +1713,8 @@ func _yield_preview_bbcode(model: Dictionary, overdraw_suffix: String) -> String
     var body := ""
     if bool(model[YIELD_MODEL_OVERDRAW]):
         body = "[color=#%s]%s %s%s[/color]" % [
-            HudStyle.WARN_HEX, HudComposeVocab.OVERHUNT_FLAG, text, overdraw_suffix]
+            HudStyle.WARN_HEX, SymbolSprites.swap_glyph(HudComposeVocab.OVERHUNT_FLAG, HudStyle.WARN),
+            text, overdraw_suffix]
     else:
         body = "[color=#%s]%s%s[/color]" % [
             HudStyle.HEALTHY_HEX, text, SourceForecast.YIELD_TOOLTIP_RENEWABLE]
@@ -2895,7 +2897,7 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
             KitRoster.kit_arms_the_party(kits, selected_kit))
         if bool(gate["blocked"]):
             var gate_label := HudWidgets.forecast_label("[color=#%s]%s[/color]" % [
-                HudStyle.DANGER_HEX, String(gate["text"])])
+                HudStyle.DANGER_HEX, SymbolSprites.swap_glyph(String(gate["text"]), HudStyle.DANGER)])
             gate_label.set_meta(HudWidgets.HUNT_GATE_META, true)
             target.add_child(gate_label)
         # ⛔ **A CLEARED GATE NOW RENDERS NOTHING, and the `else` that stood here is RETIRED.** It mounted
@@ -6386,7 +6388,7 @@ func _build_standing_summary_from_model(model: Dictionary) -> Control:
     # ⚠ = ecological (the take outruns regrowth); the notes = labor (extra workers idle here / the
     # crew could not carry what the source offered). Same three parts, same three colours as a row.
     if bool(model["warn"]):
-        flow.add_child(HudWidgets.build_row_note_label(HudComposeVocab.OVERHUNT_FLAG, HudStyle.WARN, tooltip))
+        flow.add_child(HudWidgets.build_warn_flag(HudStyle.WARN, tooltip))
     var note := String(model["note"])
     if note != "":
         flow.add_child(HudWidgets.build_row_note_label(note,
@@ -6409,7 +6411,11 @@ func _update_standing_summary(flow: HFlowContainer, model: Dictionary) -> void:
     (flow.get_child(idx) as Label).text = String(model["text"])
     idx += 1
     if bool(model["warn"]):
-        HudWidgets.set_label_tooltip(flow.get_child(idx) as Label, tooltip)  # OVERHUNT_FLAG face is constant
+        var flag := flow.get_child(idx)  # the flag's face is constant; only its tooltip is patched
+        if flag is Label:
+            HudWidgets.set_label_tooltip(flag as Label, tooltip)
+        else:
+            (flag as Control).tooltip_text = tooltip
         idx += 1
     var note := String(model["note"])
     if note != "":

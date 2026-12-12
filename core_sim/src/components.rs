@@ -1849,6 +1849,12 @@ pub struct PopulationCohort {
     /// - into_store + from_store`. Reset each turn by `fixed_store::draw_from_stores`; on the wire as
     /// `PopulationCohortState.foodIntoStore`.
     pub last_food_into_store: f32,
+    /// **The food the BOOKS lost this turn** (#712): the share of a pooling shipment this band
+    /// sent that went missing (charged to the sender) plus the share of a deposit into a granary
+    /// on the books that never arrived. Food only, and a term of its own in the larder identity:
+    /// `larder_delta == ... - into_store + from_store - miscounted`. Reset each turn by
+    /// `supply::balance_supply_networks`; on the wire as `PopulationCohortState.foodMiscounted`.
+    pub last_food_miscounted: f32,
     /// **The food this band's larder drew from its own storage pits this turn** (#709) - the pit
     /// lots the meal eats, chosen by least shelf life left across the larder and the owned pits
     /// in reach, drawn before the meal (`fixed_store::draw_from_stores`). Non-zero even when the
@@ -6734,6 +6740,13 @@ pub struct LaborAllocation {
     /// **THE HANDS THE SIM MAY STAFF** (`staffing::staffable_pool`) as the last managing pass read
     /// them - the ceiling on any one order's hands wanted. Derived, outside equality.
     pub order_pool: u32,
+    /// **THE TURNS OF FOOD A FOOD-FOCUS WARD KEEPS ON HAND ABOVE ITS ORDER** (`crate::city`,
+    /// `leadership_config.specialization_food_extra_turns`); `0` for every other band. Stamped each
+    /// turn by `city::advance_ward_focus` at the end of Population, but READ earlier in the turn (the
+    /// labor pass's food order target) and by the first frame after a load, before anything restamps
+    /// it, so it is saved: dropped, a loaded focus ward would read 0 and run 10 turns short.
+    /// Outside equality.
+    pub food_focus_turns: u32,
     /// **WHERE THE GAME PICKED TO DIG**, per mined material - the best-ranked site this turn's
     /// management found, whether or not a row stands on it. Published beside the order; derived
     /// telemetry outside equality.

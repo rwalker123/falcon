@@ -189,7 +189,18 @@ func _preview_dock_row_glyph(dock: EventDockPanel, label: String) -> String:
 	for child in line.get_children():
 		if child is Label:
 			return (child as Label).text
+		# A family glyph is drawn as tinted `SymbolSprites` art in a centring slot; read it back as the
+		# glyph it stands for so the claim still fails when the WRONG glyph is on the row.
+		var art := _dock_glyph_art(child)
+		if art != null:
+			return SymbolSprites.glyph_for(SymbolSprites.key_for_texture(art.texture))
 	return EVENT_DOCK_GLYPH_ABSENT
+
+## The symbols-family `TextureRect` inside a glyph slot, or `null`.
+func _dock_glyph_art(node: Node) -> TextureRect:
+	if node is CenterContainer and node.get_child_count() > 0 and node.get_child(0) is TextureRect:
+		return node.get_child(0) as TextureRect
+	return null
 
 ## …and its INK, off the same node. The decision keeps both rungs amber — the glyph carries the rung
 ## and the colour carries *this is not good news* — so a fix that quietly demoted the trim to a calm
@@ -201,6 +212,9 @@ func _preview_dock_row_glyph_color(dock: EventDockPanel, label: String) -> Color
 	for child in line.get_children():
 		if child is Label:
 			return (child as Label).get_theme_color("font_color")
+		var art := _dock_glyph_art(child)
+		if art != null:
+			return art.modulate
 	return EVENT_DOCK_GLYPH_COLOR_ABSENT
 
 ## The `HBoxContainer` of the drawn row whose label column reads `label`, or `null`. Shared by the two
@@ -1629,6 +1643,9 @@ func run(harness) -> void:
 	event_dock.ingest_events(WorldFx.event_dock_fixture())
 	h._assert_hud("seq de-dup: two identical same-turn raids are TWO events, not one",
 		_preview_event_kind_count(event_dock, "battle_ended") == EVENT_DOCK_DUPLICATE_RAIDS)
+	# The battle rows' `⚔` is the symbols family's `raid` art (an `[img]`-free TextureRect in the glyph slot).
+	h._assert_hud("raid symbol — the `battle_ended` row wears the `raid` art",
+		preload("res://tools/ui_preview/node_query.gd").has_symbol_art(event_dock, SymbolSprites.KEY_RAID))
 	# And the SIGNATURE fallback still de-dupes a row with no usable `seq`, so a mixed frame cannot
 	# duplicate every row every turn. It is a degrade path, not a second mechanism — it carries the
 	# old collapse-two-identical-rows bug for exactly the rows that give it no better key.

@@ -80,8 +80,9 @@ pub const GRID_CELLS: usize = (GRID_W * GRID_H) as usize;
 /// flag of a table needs its own value *sequence* across the rows ([`flag_value`]) — and a sequence
 /// that is constant leaves one of that flag's two encodings off the wire entirely, which is the
 /// hole `true`-everywhere saturation used to have. With `n` rows there are `2ⁿ − 2` non-constant
-/// sequences; the widest table here (`populations`) carries more than six flags, and three rows
-/// offer only six non-constant sequences. Four rows offer fourteen.
+/// sequences; the widest tables here (`herds`, `forage_patches`, `populations`) carry four flags,
+/// and two rows offer only two non-constant sequences. Three rows offer six, four rows fourteen (the
+/// cohort table passed six booleans with the city's join offer, #865).
 pub const ROWS: usize = 4;
 
 /// ⛔ **A ROW'S X AND Y MUST NEVER BE EQUAL.** The offset the structural fixups give a row's `y`
@@ -723,6 +724,45 @@ fn seed_snapshot() -> WorldSnapshot {
         // The tribe on screen (#863): the id, the member ids parallel to the names, a proposal.
         cohort.tribe_id = 3;
         cohort.tribe_member_bands = vec![0u64; ROWS];
+        // A city grows out of a tribe (#865): every appended field non-default, the two parallel
+        // vectors seeded, and the city's stage a real view.
+        cohort.city_id = 2;
+        cohort.city_name = "city".to_string();
+        cohort.city_ward_bands = vec![0u64; ROWS];
+        cohort.city_ward_names = vec![String::new(); ROWS];
+        cohort.city_mayor_name = "mayor".to_string();
+        cohort.city_mayor_kind = CITY_LEADER_MAYOR;
+        cohort.city_stage = crate::state::SettlementStageViewState {
+            id: "city".to_string(),
+            label: "City".to_string(),
+            icon: "c".to_string(),
+        };
+        cohort.city_failing_turns = 3;
+        cohort.city_grace_turns = 20;
+        cohort.city_short_of = CITY_SHORT_GRANARY;
+        cohort.city_join_turns = 6;
+        cohort.city_join_offer = true;
+        cohort.city_join_target = 2;
+        cohort.ward_focus = WARD_FOCUS_LEARNING;
+        cohort.city_join_target_name = "city".to_string();
+        cohort.city_join_turns_left = 4;
+        cohort.settlement_progress = crate::state::SettlementProgressState {
+            stage_id: "city".to_string(),
+            stage_label: "City".to_string(),
+            stage_icon: "c".to_string(),
+            people: 800,
+            people_need: 1000,
+            people_linked: 700,
+            store_need_rung: "food_stores:granary".to_string(),
+            store_need_label: "Granary".to_string(),
+            store_have_label: "Storage pit".to_string(),
+            store_met: false,
+            store_build_fraction: 0.25,
+            food: 900.0,
+            food_need: 1500.0,
+            belief: 12.0,
+            belief_need: 30.0,
+        };
         // The Warrior card (docs/plan_battles.md): scalars away from their defaults and a toe row of
         // each kind, so a dropped key shows.
         cohort.army_defence_share = 0.75;

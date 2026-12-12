@@ -84,7 +84,7 @@ static func build_worker_stepper(label_text: String, count: int, plus_enabled: b
     # Overhunting flag: a WARN-tinted ⚠ sits directly after the label (before the stepper), so an
     # overdrawn herd row pops without recoloring the whole label. Forage never trips this.
     if warn:
-        row.add_child(build_row_note_label(HudComposeVocab.OVERHUNT_FLAG, HudStyle.WARN, row_tooltip))
+        row.add_child(build_warn_flag(HudStyle.WARN, row_tooltip))
     # Overstaffing note ("· only 1 of 5 working"): WARN-tinted, sits after the label/⚠ so the wasted
     # labor reads at a glance without recoloring the whole row. Deliberately NOT the ⚠ flag — that
     # means "overdrawing" (ecological); this means "extra workers idle here" (see
@@ -142,7 +142,7 @@ static func build_two_line_stepper(label_text: String, count: int, plus_enabled:
     if status_glyph != "":
         status_flow.add_child(build_status_part(status_glyph, row_ink))
     if warn:
-        status_flow.add_child(build_status_part(HudComposeVocab.OVERHUNT_FLAG, HudStyle.WARN))
+        status_flow.add_child(build_warn_flag(HudStyle.WARN, row_tooltip, HudWorkVocab.ALLOC_SECTION_FONT_SIZE))
     if note != "":
         status_flow.add_child(build_status_part(note, HudStyle.WARN))
     if muted_note != "":
@@ -178,6 +178,22 @@ static func build_row_name_label(text: String, ink: Color, row_tooltip: String, 
     plain.add_theme_color_override("font_color", ink)
     set_label_tooltip(plain, row_tooltip)
     return plain
+
+## The overdraw flag as a Control: the bundled `warn` art tinted `color` (a lone glyph leading its own
+## cell, so it is a TextureRect rather than a Label), or the glyph Label when the art is missing. The
+## model string `HudComposeVocab.OVERHUNT_FLAG` stays a glyph; this is where it becomes art.
+static func build_warn_flag(color: Color, row_tooltip: String, font_size: int = 0) -> Control:
+    var px := font_size if font_size > 0 else SymbolSprites.INLINE_PX
+    var rect := SymbolSprites.warn_rect(px, color)
+    if rect == null:
+        var label := build_row_note_label(HudComposeVocab.OVERHUNT_FLAG, color, row_tooltip)
+        if font_size > 0:
+            label.add_theme_font_size_override("font_size", font_size)
+        return label
+    if row_tooltip != "":
+        rect.tooltip_text = row_tooltip
+        rect.mouse_filter = Control.MOUSE_FILTER_PASS
+    return rect
 
 ## A single-line note Label (⚠ / overstaff / yield band) for the one-line stepper form.
 static func build_row_note_label(text: String, color: Color, row_tooltip: String) -> Label:
@@ -1694,6 +1710,13 @@ static func build_yields_row(rows: Array, number_tint: Color, note: String, note
     for row in rows:
         flow.add_child(_yield_reading(row, number_tint))
     if note != "":
+        # A note that LEADS with the hazard glyph wears the art in its place (render-time swap).
+        var lead := SymbolSprites.WARN_GLYPH
+        var mark: Control = SymbolSprites.warn_rect(SymbolSprites.INLINE_PX, note_tint) \
+            if note.begins_with(lead) else null
+        if mark != null:
+            flow.add_child(mark)
+            note = note.trim_prefix(lead).strip_edges(true, false)
         flow.add_child(_readout_unit_label(note, note_tint))
     block.add_child(flow)
     return block
@@ -1924,6 +1947,11 @@ const SPECIES_CHIP_ROW_META := "species_chip_row"
 ## being committed — and a chip carries no tooltip, its face already being the whole of what it knows.
 ## The chip entry key carrying why the chip is disabled — `""` (absent) for a live chip.
 const SPECIES_CHIP_DISABLED_REASON_KEY := "disabled_reason"
+## The chip entry's crop ROLE (`staple` | `fodder` | `cash`). The face keeps the role's glyph as its
+## lead (the harness needle and the fallback); the chip swaps it for the role's art at render time.
+const SPECIES_CHIP_ROLE_KEY := "role"
+## Meta on the chip's role-art `TextureRect`, so a harness can tell art from the glyph fallback.
+const SPECIES_CHIP_ROLE_ART_META := &"species_chip_role_art"
 
 static func build_species_chips(entries: Array, on_toggle: Callable) -> HFlowContainer:
     var row := HFlowContainer.new()
@@ -1959,6 +1987,16 @@ static func _species_chip(entry: Dictionary, species: String,
         btn.tooltip_text = disabled_tooltip(PackedStringArray([reason]), "")
     var face := Label.new()
     face.text = String(entry.get("face", ""))
+    var role_art: TextureRect = null
+    var role := String(entry.get(SPECIES_CHIP_ROLE_KEY, ""))
+    var role_glyph := FoodIcons.for_crop_role(role)
+    var role_tex: Texture2D = IconSprites.texture_for(CropRoleSprites.path_for(role)) if role_glyph != "" and CropRoleSprites.path_for(role) != "" else null
+    if role_tex != null and face.text.begins_with(role_glyph + " "):
+        # Art OR glyph, never both: the face keeps its words and the role's art leads it.
+        face.text = face.text.substr(role_glyph.length() + 1)
+        role_art = build_marker_icon(role_tex, role_glyph, HudFloraVocab.TAKE_CHIP_FONT_SIZE,
+            HudFloraVocab.TAKE_CHIP_FONT_SIZE) as TextureRect
+        role_art.set_meta(SPECIES_CHIP_ROLE_ART_META, role)
     face.mouse_filter = Control.MOUSE_FILTER_IGNORE
     face.add_theme_color_override("font_color",
         HudStyle.INK if selected else HudStyle.INK_DIM)
@@ -1969,7 +2007,15 @@ static func _species_chip(entry: Dictionary, species: String,
     pad.add_theme_constant_override("margin_right", HudStyle.PILL_PADDING_H)
     pad.add_theme_constant_override("margin_top", HudStyle.PILL_PADDING_V)
     pad.add_theme_constant_override("margin_bottom", HudStyle.PILL_PADDING_V)
-    pad.add_child(face)
+    if role_art != null:
+        var lead := HBoxContainer.new()
+        lead.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        lead.add_theme_constant_override("separation", HudStyle.PILL_PADDING_V)
+        lead.add_child(role_art)
+        lead.add_child(face)
+        pad.add_child(lead)
+    else:
+        pad.add_child(face)
     var cell := MarginContainer.new()
     cell.add_child(btn)
     cell.add_child(pad)

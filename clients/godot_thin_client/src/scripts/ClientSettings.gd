@@ -132,6 +132,8 @@ var _app_focused := true
 signal changed
 
 func _ready() -> void:
+	# Bundled symbol fonts as fallbacks of the default font, before any Control or map draw resolves a glyph.
+	SymbolFonts.install()
 	_load()
 	# The BOOT install, the twin of `GameLaunch.apply_theme_now`'s: an autoload's `_ready` precedes the
 	# main scene, so the palette is in place before any Control is built. It runs even when the saved theme IS the

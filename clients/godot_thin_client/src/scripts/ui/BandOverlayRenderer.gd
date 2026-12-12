@@ -181,6 +181,12 @@ const HELD_MARK_BG := Color(0.04, 0.05, 0.07, 0.94)
 const HELD_MARK_BORDER_WIDTH := 1.0
 const HELD_MARK_GLYPH_KEY := "held_glyph"
 const HELD_MARK_LABEL_KEY := "held_label"
+## The held rung's VERB (`cultivate`, `fell`, ...), carried beside the glyph so the disc can ask
+## `HudSprites.for_policy` for art; "" where the disc wears a tier mark (the Pen's `★`), which is `SymbolSprites` art.
+const HELD_MARK_VERB_KEY := "held_verb"
+## The art's side as a share of the disc's DIAMETER — the glyph it replaces sat inside the disc at
+## `HELD_MARK_FONT_FACTOR` of the hex radius, and this fills the same room.
+const HELD_MARK_ART_FACTOR := 0.8
 # THE SELECTED BAND'S LINK TO A SOURCE IT WORKS — a thin line from its token to the source's own
 # marker (the source can sit well outside the work-range ring: a far source is worked by a work
 # party, and a working is joined to whichever band opened it). ONE alpha and ONE width for every kind, applied to
@@ -287,15 +293,13 @@ const ANCESTORS_RELAY_UNDER_WIDTH := 5.5
 const ANCESTORS_RELAY_UNDER_ALPHA := 0.5
 # THE ANCHOR MARKER is the `BeliefSprites` urn at true marker size, on a dark backing disc ringed in
 # violet — the expedition marker's composite (`BandMarkerRenderer._draw_expedition_body`), so it reads
-# over any terrain. The disc is a band token's radius and the sprite spans `ANCESTORS_SPRITE_FACTOR`
-# of the disc's DIAMETER, which lands the urn in the 24–41 px band the other map markers draw at.
-# `ANCESTORS_GLYPH` in violet is the fallback when the sprite does not load.
+# over any terrain. It sits in the hex's corner slot 0 like every secondary marker, so the disc's DIAMETER
+# is the secondary icon size (`MapView.secondary_icon_size`) and the sprite spans `ANCESTORS_SPRITE_FACTOR`
+# of it. `ANCESTORS_GLYPH` in violet is the fallback when the sprite does not load.
 const ANCESTORS_GLYPH := "⚱"
-const ANCESTORS_DISC_FACTOR := 0.34           # disc radius, of hex radius (= BAND_TOKEN_RADIUS_FACTOR)
 const ANCESTORS_DISC_ALPHA := 0.55
 const ANCESTORS_RING_WIDTH := 2.0
 const ANCESTORS_SPRITE_FACTOR := 0.95         # sprite size, of the disc's diameter
-const ANCESTORS_SPRITE_MIN_SIZE := 12.0       # px
 const ANCESTORS_GLYPH_FONT_FACTOR := 1.4      # of disc diameter — the ⚱ sits small in its em box
 const ANCESTORS_GLYPH_FONT_MIN := 14
 
@@ -728,9 +732,12 @@ func _queue_source_badge(hex_center: Vector2, key: String, kind: String, source:
 		"selected": selected,
 		"ready_glyph": String(ready.get("glyph", "")),
 		"building_glyph": String(building.get("glyph", "")),
+		"ready_verb": String(ready.get("policy", "")),
+		"building_verb": String(building.get("policy", "")),
 		"building_progress": progress,
 		HELD_MARK_GLYPH_KEY: String((held if not held.is_empty() else held_step_mark(source)).get("glyph", "")),
 		HELD_MARK_LABEL_KEY: String((held if not held.is_empty() else held_step_mark(source)).get("label", "")),
+		HELD_MARK_VERB_KEY: String((held if not held.is_empty() else held_step_mark(source)).get("verb", "")),
 		"stalled": stalled,
 		# **THE TILE CARD'S OWN STRING, COMPOSED HERE AND NOWHERE ELSE** — `≈11 turns (60%)`, or
 		# whichever sentinel the wire spells (blocked / holding / rotting / queued / no estimate).
@@ -756,6 +763,13 @@ func _badge_entry_for(key: String) -> Dictionary:
 ## The two keys `badge_rung` answers with — the plate's rung RUN and the ink it is drawn in.
 const BADGE_RUNG_TEXT := "text"
 const BADGE_RUNG_COLOR := "color"
+## The rung run's parts, for a plate that draws the verb's ART in place of its glyph: the verb, the text
+## before the mark (the `⌃` offer chevron) and the text after it (the `⚠` of an unstaffed build).
+const BADGE_RUNG_VERB := "verb"
+const BADGE_RUNG_PREFIX := "prefix"
+const BADGE_RUNG_SUFFIX := "suffix"
+## The art's side as a share of the plate's font size — the glyph it replaces was one em wide.
+const BADGE_ART_FACTOR := 1.0
 
 ## **THE RUNG HALF OF A SOURCE BADGE'S FACE — ONE PRODUCER, BECAUSE TWO SURFACES READ IT.**
 ## `""` where the source is merely worked; otherwise at most ONE of the two rung states, a verb being
@@ -784,14 +798,18 @@ func badge_rung(entry: Dictionary) -> Dictionary:
 	if building_glyph != "":
 		if bool(entry.get("stalled", false)):
 			return {BADGE_RUNG_TEXT: BADGE_UNSTAFFED_FORMAT % building_glyph,
-				BADGE_RUNG_COLOR: HudStyle.WARN}
+				BADGE_RUNG_COLOR: HudStyle.WARN, BADGE_RUNG_VERB: String(entry.get("building_verb", "")),
+				BADGE_RUNG_PREFIX: "", BADGE_RUNG_SUFFIX: BADGE_UNSTAFFED_FORMAT % ""}
 		return {BADGE_RUNG_TEXT: BADGE_BUILDING_FORMAT % building_glyph,
-			BADGE_RUNG_COLOR: HudStyle.SIGNAL_DEEP}
+			BADGE_RUNG_COLOR: HudStyle.SIGNAL_DEEP, BADGE_RUNG_VERB: String(entry.get("building_verb", "")),
+			BADGE_RUNG_PREFIX: "", BADGE_RUNG_SUFFIX: BADGE_BUILDING_FORMAT % ""}
 	var ready_glyph := String(entry.get("ready_glyph", ""))
 	if ready_glyph != "":
 		return {BADGE_RUNG_TEXT: "%s%s " % [BADGE_READY_CHEVRON, ready_glyph],
-			BADGE_RUNG_COLOR: HudStyle.SIGNAL}
-	return {BADGE_RUNG_TEXT: "", BADGE_RUNG_COLOR: HudStyle.SIGNAL}
+			BADGE_RUNG_COLOR: HudStyle.SIGNAL, BADGE_RUNG_VERB: String(entry.get("ready_verb", "")),
+			BADGE_RUNG_PREFIX: BADGE_READY_CHEVRON, BADGE_RUNG_SUFFIX: " "}
+	return {BADGE_RUNG_TEXT: "", BADGE_RUNG_COLOR: HudStyle.SIGNAL, BADGE_RUNG_VERB: "",
+		BADGE_RUNG_PREFIX: "", BADGE_RUNG_SUFFIX: ""}
 
 ## Render (and drain) the deferred badge batch — the crew count, and the ⌃ chevron when the source can
 ## climb. Drawn in `flush_yield_labels` alongside the build arcs, i.e. LAST in `_draw`.
@@ -811,12 +829,33 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	if font == null:
 		return
 	var font_size := int(clampf(radius * BADGE_FONT_SIZE_FACTOR, BADGE_FONT_SIZE_MIN, BADGE_FONT_SIZE_MAX))
-	var crew_text := "%s%d" % [BADGE_CREW_GLYPH, crew]
+	# The `⚒` is the symbols family's `craft` art, tinted the count's own ink, in the glyph's place:
+	# drawn before the number, the glyph dropped from the text (and kept as the fallback if it fails).
+	var crew_art: Texture2D = SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT)
+	var crew_text := "%d" % crew if crew_art != null else "%s%d" % [BADGE_CREW_GLYPH, crew]
 	var rung: Dictionary = badge_rung(entry)
 	var rung_text := String(rung[BADGE_RUNG_TEXT])
 	var rung_color: Color = rung[BADGE_RUNG_COLOR]
 	var text := rung_text + crew_text
+	# A verb with bundled art draws the art in the glyph's place: art OR glyph, never both.
+	var rung_art: Texture2D = HudSprites.for_policy(String(rung[BADGE_RUNG_VERB])) if rung_text != "" else null
+	var art_side := float(font_size) * BADGE_ART_FACTOR
+	var prefix_text := String(rung[BADGE_RUNG_PREFIX])
+	var suffix_text := String(rung[BADGE_RUNG_SUFFIX])
+	# The unstaffed face's `⚠` is the bundled `warn` art, tinted the plate's rung colour, in the
+	# glyph's place: drawn after the rung art, the glyph dropped from the suffix text.
+	var warn_art: Texture2D = SymbolSprites.for_symbol(SymbolSprites.KEY_WARN) \
+		if rung_art != null and suffix_text.contains(SymbolSprites.WARN_GLYPH) else null
+	if warn_art != null:
+		suffix_text = suffix_text.replace(SymbolSprites.WARN_GLYPH, "")
 	var run: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	if crew_art != null:
+		run.x += art_side
+	if rung_art != null:
+		var art_run: Vector2 = font.get_string_size(prefix_text + suffix_text + crew_text,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+		run = Vector2(art_run.x + art_side + (art_side if warn_art != null else 0.0)
+			+ (art_side if crew_art != null else 0.0), art_run.y)
 	var pad := font_size * BADGE_PAD_FACTOR
 	var center: Vector2 = entry["center"] + Vector2(0.0, radius * BADGE_OFFSET_FACTOR)
 	var box := Rect2(center - Vector2(run.x * 0.5 + pad, run.y * 0.5 + pad * 0.5),
@@ -827,10 +866,28 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	# the quiet line colour when the source is merely worked.
 	_view.draw_rect(box, rung_color if rung_text != "" else HudStyle.LINE, false, BADGE_BORDER_WIDTH)
 	var baseline := center + Vector2(-run.x * 0.5, run.y * 0.5 - font.get_descent(font_size))
-	if rung_text != "":
+	if rung_art != null:
+		if prefix_text != "":
+			_view.draw_string(font, baseline, prefix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, rung_color)
+			baseline.x += font.get_string_size(prefix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		_view._draw_marker_sprite(baseline + Vector2(art_side * 0.5,
+			-font_size * 0.5 + font.get_descent(font_size)), rung_art, int(art_side))
+		baseline.x += art_side
+		if warn_art != null:
+			_view._draw_marker_sprite(baseline + Vector2(art_side * 0.5,
+				-font_size * 0.5 + font.get_descent(font_size)), warn_art, int(art_side), rung_color)
+			baseline.x += art_side
+		if suffix_text != "":
+			_view.draw_string(font, baseline, suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, rung_color)
+			baseline.x += font.get_string_size(suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	elif rung_text != "":
 		var rung_run: Vector2 = font.get_string_size(rung_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 		_view.draw_string(font, baseline, rung_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, rung_color)
 		baseline.x += rung_run.x
+	if crew_art != null:
+		_view._draw_marker_sprite(baseline + Vector2(art_side * 0.5,
+			-font_size * 0.5 + font.get_descent(font_size)), crew_art, int(art_side), HudStyle.INK_DIM)
+		baseline.x += art_side
 	_view.draw_string(font, baseline, crew_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, HudStyle.INK_DIM)
 
 ## One source's worked mark: the ring on its marker's slot, plus the tile-level outline underneath.
@@ -1540,6 +1597,20 @@ func _draw_band_ancestors(band: Dictionary, band_col: int, eff_col: int, radius:
 ## popover's `show ▸` asked for is outlined: the HOLDER band's published `belief_reach_x/y`, never a reach
 ## computed here. The shown region lasts until the band selection changes or another `show ▸` replaces it.
 func draw_belief_places(radius: float, origin: Vector2) -> void:
+	for tile in compute_belief_places():
+		# **THE URN SITS IN SLOT 0 AT EVERY ZOOM.** `SecondaryMarkerRenderer.compute_slots` gives sacred
+		# ground the first slot of its hex, but it returns early at far zoom and then assigns nothing; the
+		# urn has always drawn at every zoom, so it is drawn at the slot-0 offset directly rather than
+		# asking the slot lookup — the one exception to "a marker draws where `slot_of` says".
+		var hex_center: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin)
+		_draw_ancestors_marker(_view.secondary_slot_center(hex_center, 0, radius), radius)
+	_draw_shown_belief_region(radius, origin)
+
+## THE SET OF SACRED-GROUND TILES, `{Vector2i: true}` — the distinct anchor tiles of the player's bands
+## that hold one. ONE function, read by the slot pass (`SecondaryMarkerRenderer.set_belief_places`) and
+## the draw above, so the slot a hex reserves and the urn drawn in it cannot disagree. Selection-free and
+## fog-free: the player's own sacred ground is always known.
+func compute_belief_places() -> Dictionary:
 	var marked := {}
 	for unit_variant in _view.units:
 		if not (unit_variant is Dictionary) or not HudConst.is_player_unit(unit_variant):
@@ -1551,8 +1622,7 @@ func draw_belief_places(radius: float, origin: Vector2) -> void:
 		if marked.has(tile) or tile.y < 0 or tile.y >= _view.grid_height:
 			continue
 		marked[tile] = true
-		_draw_ancestors_marker(_view._hex_center_wrapped(tile.x, tile.y, radius, origin), radius)
-	_draw_shown_belief_region(radius, origin)
+	return marked
 
 ## Ask for a sacred ground's reach to be shaded (the Beliefs popover's `show ▸`). Tied to the band selected NOW:
 ## once the selection moves, `_draw_shown_belief_region` lets it go.
@@ -1633,17 +1703,17 @@ func _draw_reach_outline(edges: Array[PackedVector2Array], color: Color, width: 
 ## The belief place's MARKER: dark disc, violet ring, then the `BeliefSprites` urn — or the violet ⚱
 ## glyph when the sprite does not load.
 func _draw_ancestors_marker(center: Vector2, radius: float) -> void:
-	var disc_radius := radius * ANCESTORS_DISC_FACTOR
+	var disc_diameter := float(_view.secondary_icon_size(radius))
+	var disc_radius := disc_diameter * 0.5
 	_view.draw_circle(center, disc_radius, Color(HudStyle.GROUND, ANCESTORS_DISC_ALPHA))
 	_view.draw_arc(center, disc_radius, 0.0, TAU, WORKED_RING_SEGMENTS, HudStyle.BELIEF,
 		ANCESTORS_RING_WIDTH, true)
 	var urn := BeliefSprites.urn()
 	if urn != null:
-		_view._draw_marker_sprite(center, urn,
-			int(maxf(ANCESTORS_SPRITE_MIN_SIZE, disc_radius * 2.0 * ANCESTORS_SPRITE_FACTOR)))
+		_view._draw_marker_sprite(center, urn, int(disc_diameter * ANCESTORS_SPRITE_FACTOR))
 		return
 	_view._draw_marker_glyph(center, ANCESTORS_GLYPH,
-		maxi(ANCESTORS_GLYPH_FONT_MIN, int(round(disc_radius * 2.0 * ANCESTORS_GLYPH_FONT_FACTOR))),
+		maxi(ANCESTORS_GLYPH_FONT_MIN, int(round(disc_diameter * ANCESTORS_GLYPH_FONT_FACTOR))),
 		HudStyle.BELIEF)
 
 ## Membership in the ancestors' reach region for a tile given in the band's EFFECTIVE column frame:
@@ -1857,13 +1927,17 @@ static func held_step_mark(source: Dictionary) -> Dictionary:
 	var quote := RungQuotes.held(source, "")
 	if quote.is_empty():
 		return {}
-	var glyph := FoodIcons.for_policy(RungQuotes.verb_of(quote))
+	var verb := RungQuotes.verb_of(quote)
+	var glyph := FoodIcons.for_policy(verb)
 	var label := RungQuotes.name_of(quote)
 	var tier := RungQuotes.current_size_tier(source, "")
 	if not tier.is_empty():
-		glyph = String(HudSelectionVocab.HELD_TIER_MARKS.get(String(tier.get("id", "")), glyph))
+		var tier_glyph := String(HudSelectionVocab.HELD_TIER_MARKS.get(String(tier.get("id", "")), glyph))
+		if tier_glyph != glyph:
+			verb = ""
+		glyph = tier_glyph
 		label = String(tier.get("label", label))
-	return {"glyph": glyph, "label": label}
+	return {"glyph": glyph, "label": label, "verb": verb}
 
 ## The same answer for a DEPOSIT working, which names the rung it holds by key (`rung`) and carries no quotes:
 ## the catalog says what that rung's verb and label are. A branch's FIRST rung is its free floor and gets no
@@ -1887,7 +1961,8 @@ static func held_working_mark(deposit: Dictionary, catalog: Array) -> Dictionary
 	var label := String(held_row.get("label", "")).strip_edges()
 	if label == "":
 		label = String(held_row.get("label_fallback", ""))
-	return {"glyph": FoodIcons.for_policy(String(held_row.get("verb", ""))), "label": label}
+	var verb := String(held_row.get("verb", ""))
+	return {"glyph": FoodIcons.for_policy(verb), "label": label, "verb": verb}
 
 ## One source's held-step disc, in the badge flush after the plate. Drawn only where the marker drew.
 func _draw_held_mark(entry: Dictionary) -> void:
@@ -1896,8 +1971,11 @@ func _draw_held_mark(entry: Dictionary) -> void:
 	var glyph := String(entry.get(HELD_MARK_GLYPH_KEY, ""))
 	if glyph == "":
 		return
+	var art := HudSprites.for_policy(String(entry.get(HELD_MARK_VERB_KEY, "")))
+	# A tier mark (the Pen's `★`) is the symbols family's art in the glyph's own ink, drawn in the same room.
+	var symbol_art: Texture2D = SymbolSprites.for_symbol(SymbolSprites.key_for_glyph(glyph)) if art == null else null
 	var font: Font = ThemeDB.fallback_font
-	if font == null:
+	if font == null and art == null and symbol_art == null:
 		return
 	var radius := float(entry.get("radius", 0.0))
 	var ring_color: Color = entry.get("ring_color", HudStyle.SIGNAL)
@@ -1905,6 +1983,14 @@ func _draw_held_mark(entry: Dictionary) -> void:
 	var anchor: Vector2 = entry["center"] + Vector2.from_angle(HELD_MARK_ANGLE) * radius * WORKED_RING_FACTOR
 	_view.draw_circle(anchor, disc_radius, HELD_MARK_BG)
 	_view.draw_arc(anchor, disc_radius, 0.0, TAU, WORKED_RING_SEGMENTS, ring_color, HELD_MARK_BORDER_WIDTH)
+	if art != null:
+		# Art OR glyph, never both; the disc's ring already carries the source's colour.
+		_view._draw_marker_sprite(anchor, art, maxi(1, int(disc_radius * 2.0 * HELD_MARK_ART_FACTOR)))
+		return
+	if symbol_art != null:
+		_view._draw_marker_sprite(anchor, symbol_art,
+			maxi(1, int(disc_radius * 2.0 * HELD_MARK_ART_FACTOR)), HudStyle.INK)
+		return
 	var font_size := maxi(HELD_MARK_FONT_MIN, int(radius * HELD_MARK_FONT_FACTOR))
 	var run: Vector2 = font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	_view.draw_string(font, anchor + Vector2(-run.x * 0.5, run.y * 0.5 - font.get_descent(font_size)),

@@ -353,7 +353,7 @@ func _render() -> void:
 
 func _render_locked() -> void:
 	if _summary_text != null:
-		_summary_text.text = "[b]Great Discoveries[/b]\n[i]🔒 Locked — the Great Discovery ledger comes online once your civilization reaches the Megaprojects tier.[/i]"
+		_summary_text.text = "[b]Great Discoveries[/b]\n[i]🔒\uFE0E Locked — the Great Discovery ledger comes online once your civilization reaches the Megaprojects tier.[/i]"
 	if _definitions_list != null:
 		_definitions_list.clear()
 	if _ledger_list != null:

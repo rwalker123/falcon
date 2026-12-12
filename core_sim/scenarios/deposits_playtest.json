@@ -46,6 +46,7 @@
     { "id": "sheep", "species": "wild_sheep", "at": [11, 11], "stock": 1.0, "origin": "worldgen" }
   ],
   "rivals": [],
+  "config": {},
   "deposits": [
     { "at": [13, 10], "material": "wood", "stock": 60.0 }
   ]

@@ -27,12 +27,7 @@
       },
       {
         "id": "written",
-        "when": {
-          "all": [
-            { "signal": "sedentarization.score", "gte": 70 },
-            { "signal": "discovery.progress.cultivation", "gte": 1.0 }
-          ]
-        }
+        "when": { "signal": "discovery.progress.writing", "gte": 1.0 }
       }
     ]
   },

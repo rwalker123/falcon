@@ -347,6 +347,7 @@
     }
   ],
   "deposits": [],
+  "config": {},
   "rivals": [
     {
       "faction": 1,

@@ -27,7 +27,7 @@
 //!
 //! ```text
 //! larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled − foodLeftBehind
-//!                 + transferReceived − transferSent − foodIntoStore + foodFromStore
+//!                 + transferReceived − transferSent − foodIntoStore + foodFromStore - foodMiscounted
 //! ```
 //!
 //! (`foodIntoStore` / `foodFromStore`, #709, are the food a band's larder gave its own storage pit
@@ -97,6 +97,7 @@ struct Ledger {
     into_store: f32,
     /// The food the meal drew from the pit (#709) — the identity's `from_store` term.
     from_store: f32,
+    miscounted: f32,
 }
 
 impl Ledger {
@@ -107,6 +108,7 @@ impl Ledger {
             - self.sent
             - self.into_store
             + self.from_store
+            - self.miscounted
     }
 
     /// The right-hand side **as it read before the transfer terms existed** — what a client
@@ -138,6 +140,7 @@ fn ledger_of(app: &bevy::prelude::App, band: BandId) -> Ledger {
         sent: cohort.transfer_sent,
         into_store: cohort.food_into_store,
         from_store: cohort.food_from_store,
+        miscounted: cohort.food_miscounted,
     }
 }
 

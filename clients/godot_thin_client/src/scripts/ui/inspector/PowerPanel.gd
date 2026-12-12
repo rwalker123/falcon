@@ -152,7 +152,7 @@ func _render() -> void:
 
 func _render_locked() -> void:
 	if _summary_text != null:
-		_summary_text.text = "[b]Power Grid[/b]\n[i]🔒 Locked — the power grid comes online once your civilization completes a Power-field Great Discovery.[/i]"
+		_summary_text.text = "[b]Power Grid[/b]\n[i]🔒\uFE0E Locked — the power grid comes online once your civilization completes a Power-field Great Discovery.[/i]"
 	if _node_list != null:
 		_node_list.clear()
 	if _node_detail_text != null:

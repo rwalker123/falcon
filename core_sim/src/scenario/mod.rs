@@ -33,6 +33,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
+use sim_runtime::ConfigOverrideKind;
 
 pub use bands::{
     Ages, BandEntry, FactionSection, FactionSetup, LarderEntry, Outfit, ScenarioSetup,
@@ -75,6 +76,10 @@ use crate::starting_loadout::{
 use crate::telling::{BeatCatalogHandle, BeatLedger};
 use crate::world_roster::{apply_start_profile, seed_faction_roster};
 use crate::{faction_start_land_fraction, granted_archetype_counts};
+
+/// The path a refusal carries for the config layer as a whole (the per-kind refusals are
+/// `config.<kind>`).
+pub const CONFIG_REFUSAL_PATH: &str = "config";
 
 /// The path a refusal carries when the file itself could not be read.
 pub const FILE_REFUSAL_PATH: &str = "<file>";
@@ -290,6 +295,13 @@ pub struct ScenarioFile {
     /// The seats a dev launcher plays with an AI (`run_stack.sh --scenario`); the sim only checks
     /// them and applies nothing. A required key: `[]` for none.
     pub rivals: Vec<RivalEntry>,
+    /// Config tuners this scenario's world is built on: a `ConfigOverrideKind` name (`settlement_stage`,
+    /// `leadership`, ...) to a **sparse patch** object, the shape `set_config_override` takes. A
+    /// required key: `{}` for none. Applied only to the world this file builds, never to the next
+    /// `new_game` (see [`ScenarioPlan::with_config_layer`]).
+    #[serde(deserialize_with = "unique_config_kinds")]
+    #[schemars(with = "BTreeMap<String, serde_json::Map<String, serde_json::Value>>")]
+    pub config: BTreeMap<String, serde_json::Value>,
     /// Optional, default `true` (the game's own new-game opening). `false` = the scenario opens
     /// mid-game: no band holds an open outfitting window, and the Telling's game-opening beats (the
     /// ones its catalog marks `opening`) never fire. A file that also states a band `outfit` is
@@ -297,6 +309,45 @@ pub struct ScenarioFile {
     #[serde(default = "default_opening", skip_serializing_if = "is_true")]
     pub opening: bool,
 }
+
+/// **`config` as a map that refuses a repeated kind**, for the reason `bands::unique_keys` exists:
+/// serde_json's own map keeps the last of two equal keys without a word.
+fn unique_config_kinds<'de, D>(
+    deserializer: D,
+) -> Result<BTreeMap<String, serde_json::Value>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct UniqueKinds;
+    impl<'de> serde::de::Visitor<'de> for UniqueKinds {
+        type Value = BTreeMap<String, serde_json::Value>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("an object of config kind to patch")
+        }
+
+        fn visit_map<A>(self, mut access: A) -> Result<Self::Value, A::Error>
+        where
+            A: serde::de::MapAccess<'de>,
+        {
+            let mut map = BTreeMap::new();
+            while let Some((key, value)) = access.next_entry::<String, serde_json::Value>()? {
+                if map.contains_key(&key) {
+                    return Err(serde::de::Error::custom(format!("'{key}' is listed twice")));
+                }
+                map.insert(key, value);
+            }
+            Ok(map)
+        }
+    }
+    deserializer.deserialize_map(UniqueKinds)
+}
+
+/// **The `config` patches the live world was built from**, kept so `export_scenario` writes them back.
+/// Not part of `SimState`, a save or a snapshot (like [`ScenarioSetup`]): a save never carries
+/// config, only its fingerprint, so a world loaded from a save has none and exports `config: {}`.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct ScenarioConfigPatches(pub BTreeMap<String, serde_json::Value>);
 
 /// The default of [`ScenarioFile::opening`]: a scenario opens like a new game.
 fn default_opening() -> bool {
@@ -364,9 +415,42 @@ pub struct ScenarioPlan {
     /// The archetype counts the `world` section asks for, in catalog order, before the grid clamps
     /// them: a listed id takes its count, an unlisted one its unattended count.
     pub requested_counts: Vec<u32>,
+    /// Each `config` entry merged into its kind's effective JSON and validated by pass 1, ready to
+    /// be written as the scenario layer.
+    pub config_layers: Vec<(ConfigOverrideKind, String)>,
 }
 
 impl ScenarioPlan {
+    /// **Run `build` with this scenario's `config` live on this thread, and on no other.**
+    ///
+    /// The layer is thread-local and ends when `build` returns (the guard drops, the scratch files go),
+    /// so a parallel test, a later `new_game` and a `load_game` all boot on the Workbench-staged or
+    /// shipped config as before. Wrap the WHOLE candidate build: every `load_*_from_env`
+    /// (`build_headless_app`, `load_simulation_config_for_new_world`) must run inside `build`.
+    pub fn with_config_layer<R>(
+        &self,
+        build: impl FnOnce() -> R,
+    ) -> Result<R, Vec<ScenarioRefusal>> {
+        let specs: Vec<(&'static str, &'static str, &str)> = self
+            .config_layers
+            .iter()
+            .map(|(kind, text)| {
+                (
+                    crate::config_override::spec_for(*kind).env_var,
+                    kind.as_str(),
+                    text.as_str(),
+                )
+            })
+            .collect();
+        let _guard = crate::config_load::enter_scenario_layer(&specs).map_err(|err| {
+            vec![ScenarioRefusal::new(
+                CONFIG_REFUSAL_PATH,
+                format!("could not write the scenario's config layer: {err}"),
+            )]
+        })?;
+        Ok(build())
+    }
+
     /// The setup worldgen reads while it spawns.
     pub fn setup(&self) -> ScenarioSetup {
         ScenarioSetup::from_sections(&self.file.factions, &self.file.tiles)
@@ -457,6 +541,7 @@ pub fn parse_scenario(
             }
         }
     }
+    let config_layers = check_config(&file.config, &mut refusals);
     bands::check(&file.factions, ctx, &mut refusals);
     bench::check(&file.factions, ctx, &mut refusals);
     tribes::check(&file.factions, ctx, &mut refusals);
@@ -478,9 +563,39 @@ pub fn parse_scenario(
             file,
             profile,
             requested_counts,
+            config_layers,
         }),
         _ => Err(refusals),
     }
+}
+
+/// **Pass 1 of the `config` section**: every entry names a [`ConfigOverrideKind`], is a JSON object,
+/// and merges into that kind's current effective JSON into something the kind's own `from_json_str`
+/// accepts (the body `set_config_override` runs). Each fault is a refusal at `config.<kind>`.
+fn check_config(
+    config: &BTreeMap<String, serde_json::Value>,
+    refusals: &mut Vec<ScenarioRefusal>,
+) -> Vec<(ConfigOverrideKind, String)> {
+    let mut layers = Vec::new();
+    for (name, patch) in config {
+        let path = format!("{CONFIG_REFUSAL_PATH}.{name}");
+        let Some(kind) = ConfigOverrideKind::from_wire_str(name) else {
+            let known: Vec<&str> = ConfigOverrideKind::ALL.iter().map(|k| k.as_str()).collect();
+            refusals.push(ScenarioRefusal::new(
+                path,
+                format!(
+                    "'{name}' is not a config kind (one of: {})",
+                    known.join(", ")
+                ),
+            ));
+            continue;
+        };
+        match crate::config_override::merge_and_validate(kind, patch) {
+            Ok(text) => layers.push((kind, text)),
+            Err(err) => refusals.push(ScenarioRefusal::new(path, err.to_string())),
+        }
+    }
+    layers
 }
 
 /// **Build the candidate world for a scenario that passed pass 1, and finish it: the ONE body the
@@ -497,6 +612,17 @@ pub fn build_scenario_world(
     app: &mut App,
     plan: &ScenarioPlan,
 ) -> Result<ScenarioApplied, Vec<ScenarioRefusal>> {
+    // A `config` section only takes effect on a world whose configs loaded inside
+    // `ScenarioPlan::with_config_layer`; an app built outside it would silently ignore the file's
+    // tuning, so that is refused rather than built.
+    if !plan.config_layers.is_empty() && !crate::config_load::scenario_layer_active() {
+        return Err(vec![ScenarioRefusal::new(
+            CONFIG_REFUSAL_PATH,
+            "this scenario sets config, so its app must be built inside \
+             ScenarioPlan::with_config_layer",
+        )]);
+    }
+    app.insert_resource(ScenarioConfigPatches(plan.file.config.clone()));
     let world = &plan.file.world;
     let grid_size = UVec2::new(world.width, world.height);
     let land_fraction = {
@@ -705,6 +831,10 @@ pub fn export_scenario(world: &mut World, name: &str) -> ScenarioExport {
         herds: herd_entries,
         deposits,
         rivals: Vec::new(),
+        config: world
+            .get_resource::<ScenarioConfigPatches>()
+            .map(|patches| patches.0.clone())
+            .unwrap_or_default(),
         opening: true,
     };
     ScenarioExport { file, notes }
@@ -1019,6 +1149,13 @@ pub fn finish_scenario(
         refusals.push(refusal);
         return Err(refusals);
     }
+    // **Resolve the settlements once more on the finished world**: the tribes, the held rungs and the
+    // builds were applied after the build turn's own pass, so the stages and the progress toward the
+    // next one the load frame publishes would otherwise read the world before the file's setup.
+    bevy::ecs::system::RunSystemOnce::run_system_once(
+        world,
+        crate::settlement::advance_settlements,
+    );
     Ok(ScenarioApplied {
         bands: setup.spawned,
         herds,

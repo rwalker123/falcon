@@ -1377,7 +1377,17 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	var glyph := _make_label(String(event["glyph"]), GLYPH_FONT_SIZE, accent)
 	glyph.custom_minimum_size.x = GLYPH_COLUMN_WIDTH
 	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	line.add_child(glyph)
+	# A kind whose glyph is in the symbols family (`predator_raid`'s ⚔) draws that art in the row's accent,
+	# in the glyph column's own box; the model keeps the glyph string.
+	var glyph_art := SymbolSprites.symbol_rect(SymbolSprites.key_for_glyph(String(event["glyph"])),
+		GLYPH_FONT_SIZE, accent)
+	if glyph_art != null:
+		var slot := CenterContainer.new()
+		slot.custom_minimum_size = Vector2(GLYPH_COLUMN_WIDTH, 0)
+		slot.add_child(glyph_art)
+		line.add_child(slot)
+	else:
+		line.add_child(glyph)
 
 	line.add_child(_make_label(_turn_stamp(int(event["tick"])), TURN_FONT_SIZE,
 		HudEventVocab.TURN_STAMP_COLOR))

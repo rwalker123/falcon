@@ -58,6 +58,12 @@ const KNOWLEDGE_STORAGE := "storage"
 ## The standalone far-kin row (docs/plan_far_kin.md): a step knowledge under `lore`, branch `rites`, order 2.
 const BRANCH_RITES := "rites"
 const KNOWLEDGE_MESSENGERS := "messengers"
+const BRANCH_RECORDS := "records"
+const KNOWLEDGE_WRITING := "writing"
+const KNOWLEDGE_RITUAL := "ritual"
+## Granaries is taught by the storage pit, a rung of the `food_stores` branch (area `food`).
+const BRANCH_FOOD_STORES := "food_stores"
+const KNOWLEDGE_GRANARIES := "granaries"
 const AREA_LORE := "lore"
 
 ## **THE DISPLAY ORDER THE SIM PUBLISHES** — the config's `areas` list verbatim
@@ -102,6 +108,21 @@ const KNOWLEDGE_QUARRYING := "quarrying"
 static func ladder_roster_with_messengers() -> Array:
 	var roster := ladder_roster()
 	roster.append(_row(KNOWLEDGE_MESSENGERS, "Messengers", BRANCH_RITES, 2, true, AREA_LORE))
+	return roster
+
+## The roster plus the standalone writing row (#712), branch `records`, area `lore`.
+static func ladder_roster_with_writing() -> Array:
+	var roster := ladder_roster()
+	roster.append(_row(KNOWLEDGE_WRITING, "Writing", BRANCH_RECORDS, 1, false, AREA_LORE))
+	return roster
+
+## EVERY knowledge the shipped ladder teaches that has a reading: the shipped roster plus the standalone
+## rows and `granaries`, so the help-text and no-breathe assertions walk the whole screen.
+static func ladder_roster_complete() -> Array:
+	var roster := ladder_roster_with_writing()
+	roster.append(_row(KNOWLEDGE_MESSENGERS, "Messengers", BRANCH_RITES, 2, true, AREA_LORE))
+	roster.append(_row(KNOWLEDGE_RITUAL, "Ritual", BRANCH_RITES, 1, true, AREA_LORE))
+	roster.append(_row(KNOWLEDGE_GRANARIES, "Granaries", BRANCH_FOOD_STORES, 2, true, AREA_FOOD))
 	return roster
 
 static func ladder_roster() -> Array:

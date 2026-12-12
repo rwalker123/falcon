@@ -195,3 +195,167 @@ const CREW_BAR_META := "tribe_crew_bar"
 const BREADCRUMB_META := "tribe_breadcrumb"
 const FOR_TRIBE_MARK_META := "for_tribe_mark"
 const SCOUT_READONLY_META := "scout_readonly"
+
+# ---- A CITY GROWS OUT OF A TRIBE (#865, `docs/plan_city_from_tribe.md` §9) ---------------------------------
+# Wire keys: the cohort dict of an own band. A ward carries the `city_*` block; a band that is not a ward
+# carries the join clock (`city_join_*`).
+const KEY_CITY_ID := "city_id"
+const KEY_CITY_NAME := "city_name"
+## Ward band ids, parallel to `city_ward_names`, in the sim's order.
+const KEY_CITY_WARD_BANDS := "city_ward_bands"
+const KEY_CITY_WARD_NAMES := "city_ward_names"
+const KEY_CITY_MAYOR_NAME := "city_mayor_name"
+const KEY_CITY_MAYOR_KIND := "city_mayor_kind"
+const KEY_CITY_STAGE_ID := "city_stage_id"
+const KEY_CITY_STAGE_ICON := "city_stage_icon"
+const KEY_CITY_FAILING_TURNS := "city_failing_turns"
+const KEY_CITY_GRACE_TURNS := "city_grace_turns"
+const KEY_CITY_SHORT_OF := "city_short_of"
+const KEY_WARD_FOCUS := "ward_focus"
+const KEY_CITY_JOIN_TURNS := "city_join_turns"
+const KEY_CITY_JOIN_OFFER := "city_join_offer"
+const KEY_CITY_JOIN_TARGET := "city_join_target"
+const KEY_CITY_JOIN_TARGET_NAME := "city_join_target_name"
+const KEY_CITY_JOIN_TURNS_LEFT := "city_join_turns_left"
+
+## `city_id` of a band that is not a ward.
+const NO_CITY := 0
+
+## `city_mayor_kind`: 0 none, 1 mayor, 2 city assembly.
+const MAYOR_KIND_NONE := 0
+const MAYOR_KIND_MAYOR := 1
+const MAYOR_KIND_ASSEMBLY := 2
+
+## `city_short_of` bits: the city-row criteria the wards miss, in the order the line names them.
+const SHORT_PEOPLE_BIT := 1
+const SHORT_GRANARY_BIT := 2
+const SHORT_FOOD_BIT := 4
+const SHORT_BELIEF_BIT := 8
+const SHORT_OF_PARTS: Array[Dictionary] = [
+	{"bit": SHORT_PEOPLE_BIT, "phrase": "enough people"},
+	{"bit": SHORT_GRANARY_BIT, "phrase": "a granary"},
+	{"bit": SHORT_FOOD_BIT, "phrase": "food"},
+	{"bit": SHORT_BELIEF_BIT, "phrase": "belief"},
+]
+const SHORT_OF_JOIN := ", "
+const SHORT_OF_LAST_JOIN := " and "
+
+## `ward_focus`: wire value, command token, on-screen word. None first: the default.
+const WARD_FOCUS_NONE := 0
+const WARD_FOCUSES: Array[Dictionary] = [
+	{"focus": 0, "token": "none", "label": "None"},
+	{"focus": 1, "token": "food", "label": "Food"},
+	{"focus": 2, "token": "crafts", "label": "Crafts"},
+	{"focus": 3, "token": "learning", "label": "Learning"},
+	{"focus": 4, "token": "belief", "label": "Belief"},
+]
+const WARD_FOCUS_HEAD := "Focus"
+const WARD_FOCUS_TOOLTIP := "Where this ward's spare hands go: food, crafts, teaching or rites."
+
+# Command actions (spelled by `Main.format_tribe_command`).
+const COMMAND_CITY_FOCUS := "city_focus"
+const COMMAND_CITY_JOIN := "city_join"
+
+# Inside a city the people are wards, not a tribe: every phrase a ward can show that says "tribe" has a city twin
+# (the city and its tribe are the same bands, so the city wording REPLACES the tribe's on a ward).
+const CITY_LINE_FORMAT := "City: %s · %d wards"
+const CITY_LED_MAYOR_FORMAT := "Led by Mayor %s"
+const CITY_LED_ASSEMBLY_FORMAT := "Led by the city assembly: %s speaks"
+const CITY_WARDS_CHIP_FORMAT := "%d wards"
+const CITY_SCOUT_READONLY_FORMAT := "+%d tiles · set by the city"
+const CITY_SCOUT_READONLY_TOOLTIP := "One range for the whole city, set on the city's page."
+const CITY_FOR_MARK := "for the city"
+const CITY_FOR_TOOLTIP := "These hands were levied by the city, not set by this ward."
+const CITY_FOR_FORMAT := "%d for the city"
+const CITY_CREW_FOR := "for the city"
+const CITY_CREW_TIP_FORMAT := "%s: %d at home, %d for the city, %d idle"
+const CITY_CRAFTING_NO_BENCH := "The city has no bench. Each ward's bench marks what it makes for the city."
+
+# The page's words.
+const CITY_SUBTITLE_FORMAT := "City · %d wards"
+const CITY_SUBTITLE_ONE := "City · 1 ward"
+const CITY_MAYOR_FORMAT := "Mayor %s"
+const CITY_ASSEMBLY_FORMAT := "City assembly — %s speaks"
+const CITY_LABEL_FORMAT := "%s city"
+const CITY_ZONE_TAB := "City"
+const WARDS_HEAD := "Wards"
+const WARD_NAME_FORMAT := "%s ward"
+const CITY_FAILING_FORMAT := "Failing: short of %s · %d turns left"
+const CITY_FAILING_ONE_TURN := "Failing: short of %s · 1 turn left"
+const CITY_FAILING_TOOLTIP := "The wards together miss what a city needs. Meet it again before the turns run out, or the city falls."
+const CITY_PICKER_FOLD_OPEN_TIP := "Hide the city's wards"
+const CITY_PICKER_FOLD_CLOSED_TIP := "Pick one of the city's wards"
+const CITY_PAGE_META := "city_page"
+const CITY_FAILING_META := "city_failing_line"
+const WARD_FOCUS_PICKER_META := "ward_focus_picker"
+## Fold keys of a city page's ward lines are `c<city_id>:<band_id>`, so a city and a tribe never share one.
+const CITY_FOLD_KEY_PREFIX := "c"
+
+# Titles (§6): a ward's leader is an Alderman or a Ward council; the seat ward's is the Mayor or City assembly.
+const ALDERMAN_FORMAT := "Alderman %s"
+const WARD_COUNCIL_FORMAT := "Ward council — %s speaks"
+const MAYOR_FORMAT := "Mayor %s"
+const CITY_ASSEMBLY_LEADER_FORMAT := "City assembly — %s speaks"
+
+# The join offer and its clock.
+const JOIN_OFFER_LABEL_FORMAT := "%s can join %s"
+const JOIN_OFFER_DETAIL := "Joins the city"
+const JOIN_CLOCK_FORMAT := "joins in %d turns unless it moves"
+const JOIN_CLOCK_ONE := "joins in 1 turn unless it moves"
+const JOIN_NOW_LABEL := "Join now"
+const JOIN_NOW_TOOLTIP := "Join the city at once. Moving the band instead keeps it out."
+const JOIN_BAND_LINE_FORMAT := "Can join %s — %s"
+const JOIN_BAND_LINE_META := "city_join_line"
+## The orb block's flag and the action its one button reports.
+const ORB_JOIN_FLAG := "city_join"
+const ORB_JOIN_ACTION := "join"
+const ORB_JOIN_KIND := "city_join_offer"
+
+# ---- "Toward <stage>": the settlement's next stage and what it still asks (`settlement_progress`) ---------------------
+## The cohort's key and the block's fields; a `*_need` of 0 means the stage does not ask that criterion.
+const KEY_SETTLEMENT_PROGRESS := "settlement_progress"
+const SP_STAGE_ID := "stage_id"
+const SP_STAGE_LABEL := "stage_label"
+const SP_STAGE_ICON := "stage_icon"
+const SP_PEOPLE := "people"
+const SP_PEOPLE_NEED := "people_need"
+const SP_PEOPLE_LINKED := "people_linked"
+const SP_STORE_NEED_LABEL := "store_need_label"
+const SP_STORE_NEED_RUNG := "store_need_rung"
+const SP_STORE_HAVE_LABEL := "store_have_label"
+const SP_STORE_MET := "store_met"
+const SP_STORE_BUILD_FRACTION := "store_build_fraction"
+const SP_FOOD := "food"
+const SP_FOOD_NEED := "food_need"
+const SP_BELIEF := "belief"
+const SP_BELIEF_NEED := "belief_need"
+## Handles: the block (valued with the stage id), each criterion row (valued with its id), each row's bar (valued with its fraction).
+const SETTLEMENT_BLOCK_META := "settlement_progress_block"
+const SETTLEMENT_ROW_META := "settlement_progress_row"
+const SETTLEMENT_BAR_META := "settlement_progress_bar"
+const SETTLEMENT_NOTE_META := "settlement_progress_note"
+const SETTLEMENT_MARK_META := "settlement_progress_done_mark"
+const SETTLEMENT_ROW_PEOPLE := "people"
+const SETTLEMENT_ROW_STORE := "store"
+const SETTLEMENT_ROW_FOOD := "food"
+const SETTLEMENT_ROW_BELIEF := "belief"
+## Words.
+const SETTLEMENT_HEADER_FORMAT := "Toward %s"
+const SETTLEMENT_PEOPLE_LABEL := "People"
+const SETTLEMENT_FOOD_LABEL := "Food stored"
+const SETTLEMENT_BELIEF_LABEL := "Belief at the gathering place"
+const SETTLEMENT_FIGURE_FORMAT := "%d / %d"
+const SETTLEMENT_UNLINKED_FORMAT := "%d more in bands not linked yet"
+const SETTLEMENT_STORE_MET_FORMAT := "%s"
+const SETTLEMENT_STORE_BUILDING_FORMAT := "%s · building"
+const SETTLEMENT_STORE_NEEDED_FORMAT := "Needs a %s"
+const SETTLEMENT_STORE_HAS_FORMAT := "(has %s)"
+const SETTLEMENT_DONE_MARK := "✓"
+## Geometry: the stage mark's box and size, the bar's height and corner radius, the font of a quiet note.
+const SETTLEMENT_ICON_BOX := 22.0
+const SETTLEMENT_ICON_FONT_SIZE := 16
+const SETTLEMENT_BAR_HEIGHT := 6.0
+const SETTLEMENT_BAR_RADIUS := 3
+const SETTLEMENT_NOTE_FONT_SIZE := 11
+const SETTLEMENT_ROW_SEPARATION := 2
+const SETTLEMENT_BLOCK_SEPARATION := 6

@@ -16,6 +16,8 @@ use std::{
 };
 
 use crate::config_load::{load_config_from_env, ConfigLoadError};
+use crate::intensification::LadderConfig;
+use crate::ladder_ids::{BranchId, RungId};
 use bevy::prelude::Resource;
 use serde::Deserialize;
 use thiserror::Error;
@@ -85,6 +87,72 @@ pub struct SupplyNetworkConfig {
     /// `0.375` move it would have to block**, so it cannot wall one — and it rises again with the
     /// pile, which is the point.
     pub min_transfer_fraction: f32,
+    /// **THE BOOKS - what writing lifts** (`docs/plan_civilization_steps.md` -> "Writing"): a
+    /// people's management capacity over the things that hold goods in nobody's hands.
+    pub management: ManagementConfig,
+}
+
+/// The branch the shipped "on the books" rung sits on.
+pub const BOOKS_BRANCH: &str = "food_stores";
+/// The shipped rung a store must hold to be on the books: the first one sized for a people.
+pub const BOOKS_FROM_RUNG: &str = "granary";
+/// Shipped room before writing: granaries and routes a people can keep without loss.
+pub const DEFAULT_BOOKS_ROOM: u32 = 3;
+/// Shipped room once a people knows writing.
+pub const DEFAULT_BOOKS_ROOM_WITH_WRITING: u32 = 9;
+/// Shipped share of the food moving through the books that goes missing at full overrun.
+pub const DEFAULT_MISCOUNT_SHARE: f32 = 0.25;
+
+/// **THE MANAGEMENT CAPACITY** (`supply_network_config.json` -> `management`): how many things
+/// that hold goods a people keeps books on before the excess is miscounted. Opening values and
+/// playtest dials. Writing lifts `books_room` to `books_room_with_writing` - a VALUE the stat
+/// takes once the lesson is known, never an additive bonus (the `reach_tiles_with_messengers`
+/// pattern).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct ManagementConfig {
+    /// Things on the books a people keeps without loss before it knows writing. `>= 1`.
+    pub books_room: u32,
+    /// The room once the people knows writing. `>= books_room`.
+    pub books_room_with_writing: u32,
+    /// The share of the food moving through the books that goes missing at full overrun: the
+    /// fraction lost is `share x max(0, kept - room) / kept`. In `[0, 1]`.
+    pub miscount_share: f32,
+    /// The lowest rung a fixed store must hold to be on the books, compared by the ladder's own
+    /// `order` on its branch (the shape of the city stage's `min_store_rung`). Validated to
+    /// resolve on the ladder ([`SupplyNetworkConfig::validate_against_ladder`]).
+    pub books_from_rung: RungId,
+}
+
+impl Default for ManagementConfig {
+    fn default() -> Self {
+        Self {
+            books_room: DEFAULT_BOOKS_ROOM,
+            books_room_with_writing: DEFAULT_BOOKS_ROOM_WITH_WRITING,
+            miscount_share: DEFAULT_MISCOUNT_SHARE,
+            books_from_rung: RungId::new(BranchId::new(BOOKS_BRANCH), BOOKS_FROM_RUNG),
+        }
+    }
+}
+
+impl ManagementConfig {
+    /// **The room a people holds**: the with-writing value once it knows writing.
+    pub fn room(&self, knows_writing: bool) -> u32 {
+        if knows_writing {
+            self.books_room_with_writing
+        } else {
+            self.books_room
+        }
+    }
+
+    /// **The fraction of the food moving through the books that goes missing** for `kept` things
+    /// against `room`: `share x max(0, kept - room) / kept`, and `0` with nothing kept.
+    pub fn miscount_fraction(&self, kept: u32, room: u32) -> f32 {
+        if kept == 0 {
+            return 0.0;
+        }
+        self.miscount_share * kept.saturating_sub(room) as f32 / kept as f32
+    }
 }
 
 impl Default for SupplyNetworkConfig {
@@ -96,6 +164,7 @@ impl Default for SupplyNetworkConfig {
             throughput_per_turn: 50.0,
             friction: 0.05,
             min_transfer_fraction: 0.0025,
+            management: ManagementConfig::default(),
         }
     }
 }
@@ -167,6 +236,42 @@ impl SupplyNetworkConfig {
                 "reach_tiles_with_messengers ({}) must be >= reach_tiles ({}): a lesson that \
                  shrank the free reach would be a penalty",
                 self.reach_tiles_with_messengers, self.reach_tiles
+            )));
+        }
+        let management = &self.management;
+        if management.books_room < 1 {
+            return Err(SupplyNetworkConfigError::Invalid(
+                "management.books_room must be >= 1: a people with no room for a single granary \
+                 would miscount from its first one"
+                    .to_string(),
+            ));
+        }
+        if management.books_room_with_writing < management.books_room {
+            return Err(SupplyNetworkConfigError::Invalid(format!(
+                "management.books_room_with_writing ({}) must be >= books_room ({}): a lesson \
+                 that shrank the room would be a penalty",
+                management.books_room_with_writing, management.books_room
+            )));
+        }
+        if !(0.0..=1.0).contains(&management.miscount_share) {
+            return Err(SupplyNetworkConfigError::Invalid(format!(
+                "management.miscount_share ({}) must be in [0, 1]",
+                management.miscount_share
+            )));
+        }
+        Ok(())
+    }
+
+    /// **The books' rung resolves on the ladder**: `management.books_from_rung` names a rung the
+    /// ladder defines. The cross-config half, run where the ladder is in scope.
+    pub fn validate_against_ladder(
+        &self,
+        ladder: &LadderConfig,
+    ) -> Result<(), SupplyNetworkConfigError> {
+        let rung = self.management.books_from_rung;
+        if ladder.rung_by_id(rung).is_none() {
+            return Err(SupplyNetworkConfigError::Invalid(format!(
+                "management.books_from_rung ({rung}) is not a rung the ladder defines"
             )));
         }
         Ok(())

@@ -537,6 +537,41 @@ func tribe_proposal_attention(player_bands: Array) -> Array:
         })
     return rows
 
+## **ONE ORB ROW PER BAND THAT HAS BEEN OFFERED THE CITY** (#865, `docs/plan_city_from_tribe.md` §1): a band of the
+## city's people that is linked and stays put carries `city_join_offer` once its clock has run the offer turns.
+## The row reads `Greyfen can join Reedwater` with one **Join now** button (`city_join`) and the line `joins in N turns
+## unless it moves`; there is no Not now, because moving the band is the only way to say no. It locates the band.
+func city_join_attention(player_bands: Array) -> Array:
+    var rows: Array = []
+    for band_variant in player_bands:
+        if not (band_variant is Dictionary):
+            continue
+        var band: Dictionary = band_variant
+        if bool(band.get("is_expedition", false)) or TribeRoster.is_ward(band) \
+                or not bool(band.get(HudTribeVocab.KEY_CITY_JOIN_OFFER, false)):
+            continue
+        var left := int(band.get(HudTribeVocab.KEY_CITY_JOIN_TURNS_LEFT, 0))
+        var label := HudTribeVocab.JOIN_OFFER_LABEL_FORMAT % [HudFormat.band_name(band),
+            String(band.get(HudTribeVocab.KEY_CITY_JOIN_TARGET_NAME, ""))]
+        rows.append({
+            "kind": HudTribeVocab.ORB_JOIN_KIND,
+            "owner": int(band.get("entity", -1)),
+            "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+            "label": label,
+            "detail": HudTribeVocab.JOIN_OFFER_DETAIL,
+            "x": int(band.get("current_x", -1)), "y": int(band.get("current_y", -1)),
+            HudAttentionVocab.ATTENTION_PROPOSAL: {
+                HudAttentionVocab.PROPOSAL_TEXT_KEY: HudFormat.join_clock_text(left),
+                HudAttentionVocab.PROPOSAL_BUILD_KEY: "",
+                HudAttentionVocab.PROPOSAL_ESCALATION_KEY: 0,
+                HudAttentionVocab.PROPOSAL_TRIGGER_KEY: "",
+                HudAttentionVocab.PROPOSAL_BAND_ID: int(band.get("band_id", HudConst.NO_BAND_ID)),
+                HudAttentionVocab.PROPOSAL_FACTION: int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
+                HudTribeVocab.ORB_JOIN_FLAG: true,
+            },
+        })
+    return rows
+
 ## The row a FALLING-FOOD proposal rides, `{}` unless the band's published proposal was raised by falling
 ## food. The server prefers the idle wording when hands are idle, and the idle row (which then carries
 ## the proposal) wins here too, so one proposal is never offered on two rows.
@@ -575,6 +610,25 @@ func _low_yield_row(entry: Dictionary) -> Dictionary:
         HudAttentionVocab.ATTENTION_PROPOSAL: block,
     }
 
+## The row a SPOILING proposal (a storage build, raised because food is rotting) rides, `{}` unless the
+## band's published proposal has that trigger. Lowest precedence: idle, falling and low-yield rows first.
+func _spoiling_row(entry: Dictionary) -> Dictionary:
+    if not _idle_workers_row(entry).is_empty() or not _food_falling_row(entry).is_empty() \
+            or not _low_yield_row(entry).is_empty():
+        return {}
+    var block := _proposal_block_of(entry)
+    if String(block.get(HudAttentionVocab.PROPOSAL_TRIGGER_KEY, "")) != HudAttentionVocab.PROPOSAL_TRIGGER_SPOILING:
+        return {}
+    return {
+        "kind": HudAttentionVocab.ATTENTION_KIND_SPOILING,
+        "owner": int(entry.get("entity", -1)),
+        "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+        "label": HudAttentionVocab.ATTENTION_SPOILING_LABEL_FORMAT % HudFormat.band_name(entry),
+        "detail": HudAttentionVocab.ATTENTION_SPOILING_DETAIL,
+        "x": int(entry.get("current_x", -1)), "y": int(entry.get("current_y", -1)),
+        HudAttentionVocab.ATTENTION_PROPOSAL: block,
+    }
+
 ## The band half with every idle-workers row recomputed against the CURRENT pending overlay. A stepper
 ## press changes `people_idle` but not the snapshot, and a full `build_band_attention` then would run
 ## the losing-population producer against `prev_band_sizes` that ingest has already overwritten and so
@@ -592,6 +646,8 @@ func refresh_idle_rows(attention: Array, player_bands: Array) -> Array:
                 row = _food_falling_row(band_variant)
             if row.is_empty():
                 row = _low_yield_row(band_variant)
+            if row.is_empty():
+                row = _spoiling_row(band_variant)
             if not row.is_empty():
                 out.append(row)
     return out
@@ -601,7 +657,8 @@ static func _is_idle_or_falling_row(row: Dictionary) -> bool:
     var kind := String(row.get("kind", ""))
     return kind == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS \
         or kind == HudAttentionVocab.ATTENTION_KIND_FOOD_FALLING \
-        or kind == HudAttentionVocab.ATTENTION_KIND_LOW_YIELD
+        or kind == HudAttentionVocab.ATTENTION_KIND_LOW_YIELD \
+        or kind == HudAttentionVocab.ATTENTION_KIND_SPOILING
 
 func build_band_attention(player_bands: Array, player_expeditions: Array) -> Array:
     var attention: Array = []
@@ -663,6 +720,10 @@ func build_band_attention(player_bands: Array, player_expeditions: Array) -> Arr
                 var low_yield_row := _low_yield_row(entry)
                 if not low_yield_row.is_empty():
                     attention.append(low_yield_row)
+                else:
+                    var spoiling_row := _spoiling_row(entry)
+                    if not spoiling_row.is_empty():
+                        attention.append(spoiling_row)
         var land_row := _land_shortfall_row(entry)
         if not land_row.is_empty():
             attention.append(land_row)
@@ -696,6 +757,7 @@ func build_band_attention(player_bands: Array, player_expeditions: Array) -> Arr
     attention.append_array(_herd_thinning_attention(player_bands))
     # The tribe leader's proposal rows - after the band loop, since a tribe is read once whatever its size.
     attention.append_array(tribe_proposal_attention(player_bands))
+    attention.append_array(city_join_attention(player_bands))
     return attention
 
 ## **THE EVENT HALF OF THE ORB REGISTRY** — the crew hand-off rows, the gathering rows, then the leader-emerged rows,

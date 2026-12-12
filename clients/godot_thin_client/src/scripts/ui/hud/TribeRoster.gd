@@ -12,12 +12,53 @@ const SUBJECT_BAND_DICT := "band_dict"
 const SUBJECT_TRIBE_ID := "tribe_id"
 const SUBJECT_NAME := "name"
 const SUBJECT_MEMBERS := "members"
+const SUBJECT_CITY := "city"
+const SUBJECT_CITY_ID := "city_id"
 
 static func tribe_id_of(band: Dictionary) -> int:
 	return int(band.get(HudTribeVocab.KEY_TRIBE_ID, HudTribeVocab.NO_TRIBE))
 
 static func is_member(band: Dictionary) -> bool:
 	return tribe_id_of(band) != HudTribeVocab.NO_TRIBE and not bool(band.get("is_expedition", false))
+
+static func city_id_of(band: Dictionary) -> int:
+	return int(band.get(HudTribeVocab.KEY_CITY_ID, HudTribeVocab.NO_CITY))
+
+## A ward: an own band of a city (`city_id` set). The city collapses its bands to one switcher entry.
+static func is_ward(band: Dictionary) -> bool:
+	return city_id_of(band) != HudTribeVocab.NO_CITY and not bool(band.get("is_expedition", false))
+
+## The wards of one city, in the sim's order (`city_ward_bands`); a ward the list does not name follows in roster order.
+static func wards(bands: Array, city_id: int) -> Array:
+	var found: Array = []
+	for band_variant in bands:
+		if band_variant is Dictionary and is_ward(band_variant) and city_id_of(band_variant) == city_id:
+			found.append(band_variant)
+	if found.size() < 2:
+		return found
+	var order: Array = (found[0] as Dictionary).get(HudTribeVocab.KEY_CITY_WARD_BANDS, [])
+	var ordered: Array = []
+	for band_id_variant in order:
+		for band in found:
+			if int((band as Dictionary).get("band_id", -1)) == int(band_id_variant) and not ordered.has(band):
+				ordered.append(band)
+	for band in found:
+		if not ordered.has(band):
+			ordered.append(band)
+	return ordered
+
+## A band as a list names it: a ward reads `Greyfen ward`, any other band its own name.
+static func band_label(band: Dictionary) -> String:
+	var band_name := HudFormat.band_name(band)
+	return HudTribeVocab.WARD_NAME_FORMAT % band_name if is_ward(band) else band_name
+
+## The own bands of one tribe that are NOT wards of a city (a city's tribe is shown as the city).
+static func tribe_members_outside_city(bands: Array, tribe_id: int) -> Array:
+	var out: Array = []
+	for band in members(bands, tribe_id):
+		if not is_ward(band):
+			out.append(band)
+	return out
 
 ## The own member bands of one tribe, in the order the sim lists them (`tribe_member_bands`, largest
 ## first); a member the list does not name follows in roster order.
@@ -46,11 +87,22 @@ static func members(bands: Array, tribe_id: int) -> Array:
 static func subjects(bands: Array) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var seen: Dictionary = {}
+	var seen_cities: Dictionary = {}
 	for band_variant in bands:
 		if not (band_variant is Dictionary):
 			continue
 		var band: Dictionary = band_variant
 		if bool(band.get("is_expedition", false)):
+			continue
+		if is_ward(band):
+			var city_id := city_id_of(band)
+			if seen_cities.has(city_id):
+				continue
+			seen_cities[city_id] = true
+			out.append({SUBJECT_KIND: SUBJECT_CITY, SUBJECT_CITY_ID: city_id,
+				SUBJECT_TRIBE_ID: tribe_id_of(band),
+				SUBJECT_NAME: String(band.get(HudTribeVocab.KEY_CITY_NAME, "")),
+				SUBJECT_MEMBERS: wards(bands, city_id)})
 			continue
 		if not is_member(band):
 			out.append({SUBJECT_KIND: SUBJECT_BAND, SUBJECT_BAND_DICT: band})
@@ -61,21 +113,39 @@ static func subjects(bands: Array) -> Array[Dictionary]:
 		seen[tribe_id] = true
 		out.append({SUBJECT_KIND: SUBJECT_TRIBE, SUBJECT_TRIBE_ID: tribe_id,
 			SUBJECT_NAME: String(band.get(HudTribeVocab.KEY_TRIBE_NAME, "")),
-			SUBJECT_MEMBERS: members(bands, tribe_id)})
+			SUBJECT_MEMBERS: tribe_members_outside_city(bands, tribe_id)})
 	return out
+
+## The tribe a subject stands for: a tribe's own, a city's (its bands ARE its tribe), else none.
+static func subject_tribe_id(subject: Dictionary) -> int:
+	return int(subject.get(SUBJECT_TRIBE_ID, HudTribeVocab.NO_TRIBE))
 
 static func subject_index_of_band(subject_list: Array, band_entity: int) -> int:
 	for i in range(subject_list.size()):
 		var subject: Dictionary = subject_list[i]
-		if String(subject[SUBJECT_KIND]) == SUBJECT_BAND \
-				and int((subject[SUBJECT_BAND_DICT] as Dictionary).get("entity", -1)) == band_entity:
-			return i
+		match String(subject[SUBJECT_KIND]):
+			SUBJECT_BAND:
+				if int((subject[SUBJECT_BAND_DICT] as Dictionary).get("entity", -1)) == band_entity:
+					return i
+			SUBJECT_CITY:
+				for ward in subject[SUBJECT_MEMBERS]:
+					if int((ward as Dictionary).get("entity", -1)) == band_entity:
+						return i
 	return -1
 
+## The subject standing for a tribe: the tribe's own entry, or the city whose tribe it is.
 static func subject_index_of_tribe(subject_list: Array, tribe_id: int) -> int:
 	for i in range(subject_list.size()):
 		var subject: Dictionary = subject_list[i]
-		if String(subject[SUBJECT_KIND]) == SUBJECT_TRIBE and int(subject[SUBJECT_TRIBE_ID]) == tribe_id:
+		if String(subject[SUBJECT_KIND]) != SUBJECT_BAND and subject_tribe_id(subject) == tribe_id \
+				and tribe_id != HudTribeVocab.NO_TRIBE:
+			return i
+	return -1
+
+static func subject_index_of_city(subject_list: Array, city_id: int) -> int:
+	for i in range(subject_list.size()):
+		var subject: Dictionary = subject_list[i]
+		if String(subject[SUBJECT_KIND]) == SUBJECT_CITY and int(subject[SUBJECT_CITY_ID]) == city_id:
 			return i
 	return -1
 

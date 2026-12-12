@@ -20,8 +20,9 @@ use crate::state::population::{
     KitNeedRecipeState, KitNeedState, KitToeLineState, LaborAssignmentState, MaterialAmountState,
     MaterialBatchState, MaterialShortfallState, PoolCrewLineState, PoolToeLineState,
     PoolingLinkState, PopulationCohortState, PopulationDemographicsState, ScoutTaskState,
-    SettlementStageViewState, SourcePriorityState, StorageSaveState, TransferCrossingState,
-    TribeClosenessState, TribePairState, TribeProposalState, TribeWorkState, WorkKitWantState,
+    SettlementProgressState, SettlementStageViewState, SourcePriorityState, StorageSaveState,
+    TransferCrossingState, TribeClosenessState, TribePairState, TribeProposalState, TribeWorkState,
+    WorkKitWantState,
 };
 use crate::state::subsistence::BuildLegState;
 use crate::world::{WorldDelta, WorldSnapshot};
@@ -126,6 +127,19 @@ fn create_populations<'a>(
             let tribe_settlement_stage = create_stage_view(builder, &cohort.tribe_settlement_stage);
             let tribe_member_bands = builder.create_vector(&cohort.tribe_member_bands);
             let tribe_proposal = create_tribe_proposal(builder, &cohort.tribe_proposal);
+            let city_name = builder.create_string(&cohort.city_name);
+            let city_ward_bands = builder.create_vector(&cohort.city_ward_bands);
+            let city_ward_names: Vec<_> = cohort
+                .city_ward_names
+                .iter()
+                .map(|name| builder.create_string(name))
+                .collect();
+            let city_ward_names = builder.create_vector(&city_ward_names);
+            let city_mayor_name = builder.create_string(&cohort.city_mayor_name);
+            let city_join_target_name = builder.create_string(&cohort.city_join_target_name);
+            let city_stage = create_stage_view(builder, &cohort.city_stage);
+            let settlement_progress =
+                create_settlement_progress(builder, &cohort.settlement_progress);
             let militia_call = builder.create_string(&cohort.militia_call);
             let front_order = builder.create_string(&cohort.front_order);
             let army_skill_tier = builder.create_string(&cohort.army_skill_tier);
@@ -1252,6 +1266,24 @@ fn create_populations<'a>(
                     tribeId: cohort.tribe_id,
                     tribeMemberBands: Some(tribe_member_bands),
                     tribeProposal: Some(tribe_proposal),
+                    foodMiscounted: cohort.food_miscounted,
+                    cityId: cohort.city_id,
+                    cityName: Some(city_name),
+                    cityWardBands: Some(city_ward_bands),
+                    cityWardNames: Some(city_ward_names),
+                    cityMayorName: Some(city_mayor_name),
+                    cityMayorKind: cohort.city_mayor_kind,
+                    cityStage: Some(city_stage),
+                    cityFailingTurns: cohort.city_failing_turns,
+                    cityGraceTurns: cohort.city_grace_turns,
+                    cityShortOf: cohort.city_short_of,
+                    cityJoinTurns: cohort.city_join_turns,
+                    cityJoinOffer: cohort.city_join_offer,
+                    cityJoinTarget: cohort.city_join_target,
+                    wardFocus: cohort.ward_focus,
+                    cityJoinTargetName: Some(city_join_target_name),
+                    cityJoinTurnsLeft: cohort.city_join_turns_left,
+                    settlementProgress: Some(settlement_progress),
                     armyDefenceShare: cohort.army_defence_share,
                     militiaCall: Some(militia_call),
                     pursueBroken: cohort.pursue_broken,
@@ -1946,6 +1978,30 @@ fn decode_population(
             .map(|bands| bands.iter().collect())
             .unwrap_or_default(),
         tribe_proposal: decode_tribe_proposal(cohort.tribeProposal()),
+        food_miscounted: cohort.foodMiscounted(),
+        city_id: cohort.cityId(),
+        city_name: text(cohort.cityName()),
+        city_ward_bands: cohort
+            .cityWardBands()
+            .map(|bands| bands.iter().collect())
+            .unwrap_or_default(),
+        city_ward_names: cohort
+            .cityWardNames()
+            .map(|names| names.iter().map(str::to_string).collect())
+            .unwrap_or_default(),
+        city_mayor_name: text(cohort.cityMayorName()),
+        city_mayor_kind: cohort.cityMayorKind(),
+        city_stage: decode_stage_view(cohort.cityStage()),
+        city_failing_turns: cohort.cityFailingTurns(),
+        city_grace_turns: cohort.cityGraceTurns(),
+        city_short_of: cohort.cityShortOf(),
+        city_join_turns: cohort.cityJoinTurns(),
+        city_join_offer: cohort.cityJoinOffer(),
+        city_join_target: cohort.cityJoinTarget(),
+        ward_focus: cohort.wardFocus(),
+        city_join_target_name: text(cohort.cityJoinTargetName()),
+        city_join_turns_left: cohort.cityJoinTurnsLeft(),
+        settlement_progress: decode_settlement_progress(cohort.settlementProgress()),
         army_defence_share: cohort.armyDefenceShare(),
         militia_call: text(cohort.militiaCall()),
         pursue_broken: cohort.pursueBroken(),
@@ -2513,6 +2569,64 @@ fn create_stage_view<'a>(
             icon: Some(icon),
         },
     )
+}
+
+/// A `SettlementProgressState` table.
+fn create_settlement_progress<'a>(
+    builder: &mut FbBuilder<'a>,
+    progress: &SettlementProgressState,
+) -> WIPOffset<fb::SettlementProgressState<'a>> {
+    let stage_id = builder.create_string(&progress.stage_id);
+    let stage_label = builder.create_string(&progress.stage_label);
+    let stage_icon = builder.create_string(&progress.stage_icon);
+    let store_need_rung = builder.create_string(&progress.store_need_rung);
+    let store_need_label = builder.create_string(&progress.store_need_label);
+    let store_have_label = builder.create_string(&progress.store_have_label);
+    fb::SettlementProgressState::create(
+        builder,
+        &fb::SettlementProgressStateArgs {
+            stageId: Some(stage_id),
+            stageLabel: Some(stage_label),
+            stageIcon: Some(stage_icon),
+            people: progress.people,
+            peopleNeed: progress.people_need,
+            peopleLinked: progress.people_linked,
+            storeNeedRung: Some(store_need_rung),
+            storeNeedLabel: Some(store_need_label),
+            storeHaveLabel: Some(store_have_label),
+            storeMet: progress.store_met,
+            storeBuildFraction: progress.store_build_fraction,
+            food: progress.food,
+            foodNeed: progress.food_need,
+            belief: progress.belief,
+            beliefNeed: progress.belief_need,
+        },
+    )
+}
+
+/// A `SettlementProgressState` table.
+fn decode_settlement_progress(
+    progress: Option<fb::SettlementProgressState<'_>>,
+) -> SettlementProgressState {
+    progress
+        .map(|p| SettlementProgressState {
+            stage_id: text(p.stageId()),
+            stage_label: text(p.stageLabel()),
+            stage_icon: text(p.stageIcon()),
+            people: p.people(),
+            people_need: p.peopleNeed(),
+            people_linked: p.peopleLinked(),
+            store_need_rung: text(p.storeNeedRung()),
+            store_need_label: text(p.storeNeedLabel()),
+            store_have_label: text(p.storeHaveLabel()),
+            store_met: p.storeMet(),
+            store_build_fraction: p.storeBuildFraction(),
+            food: p.food(),
+            food_need: p.foodNeed(),
+            belief: p.belief(),
+            belief_need: p.beliefNeed(),
+        })
+        .unwrap_or_default()
 }
 
 /// A `TribeProposalState` table.

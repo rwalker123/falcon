@@ -18,7 +18,7 @@ pub use commands::{
     WorkPartySource, WorldStatusReply,
 };
 pub use commands::{
-    BandOrderAction, BandOrderRow, BundleRequest, CancelScope, CommandDecodeError,
+    BandOrderAction, BandOrderRow, BundleRequest, CancelScope, CityOrderAction, CommandDecodeError,
     CommandEncodeError, CommandEnvelope, CommandPayload, ConfigOverrideKind, DealingReply,
     OrdersDirective, ReloadConfigKind, SecurityPolicyKind, StartingKitAllocation,
     StartingMaterialAllocation, StrangersKind, TradeCargoItem, TreatyTermsRequest,

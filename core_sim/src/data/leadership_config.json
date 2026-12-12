@@ -19,5 +19,12 @@
   "levy_share_low": 0.25,
   "levy_share_normal": 0.5,
   "levy_share_high": 1.0,
-  "tribe_acting_full_share": 0.2
+  "tribe_acting_full_share": 0.2,
+  "city_decay_grace_turns": 20,
+  "city_join_offer_turns": 5,
+  "city_join_auto_turns": 5,
+  "specialization_food_extra_turns": 10,
+  "teaching_share_per_teacher": 0.002,
+  "rites_belief_per_worker": 0.003,
+  "rites_half_saturation": 50.0
 }

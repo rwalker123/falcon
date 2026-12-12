@@ -20,6 +20,7 @@ const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const DoorQ := preload("res://tools/ui_preview/door_query.gd")
+const Readout := preload("res://tools/ui_preview/readouts.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 ## The checkpoints this chapter owes the walk (a FLOOR; see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
@@ -502,6 +503,7 @@ func run(harness) -> void:
 	await _crew_sheet_chip_claims()
 	await _tile_row_art_claims()
 	await _store_reach_claims()
+	await _held_rack_claims()
 	await _short_crew_claims()
 
 	# Leave the HUD as the next chapter found it.
@@ -748,7 +750,7 @@ func _tile_row_art_claims() -> void:
 			h._assert_hud("tile row (food_stores), built store: line three reads exactly `14 / 400 stored` (no-break spaces) (%s)"
 					% [(stored_node as Label).text if stored_node is Label else "no line"],
 				stored_node is Label and (stored_node as Label).text == STORE_LINE
-					and (stored_node as Label).tooltip_text == HudWorkVocab.WORK_ROW_STORED_TOOLTIP)
+					and (stored_node as Control).tooltip_text == HudWorkVocab.WORK_ROW_STORED_TOOLTIP)
 		else:
 			h._assert_hud("tile row (%s), built monument: no stored line" % branch, stored_node == null)
 	# A loss this turn: the figure rides the line, in warn ink.
@@ -818,13 +820,59 @@ func _store_card_markup(band: Dictionary, row: Dictionary, held: Array) -> Strin
 	_stage(band, [row], 1.0, 1.0)
 	h._show_tile(_tile(BELIEF_PRESENT))
 	await h._settle()
-	return String(h._hud.tile_detail.text)
+	return Readout.art_to_glyph(String(h._hud.tile_detail.text))
 
 func _warn_value(markup: String, value: String) -> bool:
 	return markup.contains("[color=#%s]%s" % [HudStyle.WARN_HEX, value])
 
 func _plain_value(markup: String, value: String) -> bool:
 	return markup.contains("[color=#%s]%s" % [HudStyle.INK_HEX, value])
+
+# ---- A HELD DRYING RACK KEEPS TWO CLASSES: ONE `held_stores` ROW EACH, ONE LINE --------------------
+const RACK_BRANCH := "camp_stores"
+const RACK_RUNG := "camp_stores:drying_rack"
+const RACK_FLESH_TURNS := 20.0
+const RACK_PLANT_TURNS := 30.0
+const RACK_HELD_LINE := "meat keeps 20 turns, greens 30"
+const RACK_SAVED_FLESH := 1.2
+const RACK_SAVED_PLANT := 0.8
+const RACK_SAVES_TEXT := "meat 1.2, greens 0.8"
+const RACK_FRAME_POSITION := Vector2(500.0, 300.0)
+const RACK_FRAME_SCALE := Vector2(2.0, 2.0)
+
+func _held_rack_claims() -> void:
+	var band := _band(CREW_NONE, CREW_NONE)
+	band["storage_saves"] = []
+	band["held_stores"] = [
+		{"rung": RACK_RUNG, "keeping": "flesh", "shelf_life_turns": RACK_FLESH_TURNS},
+		{"rung": RACK_RUNG, "keeping": "fresh_plant", "shelf_life_turns": RACK_PLANT_TURNS}]
+	var model := {"kind": HudConst.LABOR_KIND_BAND, "branch": RACK_BRANCH, "workers": 0, "placeholder": true}
+	var bp = h._hud._bandpanel
+	bp._name_band_store(model, band, [])
+	h._assert_hud("held rack: both classes on the one subline (got `%s`)" % String(model["rung_name"]),
+		String(model["rung_name"]) == RACK_HELD_LINE)
+	band["held_stores"] = [band["held_stores"][0]]
+	var one := {"kind": HudConst.LABOR_KIND_BAND, "branch": RACK_BRANCH, "workers": 0, "placeholder": true}
+	bp._name_band_store(one, band, [])
+	h._assert_hud("held store with one class: the plain `meat keeps 20 turns` (got `%s`)" % String(one["rung_name"]),
+		String(one["rung_name"]) == "meat keeps 20 turns")
+	var unbuilt := {"spoil_ahead": [{"keeping": "flesh", "food": 2.0}], "storage_saves": [
+		{"rung": RACK_RUNG, "keeping": "flesh", "food_saved": RACK_SAVED_FLESH, "lesson_known": true},
+		{"rung": RACK_RUNG, "keeping": "fresh_plant", "food_saved": RACK_SAVED_PLANT, "lesson_known": true}]}
+	h._assert_hud("unbuilt rack: the spoil line lists each class's saving, never a sum",
+		HudStorageVocab.spoil_line(unbuilt, []).contains("would save " + RACK_SAVES_TEXT))
+	band["held_stores"] = [
+		{"rung": RACK_RUNG, "keeping": "flesh", "shelf_life_turns": RACK_FLESH_TURNS},
+		{"rung": RACK_RUNG, "keeping": "fresh_plant", "shelf_life_turns": RACK_PLANT_TURNS}]
+	var shown: Control = bp._build_band_improvement_row(band, model)
+	shown.position = RACK_FRAME_POSITION
+	shown.scale = RACK_FRAME_SCALE
+	shown.custom_minimum_size = Vector2(h._hud.get_viewport().get_visible_rect().size.x * 0.3, 0.0)
+	h._hud.add_child(shown)
+	await h._settle()
+	await h._save("held_rack_two_classes")
+	h._hud.remove_child(shown)
+	shown.free()
 
 func _store_reach_claims() -> void:
 	var band := _band(CREW_NONE, CREW_NONE)
@@ -953,16 +1001,16 @@ func _short_crew_claims() -> void:
 	column.add_child(row_a)
 	var marks_a := _warn_marks(row_a)
 	h._assert_hud("short crew (a): a Max-1 row with 0 workers and a missing sled wears ONE ⚠ with the kit sentence (%s)"
-			% [(marks_a[0] as Label).tooltip_text if not marks_a.is_empty() else "no mark"],
-		marks_a.size() == 1 and marks_a[0] is Label and (marks_a[0] as Label).tooltip_text == KIT_SENTENCE)
+			% [(marks_a[0] as Control).tooltip_text if not marks_a.is_empty() else "no mark"],
+		marks_a.size() == 1 and marks_a[0] is TextureRect and (marks_a[0] as Control).tooltip_text == KIT_SENTENCE)
 	# (b) the same with no kit claim: the hands sentence.
 	var b := _short_assignment(0, 1, 1, [])
 	var row_b := _short_row([b], b, [])
 	column.add_child(row_b)
 	var marks_b := _warn_marks(row_b)
 	h._assert_hud("short crew (b): the same row with no kit claim wears the hands sentence (%s)"
-			% [(marks_b[0] as Label).tooltip_text if not marks_b.is_empty() else "no mark"],
-		marks_b.size() == 1 and (marks_b[0] as Label).tooltip_text == HANDS_SENTENCE)
+			% [(marks_b[0] as Control).tooltip_text if not marks_b.is_empty() else "no mark"],
+		marks_b.size() == 1 and (marks_b[0] as Control).tooltip_text == HANDS_SENTENCE)
 	# (b2) NO Max on a `bare_idle` row (bare hands add nothing): asks at max(hands, hold_crew), so it is
 	# short by the hold crew's missing hands, and not short once the hold crew is present.
 	h._assert_hud("short crew (b2): a no-Max bare_idle row is short by hold_crew - workers, never negative",
@@ -983,15 +1031,15 @@ func _short_crew_claims() -> void:
 	column.add_child(row_b3)
 	var marks_b3 := _warn_marks(row_b3)
 	h._assert_hud("short crew (b3): a bare_idle row short of its hold crew with every hand armed names the kit (%s)"
-			% [(marks_b3[0] as Label).tooltip_text if not marks_b3.is_empty() else "no mark"],
-		marks_b3.size() == 1 and (marks_b3[0] as Label).tooltip_text == KIT_SENTENCE)
+			% [(marks_b3[0] as Control).tooltip_text if not marks_b3.is_empty() else "no mark"],
+		marks_b3.size() == 1 and (marks_b3[0] as Control).tooltip_text == KIT_SENTENCE)
 	var b3_hands := _short_assignment(0, 1, 1, armed_toe)
 	var row_b3_hands := _short_row([b3_hands], b3_hands, [])
 	column.add_child(row_b3_hands)
 	var marks_b3_hands := _warn_marks(row_b3_hands)
 	h._assert_hud("short crew (b3): the same armed toe on a row that is NOT bare_idle keeps the hands sentence (%s)"
-			% [(marks_b3_hands[0] as Label).tooltip_text if not marks_b3_hands.is_empty() else "no mark"],
-		marks_b3_hands.size() == 1 and (marks_b3_hands[0] as Label).tooltip_text == HANDS_SENTENCE)
+			% [(marks_b3_hands[0] as Control).tooltip_text if not marks_b3_hands.is_empty() else "no mark"],
+		marks_b3_hands.size() == 1 and (marks_b3_hands[0] as Control).tooltip_text == HANDS_SENTENCE)
 	row_b3.queue_free()
 	row_b3_hands.queue_free()
 	# (c) NO Max and 3 of a useful 8: not short, no ⚠ (noise).
@@ -1005,8 +1053,8 @@ func _short_crew_claims() -> void:
 	column.add_child(row_starved)
 	var marks_starved := _warn_marks(row_starved)
 	h._assert_hud("short crew (c2): a no-Max row with 0 workers and a useful 39 is short by ONE (%s)"
-			% [(marks_starved[0] as Label).tooltip_text if not marks_starved.is_empty() else "no mark"],
-		marks_starved.size() == 1 and (marks_starved[0] as Label).tooltip_text == HANDS_SENTENCE)
+			% [(marks_starved[0] as Control).tooltip_text if not marks_starved.is_empty() else "no mark"],
+		marks_starved.size() == 1 and (marks_starved[0] as Control).tooltip_text == HANDS_SENTENCE)
 	# …and a row at its Max (or beyond what is useful) is not short either.
 	var at_max := _short_assignment(2, 2, 5, [])
 	var row_max := _short_row([at_max], at_max, [])
@@ -1020,7 +1068,7 @@ func _short_crew_claims() -> void:
 	var row_d := _short_row([d], d, [keeping])
 	column.add_child(row_d)
 	var marks_d := _warn_marks(row_d)
-	var hover_d := (marks_d[0] as Label).tooltip_text if not marks_d.is_empty() else ""
+	var hover_d := (marks_d[0] as Control).tooltip_text if not marks_d.is_empty() else ""
 	h._assert_hud("short crew (d): a row with short keeping AND a short crew has ONE ⚠ whose hover carries both (%s)"
 			% hover_d.replace("\n", " / "),
 		marks_d.size() == 1 and hover_d.contains(HANDS_SENTENCE)

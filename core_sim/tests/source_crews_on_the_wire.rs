@@ -99,6 +99,7 @@ fn world_with_a_keeping_band() -> (App, UVec2) {
             fed_party_workers: Default::default(),
             last_food_spoiled: 0.0,
             last_food_into_store: 0.0,
+            last_food_miscounted: 0.0,
             last_food_from_store: 0.0,
             last_food_kept: 0.0,
             last_turn_food_transfers: Default::default(),

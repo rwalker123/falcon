@@ -87,10 +87,14 @@ const KIND_STARVING := "starving"
 const KIND_FOOD_FALLING := "food_falling"
 # A low-yield proposal of new ground (no idle hands: everyone works, for almost nothing).
 const KIND_LOW_YIELD := "low_yield"
+# A storage proposal (food rotting; no idle hands, not falling, no low-yield hands).
+const KIND_SPOILING := "spoiling"
 # The chief's land warning: advice beside any offer, answered with Not now alone.
 const KIND_LAND_SHORTFALL := "land_shortfall"
 # The tribe leader's proposal (`.claude/rules/client/tribe-panel.md`): one row per tribe, answered with `tribe_proposal`.
 const KIND_TRIBE_PROPOSAL := HudTribeVocab.ORB_KIND
+# A band that can join its people's city (#865): one row per offered band, answered with `city_join`.
+const KIND_CITY_JOIN_OFFER := HudTribeVocab.ORB_JOIN_KIND
 const KIND_LOSING_POPULATION := "losing_population"
 const KIND_AWAITING_ORDERS := "awaiting_orders"
 # A penned herd its keeper cannot feed — it shrinks every turn (docs/plan_corral_managed_population.md).
@@ -141,8 +145,10 @@ const KIND_ICON := {
 	KIND_LOSING_POPULATION: "▼",
 	KIND_FOOD_FALLING: "▼",
 	KIND_LOW_YIELD: "🛠",
+	KIND_SPOILING: "🏺",
 	KIND_LAND_SHORTFALL: "▼",
 	KIND_TRIBE_PROPOSAL: "★",
+	KIND_CITY_JOIN_OFFER: "★",
 	KIND_AWAITING_ORDERS: FoodIcons.STATUS_ICONS[FoodIcons.STATUS_AWAITING],
 	KIND_STARVING_PEN: FoodIcons.POLICY_ICONS[FoodIcons.POLICY_CORRAL],
 	KIND_UNDER_KEPT_RUNG: FoodIcons.POLICY_ICONS[FoodIcons.POLICY_SOW],
@@ -175,6 +181,7 @@ const KIND_ICON_SPRITE := {
 	KIND_KNOWLEDGE_LEARNED: HudKnowledgeVocab.LAUNCH_MARK,
 	KIND_IDLE_WORKERS: "workers",
 	KIND_LOW_YIELD: "workers",
+	KIND_SPOILING: "storage_pit",
 	KIND_CREW_HANDOFF: "workers",
 	KIND_GATHERING: "gathering",
 	# **AN EMPTY BOWL, NOT THE 🍖 IT REPLACES.** A meat cut is the state this alert does NOT
@@ -183,6 +190,11 @@ const KIND_ICON_SPRITE := {
 	# silhouette — and it does not have to carry the meaning alone: the row's DANGER stripe is
 	# immediately to its left and its label is immediately to its right.
 	KIND_STARVING: "starving",
+	# The three under-kept / starving-pen rows wear their ladder verb's art (`HudSprites.for_policy`'s
+	# mark id IS the verb); the `KIND_ICON` glyph is the fallback if the texture is null.
+	KIND_STARVING_PEN: FoodIcons.POLICY_CORRAL,
+	KIND_UNDER_KEPT_RUNG: FoodIcons.POLICY_SOW,
+	KIND_UNDER_KEPT_HERD: FoodIcons.POLICY_TAME,
 }
 
 # ---- geometry (named constants; no magic literals) -------------------------
@@ -372,6 +384,10 @@ const ROW_H_PADDING := 12
 const ROW_SEPARATION := 12
 const SEV_STRIPE_WIDTH := 3
 const ROW_ICON_SIZE := 30
+## Side of a SYMBOL-family mark in a row's icon column (`SymbolSprites`: the star and the pennant). The
+## column is 30px so the pictures above fill it; a symbol replaces a one-glyph text mark and is sized to
+## that glyph, not to the column, then centred in it.
+const ROW_SYMBOL_SIZE := 18
 ## The gap around a proposal block's sentence and its buttons.
 const PROPOSAL_BLOCK_PADDING := 6
 ## The land warning's two lines are set a size down so the headline and the suggestion stay two lines
@@ -776,6 +792,11 @@ func _highest_severity_color() -> Color:
 			best_rank = r
 			color = _severity_color(String(entry.get("severity", SEVERITY_INFO)))
 	return color
+
+## The tinted symbol-family art standing for a kind's glyph, or `null` when that glyph has none (the
+## caller keeps the Label). Built fresh per call: it is a node.
+func _kind_symbol_rect(kind: String, tint: Color) -> TextureRect:
+	return SymbolSprites.symbol_rect(SymbolSprites.key_for_glyph(_kind_icon(kind)), ROW_SYMBOL_SIZE, tint)
 
 func _kind_icon(kind: String) -> String:
 	return String(KIND_ICON.get(kind, KIND_ICON_FALLBACK))
@@ -1184,6 +1205,7 @@ func _proposal_block(proposal: Dictionary) -> Control:
 	col.add_theme_constant_override("separation", PROPOSAL_BLOCK_PADDING)
 	panel.add_child(col)
 	var is_advice := bool(proposal.get(HudAttentionVocab.PROPOSAL_ADVICE_KEY, false))
+	var is_join := bool(proposal.get(HudTribeVocab.ORB_JOIN_FLAG, false))
 	var text := Label.new()
 	if is_advice:
 		text.text = HudAttentionVocab.LAND_ADVICE_HEADLINE_FORMAT % [
@@ -1206,6 +1228,17 @@ func _proposal_block(proposal: Dictionary) -> Control:
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	buttons.add_theme_constant_override("separation", ROW_SEPARATION)
 	col.add_child(buttons)
+	if is_join:
+		# The offer's one button: there is no "not now" - the only way to say no is to move the band.
+		var join := Button.new()
+		join.text = HudTribeVocab.JOIN_NOW_LABEL
+		join.tooltip_text = HudTribeVocab.JOIN_NOW_TOOLTIP
+		join.focus_mode = Control.FOCUS_NONE
+		HudStyle.apply_button(join, "primary")
+		join.set_meta(HudTribeVocab.ORB_JOIN_FLAG, true)
+		join.pressed.connect(_on_proposal_pressed.bind(HudTribeVocab.ORB_JOIN_ACTION, proposal))
+		buttons.add_child(join)
+		return panel
 	var not_now := Button.new()
 	not_now.text = HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL
 	not_now.tooltip_text = HudAttentionVocab.PROPOSAL_NOT_NOW_TOOLTIP
@@ -1232,6 +1265,7 @@ func _on_proposal_pressed(action: String, proposal: Dictionary) -> void:
 		HudAttentionVocab.PROPOSAL_BUILD_KEY: String(proposal.get(HudAttentionVocab.PROPOSAL_BUILD_KEY, "")),
 		# A tribe leader's block says so, and `Main.format_chief_proposal` answers it as `tribe_proposal`.
 		HudTribeVocab.ORB_PROPOSAL_TRIBE_FLAG: bool(proposal.get(HudTribeVocab.ORB_PROPOSAL_TRIBE_FLAG, false)),
+		HudTribeVocab.ORB_JOIN_FLAG: bool(proposal.get(HudTribeVocab.ORB_JOIN_FLAG, false)),
 	})
 
 func _reason_row(entry: Variant) -> Button:
@@ -1264,6 +1298,7 @@ func _reason_row(entry: Variant) -> Button:
 	# `BandCityPanel._apply_stage_visual` uses for its stage tokens).
 	var kind := String(entry.get("kind", ""))
 	var kind_sprite := HudSprites.for_mark(String(KIND_ICON_SPRITE.get(kind, "")))
+	var symbol_art := _kind_symbol_rect(kind, color) if kind_sprite == null else null
 	if kind_sprite != null:
 		var icon_rect := TextureRect.new()
 		icon_rect.texture = kind_sprite
@@ -1278,6 +1313,16 @@ func _reason_row(entry: Variant) -> Button:
 		# to a severity accent would flatten the two tones into one and destroy the thing that makes it
 		# read at row size. The severity is already carried, to its immediate left, by the stripe.
 		row.add_child(icon_rect)
+	elif symbol_art != null:
+		# **A SYMBOL IS TINTED, THE OPPOSITE OF THE PICTURES ABOVE**: the kind's glyph (`KIND_ICON`) has
+		# bundled art in the symbols family, one flat white tone, and takes the severity accent exactly as
+		# the Label branch's glyph did. The glyph stays in `KIND_ICON` as the needle and the fallback.
+		var symbol_slot := CenterContainer.new()
+		symbol_slot.custom_minimum_size = Vector2(ROW_ICON_SIZE, ROW_ICON_SIZE)
+		symbol_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		symbol_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		symbol_slot.add_child(symbol_art)
+		row.add_child(symbol_slot)
 	else:
 		var icon := Label.new()
 		icon.text = _kind_icon(kind)

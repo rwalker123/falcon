@@ -176,6 +176,9 @@ fn walk_object(
                     );
                 }
             }
+            // A free-form object (`config`'s patches): the schema says any keys, any values, and the
+            // kind's own `from_json_str` is the check on what they hold.
+            Some(Value::Bool(true)) => {}
             _ => errors.push(format!("{at}: the schema describes no object here")),
         }
         return;

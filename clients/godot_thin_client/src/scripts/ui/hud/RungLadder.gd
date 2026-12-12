@@ -60,6 +60,8 @@ const STATE_OPEN := "open"
 const ROW_RUNG_KEY := "rung"
 const ROW_IMPROVEMENT_KEY := "improvement"
 const ROW_NAME_KEY := "name"
+## The verb whose bundled art (`HudSprites.for_policy`) stands in for the glyph leading the row's name.
+const ROW_VERB_ART_KEY := "verb_art"
 const ROW_STATE_KEY := "state"
 const ROW_WORK_KEY := "work_remaining"
 const ROW_TURNS_KEY := "turns_remaining"
@@ -128,6 +130,11 @@ const CROP_COMMITTED_SPECIES_KEY := "committed_species"
 ## The row keys `crop_choices` publishes and `build_crop_step` renders, `track`'s own convention.
 const CROP_SPECIES_KEY := "species"
 const CROP_LABEL_KEY := "label"
+## The plant's crop ROLE; the row's label keeps the role's glyph as its lead and the button swaps it
+## for the role's art (`Button.icon`) at render time.
+const CROP_ROLE_KEY := "role"
+## The `icon_max_width` of a crop row's role art, tracking the row's font.
+const CROP_ROW_ICON_PX := HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE
 ## What this crop would COST and what it would PAY, as one aside beneath the row. It was
 ## `CROP_PAYOFF_KEY` while a crop row carried payoffs alone; a key named for the payoffs while
 ## holding a price is how a reader comes to believe the work figure is one.
@@ -197,6 +204,7 @@ static func track(kind: String, source: Dictionary, prefix: String, improvement:
             ROW_RUNG_KEY: rung_key,
             ROW_IMPROVEMENT_KEY: verb,
             ROW_NAME_KEY: _rung_name(verb, source, prefix),
+            ROW_VERB_ART_KEY: verb,
             ROW_WORK_KEY: WORK_UNKNOWN,
             ROW_TURNS_KEY: SourceForecast.BUILD_TURNS_NO_ESTIMATE,
             ROW_REASONS_KEY: [] as Array[String],
@@ -800,9 +808,15 @@ static func _stamp_row(node: Control, row: Dictionary, state: String) -> void:
     node.set_meta(HudWorkVocab.RUNG_TRACK_RUNG_META, String(row.get(ROW_RUNG_KEY, "")))
     node.tooltip_text = String(row.get(ROW_TOOLTIP_KEY, ""))
 
-static func _row_name_label(row: Dictionary, ink: Color) -> Label:
+static func _row_name_label(row: Dictionary, ink: Color) -> Control:
     var name := Label.new()
     name.text = String(row.get(ROW_NAME_KEY, ""))
+    var art := HudSprites.for_policy(String(row.get(ROW_VERB_ART_KEY, "")))
+    var lead := FoodIcons.for_policy(String(row.get(ROW_VERB_ART_KEY, ""))) + " "
+    if art != null and name.text.begins_with(lead):
+        # Art OR glyph, never both: the name keeps its words and the mark leads it as a texture.
+        name.text = name.text.substr(lead.length())
+        return _name_with_art(name, art, row, ink)
     name.clip_text = true
     name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
     name.custom_minimum_size = Vector2(float(row.get(ROW_NAME_WIDTH_KEY,
@@ -811,6 +825,26 @@ static func _row_name_label(row: Dictionary, ink: Color) -> Label:
     name.add_theme_font_size_override("font_size", HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE)
     name.mouse_filter = Control.MOUSE_FILTER_IGNORE
     return name
+
+## A rung's name led by its verb's ART: one `HBoxContainer` of the mark and the words, the pair taking the
+## name column's width so the row's value column does not move.
+static func _name_with_art(name: Label, art: Texture2D, row: Dictionary, ink: Color) -> Control:
+    var box := HBoxContainer.new()
+    box.custom_minimum_size = Vector2(float(row.get(ROW_NAME_WIDTH_KEY,
+        HudWorkVocab.RUNG_TRACK_NAME_WIDTH)), 0.0)
+    box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var mark := HudWidgets.build_marker_icon(art, "", HudWorkVocab.WORK_ROW_ICON_WIDTH,
+        HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE)
+    mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    box.add_child(mark)
+    name.clip_text = true
+    name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    name.add_theme_color_override("font_color", ink)
+    name.add_theme_font_size_override("font_size", HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE)
+    name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    box.add_child(name)
+    return box
 
 ## **THE RUNG AS A BUTTON.** A `PanelContainer` holds two children over one rect: a ghost `Button` that
 ## is the hit area and the chrome (FIRST, so it draws beneath), and the content — name, face and the
@@ -1288,6 +1322,7 @@ static func crop_choices(source: Dictionary, prefix: String,
         rows.append({
             CROP_SPECIES_KEY: String(entry.get("species", "")),
             CROP_LABEL_KEY: _crop_label(entry),
+            CROP_ROLE_KEY: String(entry.get("role", "")),
             CROP_FACE_KEY: _crop_face(entry, improvement, sown),
         })
     if rows.is_empty():
@@ -1377,6 +1412,16 @@ static func build_crop_step(rows: Array[Dictionary], on_pick: Callable,
 static func _build_crop_row(row: Dictionary, on_pick: Callable) -> Button:
     var pick := Button.new()
     pick.text = String(row.get(CROP_LABEL_KEY, ""))
+    var role := String(row.get(CROP_ROLE_KEY, ""))
+    var role_glyph := FoodIcons.for_crop_role(role)
+    var role_path := CropRoleSprites.path_for(role) if role_glyph != "" else ""
+    var role_tex: Texture2D = IconSprites.texture_for(role_path) if role_path != "" else null
+    if role_tex != null and pick.text.begins_with(role_glyph + " "):
+        # Art OR glyph, never both: the label keeps its words and the role's art leads it.
+        pick.text = pick.text.substr(role_glyph.length() + 1)
+        pick.icon = role_tex
+        pick.expand_icon = true
+        pick.add_theme_constant_override("icon_max_width", CROP_ROW_ICON_PX)
     pick.set_meta(HudWorkVocab.RUNG_CROP_ROW_META, String(row.get(CROP_SPECIES_KEY, "")))
     pick.focus_mode = Control.FOCUS_NONE
     pick.alignment = HORIZONTAL_ALIGNMENT_LEFT

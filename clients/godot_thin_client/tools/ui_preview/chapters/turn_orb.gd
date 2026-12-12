@@ -1150,6 +1150,8 @@ func _leader_emerged_frame() -> void:
 	h._hud.turn_orb.open_popover()
 	await h._settle()
 	await h._save("turn_orb_leader_emerged")
+	h._assert_hud("star symbol — a leader-emerged row wears the `star` art",
+		preload("res://tools/ui_preview/node_query.gd").has_symbol_art(h._hud.turn_orb, SymbolSprites.KEY_STAR))
 	var rows := _orb_rows()
 	for row in rows:
 		print("ui_preview: orb row  %s | %s" % [String(row["label"]), String(row["detail"])])
@@ -1707,7 +1709,48 @@ func _low_yield_state() -> void:
 	h._assert_turn_orb("low yield with idle hands — only the idle row carries the proposal",
 		idle_rows.size() == 1
 			and String((idle_rows[0] as Dictionary).get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS)
+	await _spoiling_state()
 	await _land_shortfall_state()
+
+
+# ---- THE SPOILING PROPOSAL: A STORAGE BUILD, LOWEST PRECEDENCE -------------------------------------
+const SPOILING_TEXT := "Food spoiling · Rushford's elders propose: build a drying rack — 2.5 food a turn spoiling"
+const SPOILING_BUILD_KEY := "food_stores:drying_rack"
+
+func _spoiling_band(idle: int) -> Dictionary:
+	var band := _proposal_band(1, SPOILING_TEXT, [], true)
+	band["idle_workers"] = idle
+	band["chief_proposals"][0]["trigger"] = HudAttentionVocab.PROPOSAL_TRIGGER_SPOILING
+	band["chief_proposals"][0]["build_key"] = SPOILING_BUILD_KEY
+	return band
+
+func _spoiling_state() -> void:
+	var band := _spoiling_band(FALLING_NO_IDLE_HANDS)
+	var rows := _proposal_rows(band)
+	var row: Dictionary = rows[0] if rows.size() == 1 else {}
+	h._assert_turn_orb("spoiling — exactly one row carries the proposal, and it is the spoiling row",
+		rows.size() == 1 and String(row.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_SPOILING
+			and String(row.get("severity", "")) == HudAttentionVocab.ATTENTION_SEVERITY_WARN)
+	h._assert_turn_orb("spoiling — label and detail are the vocab's (got %s / %s)"
+			% [str(row.get("label", "")), str(row.get("detail", ""))],
+		String(row.get("label", "")) == HudAttentionVocab.ATTENTION_SPOILING_LABEL_FORMAT % HudFormat.band_name(band)
+			and String(row.get("detail", "")) == HudAttentionVocab.ATTENTION_SPOILING_DETAIL)
+	h._hud.update_band_alerts([band])
+	h._hud.turn_orb.open_popover()
+	await h._settle()
+	h._assert_turn_orb("spoiling — the popover names the band and carries the sim's sentence",
+		NodeQuery.has_label_containing(h._hud.turn_orb._popover, "food spoiling")
+			and NodeQuery.has_label_containing(h._hud.turn_orb._popover, SPOILING_TEXT))
+	h._assert_turn_orb("spoiling — Approve and Not now are on the entry",
+		_proposal_buttons(HudAttentionVocab.PROPOSAL_APPROVE_LABEL).size() == 1
+			and _proposal_buttons(HudAttentionVocab.PROPOSAL_NOT_NOW_LABEL).size() == 1)
+	await h._save("chief_proposal_spoiling")
+	h._hud.turn_orb.toggle_popover()
+	h._hud.turn_orb.set_attention([])
+	var idle_rows := _proposal_rows(_spoiling_band(PROPOSAL_IDLE_HANDS))
+	h._assert_turn_orb("spoiling with idle hands — only the idle row carries the proposal",
+		idle_rows.size() == 1
+			and String((idle_rows[0] as Dictionary).get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS)
 
 
 # ---- THE CHIEF'S LAND WARNING: ADVICE BESIDE A BUILD OFFER, NO APPROVE --------------------------------

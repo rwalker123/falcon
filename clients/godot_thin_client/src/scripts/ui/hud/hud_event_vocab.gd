@@ -300,6 +300,11 @@ const RUNG_BY_KIND := {
 	"tribe_band_joined": RUNG_NOTABLE,
 	"tribe_band_left": RUNG_NOTABLE,
 	"tribe_dissolved": RUNG_NOTABLE,
+	# **A CITY FALLING, A BAND BECOMING A WARD OF ONE OR CUT OFF FROM IT** (#865, labels built in the sim). A fallen city
+	# is an investment lost, the Alert rung's own description; a ward joining or leaving is the tribe lines' Notable.
+	"city_fell": RUNG_ALERT,
+	"ward_joined": RUNG_NOTABLE,
+	"ward_left": RUNG_NOTABLE,
 	# **A MATERIAL THE STANDING BILLS EAT FASTER THAN IT ARRIVES** (`docs/plan_standing_upkeep.md`
 	# §4.9 item 12). Alert, and it NAMES THE BAND — this line is what replaced the faction `Gear`
 	# row's `⚠ 1 band` → *which band* drill-down, and a faction-level warning that says something is

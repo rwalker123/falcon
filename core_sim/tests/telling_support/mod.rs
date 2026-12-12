@@ -88,6 +88,14 @@ pub fn spawn_world() -> App {
         .insert_resource(core_sim::TribeRegistry::default());
     app.world
         .insert_resource(core_sim::SettlementStages::default());
+    // The city layer `advance_settlements` reads: the registry and the link test's world.
+    app.world.insert_resource(core_sim::CityRegistry::default());
+    app.world
+        .insert_resource(core_sim::ConnectionLedger::default());
+    app.world
+        .insert_resource(core_sim::routes::RoadRegistry::default());
+    app.world
+        .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world
         .insert_resource(core_sim::SettlementStageConfigHandle::default());
     app.world
@@ -127,6 +135,7 @@ pub fn spawn_band(app: &mut App, faction: FactionId, size: u32) {
             fed_party_workers: Default::default(),
             last_food_spoiled: 0.0,
             last_food_into_store: 0.0,
+            last_food_miscounted: 0.0,
             last_food_from_store: 0.0,
             last_food_kept: 0.0,
             last_turn_food_transfers: Default::default(),

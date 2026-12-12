@@ -43,6 +43,13 @@ const COUNCIL_POSSESSIVE := "The elders'"
 
 const ORDER_NAMES := {KIND_FOOD: "Food", KIND_FODDER: "Fodder"}
 const ORDER_ICONS := {KIND_FOOD: "🍖", KIND_FODDER: "🌾"}
+## The `HudSprites` mark each order line draws in its icon column (`hud/food.png`, `hud/wood.png`,
+## `hud/stone.png`); `order_icon`'s glyph is the fallback on a null texture, and an order with no entry
+## here keeps its glyph. Fodder is not here: it wears the crop-role FODDER mark (`ORDER_CROP_ROLE_MARKS`).
+const ORDER_MARKS := {KIND_FOOD: "food", "wood": "wood", "stone": "stone"}
+## Orders whose mark is a `CropRoleSprites` role rather than a `HudSprites` mark: the Fodder order draws
+## the tile card's bound bale, which already means "feed for animals" on this same dark panel.
+const ORDER_CROP_ROLE_MARKS := {KIND_FODDER: FoodIcons.CROP_ROLE_FODDER}
 const ORDER_NAME_META := &"band_order_name"
 const ORDER_LINE_META := &"band_order_line"
 const ORDER_STATE_META := &"band_order_state"
@@ -177,6 +184,11 @@ const ALSO_FOOD_WORD := "food"
 const BY_PRODUCTS: Array[String] = ["hide", "bone", "fibre"]
 const BY_PRODUCT_NAMES := {"hide": "Hide", "bone": "Bone", "fibre": "Fibre"}
 const BY_PRODUCT_ICONS := {"hide": "🦌", "bone": "🦴", "fibre": "🧵"}
+## The `HudSprites` mark each by-product line draws (`hud/hide.png`, `hud/bone.png`, `hud/fibre.png`);
+## `BY_PRODUCT_ICONS` is the fallback on a null texture.
+const BY_PRODUCT_MARKS := {"hide": "hide", "bone": "bone", "fibre": "fibre"}
+## The by-product mark's art box: these lines are a size smaller than the order lines above them.
+const BY_PRODUCT_ICON_ART_PX := 16.0
 const BY_PRODUCT_SOURCE := {"hide": "hunting", "bone": "hunting", "fibre": "gathering"}
 const BY_PRODUCT_ON_HAND_FORMAT := "%s · %s on hand"
 const BY_PRODUCT_GAIN_FORMAT := "+%.1f a turn from %s"
@@ -301,6 +313,8 @@ const SRC_NAME_MIN_WIDTH := 120.0
 const GROUP_PADDING := 8
 const GROUP_SEPARATION := 4
 const ORDER_ICON_WIDTH := 18.0
+## The order mark's art box: the whole icon column, since the log and the block are wider than tall.
+const ORDER_ICON_ART_PX := ORDER_ICON_WIDTH
 const LINE_FONT_SIZE := 12
 const SMALL_FONT_SIZE := 10
 const STATE_FONT_SIZE := 11
@@ -459,6 +473,9 @@ static func order_name(kind: String) -> String:
     if ORDER_NAMES.has(kind):
         return String(ORDER_NAMES[kind])
     return kind.capitalize()
+
+static func order_mark(kind: String) -> String:
+    return String(ORDER_MARKS.get(kind, ""))
 
 static func order_icon(kind: String) -> String:
     if ORDER_ICONS.has(kind):

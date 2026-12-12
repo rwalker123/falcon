@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Readout := preload("res://tools/ui_preview/readouts.gd")
+
 ## **THE FAMILY LIMIT** (issue #691) - `band_panel_preview`'s states for the breeding ceiling, in a file of
 ## their own so the fixtures do not grow the 25k-line harness. Driven from the harness's run order
 ## (`h`), rendering into the same long-lived panel, and APPENDED LAST so no earlier frame moves.
@@ -101,7 +103,7 @@ func _show(band: Dictionary) -> void:
 
 func _vitals_text() -> String:
 	var label: RichTextLabel = h._first_rich_text(h._panel._zones.get(BandCityPanel.ZONE_BAND))
-	return "" if label == null else label.get_parsed_text()
+	return "" if label == null else Readout.plain_glyph_text(label)
 
 func _popover_text() -> String:
 	var label: RichTextLabel = h._hud._disclosures._breakdown_popover_label

@@ -626,8 +626,9 @@ on that seam and never on a catalog engine.
 ### What exists
 
 - **The Telling already has writing as a medium.** `voice.mediums` climbs oral → painted → written
-  (`beat_config.json`, `telling/medium.rs`), gated on `sedentarization.score >= 70` **and**
-  `discovery.progress.cultivation >= 1.0`, never regressing. It is **presentational only**, by rule:
+  (`beat_config.json`, `telling/medium.rs`), gated on `discovery.progress.writing >= 1.0` (it was
+  `sedentarization.score >= 70` and `discovery.progress.cultivation >= 1.0` before #712), never
+  regressing. It is **presentational only**, by rule:
   it changes how the telling is shown and selects no copy. The concept's fourth rung, `archive`,
   was deliberately not shipped because no sim state could gate it.
 - **The knowledge ledger** teaches lessons by practice (~20 work each). Writing has no lesson.
@@ -682,6 +683,30 @@ ledger is its natural extension.
 
 Levers: management capacity at start, what the writing lesson adds to it, the miscount share, and
 the lesson's pace.
+
+### As built (#712)
+
+- **A store on the books is a granary or better**, not a pit. The pit is its band's second larder
+  (#709): one band fills it and draws on it, so it is watched the way the rack is. The granary is the
+  first store sized for a people, the one the city stage reads, and the first that holds enough
+  surplus to move around. The cut is a config rung (`books_from_rung`), the shape of the city stage's
+  `min_store_rung`.
+- **A route on the books is a pooling link of a network that shipped goods this turn.** A road is a
+  tile, not a path; the object goods travel over is the logistics link between two bands. Every
+  link of a network that shipped counts, since the shared pot does not say which link carried what. A work party's haul is
+  not on the books: its own band carries it home, the way a field is kept by the band that eats it.
+- **The loss is spread, not aimed.** Over capacity, every thing on the books loses
+  `miscount share × (kept − room) ÷ kept` of the food moving through it — into a granary, or shipped
+  along a link (charged to the sending band). Naming *which* granary is the excess would need an
+  ordering the player cannot see; the shipped leader-reach loss (#870) has the same even shape. Food
+  only: the loss is a Food line term, and a material loss would show nowhere.
+- **The lesson is practised by each thing on the books that carried traffic this turn**, credited
+  once per people per turn, faster while over room. A people with no granary and no link never
+  practises it.
+- **The player-facing word is "Books"** — "Books: 5 kept, room for 3" — because "capacity" read as
+  carry capacity. A tooltip says what is on the books: granaries and the routes goods moved along.
+- **A ruler's and a faction leader's reach** reading this number waits on the levels that have them
+  (#856, #858).
 
 ## One work party: hunt and forage are the same thing (decided)
 

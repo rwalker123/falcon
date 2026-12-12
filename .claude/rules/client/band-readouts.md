@@ -1885,6 +1885,8 @@ ceiling"). The Band tab states its EFFECT on growth; the limit itself is a FACTI
 
 ## THE TRIBE READOUT — one line under the leader block (#861)
 
+The Band tab also carries a `Toward <stage>` block under the tribe line for a band in no tribe (`TribePage.build_settlement_block` over its `settlement_progress`; hidden when `stage_id` is empty): see `tribe-panel.md` → "Toward <stage>".
+
 The Band tab's `BandTribeBlock` (`BandPanelController._build_tribe_block`) is the block directly after
 the leader block, in the same column: ONE non-wrapping line. It reads `tribe_name`,
 `tribe_member_names` (largest band first), `tribe_leader_name` / `tribe_leader_kind` (0 none, 1

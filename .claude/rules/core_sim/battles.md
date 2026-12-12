@@ -169,7 +169,7 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 The army's **defence share, pursue switch and front order are the band's Home unit's orders** (`army::UnitOrders`,
 below); the card reads and writes them there, and the muster reads the Home unit's *effective* orders.
 
-## The commands (`battle/orders.rs`, proto 106 and 107)
+## The commands (`battle/orders.rs`, proto 107 and 108)
 
 Two verbs, both addressed to a band, gated by `commanding_faction` like every faction-bearing order, refused
 on the `battle_round` feed channel, and replayable (they mutate the world):
@@ -226,7 +226,7 @@ state, not config: nothing rebuilds a drafted unit.
   plus the rest of the best weapon for attack (`best_weapon`, ties broken by item). Only an **override** (item ->
   count) is stored on the unit; `has` is the interim camp share (the band's weapon stock allocated Drafted units
   before Home, then totals aggregated up the tree). Rows ride only where requested or held is above 0.
-- **The commands** (`army/orders.rs`, proto field 108 `UnitOrderCommand`, one `action`-keyed message like
+- **The commands** (`army/orders.rs`, proto field 109 `UnitOrderCommand`, one `action`-keyed message like
   `TribeOrderCommand`, `CommandPayload::UnitOrder { faction_id, action: UnitOrderAction }`), all seat-gated through
   `commanding_faction`, replayable, refused on the `battle_round` feed channel, applied by `handle_unit_order`:
   `unit_draft <faction> <band> <warriors> [name=<text>]`, `unit_resize <faction> <unit> <warriors>`, `unit_disband
@@ -251,7 +251,7 @@ Design: `docs/plan_battles.md` -> "Sending a unit, and what it carries". A Draft
 people as a detached party; the unit stays in the order of battle, marked away.
 
 - **An away unit is `Unit.march: Option<UnitMarch { target, target_name, phase }>`** (`MarchPhase`: `Marching`, `Arrived`,
-  `Returning`; saved, `SAVE_FORMAT_VERSION` 92). `Unit::is_away` reads it. `drafted_total`, `drafted_home_of`,
+  `Returning`; saved, `SAVE_FORMAT_VERSION` 95). `Unit::is_away` reads it. `drafted_total`, `drafted_home_of`,
   `warriors_of` (a band's Home count), `requested_rows` and sync's shrink-to-fit read the units at home only, so an
   away unit's warriors are neither the Home unit's nor trimmed when the Warrior row falls below them. An away unit is
   refused `unit_resize`, `unit_disband`, `unit_move` and `unit_request` ("that unit is away; recall it first.").
@@ -368,7 +368,7 @@ open.
 - **The wire.** `BattleGroupState` appends `unitName` (the unit's resolved name) and `unitFaction` (its people's id), empty / 0 for an army or
   militia group. `BattleState` appends `siteKind` (`"camp"` / `"field"`), `fieldX`, `fieldY`; `camp` reads `0` for a field
   battle. A field battle's peoples are read off its Unit groups' units, so it reaches both and no third. Saved
-  (`SAVE_FORMAT_VERSION` 93: `Battle.site`, `BattleGroup.holds_side`, `MarchPhase::Meeting`).
+  (`SAVE_FORMAT_VERSION` 96: `Battle.site`, `BattleGroup.holds_side`, `MarchPhase::Meeting`).
 
 ### The victory orders (`army/victory.rs`)
 

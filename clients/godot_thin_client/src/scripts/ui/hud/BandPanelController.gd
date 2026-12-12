@@ -364,6 +364,10 @@ var _faction_open_row: int = FACTION_ROW_NONE
 ## page's twin: a fact about what this PANEL shows, re-resolved against the roster every snapshot, with
 ## `panel_band()` left alone so leaving the page returns to the band the player was reading.
 var _tribe_page_id: int = HudTribeVocab.NO_TRIBE
+## **THE PANEL'S SUBJECT IS A CITY'S PAGE** (#865) - the tribe page's twin in city mode, keyed by `city_id`
+## (`HudTribeVocab.NO_CITY` for none). A city's bands ARE its tribe, but a lone chiefed band can be a city with no
+## tribe behind it, so the page is keyed by the city, never by `tribe_id`.
+var _city_page_id: int = HudTribeVocab.NO_CITY
 ## The band ids of the tribe the page last showed, so a tribe that dissolves under the page falls back to
 ## its first former member's own panel.
 var _tribe_former_members: Array[int] = []
@@ -943,6 +947,10 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
     # The leader block is FIRST in the flat stack and in the left column (#859).
     var leader: Control = _build_leader_block(band) if with_vitals else null
     var tribe: Control = _build_tribe_block(band) if with_vitals else null
+    # A band in no tribe shows its own next stage here; a tribe member's belongs to the tribe page.
+    var toward: Control = null
+    if with_vitals and String(band.get(HudTribeVocab.KEY_TRIBE_NAME, "")) == "":
+        toward = TribePage.build_settlement_block(band.get(HudTribeVocab.KEY_SETTLEMENT_PROGRESS, {}))
     var people := _build_people_block(band)
     # The chart is ALWAYS built; only its height answers the tier. `TALL` gets the full series, every
     # shorter tier the compact one — same series, same empty marker, drawn denser.
@@ -985,6 +993,8 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
         blocks.append({"control": leader, "column": BAND_COLUMN_LARDER})
     if tribe != null:
         blocks.append({"control": tribe, "column": BAND_COLUMN_LARDER})
+    if toward != null:
+        blocks.append({"control": toward, "column": BAND_COLUMN_LARDER})
     if vitals != null:
         blocks.append({"control": vitals, "column": BAND_COLUMN_LARDER})
     if people != null:
@@ -1329,13 +1339,26 @@ func _build_tribe_block(band: Dictionary) -> Control:
                 and not bool(other.get("is_expedition", false)):
             others.append(other)
     var view := HudFormat.band_tribe_progress(band, others, _band_labor.connections())
-    if view.is_empty():
+    var join_line := HudFormat.city_join_line(band)
+    if view.is_empty() and join_line == "":
         return null
     var block := VBoxContainer.new()
     block.name = HudWorkVocab.BAND_TRIBE_BLOCK_NAME
     block.set_meta(HudWorkVocab.BAND_TRIBE_BLOCK_META, true)
     block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     block.mouse_filter = Control.MOUSE_FILTER_PASS
+    if join_line != "":
+        # **THE JOIN CLOCK** (#865): a band that is not a ward but could be one counts down to joining; the same
+        # sentence the orb's offer carries. Moving the band is the only way to say no.
+        var join := Label.new()
+        join.text = join_line
+        join.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        join.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        join.add_theme_color_override("font_color", HudStyle.WARN)
+        join.set_meta(HudTribeVocab.JOIN_BAND_LINE_META, join_line)
+        block.add_child(join)
+        if view.is_empty():
+            return block
     var line := RichTextLabel.new()
     line.name = HudWorkVocab.BAND_TRIBE_LINE_NAME
     line.set_meta(HudWorkVocab.BAND_TRIBE_LINE_META, true)
@@ -1534,8 +1557,10 @@ func _build_roles_block(band: Dictionary) -> VBoxContainer:
     var scout_status := HudWorkVocab.scouting_line(_band_labor.scouting_state(band))
     var scout_hint := String(scout_status["text"])
     if HudBandLaborState.in_tribe(band):
-        scout_hint = HudWorkVocab.SCOUT_TRIBE_LINE if scout_hint == "" \
-            else HudWorkVocab.SCOUT_TRIBE_LINE_FORMAT % scout_hint
+        var ward := TribeRoster.is_ward(band)
+        var range_line := HudWorkVocab.SCOUT_CITY_LINE if ward else HudWorkVocab.SCOUT_TRIBE_LINE
+        var range_line_format := HudWorkVocab.SCOUT_CITY_LINE_FORMAT if ward else HudWorkVocab.SCOUT_TRIBE_LINE_FORMAT
+        scout_hint = range_line if scout_hint == "" else range_line_format % scout_hint
     scout_row.add_child(_build_role_card(band, HudWorkVocab.SCOUT_CARD_TITLE, scout_hint,
         HudConst.LABOR_KIND_SCOUT, scout_eff, orderable, false, bool(scout_status["short"])))
     # A visible predator within raid range turns the Warrior card's static hint into a live crimson
@@ -1767,7 +1792,8 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
         # **A MEMBER'S SCOUTING RANGE IS THE TRIBE'S AND IS READ-ONLY HERE** - it is stated on the tribe's page
         # (`TribePage`), whose stepper emits `tribe_scout_requested` through `_emit_tribe_scout`.
         range_value = Label.new()
-        range_value.text = HudTribeVocab.SCOUT_READONLY_FORMAT % workers
+        range_value.text = (HudTribeVocab.CITY_SCOUT_READONLY_FORMAT if TribeRoster.is_ward(band)
+            else HudTribeVocab.SCOUT_READONLY_FORMAT) % workers
         range_value.add_theme_color_override("font_color", HudStyle.INK if workers > 0 else HudStyle.INK_FAINT)
         range_value.set_meta(HudTribeVocab.SCOUT_READONLY_META, workers)
         range_value.set_meta(HudWorkVocab.SCOUT_RANGE_VALUE_META, true)
@@ -1807,8 +1833,10 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
                 _band_labor.scouting_state(band), int(band.get("watched_radius", 0)),
                 int(band.get("predators_kept_off", 0)))
             if HudBandLaborState.in_tribe(band):
-                range_tip = HudWorkVocab.SCOUT_TRIBE_TOOLTIP_FORMAT % String(band.get("tribe_name", "")) \
-                    + "\n" + range_tip
+                var tip_head := HudWorkVocab.SCOUT_CITY_TOOLTIP_FORMAT % String(band.get(HudTribeVocab.KEY_CITY_NAME, "")) \
+                    if TribeRoster.is_ward(band) \
+                    else HudWorkVocab.SCOUT_TRIBE_TOOLTIP_FORMAT % String(band.get("tribe_name", ""))
+                range_tip = tip_head + "\n" + range_tip
             HudWidgets.set_label_tooltip(range_value, range_tip)
     # A scout card at range +0 states nothing below its controls; every other card keeps its line.
     if hint != "" or not is_scout:
@@ -1926,6 +1954,7 @@ func _emit_tribe_scout(band: Dictionary, tiles: int) -> void:
         "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
         "band_id": band_id,
         "range": maxi(tiles, 0),
+        "city": TribeRoster.is_ward(band),
     })
 
 func _on_role_kit_picked(band: Dictionary, kind: String, kit_id: String, workers: int) -> void:
@@ -2578,7 +2607,8 @@ func _build_roadwork_pool_line(band: Dictionary, unseen: bool = false) -> PanelC
     return _build_pool_line(band, HudWorkVocab.ROLE_NAME_ROADWORK, HudWorkVocab.ROADWORK_ROLE_HINT,
         HudConst.LABOR_KIND_ROADWORK,
         _band_labor.effective_role_workers(band, HudConst.LABOR_KIND_ROADWORK), cover,
-        HudWorkVocab.POOL_ICON_ROAD_CREW, HudWorkVocab.ROAD_CREW_POOL_SUBLINE, "", extras)
+        HudWorkVocab.POOL_ICON_ROAD_CREW, HudWorkVocab.ROAD_CREW_POOL_SUBLINE, "", extras,
+        HudWorkVocab.ROAD_MARK)
 
 ## The road crew owes keeping on roads the band cannot see — the honesty rule's case 2, a quiet line
 ## under the pool row in its indent.
@@ -2607,7 +2637,7 @@ func _build_roadwork_unseen_line() -> MarginContainer:
 ## kit, so its command carries `NO_KIT_ID` and the sim resolves its own default.
 func _build_pool_line(band: Dictionary, role_name: String, hint: String, kind: String,
         effective: Dictionary, cover: Dictionary, icon: String, subline: String,
-        detail: String = "", extras: Array = []) -> PanelContainer:
+        detail: String = "", extras: Array = [], mark: String = "") -> PanelContainer:
     var workers := int(effective.get("workers", 0))
     var pending := bool(effective.get("pending", false))
     var coverage_line := HudWorkVocab.upkeep_pool_coverage_line(cover)
@@ -2629,7 +2659,7 @@ func _build_pool_line(band: Dictionary, role_name: String, hint: String, kind: S
     row.set_meta(HudWorkVocab.POOL_CARD_IDLE_META, idle_line if wants_idle_mark else "")
     row.tooltip_text = HudFormat.join_tooltip_lines([hint, coverage_line, tool_line, idle_line])
     row.mouse_filter = Control.MOUSE_FILTER_PASS
-    line.add_child(HudWidgets.build_marker_icon(null, icon, HudWorkVocab.WORK_ROW_ICON_WIDTH,
+    line.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(mark), icon, HudWorkVocab.WORK_ROW_ICON_WIDTH,
         HudWorkVocab.WORK_ROW_FONT_SIZE))
     var title := Label.new()
     title.text = role_name
@@ -2818,7 +2848,8 @@ func _build_roadwork_roster_row(band: Dictionary, model: Dictionary) -> PanelCon
     row.gui_input.connect(func(event: InputEvent) -> void:
         if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
             _toggle_work_inspector(String(model.get("key", ""))))
-    line.add_child(HudWidgets.build_marker_icon(null, HudWorkVocab.ROADWORK_ROSTER_ICON,
+    line.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(HudWorkVocab.ROAD_MARK),
+        HudWorkVocab.ROADWORK_ROSTER_ICON,
         HudWorkVocab.WORK_ROW_ICON_WIDTH, HudWorkVocab.WORK_ROW_FONT_SIZE))
     var title := Label.new()
     title.text = String(model["locator"])
@@ -3061,7 +3092,7 @@ func _tile_model(band: Dictionary, x: int, y: int, branch: String, assignment: D
         model["rung_name"] = HudStorageVocab.state_line(state,
             float(row.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION)),
             # `held_stores` is scoped to the tile the band keeps, so only the camp tile's row reads its shelf life.
-            HudStorageVocab.held_of(band, branch) if distance == 0 else {})
+            HudStorageVocab.held_rows_of(band, branch) if distance == 0 else [])
     _put_staffed_fields(model, _band_labor.effective_worker_map(band).get(key, {}), assignment)
     return model
 
@@ -3143,7 +3174,7 @@ func _name_band_store(model: Dictionary, band: Dictionary, catalog: Array) -> vo
         state = HudStorageVocab.StoreState.NOT_BUILT
     model["name"] = HudRouteVocab.rung_name_in(catalog, HudStorageVocab.store_rung_key(band, branch))
     model["rung_name"] = HudStorageVocab.state_line(state,
-        HudStorageVocab.band_build_fraction(band, branch), HudStorageVocab.held_of(band, branch))
+        HudStorageVocab.band_build_fraction(band, branch), HudStorageVocab.held_rows_of(band, branch))
     model["offer_build"] = HudStorageVocab.offers_build(band, branch) \
         or (stopped and HudStorageVocab.is_known_unheld_band_store(band, branch))
     model["building"] = state == HudStorageVocab.StoreState.BUILDING
@@ -3209,8 +3240,9 @@ func _add_for_tribe_mark(line: HBoxContainer, band: Dictionary, model: Dictionar
     if not _row_is_for_tribe(band, model):
         return
     var mark := Label.new()
-    mark.text = HudTribeVocab.FOR_TRIBE_MARK
-    mark.tooltip_text = HudTribeVocab.FOR_TRIBE_TOOLTIP
+    var ward := TribeRoster.is_ward(band)
+    mark.text = HudTribeVocab.CITY_FOR_MARK if ward else HudTribeVocab.FOR_TRIBE_MARK
+    mark.tooltip_text = HudTribeVocab.CITY_FOR_TOOLTIP if ward else HudTribeVocab.FOR_TRIBE_TOOLTIP
     mark.mouse_filter = Control.MOUSE_FILTER_PASS
     mark.add_theme_font_size_override("font_size", HudTribeVocab.MARK_FONT_SIZE)
     mark.add_theme_color_override("font_color", HudStyle.SIGNAL_DEEP)
@@ -3373,7 +3405,7 @@ func _put_tile_ladder_chip(strip_row: Dictionary, improvement: Dictionary, tile:
     if HudDepositVocab.is_queued(site) and not next_entry.is_empty():
         var verb := HudDepositVocab.catalog_verb(next_entry)
         strip_row["building_glyph"] = FoodIcons.for_policy(verb)
-        strip_row["building_sprite"] = HudTileVocab.rung_mark(next_entry)
+        strip_row["building_sprite"] = _rung_or_verb_mark(next_entry, verb)
         strip_row["building_name"] = HudDepositVocab.catalog_display_name(next_entry)
         strip_row["building_policy"] = verb
         strip_row["building_progress"] = HudDepositVocab.build_fraction_of(site)
@@ -3387,7 +3419,7 @@ func _put_tile_ladder_chip(strip_row: Dictionary, improvement: Dictionary, tile:
         _topbar.knowledge_labels() if _topbar != null else {}, crew, tile_info)
     if not ready.is_empty():
         strip_row["ready_glyph"] = FoodIcons.for_policy(HudDepositVocab.catalog_verb(ready))
-        strip_row["ready_sprite"] = HudTileVocab.rung_mark(ready)
+        strip_row["ready_sprite"] = _rung_or_verb_mark(ready, HudDepositVocab.catalog_verb(ready))
         strip_row["ready_name"] = HudDepositVocab.catalog_display_name(ready)
 
 ## **ONE WORKING'S ROW — a harvest or hunt row's shape** (the site rows' shell, `_site_row_shell`).
@@ -3427,7 +3459,9 @@ func _build_extract_row(band: Dictionary, model: Dictionary) -> PanelContainer:
     row.gui_input.connect(func(event: InputEvent) -> void:
         if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
             _open_source_sheet(model))
-    line.add_child(HudWidgets.build_marker_icon(null, FoodIcons.for_material(material),
+    # The material's bundled art (`hud/wood.png`, `hud/stone.png`, the one the order lines draw), sized as the
+    # forage and hunt rows size theirs; the emoji is only the fallback when the texture does not load.
+    line.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(material), FoodIcons.for_material(material),
         HudWorkVocab.WORK_ROW_ICON_WIDTH, HudWorkVocab.WORK_ROW_FONT_SIZE))
     var title := Label.new()
     title.text = String(model["name"])
@@ -3487,6 +3521,7 @@ func _extract_strip_row(model: Dictionary, deposit: Dictionary, ladder: Array[Di
     if climbing and not next_entry.is_empty():
         var verb := HudDepositVocab.catalog_verb(next_entry)
         row["building_glyph"] = FoodIcons.for_policy(verb)
+        row["building_sprite"] = _verb_mark(verb)
         row["building_policy"] = verb
         row["building_progress"] = meter
         # The working's own build crew (`builders_staffed` on its `deposits` row) and the hover it states.
@@ -3499,7 +3534,18 @@ func _extract_strip_row(model: Dictionary, deposit: Dictionary, ladder: Array[Di
             _topbar.knowledge_labels() if _topbar != null else {}, cutters)
         if not ready.is_empty():
             row["ready_glyph"] = FoodIcons.for_policy(HudDepositVocab.catalog_verb(ready))
+            row["ready_sprite"] = _verb_mark(HudDepositVocab.catalog_verb(ready))
     return row
+
+## The `HudSprites` mark id for an improvement verb, `""` where the verb has no art (the chip then keeps
+## its text glyph). The mark id IS the verb, so this only asks whether a texture stands behind it.
+static func _verb_mark(verb: String) -> String:
+    return verb.strip_edges().to_lower() if HudSprites.for_policy(verb) != null else ""
+
+## A tile-branch rung's own mark where it has one (`storage_pit`, `monument`), else its verb's.
+static func _rung_or_verb_mark(entry: Dictionary, verb: String) -> String:
+    var mark := HudTileVocab.rung_mark(entry)
+    return mark if mark != "" else _verb_mark(verb)
 
 ## **THE GROUNDWORK ROW'S YIELD LINE** — what this band's crew takes (`+0.30 wood /turn`, off the band's
 ## own `extract` row through `SourceForecast.source_yield_readout`, the harvest row's accounts
@@ -3828,7 +3874,14 @@ func _deposit_ladder() -> Array[Dictionary]:
 ## answering the same question — *which marks is this thing flying* — and a harness must identify it
 ## by handle rather than by text: the glyph is what is under test, so matching on it would assert the
 ## string the caller just passed in.
-func _pool_card_mark(glyph: String, ink: Color) -> Label:
+func _pool_card_mark(glyph: String, ink: Color) -> Control:
+    # The hazard glyph wears the bundled `warn` art (tinted `ink`) — the meta still carries the GLYPH,
+    # which is what a harness reads, so the model's needle is unchanged.
+    if glyph == SymbolSprites.WARN_GLYPH:
+        var art := SymbolSprites.warn_rect(HudWorkVocab.WORK_ROW_FONT_SIZE, ink)
+        if art != null:
+            art.set_meta(HudWorkVocab.WORK_ROW_MARKS_META, glyph)
+            return art
     var mark := Label.new()
     mark.text = glyph
     mark.set_meta(HudWorkVocab.WORK_ROW_MARKS_META, glyph)
@@ -4272,6 +4325,11 @@ func _build_stop_chip(band: Dictionary, model: Dictionary, src: Dictionary, face
         ink: Color) -> Button:
     var chip := Button.new()
     chip.text = face
+    # A face that LEADS with the hazard glyph wears the art as the button's icon, the glyph dropped.
+    var warn_led := face.begins_with(SymbolSprites.WARN_GLYPH) \
+        and SymbolSprites.apply_button_icon(chip, HudWorkVocab.WORK_ROW_FONT_SIZE, ink)
+    if warn_led:
+        chip.text = face.trim_prefix(SymbolSprites.WARN_GLYPH)
     chip.focus_mode = Control.FOCUS_NONE
     chip.tooltip_text = DetailFormat.build_crew_tooltip(src, SourceForecast.BARE_SOURCE_PREFIX,
         _item_display_names)
@@ -4592,7 +4650,13 @@ func _need_animal_noun(herd: Dictionary, herd_id: String) -> String:
 func _build_follow_toggle(band: Dictionary, model: Dictionary) -> Button:
     var on := bool(model.get("move_with_herd", false))
     var btn := Button.new()
-    btn.text = HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE
+    var mark := HudSprites.for_mark(HudWorkVocab.FOLLOW_MARK)
+    if mark != null:
+        btn.icon = mark
+        btn.add_theme_constant_override("icon_max_width", HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_ICON_MAX_WIDTH)
+        btn.text = HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_ART_TEXT
+    else:
+        btn.text = HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE
     btn.toggle_mode = true
     btn.button_pressed = on
     btn.focus_mode = Control.FOCUS_NONE
@@ -4752,7 +4816,8 @@ func _build_road_inspector(band: Dictionary, model: Dictionary) -> PanelContaine
     strip.add_child(col)
     var head := HBoxContainer.new()
     head.add_theme_constant_override("separation", HudWorkVocab.WORK_ROW_SEPARATION)
-    head.add_child(HudWidgets.build_marker_icon(null, HudWorkVocab.ROADWORK_ROSTER_ICON,
+    head.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(HudWorkVocab.ROAD_MARK),
+        HudWorkVocab.ROADWORK_ROSTER_ICON,
         HudWorkVocab.WORK_ROW_ICON_WIDTH, HudWorkVocab.WORK_ROW_FONT_SIZE))
     var title := Label.new()
     title.text = String(model.get("locator", "")) + HudWorkVocab.WORK_INSPECT_RUNG_SEPARATOR \
@@ -5411,6 +5476,7 @@ func _work_source_model(band: Dictionary, key: Variant, m: Dictionary, kind: Str
         "muted_note": String(yld.get("muted_note", "")), "warn_lines": warn_lines,
         # The source's STANDING RUNG — orthogonal to `marks`, which carries the verb in flight.
         "rung_glyph": String(rung.get("glyph", "")), "rung_tooltip": String(rung.get("tooltip", "")),
+        "rung_sprite": String(rung.get("sprite", "")),
         # …and the same rung's FACE, for the inspector strip's head line (§4.9 item 12c). It rides
         # the model beside the glyph because the two are one answer in two registers — a mark for
         # the row, a face for the strip — and `SourceForecast.standing_improvement` is the single
@@ -5435,6 +5501,7 @@ func _work_source_model(band: Dictionary, key: Variant, m: Dictionary, kind: Str
         "ring_progress": SourceForecast.pen_extend_fraction(live_herd),
         # The rung this source could climb NOW ("" for none) — see `ready` above.
         "ready_policy": String(ready.get("policy", "")), "ready_glyph": String(ready.get("glyph", "")),
+        "ready_sprite": _verb_mark(String(ready.get("policy", ""))),
         # …and the hover BOTH the mark and the row state, resolved once above.
         "ready_tooltip": ready_tooltip,
         # The LEG the crew is on right now, and how far into it. Both Work-tab readouts spend
@@ -5443,6 +5510,7 @@ func _work_source_model(band: Dictionary, key: Variant, m: Dictionary, kind: Str
         # than the entry's destination.
         "building_policy": String(building.get("policy", "")),
         "building_glyph": String(building.get("glyph", "")),
+        "building_sprite": _verb_mark(String(building.get("policy", ""))),
         "building_progress": float(building.get("progress", 0.0)),
         # **A RING QUOTES ITS OWN METER, BECAUSE THE LADDER HAS NOTHING TO QUOTE FOR IT.** An
         # `extend_pen` entry widens the pen rung its herd already stands on — there is no leg to
@@ -5678,22 +5746,22 @@ func _work_source_rung(kind: String, patch: Dictionary, herd: Dictionary) -> Dic
         SourceForecast.IMPROVEMENT_SOW:
             var field_crop := String(patch.get("committed_display_name", "")).strip_edges()
             return {
-                "glyph": DetailFormat.field_glyph(),
+                "glyph": DetailFormat.field_glyph(), "sprite": HudConst.LABOR_POLICY_SOW,
                 "tooltip": HudWorkVocab.WORK_ROW_RUNG_FIELD_TOOLTIP if field_crop == "" \
                     else HudWorkVocab.WORK_ROW_RUNG_FIELD_CROP_FORMAT % field_crop,
             }
         SourceForecast.IMPROVEMENT_CULTIVATE:
             var crop := String(patch.get("committed_display_name", "")).strip_edges()
             return {
-                "glyph": DetailFormat.CULTIVATION_GLYPH,
+                "glyph": DetailFormat.CULTIVATION_GLYPH, "sprite": SourceForecast.IMPROVEMENT_CULTIVATE,
                 "tooltip": HudWorkVocab.WORK_ROW_RUNG_TENDED_TOOLTIP if crop == "" \
                     else HudWorkVocab.WORK_ROW_RUNG_TENDED_CROP_FORMAT % crop,
             }
         SourceForecast.IMPROVEMENT_CORRAL:
-            return {"glyph": DetailFormat.CORRAL_GLYPH,
+            return {"glyph": DetailFormat.CORRAL_GLYPH, "sprite": "corral",
                 "tooltip": HudWorkVocab.WORK_ROW_RUNG_PENNED_TOOLTIP}
         SourceForecast.IMPROVEMENT_TAME:
-            return {"glyph": DetailFormat.pastoral_glyph(),
+            return {"glyph": DetailFormat.pastoral_glyph(), "sprite": HudConst.LABOR_POLICY_TAME,
                 "tooltip": HudWorkVocab.WORK_ROW_RUNG_PASTORAL_TOOLTIP}
     return {}
 
@@ -6621,7 +6689,7 @@ func _mount_kit_gate_line(sheet: VBoxContainer, kits: Array, kit_id: String, ban
     if not bool(gate["blocked"]):
         return
     var gate_label := HudWidgets.forecast_label("[color=#%s]%s[/color]" % [
-        HudStyle.DANGER_HEX, String(gate["text"])])
+        HudStyle.DANGER_HEX, SymbolSprites.swap_glyph(String(gate["text"]), HudStyle.DANGER)])
     gate_label.set_meta(HudWidgets.HUNT_GATE_META, true)
     sheet.add_child(gate_label)
 
@@ -9179,6 +9247,7 @@ func render_band(unit: Dictionary) -> void:
     if _panel_is_faction:
         _panel_is_faction = false
     _tribe_page_id = HudTribeVocab.NO_TRIBE
+    _city_page_id = HudTribeVocab.NO_CITY
     # A pending verb is FOR a band (a quarry's travel time, a party's idle ceiling and a manifest's
     # stores are all that band's), so the panel moving to ANOTHER band ends it. Reset inline rather than
     # through `close_verb_form`, which re-renders, and this IS the render.
@@ -9230,7 +9299,7 @@ func render_band(unit: Dictionary) -> void:
     var glyph := String(stage_view["icon"])
     var stage_label := String(stage_view["label"])
     var index := _index_of_player_band(int(_band_labor.panel_band().get("entity", -1)))
-    _panel.set_header(stage_id, glyph, HudFormat.band_name(_band_labor.panel_band()), stage_label,
+    _panel.set_header(stage_id, glyph, TribeRoster.band_label(_band_labor.panel_band()), stage_label,
         _panel_position_label(_band_labor.panel_band()))
     _push_band_cycler(_band_labor.panel_band(), index)
     _push_breadcrumb(_band_labor.panel_band())
@@ -9258,6 +9327,7 @@ func render_faction() -> void:
         return
     _panel_is_faction = true
     _tribe_page_id = HudTribeVocab.NO_TRIBE
+    _city_page_id = HudTribeVocab.NO_CITY
     _capture_carried_scrolls(HudWorkVocab.SCROLL_CARRY_FACTION_SUBJECT)
     # A pending verb belongs to the BAND it was pressed for, so leaving that band for this page ends it
     # — the identical rule `render_band` applies to a band-to-band cycle.
@@ -9319,6 +9389,16 @@ const TRIBE_ZONE_LAYOUT: Array[Dictionary] = [
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND},
 ]
 
+## The city page's two zones: the same two as the tribe's, the first tab named for the city.
+const CITY_ZONE_LAYOUT: Array[Dictionary] = [
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
+        BandCityPanel.ZONE_SPEC_LABEL: HudTribeVocab.CITY_ZONE_TAB,
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
+        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND},
+]
+
 ## **RENDER A TRIBE'S PAGE** (`.claude/rules/client/tribe-panel.md`): the same panel, one scale up from a
 ## band. The builders are `TribePage`'s; this function is the subject switch the faction page also makes -
 ## leave the band, end a pending verb, drop the inspector - and `panel_band()` is left ALONE so leaving
@@ -9326,11 +9406,28 @@ const TRIBE_ZONE_LAYOUT: Array[Dictionary] = [
 func render_tribe(tribe_id: int) -> void:
     if _panel == null:
         return
-    var bands := _band_labor.player_bands()
-    var members := TribeRoster.members(bands, tribe_id)
+    var members := TribeRoster.members(_band_labor.player_bands(), tribe_id)
     if members.is_empty():
         return
-    _tribe_page_id = tribe_id
+    # A tribe whose bands are a city's wards is shown AS the city: the city page is its page.
+    if TribeRoster.is_ward(members[0]):
+        render_city(TribeRoster.city_id_of(members[0]))
+        return
+    _render_group_page(members, tribe_id, false)
+
+## **RENDER A CITY'S PAGE** (`.claude/rules/client/tribe-panel.md` -> "The city page"): the tribe page in city mode,
+## over the city's wards in the sim's order. No wards left means nothing to show.
+func render_city(city_id: int) -> void:
+    if _panel == null:
+        return
+    var wards := TribeRoster.wards(_band_labor.player_bands(), city_id)
+    if wards.is_empty():
+        return
+    _render_group_page(wards, city_id, true)
+
+func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
+    _tribe_page_id = HudTribeVocab.NO_TRIBE if is_city else group_id
+    _city_page_id = group_id if is_city else HudTribeVocab.NO_CITY
     _panel_is_faction = false
     _tribe_former_members.clear()
     for band in members:
@@ -9344,11 +9441,13 @@ func render_tribe(tribe_id: int) -> void:
     close_work_inspector()
     _work_zone_host = null
     _work_zone_band = {}
+    var first: Dictionary = members[0]
     var page := TribePage.new()
     page.labor = _band_labor
     page.members = members
-    page.tribe_id = tribe_id
-    page.tribe_name = String((members[0] as Dictionary).get(HudTribeVocab.KEY_TRIBE_NAME, ""))
+    page.tribe_id = group_id
+    page.city_mode = is_city
+    page.tribe_name = String(first.get(HudTribeVocab.KEY_CITY_NAME if is_city else HudTribeVocab.KEY_TRIBE_NAME, ""))
     page.name_of = func(band: Dictionary) -> String: return HudFormat.band_name(band)
     page.open_folds = _tribe_open_folds
     page.on_changed = rerender
@@ -9360,24 +9459,30 @@ func render_tribe(tribe_id: int) -> void:
         HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_STOP,
         "branch": String(work.get(HudTribeVocab.WORK_BRANCH, "")),
         "x": int(work.get(HudTribeVocab.WORK_X, -1)), "y": int(work.get(HudTribeVocab.WORK_Y, -1))}, members)
+    page.on_focus = func(band: Dictionary, token: String) -> void: _emit_tribe_command({
+        HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_CITY_FOCUS, "focus": token}, [band])
     page.build_rows = _build_tribe_band_rows
     page.branch_label = _tribe_branch_label
     page.rung_line = _tribe_rung_line
     page.make_scroll = _build_tribe_zone_scroll
-    _panel.set_zone_layout(TRIBE_ZONE_LAYOUT)
+    _panel.set_zone_layout(CITY_ZONE_LAYOUT if is_city else TRIBE_ZONE_LAYOUT)
     _panel.set_zones({
         BandCityPanel.ZONE_BAND: HudWidgets.wrap_zone(page.build_band_zone()),
         BandCityPanel.ZONE_WORK: HudWidgets.wrap_zone(page.build_work_zone()),
     })
-    var first: Dictionary = members[0]
-    var anchor := TribeRoster.gathering_place(members)
     # The member count rides the stage slot and the gathering place the position slot, exactly as a band's stage
     # word and coordinates do: the position slot trims with an ellipsis, so a long subtitle cannot widen the card.
-    var subtitle := HudTribeVocab.SUBTITLE_FORMAT % members.size()
-    var anchor_line := "" if anchor.x < 0 else HudTribeVocab.ANCHOR_FORMAT % [anchor.x, anchor.y]
-    _panel.set_header(String(first.get(HudTribeVocab.KEY_STAGE_ID, "")),
-        String(first.get(HudTribeVocab.KEY_STAGE_ICON, HudFormat.FACTION_PAGE_GLYPH)),
-        HudTribeVocab.TITLE_FORMAT % page.tribe_name, subtitle, anchor_line)
+    if is_city:
+        _panel.set_header(String(first.get(HudTribeVocab.KEY_CITY_STAGE_ID, "")),
+            String(first.get(HudTribeVocab.KEY_CITY_STAGE_ICON, HudFormat.FACTION_PAGE_GLYPH)),
+            page.tribe_name, "", HudFormat.city_subtitle(first, members.size()))
+    else:
+        var anchor := TribeRoster.gathering_place(members)
+        var subtitle := HudTribeVocab.SUBTITLE_FORMAT % members.size()
+        var anchor_line := "" if anchor.x < 0 else HudTribeVocab.ANCHOR_FORMAT % [anchor.x, anchor.y]
+        _panel.set_header(String(first.get(HudTribeVocab.KEY_STAGE_ID, "")),
+            String(first.get(HudTribeVocab.KEY_STAGE_ICON, HudFormat.FACTION_PAGE_GLYPH)),
+            HudTribeVocab.TITLE_FORMAT % page.tribe_name, subtitle, anchor_line)
     _panel.set_cycler(_cycler_index(), _cycler_count())
     _push_breadcrumb({})
     _panel.set_subject_jumpable(false)
@@ -9638,6 +9743,9 @@ func rerender() -> void:
     if _tribe_page_id != HudTribeVocab.NO_TRIBE:
         render_tribe(_tribe_page_id)
         return
+    if _city_page_id != HudTribeVocab.NO_CITY:
+        render_city(_city_page_id)
+        return
     if _band_labor.panel_band().is_empty():
         return
     render_band(_band_labor.panel_band())
@@ -9680,6 +9788,17 @@ func refresh_snapshot() -> void:
             var former := _band_labor.player_band_by_band_id(band_id)
             if not former.is_empty():
                 render_band(former)
+                return
+    if _city_page_id != HudTribeVocab.NO_CITY:
+        # Re-resolved by `city_id`; a city that fell under the page hands the panel to its first former ward.
+        if not TribeRoster.wards(_band_labor.player_bands(), _city_page_id).is_empty():
+            render_city(_city_page_id)
+            return
+        _city_page_id = HudTribeVocab.NO_CITY
+        for band_id in _tribe_former_members:
+            var former_ward := _band_labor.player_band_by_band_id(band_id)
+            if not former_ward.is_empty():
+                render_band(former_ward)
                 return
     render_band(_resolve_panel_band())
 
@@ -9763,6 +9882,13 @@ func _on_crafting_requested() -> void:
         band = band.duplicate()
         band[HudTribeVocab.CRAFTING_OPEN_TRIBE_KEY] = true
         band[HudTribeVocab.KEY_TRIBE_ID] = _tribe_page_id
+    elif _city_page_id != HudTribeVocab.NO_CITY:
+        # A city's benches are its tribe's; a city with no tribe behind it opens its first ward's bench.
+        var ward := TribeRoster.address_band(TribeRoster.wards(_band_labor.player_bands(), _city_page_id))
+        if TribeRoster.tribe_id_of(ward) != HudTribeVocab.NO_TRIBE:
+            band = band.duplicate()
+            band[HudTribeVocab.CRAFTING_OPEN_TRIBE_KEY] = true
+            band[HudTribeVocab.KEY_TRIBE_ID] = TribeRoster.tribe_id_of(ward)
     emit_signal("crafting_requested", band)
 
 ## The header's `▲`. **It resolves NOTHING, which is the whole difference from the `⚒` above.** A
@@ -9793,7 +9919,7 @@ func show_tribe_work(tribe_id: int) -> void:
 ## The faction page or a tribe's page: a subject that is not one band, so the band verbs grey and the
 ## band-keyed tabs stand down.
 func _is_aggregate_page() -> bool:
-    return _panel_is_faction or _tribe_page_id != HudTribeVocab.NO_TRIBE
+    return _panel_is_faction or _tribe_page_id != HudTribeVocab.NO_TRIBE or _city_page_id != HudTribeVocab.NO_CITY
 
 ## Expand or collapse a faction summary row. ONE row open at a time — the zones clip, and two open
 ## details would push the second list off the bottom of a horizontal dock's box.
@@ -9866,6 +9992,9 @@ func cycle_band(delta: int) -> void:
     if String(subject[TribeRoster.SUBJECT_KIND]) == TribeRoster.SUBJECT_TRIBE:
         render_tribe(int(subject[TribeRoster.SUBJECT_TRIBE_ID]))
         return
+    if String(subject[TribeRoster.SUBJECT_KIND]) == TribeRoster.SUBJECT_CITY:
+        render_city(int(subject[TribeRoster.SUBJECT_CITY_ID]))
+        return
     _select_band_on_map(subject[TribeRoster.SUBJECT_BAND_DICT])
 
 ## How many entries the top-level walk has: every top-level subject plus the pinned faction page.
@@ -9879,6 +10008,8 @@ func _cycler_index() -> int:
     var subjects := TribeRoster.subjects(_band_labor.player_bands())
     if _tribe_page_id != HudTribeVocab.NO_TRIBE:
         return _cycler_index_of_subject(TribeRoster.subject_index_of_tribe(subjects, _tribe_page_id))
+    if _city_page_id != HudTribeVocab.NO_CITY:
+        return _cycler_index_of_subject(TribeRoster.subject_index_of_city(subjects, _city_page_id))
     var band := _band_labor.panel_band()
     var at := TribeRoster.subject_index_of_band(subjects, int(band.get("entity", -1)))
     if at < 0 and TribeRoster.is_member(band):
@@ -9897,6 +10028,8 @@ func _drilled_members() -> Array:
     if _is_aggregate_page():
         return []
     var band := _band_labor.panel_band()
+    if not band.is_empty() and TribeRoster.is_ward(band):
+        return TribeRoster.wards(_band_labor.player_bands(), TribeRoster.city_id_of(band))
     if band.is_empty() or not TribeRoster.is_member(band):
         return []
     return TribeRoster.members(_band_labor.player_bands(), TribeRoster.tribe_id_of(band))
@@ -9919,6 +10052,9 @@ func _push_band_cycler(band: Dictionary, _roster_index: int) -> void:
 func _push_breadcrumb(band: Dictionary) -> void:
     if _panel == null:
         return
+    if not band.is_empty() and TribeRoster.is_ward(band):
+        _panel.set_breadcrumb(String(band.get(HudTribeVocab.KEY_CITY_NAME, "")), TribeRoster.band_label(band))
+        return
     if band.is_empty() or not TribeRoster.is_member(band):
         _panel.set_breadcrumb("", "")
         return
@@ -9927,6 +10063,9 @@ func _push_breadcrumb(band: Dictionary) -> void:
 ## The breadcrumb's `‹ Reedwater tribe`: render the tribe the panel's band belongs to.
 func _on_breadcrumb_activated() -> void:
     var band := _band_labor.panel_band()
+    if not band.is_empty() and TribeRoster.is_ward(band):
+        render_city(TribeRoster.city_id_of(band))
+        return
     if band.is_empty() or not TribeRoster.is_member(band):
         return
     render_tribe(TribeRoster.tribe_id_of(band))
@@ -9958,6 +10097,7 @@ func _select_band_on_map(band: Dictionary) -> void:
     # without it the cycler walked off the page and the panel silently stayed on it.
     _panel_is_faction = false
     _tribe_page_id = HudTribeVocab.NO_TRIBE
+    _city_page_id = HudTribeVocab.NO_CITY
     var entity := int(band.get("entity", -1))
     var x := int(band.get("current_x", -1))
     var y := int(band.get("current_y", -1))

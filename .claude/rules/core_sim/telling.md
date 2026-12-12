@@ -436,9 +436,9 @@ progression felt."* Lives in `telling/medium.rs`.
   the stance axes and *before* any beat evaluates.
 - **Shipped ladder** (`beat_config.json`): `oral` (default) → `painted`
   (`sedentarization.score >= 40` — the soft-drift moment, when a people has been in one place long
-  enough to have walls to paint) → `written` (`sedentarization.score >= 70` **and**
-  `discovery.progress.cultivation >= 1.0` — a settled people that has learned to farm is the one that
-  needs to count a harvest). **The concept's fourth rung, `archive`, is deliberately NOT shipped**:
+  enough to have walls to paint) → `written` (`discovery.progress.writing >= 1.0` — the
+  writing lesson, `campaign.md` → "Books", so there is one truth about whether a people can write;
+  `discovery.progress.writing` is a registered signal on `WRITING_DISCOVERY_ID`, 2027). **The concept's fourth rung, `archive`, is deliberately NOT shipped**:
   the only plausible source for an institutional-archive gate is the `CapabilityFlags` bits, which
   are not registered signals, and adding a signal whose sole purpose is to make a medium reachable
   would be inventing state to satisfy content. Three reachable mediums beat four with a dead rung.

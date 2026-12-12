@@ -563,17 +563,18 @@ func _travel_arrow_color(task_kind: String) -> Color:
 
 ## Draw an expedition's map body (docs/plan_exploration_and_sites.md §2 / §2b): a hollow,
 ## faction-tinted disc — visually distinct from a resident band's solid dot — carrying a mission
-## glyph (scout = ⚑ flag, denial = 💀 skull, trade = 📦 pack). Phase decoration: an `awaiting` party
+## glyph (scout = ⚑ flag, denial = 💀 skull, trade = 📦 pack, station = ⚓, envoy = ✉ — each the fallback
+## for its `ExpeditionSprites` art). Phase decoration: an `awaiting` party
 ## pulses an amber ring (needs a command). The shared label / travel arrow / selection ring stay in
 ## `_draw_unit`.
 func _draw_expedition_body(unit: Dictionary, center: Vector2, marker_radius: float, color: Color) -> void:
 	var mission := String(unit.get("expedition_mission", ""))
 	var glyph := _view.EXPEDITION_GLYPH
-	# The mission's ART key: a party that is not denying or trading is a SCOUTING party, whatever its
+	# The mission's ART key: a party on none of the named missions is a SCOUTING party, whatever its
 	# mission string says, exactly as the glyph default above reads it.
 	var art_mission := HudExpeditionVocab.EXPEDITION_MISSION_SCOUT
 	if mission == _view.EXPEDITION_DENY_MISSION or mission == _view.EXPEDITION_TRADE_MISSION \
-			or mission == _view.EXPEDITION_STATION_MISSION:
+			or mission == _view.EXPEDITION_STATION_MISSION or mission == _view.EXPEDITION_ENVOY_MISSION:
 		# A mission whose sprite fails to resolve falls to its glyph below.
 		art_mission = mission
 	if mission == _view.EXPEDITION_DENY_MISSION:
@@ -582,6 +583,8 @@ func _draw_expedition_body(unit: Dictionary, center: Vector2, marker_radius: flo
 		glyph = _view.EXPEDITION_TRADE_GLYPH
 	elif mission == _view.EXPEDITION_STATION_MISSION:
 		glyph = _view.EXPEDITION_STATION_GLYPH
+	elif mission == _view.EXPEDITION_ENVOY_MISSION:
+		glyph = _view.EXPEDITION_ENVOY_GLYPH
 	# Dark backing disc keeps the glyph legible over any terrain (mirrors the site/herd markers).
 	_view.draw_circle(center, marker_radius, Color(0.04, 0.06, 0.07, _view.EXPEDITION_DISC_ALPHA))
 	# Hollow faction ring — no solid fill, so it never reads as a resident band's dot.
@@ -644,7 +647,14 @@ func _draw_band_lethal_mark(unit: Dictionary, center: Vector2, token_radius: flo
 	# `BAND_LETHAL_MARK_CLEARANCE_FACTOR`.
 	var mark_center := center + Vector2(-1.0, -1.0).normalized() \
 		* (token_radius + float(size) * _view.BAND_LETHAL_MARK_CLEARANCE_FACTOR)
-	_view._draw_marker_glyph(mark_center, _view.BAND_LETHAL_MARK_GLYPH, size, HudStyle.DANGER)
+	# The bundled `warn` art tinted DANGER (the symbols family is one white tone tinted in code); the
+	# glyph is the fallback when the art is missing.
+	var lethal_art := SymbolSprites.for_symbol(SymbolSprites.KEY_WARN)
+	if lethal_art != null:
+		_view._draw_marker_sprite(mark_center, lethal_art, size, HudStyle.DANGER)
+		return
+	_view._draw_marker_glyph(mark_center, _view.BAND_LETHAL_MARK_GLYPH, size, HudStyle.DANGER,
+		_view.BAND_LETHAL_MARK_STROKE_PX)
 
 ## **THE ANCHOR BADGE** — a light disc with the station art (⚓ fallback) on a host token's UPPER-LEFT shoulder (overlapping the glyph, not out at the hex corner),
 ## standing for our delegate stationed on that host's tile (`MapView.station_badges`). The party draws no
@@ -714,7 +724,7 @@ func station_badge_geometry() -> Dictionary:
 func station_badge_tiles() -> Array:
 	return _station_badge_tiles.keys()
 
-## The migration-mode badge: a small 👣 on a dark disc at the token's upper-right, shown while any of the
+## The migration-mode badge: the `follow` hoofprint (👣 fallback) on a disc at the token's upper-right, shown while any of the
 ## band's hunt rows moves its camp with a herd. Gated on the detail radius like the nameplate — below
 ## it the glyph is a smudge.
 func _draw_band_follow_badge(unit: Dictionary, center: Vector2, token_radius: float,
@@ -723,12 +733,21 @@ func _draw_band_follow_badge(unit: Dictionary, center: Vector2, token_radius: fl
 		return
 	var badge_center := center + Vector2(token_radius, -token_radius) * _view.BAND_FOLLOW_BADGE_OFFSET_FACTOR
 	var disc_radius: float = token_radius * _view.BAND_FOLLOW_BADGE_DISC_FACTOR
+	var glyph_size := int(maxf(_view.SECONDARY_ICON_MIN_SIZE, token_radius * _view.BAND_FOLLOW_BADGE_SIZE_FACTOR))
+	var art := HudSprites.for_mark(HudWorkVocab.FOLLOW_MARK)
+	if art != null:
+		# The hoofprint art is PALE, so it takes a DARK disc with an ink rim (the expedition markers'
+		# treatment); the glyph fallback below keeps the light disc a dark colour emoji needs.
+		_view.draw_circle(badge_center, disc_radius, Color(HudStyle.PANEL_SOLID, 0.95))
+		_view.draw_arc(badge_center, disc_radius, 0, TAU, _view.BAND_FOLLOW_BADGE_RIM_SEGMENTS,
+			HudStyle.INK, _view.BAND_FOLLOW_BADGE_RIM_WIDTH)
+		_view._draw_marker_sprite(badge_center, art, glyph_size)
+		return
 	# A LIGHT disc: the footprints are a dark colour glyph (the emoji font ignores the tint), so they
 	# read on the console's ink and vanish on its panel fill — measured on the first render.
 	_view.draw_circle(badge_center, disc_radius, Color(HudStyle.INK, 0.95))
 	_view.draw_arc(badge_center, disc_radius, 0, TAU, _view.BAND_FOLLOW_BADGE_RIM_SEGMENTS,
 		HudStyle.PANEL_SOLID, _view.BAND_FOLLOW_BADGE_RIM_WIDTH)
-	var glyph_size := int(maxf(_view.SECONDARY_ICON_MIN_SIZE, token_radius * _view.BAND_FOLLOW_BADGE_SIZE_FACTOR))
 	_view._draw_marker_glyph(badge_center, _view.BAND_FOLLOW_BADGE_GLYPH, glyph_size, HudStyle.INK)
 
 ## One decoration on a player band marker: a food-runway dot (green/amber/red by

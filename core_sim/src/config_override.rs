@@ -38,6 +38,7 @@ use crate::{
     mobility_config::{MobilityConfig, BUILTIN_MOBILITY_CONFIG},
     recipes_config::{RecipesConfig, BUILTIN_RECIPES_CONFIG},
     resources::{SimulationConfig, BUILTIN_SIMULATION_CONFIG},
+    settlement_stage_config::{SettlementStageConfig, BUILTIN_SETTLEMENT_STAGE_CONFIG},
     supply_network_config::{SupplyNetworkConfig, BUILTIN_SUPPLY_NETWORK_CONFIG},
     turn_pipeline_config::{TurnPipelineConfig, BUILTIN_TURN_PIPELINE_CONFIG},
     wellbeing_config::{WellbeingConfig, BUILTIN_WELLBEING_CONFIG},
@@ -179,6 +180,13 @@ pub fn spec_for(kind: ConfigOverrideKind) -> ConfigKindSpec {
             builtin_json: BUILTIN_INTENSIFICATION_LADDER,
             validate: validate_ladder,
         },
+        ConfigOverrideKind::SettlementStage => ConfigKindSpec {
+            kind,
+            env_var: "SETTLEMENT_STAGE_CONFIG_PATH",
+            default_rel_path: "src/data/settlement_stage_config.json",
+            builtin_json: BUILTIN_SETTLEMENT_STAGE_CONFIG,
+            validate: |json| erase(SettlementStageConfig::from_json_str(json)),
+        },
     }
 }
 
@@ -199,6 +207,9 @@ fn validate_supply_network(json: &str) -> Result<(), String> {
     let ladder = current_ladder()?;
     config
         .validate_against_trail(crate::routes::trail_reach_tiles(&ladder))
+        .map_err(|err| err.to_string())?;
+    config
+        .validate_against_ladder(&ladder)
         .map_err(|err| err.to_string())
 }
 
@@ -209,6 +220,9 @@ fn validate_ladder(json: &str) -> Result<(), String> {
     let supply = current_supply_network()?;
     supply
         .validate_against_trail(crate::routes::trail_reach_tiles(&ladder))
+        .map_err(|err| err.to_string())?;
+    supply
+        .validate_against_ladder(&ladder)
         .map_err(|err| err.to_string())
 }
 
@@ -287,27 +301,23 @@ pub struct InstalledOverride {
     pub path: PathBuf,
 }
 
-/// Merge `patch_json` into the kind's current effective config, validate the result, and — only if
-/// it is valid — write it under `scratch_dir` and stage it for the next `new_game`.
+/// **The one merge-and-validate body both staging paths call**: the Workbench's
+/// [`install_config_override`] and a scenario's `config` section (`scenario::parse_scenario`).
 ///
-/// The order of the last two steps is the whole point: see the module docs.
-pub fn install_config_override(
+/// `patch` must be a JSON object. It is deep-merged into the kind's **current effective** JSON (the
+/// staged registry, `*_CONFIG_PATH`, the shipped file or the builtin, in that order, so an override
+/// staged underneath still counts), and the result is run through the kind's own `from_json_str`.
+/// Returns the merged, pretty-printed text only if the sim would accept it; nothing is written.
+pub fn merge_and_validate(
     kind: ConfigOverrideKind,
-    patch_json: &str,
-    scratch_dir: &Path,
-) -> Result<InstalledOverride, ConfigOverrideError> {
+    patch: &Value,
+) -> Result<String, ConfigOverrideError> {
     let spec = spec_for(kind);
     let label = kind.as_str();
-
-    let patch: Value =
-        serde_json::from_str(patch_json).map_err(|source| ConfigOverrideError::PatchParse {
-            kind: label,
-            source,
-        })?;
     if !patch.is_object() {
         return Err(ConfigOverrideError::PatchNotAnObject {
             kind: label,
-            actual: json_type_name(&patch),
+            actual: json_type_name(patch),
         });
     }
 
@@ -319,7 +329,7 @@ pub fn install_config_override(
             source,
         }
     })?;
-    merge_patch(&mut merged, &patch);
+    merge_patch(&mut merged, patch);
 
     // Pretty-printed because this file is meant to be opened and read while debugging a playtest —
     // it is the only record of what the sim actually booted on.
@@ -338,6 +348,27 @@ pub fn install_config_override(
         kind: label,
         reason,
     })?;
+    Ok(merged_text)
+}
+
+/// Merge `patch_json` into the kind's current effective config, validate the result, and — only if
+/// it is valid — write it under `scratch_dir` and stage it for the next `new_game`.
+///
+/// The order of the last two steps is the whole point: see the module docs.
+pub fn install_config_override(
+    kind: ConfigOverrideKind,
+    patch_json: &str,
+    scratch_dir: &Path,
+) -> Result<InstalledOverride, ConfigOverrideError> {
+    let spec = spec_for(kind);
+    let label = kind.as_str();
+
+    let patch: Value =
+        serde_json::from_str(patch_json).map_err(|source| ConfigOverrideError::PatchParse {
+            kind: label,
+            source,
+        })?;
+    let merged_text = merge_and_validate(kind, &patch)?;
 
     // Past this line, and only past it, does anything outside this function change.
     let path = scratch_dir.join(format!("{label}.json"));

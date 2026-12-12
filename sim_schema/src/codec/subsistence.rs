@@ -497,6 +497,11 @@ fn create_sedentarization<'a>(
                 surplusPoints: state.surplus_points,
                 landPoints: state.land_points,
                 populationPoints: state.population_points,
+                booksKept: state.books_kept,
+                booksRoom: state.books_room,
+                booksGranaries: state.books_granaries,
+                booksRoutes: state.books_routes,
+                booksMiscountShare: state.books_miscount_share,
             },
         );
         entries.push(entry);
@@ -1668,6 +1673,11 @@ fn decode_sedentarization(state: fb::SedentarizationState<'_>) -> Sedentarizatio
         surplus_points: state.surplusPoints(),
         land_points: state.landPoints(),
         population_points: state.populationPoints(),
+        books_kept: state.booksKept(),
+        books_room: state.booksRoom(),
+        books_granaries: state.booksGranaries(),
+        books_routes: state.booksRoutes(),
+        books_miscount_share: state.booksMiscountShare(),
     }
 }
 

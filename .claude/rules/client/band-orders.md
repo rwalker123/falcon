@@ -183,7 +183,7 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
 |--------|---------|
 | `ui/hud/hud_orders_vocab.gd` | `HudOrdersVocab`: every word of the arc, the wire readers, `state_of`, `eta_turns`, `summary_of`, `by_product_rows`. |
 | `ui/hud/BandOrdersController.gd` | The sends, the row lookups (`side_of`, `order_for_source`) and the order-sheet request. |
-| `ui/hud/BandOrdersView.gd` | The Work tab group, its line, crew bar, `Also` line and legend. |
+| `ui/hud/BandOrdersView.gd` | The Work tab group, its line, crew bar, `Also` line and legend. A line's icon is art (`order_texture`: `HudSprites` food / wood / stone, the crop-role bale for Fodder), its glyph the fallback; an Also coming in line draws `hide` / `bone` / `fibre` the same way. |
 | `ui/hud/BandOrdersSheets.gd` | The chief's sheet sections: chief box, Keep stepper, material / Food / Fodder bodies, the strips. |
 | `tools/band_panel_orders.gd` | `band_panel_preview`'s Work tab states for the group. |
 | `tools/ui_preview/chapters/band_orders.gd` | The sheet states, each button pressed and its `band_order` line compared. |

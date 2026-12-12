@@ -2,7 +2,9 @@ use std::num::{ParseFloatError, ParseIntError};
 
 use thiserror::Error;
 
-use crate::commands::{BandOrderAction, BandOrderRow, TribeOrderAction, UnitOrderAction};
+use crate::commands::{
+    BandOrderAction, BandOrderRow, CityOrderAction, TribeOrderAction, UnitOrderAction,
+};
 
 /// Describes a runtime command verb, its aliases, and usage hint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -262,6 +264,18 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         aliases: &[],
         summary: "ANSWER THE TRIBE LEADER'S PROPOSAL, ordered through one of its member bands: `approve` adds the proposed works to the tribe's list (a monument or a storage pit is one work, a road is one road tile work per tile still below grade) at the default priority, exactly as `tribe_work` would; `defer` puts the proposal off for `labor_config.band_orders.proposal_not_now_turns` turns (\"Not now\"). The key is the one the frame's `tribeProposal` carries (`monument@x,y`, `storage:<rung>@x,y`, `road:<bandA>-<bandB>`); a key that is no longer the tribe's proposal is refused `no_such_proposal`.",
         usage: "tribe_proposal <faction_id> <band_id> approve <key> | tribe_proposal <faction_id> <band_id> defer <key>",
+    },
+    CommandVerbHelp {
+        verb: "city_focus",
+        aliases: &[],
+        summary: "WHAT A WARD'S SPARE WORKERS GO TOWARD, set by its city: `food` (the ward's chief keeps more food on hand, so more sources are crewed for the city's stores), `crafts` (auto-craft keeps the ward's bench queued up to its crafter cap), `learning` (the spare hands teach the lessons the city's people practise) or `belief` (the spare hands add belief at the gathering place); `none` clears it. Addressed by the ward; refused `band_not_a_ward` for a band that is not one and `unknown_focus` for an unknown word.",
+        usage: "city_focus <faction_id> <band_id> none|food|crafts|learning|belief",
+    },
+    CommandVerbHelp {
+        verb: "city_join",
+        aliases: &[],
+        summary: "JOIN A BAND TO THE CITY IT IS OFFERED (\"Join now\"): a band of the city's people that is linked to it and has stayed put is offered the join after `city_join_offer_turns` and joins on its own after `city_join_auto_turns` more; moving, losing the link or following a herd resets it. Refused `no_join_offer` for a band with no offer open.",
+        usage: "city_join <faction_id> <band_id>",
     },
     CommandVerbHelp {
         verb: "band_order",
@@ -1508,6 +1522,38 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 action: TribeOrderAction::Scout {
                     range: parse_u32(range, "tribe_scout range")?,
                 },
+            })
+        }
+        // **A CITY'S ORDERS** (#865): `city_focus <f> <b> <focus>` and `city_join <f> <b>`.
+        "city_focus" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let band_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("band_id"))?;
+            let focus = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("focus"))?;
+            Ok(CommandPayload::CityOrder {
+                faction_id: parse_u32(faction_str, "city_focus faction")?,
+                band_id: parse_u64(band_str, "city_focus band")?,
+                action: CityOrderAction::Focus {
+                    focus: focus.to_ascii_lowercase(),
+                },
+            })
+        }
+        "city_join" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let band_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("band_id"))?;
+            Ok(CommandPayload::CityOrder {
+                faction_id: parse_u32(faction_str, "city_join faction")?,
+                band_id: parse_u64(band_str, "city_join band")?,
+                action: CityOrderAction::Join,
             })
         }
         // **THE TRIBE LEADER'S PROPOSAL** (#863) - `tribe_proposal <f> <b> approve|defer <key>`.
@@ -3530,6 +3576,16 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             TribeOrderAction::DeferProposal { key } => {
                 format!("tribe_proposal {faction_id} {band_id} defer {key}")
             }
+        },
+        CommandPayload::CityOrder {
+            faction_id,
+            band_id,
+            action,
+        } => match action {
+            CityOrderAction::Focus { focus } => {
+                format!("city_focus {faction_id} {band_id} {focus}")
+            }
+            CityOrderAction::Join => format!("city_join {faction_id} {band_id}"),
         },
         CommandPayload::ApproveProposal {
             faction_id,
@@ -6487,6 +6543,41 @@ mod tests {
         );
         assert_eq!(command_line_verb(&fallback), "Resync");
         assert_eq!(command_line_verb(""), "");
+    }
+
+    /// **A city's orders are band-addressed and round-trip** (#865).
+    #[test]
+    fn the_city_verbs_parse_and_render_back_and_round_trip_the_proto() {
+        use crate::commands::{CityOrderAction, CommandEnvelope};
+        let cases = [
+            (
+                "city_focus 0 904 learning",
+                CityOrderAction::Focus {
+                    focus: "learning".into(),
+                },
+            ),
+            ("city_join 0 904", CityOrderAction::Join),
+        ];
+        for (line, action) in cases {
+            let expected = CommandPayload::CityOrder {
+                faction_id: 0,
+                band_id: 904,
+                action,
+            };
+            let parsed = parse_command_line(line).expect(line);
+            assert_eq!(parsed, expected, "{line}");
+            assert_eq!(render_command_line(&parsed), line, "{line}");
+            let envelope = CommandEnvelope {
+                payload: parsed,
+                correlation_id: None,
+            };
+            let bytes = envelope.encode_to_vec().expect("encodes");
+            assert_eq!(
+                CommandEnvelope::decode(bytes.as_slice()).expect("decodes"),
+                envelope,
+                "{line}"
+            );
+        }
     }
 
     /// **A tribe's orders are band-addressed and round-trip** (#862): the shapes

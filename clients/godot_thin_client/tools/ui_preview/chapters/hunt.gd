@@ -1824,6 +1824,8 @@ func _combat_gate_states() -> void:
 	h._assert_hud("…and the refusal says how to FIX it: \"%s\"" % Readout.hunt_gate_line(bare_sheet),
 		Readout.hunt_gate_line(bare_sheet) == SourceForecast.HUNT_GATE_BLOCKED_ARMED_FORMAT % [
 			SourceForecast.HUNT_FORECAST_WARN_GLYPH, GATE_MAMMOTH_NAME])
+	h._assert_hud("…and the refusal's warning mark is the warn ART, not the glyph text",
+		Readout.hunt_gate_wears_warn_art(bare_sheet))
 	# …and the retired arithmetic is gone, asserted as an absence so it cannot creep back beside it.
 	h._assert_hud("…with neither bare number nor the casualties sentence left on it",
 		not Readout.hunt_gate_line(bare_sheet).contains(RETIRED_GATE_DEFENSE_NEEDLE)
@@ -2234,7 +2236,7 @@ func _overdraw_agreement_state() -> void:
 	# The two surfaces, read back off the RENDER rather than off the model — the drawer's standing
 	# summary is the tile card's tooltip producer, and the sheet's is the compose model.
 	h._assert_hud("the drawer's standing summary flies the ⚠ on this source",
-		Q.has_label_containing(h._hud.herd_assign_controls, HudComposeVocab.OVERHUNT_FLAG))
+		Q.has_warn_art(h._hud.herd_assign_controls))
 	h._assert_hud("…and so does the sheet beside it, on the same source",
 		Readout.yields_text(h._hud._drawercompose._compose_sheet)
 			.to_upper().contains(HudComposeVocab.LOCAL_HUNT_OVERDRAW_NOTE.to_upper()))

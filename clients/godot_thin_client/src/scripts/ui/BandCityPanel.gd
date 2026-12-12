@@ -408,7 +408,7 @@ const CRAFTING_TOOLTIP := HudCraftingVocab.LAUNCH_TOOLTIP
 ## ⚒'s are: the header and the panel it opens cannot then drift apart.
 const KNOWLEDGE_GLYPH := HudKnowledgeVocab.LAUNCH_GLYPH
 const KNOWLEDGE_TOOLTIP := HudKnowledgeVocab.LAUNCH_TOOLTIP
-const DEFAULT_STAGE_GLYPH := "⛺" # ⛺  nomadic fallback
+const DEFAULT_STAGE_GLYPH := "⛺" + SymbolFonts.TEXT_PRESENTATION # ⛺  nomadic fallback
 ## The subject cluster's affordance, cleared while the subject is not jumpable (`set_subject_jumpable`).
 const SUBJECT_JUMP_TOOLTIP := "Jump to this band on the map"
 
@@ -546,9 +546,10 @@ var _collapse_button: Button
 var _rail_expand_button: Button
 ## THE ACTION BAR — the VERTICAL dock's mount. `_action_bar` is the outer MarginContainer (what is
 ## hidden, and what `_action_bar_height` measures — the margins are part of the row's cost);
-## `_action_row` is the HBox the buttons live in.
+## `_action_row` is the HFlowContainer the buttons live in: its minimum width is one button, so the
+## card's floor does not track the action count, and a bar too wide for the dock wraps to a second row.
 var _action_bar: MarginContainer
-var _action_row: HBoxContainer
+var _action_row: HFlowContainer
 ## THE SUBJECT ROW's mount — the HORIZONTAL dock's. It sits between the cycler and the dock chooser,
 ## so the row's own contents never move; it is HIDDEN when it is not the live mount or holds nothing,
 ## because a `BoxContainer` skips its separation only around a hidden child.
@@ -1118,12 +1119,13 @@ func _build() -> void:
 	# `crafting_requested` edge is a RELAY of `action_invoked`. Registering it here (rather than letting
 	# the crafting controller do it) keeps the button's presence a property of the panel — the ⚒ is
 	# subject-independent chrome that must exist on a band page and on the faction page alike.
-	register_action(ACTION_CRAFTING, CRAFTING_GLYPH, CRAFTING_TOOLTIP)
+	register_action(ACTION_CRAFTING, CRAFTING_GLYPH, CRAFTING_TOOLTIP, Callable(),
+		SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT))
 	# The knowledge screen's CAIRN, on the same footing and for the same reason: what your people know is
 	# a FACTION fact, so it must be reachable from a band page and the faction page alike. It is the one
 	# action wearing bundled art (issue #581) — the mark is resolved HERE, once, and `KNOWLEDGE_GLYPH`
-	# is what the face falls back to if it does not load. `ACTION_CRAFTING`'s ⚒ has no art and is
-	# unchanged, which is the proof the sprite is an OPTION on the descriptor and not a new requirement.
+	# is what the face falls back to if it does not load. `ACTION_CRAFTING`'s ⚒ wears the symbols
+	# family's `craft` art, tinted to the ghost label's ink.
 	register_action(ACTION_KNOWLEDGE, KNOWLEDGE_GLYPH, KNOWLEDGE_TOOLTIP, Callable(),
 		HudSprites.for_mark(HudKnowledgeVocab.LAUNCH_MARK))
 	action_invoked.connect(_on_action_invoked)
@@ -1535,9 +1537,10 @@ func _build_action_bar() -> MarginContainer:
 	bar.add_theme_constant_override("margin_top", ACTION_BAR_MARGIN_V)
 	bar.add_theme_constant_override("margin_bottom", ACTION_BAR_MARGIN_V)
 	bar.visible = false
-	_action_row = HBoxContainer.new()
+	_action_row = HFlowContainer.new()
 	_action_row.name = "ActionRow"
-	_action_row.add_theme_constant_override("separation", ACTION_BAR_SEPARATION)
+	_action_row.add_theme_constant_override("h_separation", ACTION_BAR_SEPARATION)
+	_action_row.add_theme_constant_override("v_separation", ACTION_BAR_SEPARATION)
 	bar.add_child(_action_row)
 	return bar
 
@@ -1578,7 +1581,7 @@ func _rebuild_action_mount() -> void:
 	_clear_children(_header_action_row)
 	_clear_children(_rail_action_row)
 	_action_buttons.clear()
-	var host: BoxContainer = _action_host_for(_action_mount)
+	var host: Container = _action_host_for(_action_mount)
 	for spec in _actions:
 		var id := StringName(spec[ACTION_SPEC_ID])
 		var button := make_icon_button(String(spec[ACTION_SPEC_GLYPH]),
@@ -1594,7 +1597,7 @@ func _rebuild_action_mount() -> void:
 
 ## The row a mount id names. Beside `_action_mount_for_state`, so the choice and the hosts it chooses
 ## between cannot drift apart.
-func _action_host_for(mount: int) -> BoxContainer:
+func _action_host_for(mount: int) -> Container:
 	match mount:
 		ACTION_MOUNT_BAR:
 			return _action_row
@@ -2959,6 +2962,13 @@ static func make_icon_button(glyph: String, tooltip: String, sprite: Texture2D =
 	HudStyle.apply_button(btn, "ghost")
 	if sprite != null:
 		repad_button_for_sprite(btn)
+		# A SYMBOL-family face is one flat white tone and takes the ghost label's own ink in every state
+		# (`SymbolSprites`); a picture keeps its colours, so this only fires for the symbols.
+		if SymbolSprites.is_symbol_texture(sprite):
+			for state in ["icon_normal_color", "icon_pressed_color", "icon_focus_color",
+					"icon_hover_color", "icon_hover_pressed_color"]:
+				btn.add_theme_color_override(state, HudStyle.button_font_color("ghost"))
+			btn.add_theme_color_override("icon_disabled_color", HudStyle.button_font_color("ghost", true))
 	return btn
 
 ## Swap an art-bearing face's LABEL padding for ART padding. Re-asks `HudStyle.button_styleboxes` for

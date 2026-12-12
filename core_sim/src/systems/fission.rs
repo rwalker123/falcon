@@ -395,6 +395,7 @@ pub fn split_band_from_parent_with(
     child.last_food_need = 0.0;
     child.last_food_spoiled = 0.0;
     child.last_food_into_store = 0.0;
+    child.last_food_miscounted = 0.0;
     child.last_food_from_store = 0.0;
     child.last_food_kept = 0.0;
     // The dowry is booked on the *allocation's* accumulator below, which is what the next turn

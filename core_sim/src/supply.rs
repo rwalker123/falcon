@@ -217,6 +217,15 @@ struct Node {
 }
 
 impl Node {
+    /// The link test's view of this node.
+    fn end(&self) -> LinkEnd {
+        LinkEnd {
+            band: self.band,
+            faction: self.faction,
+            pos: self.pos,
+        }
+    }
+
     fn store_of(&self, commodity: &str) -> Scalar {
         self.stores
             .iter()
@@ -271,8 +280,52 @@ fn tie_is_live(ledger: &ConnectionLedger, a: BandId, b: BandId) -> bool {
 /// one people — each within reach of a foreign band B, and neither within reach of the other — land
 /// in one component and pool *through* B, relaying goods across a stranger's camp. Gating the union
 /// reproduces exactly the pairing the proximity-only network had, with no relay.
-fn pools_freely(a: &Node, b: &Node) -> bool {
-    a.faction == b.faction
+fn pools_freely(a: FactionId, b: FactionId) -> bool {
+    a == b
+}
+
+/// One end of a link test: a band, its people and the tile it stands on.
+#[derive(Debug, Clone, Copy)]
+pub struct LinkEnd {
+    pub band: BandId,
+    pub faction: FactionId,
+    pub pos: UVec2,
+}
+
+/// ⛔ **THE ONE FOOD-SHARING LINK TEST** - are these two bands linked? Both ends one people
+/// ([`pools_freely`]), the distance inside the pair's free reach or the reach the road between
+/// them holds open ([`link_holds`]), and a live tie ([`tie_is_live`]).
+///
+/// **Two readers, one test**: [`balance_supply_networks`] unions the pairs it passes into supply
+/// networks (the larder pooling), and a city's ward set (`crate::city`) is the connected set of its
+/// bands this passes pairwise - so what a ward may share and what pools can never drift apart.
+/// `free_reach` is the pair's free reach before roads (`SupplyNetworkConfig::local_range`).
+#[allow(clippy::too_many_arguments)] // The geometry a hex distance needs, plus the two reaches.
+pub fn bands_link(
+    roads: &crate::routes::RoadRegistry,
+    access: &crate::routes::RoadAccess<'_>,
+    ledger: &ConnectionLedger,
+    a: &LinkEnd,
+    b: &LinkEnd,
+    free_reach: u32,
+    widest_route_reach: u32,
+    width: u32,
+    height: u32,
+    wrap: bool,
+) -> bool {
+    pools_freely(a.faction, b.faction)
+        && link_holds(
+            roads,
+            access,
+            a.pos,
+            b.pos,
+            free_reach,
+            widest_route_reach,
+            width,
+            height,
+            wrap,
+        )
+        && tie_is_live(ledger, a.band, b.band)
 }
 
 /// ⛔ **CAN THESE TWO CAMPS POOL AT THIS DISTANCE — THE FREE REACH, **OR** WHAT THE ROAD BETWEEN
@@ -599,6 +652,35 @@ fn balance_commodity(
     deltas
 }
 
+/// **Open this turn's books** (#712): a reading for every people with a granary or a shipping route,
+/// at the room its knowledge of writing gives it.
+fn open_books(
+    books: &mut crate::writing::FactionBooks,
+    management: &crate::supply_network_config::ManagementConfig,
+    on_books: BTreeMap<FactionId, BTreeSet<crate::writing::StoreKey>>,
+    routes: &BTreeMap<FactionId, u32>,
+    discovery: Option<&crate::resources::DiscoveryProgressLedger>,
+    knowledge: &crate::intensification::LadderKnowledge,
+) {
+    let peoples: BTreeSet<FactionId> = on_books.keys().chain(routes.keys()).copied().collect();
+    let readings = peoples
+        .into_iter()
+        .map(|faction| {
+            let knows = discovery
+                .is_some_and(|ledger| crate::writing::knows_writing(ledger, faction, knowledge));
+            let granaries = on_books
+                .get(&faction)
+                .map_or(0, |stores| stores.len() as u32);
+            let routes = routes.get(&faction).copied().unwrap_or(0);
+            (
+                faction,
+                crate::writing::BooksReading::of(management, granaries, routes, knows),
+            )
+        })
+        .collect();
+    books.begin_turn(readings, on_books);
+}
+
 /// The bands [`balance_supply_networks`] pools between — named because the tuple grew a fourth
 /// member ([`BandId`], the endpoint identity the link rule reads) and an inline four-tuple query is
 /// what `clippy::type_complexity` exists to stop, exactly as `VisionCohorts` is named next door.
@@ -663,11 +745,39 @@ pub fn balance_supply_networks(
     // **Which bands share a tribe**: a same-tribe pair links out to
     // `max(its free reach, reach_tiles_in_tribe)`. This link test is the ONLY reader.
     tribes: Option<Res<crate::tribe::TribeRegistry>>,
+    // **The books** (#712): the granaries a people keeps (read off the tile improvements) and the
+    // routes that shipped goods (counted below) are what a people's management has to carry.
+    improvements: Option<Res<crate::tile_improvement::TileImprovementRegistry>>,
+    demographics: Option<Res<crate::demographics_config::DemographicsConfigHandle>>,
+    mut books_res: Option<ResMut<crate::writing::FactionBooks>>,
 ) {
     // Recomputed from scratch every turn; a 0/1-band map (early return below) leaves it empty.
     membership.clear();
     let cfg = config.get();
     let ladder = ladder.get();
+    // The miscount is rewritten each turn; the deposit pass adds the granary share to it later.
+    for (_, mut cohort, _, _) in cohorts.iter_mut() {
+        cohort.last_food_miscounted = 0.0;
+    }
+    // A hand-rolled world with no books resource reads into a throwaway ledger.
+    let mut scratch_books = crate::writing::FactionBooks::default();
+    let books = match books_res.as_deref_mut() {
+        Some(books) => books,
+        None => &mut scratch_books,
+    };
+    // A hand-rolled world with no demographics config keeps no granaries on the books.
+    let granaries = improvements
+        .as_deref()
+        .zip(demographics.as_deref())
+        .map(|(registry, demographics)| {
+            crate::fixed_store::granaries_on_the_books(
+                registry,
+                &demographics.get().keeping,
+                &ladder,
+                cfg.management.books_from_rung,
+            )
+        })
+        .unwrap_or_default();
     let foreign = rights.foreign(&ladder);
     let width = tile_registry.width;
     let height = tile_registry.height;
@@ -710,6 +820,15 @@ pub fn balance_supply_networks(
         });
     }
     if nodes.len() < 2 {
+        // No network forms, but a granary is still on the books.
+        open_books(
+            books,
+            &cfg.management,
+            granaries.clone(),
+            &BTreeMap::new(),
+            discovery.as_deref(),
+            &ladder.knowledge,
+        );
         return;
     }
     // Deterministic node order for the union-find and all downstream iteration.
@@ -799,31 +918,28 @@ pub fn balance_supply_networks(
                     if j <= i {
                         continue; // each unordered pair once; also skips self
                     }
-                    if pools_freely(&nodes[i], &nodes[j])
-                        && link_holds(
-                            &roads,
-                            &rights.access(nodes[i].faction, foreign),
-                            nodes[i].pos,
-                            nodes[j].pos,
-                            // Both nodes are one people here (`pools_freely` short-circuits).
-                            {
-                                let free =
-                                    cfg.pooling_reach(messengers.contains(&nodes[i].faction));
-                                if tribes.as_deref().is_some_and(|registry| {
-                                    registry.share_a_tribe(nodes[i].band, nodes[j].band)
-                                }) {
-                                    cfg.tribe_pooling_reach(free)
-                                } else {
-                                    free
-                                }
-                            },
-                            widest_route_reach,
-                            width,
-                            height,
-                            wrap,
-                        )
-                        && tie_is_live(&ledger, nodes[i].band, nodes[j].band)
-                    {
+                    if bands_link(
+                        &roads,
+                        &rights.access(nodes[i].faction, foreign),
+                        &ledger,
+                        &nodes[i].end(),
+                        &nodes[j].end(),
+                        // Both nodes are one people here (`bands_link` short-circuits otherwise).
+                        {
+                            let free = cfg.pooling_reach(messengers.contains(&nodes[i].faction));
+                            if tribes.as_deref().is_some_and(|registry| {
+                                registry.share_a_tribe(nodes[i].band, nodes[j].band)
+                            }) {
+                                cfg.tribe_pooling_reach(free)
+                            } else {
+                                free
+                            }
+                        },
+                        widest_route_reach,
+                        width,
+                        height,
+                        wrap,
+                    ) {
                         // **THE COMMONEST TRAFFIC IN THE GAME, recorded where it is known.** Two
                         // camps pooling a larder are people walking between them, turn after turn —
                         // #532's *"it must not be the one case that produces no trail because nobody
@@ -922,7 +1038,10 @@ pub fn balance_supply_networks(
     /// `(band, rating, signed amount, the reading a RECEIVED amount arrives at)`.
     type MaterialTransfer = (Entity, MaterialKey, Scalar, BTreeMap<String, f32>);
     let mut applied_materials: Vec<MaterialTransfer> = Vec::new();
-    for members in components.values() {
+    // The components that shipped goods this turn: a link only counts on the books if something
+    // actually moved along its network.
+    let mut shipping_roots: BTreeSet<usize> = BTreeSet::new();
+    for (root, members) in &components {
         if members.len() < MIN_NETWORK_MEMBERS {
             continue;
         }
@@ -951,6 +1070,9 @@ pub fn balance_supply_networks(
                 friction,
                 min_transfer_fraction,
             );
+            if deltas.iter().any(|delta| *delta < scalar_zero()) {
+                shipping_roots.insert(*root);
+            }
             // **What this network's food sends are MADE OF** (#706) — each sender gives the
             // proportional mix of its own opening larder, and the pot they make is what every
             // receiver is paid out of, in proportion. Friction is a share of the pot, so it takes
@@ -999,6 +1121,9 @@ pub fn balance_supply_networks(
                 friction,
                 min_transfer_fraction,
             );
+            if deltas.iter().any(|delta| *delta < scalar_zero()) {
+                shipping_roots.insert(*root);
+            }
             // The reading everything shipped this turn carries — the amount-weighted average of the
             // **senders'**, which is one rating's worth of readings and therefore cannot smear a
             // mammoth hide into a hare pelt. Resolved before any delta is applied, off the same
@@ -1037,6 +1162,23 @@ pub fn balance_supply_networks(
         }
     }
 
+    // **THE ROUTES ON THE BOOKS**: every pooling link whose network shipped goods this turn.
+    let mut routes: BTreeMap<FactionId, u32> = BTreeMap::new();
+    for link in &links {
+        let root = find(&mut parent, link.ends.0);
+        if shipping_roots.contains(&root) {
+            *routes.entry(nodes[link.ends.0].faction).or_default() += 1;
+        }
+    }
+    open_books(
+        books,
+        &cfg.management,
+        granaries,
+        &routes,
+        discovery.as_deref(),
+        &ladder.knowledge,
+    );
+
     for (entity, commodity, delta, food_receipt) in applied {
         if let Ok((_, mut cohort, _, allocation)) = cohorts.get_mut(entity) {
             if commodity == FOOD {
@@ -1047,6 +1189,14 @@ pub fn balance_supply_networks(
                     Some(receipt) => cohort.stores.add_food_mix(&receipt),
                     None => {
                         cohort.stores.take_food_mix(-delta);
+                        // **A MISCOUNTED SEND**: the sender loses the extra the books got wrong,
+                        // charged to the sender; the receivers are paid out of what was shipped.
+                        let miscount = books.miscount_fraction(cohort.faction);
+                        if miscount > 0.0 {
+                            let extra = (-delta) * scalar_from_f32(miscount);
+                            let lost = cohort.stores.take_food_mix(extra).total();
+                            cohort.last_food_miscounted += lost.to_f32();
+                        }
                     }
                 }
             } else {

@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     belief::BeliefRegistry,
     belief_config::{BeliefConfig, BeliefConfigHandle},
+    city::CityRegistry,
     components::{BandId, BandName, PopulationCohort, ResidentBand},
     components::{LaborAllocation, SourcePriority},
     connections::{ConnectionKey, ConnectionLedger, Sighting},
@@ -366,9 +367,13 @@ impl BandGroup {
 ///    of whose members is in any group has no pick.
 /// 2. Where several tribes picked one group, the one with more previous members in it keeps it
 ///    (ties to the lower tribe id). The losers dissolve -- they do not try a second group.
+///
+/// `keepers` names, for a tribe a city stands on, the band (the city's seat) whose group the tribe
+/// keeps **whatever the member counts** (#865): the city's side keeps the id when the tribe splits.
 pub fn resolve_matches(
     tribes: &BTreeMap<TribeId, Tribe>,
     groups: &[BandGroup],
+    keepers: &BTreeMap<TribeId, BandId>,
 ) -> BTreeMap<TribeId, usize> {
     // group index -> (overlap, tribe) of the best claimant so far.
     let mut winner: BTreeMap<usize, (usize, TribeId)> = BTreeMap::new();
@@ -377,7 +382,16 @@ pub fn resolve_matches(
             .iter()
             .enumerate()
             .filter(|(_, g)| g.faction == tribe.faction)
-            .map(|(index, g)| (tribe.members.intersection(&g.members).count(), index, g))
+            .map(|(index, g)| {
+                // The city's seat's group outranks every other claim on it.
+                let kept = keepers.get(id).is_some_and(|seat| g.members.contains(seat));
+                let overlap = if kept {
+                    usize::MAX
+                } else {
+                    tribe.members.intersection(&g.members).count()
+                };
+                (overlap, index, g)
+            })
             .filter(|(overlap, _, _)| *overlap > 0)
             .min_by_key(|(overlap, _, g)| (std::cmp::Reverse(*overlap), g.lowest()));
         let Some((overlap, index, _)) = best else {
@@ -746,6 +760,7 @@ pub fn advance_tribes(
     wellbeing: Res<WellbeingConfigHandle>,
     stage_config: Res<SettlementStageConfigHandle>,
     settlements: Res<SettlementStages>,
+    cities: Res<CityRegistry>,
     mut registry: ResMut<TribeRegistry>,
     mut event_log: ResMut<CommandEventLog>,
     bands: Query<TribeBandParts, With<ResidentBand>>,
@@ -900,12 +915,25 @@ pub fn advance_tribes(
         .collect();
     registry.scores = scores;
     registry.standing = standing;
+    // **A city splits its tribe** (#865): wards of one city are close to one another whatever
+    // their banks hold, and a pair across the city's edge (one ward, one not) is not close at all --
+    // its bank is untouched, so nothing is lost when the city falls.
     let groups = close_groups(
         &buckets,
-        |a, b| close_pairs.contains(&band_pair(a, b)),
+        |a, b| match (cities.city_of(a), cities.city_of(b)) {
+            (Some(x), Some(y)) => x.id == y.id,
+            (None, None) => close_pairs.contains(&band_pair(a, b)),
+            _ => false,
+        },
         |band| facts.get(&band).is_some_and(|f| f.leader.is_some()),
     );
-    let matches = resolve_matches(&registry.tribes, &groups);
+    // The tribe a city stands on keeps its identity on the city's side.
+    let keepers: BTreeMap<TribeId, BandId> = cities
+        .iter()
+        .filter_map(|city| Some((city.tribe?, city.seat)))
+        .filter(|(tribe, _)| registry.tribes.contains_key(tribe))
+        .collect();
+    let matches = resolve_matches(&registry.tribes, &groups, &keepers);
     let band_exists = |band: BandId| facts.contains_key(&band);
 
     // 3. Existing tribes: update the matched, dissolve the rest.
@@ -930,8 +958,19 @@ pub fn advance_tribes(
         let joined: Vec<BandId> = group.members.difference(&tribe.members).copied().collect();
         let left: Vec<BandId> = tribe.members.difference(&group.members).copied().collect();
         tribe.members = group.members.clone();
-        // The leader's band left: promote the largest chiefed member now standing, quietly.
-        if !tribe.members.contains(&tribe.leader.band) {
+        // The leader's band left: promote the largest chiefed member now standing, quietly. A city
+        // stands on the tribe: its seat's leader is the tribe's leader too (#865).
+        let seat = cities
+            .iter()
+            .find(|city| city.tribe == Some(id))
+            .map(|city| city.seat)
+            .filter(|seat| tribe.members.contains(seat));
+        if let Some((band, leader)) = seat
+            .filter(|seat| *seat != tribe.leader.band)
+            .and_then(|seat| Some((seat, facts.get(&seat)?.leader.as_ref()?)))
+        {
+            tribe.leader = TribeLeader::promote(band, leader, turn);
+        } else if !tribe.members.contains(&tribe.leader.band) {
             if let Some((band, leader)) = largest_chiefed(tribe.members.iter(), &facts) {
                 tribe.leader = TribeLeader::promote(band, leader, turn);
             }
@@ -1188,7 +1227,7 @@ mod tests {
     fn a_split_keeps_the_tribe_on_the_majority_side() {
         let tribes = BTreeMap::from([tribe(0, &[1, 2, 3, 4, 5])]);
         let groups = [group(&[4, 5]), group(&[1, 2, 3])];
-        let matches = resolve_matches(&tribes, &groups);
+        let matches = resolve_matches(&tribes, &groups, &BTreeMap::new());
         assert_eq!(matches.get(&TribeId(0)), Some(&1));
     }
 
@@ -1196,14 +1235,17 @@ mod tests {
     fn an_even_split_goes_to_the_side_with_the_lowest_band() {
         let tribes = BTreeMap::from([tribe(0, &[1, 2, 3, 4])]);
         let groups = [group(&[3, 4]), group(&[1, 2])];
-        assert_eq!(resolve_matches(&tribes, &groups).get(&TribeId(0)), Some(&1));
+        assert_eq!(
+            resolve_matches(&tribes, &groups, &BTreeMap::new()).get(&TribeId(0)),
+            Some(&1)
+        );
     }
 
     #[test]
     fn a_merge_goes_to_the_tribe_holding_more_and_the_other_dissolves() {
         let tribes = BTreeMap::from([tribe(0, &[1, 2]), tribe(1, &[3, 4, 5])]);
         let groups = [group(&[1, 2, 3, 4, 5])];
-        let matches = resolve_matches(&tribes, &groups);
+        let matches = resolve_matches(&tribes, &groups, &BTreeMap::new());
         assert_eq!(matches.len(), 1);
         assert_eq!(matches.get(&TribeId(1)), Some(&0));
     }
@@ -1212,7 +1254,7 @@ mod tests {
     fn a_merge_of_equals_goes_to_the_older_tribe() {
         let tribes = BTreeMap::from([tribe(0, &[1, 2]), tribe(1, &[3, 4])]);
         let groups = [group(&[1, 2, 3, 4])];
-        let matches = resolve_matches(&tribes, &groups);
+        let matches = resolve_matches(&tribes, &groups, &BTreeMap::new());
         assert_eq!(matches.get(&TribeId(0)), Some(&0));
         assert_eq!(matches.len(), 1);
     }

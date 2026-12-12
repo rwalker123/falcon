@@ -4320,7 +4320,14 @@ fn graze_take(graze: &mut GrazeRegistry, range: &[UVec2], demand: f32, floor_fra
             patch.biomass -= available * taken_fraction;
         }
     }
-    (taken_fraction * total_available).max(0.0)
+    // **A demand the range covers is returned as it was asked**, not rebuilt as
+    // `(demand / available) x available`: that product is an ulp off the demand for some pairs, and
+    // `footprint_intake / demand` is the pen's fed fraction, so the ulp read as a famine.
+    if demand <= total_available {
+        demand.max(0.0)
+    } else {
+        total_available
+    }
 }
 
 /// **The predation draw-down** (Predators Phase 1a, `docs/plan_predators.md`) — the trophic transpose
@@ -16216,6 +16223,29 @@ mod tests {
         GrazePatch::new(UVec2::new(x, 0), cap)
     }
 
+    /// **A demand the range covers is returned EXACTLY**, never `(demand / available) × available`,
+    /// which is an ulp under the demand for some pairs. `footprint_intake` over the herd's demand
+    /// is the pen's fed fraction, so an ulp short read as a famine (`fed < 1`) and the "pen is
+    /// starving" line fired on a pen whose grass fed it in full.
+    #[test]
+    fn a_demand_the_range_covers_is_returned_exactly() {
+        const CAP: f32 = 240.0;
+        const FLOOR_FRACTION: f32 = 0.02;
+        const DEMANDS_TRIED: u32 = 3000;
+        const DEMAND_STEP: f32 = 0.0137;
+        for step in 1..=DEMANDS_TRIED {
+            let demand = step as f32 * DEMAND_STEP;
+            let mut graze = GrazeRegistry::default();
+            graze.patches.insert(UVec2::new(0, 0), full_patch(0, CAP));
+            graze
+                .patches
+                .insert(UVec2::new(1, 0), full_patch(1, CAP * 0.7));
+            let range = [UVec2::new(0, 0), UVec2::new(1, 0)];
+            let taken = graze_take(&mut graze, &range, demand, FLOOR_FRACTION);
+            assert_eq!(taken, demand, "demand {demand} came back as {taken}");
+        }
+    }
+
     #[test]
     fn graze_take_draws_down_proportionally_and_respects_the_reseed_floor() {
         const CAP: f32 = 240.0;
@@ -16411,6 +16441,7 @@ mod tests {
                     fed_party_workers: Default::default(),
                     last_food_spoiled: 0.0,
                     last_food_into_store: 0.0,
+                    last_food_miscounted: 0.0,
                     last_food_from_store: 0.0,
                     last_food_kept: 0.0,
                     last_turn_food_transfers: Default::default(),
