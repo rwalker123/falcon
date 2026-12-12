@@ -2301,10 +2301,11 @@ restores the food-outlook chart and the role cards' hint text that SHORT hides. 
 flank filled 49% of the room and rendered bare `Scout` / `− 2 +` steppers — the width complaint
 answered by moving the emptiness rather than removing it.
 
-**THE SPLIT WAS RE-MEASURED WHEN THE WARRIOR CARD GREW (front picker and skill bar, #850).** ROLES is now
-356px against 260 for vitals + PEOPLE and 116 for the outlook, so the authored split is
-`vitals + PEOPLE + outlook | ROLES`: 260 / 356 = 73% chartless and 376 / 356 = 95% charted, against the
-old split's 55% charted. The table below is the earlier measurement, kept for the orderings it ranks.
+**THE SPLIT WAS RE-MEASURED WHEN THE WARRIOR CARD LOST ITS BATTLE SETTINGS (#850).** The card is the
+skill bar, the armed line and one link, so ROLES is 186px against 260 for vitals + PEOPLE and 116 for the
+outlook: `vitals + PEOPLE | outlook + ROLES` is the fit again (260 / 186 = 72% chartless, 260 / 302 = 86%
+charted), and `vitals + PEOPLE + outlook | ROLES` (376 / 186 = 49% charted) fails. The table below ranks
+the orderings by an earlier measurement.
 
 **The blocks are heterogeneous, so which column each lands in is AUTHORED, never reflowed.** When
 the Workforce bar joined the People bar (issue #878) every ordering was re-measured at TALL against the
@@ -2636,29 +2637,20 @@ word, so either alone says nothing about whether the control reflects the band's
 `upkeepFundMode` — with the NEGATIVE on the reference band beside them (nothing to keep, no control).
 `_assert_upkeep_mode_control` adds the press, read off the emitted payload, which no frame can carry.
 
-## The Warrior card carries the army's battle settings; the Scout card carries the one role kit
+## The Warrior card carries the army's readouts; the Scout card carries the one role kit
 
 **Only the Scout card has a kit.** `BandPanelController.KIT_PICKER_ROLES` is the Scout alone,
-`KitRoster.ROLE_AXES` names one axis (the Scout's vantage) and `KitRoster` carries no warrior job. The
-Warrior card holds the army's battle settings instead.
+`KitRoster.ROLE_AXES` names one axis (the Scout's vantage) and `KitRoster` carries no warrior job.
 
-**The Warrior card** (`BandPanelController._build_warrior_controls`) mounts, under the stepper: the
-army's **Defence share** slider (`80% defence`, sent on release), **Militia when attacked**
-`None / Half / All`, **If attackers break** `Pursue / Let them go`, then one line `N armed` beside a `TOE`
-link. Between the pursue row and the armed line sit the **Front line** drop-down (`Strike hard` /
-`Wear them down`, an `OptionButton` because the two labels do not fit side by side in the card's width and
-stacked buttons would unbalance the flank) and the **army skill bar**: four `SkillTierBar` segments lit up
-to the tier word beside them (`armySkillTier`, `Raw` .. `Veteran`). The bar is drawn by TIER, not level:
-the level's ceiling (`skill_max`) is a sim lever the wire does not carry. The militia's tier rides the
-`Militia when attacked` tooltip. A front pick sends `front=<word>` alone and the card reads it back off
-`front_order`. Each control emits `warrior_settings_requested` carrying ONLY the setting it changed
-(`HudBattleVocab`'s `defence` / `militia` / `pursue` keys), relayed through `HudLayer` to
-`Main.format_warrior_settings`; the card reads each setting back off the cohort (`army_defence_share`,
-`militia_call`, `pursue_broken`) and keeps no optimistic copy. The armed line is amber when
-`armed_short > 0`, its tooltip counting how many go bare-handed or cannot muster. The card is the same
-size however many weapon kinds the band holds: the per-weapon detail is the TOE's. The link emits
-`toe_requested`, which `Hud.gd` routes to `BattleController.open_toe`. Strings and tokens are
-`hud_battle_vocab.gd`. The Clubs durability row stays on the Kit popover: clubs are a band item that wears.
+**The Warrior card carries NO battle setting** (`BandPanelController._build_warrior_controls`). Under the
+stepper it holds the **army skill bar** (four `SkillTierBar` segments lit up to the tier word beside them,
+`armySkillTier`, `Raw` .. `Veteran`; drawn by TIER because the level's ceiling is a sim lever the wire does
+not carry), one line `N armed` (amber when `armed_short > 0`, its tooltip counting how many go bare-handed
+or cannot muster), and the `Order of battle →` link (`order_of_battle_requested`, mediated in `Hud.gd`).
+Stance, the break choice, the front line and the militia call are the Home guard's orders and are set in
+the order of battle (`hud-modules.md`); the card has no `warrior_settings_requested` signal and no `TOE`
+button. Strings and tokens are `hud_battle_vocab.gd`. The Clubs durability row stays on the Kit popover:
+clubs are a band item that wears.
 
 **The battle panel's per-group detail line** (`BattlePanel._build_detail_row`, node `Detail_<kind>`) sits
 under each group's row: its skill tier word (`SkillWord_<kind>`, none on the pack), a thin tiredness bar

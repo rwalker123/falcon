@@ -16,6 +16,8 @@ signal tab_requested(tab: String)
 ## A portrait was pressed: select that unit and show its Leader tab.
 signal leader_requested(unit_id: int)
 signal command_requested(payload: Dictionary)
+## The Home guard's militia call was picked, for that band.
+signal militia_requested(band_id: int, call: String)
 signal draft_toggled(open: bool)
 signal draft_edited(warriors: int, draft_name: String)
 
@@ -256,12 +258,14 @@ func _build_right(selected_id: int) -> Control:
 	view.build({
 		"units": _units, "unit": unit, "tab": tab,
 		"item_names": _model.get("item_names", {}),
+		"bands": _model.get("bands", {}),
 		"march_targets": _model.get("march_targets", []),
 		"draft_open": _model.get("draft_open", false),
 		"draft_warriors": _model.get("draft_warriors", 1),
 		"draft_name": _model.get("draft_name", ""),
 	})
 	view.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
+	view.militia_requested.connect(func(band_id: int, call: String) -> void: militia_requested.emit(band_id, call))
 	view.draft_toggled.connect(func(open: bool) -> void: draft_toggled.emit(open))
 	view.draft_edited.connect(func(warriors: int, draft_name: String) -> void: draft_edited.emit(warriors, draft_name))
 	column.add_child(view)
@@ -301,7 +305,7 @@ func _build_header(unit: Dictionary, id: int) -> Control:
 func _build_tabs(current: String) -> Control:
 	var row := HBoxContainer.new()
 	row.name = "UnitTabs"
-	row.add_theme_constant_override("separation", HudBattleVocab.TOE_TAB_SEPARATION)
+	row.add_theme_constant_override("separation", HudArmyVocab.TAB_SEPARATION)
 	for tab in HudArmyVocab.TABS:
 		var which: String = tab
 		var button := Button.new()

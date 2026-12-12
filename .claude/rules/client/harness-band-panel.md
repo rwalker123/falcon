@@ -70,38 +70,30 @@ that restores the old shape leaves the panel bounded by a rule the live client d
 it silently un-split the chrome for every state that ran after it, so the frame and the assertions
 disagreed about the same panel. The rule is a `static` for exactly this reason; ask it, never restate it.
 
-## The Warrior card's battle controls, the TOE link and the battle panel (`_warrior_card_states`)
+## The Warrior card's readouts and the battle panel (`_warrior_card_states`)
 
 **The default band fixture carries the server's shipped opening Warrior settings** — 80% defence,
 militia `None`, pursuit on (`combat_config.json` `opening_defence_share`) — in BOTH fixture homes,
-`BandFx.band_fixture()` and this file's own `_band_fixture()`, so the default `band_panel_*` frame reads
-like a real new band: `80% defence`, `None` lit, `Pursue` lit.
+`BandFx.band_fixture()` and this file's own `_band_fixture()`. The Warrior card does not draw them (they
+are the Home guard's, in the order of battle).
 
 **The Warrior card carries no kit picker and no gear line.** The Scout card is the only role card with a
 picker, so `_assert_role_card_gear` states the Scout half alone (a picker and no gear line, and its
 tooltip omits the kit's sight line) and `band_panel_role_kits` renders both cards for the level-height
 claim and the Scouting range card's.
 
-One frame, `band_panel_warrior_card_short` (an army of 8 armed, 3 short, 80% defence, militia Half,
-pursuit on), and nine `: PASS`: the card draws, `8 armed` is stated, its ink is amber while short and
-not amber on a fully armed army, its tooltip counts the unarmed, the slider states the cohort's share,
-and the three controls are driven (the militia and pursuit buttons pressed, the slider released) with
-the lines read through the real `Main.format_warrior_settings` by equality - each carrying ONLY its own
-setting.
+One frame, `band_panel_warrior_card_short` (an army of 8 armed, 3 short, militia Half, front and pursuit
+set on the cohort): the card draws, `8 armed` is stated, its ink is amber while short and not amber on a
+fully armed army, its tooltip counts the unarmed, the army skill bar reads `Seasoned`, the Order of battle
+link is present, and the stance slider, the front picker, the `TOE` button, the militia buttons and the
+break choice are each asserted ABSENT.
 
 **`_battle_real_input_states` follows it, and every press in it is a real click** (`_drive_click`, never
-`pressed.emit()`): the `TOE` link on the Warrior card opens the table (`band_panel_toe_open`); a battle
-pushed through `update_battles` opens the battle panel (`band_panel_battle_mid`); a click on the army's
-`Retreat` and one on its pursuit switch send exactly `battle_order 0 <camp> army retreat` and
-`battle_order 0 <camp> army hold pursue=off`, read through the real `Main.format_battle_order` by
+`pressed.emit()`): a battle pushed through `update_battles` opens the battle panel
+(`band_panel_battle_mid`); a click on the army's `Retreat`, its pursuit switch and its `Wear them down`
+send exactly `battle_order 0 <camp> army retreat`, `battle_order 0 <camp> army hold pursue=off` and
+`battle_order 0 <camp> army hold front=wear_down`, read through the real `Main.format_battle_order` by
 equality; and a click on the panel's `Close` button closes it and emits `battle_panel_closed` once.
-Six `: PASS`. The cards float over the dock, so a click that lands proves the press reaches the control.
-
-**One repair came with the taller card.** The Warrior card is ~110px taller than it was, which pushed
-the faction page's band zone below the carried scroll place in `band_panel_scroll_carry.gd`; its
-precondition (the destination list's range must exceed the carried offset) was restored by shortening
-`BAND_ZONE_PAGE_CANVAS` 420 -> 340, not by lowering a threshold. The harness tally is now 1376
-`: PASS` / 461 `assert OK`, exit 0 (re-measured, not summed).
 
 ## A state that errors at run time must not vanish: the script-error logger
 

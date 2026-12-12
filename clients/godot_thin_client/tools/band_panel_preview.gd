@@ -7160,11 +7160,11 @@ func _kit_breakdown_line(popover: String, label: String) -> String:
 			return String(line)
 	return ""
 
-## **THE WARRIOR CARD'S BATTLE CONTROLS** (`docs/plan_battles.md`): a band whose army is short of weapons
-## (the armed line amber, its tooltip counting the unarmed), the three settings read back off the cohort,
-## and each control sending `warrior_settings` carrying ONLY the setting it changed. The picture is the
-## look; the command lines, read through the real `Main.format_warrior_settings`, are the claim a picture
-## cannot make. The control below it is a fully armed band, whose line must NOT be amber.
+## **THE WARRIOR CARD'S BATTLE READOUTS** (`docs/plan_battles.md`): a band whose army is short of weapons
+## (the armed line amber, its tooltip counting the unarmed) and the army's skill bar read off the cohort.
+## The card carries NO battle setting -- stance, the break choice, the front line, the militia call and the
+## TOE link are gone from it (they are the Home guard's, in the order of battle) -- so each is asserted
+## ABSENT. The control below it is a fully armed band, whose line must NOT be amber.
 func _warrior_card_states() -> void:
 	var band: Dictionary = _arrivals_starving_band_fixture().duplicate(true)
 	band[HudBattleVocab.ARMY_DEFENCE_SHARE_KEY] = 0.8
@@ -7189,53 +7189,23 @@ func _warrior_card_states() -> void:
 			armed.get_theme_color("font_color") == HudStyle.WARN)
 		_assert_band_panel("Warrior card: its tooltip counts the unarmed (%s)" % armed.tooltip_text,
 			armed.tooltip_text == HudBattleVocab.ARMED_TOOLTIP_SHORT_FORMAT % 3)
-	_assert_band_panel("Warrior card: the slider label states the share read off the cohort",
-		_find_label_prefixed(card, HudBattleVocab.DEFENCE_SLIDER_FORMAT % 80) != null)
-	var sent: Array = []
-	var capture := func(payload: Dictionary) -> void: sent.append(payload)
-	_hud.warrior_settings_requested.connect(capture)
-	var buttons: Array[Node] = []
-	_collect_buttons(card, buttons)
-	var all_button: Button = null
-	var let_go_button: Button = null
-	var front_picker := card.find_child("FrontPicker", true, false) as OptionButton
-	for node in buttons:
-		var btn := node as Button
-		if btn.text == String(HudBattleVocab.MILITIA_LABELS[HudBattleVocab.MILITIA_CALL_ALL]):
-			all_button = btn
-		elif btn.text == HudBattleVocab.PURSUE_LABEL_OFF:
-			let_go_button = btn
-
-	_assert_band_panel("Warrior card: the militia and pursuit buttons are present",
-		all_button != null and let_go_button != null)
-	_assert_band_panel("Warrior card: the front control is present with its tooltips",
-		front_picker != null and front_picker.item_count == HudBattleVocab.FRONTS.size()
-		and front_picker.get_item_text(front_picker.selected) == HudBattleVocab.FRONT_LABELS[HudBattleVocab.FRONT_STRIKE_HARD]
-		and front_picker.get_item_tooltip(1) == HudBattleVocab.FRONT_TOOLTIPS[HudBattleVocab.FRONT_WEAR_DOWN])
+	var card_buttons: Array[Node] = []
+	_collect_buttons(card, card_buttons)
+	var card_button_texts: Array = card_buttons.map(func(n: Node) -> String: return (n as Button).text)
+	_assert_band_panel("Warrior card: no stance slider, front picker or TOE button",
+		_find_first_of(card, "HSlider") == null and card.find_child("FrontPicker", true, false) == null
+		and not card_button_texts.has("TOE"))
+	_assert_band_panel("Warrior card: no militia or break-choice row (they are the Home guard's)",
+		not card_button_texts.has(String(HudBattleVocab.MILITIA_LABELS[HudBattleVocab.MILITIA_CALL_ALL]))
+		and not card_button_texts.has(HudBattleVocab.PURSUE_LABEL_OFF)
+		and _find_label_prefixed(card, HudBattleVocab.MILITIA_KEY_TEXT) == null)
+	_assert_band_panel("Warrior card: the Order of battle link is still there",
+		card.find_child("OrderOfBattleLink", true, false) != null)
 	var skill_bar := card.find_child("ArmySkillBar", true, false) as SkillTierBar
 	_assert_band_panel("Warrior card: the army skill bar reads the tier off the cohort (seasoned)",
 		skill_bar != null and skill_bar.tier == HudBattleVocab.SKILL_SEASONED
 		and skill_bar.tooltip_text == HudBattleVocab.SKILL_ARMY_TOOLTIP_FORMAT % "Seasoned"
 		and _find_label_prefixed(card, "Seasoned") != null)
-	if all_button != null and let_go_button != null and front_picker != null:
-		all_button.pressed.emit()
-		let_go_button.pressed.emit()
-		front_picker.select(1)
-		front_picker.item_selected.emit(1)
-		var slider := _find_first_of(card, "HSlider") as HSlider
-		_assert_band_panel("Warrior card: a defence slider is present", slider != null)
-		if slider != null:
-			slider.value = 0.5
-			slider.drag_ended.emit(true)
-		var lines: Array = []
-		for payload in sent:
-			lines.append(String(MAIN_SCRIPT.format_warrior_settings(payload).get("line", "")))
-		_assert_band_panel("Warrior card: each control sends ONLY its own setting (%s)" % [lines],
-			sent.size() == 4 and lines == ["warrior_settings 0 %d militia=all" % int(sent[0]["band_id"]),
-				"warrior_settings 0 %d pursue=off" % int(sent[0]["band_id"]),
-				"warrior_settings 0 %d front=wear_down" % int(sent[0]["band_id"]),
-				"warrior_settings 0 %d defence=0.5" % int(sent[0]["band_id"])])
-	_hud.warrior_settings_requested.disconnect(capture)
 	band[HudBattleVocab.ARMED_SHORT_KEY] = 0.0
 	_push_bands([band])
 	await _settle()
@@ -7247,7 +7217,7 @@ func _warrior_card_states() -> void:
 	_push_bands([_arrivals_starving_band_fixture()])
 	await _settle()
 
-## **THE TOE LINK AND THE BATTLE PANEL, DRIVEN BY REAL POINTER INPUT** — a click at each control's own
+## **THE BATTLE PANEL, DRIVEN BY REAL POINTER INPUT** -- a click at each control's own
 ## centre through `_drive_click`, never `pressed.emit()`: the claims are that the press REACHES the
 ## control (the cards are free-floating, over the dock) and that the line the server would parse is
 ## the one the player's choice names, so each is asserted by EQUALITY on the built command.
@@ -7256,21 +7226,6 @@ func _battle_real_input_states(band: Dictionary) -> void:
 	var armed := BattleFx.with_toe(band, 3.0, 2.0)
 	_push_bands([armed])
 	await _settle()
-	var card := _find_role_card(HudWorkVocab.ROLE_NAME_WARRIOR)
-	var link: Button = null
-	var buttons: Array[Node] = []
-	_collect_buttons(card, buttons)
-	for node in buttons:
-		if (node as Button).text == HudBattleVocab.TOE_LINK_TEXT:
-			link = node as Button
-	_assert_band_panel("TOE: the Warrior card carries its link", link != null)
-	if link == null:
-		return
-	await _drive_click(_canvas_to_window(link.get_global_rect().get_center()))
-	await _settle()
-	_assert_band_panel("TOE: a real click on the link opens the table", _hud.battles().is_toe_open())
-	await _save("band_panel_toe_open")
-	# The press must not have changed the band's settings: the TOE is a view.
 	var sent: Array = []
 	var capture := func(payload: Dictionary) -> void: sent.append(payload)
 	_hud.battle_order_requested.connect(capture)
@@ -7310,7 +7265,6 @@ func _battle_real_input_states(band: Dictionary) -> void:
 	_hud.battle_order_requested.disconnect(capture)
 	_hud.battle_panel_closed.disconnect(on_closed)
 	_hud.update_battles([])
-	_hud.battles().close_toe()
 	await _settle()
 
 func _find_first_of(node: Node, class_label: String) -> Node:

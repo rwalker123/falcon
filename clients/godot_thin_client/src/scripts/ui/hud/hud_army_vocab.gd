@@ -166,6 +166,8 @@ const ORDERS_PURSUE_OFF := "Let them go"
 const ORDERS_FOLLOW_FORMAT := "Follow %s's orders instead"
 const ORDERS_FOLLOW_TOOLTIP := "Drop this unit's own orders and take the ones above it."
 
+## The Home guard's Equipment-tab block: the working people called up when the camp is attacked.
+const MILITIA_HEADING := "Militia"
 const EQUIP_HEADERS := ["ITEM", "REQUESTED", "HAS", "SHORT"]
 const EQUIP_EMPTY := "No weapons requested or held."
 const EQUIP_EDITABLE_HINT := "Requested is what this unit asks for. What it lacks shows as Short."
@@ -317,6 +319,8 @@ const PANEL_PLACEMENT_X := 0.5
 const CHART_MIN_WIDTH := 360.0
 const DETAIL_WIDTH := 400.0
 const COLUMN_SEPARATION := 14
+## Gap between the Orders / Equipment / Leader tab buttons.
+const TAB_SEPARATION := 4
 const CHART_SEPARATION := 10
 const KID_BOX_WIDTH := 172.0
 const FOCUS_BOX_WIDTH := 300.0

@@ -8,6 +8,8 @@ extends VBoxContainer
 ## Each control sends ONLY the setting it changed, and the unit reads it back off the next snapshot.
 
 signal command_requested(payload: Dictionary)
+## The Home guard's "Militia when attacked" pick, for the unit's band: the band's setting, not a unit order.
+signal militia_requested(band_id: int, call: String)
 ## The "Draft a unit" button toggled its inline form.
 signal draft_toggled(open: bool)
 ## The form's warriors / name changed, so the controller can carry them across a rebuild.
@@ -18,6 +20,8 @@ var _by_id: Dictionary = {}
 var _unit: Dictionary = {}
 var _item_names: Dictionary = {}
 var _march_targets: Array = []
+## `{band_id: {militia_call, militia_toe, militia_short, militia_skill_tier, ...}}` -- the cohorts' militia state.
+var _bands: Dictionary = {}
 
 ## `model`: `units`, `unit` (the selected one), `tab`, `item_names`, `draft_open`, `draft_warriors`, `draft_name`.
 func build(model: Dictionary) -> void:
@@ -26,6 +30,7 @@ func build(model: Dictionary) -> void:
 	_unit = model.get("unit", {})
 	_item_names = model.get("item_names", {})
 	_march_targets = model.get("march_targets", [])
+	_bands = model.get("bands", {})
 	name = "UnitDetail"
 	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
 	match String(model.get("tab", HudArmyVocab.TAB_ORDERS)):
@@ -36,6 +41,18 @@ func build(model: Dictionary) -> void:
 		_:
 			_build_orders()
 			_build_management(model)
+
+## The Home guard's band id (`NO_MILITIA_BAND` for any other unit: the militia is the Home guard's, the
+## one unit that stays with the camp) and that band's militia state.
+const NO_MILITIA_BAND := -1
+
+func _militia_band() -> int:
+	if _kind() != HudArmyVocab.KIND_HOME:
+		return NO_MILITIA_BAND
+	return ArmyTree.band_of(_by_id, _id())
+
+func _militia_state() -> Dictionary:
+	return _bands.get(_militia_band(), {})
 
 func _id() -> int:
 	return int(_unit.get(HudArmyVocab.UNIT_ID_KEY, HudArmyVocab.NO_UNIT))
@@ -157,6 +174,9 @@ func _build_orders() -> void:
 		pursue.add_child(button)
 	add_child(pursue)
 
+	if _militia_band() != NO_MILITIA_BAND and not _militia_state().is_empty():
+		add_child(_build_militia_row())
+
 	if parent_id != HudArmyVocab.NO_UNIT and own and _by_id.has(parent_id):
 		var parent_name := String((_by_id[parent_id] as Dictionary).get(HudArmyVocab.UNIT_NAME_KEY, ""))
 		var follow := _button(HudArmyVocab.ORDERS_FOLLOW_FORMAT % parent_name, "ghost",
@@ -164,6 +184,25 @@ func _build_orders() -> void:
 		follow.name = "FollowParent"
 		follow.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		add_child(follow)
+
+## "Militia when attacked": None / Half / All, the same setting the Warrior card used to carry.
+func _build_militia_row() -> HBoxContainer:
+	var band := _militia_band()
+	var now := String(_militia_state().get(HudBattleVocab.MILITIA_CALL_KEY, HudBattleVocab.MILITIA_CALL_NONE))
+	var tier := String(_militia_state().get(HudBattleVocab.MILITIA_SKILL_TIER_KEY, HudBattleVocab.SKILL_RAW))
+	var tip := HudBattleVocab.MILITIA_TOOLTIP + HudBattleVocab.SKILL_MILITIA_TOOLTIP_FORMAT \
+		% String(HudBattleVocab.SKILL_LABELS.get(tier, tier.capitalize()))
+	var row := _row()
+	row.name = "MilitiaRow"
+	row.add_child(_key(HudBattleVocab.MILITIA_KEY_TEXT))
+	for call in HudBattleVocab.MILITIA_CALLS:
+		var picked: String = call
+		var button := _button(String(HudBattleVocab.MILITIA_LABELS[picked]),
+			"primary" if picked == now else "ghost",
+			func() -> void: militia_requested.emit(band, picked), tip)
+		button.name = "Militia_" + picked
+		row.add_child(button)
+	return row
 
 # ---- Equipment ---------------------------------------------------------------------------------------
 
@@ -190,6 +229,63 @@ func _build_equipment() -> void:
 		add_child(_hint(HudArmyVocab.AWAY_REASON))
 	else:
 		add_child(_hint(HudArmyVocab.EQUIP_EDITABLE_HINT if editable else HudArmyVocab.EQUIP_TOTALS_HINT))
+	if _militia_band() != NO_MILITIA_BAND and not _militia_state().is_empty():
+		_build_militia_block()
+
+## The Home guard's MILITIA block: the working people the band calls up when its camp is attacked, one
+## row per (stance, weapon) of the cohort's `militia_toe`, which the sim musters and the client only renders.
+func _build_militia_block() -> void:
+	var state := _militia_state()
+	var block := VBoxContainer.new()
+	block.name = "MilitiaBlock"
+	block.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	var rule := Panel.new()
+	rule.custom_minimum_size = Vector2(0.0, HudBattleVocab.CARD_RULE_THICKNESS)
+	rule.add_theme_stylebox_override("panel", HudStyle.hairline_stylebox())
+	block.add_child(rule)
+	block.add_child(_label(HudArmyVocab.MILITIA_HEADING, HudStyle.INK_FAINT, HudBattleVocab.CARD_SMALL_FONT_SIZE))
+	var rows: Array = state.get(HudBattleVocab.MILITIA_TOE_KEY, [])
+	if rows.is_empty():
+		block.add_child(_hint(HudBattleVocab.TOE_EMPTY))
+	else:
+		block.add_child(_build_toe_grid(rows))
+	var call := String(state.get(HudBattleVocab.MILITIA_CALL_KEY, HudBattleVocab.MILITIA_CALL_NONE))
+	var short := int(state.get(HudBattleVocab.MILITIA_SHORT_KEY, 0))
+	var note := ""
+	if call == HudBattleVocab.MILITIA_CALL_NONE:
+		note = HudBattleVocab.TOE_MILITIA_NONE
+	elif short > 0:
+		note = HudBattleVocab.TOE_MILITIA_SHORT_FORMAT % short
+	if note != "":
+		var warn := _hint(note)
+		warn.name = "MilitiaNote"
+		warn.add_theme_color_override("font_color", HudStyle.WARN)
+		block.add_child(warn)
+	add_child(block)
+
+func _build_toe_grid(rows: Array) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.name = "MilitiaGrid"
+	grid.columns = HudBattleVocab.TOE_HEADERS.size()
+	grid.add_theme_constant_override("h_separation", HudBattleVocab.TOE_COLUMN_SEPARATION)
+	grid.add_theme_constant_override("v_separation", HudBattleVocab.TOE_ROW_SEPARATION)
+	for header in HudBattleVocab.TOE_HEADERS:
+		grid.add_child(_label(String(header), HudStyle.INK_FAINT, HudBattleVocab.CARD_SMALL_FONT_SIZE))
+	for row_variant in rows:
+		var row: Dictionary = row_variant
+		var item := String(row.get(HudBattleVocab.TOE_ROW_ITEM_KEY, ""))
+		var bare := item == ""
+		var stance := String(row.get(HudBattleVocab.TOE_ROW_STANCE_KEY, ""))
+		grid.add_child(_label(HudBattleVocab.TOE_BARE_HANDS if bare else _item_label(item),
+			HudStyle.WARN if bare else HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE))
+		grid.add_child(_label(String(HudBattleVocab.TOE_STANCE_LABELS.get(stance, stance)),
+			HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE))
+		grid.add_child(_label(str(roundi(float(row.get(HudBattleVocab.TOE_ROW_COUNT_KEY, 0.0)))),
+			HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE))
+		for stat_key in [HudBattleVocab.TOE_ROW_ATTACK_KEY, HudBattleVocab.TOE_ROW_DEFENSE_KEY]:
+			grid.add_child(_label(String.num(float(row.get(stat_key, 0.0)), HudBattleVocab.TOE_STAT_DECIMALS),
+				HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE))
+	return grid
 
 func _add_equipment_row(grid: GridContainer, row: Dictionary, editable: bool) -> void:
 	var item := String(row.get(HudArmyVocab.ITEM_NAME_KEY, ""))

@@ -1,6 +1,6 @@
 class_name HudBattleVocab
 
-## **BATTLES -- the Warrior card's settings, the TOE and the battle panel, in words and tokens**
+## **BATTLES -- the Warrior card's readouts, the militia rows and the battle panel, in words and tokens**
 ## (`docs/plan_battles.md`). Every label, token and wire key those surfaces use lives here, so a key
 ## is spelled once. All `const` leaves: nothing here holds state.
 
@@ -82,9 +82,6 @@ const BATTLE_PURSUE_MESSAGE_OFF := "Pursuit called off."
 
 # ---- The Warrior card (`BandPanelController._build_warrior_controls`) -------------------------------
 
-const DEFENCE_PERCENT_SCALE := 100
-const DEFENCE_SLIDER_FORMAT := "%d%% defence"
-const DEFENCE_SLIDER_TOOLTIP := "How the army splits between holding the camp and attacking. Defence guards; attack hits back and breaks the attackers sooner."
 
 const MILITIA_KEY_TEXT := "Militia when attacked"
 const MILITIA_LABELS := {
@@ -94,7 +91,6 @@ const MILITIA_LABELS := {
 }
 const MILITIA_TOOLTIP := "How many of the band's working people are called up to fight beside the army when the camp is attacked."
 
-const PURSUE_KEY_TEXT := "If attackers break"
 const PURSUE_LABEL_ON := "Pursue"
 const PURSUE_LABEL_OFF := "Let them go"
 const PURSUE_TOOLTIP := "Chase attackers who break, or let them go."
@@ -102,10 +98,7 @@ const PURSUE_TOOLTIP := "Chase attackers who break, or let them go."
 const ARMED_FORMAT := "%d armed"
 const ARMED_TOOLTIP_SHORT_FORMAT := "%d of the army go bare-handed or cannot muster for want of weapons."
 const ARMED_TOOLTIP_FULL := "Every one of the army has a weapon."
-const TOE_LINK_TEXT := "TOE"
-const TOE_LINK_TOOLTIP := "The army's table of equipment: what it carries and what it lacks."
 
-const FRONT_KEY_TEXT := "Front line"
 const FRONT_LABELS := {FRONT_STRIKE_HARD: "Strike hard", FRONT_WEAR_DOWN: "Wear them down"}
 const FRONT_TOOLTIPS := {
 	FRONT_STRIKE_HARD: "The biggest hitters go in first, to take the enemy out fast.",
@@ -120,7 +113,6 @@ const SKILL_SEGMENT_GAP := 2.0
 const SKILL_BAR_WIDTH := 52.0
 const SKILL_ROW_SEPARATION := 6
 
-const CHOICE_SEPARATION := 4
 
 # ---- The wire: one battle and its groups (`dict/battles.rs`) ---------------------------------------
 
@@ -207,16 +199,9 @@ const CARD_ROW_FONT_SIZE := 13
 const CARD_SMALL_FONT_SIZE := 11
 ## Where along the room's free width each card sits: 0 hugs the left edge, 1 the right.
 const BATTLE_PLACEMENT_X := 0.5
-const TOE_PLACEMENT_X := 0.0
 
-# ---- The TOE panel (`ToePanel`) -----------------------------------------------------------------------
+# ---- The Home guard's militia block (`UnitDetailView`, Equipment tab) ---------------------------------
 
-const TOE_TITLE := "TABLE OF EQUIPMENT"
-const TOE_TAB_ARMY := "Army"
-const TOE_TAB_MILITIA := "Militia"
-const TOE_TAB_FORMAT := "%s · %d"
-const TOE_TAB_TOOLTIP_ARMY := "The standing warriors, by the stance and weapon each takes into a battle."
-const TOE_TAB_TOOLTIP_MILITIA := "The working people the band calls up when its camp is attacked."
 const TOE_HEADER_WEAPON := "Weapon"
 const TOE_HEADER_STANCE := "Stance"
 const TOE_HEADER_COUNT := "Take it"
@@ -229,10 +214,8 @@ const TOE_STAT_DECIMALS := 1
 const TOE_EMPTY := "Nobody is armed yet."
 const TOE_MILITIA_NONE := "Militia when attacked is None, so nobody is called."
 const TOE_MILITIA_SHORT_FORMAT := "%d go bare-handed or cannot muster for want of weapons."
-const TOE_WIDTH := 400.0
 const TOE_COLUMN_SEPARATION := 14
 const TOE_ROW_SEPARATION := 3
-const TOE_TAB_SEPARATION := 4
 
 # ---- The battle panel (`BattlePanel`) -----------------------------------------------------------------
 

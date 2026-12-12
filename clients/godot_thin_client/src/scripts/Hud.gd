@@ -498,8 +498,8 @@ var _dockrow: DockRowController = null
 # controller's; `_bandpanel.crafting_requested` is the launch edge, so the two controllers never talk
 # to each other directly.
 var _crafting: CraftingPanelController = null
-# The BATTLES cluster (`docs/plan_battles.md`): the battle panel and the Warrior card's TOE panel, two
-# free-floating cards on the same floating room, with the battles the server sent held by id.
+# The BATTLES cluster (`docs/plan_battles.md`): the battle panel, a free-floating card on the floating
+# room, with the battles the server sent held by id.
 var _battles: BattleController = null
 # The ORDER OF BATTLE panel (the army tree, its orders and equipment): opened from the Warrior card's link
 # or the `B` hotkey, fed by the snapshot's `army` section.
@@ -801,13 +801,8 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: tribe_command_requested.emit(payload))
     _bandpanel.open_borders_requested.connect(
         func(payload: Dictionary) -> void: open_borders_requested.emit(payload))
-    _bandpanel.warrior_settings_requested.connect(
-        func(payload: Dictionary) -> void: warrior_settings_requested.emit(payload))
-    # The Warrior card's TOE link opens the table of equipment. Mediated HERE, in the coordinator: the
-    # card and the battles controller never hold each other.
-    _bandpanel.toe_requested.connect(
-        func(payload: Dictionary) -> void: _battles.open_toe(payload))
-    # ...and its Order of battle link opens the army tree, mediated here for the same reason.
+    # The Warrior card's Order of battle link opens the army tree. Mediated HERE, in the coordinator: the
+    # card and the order-of-battle controller never hold each other.
     _bandpanel.order_of_battle_requested.connect(
         func(payload: Dictionary) -> void:
             _order_of_battle.open(int(payload.get("band_id", HudConst.NO_BAND_ID))))
@@ -884,14 +879,19 @@ func _ready() -> void:
     _bandpanel.crafting_requested.connect(
         func(band: Dictionary) -> void: _crafting.toggle_for(band))
     _battles = BattleController.new()
-    _battles.setup(self, _band_labor, center_room)
+    _battles.setup(self, _band_labor, center_room, floating_room)
     _battles.battle_order_requested.connect(
         func(payload: Dictionary) -> void: battle_order_requested.emit(payload))
     _battles.battle_panel_closed.connect(
         func() -> void: battle_panel_closed.emit())
     _order_of_battle = OrderOfBattleController.new()
-    _order_of_battle.setup(self, center_room)
+    _order_of_battle.setup(self, center_room, floating_room)
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
+    # The Home guard's militia rows read the band's own cohort state, the one the Warrior card read.
+    _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())
+    # The Home guard's "Militia when attacked" is the SAME setting the Warrior card used to send.
+    _order_of_battle.warrior_settings_requested.connect(
+        func(payload: Dictionary) -> void: warrior_settings_requested.emit(payload))
     _order_of_battle.unit_order_requested.connect(
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
     # An order line's `· short 3 hoes` clause OPENS the bench (never toggles it shut) on that band; the
@@ -1536,8 +1536,7 @@ func update_equipment_config(config_json: Variant) -> void:
     _loadout.set_equipment_config(config_json)
     # ...and the Materials & Crafting panel reads a bench tool's craft stats off the same blob.
     _crafting.set_equipment_config(config_json)
-    # ...and the TOE names its weapons off the same roster.
-    _battles.set_item_display_names(_loadout.item_display_names())
+    # ...and the order of battle names its weapons off the same roster.
     _order_of_battle.set_item_display_names(_loadout.item_display_names())
     # The item NAMES ride to the Band panel, whose kit and tool lines name the short items.
     _bandpanel.set_item_display_names(_loadout.item_display_names())
@@ -2260,7 +2259,7 @@ func reset_world_state() -> void:
     # low range — so a panel left open would silently re-resolve onto a different band's bench and
     # rail. Closing is the honest answer: nothing about the previous world's crafting survives.
     _crafting.close()
-    # Battles and the TOE are keyed to the old world's bands and camps.
+    # Battles are keyed to the old world's bands and camps.
     _battles.reset_world_state()
     _order_of_battle.reset_world_state()
     # The knowledge screen holds a per-TURN diff of what was learned, keyed to the OLD world's turn
@@ -2697,8 +2696,8 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # ledger's life all move every turn. Refreshed from the same seam as the dock, so the two can
     # never be a turn apart about the same band.
     _crafting.refresh_snapshot()
-    # The TOE reads the cohort's rows, which move with the muster.
-    _battles.refresh_snapshot()
+    # The Home guard's militia rows read the cohort, which moves with the muster.
+    _order_of_battle.refresh_bands()
     # The knowledge screen is live too, and its readouts run whether or not the panel is OPEN: the
     # launcher's pip is on the Band/City header and the orb's knowledge rows are on the orb, and both
     # have to be right on a turn nobody opened the screen.

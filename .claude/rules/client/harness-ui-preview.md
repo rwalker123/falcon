@@ -3973,29 +3973,37 @@ Appended last in `CHAPTERS`. Frames `band_orders_stone_chief`, `_stone_yours`, `
 found by its meta and pressed, and the line `Main.format_band_order` renders from the emitted payload
 is compared with the grammar text. The fixtures reuse `chapters/workings.gd`'s deposits.
 
-## `chapters/battles.gd` -- the TOE and the battle panel
+## `chapters/battles.gd` -- the battle panel and the cards below the event bar
 
-Appended last in `CHAPTERS`, after `tribe_panel`. Seven frames: `toe_army`, `toe_militia_none`,
-`toe_militia_short`, `battle_mid`, `battle_regroup_pursue_off`, `battle_with_toe`, `battle_settled`, and 44 `: PASS`
-(`EXPECTED_CHECKPOINTS` 51 counts assertions plus frames, re-measured). Fixtures are
-`tools/ui_preview/fixtures_battle.gd` (`BattleFx`): `battle(...)` builds a battle at a camp with army 8
-start / 6 standing, militia 6 / 1 and a pack of 9 / 5, and `with_toe(band, armed_short, militia_short)` adds the army
-and militia TOE rows (spears x5, bare hands x3; bare hands x4).
+Appended last in `CHAPTERS`, after `tribe_panel`. Frames `battle_mid`, `battle_regroup_pursue_off`,
+`battle_surprised_tired`, `battles_below_event_bar`, `battle_settled` (`EXPECTED_CHECKPOINTS` counts
+assertions plus frames). Fixtures are `tools/ui_preview/fixtures_battle.gd` (`BattleFx`): `battle(...)`
+builds a battle at a camp with army 8 start / 6 standing, militia 6 / 1 and a pack of 9 / 5, and
+`with_toe(band, armed_short, militia_short)` adds the army and militia `toe` rows (spears x5, bare hands x3;
+bare hands x4).
 
-The TOE half asserts the grid's five headings, the bare-handed row in amber, the Militia tab's `None`
-note, and a called militia that is short with the amber count. The battle half asserts the header,
-one row per group, `Hold` primary, no `Retreat` on the militia, no orders on the pack, the broken mark,
-the pursuit switch as a button, no outcome line while ongoing, and that a settled battle keeps its panel
-after `update_battles([])` with the outcome stated and no orders offered. The real-click command checks
-are `band_panel_preview`'s (`harness-band-panel.md`).
+The battle half asserts the header, one row per group, `Hold` primary, no `Retreat` on the militia, no
+orders on the pack, the broken mark, the pursuit switch as a button, no outcome line while ongoing, and
+that a settled battle keeps its panel after `update_battles([])` with the outcome stated and no orders
+offered. The real-click command checks are `band_panel_preview`'s (`harness-band-panel.md`).
+
+**`_under_event_bar`** stands up a REAL top-docked `EventDockPanel` with rows (published to the HUD as an
+overlay the way `Main` does) and opens the battle panel and the order of battle together under it: each
+card's top is asserted at or below the bar's bottom edge (`battles_below_event_bar`). The two cards are
+both top-centred, so the order of battle covers the battle panel in that frame.
 
 **The cards are asserted to cover nothing else** (`_assert_clear_of_hud`): inside `Hud.center_room`
-horizontally, clear of both dock regions, with an opaque ground, for the TOE, the battle panel and the TOE
-open beneath the battle panel (`battle_with_toe`, which also asserts the two cards do not intersect).
+horizontally, clear of both dock regions, with an opaque ground.
+
+`chapters/order_of_battle.gd`'s `_home_guard_militia` renders the Home guard's Orders tab with the
+`Militia when attacked` row (`oob_home_guard_orders_militia`) and its Equipment tab with the `Militia`
+block (`oob_home_guard_equipment_militia`); the two picks send exactly `warrior_settings 0 <band>
+militia=all` and `militia=none` (read through `Main.format_warrior_settings`), and a Band unit has
+neither the row nor the block.
 
 Every group in `BattleFx.battle` carries its own `break_point` (army 0.5, militia 0.35, pack 0.2, three
 different values), and the chapter asserts each bar's tick sits at `1 - break_point` for its OWN group.
-`armed_short` (3) and `militia_short` (2) differ on purpose, so the Militia tab's note is asserted to
+`armed_short` (3) and `militia_short` (2) differ on purpose, so the militia block's note is asserted to
 state 2 and not the combined 3.
 
 

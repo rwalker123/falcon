@@ -1,15 +1,14 @@
 class_name BattleController
 extends RefCounted
 
-## **THE BATTLES CLUSTER** (`docs/plan_battles.md`) -- the controller half of `BattlePanel` and
-## `ToePanel`: it owns both card nodes, holds the battles the server has sent, decides which one the
-## battle panel shows, and turns the panels' signals into the `battle_order` commands.
+## **THE BATTLES CLUSTER** (`docs/plan_battles.md`) -- the controller half of `BattlePanel`: it owns
+## the card node, holds the battles the server has sent, decides which one the battle panel shows, and
+## turns the panel's signals into the `battle_order` commands.
 ##
 ## Built on the `CraftingPanelController` idiom: `HudLayer` holds one as `_battles`, hands it the shared
 ## `HudBandLaborState` BY REFERENCE, a HOST `Node` and the floating room, keeps thin delegators for the
 ## entry points reached by name, and RELAYS this controller's two signals onto its own so `Main` can
-## format the command and end the event dock's battle focus. The Warrior card's TOE link reaches
-## `open_toe` through `HudLayer`'s wiring, so the two controllers never hold each other.
+## format the command and end the event dock's battle focus.
 ##
 ## **THE SERVER SENDS A SETTLED BATTLE FOR EXACTLY ONE FRAME**, so this controller keeps the last
 ## state of every battle it has seen: a battle that vanishes after carrying an outcome stays up, with
@@ -31,29 +30,23 @@ const NO_BATTLE := 0
 var _band_labor: HudBandLaborState = null
 var _host: Node = null
 var _room_bounds: Control = null
+var _overlay_room: Control = null
 
 var _battle_panel: BattlePanel = null
-var _toe_panel: ToePanel = null
 
 ## Last known state of each battle by id, and the ids the player has closed.
 var _battles: Dictionary = {}
 var _dismissed: Dictionary = {}
 var _shown_id: int = NO_BATTLE
-var _toe_band_id: int = HudConst.NO_BAND_ID
-var _item_names: Dictionary = {}
 ## The viewer's own units (the army section), so a unit group is told mine from theirs and named.
 var _units: Array = []
 
-func setup(host: Node, band_labor: HudBandLaborState, room_bounds: Control = null) -> void:
+func setup(host: Node, band_labor: HudBandLaborState, room_bounds: Control = null,
+		overlay_room: Control = null) -> void:
 	_host = host
 	_band_labor = band_labor
 	_room_bounds = room_bounds
-
-## Item id -> display name, for the TOE's weapon column.
-func set_item_display_names(names: Dictionary) -> void:
-	_item_names = names
-	if is_toe_open():
-		render_toe()
+	_overlay_room = overlay_room
 
 # ---- the battle panel -----------------------------------------------------------
 
@@ -107,7 +100,6 @@ func render_battle() -> void:
 		BattlePanel.PAYLOAD_CAMP_MINE: not _band_by_id(camp).is_empty(),
 		BattlePanel.PAYLOAD_MY_UNITS: _my_units(),
 	})
-	_refit_toe_under_battle()
 
 ## The player's close, or the loss of the battle: the panel goes, the battle is not reopened, and the
 ## event dock is told to give the player's settings back.
@@ -125,15 +117,7 @@ func _close_shown() -> void:
 	_shown_id = NO_BATTLE
 	if _battle_panel != null and is_instance_valid(_battle_panel):
 		_battle_panel.dismiss()
-	_refit_toe_under_battle()
 	battle_panel_closed.emit()
-
-## The TOE sits below an open battle panel, so it re-places whenever the battle panel appears,
-## changes size or goes. Queued after the battle panel's own refit, which waits the same frame.
-func _refit_toe_under_battle() -> void:
-	if _toe_panel != null and is_instance_valid(_toe_panel):
-		_toe_panel.stack_below = _battle_panel
-		_toe_panel.refit()
 
 func is_battle_open() -> bool:
 	return _battle_panel != null and is_instance_valid(_battle_panel) and _battle_panel.is_open()
@@ -146,6 +130,7 @@ func _ensure_battle_panel() -> void:
 		return
 	_battle_panel = BattlePanel.new()
 	_battle_panel.room_bounds = _room_bounds
+	_battle_panel.overlay_room = _overlay_room
 	_host.add_child(_battle_panel)
 	_battle_panel.closed.connect(close_battle_panel)
 	_battle_panel.order_requested.connect(_on_order_requested)
@@ -223,66 +208,9 @@ func _command_payload(group: String) -> Dictionary:
 		payload["unit_id"] = HudBattleVocab.unit_of_key(group)
 	return payload
 
-# ---- the TOE panel --------------------------------------------------------------
-
-## The Warrior card's TOE link: `{band_id}`. A second press on the open band's link closes it.
-func open_toe(payload: Dictionary) -> void:
-	var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
-	if band_id == HudConst.NO_BAND_ID:
-		return
-	if is_toe_open() and band_id == _toe_band_id:
-		close_toe()
-		return
-	_toe_band_id = band_id
-	render_toe()
-
-func close_toe() -> void:
-	_toe_band_id = HudConst.NO_BAND_ID
-	if _toe_panel != null and is_instance_valid(_toe_panel):
-		_toe_panel.dismiss()
-
-func is_toe_open() -> bool:
-	return _toe_band_id != HudConst.NO_BAND_ID and _toe_panel != null \
-		and is_instance_valid(_toe_panel) and _toe_panel.is_open()
-
-func toe_panel() -> ToePanel:
-	return _toe_panel
-
-func render_toe() -> void:
-	if _toe_band_id == HudConst.NO_BAND_ID:
-		return
-	var band := _band_by_id(_toe_band_id)
-	if band.is_empty():
-		close_toe()
-		return
-	_ensure_toe_panel()
-	_toe_panel.render({
-		ToePanel.PAYLOAD_ARMY_ROWS: band.get(HudBattleVocab.ARMY_TOE_KEY, []),
-		ToePanel.PAYLOAD_MILITIA_ROWS: band.get(HudBattleVocab.MILITIA_TOE_KEY, []),
-		ToePanel.PAYLOAD_MILITIA_CALL: band.get(HudBattleVocab.MILITIA_CALL_KEY, HudBattleVocab.MILITIA_CALL_NONE),
-		ToePanel.PAYLOAD_MILITIA_SHORT: band.get(HudBattleVocab.MILITIA_SHORT_KEY, 0),
-		ToePanel.PAYLOAD_ITEM_NAMES: _item_names,
-	})
-
-func _ensure_toe_panel() -> void:
-	if _toe_panel != null and is_instance_valid(_toe_panel):
-		return
-	_toe_panel = ToePanel.new()
-	_toe_panel.room_bounds = _room_bounds
-	_toe_panel.stack_below = _battle_panel
-	_host.add_child(_toe_panel)
-	_toe_panel.closed.connect(close_toe)
-
 # ---- shared ------------------------------------------------------------------
 
-## Per-snapshot: the TOE reads the cohort, which moved. The battle panel reads only `battles`.
-func refresh_snapshot() -> void:
-	if _toe_band_id != HudConst.NO_BAND_ID:
-		render_toe()
-
 func refit_room() -> void:
-	if is_toe_open():
-		_toe_panel.refit()
 	if is_battle_open():
 		_battle_panel.refit()
 
@@ -290,7 +218,6 @@ func refit_room() -> void:
 func reset_world_state() -> void:
 	_battles.clear()
 	_dismissed.clear()
-	close_toe()
 	if _shown_id != NO_BATTLE:
 		_close_shown()
 

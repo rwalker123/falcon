@@ -1,13 +1,14 @@
 extends RefCounted
 
-## The battle panel and the TOE panel: the two free-floating cards of the battles cluster.
+## The battle panel, and the cards of the battles cluster below the event bar.
 ##
 ## One chapter of the `ui_preview` state walk, appended LAST in `CHAPTERS` so no earlier frame moves.
-## The Warrior card (their opener) lives on the Band panel, so its frames and the real-input checks
-## are `band_panel_preview`'s; this chapter judges what the HUD itself hosts.
+## The Warrior card lives on the Band panel, so its frames and the real-input checks are
+## `band_panel_preview`'s; this chapter judges what the HUD itself hosts.
 
-const EXPECTED_CHECKPOINTS := 58
+const EXPECTED_CHECKPOINTS := 39
 
+const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
 
@@ -15,64 +16,25 @@ var h
 
 ## The numbers the fixtures state, named so each assertion reads as a claim rather than a literal.
 const ARMY_BODIES_SHORT := 3.0
-const MILITIA_BODIES := 4.0
-## Fewer than `ARMY_BODIES_SHORT` on purpose: the Militia tab states the MILITIA's shortfall, so a tab that
-## read the combined `armed_short` instead would say 3 and fail.
 const MILITIA_BODIES_SHORT := 2.0
+
+const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
+## `Main.EVENT_DOCK_OVERLAY`, restated so the harness and the client cannot publish different keys.
+const EVENT_DOCK_OVERLAY := &"event_dock"
+const BAR_ROWS := 2
+const ROOM_EPSILON := 0.5
 
 func run(harness) -> void:
 	h = harness
 	var band := BattleFx.with_toe(BandFx.band_fixture(), ARMY_BODIES_SHORT, MILITIA_BODIES_SHORT)
 	h._hud.update_band_alerts([band])
 	var camp := int(band["band_id"])
-	await _toe(band, camp)
 	await _battle(camp)
+	await _under_event_bar()
 	await _settled(camp)
-	h._hud.battles().close_toe()
 	h._hud.battles().close_battle_panel()
 	h._hud.update_battles([])
 	await h._settle()
-
-func _toe(band: Dictionary, camp: int) -> void:
-	var battles = h._hud.battles()
-	battles.open_toe({"band_id": camp})
-	await h._settle()
-	var panel: ToePanel = battles.toe_panel()
-	h._assert_hud("toe: the panel opens from the card's link", battles.is_toe_open() and panel != null)
-	h._assert_hud("toe: it opens on the Army tab", panel.current_tab() == HudBattleVocab.GROUP_ARMY)
-	var grid := panel.find_child("ToeGrid", true, false) as GridContainer
-	h._assert_hud("toe: a grid with the five headings", grid != null
-		and grid.columns == HudBattleVocab.TOE_HEADERS.size())
-	if grid != null:
-		# Headings, then one row of five cells per fixture row (spears, then bare hands).
-		var cells := grid.get_child_count()
-		h._assert_hud("toe: two army rows under the headings (%d cells)" % cells,
-			cells == HudBattleVocab.TOE_HEADERS.size() * 3)
-		var bare := grid.get_child(HudBattleVocab.TOE_HEADERS.size() * 2) as Label
-		h._assert_hud("toe: the bare-handed row says so, in amber",
-			bare != null and bare.text == HudBattleVocab.TOE_BARE_HANDS
-			and bare.get_theme_color("font_color") == HudStyle.WARN)
-	_assert_clear_of_hud("toe", panel)
-	await h._save("toe_army")
-	panel.select_tab(HudBattleVocab.GROUP_MILITIA)
-	await h._settle()
-	h._assert_hud("toe: the Militia tab is selected", panel.current_tab() == HudBattleVocab.GROUP_MILITIA)
-	var note_none := _label_with(panel, HudBattleVocab.TOE_MILITIA_NONE)
-	h._assert_hud("toe: a militia that is not called says so", note_none != null)
-	await h._save("toe_militia_none")
-	var called := band.duplicate(true)
-	called[HudBattleVocab.MILITIA_CALL_KEY] = HudBattleVocab.MILITIA_CALL_HALF
-	h._hud.update_band_alerts([called])
-	await h._settle()
-	var short := _label_with(panel, HudBattleVocab.TOE_MILITIA_SHORT_FORMAT % roundi(MILITIA_BODIES_SHORT))
-	h._assert_hud("toe: a called militia short of arms states the MILITIA's own count (militia_short)", short != null)
-	h._assert_hud("toe: …and not the combined armed_short",
-		_label_with(panel, HudBattleVocab.TOE_MILITIA_SHORT_FORMAT % roundi(ARMY_BODIES_SHORT)) == null)
-	if short != null:
-		h._assert_hud("toe: …in amber", short.get_theme_color("font_color") == HudStyle.WARN)
-	await h._save("toe_militia_short")
-	h._assert_hud("toe: a second press on the link closes it", _toggle_closes(battles, camp))
-	h._hud.update_band_alerts([band])
 
 ## **A FLOATING BATTLE CARD COVERS NO OTHER HUD SURFACE.** It floats in the gap between the two docks
 ## (`Hud.center_room`), so it must sit inside that gap horizontally and so clear both dock regions, and its
@@ -89,10 +51,6 @@ func _assert_clear_of_hud(what: String, card: Control) -> void:
 	var ground := (card.find_child("*Card", true, false) as PanelContainer)
 	var box := ground.get_theme_stylebox("panel") as StyleBoxFlat if ground != null else null
 	h._assert_hud("%s: its ground is opaque" % what, box != null and is_equal_approx(box.bg_color.a, 1.0))
-
-func _toggle_closes(battles, camp: int) -> bool:
-	battles.open_toe({"band_id": camp})
-	return not battles.is_toe_open()
 
 func _battle(camp: int) -> void:
 	var battles = h._hud.battles()
@@ -159,19 +117,49 @@ func _battle(camp: int) -> void:
 		surprised_panel.find_child("Front_army_wear_down", true, false) != null
 		and surprised_panel.find_child("Fronts_pack", true, false) == null)
 	await h._save("battle_surprised_tired")
-	# Both cards up together share the one room: the TOE goes under the battle panel, covering nothing.
-	battles.open_toe({"band_id": camp})
+## **THE CARDS OPEN BELOW THE EVENT BAR.** The bar overlays the map without taking layout space, so the
+## cards' room (`center_room`, the gap between the docks) knows nothing of it; each card also intersects
+## its room with `floating_room`, which does. Stood up as the crafting chapter does, a REAL top-docked
+## bar with rows, and the battle panel and the order of battle opened together under it.
+func _under_event_bar() -> void:
+	var bar: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
+	h.add_child(bar)
+	await h.get_tree().process_frame
+	bar.occupancy_changed.connect(
+		func(edge: int, extent: float) -> void: h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, edge, extent))
+	bar.set_dock(SIDE_TOP)
+	bar.set_recent_count(BAR_ROWS)
+	bar.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
+	for channel in HudEventVocab.CHANNEL_ORDER:
+		bar.set_channel_enabled(String(channel), true)
+	bar.set_perpendicular_insets(h._hud.left_column_width(), h._hud.right_column_width())
+	bar.ingest_events([
+		{"tick": 1, "kind": "tame", "faction": 0, "label": "The aurochs herd has grown tame",
+			"detail": "", "seq": 9801},
+		{"tick": 1, "kind": "came_of_age", "faction": 0, "label": "A child came of age in Band 1",
+			"detail": "count=1", "seq": 9802},
+	])
+	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), bar.occupied_extent())
+	h._hud.update_army(ArmyFx.two_level())
+	var oob = h._hud.order_of_battle()
+	oob.open()
 	await h._settle()
 	await h._settle()
-	var toe: ToePanel = battles.toe_panel()
-	h._assert_hud("battles: the TOE and the battle panel are open together",
-		battles.is_toe_open() and battles.is_battle_open())
-	if toe != null:
-		_assert_clear_of_hud("toe beside an open battle", toe)
-		h._assert_hud("battles: the TOE does not cover the battle panel",
-			not toe.get_global_rect().intersects(battles.battle_panel().get_global_rect()))
-	await h._save("battle_with_toe")
-	battles.close_toe()
+	var bar_bottom: float = bar.occupied_extent()
+	h._assert_hud("event bar: the bar covers a strip along the top (%.0f)" % bar_bottom, bar_bottom > 0.0)
+	var cards := {"order of battle": oob.panel(), "battle panel": h._hud.battles().battle_panel()}
+	for what in cards:
+		var card: Control = cards[what]
+		h._assert_hud("event bar: the %s is open" % what, card != null and card.visible)
+		if card != null:
+			h._assert_hud("event bar: the %s opens BELOW the bar (top %.0f, bar bottom %.0f)"
+				% [what, card.get_global_rect().position.y, bar_bottom],
+				card.get_global_rect().position.y >= bar_bottom - ROOM_EPSILON)
+	await h._save("battles_below_event_bar")
+	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), 0.0)
+	bar.queue_free()
+	oob.close()
+	h._hud.update_army([])
 	await h._settle()
 
 func _settled(camp: int) -> void:

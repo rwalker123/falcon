@@ -1,7 +1,7 @@
 extends AutoSizingPanel
 class_name BattleCard
 
-## **THE SHARED CHROME OF THE TWO BATTLES CARDS** (`ToePanel`, `BattlePanel`): a free-floating card
+## **THE SHARED CHROME OF THE BATTLES CARDS** (`BattlePanel`, `OrderOfBattlePanel`): a free-floating card
 ## with a title row and a close button over ONE scrolling body, fitted to its content against the
 ## HUD's floating room. Both are the free-floating case of `.claude/rules/client/panel-framework.md`
 ## (`AutoSizingPanel`, measured against the room, never a dock card), so this base owns the whole
@@ -22,9 +22,19 @@ var _body: VBoxContainer = null
 var _fit_pending: bool = false
 ## Where along the room's free width the card sits: 0 hugs the left edge, 1 the right.
 var _placement_x: float = 0.0
-## A sibling card this one sits BELOW instead of over (the TOE under an open battle panel): the two
-## share one room and must never cover each other.
+## A sibling card this one sits BELOW instead of over (the order of battle under an open battle panel):
+## the two share one room and must never cover each other.
 var stack_below: Control = null
+## `Hud.floating_room`: the HUD's rect pulled off every reserved dock AND every overlay (the event bar).
+## `room_bounds` is the gap between the two docks and knows nothing of an overlay, so the card's room is
+## the INTERSECTION of the two: between the docks, and below the event bar.
+var overlay_room: Control = null
+
+func _bounds_rect() -> Rect2:
+	var between_docks := super._bounds_rect()
+	if overlay_room != null and is_instance_valid(overlay_room):
+		return between_docks.intersection(overlay_room.get_global_rect())
+	return between_docks
 
 ## The shared card chrome with an OPAQUE ground: these cards float over the map, and the translucent
 ## `PANEL` fill lets whatever is under them show through the text.

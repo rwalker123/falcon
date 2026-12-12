@@ -9,6 +9,12 @@ extends RefCounted
 const EXPECTED_CHECKPOINTS := 74
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
+const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
+
+## The militia's shortfall the fixture states: fewer than the army's (3), so a note reading the combined
+## `armed_short` instead would say 3 and fail.
+const MILITIA_SHORT := 2.0
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 var h
@@ -114,11 +120,75 @@ func run(harness) -> void:
 	panel.draft_toggled.emit(false)
 	await h._settle()
 
+	await _home_guard_militia(oob)
 	await _march_frames(oob)
 	_assert_command_lines()
 	oob.close()
 	h._hud.update_army([])
 	await h._settle()
+
+## **THE HOME GUARD CARRIES THE MILITIA** (the Warrior card no longer does): "Militia when attacked" on
+## its Orders tab, and a Militia block under its own weapons on its Equipment tab. The band's cohort state
+## reaches the panel through the controller's bands provider; the command a pick sends is asserted by
+## EQUALITY on the line the server would parse, and a unit that is not the Home guard has neither.
+func _home_guard_militia(oob) -> void:
+	var panel: OrderOfBattlePanel = oob.panel()
+	var band := BattleFx.with_toe(BandFx.band_fixture(), 3.0, MILITIA_SHORT)
+	band["band_id"] = ArmyFx.BAND_ID
+	band[HudBattleVocab.MILITIA_CALL_KEY] = HudBattleVocab.MILITIA_CALL_HALF
+	band[HudBattleVocab.MILITIA_TOE_KEY] = [
+		BattleFx.toe_row("defence", "spear", 3.0, 6.0, 2.0),
+		BattleFx.toe_row("defence", "", 4.0, 1.0, 1.0),
+	]
+	h._hud.update_band_alerts([band])
+	oob.refresh_bands()
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	oob.select_unit(ArmyFx.HOME)
+	await h._settle()
+	h._assert_hud("oob militia: the Home guard's Orders tab has the militia row",
+		panel.find_child("MilitiaRow", true, false) != null)
+	h._assert_hud("oob militia: it reads the band's call off the cohort (Half is the current pick)",
+		_ground(panel, "Militia_half") != _ground(panel, "Militia_none")
+		and _ground(panel, "Militia_none") == _ground(panel, "Militia_all"))
+	await h._save("oob_home_guard_orders_militia")
+	var sent: Array = []
+	var capture := func(payload: Dictionary) -> void: sent.append(payload)
+	h._hud.warrior_settings_requested.connect(capture)
+	(panel.find_child("Militia_all", true, false) as Button).pressed.emit()
+	(panel.find_child("Militia_none", true, false) as Button).pressed.emit()
+	h._hud.warrior_settings_requested.disconnect(capture)
+	var lines: Array = []
+	for payload in sent:
+		lines.append(String(MAIN_SCRIPT.format_warrior_settings(payload).get("line", "")))
+	h._assert_hud("oob militia: the picks send exactly the Warrior card's old command (%s)" % [lines],
+		lines == ["warrior_settings 0 %d militia=all" % ArmyFx.BAND_ID,
+			"warrior_settings 0 %d militia=none" % ArmyFx.BAND_ID])
+
+	oob.select_tab(HudArmyVocab.TAB_EQUIPMENT)
+	await h._settle()
+	h._assert_hud("oob militia: the Home guard's own weapons stay editable above the militia block",
+		panel.find_child("Request_spear", true, false) is SpinBox and panel.find_child("MilitiaBlock", true, false) != null)
+	var grid := panel.find_child("MilitiaGrid", true, false) as GridContainer
+	h._assert_hud("oob militia: the block lists the militia's rows under the five headings (spears, then bare hands)",
+		grid != null and grid.get_child_count() == HudBattleVocab.TOE_HEADERS.size() * 3)
+	h._assert_hud("oob militia: a called militia short of arms states its own shortfall",
+		_label_with(panel, HudBattleVocab.TOE_MILITIA_SHORT_FORMAT % roundi(MILITIA_SHORT)) != null)
+	await h._save("oob_home_guard_equipment_militia")
+	oob.select_unit(ArmyFx.BAND_UNIT)
+	await h._settle()
+	h._assert_hud("oob militia: the band unit has no militia block",
+		panel.find_child("MilitiaBlock", true, false) == null)
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	await h._settle()
+	h._assert_hud("oob militia: ...and no militia row on its Orders", panel.find_child("MilitiaRow", true, false) == null)
+	oob.select_unit(ArmyFx.HOME)
+	await h._settle()
+
+## A button's fill colour: the `primary` (current) variant paints differently from `ghost`.
+func _ground(panel: Node, button_name: String) -> Color:
+	var button := panel.find_child(button_name, true, false) as Button
+	var box := button.get_theme_stylebox("normal") as StyleBoxFlat if button != null else null
+	return box.bg_color if box != null else Color.TRANSPARENT
 
 ## Portraits, the March form on a Drafted unit at home, and an away unit's panel.
 func _march_frames(oob) -> void:

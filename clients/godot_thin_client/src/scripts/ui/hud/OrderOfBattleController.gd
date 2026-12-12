@@ -14,11 +14,15 @@ extends RefCounted
 
 ## One `HudArmyVocab.VERB_*` command: `{ verb, faction, ...fields }`, spelled by `Main.format_unit_order`.
 signal unit_order_requested(payload: Dictionary)
+## The Home guard's "Militia when attacked" was picked: `{ faction, band_id, militia }`, spelled by
+## `Main.format_warrior_settings` -- the band's own setting, not a unit's order.
+signal warrior_settings_requested(payload: Dictionary)
 ## The panel was closed by the player.
 signal order_of_battle_closed
 
 var _host: Node = null
 var _room_bounds: Control = null
+var _overlay_room: Control = null
 var _panel: OrderOfBattlePanel = null
 var _units: Array = []
 var _item_names: Dictionary = {}
@@ -33,10 +37,15 @@ var _draft_name: String = ""
 ## (`HudBandLaborState.known_foreign_bands`). Re-asked at render; `refresh_targets` re-renders on change.
 var _targets_provider: Callable = Callable()
 var _targets: Array = []
+## The band cohorts' militia state: a `Callable() -> Array` of the viewer's bands (`HudBandLaborState.player_bands`),
+## and the slice of each band the Home guard's militia rows read, `{band_id: {...}}`, held to skip a no-op re-render.
+var _bands_provider: Callable = Callable()
+var _band_slices: Dictionary = {}
 
-func setup(host: Node, room_bounds: Control = null) -> void:
+func setup(host: Node, room_bounds: Control = null, overlay_room: Control = null) -> void:
 	_host = host
 	_room_bounds = room_bounds
+	_overlay_room = overlay_room
 
 func set_targets_provider(provider: Callable) -> void:
 	_targets_provider = provider
@@ -48,6 +57,33 @@ func refresh_targets() -> void:
 	var latest: Array = _targets_provider.call()
 	if latest != _targets:
 		_render()
+
+func set_bands_provider(provider: Callable) -> void:
+	_bands_provider = provider
+
+## A snapshot may have moved a band's militia call or muster: re-render only if a slice changed.
+func refresh_bands() -> void:
+	var latest := _slices_now()
+	if latest == _band_slices:
+		return
+	_band_slices = latest
+	_render()
+
+func _slices_now() -> Dictionary:
+	var out: Dictionary = {}
+	if not _bands_provider.is_valid():
+		return out
+	for band_variant in _bands_provider.call():
+		var band: Dictionary = band_variant
+		var id := int(band.get("band_id", HudConst.NO_BAND_ID))
+		out[id] = {
+			"faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
+			HudBattleVocab.MILITIA_CALL_KEY: String(band.get(HudBattleVocab.MILITIA_CALL_KEY, HudBattleVocab.MILITIA_CALL_NONE)),
+			HudBattleVocab.MILITIA_TOE_KEY: band.get(HudBattleVocab.MILITIA_TOE_KEY, []),
+			HudBattleVocab.MILITIA_SHORT_KEY: int(band.get(HudBattleVocab.MILITIA_SHORT_KEY, 0)),
+			HudBattleVocab.MILITIA_SKILL_TIER_KEY: String(band.get(HudBattleVocab.MILITIA_SKILL_TIER_KEY, HudBattleVocab.SKILL_RAW)),
+		}
+	return out
 
 func set_item_display_names(names: Dictionary) -> void:
 	_item_names = names
@@ -187,6 +223,14 @@ func _relay(payload: Dictionary) -> void:
 	stamped["faction"] = HudConst.PLAYER_FACTION_ID
 	unit_order_requested.emit(stamped)
 
+func _on_militia_requested(band_id: int, call: String) -> void:
+	var slice: Dictionary = _band_slices.get(band_id, {})
+	warrior_settings_requested.emit({
+		"faction": int(slice.get("faction", HudConst.PLAYER_FACTION_ID)),
+		"band_id": band_id,
+		"militia": call,
+	})
+
 # ---- rendering -------------------------------------------------------------------------------------------
 
 func _render() -> void:
@@ -195,8 +239,10 @@ func _render() -> void:
 	_ensure_panel()
 	if _targets_provider.is_valid():
 		_targets = _targets_provider.call()
+	_band_slices = _slices_now()
 	_panel.render({
 		"march_targets": _targets,
+		"bands": _band_slices,
 		"units": _units, "focus": _focus, "selected": _selected, "tab": _tab,
 		"item_names": _item_names, "draft_open": _draft_open,
 		"draft_warriors": _draft_warriors, "draft_name": _draft_name,
@@ -207,6 +253,7 @@ func _ensure_panel() -> void:
 		return
 	_panel = OrderOfBattlePanel.new()
 	_panel.room_bounds = _room_bounds
+	_panel.overlay_room = _overlay_room
 	_host.add_child(_panel)
 	_panel.closed.connect(close)
 	_panel.select_requested.connect(select_unit)
@@ -216,3 +263,4 @@ func _ensure_panel() -> void:
 	_panel.draft_toggled.connect(_toggle_draft)
 	_panel.draft_edited.connect(_edit_draft)
 	_panel.command_requested.connect(_relay)
+	_panel.militia_requested.connect(_on_militia_requested)

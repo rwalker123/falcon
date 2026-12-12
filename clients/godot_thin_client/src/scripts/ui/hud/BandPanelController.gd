@@ -69,12 +69,6 @@ signal tribe_command_requested(payload: Dictionary)
 # `FactionRollup` is static and declares no signal, so the toggle reaches this through the Callable
 # `render_faction` threads in, and this controller is the signal's only emitter.
 signal open_borders_requested(payload: Dictionary)
-# A Warrior-card setting was changed (`defence` / `militia` / `pursue`, ONE key per press) - relayed to
-# HudLayer.warrior_settings_requested and spelled by `Main.format_warrior_settings`.
-# `{ faction, band_id, <setting> }`.
-signal warrior_settings_requested(payload: Dictionary)
-# The Warrior card's TOE link was pressed: `{ band_id }`. Relayed to HudLayer.toe_requested.
-signal toe_requested(payload: Dictionary)
 # The Warrior card's Order of battle link was pressed: `{ band_id }`. Relayed to HudLayer's order-of-battle
 # controller, which centres the chart on that band's unit.
 signal order_of_battle_requested(payload: Dictionary)
@@ -975,9 +969,11 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
     # its people | the larder's outlook and what the hands can be set to*, which is defensible and NOT
     # why it was chosen: it is the arrangement that fits (the charted column is 291 of a 358px box).
     #
-    # **RE-AUTHORED AGAIN WHEN THE WARRIOR CARD GREW (front picker + skill bar, #850)**: ROLES measured
-    # 356 against vitals + PEOPLE 260 and outlook 116, so `vitals + PEOPLE + outlook | ROLES` is now the
-    # fit: 260/356 = 73% chartless, 376/356 = 95% charted (the table above is the earlier measurement).
+    # **BACK TO THE FOURTH SPLIT WHEN THE WARRIOR CARD LOST ITS BATTLE SETTINGS (#850)**: the card is
+    # the skill bar, the armed line and one link now, so ROLES measures 186 against vitals + PEOPLE 260
+    # and outlook 116. `vitals + PEOPLE | outlook + ROLES` is the fit again: 260/186 = 72% chartless,
+    # 260/302 = 86% charted. (`vitals + PEOPLE + outlook | ROLES` is 376/186 = 49% charted: it was the
+    # fit only while the card carried the settings.)
     #
     # **THE FLOOR STAYS AT 0.65**: the chartless flank's 67% is its arithmetic ceiling here, as it has
     # been, since its two columns hold what they hold however the blocks are dealt out.
@@ -994,7 +990,7 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
     if people != null:
         blocks.append({"control": people, "column": BAND_COLUMN_LARDER})
     if outlook != null:
-        blocks.append({"control": outlook, "column": BAND_COLUMN_LARDER})
+        blocks.append({"control": outlook, "column": BAND_COLUMN_PEOPLE})
     blocks.append({"control": roles, "column": BAND_COLUMN_PEOPLE})
 
     # BOTH layouts go inside the scroll — the flat stack and the two-column row alike. A widened flank
@@ -1825,46 +1821,11 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
         col.add_child(hint_label)
     return card
 
-## **THE WARRIOR CARD'S BATTLE SETTINGS** (`docs/plan_battles.md`): the army's Defence/Attack share, the
-## militia call and the pursuit choice, then the one-line armed count and the TOE link. Every control
-## sends `warrior_settings_requested` carrying ONLY the setting it changed, and the card reads each
-## setting back off the snapshot - no optimistic copy. The card stays one size however many weapon kinds
-## the band holds: the count is one line, the per-weapon detail is the TOE's.
+## **THE WARRIOR CARD'S BATTLE READOUTS** (`docs/plan_battles.md`): the army's skill bar, the one-line
+## armed count and the Order of battle link. **It carries no battle SETTING**: stance, the break choice,
+## the front line and the militia call are the Home guard's orders, set where every other unit's are set,
+## in the order of battle. The card stays one size however many weapon kinds the band holds.
 func _build_warrior_controls(col: VBoxContainer, band: Dictionary) -> void:
-    var share := clampf(float(band.get(HudBattleVocab.ARMY_DEFENCE_SHARE_KEY, 0.0)), 0.0, 1.0)
-    var slider_label := Label.new()
-    slider_label.text = HudBattleVocab.DEFENCE_SLIDER_FORMAT % roundi(share * HudBattleVocab.DEFENCE_PERCENT_SCALE)
-    slider_label.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-    slider_label.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    HudWidgets.set_label_tooltip(slider_label, HudBattleVocab.DEFENCE_SLIDER_TOOLTIP)
-    col.add_child(slider_label)
-    var slider := HSlider.new()
-    slider.min_value = 0.0
-    slider.max_value = 1.0
-    slider.step = 1.0 / HudBattleVocab.DEFENCE_PERCENT_SCALE
-    slider.set_value_no_signal(share)
-    slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    slider.tooltip_text = HudBattleVocab.DEFENCE_SLIDER_TOOLTIP
-    slider.value_changed.connect(func(v: float) -> void:
-        slider_label.text = HudBattleVocab.DEFENCE_SLIDER_FORMAT % roundi(v * HudBattleVocab.DEFENCE_PERCENT_SCALE))
-    # Sent on release, not per drag tick: one command per decision.
-    slider.drag_ended.connect(func(changed: bool) -> void:
-        if changed:
-            _emit_warrior_setting(band, "defence", slider.value))
-    col.add_child(slider)
-    var militia_now := String(band.get(HudBattleVocab.MILITIA_CALL_KEY, HudBattleVocab.MILITIA_CALL_NONE))
-    var militia_tier := String(band.get(HudBattleVocab.MILITIA_SKILL_TIER_KEY, HudBattleVocab.SKILL_RAW))
-    col.add_child(_build_warrior_choice_row(HudBattleVocab.MILITIA_KEY_TEXT,
-        HudBattleVocab.MILITIA_TOOLTIP + HudBattleVocab.SKILL_MILITIA_TOOLTIP_FORMAT % _skill_word(militia_tier),
-        HudBattleVocab.MILITIA_CALLS.map(func(c: String) -> Array: return [c, HudBattleVocab.MILITIA_LABELS[c]]),
-        militia_now, func(c: String) -> void: _emit_warrior_setting(band, "militia", c)))
-    var pursue_now := bool(band.get(HudBattleVocab.PURSUE_BROKEN_KEY, false))
-    col.add_child(_build_warrior_choice_row(HudBattleVocab.PURSUE_KEY_TEXT, HudBattleVocab.PURSUE_TOOLTIP,
-        [[true, HudBattleVocab.PURSUE_LABEL_ON], [false, HudBattleVocab.PURSUE_LABEL_OFF]],
-        pursue_now, func(p: bool) -> void: _emit_warrior_setting(band, "pursue", p)))
-    var front_now := String(band.get(HudBattleVocab.FRONT_ORDER_KEY, HudBattleVocab.FRONT_STRIKE_HARD))
-    col.add_child(_build_front_picker(front_now,
-        func(f: String) -> void: _emit_warrior_setting(band, "front", f)))
     col.add_child(_build_army_skill_row(String(band.get(HudBattleVocab.ARMY_SKILL_TIER_KEY, HudBattleVocab.SKILL_RAW))))
     var line := HBoxContainer.new()
     var armed := Label.new()
@@ -1876,14 +1837,6 @@ func _build_warrior_controls(col: VBoxContainer, band: Dictionary) -> void:
     HudWidgets.set_label_tooltip(armed, HudBattleVocab.ARMED_TOOLTIP_SHORT_FORMAT % short \
         if short > 0 else HudBattleVocab.ARMED_TOOLTIP_FULL)
     line.add_child(armed)
-    var toe := Button.new()
-    toe.text = HudBattleVocab.TOE_LINK_TEXT
-    toe.tooltip_text = HudBattleVocab.TOE_LINK_TOOLTIP
-    HudStyle.apply_button(toe, "ghost")
-    HudWidgets.trim_button_padding(toe, HudWorkVocab.WORK_STEPPER_PADDING_V)
-    toe.pressed.connect(func() -> void:
-        toe_requested.emit({"band_id": int(band.get("band_id", HudConst.NO_BAND_ID))}))
-    line.add_child(toe)
     col.add_child(line)
     var order_link := Button.new()
     order_link.name = "OrderOfBattleLink"
@@ -1894,35 +1847,6 @@ func _build_warrior_controls(col: VBoxContainer, band: Dictionary) -> void:
     order_link.pressed.connect(func() -> void:
         order_of_battle_requested.emit({"band_id": int(band.get("band_id", HudConst.NO_BAND_ID))}))
     col.add_child(order_link)
-
-## The front order as a drop-down under its key: the two labels are too long to share the card's width
-## as buttons side by side, and stacking them would make the card taller than its flank balances. `item_selected` sends the setting; the
-## card reads the current pick back off the cohort on the next snapshot.
-func _build_front_picker(current: String, on_pick: Callable) -> VBoxContainer:
-    var row := VBoxContainer.new()
-    row.name = "FrontRow"
-    row.add_theme_constant_override("separation", HudBattleVocab.CHOICE_SEPARATION)
-    var key := Label.new()
-    key.text = HudBattleVocab.FRONT_KEY_TEXT
-    key.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-    key.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    row.add_child(key)
-    var picker := OptionButton.new()
-    picker.name = "FrontPicker"
-    picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    picker.clip_text = true
-    picker.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-    for i in HudBattleVocab.FRONTS.size():
-        var front: String = HudBattleVocab.FRONTS[i]
-        picker.add_item(String(HudBattleVocab.FRONT_LABELS[front]), i)
-        picker.set_item_tooltip(i, String(HudBattleVocab.FRONT_TOOLTIPS[front]))
-        picker.set_item_metadata(i, front)
-        if front == current:
-            picker.select(i)
-    picker.tooltip_text = String(HudBattleVocab.FRONT_TOOLTIPS.get(current, ""))
-    picker.item_selected.connect(func(index: int) -> void: on_pick.call(String(picker.get_item_metadata(index))))
-    row.add_child(picker)
-    return row
 
 func _skill_word(tier: String) -> String:
     return String(HudBattleVocab.SKILL_LABELS.get(tier, tier.capitalize()))
@@ -1946,41 +1870,6 @@ func _build_army_skill_row(tier: String) -> HBoxContainer:
     HudWidgets.set_label_tooltip(word, tip)
     row.add_child(word)
     return row
-
-## A key label over a row of small exclusive buttons; the current value wears the `primary` variant.
-## `options` is `[[value, label], ...]`.
-func _build_warrior_choice_row(key_text: String, tip: String, options: Array, current: Variant,
-        on_pick: Callable) -> VBoxContainer:
-    var box := VBoxContainer.new()
-    box.add_theme_constant_override("separation", HudBattleVocab.CHOICE_SEPARATION)
-    var key := Label.new()
-    key.text = key_text
-    key.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-    key.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    HudWidgets.set_label_tooltip(key, tip)
-    box.add_child(key)
-    var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", HudBattleVocab.CHOICE_SEPARATION)
-    for opt in options:
-        var btn := Button.new()
-        btn.text = String(opt[1])
-        btn.tooltip_text = tip
-        btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        HudStyle.apply_button(btn, "primary" if opt[0] == current else "ghost")
-        HudWidgets.trim_button_padding(btn, HudWorkVocab.WORK_STEPPER_PADDING_V)
-        var value: Variant = opt[0]
-        btn.pressed.connect(func() -> void: on_pick.call(value))
-        row.add_child(btn)
-    box.add_child(row)
-    return box
-
-func _emit_warrior_setting(band: Dictionary, setting: String, value: Variant) -> void:
-    var payload := {
-        "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
-        "band_id": int(band.get("band_id", HudConst.NO_BAND_ID)),
-    }
-    payload[setting] = value
-    warrior_settings_requested.emit(payload)
 
 ## The role card mounts the shared kit row with NO field key — see `_build_role_card`.
 const ROLE_CARD_KIT_KEY_TEXT := ""
