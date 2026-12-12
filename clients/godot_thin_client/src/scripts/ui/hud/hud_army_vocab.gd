@@ -180,6 +180,9 @@ const EQUIP_COLUMN_SEPARATION := 14
 const EQUIP_ROW_SEPARATION := 6
 
 const LEADER_LEADS_FORMAT := "Leads %s"
+## A unit starts leaderless: the wire's empty leader name. Leaders come from fighting.
+const NO_LEADER_TEXT := "No leader"
+const LEADER_TAB_NONE := "No leader — leaders come from fighting"
 
 const MANAGE_DRAFT_TEXT := "Draft a unit"
 const MANAGE_DRAFT_TOOLTIP := "Take warriors from the home guard into a unit of their own."

@@ -147,8 +147,8 @@ func _build_box(unit: Dictionary, width: float, is_focus: bool, with_kids: bool)
 	var head := HBoxContainer.new()
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
-	var leader := String(unit.get(HudArmyVocab.UNIT_LEADER_KEY, ""))
-	var disc := InitialsDisc.make(leader, HudArmyVocab.FOCUS_DISC_SIZE if is_focus else HudArmyVocab.CHIP_DISC_SIZE)
+	var leader := _leader_text(unit)
+	var disc := InitialsDisc.make(String(unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")), HudArmyVocab.FOCUS_DISC_SIZE if is_focus else HudArmyVocab.CHIP_DISC_SIZE)
 	disc.name = "Portrait"
 	disc.pressed.connect(func() -> void: leader_requested.emit(id))
 	head.add_child(disc)
@@ -271,13 +271,18 @@ func _build_right(selected_id: int) -> Control:
 	column.add_child(view)
 	return column
 
+## The leader's name, or `No leader` for a unit that has none (the wire's empty name).
+func _leader_text(unit: Dictionary) -> String:
+	var leader := String(unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")).strip_edges()
+	return leader if leader != "" else HudArmyVocab.NO_LEADER_TEXT
+
 ## The selected unit named in full, so the tabs below are never read as another unit's.
 func _build_header(unit: Dictionary, id: int) -> Control:
 	var row := HBoxContainer.new()
 	row.name = "DetailHeader"
 	row.add_theme_constant_override("separation", HudArmyVocab.COLUMN_SEPARATION)
-	var leader := String(unit.get(HudArmyVocab.UNIT_LEADER_KEY, ""))
-	var disc := InitialsDisc.make(leader, HudArmyVocab.HEADER_DISC_SIZE)
+	var leader := _leader_text(unit)
+	var disc := InitialsDisc.make(String(unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")), HudArmyVocab.HEADER_DISC_SIZE)
 	disc.name = "HeaderPortrait"
 	disc.pressed.connect(func() -> void: tab_requested.emit(HudArmyVocab.TAB_LEADER))
 	row.add_child(disc)

@@ -148,6 +148,11 @@ const BATTLE_ATTACKER_FACTION_KEY := "attacker_faction"
 const BATTLE_HAS_ATTACKER_FACTION_KEY := "has_attacker_faction"
 const BATTLE_ATTACKER_UNIT_KEY := "attacker_unit"
 const BATTLE_ATTACKER_NAME_KEY := "attacker_name"
+## Where a battle is fought: "camp" or "field" (a battle in the open: camp 0, no army/militia groups).
+const BATTLE_SITE_KEY := "site_kind"
+const BATTLE_FIELD_X_KEY := "field_x"
+const BATTLE_FIELD_Y_KEY := "field_y"
+const SITE_FIELD := "field"
 const ATTACKER_KIND_UNIT := "unit"
 
 const OUTCOME_ONGOING := ""
@@ -232,6 +237,12 @@ const BATTLE_OUTCOME_LINES := {
 	OUTCOME_CAMP_TAKEN: "Camp taken",
 	OUTCOME_SPARED: "Both sides broke — the camp was spared",
 }
+## A battle in the open: titled by where it is, and settled in the viewer's own terms, never "camp taken".
+const BATTLE_FIELD_TITLE := "BATTLE IN THE OPEN"
+const BATTLE_FIELD_THEIR_FORCE := "Their force"
+const BATTLE_FIELD_WON := "You won the field"
+const BATTLE_FIELD_LOST := "You lost the field"
+const BATTLE_FIELD_SPARED := "Both sides broke — the field is left"
 const BATTLE_SUMMARY_FORMAT := "%d rounds · you lost %d · they lost %d"
 const BATTLE_SUMMARY_ONE_ROUND := "1 round · you lost %d · they lost %d"
 const BATTLE_BAR_TOOLTIP_FORMAT := "%s: %d of %d still fighting (%d wounded, %d dead).\nThe bar is the group as it started: standing, wounded, dead."

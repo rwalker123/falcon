@@ -4015,3 +4015,14 @@ The command lines (`unit_victory 0 6 raze`, `battle_order 0 31 unit=5 regroup`, 
 pursue=off`, `... unit=5 hold front=wear_down`, `battle_order 0 <camp> army regroup`) are asserted by
 equality through the real `Main.format_*` builders. It closes the order-of-battle card before the
 battle frames, since both sit at the top centre and the battle card would render beneath it.
+
+## `chapters/war_orders.gd` -- the field battle and the leaderless unit
+
+`_battle_in_the_open` renders `open_battle_attacking`, `open_battle_won`, `open_battle_defending` and
+`open_battle_lost` from `BattleFx.field_battle(attacker_mine, outcome)` (camp 0, `site_kind` `field`, my unit
+and the rival's, `attacker_unit` naming the lower id) and asserts the title, both sides' names, orders on mine
+only, the order line naming the unit's own band, and the outcome words from my side for all three outcomes and
+both attackers. `_open_feed` (`open_battle_feed`) feeds the two field rows and asserts neither says camp 0 and
+the detail reads `In the open (33, 9)`. `_no_leader` (`oob_no_leader_orders`, `oob_no_leader_tab`) blanks one
+unit's leader with `ArmyFx.leaderless` and asserts `No leader` in the box and header, the placeholder disc, and
+the Leader tab's sentence.

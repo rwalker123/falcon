@@ -829,6 +829,9 @@ const DETAIL_KEY_HIDDEN := {
 	# lives" and then `killed=3.000` beside it, so showing both says one thing twice in two
 	# different notations. `wounded` deliberately stays: it is the half the label never carries.
 	"killed": true,
+	# A battle in the open names the units in it by id (`units=5,900`): ids are join keys, and the label
+	# already says "marching forces". Its `field=<x>,<y>` is the hex, which `DETAIL_FIELD_FORMAT` words.
+	"units": true,
 	# **`band_changed_hands`' THREE REMAINING TOKENS, and all three are said by its label.** The sim
 	# writes `band=3 from=0 to=1 side=lost` beside *"Band 3 left us for People 1"* / *"Band 3 joined
 	# us from People 0"*: `band` is substituted INTO the label like every other kind's, and the other
@@ -963,6 +966,9 @@ const DETAIL_PHRASE_SEPARATOR := " · "
 ## A coordinate arrives from the sim as `(64,36)` and is re-spaced to `(64, 36)`. Ray asked for the
 ## hex coordinates to stay; only their typography changes.
 const DETAIL_COORDINATE_FORMAT := "(%d, %d)"
+## A battle in the open carries no band: `field=<x>,<y>` is where, and reads "In the open (x, y)", never a camp.
+const DETAIL_FIELD_KEY := "field"
+const DETAIL_FIELD_FORMAT := "In the open %s"
 ## `Warriors 3` — a NUMERIC value is meaningless without its key, where an enumerated one is
 ## meaningless with it (`Category Settle site`). That split is what makes the generic fallback
 ## readable for tokens no table names. The number itself goes through

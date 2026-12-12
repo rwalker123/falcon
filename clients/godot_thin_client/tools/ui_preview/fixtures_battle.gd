@@ -161,3 +161,35 @@ static func unit_attacked(camp_band_id: int) -> Dictionary:
 		HudBattleVocab.BATTLE_SURPRISED_DEFENCE_KEY: false,
 		HudBattleVocab.BATTLE_SURPRISED_ATTACK_KEY: false,
 	}
+
+## The hex a field battle is fought on.
+const FIELD_X := 33
+const FIELD_Y := 9
+const FIELD_BATTLE_ID := 11
+
+## **A battle in the open** (`siteKind` "field", camp 0): both sides are Unit groups, the viewer's own
+## (`MY_UNIT`, in the army section) and the other people's (`RIVAL_UNIT`). `attacker_mine` says whose unit
+## is the lower id, i.e. the attacking side; `outcome` is `HudBattleVocab.OUTCOME_*` (`camp_taken` = the
+## attacking side prevailed).
+static func field_battle(attacker_mine: bool, outcome: String = HudBattleVocab.OUTCOME_ONGOING) -> Dictionary:
+	var mine := _unit_group(MY_UNIT, 8.0, 6.0, 1.0, 1.0, false, HudBattleVocab.ORDER_HOLD, true)
+	var theirs := _unit_group(RIVAL_UNIT, 10.0, 7.0, 2.0, 1.0, false, HudBattleVocab.ORDER_HOLD, false)
+	var attacker_unit := MY_UNIT if attacker_mine else RIVAL_UNIT
+	return {
+		HudBattleVocab.BATTLE_ID_KEY: FIELD_BATTLE_ID,
+		HudBattleVocab.BATTLE_CAMP_KEY: 0,
+		HudBattleVocab.BATTLE_SITE_KEY: HudBattleVocab.SITE_FIELD,
+		HudBattleVocab.BATTLE_FIELD_X_KEY: FIELD_X,
+		HudBattleVocab.BATTLE_FIELD_Y_KEY: FIELD_Y,
+		HudBattleVocab.BATTLE_ATTACKER_KEY: "unit-%d" % attacker_unit,
+		HudBattleVocab.BATTLE_ATTACKER_KIND_KEY: HudBattleVocab.ATTACKER_KIND_UNIT,
+		HudBattleVocab.BATTLE_ATTACKER_FACTION_KEY: 0 if attacker_mine else RIVAL_FACTION,
+		HudBattleVocab.BATTLE_HAS_ATTACKER_FACTION_KEY: true,
+		HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY: attacker_unit,
+		HudBattleVocab.BATTLE_ATTACKER_NAME_KEY: MY_UNIT_NAME if attacker_mine else RIVAL_UNIT_NAME,
+		HudBattleVocab.BATTLE_ROUNDS_KEY: 2,
+		HudBattleVocab.BATTLE_OUTCOME_KEY: outcome,
+		HudBattleVocab.BATTLE_GROUPS_KEY: [mine, theirs],
+		HudBattleVocab.BATTLE_SURPRISED_DEFENCE_KEY: false,
+		HudBattleVocab.BATTLE_SURPRISED_ATTACK_KEY: false,
+	}

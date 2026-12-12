@@ -96,9 +96,11 @@ func render_battle() -> void:
 	_ensure_battle_panel()
 	var battle: Dictionary = _battles[_shown_id]
 	var camp := int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, HudConst.NO_BAND_ID))
+	# A battle in the open has no camp (0): it is "the open", never "Band 0".
+	var camp_name := "" if _is_field(battle) else _camp_name(camp)
 	_battle_panel.render({
 		BattlePanel.PAYLOAD_BATTLE: battle,
-		BattlePanel.PAYLOAD_CAMP_NAME: _camp_name(camp),
+		BattlePanel.PAYLOAD_CAMP_NAME: camp_name,
 		BattlePanel.PAYLOAD_CAMP_MINE: not _band_by_id(camp).is_empty(),
 		BattlePanel.PAYLOAD_MY_UNITS: _my_units(),
 	})
@@ -190,6 +192,9 @@ func _on_front_requested(group: String, front: String) -> void:
 	payload["front"] = front
 	battle_order_requested.emit(payload)
 
+func _is_field(battle: Dictionary) -> bool:
+	return String(battle.get(HudBattleVocab.BATTLE_SITE_KEY, "")) == HudBattleVocab.SITE_FIELD
+
 func _group_of(key: String) -> Dictionary:
 	var battle: Dictionary = _battles.get(_shown_id, {})
 	for group in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
@@ -200,7 +205,12 @@ func _group_of(key: String) -> Dictionary:
 func _command_payload(group: String) -> Dictionary:
 	if _shown_id == NO_BATTLE or not _battles.has(_shown_id):
 		return {}
-	var camp := int((_battles[_shown_id] as Dictionary).get(HudBattleVocab.BATTLE_CAMP_KEY, HudConst.NO_BAND_ID))
+	var battle: Dictionary = _battles[_shown_id]
+	var camp := int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, HudConst.NO_BAND_ID))
+	if _is_field(battle):
+		# No camp: the verb still names a band that exists, so it names the ordered unit's own band.
+		var unit_id := HudBattleVocab.unit_of_key(group) if HudBattleVocab.is_unit_key(group) else HudArmyVocab.NO_UNIT
+		camp = ArmyTree.band_of(ArmyTree.index(_units), unit_id)
 	var band := _band_by_id(camp)
 	var payload := {
 		"faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),

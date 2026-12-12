@@ -109,3 +109,14 @@ static func deep() -> Array:
 			["Aldous Reeve", "Perrin Moss", "Dessa Quill", "Joss Marrow", "Nell Ashby", "Tobin Kerr"][n], 10, false,
 			BAND_UNIT, [_item(SPEARS, 8, 6, true)]))
 	return units
+
+## `units` with the named units made leaderless: the wire's empty leader name (units start without one;
+## only a band's top unit is led by its chief).
+static func leaderless(units: Array, ids: Array) -> Array:
+	var out: Array = []
+	for unit in units:
+		var copy: Dictionary = (unit as Dictionary).duplicate()
+		if ids.has(int(copy["id"])):
+			copy["leader"] = ""
+		out.append(copy)
+	return out

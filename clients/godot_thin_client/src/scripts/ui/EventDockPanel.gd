@@ -680,6 +680,13 @@ static func detail_phrase(detail: String) -> String:
 				in_hidden_value = true
 				continue
 			in_hidden_value = false
+			if open_key == HudEventVocab.DETAIL_FIELD_KEY:
+				var hex := open_value.split(",", false)
+				if hex.size() == 2 and hex[0].is_valid_int() and hex[1].is_valid_int():
+					fragments.append(HudEventVocab.DETAIL_FIELD_FORMAT % (
+						HudEventVocab.DETAIL_COORDINATE_FORMAT % [int(hex[0]), int(hex[1])]))
+					open_index = -1
+					continue
 			fragments.append(_key_value_phrase(open_key, open_value))
 			open_index = fragments.size() - 1
 			continue

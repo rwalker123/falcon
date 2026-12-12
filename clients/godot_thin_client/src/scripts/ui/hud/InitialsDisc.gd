@@ -33,7 +33,7 @@ static func make(leader_name: String, side: float) -> InitialsDisc:
 	disc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	disc.mouse_filter = Control.MOUSE_FILTER_STOP
 	disc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	disc.tooltip_text = leader_name
+	disc.tooltip_text = leader_name if leader_name.strip_edges() != "" else HudArmyVocab.NO_LEADER_TEXT
 	return disc
 
 ## FNV-1a (32-bit) over the name's UTF-8 bytes, mod `PORTRAIT_COUNT`. Pure and stable across runs.
@@ -79,6 +79,11 @@ func _draw() -> void:
 		draw_rect(box.grow(-PORTRAIT_FRAME_WIDTH * 0.5), HudStyle.LINE, false, PORTRAIT_FRAME_WIDTH)
 		return
 	var radius := side * 0.5 - RIM_WIDTH
+	if _leader.strip_edges() == "":
+		# No leader: a plain empty disc, not the initials of an empty name.
+		draw_circle(centre, radius, HudStyle.LINE_SOFT)
+		draw_arc(centre, radius, 0.0, TAU, DISC_POINTS, HudStyle.INK_FAINT, RIM_WIDTH, true)
+		return
 	draw_circle(centre, radius, colour_for(_leader))
 	draw_arc(centre, radius, 0.0, TAU, DISC_POINTS, HudStyle.INK_DIM, RIM_WIDTH, true)
 	var font := ThemeDB.fallback_font

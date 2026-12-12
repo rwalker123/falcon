@@ -107,6 +107,10 @@ pub(crate) fn battles_to_array(list: Vector<'_, ForwardsUOffset<fb::BattleState<
         let _ = dict.insert("has_attacker_faction", battle.hasAttackerFaction());
         let _ = dict.insert("attacker_unit", battle.attackerUnit() as i64);
         let _ = dict.insert("attacker_name", battle.attackerName().unwrap_or_default());
+        // Where it is fought: "camp" or "field" (a battle in the open: `camp` is 0, `field_x`/`field_y` is the hex).
+        let _ = dict.insert("site_kind", battle.siteKind().unwrap_or_default());
+        let _ = dict.insert("field_x", i64::from(battle.fieldX()));
+        let _ = dict.insert("field_y", i64::from(battle.fieldY()));
         array.push(&dict.to_variant());
     }
     array

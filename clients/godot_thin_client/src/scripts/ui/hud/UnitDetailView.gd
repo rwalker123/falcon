@@ -326,7 +326,20 @@ func _add_equipment_row(grid: GridContainer, row: Dictionary, editable: bool) ->
 # ---- Leader ------------------------------------------------------------------------------------------
 
 func _build_leader() -> void:
-	var leader := String(_unit.get(HudArmyVocab.UNIT_LEADER_KEY, ""))
+	var leader := String(_unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")).strip_edges()
+	if leader == "":
+		var none := _label(HudArmyVocab.LEADER_TAB_NONE, HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE)
+		none.name = "NoLeader"
+		var none_row := HBoxContainer.new()
+		none_row.name = "LeaderBlock"
+		none_row.add_theme_constant_override("separation", HudArmyVocab.COLUMN_SEPARATION)
+		var placeholder := InitialsDisc.make("", HudArmyVocab.LEADER_DISC_SIZE)
+		placeholder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		none_row.add_child(placeholder)
+		none.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		none_row.add_child(none)
+		add_child(none_row)
+		return
 	var row := HBoxContainer.new()
 	row.name = "LeaderBlock"
 	row.add_theme_constant_override("separation", HudArmyVocab.COLUMN_SEPARATION)

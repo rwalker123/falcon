@@ -29,6 +29,7 @@ var _camp_mine := true
 var _my_units: Dictionary = {}
 var _attacker_name := ""
 var _attacker_unit := 0
+var _field := false
 
 func _ready() -> void:
 	configure("BattlePanel", HudBattleVocab.BATTLE_TITLE, HudBattleVocab.BATTLE_WIDTH,
@@ -41,6 +42,7 @@ func render(payload: Dictionary) -> void:
 	_my_units = payload.get(PAYLOAD_MY_UNITS, {})
 	_attacker_name = String(battle.get(HudBattleVocab.BATTLE_ATTACKER_NAME_KEY, ""))
 	_attacker_unit = int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
+	_field = String(battle.get(HudBattleVocab.BATTLE_SITE_KEY, "")) == HudBattleVocab.SITE_FIELD
 	set_title(_title_for(battle, String(payload.get(PAYLOAD_CAMP_NAME, ""))))
 	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
 	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
@@ -67,6 +69,8 @@ func render(payload: Dictionary) -> void:
 ## A unit marching on a camp is titled by the camp it fights at; a pack at the viewer's camp keeps the
 ## panel's plain title.
 func _title_for(battle: Dictionary, camp_name: String) -> String:
+	if _field:
+		return HudBattleVocab.BATTLE_FIELD_TITLE
 	var unit_attack := String(battle.get(HudBattleVocab.BATTLE_ATTACKER_KIND_KEY, "")) \
 		== HudBattleVocab.ATTACKER_KIND_UNIT
 	if unit_attack and camp_name != "":
@@ -89,6 +93,10 @@ func _group_label(group: Dictionary) -> String:
 		var unit_id := int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0))
 		if _my_units.has(unit_id):
 			return String(_my_units[unit_id])
+		if _field:
+			if _attacker_name != "" and unit_id == _attacker_unit:
+				return _attacker_name
+			return HudBattleVocab.BATTLE_FIELD_THEIR_FORCE
 		if _attacker_name != "":
 			return _attacker_name
 	if not _camp_mine and HudBattleVocab.GROUP_LABELS_THEIRS.has(kind):
@@ -133,11 +141,36 @@ func _build_header(battle: Dictionary, groups: Array, outcome: String) -> Contro
 	if outcome != HudBattleVocab.OUTCOME_ONGOING:
 		var result := Label.new()
 		result.name = "OutcomeLine"
-		result.text = String(HudBattleVocab.BATTLE_OUTCOME_LINES.get(outcome, outcome))
+		result.text = _field_outcome_line(battle, groups, outcome) if _field \
+			else String(HudBattleVocab.BATTLE_OUTCOME_LINES.get(outcome, outcome))
 		result.add_theme_font_size_override("font_size", HudBattleVocab.CARD_ROW_FONT_SIZE)
-		result.add_theme_color_override("font_color", _outcome_ink(outcome))
+		result.add_theme_color_override("font_color",
+			_field_outcome_ink(battle, groups, outcome) if _field else _outcome_ink(outcome))
 		box.add_child(result)
 	return box
+
+## In the open `camp_taken` reads "the attacking side prevailed" and `camp_held` "the other side held";
+## the viewer is told which of those is THEIR win or loss.
+func _viewer_prevailed(battle: Dictionary, groups: Array, outcome: String) -> bool:
+	var attacker := int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
+	if attacker == 0:
+		for group_variant in groups:
+			var id := int((group_variant as Dictionary).get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0))
+			if id != 0 and (attacker == 0 or id < attacker):
+				attacker = id
+	var attacker_mine := _my_units.has(attacker)
+	return attacker_mine == (outcome == HudBattleVocab.OUTCOME_CAMP_TAKEN)
+
+func _field_outcome_line(battle: Dictionary, groups: Array, outcome: String) -> String:
+	if outcome == HudBattleVocab.OUTCOME_SPARED:
+		return HudBattleVocab.BATTLE_FIELD_SPARED
+	return HudBattleVocab.BATTLE_FIELD_WON if _viewer_prevailed(battle, groups, outcome) \
+		else HudBattleVocab.BATTLE_FIELD_LOST
+
+func _field_outcome_ink(battle: Dictionary, groups: Array, outcome: String) -> Color:
+	if outcome == HudBattleVocab.OUTCOME_SPARED:
+		return HudStyle.WARN
+	return HudStyle.HEALTHY if _viewer_prevailed(battle, groups, outcome) else HudStyle.DANGER
 
 func _surprise_tag(node_name: String, text: String, tip: String) -> Label:
 	var tag := Label.new()
