@@ -220,6 +220,9 @@ pub struct StartArchetype {
     /// apart, worldgen takes the best remaining tile and warns. Validated `> 0`, because zero would
     /// let two peoples open on one hex.
     pub min_separation: u32,
+    /// **The naming ladder this people's army levels are named by** (`army_config.json` `ladders`).
+    /// Required; reconciled against the ladders at boot ([`StartProfiles::validate_against_army`]).
+    pub unit_ladder: String,
     /// **The pin on how many of this archetype a world gets when nobody picked**, or `None` for
     /// "derive it": a New Game screen pre-selects a share of what the map seats, and an unattended
     /// boot opens with none. `None` is not `Some(0)`. A number pins both. Always clamped to what the
@@ -588,6 +591,25 @@ impl StartProfiles {
         Ok(())
     }
 
+    /// **Every archetype's `unit_ladder` names a ladder `army_config.json` defines**: an id nobody
+    /// defines would leave a people's army levels with no words.
+    pub fn validate_against_army(
+        &self,
+        army: &crate::army_config::ArmyConfig,
+    ) -> Result<(), StartProfilesError> {
+        for profile in &self.profiles {
+            for archetype in &profile.overrides.archetypes {
+                if army.ladder(&archetype.unit_ladder).is_none() {
+                    return Err(StartProfilesError::UnknownUnitLadder {
+                        profile: archetype_scope(&profile.id, &archetype.id),
+                        ladder: archetype.unit_ladder.clone(),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn get(&self, id: &str) -> Option<&StartProfile> {
         self.index.get(id).and_then(|idx| self.profiles.get(*idx))
     }
@@ -717,6 +739,8 @@ fn validate_opening_loadout(
 
 #[derive(Debug, Error)]
 pub enum StartProfilesError {
+    #[error("start profile `{profile}` names unit ladder `{ladder}`, which `army_config.json` does not define")]
+    UnknownUnitLadder { profile: String, ladder: String },
     #[error("failed to parse start profiles: {0}")]
     Parse(#[from] serde_json::Error),
     #[error("failed to read start profiles from {path:?}: {source}")]

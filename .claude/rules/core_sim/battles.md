@@ -2,7 +2,11 @@
 paths:
   - "core_sim/src/battle/**"
   - "core_sim/src/movement.rs"
+  - "core_sim/src/army/**"
+  - "core_sim/src/army_config.rs"
+  - "core_sim/src/snapshot/army.rs"
   - "core_sim/tests/battle*.rs"
+  - "core_sim/tests/order_of_battle.rs"
 ---
 
 # Battles — the brawl at one camp
@@ -22,7 +26,7 @@ on which side with which weapon, calls the resolver once per round, and carries 
 - **`victor` and `disengaged` are not read inside a battle.** They are `resolve_fight` outputs for the callers that
   fight once; a battle keeps its own per-group ledgers and breaks groups on its own thresholds.
 - **State holds no `Entity`.** A battle names its camp by `BandId` and its attacker by herd id, so the `Battles`
-  resource rides the checkpoint and the save as it stands (`SimState::battles`, `SAVE_FORMAT_VERSION` 89).
+  resource rides the checkpoint and the save as it stands (`SimState::battles`).
 - **Every draw is seeded from `(map_seed, tick, battle id, round)`**, rollback-stable like the herd movement draws.
 
 ## Types (`battle/mod.rs`)
@@ -147,10 +151,9 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 
 ## The Warrior card's settings
 
-Fields on `LaborAllocation` (plus `front_order`, below), the intent ones included in its `PartialEq` (they are intent, not telemetry; the band's `skill` is state and is not):
-`army_defence_share: Option<f32>` (absent = the lever `battle.opening_defence_share`, read through
-`army_defence_share_or`, because the component's `Default` would otherwise give `0`), `militia_call: MilitiaCall`,
-`pursue: Pursuit`.
+`LaborAllocation::militia_call: MilitiaCall` (inside its `PartialEq`) is the one setting still on the labor card.
+The army's **defence share, pursue switch and front order are the band's Home unit's orders** (`army::UnitOrders`,
+below); the card reads and writes them there, and the muster reads the Home unit's *effective* orders.
 
 ## The commands (`battle/orders.rs`, proto 106 and 107)
 
@@ -158,8 +161,9 @@ Two verbs, both addressed to a band, gated by `commanding_faction` like every fa
 on the `battle_round` feed channel, and replayable (they mutate the world):
 
 - `warrior_settings <faction> <band> [defence=<0..1>] [militia=none|half|all] [pursue=on|off] [front=strike_hard|wear_down]`
-  (`WarriorSettingsCommand`, every setting optional on the wire, at least one required). It writes the three
-  fields of the Warrior card on the band's `LaborAllocation`; a field left out stands as it was. The card is
+  (`WarriorSettingsCommand`, every setting optional on the wire, at least one required). It syncs the order of
+  battle, then writes `defence`/`front`/`pursue` as the band's Home unit's **own** orders (a whole set, started from
+  the one the unit follows now) and `militia` on the `LaborAllocation`; a field left out stands as it was. The card is
   standing intent for the **next** battle: a battle under way keeps the groups it opened with. A share outside
   `0..=1` or a call that is not `none`/`half`/`all` refuses the whole command and changes nothing.
 - `battle_order <faction> <band> army|militia hold|regroup|retreat [pursue=on|off] [front=strike_hard|wear_down]` (`BattleOrderCommand`).
@@ -173,6 +177,58 @@ on the `battle_round` feed channel, and replayable (they mutate the world):
 - The two bodies are `apply_warrior_settings` and `apply_battle_order`; the server's handlers only report the
   refusal or write the feed line.
 
+## The order of battle (`army/`)
+
+Design: `docs/plan_battles.md` -> "Decided: rival bands". A faction's army is a tree of **units** held in the
+`OrderOfBattle` resource (`SimState::order_of_battle`, checkpoint and save; `sim_state_coverage` lists it). It is
+state, not config: nothing rebuilds a drafted unit.
+
+- **Types.** `UnitId` (never 0, minted from `OrderOfBattle::next_id`), `UnitKind` (`Army` root, `Band`, `Home`,
+  `Drafted`), `Unit { id, faction, parent, kind, band, name, leader, warriors, orders, requested }`, `UnitOrders
+  { defence_share, front, pursue }` (always a **whole set**), and `OrderOfBattle { next_id, units: BTreeMap, ladders }`.
+  `Unit.warriors` is stored only for a Drafted unit; every other count is derived (`warriors_of`): the Home unit holds
+  its band's Warrior row less what the band's Drafted units hold, a Band unit or the root sums its children, and a
+  Drafted unit is its own men plus its sub-units'.
+- **The tree follows the bands.** `sync_order_of_battle` (`army/system.rs`, Population stage, after
+  `settle_chief_sources` and before `muster_carried_battles`) makes sure every faction has a root, every resident band a
+  Band unit under it and a Home unit under that, re-parents a band's whole subtree when the band changes people, drops a
+  vanished band's units, and shrinks Drafted units newest-first when the Warrior row falls below what they hold (a unit
+  that reaches 0 is removed and its children move up). `sync_order_of_battle_world` is the same pass for a command or a
+  hand-built world; every command body calls it first, and it inserts an empty tree into a world that has none.
+- **Levels and words are derived.** A leaf is level 0, a parent one more than its deepest child (`level_of`); the word
+  is `ladder[min(level, len-1)]` off the faction's naming ladder (`army_config.json`). The ladder id is the faction's
+  start archetype's (`start_profiles.json` -> `unit_ladder`; `StartProfiles::validate_against_army` is a boot check) and
+  is stored in `OrderOfBattle.ladders` when the faction's root first appears, because the archetype assignment is
+  transient and not saved; a people that breaks away inherits its parent's (`grow_faction_roster` ->
+  `inherit_ladder`). Derived names: `<Band> <word>` for a Band unit, `<word> of <Faction>` for the root, `<ordinal>
+  <word>` for a Drafted unit, the config's `home_unit_name` for Home. A player's name overrides all but Home's.
+- **Leaders** come from the leader-name catalog (`LeaderNameCatalog::name_for_unit(map_seed, UnitId)`), so they are a
+  pure function of the world and the unit id.
+- **Effective orders** (`OrderOfBattle::effective_orders`): the unit's own set, else the nearest ancestor's, else the
+  `battle` levers (`UnitOrders::opening`). It returns the set and the unit it came from (`ordersFrom` on the wire).
+- **Requested** (`army/requested.rs`): the default is `round(warriors x defence_share)` of the best weapon for defence
+  plus the rest of the best weapon for attack (`best_weapon`, ties broken by item). Only an **override** (item ->
+  count) is stored on the unit; `has` is the interim camp share (the band's weapon stock allocated Drafted units
+  before Home, then totals aggregated up the tree). Rows ride only where requested or held is above 0.
+- **The commands** (`army/orders.rs`, proto field 108 `UnitOrderCommand`, one `action`-keyed message like
+  `TribeOrderCommand`, `CommandPayload::UnitOrder { faction_id, action: UnitOrderAction }`), all seat-gated through
+  `commanding_faction`, replayable, refused on the `battle_round` feed channel, applied by `handle_unit_order`:
+  `unit_draft <faction> <band> <warriors> [name=<text>]`, `unit_resize <faction> <unit> <warriors>`, `unit_disband
+  <faction> <unit>`, `unit_rename <faction> <unit> [<name>]`, `unit_orders <faction> <unit> (follow | [defence=<0..1>]
+  [front=...] [pursue=on|off])`, `unit_request <faction> <unit> <item> (<count>|default)`, `unit_move <faction> <unit>
+  <new_leader>`. A unit is resolved among the commanding faction's own units, so another people's id reads as not yours.
+  Draft/resize/disband/move work only on Drafted units; draft past the home guard's headcount is refused; a move never
+  makes a loop, never crosses bands and never lands under a Home unit; `follow` is refused on the root; a request needs
+  a Home or Drafted unit and an item warriors may wield. There is no marching command.
+- **The wire** (`snapshot/army.rs`, `sim_schema/{state,codec}/army.rs`): `ArmySection { units: [UnitState] }` on
+  `WorldSnapshot.army` / `WorldDelta.army` (`None` = unchanged, else the whole list), **viewer-scoped** to the viewer's
+  own faction's units in id order. `UnitState { id, parent, kind, level, levelWord, name, leader, band, hasBand,
+  warriors, ownOrders, ordersFrom, defenceShare, frontOrder, pursue, requested: [UnitItemState { item, requested,
+  isDefault, has }] }`. The Warrior card's `armyDefenceShare`, `pursueBroken` and `frontOrder` on the cohort row keep
+  publishing, now read off the Home unit's effective orders (`PopulationStateInputs::home_orders`).
+- `battle::camp_muster` takes the Home unit's effective orders (`OrderOfBattle::home_orders`); a hand-built world
+  with no tree opens with the levers.
+
 ## Species fields
 
 `SpeciesDef.speed` (hexes a turn; `0` = never gives chase) is required positive for a **carnivore** with
@@ -184,3 +240,4 @@ on the `battle_round` feed channel, and replayable (they mutate the world):
 | File | Purpose |
 |------|---------|
 | `src/data/combat_config.json` → `battle` | `rounds_per_turn` 3, `regroup_blow_share` 0.25, `stray_share` 0.1, `break_point_defence` 0.35, `break_point_attack` 0.2, `pursuit_blow_share` 0.5, `militia_half_share` 0.5, `opening_defence_share` 0.8, `people_on_foot_speed` 3.0. `tiredness_per_round` 0.15, `tiredness_floor` 0.4, `recovery_waiting` 0.1, `recovery_regroup` 0.05, `recovery_overnight` 0.8, `skill_max` 0.5, `skill_trained` 0.15, `train_rate_per_turn` 0.01, `battle_gain` 0.02, `skill_tier_trained` 0.10 / `skill_tier_seasoned` 0.25 / `skill_tier_veteran` 0.40, `surprise_ready_share` 0.5, `surprise_landing` 0.6. All opening values to playtest; the block is required. |
+| `src/data/army_config.json` | `ladders` (`decimal`: Ten, Hundred, Thousand, Ten-thousand, Host, Great Host; `reed`: Hearth, Spear, Banner, Host, Great Host, Horde; `modern`: Platoon, Company, Regiment, Division, Army, Army Group) - the level words a faction's units take, one ladder per start archetype (`start_profiles.json` -> `unit_ladder`: `major` `decimal`, `minor` `reed`); a level past the end reads the last word. `home_unit_name` ("Home guard"). Strict loader (`ARMY_CONFIG_PATH`); a blank id or word, a repeated word in a ladder, an empty file or an archetype naming an unknown ladder is a boot panic. Content, not tuning |

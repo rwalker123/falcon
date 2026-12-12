@@ -36,6 +36,7 @@
 // snapshot-only fields are left unset on the side that does not carry them.
 // ---------------------------------------------------------------------------
 
+mod army;
 mod battles;
 mod campaign;
 mod connections;
@@ -53,6 +54,10 @@ mod trade_history;
 mod treaties;
 mod vision;
 
+use crate::codec::army::{
+    decode_army_section, decode_army_section_delta, serialize_army_section,
+    serialize_army_section_delta,
+};
 use crate::codec::battles::{
     decode_battles_section, decode_battles_section_delta, serialize_battles_section,
     serialize_battles_section_delta,
@@ -307,6 +312,7 @@ fn decode_snapshot_table(table: fb::WorldSnapshot<'_>) -> Result<WorldSnapshot, 
     );
     decode_treaties_section(required(table.treaties(), "TreatySection")?, &mut snapshot);
     decode_battles_section(required(table.battles(), "BattlesSection")?, &mut snapshot);
+    decode_army_section(required(table.army(), "ArmySection")?, &mut snapshot);
     decode_trade_history_section(
         required(table.tradeHistory(), "TradeHistorySection")?,
         &mut snapshot,
@@ -351,6 +357,7 @@ fn decode_delta_table(table: fb::WorldDelta<'_>) -> Result<WorldDelta, DecodeErr
     decode_goodwill_section_delta(required(table.goodwill(), "GoodwillSection")?, &mut delta);
     decode_treaties_section_delta(required(table.treaties(), "TreatySection")?, &mut delta);
     decode_battles_section_delta(required(table.battles(), "BattlesSection")?, &mut delta);
+    decode_army_section_delta(required(table.army(), "ArmySection")?, &mut delta);
     decode_trade_history_section_delta(
         required(table.tradeHistory(), "TradeHistorySection")?,
         &mut delta,
@@ -476,6 +483,8 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         trade_history: _,
         // `decode_battles_section`
         battles: _,
+        // `decode_army_section`
+        army: _,
         // `decode_goodwill_section`
         goodwill: _,
         own_goodwill: _,
@@ -589,6 +598,8 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         trade_history: _,
         // `decode_battles_section_delta`
         battles: _,
+        // `decode_army_section_delta`
+        army: _,
         // `decode_goodwill_section_delta`
         goodwill: _,
         own_goodwill: _,
@@ -662,6 +673,7 @@ fn build_snapshot_flatbuffer<'a>(
     let treaties = serialize_treaties_section(builder, snapshot);
     let trade_history = serialize_trade_history_section(builder, snapshot);
     let battles = serialize_battles_section(builder, snapshot);
+    let army = serialize_army_section(builder, snapshot);
 
     let snapshot_table = fb::WorldSnapshot::create(
         builder,
@@ -684,6 +696,7 @@ fn build_snapshot_flatbuffer<'a>(
             treaties: Some(treaties),
             tradeHistory: Some(trade_history),
             battles: Some(battles),
+            army: Some(army),
         },
     );
 
@@ -748,6 +761,7 @@ fn build_delta_flatbuffer<'a>(
     let treaties = serialize_treaties_section_delta(builder, delta);
     let trade_history = serialize_trade_history_section_delta(builder, delta);
     let battles = serialize_battles_section_delta(builder, delta);
+    let army = serialize_army_section_delta(builder, delta);
 
     let delta_table = fb::WorldDelta::create(
         builder,
@@ -770,6 +784,7 @@ fn build_delta_flatbuffer<'a>(
             treaties: Some(treaties),
             tradeHistory: Some(trade_history),
             battles: Some(battles),
+            army: Some(army),
         },
     );
 
@@ -1281,6 +1296,7 @@ mod round_trip_tests {
             standing_links: Some(world.standing_links.clone()),
             trade_history: Some(world.trade_history.clone()),
             battles: Some(world.battles.clone()),
+            army: Some(world.army.clone()),
             goodwill: Some(world.goodwill.clone()),
             own_goodwill: Some(world.own_goodwill.clone()),
             goodwill_cuts: Some(world.goodwill_cuts.clone()),
@@ -1355,6 +1371,7 @@ mod round_trip_tests {
             standing_links: Some(Vec::new()),
             trade_history: Some(Vec::new()),
             battles: Some(Vec::new()),
+            army: Some(Vec::new()),
             goodwill: Some(Vec::new()),
             own_goodwill: Some(Vec::new()),
             goodwill_cuts: Some(Default::default()),

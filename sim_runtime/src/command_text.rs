@@ -2,7 +2,7 @@ use std::num::{ParseFloatError, ParseIntError};
 
 use thiserror::Error;
 
-use crate::commands::{BandOrderAction, BandOrderRow, TribeOrderAction};
+use crate::commands::{BandOrderAction, BandOrderRow, TribeOrderAction, UnitOrderAction};
 
 /// Describes a runtime command verb, its aliases, and usage hint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -354,6 +354,48 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "warrior_settings <faction_id> <band_id> [defence=<0..1>] [militia=none|half|all] [pursue=on|off] [front=strike_hard|wear_down]",
     },
     CommandVerbHelp {
+        verb: "unit_draft",
+        aliases: &[],
+        summary: "DRAFT A UNIT from a band's home guard: `<warriors>` of its warriors become a new unit under the band's own unit (the home guard keeps the rest). `name=<text>` names it (everything after `name=` is the name). Refused past the home guard's headcount.",
+        usage: "unit_draft <faction_id> <band_id> <warriors> [name=<text>]",
+    },
+    CommandVerbHelp {
+        verb: "unit_resize",
+        aliases: &[],
+        summary: "SET A DRAFTED UNIT'S WARRIORS; the home guard gives or takes the difference. Refused past what home holds, or at 0 (use `unit_disband`).",
+        usage: "unit_resize <faction_id> <unit_id> <warriors>",
+    },
+    CommandVerbHelp {
+        verb: "unit_disband",
+        aliases: &[],
+        summary: "DISBAND A DRAFTED UNIT: its warriors return to the home guard and the units under it move up to its leader.",
+        usage: "unit_disband <faction_id> <unit_id>",
+    },
+    CommandVerbHelp {
+        verb: "unit_rename",
+        aliases: &[],
+        summary: "NAME A UNIT (everything after the id is the name); a bare id clears it back to the derived name. The home guard keeps its name.",
+        usage: "unit_rename <faction_id> <unit_id> [<name>]",
+    },
+    CommandVerbHelp {
+        verb: "unit_orders",
+        aliases: &[],
+        summary: "GIVE A UNIT ITS OWN ORDERS, or take them back. Any of `defence=<0..1>`, `front=strike_hard|wear_down`, `pursue=on|off` gives the unit its own whole set (starting from the one it follows now); `follow` drops it so the unit follows its leader's orders again. A unit with no orders of its own follows its leader, up to the army's levers.",
+        usage: "unit_orders <faction_id> <unit_id> follow | [defence=<0..1>] [front=strike_hard|wear_down] [pursue=on|off]",
+    },
+    CommandVerbHelp {
+        verb: "unit_request",
+        aliases: &[],
+        summary: "ASK FOR A WEAPON FOR A UNIT: `<count>` of `<item>`, or `default` to clear the override back to the stance's best weapon. A home guard or a drafted unit only; the item must be one warriors can wield.",
+        usage: "unit_request <faction_id> <unit_id> <item> <count>|default",
+    },
+    CommandVerbHelp {
+        verb: "unit_move",
+        aliases: &[],
+        summary: "MOVE A DRAFTED UNIT under another drafted unit of the same band, or under the band's own unit. Never under itself or its own sub-unit.",
+        usage: "unit_move <faction_id> <unit_id> <new_leader_unit_id>",
+    },
+    CommandVerbHelp {
         verb: "battle_order",
         aliases: &[],
         summary: "ORDER ONE GROUP OF THE BATTLE AT A BAND'S CAMP, effective from the next round. `hold` fights on, `regroup` pulls back to recover (it deals and takes a fraction of the blows), `retreat` quits the field - an army that retreats gives up the camp; the militia cannot retreat. `pursue=on|off` sets whether the group chases a broken foe; `front=strike_hard|wear_down` sets how it ranks its fighters for the places at the front. Refused when no battle is under way at the camp.",
@@ -536,6 +578,12 @@ pub enum CommandParseError {
     UnexpectedToken(String),
 }
 
+/// The `unit_draft` key naming a unit; everything after it on the line is the name.
+const UNIT_KEY_NAME: &str = "name";
+/// The `unit_orders` word that drops a unit's own orders.
+const UNIT_WORD_FOLLOW: &str = "follow";
+/// The `unit_request` word that clears a request override.
+const UNIT_WORD_DEFAULT: &str = "default";
 /// The `warrior_settings` key naming the army's defence share.
 const WARRIOR_KEY_DEFENCE: &str = "defence";
 /// The `warrior_settings` key naming the militia call.
@@ -1865,6 +1913,138 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 pursue,
                 front,
             })
+        }
+        "unit_draft" | "unit_resize" | "unit_disband" | "unit_rename" | "unit_orders"
+        | "unit_request" | "unit_move" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let faction_id = parse_u32(faction_str, "unit faction")?;
+            let first = parts.next().ok_or(CommandParseError::MissingArgument(
+                if verb == "unit_draft" {
+                    "band_id"
+                } else {
+                    "unit_id"
+                },
+            ))?;
+            let first_id = parse_u64(first, "unit id")?;
+            let action = match verb.as_str() {
+                "unit_draft" => {
+                    let warriors = parse_u32(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("warriors"))?,
+                        "unit_draft warriors",
+                    )?;
+                    let mut name = None;
+                    if let Some(token) = parts.next() {
+                        let value = token
+                            .strip_prefix(UNIT_KEY_NAME)
+                            .and_then(|rest| rest.strip_prefix('='))
+                            .ok_or_else(|| CommandParseError::UnexpectedToken(token.to_string()))?;
+                        let mut words = vec![value];
+                        words.extend(parts.by_ref());
+                        name = Some(words.join(" ")).filter(|joined| !joined.is_empty());
+                    }
+                    UnitOrderAction::Draft {
+                        band_id: first_id,
+                        warriors,
+                        name,
+                    }
+                }
+                "unit_resize" => UnitOrderAction::Resize {
+                    unit: first_id,
+                    warriors: parse_u32(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("warriors"))?,
+                        "unit_resize warriors",
+                    )?,
+                },
+                "unit_disband" => UnitOrderAction::Disband { unit: first_id },
+                "unit_rename" => UnitOrderAction::Rename {
+                    unit: first_id,
+                    name: parts.by_ref().collect::<Vec<_>>().join(" "),
+                },
+                "unit_orders" => {
+                    let mut follow = false;
+                    let mut defence_share = None;
+                    let mut front = None;
+                    let mut pursue = None;
+                    for token in parts.by_ref() {
+                        if token.eq_ignore_ascii_case(UNIT_WORD_FOLLOW) {
+                            follow = true;
+                            continue;
+                        }
+                        let (key, value) = token
+                            .split_once('=')
+                            .ok_or_else(|| CommandParseError::UnexpectedToken(token.to_string()))?;
+                        match key.to_ascii_lowercase().as_str() {
+                            WARRIOR_KEY_DEFENCE => {
+                                defence_share = Some(parse_f32(value, "unit_orders defence")?);
+                            }
+                            BATTLE_KEY_PURSUE => pursue = Some(parse_pursue(value)?),
+                            BATTLE_KEY_FRONT => {
+                                front = Some(parse_word(
+                                    value,
+                                    &FRONT_ORDER_WORDS,
+                                    "unit_orders front",
+                                )?);
+                            }
+                            _ => return Err(CommandParseError::UnexpectedToken(token.to_string())),
+                        }
+                    }
+                    if follow && (defence_share.is_some() || front.is_some() || pursue.is_some()) {
+                        return Err(CommandParseError::UnexpectedArgument(
+                            "unit_orders: follow cannot be combined with a setting".to_string(),
+                        ));
+                    }
+                    if !follow && defence_share.is_none() && front.is_none() && pursue.is_none() {
+                        return Err(CommandParseError::MissingArgument(
+                            "follow, or a setting (defence=, front= or pursue=)",
+                        ));
+                    }
+                    UnitOrderAction::Orders {
+                        unit: first_id,
+                        follow,
+                        defence_share,
+                        front,
+                        pursue,
+                    }
+                }
+                "unit_request" => {
+                    let item = parts
+                        .next()
+                        .ok_or(CommandParseError::MissingArgument("item"))?
+                        .to_string();
+                    let count_str = parts
+                        .next()
+                        .ok_or(CommandParseError::MissingArgument("count|default"))?;
+                    let count = if count_str.eq_ignore_ascii_case(UNIT_WORD_DEFAULT) {
+                        None
+                    } else {
+                        Some(parse_u32(count_str, "unit_request count")?)
+                    };
+                    UnitOrderAction::Request {
+                        unit: first_id,
+                        item,
+                        count,
+                    }
+                }
+                _ => UnitOrderAction::Move {
+                    unit: first_id,
+                    parent: parse_u64(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("new_leader_unit_id"))?,
+                        "unit_move leader",
+                    )?,
+                },
+            };
+            if let Some(extra) = parts.next() {
+                return Err(CommandParseError::UnexpectedToken(extra.to_string()));
+            }
+            Ok(CommandPayload::UnitOrder { faction_id, action })
         }
         "battle_order" => {
             let faction_str = parts
@@ -3378,6 +3558,57 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             }
             line
         }
+        CommandPayload::UnitOrder { faction_id, action } => match action {
+            UnitOrderAction::Draft {
+                band_id,
+                warriors,
+                name,
+            } => {
+                let mut line = format!("unit_draft {faction_id} {band_id} {warriors}");
+                if let Some(name) = name {
+                    line.push_str(&format!(" {UNIT_KEY_NAME}={name}"));
+                }
+                line
+            }
+            UnitOrderAction::Resize { unit, warriors } => {
+                format!("unit_resize {faction_id} {unit} {warriors}")
+            }
+            UnitOrderAction::Disband { unit } => format!("unit_disband {faction_id} {unit}"),
+            UnitOrderAction::Rename { unit, name } => {
+                format!("unit_rename {faction_id} {unit} {name}")
+                    .trim_end()
+                    .to_string()
+            }
+            UnitOrderAction::Orders {
+                unit,
+                follow,
+                defence_share,
+                front,
+                pursue,
+            } => {
+                let mut line = format!("unit_orders {faction_id} {unit}");
+                if *follow {
+                    line.push_str(&format!(" {UNIT_WORD_FOLLOW}"));
+                }
+                if let Some(share) = defence_share {
+                    line.push_str(&format!(" {WARRIOR_KEY_DEFENCE}={share}"));
+                }
+                if let Some(front) = front {
+                    line.push_str(&format!(" {BATTLE_KEY_FRONT}={front}"));
+                }
+                if let Some(on) = pursue {
+                    line.push_str(&format!(" {BATTLE_KEY_PURSUE}={}", on_off(*on)));
+                }
+                line
+            }
+            UnitOrderAction::Request { unit, item, count } => {
+                let count = count.map_or_else(|| UNIT_WORD_DEFAULT.to_string(), |n| n.to_string());
+                format!("unit_request {faction_id} {unit} {item} {count}")
+            }
+            UnitOrderAction::Move { unit, parent } => {
+                format!("unit_move {faction_id} {unit} {parent}")
+            }
+        },
         CommandPayload::BattleOrder {
             faction_id,
             band_id,
@@ -6249,6 +6480,46 @@ mod tests {
                 envelope,
                 "{line}"
             );
+        }
+    }
+
+    #[test]
+    fn the_unit_verbs_parse_and_render_back() {
+        for line in [
+            "unit_draft 1 7 12",
+            "unit_draft 1 7 12 name=The Vanguard",
+            "unit_resize 1 4 9",
+            "unit_disband 1 4",
+            "unit_rename 1 4 Old Guard",
+            "unit_rename 1 4",
+            "unit_orders 1 4 follow",
+            "unit_orders 1 4 defence=0.25 front=wear_down pursue=off",
+            "unit_request 1 4 spear 5",
+            "unit_request 1 4 spear default",
+            "unit_move 1 4 2",
+        ] {
+            let payload = parse_command_line(line).expect(line);
+            assert_eq!(render_command_line(&payload), line);
+        }
+    }
+
+    #[test]
+    fn the_unit_verbs_refuse_what_their_grammar_does_not_take() {
+        for line in [
+            "unit_draft 1 7",
+            "unit_draft 1 7 many",
+            "unit_draft 1 7 3 vanguard",
+            "unit_resize 1 4",
+            "unit_orders 1 4",
+            "unit_orders 1 4 follow pursue=on",
+            "unit_orders 1 4 front=charge",
+            "unit_orders 1 4 stance=on",
+            "unit_request 1 4 spear",
+            "unit_request 1 4 spear lots",
+            "unit_move 1 4",
+            "unit_disband 1 4 extra",
+        ] {
+            assert!(parse_command_line(line).is_err(), "{line}");
         }
     }
 

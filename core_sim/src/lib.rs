@@ -15,6 +15,8 @@ pub(crate) const BUILD_ID: &str = match option_env!("CORE_SIM_BUILD_ID") {
     None => "dev-unknown",
 };
 
+pub mod army;
+pub mod army_config;
 pub mod auto_craft;
 pub mod band_improvement;
 mod band_names;
@@ -888,6 +890,13 @@ pub fn build_headless_app() -> App {
     let expedition_handle = expedition_config::ExpeditionConfigHandle::new(expedition_config);
     let (combat_config, combat_metadata) = combat_config::load_combat_config_from_env();
     let combat_handle = combat_config::CombatConfigHandle::new(combat_config);
+    let (army_config, army_metadata) = army_config::load_army_config_from_env();
+    // **Every start archetype names a ladder the army config defines**: an unknown id would read the
+    // first ladder silently, so a typo would rename a whole faction's army.
+    if let Err(err) = start_profiles.validate_against_army(&army_config) {
+        panic!("start profiles do not reconcile with the army config: {err}");
+    }
+    let army_handle = army_config::ArmyConfigHandle::new(army_config);
     let (creatures_config, creatures_metadata) = creatures_config::load_creatures_config_from_env();
     let creatures_handle = creatures_config::CreaturesConfigHandle::new(creatures_config);
     let (equipment_config, equipment_metadata) = equipment_config::load_equipment_config_from_env();
@@ -1128,6 +1137,9 @@ pub fn build_headless_app() -> App {
         .insert_resource(expedition_handle)
         .insert_resource(expedition_metadata)
         .insert_resource(combat_handle)
+        .insert_resource(army_handle)
+        .insert_resource(army_metadata)
+        .init_resource::<army::OrderOfBattle>()
         .insert_resource(combat_metadata)
         .insert_resource(creatures_handle)
         .insert_resource(creatures_metadata)
@@ -1648,7 +1660,16 @@ pub fn build_headless_app() -> App {
                 systems::announce_bench_material_short
                     .after(auto_craft::advance_auto_craft_after_bench),
                 // A carried-over battle's militia leave the labor pool before labor staffs it.
+                // **The order of battle is synced to the bands first**, so the muster, the labor
+                // pass and the battles all read this turn's tree.
+                army::sync_order_of_battle
+                    .after(systems::simulate_population)
+                    .after(spoilage::rot_band_larders)
+                    .after(starting_loadout::outfit_opening_bands)
+                    .after(systems::advance_band_movement)
+                    .after(staffing::settle_chief_sources),
                 battle::muster_carried_battles
+                    .after(army::sync_order_of_battle)
                     .after(staffing::settle_chief_sources)
                     .before(systems::advance_labor_allocation),
                 // Battles resolve right after labor so warrior counts and band positions are

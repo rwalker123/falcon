@@ -184,7 +184,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 87 | A hex has no worker cap: `StaffedCrew` lost `tile_short` (the heads a tile could not fit); a version-86 blob carries it |
 /// | 88 | Battles (#850): `SimState` gained `battles` (`Battles`, every battle and its id counter), `BattleGroup` gained `break_point`, `LaborAllocation` gained the Warrior card's `army_defence_share`, `militia_call` and `pursue`, and `FaunaConfig` species gained `speed` / `battle_success` (config only); a version-87 blob lacks them |
 /// | 89 | Battles layer (#850): `Contingent` holds `cohorts` (standing and tiredness) instead of one `standing`, `BattleGroup` gained `front` and `skill`, `Battle` gained `surprise`, `Herd` gained `previous_pos`, and `LaborAllocation` gained `front_order` and the band's `skill` (`BandSkill`); a version-88 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 89;
+/// | 90 | The order of battle (#850): `SimState` gained `order_of_battle` (`Unit`s, the per-faction ladders and the id counter), and `LaborAllocation` lost `army_defence_share`, `pursue` and `front_order` to the band's Home unit's orders; a version-89 blob lacks the first and carries the others |
+pub const SAVE_FORMAT_VERSION: u32 = 90;
 
 /// gzip level for the payload document.
 ///

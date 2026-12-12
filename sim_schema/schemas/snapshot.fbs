@@ -7147,6 +7147,45 @@ table BattlesSection {
   battles:[BattleState];
 }
 
+// --- The order of battle (docs/plan_battles.md, "rival bands") -----------------------------------
+// ONE ITEM ROW OF A UNIT'S EQUIPMENT TAB. `requested` is the figure the unit asks for (`isDefault` says
+// whether it is the stance default or a player override); `has` is what it holds (interim: the camp's
+// weapons shared in unit-id order, Drafted first, until the logistics network).
+table UnitItemState {
+  item:string;
+  requested:uint = 0;
+  isDefault:bool = false;
+  has:uint = 0;
+}
+
+// ONE UNIT OF THE VIEWER'S OWN ARMY. VIEWER-SCOPED: the viewer's own faction's units only.
+// kind: "army", "band", "home" or "drafted". `parent` 0 = none. `level` is derived (a leaf is 0);
+// `levelWord` is the faction's naming-ladder word for it; `name` is resolved (player-given or derived).
+// `band` is the resident band's id when `hasBand`. `ordersFrom` is the unit whose orders this one
+// follows (its own id when `ownOrders`). `frontOrder`: "strike_hard" or "wear_down".
+table UnitState {
+  id:ulong = 0;
+  parent:ulong = 0;
+  kind:string;
+  level:uint = 0;
+  levelWord:string;
+  name:string;
+  leader:string;
+  band:ulong = 0;
+  hasBand:bool = false;
+  warriors:uint = 0;
+  ownOrders:bool = false;
+  ordersFrom:ulong = 0;
+  defenceShare:float = 0;
+  frontOrder:string;
+  pursue:bool = false;
+  requested:[UnitItemState];
+}
+
+table ArmySection {
+  units:[UnitState];
+}
+
 // --- Treaties (docs/plan_early_diplomacy.md §3, issue #233) --------------------------------------
 // ONE STANDING EXCHANGE of an agreed trade: a shipment carrying `sent` between the two peoples is
 // paid `returned` on arrival. `sent` is from the SHIPPING people's point of view. No ratings.
@@ -7364,6 +7403,8 @@ table WorldSnapshot {
   tradeHistory:TradeHistorySection;
   // The battles at the viewer's camps, appended after tradeHistory: viewer-scoped.
   battles:BattlesSection;
+  // The viewer's own army's order of battle, appended after battles: viewer-scoped.
+  army:ArmySection;
 }
 
 table WorldDelta {
@@ -7393,6 +7434,8 @@ table WorldDelta {
   tradeHistory:TradeHistorySection;
   // Mirrors `WorldSnapshot.battles`; the whole list is re-sent when it changes.
   battles:BattlesSection;
+  // Mirrors `WorldSnapshot.army`; the whole list is re-sent when it changes.
+  army:ArmySection;
 }
 
 union SnapshotPayload {

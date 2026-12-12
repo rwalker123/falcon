@@ -22,7 +22,7 @@ pub use commands::{
     CommandEncodeError, CommandEnvelope, CommandPayload, ConfigOverrideKind, DealingReply,
     OrdersDirective, ReloadConfigKind, SecurityPolicyKind, StartingKitAllocation,
     StartingMaterialAllocation, StrangersKind, TradeCargoItem, TreatyTermsRequest,
-    TribeOrderAction, FODDER_CARGO_KEY, FOOD_CARGO_KEY, MAX_PROTO_FRAME,
+    TribeOrderAction, UnitOrderAction, FODDER_CARGO_KEY, FOOD_CARGO_KEY, MAX_PROTO_FRAME,
 };
 
 pub mod worth;
@@ -373,6 +373,7 @@ pub mod knowledge {
                 standing_links: Vec::new(),
                 trade_history: Vec::new(),
                 battles: Vec::new(),
+                army: Vec::new(),
                 goodwill: Vec::new(),
                 own_goodwill: Vec::new(),
                 goodwill_cuts: Default::default(),

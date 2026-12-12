@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 64] = [
+const SIM_STATE_RESOURCES: [&str; 65] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -90,6 +90,9 @@ const SIM_STATE_RESOURCES: [&str; 64] = [
     // Every battle and the counter its next id comes from: a fight in flight carries damage,
     // orders and broken groups nothing can rebuild, so a restore puts the book back whole.
     "Battles",
+    // The order of battle: the units a player drafted, their orders and requests, and the counter
+    // their ids come from. Nothing rebuilds a drafted unit, so a restore puts the tree back whole.
+    "OrderOfBattle",
     // What each people thinks of each other, as its reasons, and what it is known to think of you
     // — credits accumulate over turns and nothing rebuilds them.
     "Goodwill",
@@ -392,7 +395,9 @@ const CONFIG_RESOURCES: [&str; 50] = [
 
 /// The remaining config handles, split out only because Rust array consts need a fixed length and
 /// one 50-entry literal reads worse than two.
-const CONFIG_RESOURCES_CONT: [&str; 33] = [
+const CONFIG_RESOURCES_CONT: [&str; 35] = [
+    "ArmyConfigHandle",
+    "ArmyConfigMetadata",
     "DiplomacyConfigHandle",
     "DiplomacyConfigMetadata",
     "LeaderNameCatalogHandle",

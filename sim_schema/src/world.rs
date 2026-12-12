@@ -5,6 +5,7 @@
 //! (`integration_tests/tests/determinism.rs`) and is **off every publication path**:
 //! nothing hashes a snapshot per frame any more, and the header carries no hash.
 
+use crate::state::army::UnitState;
 use crate::state::battles::BattleState;
 use crate::state::campaign::{
     CampaignLabel, CampaignProfileState, CommandEventState, FactionNameState, FactionPolicyState,
@@ -346,6 +347,11 @@ pub struct WorldSnapshot {
     /// ended this turn. Another people's camps are theirs to know. Rides `BattlesSection`.
     #[serde(default)]
     pub battles: Vec<BattleState>,
+    /// **The viewer's own army's order of battle** (`docs/plan_battles.md`, "rival bands"): every
+    /// unit of the viewer's faction, in id order. Another people's army is theirs to know. Rides
+    /// `ArmySection`.
+    #[serde(default)]
+    pub army: Vec<UnitState>,
     /// **What other peoples are known to think of the viewer's**, as last reported
     /// (`docs/plan_early_diplomacy.md` §2). Ordered by the other people's id. Rides
     /// `GoodwillSection`.
@@ -546,6 +552,9 @@ pub struct WorldDelta {
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub battles: Option<Vec<BattleState>>,
+    /// `None` = unchanged this frame, on `connections`' own rules.
+    #[serde(default)]
+    pub army: Option<Vec<UnitState>>,
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub goodwill: Option<Vec<GoodwillState>>,

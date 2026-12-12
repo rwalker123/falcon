@@ -41,7 +41,7 @@ use sim_runtime::{
 };
 
 use sim_runtime::{
-    BattleState, BorderOverrideState, StandingLinkState, TradeRecordState, TreatyState,
+    BattleState, BorderOverrideState, StandingLinkState, TradeRecordState, TreatyState, UnitState,
 };
 
 use crate::{
@@ -113,6 +113,7 @@ use crate::crisis::{
     CrisisTrendSample as InternalCrisisTrendSample,
 };
 
+pub(crate) mod army;
 pub(crate) mod battles;
 mod campaign;
 mod capture;
@@ -1197,6 +1198,7 @@ mod tests {
             standing_links: Vec::new(),
             trade_history: Vec::new(),
             battles: Vec::new(),
+            army: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1291,6 +1293,7 @@ mod tests {
             standing_links: Vec::new(),
             trade_history: Vec::new(),
             battles: Vec::new(),
+            army: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1380,6 +1383,7 @@ mod tests {
             standing_links: Vec::new(),
             trade_history: Vec::new(),
             battles: Vec::new(),
+            army: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1515,6 +1519,7 @@ mod tests {
             comm_range_tiles: 0,
         };
         population_state(PopulationStateInputs {
+            home_orders: None,
             chief_proposals: Vec::new(),
             spoilage: Default::default(),
             belief_reach: Vec::new(),
@@ -1697,10 +1702,7 @@ mod tests {
             last_fodder_transfers: Default::default(),
             last_transfer_crossings: Vec::new(),
             upkeep_fund_mode: crate::intensification::UpkeepFundMode::default(),
-            army_defence_share: Default::default(),
             militia_call: Default::default(),
-            pursue: Default::default(),
-            front_order: Default::default(),
             skill: Default::default(),
             militia_in_battle: 0,
         };
@@ -1863,10 +1865,7 @@ mod tests {
             last_fodder_transfers: Default::default(),
             last_transfer_crossings: Vec::new(),
             upkeep_fund_mode: crate::intensification::UpkeepFundMode::default(),
-            army_defence_share: Default::default(),
             militia_call: Default::default(),
-            pursue: Default::default(),
-            front_order: Default::default(),
             skill: Default::default(),
             militia_in_battle: 0,
         };
@@ -1963,10 +1962,7 @@ mod tests {
             last_fodder_transfers: Default::default(),
             last_transfer_crossings: Vec::new(),
             upkeep_fund_mode: crate::intensification::UpkeepFundMode::default(),
-            army_defence_share: Default::default(),
             militia_call: Default::default(),
-            pursue: Default::default(),
-            front_order: Default::default(),
             skill: Default::default(),
             militia_in_battle: 0,
         };

@@ -41,8 +41,8 @@ const ORDER_RETREAT: &str = "retreat";
 pub struct WarriorSettingsApplied {
     pub band_label: String,
     pub band_id: Option<crate::components::BandId>,
-    /// The card as it now stands: defence share (`None` = the lever's opening share), call, pursue.
-    pub defence_share: Option<f32>,
+    /// The card as it now stands: the Home unit's effective defence share, call, pursue.
+    pub defence_share: f32,
     pub militia_call: MilitiaCall,
     /// [`Self::militia_call`] as the wire spells it.
     pub militia_word: &'static str,
@@ -71,7 +71,7 @@ pub fn front_word(front: FrontOrder) -> &'static str {
     }
 }
 
-fn parse_front(word: &str) -> Option<FrontOrder> {
+pub(crate) fn parse_front(word: &str) -> Option<FrontOrder> {
     match word {
         FRONT_STRIKE_HARD => Some(FrontOrder::StrikeHard),
         FRONT_WEAR_DOWN => Some(FrontOrder::WearThemDown),
@@ -79,7 +79,7 @@ fn parse_front(word: &str) -> Option<FrontOrder> {
     }
 }
 
-fn pursuit_of(on: bool) -> Pursuit {
+pub(crate) fn pursuit_of(on: bool) -> Pursuit {
     if on {
         Pursuit::Pursue
     } else {
@@ -148,33 +148,53 @@ pub fn apply_warrior_settings(
     };
     let selected = select_starting_band(world, faction, Some(band), "warrior_settings")
         .map_err(|reason| refused(kind, reason))?;
-    let Some(mut allocation) = world.get_mut::<LaborAllocation>(selected.entity) else {
+    let Some(band_id) = selected.id else {
+        return Err(refused(kind, format!("{} has no camp id.", selected.label)));
+    };
+    if world.get::<LaborAllocation>(selected.entity).is_none() {
         return Err(refused(
             kind,
             format!("{} has no labor card to set.", selected.label),
         ));
-    };
-    if let Some(share) = defence_share {
-        allocation.army_defence_share = Some(share);
     }
+    // **Stance, front line and pursuit are the band's Home unit's own orders**, started from the set
+    // it follows now; the militia call stays on the labor card.
+    crate::army::sync_order_of_battle_world(world);
+    let battle = world
+        .resource::<crate::combat_config::CombatConfigHandle>()
+        .get()
+        .battle
+        .clone();
+    let mut oob = world.resource_mut::<crate::army::OrderOfBattle>();
+    let Some(home) = oob.band_unit(band_id, crate::army::UnitKind::Home) else {
+        return Err(refused(
+            kind,
+            format!("{} has no home guard in the army.", selected.label),
+        ));
+    };
+    let mut set = oob.effective_orders(home, &battle).0;
+    if defence_share.is_some() || front.is_some() || pursue.is_some() {
+        crate::army::orders::write_orders(&mut set, defence_share, front, pursue);
+        if let Some(unit) = oob.units.get_mut(&home) {
+            unit.orders = Some(set);
+        }
+    }
+    let mut allocation = world
+        .get_mut::<LaborAllocation>(selected.entity)
+        .expect("checked above");
     if let Some(call) = call {
         allocation.militia_call = call;
     }
-    if let Some(on) = pursue {
-        allocation.pursue = pursuit_of(on);
-    }
-    if let Some(front) = front {
-        allocation.front_order = front;
-    }
+    let militia_call = allocation.militia_call;
     Ok(WarriorSettingsApplied {
         band_label: selected.label,
         band_id: selected.id,
-        defence_share: allocation.army_defence_share,
-        militia_call: allocation.militia_call,
-        militia_word: crate::snapshot::battles::militia_call_word(allocation.militia_call),
-        pursue: allocation.pursue,
-        front: allocation.front_order,
-        front_word: front_word(allocation.front_order),
+        defence_share: set.defence_share,
+        militia_call,
+        militia_word: crate::snapshot::battles::militia_call_word(militia_call),
+        pursue: set.pursue,
+        front: set.front,
+        front_word: front_word(set.front),
     })
 }
 

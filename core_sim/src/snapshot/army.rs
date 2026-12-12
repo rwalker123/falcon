@@ -1,0 +1,100 @@
+//! **The army section** (`docs/plan_battles.md`, "rival bands"): the viewer's own army as a flat list
+//! of units in id order, read straight off the [`OrderOfBattle`]. Another people's army is theirs to
+//! know, so only the viewer's own faction's units ride the frame.
+
+use std::collections::BTreeMap;
+
+use sim_runtime::{UnitItemState, UnitState};
+
+use crate::army::requested::{requested_rows, RequestedRow};
+use crate::army::{ArmyNames, OrderOfBattle, UnitKind};
+use crate::army_config::ArmyConfig;
+use crate::battle::orders::front_word;
+use crate::battle::Pursuit;
+use crate::combat_config::BattleConfig;
+use crate::components::BandId;
+use crate::equipment_config::EquipmentConfig;
+use crate::faction_names::FactionNames;
+use crate::orders::FactionId;
+
+/// What the section reads of one of the viewer's own resident bands.
+pub(crate) struct OwnBand {
+    pub name: String,
+    /// The Warrior row's count.
+    pub warriors: u32,
+    /// The camp's weapons per item (`battle::camp_weapons`, summed over tiers).
+    pub stock: BTreeMap<String, u32>,
+}
+
+/// The wire word of a unit's kind.
+fn kind_word(kind: UnitKind) -> &'static str {
+    match kind {
+        UnitKind::Army => "army",
+        UnitKind::Band => "band",
+        UnitKind::Home => "home",
+        UnitKind::Drafted => "drafted",
+    }
+}
+
+fn item_state(row: &RequestedRow) -> UnitItemState {
+    UnitItemState {
+        item: row.item.clone(),
+        requested: row.requested,
+        is_default: row.is_default,
+        has: row.has,
+    }
+}
+
+/// **The viewer's own units**, in id order.
+pub(crate) fn unit_states(
+    oob: &OrderOfBattle,
+    viewer: FactionId,
+    bands: &BTreeMap<BandId, OwnBand>,
+    config: &ArmyConfig,
+    faction_names: Option<&FactionNames>,
+    battle: &BattleConfig,
+    equipment: &EquipmentConfig,
+) -> Vec<UnitState> {
+    let names = ArmyNames::new(
+        config,
+        faction_names,
+        bands
+            .iter()
+            .map(|(id, band)| (*id, band.name.clone()))
+            .collect(),
+    );
+    let warriors: BTreeMap<BandId, u32> = bands.iter().map(|(id, b)| (*id, b.warriors)).collect();
+    let stock: BTreeMap<BandId, BTreeMap<String, u32>> = bands
+        .iter()
+        .map(|(id, band)| (*id, band.stock.clone()))
+        .collect();
+    let rows = requested_rows(oob, &warriors, &stock, battle, equipment);
+    oob.units
+        .values()
+        .filter(|unit| unit.faction == viewer)
+        .map(|unit| {
+            let (orders, from) = oob.effective_orders(unit.id, battle);
+            UnitState {
+                id: unit.id.0,
+                parent: unit.parent.map_or(0, |parent| parent.0),
+                kind: kind_word(unit.kind).to_string(),
+                level: oob.level_of(unit.id),
+                level_word: oob.level_word(unit.id, config).to_string(),
+                name: oob.unit_name(unit.id, &names),
+                leader: unit.leader.clone(),
+                band: unit.band.map_or(0, |band| band.0),
+                has_band: unit.band.is_some(),
+                warriors: oob.warriors_of(unit.id, &warriors),
+                own_orders: unit.orders.is_some(),
+                orders_from: from.0,
+                defence_share: orders.defence_share,
+                front_order: front_word(orders.front).to_string(),
+                pursue: orders.pursue == Pursuit::Pursue,
+                requested: rows
+                    .get(&unit.id)
+                    .map(|rows| rows.iter().map(item_state).collect())
+                    .unwrap_or_default(),
+            }
+        })
+        .collect()
+}

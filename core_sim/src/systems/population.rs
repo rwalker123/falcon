@@ -3274,10 +3274,7 @@ mod food_flow_tests {
             build_crews: Vec::new(),
             homeward: Vec::new(),
             scout_lending: Default::default(),
-            army_defence_share: Default::default(),
             militia_call: Default::default(),
-            pursue: Default::default(),
-            front_order: Default::default(),
             skill: Default::default(),
             militia_in_battle: 0,
         };
@@ -3352,10 +3349,7 @@ mod food_flow_tests {
             build_crews: Vec::new(),
             homeward: Vec::new(),
             scout_lending: Default::default(),
-            army_defence_share: Default::default(),
             militia_call: Default::default(),
-            pursue: Default::default(),
-            front_order: Default::default(),
             skill: Default::default(),
             militia_in_battle: 0,
         };

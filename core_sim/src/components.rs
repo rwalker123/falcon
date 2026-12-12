@@ -6842,19 +6842,9 @@ pub struct LaborAllocation {
     /// assignments and the fund mode, and it is `SimState` by the same route they are
     /// (`capture_sim_state` clones the whole component).
     pub builds: Vec<BuildDeclaration>,
-    /// **The Warrior card's army slider** — the share of the army that fights on defence (the rest
-    /// attacks), `0..=1`. `None` = the opening answer, `battle.opening_defence_share`, read through
-    /// [`Self::army_defence_share_or`] so the lever lives in config and a card nobody touched follows
-    /// a retune. Intent, so it rides the equality below and the checkpoint with the component.
-    pub army_defence_share: Option<f32>,
     /// **The Warrior card's militia call** — how much of the workers in camp are raised when a camp
     /// is attacked ([`crate::battle::MilitiaCall`]); opens at `None`.
     pub militia_call: crate::battle::MilitiaCall,
-    /// **The Warrior card's pursue switch** ([`crate::battle::Pursuit`]); opens at `Pursue`.
-    pub pursue: crate::battle::Pursuit,
-    /// **The Warrior card's front order** ([`crate::battle::FrontOrder`]): how the army and the
-    /// militia rank their fighters for the places at the front; opens at Strike hard. Intent.
-    pub front_order: crate::battle::FrontOrder,
     /// **The band's skill levels** - the army's and the militia's ([`crate::battle::BandSkill`]).
     /// State, not intent: it rides the save with the component and is outside the equality.
     pub skill: crate::battle::BandSkill,
@@ -6958,17 +6948,7 @@ impl PartialEq for LaborAllocation {
             && self.handed_rows == other.handed_rows
             && self.upkeep_fund_mode == other.upkeep_fund_mode
             && self.builds == other.builds
-            && self.army_defence_share == other.army_defence_share
             && self.militia_call == other.militia_call
-            && self.pursue == other.pursue
-            && self.front_order == other.front_order
-    }
-}
-
-impl LaborAllocation {
-    /// The army's defence share: the card's own setting, else the config's opening value.
-    pub fn army_defence_share_or(&self, opening: f32) -> f32 {
-        self.army_defence_share.unwrap_or(opening)
     }
 }
 

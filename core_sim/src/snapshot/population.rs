@@ -1470,6 +1470,9 @@ pub(crate) fn tribe_progress(
 pub(crate) type BandNameLookup = std::collections::HashMap<BandId, String>;
 
 pub(crate) struct PopulationStateInputs<'a> {
+    /// **The band's Home unit's effective orders** (`crate::army`): what the Warrior card's stance,
+    /// front line and pursuit read. `None` (a party, a fixture) publishes the opening levers.
+    pub(crate) home_orders: Option<crate::army::UnitOrders>,
     /// **The band's spoilage forecast and the storage it could hold** (`band_spoilage`).
     pub(crate) spoilage: crate::band_spoilage::BandSpoilage,
     /// **The chief's build proposal** (zero or one row, own bands only).
@@ -2038,6 +2041,7 @@ pub(crate) fn apply_order_limits(
 
 pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationCohortState {
     let PopulationStateInputs {
+        home_orders,
         spoilage,
         chief_proposals,
         belief_reach,
@@ -2349,6 +2353,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         .filter_map(|weapon| weapon.warrior)
         .map(|profile| profile.attack)
         .fold(kit_levers.person_intrinsic.attack, f32::max);
+    let home_orders =
+        home_orders.unwrap_or_else(|| crate::army::UnitOrders::opening(kit_levers.battle));
     // **THE WARRIOR CARD** (`docs/plan_battles.md`): what the camp would field if a pack came now -
     // the very muster a battle opens with. A detached party has no camp to defend.
     let warrior_card = match (allocation, expedition) {
@@ -2360,6 +2366,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 kit_levers.person_intrinsic,
                 cohort,
                 alloc,
+                home_orders,
                 Some(&kit),
             )),
         )),
@@ -3743,17 +3750,16 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .map(|t| t.proposal.clone())
             .unwrap_or_default(),
         tribe_member_names: tribe_membership.map(|t| t.member_names).unwrap_or_default(),
-        army_defence_share: warrior_card.as_ref().map_or(0.0, |(alloc, _)| {
-            alloc.army_defence_share_or(kit_levers.battle.opening_defence_share)
-        }),
+        army_defence_share: warrior_card
+            .as_ref()
+            .map_or(0.0, |_| home_orders.defence_share),
         militia_call: warrior_card
             .as_ref()
             .map(|(alloc, _)| crate::snapshot::battles::militia_call_word(alloc.militia_call))
             .unwrap_or_default()
             .to_string(),
-        pursue_broken: warrior_card
-            .as_ref()
-            .is_some_and(|(alloc, _)| alloc.pursue == crate::battle::Pursuit::Pursue),
+        pursue_broken: warrior_card.is_some()
+            && home_orders.pursue == crate::battle::Pursuit::Pursue,
         army_toe: warrior_card
             .as_ref()
             .map(|(_, card)| card.army_toe.clone())
@@ -3773,7 +3779,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .map_or(0.0, |(_, card)| card.militia_short),
         front_order: warrior_card
             .as_ref()
-            .map(|(alloc, _)| crate::battle::orders::front_word(alloc.front_order))
+            .map(|_| crate::battle::orders::front_word(home_orders.front))
             .unwrap_or_default()
             .to_string(),
         army_skill: warrior_card
@@ -4332,6 +4338,7 @@ mod tests {
         pooling_steady: f32,
     ) -> PopulationCohortState {
         population_state(PopulationStateInputs {
+            home_orders: None,
             chief_proposals: Vec::new(),
             spoilage: Default::default(),
             belief_reach: Vec::new(),

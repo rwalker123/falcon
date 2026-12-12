@@ -17,6 +17,7 @@
           "id": "major",
           "display_label": "Rivals",
           "min_separation": 20,
+          "unit_ladder": "decimal",
           "default_count": null,
           "starting_units": [
             { "kind": "BandScout", "count": 1, "band_size": 30 }
@@ -33,6 +34,7 @@
           "id": "minor",
           "display_label": "Minor peoples",
           "min_separation": 8,
+          "unit_ladder": "reed",
           "default_count": null,
           "default_share": 0.25,
           "starting_units": [

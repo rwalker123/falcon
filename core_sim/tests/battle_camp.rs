@@ -647,6 +647,16 @@ fn commandable_band(app: &mut App, tile: Entity, working: u32, warriors: u32) ->
     band
 }
 
+/// The Home unit of the camp band, as the army tree holds it after a command synced it.
+fn home_unit(app: &mut App) -> core_sim::army::Unit {
+    core_sim::army::sync_order_of_battle_world(&mut app.world);
+    let oob = app.world.resource::<core_sim::army::OrderOfBattle>();
+    let id = oob
+        .band_unit(core_sim::BandId(CAMP_BAND), core_sim::army::UnitKind::Home)
+        .expect("a home unit");
+    oob.get(id).expect("the unit").clone()
+}
+
 /// **The Warrior card is set, and only the fields named move.**
 #[test]
 fn warrior_settings_set_the_named_fields_and_leave_the_rest() {
@@ -664,9 +674,12 @@ fn warrior_settings_set_the_named_fields_and_leave_the_rest() {
     )
     .expect("applies");
     let card = app.world.get::<LaborAllocation>(band).unwrap();
-    assert_eq!(card.army_defence_share, Some(0.4));
     assert_eq!(card.militia_call, MilitiaCall::Half);
-    assert_eq!(card.pursue, Pursuit::Pursue, "untouched");
+    let own = home_unit(&mut app)
+        .orders
+        .expect("the home guard's own orders");
+    assert_eq!(own.defence_share, 0.4);
+    assert_eq!(own.pursue, Pursuit::Pursue, "untouched");
 
     apply_warrior_settings(
         &mut app.world,
@@ -679,9 +692,12 @@ fn warrior_settings_set_the_named_fields_and_leave_the_rest() {
     )
     .expect("applies");
     let card = app.world.get::<LaborAllocation>(band).unwrap();
-    assert_eq!(card.army_defence_share, Some(0.4), "kept");
     assert_eq!(card.militia_call, MilitiaCall::Half, "kept");
-    assert_eq!(card.pursue, Pursuit::Hold);
+    let own = home_unit(&mut app)
+        .orders
+        .expect("the home guard's own orders");
+    assert_eq!(own.defence_share, 0.4, "kept");
+    assert_eq!(own.pursue, Pursuit::Hold);
 }
 
 /// **A card the grammar cannot hold is refused whole, and changes nothing.**
@@ -710,13 +726,11 @@ fn warrior_settings_refuse_what_they_cannot_hold() {
             "{share:?} {call:?} {pursue:?}"
         );
     }
+    let _ = band;
     assert_eq!(
-        app.world
-            .get::<LaborAllocation>(band)
-            .unwrap()
-            .army_defence_share,
+        home_unit(&mut app).orders,
         None,
-        "a refused command left the card alone"
+        "a refused command left the home guard's orders alone"
     );
     // Another people's band and an unknown band are refused too.
     assert!(apply_warrior_settings(

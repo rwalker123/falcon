@@ -1001,6 +1001,33 @@ message WarriorSettingsCommand {
   optional string front = 6;
 }
 
+// One verb on the order of battle (`army/`): draft, resize, disband, rename, orders, request or
+// move a unit. `action` names the verb; the other fields are the ones that verb reads.
+message UnitOrderCommand {
+  uint32 faction_id = 1;
+  // "draft", "resize", "disband", "rename", "orders", "request" or "move".
+  string action = 2;
+  // draft: the band whose home guard gives the warriors.
+  uint64 band_id = 3;
+  // resize, disband, rename, orders, request, move: the unit acted on.
+  uint64 unit = 4;
+  // draft, resize: the warriors the unit holds.
+  uint32 warriors = 5;
+  // draft, rename: the player's name (empty on a rename clears it).
+  optional string name = 6;
+  // orders: drop the unit's own orders and follow its leader's.
+  bool follow = 7;
+  // orders: the settings to give the unit (each left unset stays as it follows now).
+  optional float defence_share = 8;
+  optional string front = 9;
+  optional bool pursue = 10;
+  // request: the item, and the count (unset = back to the default).
+  string item = 11;
+  optional uint32 count = 12;
+  // move: the unit it moves under.
+  uint64 parent = 13;
+}
+
 // An order to one group of the battle at a band's camp, effective from the next round.
 message BattleOrderCommand {
   uint32 faction_id = 1;
@@ -2050,5 +2077,7 @@ message CommandEnvelope {
     // 105 is held by `write_scenario`, so the battle commands take 106-107 (append-only).
     WarriorSettingsCommand warrior_settings = 106;
     BattleOrderCommand battle_order = 107;
+    // 107 is held by `battle_order`, so the order-of-battle verbs take 108 (append-only).
+    UnitOrderCommand unit_order = 108;
   }
 }

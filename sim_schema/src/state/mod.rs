@@ -3,6 +3,7 @@
 //! Each module owns one section's structs and enums; append a new snapshot field to the module
 //! that owns its section (and to the matching `crate::codec` module).
 
+pub mod army;
 pub mod battles;
 pub mod campaign;
 pub mod connections;
@@ -19,6 +20,7 @@ pub mod subsistence;
 pub mod trade_history;
 pub mod treaties;
 
+pub use army::*;
 pub use battles::*;
 pub use campaign::*;
 pub use connections::*;

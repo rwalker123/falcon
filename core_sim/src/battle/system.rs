@@ -19,6 +19,7 @@ use super::muster::{muster, pack_group, Bare, Muster, MusterInput, Weapon};
 use super::round::{fight_turn, rest_overnight, Bodies, RoundContext, RoundReport};
 use super::surprise::{is_surprised, WorldView};
 use super::{Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, Pursuit};
+use crate::army::{OrderOfBattle, UnitOrders};
 use crate::belief::BeliefRegistry;
 use crate::belief_config::BeliefConfigHandle;
 use crate::combat_config::CombatConfigHandle;
@@ -204,20 +205,21 @@ impl Camp {
 fn camp_muster(
     camp: &Camp,
     allocation: &LaborAllocation,
+    orders: UnitOrders,
     weapons: &[Weapon],
     bare: Bare,
     battle: &crate::combat_config::BattleConfig,
 ) -> Muster {
     muster(&MusterInput {
         warriors: camp.warriors,
-        defence_share: allocation.army_defence_share_or(battle.opening_defence_share),
+        defence_share: orders.defence_share,
         workers_in_camp: camp.in_camp(),
         militia_call: allocation.militia_call,
         weapons,
         bare,
         army_order: Default::default(),
-        front: allocation.front_order,
-        pursuit: allocation.pursue,
+        front: orders.front,
+        pursuit: orders.pursue,
         battle,
     })
 }
@@ -230,6 +232,7 @@ pub fn camp_preview(
     person: crate::combat::CombatStats,
     cohort: &PopulationCohort,
     allocation: &LaborAllocation,
+    orders: UnitOrders,
     wear: Option<&BandEquipment>,
 ) -> Muster {
     let weapons = wear
@@ -238,6 +241,7 @@ pub fn camp_preview(
     camp_muster(
         &Camp::of(cohort, allocation),
         allocation,
+        orders,
         &weapons,
         Bare {
             attack: person.attack,
@@ -286,6 +290,7 @@ fn find_attacker<'a>(
 pub fn resolve_battles(
     mut herds: ResMut<HerdRegistry>,
     mut battles: ResMut<Battles>,
+    army: Option<Res<OrderOfBattle>>,
     configs: BattleConfigs,
     sim_config: Res<SimulationConfig>,
     tick: Res<SimulationTick>,
@@ -361,9 +366,14 @@ pub fn resolve_battles(
                 .as_deref()
                 .map(|wear| camp_weapons(&equipment, wear, &alloc))
                 .unwrap_or_default();
+            // The orders the army group opens with are the band's Home unit's effective set.
             let mustered = camp_muster(
                 &camp,
                 &alloc,
+                army.as_deref().map_or_else(
+                    || UnitOrders::opening(&combat.battle),
+                    |tree| tree.home_orders(band_id, &combat.battle),
+                ),
                 &weapons,
                 Bare {
                     attack: person.attack,

@@ -1684,6 +1684,11 @@ enum Command {
         pursue: Option<bool>,
         front: Option<String>,
     },
+    /// **A verb on the order of battle** - see `handle_unit_order`.
+    UnitOrder {
+        faction: FactionId,
+        action: sim_runtime::UnitOrderAction,
+    },
     /// **Order one group of the battle at a band's camp** — see `handle_battle_order`.
     BattleOrder {
         faction: FactionId,
@@ -7265,6 +7270,83 @@ fn handle_bench_auto(
     );
 }
 
+/// **A VERB ON THE ORDER OF BATTLE** - `unit_draft`, `unit_resize`, `unit_disband`, `unit_rename`,
+/// `unit_orders`, `unit_request`, `unit_move` (`.claude/rules/core_sim/battles.md` -> "The order of
+/// battle"). A refusal rides the `battle_round` feed channel and changes nothing; an applied verb
+/// files one line on the band the unit holds.
+fn handle_unit_order(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    action: sim_runtime::UnitOrderAction,
+) {
+    use core_sim::army::orders as unit_orders;
+    use sim_runtime::UnitOrderAction;
+    let world = &mut app.world;
+    let result = match &action {
+        UnitOrderAction::Draft {
+            band_id,
+            warriors,
+            name,
+        } => unit_orders::apply_unit_draft(world, faction, *band_id, *warriors, name.as_deref()),
+        UnitOrderAction::Resize { unit, warriors } => {
+            unit_orders::apply_unit_resize(world, faction, *unit, *warriors)
+        }
+        UnitOrderAction::Disband { unit } => unit_orders::apply_unit_disband(world, faction, *unit),
+        UnitOrderAction::Rename { unit, name } => {
+            unit_orders::apply_unit_rename(world, faction, *unit, name)
+        }
+        UnitOrderAction::Orders {
+            unit,
+            follow,
+            defence_share,
+            front,
+            pursue,
+        } => unit_orders::apply_unit_orders(
+            world,
+            faction,
+            *unit,
+            *follow,
+            *defence_share,
+            front.as_deref(),
+            *pursue,
+        ),
+        UnitOrderAction::Request { unit, item, count } => {
+            unit_orders::apply_unit_request(world, faction, *unit, item, *count)
+        }
+        UnitOrderAction::Move { unit, parent } => {
+            unit_orders::apply_unit_move(world, faction, *unit, *parent)
+        }
+    };
+    match result {
+        Ok(applied) => {
+            let tick = app.world.resource::<SimulationTick>().0;
+            push_band_event(
+                app,
+                tick,
+                CommandEventKind::BattleRound,
+                faction,
+                applied.band,
+                applied.summary,
+                Some(format!(
+                    "status=applied action=unit_order unit={}",
+                    applied.unit.0
+                )),
+            );
+        }
+        Err(core_sim::command_seam::CommandRefusal::Refused { kind, reason }) => {
+            emit_command_failure(app, kind, faction, reason);
+        }
+        Err(refusal) => {
+            emit_command_failure(
+                app,
+                CommandEventKind::BattleRound,
+                faction,
+                refusal.to_string(),
+            );
+        }
+    }
+}
+
 /// **SET THE WARRIOR CARD** — `warrior_settings <faction> <band> [defence=] [militia=] [pursue=]`
 /// (`.claude/rules/core_sim/battles.md` → "The commands"). Standing intent: the next battle at the
 /// camp opens with it.
@@ -7311,9 +7393,7 @@ fn handle_warrior_settings(
         format!("{}: Warrior card set", applied.band_label),
         Some(format!(
             "status=applied action=warrior_settings band={band_id} defence={} militia={} pursue={} front={}",
-            applied
-                .defence_share
-                .map_or_else(|| "opening".to_owned(), |share| share.to_string()),
+            applied.defence_share,
             applied.militia_word,
             applied.pursue == core_sim::battle::Pursuit::Pursue,
             applied.front_word,
@@ -9091,6 +9171,10 @@ fn command_from_payload(
             pursue,
             front,
         }),
+        ProtoCommandPayload::UnitOrder { faction_id, action } => Some(Command::UnitOrder {
+            faction: FactionId(faction_id),
+            action,
+        }),
         ProtoCommandPayload::BattleOrder {
             faction_id,
             band_id,
@@ -9822,6 +9906,7 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::BenchPriority { faction, .. } => Some((*faction, "bench_priority")),
         Command::BenchAuto { faction, .. } => Some((*faction, "bench_auto")),
         Command::WarriorSettings { faction, .. } => Some((*faction, "warrior_settings")),
+        Command::UnitOrder { faction, .. } => Some((*faction, "unit_order")),
         Command::BattleOrder { faction, .. } => Some((*faction, "battle_order")),
         Command::BenchAutoSkip { faction, .. } => Some((*faction, "bench_auto_skip")),
         Command::UpkeepMode { faction, .. } => Some((*faction, "upkeep_mode")),
@@ -10448,6 +10533,9 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
                 pursue,
                 front,
             );
+        }
+        Command::UnitOrder { faction, action } => {
+            handle_unit_order(app, faction, action);
         }
         Command::BattleOrder {
             faction,
@@ -13235,6 +13323,7 @@ mod tests {
                 "id": archetype_id,
                 "display_label": archetype_id,
                 "min_separation": separation,
+                "unit_ladder": "decimal",
                 "opening_loadout": {"pickable_materials": ["bone"]},
             })
         };

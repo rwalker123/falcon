@@ -1082,6 +1082,13 @@ fn seed_snapshot() -> WorldSnapshot {
         }
     }
 
+    // --- army ------------------------------------------------------------
+    // The viewer's order of battle; each unit carries equipment rows.
+    s.army = rows();
+    for unit in &mut s.army {
+        unit.requested = rows();
+    }
+
     // --- goodwill --------------------------------------------------------
     // What other peoples are known to think of the viewer's; the cuts are a single table, saturated
     // with the rest.
