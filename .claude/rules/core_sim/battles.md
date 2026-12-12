@@ -216,8 +216,10 @@ state, not config: nothing rebuilds a drafted unit.
   transient and not saved; a people that breaks away inherits its parent's (`grow_faction_roster` ->
   `inherit_ladder`). Derived names: `<Band> <word>` for a Band unit, `<word> of <Faction>` for the root, `<ordinal>
   <word>` for a Drafted unit, the config's `home_unit_name` for Home. A player's name overrides all but Home's.
-- **Leaders** come from the leader-name catalog (`LeaderNameCatalog::name_for_unit(map_seed, UnitId)`), so they are a
-  pure function of the world and the unit id.
+- **Leaders.** No unit starts with a leader (`Unit.leader` is empty). A band's chief (`BandLeadership.leader`) leads the
+  band's `Band` unit, kept in step on every sync (a chief arriving later, a band changing hands); the root, the Home
+  unit and every Drafted unit are leaderless. `BandFacts.chief` carries the name into the pure sync. The wire's
+  `UnitState.leader` is empty for no leader.
 - **Effective orders** (`OrderOfBattle::effective_orders`): the unit's own set, else the nearest ancestor's, else the
   `battle` levers (`UnitOrders::opening`). It returns the set and the unit it came from (`ordersFrom` on the wire).
 - **Requested** (`army/requested.rs`): the default is `round(warriors x defence_share)` of the best weapon for defence
@@ -344,6 +346,11 @@ open.
   engine asks which side a group is on. Every Unit group keeps its own unit's effective orders, home-band skill, party
   casualties and weapon wear exactly as at a camp. `RoundContext.camp` is the field hex and `hidden` is 0.
   `BattleOutcome::CampTaken` reads "the attacking side prevailed", `CampHeld` "the other side held", `Spared` both broke.
+- **No passing through.** `war::stop_at_contact` replays the turn's marches in lockstep, one hex at a time, both sides
+  at once (`step_toward(start, target, k)`); the first hex at which two units of different peoples are within
+  `war.contact_radius` (or swap places) halts both there, a unit stopped short of its target being `Marching` rather
+  than `Arrived`, and the battle opens from where they stand. A returning party walks in `advance_expeditions`, so it
+  counts as standing at its position for the replay and meets by the end-of-turn check alone.
 - **The march halts.** A unit in a field battle is `MarchPhase::Meeting { returning }` (`is_holding()`; the wire status
   word is `engaged`) and its party's `ExpeditionPhase` is `AwaitingOrders`, so neither `advance_war` nor
   `advance_expeditions` moves it; it eats and starves as any march does. `returning` remembers whether it was walking home.
@@ -356,7 +363,8 @@ open.
   `rounds=` on the others).
 - **`battle_order <faction> <band> unit=<id> ...`** finds the unit's group in the camp's battle at `<band>` if it has one,
   else in the field battle the unit fights in (`<band>` must still be a band that exists).
-- **The wire.** `BattleState` appends `siteKind` (`"camp"` / `"field"`), `fieldX`, `fieldY`; `camp` reads `0` for a field
+- **The wire.** `BattleGroupState` appends `unitName` (the unit's resolved name) and `unitFaction` (its people's id), empty / 0 for an army or
+  militia group. `BattleState` appends `siteKind` (`"camp"` / `"field"`), `fieldX`, `fieldY`; `camp` reads `0` for a field
   battle. A field battle's peoples are read off its Unit groups' units, so it reaches both and no third. Saved
   (`SAVE_FORMAT_VERSION` 93: `Battle.site`, `BattleGroup.holds_side`, `MarchPhase::Meeting`).
 

@@ -86,9 +86,10 @@ pub fn advance_war(world: &mut World) {
     };
 
     let mut live: BTreeMap<UnitId, ()> = BTreeMap::new();
+    let mut steps: Vec<Step> = Vec::new();
     for party in &parties {
         live.insert(party.unit, ());
-        step_party(
+        steps.extend(step_party(
             world,
             party,
             &battle.war,
@@ -96,8 +97,9 @@ pub fn advance_war(world: &mut World) {
             grid,
             upkeep,
             &keeping.keeping,
-        );
+        ));
     }
+    stop_at_contact(world, &parties, &steps, &battle.war, grid);
     settle_folded_units(world, &live);
 }
 
@@ -111,6 +113,132 @@ fn target_band(world: &mut World, target: BandId) -> Option<(FactionId, UVec2)> 
     world.get::<Tile>(tile).map(|t| (faction, t.position))
 }
 
+/// One march step a party took this turn: where it started, where it was heading and how many
+/// hexes it could walk. Position after `k` hexes is `step_toward(start, target, k)`.
+struct Step {
+    unit: UnitId,
+    start: UVec2,
+    target: UVec2,
+    hexes: u32,
+}
+
+/// **Armies do not pass through each other** (`docs/plan_battles.md` -> "Armies that meet on the
+/// way"). The turn's marches are replayed in lockstep, one hex at a time, both sides moving at
+/// once: at the first hex at which two units of different peoples are within `war.contact_radius`
+/// (or swap places) both stop there, and the battle opens from where they stand
+/// (`battle::field`). A unit stopped short of its target is `Marching` again, not `Arrived`.
+/// Parties that did not walk in this system (a returning one, a halted one) stand where they are.
+fn stop_at_contact(
+    world: &mut World,
+    parties: &[Party],
+    steps: &[Step],
+    war: &crate::combat_config::WarConfig,
+    grid: MovementGrid,
+) {
+    struct Walker {
+        unit: UnitId,
+        faction: FactionId,
+        entity: Entity,
+        end: UVec2,
+        step: Option<usize>,
+    }
+    let mut walkers: Vec<Walker> = Vec::new();
+    for party in parties {
+        let march = world
+            .resource::<OrderOfBattle>()
+            .units
+            .get(&party.unit)
+            .and_then(|u| u.march.as_ref())
+            .map(|m| m.phase);
+        let eligible = matches!(march, Some(MarchPhase::Marching | MarchPhase::Returning));
+        let Some(cohort) = world.get::<PopulationCohort>(party.entity) else {
+            continue;
+        };
+        if !eligible || available_workers(cohort.working) == 0 {
+            continue;
+        }
+        let Some(end) = world.get::<Tile>(cohort.current_tile).map(|t| t.position) else {
+            continue;
+        };
+        walkers.push(Walker {
+            unit: party.unit,
+            faction: party.faction,
+            entity: party.entity,
+            end,
+            step: steps.iter().position(|s| s.unit == party.unit),
+        });
+    }
+    let longest = steps.iter().map(|s| s.hexes).max().unwrap_or(0);
+    let mut stopped: BTreeMap<UnitId, UVec2> = BTreeMap::new();
+    let at = |w: &Walker, k: u32, stopped: &BTreeMap<UnitId, UVec2>| -> UVec2 {
+        if let Some(pos) = stopped.get(&w.unit) {
+            return *pos;
+        }
+        match w.step {
+            Some(i) => step_toward(
+                steps[i].start,
+                steps[i].target,
+                k.min(steps[i].hexes),
+                grid.width,
+                grid.wrap,
+            ),
+            None => w.end,
+        }
+    };
+    for k in 1..=longest {
+        let mut meeting: Vec<(UnitId, UVec2)> = Vec::new();
+        for (i, a) in walkers.iter().enumerate() {
+            for b in &walkers[i + 1..] {
+                if a.faction == b.faction || (a.step.is_none() && b.step.is_none()) {
+                    continue;
+                }
+                let (pa, pb) = (at(a, k, &stopped), at(b, k, &stopped));
+                let (qa, qb) = (at(a, k - 1, &stopped), at(b, k - 1, &stopped));
+                let near =
+                    hex_distance_wrapped(pa, pb, grid.width, grid.wrap) <= war.contact_radius;
+                let swapped = pa == qb && pb == qa && pa != pb;
+                if near {
+                    meeting.push((a.unit, pa));
+                    meeting.push((b.unit, pb));
+                } else if swapped {
+                    meeting.push((a.unit, qa));
+                    meeting.push((b.unit, qb));
+                }
+            }
+        }
+        for (unit, pos) in meeting {
+            stopped.entry(unit).or_insert(pos);
+        }
+    }
+    for walker in &walkers {
+        let (Some(pos), Some(i)) = (stopped.get(&walker.unit), walker.step) else {
+            continue;
+        };
+        if *pos == walker.end {
+            continue;
+        }
+        let Some(tile) = world.resource::<TileRegistry>().index(pos.x, pos.y) else {
+            continue;
+        };
+        if let Some(mut cohort) = world.get_mut::<PopulationCohort>(walker.entity) {
+            cohort.current_tile = tile;
+            cohort.home = tile;
+        }
+        // Halted short of the target, it has not arrived at it.
+        let target = steps[i].target;
+        if hex_distance_wrapped(*pos, target, grid.width, grid.wrap) > war.assault_radius {
+            if let Some(party) = parties.iter().find(|p| p.unit == walker.unit) {
+                set_phase(
+                    world,
+                    party,
+                    ExpeditionPhase::Outbound,
+                    MarchPhase::Marching,
+                );
+            }
+        }
+    }
+}
+
 fn step_party(
     world: &mut World,
     party: &Party,
@@ -119,12 +247,10 @@ fn step_party(
     grid: MovementGrid,
     upkeep_per_worker: f32,
     keeping: &crate::demographics_config::KeepingConfig,
-) {
+) -> Option<Step> {
     // Eat, in every phase; remember whether there was anything to eat.
     let (workers, fed) = {
-        let Some(mut cohort) = world.get_mut::<PopulationCohort>(party.entity) else {
-            return;
-        };
+        let mut cohort = world.get_mut::<PopulationCohort>(party.entity)?;
         let workers = available_workers(cohort.working);
         let need = Scalar::from_f32(workers as f32 * upkeep_per_worker);
         let held = cohort.stores.get(crate::components::FOOD);
@@ -157,14 +283,14 @@ fn step_party(
         .and_then(|u| u.march.as_ref())
         .map(|m| m.phase);
     if march_phase == Some(MarchPhase::Returning) && party.phase != ExpeditionPhase::Returning {
-        return;
+        return None;
     }
     // **The default victory order**: waiting past the limit, a winning unit Raids.
     if let Some(MarchPhase::AwaitingVictory { since_turn }) = march_phase {
         let tick = world.resource::<crate::resources::SimulationTick>().0;
         if tick >= since_turn + u64::from(war.victory_order_wait_turns) {
             resolve_victory(world, party.unit, VictoryOrder::Raid, tick);
-            return;
+            return None;
         }
     }
     if matches!(march_phase, Some(MarchPhase::Meeting { .. })) {
@@ -174,7 +300,7 @@ fn step_party(
                 ((workers as f32 * war.starving_desertion_share).ceil() as u32).min(workers);
             desert(world, party, deserters);
         }
-        return;
+        return None;
     }
     if party.phase == ExpeditionPhase::Returning {
         // A party turned home by `recall_expedition` is as returning as one the unit recalled.
@@ -184,7 +310,7 @@ fn step_party(
             ExpeditionPhase::Returning,
             MarchPhase::Returning,
         );
-        return;
+        return None;
     }
 
     // Where is the target now, and is it still an enemy?
@@ -193,20 +319,18 @@ fn step_party(
         target.filter(|(faction, _)| *faction != party.faction)
     else {
         send_home(world, party.unit);
-        return;
+        return None;
     };
     let _ = target_faction;
 
     let cur_tile = world
         .get::<PopulationCohort>(party.entity)
         .map(|c| c.current_tile);
-    let Some(cur) = cur_tile
+    let cur = cur_tile
         .and_then(|t| world.get::<Tile>(t))
-        .map(|t| t.position)
-    else {
-        return;
-    };
+        .map(|t| t.position)?;
     let distance = hex_distance_wrapped(cur, target_pos, grid.width, grid.wrap);
+    let mut step = None;
     let holding = world
         .resource::<OrderOfBattle>()
         .units
@@ -224,6 +348,12 @@ fn step_party(
         );
     } else {
         let hexes = hexes_this_turn(Mover::People, cur, target_pos, tuning, grid);
+        step = Some(Step {
+            unit: party.unit,
+            start: cur,
+            target: target_pos,
+            hexes,
+        });
         let next = step_toward(cur, target_pos, hexes, grid.width, grid.wrap);
         let tile = world.resource::<TileRegistry>().index(next.x, next.y);
         if let Some(tile) = tile {
@@ -257,6 +387,7 @@ fn step_party(
             ((workers as f32 * war.starving_desertion_share).ceil() as u32).min(workers);
         desert(world, party, deserters);
     }
+    step
 }
 
 fn set_phase(world: &mut World, party: &Party, phase: ExpeditionPhase, march: MarchPhase) {

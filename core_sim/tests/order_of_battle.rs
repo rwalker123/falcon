@@ -128,7 +128,10 @@ fn the_tree_follows_the_bands_and_reaches_the_decoded_frame() {
     assert_eq!(home.warriors, WARRIORS);
     assert_eq!(band.warriors, WARRIORS);
     assert_eq!(army.warriors, WARRIORS);
-    assert!(!home.leader.is_empty(), "a unit has a named leader");
+    assert!(
+        units(&frame).iter().all(|u| u.leader.is_empty()),
+        "a fresh band has no chief, so no unit has a leader"
+    );
     assert!(!home.name.is_empty());
 }
 
@@ -465,4 +468,39 @@ fn the_order_of_battle_survives_a_save_and_a_load() {
     let kept = after.get(UnitId(unit)).expect("the drafted unit");
     assert_eq!(kept.name.as_deref(), Some("The Vanguard"));
     assert_eq!(kept.orders.map(|o| o.defence_share), Some(0.2));
+}
+
+/// **A band's chief leads its band's top unit, and nothing else has a leader.**
+#[test]
+fn a_chief_leads_the_band_unit_and_no_other_unit_has_a_leader() {
+    let (mut app, band_id) = world_with_an_army();
+    let entity = {
+        let mut query = app.world.query::<(Entity, &BandId)>();
+        query
+            .iter(&app.world)
+            .find(|(_, id)| id.0 == band_id)
+            .map(|(e, _)| e)
+            .expect("the band")
+    };
+    let drafted = apply_unit_draft(&mut app.world, PLAYER, band_id, 2, None)
+        .expect("a drafted unit")
+        .unit;
+    let frame = decoded_frame(&mut app);
+    assert!(units(&frame).iter().all(|u| u.leader.is_empty()));
+
+    app.world
+        .get_mut::<core_sim::BandLeadership>(entity)
+        .expect("a leadership record")
+        .appoint(0.0, 1, "Orrin".to_string());
+    sync_order_of_battle_world(&mut app.world);
+    let frame = decoded_frame(&mut app);
+    for unit in units(&frame) {
+        if unit.kind == "band" {
+            assert_eq!(unit.leader, "Orrin", "the chief leads the band's unit");
+        } else {
+            assert!(unit.leader.is_empty(), "{} has no leader", unit.kind);
+        }
+    }
+    let row = units(&frame).iter().find(|u| u.id == drafted.0).unwrap();
+    assert!(row.leader.is_empty(), "a drafted unit is leaderless");
 }

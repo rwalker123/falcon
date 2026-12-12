@@ -18,9 +18,8 @@ use crate::command_seam::CommandRefusal;
 use crate::components::{BandId, LaborAllocation, LaborTarget, ResidentBand};
 use crate::equipment_config::{EquipmentConfigHandle, KitJob};
 use crate::labor_commands::{refused, select_starting_band};
-use crate::leader_names::{LeaderNameCatalog, LeaderNameCatalogHandle};
 use crate::orders::FactionId;
-use crate::resources::{CommandEventKind, SimulationConfig};
+use crate::resources::CommandEventKind;
 
 /// The longest a player-given unit name may be, in characters.
 pub const MAX_UNIT_NAME_CHARS: usize = 40;
@@ -102,17 +101,6 @@ pub(super) fn applied(world: &World, id: UnitId, verb: &str) -> UnitApplied {
     }
 }
 
-fn leaders(world: &World) -> (std::sync::Arc<LeaderNameCatalog>, u64) {
-    let catalog = world
-        .get_resource::<LeaderNameCatalogHandle>()
-        .map(|handle| handle.get())
-        .unwrap_or_else(LeaderNameCatalog::builtin);
-    let seed = world
-        .get_resource::<SimulationConfig>()
-        .map_or(0, |config| config.map_seed);
-    (catalog, seed)
-}
-
 fn require_drafted(unit: &Unit, verb: &str) -> Result<(), CommandRefusal> {
     if unit.kind == UnitKind::Drafted {
         Ok(())
@@ -160,7 +148,6 @@ pub fn apply_unit_draft(
     };
     sync_order_of_battle_world(world);
     let held = band_warriors(world);
-    let (catalog, seed) = leaders(world);
     let mut oob = world.resource_mut::<OrderOfBattle>();
     let home = oob.home_warriors(band_id, &held);
     if warriors > home {
@@ -178,13 +165,7 @@ pub fn apply_unit_draft(
             format!("{} has no unit in the army.", selected.label),
         ));
     };
-    let id = oob.create(
-        faction,
-        Some(band_unit),
-        UnitKind::Drafted,
-        Some(band_id),
-        &|unit| catalog.name_for_unit(seed, unit),
-    );
+    let id = oob.create(faction, Some(band_unit), UnitKind::Drafted, Some(band_id));
     if let Some(unit) = oob.units.get_mut(&id) {
         unit.warriors = warriors;
         unit.name = name;

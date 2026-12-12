@@ -223,6 +223,8 @@
       "attacker_name": "battles[0].attacker_name",
       "attacker_unit": 187,
       "camp": 78,
+      "field_x": 68,
+      "field_y": 57,
       "groups": [
         {
           "break_point": 54.720001,
@@ -445,6 +447,7 @@
       "id": 102,
       "outcome": "battles[0].outcome",
       "rounds_fought": 126,
+      "site_kind": "battles[0].site_kind",
       "species": "battles[0].species",
       "started_turn": 158,
       "surprised_attack": false,
@@ -457,6 +460,8 @@
       "attacker_name": "battles[1].attacker_name",
       "attacker_unit": 100,
       "camp": 155,
+      "field_x": 151,
+      "field_y": 162,
       "groups": [
         {
           "break_point": 68.0,
@@ -679,6 +684,7 @@
       "id": 155,
       "outcome": "battles[1].outcome",
       "rounds_fought": 65,
+      "site_kind": "battles[1].site_kind",
       "species": "battles[1].species",
       "started_turn": 127,
       "surprised_attack": true,
@@ -691,6 +697,8 @@
       "attacker_name": "battles[2].attacker_name",
       "attacker_unit": 157,
       "camp": 36,
+      "field_x": 82,
+      "field_y": 71,
       "groups": [
         {
           "break_point": 22.370001,
@@ -913,6 +921,7 @@
       "id": 160,
       "outcome": "battles[2].outcome",
       "rounds_fought": 100,
+      "site_kind": "battles[2].site_kind",
       "species": "battles[2].species",
       "started_turn": 188,
       "surprised_attack": true,
@@ -925,6 +934,8 @@
       "attacker_name": "battles[3].attacker_name",
       "attacker_unit": 102,
       "camp": 25,
+      "field_x": 157,
+      "field_y": 168,
       "groups": [
         {
           "break_point": 78.260002,
@@ -1147,6 +1158,7 @@
       "id": 45,
       "outcome": "battles[3].outcome",
       "rounds_fought": 183,
+      "site_kind": "battles[3].site_kind",
       "species": "battles[3].species",
       "started_turn": 101,
       "surprised_attack": true,

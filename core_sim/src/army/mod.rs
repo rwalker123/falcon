@@ -29,9 +29,7 @@ use crate::combat_config::BattleConfig;
 use crate::components::BandId;
 use crate::orders::FactionId;
 
-pub use system::{
-    drafted_leader_name, sync_order_of_battle, sync_order_of_battle_world, ArmyNames,
-};
+pub use system::{sync_order_of_battle, sync_order_of_battle_world, ArmyNames};
 
 /// A unit's identity. Never `0`, so a zero on the wire reads as "no unit".
 #[derive(

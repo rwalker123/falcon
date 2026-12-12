@@ -370,7 +370,11 @@ pub fn apply_unit_battle_order(
     let battle_id = battles
         .at_camp(camp)
         .filter(|b| b.groups.iter().any(|g| g.unit == Some(id)))
-        .or_else(|| battles.of_unit(id))
+        .or_else(|| {
+            battles
+                .of_unit(id)
+                .filter(|b| matches!(b.site, super::BattleSite::Field { .. }))
+        })
         .map(|b| b.id);
     let Some(battle_id) = battle_id else {
         return Err(refused(kind, format!("No battle is under way at {label}.")));

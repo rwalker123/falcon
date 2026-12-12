@@ -9,7 +9,7 @@ use super::{OrderOfBattle, Unit, UnitId, UnitKind};
 use crate::army_config::{ArmyConfig, ArmyConfigHandle};
 use crate::components::{BandId, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand};
 use crate::faction_names::FactionNames;
-use crate::leader_names::{LeaderNameCatalog, LeaderNameCatalogHandle};
+use crate::leadership::BandLeadership;
 use crate::orders::FactionId;
 use crate::resources::SimulationConfig;
 use crate::start_profile::ActiveStartProfile;
@@ -21,14 +21,25 @@ pub struct BandFacts {
     pub faction: FactionId,
     /// The Warrior row's count.
     pub warriors: u32,
+    /// The name of the band's chief, once it has one (`BandLeadership.leader`). The chief leads the
+    /// band's top unit and no other unit has a leader.
+    pub chief: Option<String>,
 }
 
 impl BandFacts {
-    pub fn of(band: BandId, cohort: &PopulationCohort, allocation: &LaborAllocation) -> Self {
+    pub fn of(
+        band: BandId,
+        cohort: &PopulationCohort,
+        allocation: &LaborAllocation,
+        leadership: Option<&BandLeadership>,
+    ) -> Self {
         Self {
             band,
             faction: cohort.faction,
             warriors: allocation.workers_on(&LaborTarget::Warrior),
+            chief: leadership
+                .and_then(|l| l.leader.as_ref())
+                .map(|leader| leader.name.clone()),
         }
     }
 }
@@ -77,11 +88,6 @@ impl<'a> ArmyNames<'a> {
     }
 }
 
-/// The leader a unit is minted with (the closure the sync takes, named for the command bodies).
-pub fn drafted_leader_name(catalog: &LeaderNameCatalog, map_seed: u64, unit: UnitId) -> String {
-    catalog.name_for_unit(map_seed, unit)
-}
-
 impl OrderOfBattle {
     pub(crate) fn create(
         &mut self,
@@ -89,7 +95,6 @@ impl OrderOfBattle {
         parent: Option<UnitId>,
         kind: UnitKind,
         band: Option<BandId>,
-        leader_for: &dyn Fn(UnitId) -> String,
     ) -> UnitId {
         let id = self.mint();
         self.units.insert(
@@ -101,7 +106,7 @@ impl OrderOfBattle {
                 kind,
                 band,
                 name: None,
-                leader: leader_for(id),
+                leader: String::new(),
                 warriors: 0,
                 orders: None,
                 requested: BTreeMap::new(),
@@ -125,13 +130,8 @@ impl OrderOfBattle {
 
     /// **Bring the tree in step with the bands** (see the module doc). `bands` need not be sorted;
     /// everything runs in `BandId` order. `ladder_for` names a faction's ladder the first time its
-    /// root appears; `leader_for` mints a new unit's leader.
-    pub fn sync(
-        &mut self,
-        bands: &[BandFacts],
-        ladder_for: &dyn Fn(FactionId) -> String,
-        leader_for: &dyn Fn(UnitId) -> String,
-    ) {
+    /// root appears. A band's chief leads the band's Band unit; every other unit is leaderless.
+    pub fn sync(&mut self, bands: &[BandFacts], ladder_for: &dyn Fn(FactionId) -> String) {
         let mut bands: Vec<&BandFacts> = bands.iter().collect();
         bands.sort_by_key(|facts| facts.band);
         let live: BTreeSet<BandId> = bands.iter().map(|facts| facts.band).collect();
@@ -149,7 +149,7 @@ impl OrderOfBattle {
                 .entry(faction)
                 .or_insert_with(|| ladder_for(faction));
             if self.root_of(faction).is_none() {
-                self.create(faction, None, UnitKind::Army, None, leader_for);
+                self.create(faction, None, UnitKind::Army, None);
             }
         }
 
@@ -159,13 +159,7 @@ impl OrderOfBattle {
                 .expect("every faction with a band has a root");
             let band_unit = match self.band_unit(facts.band, UnitKind::Band) {
                 Some(id) => id,
-                None => self.create(
-                    facts.faction,
-                    Some(root),
-                    UnitKind::Band,
-                    Some(facts.band),
-                    leader_for,
-                ),
+                None => self.create(facts.faction, Some(root), UnitKind::Band, Some(facts.band)),
             };
             // A band that changed people takes its whole subtree to the new root.
             let moved = self
@@ -188,8 +182,16 @@ impl OrderOfBattle {
                     Some(band_unit),
                     UnitKind::Home,
                     Some(facts.band),
-                    leader_for,
                 );
+            }
+            // The band's chief leads its top unit; no other unit has a leader.
+            for unit in self.units.values_mut() {
+                if unit.band == Some(facts.band) {
+                    unit.leader = match (&unit.kind, &facts.chief) {
+                        (UnitKind::Band, Some(chief)) => chief.clone(),
+                        _ => String::new(),
+                    };
+                }
             }
             // The Warrior row fell below what the Drafted units hold: the newest give way first.
             let mut excess = self
@@ -215,7 +217,6 @@ impl OrderOfBattle {
 
 /// What a sync reads that is not the bands.
 struct SyncInputs {
-    map_seed: u64,
     archetype_ladders: Vec<String>,
     assignment: crate::start_profile::StartArchetypeAssignment,
     fallback_ladder: String,
@@ -240,7 +241,6 @@ impl SyncInputs {
             })
             .unwrap_or_default();
         Self {
-            map_seed: sim.map_seed,
             archetype_ladders,
             assignment: sim.start_archetype_assignment.clone(),
             fallback_ladder,
@@ -261,25 +261,28 @@ impl SyncInputs {
 #[allow(clippy::too_many_arguments)]
 pub fn sync_order_of_battle(
     mut oob: ResMut<OrderOfBattle>,
-    bands: Query<(&BandId, &PopulationCohort, &LaborAllocation), With<ResidentBand>>,
+    bands: Query<
+        (
+            &BandId,
+            &PopulationCohort,
+            &LaborAllocation,
+            Option<&BandLeadership>,
+        ),
+        With<ResidentBand>,
+    >,
     sim: Res<SimulationConfig>,
     army: Option<Res<ArmyConfigHandle>>,
     profile: Option<Res<ActiveStartProfile>>,
-    leaders: Option<Res<LeaderNameCatalogHandle>>,
 ) {
     let army = army.map(|handle| handle.get()).unwrap_or_default();
-    let leaders = leaders
-        .map(|handle| handle.get())
-        .unwrap_or_else(LeaderNameCatalog::builtin);
     let inputs = SyncInputs::new(&sim, profile.as_deref(), &army);
     let facts: Vec<BandFacts> = bands
         .iter()
-        .map(|(band, cohort, allocation)| BandFacts::of(*band, cohort, allocation))
+        .map(|(band, cohort, allocation, leadership)| {
+            BandFacts::of(*band, cohort, allocation, leadership)
+        })
         .collect();
-    let map_seed = inputs.map_seed;
-    oob.sync(&facts, &|faction| inputs.ladder_for(faction), &|unit| {
-        leaders.name_for_unit(map_seed, unit)
-    });
+    oob.sync(&facts, &|faction| inputs.ladder_for(faction));
 }
 
 /// **The same sync, from a bare `World`** - what every command body calls before it reads the tree,
@@ -288,29 +291,29 @@ pub fn sync_order_of_battle_world(world: &mut World) {
     // A hand-rolled world that never inserted the tree gets an empty one.
     world.init_resource::<OrderOfBattle>();
     let facts: Vec<BandFacts> = world
-        .query_filtered::<(&BandId, &PopulationCohort, &LaborAllocation), With<ResidentBand>>()
+        .query_filtered::<(
+            &BandId,
+            &PopulationCohort,
+            &LaborAllocation,
+            Option<&BandLeadership>,
+        ), With<ResidentBand>>()
         .iter(world)
-        .map(|(band, cohort, allocation)| BandFacts::of(*band, cohort, allocation))
+        .map(|(band, cohort, allocation, leadership)| {
+            BandFacts::of(*band, cohort, allocation, leadership)
+        })
         .collect();
     let army = world
         .get_resource::<ArmyConfigHandle>()
         .map(|handle| handle.get())
         .unwrap_or_default();
-    let leaders = world
-        .get_resource::<LeaderNameCatalogHandle>()
-        .map(|handle| handle.get())
-        .unwrap_or_else(LeaderNameCatalog::builtin);
     let Some(sim) = world.get_resource::<SimulationConfig>() else {
         return;
     };
     let inputs = SyncInputs::new(sim, world.get_resource::<ActiveStartProfile>(), &army);
-    let map_seed = inputs.map_seed;
     let Some(mut oob) = world.get_resource_mut::<OrderOfBattle>() else {
         return;
     };
-    oob.sync(&facts, &|faction| inputs.ladder_for(faction), &|unit| {
-        leaders.name_for_unit(map_seed, unit)
-    });
+    oob.sync(&facts, &|faction| inputs.ladder_for(faction));
 }
 
 #[cfg(test)]
@@ -322,13 +325,12 @@ mod tests {
             band: BandId(band),
             faction: FactionId(faction),
             warriors,
+            chief: None,
         }
     }
 
     fn sync(oob: &mut OrderOfBattle, bands: &[BandFacts]) {
-        oob.sync(bands, &|_| "decimal".to_string(), &|unit| {
-            format!("Leader {}", unit.0)
-        });
+        oob.sync(bands, &|_| "decimal".to_string());
     }
 
     #[test]
@@ -355,13 +357,7 @@ mod tests {
         sync(&mut oob, &[facts(1, 0, 10)]);
         let band = oob.band_unit(BandId(1), UnitKind::Band).unwrap();
         for held in [4, 4] {
-            let id = oob.create(
-                FactionId(0),
-                Some(band),
-                UnitKind::Drafted,
-                Some(BandId(1)),
-                &|_| String::new(),
-            );
+            let id = oob.create(FactionId(0), Some(band), UnitKind::Drafted, Some(BandId(1)));
             oob.units.get_mut(&id).unwrap().warriors = held;
         }
         sync(&mut oob, &[facts(1, 0, 6)]);

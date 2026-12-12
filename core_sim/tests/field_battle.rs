@@ -350,7 +350,41 @@ fn a_field_battle_survives_a_checkpoint_and_reaches_both_peoples() {
             .unwrap_or_else(|| panic!("{viewer:?} sees the field battle"));
         assert_eq!(state.camp, 0);
         assert!(state.groups.iter().all(|g| g.kind == "unit"));
+        let factions: Vec<u32> = state.groups.iter().map(|g| g.unit_faction).collect();
+        assert_eq!(
+            factions,
+            vec![PLAYER.0, RIVAL.0],
+            "each group names its people"
+        );
+        assert!(
+            state.groups.iter().all(|g| !g.unit_name.is_empty()),
+            "each group names its unit"
+        );
     }
     let third = frame_for(&mut rig.app, THIRD);
     assert!(third.battles.is_empty(), "a third people never sees it");
+}
+
+/// Camps this far apart would have the parties walk through each other in one turn (3 hexes each).
+const GAP_PASSES_THROUGH: u32 = 4;
+
+#[test]
+fn units_closing_faster_than_the_radius_still_meet_where_their_routes_cross() {
+    for gap in [GAP_PASSES_THROUGH, GAP_PASSES_THROUGH + 1] {
+        let mut rig = rig(gap);
+        let home_at = tile_of(&rig.app, rig.home);
+        send_both(&mut rig);
+        run_turn(&mut rig.app);
+        let battles = field_battles(&rig.app);
+        assert_eq!(battles.len(), 1, "gap {gap}: they meet instead of passing");
+        let BattleSite::Field { tile } = battles[0].site else {
+            unreachable!()
+        };
+        assert!(
+            tile.x > home_at.x && tile.x < home_at.x + gap,
+            "gap {gap}: the fight is between the camps, at {tile:?}"
+        );
+        let units: Vec<UnitId> = battles[0].groups.iter().filter_map(|g| g.unit).collect();
+        assert_eq!(units, vec![rig.big, rig.small]);
+    }
 }

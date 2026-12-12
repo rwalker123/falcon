@@ -70,7 +70,7 @@ pub(crate) fn unit_battle_readings(
     out
 }
 
-/// The resolved names of every attacking unit, whichever people it belongs to.
+/// The resolved names of every unit with a group in a battle, whichever people it belongs to.
 pub(crate) fn attacker_names(
     battles: &Battles,
     oob: &OrderOfBattle,
@@ -79,10 +79,16 @@ pub(crate) fn attacker_names(
     battles
         .by_id
         .values()
-        .filter_map(|battle| match &battle.attacker {
-            Attacker::Unit { unit, .. } => Some((*unit, oob.unit_name(*unit, names))),
-            Attacker::Pack { .. } => None,
+        .flat_map(|battle| {
+            let attacker = match &battle.attacker {
+                Attacker::Unit { unit, .. } => Some(*unit),
+                Attacker::Pack { .. } => None,
+            };
+            attacker
+                .into_iter()
+                .chain(battle.groups.iter().filter_map(|group| group.unit))
         })
+        .map(|unit| (unit, oob.unit_name(unit, names)))
         .collect()
 }
 
@@ -169,7 +175,12 @@ pub(crate) fn militia_call_word(call: MilitiaCall) -> &'static str {
     }
 }
 
-fn group_state(group: &BattleGroup, config: &BattleConfig) -> BattleGroupState {
+fn group_state(
+    group: &BattleGroup,
+    config: &BattleConfig,
+    unit_names: &BTreeMap<UnitId, String>,
+    oob: Option<&OrderOfBattle>,
+) -> BattleGroupState {
     BattleGroupState {
         kind: kind_word(group.kind).to_string(),
         start_count: group.start_count,
@@ -185,6 +196,14 @@ fn group_state(group: &BattleGroup, config: &BattleConfig) -> BattleGroupState {
         skill: group.skill,
         skill_tier: SkillTier::of(group.skill, config).word().to_string(),
         unit_id: group.unit.map_or(0, |unit| unit.0),
+        unit_name: group
+            .unit
+            .and_then(|unit| unit_names.get(&unit).cloned())
+            .unwrap_or_default(),
+        unit_faction: group
+            .unit
+            .and_then(|unit| oob?.units.get(&unit))
+            .map_or(0, |unit| unit.faction.0),
         contingents: group
             .contingents
             .iter()
@@ -209,6 +228,7 @@ fn battle_state(
     battle: &Battle,
     herds: Option<&HerdRegistry>,
     unit_names: &BTreeMap<UnitId, String>,
+    oob: Option<&OrderOfBattle>,
     config: &BattleConfig,
 ) -> BattleState {
     let species = herds
@@ -252,7 +272,7 @@ fn battle_state(
         groups: battle
             .groups
             .iter()
-            .map(|group| group_state(group, config))
+            .map(|group| group_state(group, config, unit_names, oob))
             .collect(),
         surprised_defence: battle.surprise.defence,
         surprised_attack: battle.surprise.attack,
@@ -280,7 +300,7 @@ pub(crate) fn battle_states(
         .by_id
         .values()
         .filter(|battle| reaches(battle, viewer.faction, viewer.own_bands, viewer.oob))
-        .map(|battle| battle_state(battle, herds, viewer.unit_names, config))
+        .map(|battle| battle_state(battle, herds, viewer.unit_names, viewer.oob, config))
         .collect()
 }
 

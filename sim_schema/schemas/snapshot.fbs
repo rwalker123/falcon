@@ -7126,6 +7126,10 @@ table BattleGroupState {
   skillTier:string;
   // The unit that fights as this group (0 = none): a Unit group of a war between peoples. Appended last.
   unitId:ulong = 0;
+  // The Unit group's unit, named for the other side to read: its own resolved name and its people's id
+  // (empty / 0 for an army or militia group). Appended last.
+  unitName:string;
+  unitFaction:uint = 0;
 }
 
 // ONE BATTLE AT ONE OF THE VIEWER'S CAMPS. The frame is VIEWER-SCOPED: battles at the viewer's own

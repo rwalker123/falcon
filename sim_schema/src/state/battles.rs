@@ -65,6 +65,12 @@ pub struct BattleGroupState {
     /// The unit that fights as this group (`0` = none).
     #[serde(default)]
     pub unit_id: u64,
+    /// The unit's own resolved name (empty for an army or militia group).
+    #[serde(default)]
+    pub unit_name: String,
+    /// The unit's people (`0` for an army or militia group; read with `unit_id != 0`).
+    #[serde(default)]
+    pub unit_faction: u32,
 }
 
 /// **One battle at one of the viewer's camps.**

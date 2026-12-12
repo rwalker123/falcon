@@ -39,9 +39,6 @@ pub const BUILTIN_LEADER_NAMES: &str = include_str!("data/leader_names.json");
 /// distinct from every other salt, so leader naming cannot correlate with any other draw made from
 /// the same map seed -- and in particular not with the band-name permutation.
 pub const LEADER_NAME_SALT: u64 = 0x1EAD_E4A3_9B27_C6D1;
-/// XOR sub-seed salt for the **unit** leader permutation (`crate::army`): distinct from
-/// [`LEADER_NAME_SALT`] so a unit's leader is never the name a band's leader carries.
-pub const UNIT_LEADER_NAME_SALT: u64 = 0x5A17_C0DE_71B4_93E5;
 /// The curated pool of leader names, in file order. File order is an index space, not a ranking.
 #[derive(Resource, Debug, Clone, Deserialize)]
 pub struct LeaderNameCatalog {
@@ -98,15 +95,6 @@ impl LeaderNameCatalog {
     pub fn name_for_band(&self, map_seed: u64, band: BandId) -> String {
         let seed = splitmix64(map_seed ^ LEADER_NAME_SALT);
         permuted_name(&self.names, seed, band.0 as usize)
-    }
-}
-
-impl LeaderNameCatalog {
-    /// The name of the leader the army unit `unit` gets under `map_seed`: the band rule, on a salt of
-    /// its own so a unit's name differs from every band leader's.
-    pub fn name_for_unit(&self, map_seed: u64, unit: crate::army::UnitId) -> String {
-        let seed = splitmix64(map_seed ^ UNIT_LEADER_NAME_SALT);
-        permuted_name(&self.names, seed, unit.0 as usize)
     }
 }
 

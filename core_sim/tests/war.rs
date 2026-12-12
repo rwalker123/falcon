@@ -590,6 +590,8 @@ fn the_supply_seam_reads_turns_of_food() {
 /// Turns of food the unit is sent with: the camp is moved after the launch, so the default (a walk
 /// of no distance) would starve it on the way.
 const FIELD_FOOD: u32 = 40;
+/// Hexes a march covers in a turn (`battle.people_on_foot_speed`).
+const STRIDE: u32 = 3;
 
 /// The people at the rival camp: `n` working hands, all of them warriors, bare-handed.
 fn garrison(rig: &mut Rig, n: u32) {
@@ -713,6 +715,23 @@ fn a_unit_of_another_people_waits_while_the_lowest_ids_people_fights() {
         .get_mut(&second)
         .unwrap()
         .faction = FactionId(5);
+    // Two peoples' marching parties that share a hex fight in the open, so the two parties start
+    // on either side of the camp, a stride away, and reach it on the same turn.
+    let rival_at = far_from(&rig.app, tile_of(&rig.app, rig.home));
+    for (unit, dx) in [(rig.unit, -(STRIDE as i32)), (second, STRIDE as i32)] {
+        let party = find_party(&mut rig.app.world, unit).expect("a party");
+        let width = rig.app.world.resource::<TileRegistry>().width as i32;
+        let x = (rival_at.x as i32 + dx).rem_euclid(width) as u32;
+        let tile = rig
+            .app
+            .world
+            .resource::<TileRegistry>()
+            .index(x, rival_at.y)
+            .expect("a tile");
+        let mut cohort = rig.app.world.get_mut::<PopulationCohort>(party).unwrap();
+        cohort.current_tile = tile;
+        cohort.home = tile;
+    }
     let battle = fight_at_the_camp(&mut rig);
     let units: Vec<UnitId> = battle.groups.iter().filter_map(|g| g.unit).collect();
     assert_eq!(units, vec![rig.unit], "only the opener's people fights");

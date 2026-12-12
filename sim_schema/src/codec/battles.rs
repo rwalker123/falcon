@@ -79,6 +79,7 @@ fn create_groups<'a>(
             let order = builder.create_string(&group.order);
             let front_order = builder.create_string(&group.front_order);
             let skill_tier = builder.create_string(&group.skill_tier);
+            let unit_name = builder.create_string(&group.unit_name);
             fb::BattleGroupState::create(
                 builder,
                 &fb::BattleGroupStateArgs {
@@ -97,6 +98,8 @@ fn create_groups<'a>(
                     skill: group.skill,
                     skillTier: Some(skill_tier),
                     unitId: group.unit_id,
+                    unitName: Some(unit_name),
+                    unitFaction: group.unit_faction,
                 },
             )
         })
@@ -191,6 +194,8 @@ fn decode_group(group: fb::BattleGroupState<'_>) -> BattleGroupState {
         skill: group.skill(),
         skill_tier: text(group.skillTier()),
         unit_id: group.unitId(),
+        unit_name: text(group.unitName()),
+        unit_faction: group.unitFaction(),
         contingents: map_rows(group.contingents(), |c| BattleContingentState {
             weapon: text(c.weapon()),
             tier: text(c.tier()),
