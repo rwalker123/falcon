@@ -206,4 +206,4 @@ per-faction orders -> command server -> turn queue -> run_turn -> snapshot -> br
 - `docs/architecture.md` - System-wide data flow and extensibility
 - `sim_schema/README.md` - FlatBuffers schema contracts
 - `sim_runtime/README.md` - Shared runtime utilities
-- `shadow_scale_strategy_game_concept_technical_plan_v_0.md` - Game manual
+- `shadow_scale_strategy_game_concept_technical_plan_v_0.md` - Design document (intended systems; the player manual is `clients/godot_thin_client/manual/`)

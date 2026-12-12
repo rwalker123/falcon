@@ -52,6 +52,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `save-load-menu.md` | The save/load menu: the query-worker seam, the panes and their four list states, the load handoff, the config-drift notice | `SaveSlots.gd`, `ConfigDriftNotice.gd`, `MenuShell.gd`, `LandingScreen.gd` |
 | `command-transport.md` | One seated command connection: the seat claim, the token the SNAPSHOT stream greets with, which verbs stay off it, reconnect, and End Turn as a submission | `CommandClient.gd`, `SeatClaim.gd`, `SnapshotStream.gd`, `SnapshotLoader.gd`, `bridge/command_link.rs`, `Main.gd` |
 | `new-game-setup.md` | The New Game pane's per-archetype people counts (Rivals, Minor peoples): the capacity ask, the omitted count that means "you decide", and the shared query-id allocator | `FactionCapacity.gd`, `MenuShell.gd`, `LandingScreen.gd`, `Main.gd` |
+| `manuals-viewer.md` | The in-game Manuals pane: the player manual that ships vs the dev-only design doc and `docs/`, one section at a time, Markdown to BBCode, and the rule that a player-visible change updates `manual/` | `MarkdownBBCode.gd`, `ManualsPane.gd`, `ManualLibrary.gd`, `manual/**` |
 | `inspector-panels.md` | Every `ui/inspector/` panel | `Inspector.gd`, `ui/inspector/**` |
 | `workbench.md` | The designer surface replacing the Inspector: shell, page registry, config tuning | `ui/workbench/**`, `tools/workbench_*` |
 | `telling-panel.md` | The Telling book UX and the narrative fork | `TellingPanel.gd`, `NarrativeForkPanel.gd` |

@@ -1,0 +1,44 @@
+# Controls
+
+Keys do nothing while you are typing in a text field or while the menu is open, except **Esc**.
+
+## Camera
+
+| Key | Action |
+|---|---|
+| W A S D | Pan |
+| Q / E | Zoom out / in |
+| Mouse wheel | Zoom at the cursor |
+| Right or middle drag | Pan |
+| C | Fit the map |
+
+## View
+
+| Key | Action |
+|---|---|
+| H | Hex grid on/off |
+| T | Terrain textures on/off |
+| O | Ocean motion on/off |
+| F | Fog of war on/off (only when alone in the world) |
+
+## Panels
+
+| Key | Action |
+|---|---|
+| R | Event dock |
+| V | Victory standings |
+| ` | Workbench (see **Modding**) |
+| I | Inspector (a developer panel) |
+
+## Escape
+
+**Esc** closes the innermost thing open, in this order:
+
+1. a Workbench tile pick
+2. the opening card (moves on to outfitting)
+3. a work sheet
+4. choosing a target for an order
+5. an order sheet
+6. the work inspector
+7. an open knowledge entry
+8. otherwise, opens or closes the menu

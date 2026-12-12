@@ -3460,7 +3460,11 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")))
         match claimant:
             ESC_RESUME:
-                _hide_pause_menu()
+                # A nested menu surface (the Manuals reader) closes first; the menu itself only
+                # resumes once nothing inside it is open.
+                if not (pause_menu != null and pause_menu.has_method("consume_escape")
+                        and bool(pause_menu.call("consume_escape"))):
+                    _hide_pause_menu()
                 get_viewport().set_input_as_handled()
             ESC_OPENING_CARD:
                 hud.call("dismiss_opening_card")

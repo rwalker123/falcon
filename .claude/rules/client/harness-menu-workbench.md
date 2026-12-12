@@ -194,6 +194,12 @@ Same `_settle` (`process_frame` → `force_draw` → `process_frame`) + `_save` 
 `--headless`** (the dummy renderer yields a null viewport texture and the frames are skipped with a
 warning)
 
+**Manuals block (`_run_manuals_states`, appended last so no earlier frame moves):** the Manuals pane
+in landing mode (`menu_manuals_list.png`), the reader on a real chapter with a table and a list
+(`menu_manuals_reader.png`), the same in pause mode, and the 171 KB design document's open time
+(`menu_manuals_reader_design.png`). It asserts the Escape ladder — consumed in the reader, not consumed
+on the list. Rationale in `.claude/rules/client/manuals-viewer.md`.
+
 ## `tools/workbench_preview.gd` / `.tscn`
 
 Dev-only preview harness for the **Workbench**, the designer surface

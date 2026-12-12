@@ -1,0 +1,29 @@
+name: Player manual
+
+# Keeps clients/godot_thin_client/manual/ (the in-game player manual) in step with the game.
+# See scripts/check_player_manual.sh for the two rules. Its own workflow, not a job in rust.yml,
+# because it must re-run when the PR BODY is edited (the `edited` type) — that is where the
+# "Player manual: no change — <why>" declaration and the "Closes #N" lines live.
+on:
+  pull_request:
+    branches: [ "main" ]
+    types: [ opened, synchronize, reopened, edited ]
+
+permissions:
+  contents: read
+
+jobs:
+  player-manual-sync:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    - name: Manual updated, or explicitly not needed
+      env:
+        # Passed through env, never interpolated into the script: the body is untrusted text.
+        PR_BODY: ${{ github.event.pull_request.body }}
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+      run: |
+        printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.md"
+        scripts/check_player_manual.sh "origin/$BASE_REF" "$RUNNER_TEMP/pr_body.md"
