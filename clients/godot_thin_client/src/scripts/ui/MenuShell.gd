@@ -73,6 +73,9 @@ const ITEMS := [
 	{"id": "load", "label": "Load Game", "hint": "L", "modes": ["landing", "pause"], "danger": false},
 	{"id": "save", "label": "Save Game", "hint": "S", "modes": ["pause"], "danger": false},
 	{"id": "options", "label": "Options", "hint": "O", "modes": ["landing", "pause"], "danger": false},
+	# `hint` is a LABEL, not a binding: no MenuShell code reads a key for any row (only the gameplay
+	# keys in `KeyboardArbiter.REGISTRY` are real), so "G" claims nothing and is not a registry row.
+	{"id": "manuals", "label": "Manuals", "hint": "G", "modes": ["landing", "pause"], "danger": false},
 	{"id": "abandon", "label": "Abandon Run", "hint": "", "modes": ["pause"], "danger": true},
 	{"id": "exit", "label": "Exit to Desktop", "hint": "", "modes": ["landing"], "danger": true},
 ]
@@ -106,6 +109,8 @@ const PRESETS := [
 ## three call sites that re-open or rebuild them.
 const PANE_LOAD := "load"
 const PANE_SAVE := "save"
+## The Manuals pane's id: a document list and reader built by `ManualsPane`.
+const PANE_MANUALS := "manuals"
 
 ## Meta-line separator, the same middot the setup pane's summary uses.
 const SLOT_META_SEPARATOR := " · "
@@ -380,6 +385,9 @@ const MAX_FPS_UNLIMITED_LABEL := "Unlimited"
 const MAX_FPS_CAPTION_FORMAT := "Lower runs cooler; drops to %d fps when the game is in the background."
 var _theme_caption: Label = null
 var _theme_apply: Button = null
+## The Manuals pane's body, held so Escape can close its reader (`consume_escape`) and re-nulled with
+## the pane like the rival-row nodes are.
+var _manuals: ManualsPane = null
 
 ## **THE FACTION-CAPACITY SEAM, INJECTED** (`set_faction_capacity`), on the same terms as the save
 ## channel below: this file holds no socket. Null until the owner hands one in — which is exactly the
@@ -769,6 +777,7 @@ func _show_pane(pane_id: String) -> void:
 	_rivals_answered_once = false
 	_begin_button = null
 	_seed_note = null
+	_manuals = null
 	for child in _pane_body.get_children():
 		child.queue_free()
 	match pane_id:
@@ -782,6 +791,8 @@ func _show_pane(pane_id: String) -> void:
 			_build_saves_pane(true)
 		"options":
 			_build_options_pane()
+		PANE_MANUALS:
+			_build_manuals_pane()
 		"abandon":
 			_build_abandon_pane()
 		"exit":
@@ -1338,6 +1349,24 @@ func _on_restore_defaults_pressed() -> void:
 		var readout: Label = slider.get_meta(SPEED_READOUT_META)
 		var format_readout: Callable = slider.get_meta(SPEED_FORMATTER_META)
 		readout.text = format_readout.call(default_value)
+
+
+## The Manuals pane: header, then a `ManualsPane` that owns the list, the filter and the reader. It is
+## built fresh on every open, so leaving and returning lands on the list.
+func _build_manuals_pane() -> void:
+	_add_pane_header("Manuals", "Player guide")
+	_manuals = ManualsPane.new()
+	_pane_body.add_child(_manuals)
+
+
+## **ESCAPE, INNERMOST FIRST.** Returns true when a nested surface took the key: today that is the
+## Manuals reader (back to the document list). The owner (`Main`, for the pause menu) asks this before
+## it closes the menu, so Escape from inside a document steps out one level rather than dropping the
+## whole menu; with nothing nested open it returns false and Escape resumes exactly as it always did.
+func consume_escape() -> bool:
+	if _active_pane != PANE_MANUALS or _manuals == null or not is_instance_valid(_manuals):
+		return false
+	return _manuals.back()
 
 
 func _build_abandon_pane() -> void:
