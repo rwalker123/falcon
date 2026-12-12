@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main.format_unit_order`.
 
-const EXPECTED_CHECKPOINTS := 24
+const EXPECTED_CHECKPOINTS := 28
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -21,6 +21,8 @@ const NEAR_UNIT := 5
 const ROW_SEQ := 9901
 const ROW_TURN := 41
 const CHASER := 5
+const GHOST_ARMY := 905
+const GHOST_NAME := "Mist Walkers"
 
 var h
 var _sent_units: Array = []
@@ -28,9 +30,9 @@ var _sent_units: Array = []
 func _sighted() -> Array:
 	return [
 		{"unit": SPEARS_UNIT, "faction": SPEARS_FACTION, "unit_name": "Riverfolk Spears",
-			"people_name": "Riverfolk", "x": 14, "y": 9, "size": SPEARS_SIZE, "first_seen_turn": ROW_TURN},
+			"people_name": "Riverfolk", "x": 14, "y": 9, "size": SPEARS_SIZE, "first_seen_turn": ROW_TURN, "in_sight": true},
 		{"unit": LONE_UNIT, "faction": SPEARS_FACTION, "unit_name": "Reed Scout", "people_name": "Riverfolk",
-			"x": 20, "y": 3, "size": LONE_SIZE, "first_seen_turn": ROW_TURN},
+			"x": 20, "y": 3, "size": LONE_SIZE, "first_seen_turn": ROW_TURN, "in_sight": true},
 	]
 
 func _row() -> Dictionary:
@@ -53,6 +55,7 @@ func run(harness) -> void:
 	await _dock_row()
 	await _picker()
 	await _march_picker()
+	await _last_seen_not_offered()
 
 func _dock_row() -> void:
 	FactionNames.update([{"faction": SPEARS_FACTION, "name": "Riverfolk"}])
@@ -179,3 +182,50 @@ func _march_picker() -> void:
 	oob.select_unit(CHASER)
 	await h._settle()
 	await h._save("sighting_chasing")
+
+## A LAST-SEEN army (`in_sight` false) is drawn on the map and read on its card, and is never a TARGET: the server
+## refuses `unit_attack` on it (`not_sighted`), so no list or button may offer it.
+func _last_seen_not_offered() -> void:
+	var ghost := {"unit": GHOST_ARMY, "faction": SPEARS_FACTION, "unit_name": GHOST_NAME, "people_name": "Riverfolk",
+		"x": 3, "y": 3, "size": 9, "first_seen_turn": ROW_TURN - 6, "in_sight": false, "last_seen_turn": ROW_TURN - 2}
+	var list := _sighted()
+	list.append(ghost)
+	h._hud.update_sighted_armies(list)
+	var oob = h._hud.order_of_battle()
+	oob.focus_unit(ArmyFx.BAND_UNIT)
+	oob.select_unit(4)
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	await h._settle()
+	var march := oob.panel().find_child("MarchPicker", true, false) as OptionButton
+	h._assert_hud("sighting: a last-seen army is not offered by March on...", march != null
+		and not _picker_text(march).contains(GHOST_NAME) and _picker_text(march).contains("Riverfolk Spears"))
+	oob.select_unit(ArmyFx.HOME)
+	await h._settle()
+	var send := oob.panel().find_child("SendOutPicker", true, false) as OptionButton
+	h._assert_hud("sighting: a last-seen army is not offered by Send out at...", send != null
+		and not _picker_text(send).contains(GHOST_NAME))
+	oob.open_attack_picker(GHOST_ARMY, 4, 0)
+	await h._settle()
+	h._assert_hud("sighting: the attack picker does not open on a last-seen army",
+		oob.attack_picker() == null or not oob.attack_picker().visible)
+	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
+	h.add_child(dock)
+	await h.get_tree().process_frame
+	dock.set_sighted_armies(list)
+	var row := _row()
+	row["seq"] = ROW_SEQ + 1
+	row["detail"] = "unit=%d faction=%d x=3 y=3 size=9 near_unit=%d near_name=2nd Squad distance=3 direction=east" \
+		% [GHOST_ARMY, SPEARS_FACTION, NEAR_UNIT]
+	dock.ingest_events([row])
+	await h._settle()
+	h._assert_hud("sighting: the dock row of an army out of sight loses Attack and says so",
+		dock.find_child("AttackLink", true, false) == null and dock.find_child("OutOfSightNote", true, false) != null)
+	dock.queue_free()
+	await h._settle()
+	h._hud.update_sighted_armies(_sighted())
+
+func _picker_text(picker: OptionButton) -> String:
+	var text := ""
+	for i in picker.item_count:
+		text += picker.get_item_text(i) + "\n"
+	return text

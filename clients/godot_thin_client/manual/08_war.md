@@ -52,6 +52,15 @@ A unit given no order raids after a few turns.
 - A unit sent at an army reads *Chasing the …* and fights it on contact. If the army is attacking one of your camps, the unit joins the defence.
 - **March on…** lists sighted armies beside bands, and the Home guard's **Send out at…** lists sighted armies.
 
+## Armies on the map
+
+Units are drawn with military map symbols in their people's colour: a **rectangle** for yours, a **diamond** for another people's. The **X** inside marks foot fighters, the mark above is the unit's level, and the bar beneath is its strength. An arrow shows where a unit is heading.
+
+- A ring pulses round units in battle. A broken frame is a routed unit; an amber dot is a unit out of food.
+- A band's home guard is the small symbol beside its camp, with an **M** when the militia is called up.
+- An army that goes out of sight leaves a faded outline where it was last seen, for a few turns. It cannot be attacked until it is seen again.
+- **Click a hex** to list the units on it. Your unit opens the order of battle on that unit; another people's unit opens a card with what you know of it, and **Attack** while it is in sight.
+
 ## Rivals at war
 
 Some rivals raid. A rival with enough warriors drafts a party, marches on a weaker band it has met, and raids after a win. It also attacks a weaker army it sights, and sends its home guard out against one that comes near its camp.

@@ -21,7 +21,7 @@ use crate::orders::FactionId;
 use crate::snapshot::battles::{UnitInBattle, STEADY_MORALE};
 
 /// The wire word of a unit at home.
-const HOME_STATUS: &str = "home";
+pub(crate) const HOME_STATUS: &str = "home";
 
 /// What the section reads of one of the viewer's own resident bands.
 pub(crate) struct OwnBand {

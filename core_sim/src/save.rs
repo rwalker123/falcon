@@ -192,7 +192,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 95 | War between peoples, the sim half (#850): `Battle.attacker` became `Attacker` (`Pack { herd }` or `Unit { faction, unit }`, where it was the herd id string); `GroupKind` gained `Unit`; `BattleGroup` gained `unit` (the unit that fights as the group); `MarchPhase` gained `Engaged`, `AwaitingVictory { since_turn }` and `Returning` beside `Marching` and `Arrived`; `CommandEventKind` gained `CampRaided`, `CampRazed` and `CampConquered`; `TransferCause` gained `Plunder` (wire code 11); a version-94 blob holds a pack attacker as a bare string and lacks the rest |
 /// | 96 | Armies that meet on the way (#850): `Battle.camp` became `Battle.site` (`BattleSite::Camp(band)` or `Field { tile }`), `BattleGroup` gained `holds_side`, and `MarchPhase` gained `Meeting { returning }`; a version-95 blob names its camp as a bare band id |
 /// | 97 | Sighting is a decision (#850): `SimState` gained `sighted_armies` (`SightedArmies`), `UnitMarch.target` and `ExpeditionMission::Attack.target` became `MarchTarget` (`Band` or `Army { faction, unit }`), `Unit` gained `sally`, and `CommandEventKind` gained `ArmySighted`; a version-96 blob names a march target as a bare band id |
-pub const SAVE_FORMAT_VERSION: u32 = 97;
+/// | 98 | Last-seen armies (#850): `SightedArmy` gained `prev_tile`, `level`, `level_word`, `status`, `in_sight` and `last_seen_turn`, and `SightedArmies` gained `positions` (every away unit's tile as of the last sweep); a version-97 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 98;
 
 /// gzip level for the payload document.
 ///

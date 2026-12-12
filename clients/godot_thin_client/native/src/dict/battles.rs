@@ -167,6 +167,9 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("target_name", unit.targetName().unwrap_or_default());
         // The chased army's id (0 for a band target; then `target_band` is 0 and `target_name` the army's name).
         let _ = dict.insert("target_unit", unit.targetUnit() as i64);
+        // The hex the unit stands on: its party's tile while away, its camp's at home.
+        let _ = dict.insert("x", i64::from(unit.x()));
+        let _ = dict.insert("y", i64::from(unit.y()));
         let _ = dict.insert("food_turns", f64::from(unit.foodTurns()));
         let _ = dict.insert("in_supply", unit.inSupply());
         let _ = dict.insert("battle", unit.battle() as i64);
@@ -194,6 +197,13 @@ pub(crate) fn sighted_to_array(
         let _ = dict.insert("y", i64::from(army.y()));
         let _ = dict.insert("size", i64::from(army.size()));
         let _ = dict.insert("first_seen_turn", army.firstSeenTurn() as i64);
+        let _ = dict.insert("level", i64::from(army.level()));
+        let _ = dict.insert("level_word", army.levelWord().unwrap_or_default());
+        let _ = dict.insert("status", army.status().unwrap_or_default());
+        let _ = dict.insert("prev_x", i64::from(army.prevX()));
+        let _ = dict.insert("prev_y", i64::from(army.prevY()));
+        let _ = dict.insert("in_sight", army.inSight());
+        let _ = dict.insert("last_seen_turn", army.lastSeenTurn() as i64);
         array.push(&dict.to_variant());
     }
     array

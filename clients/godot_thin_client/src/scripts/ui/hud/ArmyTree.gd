@@ -147,3 +147,54 @@ static func attack_candidates(units: Array) -> Array:
 		if can_attack(units, unit):
 			out.append(unit)
 	return out
+
+## The units on one hex, for the selection card's roster: my own placed units (never the army root, which has no
+## hex) and the sighted armies of other peoples. Each row is `{side, id, name, warriors, level_word, status,
+## unit}` where `unit` is the source dictionary. The same rule the map's symbols draw by.
+static func units_on_tile(units: Array, sighted: Array, x: int, y: int) -> Array:
+	var rows: Array = []
+	for unit_variant in units:
+		var unit: Dictionary = unit_variant
+		if String(unit.get(HudArmyVocab.UNIT_KIND_KEY, "")) == HudArmyVocab.KIND_ARMY:
+			continue
+		if int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0:
+			continue
+		if int(unit.get("x", -1)) != x or int(unit.get("y", -1)) != y:
+			continue
+		rows.append({"side": HudArmyVocab.SIDE_OWN, "id": int(unit.get(HudArmyVocab.UNIT_ID_KEY, 0)),
+			"name": String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")),
+			"warriors": int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)),
+			"level_word": String(unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, "")),
+			"status": String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME)),
+			"unit": unit})
+	for sight_variant in sighted:
+		var sight: Dictionary = sight_variant
+		if int(sight.get("x", -1)) != x or int(sight.get("y", -1)) != y:
+			continue
+		rows.append({"side": HudArmyVocab.SIDE_OTHER, "id": int(sight.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)),
+			"name": String(sight.get(HudArmyVocab.SIGHTED_NAME_KEY, "")),
+			"warriors": int(sight.get(HudArmyVocab.SIGHTED_SIZE_KEY, 0)),
+			"level_word": String(sight.get("level_word", "")), "status": "", "unit": sight})
+	return rows
+
+## The unit whose Orders open when a row of `units_on_tile` is chosen: the unit itself, focused under its parent.
+static func focus_target(units: Array, id: int) -> int:
+	for unit in units:
+		if int((unit as Dictionary).get(HudArmyVocab.UNIT_ID_KEY, 0)) == id:
+			var parent := int((unit as Dictionary).get(HudArmyVocab.UNIT_PARENT_KEY, HudArmyVocab.NO_UNIT))
+			return parent if parent != HudArmyVocab.NO_UNIT else id
+	return id
+
+## Turns since a sighted army was last in sight (0 while it is).
+static func turns_ago(sight: Dictionary, turn: int) -> int:
+	if bool(sight.get("in_sight", true)):
+		return 0
+	return maxi(turn - int(sight.get("last_seen_turn", turn)), 0)
+
+## The compass word for the way from one hex to another ("east", "north-west"), `""` for the same hex.
+static func compass_word(from: Vector2i, to: Vector2i) -> String:
+	var delta := Vector2(to - from)
+	if delta == Vector2.ZERO:
+		return ""
+	var octant := int(round(fposmod(atan2(delta.y, delta.x), TAU) / (TAU / 8.0))) % 8
+	return HudArmyVocab.COMPASS_WORDS[octant]

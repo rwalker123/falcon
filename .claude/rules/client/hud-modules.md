@@ -190,3 +190,10 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
   defends the camp and never marches on a band.
 - **Status.** A marching unit with a `target_unit` reads `Chasing the <army>` (`HudArmyVocab.status_line`).
 - Harness: `ui_preview/chapters/sighting.gd`; the command strings are asserted by equality.
+
+## Units on a hex: where the pieces live (#850)
+
+`ArmyTree` owns the pure helpers (`units_on_tile`, `focus_target`, `turns_ago`, `compass_word`);
+`hud_army_vocab.gd` the card's strings; `OrderOfBattleController` answers `units_at` and `show_unit`;
+`SelectionCardController` renders the rows and emits `army_unit_requested`; `SubjectDrawerController` renders the
+army card and emits `army_attack_requested`; `Hud` only wires the two signals and the units provider.

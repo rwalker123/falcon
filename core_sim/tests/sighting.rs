@@ -922,3 +922,130 @@ fn a_chaser_fights_an_army_arrived_at_a_camp_that_is_not_the_chasers() {
     assert!(sides.contains(&(Some(rig.theirs), false)), "{sides:?}");
     assert!(sides.contains(&(Some(rig.mine), true)), "{sides:?}");
 }
+
+// --- Last seen: the wire fields, the fade, re-entry, and the target rule ------------------------
+
+/// The fade lever as the opening config sets it (`combat_config.json` -> `war.last_seen_fade_turns`).
+fn fade_turns() -> u64 {
+    u64::from(
+        core_sim::CombatConfigHandle::default()
+            .get()
+            .war
+            .last_seen_fade_turns,
+    )
+}
+
+fn next_turn(app: &mut App) {
+    app.world.resource_mut::<SimulationTick>().0 += 1;
+}
+
+fn entry(app: &App, unit: UnitId) -> Option<core_sim::army::sighting::SightedArmy> {
+    app.world
+        .resource::<SightedArmies>()
+        .entry(PLAYER, unit)
+        .cloned()
+}
+
+/// The rival's party staged in sight of the player's far unit: (rig, rival party, near, away).
+fn staged_sighting() -> (Rig, Entity, UVec2, UVec2) {
+    let mut rig = rival_out();
+    let mine = own_unit_out_far(&mut rig);
+    let there = position_of(&rig.app, mine);
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let near = east_of(&rig.app, there, 1);
+    let away = east_of(&rig.app, there, GAP);
+    put(&mut rig.app, theirs, near);
+    (rig, theirs, near, away)
+}
+
+#[test]
+fn the_wire_carries_level_status_heading_and_sight() {
+    let (mut rig, _, near, _) = staged_sighting();
+    sight(&mut rig.app);
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = frame
+        .sighted_armies
+        .iter()
+        .find(|row| row.unit == rig.theirs.0)
+        .expect("listed");
+    assert_eq!(row.level, 0, "a drafted unit is a leaf");
+    assert!(!row.level_word.is_empty());
+    assert_eq!(row.status, "marching");
+    assert!(row.in_sight);
+    assert_eq!((row.x, row.y), (near.x, near.y));
+    assert_eq!(
+        (row.prev_x, row.prev_y),
+        (near.x, near.y),
+        "a unit first seen did not move"
+    );
+    let tick = rig.app.world.resource::<SimulationTick>().0;
+    assert_eq!(row.last_seen_turn, tick);
+}
+
+#[test]
+fn prev_tile_tracks_one_step() {
+    let (mut rig, theirs, near, _) = staged_sighting();
+    sight(&mut rig.app);
+    next_turn(&mut rig.app);
+    let step = east_of(&rig.app, near, 1);
+    put(&mut rig.app, theirs, step);
+    sight(&mut rig.app);
+    let army = entry(&rig.app, rig.theirs).expect("still sighted");
+    assert_eq!(army.prev_tile, near);
+    assert_eq!(army.tile, step);
+}
+
+#[test]
+fn a_departed_army_is_kept_last_seen_for_the_fade_then_dropped() {
+    let (mut rig, theirs, near, away) = staged_sighting();
+    sight(&mut rig.app);
+    let seen_at = rig.app.world.resource::<SimulationTick>().0;
+    put(&mut rig.app, theirs, away);
+    for _ in 0..fade_turns() {
+        next_turn(&mut rig.app);
+        sight(&mut rig.app);
+        let army = entry(&rig.app, rig.theirs).expect("kept while the fade runs");
+        assert!(!army.in_sight);
+        assert_eq!(army.tile, near, "its last known tile");
+        assert_eq!(army.last_seen_turn, seen_at);
+        assert!(!sighted(&rig.app, PLAYER, rig.theirs), "not in sight now");
+    }
+    next_turn(&mut rig.app);
+    sight(&mut rig.app);
+    assert!(
+        entry(&rig.app, rig.theirs).is_none(),
+        "dropped after the fade"
+    );
+}
+
+#[test]
+fn a_last_seen_entry_is_not_a_target_and_re_entry_tells_again() {
+    let (mut rig, theirs, near, away) = staged_sighting();
+    sight(&mut rig.app);
+    put(&mut rig.app, theirs, away);
+    next_turn(&mut rig.app);
+    sight(&mut rig.app);
+    assert!(entry(&rig.app, rig.theirs).is_some());
+    let refusal = attack(&mut rig.app, rig.mine, rig.theirs).expect_err("refused");
+    assert!(refusal.contains("not_sighted"), "{refusal}");
+    assert_eq!(sightings_told(&rig.app, PLAYER).len(), 1);
+    put(&mut rig.app, theirs, near);
+    next_turn(&mut rig.app);
+    sight(&mut rig.app);
+    assert!(entry(&rig.app, rig.theirs).is_some_and(|a| a.in_sight));
+    assert_eq!(sightings_told(&rig.app, PLAYER).len(), 2, "told again");
+}
+
+#[test]
+fn an_army_that_folds_home_is_dropped_at_once() {
+    let (mut rig, theirs, _, away) = staged_sighting();
+    sight(&mut rig.app);
+    put(&mut rig.app, theirs, away);
+    next_turn(&mut rig.app);
+    sight(&mut rig.app);
+    assert!(entry(&rig.app, rig.theirs).is_some(), "last seen");
+    rig.app.world.despawn(theirs);
+    next_turn(&mut rig.app);
+    sight(&mut rig.app);
+    assert!(entry(&rig.app, rig.theirs).is_none(), "gone with its party");
+}

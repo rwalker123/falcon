@@ -4523,6 +4523,13 @@ pub fn capture_snapshot(
                         y: army.tile.y,
                         size: army.size,
                         first_seen_turn: army.first_seen_turn,
+                        level: army.level,
+                        level_word: army.level_word.clone(),
+                        status: army.status.clone(),
+                        prev_x: army.prev_tile.x,
+                        prev_y: army.prev_tile.y,
+                        in_sight: army.in_sight,
+                        last_seen_turn: army.last_seen_turn,
                     })
                     .collect()
             })

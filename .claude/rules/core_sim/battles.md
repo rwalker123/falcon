@@ -286,7 +286,7 @@ people as a detached party; the unit stays in the order of battle, marked away.
   (empty when the viewer's people did not know the band's name at launch), `foodTurns`, `inSupply` (`false` and `0` at
   home). The native key set is `status`, `target_band`, `target_name`, `food_turns`, `in_supply`.
 - **Config:** `combat_config.json` -> `war`: `food_margin_turns` 2.0, `assault_radius` 0, `contact_radius` 1, `starving_desertion_share` 0.25 are
-  read by the march; `unit_sight_tiles` 2 by the sighted set; `victory_order_wait_turns` 2, `captives_per_warrior` 0.5, `raze_burn_share` 0.5 and
+  read by the march; `unit_sight_tiles` 2 and `last_seen_fade_turns` 5 by the sighted set; `victory_order_wait_turns` 2, `captives_per_warrior` 0.5, `raze_burn_share` 0.5 and
   `conquest_grievance` 1.0 are read by the victory order.
 
 ### The march fights (`battle/unit_battle.rs`)
@@ -382,9 +382,10 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   within `war.unit_sight_tiles` hexes (`combat_config.json` -> `war`, opening **2**) of any of P's own away units.
   A marching unit's sight is only that radius: `calculate_visibility` still skips `Expedition` parties, so a march
   never lights P's map.
-- **`SightedArmies` is saved state**, not derived (`SimState::sighted_armies`, `SAVE_FORMAT_VERSION` 97,
+- **`SightedArmies` is saved state**, not derived (`SimState::sighted_armies`, `SAVE_FORMAT_VERSION` 98,
   classified in `sim_state_coverage`): per people, enemy `UnitId` -> `SightedArmy { faction, name, people_name, tile,
-  size, first_seen_turn }`. Saved because the edge trigger reads last turn's set (a load must not re-announce every
+  size, first_seen_turn, level, level_word, status, prev_tile, in_sight, last_seen_turn }`, plus `positions` (every away
+  unit's tile at the last sweep, which `prev_tile` reads). Saved because the edge trigger reads last turn's set (a load must not re-announce every
   army), a `unit_attack` is judged against it before any turn runs, and `first_seen_turn` is a fact nothing rebuilds.
 - **The event is edge-triggered.** `CommandEventKind::ArmySighted` (`"army_sighted"`, appended) files one line to P the turn
   an enemy unit enters its set, and again after it leaves and re-enters. Label: `<people>: <unit> sighted at (x, y), N
@@ -411,7 +412,16 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   field battle opens with the chaser attacking; the target resumes its march toward its own target when it ends.
   A relieving group that stands at the end of the camp battle resumes the chase, one that broke goes home. The
   refusal to retarget a unit that is itself fighting or awaiting a victory order stands.
-- **The wire.** `ArmySection.sighted: [SightedArmyState { unit, faction, unitName, peopleName, x, y, size, firstSeenTurn }]`
+- **Last seen.** An enemy army that is still away but out of sight stays in the set with `in_sight` false at its last
+  known tile, size, level and status for `war.last_seen_fade_turns` turns (`combat_config.json` -> `war`, opening **5**;
+  kept while `tick - last_seen_turn <= fade`, `0` keeps none), then drops. It is **not a target**: `SightedArmies::get`
+  returns only in-sight entries, so `unit_attack` stays `not_sighted`, and the AI's `war` specialist filters `in_sight`.
+  The `army_sighted` event fires whenever an army enters sight from not-in-sight (never sighted, or last seen), and
+  `first_seen_turn` restarts then. An army that is destroyed or folds home (no longer an away unit) is dropped at once.
+  `prev_tile` is where the unit stood at the previous sweep (itself when new), for the client's heading arrow.
+- **The wire.** `ArmySection.sighted: [SightedArmyState { unit, faction, unitName, peopleName, x, y, size, firstSeenTurn,
+  level, levelWord, status, prevX, prevY, inSight, lastSeenTurn }]` (the last seven appended; `level`/`levelWord`/`status`
+  are the words `UnitState` carries)
   (`WorldSnapshot.sighted_armies` / `WorldDelta.sighted_armies`, whole-section replace, **viewer-scoped** to the viewer's own
   people). `UnitState.targetUnit` is the chased army's id (0 for a band target); `targetBand` is 0 and `targetName` the
   army's name for an army target.

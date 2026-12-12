@@ -1451,6 +1451,12 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	if _offers_attack(event):
 		line.add_child(_make_attack_link(event))
 		line.add_child(_make_keep_going_link(event))
+	elif _shows_out_of_sight(event):
+		var gone := Label.new()
+		gone.name = "OutOfSightNote"
+		gone.text = HudEventVocab.OUT_OF_SIGHT_NOTE
+		gone.add_theme_color_override("font_color", HudStyle.INK_FAINT)
+		line.add_child(gone)
 	return row
 
 ## The band whose Work tab this row offers, or `HudConst.NO_BAND_ID`.
@@ -1484,7 +1490,13 @@ func _offers_attack(event: Dictionary) -> bool:
 	if String(event.get("kind", "")) != HudEventVocab.KIND_ARMY_SIGHTED:
 		return false
 	var enemy := _detail_token(String(event["detail"]), "unit")
-	return enemy.is_valid_int() and _sighted_units.has(int(enemy)) \
+	return enemy.is_valid_int() and bool((_sighted_units.get(int(enemy), {}) as Dictionary).get("in_sight", false)) \
+		and not _attack_dismissed.has(int(event.get("seq", 0)))
+
+## Whether an army-sighted row's army can no longer be attacked (a last-seen entry, or gone from the list) and the
+## player has not answered: the row says so in place of the buttons, since the server refuses `unit_attack` on it.
+func _shows_out_of_sight(event: Dictionary) -> bool:
+	return String(event.get("kind", "")) == HudEventVocab.KIND_ARMY_SIGHTED and not _offers_attack(event) \
 		and not _attack_dismissed.has(int(event.get("seq", 0)))
 
 func _make_attack_link(event: Dictionary) -> Button:

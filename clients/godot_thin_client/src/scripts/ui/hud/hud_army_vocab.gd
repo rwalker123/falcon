@@ -12,7 +12,6 @@ const UNIT_ID_KEY := "id"
 const UNIT_PARENT_KEY := "parent"
 const UNIT_KIND_KEY := "kind"
 const UNIT_LEVEL_KEY := "level"
-const UNIT_LEVEL_WORD_KEY := "level_word"
 const UNIT_NAME_KEY := "name"
 const UNIT_LEADER_KEY := "leader"
 const UNIT_BAND_KEY := "band"
@@ -389,3 +388,54 @@ const ATTACK_CANCEL := "Cancel"
 const ATTACK_NONE := "No unit can go. Draft one from the home guard first."
 const ATTACK_WIDTH := 320.0
 const ATTACK_PLACEMENT_X := 1.0
+
+# ---- Units on a hex (the selection card's rows and the sighted-army card) ------------------------------------
+
+const SIDE_OWN := "own"
+const SIDE_OTHER := "other"
+const UNIT_LEVEL_WORD_KEY := "level_word"
+## Screen octants from east, clockwise (y grows downward): the words a heading is told in.
+const COMPASS_WORDS := ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"]
+const UNITS_HEADER := "Units"
+const UNIT_ROW_META_FORMAT := "%d"
+const UNIT_ROW_HOME_TOOLTIP := "Open this unit in the order of battle."
+const SIGHTED_CARD_PEOPLE_KEY := "People"
+const SIGHTED_CARD_LEVEL_KEY := "Level"
+const SIGHTED_CARD_WARRIORS_KEY := "Warriors"
+const SIGHTED_CARD_STATUS_KEY := "Status"
+const SIGHTED_CARD_HEADING_KEY := "Heading"
+const SIGHTED_CARD_SEEN_KEY := "Seen"
+const SIGHTED_CARD_NAME_KEY := "Army"
+const SIGHTED_CARD_IN_SIGHT := "In sight now"
+const SIGHTED_CARD_LAST_SEEN_FORMAT := "Last seen %d turns ago"
+const SIGHTED_CARD_LAST_SEEN_ONE := "Last seen 1 turn ago"
+const SIGHTED_CARD_HEADING_FORMAT := "Heading %s"
+const SIGHTED_CARD_ATTACK_TEXT := "Attack"
+const SIGHTED_CARD_ATTACK_TOOLTIP := "Choose which unit goes after this army."
+const SIGHTED_CARD_PEOPLE_FALLBACK := "Another people"
+
+## The read-only card's `Key: value` lines for a sighted army (the drawer renders them with the shared formatter).
+static func sighted_card_lines(army: Dictionary, turn: int = 0) -> Array[String]:
+	var lines: Array[String] = []
+	lines.append("%s: %s" % [SIGHTED_CARD_NAME_KEY, String(army.get(SIGHTED_NAME_KEY, ""))])
+	var people := String(army.get(SIGHTED_PEOPLE_KEY, "")).strip_edges()
+	lines.append("%s: %s" % [SIGHTED_CARD_PEOPLE_KEY, people if people != "" else SIGHTED_CARD_PEOPLE_FALLBACK])
+	var level_word := String(army.get(UNIT_LEVEL_WORD_KEY, ""))
+	if level_word != "":
+		lines.append("%s: %s" % [SIGHTED_CARD_LEVEL_KEY, level_word])
+	lines.append("%s: %d" % [SIGHTED_CARD_WARRIORS_KEY, int(army.get(SIGHTED_SIZE_KEY, 0))])
+	var status := String(army.get(UNIT_STATUS_KEY, ""))
+	if status != "":
+		lines.append("%s: %s" % [SIGHTED_CARD_STATUS_KEY, status])
+	var here := Vector2i(int(army.get("x", 0)), int(army.get("y", 0)))
+	var prev_x := int(army.get("prev_x", -1))
+	var prev_y := int(army.get("prev_y", -1))
+	if prev_x >= 0 and prev_y >= 0 and Vector2i(prev_x, prev_y) != here:
+		lines.append("%s: %s" % [SIGHTED_CARD_HEADING_KEY, ArmyTree.compass_word(Vector2i(prev_x, prev_y), here)])
+	if bool(army.get("in_sight", true)):
+		lines.append("%s: %s" % [SIGHTED_CARD_SEEN_KEY, SIGHTED_CARD_IN_SIGHT])
+	else:
+		var ago := ArmyTree.turns_ago(army, turn)
+		lines.append("%s: %s" % [SIGHTED_CARD_SEEN_KEY,
+			SIGHTED_CARD_LAST_SEEN_ONE if ago == 1 else SIGHTED_CARD_LAST_SEEN_FORMAT % ago])
+	return lines

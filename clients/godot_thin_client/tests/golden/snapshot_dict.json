@@ -51,7 +51,9 @@
       "target_band": 26,
       "target_name": "army[0].target_name",
       "target_unit": 61,
-      "warriors": 92
+      "warriors": 92,
+      "x": 129,
+      "y": 140
     },
     {
       "band": 193,
@@ -104,7 +106,9 @@
       "target_band": 25,
       "target_name": "army[1].target_name",
       "target_unit": 86,
-      "warriors": 105
+      "warriors": 105,
+      "x": 86,
+      "y": 75
     },
     {
       "band": 58,
@@ -157,7 +161,9 @@
       "target_band": 164,
       "target_name": "army[2].target_name",
       "target_unit": 83,
-      "warriors": 182
+      "warriors": 182,
+      "x": 23,
+      "y": 34
     },
     {
       "band": 51,
@@ -210,7 +216,9 @@
       "target_band": 67,
       "target_name": "army[3].target_name",
       "target_unit": 140,
-      "warriors": 155
+      "warriors": 155,
+      "x": 28,
+      "y": 17
     }
   ],
   "axis_bias": {
@@ -33284,8 +33292,15 @@
     {
       "faction": 164,
       "first_seen_turn": 154,
+      "in_sight": true,
+      "last_seen_turn": 34,
+      "level": 166,
+      "level_word": "sighted_armies[0].level_word",
       "people_name": "sighted_armies[0].people_name",
+      "prev_x": 32,
+      "prev_y": 21,
       "size": 21,
+      "status": "sighted_armies[0].status",
       "unit": 136,
       "unit_name": "sighted_armies[0].unit_name",
       "x": 96,
@@ -33294,8 +33309,15 @@
     {
       "faction": 19,
       "first_seen_turn": 137,
+      "in_sight": false,
+      "last_seen_turn": 143,
+      "level": 181,
+      "level_word": "sighted_armies[1].level_word",
       "people_name": "sighted_armies[1].people_name",
+      "prev_x": 157,
+      "prev_y": 168,
       "size": 104,
+      "status": "sighted_armies[1].status",
       "unit": 25,
       "unit_name": "sighted_armies[1].unit_name",
       "x": 91,
@@ -33304,8 +33326,15 @@
     {
       "faction": 30,
       "first_seen_turn": 152,
+      "in_sight": false,
+      "last_seen_turn": 52,
+      "level": 140,
+      "level_word": "sighted_armies[2].level_word",
       "people_name": "sighted_armies[2].people_name",
+      "prev_x": 98,
+      "prev_y": 87,
       "size": 115,
+      "status": "sighted_armies[2].status",
       "unit": 106,
       "unit_name": "sighted_armies[2].unit_name",
       "x": 42,
@@ -33314,8 +33343,15 @@
     {
       "faction": 13,
       "first_seen_turn": 135,
+      "in_sight": false,
+      "last_seen_turn": 33,
+      "level": 99,
+      "level_word": "sighted_armies[3].level_word",
       "people_name": "sighted_armies[3].people_name",
+      "prev_x": 175,
+      "prev_y": 186,
       "size": 166,
+      "status": "sighted_armies[3].status",
       "unit": 99,
       "unit_name": "sighted_armies[3].unit_name",
       "x": 181,

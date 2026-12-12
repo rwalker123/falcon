@@ -64,6 +64,8 @@ const KIND_MILITIA_SHORT := "militia_short"
 ## people (`side=lost|gained`), detail `band= from= to= side= captives=`.
 ## An enemy army entered sight (`army/sighting.rs`): a decision, not a fight. The row offers Attack / Keep going.
 const KIND_ARMY_SIGHTED := "army_sighted"
+## Where an army-sighted row's Attack was, once the army is no longer in sight.
+const OUT_OF_SIGHT_NOTE := "Out of sight"
 const ARMY_SIGHTED_LABEL_FORMAT := "%s sights the %s (%d warriors), %s"
 const ARMY_SIGHTED_LABEL_FAR_FORMAT := "We sight the %s (%d warriors), %s"
 const ARMY_SIGHTED_DISTANCE_ONE := "1 hex %s"

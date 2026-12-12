@@ -710,6 +710,10 @@ func _ready() -> void:
     _selectioncard = SelectionCardController.new(
         tile_panel, tile_chips, subject_list, _selection, _band_labor)
     _selectioncard.subject_changed.connect(_on_selection_subject_changed)
+    # The units on a hex are the order of battle's to name: the card asks, it never holds the army.
+    _selectioncard.set_units_provider(func(x: int, y: int) -> Array: return _order_of_battle.units_at(x, y))
+    _selectioncard.army_unit_requested.connect(
+        func(row: Dictionary) -> void: _order_of_battle.show_unit(int(row["id"])))
     _selectioncard.roster_occupant_selected.connect(func(kind: String, id: Variant) -> void: roster_occupant_selected.emit(kind, id))
     # The drawer's compose half. Handed the SAME state models, the two drawer-action containers it
     # fills, the selection card it anchors the sheet beside, the HUD CanvasLayer as the host it
@@ -991,6 +995,9 @@ func _ready() -> void:
     # The pending band verb's sheet lives in THIS drawer, so the panel controller — which owns the
     # sheet's builders and re-renders on every edit to it — is handed the drawer's redraw.
     _bandpanel.set_drawer_rerender(func() -> void: _drawer.render_subject_drawer())
+    # The sighted-army card's `Attack` opens the same picker the event dock's does.
+    _drawer.army_attack_requested.connect(
+        func(enemy: int) -> void: _order_of_battle.open_attack_picker(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
     _load_ui_balance_config()
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
@@ -1514,11 +1521,15 @@ func battles() -> BattleController:
 func update_army(units: Variant) -> void:
     _order_of_battle.update_army(units)
     _battles.update_army(units)
+    _selectioncard.refresh_rows()
 
 ## `B`: show/hide the order of battle. Reached BY NAME from `Main`.
 ## The armies of other peoples this people has sighted: a whole-section replace.
 func update_sighted_armies(list: Variant) -> void:
     _order_of_battle.update_sighted(list)
+    if list is Array:
+        _selectioncard.refresh_army(list)
+        _selectioncard.refresh_rows()
 
 ## The event dock's `Attack` button: open the picker of units that can be sent at `enemy_unit`, the near
 ## unit (or, failing it, the near band's home guard) preselected.

@@ -153,6 +153,8 @@ fn create_sighted<'a>(
         .map(|army| {
             let unit_name = builder.create_string(&army.unit_name);
             let people_name = builder.create_string(&army.people_name);
+            let level_word = builder.create_string(&army.level_word);
+            let status = builder.create_string(&army.status);
             fb::SightedArmyState::create(
                 builder,
                 &fb::SightedArmyStateArgs {
@@ -164,6 +166,13 @@ fn create_sighted<'a>(
                     y: army.y,
                     size: army.size,
                     firstSeenTurn: army.first_seen_turn,
+                    level: army.level,
+                    levelWord: Some(level_word),
+                    status: Some(status),
+                    prevX: army.prev_x,
+                    prevY: army.prev_y,
+                    inSight: army.in_sight,
+                    lastSeenTurn: army.last_seen_turn,
                 },
             )
         })
@@ -181,6 +190,13 @@ fn decode_sighted(army: fb::SightedArmyState<'_>) -> SightedArmyState {
         y: army.y(),
         size: army.size(),
         first_seen_turn: army.firstSeenTurn(),
+        level: army.level(),
+        level_word: text(army.levelWord()),
+        status: text(army.status()),
+        prev_x: army.prevX(),
+        prev_y: army.prevY(),
+        in_sight: army.inSight(),
+        last_seen_turn: army.lastSeenTurn(),
     }
 }
 

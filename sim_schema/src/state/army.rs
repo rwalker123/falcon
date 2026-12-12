@@ -94,4 +94,24 @@ pub struct SightedArmyState {
     pub size: u32,
     /// The turn it entered the viewer's sighting.
     pub first_seen_turn: u64,
+    /// The unit's level index (as `UnitState.level`). Appended.
+    #[serde(default)]
+    pub level: u32,
+    /// Its people's naming-ladder word for that level (as `UnitState.level_word`).
+    #[serde(default)]
+    pub level_word: String,
+    /// Its status word (as `UnitState.status`).
+    #[serde(default)]
+    pub status: String,
+    /// The hex it stood on last turn (equal to `x`/`y` if it did not move).
+    #[serde(default)]
+    pub prev_x: u32,
+    #[serde(default)]
+    pub prev_y: u32,
+    /// In sight now; `false` is a last-seen entry at its last known hex, never a target.
+    #[serde(default)]
+    pub in_sight: bool,
+    /// The turn it was last in sight.
+    #[serde(default)]
+    pub last_seen_turn: u64,
 }

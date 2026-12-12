@@ -1124,13 +1124,19 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
     # empty list means "no battle now".
     if snapshot.has("battles") and SnapshotSections.changed(snapshot, "battles"):
         _hud_invoke("update_battles", [snapshot["battles"]])
+        if map_view != null and map_view.has_method("set_battle_rows"):
+            map_view.set_battle_rows(snapshot["battles"])
     # The viewer's own order of battle: a whole-section replace like `battles`.
     if snapshot.has("army") and SnapshotSections.changed(snapshot, "army"):
         _hud_invoke("update_army", [snapshot["army"]])
+        if map_view != null and map_view.has_method("set_army_units"):
+            map_view.set_army_units(snapshot["army"])
     # The armies of other peoples the viewer's people has sighted: the order of battle's pickers and the
     # event dock's Attack buttons both read it.
     if snapshot.has("sighted_armies") and SnapshotSections.changed(snapshot, "sighted_armies"):
         _hud_invoke("update_sighted_armies", [snapshot["sighted_armies"]])
+        if map_view != null and map_view.has_method("set_sighted_armies"):
+            map_view.set_sighted_armies(snapshot["sighted_armies"])
         _event_dock_invoke("set_sighted_armies", [snapshot["sighted_armies"]])
     if snapshot.has("grid"):
         _hud_invoke("set_grid_dimensions", [snapshot["grid"]])

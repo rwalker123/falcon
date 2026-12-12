@@ -26,6 +26,7 @@ use crate::orders::{FactionId, FactionRegistry};
 use crate::resources::{
     CommandEventEntry, CommandEventKind, CommandEventLog, SimulationConfig, SimulationTick,
 };
+use crate::snapshot::army::HOME_STATUS;
 use crate::visibility::VisibilityLedger;
 
 /// Height of one hex row against the width of one hex (`sqrt(3) / 2`), for the compass reading.
@@ -62,6 +63,18 @@ pub struct SightedArmy {
     pub size: u32,
     /// The turn it entered this people's sighted set (unchanged while it stays in).
     pub first_seen_turn: u64,
+    /// The unit's level index (as `UnitState.level`) and its people's ladder word for it.
+    pub level: u32,
+    pub level_word: String,
+    /// The unit's status word (as `UnitState.status`).
+    pub status: String,
+    /// The tile it stood on at the previous sweep (`tile` if it did not move).
+    pub prev_tile: UVec2,
+    /// In sight now. `false` is a **last-seen** entry: the unit is still away but out of sight, kept
+    /// at its last known tile, size and level for `war.last_seen_fade_turns`. Never a target.
+    pub in_sight: bool,
+    /// The last turn it was in sight.
+    pub last_seen_turn: u64,
 }
 
 /// **What each people has sighted of other peoples' armies**, as of the last Visibility stage.
@@ -70,15 +83,22 @@ pub struct SightedArmy {
 #[derive(Resource, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SightedArmies {
     pub by_people: BTreeMap<FactionId, BTreeMap<UnitId, SightedArmy>>,
+    /// Every away unit's tile as of the last sweep, sighted or not: the tile `prev_tile` reads.
+    pub positions: BTreeMap<UnitId, UVec2>,
 }
 
 impl SightedArmies {
-    /// The sighted army `unit`, if `people` has it in sight now.
+    /// The sighted army `unit`, if `people` has it in sight now (a last-seen entry is not).
     pub fn get(&self, people: FactionId, unit: UnitId) -> Option<&SightedArmy> {
+        self.entry(people, unit).filter(|army| army.in_sight)
+    }
+
+    /// The entry for `unit`, in sight or last seen.
+    pub fn entry(&self, people: FactionId, unit: UnitId) -> Option<&SightedArmy> {
         self.by_people.get(&people)?.get(&unit)
     }
 
-    /// Every army `people` has sighted, in unit-id order.
+    /// Every army `people` has sighted or last seen, in unit-id order.
     pub fn of_people(&self, people: FactionId) -> impl Iterator<Item = (&UnitId, &SightedArmy)> {
         self.by_people.get(&people).into_iter().flatten()
     }
@@ -136,7 +156,10 @@ pub fn advance_sightings(
     tiles: Query<&Tile>,
 ) {
     let (width, wrap) = (config.grid_size.x, config.map_topology.wrap_horizontal);
-    let sight = combat.get().war.unit_sight_tiles;
+    let (sight, fade) = {
+        let war = &combat.get().war;
+        (war.unit_sight_tiles, u64::from(war.last_seen_fade_turns))
+    };
 
     let mut aways: Vec<Away> = parties
         .iter()
@@ -181,16 +204,27 @@ pub fn advance_sightings(
         let own: Vec<&Away> = aways.iter().filter(|a| a.faction == people).collect();
         let mut set: BTreeMap<UnitId, SightedArmy> = BTreeMap::new();
         for enemy in aways.iter().filter(|a| a.faction != people) {
+            let previous = sighted.entry(people, enemy.unit);
             let on_map =
                 !config.fog_enabled || visibility.is_visible(people, enemy.pos.x, enemy.pos.y);
             let by_unit = own
                 .iter()
                 .any(|a| hex_distance_wrapped(a.pos, enemy.pos, width, wrap) <= sight);
             if !(on_map || by_unit) {
+                // Out of sight but still away: a last-seen entry, kept for the fade turns.
+                if let Some(last) = previous {
+                    if tick.0.saturating_sub(last.last_seen_turn) <= fade {
+                        let mut kept = last.clone();
+                        kept.in_sight = false;
+                        set.insert(enemy.unit, kept);
+                    }
+                }
                 continue;
             }
-            let previous = sighted.get(people, enemy.unit);
-            let first_seen_turn = previous.map_or(tick.0, |p| p.first_seen_turn);
+            let was_in_sight = previous.is_some_and(|p| p.in_sight);
+            let first_seen_turn = previous
+                .filter(|p| p.in_sight)
+                .map_or(tick.0, |p| p.first_seen_turn);
             let army = SightedArmy {
                 faction: enemy.faction,
                 name: oob.unit_name(enemy.unit, &names),
@@ -198,8 +232,23 @@ pub fn advance_sightings(
                 tile: enemy.pos,
                 size: enemy.size,
                 first_seen_turn,
+                level: oob.level_of(enemy.unit),
+                level_word: oob.level_word(enemy.unit, &army_cfg).to_string(),
+                status: oob
+                    .units
+                    .get(&enemy.unit)
+                    .and_then(|u| u.march.as_ref())
+                    .map_or(HOME_STATUS, |march| march.phase.as_str())
+                    .to_string(),
+                prev_tile: sighted
+                    .positions
+                    .get(&enemy.unit)
+                    .copied()
+                    .unwrap_or(enemy.pos),
+                in_sight: true,
+                last_seen_turn: tick.0,
             };
-            if previous.is_none() {
+            if !was_in_sight {
                 events.push(sighting_event(
                     tick.0, people, enemy.unit, &army, &own, &resident, &oob, &names, width, wrap,
                 ));
@@ -211,6 +260,7 @@ pub fn advance_sightings(
         }
     }
     sighted.by_people = next;
+    sighted.positions = aways.iter().map(|away| (away.unit, away.pos)).collect();
 }
 
 /// The feed line for one army coming into `people`'s sight: who and where, how many, and how far

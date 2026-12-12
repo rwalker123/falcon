@@ -114,7 +114,7 @@ impl War {
         view.snapshot
             .sighted_armies
             .iter()
-            .filter(|enemy| enemy.size > 0)
+            .filter(|enemy| enemy.in_sight && enemy.size > 0)
             .filter(|enemy| enemy.size as f32 * self.levers.army_odds <= unit.warriors as f32)
             .filter_map(|enemy| {
                 let distance = grid.distance(from, Tile::new(enemy.x, enemy.y));
@@ -159,7 +159,7 @@ impl War {
                 .snapshot
                 .sighted_armies
                 .iter()
-                .any(|enemy| enemy.unit == unit.target_unit)
+                .any(|enemy| enemy.in_sight && enemy.unit == unit.target_unit)
     }
 
     /// The best foreign band for a party of `party` warriors standing at `from`.
@@ -606,6 +606,7 @@ mod tests {
             size,
             x,
             y: 0,
+            in_sight: true,
             ..Default::default()
         }
     }

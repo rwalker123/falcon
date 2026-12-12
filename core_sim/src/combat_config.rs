@@ -99,6 +99,9 @@ pub struct WarConfig {
     /// Hexes within which an away unit sights another people's away unit (`army::sighting`). It
     /// feeds the sighted-armies set only; an away party's sight never reveals its people's map.
     pub unit_sight_tiles: u32,
+    /// Turns a sighted army that left sight is kept as a last-seen entry (`in_sight` false, its
+    /// last known tile) before it is dropped. `0` keeps none. A last-seen entry is never a target.
+    pub last_seen_fade_turns: u32,
     /// Turns a won unit waits for an order before it Raids. `>= 1`.
     pub victory_order_wait_turns: u32,
     /// Captives a raid may take per standing warrior of the unit. Finite, `>= 0`.

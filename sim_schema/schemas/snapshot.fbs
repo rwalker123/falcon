@@ -7315,6 +7315,18 @@ table SightedArmyState {
   y:uint = 0;
   size:uint = 0;
   firstSeenTurn:ulong = 0;
+  // Appended: the unit's level index and its people's naming-ladder word for it (as `UnitState`
+  // carries); its status word (`UnitState.status`: marching / arrived / engaged / returning /
+  // awaiting_victory); the hex it stood on last turn (equal to x/y if it did not move); whether it is
+  // in sight now (false = a last-seen entry at its last known hex, never a target) and the turn it
+  // was last in sight.
+  level:uint = 0;
+  levelWord:string;
+  status:string;
+  prevX:uint = 0;
+  prevY:uint = 0;
+  inSight:bool = false;
+  lastSeenTurn:ulong = 0;
 }
 
 table ArmySection {

@@ -81,8 +81,27 @@ func update_sighted(list: Variant) -> void:
 		else:
 			_render_picker()
 
-func _sighted_army(unit_id: int) -> Dictionary:
+## The units on one hex (`ArmyTree.units_on_tile`): my own placed units and the sighted armies of other peoples.
+func units_at(x: int, y: int) -> Array:
+	return ArmyTree.units_on_tile(_units, _sighted, x, y)
+
+## Open the chart on `unit_id`: focused under its parent (so the box is on screen), the unit selected.
+func show_unit(unit_id: int) -> void:
+	open()
+	focus_unit(ArmyTree.focus_target(_units, unit_id))
+	select_unit(unit_id)
+
+## The armies that can be TARGETED: in sight now. A last-seen entry is drawn on the map and shown on its card but
+## never offered as a target (the server refuses `unit_attack` on it, `not_sighted`).
+func _targetable() -> Array:
+	var out: Array = []
 	for army in _sighted:
+		if bool((army as Dictionary).get("in_sight", true)):
+			out.append(army)
+	return out
+
+func _sighted_army(unit_id: int) -> Dictionary:
+	for army in _targetable():
 		if int((army as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == unit_id:
 			return army
 	return {}
@@ -92,6 +111,8 @@ func _sighted_army(unit_id: int) -> Dictionary:
 ## An army-sighted row's `Attack`: open the picker for `enemy_unit`, `near_unit` (else `near_band`'s home guard)
 ## preselected.
 func open_attack_picker(enemy_unit: int, near_unit: int, near_band: int) -> void:
+	if _sighted_army(enemy_unit).is_empty():
+		return
 	_picker_enemy = enemy_unit
 	_picker_near_unit = near_unit
 	_picker_near_band = near_band
@@ -345,7 +366,7 @@ func _render() -> void:
 	_panel.render({
 		"march_targets": _targets,
 		"bands": _band_slices,
-		"sighted": _sighted,
+		"sighted": _targetable(),
 		"units": _units, "focus": _focus, "selected": _selected, "tab": _tab,
 		"item_names": _item_names, "draft_open": _draft_open,
 		"draft_warriors": _draft_warriors, "draft_name": _draft_name,
