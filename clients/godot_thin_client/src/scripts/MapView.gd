@@ -1252,6 +1252,7 @@ var _band_markers: BandMarkerRenderer = null
 var _secondary_markers: SecondaryMarkerRenderer = null
 # NATO-style unit symbols (owned by UnitSymbolRenderer — see ui/UnitSymbolRenderer.gd)
 var _unit_symbols: UnitSymbolRenderer = null
+var _camp_story_marks: CampStoryRenderer = null
 # Selected-band / selected-herd overlays — range borders, worked-source highlights, the dashed-amber
 # pending overlay, the travel destination, the graze-range + pen-footprint rings, and the deferred
 # yield-label batch (owned by BandOverlayRenderer — see ui/BandOverlayRenderer.gd).
@@ -1396,6 +1397,7 @@ func _ready() -> void:
 	_band_markers = BandMarkerRenderer.new(self)
 	_secondary_markers = SecondaryMarkerRenderer.new(self)
 	_unit_symbols = UnitSymbolRenderer.new(self)
+	_camp_story_marks = CampStoryRenderer.new(self)
 	_band_overlays = BandOverlayRenderer.new(self)
 	_annotations = AnnotationRenderer.new(self)
 	_exchange_network = ExchangeNetworkRenderer.new(self)
@@ -2295,6 +2297,7 @@ func _draw() -> void:
 	_band_markers.draw_remembered_bands(radius, origin)
 	# The unit symbols sit with the band tokens, above them: the fighting units of every people in sight.
 	_unit_symbols.draw_units(radius, origin)
+	_camp_story_marks.draw_marks(radius, origin)
 
 	# (Slots were computed above, before the worked-source marks that dock to them.)
 	_secondary_markers.set_followed_herds(followed_herd_ids())
@@ -2681,6 +2684,8 @@ func reset_world_state() -> void:
 	battle_rows = []
 	if _unit_symbols != null:
 		_unit_symbols.reset()
+	if _camp_story_marks != null:
+		_camp_story_marks.reset()
 	_band_overlays.reset_world_state()
 	# The list describes a band of the world we are leaving; its rows are rebuilt from the next
 	# frame's selection, and until then it must not stand over the new map.
@@ -3131,6 +3136,15 @@ func set_connections(rows: Variant) -> void:
 func set_army_units(list: Array) -> void:
 	army_units = list
 	queue_redraw()
+
+## The camp-under-attack marks (`CampStoryController.map_story()`): reach rings, arrows, flags, battlefield marks.
+func set_camp_story(story: Dictionary) -> void:
+	if _camp_story_marks != null:
+		_camp_story_marks.set_story(story)
+	queue_redraw()
+
+func camp_story_marks() -> CampStoryRenderer:
+	return _camp_story_marks
 
 func set_sighted_armies(list: Array) -> void:
 	sighted_armies = list

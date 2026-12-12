@@ -154,6 +154,7 @@ pub mod war;
 mod wellbeing_config;
 pub mod work_party;
 pub mod world_roster;
+pub mod wounds;
 pub mod yield_seed;
 
 use std::sync::Arc;
@@ -189,7 +190,7 @@ pub use combat::{
 };
 pub use combat_config::{
     load_combat_config_from_env, CombatConfig, CombatConfigHandle, CombatConfigMetadata,
-    HoldHuntsAtExpectation, BUILTIN_COMBAT_CONFIG,
+    HoldHuntsAtExpectation, WarConfig, BUILTIN_COMBAT_CONFIG,
 };
 pub use components::{
     available_workers, floor_is_valid, floor_overdraws, take_overdraws, BandBench, BandEquipment,
@@ -200,12 +201,12 @@ pub use components::{
     FoodBatch, FoodMix, FoundingWalk, ItemInFlight, KeepShare, KeepingIssue, KeepingToolLine,
     KitOrder, KnowledgeFragment, LaborAllocation, LaborAssignment, LaborTarget, LeadershipReading,
     LocalStore, MaterialBatch, MaterialDraw, MoraleCause, MusterBench, MusterKit, MusterPlan,
-    OrderOwner, PoolToeLine, PopulationCohort, PowerNode, ResidentBand, ScoutPack, ShedCrew,
-    ShedFacts, ShedStep, ShedSubject, ShipmentTerms, SourcePriority, SourceShedFacts, SourceYield,
-    StaffedCrew, StartingUnit, StationReport, StrangersOrder, TakeSelection, Tile, TransferCause,
-    TransferCounterparty, TransferCrossing, TransferDirection, TransferLedger, TransferLink,
-    YieldRange, DEFAULT_ESCAPEMENT_FLOOR, FODDER, FOOD, HEAD_ORDER, MATERIAL_DUST_UNITS,
-    MIN_ORDER_COUNT, NO_IMPROVEMENT_UNDERWAY, STRIP_IT_BARE,
+    OrderOwner, PoolToeLine, PopulationCohort, PowerNode, ResidentBand, ScoutFollow, ScoutPack,
+    ShedCrew, ShedFacts, ShedStep, ShedSubject, ShipmentTerms, SourcePriority, SourceShedFacts,
+    SourceYield, StaffedCrew, StartingUnit, StationReport, StrangersOrder, TakeSelection, Tile,
+    TransferCause, TransferCounterparty, TransferCrossing, TransferDirection, TransferLedger,
+    TransferLink, YieldRange, DEFAULT_ESCAPEMENT_FLOOR, FODDER, FOOD, HEAD_ORDER,
+    MATERIAL_DUST_UNITS, MIN_ORDER_COUNT, NO_IMPROVEMENT_UNDERWAY, STRIP_IT_BARE,
 };
 pub use config_fingerprint::{
     current_config_fingerprint, drift_between, ConfigDigest, ConfigFingerprint,
@@ -1557,6 +1558,9 @@ pub fn build_headless_app() -> App {
                 // larder and the stores it owns within reach: the pit lots the meal will eat are
                 // drawn into the larder before the meal and before the births are priced off it.
                 fixed_store::draw_from_stores.before(systems::simulate_population),
+                // **The wounded take a turn nearer healing** before the meal and the labor pass read
+                // who is fit (`wounds::heal_wounded`).
+                wounds::heal_wounded.before(fixed_store::draw_from_stores),
                 systems::simulate_population,
                 // The larder rots right after the meal and before the turn's take lands
                 // (#706): what the band could not eat in time is measured against the food it
@@ -1592,7 +1596,9 @@ pub fn build_headless_app() -> App {
                 systems::follow_hunted_herds.after(starting_loadout::outfit_opening_bands),
                 // **`Commands`: the edge from `follow_hunted_herds` is what carries its deferred
                 // `BandTravel` insert/remove to this system** — it reads the component the same turn.
-                systems::advance_band_movement.after(systems::follow_hunted_herds),
+                // **Scouts shadowing an army are aimed first**, off what their people last saw.
+                war::follow_armies.after(systems::follow_hunted_herds),
+                systems::advance_band_movement.after(war::follow_armies),
                 // Expedition per-turn logic (observe into the pending-reveal buffer, comm-range
                 // flush-to-Discovered, return-retarget, arrival/fold-back). Runs right after
                 // movement so it reads the party's fresh position, and before the Visibility stage's

@@ -352,6 +352,7 @@ pub(crate) struct SeatPublishState {
     battles: Whole<Vec<BattleState>>,
     army: Whole<Vec<UnitState>>,
     sighted_armies: Whole<Vec<SightedArmyState>>,
+    occupations: Whole<Vec<OccupationState>>,
     goodwill: Whole<Vec<GoodwillState>>,
     own_goodwill: Whole<Vec<GoodwillState>>,
     goodwill_cuts: Whole<GoodwillCutsState>,
@@ -734,6 +735,7 @@ struct CampaignParts {
     battles: Option<Vec<BattleState>>,
     army: Option<Vec<UnitState>>,
     sighted_armies: Option<Vec<SightedArmyState>>,
+    occupations: Option<Vec<OccupationState>>,
     goodwill: Option<Vec<GoodwillState>>,
     own_goodwill: Option<Vec<GoodwillState>>,
     goodwill_cuts: Option<GoodwillCutsState>,
@@ -770,6 +772,7 @@ struct CampaignBaselines<'a> {
     battles: &'a mut Whole<Vec<BattleState>>,
     army: &'a mut Whole<Vec<UnitState>>,
     sighted_armies: &'a mut Whole<Vec<SightedArmyState>>,
+    occupations: &'a mut Whole<Vec<OccupationState>>,
     goodwill: &'a mut Whole<Vec<GoodwillState>>,
     own_goodwill: &'a mut Whole<Vec<GoodwillState>>,
     goodwill_cuts: &'a mut Whole<GoodwillCutsState>,
@@ -825,6 +828,7 @@ fn diff_campaign(
         battles: diff_whole(baseline.battles, &snapshot.battles, write),
         army: diff_whole(baseline.army, &snapshot.army, write),
         sighted_armies: diff_whole(baseline.sighted_armies, &snapshot.sighted_armies, write),
+        occupations: diff_whole(baseline.occupations, &snapshot.occupations, write),
         goodwill: diff_whole(baseline.goodwill, &snapshot.goodwill, write),
         own_goodwill: diff_whole(baseline.own_goodwill, &snapshot.own_goodwill, write),
         goodwill_cuts: diff_whole(baseline.goodwill_cuts, &snapshot.goodwill_cuts, write),
@@ -1061,6 +1065,7 @@ impl SeatPublishState {
             battles: Whole::default(),
             army: Whole::default(),
             sighted_armies: Whole::default(),
+            occupations: Whole::default(),
             goodwill: Whole::default(),
             own_goodwill: Whole::default(),
             goodwill_cuts: Whole::default(),
@@ -1240,6 +1245,7 @@ impl SeatPublishState {
             battles,
             army,
             sighted_armies,
+            occupations,
             goodwill,
             own_goodwill,
             goodwill_cuts,
@@ -1371,6 +1377,7 @@ impl SeatPublishState {
                             battles,
                             army,
                             sighted_armies,
+                            occupations,
                             goodwill,
                             own_goodwill,
                             goodwill_cuts,
@@ -1491,6 +1498,7 @@ impl SeatPublishState {
             battles: campaign_parts.battles,
             army: campaign_parts.army,
             sighted_armies: campaign_parts.sighted_armies,
+            occupations: campaign_parts.occupations,
             goodwill: campaign_parts.goodwill,
             own_goodwill: campaign_parts.own_goodwill,
             goodwill_cuts: campaign_parts.goodwill_cuts,
@@ -1709,6 +1717,7 @@ impl SeatPublishState {
         self.army.reset(entry.snapshot.army.clone());
         self.sighted_armies
             .reset(entry.snapshot.sighted_armies.clone());
+        self.occupations.reset(entry.snapshot.occupations.clone());
         self.goodwill.reset(entry.snapshot.goodwill.clone());
         self.own_goodwill.reset(entry.snapshot.own_goodwill.clone());
         self.goodwill_cuts
@@ -1954,6 +1963,7 @@ impl SeatPublishState {
             battles: None,
             army: None,
             sighted_armies: None,
+            occupations: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2114,6 +2124,7 @@ impl SeatPublishState {
             battles: None,
             army: None,
             sighted_armies: None,
+            occupations: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2258,6 +2269,7 @@ impl SeatPublishState {
             battles: None,
             army: None,
             sighted_armies: None,
+            occupations: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -4509,6 +4521,39 @@ pub fn capture_snapshot(
                 )
             })
             .unwrap_or_default();
+        // **THE VIEWER'S CAMPS UNDER OCCUPATION** - enemy units awaiting their victory order.
+        let occupation_states = order_of_battle
+            .as_deref()
+            .map(|oob| {
+                let army_cfg = army_config
+                    .as_deref()
+                    .map(|handle| handle.get())
+                    .unwrap_or_default();
+                let band_names: std::collections::BTreeMap<BandId, String> = populations
+                    .iter()
+                    .filter_map(|(_, _, _, _, _, band_id, band_name, ..)| {
+                        Some((*band_id?, band_name?.0.clone()))
+                    })
+                    .collect();
+                let own_bands: std::collections::BTreeSet<BandId> = populations
+                    .iter()
+                    .filter(|(_, cohort, ..)| cohort.faction == viewer)
+                    .filter_map(|(_, _, _, _, _, band_id, ..)| band_id.copied())
+                    .collect();
+                let names = crate::army::ArmyNames::new(
+                    &army_cfg,
+                    faction_names.as_deref(),
+                    band_names.clone(),
+                );
+                crate::snapshot::army::occupation_states(
+                    oob,
+                    &own_bands,
+                    &band_names,
+                    &names,
+                    u64::from(combat_config.war.victory_order_wait_turns),
+                )
+            })
+            .unwrap_or_default();
         // **THE ARMIES THE VIEWER SIGHTS** - the viewer's own people's set only.
         let sighted_states: Vec<SightedArmyState> = sighted_armies
             .as_deref()
@@ -4530,6 +4575,11 @@ pub fn capture_snapshot(
                         prev_y: army.prev_tile.y,
                         in_sight: army.in_sight,
                         last_seen_turn: army.last_seen_turn,
+                        toward_band: army.toward_band.map_or(0, |band| band.0),
+                        toward_band_name: army.toward_band_name.clone(),
+                        hexes_away: army.hexes_away,
+                        turns_to_reach: army.turns_to_reach,
+                        kind: army.kind.as_str().to_string(),
                     })
                     .collect()
             })
@@ -4565,6 +4615,9 @@ pub fn capture_snapshot(
                                             .copied()
                                             .unwrap_or_default(),
                                         name: band_name.map_or_else(String::new, |n| n.0.clone()),
+                                        wounded: crate::wounds::whole_people(
+                                            cohort.wounds.wounded_warriors(),
+                                        ),
                                         warriors: allocation
                                             .workers_on(&crate::components::LaborTarget::Warrior),
                                         stock: band_equipment
@@ -4605,7 +4658,7 @@ pub fn capture_snapshot(
                             crate::army::march::weapons_held(&equipment_config, gear)
                         });
                         let need = crate::army::march::party_need_per_turn(
-                            crate::components::available_workers(cohort.working) as f32,
+                            cohort.work_pool() as f32,
                             expedition_cfg.provision_upkeep_per_worker,
                         );
                         Some((
@@ -4631,6 +4684,22 @@ pub fn capture_snapshot(
                         Some((*unit, *at))
                     })
                     .collect();
+                let away_wounded: std::collections::BTreeMap<crate::army::UnitId, u32> =
+                    populations
+                        .iter()
+                        .filter(|(_, cohort, ..)| cohort.faction == viewer)
+                        .filter_map(|(_, cohort, _, _, expedition, ..)| {
+                            let crate::components::ExpeditionMission::Attack { unit, .. } =
+                                &expedition?.mission
+                            else {
+                                return None;
+                            };
+                            Some((
+                                *unit,
+                                crate::wounds::whole_people(cohort.wounds.wounded_warriors()),
+                            ))
+                        })
+                        .collect();
                 let in_battle = battles
                     .as_deref()
                     .map(|battles| {
@@ -4652,6 +4721,7 @@ pub fn capture_snapshot(
                         supplies: &supplies,
                         in_battle: &in_battle,
                         away_at: &away_at,
+                        away_wounded: &away_wounded,
                     },
                 )
             })
@@ -4959,6 +5029,7 @@ pub fn capture_snapshot(
             battles: battle_states,
             army: army_states,
             sighted_armies: sighted_states,
+            occupations: occupation_states,
             goodwill: goodwill_states,
             own_goodwill: own_goodwill_states,
             goodwill_cuts: goodwill_cuts_state,

@@ -21,9 +21,8 @@ use crate::carry::carry_capacity;
 use crate::combat_config::CombatConfigHandle;
 use crate::command_seam::CommandRefusal;
 use crate::components::{
-    available_workers, BandEquipment, BandId, BandName, Expedition, ExpeditionMission,
-    ExpeditionPhase, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand, StartingUnit,
-    Tile,
+    BandEquipment, BandId, BandName, Expedition, ExpeditionMission, ExpeditionPhase,
+    LaborAllocation, LaborTarget, PopulationCohort, ResidentBand, StartingUnit, Tile,
 };
 use crate::dealings::{check_destination, pack_of};
 use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob};
@@ -203,9 +202,15 @@ pub fn apply_unit_attack(
             format!("{VERB}: not_sighted: unit {enemy_unit} is not in sight of your people now."),
         ));
     };
-    let target = MarchTarget::Army {
-        faction: sighted.faction,
-        unit: enemy_id,
+    let target = match super::sighting::recon_party_of(enemy_id) {
+        Some(party) if sighted.kind == super::sighting::SightKind::Scouts => MarchTarget::Recon {
+            faction: sighted.faction,
+            party,
+        },
+        _ => MarchTarget::Army {
+            faction: sighted.faction,
+            unit: enemy_id,
+        },
     };
     match found.kind {
         UnitKind::Drafted if found.is_away() => {
@@ -259,6 +264,7 @@ pub fn apply_unit_attack(
                 let id = oob.create(faction, Some(parent), UnitKind::Drafted, Some(band));
                 if let Some(sally) = oob.units.get_mut(&id) {
                     sally.warriors = home;
+                    sally.full_strength = home;
                     sally.sally = true;
                     sally.name = Some(format!("{band_name} sally"));
                 }
@@ -299,7 +305,12 @@ fn retarget(
     let phase = found.march.as_ref().map(|march| march.phase);
     if !matches!(
         phase,
-        Some(MarchPhase::Marching | MarchPhase::Arrived | MarchPhase::Returning)
+        Some(
+            MarchPhase::Marching
+                | MarchPhase::Arrived
+                | MarchPhase::AtGates { .. }
+                | MarchPhase::Returning
+        )
     ) {
         return Err(refused(
             kind(),
@@ -443,7 +454,7 @@ pub(crate) fn launch_party(
     }
     let available_after = world
         .get::<PopulationCohort>(band_entity)
-        .map(|cohort| available_workers(cohort.working))
+        .map(|cohort| cohort.work_pool())
         .unwrap_or(0);
     if let Some(mut allocation) = world.get_mut::<LaborAllocation>(band_entity) {
         let row = allocation.workers_on(&LaborTarget::Warrior);
@@ -492,6 +503,7 @@ pub(crate) fn launch_party(
     cohort.stores.add_food_mix(&provisions);
     cohort.age_turns = 0;
     cohort.grievance = Scalar::zero();
+    cohort.wounds = Default::default();
     cohort.sync_size();
     let party_band_id = world.resource_mut::<BandIdAllocator>().allocate();
     let party_name = world

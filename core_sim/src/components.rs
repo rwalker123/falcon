@@ -1940,6 +1940,15 @@ pub struct PopulationCohort {
     /// [`CohesionReading`]). Recomputed each turn beside `last_morale_contributions` and published as
     /// `PopulationCohortState.cohesionHeadcount` / `cohesionCeiling`.
     pub last_cohesion: CohesionReading,
+    /// **A one-off morale shock from war, waiting to land** (`>= 0`): set when the camp is taken
+    /// (`war.camp_taken_morale_shock`) and per warrior lost (`war.warrior_lost_morale_shock`), spent by
+    /// `simulate_population` as the `war` morale contribution on its next pass and then zeroed.
+    pub pending_war_shock: Scalar,
+    /// **The band's wounded and what wounds left behind** (`crate::wounds`): the wounded by turns
+    /// to heal, and the people who can never fight or never work again. Wounded people stay in the
+    /// working bracket (they eat); the pools staffing, labor and the muster read are
+    /// `work_pool` / `fight_pool`.
+    pub wounds: crate::wounds::WoundLedger,
     /// **What the band's leader was judged on this turn** (see [`LeadershipReading`]). Recomputed each
     /// turn beside `last_morale_contributions`; read by the delivery-drift system and the Telling's
     /// `leadership.*` signals, so nothing recounts the orders after the turn changed them.
@@ -2031,6 +2040,8 @@ pub enum MoraleCause {
     /// The leadership term dominated: the band's leader is failing to deliver (falling orders, or the
     /// people going short at the meal).
     Leadership,
+    /// A one-off war shock dominated: the camp was taken, or warriors were lost.
+    War,
 }
 
 /// Which mortality term did most of the killing in one age bracket on one turn.
@@ -2147,7 +2158,7 @@ impl DemographicFlowAccumulator {
 
 impl MoraleCause {
     /// Encode for the snapshot's `moraleCause:ubyte` field: `0=None, 1=Terrain, 2=Cold, 3=Unrest,
-    /// 4=Culture, 5=Cohesion, 6=Leadership`.
+    /// 4=Culture, 5=Cohesion, 6=Leadership, 7=War`.
     pub fn as_u8(self) -> u8 {
         match self {
             MoraleCause::None => 0,
@@ -2157,6 +2168,7 @@ impl MoraleCause {
             MoraleCause::Culture => 4,
             MoraleCause::Cohesion => 5,
             MoraleCause::Leadership => 6,
+            MoraleCause::War => 7,
         }
     }
 }
@@ -2183,6 +2195,8 @@ pub enum MoraleFactor {
     Cohesion,
     /// The band's leader delivers (`+`) or fails to (`−`) — signed.
     Leadership,
+    /// A camp taken or warriors lost in a battle (`<= 0`; `combat_config.json` -> `war`).
+    War,
     /// The band stands on fresh-watered ground (`>= 0`; never a cause, causes are negative).
     FreshWater,
 }
@@ -2213,6 +2227,10 @@ pub struct MoraleContributions {
     /// `−strain × patience` per falling order and for going short at the meal; `0` with no leader
     /// (signed; `wellbeing_config.json` → `leadership`, `.claude/rules/core_sim/leadership.md`).
     pub leadership: Scalar,
+    /// war: the one-off shock of a camp taken (`war.camp_taken_morale_shock`) and of warriors lost
+    /// (`war.warrior_lost_morale_shock` each), `<= 0`; the reason a client tooltip shows is
+    /// "The camp was taken" / "Warriors were lost".
+    pub war: Scalar,
     /// fresh water: `+fresh_water_morale_bonus` while the band's current tile is fresh-watered
     /// (`forage::tile_is_fresh_watered`), else `0` (>= 0; `turn_pipeline_config.json` -> `population`).
     pub fresh_water: Scalar,
@@ -2296,7 +2314,7 @@ impl MoraleContributions {
     /// client can render and the single source both `total` and cause attribution iterate. Ordered
     /// by the tie-break priority (Terrain ≥ Climate ≥ Unrest ≥ Culture ≥ Cohesion ≥ Leadership) so the dominant-cause scan
     /// is a stable first-max.
-    pub fn contributions(&self) -> [(MoraleFactor, Scalar); 8] {
+    pub fn contributions(&self) -> [(MoraleFactor, Scalar); 9] {
         [
             (MoraleFactor::Terrain, self.terrain),
             (MoraleFactor::Climate, self.climate),
@@ -2304,6 +2322,7 @@ impl MoraleContributions {
             (MoraleFactor::Culture, self.culture),
             (MoraleFactor::Cohesion, self.cohesion),
             (MoraleFactor::Leadership, self.leadership),
+            (MoraleFactor::War, self.war),
             (MoraleFactor::FreshWater, self.fresh_water),
             (MoraleFactor::Settling, self.settling),
         ]
@@ -2336,6 +2355,7 @@ impl MoraleContributions {
             Some((MoraleFactor::Culture, _)) => MoraleCause::Culture,
             Some((MoraleFactor::Cohesion, _)) => MoraleCause::Cohesion,
             Some((MoraleFactor::Leadership, _)) => MoraleCause::Leadership,
+            Some((MoraleFactor::War, _)) => MoraleCause::War,
             _ => MoraleCause::None,
         }
     }
@@ -3181,6 +3201,19 @@ pub struct ScoutPack {
     /// **The cargo aboard now is the receiver's return**, so the fold-back books it
     /// [`TransferCause::ExchangeIn`] rather than [`TransferCause::ShipmentReturned`].
     pub returned: bool,
+    /// **The enemy army this scout shadows** (`send_expedition ... follow <unit>`): each turn it
+    /// walks toward where its people last saw that army, and normal sighting keeps the army in
+    /// sight. `None` for an ordinary scout.
+    pub follow: Option<ScoutFollow>,
+}
+
+/// **A scout shadowing an enemy army.** It ends (the scout turns home) when the army is gone,
+/// went home, or has stayed out of sight for `war.scout_follow_lose_turns` turns running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScoutFollow {
+    pub unit: crate::army::UnitId,
+    /// Consecutive turns the army has not been in the scout's people's sight.
+    pub lost_turns: u32,
 }
 
 impl ScoutPack {
@@ -6284,7 +6317,7 @@ impl BandWorkforce {
         bench: Option<&BandBench>,
     ) -> Self {
         Self {
-            pool: cohort.map(|c| available_workers(c.working)).unwrap_or(0),
+            pool: cohort.map(|c| c.work_pool()).unwrap_or(0),
             // **Every committed hand, not just the take crews** — a band's builders and keepers
             // are as unavailable as its gatherers, and `idle()` would lie about a band mid-Cultivate
             // if it counted only the take (`docs/plan_standing_upkeep.md` §2.2).
@@ -8812,7 +8845,7 @@ impl LaborAllocation {
     /// # ⛔ THE INVARIANT INCLUDES THE BENCH, AND `available` IS THE WHOLE POOL
     ///
     /// The quantity driven down is **`assignments' total + the bench's crew`**, against
-    /// `available_workers(cohort.working)` — every whole working-age person the band has, with
+    /// `cohort.work_pool()` — every whole working-age person the band has, with
     /// nothing netted out of it. Equivalently: this runs until [`BandWorkforce::idle`] is zero.
     ///
     /// It used to be `assigned_total() > available` with the bench nowhere in it, which was **two

@@ -161,6 +161,8 @@ signal warrior_settings_requested(payload: Dictionary)
 signal battle_order_requested(payload: Dictionary)
 ## The battle panel closed (the player's close, or its battle is gone): `Main` ends the event dock's battle focus.
 signal battle_panel_closed
+## The camp-under-attack story's map marks (reach rings, arrows, flags, battlefield marks): `Main` hands them to MapView.
+signal camp_story_map_changed(story: Dictionary)
 ## One order-of-battle command (`unit_draft` / `unit_resize` / ... / `unit_move`): `{ verb, faction, ... }`,
 ## spelled by `Main.format_unit_order`. RELAYED from `OrderOfBattleController`.
 signal unit_order_requested(payload: Dictionary)
@@ -501,6 +503,8 @@ var _crafting: CraftingPanelController = null
 # The BATTLES cluster (`docs/plan_battles.md`): the battle panel, a free-floating card on the floating
 # room, with the battles the server sent held by id.
 var _battles: BattleController = null
+# The CAMP-UNDER-ATTACK story (`docs/plan_battles.md`): the warning, the gates, the battle replay and the aftermath.
+var _camp_story: CampStoryController = null
 # The ORDER OF BATTLE panel (the army tree, its orders and equipment): opened from the Warrior card's link
 # or the `B` hotkey, fed by the snapshot's `army` section.
 var _order_of_battle: OrderOfBattleController = null
@@ -894,6 +898,27 @@ func _ready() -> void:
     # The chart sits BELOW an open battle panel (mediated here: the two controllers never hold each other).
     _order_of_battle.set_stack_below_provider(func() -> Control: return _battles.battle_panel())
     _battles.battle_panel_layout_changed.connect(_order_of_battle.refit_under_sibling)
+    # The camp-under-attack story: its answers ride the signals the Warrior card, the order of battle and the move
+    # targeting already relay, so `Main` needs no new command path but the follow tail on `send_expedition`.
+    _camp_story = CampStoryController.new()
+    _camp_story.setup(self, _band_labor, floating_room)
+    _camp_story.warrior_settings_requested.connect(
+        func(payload: Dictionary) -> void: warrior_settings_requested.emit(payload))
+    _camp_story.send_expedition_requested.connect(
+        func(payload: Dictionary) -> void: send_expedition_requested.emit(payload))
+    _camp_story.unit_order_requested.connect(
+        func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
+    _camp_story.move_band_requested.connect(func(band: Dictionary) -> void: _targeting.begin_move_band(band))
+    _camp_story.map_story_changed.connect(func(story: Dictionary) -> void: camp_story_map_changed.emit(story))
+    _camp_story.end_turn_caption_changed.connect(func(text: String) -> void: _turnorb.set_battle_caption(text))
+    # A battle surface up HOLDS the narrative fork (mediated here: the controllers never hold each other).
+    _battles.battle_panel_layout_changed.connect(_sync_card_up)
+    _camp_story.busy_changed.connect(func(_busy: bool) -> void: _sync_card_up())
+    # The aftermath card and the battle panel both sit at the floating room's top: the aftermath wins.
+    _camp_story.aftermath_opened.connect(_battles.close_battle_panel)
+    var open_home_guard := func(band_id: int) -> void: _order_of_battle.open(band_id)
+    _battles.home_guard_requested.connect(open_home_guard)
+    _camp_story.home_guard_requested.connect(open_home_guard)
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
     # The Home guard's militia rows read the band's own cohort state, the one the Warrior card read.
     _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())
@@ -1132,6 +1157,7 @@ func update_overlay(turn: int, metrics: Dictionary) -> void:
     # in the same snapshot cycle).
     _band_labor.set_turn(turn)
     _turnorb.set_turn(turn)
+    _camp_story.set_turn(turn)
     # **THE SNAPSHOT BOUNDARY the outfitting card needs.** `Main` calls this first in every snapshot,
     # before populations and command_events, so the card can tell a refusal read in the SAME snapshot
     # as a newer published state (no line) from one read later (a line).
@@ -1300,6 +1326,9 @@ func _connect_zoom_rail() -> void:
 
 func update_pending_forks(forks_variant: Variant) -> void:
     _turnorb.update_pending_forks(forks_variant)
+
+func turn_orb_controller() -> TurnOrbController:
+    return _turnorb
 
 func update_stance_axes(axes_variant: Variant) -> void:
     _turnorb.update_stance_axes(axes_variant)
@@ -1512,6 +1541,20 @@ func crafting_panel() -> CraftingPanelController:
 ## The snapshot's `battles` section (the viewer's own camp battles). Reached BY NAME from `Main`.
 func update_battles(battles: Variant) -> void:
     _battles.update_battles(battles)
+    _camp_story.update_battles(battles)
+
+## A camp-story card (the warning, the gates, the replay, the aftermath) or the battle panel is up: the narrative fork holds.
+func _sync_card_up() -> void:
+    _turnorb.set_card_up(_battles.is_battle_open() or _camp_story.is_busy())
+
+## The snapshot's `army.occupations` (the viewer's camps an enemy unit holds). Reached BY NAME from `Main`.
+func update_occupations(list: Variant) -> void:
+    _camp_story.update_occupations(list)
+    _bandpanel.set_occupations(list)
+
+## The camp-under-attack story, for the harnesses' assertions.
+func camp_story() -> CampStoryController:
+    return _camp_story
 
 ## The battles cluster, for the harnesses' assertions.
 func battles() -> BattleController:
@@ -1521,13 +1564,16 @@ func battles() -> BattleController:
 func update_army(units: Variant) -> void:
     _order_of_battle.update_army(units)
     _battles.update_army(units)
+    _camp_story.update_army(units)
     _selectioncard.refresh_rows()
 
 ## `B`: show/hide the order of battle. Reached BY NAME from `Main`.
 ## The armies of other peoples this people has sighted: a whole-section replace.
 func update_sighted_armies(list: Variant) -> void:
     _order_of_battle.update_sighted(list)
+    _camp_story.update_sighted(list)
     if list is Array:
+        _band_labor.set_sighted(list)
         _selectioncard.refresh_army(list)
         _selectioncard.refresh_rows()
 
@@ -2285,6 +2331,7 @@ func reset_world_state() -> void:
     _crafting.close()
     # Battles are keyed to the old world's bands and camps.
     _battles.reset_world_state()
+    _camp_story.reset_world_state()
     _order_of_battle.reset_world_state()
     # The knowledge screen holds a per-TURN diff of what was learned, keyed to the OLD world's turn
     # counter, alongside its selection and filter. A new world's turn 0 differs from that stale
@@ -2712,6 +2759,7 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # registry (bands + the fork producer) as ONE replace — set_attention is wholesale, so a separate
     # call would wipe these rows.
     _turnorb.set_band_attention(attention)
+    _camp_story.note_bands()
     # Pending was reconciled at step 1a; the panels now render the confirmed state.
     # Keep the dockable Band/City panel a persistent, live command center: shown whenever ≥1
     # player band exists, re-rendering the current _band_labor.panel_band() so its steppers/idle stay current.

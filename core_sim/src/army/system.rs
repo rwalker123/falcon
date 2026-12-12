@@ -112,6 +112,8 @@ impl OrderOfBattle {
                 requested: BTreeMap::new(),
                 march: None,
                 sally: false,
+                full_strength: 0,
+                last_battle: None,
             },
         );
         id

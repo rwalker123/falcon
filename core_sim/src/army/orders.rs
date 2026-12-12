@@ -168,6 +168,7 @@ pub fn apply_unit_draft(
     let id = oob.create(faction, Some(band_unit), UnitKind::Drafted, Some(band_id));
     if let Some(unit) = oob.units.get_mut(&id) {
         unit.warriors = warriors;
+        unit.full_strength = warriors;
         unit.name = name;
     }
     Ok(applied(
@@ -211,6 +212,7 @@ pub fn apply_unit_resize(
     }
     if let Some(unit) = oob.units.get_mut(&found.id) {
         unit.warriors = warriors;
+        unit.full_strength = warriors;
     }
     Ok(applied(
         world,

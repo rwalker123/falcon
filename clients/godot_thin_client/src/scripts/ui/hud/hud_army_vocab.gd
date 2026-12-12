@@ -45,6 +45,8 @@ const STATUS_ARRIVED := "arrived"
 const STATUS_ENGAGED := "engaged"
 const STATUS_AWAITING_VICTORY := "awaiting_victory"
 const STATUS_RETURNING := "returning"
+## A marching unit halted at the camp it marches on, a turn before the battle opens.
+const STATUS_AT_GATES := "at_gates"
 const ITEM_NAME_KEY := "item"
 const ITEM_REQUESTED_KEY := "requested"
 const ITEM_DEFAULT_KEY := "is_default"
@@ -217,6 +219,8 @@ const STATUS_RETURNING_TEXT := "Returning home"
 const STATUS_TAG_MARCHING := "Marching"
 const STATUS_TAG_ARRIVED := "Arrived"
 const STATUS_TAG_RETURNING := "Returning"
+const STATUS_TAG_AT_GATES := "At the gates"
+const STATUS_AT_GATES_FORMAT := "At the gates of %s"
 const STATUS_TAG_ENGAGED := "Fighting"
 const STATUS_TAG_AWAITING := "Awaiting orders"
 const TARGET_FALLBACK_FORMAT := "Band %d"
@@ -286,6 +290,8 @@ static func status_line(unit: Dictionary) -> String:
 			return STATUS_ENGAGED_FORMAT % target_label(unit)
 		STATUS_AWAITING_VICTORY:
 			return STATUS_AWAITING_FORMAT % target_label(unit)
+		STATUS_AT_GATES:
+			return STATUS_AT_GATES_FORMAT % target_label(unit)
 		STATUS_RETURNING:
 			return STATUS_RETURNING_TEXT
 	return status
@@ -302,6 +308,8 @@ static func status_tag(unit: Dictionary) -> String:
 			return STATUS_TAG_ENGAGED
 		STATUS_AWAITING_VICTORY:
 			return STATUS_TAG_AWAITING
+		STATUS_AT_GATES:
+			return STATUS_TAG_AT_GATES
 		STATUS_RETURNING:
 			return STATUS_TAG_RETURNING
 	return status
@@ -370,6 +378,11 @@ const SIGHTED_PEOPLE_KEY := "people_name"
 const SIGHTED_SIZE_KEY := "size"
 ## One option in the March / Send-out pickers: "Riverfolk Spears · Riverfolk · 12 warriors".
 const SIGHTED_OPTION_FORMAT := "%s · %s · %d warriors"
+## A sighted entry's `kind` of an enemy recon party (its `size` is working hands, not warriors).
+const SIGHTED_KIND_KEY := "kind"
+const SIGHTED_KIND_SCOUTS := "scouts"
+const SIGHTED_OPTION_RECON_FORMAT := "%s · %s · %d hands"
+const SIGHTED_CARD_HANDS_KEY := "Hands"
 const SIGHTED_OPTION_ONE_FORMAT := "%s · %s · 1 warrior"
 const SIGHTED_PICKER_TOOLTIP := "An army of another people your people has in sight, or a band it knows."
 ## The home guard's Orders-tab block.
@@ -423,7 +436,9 @@ static func sighted_card_lines(army: Dictionary, turn: int = 0) -> Array[String]
 	var level_word := String(army.get(UNIT_LEVEL_WORD_KEY, ""))
 	if level_word != "":
 		lines.append("%s: %s" % [SIGHTED_CARD_LEVEL_KEY, level_word])
-	lines.append("%s: %d" % [SIGHTED_CARD_WARRIORS_KEY, int(army.get(SIGHTED_SIZE_KEY, 0))])
+	var count_key := SIGHTED_CARD_HANDS_KEY if String(army.get(SIGHTED_KIND_KEY, "")) == SIGHTED_KIND_SCOUTS \
+		else SIGHTED_CARD_WARRIORS_KEY
+	lines.append("%s: %d" % [count_key, int(army.get(SIGHTED_SIZE_KEY, 0))])
 	var status := String(army.get(UNIT_STATUS_KEY, ""))
 	if status != "":
 		lines.append("%s: %s" % [SIGHTED_CARD_STATUS_KEY, status])

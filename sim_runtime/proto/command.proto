@@ -530,6 +530,11 @@ message SendExpeditionCommand {
   // people the party sights and its home band holds no live tie with) as a gift, OFFER as an offer the
   // receiver answers by naming a return. KEEP (the default; also UNSPECIFIED) carries it home.
   StrangersOrderKind strangers = 8;
+  // SHADOW AN ENEMY ARMY: the id of a sighted enemy unit (`follow <unit>`). target_x/target_y is where
+  // it was sighted; the party re-aims at where its people last saw it each turn and returns when the
+  // army goes home, is destroyed, or stays out of sight for `war.scout_follow_lose_turns`. Absent =
+  // an ordinary scout. Appended (append-only).
+  optional uint64 follow_unit = 9;
 }
 
 // Order an in-flight expedition home (phase -> Returning; folds back on arrival).

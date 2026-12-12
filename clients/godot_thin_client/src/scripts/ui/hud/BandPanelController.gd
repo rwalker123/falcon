@@ -650,6 +650,19 @@ var _topbar: FactionReadouts = null
 var _attention: AttentionController = null
 
 ## Injected by `HudLayer._ready`, once `_attention` exists there.
+## The snapshot's `army.occupations`: the camps an enemy unit holds, whose band panel wears the OCCUPIED banner.
+var _occupations: Array = []
+
+func set_occupations(list: Variant) -> void:
+    if list is Array:
+        _occupations = list
+
+func _occupation_of(band: Dictionary) -> Dictionary:
+    for variant in _occupations:
+        if int((variant as Dictionary).get(HudCampStoryVocab.OCCUPATION_BAND_KEY, 0)) == int(band.get("band_id", -1)):
+            return variant
+    return {}
+
 func set_attention(attention: AttentionController) -> void:
     _attention = attention
 
@@ -989,6 +1002,11 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
     # **RE-MEASURE BEFORE MOVING A BLOCK, AND NEVER DERIVE ONE ROW FROM ANOTHER.** The two column
     # CONSTANTS are named for an older pairing and are positional: they are left and right.
     var blocks: Array[Dictionary] = []
+    # THE OCCUPIED BANNER comes first in the flank: an enemy unit holds this camp and decides its fate on a clock.
+    var occupation := _occupation_of(band)
+    if not occupation.is_empty():
+        blocks.append({"control": CampAftermathCard.build_occupied_banner(occupation, _band_labor.current_turn()),
+            "column": BAND_COLUMN_LARDER})
     if leader != null:
         blocks.append({"control": leader, "column": BAND_COLUMN_LARDER})
     if tribe != null:
@@ -1444,6 +1462,9 @@ func _build_people_block(band: Dictionary) -> VBoxContainer:
     var heart := _build_heart_rows(band)
     if heart != null:
         block.add_child(heart)
+    var wounds := _build_wounds_row(band)
+    if wounds != null:
+        block.add_child(wounds)
     if idle > 0:
         block.add_child(HudWidgets.build_idle_card(HudWorkVocab.IDLE_CARD_NUMBER_FORMAT % idle,
             HudWorkVocab.IDLE_CARD_REASON_BAND))
@@ -1483,6 +1504,19 @@ func _build_heart_rows(band: Dictionary) -> VBoxContainer:
         rows.add_child(_heart_row_label(HudWorkVocab.HEART_BOND_FORMAT % meter
             + HudWorkVocab.HEART_SEGMENT_SEPARATOR + seen, HudStyle.INK_DIM, tooltip))
     return rows
+
+## **THE BAND'S WOUNDED** (`docs/plan_battles.md`, "Scouts and wounds"): ONE amber line under the PEOPLE key, the
+## wire's three counts with a short phrase each. Null when all three are 0 (nothing to say).
+func _build_wounds_row(band: Dictionary) -> Label:
+    var wounded := int(band.get(HudWorkVocab.BAND_WOUNDED_KEY, 0))
+    var unfit := int(band.get(HudWorkVocab.BAND_UNFIT_KEY, 0))
+    var unable := int(band.get(HudWorkVocab.BAND_UNABLE_KEY, 0))
+    if wounded <= 0 and unfit <= 0 and unable <= 0:
+        return null
+    var row := _heart_row_label(HudWorkVocab.WOUNDS_ROW_FORMAT % [wounded, unfit, unable], HudStyle.WARN,
+        HudWorkVocab.WOUNDS_ROW_TOOLTIP)
+    row.name = HudWorkVocab.WOUNDS_ROW_NODE
+    return row
 
 ## "last seen N turns ago" against the current turn, or `never seen` for `HEART_NO_CONTACT`.
 func _heart_last_seen_text(last_contact_turn: int) -> String:

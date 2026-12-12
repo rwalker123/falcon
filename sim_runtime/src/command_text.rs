@@ -494,7 +494,7 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
                   target. The party feeds itself on the march — it gathers off a stand in reach \
                   before it hunts — so the kit it carries is what decides how much it can replace.",
         usage: "send_expedition <faction_id> <band_id> <party_workers> <x> <y> [kit <id>] \
-                [strangers give|offer|keep] [pack [food <amount>] [fodder <amount>] \
+                [follow <enemy_unit>] [strangers give|offer|keep] [pack [food <amount>] [fodder <amount>] \
                 [material <material_id> <amount>]...]",
     },
     CommandVerbHelp {
@@ -2622,6 +2622,10 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             // one optional tail this verb takes. Absent = the `expedition` job's default.
             let mut tail: Vec<&str> = parts.collect();
             let kit_id = take_named_token(&mut tail, "kit", "send_expedition kit id")?;
+            // **`follow <enemy_unit>`** shadows a sighted enemy army (the tile is where it was seen).
+            let follow_unit = take_named_token(&mut tail, "follow", "send_expedition follow unit")?
+                .map(|unit| parse_u64(&unit, "send_expedition follow unit"))
+                .transpose()?;
             // **The standing order for strangers is a NAMED token too** (`strangers give|offer|
             // keep`); `keep` is the default and may be spelled out.
             let strangers = match take_named_token(
@@ -2658,6 +2662,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 kit_id,
                 pack,
                 strangers,
+                follow_unit,
             })
         }
         "recall_expedition" => {

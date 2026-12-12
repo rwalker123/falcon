@@ -8,7 +8,10 @@ use std::collections::BTreeSet;
 
 use std::collections::BTreeMap;
 
-use sim_runtime::{BattleContingentState, BattleGroupState, BattleState, BattleToeRowState};
+use sim_runtime::{
+    BattleContingentState, BattleGroupState, BattleRoundGroupState, BattleRoundState, BattleState,
+    BattleToeRowState,
+};
 
 use crate::army::{ArmyNames, OrderOfBattle, UnitId};
 use crate::battle::muster::Muster;
@@ -276,6 +279,23 @@ fn battle_state(
             .collect(),
         surprised_defence: battle.surprise.defence,
         surprised_attack: battle.surprise.attack,
+        round_log: battle
+            .round_log
+            .iter()
+            .map(|round| BattleRoundState {
+                round: round.round,
+                groups: round
+                    .groups
+                    .iter()
+                    .map(|group| BattleRoundGroupState {
+                        standing: group.standing,
+                        killed: group.killed,
+                        wounded: group.wounded,
+                        broken: group.broken,
+                    })
+                    .collect(),
+            })
+            .collect(),
     }
 }
 

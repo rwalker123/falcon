@@ -1361,3 +1361,15 @@ the dock (`set_sighted_armies`, a whole-section replace, rows re-render when it 
 `Keep going` for its `seq`; both disappear the moment the army leaves sight. `Keep going` sends nothing.
 `Attack` emits `army_attack_requested(enemy_unit, near_unit, near_band)`, which `Main` relays to
 `Hud.show_attack_picker`; the dock never holds the order of battle. Harness: `chapters/sighting.gd`.
+
+## Battle rows read in words
+
+`EventDockPanel.battle_detail_phrase` turns a `battle_round` / `battle_ended` detail into `4 of yours fell · 2 of theirs` / `2 rounds`; `battle_started` and `battle_group_broke` carry no phrase, so engine fields (`killed=0.597`, `index=`, the Debug `outcome`) never reach a row. Strings live in `HudEventVocab` (`BATTLE_*`). Asserted in `ui_preview/chapters/camp_story.gd`.
+
+## `scouts_sighted` (#850)
+
+`HudEventVocab.KIND_SCOUTS_SIGHTED` is Notable on the Battles channel, worded `SCOUTS_SIGHTED_LABEL` ("Recon sighted"). Its detail (`kind=scouts unit=<key>`) is hidden like `army_sighted`'s. It is in `SIGHTING_KINDS`, so the row offers `Attack` / `Keep going` under the same in-sight rule as an army.
+
+## `army_closing` / `army_at_gates` (#850)
+
+Both rows are ALERT rung on the BATTLES channel (`HudEventVocab.KIND_ARMY_CLOSING`, `KIND_ARMY_AT_GATES`); their detail is hidden like `army_sighted`'s. A battle round's "of theirs" count reads `pack_killed`.

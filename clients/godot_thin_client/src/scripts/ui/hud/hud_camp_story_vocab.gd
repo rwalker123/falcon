@@ -1,0 +1,551 @@
+class_name HudCampStoryVocab
+extends RefCounted
+
+## **THE CAMP-UNDER-ATTACK STORY'S VOCABULARY** (`docs/plan_battles.md`, "Camp under attack"): the warning, the
+## gates, the replay, the aftermath and the troop status bar. Wire key names live HERE (one place to change),
+## then every string, number and pure helper the surfaces share. Strings are the on-screen words; colours come
+## from `HudStyle` at the call site, never from here.
+
+# ---- wire keys (`dict/battles.rs`) ----------------------------------------------------------------------------
+
+const UNIT_FULL_STRENGTH_KEY := "full_strength"
+const UNIT_FALLEN_KEY := "fallen_last_battle"
+const UNIT_LAST_BATTLE_TURN_KEY := "last_battle_turn"
+const UNIT_HAS_BATTLE_KEY := "has_battle"
+const UNIT_BREAK_POINT_KEY := "break_point"
+## Warriors of the unit out of the fight while they heal; they still count in `warriors` (they hold a place on the row).
+const UNIT_WOUNDED_KEY := "wounded"
+## The sighted list's `kind` of a seen scout party (scouts never raise the camp warnings).
+const SIGHTED_KIND_SCOUTS := "scouts"
+const SIGHTED_TOWARD_BAND_KEY := "toward_band"
+const SIGHTED_TOWARD_NAME_KEY := "toward_band_name"
+const SIGHTED_HEXES_AWAY_KEY := "hexes_away"
+const SIGHTED_TURNS_TO_REACH_KEY := "turns_to_reach"
+const BATTLE_ROUND_LOG_KEY := "round_log"
+const ROUND_NUMBER_KEY := "round"
+const ROUND_GROUPS_KEY := "groups"
+const OCCUPATION_BAND_KEY := "band"
+const OCCUPATION_BAND_NAME_KEY := "band_name"
+const OCCUPATION_UNIT_NAME_KEY := "unit_name"
+const OCCUPATION_PEOPLE_NAME_KEY := "people_name"
+const OCCUPATION_DECIDE_BY_KEY := "decide_by_turn"
+const OCCUPATION_SINCE_KEY := "since_turn"
+const BAND_MORALE_KEY := "morale"
+const BAND_WORKING_AGE_KEY := "working_age"
+const BAND_MORALE_WAR_KEY := "morale_war"
+
+# ---- the numbers ------------------------------------------------------------------------------------------------
+
+## A battle's mark stays on the hex this many turns after the fight.
+const BATTLEFIELD_MARK_TURNS := 3
+## How long the replay holds each round before the next, in seconds.
+const REPLAY_ROUND_SECONDS := 1.0
+const REPLAY_FIGURE_SIZE := Vector2(16.0, 22.0)
+const REPLAY_FIGURE_GAP := 4
+const REPLAY_CARD_WIDTH := 720.0
+const REPLAY_SIDE_WIDTH := 260.0
+const REPLAY_SCRIM_ALPHA := 0.72
+const REPLAY_VERDICT_FONT_SIZE := 34
+const REPLAY_ROUND_FONT_SIZE := 28
+const REPLAY_NAME_FONT_SIZE := 14
+const REPLAY_HOLD_BAR_HEIGHT := 10.0
+const REPLAY_HOLD_BAR_MIN_SHARE := 0.0
+const REPLAY_FALLEN_DARKEN := 0.6
+const REPLAY_FIGURE_CAP := 30
+const WARNING_CARD_WIDTH := 600.0
+const GATES_CARD_WIDTH := 640.0
+const CARD_TOP_MARGIN := 16.0
+const CARD_PADDING := 14
+const CARD_RADIUS := 10
+const CARD_SEPARATION := 8
+const BAR_HEIGHT := 14.0
+const BAR_RADIUS := 7
+const TITLE_FONT_SIZE := 12
+const HEADLINE_FONT_SIZE := 17
+const BODY_FONT_SIZE := 13
+const SMALL_FONT_SIZE := 12
+const ODDS_MIN := 0.001
+const PULSE_RATE := 3.0
+const PULSE_MIN_ALPHA := 0.35
+const CHOICE_MIN_HEIGHT := 60.0
+const REACH_RING_HEXES := 2.0
+const REACH_RING_WIDTH := 2.0
+const REACH_RING_DASH := 8.0
+const ARROW_WIDTH := 3.0
+const ARROW_HEAD := 12.0
+const ARROW_GAP_HEXES := 0.7
+const FLAG_HEIGHT := 1.0
+const BATTLEFIELD_RING_RADIUS_SHARE := 0.62
+const BATTLEFIELD_RING_WIDTH := 3.0
+const BATTLEFIELD_MARK_ALPHA := 0.55
+const TROOP_BAR_HEIGHT := 12.0
+const TROOP_TICK_WIDTH := 2.0
+const TROOP_TICK_OVERSHOOT := 2.0
+const TROOP_BAR_MIN_WIDTH := 90.0
+const TROOP_BAR_CAP_SHARE := 1.0
+const AFTERMATH_WIDTH := 560.0
+const OCCUPIED_BAR_HEIGHT := 6.0
+const OCCUPIED_BAND_BG_ALPHA := 0.22
+## The Half call raises this share of the workers: the `battle.militia_half_share` lever's opening value, read
+## here only to ESTIMATE the militia an answer would raise; the sim's muster is the truth at the battle.
+const MILITIA_HALF_SHARE_ESTIMATE := 0.5
+## An army this many tiles from a camp (or fewer) counts as standing at its gates.
+const GATES_CAMP_RADIUS_TILES := 2
+const GATES_STATUS_PERCENT := 100.0
+
+# ---- the warning (a sighted army closing on a camp) ---------------------------------------------------------------
+
+const WARNING_TITLE := "ARMY SIGHTED · HEADING YOUR WAY"
+const WARNING_HEADLINE_FORMAT := "%s, %d hexes away from %s"
+const WARNING_HEADLINE_ADJACENT_FORMAT := "%s, next to %s"
+const SAW_TITLE := "WHAT WE SAW"
+const DONT_KNOW_TITLE := "WHAT WE DON'T KNOW"
+const SAW_FORMAT := "%d warriors, moving toward %s. %s"
+const SAW_REACH_NEXT := "Close enough to reach the camp next turn."
+const SAW_REACH_FORMAT := "About %d turns from the camp."
+const DONT_KNOW_TEXT := "Whether they mean to attack or are passing by. If they stop at the gates, they mean it."
+const ODDS_TITLE := "If it comes to a fight"
+const ODDS_YOU_FORMAT := "You: %d warriors · militia set to %s"
+const ODDS_YOU_MILITIA_FORMAT := "You: %d warriors + up to %d militia"
+const ODDS_YOU_OPEN_FORMAT := "You: %d warriors, in the open"
+const ODDS_YOU_NONE := "You: no fight"
+const ODDS_THEM_FORMAT := "Them: %d"
+const READY_MILITIA_FORMAT := "Ready the militia (%s → All)"
+const READY_MILITIA_DONE := "Militia ready: All ✓"
+const SCOUTS_TEXT := "Send recon to follow them"
+const SCOUTS_DONE := "Recon following them ✓"
+const SCOUTS_NONE_FREE := "No one free to send as recon."
+const MEAN_NO_HARM_TEXT := "They mean no harm"
+const MEAN_NO_HARM_DONE := "Ignored: no more warnings ✓"
+const HINT_DEFAULT := "Recon keeps them in sight past your camp's view. \"They mean no harm\" stops the warnings, at the risk of being caught unready."
+const HINT_SCOUTS := "Recon keeps them in sight wherever they go, so you see where they head and where they stop."
+const HINT_IGNORED := "No more warnings about this army. If they do attack, the camp is caught unready: the first round is theirs."
+const READY_TOOLTIP := "Sets the Home guard's militia to All, so every worker with a weapon fights beside the guard."
+const SCOUTS_TOOLTIP := "A recon party follows the army and keeps it in sight."
+const MEAN_NO_HARM_TOOLTIP := "Stops the warnings about this army for the rest of the session. Nothing in the game changes."
+
+# ---- at the gates ---------------------------------------------------------------------------------------------------
+
+const GATES_TITLE := "AT THE GATES · THEY ATTACK NEXT TURN"
+const GATES_HEADLINE_FORMAT := "%s's %s is at %s's gates. They attack next turn."
+const GATES_HEADLINE_NO_PEOPLE_FORMAT := "%s is at %s's gates. They attack next turn."
+const GATES_SUB := "Now you know what they want. You have this turn to answer."
+const GATES_SUB_IGNORED := "You took them for friends. The camp is caught unready: if they attack, the first round is theirs."
+const GATES_ODDS_TITLE := "Odds with this answer"
+const CHOICE_HOLD := "hold"
+const CHOICE_MILITIA := "militia"
+const CHOICE_SALLY := "sally"
+const CHOICE_MOVE := "move"
+const CHOICES := [CHOICE_HOLD, CHOICE_MILITIA, CHOICE_SALLY, CHOICE_MOVE]
+const CHOICE_TITLES := {
+	CHOICE_HOLD: "Hold the camp", CHOICE_MILITIA: "Call up the militia",
+	CHOICE_SALLY: "Send the guard out", CHOICE_MOVE: "Move the band away",
+}
+const CHOICE_SUBS := {
+	CHOICE_HOLD: "%d warriors stand. The militia stays home.",
+	CHOICE_MILITIA: "Every worker with a weapon fights beside the guard.",
+	CHOICE_SALLY: "Meet them in the open before they reach the tents.",
+	CHOICE_MOVE: "Leave the camp and its stores. Keep your people.",
+}
+const END_TURN_BATTLE_FORMAT := "End turn · battle at %s"
+const THREAT_BANNER_CLOSING_FORMAT := "An army is %d hexes away and heading here."
+const THREAT_BANNER_GATES := "An army is at the gates. It attacks next turn."
+
+# ---- the replay -----------------------------------------------------------------------------------------------------
+
+const REPLAY_TITLE_FORMAT := "BATTLE AT %s"
+const REPLAY_TITLE_FIELD := "BATTLE IN THE OPEN"
+const REPLAY_VS := "vs"
+const REPLAY_ROUND_FORMAT := "Round %d"
+const REPLAY_HOLDING_FORMAT := "holding %d%%"
+const REPLAY_SEE_COST := "See what it cost"
+const REPLAY_SKIP_HINT := "click to skip"
+const REPLAY_YOU_FALLBACK := "Your side"
+const REPLAY_THEM_FALLBACK := "Their side"
+const REPLAY_LOG_FORMAT := "Round %d: %s"
+const REPLAY_LOG_BOTH := "%d of yours and %d of theirs fall."
+const REPLAY_LOG_YOURS := "%d of yours fall."
+const REPLAY_LOG_THEIRS := "%d of theirs fall."
+const REPLAY_LOG_NONE := "Neither side loses a fighter."
+const REPLAY_LOG_YOU_BREAK := " Your line breaks."
+const REPLAY_LOG_THEY_BREAK := " Theirs breaks."
+
+const VERDICT_FALLEN := "%s HAS FALLEN"
+const VERDICT_HELD := "%s HELD"
+const VERDICT_TOOK := "YOU TOOK %s"
+const VERDICT_HELD_AGAINST := "%s HELD AGAINST YOU"
+const VERDICT_BEATEN := "BEATEN IN THE OPEN"
+const VERDICT_WON := "YOU WON THE FIELD"
+const VERDICT_SPARED := "BOTH SIDES BROKE"
+const VERDICT_PENDING := "THE FIGHT GOES ON"
+const WHY_FACED_FORMAT := "Your %d warriors%s faced %d."
+const WHY_AND_MILITIA_FORMAT := " and %d militia"
+const WHY_MILITIA_HOME_FORMAT := " The militia stayed home (set to %s)."
+const WHY_THEY_BROKE := " They broke first."
+const WHY_YOU_BROKE := " Your line broke."
+const WHY_CAUGHT_UNREADY := " Caught unready: the first round was theirs."
+const WHY_SPARED := " Both sides broke and the camp was spared."
+const WHY_CONTINUES := " The fight is not over."
+
+# ---- the battle panel's cleanup -------------------------------------------------------------------------------------
+
+const BATTLE_HOLDING := "Holding"
+const BATTLE_HOLDING_TOOLTIP := "Where this group stands. In the brawl everyone holds the line."
+const BATTLE_SKILL_FORMAT := "Skill: %s"
+const MILITIA_STAYED_HOME_FORMAT := "Stayed home (%s)"
+const MILITIA_SETTING_LINK := "Home guard's setting →"
+const MILITIA_SETTING_TOOLTIP := "Open the Home guard, where the militia call is set."
+const MILITIA_CALL_WORDS := {"none": "None", "half": "Half", "all": "All"}
+
+# ---- the order of battle's troop status ---------------------------------------------------------------------------
+
+const TROOP_BROKEN_MARK := "✕"
+const TROOP_BROKEN_TIP := "Broken: too many lost to hold. Gone home to rebuild."
+const TROOP_TIP_WOUNDED_FORMAT := " %d are wounded and out of the fight while they heal."
+const TROOP_TIP_FORMAT := "%s started with %d. Blue still standing, red fallen in its last battle (%d standing, %d fallen). The white tick is where it breaks."
+const TROOP_TIP_NO_BATTLE_FORMAT := "%s: %d of %d standing. The white tick is where it breaks."
+const TROOP_LEGEND := ["■ standing", "■ fallen", "■ wounded", "| breaks here"]
+const TROOP_STATUS_BROKEN_ALL_FORMAT := "Broken · all %d fell T%d"
+const TROOP_STATUS_BROKEN_SOME_FORMAT := "Broken · %d fell T%d"
+const TROOP_STATUS_HELD := "Held the camp"
+const TROOP_STATUS_GATES := "At the gates"
+const TROOP_STATUS_CAMP := "At the camp"
+const TROOP_STATUS_FELL_FORMAT := "%d fell T%d"
+
+# ---- the aftermath --------------------------------------------------------------------------------------------------
+
+const AFTERMATH_TITLE := "WHILE THE TURN TURNED"
+const AFTERMATH_DISMISS := "Got it"
+const AFTERMATH_COST_FORMAT := "%d of yours fell; %d of theirs."
+const AFTERMATH_COST_NONE := "Nobody on either side fell."
+const AFTERMATH_TAKEN_FORMAT := "%s holds the camp and will raid, burn or take it."
+const AFTERMATH_HELD_FORMAT := "%s is falling back."
+const AFTERMATH_MORALE_FORMAT := "Morale %d%% → %d%%."
+const OCCUPIED_TITLE := "OCCUPIED"
+const OCCUPIED_TEXT_FORMAT := "%s holds the camp. They will raid, burn or take it."
+const OCCUPIED_DECIDES_FORMAT := "decides in %d turns"
+const OCCUPIED_DECIDES_ONE := "decides next turn"
+const OCCUPIED_DECIDES_NOW := "decides now"
+const FLAG_MARK_TEXT := "occupied"
+
+# ---- the fire question's chip -------------------------------------------------------------------------------------
+
+const FORK_HELD_CHIP := "A question at the fire waits · asked when you end the turn"
+const CHIP_FONT_SIZE := 12
+const CHIP_Z := 50
+const CHIP_RADIUS := 16
+const CHIP_PAD_X := 12
+const CHIP_PAD_Y := 6
+const CHIP_MARGIN_RIGHT := 20.0
+const CHIP_MARGIN_BOTTOM := 440.0
+## The battle caption chip stacks this far above the fork chip.
+const CHIP_STACK_STEP := 36.0
+
+# ---- pure helpers -------------------------------------------------------------------------------------------------
+
+## Whether the viewer's people fields `group`: the camp's army and militia when the camp is the viewer's, a unit
+## group when the unit is one of the viewer's (`my_units` is `{unit id: name}`). The pack is never the viewer's.
+static func group_is_mine(group: Dictionary, camp_mine: bool, my_units: Dictionary) -> bool:
+	match String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")):
+		HudBattleVocab.GROUP_PACK:
+			return false
+		HudBattleVocab.GROUP_UNIT:
+			return my_units.has(int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0)))
+	return camp_mine
+
+## The share of a unit's full strength that is standing, the share that fell in its last battle and the share
+## wounded (still on the row, out of the fight): `[stand, fell, wounded]`, each 0..1 of the larger of full strength
+## and what is accounted for. `[]` for a unit with no full strength.
+static func troop_shares(unit: Dictionary) -> Array:
+	var full := maxf(float(unit.get(UNIT_FULL_STRENGTH_KEY, 0)), 0.0)
+	if full <= 0.0:
+		return []
+	var on_row := maxf(float(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)), 0.0)
+	var wounded := clampf(float(unit.get(UNIT_WOUNDED_KEY, 0)), 0.0, on_row)
+	var standing := on_row - wounded
+	var fallen := maxf(float(unit.get(UNIT_FALLEN_KEY, 0)), 0.0)
+	var total := maxf(full, on_row + fallen)
+	return [standing / total, minf(fallen, total - on_row) / total, wounded / total]
+
+## Where on the bar the unit breaks, as a share of the bar from the LEFT: the standing share left when its loss
+## share reaches the break point.
+static func troop_tick(unit: Dictionary) -> float:
+	return clampf(1.0 - float(unit.get(UNIT_BREAK_POINT_KEY, 0.0)), 0.0, 1.0)
+
+## Whether a unit has a break point to draw (a unit that never mustered has none).
+static func troop_has_tick(unit: Dictionary) -> bool:
+	return float(unit.get(UNIT_BREAK_POINT_KEY, 0.0)) > 0.0
+
+## The status line for a unit's troop bar, in words (`""` when there is nothing to say yet).
+static func troop_status(unit: Dictionary) -> String:
+	var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
+	var fallen := int(unit.get(UNIT_FALLEN_KEY, 0))
+	var when := int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0))
+	var had_battle := bool(unit.get(UNIT_HAS_BATTLE_KEY, false))
+	if bool(unit.get(HudArmyVocab.UNIT_ROUTED_KEY, false)):
+		var full := int(unit.get(UNIT_FULL_STRENGTH_KEY, 0))
+		if had_battle:
+			return (TROOP_STATUS_BROKEN_ALL_FORMAT % [fallen, when]) if fallen >= full and full > 0 \
+				else (TROOP_STATUS_BROKEN_SOME_FORMAT % [fallen, when])
+		return TROOP_BROKEN_TIP
+	if status == HudArmyVocab.STATUS_AT_GATES:
+		return TROOP_STATUS_GATES
+	if had_battle and fallen > 0:
+		return (TROOP_STATUS_HELD + " · " + TROOP_STATUS_FELL_FORMAT % [fallen, when]) \
+			if status == HudArmyVocab.STATUS_HOME else (TROOP_STATUS_FELL_FORMAT % [fallen, when])
+	if had_battle:
+		return TROOP_STATUS_HELD
+	return ""
+
+## The tooltip over a troop bar: the counts.
+static func troop_tip(unit: Dictionary) -> String:
+	var name := String(unit.get(HudArmyVocab.UNIT_NAME_KEY, ""))
+	var full := int(unit.get(UNIT_FULL_STRENGTH_KEY, 0))
+	var wounded := int(unit.get(UNIT_WOUNDED_KEY, 0))
+	var standing := maxi(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) - wounded, 0)
+	var fallen := int(unit.get(UNIT_FALLEN_KEY, 0))
+	var tip := TROOP_TIP_FORMAT % [name, full, standing, fallen] if bool(unit.get(UNIT_HAS_BATTLE_KEY, false)) \
+		else TROOP_TIP_NO_BATTLE_FORMAT % [name, standing, full]
+	if wounded > 0:
+		tip += TROOP_TIP_WOUNDED_FORMAT % wounded
+	return tip
+
+## The militia an answer would raise, estimated from the camp's working people (`workers`) and its call word.
+static func militia_estimate(call_word: String, workers: int) -> int:
+	match call_word:
+		HudBattleVocab.MILITIA_CALL_ALL:
+			return workers
+		HudBattleVocab.MILITIA_CALL_HALF:
+			return roundi(float(workers) * MILITIA_HALF_SHARE_ESTIMATE)
+	return 0
+
+## The odds as `{you, them, you_text}` for one answer: `warriors` at home, `workers` the camp's working people,
+## `them` the attacker's size, `choice` one of CHOICES, `call_word` the Home guard's militia setting.
+static func odds(choice: String, warriors: int, workers: int, them: int, call_word: String) -> Dictionary:
+	match choice:
+		CHOICE_MILITIA:
+			var militia := militia_estimate(HudBattleVocab.MILITIA_CALL_ALL, workers)
+			return {"you": float(warriors + militia), "them": float(them),
+				"you_text": ODDS_YOU_MILITIA_FORMAT % [warriors, militia]}
+		CHOICE_SALLY:
+			return {"you": float(warriors), "them": float(them), "you_text": ODDS_YOU_OPEN_FORMAT % warriors}
+		CHOICE_MOVE:
+			return {"you": ODDS_MIN, "them": float(them), "you_text": ODDS_YOU_NONE}
+	var extra := militia_estimate(call_word, workers)
+	if extra > 0:
+		return {"you": float(warriors + extra), "them": float(them),
+			"you_text": ODDS_YOU_MILITIA_FORMAT % [warriors, extra]}
+	return {"you": float(warriors), "them": float(them),
+		"you_text": ODDS_YOU_FORMAT % [warriors, String(MILITIA_CALL_WORDS.get(call_word, call_word.capitalize()))]}
+
+## The sighted armies closing on a camp the viewer has not waved off: in sight, naming a camp.
+static func closing_armies(sighted: Array, ignored: Dictionary) -> Array:
+	var out: Array = []
+	for variant in sighted:
+		var army: Dictionary = variant
+		if not bool(army.get("in_sight", true)):
+			continue
+		if String(army.get(SIGHTED_TOWARD_NAME_KEY, "")) == "" or String(army.get("kind", "")) == SIGHTED_KIND_SCOUTS:
+			continue
+		if String(army.get("status", "")) == HudArmyVocab.STATUS_AT_GATES:
+			continue
+		if ignored.has(int(army.get("unit", 0))):
+			continue
+		out.append(army)
+	return out
+
+## The sighted armies standing at a camp's gates.
+static func gates_armies(sighted: Array) -> Array:
+	var out: Array = []
+	for variant in sighted:
+		var army: Dictionary = variant
+		if String(army.get("status", "")) == HudArmyVocab.STATUS_AT_GATES and bool(army.get("in_sight", true)):
+			out.append(army)
+	return out
+
+## The viewer's band an army at the gates stands at: the band it names, else the nearest within the gates radius.
+static func camp_near(army: Dictionary, bands: Array) -> Dictionary:
+	var named := int(army.get(SIGHTED_TOWARD_BAND_KEY, 0))
+	var best: Dictionary = {}
+	var best_distance := GATES_CAMP_RADIUS_TILES + 1
+	for variant in bands:
+		var band: Dictionary = variant
+		if named != 0 and int(band.get("band_id", 0)) == named:
+			return band
+		var distance := maxi(absi(int(band.get("current_x", -9999)) - int(army.get("x", 0))),
+			absi(int(band.get("current_y", -9999)) - int(army.get("y", 0))))
+		if distance < best_distance:
+			best_distance = distance
+			best = band
+	return best
+
+## The verdict of a battle for the viewer: `{head, color, why, outcome, mine_won}`. `camp_name` is `""` in the open;
+## `camp_mine` is whether the camp is the viewer's; `my_units` is `{unit id: name}`; `call_word` the militia setting.
+static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, call_word: String,
+		my_units: Dictionary) -> Dictionary:
+	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
+	var mine := 0
+	var militia := 0
+	var theirs := 0
+	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
+		var group: Dictionary = group_variant
+		var start := roundi(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)))
+		if not group_is_mine(group, camp_mine, my_units):
+			theirs += start
+		elif String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) == HudBattleVocab.GROUP_MILITIA:
+			militia += start
+		else:
+			mine += start
+	var is_field := camp_name == ""
+	var held := outcome == HudBattleVocab.OUTCOME_CAMP_HELD
+	var taken := outcome == HudBattleVocab.OUTCOME_CAMP_TAKEN
+	var head := VERDICT_PENDING
+	var ink := HudStyle.WARN
+	var won := false
+	var why := WHY_FACED_FORMAT % [mine, (WHY_AND_MILITIA_FORMAT % militia) if militia > 0 else "", theirs]
+	if outcome == HudBattleVocab.OUTCOME_ONGOING:
+		why += WHY_CONTINUES
+	elif outcome == HudBattleVocab.OUTCOME_SPARED:
+		head = VERDICT_SPARED
+		why += WHY_SPARED
+	elif is_field:
+		won = _viewer_prevailed(battle, my_units, taken)
+		head = VERDICT_WON if won else VERDICT_BEATEN
+		ink = HudStyle.HEALTHY if won else HudStyle.DANGER
+		why += WHY_THEY_BROKE if won else WHY_YOU_BROKE
+	elif camp_mine:
+		won = held
+		head = (VERDICT_HELD if held else VERDICT_FALLEN) % camp_name.to_upper()
+		ink = HudStyle.HEALTHY if held else HudStyle.DANGER
+		why += WHY_THEY_BROKE if held else WHY_YOU_BROKE
+		if militia == 0 and not held:
+			why += WHY_MILITIA_HOME_FORMAT % String(MILITIA_CALL_WORDS.get(call_word, call_word.capitalize()))
+	else:
+		won = taken
+		head = (VERDICT_TOOK if taken else VERDICT_HELD_AGAINST) % camp_name.to_upper()
+		ink = HudStyle.HEALTHY if taken else HudStyle.DANGER
+		why += WHY_THEY_BROKE if taken else WHY_YOU_BROKE
+	if bool(battle.get(HudBattleVocab.BATTLE_SURPRISED_DEFENCE_KEY, false)) and camp_mine and not is_field \
+			and outcome != HudBattleVocab.OUTCOME_ONGOING:
+		why += WHY_CAUGHT_UNREADY
+	return {"head": head, "color": ink, "why": why.strip_edges(), "outcome": outcome, "won": won}
+
+## In the open `camp_taken` reads "the attacking side prevailed": the viewer prevailed when its side attacked and
+## the attackers prevailed, or it did not attack and they did not.
+static func _viewer_prevailed(battle: Dictionary, my_units: Dictionary, attackers_prevailed: bool) -> bool:
+	var attacker := int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
+	if attacker == 0:
+		for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
+			var id := int((group_variant as Dictionary).get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0))
+			if id != 0 and (attacker == 0 or id < attacker):
+				attacker = id
+	return my_units.has(attacker) == attackers_prevailed
+
+## What the battle cost each side, by the groups' own ledgers: `{yours, theirs}` (whole bodies).
+static func cost(battle: Dictionary, camp_mine: bool, my_units: Dictionary) -> Dictionary:
+	var yours := 0.0
+	var theirs := 0.0
+	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
+		var group: Dictionary = group_variant
+		var killed := float(group.get(HudBattleVocab.GROUP_KILLED_KEY, 0.0))
+		if group_is_mine(group, camp_mine, my_units):
+			yours += killed
+		else:
+			theirs += killed
+	return {"yours": roundi(yours), "theirs": roundi(theirs)}
+
+## The replay's frames, one per round of this turn's `round_log`, each
+## `{round, you_standing, you_start, them_standing, them_start, you_broke, them_broke, you_fell, them_fell}`.
+## The round log's groups follow the battle's `groups` order, so the side of each is read off the battle's groups.
+## A battle with no log yet still plays ONE frame, built from the groups' totals.
+static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Dictionary) -> Array:
+	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
+	var mine_flags: Array = []
+	var you_start := 0
+	var them_start := 0
+	for group_variant in groups:
+		var group: Dictionary = group_variant
+		var mine := group_is_mine(group, camp_mine, my_units)
+		mine_flags.append(mine)
+		var start := roundi(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)))
+		if mine:
+			you_start += start
+		else:
+			them_start += start
+	var rows: Array = []
+	var log: Array = battle.get(BATTLE_ROUND_LOG_KEY, [])
+	if log.is_empty():
+		var ledger: Array = []
+		for group_variant in groups:
+			var group: Dictionary = group_variant
+			ledger.append({"standing": float(group.get(HudBattleVocab.GROUP_STANDING_KEY, 0.0)),
+				"broken": bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false))})
+		rows.append({ROUND_NUMBER_KEY: 1, ROUND_GROUPS_KEY: ledger})
+	else:
+		rows = log
+	var frames: Array = []
+	var prev_you := you_start
+	var prev_them := them_start
+	for entry_variant in rows:
+		var entry: Dictionary = entry_variant
+		var you_now := 0
+		var them_now := 0
+		var you_broke := false
+		var them_broke := false
+		var index := 0
+		for group_variant in entry.get(ROUND_GROUPS_KEY, []):
+			var group: Dictionary = group_variant
+			var stand := roundi(float(group.get(HudBattleVocab.GROUP_STANDING_KEY, 0.0)))
+			var broke := bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false))
+			var mine: bool = mine_flags[index] if index < mine_flags.size() else true
+			if mine:
+				you_now += stand
+				you_broke = you_broke or broke
+			else:
+				them_now += stand
+				them_broke = them_broke or broke
+			index += 1
+		frames.append({"round": int(entry.get(ROUND_NUMBER_KEY, frames.size() + 1)), "you_standing": you_now,
+			"you_start": you_start, "them_standing": them_now, "them_start": them_start,
+			"you_broke": you_broke, "them_broke": them_broke,
+			"you_fell": maxi(prev_you - you_now, 0), "them_fell": maxi(prev_them - them_now, 0)})
+		prev_you = you_now
+		prev_them = them_now
+	return frames
+
+## The one-line log of a replay frame.
+static func frame_log(frame: Dictionary) -> String:
+	var yours := int(frame["you_fell"])
+	var theirs := int(frame["them_fell"])
+	var text := REPLAY_LOG_NONE
+	if yours > 0 and theirs > 0:
+		text = REPLAY_LOG_BOTH % [yours, theirs]
+	elif yours > 0:
+		text = REPLAY_LOG_YOURS % yours
+	elif theirs > 0:
+		text = REPLAY_LOG_THEIRS % theirs
+	if bool(frame["you_broke"]):
+		text += REPLAY_LOG_YOU_BREAK
+	if bool(frame["them_broke"]):
+		text += REPLAY_LOG_THEY_BREAK
+	return REPLAY_LOG_FORMAT % [int(frame["round"]), text]
+
+## "holding N%" for a side: its standing against its start.
+static func holding_percent(standing: int, start: int) -> int:
+	if start <= 0:
+		return 0
+	return clampi(roundi(float(standing) * GATES_STATUS_PERCENT / float(start)), 0, int(GATES_STATUS_PERCENT))
+
+## The occupation countdown line: "decides in N turns" from the decide-by turn and now.
+static func decides_text(decide_by: int, turn: int) -> String:
+	var left := decide_by - turn
+	if left <= 0:
+		return OCCUPIED_DECIDES_NOW
+	if left == 1:
+		return OCCUPIED_DECIDES_ONE
+	return OCCUPIED_DECIDES_FORMAT % left
+
+## The share of the occupation's wait already elapsed (0..1) for the countdown bar.
+static func decides_progress(since: int, decide_by: int, turn: int) -> float:
+	var span := maxf(float(decide_by - since), 1.0)
+	return clampf(float(turn - since) / span, 0.0, 1.0)

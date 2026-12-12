@@ -102,6 +102,30 @@ pub struct WarConfig {
     /// Turns a sighted army that left sight is kept as a last-seen entry (`in_sight` false, its
     /// last known tile) before it is dropped. `0` keeps none. A last-seen entry is never a target.
     pub last_seen_fade_turns: u32,
+    /// Turns a unit marching on a camp stands at the gates (`MarchPhase::AtGates`, wire status
+    /// `at_gates`) before the battle opens. `0` opens the battle on arrival, as before.
+    pub standoff_turns: u32,
+    /// Hexes from the camp at which a unit halts at the gates (read only when `standoff_turns > 0`;
+    /// the larger of this and `assault_radius` is the halt distance). `>= 1`.
+    pub standoff_radius: u32,
+    /// Turns a following scout may have its army out of its sight before it turns for home. `>= 1`.
+    pub scout_follow_lose_turns: u32,
+    /// Hexes a scout party's sight is cut by when anyone looks for it (`war::sight_against_scouts`):
+    /// a small party is hard to see. `0` hides nothing extra.
+    pub scout_conceal_tiles: u32,
+    /// Loss share (of start headcount) at which a recon party breaks and goes home: a small party
+    /// of scouts does not stand. In `(0, 1]`.
+    pub scout_break_share: f32,
+    /// Turns a wounded person is out of work and out of fighting before healing. `>= 1`.
+    pub wound_heal_turns: u32,
+    /// Share of the healed who can never fight again (they work). In `[0, 1]`.
+    pub wound_disability_share: f32,
+    /// Share of those unfit to fight who can never work either (dependents like elders). In `[0, 1]`.
+    pub wound_invalid_share: f32,
+    /// Morale a band loses when its camp is taken (`CampTaken`, any victory order). In `[0, 1]`.
+    pub camp_taken_morale_shock: f32,
+    /// Morale a band loses for each warrior of its own killed in a battle at its camp. In `[0, 1]`.
+    pub warrior_lost_morale_shock: f32,
     /// Turns a won unit waits for an order before it Raids. `>= 1`.
     pub victory_order_wait_turns: u32,
     /// Captives a raid may take per standing warrior of the unit. Finite, `>= 0`.
@@ -124,6 +148,50 @@ impl WarConfig {
                 value: self.victory_order_wait_turns.to_string(),
             });
         }
+        if self.standoff_radius == 0 {
+            return Err(CombatConfigError::Invalid {
+                field: "war.standoff_radius",
+                constraint: "be at least 1".to_string(),
+                value: self.standoff_radius.to_string(),
+            });
+        }
+        if self.scout_follow_lose_turns == 0 {
+            return Err(CombatConfigError::Invalid {
+                field: "war.scout_follow_lose_turns",
+                constraint: "be at least 1".to_string(),
+                value: self.scout_follow_lose_turns.to_string(),
+            });
+        }
+        if !(self.scout_break_share > 0.0 && self.scout_break_share <= 1.0) {
+            return Err(CombatConfigError::Invalid {
+                field: "war.scout_break_share",
+                constraint: "be in (0, 1]".to_string(),
+                value: self.scout_break_share.to_string(),
+            });
+        }
+        if self.wound_heal_turns == 0 {
+            return Err(CombatConfigError::Invalid {
+                field: "war.wound_heal_turns",
+                constraint: "be at least 1".to_string(),
+                value: self.wound_heal_turns.to_string(),
+            });
+        }
+        require_unit_range(
+            "war.wound_disability_share",
+            self.wound_disability_share,
+            true,
+        )?;
+        require_unit_range("war.wound_invalid_share", self.wound_invalid_share, true)?;
+        require_unit_range(
+            "war.camp_taken_morale_shock",
+            self.camp_taken_morale_shock,
+            true,
+        )?;
+        require_unit_range(
+            "war.warrior_lost_morale_shock",
+            self.warrior_lost_morale_shock,
+            true,
+        )?;
         require_non_negative_finite("war.captives_per_warrior", self.captives_per_warrior)?;
         require_unit_range("war.raze_burn_share", self.raze_burn_share, true)?;
         require_unit_range("war.conquest_grievance", self.conquest_grievance, true)?;

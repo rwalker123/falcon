@@ -17,11 +17,11 @@ use super::{OrderOfBattle, UnitId};
 use crate::army_config::ArmyConfigHandle;
 use crate::combat_config::CombatConfigHandle;
 use crate::components::{
-    available_workers, BandId, BandName, Expedition, ExpeditionMission, PopulationCohort,
-    ResidentBand, Tile,
+    BandId, BandName, Expedition, ExpeditionMission, PopulationCohort, ResidentBand, Tile,
 };
 use crate::faction_names::FactionNames;
 use crate::grid_utils::hex_distance_wrapped;
+use crate::movement::{hexes_this_turn, MovementGrid, Mover};
 use crate::orders::{FactionId, FactionRegistry};
 use crate::resources::{
     CommandEventEntry, CommandEventKind, CommandEventLog, SimulationConfig, SimulationTick,
@@ -29,6 +29,21 @@ use crate::resources::{
 use crate::snapshot::army::HOME_STATUS;
 use crate::visibility::VisibilityLedger;
 
+/// The level word and status a recon party is shown under.
+const RECON_WORD: &str = "recon";
+const RECON_STATUS: &str = "following";
+
+/// A recon party's player-facing name: its home band's, then "recon".
+pub fn recon_name(band_name: &str) -> String {
+    if band_name.is_empty() {
+        RECON_WORD.to_string()
+    } else {
+        format!("{band_name} {RECON_WORD}")
+    }
+}
+
+/// The least stride a march is read at when it is turned into turns to reach (never divide by 0).
+const MIN_STRIDE: u32 = 1;
 /// Height of one hex row against the width of one hex (`sqrt(3) / 2`), for the compass reading.
 const HEX_ROW_HEIGHT: f32 = 0.866_025_4;
 /// A column offset an odd row sits at under the odd-r layout.
@@ -49,9 +64,55 @@ const COMPASS_WORDS: [&str; 8] = [
     "south-east",
 ];
 
+/// What a sighting is of: an army (a march's unit) or a recon party (scouts following an army).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum SightKind {
+    #[default]
+    Army,
+    Scouts,
+}
+
+impl SightKind {
+    /// The wire word (`SightedArmyState.kind`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SightKind::Army => "army",
+            SightKind::Scouts => "scouts",
+        }
+    }
+}
+
+/// The first key a recon party is filed under in [`SightedArmies`] (a unit id is never this large:
+/// units are minted from 1). A recon party's key is this plus its durable `BandId`, so one map holds
+/// both kinds and `unit_attack` takes either.
+pub const RECON_KEY_BASE: u64 = 1 << 62;
+
+/// The key a recon party is sighted under.
+pub fn recon_key(party: BandId) -> UnitId {
+    UnitId(RECON_KEY_BASE + party.0)
+}
+
+/// The recon party a sighted key names, when it names one.
+pub fn recon_party_of(key: UnitId) -> Option<BandId> {
+    key.0.checked_sub(RECON_KEY_BASE).map(BandId)
+}
+
+/// **The one who-sees-what rule**, read by the sweep for every observer (an away unit, a recon
+/// party, a camp). `distance` is the hexes from the observer to the sighted party. An army is seen
+/// within `war.unit_sight_tiles`; a recon party is small and keeps to cover, so it is seen only
+/// within `war.unit_sight_tiles - war.scout_conceal_tiles`.
+pub fn seen_from(kind: SightKind, distance: u32, war: &crate::combat_config::WarConfig) -> bool {
+    match kind {
+        SightKind::Army => distance <= war.unit_sight_tiles,
+        SightKind::Scouts => distance + war.scout_conceal_tiles <= war.unit_sight_tiles,
+    }
+}
+
 /// **One enemy army a people has sighted.**
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SightedArmy {
+    /// An army, or a recon party (`size` is then its working hands).
+    pub kind: SightKind,
     /// The enemy unit's people.
     pub faction: FactionId,
     /// The unit's resolved name when last sighted.
@@ -75,6 +136,16 @@ pub struct SightedArmy {
     pub in_sight: bool,
     /// The last turn it was in sight.
     pub last_seen_turn: u64,
+    /// **The camp of this people it is closing on**: it moved this sweep and its distance to that
+    /// camp fell. The nearest such camp; `None` when it is not closing on any. Read off observed
+    /// movement only, never off the unit's real target.
+    pub toward_band: Option<BandId>,
+    /// That camp's name (empty when `toward_band` is `None`).
+    pub toward_band_name: String,
+    /// Hexes from the army to that camp.
+    pub hexes_away: u32,
+    /// Turns the army needs to reach that camp at its march pace (`0` when not closing).
+    pub turns_to_reach: u32,
 }
 
 /// **What each people has sighted of other peoples' armies**, as of the last Visibility stage.
@@ -106,6 +177,7 @@ impl SightedArmies {
 
 /// An away unit as the sweep reads it.
 struct Away {
+    kind: SightKind,
     unit: UnitId,
     faction: FactionId,
     pos: UVec2,
@@ -151,19 +223,25 @@ pub fn advance_sightings(
     oob: Res<OrderOfBattle>,
     mut sighted: ResMut<SightedArmies>,
     mut events: ResMut<CommandEventLog>,
-    parties: Query<(&Expedition, &PopulationCohort)>,
+    parties: Query<(
+        &Expedition,
+        &PopulationCohort,
+        Option<&BandId>,
+        Option<&BandName>,
+    )>,
     bands: Query<(&BandId, &BandName, &PopulationCohort), With<ResidentBand>>,
     tiles: Query<&Tile>,
 ) {
     let (width, wrap) = (config.grid_size.x, config.map_topology.wrap_horizontal);
-    let (sight, fade) = {
-        let war = &combat.get().war;
-        (war.unit_sight_tiles, u64::from(war.last_seen_fade_turns))
-    };
+    let tuning = combat.get().battle.movement_tuning();
+    let grid = MovementGrid { width, wrap };
+    let combat_cfg = combat.get();
+    let war = &combat_cfg.war;
+    let fade = u64::from(war.last_seen_fade_turns);
 
     let mut aways: Vec<Away> = parties
         .iter()
-        .filter_map(|(expedition, cohort)| {
+        .filter_map(|(expedition, cohort, ..)| {
             let ExpeditionMission::Attack { unit, .. } = &expedition.mission else {
                 return None;
             };
@@ -171,8 +249,9 @@ pub fn advance_sightings(
             let size = oob
                 .units
                 .get(unit)
-                .map_or(available_workers(cohort.working), |u| u.warriors);
+                .map_or(cohort.work_pool(), |u| u.warriors);
             Some(Away {
+                kind: SightKind::Army,
                 unit: *unit,
                 faction: cohort.faction,
                 pos,
@@ -181,6 +260,29 @@ pub fn advance_sightings(
         })
         .collect();
     aways.sort_by_key(|away| away.unit);
+    // Recon parties (scouts shadowing an army): observers like an away unit, and sighted in turn.
+    let mut recon: Vec<(Away, String)> = parties
+        .iter()
+        .filter(|(expedition, ..)| expedition.scout_pack.follow.is_some())
+        .filter_map(|(_, cohort, id, name)| {
+            let pos = tiles.get(cohort.current_tile).ok()?.position;
+            Some((
+                Away {
+                    kind: SightKind::Scouts,
+                    unit: recon_key(*id?),
+                    faction: cohort.faction,
+                    pos,
+                    size: cohort.work_pool(),
+                },
+                name.map(|n| n.0.clone()).unwrap_or_default(),
+            ))
+        })
+        .collect();
+    recon.sort_by_key(|(away, _)| away.unit);
+    let recon_names: BTreeMap<UnitId, String> = recon
+        .iter()
+        .map(|(away, name)| (away.unit, recon_name(name)))
+        .collect();
 
     let resident: Vec<(BandId, String, FactionId, UVec2)> = bands
         .iter()
@@ -202,14 +304,41 @@ pub fn advance_sightings(
     let mut next: BTreeMap<FactionId, BTreeMap<UnitId, SightedArmy>> = BTreeMap::new();
     for &people in registry.factions() {
         let own: Vec<&Away> = aways.iter().filter(|a| a.faction == people).collect();
+        // Everything of this people's that looks: its away units, its recon parties and its camps.
+        let observers: Vec<UVec2> = own
+            .iter()
+            .map(|a| a.pos)
+            .chain(
+                recon
+                    .iter()
+                    .filter(|(a, _)| a.faction == people)
+                    .map(|(a, _)| a.pos),
+            )
+            .chain(
+                resident
+                    .iter()
+                    .filter(|(_, _, faction, _)| *faction == people)
+                    .map(|(_, _, _, pos)| *pos),
+            )
+            .collect();
         let mut set: BTreeMap<UnitId, SightedArmy> = BTreeMap::new();
-        for enemy in aways.iter().filter(|a| a.faction != people) {
+        let enemies = aways
+            .iter()
+            .chain(recon.iter().map(|(away, _)| away))
+            .filter(|a| a.faction != people);
+        for enemy in enemies {
             let previous = sighted.entry(people, enemy.unit);
-            let on_map =
-                !config.fog_enabled || visibility.is_visible(people, enemy.pos.x, enemy.pos.y);
-            let by_unit = own
-                .iter()
-                .any(|a| hex_distance_wrapped(a.pos, enemy.pos, width, wrap) <= sight);
+            // An army shows on the people's map, or within an observer's sight; a recon party only
+            // within the (cover-cut) sight of an observer.
+            let on_map = enemy.kind == SightKind::Army
+                && (!config.fog_enabled || visibility.is_visible(people, enemy.pos.x, enemy.pos.y));
+            let by_unit = observers.iter().any(|pos| {
+                seen_from(
+                    enemy.kind,
+                    hex_distance_wrapped(*pos, enemy.pos, width, wrap),
+                    war,
+                )
+            });
             if !(on_map || by_unit) {
                 // Out of sight but still away: a last-seen entry, kept for the fade turns.
                 if let Some(last) = previous {
@@ -225,21 +354,34 @@ pub fn advance_sightings(
             let first_seen_turn = previous
                 .filter(|p| p.in_sight)
                 .map_or(tick.0, |p| p.first_seen_turn);
-            let army = SightedArmy {
+            let scouts = enemy.kind == SightKind::Scouts;
+            let mut army = SightedArmy {
+                kind: enemy.kind,
                 faction: enemy.faction,
-                name: oob.unit_name(enemy.unit, &names),
+                name: if scouts {
+                    recon_names.get(&enemy.unit).cloned().unwrap_or_default()
+                } else {
+                    oob.unit_name(enemy.unit, &names)
+                },
                 people_name: names.faction_name(enemy.faction),
                 tile: enemy.pos,
                 size: enemy.size,
                 first_seen_turn,
-                level: oob.level_of(enemy.unit),
-                level_word: oob.level_word(enemy.unit, &army_cfg).to_string(),
-                status: oob
-                    .units
-                    .get(&enemy.unit)
-                    .and_then(|u| u.march.as_ref())
-                    .map_or(HOME_STATUS, |march| march.phase.as_str())
-                    .to_string(),
+                level: if scouts { 0 } else { oob.level_of(enemy.unit) },
+                level_word: if scouts {
+                    RECON_WORD.to_string()
+                } else {
+                    oob.level_word(enemy.unit, &army_cfg).to_string()
+                },
+                status: if scouts {
+                    RECON_STATUS.to_string()
+                } else {
+                    oob.units
+                        .get(&enemy.unit)
+                        .and_then(|u| u.march.as_ref())
+                        .map_or(HOME_STATUS, |march| march.phase.as_str())
+                        .to_string()
+                },
                 prev_tile: sighted
                     .positions
                     .get(&enemy.unit)
@@ -247,8 +389,37 @@ pub fn advance_sightings(
                     .unwrap_or(enemy.pos),
                 in_sight: true,
                 last_seen_turn: tick.0,
+                toward_band: None,
+                toward_band_name: String::new(),
+                hexes_away: 0,
+                turns_to_reach: 0,
             };
-            if !was_in_sight {
+            // Closing on a camp of this people: it moved this sweep and got nearer that camp.
+            let closing = (army.prev_tile != army.tile && !scouts)
+                .then(|| {
+                    resident
+                        .iter()
+                        .filter(|(_, _, faction, _)| *faction == people)
+                        .filter(|(_, _, _, pos)| {
+                            hex_distance_wrapped(army.tile, *pos, width, wrap)
+                                < hex_distance_wrapped(army.prev_tile, *pos, width, wrap)
+                        })
+                        .min_by_key(|(id, _, _, pos)| {
+                            (hex_distance_wrapped(army.tile, *pos, width, wrap), *id)
+                        })
+                })
+                .flatten();
+            if let Some((id, name, _, pos)) = closing {
+                let away = hex_distance_wrapped(army.tile, *pos, width, wrap);
+                let stride =
+                    hexes_this_turn(Mover::People, army.tile, *pos, tuning, grid).max(MIN_STRIDE);
+                army.toward_band = Some(*id);
+                army.toward_band_name = name.clone();
+                army.hexes_away = away;
+                army.turns_to_reach = away.div_ceil(stride);
+            }
+            let status_changed = previous.is_some_and(|p| p.in_sight && p.status != army.status);
+            if !was_in_sight || status_changed {
                 events.push(sighting_event(
                     tick.0, people, enemy.unit, &army, &own, &resident, &oob, &names, width, wrap,
                 ));
@@ -260,7 +431,11 @@ pub fn advance_sightings(
         }
     }
     sighted.by_people = next;
-    sighted.positions = aways.iter().map(|away| (away.unit, away.pos)).collect();
+    sighted.positions = aways
+        .iter()
+        .chain(recon.iter().map(|(away, _)| away))
+        .map(|away| (away.unit, away.pos))
+        .collect();
 }
 
 /// The feed line for one army coming into `people`'s sight: who and where, how many, and how far
@@ -289,13 +464,24 @@ fn sighting_event(
         .min_by_key(|(id, _, _, pos)| (distance_to(*pos), *id))
         .map(|(id, name, _, pos)| (*id, name.clone(), *pos));
 
+    let scouts = army.kind == SightKind::Scouts;
     let mut label = format!(
-        "{}: {} sighted at ({}, {}), {} warriors",
-        army.people_name, army.name, army.tile.x, army.tile.y, army.size
+        "{}: {} sighted at ({}, {}), {} {}",
+        army.people_name,
+        army.name,
+        army.tile.x,
+        army.tile.y,
+        army.size,
+        if scouts { "people" } else { "warriors" }
     );
     let mut detail = format!(
-        "unit={} faction={} x={} y={} size={}",
-        unit.0, army.faction.0, army.tile.x, army.tile.y, army.size
+        "unit={} faction={} x={} y={} size={} kind={}",
+        unit.0,
+        army.faction.0,
+        army.tile.x,
+        army.tile.y,
+        army.size,
+        army.kind.as_str()
     );
     let nearest = near_unit
         .map(|(id, name, pos)| (format!("unit={}", id.0), name, pos))
@@ -309,13 +495,25 @@ fn sighting_event(
             name.replace(' ', "_")
         ));
     }
-    CommandEventEntry::new(
-        tick,
-        CommandEventKind::ArmySighted,
-        people,
-        label,
-        Some(detail),
-    )
+    let kind = if scouts {
+        CommandEventKind::ScoutsSighted
+    } else if army.toward_band.is_some() {
+        label.push_str(&format!(
+            "; closing on {}, {} hexes away, {} turns",
+            army.toward_band_name, army.hexes_away, army.turns_to_reach
+        ));
+        detail.push_str(&format!(
+            " toward_band={} toward_name={} hexes_away={} turns_to_reach={}",
+            army.toward_band.map_or(0, |b| b.0),
+            army.toward_band_name.replace(' ', "_"),
+            army.hexes_away,
+            army.turns_to_reach
+        ));
+        CommandEventKind::ArmyClosing
+    } else {
+        CommandEventKind::ArmySighted
+    };
+    CommandEventEntry::new(tick, kind, people, label, Some(detail))
 }
 
 #[cfg(test)]

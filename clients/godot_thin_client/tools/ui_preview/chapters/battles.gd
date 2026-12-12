@@ -116,7 +116,7 @@ func _battle(camp: int) -> void:
 	h._assert_hud("battle: a fresh militia's bar is not amber", fresh != null and fresh.ink != HudStyle.WARN)
 	var army_skill := surprised_panel.find_child("SkillWord_army", true, false) as Label
 	h._assert_hud("battle: the army's skill tier word is shown",
-		army_skill != null and army_skill.text == HudBattleVocab.SKILL_LABELS[HudBattleVocab.SKILL_TRAINED])
+		army_skill != null and army_skill.text == HudCampStoryVocab.BATTLE_SKILL_FORMAT % HudBattleVocab.SKILL_LABELS[HudBattleVocab.SKILL_TRAINED])
 	h._assert_hud("battle: the army's current front (Wear them down) is offered; the pack has none",
 		surprised_panel.find_child("Front_army_wear_down", true, false) != null
 		and surprised_panel.find_child("Fronts_pack", true, false) == null)
@@ -188,7 +188,7 @@ func _under_event_bar() -> void:
 
 func _settled(camp: int) -> void:
 	var battles = h._hud.battles()
-	h._hud.update_battles([BattleFx.battle(camp, HudBattleVocab.OUTCOME_CAMP_HELD,
+	h._hud.battles().update_battles([BattleFx.battle(camp, HudBattleVocab.OUTCOME_CAMP_HELD,
 		HudBattleVocab.ORDER_HOLD, true, false)])
 	await h._settle()
 	h._hud.update_battles([])

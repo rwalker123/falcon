@@ -3949,10 +3949,8 @@ pub fn settle_bands_roadwork(
     let band_kit: &BandEquipment = match band_equipment.as_deref() {
         Some(ledger) => ledger,
         None => {
-            start_stocked_fallback = BandEquipment::start_stocked_for(
-                equipment_cfg,
-                available_workers(cohort.working) as f32,
-            );
+            start_stocked_fallback =
+                BandEquipment::start_stocked_for(equipment_cfg, cohort.work_pool() as f32);
             &start_stocked_fallback
         }
     };
@@ -5782,10 +5780,18 @@ fn settle_hunt_band_side(
     fauna: &FaunaConfig,
     tick: u64,
     faction: FactionId,
+    wound_turns: u32,
     cohort: &mut PopulationCohort,
     event_log: &mut CommandEventLog,
     belief: Option<BeliefSink<'_>>,
 ) {
+    // The hunt's injuries are wounds like a battle's: out of work for the heal clock, and a share
+    // never come back whole. A hunter is not a warrior, so none of them leaves the army.
+    cohort.apply_wounded(
+        scalar_from_f32(outcome.fight.casualties.wounded),
+        scalar_zero(),
+        wound_turns,
+    );
     // Human text names the SPECIES, never the internal herd id.
     let species_name = fauna
         .species_by_display(species)
@@ -6305,8 +6311,9 @@ pub fn advance_labor_allocation(
         // Normalize each turn: if `working` shrank, trim assignments so Σ ≤ available.
         // **A carried-over battle's militia are not in the pool**: `muster_carried_battles` stamped
         // them before this pass, so the battle outranks the work they would have done.
-        let available =
-            available_workers(cohort.working).saturating_sub(allocation.militia_in_battle);
+        let available = cohort
+            .work_pool()
+            .saturating_sub(allocation.militia_in_battle);
         // **Sized to the band's workers** — a spawn stocks a party's worth, so the absent-component
         // fallback has to as well or a fixture band would resolve as one armed hand and the rest
         // bare ([`BandEquipment::start_stocked_for`]).
@@ -9905,6 +9912,7 @@ pub fn advance_labor_allocation(
                             &fauna,
                             tick.0,
                             faction,
+                            crate::wounds::wound_clock(combat_config.war.wound_heal_turns),
                             &mut cohort,
                             &mut event_log,
                             // A far WORK PARTY fought where its herd stands, not where the band does: like
@@ -10675,6 +10683,7 @@ pub fn advance_labor_allocation(
                         &fauna,
                         tick.0,
                         faction,
+                        crate::wounds::wound_clock(combat_config.war.wound_heal_turns),
                         &mut cohort,
                         &mut event_log,
                         // A far WORK PARTY fought where its herd stands, not where the band does: like
@@ -14822,7 +14831,7 @@ pub fn advance_population_migration(
         // can trigger this, and it reads the source's POST-move brackets: the remnant goes over to
         // the people its leavers joined, as a band — its stores, its entity, its id.
         if let (Some(joined), Some(band_id)) = (tally.joined_people, band_id) {
-            if available_workers(cohort.working) < parent_min_workers {
+            if cohort.work_pool() < parent_min_workers {
                 let left = cohort.faction;
                 cohort.faction = joined;
                 crate::systems::population::push_band_changed_hands_events(
@@ -15725,6 +15734,8 @@ mod labor_yield_tests {
                     last_belief_relay_hops: 0,
                     predators_kept_off: 0,
                     last_cohesion: Default::default(),
+                    pending_war_shock: Default::default(),
+                    wounds: Default::default(),
                     last_leadership: Default::default(),
                 },
                 LaborAllocation {
@@ -15784,6 +15795,7 @@ mod labor_yield_tests {
             &fauna,
             0,
             FactionId(0),
+            0,
             &mut cohort,
             &mut log,
             Some(super::BeliefSink {
@@ -15807,6 +15819,7 @@ mod labor_yield_tests {
             &fauna,
             0,
             FactionId(0),
+            0,
             &mut cohort,
             &mut log,
             Some(super::BeliefSink {

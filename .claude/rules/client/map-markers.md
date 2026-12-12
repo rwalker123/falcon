@@ -2,7 +2,7 @@
 paths:
   - "clients/godot_thin_client/src/scripts/ui/{BandMarkerRenderer,SecondaryMarkerRenderer}.gd"
   - "clients/godot_thin_client/src/scripts/ui/{IconSprites,FoodIcons,SiteSprites,StageSprites}.gd"
-  - "clients/godot_thin_client/src/scripts/ui/{UnitSymbolRenderer,UnitSymbolStyle,NatoSymbolStyle,UnitSymbolIcons}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/{UnitSymbolRenderer,UnitSymbolStyle,NatoSymbolStyle,UnitSymbolIcons,CampStoryRenderer}.gd"
 ---
 
 <!-- Extracted verbatim from lines 1553-1605 of clients/godot_thin_client/CLAUDE.md at blob 20553fb8f9b193b80338a8c06765d511b81b601e
@@ -586,3 +586,9 @@ headquarters staff (drawn automatically on a unit with subordinates), airborne, 
 mountain, motorized, wheeled, ski. Approximated rather than copied from the standard: rocket artillery,
 mortar, maintenance, cbrn, aviation_fixed, missile, signal, transportation and ski. `unit_symbol_legend.png`
 (`tools/unit_symbol_legend.gd`, rendered by `map_preview`) shows every icon and modifier in both frames.
+
+## Camp-under-attack marks and scout symbols (#850)
+
+`CampStoryRenderer` (owned by `MapView`, drawn after the unit symbols) draws from the story controller's `map_story()` pushed through `Hud.camp_story_map_changed` to `Main` to `MapView.set_camp_story`: a **dashed reach ring** (`REACH_RING_HEXES`) round a camp an army closes on with an arrow from the army, the occupier's **flag** over an occupied camp, and a **battlefield mark** that fades over `BATTLEFIELD_MARK_TURNS`. The story is replaced whole.
+
+**Scout parties are NATO symbols too.** `UnitSymbolRenderer.build_specs` takes the viewer's own scouting expeditions (an expedition on none of the named missions) as `KIND_SCOUTS` specs: the `reconnaissance` icon, the APP-6 team mark `Ø` in the level slot (`LEVEL_TEAM`), a heading arrow to the army it follows (`expedition_follow_unit`), caption `Recon` when following and `Scout` otherwise. Another people's sighted scouts (sighted `kind` = `scouts`) are a diamond in their colour captioned `their recon`; a scouts entry never raises a camp warning. `kind` (`SightedArmyState.kind`, "army" or "scouts"; a scouts entry has `levelWord` "recon", status "following" and a synthetic unit key near 2^62 + band id) and `expedition_follow_unit` (`PopulationCohortState.expeditionFollowUnit`, the followed army's key in the same key space as `SightedArmyState.unit`) are decoded by `dict/battles.rs` / `dict/population.rs`. A scouts entry is targetable like an army (`OrderOfBattleController._targetable`) and its picker option and card read hands, not warriors. A following own party reads "Recon (following <army>)" in `DetailFormat.party_mission_label`, naming the army through `HudBandLaborState.sighted_army_name`.

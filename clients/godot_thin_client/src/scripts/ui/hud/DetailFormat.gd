@@ -66,6 +66,12 @@ const MORALE_CAUSE_COHESION := 5
 # The band's leader is failing it: orders Falling or the people hungry at the meal (a band with no leader never reads this).
 const MORALE_CAUSE_LEADERSHIP := 6
 
+# A camp taken or warriors lost (`moraleWar`, the wire's cause 7): the war shock, a one-off.
+const MORALE_CAUSE_WAR := 7
+const MORALE_CAUSE_LABEL_WAR := "the camp was taken or warriors lost"
+## The breakdown row's wording of the same term: "The camp was taken" / "Warriors lost" (the wire carries the sum, not the reason).
+const MORALE_CAUSE_LABEL_WAR_CAPITAL := "The camp was taken / warriors lost"
+
 # Plain-language cause labels, shared by the drawer morale line and the alert reason.
 # Cold reads "harsh climate" because the server penalty fires on hot OR cold deviation.
 const MORALE_CAUSE_LABEL_TERRAIN := "harsh terrain"
@@ -3253,6 +3259,16 @@ static func expedition_mission_label(mission: String) -> String:
         return HudExpeditionVocab.EXPEDITION_MISSION_LABELS[key]
     return key.capitalize() if key != "" else "Expedition"
 
+## A party's mission line: `expedition_mission_label`, except a scout party that follows an army, which is
+## "Recon" (naming the army when the caller knows it: `followed_name`).
+static func party_mission_label(party: Dictionary, followed_name: String = "") -> String:
+    var mission := String(party.get("expedition_mission", ""))
+    if HudFormat.is_recon_party(party):
+        if followed_name.strip_edges() == "":
+            return HudExpeditionVocab.PARTY_RECON_LABEL
+        return HudExpeditionVocab.PARTY_RECON_FOLLOWING_FORMAT % followed_name
+    return expedition_mission_label(mission)
+
 # The tile card's SACRED GROUND row (#870, widened by #703): shown on ANY tile the sim calls sacred ground
 # (`belief_weight` > 0 -- the sim zeroes it below its adoption line, so the client states no line of its
 # own) -- the same strength bar and word the Beliefs pull-down draws, off the tile's own `belief_weight`
@@ -3429,6 +3445,8 @@ static func morale_cause_label(cause: int, terrain_rating: String = "") -> Strin
             return DetailFormat.MORALE_CAUSE_LABEL_CULTURE
         DetailFormat.MORALE_CAUSE_COHESION:
             return DetailFormat.MORALE_CAUSE_LABEL_COHESION
+        DetailFormat.MORALE_CAUSE_WAR:
+            return DetailFormat.MORALE_CAUSE_LABEL_WAR
         DetailFormat.MORALE_CAUSE_LEADERSHIP:
             return DetailFormat.MORALE_CAUSE_LABEL_LEADERSHIP
         _:

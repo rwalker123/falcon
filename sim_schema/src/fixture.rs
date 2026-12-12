@@ -1116,6 +1116,10 @@ fn seed_snapshot() -> WorldSnapshot {
     // level needs elements or the decode guard never reaches the inner ones.
     s.battles = rows();
     for battle in &mut s.battles {
+        battle.round_log = rows();
+        for round in &mut battle.round_log {
+            round.groups = rows();
+        }
         battle.groups = rows();
         for group in &mut battle.groups {
             group.contingents = rows();
@@ -1129,6 +1133,7 @@ fn seed_snapshot() -> WorldSnapshot {
         unit.requested = rows();
     }
     s.sighted_armies = rows();
+    s.occupations = rows();
 
     // --- goodwill --------------------------------------------------------
     // What other peoples are known to think of the viewer's; the cuts are a single table, saturated

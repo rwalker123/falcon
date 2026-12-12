@@ -248,6 +248,9 @@ func _build_send_out_block() -> Control:
 ## "Riverfolk Spears · Riverfolk · 12 warriors".
 func _sighted_option(army: Dictionary) -> String:
 	var size := int(army.get(HudArmyVocab.SIGHTED_SIZE_KEY, 0))
+	if String(army.get(HudArmyVocab.SIGHTED_KIND_KEY, "")) == HudArmyVocab.SIGHTED_KIND_SCOUTS:
+		return HudArmyVocab.SIGHTED_OPTION_RECON_FORMAT % [String(army.get(HudArmyVocab.SIGHTED_NAME_KEY, "")),
+			String(army.get(HudArmyVocab.SIGHTED_PEOPLE_KEY, "")), size]
 	var format := HudArmyVocab.SIGHTED_OPTION_ONE_FORMAT if size == 1 else HudArmyVocab.SIGHTED_OPTION_FORMAT
 	var parts: Array = [String(army.get(HudArmyVocab.SIGHTED_NAME_KEY, "")),
 		String(army.get(HudArmyVocab.SIGHTED_PEOPLE_KEY, ""))]

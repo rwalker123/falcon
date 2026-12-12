@@ -193,7 +193,9 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 96 | Armies that meet on the way (#850): `Battle.camp` became `Battle.site` (`BattleSite::Camp(band)` or `Field { tile }`), `BattleGroup` gained `holds_side`, and `MarchPhase` gained `Meeting { returning }`; a version-95 blob names its camp as a bare band id |
 /// | 97 | Sighting is a decision (#850): `SimState` gained `sighted_armies` (`SightedArmies`), `UnitMarch.target` and `ExpeditionMission::Attack.target` became `MarchTarget` (`Band` or `Army { faction, unit }`), `Unit` gained `sally`, and `CommandEventKind` gained `ArmySighted`; a version-96 blob names a march target as a bare band id |
 /// | 98 | Last-seen armies (#850): `SightedArmy` gained `prev_tile`, `level`, `level_word`, `status`, `in_sight` and `last_seen_turn`, and `SightedArmies` gained `positions` (every away unit's tile as of the last sweep); a version-97 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 98;
+/// | 99 | Camp under attack (#850): `MarchPhase` gained `AtGates { since_turn }`, `Unit` gained `full_strength` and `last_battle` (`LastBattle`), `Battle` gained `round_log`, `ScoutPack` gained `follow` (`ScoutFollow`), and `PopulationCohort` gained `pending_war_shock`; `CommandEventKind` gained `ArmyClosing` and `ArmyAtGates`; a version-98 blob lacks them |
+/// | 100 | Scouts and wounds (#850): `PopulationCohort` gained `wounds` (`WoundLedger`: wounded buckets by turns left, the unfit and unable-to-work counts and their fractional accrual), `SightedArmy` gained `kind` (army or recon party) `scouts_sighted` joined the event kinds and `MarchTarget` gained `Recon`; a version-99 blob lacks them |
+pub const SAVE_FORMAT_VERSION: u32 = 100;
 
 /// gzip level for the payload document.
 ///

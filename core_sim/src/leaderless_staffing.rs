@@ -3670,7 +3670,7 @@ pub(crate) fn with_band_staffing_over<R>(
 ) -> Option<R> {
     let cohort = world.get::<crate::components::PopulationCohort>(band)?;
     let faction = cohort.faction;
-    let available = crate::components::available_workers(cohort.working);
+    let available = cohort.work_pool();
     let band_id = world.get::<BandId>(band).copied();
     let camp = camp_of(world, band);
     let pool = staffable_pool(&allocation, available);
@@ -3842,7 +3842,7 @@ pub fn staffed_hands_lost(world: &bevy::prelude::World, band: bevy::prelude::Ent
         .map(|row| row.workers)
         .sum();
     committed
-        .saturating_sub(crate::components::available_workers(cohort.working))
+        .saturating_sub(cohort.work_pool())
         .min(staffed_hands)
 }
 

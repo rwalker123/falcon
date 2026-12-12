@@ -15,9 +15,9 @@ use bevy::prelude::*;
 use crate::band_names::BandNameCatalogHandle;
 use crate::carry::{carry_capacity, CarryLoad};
 use crate::components::{
-    available_workers, BandEquipment, BandId, DemographicFlowAccumulator, LaborAllocation,
-    LocalStore, MaterialDraw, MoraleCause, MoraleContributions, PopulationCohort, ResidentBand,
-    StartingUnit, Tile, TransferCause, TransferCounterparty, TransferDirection, TransferLedger,
+    BandEquipment, BandId, DemographicFlowAccumulator, LaborAllocation, LocalStore, MaterialDraw,
+    MoraleCause, MoraleContributions, PopulationCohort, ResidentBand, StartingUnit, Tile,
+    TransferCause, TransferCounterparty, TransferDirection, TransferLedger,
 };
 use crate::culture::CultureManager;
 use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle};
@@ -149,7 +149,7 @@ pub struct SplitBand {
 /// that wants to answer the same question ahead of time run one rule set rather than two that agree
 /// by habit.
 ///
-/// `parent_workers` is the parent's **assignable** worker count ([`available_workers`]), which is
+/// `parent_workers` is the parent's **assignable** worker count ([`available_workers`](crate::components::available_workers)), which is
 /// what the player is choosing from; the fractional remainder of the cohort is not on the table.
 pub fn split_refusals(asked: u32, parent_workers: u32, settle: &SettleConfig) -> Vec<SplitRefusal> {
     let mut refusals = Vec::new();
@@ -286,7 +286,7 @@ pub fn split_band_from_parent_with(
     let Some(cohort) = world.get::<PopulationCohort>(parent) else {
         return Err(SplitRefusals::from(vec![SplitRefusal::NotAResidentBand]));
     };
-    let parent_workers = available_workers(cohort.working);
+    let parent_workers = cohort.work_pool();
     let refusals = split_refusals(asked, parent_workers, settle);
     if !refusals.is_empty() {
         return Err(SplitRefusals::from(refusals));
@@ -296,6 +296,8 @@ pub fn split_band_from_parent_with(
     // was chosen from: the fractional remainder is real people who eat, and dividing by the rounded
     // figure would hand the new band a slightly different slice of children than of workers.
     let mut child = cohort.clone();
+    // The wounded stay with the band that bore them.
+    child.wounds = Default::default();
     let share = if cohort.working > scalar_zero() {
         scalar_from_f32(asked as f32) / cohort.working
     } else {
@@ -967,7 +969,7 @@ struct SplinterHands {
 
 /// **How many kits a splinter's default carries — always its proportional share**:
 /// `floor(source kits × asked ÷ the parent's WHOLE working hands)`, on the ratio in exact integers
-/// ([`whole_share`]). The denominator is whole hands ([`available_workers`]), not the fractional
+/// ([`whole_share`]). The denominator is whole hands ([`available_workers`](crate::components::available_workers)), not the fractional
 /// working value: a parent with a kit per hand (17 on 17, splitting 6) gives exactly 6, where 17.85
 /// would floor to 5. A parent short of kits (12 on 17) gives 4 and keeps 8; a parent with spares
 /// (20 on 17) gives 7 — the spares are shared too, so there is no cap at `asked`.

@@ -772,11 +772,25 @@ pub fn rest_overnight(battle: &mut Battle, config: &BattleConfig) {
 /// ends. A battle unsettled at the limit carries over with its damage on the ledgers.
 pub fn fight_turn(battle: &mut Battle, ctx: &RoundContext) -> Vec<RoundReport> {
     let mut reports = Vec::new();
+    battle.round_log.clear();
     for _ in 0..ctx.battle.rounds_per_turn {
         if battle.outcome.is_some() {
             break;
         }
         reports.push(fight_round(battle, ctx));
+        battle.round_log.push(crate::battle::RoundLogEntry {
+            round: battle.rounds_fought,
+            groups: battle
+                .groups
+                .iter()
+                .map(|group| crate::battle::RoundLogGroup {
+                    standing: group.standing(),
+                    killed: group.killed,
+                    wounded: group.wounded,
+                    broken: group.broken,
+                })
+                .collect(),
+        });
     }
     reports
 }

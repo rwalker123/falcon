@@ -662,9 +662,38 @@ func _resolve_style(kind: String, detail: String, rung: String) -> Dictionary:
 ## `bracket`/`cause` on `died`, whose label already says "An elder died of cold in Band 1" — is
 ## contradicted by `DETAIL_VALUE_LABELS`, which names exactly those values, so the trailing column
 ## restates them compactly on purpose. Add the parameter when a rule needs it, not before.
-static func detail_phrase(detail: String) -> String:
+## A battle row's detail in plain words ("4 of yours fell · 2 of theirs"), never the engine's own fields
+## (`wounded=0.597`, `hidden_killed=`, `index=`, `outcome=CampTaken`): numbers are whole people, a side that lost
+## nobody says nothing, and the group / index / outcome tokens are join keys the label already speaks for.
+static func battle_detail_phrase(kind: String, detail: String) -> String:
+	var values: Dictionary = {}
+	for token in detail.split(" ", false):
+		var split := token.find("=")
+		if split > 0:
+			values[token.substr(0, split)] = token.substr(split + 1)
+	var parts: Array[String] = []
+	if kind == HudEventVocab.KIND_BATTLE_ROUND:
+		var yours := roundi(float(values.get("killed", "0")))
+		var theirs := roundi(float(values.get("pack_killed", "0")))
+		var wounded := roundi(float(values.get("wounded", "0")))
+		if yours > 0:
+			parts.append(HudEventVocab.BATTLE_YOURS_FELL_FORMAT % yours)
+		if theirs > 0:
+			parts.append(HudEventVocab.BATTLE_THEIRS_FELL_FORMAT % theirs if yours > 0 \
+				else HudEventVocab.BATTLE_THEIRS_ONLY_FORMAT % theirs)
+		if wounded > 0:
+			parts.append(HudEventVocab.BATTLE_WOUNDED_FORMAT % wounded)
+	elif kind == HudEventVocab.KIND_BATTLE_ENDED:
+		var rounds := int(String(values.get("rounds", "0")))
+		if rounds > 0:
+			parts.append((HudEventVocab.BATTLE_ROUNDS_ONE if rounds == 1 else HudEventVocab.BATTLE_ROUNDS_FORMAT % rounds))
+	return HudEventVocab.DETAIL_PHRASE_SEPARATOR.join(parts)
+
+static func detail_phrase(detail: String, kind: String = "") -> String:
 	if detail == "":
 		return ""
+	if HudEventVocab.BATTLE_KINDS.has(kind):
+		return battle_detail_phrase(kind, detail)
 	if _is_prose_detail(detail):
 		return detail
 	var fragments: Array[String] = []
@@ -1431,8 +1460,8 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	# ingest for the same reason the band label is: the raw detail stays the input to
 	# `_detail_status_key`, and a stored phrase would start matching prose.
 	# An army-sighted row's label already says everything its tokens do (unit, size, where).
-	var detail := "" if String(event.get("kind", "")) == HudEventVocab.KIND_ARMY_SIGHTED \
-		else detail_phrase(String(event["detail"]))
+	var detail := "" if [HudEventVocab.KIND_ARMY_SIGHTED, HudEventVocab.KIND_SCOUTS_SIGHTED, HudEventVocab.KIND_ARMY_CLOSING, HudEventVocab.KIND_ARMY_AT_GATES].has(String(event.get("kind", ""))) \
+		else detail_phrase(String(event["detail"]), String(event.get("kind", "")))
 	if detail != "":
 		var detail_label := _make_detail_label(detail)
 		line.add_child(detail_label)
@@ -1487,7 +1516,7 @@ func _work_tab_link_band(event: Dictionary) -> int:
 ## Whether an army-sighted row still offers its two choices: its army is in sight now and the player has
 ## not answered `Keep going`.
 func _offers_attack(event: Dictionary) -> bool:
-	if String(event.get("kind", "")) != HudEventVocab.KIND_ARMY_SIGHTED:
+	if not HudEventVocab.SIGHTING_KINDS.has(String(event.get("kind", ""))):
 		return false
 	var enemy := _detail_token(String(event["detail"]), "unit")
 	return enemy.is_valid_int() and bool((_sighted_units.get(int(enemy), {}) as Dictionary).get("in_sight", false)) \
@@ -1496,7 +1525,7 @@ func _offers_attack(event: Dictionary) -> bool:
 ## Whether an army-sighted row's army can no longer be attacked (a last-seen entry, or gone from the list) and the
 ## player has not answered: the row says so in place of the buttons, since the server refuses `unit_attack` on it.
 func _shows_out_of_sight(event: Dictionary) -> bool:
-	return String(event.get("kind", "")) == HudEventVocab.KIND_ARMY_SIGHTED and not _offers_attack(event) \
+	return HudEventVocab.SIGHTING_KINDS.has(String(event.get("kind", ""))) and not _offers_attack(event) \
 		and not _attack_dismissed.has(int(event.get("seq", 0)))
 
 func _make_attack_link(event: Dictionary) -> Button:
@@ -1593,6 +1622,8 @@ func _row_label(event: Dictionary) -> String:
 	var camp_label := _camp_event_label(String(event.get("kind", "")), raw_label, detail)
 	if String(event.get("kind", "")) == HudEventVocab.KIND_ARMY_SIGHTED:
 		return _army_sighted_label(raw_label, detail)
+	if String(event.get("kind", "")) == HudEventVocab.KIND_SCOUTS_SIGHTED:
+		return HudEventVocab.SCOUTS_SIGHTED_LABEL
 	return camp_label if camp_label != raw_label else label
 
 ## **AN ARMY-SIGHTED LABEL IS COMPOSED HERE**, in on-screen words ("2nd Squad sights the Riverfolk Spears
@@ -1719,7 +1750,7 @@ func _detail_token(detail: String, key: String) -> String:
 
 func _row_tooltip(event: Dictionary) -> String:
 	var parts: Array[String] = [_row_label(event)]
-	var detail := detail_phrase(String(event["detail"]))
+	var detail := detail_phrase(String(event["detail"]), String(event.get("kind", "")))
 	if detail != "":
 		parts.append(detail)
 	parts.append("%s · %s" % [String(event["kind"]), String(event["rung"])])

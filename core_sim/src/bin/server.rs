@@ -29,7 +29,7 @@ use core_sim::record::{CommandRecord, RecordingSink, RunInfo, RunRecorder, RECOR
 use core_sim::sim_state::{restore_sim_state, Replaying};
 use core_sim::turn_profile;
 use core_sim::{
-    apply_port_base, available_workers, carry_runtime_owned_fields, carry_world_identity,
+    apply_port_base, carry_runtime_owned_fields, carry_world_identity,
     load_simulation_config_for_new_world, resolve_active_profile, BandBench, BandEquipment,
     BandTravel, BandWorkforce, BeatCatalogHandle, BeatConfigHandle, BeatLedger, BenchQueueError,
     BuildSource, CombatConfigHandle, Expedition, ExpeditionConfigHandle, ExpeditionMission,
@@ -1475,6 +1475,8 @@ enum Command {
         pack: Vec<TradeCargoItem>,
         /// What the party does with the pack when it sights a stranger.
         strangers: sim_runtime::StrangersKind,
+        /// Shadow this sighted enemy army (`follow <unit>`).
+        follow_unit: Option<u64>,
     },
     RecallExpedition {
         faction: FactionId,
@@ -3978,6 +3980,7 @@ fn handle_send_expedition(
         kit_id,
         Vec::new(),
         sim_runtime::StrangersKind::Keep,
+        None,
     );
 }
 
@@ -3998,7 +4001,33 @@ fn handle_send_scout(
     kit_id: Option<String>,
     pack: Vec<TradeCargoItem>,
     strangers: sim_runtime::StrangersKind,
+    follow_unit: Option<u64>,
 ) {
+    // **A follow order is judged first**: the army must be in this people's sight now (the
+    // `unit_attack` rule), and the party is aimed at where it was seen, not at the tile the
+    // command named.
+    let follow = match follow_unit {
+        None => None,
+        Some(raw) => {
+            let unit = core_sim::army::UnitId(raw);
+            let seen = app
+                .world
+                .resource::<core_sim::army::sighting::SightedArmies>()
+                .get(faction, unit)
+                .map(|army| army.tile);
+            let Some(tile) = seen else {
+                emit_command_failure(
+                    app,
+                    CommandEventKind::ExpeditionSent,
+                    faction,
+                    "send_expedition: that army is not in sight, so there is nothing for a recon party to follow.",
+                );
+                return;
+            };
+            Some((unit, tile))
+        }
+    };
+    let (target_x, target_y) = follow.map_or((target_x, target_y), |(_, tile)| (tile.x, tile.y));
     // **The kit fails closed, and is resolved before anything is drawn** — the rule every other
     // launch verb follows, so a party is never half-outfitted off a refused order.
     let kit = {
@@ -4065,7 +4094,7 @@ fn handle_send_scout(
         return;
     };
     let current_tile = band_cohort.current_tile;
-    let band_working = band_cohort.working;
+    let band_working = band_cohort.work_pool();
     let mut expedition_cohort = band_cohort.clone();
     let Some(band_tile) = app.world.get::<Tile>(current_tile) else {
         return;
@@ -4084,7 +4113,7 @@ fn handle_send_scout(
     // The hands the player's own orders (and the walkers) leave; the sim-staffed rows give theirs up.
     let max_party = band_workforce(app, band.entity)
         .partyable()
-        .min(available_workers(band_working));
+        .min(band_working);
     if party_workers < 1 || party_workers > max_party {
         emit_command_failure(
             app,
@@ -4169,6 +4198,8 @@ fn handle_send_scout(
     // A party is no band of its own people: it takes no cohesion term and no cohesion reading.
     expedition_cohort.last_cohesion = core_sim::CohesionReading::default();
     expedition_cohort.last_leadership = Default::default();
+    // A party is the fit: the band's wounds stay with the band.
+    expedition_cohort.wounds = Default::default();
     expedition_cohort.last_morale_contributions.cohesion = Scalar::from_i64(0);
     expedition_cohort.sync_size();
 
@@ -4252,6 +4283,10 @@ fn handle_send_scout(
                         sim_runtime::StrangersKind::Give => core_sim::StrangersOrder::Give,
                         sim_runtime::StrangersKind::Offer => core_sim::StrangersOrder::Offer,
                     },
+                    follow: follow.map(|(unit, _)| core_sim::ScoutFollow {
+                        unit,
+                        lost_turns: 0,
+                    }),
                     ..Default::default()
                 },
                 aim: None,
@@ -4269,7 +4304,12 @@ fn handle_send_scout(
         CommandEventKind::ExpeditionSent,
         faction,
         band.id,
-        format!("{} expedition -> ({}, {})", band.label, target_x, target_y),
+        // A party shadowing an army is a recon party in every line the player reads.
+        if follow.is_some() {
+            format!("{} recon -> ({}, {})", band.label, target_x, target_y)
+        } else {
+            format!("{} expedition -> ({}, {})", band.label, target_x, target_y)
+        },
         Some(format!(
             "status=applied workers={} provisions_drawn={} distance={} expedition={}",
             party_workers,
@@ -4349,7 +4389,7 @@ fn outfit_detached_party(
     // The hands the player's own orders (and the walkers) leave; the sim-staffed rows give theirs up.
     let max_party = band_workforce(app, band.entity)
         .partyable()
-        .min(available_workers(cohort.working));
+        .min(cohort.work_pool());
     if party_workers < 1 || party_workers > max_party {
         emit_command_failure(
             app,
@@ -4743,6 +4783,7 @@ fn launch_party_from_band(
     cohort.stores.add_food_mix(&orders.provisions);
     cohort.age_turns = 0;
     cohort.grievance = Scalar::from_i64(0);
+    cohort.wounds = Default::default();
     cohort.sync_size();
 
     // A detached party is a band in its own right, so it takes its own durable id.
@@ -5752,6 +5793,8 @@ fn handle_recall_expedition(
     let label = starting_unit_label(app, entity);
     if let Some(mut expedition) = app.world.get_mut::<Expedition>(entity) {
         expedition.phase = ExpeditionPhase::Returning;
+        // A recon party that is recalled stops following, or `follow_armies` would turn it round.
+        expedition.scout_pack.follow = None;
     }
     let tick = app.world.resource::<SimulationTick>().0;
     if let Some(at) = cancel_party_standing_in_camp(app, entity) {
@@ -8975,6 +9018,7 @@ fn command_from_payload(
             kit_id,
             pack,
             strangers,
+            follow_unit,
         } => Some(Command::SendExpedition {
             faction: FactionId(faction_id),
             band_id,
@@ -8984,6 +9028,7 @@ fn command_from_payload(
             kit_id,
             pack,
             strangers,
+            follow_unit,
         }),
         ProtoCommandPayload::RecallExpedition {
             faction_id,
@@ -9708,6 +9753,9 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::CampRazed => "Camp razed",
         CommandEventKind::CampConquered => "Camp conquered",
         CommandEventKind::ArmySighted => "Army sighted",
+        CommandEventKind::ArmyClosing => "Army closing",
+        CommandEventKind::ArmyAtGates => "Army at the gates",
+        CommandEventKind::ScoutsSighted => "Recon sighted",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",
@@ -10400,6 +10448,7 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             kit_id,
             pack,
             strangers,
+            follow_unit,
         } => {
             handle_send_scout(
                 app,
@@ -10411,6 +10460,7 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
                 kit_id,
                 pack,
                 strangers,
+                follow_unit,
             );
         }
         Command::RecallExpedition {
@@ -11941,6 +11991,8 @@ mod tests {
                     last_belief_relay_hops: 0,
                     predators_kept_off: 0,
                     last_cohesion: Default::default(),
+                    pending_war_shock: Default::default(),
+                    wounds: Default::default(),
                     last_leadership: Default::default(),
                 },
                 LaborAllocation {
@@ -18204,6 +18256,77 @@ mod tests {
     /// **A party recalled in the FIELD still walks home and folds back** — the cancel above must not
     /// have become the only way a recall ever completes. Its workers rejoin the band on arrival, so
     /// the two paths differ in when they settle and in nothing else.
+    /// The published `expeditionFollowUnit` of the one detached party in the world.
+    fn published_follow_unit(app: &mut bevy::prelude::App) -> u64 {
+        use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+
+        recapture_snapshot_in_place(&mut app.world);
+        let seat = app
+            .world
+            .resource::<SnapshotHistory>()
+            .primary_audience()
+            .expect("a snapshot was captured");
+        let bytes = app
+            .world
+            .resource_mut::<SnapshotHistory>()
+            .publish_full_frame_for(seat)
+            .expect("the seat has a frame to republish");
+        let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
+        envelope
+            .payload_as_snapshot()
+            .expect("a snapshot")
+            .population()
+            .and_then(|section| section.populations())
+            .expect("a population section")
+            .iter()
+            .find(|cohort| cohort.isExpedition())
+            .map(|cohort| cohort.expeditionFollowUnit())
+            .expect("the party is on the frame")
+    }
+
+    #[test]
+    fn a_following_recon_party_publishes_its_army_and_a_recall_clears_it() {
+        const ARMY: u64 = 4242;
+        let mut app = build_world_app();
+        app.world
+            .insert_resource(CommandSenderResource(unbounded::<CommandDelivery>().0));
+        let faction = FactionId(0);
+        let (_band, party, _working) = launch_a_raiding_party(&mut app, faction);
+        assert_eq!(published_follow_unit(&mut app), 0, "not following: 0");
+        app.world
+            .get_mut::<Expedition>(party)
+            .expect("an expedition")
+            .scout_pack
+            .follow = Some(core_sim::ScoutFollow {
+            unit: core_sim::army::UnitId(ARMY),
+            lost_turns: 0,
+        });
+        assert_eq!(published_follow_unit(&mut app), ARMY, "following: the army");
+        // Out in the field, so the recall walks it home instead of cancelling it in camp.
+        let camp = app
+            .world
+            .get::<PopulationCohort>(party)
+            .unwrap()
+            .current_tile;
+        let camp = app.world.get::<Tile>(camp).unwrap().position;
+        let out_there = app
+            .world
+            .resource::<TileRegistry>()
+            .index(camp.x + 5, camp.y)
+            .expect("a tile east of camp");
+        app.world
+            .get_mut::<PopulationCohort>(party)
+            .unwrap()
+            .current_tile = out_there;
+        let party_band_id = *app.world.get::<BandId>(party).expect("party BandId");
+        handle_recall_expedition(&mut app, faction, party_band_id.0);
+        assert!(
+            app.world.entities().contains(party),
+            "recalled, not removed"
+        );
+        assert_eq!(published_follow_unit(&mut app), 0, "recalled: cleared");
+    }
+
     #[test]
     fn a_party_recalled_in_the_field_walks_home_and_folds_back() {
         const TILES_FROM_CAMP: u32 = 5;
@@ -21019,7 +21142,7 @@ mod tests {
             let faction = FactionId(0);
             let herd_id = seed_herd(&mut app, UVec2::new(1, 1), None);
             let band = spawn_addressable_band(&mut app, faction, &herd_id);
-            let pool = available_workers(
+            let pool = core_sim::available_workers(
                 app.world
                     .get::<PopulationCohort>(band)
                     .expect("the fixture band exists")
@@ -21042,7 +21165,7 @@ mod tests {
                 .world
                 .query::<(&Expedition, &PopulationCohort)>()
                 .iter(&app.world)
-                .map(|(_, cohort)| available_workers(cohort.working))
+                .map(|(_, cohort)| cohort.work_pool())
                 .collect();
             assert_eq!(
                 launched,
@@ -21059,7 +21182,7 @@ mod tests {
             let faction = FactionId(0);
             let herd_id = seed_herd(&mut app, UVec2::new(1, 1), None);
             let band = spawn_addressable_band(&mut app, faction, &herd_id);
-            let pool = available_workers(
+            let pool = core_sim::available_workers(
                 app.world
                     .get::<PopulationCohort>(band)
                     .expect("the fixture band exists")
@@ -23090,7 +23213,7 @@ mod tests {
         let coord = UVec2::new(1, 1);
         let tile = seed_tile_grid(app, coord);
         let band = spawn_idle_band(app, faction, tile);
-        let available = available_workers(
+        let available = core_sim::available_workers(
             app.world
                 .get::<PopulationCohort>(band)
                 .expect("band has a cohort")
@@ -23251,7 +23374,7 @@ mod tests {
         let coord = UVec2::new(1, 1);
         let tile = seed_tile_grid(&mut app, coord);
         let band = spawn_idle_band(&mut app, faction, tile);
-        let available = available_workers(
+        let available = core_sim::available_workers(
             app.world
                 .get::<PopulationCohort>(band)
                 .expect("band has a cohort")
@@ -24431,7 +24554,7 @@ mod tests {
         assert_eq!(
             app.world
                 .get::<PopulationCohort>(party)
-                .map(|party| core_sim::available_workers(party.working)),
+                .map(|party| party.work_pool()),
             Some(TRADE_PARTY),
             "the proposal's party size carried over"
         );
@@ -24548,6 +24671,7 @@ mod tests {
             None,
             food_cargo(TRADE_CARGO_FOOD),
             sim_runtime::StrangersKind::Offer,
+            None,
         );
         let party = launched_party(&mut app).expect("the scout left");
         let expedition = app.world.get::<Expedition>(party).expect("the party");
@@ -24603,6 +24727,7 @@ mod tests {
                 None,
                 pack,
                 strangers,
+                None,
             );
             assert!(launched_party(&mut app).is_none(), "refused: {why}");
             assert!(
@@ -31360,6 +31485,7 @@ mod tests {
             None,
             Vec::new(),
             sim_runtime::StrangersKind::default(),
+            None,
         );
         assert!(
             launched_party(&mut app).is_some(),
@@ -32951,10 +33077,7 @@ mod long_move_tests {
     fn split_off(app: &mut bevy::prelude::App, home: Entity, home_id: u64) -> (Entity, u64) {
         let (faction, workers) = {
             let cohort = app.world.get::<PopulationCohort>(home).expect("a cohort");
-            (
-                cohort.faction,
-                core_sim::available_workers(cohort.working) / SPLIT_IN_HALF,
-            )
+            (cohort.faction, cohort.work_pool() / SPLIT_IN_HALF)
         };
         handle_split_band(app, faction, Some(home_id), workers);
         let mut query = app

@@ -14,6 +14,7 @@ pub mod field;
 pub mod front;
 pub mod muster;
 pub mod orders;
+mod recon;
 pub mod round;
 pub mod skill;
 pub mod surprise;
@@ -381,6 +382,26 @@ pub struct Battle {
     pub outcome: Option<BattleOutcome>,
     /// Which sides were caught unready when the battle opened ([`is_surprised`]).
     pub surprise: Surprise,
+    /// **This turn's rounds, one entry each** (rewritten by every [`round::fight_turn`]): each
+    /// group's ledger after the round, for the client's replay.
+    pub round_log: Vec<RoundLogEntry>,
+}
+
+/// One group's ledger after a round (a [`Battle::round_log`] row).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RoundLogGroup {
+    pub standing: f32,
+    pub killed: f32,
+    pub wounded: f32,
+    pub broken: bool,
+}
+
+/// One round of a turn: its number (`rounds_fought` after it) and every group's ledger, in
+/// [`Battle::groups`] order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RoundLogEntry {
+    pub round: u32,
+    pub groups: Vec<RoundLogGroup>,
 }
 
 /// **Which sides of a battle are surprised.** Its effect is round 1 only
@@ -478,6 +499,7 @@ impl Battles {
                 groups,
                 outcome: None,
                 surprise: Surprise::default(),
+                round_log: Vec::new(),
             },
         );
         id

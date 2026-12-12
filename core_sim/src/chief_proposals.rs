@@ -1669,11 +1669,9 @@ pub fn probed_order_kind_of_row(
     target: &LaborTarget,
 ) -> Option<&'static str> {
     let kit = world.get::<crate::components::BandEquipment>(entity)?;
-    let hands = crate::components::available_workers(
-        world
-            .get::<crate::components::PopulationCohort>(entity)?
-            .working,
-    );
+    let hands = world
+        .get::<crate::components::PopulationCohort>(entity)?
+        .work_pool();
     crate::take_claims::with_world_sources(world, faction, |sources| {
         let refill = sources.labor.keep_on_hand_refill_turns as f32;
         let crew = crate::food_orders::probe_crew(hands);

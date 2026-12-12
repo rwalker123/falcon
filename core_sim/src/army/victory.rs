@@ -16,9 +16,8 @@ use crate::carry::held_load;
 use crate::combat_config::{CombatConfigHandle, WarConfig};
 use crate::command_seam::CommandRefusal;
 use crate::components::{
-    available_workers, BandEquipment, BandId, Expedition, LaborAllocation, PopulationCohort,
-    ResidentBand, TransferCause, TransferCounterparty, TransferCrossing, TransferDirection, FODDER,
-    FOOD,
+    BandEquipment, BandId, Expedition, LaborAllocation, PopulationCohort, ResidentBand,
+    TransferCause, TransferCounterparty, TransferCrossing, TransferDirection, FODDER, FOOD,
 };
 use crate::dealings::pack_of;
 use crate::equipment_config::EquipmentConfigHandle;
@@ -195,7 +194,9 @@ fn raid(
     let working = world
         .get::<PopulationCohort>(party)
         .map_or(Scalar::zero(), |c| c.working);
-    let standing = available_workers(working);
+    let standing = world
+        .get::<PopulationCohort>(party)
+        .map_or(0, |c| c.fight_pool());
     let held = {
         let cohort = world.get::<PopulationCohort>(party);
         let gear = world.get::<BandEquipment>(party);
@@ -289,7 +290,7 @@ fn raid(
         }
         // Captives are workers only (they are what folds into the home band's working pool).
         let wanted = (war.captives_per_warrior * standing as f32).floor() as u32;
-        captives = wanted.min(available_workers(from.working));
+        captives = wanted.min(from.work_pool());
         if captives > 0 {
             let moved = Scalar::from_u32(captives);
             from.working = (from.working - moved).max(Scalar::zero());

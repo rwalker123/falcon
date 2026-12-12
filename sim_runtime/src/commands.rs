@@ -693,6 +693,10 @@ pub enum CommandPayload {
         pack: Vec<TradeCargoItem>,
         /// What the party does with the pack when it sights a stranger. `Keep` is the default.
         strangers: StrangersKind,
+        /// **Shadow an enemy army**: the sighted enemy unit's id (`follow <unit>` on the text
+        /// grammar). The target tile is then only where the army was sighted; the party re-aims at
+        /// it each turn. `None` = an ordinary scout.
+        follow_unit: Option<u64>,
     },
     RecallExpedition {
         faction_id: u32,
@@ -2912,6 +2916,7 @@ impl CommandEnvelope {
                 kit_id,
                 pack,
                 strangers,
+                follow_unit,
             } => pb::command_envelope::Command::SendExpedition(pb::SendExpeditionCommand {
                 faction_id: *faction_id,
                 band_id: *band_id,
@@ -2925,6 +2930,7 @@ impl CommandEnvelope {
                     StrangersKind::Give => pb::StrangersOrderKind::Give,
                     StrangersKind::Offer => pb::StrangersOrderKind::Offer,
                 } as i32,
+                follow_unit: *follow_unit,
             }),
             CommandPayload::RecallExpedition {
                 faction_id,
@@ -3812,6 +3818,7 @@ impl CommandEnvelope {
                     Ok(pb::StrangersOrderKind::Offer) => StrangersKind::Offer,
                     _ => StrangersKind::Keep,
                 },
+                follow_unit: cmd.follow_unit,
             },
             pb::command_envelope::Command::RecallExpedition(cmd) => {
                 CommandPayload::RecallExpedition {
@@ -5269,6 +5276,7 @@ mod tests {
                     amount: 2.0,
                 }],
                 strangers: StrangersKind::Offer,
+                follow_unit: Some(9),
             },
         ] {
             let envelope = CommandEnvelope {

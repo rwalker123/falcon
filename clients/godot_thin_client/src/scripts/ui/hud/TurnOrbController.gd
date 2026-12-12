@@ -84,6 +84,11 @@ var _dealing_attention: Array = []
 # subsequent snapshot. Keyed by beat_id.
 var _auto_opened_forks: Dictionary = {}
 var _fork_panel: NarrativeForkPanel = null
+## True while a battle surface (the battle panel, its replay, the at-the-gates banner) is up: a fork never opens
+## over it. The fork is HELD behind a chip, and End Turn opens it first -- answering it then ends the turn.
+var _card_up: bool = false
+var _end_turn_after_answer: bool = false
+var _held_chip: PanelContainer = null
 var _voice_medium_id: String = TellingPanel.MEDIUM_ORAL
 
 func _init(turn_orb: TurnOrb, host: Node, telling: TellingPanel, note_sink: Callable) -> void:
@@ -93,6 +98,7 @@ func _init(turn_orb: TurnOrb, host: Node, telling: TellingPanel, note_sink: Call
 	_note_sink = note_sink
 	_connect_turn_orb()
 	_ensure_fork_panel()
+	_turn_orb.advance_interceptor = _intercept_advance
 
 ## Wire the turn orb: it re-emits the existing advance/jump signals, so the Main wiring
 ## (next_turn_requested / alert_focus_requested → MapView.focus_on_tile) is unchanged — the orb just
@@ -288,7 +294,7 @@ func _pending_fork_attention() -> Array:
 		rows.append({
 			"kind": HudAttentionVocab.ATTENTION_KIND_DECISION,
 			"severity": HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL,
-			"blocking": true,
+			"blocking": not _card_up,
 			"label": HudAttentionVocab.ATTENTION_DECISION_LABEL,
 			"detail": _fork_row_detail(fork, register),
 			"x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING,
@@ -303,9 +309,113 @@ func _fork_row_detail(fork: Dictionary, register: String) -> String:
 		return narration
 	return narration.substr(0, HudAttentionVocab.ATTENTION_DECISION_DETAIL_MAX_CHARS).strip_edges() + HudAttentionVocab.ATTENTION_DECISION_DETAIL_ELLIPSIS
 
+## A battle surface came up or went away. Up: a fork is held (not opened, not gating the orb) behind a chip. Down: a
+## held fork opens as it would have.
+var _battle_caption: PanelContainer = null
+var _battle_caption_text := ""
+
+func set_card_up(busy: bool) -> void:
+	if busy == _card_up:
+		return
+	_card_up = busy
+	_push_attention()
+	_maybe_auto_open_fork()
+
+## The End-turn control's caption while a camp has an army at its gates ("End turn · battle at <camp>"); `""` clears it.
+func set_battle_caption(text: String) -> void:
+	if _battle_caption_text == text:
+		return
+	_battle_caption_text = text
+	_refresh_battle_caption()
+
+func battle_caption() -> Control:
+	return _battle_caption
+
+func _refresh_battle_caption() -> void:
+	if _battle_caption_text == "":
+		if _battle_caption != null:
+			_battle_caption.visible = false
+		return
+	if _battle_caption == null:
+		_battle_caption = PanelContainer.new()
+		_battle_caption.name = "BattleCaption"
+		_battle_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var label := Label.new()
+		label.name = "Text"
+		label.add_theme_font_size_override("font_size", HudCampStoryVocab.CHIP_FONT_SIZE)
+		label.add_theme_color_override("font_color", HudStyle.DANGER)
+		_battle_caption.add_child(label)
+		var box := StyleBoxFlat.new()
+		box.bg_color = HudStyle.PANEL_SOLID
+		box.border_color = HudStyle.DANGER
+		box.set_border_width_all(1)
+		box.set_corner_radius_all(HudCampStoryVocab.CHIP_RADIUS)
+		box.content_margin_left = HudCampStoryVocab.CHIP_PAD_X
+		box.content_margin_right = HudCampStoryVocab.CHIP_PAD_X
+		box.content_margin_top = HudCampStoryVocab.CHIP_PAD_Y
+		box.content_margin_bottom = HudCampStoryVocab.CHIP_PAD_Y
+		_battle_caption.add_theme_stylebox_override("panel", box)
+		_battle_caption.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		_battle_caption.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_battle_caption.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_battle_caption.offset_right = -HudCampStoryVocab.CHIP_MARGIN_RIGHT
+		_battle_caption.offset_bottom = -(HudCampStoryVocab.CHIP_MARGIN_BOTTOM + HudCampStoryVocab.CHIP_STACK_STEP)
+		_battle_caption.z_index = HudCampStoryVocab.CHIP_Z
+		_host.add_child(_battle_caption)
+	(_battle_caption.get_node("Text") as Label).text = _battle_caption_text
+	_battle_caption.visible = true
+
+func is_fork_held() -> bool:
+	return _card_up and not _pending_forks.is_empty()
+
+## End Turn while a fork is held: open the question first, and end the turn when it is answered.
+func _intercept_advance() -> bool:
+	if not is_fork_held():
+		return false
+	_end_turn_after_answer = true
+	_open_fork_panel()
+	return true
+
+func _refresh_held_chip() -> void:
+	var show_chip := is_fork_held()
+	if show_chip and _held_chip == null:
+		_held_chip = PanelContainer.new()
+		_held_chip.name = "ForkHeldChip"
+		_held_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var label := Label.new()
+		label.text = HudCampStoryVocab.FORK_HELD_CHIP
+		label.add_theme_font_size_override("font_size", HudCampStoryVocab.CHIP_FONT_SIZE)
+		label.add_theme_color_override("font_color", HudStyle.INK)
+		_held_chip.add_child(label)
+		var box := StyleBoxFlat.new()
+		box.bg_color = HudStyle.PANEL_SOLID
+		box.border_color = HudStyle.LINE_SOFT
+		box.set_border_width_all(1)
+		box.set_corner_radius_all(HudCampStoryVocab.CHIP_RADIUS)
+		box.content_margin_left = HudCampStoryVocab.CHIP_PAD_X
+		box.content_margin_right = HudCampStoryVocab.CHIP_PAD_X
+		box.content_margin_top = HudCampStoryVocab.CHIP_PAD_Y
+		box.content_margin_bottom = HudCampStoryVocab.CHIP_PAD_Y
+		_held_chip.add_theme_stylebox_override("panel", box)
+		_held_chip.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		_held_chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_held_chip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_held_chip.offset_right = -HudCampStoryVocab.CHIP_MARGIN_RIGHT
+		_held_chip.offset_bottom = -HudCampStoryVocab.CHIP_MARGIN_BOTTOM
+		_held_chip.z_index = HudCampStoryVocab.CHIP_Z
+		_host.add_child(_held_chip)
+	if _held_chip != null:
+		_held_chip.visible = show_chip
+
+func held_chip() -> Control:
+	return _held_chip
+
 ## Open the panel automatically the FIRST time a fork appears — an identity-defining moment should not
 ## wait behind a click. Tracked by beat_id so a dismissed fork does not re-open every snapshot.
 func _maybe_auto_open_fork() -> void:
+	_refresh_held_chip()
+	if _card_up:
+		return
 	var fork := _first_pending_fork()
 	if fork.is_empty():
 		return
@@ -379,11 +489,15 @@ func _on_fork_answer_selected(payload: Dictionary) -> void:
 		remaining.append(fork_variant)
 	_pending_forks = remaining
 	_push_attention()
+	_refresh_held_chip()
 	emit_signal("answer_fork_requested", {
 		"faction": HudConst.PLAYER_FACTION_ID,
 		"beat_id": beat_id,
 		"choice_id": choice_id,
 	})
+	if _end_turn_after_answer:
+		_end_turn_after_answer = false
+		emit_signal("advance_requested")
 
 ## Is a fork holding the turn? Read by the Inspector-path advance note (the dev toolbar and autoplay are
 ## deliberately NOT gated — see docs/plan_the_telling.md).

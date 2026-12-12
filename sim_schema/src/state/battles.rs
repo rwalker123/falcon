@@ -116,4 +116,23 @@ pub struct BattleState {
     pub field_x: u32,
     #[serde(default)]
     pub field_y: u32,
+    /// This turn's rounds, one row per round fought, for the replay. Appended last.
+    #[serde(default)]
+    pub round_log: Vec<BattleRoundState>,
+}
+
+/// **One round of a turn**: its number and every group's ledger after it, in `groups` order.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct BattleRoundState {
+    pub round: u32,
+    pub groups: Vec<BattleRoundGroupState>,
+}
+
+/// One group's ledger after a round.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct BattleRoundGroupState {
+    pub standing: f32,
+    pub killed: f32,
+    pub wounded: f32,
+    pub broken: bool,
 }

@@ -436,6 +436,8 @@ func _ready() -> void:
             hud.connect("unit_order_requested", Callable(self, "_on_hud_unit_order"))
         if hud.has_signal("battle_panel_closed") and not hud.is_connected("battle_panel_closed", Callable(self, "_on_hud_battle_panel_closed")):
             hud.connect("battle_panel_closed", Callable(self, "_on_hud_battle_panel_closed"))
+        if hud.has_signal("camp_story_map_changed") and not hud.is_connected("camp_story_map_changed", Callable(self, "_on_hud_camp_story_map_changed")):
+            hud.connect("camp_story_map_changed", Callable(self, "_on_hud_camp_story_map_changed"))
         if hud.has_signal("diplomacy_command_requested") and not hud.is_connected("diplomacy_command_requested", Callable(self, "_on_hud_diplomacy_command")):
             hud.connect("diplomacy_command_requested", Callable(self, "_on_hud_diplomacy_command"))
         if hud.has_signal("improvement_requested") and not hud.is_connected("improvement_requested", Callable(self, "_on_hud_improvement")):
@@ -1138,6 +1140,9 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         if map_view != null and map_view.has_method("set_sighted_armies"):
             map_view.set_sighted_armies(snapshot["sighted_armies"])
         _event_dock_invoke("set_sighted_armies", [snapshot["sighted_armies"]])
+    # The viewer's camps an enemy unit holds, awaiting its victory order (a whole-section replace).
+    if snapshot.has("occupations") and SnapshotSections.changed(snapshot, "occupations"):
+        _hud_invoke("update_occupations", [snapshot["occupations"]])
     if snapshot.has("grid"):
         _hud_invoke("set_grid_dimensions", [snapshot["grid"]])
     if snapshot.has("food_modules") and SnapshotSections.changed(snapshot, "food_modules"):
@@ -1724,6 +1729,11 @@ static func format_send_expedition(payload: Dictionary) -> Dictionary:
     # …and the kit LAST, after the positionals: the parser lifts the pair out of the tail before
     # reading them, but a human reading the log should see the positional grammar unbroken.
     line += _kit_token(payload)
+    # **A SCOUT THAT FOLLOWS AN ARMY** (`docs/plan_battles.md`, "Camp under attack"): `follow <enemy_unit>` sits after
+    # the kit and before the strangers order and the pack. The server refuses it unless that army is in sight.
+    var follow_unit := int(payload.get("follow_unit", 0))
+    if follow_unit > 0:
+        line += " follow %d" % follow_unit
     # **THEN THE STRANGERS ORDER, THEN THE PACK** (early diplomacy) -- the grammar's own order. Keep is
     # the default and is not spelled, so a scout that never touched the sheet's new rows emits the
     # line it always did. A pack closes the grammar: it is the verb's last words.
@@ -3241,6 +3251,11 @@ func _on_hud_unit_order(payload: Dictionary) -> void:
 
 func _on_hud_battle_order(payload: Dictionary) -> void:
     _send_formatted_command(format_battle_order(payload))
+
+## The camp-under-attack story's marks (reach rings, arrows, flags, battlefield marks) go to the map.
+func _on_hud_camp_story_map_changed(story: Dictionary) -> void:
+    if map_view != null and map_view.has_method("set_camp_story"):
+        map_view.set_camp_story(story)
 
 ## The battle panel closed: the event dock gives the player's own settings back.
 func _on_hud_battle_panel_closed() -> void:

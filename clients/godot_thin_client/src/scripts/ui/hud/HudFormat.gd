@@ -227,7 +227,15 @@ static func band_name(entry: Dictionary) -> String:
     var mission := String(entry.get("expedition_mission", "")).strip_edges().to_lower()
     if not HudExpeditionVocab.PARTY_SHORT_LABELS.has(mission):
         return name
+    if is_recon_party(entry):
+        return HudExpeditionVocab.PARTY_NAME_FORMAT % [name, HudExpeditionVocab.PARTY_RECON_LABEL]
     return HudExpeditionVocab.PARTY_NAME_FORMAT % [name, HudExpeditionVocab.PARTY_SHORT_LABELS[mission]]
+
+## Is this a scout party following an enemy army (`expedition_follow_unit` > 0)? On screen it is "Recon".
+static func is_recon_party(entry: Dictionary) -> bool:
+    return bool(entry.get("is_expedition", false)) \
+        and String(entry.get("expedition_mission", "")).strip_edges().to_lower() == HudExpeditionVocab.EXPEDITION_MISSION_SCOUT \
+        and int(entry.get(HudExpeditionVocab.PARTY_FOLLOW_KEY, 0)) > 0
 
 ## The leader block's text line ("Chief Orrin" or "Elders' council — Orrin speaks"), `""` when the
 ## band has no leader (the chief-progress bar fills the block instead, see `band_chief_progress`).

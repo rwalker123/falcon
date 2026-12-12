@@ -118,6 +118,7 @@ struct CohortScalars {
     morale_cohesion: f64,
     morale_fresh_water: f64,
     morale_leadership: f64,
+    morale_war: f64,
     fertility_hunger: f64,
     fertility_reserve: f64,
     fertility_trend: f64,
@@ -139,6 +140,7 @@ fn cohort_scalars(cohort: fb::PopulationCohortState<'_>) -> CohortScalars {
         morale_cohesion: fixed64_to_f64(cohort.moraleCohesion()),
         morale_fresh_water: fixed64_to_f64(cohort.moraleFreshWater()),
         morale_leadership: fixed64_to_f64(cohort.moraleLeadership()),
+        morale_war: fixed64_to_f64(cohort.moraleWar()),
         fertility_hunger: fixed64_to_f64(cohort.fertilityHunger()),
         fertility_reserve: fixed64_to_f64(cohort.fertilityReserve()),
         fertility_trend: fixed64_to_f64(cohort.fertilityTrend()),
@@ -317,6 +319,18 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     let _ = dict.insert("morale_fresh_water", scalars.morale_fresh_water);
     // The leadership term: the band judging its leader by what he delivers (signed; 0 with no leader).
     let _ = dict.insert("morale_leadership", scalars.morale_leadership);
+    // The war term (<= 0): the one-off shock of a camp taken and of warriors lost; `morale_cause` 7 = War.
+    let _ = dict.insert("morale_war", scalars.morale_war);
+    // The band's wounded: everyone out of work while they heal, the share who will never fight again and
+    // the share who can never work again (docs/plan_battles.md "Scouts and wounds").
+    let _ = dict.insert("wounded", i64::from(cohort.wounded()));
+    let _ = dict.insert("unfit_to_fight", i64::from(cohort.unfitToFight()));
+    let _ = dict.insert("unable_to_work", i64::from(cohort.unableToWork()));
+    // The enemy army (a sighted-army key) this party's recon follows; 0 = not following.
+    let _ = dict.insert(
+        "expedition_follow_unit",
+        cohort.expeditionFollowUnit() as i64,
+    );
     // The band's opening head-count and cohesion ceiling the cohesion term was priced from (whole people).
     let _ = dict.insert("cohesion_headcount", i64::from(cohort.cohesionHeadcount()));
     let _ = dict.insert("cohesion_ceiling", i64::from(cohort.cohesionCeiling()));
@@ -2838,6 +2852,7 @@ mod cohort_decode_tests {
             ("morale_cohesion", scalars.morale_cohesion),
             ("morale_fresh_water", scalars.morale_fresh_water),
             ("morale_leadership", scalars.morale_leadership),
+            ("morale_war", scalars.morale_war),
             ("fertility_hunger", scalars.fertility_hunger),
             ("fertility_reserve", scalars.fertility_reserve),
             ("fertility_trend", scalars.fertility_trend),

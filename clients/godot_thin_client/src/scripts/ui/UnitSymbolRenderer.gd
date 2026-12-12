@@ -60,6 +60,22 @@ const KIND_HOME := "home"
 
 ## A level the wire does not state (a sighted army) draws no level mark.
 const LEVEL_UNKNOWN := -1
+## A scout party carries no echelon: its size mark is the APP-6 team / crew mark, drawn as `TEAM_MARK_TEXT`.
+const LEVEL_TEAM := -2
+const TEAM_MARK_TEXT := "Ø"
+## `SPEC_KIND` of a scout party (own parties and another people's sighted scouts alike).
+const KIND_SCOUTS := "scouts"
+## The sighted list's `kind` for a seen scout party; any other value (an army) is drawn as a unit.
+const SIGHTED_KIND_KEY := "kind"
+const SIGHTED_KIND_SCOUTS := "scouts"
+const SIGHTED_KIND_ARMY := "army"
+## An own scout party's published target: the sighted army it follows (0 = none).
+const PARTY_FOLLOW_KEY := HudExpeditionVocab.PARTY_FOLLOW_KEY
+## The caption under a scout party's symbol: an own party that follows an army is Recon, a plain scout stays
+## Scout; another people's sighted scouts read "their recon".
+const CAPTION_RECON := "Recon"
+const CAPTION_SCOUT := "Scout"
+const CAPTION_THEIR_RECON := "their recon"
 
 # ---- zoom LOD, by hex radius: the same thresholds the band nameplate uses ------------------------------------
 
@@ -173,7 +189,7 @@ static func lod_for_radius(radius: float) -> int:
 ## `band_tiles` maps a band id to the tile its camp (or party) stands on; `peak` is the strength denominator
 ## store, updated in place.
 static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles: Dictionary,
-		peak: Dictionary, turn: int = 0) -> Array:
+		peak: Dictionary, turn: int = 0, parties: Array = []) -> Array:
 	var specs: Array = []
 	var sighted_tiles: Dictionary = {}
 	for sight_variant in sighted:
@@ -224,13 +240,15 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 		var size := int(sight.get("size", 0))
 		peak[id] = maxi(int(peak.get(id, 0)), size)
 		var tile := Vector2i(int(sight.get("x", 0)), int(sight.get("y", 0)))
+		var scouts := String(sight.get(SIGHTED_KIND_KEY, "")) == SIGHTED_KIND_SCOUTS
 		var spec := {
-			SPEC_ID: id, SPEC_TILE: tile, SPEC_SIDE: SIDE_OTHER, SPEC_KIND: KIND_UNIT,
+			SPEC_ID: id, SPEC_TILE: tile, SPEC_SIDE: SIDE_OTHER, SPEC_KIND: KIND_SCOUTS if scouts else KIND_UNIT,
 			SPEC_FACTION: int(sight.get("faction", 0)),
-			SPEC_FUNCTION: style.function_of(sight),
-			SPEC_MODIFIERS: style.modifiers_of(sight),
-			SPEC_LEVEL: int(sight.get("level", LEVEL_UNKNOWN)),
-			SPEC_NAME: String(sight.get("unit_name", "")),
+			SPEC_FUNCTION: style.resolve_function(UnitSymbolIcons.FUNCTION_RECONNAISSANCE) if scouts \
+				else style.function_of(sight),
+			SPEC_MODIFIERS: [] if scouts else style.modifiers_of(sight),
+			SPEC_LEVEL: LEVEL_TEAM if scouts else int(sight.get("level", LEVEL_UNKNOWN)),
+			SPEC_NAME: CAPTION_THEIR_RECON if scouts else String(sight.get("unit_name", "")),
 			SPEC_WARRIORS: size,
 			SPEC_STRENGTH: clampf(float(size) / float(maxi(int(peak[id]), 1)), 0.0, 1.0),
 			SPEC_COMMAND: false, SPEC_BROKEN: false, SPEC_ENGAGED: false, SPEC_OUT_OF_SUPPLY: false,
@@ -245,7 +263,41 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 			spec[SPEC_TARGET_TILE] = tile + (tile - Vector2i(prev_x, prev_y))
 			spec[SPEC_HEADING] = true
 		specs.append(spec)
+	for party_variant in parties:
+		specs.append(_party_spec(party_variant, sighted_tiles))
 	return specs
+
+## An own scout party's symbol: reconnaissance, team mark, an arrow toward the army it follows.
+static func _party_spec(party: Dictionary, sighted_tiles: Dictionary) -> Dictionary:
+	var pos: Array = Array(party.get("pos", []))
+	var tile := Vector2i(int(pos[0]), int(pos[1])) if pos.size() == 2 else Vector2i(-1, -1)
+	var spec := {
+		SPEC_ID: -int(party.get("band_id", 0)), SPEC_TILE: tile, SPEC_SIDE: SIDE_OWN, SPEC_KIND: KIND_SCOUTS,
+		SPEC_FACTION: HudConst.PLAYER_FACTION_ID,
+		SPEC_FUNCTION: style.resolve_function(UnitSymbolIcons.FUNCTION_RECONNAISSANCE),
+		SPEC_MODIFIERS: [], SPEC_LEVEL: LEVEL_TEAM,
+		SPEC_NAME: CAPTION_RECON if int(party.get(PARTY_FOLLOW_KEY, 0)) > 0 else CAPTION_SCOUT,
+		SPEC_WARRIORS: int(party.get("size", 0)), SPEC_STRENGTH: 1.0, SPEC_COMMAND: false, SPEC_BROKEN: false,
+		SPEC_ENGAGED: false, SPEC_OUT_OF_SUPPLY: false, SPEC_IN_SIGHT: true, SPEC_TURNS_AGO: 0,
+		SPEC_MILITIA: false, SPEC_SCALE: 1.0, SPEC_BAND: int(party.get("band_id", 0)),
+	}
+	var followed: Vector2i = sighted_tiles.get(int(party.get(PARTY_FOLLOW_KEY, 0)), Vector2i(-1, -1))
+	if followed.x >= 0 and followed != tile:
+		spec[SPEC_TARGET_TILE] = followed
+	return spec
+
+## The viewer's own scouting parties on the map (an expedition on none of the named missions scouts).
+func _scout_parties() -> Array:
+	var out: Array = []
+	for unit in _view.units:
+		if not bool(unit.get("is_expedition", false)) or not HudConst.is_player_unit(unit):
+			continue
+		var mission := String(unit.get("expedition_mission", ""))
+		if mission == MapView.EXPEDITION_DENY_MISSION or mission == MapView.EXPEDITION_TRADE_MISSION \
+				or mission == MapView.EXPEDITION_STATION_MISSION or mission == MapView.EXPEDITION_ENVOY_MISSION:
+			continue
+		out.append(unit)
+	return out
 
 ## Where an own unit is going: a chased army's tile, a band's, or home for a unit coming back; `(-1, -1)` for none.
 static func _own_target_tile(unit: Dictionary, status: String, band: int, band_tiles: Dictionary,
@@ -276,7 +328,8 @@ static func _militia_called(battles: Array, band: int) -> bool:
 
 func draw_units(radius: float, origin: Vector2) -> void:
 	var band_tiles := _band_tiles()
-	_specs = build_specs(_view.army_units, _view.sighted_armies, _view.battle_rows, band_tiles, _peak, _view._current_turn)
+	_specs = build_specs(_view.army_units, _view.sighted_armies, _view.battle_rows, band_tiles, _peak, _view._current_turn,
+		_scout_parties())
 	_engaged_tiles.clear()
 	if _specs.is_empty():
 		return
@@ -389,7 +442,8 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 			style.draw_modifier(canvas, String(modifier), box, frame, ICON_INK, ICON_WIDTH, other)
 		var level := int(spec.get(SPEC_LEVEL, LEVEL_UNKNOWN))
 		if level != LEVEL_UNKNOWN:
-			_text(canvas, style.level_text(level), Vector2(at.x, frame_top - LEVEL_GAP),
+			var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
+			_text(canvas, mark, Vector2(at.x, frame_top - LEVEL_GAP),
 				LEVEL_FONT_SIZE, HORIZONTAL_ALIGNMENT_CENTER)
 		_draw_strength_bar(canvas, at, half, frame_bottom, float(spec.get(SPEC_STRENGTH, 1.0)), tint)
 		if bool(spec.get(SPEC_OUT_OF_SUPPLY, false)):

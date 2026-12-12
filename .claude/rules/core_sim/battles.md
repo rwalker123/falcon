@@ -429,6 +429,75 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   at home, `0, 0` for the army root (no band); viewer-scoped like the rest of the army section.
 - Pinned by `tests/sighting.rs`.
 
+### Camp under attack (`war.rs`, `army/sighting.rs`, `battle/unit_battle.rs`)
+
+- **The standoff.** A march on a camp halts `war.standoff_radius` (1) hexes from it, phase `MarchPhase::AtGates { since_turn }`
+  (`UnitState.status` `at_gates`), and waits `war.standoff_turns` (1; 0 = no standoff) before it turns `Arrived` and the
+  battle opens. Only a march on a band halts at the gates; a chase (`MarchTarget::Army`) and a field meeting do not. An
+  `AtGates` unit is still a roamer for field contact (`battle/field.rs`) and may be retargeted. The camp's people and the
+  attacker's are told once, `army_at_gates` (Alert; the client adds the kind to its rung table). The home camp is not
+  re-read: the standoff is exactly where the sim_ai home guard sallies against a weaker army (`at_gates` is a sighted
+  status like `marching`) and the militia call is read when the battle opens.
+- **The closing warning.** A sighted army that moved this sweep and got nearer one of the viewer's camps is `army_closing`
+  (Alert), not `army_sighted` (Notable); the kind carries the difference because the client rung is per kind. Detail adds
+  `toward_band`, `toward_band_name`, `hexes_away`, `turns_to_reach`; `SightedArmyState` gained `towardBand`,
+  `towardBandName`, `hexesAway`, `turnsToReach` (0 when not closing). The real target is never published: the camp is the
+  nearest of the viewer's own camps the observed motion approaches.
+- **Scouts follow an army (a recon party; the player-facing word is "Recon", the code says scouts).**
+  `send_expedition <f> <band> <workers> <x> <y> [kit <id>] follow <enemy_unit> ...` (`SendExpedition.follow_unit`, proto
+  field 9): the army must be in the people's sight now (else a refusal naming the recon party), the launch line reads
+  `<band> recon -> (x, y)`, and `war::follow_armies` (before `advance_band_movement`) re-aims the party each turn at
+  `war::watch_tile`: the tile at **its own sight range** (`war.unit_sight_tiles`, never nearer than 2, so never adjacent)
+  from where its people last saw the army, **on the follower's own side**. It turns home (`Returning`, `follow` cleared)
+  when the army is destroyed or walking home, is out of sight for `war.scout_follow_lose_turns` (2) turns, or the
+  provisions no longer cover the walk home plus one turn (`workers x provision_upkeep_per_worker x (turns_home + 1)`).
+  `recall_expedition` clears the follow too. State: `ScoutPack.follow` (`ScoutFollow { unit, lost_turns }`).
+- **Recon parties are seen and chased (`army/sighting.rs`, `battle/recon.rs`).** ONE function, `sighting::seen_from(kind,
+  distance, war)`, answers who sees what for every observer (an away unit, a recon party, a camp): an army is seen within
+  `war.unit_sight_tiles`; a recon party only within `unit_sight_tiles - war.scout_conceal_tiles` (opening 1). A recon
+  party is an entry of `SightedArmies` under the key `recon_key(BandId)` (`1 << 62` + the party's durable id) with
+  `SightedArmy.kind = Scouts`, `size` its working hands, `level_word` "recon", name `<band> recon`; it is never "closing".
+  Entering sight tells the viewer **`scouts_sighted`** (`CommandEventKind::ScoutsSighted`, Notable, label `... recon
+  sighted ..., N people`, detail `unit=<key> ... kind=scouts`). `unit_attack <unit> <key>` takes it: the march target is
+  `MarchTarget::Recon { faction, party }`, walked to the party's current tile (a party that has gone home is "gone", so the
+  chaser turns home). Contact within `war.contact_radius` runs one turn of rounds on a transient two-group `Battle`
+  (`battle::recon::resolve_recon_skirmishes`: the unit's own muster against the party's bare hands with
+  `break_point = war.scout_break_share`, opening 0.15); both cohorts take deaths and wounds, a broken party turns home with
+  its follow cleared, and a broken chaser goes home. Both peoples get a `battle_ended`-kind line (`recon=1`).
+  `UnitState.targetUnit` publishes the key for a recon chase. The sim_ai War specialist needs no new rule: a sighted
+  recon party is a `sighted_armies` row like any other (reach and odds apply, war appetite gates the bid).
+- **The round log.** `BattleState.roundLog: [BattleRoundState { round, groups: [BattleRoundGroupState { standing, killed,
+  wounded, broken }] }]`, one entry per round fought, groups in `BattleState.groups` order (`Battle.round_log`).
+- **Occupations.** `ArmySection.occupations: [OccupationState { band, bandName, faction, unit, unitName, peopleName,
+  sinceTurn, decideByTurn }]`, one per unit `AwaitingVictory`, `decideByTurn = sinceTurn + war.victory_order_wait_turns`; shown
+  to the occupier's and the occupied people, absent once the order is given.
+- **Morale shock.** Through the existing morale mechanism: `PopulationCohort.pending_war_shock` is consumed by
+  `simulate_population` into a new `MoraleContributions.war` factor (`MoraleCause::War`, wire code 7, published as
+  `moraleWar`). Taking the camp adds `war.camp_taken_morale_shock` (0.3); each warrior lost defending it adds
+  `war.warrior_lost_morale_shock` (0.02). No per-event reason string rides the wire; the client words `moraleCause` 7.
+- **Unit status fields.** `UnitState` appended `fullStrength` (the strength drafted or resized to), `fallenLastBattle`,
+  `lastBattleTurn` (+ `hasBattle`, since turn 0 is a valid turn) and `breakPoint`. `UnitState.wounded` counts the
+  unit's wounded warriors (see "Wounds").
+- Pinned by `tests/war.rs` (standoff, round log, occupation, shock, unit row), `tests/sighting.rs` (closing, follow) and
+  `sim_ai` `an_army_standing_at_the_gates_is_answered_by_the_home_guard`.
+
+### Wounds (`wounds.rs`)
+
+People hurt in a battle (a field or camp fight, a recon skirmish) or on a hunt (`hunt_injury_damage_per_animal`) are
+**wounded**: out of work and out of the fight for `war.wound_heal_turns` (3) while still eating. When the clock runs out
+`war.wound_disability_share` (0.2) of the healed are **unfit to fight**, and `war.wound_invalid_share` (0.25) of those
+are **unable to work**; shares accrue fractionally (a whole person crosses only when the running share does).
+- **Stored on the cohort** (`PopulationCohort.wounds: WoundLedger`: buckets by turns left, `unfit_to_fight`,
+  `unable_to_work`, the two accruals; saved, `SAVE_FORMAT_VERSION` 100). `heal_wounded` runs before the meal and trims the
+  Warrior row to the fit.
+- **One function per reader**: `work_pool()` (staffing, labor, parties; replaces `available_workers(working)`),
+  `fight_pool()` / `fight_pool_scalar()` (musters, unit strength), `fighting_warriors(row)` (the Warrior row less its
+  wounded warriors), `warrior_row_cap()`. A wounded warrior keeps his place on the row and does not fight.
+- **Fold-back and fission**: a party's ledger is absorbed into the home band's (`WoundLedger::absorb`, clocks kept); a split
+  hands the wounded over in proportion; a launched party starts with none.
+- **Wire** (appended): `PopulationCohortState.{wounded, unfitToFight, unableToWork}` and `UnitState.wounded`.
+- Pinned by `tests/wounds.rs`, `wounds.rs` unit tests, `hunt_yield_vector::a_hunt_wounds_hunters_who_are_then_out_of_work`.
+
 ### The victory orders (`army/victory.rs`)
 
 `unit_victory <faction> <unit> raid|raze|conquer|withdraw` (`apply_unit_victory`) is refused unless the unit is the

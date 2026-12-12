@@ -246,31 +246,31 @@ func _battle_in_the_open() -> void:
 	h._assert_hud("open: my order names the unit's own band (got %s)" % line,
 		line == "battle_order 0 %d unit=5 retreat" % ArmyFx.BAND_ID)
 	var outcomes := {
-		HudBattleVocab.OUTCOME_CAMP_TAKEN: HudBattleVocab.BATTLE_FIELD_WON,
-		HudBattleVocab.OUTCOME_CAMP_HELD: HudBattleVocab.BATTLE_FIELD_LOST,
-		HudBattleVocab.OUTCOME_SPARED: HudBattleVocab.BATTLE_FIELD_SPARED,
+		HudBattleVocab.OUTCOME_CAMP_TAKEN: HudBattleVocab.BATTLE_FIELD_WON.to_upper(),
+		HudBattleVocab.OUTCOME_CAMP_HELD: HudBattleVocab.BATTLE_FIELD_LOST.to_upper(),
+		HudBattleVocab.OUTCOME_SPARED: HudCampStoryVocab.VERDICT_SPARED,
 	}
 	for outcome in outcomes:
-		h._hud.update_battles([BattleFx.field_battle(true, outcome)])
+		h._hud.battles().update_battles([BattleFx.field_battle(true, outcome)])
 		await h._settle()
 		h._assert_hud("open: my unit attacked, outcome %s reads '%s'" % [outcome, outcomes[outcome]],
 			_text_of(panel, "OutcomeLine") == outcomes[outcome])
 		if outcome == HudBattleVocab.OUTCOME_CAMP_TAKEN:
 			await h._save("open_battle_won")
 	# From the other side: their unit has the lower id, so it is the attacker and `camp_taken` is MY loss.
-	h._hud.update_battles([BattleFx.field_battle(false)])
+	h._hud.battles().update_battles([BattleFx.field_battle(false)])
 	await h._settle()
 	h._assert_hud("open: when they attack, their side carries the attacker's name",
 		_group_text(panel, "unit_900") == BattleFx.RIVAL_UNIT_NAME
 		and (panel.find_child("AttackerLine", true, false) as Label).text.begins_with(BattleFx.RIVAL_UNIT_NAME))
 	await h._save("open_battle_defending")
-	h._hud.update_battles([BattleFx.field_battle(false, HudBattleVocab.OUTCOME_CAMP_TAKEN)])
+	h._hud.battles().update_battles([BattleFx.field_battle(false, HudBattleVocab.OUTCOME_CAMP_TAKEN)])
 	await h._settle()
-	h._assert_hud("open: their attack prevailed is MY loss", _text_of(panel, "OutcomeLine") == HudBattleVocab.BATTLE_FIELD_LOST)
+	h._assert_hud("open: their attack prevailed is MY loss", _text_of(panel, "OutcomeLine") == HudBattleVocab.BATTLE_FIELD_LOST.to_upper())
 	await h._save("open_battle_lost")
-	h._hud.update_battles([BattleFx.field_battle(false, HudBattleVocab.OUTCOME_CAMP_HELD)])
+	h._hud.battles().update_battles([BattleFx.field_battle(false, HudBattleVocab.OUTCOME_CAMP_HELD)])
 	await h._settle()
-	h._assert_hud("open: their attack repulsed is MY win", _text_of(panel, "OutcomeLine") == HudBattleVocab.BATTLE_FIELD_WON)
+	h._assert_hud("open: their attack repulsed is MY win", _text_of(panel, "OutcomeLine") == HudBattleVocab.BATTLE_FIELD_WON.to_upper())
 	h._assert_hud("open: no camp words anywhere in the settled panel",
 		_text_of(panel, "OutcomeLine").find("amp") == -1 and panel._title_label.text.find("CAMP") == -1)
 	battles.close_battle_panel()

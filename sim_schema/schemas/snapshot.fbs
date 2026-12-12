@@ -1827,6 +1827,19 @@ table PopulationCohortState {
   armySkillTier:string;
   militiaSkill:float = 0;
   militiaSkillTier:string;
+  // The war morale contribution (FIXED_POINT_SCALE = 1e6, <= 0): the one-off shock of a camp taken
+  // ("The camp was taken") and of warriors lost; part of the morale* breakdown whose signed sum IS
+  // moraleDelta. moraleCause 7 = War. Appended last.
+  moraleWar:long = 0;
+  // Wounded people (docs/plan_battles.md "Scouts and wounds"): everyone out of work and fighting
+  // while they heal, those who will never fight again, and those who can never work again.
+  // Appended last.
+  wounded:uint = 0;
+  unfitToFight:uint = 0;
+  unableToWork:uint = 0;
+  // The enemy army (a sighted-army / unit key) this party is following as a recon party; 0 = not
+  // following. Cleared whenever the follow ends (recall, return home, scattered). Appended last.
+  expeditionFollowUnit:ulong = 0;
 }
 
 
@@ -7241,6 +7254,22 @@ table BattleState {
   siteKind:string;
   fieldX:uint = 0;
   fieldY:uint = 0;
+  // THIS TURN'S ROUNDS, one row per round fought this turn (empty on a battle that fought none), for
+  // the client's replay. Appended last.
+  roundLog:[BattleRoundState];
+}
+
+// One round of the turn: its number and every group's ledger after it, in `groups` order.
+table BattleRoundState {
+  round:uint = 0;
+  groups:[BattleRoundGroupState];
+}
+
+table BattleRoundGroupState {
+  standing:float = 0;
+  killed:float = 0;
+  wounded:float = 0;
+  broken:bool = false;
 }
 
 table BattlesSection {
@@ -7301,6 +7330,16 @@ table UnitState {
   // (0,0 for the army root, which has no band). Appended last.
   x:uint = 0;
   y:uint = 0;
+  // Appended: strength when last mustered (drafted: its size; the home guard: the band's warrior
+  // setting); warriors killed in its last battle, that battle's turn and whether it has fought one;
+  // the loss share at which its group breaks. (The sim keeps no separate wounded count.)
+  fullStrength:uint = 0;
+  fallenLastBattle:uint = 0;
+  lastBattleTurn:ulong = 0;
+  hasBattle:bool = false;
+  breakPoint:float = 0;
+  // Warriors of this unit out of the fight while they heal. Appended last.
+  wounded:uint = 0;
 }
 
 // ONE ARMY OF ANOTHER PEOPLE THE VIEWER'S PEOPLE HAS SIGHTED (docs/plan_battles.md "Armies that meet
@@ -7327,12 +7366,35 @@ table SightedArmyState {
   prevY:uint = 0;
   inSight:bool = false;
   lastSeenTurn:ulong = 0;
+  // Appended: the viewer's camp this army is closing on (it moved and got nearer; read off observed
+  // movement only, never its real target). `towardBandName` empty = not closing; then the rest are 0.
+  towardBand:ulong = 0;
+  towardBandName:string;
+  hexesAway:uint = 0;
+  turnsToReach:uint = 0;
+  // Appended: what was sighted, "army" or "scouts" (a recon party following an army; `size` is then its
+  // working hands and `levelWord` reads "recon").
+  kind:string;
 }
 
 table ArmySection {
   units:[UnitState];
   // The armies of other peoples the viewer's people has sighted, the whole list; appended last.
   sighted:[SightedArmyState];
+  // The viewer's bands held by an enemy unit awaiting its victory order; appended last.
+  occupations:[OccupationState];
+}
+
+table OccupationState {
+  band:ulong = 0;
+  bandName:string;
+  faction:uint = 0;
+  unit:ulong = 0;
+  unitName:string;
+  peopleName:string;
+  sinceTurn:ulong = 0;
+  // The turn the unit raids by itself.
+  decideByTurn:ulong = 0;
 }
 
 // --- Treaties (docs/plan_early_diplomacy.md §3, issue #233) --------------------------------------

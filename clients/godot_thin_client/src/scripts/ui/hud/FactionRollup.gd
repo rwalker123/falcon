@@ -713,7 +713,7 @@ static func build_parties_zone(labor: HudBandLaborState, herd_label_for_id: Call
 static func _party_detail_lines(party: Dictionary) -> Array:
     var lines: Array = []
     lines.append([HudWorkVocab.FACTION_PARTY_MISSION,
-        DetailFormat.expedition_mission_label(String(party.get("expedition_mission", "")))])
+        DetailFormat.party_mission_label(party)])
     lines.append([HudWorkVocab.FACTION_PARTY_CREW, str(int(party.get("size", 0)))])
     var phase := String(party.get("expedition_phase", "")).strip_edges()
     if phase != "":

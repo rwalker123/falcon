@@ -799,6 +799,32 @@ work that needs organising, a war leader from fighting.
 - [#957](https://github.com/rwalker123/falcon/issues/957) — replacements and training.
 - [#954](https://github.com/rwalker123/falcon/issues/954) — the diplomatic cost of an attack.
 
+## Decided: camp under attack
+
+- **A march on a camp stops one hex short** and stands at the gates for one turn (`war.standoff_turns`, `war.standoff_radius`)
+  before the battle opens; both peoples are told (Alert). Field battles are unchanged. The gates turn is where a defender
+  can sally the home guard or call the militia.
+- **The warning is for armies that are coming.** An army is an Alert only when it is seen closing on one of the viewer's
+  camps, with the camp, the hexes away and the turns to reach it; the game never says who the real target is.
+- **A scout can shadow an army**, keeping it in sight until it goes home, is destroyed, or is lost for
+  `war.scout_follow_lose_turns` turns.
+- **The battle keeps a round-by-round log** (standing, killed, wounded, broken per group) for the report.
+- **An occupied camp shows its deadline** (the occupier's victory order is due by `decideByTurn`).
+- **Losing a camp shakes its people**: a one-off morale shock for the camp taken and for each warrior lost defending it.
+- **A unit's row remembers its last battle** and its full strength, so the order of battle shows how worn it is.
+
+## Decided: scouts and wounds
+
+- **A scout that follows an army is a recon party** (the player's word). It stands at its own sight range from the army
+  on its own side, never adjacent. A small party is concealed: others see it only `war.scout_conceal_tiles` hexes closer
+  than they see an army, through one sight function shared by units, camps and recon parties.
+- **A seen recon party is a target.** It is sighted like an army (`kind` scouts, event `scouts_sighted`, Notable), can be
+  chased and fought, breaks early (`war.scout_break_share`) and a broken party goes home, ending its follow. It also
+  returns when the army is gone, lost, or its provisions will not cover the walk home; a recall ends it.
+- **Wounded people are out for a while, and some are lost for good.** Battle and hunting wounds share one pool: out of
+  work and fighting for `war.wound_heal_turns`, still eating; then `war.wound_disability_share` can never fight and
+  `war.wound_invalid_share` of those can never work. A unit's strength counts only those who can fight.
+
 ## Open questions
 
 These are feel, and are tried in the prototypes rather than settled on paper.

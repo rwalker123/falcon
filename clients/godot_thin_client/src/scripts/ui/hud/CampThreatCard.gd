@@ -1,0 +1,241 @@
+class_name CampThreatCard
+extends PanelContainer
+
+## **THE WARNING AND THE GATES CARDS** (`docs/plan_battles.md`, "Camp under attack"): one card, two modes.
+##
+## `MODE_WARNING` is the pinned alert for a sighted army heading for a camp: what we saw, what we do not know, the
+## odds if it comes to a fight, and three buttons (ready the militia, send scouts to follow, "they mean no harm").
+## `MODE_GATES` is the standoff: the army has stopped at the gates, it attacks next turn, and four answer cards
+## (hold, call up the militia, send the guard out, move the band away) move the odds bar as the player picks.
+##
+## A view over a model Dictionary (`render`): it holds no game state and emits one signal per press, which
+## `CampStoryController` turns into the commands. Colours are `HudStyle`'s; the words are `HudCampStoryVocab`'s.
+
+signal ready_militia_requested
+signal scouts_requested
+signal ignore_requested
+signal choice_picked(choice: String)
+
+const MODE_WARNING := "warning"
+const MODE_GATES := "gates"
+
+# ---- the model's keys ------------------------------------------------------------------------------------------
+const M_MODE := "mode"
+const M_HEADLINE := "headline"
+const M_SAW := "saw"
+const M_SUB := "sub"
+const M_ODDS := "odds"
+const M_THEM_TEXT := "them_text"
+const M_MILITIA_DONE := "militia_done"
+const M_READY_LABEL := "ready_label"
+const M_SCOUTS_DONE := "scouts_done"
+const M_SCOUTS_FREE := "scouts_free"
+const M_IGNORED := "ignored"
+const M_CHOICE := "choice"
+const M_CHOICE_SUBS := "choice_subs"
+
+var _mode := MODE_WARNING
+var _title_label: Label = null
+var _pulse := 0.0
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	set_process(false)
+
+func _process(delta: float) -> void:
+	if _title_label == null:
+		return
+	_pulse += delta * HudCampStoryVocab.PULSE_RATE
+	var wave := 0.5 + 0.5 * sin(_pulse)
+	_title_label.modulate.a = lerpf(HudCampStoryVocab.PULSE_MIN_ALPHA, 1.0, wave)
+
+func mode() -> String:
+	return _mode
+
+func render(model: Dictionary) -> void:
+	_mode = String(model.get(M_MODE, MODE_WARNING))
+	for child in get_children():
+		child.queue_free()
+		remove_child(child)
+	name = "CampThreatCard_" + _mode
+	var gates := _mode == MODE_GATES
+	var width := HudCampStoryVocab.GATES_CARD_WIDTH if gates else HudCampStoryVocab.WARNING_CARD_WIDTH
+	custom_minimum_size = Vector2(width, 0.0)
+	var box := HudStyle.card_stylebox()
+	box.bg_color = HudStyle.PANEL_SOLID
+	box.border_color = HudStyle.DANGER if gates else HudStyle.WARN
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(HudCampStoryVocab.CARD_RADIUS)
+	box.set_content_margin_all(HudCampStoryVocab.CARD_PADDING)
+	add_theme_stylebox_override("panel", box)
+
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", HudCampStoryVocab.CARD_SEPARATION)
+	add_child(column)
+	_title_label = _label(HudCampStoryVocab.GATES_TITLE if gates else HudCampStoryVocab.WARNING_TITLE,
+		HudCampStoryVocab.TITLE_FONT_SIZE, HudStyle.DANGER if gates else HudStyle.WARN, "Title")
+	column.add_child(_title_label)
+	column.add_child(_label(String(model.get(M_HEADLINE, "")), HudCampStoryVocab.HEADLINE_FONT_SIZE, HudStyle.INK,
+		"Headline"))
+	if gates:
+		column.add_child(_label(String(model.get(M_SUB, "")), HudCampStoryVocab.BODY_FONT_SIZE, HudStyle.INK_DIM, "Sub",
+			true))
+		column.add_child(_build_choices(model))
+		column.add_child(_label(HudCampStoryVocab.GATES_ODDS_TITLE, HudCampStoryVocab.SMALL_FONT_SIZE,
+			HudStyle.INK_DIM, "OddsTitle"))
+	else:
+		column.add_child(_build_two_columns(model))
+		column.add_child(_label(HudCampStoryVocab.ODDS_TITLE, HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM,
+			"OddsTitle"))
+	column.add_child(_build_odds(model))
+	if not gates:
+		column.add_child(_build_buttons(model))
+		column.add_child(_label(_hint(model), HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM, "Hint", true))
+	set_process(gates)
+
+func _hint(model: Dictionary) -> String:
+	if bool(model.get(M_IGNORED, false)):
+		return HudCampStoryVocab.HINT_IGNORED
+	if bool(model.get(M_SCOUTS_DONE, false)):
+		return HudCampStoryVocab.HINT_SCOUTS
+	return HudCampStoryVocab.HINT_DEFAULT
+
+func _label(text: String, font_size: int, ink: Color, node_name: String, wrap: bool = false) -> Label:
+	var label := Label.new()
+	label.name = node_name
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", ink)
+	if wrap:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(HudCampStoryVocab.WARNING_CARD_WIDTH - 2.0 * HudCampStoryVocab.CARD_PADDING, 0.0)
+	return label
+
+## "WHAT WE SAW" and "WHAT WE DON'T KNOW", side by side.
+func _build_two_columns(model: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudCampStoryVocab.CARD_PADDING)
+	for part in [[HudCampStoryVocab.SAW_TITLE, String(model.get(M_SAW, "")), "Saw"],
+			[HudCampStoryVocab.DONT_KNOW_TITLE, HudCampStoryVocab.DONT_KNOW_TEXT, "DontKnow"]]:
+		var col := VBoxContainer.new()
+		col.name = String(part[2])
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.custom_minimum_size = Vector2((HudCampStoryVocab.WARNING_CARD_WIDTH - 3.0 * HudCampStoryVocab.CARD_PADDING)
+			* 0.5, 0.0)
+		col.add_child(_label(String(part[0]), HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM, "Heading"))
+		col.add_child(_label(String(part[1]), HudCampStoryVocab.BODY_FONT_SIZE, HudStyle.INK, "Body", true))
+		row.add_child(col)
+	return row
+
+func _build_odds(model: Dictionary) -> Control:
+	var odds: Dictionary = model.get(M_ODDS, {})
+	var column := VBoxContainer.new()
+	column.name = "Odds"
+	var bar := OddsBar.new()
+	bar.name = "OddsBar"
+	bar.you = float(odds.get("you", 1.0))
+	bar.them = float(odds.get("them", 1.0))
+	bar.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.BAR_HEIGHT)
+	column.add_child(bar)
+	var captions := HBoxContainer.new()
+	var you := _label(String(odds.get("you_text", "")), HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.VOICE_INK, "YouText")
+	you.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	captions.add_child(you)
+	captions.add_child(_label(String(model.get(M_THEM_TEXT, "")), HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.DANGER,
+		"ThemText"))
+	column.add_child(captions)
+	return column
+
+func _build_buttons(model: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.name = "Buttons"
+	row.add_theme_constant_override("separation", HudCampStoryVocab.CARD_SEPARATION)
+	var militia_done := bool(model.get(M_MILITIA_DONE, false))
+	var ready := _button("ReadyMilitia", HudCampStoryVocab.READY_MILITIA_DONE if militia_done
+		else String(model.get(M_READY_LABEL, "")), "ghost" if militia_done else "primary",
+		HudCampStoryVocab.READY_TOOLTIP)
+	ready.disabled = militia_done
+	ready.pressed.connect(func() -> void: ready_militia_requested.emit())
+	row.add_child(ready)
+	var scouts_done := bool(model.get(M_SCOUTS_DONE, false))
+	var scouts_free := bool(model.get(M_SCOUTS_FREE, true))
+	var scouts := _button("Scouts", HudCampStoryVocab.SCOUTS_DONE if scouts_done else HudCampStoryVocab.SCOUTS_TEXT,
+		"ghost", HudCampStoryVocab.SCOUTS_TOOLTIP if scouts_free else HudCampStoryVocab.SCOUTS_NONE_FREE)
+	scouts.disabled = scouts_done or not scouts_free
+	scouts.pressed.connect(func() -> void: scouts_requested.emit())
+	row.add_child(scouts)
+	var ignored := bool(model.get(M_IGNORED, false))
+	var ignore := _button("MeanNoHarm", HudCampStoryVocab.MEAN_NO_HARM_DONE if ignored
+		else HudCampStoryVocab.MEAN_NO_HARM_TEXT, "ghost", HudCampStoryVocab.MEAN_NO_HARM_TOOLTIP)
+	ignore.disabled = ignored
+	ignore.pressed.connect(func() -> void: ignore_requested.emit())
+	row.add_child(ignore)
+	return row
+
+func _button(node_name: String, text: String, variant: String, tip: String) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.tooltip_text = tip
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", HudCampStoryVocab.BODY_FONT_SIZE)
+	HudStyle.apply_button(button, variant)
+	return button
+
+## The four answers as a 2x2 grid of cards; the picked one is lit.
+func _build_choices(model: Dictionary) -> Control:
+	var grid := GridContainer.new()
+	grid.name = "Choices"
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", HudCampStoryVocab.CARD_SEPARATION)
+	grid.add_theme_constant_override("v_separation", HudCampStoryVocab.CARD_SEPARATION)
+	var picked := String(model.get(M_CHOICE, HudCampStoryVocab.CHOICE_HOLD))
+	var subs: Dictionary = model.get(M_CHOICE_SUBS, {})
+	for choice in HudCampStoryVocab.CHOICES:
+		var card := Button.new()
+		card.name = "Choice_" + String(choice)
+		card.focus_mode = Control.FOCUS_NONE
+		card.toggle_mode = false
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.CHOICE_MIN_HEIGHT)
+		HudStyle.apply_button(card, "primary" if choice == picked else "ghost")
+		var inner := VBoxContainer.new()
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		inner.offset_left = HudCampStoryVocab.CARD_SEPARATION
+		inner.offset_right = -HudCampStoryVocab.CARD_SEPARATION
+		inner.offset_top = HudCampStoryVocab.CARD_SEPARATION * 0.5
+		var title := _label(String(HudCampStoryVocab.CHOICE_TITLES[choice]), HudCampStoryVocab.BODY_FONT_SIZE + 1,
+			HudStyle.INK, "ChoiceTitle")
+		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(title)
+		var sub := _label(String(subs.get(choice, "")), HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM,
+			"ChoiceSub", true)
+		sub.custom_minimum_size = Vector2((HudCampStoryVocab.GATES_CARD_WIDTH - 3.0 * HudCampStoryVocab.CARD_PADDING)
+			* 0.5 - 2.0 * HudCampStoryVocab.CARD_SEPARATION, 0.0)
+		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(sub)
+		card.add_child(inner)
+		var chosen: String = choice
+		card.pressed.connect(func() -> void: choice_picked.emit(chosen))
+		grid.add_child(card)
+	return grid
+
+## Two flexes side by side: the viewer's blue, then theirs in red.
+class OddsBar extends Control:
+	var you := 1.0
+	var them := 1.0
+
+	func _draw() -> void:
+		var total := maxf(you + them, HudCampStoryVocab.ODDS_MIN)
+		var you_w := size.x * maxf(you, HudCampStoryVocab.ODDS_MIN) / total
+		var round_box := StyleBoxFlat.new()
+		round_box.set_corner_radius_all(HudCampStoryVocab.BAR_RADIUS)
+		round_box.bg_color = HudStyle.DANGER
+		draw_style_box(round_box, Rect2(Vector2.ZERO, size))
+		if you > HudCampStoryVocab.ODDS_MIN:
+			var blue := StyleBoxFlat.new()
+			blue.bg_color = HudStyle.VOICE_INK
+			blue.corner_radius_top_left = HudCampStoryVocab.BAR_RADIUS
+			blue.corner_radius_bottom_left = HudCampStoryVocab.BAR_RADIUS
+			draw_style_box(blue, Rect2(0.0, 0.0, you_w, size.y))

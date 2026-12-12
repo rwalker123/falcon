@@ -41,14 +41,14 @@ use sim_runtime::{
 };
 
 use sim_runtime::{
-    BattleState, BorderOverrideState, SightedArmyState, StandingLinkState, TradeRecordState,
-    TreatyState, UnitState,
+    BattleState, BorderOverrideState, OccupationState, SightedArmyState, StandingLinkState,
+    TradeRecordState, TreatyState, UnitState,
 };
 
 use crate::{
     components::{
-        available_workers, fragments_to_contract, BandEquipment, BandId, BandName, BandTravel,
-        BuildSource, Expedition, ExpeditionMission, LaborAllocation, LaborAssignment, LaborTarget,
+        fragments_to_contract, BandEquipment, BandId, BandName, BandTravel, BuildSource,
+        Expedition, ExpeditionMission, LaborAllocation, LaborAssignment, LaborTarget,
         PopulationCohort, PowerNode, SourcePriority, SourceYield, Tile, FODDER, FOOD,
     },
     culture::{
@@ -921,6 +921,7 @@ mod indexed_diff_tests {
 
 #[cfg(test)]
 mod tests {
+    use crate::available_workers;
     use crate::ladder_ids::shipped;
 
     /// One animal, for the snapshot fixtures (slice 8). These tests assert what crosses the wire, not
@@ -1201,6 +1202,7 @@ mod tests {
             battles: Vec::new(),
             army: Vec::new(),
             sighted_armies: Vec::new(),
+            occupations: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1297,6 +1299,7 @@ mod tests {
             battles: Vec::new(),
             army: Vec::new(),
             sighted_armies: Vec::new(),
+            occupations: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1388,6 +1391,7 @@ mod tests {
             battles: Vec::new(),
             army: Vec::new(),
             sighted_armies: Vec::new(),
+            occupations: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1468,6 +1472,8 @@ mod tests {
             last_belief_relay_hops: 0,
             predators_kept_off: 0,
             last_cohesion: Default::default(),
+            pending_war_shock: Default::default(),
+            wounds: Default::default(),
             last_leadership: Default::default(),
         };
         (cohort, allocation)

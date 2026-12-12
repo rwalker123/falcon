@@ -185,6 +185,9 @@ func _build_box(unit: Dictionary, width: float, is_focus: bool, with_kids: bool)
 	column.add_child(orders)
 	if HudArmyVocab.is_away(unit):
 		column.add_child(_build_status_tag(unit))
+	var troops := TroopStatusBar.build(unit)
+	if troops != null:
+		column.add_child(troops)
 	var readout := UnitBattleReadout.build(unit)
 	if readout != null:
 		column.add_child(readout)

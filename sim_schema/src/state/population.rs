@@ -2006,6 +2006,10 @@ pub struct PopulationCohortState {
     /// `morale_*` breakdown whose signed sum IS `morale_delta`. Fixed-point raw. Appended last.
     #[serde(default)]
     pub morale_fresh_water: i64,
+    /// The war morale contribution (`moraleWar`, <= 0, fixed-point raw): the shock of a camp taken or
+    /// warriors lost. `morale_cause` 7 names it. Appended last.
+    #[serde(default)]
+    pub morale_war: i64,
     /// **Food this band's larder gave its own stores this turn** (#709) - the ledger identity's
     /// `into_store` term. Appended last.
     #[serde(default)]
@@ -2146,6 +2150,18 @@ pub struct PopulationCohortState {
     /// The militia's tier word. Appended last.
     #[serde(default)]
     pub militia_skill_tier: String,
+    /// People out of work and fighting while they heal. Appended last.
+    #[serde(default)]
+    pub wounded: u32,
+    /// Healed people who will never fight again. Appended last.
+    #[serde(default)]
+    pub unfit_to_fight: u32,
+    /// Healed people who can never work again. Appended last.
+    #[serde(default)]
+    pub unable_to_work: u32,
+    /// The army a recon party is following (0 = not following). Appended last.
+    #[serde(default)]
+    pub expedition_follow_unit: u64,
 }
 
 /// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).

@@ -1,7 +1,7 @@
 //! Army-section FlatBuffers serialization - the order of battle of the viewer's own army.
 
 use crate::codec::{map_rows, map_rows_if_present, text, FbBuilder};
-use crate::state::army::{SightedArmyState, UnitItemState, UnitState};
+use crate::state::army::{OccupationState, SightedArmyState, UnitItemState, UnitState};
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
@@ -68,6 +68,12 @@ fn create_units<'a>(
                     targetUnit: unit.target_unit,
                     x: unit.x,
                     y: unit.y,
+                    fullStrength: unit.full_strength,
+                    fallenLastBattle: unit.fallen_last_battle,
+                    lastBattleTurn: unit.last_battle_turn,
+                    hasBattle: unit.has_battle,
+                    breakPoint: unit.break_point,
+                    wounded: unit.wounded,
                 },
             )
         })
@@ -81,11 +87,13 @@ pub(crate) fn serialize_army_section<'a>(
 ) -> WIPOffset<fb::ArmySection<'a>> {
     let units = create_units(builder, &snapshot.army);
     let sighted = create_sighted(builder, &snapshot.sighted_armies);
+    let occupations = create_occupations(builder, &snapshot.occupations);
     fb::ArmySection::create(
         builder,
         &fb::ArmySectionArgs {
             units: Some(units),
             sighted: Some(sighted),
+            occupations: Some(occupations),
         },
     )
 }
@@ -103,7 +111,18 @@ pub(crate) fn serialize_army_section_delta<'a>(
         .sighted_armies
         .as_ref()
         .map(|sighted| create_sighted(builder, sighted));
-    fb::ArmySection::create(builder, &fb::ArmySectionArgs { units, sighted })
+    let occupations = delta
+        .occupations
+        .as_ref()
+        .map(|rows| create_occupations(builder, rows));
+    fb::ArmySection::create(
+        builder,
+        &fb::ArmySectionArgs {
+            units,
+            sighted,
+            occupations,
+        },
+    )
 }
 
 fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
@@ -141,6 +160,53 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         target_unit: unit.targetUnit(),
         x: unit.x(),
         y: unit.y(),
+        full_strength: unit.fullStrength(),
+        fallen_last_battle: unit.fallenLastBattle(),
+        last_battle_turn: unit.lastBattleTurn(),
+        has_battle: unit.hasBattle(),
+        break_point: unit.breakPoint(),
+        wounded: unit.wounded(),
+    }
+}
+
+fn create_occupations<'a>(
+    builder: &mut FbBuilder<'a>,
+    rows: &[OccupationState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::OccupationState<'a>>>> {
+    let offsets: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let band_name = builder.create_string(&row.band_name);
+            let unit_name = builder.create_string(&row.unit_name);
+            let people_name = builder.create_string(&row.people_name);
+            fb::OccupationState::create(
+                builder,
+                &fb::OccupationStateArgs {
+                    band: row.band,
+                    bandName: Some(band_name),
+                    faction: row.faction,
+                    unit: row.unit,
+                    unitName: Some(unit_name),
+                    peopleName: Some(people_name),
+                    sinceTurn: row.since_turn,
+                    decideByTurn: row.decide_by_turn,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+fn decode_occupation(row: fb::OccupationState<'_>) -> OccupationState {
+    OccupationState {
+        band: row.band(),
+        band_name: text(row.bandName()),
+        faction: row.faction(),
+        unit: row.unit(),
+        unit_name: text(row.unitName()),
+        people_name: text(row.peopleName()),
+        since_turn: row.sinceTurn(),
+        decide_by_turn: row.decideByTurn(),
     }
 }
 
@@ -155,6 +221,8 @@ fn create_sighted<'a>(
             let people_name = builder.create_string(&army.people_name);
             let level_word = builder.create_string(&army.level_word);
             let status = builder.create_string(&army.status);
+            let toward_name = builder.create_string(&army.toward_band_name);
+            let kind = builder.create_string(&army.kind);
             fb::SightedArmyState::create(
                 builder,
                 &fb::SightedArmyStateArgs {
@@ -173,6 +241,11 @@ fn create_sighted<'a>(
                     prevY: army.prev_y,
                     inSight: army.in_sight,
                     lastSeenTurn: army.last_seen_turn,
+                    towardBand: army.toward_band,
+                    towardBandName: Some(toward_name),
+                    hexesAway: army.hexes_away,
+                    turnsToReach: army.turns_to_reach,
+                    kind: Some(kind),
                 },
             )
         })
@@ -197,16 +270,23 @@ fn decode_sighted(army: fb::SightedArmyState<'_>) -> SightedArmyState {
         prev_y: army.prevY(),
         in_sight: army.inSight(),
         last_seen_turn: army.lastSeenTurn(),
+        toward_band: army.towardBand(),
+        toward_band_name: text(army.towardBandName()),
+        hexes_away: army.hexesAway(),
+        turns_to_reach: army.turnsToReach(),
+        kind: text(army.kind()),
     }
 }
 
 pub(crate) fn decode_army_section(section: fb::ArmySection<'_>, snapshot: &mut WorldSnapshot) {
     snapshot.army = map_rows(section.units(), decode_unit);
     snapshot.sighted_armies = map_rows(section.sighted(), decode_sighted);
+    snapshot.occupations = map_rows(section.occupations(), decode_occupation);
 }
 
 pub(crate) fn decode_army_section_delta(section: fb::ArmySection<'_>, delta: &mut WorldDelta) {
     // Absent is "unchanged this frame", exactly as the serializer left it.
     delta.army = map_rows_if_present(section.units(), decode_unit);
     delta.sighted_armies = map_rows_if_present(section.sighted(), decode_sighted);
+    delta.occupations = map_rows_if_present(section.occupations(), decode_occupation);
 }

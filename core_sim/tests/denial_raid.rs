@@ -159,11 +159,19 @@ const BANDED_PARTY_WORKERS: u32 = 8;
 // Harness
 // ---------------------------------------------------------------------------------------------------
 
+/// Hunting wounds people (`wounds.rs`); these fixtures pin yield arithmetic, so the injury hazard is held at zero.
+fn without_hunt_injury() -> CombatConfigHandle {
+    let mut cfg = (*CombatConfigHandle::default().get()).clone();
+    cfg.hunt_injury_damage_per_animal = 0.0;
+    CombatConfigHandle::new(std::sync::Arc::new(cfg))
+}
+
 /// [`build_headless_app`] with the roster's authored `combat.wariness` held at `0`
 /// (`docs/plan_hunt_through_combat.md` §6.1) — the deterministic net every pin below but the
 /// wariness fixtures runs on. The stochastic surface lives in the two tests that are *about* it.
 fn placid_world() -> App {
     let mut app = build_test_app();
+    app.world.insert_resource(without_hunt_injury());
     app.world
         .resource_mut::<FaunaConfigHandle>()
         .hold_wariness_at_zero();
@@ -174,6 +182,7 @@ fn placid_world() -> App {
 /// The shipped roster with its authored wariness intact — the world the retreat stage is real in.
 fn wary_world() -> App {
     let mut app = build_test_app();
+    app.world.insert_resource(without_hunt_injury());
     app.update();
     app
 }
@@ -301,6 +310,8 @@ fn cohort(tile: bevy::prelude::Entity, working: u32) -> PopulationCohort {
         last_belief_relay_hops: 0,
         predators_kept_off: 0,
         last_cohesion: Default::default(),
+        pending_war_shock: Default::default(),
+        wounds: Default::default(),
         last_leadership: Default::default(),
     }
 }

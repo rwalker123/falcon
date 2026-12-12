@@ -5,7 +5,7 @@
 //! (`integration_tests/tests/determinism.rs`) and is **off every publication path**:
 //! nothing hashes a snapshot per frame any more, and the header carries no hash.
 
-use crate::state::army::{SightedArmyState, UnitState};
+use crate::state::army::{OccupationState, SightedArmyState, UnitState};
 use crate::state::battles::BattleState;
 use crate::state::campaign::{
     CampaignLabel, CampaignProfileState, CommandEventState, FactionNameState, FactionPolicyState,
@@ -356,6 +356,10 @@ pub struct WorldSnapshot {
     /// "Armies that meet on the way"), in unit-id order. Viewer-scoped. Rides `ArmySection`.
     #[serde(default)]
     pub sighted_armies: Vec<SightedArmyState>,
+    /// **The viewer's bands held by an enemy unit awaiting its victory order**. Viewer-scoped. Rides
+    /// `ArmySection`.
+    #[serde(default)]
+    pub occupations: Vec<OccupationState>,
     /// **What other peoples are known to think of the viewer's**, as last reported
     /// (`docs/plan_early_diplomacy.md` §2). Ordered by the other people's id. Rides
     /// `GoodwillSection`.
@@ -562,6 +566,9 @@ pub struct WorldDelta {
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub sighted_armies: Option<Vec<SightedArmyState>>,
+    /// `None` = unchanged this frame.
+    #[serde(default)]
+    pub occupations: Option<Vec<OccupationState>>,
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub goodwill: Option<Vec<GoodwillState>>,

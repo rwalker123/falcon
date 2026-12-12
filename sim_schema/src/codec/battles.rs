@@ -3,7 +3,8 @@
 
 use crate::codec::{map_rows, map_rows_if_present, text, FbBuilder};
 use crate::state::battles::{
-    BattleContingentState, BattleGroupState, BattleState, BattleToeRowState,
+    BattleContingentState, BattleGroupState, BattleRoundGroupState, BattleRoundState, BattleState,
+    BattleToeRowState,
 };
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -107,6 +108,55 @@ fn create_groups<'a>(
     builder.create_vector(&offsets)
 }
 
+fn create_round_log<'a>(
+    builder: &mut FbBuilder<'a>,
+    log: &[BattleRoundState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::BattleRoundState<'a>>>> {
+    let offsets: Vec<_> = log
+        .iter()
+        .map(|round| {
+            let groups: Vec<_> = round
+                .groups
+                .iter()
+                .map(|group| {
+                    fb::BattleRoundGroupState::create(
+                        builder,
+                        &fb::BattleRoundGroupStateArgs {
+                            standing: group.standing,
+                            killed: group.killed,
+                            wounded: group.wounded,
+                            broken: group.broken,
+                        },
+                    )
+                })
+                .collect();
+            let groups = builder.create_vector(&groups);
+            fb::BattleRoundState::create(
+                builder,
+                &fb::BattleRoundStateArgs {
+                    round: round.round,
+                    groups: Some(groups),
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+fn decode_round(round: fb::BattleRoundState<'_>) -> BattleRoundState {
+    BattleRoundState {
+        round: round.round(),
+        groups: map_rows(round.groups(), |group: fb::BattleRoundGroupState<'_>| {
+            BattleRoundGroupState {
+                standing: group.standing(),
+                killed: group.killed(),
+                wounded: group.wounded(),
+                broken: group.broken(),
+            }
+        }),
+    }
+}
+
 fn create_battles<'a>(
     builder: &mut FbBuilder<'a>,
     battles: &[BattleState],
@@ -121,6 +171,7 @@ fn create_battles<'a>(
             let attacker_kind = builder.create_string(&battle.attacker_kind);
             let attacker_name = builder.create_string(&battle.attacker_name);
             let site_kind = builder.create_string(&battle.site_kind);
+            let round_log = create_round_log(builder, &battle.round_log);
             fb::BattleState::create(
                 builder,
                 &fb::BattleStateArgs {
@@ -142,6 +193,7 @@ fn create_battles<'a>(
                     siteKind: Some(site_kind),
                     fieldX: battle.field_x,
                     fieldY: battle.field_y,
+                    roundLog: Some(round_log),
                 },
             )
         })
@@ -228,6 +280,7 @@ fn decode_battle(battle: fb::BattleState<'_>) -> BattleState {
         site_kind: text(battle.siteKind()),
         field_x: battle.fieldX(),
         field_y: battle.fieldY(),
+        round_log: map_rows(battle.roundLog(), decode_round),
     }
 }
 

@@ -793,10 +793,7 @@ pub fn advance_tribes(
                 (
                     levy,
                     scouts,
-                    crate::staffing::staffable_pool(
-                        allocation,
-                        crate::components::available_workers(cohort.working),
-                    ),
+                    crate::staffing::staffable_pool(allocation, cohort.work_pool()),
                     allocation.scouting_range_tiles(),
                 )
             });

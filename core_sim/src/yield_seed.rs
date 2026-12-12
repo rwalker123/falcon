@@ -522,7 +522,7 @@ pub fn forecast_source_seed(
                     floor: *floor,
                     baseline_haul_rate: labor.hunt.per_worker_biomass_capacity,
                     drives_known,
-                    max_workers: available_workers(cohort.working).max(CURVE_MIN_WORKERS),
+                    max_workers: cohort.work_pool().max(CURVE_MIN_WORKERS),
                     keeping: None,
                     camp_kill: false,
                 },

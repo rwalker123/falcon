@@ -99,6 +99,19 @@ pub struct Unit {
     /// (`unit_attack`), carrying the home guard's whole strength. When its party folds home its
     /// warriors go back to the Warrior row and the unit is removed, so the home guard is whole again.
     pub sally: bool,
+    /// **Strength when last mustered** (a Drafted unit: what it was drafted or resized to; a sally:
+    /// the home guard it carried). The OOB readout's "of N". Home/Band units read their live counts.
+    pub full_strength: u32,
+    /// The last battle this unit fought in (its own group's ledger), for the OOB readout.
+    pub last_battle: Option<LastBattle>,
+}
+
+/// What a unit's group lost in the last battle it fought in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastBattle {
+    pub turn: u64,
+    /// Whole warriors killed over the battle.
+    pub fallen: u32,
 }
 
 /// Where an away unit is in its march. Mirrors the party's [`crate::ExpeditionPhase`].
@@ -110,6 +123,10 @@ pub enum MarchPhase {
     Arrived,
     /// Walking home.
     Returning,
+    /// **Halted at the gates**: within `war.standoff_radius` of the target camp, waiting out
+    /// `war.standoff_turns` before the battle opens. `since_turn` is the turn it halted. Not a
+    /// holding phase: the party re-reads the camp every turn and follows it if it moves.
+    AtGates { since_turn: u64 },
     /// In the battle at the target's camp (`battle::resolve_battles` opened it): the party stays put.
     Engaged,
     /// The camp fell to this unit and the party stands at it, waiting for the order that settles
@@ -136,6 +153,7 @@ impl MarchPhase {
         match self {
             MarchPhase::Marching => "marching",
             MarchPhase::Arrived => "arrived",
+            MarchPhase::AtGates { .. } => "at_gates",
             MarchPhase::Returning => "returning",
             MarchPhase::Engaged | MarchPhase::Meeting { .. } => "engaged",
             MarchPhase::AwaitingVictory { .. } => "awaiting_victory",
@@ -150,6 +168,9 @@ pub enum MarchTarget {
     Band(BandId),
     /// Another people's away unit, chased at its CURRENT tile each turn (`army::sighting`).
     Army { faction: FactionId, unit: UnitId },
+    /// Another people's recon party (a scout party following an army), chased at its CURRENT tile
+    /// each turn. `party` is the party's durable `BandId`.
+    Recon { faction: FactionId, party: BandId },
 }
 
 impl MarchTarget {
@@ -157,7 +178,7 @@ impl MarchTarget {
     pub fn band(self) -> Option<BandId> {
         match self {
             MarchTarget::Band(band) => Some(band),
-            MarchTarget::Army { .. } => None,
+            MarchTarget::Army { .. } | MarchTarget::Recon { .. } => None,
         }
     }
 
@@ -165,7 +186,15 @@ impl MarchTarget {
     pub fn army_unit(self) -> Option<UnitId> {
         match self {
             MarchTarget::Army { unit, .. } => Some(unit),
-            MarchTarget::Band(_) => None,
+            MarchTarget::Band(_) | MarchTarget::Recon { .. } => None,
+        }
+    }
+
+    /// The recon party this march chases, when it chases one.
+    pub fn recon_party(self) -> Option<BandId> {
+        match self {
+            MarchTarget::Recon { party, .. } => Some(party),
+            _ => None,
         }
     }
 }

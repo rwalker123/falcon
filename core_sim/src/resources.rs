@@ -1877,6 +1877,18 @@ pub enum CommandEventKind {
     /// Detail `unit=<id> faction=<id> x= y= size= near_unit=<id>|near_band=<id> near_name=
     /// distance= direction=`. Appended after [`Self::CampConquered`].
     ArmySighted,
+    /// **An army that is closing on one of the viewer's camps came into sight, or changed status**
+    /// (`army::sighting`): the Alert twin of [`Self::ArmySighted`], same detail plus `toward_band=
+    /// toward_name= hexes_away= turns_to_reach=`. Appended after [`Self::ArmySighted`].
+    ArmyClosing,
+    /// **A unit marching on a camp halted at its gates** (`war`, `war.standoff_turns`): one row to
+    /// the camp's people and one to the unit's. Detail `unit= faction= band= standoff_turns=`.
+    ArmyAtGates,
+    /// **Another people's recon party came into the owner's sight** (`army::sighting`, kind
+    /// `scouts`): a Notable line, edge-gated like [`Self::ArmySighted`]. Detail
+    /// `unit=<key> faction= x= y= size= kind=scouts near_...`; `unit` is the key `unit_attack`
+    /// takes to chase it. Appended after [`Self::ArmyAtGates`].
+    ScoutsSighted,
 }
 
 impl CommandEventKind {
@@ -1944,6 +1956,9 @@ impl CommandEventKind {
             CommandEventKind::CampRazed => "camp_razed",
             CommandEventKind::CampConquered => "camp_conquered",
             CommandEventKind::ArmySighted => "army_sighted",
+            CommandEventKind::ArmyClosing => "army_closing",
+            CommandEventKind::ArmyAtGates => "army_at_gates",
+            CommandEventKind::ScoutsSighted => "scouts_sighted",
         }
     }
 }

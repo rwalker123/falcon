@@ -1557,6 +1557,7 @@ fn a_scouts_pack_state_and_an_agreed_trade_round_trip_a_checkpoint() {
             faction: RECEIVER_PEOPLE,
         }),
         returned: true,
+        follow: None,
     };
     scene
         .app

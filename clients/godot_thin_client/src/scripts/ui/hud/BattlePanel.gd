@@ -16,6 +16,8 @@ class_name BattlePanel
 signal order_requested(group: String, order: String)
 signal pursue_requested(group: String, on: bool)
 signal front_requested(group: String, front: String)
+## The empty militia row's link: open the Home guard of this camp, where the militia call is set.
+signal home_guard_requested(band_id: int)
 
 const PAYLOAD_BATTLE := "battle"
 ## The viewer's side of the battle, resolved by the controller: the camp's name, whether the camp is the
@@ -23,6 +25,10 @@ const PAYLOAD_BATTLE := "battle"
 const PAYLOAD_CAMP_NAME := "camp_name"
 const PAYLOAD_CAMP_MINE := "camp_mine"
 const PAYLOAD_MY_UNITS := "my_units"
+## The Home guard's militia setting word ("none" / "half" / "all") and the camp's band id, for the verdict's WHY
+## line and the empty militia row's link.
+const PAYLOAD_MILITIA_CALL := "militia_call"
+const PAYLOAD_CAMP_ID := "camp_id"
 
 var _payload: Dictionary = {}
 var _camp_mine := true
@@ -30,6 +36,9 @@ var _my_units: Dictionary = {}
 var _attacker_name := ""
 var _attacker_unit := 0
 var _field := false
+var _camp_name := ""
+var _militia_call := HudBattleVocab.MILITIA_CALL_NONE
+var _camp_id := 0
 
 func _ready() -> void:
 	configure("BattlePanel", HudBattleVocab.BATTLE_TITLE, HudBattleVocab.BATTLE_WIDTH,
@@ -40,9 +49,12 @@ func render(payload: Dictionary) -> void:
 	var battle: Dictionary = payload.get(PAYLOAD_BATTLE, {})
 	_camp_mine = bool(payload.get(PAYLOAD_CAMP_MINE, true))
 	_my_units = payload.get(PAYLOAD_MY_UNITS, {})
+	_militia_call = String(payload.get(PAYLOAD_MILITIA_CALL, HudBattleVocab.MILITIA_CALL_NONE))
+	_camp_id = int(payload.get(PAYLOAD_CAMP_ID, 0))
 	_attacker_name = String(battle.get(HudBattleVocab.BATTLE_ATTACKER_NAME_KEY, ""))
 	_attacker_unit = int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
 	_field = String(battle.get(HudBattleVocab.BATTLE_SITE_KEY, "")) == HudBattleVocab.SITE_FIELD
+	_camp_name = String(payload.get(PAYLOAD_CAMP_NAME, ""))
 	set_title(_title_for(battle, String(payload.get(PAYLOAD_CAMP_NAME, ""))))
 	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
 	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
@@ -60,9 +72,46 @@ func render(payload: Dictionary) -> void:
 		block.add_child(_build_row(group, live))
 		block.add_child(_build_detail_row(group, live))
 		rows.add_child(block)
+	if _camp_mine and not _field and not _has_group(groups, HudBattleVocab.GROUP_MILITIA):
+		rows.add_child(_build_stayed_home_row())
 	body.add_child(rows)
 	body.add_child(_build_summary(battle, groups))
 	present()
+
+func _has_group(groups: Array, kind: String) -> bool:
+	for group in groups:
+		if String((group as Dictionary).get(HudBattleVocab.GROUP_KIND_KEY, "")) == kind:
+			return true
+	return false
+
+## The militia did not fight: its row says it stayed home and under which setting, with a link to the setting.
+func _build_stayed_home_row() -> Control:
+	var row := HBoxContainer.new()
+	row.name = "Row_militia_home"
+	row.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ROW_SEPARATION)
+	var who := Label.new()
+	who.text = String(HudBattleVocab.GROUP_LABELS[HudBattleVocab.GROUP_MILITIA])
+	who.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_ROW_LABEL_WIDTH, 0.0)
+	who.add_theme_font_size_override("font_size", HudBattleVocab.CARD_ROW_FONT_SIZE)
+	who.add_theme_color_override("font_color", HudStyle.INK)
+	row.add_child(who)
+	var word := Label.new()
+	word.name = "StayedHome"
+	word.text = HudCampStoryVocab.MILITIA_STAYED_HOME_FORMAT % String(
+		HudCampStoryVocab.MILITIA_CALL_WORDS.get(_militia_call, _militia_call.capitalize()))
+	word.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
+	word.add_theme_color_override("font_color", HudStyle.INK_DIM)
+	row.add_child(word)
+	var link := Button.new()
+	link.name = "MilitiaSettingLink"
+	link.text = HudCampStoryVocab.MILITIA_SETTING_LINK
+	link.tooltip_text = HudCampStoryVocab.MILITIA_SETTING_TOOLTIP
+	link.focus_mode = Control.FOCUS_NONE
+	link.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
+	HudStyle.apply_link_button(link, HudStyle.WARN)
+	link.pressed.connect(func() -> void: home_guard_requested.emit(_camp_id))
+	row.add_child(link)
+	return row
 
 # ---- whose group is it -----------------------------------------------------------
 
@@ -145,12 +194,20 @@ func _build_header(battle: Dictionary, groups: Array, outcome: String) -> Contro
 	if outcome != HudBattleVocab.OUTCOME_ONGOING:
 		var result := Label.new()
 		result.name = "OutcomeLine"
-		result.text = _field_outcome_line(battle, groups, outcome) if _field \
-			else String(HudBattleVocab.BATTLE_OUTCOME_LINES.get(outcome, outcome))
-		result.add_theme_font_size_override("font_size", HudBattleVocab.CARD_ROW_FONT_SIZE)
-		result.add_theme_color_override("font_color",
-			_field_outcome_ink(battle, groups, outcome) if _field else _outcome_ink(outcome))
+		var verdict := HudCampStoryVocab.verdict(battle, "" if _field else _camp_name, _camp_mine, _militia_call,
+			_my_units)
+		result.text = String(verdict["head"])
+		result.add_theme_font_size_override("font_size", HudBattleVocab.CARD_TITLE_FONT_SIZE)
+		result.add_theme_color_override("font_color", verdict["color"] as Color)
 		box.add_child(result)
+		var why := Label.new()
+		why.name = "VerdictWhy"
+		why.text = String(verdict["why"])
+		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		why.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_WIDTH - HudBattleVocab.BATTLE_ROW_LABEL_WIDTH, 0.0)
+		why.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
+		why.add_theme_color_override("font_color", HudStyle.INK_DIM)
+		box.add_child(why)
 	return box
 
 ## In the open `camp_taken` reads "the attacking side prevailed" and `camp_held` "the other side held";
@@ -215,11 +272,11 @@ func _build_row(group: Dictionary, live: bool) -> Control:
 	row.add_child(who)
 
 	var where := Label.new()
-	where.text = HudBattleVocab.BATTLE_WHERE_FRONT
+	where.text = HudCampStoryVocab.BATTLE_HOLDING
 	where.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_WHERE_WIDTH, 0.0)
 	where.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
 	where.add_theme_color_override("font_color", HudStyle.INK_FAINT)
-	HudWidgets.set_label_tooltip(where, HudBattleVocab.BATTLE_WHERE_TOOLTIP)
+	HudWidgets.set_label_tooltip(where, HudCampStoryVocab.BATTLE_HOLDING_TOOLTIP)
 	row.add_child(where)
 
 	row.add_child(_build_bar(group, kind))
@@ -252,8 +309,8 @@ func _build_detail_row(group: Dictionary, live: bool) -> Control:
 	var skill := Label.new()
 	skill.name = "SkillWord_" + kind
 	var tier := String(group.get(HudBattleVocab.GROUP_SKILL_TIER_KEY, ""))
-	skill.text = String(HudBattleVocab.SKILL_LABELS.get(tier, "")) \
-		if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) != HudBattleVocab.GROUP_PACK else ""
+	skill.text = HudCampStoryVocab.BATTLE_SKILL_FORMAT % String(HudBattleVocab.SKILL_LABELS.get(tier, "")) \
+		if tier != "" and String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) != HudBattleVocab.GROUP_PACK else ""
 	skill.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_ROW_LABEL_WIDTH + HudBattleVocab.BATTLE_WHERE_WIDTH
 		+ HudBattleVocab.BATTLE_ROW_SEPARATION, 0.0)
 	skill.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
@@ -270,7 +327,7 @@ func _build_detail_row(group: Dictionary, live: bool) -> Control:
 	bar.tooltip_text = HudBattleVocab.BATTLE_TIRED_TOOLTIP_FORMAT % roundi(
 		tired * HudBattleVocab.BATTLE_TIRED_PERCENT_SCALE)
 	row.add_child(bar)
-	if _mine(group) and _orders_for(group).size() > 0:
+	if live and _mine(group) and _orders_for(group).size() > 0:
 		var broken := bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false))
 		var down := float(group.get(HudBattleVocab.GROUP_STANDING_KEY, 0.0)) <= 0.0
 		row.add_child(_build_fronts(kind, String(group.get(HudBattleVocab.GROUP_FRONT_KEY,

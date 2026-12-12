@@ -628,7 +628,8 @@ func expedition_summary_lines(unit_data: Dictionary, ctx: DetailFormat.Context =
     # The party's OWN target, resolved once: the `Target:` row's live position and the denial verdict's
     # own lookup are the same herd, so they must not be looked up twice.
     var target_herd: Dictionary = _band_labor.expedition_target_herd(unit_data) if is_raid else {}
-    lines.append("Mission: %s" % DetailFormat.expedition_mission_label(mission))
+    lines.append("Mission: %s" % DetailFormat.party_mission_label(unit_data,
+        _band_labor.sighted_army_name(int(unit_data.get(HudExpeditionVocab.PARTY_FOLLOW_KEY, 0)))))
     # **A SHIPMENT'S ROWS ARE ITS OWN, AND IT BORROWS NONE OF THE RAID'S** (arc #527). It has no
     # quarry — the mission carries no such lever — so the raid branches below stay closed to it and it answers the two questions a shipment raises:
     # who it is for, and what is in the packs. Returned early rather than woven in, because the
@@ -1445,6 +1446,7 @@ func _morale_breakdown_lines(unit_data: Dictionary, terrain_label: String, terra
         [float(unit_data.get("morale_fresh_water", 0.0)), MORALE_CONTRIB_LABEL_FRESH_WATER],
         [float(unit_data.get("morale_cohesion", 0.0)), _cohesion_label(unit_data)],
         [leadership_value, _leadership_label(unit_data, leadership_value > 0.0)],
+        [float(unit_data.get("morale_war", 0.0)), DetailFormat.MORALE_CAUSE_LABEL_WAR_CAPITAL],
     ]
     var epsilon := BandFoodStatus.morale_breakdown_epsilon()
     for entry in contributions:

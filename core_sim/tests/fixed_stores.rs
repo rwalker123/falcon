@@ -85,6 +85,8 @@ fn spawn_band(app: &mut App, id: u64, faction: FactionId, at: UVec2) -> Entity {
                 last_morale_cause: MoraleCause::None,
                 last_morale_contributions: Default::default(),
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
                 last_fertility_factors: Default::default(),
                 last_breeding: Default::default(),

@@ -197,3 +197,19 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
 `hud_army_vocab.gd` the card's strings; `OrderOfBattleController` answers `units_at` and `show_unit`;
 `SelectionCardController` renders the rows and emits `army_unit_requested`; `SubjectDrawerController` renders the
 army card and emits `army_attack_requested`; `Hud` only wires the two signals and the units provider.
+
+## Camp under attack (#850)
+
+The camp-under-attack story is one controller and four view scripts; the strings and pure rules are a vocab leaf.
+
+| Script | Purpose |
+|--------|---------|
+| `ui/hud/hud_camp_story_vocab.gd` (`HudCampStoryVocab`) | Vocab leaf plus pure `static func`s: the real wire keys (`full_strength`, `fallen_last_battle`, `toward_band`, `hexes_away`, `occupations`, `round_log`), every string and size, and the rules (`odds`, `closing_armies`, `gates_armies`, `camp_near`, `verdict`, `cost`, `replay_frames`, `troop_*`). A scout party that follows an army reads **Recon** on screen; plain tile scouting stays Scout |
+| `ui/hud/CampStoryController.gd` | `RefCounted` held by `Hud.gd` as `_camp_story` (`hud.camp_story()`). Ingests sighted armies, units, battles, occupations; owns the session choices only (armies waved off, the pick at the gates, replays already played). Shows the threat card, the replay and the aftermath, and pushes the map story. Its answers ride signals `Hud` relays (`warrior_settings_requested` militia=all, `unit_order_requested` unit_attack, `send_expedition_requested` with `follow_unit`, move targeting); it emits `end_turn_caption_changed`, `busy_changed` (true while the warning, gates, replay or aftermath card is up) and `aftermath_opened` (`Hud` closes the battle panel on it), which `Hud` turns into `TurnOrbController.set_battle_caption` / `set_card_up` |
+| `ui/hud/CampThreatCard.gd` | The warning (`MODE_WARNING`) and the gates (`MODE_GATES`) card: what we saw / don't know, the odds bar, the three buttons or four answer cards (node names `Title`, `Headline`, `OddsBar`, `ReadyMilitia`, `Scouts`, `MeanNoHarm`, `Choice_<id>`) |
+| `ui/hud/BattleReplayOverlay.gd` | The round-by-round replay (`REPLAY_ROUND_SECONDS` per round, click to skip), the verdict and `SeeCost`. A one-round battle still plays |
+| `ui/hud/CampAftermathCard.gd` | The dismissable *While the turn turned* card, and the static `build_occupied_banner` the band panel mounts first in its flank |
+| `ui/hud/TroopStatusBar.gd` | The order-of-battle unit bar: standing / amber wounded (`UnitState.wounded`, warriors still on the row who do not fight; `warriors - wounded` is standing) / fallen against `full_strength`, the break-point tick, the broken cross, the status line |
+| `ui/CampStoryRenderer.gd` | The map marks (see `map-markers.md`) |
+
+The occupied banner needs `Hud.update_occupations` (`army.occupations`, a whole-section replace, dispatched by `Main`). `follow_unit` rides `send_expedition` as `follow <enemy_unit>` after the kit token (`Main.format_send_expedition`); the sim refuses it unless that army is in sight.

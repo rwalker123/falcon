@@ -629,6 +629,18 @@ mod tests {
     }
 
     #[test]
+    fn a_sighted_recon_party_in_reach_is_attacked_only_with_war_appetite() {
+        let drafted = || vec![unit(2, KIND_DRAFTED, 12, STATUS_HOME)];
+        let mut recon = sighted(1 << 62, 2, 3);
+        recon.kind = "scouts".to_string();
+        let proposals = propose(0.5, &view_with_army(drafted(), vec![recon.clone()]));
+        assert_eq!(attack_of(&proposals), Some((2, 1 << 62)), "{proposals:?}");
+        // No appetite for war, no chase.
+        let calm = propose(0.0, &view_with_army(drafted(), vec![recon]));
+        assert_eq!(attack_of(&calm), None, "{calm:?}");
+    }
+
+    #[test]
     fn a_sighted_army_is_attacked_only_when_weaker_in_reach_and_sighted() {
         let odds = levers().army_odds;
         let own = 12;
@@ -676,6 +688,18 @@ mod tests {
             attack_of(&propose(0.5, &view_with_army(vec![away], army()))),
             Some((2, 77))
         );
+    }
+
+    #[test]
+    fn an_army_standing_at_the_gates_is_answered_by_the_home_guard() {
+        let odds = levers().army_odds;
+        let own = 12;
+        let weaker = (own as f32 / odds).floor() as u32;
+        let mut at_gates = sighted(77, weaker, 1);
+        at_gates.status = "at_gates".to_owned();
+        let home = vec![unit(1, KIND_HOME, own, STATUS_HOME)];
+        let proposals = propose(0.5, &view_with_army(home, vec![at_gates]));
+        assert_eq!(attack_of(&proposals), Some((1, 77)), "{proposals:?}");
     }
 
     #[test]
@@ -752,6 +776,7 @@ mod tests {
             unit: 77,
             faction: SEAT + 1,
             size: 4,
+            in_sight: true,
             x: own.current_x,
             y: own.current_y,
             ..Default::default()

@@ -58,12 +58,28 @@ const KIND_BATTLE_STARTED := "battle_started"
 const KIND_BATTLE_ROUND := "battle_round"
 const KIND_BATTLE_GROUP_BROKE := "battle_group_broke"
 const KIND_BATTLE_ENDED := "battle_ended"
+## The kinds whose detail is the engine's own numbers; rendered by `EventDockPanel.battle_detail_phrase`.
+const BATTLE_KINDS := [KIND_BATTLE_STARTED, KIND_BATTLE_ROUND, KIND_BATTLE_GROUP_BROKE, KIND_BATTLE_ENDED]
+const BATTLE_YOURS_FELL_FORMAT := "%d of yours fell"
+const BATTLE_THEIRS_FELL_FORMAT := "%d of theirs"
+const BATTLE_THEIRS_ONLY_FORMAT := "%d of theirs fell"
+const BATTLE_WOUNDED_FORMAT := "%d wounded"
+const BATTLE_ROUNDS_ONE := "one round"
+const BATTLE_ROUNDS_FORMAT := "%d rounds"
 const KIND_MILITIA_SHORT := "militia_short"
 
 ## **WAR NEWS: what a victory order did to a camp** (`army/victory.rs`). Two rows per event, one per
 ## people (`side=lost|gained`), detail `band= from= to= side= captives=`.
 ## An enemy army entered sight (`army/sighting.rs`): a decision, not a fight. The row offers Attack / Keep going.
 const KIND_ARMY_SIGHTED := "army_sighted"
+## An enemy recon party entered sight (`army/sighting.rs`): the same decision as an army, worded "Recon sighted".
+const KIND_SCOUTS_SIGHTED := "scouts_sighted"
+## The kinds whose row offers Attack / Keep going while the sighted entry stays in sight.
+const SCOUTS_SIGHTED_LABEL := "Recon sighted"
+const SIGHTING_KINDS := [KIND_ARMY_SIGHTED, KIND_SCOUTS_SIGHTED]
+## A sighted army closing on one of the viewer's camps, and one halted at a camp's gates (both Alert).
+const KIND_ARMY_CLOSING := "army_closing"
+const KIND_ARMY_AT_GATES := "army_at_gates"
 ## Where an army-sighted row's Attack was, once the army is no longer in sight.
 const OUT_OF_SIGHT_NOTE := "Out of sight"
 const ARMY_SIGHTED_LABEL_FORMAT := "%s sights the %s (%d warriors), %s"
@@ -244,6 +260,9 @@ const RUNG_BY_KIND := {
 	# louder than `side=gained` ones.
 	KIND_CAMP_RAIDED: RUNG_NOTABLE,
 	KIND_ARMY_SIGHTED: RUNG_NOTABLE,
+	KIND_SCOUTS_SIGHTED: RUNG_NOTABLE,
+	KIND_ARMY_CLOSING: RUNG_ALERT,
+	KIND_ARMY_AT_GATES: RUNG_ALERT,
 	KIND_CAMP_RAZED: RUNG_NOTABLE,
 	KIND_CAMP_CONQUERED: RUNG_ALERT,
 	# A round and a short muster are the battle's running account, not a new danger.
@@ -408,6 +427,9 @@ const CHANNEL_BY_KIND := {
 	# War news is the WORLD's news, not the running account of a fight, so it stays off the Battles channel.
 	KIND_CAMP_RAIDED: DEFAULT_CHANNEL,
 	KIND_ARMY_SIGHTED: CHANNEL_BATTLES,
+	KIND_SCOUTS_SIGHTED: CHANNEL_BATTLES,
+	KIND_ARMY_CLOSING: CHANNEL_BATTLES,
+	KIND_ARMY_AT_GATES: CHANNEL_BATTLES,
 	KIND_CAMP_RAZED: DEFAULT_CHANNEL,
 	KIND_CAMP_CONQUERED: DEFAULT_CHANNEL,
 	# **A KIT WEARING OUT AND A GOOD RUNNING OUT ARE WORLD EVENTS**, on the channel that carries the
@@ -633,6 +655,9 @@ static func apply_palette() -> void:
 		KIND_MILITIA_SHORT: {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
 		KIND_CAMP_RAIDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_ARMY_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
+		KIND_SCOUTS_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
+		KIND_ARMY_CLOSING: {"glyph": "⚔", "color": HudStyle.WARN},
+		KIND_ARMY_AT_GATES: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_CAMP_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_CAMP_CONQUERED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		"hunt_danger": {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},

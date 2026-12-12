@@ -233,7 +233,8 @@ const BATTLE_TITLE_FORMAT := "BATTLE AT %s"
 const BATTLE_CAMP_FALLBACK_FORMAT := "Band %d"
 const BATTLE_HEADER_FORMAT := "%s: %d, strength %s"
 const BATTLE_STRENGTH_DECIMALS := 1
-const BATTLE_WHERE_FRONT := "Front"
+## Retired as the row's label ("Holding", `HudCampStoryVocab.BATTLE_HOLDING`); kept for the tooltip-free callers.
+const BATTLE_WHERE_FRONT := "Holding"
 const BATTLE_WHERE_TOOLTIP := "Where this group stands. In the brawl everyone holds the front."
 const BATTLE_OUTCOME_LINES := {
 	OUTCOME_CAMP_HELD: "Camp held",
@@ -244,7 +245,7 @@ const BATTLE_OUTCOME_LINES := {
 const BATTLE_FIELD_TITLE := "BATTLE IN THE OPEN"
 const BATTLE_FIELD_THEIR_FORCE := "Their force"
 const BATTLE_FIELD_WON := "You won the field"
-const BATTLE_FIELD_LOST := "You lost the field"
+const BATTLE_FIELD_LOST := "Beaten in the open"
 const BATTLE_FIELD_SPARED := "Both sides broke — the field is left"
 const BATTLE_SUMMARY_FORMAT := "%d rounds · you lost %d · they lost %d"
 const BATTLE_SUMMARY_ONE_ROUND := "1 round · you lost %d · they lost %d"

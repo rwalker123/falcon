@@ -57,6 +57,10 @@ signal panel_requested(kind: String, subject: int)
 ## the entry's own proposal block through without reading what a proposal means.
 signal proposal_action_requested(payload: Dictionary)
 
+## Asked before an advance leaves the orb: return true to SWALLOW it (the turn is not submitted and the orb does
+## not start resolving). `TurnOrbController` uses it to open a held narrative fork first.
+var advance_interceptor: Callable = Callable()
+
 ## What a row carries when its producer named no subject — every producer but the outfitting picker,
 ## whose panel has one window per band. `0` is "no band" throughout this client.
 const PANEL_SUBJECT_NONE := 0
@@ -663,6 +667,8 @@ func _on_face_pressed() -> void:
 	if _resolving:
 		return
 	if _entries.is_empty():
+		if advance_interceptor.is_valid() and bool(advance_interceptor.call()):
+			return
 		emit_signal("advance_requested")
 		_begin_resolving()
 		return
@@ -1426,6 +1432,9 @@ func _on_reason_pressed(x: int, y: int, locates: bool, kind: String, subject: in
 	_close_popover()
 
 func _on_advance_pressed() -> void:
+	if advance_interceptor.is_valid() and bool(advance_interceptor.call()):
+		_close_popover()
+		return
 	emit_signal("advance_requested")
 	# Close BEFORE raising the gate: `_begin_resolving` rebuilds an open popover, and rebuilding this
 	# one only to free it a line later is pure waste.

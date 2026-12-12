@@ -3,23 +3,28 @@
     {
       "band": 200,
       "battle": 27,
+      "break_point": 49.099998,
       "defence_share": 70.470001,
+      "fallen_last_battle": 199,
       "fatigue": 92.379997,
       "food_turns": 105.800003,
       "front_order": "army[0].front_order",
+      "full_strength": 32,
       "has_band": true,
+      "has_battle": false,
       "id": 22,
       "in_supply": false,
       "kind": "army[0].kind",
+      "last_battle_turn": 160,
       "leader": "army[0].leader",
       "level": 63,
       "level_word": "army[0].level_word",
       "morale": 107.830002,
       "name": "army[0].name",
       "orders_from": 151,
-      "own_orders": false,
+      "own_orders": true,
       "parent": 65,
-      "pursue": true,
+      "pursue": false,
       "requested": [
         {
           "has": 157,
@@ -46,33 +51,39 @@
           "requested": 164
         }
       ],
-      "routed": false,
+      "routed": true,
       "status": "army[0].status",
       "target_band": 26,
       "target_name": "army[0].target_name",
       "target_unit": 61,
       "warriors": 92,
+      "wounded": 107,
       "x": 129,
       "y": 140
     },
     {
       "band": 193,
       "battle": 46,
+      "break_point": 2.35,
       "defence_share": 108.690002,
+      "fallen_last_battle": 110,
       "fatigue": 97.940002,
       "food_turns": 91.589996,
       "front_order": "army[1].front_order",
+      "full_strength": 51,
       "has_band": false,
+      "has_battle": true,
       "id": 51,
       "in_supply": true,
       "kind": "army[1].kind",
+      "last_battle_turn": 117,
       "leader": "army[1].leader",
       "level": 64,
       "level_word": "army[1].level_word",
       "morale": 88.519997,
       "name": "army[1].name",
       "orders_from": 64,
-      "own_orders": true,
+      "own_orders": false,
       "parent": 56,
       "pursue": false,
       "requested": [
@@ -101,33 +112,39 @@
           "requested": 73
         }
       ],
-      "routed": false,
+      "routed": true,
       "status": "army[1].status",
       "target_band": 25,
       "target_name": "army[1].target_name",
       "target_unit": 86,
       "warriors": 105,
+      "wounded": 196,
       "x": 86,
       "y": 75
     },
     {
       "band": 58,
       "battle": 129,
+      "break_point": 37.25,
       "defence_share": 66.959999,
+      "fallen_last_battle": 33,
       "fatigue": 45.060001,
       "food_turns": 70.389999,
       "front_order": "army[2].front_order",
+      "full_strength": 46,
       "has_band": false,
+      "has_battle": true,
       "id": 120,
-      "in_supply": true,
+      "in_supply": false,
       "kind": "army[2].kind",
+      "last_battle_turn": 178,
       "leader": "army[2].leader",
       "level": 153,
       "level_word": "army[2].level_word",
       "morale": 18.58,
       "name": "army[2].name",
       "orders_from": 53,
-      "own_orders": false,
+      "own_orders": true,
       "parent": 131,
       "pursue": true,
       "requested": [
@@ -156,35 +173,41 @@
           "requested": 154
         }
       ],
-      "routed": true,
+      "routed": false,
       "status": "army[2].status",
       "target_band": 164,
       "target_name": "army[2].target_name",
       "target_unit": 83,
       "warriors": 182,
+      "wounded": 77,
       "x": 23,
       "y": 34
     },
     {
       "band": 51,
       "battle": 132,
+      "break_point": 24.709999,
       "defence_share": 56.59,
+      "fallen_last_battle": 176,
       "fatigue": 102.199997,
       "food_turns": 91.589996,
       "front_order": "army[3].front_order",
+      "full_strength": 97,
       "has_band": false,
+      "has_battle": true,
       "id": 149,
-      "in_supply": true,
+      "in_supply": false,
       "kind": "army[3].kind",
+      "last_battle_turn": 199,
       "leader": "army[3].leader",
       "level": 114,
       "level_word": "army[3].level_word",
       "morale": 43.419998,
       "name": "army[3].name",
       "orders_from": 158,
-      "own_orders": false,
+      "own_orders": true,
       "parent": 106,
-      "pursue": true,
+      "pursue": false,
       "requested": [
         {
           "has": 102,
@@ -211,12 +234,13 @@
           "requested": 39
         }
       ],
-      "routed": false,
+      "routed": true,
       "status": "army[3].status",
       "target_band": 67,
       "target_name": "army[3].target_name",
       "target_unit": 140,
       "warriors": 155,
+      "wounded": 62,
       "x": 28,
       "y": 17
     }
@@ -466,6 +490,124 @@
       "has_attacker_faction": true,
       "id": 102,
       "outcome": "battles[0].outcome",
+      "round_log": [
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 45.68,
+              "standing": 46.990002,
+              "wounded": 112.07
+            },
+            {
+              "broken": false,
+              "killed": 14.3,
+              "standing": 42.82,
+              "wounded": 80.730003
+            },
+            {
+              "broken": false,
+              "killed": 57.200001,
+              "standing": 5.25,
+              "wounded": 86.949997
+            },
+            {
+              "broken": false,
+              "killed": 34.799999,
+              "standing": 27.33,
+              "wounded": 75.849998
+            }
+          ],
+          "round": 8
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 106.449997,
+              "standing": 63.709999,
+              "wounded": 91.459999
+            },
+            {
+              "broken": false,
+              "killed": 44.889999,
+              "standing": 67.120003,
+              "wounded": 38.639999
+            },
+            {
+              "broken": false,
+              "killed": 87.459999,
+              "standing": 97.900002,
+              "wounded": 30.99
+            },
+            {
+              "broken": false,
+              "killed": 8.61,
+              "standing": 2.31,
+              "wounded": 60.23
+            }
+          ],
+          "round": 19
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 101.339996,
+              "standing": 48.950001,
+              "wounded": 63.869999
+            },
+            {
+              "broken": false,
+              "killed": 5.64,
+              "standing": 30.27,
+              "wounded": 66.769997
+            },
+            {
+              "broken": false,
+              "killed": 84.620003,
+              "standing": 32.389999,
+              "wounded": 39.470001
+            },
+            {
+              "broken": false,
+              "killed": 77.620003,
+              "standing": 107.699997,
+              "wounded": 70.550003
+            }
+          ],
+          "round": 198
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 106.839996,
+              "standing": 25.959999,
+              "wounded": 81.75
+            },
+            {
+              "broken": false,
+              "killed": 55.009998,
+              "standing": 69.889999,
+              "wounded": 25.51
+            },
+            {
+              "broken": false,
+              "killed": 40.349998,
+              "standing": 18.790001,
+              "wounded": 56.740002
+            },
+            {
+              "broken": false,
+              "killed": 91.290001,
+              "standing": 22.200001,
+              "wounded": 89.400002
+            }
+          ],
+          "round": 161
+        }
+      ],
       "rounds_fought": 126,
       "site_kind": "battles[0].site_kind",
       "species": "battles[0].species",
@@ -711,6 +853,124 @@
       "has_attacker_faction": false,
       "id": 155,
       "outcome": "battles[1].outcome",
+      "round_log": [
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 60.490002,
+              "standing": 23.549999,
+              "wounded": 109.459999
+            },
+            {
+              "broken": false,
+              "killed": 77.800003,
+              "standing": 99.639999,
+              "wounded": 81.760002
+            },
+            {
+              "broken": false,
+              "killed": 75.019997,
+              "standing": 73.339996,
+              "wounded": 103.650002
+            },
+            {
+              "broken": false,
+              "killed": 78.18,
+              "standing": 64.07,
+              "wounded": 16.23
+            }
+          ],
+          "round": 81
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 29.57,
+              "standing": 28.360001,
+              "wounded": 31.959999
+            },
+            {
+              "broken": false,
+              "killed": 0.05,
+              "standing": 102.260002,
+              "wounded": 30.540001
+            },
+            {
+              "broken": false,
+              "killed": 112.190002,
+              "standing": 48.360001,
+              "wounded": 103.019997
+            },
+            {
+              "broken": false,
+              "killed": 62.009998,
+              "standing": 59.07,
+              "wounded": 76.120003
+            }
+          ],
+          "round": 142
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 12.82,
+              "standing": 35.779999,
+              "wounded": 55.41
+            },
+            {
+              "broken": false,
+              "killed": 89.580002,
+              "standing": 5.99,
+              "wounded": 31.51
+            },
+            {
+              "broken": false,
+              "killed": 99.410004,
+              "standing": 60.810001,
+              "wounded": 101.540001
+            },
+            {
+              "broken": false,
+              "killed": 33.279999,
+              "standing": 21.639999,
+              "wounded": 19.719999
+            }
+          ],
+          "round": 139
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 52.869999,
+              "standing": 78.860001,
+              "wounded": 76.900002
+            },
+            {
+              "broken": false,
+              "killed": 25.950001,
+              "standing": 0.67,
+              "wounded": 7.26
+            },
+            {
+              "broken": false,
+              "killed": 100.050003,
+              "standing": 90.080002,
+              "wounded": 52.639999
+            },
+            {
+              "broken": false,
+              "killed": 110.330002,
+              "standing": 25.780001,
+              "wounded": 65.480003
+            }
+          ],
+          "round": 24
+        }
+      ],
       "rounds_fought": 65,
       "site_kind": "battles[1].site_kind",
       "species": "battles[1].species",
@@ -956,6 +1216,124 @@
       "has_attacker_faction": false,
       "id": 160,
       "outcome": "battles[2].outcome",
+      "round_log": [
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 76.720001,
+              "standing": 15.99,
+              "wounded": 70.209999
+            },
+            {
+              "broken": false,
+              "killed": 36.380001,
+              "standing": 66.330002,
+              "wounded": 26.41
+            },
+            {
+              "broken": false,
+              "killed": 47.259998,
+              "standing": 75.589996,
+              "wounded": 67.330002
+            },
+            {
+              "broken": false,
+              "killed": 44.060001,
+              "standing": 98.779999,
+              "wounded": 103.370003
+            }
+          ],
+          "round": 86
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 19.059999,
+              "standing": 0.34,
+              "wounded": 35.549999
+            },
+            {
+              "broken": false,
+              "killed": 69.470001,
+              "standing": 93.910004,
+              "wounded": 72.93
+            },
+            {
+              "broken": false,
+              "killed": 42.369999,
+              "standing": 51.130001,
+              "wounded": 0.7
+            },
+            {
+              "broken": false,
+              "killed": 46.869999,
+              "standing": 16.32,
+              "wounded": 92.260002
+            }
+          ],
+          "round": 137
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 45.959999,
+              "standing": 110.050003,
+              "wounded": 6.25
+            },
+            {
+              "broken": false,
+              "killed": 38.959999,
+              "standing": 72.860001,
+              "wounded": 10.31
+            },
+            {
+              "broken": false,
+              "killed": 89.699997,
+              "standing": 41.130001,
+              "wounded": 30.65
+            },
+            {
+              "broken": false,
+              "killed": 106.5,
+              "standing": 107.93,
+              "wounded": 6.53
+            }
+          ],
+          "round": 200
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 104.910004,
+              "standing": 64.910004,
+              "wounded": 94.879997
+            },
+            {
+              "broken": false,
+              "killed": 109.410004,
+              "standing": 30.1,
+              "wounded": 100.959999
+            },
+            {
+              "broken": false,
+              "killed": 81.599998,
+              "standing": 41.139999,
+              "wounded": 44.25
+            },
+            {
+              "broken": false,
+              "killed": 19.51,
+              "standing": 107.690002,
+              "wounded": 81.629997
+            }
+          ],
+          "round": 139
+        }
+      ],
       "rounds_fought": 100,
       "site_kind": "battles[2].site_kind",
       "species": "battles[2].species",
@@ -1201,6 +1579,124 @@
       "has_attacker_faction": false,
       "id": 45,
       "outcome": "battles[3].outcome",
+      "round_log": [
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 22.51,
+              "standing": 88.870003,
+              "wounded": 27.459999
+            },
+            {
+              "broken": false,
+              "killed": 41.990002,
+              "standing": 1.4,
+              "wounded": 37.900002
+            },
+            {
+              "broken": false,
+              "killed": 14.17,
+              "standing": 15.42,
+              "wounded": 97.860001
+            },
+            {
+              "broken": false,
+              "killed": 6.57,
+              "standing": 1.24,
+              "wounded": 107.279999
+            }
+          ],
+          "round": 15
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 58.91,
+              "standing": 16.040001,
+              "wounded": 16.559999
+            },
+            {
+              "broken": false,
+              "killed": 68.230003,
+              "standing": 18.709999,
+              "wounded": 22.219999
+            },
+            {
+              "broken": false,
+              "killed": 59.830002,
+              "standing": 55.610001,
+              "wounded": 45.209999
+            },
+            {
+              "broken": false,
+              "killed": 61.16,
+              "standing": 75.400002,
+              "wounded": 63.189999
+            }
+          ],
+          "round": 156
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 94.709999,
+              "standing": 49.740002,
+              "wounded": 103.559998
+            },
+            {
+              "broken": false,
+              "killed": 84.43,
+              "standing": 1.54,
+              "wounded": 5.24
+            },
+            {
+              "broken": false,
+              "killed": 10.33,
+              "standing": 24.629999,
+              "wounded": 72.360001
+            },
+            {
+              "broken": false,
+              "killed": 37.25,
+              "standing": 102.82,
+              "wounded": 29.5
+            }
+          ],
+          "round": 189
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 65.190002,
+              "standing": 82.730003,
+              "wounded": 4.45
+            },
+            {
+              "broken": false,
+              "killed": 48.400002,
+              "standing": 14.26,
+              "wounded": 69.230003
+            },
+            {
+              "broken": false,
+              "killed": 54.669998,
+              "standing": 43.16,
+              "wounded": 68.099998
+            },
+            {
+              "broken": false,
+              "killed": 104.57,
+              "standing": 24.129999,
+              "wounded": 2.76
+            }
+          ],
+          "round": 2
+        }
+      ],
       "rounds_fought": 183,
       "site_kind": "battles[3].site_kind",
       "species": "battles[3].species",
@@ -11620,6 +12116,48 @@
       "skills_points": 25.209999
     }
   ],
+  "occupations": [
+    {
+      "band": 117,
+      "band_name": "occupations[0].band_name",
+      "decide_by_turn": 178,
+      "faction": 182,
+      "people_name": "occupations[0].people_name",
+      "since_turn": 156,
+      "unit": 42,
+      "unit_name": "occupations[0].unit_name"
+    },
+    {
+      "band": 156,
+      "band_name": "occupations[1].band_name",
+      "decide_by_turn": 147,
+      "faction": 77,
+      "people_name": "occupations[1].people_name",
+      "since_turn": 73,
+      "unit": 91,
+      "unit_name": "occupations[1].unit_name"
+    },
+    {
+      "band": 159,
+      "band_name": "occupations[2].band_name",
+      "decide_by_turn": 60,
+      "faction": 132,
+      "people_name": "occupations[2].people_name",
+      "since_turn": 30,
+      "unit": 32,
+      "unit_name": "occupations[2].unit_name"
+    },
+    {
+      "band": 46,
+      "band_name": "occupations[3].band_name",
+      "decide_by_turn": 141,
+      "faction": 179,
+      "people_name": "occupations[3].people_name",
+      "since_turn": 131,
+      "unit": 89,
+      "unit_name": "occupations[3].unit_name"
+    }
+  ],
   "opening_loadout": {
     "craftable_recipe_ids": [
       "opening_loadout.craftable_recipe_ids[0]",
@@ -15631,6 +16169,7 @@
       "expedition_carry_cap": 64.029999,
       "expedition_destination_band": 96,
       "expedition_destination_name": "populations[0].expedition_destination_name",
+      "expedition_follow_unit": 200,
       "expedition_forecast_horizon_turns": 148,
       "expedition_mission": "populations[0].expedition_mission",
       "expedition_phase": "populations[0].expedition_phase",
@@ -18258,6 +18797,7 @@
       "morale_settling": 0.000027,
       "morale_terrain": 0.000096,
       "morale_unrest": 0.000088,
+      "morale_war": 0.000173,
       "move_ferry_reach_tiles": 132,
       "name": "populations[0].name",
       "orders_carried_out": 82.110001,
@@ -18677,12 +19217,15 @@
       ],
       "turns_of_fodder": 29.93,
       "turns_of_food": 62.830002,
+      "unable_to_work": 161,
+      "unfit_to_fight": 65,
       "upkeep_fund_mode": "populations[0].upkeep_fund_mode",
       "ward_focus": 15,
       "warrior_attack": 62.459999,
       "watched_radius": 123,
       "work_range": 137,
-      "working_age": 87
+      "working_age": 87,
+      "wounded": 160
     },
     {
       "activity": "populations[1].activity",
@@ -20347,6 +20890,7 @@
       "expedition_carry_cap": 0.73,
       "expedition_destination_band": 19,
       "expedition_destination_name": "populations[1].expedition_destination_name",
+      "expedition_follow_unit": 149,
       "expedition_forecast_horizon_turns": 115,
       "expedition_mission": "populations[1].expedition_mission",
       "expedition_phase": "populations[1].expedition_phase",
@@ -22888,6 +23432,7 @@
       "morale_settling": 0.00012,
       "morale_terrain": 0.000157,
       "morale_unrest": 0.000139,
+      "morale_war": 0.000016,
       "move_ferry_reach_tiles": 145,
       "name": "populations[1].name",
       "orders_carried_out": 61.57,
@@ -23307,12 +23852,15 @@
       ],
       "turns_of_fodder": 8.24,
       "turns_of_food": 103.459999,
+      "unable_to_work": 12,
+      "unfit_to_fight": 156,
       "upkeep_fund_mode": "populations[1].upkeep_fund_mode",
       "ward_focus": 126,
       "warrior_attack": 96.199997,
       "watched_radius": 114,
       "work_range": 176,
-      "working_age": 100
+      "working_age": 100,
+      "wounded": 55
     },
     {
       "accessible_stockpile": {
@@ -24998,6 +25546,7 @@
       "expedition_carry_cap": 101.660004,
       "expedition_destination_band": 54,
       "expedition_destination_name": "populations[2].expedition_destination_name",
+      "expedition_follow_unit": 134,
       "expedition_forecast_horizon_turns": 114,
       "expedition_mission": "populations[2].expedition_mission",
       "expedition_phase": "populations[2].expedition_phase",
@@ -27625,6 +28174,7 @@
       "morale_settling": 0.000057,
       "morale_terrain": 0.000138,
       "morale_unrest": 0.000198,
+      "morale_war": 0.000139,
       "move_ferry_reach_tiles": 66,
       "name": "populations[2].name",
       "orders_carried_out": 71.419998,
@@ -28044,12 +28594,15 @@
       ],
       "turns_of_fodder": 108.470001,
       "turns_of_food": 63.139999,
+      "unable_to_work": 47,
+      "unfit_to_fight": 135,
       "upkeep_fund_mode": "populations[2].upkeep_fund_mode",
       "ward_focus": 173,
       "warrior_attack": 62.490002,
       "watched_radius": 153,
       "work_range": 171,
-      "working_age": 29
+      "working_age": 29,
+      "wounded": 18
     },
     {
       "activity": "populations[3].activity",
@@ -29714,6 +30267,7 @@
       "expedition_carry_cap": 48.759998,
       "expedition_destination_band": 153,
       "expedition_destination_name": "populations[3].expedition_destination_name",
+      "expedition_follow_unit": 35,
       "expedition_forecast_horizon_turns": 153,
       "expedition_mission": "populations[3].expedition_mission",
       "expedition_phase": "populations[3].expedition_phase",
@@ -32255,6 +32809,7 @@
       "morale_settling": 0.000038,
       "morale_terrain": 0.000199,
       "morale_unrest": 0.000153,
+      "morale_war": 0.00003,
       "move_ferry_reach_tiles": 31,
       "name": "populations[3].name",
       "orders_carried_out": 81.75,
@@ -32674,12 +33229,15 @@
       ],
       "turns_of_fodder": 96.290001,
       "turns_of_food": 104.059998,
+      "unable_to_work": 42,
+      "unfit_to_fight": 194,
       "upkeep_fund_mode": "populations[3].upkeep_fund_mode",
       "ward_focus": 148,
       "warrior_attack": 34.470001,
       "watched_radius": 56,
       "work_range": 130,
-      "working_age": 50
+      "working_age": 50,
+      "wounded": 177
     }
   ],
   "power_metrics": {
@@ -33292,7 +33850,9 @@
     {
       "faction": 164,
       "first_seen_turn": 154,
+      "hexes_away": 130,
       "in_sight": true,
+      "kind": "sighted_armies[0].kind",
       "last_seen_turn": 34,
       "level": 166,
       "level_word": "sighted_armies[0].level_word",
@@ -33301,6 +33861,9 @@
       "prev_y": 21,
       "size": 21,
       "status": "sighted_armies[0].status",
+      "toward_band": 45,
+      "toward_band_name": "sighted_armies[0].toward_band_name",
+      "turns_to_reach": 70,
       "unit": 136,
       "unit_name": "sighted_armies[0].unit_name",
       "x": 96,
@@ -33309,7 +33872,9 @@
     {
       "faction": 19,
       "first_seen_turn": 137,
+      "hexes_away": 147,
       "in_sight": false,
+      "kind": "sighted_armies[1].kind",
       "last_seen_turn": 143,
       "level": 181,
       "level_word": "sighted_armies[1].level_word",
@@ -33318,6 +33883,9 @@
       "prev_y": 168,
       "size": 104,
       "status": "sighted_armies[1].status",
+      "toward_band": 42,
+      "toward_band_name": "sighted_armies[1].toward_band_name",
+      "turns_to_reach": 143,
       "unit": 25,
       "unit_name": "sighted_armies[1].unit_name",
       "x": 91,
@@ -33326,7 +33894,9 @@
     {
       "faction": 30,
       "first_seen_turn": 152,
+      "hexes_away": 76,
       "in_sight": false,
+      "kind": "sighted_armies[2].kind",
       "last_seen_turn": 52,
       "level": 140,
       "level_word": "sighted_armies[2].level_word",
@@ -33335,6 +33905,9 @@
       "prev_y": 87,
       "size": 115,
       "status": "sighted_armies[2].status",
+      "toward_band": 111,
+      "toward_band_name": "sighted_armies[2].toward_band_name",
+      "turns_to_reach": 132,
       "unit": 106,
       "unit_name": "sighted_armies[2].unit_name",
       "x": 42,
@@ -33343,7 +33916,9 @@
     {
       "faction": 13,
       "first_seen_turn": 135,
+      "hexes_away": 45,
       "in_sight": false,
+      "kind": "sighted_armies[3].kind",
       "last_seen_turn": 33,
       "level": 99,
       "level_word": "sighted_armies[3].level_word",
@@ -33352,6 +33927,9 @@
       "prev_y": 186,
       "size": 166,
       "status": "sighted_armies[3].status",
+      "toward_band": 140,
+      "toward_band_name": "sighted_armies[3].toward_band_name",
+      "turns_to_reach": 125,
       "unit": 99,
       "unit_name": "sighted_armies[3].unit_name",
       "x": 181,

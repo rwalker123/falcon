@@ -88,6 +88,33 @@ fn groups_to_array(
     array
 }
 
+fn round_log_to_array(
+    list: Option<Vector<'_, ForwardsUOffset<fb::BattleRoundState<'_>>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    let Some(list) = list else {
+        return array;
+    };
+    for round in list {
+        let mut groups = VarArray::new();
+        if let Some(rows) = round.groups() {
+            for row in rows {
+                let mut group = VarDictionary::new();
+                let _ = group.insert("standing", f64::from(row.standing()));
+                let _ = group.insert("killed", f64::from(row.killed()));
+                let _ = group.insert("wounded", f64::from(row.wounded()));
+                let _ = group.insert("broken", row.broken());
+                groups.push(&group.to_variant());
+            }
+        }
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("round", i64::from(round.round()));
+        let _ = dict.insert("groups", &groups);
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
 /// `[{id, camp, attacker, species, started_turn, rounds_fought, outcome, groups}]`. `outcome` is
 /// `""` while the fighting goes on, else `camp_held`, `camp_taken` or `spared`.
 pub(crate) fn battles_to_array(list: Vector<'_, ForwardsUOffset<fb::BattleState<'_>>>) -> VarArray {
@@ -114,6 +141,9 @@ pub(crate) fn battles_to_array(list: Vector<'_, ForwardsUOffset<fb::BattleState<
         let _ = dict.insert("site_kind", battle.siteKind().unwrap_or_default());
         let _ = dict.insert("field_x", i64::from(battle.fieldX()));
         let _ = dict.insert("field_y", i64::from(battle.fieldY()));
+        // This turn's rounds for the replay: `[{round, groups: [{standing, killed, wounded, broken}]}]`, the
+        // groups in the same order as `groups`.
+        let _ = dict.insert("round_log", &round_log_to_array(battle.roundLog()));
         array.push(&dict.to_variant());
     }
     array
@@ -176,6 +206,15 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("morale", unit.morale());
         let _ = dict.insert("fatigue", unit.fatigue());
         let _ = dict.insert("routed", unit.routed());
+        // Troop status: strength when last mustered, warriors killed in its last battle, that battle's turn
+        // (`has_battle` says whether it has fought one -- turn 0 is a valid turn), and the loss share it breaks at.
+        let _ = dict.insert("full_strength", i64::from(unit.fullStrength()));
+        let _ = dict.insert("fallen_last_battle", i64::from(unit.fallenLastBattle()));
+        let _ = dict.insert("last_battle_turn", unit.lastBattleTurn() as i64);
+        let _ = dict.insert("has_battle", unit.hasBattle());
+        let _ = dict.insert("break_point", f64::from(unit.breakPoint()));
+        // Warriors of this unit out of the fight while they heal: they still hold a place on the row.
+        let _ = dict.insert("wounded", i64::from(unit.wounded()));
         array.push(&dict.to_variant());
     }
     array
@@ -204,6 +243,37 @@ pub(crate) fn sighted_to_array(
         let _ = dict.insert("prev_y", i64::from(army.prevY()));
         let _ = dict.insert("in_sight", army.inSight());
         let _ = dict.insert("last_seen_turn", army.lastSeenTurn() as i64);
+        // The viewer's camp it is closing on (`toward_band_name` empty = not closing; then the rest are 0).
+        let _ = dict.insert("toward_band", army.towardBand() as i64);
+        let _ = dict.insert(
+            "toward_band_name",
+            army.towardBandName().unwrap_or_default(),
+        );
+        let _ = dict.insert("hexes_away", i64::from(army.hexesAway()));
+        let _ = dict.insert("turns_to_reach", i64::from(army.turnsToReach()));
+        // What was sighted: "army" or "scouts" (an enemy recon party following an army).
+        let _ = dict.insert("kind", army.kind().unwrap_or_default());
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// `[{band, band_name, faction, unit, unit_name, people_name, since_turn, decide_by_turn}]` -- the viewer's
+/// camps an enemy unit holds, awaiting its victory order.
+pub(crate) fn occupations_to_array(
+    list: Vector<'_, ForwardsUOffset<fb::OccupationState<'_>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for row in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("band", row.band() as i64);
+        let _ = dict.insert("band_name", row.bandName().unwrap_or_default());
+        let _ = dict.insert("faction", i64::from(row.faction()));
+        let _ = dict.insert("unit", row.unit() as i64);
+        let _ = dict.insert("unit_name", row.unitName().unwrap_or_default());
+        let _ = dict.insert("people_name", row.peopleName().unwrap_or_default());
+        let _ = dict.insert("since_turn", row.sinceTurn() as i64);
+        let _ = dict.insert("decide_by_turn", row.decideByTurn() as i64);
         array.push(&dict.to_variant());
     }
     array

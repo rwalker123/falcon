@@ -74,6 +74,38 @@ pub struct UnitState {
     pub x: u32,
     #[serde(default)]
     pub y: u32,
+    /// Strength when last mustered (drafted: its size; the home guard: the band's warrior setting).
+    #[serde(default)]
+    pub full_strength: u32,
+    /// Warriors of the unit's last battle killed over it (`0` before any).
+    #[serde(default)]
+    pub fallen_last_battle: u32,
+    /// The turn of the unit's last battle (`0` before any; see `has_battle`).
+    #[serde(default)]
+    pub last_battle_turn: u64,
+    /// Whether the unit has fought a battle (`last_battle_turn` may be turn 0).
+    #[serde(default)]
+    pub has_battle: bool,
+    /// The loss share at which the unit's group breaks, from its defence/attack mix.
+    #[serde(default)]
+    pub break_point: f32,
+    /// Warriors of the unit out of the fight while they heal. Appended last.
+    #[serde(default)]
+    pub wounded: u32,
+}
+
+/// **One of the viewer's camps held by an enemy unit** awaiting its victory order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct OccupationState {
+    pub band: u64,
+    pub band_name: String,
+    pub faction: u32,
+    pub unit: u64,
+    pub unit_name: String,
+    pub people_name: String,
+    pub since_turn: u64,
+    /// The turn the unit raids by itself.
+    pub decide_by_turn: u64,
 }
 
 /// **One army of another people the viewer's people has sighted** (`army::sighting`). Viewer-scoped:
@@ -114,4 +146,18 @@ pub struct SightedArmyState {
     /// The turn it was last in sight.
     #[serde(default)]
     pub last_seen_turn: u64,
+    /// The viewer's camp it is closing on (`toward_band_name` empty = not closing).
+    #[serde(default)]
+    pub toward_band: u64,
+    #[serde(default)]
+    pub toward_band_name: String,
+    /// Hexes from the army to that camp.
+    #[serde(default)]
+    pub hexes_away: u32,
+    /// Turns to reach it at the army's march pace.
+    #[serde(default)]
+    pub turns_to_reach: u32,
+    /// What was sighted: `"army"` or `"scouts"` (a recon party).
+    #[serde(default)]
+    pub kind: String,
 }

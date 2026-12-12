@@ -162,6 +162,8 @@ pub fn spawn_band(app: &mut App, faction: FactionId, size: u32) {
             last_belief_relay_hops: 0,
             predators_kept_off: 0,
             last_cohesion: Default::default(),
+            pending_war_shock: Default::default(),
+            wounds: Default::default(),
             last_leadership: Default::default(),
         },
         // Every band carries a durable id (see `BandId`); a cohort without one is invisible to the

@@ -217,7 +217,12 @@ fn sightings_told(app: &App, people: FactionId) -> Vec<String> {
     app.world
         .resource::<CommandEventLog>()
         .iter()
-        .filter(|e| e.kind == CommandEventKind::ArmySighted && e.faction == people)
+        .filter(|e| {
+            matches!(
+                e.kind,
+                CommandEventKind::ArmySighted | CommandEventKind::ArmyClosing
+            ) && e.faction == people
+        })
         .map(|e| e.detail.clone().unwrap_or_default())
         .collect()
 }
@@ -1048,4 +1053,384 @@ fn an_army_that_folds_home_is_dropped_at_once() {
     next_turn(&mut rig.app);
     sight(&mut rig.app);
     assert!(entry(&rig.app, rig.theirs).is_none(), "gone with its party");
+}
+
+// --- Camp under attack: the closing warning and the scouts that follow an army ------------------
+
+/// The scout's follower: a `Scout` party of the player, cloned off the home band, shadowing `unit`.
+fn spawn_follower(rig: &mut Rig, at: UVec2, unit: UnitId) -> Entity {
+    use core_sim::{BandTravel, ScoutFollow, ScoutPack, StartingUnit};
+    let mut cohort = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.home)
+        .unwrap()
+        .clone();
+    cohort.working = Scalar::from_u32(2);
+    cohort.children = Scalar::from_i64(0);
+    cohort.elders = Scalar::from_i64(0);
+    cohort.sync_size();
+    let band_id = rig
+        .app
+        .world
+        .resource_mut::<core_sim::BandIdAllocator>()
+        .allocate();
+    let tile = tile_at(&rig.app, at.x, at.y);
+    cohort.current_tile = tile;
+    let entity = rig
+        .app
+        .world
+        .spawn((
+            cohort,
+            band_id,
+            LaborAllocation::default(),
+            StartingUnit::new("expedition".to_string(), Vec::new()),
+            Expedition {
+                home_band: rig.home,
+                mission: core_sim::ExpeditionMission::Scout,
+                phase: ExpeditionPhase::Outbound,
+                announced: false,
+                pending_reveal: Vec::new(),
+                pending_contacts: Default::default(),
+                kit: EquipmentConfig::builtin().default_kit(core_sim::KitJob::Expedition),
+                cargo: Default::default(),
+                defection_pull: Scalar::zero(),
+                station_reports: Vec::new(),
+                goodwill_news: Default::default(),
+                exchange_return: Default::default(),
+                unpaid_return: Default::default(),
+                launch_tile: None,
+                scout_pack: ScoutPack {
+                    follow: Some(ScoutFollow {
+                        unit,
+                        lost_turns: 0,
+                    }),
+                    ..Default::default()
+                },
+                aim: None,
+            },
+            BandTravel::to(at),
+        ))
+        .id();
+    entity
+}
+
+fn follow_turn(app: &mut App) {
+    next_turn(app);
+    sight(app);
+    app.world.run_system_once(core_sim::war::follow_armies);
+}
+
+fn scout_state(app: &App, scout: Entity) -> (ExpeditionPhase, bool, Option<UVec2>) {
+    let expedition = app.world.get::<Expedition>(scout).unwrap();
+    (
+        expedition.phase,
+        expedition.scout_pack.follow.is_some(),
+        app.world
+            .get::<core_sim::BandTravel>(scout)
+            .map(|travel| travel.target),
+    )
+}
+
+#[test]
+fn a_scout_follows_an_army_keeps_it_in_sight_and_returns_when_it_goes_home() {
+    let mut rig = rival_out();
+    let camp = position_of(&rig.app, rig.home);
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let army_at = east_of(&rig.app, camp, FAR_TILES);
+    put(&mut rig.app, theirs, army_at);
+    let scout_at = east_of(&rig.app, camp, FAR_TILES - 1);
+    let target = rig.theirs;
+    let scout = spawn_follower(&mut rig, scout_at, target);
+    sight(&mut rig.app);
+    assert!(sighted(&rig.app, PLAYER, rig.theirs), "the scout sights it");
+    follow_turn(&mut rig.app);
+    let (phase, following, target) = scout_state(&rig.app, scout);
+    assert_eq!(phase, ExpeditionPhase::Outbound);
+    assert!(following);
+    let ring = core_sim::CombatConfigHandle::default()
+        .get()
+        .war
+        .unit_sight_tiles;
+    let aim = target.expect("aimed");
+    let width = rig
+        .app
+        .world
+        .resource::<core_sim::SimulationConfig>()
+        .grid_size
+        .x;
+    assert!(
+        core_sim::grid_utils::hex_distance_wrapped(aim, army_at, width, false) >= ring.max(2),
+        "aimed at its own sight range from the army, never adjacent: {aim:?}"
+    );
+    assert!(aim.x < army_at.x, "on the scout's side of the army");
+    // The army moves on; the scout is re-aimed at it and still sees it.
+    let moved = east_of(&rig.app, army_at, 1);
+    put(&mut rig.app, theirs, moved);
+    follow_turn(&mut rig.app);
+    let aim = scout_state(&rig.app, scout).2.unwrap_or(scout_at);
+    assert!(
+        aim.x < moved.x,
+        "re-aimed on its own side of the moved army"
+    );
+    assert!(sighted(&rig.app, PLAYER, rig.theirs));
+    // The army goes home: the scout turns for home too.
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.theirs)
+        .unwrap()
+        .march
+        .as_mut()
+        .unwrap()
+        .phase = MarchPhase::Returning;
+    follow_turn(&mut rig.app);
+    let (phase, following, _) = scout_state(&rig.app, scout);
+    assert_eq!(phase, ExpeditionPhase::Returning);
+    assert!(!following);
+}
+
+#[test]
+fn a_scout_that_loses_the_army_for_the_lever_returns() {
+    let mut rig = rival_out();
+    let camp = position_of(&rig.app, rig.home);
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let army_at = east_of(&rig.app, camp, FAR_TILES);
+    put(&mut rig.app, theirs, army_at);
+    let scout_at = east_of(&rig.app, camp, FAR_TILES - 1);
+    let target = rig.theirs;
+    let scout = spawn_follower(&mut rig, scout_at, target);
+    sight(&mut rig.app);
+    follow_turn(&mut rig.app);
+    // The army slips far out of reach of the scout.
+    let slipped = east_of(&rig.app, camp, FAR_TILES + 8);
+    put(&mut rig.app, theirs, slipped);
+    let lose = core_sim::CombatConfigHandle::default()
+        .get()
+        .war
+        .scout_follow_lose_turns;
+    for turn in 1..=lose {
+        follow_turn(&mut rig.app);
+        let (phase, following, _) = scout_state(&rig.app, scout);
+        if turn < lose {
+            assert!(following, "still following after {turn} turn(s) lost");
+        } else {
+            assert_eq!(phase, ExpeditionPhase::Returning);
+            assert!(!following);
+        }
+    }
+}
+
+#[test]
+fn a_closing_army_is_an_alert_kind_and_carries_the_camp_and_the_time_to_reach() {
+    let (mut rig, theirs, _near, away) = staged_sighting();
+    // First sight: it was not seen moving, so it is the ordinary sighting.
+    sight(&mut rig.app);
+    let kinds = |app: &App, kind: CommandEventKind| {
+        app.world
+            .resource::<CommandEventLog>()
+            .iter()
+            .filter(|e| e.kind == kind && e.faction == PLAYER)
+            .count()
+    };
+    assert_eq!(kinds(&rig.app, CommandEventKind::ArmySighted), 1);
+    assert_eq!(kinds(&rig.app, CommandEventKind::ArmyClosing), 0);
+    // It leaves sight, then re-enters nearer the home camp: closing.
+    next_turn(&mut rig.app);
+    put(&mut rig.app, theirs, away);
+    sight(&mut rig.app);
+    next_turn(&mut rig.app);
+    let camp = position_of(&rig.app, rig.home);
+    let own = find_party(&mut rig.app.world, rig.mine).expect("own party");
+    let there = position_of(&rig.app, own);
+    let closer = east_of(&rig.app, camp, FAR_TILES - 1);
+    assert_ne!(closer, there);
+    put(&mut rig.app, theirs, closer);
+    sight(&mut rig.app);
+    assert_eq!(kinds(&rig.app, CommandEventKind::ArmyClosing), 1);
+    let detail = rig
+        .app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .find(|e| e.kind == CommandEventKind::ArmyClosing && e.faction == PLAYER)
+        .and_then(|e| e.detail.clone())
+        .unwrap_or_default();
+    assert!(
+        detail.contains(&format!("toward_band={}", rig.home_id.0)),
+        "{detail}"
+    );
+    assert!(detail.contains("hexes_away="), "{detail}");
+    assert!(detail.contains("turns_to_reach="), "{detail}");
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = frame
+        .sighted_armies
+        .iter()
+        .find(|row| row.unit == rig.theirs.0)
+        .expect("listed");
+    assert_eq!(row.toward_band, rig.home_id.0);
+    assert!(row.hexes_away > 0);
+    assert!(row.turns_to_reach > 0);
+}
+
+// --- Recon: scouts that follow an army --------------------------------------------------------
+
+/// A recon party of the RIVAL, cloned off the player's home band for the fixture, shadowing the
+/// player's unit `mine`, standing `tiles` east of the player's camp.
+fn rival_recon(rig: &mut Rig, tiles: u32) -> (Entity, BandId) {
+    let camp = position_of(&rig.app, rig.home);
+    let at = east_of(&rig.app, camp, tiles);
+    let mine = rig.mine;
+    let scout = spawn_follower(rig, at, mine);
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(scout)
+        .unwrap()
+        .faction = RIVAL;
+    let id = *rig.app.world.get::<BandId>(scout).unwrap();
+    (scout, id)
+}
+
+fn recon_entry(app: &App, id: BandId) -> Option<core_sim::army::sighting::SightedArmy> {
+    entry(app, core_sim::army::sighting::recon_key(id))
+}
+
+#[test]
+fn a_follower_stands_at_its_sight_range_never_adjacent() {
+    let sight_range = core_sim::CombatConfigHandle::default()
+        .get()
+        .war
+        .unit_sight_tiles;
+    let army = UVec2::new(30, 20);
+    for dx in -3i32..=3 {
+        for dy in -3i32..=3 {
+            let follower = UVec2::new((30 + dx) as u32, (20 + dy) as u32);
+            let tile = core_sim::war::watch_tile(army, follower, sight_range, 80, false);
+            let distance = core_sim::grid_utils::hex_distance_wrapped(tile, army, 80, false);
+            assert!(distance >= sight_range.max(2), "{follower:?} -> {tile:?}");
+            assert!(distance > 1, "never adjacent");
+        }
+    }
+}
+
+#[test]
+fn a_recon_party_is_seen_one_hex_nearer_than_an_army() {
+    let mut rig = rival_out();
+    let (_, near) = rival_recon(&mut rig, 1);
+    sight(&mut rig.app);
+    let seen = recon_entry(&rig.app, near).expect("seen from the camp's next hex");
+    assert_eq!(seen.kind, core_sim::army::sighting::SightKind::Scouts);
+    assert!(
+        seen.name.ends_with("recon"),
+        "named a recon party: {}",
+        seen.name
+    );
+    // Concealment: at the army's own sight range the party is not seen (the lever cuts it).
+    let mut rig = rival_out();
+    let (_, far) = rival_recon(&mut rig, 2);
+    sight(&mut rig.app);
+    assert!(
+        recon_entry(&rig.app, far).is_none(),
+        "concealed at sight range"
+    );
+    let war = core_sim::CombatConfigHandle::default().get().war.clone();
+    assert!(
+        war.scout_conceal_tiles >= 1 && war.unit_sight_tiles >= 2,
+        "liveness: the lever bites"
+    );
+}
+
+#[test]
+fn a_seen_recon_party_is_told_once_and_is_on_the_wire() {
+    let mut rig = rival_out();
+    let (_, id) = rival_recon(&mut rig, 1);
+    sight(&mut rig.app);
+    sight(&mut rig.app);
+    let told: Vec<_> = rig
+        .app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|e| e.kind == CommandEventKind::ScoutsSighted && e.faction == PLAYER)
+        .cloned()
+        .collect();
+    assert_eq!(told.len(), 1, "told once on entry");
+    let detail = told[0].detail.clone().unwrap_or_default();
+    assert!(detail.contains("kind=scouts"), "{detail}");
+    assert!(told[0].label.contains("recon"), "{}", told[0].label);
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let key = core_sim::army::sighting::recon_key(id).0;
+    let row = frame
+        .sighted_armies
+        .iter()
+        .find(|row| row.unit == key)
+        .expect("listed");
+    assert_eq!(row.kind, "scouts");
+    assert!(row.size > 0);
+}
+
+#[test]
+fn a_sighted_recon_party_is_chased_and_scattered_and_its_follow_ends() {
+    let mut rig = rival_out();
+    let (scout, id) = rival_recon(&mut rig, 1);
+    sight(&mut rig.app);
+    let key = core_sim::army::sighting::recon_key(id);
+    attack(&mut rig.app, rig.mine, key).expect("a recon party is a target");
+    let march = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&rig.mine)
+        .and_then(|u| u.march.clone())
+        .expect("away");
+    assert_eq!(
+        march.target,
+        MarchTarget::Recon {
+            faction: RIVAL,
+            party: id
+        }
+    );
+    // The chaser stands beside it.
+    let party = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    let at = position_of(&rig.app, scout);
+    put(&mut rig.app, party, at);
+    rig.app
+        .world
+        .run_system_once(core_sim::battle::resolve_battles);
+    let expedition = rig.app.world.get::<Expedition>(scout).unwrap();
+    assert!(expedition.scout_pack.follow.is_none(), "the follow ended");
+    assert_eq!(expedition.phase, ExpeditionPhase::Returning, "routed home");
+}
+
+#[test]
+fn a_recon_party_low_on_provisions_turns_home() {
+    let mut rig = rival_out();
+    let camp = position_of(&rig.app, rig.home);
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let army_at = east_of(&rig.app, camp, FAR_TILES);
+    put(&mut rig.app, theirs, army_at);
+    let scout_at = east_of(&rig.app, camp, FAR_TILES - 1);
+    let target = rig.theirs;
+    let scout = spawn_follower(&mut rig, scout_at, target);
+    sight(&mut rig.app);
+    // Fed: it keeps following. Empty: it turns home.
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(scout)
+        .unwrap()
+        .stores
+        .add_food("dry", Scalar::from_u32(500));
+    follow_turn(&mut rig.app);
+    assert!(scout_state(&rig.app, scout).1, "fed party keeps following");
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(scout)
+        .unwrap()
+        .stores = core_sim::LocalStore::new();
+    follow_turn(&mut rig.app);
+    let (phase, following, _) = scout_state(&rig.app, scout);
+    assert_eq!(phase, ExpeditionPhase::Returning);
+    assert!(!following);
 }

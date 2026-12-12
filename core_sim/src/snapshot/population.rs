@@ -2287,7 +2287,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // head count: its `LaborAllocation` is empty (it works no sources), and reading a `0` off that
     // would publish an outfitted raid as holding nothing.
     let job_workers = |job| match expedition {
-        Some(_) => available_workers(cohort.working),
+        Some(_) => cohort.work_pool(),
         None => allocation.map_or(0, |alloc| alloc.workers_on_job(job)),
     };
     let coverage_for = |job, choice: &crate::equipment_config::KitChoice| {
@@ -3443,6 +3443,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         cohesion_headcount: cohort.last_cohesion.headcount,
         cohesion_ceiling: cohort.last_cohesion.ceiling,
         morale_fresh_water: cohort.last_morale_contributions.fresh_water.raw(),
+        morale_war: cohort.last_morale_contributions.war.raw(),
         morale_leadership: cohort.last_morale_contributions.leadership.raw(),
         // **The ancestors' place and the ground near it** — `0,0` and empty with no anchor.
         has_belief_anchor: cohort.belief_anchor.is_some(),
@@ -3973,6 +3974,12 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             })
             .unwrap_or_default()
             .to_string(),
+        wounded: crate::wounds::whole_people(cohort.wounds.wounded()),
+        unfit_to_fight: cohort.wounds.unfit_to_fight,
+        unable_to_work: cohort.wounds.unable_to_work,
+        expedition_follow_unit: expedition
+            .and_then(|exp| exp.scout_pack.follow)
+            .map_or(0, |follow| follow.unit.0),
         culture_traits,
         culture_ancestor_pull,
         culture_drift_source_band: culture_drift.map_or(0, |pull| pull.source),
@@ -4480,6 +4487,8 @@ mod tests {
             last_belief_relay_hops: 0,
             predators_kept_off: 0,
             last_cohesion: Default::default(),
+            pending_war_shock: Default::default(),
+            wounds: Default::default(),
             last_leadership: Default::default(),
         }
     }

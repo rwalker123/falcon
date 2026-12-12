@@ -663,3 +663,11 @@ alone. Harness: `turn_orb.gd::_land_shortfall_state` (`chief_land_warning` besid
 `joins in N turns unless it moves` and ONE **Join now** button, no Not now (the sim has no refusal verb: the only way to
 say no is to move the band). The press reports `action: join`, and `Main.format_chief_proposal` spells it
 `city_join <faction> <band>`. Frame `city_orb_join_offer` (`chapters/city_panel.gd`).
+
+## A fork waits behind a battle surface
+
+While the battle panel is open (`Hud` mediates `BattleController.battle_panel_layout_changed` into `TurnOrbController.set_card_up`), a pending narrative fork is HELD: not auto-opened, its attention row non-blocking, and a chip (`HudCampStoryVocab.FORK_HELD_CHIP`, under the orb) says it waits. End Turn goes through `TurnOrb.advance_interceptor` (face click and the popover Advance): with a held fork it opens the fork panel instead of advancing, and answering it emits `advance_requested`. Asserted in `ui_preview/chapters/camp_story.gd`.
+
+## The battle caption (#850)
+
+While a camp has an army at its gates the orb carries a caption chip, `End turn · battle at <camp>` (`TurnOrbController.set_battle_caption`, fed by `CampStoryController.end_turn_caption_changed`). The orb is not a text button, so the caption is a chip beside it. The narrative fork holds (`set_card_up`) while the battle panel or any camp-story card is up: the warning, the gates card, the replay or the aftermath (`CampStoryController.is_busy()`, which counts the threat card, visible whatever it says). The held fork opens at End Turn. When the aftermath card opens, `Hud` closes the battle panel (`CampStoryController.aftermath_opened` into `BattleController.close_battle_panel`): the two share the top of the floating room, and the aftermath says what the battle panel would.

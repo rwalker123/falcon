@@ -54,6 +54,8 @@ var _panel_band: Dictionary = {}
 var _player_expeditions: Array = []
 # Every herd in the snapshot — the live position + label source for hunted-herd rows (herds migrate).
 var _world_herds: Array = []
+## The sighted armies (`army.sighted`), kept only to NAME the army a recon party follows.
+var _sighted: Array = []
 # The viewer's CONTACT TIES (arc #527), whole-section replaced each snapshot that carries them. One
 # DIRECTED row per edge — `observer_band_id` knows `subject_band_id` — already filtered sim-side to
 # this faction's observers, so nothing here re-filters and nothing here asks about faction: faction
@@ -118,6 +120,16 @@ func panel_band() -> Dictionary:
 
 func player_expeditions() -> Array:
 	return _player_expeditions
+
+func set_sighted(list: Array) -> void:
+	_sighted = list
+
+## The name of the sighted army (or enemy recon party) under `unit`, "" when it is not on the list.
+func sighted_army_name(unit: int) -> String:
+	for army in _sighted:
+		if army is Dictionary and int(army.get("unit", 0)) == unit:
+			return String(army.get("unit_name", ""))
+	return ""
 
 func world_herds() -> Array:
 	return _world_herds

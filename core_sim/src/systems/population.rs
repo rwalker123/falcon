@@ -1891,6 +1891,7 @@ pub fn simulate_population(
             culture,
             cohesion: cohesion.term,
             leadership: leadership.term,
+            war: -cohort.pending_war_shock,
             fresh_water: fresh_water_terms
                 .get(&entity)
                 .copied()
@@ -1911,6 +1912,7 @@ pub fn simulate_population(
         cohort.last_belief_relay_hops = relay_hops;
         // The group and ceiling `cohesion` was priced from, published as priced.
         cohort.last_cohesion = cohesion.cohesion;
+        cohort.pending_war_shock = scalar_zero();
         // What the leader was judged on, for the drift system and the Telling.
         cohort.last_leadership = leadership.reading;
         cohort.morale = (cohort.morale + morale_delta).clamp(scalar_zero(), scalar_one());
@@ -3779,6 +3781,8 @@ mod wellbeing_tests {
             last_belief_relay_hops: 0,
             predators_kept_off: 0,
             last_cohesion: Default::default(),
+            pending_war_shock: Default::default(),
+            wounds: Default::default(),
             last_leadership: Default::default(),
         };
         cohort.sync_size();

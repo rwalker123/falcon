@@ -24,8 +24,8 @@ use super::{
 use crate::army::{MarchPhase, OrderOfBattle, UnitId};
 use crate::belief::BeliefRegistry;
 use crate::components::{
-    available_workers, BandEquipment, BandId, Expedition, ExpeditionMission, ExpeditionPhase,
-    PopulationCohort, ResidentBand, Tile,
+    BandEquipment, BandId, Expedition, ExpeditionMission, ExpeditionPhase, PopulationCohort,
+    ResidentBand, Tile,
 };
 use crate::equipment_config::WearQuantum;
 use crate::movement::MovementGrid;
@@ -49,6 +49,8 @@ pub(super) struct UnitPass<'a> {
     pub map_seed: u64,
     pub tick: u64,
     pub visibility: Option<&'a crate::visibility::VisibilityLedger>,
+    /// Every detached party by its durable id (a recon party is chased by it).
+    pub recon_parties: &'a BTreeMap<BandId, Entity>,
 }
 
 /// A feed line for the attacking people, who do not own the camp's band.
@@ -178,7 +180,7 @@ pub(super) fn resolve_unit_battles(
                     .unwrap_or_default();
                 let orders = oob.effective_orders(*unit, &combat.battle).0;
                 let mut group = muster(&MusterInput {
-                    warriors: available_workers(party_cohort.working) as f32,
+                    warriors: party_cohort.fight_pool() as f32,
                     defence_share: orders.defence_share,
                     workers_in_camp: 0.0,
                     militia_call: MilitiaCall::None,
@@ -465,7 +467,21 @@ fn fight_camp(
                 .to_f32();
         }
         let died = cohort.apply_combat_casualties(scalar_from_f32(totals.people_killed));
+        cohort.apply_wounded(
+            scalar_from_f32(totals.people_wounded),
+            scalar_from_f32(totals.army_wounded),
+            crate::wounds::wound_clock(combat.war.wound_heal_turns),
+        );
         belief.credit_deaths(camp_pos, died.to_f32(), belief_cfg);
+        // Warriors lost at the camp shake the band (`war.warrior_lost_morale_shock` each).
+        let warriors_lost: f32 = reports
+            .iter()
+            .flat_map(|report| &report.losses)
+            .filter(|loss| loss.kind == GroupKind::Army)
+            .map(|loss| loss.killed)
+            .sum();
+        cohort.pending_war_shock +=
+            scalar_from_f32(warriors_lost * combat.war.warrior_lost_morale_shock);
         event_log.push(line(
             tick,
             CommandEventKind::BattleRound,
@@ -503,11 +519,21 @@ fn fight_camp(
             continue;
         };
         let died = cohort.apply_combat_casualties(scalar_from_f32(killed));
+        // A marching party is all warriors: its wounded stay in the unit and do not fight.
+        let hurt: f32 = reports
+            .iter()
+            .map(|report| report.losses[f.index].wounded)
+            .sum();
+        cohort.apply_wounded(
+            scalar_from_f32(hurt),
+            scalar_from_f32(hurt),
+            crate::wounds::wound_clock(combat.war.wound_heal_turns),
+        );
         if let Some(pos) = party_pos {
             belief.credit_deaths(pos, died.to_f32(), belief_cfg);
         }
         if let Some(unit) = oob.units.get_mut(&f.unit) {
-            unit.warriors = available_workers(cohort.working);
+            unit.warriors = cohort.work_pool();
         }
         if let Some(wear) = gear.as_mut() {
             for tally in reports
@@ -607,7 +633,26 @@ fn fight_camp(
             camp_id.0, battle_id.0, outcome, battle.rounds_fought
         ),
     ));
+    if outcome == BattleOutcome::CampTaken {
+        if let Ok((_, _, mut cohort, _, _)) = bands.get_mut(camp_entity) {
+            cohort.pending_war_shock += scalar_from_f32(combat.war.camp_taken_morale_shock);
+        }
+    }
+    record_last_battle(tick, battle, oob);
     settle_units(tick, outcome, battle, oob, party_of, parties);
+}
+
+/// **Stamp each unit's last-battle record** off its group's ledger once the battle has settled.
+pub(super) fn record_last_battle(tick: u64, battle: &Battle, oob: &mut OrderOfBattle) {
+    for group in &battle.groups {
+        let Some(unit) = group.unit.and_then(|id| oob.units.get_mut(&id)) else {
+            continue;
+        };
+        unit.last_battle = Some(crate::army::LastBattle {
+            turn: tick,
+            fallen: group.killed.round() as u32,
+        });
+    }
 }
 
 /// **What a battle's end means for each unit.** The camp held (or both broke): every unit still

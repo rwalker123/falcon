@@ -816,9 +816,13 @@ fn a_taken_camp_leaves_the_unit_awaiting_victory_at_the_camp() {
     ));
     let party = party_of(&mut rig).expect("the party stays at the camp");
     assert_eq!(
-        tile_of(&rig.app, party),
-        tile_of(&rig.app, rig.rival),
-        "it stands at the camp"
+        hexes(
+            &rig.app,
+            tile_of(&rig.app, party),
+            tile_of(&rig.app, rig.rival)
+        ),
+        war_levers(&rig.app).standoff_radius,
+        "it stands at the gates of the camp"
     );
     run_turn(&mut rig.app);
     assert!(
@@ -1326,4 +1330,181 @@ fn a_unit_battles_first_turn_forfeits_the_camps_income_as_a_pack_does() {
         .last_raid_forfeit;
     assert!(forfeit > 0.0, "the forfeit was taken");
     assert!((forfeit - expected).abs() < 1e-3, "{forfeit} vs {expected}");
+}
+
+// --- Camp under attack (docs/plan_battles.md "Camp under attack") ---------------------------------
+
+/// Hexes between two tiles on the shipped grid.
+fn hexes(app: &App, a: UVec2, b: UVec2) -> u32 {
+    let sim = app.world.resource::<core_sim::SimulationConfig>();
+    core_sim::grid_utils::hex_distance_wrapped(
+        a,
+        b,
+        sim.grid_size.x,
+        sim.map_topology.wrap_horizontal,
+    )
+}
+
+fn war_levers(app: &App) -> core_sim::WarConfig {
+    app.world
+        .resource::<core_sim::CombatConfigHandle>()
+        .get()
+        .war
+        .clone()
+}
+
+#[test]
+fn a_march_halts_at_the_gates_for_the_standoff_then_the_battle_opens() {
+    let mut rig = rig();
+    garrison(&mut rig, 60);
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let first = far_from(&rig.app, tile_of(&rig.app, rig.home));
+    move_band(&mut rig.app, rig.rival, first);
+    let war = war_levers(&rig.app);
+    let mut gates_turn = None;
+    let mut opened_turn = None;
+    for turn in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if gates_turn.is_none() && matches!(phase(&rig, rig.unit), MarchPhase::AtGates { .. }) {
+            gates_turn = Some(turn);
+            assert!(
+                unit_battle(&rig.app, rig.rival_id).is_none(),
+                "no battle while the unit stands at the gates"
+            );
+            let party = party_of(&mut rig).expect("the party");
+            let at = rig
+                .app
+                .world
+                .get::<PopulationCohort>(party)
+                .unwrap()
+                .current_tile;
+            let at = rig.app.world.get::<Tile>(at).unwrap().position;
+            let camp = tile_of(&rig.app, rig.rival);
+            assert_eq!(hexes(&rig.app, at, camp), war.standoff_radius);
+            let frame = frame(&mut rig.app);
+            assert_eq!(unit_row(&frame, rig.unit).status, "at_gates");
+        }
+        if unit_battle(&rig.app, rig.rival_id).is_some() {
+            opened_turn = Some(turn);
+            break;
+        }
+    }
+    let gates = gates_turn.expect("the unit halted at the gates");
+    let opened = opened_turn.expect("the battle opened");
+    assert!(
+        opened >= gates + u64::from(war.standoff_turns) as u32,
+        "the battle waits out the standoff ({gates} -> {opened})"
+    );
+    assert_eq!(
+        feed(&rig.app, CommandEventKind::ArmyAtGates),
+        2,
+        "the camp's people and the attacker's are both told"
+    );
+}
+
+#[test]
+fn the_round_log_matches_the_groups_losses() {
+    let mut rig = rig();
+    garrison(&mut rig, 60);
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let battle = fight_at_the_camp(&mut rig);
+    assert!(!battle.round_log.is_empty(), "rounds were fought");
+    let last = battle.round_log.last().unwrap();
+    assert_eq!(last.round, battle.rounds_fought);
+    for (group, ledger) in battle.groups.iter().zip(&last.groups) {
+        assert_eq!(ledger.killed, group.killed);
+        assert_eq!(ledger.wounded, group.wounded);
+        assert_eq!(ledger.standing, group.standing());
+        assert_eq!(ledger.broken, group.broken);
+    }
+    let wire = frame_for(&mut rig.app, PLAYER);
+    let _ = wire;
+    let wire = frame_for(&mut rig.app, RIVAL);
+    let state = wire
+        .battles
+        .first()
+        .expect("the camp's battle is on the wire");
+    assert_eq!(state.round_log.len(), battle.round_log.len());
+    assert_eq!(state.round_log[0].groups.len(), state.groups.len());
+}
+
+#[test]
+fn an_occupied_camp_is_listed_with_its_deadline_and_clears() {
+    let mut rig = taken_camp();
+    let wire = frame_for(&mut rig.app, RIVAL);
+    let row = wire.occupations.first().expect("the camp is occupied");
+    assert_eq!(row.band, rig.rival_id.0);
+    assert_eq!(row.unit, rig.unit.0);
+    assert_eq!(row.faction, PLAYER.0);
+    let MarchPhase::AwaitingVictory { since_turn } = phase(&rig, rig.unit) else {
+        panic!("awaiting");
+    };
+    assert_eq!(row.since_turn, since_turn);
+    assert_eq!(
+        row.decide_by_turn,
+        since_turn + u64::from(war_levers(&rig.app).victory_order_wait_turns)
+    );
+    let other = frame_for(&mut rig.app, THIRD);
+    assert!(other.occupations.is_empty(), "a third people sees nothing");
+    order(&mut rig, PLAYER, "withdraw").expect("the order");
+    let after = frame_for(&mut rig.app, RIVAL);
+    assert!(
+        after.occupations.is_empty(),
+        "the order ends the occupation"
+    );
+}
+
+#[test]
+fn a_taken_camp_shocks_the_bands_morale_with_a_war_reason() {
+    let mut rig = taken_camp();
+    let shock = war_levers(&rig.app).camp_taken_morale_shock;
+    assert!(
+        rig.app
+            .world
+            .get::<PopulationCohort>(rig.rival)
+            .unwrap()
+            .pending_war_shock
+            .to_f32()
+            >= shock,
+        "the shock is waiting to land"
+    );
+    run_turn(&mut rig.app);
+    let cohort = rig.app.world.get::<PopulationCohort>(rig.rival).unwrap();
+    assert!(
+        cohort.last_morale_contributions.war.to_f32() <= -shock,
+        "the war contribution lands"
+    );
+    let wire = frame_for(&mut rig.app, RIVAL);
+    let row = wire
+        .populations
+        .iter()
+        .find(|p| p.band_id == rig.rival_id.0)
+        .expect("the rival band");
+    assert!(row.morale_war < 0);
+}
+
+#[test]
+fn the_unit_row_reads_full_strength_the_last_battle_and_its_break_point() {
+    let mut rig = rig();
+    garrison(&mut rig, 60);
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let before = frame(&mut rig.app);
+    assert_eq!(unit_row(&before, rig.unit).full_strength, DRAFTED);
+    assert!(!unit_row(&before, rig.unit).has_battle);
+    let battle = fight_at_the_camp(&mut rig);
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
+    assert_eq!(row.full_strength, DRAFTED);
+    assert!(row.has_battle);
+    assert_eq!(
+        row.last_battle_turn,
+        battle.started_turn.max(row.last_battle_turn)
+    );
+    let killed = battle
+        .groups
+        .iter()
+        .find(|g| g.unit == Some(rig.unit))
+        .map_or(0, |g| g.killed.round() as u32);
+    assert_eq!(row.fallen_last_battle, killed);
+    assert!(row.break_point > 0.0 && row.break_point < 1.0);
 }

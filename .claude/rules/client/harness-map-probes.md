@@ -1528,3 +1528,7 @@ with on a different tile. Structural asserts: `MapView.station_badge_tiles()` ho
 `_units_on_tile` (selectable), the stale ghost still places its pill, and at the pill zoom AND just above `ICON_MIN_DETAIL_RADIUS` (a food site staged on each host hex) the badge centre stays within ~1 token radius of its token and its disc clears every secondary slot's marker box (`station_badge_geometry()`). Look at the crops
 `map_station_badge_live` / `_ghost` / `_stale_party`: the anchor disc with our faction's rim sits upper-left on
 the host token, and the stale party draws its own ⚓ expedition disc.
+
+## `map_preview` camp story and scout symbols (#850)
+
+`map_camp_story` renders the reach ring and arrow, the occupier's flag and a battlefield mark through `MapView.set_camp_story`, and asserts an empty story draws nothing. The unit-symbol state gained an own scouting party following the raider (`map_unit_symbols_scouts`, caption Recon, `Ø`, arrow) and another people's sighted scouts (`map_unit_symbols_seen_scouts`, diamond, `their recon`).

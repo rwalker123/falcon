@@ -148,6 +148,8 @@ pub(super) fn battle_seed(map_seed: u64, tick: u64, id: BattleId) -> u64 {
 pub(super) struct TurnTotals {
     pub(super) people_killed: f32,
     pub(super) people_wounded: f32,
+    /// Of `people_wounded`, the warriors of the army group.
+    pub(super) army_wounded: f32,
     pub(super) pack_killed: f32,
     pub(super) hidden_killed: f32,
 }
@@ -161,6 +163,9 @@ impl TurnTotals {
                     GroupKind::Army | GroupKind::Militia => {
                         totals.people_killed += loss.killed;
                         totals.people_wounded += loss.wounded;
+                        if loss.kind == GroupKind::Army {
+                            totals.army_wounded += loss.wounded;
+                        }
                     }
                     GroupKind::Pack => totals.pack_killed += loss.killed,
                     // A marching unit's dead come off its own party, not the camp.
@@ -194,10 +199,11 @@ pub(super) struct Camp {
 
 impl Camp {
     pub(super) fn of(cohort: &PopulationCohort, allocation: &LaborAllocation) -> Self {
-        let working = cohort.working.to_f32().max(0.0);
+        // Who can fight: the wounded and the unfit are out, through the cohort's one fighting pool.
+        let working = cohort.fight_pool_scalar().to_f32();
         Self {
             working,
-            warriors: (allocation.workers_on(&LaborTarget::Warrior) as f32).min(working),
+            warriors: cohort.fighting_warriors(allocation.workers_on(&LaborTarget::Warrior)),
             posted: allocation
                 .assignments
                 .iter()
@@ -298,6 +304,10 @@ fn find_attacker<'a>(
     })
 }
 
+/// Every band and party with its durable id (a recon party is chased by it; only a party answers
+/// the `parties` query it is looked up in).
+type PartyIds = (Entity, &'static BandId);
+
 /// **Resolve every camp's battle for the turn.** Runs after labor, where the raid did.
 #[allow(clippy::too_many_arguments)]
 pub fn resolve_battles(
@@ -315,7 +325,10 @@ pub fn resolve_battles(
     mut belief: ResMut<BeliefRegistry>,
     visibility: Option<Res<crate::visibility::VisibilityLedger>>,
     mut parties: Query<PartyParts, Without<ResidentBand>>,
+    party_ids: Query<PartyIds>,
 ) {
+    let recon_parties: BTreeMap<BandId, Entity> =
+        party_ids.iter().map(|(entity, id)| (*id, entity)).collect();
     let fauna = configs.fauna.get();
     let combat = configs.combat.get();
     let tuning = combat.tuning();
@@ -345,6 +358,7 @@ pub fn resolve_battles(
                 map_seed,
                 tick,
                 visibility: visibility.as_deref(),
+                recon_parties: &recon_parties,
             },
             &mut battles,
             tree,
@@ -577,6 +591,11 @@ pub fn resolve_battles(
             forfeit = taken;
         }
         let died = cohort.apply_combat_casualties(scalar_from_f32(totals.people_killed));
+        cohort.apply_wounded(
+            scalar_from_f32(totals.people_wounded),
+            scalar_from_f32(totals.army_wounded),
+            crate::wounds::wound_clock(combat.war.wound_heal_turns),
+        );
         belief.credit_deaths(camp_pos, died.to_f32(), &belief_cfg);
 
         let rounds = reports.len();

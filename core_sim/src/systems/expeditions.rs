@@ -908,12 +908,9 @@ pub fn advance_band_movement(
         if founding {
             params.route_traffic.founding_march(current, next, &ladder);
         } else {
-            params.route_traffic.marched(
-                current,
-                next,
-                crate::components::available_workers(cohort.working),
-                &ladder,
-            );
+            params
+                .route_traffic
+                .marched(current, next, cohort.work_pool(), &ladder);
         }
         if next == travel.target {
             commands.entity(entity).remove::<BandTravel>();
@@ -1274,7 +1271,7 @@ pub fn advance_party_defection(
         else {
             continue;
         };
-        let head_count = available_workers(party_cohort.working);
+        let head_count = party_cohort.work_pool();
         // **A party that goes over takes its gear with it** — it lands in the band it joins.
         let mut exchange = std::mem::take(&mut expedition.exchange_return);
         let mut unpaid = std::mem::take(&mut expedition.unpaid_return);
@@ -1487,7 +1484,7 @@ pub fn advance_expeditions(
             continue;
         };
         let faction = cohort.faction;
-        let workers = available_workers(cohort.working);
+        let workers = cohort.work_pool();
         // **This party's two kit tiers, resolved ONCE per party per turn** — the same discipline
         // `advance_labor_allocation` applies to a resident band, through the same
         // `EquipmentConfig` seams.
@@ -2265,6 +2262,11 @@ pub fn advance_expeditions(
                             outcome.fight.casualties.killed,
                         ));
                     }
+                    cohort.apply_wounded(
+                        scalar_from_f32(outcome.fight.casualties.wounded),
+                        scalar_zero(),
+                        crate::wounds::wound_clock(combat_config.war.wound_heal_turns),
+                    );
                     // **A roadside kill is a hunt and reports as one** (§6.6) — it engages animals,
                     // wastes what one scout cannot haul, and hurts people, and none of that was
                     // visible anywhere before the report existed.
@@ -2365,7 +2367,7 @@ pub fn advance_expeditions(
                                         faction,
                                         sender_band,
                                         party,
-                                        party_workers: available_workers(cohort.working),
+                                        party_workers: cohort.work_pool(),
                                         receiver,
                                         receiver_band: stranger,
                                         current_turn,
@@ -2577,7 +2579,7 @@ pub fn advance_expeditions(
                                                 receiver_band: destination,
                                             },
                                             party,
-                                            available_workers(cohort.working),
+                                            cohort.work_pool(),
                                             &proposed,
                                         );
                                         expedition.phase = ExpeditionPhase::AwaitingOrders;
@@ -2629,7 +2631,7 @@ pub fn advance_expeditions(
                                         receiver_faction: receiver,
                                         receiver_band: destination,
                                         party: Some(party),
-                                        party_workers: available_workers(cohort.working),
+                                        party_workers: cohort.work_pool(),
                                         goods_sent: expedition.cargo.clone(),
                                         goods_asked: crate::LocalStore::new(),
                                         agreement: None,
@@ -2812,7 +2814,8 @@ pub fn advance_expeditions(
                 };
                 if let Some(resume) = resume.filter(|resume| *resume != exp_pos) {
                     commands.entity(entity).insert(BandTravel::to(resume));
-                } else if travel.is_none() {
+                } else if travel.is_none() && expedition.scout_pack.follow.is_none() {
+                    // (A scout shadowing an army stays out: `war::follow_armies` re-aims it.)
                     expedition.phase = ExpeditionPhase::AwaitingOrders;
                     if !expedition.announced {
                         event_log.push(CommandEventEntry::new(
@@ -3062,6 +3065,11 @@ pub fn advance_expeditions(
                         // fights at the `expedition_danger_multiplier`-scaled lethality — that rides
                         // `hunting_party.tuning`.
                         // Gated on a **death** — see the resident band's arm in `systems::labor`.
+                        cohort.apply_wounded(
+                            scalar_from_f32(outcome.fight.casualties.wounded),
+                            scalar_zero(),
+                            crate::wounds::wound_clock(combat_config.war.wound_heal_turns),
+                        );
                         if outcome.fight.casualties.killed > fauna::NO_DEATHS_TO_REPORT {
                             let killed_f = outcome.fight.casualties.killed;
                             let wounded_f = outcome.fight.casualties.wounded;
@@ -3347,6 +3355,9 @@ pub fn fold_party_into_band(
 ) -> FoldBack {
     gear.hand_back();
     home.working += party.working;
+    // The party's wounded come home with their clocks, and what wounds left on its people.
+    let wounds = std::mem::take(&mut party.wounds);
+    home.wounds.absorb(&wounds);
     // The pack lands class by class (#706) — read, not emptied, for the reason above.
     let leftover_mix = party.stores.food().clone();
     home.stores.add_food_mix(&leftover_mix);

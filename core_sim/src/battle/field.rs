@@ -24,9 +24,7 @@ use super::{
 };
 use crate::army::{MarchPhase, MarchTarget, OrderOfBattle, UnitId};
 use crate::belief::BeliefRegistry;
-use crate::components::{
-    available_workers, BandId, ExpeditionMission, ExpeditionPhase, ResidentBand, Tile,
-};
+use crate::components::{BandId, ExpeditionMission, ExpeditionPhase, ResidentBand, Tile};
 use crate::equipment_config::WearQuantum;
 use crate::grid_utils::hex_distance_wrapped;
 use crate::orders::FactionId;
@@ -89,11 +87,18 @@ fn roamers(
             continue;
         };
         let returning = match march.phase {
-            MarchPhase::Marching => false,
+            MarchPhase::Marching | MarchPhase::AtGates { .. } => false,
             MarchPhase::Returning => true,
             // A chaser that has walked onto the army it follows halts `Arrived`; it is still in
             // contact with it.
-            MarchPhase::Arrived if matches!(march.target, MarchTarget::Army { .. }) => false,
+            MarchPhase::Arrived
+                if matches!(
+                    march.target,
+                    MarchTarget::Army { .. } | MarchTarget::Recon { .. }
+                ) =>
+            {
+                false
+            }
             _ => continue,
         };
         let Some(party) = party_of.get(id) else {
@@ -102,7 +107,7 @@ fn roamers(
         let Ok((_, _, cohort, _)) = parties.get_mut(*party) else {
             continue;
         };
-        if available_workers(cohort.working) == 0 {
+        if cohort.work_pool() == 0 {
             continue;
         }
         let Ok(tile) = tiles.get(cohort.current_tile) else {
@@ -139,6 +144,55 @@ fn open_field_battles(
     let tile_of: BTreeMap<UnitId, UVec2> = free.iter().map(|r| (r.unit, r.tile)).collect();
     let position = |unit: UnitId| tile_of.get(&unit).copied();
 
+    // A chaser that reaches a recon party skirmishes with it for the turn.
+    let chasers: Vec<super::recon::Chaser> = free
+        .iter()
+        .map(|r| super::recon::Chaser {
+            unit: r.unit,
+            faction: r.faction,
+            tile: r.tile,
+        })
+        .collect();
+    let skirmished = super::recon::resolve_recon_skirmishes(
+        pass,
+        oob,
+        party_of,
+        parties,
+        tiles,
+        &chasers,
+        event_log,
+        &|unit, oob, parties| {
+            let combat = pass.configs.combat.get();
+            let person = pass.configs.creatures.get().person();
+            let equipment = pass.configs.equipment.get();
+            let (_, _, cohort, gear) = parties.get_mut(*party_of.get(&unit)?).ok()?;
+            let weapons = gear
+                .as_deref()
+                .map(|wear| weapons_on_hand(&equipment, wear, &BTreeMap::new()))
+                .unwrap_or_default();
+            let orders = oob.effective_orders(unit, &combat.battle).0;
+            let mut group = muster(&MusterInput {
+                warriors: cohort.fight_pool() as f32,
+                defence_share: orders.defence_share,
+                workers_in_camp: 0.0,
+                militia_call: MilitiaCall::None,
+                weapons: &weapons,
+                bare: Bare {
+                    attack: person.attack,
+                    defense: person.defense,
+                },
+                army_order: GroupOrder::Hold,
+                front: orders.front,
+                pursuit: orders.pursue,
+                battle: &combat.battle,
+            })
+            .army;
+            group.kind = GroupKind::Unit;
+            group.unit = Some(unit);
+            Some(group)
+        },
+    );
+    free.retain(|r| !skirmished.contains(&r.unit));
     // A chaser that reaches its target fights it whatever the target is doing.
     let chasing = chase_contacts(
         pass, battles, oob, party_of, bands, parties, tiles, &free, event_log,
@@ -340,7 +394,7 @@ fn unit_group(
         .unwrap_or_default();
     let orders = oob.effective_orders(unit, &combat.battle).0;
     let mut group = muster(&MusterInput {
-        warriors: available_workers(cohort.working) as f32,
+        warriors: cohort.fight_pool() as f32,
         defence_share: orders.defence_share,
         workers_in_camp: 0.0,
         militia_call: MilitiaCall::None,
@@ -493,9 +547,15 @@ fn fight_field(
             continue;
         };
         let died = cohort.apply_combat_casualties(scalar_from_f32(killed));
+        let hurt: f32 = reports.iter().map(|r| r.losses[*index].wounded).sum();
+        cohort.apply_wounded(
+            scalar_from_f32(hurt),
+            scalar_from_f32(hurt),
+            crate::wounds::wound_clock(combat.war.wound_heal_turns),
+        );
         belief.credit_deaths(site, died.to_f32(), &belief_cfg);
         if let Some(found) = oob.units.get_mut(unit) {
-            found.warriors = available_workers(cohort.working);
+            found.warriors = cohort.work_pool();
         }
         if let Some(wear) = gear.as_mut() {
             for tally in reports
@@ -576,6 +636,7 @@ fn fight_field(
             ),
         ));
     }
+    super::unit_battle::record_last_battle(tick, battle, oob);
     // Whoever still stands resumes the march it broke off.
     for group in &battle.groups {
         let Some(unit) = group.unit else { continue };
@@ -669,7 +730,7 @@ fn chase_contacts(
         };
         if matches!(
             target_march.phase,
-            MarchPhase::Marching | MarchPhase::Returning
+            MarchPhase::Marching | MarchPhase::AtGates { .. } | MarchPhase::Returning
         ) {
             continue;
         }

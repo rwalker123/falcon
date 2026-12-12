@@ -95,6 +95,13 @@ const _: () = assert!(LABOR_BOUND_CREW >= 2);
 /// Float slop for a take reconstructed from a biomass delta through an `f32` rate.
 const YIELD_EPSILON: f32 = 1e-3;
 
+/// Hunting wounds people (`wounds.rs`); these fixtures pin yield arithmetic, so the injury hazard is held at zero.
+fn without_hunt_injury() -> CombatConfigHandle {
+    let mut cfg = (*CombatConfigHandle::default().get()).clone();
+    cfg.hunt_injury_damage_per_animal = 0.0;
+    CombatConfigHandle::new(std::sync::Arc::new(cfg))
+}
+
 fn spawn_world() -> App {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins);
@@ -150,7 +157,7 @@ fn spawn_world() -> App {
     app.world
         .insert_resource(core_sim::TileImprovementRegistry::default());
     app.world.insert_resource(WellbeingConfigHandle::default());
-    app.world.insert_resource(CombatConfigHandle::default());
+    app.world.insert_resource(without_hunt_injury());
     app.world.insert_resource(CreaturesConfigHandle::default());
     app.world
         .insert_resource(core_sim::EquipmentConfigHandle::for_a_stocked_fixture());
@@ -269,6 +276,8 @@ fn spawn_hunters(
                 last_belief_relay_hops: 0,
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
             },
             LaborAllocation {
@@ -760,6 +769,8 @@ fn spawn_resident_crew(
                 last_belief_relay_hops: 0,
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
             },
             ResidentBand,
@@ -1091,7 +1102,7 @@ fn the_forecast_equals_the_paid_take_across_a_multi_turn_kill() {
                 .world
                 .get::<PopulationCohort>(band)
                 .expect("the band is alive");
-            core_sim::available_workers(cohort.working).min(SUB_THRESHOLD_CREW)
+            cohort.work_pool().min(SUB_THRESHOLD_CREW)
         };
         // The pre-commit quote for THIS turn's herd state — banked wounds and all — at the band's
         // live morale, since a multi-turn run cannot assume a content band.
@@ -1795,3 +1806,37 @@ fn the_exported_crew_is_what_the_retreat_lets_land() {
 /// A wary, light-bodied quarry — the reach term binds (so the exported crew *is* the engagement
 /// count) and the shipped `wariness 0.65` is high enough that the retreat moves it by a lot.
 const WARY_SPECIES: &str = SMALL_BODIED_SPECIES;
+
+/// **A hunt injures the hunters, and the injured are out of work.** The same one-turn hunt with the
+/// shipped `hunt_injury_damage_per_animal` leaves wounded people on the band (`work_pool` below
+/// `working`); with the lever at zero only the fight's own casualties wound (the control).
+#[test]
+fn a_hunt_wounds_hunters_who_are_then_out_of_work() {
+    let hunt = |injury: bool| {
+        let mut app = spawn_world();
+        if injury {
+            app.world.insert_resource(CombatConfigHandle::default());
+        }
+        let (id, pos) = reshape_first_herd(&mut app, "Red Deer");
+        let band = spawn_hunters(&mut app, pos, &id, 0.5, 6);
+        for _ in 0..4 {
+            app.world.run_system_once(advance_labor_allocation);
+        }
+        let cohort = app.world.get::<core_sim::PopulationCohort>(band).unwrap();
+        (cohort.wounds.wounded(), cohort.working, cohort.work_pool())
+    };
+    let (wounded, working, pool) = hunt(true);
+    assert!(
+        wounded > core_sim::Scalar::from_i64(0),
+        "the hunt hurt someone"
+    );
+    assert!(
+        core_sim::Scalar::from_u32(pool) < working,
+        "the wounded are out of the work pool"
+    );
+    let (none, ..) = hunt(false);
+    assert!(
+        none < wounded,
+        "the injury lever adds wounds beyond the fight's own"
+    );
+}
