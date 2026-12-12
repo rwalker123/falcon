@@ -29,10 +29,25 @@ var _tab: String = HudArmyVocab.TAB_ORDERS
 var _draft_open: bool = false
 var _draft_warriors: int = 1
 var _draft_name: String = ""
+## The "March on…" picker's source: a `Callable() -> Array` of `[{band_id, label}]`, set by the HUD
+## (`HudBandLaborState.known_foreign_bands`). Re-asked at render; `refresh_targets` re-renders on change.
+var _targets_provider: Callable = Callable()
+var _targets: Array = []
 
 func setup(host: Node, room_bounds: Control = null) -> void:
 	_host = host
 	_room_bounds = room_bounds
+
+func set_targets_provider(provider: Callable) -> void:
+	_targets_provider = provider
+
+## A roster or connection update may have changed who the people knows: re-render only if the list moved.
+func refresh_targets() -> void:
+	if not _open or not _targets_provider.is_valid():
+		return
+	var latest: Array = _targets_provider.call()
+	if latest != _targets:
+		_render()
 
 func set_item_display_names(names: Dictionary) -> void:
 	_item_names = names
@@ -178,7 +193,10 @@ func _render() -> void:
 	if not _open:
 		return
 	_ensure_panel()
+	if _targets_provider.is_valid():
+		_targets = _targets_provider.call()
 	_panel.render({
+		"march_targets": _targets,
 		"units": _units, "focus": _focus, "selected": _selected, "tab": _tab,
 		"item_names": _item_names, "draft_open": _draft_open,
 		"draft_warriors": _draft_warriors, "draft_name": _draft_name,

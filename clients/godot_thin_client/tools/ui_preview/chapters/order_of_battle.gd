@@ -6,7 +6,7 @@ extends RefCounted
 ## The Warrior card's link (its opener) is a `band_panel_preview` concern; this chapter opens the panel
 ## the way the `B` hotkey does and drives the controller's own view state.
 
-const EXPECTED_CHECKPOINTS := 41
+const EXPECTED_CHECKPOINTS := 74
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -114,10 +114,87 @@ func run(harness) -> void:
 	panel.draft_toggled.emit(false)
 	await h._settle()
 
+	await _march_frames(oob)
 	_assert_command_lines()
 	oob.close()
 	h._hud.update_army([])
 	await h._settle()
+
+## Portraits, the March form on a Drafted unit at home, and an away unit's panel.
+func _march_frames(oob) -> void:
+	oob.set_targets_provider(func() -> Array: return ArmyFx.march_targets())
+	h._hud.update_army(ArmyFx.marching())
+	oob.focus_unit(ArmyFx.BAND_UNIT)
+	oob.select_unit(4)
+	await h._settle()
+	var panel: OrderOfBattlePanel = oob.panel()
+	for node in panel.find_children("Portrait", "InitialsDisc", true, false):
+		h._assert_hud("oob: a chip portrait is a painted face", (node as InitialsDisc).has_portrait())
+	var header := panel.find_child("HeaderPortrait", true, false) as InitialsDisc
+	h._assert_hud("oob: the header portrait is a painted face", header != null and header.has_portrait())
+	h._assert_hud("oob: the portrait pick is stable and in range",
+		InitialsDisc.portrait_index("Odo Fenn") == InitialsDisc.portrait_index("Odo Fenn")
+		and InitialsDisc.portrait_index("Odo Fenn") >= 0 and InitialsDisc.portrait_index("Odo Fenn") < HudArmyVocab.PORTRAIT_COUNT)
+	h._assert_hud("oob: the portrait hash is FNV-1a (pinned value)", InitialsDisc.portrait_index("a") == 0xE40C292C % HudArmyVocab.PORTRAIT_COUNT)
+	h._assert_hud("oob: an empty leader name falls back to the initials disc", InitialsDisc.make("", 28.0).has_portrait() == false)
+	h._assert_hud("oob: a drafted unit at home offers the March form",
+		panel.find_child("MarchPicker", true, false) != null and panel.find_child("MarchFood", true, false) != null)
+	var go := panel.find_child("MarchButton", true, false) as Button
+	h._assert_hud("oob: March stays disabled until a target is picked", go != null and go.disabled)
+	h._assert_hud("oob: a marching/arrived/returning box carries a status tag",
+		panel.find_child("StatusTag", true, false) != null)
+	await h._save("oob_march_form")
+	var picker := panel.find_child("MarchPicker", true, false) as OptionButton
+	picker.select(1)
+	picker.item_selected.emit(1)
+	h._assert_hud("oob: picking a target enables March", not go.disabled)
+	var sent: Array = []
+	panel.command_requested.connect(func(payload: Dictionary) -> void: sent.append(payload))
+	go.pressed.emit()
+	h._assert_hud("oob: March with the food blank sends no food override",
+		sent.size() == 1 and sent[0].get("verb") == "march" and int(sent[0].get("target_band", 0)) == 31
+		and not sent[0].has("food") and int(sent[0].get("unit", 0)) == 4)
+	(panel.find_child("MarchFood", true, false) as LineEdit).text = "9"
+	go.pressed.emit()
+	h._assert_hud("oob: March with food=9 carries it", sent.size() == 2 and int(sent[1].get("food", 0)) == 9)
+
+	oob.select_unit(5)
+	await h._settle()
+	h._assert_hud("oob: a marching unit says where, its food and supply, and offers Recall",
+		_text_of(panel, "StatusLine") == "Marching on Cinderford" and _text_of(panel, "FoodTurns") == "6 turns of food"
+		and _text_of(panel, "SupplyMark") == "In supply" and panel.find_child("RecallButton", true, false) != null)
+	h._assert_hud("oob: an away unit hides management and says why",
+		_text_of(panel, "AwayReason") == HudArmyVocab.AWAY_REASON and panel.find_child("ResizeRow", true, false) == null
+		and panel.find_child("DisbandButton", true, false) == null and panel.find_child("MovePicker", true, false) == null
+		and panel.find_child("MarchPicker", true, false) == null)
+	await h._save("oob_away_marching")
+	oob.select_unit(6)
+	await h._settle()
+	h._assert_hud("oob: an arrived unit with no food is out of supply, its target named by id",
+		_text_of(panel, "StatusLine") == "Arrived at Band 44" and _text_of(panel, "SupplyMark") == "Out of supply")
+	await h._save("oob_away_arrived")
+	oob.select_unit(7)
+	await h._settle()
+	h._assert_hud("oob: a returning unit has no Recall",
+		_text_of(panel, "StatusLine") == "Returning home" and panel.find_child("RecallButton", true, false) == null)
+	oob.select_tab(HudArmyVocab.TAB_EQUIPMENT)
+	await h._settle()
+	h._assert_hud("oob: an away unit's equipment is not editable", panel.find_child("Request_spear", true, false) == null)
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	oob.select_unit(ArmyFx.HOME)
+	await h._settle()
+	h._assert_hud("oob: a home-guard unit gets no March form", panel.find_child("MarchPicker", true, false) == null)
+	oob.select_unit(ArmyFx.BAND_UNIT)
+	await h._settle()
+	h._assert_hud("oob: a band unit gets no March form", panel.find_child("MarchPicker", true, false) == null)
+	oob.select_unit(7)
+	oob.select_tab(HudArmyVocab.TAB_LEADER)
+	await h._settle()
+	await h._save("oob_leader_portrait")
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	var unknown := ArmyFx.away(ArmyFx.marching()[3], "awaiting_victory", 31, "Cinderford", 3)
+	h._assert_hud("oob: an unknown status reads as its raw word", HudArmyVocab.status_line(unknown) == "awaiting_victory"
+		and HudArmyVocab.status_tag(unknown) == "awaiting_victory" and HudArmyVocab.is_away(unknown))
 
 func _assert_command_lines() -> void:
 	var f := func(p: Dictionary) -> String: return String(MAIN_SCRIPT.format_unit_order(p).get("line", ""))
@@ -140,8 +217,14 @@ func _assert_command_lines() -> void:
 	h._assert_hud("oob cmd: request reset", f.call({"verb": "request", "faction": 0, "unit": 9, "item": "spear"})
 		== "unit_request 0 9 spear default")
 	h._assert_hud("oob cmd: move", f.call({"verb": "move", "faction": 0, "unit": 9, "parent": 4}) == "unit_move 0 9 4")
-	h._assert_hud("oob cmd: an unknown verb and an empty orders payload decline",
-		f.call({"verb": "march", "unit": 9}) == "" and f.call({"verb": "orders", "unit": 9}) == "")
+	h._assert_hud("oob cmd: march with food", f.call({"verb": "march", "faction": 0, "unit": 4, "target_band": 12,
+		"food": 6}) == "unit_march 0 4 12 food=6")
+	h._assert_hud("oob cmd: march without food", f.call({"verb": "march", "faction": 0, "unit": 4, "target_band": 12})
+		== "unit_march 0 4 12")
+	h._assert_hud("oob cmd: recall", f.call({"verb": "recall", "faction": 0, "unit": 4}) == "unit_recall 0 4")
+	h._assert_hud("oob cmd: a march with no target, an unknown verb and an empty orders payload decline",
+		f.call({"verb": "march", "unit": 9}) == "" and f.call({"verb": "orders", "unit": 9}) == ""
+		and f.call({"verb": "victory", "unit": 9}) == "")
 
 func _picker_ids(picker: OptionButton) -> Array:
 	var ids: Array = []

@@ -18,7 +18,8 @@ use bevy::prelude::*;
 use super::muster::{muster, pack_group, Bare, Muster, MusterInput, Weapon};
 use super::round::{fight_turn, rest_overnight, Bodies, RoundContext, RoundReport};
 use super::surprise::{is_surprised, WorldView};
-use super::{Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, Pursuit};
+use super::unit_battle::{resolve_unit_battles, PartyParts, UnitPass};
+use super::{Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, Pursuit};
 use crate::army::{OrderOfBattle, UnitOrders};
 use crate::belief::BeliefRegistry;
 use crate::belief_config::BeliefConfigHandle;
@@ -79,6 +80,16 @@ pub fn camp_weapons(
             *away.entry(item.to_string()).or_default() += party.workers.div_ceil(per_unit);
         }
     }
+    weapons_on_hand(config, wear, &away)
+}
+
+/// **Every wielded weapon a ledger holds**, per item and tier, less `away` units per item. The
+/// marching party's kit is its own ledger with nothing away.
+pub fn weapons_on_hand(
+    config: &EquipmentConfig,
+    wear: &BandEquipment,
+    away: &BTreeMap<String, u32>,
+) -> Vec<Weapon> {
     let items: BTreeSet<&str> = KitJob::WIELDERS
         .iter()
         .flat_map(|wielder| config.weapons_for(*wielder))
@@ -126,7 +137,7 @@ pub fn muster_carried_battles(
 
 /// The rollback-stable seed of one battle's turn: `(map_seed, tick, battle id)`, mixed with the
 /// round and the call inside the engine.
-fn battle_seed(map_seed: u64, tick: u64, id: BattleId) -> u64 {
+pub(super) fn battle_seed(map_seed: u64, tick: u64, id: BattleId) -> u64 {
     let mut hasher = crate::hashing::FnvHasher::new();
     std::hash::Hash::hash(&id.0, &mut hasher);
     map_seed ^ tick ^ std::hash::Hasher::finish(&hasher)
@@ -134,15 +145,15 @@ fn battle_seed(map_seed: u64, tick: u64, id: BattleId) -> u64 {
 
 /// What one battle did to one band this turn, summed over its rounds.
 #[derive(Debug, Default, Clone, Copy)]
-struct TurnTotals {
-    people_killed: f32,
-    people_wounded: f32,
-    pack_killed: f32,
-    hidden_killed: f32,
+pub(super) struct TurnTotals {
+    pub(super) people_killed: f32,
+    pub(super) people_wounded: f32,
+    pub(super) pack_killed: f32,
+    pub(super) hidden_killed: f32,
 }
 
 impl TurnTotals {
-    fn of(reports: &[RoundReport]) -> Self {
+    pub(super) fn of(reports: &[RoundReport]) -> Self {
         let mut totals = Self::default();
         for report in reports {
             for loss in &report.losses {
@@ -152,6 +163,8 @@ impl TurnTotals {
                         totals.people_wounded += loss.wounded;
                     }
                     GroupKind::Pack => totals.pack_killed += loss.killed,
+                    // A marching unit's dead come off its own party, not the camp.
+                    GroupKind::Unit => {}
                 }
             }
             totals.people_killed += report.hidden_killed;
@@ -163,7 +176,7 @@ impl TurnTotals {
 }
 
 /// What the battle system reads and writes of one band.
-type CampParts = (
+pub(super) type CampParts = (
     Entity,
     &'static BandId,
     &'static mut PopulationCohort,
@@ -172,15 +185,15 @@ type CampParts = (
 );
 
 /// The people a camp can field right now.
-struct Camp {
-    working: f32,
-    warriors: f32,
+pub(super) struct Camp {
+    pub(super) working: f32,
+    pub(super) warriors: f32,
     /// Workers away in posted work parties — not in camp.
     posted: f32,
 }
 
 impl Camp {
-    fn of(cohort: &PopulationCohort, allocation: &LaborAllocation) -> Self {
+    pub(super) fn of(cohort: &PopulationCohort, allocation: &LaborAllocation) -> Self {
         let working = cohort.working.to_f32().max(0.0);
         Self {
             working,
@@ -194,7 +207,7 @@ impl Camp {
         }
     }
 
-    fn in_camp(&self) -> f32 {
+    pub(super) fn in_camp(&self) -> f32 {
         (self.working - self.warriors - self.posted).max(0.0)
     }
 }
@@ -202,7 +215,7 @@ impl Camp {
 /// **The camp's muster as it stands**: the army and the militia its Warrior card calls, armed from
 /// `weapons`. The one call the opening of a battle and the wire's preview both make, so the card shows
 /// what a battle would field.
-fn camp_muster(
+pub(super) fn camp_muster(
     camp: &Camp,
     allocation: &LaborAllocation,
     orders: UnitOrders,
@@ -252,7 +265,7 @@ pub fn camp_preview(
 }
 
 /// The feed line for one band, with the band id on it.
-fn line(
+pub(super) fn line(
     tick: u64,
     kind: CommandEventKind,
     faction: crate::orders::FactionId,
@@ -290,7 +303,7 @@ fn find_attacker<'a>(
 pub fn resolve_battles(
     mut herds: ResMut<HerdRegistry>,
     mut battles: ResMut<Battles>,
-    army: Option<Res<OrderOfBattle>>,
+    mut army: Option<ResMut<OrderOfBattle>>,
     configs: BattleConfigs,
     sim_config: Res<SimulationConfig>,
     tick: Res<SimulationTick>,
@@ -301,6 +314,7 @@ pub fn resolve_battles(
     mut bands: Query<CampParts, With<ResidentBand>>,
     mut belief: ResMut<BeliefRegistry>,
     visibility: Option<Res<crate::visibility::VisibilityLedger>>,
+    mut parties: Query<PartyParts, Without<ResidentBand>>,
 ) {
     let fauna = configs.fauna.get();
     let combat = configs.combat.get();
@@ -320,6 +334,27 @@ pub fn resolve_battles(
 
     // A battle that ended on an earlier turn has been published; drop it.
     battles.by_id.retain(|_, battle| battle.outcome.is_none());
+
+    // **Marching units fight first**: a camp whose battle has a marching attacker is settled here
+    // and left alone below; a unit at a camp already in a pack battle waits.
+    if let Some(tree) = army.as_deref_mut() {
+        resolve_unit_battles(
+            &UnitPass {
+                configs: &configs,
+                grid,
+                map_seed,
+                tick,
+                visibility: visibility.as_deref(),
+            },
+            &mut battles,
+            tree,
+            &mut bands,
+            &mut parties,
+            &tiles,
+            &mut belief,
+            &mut event_log,
+        );
+    }
 
     let mut order: Vec<(BandId, Entity)> = bands
         .iter()
@@ -349,6 +384,10 @@ pub fn resolve_battles(
 
         // Carry on a battle already fought, else open one if a pack has reached the camp.
         let carried = battles.at_camp(band_id).map(|battle| battle.id);
+        // A battle with a marching attacker was fought above.
+        if carried.is_some_and(|id| matches!(battles.by_id[&id].attacker, Attacker::Unit { .. })) {
+            continue;
+        }
         let mut first_turn = false;
         let mut militia_short = 0.0;
         let battle_id = if let Some(id) = carried {
@@ -425,7 +464,11 @@ pub fn resolve_battles(
         let Some(battle) = battles.by_id.get_mut(&battle_id) else {
             continue;
         };
-        let Some(herd_index) = herds.herds.iter().position(|h| h.id == battle.attacker) else {
+        let Some(herd_index) = herds
+            .herds
+            .iter()
+            .position(|h| Some(h.id.as_str()) == battle.attacker.herd())
+        else {
             end_battle(
                 battle,
                 BattleOutcome::CampHeld,
@@ -484,7 +527,7 @@ pub fn resolve_battles(
             group.skill = match group.kind {
                 GroupKind::Army => alloc.skill.army,
                 GroupKind::Militia => alloc.skill.militia,
-                GroupKind::Pack => 0.0,
+                GroupKind::Pack | GroupKind::Unit => 0.0,
             };
         }
         let reports = fight_turn(battle, &ctx);
@@ -492,7 +535,7 @@ pub fn resolve_battles(
             match group.kind {
                 GroupKind::Army => alloc.skill.army = group.skill,
                 GroupKind::Militia => alloc.skill.militia = group.skill,
-                GroupKind::Pack => {}
+                GroupKind::Pack | GroupKind::Unit => {}
             }
         }
         let totals = TurnTotals::of(&reports);
@@ -553,6 +596,7 @@ pub fn resolve_battles(
                     GroupKind::Army => "The warriors broke".to_string(),
                     GroupKind::Militia => "The militia broke".to_string(),
                     GroupKind::Pack => format!("The {} pack broke", def.display_name),
+                    GroupKind::Unit => "The attackers broke".to_string(),
                 };
                 event_log.push(line(
                     tick,
@@ -607,7 +651,7 @@ pub fn resolve_battles(
 /// Settle a battle and tell the camp's people. The success action of a pack that won
 /// ([`BattleSuccess::SniffAndLeave`]) is the pack going away and the hidden taking no further losses,
 /// which needs no state: the battle is over and the rounds stop reaching them.
-fn end_battle(
+pub(super) fn end_battle(
     battle: &mut Battle,
     outcome: BattleOutcome,
     label: &str,

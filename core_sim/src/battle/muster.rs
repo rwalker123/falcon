@@ -50,6 +50,8 @@ impl Weapon {
             GroupKind::Army => self.warrior,
             GroupKind::Militia => self.militia,
             GroupKind::Pack => None,
+            // A marching unit wields what an army's warriors do.
+            GroupKind::Unit => self.warrior,
         }
     }
 }
@@ -197,6 +199,7 @@ fn group(
         break_point: None,
         front,
         skill: 0.0,
+        unit: None,
     }
 }
 

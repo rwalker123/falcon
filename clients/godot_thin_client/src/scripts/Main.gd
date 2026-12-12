@@ -2776,6 +2776,16 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
         return {}
     var base := "%s %d" % [head, unit]
     match verb:
+        HudArmyVocab.VERB_MARCH:
+            var target := int(payload.get(HudArmyVocab.PAYLOAD_TARGET, HudConst.NO_BAND_ID))
+            if target == HudConst.NO_BAND_ID:
+                return {}
+            var march_line := "%s %d" % [base, target]
+            if int(payload.get(HudArmyVocab.PAYLOAD_FOOD, 0)) > 0:
+                march_line += " " + HudArmyVocab.COMMAND_FOOD_FORMAT % int(payload[HudArmyVocab.PAYLOAD_FOOD])
+            return {"line": march_line, "message": HudArmyVocab.MESSAGE_MARCH}
+        HudArmyVocab.VERB_RECALL:
+            return {"line": base, "message": HudArmyVocab.MESSAGE_RECALL}
         HudArmyVocab.VERB_RESIZE:
             var count := int(payload.get(HudArmyVocab.PAYLOAD_WARRIORS, 0))
             if count <= 0:

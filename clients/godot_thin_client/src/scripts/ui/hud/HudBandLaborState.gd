@@ -818,6 +818,21 @@ func known_bands(except_band_id: int) -> Array:
 		return int(a["band_id"]) < int(b["band_id"]))
 	return known
 
+## **THE BANDS OF OTHER PEOPLES THIS PEOPLE KNOWS**, as `[{band_id, label}]` (visible first, then by id):
+## `known_bands` without the player's own bands -- the order of battle's "March on…" picker. The same
+## people-level knowledge the sim's `check_destination` gates a march on.
+func known_foreign_bands() -> Array:
+	var out: Array = []
+	for reading_variant in known_bands(HudConst.NO_BAND_ID):
+		var band_id := int((reading_variant as Dictionary).get("band_id", HudConst.NO_BAND_ID))
+		if not player_band_by_band_id(band_id).is_empty():
+			continue
+		var label := host_label_for_id(band_id)
+		if label == "":
+			label = HudArmyVocab.TARGET_FALLBACK_FORMAT % band_id
+		out.append({"band_id": band_id, "label": label})
+	return out
+
 ## The bands the people knows only THROUGH A SIBLING: `band_id` holds no connection row to them, another
 ## of the player's bands does, and they are not one of the player's own. Each `{band_id, tie}` where `tie`
 ## is the freshest row across every observer (its `observer_band_id` names the sibling that holds the

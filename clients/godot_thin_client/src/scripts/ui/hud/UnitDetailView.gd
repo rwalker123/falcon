@@ -17,6 +17,7 @@ var _units: Array = []
 var _by_id: Dictionary = {}
 var _unit: Dictionary = {}
 var _item_names: Dictionary = {}
+var _march_targets: Array = []
 
 ## `model`: `units`, `unit` (the selected one), `tab`, `item_names`, `draft_open`, `draft_warriors`, `draft_name`.
 func build(model: Dictionary) -> void:
@@ -24,6 +25,7 @@ func build(model: Dictionary) -> void:
 	_by_id = ArmyTree.index(_units)
 	_unit = model.get("unit", {})
 	_item_names = model.get("item_names", {})
+	_march_targets = model.get("march_targets", [])
 	name = "UnitDetail"
 	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
 	match String(model.get("tab", HudArmyVocab.TAB_ORDERS)):
@@ -40,6 +42,9 @@ func _id() -> int:
 
 func _kind() -> String:
 	return String(_unit.get(HudArmyVocab.UNIT_KIND_KEY, ""))
+
+func _away() -> bool:
+	return HudArmyVocab.is_away(_unit)
 
 func _label(text: String, ink: Color, font_size: int) -> Label:
 	var label := Label.new()
@@ -87,6 +92,8 @@ func _orders(fields: Dictionary) -> void:
 # ---- Orders ----------------------------------------------------------------------------------------
 
 func _build_orders() -> void:
+	if _away():
+		_build_away_block()
 	var parent_id := int(_unit.get(HudArmyVocab.UNIT_PARENT_KEY, HudArmyVocab.NO_UNIT))
 	var own := bool(_unit.get(HudArmyVocab.UNIT_OWN_ORDERS_KEY, false))
 	var source_line := HudArmyVocab.ORDERS_OWN_LINE
@@ -165,7 +172,7 @@ func _item_label(item: String) -> String:
 
 func _build_equipment() -> void:
 	var rows: Array = _unit.get(HudArmyVocab.UNIT_REQUESTED_KEY, [])
-	var editable := HudArmyVocab.KINDS_REQUESTING.has(_kind())
+	var editable := HudArmyVocab.KINDS_REQUESTING.has(_kind()) and not _away()
 	if rows.is_empty():
 		add_child(_hint(HudArmyVocab.EQUIP_EMPTY))
 	else:
@@ -179,7 +186,10 @@ func _build_equipment() -> void:
 		for row_variant in rows:
 			_add_equipment_row(grid, row_variant, editable)
 		add_child(grid)
-	add_child(_hint(HudArmyVocab.EQUIP_EDITABLE_HINT if editable else HudArmyVocab.EQUIP_TOTALS_HINT))
+	if _away():
+		add_child(_hint(HudArmyVocab.AWAY_REASON))
+	else:
+		add_child(_hint(HudArmyVocab.EQUIP_EDITABLE_HINT if editable else HudArmyVocab.EQUIP_TOTALS_HINT))
 
 func _add_equipment_row(grid: GridContainer, row: Dictionary, editable: bool) -> void:
 	var item := String(row.get(HudArmyVocab.ITEM_NAME_KEY, ""))
@@ -250,6 +260,12 @@ func _build_management(model: Dictionary) -> void:
 	add_child(rule)
 	add_child(_label(HudArmyVocab.MANAGE_HEADING, HudStyle.INK_FAINT, HudBattleVocab.CARD_SMALL_FONT_SIZE))
 
+	if _away():
+		var reason := _hint(HudArmyVocab.AWAY_REASON)
+		reason.name = "AwayReason"
+		reason.add_theme_color_override("font_color", HudStyle.WARN)
+		add_child(reason)
+		return
 	var can_draft := band >= 0 and home_warriors > 0
 	var draft_open := bool(model.get("draft_open", false)) and can_draft
 	var draft := _button(HudArmyVocab.MANAGE_DRAFT_TEXT, "primary" if draft_open else "ghost",
@@ -263,6 +279,85 @@ func _build_management(model: Dictionary) -> void:
 		add_child(_build_draft_form(band, home_warriors, model))
 	if kind == HudArmyVocab.KIND_DRAFTED:
 		_build_drafted_controls(home_warriors)
+		_build_march_form()
+
+## An away unit's status: where it is, the food it carries, whether it is in supply, and Recall.
+func _build_away_block() -> void:
+	var box := VBoxContainer.new()
+	box.name = "AwayBlock"
+	box.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	var status := _label(HudArmyVocab.status_line(_unit), HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE)
+	status.name = "StatusLine"
+	box.add_child(status)
+	var supplied := bool(_unit.get(HudArmyVocab.UNIT_IN_SUPPLY_KEY, false))
+	var supply_row := _row()
+	var food := _label(HudArmyVocab.food_text(int(_unit.get(HudArmyVocab.UNIT_FOOD_TURNS_KEY, 0))),
+		HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	food.name = "FoodTurns"
+	supply_row.add_child(food)
+	var supply := _label(HudArmyVocab.SUPPLY_IN_TEXT if supplied else HudArmyVocab.SUPPLY_OUT_TEXT,
+		HudStyle.INK_DIM if supplied else HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
+	supply.name = "SupplyMark"
+	supply.tooltip_text = HudArmyVocab.SUPPLY_TOOLTIP
+	supply.mouse_filter = Control.MOUSE_FILTER_PASS
+	supply_row.add_child(supply)
+	box.add_child(supply_row)
+	if String(_unit.get(HudArmyVocab.UNIT_STATUS_KEY, "")) != HudArmyVocab.STATUS_RETURNING:
+		var recall := _button(HudArmyVocab.RECALL_TEXT, "armed",
+			func() -> void: _send(HudArmyVocab.VERB_RECALL, {HudArmyVocab.PAYLOAD_UNIT: _id()}),
+			HudArmyVocab.RECALL_TOOLTIP)
+		recall.name = "RecallButton"
+		recall.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		box.add_child(recall)
+	add_child(box)
+
+## "March on…" for a Drafted unit at home: a picker of other peoples' known bands, an optional
+## food-turns override (blank: the sim sizes it to the trip) and the March button.
+func _build_march_form() -> void:
+	add_child(_label(HudArmyVocab.MARCH_HEADING, HudStyle.INK_FAINT, HudBattleVocab.CARD_SMALL_FONT_SIZE))
+	if _march_targets.is_empty():
+		var none := _hint(HudArmyVocab.MARCH_NO_TARGETS)
+		none.name = "MarchNoTargets"
+		add_child(none)
+		return
+	var picker_row := _row()
+	picker_row.name = "MarchRow"
+	var picker := OptionButton.new()
+	picker.name = "MarchPicker"
+	picker.tooltip_text = HudArmyVocab.MARCH_PICKER_TOOLTIP
+	picker.add_item(HudArmyVocab.MARCH_PLACEHOLDER)
+	picker.set_item_disabled(0, true)
+	for target in _march_targets:
+		picker.add_item(String((target as Dictionary).get("label", "")))
+		picker.set_item_metadata(picker.item_count - 1, int((target as Dictionary).get("band_id", HudConst.NO_BAND_ID)))
+	picker.select(0)
+	HudStyle.apply_option_button(picker)
+	picker_row.add_child(picker)
+	add_child(picker_row)
+	var food_row := _row()
+	food_row.name = "MarchFoodRow"
+	food_row.add_child(_key(HudArmyVocab.MARCH_FOOD_KEY))
+	var food := LineEdit.new()
+	food.name = "MarchFood"
+	food.placeholder_text = HudArmyVocab.MARCH_FOOD_PLACEHOLDER
+	food.tooltip_text = HudArmyVocab.MARCH_FOOD_TOOLTIP
+	food.custom_minimum_size = Vector2(HudArmyVocab.EQUIP_SPIN_WIDTH, 0.0)
+	HudStyle.apply_line_edit(food)
+	food_row.add_child(food)
+	var go := _button(HudArmyVocab.MARCH_CONFIRM, "primary", func() -> void:
+		if picker.selected <= 0:
+			return
+		var fields := {HudArmyVocab.PAYLOAD_UNIT: _id(),
+			HudArmyVocab.PAYLOAD_TARGET: int(picker.get_item_metadata(picker.selected))}
+		var turns := food.text.strip_edges()
+		if turns.is_valid_int() and int(turns) > 0:
+			fields[HudArmyVocab.PAYLOAD_FOOD] = int(turns)
+		_send(HudArmyVocab.VERB_MARCH, fields), HudArmyVocab.MARCH_CONFIRM_TOOLTIP)
+	go.name = "MarchButton"
+	go.disabled = true
+	picker.item_selected.connect(func(_index: int) -> void: go.disabled = false)
+	food_row.add_child(go)
+	add_child(food_row)
 
 func _spin(node_name: String, low: int, high: int, value: int) -> SpinBox:
 	var spin := SpinBox.new()

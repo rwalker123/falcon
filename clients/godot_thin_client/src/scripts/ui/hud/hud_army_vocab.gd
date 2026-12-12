@@ -24,6 +24,17 @@ const UNIT_DEFENCE_KEY := "defence_share"
 const UNIT_FRONT_KEY := "front_order"
 const UNIT_PURSUE_KEY := "pursue"
 const UNIT_REQUESTED_KEY := "requested"
+## The march: `status` is one of the STATUS_* words (a later slice adds more -- shown raw), the rest
+## describe an away unit.
+const UNIT_STATUS_KEY := "status"
+const UNIT_TARGET_BAND_KEY := "target_band"
+const UNIT_TARGET_NAME_KEY := "target_name"
+const UNIT_FOOD_TURNS_KEY := "food_turns"
+const UNIT_IN_SUPPLY_KEY := "in_supply"
+const STATUS_HOME := "home"
+const STATUS_MARCHING := "marching"
+const STATUS_ARRIVED := "arrived"
+const STATUS_RETURNING := "returning"
 const ITEM_NAME_KEY := "item"
 const ITEM_REQUESTED_KEY := "requested"
 const ITEM_DEFAULT_KEY := "is_default"
@@ -53,7 +64,10 @@ const VERB_RENAME := "rename"
 const VERB_ORDERS := "orders"
 const VERB_REQUEST := "request"
 const VERB_MOVE := "move"
-const VERBS := [VERB_DRAFT, VERB_RESIZE, VERB_DISBAND, VERB_RENAME, VERB_ORDERS, VERB_REQUEST, VERB_MOVE]
+const VERB_MARCH := "march"
+const VERB_RECALL := "recall"
+const VERBS := [VERB_DRAFT, VERB_RESIZE, VERB_DISBAND, VERB_RENAME, VERB_ORDERS, VERB_REQUEST, VERB_MOVE,
+	VERB_MARCH, VERB_RECALL]
 
 const PAYLOAD_UNIT := "unit"
 const PAYLOAD_BAND := "band_id"
@@ -67,10 +81,14 @@ const PAYLOAD_FOLLOW := "follow"
 const PAYLOAD_DEFENCE := "defence"
 const PAYLOAD_FRONT := "front"
 const PAYLOAD_PURSUE := "pursue"
+const PAYLOAD_TARGET := "target_band"
+## Present on a march payload only when the player typed a food-turns override.
+const PAYLOAD_FOOD := "food"
 
 const COMMAND_DEFAULT_WORD := "default"
 const COMMAND_FOLLOW_WORD := "follow"
 const COMMAND_NAME_FORMAT := "name=%s"
+const COMMAND_FOOD_FORMAT := "food=%d"
 
 const MESSAGE_DRAFT := "Unit drafted."
 const MESSAGE_RESIZE := "Unit resized."
@@ -79,6 +97,8 @@ const MESSAGE_RENAME := "Unit renamed."
 const MESSAGE_ORDERS := "Orders sent."
 const MESSAGE_REQUEST := "Request sent."
 const MESSAGE_MOVE := "Unit moved."
+const MESSAGE_MARCH := "March ordered."
+const MESSAGE_RECALL := "Recall ordered."
 
 # ---- Words ---------------------------------------------------------------------------------------------
 
@@ -147,6 +167,79 @@ const MANAGE_DISBAND_TOOLTIP := "The warriors go back to the home guard."
 const MANAGE_MOVE_PLACEHOLDER := "Move under…"
 const MANAGE_MOVE_TOOLTIP := "Put this unit, and the units under it, under another unit of the same band."
 const MANAGE_HEADING := "UNITS"
+
+const AWAY_REASON := "Away — recall it first"
+const STATUS_MARCHING_FORMAT := "Marching on %s"
+const STATUS_ARRIVED_FORMAT := "Arrived at %s"
+const STATUS_RETURNING_TEXT := "Returning home"
+const STATUS_TAG_MARCHING := "Marching"
+const STATUS_TAG_ARRIVED := "Arrived"
+const STATUS_TAG_RETURNING := "Returning"
+const TARGET_FALLBACK_FORMAT := "Band %d"
+const FOOD_TURNS_FORMAT := "%d turns of food"
+const FOOD_TURNS_ONE := "1 turn of food"
+const SUPPLY_IN_TEXT := "In supply"
+const SUPPLY_OUT_TEXT := "Out of supply"
+const SUPPLY_TAG_IN := "supplied"
+const SUPPLY_TAG_OUT := "out of supply"
+const TAG_FORMAT := "%s · %s"
+const SUPPLY_TOOLTIP := "Food the party carries. Out of supply, it starves: warriors desert."
+const RECALL_TEXT := "Recall"
+const RECALL_TOOLTIP := "Turn the unit around; its warriors rejoin the home guard when it is back."
+const MARCH_HEADING := "MARCH"
+const MARCH_PLACEHOLDER := "March on…"
+const MARCH_PICKER_TOOLTIP := "Another people's band your people knows."
+const MARCH_NO_TARGETS := "Your people know no other people's band to march on."
+const MARCH_FOOD_KEY := "Food (turns)"
+const MARCH_FOOD_PLACEHOLDER := "default"
+const MARCH_FOOD_TOOLTIP := "Turns of food to carry. Blank: sized to the trip."
+const MARCH_CONFIRM := "March"
+const MARCH_CONFIRM_TOOLTIP := "Send this unit against the band. It leaves the home guard until recalled."
+
+# ---- Portraits (`InitialsDisc`) ------------------------------------------------------------------------
+
+const PORTRAIT_COUNT := 8
+const PORTRAIT_PATH_FORMAT := "res://assets/portraits/war_leader_%02d.png"
+const FNV_OFFSET_BASIS := 2166136261
+const FNV_PRIME := 16777619
+const FNV_MASK := 0xFFFFFFFF
+
+## Whether a unit is out on a march (any status but home; an absent status reads as home).
+static func is_away(unit: Dictionary) -> bool:
+	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
+	return status != STATUS_HOME and status != ""
+
+## The unit's target, named: the wire name when the people knew it, else `Band <id>`.
+static func target_label(unit: Dictionary) -> String:
+	var named := String(unit.get(UNIT_TARGET_NAME_KEY, "")).strip_edges()
+	return named if named != "" else TARGET_FALLBACK_FORMAT % int(unit.get(UNIT_TARGET_BAND_KEY, 0))
+
+## "Marching on X" / "Arrived at X" / "Returning home"; an unknown status is its raw word.
+static func status_line(unit: Dictionary) -> String:
+	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
+	match status:
+		STATUS_MARCHING:
+			return STATUS_MARCHING_FORMAT % target_label(unit)
+		STATUS_ARRIVED:
+			return STATUS_ARRIVED_FORMAT % target_label(unit)
+		STATUS_RETURNING:
+			return STATUS_RETURNING_TEXT
+	return status
+
+## The short word on a chart box: Marching / Arrived / Returning, else the raw status.
+static func status_tag(unit: Dictionary) -> String:
+	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
+	match status:
+		STATUS_MARCHING:
+			return STATUS_TAG_MARCHING
+		STATUS_ARRIVED:
+			return STATUS_TAG_ARRIVED
+		STATUS_RETURNING:
+			return STATUS_TAG_RETURNING
+	return status
+
+static func food_text(turns: int) -> String:
+	return FOOD_TURNS_ONE if turns == 1 else FOOD_TURNS_FORMAT % turns
 
 # ---- Metrics ---------------------------------------------------------------------------------------------
 

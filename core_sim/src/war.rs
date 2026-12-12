@@ -178,7 +178,15 @@ fn step_party(
         return;
     };
     let distance = hex_distance_wrapped(cur, target_pos, grid.width, grid.wrap);
-    if distance <= war.assault_radius {
+    let holding = world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&party.unit)
+        .and_then(|unit| unit.march.as_ref())
+        .is_some_and(|march| march.phase.is_holding());
+    if holding {
+        // Fighting at the camp, or waiting on the victory order: the party stays where it stands.
+    } else if distance <= war.assault_radius {
         set_phase(
             world,
             party,

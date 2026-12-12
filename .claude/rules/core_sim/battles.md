@@ -272,6 +272,42 @@ people as a detached party; the unit stays in the order of battle, marked away.
   read by the march; `victory_order_wait_turns`, `captives_per_warrior`, `raze_burn_share` and `conquest_grievance` are
   read by the victory order, which is not built.
 
+### The march fights (`battle/unit_battle.rs`)
+
+`resolve_battles` runs `resolve_unit_battles` first, then its pack pass (which skips any camp whose battle has a
+marching attacker). `Battle.attacker` is an `Attacker` (`Pack { herd }` or `Unit { faction, unit }`; `Battles::begin`
+still opens a pack battle, `begin_with` takes either), `GroupKind::Unit` is a people's group on the attacking side
+(`defends()` false, `is_people()` true) and `BattleGroup.unit` names the unit. `MarchPhase` gains `Engaged` and
+`AwaitingVictory { since_turn }` (`is_holding()` is true for both: `advance_war` leaves such a party where it
+stands and never re-reports it `Arrived`).
+
+- **Opening.** Per camp in `BandId` order, a camp with no unsettled battle and Arrived units of other peoples
+  targeting it: the people of the **lowest `UnitId`** opens, and every Arrived unit of that people targeting the camp
+  joins as its own Unit group (`Engaged`); units of other peoples stay `Arrived` and wait. A camp already in any
+  unsettled battle (a pack's included) makes every unit wait. A camp with no working people opens nothing. The camp's
+  side is mustered exactly as against a pack (Home unit's orders, `camp_weapons`).
+- **The Unit group** is `muster`'s army split run on the party: bodies are the party's standing warriors, weapons are
+  its own `BandEquipment` (`weapons_on_hand`), defence share / front / pursuit are the unit's **effective** orders, skill
+  is the home band's `BandSkill.army` (copied in for the turn, written back). Surprise: a party has no turn-before
+  tile, so the camp is surprised unless its people had one of the party's tiles `Active` (`is_surprised`); the
+  attack is never surprised. People body, people tire rate, `Mover::People` stride.
+- **Orders in the round engine** (`round.rs`, pure). A Unit group's `Regroup` is honoured like a defender's (it takes
+  and gives only `regroup_blow_share`); a Unit group's `Retreat` breaks just that group before a blow, and the battle
+  ends `CampHeld` when no attacking group still fights. A pack's order handling is unchanged. `StrikeTally.index` names
+  the striking group.
+- **Losses.** A Unit group's killed come off its party cohort's `working` (`apply_combat_casualties`, belief credited
+  at the party's tile) and the unit's `warriors` (wounded stay); its strikes wear its party's `BandEquipment`. The camp's
+  dead, hidden and wear are the camp's, as against a pack (no first-turn income forfeit). A group whose unit is no
+  longer `Engaged` leaves the field; a battle with no fighting Unit group left ends `CampHeld`.
+- **How it ends for a unit.** A unit whose group broke goes home (`Returning`) the turn it breaks. `CampHeld` or
+  `Spared`: every unit still engaged goes home. `CampTaken`: each unbroken Unit group's unit becomes
+  `AwaitingVictory { since_turn }` and its party stays at the camp (nothing more happens to it yet); the camp's people
+  are not touched. Feed lines (`BattleStarted` / `BattleRound` / `BattleGroupBroke` / `BattleEnded`) go to both peoples.
+- **`battle_order <faction> <band> unit=<id> hold|regroup|retreat [pursue=] [front=]`**
+  (`apply_unit_battle_order`): gated by the unit's owner (the camp's people cannot order it; another people's unit
+  reads "not a unit of your army"); `<band>` is the camp the unit fights at, whoever owns it. Refused when no band has
+  that id, no unsettled battle is there, the unit has no group in it or its group has broken. `retreat` is legal.
+
 Pinned by `tests/war.rs` (the refusals, the launch's debits, Home unchanged beside an away unit, the walk after a moved
 camp, desertion on no food, the recall, a checkpoint mid-march, the decoded frame).
 

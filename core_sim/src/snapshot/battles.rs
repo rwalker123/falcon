@@ -27,6 +27,7 @@ fn kind_word(kind: GroupKind) -> &'static str {
         GroupKind::Army => "army",
         GroupKind::Militia => "militia",
         GroupKind::Pack => "pack",
+        GroupKind::Unit => "unit",
     }
 }
 
@@ -109,9 +110,14 @@ fn battle_state(
     BattleState {
         id: battle.id.0,
         camp: battle.camp.0,
-        attacker: battle.attacker.clone(),
+        attacker: battle.attacker.label(),
         species: herds
-            .and_then(|registry| registry.herds.iter().find(|h| h.id == battle.attacker))
+            .and_then(|registry| {
+                registry
+                    .herds
+                    .iter()
+                    .find(|h| Some(h.id.as_str()) == battle.attacker.herd())
+            })
             .map(|herd| herd.species.clone())
             .unwrap_or_default(),
         started_turn: battle.started_turn,
@@ -217,6 +223,7 @@ mod tests {
             break_point: None,
             front: Default::default(),
             skill: 0.0,
+            unit: None,
         }
     }
 

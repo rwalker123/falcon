@@ -63,7 +63,7 @@ pub struct Bodies {
 impl Bodies {
     pub(crate) fn of(&self, kind: GroupKind) -> CombatStats {
         match kind {
-            GroupKind::Army | GroupKind::Militia => self.people,
+            GroupKind::Army | GroupKind::Militia | GroupKind::Unit => self.people,
             GroupKind::Pack => self.pack,
         }
     }
@@ -95,14 +95,14 @@ impl RoundContext<'_> {
     /// The multiplier on `battle.tiredness_per_round` a group of `kind` tires at.
     fn tire_rate(&self, kind: GroupKind) -> f32 {
         match kind {
-            GroupKind::Army | GroupKind::Militia => self.people_tire_rate,
+            GroupKind::Army | GroupKind::Militia | GroupKind::Unit => self.people_tire_rate,
             GroupKind::Pack => self.pack_tire_rate,
         }
     }
 
     fn mover(&self, kind: GroupKind) -> Mover {
         match kind {
-            GroupKind::Army | GroupKind::Militia => Mover::People,
+            GroupKind::Army | GroupKind::Militia | GroupKind::Unit => Mover::People,
             GroupKind::Pack => Mover::Beast {
                 speed: self.pack_speed,
             },
@@ -114,6 +114,8 @@ impl RoundContext<'_> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct StrikeTally {
     pub group: GroupKind,
+    /// The striking group's index in the battle's group list.
+    pub index: usize,
     pub weapon: Option<String>,
     pub tier: Option<String>,
     pub strikes: f32,
@@ -370,6 +372,7 @@ fn note_strikes(battle: &Battle, tally: &Tally, report: &mut RoundReport) {
             if *strikes > 0.0 {
                 report.strikes.push(StrikeTally {
                     group: group.kind,
+                    index: gi,
                     weapon: block.weapon.clone(),
                     tier: block.tier.clone(),
                     strikes: *strikes,
@@ -436,7 +439,7 @@ fn ordered_outcome(battle: &Battle) -> Option<BattleOutcome> {
     let attacker_retreats = battle
         .groups
         .iter()
-        .any(|g| !g.kind.defends() && g.order == GroupOrder::Retreat);
+        .any(|g| !g.kind.defends() && g.kind != GroupKind::Unit && g.order == GroupOrder::Retreat);
     match (army_retreats, attacker_retreats) {
         (true, true) => Some(BattleOutcome::Spared),
         (true, false) => Some(BattleOutcome::CampTaken),
@@ -453,6 +456,19 @@ pub fn fight_round(battle: &mut Battle, ctx: &RoundContext) -> RoundReport {
         return report;
     }
     if let Some(outcome) = ordered_outcome(battle).or_else(|| standing_outcome(battle)) {
+        battle.outcome = Some(outcome);
+        report.outcome = Some(outcome);
+        return report;
+    }
+
+    // A Unit group ordered to retreat leaves the field alone: broken, it fights no more, and the
+    // battle goes on with whoever else stands (`standing_outcome` ends it when no attacker does).
+    for group in &mut battle.groups {
+        if group.kind == GroupKind::Unit && group.order == GroupOrder::Retreat {
+            group.broken = true;
+        }
+    }
+    if let Some(outcome) = standing_outcome(battle) {
         battle.outcome = Some(outcome);
         report.outcome = Some(outcome);
         return report;
@@ -530,7 +546,19 @@ pub fn fight_round(battle: &mut Battle, ctx: &RoundContext) -> RoundReport {
         let b = Side {
             groups: attackers
                 .iter()
-                .map(|&i| (i, share * reaching_fighters, NEUTRAL_LANDING))
+                .map(|&i| {
+                    // A Unit group on Regroup is honoured like a defender's: it takes and gives
+                    // back only `regroup_blow_share` of the blows.
+                    let group = &battle.groups[i];
+                    let falling_back =
+                        group.kind == GroupKind::Unit && group.order == GroupOrder::Regroup;
+                    let held = if falling_back {
+                        ctx.battle.regroup_blow_share
+                    } else {
+                        1.0
+                    };
+                    (i, share * reaching_fighters * held, NEUTRAL_LANDING)
+                })
                 .collect(),
             received: 1.0,
             surprised: attack_surprised,
@@ -721,7 +749,9 @@ fn tire_and_teach(
             block.cohorts = next;
             block.merge_cohorts();
         }
-        if group.kind.defends() && placement.group_total(gi) > 0.0 {
+        if (group.kind.defends() || group.kind == GroupKind::Unit)
+            && placement.group_total(gi) > 0.0
+        {
             group.skill = after_a_round(group.skill, cfg);
         }
     }
@@ -1006,6 +1036,60 @@ mod tests {
             (fell_back / held - expected).abs() < 0.05,
             "regroup took {fell_back} against {held}"
         );
+    }
+
+    /// A group of `count` people attacking as a marching unit.
+    fn unit_group(count: f32) -> BattleGroup {
+        let mut group = group_of(GroupKind::Army, count, false);
+        group.kind = GroupKind::Unit;
+        group.unit = Some(crate::army::UnitId(1));
+        group
+    }
+
+    #[test]
+    fn a_unit_group_on_regroup_takes_a_reduced_share_of_the_blows() {
+        let combat = CombatTuning::default();
+        let cfg = config();
+        let hold = unit_group(100.0);
+        let mut back = unit_group(100.0);
+        back.order = GroupOrder::Regroup;
+        let mut b = open(vec![group_of(GroupKind::Army, 200.0, false), hold, back]);
+        fight_round(&mut b, &context(&combat, &cfg, WOLF_SPEED, 0.0));
+        let held = lost(&b.groups[1]);
+        let fell_back = lost(&b.groups[2]);
+        assert!(held > 0.0);
+        assert!(
+            (fell_back / held - cfg.regroup_blow_share).abs() < 0.05,
+            "regroup took {fell_back} against {held}"
+        );
+    }
+
+    #[test]
+    fn a_unit_group_that_retreats_leaves_alone_and_the_camp_holds_when_none_remain() {
+        let combat = CombatTuning::default();
+        let cfg = config();
+        let mut leaving = unit_group(10.0);
+        leaving.order = GroupOrder::Retreat;
+        let staying = unit_group(10.0);
+        let mut b = open(vec![
+            group_of(GroupKind::Army, 10.0, false),
+            leaving,
+            staying,
+        ]);
+        let r = fight_round(&mut b, &context(&combat, &cfg, WOLF_SPEED, 0.0));
+        assert!(b.groups[1].broken, "the retreating group is out");
+        assert!(
+            !b.groups[2].broken && r.fought,
+            "the other goes on fighting"
+        );
+        assert_eq!(lost(&b.groups[1]), 0.0, "and was never struck");
+
+        let mut alone = unit_group(10.0);
+        alone.order = GroupOrder::Retreat;
+        let mut b = open(vec![group_of(GroupKind::Army, 10.0, false), alone]);
+        let r = fight_round(&mut b, &context(&combat, &cfg, WOLF_SPEED, 0.0));
+        assert_eq!(r.outcome, Some(BattleOutcome::CampHeld));
+        assert!(!r.fought);
     }
 
     #[test]

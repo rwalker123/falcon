@@ -7,7 +7,11 @@
 use bevy::prelude::*;
 use core_sim::army::march::{apply_unit_march, apply_unit_recall, find_party, unit_supply};
 use core_sim::army::orders::{apply_unit_draft, apply_unit_resize};
-use core_sim::army::{sync_order_of_battle_world, MarchPhase, OrderOfBattle, UnitId, UnitKind};
+use core_sim::army::{
+    sync_order_of_battle_world, MarchPhase, OrderOfBattle, UnitId, UnitKind, UnitOrders,
+};
+use core_sim::battle::orders::apply_unit_battle_order;
+use core_sim::battle::{Attacker, Battle, Battles, FrontOrder, GroupKind, GroupOrder, Pursuit};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandEquipment,
@@ -242,6 +246,11 @@ fn home_row(frame: &WorldSnapshot) -> &UnitState {
         .expect("the band's home guard")
 }
 
+/// Whether a march has got to the camp: it is waiting there, fighting, or has won it.
+fn reached(phase: MarchPhase) -> bool {
+    phase == MarchPhase::Arrived || phase.is_holding()
+}
+
 fn party_of(rig: &mut Rig) -> Option<Entity> {
     find_party(&mut rig.app.world, rig.unit)
 }
@@ -412,7 +421,7 @@ fn a_party_walks_to_a_band_that_moved_and_halts_within_the_radius() {
     let mut arrived = false;
     for _ in 0..MAX_TURNS {
         run_turn(&mut rig.app);
-        if unit_march(&rig.app, rig.unit).map(|m| m.phase) == Some(MarchPhase::Arrived) {
+        if unit_march(&rig.app, rig.unit).is_some_and(|m| reached(m.phase)) {
             arrived = true;
             break;
         }
@@ -423,10 +432,7 @@ fn a_party_walks_to_a_band_that_moved_and_halts_within_the_radius() {
     // It halts: another turn leaves it where it is, still Arrived.
     run_turn(&mut rig.app);
     assert_eq!(tile_of(&rig.app, party), second);
-    assert_eq!(
-        unit_march(&rig.app, rig.unit).map(|m| m.phase),
-        Some(MarchPhase::Arrived)
-    );
+    assert!(unit_march(&rig.app, rig.unit).is_some_and(|m| m.phase.is_holding()));
 }
 
 #[test]
@@ -556,12 +562,13 @@ fn the_wire_carries_the_march() {
     // Arrival is on the wire too.
     for _ in 0..MAX_TURNS {
         run_turn(&mut rig.app);
-        if unit_march(&rig.app, rig.unit).map(|m| m.phase) == Some(MarchPhase::Arrived) {
+        if unit_march(&rig.app, rig.unit).is_some_and(|m| reached(m.phase)) {
             break;
         }
     }
+    // The rival camp has no defenders, so the arrival's battle is lost at once and the unit waits.
     let wire = frame(&mut rig.app);
-    assert_eq!(unit_row(&wire, rig.unit).status, "arrived");
+    assert_eq!(unit_row(&wire, rig.unit).status, "awaiting_victory");
 }
 
 #[test]
@@ -576,4 +583,302 @@ fn the_supply_seam_reads_turns_of_food() {
         !unit_supply(5.0, 0.0, 0).in_supply,
         "a unit with no need reads no turns"
     );
+}
+
+// ---- A marching unit fights the camp it reached ----
+
+/// Turns of food the unit is sent with: the camp is moved after the launch, so the default (a walk
+/// of no distance) would starve it on the way.
+const FIELD_FOOD: u32 = 40;
+
+/// The people at the rival camp: `n` working hands, all of them warriors, bare-handed.
+fn garrison(rig: &mut Rig, n: u32) {
+    let rival = rig.rival;
+    {
+        let mut cohort = rig.app.world.get_mut::<PopulationCohort>(rival).unwrap();
+        cohort.working = Scalar::from_f32(n as f32);
+        cohort.sync_size();
+    }
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(rival)
+        .unwrap()
+        .set_assignment(LaborTarget::Warrior, n, n, None);
+}
+
+/// Put the rival camp within the party's reach and walk until a battle has a marching attacker.
+fn fight_at_the_camp(rig: &mut Rig) -> Battle {
+    let first = far_from(&rig.app, tile_of(&rig.app, rig.home));
+    move_band(&mut rig.app, rig.rival, first);
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if let Some(battle) = unit_battle(&rig.app, rig.rival_id) {
+            return battle;
+        }
+    }
+    panic!("no battle opened at the rival camp");
+}
+
+fn unit_battle(app: &App, camp: BandId) -> Option<Battle> {
+    app.world
+        .resource::<Battles>()
+        .by_id
+        .values()
+        .find(|b| b.camp == camp && matches!(b.attacker, Attacker::Unit { .. }))
+        .cloned()
+}
+
+fn phase(rig: &Rig, unit: UnitId) -> MarchPhase {
+    unit_march(&rig.app, unit).expect("away").phase
+}
+
+/// A second drafted unit of the player's people, marched at the rival too.
+fn second_unit(rig: &mut Rig) -> UnitId {
+    let drafted = apply_unit_draft(&mut rig.app.world, PLAYER, rig.home_id.0, 2, None)
+        .expect("the band drafts a second unit");
+    apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        drafted.unit.0,
+        rig.rival_id.0,
+        Some(FIELD_FOOD),
+    )
+    .expect("the second unit marches");
+    drafted.unit
+}
+
+#[test]
+fn arrival_opens_a_battle_with_a_unit_group_under_the_units_own_orders() {
+    let mut rig = rig();
+    garrison(&mut rig, 60);
+    let own = UnitOrders {
+        defence_share: 0.5,
+        front: FrontOrder::WearThemDown,
+        pursue: Pursuit::Hold,
+    };
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.unit)
+        .unwrap()
+        .orders = Some(own);
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let battle = fight_at_the_camp(&mut rig);
+    assert!(matches!(
+        battle.attacker,
+        Attacker::Unit { faction, unit } if faction == PLAYER && unit == rig.unit
+    ));
+    let group = battle
+        .groups
+        .iter()
+        .find(|g| g.kind == GroupKind::Unit)
+        .expect("a Unit group");
+    assert_eq!(group.unit, Some(rig.unit));
+    assert_eq!(group.start_count, DRAFTED as f32);
+    assert_eq!(group.front, FrontOrder::WearThemDown);
+    assert_eq!(group.pursuit, Pursuit::Hold);
+    assert!(
+        battle.groups.iter().any(|g| g.kind == GroupKind::Army),
+        "the camp's army stands against it"
+    );
+}
+
+#[test]
+fn a_second_unit_of_the_same_people_joins_as_its_own_group() {
+    let mut rig = rig();
+    garrison(&mut rig, 60);
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let second = second_unit(&mut rig);
+    let battle = fight_at_the_camp(&mut rig);
+    let units: Vec<UnitId> = battle.groups.iter().filter_map(|g| g.unit).collect();
+    assert_eq!(units, vec![rig.unit, second], "both join, lowest id first");
+    assert_ne!(
+        phase(&rig, second),
+        MarchPhase::Arrived,
+        "it is no longer waiting"
+    );
+}
+
+#[test]
+fn a_unit_of_another_people_waits_while_the_lowest_ids_people_fights() {
+    let mut rig = rig();
+    garrison(&mut rig, 60);
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let second = second_unit(&mut rig);
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&second)
+        .unwrap()
+        .faction = FactionId(5);
+    let battle = fight_at_the_camp(&mut rig);
+    let units: Vec<UnitId> = battle.groups.iter().filter_map(|g| g.unit).collect();
+    assert_eq!(units, vec![rig.unit], "only the opener's people fights");
+    assert_eq!(phase(&rig, second), MarchPhase::Arrived);
+}
+
+#[test]
+fn a_camp_already_in_a_pack_battle_makes_the_unit_wait() {
+    let mut rig = rig();
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let first = far_from(&rig.app, tile_of(&rig.app, rig.home));
+    move_band(&mut rig.app, rig.rival, first);
+    for _ in 0..MAX_TURNS {
+        // A pack battle is under way at the camp every turn the unit could arrive.
+        let rival_id = rig.rival_id;
+        let mut battles = rig.app.world.resource_mut::<Battles>();
+        if battles.at_camp(rival_id).is_none() {
+            battles.begin(rival_id, "no-such-herd".into(), 1, Vec::new());
+        }
+        run_turn(&mut rig.app);
+        if phase(&rig, rig.unit) == MarchPhase::Arrived {
+            break;
+        }
+    }
+    assert_eq!(phase(&rig, rig.unit), MarchPhase::Arrived, "it waits");
+    assert!(unit_battle(&rig.app, rig.rival_id).is_none());
+}
+
+#[test]
+fn a_routed_unit_goes_home_with_its_survivors_and_worn_weapons() {
+    let mut rig = rig();
+    garrison(&mut rig, 80);
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let battle = fight_at_the_camp(&mut rig);
+    assert!(battle.rounds_fought > 0, "liveness: blows were struck");
+    assert_ne!(
+        battle.outcome,
+        Some(core_sim::battle::BattleOutcome::CampTaken)
+    );
+    assert_eq!(phase(&rig, rig.unit), MarchPhase::Returning);
+    let party = party_of(&mut rig).expect("the party is still out, walking home");
+    assert_eq!(
+        rig.app.world.get::<Expedition>(party).unwrap().phase,
+        core_sim::ExpeditionPhase::Returning
+    );
+    let unit = rig.app.world.resource::<OrderOfBattle>().units[&rig.unit].clone();
+    assert!(unit.warriors < DRAFTED, "the dead came off the unit");
+    assert_eq!(unit.warriors, working(&rig.app, party));
+    let gear = rig.app.world.get::<BandEquipment>(party).unwrap();
+    let worn = gear.batches_of(CLUB).iter().any(|batch| batch.wear > 0.0);
+    let spent = gear.count_of(CLUB) < DRAFTED;
+    assert!(worn || spent, "the weapons that struck wore");
+    // And it folds back: the unit reads home again.
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        let tree = rig.app.world.resource::<OrderOfBattle>();
+        if tree.units.get(&rig.unit).is_none_or(|u| u.march.is_none()) {
+            return;
+        }
+    }
+    panic!("the survivors never came home");
+}
+
+#[test]
+fn a_taken_camp_leaves_the_unit_awaiting_victory_at_the_camp() {
+    let mut rig = rig();
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let battle = fight_at_the_camp(&mut rig);
+    assert_eq!(
+        battle.outcome,
+        Some(core_sim::battle::BattleOutcome::CampTaken)
+    );
+    assert!(matches!(
+        phase(&rig, rig.unit),
+        MarchPhase::AwaitingVictory { .. }
+    ));
+    let party = party_of(&mut rig).expect("the party stays at the camp");
+    assert_eq!(
+        tile_of(&rig.app, party),
+        tile_of(&rig.app, rig.rival),
+        "it stands at the camp"
+    );
+    run_turn(&mut rig.app);
+    assert!(
+        matches!(phase(&rig, rig.unit), MarchPhase::AwaitingVictory { .. }),
+        "and keeps waiting"
+    );
+    assert_eq!(
+        rig.app
+            .world
+            .get::<PopulationCohort>(rig.rival)
+            .unwrap()
+            .faction,
+        RIVAL,
+        "the camp's people are not touched"
+    );
+}
+
+/// A unit battle at the rival camp, hand-built so an order can be given before any round.
+fn hand_built_battle(rig: &mut Rig) {
+    march(rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let mut group = core_sim::battle::muster::pack_group(8.0, Default::default());
+    group.kind = GroupKind::Unit;
+    group.unit = Some(rig.unit);
+    let camp = rig.rival_id;
+    let attacker = Attacker::Unit {
+        faction: PLAYER,
+        unit: rig.unit,
+    };
+    rig.app
+        .world
+        .resource_mut::<Battles>()
+        .begin_with(camp, attacker, 1, vec![group]);
+}
+
+#[test]
+fn battle_order_unit_is_the_owners_alone() {
+    let mut rig = rig();
+    hand_built_battle(&mut rig);
+    let camp = rig.rival_id.0;
+    let unit = rig.unit.0;
+    let world = &mut rig.app.world;
+    assert!(
+        apply_unit_battle_order(world, RIVAL, camp, unit, "retreat", None, None).is_err(),
+        "the camp's people cannot order the attackers"
+    );
+    let applied = apply_unit_battle_order(
+        world,
+        PLAYER,
+        camp,
+        unit,
+        "regroup",
+        Some(false),
+        Some("wear_down"),
+    )
+    .expect("the owner orders its unit");
+    assert_eq!(applied.group, GroupKind::Unit);
+    let battle = unit_battle(&rig.app, rig.rival_id).unwrap();
+    let group = &battle.groups[0];
+    assert_eq!(group.order, GroupOrder::Regroup);
+    assert_eq!(group.pursuit, Pursuit::Hold);
+    assert_eq!(group.front, FrontOrder::WearThemDown);
+    // No battle at another camp, and a unit with no group in this one, are refused.
+    let home = rig.home_id.0;
+    let world = &mut rig.app.world;
+    assert!(apply_unit_battle_order(world, PLAYER, home, unit, "hold", None, None).is_err());
+    assert!(apply_unit_battle_order(world, PLAYER, camp, unit + 100, "hold", None, None).is_err());
+    // A broken group takes no orders.
+    for battle in world.resource_mut::<Battles>().by_id.values_mut() {
+        battle.groups[0].broken = true;
+    }
+    assert!(apply_unit_battle_order(world, PLAYER, camp, unit, "hold", None, None).is_err());
+}
+
+#[test]
+fn a_battle_with_a_marching_attacker_survives_a_checkpoint() {
+    let mut rig = rig();
+    hand_built_battle(&mut rig);
+    let before = rig.app.world.resource::<Battles>().clone();
+    let checkpoint = capture_sim_state(&rig.app.world);
+    rig.app.world.insert_resource(Battles::default());
+    restore_sim_state(&mut rig.app.world, &checkpoint);
+    let after = rig.app.world.resource::<Battles>();
+    assert_eq!(*after, before);
+    assert!(after
+        .by_id
+        .values()
+        .any(|b| matches!(b.attacker, Attacker::Unit { .. })));
 }

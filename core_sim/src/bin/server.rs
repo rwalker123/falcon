@@ -7434,24 +7434,27 @@ fn handle_battle_order(
     front: Option<String>,
     unit: Option<u64>,
 ) {
-    if unit.is_some() {
-        emit_command_failure(
-            app,
-            CommandEventKind::BattleRound,
+    let result = match unit {
+        Some(unit) => core_sim::battle::orders::apply_unit_battle_order(
+            &mut app.world,
             faction,
-            "Ordering an attacking unit is not available yet.".to_string(),
-        );
-        return;
-    }
-    let applied = match core_sim::battle::orders::apply_battle_order(
-        &mut app.world,
-        faction,
-        band_id,
-        &group,
-        &order,
-        pursue,
-        front.as_deref(),
-    ) {
+            band_id,
+            unit,
+            &order,
+            pursue,
+            front.as_deref(),
+        ),
+        None => core_sim::battle::orders::apply_battle_order(
+            &mut app.world,
+            faction,
+            band_id,
+            &group,
+            &order,
+            pursue,
+            front.as_deref(),
+        ),
+    };
+    let applied = match result {
         Ok(applied) => applied,
         Err(core_sim::command_seam::CommandRefusal::Refused { kind, reason }) => {
             emit_command_failure(app, kind, faction, reason);

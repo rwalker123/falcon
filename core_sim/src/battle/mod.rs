@@ -17,6 +17,7 @@ pub mod round;
 pub mod skill;
 pub mod surprise;
 pub mod system;
+pub mod unit_battle;
 
 use std::collections::BTreeMap;
 
@@ -30,8 +31,10 @@ pub use system::{
     BattleConfigs,
 };
 
+use crate::army::UnitId;
 use crate::combat::DamageLedger;
 use crate::components::BandId;
+use crate::orders::FactionId;
 
 /// A battle's identity. Never `0`, so a zero on the wire reads as "no battle".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -49,12 +52,21 @@ pub enum GroupKind {
     Militia,
     /// The attacking pack.
     Pack,
+    /// **A marching unit of another people** attacking the camp (`army::march`): people on the
+    /// attacking side, fighting under its own unit's orders.
+    Unit,
 }
 
 impl GroupKind {
     /// Whether this group is on the camp's side of the fight.
     pub fn defends(self) -> bool {
         matches!(self, Self::Army | Self::Militia)
+    }
+
+    /// Whether the group is made of people (everything but a pack): their body, tire rate, stride
+    /// and skill.
+    pub fn is_people(self) -> bool {
+        !matches!(self, Self::Pack)
     }
 }
 
@@ -244,6 +256,9 @@ pub struct BattleGroup {
     /// `(1 + skill)`. A working copy of the band's [`BandSkill`], copied in before a turn's rounds
     /// and written back after; a pack's stays `0`.
     pub skill: f32,
+    /// The unit a [`GroupKind::Unit`] group is; `None` for every other kind.
+    #[serde(default)]
+    pub unit: Option<UnitId>,
 }
 
 impl BattleGroup {
@@ -294,14 +309,40 @@ pub enum BattleOutcome {
     Spared,
 }
 
+/// **Who a battle's attacking side is.** A pack is one herd; a marching unit's battle may field
+/// several Unit groups of the one people (`attacker` names the unit that opened it).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Attacker {
+    Pack { herd: String },
+    Unit { faction: FactionId, unit: UnitId },
+}
+
+impl Attacker {
+    /// The herd id of a pack attacker.
+    pub fn herd(&self) -> Option<&str> {
+        match self {
+            Attacker::Pack { herd } => Some(herd),
+            Attacker::Unit { .. } => None,
+        }
+    }
+
+    /// A stable text label: the herd id, or `unit-<id>`.
+    pub fn label(&self) -> String {
+        match self {
+            Attacker::Pack { herd } => herd.clone(),
+            Attacker::Unit { unit, .. } => format!("unit-{}", unit.0),
+        }
+    }
+}
+
 /// **One battle**: the camp, the attacker, and the groups between them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Battle {
     pub id: BattleId,
     /// The camp under attack.
     pub camp: BandId,
-    /// The attacking herd's id.
-    pub attacker: String,
+    /// Who attacks: a pack or a marching unit.
+    pub attacker: Attacker,
     /// The turn the battle began on.
     pub started_turn: u64,
     /// Rounds fought so far, across every turn.
@@ -360,11 +401,27 @@ pub struct Battles {
 }
 
 impl Battles {
-    /// Open a battle at `camp` against `attacker`, returning its id.
+    /// Open a battle at `camp` against the pack `attacker` (a herd id), returning its id.
     pub fn begin(
         &mut self,
         camp: BandId,
         attacker: String,
+        started_turn: u64,
+        groups: Vec<BattleGroup>,
+    ) -> BattleId {
+        self.begin_with(
+            camp,
+            Attacker::Pack { herd: attacker },
+            started_turn,
+            groups,
+        )
+    }
+
+    /// Open a battle at `camp` against any [`Attacker`], returning its id.
+    pub fn begin_with(
+        &mut self,
+        camp: BandId,
+        attacker: Attacker,
         started_turn: u64,
         groups: Vec<BattleGroup>,
     ) -> BattleId {
@@ -419,6 +476,7 @@ mod tests {
             break_point: None,
             front: FrontOrder::default(),
             skill: 0.0,
+            unit: None,
         }
     }
 

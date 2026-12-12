@@ -299,3 +299,109 @@ pub fn apply_battle_order(
         front: target.front,
     })
 }
+
+/// **Order a marching unit's group in the battle at a camp** — `battle_order <faction> <band> unit=<id>
+/// hold|regroup|retreat [pursue=] [front=]`. The unit is the **sender's** (the camp's own people
+/// cannot order it); `band` is the camp it fights at, whoever owns it. Refused when the unit is not the
+/// sender's, no band has that id, no unsettled battle is at the camp, the unit has no group in it or
+/// its group has broken. A Unit group may retreat: it alone leaves the field.
+pub fn apply_unit_battle_order(
+    world: &mut World,
+    faction: FactionId,
+    band: u64,
+    unit: u64,
+    order: &str,
+    pursue: Option<bool>,
+    front: Option<&str>,
+) -> Result<BattleOrderApplied, CommandRefusal> {
+    use crate::army::{OrderOfBattle, UnitId};
+    let kind = CommandEventKind::BattleRound;
+    let front = match front {
+        None => None,
+        Some(word) => Some(parse_front(word).ok_or_else(|| {
+            refused(
+                kind,
+                format!(
+                    "'{word}' is not a front order; use {FRONT_STRIKE_HARD} or {FRONT_WEAR_DOWN}."
+                ),
+            )
+        })?),
+    };
+    let group_order = match order {
+        ORDER_HOLD => GroupOrder::Hold,
+        ORDER_REGROUP => GroupOrder::Regroup,
+        ORDER_RETREAT => GroupOrder::Retreat,
+        other => {
+            return Err(refused(
+                kind,
+                format!(
+                    "'{other}' is not a battle order; use {ORDER_HOLD}, {ORDER_REGROUP} or {ORDER_RETREAT}."
+                ),
+            ))
+        }
+    };
+    let id = UnitId(unit);
+    let owned = world
+        .get_resource::<OrderOfBattle>()
+        .and_then(|tree| tree.get(id))
+        .is_some_and(|found| found.faction == faction);
+    if !owned {
+        return Err(refused(
+            kind,
+            format!("Unit {unit} is not a unit of your army."),
+        ));
+    }
+    let camp = crate::components::BandId(band);
+    let label = {
+        let mut query = world.query::<(
+            &crate::components::BandId,
+            Option<&crate::components::BandName>,
+        )>();
+        query
+            .iter(world)
+            .find(|(id, _)| **id == camp)
+            .map(|(_, name)| name.map_or_else(|| format!("band {band}"), |n| n.0.clone()))
+    };
+    let Some(label) = label else {
+        return Err(refused(kind, format!("No camp {band} is known.")));
+    };
+    let mut battles = world.resource_mut::<Battles>();
+    let Some(battle_id) = battles.at_camp(camp).map(|b| b.id) else {
+        return Err(refused(kind, format!("No battle is under way at {label}.")));
+    };
+    let battle = battles
+        .by_id
+        .get_mut(&battle_id)
+        .expect("the battle at_camp just named");
+    let Some(target) = battle
+        .groups
+        .iter_mut()
+        .find(|g| g.kind == GroupKind::Unit && g.unit == Some(id))
+    else {
+        return Err(refused(
+            kind,
+            format!("Unit {unit} is not in the battle at {label}."),
+        ));
+    };
+    if target.broken {
+        return Err(refused(
+            kind,
+            format!("Unit {unit} has broken and takes no orders."),
+        ));
+    }
+    target.order = group_order;
+    if let Some(on) = pursue {
+        target.pursuit = pursuit_of(on);
+    }
+    if let Some(front) = front {
+        target.front = front;
+    }
+    Ok(BattleOrderApplied {
+        band_label: label,
+        band_id: Some(camp),
+        group: GroupKind::Unit,
+        order: group_order,
+        pursue: target.pursuit,
+        front: target.front,
+    })
+}

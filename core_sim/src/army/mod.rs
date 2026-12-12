@@ -106,15 +106,31 @@ pub enum MarchPhase {
     Arrived,
     /// Walking home.
     Returning,
+    /// In the battle at the target's camp (`battle::resolve_battles` opened it): the party stays put.
+    Engaged,
+    /// The camp fell to this unit and the party stands at it, waiting for the order that settles
+    /// the victory; `since_turn` is the turn the camp fell.
+    AwaitingVictory { since_turn: u64 },
 }
 
 impl MarchPhase {
+    /// Whether the party is held at the target's camp by a battle or its aftermath: it neither
+    /// steps nor re-reports `Arrived`.
+    pub fn is_holding(self) -> bool {
+        matches!(
+            self,
+            MarchPhase::Engaged | MarchPhase::AwaitingVictory { .. }
+        )
+    }
+
     /// The wire word of the unit's status while away.
     pub fn as_str(self) -> &'static str {
         match self {
             MarchPhase::Marching => "marching",
             MarchPhase::Arrived => "arrived",
             MarchPhase::Returning => "returning",
+            MarchPhase::Engaged => "engaged",
+            MarchPhase::AwaitingVictory { .. } => "awaiting_victory",
         }
     }
 }

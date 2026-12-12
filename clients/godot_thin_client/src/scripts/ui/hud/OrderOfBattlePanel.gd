@@ -181,6 +181,8 @@ func _build_box(unit: Dictionary, width: float, is_focus: bool, with_kids: bool)
 	orders.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	orders.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(orders)
+	if HudArmyVocab.is_away(unit):
+		column.add_child(_build_status_tag(unit))
 
 	if with_kids:
 		var grandkids := ArmyTree.children_of(_units, id)
@@ -201,6 +203,19 @@ func _build_box(unit: Dictionary, width: float, is_focus: bool, with_kids: bool)
 			open.pressed.connect(func() -> void: focus_requested.emit(id))
 			column.add_child(open)
 	return box
+
+## An away unit's tag on its chart box: `Marching · supplied` / `Arrived · out of supply` (amber when out).
+func _build_status_tag(unit: Dictionary) -> Label:
+	var supplied := bool(unit.get(HudArmyVocab.UNIT_IN_SUPPLY_KEY, false))
+	var tag := _plain_label(HudArmyVocab.TAG_FORMAT % [HudArmyVocab.status_tag(unit),
+		HudArmyVocab.SUPPLY_TAG_IN if supplied else HudArmyVocab.SUPPLY_TAG_OUT],
+		HudStyle.INK_DIM if supplied else HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
+	tag.name = "StatusTag"
+	tag.tooltip_text = HudArmyVocab.status_line(unit)
+	tag.clip_text = true
+	tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	tag.mouse_filter = Control.MOUSE_FILTER_PASS
+	return tag
 
 func _orders_text(unit: Dictionary) -> String:
 	if bool(unit.get(HudArmyVocab.UNIT_OWN_ORDERS_KEY, false)):
@@ -238,6 +253,7 @@ func _build_right(selected_id: int) -> Control:
 	view.build({
 		"units": _units, "unit": unit, "tab": tab,
 		"item_names": _model.get("item_names", {}),
+		"march_targets": _model.get("march_targets", []),
 		"draft_open": _model.get("draft_open", false),
 		"draft_warriors": _model.get("draft_warriors", 1),
 		"draft_name": _model.get("draft_name", ""),

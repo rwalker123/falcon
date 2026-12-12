@@ -891,6 +891,7 @@ func _ready() -> void:
         func() -> void: battle_panel_closed.emit())
     _order_of_battle = OrderOfBattleController.new()
     _order_of_battle.setup(self, center_room)
+    _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
     _order_of_battle.unit_order_requested.connect(
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
     # An order line's `· short 3 hoes` clause OPENS the bench (never toggles it shut) on that band; the
@@ -1424,6 +1425,7 @@ func update_connections(connections_variant: Variant) -> void:
     _band_labor.set_connections(connections_variant)
     _targeting.refresh_live_targets()
     _bandpanel.refresh_connections()
+    _order_of_battle.refresh_targets()
 
 ## Ingests MapView's terrain-stamped food sites (x/y/module/kind + terrain_id) into the per-tile map
 ## the Forage row reads, so its glyph matches the map marker (riverine split included). The per-tile
@@ -2649,6 +2651,8 @@ func update_band_alerts(populations_variant: Variant) -> void:
     _band_labor.ingest_snapshot_bands(new_sizes, player_band, player_bands, player_expeditions)
     # A tile card already showing re-reads its crew counts against the roster that just landed.
     _refresh_tile_crew_counts()
+    # The order of battle's "March on…" picker lists the foreign bands now in sight.
+    _order_of_battle.refresh_targets()
     # An open Deny / Trade sheet's highlight and an armed pick are derived from where the bands
     # stand, so they follow this roster (`TargetingController.refresh_live_targets`).
     _targeting.refresh_live_targets()

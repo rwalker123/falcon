@@ -27,7 +27,38 @@ static func _unit(id: int, parent: int, kind: String, level: int, word: String, 
 		"leader": leader, "band": BAND_ID if kind != "army" else 0, "has_band": kind != "army" and kind != "drafted",
 		"warriors": warriors, "own_orders": own_orders, "orders_from": orders_from,
 		"defence_share": 0.6, "front_order": "strike_hard", "pursue": false, "requested": requested,
+		"status": "home", "target_band": 0, "target_name": "", "food_turns": 0, "in_supply": false,
 	}
+
+## `unit` marked away: `status`, the target and the food it carries.
+static func away(unit: Dictionary, status: String, target_band: int, target_name: String, food_turns: int) -> Dictionary:
+	var out := unit.duplicate()
+	out["status"] = status
+	out["target_band"] = target_band
+	out["target_name"] = target_name
+	out["food_turns"] = food_turns
+	out["in_supply"] = food_turns > 0
+	return out
+
+## The "March on…" picker's source (`HudBandLaborState.known_foreign_bands` shape).
+static func march_targets() -> Array:
+	return [{"band_id": 31, "label": "Cinderford"}, {"band_id": 44, "label": "Band near (12, 9)"}]
+
+## One band with a drafted unit at home, one marching, one arrived out of supply, one returning.
+static func marching() -> Array:
+	return [
+		_unit(ROOT, 0, "army", 2, "Company", "Company of the Reed", "Sorrel Vane", 38, true, ROOT, [_item(SPEARS, 30, 20, true)]),
+		_unit(BAND_UNIT, ROOT, "band", 1, "Platoon", "Ashfell Platoon", "Brisk Ammon", 38, true, BAND_UNIT,
+			[_item(SPEARS, 30, 20, true)]),
+		_unit(HOME, BAND_UNIT, "home", 0, "Squad", "Home guard", "Tamsin Rook", 10, false, BAND_UNIT, [_item(SPEARS, 8, 8, true)]),
+		_unit(4, BAND_UNIT, "drafted", 0, "Squad", "1st Squad", "Odo Fenn", 7, true, 4, [_item(SPEARS, 6, 6, true)]),
+		away(_unit(5, BAND_UNIT, "drafted", 0, "Squad", "2nd Squad", "Wren Calder", 8, true, 5, [_item(SPEARS, 8, 8, true)]),
+			"marching", 31, "Cinderford", 6),
+		away(_unit(6, BAND_UNIT, "drafted", 0, "Squad", "3rd Squad", "Ilsa Dorne", 7, true, 6, [_item(SPEARS, 6, 3, true)]),
+			"arrived", 44, "", 0),
+		away(_unit(7, BAND_UNIT, "drafted", 0, "Squad", "4th Squad", "Fenwick Hale", 6, true, 7, [_item(SPEARS, 5, 5, true)]),
+			"returning", 31, "Cinderford", 2),
+	]
 
 ## The smallest army: the root, one band, its home guard and one drafted unit.
 static func two_level() -> Array:
