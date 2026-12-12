@@ -42,7 +42,7 @@ paths:
 | `ui/hud/CrewSplitMarks.gd` | One small square per worker THE SIM STAFFED, **drawn** (a custom-draw `Control`, not glyphs): how a staffed row's crew divides into keepers, hands holding a whole kit and bare hands (`keepers_staffed` / `kitted_staffed` / `bare_staffed`) — see "THE CREW BAR" below. Mounted under the crew number of every staffed Work-tab row and under the crew number of the compose sheets |
 | `ui/hud/WorkStrip.gd` | **The work strip (#877)** — ONE control a source wears on its Work row AND on its compose sheet, built from one model (`model_from_row`) by one builder (`build`): the standing-rung mark, the ladder chip, the floor glyph, the one `⚠`, the `ⓘ`, then the crew number over a `CrewSplitMarks` bar. All-`static`. `build_chip` / `fill_layer` are shared with the rung card's stop row (`RungLadder`) |
 | `ui/hud/RungCardController.gd` | `RefCounted` owner of the ONE rung-card popup (#877): the plant / animal destination track, the ring card and the deposit track, opened from a row's strip or a sheet's strip alike, plus the crop step, the stop row, the declarations and the working put-down. It emits `improvement_requested`, `crop_chosen`, `extend_pen_requested`, and `unqueue_requested`; `BandPanelController` relays them. Hud holds it as `_rungcard` |
-| `ui/hud/LeaderPortrait.gd` | The leader block's 48px portrait square on the Band tab (#859): draws `res://assets/portraits/leader_placeholder.png` when that file exists (the seam for real art), else a faction-coloured head-and-shoulders silhouette; `empty` dims it, `council` adds the group badge. See "THE BAND TAB SHOWS WHO LEADS THE BAND" |
+| `ui/hud/LeaderPortrait.gd` | The leader block's 48px portrait square on the Band tab (#859): draws one of eight faces `leader_01..08.png` picked by FNV-1a of the leader's name (`portrait_path`), falling back to `leader_placeholder.png`, else a faction-coloured head-and-shoulders silhouette; `empty` dims it, `council` adds the group badge. See "THE BAND TAB SHOWS WHO LEADS THE BAND" |
 | `ui/hud/RungLinkIcon.gd` | A pooling link's rung as a glyph (path dotted, trail dashed, dirt road solid pigment, paved road double; open ground a faint dot) |
 | `ui/hud/hud_trade_vocab.gd` | `HudTradeVocab` — the crossing codes (direction / link / cause), the tab's thresholds, words and sizes |
 | `ui/PenStatus.gd` | Single source of truth for **"is this pen's herd starving?"** — `FULLY_FED` / `FED_EPSILON` + `fed_fraction(herd)` / `is_starving(fed)`, reading `HerdTelemetryState.penFedFraction` (`< 1` ⇒ the pen's own pasture plus the fodder carried in did not cover its demand, so the herd is SHRINKING every turn — it is never a bill the keeper failed to pay, human food not being animal feed). Plus `herd_is_starving(herd)` for a caller holding only the herd dict. The ONE test all three surfaces ask — the herd drawer's **`Fed:`** row (`DetailFormat.pen_feed_value`, which carries the mark, the fed share, the pasture/fodder split and the shortfall; the CORRAL row states the rung alone, see `herd-readouts.md`), the map's distress badge (`MapView._draw_herd`) and the turn orb's `starving_pen` producer — so they can never disagree about which pen is dying |
@@ -124,10 +124,14 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   (foreign cohort), and a band with neither gets NO block; the faction page has no band to ask. The
   block's hover is the headline "A band gains a leader once it does enough work that needs an organiser."
   and one line of per-source points. There is no `no chief yet` text.
-  **`LeaderPortrait` is the portrait square** (48px logical). It first tries `res://assets/portraits/
-  leader_placeholder.png` (`PORTRAIT_TEXTURE_PATH`, checked with `ResourceLoader.exists`) and draws it
-  scaled into the square: that path is the seam where the art lands, and one painted bust ships there
-  for every leader. It loads through `IconSprites.texture_for`, never a bare `load` in `_draw`: a
+  **`LeaderPortrait` is the portrait square** (48px logical). A named leader draws one of eight painted
+  faces, `res://assets/portraits/leader_01.png`..`leader_08.png`, chosen by `LeaderPortrait.portrait_path`
+  -- the ONE place the path is computed: FNV-1a 32-bit over the name's UTF-8 bytes, mod `PORTRAIT_COUNT`,
+  plus one (the same hash the war-leader faces use; never `String.hash()`, which is not stable across
+  Godot versions), so a leader keeps their face. A council draws its speaker's face (`leader_name`) under
+  the badge. An empty slot, a blank name or a missing face draws `leader_placeholder.png`
+  (`PORTRAIT_TEXTURE_PATH`; dimmed when empty). It loads through `IconSprites.texture_for`, never a bare
+  `load` in `_draw`: a
   texture only a `_draw` local holds is freed before the canvas renders, and the square draws solid
   white (it did, in the first art drop). Without
   it, it draws a head-and-shoulders silhouette (circle head, half-ellipse shoulders) in the band's

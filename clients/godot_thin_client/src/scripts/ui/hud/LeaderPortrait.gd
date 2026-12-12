@@ -5,12 +5,20 @@ extends Control
 ## `empty` (no leader yet -- a dimmed frame and a faint silhouette), filled (a chief), and filled
 ## with `council` (an elders' council, whose speaker's portrait wears a small group badge).
 ##
-## **THE ART SEAM**: if `PORTRAIT_TEXTURE_PATH` exists as a resource it is drawn scaled into the square
-## in place of the silhouette. Until art lands the head-and-shoulders silhouette is drawn in the band's
+## **THE ART SEAM**: a named leader draws one of eight faces, picked by `portrait_path` (FNV-1a of the
+## name, so the same leader keeps the same face). An empty slot, a blank name or a missing face draws
+## `PORTRAIT_TEXTURE_PATH`; with that missing too the head-and-shoulders silhouette is drawn in the band's
 ## faction map colour (`MapView.faction_color`, the tint FactionMark and the map's banners use).
 
-## Drop-in path for the portrait art; the drawn silhouette is the fallback when no file is there.
+## Fallback art (empty slot, blank name, missing face); the drawn silhouette is the last resort.
 const PORTRAIT_TEXTURE_PATH := "res://assets/portraits/leader_placeholder.png"
+## The leader face set: `leader_01.png` .. `leader_08.png`.
+const PORTRAIT_COUNT := 8
+const PORTRAIT_PATH_FORMAT := "res://assets/portraits/leader_%02d.png"
+## FNV-1a 32-bit over the name's UTF-8 bytes (the same hash the war-leader faces use).
+const FNV_OFFSET_BASIS := 2166136261
+const FNV_PRIME := 16777619
+const FNV_MASK := 0xFFFFFFFF
 
 ## The square's logical side.
 const PORTRAIT_SIZE := 48.0
@@ -41,10 +49,23 @@ const BADGE_ARC_POINTS := 24
 var _faction: int = HudConst.PLAYER_FACTION_ID
 var _empty := false
 var _council := false
+var _leader_name := ""
 
-## A portrait for `faction`'s leader. `empty` dims it to a vacancy; `council` adds the group badge.
-static func make(faction: int, empty: bool, council: bool) -> LeaderPortrait:
+## The face file for `leader_name`: FNV-1a 32-bit of its UTF-8 bytes, mod `PORTRAIT_COUNT`, plus one.
+## The ONE place the path is computed. A blank name has no face of its own and gets "".
+static func portrait_path(leader_name: String) -> String:
+    if leader_name.strip_edges() == "":
+        return ""
+    var hash_value := FNV_OFFSET_BASIS
+    for byte in leader_name.to_utf8_buffer():
+        hash_value = ((hash_value ^ int(byte)) * FNV_PRIME) & FNV_MASK
+    return PORTRAIT_PATH_FORMAT % (hash_value % PORTRAIT_COUNT + 1)
+
+## A portrait for `faction`'s leader `leader_name`. `empty` dims it to a vacancy; `council` adds the
+## group badge (the face is then the council speaker's, which is `leader_name`).
+static func make(faction: int, empty: bool, council: bool, leader_name := "") -> LeaderPortrait:
     var portrait := LeaderPortrait.new()
+    portrait._leader_name = leader_name
     portrait._faction = faction
     portrait._empty = empty
     portrait._council = council and not empty
@@ -59,9 +80,22 @@ func is_empty_slot() -> bool:
 func is_council() -> bool:
     return _council
 
-## True when real art is on disk at the seam path.
+## True when any portrait art is on disk: the placeholder or a face from the set.
 static func has_art() -> bool:
-    return ResourceLoader.exists(PORTRAIT_TEXTURE_PATH)
+    if ResourceLoader.exists(PORTRAIT_TEXTURE_PATH):
+        return true
+    for index in range(1, PORTRAIT_COUNT + 1):
+        if ResourceLoader.exists(PORTRAIT_PATH_FORMAT % index):
+            return true
+    return false
+
+## The art path this square draws, or "" when none exists (the silhouette is drawn).
+func _art_path() -> String:
+    if not _empty:
+        var face := portrait_path(_leader_name)
+        if face != "" and ResourceLoader.exists(face):
+            return face
+    return PORTRAIT_TEXTURE_PATH if ResourceLoader.exists(PORTRAIT_TEXTURE_PATH) else ""
 
 func _draw() -> void:
     var box := Rect2(Vector2.ZERO, Vector2(PORTRAIT_SIZE, PORTRAIT_SIZE))
@@ -69,7 +103,8 @@ func _draw() -> void:
     var alpha := EMPTY_ALPHA if _empty else FILLED_ALPHA
     # Through IconSprites' cache, never a bare `load`: a texture only this local holds is freed when
     # `_draw` returns, before the canvas renders the command, and the square draws solid white.
-    var tex := IconSprites.texture_for(PORTRAIT_TEXTURE_PATH, false) if has_art() else null
+    var art_path := _art_path()
+    var tex := IconSprites.texture_for(art_path, false) if art_path != "" else null
     if tex != null:
         draw_texture_rect(tex, box.grow(-FRAME_INSET), false, Color(1.0, 1.0, 1.0, alpha))
     else:
