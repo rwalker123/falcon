@@ -10,7 +10,7 @@ use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 use std::collections::BTreeSet;
 
-use crate::dict::battles::battles_to_array;
+use crate::dict::battles::{army_to_array, battles_to_array};
 use crate::dict::campaign::{
     campaign_label_to_dict, campaign_profiles_to_array, command_events_to_array,
     faction_names_to_array, faction_policies_to_array, opening_loadout_to_dict,
@@ -1658,6 +1658,10 @@ pub(crate) fn snapshot_to_dict(
     // The viewer's own camp battles: a whole-section replace, the same shape the delta carries.
     if let Some(battles) = snapshot.battles().and_then(|s| s.battles()) {
         let _ = dict.insert("battles", &battles_to_array(battles));
+    }
+    // The viewer's own order of battle: a whole-section replace, the same shape the delta carries.
+    if let Some(units) = snapshot.army().and_then(|s| s.units()) {
+        let _ = dict.insert("army", &army_to_array(units));
     }
 
     // ...and the improvements on TILE-kind branches, the same section and the same whole-section

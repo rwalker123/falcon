@@ -161,6 +161,9 @@ signal warrior_settings_requested(payload: Dictionary)
 signal battle_order_requested(payload: Dictionary)
 ## The battle panel closed (the player's close, or its battle is gone): `Main` ends the event dock's battle focus.
 signal battle_panel_closed
+## One order-of-battle command (`unit_draft` / `unit_resize` / ... / `unit_move`): `{ verb, faction, ... }`,
+## spelled by `Main.format_unit_order`. RELAYED from `OrderOfBattleController`.
+signal unit_order_requested(payload: Dictionary)
 ## Emitted for the diplomacy verbs (early diplomacy, issue #233): answering a dealing, proposing a trade
 ## over a standing link, and the faction page's gift toggle. `payload["command"]` names the verb
 ## (`Main.DIPLOMACY_*`) and `Main.format_diplomacy_command` spells it. RELAYED from
@@ -498,6 +501,9 @@ var _crafting: CraftingPanelController = null
 # The BATTLES cluster (`docs/plan_battles.md`): the battle panel and the Warrior card's TOE panel, two
 # free-floating cards on the same floating room, with the battles the server sent held by id.
 var _battles: BattleController = null
+# The ORDER OF BATTLE panel (the army tree, its orders and equipment): opened from the Warrior card's link
+# or the `B` hotkey, fed by the snapshot's `army` section.
+var _order_of_battle: OrderOfBattleController = null
 # The KNOWLEDGE SCREEN cluster (`docs/plan_knowledge_screen.md` §3): its own free-floating panel,
 # launched from the Band/City panel HEADER beside the ⚒, showing what the faction knows, what it is
 # learning and what it has earned and is not using. It emits NO command signals at all — knowledge is
@@ -801,6 +807,10 @@ func _ready() -> void:
     # card and the battles controller never hold each other.
     _bandpanel.toe_requested.connect(
         func(payload: Dictionary) -> void: _battles.open_toe(payload))
+    # ...and its Order of battle link opens the army tree, mediated here for the same reason.
+    _bandpanel.order_of_battle_requested.connect(
+        func(payload: Dictionary) -> void:
+            _order_of_battle.open(int(payload.get("band_id", HudConst.NO_BAND_ID))))
     _bandpanel.diplomacy_command_requested.connect(
         func(payload: Dictionary) -> void: diplomacy_command_requested.emit(payload))
     # The work row's in-flight build chip joins the site sheet's `Stop building` on the ONE
@@ -879,6 +889,10 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: battle_order_requested.emit(payload))
     _battles.battle_panel_closed.connect(
         func() -> void: battle_panel_closed.emit())
+    _order_of_battle = OrderOfBattleController.new()
+    _order_of_battle.setup(self, center_room)
+    _order_of_battle.unit_order_requested.connect(
+        func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
     # An order line's `· short 3 hoes` clause OPENS the bench (never toggles it shut) on that band; the
     # bench has no open-at-item seam, so it opens as the header's `⚒` does.
     _bandorders.crafting_requested.connect(
@@ -1490,6 +1504,18 @@ func update_battles(battles: Variant) -> void:
 func battles() -> BattleController:
     return _battles
 
+## The snapshot's `army` section (the viewer's own order of battle). Reached BY NAME from `Main`.
+func update_army(units: Variant) -> void:
+    _order_of_battle.update_army(units)
+
+## `B`: show/hide the order of battle. Reached BY NAME from `Main`.
+func toggle_order_of_battle() -> void:
+    _order_of_battle.toggle()
+
+## The order-of-battle cluster, for the harnesses' assertions.
+func order_of_battle() -> OrderOfBattleController:
+    return _order_of_battle
+
 ## **THE CAMPAIGN'S HALF OF THE OUTFITTING WINDOW** (issue #629, `CampaignSection.openingLoadout`) —
 ## the pick list, the two pre-fills and the craftable recipe ids, one per world. Absence means
 ## unchanged, like every other whole section.
@@ -1509,6 +1535,7 @@ func update_equipment_config(config_json: Variant) -> void:
     _crafting.set_equipment_config(config_json)
     # ...and the TOE names its weapons off the same roster.
     _battles.set_item_display_names(_loadout.item_display_names())
+    _order_of_battle.set_item_display_names(_loadout.item_display_names())
     # The item NAMES ride to the Band panel, whose kit and tool lines name the short items.
     _bandpanel.set_item_display_names(_loadout.item_display_names())
 
@@ -2104,6 +2131,8 @@ func _refit_floating_cards() -> void:
         _crafting.refit_room()
     if _battles != null:
         _battles.refit_room()
+    if _order_of_battle != null:
+        _order_of_battle.refit_room()
     if _knowledge != null:
         _knowledge.refit_room()
     if _loadout != null:
@@ -2230,6 +2259,7 @@ func reset_world_state() -> void:
     _crafting.close()
     # Battles and the TOE are keyed to the old world's bands and camps.
     _battles.reset_world_state()
+    _order_of_battle.reset_world_state()
     # The knowledge screen holds a per-TURN diff of what was learned, keyed to the OLD world's turn
     # counter, alongside its selection and filter. A new world's turn 0 differs from that stale
     # `_diff_turn`, so the diff branch would run on the first observation and report every track the

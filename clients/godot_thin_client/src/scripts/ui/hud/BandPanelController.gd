@@ -75,6 +75,9 @@ signal open_borders_requested(payload: Dictionary)
 signal warrior_settings_requested(payload: Dictionary)
 # The Warrior card's TOE link was pressed: `{ band_id }`. Relayed to HudLayer.toe_requested.
 signal toe_requested(payload: Dictionary)
+# The Warrior card's Order of battle link was pressed: `{ band_id }`. Relayed to HudLayer's order-of-battle
+# controller, which centres the chart on that band's unit.
+signal order_of_battle_requested(payload: Dictionary)
 # A DIPLOMACY verb (early diplomacy, issue #233): answering a dealing, proposing a trade over a standing
 # link, the faction page's gift toggle -- relayed to HudLayer.diplomacy_command_requested and spelled by
 # `Main.format_diplomacy_command`. `payload["command"]` names the verb. Its own signal for
@@ -1882,6 +1885,15 @@ func _build_warrior_controls(col: VBoxContainer, band: Dictionary) -> void:
         toe_requested.emit({"band_id": int(band.get("band_id", HudConst.NO_BAND_ID))}))
     line.add_child(toe)
     col.add_child(line)
+    var order_link := Button.new()
+    order_link.name = "OrderOfBattleLink"
+    order_link.text = HudArmyVocab.PANEL_LINK_TEXT
+    order_link.tooltip_text = HudArmyVocab.PANEL_LINK_TOOLTIP
+    order_link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+    HudStyle.apply_link_button(order_link, HudStyle.INK_DIM)
+    order_link.pressed.connect(func() -> void:
+        order_of_battle_requested.emit({"band_id": int(band.get("band_id", HudConst.NO_BAND_ID))}))
+    col.add_child(order_link)
 
 ## The front order as a drop-down under its key: the two labels are too long to share the card's width
 ## as buttons side by side, and stacking them would make the card taller than its flank balances. `item_selected` sends the setting; the

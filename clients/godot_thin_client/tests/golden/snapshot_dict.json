@@ -1,4 +1,178 @@
 {
+  "army": [
+    {
+      "band": 200,
+      "defence_share": 70.470001,
+      "front_order": "army[0].front_order",
+      "has_band": true,
+      "id": 22,
+      "kind": "army[0].kind",
+      "leader": "army[0].leader",
+      "level": 63,
+      "level_word": "army[0].level_word",
+      "name": "army[0].name",
+      "orders_from": 151,
+      "own_orders": false,
+      "parent": 65,
+      "pursue": false,
+      "requested": [
+        {
+          "has": 157,
+          "is_default": true,
+          "item": "army[0].requested[0].item",
+          "requested": 93
+        },
+        {
+          "has": 162,
+          "is_default": false,
+          "item": "army[0].requested[1].item",
+          "requested": 30
+        },
+        {
+          "has": 151,
+          "is_default": false,
+          "item": "army[0].requested[2].item",
+          "requested": 43
+        },
+        {
+          "has": 28,
+          "is_default": false,
+          "item": "army[0].requested[3].item",
+          "requested": 164
+        }
+      ],
+      "warriors": 92
+    },
+    {
+      "band": 193,
+      "defence_share": 108.690002,
+      "front_order": "army[1].front_order",
+      "has_band": false,
+      "id": 51,
+      "kind": "army[1].kind",
+      "leader": "army[1].leader",
+      "level": 64,
+      "level_word": "army[1].level_word",
+      "name": "army[1].name",
+      "orders_from": 64,
+      "own_orders": true,
+      "parent": 56,
+      "pursue": true,
+      "requested": [
+        {
+          "has": 152,
+          "is_default": true,
+          "item": "army[1].requested[0].item",
+          "requested": 72
+        },
+        {
+          "has": 147,
+          "is_default": false,
+          "item": "army[1].requested[1].item",
+          "requested": 79
+        },
+        {
+          "has": 22,
+          "is_default": false,
+          "item": "army[1].requested[2].item",
+          "requested": 114
+        },
+        {
+          "has": 153,
+          "is_default": false,
+          "item": "army[1].requested[3].item",
+          "requested": 73
+        }
+      ],
+      "warriors": 105
+    },
+    {
+      "band": 58,
+      "defence_share": 66.959999,
+      "front_order": "army[2].front_order",
+      "has_band": false,
+      "id": 120,
+      "kind": "army[2].kind",
+      "leader": "army[2].leader",
+      "level": 153,
+      "level_word": "army[2].level_word",
+      "name": "army[2].name",
+      "orders_from": 53,
+      "own_orders": true,
+      "parent": 131,
+      "pursue": false,
+      "requested": [
+        {
+          "has": 27,
+          "is_default": true,
+          "item": "army[2].requested[0].item",
+          "requested": 127
+        },
+        {
+          "has": 72,
+          "is_default": false,
+          "item": "army[2].requested[1].item",
+          "requested": 40
+        },
+        {
+          "has": 25,
+          "is_default": false,
+          "item": "army[2].requested[2].item",
+          "requested": 25
+        },
+        {
+          "has": 198,
+          "is_default": false,
+          "item": "army[2].requested[3].item",
+          "requested": 154
+        }
+      ],
+      "warriors": 182
+    },
+    {
+      "band": 51,
+      "defence_share": 56.59,
+      "front_order": "army[3].front_order",
+      "has_band": false,
+      "id": 149,
+      "kind": "army[3].kind",
+      "leader": "army[3].leader",
+      "level": 114,
+      "level_word": "army[3].level_word",
+      "name": "army[3].name",
+      "orders_from": 158,
+      "own_orders": true,
+      "parent": 106,
+      "pursue": false,
+      "requested": [
+        {
+          "has": 102,
+          "is_default": true,
+          "item": "army[3].requested[0].item",
+          "requested": 194
+        },
+        {
+          "has": 105,
+          "is_default": false,
+          "item": "army[3].requested[1].item",
+          "requested": 49
+        },
+        {
+          "has": 160,
+          "is_default": false,
+          "item": "army[3].requested[2].item",
+          "requested": 176
+        },
+        {
+          "has": 107,
+          "is_default": false,
+          "item": "army[3].requested[3].item",
+          "requested": 39
+        }
+      ],
+      "warriors": 155
+    }
+  ],
   "axis_bias": {
     "agency": 0.000126,
     "equity": 0.000038,

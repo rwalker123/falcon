@@ -1,0 +1,185 @@
+class_name HudArmyVocab
+
+## **THE ORDER OF BATTLE -- wire keys, command tokens, words and metrics** (`docs/plan_battles.md`,
+## "The order of battle"). Every label, key and size the order-of-battle panel uses lives here, so a
+## key is spelled once. All `const` leaves: nothing here holds state.
+
+# ---- The wire: the `army` section (`dict/battles.rs`, `army_to_array`) -------------------------------
+
+const ARMY_KEY := "army"
+const UNIT_ID_KEY := "id"
+## The unit above this one; `NO_UNIT` for the root.
+const UNIT_PARENT_KEY := "parent"
+const UNIT_KIND_KEY := "kind"
+const UNIT_LEVEL_KEY := "level"
+const UNIT_LEVEL_WORD_KEY := "level_word"
+const UNIT_NAME_KEY := "name"
+const UNIT_LEADER_KEY := "leader"
+const UNIT_BAND_KEY := "band"
+const UNIT_HAS_BAND_KEY := "has_band"
+const UNIT_WARRIORS_KEY := "warriors"
+const UNIT_OWN_ORDERS_KEY := "own_orders"
+const UNIT_ORDERS_FROM_KEY := "orders_from"
+const UNIT_DEFENCE_KEY := "defence_share"
+const UNIT_FRONT_KEY := "front_order"
+const UNIT_PURSUE_KEY := "pursue"
+const UNIT_REQUESTED_KEY := "requested"
+const ITEM_NAME_KEY := "item"
+const ITEM_REQUESTED_KEY := "requested"
+const ITEM_DEFAULT_KEY := "is_default"
+const ITEM_HAS_KEY := "has"
+
+const NO_UNIT := 0
+
+const KIND_ARMY := "army"
+const KIND_BAND := "band"
+const KIND_HOME := "home"
+const KIND_DRAFTED := "drafted"
+## The kinds whose equipment request the player can set; an Army or Band unit shows the totals below it.
+const KINDS_REQUESTING := [KIND_HOME, KIND_DRAFTED]
+
+# ---- Level marks (APP-6 style) -----------------------------------------------------------------------
+
+## Indexed by level, the last entry standing for every level past the end of the list.
+const LEVEL_MARKS := ["•••", "I", "III", "XX", "XXXX", "XXXXX"]
+
+# ---- Command payloads (`unit_order_requested`, spelled by `Main.format_unit_order`) ------------------
+
+const VERB_KEY := "verb"
+const VERB_DRAFT := "draft"
+const VERB_RESIZE := "resize"
+const VERB_DISBAND := "disband"
+const VERB_RENAME := "rename"
+const VERB_ORDERS := "orders"
+const VERB_REQUEST := "request"
+const VERB_MOVE := "move"
+const VERBS := [VERB_DRAFT, VERB_RESIZE, VERB_DISBAND, VERB_RENAME, VERB_ORDERS, VERB_REQUEST, VERB_MOVE]
+
+const PAYLOAD_UNIT := "unit"
+const PAYLOAD_BAND := "band_id"
+const PAYLOAD_WARRIORS := "warriors"
+const PAYLOAD_NAME := "name"
+const PAYLOAD_PARENT := "parent"
+const PAYLOAD_ITEM := "item"
+const PAYLOAD_COUNT := "count"
+## Present (true) on an orders payload that drops the unit's own orders.
+const PAYLOAD_FOLLOW := "follow"
+const PAYLOAD_DEFENCE := "defence"
+const PAYLOAD_FRONT := "front"
+const PAYLOAD_PURSUE := "pursue"
+
+const COMMAND_DEFAULT_WORD := "default"
+const COMMAND_FOLLOW_WORD := "follow"
+const COMMAND_NAME_FORMAT := "name=%s"
+
+const MESSAGE_DRAFT := "Unit drafted."
+const MESSAGE_RESIZE := "Unit resized."
+const MESSAGE_DISBAND := "Unit disbanded."
+const MESSAGE_RENAME := "Unit renamed."
+const MESSAGE_ORDERS := "Orders sent."
+const MESSAGE_REQUEST := "Request sent."
+const MESSAGE_MOVE := "Unit moved."
+
+# ---- Words ---------------------------------------------------------------------------------------------
+
+const PANEL_TITLE := "ORDER OF BATTLE"
+const PANEL_LINK_TEXT := "Order of battle →"
+const PANEL_LINK_TOOLTIP := "The army's units: who commands whom, their orders and what they carry."
+const BREADCRUMB_SEPARATOR := "›"
+const NO_ARMY_TEXT := "No army to show yet."
+const LEAF_TEXT := "The smallest unit: its warriors, no units under it."
+
+const WARRIORS_FORMAT := "%d warriors"
+const WARRIORS_ONE := "1 warrior"
+const MORE_FORMAT := "+%d more"
+const OWN_ORDERS_TEXT := "Own orders"
+const FOLLOWS_FORMAT := "Follows %s"
+const OPEN_TEXT := "Open ›"
+const OPEN_TOOLTIP := "Show this unit's own units in the chart."
+const HOME_GUARD_NAME := "Home guard"
+const HEADER_SUBLINE_FORMAT := "%s · %s · %s"
+
+const TAB_ORDERS := "orders"
+const TAB_EQUIPMENT := "equipment"
+const TAB_LEADER := "leader"
+const TABS := [TAB_ORDERS, TAB_EQUIPMENT, TAB_LEADER]
+const TAB_LABELS := {TAB_ORDERS: "Orders", TAB_EQUIPMENT: "Equipment", TAB_LEADER: "Leader"}
+
+const ORDERS_OWN_LINE := "Own orders"
+const ORDERS_FOLLOWS_FORMAT := "Follows %s's orders"
+const ORDERS_STANCE_KEY := "Stance"
+const ORDERS_STANCE_FORMAT := "%d%% defence"
+const ORDERS_STANCE_TOOLTIP := "How the unit splits between holding and attacking. Defence guards; attack hits back and breaks the enemy sooner."
+const ORDERS_FRONT_KEY := "Front line"
+const ORDERS_PURSUE_KEY := "If they break"
+const ORDERS_PURSUE_ON := "Pursue"
+const ORDERS_PURSUE_OFF := "Let them go"
+const ORDERS_FOLLOW_FORMAT := "Follow %s's orders instead"
+const ORDERS_FOLLOW_TOOLTIP := "Drop this unit's own orders and take the ones above it."
+
+const EQUIP_HEADERS := ["ITEM", "REQUESTED", "HAS", "SHORT"]
+const EQUIP_EMPTY := "No weapons requested or held."
+const EQUIP_EDITABLE_HINT := "Requested is what this unit asks for. What it lacks shows as Short."
+const EQUIP_TOTALS_HINT := "The total of the units below. Change a request on the unit that holds the weapons."
+const EQUIP_RESET_TEXT := "↺"
+const EQUIP_RESET_TOOLTIP := "Back to the default request."
+const EQUIP_MAX_REQUEST := 9999
+const EQUIP_SPIN_WIDTH := 84.0
+const EQUIP_COLUMN_SEPARATION := 14
+const EQUIP_ROW_SEPARATION := 6
+
+const LEADER_LEADS_FORMAT := "Leads %s"
+
+const MANAGE_DRAFT_TEXT := "Draft a unit"
+const MANAGE_DRAFT_TOOLTIP := "Take warriors from the home guard into a unit of their own."
+const MANAGE_DRAFT_NONE_TOOLTIP := "The home guard has no warriors to draft."
+const MANAGE_DRAFT_CAP_FORMAT := "Warriors (up to %d)"
+const MANAGE_NAME_PLACEHOLDER := "Name (optional)"
+const MANAGE_DRAFT_CONFIRM := "Draft"
+const MANAGE_CANCEL := "Cancel"
+const MANAGE_RESIZE_KEY := "Warriors"
+const MANAGE_RESIZE_CONFIRM := "Resize"
+const MANAGE_RESIZE_TOOLTIP := "The home guard gives or takes the difference."
+const MANAGE_RENAME_KEY := "Name"
+const MANAGE_RENAME_CONFIRM := "Rename"
+const MANAGE_DISBAND_TEXT := "Disband"
+const MANAGE_DISBAND_TOOLTIP := "The warriors go back to the home guard."
+const MANAGE_MOVE_PLACEHOLDER := "Move under…"
+const MANAGE_MOVE_TOOLTIP := "Put this unit, and the units under it, under another unit of the same band."
+const MANAGE_HEADING := "UNITS"
+
+# ---- Metrics ---------------------------------------------------------------------------------------------
+
+const PANEL_WIDTH := 900.0
+const PANEL_PLACEMENT_X := 0.5
+const CHART_MIN_WIDTH := 360.0
+const DETAIL_WIDTH := 400.0
+const COLUMN_SEPARATION := 14
+const CHART_SEPARATION := 10
+const KID_BOX_WIDTH := 172.0
+const FOCUS_BOX_WIDTH := 300.0
+const KID_GAP := 8
+## How many of a child's own children its box lists before "+N more".
+const KID_CHILD_ROWS := 4
+const BOX_PADDING := 8
+const BOX_ROW_SEPARATION := 3
+const BOX_BORDER := 1
+const BOX_BORDER_SELECTED := 2
+const BOX_CORNER_RADIUS := 4
+const MARK_FONT_SIZE := 10
+const NAME_FONT_SIZE := 13
+const SMALL_FONT_SIZE := 11
+const HEADER_NAME_FONT_SIZE := 14
+const CHIP_DISC_SIZE := 28.0
+const FOCUS_DISC_SIZE := 38.0
+const HEADER_DISC_SIZE := 36.0
+const LEADER_DISC_SIZE := 72.0
+const LEADER_NAME_FONT_SIZE := 18
+const DISC_FONT_RATIO := 0.4
+const SECTION_SEPARATION := 8
+const ROW_SEPARATION := 6
+const ROW_KEY_WIDTH := 92.0
+const STANCE_LABEL_WIDTH := 84.0
+const DRAFT_NAME_WIDTH := 160.0
+const DEFENCE_PERCENT_SCALE := 100
+const DEFENCE_DECIMALS := 2

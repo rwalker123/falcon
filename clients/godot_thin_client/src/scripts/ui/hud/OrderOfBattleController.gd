@@ -1,0 +1,200 @@
+class_name OrderOfBattleController
+extends RefCounted
+
+## **THE ORDER OF BATTLE CLUSTER** (`docs/plan_battles.md`, "The order of battle") -- the controller half
+## of `OrderOfBattlePanel`: it holds the `army` section the server sent, the VIEW state (which unit the
+## chart is centred on, which is selected, the tab, the draft form) and turns the panel's intents into
+## `unit_order_requested` payloads. Built on the `BattleController` idiom: `HudLayer` holds one as
+## `_order_of_battle`, hands it a HOST `Node` and the floating room, keeps thin delegators for the
+## entry points `Main` reaches by name, and RELAYS the one signal so `Main` can spell the command.
+##
+## **THE PANEL IS REBUILT ONLY WHEN THE LIST MOVED.** The server re-sends the whole `army` section on
+## change, and a rebuild would drop the text typed into the draft or rename field, so an identical list
+## is ignored (`Array ==` is a deep compare).
+
+## One `HudArmyVocab.VERB_*` command: `{ verb, faction, ...fields }`, spelled by `Main.format_unit_order`.
+signal unit_order_requested(payload: Dictionary)
+## The panel was closed by the player.
+signal order_of_battle_closed
+
+var _host: Node = null
+var _room_bounds: Control = null
+var _panel: OrderOfBattlePanel = null
+var _units: Array = []
+var _item_names: Dictionary = {}
+var _open: bool = false
+var _focus: int = HudArmyVocab.NO_UNIT
+var _selected: int = HudArmyVocab.NO_UNIT
+var _tab: String = HudArmyVocab.TAB_ORDERS
+var _draft_open: bool = false
+var _draft_warriors: int = 1
+var _draft_name: String = ""
+
+func setup(host: Node, room_bounds: Control = null) -> void:
+	_host = host
+	_room_bounds = room_bounds
+
+func set_item_display_names(names: Dictionary) -> void:
+	_item_names = names
+	_render()
+
+# ---- the snapshot --------------------------------------------------------------------------------------
+
+## The snapshot's `army` section: a whole-section replace.
+func update_army(list: Variant) -> void:
+	if not (list is Array):
+		return
+	if list == _units:
+		return
+	_units = list
+	_settle_view()
+	_render()
+
+## Keep the chart on units that still exist; fall back to the root when one is gone.
+func _settle_view() -> void:
+	var by_id := ArmyTree.index(_units)
+	var root := ArmyTree.root_id(_units)
+	if not by_id.has(_focus):
+		_focus = root
+	if not by_id.has(_selected):
+		_selected = _focus
+	if _selected_kind() != HudArmyVocab.KIND_DRAFTED and _selected_kind() != HudArmyVocab.KIND_HOME \
+			and _selected_kind() != HudArmyVocab.KIND_BAND:
+		_draft_open = false
+
+func _selected_kind() -> String:
+	return String((ArmyTree.index(_units).get(_selected, {}) as Dictionary).get(HudArmyVocab.UNIT_KIND_KEY, ""))
+
+# ---- opening and closing -------------------------------------------------------------------------------
+
+## The Warrior card's link (`{band_id}`) or the hotkey (no band). A second press on the link of the band
+## the chart is already centred on closes the panel.
+func open(band_id: int = HudConst.NO_BAND_ID) -> void:
+	var target := ArmyTree.band_unit(_units, band_id) if band_id != HudConst.NO_BAND_ID else {}
+	if not target.is_empty():
+		var target_id := int(target.get(HudArmyVocab.UNIT_ID_KEY, HudArmyVocab.NO_UNIT))
+		if _open and _focus == target_id:
+			close()
+			return
+		_focus = target_id
+		_selected = target_id
+		_draft_open = false
+	_open = true
+	_settle_view()
+	_render()
+
+func toggle() -> void:
+	if _open:
+		close()
+	else:
+		open()
+
+func close() -> void:
+	_open = false
+	if _panel != null and is_instance_valid(_panel):
+		_panel.dismiss()
+	order_of_battle_closed.emit()
+
+func is_open() -> bool:
+	return _open and _panel != null and is_instance_valid(_panel) and _panel.is_open()
+
+func panel() -> OrderOfBattlePanel:
+	return _panel
+
+func focus_id() -> int:
+	return _focus
+
+func selected_id() -> int:
+	return _selected
+
+func current_tab() -> String:
+	return _tab
+
+func refit_room() -> void:
+	if is_open():
+		_panel.refit()
+
+func reset_world_state() -> void:
+	_units = []
+	_focus = HudArmyVocab.NO_UNIT
+	_selected = HudArmyVocab.NO_UNIT
+	_tab = HudArmyVocab.TAB_ORDERS
+	_draft_open = false
+	_draft_name = ""
+	if _open:
+		close()
+
+# ---- view state, driven by the panel's intents -----------------------------------------------------------
+
+func select_unit(unit_id: int) -> void:
+	if unit_id == _selected or not ArmyTree.index(_units).has(unit_id):
+		return
+	_selected = unit_id
+	_draft_open = false
+	_render()
+
+func focus_unit(unit_id: int) -> void:
+	if not ArmyTree.index(_units).has(unit_id):
+		return
+	_focus = unit_id
+	_selected = unit_id
+	_draft_open = false
+	_render()
+
+func select_tab(tab: String) -> void:
+	if not HudArmyVocab.TABS.has(tab):
+		return
+	_tab = tab
+	_render()
+
+func _show_leader(unit_id: int) -> void:
+	if ArmyTree.index(_units).has(unit_id):
+		_selected = unit_id
+	_tab = HudArmyVocab.TAB_LEADER
+	_draft_open = false
+	_render()
+
+func _toggle_draft(open_form: bool) -> void:
+	_draft_open = open_form
+	if not open_form:
+		_draft_name = ""
+		_draft_warriors = 1
+	_render()
+
+func _edit_draft(warriors: int, draft_name: String) -> void:
+	_draft_warriors = warriors
+	_draft_name = draft_name
+
+## A command from the panel: stamp the faction and hand it on. The unit list is not edited here -- the
+## next `army` section carries the result.
+func _relay(payload: Dictionary) -> void:
+	var stamped := payload.duplicate()
+	stamped["faction"] = HudConst.PLAYER_FACTION_ID
+	unit_order_requested.emit(stamped)
+
+# ---- rendering -------------------------------------------------------------------------------------------
+
+func _render() -> void:
+	if not _open:
+		return
+	_ensure_panel()
+	_panel.render({
+		"units": _units, "focus": _focus, "selected": _selected, "tab": _tab,
+		"item_names": _item_names, "draft_open": _draft_open,
+		"draft_warriors": _draft_warriors, "draft_name": _draft_name,
+	})
+
+func _ensure_panel() -> void:
+	if _panel != null and is_instance_valid(_panel):
+		return
+	_panel = OrderOfBattlePanel.new()
+	_panel.room_bounds = _room_bounds
+	_host.add_child(_panel)
+	_panel.closed.connect(close)
+	_panel.select_requested.connect(select_unit)
+	_panel.focus_requested.connect(focus_unit)
+	_panel.tab_requested.connect(select_tab)
+	_panel.leader_requested.connect(_show_leader)
+	_panel.draft_toggled.connect(_toggle_draft)
+	_panel.draft_edited.connect(_edit_draft)
+	_panel.command_requested.connect(_relay)

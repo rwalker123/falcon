@@ -105,3 +105,51 @@ pub(crate) fn battles_to_array(list: Vector<'_, ForwardsUOffset<fb::BattleState<
     }
     array
 }
+
+/// `[{item, requested, is_default, has}]` -- one equipment row of a unit.
+fn unit_items_to_array(
+    list: Option<Vector<'_, ForwardsUOffset<fb::UnitItemState<'_>>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    let Some(list) = list else {
+        return array;
+    };
+    for row in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("item", row.item().unwrap_or_default());
+        let _ = dict.insert("requested", i64::from(row.requested()));
+        let _ = dict.insert("is_default", row.isDefault());
+        let _ = dict.insert("has", i64::from(row.has()));
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// The `army` section -- the viewer's own order of battle (`docs/plan_battles.md`, "The order of
+/// battle"): `[{id, parent, kind, level, level_word, name, leader, band, has_band, warriors,
+/// own_orders, orders_from, defence_share, front_order, pursue, requested}]`. `kind` is `army`,
+/// `band`, `home` or `drafted`; `parent` 0 means none. A whole-section replace on BOTH paths.
+pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>) -> VarArray {
+    let mut array = VarArray::new();
+    for unit in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("id", unit.id() as i64);
+        let _ = dict.insert("parent", unit.parent() as i64);
+        let _ = dict.insert("kind", unit.kind().unwrap_or_default());
+        let _ = dict.insert("level", i64::from(unit.level()));
+        let _ = dict.insert("level_word", unit.levelWord().unwrap_or_default());
+        let _ = dict.insert("name", unit.name().unwrap_or_default());
+        let _ = dict.insert("leader", unit.leader().unwrap_or_default());
+        let _ = dict.insert("band", unit.band() as i64);
+        let _ = dict.insert("has_band", unit.hasBand());
+        let _ = dict.insert("warriors", i64::from(unit.warriors()));
+        let _ = dict.insert("own_orders", unit.ownOrders());
+        let _ = dict.insert("orders_from", unit.ordersFrom() as i64);
+        let _ = dict.insert("defence_share", f64::from(unit.defenceShare()));
+        let _ = dict.insert("front_order", unit.frontOrder().unwrap_or_default());
+        let _ = dict.insert("pursue", unit.pursue());
+        let _ = dict.insert("requested", &unit_items_to_array(unit.requested()));
+        array.push(&dict.to_variant());
+    }
+    array
+}
