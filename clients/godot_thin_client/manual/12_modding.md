@@ -124,3 +124,12 @@ Scripting is early. Scripts have no resource limits, and a runaway script can ha
 - **Saves from older versions of the game do not load.** Scenarios survive updates better than saves do.
 - **Tuning is shared by everyone in the world.** Any connected player can change it for all.
 - **Changing material or recipe names** can stop the server at the next new game.
+
+## Coming later
+
+*To do: these are designed but not yet in the game.*
+
+- **More Workbench pages.** Turn Control, World, Terrain, Fauna, Logs and Profiling. *Not built:* they show placeholders.
+- **Saving and sharing tuning.** Export and import tuned values, and keep them across restarts. *Not built.*
+- **Colour themes.** A Workbench page for making your own colour schemes. *Not built.* (#569)
+- **Script mods.** Scripts that add interface panels, safer sandbox limits, and packaged, shareable mods. *Not built.* (#239, #235, #250)

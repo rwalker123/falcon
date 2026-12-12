@@ -40,3 +40,10 @@ Expand it to read *All events* over a range of turns.
 **The Telling** is your people's own account of their story, kept as a book in the right-hand dock. Its style changes as your people change the way they record things: first spoken, then painted, then written. A narrator reads new lines aloud; you can turn narration off, or change its volume, in **Options**.
 
 Sometimes the Telling asks a question, called a **fork**: a moment where your people must choose who they are. A waiting fork stops the turn from advancing until you answer or put it off. A fork left unanswered for 30 turns lapses.
+
+## Coming later
+
+*To do: these are designed but not yet in the game.*
+
+- **Seasons.** The year turns, and herds, harvests and hardship follow the season. *Not built.* (#461)
+- **Great moments in the Telling.** Larger story beats at the turning points of your people's history, and a fourth way of recording after writing: the archive. *Not built.* (#244, #241)

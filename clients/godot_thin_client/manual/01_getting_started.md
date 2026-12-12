@@ -41,3 +41,9 @@ You begin with **one band of thirty people**, no knowledge, and a modest kit. Tw
 - **Feed the band.** Find a herd or a good patch of land near camp and put hunters or harvesters on it. See **Food and Work**.
 - **Look around.** Most of the map is unexplored. Scouts and moving bands reveal it. See **The Map**.
 - **Watch the turn orb.** When something needs you, the orb tells you. When it pulses calm, end the turn. See **The Turn**.
+
+## Coming later
+
+*To do: these are designed but not yet in the game.*
+
+- **Playing with friends.** Several people each take a seat in the same world. *Partly built:* the turn already waits for every seat; hosting and joining a game is not built yet.

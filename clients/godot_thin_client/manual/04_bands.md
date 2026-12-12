@@ -48,3 +48,10 @@ People are not fixed to a band.
 - If your bands are in touch with another people and the borders are open, people can go to them, and theirs can come to you.
 - A people that has grown past what its land and its lines can sustain sheds people.
 - A small remnant left on its own may go over to another people entirely.
+
+## Coming later
+
+*To do: these are designed but not yet in the game.*
+
+- **Risky expeditions.** Parties that get lost, run short of supplies, or never come back. *Not built:* every party returns today. (#216)
+- **Names and flags.** Rename your bands, and choose a flag at setup that flies beside them. *Not built.* (#635, #647)

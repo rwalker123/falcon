@@ -28,3 +28,11 @@ Herd lore, travois, drives, storage, ritual, messengers, woodcraft, quarrying an
 ## Learning from others
 
 Peoples in touch with each other learn from each other. Watching is slow, trade is faster, and a road between you is fastest. People who move from one people to another bring what they know.
+
+## Coming later
+
+*To do: these are designed but not yet in the game.*
+
+- **Education.** Your people teach their children. You choose what to focus on, taught children become skilled workers, masters teach faster, and schools come later. *Not built.* (#959)
+- **Elders' wisdom.** Old people help a band learn and work better. *Not built.* (#620)
+- **Metallurgy and the ages beyond.** Copper, bronze and iron, then machines, power and flight. *Not built:* the game currently spans foragers to early farmers and herders.

@@ -27,3 +27,11 @@
 ## Victory
 
 One victory is active in this build: **Hegemony**, controlling a dominant share of the world's population and production. Play goes on after a win. Press **V** to see the victory standings.
+
+## Coming later
+
+*To do: these are designed but not yet in the game.*
+
+- **More ways to win.** Heritage and Influence, and Legacy, Cultural, Diplomatic, Military, Economic and Ascension victories. *Not built:* only Hegemony is active. (#831–#836, #234, #226)
+- **Defeat.** A people with no bands left dies out. *Not built:* there is no way to lose yet. (#819)
+- **A victory screen.** A proper win sequence beyond the standings. *Partly built:* the **V** standings exist. (#230)

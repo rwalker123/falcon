@@ -51,6 +51,19 @@ Choose an overlay from the **◐** menu on the minimap. The button beside it ope
 
 Under **Map layers**, **Trade network** draws the links between your camps that share goods.
 
+## Wondrous sites
+
+Some places are remarkable: landmarks, and sites that invite your people to settle. Finding one lifts your people's morale. Your discoveries are counted on the Faction page (*◈ Discoveries*).
+
 ## View toggles
 
 **H** toggles the hex grid, **T** toggles terrain textures, and **O** toggles ocean motion.
+
+## Coming later
+
+*To do: these are designed but not yet in the game.*
+
+- **Terrain that shapes movement.** Mountains to go around, great rivers to ford or bridge, and water bands cannot walk across. *Not built:* today bands can cross any ground. (#282, #660)
+- **Borders and territory.** Ground your people claim, which others can recognise or contest. *Not built.* (#695, #285)
+- **More wondrous sites.** Riches, ruins, other tribes, and landmarks spanning many tiles, each with its own reward. *Partly built:* two kinds of site exist. (#207)
+- **Minerals.** Salt, clay, obsidian, copper, tin and gold, found where the rocks put them. *Not built.* (#325)

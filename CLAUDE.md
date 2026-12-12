@@ -62,7 +62,13 @@ The backlog lives in **GitHub Issues + the Falcon Backlog project**:
 - Add new concepts first to the **design document** if they affect gameplay communication.
 - When a change alters **player-visible behaviour**, update the matching chapter in the **player manual**
   (`clients/godot_thin_client/manual/`) in the same PR — it describes the game as built, so it goes stale
-  silently otherwise.
+  silently otherwise. **CI enforces this** (`scripts/check_player_manual.sh`): a PR that changes game code
+  must touch `manual/` or say `Player manual: no change — <why>` in its body, and a PR that closes an
+  issue still listed under a chapter's `## Coming later` (or in `13_whats_coming.md`) must move that
+  feature into the chapter body.
+- A newly **designed but unbuilt** system a player would notice gets a to-do line under `## Coming later`
+  in the chapter it will belong to — `**Name.** What it will be. *Not built.* (#issue)` — so the manual
+  always shows what is coming. Bigger systems with no chapter yet go in `13_whats_coming.md`.
 - Add implementation details to the **rule file that owns the arc** (`.claude/rules/core_sim/*.md`,
   `.claude/rules/client/*.md`) — **not** to the subsystem `CLAUDE.md`, which is a hub. See "The hub
   files are not where rationale goes" below; it is the single easiest mistake to make in this repo.
@@ -145,6 +151,7 @@ human owns the merge. Violating the rules below has cost real work.
 
 ## PR Expectations for Agents
 - Mention in summaries which document(s) were touched and why
+- Update the player manual or declare `Player manual: no change — <why>` in the PR body (CI checks it)
 - Verify narrative additions remain consistent with implementation notes
 - When modifying subsystem code, check whether the **rule file that owns the arc** needs
   updating — see "The hub files are not where rationale goes"

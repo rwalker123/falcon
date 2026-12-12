@@ -73,3 +73,14 @@ Kits wear out with use, so keep making them. The kits are:
 | Wayfinding, Ranging, Sled | Travel and scouting |
 | Warrior | Defence |
 | Woodcutting, Stone | Workings |
+
+## Coming later
+
+*To do: these are designed but not yet in the game.*
+
+- **What a kept herd gives.** Milk, eggs and wool from living animals instead of slaughter, with you choosing how much to take. *Partly built:* the simulation supports it, but there is no control for it yet. (#630, #632)
+- **Cash crops.** Tobacco, cotton, tea and grapes that pay in trade rather than food, competing with grain for the best ground. *Partly built:* the plants exist as materials. (#205)
+- **Fodder and mixed farming.** Grow hay to carry herds through lean times or keep more animals than the pasture feeds. *Partly built:* fodder exists in trade and orders; the full loop is unfinished. (#204, #592)
+- **Better ways to keep food.** Root pits, fermenting, pickling and salting, then silos, storehouses and warehouses. *Not built:* storage stops at the granary. (#952, #709)
+- **Prepared ground.** Improvements that go faster on ground suited to them. *Not built.* (#555)
+- **Sea fishing.** *Not built:* only river fish exist. (#280)
