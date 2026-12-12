@@ -31,7 +31,7 @@ section's is in `routes.md`, the bench section's is in `crafting.md`.
 |---|---|
 | File shape, pass 1, `ScenarioRefusal`, `build_scenario_world`, `finish_scenario` | `core_sim/src/scenario/mod.rs` |
 | The profile and roster steps every world build runs (`apply_start_profile`, `seed_faction_roster`) | `core_sim/src/world_roster.rs` |
-| One module per section | `core_sim/src/scenario/bands.rs`, `labor.rs`, `tiles.rs`, `rungs.rs`, `herds.rs`, `pens.rs`, `deposits.rs`, `roads.rs`, `bench.rs` |
+| One module per section | `core_sim/src/scenario/bands.rs`, `labor.rs`, `tiles.rs`, `rungs.rs`, `herds.rs`, `pens.rs`, `deposits.rs`, `roads.rs`, `bench.rs`, `rivals.rs` |
 | Replayed verbs that **return** their refusal | `core_sim/src/command_seam.rs` (the labor verbs' bodies are in `labor_commands.rs`) |
 | The verb and its reply | `handle_load_scenario` in `bin/server.rs`; `LoadScenarioCommand` = CommandEnvelope **101**, `ScenarioOpReply` = QueryReplyEnvelope **14** |
 | The editor verbs | `handle_list_scenarios` / `handle_read_scenario` / `handle_write_scenario` in `bin/server.rs`; `ListScenariosCommand` = CommandEnvelope **103**, `ReadScenarioCommand` = **104**, `WriteScenarioCommand` = **105**, all answered on `ScenarioOpReply` (`files` = 5, `text` = 6, `schema` = 7, appended after export's `notes` = 4; empty when not that verb's answer). Rust: `CommandPayload::{ListScenarios, ReadScenario, WriteScenario}`; text forms `list_scenarios` and `read_scenario <path>` (`write_scenario` carries a whole file and has none) |
@@ -39,6 +39,7 @@ section's is in `routes.md`, the bench section's is in `crafting.md`.
 | Checked-in scenarios | `core_sim/scenarios/<name>.json` (reviewed fixtures, not watched): `breeding_ceiling_150.json`, `growth_stalled_playtest.json` (one isolated band of 146 under a 152 ceiling with six held farms, every food lesson and a chief food order of 80 turns so income stays above need; `guidance.growth_needs_other_peoples` lands on the second turn after load, pinned by `tests/telling_growth_stalled.rs`), `kept_roads.json` and the `*_playtest.json` files, among them `tribe_forming_playtest.json` (the town file's three chief bands and belief with no `tribes` entry, no pit and no labor row: the tribe forms on turn 18 and the leader's monument offer appears that turn; `tests/settlement_scenarios.rs` pins it), `settlement_town_playtest.json` and `settlement_city_playtest.json` (a village a pit short of a town, a town a granary short of a city; `tests/settlement_scenarios.rs` pins each crossing). Both hold only chief bands (3 and 10, 150 people each, `leader: true`, `auto_craft: true`, three tiles apart) and a knowledge list of every early-game and food tag (the city adds `selective_breeding`); every band opens with a `stock` (kits sized to the work its band does at load so none works bare-handed, one each of `loom`, `tanning_frame`, `bone_awl`, `billet`, a few `axe`/`wedges`, and a bone/fibre/hide/wood/stone reserve for auto craft); every band's elders keep the food order the load gives a led band (no `band_order` and no forage or hunt row is stated; the elders pick the sites and the `herds` entries are the game around the camps), and only the home band states a labor row, the tile row that crews the build with its own hands (the chief food order deals the build its first builder before its hold crews and the build's cap before its refill, so the build holds its full crew). The build's `progress` (town pit 25 of 40, city granary 105 of 120) sets the crossing at about turn 5 and turn 4: a tile build takes at most its rung's `max_builders` heads, so the pace is set by `progress`, not by the head count. `stores_playtest.json` is the storage pit's tile card and Work tab line: one chief band holding two pits (`held` rungs), one at its camp and one five tiles out, past `reach_tiles`, so its `storeInReach` reads false from turn 1; a tile row of 2 keeps each pit, since an unkept pit fills in within a few turns. The camp pit takes its first dry food about turn 6, when the elders' forage parties land their first packs (`scenario_loader::the_stores_playtest_opens_with_one_pit_in_reach_and_one_out_and_fills_the_near_one`). Nothing spoils in a pit on a playtest's scale: a lot rots whole at the pit's 120-turn life, so `storeSpoiled` reads 0 there until a pit falls in |
 | Checked-in scenario, tribe bench | `core_sim/scenarios/tribe_bench_playtest.json`: three chief bands (`home`, `east` with `auto_craft`, `south`) in one tribe whose `works` grade three trails, pave a dirt road and dig a pit, with no road or builder tools in any stock, so Make next marks the road kit "for the tribe" (#864; `tests/tribe_bench_scenario.rs`). A storage pit asks for no tool, so it marks nothing |
 | Checked-in scenario, battles | `core_sim/scenarios/battles_playtest.json`: one band (80 people, 8 warriors, 10 clubs and 3 spears, six held farms plus forage and hunt rows so no hand idles and income stays above need) with a wolf pack placed on its camp (a turn-1 battle) and a second pack five hexes north-west that follows the prey in and fights about turn 7 (`tests/battles_playtest_scenario.rs`). A placed pack's `stock` is a share of the prey-derived K, so keep it above `collapse_fraction` (0.15) of that K or the pack shrinks 20% a turn |
+| Checked-in scenario, war | `core_sim/scenarios/war_playtest.json`: a human band of 30 (4 warriors, 3 held farms, a boar hunt) and a rover rival band of 52 (16 warriors on its home guard, 12 clubs and 6 spears, 3 held farms, a fowl hunt) four hexes east, both opening with no idle hand and income above need. The rival's War specialist drafts, marches, and a battle opens at the human camp on the fourth turn after the load (`tests/war_playtest_scenario.rs`, real `server` + `sim_ai`). The human band (30) stays under the party's reach, `round(16 x 0.6) x 5 = 50` |
 | Sending one | `cargo xtask command load_scenario <path>` · `scripts/run_stack.sh --scenario <path>` |
 | Exporting one | `scenario::export_scenario` (each section module's `export`); `handle_export_scenario` in `bin/server.rs`; `ExportScenarioCommand` = CommandEnvelope **102**, answered on `ScenarioOpReply` (**14**); `cargo xtask command export_scenario <path>` |
 
@@ -267,6 +268,25 @@ gate) and leaves for a world that becomes active under it. `run_stack.sh --scena
 scenario **before** launching the client and sets `FALCON_ATTACH_WORLD=1`, so the client attaches to
 the running world instead of starting one. The client side is
 `.claude/rules/client/` → the boot and menu scripts.
+
+## Scenario section: `rivals`
+
+The seats a dev launcher plays with an AI (`core_sim/src/scenario/rivals.rs`). **The sim does not know AI
+profiles exist**: pass 1 checks only the seat, nothing is applied to the world, and an export writes
+`"rivals": []`. A top-level key, required (`[]` for none) like `tiles`, `herds` and `deposits`.
+`scripts/run_stack.sh --scenario` is the only reader: after the load it starts one `sim_ai --brain utility
+--profile P --difficulty D --faction F --log-dir <run dir>/seat_F` per entry (the packaged launcher never
+reads the section), stops them with the stack, and stops the stack when `sim_ai` exits at once (an
+unknown profile).
+
+| Key | Meaning |
+|---|---|
+| `faction` | A faction the file seats (`factions[].faction`), never `0`, listed once (`rivals[i].faction`) |
+| `profile` | A `sim_ai` profile id (`forager`, `rover`); opaque to the sim, refused by `sim_ai` |
+| `difficulty` | A `sim_ai` difficulty id (`easy`, `normal`, `hard`); opaque to the sim |
+
+`tests/war_playtest_scenario.rs` holds the refusals (the human's seat, an unseated faction, a repeat; all
+collected).
 
 ## Carry decides what a shipped scenario can hold
 

@@ -1,0 +1,357 @@
+{
+  "name": "war_playtest",
+  "opening": false,
+  "note": "A rover rival raids you.",
+  "world": {
+    "preset": "earthlike",
+    "width": 80,
+    "height": 52,
+    "seed": 41733,
+    "profile": "late_forager_tribe",
+    "archetypes": {
+      "major": 1,
+      "minor": 0
+    }
+  },
+  "factions": [
+    {
+      "faction": 0,
+      "knowledge": [
+        "messengers",
+        "cultivation",
+        "seed_selection",
+        "worked_land",
+        "woodcraft"
+      ],
+      "rungs": [
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              14,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              13,
+              10
+            ]
+          }
+        }
+      ],
+      "bands": [
+        {
+          "id": "home",
+          "at": [
+            13,
+            11
+          ],
+          "size": 30,
+          "ages": {
+            "children": 0.25,
+            "working": 0.65,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 100.0
+            }
+          ],
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 12,
+              "big_game": 6,
+              "trapping": 3,
+              "tillage": 8
+            },
+            "items": {
+              "clubs": 4,
+              "spears": 1
+            },
+            "materials": {
+              "wood": 30
+            }
+          }
+        }
+      ],
+      "labor": [
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "warrior",
+            "workers": 4,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 4,
+            "target_x": 12,
+            "target_y": 12,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 4,
+            "target_x": 14,
+            "target_y": 12,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 4,
+            "target_x": 13,
+            "target_y": 10,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "hunt",
+            "workers": 3,
+            "fauna_id": "boar",
+            "take_species": [],
+            "move_with_herd": false
+          }
+        }
+      ],
+      "roads": [],
+      "pens": [],
+      "bench": []
+    },
+    {
+      "faction": 1,
+      "knowledge": [
+        "messengers",
+        "cultivation",
+        "seed_selection",
+        "worked_land",
+        "woodcraft"
+      ],
+      "rungs": [
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              17,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              18,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              18,
+              10
+            ]
+          }
+        }
+      ],
+      "bands": [
+        {
+          "id": "rival",
+          "at": [
+            17,
+            11
+          ],
+          "size": 52,
+          "ages": {
+            "children": 0.25,
+            "working": 0.65,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 200.0
+            }
+          ],
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 20,
+              "big_game": 10,
+              "trapping": 5,
+              "tillage": 12
+            },
+            "items": {
+              "clubs": 12,
+              "spears": 6
+            },
+            "materials": {
+              "wood": 30
+            }
+          }
+        }
+      ],
+      "labor": [
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "warrior",
+            "workers": 16,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 4,
+            "target_x": 17,
+            "target_y": 12,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 4,
+            "target_x": 18,
+            "target_y": 12,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 4,
+            "target_x": 18,
+            "target_y": 10,
+            "take_species": [],
+            "move_with_herd": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "hunt",
+            "workers": 5,
+            "fauna_id": "fowl",
+            "take_species": [],
+            "move_with_herd": false
+          }
+        }
+      ],
+      "roads": [],
+      "pens": [],
+      "bench": []
+    }
+  ],
+  "tiles": [],
+  "herds": [
+    {
+      "id": "fowl",
+      "species": "fowl",
+      "at": [
+        16,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "boar",
+      "species": "boar",
+      "at": [
+        11,
+        9
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "aurochs",
+      "species": "aurochs",
+      "at": [
+        19,
+        13
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "sheep2",
+      "species": "wild_sheep",
+      "at": [
+        13,
+        15
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "rabbit",
+      "species": "rabbit",
+      "at": [
+        15,
+        15
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "sheep",
+      "species": "wild_sheep",
+      "at": [
+        11,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    }
+  ],
+  "deposits": [],
+  "rivals": [
+    {
+      "faction": 1,
+      "profile": "rover",
+      "difficulty": "hard"
+    }
+  ]
+}

@@ -52,5 +52,6 @@
     {"id": "rabbit", "species": "rabbit", "at": [15, 15], "stock": 1.0, "origin": "worldgen"},
     {"id": "sheep", "species": "wild_sheep", "at": [11, 11], "stock": 1.0, "origin": "worldgen"}
   ],
+  "rivals": [],
   "deposits": []
 }

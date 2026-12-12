@@ -20,6 +20,7 @@ pub mod deposits;
 pub mod herds;
 pub mod labor;
 pub mod pens;
+pub mod rivals;
 pub mod roads;
 pub mod rungs;
 pub mod tiles;
@@ -42,6 +43,7 @@ pub use deposits::DepositEntry;
 pub use herds::{HerdEntry, HerdOrigin, ScenarioHerdSetup};
 pub use labor::LaborEntry;
 pub use pens::PenEntry;
+pub use rivals::RivalEntry;
 pub use tiles::TileOverride;
 
 use crate::command_seam::{
@@ -285,6 +287,9 @@ pub struct ScenarioFile {
     pub herds: Vec<HerdEntry>,
     /// World state, not a faction's: a deposit has no owner.
     pub deposits: Vec<DepositEntry>,
+    /// The seats a dev launcher plays with an AI (`run_stack.sh --scenario`); the sim only checks
+    /// them and applies nothing. A required key: `[]` for none.
+    pub rivals: Vec<RivalEntry>,
     /// Optional, default `true` (the game's own new-game opening). `false` = the scenario opens
     /// mid-game: no band holds an open outfitting window, and the Telling's game-opening beats (the
     /// ones its catalog marks `opening`) never fire. A file that also states a band `outfit` is
@@ -467,6 +472,7 @@ pub fn parse_scenario(
     );
     herds::check(&file.herds, &file.world, ctx, &mut refusals);
     deposits::check(&file.deposits, ctx, &mut refusals);
+    rivals::check(&file.rivals, &file.factions, &mut refusals);
     match profile {
         Some(profile) if refusals.is_empty() => Ok(ScenarioPlan {
             file,
@@ -698,6 +704,7 @@ pub fn export_scenario(world: &mut World, name: &str) -> ScenarioExport {
         tiles: Vec::new(),
         herds: herd_entries,
         deposits,
+        rivals: Vec::new(),
         opening: true,
     };
     ScenarioExport { file, notes }

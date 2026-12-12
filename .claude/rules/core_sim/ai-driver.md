@@ -1139,6 +1139,7 @@ forbids the lot for a profile that does not raid, and `weights.war_appetite` is 
 - **No claims.** A draft or march moves no worker, row or band, so `Cost::claimed` is empty. The sim refuses a march at a
   people not yet met, so an unmet band is never drafted for or marched on; a refusal for another reason shows as last turn's `failed` warning.
 - The `decisions.jsonl` reason names the target band, its people and its distance, and the party size.
+- A rover seat is played under `scripts/run_stack.sh --scenario core_sim/scenarios/war_playtest.json` through the file's `rivals` section (`scenarios.md` -> "Scenario section: `rivals`"); the packaged launcher never passes `--profile`, so its seats take the first profile (`forager`). `tests/war_playtest_scenario.rs` drives the same seat over real sockets.
 - Opening values for every lever are playtest levers; the bench seat (`forager`) never raids, so the ratchet does not move.
 
 ### `Dealings` (`specialists/dealings.rs`)

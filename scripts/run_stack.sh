@@ -69,6 +69,10 @@ CURRENT_RUN_FILE="$RUNS_DIR/current-run"
 # the build runs in the foreground before it, so a slow compile can never eat it.
 READY_POLL_SECONDS=0.25
 READY_TIMEOUT_SECONDS=30
+# The AI processes started for a scenario's `rivals` section, and how long each gets to prove it
+# did not refuse its arguments (an unknown profile exits at once) before the stack carries on.
+RIVAL_PIDS=()
+RIVAL_STARTUP_GRACE_SECONDS=2
 # The server's own exit status for "could not bind the block" (`port_alloc`, under an explicit base).
 PORT_ALLOC_EXIT_CODE=2
 
@@ -86,6 +90,10 @@ Usage: scripts/run_stack.sh [--server-only|--client-only|--godot-only] [--port-b
                  `cargo xtask command load_scenario`, then launch the client into
                  that world. A refused file prints every refusal and stops the
                  stack with a non-zero status. Needs the server half.
+                 The file's `rivals` entries (faction, profile, difficulty) are
+                 played: one `sim_ai --brain utility --profile P --difficulty D`
+                 per entry, logging under runs/run-*/seat_<faction>, stopped with
+                 the stack. An unknown profile stops the stack.
   --debug        Build the server WITHOUT optimisation. Measured cost: a turn
                  goes from ~10ms to ~161ms, and click-to-updated-map from
                  ~0.1s to ~1.9s. Worth it only for the overflow traps and
@@ -98,8 +106,9 @@ Usage: scripts/run_stack.sh [--server-only|--client-only|--godot-only] [--port-b
   -h, --help     Show this help text.
 
 Without any options both the server and the client are started. Rivals are NOT
-played here: the packaged launcher (scripts/build_macos.sh / build_windows.sh)
-is what starts one AI process per rival seat.
+played here unless --scenario names them in its `rivals` section: the packaged
+launcher (scripts/build_macos.sh / build_windows.sh) is what starts one AI
+process per rival seat in a normal game.
 
 Port selection (so multiple worktrees/checkouts don't collide):
   1. --port-base N, if given.
@@ -378,7 +387,7 @@ print_run_recipe() {
   else
     echo "[run_stack] This run was not recorded (--no-record)."
   fi
-  echo "[run_stack] Rivals are not played under run_stack.sh; to play against the AI, build and run the packaged launcher (scripts/build_macos.sh or scripts/build_windows.sh)."
+  echo "[run_stack] Rivals are played here only when --scenario names them in its rivals section; to play against the AI in a normal game, build and run the packaged launcher (scripts/build_macos.sh or scripts/build_windows.sh)."
 }
 
 # The client half's exit: the game has ended, so print the recipe for the run the server half
@@ -405,6 +414,13 @@ cleanup() {
     return 0
   fi
   CLEANED_UP=true
+  local rival_pid
+  for rival_pid in ${RIVAL_PIDS[@]+"${RIVAL_PIDS[@]}"}; do
+    if kill -0 "$rival_pid" 2>/dev/null; then
+      kill "$rival_pid" 2>/dev/null || true
+      wait "$rival_pid" 2>/dev/null || true
+    fi
+  done
   if [[ -n "${SERVER_PID:-}" ]]; then
     echo
     echo "[run_stack] Shutting down server (pid=$SERVER_PID)..."
@@ -493,6 +509,38 @@ load_scenario() {
   fi
 }
 
+# Start one `sim_ai` per entry of the scenario file's `rivals` section, as the launcher starts one
+# per rival seat (`--brain utility`, a `--log-dir` per seat) plus the entry's profile and
+# difficulty. The sim ignores the section; this is its only reader. A `sim_ai` that refuses its
+# arguments (an unknown profile) exits at once, which is reported and stops the stack.
+start_rivals() {
+  local entries
+  entries="$(python3 -I -c 'import json,sys
+for r in json.load(open(sys.argv[1])).get("rivals", []):
+    print(r["faction"], r["profile"], r["difficulty"])' "$SCENARIO_PATH")"
+  [[ -z "$entries" ]] && return 0
+  echo "[run_stack] Building sim_ai for the scenario's rivals..."
+  cargo build $SERVER_PROFILE_FLAG -p sim_ai --bin sim_ai
+  local rivals_dir="${RUN_DIR:-$RUNS_DIR/${RUN_ID_PREFIX}$(date +%s)-$$}"
+  local faction profile difficulty pid
+  while read -r faction profile difficulty; do
+    mkdir -p "$rivals_dir/seat_$faction"
+    echo "[run_stack] Starting rival: faction $faction, profile $profile, difficulty $difficulty (log $rivals_dir/seat_$faction)"
+    RUST_LOG=info cargo run $SERVER_PROFILE_FLAG -q -p sim_ai --bin sim_ai -- \
+      --host 127.0.0.1 --command-port "$COMMAND_PORT" --stream-port "$STREAM_PORT" \
+      --faction "$faction" --brain utility --profile "$profile" --difficulty "$difficulty" \
+      --log-dir "$rivals_dir/seat_$faction" > "$rivals_dir/seat_$faction/sim_ai.log" 2>&1 &
+    pid=$!
+    RIVAL_PIDS+=("$pid")
+    sleep "$RIVAL_STARTUP_GRACE_SECONDS"
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "[run_stack] The rival for faction $faction (profile $profile) exited at once; its log:" >&2
+      cat "$rivals_dir/seat_$faction/sim_ai.log" >&2
+      exit 1
+    fi
+  done <<< "$entries"
+}
+
 if [[ "$RUN_SERVER" == true && "$RUN_CLIENT" == false && "$RUN_GODOT" != true ]]; then
   # Backgrounded rather than exec'd so the exit path above runs: the recipe is printed
   # whether the server is stopped by Ctrl-C or exits on its own.
@@ -500,6 +548,7 @@ if [[ "$RUN_SERVER" == true && "$RUN_CLIENT" == false && "$RUN_GODOT" != true ]]
   if [[ -n "$SCENARIO_PATH" ]]; then
     wait_for_server
     load_scenario
+    start_rivals
   fi
   set +e
   wait "$SERVER_PID"
@@ -513,6 +562,7 @@ if [[ "$RUN_SERVER" == true && "$RUN_CLIENT" == true ]]; then
   wait_for_server
   if [[ -n "$SCENARIO_PATH" ]]; then
     load_scenario
+    start_rivals
     # The client takes the world the scenario built, not one it asked for.
     export "$ATTACH_WORLD_ENV=1"
   fi
