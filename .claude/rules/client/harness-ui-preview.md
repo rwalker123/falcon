@@ -3989,8 +3989,8 @@ offered. The real-click command checks are `band_panel_preview`'s (`harness-band
 
 **`_under_event_bar`** stands up a REAL top-docked `EventDockPanel` with rows (published to the HUD as an
 overlay the way `Main` does) and opens the battle panel and the order of battle together under it: each
-card's top is asserted at or below the bar's bottom edge (`battles_below_event_bar`). The two cards are
-both top-centred, so the order of battle covers the battle panel in that frame.
+card's top is asserted at or below the bar's bottom edge (`battles_below_event_bar`). The order of battle is
+stacked under the battle panel (asserted: both visible, rects do not intersect).
 
 **The cards are asserted to cover nothing else** (`_assert_clear_of_hud`): inside `Hud.center_room`
 horizontally, clear of both dock regions, with an opaque ground.

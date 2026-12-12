@@ -6,7 +6,7 @@ extends RefCounted
 ## The Warrior card lives on the Band panel, so its frames and the real-input checks are
 ## `band_panel_preview`'s; this chapter judges what the HUD itself hosts.
 
-const EXPECTED_CHECKPOINTS := 39
+const EXPECTED_CHECKPOINTS := 44
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -23,6 +23,10 @@ const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 const EVENT_DOCK_OVERLAY := &"event_dock"
 const BAR_ROWS := 2
 const ROOM_EPSILON := 0.5
+## A strip reserved along the window's bottom, standing in for a short window: it leaves the order of
+## battle less room below the battle panel than its content wants, so its body must scroll inside it.
+const SHORT_ROOM_COVER := 320.0
+const SHORT_PROBE := &"short_room_probe"
 
 func run(harness) -> void:
 	h = harness
@@ -155,7 +159,27 @@ func _under_event_bar() -> void:
 			h._assert_hud("event bar: the %s opens BELOW the bar (top %.0f, bar bottom %.0f)"
 				% [what, card.get_global_rect().position.y, bar_bottom],
 				card.get_global_rect().position.y >= bar_bottom - ROOM_EPSILON)
+	var battle_card: Control = cards["battle panel"]
+	var chart_card: Control = cards["order of battle"]
+	if battle_card != null and chart_card != null:
+		h._assert_hud("event bar: the order of battle and the battle panel are both visible and do not overlap",
+			battle_card.visible and chart_card.visible
+			and not battle_card.get_global_rect().intersects(chart_card.get_global_rect()))
+		h._assert_hud("event bar: the order of battle sits under the battle panel",
+			chart_card.get_global_rect().position.y >= battle_card.get_global_rect().end.y - ROOM_EPSILON)
 	await h._save("battles_below_event_bar")
+	h._hud.set_reserved_inset(SHORT_PROBE, SIDE_BOTTOM, SHORT_ROOM_COVER)
+	await h._settle()
+	await h._settle()
+	var room_bottom: float = h._hud.floating_room.get_global_rect().intersection(h._hud.center_room.get_global_rect()).end.y
+	if chart_card != null:
+		var chart_bottom: float = chart_card.get_global_rect().end.y
+		h._assert_hud("short window: the order of battle's bottom stays inside the room (%.0f of %.0f)"
+			% [chart_bottom, room_bottom], chart_bottom <= room_bottom + ROOM_EPSILON)
+		h._assert_hud("short window: it still sits under the battle panel",
+			chart_card.get_global_rect().position.y >= battle_card.get_global_rect().end.y - ROOM_EPSILON)
+	await h._save("battles_short_window")
+	h._hud.set_reserved_inset(SHORT_PROBE, SIDE_BOTTOM, 0.0)
 	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), 0.0)
 	bar.queue_free()
 	oob.close()

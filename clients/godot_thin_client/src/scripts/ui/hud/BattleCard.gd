@@ -161,12 +161,14 @@ func refit() -> void:
 	max_width = maxf(room.size.x, target_width)
 	fit_width(_body.get_combined_minimum_size().x + pad_extra.x,
 		chrome.x + _scroll.get_v_scroll_bar().get_combined_minimum_size().x)
-	max_height = room.size.y
-	var header_height := _header.get_combined_minimum_size().y + HudBattleVocab.CARD_RULE_THICKNESS
-	fit_to_content(_body.get_combined_minimum_size().y + pad_extra.y + header_height, chrome.y, _scroll)
+	# The top first: a card stacked under a sibling has only the room BELOW it, and its body scrolls
+	# inside that rather than running off the window.
 	var top := room.position.y
 	if stack_below != null and is_instance_valid(stack_below) and stack_below.visible:
 		top = maxf(top, stack_below.position.y + stack_below.size.y + HudBattleVocab.CARD_MARGIN)
+	max_height = maxf(room.end.y - top, 0.0)
+	var header_height := _header.get_combined_minimum_size().y + HudBattleVocab.CARD_RULE_THICKNESS
+	fit_to_content(_body.get_combined_minimum_size().y + pad_extra.y + header_height, chrome.y, _scroll)
 	position = Vector2(
 		room.position.x + maxf(room.size.x - size.x, 0.0) * _placement_x,
 		top)

@@ -886,6 +886,9 @@ func _ready() -> void:
         func() -> void: battle_panel_closed.emit())
     _order_of_battle = OrderOfBattleController.new()
     _order_of_battle.setup(self, center_room, floating_room)
+    # The chart sits BELOW an open battle panel (mediated here: the two controllers never hold each other).
+    _order_of_battle.set_stack_below_provider(func() -> Control: return _battles.battle_panel())
+    _battles.battle_panel_layout_changed.connect(_order_of_battle.refit_under_sibling)
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
     # The Home guard's militia rows read the band's own cohort state, the one the Warrior card read.
     _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())

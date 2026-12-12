@@ -41,6 +41,9 @@ var _targets: Array = []
 ## and the slice of each band the Home guard's militia rows read, `{band_id: {...}}`, held to skip a no-op re-render.
 var _bands_provider: Callable = Callable()
 var _band_slices: Dictionary = {}
+## The card this panel sits BELOW, a `Callable() -> Control` set by the HUD (the battle panel, so a player who
+## opens the chart mid-battle sees both). A callable rather than a reference: the two controllers never hold each other.
+var _stack_below_provider: Callable = Callable()
 
 func setup(host: Node, room_bounds: Control = null, overlay_room: Control = null) -> void:
 	_host = host
@@ -57,6 +60,20 @@ func refresh_targets() -> void:
 	var latest: Array = _targets_provider.call()
 	if latest != _targets:
 		_render()
+
+func set_stack_below_provider(provider: Callable) -> void:
+	_stack_below_provider = provider
+
+## The card above this one appeared, changed size or went: re-place under it.
+func refit_under_sibling() -> void:
+	if _panel == null or not is_instance_valid(_panel):
+		return
+	_apply_stack_below()
+	if is_open():
+		_panel.refit()
+
+func _apply_stack_below() -> void:
+	_panel.stack_below = _stack_below_provider.call() if _stack_below_provider.is_valid() else null
 
 func set_bands_provider(provider: Callable) -> void:
 	_bands_provider = provider
@@ -254,6 +271,7 @@ func _ensure_panel() -> void:
 	_panel = OrderOfBattlePanel.new()
 	_panel.room_bounds = _room_bounds
 	_panel.overlay_room = _overlay_room
+	_apply_stack_below()
 	_host.add_child(_panel)
 	_panel.closed.connect(close)
 	_panel.select_requested.connect(select_unit)

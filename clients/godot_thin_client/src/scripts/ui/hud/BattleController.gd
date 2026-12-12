@@ -24,6 +24,8 @@ extends RefCounted
 signal battle_order_requested(payload: Dictionary)
 ## The battle panel was closed, by the player or because its battle is gone.
 signal battle_panel_closed
+## The battle panel appeared, was re-rendered or went: a sibling card stacked under it must re-place.
+signal battle_panel_layout_changed
 
 const NO_BATTLE := 0
 
@@ -100,6 +102,7 @@ func render_battle() -> void:
 		BattlePanel.PAYLOAD_CAMP_MINE: not _band_by_id(camp).is_empty(),
 		BattlePanel.PAYLOAD_MY_UNITS: _my_units(),
 	})
+	battle_panel_layout_changed.emit()
 
 ## The player's close, or the loss of the battle: the panel goes, the battle is not reopened, and the
 ## event dock is told to give the player's settings back.
@@ -117,6 +120,7 @@ func _close_shown() -> void:
 	_shown_id = NO_BATTLE
 	if _battle_panel != null and is_instance_valid(_battle_panel):
 		_battle_panel.dismiss()
+	battle_panel_layout_changed.emit()
 	battle_panel_closed.emit()
 
 func is_battle_open() -> bool:
