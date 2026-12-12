@@ -569,9 +569,10 @@ another subclass and touches neither the renderer nor the hex-click code.
   hex fan like the band stack with `×N` past three, anchored upper-left when a band token holds the hex.
 - **Heading arrow.** An own unit points at its target (the chased army's tile, else the target band's, else
   home for a returning unit); an enemy points the way it came from. Headings come from tile differences.
-- **The home guard draws only away from camp or in a battle.** Standing at home it is the tent's business and gets no
-  symbol; sallied out or marching it is an ordinary unit symbol on its hex, and in a battle (or with the militia called)
-  it draws at 0.6 size at the camp token's left with the ring. Nothing is added to the camp tent.
+- **A garrisoned unit is not drawn** (`HudArmyVocab.is_garrisoned`, any unit whose status is home, whatever its
+  kind: the band's own unit, the home guard and its militia, a drafted unit not yet sent). The camp's token stands
+  for it, a battle at the camp included. A unit draws only once it is away (marching, arrived, engaged, returning);
+  a home guard sallied out draws at 0.6 size. Nothing is added to the camp tent.
 - **One symbol per army and per recon party.** Our own marching and recon parties (`is_scout_party`) are not also
   drawn by `BandMarkerRenderer`. A foreign army or recon party never reaches it at all: the sim publishes it only as a
   sighted army, with no band row (`factions.md` -> the redacted row), so a foreign band token on a sighted army's hex is a

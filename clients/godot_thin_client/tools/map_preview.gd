@@ -8330,7 +8330,7 @@ func _band_ancestors_states() -> void:
 
 
 ## **STATE "unit symbols" -- THE NATO-STYLE SYMBOLS ON THE MAP.** My own placed units (rectangle frames) beside
-## another people's (diamonds): a home guard with its militia mark and battle ring at the camp, a stack of two,
+## another people's (diamonds): a garrisoned home guard (no symbol) in a battle at the camp, a stack of two,
 ## a fan of four (`x4`), an army with a subordinate (headquarters staff), one engaged unit, one cut off from
 ## supply, a sighted raider with a heading and a last-seen army (dashed, fading). Rendered at the three zoom
 ## levels, then the legend. Judged by the PNGs (`map_unit_symbols_*.png`, `unit_symbol_legend.png`) and by the
@@ -8378,17 +8378,17 @@ func _symbol_army() -> Array:
 	var spears := _symbol_unit(3, "Spear company", "drafted", 1, SYMBOL_STACK_TILE, 20, 1, "marching")
 	spears["target_band"] = SYMBOL_BAND_ID
 	units.append(spears)
-	units.append(_symbol_unit(4, "Axe company", "drafted", 1, SYMBOL_STACK_TILE, 14, 1))
+	units.append(_symbol_unit(4, "Axe company", "drafted", 1, SYMBOL_STACK_TILE, 14, 1, "marching"))
 	var wolves := _symbol_unit(6, "Wolf company", "drafted", 1, SYMBOL_ENGAGED_TILE, 9, 1, "engaged")
 	wolves["battle"] = 2
 	units.append(wolves)
-	units.append(_symbol_unit(8, "Third Army", "drafted", 1, SYMBOL_STAFF_TILE, 30, 3))
+	units.append(_symbol_unit(8, "Third Army", "drafted", 1, SYMBOL_STAFF_TILE, 30, 3, "marching"))
 	var cut_off := _symbol_unit(9, "Far company", "drafted", 8, SYMBOL_SUPPLY_TILE, 6, 1, "marching")
 	cut_off["target_band"] = SYMBOL_BAND_ID
 	cut_off["in_supply"] = false
 	units.append(cut_off)
 	for i in range(SYMBOL_FAN_COUNT):
-		units.append(_symbol_unit(10 + i, "Squad %d" % (i + 1), "drafted", 1, SYMBOL_FAN_TILE, 5 + i, 0))
+		units.append(_symbol_unit(10 + i, "Squad %d" % (i + 1), "drafted", 1, SYMBOL_FAN_TILE, 5 + i, 0, "marching"))
 	return units
 
 func _symbol_sighted() -> Array:
@@ -8485,8 +8485,9 @@ func _unit_symbol_states() -> void:
 			own += 1
 		else:
 			other += 1
-	_assert_map("unit symbols - every placed own unit and sighted army has a spec, the army root none (%d own, %d other)" % [own, other],
-		own == _symbol_army().size() - 1 + 1 and other == 3)
+	# Every unit but the army root (no tile) and the garrisoned home guard, plus the own scouting party.
+	_assert_map("unit symbols - every placed own unit and sighted army has a spec, the army root and the garrison none (%d own, %d other)" % [own, other],
+		own == _symbol_army().size() - 2 + 1 and other == 3)
 	var own_scouts := _symbol_spec(specs, -SYMBOL_OWN_SCOUT_BAND, UnitSymbolRenderer.SIDE_OWN)
 	_assert_map("unit symbols - an own scouting party is a reconnaissance team (Ø) following the raider",
 		String(own_scouts.get(UnitSymbolRenderer.SPEC_KIND, "")) == UnitSymbolRenderer.KIND_SCOUTS
@@ -8502,11 +8503,8 @@ func _unit_symbol_states() -> void:
 		and String(seen_scouts.get(UnitSymbolRenderer.SPEC_NAME, "")) == "their recon"
 		and int(seen_scouts.get(UnitSymbolRenderer.SPEC_FACTION, -1)) == SYMBOL_SEEN_SCOUT_FACTION)
 	var home := _symbol_spec(specs, 2, UnitSymbolRenderer.SIDE_OWN)
-	_assert_map("unit symbols - the home guard is the small 'home' kind, militia called and engaged",
-		String(home.get(UnitSymbolRenderer.SPEC_KIND, "")) == UnitSymbolRenderer.KIND_HOME
-		and bool(home.get(UnitSymbolRenderer.SPEC_MILITIA, false))
-		and bool(home.get(UnitSymbolRenderer.SPEC_ENGAGED, false))
-		and float(home.get(UnitSymbolRenderer.SPEC_SCALE, 1.0)) < 1.0)
+	_assert_map("unit symbols - a garrisoned home guard draws no symbol, even in a battle at its camp",
+		home.is_empty())
 	_assert_map("unit symbols - a unit with a subordinate carries the headquarters staff",
 		bool(_symbol_spec(specs, 8, UnitSymbolRenderer.SIDE_OWN).get(UnitSymbolRenderer.SPEC_COMMAND, false))
 		and not bool(_symbol_spec(specs, 4, UnitSymbolRenderer.SIDE_OWN).get(UnitSymbolRenderer.SPEC_COMMAND, true)))
@@ -8537,6 +8535,7 @@ func _unit_symbol_states() -> void:
 const SYMBOL_SALLY_TILE := Vector2i(7, 6)
 const SYMBOL_GATES_TILE := Vector2i(9, 6)
 const SYMBOL_GATES_UNIT := 103
+const SYMBOL_CAMP_BAND_UNIT := 3
 const SYMBOL_GATES_FACTION := 1
 const SYMBOL_GATES_BAND_ENTITY := 90
 const SYMBOL_GATES_SIZE := 14
@@ -8572,7 +8571,9 @@ func _display_camp_scenario(dims: Vector2i, army: Array, sighted: Array, foreign
 
 func _symbol_home_army(guard_status: String, guard_tile: Vector2i) -> Array:
 	var guard := _symbol_unit(2, "Home guard", "home", 1, guard_tile, 12, 0, guard_status)
-	return [_symbol_unit(1, "Fen Host", "army", 0, Vector2i.ZERO, 120, 4), guard]
+	# The band's own unit stands in camp too (the shape a fresh game opens on); it must draw nothing there.
+	var band_unit := _symbol_unit(SYMBOL_CAMP_BAND_UNIT, "Rushford", "band", 1, SYMBOL_HOME_TILE, 4, 0, "home")
+	return [_symbol_unit(1, "Fen Host", "army", 0, Vector2i.ZERO, 120, 4), band_unit, guard]
 
 func _unit_symbol_camp_states() -> void:
 	for scenario in [["near", Vector2i(GRID_W, GRID_H)], ["mid", SYMBOL_MID_GRID], ["far", SYMBOL_FAR_GRID]]:
@@ -8582,7 +8583,7 @@ func _unit_symbol_camp_states() -> void:
 		await _settle()
 		await _save("map_unit_symbols_camp_%s" % tag)
 		if tag == "near":
-			_assert_map("unit symbols - the home guard standing in camp draws no symbol, only the tent",
+			_assert_map("unit symbols - the band's unit and the home guard standing in camp draw no symbol, only the tent",
 				_map.unit_symbol_specs().is_empty())
 		_display_camp_scenario(dims, _symbol_home_army("marching", SYMBOL_SALLY_TILE), [], false)
 		await _settle()

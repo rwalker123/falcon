@@ -263,6 +263,11 @@ const READOUT_SEPARATION := 6
 const PORTRAIT_COUNT := 8
 const PORTRAIT_PATH_FORMAT := "res://assets/portraits/war_leader_%02d.png"
 
+## Whether a unit is garrisoned: at home, in its camp (the opposite of `is_away`). The map draws no symbol for a
+## garrisoned unit; the camp's own token stands for it.
+static func is_garrisoned(unit: Dictionary) -> bool:
+	return not is_away(unit)
+
 ## Whether a unit is out on a march (any status but home; an absent status reads as home).
 static func is_away(unit: Dictionary) -> bool:
 	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
