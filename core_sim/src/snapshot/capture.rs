@@ -3512,6 +3512,17 @@ pub fn capture_snapshot(
                         if !foreign_band_is_visible(current_pos) {
                             return None;
                         }
+                        // A foreign army on the march, or a recon party following one, is published
+                        // as its `ArmySection.sighted` entry, never as a band row a client would draw
+                        // as a camp.
+                        if expedition.is_some_and(|party| {
+                            matches!(
+                                party.mission,
+                                crate::components::ExpeditionMission::Attack { .. }
+                            ) || party.scout_pack.follow.is_some()
+                        }) {
+                            return None;
+                        }
                         return Some(crate::snapshot::population::redacted_population_state(
                             entity,
                             band_id,

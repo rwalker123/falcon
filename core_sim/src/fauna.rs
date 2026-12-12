@@ -9877,9 +9877,30 @@ pub struct FightCasualties {
     pub wounded: f32,
 }
 
-/// The `killed` a `HuntDanger` line needs before it is worth pushing — see the gate in
+/// The `killed` above which a hunt's deaths are applied to the band — see the gate in
 /// `systems::labor`'s Hunt arm for why it is a death rather than [`FightCasualties::any`].
 pub const NO_DEATHS_TO_REPORT: f32 = 0.0;
+
+/// The fewest whole lives a `HuntDanger` line reports. Casualties are fractional and are applied
+/// whatever their size, but the line names whole people: a fraction that rounds to none is not
+/// told as "cost 0 lives" (the turn's `hunt_report` still carries it in `hunters_killed=`).
+pub const FEWEST_LIVES_TO_REPORT: u32 = 1;
+
+/// The whole lives a hunt's fractional `killed` is told as, or `None` when it rounds below
+/// [`FEWEST_LIVES_TO_REPORT`].
+pub fn lives_to_report(killed: f32) -> Option<u32> {
+    let lives = killed.round().max(0.0) as u32;
+    (lives >= FEWEST_LIVES_TO_REPORT).then_some(lives)
+}
+
+/// "1 life" / "N lives" — the count a `HuntDanger` line names.
+pub fn lives_phrase(lives: u32) -> String {
+    if lives == 1 {
+        "1 life".to_string()
+    } else {
+        format!("{lives} lives")
+    }
+}
 
 impl FightCasualties {
     /// Did anyone go down at all — killed **or** wounded?

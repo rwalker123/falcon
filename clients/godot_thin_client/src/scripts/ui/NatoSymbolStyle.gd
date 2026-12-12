@@ -5,8 +5,9 @@ extends UnitSymbolStyle
 ## land-unit function icons of `UnitSymbolIcons`, and the order of battle's own level marks above the frame. The
 ## only `UnitSymbolStyle` built.
 
-## A rectangle is wider than it is tall, NATO's 3:2.
-const FRAME_HEIGHT_SHARE := 0.68
+## A rectangle is wider than it is tall, NATO's 3:2 (width over height).
+const FRAME_ASPECT := 1.5
+const FRAME_HEIGHT_SHARE := 1.0 / FRAME_ASPECT
 ## The diamond's reach on its vertical axis, against its half width.
 const DIAMOND_HEIGHT_SHARE := 1.0
 ## The icon box inside a rectangle, as a share of the frame's interior; and inside a diamond, the half side of

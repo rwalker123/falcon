@@ -389,8 +389,8 @@ fn a_fractional_engagement_reaches_part_of_an_animal_and_fails_at_the_fight() {
 /// free** (§4.6): the hunt's own hazard hurts people whatever the quarry does.
 ///
 /// `fought == false` is what the systems read to decide whether a battle happened; the `HuntDanger`
-/// feed line is gated on a **death** (`NO_DEATHS_TO_REPORT`), which is what keeps a rabbit warren
-/// from pushing "cost 0 lives" every turn.
+/// feed line is gated on a **whole life** (`FEWEST_LIVES_TO_REPORT`), which is what keeps a rabbit
+/// warren from pushing "cost 0 lives" every turn.
 #[test]
 fn a_harmless_quarry_is_no_battle_but_still_hurts_someone() {
     const CREW: u32 = 16;

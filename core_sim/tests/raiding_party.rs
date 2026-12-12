@@ -425,13 +425,19 @@ fn a_raiding_party_takes_casualties_against_a_mammoth() {
         after < before,
         "a mammoth (attack 8) raid must cost party working-age: {before} -> {after}"
     );
-    // ...and it narrates on the command feed.
+    // ...and the feed tells it only when it cost a whole life: a fraction of a death is applied
+    // above and not told.
     let narrated = app
         .world
         .resource::<CommandEventLog>()
         .iter()
         .any(|e| e.kind.as_str() == "hunt_danger");
-    assert!(narrated, "a dangerous raid pushes a hunt_danger feed line");
+    let killed = before - after;
+    assert_eq!(
+        narrated,
+        core_sim::lives_to_report(killed).is_some(),
+        "a raid pushes a hunt_danger line exactly when it costs a whole life: killed {killed}"
+    );
 }
 
 /// **A detached party's dead are not where the band stands** (`core_sim::belief`, issue #697). The

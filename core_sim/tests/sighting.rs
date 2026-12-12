@@ -1434,3 +1434,42 @@ fn a_recon_party_low_on_provisions_turns_home() {
     assert_eq!(phase, ExpeditionPhase::Returning);
     assert!(!following);
 }
+
+/// A foreign army in sight is published as its sighted entry and never as a band row (a client draws a
+/// band row as a camp), while the foreign camp on the same hex keeps its row. Its own people still get
+/// the party's full row.
+#[test]
+fn a_sighted_foreign_army_has_no_band_row_and_the_camp_beside_it_keeps_one() {
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    assert!(sighted(&rig.app, PLAYER, rig.theirs));
+    let party = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let party_id = *rig.app.world.get::<BandId>(party).expect("the party's id");
+    let camp = position_of(&rig.app, rig.home);
+    assert_eq!(
+        position_of(&rig.app, party),
+        camp,
+        "liveness: the army stands on the hex of a real foreign camp"
+    );
+    assert_eq!(position_of(&rig.app, rig.rival), camp);
+
+    let mine = frame_for(&mut rig.app, PLAYER);
+    assert!(
+        mine.populations.iter().all(|row| row.band_id != party_id.0),
+        "the rival's army is no band row in the player's frame"
+    );
+    assert!(
+        mine.populations
+            .iter()
+            .any(|row| row.band_id == rig.rival_id.0),
+        "the rival's camp on the same hex keeps its row"
+    );
+    let theirs = frame_for(&mut rig.app, RIVAL);
+    assert!(
+        theirs
+            .populations
+            .iter()
+            .any(|row| row.band_id == party_id.0),
+        "the rival sees its own party's row"
+    );
+}

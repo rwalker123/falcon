@@ -64,6 +64,10 @@ const BATTLE_YOURS_FELL_FORMAT := "%d of yours fell"
 const BATTLE_THEIRS_FELL_FORMAT := "%d of theirs"
 const BATTLE_THEIRS_ONLY_FORMAT := "%d of theirs fell"
 const BATTLE_WOUNDED_FORMAT := "%d wounded"
+## Detail keys that count people. The sim writes them as fractional scalars
+## (`wounded=0.572`); a notification owes the player whole people, so the dock
+## floors the value and hides it below one rather than printing a fraction.
+const DETAIL_WHOLE_PEOPLE_KEYS := {"wounded": true, "hunters_wounded": true}
 const BATTLE_ROUNDS_ONE := "one round"
 const BATTLE_ROUNDS_FORMAT := "%d rounds"
 const KIND_MILITIA_SHORT := "militia_short"

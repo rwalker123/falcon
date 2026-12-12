@@ -76,7 +76,7 @@ A unit given no order raids after a few turns.
 Units are drawn with military map symbols in their people's colour: a **rectangle** for yours, a **diamond** for another people's. The **X** inside marks foot fighters, the mark above is the unit's level, and the bar beneath is its strength. An arrow shows where a unit is heading.
 
 - A ring pulses round units in battle. A broken frame is a routed unit; an amber dot is a unit out of food.
-- A band's home guard is the small symbol beside its camp, with an **M** when the militia is called up.
+- An army is drawn as its symbol only, never also as a camp or band marker. A band's home guard stays in the camp's tent while at home and shows as a symbol only when it leaves camp or fights, with an **M** when the militia is called up.
 - An army that goes out of sight leaves a faded outline where it was last seen, for a few turns. It cannot be attacked until it is seen again.
 - **Click a hex** to list the units on it. Your unit opens the order of battle on that unit; another people's unit opens a card with what you know of it, and **Attack** while it is in sight.
 

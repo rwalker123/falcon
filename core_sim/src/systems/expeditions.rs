@@ -3074,20 +3074,22 @@ pub fn advance_expeditions(
                             let killed_f = outcome.fight.casualties.killed;
                             let wounded_f = outcome.fight.casualties.wounded;
                             cohort.apply_combat_casualties(scalar_from_f32(killed_f));
-                            let killed_r = killed_f.round() as u32;
-                            event_log.push(CommandEventEntry::new(
-                                current_turn,
-                                CommandEventKind::HuntDanger,
-                                faction,
-                                format!(
-                                    "The {} hunt cost the expedition {} lives",
-                                    species_name, killed_r
-                                ),
-                                Some(format!(
-                                    "killed={:.3} wounded={:.3} species={}",
-                                    killed_f, wounded_f, species_name
-                                )),
-                            ));
+                            if let Some(lives) = fauna::lives_to_report(killed_f) {
+                                event_log.push(CommandEventEntry::new(
+                                    current_turn,
+                                    CommandEventKind::HuntDanger,
+                                    faction,
+                                    format!(
+                                        "The {} hunt cost the expedition {}",
+                                        species_name,
+                                        fauna::lives_phrase(lives)
+                                    ),
+                                    Some(format!(
+                                        "killed={:.3} wounded={:.3} species={}",
+                                        killed_f, wounded_f, species_name
+                                    )),
+                                ));
+                            }
                         }
                         // **The raid's own hunt report** (§6.6) — the same facts a resident band
                         // publishes, so a consumer reads one shape whichever way the hunt was run.

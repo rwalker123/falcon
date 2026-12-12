@@ -46,7 +46,7 @@ func _grid(keys: Array, modifiers: bool, top: float = 0.0) -> float:
 			}
 			var at := centre + Vector2(OTHER_OFFSET if other else 0.0, 0.0)
 			UnitSymbolRenderer.draw_symbol(self, spec, at, SYMBOL_HALF, UnitSymbolRenderer.LOD_MID,
-				MapView.faction_color(spec[UnitSymbolRenderer.SPEC_FACTION], MapView.BAND_FACTION_FALLBACK_COLOR))
+				Color.WHITE)
 		var font: Font = ThemeDB.fallback_font
 		draw_string(font, cell + Vector2(0.0, LABEL_DROP + SYMBOL_HALF), String(keys[i]).replace("_", " "),
 			HORIZONTAL_ALIGNMENT_LEFT, CELL.x, LABEL_SIZE, LABEL_INK)

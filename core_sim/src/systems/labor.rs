@@ -5807,21 +5807,26 @@ fn settle_hunt_band_side(
         if let Some(belief) = belief {
             belief.credit(died);
         }
-        // The prose rounds `killed` for a readable "cost N lives"; the **detail carries the
-        // fractional truth** (casualties are `Scalar`-fractional by design — a well-guarded party
-        // takes a fraction of a death), so a consumer reads precise killed/wounded rather than a
-        // rounded 0.
-        let killed_r = killed_f.round() as u32;
-        event_log.push(CommandEventEntry::new(
-            tick,
-            CommandEventKind::HuntDanger,
-            faction,
-            format!("The {} hunt cost {} lives", species_name, killed_r),
-            Some(format!(
-                "killed={:.3} wounded={:.3} species={}",
-                killed_f, wounded_f, species_name
-            )),
-        ));
+        // The prose names whole people ("cost 1 life"); a fraction that rounds to none is applied
+        // above and told nowhere but the hunt report. The **detail carries the fractional
+        // truth** (casualties are `Scalar`-fractional by design), so a consumer reads precise
+        // killed/wounded rather than a rounded count.
+        if let Some(lives) = fauna::lives_to_report(killed_f) {
+            event_log.push(CommandEventEntry::new(
+                tick,
+                CommandEventKind::HuntDanger,
+                faction,
+                format!(
+                    "The {} hunt cost {}",
+                    species_name,
+                    fauna::lives_phrase(lives)
+                ),
+                Some(format!(
+                    "killed={:.3} wounded={:.3} species={}",
+                    killed_f, wounded_f, species_name
+                )),
+            ));
+        }
     }
     if let Some(entry) =
         crate::systems::expeditions::hunt_report_event(tick, faction, &species_name, outcome)

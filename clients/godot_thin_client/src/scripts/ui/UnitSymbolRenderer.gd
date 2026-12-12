@@ -23,6 +23,9 @@ extends RefCounted
 ## camp icon, with its level mark and count from mid zoom, and a small `M` once the camp's militia is called up
 ## in a battle at that camp. A sally is a separate Drafted unit and draws full size.
 ##
+## **A HOME GUARD OR MILITIA AT ITS CAMP DRAWS NOTHING**: the camp's own tent stands for it; it draws only away
+## from the camp or in a battle there.
+##
 ## **THE MODEL IS BUILT APART FROM THE DRAWING** (`build_specs`): the spec dictionaries are what the harness
 ## asserts on, and the legend frame draws the same specs through `draw_symbol`.
 
@@ -50,6 +53,8 @@ const SPEC_HEADING := "heading"
 const SPEC_MILITIA := "militia"
 const SPEC_SCALE := "scale"
 const SPEC_BAND := "band"
+## Set at draw time on a symbol that shares a hex with a band token: the token's name pill names the hex, so no caption.
+const SPEC_QUIET := "quiet"
 
 const SIDE_OWN := "own"
 const SIDE_OTHER := "other"
@@ -89,14 +94,16 @@ const LOD_NEAR := 2
 const FRAME_HALF_SHARE := 0.42
 const FRAME_HALF_MIN := 3.0
 ## Where the first symbol sits against the hex centre when a band token holds the middle, and the fan step.
-const ANCHOR_WITH_BAND := Vector2(-0.50, -0.34)
+## (above the token, so the frame and its strength bar clear the token and its name pill below it)
+const ANCHOR_WITH_BAND := Vector2(-0.40, -0.66)
 const ANCHOR_ALONE := Vector2.ZERO
 const FAN_STEP := Vector2(-0.12, -0.10)
 const FAN_MAX_CARDS := 3
 const FAN_BEHIND_TINT := Color(0.62, 0.62, 0.62, 1.0)
-## The home guard's size against a full symbol, and where it sits against the camp token.
-const HOME_SCALE := 0.667
-const HOME_ANCHOR := Vector2(-0.56, 0.40)
+## The home guard's size against a full symbol, and where it sits against its camp's symbol (clear of the
+## frame's left edge).
+const HOME_SCALE := 0.6
+const HOME_ANCHOR := Vector2(-0.64, 0.0)
 ## The count pill's offset from the fan's top symbol, in frame half widths.
 const COUNT_PILL_OFFSET := Vector2(1.5, -1.1)
 
@@ -104,14 +111,22 @@ const COUNT_PILL_OFFSET := Vector2(1.5, -1.1)
 
 const ICON_INK := Color(0.07, 0.07, 0.09, 0.95)
 const OUTLINE_INK := Color(0.05, 0.05, 0.07, 0.95)
-const FILL_ALPHA := 0.88
+## The fill is the people's colour made SOLID and saturated so it reads against any terrain: its saturation is
+## raised to at least `FILL_MIN_SATURATION` and its value held within `FILL_VALUE_MIN`..`FILL_VALUE_MAX`.
+const FILL_ALPHA := 1.0
+const FILL_MIN_SATURATION := 0.72
+const FILL_VALUE_MIN := 0.62
+const FILL_VALUE_MAX := 0.92
 ## A last-known symbol's fill, and how many dashes one of its edges is cut into.
 const LAST_KNOWN_FILL_ALPHA := 0.28
 const DASHES_PER_EDGE := 5
 ## A broken frame leaves a gap in the middle of each edge: the share of the edge left drawn at each end.
 const BROKEN_EDGE_KEPT_SHARE := 0.34
-const OUTLINE_WIDTH := 1.4
-const ICON_WIDTH := 1.5
+## The outline is a share of the frame's half width (so it thickens with zoom), never thinner than the floor.
+const OUTLINE_WIDTH_SHARE := 0.11
+const OUTLINE_WIDTH_MIN := 1.8
+const ICON_WIDTH_SHARE := 0.07
+const ICON_WIDTH_MIN := 1.5
 const BAR_BACK := Color(0.0, 0.0, 0.0, 0.55)
 const BAR_HEIGHT_SHARE := 0.22
 const BAR_GAP := 2.0
@@ -209,6 +224,11 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 		var tile := Vector2i(int(unit.get("x", 0)), int(unit.get("y", 0)))
 		var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
 		var band := int(unit.get(HudArmyVocab.UNIT_BAND_KEY, 0))
+		# The home guard (and the militia, which is the guard called up) at its camp is the camp's own symbol: it
+		# draws only away from the camp or in a battle there.
+		if kind == HudArmyVocab.KIND_HOME and band_tiles.get(band, Vector2i(-1, -1)) == tile \
+				and int(unit.get(HudArmyVocab.UNIT_BATTLE_KEY, 0)) == 0 and not _militia_called(battles, band):
+			continue
 		var spec := {
 			SPEC_ID: id, SPEC_TILE: tile, SPEC_SIDE: SIDE_OWN,
 			SPEC_KIND: KIND_HOME if kind == HudArmyVocab.KIND_HOME else KIND_UNIT,
@@ -290,14 +310,27 @@ static func _party_spec(party: Dictionary, sighted_tiles: Dictionary) -> Diction
 func _scout_parties() -> Array:
 	var out: Array = []
 	for unit in _view.units:
-		if not bool(unit.get("is_expedition", false)) or not HudConst.is_player_unit(unit):
-			continue
-		var mission := String(unit.get("expedition_mission", ""))
-		if mission == MapView.EXPEDITION_DENY_MISSION or mission == MapView.EXPEDITION_TRADE_MISSION \
-				or mission == MapView.EXPEDITION_STATION_MISSION or mission == MapView.EXPEDITION_ENVOY_MISSION:
-			continue
-		out.append(unit)
+		if is_scout_party(unit):
+			out.append(unit)
 	return out
+
+## Whether a `units` entry is the viewer's own scouting party -- drawn as a unit symbol, never also as a flag disc.
+static func is_scout_party(unit: Dictionary) -> bool:
+	if not bool(unit.get("is_expedition", false)) or not HudConst.is_player_unit(unit):
+		return false
+	var mission := String(unit.get("expedition_mission", ""))
+	return not (mission == MapView.EXPEDITION_DENY_MISSION or mission == MapView.EXPEDITION_TRADE_MISSION \
+		or mission == MapView.EXPEDITION_STATION_MISSION or mission == MapView.EXPEDITION_ENVOY_MISSION)
+
+## The tiles a sighted army or recon party stands on (an army at home is not on the march and is not one).
+static func sighted_symbol_tiles(sighted: Array) -> Dictionary:
+	var tiles: Dictionary = {}
+	for sight_variant in sighted:
+		var sight: Dictionary = sight_variant
+		if String(sight.get("status", "")) == HudArmyVocab.STATUS_HOME:
+			continue
+		tiles[Vector2i(int(sight.get("x", 0)), int(sight.get("y", 0)))] = true
+	return tiles
 
 ## Where an own unit is going: a chased army's tile, a band's, or home for a unit coming back; `(-1, -1)` for none.
 static func _own_target_tile(unit: Dictionary, status: String, band: int, band_tiles: Dictionary,
@@ -334,9 +367,21 @@ func draw_units(radius: float, origin: Vector2) -> void:
 	if _specs.is_empty():
 		return
 	var lod := lod_for_radius(radius)
-	var occupied: Dictionary = {}   # tiles with a band token in the middle
-	for tile in band_tiles.values():
-		occupied[tile] = true
+	# Tiles whose band token draws in the middle (a foreign token under a sighted army is suppressed: see
+	# `sighted_symbol_tiles`), whose pill names the hex, so a unit's own caption there is dropped.
+	var occupied: Dictionary = {}
+	var sighted_tiles := sighted_symbol_tiles(_view.sighted_armies)
+	for unit in _view.units:
+		var pos: Array = Array(unit.get("pos", []))
+		if pos.size() != 2 or is_scout_party(unit):
+			continue
+		var unit_tile := Vector2i(int(pos[0]), int(pos[1]))
+		if HudConst.is_player_unit(unit) or (not sighted_tiles.has(unit_tile) and not _view._unit_hidden_by_fog(unit)):
+			occupied[unit_tile] = true
+	for tie in _view.remembered_bands():
+		var ghost_tile := Vector2i(int(tie.get("last_seen_x", 0)), int(tie.get("last_seen_y", 0)))
+		if not sighted_tiles.has(ghost_tile):
+			occupied[ghost_tile] = true
 	var by_tile: Dictionary = {}
 	var order: Array = []
 	for spec in _specs:
@@ -356,7 +401,7 @@ func draw_units(radius: float, origin: Vector2) -> void:
 		var fan: Array = []
 		for spec in group:
 			if String(spec[SPEC_KIND]) == KIND_HOME:
-				_draw_one(spec, center + HOME_ANCHOR * radius, radius, origin, lod, false)
+				_draw_one(spec, center + HOME_ANCHOR * radius, radius, origin, lod, false, occupied.has(tile))
 			else:
 				fan.append(spec)
 		_draw_fan(fan, center, radius, origin, lod, occupied.has(tile))
@@ -368,12 +413,13 @@ func _draw_fan(fan: Array, center: Vector2, radius: float, origin: Vector2, lod:
 	var shown := mini(fan.size(), FAN_MAX_CARDS)
 	for i in range(shown - 1, -1, -1):
 		var top := i == 0
-		_draw_one(fan[i], anchor + FAN_STEP * radius * float(i), radius, origin, lod, not top)
+		_draw_one(fan[i], anchor + FAN_STEP * radius * float(i), radius, origin, lod, not top, has_band)
 	if fan.size() > FAN_MAX_CARDS and lod != LOD_FAR:
 		var half := _half(radius, 1.0)
 		_view._draw_count_pill(anchor + COUNT_PILL_OFFSET * half, "×%d" % fan.size())
 
-func _draw_one(spec: Dictionary, at: Vector2, radius: float, origin: Vector2, lod: int, behind: bool) -> void:
+func _draw_one(spec: Dictionary, at: Vector2, radius: float, origin: Vector2, lod: int, behind: bool,
+		on_band_hex: bool = false) -> void:
 	var heading := Vector2.ZERO
 	if spec.has(SPEC_TARGET_TILE):
 		var target: Vector2i = spec[SPEC_TARGET_TILE]
@@ -384,6 +430,8 @@ func _draw_one(spec: Dictionary, at: Vector2, radius: float, origin: Vector2, lo
 			heading = delta.normalized()
 	var draw_spec := spec.duplicate()
 	draw_spec[SPEC_HEADING] = heading
+	if on_band_hex:
+		draw_spec[SPEC_QUIET] = true
 	var tint := FAN_BEHIND_TINT if behind else Color.WHITE
 	draw_symbol(_view, draw_spec, at, _half(radius, float(spec[SPEC_SCALE])), lod, tint)
 
@@ -416,10 +464,13 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 		tint: Color = Color.WHITE) -> void:
 	var other := String(spec[SPEC_SIDE]) == SIDE_OTHER
 	var in_sight := bool(spec.get(SPEC_IN_SIGHT, true))
-	var fill := MapView.faction_color(spec.get(SPEC_FACTION, 0), MapView.BAND_FACTION_FALLBACK_COLOR)
+	var base := MapView.faction_color(spec.get(SPEC_FACTION, 0), MapView.BAND_FACTION_FALLBACK_COLOR)
+	var fill := Color.from_hsv(base.h, maxf(base.s, FILL_MIN_SATURATION), clampf(base.v, FILL_VALUE_MIN, FILL_VALUE_MAX))
 	fill.a = FILL_ALPHA if in_sight else LAST_KNOWN_FILL_ALPHA
 	fill *= tint
 	var outline := OUTLINE_INK
+	var outline_width := maxf(half * OUTLINE_WIDTH_SHARE, OUTLINE_WIDTH_MIN)
+	var icon_width := maxf(half * ICON_WIDTH_SHARE, ICON_WIDTH_MIN)
 	var points := style.frame_points(at, half, other)
 	canvas.draw_colored_polygon(points, fill)
 	var mode := EDGES_SOLID
@@ -427,19 +478,19 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 		mode = EDGES_BROKEN
 	elif not in_sight:
 		mode = EDGES_DASHED
-	_draw_edges(canvas, points, outline, OUTLINE_WIDTH, mode)
+	_draw_edges(canvas, points, outline, outline_width, mode)
 	var reach := style.frame_half_height(half, other)
 	var frame_bottom := at.y + reach
 	var frame_top := at.y - reach
 	if lod >= LOD_MID:
 		var box := style.icon_box(at, half, other)
-		style.draw_icon(canvas, String(spec.get(SPEC_FUNCTION, "")), box, ICON_INK, ICON_WIDTH)
+		style.draw_icon(canvas, String(spec.get(SPEC_FUNCTION, "")), box, ICON_INK, icon_width)
 		var frame := Rect2(at.x - half, frame_top, half * 2.0, reach * 2.0)
 		var modifiers: Array = Array(spec.get(SPEC_MODIFIERS, []))
 		if bool(spec.get(SPEC_COMMAND, false)) and not modifiers.has(UnitSymbolIcons.MODIFIER_HEADQUARTERS):
 			modifiers = modifiers + [UnitSymbolIcons.MODIFIER_HEADQUARTERS]
 		for modifier in modifiers:
-			style.draw_modifier(canvas, String(modifier), box, frame, ICON_INK, ICON_WIDTH, other)
+			style.draw_modifier(canvas, String(modifier), box, frame, ICON_INK, icon_width, other)
 		var level := int(spec.get(SPEC_LEVEL, LEVEL_UNKNOWN))
 		if level != LEVEL_UNKNOWN:
 			var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
@@ -466,7 +517,7 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 		if not in_sight:
 			var ago := int(spec.get(SPEC_TURNS_AGO, 0))
 			caption = (TURNS_AGO_ONE if ago == 1 else TURNS_AGO_FORMAT % ago)
-		if caption != "":
+		if caption != "" and not bool(spec.get(SPEC_QUIET, false)):
 			var bar := half * BAR_HEIGHT_SHARE
 			_text(canvas, caption, Vector2(at.x, frame_bottom + BAR_GAP + bar + NAME_FONT_SIZE),
 				NAME_FONT_SIZE, HORIZONTAL_ALIGNMENT_CENTER)

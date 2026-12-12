@@ -49,7 +49,12 @@ func draw_primary_bands(radius: float, origin: Vector2) -> void:
 	# Group _view.units by tile, preserving snapshot order (deterministic stack order).
 	var by_tile: Dictionary = {}   # Vector2i -> Array[Dictionary]
 	var order: Array = []          # tiles in first-seen order
+	# An army is drawn ONCE, as its unit symbol (`UnitSymbolRenderer`): the viewer's own marching and recon
+	# parties draw no band token. A foreign army or recon party has no band row at all (the sim publishes it
+	# only as a sighted army), so every foreign row here is a real camp.
 	for unit in _view.units:
+		if UnitSymbolRenderer.is_scout_party(unit):
+			continue
 		# Fog: a FOREIGN band on a hex you can't currently see isn't drawn (it used to render straight
 		# through the fog). Your OWN bands always draw — see `_view._unit_hidden_by_fog`.
 		if _view._unit_hidden_by_fog(unit):

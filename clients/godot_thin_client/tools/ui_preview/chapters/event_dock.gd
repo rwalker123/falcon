@@ -1914,12 +1914,12 @@ func run(harness) -> void:
 	# **THE TRIM IS NOT A ROUND**, and this is the assertion that stops someone "simplifying" it into
 	# an `int()`. A casualty count reading `2` when the sim said `1.5` is a lie the player cannot
 	# detect, so a genuinely fractional value has to survive intact.
-	h._assert_hud("a fractional wire number survives UN-ROUNDED (`wounded=1.750` -> `%s`)"
-			% EventDockPanel.detail_phrase("wounded=1.750"),
-		EventDockPanel.detail_phrase("wounded=1.750") == "Wounded 1.75")
-	h._assert_hud("…while a whole one loses its padding (`wounded=2.000` -> `%s`)"
-			% EventDockPanel.detail_phrase("wounded=2.000"),
-		EventDockPanel.detail_phrase("wounded=2.000") == "Wounded 2")
+	h._assert_hud("a fractional wire number survives UN-ROUNDED (`fled=1.750` -> `%s`)"
+			% EventDockPanel.detail_phrase("fled=1.750"),
+		EventDockPanel.detail_phrase("fled=1.750") == "Fled 1.75")
+	h._assert_hud("…while a whole one loses its padding (`fled=2.000` -> `%s`)"
+			% EventDockPanel.detail_phrase("fled=2.000"),
+		EventDockPanel.detail_phrase("fled=2.000") == "Fled 2")
 	# A bare integer must not be touched — `rstrip("0")` on `100` would answer `1`, which the trim
 	# avoids only by returning early when there is no decimal point at all.
 	h._assert_hud("…and a whole number with trailing zeros is left ALONE (`warriors=100` -> `%s`)"
@@ -1927,7 +1927,12 @@ func run(harness) -> void:
 		EventDockPanel.detail_phrase("warriors=100") == "Warriors 100")
 	h._assert_hud("the LABEL's own casualty count is not repeated beside it (`killed=3.000 wounded=1.000` -> `%s`)"
 			% EventDockPanel.detail_phrase("killed=3.000 wounded=1.000"),
-		EventDockPanel.detail_phrase("killed=3.000 wounded=1.000") == "Wounded 1")
+		EventDockPanel.detail_phrase("killed=3.000 wounded=1.000") == "1 wounded")
+	# PEOPLE ARE COUNTED WHOLE: a fractional wounded count floors (never rounds up) and hides below one.
+	h._assert_hud("wounded people are whole: 1.750 -> `1 wounded`, 0.572 hidden, 2.000 -> `2 wounded`",
+		EventDockPanel.detail_phrase("wounded=1.750") == "1 wounded"
+		and EventDockPanel.detail_phrase("wounded=0.572") == ""
+		and EventDockPanel.detail_phrase("wounded=2.000") == "2 wounded")
 
 	# AN UNKNOWN KEY AND AN UNKNOWN VALUE STILL RENDER AS ENGLISH. The sim adds kinds and tokens with
 	# no schema change, so a token with no table row is the COMMON case over time — the generic

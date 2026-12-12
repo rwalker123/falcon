@@ -325,7 +325,8 @@ importance one.
   `bound=engagement` is what makes that legible instead of mysterious.
 
 > **`HuntDanger` did NOT widen to cover wounded-only turns, and the report is why.** That line stays
-> gated on a **death** (`fauna::NO_DEATHS_TO_REPORT`) because the hunt's baseline injury risk (§4.6)
+> told only on a **whole life** (`fauna::lives_to_report`, `FEWEST_LIVES_TO_REPORT` 1; the deaths
+> themselves are applied above `NO_DEATHS_TO_REPORT`) because the hunt's baseline injury risk (§4.6)
 > makes *every* engagement produce some `wounded`, so `casualties.any()` would push a "cost 0 lives"
 > line for every band every turn — the exact non-report the gate was narrowed to prevent. The wounded
 > were nonetheless invisible, which was the real defect; they now ride `hunters_wounded` on **every**

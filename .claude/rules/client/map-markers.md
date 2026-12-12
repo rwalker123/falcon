@@ -569,9 +569,17 @@ another subclass and touches neither the renderer nor the hex-click code.
   hex fan like the band stack with `×N` past three, anchored upper-left when a band token holds the hex.
 - **Heading arrow.** An own unit points at its target (the chased army's tile, else the target band's, else
   home for a returning unit); an enemy points the way it came from. Headings come from tile differences.
-- **The home guard** draws at two thirds size at the camp token's lower-left, its count left of the frame, a
-  small `M` when the camp's militia is called up in a battle at that camp, and the ring when it fights there. A
-  sally is a separate Drafted unit and draws full size.
+- **The home guard draws only away from camp or in a battle.** Standing at home it is the tent's business and gets no
+  symbol; sallied out or marching it is an ordinary unit symbol on its hex, and in a battle (or with the militia called)
+  it draws at 0.6 size at the camp token's left with the ring. Nothing is added to the camp tent.
+- **One symbol per army and per recon party.** Our own marching and recon parties (`is_scout_party`) are not also
+  drawn by `BandMarkerRenderer`. A foreign army or recon party never reaches it at all: the sim publishes it only as a
+  sighted army, with no band row (`factions.md` -> the redacted row), so a foreign band token on a sighted army's hex is a
+  real camp and is drawn. At most one symbol is drawn per hex (the top unit,
+  `x N` fan above the tent when a band token holds the hex), and a unit's caption is dropped on a band-token hex so it
+  never meets the name pill.
+- **Look.** Solid saturated people-colour fill, outline widths scaled with zoom (`OUTLINE_*` consts), a 1.5:1 friend
+  frame (`NatoSymbolStyle.FRAME_ASPECT`).
 
 **The function-icon table** (`UnitSymbolIcons.FUNCTION_ICONS`) registers the full APP-6 / MIL-STD-2525 land
 set, each key mapped to a procedural drawer; an unknown key draws infantry, never a blank frame. Today every

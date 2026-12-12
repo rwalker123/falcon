@@ -8527,8 +8527,88 @@ func _unit_symbol_states() -> void:
 		and UnitSymbolIcons.resolve("") == UnitSymbolIcons.DEFAULT_FUNCTION)
 	_assert_map("unit symbols - the legend table registers a drawer for every key",
 		UnitSymbolRenderer.style.function_keys().size() == 26 and UnitSymbolRenderer.style.modifier_keys().size() == 7)
+	await _unit_symbol_camp_states()
 	await _camp_story_marks_state()
 	await _unit_symbol_legend_state()
+
+## **THE GUARD AT HOME, THE SALLY, THE ENEMY AT THE GATES -- ONE SYMBOL EACH, THE CAMP'S TENT UNTOUCHED.** The home guard
+## standing in camp draws nothing (the tent says so); out on the next hex it is a symbol; an enemy army standing at the
+## gates is its own people's symbol and never also the tent of the band it came from.
+const SYMBOL_SALLY_TILE := Vector2i(7, 6)
+const SYMBOL_GATES_TILE := Vector2i(9, 6)
+const SYMBOL_GATES_UNIT := 103
+const SYMBOL_GATES_FACTION := 1
+const SYMBOL_GATES_BAND_ENTITY := 90
+const SYMBOL_GATES_SIZE := 14
+
+func _symbol_gates_sighted() -> Array:
+	return [{"unit": SYMBOL_GATES_UNIT, "faction": SYMBOL_GATES_FACTION, "unit_name": "1st Ten", "people_name": "Rookhollow",
+		"x": SYMBOL_GATES_TILE.x, "y": SYMBOL_GATES_TILE.y, "size": SYMBOL_GATES_SIZE, "first_seen_turn": SYMBOL_TURN - 1,
+		"level": 1, "level_word": "Company", "status": HudArmyVocab.STATUS_AT_GATES, "prev_x": SYMBOL_GATES_TILE.x + 1,
+		"prev_y": SYMBOL_GATES_TILE.y, "in_sight": true, "last_seen_turn": SYMBOL_TURN,
+		"kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}]
+
+## Show one camp-hex scenario on a grid of `dims`. `foreign` puts a real foreign camp on the gates hex (the sim sends no
+## band row for an army, so a band row there is always a camp).
+func _display_camp_scenario(dims: Vector2i, army: Array, sighted: Array, foreign: bool) -> void:
+	var snapshot := _snapshot_stack(1)
+	(snapshot["populations"][0] as Dictionary)["band_id"] = SYMBOL_BAND_ID
+	if foreign:
+		var other := _band_at(SYMBOL_GATES_BAND_ENTITY, SYMBOL_GATES_TILE.x, SYMBOL_GATES_TILE.y, STAGE_NOMADIC, SYMBOL_GATES_FACTION)
+		other["id"] = "Rookhollow"
+		(snapshot["populations"] as Array).append(other)
+	snapshot["turn"] = SYMBOL_TURN
+	snapshot["grid"] = {"width": dims.x, "height": dims.y, "wrap_horizontal": false}
+	var terrain: Array = []
+	terrain.resize(dims.x * dims.y)
+	terrain.fill(TERRAIN_ID)
+	snapshot["overlays"] = {"terrain": terrain}
+	_display_snapshot(snapshot)
+	_map.set_army_units(army)
+	_map.set_sighted_armies(sighted)
+	_map.set_battle_rows([])
+	_map.selected_unit_id = -1
+	_center_symbols_on(SYMBOL_HOME_TILE)
+
+func _symbol_home_army(guard_status: String, guard_tile: Vector2i) -> Array:
+	var guard := _symbol_unit(2, "Home guard", "home", 1, guard_tile, 12, 0, guard_status)
+	return [_symbol_unit(1, "Fen Host", "army", 0, Vector2i.ZERO, 120, 4), guard]
+
+func _unit_symbol_camp_states() -> void:
+	for scenario in [["near", Vector2i(GRID_W, GRID_H)], ["mid", SYMBOL_MID_GRID], ["far", SYMBOL_FAR_GRID]]:
+		var dims: Vector2i = scenario[1]
+		var tag: String = scenario[0]
+		_display_camp_scenario(dims, _symbol_home_army("home", SYMBOL_HOME_TILE), [], false)
+		await _settle()
+		await _save("map_unit_symbols_camp_%s" % tag)
+		if tag == "near":
+			_assert_map("unit symbols - the home guard standing in camp draws no symbol, only the tent",
+				_map.unit_symbol_specs().is_empty())
+		_display_camp_scenario(dims, _symbol_home_army("marching", SYMBOL_SALLY_TILE), [], false)
+		await _settle()
+		await _save("map_unit_symbols_sally_%s" % tag)
+		if tag == "near":
+			var sally := _symbol_spec(_map.unit_symbol_specs(), 2, UnitSymbolRenderer.SIDE_OWN)
+			_assert_map("unit symbols - a home guard sallied out is a symbol on its own hex",
+				not sally.is_empty() and sally.get(UnitSymbolRenderer.SPEC_TILE, Vector2i(-1, -1)) == SYMBOL_SALLY_TILE)
+		_display_camp_scenario(dims, _symbol_home_army("home", SYMBOL_HOME_TILE), _symbol_gates_sighted(), false)
+		await _settle()
+		await _save("map_unit_symbols_gates_%s" % tag)
+		if tag == "near":
+			var specs: Array = _map.unit_symbol_specs()
+			var gates := _symbol_spec(specs, SYMBOL_GATES_UNIT, UnitSymbolRenderer.SIDE_OTHER)
+			_assert_map("unit symbols - an enemy army at the gates is one symbol in its people's colour",
+				not gates.is_empty() and int(gates.get(UnitSymbolRenderer.SPEC_FACTION, -1)) == SYMBOL_GATES_FACTION
+				and specs.size() == 1)
+			_assert_map("unit symbols - the sim sends no band row for the army, so no band token is drawn on that hex",
+				not (_map.band_label_tiles() as Array).has(SYMBOL_GATES_TILE))
+			# A real foreign camp on the same hex keeps its token: the client hides no band by the hex it shares.
+			_display_camp_scenario(dims, _symbol_home_army("home", SYMBOL_HOME_TILE), _symbol_gates_sighted(), true)
+			await _settle()
+			_assert_map("unit symbols - a real foreign camp on a sighted army's hex keeps its band token",
+				(_map.band_label_tiles() as Array).has(SYMBOL_GATES_TILE)
+				and _symbol_spec(_map.unit_symbol_specs(), SYMBOL_GATES_UNIT, UnitSymbolRenderer.SIDE_OTHER).size() > 0)
+	_display_camp_scenario(Vector2i(GRID_W, GRID_H), _symbol_home_army("home", SYMBOL_HOME_TILE), [], false)
 
 ## **THE CAMP-UNDER-ATTACK MARKS** (`CampStoryRenderer`): a dashed reach ring round the camp an army closes on and an
 ## arrow from the army, the occupier's flag over an occupied camp, and a battlefield mark that fades over its turns.

@@ -226,10 +226,14 @@ ferocity alone — frail, still costs you people"*. `fauna::hunt_injuries` adds 
   scalar, so **any** fatality, however fractional, costs a whole worker of throughput on the spot — a
   four-hunter raid losing a quarter of its capacity to a rabbit would be a balance change wearing a
   flavour note's clothes. (Measured: it broke two expedition tests before the fatal share went to `0`.)
-- **The `HuntDanger` feed line is now gated on a DEATH** (`fauna::NO_DEATHS_TO_REPORT`), not on
-  `FightCasualties::any()`. Every hunt produces some `wounded` now, so `any()` would push a
-  "cost N lives" line reading `0` for every band, every turn. The injury is real in the numbers and
-  becomes mechanically live with the rest of `wounded` when the recovery slice lands. **The gate did
+- **The `HuntDanger` feed line is told on a WHOLE LIFE, and applied on any death.** The casualties
+  are applied whenever `killed > fauna::NO_DEATHS_TO_REPORT`; the line is pushed only when the
+  rounded count reaches `fauna::FEWEST_LIVES_TO_REPORT` (1), through `fauna::lives_to_report`, and
+  its label says the whole number (`fauna::lives_phrase`: "1 life", "2 lives"). A fractional death
+  (0.3 of a person) is a real loss in the brackets and no line, because "cost 0 lives" and
+  "Wounded 0.572" read as nonsense. Every hunt produces some `wounded`, so a gate on
+  `FightCasualties::any()` would push a line for every band every turn; the wounded are on the
+  cohort's `WoundLedger` (`battles.md` -> "Wounds"). **The gate did
   not widen when the hunt report landed and must not** — the wounded ride `hunters_wounded` on every
   `hunt_report` instead, which is where a wounded-only turn became visible (`event-feed.md` → "The
   hunt report").

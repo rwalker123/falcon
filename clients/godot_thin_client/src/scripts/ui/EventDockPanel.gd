@@ -739,6 +739,13 @@ static func detail_phrase(detail: String, kind: String = "") -> String:
 						HudEventVocab.DETAIL_COORDINATE_FORMAT % [int(hex[0]), int(hex[1])]))
 					open_index = -1
 					continue
+			if HudEventVocab.DETAIL_WHOLE_PEOPLE_KEYS.has(open_key) and open_value.is_valid_float():
+				# People are counted whole: floor, never round a fraction up into a person, hide below one.
+				open_index = -1
+				var people := int(floorf(open_value.to_float()))
+				if people >= 1:
+					fragments.append(HudEventVocab.BATTLE_WOUNDED_FORMAT % people)
+				continue
 			fragments.append(_key_value_phrase(open_key, open_value))
 			open_index = fragments.size() - 1
 			continue

@@ -1049,6 +1049,11 @@ Godot client declined to *draw* most of it, which is presentation, not a boundar
 | 2 | **a foreign band standing where you can see** | a **redacted** row: `entity`, `band_id`, `faction`, `name`, `current_x`/`current_y`, `size`, `settlement_stage`. Everything else at its default |
 | 3 | **a foreign band anywhere else** | **no row at all** |
 
+**A foreign army or recon party is never a tier-2 row.** A party on an `Attack` march, or a recon party following
+an army (`ScoutPack.follow`), is published only as its `ArmySection.sighted` entry (`battles.md` -> "Sighting is a
+decision"); a band row for it would be drawn as a camp. So the viewer sees such a party exactly when its sighted set
+holds it, which is what lets a recon party stay concealed (`sighting::seen_from`) on ground the viewer can see.
+
 **Tier 2 exists rather than folding into tier 3** because the client already colours foreign markers
 by faction and draws them: with no row there is nothing to draw, and rendering that works today
 breaks. What it publishes is what standing on a ridge watching a stranger's camp tells you — where

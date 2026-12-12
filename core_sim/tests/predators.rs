@@ -270,15 +270,28 @@ fn a_dangerous_mammoth_hunt_costs_working_age_lives() {
         "a mammoth (attack 8 × ferocity 0.9) hunt must cost working-age lives: {before} -> {after}"
     );
 
-    let (feed_killed, feed_wounded) =
-        last_danger_casualties(&app).expect("a dangerous hunt pushes a hunt_danger feed line");
-    assert!(feed_killed > 0.0, "some hunters are killed: {feed_killed}");
-    assert!(
-        feed_wounded > 0.0,
-        "some hunters are wounded: {feed_wounded}"
-    );
-    // The bracket loss (working-age removal) matches the feed's reported dead.
-    assert!((killed - feed_killed).abs() < 1e-2);
+    let wounded = app
+        .world
+        .get::<PopulationCohort>(band)
+        .unwrap()
+        .wounded()
+        .to_f32();
+    assert!(wounded > 0.0, "some hunters are wounded: {wounded}");
+
+    // The feed tells whole lives only: a fraction of a death is applied above and not told.
+    match core_sim::lives_to_report(killed) {
+        Some(lives) => {
+            let (feed_killed, _) = last_danger_casualties(&app)
+                .expect("a hunt that costs a whole life pushes a hunt_danger feed line");
+            assert!(lives >= core_sim::FEWEST_LIVES_TO_REPORT);
+            // The bracket loss (working-age removal) matches the feed's reported dead.
+            assert!((killed - feed_killed).abs() < 1e-2);
+        }
+        None => assert!(
+            last_danger_casualties(&app).is_none(),
+            "a hunt that costs under half a life pushes no hunt_danger line: killed {killed}"
+        ),
+    }
 }
 
 /// A band hunting a **rabbit** (no combat block → attack 0, ferocity 0) loses **nobody**.
