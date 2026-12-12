@@ -263,8 +263,8 @@ const READOUT_SEPARATION := 6
 const PORTRAIT_COUNT := 8
 const PORTRAIT_PATH_FORMAT := "res://assets/portraits/war_leader_%02d.png"
 
-## Whether a unit is garrisoned: at home, in its camp (the opposite of `is_away`). The map draws no symbol for a
-## garrisoned unit; the camp's own token stands for it.
+## Whether a unit is garrisoned (the opposite of `is_away`). The map draws no symbol for a garrisoned unit. Today the
+## only garrison is the unit's band camp (status `home`); a city or barracks garrison is the same rule.
 static func is_garrisoned(unit: Dictionary) -> bool:
 	return not is_away(unit)
 

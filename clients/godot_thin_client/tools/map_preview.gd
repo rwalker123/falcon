@@ -8330,7 +8330,7 @@ func _band_ancestors_states() -> void:
 
 
 ## **STATE "unit symbols" -- THE NATO-STYLE SYMBOLS ON THE MAP.** My own placed units (rectangle frames) beside
-## another people's (diamonds): a garrisoned home guard (no symbol) in a battle at the camp, a stack of two,
+## another people's (diamonds): a garrisoned home guard (no symbol) in a battle, a stack of two,
 ## a fan of four (`x4`), an army with a subordinate (headquarters staff), one engaged unit, one cut off from
 ## supply, a sighted raider with a heading and a last-seen army (dashed, fading). Rendered at the three zoom
 ## levels, then the legend. Judged by the PNGs (`map_unit_symbols_*.png`, `unit_symbol_legend.png`) and by the
@@ -8503,7 +8503,7 @@ func _unit_symbol_states() -> void:
 		and String(seen_scouts.get(UnitSymbolRenderer.SPEC_NAME, "")) == "their recon"
 		and int(seen_scouts.get(UnitSymbolRenderer.SPEC_FACTION, -1)) == SYMBOL_SEEN_SCOUT_FACTION)
 	var home := _symbol_spec(specs, 2, UnitSymbolRenderer.SIDE_OWN)
-	_assert_map("unit symbols - a garrisoned home guard draws no symbol, even in a battle at its camp",
+	_assert_map("unit symbols - a garrisoned home guard draws no symbol, even in a battle",
 		home.is_empty())
 	_assert_map("unit symbols - a unit with a subordinate carries the headquarters staff",
 		bool(_symbol_spec(specs, 8, UnitSymbolRenderer.SIDE_OWN).get(UnitSymbolRenderer.SPEC_COMMAND, false))

@@ -23,8 +23,8 @@ extends RefCounted
 ## camp icon, with its level mark and count from mid zoom, and a small `M` once the camp's militia is called up
 ## in a battle at that camp. A sally is a separate Drafted unit and draws full size.
 ##
-## **A GARRISONED UNIT IS NOT DRAWN** (`HudArmyVocab.is_garrisoned`: any unit at home, whatever its kind): the
-## camp's own tent stands for it. A unit draws only once it is out on a march.
+## **A GARRISONED UNIT IS NOT DRAWN** (`HudArmyVocab.is_garrisoned`), whatever its kind and wherever it is
+## garrisoned. A unit draws only while it is out of garrison: marching, arrived, engaged or returning.
 ##
 ## **THE MODEL IS BUILT APART FROM THE DRAWING** (`build_specs`): the spec dictionaries are what the harness
 ## asserts on, and the legend frame draws the same specs through `draw_symbol`.
@@ -224,7 +224,7 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 		var tile := Vector2i(int(unit.get("x", 0)), int(unit.get("y", 0)))
 		var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
 		var band := int(unit.get(HudArmyVocab.UNIT_BAND_KEY, 0))
-		# A garrisoned unit is not drawn: the camp's tent stands for it.
+		# A garrisoned unit is not drawn.
 		if HudArmyVocab.is_garrisoned(unit):
 			continue
 		var spec := {
