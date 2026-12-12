@@ -281,6 +281,8 @@ func _ready() -> void:
 
 	await _run_saves_states()
 	await _run_new_game_states()
+	# APPENDED LAST so no earlier frame moves (`.claude/rules/client/harness-menu-workbench.md`).
+	await _run_manuals_states()
 
 	_finish()
 
@@ -1498,6 +1500,67 @@ func _finish() -> void:
 	else:
 		print("menu_preview: run complete — no failures")
 	get_tree().quit(EXIT_FAILED if _failures > 0 else EXIT_OK)
+
+
+## **THE MANUALS PANE** (`.claude/rules/client/manuals-viewer.md`), landing mode: the grouped document
+## list, then the reader on a chapter that carries a table and a list, then the Escape ladder. Rendered
+## from whatever `res://manual/` holds, so a thin manual shows a thin list rather than failing; the
+## claims are about the SHELL's behaviour (Escape steps out of the reader first), not about prose.
+func _run_manuals_states() -> void:
+	_bg.color = HudStyle.GROUND
+	_shell.mode = MenuShell.LANDING
+	_shell._activate_item(MenuShell.PANE_MANUALS)
+	await _settle()
+	if _shell._manuals == null:
+		_fail("manuals: the pane built no ManualsPane")
+		return
+	await _save("menu_manuals_list")
+	if _shell.consume_escape():
+		_fail("manuals: Escape on the list was consumed, so it could never resume the menu")
+	# The first chapter that has a table and a list is the one worth looking at.
+	var chosen := {}
+	for doc in ManualLibrary.player_docs():
+		var text := ManualLibrary.read_text(String(doc["path"]))
+		if text.contains("\n|") and text.contains("\n- "):
+			chosen = doc
+			break
+	if chosen.is_empty():
+		var player := ManualLibrary.player_docs()
+		if player.is_empty():
+			_fail("manuals: no player manual chapters under res://manual")
+			return
+		chosen = player[0]
+	_shell._manuals.open_doc(chosen)
+	# Prefer a section that actually holds a table, so the frame shows one.
+	for k in _shell._manuals.section_count():
+		_shell._manuals.open_section(k)
+		if _shell._manuals.current_bbcode().contains("[table="):
+			break
+	await _settle()
+	await _save("menu_manuals_reader")
+	if not _shell._manuals.is_reading():
+		_fail("manuals: opening a chapter did not enter the reader")
+	if not _shell.consume_escape():
+		_fail("manuals: Escape in the reader was not consumed")
+	if _shell._manuals.is_reading():
+		_fail("manuals: Escape left the reader open")
+	_bg.color = MAP_TONE
+	_shell.mode = MenuShell.PAUSE
+	_shell._activate_item(MenuShell.PANE_MANUALS)
+	await _settle()
+	_shell._manuals.open_doc(chosen)
+	await _settle()
+	await _save("menu_manuals_reader_pause")
+	# The big one: the 171 KB design document must open and turn a page without a visible stall.
+	for doc in ManualLibrary.dev_docs():
+		if String(doc["title"]) == ManualLibrary.DESIGN_DOC_TITLE:
+			var t0 := Time.get_ticks_msec()
+			_shell._manuals.open_doc(doc, 3)
+			await _settle()
+			print("menu_preview: design document opened in %d ms (%d sections)" % [
+				Time.get_ticks_msec() - t0, _shell._manuals.section_count()])
+			await _save("menu_manuals_reader_design")
+			break
 
 
 func _settle() -> void:
