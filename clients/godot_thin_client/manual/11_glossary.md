@@ -28,3 +28,12 @@
 | Dealing | An offer from another people: Accept, Refuse or Counter |
 | Road rights, Open borders, Agreed trade | Treaties between peoples |
 | Ready for Improvement | Land and herds your people could improve now |
+| Army, Warriors | Your fighters, set per band; never put to work |
+| Militia | Workers called up to fight when the camp is attacked |
+| Order of battle | Your army as a tree of units (B) |
+| Unit, Home guard | A body of warriors; a band's warriors at home |
+| Draft | Take warriors from the Home guard into a unit you can send out |
+| Raid, Raze, Conquer | What a unit does with a camp it has taken |
+| Battle in the open | A fight between armies that meet away from any camp |
+| Sighted | Another people's army your people can see |
+| Sally | The home guard sent out against an army |
