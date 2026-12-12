@@ -7352,6 +7352,9 @@ fn handle_unit_order(
             *target_band,
             *food_turns,
         ),
+        UnitOrderAction::Attack { unit, enemy_unit } => {
+            core_sim::army::march::apply_unit_attack(world, faction, *unit, *enemy_unit)
+        }
         UnitOrderAction::Recall { unit } => {
             core_sim::army::march::apply_unit_recall(world, faction, *unit)
         }
@@ -9704,6 +9707,7 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::CampRaided => "Camp raided",
         CommandEventKind::CampRazed => "Camp razed",
         CommandEventKind::CampConquered => "Camp conquered",
+        CommandEventKind::ArmySighted => "Army sighted",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",

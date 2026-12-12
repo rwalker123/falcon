@@ -133,7 +133,8 @@ pub(super) fn resolve_unit_battles(
                     unit.faction != camp_faction
                         && party_of.contains_key(&unit.id)
                         && unit.march.as_ref().is_some_and(|march| {
-                            march.target == camp_id && march.phase == MarchPhase::Arrived
+                            march.target.band() == Some(camp_id)
+                                && march.phase == MarchPhase::Arrived
                         })
                 })
                 .map(|unit| (unit.id, unit.faction))

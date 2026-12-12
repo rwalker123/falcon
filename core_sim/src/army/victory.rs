@@ -107,7 +107,7 @@ pub fn resolve_victory(
     let (faction, target) = {
         let oob = world.resource::<OrderOfBattle>();
         let found = oob.get(unit)?;
-        (found.faction, found.march.as_ref()?.target)
+        (found.faction, found.march.as_ref()?.target.band()?)
     };
     let party = find_party(world, unit);
     let camp = band_entity(world, target)
@@ -170,7 +170,8 @@ pub fn resolve_victory(
             u.id != unit
                 && u.faction == faction
                 && u.march.as_ref().is_some_and(|m| {
-                    m.target == target && matches!(m.phase, MarchPhase::AwaitingVictory { .. })
+                    m.target.band() == Some(target)
+                        && matches!(m.phase, MarchPhase::AwaitingVictory { .. })
                 })
         })
         .map(|u| u.id)

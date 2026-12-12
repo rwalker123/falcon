@@ -1,7 +1,7 @@
 //! Army-section FlatBuffers serialization - the order of battle of the viewer's own army.
 
 use crate::codec::{map_rows, map_rows_if_present, text, FbBuilder};
-use crate::state::army::{UnitItemState, UnitState};
+use crate::state::army::{SightedArmyState, UnitItemState, UnitState};
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
@@ -65,6 +65,7 @@ fn create_units<'a>(
                     morale: unit.morale,
                     fatigue: unit.fatigue,
                     routed: unit.routed,
+                    targetUnit: unit.target_unit,
                 },
             )
         })
@@ -77,7 +78,14 @@ pub(crate) fn serialize_army_section<'a>(
     snapshot: &WorldSnapshot,
 ) -> WIPOffset<fb::ArmySection<'a>> {
     let units = create_units(builder, &snapshot.army);
-    fb::ArmySection::create(builder, &fb::ArmySectionArgs { units: Some(units) })
+    let sighted = create_sighted(builder, &snapshot.sighted_armies);
+    fb::ArmySection::create(
+        builder,
+        &fb::ArmySectionArgs {
+            units: Some(units),
+            sighted: Some(sighted),
+        },
+    )
 }
 
 pub(crate) fn serialize_army_section_delta<'a>(
@@ -89,7 +97,11 @@ pub(crate) fn serialize_army_section_delta<'a>(
         .army
         .as_ref()
         .map(|units| create_units(builder, units));
-    fb::ArmySection::create(builder, &fb::ArmySectionArgs { units })
+    let sighted = delta
+        .sighted_armies
+        .as_ref()
+        .map(|sighted| create_sighted(builder, sighted));
+    fb::ArmySection::create(builder, &fb::ArmySectionArgs { units, sighted })
 }
 
 fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
@@ -124,14 +136,57 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         morale: unit.morale(),
         fatigue: unit.fatigue(),
         routed: unit.routed(),
+        target_unit: unit.targetUnit(),
+    }
+}
+
+fn create_sighted<'a>(
+    builder: &mut FbBuilder<'a>,
+    sighted: &[SightedArmyState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::SightedArmyState<'a>>>> {
+    let offsets: Vec<_> = sighted
+        .iter()
+        .map(|army| {
+            let unit_name = builder.create_string(&army.unit_name);
+            let people_name = builder.create_string(&army.people_name);
+            fb::SightedArmyState::create(
+                builder,
+                &fb::SightedArmyStateArgs {
+                    unit: army.unit,
+                    faction: army.faction,
+                    unitName: Some(unit_name),
+                    peopleName: Some(people_name),
+                    x: army.x,
+                    y: army.y,
+                    size: army.size,
+                    firstSeenTurn: army.first_seen_turn,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+fn decode_sighted(army: fb::SightedArmyState<'_>) -> SightedArmyState {
+    SightedArmyState {
+        unit: army.unit(),
+        faction: army.faction(),
+        unit_name: text(army.unitName()),
+        people_name: text(army.peopleName()),
+        x: army.x(),
+        y: army.y(),
+        size: army.size(),
+        first_seen_turn: army.firstSeenTurn(),
     }
 }
 
 pub(crate) fn decode_army_section(section: fb::ArmySection<'_>, snapshot: &mut WorldSnapshot) {
     snapshot.army = map_rows(section.units(), decode_unit);
+    snapshot.sighted_armies = map_rows(section.sighted(), decode_sighted);
 }
 
 pub(crate) fn decode_army_section_delta(section: fb::ArmySection<'_>, delta: &mut WorldDelta) {
     // Absent is "unchanged this frame", exactly as the serializer left it.
     delta.army = map_rows_if_present(section.units(), decode_unit);
+    delta.sighted_armies = map_rows_if_present(section.sighted(), decode_sighted);
 }

@@ -374,6 +374,7 @@ pub mod knowledge {
                 trade_history: Vec::new(),
                 battles: Vec::new(),
                 army: Vec::new(),
+                sighted_armies: Vec::new(),
                 goodwill: Vec::new(),
                 own_goodwill: Vec::new(),
                 goodwill_cuts: Default::default(),

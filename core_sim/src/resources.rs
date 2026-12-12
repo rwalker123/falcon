@@ -1872,6 +1872,11 @@ pub enum CommandEventKind {
     CampRazed,
     /// **A winning unit conquered a camp** - the band changed people. Same shape.
     CampConquered,
+    /// **Another people's away army came into the owner's sight** (`army::sighting`): edge-gated on
+    /// the sighted set, so it fires on entry and again after the army left sight and returned.
+    /// Detail `unit=<id> faction=<id> x= y= size= near_unit=<id>|near_band=<id> near_name=
+    /// distance= direction=`. Appended after [`Self::CampConquered`].
+    ArmySighted,
 }
 
 impl CommandEventKind {
@@ -1938,6 +1943,7 @@ impl CommandEventKind {
             CommandEventKind::CampRaided => "camp_raided",
             CommandEventKind::CampRazed => "camp_razed",
             CommandEventKind::CampConquered => "camp_conquered",
+            CommandEventKind::ArmySighted => "army_sighted",
         }
     }
 }

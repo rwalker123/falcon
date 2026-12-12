@@ -77,6 +77,8 @@ pub struct SnapshotContext<'w> {
     /// The order of battle - published as the viewer's own army's units, and read for each own
     /// band's Warrior card (its Home unit's orders).
     pub order_of_battle: Option<Res<'w, crate::army::OrderOfBattle>>,
+    /// The enemy armies each people has in sight - published as the viewer's own list.
+    pub sighted_armies: Option<Res<'w, crate::army::sighting::SightedArmies>>,
     /// The naming ladders and the Home unit's name.
     pub army_config: Option<Res<'w, crate::army_config::ArmyConfigHandle>>,
     /// What other peoples are known to think of each viewer — published as the viewer's own rows.
@@ -349,6 +351,7 @@ pub(crate) struct SeatPublishState {
     trade_history: Whole<Vec<TradeRecordState>>,
     battles: Whole<Vec<BattleState>>,
     army: Whole<Vec<UnitState>>,
+    sighted_armies: Whole<Vec<SightedArmyState>>,
     goodwill: Whole<Vec<GoodwillState>>,
     own_goodwill: Whole<Vec<GoodwillState>>,
     goodwill_cuts: Whole<GoodwillCutsState>,
@@ -730,6 +733,7 @@ struct CampaignParts {
     trade_history: Option<Vec<TradeRecordState>>,
     battles: Option<Vec<BattleState>>,
     army: Option<Vec<UnitState>>,
+    sighted_armies: Option<Vec<SightedArmyState>>,
     goodwill: Option<Vec<GoodwillState>>,
     own_goodwill: Option<Vec<GoodwillState>>,
     goodwill_cuts: Option<GoodwillCutsState>,
@@ -765,6 +769,7 @@ struct CampaignBaselines<'a> {
     trade_history: &'a mut Whole<Vec<TradeRecordState>>,
     battles: &'a mut Whole<Vec<BattleState>>,
     army: &'a mut Whole<Vec<UnitState>>,
+    sighted_armies: &'a mut Whole<Vec<SightedArmyState>>,
     goodwill: &'a mut Whole<Vec<GoodwillState>>,
     own_goodwill: &'a mut Whole<Vec<GoodwillState>>,
     goodwill_cuts: &'a mut Whole<GoodwillCutsState>,
@@ -819,6 +824,7 @@ fn diff_campaign(
         trade_history: diff_whole(baseline.trade_history, &snapshot.trade_history, write),
         battles: diff_whole(baseline.battles, &snapshot.battles, write),
         army: diff_whole(baseline.army, &snapshot.army, write),
+        sighted_armies: diff_whole(baseline.sighted_armies, &snapshot.sighted_armies, write),
         goodwill: diff_whole(baseline.goodwill, &snapshot.goodwill, write),
         own_goodwill: diff_whole(baseline.own_goodwill, &snapshot.own_goodwill, write),
         goodwill_cuts: diff_whole(baseline.goodwill_cuts, &snapshot.goodwill_cuts, write),
@@ -1054,6 +1060,7 @@ impl SeatPublishState {
             trade_history: Whole::default(),
             battles: Whole::default(),
             army: Whole::default(),
+            sighted_armies: Whole::default(),
             goodwill: Whole::default(),
             own_goodwill: Whole::default(),
             goodwill_cuts: Whole::default(),
@@ -1232,6 +1239,7 @@ impl SeatPublishState {
             trade_history,
             battles,
             army,
+            sighted_armies,
             goodwill,
             own_goodwill,
             goodwill_cuts,
@@ -1362,6 +1370,7 @@ impl SeatPublishState {
                             trade_history,
                             battles,
                             army,
+                            sighted_armies,
                             goodwill,
                             own_goodwill,
                             goodwill_cuts,
@@ -1481,6 +1490,7 @@ impl SeatPublishState {
             trade_history: campaign_parts.trade_history,
             battles: campaign_parts.battles,
             army: campaign_parts.army,
+            sighted_armies: campaign_parts.sighted_armies,
             goodwill: campaign_parts.goodwill,
             own_goodwill: campaign_parts.own_goodwill,
             goodwill_cuts: campaign_parts.goodwill_cuts,
@@ -1697,6 +1707,8 @@ impl SeatPublishState {
             .reset(entry.snapshot.trade_history.clone());
         self.battles.reset(entry.snapshot.battles.clone());
         self.army.reset(entry.snapshot.army.clone());
+        self.sighted_armies
+            .reset(entry.snapshot.sighted_armies.clone());
         self.goodwill.reset(entry.snapshot.goodwill.clone());
         self.own_goodwill.reset(entry.snapshot.own_goodwill.clone());
         self.goodwill_cuts
@@ -1941,6 +1953,7 @@ impl SeatPublishState {
             trade_history: None,
             battles: None,
             army: None,
+            sighted_armies: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2100,6 +2113,7 @@ impl SeatPublishState {
             trade_history: None,
             battles: None,
             army: None,
+            sighted_armies: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2243,6 +2257,7 @@ impl SeatPublishState {
             trade_history: None,
             battles: None,
             army: None,
+            sighted_armies: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2812,6 +2827,7 @@ pub fn capture_snapshot(
         trade_history,
         battles,
         order_of_battle,
+        sighted_armies,
         army_config,
         known_goodwill,
         goodwill,
@@ -4493,6 +4509,24 @@ pub fn capture_snapshot(
                 )
             })
             .unwrap_or_default();
+        // **THE ARMIES THE VIEWER SIGHTS** - the viewer's own people's set only.
+        let sighted_states: Vec<SightedArmyState> = sighted_armies
+            .as_deref()
+            .map(|set| {
+                set.of_people(viewer)
+                    .map(|(unit, army)| SightedArmyState {
+                        unit: unit.0,
+                        faction: army.faction.0,
+                        unit_name: army.name.clone(),
+                        people_name: army.people_name.clone(),
+                        x: army.tile.x,
+                        y: army.tile.y,
+                        size: army.size,
+                        first_seen_turn: army.first_seen_turn,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         // **THE VIEWER'S OWN ARMY** - the order of battle of the viewer's faction only.
         let army_states = order_of_battle
             .as_deref()
@@ -4889,6 +4923,7 @@ pub fn capture_snapshot(
             trade_history: trade_history_states,
             battles: battle_states,
             army: army_states,
+            sighted_armies: sighted_states,
             goodwill: goodwill_states,
             own_goodwill: own_goodwill_states,
             goodwill_cuts: goodwill_cuts_state,

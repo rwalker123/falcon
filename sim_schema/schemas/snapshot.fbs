@@ -7294,10 +7294,29 @@ table UnitState {
   morale:float = 1;
   fatigue:float = 0;
   routed:bool = false;
+  // The enemy unit an away unit is chasing (`unit_attack`); 0 = a band target or at home. Then
+  // `targetName` is that army's name. Appended last.
+  targetUnit:ulong = 0;
+}
+
+// ONE ARMY OF ANOTHER PEOPLE THE VIEWER'S PEOPLE HAS SIGHTED (docs/plan_battles.md "Armies that meet
+// on the way"). VIEWER-SCOPED: the viewer's own people's sighted set only. `size` is the unit's
+// warriors; `firstSeenTurn` is the turn it entered sight.
+table SightedArmyState {
+  unit:ulong = 0;
+  faction:uint = 0;
+  unitName:string;
+  peopleName:string;
+  x:uint = 0;
+  y:uint = 0;
+  size:uint = 0;
+  firstSeenTurn:ulong = 0;
 }
 
 table ArmySection {
   units:[UnitState];
+  // The armies of other peoples the viewer's people has sighted, the whole list; appended last.
+  sighted:[SightedArmyState];
 }
 
 // --- Treaties (docs/plan_early_diplomacy.md §3, issue #233) --------------------------------------

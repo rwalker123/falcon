@@ -1128,6 +1128,7 @@ fn seed_snapshot() -> WorldSnapshot {
     for unit in &mut s.army {
         unit.requested = rows();
     }
+    s.sighted_armies = rows();
 
     // --- goodwill --------------------------------------------------------
     // What other peoples are known to think of the viewer's; the cuts are a single table, saturated

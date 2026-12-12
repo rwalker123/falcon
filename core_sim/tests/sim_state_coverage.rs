@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 67] = [
+const SIM_STATE_RESOURCES: [&str; 68] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -93,6 +93,9 @@ const SIM_STATE_RESOURCES: [&str; 67] = [
     // The order of battle: the units a player drafted, their orders and requests, and the counter
     // their ids come from. Nothing rebuilds a drafted unit, so a restore puts the tree back whole.
     "OrderOfBattle",
+    // What each people has sighted of other peoples' armies: the next turn's entry trigger and
+    // `first_seen_turn` read it, and `unit_attack` is judged against it. Saved, not derived.
+    "SightedArmies",
     // What each people thinks of each other, as its reasons, and what it is known to think of you
     // — credits accumulate over turns and nothing rebuilds them.
     "Goodwill",

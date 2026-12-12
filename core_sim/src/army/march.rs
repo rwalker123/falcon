@@ -16,7 +16,7 @@ use bevy::prelude::*;
 use super::orders::{applied, kind, own_unit, UnitApplied};
 use super::requested::default_requested;
 use super::system::sync_order_of_battle_world;
-use super::{MarchPhase, OrderOfBattle, UnitId, UnitKind, UnitMarch};
+use super::{MarchPhase, MarchTarget, OrderOfBattle, UnitId, UnitKind, UnitMarch};
 use crate::carry::carry_capacity;
 use crate::combat_config::CombatConfigHandle;
 use crate::command_seam::CommandRefusal;
@@ -136,36 +136,7 @@ pub fn apply_unit_march(
             format!("{VERB}: only a drafted unit can be sent; the army, a band's unit and its home guard stay."),
         ));
     }
-    if found.is_away() {
-        return Err(refused(
-            kind(),
-            format!("{VERB}: that unit is already away."),
-        ));
-    }
-    if world
-        .resource::<OrderOfBattle>()
-        .children(found.id)
-        .into_iter()
-        .next()
-        .is_some()
-    {
-        return Err(refused(
-            kind(),
-            format!("{VERB}: that unit holds sub-units; send them or move them out first."),
-        ));
-    }
-    if found.warriors == 0 {
-        return Err(refused(
-            kind(),
-            format!("{VERB}: that unit holds no warriors."),
-        ));
-    }
-    let Some(band) = found.band else {
-        return Err(refused(kind(), format!("{VERB}: that unit holds no band.")));
-    };
-    let Some(band_entity) = band_entity(world, band) else {
-        return Err(refused(kind(), format!("{VERB}: its band is gone.")));
-    };
+    let band_entity = check_launchable(world, &found, VERB)?;
     let gate = check_destination(world, faction, band_entity, target_band, VERB)
         .map_err(|reason| refused(kind(), reason))?;
     if gate.destination_faction == faction {
@@ -183,6 +154,243 @@ pub fn apply_unit_march(
             .unwrap_or_default()
     };
 
+    Ok(launch_party(
+        world,
+        faction,
+        &found,
+        band_entity,
+        MarchTarget::Band(BandId(target_band)),
+        &target_name,
+        gate.aim,
+        food_turns,
+    ))
+}
+
+/// **SEND A UNIT AT A SIGHTED ARMY** - `unit_attack <faction> <unit> <enemy_unit>`
+/// (`.claude/rules/core_sim/battles.md` -> "Sighting is a decision").
+///
+/// The enemy unit must be in the faction's sighted set now and be another people's. A Drafted unit
+/// at home launches exactly as `unit_march` does (the same kit and food rules); one already away is
+/// retargeted and walks on from where it stands. A **Home** unit's warriors are derived (the Warrior
+/// row less what is drafted), so it cannot carry a march itself: its whole strength is drafted into a
+/// new sally unit, `<band> sally`, and that is sent. Nothing is changed until every refusal is passed.
+pub fn apply_unit_attack(
+    world: &mut World,
+    faction: FactionId,
+    unit: u64,
+    enemy_unit: u64,
+) -> Result<UnitApplied, CommandRefusal> {
+    const VERB: &str = "unit_attack";
+    let found = own_unit(world, faction, unit)?;
+    let enemy_id = UnitId(enemy_unit);
+    if world
+        .resource::<OrderOfBattle>()
+        .get(enemy_id)
+        .is_some_and(|enemy| enemy.faction == faction)
+    {
+        return Err(refused(
+            kind(),
+            format!("{VERB}: own_unit: unit {enemy_unit} is one of your own."),
+        ));
+    }
+    let Some(sighted) = world
+        .get_resource::<super::sighting::SightedArmies>()
+        .and_then(|set| set.get(faction, enemy_id))
+        .cloned()
+    else {
+        return Err(refused(
+            kind(),
+            format!("{VERB}: not_sighted: unit {enemy_unit} is not in sight of your people now."),
+        ));
+    };
+    let target = MarchTarget::Army {
+        faction: sighted.faction,
+        unit: enemy_id,
+    };
+    match found.kind {
+        UnitKind::Drafted if found.is_away() => {
+            retarget(world, &found, target, &sighted.name, VERB)
+        }
+        UnitKind::Drafted => {
+            let band_entity = check_launchable(world, &found, VERB)?;
+            Ok(launch_party(
+                world,
+                faction,
+                &found,
+                band_entity,
+                target,
+                &sighted.name,
+                sighted.tile,
+                None,
+            ))
+        }
+        UnitKind::Home => {
+            let Some(band) = found.band else {
+                return Err(refused(kind(), format!("{VERB}: that unit holds no band.")));
+            };
+            let held = super::orders::band_warriors(world);
+            let home = world
+                .resource::<OrderOfBattle>()
+                .home_warriors(band, &held);
+            if home == 0 {
+                return Err(refused(
+                    kind(),
+                    format!("{VERB}: that unit holds no warriors."),
+                ));
+            }
+            let Some(band_entity) = band_entity(world, band) else {
+                return Err(refused(kind(), format!("{VERB}: its band is gone.")));
+            };
+            let band_name = world
+                .get::<BandName>(band_entity)
+                .map(|name| name.0.clone())
+                .unwrap_or_default();
+            let Some(parent) = world
+                .resource::<OrderOfBattle>()
+                .band_unit(band, UnitKind::Band)
+            else {
+                return Err(refused(
+                    kind(),
+                    format!("{VERB}: its band has no unit in the army."),
+                ));
+            };
+            let sally_id = {
+                let mut oob = world.resource_mut::<OrderOfBattle>();
+                let id = oob.create(faction, Some(parent), UnitKind::Drafted, Some(band));
+                if let Some(sally) = oob.units.get_mut(&id) {
+                    sally.warriors = home;
+                    sally.sally = true;
+                    sally.name = Some(format!("{band_name} sally"));
+                }
+                id
+            };
+            let sally = world
+                .resource::<OrderOfBattle>()
+                .get(sally_id)
+                .cloned()
+                .expect("the sally was just created");
+            Ok(launch_party(
+                world,
+                faction,
+                &sally,
+                band_entity,
+                target,
+                &sighted.name,
+                sighted.tile,
+                None,
+            ))
+        }
+        _ => Err(refused(
+            kind(),
+            format!("{VERB}: only a drafted unit or a home guard can be sent; the army and a band's unit stay."),
+        )),
+    }
+}
+
+/// Point an away unit at a sighted army: it walks on from where it stands, chasing the target's
+/// current tile. A unit in a fight or waiting on a victory order is refused.
+fn retarget(
+    world: &mut World,
+    found: &super::Unit,
+    target: MarchTarget,
+    target_name: &str,
+    verb: &str,
+) -> Result<UnitApplied, CommandRefusal> {
+    let phase = found.march.as_ref().map(|march| march.phase);
+    if !matches!(
+        phase,
+        Some(MarchPhase::Marching | MarchPhase::Arrived | MarchPhase::Returning)
+    ) {
+        return Err(refused(
+            kind(),
+            format!("{verb}: that unit is fighting or waiting on a victory order; it cannot be retargeted now."),
+        ));
+    }
+    if let Some(party) = find_party(world, found.id) {
+        if let Some(mut expedition) = world.get_mut::<Expedition>(party) {
+            if let ExpeditionMission::Attack {
+                target: party_target,
+                target_name: party_name,
+                ..
+            } = &mut expedition.mission
+            {
+                *party_target = target;
+                *party_name = target_name.to_string();
+            }
+            expedition.phase = ExpeditionPhase::Outbound;
+        }
+        world
+            .entity_mut(party)
+            .remove::<crate::components::BandTravel>();
+    }
+    if let Some(march) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&found.id)
+        .and_then(|unit| unit.march.as_mut())
+    {
+        march.target = target;
+        march.target_name = target_name.to_string();
+        march.phase = MarchPhase::Marching;
+    }
+    Ok(applied(
+        world,
+        found.id,
+        &format!("turns to attack {target_name}"),
+    ))
+}
+
+/// **A unit is ready to leave**: at home, a leaf, with warriors and a live band. Returns the band's
+/// entity. Nothing is changed.
+pub(crate) fn check_launchable(
+    world: &mut World,
+    found: &super::Unit,
+    verb: &str,
+) -> Result<Entity, CommandRefusal> {
+    if found.is_away() {
+        return Err(refused(
+            kind(),
+            format!("{verb}: that unit is already away."),
+        ));
+    }
+    if world
+        .resource::<OrderOfBattle>()
+        .children(found.id)
+        .into_iter()
+        .next()
+        .is_some()
+    {
+        return Err(refused(
+            kind(),
+            format!("{verb}: that unit holds sub-units; send them or move them out first."),
+        ));
+    }
+    if found.warriors == 0 {
+        return Err(refused(
+            kind(),
+            format!("{verb}: that unit holds no warriors."),
+        ));
+    }
+    let Some(band) = found.band else {
+        return Err(refused(kind(), format!("{verb}: that unit holds no band.")));
+    };
+    band_entity(world, band).ok_or_else(|| refused(kind(), format!("{verb}: its band is gone.")))
+}
+
+/// **Take a drafted unit's party out of its band and send it** - the one launch both `unit_march`
+/// and `unit_attack` end in. Every refusal has been passed; this debits the band.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn launch_party(
+    world: &mut World,
+    faction: FactionId,
+    found: &super::Unit,
+    band_entity: Entity,
+    target: MarchTarget,
+    target_name: &str,
+    aim_tile: UVec2,
+    food_turns: Option<u32>,
+) -> UnitApplied {
+    let target_name = target_name.to_string();
     // ---- resolved; from here the band is debited ---------------------------------------------
     let equipment = world.resource::<EquipmentConfigHandle>().get();
     let expedition_cfg = world.resource::<ExpeditionConfigHandle>().get();
@@ -191,7 +399,7 @@ pub fn apply_unit_march(
     let (band_pos, cohort_template) = {
         let cohort = world
             .get::<PopulationCohort>(band_entity)
-            .ok_or_else(|| refused(kind(), format!("{VERB}: its band has no people.")))?
+            .expect("the launch checked the band has people")
             .clone();
         (tile_position(world, &cohort), cohort)
     };
@@ -200,12 +408,12 @@ pub fn apply_unit_march(
         width: sim.grid_size.x,
         wrap: sim.map_topology.wrap_horizontal,
     };
-    let from = band_pos.unwrap_or(gate.aim);
-    let distance = hex_distance_wrapped(from, gate.aim, grid.width, grid.wrap);
+    let from = band_pos.unwrap_or(aim_tile);
+    let distance = hex_distance_wrapped(from, aim_tile, grid.width, grid.wrap);
     let pace = hexes_this_turn(
         Mover::People,
         from,
-        gate.aim,
+        aim_tile,
         battle.battle.movement_tuning(),
         grid,
     );
@@ -229,7 +437,7 @@ pub fn apply_unit_march(
     {
         let mut cohort = world
             .get_mut::<PopulationCohort>(band_entity)
-            .ok_or_else(|| refused(kind(), format!("{VERB}: its band has no people.")))?;
+            .expect("the launch checked the band has people");
         cohort.working = (cohort.working - party_workers).max(Scalar::zero());
         cohort.sync_size();
     }
@@ -299,7 +507,7 @@ pub fn apply_unit_march(
         .expect("the roster ships the item-less `none` kit");
     let provisions_total = provisions.total().to_f32();
     let mission = ExpeditionMission::Attack {
-        target: BandId(target_band),
+        target,
         unit: found.id,
         target_name: target_name.clone(),
     };
@@ -337,7 +545,7 @@ pub fn apply_unit_march(
         .get_mut(&found.id)
     {
         unit.march = Some(UnitMarch {
-            target: BandId(target_band),
+            target,
             target_name: target_name.clone(),
             phase: MarchPhase::Marching,
         });
@@ -352,19 +560,19 @@ pub fn apply_unit_march(
     } else {
         String::new()
     };
-    Ok(applied(
+    let object = match target {
+        MarchTarget::Band(band) if target_name.is_empty() => format!("band {}", band.0),
+        MarchTarget::Army { unit, .. } if target_name.is_empty() => format!("unit {}", unit.0),
+        _ => target_name,
+    };
+    applied(
         world,
         found.id,
         &format!(
-            "marches on {} with {warriors} warriors, {weapon_units} weapons and {:.0} turns of food.{short_food}",
-            if target_name.is_empty() {
-                format!("band {target_band}")
-            } else {
-                target_name
-            },
+            "marches on {object} with {warriors} warriors, {weapon_units} weapons and {:.0} turns of food.{short_food}",
             supply.food_turns,
         ),
-    ))
+    )
 }
 
 /// **TURN AN AWAY UNIT HOME** - `unit_recall <faction> <unit>`. The party walks home as any

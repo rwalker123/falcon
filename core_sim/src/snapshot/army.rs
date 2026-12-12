@@ -123,7 +123,16 @@ pub(crate) fn unit_states(
                     .as_ref()
                     .map_or(HOME_STATUS, |march| march.phase.as_str())
                     .to_string(),
-                target_band: unit.march.as_ref().map_or(0, |march| march.target.0),
+                target_band: unit
+                    .march
+                    .as_ref()
+                    .and_then(|march| march.target.band())
+                    .map_or(0, |band| band.0),
+                target_unit: unit
+                    .march
+                    .as_ref()
+                    .and_then(|march| march.target.army_unit())
+                    .map_or(0, |enemy| enemy.0),
                 target_name: unit
                     .march
                     .as_ref()

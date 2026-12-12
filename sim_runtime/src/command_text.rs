@@ -416,6 +416,12 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "unit_march <faction_id> <unit_id> <target_band_id> [food=<turns>]",
     },
     CommandVerbHelp {
+        verb: "unit_attack",
+        aliases: &[],
+        summary: "SEND A UNIT AT ANOTHER PEOPLE'S ARMY your people has sighted. A drafted unit at home (or a home guard, whose warriors march out as a new unit) leaves its band as a party; a unit already away turns on it. The unit walks to the army's current tile each turn and fights it in the open on contact. Refused unless the army is in your people's sighted set now and belongs to another people.",
+        usage: "unit_attack <faction_id> <unit_id> <enemy_unit_id>",
+    },
+    CommandVerbHelp {
         verb: "unit_recall",
         aliases: &[],
         summary: "TURN A MARCHING UNIT HOME. Refused while the unit is in a battle (order it to retreat instead).",
@@ -1985,7 +1991,8 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             })
         }
         "unit_draft" | "unit_resize" | "unit_disband" | "unit_rename" | "unit_orders"
-        | "unit_request" | "unit_move" | "unit_march" | "unit_recall" | "unit_victory" => {
+        | "unit_request" | "unit_move" | "unit_march" | "unit_attack" | "unit_recall"
+        | "unit_victory" => {
             let faction_str = parts
                 .next()
                 .ok_or(CommandParseError::MissingArgument("faction_id"))?;
@@ -2122,6 +2129,15 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         food_turns,
                     }
                 }
+                "unit_attack" => UnitOrderAction::Attack {
+                    unit: first_id,
+                    enemy_unit: parse_u64(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("enemy_unit_id"))?,
+                        "unit_attack enemy unit",
+                    )?,
+                },
                 "unit_recall" => UnitOrderAction::Recall { unit: first_id },
                 "unit_victory" => UnitOrderAction::Victory {
                     unit: first_id,
@@ -3738,6 +3754,9 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
                     line.push_str(&format!(" {UNIT_KEY_FOOD}={turns}"));
                 }
                 line
+            }
+            UnitOrderAction::Attack { unit, enemy_unit } => {
+                format!("unit_attack {faction_id} {unit} {enemy_unit}")
             }
             UnitOrderAction::Recall { unit } => format!("unit_recall {faction_id} {unit}"),
             UnitOrderAction::Victory { unit, order } => {
@@ -6664,6 +6683,16 @@ mod tests {
                         unit: 4,
                         target_band: 12,
                         food_turns: Some(6),
+                    },
+                },
+            ),
+            (
+                "unit_attack 1 4 17",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::Attack {
+                        unit: 4,
+                        enemy_unit: 17,
                     },
                 },
             ),

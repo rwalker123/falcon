@@ -374,7 +374,10 @@ fn a_launch_moves_people_row_weapons_and_food_out_of_the_band() {
 
     let march_state = unit_march(&rig.app, rig.unit).expect("the unit is away");
     assert_eq!(march_state.phase, MarchPhase::Marching);
-    assert_eq!(march_state.target, rig.rival_id);
+    assert_eq!(
+        march_state.target,
+        core_sim::army::MarchTarget::Band(rig.rival_id)
+    );
     let ExpeditionMission::Attack { unit, target, .. } = rig
         .app
         .world
@@ -385,7 +388,10 @@ fn a_launch_moves_people_row_weapons_and_food_out_of_the_band() {
     else {
         panic!("the party carries an Attack mission");
     };
-    assert_eq!((unit, target), (rig.unit, rig.rival_id));
+    assert_eq!(
+        (unit, target),
+        (rig.unit, core_sim::army::MarchTarget::Band(rig.rival_id))
+    );
 
     // The Home unit is not changed by an away unit, and shrink-to-fit leaves the away unit be.
     sync_order_of_battle_world(&mut rig.app.world);

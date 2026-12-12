@@ -64,4 +64,28 @@ pub struct UnitState {
     /// Its group broke.
     #[serde(default)]
     pub routed: bool,
+    /// The enemy unit an away unit is chasing (`unit_attack`); `0` for a band target or at home.
+    /// `target_name` then holds that army's name. Appended last.
+    #[serde(default)]
+    pub target_unit: u64,
+}
+
+/// **One army of another people the viewer's people has sighted** (`army::sighting`). Viewer-scoped:
+/// the viewer's own people's sighted set only. Appended to `ArmySection`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct SightedArmyState {
+    /// The enemy unit's id.
+    pub unit: u64,
+    /// The enemy unit's people.
+    pub faction: u32,
+    /// The unit's resolved name.
+    pub unit_name: String,
+    /// The people's name.
+    pub people_name: String,
+    pub x: u32,
+    pub y: u32,
+    /// Its warriors, as the viewer sees them.
+    pub size: u32,
+    /// The turn it entered the viewer's sighting.
+    pub first_seen_turn: u64,
 }

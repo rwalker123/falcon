@@ -485,6 +485,7 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         battles: _,
         // `decode_army_section`
         army: _,
+        sighted_armies: _,
         // `decode_goodwill_section`
         goodwill: _,
         own_goodwill: _,
@@ -600,6 +601,7 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         battles: _,
         // `decode_army_section_delta`
         army: _,
+        sighted_armies: _,
         // `decode_goodwill_section_delta`
         goodwill: _,
         own_goodwill: _,
@@ -1297,6 +1299,7 @@ mod round_trip_tests {
             trade_history: Some(world.trade_history.clone()),
             battles: Some(world.battles.clone()),
             army: Some(world.army.clone()),
+            sighted_armies: Some(world.sighted_armies.clone()),
             goodwill: Some(world.goodwill.clone()),
             own_goodwill: Some(world.own_goodwill.clone()),
             goodwill_cuts: Some(world.goodwill_cuts.clone()),
@@ -1372,6 +1375,7 @@ mod round_trip_tests {
             trade_history: Some(Vec::new()),
             battles: Some(Vec::new()),
             army: Some(Vec::new()),
+            sighted_armies: Some(Vec::new()),
             goodwill: Some(Vec::new()),
             own_goodwill: Some(Vec::new()),
             goodwill_cuts: Some(Default::default()),

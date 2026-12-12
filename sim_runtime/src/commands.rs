@@ -44,6 +44,7 @@ pub const UNIT_ACTION_ORDERS: &str = "orders";
 pub const UNIT_ACTION_REQUEST: &str = "request";
 pub const UNIT_ACTION_MOVE: &str = "move";
 pub const UNIT_ACTION_MARCH: &str = "march";
+pub const UNIT_ACTION_ATTACK: &str = "attack";
 pub const UNIT_ACTION_RECALL: &str = "recall";
 pub const UNIT_ACTION_VICTORY: &str = "victory";
 
@@ -87,6 +88,10 @@ pub enum UnitOrderAction {
         target_band: u64,
         food_turns: Option<u32>,
     },
+    /// **Send a unit at another people's army its people has sighted** (`unit_attack`): a drafted
+    /// unit (at home it marches out, away it is retargeted) or a home guard (its warriors march
+    /// out as a new unit). `enemy_unit` is the sighted unit's id.
+    Attack { unit: u64, enemy_unit: u64 },
     /// Turn a marching unit home.
     Recall { unit: u64 },
     /// The order a winning unit takes at the fallen camp: `raid`, `raze`, `conquer` or `withdraw`.
@@ -2770,6 +2775,11 @@ impl CommandEnvelope {
                         cmd.band_id = *target_band;
                         cmd.count = *food_turns;
                     }
+                    UnitOrderAction::Attack { unit, enemy_unit } => {
+                        cmd.action = UNIT_ACTION_ATTACK.to_string();
+                        cmd.unit = *unit;
+                        cmd.target_unit = *enemy_unit;
+                    }
                     UnitOrderAction::Recall { unit } => {
                         cmd.action = UNIT_ACTION_RECALL.to_string();
                         cmd.unit = *unit;
@@ -3706,6 +3716,10 @@ impl CommandEnvelope {
                         unit: cmd.unit,
                         target_band: cmd.band_id,
                         food_turns: cmd.count,
+                    },
+                    UNIT_ACTION_ATTACK => UnitOrderAction::Attack {
+                        unit: cmd.unit,
+                        enemy_unit: cmd.target_unit,
                     },
                     UNIT_ACTION_RECALL => UnitOrderAction::Recall { unit: cmd.unit },
                     UNIT_ACTION_VICTORY => UnitOrderAction::Victory {
@@ -5474,6 +5488,13 @@ mod tests {
                     unit: 4,
                     target_band: 12,
                     food_turns: Some(6),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Attack {
+                    unit: 4,
+                    enemy_unit: 17,
                 },
             },
             CommandPayload::UnitOrder {

@@ -250,7 +250,8 @@ state, not config: nothing rebuilds a drafted unit.
 Design: `docs/plan_battles.md` -> "Sending a unit, and what it carries". A Drafted unit is sent against a band of another
 people as a detached party; the unit stays in the order of battle, marked away.
 
-- **An away unit is `Unit.march: Option<UnitMarch { target, target_name, phase }>`** (`MarchPhase`: `Marching`, `Arrived`,
+- **An away unit is `Unit.march: Option<UnitMarch { target, target_name, phase }>`** (`target` is a `MarchTarget`: `Band(BandId)`
+  for `unit_march`, `Army { faction, unit }` for `unit_attack`, see "Sighting is a decision"; `MarchPhase`: `Marching`, `Arrived`,
   `Returning`; saved, `SAVE_FORMAT_VERSION` 95). `Unit::is_away` reads it. `drafted_total`, `drafted_home_of`,
   `warriors_of` (a band's Home count), `requested_rows` and sync's shrink-to-fit read the units at home only, so an
   away unit's warriors are neither the Home unit's nor trimmed when the Warrior row falls below them. An away unit is
@@ -285,7 +286,7 @@ people as a detached party; the unit stays in the order of battle, marked away.
   (empty when the viewer's people did not know the band's name at launch), `foodTurns`, `inSupply` (`false` and `0` at
   home). The native key set is `status`, `target_band`, `target_name`, `food_turns`, `in_supply`.
 - **Config:** `combat_config.json` -> `war`: `food_margin_turns` 2.0, `assault_radius` 0, `contact_radius` 1, `starving_desertion_share` 0.25 are
-  read by the march; `victory_order_wait_turns` 2, `captives_per_warrior` 0.5, `raze_burn_share` 0.5 and
+  read by the march; `unit_sight_tiles` 2 by the sighted set; `victory_order_wait_turns` 2, `captives_per_warrior` 0.5, `raze_burn_share` 0.5 and
   `conquest_grievance` 1.0 are read by the victory order.
 
 ### The march fights (`battle/unit_battle.rs`)
@@ -369,6 +370,43 @@ open.
   militia group. `BattleState` appends `siteKind` (`"camp"` / `"field"`), `fieldX`, `fieldY`; `camp` reads `0` for a field
   battle. A field battle's peoples are read off its Unit groups' units, so it reaches both and no third. Saved
   (`SAVE_FORMAT_VERSION` 96: `Battle.site`, `BattleGroup.holds_side`, `MarchPhase::Meeting`).
+
+### Sighting is a decision (`army/sighting.rs`)
+
+Design: `docs/plan_battles.md` -> "Armies that meet on the way". A people learns that another people's army is near
+and chooses what to do about it; nothing fights unless an order or a contact says so.
+
+- **The sighted set.** Each Visibility stage (the last system of its chain, `advance_sightings`), per registered people
+  P, an enemy away unit (an `ExpeditionMission::Attack` party of another people, in any phase) is **sighted** when its
+  tile is `Active` on P's map (the herd seam: `VisibilityLedger::is_visible`, short-circuited by `fog_enabled`), **or**
+  within `war.unit_sight_tiles` hexes (`combat_config.json` -> `war`, opening **2**) of any of P's own away units.
+  A marching unit's sight is only that radius: `calculate_visibility` still skips `Expedition` parties, so a march
+  never lights P's map.
+- **`SightedArmies` is saved state**, not derived (`SimState::sighted_armies`, `SAVE_FORMAT_VERSION` 97,
+  classified in `sim_state_coverage`): per people, enemy `UnitId` -> `SightedArmy { faction, name, people_name, tile,
+  size, first_seen_turn }`. Saved because the edge trigger reads last turn's set (a load must not re-announce every
+  army), a `unit_attack` is judged against it before any turn runs, and `first_seen_turn` is a fact nothing rebuilds.
+- **The event is edge-triggered.** `CommandEventKind::ArmySighted` (`"army_sighted"`, appended) files one line to P the turn
+  an enemy unit enters its set, and again after it leaves and re-enters. Label: `<people>: <unit> sighted at (x, y), N
+  warriors; D hexes <compass> of <own unit>`. Detail tokens: `unit= faction= x= y= size= near_unit=<id> | near_band=<id>
+  near_name= distance= direction=`. The "near" part names P's nearest own away unit, else its nearest own band.
+- **`unit_attack <faction> <unit> <enemy_unit>`** (`UnitOrderAction::Attack`, `UnitOrderCommand` field 109, action
+  `"attack"`, `target_unit = 14`; `apply_unit_attack`) is refused with `own_unit` when the enemy is the sender's own, and
+  with `not_sighted` unless the enemy is in the sender's set **now**. A Drafted unit at home launches through the same
+  `launch_party` as `unit_march` (same kit and food rules, aimed at the army's current tile); one already away (Marching,
+  Arrived or Returning) is retargeted in place; one fighting or awaiting a victory order is refused. **A Home unit**
+  cannot carry a march (its warriors are derived from the Warrior row), so its whole strength is drafted into a new
+  Drafted `Unit.sally` unit named `<band> sally` and that is sent; when its party folds home the warriors return to the
+  Warrior row and the unit is removed (`war.rs`), so the home guard is whole again.
+- **A chase.** `MarchTarget::Army` is walked toward the enemy party's **current** tile every turn (the band-target step,
+  halt and `send_home`); contact opens the field battle as for any two armies. If the target party is gone the chaser
+  turns home. A chaser cannot open a battle against an enemy that is `Arrived` or already fighting (contact needs
+  `Marching`/`Returning`).
+- **The wire.** `ArmySection.sighted: [SightedArmyState { unit, faction, unitName, peopleName, x, y, size, firstSeenTurn }]`
+  (`WorldSnapshot.sighted_armies` / `WorldDelta.sighted_armies`, whole-section replace, **viewer-scoped** to the viewer's own
+  people). `UnitState.targetUnit` is the chased army's id (0 for a band target); `targetBand` is 0 and `targetName` the
+  army's name for an army target.
+- Pinned by `tests/sighting.rs`.
 
 ### The victory orders (`army/victory.rs`)
 

@@ -1018,7 +1018,7 @@ message WarriorSettingsCommand {
 // move a unit. `action` names the verb; the other fields are the ones that verb reads.
 message UnitOrderCommand {
   uint32 faction_id = 1;
-  // "draft", "resize", "disband", "rename", "orders", "request", "move", "march", "recall" or "victory".
+  // "draft", "resize", "disband", "rename", "orders", "request", "move", "march", "attack", "recall" or "victory".
   string action = 2;
   // draft: the band whose home guard gives the warriors.
   uint64 band_id = 3;
@@ -1042,6 +1042,8 @@ message UnitOrderCommand {
   // march: the target band is `band_id`, the unit is `unit`, and `count` (optional) is the food
   // turns asked. recall: `unit`. victory: `unit`, and `item` is "raid", "raze", "conquer" or
   // "withdraw".
+  // attack: send `unit` (a drafted unit or a home guard) at the sighted army `target_unit`.
+  uint64 target_unit = 14;
 }
 
 // An order to one group of the battle at a band's camp, effective from the next round.

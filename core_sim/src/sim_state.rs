@@ -245,6 +245,10 @@ pub struct SimState {
     /// **The order of battle** (`crate::army`): the drafted units, their orders and requests, the
     /// faction ladders and the counter unit ids come from. State: nothing rebuilds a drafted unit.
     pub order_of_battle: crate::army::OrderOfBattle,
+    /// **What each people has sighted of other peoples' armies** (`crate::army::sighting`). State:
+    /// the next turn's edge trigger and `first_seen_turn` read it, and `unit_attack` is judged
+    /// against it before any turn runs after a load.
+    pub sighted_armies: crate::army::sighting::SightedArmies,
     /// **What each people thinks of each other, as its reasons** (`crate::goodwill`). State: credits
     /// accumulate over turns and nothing rebuilds them.
     pub goodwill: crate::goodwill::Goodwill,
@@ -519,6 +523,10 @@ pub fn capture_sim_state(world: &World) -> SimState {
             .get_resource::<crate::army::OrderOfBattle>()
             .cloned()
             .unwrap_or_default(),
+        sighted_armies: world
+            .get_resource::<crate::army::sighting::SightedArmies>()
+            .cloned()
+            .unwrap_or_default(),
         goodwill: world
             .get_resource::<crate::goodwill::Goodwill>()
             .cloned()
@@ -773,6 +781,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.pending_dealings.clone());
     world.insert_resource(state.battles.clone());
     world.insert_resource(state.order_of_battle.clone());
+    world.insert_resource(state.sighted_armies.clone());
     world.insert_resource(state.goodwill.clone());
     world.insert_resource(state.known_goodwill.clone());
     world.insert_resource(state.treaties.clone());

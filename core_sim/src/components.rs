@@ -2519,8 +2519,8 @@ pub enum ExpeditionMission {
     /// between peoples"): the party IS the unit. `advance_war` steers it, and
     /// `advance_expeditions` only folds it back once it is `Returning`.
     Attack {
-        /// The band it marches on, by durable id.
-        target: BandId,
+        /// What it marches on: a band by durable id, or a sighted army it chases.
+        target: crate::army::MarchTarget,
         /// The unit that is away (`army::OrderOfBattle`), the key a unit's party is found by.
         unit: crate::army::UnitId,
         /// The target's name as the sender knew it at launch, carried for `destination_name`'s reason.

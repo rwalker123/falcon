@@ -15,6 +15,7 @@
 pub mod march;
 pub mod orders;
 pub mod requested;
+pub mod sighting;
 pub mod system;
 pub mod victory;
 
@@ -94,6 +95,10 @@ pub struct Unit {
     /// band as an expedition party (`ExpeditionMission::Attack`), so they are in no band's Warrior row
     /// until they come home. `None` = at home.
     pub march: Option<UnitMarch>,
+    /// **A sally**: a Drafted unit made when a Home unit was sent at a sighted army
+    /// (`unit_attack`), carrying the home guard's whole strength. When its party folds home its
+    /// warriors go back to the Warrior row and the unit is removed, so the home guard is whole again.
+    pub sally: bool,
 }
 
 /// Where an away unit is in its march. Mirrors the party's [`crate::ExpeditionPhase`].
@@ -138,11 +143,38 @@ impl MarchPhase {
     }
 }
 
+/// **What an away unit is sent at**: a rival band's camp, or another people's army it sighted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MarchTarget {
+    /// A band, by durable id; the party walks to the camp's current tile.
+    Band(BandId),
+    /// Another people's away unit, chased at its CURRENT tile each turn (`army::sighting`).
+    Army { faction: FactionId, unit: UnitId },
+}
+
+impl MarchTarget {
+    /// The band this march is against, when it is against one.
+    pub fn band(self) -> Option<BandId> {
+        match self {
+            MarchTarget::Band(band) => Some(band),
+            MarchTarget::Army { .. } => None,
+        }
+    }
+
+    /// The enemy unit this march chases, when it chases one.
+    pub fn army_unit(self) -> Option<UnitId> {
+        match self {
+            MarchTarget::Army { unit, .. } => Some(unit),
+            MarchTarget::Band(_) => None,
+        }
+    }
+}
+
 /// **What an away unit is doing.** The party that carries it is found by its mission
 /// (`ExpeditionMission::Attack { unit, .. }`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitMarch {
-    pub target: BandId,
+    pub target: MarchTarget,
     /// The target's name as the sender knew it at launch.
     pub target_name: String,
     pub phase: MarchPhase,

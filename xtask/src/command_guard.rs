@@ -894,6 +894,7 @@ mod tests {
             // sim resolves it against the sender's contact ledger, so the verb is faction-addressed.
             "unit_march 0 4 71204",
             "unit_march 0 4 71204 food=6",
+            "unit_attack 0 4 17",
             "unit_recall 0 4",
             "unit_victory 0 4 raze",
         ] {

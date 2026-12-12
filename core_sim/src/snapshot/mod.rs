@@ -41,7 +41,8 @@ use sim_runtime::{
 };
 
 use sim_runtime::{
-    BattleState, BorderOverrideState, StandingLinkState, TradeRecordState, TreatyState, UnitState,
+    BattleState, BorderOverrideState, SightedArmyState, StandingLinkState, TradeRecordState,
+    TreatyState, UnitState,
 };
 
 use crate::{
@@ -1199,6 +1200,7 @@ mod tests {
             trade_history: Vec::new(),
             battles: Vec::new(),
             army: Vec::new(),
+            sighted_armies: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1294,6 +1296,7 @@ mod tests {
             trade_history: Vec::new(),
             battles: Vec::new(),
             army: Vec::new(),
+            sighted_armies: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1384,6 +1387,7 @@ mod tests {
             trade_history: Vec::new(),
             battles: Vec::new(),
             army: Vec::new(),
+            sighted_armies: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),

@@ -1153,6 +1153,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(army_handle)
         .insert_resource(army_metadata)
         .init_resource::<army::OrderOfBattle>()
+        .init_resource::<army::sighting::SightedArmies>()
         .insert_resource(combat_metadata)
         .insert_resource(creatures_handle)
         .insert_resource(creatures_metadata)
@@ -1822,6 +1823,9 @@ pub fn build_headless_app() -> App {
                     visibility_systems::light_kept_routes,
                     visibility_systems::apply_visibility_decay,
                     sites::discover_sites,
+                    // **Which of another people's armies each people has sighted**, off the
+                    // settled `Active` tiles and its own away units' sight; tells it once on entry.
+                    army::sighting::advance_sightings,
                 )
                     .chain(),
                 // Touches only `VisibilitySweepTracker`, so it overlaps the ledger clear rather
@@ -1860,6 +1864,8 @@ pub fn build_headless_app() -> App {
                 // ordered behind it.
                 treaties::dissolve_extinct_peoples
                     .after(sites::discover_sites)
+                    // Both file lines on `CommandEventLog`.
+                    .after(army::sighting::advance_sightings)
                     .before(treaties::credit_treaty_goodwill),
                 treaties::credit_treaty_goodwill.after(goodwill::credit_link_goodwill),
             )

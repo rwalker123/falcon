@@ -191,7 +191,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 94 | War between peoples (#850): a drafted `Unit` gained `march` (`UnitMarch`: the band it is sent against, its name and the march phase), and `ExpeditionMission` gained `Attack` (the party that carries an away unit, so an `ExpeditionRecord` can hold it); a version-93 blob lacks the first and cannot name the second |
 /// | 95 | War between peoples, the sim half (#850): `Battle.attacker` became `Attacker` (`Pack { herd }` or `Unit { faction, unit }`, where it was the herd id string); `GroupKind` gained `Unit`; `BattleGroup` gained `unit` (the unit that fights as the group); `MarchPhase` gained `Engaged`, `AwaitingVictory { since_turn }` and `Returning` beside `Marching` and `Arrived`; `CommandEventKind` gained `CampRaided`, `CampRazed` and `CampConquered`; `TransferCause` gained `Plunder` (wire code 11); a version-94 blob holds a pack attacker as a bare string and lacks the rest |
 /// | 96 | Armies that meet on the way (#850): `Battle.camp` became `Battle.site` (`BattleSite::Camp(band)` or `Field { tile }`), `BattleGroup` gained `holds_side`, and `MarchPhase` gained `Meeting { returning }`; a version-95 blob names its camp as a bare band id |
-pub const SAVE_FORMAT_VERSION: u32 = 96;
+/// | 97 | Sighting is a decision (#850): `SimState` gained `sighted_armies` (`SightedArmies`), `UnitMarch.target` and `ExpeditionMission::Attack.target` became `MarchTarget` (`Band` or `Army { faction, unit }`), `Unit` gained `sally`, and `CommandEventKind` gained `ArmySighted`; a version-96 blob names a march target as a bare band id |
+pub const SAVE_FORMAT_VERSION: u32 = 97;
 
 /// gzip level for the payload document.
 ///

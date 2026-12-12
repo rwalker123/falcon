@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use crate::army::march::send_home;
 use crate::army::system::sync_order_of_battle_world;
 use crate::army::victory::{resolve_victory, VictoryOrder};
-use crate::army::{MarchPhase, OrderOfBattle, UnitId};
+use crate::army::{MarchPhase, MarchTarget, OrderOfBattle, UnitId};
 use crate::combat_config::CombatConfigHandle;
 use crate::components::{
     available_workers, BandId, Expedition, ExpeditionMission, ExpeditionPhase, LaborAllocation,
@@ -44,7 +44,7 @@ pub struct PartyMoves(pub BTreeMap<Entity, (UVec2, UVec2, u32)>);
 struct Party {
     entity: Entity,
     unit: UnitId,
-    target: BandId,
+    target: MarchTarget,
     faction: FactionId,
     home: Entity,
     phase: ExpeditionPhase,
@@ -122,6 +122,25 @@ pub fn advance_war(world: &mut World) {
     }
     stop_at_contact(world, &parties, &steps, &battle.war, grid);
     settle_folded_units(world, &live);
+}
+
+/// **Where a march's target stands now**, if it is still an enemy: the camp's tile for a band, the
+/// party's tile for a chased army (gone once its unit is no longer away, or has changed people).
+fn target_position(world: &mut World, party: &Party) -> Option<UVec2> {
+    match party.target {
+        MarchTarget::Band(band) => target_band(world, band)
+            .filter(|(faction, _)| *faction != party.faction)
+            .map(|(_, pos)| pos),
+        MarchTarget::Army { faction, unit } => {
+            let enemy = world.resource::<OrderOfBattle>().units.get(&unit)?.clone();
+            if enemy.faction != faction || faction == party.faction || !enemy.is_away() {
+                return None;
+            }
+            let entity = crate::army::march::find_party(world, unit)?;
+            let tile = world.get::<PopulationCohort>(entity)?.current_tile;
+            world.get::<Tile>(tile).map(|t| t.position)
+        }
+    }
 }
 
 /// The target band's faction and current tile, among resident bands.
@@ -339,14 +358,10 @@ fn step_party(
     }
 
     // Where is the target now, and is it still an enemy?
-    let target = target_band(world, party.target);
-    let Some((target_faction, target_pos)) =
-        target.filter(|(faction, _)| *faction != party.faction)
-    else {
+    let Some(target_pos) = target_position(world, party) else {
         send_home(world, party.unit);
         return None;
     };
-    let _ = target_faction;
 
     let cur_tile = world
         .get::<PopulationCohort>(party.entity)
@@ -502,10 +517,13 @@ fn settle_folded_units(world: &mut World, live: &BTreeMap<UnitId, ()>) {
             }
         }
         let mut oob = world.resource_mut::<OrderOfBattle>();
+        let mut sally = false;
         if let Some(unit) = oob.units.get_mut(&id) {
             unit.march = None;
+            sally = unit.sally;
         }
-        if warriors == 0 {
+        // A sally's warriors are back on the Warrior row, which is the home guard's: the unit goes.
+        if warriors == 0 || sally {
             oob.remove_drafted(id);
         }
     }

@@ -150,6 +150,7 @@ impl WorldSnapshot {
             trade_history,
             battles,
             army,
+            sighted_armies,
             goodwill,
             own_goodwill,
             goodwill_cuts,
@@ -299,6 +300,7 @@ impl WorldSnapshot {
         replace_if_some(&mut self.trade_history, trade_history);
         replace_if_some(&mut self.battles, battles);
         replace_if_some(&mut self.army, army);
+        replace_if_some(&mut self.sighted_armies, sighted_armies);
         replace_if_some(&mut self.goodwill, goodwill);
         replace_if_some(&mut self.own_goodwill, own_goodwill);
         replace_if_some(&mut self.goodwill_cuts, goodwill_cuts);
@@ -626,6 +628,7 @@ mod tests {
         delta.trade_history = Some(Vec::new());
         delta.battles = Some(Vec::new());
         delta.army = Some(Vec::new());
+        delta.sighted_armies = Some(Vec::new());
         delta.goodwill = Some(Vec::new());
         delta.own_goodwill = Some(Vec::new());
         delta.goodwill_cuts = Some(Default::default());
