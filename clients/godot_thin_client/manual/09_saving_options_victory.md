@@ -1,0 +1,29 @@
+# Saving, Options and Victory
+
+## Saving and loading
+
+- **Save Game** is in the Esc menu during a run. Name a slot and save to it, or overwrite an old one.
+- The **autosave** slot is written every 10 turns. You cannot save over it by hand.
+- **Load Game** lists your saves; slots can be deleted. Loading during a run discards the run in progress without saving it.
+
+## Options
+
+| Option | Choices |
+|---|---|
+| Interface scale | 75%–150% |
+| Theme | Ember (default), Loam, Kiln, Console. Applying a theme during a run ends the run |
+| Frame rate | 30, 60 (default), 120, Unlimited. The game slows down while in the background |
+| Fog of war | On or off (off only when you are alone) |
+| Map pan speed, Zoom speed | Camera feel |
+| Narration, Narration volume | The Telling's spoken narrator |
+
+**Restore defaults** resets everything.
+
+## Ending a run
+
+- **Abandon Run** returns to the main menu. The run is not saved.
+- **Exit to Desktop** quits.
+
+## Victory
+
+One victory is active in this build: **Hegemony**, controlling a dominant share of the world's population and production. Play goes on after a win. Press **V** to see the victory standings.
