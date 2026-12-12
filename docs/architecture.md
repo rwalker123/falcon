@@ -133,7 +133,8 @@ See `core_sim/CLAUDE.md` for full world generation pipeline details.
 
 | Document | Purpose |
 |----------|---------|
-| `shadow_scale_strategy_game_concept_technical_plan_v_0.md` | Authoritative game manual (player-facing systems) |
+| `shadow_scale_strategy_game_concept_technical_plan_v_0.md` | Design document — vision and intended systems (formerly "the manual") |
+| `clients/godot_thin_client/manual/*.md` | Player manual — the game as built, shown in-game and shipped |
 | `core_sim/CLAUDE.md` | Simulation engine implementation details |
 | `clients/godot_thin_client/CLAUDE.md` | Godot client implementation details |
 | `sim_schema/README.md` | FlatBuffers schema contracts |
