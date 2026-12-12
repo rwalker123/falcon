@@ -27,7 +27,7 @@ const META_NO_ROW_NOTE := &"band_order_no_row_note"
 
 static func portrait(band: Dictionary, size: float) -> Control:
     var art := LeaderPortrait.make(int(band.get("faction", HudConst.PLAYER_FACTION_ID)), false,
-        HudOrdersVocab.is_council(band))
+        HudOrdersVocab.is_council(band), String(band.get("leader_name", "")), LeaderPortrait.era_for_band(band))
     if is_equal_approx(size, LeaderPortrait.PORTRAIT_SIZE):
         return art
     # A scaled Control still reserves its unscaled minimum, so the portrait rides inside a holder

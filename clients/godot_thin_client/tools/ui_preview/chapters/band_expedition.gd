@@ -2559,6 +2559,7 @@ func _hay_ledger_states() -> void:
 	h._hud.set_band_city_panel(leader_panel)
 	# Per case: frame name, band fields, the header line's tail, the bar's label ("" = bar hidden), and
 	# the points of each drawn cell (builds / splits / herd / stages, then the remainder).
+	_assert_leader_face_selection(h)
 	var leader_cases := [
 		["leader_partial", {"leader_name": "", "leader_kind": 0, "leadership_practice": 7.0,
 			"leadership_threshold": 10.0, "leadership_from_builds": 3.0,
@@ -3524,3 +3525,40 @@ func _expedition_command_line() -> String:
 		"visibility_state": "active"})
 	h._hud.send_expedition_requested.disconnect(record)
 	return caught[0] if not caught.is_empty() else ""
+
+
+## The leader face PICKER, as pure-function claims: the fallbacks would still draw art after a broken hash,
+## a lost `+1` (`leader_00`) or an inverted ward test, so no rendered frame can catch them.
+## Orrin hashes (FNV-1a 32-bit mod 8, +1) to slot 6 and Tamsin to slot 2.
+func _assert_leader_face_selection(h) -> void:
+	const NAME_A := "Orrin"
+	const SLOT_A := 6
+	const NAME_B := "Tamsin"
+	const SLOT_B := 2
+	const WARD_CITY_ID := 7
+	const EARLY_FORMAT := "res://assets/portraits/leader_%02d.png"
+	const CITY_FORMAT := "res://assets/portraits/city_leader_%02d.png"
+	const NATION_FORMAT := "res://assets/portraits/nation_leader_%02d.png"
+	h._assert_hud("face pick: Orrin -> early slot 6",
+		LeaderPortrait.portrait_path(NAME_A) == EARLY_FORMAT % SLOT_A)
+	h._assert_hud("face pick: Tamsin -> early slot 2 (the hash varies by name)",
+		LeaderPortrait.portrait_path(NAME_B) == EARLY_FORMAT % SLOT_B)
+	h._assert_hud("face pick: the same slot in the city set",
+		LeaderPortrait.portrait_path(NAME_A, LeaderPortrait.ERA_CITY) == CITY_FORMAT % SLOT_A)
+	h._assert_hud("face pick: the same slot in the nation set",
+		LeaderPortrait.portrait_path(NAME_A, LeaderPortrait.ERA_NATION) == NATION_FORMAT % SLOT_A)
+	h._assert_hud("face pick: a blank or whitespace name has no face",
+		LeaderPortrait.portrait_path("") == "" and LeaderPortrait.portrait_path("  ") == "")
+	h._assert_hud("face pick: a ward band takes the city set",
+		LeaderPortrait.era_for_band({HudTribeVocab.KEY_CITY_ID: WARD_CITY_ID}) == LeaderPortrait.ERA_CITY)
+	h._assert_hud("face pick: a band with no city_id takes the early set",
+		LeaderPortrait.era_for_band({}) == LeaderPortrait.ERA_EARLY)
+	h._assert_hud("face pick: a band with NO_CITY takes the early set",
+		LeaderPortrait.era_for_band({HudTribeVocab.KEY_CITY_ID: HudTribeVocab.NO_CITY}) == LeaderPortrait.ERA_EARLY)
+	var missing: Array[String] = []
+	for format in LeaderPortrait.PORTRAIT_PATH_FORMATS.values():
+		for slot in range(1, LeaderPortrait.PORTRAIT_COUNT + 1):
+			if not ResourceLoader.exists(String(format) % slot):
+				missing.append(String(format) % slot)
+	h._assert_hud("face pick: every face of all three sets is on disk (missing: %s)" % ", ".join(missing),
+		missing.is_empty())
