@@ -14281,7 +14281,7 @@ pub(crate) struct BandFlip {
 /// A source a labor row works that can carry an improvement — the patch's tile or the herd's id.
 /// Every other target (a role, a deposit) has no people-level `owner`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum OwnableSource {
+pub(crate) enum OwnableSource {
     /// Row-major `(y, x)` — a `UVec2` has no order, and a set of sources must iterate in one.
     Patch(u32, u32),
     Herd(String),
@@ -14299,7 +14299,7 @@ impl OwnableSource {
 
 /// The ownable sources a band's labor rows name — every row, staffed or held at zero hands, since a
 /// held row is still that band's work.
-fn ownable_sources(allocation: &LaborAllocation) -> BTreeSet<OwnableSource> {
+pub(crate) fn ownable_sources(allocation: &LaborAllocation) -> BTreeSet<OwnableSource> {
     allocation
         .assignments
         .iter()

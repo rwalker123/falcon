@@ -368,7 +368,13 @@ pub fn resolve_battles(
         };
         // Both are this system's to reset: a band not attacked this turn reads zero forfeit, and the
         // militia stamp lives for one labor pass.
-        alloc.last_raid_forfeit = 0.0;
+        // (A camp a marching unit fought this turn keeps the forfeit the unit pass levied.)
+        let fought_by_unit = battles
+            .at_camp(band_id)
+            .is_some_and(|battle| matches!(battle.attacker, Attacker::Unit { .. }));
+        if !fought_by_unit {
+            alloc.last_raid_forfeit = 0.0;
+        }
         alloc.militia_in_battle = 0;
         let Ok(camp_pos) = tiles.get(cohort.current_tile).map(|t| t.position) else {
             continue;

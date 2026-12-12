@@ -16,6 +16,7 @@ pub mod march;
 pub mod orders;
 pub mod requested;
 pub mod system;
+pub mod victory;
 
 use std::collections::BTreeMap;
 

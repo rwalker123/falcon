@@ -90,7 +90,7 @@ pub fn find_party(world: &mut World, unit: UnitId) -> Option<Entity> {
         .map(|(entity, _)| entity)
 }
 
-fn band_entity(world: &mut World, band: BandId) -> Option<Entity> {
+pub(crate) fn band_entity(world: &mut World, band: BandId) -> Option<Entity> {
     let mut query = world.query_filtered::<(Entity, &BandId), With<ResidentBand>>();
     query
         .iter(world)

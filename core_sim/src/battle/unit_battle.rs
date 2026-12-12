@@ -441,6 +441,24 @@ fn fight_camp(
                 }
             }
         }
+        // A casualty-causing first turn also costs the camp's food, exactly as against a pack: labor
+        // already ran, so the forfeit is a debit on the income it credited.
+        alloc.last_raid_forfeit = 0.0;
+        if battle.started_turn == tick && totals.people_killed > 0.0 {
+            let income: f32 = alloc.last_yields.iter().map(|y| y.actual).sum();
+            let wanted = pass
+                .configs
+                .fauna
+                .get()
+                .predators
+                .raid_yield_forfeit_fraction
+                * income;
+            alloc.last_raid_forfeit = cohort
+                .stores
+                .take_food_mix(scalar_from_f32(wanted))
+                .total()
+                .to_f32();
+        }
         let died = cohort.apply_combat_casualties(scalar_from_f32(totals.people_killed));
         belief.credit_deaths(camp_pos, died.to_f32(), belief_cfg);
         event_log.push(line(

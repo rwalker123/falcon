@@ -1476,6 +1476,8 @@ impl TransferDirection {
 /// | `ShipmentReturned` | route | a trade party's **undelivered cargo** coming home — the `Returning` fold-back, a cancel in camp |
 /// | `ExchangeOut` | route | the receiving band paying the return on an accepted offer (`dealings::answer_dealing`) |
 /// | `ExchangeIn` | route | that return landing in the party's home band on the fold-back |
+/// | `Plunder` | route | a winning unit's raid taking goods out of the camp it won (`army::victory`) |
+/// | `Plunder` | route | a winning unit's raid taking goods out of the camp it won (`army::victory`) |
 ///
 /// **`PartyHome`, `PartyProvisions` and the dowry are not trade**: they are the band's own people
 /// and the band's own split. The ledger still books them (they cross the larder through neither
@@ -1518,6 +1520,10 @@ pub enum TransferCause {
     /// band on the fold-back ([`ExpeditionMission::returning_cargo_cause`]). It answers the
     /// receiver's [`Self::ExchangeOut`]: the same party, and the destination as counterparty.
     ExchangeIn,
+    /// **A winning unit's raid taking goods out of the camp it won** (`army::victory`) - booked on
+    /// the camp band as sent; the counterparty is the raiding unit's home band. The goods ride the
+    /// party's pack and land home as [`Self::PartyHome`].
+    Plunder,
 }
 
 impl TransferCause {
@@ -1535,7 +1541,8 @@ impl TransferCause {
             | TransferCause::ShipmentReturned
             | TransferCause::PartyDefected
             | TransferCause::ExchangeOut
-            | TransferCause::ExchangeIn => TransferLink::Route,
+            | TransferCause::ExchangeIn
+            | TransferCause::Plunder => TransferLink::Route,
         }
     }
 
@@ -1554,6 +1561,7 @@ impl TransferCause {
             TransferCause::PartyDefected => 8,
             TransferCause::ExchangeOut => 9,
             TransferCause::ExchangeIn => 10,
+            TransferCause::Plunder => 11,
         }
     }
 }

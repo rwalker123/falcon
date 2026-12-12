@@ -219,7 +219,7 @@ state, not config: nothing rebuilds a drafted unit.
   <new_leader>`. A unit is resolved among the commanding faction's own units, so another people's id reads as not yours.
   Draft/resize/disband/move work only on Drafted units; draft past the home guard's headcount is refused; a move never
   makes a loop, never crosses bands and never lands under a Home unit; `follow` is refused on the root; a request needs
-  a Home or Drafted unit and an item warriors may wield. A Drafted unit is sent with `unit_march` and turned home with `unit_recall` ("War between peoples" below); the war order a winning unit takes (`unit_victory`) is parsed and refused until it is built.
+  a Home or Drafted unit and an item warriors may wield. A Drafted unit is sent with `unit_march` and turned home with `unit_recall` ("War between peoples" below); the war order a winning unit takes is `unit_victory` ("The victory orders" below).
 - **The wire** (`snapshot/army.rs`, `sim_schema/{state,codec}/army.rs`): `ArmySection { units: [UnitState] }` on
   `WorldSnapshot.army` / `WorldDelta.army` (`None` = unchanged, else the whole list), **viewer-scoped** to the viewer's
   own faction's units in id order. `UnitState { id, parent, kind, level, levelWord, name, leader, band, hasBand,
@@ -269,8 +269,8 @@ people as a detached party; the unit stays in the order of battle, marked away.
   (empty when the viewer's people did not know the band's name at launch), `foodTurns`, `inSupply` (`false` and `0` at
   home). The native key set is `status`, `target_band`, `target_name`, `food_turns`, `in_supply`.
 - **Config:** `combat_config.json` -> `war`: `food_margin_turns` 2.0, `assault_radius` 0, `starving_desertion_share` 0.25 are
-  read by the march; `victory_order_wait_turns`, `captives_per_warrior`, `raze_burn_share` and `conquest_grievance` are
-  read by the victory order, which is not built.
+  read by the march; `victory_order_wait_turns` 2, `captives_per_warrior` 0.5, `raze_burn_share` 0.5 and
+  `conquest_grievance` 1.0 are read by the victory order.
 
 ### The march fights (`battle/unit_battle.rs`)
 
@@ -297,7 +297,7 @@ stands and never re-reports it `Arrived`).
   the striking group.
 - **Losses.** A Unit group's killed come off its party cohort's `working` (`apply_combat_casualties`, belief credited
   at the party's tile) and the unit's `warriors` (wounded stay); its strikes wear its party's `BandEquipment`. The camp's
-  dead, hidden and wear are the camp's, as against a pack (no first-turn income forfeit). A group whose unit is no
+  dead, hidden and wear are the camp's, as against a pack (a casualty-causing first turn forfeits `raid_yield_forfeit_fraction` of the camp's income exactly as against a pack; the pack pass leaves a unit-fought camp's `last_raid_forfeit` alone). A group whose unit is no
   longer `Engaged` leaves the field; a battle with no fighting Unit group left ends `CampHeld`.
 - **How it ends for a unit.** A unit whose group broke goes home (`Returning`) the turn it breaks. `CampHeld` or
   `Spared`: every unit still engaged goes home. `CampTaken`: each unbroken Unit group's unit becomes
@@ -307,6 +307,33 @@ stands and never re-reports it `Arrived`).
   (`apply_unit_battle_order`): gated by the unit's owner (the camp's people cannot order it; another people's unit
   reads "not a unit of your army"); `<band>` is the camp the unit fights at, whoever owns it. Refused when no band has
   that id, no unsettled battle is there, the unit has no group in it or its group has broken. `retreat` is legal.
+
+### The victory orders (`army/victory.rs`)
+
+`unit_victory <faction> <unit> raid|raze|conquer|withdraw` (`apply_unit_victory`) is refused unless the unit is the
+sender's and `AwaitingVictory`. `resolve_victory` does the order, then `send_home`s the unit; every other unit of the same
+people `AwaitingVictory` at that camp withdraws (the first order applies to the camp). A unit still waiting
+`war.victory_order_wait_turns` turns after `since_turn` **Raids by default** (`advance_war`, before the party moves). A camp
+gone, or already of the unit's people, sends the unit home.
+
+- **Raid.** Free load = `carry_capacity_of(party working)` less `held_load` of the party's pack and gear (the one carry).
+  Taken from the camp in order: kit units (freshest first, `issue_item_to` into the party's `BandEquipment`), food
+  (`take_food_mix`), materials per batch. Food and materials are booked on the camp as `TransferCause::Plunder` (11, route,
+  `Out`, counterparty the raiding unit's home band); they fold home as `PartyHome`. **Captives are workers only**:
+  `min(floor(captives_per_warrior x standing warriors), camp workers)` move from the camp's `working` to the party's
+  `working` and fold into the home band's working pool; the unit's `warriors` never rise with them (`step_party` keeps
+  `warriors = min(warriors, party workers)`), so they do not join the Warrior row.
+- **Raze.** Raid, then `raze_burn_share` of the camp's food, fodder and every material is destroyed (food booked in
+  `last_food_left_behind`, the identity's loss term). The camp's own improvements (the set
+  `follow_the_band_to_its_new_people` moves: patches and herds only this band works and its people own, never roads) are
+  wrecked: a patch's ladder position goes to unstarted and its owner lapses, a herd's owner is cleared. The band stays.
+- **Conquer.** The camp's cohort takes the unit's people and `grievance = conquest_grievance`, through
+  `follow_the_band_to_its_new_people` (run from a `SystemState`) and `push_band_changed_hands_events`; the order of battle
+  re-parents its units on the sync. Grievance decays only while `discontent_fraction <= 0` (`grievance_decay`), so
+  conquest unrest fades once the band is content.
+- **Withdraw.** Home, nothing taken.
+- **Feed.** `camp_raided` / `camp_razed` / `camp_conquered`, two rows each (`side=lost|gained`, tokens `band= from= to=
+  captives=`), the `band_changed_hands` shape.
 
 Pinned by `tests/war.rs` (the refusals, the launch's debits, Home unchanged beside an away unit, the walk after a moved
 camp, desertion on no food, the recall, a checkpoint mid-march, the decoded frame).

@@ -14,6 +14,7 @@ use bevy::prelude::*;
 
 use crate::army::march::send_home;
 use crate::army::system::sync_order_of_battle_world;
+use crate::army::victory::{resolve_victory, VictoryOrder};
 use crate::army::{MarchPhase, OrderOfBattle, UnitId};
 use crate::combat_config::CombatConfigHandle;
 use crate::components::{
@@ -145,7 +146,26 @@ fn step_party(
         .units
         .get_mut(&party.unit)
     {
-        unit.warriors = workers;
+        // Captives raise the party's head count and are not warriors.
+        unit.warriors = unit.warriors.min(workers);
+    }
+    // A unit another winner's order (or its own) sent home since the party list was read.
+    let march_phase = world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&party.unit)
+        .and_then(|u| u.march.as_ref())
+        .map(|m| m.phase);
+    if march_phase == Some(MarchPhase::Returning) && party.phase != ExpeditionPhase::Returning {
+        return;
+    }
+    // **The default victory order**: waiting past the limit, a winning unit Raids.
+    if let Some(MarchPhase::AwaitingVictory { since_turn }) = march_phase {
+        let tick = world.resource::<crate::resources::SimulationTick>().0;
+        if tick >= since_turn + u64::from(war.victory_order_wait_turns) {
+            resolve_victory(world, party.unit, VictoryOrder::Raid, tick);
+            return;
+        }
     }
     if party.phase == ExpeditionPhase::Returning {
         // A party turned home by `recall_expedition` is as returning as one the unit recalled.
@@ -264,7 +284,7 @@ fn desert(world: &mut World, party: &Party, count: u32) {
         .units
         .get_mut(&party.unit)
     {
-        unit.warriors = remaining;
+        unit.warriors = unit.warriors.min(remaining);
     }
     return_to_band(world, party.home, count);
 }

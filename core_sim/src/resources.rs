@@ -1857,6 +1857,14 @@ pub enum CommandEventKind {
     /// band in none) newly meets it. Edge-gated on `SettlementStages`' stored stage, so it fires
     /// once per rising crossing (`.claude/rules/core_sim/campaign.md` -> "Settlements").
     SettlementStageReached,
+    /// **A winning unit raided a camp** (`army::victory`): pushed once per side, `BandChangedHands`'
+    /// shape - `band=<id> from=<faction> to=<faction> side=lost|gained`, plus `captives=<n>`.
+    /// Appended last, after [`Self::SettlementStageReached`].
+    CampRaided,
+    /// **A winning unit razed a camp** - the raid, then the burn and the wrecked improvements. Same shape.
+    CampRazed,
+    /// **A winning unit conquered a camp** - the band changed people. Same shape.
+    CampConquered,
 }
 
 impl CommandEventKind {
@@ -1917,6 +1925,9 @@ impl CommandEventKind {
             CommandEventKind::TribeBandLeft => "tribe_band_left",
             CommandEventKind::TribeDissolved => "tribe_dissolved",
             CommandEventKind::SettlementStageReached => "settlement_stage_reached",
+            CommandEventKind::CampRaided => "camp_raided",
+            CommandEventKind::CampRazed => "camp_razed",
+            CommandEventKind::CampConquered => "camp_conquered",
         }
     }
 }

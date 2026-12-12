@@ -882,3 +882,196 @@ fn a_battle_with_a_marching_attacker_survives_a_checkpoint() {
         .values()
         .any(|b| matches!(b.attacker, Attacker::Unit { .. })));
 }
+
+// ---- What a winning unit does (`unit_victory`) --------------------------------------------------
+
+use core_sim::army::victory::apply_unit_victory;
+use core_sim::{CommandEventKind, CommandEventLog, TransferCause};
+
+/// Food the rival camp is stocked with once it has fallen.
+const PLUNDER_FOOD: f32 = 500.0;
+
+/// March, fight and take the rival camp; the unit is left `AwaitingVictory` and the camp stocked.
+fn taken_camp() -> Rig {
+    let mut rig = rig();
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let battle = fight_at_the_camp(&mut rig);
+    assert_eq!(
+        battle.outcome,
+        Some(core_sim::battle::BattleOutcome::CampTaken)
+    );
+    assert!(matches!(
+        phase(&rig, rig.unit),
+        MarchPhase::AwaitingVictory { .. }
+    ));
+    {
+        let mut cohort = rig
+            .app
+            .world
+            .get_mut::<PopulationCohort>(rig.rival)
+            .unwrap();
+        cohort.working = Scalar::from_f32(RIVAL_WORKERS as f32);
+        cohort.sync_size();
+        cohort
+            .stores
+            .add_food("dry", Scalar::from_f32(PLUNDER_FOOD));
+    }
+    rig
+}
+
+fn order(rig: &mut Rig, who: FactionId, word: &str) -> Result<(), String> {
+    apply_unit_victory(&mut rig.app.world, who, rig.unit.0, word)
+        .map(|_| ())
+        .map_err(|refusal| refusal.to_string())
+}
+
+fn feed(app: &App, kind: CommandEventKind) -> usize {
+    app.world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|e| e.kind == kind)
+        .count()
+}
+
+#[test]
+fn a_victory_order_is_refused_unless_the_owners_unit_is_awaiting() {
+    let mut rig = rig();
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    assert!(order(&mut rig, PLAYER, "raid").is_err(), "still marching");
+    let mut rig = taken_camp();
+    assert!(order(&mut rig, RIVAL, "raid").is_err(), "not their unit");
+    assert!(order(&mut rig, PLAYER, "pillage").is_err(), "not an order");
+}
+
+#[test]
+fn the_default_order_raids_after_the_wait() {
+    let mut rig = taken_camp();
+    let before = food(&rig.app, rig.rival);
+    let mut raided = false;
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if feed(&rig.app, CommandEventKind::CampRaided) > 0 {
+            raided = true;
+            break;
+        }
+    }
+    assert!(raided, "the unit raided without an order");
+    assert!(food(&rig.app, rig.rival) < before, "the camp lost food");
+    assert_eq!(phase(&rig, rig.unit), MarchPhase::Returning);
+    assert_eq!(feed(&rig.app, CommandEventKind::CampRaided), 2, "two rows");
+}
+
+#[test]
+fn a_raid_takes_goods_within_the_free_load_and_captives_within_the_cap() {
+    let mut rig = taken_camp();
+    let party = party_of(&mut rig).unwrap();
+    let camp_food = food(&rig.app, rig.rival);
+    let party_food = food(&rig.app, party);
+    let standing = working(&rig.app, party);
+    let camp_workers = working(&rig.app, rig.rival);
+    let home_workers = working(&rig.app, rig.home);
+    order(&mut rig, PLAYER, "raid").expect("raid");
+    let taken = camp_food - food(&rig.app, rig.rival);
+    assert!(taken > 0.0, "liveness: something was taken");
+    assert!((food(&rig.app, party) - party_food - taken).abs() < 0.01);
+    let cap =
+        core_sim::carry::carry_capacity(standing, &core_sim::ExpeditionConfig::builtin().carry)
+            .to_f32();
+    assert!(taken <= cap + 0.01, "the take fits the one carry");
+    let captives = camp_workers - working(&rig.app, rig.rival);
+    assert_eq!(
+        captives,
+        ((standing as f32 * 0.5).floor() as u32).min(camp_workers)
+    );
+    assert!(captives > 0, "liveness: captives were taken");
+    // Ledger: the camp's side booked it as Plunder.
+    let booked: f32 = rig
+        .app
+        .world
+        .get::<LaborAllocation>(rig.rival)
+        .unwrap()
+        .last_transfer_crossings
+        .iter()
+        .filter(|c| c.cause == TransferCause::Plunder && c.commodity == FOOD)
+        .map(|c| c.amount)
+        .sum();
+    assert!((booked - taken).abs() < 0.01, "plunder booked on the camp");
+    assert_eq!(phase(&rig, rig.unit), MarchPhase::Returning);
+    // Captives fold into the home band as workers, not warriors.
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if unit_march(&rig.app, rig.unit).is_none() {
+            break;
+        }
+    }
+    assert!(unit_march(&rig.app, rig.unit).is_none(), "folded home");
+    assert!(working(&rig.app, rig.home) + 1 >= home_workers - DRAFTED + standing + captives);
+    assert!(
+        warrior_row(&rig.app, rig.home) <= WARRIORS,
+        "captives are not warriors"
+    );
+}
+
+#[test]
+fn a_raze_burns_and_the_band_stays() {
+    let mut rig = taken_camp();
+    let before = food(&rig.app, rig.rival);
+    order(&mut rig, PLAYER, "raze").expect("raze");
+    let cohort = rig.app.world.get::<PopulationCohort>(rig.rival).unwrap();
+    assert_eq!(cohort.faction, RIVAL, "the band stays its people's");
+    assert!(cohort.stores.get(FOOD).to_f32() <= before * 0.5 + 1.0);
+    let left = rig
+        .app
+        .world
+        .get::<LaborAllocation>(rig.rival)
+        .unwrap()
+        .last_food_left_behind;
+    assert!(left > 0.0, "the burn is booked as a loss");
+    assert_eq!(feed(&rig.app, CommandEventKind::CampRazed), 2);
+}
+
+#[test]
+fn a_conquest_flips_the_people_and_sets_grievance() {
+    let mut rig = taken_camp();
+    order(&mut rig, PLAYER, "conquer").expect("conquer");
+    let cohort = rig.app.world.get::<PopulationCohort>(rig.rival).unwrap();
+    assert_eq!(cohort.faction, PLAYER);
+    assert_eq!(cohort.grievance.to_f32(), 1.0);
+    assert_eq!(feed(&rig.app, CommandEventKind::CampConquered), 2);
+    sync_order_of_battle_world(&mut rig.app.world);
+    let oob = rig.app.world.resource::<OrderOfBattle>();
+    assert!(oob
+        .units
+        .values()
+        .filter(|u| u.band == Some(rig.rival_id))
+        .all(|u| u.faction == PLAYER));
+    run_turn(&mut rig.app);
+}
+
+#[test]
+fn a_withdraw_goes_home_and_takes_nothing() {
+    let mut rig = taken_camp();
+    let before = food(&rig.app, rig.rival);
+    order(&mut rig, PLAYER, "withdraw").expect("withdraw");
+    assert_eq!(phase(&rig, rig.unit), MarchPhase::Returning);
+    assert_eq!(food(&rig.app, rig.rival), before);
+}
+
+#[test]
+fn a_second_winning_unit_withdraws_when_the_first_is_ordered() {
+    let mut rig = taken_camp();
+    let second = second_unit(&mut rig);
+    let tick = rig.app.world.resource::<core_sim::SimulationTick>().0;
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&second)
+        .unwrap()
+        .march
+        .as_mut()
+        .unwrap()
+        .phase = MarchPhase::AwaitingVictory { since_turn: tick };
+    order(&mut rig, PLAYER, "raid").expect("raid");
+    assert_eq!(phase(&rig, second), MarchPhase::Returning);
+}

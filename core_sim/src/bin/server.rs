@@ -7331,11 +7331,9 @@ fn handle_unit_order(
         UnitOrderAction::Recall { unit } => {
             core_sim::army::march::apply_unit_recall(world, faction, *unit)
         }
-        // The victory order parses, round-trips and is classified; its sim body is not built yet.
-        UnitOrderAction::Victory { .. } => Err(core_sim::command_seam::CommandRefusal::Refused {
-            kind: CommandEventKind::BattleRound,
-            reason: "Sending a unit to war is not available yet.".to_string(),
-        }),
+        UnitOrderAction::Victory { unit, order } => {
+            core_sim::army::victory::apply_unit_victory(world, faction, *unit, order)
+        }
     };
     match result {
         Ok(applied) => {
@@ -9634,6 +9632,9 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::BattleRound => "Battle",
         CommandEventKind::BattleGroupBroke => "Group broke",
         CommandEventKind::BattleEnded => "Battle ended",
+        CommandEventKind::CampRaided => "Camp raided",
+        CommandEventKind::CampRazed => "Camp razed",
+        CommandEventKind::CampConquered => "Camp conquered",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",
