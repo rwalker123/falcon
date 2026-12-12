@@ -1477,7 +1477,6 @@ impl TransferDirection {
 /// | `ExchangeOut` | route | the receiving band paying the return on an accepted offer (`dealings::answer_dealing`) |
 /// | `ExchangeIn` | route | that return landing in the party's home band on the fold-back |
 /// | `Plunder` | route | a winning unit's raid taking goods out of the camp it won (`army::victory`) |
-/// | `Plunder` | route | a winning unit's raid taking goods out of the camp it won (`army::victory`) |
 ///
 /// **`PartyHome`, `PartyProvisions` and the dowry are not trade**: they are the band's own people
 /// and the band's own split. The ledger still books them (they cross the larder through neither

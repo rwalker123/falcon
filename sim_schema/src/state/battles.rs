@@ -62,6 +62,9 @@ pub struct BattleGroupState {
     /// `"raw"`, `"trained"`, `"seasoned"` or `"veteran"`.
     #[serde(default)]
     pub skill_tier: String,
+    /// The unit that fights as this group (`0` = none).
+    #[serde(default)]
+    pub unit_id: u64,
 }
 
 /// **One battle at one of the viewer's camps.**
@@ -85,4 +88,18 @@ pub struct BattleState {
     /// The attacking side was caught unready when the battle opened.
     #[serde(default)]
     pub surprised_attack: bool,
+    /// `"pack"` or `"unit"`.
+    #[serde(default)]
+    pub attacker_kind: String,
+    /// The attacking unit's people (meaningful when `has_attacker_faction`).
+    #[serde(default)]
+    pub attacker_faction: u32,
+    #[serde(default)]
+    pub has_attacker_faction: bool,
+    /// The attacking unit's id (`0` for a pack).
+    #[serde(default)]
+    pub attacker_unit: u64,
+    /// The unit's resolved name, or the pack's species display.
+    #[serde(default)]
+    pub attacker_name: String,
 }

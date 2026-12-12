@@ -78,6 +78,7 @@ fn groups_to_array(
         let _ = dict.insert("tiredness", f64::from(group.tiredness()));
         let _ = dict.insert("skill", f64::from(group.skill()));
         let _ = dict.insert("skill_tier", group.skillTier().unwrap_or_default());
+        let _ = dict.insert("unit_id", group.unitId() as i64);
         let _ = dict.insert("contingents", &contingents_to_array(group.contingents()));
         array.push(&dict.to_variant());
     }
@@ -101,6 +102,11 @@ pub(crate) fn battles_to_array(list: Vector<'_, ForwardsUOffset<fb::BattleState<
         // Which sides were caught unready when the battle opened.
         let _ = dict.insert("surprised_defence", battle.surprisedDefence());
         let _ = dict.insert("surprised_attack", battle.surprisedAttack());
+        let _ = dict.insert("attacker_kind", battle.attackerKind().unwrap_or_default());
+        let _ = dict.insert("attacker_faction", battle.attackerFaction());
+        let _ = dict.insert("has_attacker_faction", battle.hasAttackerFaction());
+        let _ = dict.insert("attacker_unit", battle.attackerUnit() as i64);
+        let _ = dict.insert("attacker_name", battle.attackerName().unwrap_or_default());
         array.push(&dict.to_variant());
     }
     array
@@ -154,6 +160,10 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("target_name", unit.targetName().unwrap_or_default());
         let _ = dict.insert("food_turns", f64::from(unit.foodTurns()));
         let _ = dict.insert("in_supply", unit.inSupply());
+        let _ = dict.insert("battle", unit.battle() as i64);
+        let _ = dict.insert("morale", unit.morale());
+        let _ = dict.insert("fatigue", unit.fatigue());
+        let _ = dict.insert("routed", unit.routed());
         array.push(&dict.to_variant());
     }
     array

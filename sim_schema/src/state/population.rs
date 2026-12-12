@@ -2513,7 +2513,8 @@ pub struct TransferCrossingState {
     /// `0` pooled, `1` dowry_out, `2` dowry_in, `3` shipment_out, `4` shipment_in, `5` party_home,
     /// `6` party_provisions, `7` shipment_returned (a shipment's undelivered cargo coming home,
     /// naming the destination its `shipment_out` named), `8` party_defected (another people's party
-    /// joined this band with what it carried, naming the band it was sent out from). ⛔ A pooled row
+    /// joined this band with what it carried, naming the band it was sent out from), `9` exchange_out,
+    /// `10` exchange_in, `11` plunder (a winning unit's raid out of the camp it won). ⛔ A pooled row
     /// never names a counterparty.
     pub cause: u8,
     /// The other band's `band_id`, `0` = none.

@@ -2,7 +2,9 @@
   "army": [
     {
       "band": 200,
+      "battle": 27,
       "defence_share": 70.470001,
+      "fatigue": 92.379997,
       "food_turns": 105.800003,
       "front_order": "army[0].front_order",
       "has_band": true,
@@ -12,6 +14,7 @@
       "leader": "army[0].leader",
       "level": 63,
       "level_word": "army[0].level_word",
+      "morale": 107.830002,
       "name": "army[0].name",
       "orders_from": 151,
       "own_orders": false,
@@ -43,6 +46,7 @@
           "requested": 164
         }
       ],
+      "routed": false,
       "status": "army[0].status",
       "target_band": 26,
       "target_name": "army[0].target_name",
@@ -50,7 +54,9 @@
     },
     {
       "band": 193,
+      "battle": 46,
       "defence_share": 108.690002,
+      "fatigue": 97.940002,
       "food_turns": 91.589996,
       "front_order": "army[1].front_order",
       "has_band": false,
@@ -60,6 +66,7 @@
       "leader": "army[1].leader",
       "level": 64,
       "level_word": "army[1].level_word",
+      "morale": 88.519997,
       "name": "army[1].name",
       "orders_from": 64,
       "own_orders": true,
@@ -91,6 +98,7 @@
           "requested": 73
         }
       ],
+      "routed": false,
       "status": "army[1].status",
       "target_band": 25,
       "target_name": "army[1].target_name",
@@ -98,7 +106,9 @@
     },
     {
       "band": 58,
+      "battle": 129,
       "defence_share": 66.959999,
+      "fatigue": 45.060001,
       "food_turns": 70.389999,
       "front_order": "army[2].front_order",
       "has_band": false,
@@ -108,6 +118,7 @@
       "leader": "army[2].leader",
       "level": 153,
       "level_word": "army[2].level_word",
+      "morale": 18.58,
       "name": "army[2].name",
       "orders_from": 53,
       "own_orders": false,
@@ -139,6 +150,7 @@
           "requested": 154
         }
       ],
+      "routed": true,
       "status": "army[2].status",
       "target_band": 164,
       "target_name": "army[2].target_name",
@@ -146,7 +158,9 @@
     },
     {
       "band": 51,
+      "battle": 132,
       "defence_share": 56.59,
+      "fatigue": 102.199997,
       "food_turns": 91.589996,
       "front_order": "army[3].front_order",
       "has_band": false,
@@ -156,6 +170,7 @@
       "leader": "army[3].leader",
       "level": 114,
       "level_word": "army[3].level_word",
+      "morale": 43.419998,
       "name": "army[3].name",
       "orders_from": 158,
       "own_orders": false,
@@ -187,6 +202,7 @@
           "requested": 39
         }
       ],
+      "routed": false,
       "status": "army[3].status",
       "target_band": 67,
       "target_name": "army[3].target_name",
@@ -202,6 +218,10 @@
   "battles": [
     {
       "attacker": "battles[0].attacker",
+      "attacker_faction": 117,
+      "attacker_kind": "battles[0].attacker_kind",
+      "attacker_name": "battles[0].attacker_name",
+      "attacker_unit": 187,
       "camp": 78,
       "groups": [
         {
@@ -255,6 +275,7 @@
           "standing": 70.620003,
           "start_count": 88.459999,
           "tiredness": 50.150002,
+          "unit_id": 171,
           "wounded": 30.129999
         },
         {
@@ -308,6 +329,7 @@
           "standing": 101.709999,
           "start_count": 79.029999,
           "tiredness": 57.439999,
+          "unit_id": 40,
           "wounded": 107.07
         },
         {
@@ -361,6 +383,7 @@
           "standing": 57.849998,
           "start_count": 107.75,
           "tiredness": 26.1,
+          "unit_id": 177,
           "wounded": 63.240002
         },
         {
@@ -414,19 +437,25 @@
           "standing": 59.240002,
           "start_count": 15.17,
           "tiredness": 103.800003,
+          "unit_id": 78,
           "wounded": 50.639999
         }
       ],
+      "has_attacker_faction": true,
       "id": 102,
       "outcome": "battles[0].outcome",
       "rounds_fought": 126,
       "species": "battles[0].species",
       "started_turn": 158,
-      "surprised_attack": true,
+      "surprised_attack": false,
       "surprised_defence": false
     },
     {
       "attacker": "battles[1].attacker",
+      "attacker_faction": 40,
+      "attacker_kind": "battles[1].attacker_kind",
+      "attacker_name": "battles[1].attacker_name",
+      "attacker_unit": 100,
       "camp": 155,
       "groups": [
         {
@@ -480,6 +509,7 @@
           "standing": 80.57,
           "start_count": 45.799999,
           "tiredness": 3.7,
+          "unit_id": 92,
           "wounded": 39.450001
         },
         {
@@ -533,6 +563,7 @@
           "standing": 4.81,
           "start_count": 101.120003,
           "tiredness": 107.860001,
+          "unit_id": 63,
           "wounded": 99.75
         },
         {
@@ -586,6 +617,7 @@
           "standing": 16.59,
           "start_count": 57.849998,
           "tiredness": 8.09,
+          "unit_id": 106,
           "wounded": 25.91
         },
         {
@@ -639,19 +671,25 @@
           "standing": 111.980003,
           "start_count": 70.139999,
           "tiredness": 11.56,
+          "unit_id": 125,
           "wounded": 69.529999
         }
       ],
+      "has_attacker_faction": false,
       "id": 155,
       "outcome": "battles[1].outcome",
       "rounds_fought": 65,
       "species": "battles[1].species",
       "started_turn": 127,
-      "surprised_attack": false,
+      "surprised_attack": true,
       "surprised_defence": true
     },
     {
       "attacker": "battles[2].attacker",
+      "attacker_faction": 95,
+      "attacker_kind": "battles[2].attacker_kind",
+      "attacker_name": "battles[2].attacker_name",
+      "attacker_unit": 157,
       "camp": 36,
       "groups": [
         {
@@ -705,6 +743,7 @@
           "standing": 97.610001,
           "start_count": 13.85,
           "tiredness": 3.66,
+          "unit_id": 65,
           "wounded": 16.6
         },
         {
@@ -758,6 +797,7 @@
           "standing": 71.980003,
           "start_count": 33.77,
           "tiredness": 108.379997,
+          "unit_id": 182,
           "wounded": 31.02
         },
         {
@@ -811,6 +851,7 @@
           "standing": 83.360001,
           "start_count": 107.059998,
           "tiredness": 27.709999,
+          "unit_id": 59,
           "wounded": 10.51
         },
         {
@@ -864,19 +905,25 @@
           "standing": 1.95,
           "start_count": 97.629997,
           "tiredness": 62.02,
+          "unit_id": 128,
           "wounded": 60.43
         }
       ],
+      "has_attacker_faction": false,
       "id": 160,
       "outcome": "battles[2].outcome",
       "rounds_fought": 100,
       "species": "battles[2].species",
       "started_turn": 188,
-      "surprised_attack": false,
-      "surprised_defence": true
+      "surprised_attack": true,
+      "surprised_defence": false
     },
     {
       "attacker": "battles[3].attacker",
+      "attacker_faction": 130,
+      "attacker_kind": "battles[3].attacker_kind",
+      "attacker_name": "battles[3].attacker_name",
+      "attacker_unit": 102,
       "camp": 25,
       "groups": [
         {
@@ -930,6 +977,7 @@
           "standing": 12.51,
           "start_count": 17.870001,
           "tiredness": 76.010002,
+          "unit_id": 186,
           "wounded": 101.349998
         },
         {
@@ -983,6 +1031,7 @@
           "standing": 94.919998,
           "start_count": 37.68,
           "tiredness": 42.459999,
+          "unit_id": 85,
           "wounded": 12.33
         },
         {
@@ -1036,6 +1085,7 @@
           "standing": 54.189999,
           "start_count": 31.92,
           "tiredness": 83.379997,
+          "unit_id": 164,
           "wounded": 17.75
         },
         {
@@ -1089,16 +1139,18 @@
           "standing": 29.049999,
           "start_count": 62.360001,
           "tiredness": 0.16,
+          "unit_id": 135,
           "wounded": 101.269997
         }
       ],
+      "has_attacker_faction": false,
       "id": 45,
       "outcome": "battles[3].outcome",
       "rounds_fought": 183,
       "species": "battles[3].species",
       "started_turn": 101,
-      "surprised_attack": false,
-      "surprised_defence": true
+      "surprised_attack": true,
+      "surprised_defence": false
     }
   ],
   "campaign_label": {

@@ -7124,6 +7124,8 @@ table BattleGroupState {
   // "veteran".
   skill:float = 0;
   skillTier:string;
+  // The unit that fights as this group (0 = none): a Unit group of a war between peoples. Appended last.
+  unitId:ulong = 0;
 }
 
 // ONE BATTLE AT ONE OF THE VIEWER'S CAMPS. The frame is VIEWER-SCOPED: battles at the viewer's own
@@ -7141,6 +7143,14 @@ table BattleState {
   // Which sides were caught unready when the battle opened (their round 1 is weaker). Appended last.
   surprisedDefence:bool = false;
   surprisedAttack:bool = false;
+  // WAR BETWEEN PEOPLES. Who attacks: "pack" or "unit". For a unit: its people (valid when
+  // `hasAttackerFaction`), its id and its resolved name; for a pack `attackerName` is the species display.
+  // A battle rides the frame of the camp's people AND of every people with a Unit group in it. Appended last.
+  attackerKind:string;
+  attackerFaction:uint = 0;
+  hasAttackerFaction:bool = false;
+  attackerUnit:ulong = 0;
+  attackerName:string;
 }
 
 table BattlesSection {
@@ -7188,6 +7198,12 @@ table UnitState {
   targetName:string;
   foodTurns:float = 0;
   inSupply:bool = false;
+  // The battle the unit is in (0 = none); its morale (1 = steady, 0 = at its break point; 1 out of battle);
+  // its group's mean tiredness; whether its group broke. Appended last.
+  battle:ulong = 0;
+  morale:float = 1;
+  fatigue:float = 0;
+  routed:bool = false;
 }
 
 table ArmySection {
@@ -7261,6 +7277,8 @@ table TransferCrossingState {
   //  10 = exchange_in       that return landing in the        route  in      the destination that
   //                         party's home band on the                         paid it
   //                         fold-back - answers exchange_out: same partyId
+  //  11 = plunder           a winning unit's raid taking       route  out     the band that raided
+  //                         goods out of the camp it won                     it (a unit has no band row)
   // 1, 2, 5 and 6 are not trade: the band's own split and the band's own people. 5 is the party's
   // own PACK only; a trade party's cargo coming home is 7, never 5.
   // *** A POOLED ROW NEVER NAMES A COUNTERPARTY *** - an invariant, not an omission: pooling pays a

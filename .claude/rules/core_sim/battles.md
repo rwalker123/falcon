@@ -138,6 +138,20 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   else the whole list). **Viewer-scoped**: only battles at the viewer's own bands' camps, in id order. A settled
   battle is pruned at the start of the next `resolve_battles`, so it is on the wire for exactly one frame, `outcome`
   non-empty (`camp_held` / `camp_taken` / `spared`; empty while fought).
+- **A battle reaches every people in it.** The camp's people, the attacking unit's people (`Attacker::Unit.faction`) and any
+  people with a `Unit` group in it (read off `group.unit` through the order of battle) get it; a third people never
+  does. `BattleViewer` (`snapshot/battles.rs`) carries the viewer's faction, own bands, the order of battle and the
+  attacking units' resolved names (`attacker_names`, built over every band's name, so a rival unit's name resolves).
+- `BattleState` also carries `attackerKind` (`"pack"` / `"unit"`), `attackerFaction` (valid when `hasAttackerFaction`,
+  because faction 0 is a real people), `attackerUnit` (0 = none) and `attackerName` (the unit's resolved name, or the
+  pack's species display); `attacker` and `species` keep their meaning (herd id or `unit-<id>`; species display).
+  `BattleGroupState.unitId` is the unit that fights as the group (0 = none).
+- `UnitState` also carries `battle` (the battle the unit is in, 0 = none), `morale` (`1 - loss_share / break_point`
+  of its group, clamped `0..=1`; `1` out of battle), `fatigue` (its group's mean tiredness; `0`) and `routed` (its
+  group broke), read by `unit_battle_readings` off the same `break_point` the engine breaks on.
+- `TransferCause::Plunder` is wire cause `11` and `CampRaided` / `CampRazed` / `CampConquered` are the event-kind
+  words `camp_raided` / `camp_razed` / `camp_conquered`; neither has a table in `sim_schema` (a cause is a raw `u8`,
+  a kind a string), the cause table lives in `snapshot.fbs`'s comment.
 - `BattleState { id, camp, attacker, species, startedTurn, roundsFought, outcome, groups, surprisedDefence, surprisedAttack }`; `BattleGroupState { kind
   (army/militia/pack), startCount, standing, killed, wounded, broken, order (hold/regroup/retreat), pursue,
   contingents, breakPoint, frontOrder, tiredness, skill, skillTier }` (`tiredness` is the standing-weighted mean; `breakPoint` is the loss share of `startCount` at which the group breaks, read from
@@ -235,7 +249,7 @@ Design: `docs/plan_battles.md` -> "Sending a unit, and what it carries". A Draft
 people as a detached party; the unit stays in the order of battle, marked away.
 
 - **An away unit is `Unit.march: Option<UnitMarch { target, target_name, phase }>`** (`MarchPhase`: `Marching`, `Arrived`,
-  `Returning`; saved, `SAVE_FORMAT_VERSION` 91). `Unit::is_away` reads it. `drafted_total`, `drafted_home_of`,
+  `Returning`; saved, `SAVE_FORMAT_VERSION` 92). `Unit::is_away` reads it. `drafted_total`, `drafted_home_of`,
   `warriors_of` (a band's Home count), `requested_rows` and sync's shrink-to-fit read the units at home only, so an
   away unit's warriors are neither the Home unit's nor trimmed when the Warrior row falls below them. An away unit is
   refused `unit_resize`, `unit_disband`, `unit_move` and `unit_request` ("that unit is away; recall it first.").
@@ -337,6 +351,18 @@ gone, or already of the unit's people, sends the unit home.
 
 Pinned by `tests/war.rs` (the refusals, the launch's debits, Home unchanged beside an away unit, the walk after a moved
 camp, desertion on no food, the recall, a checkpoint mid-march, the decoded frame).
+
+### Conquering a people's last band
+
+A conquest flips the camp's band to the conqueror, so the conquered people is left with no band. The world keeps
+turning: the turn runs, snapshots for every viewer capture, the order of battle syncs (the bandless people's army
+root and units drop out) and nothing panics (`tests/war.rs`, `conquering_a_peoples_last_band_…`).
+
+### The first-turn forfeit of a unit battle
+
+A unit battle that settles on its first round still debits `last_raid_forfeit` and publishes it: the reset in
+`resolve_battles` skips any camp with a unit battle in the store, settled or not (a settled battle is pruned at
+the start of the next pass). The forfeit is `raid_yield_forfeit_fraction` of the turn's income, as against a pack.
 
 ## Species fields
 

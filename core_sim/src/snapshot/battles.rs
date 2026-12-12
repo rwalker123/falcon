@@ -5,18 +5,110 @@
 
 use std::collections::BTreeSet;
 
+use std::collections::BTreeMap;
+
 use sim_runtime::{BattleContingentState, BattleGroupState, BattleState, BattleToeRowState};
 
+use crate::army::{ArmyNames, OrderOfBattle, UnitId};
 use crate::battle::muster::Muster;
 use crate::battle::orders::front_word;
 use crate::battle::round::break_point;
 use crate::battle::{
-    Battle, BattleGroup, BattleOutcome, Battles, Contingent, GroupKind, GroupOrder, MilitiaCall,
-    Pursuit, SkillTier, Stance,
+    Attacker, Battle, BattleGroup, BattleOutcome, Battles, Contingent, GroupKind, GroupOrder,
+    MilitiaCall, Pursuit, SkillTier, Stance,
 };
 use crate::combat_config::BattleConfig;
 use crate::components::BandId;
 use crate::fauna::HerdRegistry;
+use crate::orders::FactionId;
+
+/// The wire word of a pack attacker.
+const ATTACKER_PACK: &str = "pack";
+/// The wire word of a marching-unit attacker.
+const ATTACKER_UNIT: &str = "unit";
+/// A unit out of battle is at full morale.
+pub(crate) const STEADY_MORALE: f32 = 1.0;
+
+/// What a unit in a battle reads on the army section: the battle, its morale, its tiredness, whether
+/// its group broke.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct UnitInBattle {
+    pub battle: u64,
+    pub morale: f32,
+    pub fatigue: f32,
+    pub routed: bool,
+}
+
+/// **Each unit's reading of the battle it fights in**, keyed by unit. Morale is `1 - loss share / break
+/// point` (the engine's own `break_point`), clamped to `0..=1`.
+pub(crate) fn unit_battle_readings(
+    battles: &Battles,
+    config: &BattleConfig,
+) -> BTreeMap<UnitId, UnitInBattle> {
+    let mut out = BTreeMap::new();
+    for battle in battles.by_id.values() {
+        for group in &battle.groups {
+            let Some(unit) = group.unit else { continue };
+            let point = break_point(group, config);
+            let morale = if point > 0.0 {
+                (STEADY_MORALE - group.loss_share() / point).clamp(0.0, STEADY_MORALE)
+            } else {
+                STEADY_MORALE
+            };
+            out.insert(
+                unit,
+                UnitInBattle {
+                    battle: battle.id.0,
+                    morale,
+                    fatigue: group.mean_tiredness(),
+                    routed: group.broken,
+                },
+            );
+        }
+    }
+    out
+}
+
+/// The resolved names of every attacking unit, whichever people it belongs to.
+pub(crate) fn attacker_names(
+    battles: &Battles,
+    oob: &OrderOfBattle,
+    names: &ArmyNames<'_>,
+) -> BTreeMap<UnitId, String> {
+    battles
+        .by_id
+        .values()
+        .filter_map(|battle| match &battle.attacker {
+            Attacker::Unit { unit, .. } => Some((*unit, oob.unit_name(*unit, names))),
+            Attacker::Pack { .. } => None,
+        })
+        .collect()
+}
+
+/// **Who a battle is published to**: the camp's people, and every people with a unit in it. The
+/// peoples are read off the groups' units through the order of battle, and the attacker's own.
+fn reaches(
+    battle: &Battle,
+    viewer: FactionId,
+    own_bands: &BTreeSet<BandId>,
+    oob: Option<&OrderOfBattle>,
+) -> bool {
+    if own_bands.contains(&battle.camp) {
+        return true;
+    }
+    if let Attacker::Unit { faction, .. } = &battle.attacker {
+        if *faction == viewer {
+            return true;
+        }
+    }
+    oob.is_some_and(|oob| {
+        battle
+            .groups
+            .iter()
+            .filter_map(|group| group.unit)
+            .any(|unit| oob.units.get(&unit).is_some_and(|u| u.faction == viewer))
+    })
+}
 
 /// What a battle that is still being fought publishes as its outcome.
 const UNSETTLED: &str = "";
@@ -82,6 +174,7 @@ fn group_state(group: &BattleGroup, config: &BattleConfig) -> BattleGroupState {
         tiredness: group.mean_tiredness(),
         skill: group.skill,
         skill_tier: SkillTier::of(group.skill, config).word().to_string(),
+        unit_id: group.unit.map_or(0, |unit| unit.0),
         contingents: group
             .contingents
             .iter()
@@ -105,21 +198,37 @@ fn group_state(group: &BattleGroup, config: &BattleConfig) -> BattleGroupState {
 fn battle_state(
     battle: &Battle,
     herds: Option<&HerdRegistry>,
+    unit_names: &BTreeMap<UnitId, String>,
     config: &BattleConfig,
 ) -> BattleState {
+    let species = herds
+        .and_then(|registry| {
+            registry
+                .herds
+                .iter()
+                .find(|h| Some(h.id.as_str()) == battle.attacker.herd())
+        })
+        .map(|herd| herd.species.clone())
+        .unwrap_or_default();
+    let (attacker_kind, faction, unit, attacker_name) = match &battle.attacker {
+        Attacker::Pack { .. } => (ATTACKER_PACK, None, 0, species.clone()),
+        Attacker::Unit { faction, unit } => (
+            ATTACKER_UNIT,
+            Some(faction.0),
+            unit.0,
+            unit_names.get(unit).cloned().unwrap_or_default(),
+        ),
+    };
     BattleState {
+        attacker_kind: attacker_kind.to_string(),
+        attacker_faction: faction.unwrap_or(0),
+        has_attacker_faction: faction.is_some(),
+        attacker_unit: unit,
+        attacker_name,
         id: battle.id.0,
         camp: battle.camp.0,
         attacker: battle.attacker.label(),
-        species: herds
-            .and_then(|registry| {
-                registry
-                    .herds
-                    .iter()
-                    .find(|h| Some(h.id.as_str()) == battle.attacker.herd())
-            })
-            .map(|herd| herd.species.clone())
-            .unwrap_or_default(),
+        species,
         started_turn: battle.started_turn,
         rounds_fought: battle.rounds_fought,
         outcome: outcome_word(battle.outcome).to_string(),
@@ -133,18 +242,28 @@ fn battle_state(
     }
 }
 
-/// **The battles at the viewer's own camps**, in id order. Another people's camps are theirs to know.
+/// The viewer's side of the section: who is looking, which bands are theirs, and the order of battle
+/// that names the peoples of a battle's units.
+pub(crate) struct BattleViewer<'a> {
+    pub faction: FactionId,
+    pub own_bands: &'a BTreeSet<BandId>,
+    pub oob: Option<&'a OrderOfBattle>,
+    pub unit_names: &'a BTreeMap<UnitId, String>,
+}
+
+/// **The battles at the viewer's own camps, and those their units fight in**, in id order. A battle
+/// reaches the camp's people and every people with a unit group in it; a third people never sees it.
 pub(crate) fn battle_states(
     battles: &Battles,
     herds: Option<&HerdRegistry>,
-    own_bands: &BTreeSet<BandId>,
+    viewer: &BattleViewer<'_>,
     config: &BattleConfig,
 ) -> Vec<BattleState> {
     battles
         .by_id
         .values()
-        .filter(|battle| own_bands.contains(&battle.camp))
-        .map(|battle| battle_state(battle, herds, config))
+        .filter(|battle| reaches(battle, viewer.faction, viewer.own_bands, viewer.oob))
+        .map(|battle| battle_state(battle, herds, viewer.unit_names, config))
         .collect()
 }
 
@@ -244,10 +363,17 @@ mod tests {
             vec![group(GroupKind::Army, None, 4.0)],
         );
         let own: BTreeSet<BandId> = [BandId(1)].into_iter().collect();
+        let names = BTreeMap::new();
+        let viewer = BattleViewer {
+            faction: FactionId(0),
+            own_bands: &own,
+            oob: None,
+            unit_names: &names,
+        };
         let states = battle_states(
             &battles,
             None,
-            &own,
+            &viewer,
             &crate::combat_config::CombatConfig::builtin().battle,
         );
         assert_eq!(states.len(), 1, "the other people's camp is theirs to know");
@@ -259,10 +385,14 @@ mod tests {
         assert_eq!(states[0].groups[0].contingents[0].weapon, "club");
 
         let nobody = BTreeSet::new();
+        let viewer = BattleViewer {
+            own_bands: &nobody,
+            ..viewer
+        };
         assert!(battle_states(
             &battles,
             None,
-            &nobody,
+            &viewer,
             &crate::combat_config::CombatConfig::builtin().battle
         )
         .is_empty());

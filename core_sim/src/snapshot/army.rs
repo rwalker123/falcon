@@ -17,6 +17,7 @@ use crate::components::BandId;
 use crate::equipment_config::EquipmentConfig;
 use crate::faction_names::FactionNames;
 use crate::orders::FactionId;
+use crate::snapshot::battles::{UnitInBattle, STEADY_MORALE};
 
 /// The wire word of a unit at home.
 const HOME_STATUS: &str = "home";
@@ -57,6 +58,8 @@ pub(crate) struct ArmyInputs<'a> {
     pub equipment: &'a EquipmentConfig,
     /// Each away unit's supply (`army::march::unit_supply`), by unit.
     pub supplies: &'a BTreeMap<UnitId, UnitSupply>,
+    /// Each unit's reading of the battle it is in (`snapshot::battles::unit_battle_readings`).
+    pub in_battle: &'a BTreeMap<UnitId, UnitInBattle>,
 }
 
 /// **The viewer's own units**, in id order.
@@ -72,6 +75,7 @@ pub(crate) fn unit_states(
         battle,
         equipment,
         supplies,
+        in_battle,
     } = *inputs;
     let names = ArmyNames::new(
         config,
@@ -93,6 +97,7 @@ pub(crate) fn unit_states(
         .map(|unit| {
             let (orders, from) = oob.effective_orders(unit.id, battle);
             let supply = supplies.get(&unit.id);
+            let fight = in_battle.get(&unit.id);
             UnitState {
                 id: unit.id.0,
                 parent: unit.parent.map_or(0, |parent| parent.0),
@@ -126,6 +131,10 @@ pub(crate) fn unit_states(
                     .unwrap_or_default(),
                 food_turns: supply.map_or(0.0, |s| s.food_turns),
                 in_supply: supply.is_some_and(|s| s.in_supply),
+                battle: fight.map_or(0, |f| f.battle),
+                morale: fight.map_or(STEADY_MORALE, |f| f.morale),
+                fatigue: fight.map_or(0.0, |f| f.fatigue),
+                routed: fight.is_some_and(|f| f.routed),
             }
         })
         .collect()

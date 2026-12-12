@@ -17,7 +17,7 @@ use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandEquipment,
     BandId, EquipmentConfig, Expedition, ExpeditionMission, FactionId, LaborAllocation,
     LaborAssignment, LaborTarget, PopulationCohort, ResidentBand, Scalar, SettleConfig,
-    SnapshotHistory, SourcePriority, Tile, TileRegistry, FOOD,
+    SnapshotHistory, SourcePriority, Tile, TileRegistry, ViewerFaction, FOOD,
 };
 use sim_schema::{UnitState, WorldSnapshot};
 
@@ -1074,4 +1074,231 @@ fn a_second_winning_unit_withdraws_when_the_first_is_ordered() {
         .phase = MarchPhase::AwaitingVictory { since_turn: tick };
     order(&mut rig, PLAYER, "raid").expect("raid");
     assert_eq!(phase(&rig, second), MarchPhase::Returning);
+}
+
+// ---- The wire of a war between peoples ----------------------------------------------------------
+
+/// A people with no band and no unit in the war.
+const THIRD: FactionId = FactionId(5);
+
+/// A frame as `viewer` reads it.
+fn frame_for(app: &mut App, viewer: FactionId) -> WorldSnapshot {
+    app.world.insert_resource(ViewerFaction(viewer));
+    frame(app)
+}
+
+/// The rig with a hand-built unit battle at the rival camp, the unit's group worn down and broken.
+fn worn_battle() -> Rig {
+    let mut rig = rig();
+    hand_built_battle(&mut rig);
+    let mut battles = rig.app.world.resource_mut::<Battles>();
+    let battle = battles.by_id.values_mut().next().unwrap();
+    battle.groups[0].killed = battle.groups[0].start_count * 0.1;
+    battle.groups[0].broken = true;
+    rig
+}
+
+#[test]
+fn a_battle_reaches_the_attackers_people_and_the_camps_but_not_a_third() {
+    let mut rig = worn_battle();
+    let unit = rig.unit;
+    let attacker = frame_for(&mut rig.app, PLAYER);
+    assert_eq!(attacker.battles.len(), 1, "the marching people sees it");
+    let battle = &attacker.battles[0];
+    assert_eq!(battle.camp, rig.rival_id.0);
+    assert_eq!(battle.attacker_kind, "unit");
+    assert!(battle.has_attacker_faction);
+    assert_eq!(battle.attacker_faction, PLAYER.0);
+    assert_eq!(battle.attacker_unit, unit.0);
+    assert!(!battle.attacker_name.is_empty(), "the unit's resolved name");
+    assert_eq!(battle.groups[0].kind, "unit");
+    assert_eq!(battle.groups[0].unit_id, unit.0);
+
+    let row = unit_row(&attacker, unit);
+    assert_eq!(row.battle, battle.id);
+    assert!(row.routed, "its group broke");
+    assert!(
+        row.morale < 1.0 && row.morale >= 0.0,
+        "morale fell: {}",
+        row.morale
+    );
+    assert!(row.fatigue >= 0.0);
+    let home = home_row(&attacker);
+    assert_eq!(
+        (home.battle, home.morale, home.routed),
+        (0, 1.0, false),
+        "a unit out of battle is steady"
+    );
+
+    let camp = frame_for(&mut rig.app, RIVAL);
+    assert_eq!(camp.battles.len(), 1, "the camp's people sees it");
+    assert_eq!(camp.battles[0].attacker_kind, "unit");
+
+    let third = frame_for(&mut rig.app, THIRD);
+    assert!(third.battles.is_empty(), "a third people does not");
+}
+
+#[test]
+fn a_pack_battle_reads_as_a_pack() {
+    let mut rig = rig();
+    let camp = rig.rival_id;
+    let group = core_sim::battle::muster::pack_group(4.0, Default::default());
+    rig.app
+        .world
+        .resource_mut::<Battles>()
+        .begin(camp, "herd-x".into(), 1, vec![group]);
+    let wire = frame_for(&mut rig.app, RIVAL);
+    let battle = &wire.battles[0];
+    assert_eq!(battle.attacker_kind, "pack");
+    assert!(!battle.has_attacker_faction);
+    assert_eq!((battle.attacker_unit, battle.groups[0].unit_id), (0, 0));
+}
+
+#[test]
+fn the_raid_events_and_the_plunder_cause_decode_off_the_frame() {
+    let mut rig = taken_camp();
+    order(&mut rig, PLAYER, "raid").expect("raid");
+    let wire = frame_for(&mut rig.app, PLAYER);
+    assert!(wire.command_events.iter().any(|e| e.kind == "camp_raided"));
+    run_turn(&mut rig.app);
+    let camp = frame_for(&mut rig.app, RIVAL);
+    let plunder = camp
+        .populations
+        .iter()
+        .flat_map(|p| &p.transfer_crossings)
+        .filter(|c| c.cause == 11)
+        .count();
+    assert!(
+        plunder > 0,
+        "the camp's ledger reads the plunder as cause 11"
+    );
+}
+
+#[test]
+fn razed_and_conquered_kinds_decode() {
+    let mut rig = taken_camp();
+    order(&mut rig, PLAYER, "conquer").expect("conquer");
+    let wire = frame_for(&mut rig.app, PLAYER);
+    assert!(wire
+        .command_events
+        .iter()
+        .any(|e| e.kind == "camp_conquered"));
+    let mut rig = taken_camp();
+    order(&mut rig, PLAYER, "raze").expect("raze");
+    let wire = frame_for(&mut rig.app, PLAYER);
+    assert!(wire.command_events.iter().any(|e| e.kind == "camp_razed"));
+}
+
+#[test]
+fn a_war_in_progress_survives_a_checkpoint() {
+    let mut rig = taken_camp();
+    let mut group = core_sim::battle::muster::pack_group(8.0, Default::default());
+    group.kind = GroupKind::Unit;
+    group.unit = Some(rig.unit);
+    let camp = rig.rival_id;
+    let attacker = Attacker::Unit {
+        faction: PLAYER,
+        unit: rig.unit,
+    };
+    rig.app
+        .world
+        .resource_mut::<Battles>()
+        .begin_with(camp, attacker, 1, vec![group]);
+    let battles = rig.app.world.resource::<Battles>().clone();
+    let oob = rig.app.world.resource::<OrderOfBattle>().clone();
+    let checkpoint = capture_sim_state(&rig.app.world);
+    rig.app.world.insert_resource(Battles::default());
+    rig.app.world.insert_resource(OrderOfBattle::default());
+    restore_sim_state(&mut rig.app.world, &checkpoint);
+    assert_eq!(*rig.app.world.resource::<Battles>(), battles);
+    assert_eq!(*rig.app.world.resource::<OrderOfBattle>(), oob);
+    assert!(matches!(
+        phase(&rig, rig.unit),
+        MarchPhase::AwaitingVictory { .. }
+    ));
+}
+
+#[test]
+fn conquering_a_peoples_last_band_leaves_a_world_that_still_turns() {
+    let mut rig = taken_camp();
+    order(&mut rig, PLAYER, "conquer").expect("conquer");
+    let rival_bands = {
+        let mut query = rig.app.world.query::<&PopulationCohort>();
+        query
+            .iter(&rig.app.world)
+            .filter(|c| c.faction == RIVAL)
+            .count()
+    };
+    assert_eq!(rival_bands, 0, "the conquered people has no band left");
+    for _ in 0..5 {
+        run_turn(&mut rig.app);
+    }
+    let wire = frame_for(&mut rig.app, PLAYER);
+    assert!(!wire.army.is_empty());
+    let _ = frame_for(&mut rig.app, RIVAL);
+    sync_order_of_battle_world(&mut rig.app.world);
+    let oob = rig.app.world.resource::<OrderOfBattle>();
+    assert!(
+        !oob.units.values().any(|u| u.faction == RIVAL),
+        "the bandless people's army is gone from the order of battle"
+    );
+}
+
+#[test]
+fn a_unit_battles_first_turn_forfeits_the_camps_income_as_a_pack_does() {
+    use bevy::ecs::system::RunSystemOnce;
+    let mut rig = rig();
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    garrison(&mut rig, 6);
+    // The party stands at the camp, and a battle opens this very turn.
+    let camp_tile = tile_of(&rig.app, rig.rival);
+    let party = party_of(&mut rig).expect("the party");
+    move_band(&mut rig.app, party, camp_tile);
+    let income = 40.0;
+    let larder = 500.0;
+    {
+        let mut cohort = rig
+            .app
+            .world
+            .get_mut::<PopulationCohort>(rig.rival)
+            .unwrap();
+        cohort.stores.reset_food("dry", Scalar::from_f32(larder));
+    }
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(rig.rival)
+        .unwrap()
+        .last_yields = vec![core_sim::SourceYield {
+        actual: income,
+        ..core_sim::SourceYield::ZERO
+    }];
+    // The march has arrived: `resolve_battles` opens the battle itself, this very turn.
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.unit)
+        .unwrap()
+        .march
+        .as_mut()
+        .unwrap()
+        .phase = MarchPhase::Arrived;
+    let before = working(&rig.app, rig.rival);
+    rig.app
+        .world
+        .run_system_once(core_sim::battle::resolve_battles);
+    assert!(working(&rig.app, rig.rival) < before, "fixture: casualties");
+    let expected = core_sim::FaunaConfigHandle::default()
+        .get()
+        .predators
+        .raid_yield_forfeit_fraction
+        * income;
+    let forfeit = rig
+        .app
+        .world
+        .get::<LaborAllocation>(rig.rival)
+        .unwrap()
+        .last_raid_forfeit;
+    assert!(forfeit > 0.0, "the forfeit was taken");
+    assert!((forfeit - expected).abs() < 1e-3, "{forfeit} vs {expected}");
 }

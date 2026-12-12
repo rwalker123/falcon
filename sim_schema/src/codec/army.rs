@@ -61,6 +61,10 @@ fn create_units<'a>(
                     targetName: Some(target_name),
                     foodTurns: unit.food_turns,
                     inSupply: unit.in_supply,
+                    battle: unit.battle,
+                    morale: unit.morale,
+                    fatigue: unit.fatigue,
+                    routed: unit.routed,
                 },
             )
         })
@@ -116,6 +120,10 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         target_name: text(unit.targetName()),
         food_turns: unit.foodTurns(),
         in_supply: unit.inSupply(),
+        battle: unit.battle(),
+        morale: unit.morale(),
+        fatigue: unit.fatigue(),
+        routed: unit.routed(),
     }
 }
 

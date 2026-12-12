@@ -96,6 +96,7 @@ fn create_groups<'a>(
                     tiredness: group.tiredness,
                     skill: group.skill,
                     skillTier: Some(skill_tier),
+                    unitId: group.unit_id,
                 },
             )
         })
@@ -114,6 +115,8 @@ fn create_battles<'a>(
             let attacker = builder.create_string(&battle.attacker);
             let species = builder.create_string(&battle.species);
             let outcome = builder.create_string(&battle.outcome);
+            let attacker_kind = builder.create_string(&battle.attacker_kind);
+            let attacker_name = builder.create_string(&battle.attacker_name);
             fb::BattleState::create(
                 builder,
                 &fb::BattleStateArgs {
@@ -127,6 +130,11 @@ fn create_battles<'a>(
                     groups: Some(groups),
                     surprisedDefence: battle.surprised_defence,
                     surprisedAttack: battle.surprised_attack,
+                    attackerKind: Some(attacker_kind),
+                    attackerFaction: battle.attacker_faction,
+                    hasAttackerFaction: battle.has_attacker_faction,
+                    attackerUnit: battle.attacker_unit,
+                    attackerName: Some(attacker_name),
                 },
             )
         })
@@ -178,6 +186,7 @@ fn decode_group(group: fb::BattleGroupState<'_>) -> BattleGroupState {
         tiredness: group.tiredness(),
         skill: group.skill(),
         skill_tier: text(group.skillTier()),
+        unit_id: group.unitId(),
         contingents: map_rows(group.contingents(), |c| BattleContingentState {
             weapon: text(c.weapon()),
             tier: text(c.tier()),
@@ -202,6 +211,11 @@ fn decode_battle(battle: fb::BattleState<'_>) -> BattleState {
         groups: map_rows(battle.groups(), decode_group),
         surprised_defence: battle.surprisedDefence(),
         surprised_attack: battle.surprisedAttack(),
+        attacker_kind: text(battle.attackerKind()),
+        attacker_faction: battle.attackerFaction(),
+        has_attacker_faction: battle.hasAttackerFaction(),
+        attacker_unit: battle.attackerUnit(),
+        attacker_name: text(battle.attackerName()),
     }
 }
 

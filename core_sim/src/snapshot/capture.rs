@@ -4404,10 +4404,37 @@ pub fn capture_snapshot(
                     .filter(|(_, cohort, ..)| cohort.faction == viewer)
                     .filter_map(|(_, _, _, _, _, band_id, _, _, _, _)| band_id.copied())
                     .collect();
+                // The attacking units' names, whichever people they belong to.
+                let unit_names = order_of_battle
+                    .as_deref()
+                    .map(|oob| {
+                        let army_cfg = army_config
+                            .as_deref()
+                            .map(|handle| handle.get())
+                            .unwrap_or_default();
+                        let band_names: std::collections::BTreeMap<BandId, String> = populations
+                            .iter()
+                            .filter_map(|(_, _, _, _, _, band_id, band_name, ..)| {
+                                Some((*band_id?, band_name?.0.clone()))
+                            })
+                            .collect();
+                        let names = crate::army::ArmyNames::new(
+                            &army_cfg,
+                            faction_names.as_deref(),
+                            band_names,
+                        );
+                        crate::snapshot::battles::attacker_names(battles, oob, &names)
+                    })
+                    .unwrap_or_default();
                 crate::snapshot::battles::battle_states(
                     battles,
                     Some(&*herd_registry),
-                    &own_bands,
+                    &crate::snapshot::battles::BattleViewer {
+                        faction: viewer,
+                        own_bands: &own_bands,
+                        oob: order_of_battle.as_deref(),
+                        unit_names: &unit_names,
+                    },
                     &combat_config.battle,
                 )
             })
@@ -4482,6 +4509,15 @@ pub fn capture_snapshot(
                         ))
                     })
                     .collect();
+                let in_battle = battles
+                    .as_deref()
+                    .map(|battles| {
+                        crate::snapshot::battles::unit_battle_readings(
+                            battles,
+                            &combat_config.battle,
+                        )
+                    })
+                    .unwrap_or_default();
                 crate::snapshot::army::unit_states(
                     oob,
                     viewer,
@@ -4492,6 +4528,7 @@ pub fn capture_snapshot(
                         battle: &combat_config.battle,
                         equipment: &equipment_config,
                         supplies: &supplies,
+                        in_battle: &in_battle,
                     },
                 )
             })

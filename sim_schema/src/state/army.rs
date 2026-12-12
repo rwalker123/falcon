@@ -52,4 +52,16 @@ pub struct UnitState {
     pub food_turns: f32,
     /// Whether an away unit holds any food (`false` at home).
     pub in_supply: bool,
+    /// The battle the unit is in (`0` = none).
+    #[serde(default)]
+    pub battle: u64,
+    /// `1` steady .. `0` at its break point; `1` out of battle.
+    #[serde(default)]
+    pub morale: f32,
+    /// Its group's mean tiredness (`0` out of battle).
+    #[serde(default)]
+    pub fatigue: f32,
+    /// Its group broke.
+    #[serde(default)]
+    pub routed: bool,
 }
