@@ -108,6 +108,8 @@ static func _unit_group(unit_id: int, start: float, standing: float, killed: flo
 		broken: bool, order: String, pursue: bool) -> Dictionary:
 	var group := _group(HudBattleVocab.GROUP_UNIT, start, standing, killed, wounded, broken, order, pursue)
 	group[HudBattleVocab.GROUP_UNIT_ID_KEY] = unit_id
+	group[HudBattleVocab.GROUP_UNIT_NAME_KEY] = MY_UNIT_NAME if unit_id == MY_UNIT else RIVAL_UNIT_NAME
+	group[HudBattleVocab.GROUP_UNIT_FACTION_KEY] = 0 if unit_id == MY_UNIT else RIVAL_FACTION
 	group[HudBattleVocab.GROUP_BREAK_POINT_KEY] = ARMY_BREAK_POINT
 	group[HudBattleVocab.GROUP_SKILL_TIER_KEY] = HudBattleVocab.SKILL_TRAINED
 	group["contingents"] = [_contingent(standing, 5.0)]

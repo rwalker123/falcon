@@ -79,6 +79,9 @@ fn groups_to_array(
         let _ = dict.insert("skill", f64::from(group.skill()));
         let _ = dict.insert("skill_tier", group.skillTier().unwrap_or_default());
         let _ = dict.insert("unit_id", group.unitId() as i64);
+        // The unit's own name and people on a Unit group (empty / 0 on an army or militia group).
+        let _ = dict.insert("unit_name", group.unitName().unwrap_or_default());
+        let _ = dict.insert("unit_faction", i64::from(group.unitFaction()));
         let _ = dict.insert("contingents", &contingents_to_array(group.contingents()));
         array.push(&dict.to_variant());
     }

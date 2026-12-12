@@ -223,7 +223,16 @@ func _battle_in_the_open() -> void:
 		panel._title_label.text == HudBattleVocab.BATTLE_FIELD_TITLE)
 	h._assert_hud("open: my side is named from the army section; theirs is the attacking people's unit or 'Their force'",
 		_group_text(panel, "unit_5") == BattleFx.MY_UNIT_NAME
-		and _group_text(panel, "unit_900") == HudBattleVocab.BATTLE_FIELD_THEIR_FORCE)
+		and _group_text(panel, "unit_900") == BattleFx.RIVAL_UNIT_NAME)
+	# A group whose unit name is empty falls back to the generic words.
+	var nameless := BattleFx.field_battle(true)
+	nameless[HudBattleVocab.BATTLE_GROUPS_KEY][1][HudBattleVocab.GROUP_UNIT_NAME_KEY] = ""
+	h._hud.update_battles([nameless])
+	await h._settle()
+	h._assert_hud("open: an empty unit name falls back to 'Their force'",
+		_group_text(panel, "unit_900") == HudBattleVocab.BATTLE_FIELD_THEIR_FORCE)
+	h._hud.update_battles([BattleFx.field_battle(true)])
+	await h._settle()
 	h._assert_hud("open: my unit is orderable, theirs is read-only",
 		panel.find_child("Order_unit_5_hold", true, false) != null
 		and panel.find_child("Orders_unit_900", true, false) == null

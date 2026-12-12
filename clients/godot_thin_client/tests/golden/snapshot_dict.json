@@ -277,7 +277,9 @@
           "standing": 70.620003,
           "start_count": 88.459999,
           "tiredness": 50.150002,
+          "unit_faction": 130,
           "unit_id": 171,
+          "unit_name": "battles[0].groups[0].unit_name",
           "wounded": 30.129999
         },
         {
@@ -331,7 +333,9 @@
           "standing": 101.709999,
           "start_count": 79.029999,
           "tiredness": 57.439999,
+          "unit_faction": 87,
           "unit_id": 40,
+          "unit_name": "battles[0].groups[1].unit_name",
           "wounded": 107.07
         },
         {
@@ -385,7 +389,9 @@
           "standing": 57.849998,
           "start_count": 107.75,
           "tiredness": 26.1,
+          "unit_faction": 108,
           "unit_id": 177,
+          "unit_name": "battles[0].groups[2].unit_name",
           "wounded": 63.240002
         },
         {
@@ -439,7 +445,9 @@
           "standing": 59.240002,
           "start_count": 15.17,
           "tiredness": 103.800003,
+          "unit_faction": 97,
           "unit_id": 78,
+          "unit_name": "battles[0].groups[3].unit_name",
           "wounded": 50.639999
         }
       ],
@@ -514,7 +522,9 @@
           "standing": 80.57,
           "start_count": 45.799999,
           "tiredness": 3.7,
+          "unit_faction": 147,
           "unit_id": 92,
+          "unit_name": "battles[1].groups[0].unit_name",
           "wounded": 39.450001
         },
         {
@@ -568,7 +578,9 @@
           "standing": 4.81,
           "start_count": 101.120003,
           "tiredness": 107.860001,
+          "unit_faction": 46,
           "unit_id": 63,
+          "unit_name": "battles[1].groups[1].unit_name",
           "wounded": 99.75
         },
         {
@@ -622,7 +634,9 @@
           "standing": 16.59,
           "start_count": 57.849998,
           "tiredness": 8.09,
+          "unit_faction": 13,
           "unit_id": 106,
+          "unit_name": "battles[1].groups[2].unit_name",
           "wounded": 25.91
         },
         {
@@ -676,7 +690,9 @@
           "standing": 111.980003,
           "start_count": 70.139999,
           "tiredness": 11.56,
+          "unit_faction": 40,
           "unit_id": 125,
+          "unit_name": "battles[1].groups[3].unit_name",
           "wounded": 69.529999
         }
       ],
@@ -751,7 +767,9 @@
           "standing": 97.610001,
           "start_count": 13.85,
           "tiredness": 3.66,
+          "unit_faction": 196,
           "unit_id": 65,
+          "unit_name": "battles[2].groups[0].unit_name",
           "wounded": 16.6
         },
         {
@@ -805,7 +823,9 @@
           "standing": 71.980003,
           "start_count": 33.77,
           "tiredness": 108.379997,
+          "unit_faction": 1,
           "unit_id": 182,
+          "unit_name": "battles[2].groups[1].unit_name",
           "wounded": 31.02
         },
         {
@@ -859,7 +879,9 @@
           "standing": 83.360001,
           "start_count": 107.059998,
           "tiredness": 27.709999,
+          "unit_faction": 18,
           "unit_id": 59,
+          "unit_name": "battles[2].groups[2].unit_name",
           "wounded": 10.51
         },
         {
@@ -913,7 +935,9 @@
           "standing": 1.95,
           "start_count": 97.629997,
           "tiredness": 62.02,
+          "unit_faction": 175,
           "unit_id": 128,
+          "unit_name": "battles[2].groups[3].unit_name",
           "wounded": 60.43
         }
       ],
@@ -988,7 +1012,9 @@
           "standing": 12.51,
           "start_count": 17.870001,
           "tiredness": 76.010002,
+          "unit_faction": 157,
           "unit_id": 186,
+          "unit_name": "battles[3].groups[0].unit_name",
           "wounded": 101.349998
         },
         {
@@ -1042,7 +1068,9 @@
           "standing": 94.919998,
           "start_count": 37.68,
           "tiredness": 42.459999,
+          "unit_faction": 160,
           "unit_id": 85,
+          "unit_name": "battles[3].groups[1].unit_name",
           "wounded": 12.33
         },
         {
@@ -1096,7 +1124,9 @@
           "standing": 54.189999,
           "start_count": 31.92,
           "tiredness": 83.379997,
+          "unit_faction": 19,
           "unit_id": 164,
+          "unit_name": "battles[3].groups[2].unit_name",
           "wounded": 17.75
         },
         {
@@ -1150,7 +1180,9 @@
           "standing": 29.049999,
           "start_count": 62.360001,
           "tiredness": 0.16,
+          "unit_faction": 118,
           "unit_id": 135,
+          "unit_name": "battles[3].groups[3].unit_name",
           "wounded": 101.269997
         }
       ],

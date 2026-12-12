@@ -93,6 +93,10 @@ func _group_label(group: Dictionary) -> String:
 		var unit_id := int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0))
 		if _my_units.has(unit_id):
 			return String(_my_units[unit_id])
+		# The group names its own unit; the attacker's name and "Their force" are only fallbacks for an empty one.
+		var own_name := String(group.get(HudBattleVocab.GROUP_UNIT_NAME_KEY, "")).strip_edges()
+		if own_name != "":
+			return own_name
 		if _field:
 			if _attacker_name != "" and unit_id == _attacker_unit:
 				return _attacker_name

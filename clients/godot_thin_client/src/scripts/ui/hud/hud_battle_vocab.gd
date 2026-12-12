@@ -142,6 +142,9 @@ const BATTLE_SURPRISED_ATTACK_KEY := "surprised_attack"
 const GROUP_BREAK_POINT_KEY := "break_point"
 const GROUP_PACK := "pack"
 const GROUP_UNIT_ID_KEY := "unit_id"
+## A Unit group's own unit name (empty on an army or militia group) and its people.
+const GROUP_UNIT_NAME_KEY := "unit_name"
+const GROUP_UNIT_FACTION_KEY := "unit_faction"
 ## `attacker_kind`: who marched on the camp. A unit's people can be the player's own.
 const BATTLE_ATTACKER_KIND_KEY := "attacker_kind"
 const BATTLE_ATTACKER_FACTION_KEY := "attacker_faction"
