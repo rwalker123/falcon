@@ -1292,7 +1292,7 @@ func _build_leader_block(band: Dictionary) -> Control:
     block.mouse_filter = Control.MOUSE_FILTER_PASS
     block.add_theme_constant_override("separation", HudWorkVocab.BAND_LEADER_BLOCK_SEPARATION)
     block.add_child(LeaderPortrait.make(faction, phrase == "", council,
-        String(band.get("leader_name", ""))))
+        String(band.get("leader_name", "")), LeaderPortrait.era_for_band(band)))
     var text := RichTextLabel.new()
     text.name = HudWorkVocab.BAND_LEADER_TEXT_NAME
     text.bbcode_enabled = true

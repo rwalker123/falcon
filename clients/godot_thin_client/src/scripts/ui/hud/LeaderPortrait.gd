@@ -5,16 +5,25 @@ extends Control
 ## `empty` (no leader yet -- a dimmed frame and a faint silhouette), filled (a chief), and filled
 ## with `council` (an elders' council, whose speaker's portrait wears a small group badge).
 ##
-## **THE ART SEAM**: a named leader draws one of eight faces, picked by `portrait_path` (FNV-1a of the
-## name, so the same leader keeps the same face). An empty slot, a blank name or a missing face draws
+## **THE ART SEAM**: a named leader draws one of eight faces from their level's set, picked by `portrait_path`
+## (FNV-1a of the name, so the same leader keeps the same slot). An empty slot, a blank name or a missing face draws
 ## `PORTRAIT_TEXTURE_PATH`; with that missing too the head-and-shoulders silhouette is drawn in the band's
 ## faction map colour (`MapView.faction_color`, the tint FactionMark and the map's banners use).
 
 ## Fallback art (empty slot, blank name, missing face); the drawn silhouette is the last resort.
 const PORTRAIT_TEXTURE_PATH := "res://assets/portraits/leader_placeholder.png"
-## The leader face set: `leader_01.png` .. `leader_08.png`.
+## The levels a leader can lead; each has its own face set of `PORTRAIT_COUNT` faces. Band and tribe
+## leaders share the early set; a city ward's leaders wear the city set. The nation set is on disk and
+## wired here but nothing selects it until nations exist (#858).
+const ERA_EARLY := 0
+const ERA_CITY := 1
+const ERA_NATION := 2
 const PORTRAIT_COUNT := 8
-const PORTRAIT_PATH_FORMAT := "res://assets/portraits/leader_%02d.png"
+const PORTRAIT_PATH_FORMATS := {
+    ERA_EARLY: "res://assets/portraits/leader_%02d.png",
+    ERA_CITY: "res://assets/portraits/city_leader_%02d.png",
+    ERA_NATION: "res://assets/portraits/nation_leader_%02d.png",
+}
 ## FNV-1a 32-bit over the name's UTF-8 bytes (the same hash the war-leader faces use).
 const FNV_OFFSET_BASIS := 2166136261
 const FNV_PRIME := 16777619
@@ -50,21 +59,33 @@ var _faction: int = HudConst.PLAYER_FACTION_ID
 var _empty := false
 var _council := false
 var _leader_name := ""
+var _era := ERA_EARLY
 
-## The face file for `leader_name`: FNV-1a 32-bit of its UTF-8 bytes, mod `PORTRAIT_COUNT`, plus one.
-## The ONE place the path is computed. A blank name has no face of its own and gets "".
-static func portrait_path(leader_name: String) -> String:
+## The level a band's leaders lead: the city set when the band is a ward of a city (the test
+## `HudFormat.band_leader_phrase` uses for the ward phrases), else the early set.
+static func era_for_band(band: Dictionary) -> int:
+    if int(band.get(HudTribeVocab.KEY_CITY_ID, HudTribeVocab.NO_CITY)) != HudTribeVocab.NO_CITY:
+        return ERA_CITY
+    return ERA_EARLY
+
+## The face file for `leader_name` in `era`'s set: FNV-1a 32-bit of its UTF-8 bytes, mod `PORTRAIT_COUNT`,
+## plus one (the slot is the same in every set; only the set changes). The ONE place the path is
+## computed. A blank name has no face of its own and gets "".
+static func portrait_path(leader_name: String, era: int = ERA_EARLY) -> String:
     if leader_name.strip_edges() == "":
         return ""
     var hash_value := FNV_OFFSET_BASIS
     for byte in leader_name.to_utf8_buffer():
         hash_value = ((hash_value ^ int(byte)) * FNV_PRIME) & FNV_MASK
-    return PORTRAIT_PATH_FORMAT % (hash_value % PORTRAIT_COUNT + 1)
+    var format: String = PORTRAIT_PATH_FORMATS.get(era, PORTRAIT_PATH_FORMATS[ERA_EARLY])
+    return format % (hash_value % PORTRAIT_COUNT + 1)
 
 ## A portrait for `faction`'s leader `leader_name`. `empty` dims it to a vacancy; `council` adds the
 ## group badge (the face is then the council speaker's, which is `leader_name`).
-static func make(faction: int, empty: bool, council: bool, leader_name := "") -> LeaderPortrait:
+static func make(faction: int, empty: bool, council: bool, leader_name := "",
+        era: int = ERA_EARLY) -> LeaderPortrait:
     var portrait := LeaderPortrait.new()
+    portrait._era = era
     portrait._leader_name = leader_name
     portrait._faction = faction
     portrait._empty = empty
@@ -84,17 +105,20 @@ func is_council() -> bool:
 static func has_art() -> bool:
     if ResourceLoader.exists(PORTRAIT_TEXTURE_PATH):
         return true
-    for index in range(1, PORTRAIT_COUNT + 1):
-        if ResourceLoader.exists(PORTRAIT_PATH_FORMAT % index):
-            return true
+    for format in PORTRAIT_PATH_FORMATS.values():
+        for index in range(1, PORTRAIT_COUNT + 1):
+            if ResourceLoader.exists(String(format) % index):
+                return true
     return false
 
 ## The art path this square draws, or "" when none exists (the silhouette is drawn).
 func _art_path() -> String:
     if not _empty:
-        var face := portrait_path(_leader_name)
-        if face != "" and ResourceLoader.exists(face):
-            return face
+        # The chosen era's face, else the early set's face for the same name.
+        for era in [_era, ERA_EARLY]:
+            var face := portrait_path(_leader_name, era)
+            if face != "" and ResourceLoader.exists(face):
+                return face
     return PORTRAIT_TEXTURE_PATH if ResourceLoader.exists(PORTRAIT_TEXTURE_PATH) else ""
 
 func _draw() -> void:
