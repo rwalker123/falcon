@@ -91,3 +91,73 @@ static func with_toe(band: Dictionary, armed_short: float, militia_short: float)
 	out[HudBattleVocab.ARMED_SHORT_KEY] = armed_short
 	out[HudBattleVocab.MILITIA_SHORT_KEY] = militia_short
 	return out
+
+
+## The camp a unit marches on in the attacker-side battle (not one of the viewer's bands).
+const FOREIGN_CAMP := 31
+const FOREIGN_CAMP_NAME := "Cinderford"
+## The viewer's unit that attacks it, and the rival unit that attacks the viewer's camp.
+const MY_UNIT := 5
+const MY_UNIT_NAME := "2nd Squad"
+const RIVAL_UNIT := 900
+const RIVAL_UNIT_NAME := "Riverfolk Spears"
+const RIVAL_FACTION := 2
+const UNIT_BATTLE_ID := 9
+
+static func _unit_group(unit_id: int, start: float, standing: float, killed: float, wounded: float,
+		broken: bool, order: String, pursue: bool) -> Dictionary:
+	var group := _group(HudBattleVocab.GROUP_UNIT, start, standing, killed, wounded, broken, order, pursue)
+	group[HudBattleVocab.GROUP_UNIT_ID_KEY] = unit_id
+	group[HudBattleVocab.GROUP_BREAK_POINT_KEY] = ARMY_BREAK_POINT
+	group[HudBattleVocab.GROUP_SKILL_TIER_KEY] = HudBattleVocab.SKILL_TRAINED
+	group["contingents"] = [_contingent(standing, 5.0)]
+	return group
+
+## **The viewer's unit attacks another people's camp.** The camp is not the viewer's: its army and militia
+## are the enemy's, the unit group is the viewer's own.
+static func unit_attacks(outcome: String = HudBattleVocab.OUTCOME_ONGOING) -> Dictionary:
+	var mine := _unit_group(MY_UNIT, 8.0, 6.0, 1.0, 1.0, false, HudBattleVocab.ORDER_HOLD, true)
+	var army := _group(HudBattleVocab.GROUP_ARMY, 7.0, 4.0, 2.0, 1.0, false, HudBattleVocab.ORDER_HOLD, false)
+	army[HudBattleVocab.GROUP_BREAK_POINT_KEY] = ARMY_BREAK_POINT
+	var militia := _group(HudBattleVocab.GROUP_MILITIA, 4.0, 3.0, 1.0, 0.0, false, HudBattleVocab.ORDER_HOLD, false)
+	militia[HudBattleVocab.GROUP_BREAK_POINT_KEY] = MILITIA_BREAK_POINT
+	return {
+		HudBattleVocab.BATTLE_ID_KEY: UNIT_BATTLE_ID,
+		HudBattleVocab.BATTLE_CAMP_KEY: FOREIGN_CAMP,
+		HudBattleVocab.BATTLE_ATTACKER_KEY: "unit-%d" % MY_UNIT,
+		HudBattleVocab.BATTLE_ATTACKER_KIND_KEY: HudBattleVocab.ATTACKER_KIND_UNIT,
+		HudBattleVocab.BATTLE_ATTACKER_FACTION_KEY: 0,
+		HudBattleVocab.BATTLE_HAS_ATTACKER_FACTION_KEY: true,
+		HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY: MY_UNIT,
+		HudBattleVocab.BATTLE_ATTACKER_NAME_KEY: MY_UNIT_NAME,
+		HudBattleVocab.BATTLE_ROUNDS_KEY: 2,
+		HudBattleVocab.BATTLE_OUTCOME_KEY: outcome,
+		HudBattleVocab.BATTLE_GROUPS_KEY: [mine, army, militia],
+		HudBattleVocab.BATTLE_SURPRISED_DEFENCE_KEY: false,
+		HudBattleVocab.BATTLE_SURPRISED_ATTACK_KEY: false,
+	}
+
+## **Another people's unit attacks the viewer's camp.** The camp's army and militia are the viewer's; the
+## unit group is the attacker's (its unit is not in the viewer's army section).
+static func unit_attacked(camp_band_id: int) -> Dictionary:
+	var army := _group(HudBattleVocab.GROUP_ARMY, 8.0, 6.0, 1.0, 1.0, false, HudBattleVocab.ORDER_HOLD, true)
+	army[HudBattleVocab.GROUP_BREAK_POINT_KEY] = ARMY_BREAK_POINT
+	army[HudBattleVocab.GROUP_SKILL_TIER_KEY] = HudBattleVocab.SKILL_TRAINED
+	var militia := _group(HudBattleVocab.GROUP_MILITIA, 6.0, 4.0, 2.0, 0.0, false, HudBattleVocab.ORDER_HOLD, false)
+	militia[HudBattleVocab.GROUP_BREAK_POINT_KEY] = MILITIA_BREAK_POINT
+	var theirs := _unit_group(RIVAL_UNIT, 10.0, 7.0, 2.0, 1.0, false, HudBattleVocab.ORDER_HOLD, false)
+	return {
+		HudBattleVocab.BATTLE_ID_KEY: UNIT_BATTLE_ID + 1,
+		HudBattleVocab.BATTLE_CAMP_KEY: camp_band_id,
+		HudBattleVocab.BATTLE_ATTACKER_KEY: "unit-%d" % RIVAL_UNIT,
+		HudBattleVocab.BATTLE_ATTACKER_KIND_KEY: HudBattleVocab.ATTACKER_KIND_UNIT,
+		HudBattleVocab.BATTLE_ATTACKER_FACTION_KEY: RIVAL_FACTION,
+		HudBattleVocab.BATTLE_HAS_ATTACKER_FACTION_KEY: true,
+		HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY: RIVAL_UNIT,
+		HudBattleVocab.BATTLE_ATTACKER_NAME_KEY: RIVAL_UNIT_NAME,
+		HudBattleVocab.BATTLE_ROUNDS_KEY: 1,
+		HudBattleVocab.BATTLE_OUTCOME_KEY: HudBattleVocab.OUTCOME_ONGOING,
+		HudBattleVocab.BATTLE_GROUPS_KEY: [army, militia, theirs],
+		HudBattleVocab.BATTLE_SURPRISED_DEFENCE_KEY: false,
+		HudBattleVocab.BATTLE_SURPRISED_ATTACK_KEY: false,
+	}

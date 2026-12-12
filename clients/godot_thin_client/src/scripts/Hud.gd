@@ -1509,6 +1509,7 @@ func battles() -> BattleController:
 ## The snapshot's `army` section (the viewer's own order of battle). Reached BY NAME from `Main`.
 func update_army(units: Variant) -> void:
     _order_of_battle.update_army(units)
+    _battles.update_army(units)
 
 ## `B`: show/hide the order of battle. Reached BY NAME from `Main`.
 func toggle_order_of_battle() -> void:

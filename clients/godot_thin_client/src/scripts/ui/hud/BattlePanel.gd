@@ -18,8 +18,17 @@ signal pursue_requested(group: String, on: bool)
 signal front_requested(group: String, front: String)
 
 const PAYLOAD_BATTLE := "battle"
+## The viewer's side of the battle, resolved by the controller: the camp's name, whether the camp is the
+## viewer's own, and the viewer's own units (`{unit id: name}`) so a unit group is told mine from theirs.
+const PAYLOAD_CAMP_NAME := "camp_name"
+const PAYLOAD_CAMP_MINE := "camp_mine"
+const PAYLOAD_MY_UNITS := "my_units"
 
 var _payload: Dictionary = {}
+var _camp_mine := true
+var _my_units: Dictionary = {}
+var _attacker_name := ""
+var _attacker_unit := 0
 
 func _ready() -> void:
 	configure("BattlePanel", HudBattleVocab.BATTLE_TITLE, HudBattleVocab.BATTLE_WIDTH,
@@ -28,6 +37,11 @@ func _ready() -> void:
 func render(payload: Dictionary) -> void:
 	_payload = payload
 	var battle: Dictionary = payload.get(PAYLOAD_BATTLE, {})
+	_camp_mine = bool(payload.get(PAYLOAD_CAMP_MINE, true))
+	_my_units = payload.get(PAYLOAD_MY_UNITS, {})
+	_attacker_name = String(battle.get(HudBattleVocab.BATTLE_ATTACKER_NAME_KEY, ""))
+	_attacker_unit = int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
+	set_title(_title_for(battle, String(payload.get(PAYLOAD_CAMP_NAME, ""))))
 	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
 	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
 	var body := fresh_body()
@@ -39,7 +53,7 @@ func render(payload: Dictionary) -> void:
 		var group: Dictionary = group_variant
 		var live := outcome == HudBattleVocab.OUTCOME_ONGOING
 		var block := VBoxContainer.new()
-		block.name = "Group_" + String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
+		block.name = "Group_" + HudBattleVocab.group_key(group)
 		block.add_theme_constant_override("separation", HudBattleVocab.BATTLE_DETAIL_SEPARATION)
 		block.add_child(_build_row(group, live))
 		block.add_child(_build_detail_row(group, live))
@@ -48,17 +62,53 @@ func render(payload: Dictionary) -> void:
 	body.add_child(_build_summary(battle, groups))
 	present()
 
+# ---- whose group is it -----------------------------------------------------------
+
+## A unit marching on a camp is titled by the camp it fights at; a pack at the viewer's camp keeps the
+## panel's plain title.
+func _title_for(battle: Dictionary, camp_name: String) -> String:
+	var unit_attack := String(battle.get(HudBattleVocab.BATTLE_ATTACKER_KIND_KEY, "")) \
+		== HudBattleVocab.ATTACKER_KIND_UNIT
+	if unit_attack and camp_name != "":
+		return HudBattleVocab.BATTLE_TITLE_FORMAT % camp_name.to_upper()
+	return HudBattleVocab.BATTLE_TITLE
+
+## Whether the viewer's people fields this group: the camp's army and militia when the camp is the
+## viewer's, a unit group when the unit is one of the viewer's. The pack is never the viewer's.
+func _mine(group: Dictionary) -> bool:
+	match String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")):
+		HudBattleVocab.GROUP_PACK:
+			return false
+		HudBattleVocab.GROUP_UNIT:
+			return _my_units.has(int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0)))
+	return _camp_mine
+
+func _group_label(group: Dictionary) -> String:
+	var kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
+	if kind == HudBattleVocab.GROUP_UNIT:
+		var unit_id := int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0))
+		if _my_units.has(unit_id):
+			return String(_my_units[unit_id])
+		if _attacker_name != "":
+			return _attacker_name
+	if not _camp_mine and HudBattleVocab.GROUP_LABELS_THEIRS.has(kind):
+		return String(HudBattleVocab.GROUP_LABELS_THEIRS[kind])
+	return String(HudBattleVocab.GROUP_LABELS.get(kind, kind.capitalize()))
+
 # ---- header -----------------------------------------------------------------
 
 func _build_header(battle: Dictionary, groups: Array, outcome: String) -> Control:
 	var box := VBoxContainer.new()
 	box.name = "BattleHeader"
 	var attacker := String(battle.get(HudBattleVocab.BATTLE_ATTACKER_KEY, "")).capitalize()
+	if _attacker_name != "":
+		attacker = _attacker_name
 	var count := 0.0
 	var strength := 0.0
 	for group_variant in groups:
 		var group: Dictionary = group_variant
-		if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) != HudBattleVocab.GROUP_PACK:
+		var attacking_kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
+		if attacking_kind != HudBattleVocab.GROUP_PACK and attacking_kind != HudBattleVocab.GROUP_UNIT:
 			continue
 		count += float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0))
 		for block in group.get("contingents", []):
@@ -109,8 +159,8 @@ func _outcome_ink(outcome: String) -> Color:
 # ---- one group's row ----------------------------------------------------------
 
 func _build_row(group: Dictionary, live: bool) -> Control:
-	var kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
-	var ours := kind != HudBattleVocab.GROUP_PACK
+	var kind := HudBattleVocab.group_key(group)
+	var ours := _mine(group)
 	var broken := bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false))
 	var standing := float(group.get(HudBattleVocab.GROUP_STANDING_KEY, 0.0))
 	var down := standing <= 0.0
@@ -119,7 +169,9 @@ func _build_row(group: Dictionary, live: bool) -> Control:
 	row.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ROW_SEPARATION)
 
 	var who := Label.new()
-	who.text = String(HudBattleVocab.GROUP_LABELS.get(kind, kind.capitalize()))
+	who.text = _group_label(group)
+	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	HudWidgets.set_label_tooltip(who, who.text)
 	who.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_ROW_LABEL_WIDTH, 0.0)
 	who.add_theme_font_size_override("font_size", HudBattleVocab.CARD_ROW_FONT_SIZE)
 	who.add_theme_color_override("font_color", HudStyle.INK)
@@ -143,22 +195,28 @@ func _build_row(group: Dictionary, live: bool) -> Control:
 		broken_tip, HudStyle.DANGER if ours else HudStyle.HEALTHY, broken_tip != ""))
 	row.add_child(_build_pursue_slot(group, kind, live and not broken and not down))
 
-	if live and HudBattleVocab.ORDERS_BY_GROUP.has(kind):
-		row.add_child(_build_orders(kind, String(group.get(HudBattleVocab.GROUP_ORDER_KEY,
+	if live and ours and _orders_for(group).size() > 0:
+		row.add_child(_build_orders(kind, _orders_for(group), String(group.get(HudBattleVocab.GROUP_ORDER_KEY,
 			HudBattleVocab.ORDER_HOLD)), not (broken or down)))
 	return row
+
+## The orders a group of the viewer's can be given: a unit has all three, like the army.
+func _orders_for(group: Dictionary) -> Array:
+	var kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
+	return HudBattleVocab.ORDERS_BY_GROUP.get(kind, [])
 
 ## The line under a group's row: its skill tier word, its tiredness (a thin bar, amber past half) and,
 ## for the army and militia, its front order. The pack has no skill tier word and no front order to give.
 func _build_detail_row(group: Dictionary, live: bool) -> Control:
-	var kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
+	var kind := HudBattleVocab.group_key(group)
 	var row := HBoxContainer.new()
 	row.name = "Detail_" + kind
 	row.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ROW_SEPARATION)
 	var skill := Label.new()
 	skill.name = "SkillWord_" + kind
 	var tier := String(group.get(HudBattleVocab.GROUP_SKILL_TIER_KEY, ""))
-	skill.text = String(HudBattleVocab.SKILL_LABELS.get(tier, "")) if kind != HudBattleVocab.GROUP_PACK else ""
+	skill.text = String(HudBattleVocab.SKILL_LABELS.get(tier, "")) \
+		if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) != HudBattleVocab.GROUP_PACK else ""
 	skill.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_ROW_LABEL_WIDTH + HudBattleVocab.BATTLE_WHERE_WIDTH
 		+ HudBattleVocab.BATTLE_ROW_SEPARATION, 0.0)
 	skill.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
@@ -175,7 +233,7 @@ func _build_detail_row(group: Dictionary, live: bool) -> Control:
 	bar.tooltip_text = HudBattleVocab.BATTLE_TIRED_TOOLTIP_FORMAT % roundi(
 		tired * HudBattleVocab.BATTLE_TIRED_PERCENT_SCALE)
 	row.add_child(bar)
-	if HudBattleVocab.ORDERS_BY_GROUP.has(kind):
+	if _mine(group) and _orders_for(group).size() > 0:
 		var broken := bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false))
 		var down := float(group.get(HudBattleVocab.GROUP_STANDING_KEY, 0.0)) <= 0.0
 		row.add_child(_build_fronts(kind, String(group.get(HudBattleVocab.GROUP_FRONT_KEY,
@@ -210,17 +268,17 @@ func _build_bar(group: Dictionary, kind: String) -> Control:
 	bar.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_BAR_MIN_WIDTH, HudBattleVocab.BATTLE_BAR_HEIGHT)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var fighting_ink := _fighting_ink(kind)
+	var fighting_ink := _fighting_ink(group)
 	bar.standing_share = standing / start
 	bar.wounded_share = wounded / start
 	bar.dead_share = killed / start
 	bar.standing_ink = fighting_ink
 	bar.wounded_ink = HudStyle.WARN
-	bar.dead_ink = HudStyle.DANGER if kind != HudBattleVocab.GROUP_PACK \
+	bar.dead_ink = HudStyle.DANGER if _mine(group) \
 		else fighting_ink.darkened(HudBattleVocab.BATTLE_DEAD_DARKEN)
 	bar.tick_share = -1.0
 	var tip := HudBattleVocab.BATTLE_BAR_TOOLTIP_FORMAT % [
-		String(HudBattleVocab.GROUP_LABELS.get(kind, kind)), roundi(standing), roundi(start),
+		_group_label(group), roundi(standing), roundi(start),
 		roundi(wounded), roundi(killed)]
 	if group.has(HudBattleVocab.GROUP_BREAK_POINT_KEY):
 		var share := clampf(float(group[HudBattleVocab.GROUP_BREAK_POINT_KEY]), 0.0, 1.0)
@@ -229,12 +287,11 @@ func _build_bar(group: Dictionary, kind: String) -> Control:
 	bar.tooltip_text = tip
 	return bar
 
-func _fighting_ink(kind: String) -> Color:
-	match kind:
-		HudBattleVocab.GROUP_MILITIA:
-			return HudStyle.VOICE_INK
-		HudBattleVocab.GROUP_PACK:
-			return HudStyle.DANGER
+func _fighting_ink(group: Dictionary) -> Color:
+	if not _mine(group):
+		return HudStyle.DANGER
+	if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) == HudBattleVocab.GROUP_MILITIA:
+		return HudStyle.VOICE_INK
 	return HudStyle.INK
 
 ## A fixed-width slot holding one icon mark (or nothing), so every row's marks line up whether or not
@@ -256,11 +313,11 @@ func _mark_slot(mark_id: String, glyph: String, tip: String, ink: Color, shown: 
 
 func _build_pursue_slot(group: Dictionary, kind: String, can_set: bool) -> Control:
 	var on := bool(group.get(HudBattleVocab.GROUP_PURSUE_KEY, false))
-	if kind == HudBattleVocab.GROUP_PACK:
+	if not _mine(group):
 		var fixed := _mark_slot(HudBattleVocab.BATTLE_MARK_PURSUE, HudBattleVocab.BATTLE_MARK_PURSUE_GLYPH,
 			HudBattleVocab.BATTLE_PURSUE_TOOLTIP_FIXED, HudStyle.INK_DIM, on)
 		return fixed
-	if kind == HudBattleVocab.GROUP_MILITIA:
+	if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) == HudBattleVocab.GROUP_MILITIA:
 		var held := _mark_slot(HudBattleVocab.BATTLE_MARK_PURSUE, HudBattleVocab.BATTLE_MARK_PURSUE_GLYPH,
 			HudBattleVocab.BATTLE_PURSUE_TOOLTIP_MILITIA, HudStyle.INK_FAINT, true)
 		held.modulate.a = HudBattleVocab.BATTLE_MARK_OFF_ALPHA
@@ -284,15 +341,16 @@ func _build_pursue_slot(group: Dictionary, kind: String, can_set: bool) -> Contr
 	button.pressed.connect(func() -> void: pursue_requested.emit(kind, not on))
 	return button
 
-func _build_orders(kind: String, current: String, enabled: bool) -> Control:
+func _build_orders(kind: String, orders: Array, current: String, enabled: bool) -> Control:
 	var box := HBoxContainer.new()
 	box.name = "Orders_" + kind
 	box.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ORDER_SEPARATION)
-	for order in HudBattleVocab.ORDERS_BY_GROUP[kind]:
+	for order in orders:
 		var button := Button.new()
 		button.name = "Order_%s_%s" % [kind, order]
 		button.text = String(HudBattleVocab.ORDER_LABELS[order])
-		button.tooltip_text = String(HudBattleVocab.ORDER_TOOLTIPS[order])
+		button.tooltip_text = String((HudBattleVocab.ORDER_TOOLTIPS_UNIT if HudBattleVocab.is_unit_key(kind)
+			else HudBattleVocab.ORDER_TOOLTIPS)[order])
 		button.focus_mode = Control.FOCUS_NONE
 		button.disabled = not enabled
 		HudStyle.apply_button(button, "primary" if order == current else "ghost")
@@ -311,10 +369,10 @@ func _build_summary(battle: Dictionary, groups: Array) -> Control:
 	for group_variant in groups:
 		var group: Dictionary = group_variant
 		var killed := float(group.get(HudBattleVocab.GROUP_KILLED_KEY, 0.0))
-		if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) == HudBattleVocab.GROUP_PACK:
-			theirs += killed
-		else:
+		if _mine(group):
 			ours += killed
+		else:
+			theirs += killed
 	var rounds := int(battle.get(HudBattleVocab.BATTLE_ROUNDS_KEY, 0))
 	var label := Label.new()
 	label.name = "SummaryLine"

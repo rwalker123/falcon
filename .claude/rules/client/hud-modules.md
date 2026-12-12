@@ -156,3 +156,18 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
 
 ---
 
+
+## Unit battles and victory orders (#850)
+
+- `HudArmyVocab` carries `engaged` / `awaiting_victory` (`in_battle`, `awaits_victory`, `can_recall`),
+  the four victory orders (raid, raze, conquer, withdraw; default line "Raids by itself if you give no
+  order.") and the readout consts. `UnitDetailView._build_victory_block` sends `unit_victory`; Recall
+  shows only for marching/arrived units.
+- `UnitBattleReadout.build(unit)` is the morale bar, `Tired N%` and `Routed` mark shown on chart boxes
+  and the selected-unit header whenever `battle != 0`.
+- `BattlePanel` knows ownership: `BattleController.update_army` hands it the player's unit ids; my camp
+  makes army/militia mine, a unit group is mine iff its id is in my army. Unit groups are keyed
+  `unit_<id>` in the panel and sent as `group="unit"` + `unit_id`
+  (`battle_order <f> <camp> unit=<id> ...`). Enemy groups get no orders and a read-only pursue mark;
+  the title is "BATTLE AT <CAMP>" only for unit-attacker battles. The wire carries no group-level owner,
+  so ownership is inferred client-side.

@@ -302,7 +302,12 @@ func _build_away_block() -> void:
 	supply.mouse_filter = Control.MOUSE_FILTER_PASS
 	supply_row.add_child(supply)
 	box.add_child(supply_row)
-	if String(_unit.get(HudArmyVocab.UNIT_STATUS_KEY, "")) != HudArmyVocab.STATUS_RETURNING:
+	var readout := UnitBattleReadout.build(_unit)
+	if readout != null:
+		box.add_child(readout)
+	if HudArmyVocab.awaits_victory(_unit):
+		_build_victory_block(box)
+	if HudArmyVocab.can_recall(_unit):
 		var recall := _button(HudArmyVocab.RECALL_TEXT, "armed",
 			func() -> void: _send(HudArmyVocab.VERB_RECALL, {HudArmyVocab.PAYLOAD_UNIT: _id()}),
 			HudArmyVocab.RECALL_TOOLTIP)
@@ -310,6 +315,29 @@ func _build_away_block() -> void:
 		recall.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		box.add_child(recall)
 	add_child(box)
+
+## A unit holding the field after a win waits on the player: Raid / Raze / Conquer / Withdraw, and the line
+## saying what happens if no order comes. Each button sends `unit_victory <f> <unit> <order>`.
+func _build_victory_block(parent: VBoxContainer) -> void:
+	var block := VBoxContainer.new()
+	block.name = "VictoryBlock"
+	block.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	var row := _row()
+	row.name = "VictoryOrders"
+	for order in HudArmyVocab.VICTORY_ORDERS:
+		var chosen: String = order
+		var button := _button(String(HudArmyVocab.VICTORY_LABELS[chosen]),
+			"ghost" if chosen == HudArmyVocab.VICTORY_WITHDRAW else "primary",
+			func() -> void: _send(HudArmyVocab.VERB_VICTORY,
+				{HudArmyVocab.PAYLOAD_UNIT: _id(), HudArmyVocab.PAYLOAD_VICTORY: chosen}),
+			String(HudArmyVocab.VICTORY_TOOLTIPS[chosen]))
+		button.name = "Victory_" + chosen
+		row.add_child(button)
+	block.add_child(row)
+	var default_line := _hint(HudArmyVocab.VICTORY_DEFAULT_LINE)
+	default_line.name = "VictoryDefault"
+	block.add_child(default_line)
+	parent.add_child(block)
 
 ## "March on…" for a Drafted unit at home: a picker of other peoples' known bands, an optional
 ## food-turns override (blank: the sim sizes it to the trip) and the March button.

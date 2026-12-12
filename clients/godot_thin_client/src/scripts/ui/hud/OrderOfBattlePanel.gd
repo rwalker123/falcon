@@ -183,6 +183,9 @@ func _build_box(unit: Dictionary, width: float, is_focus: bool, with_kids: bool)
 	column.add_child(orders)
 	if HudArmyVocab.is_away(unit):
 		column.add_child(_build_status_tag(unit))
+	var readout := UnitBattleReadout.build(unit)
+	if readout != null:
+		column.add_child(readout)
 
 	if with_kids:
 		var grandkids := ArmyTree.children_of(_units, id)
@@ -289,6 +292,9 @@ func _build_header(unit: Dictionary, id: int) -> Control:
 		String(unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, "")), leader,
 		ArmyTree.warriors_text(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)))],
 		HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE))
+	var header_readout := UnitBattleReadout.build(unit)
+	if header_readout != null:
+		col.add_child(header_readout)
 	row.add_child(col)
 	return row
 

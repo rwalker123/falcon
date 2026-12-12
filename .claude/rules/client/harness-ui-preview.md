@@ -3998,3 +3998,12 @@ different values), and the chapter asserts each bar's tick sits at `1 - break_po
 `armed_short` (3) and `militia_short` (2) differ on purpose, so the Militia tab's note is asserted to
 state 2 and not the combined 3.
 
+
+## `chapters/war_orders.gd` -- victory orders, unit battles, the war news (#850)
+
+Appended LAST in `CHAPTERS`; `EXPECTED_CHECKPOINTS` 64. Frames `war_victory_orders`,
+`war_unit_in_battle`, `war_unit_routed`, `war_battle_attacking`, `war_battle_defending`, `war_news`.
+The command lines (`unit_victory 0 6 raze`, `battle_order 0 31 unit=5 regroup`, `... unit=5 hold
+pursue=off`, `... unit=5 hold front=wear_down`, `battle_order 0 <camp> army regroup`) are asserted by
+equality through the real `Main.format_*` builders. It closes the order-of-battle card before the
+battle frames, since both sit at the top centre and the battle card would render beneath it.

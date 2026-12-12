@@ -2733,13 +2733,20 @@ static func format_battle_order(payload: Dictionary) -> Dictionary:
     var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
     var group := String(payload.get("group", "")).strip_edges().to_lower()
     var order := String(payload.get("order", "")).strip_edges().to_lower()
-    if band_id == HudConst.NO_BAND_ID or not HudBattleVocab.GROUPS_ORDERABLE.has(group) \
-            or not HudBattleVocab.ORDERS.has(order):
+    var group_token := group
+    if group == HudBattleVocab.GROUP_UNIT:
+        var unit_id := int(payload.get("unit_id", HudArmyVocab.NO_UNIT))
+        if unit_id == HudArmyVocab.NO_UNIT:
+            return {}
+        group_token = HudBattleVocab.UNIT_GROUP_TOKEN_FORMAT % unit_id
+    elif not HudBattleVocab.GROUPS_ORDERABLE.has(group):
+        return {}
+    if band_id == HudConst.NO_BAND_ID or not HudBattleVocab.ORDERS.has(order):
         return {}
     if group == HudBattleVocab.GROUP_MILITIA and order == HudBattleVocab.ORDER_RETREAT:
         return {}
     var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
-    var line := "battle_order %d %d %s %s" % [faction, band_id, group, order]
+    var line := "battle_order %d %d %s %s" % [faction, band_id, group_token, order]
     if payload.has("pursue"):
         line += " " + HudBattleVocab.SETTING_PURSUE_FORMAT % (
             HudBattleVocab.TOKEN_ON if bool(payload["pursue"]) else HudBattleVocab.TOKEN_OFF)
@@ -2786,6 +2793,12 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
             return {"line": march_line, "message": HudArmyVocab.MESSAGE_MARCH}
         HudArmyVocab.VERB_RECALL:
             return {"line": base, "message": HudArmyVocab.MESSAGE_RECALL}
+        HudArmyVocab.VERB_VICTORY:
+            var victory := String(payload.get(HudArmyVocab.PAYLOAD_VICTORY, "")).strip_edges().to_lower()
+            if not HudArmyVocab.VICTORY_ORDERS.has(victory):
+                return {}
+            return {"line": "%s %s" % [base, victory],
+                "message": HudArmyVocab.MESSAGE_VICTORY_FORMAT % victory.capitalize()}
         HudArmyVocab.VERB_RESIZE:
             var count := int(payload.get(HudArmyVocab.PAYLOAD_WARRIORS, 0))
             if count <= 0:

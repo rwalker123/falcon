@@ -4,7 +4,7 @@
     "forager": {
       "archetype": "consolidate",
       "behaviors": { "will_raid": false, "will_trade": true },
-      "weights": { "food_security": 0.9, "land_claim": 0.3, "contact_seeking": 0.2 },
+      "weights": { "food_security": 0.9, "land_claim": 0.3, "contact_seeking": 0.2, "war_appetite": 0.0 },
       "commitment": 0.6,
       "food": { "runway_floor_turns": 6, "dead_row_turns": 4, "poor_yield_fraction": 0.25, "runway_gain_fraction": 0.1, "projection_horizon_turns": 40, "split_search_tiles": 3, "split_reach_tiles": 6, "split_settle_turns": 3, "near_positive_fraction": 0.1, "survival_floor": 0.0 },
       "goals": { "net_income_per_turn": 1.0, "runway_turns": 12, "ground_rung": "field" },
@@ -13,8 +13,8 @@
     },
     "rover": {
       "archetype": "expand",
-      "behaviors": { "will_raid": false, "will_trade": true },
-      "weights": { "food_security": 0.4, "land_claim": 0.9, "contact_seeking": 0.5 },
+      "behaviors": { "will_raid": true, "will_trade": true },
+      "weights": { "food_security": 0.4, "land_claim": 0.9, "contact_seeking": 0.5, "war_appetite": 0.5 },
       "commitment": 0.4,
       "food": { "runway_floor_turns": 3, "dead_row_turns": 3, "poor_yield_fraction": 0.25, "runway_gain_fraction": 0.1, "projection_horizon_turns": 25, "split_search_tiles": 4, "split_reach_tiles": 6, "split_settle_turns": 3, "near_positive_fraction": 0.2, "survival_floor": 0.0 },
       "goals": { "net_income_per_turn": 0.5, "runway_turns": 6, "ground_rung": "tended" },
@@ -31,6 +31,16 @@
     "_comment_alarm_budget_shift": "The share of the worker budget the orchestrator moves to an alarming specialist for one cadence, taken from the others in proportion to what they hold.",
     "alarm_budget_shift": 0.25,
     "_comment_hunt_search_beyond_work_range": "THE AI'S HUNTING SEARCH RADIUS, in hex steps beyond a band's work_range: a herd within work_range + this is one the seat asks crew-take curves for, ranks as a hunt source, prices a hunting kit against, and keeps a hunt row on when it moves. It is the seat's own horizon, not a sim rule - a work party follows its herd at any distance. 3 is the radius the seat has always searched.",
-    "hunt_search_beyond_work_range": 3
+    "hunt_search_beyond_work_range": 3,
+    "_comment_war_min_warriors_to_raid": "THE FEWEST WARRIORS on a band's home guard before the war specialist drafts a party from it. Opening value; a playtest lever.",
+    "war_min_warriors_to_raid": 4,
+    "_comment_war_reach_tiles": "THE FURTHEST A TARGET MAY STAND, in hex steps from the band that drafts the party. Distance also discounts the plunder gain linearly to zero at this reach. Opening value; a playtest lever.",
+    "war_reach_tiles": 8,
+    "_comment_war_party_share": "THE SHARE OF A BAND'S HOME-GUARD WARRIORS drafted into one party (rounded, at least one). Opening value; a playtest lever.",
+    "war_party_share": 0.6,
+    "_comment_war_conquer_appetite": "THE war_appetite AT OR ABOVE WHICH a won fight is answered with conquer rather than raid. 0.8 is above both shipped profiles, so neither conquers. Opening value; a playtest lever.",
+    "war_conquer_appetite": 0.8,
+    "_comment_war_people_per_warrior": "HOW MANY OF A RIVAL BAND'S PEOPLE one warrior of the party is judged to out-match: a band is weaker when its visible population is at most party x this, and the plunder gain rises with its size toward that line. Opening value; a playtest lever.",
+    "war_people_per_warrior": 5.0
   }
 }

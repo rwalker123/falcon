@@ -1331,3 +1331,16 @@ A settlement (a tribe, or a lone band in none) reaching a new stage is told on t
 does (#176), and `hud_event_vocab.RUNG_BY_KIND` rungs it `RUNG_NOTABLE` -- the world changed in a way
 worth knowing, not a danger. The founding and prompt kinds left the sim with the stage's removal from the
 sedentarization meter, so neither has a rung or a fixture.
+
+## `camp_raided` / `camp_razed` / `camp_conquered` — the war news (#850)
+
+Each event is two rows, one per side, carrying `band= from= to= side=lost|gained captives=`. The
+dock composes the label itself (`EventDockPanel._camp_event_label`, tables in `HudEventVocab`):
+"We raided X and took N captives." / "<people> raided X ...", "X now answers to us." / "X was
+taken by <people>." The band is joined by `band=` (the roster's name, else the camp's name cut out of
+the sim's **unswapped** sentence, since the people swap rewrites the ` of Faction N` span the name is
+recovered from); the other people by `from=` / `to=` through `FactionNames`. A row missing its
+tokens keeps the sim's label. `captives` is in `DETAIL_KEY_HIDDEN` because the label states it.
+
+Rungs are per KIND, so they cannot differ by side: raid and raze are Notable, conquest Alert, on
+both. They ride the World channel (the default).

@@ -41,6 +41,8 @@ var _dismissed: Dictionary = {}
 var _shown_id: int = NO_BATTLE
 var _toe_band_id: int = HudConst.NO_BAND_ID
 var _item_names: Dictionary = {}
+## The viewer's own units (the army section), so a unit group is told mine from theirs and named.
+var _units: Array = []
 
 func setup(host: Node, band_labor: HudBandLaborState, room_bounds: Control = null) -> void:
 	_host = host
@@ -54,6 +56,14 @@ func set_item_display_names(names: Dictionary) -> void:
 		render_toe()
 
 # ---- the battle panel -----------------------------------------------------------
+
+## The army section, whole. A unit group of the battle is the viewer's when its unit is in this list.
+func update_army(list: Variant) -> void:
+	if not (list is Array):
+		return
+	_units = list
+	if _shown_id != NO_BATTLE:
+		render_battle()
 
 ## The snapshot's `battles` section: a whole-section replace, so an absent battle is a settled or gone one.
 func update_battles(list: Variant) -> void:
@@ -89,7 +99,14 @@ func render_battle() -> void:
 	if _shown_id == NO_BATTLE or not _battles.has(_shown_id):
 		return
 	_ensure_battle_panel()
-	_battle_panel.render({BattlePanel.PAYLOAD_BATTLE: _battles[_shown_id]})
+	var battle: Dictionary = _battles[_shown_id]
+	var camp := int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, HudConst.NO_BAND_ID))
+	_battle_panel.render({
+		BattlePanel.PAYLOAD_BATTLE: battle,
+		BattlePanel.PAYLOAD_CAMP_NAME: _camp_name(camp),
+		BattlePanel.PAYLOAD_CAMP_MINE: not _band_by_id(camp).is_empty(),
+		BattlePanel.PAYLOAD_MY_UNITS: _my_units(),
+	})
 	_refit_toe_under_battle()
 
 ## The player's close, or the loss of the battle: the panel goes, the battle is not reopened, and the
@@ -135,6 +152,28 @@ func _ensure_battle_panel() -> void:
 	_battle_panel.pursue_requested.connect(_on_pursue_requested)
 	_battle_panel.front_requested.connect(_on_front_requested)
 
+## `{unit id: name}` for the viewer's own units.
+func _my_units() -> Dictionary:
+	var out: Dictionary = {}
+	for unit_variant in _units:
+		var unit: Dictionary = unit_variant
+		out[int(unit.get(HudArmyVocab.UNIT_ID_KEY, 0))] = String(unit.get(HudArmyVocab.UNIT_NAME_KEY, ""))
+	return out
+
+## The camp's name: the viewer's own band by name, else the band an own unit marched on (the unit
+## records the name it was sent against), else the roster's name for a band the people knows.
+func _camp_name(camp: int) -> String:
+	if _band_labor != null:
+		var label := _band_labor.host_label_for_id(camp)
+		if label != "":
+			return label
+	for unit_variant in _units:
+		var unit: Dictionary = unit_variant
+		if int(unit.get(HudArmyVocab.UNIT_TARGET_BAND_KEY, HudConst.NO_BAND_ID)) == camp \
+				and String(unit.get(HudArmyVocab.UNIT_TARGET_NAME_KEY, "")) != "":
+			return String(unit[HudArmyVocab.UNIT_TARGET_NAME_KEY])
+	return HudBattleVocab.BATTLE_CAMP_FALLBACK_FORMAT % camp
+
 func _on_order_requested(group: String, order: String) -> void:
 	var payload := _command_payload(group)
 	if payload.is_empty():
@@ -162,10 +201,10 @@ func _on_front_requested(group: String, front: String) -> void:
 	payload["front"] = front
 	battle_order_requested.emit(payload)
 
-func _group_of(kind: String) -> Dictionary:
+func _group_of(key: String) -> Dictionary:
 	var battle: Dictionary = _battles.get(_shown_id, {})
 	for group in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
-		if String((group as Dictionary).get(HudBattleVocab.GROUP_KIND_KEY, "")) == kind:
+		if HudBattleVocab.group_key(group) == key:
 			return group
 	return {}
 
@@ -174,11 +213,15 @@ func _command_payload(group: String) -> Dictionary:
 		return {}
 	var camp := int((_battles[_shown_id] as Dictionary).get(HudBattleVocab.BATTLE_CAMP_KEY, HudConst.NO_BAND_ID))
 	var band := _band_by_id(camp)
-	return {
+	var payload := {
 		"faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
 		"band_id": camp,
 		"group": group,
 	}
+	if HudBattleVocab.is_unit_key(group):
+		payload["group"] = HudBattleVocab.GROUP_UNIT
+		payload["unit_id"] = HudBattleVocab.unit_of_key(group)
+	return payload
 
 # ---- the TOE panel --------------------------------------------------------------
 

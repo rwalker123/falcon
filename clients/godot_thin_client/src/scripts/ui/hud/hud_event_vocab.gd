@@ -60,6 +60,50 @@ const KIND_BATTLE_GROUP_BROKE := "battle_group_broke"
 const KIND_BATTLE_ENDED := "battle_ended"
 const KIND_MILITIA_SHORT := "militia_short"
 
+## **WAR NEWS: what a victory order did to a camp** (`army/victory.rs`). Two rows per event, one per
+## people (`side=lost|gained`), detail `band= from= to= side= captives=`.
+const KIND_CAMP_RAIDED := "camp_raided"
+const KIND_CAMP_RAZED := "camp_razed"
+const KIND_CAMP_CONQUERED := "camp_conquered"
+const SIDE_LOST := "lost"
+const SIDE_GAINED := "gained"
+## The label each row reads, composed client-side because the sim's own ("X was raided by Faction 1",
+## "X of Faction 1 raided by us") says neither the viewer's people nor the captives in plain words. The
+## gained row is the viewer's own act ("We ..."); the lost row names the people who did it. `%s`
+## slots: band, then (lost rows) the other people. A raid or raze appends the captives clause.
+const CAMP_LABEL_GAINED := {
+	KIND_CAMP_RAIDED: "We raided %1$s",
+	KIND_CAMP_RAZED: "We razed %1$s",
+	KIND_CAMP_CONQUERED: "%1$s now answers to us.",
+}
+const CAMP_LABEL_LOST := {
+	KIND_CAMP_RAIDED: "%2$s raided %1$s",
+	KIND_CAMP_RAZED: "%2$s razed %1$s",
+	KIND_CAMP_CONQUERED: "%1$s was taken by %2$s.",
+}
+const CAMP_CAPTIVES_CLAUSE_ONE := " and took 1 captive."
+const CAMP_CAPTIVES_CLAUSE_MANY := " and took %d captives."
+const CAMP_NO_CAPTIVES_END := "."
+## The sim's own wording of the two rows, only for recovering the camp's NAME when the roster does not
+## hold the band: the lost row reads "<name> was <past> by ...", the gained "<name> of <people> <past> by us".
+const CAMP_SIM_LOST_SPLIT := " was "
+const CAMP_SIM_GAINED_SPLIT := " of Faction "
+
+## The camp-event label for one row, or "" when `kind` is not a camp event.
+static func camp_event_label(kind: String, side: String, band_name: String, people_name: String,
+		captives: int) -> String:
+	var table: Dictionary = CAMP_LABEL_GAINED if side == SIDE_GAINED else CAMP_LABEL_LOST
+	if not table.has(kind):
+		return ""
+	var text := String(table[kind]).replace("%1$s", band_name).replace("%2$s", people_name)
+	if kind == KIND_CAMP_CONQUERED:
+		return text
+	if captives == 1:
+		return text + CAMP_CAPTIVES_CLAUSE_ONE
+	if captives > 1:
+		return text + CAMP_CAPTIVES_CLAUSE_MANY % captives
+	return text + CAMP_NO_CAPTIVES_END
+
 ## While a battle is open the dock expands onto this channel set ALONE, at the loosest detail floor,
 ## so every round reads whatever the player's own settings are. The player's settings are held aside
 ## and restored when the battle closes (`EventDockPanel.begin_battle_focus` / `end_battle_focus`).
@@ -181,6 +225,14 @@ const RUNG_BY_KIND := {
 	KIND_BATTLE_STARTED: RUNG_ALERT,
 	KIND_BATTLE_GROUP_BROKE: RUNG_ALERT,
 	KIND_BATTLE_ENDED: RUNG_ALERT,
+	# **WAR NEWS.** A raid or a raze is Notable on both sides: the camp is hurt, not lost, and the player's
+	# own raiders coming home with captives is the news they sent them for. A CONQUEST is Alert on both,
+	# `band_changed_hands`' argument: a band changes people, which is irreversible. The rung is per KIND
+	# (the only per-row override matches a `key=value` fragment on ANY kind), so `side=lost` raids cannot be
+	# louder than `side=gained` ones.
+	KIND_CAMP_RAIDED: RUNG_NOTABLE,
+	KIND_CAMP_RAZED: RUNG_NOTABLE,
+	KIND_CAMP_CONQUERED: RUNG_ALERT,
 	# A round and a short muster are the battle's running account, not a new danger.
 	KIND_BATTLE_ROUND: RUNG_NOTABLE,
 	KIND_MILITIA_SHORT: RUNG_NOTABLE,
@@ -335,6 +387,10 @@ const CHANNEL_BY_KIND := {
 	KIND_BATTLE_GROUP_BROKE: CHANNEL_BATTLES,
 	KIND_BATTLE_ENDED: CHANNEL_BATTLES,
 	KIND_MILITIA_SHORT: CHANNEL_BATTLES,
+	# War news is the WORLD's news, not the running account of a fight, so it stays off the Battles channel.
+	KIND_CAMP_RAIDED: DEFAULT_CHANNEL,
+	KIND_CAMP_RAZED: DEFAULT_CHANNEL,
+	KIND_CAMP_CONQUERED: DEFAULT_CHANNEL,
 	# **A KIT WEARING OUT AND A GOOD RUNNING OUT ARE WORLD EVENTS**, on the channel that carries the
 	# births and the raids — they happen to a BAND, in the world, on the sim's own turn, exactly as a
 	# rung going feral does. They are stated rather than left to `DEFAULT_CHANNEL` for the reason the
@@ -556,6 +612,9 @@ static func apply_palette() -> void:
 		KIND_BATTLE_GROUP_BROKE: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_BATTLE_ENDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_MILITIA_SHORT: {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
+		KIND_CAMP_RAIDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_CAMP_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_CAMP_CONQUERED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		"hunt_danger": {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
 	}
 	DETAIL_STATUS_STYLE = {
@@ -787,6 +846,9 @@ const DETAIL_KEY_HIDDEN := {
 	"from": true,
 	"to": true,
 	"side": true,
+	# `camp_raided` / `camp_razed`'s `captives=` is said by the composed label ("... and took 2 captives.");
+	# a bare `Captives 2` beside it would say it twice.
+	"captives": true,
 	# **DEALINGS AND TREATIES** (early diplomacy): the dealing id and the sender's band are join keys, the
 	# kind is said by the label ("A party from band 3 offers ..."), and the treaty's `with` / `breaker`
 	# are people the label names (swapped through `PEOPLE_ID_TOKEN_KEYS`). `carrier` and `reported` say

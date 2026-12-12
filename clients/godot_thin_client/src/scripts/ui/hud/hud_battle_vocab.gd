@@ -36,7 +36,13 @@ const MILITIA_CALLS := [MILITIA_CALL_NONE, MILITIA_CALL_HALF, MILITIA_CALL_ALL]
 
 const GROUP_ARMY := "army"
 const GROUP_MILITIA := "militia"
+## A drafted unit that fights as a group (`kind: "unit"`, the unit on `unit_id`): the side that marched on a camp.
+const GROUP_UNIT := "unit"
 const GROUPS_ORDERABLE := [GROUP_ARMY, GROUP_MILITIA]
+## `battle_order`'s group token for a unit group, and the panel's own key (a node name, so no `=`).
+const UNIT_GROUP_TOKEN_FORMAT := "unit=%d"
+const UNIT_GROUP_KEY_FORMAT := "unit_%d"
+const UNIT_GROUP_KEY_PREFIX := "unit_"
 
 const ORDER_HOLD := "hold"
 const ORDER_REGROUP := "regroup"
@@ -143,6 +149,14 @@ const BATTLE_SURPRISED_ATTACK_KEY := "surprised_attack"
 ## (`BattleGroupState` has no such field): the bar draws its tick only for a group that carries it.
 const GROUP_BREAK_POINT_KEY := "break_point"
 const GROUP_PACK := "pack"
+const GROUP_UNIT_ID_KEY := "unit_id"
+## `attacker_kind`: who marched on the camp. A unit's people can be the player's own.
+const BATTLE_ATTACKER_KIND_KEY := "attacker_kind"
+const BATTLE_ATTACKER_FACTION_KEY := "attacker_faction"
+const BATTLE_HAS_ATTACKER_FACTION_KEY := "has_attacker_faction"
+const BATTLE_ATTACKER_UNIT_KEY := "attacker_unit"
+const BATTLE_ATTACKER_NAME_KEY := "attacker_name"
+const ATTACKER_KIND_UNIT := "unit"
 
 const OUTCOME_ONGOING := ""
 const OUTCOME_CAMP_HELD := "camp_held"
@@ -158,15 +172,24 @@ const TOE_ROW_DEFENSE_KEY := "defense"
 # ---- Words shared by the two cards -------------------------------------------------------------------
 
 const GROUP_LABELS := {GROUP_ARMY: "Army", GROUP_MILITIA: "Militia", GROUP_PACK: "The pack"}
+## The camp's army and militia when the camp is somebody else's.
+const GROUP_LABELS_THEIRS := {GROUP_ARMY: "Their army", GROUP_MILITIA: "Their militia"}
 const ORDER_LABELS := {ORDER_HOLD: "Hold", ORDER_REGROUP: "Regroup", ORDER_RETREAT: "Retreat"}
 const ORDER_TOOLTIPS := {
 	ORDER_HOLD: "Stand and fight at full strength.",
 	ORDER_REGROUP: "Fall back and take fewer blows.",
 	ORDER_RETREAT: "Give up the camp. The attackers take it.",
 }
+## A unit has no camp to give up: Retreat pulls just that unit out and sends it home.
+const ORDER_TOOLTIPS_UNIT := {
+	ORDER_HOLD: "Stand and fight at full strength.",
+	ORDER_REGROUP: "Fall back and take fewer blows.",
+	ORDER_RETREAT: "Pull this unit out of the fight and send it home.",
+}
 const ORDERS_BY_GROUP := {
 	GROUP_ARMY: [ORDER_HOLD, ORDER_REGROUP, ORDER_RETREAT],
 	GROUP_MILITIA: [ORDER_HOLD, ORDER_REGROUP],
+	GROUP_UNIT: [ORDER_HOLD, ORDER_REGROUP, ORDER_RETREAT],
 }
 const CLOSE_GLYPH := "✕"
 const CLOSE_TOOLTIP := "Close"
@@ -214,6 +237,9 @@ const TOE_TAB_SEPARATION := 4
 # ---- The battle panel (`BattlePanel`) -----------------------------------------------------------------
 
 const BATTLE_TITLE := "BATTLE AT THE CAMP"
+## A battle against a people's camp is titled by the camp, whoever marched.
+const BATTLE_TITLE_FORMAT := "BATTLE AT %s"
+const BATTLE_CAMP_FALLBACK_FORMAT := "Band %d"
 const BATTLE_HEADER_FORMAT := "%s: %d, strength %s"
 const BATTLE_STRENGTH_DECIMALS := 1
 const BATTLE_WHERE_FRONT := "Front"
@@ -240,7 +266,7 @@ const BATTLE_MARK_BROKEN_GLYPH := "✕"
 const BATTLE_MARK_PURSUE_GLYPH := "»"
 const BATTLE_WIDTH := 560.0
 const BATTLE_ROW_SEPARATION := 6
-const BATTLE_ROW_LABEL_WIDTH := 70.0
+const BATTLE_ROW_LABEL_WIDTH := 96.0
 const BATTLE_WHERE_WIDTH := 40.0
 const BATTLE_BAR_HEIGHT := 12.0
 const BATTLE_BAR_MIN_WIDTH := 120.0
@@ -271,3 +297,21 @@ const BATTLE_TAG_CAUGHT_UNREADY_TOOLTIP := "They were caught unready: only part 
 const BATTLE_TAG_FONT_SIZE := 11
 const BATTLE_HEADER_SEPARATION := 10
 const BATTLE_DETAIL_SEPARATION := 2
+
+# ---- Group identity (a pack, the camp's army or militia, or a unit) ---------------------------------------
+
+## The panel's key for a group: its kind, or `unit_<id>` for a unit group (two can fight in one battle).
+static func group_key(group: Dictionary) -> String:
+	var kind := String(group.get(GROUP_KIND_KEY, ""))
+	if kind == GROUP_UNIT:
+		return UNIT_GROUP_KEY_FORMAT % int(group.get(GROUP_UNIT_ID_KEY, 0))
+	return kind
+
+## The unit id a group key names, 0 when it is not a unit group's.
+static func unit_of_key(key: String) -> int:
+	if not key.begins_with(UNIT_GROUP_KEY_PREFIX):
+		return 0
+	return int(key.trim_prefix(UNIT_GROUP_KEY_PREFIX))
+
+static func is_unit_key(key: String) -> bool:
+	return key.begins_with(UNIT_GROUP_KEY_PREFIX)

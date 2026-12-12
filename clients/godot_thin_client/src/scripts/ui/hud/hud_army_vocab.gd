@@ -31,9 +31,18 @@ const UNIT_TARGET_BAND_KEY := "target_band"
 const UNIT_TARGET_NAME_KEY := "target_name"
 const UNIT_FOOD_TURNS_KEY := "food_turns"
 const UNIT_IN_SUPPLY_KEY := "in_supply"
+## The battle readings: the battle the unit is in (`NO_BATTLE` none), its group's morale (1 out of battle),
+## its mean fatigue and whether its group broke.
+const UNIT_BATTLE_KEY := "battle"
+const UNIT_MORALE_KEY := "morale"
+const UNIT_FATIGUE_KEY := "fatigue"
+const UNIT_ROUTED_KEY := "routed"
+const NO_BATTLE := 0
 const STATUS_HOME := "home"
 const STATUS_MARCHING := "marching"
 const STATUS_ARRIVED := "arrived"
+const STATUS_ENGAGED := "engaged"
+const STATUS_AWAITING_VICTORY := "awaiting_victory"
 const STATUS_RETURNING := "returning"
 const ITEM_NAME_KEY := "item"
 const ITEM_REQUESTED_KEY := "requested"
@@ -66,8 +75,25 @@ const VERB_REQUEST := "request"
 const VERB_MOVE := "move"
 const VERB_MARCH := "march"
 const VERB_RECALL := "recall"
+const VERB_VICTORY := "victory"
 const VERBS := [VERB_DRAFT, VERB_RESIZE, VERB_DISBAND, VERB_RENAME, VERB_ORDERS, VERB_REQUEST, VERB_MOVE,
-	VERB_MARCH, VERB_RECALL]
+	VERB_MARCH, VERB_RECALL, VERB_VICTORY]
+
+## The four victory orders, in the order the buttons are drawn; the word is the command's own.
+const VICTORY_RAID := "raid"
+const VICTORY_RAZE := "raze"
+const VICTORY_CONQUER := "conquer"
+const VICTORY_WITHDRAW := "withdraw"
+const VICTORY_ORDERS := [VICTORY_RAID, VICTORY_RAZE, VICTORY_CONQUER, VICTORY_WITHDRAW]
+const VICTORY_LABELS := {VICTORY_RAID: "Raid", VICTORY_RAZE: "Raze", VICTORY_CONQUER: "Conquer",
+	VICTORY_WITHDRAW: "Withdraw"}
+const VICTORY_TOOLTIPS := {
+	VICTORY_RAID: "Take goods and captives your warriors can carry.",
+	VICTORY_RAZE: "Raid, then burn what's left and wreck their fields and herds. The band stays.",
+	VICTORY_CONQUER: "The band joins your people, restless for a while.",
+	VICTORY_WITHDRAW: "Come home with nothing.",
+}
+const VICTORY_DEFAULT_LINE := "Raids by itself if you give no order."
 
 const PAYLOAD_UNIT := "unit"
 const PAYLOAD_BAND := "band_id"
@@ -82,6 +108,8 @@ const PAYLOAD_DEFENCE := "defence"
 const PAYLOAD_FRONT := "front"
 const PAYLOAD_PURSUE := "pursue"
 const PAYLOAD_TARGET := "target_band"
+## The victory order word on a `victory` payload.
+const PAYLOAD_VICTORY := "order"
 ## Present on a march payload only when the player typed a food-turns override.
 const PAYLOAD_FOOD := "food"
 
@@ -99,6 +127,7 @@ const MESSAGE_REQUEST := "Request sent."
 const MESSAGE_MOVE := "Unit moved."
 const MESSAGE_MARCH := "March ordered."
 const MESSAGE_RECALL := "Recall ordered."
+const MESSAGE_VICTORY_FORMAT := "%s ordered."
 
 # ---- Words ---------------------------------------------------------------------------------------------
 
@@ -171,10 +200,14 @@ const MANAGE_HEADING := "UNITS"
 const AWAY_REASON := "Away — recall it first"
 const STATUS_MARCHING_FORMAT := "Marching on %s"
 const STATUS_ARRIVED_FORMAT := "Arrived at %s"
+const STATUS_ENGAGED_FORMAT := "Fighting at %s"
+const STATUS_AWAITING_FORMAT := "Took %s — your orders"
 const STATUS_RETURNING_TEXT := "Returning home"
 const STATUS_TAG_MARCHING := "Marching"
 const STATUS_TAG_ARRIVED := "Arrived"
 const STATUS_TAG_RETURNING := "Returning"
+const STATUS_TAG_ENGAGED := "Fighting"
+const STATUS_TAG_AWAITING := "Awaiting orders"
 const TARGET_FALLBACK_FORMAT := "Band %d"
 const FOOD_TURNS_FORMAT := "%d turns of food"
 const FOOD_TURNS_ONE := "1 turn of food"
@@ -195,6 +228,20 @@ const MARCH_FOOD_PLACEHOLDER := "default"
 const MARCH_FOOD_TOOLTIP := "Turns of food to carry. Blank: sized to the trip."
 const MARCH_CONFIRM := "March"
 const MARCH_CONFIRM_TOOLTIP := "Send this unit against the band. It leaves the home guard until recalled."
+
+# ---- The in-battle readout (`UnitBattleReadout`) ---------------------------------------------------------
+
+const READOUT_MORALE_TOOLTIP_FORMAT := "Morale %d%% — a group breaks and runs when it reaches 0."
+const READOUT_FATIGUE_FORMAT := "Tired %d%%"
+const READOUT_FATIGUE_TOOLTIP := "Tiredness — tired fighters land fewer blows and are easier to hit."
+const READOUT_ROUTED_TEXT := "Routed"
+const READOUT_ROUTED_TOOLTIP := "Its formation broke: it has left the fight."
+const READOUT_PERCENT_SCALE := 100
+## Morale draws amber under this share.
+const READOUT_MORALE_WARN_SHARE := 0.4
+const READOUT_BAR_WIDTH := 64.0
+const READOUT_BAR_HEIGHT := 6.0
+const READOUT_SEPARATION := 6
 
 # ---- Portraits (`InitialsDisc`) ------------------------------------------------------------------------
 
@@ -222,6 +269,10 @@ static func status_line(unit: Dictionary) -> String:
 			return STATUS_MARCHING_FORMAT % target_label(unit)
 		STATUS_ARRIVED:
 			return STATUS_ARRIVED_FORMAT % target_label(unit)
+		STATUS_ENGAGED:
+			return STATUS_ENGAGED_FORMAT % target_label(unit)
+		STATUS_AWAITING_VICTORY:
+			return STATUS_AWAITING_FORMAT % target_label(unit)
 		STATUS_RETURNING:
 			return STATUS_RETURNING_TEXT
 	return status
@@ -234,9 +285,27 @@ static func status_tag(unit: Dictionary) -> String:
 			return STATUS_TAG_MARCHING
 		STATUS_ARRIVED:
 			return STATUS_TAG_ARRIVED
+		STATUS_ENGAGED:
+			return STATUS_TAG_ENGAGED
+		STATUS_AWAITING_VICTORY:
+			return STATUS_TAG_AWAITING
 		STATUS_RETURNING:
 			return STATUS_TAG_RETURNING
 	return status
+
+## Whether the unit is in a battle (the wire's `battle`, 0 for none).
+static func in_battle(unit: Dictionary) -> bool:
+	return int(unit.get(UNIT_BATTLE_KEY, NO_BATTLE)) != NO_BATTLE
+
+## Whether the unit holds the field and waits on a victory order.
+static func awaits_victory(unit: Dictionary) -> bool:
+	return String(unit.get(UNIT_STATUS_KEY, STATUS_HOME)) == STATUS_AWAITING_VICTORY
+
+## Whether a Recall is on offer: only a unit still walking. A unit heading home, one in a fight (it has
+## Retreat) and one waiting on its victory order (it has Withdraw) are not recalled.
+static func can_recall(unit: Dictionary) -> bool:
+	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
+	return status == STATUS_MARCHING or status == STATUS_ARRIVED
 
 static func food_text(turns: int) -> String:
 	return FOOD_TURNS_ONE if turns == 1 else FOOD_TURNS_FORMAT % turns

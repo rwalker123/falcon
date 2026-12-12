@@ -32,7 +32,7 @@ hold · reconnect · resync, the seated `ask`, plus the unseated world-builder c
 link-backed and unasked answerers), `view.rs` (`SeatView`,
 `SeatMemory`, `Perception`), `geometry.rs` (the odd-r hex distance, restated), `profile.rs`
 (`AiProfile`, `Difficulty`, the file), `orchestrator/` (`Plan`, `ConstantStance`), `specialists/`
-(the trait, `Food`, `Land`, `Dealings`, `Scripted`), `arbiter.rs` (the six steps), `brain.rs` (`Brain`,
+(the trait, `Food`, `Land`, `Dealings`, `War`, `Scripted`), `arbiter.rs` (the six steps), `brain.rs` (`Brain`,
 `PassBrain`, and the `Composite` the scripted and utility brains are configurations of),
 `board.rs` (the demand board), `orders.rs` (the release of a chief-run row before a hand command), `instruments/` (`scoreboard.rs`, `decisions.rs`,
 `observations.rs`, the `Instruments` writer trio), `bench/` (`mod.rs` the harness,
@@ -1120,6 +1120,27 @@ bands fed keeps them; one that lets morale collapse beside a thriving rival camp
 A detached party goes whole under the same test (`advance_party_defection`). *Better ground*
 excludes ground a visible foreign band stands on, which also keeps an AI band out of a rival's reach.
 
+### `War` (`specialists/war.rs`)
+
+`docs/plan_battles.md` -> "The AI's appetite for war". Always on (not in `DISABLEABLE_SPECIALISTS`, like `Dealings`);
+every intent is `war:raid:<what>:<subject>` (`draft` / `march` / `victory` / `recall`), so the arbiter's `will_raid` gate
+forbids the lot for a profile that does not raid, and `weights.war_appetite` is the weight. It reads only the seat's own
+`army` section (`UnitState`) and the foreign resident bands in `populations`.
+
+- **One war at a time.** With any drafted unit away (status other than `home`) it proposes no draft or march.
+- **Draft, then march the next turn.** A draft returns no unit id, so with no drafted unit at all the best band (a Home
+  unit's `warriors >= war_min_warriors_to_raid` and a target) proposes `unit_draft` of `round(home x war_party_share)`;
+  the next turn a drafted unit at home is `unit_march`ed on the best target for its band (no `food=`, the sim sizes it).
+- **A target** is a foreign non-expedition band the seat's people has **met** (`War::met`, the sim's `dealings::check_destination` rule off the frame: its tile is `Active` in the visibility raster, or a `connections` edge of any strength from any own resident band names it) with `size > 0` within `war_reach_tiles` and `size <= party x
+  war_people_per_warrior`. `gain = size / (party x war_people_per_warrior) x (1 - distance / (reach + 1))`, score
+  `= war_appetite x gain` (`0..=1`, like `Land`). Ties: nearer, then lower band id.
+- **After a win** (`awaiting_victory`): `unit_victory raid` at once, `conquer` when `war_appetite >=
+  war_conquer_appetite`. **A marching unit whose `in_supply` is false is recalled.** Both are standing bills.
+- **No claims.** A draft or march moves no worker, row or band, so `Cost::claimed` is empty. The sim refuses a march at a
+  people not yet met, so an unmet band is never drafted for or marched on; a refusal for another reason shows as last turn's `failed` warning.
+- The `decisions.jsonl` reason names the target band, its people and its distance, and the party size.
+- Opening values for every lever are playtest levers; the bench seat (`forager`) never raids, so the ratchet does not move.
+
 ### `Dealings` (`specialists/dealings.rs`)
 
 `docs/plan_early_diplomacy.md` §1, §4. **The seat answers every dealing addressed to its people, every
@@ -1401,6 +1422,7 @@ and `rover` (expand). Each key has one consumer:
 | `behaviors.will_raid`, `behaviors.will_trade` | arbiter step 1 | gate the `raid` / `trade` intent classes |
 | `weights.food_security`, `weights.land_claim` | `ConstantStance` | budget share (normalised) and priority (raw) of `Food` / `Land`; each specialist also scales its own scores by its weight |
 | `weights.contact_seeking` | none yet | kept in the schema for `Contact` |
+| `weights.war_appetite` | `War` | `0..=1`; multiplies the plunder gain of a war proposal. Funds no budget share (`will_raid` stays the gate). Shipped `forager` 0.0 (and `will_raid` false), `rover` 0.5 (`will_raid` true) — opening values, playtest levers |
 | `commitment` | arbiter step 3 | `score *= 1 + commitment` on an intent chosen last turn (the orchestrator's switch margin has no switching stance to apply to in v1) |
 | `food.runway_floor_turns` | `Food` | the `food_short` alarm and *runway* |
 | `food.dead_row_turns` | `SeatMemory`, `Food` | the window a patch is judged over; a herd's is its kill cadence (`ceil(body_food / likely)` off the sim's curve) |
@@ -1437,6 +1459,11 @@ and `rover` (expand). Each key has one consumer:
 |---|---|---|
 | `alarm_budget_shift` | `ConstantStance` | worker share moved to an alarming specialist for one cadence |
 | `hunt_search_beyond_work_range` | `SeatMemory::hunt_reach` | **the seat's hunting search radius** in hex steps beyond a band's `work_range` (shipped **3**): a herd inside `work_range + this` is one the seat asks crew-take curves for, ranks as a hunt source, prices a hunting kit against, and keeps a hunt row on when the band moves. The seat's own horizon, not a sim rule — the sim has no hunt-only reach (a work party follows its herd anywhere). `SeatMemory::default` reads the shipped value, so a memory built without a profile searches as a seat does |
+| `war_min_warriors_to_raid` | `War` | the fewest home-guard warriors a band holds before it drafts a party (shipped **4**, an opening value) |
+| `war_reach_tiles` | `War` | the furthest a target band may stand, in hex steps; the gain falls linearly to zero at it (shipped **8**) |
+| `war_party_share` | `War` | the share of a band's home-guard warriors drafted into one party, rounded, at least one (shipped **0.6**) |
+| `war_conquer_appetite` | `War` | the `war_appetite` at or above which a won fight is conquered, not raided (shipped **0.8**, above both profiles) |
+| `war_people_per_warrior` | `War` | how many of a rival band's people one party warrior out-matches: a band is weaker when its visible `size <= party x this` (shipped **5**) |
 
 `StartProfileOverrides::ai_profile_overrides` and the `late_forager_tribe` block that carried
 `scout_bias` / `camp_rotation_period` are deleted: a start profile is per campaign and AI tuning is

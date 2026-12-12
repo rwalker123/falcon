@@ -1488,13 +1488,45 @@ func _turn_stamp(tick: int) -> String:
 ## once per producer.
 func _row_label(event: Dictionary) -> String:
 	var label := String(event["label"])
+	var raw_label := label
 	var detail := String(event["detail"])
 	for token_key in HudEventVocab.BAND_ID_TOKEN_LABELS:
 		label = _swap_band_label(label, detail, String(token_key),
 			String(HudEventVocab.BAND_ID_TOKEN_LABELS[token_key]))
 	for token_key in HudEventVocab.PEOPLE_ID_TOKEN_KEYS:
 		label = _swap_people_label(label, detail, String(token_key))
-	return label
+	# The camp events compose from the sim's UNSWAPPED sentence: the people swap above would otherwise
+	# rewrite the " of Faction N" span the camp's name is recovered from.
+	var camp_label := _camp_event_label(String(event.get("kind", "")), raw_label, detail)
+	return camp_label if camp_label != raw_label else label
+
+## **A CAMP EVENT'S LABEL IS COMPOSED HERE**, in the viewer's own words ("We raided X and took 2
+## captives." / "Ashfell raided X ..."), joined on the detail tokens exactly as `band_changed_hands` is: the
+## band by `band=` (the roster's name, else the camp's name recovered from the sim's own sentence), the
+## other people by `from=` on a lost row and left to the label's "We" on a gained one. Any other kind, and
+## a row missing the tokens, keeps the label it was handed.
+func _camp_event_label(kind: String, label: String, detail: String) -> String:
+	if kind != HudEventVocab.KIND_CAMP_RAIDED and kind != HudEventVocab.KIND_CAMP_RAZED \
+			and kind != HudEventVocab.KIND_CAMP_CONQUERED:
+		return label
+	var side := _detail_token(detail, "side")
+	var band_id := _detail_token(detail, "band")
+	var band_name := String(_band_labels.get(band_id, ""))
+	if band_name == "":
+		band_name = _camp_name_from_sim_label(label, side)
+	var other := _detail_token(detail, "to") if side == HudEventVocab.SIDE_LOST else ""
+	var people := FactionMark.faction_name(int(other)) if other.is_valid_int() else ""
+	var captives := int(_detail_token(detail, "captives")) if _detail_token(detail, "captives").is_valid_int() else 0
+	var composed := HudEventVocab.camp_event_label(kind, side, band_name, people, captives)
+	return composed if composed != "" and band_name != "" else label
+
+## The camp's name out of the sim's own row, for a band the roster does not hold: the lost row reads
+## "<name> was raided by ...", the gained "<name> of Faction N raided by us".
+func _camp_name_from_sim_label(label: String, side: String) -> String:
+	var split := HudEventVocab.CAMP_SIM_GAINED_SPLIT if side == HudEventVocab.SIDE_GAINED \
+		else HudEventVocab.CAMP_SIM_LOST_SPLIT
+	var at := label.find(split)
+	return label.substr(0, at) if at > 0 else ""
 
 ## **A PEOPLE NAMED BY A `from=` / `to=` TOKEN reads with its published name** — the sim-minted
 ## `faction_names` row, through `FactionMark.faction_name` (the ONE resolver; the viewer's own people

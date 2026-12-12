@@ -28,6 +28,7 @@ static func _unit(id: int, parent: int, kind: String, level: int, word: String, 
 		"warriors": warriors, "own_orders": own_orders, "orders_from": orders_from,
 		"defence_share": 0.6, "front_order": "strike_hard", "pursue": false, "requested": requested,
 		"status": "home", "target_band": 0, "target_name": "", "food_turns": 0, "in_supply": false,
+		"battle": 0, "morale": 1.0, "fatigue": 0.0, "routed": false,
 	}
 
 ## `unit` marked away: `status`, the target and the food it carries.
@@ -38,6 +39,16 @@ static func away(unit: Dictionary, status: String, target_band: int, target_name
 	out["target_name"] = target_name
 	out["food_turns"] = food_turns
 	out["in_supply"] = food_turns > 0
+	return out
+
+## `unit` in a battle: the battle id, its group's morale, mean fatigue and whether the group broke
+## (the keys `army_to_array` writes; a unit out of battle carries `battle` 0, morale 1, fatigue 0).
+static func in_battle(unit: Dictionary, battle: int, morale: float, fatigue: float, routed: bool) -> Dictionary:
+	var out := unit.duplicate()
+	out["battle"] = battle
+	out["morale"] = morale
+	out["fatigue"] = fatigue
+	out["routed"] = routed
 	return out
 
 ## The "March on…" picker's source (`HudBandLaborState.known_foreign_bands` shape).

@@ -192,9 +192,9 @@ func _march_frames(oob) -> void:
 	await h._settle()
 	await h._save("oob_leader_portrait")
 	oob.select_tab(HudArmyVocab.TAB_ORDERS)
-	var unknown := ArmyFx.away(ArmyFx.marching()[3], "awaiting_victory", 31, "Cinderford", 3)
-	h._assert_hud("oob: an unknown status reads as its raw word", HudArmyVocab.status_line(unknown) == "awaiting_victory"
-		and HudArmyVocab.status_tag(unknown) == "awaiting_victory" and HudArmyVocab.is_away(unknown))
+	var unknown := ArmyFx.away(ArmyFx.marching()[3], "mustering", 31, "Cinderford", 3)
+	h._assert_hud("oob: an unknown status reads as its raw word", HudArmyVocab.status_line(unknown) == "mustering"
+		and HudArmyVocab.status_tag(unknown) == "mustering" and HudArmyVocab.is_away(unknown))
 
 func _assert_command_lines() -> void:
 	var f := func(p: Dictionary) -> String: return String(MAIN_SCRIPT.format_unit_order(p).get("line", ""))
