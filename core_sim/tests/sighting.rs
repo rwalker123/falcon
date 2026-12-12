@@ -12,14 +12,16 @@ use core_sim::army::sighting::{advance_sightings, SightedArmies};
 use core_sim::army::{
     sync_order_of_battle_world, MarchPhase, MarchTarget, OrderOfBattle, UnitId, UnitKind,
 };
-use core_sim::battle::{BattleSite, Battles};
+use core_sim::battle::muster::pack_group;
+use core_sim::battle::orders::apply_unit_battle_order;
+use core_sim::battle::{Attacker, BattleSite, Battles, GroupKind, GroupOrder};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandEquipment,
-    BandId, CommandEventKind, CommandEventLog, EquipmentConfig, FactionId, FactionRegistry,
-    LaborAllocation, LaborAssignment, LaborTarget, PopulationCohort, ResidentBand, Scalar,
-    SettleConfig, SnapshotHistory, SourcePriority, Tile, TileRegistry, TurnQueue, ViewerFaction,
-    VisibilityLedger,
+    BandId, CommandEventKind, CommandEventLog, EquipmentConfig, Expedition, ExpeditionPhase,
+    FactionId, FactionRegistry, LaborAllocation, LaborAssignment, LaborTarget, PopulationCohort,
+    ResidentBand, Scalar, SettleConfig, SimulationTick, SnapshotHistory, SourcePriority, Tile,
+    TileRegistry, TurnQueue, ViewerFaction, VisibilityLedger,
 };
 use sim_schema::WorldSnapshot;
 
@@ -41,6 +43,8 @@ const CLUB: &str = "spears";
 const CLUBS: u32 = 12;
 /// A bound on the turns any walk below may take.
 const MAX_TURNS: u32 = 60;
+/// Bodies on each side of a hand-built camp battle: enough that a turn's rounds do not settle it.
+const ASSAULT_BODIES: f32 = 400.0;
 
 struct Rig {
     app: App,
@@ -708,4 +712,173 @@ fn the_wire_carries_a_chasers_target_unit() {
     );
     assert_eq!(row.status, "marching");
     let _ = (rig.rival, rig.rival_id);
+}
+
+/// The battle a unit has a group in, settled or not, with that group's side.
+fn group_of(app: &App, unit: UnitId) -> Option<(core_sim::battle::Battle, bool)> {
+    app.world
+        .resource::<Battles>()
+        .by_id
+        .values()
+        .find_map(|b| {
+            b.groups
+                .iter()
+                .find(|g| g.unit == Some(unit))
+                .map(|g| (b.clone(), g.holds_side))
+        })
+}
+
+/// A camp battle at the player's camp, hand-built so it is still under way when the relief arrives:
+/// the rival's army attacking, both sides large enough that a turn's rounds do not settle it.
+fn camp_under_assault(rig: &mut Rig) {
+    let party = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let camp = position_of(&rig.app, rig.home);
+    put(&mut rig.app, party, camp);
+    hold_party(&mut rig.app, rig.theirs, party, MarchPhase::Engaged);
+    let mut camp_side = pack_group(ASSAULT_BODIES, Default::default());
+    camp_side.kind = GroupKind::Army;
+    let mut attackers = pack_group(ASSAULT_BODIES, Default::default());
+    attackers.kind = GroupKind::Unit;
+    attackers.unit = Some(rig.theirs);
+    let tick = rig.app.world.resource::<SimulationTick>().0;
+    rig.app.world.resource_mut::<Battles>().begin_with(
+        rig.home_id,
+        Attacker::Unit {
+            faction: RIVAL,
+            unit: rig.theirs,
+        },
+        tick,
+        vec![camp_side, attackers],
+    );
+}
+
+/// Stand a unit and its party still at `phase`, as a battle or an arrival leaves them.
+fn hold_party(app: &mut App, unit: UnitId, party: Entity, phase: MarchPhase) {
+    app.world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&unit)
+        .unwrap()
+        .march
+        .as_mut()
+        .unwrap()
+        .phase = phase;
+    app.world.get_mut::<Expedition>(party).unwrap().phase = ExpeditionPhase::AwaitingOrders;
+}
+
+#[test]
+fn a_chaser_relieves_its_own_camp_an_enemy_army_is_fighting_at() {
+    let mut rig = rival_out();
+    camp_under_assault(&mut rig);
+    sight(&mut rig.app);
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("the relief is sent");
+    run_turn(&mut rig.app);
+    let (battle, holds_side) =
+        group_of(&rig.app, rig.mine).expect("the chaser joined the camp battle");
+    assert_eq!(battle.site, BattleSite::Camp(rig.home_id));
+    assert!(holds_side, "it stands on the defending side");
+    let theirs_holds = battle
+        .groups
+        .iter()
+        .find(|g| g.unit == Some(rig.theirs))
+        .map(|g| g.holds_side);
+    assert_eq!(theirs_holds, Some(false), "the enemy stays the attacker");
+    assert!(
+        battle.outcome.is_none(),
+        "liveness: the battle is still under way"
+    );
+    // The relief takes orders from its owner.
+    apply_unit_battle_order(
+        &mut rig.app.world,
+        PLAYER,
+        rig.home_id.0,
+        rig.mine.0,
+        "regroup",
+        None,
+        None,
+    )
+    .expect("its owner can order the relieving unit");
+    let ordered = group_of(&rig.app, rig.mine).unwrap().0;
+    let order = ordered
+        .groups
+        .iter()
+        .find(|g| g.unit == Some(rig.mine))
+        .unwrap()
+        .order;
+    assert_eq!(order, GroupOrder::Regroup);
+}
+
+#[test]
+fn a_chaser_fights_an_army_that_waits_on_its_victory_order() {
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("the chase begins");
+    let camp = position_of(&rig.app, rig.home);
+    let rival_at = east_of(&rig.app, camp, 4);
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let mine = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    put(&mut rig.app, theirs, rival_at);
+    put_east(&mut rig.app, mine, rival_at, 1);
+    // The enemy stands halted, waiting on a victory order, with no battle of its own.
+    let since_turn = rig.app.world.resource::<core_sim::SimulationTick>().0;
+    hold_party(
+        &mut rig.app,
+        rig.theirs,
+        theirs,
+        MarchPhase::AwaitingVictory { since_turn },
+    );
+    run_turn(&mut rig.app);
+    let battle = field_battle(&rig.app).expect("contact opens a battle in the open");
+    let sides: Vec<(Option<UnitId>, bool)> = battle
+        .groups
+        .iter()
+        .map(|g| (g.unit, g.holds_side))
+        .collect();
+    assert!(sides.contains(&(Some(rig.mine), false)), "{sides:?}");
+    assert!(sides.contains(&(Some(rig.theirs), true)), "{sides:?}");
+}
+
+#[test]
+fn a_chaser_fights_an_army_arrived_at_a_camp_that_is_not_the_chasers() {
+    let mut rig = rival_out();
+    // The rival's unit chases the player's, which stands `Arrived` at a camp that is the player's
+    // own (not the rival's), so the rival has no camp to relieve and contact is a field battle.
+    apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
+        .expect("the player unit marches");
+    let camp = position_of(&rig.app, rig.home);
+    let mine = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    put(&mut rig.app, mine, camp);
+    put_east(&mut rig.app, theirs, camp, 1);
+    sight(&mut rig.app);
+    {
+        let mut oob = rig.app.world.resource_mut::<OrderOfBattle>();
+        oob.units
+            .get_mut(&rig.mine)
+            .unwrap()
+            .march
+            .as_mut()
+            .unwrap()
+            .target = MarchTarget::Band(rig.home_id);
+        oob.units
+            .get_mut(&rig.theirs)
+            .unwrap()
+            .march
+            .as_mut()
+            .unwrap()
+            .target = MarchTarget::Army {
+            faction: PLAYER,
+            unit: rig.mine,
+        };
+    }
+    hold_party(&mut rig.app, rig.mine, mine, MarchPhase::Arrived);
+    run_turn(&mut rig.app);
+    let battle = field_battle(&rig.app).expect("contact opens a battle in the open");
+    let sides: Vec<(Option<UnitId>, bool)> = battle
+        .groups
+        .iter()
+        .map(|g| (g.unit, g.holds_side))
+        .collect();
+    assert!(sides.contains(&(Some(rig.theirs), false)), "{sides:?}");
+    assert!(sides.contains(&(Some(rig.mine), true)), "{sides:?}");
 }

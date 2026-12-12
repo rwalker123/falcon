@@ -363,7 +363,7 @@ fn fight_camp(
     let attackers_fighting = battle
         .groups
         .iter()
-        .any(|g| g.kind == GroupKind::Unit && super::is_fighting_group(g));
+        .any(|g| g.kind == GroupKind::Unit && !g.holds_side && super::is_fighting_group(g));
     if !attackers_fighting {
         end_battle(
             battle,
@@ -520,10 +520,11 @@ fn fight_camp(
                 }
             }
         }
+        let own_people = oob.units.get(&f.unit).map_or(people, |u| u.faction);
         event_log.push(attacker_line(
             tick,
             CommandEventKind::BattleRound,
-            people,
+            own_people,
             format!("{} of the march fell at the camp", killed.round() as u32),
             format!(
                 "band={} battle={} unit={} killed={:.3}",
@@ -632,7 +633,10 @@ fn settle_units(
         if !engaged {
             continue;
         }
-        if outcome == BattleOutcome::CampTaken && !group.broken {
+        if group.holds_side && !group.broken {
+            // A relieving force that stood walks on toward the army it chased.
+            super::field::resume(oob, parties, party_of, unit, false);
+        } else if outcome == BattleOutcome::CampTaken && !group.broken && !group.holds_side {
             if let Some(march) = oob.units.get_mut(&unit).and_then(|u| u.march.as_mut()) {
                 march.phase = MarchPhase::AwaitingVictory { since_turn: tick };
             }

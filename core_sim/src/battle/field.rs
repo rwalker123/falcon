@@ -2,7 +2,7 @@
 //! meet on the way"; `.claude/rules/core_sim/battles.md` -> "The march fights").
 //!
 //! [`resolve_field_battles`] runs inside the unit pass, before the camps. Two away units of
-//! different peoples that are out of camp (`Marching` or `Returning`) and within
+//! different peoples that are out of camp (`Marching`, `Returning`, or `Arrived` on an army it chases) and within
 //! `war.contact_radius` hexes of each other open a battle with a [`BattleSite::Field`] site: only
 //! Unit groups, no Army or Militia, no camp to forfeit income, no victory order. The unit of the
 //! lower id is the attacking side (determinism); the other people's units stand on the side
@@ -22,10 +22,10 @@ use super::{
     Attacker, Battle, BattleGroup, BattleId, BattleOutcome, BattleSite, Battles, GroupKind,
     GroupOrder, MilitiaCall,
 };
-use crate::army::{MarchPhase, OrderOfBattle, UnitId};
+use crate::army::{MarchPhase, MarchTarget, OrderOfBattle, UnitId};
 use crate::belief::BeliefRegistry;
 use crate::components::{
-    available_workers, ExpeditionMission, ExpeditionPhase, ResidentBand, Tile,
+    available_workers, BandId, ExpeditionMission, ExpeditionPhase, ResidentBand, Tile,
 };
 use crate::equipment_config::WearQuantum;
 use crate::grid_utils::hex_distance_wrapped;
@@ -60,7 +60,9 @@ pub(super) fn resolve_field_battles(
             _ => None,
         })
         .collect();
-    open_field_battles(pass, battles, oob, &party_of, parties, tiles, event_log);
+    open_field_battles(
+        pass, battles, oob, &party_of, bands, parties, tiles, event_log,
+    );
     let ids: Vec<BattleId> = battles
         .by_id
         .values()
@@ -89,6 +91,9 @@ fn roamers(
         let returning = match march.phase {
             MarchPhase::Marching => false,
             MarchPhase::Returning => true,
+            // A chaser that has walked onto the army it follows halts `Arrived`; it is still in
+            // contact with it.
+            MarchPhase::Arrived if matches!(march.target, MarchTarget::Army { .. }) => false,
             _ => continue,
         };
         let Some(party) = party_of.get(id) else {
@@ -115,11 +120,13 @@ fn roamers(
 
 /// **Who is in contact with whom.** Pair the lowest unit id first; units in contact with a fighter
 /// of the other people join that fight on their own people's side.
+#[allow(clippy::too_many_arguments)]
 fn open_field_battles(
     pass: &UnitPass,
     battles: &mut Battles,
     oob: &mut OrderOfBattle,
     party_of: &BTreeMap<UnitId, Entity>,
+    bands: &mut Query<CampParts, With<ResidentBand>>,
     parties: &mut Query<PartyParts, Without<ResidentBand>>,
     tiles: &Query<&Tile>,
     event_log: &mut CommandEventLog,
@@ -131,6 +138,12 @@ fn open_field_battles(
     let mut free = roamers(oob, party_of, parties, tiles);
     let tile_of: BTreeMap<UnitId, UVec2> = free.iter().map(|r| (r.unit, r.tile)).collect();
     let position = |unit: UnitId| tile_of.get(&unit).copied();
+
+    // A chaser that reaches its target fights it whatever the target is doing.
+    let chasing = chase_contacts(
+        pass, battles, oob, party_of, bands, parties, tiles, &free, event_log,
+    );
+    free.retain(|r| !chasing.contains(&r.unit));
 
     // A unit in contact with a fighter of the other people joins a battle already under way.
     let mut joined: Vec<(BattleId, UnitId)> = Vec::new();
@@ -590,7 +603,7 @@ fn is_meeting(oob: &OrderOfBattle, unit: UnitId) -> bool {
 }
 
 /// A winner walks on: toward its target, or home if it was already walking home.
-fn resume(
+pub(super) fn resume(
     oob: &mut OrderOfBattle,
     parties: &mut Query<PartyParts, Without<ResidentBand>>,
     party_of: &BTreeMap<UnitId, Entity>,
@@ -608,6 +621,185 @@ fn resume(
     if let Some(party) = party_of.get(&unit) {
         if let Ok((_, mut exp, ..)) = parties.get_mut(*party) {
             exp.phase = expedition;
+        }
+    }
+}
+
+/// **A chaser reaches its target.** A unit whose march targets an enemy army and that stands within
+/// `war.contact_radius` of it fights it in whatever phase the target is in (a target that is itself
+/// marching or returning is paired by the ordinary contact pass):
+/// - the target is in an unsettled battle, or waits at a camp where one is under way: in the open
+///   the chaser joins the side opposite the target's; at a camp of the chaser's own people it joins
+///   the defending side (a relief); at any other camp it keeps its distance;
+/// - the target waits at one of the chaser's own camps and no battle is under way there yet: the
+///   chaser waits, the camp pass opens the battle this turn and the chaser joins it next;
+/// - otherwise (halted anywhere, or waiting on a victory order) the two fight a field battle with
+///   the chaser attacking.
+///
+/// Returns the units that were placed.
+#[allow(clippy::too_many_arguments)]
+fn chase_contacts(
+    pass: &UnitPass,
+    battles: &mut Battles,
+    oob: &mut OrderOfBattle,
+    party_of: &BTreeMap<UnitId, Entity>,
+    bands: &mut Query<CampParts, With<ResidentBand>>,
+    parties: &mut Query<PartyParts, Without<ResidentBand>>,
+    tiles: &Query<&Tile>,
+    free: &[Roamer],
+    event_log: &mut CommandEventLog,
+) -> BTreeSet<UnitId> {
+    let radius = pass.configs.combat.get().war.contact_radius;
+    let (width, wrap) = (pass.grid.width, pass.grid.wrap);
+    let mut placed = BTreeSet::new();
+    for chaser in free {
+        if placed.contains(&chaser.unit) {
+            continue;
+        }
+        let Some(MarchTarget::Army { unit: target, .. }) = oob
+            .units
+            .get(&chaser.unit)
+            .and_then(|u| u.march.as_ref())
+            .map(|m| m.target)
+        else {
+            continue;
+        };
+        let Some(target_march) = oob.units.get(&target).and_then(|u| u.march.clone()) else {
+            continue;
+        };
+        if matches!(
+            target_march.phase,
+            MarchPhase::Marching | MarchPhase::Returning
+        ) {
+            continue;
+        }
+        let near = fighter_tile(target, party_of, parties, tiles)
+            .is_some_and(|tile| hex_distance_wrapped(tile, chaser.tile, width, wrap) <= radius);
+        if !near {
+            continue;
+        }
+        let camp_owner = |band: BandId| {
+            bands
+                .iter()
+                .find(|(_, id, ..)| **id == band)
+                .map(|(_, _, cohort, ..)| cohort.faction)
+        };
+        let waiting_at = target_march
+            .target
+            .band()
+            .filter(|_| target_march.phase == MarchPhase::Arrived);
+        let battle_id = battles.of_unit(target).map(|b| b.id).or_else(|| {
+            waiting_at.and_then(|band| {
+                battles
+                    .at_camp(band)
+                    .filter(|b| b.outcome.is_none())
+                    .map(|b| b.id)
+            })
+        });
+        let Some(battle_id) = battle_id else {
+            if waiting_at.and_then(camp_owner) == Some(chaser.faction) {
+                continue;
+            }
+            // No battle to join: a field battle, the chaser attacking.
+            let (Some(own), Some(theirs)) = (
+                unit_group(pass, oob, party_of, parties, chaser.unit),
+                unit_group(pass, oob, party_of, parties, target),
+            ) else {
+                continue;
+            };
+            let id = battles.begin_at(
+                BattleSite::Field { tile: chaser.tile },
+                Attacker::Unit {
+                    faction: chaser.faction,
+                    unit: chaser.unit,
+                },
+                pass.tick,
+                vec![
+                    BattleGroup {
+                        holds_side: false,
+                        ..own
+                    },
+                    BattleGroup {
+                        holds_side: true,
+                        ..theirs
+                    },
+                ],
+            );
+            meet(oob, parties, party_of, chaser.unit, chaser.returning);
+            meet(oob, parties, party_of, target, false);
+            announce(
+                pass.tick,
+                event_log,
+                oob,
+                id,
+                chaser.tile,
+                &[chaser.unit, target],
+                "A force overtakes the army it chased and the fighting begins",
+            );
+            placed.insert(chaser.unit);
+            continue;
+        };
+        let Some(battle) = battles.by_id.get(&battle_id) else {
+            continue;
+        };
+        let target_holds = battle
+            .groups
+            .iter()
+            .find(|g| g.unit == Some(target))
+            .is_some_and(|g| g.holds_side);
+        let camp = battle.site.camp();
+        let announce_at = match battle.site {
+            BattleSite::Field { tile } => tile,
+            BattleSite::Camp(_) => chaser.tile,
+        };
+        let (holds_side, label) = match camp {
+            None => (!target_holds, "A force joins the fighting in the open"),
+            Some(band) if camp_owner(band) == Some(chaser.faction) => {
+                (true, "A relieving force joins the defence of the camp")
+            }
+            Some(_) => continue,
+        };
+        let Some(group) = unit_group(pass, oob, party_of, parties, chaser.unit) else {
+            continue;
+        };
+        if let Some(battle) = battles.by_id.get_mut(&battle_id) {
+            battle.groups.push(BattleGroup {
+                holds_side,
+                ..group
+            });
+        }
+        if camp.is_some() {
+            engage(oob, parties, party_of, chaser.unit);
+        } else {
+            meet(oob, parties, party_of, chaser.unit, chaser.returning);
+        }
+        announce(
+            pass.tick,
+            event_log,
+            oob,
+            battle_id,
+            announce_at,
+            &[chaser.unit],
+            label,
+        );
+        placed.insert(chaser.unit);
+    }
+    placed
+}
+
+/// Hold a unit and its party where they stand as a fighter in a camp's battle.
+fn engage(
+    oob: &mut OrderOfBattle,
+    parties: &mut Query<PartyParts, Without<ResidentBand>>,
+    party_of: &BTreeMap<UnitId, Entity>,
+    unit: UnitId,
+) {
+    if let Some(march) = oob.units.get_mut(&unit).and_then(|u| u.march.as_mut()) {
+        march.phase = MarchPhase::Engaged;
+    }
+    if let Some(party) = party_of.get(&unit) {
+        if let Ok((_, mut expedition, ..)) = parties.get_mut(*party) {
+            expedition.phase = ExpeditionPhase::AwaitingOrders;
         }
     }
 }

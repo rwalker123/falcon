@@ -336,8 +336,8 @@ open.
   `at_camp` finds only a camp's battle, `of_unit` finds the unsettled battle (camp or field) a unit has a group in.
 - **Contact.** After the march step, two away units of different peoples whose parties stand within
   `war.contact_radius` hexes (`combat_config.json` -> `war`, opening 1: the same or an adjacent hex, `0` the same hex) open
-  a battle when each is `Marching` or `Returning` (a unit that is `Arrived`, fighting at a camp, waiting for its victory
-  order or already in a battle is not eligible) and its party has a warrior. Units are taken in `UnitId` order; the lowest
+  a battle when each is `Marching` or `Returning` (a unit that is `Arrived` at a camp, fighting at a camp, waiting for its victory
+  order or already in a battle is not eligible; a chaser's contact with its army target is the exception, see "Sighting is a decision") and its party has a warrior. Units are taken in `UnitId` order; the lowest
   pairs with the lowest-id unit of another people in reach. A unit in contact with a fighter of the other people joins its
   own people's side, in a battle opened this turn or one carried over; a unit of a third people has no side and fights
   no one. A unit is in at most one battle at a time.
@@ -400,8 +400,17 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   Warrior row and the unit is removed (`war.rs`), so the home guard is whole again.
 - **A chase.** `MarchTarget::Army` is walked toward the enemy party's **current** tile every turn (the band-target step,
   halt and `send_home`); contact opens the field battle as for any two armies. If the target party is gone the chaser
-  turns home. A chaser cannot open a battle against an enemy that is `Arrived` or already fighting (contact needs
-  `Marching`/`Returning`).
+  turns home.
+  **A chaser fights its target whatever the target's phase** (`chase_contacts`, `battle/field.rs`): in contact with it
+  (`war.contact_radius`; a chaser that walked onto the army halts `Arrived` and still counts), it joins the target's
+  unsettled battle, or the camp battle at the camp the target waits at. In the open it takes the side opposite the
+  target's; at a camp of the chaser's **own** people it joins the **defending** side as its own Unit group
+  (`holds_side`, `Engaged`, orderable by its owner through `battle_order ... unit=`), a relief; at any other camp
+  it keeps its distance. A target waiting at one of the chaser's own camps with no battle open yet is left for the
+  camp pass to open that turn, and the chaser joins the next. Otherwise (halted anywhere, or `AwaitingVictory`) a
+  field battle opens with the chaser attacking; the target resumes its march toward its own target when it ends.
+  A relieving group that stands at the end of the camp battle resumes the chase, one that broke goes home. The
+  refusal to retarget a unit that is itself fighting or awaiting a victory order stands.
 - **The wire.** `ArmySection.sighted: [SightedArmyState { unit, faction, unitName, peopleName, x, y, size, firstSeenTurn }]`
   (`WorldSnapshot.sighted_armies` / `WorldDelta.sighted_armies`, whole-section replace, **viewer-scoped** to the viewer's own
   people). `UnitState.targetUnit` is the chased army's id (0 for a band target); `targetBand` is 0 and `targetName` the
