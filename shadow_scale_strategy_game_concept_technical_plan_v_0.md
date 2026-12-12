@@ -1,5 +1,11 @@
 # Shadow-Scale: Unified Game Design & Simulation Document (v1.0)
 
+> **This is the design document: the game as intended, not as built.** The player manual — what is
+> actually in the game, shown in-game from the menu's Manuals pane — is `clients/godot_thin_client/manual/`.
+> When a system described here gets built, its player-facing description goes into the matching manual
+> chapter (and out of that chapter's `## Coming later` list); when a new system is designed here, add a
+> `## Coming later` line for it there. See root `CLAUDE.md` → "When Updating Documents".
+
 ## Vision
 A modular grand-strategy simulation built on emergent physics, procedural discovery, and systemic logistics. Each world begins as a blank canvas of atoms, from which matter, technology, civilizations,[...]
 

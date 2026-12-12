@@ -1,0 +1,57 @@
+# Bands
+
+A **band** is a group of your people who travel, work and eat together: children, adults of working age, and elders. A band eats from its own food store, carries its own goods, and has a name. Your people may grow to many bands.
+
+## The band panel
+
+The band panel can be docked to any edge of the screen or collapsed. **◀ n / N ▶** steps through your bands; the first page is your whole **Faction**.
+
+| Tab | What it holds |
+|---|---|
+| Band | The leader, the people (children, working age, elders), and who is idle |
+| Work | What the band's people are doing, and any chief's orders |
+| Parties | Groups sent out into the field |
+| Trade | Shipments to other bands and peoples |
+| Peoples | The other peoples you know |
+
+On a wide screen, Trade and Peoples fold under Parties.
+
+**Idle** people are the band's spare capacity, not waste. Idle hands are what you send to new work.
+
+## Band orders
+
+The action bar holds the band's orders. A greyed-out order explains why in its tooltip.
+
+| Order | What it does |
+|---|---|
+| ➜ Move | Move the band to a tile you click |
+| ⚑ Scout | Send a party with a kit to look at a tile |
+| 💀 Deny | Send a party to wipe out a herd, with a forecast of when it will collapse |
+| 📦 Trade | Send porters with food, fodder or materials to a band you know |
+| ⌂ Split | Divide the band where it stands; choose how many workers go, then move the new band |
+
+The bar also opens **⚒ Materials & Crafting** and **▲ What your people know**.
+
+## Carrying
+
+Everything a band moves is limited by its carry: the number of workers times what each can carry. If a band moves farther than it can carry its goods, what it cannot carry is left behind.
+
+## Following the herds
+
+When you assign hunters to a herd that migrates, you can tick **Move camp with the herd**. The camp then travels with the herd and hunts when it needs meat. The **Mobility** score on the Faction page tracks how well your people have learned this roaming life.
+
+## People on the move
+
+People are not fixed to a band.
+
+- Unhappy bands lose people to happier bands nearby, your own bands first.
+- If your bands are in touch with another people and the borders are open, people can go to them, and theirs can come to you.
+- A people that has grown past what its land and its lines can sustain sheds people.
+- A small remnant left on its own may go over to another people entirely.
+
+## Coming later
+
+*To do: these are designed but not yet in the game.*
+
+- **Risky expeditions.** Parties that get lost, run short of supplies, or never come back. *Not built:* every party returns today. (#216)
+- **Names and flags.** Rename your bands, and choose a flag at setup that flies beside them. *Not built.* (#635, #647)

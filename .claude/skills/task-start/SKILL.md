@@ -29,6 +29,14 @@ Read the issue and its linked `docs/plan_*.md` spec so you understand the work b
    Keep the short title to a few words from the issue title, not the whole thing.
 5. Draft the PR body you will open the PR with, including `Closes #<NUM>` so the merge
    auto-closes the issue and moves it to Done.
+6. **Update the player manual before opening the PR** (`clients/godot_thin_client/manual/`).
+   If the work changes anything a player sees or does, edit the chapter that describes it — in
+   the manual's plain player voice, describing the game as built. If `#<NUM>` (or a range
+   containing it) appears under a chapter's `## Coming later` list or in `13_whats_coming.md`,
+   move the feature into the chapter body and drop it from the to-do list. If nothing
+   player-visible changed, put `Player manual: no change — <why>` in the PR body. CI
+   (`.github/workflows/player-manual.yml` → `scripts/check_player_manual.sh`) fails the PR
+   otherwise.
 
 ## Git ownership — READ THIS
 - **The agent owns commit, push, and opening the PR.** Once the work is implemented and
