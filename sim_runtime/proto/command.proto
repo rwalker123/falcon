@@ -1005,7 +1005,7 @@ message WarriorSettingsCommand {
 // move a unit. `action` names the verb; the other fields are the ones that verb reads.
 message UnitOrderCommand {
   uint32 faction_id = 1;
-  // "draft", "resize", "disband", "rename", "orders", "request" or "move".
+  // "draft", "resize", "disband", "rename", "orders", "request", "move", "march", "recall" or "victory".
   string action = 2;
   // draft: the band whose home guard gives the warriors.
   uint64 band_id = 3;
@@ -1026,13 +1026,17 @@ message UnitOrderCommand {
   optional uint32 count = 12;
   // move: the unit it moves under.
   uint64 parent = 13;
+  // march: the target band is `band_id`, the unit is `unit`, and `count` (optional) is the food
+  // turns asked. recall: `unit`. victory: `unit`, and `item` is "raid", "raze", "conquer" or
+  // "withdraw".
 }
 
 // An order to one group of the battle at a band's camp, effective from the next round.
 message BattleOrderCommand {
   uint32 faction_id = 1;
   uint64 band_id = 2;
-  // "army" or "militia" (the pack is not orderable).
+  // "army", "militia" or "unit" (the pack is not orderable). "unit" names an attacking unit
+  // of the ORDERING faction through `unit`.
   string group = 3;
   // "hold", "regroup" or "retreat" (the militia cannot retreat).
   string order = 4;
@@ -1040,6 +1044,8 @@ message BattleOrderCommand {
   optional bool pursue = 5;
   // Sets the group's front order, "strike_hard" or "wear_down"; unset leaves it.
   optional string front = 6;
+  // group "unit": the attacking unit's id.
+  optional uint64 unit = 7;
 }
 
 // ---------------------------------------------------------------------------------------------

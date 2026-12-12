@@ -1697,6 +1697,7 @@ enum Command {
         order: String,
         pursue: Option<bool>,
         front: Option<String>,
+        unit: Option<u64>,
     },
     /// **Skip the auto order the bench is waiting on** — see `handle_bench_auto_skip`.
     BenchAutoSkip {
@@ -7316,6 +7317,14 @@ fn handle_unit_order(
         UnitOrderAction::Move { unit, parent } => {
             unit_orders::apply_unit_move(world, faction, *unit, *parent)
         }
+        // The war verbs parse, round-trip and are classified; their sim body (the march, the
+        // recall and the victory order) is not built yet, so each is refused by name.
+        UnitOrderAction::March { .. }
+        | UnitOrderAction::Recall { .. }
+        | UnitOrderAction::Victory { .. } => Err(core_sim::command_seam::CommandRefusal::Refused {
+            kind: CommandEventKind::BattleRound,
+            reason: "Sending a unit to war is not available yet.".to_string(),
+        }),
     };
     match result {
         Ok(applied) => {
@@ -7403,6 +7412,7 @@ fn handle_warrior_settings(
 
 /// **ORDER ONE GROUP OF THE BATTLE AT A CAMP** — `battle_order <faction> <band> army|militia
 /// hold|regroup|retreat [pursue=]`. Read by the battle's next round.
+#[allow(clippy::too_many_arguments)]
 fn handle_battle_order(
     app: &mut bevy::prelude::App,
     faction: FactionId,
@@ -7411,7 +7421,17 @@ fn handle_battle_order(
     order: String,
     pursue: Option<bool>,
     front: Option<String>,
+    unit: Option<u64>,
 ) {
+    if unit.is_some() {
+        emit_command_failure(
+            app,
+            CommandEventKind::BattleRound,
+            faction,
+            "Ordering an attacking unit is not available yet.".to_string(),
+        );
+        return;
+    }
     let applied = match core_sim::battle::orders::apply_battle_order(
         &mut app.world,
         faction,
@@ -9182,6 +9202,7 @@ fn command_from_payload(
             order,
             pursue,
             front,
+            unit,
         } => Some(Command::BattleOrder {
             faction: FactionId(faction_id),
             band_id,
@@ -9189,6 +9210,7 @@ fn command_from_payload(
             order,
             pursue,
             front,
+            unit,
         }),
         ProtoCommandPayload::BenchAuto {
             faction_id,
@@ -10544,8 +10566,9 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             order,
             pursue,
             front,
+            unit,
         } => {
-            handle_battle_order(app, faction, band_id, group, order, pursue, front);
+            handle_battle_order(app, faction, band_id, group, order, pursue, front, unit);
         }
         Command::CancelOrder {
             faction,

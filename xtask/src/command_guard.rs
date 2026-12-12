@@ -887,6 +887,12 @@ mod tests {
             "unit_orders 0 4 defence=0.3",
             "unit_request 0 4 clubs 5",
             "unit_move 0 4 2",
+            // March names a target band, but it is a rival's band, not one of the sender's: the
+            // sim resolves it against the sender's contact ledger, so the verb is faction-addressed.
+            "unit_march 0 4 71204",
+            "unit_march 0 4 71204 food=6",
+            "unit_recall 0 4",
+            "unit_victory 0 4 raze",
         ] {
             assert_eq!(handle_of(line), "faction addressed", "{line}");
         }

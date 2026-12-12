@@ -43,6 +43,9 @@ pub const UNIT_ACTION_RENAME: &str = "rename";
 pub const UNIT_ACTION_ORDERS: &str = "orders";
 pub const UNIT_ACTION_REQUEST: &str = "request";
 pub const UNIT_ACTION_MOVE: &str = "move";
+pub const UNIT_ACTION_MARCH: &str = "march";
+pub const UNIT_ACTION_RECALL: &str = "recall";
+pub const UNIT_ACTION_VICTORY: &str = "victory";
 
 /// **One verb on the order of battle** (`army/`): the command surface for drafting, shaping and
 /// ordering units. Words (`front`, the item id) travel as the player's text; the sim refuses an
@@ -77,6 +80,17 @@ pub enum UnitOrderAction {
     },
     /// Move a drafted unit under another leader.
     Move { unit: u64, parent: u64 },
+    /// **Send a drafted unit at a rival band's camp** (`target_band` is the band's id, which the
+    /// sender's people must have met); `food_turns` overrides the march's supply.
+    March {
+        unit: u64,
+        target_band: u64,
+        food_turns: Option<u32>,
+    },
+    /// Turn a marching unit home.
+    Recall { unit: u64 },
+    /// The order a winning unit takes at the fallen camp: `raid`, `raze`, `conquer` or `withdraw`.
+    Victory { unit: u64, order: String },
 }
 
 /// The wire tokens of a [`CommandPayload::TribeOrder`]'s action.
@@ -574,6 +588,8 @@ pub enum CommandPayload {
         pursue: Option<bool>,
         /// `"strike_hard"` or `"wear_down"`.
         front: Option<String>,
+        /// With `group == "unit"`: the attacking unit's id (an order from the ATTACKER's faction).
+        unit: Option<u64>,
     },
     /// The Telling: answer a pending narrative fork with one of its authored choices.
     AnswerFork {
@@ -2698,6 +2714,25 @@ impl CommandEnvelope {
                         cmd.unit = *unit;
                         cmd.parent = *parent;
                     }
+                    UnitOrderAction::March {
+                        unit,
+                        target_band,
+                        food_turns,
+                    } => {
+                        cmd.action = UNIT_ACTION_MARCH.to_string();
+                        cmd.unit = *unit;
+                        cmd.band_id = *target_band;
+                        cmd.count = *food_turns;
+                    }
+                    UnitOrderAction::Recall { unit } => {
+                        cmd.action = UNIT_ACTION_RECALL.to_string();
+                        cmd.unit = *unit;
+                    }
+                    UnitOrderAction::Victory { unit, order } => {
+                        cmd.action = UNIT_ACTION_VICTORY.to_string();
+                        cmd.unit = *unit;
+                        cmd.item = order.clone();
+                    }
                 }
                 pb::command_envelope::Command::UnitOrder(cmd)
             }
@@ -2708,7 +2743,9 @@ impl CommandEnvelope {
                 order,
                 pursue,
                 front,
+                unit,
             } => pb::command_envelope::Command::BattleOrder(pb::BattleOrderCommand {
+                unit: *unit,
                 faction_id: *faction_id,
                 band_id: *band_id,
                 group: group.clone(),
@@ -3605,6 +3642,16 @@ impl CommandEnvelope {
                         unit: cmd.unit,
                         parent: cmd.parent,
                     },
+                    UNIT_ACTION_MARCH => UnitOrderAction::March {
+                        unit: cmd.unit,
+                        target_band: cmd.band_id,
+                        food_turns: cmd.count,
+                    },
+                    UNIT_ACTION_RECALL => UnitOrderAction::Recall { unit: cmd.unit },
+                    UNIT_ACTION_VICTORY => UnitOrderAction::Victory {
+                        unit: cmd.unit,
+                        order: cmd.item,
+                    },
                     _ => {
                         return Err(CommandDecodeError::InvalidEnum {
                             field: "UnitOrderCommand.action",
@@ -3620,6 +3667,7 @@ impl CommandEnvelope {
                 order: cmd.order,
                 pursue: cmd.pursue,
                 front: cmd.front,
+                unit: cmd.unit,
             },
             pb::command_envelope::Command::BenchAutoSkip(cmd) => CommandPayload::BenchAutoSkip {
                 faction_id: cmd.faction_id,
@@ -5347,6 +5395,35 @@ mod tests {
                 order: "regroup".to_string(),
                 pursue: None,
                 front: Some("strike_hard".to_string()),
+                unit: None,
+            },
+            CommandPayload::BattleOrder {
+                faction_id: 1,
+                band_id: 7,
+                group: "unit".to_string(),
+                order: "retreat".to_string(),
+                pursue: None,
+                front: None,
+                unit: Some(9),
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::March {
+                    unit: 4,
+                    target_band: 12,
+                    food_turns: Some(6),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Recall { unit: 4 },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Victory {
+                    unit: 4,
+                    order: "raze".to_string(),
+                },
             },
         ] {
             let envelope = CommandEnvelope {

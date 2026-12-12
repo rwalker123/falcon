@@ -396,10 +396,28 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "unit_move <faction_id> <unit_id> <new_leader_unit_id>",
     },
     CommandVerbHelp {
+        verb: "unit_march",
+        aliases: &[],
+        summary: "SEND A DRAFTED UNIT AT A RIVAL BAND'S CAMP. The unit leaves its band with its requested weapons and `food=<turns>` of food (default: the walk there and back plus a margin) and walks to the target band's camp, where it fights the camp's defence. The target must be a band your people has met, of another people.",
+        usage: "unit_march <faction_id> <unit_id> <target_band_id> [food=<turns>]",
+    },
+    CommandVerbHelp {
+        verb: "unit_recall",
+        aliases: &[],
+        summary: "TURN A MARCHING UNIT HOME. Refused while the unit is in a battle (order it to retreat instead).",
+        usage: "unit_recall <faction_id> <unit_id>",
+    },
+    CommandVerbHelp {
+        verb: "unit_victory",
+        aliases: &[],
+        summary: "ORDER A UNIT THAT TOOK A CAMP: `raid` takes goods and captives within its pack, `raze` raids then burns the stores and wrecks what is built, `conquer` takes the band over to your people with unrest, `withdraw` goes home. With no order the unit raids after a wait.",
+        usage: "unit_victory <faction_id> <unit_id> raid|raze|conquer|withdraw",
+    },
+    CommandVerbHelp {
         verb: "battle_order",
         aliases: &[],
         summary: "ORDER ONE GROUP OF THE BATTLE AT A BAND'S CAMP, effective from the next round. `hold` fights on, `regroup` pulls back to recover (it deals and takes a fraction of the blows), `retreat` quits the field - an army that retreats gives up the camp; the militia cannot retreat. `pursue=on|off` sets whether the group chases a broken foe; `front=strike_hard|wear_down` sets how it ranks its fighters for the places at the front. Refused when no battle is under way at the camp.",
-        usage: "battle_order <faction_id> <band_id> army|militia hold|regroup|retreat [pursue=on|off] [front=strike_hard|wear_down]",
+        usage: "battle_order <faction_id> <band_id> army|militia|unit=<unit_id> hold|regroup|retreat [pursue=on|off] [front=strike_hard|wear_down]",
     },
     CommandVerbHelp {
         verb: "bench_auto_skip",
@@ -584,6 +602,10 @@ const UNIT_KEY_NAME: &str = "name";
 const UNIT_WORD_FOLLOW: &str = "follow";
 /// The `unit_request` word that clears a request override.
 const UNIT_WORD_DEFAULT: &str = "default";
+/// The key naming a march's food turns.
+const UNIT_KEY_FOOD: &str = "food";
+/// The orders a unit that took a camp may be given.
+const UNIT_VICTORY_WORDS: [&str; 4] = ["raid", "raze", "conquer", "withdraw"];
 /// The `warrior_settings` key naming the army's defence share.
 const WARRIOR_KEY_DEFENCE: &str = "defence";
 /// The `warrior_settings` key naming the militia call.
@@ -597,7 +619,9 @@ const BATTLE_KEY_PURSUE: &str = "pursue";
 /// The militia-call words, matching `MilitiaCall`'s wire words.
 const MILITIA_CALL_WORDS: [&str; 3] = ["none", "half", "all"];
 /// The groups a battle order may name; the pack is never orderable.
-const BATTLE_ORDER_GROUPS: [&str; 2] = ["army", "militia"];
+/// The group word naming an attacking unit (`unit=<id>` on the line).
+const BATTLE_GROUP_UNIT: &str = "unit";
+const BATTLE_ORDER_GROUPS: [&str; 3] = ["army", "militia", BATTLE_GROUP_UNIT];
 /// The orders a battle order may give, matching `GroupOrder`'s wire words.
 const BATTLE_ORDER_WORDS: [&str; 3] = ["hold", "regroup", "retreat"];
 
@@ -1915,7 +1939,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             })
         }
         "unit_draft" | "unit_resize" | "unit_disband" | "unit_rename" | "unit_orders"
-        | "unit_request" | "unit_move" => {
+        | "unit_request" | "unit_move" | "unit_march" | "unit_recall" | "unit_victory" => {
             let faction_str = parts
                 .next()
                 .ok_or(CommandParseError::MissingArgument("faction_id"))?;
@@ -2031,6 +2055,38 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         count,
                     }
                 }
+                "unit_march" => {
+                    let target_band = parse_u64(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("target_band_id"))?,
+                        "unit_march target band",
+                    )?;
+                    let mut food_turns = None;
+                    if let Some(token) = parts.next() {
+                        let value = token
+                            .strip_prefix(UNIT_KEY_FOOD)
+                            .and_then(|rest| rest.strip_prefix('='))
+                            .ok_or_else(|| CommandParseError::UnexpectedToken(token.to_string()))?;
+                        food_turns = Some(parse_u32(value, "unit_march food")?);
+                    }
+                    UnitOrderAction::March {
+                        unit: first_id,
+                        target_band,
+                        food_turns,
+                    }
+                }
+                "unit_recall" => UnitOrderAction::Recall { unit: first_id },
+                "unit_victory" => UnitOrderAction::Victory {
+                    unit: first_id,
+                    order: parse_word(
+                        parts.next().ok_or(CommandParseError::MissingArgument(
+                            "raid|raze|conquer|withdraw",
+                        ))?,
+                        &UNIT_VICTORY_WORDS,
+                        "unit_victory order",
+                    )?,
+                },
                 _ => UnitOrderAction::Move {
                     unit: first_id,
                     parent: parse_u64(
@@ -2055,7 +2111,14 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 .ok_or(CommandParseError::MissingArgument("band_id"))?;
             let group = parts
                 .next()
-                .ok_or(CommandParseError::MissingArgument("army|militia"))?;
+                .ok_or(CommandParseError::MissingArgument("army|militia|unit=<id>"))?;
+            let (group, unit) = match group.split_once('=') {
+                Some((key, value)) if key.eq_ignore_ascii_case(BATTLE_GROUP_UNIT) => (
+                    BATTLE_GROUP_UNIT,
+                    Some(parse_u64(value, "battle_order unit")?),
+                ),
+                _ => (group, None),
+            };
             let order = parts
                 .next()
                 .ok_or(CommandParseError::MissingArgument("hold|regroup|retreat"))?;
@@ -2079,6 +2142,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 order: parse_word(order, &BATTLE_ORDER_WORDS, "battle_order order")?,
                 pursue,
                 front,
+                unit,
             })
         }
         "bench_auto_skip" => {
@@ -3608,6 +3672,21 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             UnitOrderAction::Move { unit, parent } => {
                 format!("unit_move {faction_id} {unit} {parent}")
             }
+            UnitOrderAction::March {
+                unit,
+                target_band,
+                food_turns,
+            } => {
+                let mut line = format!("unit_march {faction_id} {unit} {target_band}");
+                if let Some(turns) = food_turns {
+                    line.push_str(&format!(" {UNIT_KEY_FOOD}={turns}"));
+                }
+                line
+            }
+            UnitOrderAction::Recall { unit } => format!("unit_recall {faction_id} {unit}"),
+            UnitOrderAction::Victory { unit, order } => {
+                format!("unit_victory {faction_id} {unit} {order}")
+            }
         },
         CommandPayload::BattleOrder {
             faction_id,
@@ -3616,7 +3695,12 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             order,
             pursue,
             front,
+            unit,
         } => {
+            let group = match unit {
+                Some(unit) => format!("{group}={unit}"),
+                None => group.clone(),
+            };
             let mut line = format!("battle_order {faction_id} {band_id} {group} {order}");
             if let Some(on) = pursue {
                 line.push_str(&format!(" {BATTLE_KEY_PURSUE}={}", on_off(*on)));
@@ -6442,6 +6526,7 @@ mod tests {
                     order: "regroup".into(),
                     pursue: None,
                     front: None,
+                    unit: None,
                 },
             ),
             (
@@ -6453,6 +6538,7 @@ mod tests {
                     order: "hold".into(),
                     pursue: None,
                     front: Some("strike_hard".into()),
+                    unit: None,
                 },
             ),
             (
@@ -6464,6 +6550,58 @@ mod tests {
                     order: "hold".into(),
                     pursue: Some(false),
                     front: None,
+                    unit: None,
+                },
+            ),
+            (
+                "battle_order 2 7 unit=9 retreat",
+                CommandPayload::BattleOrder {
+                    faction_id: 2,
+                    band_id: 7,
+                    group: "unit".into(),
+                    order: "retreat".into(),
+                    pursue: None,
+                    front: None,
+                    unit: Some(9),
+                },
+            ),
+            (
+                "unit_march 1 4 12 food=6",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::March {
+                        unit: 4,
+                        target_band: 12,
+                        food_turns: Some(6),
+                    },
+                },
+            ),
+            (
+                "unit_march 1 4 12",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::March {
+                        unit: 4,
+                        target_band: 12,
+                        food_turns: None,
+                    },
+                },
+            ),
+            (
+                "unit_recall 1 4",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::Recall { unit: 4 },
+                },
+            ),
+            (
+                "unit_victory 1 4 conquer",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::Victory {
+                        unit: 4,
+                        order: "conquer".into(),
+                    },
                 },
             ),
         ];

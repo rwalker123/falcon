@@ -81,6 +81,49 @@ pub struct CombatConfig {
     /// **The brawl at a camp** — every lever a battle (`crate::battle`) reads. Required: a combat
     /// config without it is broken, not "default".
     pub battle: BattleConfig,
+    /// **War between peoples** — every lever a unit sent at a rival camp reads
+    /// (`.claude/rules/core_sim/battles.md` -> "War between peoples"). Required.
+    pub war: WarConfig,
+}
+
+/// **War tuning** (`combat_config.json` -> `war`). Opening values to playtest.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WarConfig {
+    /// Turns of food a march carries beyond the walk there and back. Finite, `>= 0`.
+    pub food_margin_turns: f32,
+    /// Hexes from the target camp at which a marching unit has arrived (`0` = the same tile).
+    pub assault_radius: u32,
+    /// Turns a won unit waits for an order before it Raids. `>= 1`.
+    pub victory_order_wait_turns: u32,
+    /// Captives a raid may take per standing warrior of the unit. Finite, `>= 0`.
+    pub captives_per_warrior: f32,
+    /// Share of every store the band still holds that a raze burns. In `[0, 1]`.
+    pub raze_burn_share: f32,
+    /// The grievance a conquered band is set to. In `[0, 1]`.
+    pub conquest_grievance: f32,
+    /// Share of a march's warriors that desert each turn it has no food. In `[0, 1]`.
+    pub starving_desertion_share: f32,
+}
+
+impl WarConfig {
+    fn validate(&self) -> Result<(), CombatConfigError> {
+        require_non_negative_finite("war.food_margin_turns", self.food_margin_turns)?;
+        if self.victory_order_wait_turns == 0 {
+            return Err(CombatConfigError::Invalid {
+                field: "war.victory_order_wait_turns",
+                constraint: "be at least 1".to_string(),
+                value: self.victory_order_wait_turns.to_string(),
+            });
+        }
+        require_non_negative_finite("war.captives_per_warrior", self.captives_per_warrior)?;
+        require_unit_range("war.raze_burn_share", self.raze_burn_share, true)?;
+        require_unit_range("war.conquest_grievance", self.conquest_grievance, true)?;
+        require_unit_range(
+            "war.starving_desertion_share",
+            self.starving_desertion_share,
+            true,
+        )
+    }
 }
 
 /// **Battle tuning** (`combat_config.json` → `battle`, `.claude/rules/core_sim/battles.md`). Every
@@ -373,6 +416,7 @@ impl CombatConfig {
         // distribution as a promise, which is the failure mode the range readout exists to end.
         require_positive_finite("forecast_range_sigmas", self.forecast_range_sigmas)?;
         self.battle.validate()?;
+        self.war.validate()?;
         Ok(())
     }
 }

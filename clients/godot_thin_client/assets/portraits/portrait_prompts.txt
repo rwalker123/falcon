@@ -57,3 +57,26 @@ leader_placeholder: Painterly head-and-shoulders portrait of a prehistoric band 
 #   scenery, landscape, sky, crown, helmet, armour, metal, jewellery clutter, feathers
 #   headdress, face paint, multiple people, full body, hands, photorealistic, 3d render,
 #   flat vector, oversaturated, bright background
+
+# ============================================================================
+# WAR LEADERS  ->  assets/portraits/war_leader_NN.png
+# ============================================================================
+#
+# The portraits of the order of battle's unit leaders (#850, `docs/plan_battles.md` -> "The order
+# of battle"). One set shared by every people; a leader's portrait is picked from the set by a hash
+# of the leader's name, so the faces vary across an army and a leader keeps the same face.
+#
+# Same drawing rules as leader_placeholder above: full-bleed, opaque, dark ground #0e161a, judged
+# at 44px, no metal, no real-world culture. Each prompt varies age, sex, build, hair and war gear and
+# keeps the style sentence fixed, so the set reads as one family. Resize to 256x256 PNG; the heads
+# sit a little higher than the 15% guide, which reads fine at 44px.
+#
+# Negative prompt (all war leaders):
+#   text, watermark, signature, frame, border, rounded corners, card, badge, vignette, scenery,
+#   landscape, sky, crown, metal, iron, steel, bronze, sword, helmet visor, feathers headdress,
+#   multiple people, full body, hands in foreground, photorealistic, 3d render, flat vector,
+#   oversaturated, bright background
+
+war_leader_01 (the veteran): Painterly head-and-shoulders portrait of a prehistoric war leader, a grey-bearded older man with a scarred brow and a broken nose, hair cropped short, a thick hide cloak with a wolf-fur collar, the haft of a stone-headed club resting on one shoulder. Calm steady gaze toward the viewer, face lit softly from the upper left. Dark muted blue-black background (#0e161a), plain and even, no scenery, no vignette, no frame, no border, no text. Strong clear silhouette of head and shoulders, head centred, shoulders cropped by the bottom edge. Muted earthy palette of ochre, umber and warm skin tones, painterly brushwork, not photorealistic, not a flat vector icon. No metal. Square 1:1, readable as a small game UI portrait.
+
+war_leader_02 (the young captain): Painterly head-and-shoulders portrait of a prehistoric war leader, a lean young woman with sharp eyes and long dark hair in a single tight braid, a sleeveless hide jerkin, a sling coiled across her chest. Calm steady gaze toward the viewer, face lit softly from the upper left. Dark muted blue-black background (#0e161a), plain and even, no scenery, no vignette, no frame, no border, no text. Strong clear silhouette of head and shoulders, head centred, shoulders cropped by the bottom edge. Muted earthy palette of ochre, umber and warm skin tones, painterly brushwork, not photorealistic, not a flat vector icon. No metal. Square 1:1, readable as a small game UI portrait.
