@@ -713,8 +713,53 @@ Agreed now, built in #957. A war lasts long enough that units must be refilled.
   worse.
 - **Getting them to the unit is logistics** (#955): the same requests, roads and walking turns.
 - **A unit pulled back to Regrouping is first for replacements**, as it is first for weapons.
-- **Open:** who decides how many to train (the player, or a chief's order like keep-on-hand);
-  whether a broken unit rebuilds in place or goes home; whether two weak units can merge.
+- **Open:** whether a broken unit rebuilds in place or goes home; whether two weak units can merge.
+
+#### How many: the order of battle asks, a recruitment policy limits
+
+The warrior count a band sets by hand is right at the start and does not scale: nobody clicks to
+25,000, and dozens of bands are dozens of counts. At scale the count is an outcome, not an input.
+
+- **The order of battle asks.** Every unit's full strength is how many soldiers the people wants; a
+  unit short of it asks for recruits.
+- **A recruitment policy limits.** The player sets a share of the people under arms, with an optional
+  cap ("10%, at most 2,000"). The same control gives 8 warriors from 80 people and 25,000 from
+  250,000. History gives the marks: under about 2% is what a pre-modern state keeps under arms all
+  year, 5–10% a call to arms for a campaign, 15–20% total war that wrecks an economy.
+- **How soldiers are raised is a method that opens with the ages**: volunteers (the willing, few,
+  cheap), levy (each band owes a share; raw, and lost to the fields), conscription (many, needs a
+  state that can enforce it), professional (paid full-time; upkeep in food and goods, skilled). The
+  price of a draft is the hands it takes; a draft carries no unrest of its own, because strain
+  comes from a leader failing to deliver, not from how much he asks — if food falls short, the
+  morale cost that already exists applies.
+- **The warrior card becomes a readout and the policy** ("8 warriors · 10% of the people · Levy"),
+  with an exact count still settable on a single band early on.
+
+#### Band, tribe, city, nation: each level owns its own army
+
+Soldiers follow the levy model the levels already use for work: nothing is borrowed.
+
+- **Each level owns its own army**: the band its Home guard, the tribe a war band, the city a
+  garrison, the nation its field armies. In the order of battle the nation's armies sit at the top and
+  a band's Home guard under its band.
+- **A higher level raises its army by a levy of people from the levels below.** Each level keeps its
+  own guard from what the levy leaves.
+- **Two settings, one owner each.** The levy (how much a level takes from below) is set by the level
+  that takes it, and a lower level cannot refuse it. The local guard (how much a level keeps for
+  itself) is set by that level. The upper level overrules on its levy, never on a lower level's own
+  guard.
+- **The levy comes first, within its ceiling.** When there are not enough people for both, the levy
+  is filled before the local guard; its ceiling (the levy model's "how much the upper level takes"
+  dial) is what protects the levels below.
+- **The player decides every number.** The player sets settings at the highest level they command,
+  and they flow down as defaults, as unit orders do (the nearest level above that has a setting).
+  A setting given to a lower level stays pinned, and a new level forming above it does not wipe it.
+  Every number shows where it came from ("10% · set by the Nation", "12% · this band's own").
+- **A local guard of zero is allowed.** A level can rely on the armies above it; nothing forces a
+  people to have more fighters than the player set. Such a level defends with its militia until an
+  army reaches it.
+- **On turn 1 there is only the band**, so its own setting is the whole army; the levels above become
+  real as a tribe, a city or a nation forms.
 
 ### Later issues in this arc
 
