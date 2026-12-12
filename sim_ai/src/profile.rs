@@ -284,6 +284,11 @@ pub struct Tuning {
     /// Consumed by `War`: how many of a rival band's people one warrior of the party is judged to
     /// out-match. A band is "weaker" when its visible population is at most `party x this`.
     pub war_people_per_warrior: f32,
+    #[serde(default, rename = "_comment_war_army_odds", skip_serializing)]
+    _comment_war_army_odds: Option<String>,
+    /// Consumed by `War`: the ratio of own warriors to a sighted army's warriors needed to send a
+    /// unit at it (`enemy x this <= own`).
+    pub war_army_odds: f32,
 }
 
 impl Tuning {
@@ -295,6 +300,7 @@ impl Tuning {
             party_share: self.war_party_share,
             conquer_appetite: self.war_conquer_appetite,
             people_per_warrior: self.war_people_per_warrior,
+            army_odds: self.war_army_odds,
         }
     }
 }
@@ -307,6 +313,7 @@ pub struct WarTuning {
     pub party_share: f32,
     pub conquer_appetite: f32,
     pub people_per_warrior: f32,
+    pub army_odds: f32,
 }
 
 /// **The shipped file, parsed once** — the source of every default a component needs before a

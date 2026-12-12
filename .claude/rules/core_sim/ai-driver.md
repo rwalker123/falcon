@@ -1123,7 +1123,7 @@ excludes ground a visible foreign band stands on, which also keeps an AI band ou
 ### `War` (`specialists/war.rs`)
 
 `docs/plan_battles.md` -> "The AI's appetite for war". Always on (not in `DISABLEABLE_SPECIALISTS`, like `Dealings`);
-every intent is `war:raid:<what>:<subject>` (`draft` / `march` / `victory` / `recall`), so the arbiter's `will_raid` gate
+every intent is `war:raid:<what>:<subject>` (`draft` / `march` / `attack` / `victory` / `recall`), so the arbiter's `will_raid` gate
 forbids the lot for a profile that does not raid, and `weights.war_appetite` is the weight. It reads only the seat's own
 `army` section (`UnitState`) and the foreign resident bands in `populations`.
 
@@ -1134,6 +1134,7 @@ forbids the lot for a profile that does not raid, and `weights.war_appetite` is 
 - **A target** is a foreign non-expedition band the seat's people has **met** (`War::met`, the sim's `dealings::check_destination` rule off the frame: its tile is `Active` in the visibility raster, or a `connections` edge of any strength from any own resident band names it) with `size > 0` within `war_reach_tiles` and `size <= party x
   war_people_per_warrior`. `gain = size / (party x war_people_per_warrior) x (1 - distance / (reach + 1))`, score
   `= war_appetite x gain` (`0..=1`, like `Land`). Ties: nearer, then lower band id.
+- **A sighted army is weighed as a band is** (`war:raid:attack:<enemy unit>`, `unit_attack`). Read off `snapshot.sighted_armies` (the seat's people's sightings: unit, faction, size = warriors, x, y). Candidates are drafted units with warriors: one at home, or away and supplied (`in_supply`), not in a battle (`battle == 0`) and not `engaged` / `awaiting_victory` (an away unit is retargeted in place). **A unit already chasing an army (`UnitState.target_unit`) keeps it while that army is still in the sighted set**; a chase whose target left the set is free to choose again. An army qualifies when `size x war_army_odds <= unit warriors` and it stands within `war_reach_tiles` of the unit's home band (the wire carries no tile for an away unit). `gain = size x war_army_odds / own warriors x (1 - distance / (reach + 1))` (`0..=1`, `1` at exactly the odds), score `war_appetite x gain`. One attack a turn (the best unit/army pair); a drafted unit at home that also has a band target gets the higher-scoring of the march and the attack. Nothing qualifying means no proposal: the unit keeps going. No draft is made for an army; a unit must already be drafted.
 - **After a win** (`awaiting_victory`): `unit_victory raid` at once, `conquer` when `war_appetite >=
   war_conquer_appetite`. **A marching unit whose `in_supply` is false is recalled.** Both are standing bills.
 - **No claims.** A draft or march moves no worker, row or band, so `Cost::claimed` is empty. The sim refuses a march at a
@@ -1465,6 +1466,7 @@ and `rover` (expand). Each key has one consumer:
 | `war_party_share` | `War` | the share of a band's home-guard warriors drafted into one party, rounded, at least one (shipped **0.6**) |
 | `war_conquer_appetite` | `War` | the `war_appetite` at or above which a won fight is conquered, not raided (shipped **0.8**, above both profiles) |
 | `war_people_per_warrior` | `War` | how many of a rival band's people one party warrior out-matches: a band is weaker when its visible `size <= party x this` (shipped **5**) |
+| `war_army_odds` | `War` | own warriors must be at least this many times a sighted army's warriors before a unit is sent at it (army strength is warriors, not people; shipped **1.5**, an opening value) |
 
 `StartProfileOverrides::ai_profile_overrides` and the `late_forager_tribe` block that carried
 `scout_bias` / `camp_rotation_period` are deleted: a start profile is per campaign and AI tuning is

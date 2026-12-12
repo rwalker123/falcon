@@ -41,6 +41,8 @@
     "_comment_war_conquer_appetite": "THE war_appetite AT OR ABOVE WHICH a won fight is answered with conquer rather than raid. 0.8 is above both shipped profiles, so neither conquers. Opening value; a playtest lever.",
     "war_conquer_appetite": 0.8,
     "_comment_war_people_per_warrior": "HOW MANY OF A RIVAL BAND'S PEOPLE one warrior of the party is judged to out-match: a band is weaker when its visible population is at most party x this, and the plunder gain rises with its size toward that line. Opening value; a playtest lever.",
-    "war_people_per_warrior": 5.0
+    "war_people_per_warrior": 5.0,
+    "_comment_war_army_odds": "THE ODDS REQUIRED TO SEND A UNIT AT A SIGHTED ENEMY ARMY: own warriors must be at least this many times the army's warriors (army strength is warriors, not people). Opening value; a playtest lever.",
+    "war_army_odds": 1.5
   }
 }

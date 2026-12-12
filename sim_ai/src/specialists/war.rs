@@ -24,7 +24,9 @@
 //! so `Cost` is `claimed(0, ..)` of the commands, which is empty. The sim refuses a march at a
 //! people not yet met, so the seat targets only a band its people has met (see `met`).
 
-use sim_runtime::{CommandPayload, PopulationCohortState, UnitOrderAction, UnitState};
+use sim_runtime::{
+    CommandPayload, PopulationCohortState, SightedArmyState, UnitOrderAction, UnitState,
+};
 
 use super::{intent_key, Cost, Proposal, Proposals, Specialist, SpecialistId, INTENT_CLASS_RAID};
 use crate::geometry::Tile;
@@ -51,6 +53,10 @@ const WHAT_DRAFT: &str = "draft";
 const WHAT_MARCH: &str = "march";
 const WHAT_VICTORY: &str = "victory";
 const WHAT_RECALL: &str = "recall";
+const WHAT_ATTACK: &str = "attack";
+/// `UnitState::status` words of an away unit that may still be sent at an army (not fighting, not
+/// waiting on a victory order).
+const STATUSES_RETARGETABLE: [&str; 3] = ["marching", "arrived", "returning"];
 /// A duty is weighed at face value; the score only orders the log.
 const DUTY_SCORE: f32 = 1.0;
 
@@ -90,6 +96,69 @@ impl War {
                     .own_bands(self.faction)
                     .any(|own| own.band_id == edge.observer_band_id)
         })
+    }
+
+    /// **The best sighted army this unit may be sent at**: within `reach_tiles` of the unit's band
+    /// and weaker by the odds lever (`enemy warriors x army_odds <= own warriors`). Gain is
+    /// `enemy / own x army_odds` (`0..=1`, `1` at exactly the odds) discounted by distance as a
+    /// band's is. Ties: nearer, then lower enemy unit id.
+    fn best_army<'a>(
+        &self,
+        view: &'a SeatView,
+        unit: &UnitState,
+    ) -> Option<(&'a SightedArmyState, f32, u32)> {
+        let from = band_tile(view.band(unit.band)?);
+        let grid = view.grid();
+        let reach = self.levers.reach_tiles;
+        view.snapshot
+            .sighted_armies
+            .iter()
+            .filter(|enemy| enemy.size > 0)
+            .filter(|enemy| enemy.size as f32 * self.levers.army_odds <= unit.warriors as f32)
+            .filter_map(|enemy| {
+                let distance = grid.distance(from, Tile::new(enemy.x, enemy.y));
+                if distance > reach {
+                    return None;
+                }
+                let nearness = 1.0 - distance as f32 / (reach as f32 + 1.0);
+                let gain =
+                    enemy.size as f32 * self.levers.army_odds / unit.warriors as f32 * nearness;
+                Some((enemy, gain, distance))
+            })
+            .min_by(|a, b| {
+                b.1.total_cmp(&a.1)
+                    .then(a.2.cmp(&b.2))
+                    .then(a.0.unit.cmp(&b.0.unit))
+            })
+    }
+
+    /// The `unit_attack` bid for `unit` on its best sighted army, if there is one.
+    fn attack(&self, view: &SeatView, unit: &UnitState) -> Option<Proposal> {
+        let (enemy, gain, distance) = self.best_army(view, unit)?;
+        Some(self.proposal(
+            WHAT_ATTACK,
+            enemy.unit,
+            unit.band,
+            self.unit_order(UnitOrderAction::Attack {
+                unit: unit.id,
+                enemy_unit: enemy.unit,
+            }),
+            self.appetite * gain,
+            format!(
+                "attack {} ({}, {} warriors, {distance} tiles out) with {} warriors",
+                enemy.unit_name, enemy.people_name, enemy.size, unit.warriors
+            ),
+        ))
+    }
+
+    /// Whether `unit` is chasing an army that is still in the sighted set: it keeps it.
+    fn keeps_chase(view: &SeatView, unit: &UnitState) -> bool {
+        unit.target_unit != 0
+            && view
+                .snapshot
+                .sighted_armies
+                .iter()
+                .any(|enemy| enemy.unit == unit.target_unit)
     }
 
     /// The best foreign band for a party of `party` warriors standing at `from`.
@@ -218,12 +287,32 @@ impl Specialist for War {
                 .filter_map(|u| self.follow_up(u)),
         );
         let at_war = drafted.iter().any(|u| u.status != STATUS_HOME);
+        // **A sighted army is weighed as a band is.** A unit chasing an army still in the sighted
+        // set keeps it; any other drafted unit at home, or away (supplied, not fighting), may be
+        // sent at the best army in reach. One attack a turn: the best of them. Otherwise it
+        // keeps going (no proposal).
+        let mut attack = if self.appetite > 0.0 {
+            drafted
+                .iter()
+                .filter(|u| u.has_band && u.warriors > 0)
+                .filter(|u| {
+                    u.status == STATUS_HOME
+                        || (STATUSES_RETARGETABLE.contains(&u.status.as_str())
+                            && u.in_supply
+                            && u.battle == 0
+                            && !Self::keeps_chase(view, u))
+                })
+                .filter_map(|u| self.attack(view, u))
+                .max_by(|a, b| a.score.total_cmp(&b.score))
+        } else {
+            None
+        };
         if !at_war && self.appetite > 0.0 {
             if let Some(unit) = drafted.iter().find(|u| u.has_band && u.warriors > 0) {
                 // A drafted unit waiting at home: send it.
                 if let Some(band) = view.band(unit.band) {
                     if let Some(target) = self.best_target(view, band_tile(band), unit.warriors) {
-                        proposals.push(self.proposal(
+                        let march = self.proposal(
                             WHAT_MARCH,
                             unit.id,
                             unit.band,
@@ -237,7 +326,14 @@ impl Specialist for War {
                                 "march {} warriors on band {} ({} people, {} tiles out)",
                                 unit.warriors, target.band, target.size, target.distance
                             ),
-                        ));
+                        );
+                        // The better of a march on a band and an attack on an army.
+                        if attack.as_ref().is_some_and(|a| a.score >= march.score) {
+                            proposals.extend(attack.take());
+                        } else {
+                            proposals.push(march);
+                            attack = None;
+                        }
                     }
                 }
             } else if drafted.is_empty() {
@@ -281,6 +377,7 @@ impl Specialist for War {
                 }
             }
         }
+        proposals.extend(attack);
         Proposals {
             proposals,
             ..Proposals::default()
@@ -488,6 +585,138 @@ mod tests {
         // A parked edge (strength 0) from an own band is a meeting.
         unseen.snapshot.connections[0].observer_band_id = OWN_BAND;
         assert_eq!(propose(0.5, &unseen).len(), 1, "liveness: met by an edge");
+    }
+
+    fn sighted(unit: u64, size: u32, x: u32) -> SightedArmyState {
+        SightedArmyState {
+            unit,
+            faction: RIVAL,
+            unit_name: format!("army {unit}"),
+            size,
+            x,
+            y: 0,
+            ..Default::default()
+        }
+    }
+
+    fn view_with_army(units: Vec<UnitState>, armies: Vec<SightedArmyState>) -> SeatView {
+        // The rival band is out of reach and unmet-proof: no band target competes.
+        let mut v = view(units, 0, 0);
+        v.snapshot.sighted_armies = armies;
+        v
+    }
+
+    fn attack_of(proposals: &[Proposal]) -> Option<(u64, u64)> {
+        proposals.iter().find_map(|p| match &p.commands[..] {
+            [CommandPayload::UnitOrder {
+                action: UnitOrderAction::Attack { unit, enemy_unit },
+                ..
+            }] => Some((*unit, *enemy_unit)),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn a_sighted_army_is_attacked_only_when_weaker_in_reach_and_sighted() {
+        let odds = levers().army_odds;
+        let own = 12;
+        let weaker = (own as f32 / odds).floor() as u32;
+        let drafted = || vec![unit(2, KIND_DRAFTED, own, STATUS_HOME)];
+        // A weaker army in reach: attacked, by its id.
+        let proposals = propose(
+            0.5,
+            &view_with_army(drafted(), vec![sighted(77, weaker, 3)]),
+        );
+        assert_eq!(attack_of(&proposals), Some((2, 77)), "{proposals:?}");
+        assert_eq!(
+            crate::specialists::intent_class(&proposals[0].intent),
+            "raid"
+        );
+        assert!(proposals[0].score > 0.0 && proposals[0].score <= 0.5);
+        // Stronger than the odds allow, out of reach, or not sighted at all: it keeps going.
+        let stronger = vec![sighted(77, weaker + 1, 3)];
+        assert!(attack_of(&propose(0.5, &view_with_army(drafted(), stronger))).is_none());
+        let far = vec![sighted(77, weaker, levers().reach_tiles + 1)];
+        assert!(attack_of(&propose(0.5, &view_with_army(drafted(), far))).is_none());
+        assert!(attack_of(&propose(0.5, &view_with_army(drafted(), vec![]))).is_none());
+        // The best of two: the nearer of equal armies.
+        let two = vec![sighted(77, weaker, 6), sighted(78, weaker, 2)];
+        assert_eq!(
+            attack_of(&propose(0.5, &view_with_army(drafted(), two))),
+            Some((2, 78))
+        );
+        // No appetite, no attack.
+        let one = vec![sighted(77, weaker, 3)];
+        assert!(propose(0.0, &view_with_army(drafted(), one)).is_empty());
+    }
+
+    #[test]
+    fn an_away_unit_may_be_retargeted_but_a_chase_in_progress_is_kept() {
+        let army = |chasing: u64, status: &str| {
+            let mut u = unit(2, KIND_DRAFTED, 12, status);
+            u.target_unit = chasing;
+            vec![u]
+        };
+        let armies = || vec![sighted(77, 4, 3), sighted(78, 4, 2)];
+        // Marching on a band: weighed against the army and retargeted.
+        let free = propose(0.5, &view_with_army(army(0, STATUS_MARCHING), armies()));
+        assert_eq!(attack_of(&free), Some((2, 78)));
+        // Already chasing 77, which is still sighted: kept, no new order.
+        assert!(propose(0.5, &view_with_army(army(77, STATUS_MARCHING), armies())).is_empty());
+        // Its target left the sighted set: free to choose again.
+        let lost = propose(0.5, &view_with_army(army(99, STATUS_MARCHING), armies()));
+        assert_eq!(attack_of(&lost), Some((2, 78)));
+        // A unit in battle, or awaiting a victory order, is not sent.
+        for status in ["engaged", STATUS_AWAITING_VICTORY] {
+            let proposals = propose(0.5, &view_with_army(army(0, status), armies()));
+            assert!(attack_of(&proposals).is_none(), "{status}");
+        }
+    }
+
+    #[test]
+    fn a_forager_never_attacks_an_army_through_the_whole_brain() {
+        use crate::brain::{Brain, UtilityBrain};
+        use crate::instruments::decisions::VecSink;
+        use crate::specialists::food::tests::{a_view, FACTION as SEAT};
+        use rand::SeedableRng;
+        let mut view = a_view();
+        let own = view.own_bands(SEAT).next().unwrap().clone();
+        view.snapshot.army = vec![UnitState {
+            id: 2,
+            kind: KIND_DRAFTED.to_owned(),
+            band: own.band_id,
+            has_band: true,
+            warriors: 12,
+            status: STATUS_HOME.to_owned(),
+            ..Default::default()
+        }];
+        view.snapshot.sighted_armies = vec![SightedArmyState {
+            unit: 77,
+            faction: SEAT + 1,
+            size: 4,
+            x: own.current_x,
+            y: own.current_y,
+            ..Default::default()
+        }];
+        let profiles = AiProfiles::builtin();
+        let attacks = |profile: &str| {
+            let mut brain = UtilityBrain::build(SEAT, &profiles, profile, "normal", &[]).unwrap();
+            let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+            brain
+                .decide(&view, &mut rng, &mut VecSink::default())
+                .iter()
+                .any(|c| {
+                    matches!(
+                        c,
+                        CommandPayload::UnitOrder {
+                            action: UnitOrderAction::Attack { .. },
+                            ..
+                        }
+                    )
+                })
+        };
+        assert!(attacks("rover"), "liveness: the rover attacks");
+        assert!(!attacks("forager"));
     }
 
     #[test]
