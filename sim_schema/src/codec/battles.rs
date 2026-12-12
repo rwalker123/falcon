@@ -117,6 +117,7 @@ fn create_battles<'a>(
             let outcome = builder.create_string(&battle.outcome);
             let attacker_kind = builder.create_string(&battle.attacker_kind);
             let attacker_name = builder.create_string(&battle.attacker_name);
+            let site_kind = builder.create_string(&battle.site_kind);
             fb::BattleState::create(
                 builder,
                 &fb::BattleStateArgs {
@@ -135,6 +136,9 @@ fn create_battles<'a>(
                     hasAttackerFaction: battle.has_attacker_faction,
                     attackerUnit: battle.attacker_unit,
                     attackerName: Some(attacker_name),
+                    siteKind: Some(site_kind),
+                    fieldX: battle.field_x,
+                    fieldY: battle.field_y,
                 },
             )
         })
@@ -216,6 +220,9 @@ fn decode_battle(battle: fb::BattleState<'_>) -> BattleState {
         has_attacker_faction: battle.hasAttackerFaction(),
         attacker_unit: battle.attackerUnit(),
         attacker_name: text(battle.attackerName()),
+        site_kind: text(battle.siteKind()),
+        field_x: battle.fieldX(),
+        field_y: battle.fieldY(),
     }
 }
 

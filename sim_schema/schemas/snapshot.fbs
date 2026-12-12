@@ -7151,6 +7151,11 @@ table BattleState {
   hasAttackerFaction:bool = false;
   attackerUnit:ulong = 0;
   attackerName:string;
+  // ARMIES THAT MEET ON THE WAY. Where the battle is fought: "camp" (`camp` names the band) or "field"
+  // (a battle in the open: `camp` is 0, there are no army/militia groups and `fieldX`/`fieldY` is the hex).
+  siteKind:string;
+  fieldX:uint = 0;
+  fieldY:uint = 0;
 }
 
 table BattlesSection {

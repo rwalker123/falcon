@@ -371,10 +371,10 @@ pub fn resolve_battles(
         // (A camp a marching unit fought this turn keeps the forfeit the unit pass levied.)
         // Settled or not: a battle that ended on this turn's first round is still in the store (it is
         // pruned at the start of the next pass) and its forfeit is this turn's to keep.
-        let fought_by_unit = battles
-            .by_id
-            .values()
-            .any(|b| b.camp == band_id && matches!(b.attacker, Attacker::Unit { .. }));
+        let fought_by_unit = battles.by_id.values().any(|b| {
+            b.site == super::BattleSite::Camp(band_id)
+                && matches!(b.attacker, Attacker::Unit { .. })
+        });
         if !fought_by_unit {
             alloc.last_raid_forfeit = 0.0;
         }

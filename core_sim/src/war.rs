@@ -167,6 +167,15 @@ fn step_party(
             return;
         }
     }
+    if matches!(march_phase, Some(MarchPhase::Meeting { .. })) {
+        // Fighting in the open: the party stays where it stands, and goes hungry like any other.
+        if !fed && workers > 0 {
+            let deserters =
+                ((workers as f32 * war.starving_desertion_share).ceil() as u32).min(workers);
+            desert(world, party, deserters);
+        }
+        return;
+    }
     if party.phase == ExpeditionPhase::Returning {
         // A party turned home by `recall_expedition` is as returning as one the unit recalled.
         set_phase(

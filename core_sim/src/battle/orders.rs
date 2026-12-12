@@ -366,13 +366,19 @@ pub fn apply_unit_battle_order(
         return Err(refused(kind, format!("No camp {band} is known.")));
     };
     let mut battles = world.resource_mut::<Battles>();
-    let Some(battle_id) = battles.at_camp(camp).map(|b| b.id) else {
+    // The camp's battle, else a battle in the open the unit fights in.
+    let battle_id = battles
+        .at_camp(camp)
+        .filter(|b| b.groups.iter().any(|g| g.unit == Some(id)))
+        .or_else(|| battles.of_unit(id))
+        .map(|b| b.id);
+    let Some(battle_id) = battle_id else {
         return Err(refused(kind, format!("No battle is under way at {label}.")));
     };
     let battle = battles
         .by_id
         .get_mut(&battle_id)
-        .expect("the battle at_camp just named");
+        .expect("the battle just named");
     let Some(target) = battle
         .groups
         .iter_mut()

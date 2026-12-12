@@ -773,6 +773,7 @@ fn open_battle(app: &mut App, broken_militia: bool) {
         front: core_sim::battle::FrontOrder::default(),
         skill: 0.0,
         unit: None,
+        holds_side: false,
     };
     let mut groups = vec![group(GroupKind::Army, Stance::Defence, false)];
     if broken_militia {

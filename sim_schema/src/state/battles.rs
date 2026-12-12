@@ -102,4 +102,12 @@ pub struct BattleState {
     /// The unit's resolved name, or the pack's species display.
     #[serde(default)]
     pub attacker_name: String,
+    /// `"camp"` or `"field"` (a battle in the open: `camp` reads `0`).
+    #[serde(default)]
+    pub site_kind: String,
+    /// The hex of a field battle (`0, 0` for a camp battle).
+    #[serde(default)]
+    pub field_x: u32,
+    #[serde(default)]
+    pub field_y: u32,
 }

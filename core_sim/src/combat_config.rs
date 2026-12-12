@@ -93,6 +93,9 @@ pub struct WarConfig {
     pub food_margin_turns: f32,
     /// Hexes from the target camp at which a marching unit has arrived (`0` = the same tile).
     pub assault_radius: u32,
+    /// Hexes within which two away units of different peoples, out of camp, open a battle in the
+    /// open (`0` = the same hex only, `1` = the same or an adjacent hex).
+    pub contact_radius: u32,
     /// Turns a won unit waits for an order before it Raids. `>= 1`.
     pub victory_order_wait_turns: u32,
     /// Captives a raid may take per standing warrior of the unit. Finite, `>= 0`.

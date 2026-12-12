@@ -624,7 +624,7 @@ fn unit_battle(app: &App, camp: BandId) -> Option<Battle> {
         .resource::<Battles>()
         .by_id
         .values()
-        .find(|b| b.camp == camp && matches!(b.attacker, Attacker::Unit { .. }))
+        .find(|b| b.site.camp() == Some(camp) && matches!(b.attacker, Attacker::Unit { .. }))
         .cloned()
 }
 

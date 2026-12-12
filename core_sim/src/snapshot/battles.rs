@@ -3,6 +3,7 @@
 //! Both are read straight off the sim: the section off the [`Battles`] resource (the battles at the
 //! viewer's camps), the card's toe off [`crate::battle::camp_preview`], the very muster a battle would open with.
 
+use bevy::prelude::UVec2;
 use std::collections::BTreeSet;
 
 use std::collections::BTreeMap;
@@ -14,8 +15,8 @@ use crate::battle::muster::Muster;
 use crate::battle::orders::front_word;
 use crate::battle::round::break_point;
 use crate::battle::{
-    Attacker, Battle, BattleGroup, BattleOutcome, Battles, Contingent, GroupKind, GroupOrder,
-    MilitiaCall, Pursuit, SkillTier, Stance,
+    Attacker, Battle, BattleGroup, BattleOutcome, BattleSite, Battles, Contingent, GroupKind,
+    GroupOrder, MilitiaCall, Pursuit, SkillTier, Stance,
 };
 use crate::combat_config::BattleConfig;
 use crate::components::BandId;
@@ -93,7 +94,11 @@ fn reaches(
     own_bands: &BTreeSet<BandId>,
     oob: Option<&OrderOfBattle>,
 ) -> bool {
-    if own_bands.contains(&battle.camp) {
+    if battle
+        .site
+        .camp()
+        .is_some_and(|camp| own_bands.contains(&camp))
+    {
         return true;
     }
     if let Attacker::Unit { faction, .. } = &battle.attacker {
@@ -109,6 +114,11 @@ fn reaches(
             .any(|unit| oob.units.get(&unit).is_some_and(|u| u.faction == viewer))
     })
 }
+
+/// The wire word for a battle at a camp.
+const SITE_CAMP: &str = "camp";
+/// The wire word for a battle in the open.
+const SITE_FIELD: &str = "field";
 
 /// What a battle that is still being fought publishes as its outcome.
 const UNSETTLED: &str = "";
@@ -219,6 +229,10 @@ fn battle_state(
             unit_names.get(unit).cloned().unwrap_or_default(),
         ),
     };
+    let (site_kind, field) = match battle.site {
+        BattleSite::Camp(_) => (SITE_CAMP, UVec2::ZERO),
+        BattleSite::Field { tile } => (SITE_FIELD, tile),
+    };
     BattleState {
         attacker_kind: attacker_kind.to_string(),
         attacker_faction: faction.unwrap_or(0),
@@ -226,7 +240,10 @@ fn battle_state(
         attacker_unit: unit,
         attacker_name,
         id: battle.id.0,
-        camp: battle.camp.0,
+        camp: battle.site.camp().map_or(0, |camp| camp.0),
+        site_kind: site_kind.to_string(),
+        field_x: field.x,
+        field_y: field.y,
         attacker: battle.attacker.label(),
         species,
         started_turn: battle.started_turn,
@@ -343,6 +360,7 @@ mod tests {
             front: Default::default(),
             skill: 0.0,
             unit: None,
+            holds_side: false,
         }
     }
 

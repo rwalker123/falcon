@@ -419,7 +419,7 @@ fn standing_outcome(battle: &Battle) -> Option<BattleOutcome> {
         battle
             .groups
             .iter()
-            .any(|g| g.kind.defends() == defends && is_fighting_group(g))
+            .any(|g| g.defends() == defends && is_fighting_group(g))
     };
     match (holds(true), holds(false)) {
         (true, true) => None,
@@ -489,14 +489,14 @@ pub fn fight_round(battle: &mut Battle, ctx: &RoundContext) -> RoundReport {
     let engaged_in = |gi: usize| placement.group_total(gi) > 0.0;
     let defenders: Vec<usize> = (0..battle.groups.len())
         .filter(|&i| {
-            battle.groups[i].kind.defends()
+            battle.groups[i].defends()
                 && is_present(battle, &battle.groups[i], round)
                 && engaged_in(i)
         })
         .collect();
     let attackers: Vec<usize> = (0..battle.groups.len())
         .filter(|&i| {
-            !battle.groups[i].kind.defends()
+            !battle.groups[i].defends()
                 && is_present(battle, &battle.groups[i], round)
                 && engaged_in(i)
         })
@@ -658,10 +658,11 @@ fn pursue(
     let everyone = Placement::everyone(battle);
     for (n, &quarry) in newly_broken.iter().enumerate() {
         let quarry_kind = battle.groups[quarry].kind;
+        let quarry_defends = battle.groups[quarry].defends();
         let chasers: Vec<usize> = (0..battle.groups.len())
             .filter(|&i| {
                 let g = &battle.groups[i];
-                g.kind.defends() != quarry_kind.defends()
+                g.defends() != quarry_defends
                     && is_fighting_group(g)
                     && g.pursuit == Pursuit::Pursue
                     && outpaces(

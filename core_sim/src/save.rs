@@ -187,7 +187,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 90 | The order of battle (#850): `SimState` gained `order_of_battle` (`Unit`s, the per-faction ladders and the id counter), and `LaborAllocation` lost `army_defence_share`, `pursue` and `front_order` to the band's Home unit's orders; a version-89 blob lacks the first and carries the others |
 /// | 91 | War between peoples (#850): a drafted `Unit` gained `march` (`UnitMarch`: the band it is sent against, its name and the march phase), and `ExpeditionMission` gained `Attack` (the party that carries an away unit, so an `ExpeditionRecord` can hold it); a version-90 blob lacks the first and cannot name the second |
 /// | 92 | War between peoples, the sim half (#850): `Battle.attacker` became `Attacker` (`Pack { herd }` or `Unit { faction, unit }`, where it was the herd id string); `GroupKind` gained `Unit`; `BattleGroup` gained `unit` (the unit that fights as the group); `MarchPhase` gained `Engaged`, `AwaitingVictory { since_turn }` and `Returning` beside `Marching` and `Arrived`; `CommandEventKind` gained `CampRaided`, `CampRazed` and `CampConquered`; `TransferCause` gained `Plunder` (wire code 11); a version-91 blob holds a pack attacker as a bare string and lacks the rest |
-pub const SAVE_FORMAT_VERSION: u32 = 92;
+/// | 93 | Armies that meet on the way (#850): `Battle.camp` became `Battle.site` (`BattleSite::Camp(band)` or `Field { tile }`), `BattleGroup` gained `holds_side`, and `MarchPhase` gained `Meeting { returning }`; a version-92 blob names its camp as a bare band id |
+pub const SAVE_FORMAT_VERSION: u32 = 93;
 
 /// gzip level for the payload document.
 ///

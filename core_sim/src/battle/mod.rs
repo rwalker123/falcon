@@ -10,6 +10,7 @@
 //! **State holds no `Entity`.** A battle names its camp by [`BandId`] and its attacker by herd id, so
 //! the [`Battles`] resource rides a checkpoint and a save as it stands.
 
+pub mod field;
 pub mod front;
 pub mod muster;
 pub mod orders;
@@ -21,7 +22,7 @@ pub mod unit_battle;
 
 use std::collections::BTreeMap;
 
-use bevy::prelude::Resource;
+use bevy::prelude::{Resource, UVec2};
 use serde::{Deserialize, Serialize};
 
 pub use skill::{BandSkill, SkillTier};
@@ -259,9 +260,18 @@ pub struct BattleGroup {
     /// The unit a [`GroupKind::Unit`] group is; `None` for every other kind.
     #[serde(default)]
     pub unit: Option<UnitId>,
+    /// A Unit group of a field battle that stands on the side [`GroupKind::defends`] names for a camp
+    /// battle (the unit of the higher id's people); `false` everywhere else.
+    pub holds_side: bool,
 }
 
 impl BattleGroup {
+    /// Whether the group is on the camp's side of the fight - or, in a field battle, the second
+    /// people's. The one question every round asks of a group's side.
+    pub fn defends(&self) -> bool {
+        self.kind.defends() || self.holds_side
+    }
+
     /// Fighters still standing across every contingent.
     pub fn standing(&self) -> f32 {
         self.contingents.iter().map(Contingent::standing).sum()
@@ -335,12 +345,31 @@ impl Attacker {
     }
 }
 
-/// **One battle**: the camp, the attacker, and the groups between them.
+/// **Where a battle is fought**: at a camp, or in the open where two marching units met.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BattleSite {
+    /// The camp under attack.
+    Camp(BandId),
+    /// A field battle: no camp, only Unit groups, fought at the hex where the units made contact.
+    Field { tile: UVec2 },
+}
+
+impl BattleSite {
+    /// The camp, for a camp battle.
+    pub fn camp(self) -> Option<BandId> {
+        match self {
+            BattleSite::Camp(camp) => Some(camp),
+            BattleSite::Field { .. } => None,
+        }
+    }
+}
+
+/// **One battle**: the site, the attacker, and the groups between them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Battle {
     pub id: BattleId,
-    /// The camp under attack.
-    pub camp: BandId,
+    /// Where it is fought.
+    pub site: BattleSite,
     /// Who attacks: a pack or a marching unit.
     pub attacker: Attacker,
     /// The turn the battle began on.
@@ -425,13 +454,24 @@ impl Battles {
         started_turn: u64,
         groups: Vec<BattleGroup>,
     ) -> BattleId {
+        self.begin_at(BattleSite::Camp(camp), attacker, started_turn, groups)
+    }
+
+    /// Open a battle at any [`BattleSite`], returning its id.
+    pub fn begin_at(
+        &mut self,
+        site: BattleSite,
+        attacker: Attacker,
+        started_turn: u64,
+        groups: Vec<BattleGroup>,
+    ) -> BattleId {
         let id = BattleId(self.next_id.max(FIRST_BATTLE_ID));
         self.next_id = id.0 + 1;
         self.by_id.insert(
             id,
             Battle {
                 id,
-                camp,
+                site,
                 attacker,
                 started_turn,
                 rounds_fought: 0,
@@ -447,7 +487,14 @@ impl Battles {
     pub fn at_camp(&self, camp: BandId) -> Option<&Battle> {
         self.by_id
             .values()
-            .find(|b| b.camp == camp && b.outcome.is_none())
+            .find(|b| b.site == BattleSite::Camp(camp) && b.outcome.is_none())
+    }
+
+    /// The unsettled battle `unit` has a group in, at a camp or in the field.
+    pub fn of_unit(&self, unit: UnitId) -> Option<&Battle> {
+        self.by_id
+            .values()
+            .find(|b| b.outcome.is_none() && b.groups.iter().any(|g| g.unit == Some(unit)))
     }
 }
 
@@ -477,6 +524,7 @@ mod tests {
             front: FrontOrder::default(),
             skill: 0.0,
             unit: None,
+            holds_side: false,
         }
     }
 

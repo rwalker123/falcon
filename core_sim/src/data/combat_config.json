@@ -41,10 +41,11 @@
     "surprise_ready_share": 0.5,
     "surprise_landing": 0.6
   },
-  "_comment_war": "WAR BETWEEN PEOPLES (docs/plan_battles.md 'rival bands'; .claude/rules/core_sim/battles.md). All opening values to playtest. food_margin_turns: turns of food a march carries beyond the walk there and back. assault_radius: hexes from the target camp at which a marching unit has arrived (0 = same tile). victory_order_wait_turns: turns a winning unit waits for Raid/Raze/Conquer/Withdraw before it Raids. captives_per_warrior: captives a raid takes per standing warrior. raze_burn_share: share of the stores a raze burns. conquest_grievance: the unrest a conquered band is set to (it fades by the grievance rule). starving_desertion_share: share of a march's warriors that walk home each turn it has no food.",
+  "_comment_war": "WAR BETWEEN PEOPLES (docs/plan_battles.md 'rival bands'; .claude/rules/core_sim/battles.md). All opening values to playtest. food_margin_turns: turns of food a march carries beyond the walk there and back. assault_radius: hexes from the target camp at which a marching unit has arrived (0 = same tile). contact_radius: hexes within which two marching units of different peoples, out of camp, meet and fight a battle in the open (0 = same hex, 1 = same or adjacent). victory_order_wait_turns: turns a winning unit waits for Raid/Raze/Conquer/Withdraw before it Raids. captives_per_warrior: captives a raid takes per standing warrior. raze_burn_share: share of the stores a raze burns. conquest_grievance: the unrest a conquered band is set to (it fades by the grievance rule). starving_desertion_share: share of a march's warriors that walk home each turn it has no food.",
   "war": {
     "food_margin_turns": 2.0,
     "assault_radius": 0,
+    "contact_radius": 1,
     "victory_order_wait_turns": 2,
     "captives_per_warrior": 0.5,
     "raze_burn_share": 0.5,

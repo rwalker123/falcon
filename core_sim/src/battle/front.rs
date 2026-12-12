@@ -152,7 +152,7 @@ fn candidates(
     let mut out = Vec::new();
     let mut kind = None;
     for (gi, group) in battle.groups.iter().enumerate() {
-        if group.kind.defends() != defends || !is_present(battle, group, round) {
+        if group.defends() != defends || !is_present(battle, group, round) {
             continue;
         }
         kind.get_or_insert(group.kind);

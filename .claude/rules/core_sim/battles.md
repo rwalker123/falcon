@@ -31,7 +31,7 @@ on which side with which weapon, calls the resolver once per round, and carries 
 
 ## Types (`battle/mod.rs`)
 
-`BattleId` (never 0) - `GroupKind` (`Army` / `Militia` / `Pack`) - `Stance` (`Defence` / `Attack`) - `GroupOrder`
+`BattleId` (never 0) - `BattleSite` - `GroupKind` (`Army` / `Militia` / `Pack`) - `Stance` (`Defence` / `Attack`) - `GroupOrder`
 (`Hold` / `Regroup` / `Retreat`) - `MilitiaCall` (`None` / `Half` / `All`) - `Pursuit` - `Contingent` - `BattleGroup`
 (with a `combat::DamageLedger` per group) - `Battle` - `Battles` (`begin`, `at_camp`).
 
@@ -282,7 +282,7 @@ people as a detached party; the unit stays in the order of battle, marked away.
 - **The wire** (`UnitState`, appended): `status` (`home` / `marching` / `arrived` / `returning`), `targetBand`, `targetName`
   (empty when the viewer's people did not know the band's name at launch), `foodTurns`, `inSupply` (`false` and `0` at
   home). The native key set is `status`, `target_band`, `target_name`, `food_turns`, `in_supply`.
-- **Config:** `combat_config.json` -> `war`: `food_margin_turns` 2.0, `assault_radius` 0, `starving_desertion_share` 0.25 are
+- **Config:** `combat_config.json` -> `war`: `food_margin_turns` 2.0, `assault_radius` 0, `contact_radius` 1, `starving_desertion_share` 0.25 are
   read by the march; `victory_order_wait_turns` 2, `captives_per_warrior` 0.5, `raze_burn_share` 0.5 and
   `conquest_grievance` 1.0 are read by the victory order.
 
@@ -321,6 +321,44 @@ stands and never re-reports it `Arrived`).
   (`apply_unit_battle_order`): gated by the unit's owner (the camp's people cannot order it; another people's unit
   reads "not a unit of your army"); `<band>` is the camp the unit fights at, whoever owns it. Refused when no band has
   that id, no unsettled battle is there, the unit has no group in it or its group has broken. `retreat` is legal.
+
+### Armies that meet on the way (`battle/field.rs`)
+
+Design: `docs/plan_battles.md` -> "Armies that meet on the way". `resolve_unit_battles` runs
+`resolve_field_battles` before its camps: it opens the battles contact makes, then fights every unsettled battle in the
+open.
+
+- **The site.** `Battle.site` is a `BattleSite`: `Camp(BandId)` or `Field { tile }` (`Battle::site.camp()` is the camp for
+  the first, `None` for the second). `Battles::begin` / `begin_with` open a camp battle, `begin_at` takes any site;
+  `at_camp` finds only a camp's battle, `of_unit` finds the unsettled battle (camp or field) a unit has a group in.
+- **Contact.** After the march step, two away units of different peoples whose parties stand within
+  `war.contact_radius` hexes (`combat_config.json` -> `war`, opening 1: the same or an adjacent hex, `0` the same hex) open
+  a battle when each is `Marching` or `Returning` (a unit that is `Arrived`, fighting at a camp, waiting for its victory
+  order or already in a battle is not eligible) and its party has a warrior. Units are taken in `UnitId` order; the lowest
+  pairs with the lowest-id unit of another people in reach. A unit in contact with a fighter of the other people joins its
+  own people's side, in a battle opened this turn or one carried over; a unit of a third people has no side and fights
+  no one. A unit is in at most one battle at a time.
+- **The groups.** Only `GroupKind::Unit` groups: no Army or Militia group, no camp income forfeit, no victory order. The
+  people of the lowest-id unit is the attacking side (`Battle.attacker` names it); the other people's groups carry
+  `BattleGroup::holds_side`, which `BattleGroup::defends()` (`kind.defends() || holds_side`) reads wherever the round
+  engine asks which side a group is on. Every Unit group keeps its own unit's effective orders, home-band skill, party
+  casualties and weapon wear exactly as at a camp. `RoundContext.camp` is the field hex and `hidden` is 0.
+  `BattleOutcome::CampTaken` reads "the attacking side prevailed", `CampHeld` "the other side held", `Spared` both broke.
+- **The march halts.** A unit in a field battle is `MarchPhase::Meeting { returning }` (`is_holding()`; the wire status
+  word is `engaged`) and its party's `ExpeditionPhase` is `AwaitingOrders`, so neither `advance_war` nor
+  `advance_expeditions` moves it; it eats and starves as any march does. `returning` remembers whether it was walking home.
+- **Settling.** A group whose unit is recalled (`send_home`) or whose party is gone leaves the field broken, as at a camp.
+  A unit whose group breaks, or is ordered `retreat`, goes home (`Returning`) at once. When the battle ends every group
+  still unbroken resumes: `Marching` toward its own target (`Outbound`), or `Returning` if it was returning; a broken
+  group's unit goes home. The winner's `march.target` is untouched, so it reaches and fights its target camp later.
+- **Feed.** Reuses `BattleStarted`, `BattleRound`, `BattleGroupBroke` and `BattleEnded`, one line to each people in the
+  battle, with no band: the detail is `battle=<id> field=<x>,<y> units=<ids>` (`killed=` / `index=` / `outcome=` /
+  `rounds=` on the others).
+- **`battle_order <faction> <band> unit=<id> ...`** finds the unit's group in the camp's battle at `<band>` if it has one,
+  else in the field battle the unit fights in (`<band>` must still be a band that exists).
+- **The wire.** `BattleState` appends `siteKind` (`"camp"` / `"field"`), `fieldX`, `fieldY`; `camp` reads `0` for a field
+  battle. A field battle's peoples are read off its Unit groups' units, so it reaches both and no third. Saved
+  (`SAVE_FORMAT_VERSION` 93: `Battle.site`, `BattleGroup.holds_side`, `MarchPhase::Meeting`).
 
 ### The victory orders (`army/victory.rs`)
 

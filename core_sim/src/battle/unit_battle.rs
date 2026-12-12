@@ -52,7 +52,7 @@ pub(super) struct UnitPass<'a> {
 }
 
 /// A feed line for the attacking people, who do not own the camp's band.
-fn attacker_line(
+pub(super) fn attacker_line(
     tick: u64,
     kind: CommandEventKind,
     faction: FactionId,
@@ -63,7 +63,7 @@ fn attacker_line(
 }
 
 /// Turn a unit's party for home from inside a system (the exclusive `send_home` needs a `World`).
-fn send_home_here(
+pub(super) fn send_home_here(
     unit: UnitId,
     oob: &mut OrderOfBattle,
     party_of: &BTreeMap<UnitId, Entity>,
@@ -110,6 +110,10 @@ pub(super) fn resolve_unit_battles(
         .map(|(entity, band_id, ..)| (*band_id, entity))
         .collect();
     camps.sort();
+
+    super::field::resolve_field_battles(
+        pass, battles, oob, bands, parties, tiles, belief, event_log,
+    );
 
     for (camp_id, camp_entity) in camps {
         // ---- Opening ----

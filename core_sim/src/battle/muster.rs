@@ -200,6 +200,7 @@ fn group(
         front,
         skill: 0.0,
         unit: None,
+        holds_side: false,
     }
 }
 

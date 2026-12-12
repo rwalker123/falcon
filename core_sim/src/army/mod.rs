@@ -112,6 +112,10 @@ pub enum MarchPhase {
     /// The camp fell to this unit and the party stands at it, waiting for the order that settles
     /// the victory; `since_turn` is the turn the camp fell.
     AwaitingVictory { since_turn: u64 },
+    /// In a battle in the open with a unit of another people: the party stays put. `returning` is
+    /// whether the unit was walking home when it met them (a winner resumes that walk, else it
+    /// resumes marching on its target).
+    Meeting { returning: bool },
 }
 
 impl MarchPhase {
@@ -120,7 +124,7 @@ impl MarchPhase {
     pub fn is_holding(self) -> bool {
         matches!(
             self,
-            MarchPhase::Engaged | MarchPhase::AwaitingVictory { .. }
+            MarchPhase::Engaged | MarchPhase::AwaitingVictory { .. } | MarchPhase::Meeting { .. }
         )
     }
 
@@ -130,7 +134,7 @@ impl MarchPhase {
             MarchPhase::Marching => "marching",
             MarchPhase::Arrived => "arrived",
             MarchPhase::Returning => "returning",
-            MarchPhase::Engaged => "engaged",
+            MarchPhase::Engaged | MarchPhase::Meeting { .. } => "engaged",
             MarchPhase::AwaitingVictory { .. } => "awaiting_victory",
         }
     }
