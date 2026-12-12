@@ -714,6 +714,46 @@ fn the_wire_carries_a_chasers_target_unit() {
     let _ = (rig.rival, rig.rival_id);
 }
 
+#[test]
+fn the_wire_carries_the_hex_a_unit_stands_on() {
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("attack");
+    let camp = position_of(&rig.app, rig.home);
+    let party = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    let out = east_of(&rig.app, camp, 3);
+    put(&mut rig.app, party, out);
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = |unit: UnitId| {
+        frame
+            .army
+            .iter()
+            .find(|row| row.id == unit.0)
+            .expect("the unit is on the wire")
+    };
+    let away = row(rig.mine);
+    assert_eq!(
+        (away.x, away.y),
+        (out.x, out.y),
+        "an away unit: its party's hex"
+    );
+    let home_guard = frame
+        .army
+        .iter()
+        .find(|row| row.kind == "home")
+        .expect("the home guard is on the wire");
+    assert_eq!(
+        (home_guard.x, home_guard.y),
+        (camp.x, camp.y),
+        "a unit at home: its camp's hex"
+    );
+    assert_ne!(
+        (away.x, away.y),
+        (home_guard.x, home_guard.y),
+        "liveness: they differ"
+    );
+}
+
 /// The battle a unit has a group in, settled or not, with that group's side.
 fn group_of(app: &App, unit: UnitId) -> Option<(core_sim::battle::Battle, bool)> {
     app.world

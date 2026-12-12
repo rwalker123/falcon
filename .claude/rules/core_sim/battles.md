@@ -415,6 +415,8 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   (`WorldSnapshot.sighted_armies` / `WorldDelta.sighted_armies`, whole-section replace, **viewer-scoped** to the viewer's own
   people). `UnitState.targetUnit` is the chased army's id (0 for a band target); `targetBand` is 0 and `targetName` the
   army's name for an army target.
+  `UnitState.x` / `y` (appended last) is the hex the unit stands on: its party's tile while away, its band's camp tile
+  at home, `0, 0` for the army root (no band); viewer-scoped like the rest of the army section.
 - Pinned by `tests/sighting.rs`.
 
 ### The victory orders (`army/victory.rs`)

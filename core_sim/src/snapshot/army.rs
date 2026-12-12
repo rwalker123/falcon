@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use bevy::math::UVec2;
 use sim_runtime::{UnitItemState, UnitState};
 
 use crate::army::march::UnitSupply;
@@ -29,6 +30,8 @@ pub(crate) struct OwnBand {
     pub warriors: u32,
     /// The camp's weapons per item (`battle::camp_weapons`, summed over tiers).
     pub stock: BTreeMap<String, u32>,
+    /// The hex the camp stands on.
+    pub at: UVec2,
 }
 
 /// The wire word of a unit's kind.
@@ -60,6 +63,8 @@ pub(crate) struct ArmyInputs<'a> {
     pub supplies: &'a BTreeMap<UnitId, UnitSupply>,
     /// Each unit's reading of the battle it is in (`snapshot::battles::unit_battle_readings`).
     pub in_battle: &'a BTreeMap<UnitId, UnitInBattle>,
+    /// The hex each away unit's party stands on (a unit at home stands at its band's camp).
+    pub away_at: &'a BTreeMap<UnitId, UVec2>,
 }
 
 /// **The viewer's own units**, in id order.
@@ -76,6 +81,7 @@ pub(crate) fn unit_states(
         equipment,
         supplies,
         in_battle,
+        away_at,
     } = *inputs;
     let names = ArmyNames::new(
         config,
@@ -85,6 +91,7 @@ pub(crate) fn unit_states(
             .map(|(id, band)| (*id, band.name.clone()))
             .collect(),
     );
+    let camp_at: BTreeMap<BandId, UVec2> = bands.iter().map(|(id, b)| (*id, b.at)).collect();
     let warriors: BTreeMap<BandId, u32> = bands.iter().map(|(id, b)| (*id, b.warriors)).collect();
     let stock: BTreeMap<BandId, BTreeMap<String, u32>> = bands
         .iter()
@@ -98,6 +105,11 @@ pub(crate) fn unit_states(
             let (orders, from) = oob.effective_orders(unit.id, battle);
             let supply = supplies.get(&unit.id);
             let fight = in_battle.get(&unit.id);
+            let at = away_at
+                .get(&unit.id)
+                .or_else(|| unit.band.and_then(|band| camp_at.get(&band)))
+                .copied()
+                .unwrap_or_default();
             UnitState {
                 id: unit.id.0,
                 parent: unit.parent.map_or(0, |parent| parent.0),
@@ -144,6 +156,8 @@ pub(crate) fn unit_states(
                 morale: fight.map_or(STEADY_MORALE, |f| f.morale),
                 fatigue: fight.map_or(0.0, |f| f.fatigue),
                 routed: fight.is_some_and(|f| f.routed),
+                x: at.x,
+                y: at.y,
             }
         })
         .collect()

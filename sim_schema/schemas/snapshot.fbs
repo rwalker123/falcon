@@ -7297,6 +7297,10 @@ table UnitState {
   // The enemy unit an away unit is chasing (`unit_attack`); 0 = a band target or at home. Then
   // `targetName` is that army's name. Appended last.
   targetUnit:ulong = 0;
+  // The hex the unit stands on: its party's tile while away, its band's camp tile at home
+  // (0,0 for the army root, which has no band). Appended last.
+  x:uint = 0;
+  y:uint = 0;
 }
 
 // ONE ARMY OF ANOTHER PEOPLE THE VIEWER'S PEOPLE HAS SIGHTED (docs/plan_battles.md "Armies that meet

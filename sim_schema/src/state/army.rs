@@ -68,6 +68,12 @@ pub struct UnitState {
     /// `target_name` then holds that army's name. Appended last.
     #[serde(default)]
     pub target_unit: u64,
+    /// The hex the unit stands on: its party's tile while away, its band's camp tile at home
+    /// (`0, 0` for the army root, which has no band). Appended last.
+    #[serde(default)]
+    pub x: u32,
+    #[serde(default)]
+    pub y: u32,
 }
 
 /// **One army of another people the viewer's people has sighted** (`army::sighting`). Viewer-scoped:

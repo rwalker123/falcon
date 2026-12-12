@@ -66,6 +66,8 @@ fn create_units<'a>(
                     fatigue: unit.fatigue,
                     routed: unit.routed,
                     targetUnit: unit.target_unit,
+                    x: unit.x,
+                    y: unit.y,
                 },
             )
         })
@@ -137,6 +139,8 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         fatigue: unit.fatigue(),
         routed: unit.routed(),
         target_unit: unit.targetUnit(),
+        x: unit.x(),
+        y: unit.y(),
     }
 }
 

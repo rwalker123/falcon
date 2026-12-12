@@ -4538,11 +4538,25 @@ pub fn capture_snapshot(
                             cohort.faction == viewer && expedition.is_none() && band_id.is_some()
                         })
                         .filter_map(
-                            |(_, _, allocation, _, _, band_id, band_name, band_equipment, ..)| {
+                            |(
+                                _,
+                                cohort,
+                                allocation,
+                                _,
+                                _,
+                                band_id,
+                                band_name,
+                                band_equipment,
+                                ..,
+                            )| {
                                 let allocation = allocation?;
                                 Some((
                                     *band_id?,
                                     crate::snapshot::army::OwnBand {
+                                        at: tile_positions
+                                            .get(&cohort.current_tile.to_bits())
+                                            .copied()
+                                            .unwrap_or_default(),
                                         name: band_name.map_or_else(String::new, |n| n.0.clone()),
                                         warriors: allocation
                                             .workers_on(&crate::components::LaborTarget::Warrior),
@@ -4597,6 +4611,19 @@ pub fn capture_snapshot(
                         ))
                     })
                     .collect();
+                let away_at: std::collections::BTreeMap<crate::army::UnitId, UVec2> = populations
+                    .iter()
+                    .filter(|(_, cohort, ..)| cohort.faction == viewer)
+                    .filter_map(|(_, cohort, _, _, expedition, ..)| {
+                        let crate::components::ExpeditionMission::Attack { unit, .. } =
+                            &expedition?.mission
+                        else {
+                            return None;
+                        };
+                        let at = tile_positions.get(&cohort.current_tile.to_bits())?;
+                        Some((*unit, *at))
+                    })
+                    .collect();
                 let in_battle = battles
                     .as_deref()
                     .map(|battles| {
@@ -4617,6 +4644,7 @@ pub fn capture_snapshot(
                         equipment: &equipment_config,
                         supplies: &supplies,
                         in_battle: &in_battle,
+                        away_at: &away_at,
                     },
                 )
             })
