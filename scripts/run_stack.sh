@@ -69,9 +69,14 @@ CURRENT_RUN_FILE="$RUNS_DIR/current-run"
 # the build runs in the foreground before it, so a slow compile can never eat it.
 READY_POLL_SECONDS=0.25
 READY_TIMEOUT_SECONDS=30
+# How long a --scenario run waits for the Godot client to build and claim the human seat before the
+# rivals start (a cold Godot import plus a client build can take minutes).
+CLIENT_SEAT_TIMEOUT_SECONDS=300
 # The AI processes started for a scenario's `rivals` section, and how long each gets to prove it
 # did not refuse its arguments (an unknown profile exits at once) before the stack carries on.
 RIVAL_PIDS=()
+# Rivals started by the seat watcher (a subshell) append their pids here, so `cleanup` can stop them.
+RIVAL_PIDS_FILE="${TMPDIR:-/tmp}/run_stack_rivals_$$.pids"
 RIVAL_STARTUP_GRACE_SECONDS=2
 # The server's own exit status for "could not bind the block" (`port_alloc`, under an explicit base).
 PORT_ALLOC_EXIT_CODE=2
@@ -93,7 +98,11 @@ Usage: scripts/run_stack.sh [--server-only|--client-only|--godot-only] [--port-b
                  The file's `rivals` entries (faction, profile, difficulty) are
                  played: one `sim_ai --brain utility --profile P --difficulty D`
                  per entry, logging under runs/run-*/seat_<faction>, stopped with
-                 the stack. An unknown profile stops the stack.
+                 the stack. An unknown profile stops the stack. With a client the
+                 rivals start only once it has claimed the human seat (a vacant
+                 seat auto-submits, so earlier the world would race ahead during
+                 the client's boot); with --server-only they start at once and the
+                 world runs ahead until a client claims seat 0.
   --debug        Build the server WITHOUT optimisation. Measured cost: a turn
                  goes from ~10ms to ~161ms, and click-to-updated-map from
                  ~0.1s to ~1.9s. Worth it only for the overflow traps and
@@ -415,6 +424,11 @@ cleanup() {
   fi
   CLEANED_UP=true
   local rival_pid
+  if [[ -n "${SEAT_WATCHER_PID:-}" ]]; then kill "$SEAT_WATCHER_PID" 2>/dev/null || true; fi
+  if [[ -f "$RIVAL_PIDS_FILE" ]]; then
+    while read -r rival_pid; do RIVAL_PIDS+=("$rival_pid"); done < "$RIVAL_PIDS_FILE"
+    rm -f "$RIVAL_PIDS_FILE"
+  fi
   for rival_pid in ${RIVAL_PIDS[@]+"${RIVAL_PIDS[@]}"}; do
     if kill -0 "$rival_pid" 2>/dev/null; then
       kill "$rival_pid" 2>/dev/null || true
@@ -462,7 +476,11 @@ start_server() {
     rm -f "$CURRENT_RUN_FILE"
   fi
   echo "[run_stack] Starting core simulation server..."
-  env RUST_LOG=info SIM_PORT_BASE="$PORT_BASE" ${record_env:+"$record_env"} cargo run $SERVER_PROFILE_FLAG -p core_sim --bin server &
+  # The server's output is teed to SERVER_LOG so `wait_for_human_seat` can read its `seat.claimed`
+  # line; the terminal still gets every line.
+  SERVER_LOG="${TMPDIR:-/tmp}/run_stack_server_$$.log"
+  : > "$SERVER_LOG"
+  env RUST_LOG=info SIM_PORT_BASE="$PORT_BASE" ${record_env:+"$record_env"} cargo run $SERVER_PROFILE_FLAG -p core_sim --bin server > >(tee "$SERVER_LOG") 2>&1 &
   SERVER_PID=$!
   trap cleanup EXIT INT TERM
 }
@@ -509,6 +527,31 @@ load_scenario() {
   fi
 }
 
+# Block until the Godot client has claimed the human seat. A vacant seat is auto-submitted
+# (`factions.md` -> "A vacant seat never holds the turn"), so rivals started before the client is
+# seated would be the only occupied seat and every turn would resolve at once, racing the world
+# ahead through the client's build and boot. The signal is the server's `seat.claimed` line for
+# `faction=$HUMAN_SEAT` (`answer_seat_claim`), read from the teed server output with ANSI colour
+# stripped. Fails loudly, with the log path, on a dead server or a timeout.
+wait_for_human_seat() {
+  local polls_left
+  polls_left="$(awk -v t="$CLIENT_SEAT_TIMEOUT_SECONDS" -v p="$READY_POLL_SECONDS" 'BEGIN { printf "%d", t / p }')"
+  echo "[run_stack] Holding the rivals until the client claims the human seat (faction $HUMAN_SEAT)..."
+  until sed $'s/\x1b\\[[0-9;]*m//g' "$SERVER_LOG" | grep "seat\.claimed" | grep -Eq "faction=$HUMAN_SEAT( |$)"; do
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      echo "[run_stack] The server exited before the client claimed seat $HUMAN_SEAT; server output: $SERVER_LOG" >&2
+      return 1
+    fi
+    if (( polls_left <= 0 )); then
+      echo "[run_stack] The client did not claim seat $HUMAN_SEAT within ${CLIENT_SEAT_TIMEOUT_SECONDS}s; rivals not started. Server output: $SERVER_LOG" >&2
+      return 1
+    fi
+    polls_left="$((polls_left - 1))"
+    sleep "$READY_POLL_SECONDS"
+  done
+  echo "[run_stack] Human seat claimed; starting the rivals."
+}
+
 # Start one `sim_ai` per entry of the scenario file's `rivals` section, as the launcher starts one
 # per rival seat (`--brain utility`, a `--log-dir` per seat) plus the entry's profile and
 # difficulty. The sim ignores the section; this is its only reader. A `sim_ai` that refuses its
@@ -532,6 +575,7 @@ for r in json.load(open(sys.argv[1])).get("rivals", []):
       --log-dir "$rivals_dir/seat_$faction" > "$rivals_dir/seat_$faction/sim_ai.log" 2>&1 &
     pid=$!
     RIVAL_PIDS+=("$pid")
+    echo "$pid" >> "$RIVAL_PIDS_FILE"
     sleep "$RIVAL_STARTUP_GRACE_SECONDS"
     if ! kill -0 "$pid" 2>/dev/null; then
       echo "[run_stack] The rival for faction $faction (profile $profile) exited at once; its log:" >&2
@@ -548,6 +592,7 @@ if [[ "$RUN_SERVER" == true && "$RUN_CLIENT" == false && "$RUN_GODOT" != true ]]
   if [[ -n "$SCENARIO_PATH" ]]; then
     wait_for_server
     load_scenario
+    echo "[run_stack] --server-only: no client is seated, so the rivals start now and the world runs ahead until a client claims seat $HUMAN_SEAT."
     start_rivals
   fi
   set +e
@@ -562,9 +607,17 @@ if [[ "$RUN_SERVER" == true && "$RUN_CLIENT" == true ]]; then
   wait_for_server
   if [[ -n "$SCENARIO_PATH" ]]; then
     load_scenario
-    start_rivals
     # The client takes the world the scenario built, not one it asked for.
     export "$ATTACH_WORLD_ENV=1"
+    # The rivals wait for the client's seat claim (see `wait_for_human_seat`). The client runs in
+    # the foreground below, so a background watcher starts them; a failure there stops the stack
+    # by signalling this shell (the TERM trap runs `cleanup`).
+    MAIN_PID=$$
+    (
+      if wait_for_human_seat && start_rivals; then exit 0; fi
+      kill -TERM "$MAIN_PID"
+    ) &
+    SEAT_WATCHER_PID=$!
   fi
 fi
 

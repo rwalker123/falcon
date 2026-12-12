@@ -323,6 +323,17 @@ profiles exist**: pass 1 checks only the seat, nothing is applied to the world, 
 reads the section), stops them with the stack, and stops the stack when `sim_ai` exits at once (an
 unknown profile).
 
+**When the rivals start.** With a client, `run_stack.sh` starts them only once the client has claimed the human
+seat (faction 0): `wait_for_human_seat` polls the teed server output (`$TMPDIR/run_stack_server_<pid>.log`) for the
+server's `seat.claimed ... faction=0` line (`answer_seat_claim`), from a background watcher while the client runs in
+the foreground, and fails loudly with the log path on a dead server or after `CLIENT_SEAT_TIMEOUT_SECONDS` (300). A
+rival started earlier would be the only occupied seat, a vacant seat is auto-submitted (`factions.md` -> "A vacant seat
+never holds the turn"), and every turn would resolve at once while the client builds and boots (a playtest once
+opened at turn 58). The packaged game cannot hit this: its client builds the world and is seated first. With
+`--server-only` there is no client to wait for, so the rivals start at once, the script says so, and the world runs
+ahead until a client claims seat 0. Measured with a stand-in client that booted for 20 s before claiming seat 0: the
+world stayed at its load tick for the whole wait and the rival started 0.4 s after the claim.
+
 | Key | Meaning |
 |---|---|
 | `faction` | A faction the file seats (`factions[].faction`), never `0`, listed once (`rivals[i].faction`) |
