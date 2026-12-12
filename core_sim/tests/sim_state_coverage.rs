@@ -202,7 +202,7 @@ const SIM_STATE_RESOURCES: [&str; 65] = [
 /// The second half is the load-bearing one, and it is why `HerdTelemetry`, `PowerGridState` and
 /// `SimulationMetrics` are not here despite each having a system that rebuilds it: `capture_snapshot`
 /// publishes all three within the same turn. See the comment on them in `SIM_STATE_RESOURCES`.
-const DERIVED_RESOURCES: [(&str, &str); 8] = [
+const DERIVED_RESOURCES: [(&str, &str); 9] = [
     // Filled by `reconcile_culture_layers` (Influence) and DRAINED by `advance_culture_splits`
     // (Population) the same turn, so it is empty at the end of every turn.
     ("CultureSplitQueue", "systems::advance_culture_splits"),
@@ -218,6 +218,9 @@ const DERIVED_RESOURCES: [(&str, &str); 8] = [
     // DRAINED by `mobility_tick` later in the same Population chain, so it is empty at the end of
     // every turn.
     ("HerdFollowSteps", "mobility::mobility_tick"),
+    // Cleared and refilled by `advance_band_movement` every turn (each travelling party's start and
+    // target) and read only by `advance_war` in the same Population chain, so a restore never needs it.
+    ("PartyMoves", "systems::advance_band_movement"),
     // Filled by `advance_expeditions` from its own sight sweep and DRAINED by
     // `advance_party_defection` later in the same Population chain, so it is empty at the end of
     // every turn — `ContactsThisTurn`'s shape.

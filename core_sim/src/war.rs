@@ -34,6 +34,12 @@ use crate::systems::step_toward;
 /// A marching party holds no preservation and its meals teach no storage (the scout's rule).
 const PARTY_MEAL_TEACHES_NO_STORAGE: u32 = u32::MAX;
 
+/// **The walks `advance_band_movement` made this turn**, by party: where each started, where it was
+/// heading and how many hexes it could cover. Rewritten every turn before the war system reads it;
+/// [`stop_at_contact`] replays a returning party's walk from it.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct PartyMoves(pub BTreeMap<Entity, (UVec2, UVec2, u32)>);
+
 /// One away unit's party, read once per turn.
 struct Party {
     entity: Entity,
@@ -99,6 +105,21 @@ pub fn advance_war(world: &mut World) {
             &keeping.keeping,
         ));
     }
+    // A returning party was walked by `advance_band_movement` before this system ran.
+    if let Some(moves) = world.get_resource::<PartyMoves>() {
+        for party in &parties {
+            if let Some((start, target, hexes)) = moves.0.get(&party.entity) {
+                if !steps.iter().any(|s| s.unit == party.unit) {
+                    steps.push(Step {
+                        unit: party.unit,
+                        start: *start,
+                        target: *target,
+                        hexes: *hexes,
+                    });
+                }
+            }
+        }
+    }
     stop_at_contact(world, &parties, &steps, &battle.war, grid);
     settle_folded_units(world, &live);
 }
@@ -127,7 +148,7 @@ struct Step {
 /// once: at the first hex at which two units of different peoples are within `war.contact_radius`
 /// (or swap places) both stop there, and the battle opens from where they stand
 /// (`battle::field`). A unit stopped short of its target is `Marching` again, not `Arrived`.
-/// Parties that did not walk in this system (a returning one, a halted one) stand where they are.
+/// A returning party's walk is replayed from [`PartyMoves`]; a halted party stands where it is.
 fn stop_at_contact(
     world: &mut World,
     parties: &[Party],
@@ -141,6 +162,7 @@ fn stop_at_contact(
         entity: Entity,
         end: UVec2,
         step: Option<usize>,
+        returning: bool,
     }
     let mut walkers: Vec<Walker> = Vec::new();
     for party in parties {
@@ -166,6 +188,7 @@ fn stop_at_contact(
             entity: party.entity,
             end,
             step: steps.iter().position(|s| s.unit == party.unit),
+            returning: march == Some(MarchPhase::Returning),
         });
     }
     let longest = steps.iter().map(|s| s.hexes).max().unwrap_or(0);
@@ -226,7 +249,9 @@ fn stop_at_contact(
         }
         // Halted short of the target, it has not arrived at it.
         let target = steps[i].target;
-        if hex_distance_wrapped(*pos, target, grid.width, grid.wrap) > war.assault_radius {
+        if !walker.returning
+            && hex_distance_wrapped(*pos, target, grid.width, grid.wrap) > war.assault_radius
+        {
             if let Some(party) = parties.iter().find(|p| p.unit == walker.unit) {
                 set_phase(
                     world,

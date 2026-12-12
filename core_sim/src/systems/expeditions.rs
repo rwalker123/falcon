@@ -705,6 +705,9 @@ pub struct BandMovementParams<'w> {
     /// beside a migrating herd, travois on a departure's shed) and travois lifts the pack the shed
     /// is measured against.
     pub discovery: Option<ResMut<'w, DiscoveryProgressLedger>>,
+    /// **Where each travelling party started this turn's walk** (`crate::war::PartyMoves`), which
+    /// the war system replays in lockstep so two armies' paths cannot cross unseen.
+    pub party_moves: Option<ResMut<'w, crate::war::PartyMoves>>,
 }
 
 /// One band on the move, with what a departure's long-move shed touches.
@@ -771,6 +774,9 @@ pub fn advance_band_movement(
     let width = params.tile_registry.width;
     let wrap_horizontal = params.sim.map_topology.wrap_horizontal;
     let tick = params.tick.0;
+    if let Some(moves) = params.party_moves.as_deref_mut() {
+        moves.0.clear();
+    }
     for (
         entity,
         mut cohort,
@@ -854,6 +860,14 @@ pub fn advance_band_movement(
         if let Some(tile_entity) = params.tile_registry.index(next.x, next.y) {
             cohort.current_tile = tile_entity;
             cohort.home = tile_entity;
+        }
+        if expedition && current != next {
+            if let Some(moves) = params.party_moves.as_deref_mut() {
+                moves.0.insert(
+                    entity,
+                    (current, travel.target, labor.band_move_tiles_per_turn),
+                );
+            }
         }
         // **WALKING BESIDE A MIGRATING HERD TEACHES HERD LORE** (#799): each hex a RESIDENT band
         // steps while it follows a herd that is on a `Migrate` leg is practice.

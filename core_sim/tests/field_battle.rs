@@ -388,3 +388,81 @@ fn units_closing_faster_than_the_radius_still_meet_where_their_routes_cross() {
         assert_eq!(units, vec![rig.big, rig.small]);
     }
 }
+
+/// Camps far enough apart that no party meets another before the test sets them up.
+const FAR_GAP: u32 = 30;
+/// Where along the row (hexes east of the player's camp) the two parties are put before the crossing walk.
+const EAST_PARTY: u32 = 12;
+const WEST_PARTY: u32 = 10;
+
+fn party_tile_at(rig: &mut Rig, unit: UnitId, x_offset: u32) {
+    let party = core_sim::army::march::find_party(&mut rig.app.world, unit).expect("a party");
+    let at = tile_of(&rig.app, rig.home);
+    let width = rig.app.world.resource::<TileRegistry>().width;
+    let tile = rig
+        .app
+        .world
+        .resource::<TileRegistry>()
+        .index((at.x + x_offset) % width, at.y)
+        .expect("a tile");
+    let mut cohort = rig.app.world.get_mut::<PopulationCohort>(party).unwrap();
+    cohort.current_tile = tile;
+    cohort.home = tile;
+}
+
+/// Launch both units, let them walk a turn, recall `recalled` and let the recall settle.
+fn walk_and_recall(rig: &mut Rig, recalled: &[(FactionId, UnitId)]) {
+    send_both(rig);
+    run_turn(&mut rig.app);
+    for (faction, unit) in recalled {
+        core_sim::army::march::apply_unit_recall(&mut rig.app.world, *faction, unit.0)
+            .expect("recalled");
+    }
+    run_turn(&mut rig.app);
+}
+
+#[test]
+fn two_returning_parties_crossing_in_one_turn_meet() {
+    let mut rig = rig(FAR_GAP);
+    let (big, small) = (rig.big, rig.small);
+    walk_and_recall(&mut rig, &[(PLAYER, big), (RIVAL, small)]);
+    assert!(field_battles(&rig.app).is_empty());
+    // The player's party is east of the rival's: each walks home, past the other.
+    party_tile_at(&mut rig, big, EAST_PARTY);
+    party_tile_at(&mut rig, small, WEST_PARTY);
+    run_turn(&mut rig.app);
+    let battles = field_battles(&rig.app);
+    assert_eq!(battles.len(), 1, "they meet instead of passing");
+    let BattleSite::Field { tile } = battles[0].site else {
+        unreachable!()
+    };
+    let home_at = tile_of(&rig.app, rig.home);
+    assert!(
+        tile.x > home_at.x + WEST_PARTY && tile.x < home_at.x + EAST_PARTY + 1,
+        "where their routes cross, at {tile:?}"
+    );
+}
+
+#[test]
+fn a_returning_party_and_a_marching_one_crossing_in_one_turn_meet() {
+    let mut rig = rig(FAR_GAP);
+    let (big, small) = (rig.big, rig.small);
+    walk_and_recall(&mut rig, &[(RIVAL, small)]);
+    assert!(field_battles(&rig.app).is_empty());
+    // The player's unit marches east toward the rival camp; the recalled rival party is east of it,
+    // walking west.
+    party_tile_at(&mut rig, big, WEST_PARTY);
+    party_tile_at(&mut rig, small, EAST_PARTY);
+    let party = core_sim::army::march::find_party(&mut rig.app.world, small).unwrap();
+    let home_at = tile_of(&rig.app, rig.home);
+    rig.app
+        .world
+        .entity_mut(party)
+        .insert(core_sim::BandTravel::to(home_at));
+    run_turn(&mut rig.app);
+    assert_eq!(
+        field_battles(&rig.app).len(),
+        1,
+        "they meet instead of passing"
+    );
+}

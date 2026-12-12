@@ -1125,6 +1125,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(mobility_metadata)
         .insert_resource(mobility::MobilityScore::default())
         .insert_resource(mobility::HerdFollowSteps::default())
+        .insert_resource(war::PartyMoves::default())
         .insert_resource(beat_config_handle)
         .insert_resource(beat_config_metadata)
         .insert_resource(beat_catalog_handle)

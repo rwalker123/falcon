@@ -349,8 +349,10 @@ open.
 - **No passing through.** `war::stop_at_contact` replays the turn's marches in lockstep, one hex at a time, both sides
   at once (`step_toward(start, target, k)`); the first hex at which two units of different peoples are within
   `war.contact_radius` (or swap places) halts both there, a unit stopped short of its target being `Marching` rather
-  than `Arrived`, and the battle opens from where they stand. A returning party walks in `advance_expeditions`, so it
-  counts as standing at its position for the replay and meets by the end-of-turn check alone.
+  than `Arrived`, and the battle opens from where they stand. A returning party is walked by `advance_band_movement`
+  (before `advance_war`), which records each travelling party's start, target and stride in `war::PartyMoves`
+  (rewritten every turn, never saved); the replay reads the returning walk from it, so a returning party is
+  checked step by step like a marching one.
 - **The march halts.** A unit in a field battle is `MarchPhase::Meeting { returning }` (`is_holding()`; the wire status
   word is `engaged`) and its party's `ExpeditionPhase` is `AwaitingOrders`, so neither `advance_war` nor
   `advance_expeditions` moves it; it eats and starves as any march does. `returning` remembers whether it was walking home.
