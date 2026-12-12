@@ -632,6 +632,30 @@ that, not a different model.
   supplied, and with what" calls it; the logistics network (#955) replaces its insides. Until then a
   unit lives on what it carried.
 
+### Armies that meet on the way
+
+Two units of different peoples on the move do not pass through each other.
+
+- **Contact is a fight.** When a unit ends its step on or next to a unit of another people, a battle
+  opens between them. It is a battle in the open: no camp, so no home guard and no militia, only the
+  units. It is fought with the same rounds, orders and panel as a camp battle.
+- **The loser routs home; the winner goes on.** No Raid, Raze or Conquer: there is no camp to take.
+  The winning unit carries on to its target, short of what it lost.
+- **Sighting is a decision, not a fight.** When a unit of another people comes into sight, the player
+  is told and offered **Attack** (send a unit at it) or **Keep going**. A unit's orders stand until
+  changed: given no answer, it keeps going, and the choice stays open while the enemy is in sight.
+- **What counts as in sight**: a tile the people sees now, by any of its eyes — its bands, its scouts,
+  and its units in the field. A marching unit sees around itself for this purpose (a sight radius
+  lever) without lighting up the people's map, which a party away from home does not do.
+- **Any unit can be sent at a sighted army**, the home guard included, so a people can march out to
+  meet an army coming at its camp. "March on…" lists sighted armies beside bands. A unit sent at an
+  army heads for where that army is now, as a march already follows a band that moves; the fight
+  opens on contact.
+- **The AI weighs a sighted army as it weighs a band**: a weaker army within reach, by its war
+  appetite; otherwise it keeps going.
+- **Armies of an age may miss each other.** Contact needs adjacency, so on a wide map two armies can
+  pass out of sight. Later ages widen sight (scouts, riders, maps) without changing the rule.
+
 ### After a battle is won
 
 The attacker's panel offers three orders once the camp falls.
