@@ -4451,14 +4451,48 @@ pub fn capture_snapshot(
                     .as_deref()
                     .map(|handle| handle.get())
                     .unwrap_or_default();
+                // **Each away unit's supply**, read off its party through the one seam
+                // (`army::march::unit_supply`): the party's pack, its weapons, its people's upkeep.
+                let supplies: std::collections::BTreeMap<
+                    crate::army::UnitId,
+                    crate::army::march::UnitSupply,
+                > = populations
+                    .iter()
+                    .filter(|(_, cohort, ..)| cohort.faction == viewer)
+                    .filter_map(|(_, cohort, _, _, expedition, _, _, gear, ..)| {
+                        let crate::components::ExpeditionMission::Attack { unit, .. } =
+                            &expedition?.mission
+                        else {
+                            return None;
+                        };
+                        let weapons = gear.map_or(0, |gear| {
+                            crate::army::march::weapons_held(&equipment_config, gear)
+                        });
+                        let need = crate::army::march::party_need_per_turn(
+                            crate::components::available_workers(cohort.working) as f32,
+                            expedition_cfg.provision_upkeep_per_worker,
+                        );
+                        Some((
+                            *unit,
+                            crate::army::march::unit_supply(
+                                cohort.stores.get(crate::components::FOOD).to_f32(),
+                                need,
+                                weapons,
+                            ),
+                        ))
+                    })
+                    .collect();
                 crate::snapshot::army::unit_states(
                     oob,
                     viewer,
                     &own_bands,
-                    &army_cfg,
-                    faction_names.as_deref(),
-                    &combat_config.battle,
-                    &equipment_config,
+                    &crate::snapshot::army::ArmyInputs {
+                        config: &army_cfg,
+                        faction_names: faction_names.as_deref(),
+                        battle: &combat_config.battle,
+                        equipment: &equipment_config,
+                        supplies: &supplies,
+                    },
                 )
             })
             .unwrap_or_default();

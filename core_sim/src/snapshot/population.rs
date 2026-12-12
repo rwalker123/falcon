@@ -2938,6 +2938,9 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         // A scout hauls nothing it was sent for, a stationed party carries no pack at all (its home
         // band feeds it), and a resident band is not a party.
         Some(ExpeditionMission::Scout | ExpeditionMission::Station { .. }) | None => 0.0,
+        Some(ExpeditionMission::Attack { .. }) => {
+            crate::carry::carry_capacity(working_age, expedition_levers.carry).to_f32()
+        }
     };
     // **The shipment a trade party is carrying** — read off `Expedition::cargo`, which is a store of
     // its own and deliberately *not* the party's pack (`cohort.stores`, published as `stores` and

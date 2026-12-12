@@ -1,0 +1,319 @@
+//! **War between peoples - the march's per-turn rule** (`docs/plan_battles.md`;
+//! `.claude/rules/core_sim/battles.md` -> "War between peoples").
+//!
+//! [`advance_war`] walks every party carrying an away unit ([`ExpeditionMission::Attack`]): it eats,
+//! steps toward the target band's CURRENT tile, halts within `war.assault_radius`, turns home when
+//! the target is gone or has become the marching people, loses warriors to desertion when it has no
+//! food, and, once a returning party has folded back into its band, gives the unit's survivors back
+//! to the Warrior row and clears the unit's `march`. The commands that start and end a march are in
+//! `army::march`.
+
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+
+use crate::army::march::send_home;
+use crate::army::system::sync_order_of_battle_world;
+use crate::army::{MarchPhase, OrderOfBattle, UnitId};
+use crate::combat_config::CombatConfigHandle;
+use crate::components::{
+    available_workers, BandId, Expedition, ExpeditionMission, ExpeditionPhase, LaborAllocation,
+    LaborTarget, PopulationCohort, ResidentBand, Tile,
+};
+use crate::demographics_config::DemographicsConfigHandle;
+use crate::expedition_config::ExpeditionConfigHandle;
+use crate::grid_utils::hex_distance_wrapped;
+use crate::movement::{hexes_this_turn, MovementGrid, Mover};
+use crate::orders::FactionId;
+use crate::resources::{SimulationConfig, TileRegistry};
+use crate::scalar::Scalar;
+use crate::spoilage;
+use crate::systems::step_toward;
+
+/// A marching party holds no preservation and its meals teach no storage (the scout's rule).
+const PARTY_MEAL_TEACHES_NO_STORAGE: u32 = u32::MAX;
+
+/// One away unit's party, read once per turn.
+struct Party {
+    entity: Entity,
+    unit: UnitId,
+    target: BandId,
+    faction: FactionId,
+    home: Entity,
+    phase: ExpeditionPhase,
+}
+
+/// **Advance every march one turn.** An exclusive system: it reads and writes the order of battle,
+/// the parties and their home bands together.
+pub fn advance_war(world: &mut World) {
+    sync_order_of_battle_world(world);
+    let battle = world.resource::<CombatConfigHandle>().get();
+    let upkeep = world
+        .resource::<ExpeditionConfigHandle>()
+        .get()
+        .provision_upkeep_per_worker;
+    let keeping = world
+        .get_resource::<DemographicsConfigHandle>()
+        .map_or_else(
+            crate::demographics_config::DemographicsConfig::builtin,
+            DemographicsConfigHandle::get,
+        );
+    let sim = world.resource::<SimulationConfig>();
+    let grid = MovementGrid {
+        width: sim.grid_size.x,
+        wrap: sim.map_topology.wrap_horizontal,
+    };
+
+    let parties: Vec<Party> = {
+        let mut query = world.query::<(Entity, &Expedition, &PopulationCohort)>();
+        let mut found: Vec<Party> = query
+            .iter(world)
+            .filter_map(|(entity, expedition, cohort)| match &expedition.mission {
+                ExpeditionMission::Attack { target, unit, .. } => Some(Party {
+                    entity,
+                    unit: *unit,
+                    target: *target,
+                    faction: cohort.faction,
+                    home: expedition.home_band,
+                    phase: expedition.phase,
+                }),
+                _ => None,
+            })
+            .collect();
+        found.sort_by_key(|party| party.unit);
+        found
+    };
+
+    let mut live: BTreeMap<UnitId, ()> = BTreeMap::new();
+    for party in &parties {
+        live.insert(party.unit, ());
+        step_party(
+            world,
+            party,
+            &battle.war,
+            battle.battle.movement_tuning(),
+            grid,
+            upkeep,
+            &keeping.keeping,
+        );
+    }
+    settle_folded_units(world, &live);
+}
+
+/// The target band's faction and current tile, among resident bands.
+fn target_band(world: &mut World, target: BandId) -> Option<(FactionId, UVec2)> {
+    let mut query = world.query_filtered::<(&BandId, &PopulationCohort), With<ResidentBand>>();
+    let (faction, tile) = query
+        .iter(world)
+        .find(|(id, _)| **id == target)
+        .map(|(_, cohort)| (cohort.faction, cohort.current_tile))?;
+    world.get::<Tile>(tile).map(|t| (faction, t.position))
+}
+
+fn step_party(
+    world: &mut World,
+    party: &Party,
+    war: &crate::combat_config::WarConfig,
+    tuning: crate::movement::MovementTuning,
+    grid: MovementGrid,
+    upkeep_per_worker: f32,
+    keeping: &crate::demographics_config::KeepingConfig,
+) {
+    // Eat, in every phase; remember whether there was anything to eat.
+    let (workers, fed) = {
+        let Some(mut cohort) = world.get_mut::<PopulationCohort>(party.entity) else {
+            return;
+        };
+        let workers = available_workers(cohort.working);
+        let need = Scalar::from_f32(workers as f32 * upkeep_per_worker);
+        let held = cohort.stores.get(crate::components::FOOD);
+        let fed = held > Scalar::zero() || need <= Scalar::zero();
+        if need > Scalar::zero() {
+            spoilage::eat_least_time_left(
+                &mut cohort.stores,
+                need,
+                keeping,
+                &spoilage::HeldPreservation::none(),
+                PARTY_MEAL_TEACHES_NO_STORAGE,
+            );
+        }
+        (workers, fed)
+    };
+    // The unit's head count follows the party.
+    if let Some(unit) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&party.unit)
+    {
+        unit.warriors = workers;
+    }
+    if party.phase == ExpeditionPhase::Returning {
+        // A party turned home by `recall_expedition` is as returning as one the unit recalled.
+        set_phase(
+            world,
+            party,
+            ExpeditionPhase::Returning,
+            MarchPhase::Returning,
+        );
+        return;
+    }
+
+    // Where is the target now, and is it still an enemy?
+    let target = target_band(world, party.target);
+    let Some((target_faction, target_pos)) =
+        target.filter(|(faction, _)| *faction != party.faction)
+    else {
+        send_home(world, party.unit);
+        return;
+    };
+    let _ = target_faction;
+
+    let cur_tile = world
+        .get::<PopulationCohort>(party.entity)
+        .map(|c| c.current_tile);
+    let Some(cur) = cur_tile
+        .and_then(|t| world.get::<Tile>(t))
+        .map(|t| t.position)
+    else {
+        return;
+    };
+    let distance = hex_distance_wrapped(cur, target_pos, grid.width, grid.wrap);
+    if distance <= war.assault_radius {
+        set_phase(
+            world,
+            party,
+            ExpeditionPhase::AwaitingOrders,
+            MarchPhase::Arrived,
+        );
+    } else {
+        let hexes = hexes_this_turn(Mover::People, cur, target_pos, tuning, grid);
+        let next = step_toward(cur, target_pos, hexes, grid.width, grid.wrap);
+        let tile = world.resource::<TileRegistry>().index(next.x, next.y);
+        if let Some(tile) = tile {
+            if let Some(mut cohort) = world.get_mut::<PopulationCohort>(party.entity) {
+                cohort.current_tile = tile;
+                cohort.home = tile;
+            }
+        }
+        let arrived =
+            hex_distance_wrapped(next, target_pos, grid.width, grid.wrap) <= war.assault_radius;
+        if arrived {
+            set_phase(
+                world,
+                party,
+                ExpeditionPhase::AwaitingOrders,
+                MarchPhase::Arrived,
+            );
+        } else {
+            set_phase(
+                world,
+                party,
+                ExpeditionPhase::Outbound,
+                MarchPhase::Marching,
+            );
+        }
+    }
+
+    // A party with nothing to eat loses a share of its warriors a turn; the deserters go home.
+    if !fed && workers > 0 {
+        let deserters =
+            ((workers as f32 * war.starving_desertion_share).ceil() as u32).min(workers);
+        desert(world, party, deserters);
+    }
+}
+
+fn set_phase(world: &mut World, party: &Party, phase: ExpeditionPhase, march: MarchPhase) {
+    if let Some(mut expedition) = world.get_mut::<Expedition>(party.entity) {
+        expedition.phase = phase;
+    }
+    if let Some(unit) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&party.unit)
+    {
+        if let Some(state) = unit.march.as_mut() {
+            state.phase = march;
+        }
+    }
+}
+
+/// Move `count` warriors from the party back to the home band's cohort and Warrior row.
+fn desert(world: &mut World, party: &Party, count: u32) {
+    if count == 0 {
+        return;
+    }
+    let amount = Scalar::from_u32(count);
+    if let Some(mut cohort) = world.get_mut::<PopulationCohort>(party.entity) {
+        cohort.working = (cohort.working - amount).max(Scalar::zero());
+        cohort.sync_size();
+    }
+    let remaining = world
+        .get::<PopulationCohort>(party.entity)
+        .map(|c| available_workers(c.working))
+        .unwrap_or(0);
+    if let Some(unit) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&party.unit)
+    {
+        unit.warriors = remaining;
+    }
+    return_to_band(world, party.home, count);
+}
+
+/// Hand warriors back to a band: its cohort's working pool and its Warrior row.
+fn return_to_band(world: &mut World, band: Entity, count: u32) {
+    let Some(mut cohort) = world.get_mut::<PopulationCohort>(band) else {
+        return;
+    };
+    cohort.working += Scalar::from_u32(count);
+    cohort.sync_size();
+    let available = available_workers(cohort.working);
+    if let Some(mut allocation) = world.get_mut::<LaborAllocation>(band) {
+        let row = allocation.workers_on(&LaborTarget::Warrior);
+        allocation.set_assignment(LaborTarget::Warrior, row + count, available, None);
+    }
+}
+
+/// A unit marked away whose party no longer exists has been folded home: its people are already in
+/// the band's cohort, so the Warrior row takes them back, the mark clears and an empty unit goes.
+fn settle_folded_units(world: &mut World, live: &BTreeMap<UnitId, ()>) {
+    let folded: Vec<(UnitId, Option<BandId>, u32)> = world
+        .resource::<OrderOfBattle>()
+        .units
+        .values()
+        .filter(|unit| unit.is_away() && !live.contains_key(&unit.id))
+        .map(|unit| (unit.id, unit.band, unit.warriors))
+        .collect();
+    for (id, band, warriors) in folded {
+        if let Some(band) = band {
+            let entity = {
+                let mut query = world.query_filtered::<(Entity, &BandId), With<ResidentBand>>();
+                query.iter(world).find(|(_, b)| **b == band).map(|(e, _)| e)
+            };
+            if let Some(entity) = entity {
+                // The fold-back put the people back in the cohort's working pool; only the row waits.
+                let available = world
+                    .get::<PopulationCohort>(entity)
+                    .map(|c| available_workers(c.working))
+                    .unwrap_or(0);
+                if let Some(mut allocation) = world.get_mut::<LaborAllocation>(entity) {
+                    let row = allocation.workers_on(&LaborTarget::Warrior);
+                    allocation.set_assignment(
+                        LaborTarget::Warrior,
+                        row + warriors,
+                        available,
+                        None,
+                    );
+                }
+            }
+        }
+        let mut oob = world.resource_mut::<OrderOfBattle>();
+        if let Some(unit) = oob.units.get_mut(&id) {
+            unit.march = None;
+        }
+        if warriors == 0 {
+            oob.remove_drafted(id);
+        }
+    }
+}

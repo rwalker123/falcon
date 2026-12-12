@@ -3,9 +3,11 @@
     {
       "band": 200,
       "defence_share": 70.470001,
+      "food_turns": 105.800003,
       "front_order": "army[0].front_order",
       "has_band": true,
       "id": 22,
+      "in_supply": false,
       "kind": "army[0].kind",
       "leader": "army[0].leader",
       "level": 63,
@@ -14,7 +16,7 @@
       "orders_from": 151,
       "own_orders": false,
       "parent": 65,
-      "pursue": false,
+      "pursue": true,
       "requested": [
         {
           "has": 157,
@@ -41,14 +43,19 @@
           "requested": 164
         }
       ],
+      "status": "army[0].status",
+      "target_band": 26,
+      "target_name": "army[0].target_name",
       "warriors": 92
     },
     {
       "band": 193,
       "defence_share": 108.690002,
+      "food_turns": 91.589996,
       "front_order": "army[1].front_order",
       "has_band": false,
       "id": 51,
+      "in_supply": true,
       "kind": "army[1].kind",
       "leader": "army[1].leader",
       "level": 64,
@@ -57,7 +64,7 @@
       "orders_from": 64,
       "own_orders": true,
       "parent": 56,
-      "pursue": true,
+      "pursue": false,
       "requested": [
         {
           "has": 152,
@@ -84,23 +91,28 @@
           "requested": 73
         }
       ],
+      "status": "army[1].status",
+      "target_band": 25,
+      "target_name": "army[1].target_name",
       "warriors": 105
     },
     {
       "band": 58,
       "defence_share": 66.959999,
+      "food_turns": 70.389999,
       "front_order": "army[2].front_order",
       "has_band": false,
       "id": 120,
+      "in_supply": true,
       "kind": "army[2].kind",
       "leader": "army[2].leader",
       "level": 153,
       "level_word": "army[2].level_word",
       "name": "army[2].name",
       "orders_from": 53,
-      "own_orders": true,
+      "own_orders": false,
       "parent": 131,
-      "pursue": false,
+      "pursue": true,
       "requested": [
         {
           "has": 27,
@@ -127,23 +139,28 @@
           "requested": 154
         }
       ],
+      "status": "army[2].status",
+      "target_band": 164,
+      "target_name": "army[2].target_name",
       "warriors": 182
     },
     {
       "band": 51,
       "defence_share": 56.59,
+      "food_turns": 91.589996,
       "front_order": "army[3].front_order",
       "has_band": false,
       "id": 149,
+      "in_supply": true,
       "kind": "army[3].kind",
       "leader": "army[3].leader",
       "level": 114,
       "level_word": "army[3].level_word",
       "name": "army[3].name",
       "orders_from": 158,
-      "own_orders": true,
+      "own_orders": false,
       "parent": 106,
-      "pursue": false,
+      "pursue": true,
       "requested": [
         {
           "has": 102,
@@ -170,6 +187,9 @@
           "requested": 39
         }
       ],
+      "status": "army[3].status",
+      "target_band": 67,
+      "target_name": "army[3].target_name",
       "warriors": 155
     }
   ],

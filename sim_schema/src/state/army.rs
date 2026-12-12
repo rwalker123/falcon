@@ -43,4 +43,13 @@ pub struct UnitState {
     pub front_order: String,
     pub pursue: bool,
     pub requested: Vec<UnitItemState>,
+    /// `"home"`, `"marching"`, `"arrived"` or `"returning"`.
+    pub status: String,
+    /// The band the unit is sent against; `0` when at home.
+    pub target_band: u64,
+    pub target_name: String,
+    /// Turns of food the unit holds at its people's upkeep (`0` at home).
+    pub food_turns: f32,
+    /// Whether an away unit holds any food (`false` at home).
+    pub in_supply: bool,
 }

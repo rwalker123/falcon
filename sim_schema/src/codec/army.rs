@@ -35,6 +35,8 @@ fn create_units<'a>(
             let name = builder.create_string(&unit.name);
             let leader = builder.create_string(&unit.leader);
             let front_order = builder.create_string(&unit.front_order);
+            let status = builder.create_string(&unit.status);
+            let target_name = builder.create_string(&unit.target_name);
             fb::UnitState::create(
                 builder,
                 &fb::UnitStateArgs {
@@ -54,6 +56,11 @@ fn create_units<'a>(
                     frontOrder: Some(front_order),
                     pursue: unit.pursue,
                     requested: Some(requested),
+                    status: Some(status),
+                    targetBand: unit.target_band,
+                    targetName: Some(target_name),
+                    foodTurns: unit.food_turns,
+                    inSupply: unit.in_supply,
                 },
             )
         })
@@ -104,6 +111,11 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
             is_default: row.isDefault(),
             has: row.has(),
         }),
+        status: text(unit.status()),
+        target_band: unit.targetBand(),
+        target_name: text(unit.targetName()),
+        food_turns: unit.foodTurns(),
+        in_supply: unit.inSupply(),
     }
 }
 

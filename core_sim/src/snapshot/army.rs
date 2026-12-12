@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 
 use sim_runtime::{UnitItemState, UnitState};
 
+use crate::army::march::UnitSupply;
 use crate::army::requested::{requested_rows, RequestedRow};
-use crate::army::{ArmyNames, OrderOfBattle, UnitKind};
+use crate::army::{ArmyNames, MarchPhase, OrderOfBattle, UnitId, UnitKind};
 use crate::army_config::ArmyConfig;
 use crate::battle::orders::front_word;
 use crate::battle::Pursuit;
@@ -16,6 +17,9 @@ use crate::components::BandId;
 use crate::equipment_config::EquipmentConfig;
 use crate::faction_names::FactionNames;
 use crate::orders::FactionId;
+
+/// The wire word of a unit at home.
+const HOME_STATUS: &str = "home";
 
 /// What the section reads of one of the viewer's own resident bands.
 pub(crate) struct OwnBand {
@@ -45,16 +49,30 @@ fn item_state(row: &RequestedRow) -> UnitItemState {
     }
 }
 
+/// The configs and per-turn readings the section is built against.
+pub(crate) struct ArmyInputs<'a> {
+    pub config: &'a ArmyConfig,
+    pub faction_names: Option<&'a FactionNames>,
+    pub battle: &'a BattleConfig,
+    pub equipment: &'a EquipmentConfig,
+    /// Each away unit's supply (`army::march::unit_supply`), by unit.
+    pub supplies: &'a BTreeMap<UnitId, UnitSupply>,
+}
+
 /// **The viewer's own units**, in id order.
 pub(crate) fn unit_states(
     oob: &OrderOfBattle,
     viewer: FactionId,
     bands: &BTreeMap<BandId, OwnBand>,
-    config: &ArmyConfig,
-    faction_names: Option<&FactionNames>,
-    battle: &BattleConfig,
-    equipment: &EquipmentConfig,
+    inputs: &ArmyInputs<'_>,
 ) -> Vec<UnitState> {
+    let ArmyInputs {
+        config,
+        faction_names,
+        battle,
+        equipment,
+        supplies,
+    } = *inputs;
     let names = ArmyNames::new(
         config,
         faction_names,
@@ -74,6 +92,7 @@ pub(crate) fn unit_states(
         .filter(|unit| unit.faction == viewer)
         .map(|unit| {
             let (orders, from) = oob.effective_orders(unit.id, battle);
+            let supply = supplies.get(&unit.id);
             UnitState {
                 id: unit.id.0,
                 parent: unit.parent.map_or(0, |parent| parent.0),
@@ -94,6 +113,23 @@ pub(crate) fn unit_states(
                     .get(&unit.id)
                     .map(|rows| rows.iter().map(item_state).collect())
                     .unwrap_or_default(),
+                status: unit
+                    .march
+                    .as_ref()
+                    .map_or(HOME_STATUS, |march| match march.phase {
+                        MarchPhase::Marching => "marching",
+                        MarchPhase::Arrived => "arrived",
+                        MarchPhase::Returning => "returning",
+                    })
+                    .to_string(),
+                target_band: unit.march.as_ref().map_or(0, |march| march.target.0),
+                target_name: unit
+                    .march
+                    .as_ref()
+                    .map(|march| march.target_name.clone())
+                    .unwrap_or_default(),
+                food_turns: supply.map_or(0.0, |s| s.food_turns),
+                in_supply: supply.is_some_and(|s| s.in_supply),
             }
         })
         .collect()

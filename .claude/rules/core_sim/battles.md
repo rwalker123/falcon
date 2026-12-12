@@ -219,15 +219,61 @@ state, not config: nothing rebuilds a drafted unit.
   <new_leader>`. A unit is resolved among the commanding faction's own units, so another people's id reads as not yours.
   Draft/resize/disband/move work only on Drafted units; draft past the home guard's headcount is refused; a move never
   makes a loop, never crosses bands and never lands under a Home unit; `follow` is refused on the root; a request needs
-  a Home or Drafted unit and an item warriors may wield. There is no marching command.
+  a Home or Drafted unit and an item warriors may wield. A Drafted unit is sent with `unit_march` and turned home with `unit_recall` ("War between peoples" below); the war order a winning unit takes (`unit_victory`) is parsed and refused until it is built.
 - **The wire** (`snapshot/army.rs`, `sim_schema/{state,codec}/army.rs`): `ArmySection { units: [UnitState] }` on
   `WorldSnapshot.army` / `WorldDelta.army` (`None` = unchanged, else the whole list), **viewer-scoped** to the viewer's
   own faction's units in id order. `UnitState { id, parent, kind, level, levelWord, name, leader, band, hasBand,
   warriors, ownOrders, ordersFrom, defenceShare, frontOrder, pursue, requested: [UnitItemState { item, requested,
-  isDefault, has }] }`. The Warrior card's `armyDefenceShare`, `pursueBroken` and `frontOrder` on the cohort row keep
+  isDefault, has }], status, targetBand, targetName, foodTurns, inSupply }`. The Warrior card's `armyDefenceShare`, `pursueBroken` and `frontOrder` on the cohort row keep
   publishing, now read off the Home unit's effective orders (`PopulationStateInputs::home_orders`).
 - `battle::camp_muster` takes the Home unit's effective orders (`OrderOfBattle::home_orders`); a hand-built world
   with no tree opens with the levers.
+
+## War between peoples (`army/march.rs`, `war.rs`)
+
+Design: `docs/plan_battles.md` -> "Sending a unit, and what it carries". A Drafted unit is sent against a band of another
+people as a detached party; the unit stays in the order of battle, marked away.
+
+- **An away unit is `Unit.march: Option<UnitMarch { target, target_name, phase }>`** (`MarchPhase`: `Marching`, `Arrived`,
+  `Returning`; saved, `SAVE_FORMAT_VERSION` 91). `Unit::is_away` reads it. `drafted_total`, `drafted_home_of`,
+  `warriors_of` (a band's Home count), `requested_rows` and sync's shrink-to-fit read the units at home only, so an
+  away unit's warriors are neither the Home unit's nor trimmed when the Warrior row falls below them. An away unit is
+  refused `unit_resize`, `unit_disband`, `unit_move` and `unit_request` ("that unit is away; recall it first.").
+- **`unit_march <faction> <unit> <target_band> [food=<turns>]`** (`apply_unit_march`, the server's `handle_unit_order`)
+  is refused when the unit is not the faction's, is not Drafted, is away already, holds sub-units or no warriors, when
+  the target is not a band the people has met (`dealings::check_destination`, the shipment's gate) or is the people's own.
+  Nothing is taken before every refusal is passed. It then (1) takes the warriors out of the band's cohort and Warrior
+  row, (2) takes the unit's requested weapons (the stance default merged with the unit's overrides, `default_requested`)
+  per item through `BandEquipment::issue_item_to`, freshest first, a short stock staying short, (3) takes food by
+  `LocalStore::take_food_mix` up to the **one carry** (`carry::carry_capacity` for the warriors, less the weapons' load at
+  `item_carry_weight`): the wanted turns are the `food=` override or `2 x ceil(distance / pace) + war.food_margin_turns`,
+  at `provision_upkeep_per_worker`, and (4) spawns the party (`ExpeditionMission::Attack { target, unit, target_name }`,
+  wire labels `"attack"` / `"marching"`, the item-less `none` kit, the home band's `BandName`, its own `BandId`).
+  `find_party(world, unit)` finds a unit's party by that mission.
+- **`unit_supply(food, need_per_turn, weapons) -> UnitSupply { food_turns, in_supply, weapons }`** is the one seam every
+  reader of "what does this unit hold" asks (the wire today; the muster and the AI later). `in_supply` is `food_turns > 0`.
+- **`war::advance_war`** (Population stage, an exclusive system, `.after(advance_band_movement)` with
+  `advance_expeditions` after it; `advance_expeditions` skips an `Attack` party until it is `Returning`) runs per party in
+  unit order: the party eats `workers x provision_upkeep_per_worker` (`spoilage::eat_least_time_left`); the unit's
+  `warriors` follow the party's working head count; a party that is not returning looks up its target among resident
+  bands and turns home (`send_home`) if the band is gone or is now of the marching people; otherwise it steps toward the
+  target's **current** tile by `movement::hexes_this_turn(Mover::People, ..)` and, within `war.assault_radius`, halts with
+  phase `AwaitingOrders` and `march.phase = Arrived` (it stays out, eating); a party that had no food this turn loses
+  `ceil(workers x war.starving_desertion_share)` warriors, who go back into the home band's cohort and Warrior row. A
+  returning party is left to `advance_expeditions`' ordinary `Returning` arm and fold-back; the turn after it folds, a
+  unit whose party is gone gets its survivors back on the Warrior row, `march` cleared, and is removed if it holds nobody.
+- **`unit_recall <faction> <unit>`** (`apply_unit_recall`) turns an away unit's party `Returning` and marks the unit
+  `Returning` (it is refused for a unit that is not away). `recall_expedition` on the party's own id has the same effect,
+  and the unit reads `Returning` from the next turn.
+- **The wire** (`UnitState`, appended): `status` (`home` / `marching` / `arrived` / `returning`), `targetBand`, `targetName`
+  (empty when the viewer's people did not know the band's name at launch), `foodTurns`, `inSupply` (`false` and `0` at
+  home). The native key set is `status`, `target_band`, `target_name`, `food_turns`, `in_supply`.
+- **Config:** `combat_config.json` -> `war`: `food_margin_turns` 2.0, `assault_radius` 0, `starving_desertion_share` 0.25 are
+  read by the march; `victory_order_wait_turns`, `captives_per_warrior`, `raze_burn_share` and `conquest_grievance` are
+  read by the victory order, which is not built.
+
+Pinned by `tests/war.rs` (the refusals, the launch's debits, Home unchanged beside an away unit, the walk after a moved
+camp, desertion on no food, the recall, a checkpoint mid-march, the decoded frame).
 
 ## Species fields
 

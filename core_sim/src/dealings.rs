@@ -1064,7 +1064,7 @@ fn per_load(world: &World) -> f32 {
 }
 
 /// **The pack a people carries in** — travois lifts it (`band-carry.md`).
-fn pack_of(world: &World, faction: FactionId) -> CarryConfig {
+pub(crate) fn pack_of(world: &World, faction: FactionId) -> CarryConfig {
     world
         .resource::<crate::expedition_config::ExpeditionConfigHandle>()
         .get()

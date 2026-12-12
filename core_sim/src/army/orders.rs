@@ -35,7 +35,7 @@ pub struct UnitApplied {
     pub summary: String,
 }
 
-fn kind() -> CommandEventKind {
+pub(super) fn kind() -> CommandEventKind {
     CommandEventKind::BattleRound
 }
 
@@ -48,7 +48,7 @@ pub fn band_warriors(world: &mut World) -> BTreeMap<BandId, u32> {
         .collect()
 }
 
-fn battle_config(world: &World) -> crate::combat_config::BattleConfig {
+pub(super) fn battle_config(world: &World) -> crate::combat_config::BattleConfig {
     world
         .resource::<crate::combat_config::CombatConfigHandle>()
         .get()
@@ -57,7 +57,11 @@ fn battle_config(world: &World) -> crate::combat_config::BattleConfig {
 }
 
 /// **Sync, then find `unit` among `faction`'s own units.**
-fn own_unit(world: &mut World, faction: FactionId, unit: u64) -> Result<Unit, CommandRefusal> {
+pub(super) fn own_unit(
+    world: &mut World,
+    faction: FactionId,
+    unit: u64,
+) -> Result<Unit, CommandRefusal> {
     sync_order_of_battle_world(world);
     world
         .resource::<OrderOfBattle>()
@@ -89,7 +93,7 @@ fn describe(world: &World, id: UnitId) -> String {
     oob.unit_name(id, &names)
 }
 
-fn applied(world: &World, id: UnitId, verb: &str) -> UnitApplied {
+pub(super) fn applied(world: &World, id: UnitId, verb: &str) -> UnitApplied {
     let oob = world.resource::<OrderOfBattle>();
     UnitApplied {
         unit: id,
@@ -117,6 +121,18 @@ fn require_drafted(unit: &Unit, verb: &str) -> Result<(), CommandRefusal> {
             kind(),
             format!("{verb} works on a drafted unit; the army, a band's unit and its home guard are made by the bands themselves."),
         ))
+    }
+}
+
+/// **An away unit cannot be reorganised** - its warriors are a party on the road.
+fn require_at_home(unit: &Unit, verb: &str) -> Result<(), CommandRefusal> {
+    if unit.is_away() {
+        Err(refused(
+            kind(),
+            format!("{verb}: that unit is away; recall it first."),
+        ))
+    } else {
+        Ok(())
     }
 }
 
@@ -190,6 +206,7 @@ pub fn apply_unit_resize(
 ) -> Result<UnitApplied, CommandRefusal> {
     let found = own_unit(world, faction, unit)?;
     require_drafted(&found, "unit_resize")?;
+    require_at_home(&found, "unit_resize")?;
     if warriors == 0 {
         return Err(refused(
             kind(),
@@ -230,6 +247,7 @@ pub fn apply_unit_disband(
 ) -> Result<UnitApplied, CommandRefusal> {
     let found = own_unit(world, faction, unit)?;
     require_drafted(&found, "unit_disband")?;
+    require_at_home(&found, "unit_disband")?;
     let summary = applied(world, found.id, "disbanded");
     world
         .resource_mut::<OrderOfBattle>()
@@ -380,6 +398,7 @@ pub fn apply_unit_request(
             "Only a drafted unit or a home guard holds its own request.",
         ));
     }
+    require_at_home(&found, "unit_request")?;
     let equipment = world
         .get_resource::<EquipmentConfigHandle>()
         .map(|handle| handle.get())
@@ -424,6 +443,7 @@ pub fn apply_unit_move(
 ) -> Result<UnitApplied, CommandRefusal> {
     let found = own_unit(world, faction, unit)?;
     require_drafted(&found, "unit_move")?;
+    require_at_home(&found, "unit_move")?;
     let target = own_unit(world, faction, new_parent)?;
     if !matches!(target.kind, UnitKind::Drafted | UnitKind::Band) || target.band != found.band {
         return Err(refused(

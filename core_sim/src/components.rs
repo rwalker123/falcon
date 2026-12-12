@@ -2502,6 +2502,17 @@ pub enum ShipmentTerms {
 /// *hunt* is not a mission: it is a work party (`crate::work_party`), posted by a band's own labour.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ExpeditionMission {
+    /// **A drafted unit sent against another band** (`.claude/rules/core_sim/battles.md` -> "War
+    /// between peoples"): the party IS the unit. `advance_war` steers it, and
+    /// `advance_expeditions` only folds it back once it is `Returning`.
+    Attack {
+        /// The band it marches on, by durable id.
+        target: BandId,
+        /// The unit that is away (`army::OrderOfBattle`), the key a unit's party is found by.
+        unit: crate::army::UnitId,
+        /// The target's name as the sender knew it at launch, carried for `destination_name`'s reason.
+        target_name: String,
+    },
     /// Explore toward a target and report the map + any Wondrous Sites it uncovers.
     Scout,
     /// **Erase the herd `fauna_id`** — the denial raid (`docs/plan_denial_raid.md` §1). The party
@@ -2624,6 +2635,7 @@ impl ExpeditionMission {
     /// Stable wire/snapshot key for the mission (client discriminator).
     pub fn as_str(&self) -> &'static str {
         match self {
+            ExpeditionMission::Attack { .. } => "attack",
             ExpeditionMission::Scout => "scout",
             ExpeditionMission::Deny { .. } => "deny",
             ExpeditionMission::Trade {
@@ -2639,6 +2651,7 @@ impl ExpeditionMission {
     /// party has left your control."* A denial raid is a *raiding* party: it is not out to hunt.
     pub fn party_noun(&self) -> &'static str {
         match self {
+            ExpeditionMission::Attack { .. } => "marching",
             ExpeditionMission::Scout => "scouting",
             ExpeditionMission::Deny { .. } => "raiding",
             ExpeditionMission::Trade {
@@ -2824,6 +2837,7 @@ impl ExpeditionMission {
         match self {
             ExpeditionMission::Deny { fauna_id, .. } => fauna_id,
             ExpeditionMission::Scout
+            | ExpeditionMission::Attack { .. }
             | ExpeditionMission::Trade { .. }
             | ExpeditionMission::Station { .. } => "",
         }
@@ -2840,6 +2854,7 @@ impl ExpeditionMission {
         match self {
             ExpeditionMission::Deny { target_species, .. } => target_species,
             ExpeditionMission::Scout
+            | ExpeditionMission::Attack { .. }
             | ExpeditionMission::Trade { .. }
             | ExpeditionMission::Station { .. } => "",
         }
@@ -2880,6 +2895,7 @@ impl ExpeditionMission {
                 stop: crate::fauna::EngagementStop::Never,
             }),
             ExpeditionMission::Scout
+            | ExpeditionMission::Attack { .. }
             | ExpeditionMission::Trade { .. }
             | ExpeditionMission::Station { .. } => None,
         }
@@ -5041,10 +5057,20 @@ impl BandEquipment {
                 .item(item)
                 .map_or(1, |definition| definition.workers_per_unit.max(1));
             let wanted = party_workers.div_ceil(workers_per_unit);
-            let batches = self.take_units(item, wanted);
-            party.place_batches(item, batches);
+            self.issue_item_to(item, wanted, &mut party);
         }
         party
+    }
+
+    /// **Hand `units` whole units of one `item` to a detached party's ledger, freshest first,
+    /// worn as they are** - the per-item seam under both a kit's issue ([`Self::take_party_issue`])
+    /// and a marching unit's requested weapons (`army::march`). Short stays short: nothing is
+    /// minted. Returns the units that actually left.
+    pub fn issue_item_to(&mut self, item: &str, units: u32, party: &mut BandEquipment) -> u32 {
+        let batches = self.take_units(item, units);
+        let issued = batches.iter().map(|batch| batch.count).sum();
+        party.place_batches(item, batches);
+        issued
     }
 
     /// **The kit a detached party would be issued from this ledger**, without taking it — the

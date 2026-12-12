@@ -7180,6 +7180,14 @@ table UnitState {
   frontOrder:string;
   pursue:bool = false;
   requested:[UnitItemState];
+  // The march (`docs/plan_battles.md`): "home", "marching", "arrived" or "returning"; the band it is
+  // sent against (0 = none) and that band's name when the viewer's people knew it at launch; the
+  // turns of food the unit holds at its people's upkeep; whether it holds any food at all.
+  status:string;
+  targetBand:ulong = 0;
+  targetName:string;
+  foodTurns:float = 0;
+  inSupply:bool = false;
 }
 
 table ArmySection {

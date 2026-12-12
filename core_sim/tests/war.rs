@@ -1,0 +1,579 @@
+//! **Sending a unit - the march** (`.claude/rules/core_sim/battles.md` -> "War between peoples").
+//!
+//! These drive a real headless world: a drafted unit is sent against another people's band through
+//! the command body the server calls, real turns walk it, and the claims that matter to a client
+//! are read off the decoded frame.
+
+use bevy::prelude::*;
+use core_sim::army::march::{apply_unit_march, apply_unit_recall, find_party, unit_supply};
+use core_sim::army::orders::{apply_unit_draft, apply_unit_resize};
+use core_sim::army::{sync_order_of_battle_world, MarchPhase, OrderOfBattle, UnitId, UnitKind};
+use core_sim::sim_state::{capture_sim_state, restore_sim_state};
+use core_sim::{
+    build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandEquipment,
+    BandId, EquipmentConfig, Expedition, ExpeditionMission, FactionId, LaborAllocation,
+    LaborAssignment, LaborTarget, PopulationCohort, ResidentBand, Scalar, SettleConfig,
+    SnapshotHistory, SourcePriority, Tile, TileRegistry, FOOD,
+};
+use sim_schema::{UnitState, WorldSnapshot};
+
+const PLAYER: FactionId = FactionId(0);
+/// The people the target band belongs to.
+const RIVAL: FactionId = FactionId(9);
+/// Warriors the player's band stands up.
+const WARRIORS: u32 = 10;
+/// Warriors drafted into the marching unit.
+const DRAFTED: u32 = 8;
+/// Working-age people the home band is stocked with (the carry and the draft need room).
+const HOME_WORKERS: f32 = 30.0;
+/// Workers the rival band is founded with.
+const RIVAL_WORKERS: u32 = 5;
+/// How far the rival camp is moved from the home camp once the march is launched.
+const FAR_TILES: u32 = 12;
+/// Spears the band holds, one per drafted warrior and a few over.
+const CLUBS: u32 = 12;
+/// The weapon the default request asks for (the best item warriors may wield).
+const CLUB: &str = "spears";
+/// A bound on the turns any walk below may take.
+const MAX_TURNS: u32 = 60;
+
+struct Rig {
+    app: App,
+    home: Entity,
+    home_id: BandId,
+    rival: Entity,
+    rival_id: BandId,
+    unit: UnitId,
+}
+
+fn band_of(app: &mut App, faction: FactionId) -> (Entity, BandId) {
+    let mut query = app
+        .world
+        .query_filtered::<(Entity, &BandId, &PopulationCohort), With<ResidentBand>>();
+    let (entity, id, _) = query
+        .iter(&app.world)
+        .find(|(_, _, cohort)| cohort.faction == faction)
+        .expect("a band of that people");
+    (entity, *id)
+}
+
+fn tile_of(app: &App, entity: Entity) -> UVec2 {
+    let tile = app
+        .world
+        .get::<PopulationCohort>(entity)
+        .unwrap()
+        .current_tile;
+    app.world.get::<Tile>(tile).unwrap().position
+}
+
+fn move_band(app: &mut App, entity: Entity, to: UVec2) {
+    let tile = app
+        .world
+        .resource::<TileRegistry>()
+        .index(to.x, to.y)
+        .expect("a tile on the map");
+    let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
+    cohort.current_tile = tile;
+    cohort.home = tile;
+}
+
+/// A tile `FAR_TILES` east of `from`, wrapping on the map's width.
+fn far_from(app: &App, from: UVec2) -> UVec2 {
+    let width = app.world.resource::<TileRegistry>().width;
+    UVec2::new((from.x + FAR_TILES) % width, from.y)
+}
+
+fn warrior_row(app: &App, band: Entity) -> u32 {
+    app.world
+        .get::<LaborAllocation>(band)
+        .unwrap()
+        .workers_on(&LaborTarget::Warrior)
+}
+
+fn working(app: &App, entity: Entity) -> u32 {
+    core_sim::available_workers(app.world.get::<PopulationCohort>(entity).unwrap().working)
+}
+
+/// The weapons warriors may wield that a holder has, whatever items they are.
+fn clubs(app: &App, holder: Entity) -> u32 {
+    core_sim::army::march::weapons_held(
+        &EquipmentConfig::builtin(),
+        app.world.get::<BandEquipment>(holder).unwrap(),
+    )
+}
+
+fn food(app: &App, entity: Entity) -> f32 {
+    app.world
+        .get::<PopulationCohort>(entity)
+        .unwrap()
+        .stores
+        .get(FOOD)
+        .to_f32()
+}
+
+/// A home band with warriors and clubs, a rival band in its camp (so the people knows it), and a
+/// drafted unit of [`DRAFTED`] warriors. Nothing has been sent.
+fn rig() -> Rig {
+    let mut app = build_test_app();
+    run_turn(&mut app);
+    let (home, home_id) = band_of(&mut app, PLAYER);
+    {
+        let mut cohort = app.world.get_mut::<PopulationCohort>(home).unwrap();
+        cohort.working = Scalar::from_f32(HOME_WORKERS);
+        cohort.sync_size();
+        cohort
+            .stores
+            .add_food("dry", Scalar::from_f32(HOME_WORKERS * 40.0));
+    }
+    app.world
+        .get_mut::<LaborAllocation>(home)
+        .unwrap()
+        .assignments
+        .push(LaborAssignment {
+            party: None,
+            muster_crew: 0,
+            planned_crew: 0,
+            scouting_range: 0,
+            scouting_reach: 0,
+            for_tribe: None,
+            scouting_stretch: 1.0,
+            max_workers: Some(WARRIORS),
+            staffing: Default::default(),
+            target: LaborTarget::Warrior,
+            workers: WARRIORS,
+            kit: None,
+            priority: SourcePriority::default(),
+        });
+    let settle = SettleConfig {
+        min_founding_workers: 1,
+        parent_min_workers: 0,
+    };
+    let split = split_band_from_parent(&mut app.world, home, RIVAL_WORKERS, &settle)
+        .expect("the home band can split");
+    let rival_id = split.band;
+    let rival = {
+        let mut query = app.world.query::<(Entity, &BandId)>();
+        query
+            .iter(&app.world)
+            .find(|(_, id)| **id == rival_id)
+            .map(|(entity, _)| entity)
+            .unwrap()
+    };
+    app.world
+        .get_mut::<PopulationCohort>(rival)
+        .unwrap()
+        .faction = RIVAL;
+    sync_order_of_battle_world(&mut app.world);
+    // A turn so the home people's map has seen the rival camp standing in it.
+    run_turn(&mut app);
+    // Restore the headcount a turn's demography moved, so every count below is exact.
+    app.world.get_mut::<PopulationCohort>(home).unwrap().working = Scalar::from_f32(HOME_WORKERS);
+    // Stocked last: the turns above would wear or split what was stocked earlier.
+    {
+        let config = EquipmentConfig::builtin();
+        let tier = config
+            .item(CLUB)
+            .expect("the spears item")
+            .default_tier()
+            .id
+            .clone();
+        app.world
+            .get_mut::<BandEquipment>(home)
+            .unwrap()
+            .stock(CLUB, CLUBS, &tier, None);
+    }
+    let drafted = apply_unit_draft(&mut app.world, PLAYER, home_id.0, DRAFTED, None)
+        .expect("the band drafts a unit");
+    Rig {
+        app,
+        home,
+        home_id,
+        rival,
+        rival_id,
+        unit: drafted.unit,
+    }
+}
+
+fn march(rig: &mut Rig, food_turns: Option<u32>) -> Result<(), String> {
+    apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        rig.unit.0,
+        rig.rival_id.0,
+        food_turns,
+    )
+    .map(|_| ())
+    .map_err(|refusal| refusal.to_string())
+}
+
+fn unit_march(app: &App, unit: UnitId) -> Option<core_sim::army::UnitMarch> {
+    app.world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&unit)
+        .and_then(|u| u.march.clone())
+}
+
+fn frame(app: &mut App) -> WorldSnapshot {
+    recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a captured snapshot")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("the frame decodes")
+}
+
+fn unit_row(frame: &WorldSnapshot, unit: UnitId) -> &UnitState {
+    frame
+        .army
+        .iter()
+        .find(|row| row.id == unit.0)
+        .expect("the unit is on the wire")
+}
+
+fn home_row(frame: &WorldSnapshot) -> &UnitState {
+    frame
+        .army
+        .iter()
+        .find(|row| row.kind == "home")
+        .expect("the band's home guard")
+}
+
+fn party_of(rig: &mut Rig) -> Option<Entity> {
+    find_party(&mut rig.app.world, rig.unit)
+}
+
+#[test]
+fn a_march_is_refused_where_it_cannot_be_sent() {
+    let mut rig = rig();
+    // Not the faction's unit: another people names the player's unit.
+    let stranger = apply_unit_march(&mut rig.app.world, RIVAL, rig.unit.0, rig.rival_id.0, None);
+    assert!(stranger.is_err(), "another people's unit is not yours");
+    // Not Drafted: the band's home guard stays.
+    let home_unit = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .values()
+        .find(|u| u.kind == UnitKind::Home && u.faction == PLAYER)
+        .unwrap()
+        .id;
+    assert!(
+        apply_unit_march(
+            &mut rig.app.world,
+            PLAYER,
+            home_unit.0,
+            rig.rival_id.0,
+            None
+        )
+        .is_err(),
+        "a home guard is not sent"
+    );
+    // The target is unknown.
+    assert!(
+        apply_unit_march(&mut rig.app.world, PLAYER, rig.unit.0, u64::MAX - 1, None).is_err(),
+        "an unknown band is refused"
+    );
+    // The target is the marching people's own.
+    assert!(
+        apply_unit_march(&mut rig.app.world, PLAYER, rig.unit.0, rig.home_id.0, None).is_err(),
+        "your own people's band is not an enemy"
+    );
+    // No warriors.
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.unit)
+        .unwrap()
+        .warriors = 0;
+    assert!(
+        march(&mut rig, None).is_err(),
+        "a unit of nobody does not march"
+    );
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.unit)
+        .unwrap()
+        .warriors = DRAFTED;
+    // Nothing above took anything.
+    assert_eq!(warrior_row(&rig.app, rig.home), WARRIORS);
+    assert!(unit_march(&rig.app, rig.unit).is_none());
+    // Already away: the second order is refused and takes nothing more.
+    march(&mut rig, None).expect("the unit marches");
+    let before = (warrior_row(&rig.app, rig.home), clubs(&rig.app, rig.home));
+    assert!(
+        march(&mut rig, None).is_err(),
+        "an away unit is already away"
+    );
+    assert_eq!(
+        before,
+        (warrior_row(&rig.app, rig.home), clubs(&rig.app, rig.home))
+    );
+    // Away units cannot be resized or re-ordered.
+    assert!(apply_unit_resize(&mut rig.app.world, PLAYER, rig.unit.0, 3).is_err());
+    assert!(apply_unit_recall(&mut rig.app.world, PLAYER, home_unit.0).is_err());
+}
+
+#[test]
+fn a_launch_moves_people_row_weapons_and_food_out_of_the_band() {
+    let mut rig = rig();
+    let home_before = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.home)
+        .unwrap()
+        .working;
+    let row_before = warrior_row(&rig.app, rig.home);
+    let clubs_before = clubs(&rig.app, rig.home);
+    let food_before = food(&rig.app, rig.home);
+    let home_unit_before = home_row(&frame(&mut rig.app)).warriors;
+
+    march(&mut rig, Some(4)).expect("the unit marches");
+
+    let party = party_of(&mut rig).expect("the unit has a party");
+    assert_eq!(working(&rig.app, party), DRAFTED);
+    assert_eq!(
+        rig.app
+            .world
+            .get::<PopulationCohort>(rig.home)
+            .unwrap()
+            .working,
+        home_before - Scalar::from_u32(DRAFTED),
+        "the warriors leave the band's cohort"
+    );
+    assert_eq!(warrior_row(&rig.app, rig.home), row_before - DRAFTED);
+    assert!(
+        clubs(&rig.app, rig.home) < clubs_before,
+        "weapons leave with them"
+    );
+    let carried = clubs(&rig.app, party);
+    assert_eq!(clubs_before - clubs(&rig.app, rig.home), carried);
+    assert!(carried > 0, "liveness: the unit took weapons");
+    let packed = food(&rig.app, party);
+    assert!(packed > 0.0, "liveness: the party took food");
+    assert!(
+        (food_before - food(&rig.app, rig.home) - packed).abs() < 0.05,
+        "the food left the band's larder and is in the party's pack"
+    );
+
+    let march_state = unit_march(&rig.app, rig.unit).expect("the unit is away");
+    assert_eq!(march_state.phase, MarchPhase::Marching);
+    assert_eq!(march_state.target, rig.rival_id);
+    let ExpeditionMission::Attack { unit, target, .. } = rig
+        .app
+        .world
+        .get::<Expedition>(party)
+        .unwrap()
+        .mission
+        .clone()
+    else {
+        panic!("the party carries an Attack mission");
+    };
+    assert_eq!((unit, target), (rig.unit, rig.rival_id));
+
+    // The Home unit is not changed by an away unit, and shrink-to-fit leaves the away unit be.
+    sync_order_of_battle_world(&mut rig.app.world);
+    let after = frame(&mut rig.app);
+    assert_eq!(
+        home_row(&after).warriors,
+        home_unit_before,
+        "Home's warriors are the same with the draft away"
+    );
+    assert_eq!(unit_row(&after, rig.unit).warriors, DRAFTED);
+    assert_eq!(
+        rig.app.world.resource::<OrderOfBattle>().units[&rig.unit].warriors,
+        DRAFTED,
+        "the row fell below what the unit holds, and the away unit was not shrunk"
+    );
+}
+
+#[test]
+fn a_party_walks_to_a_band_that_moved_and_halts_within_the_radius() {
+    let mut rig = rig();
+    march(&mut rig, None).expect("the unit marches");
+    let start = tile_of(&rig.app, rig.home);
+    let first = far_from(&rig.app, start);
+    move_band(&mut rig.app, rig.rival, first);
+
+    let party = party_of(&mut rig).unwrap();
+    run_turn(&mut rig.app);
+    let after_one = tile_of(&rig.app, party);
+    assert_ne!(after_one, start, "liveness: the party stepped");
+    // The camp moves mid-march: the party follows its CURRENT tile.
+    let second = UVec2::new(first.x, (first.y + 3).min(10));
+    move_band(&mut rig.app, rig.rival, second);
+    let mut arrived = false;
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if unit_march(&rig.app, rig.unit).map(|m| m.phase) == Some(MarchPhase::Arrived) {
+            arrived = true;
+            break;
+        }
+    }
+    assert!(arrived, "the party reaches the camp");
+    let party = party_of(&mut rig).expect("an arrived party stays out");
+    assert_eq!(tile_of(&rig.app, party), second);
+    // It halts: another turn leaves it where it is, still Arrived.
+    run_turn(&mut rig.app);
+    assert_eq!(tile_of(&rig.app, party), second);
+    assert_eq!(
+        unit_march(&rig.app, rig.unit).map(|m| m.phase),
+        Some(MarchPhase::Arrived)
+    );
+}
+
+#[test]
+fn a_party_with_no_food_loses_warriors_that_go_home() {
+    let mut rig = rig();
+    march(&mut rig, Some(0)).expect("the unit marches on no food");
+    let party = party_of(&mut rig).unwrap();
+    assert_eq!(food(&rig.app, party), 0.0, "liveness: nothing was packed");
+    let first = far_from(&rig.app, tile_of(&rig.app, rig.home));
+    move_band(&mut rig.app, rig.rival, first);
+    let row_before = warrior_row(&rig.app, rig.home);
+    run_turn(&mut rig.app);
+
+    let share = 0.25_f32;
+    let deserters = (DRAFTED as f32 * share).ceil() as u32;
+    let unit = rig.app.world.resource::<OrderOfBattle>().units[&rig.unit].clone();
+    assert_eq!(unit.warriors, DRAFTED - deserters);
+    assert_eq!(working(&rig.app, party), DRAFTED - deserters);
+    assert_eq!(warrior_row(&rig.app, rig.home), row_before + deserters);
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
+    assert_eq!(row.status, "marching");
+    assert!(!row.in_supply, "an unfed unit reads out of supply");
+}
+
+#[test]
+fn a_recalled_party_brings_survivors_and_weapons_home() {
+    let mut rig = rig();
+    let clubs_before = clubs(&rig.app, rig.home);
+    assert!(clubs_before > 0, "liveness: the band holds weapons to send");
+    let row_before = warrior_row(&rig.app, rig.home);
+    march(&mut rig, None).expect("the unit marches");
+    assert!(
+        clubs(&rig.app, rig.home) < clubs_before,
+        "liveness: they left"
+    );
+    let first = far_from(&rig.app, tile_of(&rig.app, rig.home));
+    move_band(&mut rig.app, rig.rival, first);
+    run_turn(&mut rig.app);
+    assert!(
+        warrior_row(&rig.app, rig.home) < row_before,
+        "liveness: it is away"
+    );
+
+    apply_unit_recall(&mut rig.app.world, PLAYER, rig.unit.0).expect("an away unit is recalled");
+    assert_eq!(
+        unit_march(&rig.app, rig.unit).map(|m| m.phase),
+        Some(MarchPhase::Returning)
+    );
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if unit_march(&rig.app, rig.unit).is_none() {
+            break;
+        }
+    }
+    assert!(unit_march(&rig.app, rig.unit).is_none(), "the unit is home");
+    assert!(party_of(&mut rig).is_none(), "the party folded back");
+    assert_eq!(
+        warrior_row(&rig.app, rig.home),
+        row_before,
+        "the row rises again"
+    );
+    assert_eq!(
+        clubs(&rig.app, rig.home),
+        clubs_before,
+        "the weapons came home"
+    );
+    let unit = rig.app.world.resource::<OrderOfBattle>().units[&rig.unit].clone();
+    assert_eq!(unit.warriors, DRAFTED);
+}
+
+#[test]
+fn a_mid_march_party_survives_a_checkpoint() {
+    let mut rig = rig();
+    march(&mut rig, Some(6)).expect("the unit marches");
+    let first = far_from(&rig.app, tile_of(&rig.app, rig.home));
+    move_band(&mut rig.app, rig.rival, first);
+    run_turn(&mut rig.app);
+    let party_entity = party_of(&mut rig).unwrap();
+    let party_band = *rig.app.world.get::<BandId>(party_entity).unwrap();
+    let before = unit_march(&rig.app, rig.unit).expect("away");
+    let checkpoint = capture_sim_state(&rig.app.world);
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.unit)
+        .unwrap()
+        .march = None;
+
+    restore_sim_state(&mut rig.app.world, &checkpoint);
+
+    assert_eq!(unit_march(&rig.app, rig.unit), Some(before));
+    let party = party_of(&mut rig).expect("the party comes back");
+    assert_eq!(*rig.app.world.get::<BandId>(party).unwrap(), party_band);
+    assert_eq!(working(&rig.app, party), DRAFTED);
+    assert!(food(&rig.app, party) > 0.0);
+    // And it keeps marching afterwards.
+    let at = tile_of(&rig.app, party);
+    run_turn(&mut rig.app);
+    let party = party_of(&mut rig).expect("still out");
+    assert_ne!(tile_of(&rig.app, party), at);
+}
+
+#[test]
+fn the_wire_carries_the_march() {
+    let mut rig = rig();
+    let at_home = frame(&mut rig.app);
+    let row = unit_row(&at_home, rig.unit);
+    assert_eq!(row.status, "home");
+    assert_eq!((row.target_band, row.in_supply), (0, false));
+
+    march(&mut rig, Some(5)).expect("the unit marches");
+    let first = far_from(&rig.app, tile_of(&rig.app, rig.home));
+    move_band(&mut rig.app, rig.rival, first);
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
+    assert_eq!(row.status, "marching");
+    assert_eq!(row.target_band, rig.rival_id.0);
+    assert!(row.in_supply);
+    assert!(
+        row.food_turns > 0.0 && row.food_turns <= 5.5,
+        "{}",
+        row.food_turns
+    );
+
+    // Arrival is on the wire too.
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if unit_march(&rig.app, rig.unit).map(|m| m.phase) == Some(MarchPhase::Arrived) {
+            break;
+        }
+    }
+    let wire = frame(&mut rig.app);
+    assert_eq!(unit_row(&wire, rig.unit).status, "arrived");
+}
+
+#[test]
+fn the_supply_seam_reads_turns_of_food() {
+    let supply = unit_supply(12.0, 3.0, 7);
+    assert_eq!(
+        (supply.food_turns, supply.in_supply, supply.weapons),
+        (4.0, true, 7)
+    );
+    assert!(!unit_supply(0.0, 3.0, 0).in_supply);
+    assert!(
+        !unit_supply(5.0, 0.0, 0).in_supply,
+        "a unit with no need reads no turns"
+    );
+}

@@ -86,7 +86,7 @@ override, not on the hot-reload path).
 **A far HUNT is not an expedition.** A hunt that leaves the band's apron is a **work party** posted
 by the band's own labour (`work-party.md`): it follows its herd anywhere, its take flows home, and
 the band feeds it. There is no hunting mission, no hunting launch verb and no hunt-trip forecast on
-this path — `ExpeditionMission` is `Scout | Deny | Trade | Station` (an **envoy** is a `Trade`
+this path — `ExpeditionMission` is `Scout | Deny | Trade | Station | Attack` (`Attack` is the party a marching army unit rides in, `battles.md` -> "War between peoples"; an **envoy** is a `Trade`
 whose `terms` are `ShipmentTerms::Envoy`, published as `"envoy"` — `diplomacy.md` → "Treaties").
 
 **An expedition is another `StartingUnit` band.** It reuses `PopulationCohort` + `BandTravel` /
@@ -1259,6 +1259,16 @@ could not pay for rides apart on `Expedition::unpaid_return` and is booked `Ship
 `ExchangeIn` and the second `ShipmentReturned` against the consignee and `book_defected` folds it into the defection's books. Every
 fold-back site passes it (`Returning`, a cancel in camp, a defection), and the checkpoint carries it
 with the party.
+
+## The Attack mission — a marching unit's party
+
+`ExpeditionMission::Attack { target: BandId, unit: UnitId, target_name }` (wire `"attack"`, party noun `"marching"`) is
+launched by `unit_march`, never by an expedition verb. It is a detached cohort with its own `BandId` and the home
+band's `BandName`, no `ResidentBand`, an item-less kit and its own `BandEquipment` (the unit's weapons); `war::advance_war`
+walks, feeds and starves it, and `advance_expeditions` leaves it alone until it is `Returning`, when the ordinary
+fold-back returns its people, pack and gear to the home band (`PartyGear`). A party out of food has no provision arm of
+its own: the war system eats it and desertion is the war system's. `expeditionCarryCap` publishes `workers x per-worker carry`
+for it, as for a shipment.
 
 ## A stationed party — contact now, news later (issue #774)
 

@@ -12,6 +12,7 @@
 //! **Nothing derivable is stored**: a unit's level, its warriors (a Home unit holds what the Drafted
 //! units leave), its resolved name and its effective orders are all functions of the tree.
 
+pub mod march;
 pub mod orders;
 pub mod requested;
 pub mod system;
@@ -90,6 +91,49 @@ pub struct Unit {
     pub orders: Option<UnitOrders>,
     /// The player's overrides, per item id; the default is not stored.
     pub requested: BTreeMap<String, u32>,
+    /// **Away**: the unit has been sent against another band (`army::march`). Its warriors left the
+    /// band as an expedition party (`ExpeditionMission::Attack`), so they are in no band's Warrior row
+    /// until they come home. `None` = at home.
+    pub march: Option<UnitMarch>,
+}
+
+/// Where an away unit is in its march. Mirrors the party's [`crate::ExpeditionPhase`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MarchPhase {
+    /// Walking to the target band.
+    Marching,
+    /// Standing within `war.assault_radius` of the target; the battle between peoples opens from here.
+    Arrived,
+    /// Walking home.
+    Returning,
+}
+
+impl MarchPhase {
+    /// The wire word of the unit's status while away.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MarchPhase::Marching => "marching",
+            MarchPhase::Arrived => "arrived",
+            MarchPhase::Returning => "returning",
+        }
+    }
+}
+
+/// **What an away unit is doing.** The party that carries it is found by its mission
+/// (`ExpeditionMission::Attack { unit, .. }`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnitMarch {
+    pub target: BandId,
+    /// The target's name as the sender knew it at launch.
+    pub target_name: String,
+    pub phase: MarchPhase,
+}
+
+impl Unit {
+    /// Whether the unit is away from its band.
+    pub fn is_away(&self) -> bool {
+        self.march.is_some()
+    }
 }
 
 /// **Every army in the world** and the counters that name them.
@@ -148,9 +192,18 @@ impl OrderOfBattle {
             .collect()
     }
 
-    /// What the band's Drafted units hold between them.
-    pub fn drafted_total(&self, band: BandId) -> u32 {
+    /// The band's Drafted units that are at home, in id order.
+    pub fn drafted_home_of(&self, band: BandId) -> Vec<UnitId> {
         self.drafted_of(band)
+            .into_iter()
+            .filter(|id| self.units.get(id).is_some_and(|unit| !unit.is_away()))
+            .collect()
+    }
+
+    /// What the band's Drafted units **at home** hold between them; an away unit's warriors are not
+    /// in the band.
+    pub fn drafted_total(&self, band: BandId) -> u32 {
+        self.drafted_home_of(band)
             .iter()
             .filter_map(|id| self.units.get(id))
             .map(|unit| unit.warriors)

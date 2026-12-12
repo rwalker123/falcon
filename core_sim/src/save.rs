@@ -185,7 +185,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 88 | Battles (#850): `SimState` gained `battles` (`Battles`, every battle and its id counter), `BattleGroup` gained `break_point`, `LaborAllocation` gained the Warrior card's `army_defence_share`, `militia_call` and `pursue`, and `FaunaConfig` species gained `speed` / `battle_success` (config only); a version-87 blob lacks them |
 /// | 89 | Battles layer (#850): `Contingent` holds `cohorts` (standing and tiredness) instead of one `standing`, `BattleGroup` gained `front` and `skill`, `Battle` gained `surprise`, `Herd` gained `previous_pos`, and `LaborAllocation` gained `front_order` and the band's `skill` (`BandSkill`); a version-88 blob lacks them |
 /// | 90 | The order of battle (#850): `SimState` gained `order_of_battle` (`Unit`s, the per-faction ladders and the id counter), and `LaborAllocation` lost `army_defence_share`, `pursue` and `front_order` to the band's Home unit's orders; a version-89 blob lacks the first and carries the others |
-pub const SAVE_FORMAT_VERSION: u32 = 90;
+/// | 91 | War between peoples (#850): a drafted `Unit` gained `march` (`UnitMarch`: the band it is sent against, its name and the march phase), and `ExpeditionMission` gained `Attack` (the party that carries an away unit, so an `ExpeditionRecord` can hold it); a version-90 blob lacks the first and cannot name the second |
+pub const SAVE_FORMAT_VERSION: u32 = 91;
 
 /// gzip level for the payload document.
 ///

@@ -1,0 +1,409 @@
+//! **Sending a unit - the march** (`docs/plan_battles.md` -> "Sending a unit, and what it carries";
+//! `.claude/rules/core_sim/battles.md` -> "War between peoples").
+//!
+//! A Drafted unit sent against another people's band leaves its band as a detached party
+//! ([`ExpeditionMission::Attack`]): its warriors come out of the band's cohort and Warrior row, its
+//! requested weapons out of the band's equipment, its food out of the band's larder, all carried
+//! under the one carry (`band-carry.md`). The unit stays in the order of battle, marked away
+//! ([`super::UnitMarch`]). This module holds the two command bodies, [`unit_supply`] (the one seam
+//! every reader of a unit's food and weapons asks) and the party lookup; the walking and the hunger
+//! are `crate::war`.
+
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+
+use super::orders::{applied, kind, own_unit, UnitApplied};
+use super::requested::default_requested;
+use super::system::sync_order_of_battle_world;
+use super::{MarchPhase, OrderOfBattle, UnitId, UnitKind, UnitMarch};
+use crate::carry::carry_capacity;
+use crate::combat_config::CombatConfigHandle;
+use crate::command_seam::CommandRefusal;
+use crate::components::{
+    available_workers, BandEquipment, BandId, BandName, Expedition, ExpeditionMission,
+    ExpeditionPhase, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand, StartingUnit,
+    Tile,
+};
+use crate::dealings::{check_destination, pack_of};
+use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob};
+use crate::expedition_config::ExpeditionConfigHandle;
+use crate::grid_utils::hex_distance_wrapped;
+use crate::labor_commands::refused;
+use crate::movement::{hexes_this_turn, MovementGrid, Mover};
+use crate::orders::FactionId;
+use crate::resources::{BandIdAllocator, SimulationConfig};
+use crate::scalar::Scalar;
+
+/// The id of the item-less kit a marching party carries as its `Expedition::kit`: its weapons are
+/// the unit's own requested items, not a kit's.
+const NO_KIT_ID: &str = "none";
+
+/// **What a unit carries and how long it lasts** - the one seam the muster, the wire and the AI read.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UnitSupply {
+    /// Turns of food the unit holds at its people's upkeep.
+    pub food_turns: f32,
+    /// Whether the unit has any food at all (`food_turns > 0`).
+    pub in_supply: bool,
+    /// Whole units of the weapons warriors may wield that the unit holds.
+    pub weapons: u32,
+}
+
+/// **A unit's supply, from what it holds.** `need_per_turn` is the unit's people's upkeep a turn; a
+/// unit with no people (or no need) reads no turns and is not in supply.
+pub fn unit_supply(food: f32, need_per_turn: f32, weapons: u32) -> UnitSupply {
+    let food_turns = if need_per_turn > 0.0 {
+        (food / need_per_turn).max(0.0)
+    } else {
+        0.0
+    };
+    UnitSupply {
+        food_turns,
+        in_supply: food_turns > 0.0,
+        weapons,
+    }
+}
+
+/// **The weapons warriors may wield that a ledger holds**, whole units over every such item.
+pub fn weapons_held(equipment: &EquipmentConfig, gear: &BandEquipment) -> u32 {
+    equipment
+        .weapons_for(KitJob::Warrior)
+        .into_iter()
+        .map(|item| gear.count_of(item))
+        .sum()
+}
+
+/// **A party's food upkeep a turn** for `people` - the one rate every detached party eats at.
+pub fn party_need_per_turn(people: f32, upkeep_per_worker: f32) -> f32 {
+    people * upkeep_per_worker
+}
+
+/// **The party that carries an away unit**, found by its mission.
+pub fn find_party(world: &mut World, unit: UnitId) -> Option<Entity> {
+    let mut query = world.query::<(Entity, &Expedition)>();
+    query
+        .iter(world)
+        .find(|(_, expedition)| {
+            matches!(&expedition.mission, ExpeditionMission::Attack { unit: id, .. } if *id == unit)
+        })
+        .map(|(entity, _)| entity)
+}
+
+fn band_entity(world: &mut World, band: BandId) -> Option<Entity> {
+    let mut query = world.query_filtered::<(Entity, &BandId), With<ResidentBand>>();
+    query
+        .iter(world)
+        .find(|(_, id)| **id == band)
+        .map(|(entity, _)| entity)
+}
+
+fn tile_position(world: &World, cohort: &PopulationCohort) -> Option<UVec2> {
+    world.get::<Tile>(cohort.current_tile).map(|t| t.position)
+}
+
+/// The warriors each item request asks for: the default set, then the unit's own overrides.
+fn wanted_items(
+    equipment: &EquipmentConfig,
+    warriors: u32,
+    defence_share: f32,
+    overrides: &BTreeMap<String, u32>,
+) -> BTreeMap<String, u32> {
+    let mut wanted = default_requested(equipment, warriors, defence_share);
+    for (item, count) in overrides {
+        wanted.insert(item.clone(), *count);
+    }
+    wanted
+}
+
+/// **SEND A UNIT AGAINST A BAND** - `unit_march <faction> <unit> <target_band> [food=<turns>]`.
+///
+/// Refused when the unit is not the faction's, is not Drafted, is away already, holds sub-units or
+/// no warriors; when the target is not a band this people knows (judged like a trade shipment's
+/// destination) or is of this people. Nothing is taken until every refusal has been passed.
+pub fn apply_unit_march(
+    world: &mut World,
+    faction: FactionId,
+    unit: u64,
+    target_band: u64,
+    food_turns: Option<u32>,
+) -> Result<UnitApplied, CommandRefusal> {
+    const VERB: &str = "unit_march";
+    let found = own_unit(world, faction, unit)?;
+    if found.kind != UnitKind::Drafted {
+        return Err(refused(
+            kind(),
+            format!("{VERB}: only a drafted unit can be sent; the army, a band's unit and its home guard stay."),
+        ));
+    }
+    if found.is_away() {
+        return Err(refused(
+            kind(),
+            format!("{VERB}: that unit is already away."),
+        ));
+    }
+    if world
+        .resource::<OrderOfBattle>()
+        .children(found.id)
+        .into_iter()
+        .next()
+        .is_some()
+    {
+        return Err(refused(
+            kind(),
+            format!("{VERB}: that unit holds sub-units; send them or move them out first."),
+        ));
+    }
+    if found.warriors == 0 {
+        return Err(refused(
+            kind(),
+            format!("{VERB}: that unit holds no warriors."),
+        ));
+    }
+    let Some(band) = found.band else {
+        return Err(refused(kind(), format!("{VERB}: that unit holds no band.")));
+    };
+    let Some(band_entity) = band_entity(world, band) else {
+        return Err(refused(kind(), format!("{VERB}: its band is gone.")));
+    };
+    let gate = check_destination(world, faction, band_entity, target_band, VERB)
+        .map_err(|reason| refused(kind(), reason))?;
+    if gate.destination_faction == faction {
+        return Err(refused(
+            kind(),
+            format!("{VERB}: band {target_band} is of your own people."),
+        ));
+    }
+    let target_name = {
+        let mut query = world.query::<(&BandId, &BandName)>();
+        query
+            .iter(world)
+            .find(|(id, _)| id.0 == target_band)
+            .map(|(_, name)| name.0.clone())
+            .unwrap_or_default()
+    };
+
+    // ---- resolved; from here the band is debited ---------------------------------------------
+    let equipment = world.resource::<EquipmentConfigHandle>().get();
+    let expedition_cfg = world.resource::<ExpeditionConfigHandle>().get();
+    let pack = pack_of(world, faction);
+    let battle = world.resource::<CombatConfigHandle>().get();
+    let (band_pos, cohort_template) = {
+        let cohort = world
+            .get::<PopulationCohort>(band_entity)
+            .ok_or_else(|| refused(kind(), format!("{VERB}: its band has no people.")))?
+            .clone();
+        (tile_position(world, &cohort), cohort)
+    };
+    let sim = world.resource::<SimulationConfig>();
+    let grid = MovementGrid {
+        width: sim.grid_size.x,
+        wrap: sim.map_topology.wrap_horizontal,
+    };
+    let from = band_pos.unwrap_or(gate.aim);
+    let distance = hex_distance_wrapped(from, gate.aim, grid.width, grid.wrap);
+    let pace = hexes_this_turn(
+        Mover::People,
+        from,
+        gate.aim,
+        battle.battle.movement_tuning(),
+        grid,
+    );
+    let walk_turns = if distance == 0 || pace == 0 {
+        0.0
+    } else {
+        (distance as f32 / pace as f32).ceil()
+    };
+    let wanted_turns = food_turns.map_or_else(
+        || 2.0 * walk_turns + battle.war.food_margin_turns,
+        |turns| turns as f32,
+    );
+    let warriors = found.warriors;
+    let orders = world
+        .resource::<OrderOfBattle>()
+        .effective_orders(found.id, &battle.battle)
+        .0;
+
+    // Detach the warriors from the band's cohort and the Warrior row.
+    let party_workers = Scalar::from_u32(warriors);
+    {
+        let mut cohort = world
+            .get_mut::<PopulationCohort>(band_entity)
+            .ok_or_else(|| refused(kind(), format!("{VERB}: its band has no people.")))?;
+        cohort.working = (cohort.working - party_workers).max(Scalar::zero());
+        cohort.sync_size();
+    }
+    let available_after = world
+        .get::<PopulationCohort>(band_entity)
+        .map(|cohort| available_workers(cohort.working))
+        .unwrap_or(0);
+    if let Some(mut allocation) = world.get_mut::<LaborAllocation>(band_entity) {
+        let row = allocation.workers_on(&LaborTarget::Warrior);
+        allocation.set_assignment(
+            LaborTarget::Warrior,
+            row.saturating_sub(warriors),
+            available_after,
+            None,
+        );
+    }
+
+    // The unit's requested weapons, freshest first, short stays short.
+    let wanted = wanted_items(&equipment, warriors, orders.defence_share, &found.requested);
+    let mut party_gear = BandEquipment::default();
+    let mut weapon_units = 0u32;
+    if let Some(mut gear) = world.get_mut::<BandEquipment>(band_entity) {
+        for (item, count) in &wanted {
+            weapon_units += gear.issue_item_to(item, *count, &mut party_gear);
+        }
+    }
+
+    // Food, in the band's proportions, in the room the weapons leave in the one carry.
+    let capacity = carry_capacity(warriors, &pack);
+    let weapon_load = Scalar::from_f32(weapon_units as f32 * pack.item_carry_weight);
+    let room = (capacity - weapon_load).max(Scalar::zero());
+    let wanted_food = Scalar::from_f32(
+        party_need_per_turn(warriors as f32, expedition_cfg.provision_upkeep_per_worker)
+            * wanted_turns,
+    );
+    let carried_cap = if wanted_food < room {
+        wanted_food
+    } else {
+        room
+    };
+    let provisions = world
+        .get_mut::<PopulationCohort>(band_entity)
+        .map(|mut band| band.stores.take_food_mix(carried_cap))
+        .unwrap_or_default();
+
+    // The party: the band's people, retasked.
+    let mut cohort = cohort_template;
+    cohort.children = Scalar::zero();
+    cohort.working = party_workers;
+    cohort.elders = Scalar::zero();
+    cohort.stores = crate::components::LocalStore::new();
+    cohort.stores.add_food_mix(&provisions);
+    cohort.age_turns = 0;
+    cohort.grievance = Scalar::zero();
+    cohort.sync_size();
+    let party_band_id = world.resource_mut::<BandIdAllocator>().allocate();
+    let party_name = world
+        .get::<BandName>(band_entity)
+        .cloned()
+        .unwrap_or_else(|| BandName(String::default()));
+    let (unit_kind, unit_tags) = world
+        .get::<StartingUnit>(band_entity)
+        .map(|u| (u.kind.clone(), u.tags.clone()))
+        .unwrap_or_else(|| ("expedition".to_string(), Vec::new()));
+    let none_kit = equipment
+        .kit(NO_KIT_ID)
+        .expect("the roster ships the item-less `none` kit");
+    let provisions_total = provisions.total().to_f32();
+    let mission = ExpeditionMission::Attack {
+        target: BandId(target_band),
+        unit: found.id,
+        target_name: target_name.clone(),
+    };
+    world.spawn((
+        cohort,
+        party_band_id,
+        party_name,
+        LaborAllocation::default(),
+        party_gear,
+        StartingUnit::new(unit_kind, unit_tags),
+        Expedition {
+            home_band: band_entity,
+            mission,
+            phase: ExpeditionPhase::Outbound,
+            announced: false,
+            pending_reveal: Vec::new(),
+            pending_contacts: Default::default(),
+            kit: none_kit,
+            cargo: Default::default(),
+            defection_pull: Scalar::zero(),
+            station_reports: Vec::new(),
+            goodwill_news: Default::default(),
+            exchange_return: Default::default(),
+            unpaid_return: Default::default(),
+            launch_tile: band_pos,
+            scout_pack: Default::default(),
+            aim: None,
+        },
+    ));
+    crate::yield_seed::restaff_and_reseed(world, band_entity);
+
+    if let Some(unit) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&found.id)
+    {
+        unit.march = Some(UnitMarch {
+            target: BandId(target_band),
+            target_name: target_name.clone(),
+            phase: MarchPhase::Marching,
+        });
+    }
+    let need = party_need_per_turn(warriors as f32, expedition_cfg.provision_upkeep_per_worker);
+    let supply = unit_supply(provisions_total, need, weapon_units);
+    let short_food = if carried_cap < wanted_food {
+        format!(
+            " It could carry only {:.0} turns of the {:.0} it was given room for.",
+            supply.food_turns, wanted_turns
+        )
+    } else {
+        String::new()
+    };
+    Ok(applied(
+        world,
+        found.id,
+        &format!(
+            "marches on {} with {warriors} warriors, {weapon_units} weapons and {:.0} turns of food.{short_food}",
+            if target_name.is_empty() {
+                format!("band {target_band}")
+            } else {
+                target_name
+            },
+            supply.food_turns,
+        ),
+    ))
+}
+
+/// **TURN AN AWAY UNIT HOME** - `unit_recall <faction> <unit>`. The party walks home as any
+/// returning party does and folds back into its band; the unit's survivors rejoin the Warrior row
+/// when it lands. Refused when the unit is not the faction's or is not away.
+pub fn apply_unit_recall(
+    world: &mut World,
+    faction: FactionId,
+    unit: u64,
+) -> Result<UnitApplied, CommandRefusal> {
+    let found = own_unit(world, faction, unit)?;
+    if !found.is_away() {
+        return Err(refused(kind(), "unit_recall: that unit is not away."));
+    }
+    send_home(world, found.id);
+    Ok(applied(world, found.id, "is recalled and turns for home"))
+}
+
+/// Turn a unit's party for home, and mark the unit returning.
+pub fn send_home(world: &mut World, unit: UnitId) {
+    if let Some(party) = find_party(world, unit) {
+        if let Some(mut expedition) = world.get_mut::<Expedition>(party) {
+            expedition.phase = ExpeditionPhase::Returning;
+        }
+        world
+            .entity_mut(party)
+            .remove::<crate::components::BandTravel>();
+    }
+    if let Some(march) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&unit)
+        .and_then(|u| u.march.as_mut())
+    {
+        march.phase = MarchPhase::Returning;
+    }
+}
+
+/// Re-sync the tree first (a hand-built world with no tree gets one); used by the war system.
+pub fn sync(world: &mut World) {
+    sync_order_of_battle_world(world);
+}

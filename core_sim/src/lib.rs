@@ -148,6 +148,7 @@ mod victory;
 mod visibility;
 mod visibility_config;
 mod visibility_systems;
+pub mod war;
 mod wellbeing_config;
 pub mod work_party;
 pub mod world_roster;
@@ -1583,7 +1584,11 @@ pub fn build_headless_app() -> App {
                 // `discover_sites` picks up any site on the newly-flushed Discovered tiles.
                 // **`Commands`**: it re-aims and despawns parties, and the edge to `advance_dealings`
                 // is the sync point that lands them.
-                systems::advance_expeditions.after(systems::advance_band_movement),
+                // **The march**: walks, feeds and starves every away unit's party, and settles the
+                // units whose party folded home. Before `advance_expeditions`, which skips an
+                // `Attack` party until it is `Returning`.
+                war::advance_war.after(systems::advance_band_movement),
+                systems::advance_expeditions.after(war::advance_war),
                 // Pending dealings: an offer `advance_expeditions` just posted is judged against
                 // its deadline and its waiting party in the same turn; silence is a refusal.
                 dealings::advance_dealings.after(systems::advance_expeditions),

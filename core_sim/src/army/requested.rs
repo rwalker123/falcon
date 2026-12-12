@@ -103,7 +103,7 @@ pub fn requested_rows(
         oob.units.values().filter_map(|unit| unit.band).collect();
     for band in bands {
         let mut left = stock.get(&band).cloned().unwrap_or_default();
-        let mut order = oob.drafted_of(band);
+        let mut order = oob.drafted_home_of(band);
         order.extend(oob.band_unit(band, UnitKind::Home));
         for id in order {
             let Some(unit) = oob.get(id) else { continue };

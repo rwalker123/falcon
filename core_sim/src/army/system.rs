@@ -105,6 +105,7 @@ impl OrderOfBattle {
                 warriors: 0,
                 orders: None,
                 requested: BTreeMap::new(),
+                march: None,
             },
         );
         id
@@ -194,7 +195,7 @@ impl OrderOfBattle {
             let mut excess = self
                 .drafted_total(facts.band)
                 .saturating_sub(facts.warriors);
-            for id in self.drafted_of(facts.band).into_iter().rev() {
+            for id in self.drafted_home_of(facts.band).into_iter().rev() {
                 if excess == 0 {
                     break;
                 }

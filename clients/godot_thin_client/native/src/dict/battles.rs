@@ -149,6 +149,11 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("front_order", unit.frontOrder().unwrap_or_default());
         let _ = dict.insert("pursue", unit.pursue());
         let _ = dict.insert("requested", &unit_items_to_array(unit.requested()));
+        let _ = dict.insert("status", unit.status().unwrap_or_default());
+        let _ = dict.insert("target_band", unit.targetBand() as i64);
+        let _ = dict.insert("target_name", unit.targetName().unwrap_or_default());
+        let _ = dict.insert("food_turns", f64::from(unit.foodTurns()));
+        let _ = dict.insert("in_supply", unit.inSupply());
         array.push(&dict.to_variant());
     }
     array

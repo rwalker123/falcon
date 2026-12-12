@@ -7317,11 +7317,22 @@ fn handle_unit_order(
         UnitOrderAction::Move { unit, parent } => {
             unit_orders::apply_unit_move(world, faction, *unit, *parent)
         }
-        // The war verbs parse, round-trip and are classified; their sim body (the march, the
-        // recall and the victory order) is not built yet, so each is refused by name.
-        UnitOrderAction::March { .. }
-        | UnitOrderAction::Recall { .. }
-        | UnitOrderAction::Victory { .. } => Err(core_sim::command_seam::CommandRefusal::Refused {
+        UnitOrderAction::March {
+            unit,
+            target_band,
+            food_turns,
+        } => core_sim::army::march::apply_unit_march(
+            world,
+            faction,
+            *unit,
+            *target_band,
+            *food_turns,
+        ),
+        UnitOrderAction::Recall { unit } => {
+            core_sim::army::march::apply_unit_recall(world, faction, *unit)
+        }
+        // The victory order parses, round-trips and is classified; its sim body is not built yet.
+        UnitOrderAction::Victory { .. } => Err(core_sim::command_seam::CommandRefusal::Refused {
             kind: CommandEventKind::BattleRound,
             reason: "Sending a unit to war is not available yet.".to_string(),
         }),

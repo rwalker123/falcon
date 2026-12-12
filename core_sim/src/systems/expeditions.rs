@@ -1562,6 +1562,13 @@ pub fn advance_expeditions(
             })
             .unwrap_or(false);
         let mission = expedition.mission.clone();
+        // **A marching unit is the war system's until it turns for home** (`crate::war`): it walks,
+        // eats and halts there, and only a Returning one takes the generic fold-back below.
+        if matches!(mission, ExpeditionMission::Attack { .. })
+            && !matches!(expedition.phase, ExpeditionPhase::Returning)
+        {
+            continue;
+        }
 
         // A raiding party whose herd is lost/extinct flips to Returning (folds back via the shared
         // arm below), with a feed line — what it carries still comes home. For a denial raid a lost
