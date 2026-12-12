@@ -637,17 +637,22 @@ that, not a different model.
 The attacker's panel offers three orders once the camp falls.
 
 - **Raid**: take goods and captives, within the pack. Goods and the march food share one carry (the
-  one carry system); captives walk, capped at a number per warrior guarding them.
-- **Raze**: a raid that also burns the stores left behind and wrecks what is built. The band stays
-  where it is, poorer.
-- **Conquer**: the band goes over to the attacker's people through the defection seam, with unrest
-  that fades over a number of turns.
+  one carry system); captives walk, capped at a number per warrior guarding them. Captives are
+  working people: they join the raiders' band as workers, never as warriors.
+- **Raze**: a raid that also burns the stores left behind and wrecks what is built (its fields and
+  herds; roads are not razed). The band stays where it is, poorer.
+- **Conquer**: the band goes over to the attacker's people through the defection seam, with unrest.
+  The unrest is grievance, so it fades once the band is content under its new people and grows while
+  it is not — a band that stays unhappy can break away.
+- **Withdraw**: come home with nothing. A unit given no order raids after a few turns.
 - Every take, cap and unrest figure is a config lever.
 
 ### The AI's appetite for war
 
 - **A weight on the AI profile**, with `will_raid` staying the gate: a profile that will not raid
-  never attacks; one that will weighs a war against its other wants by this weight.
+  never attacks; one that will weighs a war against its other wants by this weight. The rover
+  profile raids; the forager does not.
+- **It attacks only a people it has met**, and only a band it judges weaker, one war at a time.
 - What an attack costs in goodwill and treaties is #954.
 
 ### Logistics: one network for the whole civilization (#955)
