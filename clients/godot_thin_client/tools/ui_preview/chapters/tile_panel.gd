@@ -337,8 +337,7 @@ func _chip_text(strip: Node, index: int) -> String:
 	var chip := strip.get_child(index)
 	if chip.get_child_count() == 0:
 		return ""
-	var label := chip.get_child(0) as Label
-	return label.text if label != null else ""
+	return String(chip.get_meta(SelectionCardController.CHIP_TEXT_META, ""))
 
 ## The forage drawer's standing-summary text (the first child of `%ForageAssignControls` is the
 ## summary HFlowContainer; its first child is the main status Label).
@@ -896,7 +895,9 @@ func _chip_ink(strip: Node, index: int) -> Color:
 	var chip := strip.get_child(index)
 	if chip.get_child_count() == 0:
 		return Color()
-	var label := chip.get_child(0) as Label
+	# The chip's face is a row of an optional warn art and the Label; the Label is its last child.
+	var row := chip.get_child(0)
+	var label := row.get_child(row.get_child_count() - 1) as Label if row.get_child_count() > 0 else null
 	return label.get_theme_color("font_color") if label != null else Color()
 
 ## The hover text of the chip at `index` in the pinned chip strip (the tooltip lives on the chip's
@@ -1720,6 +1721,10 @@ func run(harness) -> void:
 		h._hud._selectioncard._tile_chip_slots == LETHAL_CHIP_SLOTS)
 	h._assert_hud("…the face carries the ⚠ ahead of the band and the reading it is struck from",
 		_chip_text(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == LETHAL_COLD_CLIMATE_CHIP)
+	h._assert_hud("…and that ⚠ is the warn ART, tinted DANGER, not the glyph text",
+		Q.has_symbol_art(h._hud.tile_chips.get_child(LETHAL_CHIP_SLOTS.find("climate")), SymbolSprites.KEY_WARN)
+			and not Q.has_label_containing(h._hud.tile_chips.get_child(LETHAL_CHIP_SLOTS.find("climate")),
+				SymbolSprites.WARN_GLYPH))
 	h._assert_hud("…and it wears DANGER, the palette this chip once refused on principle",
 		_chip_ink(h._hud.tile_chips, LETHAL_CHIP_SLOTS.find("climate")) == HudStyle.DANGER)
 	h._assert_hud("…its hover names what happens to the people, and the rate it happens at",

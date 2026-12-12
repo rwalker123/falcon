@@ -178,8 +178,14 @@ static func build(model: Dictionary, handlers: Dictionary, sheet: bool = false) 
         marks.add_child(floor_label)
     var warn_lines: Array = model.get(M_WARN_LINES, [])
     if not warn_lines.is_empty():
-        var warn := _mark_label(HudSelectionVocab.RUNG_HAZARD_GLYPH, HudStyle.WARN,
-            HudWorkVocab.WORK_STRIP_WARN_SEPARATOR.join(PackedStringArray(warn_lines)))
+        var warn_tip := HudWorkVocab.WORK_STRIP_WARN_SEPARATOR.join(PackedStringArray(warn_lines))
+        var warn: Control = SymbolSprites.warn_rect(HudWorkVocab.WORK_ROW_FONT_SIZE, HudStyle.WARN)
+        if warn != null:
+            # The art in the glyph's place; PASS so the tooltip shows and the press still reaches the row.
+            warn.mouse_filter = Control.MOUSE_FILTER_PASS
+            warn.tooltip_text = warn_tip
+        else:
+            warn = _mark_label(HudSelectionVocab.RUNG_HAZARD_GLYPH, HudStyle.WARN, warn_tip)
         warn.set_meta(HudWorkVocab.WORK_STRIP_WARN_META, warn_lines)
         marks.add_child(warn)
     var info_tip := String(model.get(M_INFO_TIP, ""))
@@ -229,7 +235,16 @@ static func _add_rung_mark(marks: HBoxContainer, model: Dictionary, handlers: Di
     var mark: Control
     if ring:
         var ring_btn := Button.new()
-        ring_btn.text = HudWorkVocab.WORK_ROW_RING_FORMAT % glyph
+        var ring_art := HudSprites.for_mark(String(model.get(M_RUNG_ART, "")))
+        if ring_art != null:
+            # Art OR glyph, never both: the verb's art is the button's icon (capped to the face font so a
+            # 256px source cannot size the row), and the text is the chevron alone.
+            ring_btn.icon = ring_art
+            ring_btn.expand_icon = true
+            ring_btn.add_theme_constant_override("icon_max_width", HudWorkVocab.WORK_ROW_FONT_SIZE)
+            ring_btn.text = HudWorkVocab.WORK_ROW_RING_CHEVRON
+        else:
+            ring_btn.text = HudWorkVocab.WORK_ROW_RING_FORMAT % glyph
         ring_btn.focus_mode = Control.FOCUS_NONE
         ring_btn.tooltip_text = HudWorkVocab.WORK_ROW_RING_TOOLTIP
         HudStyle.apply_button(ring_btn, "ghost")

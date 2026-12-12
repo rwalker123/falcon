@@ -44,7 +44,7 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
 - **SECONDARY — herds / food sites / wondrous sites / worked WORKINGS** ring the hex in **fixed edge
   slots**
   (`SECONDARY_SLOT_OFFSETS`, near the hex corners), computed once per frame in
-  `_compute_secondary_slots` by category priority **wonder → food → herd → working** (sequential fill,
+  `_compute_secondary_slots` by category priority **sacred → wonder → food → herd → working** (sequential fill,
   so icons never jump frame-to-frame). Cap `SECONDARY_VISIBLE_CAP` (3) visible icons; extras
   collapse into a `+N` overflow chip (`_draw_secondary_overflow`). Glyphs drop the old dark
   backing disc for a 1px drop shadow (`_draw_marker_glyph`). Herd migration arrow is thinner
@@ -79,7 +79,8 @@ request.
 
 **IT IS A FOURTH SECONDARY CATEGORY, APPENDED LAST, AND THE EXISTING THREE DO NOT MOVE.** Sequential
 fill is what stops icons jumping frame-to-frame, so a new category earns the END of `wonder → food →
-herd` rather than a place inside it; on the rare hex already carrying three secondaries the working
+herd` rather than a place inside it (sacred ground is the one category placed FIRST — see "Sacred ground"
+below); on the rare hex already carrying three secondaries the working
 falls into the `+N` chip, which reports it as `⚒` through the roll-up the chip already carries. A
 worked working is **not promoted** past a herd for the same reason a ready source is not — see
 "A ready source is deliberately NOT promoted into a visible slot" in the slot-lookup section.
@@ -347,15 +348,16 @@ The party stays in `units`, so the select-then-cycle ring and Occupants still li
 its host's drawn token (a stale ghost) is not badged and draws its own disc. `BandMarkerRenderer.station_badge_tiles()` / `station_badge_geometry()` report where the badge drew
 (`harness-map-probes.md` → `map_station_badge`).
 
-**THE MAP MARKER DRAWS ART, THE GLYPH IS ITS FALLBACK.** Scout, deny, trade and station resolve bundled PNGs
+**THE MAP MARKER DRAWS ART, THE GLYPH IS ITS FALLBACK.** Scout, deny, trade, station and envoy resolve bundled PNGs
 through `ExpeditionSprites.for_mission` (`assets/icons/expeditions/` — the footprints, the animal
-skull and the cloth bundle, the band verb's `hud/` subjects redrawn in the map-marker house style),
+skull, the cloth bundle and the rolled hide, the band verb's `hud/` subjects redrawn in the map-marker house style),
 drawn by `MapView._draw_marker_sprite` centred in the same dark disc and faction ring, in a box of
 `EXPEDITION_SPRITE_SIZE_FACTOR` × the marker's diameter. The keyed PNGs carry their own padding, so
 that box sits a little inside the ring where the glyph factor would overrun it. **Hunt has no art**
 (the expedition hunt is being retired): it answers `null` and keeps its 🏹 through the glyph path,
 as would any mission whose art failed to load. The party's mission-to-art key follows the glyph's
-own default, so a party that is not hunting, denying or trading reads as a scout on both faces.
+own default, so a party on none of the named missions reads as a scout on both faces. An envoy read as
+a scout this way until it took its own branch and art (`MapView.EXPEDITION_ENVOY_*`).
 
 **The phase decorations draw over whichever face the marker wears** (`_draw_expedition_phase_marks`),
 and they stay gated on `is_hunt`. The green pip means *"carrying a haul HOME"*; a denial party's haul
@@ -380,6 +382,8 @@ nameplate BELOW (`_draw_band_banner` / `_draw_band_name_pill`), the over-cap cou
 end or bottom-right (`BAND_COUNT_BADGE_OFFSET`). Up-left is the one free corner. (The travel arrow
 points wherever the destination is and can reserve nothing; it is a thin line and reads through a
 glyph.)
+
+**THE MARK IS BUNDLED ART, TINTED.** `_draw_band_lethal_mark` draws `SymbolSprites` `warn` (one white tone) through `_draw_marker_sprite` tinted `HudStyle.DANGER`, falling back to the ⚠ glyph when the art is absent. The overflow chip's `+N ⚠` (`MapView._draw_count_pill`) and a source badge's hazard suffix (`BandOverlayRenderer._draw_source_badge`, when the rung art draws) take the same art tinted `HudStyle.WARN` / the rung colour; the glyph stays in the string the harness reads. See `sprites-widgets.md` → "The symbols family".
 
 ### Two things the FIRST cut got wrong, and both needed a render to find
 
@@ -425,9 +429,10 @@ new (its travel line covers it).
 - **The badge** (`BandMarkerRenderer._draw_band_follow_badge`): drawn on the active band when
   `MapView.unit_follows_herd` — ANY hunt row with the flag. It sits at the token's upper-right, on the
   food dot's diagonal but PAST it (`BAND_FOLLOW_BADGE_OFFSET_FACTOR`), and is gated on
-  `ICON_MIN_DETAIL_RADIUS` like the nameplate. **The disc is LIGHT (`HudStyle.INK`) with a
-  `PANEL_SOLID` rim, and that was measured**: the footprints are a dark colour-font glyph that ignores
-  the tint, so on a `PANEL_SOLID` disc they vanished on the first render.
+  `ICON_MIN_DETAIL_RADIUS` like the nameplate. It draws the `HudSprites` `follow` hoofprint, which is
+  pale, on a DARK disc (`PANEL_SOLID`) with an `INK` rim. **The 👣 glyph fallback keeps the LIGHT disc
+  (`HudStyle.INK`) with a `PANEL_SOLID` rim, and that was measured**: the footprints are a dark
+  colour-font glyph that ignores the tint, so on a `PANEL_SOLID` disc they vanished on the first render.
 - **The ring and the arrow** (`SecondaryMarkerRenderer`): `MapView.followed_herd_ids()` — player bands
   only — is pushed each frame (`set_followed_herds`, the `set_hidden_source_state` pattern). A followed
   herd gets a thin dashed `SIGNAL` ring (`_draw_follow_ring`, `HERD_FOLLOW_RING_*`, drawn UNDER the
@@ -502,6 +507,7 @@ dot at upper-right, which is why upper-left is where the disc goes.
   from `HudSelectionVocab.HELD_TIER_MARKS` (falling back to the rung's own) and the tier's label. A deposit
   working carries a rung key instead of quotes, so `held_working_mark` resolves it through `MapView.ladder_rung_catalog`
   and gives its branch's first rung no mark. A step the config adds is drawn with no client edit.
+- **The disc draws the verb's bundled art where there is one** (`HudSprites.for_policy`, through `MapView._draw_marker_sprite`, sized `HELD_MARK_ART_FACTOR` of the disc's diameter), carried on the entry as `held_verb`; the glyph is the fallback, and a tier mark (the Pen's `★`) draws `SymbolSprites` `star` art tinted `HudStyle.INK`.
 - **It rides the badge entry** (`held_glyph`, `held_label`), queued by `_queue_source_badge` and drawn in
   `flush_yield_labels` after the plate, so it exists only where the marker drew. A remembered hex draws no
   worked marker and therefore no mark; its rung is already redacted.
@@ -517,3 +523,24 @@ dot at upper-right, which is why upper-left is where the disc goes.
 `tribe_member_names`, `Village · 3 bands`) when the band is in a tribe, else its own
 `settlement_stage_*`. The map token, the selection card's roster row and the Band panel header all read
 it, so one band wears one mark everywhere.
+
+## Sacred ground holds slot 0
+
+The player's sacred-ground urn is the FIRST secondary category (`sacred → wonder → food → herd →
+working`), so on its hex it always holds `SECONDARY_SLOT_OFFSETS[0]` (upper-left) and every other icon
+shifts down one slot. It counts toward `SECONDARY_VISIBLE_CAP`, so a hex with the urn shows at most two
+other icons before the `+N` chip. It used to be drawn at the hex centre, under the band tokens, and a
+band standing on its own sacred ground hid it.
+
+- **The tile set is one function.** `BandOverlayRenderer.compute_belief_places()` returns the distinct
+  `belief_anchor_x/y` tiles of the player's bands with `has_belief_anchor`; `MapView._draw` threads it into
+  `SecondaryMarkerRenderer.set_belief_places` ahead of `compute_slots` (the `set_worked_workings` hand-off)
+  and `draw_belief_places` reads the same function, so the reserved slot and the drawn urn cannot disagree.
+  `belief_key(x, y)` is the slot key. There is no fog filter: the player's own sacred ground draws whatever
+  the visibility.
+- **FAR-ZOOM EXCEPTION.** `compute_slots` returns early below `ICON_MIN_DETAIL_RADIUS` and assigns nothing,
+  but the urn has always drawn at every zoom, so `draw_belief_places` draws it at the slot-0 offset directly
+  instead of asking `slot_of` — the one marker that does not follow the slot lookup.
+- **Size and look** are the secondary icon size (`MapView.secondary_icon_size`): a dark disc that diameter,
+  a `HudStyle.BELIEF` ring, the `BeliefSprites` urn (the `⚱` glyph as fallback). It draws under the band
+  tokens, where it no longer collides with them. The reach outlines and `show_belief_place` are unchanged.

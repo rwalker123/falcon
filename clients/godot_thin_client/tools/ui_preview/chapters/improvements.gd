@@ -288,7 +288,8 @@ const BUILD_CREW_UNDIPPED_TAKE := "0.96"
 ## longer exists. The caller spells the expected value from the shipped format, so the claim stays
 ## about which of the four hazard states this is and what colour it wears.
 func _rung_value_markup(value: String, hex: String) -> String:
-	return "[color=#%s]%s[/color]" % [hex, value]
+	return "[color=#%s]%s[/color]" % [hex, SymbolSprites.swap_glyph_hex(
+		DetailFormat.rung_badge_markup(value), hex)]
 
 ## **ONE RUNG ROW'S VALUE AT A GIVEN PUBLISHED TURN ANSWER**, asked of the producer over a source
 ## dict carrying nothing but that answer and this chapter's meter — the shape that reaches the states
@@ -1837,7 +1838,7 @@ func _a_declared_build_with_no_builders_says_so() -> void:
 	# **WORD AND TINT IN ONE NEEDLE**, the treatment the building/reverting A/B takes: the row was not
 	# merely missing, and a version of it in the build's own neutral ink would be the same lie.
 	h._assert_hud("a declared build with no builders states its rung row at a meter of ZERO",
-		h._hud.tile_detail.text.contains("[color=#%s]%s[/color]" % [
+		Readout.art_to_glyph(h._hud.tile_detail.text).contains("[color=#%s]%s[/color]" % [
 			HudStyle.WARN_HEX, DetailFormat.BUILD_UNSTARTED_VALUE]))
 	# **AND IT IS TOLD FROM AN OFFER IN WORDS.** The declaration used to render as RUNNING — a meter at
 	# 0% with no way back off it, reported from play — and then as a TICKED checkbox, whose tick was

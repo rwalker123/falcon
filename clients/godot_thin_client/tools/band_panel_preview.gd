@@ -1,5 +1,7 @@
 extends Node
 
+const Readout := preload("res://tools/ui_preview/readouts.gd")
+
 ## Dev-only preview harness for the dockable Band / City panel (slice 2 scaffold).
 ##
 ## Instances the real BandCityPanel alongside a real HudLayer, wires the panel's
@@ -3856,7 +3858,8 @@ func _pool_card_answers(role_name: String) -> Dictionary:
 		"glyphs": drawn.map(func(c: Control) -> String:
 			return String(c.get_meta(HudWorkVocab.WORK_ROW_MARKS_META))),
 		"mark_ink": Color.TRANSPARENT if drawn.is_empty() \
-			else drawn[0].get_theme_color(FONT_COLOR_THEME_KEY),
+			else (drawn[0].modulate if drawn[0] is TextureRect \
+				else drawn[0].get_theme_color(FONT_COLOR_THEME_KEY)),
 		"title_ink": Color.TRANSPARENT if title == null \
 			else title.get_theme_color(FONT_COLOR_THEME_KEY),
 	}
@@ -4250,16 +4253,17 @@ func _assert_kit_short_marks() -> void:
 	_assert_band_panel("work kit mark — …and neither does the row on the kit that carries nothing (\"%s\")"
 		% String(itemless_model.get("kit_note", "")), String(itemless_model.get("kit_note", "x")) == "")
 	# **AND IT IS REALLY DRAWN, in the amber that says *look here*.** Found by META on the strip's ⚠.
-	var drawn: Label = null
+	var drawn: TextureRect = null
 	for control in _collect_meta_controls(_panel, HudWorkVocab.WORK_STRIP_WARN_META, []):
-		if (control.get_meta(HudWorkVocab.WORK_STRIP_WARN_META) as Array).has(short_note) and control is Label:
-			drawn = control as Label
+		if (control.get_meta(HudWorkVocab.WORK_STRIP_WARN_META) as Array).has(short_note) and control is TextureRect:
+			drawn = control as TextureRect
 	_assert_band_panel("work kit mark — …and a row on the board really MOUNTS it (%s)"
 			% ("found" if drawn != null else "no strip ⚠ carries it"), drawn != null)
 	if drawn == null:
 		return
-	_assert_band_panel("work kit mark — …in the WARN amber",
-		drawn.get_theme_color(FONT_COLOR_THEME_KEY).is_equal_approx(HudStyle.WARN))
+	_assert_band_panel("work kit mark — …as the bundled warn art, in the WARN amber",
+		drawn.texture == SymbolSprites.for_symbol(SymbolSprites.KEY_WARN)
+		and drawn.texture != null and drawn.modulate.is_equal_approx(HudStyle.WARN))
 
 ## The press target inside a strip's ladder chip (the chip is a container; its `Button` is the control).
 func _chip_button(chip: Node) -> Button:
@@ -5675,6 +5679,10 @@ const ACTION_BAR_MEASURE_TOLERANCE := 0.5
 const PROBE_ACTION_ID := &"preview_probe"
 const PROBE_ACTION_GLYPH := "✦"
 const PROBE_ACTION_TOOLTIP := "Preview probe action"
+## Extra probe actions the wrap claim registers: enough that the bar cannot fit one row on a LEFT dock
+## (each button is about 40px against a ~400px interior, so this many more than fills two rows).
+const WRAP_PROBE_COUNT := 14
+const WRAP_PROBE_ID_FORMAT := "preview_wrap_probe_%d"
 
 ## GUARD: **ONE REGISTRY, TWO MOUNT POINTS — the actions ride the BAR on a vertical dock and the
 ## SUBJECT ROW on a horizontal one, they RE-HOME when the edge changes under them, and the mount that
@@ -5710,17 +5718,18 @@ func _assert_action_registry() -> void:
 	# feature count.
 	var one_card := card.get_combined_minimum_size().x
 	var one_header := header.get_combined_minimum_size().x
-	var one_bar := _panel._action_row.get_combined_minimum_size().x
+	var one_bar := _action_row_extent()
 
 	_panel.register_action(PROBE_ACTION_ID, PROBE_ACTION_GLYPH, PROBE_ACTION_TOOLTIP)
 	await _settle()
 	var two_card := card.get_combined_minimum_size().x
 	var two_header := header.get_combined_minimum_size().x
-	var two_bar := _panel._action_row.get_combined_minimum_size().x
+	var two_bar := _action_row_extent()
 
-	# VACUITY: the second action must really be ON the bar and really have widened IT, or the two
+	# VACUITY: the extra action must really be ON the bar and really have lengthened its laid-out run
+	# (the flow row's MINIMUM no longer grows with the count, so the extent is the witness), or the two
 	# "unchanged" claims below hold because nothing was added.
-	_assert_band_panel("registering ONE MORE action puts another glyph on the bar (%d buttons of %d expected, row %.0f -> %.0fpx)"
+	_assert_band_panel("registering ONE MORE action puts another glyph on the bar (%d buttons of %d expected, row content %.0f -> %.0fpx)"
 		% [_panel._action_buttons.size(), shipped + 1, one_bar, two_bar],
 		_panel._action_buttons.size() == shipped + 1
 			and two_bar > one_bar + ACTION_BAR_MEASURE_TOLERANCE)
@@ -5735,6 +5744,7 @@ func _assert_action_registry() -> void:
 	var vertical_bar_height := _panel._action_bar_height()
 	var vertical_bar_gap := _header_to_body_gap()
 	var vertical_zone_with_bar := _panel.zone_size(BandCityPanel.ZONE_BAND).y
+	await _assert_action_bar_wraps(vertical_bar_height, vertical_zone_with_bar, two_card)
 
 	# ---- the RE-HOME: a runtime edge change moves the glyphs to the other mount --------------------
 	# The dock is changed exactly as the chooser changes it, with no rebuild and no reload, and the
@@ -5804,7 +5814,7 @@ func _assert_action_registry() -> void:
 	# panel registers the ▲ with the cairn art (issue #581), so dropping the argument here would hand
 	# every frame after this block a text face the product does not draw.
 	_panel.register_action(BandCityPanel.ACTION_CRAFTING, BandCityPanel.CRAFTING_GLYPH,
-		BandCityPanel.CRAFTING_TOOLTIP)
+		BandCityPanel.CRAFTING_TOOLTIP, Callable(), SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT))
 	_panel.register_action(BandCityPanel.ACTION_KNOWLEDGE, BandCityPanel.KNOWLEDGE_GLYPH,
 		BandCityPanel.KNOWLEDGE_TOOLTIP, Callable(),
 		HudSprites.for_mark(HudKnowledgeVocab.LAUNCH_MARK))
@@ -5815,6 +5825,65 @@ func _assert_action_registry() -> void:
 	_assert_action_mount_pairing("re-docking TOP -> LEFT", BandCityPanel.ACTION_MOUNT_BAR)
 
 	await _assert_collapse_re_home()
+
+## The laid-out extent of the bar's buttons: the rightmost button's right edge. A flow row's MINIMUM
+## width is one button whatever the count, so growth is read off where the children actually sit.
+func _action_row_extent() -> float:
+	var extent := 0.0
+	for child in _panel._action_row.get_children():
+		var control := child as Control
+		if control != null and control.visible:
+			extent = maxf(extent, control.position.x + control.size.x)
+	return extent
+
+
+## The number of rows the bar's buttons occupy, counted as distinct vertical positions.
+func _action_row_count() -> int:
+	var tops: Array[int] = []
+	for child in _panel._action_row.get_children():
+		var control := child as Control
+		if control != null and control.visible and not tops.has(roundi(control.position.y)):
+			tops.append(roundi(control.position.y))
+	return tops.size()
+
+
+## GUARD: the vertical dock's action bar WRAPS rather than widening the card. Registers enough probe
+## actions that one row cannot hold them, then asserts two rows, an unmoved card minimum, a
+## `_action_bar_height()` equal to the bar's drawn height, and a band zone that lost exactly that
+## height; retiring them returns the bar to one row at its single-row height. PNG-less.
+func _assert_action_bar_wraps(one_row_height: float, one_row_zone: float, card_min: float) -> void:
+	var rows_before := _action_row_count()
+	var ids: Array[StringName] = []
+	for i in WRAP_PROBE_COUNT:
+		var id := StringName(WRAP_PROBE_ID_FORMAT % i)
+		ids.append(id)
+		_panel.register_action(id, PROBE_ACTION_GLYPH, PROBE_ACTION_TOOLTIP)
+	await _settle()
+	await _settle()
+	var rows := _action_row_count()
+	var bar_height: float = _panel._action_bar.size.y
+	var reported: float = _panel._action_bar_height()
+	var zone: float = _panel.zone_size(BandCityPanel.ZONE_BAND).y
+	var card_now: float = _panel._panel.get_combined_minimum_size().x
+	_assert_band_panel("the bar wraps when its buttons cannot fit one row (%d row(s) -> %d, %d buttons)"
+		% [rows_before, rows, _panel._action_buttons.size()], rows_before == 1 and rows >= 2)
+	_assert_band_panel("…and the card's minimum width does not move for it (%.1f -> %.1fpx)"
+		% [card_min, card_now], absf(card_now - card_min) <= ACTION_BAR_MEASURE_TOLERANCE)
+	_assert_band_panel("…and _action_bar_height() is the bar's drawn height (%.1f vs %.1fpx)"
+		% [reported, bar_height], absf(reported - bar_height) <= ACTION_BAR_MEASURE_TOLERANCE
+			and reported > one_row_height + ACTION_BAR_MEASURE_TOLERANCE)
+	_assert_band_panel("…and the band zone lost exactly that extra height (%.0f -> %.0fpx, bar %.0f -> %.0f)"
+		% [one_row_zone, zone, one_row_height, reported],
+		absf((one_row_zone - zone) - (reported - one_row_height)) <= ACTION_BAR_MEASURE_TOLERANCE)
+	for id in ids:
+		_panel.unregister_action(id)
+	await _settle()
+	await _settle()
+	var back_height: float = _panel._action_bar_height()
+	_assert_band_panel("…and retiring them returns the bar to one row at %.0fpx (%d row(s), %.0fpx)"
+		% [one_row_height, _action_row_count(), back_height],
+		_action_row_count() == 1 and absf(back_height - one_row_height) <= ACTION_BAR_MEASURE_TOLERANCE)
+
 
 ## GUARD: **COLLAPSING IS THE THIRD MOUNT'S TRIGGER, and the verbs come back when the panel expands.**
 ## Asked in BOTH orientations, because the rail's own layout differs between them while the mount rule
@@ -6077,7 +6146,7 @@ func _header_button_glyphs() -> Array[String]:
 	var buttons: Array[Node] = []
 	_collect_buttons(_panel._header_full, buttons)
 	for node in buttons:
-		glyphs.append((node as Button).text)
+		glyphs.append(_button_face(node as Button))
 	return glyphs
 
 ## Does the SUBJECT ROW carry the action `id`'s live button? Answered off the REGISTRY the mount
@@ -6100,7 +6169,7 @@ func _bar_button_glyphs() -> Array[String]:
 	var buttons: Array[Node] = []
 	_collect_buttons(_panel._action_row, buttons)
 	for node in buttons:
-		glyphs.append((node as Button).text)
+		glyphs.append(_button_face(node as Button))
 	return glyphs
 
 ## Every glyph on the COLLAPSED RAIL's own action row — the third leg of every pairing claim. It walks
@@ -6110,8 +6179,15 @@ func _rail_button_glyphs() -> Array[String]:
 	var buttons: Array[Node] = []
 	_collect_buttons(_panel._rail_action_row, buttons)
 	for node in buttons:
-		glyphs.append((node as Button).text)
+		glyphs.append(_button_face(node as Button))
 	return glyphs
+
+## A button's face for the pairing claims: its text, or — for a symbols-family art face, whose `text` is empty —
+## the glyph that art stands for, so "the ⚒ is on this mount" still names the ⚒ and fails if it is gone.
+func _button_face(button: Button) -> String:
+	if button.text != "":
+		return button.text
+	return SymbolSprites.glyph_for(SymbolSprites.key_for_texture(button.icon))
 
 func _collect_buttons(node: Node, into: Array[Node]) -> void:
 	if node is Button:
@@ -9481,7 +9557,7 @@ func _has_text_containing(node: Node, text: String) -> bool:
 ## `RichTextLabel` under the zone is it; the zone has no other.
 func _faction_vitals_text(zone: Node) -> String:
 	if zone is RichTextLabel:
-		return (zone as RichTextLabel).text
+		return Readout.art_to_glyph((zone as RichTextLabel).text)
 	for child in zone.get_children():
 		var found := _faction_vitals_text(child)
 		if found != "":
@@ -9779,7 +9855,7 @@ func _assert_faction_settling_belief() -> void:
 			int(TOPBAR_SEDENTARIZATION_BELIEF_POINTS), tied],
 		tied.ends_with("+%d" % int(TOPBAR_SEDENTARIZATION_BELIEF_POINTS)))
 	_assert_band_panel("faction settling belief: ...behind the ancestors mark",
-		_has_label_containing(zone, BandOverlayRenderer.ANCESTORS_GLYPH))
+		preload("res://tools/ui_preview/node_query.gd").has_symbol_art(zone, SymbolSprites.KEY_URN))
 	_assert_settling_tooltips(zone, true)
 	_assert_discovery_tooltips(zone)
 	_hud.update_sedentarization([{"faction": HudConst.PLAYER_FACTION_ID,
@@ -9798,7 +9874,7 @@ func _assert_faction_settling_belief() -> void:
 		untied == HudWorkVocab.FACTION_SETTLING_BELIEF_NONE)
 	_assert_settling_tooltips(zone, false)
 	_assert_band_panel("faction settling belief: ...and carries no ancestors mark",
-		zone != null and not _has_label_containing(zone, BandOverlayRenderer.ANCESTORS_GLYPH))
+		zone != null and not preload("res://tools/ui_preview/node_query.gd").has_symbol_art(zone, SymbolSprites.KEY_URN))
 	# The long sentence must not widen the zone: the Settling meter beside it still renders whole.
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
@@ -10450,6 +10526,9 @@ const CROP_STAPLE_SOW_WORK_COST := 38.0
 
 const CROP_CASH_SOW_WORK_COST := 150.0
 
+## The crop role the staple fixture row above carries (`"role": "staple"`).
+const CROP_STAPLE_ROLE := "staple"
+
 ## The mixed-basket patch, on the track board's own tile. `committed` names the crop the patch's own
 ## price was struck against; `""` leaves the ground uncommitted, where the rung's auto-pick — the
 ## wire's share-DESC FIRST priced entry — is the answer instead.
@@ -10532,6 +10611,12 @@ func _assert_rung_crop_step() -> void:
 	# **THE PRECONDITION IS THAT NOTHING WAS SENT.** "The step is open" and "the rung committed
 	# anyway" are not mutually exclusive states, and only the second is the defect this closes — so
 	# the claim is on the SIGNAL rather than on the card, a declaration being what actually escapes.
+	var staple_row := rows.get(CROP_STAPLE_SPECIES) as Button
+	_assert_band_panel("crop — …and a crop row's role mark is the role ART on the button, not the glyph text",
+		staple_row != null
+			and staple_row.icon == IconSprites.texture_for(CropRoleSprites.path_for(CROP_STAPLE_ROLE))
+			and staple_row.icon != null
+			and not staple_row.text.contains(FoodIcons.for_crop_role(CROP_STAPLE_ROLE)))
 	_assert_band_panel("crop — …and no declaration escaped before a crop was named (%d sent)"
 		% declared.size(), declared.is_empty())
 	_assert_band_panel("crop — …and the plant the wire prices no Sow for is not offered at all",
@@ -12041,8 +12126,13 @@ func _follow_case(save_name: String, followed: bool, herd_tile: Vector2i, next_t
 	for toggle in toggles:
 		if (toggle as Button).button_pressed:
 			pressed += 1
-		if (toggle as Button).text != HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE:
-			_fail("%s: the toggle reads `%s`" % [save_name, (toggle as Button).text])
+		# Art OR glyph: with the hoofprint loaded the face is the icon plus the glyph-less words.
+		var follow_art := HudSprites.for_mark(HudWorkVocab.FOLLOW_MARK)
+		var expected_face := HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_ART_TEXT if follow_art != null \
+			else HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE
+		if (toggle as Button).text != expected_face or (toggle as Button).icon != follow_art:
+			_fail("%s: the toggle reads `%s` with icon %s" % [save_name, (toggle as Button).text,
+				(toggle as Button).icon])
 	if pressed != (1 if followed else 0):
 		_fail("%s: %d toggle(s) pressed, expected %d" % [save_name, pressed, 1 if followed else 0])
 	var lines: Array[String] = []
@@ -12516,7 +12606,10 @@ func _assert_ring_caret_rides_the_standing_mark() -> void:
 	_assert_band_panel("ring caret — …and the board really draws it as a PRESSABLE mark (%s)"
 			% ("yes" if pressable != null else "no"),
 		mark != null and pressable != null
-			and pressable.text == HudWorkVocab.WORK_ROW_RING_FORMAT % DetailFormat.CORRAL_GLYPH)
+			and ((HudSprites.for_policy("corral") != null and pressable.icon == HudSprites.for_policy("corral")
+				and pressable.text == HudWorkVocab.WORK_ROW_RING_CHEVRON)
+			or (HudSprites.for_policy("corral") == null
+				and pressable.text == HudWorkVocab.WORK_ROW_RING_FORMAT % DetailFormat.CORRAL_GLYPH)))
 	# **THE RING IN FLIGHT WITHDRAWS THE OFFER**, driven off the same fixture so nothing else moves.
 	var ringing := _rung_herd_fixtures()
 	for herd_variant in ringing:
@@ -12566,7 +12659,12 @@ func _assert_rung_labels_are_hoverable() -> void:
 		if String(mark.get_meta(HudWorkVocab.WORK_ROW_RUNG_META)) == "":
 			continue   # a WILD row's reserved-but-empty slot — nothing to hover
 		marked += 1
-		var face: String = mark.text if mark is Label else (mark as Button).text
+		# An ART mark is a TextureRect (no text), so the face names its meta instead.
+		var face: String = String(mark.get_meta(HudWorkVocab.WORK_ROW_RUNG_META))
+		if mark is Label:
+			face = (mark as Label).text
+		elif mark is Button and (mark as Button).text != "":
+			face = (mark as Button).text
 		if mark.tooltip_text == "":
 			_fail("rung mark '%s' carries no tooltip" % face)
 			return
@@ -15415,7 +15513,8 @@ func _assert_beliefs_compact_clause() -> void:
 	if vitals == null:
 		_fail("beliefs compact assert found no vitals label")
 		return
-	var text: String = vitals.get_parsed_text()
+	# The ancestors mark is `urn` art at render time; read back through the glyph it stands for.
+	var text: String = Readout.plain_glyph_text(vitals)
 	var morale_run := _vitals_run(text, HudDisclosureVocab.DETAIL_ROW_MORALE, [])
 	_assert_band_panel("beliefs compact: the merged Morale line carries the ancestors mark",
 		morale_run.contains(BandOverlayRenderer.ANCESTORS_GLYPH))
@@ -15477,7 +15576,8 @@ func _assert_beliefs_compact_clause() -> void:
 		{"faction": 11, "pressure": 1.8, "phase": 2, "close": true, "turns_to_next": 4}]
 	var pressed_joined := "\n".join(_hud._banddetail.unit_summary_lines(
 		pressed, "", DetailFormat.Context.new(), true))
-	var forced_clause := "[color=#%s]%s %s[/color]" % [HudStyle.WARN_HEX, HudSelectionVocab.RUNG_HAZARD_GLYPH,
+	var forced_clause := "[color=#%s]%s %s[/color]" % [HudStyle.WARN_HEX,
+		SymbolSprites.swap_glyph_hex(HudSelectionVocab.RUNG_HAZARD_GLYPH, HudStyle.WARN_HEX),
 		HudDisclosureVocab.CULTURE_PRESSURE_COMPACT_FORCED_FORMAT % "Reedwalkers"]
 	_assert_band_panel("culture pressure compact: the strongest phase>=2 row wears one amber clause",
 		pressed_joined.contains(forced_clause) and not pressed_joined.contains("Ashfolk"))
@@ -15594,7 +15694,7 @@ func _pooled_receiver_band_fixture() -> Dictionary:
 func _all_text_under(node: Node) -> String:
 	var out := ""
 	if node is RichTextLabel:
-		out += (node as RichTextLabel).get_parsed_text() + "\n"
+		out += Readout.plain_glyph_text(node as RichTextLabel) + "\n"
 	elif node is Label:
 		out += (node as Label).text + "\n"
 	for child in node.get_children():
@@ -17126,6 +17226,18 @@ func _put_the_workings_roster_back() -> void:
 func _workings_block() -> Control:
 	return _work_section_head(HudWorkVocab.WORK_SECTION_GROUNDWORK)
 
+## Does `node` or a descendant draw `texture` in a `TextureRect`? False for a null texture, so a missing
+## art file fails the claim rather than passing it.
+func _control_wears_texture(node: Node, texture: Texture2D) -> bool:
+	if texture == null:
+		return false
+	if node is TextureRect and (node as TextureRect).texture == texture:
+		return true
+	for child in node.get_children():
+		if _control_wears_texture(child, texture):
+			return true
+	return false
+
 func _workings_rows_drawn() -> Array[Control]:
 	return _collect_meta_controls(_panel, HudWorkVocab.WORKINGS_ROSTER_ROW_META, [])
 
@@ -17176,8 +17288,15 @@ func _assert_the_workings_roster_names_its_workings() -> void:
 		return
 	var rows := _workings_rows_drawn()
 	var keys: Array = []
+	var art_materials := {}
 	for row in rows:
-		keys.append(String(row.get_meta(HudWorkVocab.WORKINGS_ROSTER_ROW_META)))
+		var row_key := String(row.get_meta(HudWorkVocab.WORKINGS_ROSTER_ROW_META))
+		keys.append(row_key)
+		var material := row_key.get_slice(":", 1)
+		art_materials[material] = art_materials.get(material, true) and _control_wears_texture(row, HudSprites.for_mark(material))
+	# A workings row's icon is the material's bundled art, not its emoji.
+	_assert_band_panel("the workings rows draw a texture icon for wood and for stone (%s)" % art_materials,
+		art_materials.get(WORKINGS_WOOD, false) == true and art_materials.get(WORKINGS_STONE, false) == true)
 	# ⛔ **THE NEGATIVE FIRST.** A working this band has no `extract` row for is on the wire and must
 	# not be listed — a roster keyed on the DEPOSIT list rather than on the band's holdings would draw
 	# it, and the count alone would not say which extra row it found.

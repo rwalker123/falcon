@@ -1366,6 +1366,14 @@ const WORK_ROW_PARTY_META := &"work_row_party"
 ## while it is on — ONE status line above the row's work-party lines saying where the band stands.
 ## Cancelling the hunt is the row's existing unassign; there is no control to end following on its own.
 const WORK_ROW_FOLLOW_TOGGLE := "👣 Move camp with the herd"
+## The toggle's face when the `HudSprites` hoofprint (`FOLLOW_MARK`) loads: the art rides the button's
+## `icon`, so the text drops the glyph — art OR glyph, never both.
+const WORK_ROW_FOLLOW_TOGGLE_ART_TEXT := "Move camp with the herd"
+## The `HudSprites` mark for following a herd: one cloven hoofprint. The toggle and the map badge draw it.
+const FOLLOW_MARK := "follow"
+## What the hoofprint may occupy on the toggle's face, through the stock `icon_max_width`: the text's
+## own height, so the mark reads as the glyph it replaced.
+const WORK_ROW_FOLLOW_TOGGLE_ICON_MAX_WIDTH := 14
 const WORK_ROW_FOLLOW_MOVING_FORMAT := "Moving with it · next (%d, %d)"
 const WORK_ROW_FOLLOW_CAMPED := "Camped in the herd. Kills land in camp."
 const WORK_ROW_FOLLOW_BEHIND_FORMAT := "Catching up · %d hexes behind"
@@ -1808,7 +1816,11 @@ const WORK_ROW_READY_FORMAT := "⌃%s"
 ## so that slot renders NOTHING at all on the very row this control belongs to. Extending a pen is
 ## what you do AFTER the ladder is finished; the mark is what the job acts on, a ring widening the pen
 ## the mark denotes.
-const WORK_ROW_RING_FORMAT := "%s⌃"
+const WORK_ROW_RING_CHEVRON := "⌃"
+
+## The glyph-fallback face (`<rung glyph>⌃`). Where the verb has bundled art the button carries the art as
+## its icon and its text is the chevron alone, so one button never shows art AND a glyph.
+const WORK_ROW_RING_FORMAT := "%s" + WORK_ROW_RING_CHEVRON
 
 ## …and its hover, which has to say what the mark alone cannot: that the caret is about the PEN's size
 ## rather than about climbing anything.
@@ -2631,6 +2643,9 @@ const ROADWORK_ROSTER_HEAD_HEIGHT := 22.0
 ## (`2 tiles SE`), line two its rung and state (`road_row_value`), and the build crew chip only while a
 ## road build is declared on it. The row's click jumps the map to the road.
 const ROADWORK_ROSTER_ICON := "🛤"
+## The `HudSprites` mark a road row, the road inspector and the road crew line all draw; the glyph above
+## is its fallback when the art does not load.
+const ROAD_MARK := "road"
 const ROADWORK_ROSTER_NAME_META := &"roadwork_roster_name"
 const ROADWORK_ROSTER_VALUE_META := &"roadwork_roster_value"
 
@@ -2878,7 +2893,7 @@ const RUNG_TRACK_TITLE := "TAKE IT TO…"
 ## buildable rung an ENABLED button, a locked one a DISABLED button whose right-hand side is the lock
 ## and the blocker in WARN — `🔒 Roadbuilding` — and whose hover says how to unlock it. The rung the
 ## source stands on, and the rungs below it, are plain markers.
-const RUNG_LOCKED_FACE_FORMAT := "🔒 %s"
+const RUNG_LOCKED_FACE_FORMAT := "🔒" + SymbolFonts.TEXT_PRESENTATION + " %s"
 
 ## The hover's first line on a rung locked on a CRAFT — the craft's display name off the ladder's own
 ## knowledge roster, then the rung as the `once it's …` clause says it (`tending_rung_phrase`).

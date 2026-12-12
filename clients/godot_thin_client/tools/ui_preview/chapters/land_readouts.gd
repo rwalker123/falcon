@@ -2689,12 +2689,12 @@ const ROW_TRAIL_FACE := "30% · wearing in"
 ## written to the one-decimal spelling would pass a client that had gone back to it.
 ## ⛔ **A LOCKED ROW'S FACE IS ITS `🔒` AND ITS BLOCKER** — the craft's NAME off the ladder's roster,
 ## or the nearest refusal's own short clause — and the price moved to its HOVER (`ROW_*_GATED_TIP`).
-const ROW_DIRT_GATED_FACE := "🔒 Roadbuilding"
-const ROW_PAVED_GATED_FACE := "🔒 Paving"
+const ROW_DIRT_GATED_FACE := HudWorkVocab.RUNG_LOCKED_FACE_FORMAT % "Roadbuilding"
+const ROW_PAVED_GATED_FACE := HudWorkVocab.RUNG_LOCKED_FACE_FORMAT % "Paving"
 ## …the keeper pair, which outrank the craft — no amount of learning helps a tile that is taken, and
 ## picking a band is the one gate on the card closed with a click.
-const ROW_PAVED_TAKEN_FACE := "🔒 Brackwater keeps it"
-const ROW_PAVED_NO_BAND_FACE := "🔒 pick a band"
+const ROW_PAVED_TAKEN_FACE := HudWorkVocab.RUNG_LOCKED_FACE_FORMAT % "Brackwater keeps it"
+const ROW_PAVED_NO_BAND_FACE := HudWorkVocab.RUNG_LOCKED_FACE_FORMAT % "pick a band"
 ## …and the locked rows' hovers: how to unlock, then the price the face stopped printing.
 const ROW_DIRT_GATED_UNLOCK := "Learn Roadbuilding to raise this to a Dirt Road."
 const ROW_DIRT_GATED_PRICE_TIP := "300 work to build, 0.45 work a turn to keep."

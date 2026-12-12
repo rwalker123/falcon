@@ -45,7 +45,7 @@ const PANEL_EXPEDITION_TRADE_GLYPH := "📦"
 ## The STATIONED party's mark (issue #774) — a party that has dropped anchor at a tied band. Text, not
 ## the FALLBACK only (`hud/station.png` is its art), and `expedition_mission_glyph` must not hand it
 ## the scout flag, which would read a posted party as one out looking for something.
-const PANEL_EXPEDITION_STATION_GLYPH := "⚓"
+const PANEL_EXPEDITION_STATION_GLYPH := "⚓" + SymbolFonts.TEXT_PRESENTATION
 ## An envoy carries a message, not goods: the letter, where a trade party wears the cart.
 const PANEL_EXPEDITION_ENVOY_GLYPH := "✉"
 
@@ -430,11 +430,6 @@ static func join_tooltip_lines(lines: Array) -> String:
             parts.append(text)
     return SourceForecast.TOOLTIP_LINE_SEPARATOR.join(parts)
 
-
-## rung readout shares (the gate-reason lines, the work inspector's standing-investment line and its
-## confirm), so a rung can never read one way beside the picker and another in the dialog.
-static func policy_face(policy: String) -> String:
-    return "%s%s" % [source_icon_prefix(FoodIcons.for_policy(policy)), policy.capitalize()]
 
 ## **THE PLANT WEB'S CREW NOUN, AND THE ONE PLACE IT IS DECIDED.** It is `Harvesters` at every rung —
 ## wild stand, Tended Patch, Field — because the crew never changes; only the ground does, and the

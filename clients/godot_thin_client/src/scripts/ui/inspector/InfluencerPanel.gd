@@ -151,7 +151,7 @@ func _render() -> void:
 	if _text == null:
 		return
 	if not _available:
-		_text.text = "[b]Influencers[/b]\n[i]🔒 Locked — the influencer roster and culture-resonance telemetry come online once your civilization reaches the Industry tier.[/i]"
+		_text.text = "[b]Influencers[/b]\n[i]🔒\uFE0E Locked — the influencer roster and culture-resonance telemetry come online once your civilization reaches the Industry tier.[/i]"
 		return
 	if _influencers.is_empty():
 		_text.text = "[b]Influencers[/b]\nNo roster data received yet."

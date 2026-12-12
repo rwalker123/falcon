@@ -1302,6 +1302,10 @@ func _ready() -> void:
 		ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_STATION) != null
 			and ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_STATION)
 				!= ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_SCOUT))
+	_assert_map("an envoy party resolves its OWN marker art, not the glyph and not the scout's",
+		ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_ENVOY) != null
+			and ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_ENVOY)
+				!= ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_SCOUT))
 	_assert_map("scout, deny and trade parties resolve marker art",
 		ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_SCOUT) != null
 			and ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_DENY) != null
@@ -2161,6 +2165,7 @@ func _ready() -> void:
 	await _ready_for_improvement_state()
 	await _worked_working_states()
 	await _source_list_states()
+	_source_list_warn_art_clip_claims()
 	await _faction_palette_state()
 	await _exchange_network_states()
 	# APPENDED, so no earlier frame moves.
@@ -3278,6 +3283,15 @@ func _assert_ladder(label: String, actual: float, expected: float) -> void:
 
 ## The general form of the above, for a claim that is already a bool. Same PASS/FAIL wording and the
 ## same sink, so one grep reads every assertion in this harness and `$?` agrees with it.
+## True when every whitespace-separated token of `text` appears among `haystack`'s tokens. The warn art
+## swap leaves a held-open gap where the glyph stood, so a cell is compared by its words, not its spacing.
+func _tokens_all_in(text: String, haystack: String) -> bool:
+	var have := haystack.split(" ", false)
+	for token in text.split(" ", false):
+		if not have.has(token):
+			return false
+	return true
+
 func _assert_map(label: String, condition: bool) -> void:
 	if condition:
 		print("map_preview: PASS — %s" % label)
@@ -4315,7 +4329,7 @@ func _snapshot_work() -> Dictionary:
 	# while the DRAWDOWN forage genuinely overdraws → `overdraws=true` → ⚠. The two flags are
 	# independent of the floor MARK beside them, which is why one frame carries both spreads.
 	var assignments := [
-		# The FLOOR drives the yield label's trailing zone mark (♻ peak / ⇊ drawdown / 💀 strip /
+		# The FLOOR drives the yield label's trailing zone mark (♻ peak / ⇊ drawdown / ☠ strip /
 		# ⬆ learning / ⊘ untouched) — two different ones here so the map read is verifiable in one
 		# frame. `_assert_work_floor_marks` pins that they stay different.
 		{"kind": "forage", "workers": 5, "target_x": FORAGE_A_X, "target_y": FORAGE_A_Y, "floor": WORK_PEAK_FLOOR, "actual_yield": 0.48, "sustainable_yield": 0.48, "overdraws": false},
@@ -4983,6 +4997,10 @@ func _snapshot_expedition_art() -> Dictionary:
 	var station := _expedition(9214, 8, 2, "stationed")
 	station["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_STATION
 	snap["populations"].append(station)
+	# An envoy party: its own `expeditions/envoy.png` in the disc, where it wore the scout's art before.
+	var envoy := _expedition(9215, 12, 6, "outbound")
+	envoy["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_ENVOY
+	snap["populations"].append(envoy)
 	return snap
 
 ## A selected band in transit: carries `is_traveling` + a `travel_target` a few hexes SE of its
@@ -7013,6 +7031,32 @@ func _place_probe(centre: Vector2, bounds: Rect2, entity: int) -> Rect2:
 func _opened_right(panel: Rect2, band_centre: Vector2) -> bool:
 	return panel.position.x >= band_centre.x
 
+## A multi-material overdrawn rate ("<rates> ⚠ <floor>") is wider before its `⚠` than the rate cell, so
+## the unclipped warn art would land over the next column. Such a cell keeps the glyph in its (ellipsised)
+## text; a rate whose `⚠` fits keeps the art.
+const SOURCE_LIST_OVERFLOW_RATE_TEXT := "+0.30 wood +0.20 stone +0.10 food /turn ⚠ 50% left standing"
+const SOURCE_LIST_FITTING_RATE_TEXT := "+0.3 ⚠"
+
+func _source_list_warn_art_clip_claims() -> void:
+	var list := BandSourceList.new()
+	var long_cell := Label.new()
+	long_cell.text = SOURCE_LIST_OVERFLOW_RATE_TEXT
+	list._attach_warn_art(long_cell, HudStyle.WARN, SymbolSprites.KEY_WARN, BandSourceList.RATE_WIDTH)
+	var overhang := false
+	for child in long_cell.get_children():
+		if child is TextureRect and (child as TextureRect).position.x + (child as TextureRect).size.x > BandSourceList.RATE_WIDTH:
+			overhang = true
+	_assert_map("source list — an overflowing overdrawn rate draws no warn art past its cell's right edge", not overhang)
+	_assert_map("…and keeps its glyph in the text instead", long_cell.text.contains(SymbolSprites.WARN_GLYPH))
+	var short_cell := Label.new()
+	short_cell.text = SOURCE_LIST_FITTING_RATE_TEXT
+	list._attach_warn_art(short_cell, HudStyle.WARN, SymbolSprites.KEY_WARN, BandSourceList.RATE_WIDTH)
+	_assert_map("…while a rate whose ⚠ fits still wears the art", short_cell.get_child_count() == 1
+		and not short_cell.text.contains(SymbolSprites.WARN_GLYPH))
+	long_cell.free()
+	short_cell.free()
+	list.free()
+
 func _source_list_states() -> void:
 	await _set_canvas(SOURCE_LIST_WINDOW_SIZE)
 	await _settle()
@@ -7195,8 +7239,9 @@ func _source_list_states() -> void:
 			== TextServer.OVERRUN_TRIM_ELLIPSIS
 		and _map._source_list._row_rates[0].clip_text
 		and _map._source_list._row_rates[0].text != ""
-		and _map._source_list._rows[0].tooltip_text.contains(
-			_map._source_list._row_rates[0].text))
+		and _tokens_all_in(_map._source_list._row_rates[0].text,
+			_map._source_list._rows[0].tooltip_text.replace(SymbolSprites.WARN_GLYPH, " ")))
+
 
 	# State "source list quadrant" (issue #650) — **THE PLACEMENT RULE, ASKED AS ARITHMETIC.** Driven
 	# against a synthetic `bounds` rather than by panning the map: where the panel opens is a
@@ -7682,6 +7727,7 @@ func _exchange_network_states() -> void:
 ## real region has exactly this shape, and an outline traced as a circle could not follow the bend.
 ## The road is also in the snapshot, so the frame shows the outline following it.
 const ANCESTORS_ANCHOR := Vector2i(4, 4)
+const SACRED_SLOT_HERD_ID := "sacred_slot_herd"
 const ANCESTORS_DISK_RADIUS := 2
 ## One tile either side of the road is within walking reach of it.
 const ANCESTORS_ROAD_REACH := 1
@@ -8251,3 +8297,32 @@ func _band_ancestors_states() -> void:
 	_assert_map("ancestors — the shown region lets go when the selection changes",
 		_count_changed_pixels(shown_frame, await _capture(),
 			_hex_probe_rect(shown_frame, ANCESTORS_BEND_TILE, ANCESTORS_PROBE_RADII)) > 0)
+	# **A BAND STANDING ON ITS OWN SACRED GROUND** — the case the urn used to vanish in (it sat at the hex
+	# centre, under the band token). Sacred ground is the FIRST secondary category, so the urn's key holds
+	# slot 0 and a food site and a herd on the same hex follow it into slots 1 and 2.
+	var on_ground := _snapshot_band_ancestors(true)
+	var on_band: Dictionary = (on_ground["populations"] as Array)[0]
+	on_band["current_x"] = ANCESTORS_ANCHOR.x
+	on_band["current_y"] = ANCESTORS_ANCHOR.y
+	on_ground["food_modules"] = [{"x": ANCESTORS_ANCHOR.x, "y": ANCESTORS_ANCHOR.y,
+		"module": "berry_patch", "kind": "forage"}]
+	on_ground["herds"] = [{
+		"id": SACRED_SLOT_HERD_ID, "label": "Red Deer (%s)" % SACRED_SLOT_HERD_ID, "species": "Red Deer",
+		"size_class": "big", "huntable": true, "ecology_phase": "thriving",
+		"x": ANCESTORS_ANCHOR.x, "y": ANCESTORS_ANCHOR.y, "biomass": 600.0, "carrying_capacity": 900.0,
+		"graze_range_radius": 1,
+	}]
+	_display_snapshot(on_ground)
+	_map.selected_unit_id = -1
+	_map._fit_map_to_view()
+	await _settle()
+	await _save("map_band_on_sacred_ground")
+	var urn_slot: int = _map.secondary_slot_of(_map.secondary_belief_key(ANCESTORS_ANCHOR.x, ANCESTORS_ANCHOR.y))
+	var food_slot: int = _map.secondary_slot_of(_map.secondary_food_key(ANCESTORS_ANCHOR.x, ANCESTORS_ANCHOR.y))
+	var herd_slot: int = _map.secondary_slot_of(_map.secondary_herd_key(SACRED_SLOT_HERD_ID))
+	_assert_map("sacred ground — a band on its anchor tile: the urn holds slot 0 (got %d)" % urn_slot,
+		urn_slot == 0)
+	_assert_map("sacred ground — a food site on that tile follows into slot 1 (got %d)" % food_slot,
+		food_slot == 1)
+	_assert_map("sacred ground — a herd on that tile follows into slot 2 (got %d)" % herd_slot,
+		herd_slot == 2)

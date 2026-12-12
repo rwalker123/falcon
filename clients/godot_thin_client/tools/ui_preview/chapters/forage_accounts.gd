@@ -150,7 +150,7 @@ const NO_FOOD_BASKET_FIBRE_ID := "fibre"
 const NO_FOOD_BASKET_QUOTE_CREW := 4
 
 ## Which line of a rung's two-line face carries the metric: line 0 is the rung NAME
-## (`HudFormat.policy_face`), line 1 the products (`HudWidgets._policy_rung_cell` builds them in that
+## line 1 the products (`HudWidgets._policy_rung_cell` builds them in that
 ## order). A rung with no metric wears line 0 alone.
 const POLICY_RUNG_METRIC_LINE := 1
 

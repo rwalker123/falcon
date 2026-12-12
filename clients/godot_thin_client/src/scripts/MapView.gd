@@ -385,7 +385,7 @@ const BAND_COUNT_BADGE_OFFSET := Vector2(0.34, 0.30)  # from token center (× he
 # Secondary edge icons: fixed corner slots around the hex (pointy-top; the top &
 # bottom are sharp vertices, so slots hug the upper flanks + sides where a glyph
 # reads cleanly and clears the center token + its bottom-right count badge). Filled
-# deterministically by category priority (wonder → food → herd) so icons never jump
+# deterministically by category priority (sacred → wonder → food → herd → working) so icons never jump
 # frame-to-frame. Offsets are × hex radius from the hex center.
 const SECONDARY_SLOT_OFFSETS: Array[Vector2] = [
 	Vector2(-0.61, -0.56),   # upper-left
@@ -683,6 +683,11 @@ const BAND_LETHAL_MARK_CLEARANCE_FACTOR := 0.5
 # question. There is no size FLOOR any more: a floor would draw an illegible mark rather than none,
 # and would have to fight the offset above to avoid landing on the token.
 const BAND_LETHAL_MARK_MIN_RADIUS := 28.0
+# The ⚠ is drawn with a STROKE of its own colour around it. The bundled monochrome symbol font
+# (`SymbolFonts`) draws it as a thin outlined triangle, not the filled emoji it was sized against, and
+# at the gate radius those hairlines blended into the terrain until the mark read as nothing
+# (`map_preview` → `map_band_lethal_mark_gate`). The stroke gives the outline back its weight.
+const BAND_LETHAL_MARK_STROKE_PX := 3
 
 # --- MIGRATION MODE marks (docs/plan_roaming_bands.md §Migration mode) -------------------------
 # A band with ANY hunt row that moves its camp with a migratory herd wears a small 👣 badge at the
@@ -769,7 +774,11 @@ const EXPEDITION_TRADE_GLYPH := "📦"
 # STATIONED party (issue #774) — people posted at a tied band. Its own marker, the ⚓ the Parties row
 # wears (`HudFormat.PANEL_EXPEDITION_STATION_GLYPH`); its art is `expeditions/station.png`, the glyph the fallback.
 const EXPEDITION_STATION_MISSION := "station"
-const EXPEDITION_STATION_GLYPH := "⚓"
+const EXPEDITION_STATION_GLYPH := "⚓" + SymbolFonts.TEXT_PRESENTATION
+# ENVOY — a party carrying a message to another people. Its own marker, the rolled hide its Parties row
+# wears (`HudFormat.PANEL_EXPEDITION_ENVOY_GLYPH`); its art is `expeditions/envoy.png`, the glyph the fallback.
+const EXPEDITION_ENVOY_MISSION := "envoy"
+const EXPEDITION_ENVOY_GLYPH := "✉"
 
 ## Channel key -> the tint its ramp climbs to. BUILT IN `apply_palette`, not here: every value in it is
 ## a themed colour, and a dictionary initializer runs at script load, before any theme is installed —
@@ -2237,6 +2246,7 @@ func _draw() -> void:
 	# in — the inverse of the `hidden_source_state` hand-off below, and the same rule: threaded
 	# across, never held, so neither renderer depends on the other.
 	_secondary_markers.set_worked_workings(_band_overlays.compute_worked_workings())
+	_secondary_markers.set_belief_places(_band_overlays.compute_belief_places())
 	_secondary_markers.compute_slots()
 
 	# Every player band's worked sources — a ring on each source's OWN marker, bold for the selected
@@ -2855,13 +2865,19 @@ func _draw_label(pos: Vector2, text: String, max_width: float, font_size: int, c
 		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, max_width, font_size, color)
 ## Draw a marker glyph with a subtle drop shadow (replaces the old dark backing disc):
 ## the glyph once offset in near-black, then again on top, centered on `center`.
-func _draw_marker_glyph(center: Vector2, glyph: String, size: int, color: Color) -> void:
+## `stroke` > 0 thickens a thin glyph: the shadow and the glyph are each also drawn as an outline of
+## that width in their own colour (see `BAND_LETHAL_MARK_STROKE_PX`).
+func _draw_marker_glyph(center: Vector2, glyph: String, size: int, color: Color, stroke: int = 0) -> void:
 	var font: Font = ThemeDB.fallback_font
 	if font == null or glyph == "":
 		return
 	var text_size: Vector2 = font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
 	var baseline := Vector2(center.x - text_size.x * 0.5, center.y + size * 0.34)
+	if stroke > 0:
+		draw_string_outline(font, baseline + MARKER_GLYPH_SHADOW_OFFSET, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, size, stroke, MARKER_GLYPH_SHADOW_COLOR)
 	draw_string(font, baseline + MARKER_GLYPH_SHADOW_OFFSET, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, size, MARKER_GLYPH_SHADOW_COLOR)
+	if stroke > 0:
+		draw_string_outline(font, baseline, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, size, stroke, color)
 	draw_string(font, baseline, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 ## Sprite sibling of `_draw_marker_glyph`: a bundled marker texture in a `size`×`size` box centered
@@ -2937,13 +2953,44 @@ const COUNT_PILL_NO_BORDER_WIDTH := 0.0
 
 ## A small dark rounded pill with centered text — shared by the primary `×N` count
 ## badge and the secondary `+N` overflow chip.
+##
+## A `⚠` in `text` is drawn as the bundled `warn` art (tinted WARN) in the glyph's place — the text
+## is split around it, so a pill never mixes the art with a glyph. With no art the glyph stays.
 func _draw_count_pill(center: Vector2, text: String) -> void:
 	var font: Font = ThemeDB.fallback_font
 	if font == null or text == "":
 		return
-	var text_size: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE)
-	_draw_pill_plate(center, text_size, MARKER_BADGE_PAD_X, MARKER_BADGE_BG)
-	draw_string(font, Vector2(center.x - text_size.x * 0.5, center.y + text_size.y * 0.32), text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE, MARKER_BADGE_FG)
+	# The ONE family glyph a pill carries (`⚠` for a warned source, `⚒` for a merely worked one) is drawn
+	# as its art in place; a pill with none, or whose art is missing, is plain text.
+	var art_key := ""
+	for key in SymbolSprites.GLYPHS:
+		if text.contains(SymbolSprites.glyph_for(String(key))):
+			art_key = String(key)
+			break
+	var warn_art := SymbolSprites.for_symbol(art_key)
+	var art_glyph := SymbolSprites.glyph_for(art_key)
+	var art_tint: Color = HudStyle.WARN if art_key == SymbolSprites.KEY_WARN else MARKER_BADGE_FG
+	if warn_art == null:
+		var text_size: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE)
+		_draw_pill_plate(center, text_size, MARKER_BADGE_PAD_X, MARKER_BADGE_BG)
+		draw_string(font, Vector2(center.x - text_size.x * 0.5, center.y + text_size.y * 0.32), text, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE, MARKER_BADGE_FG)
+		return
+	var parts := text.split(art_glyph, true, 1)
+	var before: String = parts[0]
+	var after: String = parts[1]
+	var art_side := float(MARKER_BADGE_FONT_SIZE)
+	var before_w: float = font.get_string_size(before, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE).x
+	var after_w: float = font.get_string_size(after, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE).x
+	var run := Vector2(before_w + art_side + after_w,
+		font.get_string_size("0", HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE).y)
+	_draw_pill_plate(center, run, MARKER_BADGE_PAD_X, MARKER_BADGE_BG)
+	var x := center.x - run.x * 0.5
+	var baseline_y := center.y + run.y * 0.32
+	draw_string(font, Vector2(x, baseline_y), before, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE, MARKER_BADGE_FG)
+	x += before_w
+	draw_texture_rect(warn_art, Rect2(Vector2(x, center.y - art_side * 0.5), Vector2(art_side, art_side)), false, art_tint)
+	x += art_side
+	draw_string(font, Vector2(x, baseline_y), after, HORIZONTAL_ALIGNMENT_LEFT, -1, MARKER_BADGE_FONT_SIZE, MARKER_BADGE_FG)
 
 func _overlay_array(key: String) -> PackedFloat32Array:
 	var variant: Variant = overlay_channels.get(key, null)
@@ -5752,6 +5799,12 @@ func secondary_slot_of(key: String) -> int:
 
 func secondary_slot_center(tile_center: Vector2, slot: int, radius: float) -> Vector2:
 	return _secondary_markers.slot_center(tile_center, slot, radius)
+
+func secondary_belief_key(x: int, y: int) -> String:
+	return _secondary_markers.belief_key(x, y)
+
+func secondary_icon_size(radius: float) -> int:
+	return _secondary_markers.secondary_icon_size(radius)
 
 func secondary_food_key(x: int, y: int) -> String:
 	return _secondary_markers.food_key(x, y)

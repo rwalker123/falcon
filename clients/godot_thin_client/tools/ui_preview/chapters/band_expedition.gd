@@ -811,6 +811,12 @@ func run(harness) -> void:
 	_click_disclosure(BAND_DISCLOSURE_FOOD)
 	await h._settle()
 	await h._save("predator_band_raided")
+	# The `Lost to raids` row's `⚔` is the symbols family's `raid` art; read back it is still the glyph.
+	var raid_popover: RichTextLabel = h._hud._disclosures._breakdown_popover_label
+	h._assert_hud("raid symbol — the `Lost to raids` row wears the `raid` art and reads back as `%s`"
+			% DetailFormat.FOOD_LABEL_RAID_FORFEIT,
+		raid_popover != null and Q.has_symbol_art(raid_popover, SymbolSprites.KEY_RAID)
+		and Readout.art_to_glyph(raid_popover.text).contains(DetailFormat.FOOD_LABEL_RAID_FORFEIT))
 	_click_disclosure(BAND_DISCLOSURE_FOOD)
 	# Both loss terms land in the ledger: the breakdown carries a Spoiled row, and the net drops by the
 	# rot as it does by the raid — the same band minus its spoilage reads exactly that much higher.
@@ -1703,7 +1709,8 @@ func _belief_culture_states() -> void:
 	h._hud.show_unit_selection(tied)
 	await h._settle()
 	await h._save("band_beliefs_tied")
-	var tied_vitals := _flat(String(h._hud.occupant_detail.get_parsed_text()))
+	# The ancestors mark is `urn` art at render time; read it back as the glyph it stands for.
+	var tied_vitals := _flat(Readout.plain_glyph_text(h._hud.occupant_detail))
 	h._assert_hud("a tied band reads `%s` carrying the ancestors mark" % BELIEFS_TIED_ROW,
 		tied_vitals.contains(BELIEFS_TIED_ROW)
 		and tied_vitals.contains(BandOverlayRenderer.ANCESTORS_GLYPH))
@@ -2045,7 +2052,7 @@ func _culture_pressure_states() -> void:
 		text.contains(PRESSURE_MORE_NEEDLE) and not text.contains("Stonekin")
 		and not text.contains("Dunemen"))
 	h._assert_hud("phases 2 and 3 are in the WARNING ink",
-		String(h._hud.occupant_detail.text).contains("[color=#%s]%s" % [
+		Readout.art_to_glyph(String(h._hud.occupant_detail.text)).contains("[color=#%s]%s" % [
 			HudStyle.WARN_HEX, HudSelectionVocab.RUNG_HAZARD_GLYPH]))
 	var line_height := float(baseline_height) / BELIEFS_BASELINE_ROWS
 	var added := float(h._hud.occupant_detail.get_content_height() - baseline_height)

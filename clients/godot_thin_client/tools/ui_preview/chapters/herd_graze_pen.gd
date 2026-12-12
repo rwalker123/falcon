@@ -1164,7 +1164,7 @@ func run(harness) -> void:
 			HudFloraVocab.KNOWLEDGE_TRACK_PENNING), TWO_METER_PENNING))
 	h._assert_hud("…and THIS HERD's own progress lives in its own drawer's Husbandry row",
 		Q.has_label_containing(h._hud.occupant_detail,
-			DetailFormat.husbandry_built_label()))
+			DetailFormat.rung_badge_markup(DetailFormat.husbandry_built_label())))
 	h._assert_hud("…and no knowledge percent leaks into the drawer, where it would read as a stat of the animal",
 		not Q.has_label_containing(h._hud.occupant_detail,
 			KnowledgeFx.label_for(HudFloraVocab.KNOWLEDGE_TRACK_PENNING)))

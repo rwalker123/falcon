@@ -68,16 +68,17 @@ const HERD_SPECIES := {
 #   untouched  the floor is the whole stock — nothing is taken, and nothing is learned either
 #
 # THREE ARE INHERITED VERBATIM from the stance set they replace, and deliberately: ⇊ was Deplete's
-# doubled-arrow PRESSURE mark, 💀 was Eradicate's, ♻ was Sustain's renewable one — each already meant
+# doubled-arrow PRESSURE mark, the skull (now ☠) was Eradicate's, ♻ was Sustain's renewable one — each already meant
 # the thing its zone means, and the marks are legibility-proven at 12–13px. ⬆ carried Surplus and now
 # reads as RAISING the floor (leave more standing), which is the opposite pressure; the rename is
 # safe because nothing renders both vocabularies. ⊘ is new and is the only mark that had to be: "take
 # nothing at all" had no stance and so had no glyph.
 #
-# All five are TEXT-PRESENTATION symbols except 💀 — see the note below on why that matters (a text
-# glyph inherits the label's colour and greys out with a disabled button; an emoji cannot be tinted).
+# All five are font SYMBOLS (covered by the bundled symbol fonts, `SymbolFonts`), so every one takes
+# the label's ink — see the note below on why that matters (a text glyph inherits the label's colour
+# and greys out with a disabled button; a colour emoji cannot be tinted).
 const FLOOR_ZONE_ICONS := {
-	"strip": "💀",
+	"strip": "☠",
 	"drawdown": "⇊",
 	"peak": "♻",
 	"learning": "⬆",

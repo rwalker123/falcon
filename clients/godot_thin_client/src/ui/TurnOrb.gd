@@ -190,6 +190,11 @@ const KIND_ICON_SPRITE := {
 	# silhouette — and it does not have to carry the meaning alone: the row's DANGER stripe is
 	# immediately to its left and its label is immediately to its right.
 	KIND_STARVING: "starving",
+	# The three under-kept / starving-pen rows wear their ladder verb's art (`HudSprites.for_policy`'s
+	# mark id IS the verb); the `KIND_ICON` glyph is the fallback if the texture is null.
+	KIND_STARVING_PEN: FoodIcons.POLICY_CORRAL,
+	KIND_UNDER_KEPT_RUNG: FoodIcons.POLICY_SOW,
+	KIND_UNDER_KEPT_HERD: FoodIcons.POLICY_TAME,
 }
 
 # ---- geometry (named constants; no magic literals) -------------------------
@@ -379,6 +384,10 @@ const ROW_H_PADDING := 12
 const ROW_SEPARATION := 12
 const SEV_STRIPE_WIDTH := 3
 const ROW_ICON_SIZE := 30
+## Side of a SYMBOL-family mark in a row's icon column (`SymbolSprites`: the star and the pennant). The
+## column is 30px so the pictures above fill it; a symbol replaces a one-glyph text mark and is sized to
+## that glyph, not to the column, then centred in it.
+const ROW_SYMBOL_SIZE := 18
 ## The gap around a proposal block's sentence and its buttons.
 const PROPOSAL_BLOCK_PADDING := 6
 ## The land warning's two lines are set a size down so the headline and the suggestion stay two lines
@@ -783,6 +792,11 @@ func _highest_severity_color() -> Color:
 			best_rank = r
 			color = _severity_color(String(entry.get("severity", SEVERITY_INFO)))
 	return color
+
+## The tinted symbol-family art standing for a kind's glyph, or `null` when that glyph has none (the
+## caller keeps the Label). Built fresh per call: it is a node.
+func _kind_symbol_rect(kind: String, tint: Color) -> TextureRect:
+	return SymbolSprites.symbol_rect(SymbolSprites.key_for_glyph(_kind_icon(kind)), ROW_SYMBOL_SIZE, tint)
 
 func _kind_icon(kind: String) -> String:
 	return String(KIND_ICON.get(kind, KIND_ICON_FALLBACK))
@@ -1284,6 +1298,7 @@ func _reason_row(entry: Variant) -> Button:
 	# `BandCityPanel._apply_stage_visual` uses for its stage tokens).
 	var kind := String(entry.get("kind", ""))
 	var kind_sprite := HudSprites.for_mark(String(KIND_ICON_SPRITE.get(kind, "")))
+	var symbol_art := _kind_symbol_rect(kind, color) if kind_sprite == null else null
 	if kind_sprite != null:
 		var icon_rect := TextureRect.new()
 		icon_rect.texture = kind_sprite
@@ -1298,6 +1313,16 @@ func _reason_row(entry: Variant) -> Button:
 		# to a severity accent would flatten the two tones into one and destroy the thing that makes it
 		# read at row size. The severity is already carried, to its immediate left, by the stripe.
 		row.add_child(icon_rect)
+	elif symbol_art != null:
+		# **A SYMBOL IS TINTED, THE OPPOSITE OF THE PICTURES ABOVE**: the kind's glyph (`KIND_ICON`) has
+		# bundled art in the symbols family, one flat white tone, and takes the severity accent exactly as
+		# the Label branch's glyph did. The glyph stays in `KIND_ICON` as the needle and the fallback.
+		var symbol_slot := CenterContainer.new()
+		symbol_slot.custom_minimum_size = Vector2(ROW_ICON_SIZE, ROW_ICON_SIZE)
+		symbol_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		symbol_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		symbol_slot.add_child(symbol_art)
+		row.add_child(symbol_slot)
 	else:
 		var icon := Label.new()
 		icon.text = _kind_icon(kind)

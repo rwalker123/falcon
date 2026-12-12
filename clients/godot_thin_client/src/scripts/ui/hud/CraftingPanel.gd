@@ -415,7 +415,19 @@ func _build_header(payload: Dictionary) -> void:
 	title.text = HudCraftingVocab.PANEL_TITLE.to_upper()
 	title.add_theme_font_size_override("font_size", HudCraftingVocab.TITLE_FONT_SIZE)
 	title.add_theme_color_override("font_color", HudStyle.INK)
-	_header.add_child(title)
+	# The title's leading `⚒` is the symbols family's `craft` art in the title's own ink; the glyph stays
+	# in the vocabulary string and is the fallback if the art is missing.
+	var craft_mark := SymbolSprites.symbol_rect(SymbolSprites.KEY_CRAFT,
+		HudCraftingVocab.TITLE_FONT_SIZE, HudStyle.INK)
+	if craft_mark != null:
+		title.text = HudCraftingVocab.PANEL_TITLE.trim_prefix(HudCraftingVocab.LAUNCH_GLYPH).strip_edges().to_upper()
+		var title_row := HBoxContainer.new()
+		title_row.add_theme_constant_override("separation", SymbolSprites.MARK_GAP_PX)
+		title_row.add_child(craft_mark)
+		title_row.add_child(title)
+		_header.add_child(title_row)
+	else:
+		_header.add_child(title)
 
 	# The `Band:` field row — `HudWidgets.build_field_key` + `build_option_picker`, the same pair the
 	# compose sheets' own `Band:` row mounts, flanked by the Band/City panel's `◀ n / N ▶` cycler.

@@ -13,6 +13,7 @@
 #   assets/icons/workings/ worked-deposit markers (ui/WorkingsSprites.gd)
 #   assets/icons/expeditions/ party markers      (ui/ExpeditionSprites.gd)
 #   assets/icons/belief/   belief-place marker   (ui/BeliefSprites.gd)
+#   assets/icons/symbols/  tinted HUD symbols    (prompts only so far — THE GLYPH SWEEP, end of file)
 #
 # THE SEVEN MAP-MARKER FAMILIES — `fauna/`, `sites/`, `wonders/`, `stages/`, `workings/`,
 # `expeditions/`, `belief/` — share ONE pipeline and ONE house style, so both are documented once here
@@ -1321,9 +1322,8 @@ cave_fungi: Flat vector game icon of a single mushroom seen from the side, one s
 #   `Button.icon`      the work board's forage and hunt FILTER CHIPS; the compose sheet's KIT
 #                      PICKER face (an `OptionButton`, whose `icon` is free — its dropdown chevron
 #                      is the separate `arrow` THEME item, not the icon property); and FOUR of the
-#                      parties footer's five MISSION LAUNCH buttons — `⌂ Split` keeps its symbolic
-#                      glyph (`HudComposeVocab.MISSION_MARKS` has four entries), so that grid reads
-#                      four drawn marks and one glyph
+#                      parties footer's MISSION LAUNCH buttons and the band verb row (`move` and
+#                      `split` are drawn too, through the verb row's `VERB_KEY_MARK`)
 #   `TextureRect`      built by `HudWidgets.build_marker_icon`: the subject list's trailing
 #                      ACTIVITY MARK, on all three row kinds (a band's activity, a hex's foragers,
 #                      a herd's hunters); the turn orb's attention rows; and the PEOPLE composition
@@ -2096,3 +2096,252 @@ station: Flat vector game icon of a simple heavy anchor seen straight on from th
 
 # urn.png — the belief place, where a band's dead lie.
 urn: Flat vector game icon of a squat ancient clay funerary urn seen straight on from the front in a symmetrical upright pose, a round swelling belly narrowing to a short neck with a flared rim, two small loop handles on the shoulders, a fitted domed lid with a small round knob, one plain broad band painted around the belly, no other decoration, no pattern, no flowers, no smoke, no flames, no bones, no skull, no cross, no text, no pedestal, drawn as a bold simplified silhouette with a thick dark charcoal outline around the entire urn, flat limited color palette in warm terracotta clay with a dark umber-brown painted band and a pale sandy-cream lid, no purple, no pink, simple two-tone shading that stays clearly lighter than the outline, crisp clean edges, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the urn on every side, no ground, no shadow, minimal graphic style that stays clearly readable when scaled down to 24 pixels, strategy game map marker icon
+
+
+# =============================================================================================
+# THE GLYPH SWEEP (2026-12) — every icon still drawn by a font, and its prompt
+# =============================================================================================
+#
+# WHY THIS SECTION EXISTS. Text glyphs are drawn by whatever font the OPERATING SYSTEM supplies, so
+# one mark looks different on macOS and Windows, and a symbol that has a COLOUR EMOJI form
+# (⚠ ⚑ ⚒ ⚔ ★ ⚱) can come back as that emoji, which ignores the HUD's tint. Two fixes, in order:
+#
+#   1. THE CLIENT BUNDLES THREE MONOCHROME SYMBOL FONTS (Noto Sans Symbols 2, Noto Sans Math, Noto
+#      Sans Symbols — `assets/fonts/`, see `.claude/rules/client/sprites-widgets.md`). Every
+#      geometric/arrow/bullet symbol (▸ ▾ ▼ ▦ ◎ ✕ → ⇄ ⊘ …) now renders from them, identically
+#      everywhere, and always takes its tint. Those stay text and need no art.
+#   2. EVERYTHING THE FONTS CANNOT FIX GETS A PNG, below. That is two kinds:
+#        * the PICTOGRAPHIC emoji the fonts do not carry (🦌 🐄 🌱 👣 🦴 …), which would still fall
+#          to the system's colour-emoji face; and
+#        * the handful of symbols that act as real ICONS (warning, flag, crafting, raid, star, urn),
+#          which get drawn art so they match the rest of the HUD, with the font as their fallback.
+#
+# The #249 GAP LIST above is history; this section supersedes its "NOT ON THE LIST" reasons where
+# they disagree (the "tint is half the meaning" argument does not survive a colour-emoji face, and a
+# white PNG tints exactly as a glyph does — see GROUP C).
+#
+# NOT DRAWN, AND WHY:
+#   * The emoji BEHIND `fauna/`, `sites/`, `crops/`, `flora/`, `expeditions/` and the activity marks
+#     (`FoodIcons.HERD_SPECIES`, `ICONS`, `ACTIVITY_GLYPHS`, `KIT_JOB_GLYPHS`, the map `EXPEDITION_*`
+#     glyphs): fallbacks that render only when the PNG fails to load.
+#   * ⚓ — `hud/station.png` and `expeditions/station.png` already exist; the glyph is their fallback.
+#   * 🔒 (the locked-rung face and the five locked inspector panels) — Noto Sans Symbols 2 carries a
+#     flat monochrome padlock, so the font fix alone makes it platform-identical and tintable.
+#   * The Workbench's ⚙ ✎ ❋ ☰ — designer-only surface, and the fonts cover all four.
+#   * `FLOOR_ZONE_ICONS["strip"]` — its 💀 becomes ☠ (U+2620, in Symbols 2), a code change and not
+#     art: the other four floor zones are font symbols in one row, so the fifth joins them.
+#
+# REUSED, NOT REGENERATED:
+#   * Fodder (the Fodder order) -> `crops/fodder.png`, already a bound hay bale drawn for a dark panel.
+#   * The raise / dig ladder verbs (▲ ▼) -> `hud/monument.png` / `hud/storage_pit.png`, already the
+#     Work tab's marks for those two rungs.
+#
+# THREE GROUPS, THREE STYLES — read the group's header before generating any of its prompts:
+#   GROUP A  `hud/`          two-tone pale marks on the dark panel (the `hud/` sub-style above)
+#   GROUP B  `expeditions/`  the house style, outlined, for the one new map marker
+#   GROUP C  `symbols/`      NEW FAMILY: ONE flat WHITE tone, tinted in code
+
+
+# ---------------------------------------------------------------------------------------------
+# GROUP A — `hud/`, THE `hud/` SUB-STYLE (no outline, front-on, two flat pale tones)
+# ---------------------------------------------------------------------------------------------
+#
+# Pipeline as the HUD / ACTIVITY MARKS section: key at `--size 256 --lo 85 --hi 200` FIRST (the
+# ramp note in THE #249 GAP LIST — THE PROMPTS: colour words predict nothing, 200 costs nothing),
+# confirm on the alpha histogram (ink in 230-255, under ~1% in 180-230), judge at 13px on #111A1E
+# by ink coverage. Mipmaps on.
+#
+# SETS THAT MOVE WHOLE — generate each as one batch, judged side by side at one weight:
+#   * THE ORDERS PANEL (`HudOrdersVocab.ORDER_ICONS` / `BY_PRODUCT_ICONS` / `FoodIcons.MATERIAL_ICONS`
+#     as `order_icon` uses them): food, wood, stone, hide, bone, fibre (+ the reused fodder bale).
+#   * THE IMPROVEMENT LADDERS (`FoodIcons.POLICY_ICONS`): cultivate, sow, tame, corral, fell,
+#     coppice, quarry (+ the reused monument / storage_pit). #249 held this set back because half of
+#     it was symbolic text; drawing all of it is what lets it move. `corral` also replaces the 🐄 on
+#     the turn orb's `starving_pen` row (`TurnOrb.KIND_ICON`).
+#
+# HUE LANES ALREADY TAKEN: forage green ~110deg, hunt amber-ochre, scout/cairn bone-cream, warrior
+# slate blue, trade sand/cream, workers tan. A new mark that has to share a lane is separated by
+# SILHOUETTE, and its note says from which mark.
+
+# envoy.png — a party carrying a message to another people (`HudFormat.expedition_mission_mark`
+# already asks `HudSprites` for "envoy"). SHIPPED: keyed from the second render at --lo 85 --hi 200.
+# A ROLLED HIDE, NOT A LETTER: an envelope is millennia early for a forager roster. The first
+# draft was a notched message stick, and both renders thinned to a bare diagonal line at 13px with
+# the notches gone; a fat bundle tied with one cord band is a mass that survives the shrink.
+envoy: Flat vector interface mark of a single rolled-up hide message bundle lying horizontally, one fat short cylinder about twice as long as it is tall, the two round ends showing one simple spiral each, tied around its middle with one wide band of cord, the bundle filling about three quarters of the canvas width, no stick, no hand, no seal, no wax, no ribbon bow, no letter, no paper, no envelope, no feather, no text, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a pale birch-white hide and a soft sage-teal cord in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, the spirals cut as thin magenta lines, no ground, no shadow, no background scenery, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the bundle on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# road.png — the road crew: the Band page's roadwork roster rows and the road-crew pool card
+# (`HudWorkVocab.ROAD_MARK`, the glyph `ROADWORK_ROSTER_ICON` / `POOL_ICON_ROAD_CREW` its fallback).
+# SHIPPED: keyed from the first corner-to-corner render at --lo 85 --hi 200.
+# A TOP-DOWN ROAD OF EVEN WIDTH, never rails (🛤 is a railway). Two earlier drafts failed at 13px: a
+# path receding upward read as a cairn, and a vertical S filled a quarter of the square and read as a
+# wiggle. Corner to corner at half the icon's width is what fills the square once trimmed.
+road: Flat vector interface mark of a short section of road seen from directly above, flat top-down map view with no perspective, one very WIDE band of even width sweeping in a single broad gentle curve from the bottom-left corner of the icon to the top-right corner so that it fills the whole square, the band nearly half the icon width and the same width all the way along, the band divided into three large paving slabs by two straight gaps running across the road, the gaps filled with the SAME flat magenta as the background, no thin strip, no worm shape, no stacked stones, no pile, no cairn, no rails, no railway, no sleepers, no cart, no wheel, no grass, no fence, no signpost, no people, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm pale sandstone and a light cream in two flat tones alternating slab to slab so the fill alone carries the silhouette against a very dark near-black interface panel, no ground beyond the road itself, no shadow, no background scenery, no text, on a plain solid magenta background with the road ends stopping short of the image edges, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the road on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# follow.png — "move camp with the herd": the Band page's follow toggle
+# (`HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE`) and the migration badge on the band's map token
+# (`MapView.BAND_FOLLOW_BADGE_GLYPH`, drawn by `BandMarkerRenderer._draw_band_follow_badge`).
+# ONE CLOVEN HOOFPRINT, NOT FOOTPRINTS: `scout.png` is a human footprint, and 👣 here would make one
+# drawing mean two things. Following a herd is following ITS tracks, so the print is the animal's —
+# two teardrop halves side by side, a silhouette no human print has. One print, not a trail: piece
+# count is what kills a 13px mark (`scout` v1).
+# SHIPPED: the one-tone render (its centre gap stays a clean line at 13px). `HudWorkVocab.FOLLOW_MARK`;
+# the toggle carries it as `Button.icon`, and the map badge draws it on a dark disc.
+follow: Flat vector interface mark of a single large cloven animal hoofprint seen from directly above, two plump teardrop-shaped halves standing side by side with a narrow straight gap between them, both pointed ends toward the top, the gap filled with the SAME flat magenta as the background so the two halves read as split, no human foot, no toes, no shoe, no second print, no trail, no arrow, no animal, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm pale clay and a light cream in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, the gap no thinner than one eighth of the icon width, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the hoofprint on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# ---- THE ORDERS PANEL SET ---------------------------------------------------------------------
+
+# food.png — the Food order (🍖 today). A HEAPED BOWL, the deliberate twin of `starving.png`'s EMPTY
+# bowl: the two never share a row, and when a player has seen both, full against empty is the
+# right reading. The heap must rise clearly ABOVE the rim — that dome is the whole difference.
+# SHIPPED: the wide low-dome render, keyed --lo 50 --hi 110 (the clay bowl half-keyed at 85/200).
+# Not a meat cut: that is the hunted herd's subject.
+food: Flat vector interface mark of a single eating bowl seen straight on from the front in a symmetrical upright pose, one thick heavy crescent bowl with a plain flat rim, heaped full with a tall rounded dome of food rising well above the rim, the dome one smooth mass with no individual items, no meat, no bone, no fish, no fruit detail, no spoon, no steam, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm pale clay bowl and a rich golden-cream heap in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, at most one division line between bowl and heap, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the bowl on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# wood.png — the Wood order (🪵 today). The dark-panel twin of `workings/wood.png`'s map marker:
+# same subject, the `hud/` style. One short log, cut end facing the viewer at a slight angle.
+# SHIPPED: the fat log with the large cut end, keyed --lo 50 --hi 110 (the bark keyed away at 85/200).
+wood: Flat vector interface mark of a single short thick log lying horizontally, seen at a slight angle so its round cut end faces the viewer on the right, the cut end showing one simple ring, no branches, no leaves, no axe, no stack, no fire, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm mid-brown bark and a pale cream cut end in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, at most one ring line on the cut end, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the log on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# stone.png — the Stone order (🪨 today). The dark-panel twin of `workings/stone.png`. A round lump
+# reads as a blob at 13px, so the rock is ANGULAR and has one clear flat facet in the second tone:
+# the facet is what says "stone" rather than "potato". Cool grey, separated from cairn/monument's
+# bone-grey by being one chunky block rather than a stack or a gateway.
+# SHIPPED: the taller block with the clearer top facet. The Fodder order line needs no prompt: it
+# draws the crop-role bale (`crops/fodder.png`).
+stone: Flat vector interface mark of a single chunky angular block of quarried stone with a flat top face and two visible side faces, a few broad straight chipped facets, wider than it is tall, no stack, no cairn, no standing stone, no pick, no hammer, no moss, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a cool pale grey and a lighter silver-grey top face in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the stone on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# hide.png — the Hide by-product (🦌 today — the deer is the herd, not the hide). A STRETCHED PELT:
+# the classic tanned-hide outline, a wide body with four short leg flaps at the corners. No head,
+# so it cannot read as an animal.
+# SHIPPED: the render with the wider leg flares, keyed --lo 50 --hi 110.
+hide: Flat vector interface mark of a single flat stretched animal hide seen from directly above, a broad rounded body shape with four short stubby leg flaps reaching out at the four corners and a short tail flap at the bottom, perfectly flat and symmetrical, no head, no face, no animal, no fur texture, no frame, no stakes, no lacing, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm tan leather and a pale buff centre in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the hide on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# bone.png — the Bone by-product (🦴 today). One long bone with knobbed ends, laid DIAGONALLY so its
+# length uses the square; bone-white, separated from `deny`'s skull by being a bar.
+# SHIPPED: the one-tone render, keyed --lo 50 --hi 110.
+bone: Flat vector interface mark of a single long animal bone laid diagonally from lower left to upper right, a thick straight shaft with two rounded double-knobbed ends, no skull, no crossbones, no meat, no dog, no second bone, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a pale bone-white and a light warm ivory in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, the shaft no thinner than one sixth of the icon width, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the bone on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# fibre.png — the Fibre by-product (🧵 today — a spool is industrial). A COILED HANK OF CORD: a
+# fat ring of twisted plant cord with one loose end, the centre hole in magenta. Green-tinted
+# straw so it reads as PLANT fibre (its source is gathering), kept off forage's bright sage by
+# being pale and yellowish.
+# SHIPPED: the smaller coil, whose loose end still shows at 13px. Keyed --lo 50 --hi 110.
+fibre: Flat vector interface mark of a single fat coiled hank of twisted plant cord seen straight on, a thick round loop of cord wound into a ring with one short loose end hanging down from the bottom, the hole in the middle of the ring filled with the SAME flat magenta as the background, no spool, no needle, no reel, no knot detail, no rope ladder, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a pale straw-yellow and a soft green-tinted straw in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, the coil no thinner than one sixth of the icon width, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the coil on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# ---- THE IMPROVEMENT LADDERS SET --------------------------------------------------------------
+# Every subject is the THING BUILT or the TOOL that builds it, never the animal or crop that results
+# — the herd and the plant already have their own art on the same rows.
+
+# cultivate.png — the plant ladder's first rung, the Tended Patch (🌱 today). A SPROUT IN A MOUND:
+# the mound is what separates it from `forage.png`'s free sprig, and it is the tending.
+# SHIPPED: keyed --lo 50 --hi 110.
+cultivate: Flat vector interface mark of a small low rounded mound of tilled earth with a single young sprout rising from its top, the sprout one short stem with two broad rounded leaves, the mound clearly wider than the sprout is tall, no pot, no tools, no hand, no rows, no grain, no flowers, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm pale earth-brown mound and a fresh pale green sprout in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, no ground beyond the mound, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the mound and sprout on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# sow.png — the plant ladder's Field rung (▦ today). THREE FURROW RIDGES: a squat plot of parallel
+# raised rows, the gaps between them magenta. Wide and flat, so it cannot read as the road's S-path.
+# v2: the front-view ridges with rows of sprouts read as a brown stepped slab at 13px, the sprouts
+# gone and the shape close to stone's block. Seen from ABOVE, three green stripes on brown soil stay a field.
+# SHIPPED: keyed --lo 50 --hi 110.
+sow: Flat vector interface mark of a small square field plot seen from directly above, three thick straight bright leaf-green crop rows running vertically across warm mid-brown tilled soil, each row a solid unbroken green stripe as wide as the brown soil strip between rows, the plot a plain square with softly rounded corners, no individual plants, no sprouts, no leaves, no fence, no path, no farmer, no tools, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in brown soil and green rows in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square tile behind it, no card, no badge, no frame, no border, the flat magenta touching the plot on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# tame.png — the animal ladder's pastoral rung (◎ today). A SHEPHERD'S CROOK: the one object that
+# says "herding" without drawing the herd. The hook is the silhouette; draw it fat.
+# SHIPPED: keyed --lo 50 --hi 110.
+tame: Flat vector interface mark of a single wooden shepherd's crook standing upright, one thick straight staff with a large round open hook curling over at the top, the inside of the hook filled with the SAME flat magenta as the background, no animal, no sheep, no hand, no ribbon, no bell, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm pale wood-tan and a light cream highlight in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, the staff and hook no thinner than one sixth of the icon width, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the crook on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# corral.png — the animal ladder's penned rung (🐄 today), and the turn orb's `starving_pen` row. A
+# SECTION OF PEN FENCE: two posts and two rails, the gaps magenta. The pen, not the cow.
+# SHIPPED: keyed --lo 50 --hi 110.
+corral: Flat vector interface mark of a short section of rustic wooden pen fence seen straight on from the front, two thick upright posts joined by two thick horizontal rails, the openings between rails and posts filled with the SAME flat magenta as the background, no animal, no cow, no gate hinge, no wire, no grass, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm pale wood-tan and a light cream in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, every post and rail no thinner than one sixth of the icon width, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the fence on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# fell.png — the wood branch's opening verb (🪓 today). A HAFTED STONE AXE, diagonal: the head is
+# knapped stone lashed to a wooden haft, never a steel blade.
+# SHIPPED: keyed --lo 50 --hi 110.
+fell: Flat vector interface mark of a single hafted stone axe held diagonally with the handle running from lower left to upper right, a thick straight wooden haft with a chunky wedge-shaped knapped stone head lashed across its top end, no metal blade, no steel, no tree, no log, no hand, no second tool, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm pale wood-tan haft and a cool pale grey stone head in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, the haft no thinner than one sixth of the icon width, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the axe on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# coppice.png — the wood branch's managed rung (🌲 today). A COPPICED STOOL: a cut stump with three
+# straight young poles rising from it. A whole tree says "this is a wood"; the stool says the wood is
+# MANAGED, which is the rung.
+# SHIPPED: keyed --lo 50 --hi 110.
+coppice: Flat vector interface mark of a single low wide cut tree stump with three straight slender young poles growing up from its flat top, each pole topped with a small rounded tuft of leaves, the stump clearly wider than any pole, no whole tree, no pine, no axe, no log, no roots spreading wide, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm pale wood-brown stump and poles and a fresh pale green leaf tufts in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, each pole no thinner than one eighth of the icon width, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the stump and poles on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+# quarry.png — the stone branch's verb (⛏ today). AN ANTLER PICK: what the first stone mines were
+# actually dug with, and it keeps the pick's T silhouette without a metal head.
+# SHIPPED: keyed --lo 50 --hi 110.
+quarry: Flat vector interface mark of a single antler pick held diagonally, one thick curved antler beam forming the handle with one long thick tine projecting forward at the top as the pick point, no metal, no steel pickaxe head, no stone, no rock, no hand, no animal head, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a pale bone-cream and a warm light tan in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, the beam and tine no thinner than one sixth of the icon width, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the pick on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+
+
+# ---------------------------------------------------------------------------------------------
+# GROUP B — `expeditions/`, THE HOUSE STYLE (outlined map marker)
+# ---------------------------------------------------------------------------------------------
+#
+# Pipeline and style as the EXPEDITION MARKERS section: key `--size 256 --lo 55 --hi 170`, `.import`
+# mipmaps on with `size_limit=64`, judge at 24-41px over a dark disc over terrain. The subject is
+# `hud/envoy.png`'s, redrawn in the map style — one mission, one mark, at every scale.
+# SHIPPED: keyed from the two-spiral render; `ExpeditionSprites` carries it, and an envoy party has its
+# own marker branch (it drew the scout's flag before).
+
+# envoy.png — an envoy party out on the map.
+envoy: Flat vector game icon of a single rolled-up hide message bundle lying horizontally, one fat short cylinder about twice as long as it is tall, the two round ends showing one simple spiral each, tied around its middle with one wide band of cord, the bundle filling about three quarters of the canvas width, no stick, no hand, no seal, no wax, no ribbon bow, no letter, no paper, no envelope, no feather, no text, drawn as a bold simplified silhouette with a thick dark charcoal outline around the entire bundle, flat limited color palette in pale birch-white hide with a soft sage-teal cord, simple two-tone shading that stays clearly lighter than the outline, crisp clean edges, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the bundle on every side, no ground, no shadow, minimal graphic style that stays clearly readable when scaled down to 24 pixels, strategy game map marker icon
+
+
+# ---------------------------------------------------------------------------------------------
+# GROUP C — `symbols/`, A NEW FAMILY: ONE FLAT WHITE TONE, TINTED IN CODE
+# ---------------------------------------------------------------------------------------------
+#
+# These replace symbols whose COLOUR is part of what they say — ⚠ is WARN amber, ★ is SIGNAL, the
+# urn is BELIEF violet, a raid is THREAT. A two-tone `hud/` mark cannot take a tint (modulate
+# multiplies, so the darker tone goes muddy and the pair flattens), which is why #249 left them as
+# text. A PURE WHITE mark multiplies to EXACTLY the tint colour, so it behaves like the glyph it
+# replaces — `TextureRect.modulate`, `Button` `icon_*_color`, or `[img color=…]` in a RichTextLabel.
+#
+# THE STYLE IN THREE RULES — different from `hud/`, so do not start from that skeleton:
+#   * ONE TONE, PURE WHITE. Any second tone becomes a darker shade of the tint and reads as dirt.
+#   * INTERIOR DETAIL IS A HOLE, NEVER A COLOUR. The exclamation mark in the triangle, the gap
+#     between crossed handles, the urn's band: drawn in the background MAGENTA so they key to
+#     transparency (the `deny` sockets' trick, used for everything here).
+#   * NO OUTLINE, front-on, nothing thinner than one sixth of the icon width — as `hud/`.
+#
+# PIPELINE: key `--size 256 --lo 85 --hi 200`, then CHECK IT IS ONE TONE — every pixel with alpha
+# above ~230 should have luma above ~240. A band of mid-grey opaque pixels is a second tone the model
+# slipped in, and it will tint visibly darker; reject the render rather than re-key it. Mipmaps on
+# (these sit in RichTextLabels as well as Controls). Judge at 13px tinted WARN and SIGNAL on #111A1E.
+#
+# WIRING NOTE, for whoever lands the PNGs: most ⚠ uses are INLINE in label strings
+# ("⚠ Too depleted to pen…"), so they move by becoming `[img]` in a RichTextLabel or a TextureRect
+# beside the Label. The glyph stays as the fallback, and the bundled font makes that fallback
+# platform-identical.
+
+# warn.png — ⚠, the client's warning mark (37 call sites: overhunt flags, unstaffed badges, lethal
+# band mark, overflow marker, inline warnings).
+warn: Flat vector interface symbol of a warning sign, one bold equilateral triangle with softly rounded corners pointing upward, a thick exclamation mark inside it cut clean through the triangle as a hole filled with the SAME flat magenta as the background, the exclamation mark a thick vertical bar above a round dot, drawn as a single solid shape in pure flat white only, one single colour, no second tone, no shading, no gradient, no outline of any kind and no dark border, no yellow, no black, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the triangle on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+# SHIPPED: keyed --lo 85 --hi 200, flattened to one white tone.
+
+# flag.png — ⚑, the pennant: the turn orb's opening-loadout rows, the foreign-rung mark on the
+# selection card, the scout map glyph's fallback.
+flag: Flat vector interface symbol of a simple pennant flag on a pole, one thick straight vertical pole with a single broad triangular pennant flying out to the right from its top, the pennant slightly waved, drawn as a single solid shape in pure flat white only, one single colour, no second tone, no shading, no gradient, no outline of any kind and no dark border, no emblem on the flag, no stripes, no ground, no base, no shadow, no background scenery, no text, the pole no thinner than one sixth of the icon width, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the flag on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+# SHIPPED: keyed --lo 85 --hi 200, flattened to one white tone.
+
+# craft.png — ⚒, crafting: the Materials & Crafting launcher and panel title, the worked-source crew
+# mark, the overflow "worked" marker. A STONE HAMMER CROSSED WITH A FLINT BLADE — the era's tools,
+# not a smith's hammer and pick.
+craft: Flat vector interface symbol of two tools crossed in an X, a hafted stone hammer with a chunky rounded head and a hafted flint knife with a broad leaf-shaped blade, the two handles crossing at the middle, the small gaps where they overlap filled with the SAME flat magenta as the background so the two tools stay separate, drawn as a single solid shape in pure flat white only, one single colour, no second tone, no shading, no gradient, no outline of any kind and no dark border, no metal, no anvil, no sparks, no hand, no ground, no shadow, no background scenery, no text, every handle no thinner than one sixth of the icon width, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the tools on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+# SHIPPED: keyed --lo 85 --hi 200, flattened to one white tone.
+
+# raid.png — ⚔, a raid: the larder's "Lost to raids" line (`DetailFormat.RAID_GLYPH`) and the event
+# dock's `predator_raid` alert. The raider is a PREDATOR, so the mark is THREE CLAW SLASHES, not
+# crossed swords — swords are both anachronistic and the wrong attacker.
+raid: Flat vector interface symbol of three bold parallel claw slash marks raking diagonally from upper right to lower left, each slash a thick tapered curved stroke pointed at both ends, evenly spaced with clear gaps between them, drawn as a single solid shape in pure flat white only, one single colour, no second tone, no shading, no gradient, no outline of any kind and no dark border, no blood, no red, no animal, no paw, no sword, no weapon, no ground, no shadow, no background scenery, no text, each slash no thinner than one sixth of the icon width at its widest, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the slashes on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+# SHIPPED: keyed --lo 85 --hi 200, flattened to one white tone.
+
+# star.png — ★: the turn orb's tribe-proposal, city-join and leader-emerged rows, and the ranch held
+# tier. Plain and fat: thin star points vanish at 13px.
+star: Flat vector interface symbol of a single bold five-pointed star with short thick slightly rounded points, symmetrical and upright, drawn as a single solid shape in pure flat white only, one single colour, no second tone, no shading, no gradient, no outline of any kind and no dark border, no sparkle, no glow, no face, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the star on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+# SHIPPED: keyed --lo 85 --hi 200, flattened to one white tone.
+
+# urn.png — ⚱, the ancestors: the band detail's belief line and the faction rollup's mark, both
+# tinted `HudStyle.BELIEF` (the map's belief place keeps its outlined `belief/urn.png`). Same
+# subject as that marker, so the HUD and the map name one thing; the painted band becomes a HOLE.
+urn: Flat vector interface symbol of a squat ancient funerary urn seen straight on from the front in a symmetrical upright pose, a round swelling belly narrowing to a short neck with a flared rim, two small loop handles on the shoulders, a fitted domed lid with a small round knob, one plain broad band around the belly cut clean through as a stripe filled with the SAME flat magenta as the background, drawn as a single solid shape in pure flat white only, one single colour, no second tone, no shading, no gradient, no outline of any kind and no dark border, no pattern, no smoke, no flames, no skull, no pedestal, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the urn on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
+# SHIPPED: keyed --lo 85 --hi 200, flattened to one white tone.

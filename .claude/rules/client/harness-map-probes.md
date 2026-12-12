@@ -394,10 +394,11 @@ Both rings pulse off `delta`, so both frames rely on the frozen animation time a
 
 ### `map_expedition_art` — the expedition markers' bundled art
 
-One party per mission beside the band: scout, deny and trade wear their `ExpeditionSprites` art in
-the disc and ring, the hunting party keeps its 🏹 glyph, and the trade party is AWAITING so its orders
-pulse draws over an art face. Asserted: scout, deny and trade resolve a texture and hunt resolves
-`null`.
+One party per mission beside the band: scout, deny, trade, station and envoy wear their
+`ExpeditionSprites` art in the disc and ring, and the trade party is AWAITING so its orders pulse
+draws over an art face. Asserted: scout, deny and trade resolve a texture, and station and envoy each
+resolve their OWN texture rather than the scout's (an envoy wore the scout's art before it had a
+marker branch).
 
 ### `map_overlay_picker` — the channel picker OPEN, and the two claims a picture cannot carry
 

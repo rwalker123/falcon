@@ -18,6 +18,15 @@ static func text(content: String, size: int, ink: Color, wrap: bool = false) -> 
         label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     return label
 
+## The order line's art: a `HudSprites` mark, else a crop-role mark, else `null` (the caller draws the glyph).
+static func order_texture(kind: String) -> Texture2D:
+    var mark := HudOrdersVocab.order_mark(kind)
+    if mark != "":
+        return HudSprites.for_mark(mark)
+    var role := String(HudOrdersVocab.ORDER_CROP_ROLE_MARKS.get(kind, ""))
+    var path := CropRoleSprites.path_for(role) if role != "" else ""
+    return IconSprites.texture_for(path) if path != "" else null
+
 static func priority_chip(level: String) -> Control:
     var chip := PanelContainer.new()
     chip.add_theme_stylebox_override("panel", HudStyle.chip_stylebox(HudStyle.LINE))
@@ -211,7 +220,8 @@ static func _order_line(band: Dictionary, order: Dictionary, controller: BandOrd
         line.add_child(_caret(is_open,
             HudOrdersVocab.CARET_OPEN_TIP if is_open else HudOrdersVocab.CARET_CLOSED_TIP,
             func() -> void: controller.toggle_fold(band, kind)))
-    var icon := text(HudOrdersVocab.order_icon(kind), HudOrdersVocab.NAME_FONT_SIZE, HudStyle.INK)
+    var icon := HudWidgets.build_marker_icon(order_texture(kind), HudOrdersVocab.order_icon(kind), HudOrdersVocab.ORDER_ICON_ART_PX, HudOrdersVocab.NAME_FONT_SIZE,
+        HudStyle.INK)
     icon.custom_minimum_size.x = HudOrdersVocab.ORDER_ICON_WIDTH
     icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
     line.add_child(icon)
@@ -350,7 +360,10 @@ static func by_product_lines(band: Dictionary) -> Array:
         var row := HBoxContainer.new()
         row.add_theme_constant_override("separation", HudOrdersVocab.GROUP_PADDING)
         row.set_meta(HudOrdersVocab.BY_PRODUCT_META, String(entry["material"]))
-        var icon := text(String(entry["icon"]), HudOrdersVocab.LINE_FONT_SIZE, HudStyle.INK)
+        var mark := String(HudOrdersVocab.BY_PRODUCT_MARKS.get(String(entry["material"]), ""))
+        var icon := HudWidgets.build_marker_icon(HudSprites.for_mark(mark) if mark != "" else null,
+            String(entry["icon"]), HudOrdersVocab.BY_PRODUCT_ICON_ART_PX, HudOrdersVocab.LINE_FONT_SIZE,
+            HudStyle.INK)
         icon.custom_minimum_size.x = HudOrdersVocab.ORDER_ICON_WIDTH
         row.add_child(icon)
         var left := text(String(entry["left"]), HudOrdersVocab.LINE_FONT_SIZE - 1, HudStyle.INK_DIM, true)
