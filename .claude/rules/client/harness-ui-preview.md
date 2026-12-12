@@ -2040,6 +2040,17 @@ Each fails a DISJOINT set, and each names the defect in its own words:
   claim: the row is itemized AND the net differs from the same band with the term zeroed by exactly
   `DetailFormat.band_food_left_behind`.
 
+## `chapters/band_expedition.gd` — the leader face picker (`_assert_leader_face_selection`)
+
+Nine pure-function claims run once before the leader-block frames, because the fallbacks keep drawing
+art after a broken hash, a lost `+1` (`leader_00.png`) or an inverted ward test, so no frame catches them.
+`LeaderPortrait.portrait_path("Orrin")` is `leader_06.png` and `"Tamsin"` is `leader_02.png` (FNV-1a 32-bit
+mod 8, plus one; the two differ, so the hash varies); the city and nation formats give the same slot 6;
+a blank or whitespace name gives `""`; `era_for_band` is `ERA_CITY` for a band with a `city_id` and
+`ERA_EARLY` for one with none or with `NO_CITY`; and every slot 1..8 of all three sets exists
+(`ResourceLoader.exists`), the failure message listing the missing files. `band_expedition` declares no
+`EXPECTED_CHECKPOINTS`, so these nine are not in a tally.
+
 ## `chapters/band_expedition.gd` — the culture morale term (#699)
 
 `EXPECTED_CHECKPOINTS` **139**, RE-MEASURED: four frames and nine claims, appended after

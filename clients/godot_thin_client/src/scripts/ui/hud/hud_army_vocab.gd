@@ -262,9 +262,6 @@ const READOUT_SEPARATION := 6
 
 const PORTRAIT_COUNT := 8
 const PORTRAIT_PATH_FORMAT := "res://assets/portraits/war_leader_%02d.png"
-const FNV_OFFSET_BASIS := 2166136261
-const FNV_PRIME := 16777619
-const FNV_MASK := 0xFFFFFFFF
 
 ## Whether a unit is out on a march (any status but home; an absent status reads as home).
 static func is_away(unit: Dictionary) -> bool:

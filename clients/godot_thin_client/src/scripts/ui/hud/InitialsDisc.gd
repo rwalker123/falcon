@@ -36,12 +36,10 @@ static func make(leader_name: String, side: float) -> InitialsDisc:
 	disc.tooltip_text = leader_name if leader_name.strip_edges() != "" else HudArmyVocab.NO_LEADER_TEXT
 	return disc
 
-## FNV-1a (32-bit) over the name's UTF-8 bytes, mod `PORTRAIT_COUNT`. Pure and stable across runs.
+## The war-leader face slot: the civil portrait's one name-to-face hash (`LeaderPortrait.name_slot`) over
+## this set's `PORTRAIT_COUNT`. Pure and stable across runs.
 static func portrait_index(leader_name: String) -> int:
-	var hash_value := HudArmyVocab.FNV_OFFSET_BASIS
-	for byte in leader_name.to_utf8_buffer():
-		hash_value = ((hash_value ^ byte) * HudArmyVocab.FNV_PRIME) & HudArmyVocab.FNV_MASK
-	return hash_value % HudArmyVocab.PORTRAIT_COUNT
+	return LeaderPortrait.name_slot(leader_name, HudArmyVocab.PORTRAIT_COUNT)
 
 static func portrait_path(leader_name: String) -> String:
 	return HudArmyVocab.PORTRAIT_PATH_FORMAT % (portrait_index(leader_name) + 1)
