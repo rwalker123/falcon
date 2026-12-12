@@ -40,7 +40,9 @@ use sim_runtime::{
     GRAZE_PHASE_COLLAPSING, GRAZE_PHASE_NONE, GRAZE_PHASE_STRESSED, GRAZE_PHASE_THRIVING,
 };
 
-use sim_runtime::{BorderOverrideState, StandingLinkState, TradeRecordState, TreatyState};
+use sim_runtime::{
+    BattleState, BorderOverrideState, StandingLinkState, TradeRecordState, TreatyState, UnitState,
+};
 
 use crate::{
     components::{
@@ -111,6 +113,8 @@ use crate::crisis::{
     CrisisTrendSample as InternalCrisisTrendSample,
 };
 
+pub(crate) mod army;
+pub(crate) mod battles;
 mod campaign;
 mod capture;
 mod connections;
@@ -1153,7 +1157,6 @@ mod tests {
             default_hunt_kit_id: String::new(),
             default_forage_kit_id: String::new(),
             default_scout_kit_id: String::new(),
-            default_warrior_kit_id: String::new(),
             default_expedition_kit_id: String::new(),
             default_extract_kit_id: String::new(),
             equipment_config_json: String::new(),
@@ -1194,6 +1197,8 @@ mod tests {
             treaties: Vec::new(),
             standing_links: Vec::new(),
             trade_history: Vec::new(),
+            battles: Vec::new(),
+            army: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1247,7 +1252,6 @@ mod tests {
             default_hunt_kit_id: String::new(),
             default_forage_kit_id: String::new(),
             default_scout_kit_id: String::new(),
-            default_warrior_kit_id: String::new(),
             default_expedition_kit_id: String::new(),
             default_extract_kit_id: String::new(),
             equipment_config_json: String::new(),
@@ -1288,6 +1292,8 @@ mod tests {
             treaties: Vec::new(),
             standing_links: Vec::new(),
             trade_history: Vec::new(),
+            battles: Vec::new(),
+            army: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1336,7 +1342,6 @@ mod tests {
             default_hunt_kit_id: String::new(),
             default_forage_kit_id: String::new(),
             default_scout_kit_id: String::new(),
-            default_warrior_kit_id: String::new(),
             default_expedition_kit_id: String::new(),
             default_extract_kit_id: String::new(),
             equipment_config_json: String::new(),
@@ -1377,6 +1382,8 @@ mod tests {
             treaties: Vec::new(),
             standing_links: Vec::new(),
             trade_history: Vec::new(),
+            battles: Vec::new(),
+            army: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1475,6 +1482,7 @@ mod tests {
         // Neither the expedition levers nor the TOE tiers are relevant to the food-flow wiring
         // under test.
         let equipment_config = crate::equipment_config::EquipmentConfig::builtin();
+        let combat_config = crate::combat_config::CombatConfig::builtin();
         let kit_levers = population::BandKitLevers {
             config: &equipment_config,
             person_intrinsic: crate::creatures_config::CreaturesConfig::builtin().person(),
@@ -1492,6 +1500,7 @@ mod tests {
                 .range_past_local_max,
             equipped_expedition_sight_range: crate::expedition_config::ExpeditionConfig::builtin()
                 .observe_sight_range as f32,
+            battle: &combat_config.battle,
         };
         let expedition_config = crate::expedition_config::ExpeditionConfig::builtin();
         let levers = ExpeditionLevers {
@@ -1511,6 +1520,7 @@ mod tests {
             comm_range_tiles: 0,
         };
         population_state(PopulationStateInputs {
+            home_orders: None,
             chief_proposals: Vec::new(),
             spoilage: Default::default(),
             belief_reach: Vec::new(),
@@ -1697,6 +1707,9 @@ mod tests {
             last_fodder_transfers: Default::default(),
             last_transfer_crossings: Vec::new(),
             upkeep_fund_mode: crate::intensification::UpkeepFundMode::default(),
+            militia_call: Default::default(),
+            skill: Default::default(),
+            militia_in_battle: 0,
         };
         let (mut cohort, allocation) = food_test_cohort(
             Scalar::from_f32(0.0),
@@ -1858,6 +1871,9 @@ mod tests {
             last_fodder_transfers: Default::default(),
             last_transfer_crossings: Vec::new(),
             upkeep_fund_mode: crate::intensification::UpkeepFundMode::default(),
+            militia_call: Default::default(),
+            skill: Default::default(),
+            militia_in_battle: 0,
         };
         let (cohort, allocation) = food_test_cohort(
             Scalar::from_f32(0.0),
@@ -1953,6 +1969,9 @@ mod tests {
             last_fodder_transfers: Default::default(),
             last_transfer_crossings: Vec::new(),
             upkeep_fund_mode: crate::intensification::UpkeepFundMode::default(),
+            militia_call: Default::default(),
+            skill: Default::default(),
+            militia_in_battle: 0,
         };
         let (cohort, allocation) = food_test_cohort(
             Scalar::from_f32(0.0),

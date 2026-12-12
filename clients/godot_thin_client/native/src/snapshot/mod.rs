@@ -10,6 +10,7 @@ use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 use std::collections::BTreeSet;
 
+use crate::dict::battles::{army_to_array, battles_to_array};
 use crate::dict::campaign::{
     campaign_label_to_dict, campaign_profiles_to_array, command_events_to_array,
     faction_names_to_array, faction_policies_to_array, opening_loadout_to_dict,
@@ -1459,10 +1460,6 @@ pub(crate) fn snapshot_to_dict(
     if let Some(default_scout_kit) = snapshot.subsistence().and_then(|s| s.defaultScoutKitId()) {
         let _ = dict.insert("default_scout_kit_id", default_scout_kit);
     }
-    if let Some(default_warrior_kit) = snapshot.subsistence().and_then(|s| s.defaultWarriorKitId())
-    {
-        let _ = dict.insert("default_warrior_kit_id", default_warrior_kit);
-    }
     // **THE RANGING PARTY'S DEFAULT** — the `expedition` job's, which the two PROVISIONED missions
     // (Scout, Trade) launch on. It gets a key of its own beside the four above because one kit arms
     // BOTH of the ways a detached party feeds itself, gathering and hunting; quoting the hunt
@@ -1656,6 +1653,15 @@ pub(crate) fn snapshot_to_dict(
     // The viewer's people's trade history, oldest first: a whole-section replace like `dealings`.
     if let Some(records) = snapshot.tradeHistory().and_then(|s| s.records()) {
         let _ = dict.insert("trade_history", &trade_history_to_array(records));
+    }
+
+    // The viewer's own camp battles: a whole-section replace, the same shape the delta carries.
+    if let Some(battles) = snapshot.battles().and_then(|s| s.battles()) {
+        let _ = dict.insert("battles", &battles_to_array(battles));
+    }
+    // The viewer's own order of battle: a whole-section replace, the same shape the delta carries.
+    if let Some(units) = snapshot.army().and_then(|s| s.units()) {
+        let _ = dict.insert("army", &army_to_array(units));
     }
 
     // ...and the improvements on TILE-kind branches, the same section and the same whole-section

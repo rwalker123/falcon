@@ -18,7 +18,7 @@ paths:
 
 | File | Purpose |
 |------|---------|
-| `src/data/combat_config.json` | **Combat resolver tuning** (Predators Phase 0, `docs/plan_predators.md`; loader `combat_config.rs`, env override `COMBAT_CONFIG_PATH`). The severity constants the pure `combat::resolve_fight` reads — `lethality` (**1.0** — scales the damage every side deals) / **`hit_chance`** (**1.0** — P(one unit's attack lands), drawn **per unit** so variance is *binomial in force size*; `1.0` is an **exact identity**, no draw made and no randomness consumed, which keeps the FIGHT's own stage deterministic and `forecast == actual` an exact identity for it. It does **not** make the pre-commit range a point: the retreat is a second, independent stage and the roster's authored `combat.wariness` (0.10–0.85) draws regardless, so every wild-hunt and raid row already reports a real band) / `disengage_fraction` (**0.5** — a loser past this loss share is driven off, not annihilated) / **`wound_recovery_rate`** (**0.2** — share of its own `durability` a wounded body knits back per turn **out of contact**, the decay half of `combat::DamageLedger`; linear in `durability` so the ledger empties in exactly `ceil(1/rate)` idle turns rather than asymptoting at a sliver, and applied **only** on turns with no contact — see "Damage carries between turns") — plus two dials only the **hunt adapter** reads: **`expedition_danger_multiplier`** (**1.5** — a multiplier on `lethality` applied **only** in the expedition-hunt adapter, never the resident-band path: a detached party is far from home, unsupported and tired, so the same beast costs it more; a deferred general combat-modifiers layer — proximity/fatigue/supply + a home-advantage discount for local hunts — will supersede this flat dial) and **`hunt_injury_damage_per_animal`** (**0.15** — the hunt's own hazard per **animal engaged**, independent of the quarry; see "The hunt itself injures people") — plus **`forecast_range_sigmas`** (**2.0** — how wide the pre-commit forecast's reported band is, in standard deviations of the take's own binomials; a **READOUT** width no resolution path reads, so widening it cannot move an animal. `~95%` of a normal-approximated binomial, i.e. §6.4's *"6–11, likely 9"*; see `yield-forecast.md` → "THE INVARIANT IS RESTATED"). **Resolver tuning, NOT creature identity** (creature stats live on `fauna_config`/`creatures.json`). **Validated** inside `from_json_str` (all seven finite & `> 0`; `disengage_fraction`, `hit_chance` and `wound_recovery_rate` `≤ 1`); a broken invariant is rejected at **error** level (`combat_config.invalid_rejected`) and the builtin used. Not on the hot-reload path. See "Combat & Casualties" |
+| `src/data/combat_config.json` | **Combat resolver tuning** (Predators Phase 0, `docs/plan_predators.md`; loader `combat_config.rs`, env override `COMBAT_CONFIG_PATH`). The severity constants the pure `combat::resolve_fight` reads — `lethality` (**1.0** — scales the damage every side deals) / **`close_combat_max`** (**4** — the most attackers that fight ONE target at once; validated finite `>= 1`) / **`lucky_steepness`** (**2** — the exponent of the lucky blow's chance; finite `>= 1`) / `disengage_fraction` (**0.5** — a loser past this loss share is driven off, not annihilated) / **`wound_recovery_rate`** (**0.2** — share of its own `durability` a wounded body knits back per turn **out of contact**, the decay half of `combat::DamageLedger`; linear in `durability` so the ledger empties in exactly `ceil(1/rate)` idle turns rather than asymptoting at a sliver, and applied **only** on turns with no contact — see "Damage carries between turns") — plus two dials only the **hunt adapter** reads: **`expedition_danger_multiplier`** (**1.5** — a multiplier on `lethality` applied **only** in the expedition-hunt adapter, never the resident-band path: a detached party is far from home, unsupported and tired, so the same beast costs it more; a deferred general combat-modifiers layer — proximity/fatigue/supply + a home-advantage discount for local hunts — will supersede this flat dial) and **`hunt_injury_damage_per_animal`** (**0.15** — the hunt's own hazard per **animal engaged**, independent of the quarry; see "The hunt itself injures people") — plus **`forecast_range_sigmas`** (**2.0** — how wide the pre-commit forecast's reported band is, in standard deviations of the take's own binomials; a **READOUT** width no resolution path reads, so widening it cannot move an animal. `~95%` of a normal-approximated binomial, i.e. §6.4's *"6–11, likely 9"*; see `yield-forecast.md` → "THE INVARIANT IS RESTATED"). **Resolver tuning, NOT creature identity** (creature stats live on `fauna_config`/`creatures.json`). **Validated** inside `from_json_str` (all finite & `> 0`; `disengage_fraction` and `wound_recovery_rate` `≤ 1`); a broken invariant is rejected at **error** level (`combat_config.invalid_rejected`) and the builtin used. Not on the hot-reload path. See "Combat & Casualties" |
 
 ## Combat & Casualties (Predators arc — Phase 0)
 
@@ -36,27 +36,56 @@ the casualty math lives in a first-class module, never as a bespoke hunt formula
   Callers describe **composition** (contingents), never an aggregate "power" scalar.
 - **`resolve_fight(&FightPayload, &CombatTuning) -> FightOutcome` — a PURE function of its payload**
   (deterministic and rollback-safe: any variance is drawn from `FightPayload::seed`, never a shared
-  stream). **The attrition model is damage against durability, and the gate is hard**
-  (`docs/plan_hunt_through_combat.md` §4.2):
+  stream). **There is no gate: every pairing has a chance to land, and the roll is one rule for every
+  fight** (`docs/plan_battles.md` → "Decided: the roll, close combat…"):
 
   ```text
-  per-strike damage = max(0, attacker.attack − target.defense)    // THE GATE — combat::strike_damage
-  damage into a contingent = Σ landed strikes × per-strike damage × lethality
-  units down = min(count, damage / durability)                    // combat::units_brought_down
+  reaching  = combat::blows_reaching(kind, attackers, targets, full_strength, crowd_falloff, close_combat_max)
+  P(land)   = combat::landing_chance(attack, defense, landing) = attack / (attack + defense) × landing
+  damage    = combat::blow_damage(attacker, target)            // = attacker.attack; armour is subtracted HERE
+  lucky     = combat::lucky_chance(blow, target) = min(1, (blow / durability)^lucky_steepness)
+  units down = min(count, (landed × blow + lucky_landed × (durability − blow)) / durability)   // units_brought_down
   ```
 
-  Three properties this shape exists to guarantee, each of which a more natural formulation silently
-  breaks: **headcount cannot substitute for a weapon** (below the gate the per-strike damage is
-  *exactly* `0`, so no quantity of attackers and no length of horizon produces a casualty — §0.2's
-  eight hundred bare-handed people and a mammoth); **"many small animals per turn" is not authored**
-  (the division is continuous, so excess damage spills to the next unit and 20 damage into
-  2-durability quarry brings down ten — rising on its own with a better weapon); and **high-`defense`
-  quarry gains super-linearly from a better weapon** (doubling `attack` 20 → 40 takes a `defense 12`
-  target's effective attack 8 → 28 while a `defense 0` target's merely doubles).
-
-  **Variance lives in `hit_chance`, drawn per unit** — binomial in force size, so three hunters are a
-  gamble and thirty are reliable. It never softens the gate: a sub-gate pairing does not even roll.
-  At the shipped `1.0` no draw is made at all.
+  - **`landing` is the seam** — `Contingent::landing` (default `NEUTRAL_LANDING` 1.0) multiplies the
+    chance to land. Order share (a Regroup group, a pursuit round), tiredness and surprise are all `landing`
+    values, never a second hit formula. `Contingent::engaged` is the number of its bodies an enemy can reach
+    (default `count`); the battle layer keeps a fighter out of the clash by leaving it out of the `Force`
+    (`battles.md` -> front), and `close_combat_cap` is the one statement of the ring `blows_reaching` and the front read.
+  - **Close combat** (`blows_reaching`, `AttackKind::Melee`): at most `close_combat_max` attackers fit round
+    one target; the first `full_strength` of them count 1 and each one past it counts `(1 − crowd_falloff)`
+    less than the last, and blows are `min(attackers, targets × curve(attackers / targets))`. `full_strength` /
+    `crowd_falloff` are authored per weapon (`equipment.json` `wield` block) and per species and the person row
+    (`combat` block). No second rank, no friendly hits. `Ranged` and `Area` arms exist and are unreachable from
+    config. The cap rarely binds against many small bodies (the crowd per body stays under `full_strength`) and
+    **always binds against a FRACTIONAL body count**: three hunters reaching `0.15` of a mammoth are
+    `3 / 0.15` per body, capped at 4, so only `0.15 × 3.19` blows are struck — the expectation of "one mammoth
+    engaged with probability 0.15, and the crowd that fits round it fights it".
+  - **Damage adds up in FRACTIONS of a body and spills** exactly as before; there is no escape rule and no
+    healing inside a fight. A weapon of any weight therefore has a nonzero kill rate against anything; what
+    keeps eight hundred bare-handed people off a mammoth is the cap (at most 4 reach it), the feeble blow
+    (`1 / 13` to land, `1` damage) and the lucky chance `(1/500)^2`.
+  - **Lucky blow**: each landed blow downs its target outright with chance `lucky_chance`; a blow as heavy as
+    the body is certain. Seeded mode draws it as a binomial over the landed blows; Quantile mode reads its
+    expectation. Killed vs wounded keeps `killed_share`'s formula.
+  - **The viability question** — the roll has no gate, but the staffing readouts (`hunt_by_need`, the kit
+    picker's armed count, `FightRate`, `stance_probe`) invert a *rate* and need a rule for where a pairing
+    stops being worth planning around. It is `fauna::crew_worth_planning`: the crew's expected take per hunter
+    per turn, in food (`expected_food_per_hunter`, the expectation the forecast reads), is at least
+    `combat_config.min_viable_take` (0.02; bare hands on a boar take about 0.012 and fall under it). Read ONLY
+    by those readouts; the fight never reads it, and the player can still send a crew below it.
+  - **The crowd scales with the target's size.** `combat::size_factor` = `(target body_mass / person
+    body_mass)^(1/3)` (the person's `body_mass` is authored in `creatures.json`, mirrored by
+    `CombatTuning::person_body_mass`); `blows_reaching` multiplies `close_combat_max` (never under one
+    attacker) and each `full_strength` by it, so a wolf is ringed by about 3, a boar 4, an aurochs 9, a
+    mammoth 17. Battles against people have the factor 1. A species' `CombatStats::body_mass` is stamped
+    from its `body_mass` when `FaunaConfig` loads.
+  - **The forecast reads `E[min(damage, cap)]`.** The hunt fight's per-turn clamp at the bodies standing is
+    concave, so the expectation path (`HuntDraw::EXPECTED`) banks `combat::expected_absorbed_damage` over the
+    swing distribution (exact for a single block of up to 64 whole swings, a normal approximation above)
+    instead of clamping the mean swing; other quantiles commute with the clamp.
+  - `attack_clears_defense` (`attack ≥ defense`) is the **predator's prey rule** and is unchanged: a gate-shaped
+    rule still live and separate from the roll.
 
   **`CombatTuning::draw` decides whether the roll is DRAWN or READ OFF ITS DISTRIBUTION**
   (`combat::StrikeDraw`, `docs/plan_hunt_through_combat.md` §6.4). `Seeded` is a live fight, taking
@@ -66,7 +95,8 @@ the casualty math lives in a first-class module, never as a bespoke hunt formula
   lets a forecast resolve `resolve_fight` itself instead of a second copy of the model. **The
   quantile's identities are the draw's identities** — `chance >= 1` answers `attackers` and
   `chance <= 0` answers `0` whatever `sigmas` says — which is what makes the shipped forecast
-  bit-identical to the take rather than merely close (`a_certain_hit_chance_has_no_spread_to_quantile`).
+  bit-identical to the take rather than merely close (`a_certain_chance_has_no_spread_to_quantile`).
+  The lucky blow's contribution in Quantile mode is its expectation (`landed × lucky_chance`).
   A forecast has no event seed because `fauna::retreat_seed` needs a tick and a projection cannot know
   a future one; `.claude/rules/core_sim/yield-forecast.md` → "THE INVARIANT IS RESTATED" owns the
   consequence.
@@ -78,13 +108,12 @@ the casualty math lives in a first-class module, never as a bespoke hunt formula
   them take turns on one stream: it replays the *same uniforms in the same order*, so `gen_bool` in
   each stage compares one uniform against two thresholds and *"animal k stayed"* becomes a nested
   event of *"hunter k landed"*. §4.7 asks for variance binomial in force size, which is a claim about
-  two **independent** stages. **Measured**: at `wariness == hit_chance == 0.5` the shared-seed
+  two **independent** stages. **Measured**: at `wariness == landing chance == 0.5` the shared-seed
   correlation is exactly `r = −1.000` (the two indicators are complements of one uniform, so
   `landed == engaged − stayed` every event); salted apart it is `r = +0.002`. Pinned by
   `fauna::tests::the_retreat_and_the_fight_draw_from_independent_streams`, which computes both arms
-  so the independence claim is not merely asserted. It is inert at the shipped `hit_chance 1.0`
-  (`attacks_landed` short-circuits before it draws) and authoring a sub-1 chance is the tuning step
-  `combat_config.json` names, which is why it was salted before that step rather than after.
+  so the independence claim is not merely asserted. Every blow now draws (the chance to land is
+  below 1 for any defended quarry), so the salt is live on every hunt.
 
   **`ContingentResult` carries `damage_dealt` beside `killed`/`wounded`** — the raw flow that landed
   on that contingent, after `lethality` and *before* the division by `durability`. It exists because
@@ -96,7 +125,7 @@ the casualty math lives in a first-class module, never as a bespoke hunt formula
   on the enemy — the count `landed_strikes` already drew, now handed back. **Equipment wears on the
   swing**, so the number a wear charge needs has to be attributed to the striker; a row reporting
   strikes *received* would make a bare-handed run pay for the spears beside it. It is `0` for a
-  contingent the gate refused, because no strike is drawn there at all.
+  contingent that has nothing to swing with (no attack), because no strike is drawn there.
   `equipment.md` → "Wear follows the work actually done" owns the charge it feeds, and
   **`combat::damage_absorbed`** — `min(damage, standing × durability)`, the clamp
   [`DamageLedger::strike`] applies, stated once so the raid can scale a charge without a ledger — is
@@ -126,12 +155,11 @@ the casualty math lives in a first-class module, never as a bespoke hunt formula
 `DamageLedger { pending, in_contact }` is combat's own state type, so the hunt, a predator raid and a
 future TOE-vs-TOE battle bank a multi-turn fight the same way instead of each growing a private meter.
 
-- **Without it the gate is ABSOLUTE rather than steep.** A stateless resolver makes
-  `ceil(durability / (attack − defense))` a hard threshold — **63** hunters for a mammoth at the
-  shipped spear — so a party of 62 takes casualties every turn and kills nothing on any horizon.
-  *"Twenty weak spears and then follow it around for days"* is the intended low-tech experience and it
-  needs the days to count for something. **The gate itself is untouched**: below it `strike_damage` is
-  exactly `0`, and banking zero forever is still zero.
+- **Without it a fight that does not finish a body is forgotten.** A stateless resolver makes the
+  kill a per-turn threshold: a party whose blows are light against a heavy body takes casualties every
+  turn and kills nothing on any horizon. *"Twenty weak spears and then follow it around for days"* is
+  the intended low-tech experience and it needs the days to count for something. The roll gives every
+  pairing a nonzero rate, so the bank always fills.
 - **Banking damage is legitimate where banking the ceiling was not**, and the distinction is
   load-bearing. `hunt_credit`'s resident arm was deleted because the escapement ceiling is a **stock**
   and accumulating a stock compounds it; damage is a **flow**, and an accumulator is the correct
@@ -191,11 +219,10 @@ ferocity alone — frail, still costs you people"*. `fauna::hunt_injuries` adds 
   which is why it is one config lever rather than a per-species field: the danger is in the activity,
   not in the rabbit. It rides `HuntingParty::injury_damage_per_animal` and is scaled by the party's
   `lethality`, so an expedition's `expedition_danger_multiplier` reaches it like every other blow.
-- **It is never gated** — a ravine does not have to beat your `defense` to hurt you, so
-  `strike_damage` is deliberately absent from it.
-- **It is always `wounded`, never `killed`, and that is the gate doing its job rather than an
-  exemption.** What makes a blow lethal is an attacker landing it past your defense; a hunt's hazards
-  have none. It is also what keeps this *texture*: `available_workers` **floors** a cohort's working
+- **It is never rolled** — a ravine does not have to land a blow against your `defense` to hurt you,
+  so the roll (`landing_chance`) is deliberately absent from it.
+- **It is always `wounded`, never `killed`.** What makes a blow lethal is an attacker landing it
+  against your defense; a hunt's hazards have no attacker. It is also what keeps this *texture*: `available_workers` **floors** a cohort's working
   scalar, so **any** fatality, however fractional, costs a whole worker of throughput on the spot — a
   four-hunter raid losing a quarter of its capacity to a rabbit would be a balance change wearing a
   flavour note's clothes. (Measured: it broke two expedition tests before the fatal share went to `0`.)
@@ -226,9 +253,9 @@ ferocity alone — frail, still costs you people"*. `fauna::hunt_injuries` adds 
   finite, `0 ≤ aggression ≤ 1`, `0 ≤ ferocity ≤ 1`, `0 ≤ combat.wariness ≤ 1`.
 
   **`defense 0` is legal and authored; `durability 0` is not** — and the asymmetry is the point.
-  `defense` is the gate, so `0` is the meaningful statement *"no protection at all"* that rabbit /
+  `defense` is the roll's denominator share, so `0` is the meaningful statement *"no protection at all"* that rabbit /
   fowl / grouse / snow hare / catfish carry, and it is the whole of why a **bare-handed** band can
-  still eat (`attack 1` clears `0` and nothing else). `durability` is the attrition *denominator*, so
+  still eat (`attack 1` lands on `0` every time and on little else). `durability` is the attrition *denominator*, so
   `0` would let one point of damage bring down every animal in the engagement — a body that soaks
   nothing is not "unprotected", it is absent.
 - **The durability roster** (`fauna_config.json`, playtest dials, `docs/plan_hunt_through_combat.md`
@@ -285,7 +312,7 @@ ferocity alone — frail, still costs you people"*. `fauna::hunt_injuries` adds 
   - **The one-sided fast path** (§4.5): a quarry contributing no attack (`attack × ferocity == 0`)
     has structurally-zero casualties, so the payload and the party's `Force` are skipped and
     `fought == false` — which is what the systems read to decide whether a `HuntDanger` line fires.
-    It is a **short-circuit, not a second model**: it composes the same `combat::strike_damage` /
+    It is a **short-circuit, not a second model**: it composes the same `combat::blows_struck` /
     `combat::units_brought_down` primitives `resolve_fight` does, so the kill count is identical.
   - **The dip multiplies the crew here too** — every caller passes `workers × build_dip`, the same
     term `animals_engaged` is handed, or a band mid-Tame would fight at full strength for free.
@@ -327,14 +354,12 @@ ferocity alone — frail, still costs you people"*. `fauna::hunt_injuries` adds 
     `PopulationCohort::apply_combat_casualties`; `wounded` is computed and surfaced but mechanically
     inert (recovery is a later slice). The `CommandEventKind::HuntDanger` feed line is unchanged —
     label names the **species**, detail carries the fractional `killed=<k> wounded=<w> species=<s>`.
-  - **The gate cuts both ways, and it narrowed hunt DEATHS sharply.** An animal must clear a human's
-    `defense 1` to *kill* anyone, so at the shipped roster only **mammoth** (`8 × 0.9 = 7.2`),
-    **aurochs** (`4 × 0.7 = 2.8`) and **wolf** (`3 × 0.8 = 2.4`) can cost a band lives. A boar
-    (`1.5 × 0.6 = 0.9`) and a deer (`0.8 × 0.15 = 0.12`) kill **nobody** — where the retired
-    power-ratio model gave every positive attack some casualties. **They still cost you people**, via
-    the baseline injury risk (see "The hunt itself injures people"), which is what closes §4.2's
-    "survives by ferocity alone" gap; the levers for the *fatal* half are `ferocity`, the species'
-    `attack`, or `person.defense`, all config.
+  - **Any animal with an attack can cost a band lives now.** There is no gate: a boar (`1.5 × 0.6 = 0.9`)
+    lands on a person with chance `0.9 / (0.9 + person.defense)` and its damage is its `attack × ferocity`
+    against the person's `durability`, so a weak animal kills rarely and a mammoth (`8 × 0.9 = 7.2`),
+    aurochs (`4 × 0.7 = 2.8`) and wolf (`3 × 0.8 = 2.4`) kill often. The baseline injury risk (see "The
+    hunt itself injures people") still closes §4.2's "survives by ferocity alone" gap; the levers for the
+    *fatal* half are `ferocity`, the species' `attack`, or `person.defense`, all config.
 - **Warrior stays inert in Phase 0.** Warriors are a band-wide **standing guard** (border/camp patrol),
   not a hunting escort — they do **not** mitigate hunt danger (the hunting party answers that itself,
   via its own equipment). Its labor arm remains a no-op branch. **Its first live consumer is the
@@ -349,19 +374,17 @@ ferocity alone — frail, still costs you people"*. `fauna::hunt_injuries` adds 
   components are a separate client-dev task.
 
 Tests: `core_sim/src/combat/mod.rs` unit tests (even fight, 5:1, adding-defenders mitigation + wounded
-shift, defense→wounded shift, determinism, zero-attack → zero casualties, **the gate draws no blood**,
-**spillover is exact and rises with the weapon**, **the shipped `hit_chance` is seed-independent**,
-**variance shrinks as the force grows**, **no seed lets a sub-gate force through**, **the ledger turns
-sub-threshold damage into a kill / never banks damage the bodies could not soak / cannot accumulate a
-sub-gate party's nothing**, **a result carries `damage_dealt`**);
+shift, defense→wounded shift, determinism, zero-attack → zero casualties, **every pairing has a nonzero landing chance**,
+**spillover is exact and rises with the weapon**, **a certain chance is seed-independent**,
+**variance shrinks as the force grows**, **a bare-handed crowd cannot take a mammoth under the crowd cap**, **the ledger turns
+light-blow damage into a kill / never banks damage the bodies could not soak**, **a result carries `damage_dealt`**);
 **`core_sim/tests/hunt_fight.rs`** (the take-side properties: no headcount of bare hands kills a
 mammoth, over any horizon; a better weapon pays off on big game and not on small; no weapon tier beats
 `engage_rate × body_mass`, swept over the whole roster with per-species liveness; the kill rate
 responds to party, weapon and quarry; a fractional engagement reaches one animal and fails at the
 *fight*; **a harmless quarry is no battle but still hurts someone**; the fast path agrees with the full
 resolver; **a penned animal fights exactly as a wild one does**, and the quarry a forecast holds
-carries the rung's own `wariness`; hunt ordering does not change outcomes at a live sub-1
-`hit_chance`; **a sub-threshold party kills after enough turns**, **more hunters shorten the wait**,
+carries the rung's own `wariness`; hunt ordering does not change outcomes at the live roll; **a sub-threshold party kills after enough turns**, **more hunters shorten the wait**,
 **wounds decay out of contact but not instantly**, **the baseline injury wounds and never kills**,
 **it tracks the engagement and never dominates a real fight** — all at a **`wariness 0`** roster, since
 this file pins exact-arithmetic claims about the *fight* and the retreat is a different stage);
@@ -488,61 +511,42 @@ one-turn prey-position lag, and config.
 
 ### Predator raids (Phase 1b) — the raid trigger + the Warrior goes live
 
-**A carnivore with `aggression > 0` within `predators.raid_radius` of a resident band raids its camp**,
-and the band is defended by its **Warriors** — the long-inert Warrior role's **first live consumer**.
-Design: `docs/plan_predators.md` § "Phase 1b". `SpeciesDef.aggression` (set on the wolf row since
-Phase 0, inert until now) is the trigger; `diet` gates it to carnivores.
+**A carnivore with `aggression > 0` within `predators.raid_radius` of a resident band attacks its camp, and
+the camp answers with a battle** (`battles.md`). The raid's single-representative fight, its fixed exposed
+populace (`predators.raid_exposure`, deleted) and the Warrior row's kit are gone: `battle::resolve_battles`
+(`battle/system.rs`) replaces `advance_predator_raids` at its slot in the Population stage (after
+`announce_bench_material_short`, before `advance_population_migration`), and `battle::muster_carried_battles`
+runs before `advance_labor_allocation`. `SpeciesDef.aggression` and `diet` remain the gate: carnivore,
+`aggression > 0`, within `raid_radius` (odd-r `hex_distance_wrapped`), no new draw.
 
-- **`advance_predator_raids`** (`systems/labor.rs`, sibling of the Phase-0 hunt-danger adapter) runs in
-  the **Population stage right after `advance_labor_allocation`** (so warrior counts and band positions
-  are current) and **before `advance_population_migration`**. For each `ResidentBand` × each carnivore
-  herd, if the pack's **raid attack `= combat.attack × aggression > 0`** (aggression 0 ⇒ no raid) and it
-  is within `predators.raid_radius` (odd-r `hex_distance_wrapped`) of the band, it builds a
-  `FightPayload`, resolves it through the neutral `combat::resolve_fight`, and applies **only the
-  band/defender side's** casualties — **working-age only this phase** (`cohort.apply_combat_casualties`,
-  one mutation per band; multiple raiders are additive/order-independent). `wounded` is surfaced in the
-  feed but mechanically inert (recovery is a later slice, exactly as in Phase 0).
-- **The band side is TWO contingents, and that is load-bearing** — the placeholder resolver clamps a
-  side's losses to *its own* headcount, so a `count 0` side takes ZERO losses. A warriors-only band side
-  would therefore give a **0-warrior band zero casualties** — the exact inverse of "an under-guarded
-  band costs it people". So the fight is: **Aggressor** = one representative of the pack
-  (`count 1.0`, profile `combat` with `attack = attack × aggression`) — a Phase-1b simplification that
-  keeps `power_enemy` modest so a handful of warriors can meaningfully cut the loss ratio (the whole pack
-  engaged would make every raid a massacre); **Defender** = the band's **Warriors** (`count =
-  workers_on(Warrior)` clamped to working-age, profile = **`EquipmentConfig::warrior_profile`** — the
-  armed defenders that add power and shift the split toward wounded) **plus the exposed populace**
-  (`count = min(predators.raid_exposure, working_age − warriors)`, profile `{ attack 0, person.defense,
-  person.range }` — the unarmed folk that can die and dilute the blow but add no offense). The seed is
-  rollback-stable and distinct per (predator, band) pair (both the herd id and the band entity hashed).
-- **THE WARRIORS ARE KITTED, so their `attack` is not the `person` row's `1`.** The Warrior labor row
-  carries a kit like every other role (`equipment.md` → "The two band-wide roles have a kit axis
-  now"), and `warrior_profile` swaps the whole attack tier off it — the shipped `warrior` kit's
-  `clubs` put a start-kitted band's defenders at **6**, and a band whose clubs are spent drops back to
-  the bare `1`. **Tuning `raid_exposure` or a species' `aggression` against `person.attack` therefore
-  computes the defender's offense six times too low.** Only the warrior contingent is armed: the
-  exposed populace stays at `attack 0` whatever the band carries, which is the whole reason it is a
-  separate contingent. The clubs wear one use per fight resolved, charged after the raids so this
-  turn is defended at the tier it was priced with.
-- **A watched ring keeps packs out of raid range** (#875): wild carnivores keep off the ground a
-  band's scouts watch (`reach_tiles + scouting_reach`; `fauna.md` → "A band's watched ring pushes a
-  wild carnivore off"), and the ring's radius exceeds `raid_radius`, so a pack held outside it never
-  triggers a raid. There is no raid-side special case; a band with scouts on duty takes no raid from a
-  pack that began four tiles away, and the no-scout control does
+- **The pack is its herd's biomass over the species' `body_mass`**, each at the species' full `combat` profile
+  (no aggression multiplier), and **its dead come off the herd's biomass** (`killed x body_mass`) - what closed
+  #851. A wolf pack is therefore far deadlier than the raid's one representative; the opening values are
+  playtest questions.
+- **The camp side** is the Warriors (`workers_on(Warrior)`, clamped to working-age), the militia the Warrior card
+  calls, and the hidden remainder (workers in camp who are neither). A worker in a posted work party is not in
+  camp, and neither are the weapons its row's kit carries (`battle::camp_weapons`). The Warrior row has no kit:
+  fighters are armed from the shelf by each weapon's `wield` block (`equipment.md`).
+- **The success action** is a species field, `battle_success`; the wolf's `sniff_and_leave` means a pack that wins
+  does not pursue (`battle::pack_pursuit` is the one reader) and the people hidden in the camp take no losses from
+  it: an undefended camp is taken and nobody dies. Hiding from wolves is safe.
+- **A battle runs `battle.rounds_per_turn` rounds a turn and carries over** while unsettled; there is at most one
+  battle per camp. A battle that ended is dropped at the start of the next turn.
+- **A watched ring keeps packs out of raid range** (#875): wild carnivores keep off the ground a band's scouts
+  watch (`reach_tiles + scouting_reach`; `fauna.md` -> "A band's watched ring pushes a wild carnivore off"), and
+  the ring's radius exceeds `raid_radius`, so a pack held outside it never opens a battle
   (`tests/watched_ground.rs::a_band_with_scouts_on_duty_is_not_raided_and_one_without_is`).
-- **Config** — two `#[serde(default)]` levers on `PredatorConfig` (`fauna_config.json` `predators`
-  block), both playtest dials: **`raid_radius`** (`2` — how close the pack must be to raid; its own
-  lever, deliberately tighter than the `prey_sense_radius` disk) and **`raid_exposure`** (`4.0` — how
-  many working-age folk stand exposed beyond the warriors, bounding a raid to a skirmish).
-  `FaunaConfig::validate` rejects `raid_radius < 1` and a non-finite/`<= 0` `raid_exposure`.
-- **Feed** — `CommandEventKind::PredatorRaid` (`"predator_raid"`, server label "Predator raid") fires
-  each casualty-causing raid turn: label names the **species** (`"A {species} raid cost {N} lives"`),
-  detail carries the fractional `killed`/`wounded` + `warriors` + `species`. Edge-gating a repeated raid
-  to one line is deferred to Phase 3.
-- **The Warrior labor branch stays a no-op in the labor pass** (warriors do no per-worker yield) but is
-  **no longer inert overall** — the warrior head-count is consumed here as the band's defending
-  contingent. Tests: `core_sim/tests/predator_raid.rs` (unguarded band bleeds + narrates; warriors cut
-  losses; no raid from a herbivore or an out-of-range carnivore; aggression scales lethality;
-  determinism) + the two `fauna_config` rejection tests.
+- **Config** - `predators.raid_radius` (`2`, a playtest dial; validated `>= 1`) stays a fauna behaviour lever.
+  `predators.raid_exposure` is deleted.
+- **Feed** - `CommandEventKind::{BattleStarted, BattleRound, BattleGroupBroke, BattleEnded, MilitiaShort}`
+  (`battle_started`, `battle_round`, `battle_group_broke`, `battle_ended`, `militia_short`), all with a `band=`
+  token. `BattleEnded` is the Alert-worthy one; `BattleRound` and `MilitiaShort` are Notable. `BattleRound`'s detail
+  is `killed= wounded= hidden_killed= pack_killed= forfeit= species=` (`killed` is the people lost, hidden
+  included).
+- **Weapons wear per blow struck** (`strikes_landed`, `WearQuantum::Strike`), charged after the rounds on each
+  struck item through `BandEquipment::wear_item`.
+- Tests: `core_sim/tests/battle_camp.rs`, the muster and round unit tests, and the two `fauna_config` rejection
+  tests.
 
 #### Phase 3 — raids forfeit food + the raid legibility pair on the wire
 
@@ -550,16 +554,15 @@ Phase 0, inert until now) is the trigger; `diet` gates it to carnivores.
 people were defending or fleeing, not gathering, so a raid that costs lives (`total_killed > 0`) also
 costs a fraction of **that turn's food income** — a real larder debit, capped at what the larder holds.
 
-- **In `advance_predator_raids`** the band query is now `&mut LaborAllocation`. Each band's
+- **In `battle::resolve_battles`** each band's
   `allocation.last_raid_forfeit` is **reset to `0.0` at the top of its iteration** (this system is its
-  only writer, so a non-raided band reads `0`). After the raid loop, if casualties occurred:
+  only writer, so a band not attacked reads `0`). On a battle's **first turn** only (labor already ran that turn; later turns ran labor without the militia), if people were killed:
   `income = Σ alloc.last_yields[i].actual` (this turn's income — `advance_labor_allocation` ran earlier
   in the Population stage and already credited it), `forfeit = predators.raid_yield_forfeit_fraction ×
   income`, debited via `cohort.stores.take(FOOD, forfeit)` (whose **return** — the actually-taken
   amount — is recorded in `last_raid_forfeit`, so a thin larder forfeits only what it held and an idle
-  band with `income == 0` forfeits nothing). The forfeit is folded into the `PredatorRaid` feed line's
-  detail (` forfeit=<f>`); the feed lines are **deferred** so the band-level forfeit can be appended
-  before they are pushed.
+  band with `income == 0` forfeits nothing). The forfeit rides the `BattleRound` feed line's
+  detail (` forfeit=<f>`).
 - **`predators.raid_yield_forfeit_fraction`** (`fauna_config.json` `predators` block, default **0.25**,
   a playtest dial) — `#[serde(default)]` on `PredatorConfig`; `FaunaConfig::validate` rejects
   not-finite or outside `[0, 1]` (`validate_rejects_an_out_of_range_raid_yield_forfeit_fraction`).
@@ -577,11 +580,11 @@ costs a fraction of **that turn's food income** — a real larder debit, capped 
 - **The ledger identity gains a term** (see `campaign.md`): the forfeit is a real larder debit in
   neither `foodIncome` nor `foodConsumption`, so
   `larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled` (+ the transfer pair),
-  pinned through a real raid turn by
+  pinned through a real battle turn by
   `integration_tests/tests/raid_food_ledger.rs`. **`raidForfeit` is a PAST-turn stochastic debit, NOT a
   recurring cost** — it is deliberately **absent** from the `turnsOfFood` forward-runway drain
   (`larder_runway_turns`), which drains only by `consumption`.
-- Tests: `core_sim/tests/predator_raid.rs` gains the working-band-forfeits / idle-band-forfeits-nothing /
+- Tests: `core_sim/tests/battle_camp.rs` carries the working-band-forfeits / idle-band-forfeits-nothing /
   forfeit-capped-at-larder cases; the config rejection rides `fauna_config.rs`'s unit tests.
 - **Client half — LANDED (this PR).** The native reader (`native/src/dict/population.rs`) decodes
   `raidRadius`/`raidForfeit` into the cohort dict; the client's extensible `KIND_STYLE` (then on `CommandFeedController`, now `HudEventVocab`)
@@ -595,3 +598,6 @@ costs a fraction of **that turn's food income** — a real larder debit, capped 
 
 ---
 
+## Battles wrap this resolver
+
+`combat_config.json` carries a required `battle` block (levers for the brawl at a camp). `resolve_fight` is unchanged; see `battles.md`.

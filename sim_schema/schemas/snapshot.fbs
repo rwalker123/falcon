@@ -1800,6 +1800,33 @@ table PopulationCohortState {
   cityJoinTurnsLeft:uint = 0;
   // The settlement's progress toward its next stage (see `SettlementProgressState`). Appended last.
   settlementProgress:SettlementProgressState;
+  // *** THE WARRIOR CARD (docs/plan_battles.md, appended last). *** Own bands only; a foreign band carries
+  // the defaults. The share of the army standing on defence (the card's slider), in 0..1.
+  armyDefenceShare:float = 0;
+  // The militia call: "none", "half" or "all".
+  militiaCall:string;
+  // Whether the army chases a broken enemy it can outpace (the card's pursue switch).
+  pursueBroken:bool = false;
+  // What the army would fight with if the pack came now, one row per (stance, weapon); bare hands is a
+  // row with an empty `item`. Headcounts are the sim's muster, never a client sum.
+  armyToe:[BattleToeRow];
+  // The same for the militia the call raises (always on defence).
+  militiaToe:[BattleToeRow];
+  // People who would fight holding a weapon, and people who would fight without one (bare-handed
+  // warriors, plus workers the militia call asked for that no weapon could arm).
+  armedCount:float = 0;
+  armedShort:float = 0;
+  // Of `armedShort`, the workers the militia call asked for that no weapon could arm (the bare
+  // warriors are the rest). Appended last.
+  militiaShort:float = 0;
+  // The Warrior card's front order, "strike_hard" or "wear_down" (appended last); and the band's army
+  // and militia skill, each as the raw level and its tier word ("raw", "trained", "seasoned",
+  // "veteran"). Own bands only.
+  frontOrder:string;
+  armySkill:float = 0;
+  armySkillTier:string;
+  militiaSkill:float = 0;
+  militiaSkillTier:string;
 }
 
 
@@ -6018,7 +6045,6 @@ table SubsistenceSection {
   // `""` on those rows and there was no default to name. Both always name a roster entry, exactly
   // like the two above.
   defaultScoutKitId:string;
-  defaultWarriorKitId:string;
   // --- THE CRAFTING CATALOGUES, once per world (appended last) -----------------------------------
   // Per-world constants, diffed like `kits` and re-sent only on a world rebuild. They are TYPED
   // fields and not a second `equipmentConfigJson`: that blob is the Workbench's designer catalogue
@@ -7134,6 +7160,146 @@ table TradeHistorySection {
   records:[TradeRecordState];
 }
 
+// --- Battles (docs/plan_battles.md) ---------------------------------------------------------------
+// ONE ROW OF THE WARRIOR CARD'S TOE - how many fighters of one stance hold one weapon, priced as a battle
+// would price them. `item` is empty for bare hands.
+table BattleToeRow {
+  stance:string;
+  item:string;
+  count:float = 0;
+  attack:float = 0;
+  defense:float = 0;
+}
+
+// One block of a group's fighters: one weapon at one tier in one stance.
+table BattleContingentState {
+  weapon:string;
+  tier:string;
+  stance:string;
+  standing:float = 0;
+  attack:float = 0;
+  defense:float = 0;
+  // The block's standing-weighted mean tiredness, 0 (fresh) to 1. Appended last.
+  tiredness:float = 0;
+}
+
+// One side's group in a battle. kind: "army", "militia" or "pack". order: "hold", "regroup" or "retreat".
+table BattleGroupState {
+  kind:string;
+  startCount:float = 0;
+  standing:float = 0;
+  killed:float = 0;
+  wounded:float = 0;
+  broken:bool = false;
+  order:string;
+  pursue:bool = false;
+  contingents:[BattleContingentState];
+  // The loss share of `startCount` at which this group breaks: the stances' break points weighted by
+  // headcount, the figure the engine itself breaks on. Appended last.
+  breakPoint:float = 0;
+  // The group's front order: "strike_hard" or "wear_down". Appended last.
+  frontOrder:string;
+  // The standing-weighted mean tiredness of the group, 0 (fresh) to 1.
+  tiredness:float = 0;
+  // The group's skill level (0 for a pack) and its tier word: "raw", "trained", "seasoned" or
+  // "veteran".
+  skill:float = 0;
+  skillTier:string;
+  // The unit that fights as this group (0 = none): a Unit group of a war between peoples. Appended last.
+  unitId:ulong = 0;
+  // The Unit group's unit, named for the other side to read: its own resolved name and its people's id
+  // (empty / 0 for an army or militia group). Appended last.
+  unitName:string;
+  unitFaction:uint = 0;
+}
+
+// ONE BATTLE AT ONE OF THE VIEWER'S CAMPS. The frame is VIEWER-SCOPED: battles at the viewer's own
+// bands only. `outcome` is empty while the fighting goes on, else "camp_held", "camp_taken" or "spared".
+// A settled battle rides the frame of the turn it ended on and is gone the next.
+table BattleState {
+  id:ulong = 0;
+  camp:ulong = 0;
+  attacker:string;
+  species:string;
+  startedTurn:ulong = 0;
+  roundsFought:uint = 0;
+  outcome:string;
+  groups:[BattleGroupState];
+  // Which sides were caught unready when the battle opened (their round 1 is weaker). Appended last.
+  surprisedDefence:bool = false;
+  surprisedAttack:bool = false;
+  // WAR BETWEEN PEOPLES. Who attacks: "pack" or "unit". For a unit: its people (valid when
+  // `hasAttackerFaction`), its id and its resolved name; for a pack `attackerName` is the species display.
+  // A battle rides the frame of the camp's people AND of every people with a Unit group in it. Appended last.
+  attackerKind:string;
+  attackerFaction:uint = 0;
+  hasAttackerFaction:bool = false;
+  attackerUnit:ulong = 0;
+  attackerName:string;
+  // ARMIES THAT MEET ON THE WAY. Where the battle is fought: "camp" (`camp` names the band) or "field"
+  // (a battle in the open: `camp` is 0, there are no army/militia groups and `fieldX`/`fieldY` is the hex).
+  siteKind:string;
+  fieldX:uint = 0;
+  fieldY:uint = 0;
+}
+
+table BattlesSection {
+  battles:[BattleState];
+}
+
+// --- The order of battle (docs/plan_battles.md, "rival bands") -----------------------------------
+// ONE ITEM ROW OF A UNIT'S EQUIPMENT TAB. `requested` is the figure the unit asks for (`isDefault` says
+// whether it is the stance default or a player override); `has` is what it holds (interim: the camp's
+// weapons shared in unit-id order, Drafted first, until the logistics network).
+table UnitItemState {
+  item:string;
+  requested:uint = 0;
+  isDefault:bool = false;
+  has:uint = 0;
+}
+
+// ONE UNIT OF THE VIEWER'S OWN ARMY. VIEWER-SCOPED: the viewer's own faction's units only.
+// kind: "army", "band", "home" or "drafted". `parent` 0 = none. `level` is derived (a leaf is 0);
+// `levelWord` is the faction's naming-ladder word for it; `name` is resolved (player-given or derived).
+// `band` is the resident band's id when `hasBand`. `ordersFrom` is the unit whose orders this one
+// follows (its own id when `ownOrders`). `frontOrder`: "strike_hard" or "wear_down".
+table UnitState {
+  id:ulong = 0;
+  parent:ulong = 0;
+  kind:string;
+  level:uint = 0;
+  levelWord:string;
+  name:string;
+  leader:string;
+  band:ulong = 0;
+  hasBand:bool = false;
+  warriors:uint = 0;
+  ownOrders:bool = false;
+  ordersFrom:ulong = 0;
+  defenceShare:float = 0;
+  frontOrder:string;
+  pursue:bool = false;
+  requested:[UnitItemState];
+  // The march (`docs/plan_battles.md`): "home", "marching", "arrived" or "returning"; the band it is
+  // sent against (0 = none) and that band's name when the viewer's people knew it at launch; the
+  // turns of food the unit holds at its people's upkeep; whether it holds any food at all.
+  status:string;
+  targetBand:ulong = 0;
+  targetName:string;
+  foodTurns:float = 0;
+  inSupply:bool = false;
+  // The battle the unit is in (0 = none); its morale (1 = steady, 0 = at its break point; 1 out of battle);
+  // its group's mean tiredness; whether its group broke. Appended last.
+  battle:ulong = 0;
+  morale:float = 1;
+  fatigue:float = 0;
+  routed:bool = false;
+}
+
+table ArmySection {
+  units:[UnitState];
+}
+
 // --- Treaties (docs/plan_early_diplomacy.md §3, issue #233) --------------------------------------
 // ONE STANDING EXCHANGE of an agreed trade: a shipment carrying `sent` between the two peoples is
 // paid `returned` on arrival. `sent` is from the SHIPPING people's point of view. No ratings.
@@ -7201,6 +7367,8 @@ table TransferCrossingState {
   //  10 = exchange_in       that return landing in the        route  in      the destination that
   //                         party's home band on the                         paid it
   //                         fold-back - answers exchange_out: same partyId
+  //  11 = plunder           a winning unit's raid taking       route  out     the band that raided
+  //                         goods out of the camp it won                     it (a unit has no band row)
   // 1, 2, 5 and 6 are not trade: the band's own split and the band's own people. 5 is the party's
   // own PACK only; a trade party's cargo coming home is 7, never 5.
   // *** A POOLED ROW NEVER NAMES A COUNTERPARTY *** - an invariant, not an omission: pooling pays a
@@ -7349,6 +7517,10 @@ table WorldSnapshot {
   treaties:TreatySection;
   // The viewer's people's trade history, appended after treaties: viewer-scoped, oldest first.
   tradeHistory:TradeHistorySection;
+  // The battles at the viewer's camps, appended after tradeHistory: viewer-scoped.
+  battles:BattlesSection;
+  // The viewer's own army's order of battle, appended after battles: viewer-scoped.
+  army:ArmySection;
 }
 
 table WorldDelta {
@@ -7376,6 +7548,10 @@ table WorldDelta {
   treaties:TreatySection;
   // Mirrors `WorldSnapshot.tradeHistory`; the whole list is re-sent when it changes.
   tradeHistory:TradeHistorySection;
+  // Mirrors `WorldSnapshot.battles`; the whole list is re-sent when it changes.
+  battles:BattlesSection;
+  // Mirrors `WorldSnapshot.army`; the whole list is re-sent when it changes.
+  army:ArmySection;
 }
 
 union SnapshotPayload {

@@ -127,6 +127,9 @@ const REGISTRY := [
 	# letter it may still want.
 	{"id": "toggle_workbench", "class": CLASS_PANEL_TOGGLE, "kind": KIND_POLLED_ACTION,
 		"keycode": KEY_QUOTELEFT, "site": SITE_MAIN_PROCESS},
+	# B for the order of Battle: free, and a mnemonic for the one panel it opens.
+	{"id": "toggle_order_of_battle", "class": CLASS_PANEL_TOGGLE, "kind": KIND_POLLED_ACTION,
+		"keycode": KEY_B, "site": SITE_MAIN_PROCESS},
 	{"id": "ui_cancel", "class": CLASS_ESCAPE, "kind": KIND_EVENT_ACTION,
 		"keycode": KEY_ESCAPE, "site": SITE_MAIN_UNHANDLED},
 	{"id": "targeting_cancel", "class": CLASS_ESCAPE, "kind": KIND_KEYCODE,

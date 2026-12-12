@@ -36,6 +36,8 @@
 // snapshot-only fields are left unset on the side that does not carry them.
 // ---------------------------------------------------------------------------
 
+mod army;
+mod battles;
 mod campaign;
 mod connections;
 mod culture;
@@ -52,6 +54,14 @@ mod trade_history;
 mod treaties;
 mod vision;
 
+use crate::codec::army::{
+    decode_army_section, decode_army_section_delta, serialize_army_section,
+    serialize_army_section_delta,
+};
+use crate::codec::battles::{
+    decode_battles_section, decode_battles_section_delta, serialize_battles_section,
+    serialize_battles_section_delta,
+};
 use crate::codec::campaign::{
     create_campaign_label, create_victory_state, decode_campaign_label, decode_campaign_section,
     decode_campaign_section_delta, serialize_campaign_section, serialize_campaign_section_delta,
@@ -301,6 +311,8 @@ fn decode_snapshot_table(table: fb::WorldSnapshot<'_>) -> Result<WorldSnapshot, 
         &mut snapshot,
     );
     decode_treaties_section(required(table.treaties(), "TreatySection")?, &mut snapshot);
+    decode_battles_section(required(table.battles(), "BattlesSection")?, &mut snapshot);
+    decode_army_section(required(table.army(), "ArmySection")?, &mut snapshot);
     decode_trade_history_section(
         required(table.tradeHistory(), "TradeHistorySection")?,
         &mut snapshot,
@@ -344,6 +356,8 @@ fn decode_delta_table(table: fb::WorldDelta<'_>) -> Result<WorldDelta, DecodeErr
     decode_dealings_section_delta(required(table.dealings(), "DealingsSection")?, &mut delta);
     decode_goodwill_section_delta(required(table.goodwill(), "GoodwillSection")?, &mut delta);
     decode_treaties_section_delta(required(table.treaties(), "TreatySection")?, &mut delta);
+    decode_battles_section_delta(required(table.battles(), "BattlesSection")?, &mut delta);
+    decode_army_section_delta(required(table.army(), "ArmySection")?, &mut delta);
     decode_trade_history_section_delta(
         required(table.tradeHistory(), "TradeHistorySection")?,
         &mut delta,
@@ -399,7 +413,6 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         default_forage_kit_id: _,
         default_hunt_kit_id: _,
         default_scout_kit_id: _,
-        default_warrior_kit_id: _,
         equipment_config_json: _,
         food_modules: _,
         forage_patches: _,
@@ -468,6 +481,10 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         standing_links: _,
         // `decode_trade_history_section`
         trade_history: _,
+        // `decode_battles_section`
+        battles: _,
+        // `decode_army_section`
+        army: _,
         // `decode_goodwill_section`
         goodwill: _,
         own_goodwill: _,
@@ -507,7 +524,6 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         default_forage_kit_id: _,
         default_hunt_kit_id: _,
         default_scout_kit_id: _,
-        default_warrior_kit_id: _,
         equipment_config_json: _,
         food_modules: _,
         forage_patches: _,
@@ -580,6 +596,10 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         standing_links: _,
         // `decode_trade_history_section_delta`
         trade_history: _,
+        // `decode_battles_section_delta`
+        battles: _,
+        // `decode_army_section_delta`
+        army: _,
         // `decode_goodwill_section_delta`
         goodwill: _,
         own_goodwill: _,
@@ -652,6 +672,8 @@ fn build_snapshot_flatbuffer<'a>(
     let goodwill = serialize_goodwill_section(builder, snapshot);
     let treaties = serialize_treaties_section(builder, snapshot);
     let trade_history = serialize_trade_history_section(builder, snapshot);
+    let battles = serialize_battles_section(builder, snapshot);
+    let army = serialize_army_section(builder, snapshot);
 
     let snapshot_table = fb::WorldSnapshot::create(
         builder,
@@ -673,6 +695,8 @@ fn build_snapshot_flatbuffer<'a>(
             goodwill: Some(goodwill),
             treaties: Some(treaties),
             tradeHistory: Some(trade_history),
+            battles: Some(battles),
+            army: Some(army),
         },
     );
 
@@ -736,6 +760,8 @@ fn build_delta_flatbuffer<'a>(
     let goodwill = serialize_goodwill_section_delta(builder, delta);
     let treaties = serialize_treaties_section_delta(builder, delta);
     let trade_history = serialize_trade_history_section_delta(builder, delta);
+    let battles = serialize_battles_section_delta(builder, delta);
+    let army = serialize_army_section_delta(builder, delta);
 
     let delta_table = fb::WorldDelta::create(
         builder,
@@ -757,6 +783,8 @@ fn build_delta_flatbuffer<'a>(
             goodwill: Some(goodwill),
             treaties: Some(treaties),
             tradeHistory: Some(trade_history),
+            battles: Some(battles),
+            army: Some(army),
         },
     );
 
@@ -1226,7 +1254,6 @@ mod round_trip_tests {
             default_hunt_kit_id: Some(world.default_hunt_kit_id.clone()),
             default_forage_kit_id: Some(world.default_forage_kit_id.clone()),
             default_scout_kit_id: Some(world.default_scout_kit_id.clone()),
-            default_warrior_kit_id: Some(world.default_warrior_kit_id.clone()),
             default_expedition_kit_id: Some(world.default_expedition_kit_id.clone()),
             default_extract_kit_id: Some(world.default_extract_kit_id.clone()),
             equipment_config_json: Some(world.equipment_config_json.clone()),
@@ -1268,6 +1295,8 @@ mod round_trip_tests {
             treaties: Some(world.treaties.clone()),
             standing_links: Some(world.standing_links.clone()),
             trade_history: Some(world.trade_history.clone()),
+            battles: Some(world.battles.clone()),
+            army: Some(world.army.clone()),
             goodwill: Some(world.goodwill.clone()),
             own_goodwill: Some(world.own_goodwill.clone()),
             goodwill_cuts: Some(world.goodwill_cuts.clone()),
@@ -1313,7 +1342,6 @@ mod round_trip_tests {
             default_hunt_kit_id: Some(String::new()),
             default_forage_kit_id: Some(String::new()),
             default_scout_kit_id: Some(String::new()),
-            default_warrior_kit_id: Some(String::new()),
             default_expedition_kit_id: Some(String::new()),
             default_extract_kit_id: Some(String::new()),
             equipment_config_json: Some(String::new()),
@@ -1342,6 +1370,8 @@ mod round_trip_tests {
             treaties: Some(Vec::new()),
             standing_links: Some(Vec::new()),
             trade_history: Some(Vec::new()),
+            battles: Some(Vec::new()),
+            army: Some(Vec::new()),
             goodwill: Some(Vec::new()),
             own_goodwill: Some(Vec::new()),
             goodwill_cuts: Some(Default::default()),

@@ -195,7 +195,7 @@ const FOOD_LABEL_WENT_HUNGRY_FORMAT := "Went hungry — needed %s"
 # ledger's two loss terms beyond consumption (the other is spoilage, below). The sim answers it as
 # `PopulationCohortState.raidForfeit` (the client never re-derives it), and it is the third term of
 # the larder identity `larder_delta == income − consumption − raid_forfeit − …`. Crossed-swords glyph so the row
-# reads as a loss to an attacker, matching the command feed's `predator_raid` alert.
+# reads as a loss to an attacker, matching the event dock's battle alerts.
 const RAID_GLYPH := "⚔"
 const FOOD_LABEL_RAID_FORFEIT := "%s Lost to raids" % RAID_GLYPH
 
@@ -438,7 +438,7 @@ const KIT_LABEL_TRAPS := "Traps"
 # sets, and the cohort published `hunterAttack` / `huntCarry…` / `forageCarry…` and nothing for a
 # scout's vantage or a warrior — so a row could only have quoted a number the sim never sent. The
 # wire carries them now (see `KIT_TIER_KEY_SCOUT_VANTAGE` and `KIT_TIER_KEY_WARRIOR_ATTACK`), so the
-# player can finally see a scout kit and a warrior kit dying instead of only its consequences.
+# player can finally see a scout kit and the clubs dying instead of only its consequences.
 # A pen keeper was the third of that set and is not one any more: a pen is collected on
 # `KIT_TIER_KEY_HUNT_CARRY`, which the popover already states (issue #543).
 ## **THE ANIMAL WEB'S ITEM IS THE `crook`** (`docs/plan_standing_upkeep.md` §4.9 item 12) — a long

@@ -267,9 +267,9 @@ fn assert_band_preview_matches_hunt_take(app: &mut App, herd_ids: &[String], cas
                     &hunting_party(),
                     &fauna,
                     f32::INFINITY,
-                    // The preview pins `forecast == actual`, so the retreat draw is held fixed —
+                    // The preview pins `forecast == actual` at the roll's EXPECTATION (a seeded fight is a draw around it), and the retreat draw is held fixed —
                     // every species here ships `wariness 0`, making it an identity anyway.
-                    HuntDraw::Seeded(0),
+                    HuntDraw::EXPECTED,
                 )
                 .take;
                 let sim_rate = herd_hunt_yield(&herd, &fauna)

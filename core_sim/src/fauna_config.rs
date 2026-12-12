@@ -42,6 +42,25 @@ pub enum Diet {
     Carnivore,
 }
 
+/// **What a pack does once it has won a battle at a camp** — the species' success action
+/// (`.claude/rules/core_sim/battles.md`). Persisted-enum convention. A raider variant (it takes
+/// something) is the place this grows; nothing builds it yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BattleSuccess {
+    /// The pack goes away: the hidden take no further losses from it. The default.
+    #[default]
+    SniffAndLeave,
+}
+
+impl BattleSuccess {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SniffAndLeave => "sniff_and_leave",
+        }
+    }
+}
+
 impl Diet {
     /// Stable string key (the JSON spelling and any future snapshot field).
     pub fn as_str(&self) -> &'static str {
@@ -184,7 +203,7 @@ pub struct SpeciesDef {
     /// surround one mammoth (`0.05`); one hunter can work a line of snares (`10`).
     ///
     /// **It says nothing about how fast they die.** That is the fight's business — durability against
-    /// `hunters × max(0, attack − defense)`. Folding lethality in here would be a kill model living
+    /// the blows the hunters land ([`crate::combat::landing_chance`] × `blow_damage`). Folding lethality in here would be a kill model living
     /// outside the resolver, which is the duplication that arc exists to delete, and it is what let a
     /// hand-authored "turns per kill" table look plausible during design.
     ///
@@ -459,6 +478,27 @@ pub struct SpeciesDef {
     /// finite & in `[0, 1]`.
     #[serde(default)]
     pub aggression: f32,
+    /// **Hexes a turn this species covers** — the one number `crate::movement::hexes_this_turn`
+    /// reads for a beast, so a battle's pursuit asks the function and never this field. `0` = the
+    /// species never gives chase (every herbivore ships it); a species that raids a camp
+    /// (a carnivore with `aggression > 0`) must be faster than nothing. Validated finite and `>= 0`.
+    #[serde(default)]
+    pub speed: f32,
+    /// **What the pack does once its battle at a camp is won** ([`BattleSuccess`]). Validated by
+    /// the enum itself: an unknown name does not parse.
+    #[serde(default)]
+    pub battle_success: BattleSuccess,
+    /// **The loss share of its starting headcount at which this species' pack breaks** in a battle
+    /// at a camp. Absent = the global attack break point (`battle.break_point_attack`), so only a
+    /// species that holds differently carries one: a wolf pack that sniffs and leaves opens at
+    /// `0.1` and gives up the moment it is bloodied. Validated in `(0, 1]` when present.
+    #[serde(default)]
+    pub break_point: Option<f32>,
+    /// **How fast this species tires at the front of a battle** - the multiplier on
+    /// `battle.tiredness_per_round` (a person is `1`; a wolf pack tires faster and gives up
+    /// early). Absent = [`DEFAULT_TIRE_RATE`]. Validated finite and `>= 0`.
+    #[serde(default = "default_tire_rate")]
+    pub tire_rate: f32,
     /// **Does it fight back when attacked?** `0..1` — the probability it turns and fights a hunting
     /// party rather than *fleeing*. The other half of the behaviour split (with [`SpeciesDef::aggression`]):
     /// `aggression` is "does it start it", `ferocity` is "does it finish it". **Danger is DERIVED, never
@@ -555,6 +595,18 @@ fn default_husbandry_density() -> f32 {
 /// radius for a migratory herd whose species row can't be resolved (`Herd::graze_range_radius`).
 pub(crate) fn default_loiter_radius() -> u32 {
     2
+}
+
+/// A species that authors no `tire_rate` tires at the person's pace.
+pub const DEFAULT_TIRE_RATE: f32 = 1.0;
+
+fn default_tire_rate() -> f32 {
+    DEFAULT_TIRE_RATE
+}
+
+/// [`default_tire_rate`] for the creatures roster's serde default.
+pub(crate) fn default_tire_rate_pub() -> f32 {
+    DEFAULT_TIRE_RATE
 }
 
 impl SpeciesDef {
@@ -744,18 +796,12 @@ pub struct PredatorConfig {
     #[serde(default = "default_pursuit_radius")]
     pub pursuit_radius: u32,
     /// **The raid trigger reach** (Predators Phase 1b, `docs/plan_predators.md`) — how close (odd-r hex
-    /// distance) a carnivore must be to a band to raid its camp (`systems::advance_predator_raids`). Its
+    /// distance) a carnivore must be to a band to raid its camp (`battle::resolve_battles`). Its
     /// **own** lever: a raid is the pack reaching the camp, distinct from — and deliberately **tighter
     /// than** — the `prey_sense_radius` disk the pack senses game across. Validated `>= 1`. A playtest
     /// dial.
     #[serde(default = "default_raid_radius")]
     pub raid_radius: u32,
-    /// **How many of a band's working-age people are exposed to a raid** (Predators Phase 1b) — the
-    /// defender-side populace that can be killed. Bounds a raid so it is a *skirmish*, not a massacre:
-    /// only this many folk (beyond the warriors) stand in the pack's path each raid turn. Validated
-    /// finite `> 0`. A playtest dial.
-    #[serde(default = "default_raid_exposure")]
-    pub raid_exposure: f32,
     /// **The share of a band's food income a casualty-causing raid forfeits** (Predators Phase 3,
     /// `docs/plan_predators.md`) — the band's people were defending or fleeing, not gathering, so a raid
     /// that costs lives also costs a fraction of **that turn's** food income, debited from the larder
@@ -774,7 +820,6 @@ impl Default for PredatorConfig {
             prey_sense_radius: DEFAULT_PREY_SENSE_RADIUS,
             pursuit_radius: default_pursuit_radius(),
             raid_radius: default_raid_radius(),
-            raid_exposure: default_raid_exposure(),
             raid_yield_forfeit_fraction: default_raid_yield_forfeit_fraction(),
         }
     }
@@ -808,11 +853,6 @@ fn default_pursuit_radius() -> u32 {
 /// [`PredatorConfig::raid_radius`].
 fn default_raid_radius() -> u32 {
     2
-}
-/// Default number of a band's working-age folk exposed to a raid. See
-/// [`PredatorConfig::raid_exposure`].
-fn default_raid_exposure() -> f32 {
-    4.0
 }
 /// Default share of a band's food income a casualty-causing raid forfeits. See
 /// [`PredatorConfig::raid_yield_forfeit_fraction`].
@@ -1450,8 +1490,8 @@ pub struct HusbandryConfig {
     ///
     /// A managed animal does not defend itself like a wild one: it is handled daily, it does not
     /// bolt, and it is brought down by people it has no reason to fear. This scales **both** halves of
-    /// what the resolver's gate reads — `defense` (whether a strike lands at all,
-    /// `combat::strike_damage`) and `durability` (how many strikes a body absorbs) — so a haltered
+    /// what the roll reads — `defense` (how likely a blow is to land,
+    /// `combat::landing_chance`) and `durability` (how many blows a body absorbs) — so a haltered
     /// animal is both easier to hurt and quicker to finish, in one dial rather than two that could
     /// drift apart.
     ///
@@ -2126,7 +2166,12 @@ impl FaunaConfig {
     }
 
     pub fn from_json_str(json: &str) -> Result<Self, FaunaConfigError> {
-        let config: FaunaConfig = serde_json::from_str(json)?;
+        let mut config: FaunaConfig = serde_json::from_str(json)?;
+        // **A species' close-combat size IS its `body_mass`** - stamped once here so the combat
+        // body and the herd's animal quantum can never name two sizes for one animal.
+        for def in config.species.values_mut() {
+            def.combat.body_mass = def.body_mass;
+        }
         config.validate()?;
         Ok(config)
     }
@@ -2149,8 +2194,9 @@ impl FaunaConfig {
     /// — one more field, hoisted to a shared helper because eleven suites need it and a copy in each
     /// would drift.
     ///
-    /// **It is not a general "make the hunt deterministic" switch**: the fight's own draw is
-    /// `combat_config.hit_chance`, which ships at `1.0` and is already an identity.
+    /// **It is not a general "make the hunt deterministic" switch**: the fight's own draw is the
+    /// blow roll ([`crate::combat::blows_struck`]), which a harness holds at its expectation through
+    /// `HoldHuntsAtExpectation`, never through this config.
     pub fn without_retreat(&self) -> Self {
         let mut config = self.clone();
         for def in config.species.values_mut() {
@@ -2375,8 +2421,8 @@ impl FaunaConfig {
             require_at_least_one(species_field("pastoral_density"), def.pastoral_density)?;
             require_at_least_one(species_field("pen_density"), def.pen_density)?;
             // **The intrinsic combat body** (Predators Phase 0, `docs/plan_predators.md`). `attack` may
-            // be `0` (most prey just runs — a harmless hunt), and so may **`defense`**: it is the hard
-            // gate `max(0, attack − defense)` (`docs/plan_hunt_through_combat.md` §4.2), and `0` is the
+            // be `0` (most prey just runs — a harmless hunt), and so may **`defense`**: it is the
+            // `defense` of the roll `attack / (attack + defense)` (`docs/plan_battles.md`), and `0` is the
             // meaningful statement *"no protection at all"* that the five small-game rows carry — the
             // whole of why a bare-handed band can still take a rabbit. It appears in the kill/wound
             // split's denominator too, where `resolve_fight` already guards the `0/0` a harmless
@@ -2390,6 +2436,13 @@ impl FaunaConfig {
             // there is no coherent zero: a body that soaks nothing is not "unprotected", it is absent.
             require_positive_finite(species_field("combat.durability"), def.combat.durability)?;
             require_in_unit_range(species_field("aggression"), def.aggression)?;
+            // A raider that cannot move cannot reach a camp or give chase, so a carnivore with
+            // `aggression > 0` demands a speed; every other species may leave it `0` (a herbivore's
+            // `aggression` is how it fights a hunter, not a raid on a camp).
+            require_non_negative_finite(species_field("speed"), def.speed)?;
+            if def.diet == Diet::Carnivore && def.aggression > 0.0 {
+                require_positive_finite(species_field("speed"), def.speed)?;
+            }
             // `ferocity` is a probability (fights back vs flees), so the same `[0, 1]` bound as
             // `aggression`. It scales the animal's effective attack in the hunt-casualty adapters.
             require_in_unit_range(species_field("ferocity"), def.ferocity)?;
@@ -2400,6 +2453,21 @@ impl FaunaConfig {
             // wariness-`0` early return is skipped, and `NaN.min(1.0)` is `1.0` in Rust, so every
             // engaged animal retreats and the species' take is **silently zero** on every hunt.
             require_in_unit_range(species_field("combat.wariness"), def.combat.wariness)?;
+            // The close-combat shape ([`crate::combat::blows_reaching`]): `full_strength` is a head
+            // count of attackers per target (so `> 0`), `crowd_falloff` a loss per attacker past it.
+            require_positive_finite(
+                species_field("combat.full_strength"),
+                def.combat.full_strength,
+            )?;
+            require_in_unit_range(
+                species_field("combat.crowd_falloff"),
+                def.combat.crowd_falloff,
+            )?;
+            require_non_negative_finite(species_field("tire_rate"), def.tire_rate)?;
+            if let Some(point) = def.break_point {
+                require_positive_finite(species_field("break_point"), point)?;
+                require_in_unit_range(species_field("break_point"), point)?;
+            }
             // **Carnivore coherence** (Predators Phase 1a, `docs/plan_predators.md`). A carnivore's
             // carrying capacity is `Σ prey_flow / prey_per_biomass`, so `prey_per_biomass` is a
             // denominator and must be `> 0` (a `0` yields infinite `K`). And a carnivore whose `attack`
@@ -2748,12 +2816,14 @@ impl FaunaConfig {
                 ferocity: 0.0,
                 wounds: crate::combat::DamageLedger::default(),
                 fenced: crate::fauna::NOTHING_FENCED,
+                food_per_body: 0.0,
             },
             |def| crate::fauna::QuarryFight {
                 profile: def.combat,
                 ferocity: def.ferocity,
                 wounds: crate::combat::DamageLedger::default(),
                 fenced: crate::fauna::NOTHING_FENCED,
+                food_per_body: def.body_mass.max(0.0) * self.hunt.provisions_per_biomass,
             },
         )
     }
@@ -3118,16 +3188,6 @@ fn validate_predators(predators: &PredatorConfig) -> Result<(), FaunaConfigError
                          never fires)"
                 .to_string(),
             value: predators.raid_radius.to_string(),
-        });
-    }
-    if !predators.raid_exposure.is_finite() || predators.raid_exposure <= 0.0 {
-        return Err(FaunaConfigError::Invalid {
-            field: "predators.raid_exposure",
-            constraint:
-                "be finite and > 0 (a 0 exposure leaves no defender-side populace, so a raid \
-                         can kill no one and the trigger is inert)"
-                    .to_string(),
-            value: predators.raid_exposure.to_string(),
         });
     }
     require_in_unit_range(
@@ -3920,6 +3980,30 @@ mod tests {
 
     /// A negative shed rate would *add* animals to an under-contained herd (`docs/plan_fauna_neglect_escape.md`
     /// §3.4). Each of the three neglect-escape dials must be finite & non-negative.
+    /// A raider that cannot move cannot reach a camp or give chase, and a negative speed is nonsense.
+    #[test]
+    fn validate_rejects_a_raiding_species_with_no_speed_and_a_negative_speed() {
+        let err = reject(|json| json["species"]["wolf"]["speed"] = (0.0).into());
+        assert_rejects_field(err, "species.wolf.speed");
+        let err = reject(|json| json["species"]["deer"]["speed"] = (-1.0).into());
+        assert_rejects_field(err, "species.deer.speed");
+    }
+
+    #[test]
+    fn the_wolf_outruns_people_and_carries_a_battle_success() {
+        let fauna = FaunaConfig::builtin();
+        let wolf = fauna.species_by_display("Grey Wolf Pack").unwrap();
+        assert_eq!(wolf.speed, 6.0);
+        assert_eq!(wolf.battle_success, BattleSuccess::SniffAndLeave);
+        assert_eq!(BattleSuccess::default(), BattleSuccess::SniffAndLeave);
+    }
+
+    #[test]
+    fn an_unknown_battle_success_does_not_parse() {
+        let err = reject(|json| json["species"]["wolf"]["battle_success"] = "raid".into());
+        assert!(err.to_string().contains("battle_success") || err.to_string().contains("raid"));
+    }
+
     #[test]
     fn validate_rejects_a_negative_pastoral_escape_fraction() {
         for bad in [-0.01, -1.0] {
@@ -4108,13 +4192,6 @@ mod tests {
     fn validate_rejects_a_zero_pursuit_radius() {
         let err = reject(|json| json["predators"]["pursuit_radius"] = (0).into());
         assert_rejects_field(err, "predators.pursuit_radius");
-    }
-
-    /// A non-positive `raid_exposure` leaves no defender-side populace, so a raid can kill nobody.
-    #[test]
-    fn validate_rejects_a_non_positive_raid_exposure() {
-        let err = reject(|json| json["predators"]["raid_exposure"] = (0.0).into());
-        assert_rejects_field(err, "predators.raid_exposure");
     }
 
     /// The raid yield-forfeit is a FRACTION of the band's food income (Predators Phase 3): a value

@@ -2104,6 +2104,48 @@ pub struct PopulationCohortState {
     /// bands only. Appended last.
     #[serde(default)]
     pub food_miscounted: f32,
+    /// **The Warrior card** (`docs/plan_battles.md`), own bands only. The share of the army standing on
+    /// defence, in `0..=1`. Appended last.
+    #[serde(default)]
+    pub army_defence_share: f32,
+    /// The militia call: `"none"`, `"half"` or `"all"`. Appended last.
+    #[serde(default)]
+    pub militia_call: String,
+    /// Whether the army chases a broken enemy it can outpace. Appended last.
+    #[serde(default)]
+    pub pursue_broken: bool,
+    /// What the army would fight with if the pack came now, one row per (stance, weapon). Appended last.
+    #[serde(default)]
+    pub army_toe: Vec<crate::state::battles::BattleToeRowState>,
+    /// The same for the militia the call raises. Appended last.
+    #[serde(default)]
+    pub militia_toe: Vec<crate::state::battles::BattleToeRowState>,
+    /// People who would fight holding a weapon. Appended last.
+    #[serde(default)]
+    pub armed_count: f32,
+    /// People who would fight without one: bare-handed warriors plus workers called to the militia that
+    /// no weapon could arm. Appended last.
+    #[serde(default)]
+    pub armed_short: f32,
+    /// Of [`Self::armed_short`], the workers the militia call asked for that no weapon could arm.
+    /// Appended last.
+    #[serde(default)]
+    pub militia_short: f32,
+    /// The Warrior card's front order, `"strike_hard"` or `"wear_down"`. Appended last.
+    #[serde(default)]
+    pub front_order: String,
+    /// The army's skill level. Appended last.
+    #[serde(default)]
+    pub army_skill: f32,
+    /// The army's tier word: `"raw"`, `"trained"`, `"seasoned"` or `"veteran"`. Appended last.
+    #[serde(default)]
+    pub army_skill_tier: String,
+    /// The militia's skill level. Appended last.
+    #[serde(default)]
+    pub militia_skill: f32,
+    /// The militia's tier word. Appended last.
+    #[serde(default)]
+    pub militia_skill_tier: String,
 }
 
 /// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).
@@ -2574,7 +2616,8 @@ pub struct TransferCrossingState {
     /// `0` pooled, `1` dowry_out, `2` dowry_in, `3` shipment_out, `4` shipment_in, `5` party_home,
     /// `6` party_provisions, `7` shipment_returned (a shipment's undelivered cargo coming home,
     /// naming the destination its `shipment_out` named), `8` party_defected (another people's party
-    /// joined this band with what it carried, naming the band it was sent out from). ⛔ A pooled row
+    /// joined this band with what it carried, naming the band it was sent out from), `9` exchange_out,
+    /// `10` exchange_in, `11` plunder (a winning unit's raid out of the camp it won). ⛔ A pooled row
     /// never names a counterparty.
     pub cause: u8,
     /// The other band's `band_id`, `0` = none.

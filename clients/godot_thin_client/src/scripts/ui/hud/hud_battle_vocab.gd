@@ -1,0 +1,314 @@
+class_name HudBattleVocab
+
+## **BATTLES -- the Warrior card's readouts, the militia rows and the battle panel, in words and tokens**
+## (`docs/plan_battles.md`). Every label, token and wire key those surfaces use lives here, so a key
+## is spelled once. All `const` leaves: nothing here holds state.
+
+# ---- The wire: the cohort's Warrior-card fields (`dict/population.rs`) -----------------------------
+
+const ARMY_DEFENCE_SHARE_KEY := "army_defence_share"
+const MILITIA_CALL_KEY := "militia_call"
+const PURSUE_BROKEN_KEY := "pursue_broken"
+const ARMY_TOE_KEY := "army_toe"
+const MILITIA_TOE_KEY := "militia_toe"
+const ARMED_COUNT_KEY := "armed_count"
+const ARMED_SHORT_KEY := "armed_short"
+## Of `armed_short`, the workers the militia call asked for that no weapon could arm.
+const MILITIA_SHORT_KEY := "militia_short"
+
+## The front order the cohort carries ("strike_hard" / "wear_down"), the army's skill tier word and the
+## militia's. The skill LEVELS ride the wire too, but the bar is drawn by tier: the level's ceiling is a
+## sim lever the wire does not carry.
+const FRONT_ORDER_KEY := "front_order"
+const ARMY_SKILL_TIER_KEY := "army_skill_tier"
+const MILITIA_SKILL_TIER_KEY := "militia_skill_tier"
+
+# ---- The wire: the `battles` section (`dict/battles.rs`) -------------------------------------------
+
+const BATTLES_KEY := "battles"
+
+# ---- Command tokens: `warrior_settings` and `battle_order` -----------------------------------------
+
+const MILITIA_CALL_NONE := "none"
+const MILITIA_CALL_HALF := "half"
+const MILITIA_CALL_ALL := "all"
+const MILITIA_CALLS := [MILITIA_CALL_NONE, MILITIA_CALL_HALF, MILITIA_CALL_ALL]
+
+const GROUP_ARMY := "army"
+const GROUP_MILITIA := "militia"
+## A drafted unit that fights as a group (`kind: "unit"`, the unit on `unit_id`): the side that marched on a camp.
+const GROUP_UNIT := "unit"
+const GROUPS_ORDERABLE := [GROUP_ARMY, GROUP_MILITIA]
+## `battle_order`'s group token for a unit group, and the panel's own key (a node name, so no `=`).
+const UNIT_GROUP_TOKEN_FORMAT := "unit=%d"
+const UNIT_GROUP_KEY_FORMAT := "unit_%d"
+const UNIT_GROUP_KEY_PREFIX := "unit_"
+
+const ORDER_HOLD := "hold"
+const ORDER_REGROUP := "regroup"
+const ORDER_RETREAT := "retreat"
+const ORDERS := [ORDER_HOLD, ORDER_REGROUP, ORDER_RETREAT]
+
+## The front orders: how a group ranks its fighters for the places at the front.
+const FRONT_STRIKE_HARD := "strike_hard"
+const FRONT_WEAR_DOWN := "wear_down"
+const FRONTS := [FRONT_STRIKE_HARD, FRONT_WEAR_DOWN]
+
+## The skill tiers, lowest first; the skill bar lights segments up to the current one.
+const SKILL_RAW := "raw"
+const SKILL_TRAINED := "trained"
+const SKILL_SEASONED := "seasoned"
+const SKILL_VETERAN := "veteran"
+const SKILL_TIERS := [SKILL_RAW, SKILL_TRAINED, SKILL_SEASONED, SKILL_VETERAN]
+
+const TOKEN_ON := "on"
+const TOKEN_OFF := "off"
+
+## The `warrior_settings` key the defence share rides under, with its `%s` slot for the 0..1 share.
+const SETTING_DEFENCE_FORMAT := "defence=%s"
+const SETTING_MILITIA_FORMAT := "militia=%s"
+const SETTING_PURSUE_FORMAT := "pursue=%s"
+const SETTING_FRONT_FORMAT := "front=%s"
+
+## Decimals the defence share is sent with: whole percent steps of the slider.
+const DEFENCE_SHARE_DECIMALS := 2
+
+# ---- Command confirmations (the line the HUD echoes when a command is sent) ------------------------
+
+const WARRIOR_SETTINGS_MESSAGE := "Warrior settings sent."
+const BATTLE_ORDER_MESSAGE_FORMAT := "%s ordered to %s."
+const BATTLE_PURSUE_MESSAGE_ON := "Pursuit ordered."
+const BATTLE_PURSUE_MESSAGE_OFF := "Pursuit called off."
+
+# ---- The Warrior card (`BandPanelController._build_warrior_controls`) -------------------------------
+
+
+const MILITIA_KEY_TEXT := "Militia when attacked"
+const MILITIA_LABELS := {
+	MILITIA_CALL_NONE: "None",
+	MILITIA_CALL_HALF: "Half",
+	MILITIA_CALL_ALL: "All",
+}
+const MILITIA_TOOLTIP := "How many of the band's working people are called up to fight beside the army when the camp is attacked."
+
+const PURSUE_LABEL_ON := "Pursue"
+const PURSUE_LABEL_OFF := "Let them go"
+const PURSUE_TOOLTIP := "Chase attackers who break, or let them go."
+
+const ARMED_FORMAT := "%d armed"
+const ARMED_TOOLTIP_SHORT_FORMAT := "%d of the army go bare-handed or cannot muster for want of weapons."
+const ARMED_TOOLTIP_FULL := "Every one of the army has a weapon."
+
+const FRONT_LABELS := {FRONT_STRIKE_HARD: "Strike hard", FRONT_WEAR_DOWN: "Wear them down"}
+const FRONT_TOOLTIPS := {
+	FRONT_STRIKE_HARD: "The biggest hitters go in first, to take the enemy out fast.",
+	FRONT_WEAR_DOWN: "Sturdy fighters who hit back go in first; the big hitters stay fresh for later.",
+}
+
+const SKILL_LABELS := {SKILL_RAW: "Raw", SKILL_TRAINED: "Trained", SKILL_SEASONED: "Seasoned", SKILL_VETERAN: "Veteran"}
+const SKILL_ARMY_TOOLTIP_FORMAT := "Army skill: %s. Trains to Trained in peace; only battle takes it higher. New warriors pull it down."
+const SKILL_MILITIA_TOOLTIP_FORMAT := "\nMilitia skill: %s — learned only in battle."
+const SKILL_SEGMENT_HEIGHT := 6.0
+const SKILL_SEGMENT_GAP := 2.0
+const SKILL_BAR_WIDTH := 52.0
+const SKILL_ROW_SEPARATION := 6
+
+
+# ---- The wire: one battle and its groups (`dict/battles.rs`) ---------------------------------------
+
+const BATTLE_ID_KEY := "id"
+const BATTLE_CAMP_KEY := "camp"
+const BATTLE_ATTACKER_KEY := "attacker"
+const BATTLE_SPECIES_KEY := "species"
+const BATTLE_ROUNDS_KEY := "rounds_fought"
+const BATTLE_OUTCOME_KEY := "outcome"
+const BATTLE_GROUPS_KEY := "groups"
+const GROUP_KIND_KEY := "kind"
+const GROUP_START_KEY := "start_count"
+const GROUP_STANDING_KEY := "standing"
+const GROUP_KILLED_KEY := "killed"
+const GROUP_WOUNDED_KEY := "wounded"
+const GROUP_BROKEN_KEY := "broken"
+const GROUP_ORDER_KEY := "order"
+const GROUP_PURSUE_KEY := "pursue"
+const GROUP_FRONT_KEY := "front_order"
+## The group's standing-weighted mean tiredness, 0 (fresh) to 1.
+const GROUP_TIREDNESS_KEY := "tiredness"
+const GROUP_SKILL_TIER_KEY := "skill_tier"
+const BATTLE_SURPRISED_DEFENCE_KEY := "surprised_defence"
+const BATTLE_SURPRISED_ATTACK_KEY := "surprised_attack"
+## The share (0..1) of a group's starting count it may lose before it breaks. NOT on the wire yet
+## (`BattleGroupState` has no such field): the bar draws its tick only for a group that carries it.
+const GROUP_BREAK_POINT_KEY := "break_point"
+const GROUP_PACK := "pack"
+const GROUP_UNIT_ID_KEY := "unit_id"
+## A Unit group's own unit name (empty on an army or militia group) and its people.
+const GROUP_UNIT_NAME_KEY := "unit_name"
+const GROUP_UNIT_FACTION_KEY := "unit_faction"
+## `attacker_kind`: who marched on the camp. A unit's people can be the player's own.
+const BATTLE_ATTACKER_KIND_KEY := "attacker_kind"
+const BATTLE_ATTACKER_FACTION_KEY := "attacker_faction"
+const BATTLE_HAS_ATTACKER_FACTION_KEY := "has_attacker_faction"
+const BATTLE_ATTACKER_UNIT_KEY := "attacker_unit"
+const BATTLE_ATTACKER_NAME_KEY := "attacker_name"
+## Where a battle is fought: "camp" or "field" (a battle in the open: camp 0, no army/militia groups).
+const BATTLE_SITE_KEY := "site_kind"
+const BATTLE_FIELD_X_KEY := "field_x"
+const BATTLE_FIELD_Y_KEY := "field_y"
+const SITE_FIELD := "field"
+const ATTACKER_KIND_UNIT := "unit"
+
+const OUTCOME_ONGOING := ""
+const OUTCOME_CAMP_HELD := "camp_held"
+const OUTCOME_CAMP_TAKEN := "camp_taken"
+const OUTCOME_SPARED := "spared"
+
+const TOE_ROW_STANCE_KEY := "stance"
+const TOE_ROW_ITEM_KEY := "item"
+const TOE_ROW_COUNT_KEY := "count"
+const TOE_ROW_ATTACK_KEY := "attack"
+const TOE_ROW_DEFENSE_KEY := "defense"
+
+# ---- Words shared by the two cards -------------------------------------------------------------------
+
+const GROUP_LABELS := {GROUP_ARMY: "Army", GROUP_MILITIA: "Militia", GROUP_PACK: "The pack"}
+## The camp's army and militia when the camp is somebody else's.
+const GROUP_LABELS_THEIRS := {GROUP_ARMY: "Their army", GROUP_MILITIA: "Their militia"}
+const ORDER_LABELS := {ORDER_HOLD: "Hold", ORDER_REGROUP: "Regroup", ORDER_RETREAT: "Retreat"}
+const ORDER_TOOLTIPS := {
+	ORDER_HOLD: "Stand and fight at full strength.",
+	ORDER_REGROUP: "Fall back and take fewer blows.",
+	ORDER_RETREAT: "Give up the camp. The attackers take it.",
+}
+## A unit has no camp to give up: Retreat pulls just that unit out and sends it home.
+const ORDER_TOOLTIPS_UNIT := {
+	ORDER_HOLD: "Stand and fight at full strength.",
+	ORDER_REGROUP: "Fall back and take fewer blows.",
+	ORDER_RETREAT: "Pull this unit out of the fight and send it home.",
+}
+const ORDERS_BY_GROUP := {
+	GROUP_ARMY: [ORDER_HOLD, ORDER_REGROUP, ORDER_RETREAT],
+	GROUP_MILITIA: [ORDER_HOLD, ORDER_REGROUP],
+	GROUP_UNIT: [ORDER_HOLD, ORDER_REGROUP, ORDER_RETREAT],
+}
+const CLOSE_GLYPH := "✕"
+const CLOSE_TOOLTIP := "Close"
+
+# ---- Card chrome and placement (both cards sit on the HUD's floating room) -----------------------------
+
+const CARD_MARGIN := 16.0
+const CARD_MIN_HEIGHT := 90.0
+const CARD_HEADER_SEPARATION := 8
+const CARD_BODY_PADDING := 8
+const CARD_RULE_THICKNESS := 1.0
+const CARD_TITLE_FONT_SIZE := 14
+const CARD_SECTION_SEPARATION := 8
+const CARD_ROW_FONT_SIZE := 13
+const CARD_SMALL_FONT_SIZE := 11
+## Where along the room's free width each card sits: 0 hugs the left edge, 1 the right.
+const BATTLE_PLACEMENT_X := 0.5
+
+# ---- The Home guard's militia block (`UnitDetailView`, Equipment tab) ---------------------------------
+
+const TOE_HEADER_WEAPON := "Weapon"
+const TOE_HEADER_STANCE := "Stance"
+const TOE_HEADER_COUNT := "Take it"
+const TOE_HEADER_ATTACK := "Attack"
+const TOE_HEADER_DEFENCE := "Defence"
+const TOE_HEADERS := [TOE_HEADER_WEAPON, TOE_HEADER_STANCE, TOE_HEADER_COUNT, TOE_HEADER_ATTACK, TOE_HEADER_DEFENCE]
+const TOE_BARE_HANDS := "Bare hands"
+const TOE_STANCE_LABELS := {"defence": "Defence", "attack": "Attack"}
+const TOE_STAT_DECIMALS := 1
+const TOE_EMPTY := "Nobody is armed yet."
+const TOE_MILITIA_NONE := "Militia when attacked is None, so nobody is called."
+const TOE_MILITIA_SHORT_FORMAT := "%d go bare-handed or cannot muster for want of weapons."
+const TOE_COLUMN_SEPARATION := 14
+const TOE_ROW_SEPARATION := 3
+
+# ---- The battle panel (`BattlePanel`) -----------------------------------------------------------------
+
+const BATTLE_TITLE := "BATTLE AT THE CAMP"
+## A battle against a people's camp is titled by the camp, whoever marched.
+const BATTLE_TITLE_FORMAT := "BATTLE AT %s"
+const BATTLE_CAMP_FALLBACK_FORMAT := "Band %d"
+const BATTLE_HEADER_FORMAT := "%s: %d, strength %s"
+const BATTLE_STRENGTH_DECIMALS := 1
+const BATTLE_WHERE_FRONT := "Front"
+const BATTLE_WHERE_TOOLTIP := "Where this group stands. In the brawl everyone holds the front."
+const BATTLE_OUTCOME_LINES := {
+	OUTCOME_CAMP_HELD: "Camp held",
+	OUTCOME_CAMP_TAKEN: "Camp taken",
+	OUTCOME_SPARED: "Both sides broke — the camp was spared",
+}
+## A battle in the open: titled by where it is, and settled in the viewer's own terms, never "camp taken".
+const BATTLE_FIELD_TITLE := "BATTLE IN THE OPEN"
+const BATTLE_FIELD_THEIR_FORCE := "Their force"
+const BATTLE_FIELD_WON := "You won the field"
+const BATTLE_FIELD_LOST := "You lost the field"
+const BATTLE_FIELD_SPARED := "Both sides broke — the field is left"
+const BATTLE_SUMMARY_FORMAT := "%d rounds · you lost %d · they lost %d"
+const BATTLE_SUMMARY_ONE_ROUND := "1 round · you lost %d · they lost %d"
+const BATTLE_BAR_TOOLTIP_FORMAT := "%s: %d of %d still fighting (%d wounded, %d dead).\nThe bar is the group as it started: standing, wounded, dead."
+const BATTLE_BAR_TOOLTIP_BREAK_FORMAT := "\nThe white tick is where it breaks: after losing %d."
+const BATTLE_BROKEN_TOOLTIP_OURS := "Broken: too many lost to hold the front. Gone home to rebuild."
+const BATTLE_BROKEN_TOOLTIP_THEIRS := "Broken: they turned and ran."
+const BATTLE_BROKEN_TOOLTIP_DOWN := "Down: no one left standing in this group."
+const BATTLE_PURSUE_TOOLTIP_ON := "Pursue: on. If the attackers break, this group follows and cuts down the ones it catches. Click to let them go."
+const BATTLE_PURSUE_TOOLTIP_OFF := "Pursue: off. If the attackers break, this group lets them go. Click to pursue."
+const BATTLE_PURSUE_TOOLTIP_MILITIA := "The militia hold the camp and do not pursue."
+const BATTLE_PURSUE_TOOLTIP_FIXED := "This group pursues attackers who break."
+const BATTLE_MARK_BROKEN := "broken"
+const BATTLE_MARK_PURSUE := "pursue"
+const BATTLE_MARK_BROKEN_GLYPH := "✕"
+const BATTLE_MARK_PURSUE_GLYPH := "»"
+const BATTLE_WIDTH := 560.0
+const BATTLE_ROW_SEPARATION := 6
+const BATTLE_ROW_LABEL_WIDTH := 96.0
+const BATTLE_WHERE_WIDTH := 40.0
+const BATTLE_BAR_HEIGHT := 12.0
+const BATTLE_BAR_MIN_WIDTH := 120.0
+const BATTLE_MARK_BOX := 16.0
+const BATTLE_MARK_FONT_SIZE := 13
+const BATTLE_TICK_WIDTH := 2.0
+const BATTLE_ORDER_SEPARATION := 4
+## Share of a pack/militia colour a dead segment is darkened by, so dead reads as the group's husk.
+const BATTLE_DEAD_DARKEN := 0.55
+## Pursue mark alpha when the mark is a read-out rather than a switch.
+const BATTLE_MARK_FIXED_ALPHA := 0.6
+const BATTLE_MARK_OFF_ALPHA := 0.35
+
+# ---- The battle panel: the front, tiredness, skill and surprise -----------------------------------------
+
+const BATTLE_TIRED_TOOLTIP_FORMAT := "Tiredness %d%% — tired fighters land fewer blows and are easier to hit; waiting fighters and Regroup recover"
+const BATTLE_TIRED_PERCENT_SCALE := 100
+## A group tires amber once its tiredness passes this share.
+const BATTLE_TIRED_WARN_SHARE := 0.5
+const BATTLE_TIRED_BAR_HEIGHT := 5.0
+const BATTLE_TIRED_BAR_MIN_WIDTH := 80.0
+const BATTLE_SKILL_WORD_WIDTH := 70.0
+const BATTLE_FRONT_TOOLTIP_PREFIX := "Front line: "
+const BATTLE_TAG_SURPRISED := "Surprised"
+const BATTLE_TAG_SURPRISED_TOOLTIP := "The attackers weren't seen coming: half the camp fought round 1, and the militia joined a round late."
+const BATTLE_TAG_CAUGHT_UNREADY := "Caught them unready"
+const BATTLE_TAG_CAUGHT_UNREADY_TOOLTIP := "They were caught unready: only part of their force fought round 1, and those who did landed fewer blows."
+const BATTLE_TAG_FONT_SIZE := 11
+const BATTLE_HEADER_SEPARATION := 10
+const BATTLE_DETAIL_SEPARATION := 2
+
+# ---- Group identity (a pack, the camp's army or militia, or a unit) ---------------------------------------
+
+## The panel's key for a group: its kind, or `unit_<id>` for a unit group (two can fight in one battle).
+static func group_key(group: Dictionary) -> String:
+	var kind := String(group.get(GROUP_KIND_KEY, ""))
+	if kind == GROUP_UNIT:
+		return UNIT_GROUP_KEY_FORMAT % int(group.get(GROUP_UNIT_ID_KEY, 0))
+	return kind
+
+## The unit id a group key names, 0 when it is not a unit group's.
+static func unit_of_key(key: String) -> int:
+	if not key.begins_with(UNIT_GROUP_KEY_PREFIX):
+		return 0
+	return int(key.trim_prefix(UNIT_GROUP_KEY_PREFIX))
+
+static func is_unit_key(key: String) -> bool:
+	return key.begins_with(UNIT_GROUP_KEY_PREFIX)

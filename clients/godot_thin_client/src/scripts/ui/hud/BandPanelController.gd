@@ -69,6 +69,9 @@ signal tribe_command_requested(payload: Dictionary)
 # `FactionRollup` is static and declares no signal, so the toggle reaches this through the Callable
 # `render_faction` threads in, and this controller is the signal's only emitter.
 signal open_borders_requested(payload: Dictionary)
+# The Warrior card's Order of battle link was pressed: `{ band_id }`. Relayed to HudLayer's order-of-battle
+# controller, which centres the chart on that band's unit.
+signal order_of_battle_requested(payload: Dictionary)
 # A DIPLOMACY verb (early diplomacy, issue #233): answering a dealing, proposing a trade over a standing
 # link, the faction page's gift toggle -- relayed to HudLayer.diplomacy_command_requested and spelled by
 # `Main.format_diplomacy_command`. `payload["command"]` names the verb. Its own signal for
@@ -974,6 +977,12 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
     # its people | the larder's outlook and what the hands can be set to*, which is defensible and NOT
     # why it was chosen: it is the arrangement that fits (the charted column is 291 of a 358px box).
     #
+    # **BACK TO THE FOURTH SPLIT WHEN THE WARRIOR CARD LOST ITS BATTLE SETTINGS (#850)**: the card is
+    # the skill bar, the armed line and one link now, so ROLES measures 186 against vitals + PEOPLE 260
+    # and outlook 116. `vitals + PEOPLE | outlook + ROLES` is the fit again: 260/186 = 72% chartless,
+    # 260/302 = 86% charted. (`vitals + PEOPLE + outlook | ROLES` is 376/186 = 49% charted: it was the
+    # fit only while the card carried the settings.)
+    #
     # **THE FLOOR STAYS AT 0.65**: the chartless flank's 67% is its arithmetic ceiling here, as it has
     # been, since its two columns hold what they hold however the blocks are dealt out.
     #
@@ -1806,7 +1815,9 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
             "", SourceForecast.IMPROVEMENT_NONE, commanded_kit_id),
         false, {}, HudWorkVocab.STEPPER_NO_IDLE_REASON)
     col.add_child(stepper)
-    # **ONLY SCOUT AND WARRIOR MOUNT A KIT PICKER** (`KIT_PICKER_ROLES`). The keeping roles this
+    if kind == HudConst.LABOR_KIND_WARRIOR:
+        _build_warrior_controls(col, band)
+    # **ONLY SCOUT MOUNTS A KIT PICKER** (`KIT_PICKER_ROLES`). The keeping roles this
     # card used to carry are retired (`docs/plan_site_crews.md`): a site's keeping tools follow from
     # its own rung and are settled sim-side, so there is no per-band keeping kit to choose.
     if kind in KIT_PICKER_ROLES:
@@ -1838,6 +1849,56 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
         col.add_child(hint_label)
     return card
 
+## **THE WARRIOR CARD'S BATTLE READOUTS** (`docs/plan_battles.md`): the army's skill bar, the one-line
+## armed count and the Order of battle link. **It carries no battle SETTING**: stance, the break choice,
+## the front line and the militia call are the Home guard's orders, set where every other unit's are set,
+## in the order of battle. The card stays one size however many weapon kinds the band holds.
+func _build_warrior_controls(col: VBoxContainer, band: Dictionary) -> void:
+    col.add_child(_build_army_skill_row(String(band.get(HudBattleVocab.ARMY_SKILL_TIER_KEY, HudBattleVocab.SKILL_RAW))))
+    var line := HBoxContainer.new()
+    var armed := Label.new()
+    var short := int(band.get(HudBattleVocab.ARMED_SHORT_KEY, 0))
+    armed.text = HudBattleVocab.ARMED_FORMAT % int(band.get(HudBattleVocab.ARMED_COUNT_KEY, 0))
+    armed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    armed.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+    armed.add_theme_color_override("font_color", HudStyle.WARN if short > 0 else HudStyle.INK_DIM)
+    HudWidgets.set_label_tooltip(armed, HudBattleVocab.ARMED_TOOLTIP_SHORT_FORMAT % short \
+        if short > 0 else HudBattleVocab.ARMED_TOOLTIP_FULL)
+    line.add_child(armed)
+    col.add_child(line)
+    var order_link := Button.new()
+    order_link.name = "OrderOfBattleLink"
+    order_link.text = HudArmyVocab.PANEL_LINK_TEXT
+    order_link.tooltip_text = HudArmyVocab.PANEL_LINK_TOOLTIP
+    order_link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+    HudStyle.apply_link_button(order_link, HudStyle.INK_DIM)
+    order_link.pressed.connect(func() -> void:
+        order_of_battle_requested.emit({"band_id": int(band.get("band_id", HudConst.NO_BAND_ID))}))
+    col.add_child(order_link)
+
+func _skill_word(tier: String) -> String:
+    return String(HudBattleVocab.SKILL_LABELS.get(tier, tier.capitalize()))
+
+## The army's skill: four tier segments with the tier word beside them. Read off the cohort, never
+## computed here.
+func _build_army_skill_row(tier: String) -> HBoxContainer:
+    var row := HBoxContainer.new()
+    row.name = "ArmySkillRow"
+    row.add_theme_constant_override("separation", HudBattleVocab.SKILL_ROW_SEPARATION)
+    var tip := HudBattleVocab.SKILL_ARMY_TOOLTIP_FORMAT % _skill_word(tier)
+    var bar := SkillTierBar.new()
+    bar.name = "ArmySkillBar"
+    bar.tier = tier
+    bar.tooltip_text = tip
+    row.add_child(bar)
+    var word := Label.new()
+    word.text = _skill_word(tier)
+    word.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+    word.add_theme_color_override("font_color", HudStyle.INK_DIM)
+    HudWidgets.set_label_tooltip(word, tip)
+    row.add_child(word)
+    return row
+
 ## The role card mounts the shared kit row with NO field key — see `_build_role_card`.
 const ROLE_CARD_KIT_KEY_TEXT := ""
 
@@ -1845,7 +1906,7 @@ const ROLE_CARD_KIT_KEY_TEXT := ""
 ##
 ## **Does this role's card NAME a kit at all?** Only these two (`_role_states_a_kit`). A role that
 ## names none is not the same as one naming the default: see `_build_role_card`.
-const KIT_PICKER_ROLES := [HudConst.LABOR_KIND_SCOUT, HudConst.LABOR_KIND_WARRIOR]
+const KIT_PICKER_ROLES := [HudConst.LABOR_KIND_SCOUT]
 
 func _role_states_a_kit(kind: String) -> bool:
     return kind in KIT_PICKER_ROLES

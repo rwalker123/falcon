@@ -11,16 +11,17 @@ use bevy::ecs::system::RunSystemOnce;
 use bevy::math::UVec2;
 use bevy::prelude::{Entity, With};
 use bevy::MinimalPlugins;
+use core_sim::battle::{resolve_battles, Battles};
 use core_sim::grid_utils::{hex_distance_wrapped, hex_neighbor};
 use core_sim::shipped;
 use core_sim::staffing::ScoutCrew;
 
 use core_sim::{
-    advance_herds, advance_predator_raids, scalar_from_f32, scalar_one, scalar_zero,
-    spawn_initial_forage, spawn_initial_herds, spawn_initial_world, BandId, CommandEventLog,
-    CultureManager, DiscoveryProgressLedger, FactionId, FactionInventory, FaunaConfigHandle,
-    ForageRegistry, GenerationId, GenerationRegistry, Herd, HerdDensityMap, HerdRegistry,
-    HerdTelemetry, LaborAllocation, LaborConfigHandle, LadderConfigHandle, LocalStore, MapPresets,
+    advance_herds, scalar_from_f32, scalar_one, scalar_zero, spawn_initial_forage,
+    spawn_initial_herds, spawn_initial_world, BandId, CommandEventLog, CultureManager,
+    DiscoveryProgressLedger, FactionId, FactionInventory, FaunaConfigHandle, ForageRegistry,
+    GenerationId, GenerationRegistry, Herd, HerdDensityMap, HerdRegistry, HerdTelemetry,
+    LaborAllocation, LaborConfigHandle, LadderConfigHandle, LocalStore, MapPresets,
     MapPresetsHandle, MoraleCause, PopulationCohort, ResidentBand, RoamState, SimulationConfig,
     SimulationTick, SizeClass, SnapshotOverlaysConfig, SnapshotOverlaysConfigHandle, StartLocation,
     StartProfileKnowledgeTags, StartProfileKnowledgeTagsHandle, Tile, TileRegistry,
@@ -40,6 +41,8 @@ const RING: u32 = LOCAL_RANGE + REACH;
 const TURNS: u32 = 14;
 const BAND_ID: u64 = 7;
 const WORKING: u32 = 30;
+/// The camp's warriors — bare-handed, so a pack that reaches them kills some.
+const WARRIORS: u32 = 4;
 
 fn arena() -> (App, UVec2, Entity) {
     let mut app = App::new();
@@ -69,6 +72,7 @@ fn arena() -> (App, UVec2, Entity) {
     app.update();
 
     app.world.insert_resource(HerdRegistry::default());
+    app.world.insert_resource(Battles::default());
     app.world.insert_resource(HerdTelemetry::default());
     app.world.insert_resource(HerdDensityMap::default());
     app.world.insert_resource(ForageRegistry::default());
@@ -210,6 +214,8 @@ fn herd_pos(app: &App, id: &str) -> UVec2 {
 /// A resident band on `tile`; with `reach > 0` its Scout row reaches that far past the local range.
 fn band(app: &mut App, tile: Entity, reach: u32) -> Entity {
     let mut allocation = LaborAllocation::default();
+    // Warriors stand to the camp: a battle only costs people where someone fights it.
+    allocation.set_assignment(core_sim::LaborTarget::Warrior, WARRIORS, WORKING, None);
     if reach > 0 {
         allocation.set_scouting_range(reach, None);
         allocation.apply_scouting(ScoutCrew {
@@ -571,7 +577,7 @@ fn survivors(reach: u32) -> f32 {
     seat(&mut app, "deer", DEER, vec![camp]);
     for _ in 0..TURNS {
         step(&mut app);
-        app.world.run_system_once(advance_predator_raids);
+        app.world.run_system_once(resolve_battles);
     }
     app.world
         .get::<PopulationCohort>(band)

@@ -556,6 +556,15 @@ pub fn take_row_gear(
                     })
                 })
                 .collect();
+            // **The Warrior row carries no kit**, so the claim machinery above asks for nothing on
+            // it. What the army is armed with comes off the shelf, and the shelf is stocked by the
+            // bench: the row asks for `army_weapon` (one unit per `workers_per_unit` warriors), the
+            // line auto-craft and the suggestions read, so the camp keeps getting clubs.
+            let toe = if matches!(assignment.target, crate::components::LaborTarget::Warrior) {
+                army_weapon_line(config, kit, workers).into_iter().collect()
+            } else {
+                toe
+            };
             TakeRowGear {
                 kit: row_kit,
                 coverage,
@@ -563,6 +572,25 @@ pub fn take_row_gear(
             }
         })
         .collect()
+}
+
+/// **THE ARMY'S ASK OF THE SHELF** - `army_weapon` units for every `workers_per_unit` warriors,
+/// against the live units the band holds. `None` where no weapon is named or nobody is a warrior.
+fn army_weapon_line(
+    config: &EquipmentConfig,
+    kit: &crate::components::BandEquipment,
+    warriors: f32,
+) -> Option<KitToeLine> {
+    let item = config.army_weapon.as_deref()?;
+    let per_unit = config
+        .item(item)
+        .map_or(ONE_WORKER_PER_UNIT, |def| def.workers_per_unit) as f32;
+    let required = warriors / per_unit;
+    (required > NOTHING_CLAIMED).then(|| KitToeLine {
+        item_id: item.to_string(),
+        required,
+        filled: kit.live_units(item, config) as f32,
+    })
 }
 
 /// **THE DECLARED BUILDS' LINES** — each build's tool claim as the turn settled it

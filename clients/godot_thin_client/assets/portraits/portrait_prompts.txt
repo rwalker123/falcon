@@ -57,3 +57,44 @@ leader_placeholder: Painterly head-and-shoulders portrait of a prehistoric band 
 #   scenery, landscape, sky, crown, helmet, armour, metal, jewellery clutter, feathers
 #   headdress, face paint, multiple people, full body, hands, photorealistic, 3d render,
 #   flat vector, oversaturated, bright background
+
+# ============================================================================
+# WAR LEADERS  ->  assets/portraits/war_leader_NN.png
+# ============================================================================
+#
+# The portraits of the order of battle's unit leaders (#850, `docs/plan_battles.md` -> "The order
+# of battle"). One set shared by every people; a leader's portrait is picked from the set by a hash
+# of the leader's name, so the faces vary across an army and a leader keeps the same face.
+#
+# Same drawing rules as leader_placeholder above: full-bleed, opaque, dark ground #0e161a, judged
+# at 44px, no metal, no real-world culture. Each prompt varies age, sex, build, hair and war gear and
+# keeps the style sentence fixed, so the set reads as one family. Resize to 256x256 PNG; the heads
+# sit a little higher than the 15% guide, which reads fine at 44px.
+#
+# SAY THE FACE. A prompt that names no skin tone or features comes back European-looking every
+# time, so each one states them, and the set spans peoples of every part of the world; the
+# "no tribal costume of any real culture" clause keeps the gear generic stone age. Name the
+# stereotype to avoid where a face invites one ("no feathers", "no tattoos").
+#
+# The set was generated with gpt-image-2, which takes no negative prompt; every exclusion that
+# matters is in the prompt itself. For a tool that does take one (Leonardo.ai / Stable Diffusion):
+#   text, watermark, signature, frame, border, rounded corners, card, badge, vignette, scenery,
+#   landscape, sky, crown, metal, iron, steel, bronze, sword, helmet visor, feathers headdress,
+#   multiple people, full body, hands in foreground, photorealistic, 3d render, flat vector,
+#   oversaturated, bright background
+
+war_leader_01 (the veteran): Painterly head-and-shoulders portrait of a prehistoric war leader, an older man with Indigenous American features, weathered copper-brown skin, a broad face with high strong cheekbones, a prominent nose and deep-set dark eyes, a scarred brow and a broken nose, long grey-streaked black hair tied back, a thin grey moustache and no full beard, a thick hide cloak with a wolf-fur collar, the haft of a stone-headed club resting on one shoulder, no feathers, no tribal costume of any real culture. Calm steady gaze toward the viewer, face lit softly from the upper left. Dark muted blue-black background (#0e161a), plain and even, no scenery, no vignette, no frame, no border, no text. Strong clear silhouette of head and shoulders, head centred, shoulders cropped by the bottom edge. Muted earthy palette of ochre, umber and warm skin tones, painterly brushwork, not photorealistic, not a flat vector icon. No metal. Square 1:1, readable as a small game UI portrait.
+
+war_leader_02 (the young captain): Painterly head-and-shoulders portrait of a prehistoric war leader, a lean young woman with sharp eyes and long dark hair in a single tight braid, a sleeveless hide jerkin, a sling coiled across her chest. Calm steady gaze toward the viewer, face lit softly from the upper left. Dark muted blue-black background (#0e161a), plain and even, no scenery, no vignette, no frame, no border, no text. Strong clear silhouette of head and shoulders, head centred, shoulders cropped by the bottom edge. Muted earthy palette of ochre, umber and warm skin tones, painterly brushwork, not photorealistic, not a flat vector icon. No metal. Square 1:1, readable as a small game UI portrait.
+
+war_leader_03 (the giant): Painterly head-and-shoulders portrait of a prehistoric war leader, a broad heavy-set man with Pacific Islander features, warm deep-brown skin, a wide face with a broad nose, full lips and heavy brows, a thick neck and massive shoulders, a shaved head and a short dark beard, a bear-hide mantle over his shoulders, a necklace of large teeth on a cord, no tattoos, no tribal costume of any real culture. Calm steady gaze toward the viewer, face lit softly from the upper left. Dark muted blue-black background (#0e161a), plain and even, no scenery, no vignette, no frame, no border, no text. Strong clear silhouette of head and shoulders, head centred, shoulders cropped by the bottom edge. Muted earthy palette of ochre, umber and warm skin tones, painterly brushwork, not photorealistic, not a flat vector icon. No metal. Square 1:1, readable as a small game UI portrait.
+
+war_leader_04 (the elder strategist): Painterly head-and-shoulders portrait of a prehistoric war leader, a thin older woman with deep lines and white hair pulled back tight, a woven grass-and-hide cape, a slim wooden spear shaft upright beside her head. Calm steady gaze toward the viewer, face lit softly from the upper left. Dark muted blue-black background (#0e161a), plain and even, no scenery, no vignette, no frame, no border, no text. Strong clear silhouette of head and shoulders, head centred, shoulders cropped by the bottom edge. Muted earthy palette of ochre, umber and warm skin tones, painterly brushwork, not photorealistic, not a flat vector icon. No metal. Square 1:1, readable as a small game UI portrait.
+
+war_leader_05 (the painted raider): Painterly head-and-shoulders portrait of a prehistoric war leader, a wiry middle-aged man with a bold band of dark ochre painted across his eyes, wild shoulder-length hair, a rough fur wrap, a fire-hardened wooden spear tip just visible at the edge of the frame. Calm steady gaze toward the viewer, face lit softly from the upper left. Dark muted blue-black background (#0e161a), plain and even, no scenery, no vignette, no frame, no border, no text. Strong clear silhouette of head and shoulders, head centred, shoulders cropped by the bottom edge. Muted earthy palette of ochre, umber and warm skin tones, painterly brushwork, not photorealistic, not a flat vector icon. No metal. Square 1:1, readable as a small game UI portrait.
+
+war_leader_06 (the shield-bearer): Painterly head-and-shoulders portrait of a prehistoric war leader, a sturdy woman in her prime with deep dark brown skin, broad cheekbones, full lips and a strong jaw, tightly coiled black hair bound up with cord, a rawhide shoulder guard, the rim of a round wicker-and-hide shield behind one shoulder, no tribal costume of any real culture. Calm steady gaze toward the viewer, face lit softly from the upper left. Dark muted blue-black background (#0e161a), plain and even, no scenery, no vignette, no frame, no border, no text. Strong clear silhouette of head and shoulders, head centred, shoulders cropped by the bottom edge. Muted earthy palette of ochre, umber and warm skin tones, painterly brushwork, not photorealistic, not a flat vector icon. No metal. Square 1:1, readable as a small game UI portrait.
+
+war_leader_07 (the hunter-chief): Painterly head-and-shoulders portrait of a prehistoric war leader, a weathered man of middle age with East Asian features, light golden-tan skin, narrow dark eyes with epicanthic folds, high flat cheekbones, a thin wispy beard and straight black hair, a calm watchful face, a hood made from a deer's hide with short cut-down antlers, a bow stave over his shoulder, no tribal costume of any real culture. Calm steady gaze toward the viewer, face lit softly from the upper left. Dark muted blue-black background (#0e161a), plain and even, no scenery, no vignette, no frame, no border, no text. Strong clear silhouette of head and shoulders, head centred, shoulders cropped by the bottom edge. Muted earthy palette of ochre, umber and warm skin tones, painterly brushwork, not photorealistic, not a flat vector icon. No metal. Square 1:1, readable as a small game UI portrait.
+
+war_leader_08 (the scarred matriarch): Painterly head-and-shoulders portrait of a prehistoric war leader, a grey-haired older woman with South Asian features and warm medium-brown skin, dark deep-set eyes and a long nose, a long pale scar down one cheek, grey hair in many thin braids, a heavy fur collar, a bone-handled stone knife hung at her throat on a thong, no tribal costume of any real culture. Calm steady gaze toward the viewer, face lit softly from the upper left. Dark muted blue-black background (#0e161a), plain and even, no scenery, no vignette, no frame, no border, no text. Strong clear silhouette of head and shoulders, head centred, shoulders cropped by the bottom edge. Muted earthy palette of ochre, umber and warm skin tones, painterly brushwork, not photorealistic, not a flat vector icon. No metal. Square 1:1, readable as a small game UI portrait.

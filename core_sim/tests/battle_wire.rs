@@ -1,0 +1,322 @@
+//! **A battle at the viewer's camp, as the client receives it** (`.claude/rules/core_sim/battles.md`
+//! → "The wire").
+//!
+//! A capture unit test proves the in-process state; this one drives a real headless world through
+//! `run_turn` with a wolf pack at a band's camp, encodes the snapshot to FlatBuffers, decodes it
+//! through `sim_schema` and asserts on the decoded battle and on the Warrior card's cohort fields —
+//! the artifact a client reads, never the resource behind it.
+
+use bevy::math::UVec2;
+use bevy::prelude::*;
+use core_sim::{
+    build_test_app, recapture_snapshot_in_place, run_turn, shipped, BandEquipment, BandId,
+    FactionId, Herd, HerdRegistry, LaborAllocation, LaborAssignment, LaborTarget, SizeClass,
+    SnapshotHistory, SourcePriority,
+};
+use sim_schema::{PopulationCohortState, WorldSnapshot};
+
+/// The shipped carnivore that raids a camp.
+const WOLF: &str = "Grey Wolf Pack";
+/// The player's faction.
+const PLAYER: u32 = 0;
+/// The pack's starting biomass and carrying capacity, in the shipped herd constructor's order.
+const PACK_BIOMASS: f32 = 120.0;
+/// Warriors the camp stands up.
+const WARRIORS: u32 = 6;
+/// Clubs the camp holds - one per warrior.
+const CLUBS: u32 = 6;
+/// The weapon the army is armed with.
+const CLUB_ITEM: &str = "clubs";
+
+/// The frame a client would receive now: recapture, encode, decode.
+fn decoded_frame(app: &mut App) -> WorldSnapshot {
+    recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a captured snapshot")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("the frame decodes")
+}
+
+fn player_band(frame: &WorldSnapshot) -> &PopulationCohortState {
+    frame
+        .populations
+        .iter()
+        .find(|c| c.faction == PLAYER && !c.is_expedition)
+        .expect("the player has a resident band")
+}
+
+/// A world with the player's band armed with clubs and a Warrior row, and a wolf pack standing on
+/// its camp. The turn has not been run yet.
+fn camp_with_a_pack() -> (App, u64) {
+    let mut app = build_test_app();
+    run_turn(&mut app);
+    let frame = decoded_frame(&mut app);
+    let band = player_band(&frame);
+    let (band_id, camp) = (band.band_id, UVec2::new(band.current_x, band.current_y));
+
+    let entity = {
+        let mut query = app.world.query::<(Entity, &BandId)>();
+        query
+            .iter(&app.world)
+            .find(|(_, id)| id.0 == band_id)
+            .map(|(entity, _)| entity)
+            .expect("the band entity")
+    };
+    let clubs_tier = app
+        .world
+        .resource::<core_sim::EquipmentConfigHandle>()
+        .get()
+        .item(CLUB_ITEM)
+        .expect("the shipped roster carries clubs")
+        .default_tier()
+        .id
+        .clone();
+    let mut ledger = BandEquipment::default();
+    ledger.stock(CLUB_ITEM, CLUBS, &clubs_tier, None);
+    app.world.entity_mut(entity).insert(ledger);
+    app.world
+        .get_mut::<LaborAllocation>(entity)
+        .expect("a labor card")
+        .assignments
+        .push(LaborAssignment {
+            party: None,
+            muster_crew: 0,
+            planned_crew: 0,
+            scouting_range: 0,
+            scouting_reach: 0,
+            for_tribe: None,
+            scouting_stretch: 1.0,
+            max_workers: Some(WARRIORS),
+            staffing: Default::default(),
+            target: LaborTarget::Warrior,
+            workers: WARRIORS,
+            kit: None,
+            priority: SourcePriority::default(),
+        });
+    app.world
+        .resource_mut::<HerdRegistry>()
+        .herds
+        .push(Herd::new(
+            "pred_wolf".to_string(),
+            WOLF.to_string(),
+            SizeClass::Small,
+            vec![camp],
+            PACK_BIOMASS,
+            PACK_BIOMASS,
+            0.0,
+            0.15,
+            30.0,
+            shipped::root_standing(shipped::animal()),
+        ));
+    (app, band_id)
+}
+
+/// **The decoded frame carries the battle at the viewer's camp and the Warrior card's numbers.**
+#[test]
+fn a_battle_at_the_viewers_camp_reaches_the_decoded_frame() {
+    let (mut app, band_id) = camp_with_a_pack();
+    run_turn(&mut app);
+    let frame = decoded_frame(&mut app);
+
+    assert_eq!(
+        frame.battles.len(),
+        1,
+        "one battle at the viewer's camp is on the wire"
+    );
+    let battle = &frame.battles[0];
+    assert_eq!(battle.camp, band_id);
+    assert_eq!(battle.attacker, "pred_wolf");
+    assert_eq!(battle.species, WOLF);
+    assert!(battle.rounds_fought > 0, "rounds were fought");
+    assert!(
+        ["", "camp_held", "camp_taken", "spared"].contains(&battle.outcome.as_str()),
+        "outcome: {}",
+        battle.outcome
+    );
+
+    let kinds: Vec<&str> = battle.groups.iter().map(|g| g.kind.as_str()).collect();
+    assert!(kinds.contains(&"army"), "groups: {kinds:?}");
+    assert!(kinds.contains(&"pack"), "groups: {kinds:?}");
+    let army = battle
+        .groups
+        .iter()
+        .find(|g| g.kind == "army")
+        .expect("an army group");
+    assert!(army.start_count > 0.0);
+    assert!(
+        army.contingents.iter().any(|c| c.weapon == CLUB_ITEM),
+        "the army fights with clubs: {:?}",
+        army.contingents
+    );
+    assert!(army.pursue, "the card's opening pursue setting");
+    assert!(
+        ["hold", "regroup", "retreat"].contains(&army.order.as_str()),
+        "order: {}",
+        army.order
+    );
+    let pack = battle
+        .groups
+        .iter()
+        .find(|g| g.kind == "pack")
+        .expect("the pack");
+    assert!(pack.start_count > 0.0);
+    assert!(
+        pack.killed + pack.wounded > 0.0 || army.killed + army.wounded > 0.0,
+        "blows were struck"
+    );
+
+    // The break point is the engine's own figure: the pack's is its species' own `break_point`
+    // (the wolf sniffs and leaves), the army's a headcount-weighted blend of the two stances'
+    // levers.
+    let battle_levers = core_sim::CombatConfig::builtin().battle.clone();
+    let wolf_break_point = core_sim::FaunaConfig::builtin()
+        .species_by_display("Grey Wolf Pack")
+        .and_then(|def| def.break_point)
+        .expect("the wolf authors its own break point");
+    assert!(
+        (pack.break_point - wolf_break_point).abs() < f32::EPSILON * 8.0,
+        "pack break point {}",
+        pack.break_point
+    );
+    let (low, high) = (
+        battle_levers
+            .break_point_attack
+            .min(battle_levers.break_point_defence),
+        battle_levers
+            .break_point_attack
+            .max(battle_levers.break_point_defence),
+    );
+    assert!(
+        army.break_point >= low && army.break_point <= high && army.break_point > 0.0,
+        "army break point {} outside {low}..={high}",
+        army.break_point
+    );
+}
+
+/// **The cohort row carries the Warrior card as a battle would muster it.**
+#[test]
+fn the_cohort_row_carries_the_warrior_cards_numbers() {
+    let (mut app, _band_id) = camp_with_a_pack();
+    let frame = decoded_frame(&mut app);
+    let band = player_band(&frame);
+
+    assert!(
+        band.army_defence_share > 0.0 && band.army_defence_share <= 1.0,
+        "the opening share: {}",
+        band.army_defence_share
+    );
+    assert_eq!(band.militia_call, "none", "the opening call");
+    assert!(band.pursue_broken);
+    assert!(
+        band.army_toe.iter().any(|row| row.item == CLUB_ITEM),
+        "the army's kit names the clubs: {:?}",
+        band.army_toe
+    );
+    assert!(band.armed_count > 0.0, "armed: {}", band.armed_count);
+    assert_eq!(band.armed_short, 0.0, "a club for every warrior");
+    assert_eq!(band.militia_short, 0.0, "nobody was called to the militia");
+}
+
+/// **A card set by the command is what the next frame shows.**
+#[test]
+fn a_warrior_settings_command_changes_the_card_the_frame_shows() {
+    let (mut app, band_id) = camp_with_a_pack();
+    core_sim::battle::orders::apply_warrior_settings(
+        &mut app.world,
+        FactionId(PLAYER),
+        band_id,
+        Some(0.25),
+        Some("half"),
+        Some(false),
+        None,
+    )
+    .expect("the card is set");
+    let frame = decoded_frame(&mut app);
+    let band = player_band(&frame);
+    assert_eq!(band.army_defence_share, 0.25);
+    assert_eq!(band.militia_call, "half");
+    assert!(!band.pursue_broken);
+}
+
+/// **The militia's shortfall rides apart from the card's armed-short total.** Every club is in the
+/// army's hands, so a call for everyone leaves the called workers bare: `militiaShort` is that
+/// part, and `armedShort` is at least it.
+#[test]
+fn a_militia_call_no_weapon_can_arm_reads_as_militia_short() {
+    let (mut app, band_id) = camp_with_a_pack();
+    core_sim::battle::orders::apply_warrior_settings(
+        &mut app.world,
+        FactionId(PLAYER),
+        band_id,
+        None,
+        Some("all"),
+        None,
+        None,
+    )
+    .expect("the card is set");
+    let frame = decoded_frame(&mut app);
+    let band = player_band(&frame);
+    assert!(
+        band.militia_short > 0.0,
+        "militia short: {}",
+        band.militia_short
+    );
+    assert!(band.armed_short >= band.militia_short);
+}
+
+/// **The battle layer's fields reach the decoded frame**: the front order on the card and on each
+/// group, the band's skill with its tier word, the group's tiredness and skill, and surprise.
+#[test]
+fn the_front_order_skill_tiredness_and_surprise_reach_the_decoded_frame() {
+    let (mut app, band_id) = camp_with_a_pack();
+    core_sim::battle::orders::apply_warrior_settings(
+        &mut app.world,
+        FactionId(PLAYER),
+        band_id,
+        None,
+        None,
+        None,
+        Some("wear_down"),
+    )
+    .expect("the card is set");
+    let frame = decoded_frame(&mut app);
+    let band = player_band(&frame);
+    assert_eq!(band.front_order, "wear_down");
+    assert_eq!(band.army_skill_tier, "raw");
+    assert_eq!(band.militia_skill_tier, "raw");
+
+    run_turn(&mut app);
+    let frame = decoded_frame(&mut app);
+    let battle = &frame.battles[0];
+    let army = battle
+        .groups
+        .iter()
+        .find(|g| g.kind == "army")
+        .expect("an army");
+    let pack = battle
+        .groups
+        .iter()
+        .find(|g| g.kind == "pack")
+        .expect("the pack");
+    assert_eq!(army.front_order, "wear_down");
+    assert!(army.tiredness > 0.0, "a fought army is tired");
+    assert!(pack.tiredness > 0.0, "and so is the pack");
+    assert!(army.skill > 0.0, "battle taught the army");
+    assert_eq!(pack.skill, 0.0);
+    assert!(
+        army.contingents.iter().any(|c| c.tiredness > 0.0),
+        "the contingent rows carry tiredness"
+    );
+    // The pack stood on a tile the camp's band was watching the turn before: no surprise.
+    assert!(!battle.surprised_defence, "the camp had the pack in sight");
+    assert!(!battle.surprised_attack);
+    let band = player_band(&frame);
+    assert!(
+        band.army_skill > 0.0,
+        "the band keeps what the battle taught"
+    );
+}

@@ -284,8 +284,10 @@ const BAND_HANDS: u32 = 8;
 /// A herd standing under its floor by a share of the floor stock that its regrowth just closes: the
 /// turn staffs it after the regrowth, so its room this turn is a sliver of what it regrows at the floor.
 const REGROWS_ONTO_ITS_FLOOR: f32 = 0.84;
-/// The most hands a row for a herd with only a sliver of room may be dealt.
-const A_SLIVERS_HANDS: u32 = 2;
+/// The most hands a row for a herd with only a sliver of room may be dealt: the crew curve's
+/// plateau on this fixture's warren (the hands past which a hand adds no viable take), the same
+/// plateau the herd with room is dealt. Measured: four.
+const A_SLIVERS_HANDS: u32 = 4;
 
 /// **A WILD HERD AT ITS FLOOR TAKES THE HANDS ITS ROOM CAN USE, NOT THE REGROWTH'S WORTH OF BARE
 /// HANDS** (seed 37 of the AI bench: a boar herd with 0.00 take drew 6 of a band's 8 hands off a

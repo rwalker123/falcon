@@ -4,6 +4,7 @@ use flatbuffers::{ForwardsUOffset, Vector};
 use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 
+use crate::dict::battles::toe_rows_to_array;
 use crate::dict::campaign::{kit_allocations_to_array, material_allocations_to_array};
 use crate::dict::economy::fragment_to_dict;
 use crate::dict::subsistence::regrowth_samples_packed;
@@ -2422,6 +2423,29 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     let _ = dict.insert(
         "settlement_progress",
         &settlement_progress_dict(cohort.settlementProgress()),
+    );
+    // **THE WARRIOR CARD** (`docs/plan_battles.md`): the army's defence share (0..1), the militia call
+    // ("none" / "half" / "all"), the pursue switch, the two TOE tables and the armed / short headcounts.
+    let _ = dict.insert("army_defence_share", f64::from(cohort.armyDefenceShare()));
+    let _ = dict.insert("militia_call", cohort.militiaCall().unwrap_or_default());
+    let _ = dict.insert("pursue_broken", cohort.pursueBroken());
+    let _ = dict.insert("army_toe", &toe_rows_to_array(cohort.armyToe()));
+    let _ = dict.insert("militia_toe", &toe_rows_to_array(cohort.militiaToe()));
+    let _ = dict.insert("armed_count", f64::from(cohort.armedCount()));
+    let _ = dict.insert("armed_short", f64::from(cohort.armedShort()));
+    let _ = dict.insert("militia_short", f64::from(cohort.militiaShort()));
+    // The front order ("strike_hard" / "wear_down") and the army's and militia's skill level with its
+    // tier word ("raw" / "trained" / "seasoned" / "veteran").
+    let _ = dict.insert("front_order", cohort.frontOrder().unwrap_or_default());
+    let _ = dict.insert("army_skill", f64::from(cohort.armySkill()));
+    let _ = dict.insert(
+        "army_skill_tier",
+        cohort.armySkillTier().unwrap_or_default(),
+    );
+    let _ = dict.insert("militia_skill", f64::from(cohort.militiaSkill()));
+    let _ = dict.insert(
+        "militia_skill_tier",
+        cohort.militiaSkillTier().unwrap_or_default(),
     );
     // The most tiles past the local range a scouting range may name (the stepper's ceiling); the
     // local range itself is `move_ferry_reach_tiles`.

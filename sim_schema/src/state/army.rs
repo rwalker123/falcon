@@ -1,0 +1,67 @@
+//! The order of battle: the viewer's own army as a tree of units (`docs/plan_battles.md`, "rival
+//! bands").
+//!
+//! **Viewer-scoped**: a frame carries the viewer's own faction's units only, in unit-id order.
+
+use serde::{Deserialize, Serialize};
+
+/// **One item row of a unit's Equipment tab.** `requested` is what the unit asks for (`is_default`
+/// says whether it is the stance default or a player override); `has` is what it holds.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct UnitItemState {
+    pub item: String,
+    pub requested: u32,
+    pub is_default: bool,
+    pub has: u32,
+}
+
+/// **One unit of the viewer's own army.**
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct UnitState {
+    pub id: u64,
+    /// The unit above this one; `0` for the army's root.
+    pub parent: u64,
+    /// `"army"`, `"band"`, `"home"` or `"drafted"`.
+    pub kind: String,
+    /// `0` for a leaf, else one more than the deepest unit below.
+    pub level: u32,
+    /// The faction's naming-ladder word for the level.
+    pub level_word: String,
+    /// The resolved name: the player's, else the derived one.
+    pub name: String,
+    pub leader: String,
+    /// The resident band's id (meaningful when `has_band`).
+    pub band: u64,
+    pub has_band: bool,
+    pub warriors: u32,
+    /// The unit holds its own orders (else it follows `orders_from`).
+    pub own_orders: bool,
+    /// The unit whose orders apply (this unit's id when `own_orders`).
+    pub orders_from: u64,
+    pub defence_share: f32,
+    /// `"strike_hard"` or `"wear_down"`.
+    pub front_order: String,
+    pub pursue: bool,
+    pub requested: Vec<UnitItemState>,
+    /// `"home"`, `"marching"`, `"arrived"` or `"returning"`.
+    pub status: String,
+    /// The band the unit is sent against; `0` when at home.
+    pub target_band: u64,
+    pub target_name: String,
+    /// Turns of food the unit holds at its people's upkeep (`0` at home).
+    pub food_turns: f32,
+    /// Whether an away unit holds any food (`false` at home).
+    pub in_supply: bool,
+    /// The battle the unit is in (`0` = none).
+    #[serde(default)]
+    pub battle: u64,
+    /// `1` steady .. `0` at its break point; `1` out of battle.
+    #[serde(default)]
+    pub morale: f32,
+    /// Its group's mean tiredness (`0` out of battle).
+    #[serde(default)]
+    pub fatigue: f32,
+    /// Its group broke.
+    #[serde(default)]
+    pub routed: bool,
+}

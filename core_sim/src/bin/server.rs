@@ -1682,6 +1682,30 @@ enum Command {
         band_id: u64,
         enabled: bool,
     },
+    /// **Set the Warrior card's settings for one band** — see `handle_warrior_settings`.
+    WarriorSettings {
+        faction: FactionId,
+        band_id: u64,
+        defence_share: Option<f32>,
+        militia_call: Option<String>,
+        pursue: Option<bool>,
+        front: Option<String>,
+    },
+    /// **A verb on the order of battle** - see `handle_unit_order`.
+    UnitOrder {
+        faction: FactionId,
+        action: sim_runtime::UnitOrderAction,
+    },
+    /// **Order one group of the battle at a band's camp** — see `handle_battle_order`.
+    BattleOrder {
+        faction: FactionId,
+        band_id: u64,
+        group: String,
+        order: String,
+        pursue: Option<bool>,
+        front: Option<String>,
+        unit: Option<u64>,
+    },
     /// **Skip the auto order the bench is waiting on** — see `handle_bench_auto_skip`.
     BenchAutoSkip {
         faction: FactionId,
@@ -7271,6 +7295,219 @@ fn handle_bench_auto(
     );
 }
 
+/// **A VERB ON THE ORDER OF BATTLE** - `unit_draft`, `unit_resize`, `unit_disband`, `unit_rename`,
+/// `unit_orders`, `unit_request`, `unit_move` (`.claude/rules/core_sim/battles.md` -> "The order of
+/// battle"). A refusal rides the `battle_round` feed channel and changes nothing; an applied verb
+/// files one line on the band the unit holds.
+fn handle_unit_order(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    action: sim_runtime::UnitOrderAction,
+) {
+    use core_sim::army::orders as unit_orders;
+    use sim_runtime::UnitOrderAction;
+    let world = &mut app.world;
+    let result = match &action {
+        UnitOrderAction::Draft {
+            band_id,
+            warriors,
+            name,
+        } => unit_orders::apply_unit_draft(world, faction, *band_id, *warriors, name.as_deref()),
+        UnitOrderAction::Resize { unit, warriors } => {
+            unit_orders::apply_unit_resize(world, faction, *unit, *warriors)
+        }
+        UnitOrderAction::Disband { unit } => unit_orders::apply_unit_disband(world, faction, *unit),
+        UnitOrderAction::Rename { unit, name } => {
+            unit_orders::apply_unit_rename(world, faction, *unit, name)
+        }
+        UnitOrderAction::Orders {
+            unit,
+            follow,
+            defence_share,
+            front,
+            pursue,
+        } => unit_orders::apply_unit_orders(
+            world,
+            faction,
+            *unit,
+            *follow,
+            *defence_share,
+            front.as_deref(),
+            *pursue,
+        ),
+        UnitOrderAction::Request { unit, item, count } => {
+            unit_orders::apply_unit_request(world, faction, *unit, item, *count)
+        }
+        UnitOrderAction::Move { unit, parent } => {
+            unit_orders::apply_unit_move(world, faction, *unit, *parent)
+        }
+        UnitOrderAction::March {
+            unit,
+            target_band,
+            food_turns,
+        } => core_sim::army::march::apply_unit_march(
+            world,
+            faction,
+            *unit,
+            *target_band,
+            *food_turns,
+        ),
+        UnitOrderAction::Recall { unit } => {
+            core_sim::army::march::apply_unit_recall(world, faction, *unit)
+        }
+        UnitOrderAction::Victory { unit, order } => {
+            core_sim::army::victory::apply_unit_victory(world, faction, *unit, order)
+        }
+    };
+    match result {
+        Ok(applied) => {
+            let tick = app.world.resource::<SimulationTick>().0;
+            push_band_event(
+                app,
+                tick,
+                CommandEventKind::BattleRound,
+                faction,
+                applied.band,
+                applied.summary,
+                Some(format!(
+                    "status=applied action=unit_order unit={}",
+                    applied.unit.0
+                )),
+            );
+        }
+        Err(core_sim::command_seam::CommandRefusal::Refused { kind, reason }) => {
+            emit_command_failure(app, kind, faction, reason);
+        }
+        Err(refusal) => {
+            emit_command_failure(
+                app,
+                CommandEventKind::BattleRound,
+                faction,
+                refusal.to_string(),
+            );
+        }
+    }
+}
+
+/// **SET THE WARRIOR CARD** — `warrior_settings <faction> <band> [defence=] [militia=] [pursue=]`
+/// (`.claude/rules/core_sim/battles.md` → "The commands"). Standing intent: the next battle at the
+/// camp opens with it.
+fn handle_warrior_settings(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    band_id: u64,
+    defence_share: Option<f32>,
+    militia_call: Option<String>,
+    pursue: Option<bool>,
+    front: Option<String>,
+) {
+    let applied = match core_sim::battle::orders::apply_warrior_settings(
+        &mut app.world,
+        faction,
+        band_id,
+        defence_share,
+        militia_call.as_deref(),
+        pursue,
+        front.as_deref(),
+    ) {
+        Ok(applied) => applied,
+        Err(core_sim::command_seam::CommandRefusal::Refused { kind, reason }) => {
+            emit_command_failure(app, kind, faction, reason);
+            return;
+        }
+        Err(refusal) => {
+            emit_command_failure(
+                app,
+                CommandEventKind::BattleRound,
+                faction,
+                refusal.to_string(),
+            );
+            return;
+        }
+    };
+    let tick = app.world.resource::<SimulationTick>().0;
+    push_band_event(
+        app,
+        tick,
+        CommandEventKind::BattleRound,
+        faction,
+        applied.band_id,
+        format!("{}: Warrior card set", applied.band_label),
+        Some(format!(
+            "status=applied action=warrior_settings band={band_id} defence={} militia={} pursue={} front={}",
+            applied.defence_share,
+            applied.militia_word,
+            applied.pursue == core_sim::battle::Pursuit::Pursue,
+            applied.front_word,
+        )),
+    );
+}
+
+/// **ORDER ONE GROUP OF THE BATTLE AT A CAMP** — `battle_order <faction> <band> army|militia
+/// hold|regroup|retreat [pursue=]`. Read by the battle's next round.
+#[allow(clippy::too_many_arguments)]
+fn handle_battle_order(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    band_id: u64,
+    group: String,
+    order: String,
+    pursue: Option<bool>,
+    front: Option<String>,
+    unit: Option<u64>,
+) {
+    let result = match unit {
+        Some(unit) => core_sim::battle::orders::apply_unit_battle_order(
+            &mut app.world,
+            faction,
+            band_id,
+            unit,
+            &order,
+            pursue,
+            front.as_deref(),
+        ),
+        None => core_sim::battle::orders::apply_battle_order(
+            &mut app.world,
+            faction,
+            band_id,
+            &group,
+            &order,
+            pursue,
+            front.as_deref(),
+        ),
+    };
+    let applied = match result {
+        Ok(applied) => applied,
+        Err(core_sim::command_seam::CommandRefusal::Refused { kind, reason }) => {
+            emit_command_failure(app, kind, faction, reason);
+            return;
+        }
+        Err(refusal) => {
+            emit_command_failure(
+                app,
+                CommandEventKind::BattleRound,
+                faction,
+                refusal.to_string(),
+            );
+            return;
+        }
+    };
+    let tick = app.world.resource::<SimulationTick>().0;
+    push_band_event(
+        app,
+        tick,
+        CommandEventKind::BattleRound,
+        faction,
+        applied.band_id,
+        format!("{}: the {group} is ordered to {order}", applied.band_label),
+        Some(format!(
+            "status=applied action=battle_order band={band_id} group={group} order={order} pursue={} front={}",
+            applied.pursue == core_sim::battle::Pursuit::Pursue,
+            core_sim::battle::orders::front_word(applied.front),
+        )),
+    );
+}
+
 /// **SKIP THE AUTO ORDER THE BENCH IS WAITING ON** — `bench_auto_skip <faction> <band>`.
 ///
 /// Valid only when the bench has **no order it can work** and its **head order is auto-craft's**;
@@ -9020,6 +9257,42 @@ fn command_from_payload(
             order,
             level,
         }),
+        ProtoCommandPayload::WarriorSettings {
+            faction_id,
+            band_id,
+            defence_share,
+            militia_call,
+            pursue,
+            front,
+        } => Some(Command::WarriorSettings {
+            faction: FactionId(faction_id),
+            band_id,
+            defence_share,
+            militia_call,
+            pursue,
+            front,
+        }),
+        ProtoCommandPayload::UnitOrder { faction_id, action } => Some(Command::UnitOrder {
+            faction: FactionId(faction_id),
+            action,
+        }),
+        ProtoCommandPayload::BattleOrder {
+            faction_id,
+            band_id,
+            group,
+            order,
+            pursue,
+            front,
+            unit,
+        } => Some(Command::BattleOrder {
+            faction: FactionId(faction_id),
+            band_id,
+            group,
+            order,
+            pursue,
+            front,
+            unit,
+        }),
         ProtoCommandPayload::BenchAuto {
             faction_id,
             band_id,
@@ -9424,7 +9697,14 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::BenchMaterialShort => "Bench material short",
         CommandEventKind::HuntDanger => "Dangerous hunt",
         CommandEventKind::HuntReport => "Hunt report",
-        CommandEventKind::PredatorRaid => "Predator raid",
+        CommandEventKind::BattleStarted => "Battle begins",
+        CommandEventKind::BattleRound => "Battle",
+        CommandEventKind::BattleGroupBroke => "Group broke",
+        CommandEventKind::BattleEnded => "Battle ended",
+        CommandEventKind::CampRaided => "Camp raided",
+        CommandEventKind::CampRazed => "Camp razed",
+        CommandEventKind::CampConquered => "Camp conquered",
+        CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",
         CommandEventKind::GatheringHeld => "Gathering",
@@ -9735,6 +10015,9 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::WorkPriority { faction, .. } => Some((*faction, "work_priority")),
         Command::BenchPriority { faction, .. } => Some((*faction, "bench_priority")),
         Command::BenchAuto { faction, .. } => Some((*faction, "bench_auto")),
+        Command::WarriorSettings { faction, .. } => Some((*faction, "warrior_settings")),
+        Command::UnitOrder { faction, .. } => Some((*faction, "unit_order")),
+        Command::BattleOrder { faction, .. } => Some((*faction, "battle_order")),
         Command::BenchAutoSkip { faction, .. } => Some((*faction, "bench_auto_skip")),
         Command::UpkeepMode { faction, .. } => Some((*faction, "upkeep_mode")),
         Command::ExtendPen { faction, .. } => Some((*faction, "extend_pen")),
@@ -10349,6 +10632,38 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
         }
         Command::BenchAutoSkip { faction, band_id } => {
             handle_bench_auto_skip(app, faction, band_id);
+        }
+        Command::WarriorSettings {
+            faction,
+            band_id,
+            defence_share,
+            militia_call,
+            pursue,
+            front,
+        } => {
+            handle_warrior_settings(
+                app,
+                faction,
+                band_id,
+                defence_share,
+                militia_call,
+                pursue,
+                front,
+            );
+        }
+        Command::UnitOrder { faction, action } => {
+            handle_unit_order(app, faction, action);
+        }
+        Command::BattleOrder {
+            faction,
+            band_id,
+            group,
+            order,
+            pursue,
+            front,
+            unit,
+        } => {
+            handle_battle_order(app, faction, band_id, group, order, pursue, front, unit);
         }
         Command::CancelOrder {
             faction,
@@ -13127,6 +13442,7 @@ mod tests {
                 "id": archetype_id,
                 "display_label": archetype_id,
                 "min_separation": separation,
+                "unit_ladder": "decimal",
                 "opening_loadout": {"pickable_materials": ["bone"]},
             })
         };
@@ -14563,6 +14879,17 @@ mod tests {
             let mut config = (*handle.0).clone();
             config.band_orders.storage_build_min_saved = 0.0;
             handle.0 = std::sync::Arc::new(config);
+        }
+        {
+            // The proposals under test are about the order the hands are dealt in, not about whether a
+            // hunt is worth planning, so every site counts as one: no hunt is held back by the
+            // viability floor.
+            let shipped = app.world.resource::<core_sim::CombatConfigHandle>().get();
+            let mut config = (*shipped).clone();
+            config.min_viable_take = 0.0;
+            app.world
+                .resource_mut::<core_sim::CombatConfigHandle>()
+                .replace(std::sync::Arc::new(config));
         }
         let entity = app
             .world
@@ -21840,6 +22167,12 @@ mod tests {
             seeded > 0.0,
             "a staffed, thriving herd must not read +0.00 before the turn: {seeded}"
         );
+        let staffed = app
+            .world
+            .get::<LaborAllocation>(band)
+            .expect("the band keeps its allocation")
+            .assignments[0]
+            .workers;
         let labor = app.world.resource::<LaborConfigHandle>().get();
         let fauna = app.world.resource::<FaunaConfigHandle>().get();
         let herd = app.world.resource::<HerdRegistry>().find(&id).unwrap();
@@ -21849,7 +22182,9 @@ mod tests {
             equipped_haul_reference(),
             &HuntingParty::builtin_equipped(),
             1.0,
-            BAND_WORKERS,
+            // The crew the row actually holds: the sim staffs a room-bound row with the hands it
+            // can use, which is fewer than the five asked for, and the seed prices that crew.
+            staffed,
             // A wild herd owes no keeping, so the whole crew hunts.
             core_sim::NO_HANDS,
             0.5,

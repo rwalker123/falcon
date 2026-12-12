@@ -38,14 +38,77 @@ const RUNG_ORDER: Array[String] = [RUNG_ALERT, RUNG_NOTABLE, RUNG_ROUTINE]
 ## since an unknown kind that defaulted to Alert would interrupt for anything the sim ever adds.
 const DEFAULT_RUNG := RUNG_ROUTINE
 
-# ---- the two channels ------------------------------------------------------
+# ---- the three channels ----------------------------------------------------
 const CHANNEL_WORLD := "world"
 const CHANNEL_SYSTEM := "system"
-const CHANNEL_ORDER: Array[String] = [CHANNEL_WORLD, CHANNEL_SYSTEM]
+## A battle at the player's camp: its start, each round, a side breaking, its end, and the militia
+## failing to muster. Its own channel so a battle's round log can be read alone
+## (`BATTLE_FOCUS_CHANNELS`) without the world's births and discoveries between the rows.
+const CHANNEL_BATTLES := "battles"
+const CHANNEL_ORDER: Array[String] = [CHANNEL_WORLD, CHANNEL_SYSTEM, CHANNEL_BATTLES]
 const CHANNEL_LABELS := {
 	CHANNEL_WORLD: "World",
 	CHANNEL_SYSTEM: "System",
+	CHANNEL_BATTLES: "Battles",
 }
+
+## The five kinds a battle writes (`.claude/rules/core_sim/battles.md`), which replaced
+## `predator_raid`. Spelled once here so the rung, channel and style tables agree on the set.
+const KIND_BATTLE_STARTED := "battle_started"
+const KIND_BATTLE_ROUND := "battle_round"
+const KIND_BATTLE_GROUP_BROKE := "battle_group_broke"
+const KIND_BATTLE_ENDED := "battle_ended"
+const KIND_MILITIA_SHORT := "militia_short"
+
+## **WAR NEWS: what a victory order did to a camp** (`army/victory.rs`). Two rows per event, one per
+## people (`side=lost|gained`), detail `band= from= to= side= captives=`.
+const KIND_CAMP_RAIDED := "camp_raided"
+const KIND_CAMP_RAZED := "camp_razed"
+const KIND_CAMP_CONQUERED := "camp_conquered"
+const SIDE_LOST := "lost"
+const SIDE_GAINED := "gained"
+## The label each row reads, composed client-side because the sim's own ("X was raided by Faction 1",
+## "X of Faction 1 raided by us") says neither the viewer's people nor the captives in plain words. The
+## gained row is the viewer's own act ("We ..."); the lost row names the people who did it. `%s`
+## slots: band, then (lost rows) the other people. A raid or raze appends the captives clause.
+const CAMP_LABEL_GAINED := {
+	KIND_CAMP_RAIDED: "We raided %1$s",
+	KIND_CAMP_RAZED: "We razed %1$s",
+	KIND_CAMP_CONQUERED: "%1$s now answers to us.",
+}
+const CAMP_LABEL_LOST := {
+	KIND_CAMP_RAIDED: "%2$s raided %1$s",
+	KIND_CAMP_RAZED: "%2$s razed %1$s",
+	KIND_CAMP_CONQUERED: "%1$s was taken by %2$s.",
+}
+const CAMP_CAPTIVES_CLAUSE_ONE := " and took 1 captive."
+const CAMP_CAPTIVES_CLAUSE_MANY := " and took %d captives."
+const CAMP_NO_CAPTIVES_END := "."
+## The sim's own wording of the two rows, only for recovering the camp's NAME when the roster does not
+## hold the band: the lost row reads "<name> was <past> by ...", the gained "<name> of <people> <past> by us".
+const CAMP_SIM_LOST_SPLIT := " was "
+const CAMP_SIM_GAINED_SPLIT := " of Faction "
+
+## The camp-event label for one row, or "" when `kind` is not a camp event.
+static func camp_event_label(kind: String, side: String, band_name: String, people_name: String,
+		captives: int) -> String:
+	var table: Dictionary = CAMP_LABEL_GAINED if side == SIDE_GAINED else CAMP_LABEL_LOST
+	if not table.has(kind):
+		return ""
+	var text := String(table[kind]).replace("%1$s", band_name).replace("%2$s", people_name)
+	if kind == KIND_CAMP_CONQUERED:
+		return text
+	if captives == 1:
+		return text + CAMP_CAPTIVES_CLAUSE_ONE
+	if captives > 1:
+		return text + CAMP_CAPTIVES_CLAUSE_MANY % captives
+	return text + CAMP_NO_CAPTIVES_END
+
+## While a battle is open the dock expands onto this channel set ALONE, at the loosest detail floor,
+## so every round reads whatever the player's own settings are. The player's settings are held aside
+## and restored when the battle closes (`EventDockPanel.begin_battle_focus` / `end_battle_focus`).
+const BATTLE_FOCUS_CHANNELS: Array[String] = [CHANNEL_BATTLES]
+const BATTLE_FOCUS_DETAIL_LEVEL := "routine"
 const DEFAULT_CHANNEL := CHANNEL_WORLD
 
 ## The client's OWN kind — socket state, a rejected command, a rollback, and the HUD's own refusals
@@ -159,7 +222,20 @@ const IGNORED_KINDS := {
 ##     not, however consequential the bracket it moves them into.
 const RUNG_BY_KIND := {
 	# Alert — violence, an investment lost, and the client's own faults.
-	"predator_raid": RUNG_ALERT,
+	KIND_BATTLE_STARTED: RUNG_ALERT,
+	KIND_BATTLE_GROUP_BROKE: RUNG_ALERT,
+	KIND_BATTLE_ENDED: RUNG_ALERT,
+	# **WAR NEWS.** A raid or a raze is Notable on both sides: the camp is hurt, not lost, and the player's
+	# own raiders coming home with captives is the news they sent them for. A CONQUEST is Alert on both,
+	# `band_changed_hands`' argument: a band changes people, which is irreversible. The rung is per KIND
+	# (the only per-row override matches a `key=value` fragment on ANY kind), so `side=lost` raids cannot be
+	# louder than `side=gained` ones.
+	KIND_CAMP_RAIDED: RUNG_NOTABLE,
+	KIND_CAMP_RAZED: RUNG_NOTABLE,
+	KIND_CAMP_CONQUERED: RUNG_ALERT,
+	# A round and a short muster are the battle's running account, not a new danger.
+	KIND_BATTLE_ROUND: RUNG_NOTABLE,
+	KIND_MILITIA_SHORT: RUNG_NOTABLE,
 	"hunt_danger": RUNG_ALERT,
 	KIND_SYSTEM: RUNG_ALERT,
 	# **A FOUNDING IS AN ALERT, AND `expedition_arrived` SITTING AT NOTABLE TWO LINES DOWN IS WHY THIS
@@ -311,6 +387,15 @@ const RUNG_BY_KIND := {
 const CHANNEL_BY_KIND := {
 	KIND_SYSTEM: CHANNEL_SYSTEM,
 	KIND_COMMAND_ECHO: CHANNEL_SYSTEM,
+	KIND_BATTLE_STARTED: CHANNEL_BATTLES,
+	KIND_BATTLE_ROUND: CHANNEL_BATTLES,
+	KIND_BATTLE_GROUP_BROKE: CHANNEL_BATTLES,
+	KIND_BATTLE_ENDED: CHANNEL_BATTLES,
+	KIND_MILITIA_SHORT: CHANNEL_BATTLES,
+	# War news is the WORLD's news, not the running account of a fight, so it stays off the Battles channel.
+	KIND_CAMP_RAIDED: DEFAULT_CHANNEL,
+	KIND_CAMP_RAZED: DEFAULT_CHANNEL,
+	KIND_CAMP_CONQUERED: DEFAULT_CHANNEL,
 	# **A KIT WEARING OUT AND A GOOD RUNNING OUT ARE WORLD EVENTS**, on the channel that carries the
 	# births and the raids — they happen to a BAND, in the world, on the sim's own turn, exactly as a
 	# rung going feral does. They are stated rather than left to `DEFAULT_CHANNEL` for the reason the
@@ -527,7 +612,14 @@ static func apply_palette() -> void:
 		RUNG_ROUTINE: {"glyph": "◦", "color": HudStyle.INK_FAINT},
 	}
 	KIND_STYLE = {
-		"predator_raid": {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_BATTLE_STARTED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_BATTLE_ROUND: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_BATTLE_GROUP_BROKE: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_BATTLE_ENDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_MILITIA_SHORT: {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
+		KIND_CAMP_RAIDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_CAMP_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_CAMP_CONQUERED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		"hunt_danger": {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
 	}
 	DETAIL_STATUS_STYLE = {
@@ -742,6 +834,9 @@ const DETAIL_KEY_HIDDEN := {
 	# lives" and then `killed=3.000` beside it, so showing both says one thing twice in two
 	# different notations. `wounded` deliberately stays: it is the half the label never carries.
 	"killed": true,
+	# A battle in the open names the units in it by id (`units=5,900`): ids are join keys, and the label
+	# already says "marching forces". Its `field=<x>,<y>` is the hex, which `DETAIL_FIELD_FORMAT` words.
+	"units": true,
 	# **`band_changed_hands`' THREE REMAINING TOKENS, and all three are said by its label.** The sim
 	# writes `band=3 from=0 to=1 side=lost` beside *"Band 3 left us for People 1"* / *"Band 3 joined
 	# us from People 0"*: `band` is substituted INTO the label like every other kind's, and the other
@@ -759,6 +854,9 @@ const DETAIL_KEY_HIDDEN := {
 	"from": true,
 	"to": true,
 	"side": true,
+	# `camp_raided` / `camp_razed`'s `captives=` is said by the composed label ("... and took 2 captives.");
+	# a bare `Captives 2` beside it would say it twice.
+	"captives": true,
 	# **DEALINGS AND TREATIES** (early diplomacy): the dealing id and the sender's band are join keys, the
 	# kind is said by the label ("A party from band 3 offers ..."), and the treaty's `with` / `breaker`
 	# are people the label names (swapped through `PEOPLE_ID_TOKEN_KEYS`). `carrier` and `reported` say
@@ -873,6 +971,9 @@ const DETAIL_PHRASE_SEPARATOR := " · "
 ## A coordinate arrives from the sim as `(64,36)` and is re-spaced to `(64, 36)`. Ray asked for the
 ## hex coordinates to stay; only their typography changes.
 const DETAIL_COORDINATE_FORMAT := "(%d, %d)"
+## A battle in the open carries no band: `field=<x>,<y>` is where, and reads "In the open (x, y)", never a camp.
+const DETAIL_FIELD_KEY := "field"
+const DETAIL_FIELD_FORMAT := "In the open %s"
 ## `Warriors 3` — a NUMERIC value is meaningless without its key, where an enumerated one is
 ## meaningless with it (`Category Settle site`). That split is what makes the generic fallback
 ## readable for tokens no table names. The number itself goes through

@@ -387,7 +387,8 @@ message AssignLaborCommand {
   // THE KIT this crew works under (equipment.json `kits`). Absent = the job's default. An unknown
   // id, or one whose `jobs` does not cover this role, is a COMMAND FAILURE with a reason — never a
   // silent fall back to the default, because naming a kit is how the player compares tiers.
-  // Ignored by the band-wide roles (scout/warrior), which consume no kit component.
+  // Ignored by the scout role, which consumes no kit component. The warrior row names no kit and
+  // assign_labor refuses one (the army wields the best weapons on the shelf for its stance).
   // Appended (append-only).
   optional string kit_id = 11;
   // WHICH PLANTS A FORAGE CREW CARRIES HOME (the selective gather) - flora_config.json species keys.
@@ -993,6 +994,71 @@ message BenchAutoCommand {
 message BenchAutoSkipCommand {
   uint32 faction_id = 1;
   uint64 band_id = 2;
+}
+
+// The Warrior card's settings for one band: how the army splits between defence and attack, how
+// much of the militia (the workers) is called to a battle, and whether the army pursues a broken
+// foe. A field left unset is left as it stands; at least one must be set. Standing intent, read
+// when the next battle opens.
+message WarriorSettingsCommand {
+  uint32 faction_id = 1;
+  uint64 band_id = 2;
+  // Share of the army set to defence, 0..1.
+  optional float defence_share = 3;
+  // "none", "half" or "all".
+  optional string militia_call = 4;
+  optional bool pursue = 5;
+  // How the army and the militia rank their fighters for the places at the front:
+  // "strike_hard" (the most damage this round goes first) or "wear_down" (the most damage before
+  // they fall goes first). Unset leaves it.
+  optional string front = 6;
+}
+
+// One verb on the order of battle (`army/`): draft, resize, disband, rename, orders, request or
+// move a unit. `action` names the verb; the other fields are the ones that verb reads.
+message UnitOrderCommand {
+  uint32 faction_id = 1;
+  // "draft", "resize", "disband", "rename", "orders", "request", "move", "march", "recall" or "victory".
+  string action = 2;
+  // draft: the band whose home guard gives the warriors.
+  uint64 band_id = 3;
+  // resize, disband, rename, orders, request, move: the unit acted on.
+  uint64 unit = 4;
+  // draft, resize: the warriors the unit holds.
+  uint32 warriors = 5;
+  // draft, rename: the player's name (empty on a rename clears it).
+  optional string name = 6;
+  // orders: drop the unit's own orders and follow its leader's.
+  bool follow = 7;
+  // orders: the settings to give the unit (each left unset stays as it follows now).
+  optional float defence_share = 8;
+  optional string front = 9;
+  optional bool pursue = 10;
+  // request: the item, and the count (unset = back to the default).
+  string item = 11;
+  optional uint32 count = 12;
+  // move: the unit it moves under.
+  uint64 parent = 13;
+  // march: the target band is `band_id`, the unit is `unit`, and `count` (optional) is the food
+  // turns asked. recall: `unit`. victory: `unit`, and `item` is "raid", "raze", "conquer" or
+  // "withdraw".
+}
+
+// An order to one group of the battle at a band's camp, effective from the next round.
+message BattleOrderCommand {
+  uint32 faction_id = 1;
+  uint64 band_id = 2;
+  // "army", "militia" or "unit" (the pack is not orderable). "unit" names an attacking unit
+  // of the ORDERING faction through `unit`.
+  string group = 3;
+  // "hold", "regroup" or "retreat" (the militia cannot retreat).
+  string order = 4;
+  // Sets whether the group pursues a broken foe; unset leaves it.
+  optional bool pursue = 5;
+  // Sets the group's front order, "strike_hard" or "wear_down"; unset leaves it.
+  optional string front = 6;
+  // group "unit": the attacking unit's id.
+  optional uint64 unit = 7;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1786,7 +1852,7 @@ message HuntCrewTakeRow {
   // exactly `sqrt(w)`. It cannot be reconstructed from one figure; that is why there is a row.
   //
   // `likely` is the EXPECTATION over the seed, never a re-draw. Where no stage is stochastic - a
-  // species at `wariness 0`, at the shipped `combat_config.hit_chance = 1.0` - all three are
+  // species at `wariness 0`, with no crowd or lucky-blow spread on the fight - all three are
   // BIT-IDENTICAL, because both binomials answer their degenerate identity whatever quantile is
   // asked for.
   float animals_low = 2;
@@ -2029,5 +2095,10 @@ message CommandEnvelope {
     WriteScenarioCommand write_scenario = 105;
     // 105 is held by `write_scenario`, so a city's orders take 106 (append-only).
     CityOrderCommand city_order = 106;
+    // 106 is held by `city_order`, so the battle commands take 107-108 (append-only).
+    WarriorSettingsCommand warrior_settings = 107;
+    BattleOrderCommand battle_order = 108;
+    // 108 is held by `battle_order`, so the order-of-battle verbs take 109 (append-only).
+    UnitOrderCommand unit_order = 109;
   }
 }

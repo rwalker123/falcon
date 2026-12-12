@@ -820,13 +820,20 @@ fn a_small_band_sends_its_whole_pool_and_empties_every_source_row() {
     set_larder(&mut app, band, LEAN_LARDER);
     turn(&mut app);
     let wire = published(&app);
-    let pool = small.working;
+    // **The pool the sim reports**, not the head count the fixture seeded: the people eat from a
+    // short larder across the turn, so a band seeded with six hands can stand at 5.99 of them, and
+    // whole hands are what a crew is made of.
+    let pool = musterable_pool(&app, band);
     assert_eq!(
         wire.row(NEED_HERD).muster_crew,
         pool,
         "the crew is the whole pool"
     );
-    assert_eq!(wire.idle_mustered, 1, "the one idle hand");
+    assert_eq!(
+        wire.idle_mustered,
+        pool - small.low_hands - small.normal_hands,
+        "every hand the donors do not hold is idle, and mustered first"
+    );
     assert_eq!(wire.row(LOW_DONOR_HERD).lent_to_hunt, small.low_hands);
     assert_eq!(wire.row(NORMAL_DONOR_HERD).lent_to_hunt, small.normal_hands);
 
@@ -1357,11 +1364,17 @@ fn a_mammoth_is_still_sent_the_useful_crew() {
     );
 }
 
+/// The share of the empty larder's meal the stocked larder in the test below covers.
+const PART_OF_THE_MEAL: f32 = 0.5;
+
 /// ⛔ **A BIGGER LARDER IS A SMALLER MEAL AND A SMALLER CREW.**
 #[test]
 fn a_bigger_larder_sends_a_smaller_crew() {
     let (empty_app, _, empty) = sized_at(BIG_CAMP, MARSH_HERD, 0.0);
-    let (stocked_app, _, stocked) = sized_at(BIG_CAMP, MARSH_HERD, 20.0);
+    // A larder that pays PART of the empty larder's meal: a share of it, derived from the meal the
+    // sim sized rather than typed, so a retuned kill cannot push the stock past the whole meal
+    // (which sends nobody at all).
+    let (stocked_app, _, stocked) = sized_at(BIG_CAMP, MARSH_HERD, empty.food * PART_OF_THE_MEAL);
     assert!(
         planned_crew(&empty_app) > 0,
         "liveness: the empty larder sends"
@@ -1997,9 +2010,16 @@ fn the_sheet_prices_a_need_row_over_the_muster_when_it_asks_with_follow() {
     let with_follow = sheet_curve(&mut app, band, true);
     let without = sheet_curve(&mut app, band, false);
 
-    assert!(
-        without.iter().all(|row| row.animals_likely == 0.0),
-        "liveness of the control: priced over the free units, nothing can be wounded"
+    // The control: priced over the free units alone (every spear is claimed), a bare hand lands a
+    // smaller share of its swings, so the curve sits under the muster's at the crew the row sends.
+    let beneath_at_the_crew = without
+        .get(crew as usize - 1)
+        .zip(with_follow.get(crew as usize - 1))
+        .map(|(free, mustered)| free.animals_likely < mustered.animals_likely);
+    assert_eq!(
+        beneath_at_the_crew,
+        Some(true),
+        "liveness of the control: priced over the free units, the crew lands less than the muster's"
     );
     // An over-large ceiling (the client sends the whole workforce) is clamped to the pool.
     let pool = musterable_pool(&app, band);
@@ -2879,6 +2899,9 @@ const SLEDDING_KIT: &str = "sledding";
 /// The gear the band holds: a spear and a sled for each of three hunters.
 const HELD_SPEARS: u32 = 3;
 const HELD_SLEDS: u32 = 3;
+/// The camp-kill scene's spears: fewer than the hold crew the herd's room asks for (the crew curve's
+/// plateau reads three hands at the herd's room, so three spears would arm the whole of it).
+const SHORT_SPEARS: u32 = 2;
 /// The band's hands, as in the playtest band.
 const OXENFORD_WORKING: u32 = 11;
 
@@ -2894,7 +2917,7 @@ struct KitScene {
 
 /// A band with [`HELD_SPEARS`] spears and [`HELD_SLEDS`] sleds, a no-Max hunt row on the defended
 /// game at `herd_at`, and a no-Max wood row on the camp's own (wooded) tile on the sled kit.
-fn oxenford(herd_at: UVec2) -> KitScene {
+fn oxenford(herd_at: UVec2, spears: u32) -> KitScene {
     let stock = Stock {
         herd_at,
         working: OXENFORD_WORKING,
@@ -2912,7 +2935,7 @@ fn oxenford(herd_at: UVec2) -> KitScene {
         .get_mut::<core_sim::Tile>(camp_tile)
         .expect("the camp tile carries terrain")
         .terrain = sim_schema::TerrainType::MixedWoodland;
-    arm_the_band_with(&mut app, band, HELD_SPEARS, HELD_SLEDS);
+    arm_the_band_with(&mut app, band, spears, HELD_SLEDS);
     let equipment = app
         .world
         .resource::<core_sim::EquipmentConfigHandle>()
@@ -2987,20 +3010,17 @@ impl KitScene {
 /// and the top craft suggestion is spears.
 #[test]
 fn a_camp_kill_hunt_staffs_every_spear_and_asks_for_the_spears_its_hold_crew_needs() {
-    let scene = oxenford(CAMP);
+    let scene = oxenford(CAMP, SHORT_SPEARS);
     assert!(
-        scene.hold_crew > HELD_SPEARS,
+        scene.hold_crew > SHORT_SPEARS,
         "premise: the herd needs more hunters than there are spears (hold crew {})",
         scene.hold_crew
     );
-    assert_eq!(
-        scene.kitted_staffed, HELD_SPEARS,
-        "all three spears are staffed"
-    );
+    assert_eq!(scene.kitted_staffed, SHORT_SPEARS, "every spear is staffed");
     assert_eq!(scene.toe(SLED), None, "a camp kill claims no sled");
     assert_eq!(
         scene.toe(SPEARS),
-        Some((scene.hold_crew as f32, HELD_SPEARS as f32)),
+        Some((scene.hold_crew as f32, SHORT_SPEARS as f32)),
         "the spear line reads the hold crew required, the spears held filled"
     );
     assert_eq!(
@@ -3015,7 +3035,7 @@ fn a_camp_kill_hunt_staffs_every_spear_and_asks_for_the_spears_its_hold_crew_nee
 /// still claims the whole kit, sled included.
 #[test]
 fn a_far_hunt_still_claims_the_sled() {
-    let scene = oxenford(FAR_HERD_AT);
+    let scene = oxenford(FAR_HERD_AT, HELD_SPEARS);
     assert!(
         scene.toe(SLED).is_some(),
         "a far hunt claims its sled: {:?}",

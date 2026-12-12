@@ -1,0 +1,177 @@
+//! `battles` section -- the viewer's own camp battles (`docs/plan_battles.md`), plus the Warrior
+//! card's TOE rows, which are the same `BattleToeRow` table carried on the cohort.
+//!
+//! A whole-section replace on BOTH paths: the sim re-sends the list when it changes, so presence on a
+//! delta is the change signal and present-and-EMPTY means "no battle now". A settled battle rides one
+//! frame with its `outcome` set and is gone the next; the client keeps its last state itself.
+
+use flatbuffers::{ForwardsUOffset, Vector};
+use godot::prelude::*;
+use shadow_scale_flatbuffers::shadow_scale::sim as fb;
+
+/// `[{stance, item, count, attack, defense}]` -- one row per (stance, weapon); `item` is `""` for
+/// bare hands. Headcounts are the sim's muster, never a client sum.
+pub(crate) fn toe_rows_to_array(
+    list: Option<Vector<'_, ForwardsUOffset<fb::BattleToeRow<'_>>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    let Some(list) = list else {
+        return array;
+    };
+    for row in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("stance", row.stance().unwrap_or_default());
+        let _ = dict.insert("item", row.item().unwrap_or_default());
+        let _ = dict.insert("count", f64::from(row.count()));
+        let _ = dict.insert("attack", f64::from(row.attack()));
+        let _ = dict.insert("defense", f64::from(row.defense()));
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+fn contingents_to_array(
+    list: Option<Vector<'_, ForwardsUOffset<fb::BattleContingentState<'_>>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    let Some(list) = list else {
+        return array;
+    };
+    for block in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("weapon", block.weapon().unwrap_or_default());
+        let _ = dict.insert("tier", block.tier().unwrap_or_default());
+        let _ = dict.insert("stance", block.stance().unwrap_or_default());
+        let _ = dict.insert("standing", f64::from(block.standing()));
+        let _ = dict.insert("attack", f64::from(block.attack()));
+        let _ = dict.insert("defense", f64::from(block.defense()));
+        // The block's standing-weighted mean tiredness, 0 (fresh) to 1.
+        let _ = dict.insert("tiredness", f64::from(block.tiredness()));
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+fn groups_to_array(
+    list: Option<Vector<'_, ForwardsUOffset<fb::BattleGroupState<'_>>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    let Some(list) = list else {
+        return array;
+    };
+    for group in list {
+        let mut dict = VarDictionary::new();
+        // "army", "militia" or "pack".
+        let _ = dict.insert("kind", group.kind().unwrap_or_default());
+        let _ = dict.insert("start_count", f64::from(group.startCount()));
+        let _ = dict.insert("standing", f64::from(group.standing()));
+        let _ = dict.insert("killed", f64::from(group.killed()));
+        let _ = dict.insert("wounded", f64::from(group.wounded()));
+        let _ = dict.insert("broken", group.broken());
+        let _ = dict.insert("break_point", f64::from(group.breakPoint()));
+        // "hold", "regroup" or "retreat"; empty on the pack.
+        let _ = dict.insert("order", group.order().unwrap_or_default());
+        let _ = dict.insert("pursue", group.pursue());
+        // "strike_hard" or "wear_down"; the group's standing-weighted mean tiredness (0 fresh .. 1);
+        // its skill level (0 for a pack) and tier word ("raw" .. "veteran").
+        let _ = dict.insert("front_order", group.frontOrder().unwrap_or_default());
+        let _ = dict.insert("tiredness", f64::from(group.tiredness()));
+        let _ = dict.insert("skill", f64::from(group.skill()));
+        let _ = dict.insert("skill_tier", group.skillTier().unwrap_or_default());
+        let _ = dict.insert("unit_id", group.unitId() as i64);
+        // The unit's own name and people on a Unit group (empty / 0 on an army or militia group).
+        let _ = dict.insert("unit_name", group.unitName().unwrap_or_default());
+        let _ = dict.insert("unit_faction", i64::from(group.unitFaction()));
+        let _ = dict.insert("contingents", &contingents_to_array(group.contingents()));
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// `[{id, camp, attacker, species, started_turn, rounds_fought, outcome, groups}]`. `outcome` is
+/// `""` while the fighting goes on, else `camp_held`, `camp_taken` or `spared`.
+pub(crate) fn battles_to_array(list: Vector<'_, ForwardsUOffset<fb::BattleState<'_>>>) -> VarArray {
+    let mut array = VarArray::new();
+    for battle in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("id", battle.id() as i64);
+        let _ = dict.insert("camp", battle.camp() as i64);
+        let _ = dict.insert("attacker", battle.attacker().unwrap_or_default());
+        let _ = dict.insert("species", battle.species().unwrap_or_default());
+        let _ = dict.insert("started_turn", battle.startedTurn() as i64);
+        let _ = dict.insert("rounds_fought", i64::from(battle.roundsFought()));
+        let _ = dict.insert("outcome", battle.outcome().unwrap_or_default());
+        let _ = dict.insert("groups", &groups_to_array(battle.groups()));
+        // Which sides were caught unready when the battle opened.
+        let _ = dict.insert("surprised_defence", battle.surprisedDefence());
+        let _ = dict.insert("surprised_attack", battle.surprisedAttack());
+        let _ = dict.insert("attacker_kind", battle.attackerKind().unwrap_or_default());
+        let _ = dict.insert("attacker_faction", battle.attackerFaction());
+        let _ = dict.insert("has_attacker_faction", battle.hasAttackerFaction());
+        let _ = dict.insert("attacker_unit", battle.attackerUnit() as i64);
+        let _ = dict.insert("attacker_name", battle.attackerName().unwrap_or_default());
+        // Where it is fought: "camp" or "field" (a battle in the open: `camp` is 0, `field_x`/`field_y` is the hex).
+        let _ = dict.insert("site_kind", battle.siteKind().unwrap_or_default());
+        let _ = dict.insert("field_x", i64::from(battle.fieldX()));
+        let _ = dict.insert("field_y", i64::from(battle.fieldY()));
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// `[{item, requested, is_default, has}]` -- one equipment row of a unit.
+fn unit_items_to_array(
+    list: Option<Vector<'_, ForwardsUOffset<fb::UnitItemState<'_>>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    let Some(list) = list else {
+        return array;
+    };
+    for row in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("item", row.item().unwrap_or_default());
+        let _ = dict.insert("requested", i64::from(row.requested()));
+        let _ = dict.insert("is_default", row.isDefault());
+        let _ = dict.insert("has", i64::from(row.has()));
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// The `army` section -- the viewer's own order of battle (`docs/plan_battles.md`, "The order of
+/// battle"): `[{id, parent, kind, level, level_word, name, leader, band, has_band, warriors,
+/// own_orders, orders_from, defence_share, front_order, pursue, requested}]`. `kind` is `army`,
+/// `band`, `home` or `drafted`; `parent` 0 means none. A whole-section replace on BOTH paths.
+pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>) -> VarArray {
+    let mut array = VarArray::new();
+    for unit in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("id", unit.id() as i64);
+        let _ = dict.insert("parent", unit.parent() as i64);
+        let _ = dict.insert("kind", unit.kind().unwrap_or_default());
+        let _ = dict.insert("level", i64::from(unit.level()));
+        let _ = dict.insert("level_word", unit.levelWord().unwrap_or_default());
+        let _ = dict.insert("name", unit.name().unwrap_or_default());
+        let _ = dict.insert("leader", unit.leader().unwrap_or_default());
+        let _ = dict.insert("band", unit.band() as i64);
+        let _ = dict.insert("has_band", unit.hasBand());
+        let _ = dict.insert("warriors", i64::from(unit.warriors()));
+        let _ = dict.insert("own_orders", unit.ownOrders());
+        let _ = dict.insert("orders_from", unit.ordersFrom() as i64);
+        let _ = dict.insert("defence_share", f64::from(unit.defenceShare()));
+        let _ = dict.insert("front_order", unit.frontOrder().unwrap_or_default());
+        let _ = dict.insert("pursue", unit.pursue());
+        let _ = dict.insert("requested", &unit_items_to_array(unit.requested()));
+        let _ = dict.insert("status", unit.status().unwrap_or_default());
+        let _ = dict.insert("target_band", unit.targetBand() as i64);
+        let _ = dict.insert("target_name", unit.targetName().unwrap_or_default());
+        let _ = dict.insert("food_turns", f64::from(unit.foodTurns()));
+        let _ = dict.insert("in_supply", unit.inSupply());
+        let _ = dict.insert("battle", unit.battle() as i64);
+        let _ = dict.insert("morale", unit.morale());
+        let _ = dict.insert("fatigue", unit.fatigue());
+        let _ = dict.insert("routed", unit.routed());
+        array.push(&dict.to_variant());
+    }
+    array
+}

@@ -1068,7 +1068,6 @@ const KIT_JOB_WORDS := {
 	"hunt": {"noun": "hunters", "one": "hunter"},
 	"forage": {"noun": "harvesters", "one": "harvester"},
 	"scout": {"noun": "scouts", "one": "scout"},
-	"warrior": {"noun": "warriors", "one": "warrior"},
 	"expedition": {"noun": "rangers", "one": "ranger"},
 	"extract": {"noun": "cutters", "one": "cutter"},
 	"quarrywork": {"noun": "quarriers", "one": "quarrier"},

@@ -1096,6 +1096,10 @@ fn the_exported_denial_band_brackets_the_seeded_raids_on_a_wary_herd() {
     let mut completions = Vec::new();
     for seed in SEEDS {
         let mut app = wary_world();
+        // **A test about the draw itself**: the harness holds every live hunt at its expectation,
+        // and the seeded raids here are the thing under test.
+        app.world
+            .remove_resource::<core_sim::HoldHuntsAtExpectation>();
         app.world.resource_mut::<SimulationConfig>().map_seed = seed;
         let (id, herd_pos) = pin_raid_herd(&mut app, BANDED_HERD);
         reveal_herd(&mut app, herd_pos);
@@ -2282,15 +2286,24 @@ fn a_denial_raid_and_a_resident_band_reach_the_same_animals() {
             &same_party,
             &fauna,
             f32::INFINITY,
-            // The world holds the roster's wariness at `0`, which makes the retreat draw an exact
-            // identity — so the seed is unobservable and held fixed.
-            HuntDraw::Seeded(0),
+            // The test world holds every live hunt at its expectation
+            // (`HoldHuntsAtExpectation`), so the raid side below resolves there; the band side is
+            // asked at the same draw, or the roll's own spread would be the difference measured.
+            HuntDraw::EXPECTED,
         );
-        assert_eq!(
-            outcome.bound,
-            HuntTakeBound::Engagement,
-            "the fixture must be reach-bound on the band's side, or the parity below is about some \
-             other stage"
+        // **Reach or the fight, never the pack or the floor.** A spear lands `attack / (attack +
+        // defense)` of its swings and a lucky blow downs a deer outright, so a hunter's expected
+        // take sits under the one deer it reaches and the fight is the tighter stage at the
+        // expectation; both are the engagement stages this parity is about, and the pack bound
+        // (checked below) is what must NOT be binding.
+        assert!(
+            matches!(
+                outcome.bound,
+                HuntTakeBound::Engagement | HuntTakeBound::Fight
+            ),
+            "the fixture must be bound by the engagement stages on the band's side, or the parity \
+             below is about some other stage: {:?}",
+            outcome.bound
         );
         outcome.take.killed
     };

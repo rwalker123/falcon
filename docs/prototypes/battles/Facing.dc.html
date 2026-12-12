@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Facing — where a flank is</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e9e6df}
+.g{font-family:"Noto Sans",system-ui,sans-serif;color:#f4ead7}
+.hex{position:absolute;width:72px;height:62px;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.hexin{position:absolute;inset:2px;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+.tok{position:relative;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600}
+.arrow{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
+.arrow span{position:absolute;left:-6px;top:-29px;font-size:12px;line-height:12px}
+.tag{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:9px;letter-spacing:.04em;pointer-events:none}
+.tool{padding:5px 10px;font:12px system-ui,sans-serif;cursor:pointer;border:1px solid #9a948a;background:#fff;border-radius:4px}
+.tool.on{background:#3b3b3b;color:#fff}
+.btn{background:#1d1812;border:1px solid #46372a;border-radius:4px;color:#f4ead7;font:inherit;font-size:12px;padding:4px 10px;cursor:pointer}
+.btn.on{background:#3d3226;border-color:#a08d6d;color:#fbf3e2}
+.row{display:grid;grid-template-columns:110px 1fr;gap:6px;font-size:13px;padding:4px 0;border-bottom:1px solid #2f261d}
+.k{color:#8d7e68}
+</style>
+</helmet>
+<div style="width: 1400px; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 16px; font-family: system-ui, sans-serif">
+
+<div style="border: 2px dashed #9a948a; border-radius: 8px; padding: 12px 16px; background: #f6f3ec; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: #3b3b3b">
+<div><b>Prototype setup — not part of the game.</b> A rules explorer for "Facing" in docs/plan_battles.md: no fighting, only geometry. Place groups, click one to select it, turn it, and read off its front, flanks and rear, which sides are open, whether it is encircled, and — for one of yours — where <b>Flank</b> would take it. Try the presets: on <b>A line of three</b>, only the ends have open flanks; on <b>Front and rear</b>, the later arrival strikes the rear; on <b>Encircled</b>, there is no way out.</div>
+<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+<span>Click a hex to:</span>
+<button class="{{tSelect}}" onClick="{{mSelect}}">Select</button>
+<button class="{{tYou}}" onClick="{{mYou}}">Place one of yours</button>
+<button class="{{tEnemy}}" onClick="{{mEnemy}}">Place an enemy</button>
+<button class="{{tErase}}" onClick="{{mErase}}">Erase</button>
+<span style="width: 16px"></span>
+<span>Presets:</span>
+<button class="tool" onClick="{{pCamp}}">Camp and wolves</button>
+<button class="tool" onClick="{{pLine}}">A line of three</button>
+<button class="tool" onClick="{{pFrontRear}}">Front and rear</button>
+<button class="tool" onClick="{{pEncircled}}">Encircled</button>
+<button class="tool" onClick="{{pClear}}">Clear</button>
+</div>
+</div>
+
+<div class="g" style="background: #1c2a2c; border-radius: 6px; padding: 18px; display: flex; gap: 18px; align-items: flex-start">
+<div style="position: relative; width: 700px; height: 480px; flex-shrink: 0">
+<sc-for list="{{hexes}}" as="h" hint-placeholder-count="40">
+<div class="hex" onClick="{{h.click}}" style="left: {{h.x}}px; top: {{h.y}}px; background: {{h.edge}}">
+<div class="hexin" style="background: {{h.fill}}"></div>
+<div class="tok" style="background: {{h.tokBg}}; color: {{h.tokInk}}; visibility: {{h.tokVis}}; box-shadow: {{h.tokRing}}">{{h.name}}
+<div class="arrow" style="transform: rotate({{h.rot}}deg)"><span style="color: {{h.tokBg}}">▲</span></div>
+</div>
+<div class="tag" style="color: {{h.tagColor}}">{{h.tag}}</div>
+</div>
+</sc-for>
+</div>
+
+<div style="flex: 1; min-width: 0; background: #221b15; border: 1px solid #46372a; border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 10px">
+<span style="font-size: 16px; flex: 1">{{selTitle}}</span>
+<sc-if value="{{hasSel}}" hint-placeholder-val="{{ true }}"><button class="btn" onClick="{{turnL}}">↺ Turn</button><button class="btn" onClick="{{turnR}}">Turn ↻</button></sc-if>
+</div>
+<sc-if value="{{hasSel}}" hint-placeholder-val="{{ true }}">
+<div>
+<div class="row"><span class="k">Faces</span><span>{{faces}}</span></div>
+<div class="row"><span class="k">Left side</span><span style="color: {{leftColor}}">{{left}}</span></div>
+<div class="row"><span class="k">Right side</span><span style="color: {{rightColor}}">{{right}}</span></div>
+<div class="row"><span class="k">Struck from</span><span style="white-space: pre-line">{{struck}}</span></div>
+<div class="row"><span class="k">Beside it</span><span style="white-space: pre-line">{{beside}}</span></div>
+<div class="row"><span class="k">Encircled</span><span style="color: {{encColor}}">{{enc}}</span></div>
+</div>
+</sc-if>
+<sc-if value="{{isYours}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #46372a; padding-top: 10px">
+<span style="font-size: 12px; color: #8d7e68; letter-spacing: .06em">FLANK — PICK THE ENEMY GROUP</span>
+<div style="display: flex; gap: 6px; flex-wrap: wrap">
+<sc-for list="{{targets}}" as="t" hint-placeholder-count="2"><button class="{{t.cls}}" onClick="{{t.pick}}">{{t.name}}</button></sc-for>
+</div>
+<label style="font-size: 12px; color: #bdab90; display: flex; gap: 6px; align-items: center"><input type="checkbox" checked="{{fast}}" onChange="{{toggleFast}}"> This group is faster than the target</label>
+<span style="font-size: 13px; color: {{flankColor}}; line-height: 1.45">{{flankLine}}</span>
+<sc-if value="{{canGo}}" hint-placeholder-val="{{ false }}"><button class="btn on" onClick="{{go}}" style="align-self: flex-start">Move it there</button></sc-if>
+</div>
+</sc-if>
+<div style="font-size: 12px; color: #8d7e68; line-height: 1.5; border-top: 1px solid #46372a; padding-top: 10px">Round a selected group: <span style="color: #e6dcc6">front</span> · <span style="color: #e0a63c">flanks</span> · <span style="color: #c05a41">rear</span>. A side is covered while a friendly group holds either hex on it. Encircled here (a prototype rule): no friendly group beside it, and every empty hex round it lies next to two or more enemy groups.</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":780}}'>
+const COLS = 9, ROWS = 7, S = 36, W = 72, H = 62;
+// Flat-topped hexes, clockwise from north. A group faces one of these six.
+const DIRS = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0]];
+const DIR_NAME = ['north', 'north-east', 'south-east', 'south', 'south-west', 'north-west'];
+const key = (q, r) => q + ',' + r;
+const toAxial = (col, row) => [col, row - (col - (col & 1)) / 2];
+const toOffset = (q, r) => [q, r + (q - (q & 1)) / 2];
+const inGrid = (q, r) => { const [c, w] = toOffset(q, r); return c >= 0 && c < COLS && w >= 0 && w < ROWS; };
+const nb = (q, r, d) => [q + DIRS[d][0], r + DIRS[d][1]];
+const neighbours = (q, r) => DIRS.map((_, d) => nb(q, r, d)).filter(([a, b]) => inGrid(a, b));
+const dist = (a, b) => (Math.abs(a[0] - b[0]) + Math.abs(a[0] + a[1] - b[0] - b[1]) + Math.abs(a[1] - b[1])) / 2;
+const dirTo = (from, to) => DIRS.findIndex(([dq, dr]) => from[0] + dq === to[0] && from[1] + dr === to[1]);
+// rel 0 front; 1, 5 flanks (right, left); 2, 3, 4 rear.
+const ARC = (rel) => (rel === 0 ? 'front' : rel === 1 || rel === 5 ? 'flank' : 'rear');
+
+function preset(name) {
+  const g = {};
+  const put = (col, row, side, facing, nm) => { const [q, r] = toAxial(col, row); g[key(q, r)] = { q, r, side, facing, name: nm }; };
+  if (name === 'camp') { put(4, 3, 'you', 1, 'Y1'); put(4, 4, 'you', 0, 'Y2'); put(5, 2, 'enemy', 4, 'E1'); }
+  if (name === 'line') { put(2, 3, 'you', 0, 'Y1'); put(3, 3, 'you', 0, 'Y2'); put(4, 3, 'you', 0, 'Y3'); put(2, 2, 'enemy', 3, 'E1'); put(3, 2, 'enemy', 3, 'E2'); put(4, 2, 'enemy', 3, 'E3'); put(6, 4, 'you', 0, 'Y4'); }
+  if (name === 'frontrear') { put(4, 3, 'you', 0, 'Y1'); put(4, 2, 'enemy', 3, 'E1'); put(4, 4, 'enemy', 0, 'E2'); put(2, 3, 'you', 1, 'Y2'); }
+  if (name === 'encircled') { put(4, 3, 'you', 0, 'Y1'); put(4, 2, 'enemy', 3, 'E1'); put(5, 3, 'enemy', 5, 'E2'); put(3, 3, 'enemy', 1, 'E3'); }
+  return g;
+}
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const groups = preset('line');
+    this.state = { groups, mode: 'select', sel: key(...toAxial(3, 3)), target: null, fast: false, n: 8 };
+  }
+  analyse(g, groups) {
+    const at = (q, r) => groups[key(q, r)];
+    const rel = (k) => (k - g.facing + 6) % 6;
+    const sideCovered = (rels) => rels.some((x) => { const [a, b] = nb(g.q, g.r, (g.facing + x) % 6); const o = at(a, b); return o && o.side === g.side; });
+    const struck = [], beside = [];
+    let friendlyBeside = false;
+    for (let d = 0; d < 6; d++) {
+      const [a, b] = nb(g.q, g.r, d); const o = at(a, b);
+      if (!o) continue;
+      if (o.side === g.side) { friendlyBeside = true; continue; }
+      // A group strikes only what it faces: an enemy beside this one but facing elsewhere strikes
+      // nothing here — this group is instead on ITS flank or rear.
+      const [fq, fr] = nb(o.q, o.r, o.facing);
+      if (fq === g.q && fr === g.r) struck.push(o.name + ' on its ' + ARC(rel(d)) + (ARC(rel(d)) === 'front' ? '' : ARC(rel(d)) === 'flank' ? ' (defence cut, break point lower)' : ' (cut further)'));
+      else beside.push(o.name + ' faces elsewhere — this group is on its ' + ARC((dirTo([o.q, o.r], [g.q, g.r]) - o.facing + 6) % 6));
+    }
+    const enemies = Object.values(groups).filter((o) => o.side !== g.side);
+    const empty = neighbours(g.q, g.r).filter(([a, b]) => !at(a, b));
+    const trapped = !friendlyBeside && (struck.length + beside.length) > 0
+      && empty.every(([a, b]) => enemies.filter((e) => dist([a, b], [e.q, e.r]) === 1).length >= 2);
+    return { left: sideCovered([5, 4]), right: sideCovered([1, 2]), struck, beside, trapped, rel };
+  }
+  flankPlan(me, tgt, groups) {
+    const at = (q, r) => groups[key(q, r)];
+    const pinned = Object.values(groups).some((o) => o !== me && o.side === me.side && dist([o.q, o.r], [tgt.q, tgt.r]) === 1);
+    if (!pinned && !this.state.fast) return { ok: false, why: tgt.name + ' is faster than you and free to turn — nothing of yours is engaging it.' };
+    const t = this.analyse(tgt, groups);
+    const cands = [];
+    for (let d = 0; d < 6; d++) {
+      const r = t.rel(d);
+      if (r === 0) continue;
+      const [a, b] = nb(tgt.q, tgt.r, d);
+      if (!inGrid(a, b) || at(a, b)) continue;
+      const covered = r === 1 || r === 2 ? t.right : r === 4 || r === 5 ? t.left : false;
+      if (covered) continue;
+      cands.push({ q: a, r: b, arc: ARC(r), side: r === 1 || r === 2 ? 'right' : r === 3 ? 'rear' : 'left', d: dist([me.q, me.r], [a, b]) });
+    }
+    if (!cands.length) return { ok: false, why: 'Both sides covered — ' + tgt.name + ' has friends beside it, so there is no open side to go round to.' };
+    cands.sort((x, y) => x.d - y.d || (x.arc === 'flank' ? -1 : 1));
+    const c = cands[0];
+    return { ok: true, hex: key(c.q, c.r), why: 'Goes to the hex on ' + tgt.name + '’s ' + c.side + (c.arc === 'rear' ? '' : ' ' + c.arc) + ' — ' + c.d + (c.d === 1 ? ' hex' : ' hexes') + ' away, so ' + c.d + (c.d === 1 ? ' round' : ' rounds') + ' going round, striking nothing. It arrives on their ' + c.arc + '.' + (pinned ? ' ' + tgt.name + ' is pinned by your group beside it.' : ''), c };
+  }
+  renderVals() {
+    const s = this.state, groups = s.groups;
+    const sel = s.sel && groups[s.sel] ? groups[s.sel] : null;
+    const A = sel ? this.analyse(sel, groups) : null;
+    const tgt = sel && sel.side === 'you' && s.target && groups[s.target] && groups[s.target].side === 'enemy' ? groups[s.target] : null;
+    const plan = tgt ? this.flankPlan(sel, tgt, groups) : null;
+    const setG = (g2, extra) => this.setState({ groups: g2, ...extra });
+    const hexes = [];
+    for (let col = 0; col < COLS; col++) for (let row = 0; row < ROWS; row++) {
+      const [q, r] = toAxial(col, row), k = key(q, r), g = groups[k];
+      let fill = '#1b1611', tag = '', tagColor = '#8d7e68';
+      if (sel) {
+        const d = dirTo([sel.q, sel.r], [q, r]);
+        if (d >= 0) { const arc = ARC(A.rel(d)); fill = arc === 'front' ? '#3a342a' : arc === 'flank' ? '#4a3a1c' : '#45231d'; tag = arc.toUpperCase(); tagColor = arc === 'front' ? '#e6dcc6' : arc === 'flank' ? '#e0a63c' : '#c05a41'; }
+      }
+      if (plan && plan.ok && plan.hex === k) { fill = '#2e3d22'; tag = 'FLANK HERE'; tagColor = '#94a361'; }
+      hexes.push({
+        x: col * S * 1.5 + 8, y: row * H + (col & 1 ? H / 2 : 0) + 8, fill, tag, tagColor,
+        edge: k === s.sel ? '#f4ead7' : k === s.target ? '#94a361' : '#46372a',
+        name: g ? g.name : '', tokVis: g ? 'visible' : 'hidden', rot: g ? g.facing * 60 : 0,
+        tokBg: g ? (g.side === 'you' ? '#efe3cd' : '#c05a41') : '#000', tokInk: g && g.side === 'you' ? '#1b1611' : '#fbf3e2',
+        tokRing: k === s.sel ? '0 0 0 3px #f4ead7' : 'none',
+        click: () => {
+          if (s.mode === 'select') {
+            if (g && sel && sel.side === 'you' && g.side === 'enemy') this.setState({ target: k });
+            else this.setState({ sel: g ? k : null, target: null });
+          } else if (s.mode === 'erase') { const g2 = { ...groups }; delete g2[k]; setG(g2, { sel: s.sel === k ? null : s.sel, target: null }); }
+          else {
+            const side = s.mode === 'you' ? 'you' : 'enemy';
+            const nm = (side === 'you' ? 'Y' : 'E') + s.n;
+            setG({ ...groups, [k]: { q, r, side, facing: side === 'you' ? 0 : 3, name: nm } }, { n: s.n + 1, sel: k, target: null });
+          }
+        },
+      });
+    }
+    const turn = (step) => () => { if (!sel) return; setG({ ...groups, [s.sel]: { ...sel, facing: (sel.facing + step + 6) % 6 } }); };
+    const tool = (m) => (s.mode === m ? 'tool on' : 'tool');
+    const enemiesOf = sel ? Object.entries(groups).filter(([, o]) => o.side !== sel.side) : [];
+    return {
+      hexes,
+      tSelect: tool('select'), tYou: tool('you'), tEnemy: tool('enemy'), tErase: tool('erase'),
+      mSelect: () => this.setState({ mode: 'select' }), mYou: () => this.setState({ mode: 'you' }), mEnemy: () => this.setState({ mode: 'enemy' }), mErase: () => this.setState({ mode: 'erase' }),
+      pCamp: () => this.setState({ groups: preset('camp'), sel: key(...toAxial(4, 4)), target: key(...toAxial(5, 2)), mode: 'select' }),
+      pLine: () => this.setState({ groups: preset('line'), sel: key(...toAxial(3, 3)), target: null, mode: 'select' }),
+      pFrontRear: () => this.setState({ groups: preset('frontrear'), sel: key(...toAxial(4, 3)), target: null, mode: 'select' }),
+      pEncircled: () => this.setState({ groups: preset('encircled'), sel: key(...toAxial(4, 3)), target: null, mode: 'select' }),
+      pClear: () => this.setState({ groups: {}, sel: null, target: null, mode: 'you' }),
+      hasSel: !!sel, isYours: !!sel && sel.side === 'you',
+      selTitle: sel ? (sel.side === 'you' ? 'Your group ' : 'Enemy group ') + sel.name : 'Click a group to select it',
+      turnL: turn(-1), turnR: turn(1),
+      faces: sel ? DIR_NAME[sel.facing] : '',
+      left: A ? (A.left ? 'covered by a friendly group' : 'open') : '', leftColor: A && !A.left ? '#e0a63c' : '#94a361',
+      right: A ? (A.right ? 'covered by a friendly group' : 'open') : '', rightColor: A && !A.right ? '#e0a63c' : '#94a361',
+      struck: A ? (A.struck.length ? A.struck.join('\n') : 'nothing — no enemy faces it') : '',
+      beside: A ? (A.beside.length ? A.beside.join('\n') : '—') : '',
+      enc: A ? (A.trapped ? 'yes — cannot regroup or retreat, cut off from supply, break point lowest' : 'no') : '',
+      encColor: A && A.trapped ? '#c05a41' : '#bdab90',
+      targets: enemiesOf.map(([k, o]) => ({ name: o.name, cls: k === s.target ? 'btn on' : 'btn', pick: () => this.setState({ target: k }) })),
+      fast: s.fast, toggleFast: () => this.setState({ fast: !s.fast }),
+      flankLine: !sel || sel.side !== 'you' ? '' : !enemiesOf.length ? 'No enemy on the map.' : !tgt ? 'Pick an enemy group (or click it on the map).' : plan.ok ? plan.why : 'Flank greyed: ' + plan.why,
+      flankColor: plan && !plan.ok ? '#e0a63c' : '#f4ead7',
+      canGo: !!(plan && plan.ok),
+      go: () => {
+        if (!plan || !plan.ok) return;
+        const g2 = { ...groups }; delete g2[s.sel];
+        const [q, r] = plan.hex.split(',').map(Number);
+        g2[plan.hex] = { ...sel, q, r, facing: dirTo([q, r], [tgt.q, tgt.r]) };
+        setG(g2, { sel: s.target, target: null });
+      },
+    };
+  }
+}
+</script>
+</body>
+</html>

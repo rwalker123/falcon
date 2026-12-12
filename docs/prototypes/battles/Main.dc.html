@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Warrior card — army and militia</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e9e6df}
+.g{font-family:"Noto Sans",system-ui,sans-serif;color:#f4ead7}
+.card{background:#1b1611;border:1px solid #46372a;border-radius:4px;padding:8px;display:flex;flex-direction:column;gap:8px}
+.ghost{background:#1d1812;border:1px solid #46372a;border-radius:7px;color:#f4ead7;font-family:inherit;cursor:pointer}
+.seg{flex:1;background:#1d1812;border:1px solid #46372a;color:#bdab90;font:inherit;font-size:12px;padding:5px 0;cursor:pointer}
+.on{background:#3d3226;color:#fbf3e2;border-color:#a08d6d}
+.hint{font-size:12px;color:#8d7e68;line-height:1.35}
+.link{background:none;border:none;padding:0;font:inherit;font-size:12px;color:#f4ead7;text-decoration:underline;cursor:pointer}
+.toe{display:grid;grid-template-columns:62px 1fr 66px 60px 66px;font-size:12px;row-gap:0}
+.toe span{padding:5px 4px;border-bottom:1px solid #2f261d}
+.toe .h{font-size:10px;color:#8d7e68;letter-spacing:.06em}
+.n{text-align:right}
+</style>
+</helmet>
+<div style="width: 1320px; box-sizing: border-box; padding: 24px; display: flex; gap: 24px; align-items: flex-start; font-family: system-ui, sans-serif">
+
+<div class="g" style="display: flex; gap: 12px; align-items: flex-start; flex-shrink: 0">
+<div style="width: 400px; flex-shrink: 0; background: #221b15; border: 1px solid #46372a; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box">
+<div style="display: flex; flex-direction: column"><span style="font-size: 15px">Saltmarch</span><span style="font-size: 11px; color: #8d7e68">Camp (71, 18)</span></div>
+<div style="display: flex; gap: 12px; font-size: 11px; color: #8d7e68"><span style="color: #f4ead7; border-bottom: 1px solid #f4ead7">Band</span><span>Work</span><span>Parties</span><span>Trade</span><span>Peoples</span></div>
+<div style="display: grid; grid-template-columns: 90px 1fr; row-gap: 4px; font-size: 13px">
+<span style="text-decoration: underline">Food ▸</span><span style="color: #94a361">84  (22 turns) · +0.26 /turn</span>
+<span>Fodder</span><span>—</span>
+<span style="text-decoration: underline">Morale ▸</span><span style="color: #94a361">82%</span>
+<span>Growth ▸</span><span>188% of normal</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; justify-content: space-between; font-size: 10px; color: #8d7e68"><span>PEOPLE</span><span>38</span></div>
+<div style="display: flex; height: 6px; gap: 2px"><div style="flex: 9; background: #d9a35a"></div><div style="flex: 13; background: #bdab90"></div><div style="flex: 3; background: #e0a63c"></div><div style="flex: {{warriors}}; background: #6f9fc4"></div></div>
+<div style="font-size: 10px; color: #8d7e68">9 scouting · 13 working · 3 idle · {{warriors}} warriors · 14 dependents</div>
+</div>
+<div style="border: 1px solid #e0a63c; border-radius: 4px; padding: 8px; display: flex; flex-direction: column; gap: 2px"><span style="color: #e0a63c; font-size: 14px">3 idle</span><span style="font-size: 10px; color: #bdab90">Not on any job. Put them on a work row, or send them out as a party.</span></div>
+
+<div style="display: flex; gap: 8px; align-items: stretch">
+<div class="card" style="width: 150px; flex-shrink: 0">
+<span style="font-size: 12px">Scouting range</span>
+<div style="display: flex; align-items: center; justify-content: center; gap: 6px"><button class="ghost" style="width: 28px; height: 28px" aria-label="Fewer scouts">−</button><span style="font-size: 13px">+3 tiles</span><button class="ghost" style="width: 28px; height: 28px" aria-label="More scouts">+</button></div>
+<div class="ghost" style="font-size: 11px; padding: 4px 8px">Wayfinding kit ⌄</div>
+<span class="hint">2 scouts</span>
+</div>
+
+<div class="card" style="flex: 1; border-color: {{cardBorder}}">
+<span style="font-size: 12px">Warrior</span>
+<div style="display: flex; align-items: center; justify-content: center; gap: 6px"><button class="ghost" onClick="{{less}}" style="width: 28px; height: 28px" aria-label="Fewer warriors">−</button><span style="font-size: 13px; width: 32px; text-align: center">{{warriors}}</span><button class="ghost" onClick="{{more}}" style="width: 28px; height: 28px" aria-label="More warriors">+</button></div>
+
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; justify-content: space-between; font-size: 11px; color: #bdab90"><span>Defence {{defPct}}</span><span>Attack {{attPct}}</span></div>
+<input type="range" min="0" max="10" value="{{defTenths}}" onChange="{{setDef}}" aria-label="Army split between defence and attack" style="width: 100%; accent-color: #a08d6d; direction: rtl">
+<div style="display: flex; gap: 6px; align-items: baseline"><button class="link" onClick="{{openArmy}}">TOE ▸</button><span style="font-size: 11px; color: {{armyColor}}">{{armyLine}}</span></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 4px; border-top: 1px solid #2f261d; padding-top: 8px">
+<span style="font-size: 11px; color: #bdab90">Militia when attacked</span>
+<div style="display: flex"><button class="{{segNone}}" onClick="{{pickNone}}" style="border-radius: 4px 0 0 4px">None</button><button class="{{segHalf}}" onClick="{{pickHalf}}">Half</button><button class="{{segAll}}" onClick="{{pickAll}}" style="border-radius: 0 4px 4px 0">All</button></div>
+<div style="display: flex; gap: 6px; align-items: baseline"><button class="link" onClick="{{openMilitia}}">TOE ▸</button><span style="font-size: 11px; color: {{milColor}}">{{militiaLine}}</span></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 4px; border-top: 1px solid #2f261d; padding-top: 8px">
+<span style="font-size: 11px; color: #bdab90">If attackers break</span>
+<div style="display: flex"><button class="{{segPursue}}" onClick="{{pickPursue}}" style="border-radius: 4px 0 0 4px">Pursue</button><button class="{{segLetGo}}" onClick="{{pickLetGo}}" style="border-radius: 0 4px 4px 0">Let them go</button></div>
+</div>
+
+<span style="font-size: 12px; color: {{alertColor}}; line-height: 1.35">{{alert}}</span>
+</div>
+</div>
+</div>
+
+<sc-if value="{{toeOpen}}" hint-placeholder-val="{{ true }}">
+<div style="width: 380px; flex-shrink: 0; background: #221b15; border: 1px solid #46372a; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 15px; flex: 1">Table of equipment</span><button class="ghost" onClick="{{closeToe}}" style="width: 24px; height: 24px; font-size: 12px" aria-label="Close">✕</button></div>
+<div style="display: flex"><button class="{{tabArmy}}" onClick="{{openArmy}}" style="border-radius: 4px 0 0 4px">Army · {{warriors}}</button><button class="{{tabMil}}" onClick="{{openMilitia}}" style="border-radius: 0 4px 4px 0">Militia · {{milCalled}}</button></div>
+<span class="hint">{{toeLead}}</span>
+<div class="toe">
+<span class="h">STANCE</span><span class="h">WEAPON</span><span class="h n">FIGHTERS</span><span class="h n">ATTACK</span><span class="h n">DEFENCE</span>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+<span style="color: #bdab90">{{r.stance}}</span><span style="color: {{r.color}}">{{r.weapon}}</span><span class="n">{{r.count}}</span><span class="n">{{r.attack}}</span><span class="n">{{r.defense}}</span>
+</sc-for>
+</div>
+<span style="font-size: 12px; color: {{toeNoteColor}}; line-height: 1.35">{{toeNote}}</span>
+<div style="border-top: 1px solid #2f261d; padding-top: 8px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 10px; color: #8d7e68; letter-spacing: .06em">IN CAMP</span>
+<span style="font-size: 12px">{{campLine}}</span>
+<span class="hint">The chief keeps weapons on hand from the Work tab's Weapons row.</span>
+</div>
+</div>
+</sc-if>
+</div>
+
+<div style="flex: 1; border: 2px dashed #9a948a; border-radius: 8px; padding: 14px 16px; background: #f6f3ec; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: #3b3b3b">
+<b>Prototype setup — not part of the game.</b>
+<span>The band panel is copied from the game's Band tab. The Warrior card loses its kit picker — the slider decides which weapon each fighter takes — and gains the Defence ↔ Attack split, the militia setting, and a TOE link for each that opens the table of equipment beside the panel.</span>
+<label style="display: flex; gap: 8px; align-items: center">Workers in camp <input type="number" min="0" max="60" value="{{workers}}" onChange="{{setWorkers}}" style="width: 60px"></label>
+<label style="display: flex; gap: 8px; align-items: center">Clubs in camp <input type="number" min="0" max="60" value="{{clubs}}" onChange="{{setClubs}}" style="width: 60px"></label>
+<label style="display: flex; gap: 8px; align-items: center">Spears in camp <input type="number" min="0" max="60" value="{{spears}}" onChange="{{setSpears}}" style="width: 60px"></label>
+<label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" checked="{{threat}}" onChange="{{toggleThreat}}"> Predator nearby</label>
+<span style="color: #5a554c">Try: drag the slider and watch the Army TOE move spears to the defence rows. Then set Clubs to 2 and Militia to All — the card line turns amber and the Militia TOE says who hides.</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":760}}'>
+const PERSON = { attack: 1, defense: 1 };
+const WEAPONS = {
+  clubs:  { name: 'Club',  warrior: { attack: 6, defense: 2 },   militia: { attack: 3, defense: 1.5 } },
+  spears: { name: 'Spear', warrior: { attack: 4, defense: 2.8 }, militia: { attack: 2.5, defense: 2.2 } },
+};
+const best = (role, stat) => Object.keys(WEAPONS).filter((w) => WEAPONS[w][role]).sort((a, b) => WEAPONS[b][role][stat] - WEAPONS[a][role][stat]);
+
+function arm(s) {
+  const pool = { clubs: s.clubs, spears: s.spears };
+  const take = (order) => { for (const w of order) if (pool[w] > 0) { pool[w]--; return w; } return null; };
+  const nDef = Math.round(s.warriors * s.def / 10), nAtt = s.warriors - nDef;
+  const army = {};
+  const add = (t, k) => { t[k] = (t[k] || 0) + 1; };
+  let d = nDef, a = nAtt;
+  while (d > 0 || a > 0) {
+    if (d > 0 && (a === 0 || d / Math.max(1, nDef) >= a / Math.max(1, nAtt))) { add(army, 'Defence|' + (take(best('warrior', 'defense')) || 'bare')); d--; }
+    else { add(army, 'Attack|' + (take(best('warrior', 'attack')) || 'bare')); a--; }
+  }
+  const called = s.militia === 'all' ? s.workers : s.militia === 'half' ? Math.floor(s.workers / 2) : 0;
+  const mil = {};
+  let mustered = 0;
+  while (mustered < called) { const w = take(best('militia', 'defense')); if (!w) break; add(mil, 'Defence|' + w); mustered++; }
+  return { army, mil, called, mustered, pool, nDef, nAtt };
+}
+
+function rows(tally, role) {
+  return Object.keys(tally).sort().map((k) => {
+    const [stance, w] = k.split('|');
+    const v = w === 'bare' ? PERSON : WEAPONS[w][role];
+    return { stance, weapon: w === 'bare' ? 'Bare hands' : WEAPONS[w].name, count: tally[k], attack: v.attack, defense: v.defense, color: w === 'bare' ? '#e0a63c' : '#f4ead7' };
+  });
+}
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { warriors: 6, def: 5, militia: 'half', workers: 13, clubs: 10, spears: 4, threat: false, toe: 'army', pursue: true };
+  }
+  renderVals() {
+    const s = this.state;
+    const r = arm(s);
+    const bare = Object.keys(r.army).filter((k) => k.endsWith('|bare')).reduce((t, k) => t + r.army[k], 0);
+    const seg = (v) => (s.militia === v ? 'seg on' : 'seg');
+    const setN = (k) => (e) => this.setState({ [k]: Math.max(0, Number(e.target.value) || 0) });
+    const hiding = r.called - r.mustered;
+    const isArmy = s.toe === 'army';
+    return {
+      warriors: s.warriors, workers: s.workers, clubs: s.clubs, spears: s.spears, threat: s.threat,
+      less: () => this.setState({ warriors: Math.max(0, s.warriors - 1) }),
+      more: () => this.setState({ warriors: s.warriors + 1 }),
+      defTenths: s.def, setDef: (e) => this.setState({ def: Number(e.target.value) }),
+      defPct: s.def * 10 + '%', attPct: (10 - s.def) * 10 + '%',
+      armyLine: s.warriors === 0 ? 'No warriors' : bare ? (s.warriors - bare) + ' armed · ' + bare + ' bare-handed' : s.warriors + ' armed',
+      armyColor: bare ? '#e0a63c' : '#bdab90',
+      segNone: seg('none'), segHalf: seg('half'), segAll: seg('all'),
+      segPursue: s.pursue ? 'seg on' : 'seg', segLetGo: s.pursue ? 'seg' : 'seg on',
+      pickPursue: () => this.setState({ pursue: true }), pickLetGo: () => this.setState({ pursue: false }),
+      pickNone: () => this.setState({ militia: 'none' }), pickHalf: () => this.setState({ militia: 'half' }), pickAll: () => this.setState({ militia: 'all' }),
+      militiaLine: r.called === 0 ? 'Workers hide' : hiding ? r.mustered + ' of ' + r.called + ' can muster' : r.mustered + ' muster',
+      milColor: hiding ? '#e0a63c' : '#bdab90',
+      openArmy: () => this.setState({ toe: 'army' }), openMilitia: () => this.setState({ toe: 'militia' }), closeToe: () => this.setState({ toe: null }),
+      toeOpen: s.toe !== null, tabArmy: isArmy ? 'seg on' : 'seg', tabMil: isArmy ? 'seg' : 'seg on', milCalled: r.mustered,
+      toeLead: isArmy ? 'Each warrior takes the best weapon left for their stance. The army arms first.'
+        : 'The militia always defends, and takes the best defensive weapon it can wield from what the army left.',
+      rows: isArmy ? rows(r.army, 'warrior') : rows(r.mil, 'militia'),
+      toeNote: isArmy ? (bare ? bare + ' warriors have no weapon left and fight bare-handed.' : '')
+        : r.called === 0 ? 'Militia when attacked is None — nobody is called.'
+        : hiding ? hiding + ' of the ' + r.called + ' called have no weapon they can wield, so they hide.' : '',
+      toeNoteColor: '#e0a63c',
+      campLine: s.clubs + ' clubs · ' + s.spears + ' spears — ' + r.pool.clubs + ' clubs · ' + r.pool.spears + ' spears left over',
+      alert: s.threat ? '⚠ Predator nearby — ' + s.warriors + ' on guard' + (r.mustered ? ', ' + r.mustered + ' militia ready' : '') : 'Guards the band — matters once threats arrive.',
+      alertColor: s.threat ? '#a83125' : '#8d7e68',
+      cardBorder: s.threat ? '#a83125' : '#46372a',
+      setWorkers: setN('workers'), setClubs: setN('clubs'), setSpears: setN('spears'),
+      toggleThreat: () => this.setState({ threat: !s.threat }),
+    };
+  }
+}
+</script>
+</body>
+</html>

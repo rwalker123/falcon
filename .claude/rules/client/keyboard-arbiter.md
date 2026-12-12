@@ -57,9 +57,9 @@ returning who should receive Escape: someone hit this exact problem and solved i
 ## The registry — every gameplay key in ONE table
 
 `KeyboardArbiter.REGISTRY` is one row per gameplay key: its `id`, its **class**, how it is read
-(`kind`), its keycode, and the `site` that consumes it. Sixteen rows in four classes —
+(`kind`), its keycode, and the `site` that consumes it. Seventeen rows in four classes —
 `CLASS_MAP_MOTION` (W/A/S/D, Q·E), `CLASS_MAP_VIEW` (C fit, H grid, T textures), `CLASS_PANEL_TOGGLE`
-(I V R F and the backquote Workbench), `CLASS_ESCAPE`.
+(I V R F B and the backquote Workbench), `CLASS_ESCAPE`.
 
 **It is the roster a test can walk, and that is its whole point.** Nothing could enumerate the
 hotkeys before — they were literals in two files — which is precisely why no test could have caught

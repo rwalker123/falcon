@@ -3275,6 +3275,9 @@ mod food_flow_tests {
             build_crews: Vec::new(),
             homeward: Vec::new(),
             scout_lending: Default::default(),
+            militia_call: Default::default(),
+            skill: Default::default(),
+            militia_in_battle: 0,
         };
         assert!(
             band_food_flow(Some(&labor)).is_none(),
@@ -3348,6 +3351,9 @@ mod food_flow_tests {
             build_crews: Vec::new(),
             homeward: Vec::new(),
             scout_lending: Default::default(),
+            militia_call: Default::default(),
+            skill: Default::default(),
+            militia_in_battle: 0,
         };
         let flow = band_food_flow(Some(&labor)).expect("projected telemetry is real data");
         assert!(

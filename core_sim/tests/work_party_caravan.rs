@@ -54,9 +54,31 @@ struct PublishedParty {
     transit_keeps_turns: f32,
 }
 
+/// **THE CARAVAN IS UNDER TEST, NOT THE HUNTERS' HEALTH.** The roll lets a hunt hurt its own party,
+/// and a fractional loss of a working person moves the floored pool by one hand mid-run, which
+/// every head count below would read as a caravan fault. So the fixture hunts without injuries.
+fn hunt_harmlessly(app: &mut App) {
+    let shipped = app.world.resource::<core_sim::CombatConfigHandle>().get();
+    let mut config = (*shipped).clone();
+    config.hunt_injury_damage_per_animal = 0.0;
+    app.world
+        .resource_mut::<core_sim::CombatConfigHandle>()
+        .replace(std::sync::Arc::new(config));
+    // ...and against a quarry that cannot hurt them back: the boar's retaliation is a casualty too.
+    let fauna = app.world.resource::<FaunaConfigHandle>().get();
+    let mut harmless = (*fauna).clone();
+    for def in harmless.species.values_mut() {
+        def.combat.attack = 0.0;
+    }
+    app.world
+        .resource_mut::<FaunaConfigHandle>()
+        .replace(std::sync::Arc::new(harmless));
+}
+
 fn world_hunting_at(distance: u32) -> (App, Entity) {
     let mut app = build_test_app();
     app.update();
+    hunt_harmlessly(&mut app);
     app.world
         .resource_mut::<FaunaConfigHandle>()
         .hold_wariness_at_zero();

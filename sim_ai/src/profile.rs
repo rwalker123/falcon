@@ -34,15 +34,19 @@ pub const DEFAULT_DIFFICULTY: &str = "normal";
 pub const WEIGHT_FOOD_SECURITY: &str = "food_security";
 pub const WEIGHT_LAND_CLAIM: &str = "land_claim";
 pub const WEIGHT_CONTACT_SEEKING: &str = "contact_seeking";
+/// **How much a war is wanted**, `0..=1`, consumed by `War` (it multiplies the plunder gain). It
+/// funds no budget share: `will_raid` stays the gate, this weighs a war against the other wants.
+pub const WEIGHT_WAR_APPETITE: &str = "war_appetite";
 pub const WEIGHT_TO_SPECIALIST: [(&str, SpecialistId); 2] = [
     (WEIGHT_FOOD_SECURITY, SPECIALIST_FOOD),
     (WEIGHT_LAND_CLAIM, SPECIALIST_LAND),
 ];
 /// Every key `weights` may carry.
-const KNOWN_WEIGHTS: [&str; 3] = [
+const KNOWN_WEIGHTS: [&str; 4] = [
     WEIGHT_FOOD_SECURITY,
     WEIGHT_LAND_CLAIM,
     WEIGHT_CONTACT_SEEKING,
+    WEIGHT_WAR_APPETITE,
 ];
 /// The goodwill scale's bounds (`core_sim`'s `GOODWILL_FLOOR` / `GOODWILL_CEILING`, restated: this
 /// crate cannot link the sim) — what `dealings.treaty_goodwill` is measured on.
@@ -254,6 +258,55 @@ pub struct Tuning {
     /// ranks, prices a kit against and keeps a hunt row on. The seat's own horizon, never a sim
     /// rule — a work party follows its herd at any distance.
     pub hunt_search_beyond_work_range: u32,
+    #[serde(
+        default,
+        rename = "_comment_war_min_warriors_to_raid",
+        skip_serializing
+    )]
+    _comment_war_min_warriors_to_raid: Option<String>,
+    /// Consumed by `War`: the fewest warriors on a band's home guard before it drafts a party.
+    pub war_min_warriors_to_raid: u32,
+    #[serde(default, rename = "_comment_war_reach_tiles", skip_serializing)]
+    _comment_war_reach_tiles: Option<String>,
+    /// Consumed by `War`: the furthest, in hex steps, a rival band may stand and still be a target.
+    pub war_reach_tiles: u32,
+    #[serde(default, rename = "_comment_war_party_share", skip_serializing)]
+    _comment_war_party_share: Option<String>,
+    /// Consumed by `War`: the share of a band's home-guard warriors drafted into one party. `0..=1`.
+    pub war_party_share: f32,
+    #[serde(default, rename = "_comment_war_conquer_appetite", skip_serializing)]
+    _comment_war_conquer_appetite: Option<String>,
+    /// Consumed by `War`: the `war_appetite` at or above which a won fight is answered with
+    /// `conquer` instead of `raid`.
+    pub war_conquer_appetite: f32,
+    #[serde(default, rename = "_comment_war_people_per_warrior", skip_serializing)]
+    _comment_war_people_per_warrior: Option<String>,
+    /// Consumed by `War`: how many of a rival band's people one warrior of the party is judged to
+    /// out-match. A band is "weaker" when its visible population is at most `party x this`.
+    pub war_people_per_warrior: f32,
+}
+
+impl Tuning {
+    /// The war levers `War` reads.
+    pub fn war(&self) -> WarTuning {
+        WarTuning {
+            min_warriors_to_raid: self.war_min_warriors_to_raid,
+            reach_tiles: self.war_reach_tiles,
+            party_share: self.war_party_share,
+            conquer_appetite: self.war_conquer_appetite,
+            people_per_warrior: self.war_people_per_warrior,
+        }
+    }
+}
+
+/// The `tuning.war_*` levers, as `War` holds them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WarTuning {
+    pub min_warriors_to_raid: u32,
+    pub reach_tiles: u32,
+    pub party_share: f32,
+    pub conquer_appetite: f32,
+    pub people_per_warrior: f32,
 }
 
 /// **The shipped file, parsed once** — the source of every default a component needs before a
@@ -362,6 +415,11 @@ impl AiProfiles {
                 }
                 if !weight.is_finite() || *weight < 0.0 {
                     return invalid(format!("profile `{id}`: weight `{key}` = {weight}"));
+                }
+                if key == WEIGHT_WAR_APPETITE && *weight > 1.0 {
+                    return invalid(format!(
+                        "profile `{id}`: weight `{key}` = {weight} is above 1"
+                    ));
                 }
             }
             if !profile.commitment.is_finite() || profile.commitment < 0.0 {

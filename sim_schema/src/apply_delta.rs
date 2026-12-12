@@ -106,7 +106,6 @@ impl WorldSnapshot {
             default_hunt_kit_id,
             default_forage_kit_id,
             default_scout_kit_id,
-            default_warrior_kit_id,
             default_expedition_kit_id,
             default_extract_kit_id,
             equipment_config_json,
@@ -149,6 +148,8 @@ impl WorldSnapshot {
             treaties,
             standing_links,
             trade_history,
+            battles,
+            army,
             goodwill,
             own_goodwill,
             goodwill_cuts,
@@ -257,7 +258,6 @@ impl WorldSnapshot {
         replace_if_some(&mut self.default_hunt_kit_id, default_hunt_kit_id);
         replace_if_some(&mut self.default_forage_kit_id, default_forage_kit_id);
         replace_if_some(&mut self.default_scout_kit_id, default_scout_kit_id);
-        replace_if_some(&mut self.default_warrior_kit_id, default_warrior_kit_id);
         replace_if_some(
             &mut self.default_expedition_kit_id,
             default_expedition_kit_id,
@@ -297,6 +297,8 @@ impl WorldSnapshot {
         replace_if_some(&mut self.treaties, treaties);
         replace_if_some(&mut self.standing_links, standing_links);
         replace_if_some(&mut self.trade_history, trade_history);
+        replace_if_some(&mut self.battles, battles);
+        replace_if_some(&mut self.army, army);
         replace_if_some(&mut self.goodwill, goodwill);
         replace_if_some(&mut self.own_goodwill, own_goodwill);
         replace_if_some(&mut self.goodwill_cuts, goodwill_cuts);
@@ -588,7 +590,6 @@ mod tests {
         delta.default_hunt_kit_id = Some(String::new());
         delta.default_forage_kit_id = Some(String::new());
         delta.default_scout_kit_id = Some(String::new());
-        delta.default_warrior_kit_id = Some(String::new());
         delta.default_expedition_kit_id = Some(String::new());
         delta.default_extract_kit_id = Some(String::new());
         delta.equipment_config_json = Some(String::new());
@@ -623,6 +624,8 @@ mod tests {
         delta.treaties = Some(Vec::new());
         delta.standing_links = Some(Vec::new());
         delta.trade_history = Some(Vec::new());
+        delta.battles = Some(Vec::new());
+        delta.army = Some(Vec::new());
         delta.goodwill = Some(Vec::new());
         delta.own_goodwill = Some(Vec::new());
         delta.goodwill_cuts = Some(Default::default());

@@ -169,6 +169,8 @@ pub struct ExpeditionConfigs<'w> {
     /// seam a band's forage reads.
     pub food_sites: Res<'w, crate::FoodSiteRegistry>,
     pub combat: Res<'w, CombatConfigHandle>,
+    /// Test-only: present in a harness, holds live hunts at the roll's expectation.
+    pub hold_hunts: Option<Res<'w, crate::combat_config::HoldHuntsAtExpectation>>,
     pub creatures: Res<'w, CreaturesConfigHandle>,
     /// The TOE kit table — a detached party resolves its own attack/haul tiers off it and wears them.
     pub equipment: Res<'w, EquipmentConfigHandle>,
@@ -703,6 +705,9 @@ pub struct BandMovementParams<'w> {
     /// beside a migrating herd, travois on a departure's shed) and travois lifts the pack the shed
     /// is measured against.
     pub discovery: Option<ResMut<'w, DiscoveryProgressLedger>>,
+    /// **Where each travelling party started this turn's walk** (`crate::war::PartyMoves`), which
+    /// the war system replays in lockstep so two armies' paths cannot cross unseen.
+    pub party_moves: Option<ResMut<'w, crate::war::PartyMoves>>,
 }
 
 /// One band on the move, with what a departure's long-move shed touches.
@@ -769,6 +774,9 @@ pub fn advance_band_movement(
     let width = params.tile_registry.width;
     let wrap_horizontal = params.sim.map_topology.wrap_horizontal;
     let tick = params.tick.0;
+    if let Some(moves) = params.party_moves.as_deref_mut() {
+        moves.0.clear();
+    }
     for (
         entity,
         mut cohort,
@@ -852,6 +860,14 @@ pub fn advance_band_movement(
         if let Some(tile_entity) = params.tile_registry.index(next.x, next.y) {
             cohort.current_tile = tile_entity;
             cohort.home = tile_entity;
+        }
+        if expedition && current != next {
+            if let Some(moves) = params.party_moves.as_deref_mut() {
+                moves.0.insert(
+                    entity,
+                    (current, travel.target, labor.band_move_tiles_per_turn),
+                );
+            }
         }
         // **WALKING BESIDE A MIGRATING HERD TEACHES HERD LORE** (#799): each hex a RESIDENT band
         // steps while it follows a herd that is on a `Migrate` leg is practice.
@@ -1383,6 +1399,7 @@ pub fn advance_expeditions(
     // the same beast costs it more. The resolver tuning is scaled by `expedition_danger_multiplier`;
     // the base human's intrinsic profile is the same `person` the resident band fields. Resolved once.
     let combat_config = configs.combat.get();
+    let hold_hunts = configs.hold_hunts.as_deref();
     // Through the named constructor, not an open-coded multiply: the pre-launch forecasts resolve the
     // *same* party and one of them had already forgotten the scaling. See
     // `CombatConfig::expedition_tuning`.
@@ -1565,6 +1582,13 @@ pub fn advance_expeditions(
             })
             .unwrap_or(false);
         let mission = expedition.mission.clone();
+        // **A marching unit is the war system's until it turns for home** (`crate::war`): it walks,
+        // eats and halts there, and only a Returning one takes the generic fold-back below.
+        if matches!(mission, ExpeditionMission::Attack { .. })
+            && !matches!(expedition.phase, ExpeditionPhase::Returning)
+        {
+            continue;
+        }
 
         // A raiding party whose herd is lost/extinct flips to Returning (folds back via the shared
         // arm below), with a feed line — what it carries still comes home. For a denial raid a lost
@@ -2209,7 +2233,7 @@ pub fn advance_expeditions(
                         &party_for(scout_quarry_mass),
                         &fauna,
                         carry_room,
-                        fauna::HuntDraw::Seeded(seed),
+                        crate::combat_config::live_hunt_draw(hold_hunts, seed),
                     );
                     let take = outcome.take;
                     // **A roadside kill wears the scout's kit like any other** — the hunting kit per
@@ -2995,7 +3019,7 @@ pub fn advance_expeditions(
                             wariness,
                             quarry_fight,
                             &party_for(body_mass),
-                            RaidRoll::Live(seed),
+                            RaidRoll::Live(crate::combat_config::live_hunt_draw(hold_hunts, seed)),
                             stop,
                             &mut herd.hunt_credit,
                         );
@@ -3821,8 +3845,7 @@ fn expedition_take_biomass(
     // clamped engagement between crews needs the reach it was clamped from ([`fauna::Contact`]).
     let contact = fauna::Contact { reach, engaged };
     let (stayed, fight) = match roll {
-        RaidRoll::Live(seed) => {
-            let draw = fauna::HuntDraw::Seeded(seed);
+        RaidRoll::Live(draw) => {
             let stayed = party.stayers(contact, wariness, draw);
             // **The fight decides the kill** (§4) — the same resolution the resident band runs.
             // A detached party builds nothing, so its whole crew fights.
@@ -4181,7 +4204,7 @@ pub enum RaidRoll {
     /// **A live raid** — the retreat and the attack rolls drawn from this per-event seed
     /// ([`fauna::retreat_seed`]), never a shared RNG stream, or raid ordering would change outcomes
     /// and rollback would stop reproducing (§6.2).
-    Live(u64),
+    Live(fauna::HuntDraw),
     /// **A forecast** — a projection has no tick to seed with (`fauna::HuntDraw`), so it reads the
     /// kill off the retreat's outcomes: their mean, or one edge of the band.
     Forecast(fauna::TakeReading),
@@ -4335,8 +4358,8 @@ struct DenialProjection {
 /// exactly the quarry the range exists for.
 ///
 /// **A range is a POINT when the three agree**, the same reading every other range on the wire asks
-/// for: at `wariness 0` and `hit_chance 1.0` every stage takes its exact identity and all three runs
-/// return the same turn.
+/// for: a species at `wariness 0` with no fight to roll takes its exact identity at every stage and all
+/// three runs return the same turn.
 ///
 /// **Each run reads the kill off the retreat's outcomes** ([`RaidRoll::Forecast`]): the middle run at
 /// their mean, the two ends at [`fauna::retreat_band_edge`]'s quantiles of them, each turn — so an

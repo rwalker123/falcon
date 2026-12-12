@@ -312,6 +312,8 @@ pub fn join(
                 None => untimed_links.push(link),
             },
             DecisionRecord::Demand(demand) => turn_at(&mut turns, demand.tick).demands.push(demand),
+            // The income-search rows are the test instrument's; the page does not draw them.
+            DecisionRecord::IncomeSearch(_) => {}
         }
     }
     if let Some(first) = turns.values_mut().next() {

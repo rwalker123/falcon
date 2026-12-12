@@ -125,19 +125,18 @@ fn hunt_once(species: &str, workers: u32, party: &HuntingParty) -> (u32, f32, bo
 // ---------------------------------------------------------------------------------------------
 
 /// **Eight hundred bare-handed people cannot kill a mammoth.** Not slowly — not at all
-/// (§0.2, the case the whole arc exists for). `attack 1` against `defense 12` is `max(0, −11) = 0`,
-/// so the party does *no damage*, at any headcount, and the answer is exactly zero rather than
-/// merely small.
+/// (§0.2, the case the whole arc exists for). `attack 1` against `defense 12` lands a blow with
+/// chance `1/13`, and the crowd that can ring a mammoth is capped (about seventeen), so the damage a
+/// party can do in a turn is bounded however many people it sends: it stays under one body.
 ///
 /// **And it costs them people**, which is the other half: engaging a mammoth bare-handed is a way to
 /// lose your band, not a slow way to feed it.
 #[test]
 fn no_headcount_of_bare_hands_kills_a_mammoth() {
     let bare = HuntingParty::builtin_unequipped();
-    // §0.2's own number is eight hundred; the sweep runs far past it because *"exactly zero, not
-    // merely small"* is the claim. A soft `p = a/(a+d)` gate gives a bare hand `1/13` of a point
-    // against a mammoth, which stays under one 500-durability body at 800 hunters and clears **fifteen
-    // of them** at the top of this sweep — so this is the headcount that tells the two models apart.
+    // §0.2's own number is eight hundred; the sweep runs far past it because the claim is that
+    // the crowd cap, not the headcount, bounds the damage: a hundred thousand hunters do no more than
+    // the seventeen who fit round the body.
     for workers in [1, 20, 100, 800, 100_000] {
         let (killed, casualties, fought) = hunt_once(MAMMOTH, workers, &bare);
         assert_eq!(
@@ -162,46 +161,57 @@ fn no_headcount_of_bare_hands_kills_a_mammoth() {
     );
 }
 
-/// **No quantity of attackers rolls through the gate over any horizon** (§4.7) — the property a
-/// probabilistic gate would silently break. Eight hundred bare hands hunting the same mammoth herd
-/// every turn for a long run take nothing on every single one of them.
+/// **No quantity of bare hands makes a mammoth a food source, over any horizon** (§4.7) — the
+/// property a soft gate would break. There is no gate now: a bare hand lands a sliver of its blows
+/// on a mammoth, and a landed blow is `1/500` of a body, and a lucky blow is `(1/500)^steepness`.
+/// So the horde does not take *exactly* nothing — it takes a vanishing share of what the spear takes.
+///
+/// A horde on a mammoth herd every turn for a long run, its kills per turn against the same horde
+/// armed with spears.
 #[test]
-fn a_bare_handed_horde_takes_nothing_over_any_horizon() {
-    /// Long enough that a `p = a/(a+d)` soft gate would have killed the mammoth many times over —
-    /// §4.7 measures that model at sixteen turns for this exact party.
+fn a_bare_handed_horde_takes_a_sliver_of_what_spears_take_over_any_horizon() {
+    /// Long enough that a soft gate with banking would have killed the herd many times over.
     const HORIZON: u32 = 200;
-    /// Sized past a soft gate for the same reason the sweep above is — see that comment. **Damage
-    /// banks between turns now** (§4.2), so a soft gate's trickle would accumulate into kills here;
-    /// the horde makes that certain rather than merely likely, and the hard gate still answers zero
-    /// because banking exactly `0` forever is still `0`.
+    /// Sized past anything the crowd cap lets fight one body.
     const HORDE: u32 = 100_000;
+    /// The bare horde's kills PER TURN may not reach this share of a speared turn's.
+    const SLIVER: f32 = 0.05;
 
     let fauna = deterministic_fauna();
+    let take_over = |party: &HuntingParty, turns: u32| {
+        let mut herd = herd_of(&fauna, MAMMOTH);
+        let mut killed = 0;
+        for turn in 0..turns {
+            // Composed before the mutable borrow, exactly as every real take path composes it.
+            let seed = core_sim::retreat_seed(u64::from(turn), u64::from(turn), &herd.id, HORDE);
+            killed += hunt_take(
+                &mut herd,
+                HORDE as f32,
+                STRIP_IT_BARE,
+                equipped_haul_rate(),
+                party,
+                &fauna,
+                NO_CARRY_LIMIT,
+                // A real per-event seed, varying per turn exactly as the take path composes it — so
+                // this is not passing because one lucky draw was reused.
+                HuntDraw::Seeded(seed),
+            )
+            .take
+            .killed;
+        }
+        killed
+    };
 
-    let bare = HuntingParty::builtin_unequipped();
-    let mut herd = herd_of(&fauna, MAMMOTH);
-    let standing = herd.biomass;
-
-    for turn in 0..HORIZON {
-        // Composed before the mutable borrow, exactly as every real take path composes it.
-        let seed = core_sim::retreat_seed(u64::from(turn), u64::from(turn), &herd.id, HORDE);
-        let outcome = hunt_take(
-            &mut herd,
-            HORDE as f32,
-            STRIP_IT_BARE,
-            equipped_haul_rate(),
-            &bare,
-            &fauna,
-            NO_CARRY_LIMIT,
-            // A real per-event seed, varying per turn exactly as the take path composes it — so this
-            // is not passing because one lucky draw was reused.
-            HuntDraw::Seeded(seed),
-        );
-        assert_eq!(outcome.take.killed, 0, "turn {turn} broke the gate");
-    }
-    assert_eq!(
-        herd.biomass, standing,
-        "the herd must not have lost a single unit of biomass over {HORIZON} turns"
+    let bare = take_over(&HuntingParty::builtin_unequipped(), HORIZON);
+    let speared_one_turn = take_over(&HuntingParty::builtin_equipped(), 1);
+    assert!(
+        speared_one_turn > 0,
+        "liveness: the same horde WITH spears takes mammoths, or the comparison is vacuous"
+    );
+    assert!(
+        bare as f32 / (HORIZON as f32) < SLIVER * speared_one_turn as f32,
+        "{HORIZON} turns of {HORDE} bare hands took {bare} mammoths against {speared_one_turn} \
+         for ONE speared turn"
     );
 }
 
@@ -543,8 +553,12 @@ fn a_sub_threshold_party_kills_after_enough_turns() {
     let party = HuntingParty::builtin_equipped();
     let threshold = {
         let quarry = fauna.species_by_display(MAMMOTH).expect("shipped species");
-        let per_hunter =
-            core_sim::strike_damage(party.best_equipped_hunter().attack, quarry.combat.defense);
+        let per_hunter = core_sim::expected_damage_per_blow(
+            &party.best_equipped_hunter(),
+            core_sim::NEUTRAL_LANDING,
+            &quarry.combat,
+            &core_sim::CombatTuning::default(),
+        );
         (quarry.combat.durability / per_hunter).ceil()
     };
     assert!(
@@ -812,14 +826,8 @@ fn a_penned_animal_fights_exactly_as_a_wild_one_does() {
 #[test]
 fn hunt_ordering_does_not_change_outcomes() {
     let fauna = deterministic_fauna();
-    let base = HuntingParty::builtin_equipped();
-    let party = HuntingParty {
-        tuning: core_sim::CombatTuning {
-            hit_chance: 0.5,
-            ..base.tuning
-        },
-        ..base.clone()
-    };
+    // A defended deer: every swing is a roll, so the draw is live without staging a lever.
+    let party = HuntingParty::builtin_equipped();
     let quarry = fauna.quarry_fight_for(DEER);
 
     // Two distinct engagements, each with its own per-event seed.
@@ -853,22 +861,26 @@ fn hunt_ordering_does_not_change_outcomes() {
     );
 }
 
-/// **The shipped FIGHT consumes no randomness at all** — `hit_chance` is `1.0`, so every strike lands
-/// by identity and the seed cannot move the take (`docs/plan_hunt_through_combat.md` §6.4). It is the
-/// fight's half of what keeps `forecast == actual` an exact identity where nothing else is stochastic.
+/// **The shipped FIGHT is a roll, and its mean is the forecast's expectation** — every swing lands at
+/// `attack / (attack + defense)` and a landed blow may be lucky, so the seed moves the take
+/// (`docs/plan_battles.md`, the roll). What stays exact is the AVERAGE: over many seeds the live take
+/// sits on the expectation the forecast quotes, within what the draw's own spread allows.
 ///
-/// **The retreat is the other half, and it is no longer inert** — slice 7 authored a real
-/// `combat.wariness`, so the roster's own take *is* seed-dependent now. [`deterministic_fauna`] holds
-/// it at `0` here precisely so this pin keeps measuring `hit_chance` rather than silently becoming a
-/// statement about the retreat draw; `hunt_wariness.rs` asserts the seed-dependence deliberately.
+/// [`deterministic_fauna`] holds the retreat at `0`, so this measures the fight's roll alone.
 #[test]
-fn the_shipped_fight_is_seed_independent() {
+fn the_shipped_fight_is_a_roll_whose_mean_is_the_expectation() {
     const CREW: u32 = 40;
+    /// Seeds averaged. More makes the standard error small against the whole-body quantum.
+    const SEEDS: u64 = 400;
+    /// Standard errors of the mean the live average may sit from the expectation.
+    const SIGMAS: f32 = 4.0;
+    /// The take is floored to whole animals each turn, which reads the expectation low by up to one
+    /// body; that quantum is part of the tolerance, not a lever.
+    const WHOLE_BODY_QUANTUM: f32 = 1.0;
     let fauna = deterministic_fauna();
-
     let party = HuntingParty::builtin_equipped();
 
-    let take_at = |seed: u64| {
+    let killed_at = |seed: u64| {
         let mut herd = herd_of(&fauna, DEER);
         hunt_take(
             &mut herd,
@@ -881,16 +893,23 @@ fn the_shipped_fight_is_seed_independent() {
             HuntDraw::Seeded(seed),
         )
         .take
+        .killed as f32
     };
-    let baseline = take_at(0);
-    assert!(baseline.killed > 0, "liveness: the reference take is real");
-    for seed in [1_u64, 7, 999, u64::MAX] {
-        assert_eq!(
-            take_at(seed),
-            baseline,
-            "seed {seed} moved the shipped take"
-        );
-    }
+    let samples: Vec<f32> = (0..SEEDS).map(killed_at).collect();
+    let mean = samples.iter().sum::<f32>() / SEEDS as f32;
+    let variance = samples.iter().map(|k| (k - mean).powi(2)).sum::<f32>() / (SEEDS as f32 - 1.0);
+    let standard_error = (variance / SEEDS as f32).sqrt();
+
+    assert!(mean > 0.0, "liveness: the reference take is real");
+    assert!(
+        variance > 0.0,
+        "the roll is live: different seeds must be able to give different takes"
+    );
+    let expected = expected_brought_down(DEER, CREW, &party);
+    assert!(
+        (mean - expected).abs() <= SIGMAS * standard_error + WHOLE_BODY_QUANTUM,
+        "mean live take {mean} (se {standard_error}) must sit on the expectation {expected}"
+    );
 }
 
 /// **The take is bounded by the herd's own capacity seam, not by a raw field** — a guard that the
@@ -957,8 +976,14 @@ fn the_passive_device_beats_spears_on_every_small_game_row_and_takes_no_large_ga
     let intrinsic = CreaturesConfig::builtin().person();
     let fresh = BandEquipment::start_stocked(&core_sim::EquipmentConfig::builtin());
 
+    /// The empty kit — what a trap line falls back to above its mass bound.
+    const BARE_HANDS: &str = "bare hands";
     let party_for = |kit_id: &str, body_mass: f32| {
-        let kit = equipment.kit(kit_id).expect("the roster ships this kit");
+        let kit = if kit_id == BARE_HANDS {
+            equipment.no_kit()
+        } else {
+            equipment.kit(kit_id).expect("the roster ships this kit")
+        };
         HuntingParty::uniform(
             equipment.hunter_profile_against(intrinsic, &kit, &fresh, body_mass),
             combat.tuning(),
@@ -983,6 +1008,7 @@ fn the_passive_device_beats_spears_on_every_small_game_row_and_takes_no_large_ga
             ferocity: def.ferocity,
             wounds: DamageLedger::default(),
             fenced: 0.0,
+            food_per_body: 0.0,
         };
         let reached = animals_engaged(HUNTERS as f32, def.engage_rate);
         let stayed = party.stayers(
@@ -1026,17 +1052,18 @@ fn the_passive_device_beats_spears_on_every_small_game_row_and_takes_no_large_ga
         );
     }
 
-    // **AND THE OTHER HALF: A TRAP LINE TAKES NO LARGE GAME AT ALL.** Not "less than spears" —
-    // *none*. Reported from play: with a flat `attack 8` traps cleared a Red Deer's `defense 1` like
-    // everything else's and quietly became a universal upgrade, because attack is quarry-blind.
+    // **AND THE OTHER HALF: A TRAP LINE IS NO UPGRADE ON LARGE GAME.** Reported from play: with a
+    // flat `attack 8` traps cleared a Red Deer's defence like everything else's and quietly became a
+    // universal upgrade, because attack is quarry-blind.
     //
-    // `traps` now bounds its attack by `max_body_mass`, so above it the item grants nothing, the
-    // party falls back to the bare hand's `1`, and `max(0, 1 − defense)` is the EXISTING gate
-    // refusing the hunt. No "you cannot trap that" branch was added anywhere.
+    // `traps` bounds its attack by `max_body_mass`, so above it the item grants nothing and the party
+    // falls back to the bare hand's `1`. The roll no longer refuses that hunt outright — a bare hand
+    // lands a small share of its blows on a light body — but the trap line must take **exactly what
+    // bare hands take**, and spears must take more. No "you cannot trap that" branch exists anywhere.
     //
     // **Swept across every species above the bound**, not just the tightest one, because the bound is
-    // on MASS while the gate is on DEFENCE — checking Red Deer alone would pass a config whose
-    // ceiling had drifted up past a lighter animal.
+    // on MASS while the roll is on ATTACK AND DEFENCE — checking Red Deer alone would pass a config
+    // whose ceiling had drifted up past a lighter animal.
     for species in [
         "Desert Gazelle", // the lightest species above the bound (3.3), and the tightest case
         "Wild Sheep",
@@ -1045,21 +1072,21 @@ fn the_passive_device_beats_spears_on_every_small_game_row_and_takes_no_large_ga
         "Wild Horses",
         "Wild Aurochs",
         // **Thunder Mammoths are deliberately NOT here.** A mammoth's 500 durability needs more than
-        // one turn from 20 speared hunters (the accumulator, not the gate — `combat::DamageLedger`),
-        // so the spear arm reads `0` and the liveness assertion below could not tell "traps cannot"
-        // from "nobody can in one turn". The mammoth's own case is
-        // `no_headcount_of_bare_hands_kills_a_mammoth` in this file.
+        // one turn from 20 speared hunters (the accumulator), so the spear arm reads `0` and the
+        // liveness assertion below could not tell "traps cannot" from "nobody can in one turn".
     ] {
+        let trapped = take_of("trapping", species);
+        let bare = take_of(BARE_HANDS, species);
         assert_eq!(
-            take_of("trapping", species),
-            0.0,
-            "a trap line must take no {species} at all, at any headcount"
+            trapped, bare,
+            "a trap line must take no more {species} than bare hands do, at any headcount"
         );
-        // Liveness per row: spears must actually take this species, or "traps take none" is the
-        // trivial truth about quarry nobody can hunt.
+        // Liveness per row: spears must actually take more than the bare hand does, or "traps match
+        // bare hands" is the trivial truth about quarry nobody can hunt.
         assert!(
-            take_of("big_game", species) > 0.0,
-            "the speared arm must take {species}, or the trapping claim above is vacuous"
+            take_of("big_game", species) > bare,
+            "the speared arm must out-take bare hands on {species}, or the trapping claim above is \
+             vacuous"
         );
     }
 }
@@ -1141,12 +1168,44 @@ fn a_party_short_of_spears_fights_as_two_crews_and_the_bare_half_clears_no_defen
         party.crews[0].hunter.attack > party.crews[1].hunter.attack,
         "the armed crew swings the spear's tier and the other the bare hand's: {party:?}"
     );
-    assert_eq!(
-        core_sim::strike_damage(party.crews[1].hunter.attack, RED_DEER_DEFENSE),
-        0.0,
-        "the bare-handed crew must land EXACTLY nothing through a defence it cannot clear"
+    let lands = |crew: usize| {
+        core_sim::landing_chance(
+            party.crews[crew].hunter.attack,
+            RED_DEER_DEFENSE,
+            core_sim::NEUTRAL_LANDING,
+        )
+    };
+    assert!(
+        lands(1) < lands(0),
+        "the bare-handed crew lands a smaller share of its blows through a defence it cannot \
+         clear: {} vs {}",
+        lands(1),
+        lands(0)
     );
 }
+
+/// **The fight's expected take** — whole-and-fractional bodies brought down, at the expectation of
+/// every roll ([`HuntDraw::EXPECTED`]), so a comparison between two parties is not a comparison of
+/// two draws. The forecast's own seam: reach, retreat, then [`resolve_hunt_fight`].
+fn expected_brought_down(species: &str, workers: u32, party: &HuntingParty) -> f32 {
+    let fauna = deterministic_fauna();
+    let def = fauna
+        .species_by_display(species)
+        .expect("the fixture names a shipped species");
+    let quarry = fauna.quarry_fight_for(species);
+    let reached = animals_engaged(workers as f32, def.engage_rate);
+    let stayed = party.stayers(
+        core_sim::Contact::unclamped(reached),
+        def.combat.wariness,
+        HuntDraw::EXPECTED,
+    );
+    resolve_hunt_fight(stayed, workers as f32, party, &quarry, HuntDraw::EXPECTED)
+        .expected_brought_down
+}
+
+/// How far the partly-armed party's take may sit from the sum of its crews' separate takes, as a
+/// share of its own. The crews share one crowd round each animal, so the sum is exact up to float rounding.
+const SUM_OF_CREWS_TOLERANCE: f32 = 0.02;
 
 /// **THE TAKE IS THE SUM OF THE CREWS, NOT A SCALED SINGLE PROFILE** (issue #520).
 ///
@@ -1162,19 +1221,20 @@ fn a_partly_speared_partys_take_is_the_sum_of_its_crews() {
     let bare_half = partly_speared(HALF_ARMED_SPEARS as f32, 0, mass);
     let fully_armed = partly_speared(HALF_ARMED_PARTY as f32, HALF_ARMED_PARTY, mass);
 
-    let (mixed_kill, _, _) = hunt_once(DEER, HALF_ARMED_PARTY, &mixed);
-    let (armed_kill, _, _) = hunt_once(DEER, HALF_ARMED_SPEARS, &armed_half);
-    let (bare_kill, _, _) = hunt_once(DEER, HALF_ARMED_SPEARS, &bare_half);
-    let (whole_kill, _, _) = hunt_once(DEER, HALF_ARMED_PARTY, &fully_armed);
+    let mixed_kill = expected_brought_down(DEER, HALF_ARMED_PARTY, &mixed);
+    let armed_kill = expected_brought_down(DEER, HALF_ARMED_SPEARS, &armed_half);
+    let bare_kill = expected_brought_down(DEER, HALF_ARMED_SPEARS, &bare_half);
+    let whole_kill = expected_brought_down(DEER, HALF_ARMED_PARTY, &fully_armed);
 
-    assert_eq!(
-        bare_kill, 0,
-        "the bare half alone takes nothing — the gate, which is what makes the sum below legible"
+    assert!(
+        bare_kill < armed_kill,
+        "the bare half takes less than the armed half — it lands a smaller share through the \
+         defence ({bare_kill} vs {armed_kill})"
     );
-    assert_eq!(
-        mixed_kill,
-        armed_kill + bare_kill,
-        "the partly-armed party takes exactly what its crews take separately"
+    assert!(
+        (mixed_kill - (armed_kill + bare_kill)).abs() <= SUM_OF_CREWS_TOLERANCE * mixed_kill,
+        "the partly-armed party takes what its crews take separately: {mixed_kill} vs \
+         {armed_kill} + {bare_kill}"
     );
     // **Neither wrong answer**: the old uniform reading, and one that drops the bare crew's people
     // from the fight entirely.
@@ -1183,7 +1243,11 @@ fn a_partly_speared_partys_take_is_the_sum_of_its_crews() {
         "ten spears must not arm twenty hunters ({mixed_kill} vs {whole_kill})"
     );
     assert!(
-        armed_kill > 0,
+        mixed_kill > armed_kill,
+        "the bare crew's people are still in the fight ({mixed_kill} vs {armed_kill})"
+    );
+    assert!(
+        armed_kill > 0.0,
         "liveness — the armed half really takes deer, or every equality above is about zero"
     );
 }
@@ -1192,38 +1256,39 @@ fn a_partly_speared_partys_take_is_the_sum_of_its_crews() {
 // WEAR FOLLOWS THE WORK ACTUALLY DONE — `WearQuantum::Strike`
 // ---------------------------------------------------------------------------------------------
 
-/// **TEN HUNTERS, ENOUGH DAMAGE FOR FIVE DEER, TWO STANDING: FOUR SPEARS' WORTH OF WEAR.**
+/// **ENOUGH DAMAGE FOR MORE BODIES THAN STAND: THE WEAR IS CHARGED ON THE SHARE THAT FOUND A BODY.**
 ///
 /// The rule, not an illustration of it — `charged = strikes_landed × (absorbed / dealt)`, where
 /// `absorbed` is what the standing bodies could take (`crate::damage_absorbed`, the same clamp the
 /// damage ledger applies). Overkill against a thin herd is not free, but neither is it billed as if
-/// every blow found a body: two-fifths of the party's damage went into an animal, so two-fifths of
-/// its swing is charged.
+/// every blow found a body.
 ///
-/// The quarry is synthetic so the arithmetic is exact and legible: `durability 20`, `defense 10`
-/// against the spear's `attack 20` ⇒ **10 damage a blow**, so ten hunters deal `100` — five bodies —
-/// with **two** standing.
+/// The quarry is synthetic so the roll is certain and the arithmetic exact: `defense 0` makes every
+/// swing land (`attack / (attack + 0) = 1`), and a spear's blow equals the body's `durability`, so a
+/// landed blow is a whole body whatever the lucky roll says. The landed count and the damage are read
+/// from the very function the fight rolls ([`core_sim::blows_struck_seeded`]), so what the test
+/// expects is derived from the config rather than typed in.
 #[test]
 fn the_strike_charge_is_the_share_of_the_blow_the_bodies_could_absorb() {
     const HUNTERS: f32 = 10.0;
     const STANDING: f32 = 2.0;
-    /// `attack 20 − defense 10`, so ten hunters deal exactly five bodies' worth.
-    const DAMAGE_PER_BLOW: f32 = 10.0;
+    /// A body no thicker than the spear's blow, so one landed blow is one body.
     const BODY_DURABILITY: f32 = 20.0;
-    /// Two bodies of the five the party paid for — Ray's `2/5`.
-    const ABSORBED_SHARE: f32 = STANDING * BODY_DURABILITY / (HUNTERS * DAMAGE_PER_BLOW);
-    const CHARGED_STRIKES: f32 = HUNTERS * ABSORBED_SHARE;
+    /// Rounding slack on the charge — the arithmetic is exact to float precision.
+    const CHARGE_TOLERANCE: f32 = 1e-3;
 
-    let deer_defense = 20.0 - DAMAGE_PER_BLOW;
     // A fully-speared party, so every one of the ten swings and there is exactly one crew to bill.
     let party = partly_speared(HUNTERS, HUNTERS as u32, /* unbounded */ 1.0);
     let quarry = QuarryFight {
         profile: CombatStats {
             attack: 0.0,
-            defense: deer_defense,
+            defense: 0.0,
             durability: BODY_DURABILITY,
             range: core_sim::RangeBand::Melee,
             wariness: 0.0,
+            full_strength: 1.0,
+            crowd_falloff: 0.0,
+            body_mass: 0.0,
         },
         // **Both arms, because they are two code paths to one answer.** `0` takes the one-sided fast
         // path (§4.5), anything positive takes `combat::resolve_fight`; a charge that differed
@@ -1231,7 +1296,26 @@ fn the_strike_charge_is_the_share_of_the_blow_the_bodies_could_absorb() {
         ferocity: 0.0,
         wounds: DamageLedger::default(),
         fenced: 0.0,
+        food_per_body: 0.0,
     };
+
+    let blows = core_sim::blows_struck_seeded(
+        HUNTERS * party.crews[0].share,
+        &party.crews[0].hunter,
+        core_sim::NEUTRAL_LANDING,
+        &quarry.profile,
+        STANDING,
+        &party.tuning,
+        0,
+    );
+    let dealt = blows.damage * party.tuning.lethality;
+    let room = STANDING * BODY_DURABILITY;
+    assert!(
+        dealt > room,
+        "liveness: the party must deal more than the bodies can take ({dealt} vs {room}), or there is \
+         no overkill to scale the charge by"
+    );
+    let charged_strikes = blows.landed * (room / dealt);
 
     for ferocity in [0.0, 0.5] {
         let fight = resolve_hunt_fight(
@@ -1247,9 +1331,9 @@ fn the_strike_charge_is_the_share_of_the_blow_the_bodies_could_absorb() {
             "one crew, one charge (ferocity {ferocity})"
         );
         assert!(
-            (fight.strike_charges[0].strikes - CHARGED_STRIKES).abs() < 1e-4,
-            "ten hunters with five deer's worth of damage and two standing must be charged \
-             {CHARGED_STRIKES} strikes, not {} (ferocity {ferocity})",
+            (fight.strike_charges[0].strikes - charged_strikes).abs() < CHARGE_TOLERANCE,
+            "a party that dealt {dealt} against room for {room} must be charged {charged_strikes} \
+             strikes, not {} (ferocity {ferocity})",
             fight.strike_charges[0].strikes
         );
         // Liveness: they really did bring the two down, so this is a charge for work performed.
@@ -1257,13 +1341,14 @@ fn the_strike_charge_is_the_share_of_the_blow_the_bodies_could_absorb() {
     }
 }
 
-/// **A BARE-HANDED CREW IS CHARGED NOTHING, BECAUSE IT HOLDS NOTHING AND LANDED NOTHING**
+/// **A BARE-HANDED CREW IS CHARGED NOTHING, BECAUSE IT HOLDS NOTHING TO WEAR OUT**
 /// (issue #520 + the strike quantum).
 ///
-/// The two halves are separate guarantees and both are asserted: the run's strikes are **zero**
-/// (the gate skips a pairing it cannot clear, so no blow is drawn), and its narrowed kit carries no
-/// spears, so even a non-zero count would charge nothing. A speared party short of spears therefore
-/// spends its gear at the rate of the people actually holding it.
+/// The two halves are separate guarantees and both are asserted: the run lands fewer strikes than
+/// the speared run (the roll gives a bare hand a smaller chance through a defence it cannot clear,
+/// not none), and its narrowed kit carries no spears, so whatever it lands charges nothing. A
+/// speared party short of spears therefore spends its gear at the rate of the people actually
+/// holding it.
 #[test]
 fn a_bare_handed_crew_is_charged_no_strikes() {
     let mass = deer_body_mass();
@@ -1290,9 +1375,11 @@ fn a_bare_handed_crew_is_charged_no_strikes() {
         "the speared crew really swung: {:?}",
         fight.strike_charges
     );
-    assert_eq!(
-        fight.strike_charges[1].strikes, 0.0,
-        "the bare-handed crew cleared no defence, so it landed nothing to be charged for"
+    assert!(
+        fight.strike_charges[1].strikes < fight.strike_charges[0].strikes,
+        "the bare-handed crew lands a smaller share of its blows through the deer's defence than \
+         the spears do: {:?}",
+        fight.strike_charges
     );
     assert!(
         !fight.strike_charges[1]

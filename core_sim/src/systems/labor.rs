@@ -301,6 +301,8 @@ pub struct LaborConfigs<'w> {
     pub ladder: Res<'w, LadderConfigHandle>,
     pub wellbeing: Res<'w, WellbeingConfigHandle>,
     pub combat: Res<'w, CombatConfigHandle>,
+    /// Test-only: present in a harness, holds live hunts at the roll's expectation.
+    pub hold_hunts: Option<Res<'w, crate::combat_config::HoldHuntsAtExpectation>>,
     pub creatures: Res<'w, CreaturesConfigHandle>,
     pub equipment: Res<'w, EquipmentConfigHandle>,
     /// The materials table — needed to turn a source's stated reading into the batch's merge key
@@ -3381,7 +3383,7 @@ fn build_is_stalled_on_materials(
 }
 
 /// **IS ANYTHING COMING FOR THIS BAND** — [`ShedFacts::threatened`], and **the same trigger
-/// [`advance_predator_raids`] fires on**: a carnivore with `aggression > 0` (a herbivore never
+/// [`crate::battle::resolve_battles`] fires on**: a carnivore with `aggression > 0` (a herbivore never
 /// raids, and an unaggressive carnivore does not either) standing within
 /// `fauna.predators.raid_radius` of the band's tile.
 ///
@@ -3414,7 +3416,7 @@ fn band_is_threatened(
 }
 
 /// **THE RAID ATTACK AT WHICH A PACK DOES NOT COME AT ALL** — `attack × aggression`'s own gate in
-/// [`advance_predator_raids`], named here so [`band_is_threatened`] states the same threshold rather
+/// [`crate::battle::resolve_battles`], named here so [`band_is_threatened`] states the same threshold rather
 /// than a bare zero.
 const NO_RAID_ATTACK: f32 = 0.0;
 
@@ -6033,6 +6035,7 @@ pub fn advance_labor_allocation(
     // ([`settle_hunt_band_side`]).
     mut belief: ResMut<BeliefRegistry>,
 ) {
+    crate::staffing::clear_shared_curves();
     let PerTileWorks {
         mut roads,
         mut tile_improvements,
@@ -6082,6 +6085,7 @@ pub fn advance_labor_allocation(
     // the hunting party (the hunters on that herd) vs the animal's fighting stock and applies the
     // band-side casualties. Hoisted out of the per-cohort loop — neither changes within a turn.
     let combat_config = configs.combat.get();
+    let hold_hunts = configs.hold_hunts.as_ref().map(|hold| **hold);
     let combat_tuning = combat_config.tuning();
     // The hunt's own baseline hazard, per animal engaged — hoisted with the tuning it rides beside.
     let hunt_injury_damage = combat_config.hunt_injury_damage_per_animal;
@@ -6299,7 +6303,10 @@ pub fn advance_labor_allocation(
         // is priced on one kit state: a kit that expires part-way through the loop must not pay two
         // different rates to two herds in the same turn.
         // Normalize each turn: if `working` shrank, trim assignments so Σ ≤ available.
-        let available = available_workers(cohort.working);
+        // **A carried-over battle's militia are not in the pool**: `muster_carried_battles` stamped
+        // them before this pass, so the battle outranks the work they would have done.
+        let available =
+            available_workers(cohort.working).saturating_sub(allocation.militia_in_battle);
         // **Sized to the band's workers** — a spawn stocks a party's worth, so the absent-component
         // fallback has to as well or a fixture band would resolve as one armed hand and the rest
         // bare ([`BandEquipment::start_stocked_for`]).
@@ -9229,12 +9236,30 @@ pub fn advance_labor_allocation(
                         // **One draw model means one basis** — the same [`fauna::take_room`] the
                         // range take is bounded by, growth share and all, so a penned herd below its
                         // own climbing floor is not quietly harvested on a different rule.
-                        // **THE MEAT SIDE OF THE ROOM** (`docs/plan_pen_standing_yield.md` §1). It
-                        // sizes this row's `workers_needed`, and no number of extra hands increases
-                        // milk — so a committed herd wants haulers for the cull it will actually
-                        // perform, which is the same scaled room the seed's `ceiling_at` quotes.
-                        let production =
-                            fauna::herd_take_room(herd, *floor, &fauna) * herd.meat_take_fraction();
+                        // **THE CREW THE ROW ASKS FOR, STRUCK PRE-TAKE** - the curve's plateau
+                        // ([`curve_workers_needed`]) on the herd the keepers find, before the
+                        // slaughter draws it down. A pen's handling crew, never a haul count.
+                        let workers_needed = curve_workers_needed(
+                            herd,
+                            &fauna,
+                            &equipment_cfg,
+                            &crew_kit,
+                            &band_kit,
+                            &item_budget,
+                            &assignment.target,
+                            allocation.priority_on(&assignment.target),
+                            CurveCombat {
+                                intrinsic: person_profile,
+                                tuning: combat_tuning,
+                                hunt_injury_damage_per_animal: hunt_injury_damage,
+                                range_sigmas: combat_config.forecast_range_sigmas,
+                            },
+                            *floor,
+                            baseline_haul_rate,
+                            drives_known,
+                            available,
+                            dealt_kitted_heads(assignment),
+                        );
                         // **Collection** (slice 7 — the Field's twin): the keeper still has to carry
                         // the meat home, so the take is capped by the crew's own throughput — the
                         // *same* `per_worker_biomass_capacity` a wild hunt is capped by. The pen
@@ -9309,12 +9334,10 @@ pub fn advance_labor_allocation(
                             &party_for(herd.body_mass),
                             &fauna,
                             f32::INFINITY,
-                            fauna::HuntDraw::Seeded(fauna::retreat_seed(
-                                sim_config.map_seed,
-                                tick.0,
-                                &herd.id,
-                                workers,
-                            )),
+                            crate::combat_config::live_hunt_draw(
+                                hold_hunts.as_ref(),
+                                fauna::retreat_seed(sim_config.map_seed, tick.0, &herd.id, workers),
+                            ),
                         );
                         let take = outcome.take;
                         // **A pen charges TWO quanta over TWO DIFFERENT NUMBERS: the sled is charged
@@ -9869,33 +9892,8 @@ pub fn advance_labor_allocation(
                             // haul term out of the `max` and leaves the handling crew — the crew a
                             // pen actually wants — to answer alone.
                             // **Crew-independent** (`docs/plan_site_crews.md` §4): the haul walked over
-                            // the row's own units, armed hands first ([`fauna::hunt_crew_needed`]).
-                            workers_needed: fauna::hunt_crew_needed(
-                                production,
-                                herd,
-                                &fauna,
-                                &item_budget.reach_coverage_for_source(
-                                    &assignment.target,
-                                    &crew_kit,
-                                    take_hands,
-                                    &band_kit,
-                                    &equipment_cfg,
-                                ),
-                                |kit| {
-                                    equipment_cfg.hunt_per_worker_biomass_capacity(
-                                        baseline_haul_rate,
-                                        kit,
-                                        &band_kit,
-                                    )
-                                },
-                                equipment_cfg.hunt_per_worker_biomass_capacity(
-                                    baseline_haul_rate,
-                                    &equipment_cfg.no_kit(),
-                                    &band_kit,
-                                ),
-                                &party_for(herd.body_mass),
-                                drives_known,
-                            ),
+                            // the row's own units, armed hands first ([`fauna::CrewCurve`]).
+                            workers_needed,
                             overdraws: false,
                         };
                         // **THE BAND'S SIDE OF THE SAME FIGHT** — a contained bull still gores. The
@@ -9923,6 +9921,30 @@ pub fn advance_labor_allocation(
                     // to **whole animals** against the crew's collection (slice 8). It hands back the
                     // kill in biomass — killed / carried / wasted — and has already drawn every animal
                     // killed off the herd. The hunt keeps `killed_biomass()`, the whole kill.
+                    // **THE CREW THE ROW ASKS FOR, STRUCK PRE-TAKE** - the curve's plateau
+                    // ([`curve_workers_needed`]) on the herd as `hunt_take` finds it, before the
+                    // kill draws it down.
+                    let workers_needed = curve_workers_needed(
+                        herd,
+                        &fauna,
+                        &equipment_cfg,
+                        &crew_kit,
+                        &band_kit,
+                        &item_budget,
+                        &assignment.target,
+                        allocation.priority_on(&assignment.target),
+                        CurveCombat {
+                            intrinsic: person_profile,
+                            tuning: combat_tuning,
+                            hunt_injury_damage_per_animal: hunt_injury_damage,
+                            range_sigmas: combat_config.forecast_range_sigmas,
+                        },
+                        *floor,
+                        baseline_haul_rate,
+                        drives_known,
+                        available,
+                        dealt_kitted_heads(assignment),
+                    );
                     let biomass_before = herd.biomass;
                     // **The escapement room, resolved PRE-take** — the stock standing above this
                     // assignment's floor, in biomass and before the whole-animal quantiser. Two
@@ -9962,12 +9984,10 @@ pub fn advance_labor_allocation(
                         &party_for(herd.body_mass),
                         &fauna,
                         f32::INFINITY,
-                        fauna::HuntDraw::Seeded(fauna::retreat_seed(
-                            sim_config.map_seed,
-                            tick.0,
-                            &herd.id,
-                            workers,
-                        )),
+                        crate::combat_config::live_hunt_draw(
+                            hold_hunts.as_ref(),
+                            fauna::retreat_seed(sim_config.map_seed, tick.0, &herd.id, workers),
+                        ),
                     );
                     let take = outcome.take;
                     // **BOTH KITS ARE CHARGED FOR USE, AND ONLY FOR USE** (the minimal TOE,
@@ -10588,38 +10608,8 @@ pub fn advance_labor_allocation(
                     // pen's site went on inverting a sled the take had stopped reading.
                     //
                     // **Crew-independent** (`docs/plan_site_crews.md` §4): the haul walked over the
-                    // row's own units, armed hands first ([`fauna::hunt_crew_needed`]), so a hand
+                    // row's own units, armed hands first ([`fauna::CrewCurve`]), so a hand
                     // the row's units do not reach is counted bare rather than diluting every hand.
-                    let workers_needed = fauna::hunt_crew_needed(
-                        // **The meat side of the room, and ONLY here.** The two gates above read
-                        // `standing_above_floor` raw and must go on doing so: a fully committed herd
-                        // is still a herd to gentle, to fence and to learn from. What scales is the
-                        // crew this row asks for, because no number of extra hands increases milk.
-                        standing_above_floor * herd.meat_take_fraction(),
-                        herd,
-                        &fauna,
-                        &item_budget.reach_coverage_for_source(
-                            &assignment.target,
-                            &crew_kit,
-                            take_hands,
-                            &band_kit,
-                            &equipment_cfg,
-                        ),
-                        |kit| {
-                            equipment_cfg.hunt_per_worker_biomass_capacity(
-                                baseline_haul_rate,
-                                kit,
-                                &band_kit,
-                            )
-                        },
-                        equipment_cfg.hunt_per_worker_biomass_capacity(
-                            baseline_haul_rate,
-                            &equipment_cfg.no_kit(),
-                            &band_kit,
-                        ),
-                        &party_for(herd.body_mass),
-                        drives_known,
-                    );
                     // **The arrival schedule — computed POST-take, unlike `realized`.** It
                     // answers "when does the next food land", so it must start from the state the
                     // turn leaves behind: projecting from the pre-take state would re-promise the
@@ -10673,8 +10663,8 @@ pub fn advance_labor_allocation(
                         eaten_fraction: 1.0,
                         arrivals,
                         // Resolved: a fact, so the band is a point. This is
-                        // the row whose *seeded* twin carries a real distribution once `wariness` or
-                        // a sub-1 `hit_chance` is authored.
+                        // the row whose *seeded* twin carries a real distribution: `wariness` and
+                        // the fight's blow roll.
                         range: YieldRange::certain(provisions.to_f32()),
                     };
                     // **The fight already happened — inside the take** (`docs/plan_hunt_through_combat.md`
@@ -11605,7 +11595,7 @@ pub fn advance_labor_allocation(
                     // they are a band-wide standing guard (border/camp patrol), not a hunting escort, so
                     // they do **not** mitigate hunt danger (the hunting party answers that itself, via
                     // its own equipment). But warriors are **no longer inert overall** (Phase 1b): the
-                    // warrior head-count is now **consumed by [`advance_predator_raids`]** as the band's
+                    // warrior head-count is now **consumed by [`crate::battle::resolve_battles`]** as the band's
                     // defending contingent when a carnivore raids its camp. Keep this branch.
                 }
             }
@@ -14308,7 +14298,7 @@ pub(crate) struct BandFlip {
 /// A source a labor row works that can carry an improvement — the patch's tile or the herd's id.
 /// Every other target (a role, a deposit) has no people-level `owner`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum OwnableSource {
+pub(crate) enum OwnableSource {
     /// Row-major `(y, x)` — a `UVec2` has no order, and a set of sources must iterate in one.
     Patch(u32, u32),
     Herd(String),
@@ -14326,7 +14316,7 @@ impl OwnableSource {
 
 /// The ownable sources a band's labor rows name — every row, staffed or held at zero hands, since a
 /// held row is still that band's work.
-fn ownable_sources(allocation: &LaborAllocation) -> BTreeSet<OwnableSource> {
+pub(crate) fn ownable_sources(allocation: &LaborAllocation) -> BTreeSet<OwnableSource> {
     allocation
         .assignments
         .iter()
@@ -14891,454 +14881,6 @@ pub(crate) struct MigrationTally {
 impl MigrationTally {
     pub fn immigrated_total(&self) -> u32 {
         self.immigrated_own + self.immigrated_foreign.values().sum::<u32>()
-    }
-}
-
-/// The config handles [`advance_predator_raids`] reads, bundled into one `SystemParam` (the
-/// [`LaborConfigs`] idiom) so the system stays within Bevy's argument budget without silencing clippy.
-/// Each is resolved to its `Arc` once at the top of the system.
-#[derive(bevy::ecs::system::SystemParam)]
-pub struct RaidConfigs<'w> {
-    pub fauna: Res<'w, FaunaConfigHandle>,
-    pub combat: Res<'w, CombatConfigHandle>,
-    pub creatures: Res<'w, CreaturesConfigHandle>,
-    pub equipment: Res<'w, EquipmentConfigHandle>,
-    /// The tables the band's take-kit claims are struck off ([`crate::take_claims`]) — the warrior
-    /// line's share of the ledger is settled beside every take row's claim.
-    pub labor: Res<'w, LaborConfigHandle>,
-    pub flora: Res<'w, FloraConfigHandle>,
-    pub ladder: Res<'w, LadderConfigHandle>,
-    pub materials: Res<'w, crate::materials_config::MaterialsConfigHandle>,
-    pub extraction: Res<'w, crate::extraction_config::ExtractionConfigHandle>,
-    /// What a death adds to the place it happens on (`crate::belief`).
-    pub belief: Res<'w, BeliefConfigHandle>,
-    /// What each people has learned (#799) — the warrior line's take-kit claim is struck at the
-    /// reach the band's hunt rows have, so it reads the band's `drives`. Optional, for the minimal
-    /// worlds that never insert a ledger.
-    pub discovery: Option<Res<'w, DiscoveryProgressLedger>>,
-}
-
-/// **Predators Phase 1b — the raid trigger, and the Warrior role's first live consumer**
-/// (`docs/plan_predators.md`). A carnivore with `aggression > 0` within `predators.raid_radius` of a
-/// resident band turns on its camp; the band is defended by its **Warriors** (the head-count assigned
-/// to [`LaborTarget::Warrior`]). Like the hunt-danger adapter, this builds a [`FightPayload`], resolves
-/// it through the neutral combat subsystem, and applies **only the band/defender side's** casualties —
-/// working-age only this phase (`wounded` is surfaced in the feed but mechanically inert, as in
-/// Phase 0). Runs in the Population stage right after [`advance_labor_allocation`], so warrior counts
-/// and band positions are current.
-///
-/// **Why the band side is TWO contingents, and why that is load-bearing** (do not "simplify" it into a
-/// warriors-only side): the placeholder resolver clamps a side's losses to *its own* headcount, so a
-/// side with `count 0` takes ZERO losses. A warriors-only band side would therefore give a
-/// **0-warrior band zero casualties** — the exact inverse of "an under-guarded band costs it people".
-/// So the band's *exposed populace* is present as its own contingent (the thing that can die, at
-/// **zero attack** — it dilutes the blow and adds no offense), and the Warriors are the *additional
-/// armed defenders* that add power (cutting the enemy-relative loss ratio) and shift the kill/wound
-/// split toward wounded. The aggressor's engaged count is a **single** representative of the pack, a
-/// deliberate Phase-1b simplification that keeps `power_enemy` modest (≈ `attack × aggression`) so a
-/// handful of warriors at attack 1 can meaningfully reduce `(power_enemy / power_self)` — with the
-/// whole pack engaged, warriors could never keep up and every raid would be a massacre. Scaling the
-/// engaged count with pack size is a Phase-2+ refinement.
-/// **One warrior crew's contingent key stem**, index-suffixed per crew: a band that could arm only
-/// some of its warriors fields several runs, and two contingents sharing a key would read as one.
-const WARRIOR_CONTINGENT: &str = "warrior";
-/// The unarmed populace's contingent key — the people the raid can kill who are holding nothing.
-const EXPOSED_CONTINGENT: &str = "person";
-
-/// **One warrior line's contingent key**, index-suffixed — spelled once so the payload that names it
-/// and the wear charge that reads its strikes back cannot disagree about the spelling.
-fn warrior_contingent_key(index: usize) -> String {
-    format!("{WARRIOR_CONTINGENT}#{index}")
-}
-
-/// **The raid's aggressor is a single representative of the pack** (Predators Phase 1b) — named
-/// because the absorbed-damage clamp divides by it, and a bare `1.0` beside a `CombatStats` reads
-/// like a multiplier rather than a head count.
-const ONE_PACK_REPRESENTATIVE: f32 = 1.0;
-
-#[allow(clippy::too_many_arguments)] // the raid's inputs plus the sources the take claims read
-pub fn advance_predator_raids(
-    herds: Res<HerdRegistry>,
-    forage_registry: Res<ForageRegistry>,
-    deposits: Res<crate::extraction::DepositRegistry>,
-    tile_registry: Res<TileRegistry>,
-    food_modules: Query<&FoodModuleTag>,
-    configs: RaidConfigs,
-    sim_config: Res<SimulationConfig>,
-    tick: Res<SimulationTick>,
-    mut event_log: ResMut<CommandEventLog>,
-    tiles: Query<&Tile>,
-    mut bands: Query<
-        (
-            Entity,
-            &mut PopulationCohort,
-            &mut LaborAllocation,
-            Option<&mut BandEquipment>,
-        ),
-        With<ResidentBand>,
-    >,
-    // **Belief on a place** — a raid kills the band where it stands, so its dead are credited to
-    // that tile.
-    mut belief: ResMut<BeliefRegistry>,
-) {
-    // Resolved once — none of these change within a turn (the hunt-danger adapter's discipline).
-    let fauna = configs.fauna.get();
-    let tuning = configs.combat.get().tuning();
-    let person = configs.creatures.get().person();
-    let equipment_cfg = configs.equipment.get();
-    let belief_cfg = configs.belief.get();
-    let raid_radius = fauna.predators.raid_radius;
-    let raid_exposure = fauna.predators.raid_exposure;
-    let raid_yield_forfeit_fraction = fauna.predators.raid_yield_forfeit_fraction;
-    let width = sim_config.grid_size.x;
-    let wrap = sim_config.map_topology.wrap_horizontal;
-    let map_seed = sim_config.map_seed;
-    let tick = tick.0;
-
-    for (entity, mut cohort, mut alloc, mut band_equipment) in bands.iter_mut() {
-        // Reset the per-turn raid forfeit up front — this system is its only writer, so a band that
-        // is NOT raided this turn must read `0.0` rather than keep last turn's debit.
-        alloc.last_raid_forfeit = 0.0;
-        let Ok(band_pos) = tiles.get(cohort.current_tile).map(|t| t.position) else {
-            continue;
-        };
-        // Working-age adults are both the defenders and the only bracket Phase-1b casualties come from,
-        // so a band with none of them neither defends nor dies.
-        let working_age = cohort.working.to_f32();
-        if working_age <= 0.0 {
-            continue;
-        }
-        let faction = cohort.faction;
-        // Warriors can't exceed the working-age adults present; the rest of the exposed bracket is the
-        // populace that stands in the pack's path (bounded by the `raid_exposure` dial).
-        let warriors = alloc.workers_on(&LaborTarget::Warrior) as f32;
-        let warrior_count = warriors.min(working_age);
-        let exposed = raid_exposure.min((working_age - warrior_count).max(0.0));
-        // **THE WARRIOR ROLE'S TOE.** The kit staffed on the Warrior row swaps the defenders' whole
-        // `attack` tier the same way a spear swaps a hunter's — clubs at `6` over the bare hand's
-        // `1` from the `person` roster row. It is resolved through `warrior_profile`, the *same*
-        // seam and the same `attack` stat a hunt resolves through, so a weapon is a weapon whichever
-        // role carries it; what keeps a spear out of a raid is the kit's `jobs` list.
-        //
-        // **Only the warrior contingent is armed.** The exposed populace below stays at `attack 0`
-        // whatever the band's kit — they are the people who are *not* holding anything, which is the
-        // whole reason they are a separate contingent.
-        //
-        // **AND THE CLUBS ONLY GO ROUND SO FAR** (`equipment.md` → "the partly-equipped party"). A
-        // band holding three clubs and standing eight warriors up arms three of them; the other
-        // five defend at the bare hand's `1`. Resolved through the same `coverage` seam the hunt
-        // uses, so the two roles cannot disagree about what "the band owns three of these" means.
-        //
-        // **AND THE BAND'S OTHER ROWS ARE HOLDING THINGS TOO** — the clubs are cut from this band's
-        // share of the ledger ([`LaborAllocation::item_budget`]), the same budget the work rows are
-        // cut from, so a warrior row cannot arm itself off gear a hunt row is already carrying. No
-        // shipped kit puts an item in both, which is why this reads identically today.
-        let warrior_kit = alloc.kit_on(&LaborTarget::Warrior, &equipment_cfg);
-        // `None`: the warrior line reads clubs alone, which no `extract` row's narrowing can move.
-        // **SETTLED ON EVERY ROW'S CLAIM** ([`crate::take_claims::row_claims`]), the turn's own
-        // settlement struck again off the same sources.
-        let no_wear = BandEquipment::default();
-        let claims = {
-            let ground_of = |pos: UVec2| {
-                tile_registry
-                    .index(pos.x, pos.y)
-                    .and_then(|entity| tiles.get(entity).ok())
-                    .cloned()
-            };
-            let season_of = |pos: UVec2| {
-                tile_registry
-                    .index(pos.x, pos.y)
-                    .and_then(|entity| food_modules.get(entity).ok())
-                    .map_or(NO_FORAGE_SEASON, |module| module.seasonal_weight.max(0.0))
-            };
-            crate::take_claims::row_claims(
-                &crate::take_claims::ClaimSources {
-                    forage: &forage_registry,
-                    herds: &herds,
-                    deposits: &deposits,
-                    ground_of: &ground_of,
-                    season_of: &season_of,
-                    map_seed,
-                    labor: &configs.labor.get(),
-                    flora: &configs.flora.get(),
-                    fauna: &fauna,
-                    equipment: &equipment_cfg,
-                    extraction: &configs.extraction.get(),
-                    ladder: &configs.ladder.get(),
-                    materials: &configs.materials.get(),
-                    combat: &configs.combat.get(),
-                    person,
-                    drives_known: configs.discovery.as_deref().is_some_and(|ledger| {
-                        crate::roaming_skills::faction_knows(
-                            ledger,
-                            &configs.ladder.get(),
-                            cohort.faction,
-                            crate::roaming_skills::DRIVES_DISCOVERY_ID,
-                        )
-                    }),
-                    start: fauna::ProjectionStart::AfterRegrowth,
-                },
-                &alloc,
-                band_equipment.as_deref().unwrap_or(&no_wear),
-            )
-            .claims
-        };
-        let warrior_budget = alloc.item_budget(&equipment_cfg, &claims);
-        let warrior_coverage = band_equipment.as_deref().map(|wear| {
-            equipment_cfg.coverage_from_units(
-                &warrior_kit,
-                warrior_count,
-                wear,
-                warrior_budget.share_for_source(&LaborTarget::Warrior, wear, &equipment_cfg),
-            )
-        });
-        // One contingent per crew, best-armed first — the resolver gates each attacker/target pair
-        // on that attacker's own `attack`, so an unarmed warrior run contributes exactly what it
-        // would have contributed on its own rather than borrowing the clubs' tier.
-        let warrior_contingents: Vec<Contingent> =
-            match (&warrior_coverage, band_equipment.as_deref()) {
-                (Some(coverage), Some(wear)) => coverage
-                    .crews()
-                    .iter()
-                    .enumerate()
-                    .map(|(index, crew)| Contingent {
-                        kind: ContingentId(warrior_contingent_key(index)),
-                        count: crew.workers,
-                        profile: equipment_cfg.warrior_profile(person, &crew.kit, wear),
-                    })
-                    .collect(),
-                // **No ledger at all is a hand-rolled fixture, not an unarmed band** — the same
-                // fallback every other reader of an absent `BandEquipment` takes, and it keeps the
-                // warriors one contingent at the intrinsic tier.
-                _ => vec![Contingent {
-                    kind: ContingentId(warrior_contingent_key(0)),
-                    count: warrior_count,
-                    profile: person,
-                }],
-            };
-        // **Each line's own narrowed kit**, parallel to the contingents above — what the wear charge
-        // bills, so the clubbed line pays for its blows and the bare one holds nothing to pay with.
-        // Empty when the band has no ledger: a fixture band's fight wears nothing out.
-        let warrior_crew_kits: Vec<crate::equipment_config::KitChoice> = warrior_coverage
-            .as_ref()
-            .map(|coverage| {
-                coverage
-                    .crews()
-                    .iter()
-                    .map(|crew| crew.kit.clone())
-                    .collect()
-            })
-            .unwrap_or_default();
-        // The blows each line landed this turn, scaled by what the packs could absorb. Summed across
-        // every predator that raided, because a band three packs turned on swung three times.
-        let mut warrior_strikes_by_crew = vec![0.0_f32; warrior_crew_kits.len()];
-        let mut warrior_strikes = 0.0_f32;
-
-        // Casualties from every raiding predator this turn are additive and order-independent, so they
-        // accumulate into one cohort mutation at the end.
-        let mut total_killed = 0.0f32;
-        // Feed lines are DEFERRED: a casualty-causing raid also forfeits food (a band-level debit
-        // computed after the loop), which is folded into the line's detail before it is pushed.
-        let mut raid_lines: Vec<CommandEventEntry> = Vec::new();
-        for herd in &herds.herds {
-            // Only a **carnivore** raids — the diet gate.
-            let Some(def) = fauna.species_by_display(&herd.species) else {
-                continue;
-            };
-            if def.diet != Diet::Carnivore {
-                continue;
-            }
-            // **The raid trigger** (`docs/plan_predators.md`): a carnivore raids to the extent it is
-            // aggressive, so its effective attack is `attack × aggression`. A carnivore with
-            // `aggression 0` does not raid at all — the gate.
-            let effective_attack = def.combat.attack * def.aggression;
-            if effective_attack <= 0.0 {
-                continue;
-            }
-            // The pack must have reached the camp — a tighter reach than the prey-sensing disk.
-            if crate::grid_utils::hex_distance_wrapped(herd.current_pos, band_pos, width, wrap)
-                > raid_radius
-            {
-                continue;
-            }
-
-            // Rollback-stable seed distinct per (predator, band) pair — hash BOTH the herd id and the
-            // band entity, so two predators on one band and one predator on two bands all differ. The
-            // placeholder resolver ignores `seed`, but it is supplied as a real value (the hunt-danger
-            // adapter's discipline).
-            let mut hasher = crate::hashing::FnvHasher::new();
-            std::hash::Hash::hash(&herd.id, &mut hasher);
-            std::hash::Hash::hash(&entity, &mut hasher);
-            let seed = map_seed ^ tick ^ std::hash::Hasher::finish(&hasher);
-
-            let payload = FightPayload {
-                sides: vec![
-                    // Aggressor: a single fighting representative of the pack, at its
-                    // aggression-scaled attack (defense/range unchanged).
-                    Force {
-                        id: ForceId(0),
-                        posture: Posture::Aggressor,
-                        contingents: vec![Contingent {
-                            kind: ContingentId(herd.species.clone()),
-                            count: 1.0,
-                            profile: CombatStats {
-                                attack: effective_attack,
-                                ..def.combat
-                            },
-                        }],
-                    },
-                    // Defender: the band. TWO contingents (see the fn doc-comment) — the armed Warriors
-                    // that add power, and the unarmed exposed folk that can die but add no offense.
-                    Force {
-                        id: ForceId(1),
-                        posture: Posture::Defender,
-                        contingents: warrior_contingents
-                            .iter()
-                            .cloned()
-                            .chain(std::iter::once(Contingent {
-                                kind: ContingentId::from(EXPOSED_CONTINGENT),
-                                count: exposed,
-                                profile: CombatStats {
-                                    attack: 0.0,
-                                    defense: person.defense,
-                                    // The exposed folk are the same bodies as the warriors — they
-                                    // simply have nothing to fight back with.
-                                    durability: person.durability,
-                                    range: person.range,
-                                    // Hunters do not break off — the party chose this fight, and
-                                    // whether it holds is the resolver's business, not a per-hunter
-                                    // flight roll. Dynamic troop morale is a later arc (§3).
-                                    wariness: person.wariness,
-                                },
-                            }))
-                            .collect(),
-                    },
-                ],
-                terrain: vec![TerrainContext {
-                    hex: (band_pos.x, band_pos.y),
-                }],
-                seed,
-            };
-            let outcome = resolve_fight(&payload, &tuning);
-            // **The clubs are charged for the BLOWS THEY LANDED, scaled by what the pack could
-            // absorb** — the same rule the hunt bills its spears on
-            // (`.claude/rules/core_sim/equipment.md` → "Wear follows the work actually done"), and
-            // the reason `WearQuantum::Fight` is gone: a defence charged per *engagement* billed
-            // the whole warrior line for a raid most of it may never have swung in.
-            //
-            // The pack has no [`crate::combat::DamageLedger`] of its own, so its absorbed share is
-            // read from the shared clamp rather than from a bank.
-            let pack_dealt: f32 = outcome
-                .results
-                .iter()
-                .filter(|result| result.force == ForceId(0))
-                .map(|result| result.damage_dealt)
-                .sum();
-            let pack_absorbed = crate::combat::damage_absorbed(
-                pack_dealt,
-                &CombatStats {
-                    attack: effective_attack,
-                    ..def.combat
-                },
-                ONE_PACK_REPRESENTATIVE,
-            );
-            let absorbed_share = if pack_dealt > 0.0 {
-                (pack_absorbed / pack_dealt).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            for (index, charged) in warrior_strikes_by_crew.iter_mut().enumerate() {
-                let landed: f32 = outcome
-                    .results
-                    .iter()
-                    .filter(|result| {
-                        result.force == ForceId(1)
-                            && result.kind.as_str() == warrior_contingent_key(index)
-                    })
-                    .map(|result| result.strikes_landed)
-                    .sum();
-                warrior_strikes += landed * absorbed_share;
-                *charged += landed * absorbed_share;
-            }
-            // Apply ONLY the defender side (`ForceId(1)`); the predator side is discarded (no biomass
-            // take here to reconcile, but band casualties are all this phase cares about).
-            let (killed_f, wounded_f) =
-                outcome.results.iter().fold((0.0f32, 0.0f32), |(k, w), r| {
-                    if r.force == ForceId(1) {
-                        (k + r.killed, w + r.wounded)
-                    } else {
-                        (k, w)
-                    }
-                });
-            if killed_f + wounded_f > 0.0 {
-                total_killed += killed_f;
-                // One feed line per raiding predator, pushed now. Human text names the SPECIES, never
-                // the internal herd id; the detail carries the fractional truth (`wounded` is inert this
-                // phase — recovery is a later slice, as in Phase 0).
-                let killed_r = killed_f.round() as u32;
-                raid_lines.push(CommandEventEntry::new(
-                    tick,
-                    CommandEventKind::PredatorRaid,
-                    faction,
-                    format!("A {} raid cost {} lives", def.display_name, killed_r),
-                    Some(format!(
-                        "killed={:.3} wounded={:.3} warriors={} species={}",
-                        killed_f, wounded_f, warrior_count as u32, def.display_name
-                    )),
-                ));
-            }
-        }
-        // **Raids forfeit food** (Predators Phase 3): the band's people were defending or fleeing, not
-        // gathering, so a **casualty-causing** raid also costs a fraction of THIS turn's food income.
-        // `advance_labor_allocation` ran earlier this Population stage and already credited that income
-        // to the larder, so the forfeit is a real `LocalStore::take` debit, capped at what remains. An
-        // idle raided band (no income) loses only people. Recorded as the ACTUALLY-taken amount.
-        if total_killed > 0.0 {
-            let income: f32 = alloc.last_yields.iter().map(|y| y.actual).sum();
-            let forfeit = raid_yield_forfeit_fraction * income;
-            // Forfeited across the larder in proportion (#706): the raid scatters what is there.
-            let taken = cohort
-                .stores
-                .take_food_mix(scalar_from_f32(forfeit))
-                .total()
-                .to_f32();
-            alloc.last_raid_forfeit = taken;
-            // Fold the forfeit into the raid's feed detail (the wire's `raidForfeit` is the client's
-            // authoritative number; this is the human/debug line).
-            for line in &mut raid_lines {
-                if let Some(detail) = line.detail.as_mut() {
-                    detail.push_str(&format!(" forfeit={taken:.3}"));
-                }
-            }
-        }
-        // **Charge the warrior kit AFTER the fights**, the accrue-after-take ordering every other
-        // wear site uses: this turn's raids are defended at the tier they were priced with and the
-        // cliff lands on the next one.
-        //
-        // **Gated on there having been a warrior to hold the thing.** A band with nobody on the
-        // Warrior row was raided with its populace standing in the open; nothing was swung, so
-        // nothing wore out — the same pairing that makes the bare-handed comparison free to run
-        // everywhere else.
-        if warrior_strikes > 0.0 {
-            if let Some(kit) = band_equipment.as_mut() {
-                for (crew_kit, strikes) in warrior_crew_kits.iter().zip(&warrior_strikes_by_crew) {
-                    kit.wear_kit(
-                        &equipment_cfg,
-                        crew_kit,
-                        crate::equipment_config::WearQuantum::Strike,
-                        *strikes,
-                    );
-                }
-            }
-        }
-        for line in raid_lines {
-            event_log.push(line);
-        }
-        // One mutation per band — working-age only this phase.
-        let died = cohort.apply_combat_casualties(scalar_from_f32(total_killed));
-        // **The raid's dead are buried where the band stands** (`crate::belief`): the pack came to
-        // the band, so `band_pos` is the place they died.
-        belief.credit_deaths(band_pos, died.to_f32(), &belief_cfg);
     }
 }
 
@@ -16669,20 +16211,7 @@ mod labor_yield_tests {
             }],
         );
 
-        // The crew the escapement ceiling asks for, off the same helper the sim uses.
-        let expected_crew = {
-            let fauna = world.resource::<FaunaConfigHandle>().get();
-            let herd = world.resource::<HerdRegistry>().find(HERD_ID).unwrap();
-            crate::fauna::hunt_haul_workers(
-                crate::fauna::hunt_escapement_ceiling(
-                    0.5,
-                    herd.biomass,
-                    crate::fauna::herd_capacity(herd, &fauna),
-                ),
-                herd.body_mass,
-                equipped_haul_rate(),
-            )
-        };
+        let expected_crew = SLOW_BREEDER_CURVE_CREW;
 
         world.run_system_once(advance_labor_allocation);
 
@@ -16693,7 +16222,7 @@ mod labor_yield_tests {
         );
         assert_eq!(
             hunt.workers_needed, expected_crew,
-            "the crew is the one the escapement ceiling needs: {hunt:?}"
+            "the crew is the curve's plateau on the pre-take herd: {hunt:?}"
         );
         assert!(
             hunt.workers_needed < assigned,
@@ -17379,27 +16908,25 @@ mod labor_yield_tests {
                 true,
             )
         };
-        assert_eq!(
-            seed.workers_needed, taming.workers_needed,
+        // (`workers_needed` is not compared: the assign-time seed overrides this preview's count with
+        // the curve's plateau in `yield_seed`, which the wire pins.)
+        assert!(
+            (seed.actual - taming.actual).abs() < FORECAST_EPSILON,
             "seed == resolved: {seed:?} vs {taming:?}"
         );
 
-        // The property the count exists to guarantee: at `workers_needed` the crew can actually lift
-        // the meat the ceiling allows, a rate (`ceiling` of biomass a turn).
-        let ceiling = crate::fauna::escapement_ceiling(
-            crate::fauna::MSY_BIOMASS_FRACTION,
-            SLOW_BREEDER_KILL_BIOMASS,
-            SLOW_BREEDER_CAP,
-        );
-        let peak_biomass = ceiling;
-        assert!(
-            hunting.workers_needed as f32 * equipped_haul_rate() >= peak_biomass,
-            "the reported crew must be able to haul the room it was sized on: {} hands carry \
-             {} of {peak_biomass}",
-            hunting.workers_needed,
-            hunting.workers_needed as f32 * equipped_haul_rate()
+        // The crew is the hunt crew curve's plateau on the pre-take herd (`fauna::CrewCurve`), which
+        // does not size a crew to lift the whole room in one turn: the fight banks across turns.
+        assert_eq!(
+            hunting.workers_needed, SLOW_BREEDER_CURVE_CREW,
+            "the reported crew is the curve's plateau: {hunting:?}"
         );
     }
+
+    /// **The slow-breeder fixture's crew: the hunt crew curve's plateau** (`fauna::CrewCurve`) on the
+    /// pre-take herd, at the harness's equipped band, measured. It is the one crew the take stops
+    /// rising past, so it does not move with a wait turn or a kill turn.
+    const SLOW_BREEDER_CURVE_CREW: u32 = 2;
 
     /// Reseat the harness herd as a **Wild-Aurochs-shaped slow breeder**: a `body_mass` heavier than one
     /// turn's regrowth at the operating point (`r·K/4 = 0.05·400/4 = 5 ≪ 80`), so it **pulses** — it
@@ -17629,25 +17156,9 @@ mod labor_yield_tests {
     /// *add workers* on one row. The ceiling-derived crew cannot flicker with the pulse, because it is
     /// taken on the same number `wasted_yield` is.
     #[test]
-    fn a_slow_breeder_hunt_reports_its_carry_crew_on_a_wait_turn_never_zero() {
-        let per_worker = equipped_haul_rate();
-        // The crew each turn's ceiling asks for, off the same helper the sim uses.
-        let crew_for = |biomass: f32| {
-            crate::fauna::hunt_haul_workers(
-                crate::fauna::escapement_ceiling(
-                    crate::fauna::MSY_BIOMASS_FRACTION,
-                    biomass,
-                    SLOW_BREEDER_CAP,
-                ),
-                SLOW_BREEDER_BODY,
-                per_worker,
-            )
-        };
-        let wait_crew = crew_for(SLOW_BREEDER_BIOMASS);
-        assert!(
-            wait_crew >= 1,
-            "the fixture must need a hauler, or the wait-turn collapse is invisible"
-        );
+    fn a_slow_breeder_hunt_reports_the_curve_plateau_crew_on_a_wait_turn_never_zero() {
+        // The crew is the curve's plateau, which a wait turn does not move: the curve is a RATE.
+        let wait_crew = SLOW_BREEDER_CURVE_CREW;
 
         // Wait turn: the room above the floor is under one body, so nothing drops — but the crew is
         // still the one the ceiling asks for, NOT the old `0`.
@@ -17658,16 +17169,16 @@ mod labor_yield_tests {
         );
         assert_eq!(
             wait.workers_needed, wait_crew,
-            "the wait-turn crew is the ceiling's carry crew, not the lumpy 0: {wait:?}"
+            "the wait-turn crew is the curve's plateau, not the lumpy 0: {wait:?}"
         );
 
         // Kill turn: the room clears a body, an animal lands, and the crew is still the ceiling's.
-        let kill_crew = crew_for(SLOW_BREEDER_KILL_BIOMASS);
+        let kill_crew = SLOW_BREEDER_CURVE_CREW;
         let kill = slow_breeder_hunt(SLOW_BREEDER_KILL_BIOMASS, kill_crew);
         assert!(kill.actual > 0.0, "the whole animal lands: {kill:?}");
         assert_eq!(
             kill.workers_needed, kill_crew,
-            "the kill-turn crew is the ceiling's carry crew too: {kill:?}"
+            "the kill-turn crew is the curve's plateau too: {kill:?}"
         );
         assert_eq!(
             kill.wasted, 0.0,
@@ -17694,7 +17205,7 @@ mod labor_yield_tests {
     /// pulse), so the band panel's overstaff note and the compose panel's stepper cap read the same
     /// take number.
     #[test]
-    fn a_domesticated_slow_breeder_reports_its_keeping_plus_its_steady_crew() {
+    fn a_domesticated_slow_breeder_reports_its_keeping_plus_the_curve_plateau_crew() {
         let (mut world, tile) = world_with_source(CAP);
         reseat_slow_breeder(&mut world, SLOW_BREEDER_BIOMASS);
         // Tame it outright so it owes a standing herder cost (owner = the band's faction).
@@ -17732,42 +17243,15 @@ mod labor_yield_tests {
                 priority: SourcePriority::default(),
             }],
         );
-        // The sim's expectation: one crew, `max(herders, steady_haul)` — taken on the **pre-take**
-        // herd, which is the state the labor arm sizes the crew against (an escapement ceiling falls
-        // with the take that just drew it, so reading it afterwards would measure a different turn).
-        let (herders, steady_haul, client_max_useful) = {
+        // The sim's expectation: one crew, the keeping's hands plus the curve's plateau, taken on the
+        // **pre-take** herd (the state the labor arm sizes the crew against).
+        let herders = {
             let fauna = world.resource::<FaunaConfigHandle>().get();
             let ladder = world.resource::<LadderConfigHandle>().get();
             let herd = world.resource::<HerdRegistry>().find(HERD_ID).unwrap();
-            let herders = crate::fauna::herd_herders_needed(herd, &fauna, &ladder);
-            let ceiling_biomass = crate::fauna::hunt_escapement_ceiling(
-                0.5,
-                herd.biomass,
-                crate::fauna::herd_capacity(herd, &fauna),
-            );
-            let steady_haul = crate::fauna::hunt_haul_workers(
-                ceiling_biomass,
-                herd.body_mass,
-                equipped_haul_rate(),
-            );
-            // The client's `_max_useful_workers`, in food-space off the same forecast the compose panel
-            // reads: ceil((floor(ceiling / foodPerAnimal) + 1) × foodPerAnimal / perWorkerYield).
-            let forecast = crate::fauna::hunt_forecast(
-                herd,
-                &fauna,
-                equipped_haul_rate(),
-                &crate::fauna::HuntingParty::builtin_equipped(),
-                1.0,
-            );
-            let ceiling = forecast
-                .ceiling_at(crate::fauna::MSY_BIOMASS_FRACTION)
-                .provisions;
-            let food_per_animal = forecast.body_mass_yield.provisions;
-            let per_worker_yield = forecast.per_worker_yield.provisions;
-            let _ = food_per_animal;
-            let client = (ceiling / per_worker_yield).ceil().max(1.0) as u32;
-            (herders, steady_haul, client)
+            crate::fauna::herd_herders_needed(herd, &fauna, &ladder)
         };
+        let steady_haul = SLOW_BREEDER_CURVE_CREW;
         world.run_system_once(advance_labor_allocation);
         let yielded = world.get::<LaborAllocation>(band).unwrap().last_yields[0].clone();
 
@@ -17789,15 +17273,7 @@ mod labor_yield_tests {
         assert_eq!(
             yielded.workers_needed,
             fauna::crew_needed_with_keeping(steady_haul, keep_hands),
-            "a managed herd reports its keeping hands plus the steady haul: {yielded:?}"
-        );
-        // The compose forecast regrows the herd first (it prices NEXT turn's take), while the labor
-        // arm sizes the crew on the pre-take herd, so on a rate the two differ by the hand the one
-        // turn's regrowth adds - never the other way round.
-        assert!(
-            (steady_haul..=steady_haul + 1).contains(&client_max_useful),
-            "the sim's steady haul crew ({steady_haul}) and the client's max-useful count \
-             ({client_max_useful}) differ by at most the one turn's regrowth"
+            "a managed herd reports its keeping hands plus the curve's plateau: {yielded:?}"
         );
         assert!(
             assigned > yielded.workers_needed,
@@ -18023,6 +17499,8 @@ mod labor_yield_tests {
                 for improvement in hunt_improvements() {
                     for workers in [1u32, 2, 20] {
                         let (mut world, tile) = world_with_source(CAP);
+                        // The forecast is the take's expectation, so the live take is held there.
+                        world.insert_resource(crate::combat_config::HoldHuntsAtExpectation);
                         reseat_herd(&mut world, biomass, BIG_HERD_CAP);
                         let herd = world
                             .resource::<HerdRegistry>()
@@ -22075,3 +21553,85 @@ mod transit_rot_tests {
         assert!(stores.food().is_empty());
     }
 }
+
+/// The combat inputs a crew curve is resolved with.
+struct CurveCombat {
+    intrinsic: crate::CombatStats,
+    tuning: crate::combat::CombatTuning,
+    hunt_injury_damage_per_animal: f32,
+    range_sigmas: f32,
+}
+
+/// ⛔ **A HUNT ROW'S `workers_needed` IS THE CREW CURVE'S PLATEAU** ([`fauna::CrewCurve`]) - the
+/// one authority the wire's `huntUsefulWorkers` and the staffing read too, so the three cannot name
+/// different crews. Each crew is armed from the row's own units plus what is still on the shelf
+/// ([`crate::equipment_config::BandItemBudget::reach_units_for_source`]); the herd is read as the
+/// take found it. Hands that only beat game toward the armed ones are inside the curve's rows.
+#[allow(clippy::too_many_arguments)] // the row's own inputs
+fn curve_workers_needed(
+    herd: &fauna::Herd,
+    fauna: &crate::fauna_config::FaunaConfig,
+    equipment: &crate::equipment_config::EquipmentConfig,
+    kit: &crate::equipment_config::KitChoice,
+    wear: &crate::components::BandEquipment,
+    budget: &crate::equipment_config::BandItemBudget,
+    target: &LaborTarget,
+    priority: crate::components::SourcePriority,
+    combat: CurveCombat,
+    floor: f32,
+    baseline_haul_rate: f32,
+    drives_known: bool,
+    pool: u32,
+    dealt_kitted: Option<u32>,
+) -> u32 {
+    let units = budget.reach_units_for_source(target, wear, equipment);
+    // The crew is read as the staffing dealt it: each item arms the heads the staffing kitted and no
+    // more, so a crew of armed heads and the beaters beside them is priced as it stands.
+    let armed_units = |item: &str| {
+        let held = units(item);
+        match (dealt_kitted, equipment.item(item)) {
+            (Some(kitted), Some(def)) => {
+                held.min(kitted.div_ceil(def.workers_per_unit.max(1)) as f32)
+            }
+            _ => held,
+        }
+    };
+    let coverage_of = |_crew: u32, workers: f32, _useful: f32| {
+        equipment.coverage_from_units(kit, workers, wear, armed_units)
+    };
+    fauna::CrewCurve::resolve(
+        &fauna::HuntCrewCurveInputs {
+            herd,
+            fauna,
+            equipment,
+            kit,
+            wear,
+            other_rows: &[],
+            muster: None,
+            priority,
+            intrinsic: combat.intrinsic,
+            tuning: combat.tuning,
+            hunt_injury_damage_per_animal: combat.hunt_injury_damage_per_animal,
+            range_sigmas: combat.range_sigmas,
+            floor,
+            baseline_haul_rate,
+            drives_known,
+            max_workers: pool.max(CURVE_MIN_WORKERS),
+            keeping: None,
+            camp_kill: false,
+        },
+        herd,
+        &coverage_of,
+    )
+    .plateau()
+}
+
+/// The heads the staffing kitted on a row, where its stamp is current (it staffed exactly the hands
+/// the row holds).
+fn dealt_kitted_heads(assignment: &LaborAssignment) -> Option<u32> {
+    let staffing = &assignment.staffing;
+    (staffing.total() == assignment.workers && assignment.workers > 0).then_some(staffing.kitted)
+}
+
+/// The smallest crew a hunt row's curve is asked about: one hand.
+const CURVE_MIN_WORKERS: u32 = 1;

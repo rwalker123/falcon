@@ -1,0 +1,468 @@
+//! **Armies that meet on the way** (`.claude/rules/core_sim/battles.md` -> "The march fights"):
+//! two marching units of different peoples that come within `war.contact_radius` fight in the open.
+
+use bevy::prelude::*;
+use core_sim::army::march::apply_unit_march;
+use core_sim::army::orders::apply_unit_draft;
+use core_sim::army::{sync_order_of_battle_world, MarchPhase, OrderOfBattle, UnitId};
+use core_sim::battle::{Battle, BattleSite, Battles, GroupKind};
+use core_sim::sim_state::{capture_sim_state, restore_sim_state};
+use core_sim::{
+    build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandId,
+    FactionId, LaborAllocation, LaborAssignment, LaborTarget, PopulationCohort, ResidentBand,
+    Scalar, SettleConfig, SnapshotHistory, SourcePriority, Tile, TileRegistry, ViewerFaction,
+};
+use sim_schema::WorldSnapshot;
+
+const PLAYER: FactionId = FactionId(0);
+const RIVAL: FactionId = FactionId(9);
+const THIRD: FactionId = FactionId(5);
+const HOME_WORKERS: f32 = 60.0;
+const WARRIORS: u32 = 40;
+const RIVAL_WORKERS: u32 = 10;
+const RIVAL_WARRIORS: u32 = 6;
+/// The player's big unit and the rival's small one.
+const BIG: u32 = 20;
+const SMALL: u32 = 3;
+const FIELD_FOOD: u32 = 40;
+const MAX_TURNS: u32 = 40;
+/// Hexes between the two camps so the parties (3 hexes a turn each) end the first turn adjacent.
+const GAP_ADJACENT: u32 = 7;
+/// ... and two hexes apart.
+const GAP_TWO_APART: u32 = 8;
+
+struct Rig {
+    app: App,
+    home: Entity,
+    home_id: BandId,
+    rival: Entity,
+    rival_id: BandId,
+    big: UnitId,
+    small: UnitId,
+}
+
+fn band(app: &mut App, id: BandId) -> Entity {
+    let mut query = app.world.query::<(Entity, &BandId)>();
+    query
+        .iter(&app.world)
+        .find(|(_, b)| **b == id)
+        .map(|(e, _)| e)
+        .unwrap()
+}
+
+fn tile_of(app: &App, entity: Entity) -> UVec2 {
+    let tile = app
+        .world
+        .get::<PopulationCohort>(entity)
+        .unwrap()
+        .current_tile;
+    app.world.get::<Tile>(tile).unwrap().position
+}
+
+fn move_band(app: &mut App, entity: Entity, to: UVec2) {
+    let tile = app
+        .world
+        .resource::<TileRegistry>()
+        .index(to.x, to.y)
+        .expect("a tile on the map");
+    let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
+    cohort.current_tile = tile;
+    cohort.home = tile;
+}
+
+fn warrior_row(app: &mut App, band: Entity, n: u32) {
+    app.world
+        .get_mut::<LaborAllocation>(band)
+        .unwrap()
+        .assignments
+        .push(LaborAssignment {
+            party: None,
+            muster_crew: 0,
+            planned_crew: 0,
+            scouting_range: 0,
+            scouting_reach: 0,
+            for_tribe: None,
+            scouting_stretch: 1.0,
+            max_workers: Some(n),
+            staffing: Default::default(),
+            target: LaborTarget::Warrior,
+            workers: n,
+            kit: None,
+            priority: SourcePriority::default(),
+        });
+}
+
+fn stock(app: &mut App, band: Entity, workers: f32) {
+    let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
+    cohort.working = Scalar::from_f32(workers);
+    cohort.sync_size();
+    cohort
+        .stores
+        .add_food("dry", Scalar::from_f32(workers * 40.0));
+}
+
+/// Two peoples' camps `gap` hexes apart on one row, each with a drafted unit, nothing sent yet.
+fn rig(gap: u32) -> Rig {
+    let mut app = build_test_app();
+    run_turn(&mut app);
+    let mut query = app
+        .world
+        .query_filtered::<(Entity, &BandId, &PopulationCohort), With<ResidentBand>>();
+    let (home, home_id) = query
+        .iter(&app.world)
+        .find(|(_, _, c)| c.faction == PLAYER)
+        .map(|(e, id, _)| (e, *id))
+        .unwrap();
+    stock(&mut app, home, HOME_WORKERS);
+    warrior_row(&mut app, home, WARRIORS);
+    let settle = SettleConfig {
+        min_founding_workers: 1,
+        parent_min_workers: 0,
+    };
+    let split = split_band_from_parent(&mut app.world, home, RIVAL_WORKERS, &settle)
+        .expect("the home band can split");
+    let rival_id = split.band;
+    let rival = band(&mut app, rival_id);
+    app.world
+        .get_mut::<PopulationCohort>(rival)
+        .unwrap()
+        .faction = RIVAL;
+    sync_order_of_battle_world(&mut app.world);
+    run_turn(&mut app);
+    stock(&mut app, home, HOME_WORKERS);
+    stock(&mut app, rival, RIVAL_WORKERS as f32);
+    warrior_row(&mut app, rival, RIVAL_WARRIORS);
+    let at = tile_of(&app, home);
+    let width = app.world.resource::<TileRegistry>().width;
+    move_band(&mut app, rival, UVec2::new((at.x + gap) % width, at.y));
+    sync_order_of_battle_world(&mut app.world);
+    let big = apply_unit_draft(&mut app.world, PLAYER, home_id.0, BIG, None)
+        .expect("player drafts")
+        .unit;
+    let small = apply_unit_draft(&mut app.world, RIVAL, rival_id.0, SMALL, None)
+        .expect("rival drafts")
+        .unit;
+    Rig {
+        app,
+        home,
+        home_id,
+        rival,
+        rival_id,
+        big,
+        small,
+    }
+}
+
+/// Send both units at each other's camp.
+fn send_both(rig: &mut Rig) {
+    apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        rig.big.0,
+        rig.rival_id.0,
+        Some(FIELD_FOOD),
+    )
+    .expect("the big unit marches");
+    apply_unit_march(
+        &mut rig.app.world,
+        RIVAL,
+        rig.small.0,
+        rig.home_id.0,
+        Some(FIELD_FOOD),
+    )
+    .expect("the small unit marches");
+}
+
+fn field_battles(app: &App) -> Vec<Battle> {
+    app.world
+        .resource::<Battles>()
+        .by_id
+        .values()
+        .filter(|b| matches!(b.site, BattleSite::Field { .. }))
+        .cloned()
+        .collect()
+}
+
+fn phase(app: &App, unit: UnitId) -> Option<MarchPhase> {
+    app.world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&unit)
+        .and_then(|u| u.march.as_ref())
+        .map(|m| m.phase)
+}
+
+fn frame_for(app: &mut App, viewer: FactionId) -> WorldSnapshot {
+    app.world.insert_resource(ViewerFaction(viewer));
+    recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a captured snapshot")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("the frame decodes")
+}
+
+#[test]
+fn units_that_meet_mid_route_fight_in_the_open_and_forfeit_nothing() {
+    let mut rig = rig(GAP_ADJACENT);
+    send_both(&mut rig);
+    run_turn(&mut rig.app);
+    let battles = field_battles(&rig.app);
+    assert_eq!(battles.len(), 1, "adjacent after one step: one battle");
+    let battle = &battles[0];
+    let BattleSite::Field { tile } = battle.site else {
+        unreachable!()
+    };
+    assert_ne!(tile, tile_of(&rig.app, rig.home));
+    assert_ne!(tile, tile_of(&rig.app, rig.rival));
+    assert!(
+        battle.groups.iter().all(|g| g.kind == GroupKind::Unit),
+        "only Unit groups"
+    );
+    assert_eq!(battle.groups.len(), 2);
+    assert_eq!(battle.groups[0].unit, Some(rig.big), "the lower id attacks");
+    assert!(!battle.groups[0].holds_side && battle.groups[1].holds_side);
+    for band in [rig.home, rig.rival] {
+        assert_eq!(
+            rig.app
+                .world
+                .get::<LaborAllocation>(band)
+                .unwrap()
+                .last_raid_forfeit,
+            0.0
+        );
+    }
+}
+
+#[test]
+fn two_hexes_apart_is_not_contact() {
+    let mut rig = rig(GAP_TWO_APART);
+    send_both(&mut rig);
+    run_turn(&mut rig.app);
+    assert!(field_battles(&rig.app).is_empty());
+}
+
+#[test]
+fn units_of_one_people_never_fight_each_other() {
+    let mut rig = rig(GAP_ADJACENT);
+    let extra = apply_unit_draft(&mut rig.app.world, PLAYER, rig.home_id.0, 2, None)
+        .expect("a second unit")
+        .unit;
+    for unit in [rig.big, extra] {
+        apply_unit_march(
+            &mut rig.app.world,
+            PLAYER,
+            unit.0,
+            rig.rival_id.0,
+            Some(FIELD_FOOD),
+        )
+        .expect("marches");
+    }
+    run_turn(&mut rig.app);
+    assert!(field_battles(&rig.app).is_empty());
+}
+
+#[test]
+fn a_third_unit_joins_its_own_peoples_side() {
+    let mut rig = rig(GAP_ADJACENT);
+    let extra = apply_unit_draft(&mut rig.app.world, PLAYER, rig.home_id.0, 2, None)
+        .expect("a second unit")
+        .unit;
+    apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        extra.0,
+        rig.rival_id.0,
+        Some(FIELD_FOOD),
+    )
+    .expect("marches");
+    send_both(&mut rig);
+    run_turn(&mut rig.app);
+    let battles = field_battles(&rig.app);
+    assert_eq!(battles.len(), 1);
+    let units: Vec<UnitId> = battles[0].groups.iter().filter_map(|g| g.unit).collect();
+    assert_eq!(units.len(), 3);
+    let joined = battles[0]
+        .groups
+        .iter()
+        .find(|g| g.unit == Some(extra))
+        .expect("the third unit is in the battle");
+    assert!(!joined.holds_side, "it stands with its own people");
+}
+
+#[test]
+fn the_loser_goes_home_and_the_winner_marches_on_to_the_camp() {
+    let mut rig = rig(GAP_ADJACENT);
+    send_both(&mut rig);
+    let mut settled = false;
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if field_battles(&rig.app).iter().any(|b| b.outcome.is_some()) {
+            settled = true;
+            break;
+        }
+    }
+    assert!(settled, "the field battle settles");
+    assert_eq!(phase(&rig.app, rig.small), Some(MarchPhase::Returning));
+    assert_eq!(phase(&rig.app, rig.big), Some(MarchPhase::Marching));
+    // The winner still reaches and fights at its target camp.
+    let mut at_camp = false;
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        let rival_id = rig.rival_id;
+        if rig
+            .app
+            .world
+            .resource::<Battles>()
+            .by_id
+            .values()
+            .any(|b| b.site.camp() == Some(rival_id))
+            || phase(&rig.app, rig.big).is_some_and(|p| p.is_holding())
+        {
+            at_camp = true;
+            break;
+        }
+    }
+    assert!(at_camp, "the winner fights at its target camp later");
+}
+
+#[test]
+fn a_field_battle_survives_a_checkpoint_and_reaches_both_peoples() {
+    let mut rig = rig(GAP_ADJACENT);
+    send_both(&mut rig);
+    run_turn(&mut rig.app);
+    let before = rig.app.world.resource::<Battles>().clone();
+    assert_eq!(field_battles(&rig.app).len(), 1);
+    let checkpoint = capture_sim_state(&rig.app.world);
+    rig.app.world.insert_resource(Battles::default());
+    restore_sim_state(&mut rig.app.world, &checkpoint);
+    assert_eq!(*rig.app.world.resource::<Battles>(), before);
+
+    for viewer in [PLAYER, RIVAL] {
+        let frame = frame_for(&mut rig.app, viewer);
+        let state = frame
+            .battles
+            .iter()
+            .find(|b| b.site_kind == "field")
+            .unwrap_or_else(|| panic!("{viewer:?} sees the field battle"));
+        assert_eq!(state.camp, 0);
+        assert!(state.groups.iter().all(|g| g.kind == "unit"));
+        let factions: Vec<u32> = state.groups.iter().map(|g| g.unit_faction).collect();
+        assert_eq!(
+            factions,
+            vec![PLAYER.0, RIVAL.0],
+            "each group names its people"
+        );
+        assert!(
+            state.groups.iter().all(|g| !g.unit_name.is_empty()),
+            "each group names its unit"
+        );
+    }
+    let third = frame_for(&mut rig.app, THIRD);
+    assert!(third.battles.is_empty(), "a third people never sees it");
+}
+
+/// Camps this far apart would have the parties walk through each other in one turn (3 hexes each).
+const GAP_PASSES_THROUGH: u32 = 4;
+
+#[test]
+fn units_closing_faster_than_the_radius_still_meet_where_their_routes_cross() {
+    for gap in [GAP_PASSES_THROUGH, GAP_PASSES_THROUGH + 1] {
+        let mut rig = rig(gap);
+        let home_at = tile_of(&rig.app, rig.home);
+        send_both(&mut rig);
+        run_turn(&mut rig.app);
+        let battles = field_battles(&rig.app);
+        assert_eq!(battles.len(), 1, "gap {gap}: they meet instead of passing");
+        let BattleSite::Field { tile } = battles[0].site else {
+            unreachable!()
+        };
+        assert!(
+            tile.x > home_at.x && tile.x < home_at.x + gap,
+            "gap {gap}: the fight is between the camps, at {tile:?}"
+        );
+        let units: Vec<UnitId> = battles[0].groups.iter().filter_map(|g| g.unit).collect();
+        assert_eq!(units, vec![rig.big, rig.small]);
+    }
+}
+
+/// Camps far enough apart that no party meets another before the test sets them up.
+const FAR_GAP: u32 = 30;
+/// Where along the row (hexes east of the player's camp) the two parties are put before the crossing walk.
+const EAST_PARTY: u32 = 12;
+const WEST_PARTY: u32 = 10;
+
+fn party_tile_at(rig: &mut Rig, unit: UnitId, x_offset: u32) {
+    let party = core_sim::army::march::find_party(&mut rig.app.world, unit).expect("a party");
+    let at = tile_of(&rig.app, rig.home);
+    let width = rig.app.world.resource::<TileRegistry>().width;
+    let tile = rig
+        .app
+        .world
+        .resource::<TileRegistry>()
+        .index((at.x + x_offset) % width, at.y)
+        .expect("a tile");
+    let mut cohort = rig.app.world.get_mut::<PopulationCohort>(party).unwrap();
+    cohort.current_tile = tile;
+    cohort.home = tile;
+}
+
+/// Launch both units, let them walk a turn, recall `recalled` and let the recall settle.
+fn walk_and_recall(rig: &mut Rig, recalled: &[(FactionId, UnitId)]) {
+    send_both(rig);
+    run_turn(&mut rig.app);
+    for (faction, unit) in recalled {
+        core_sim::army::march::apply_unit_recall(&mut rig.app.world, *faction, unit.0)
+            .expect("recalled");
+    }
+    run_turn(&mut rig.app);
+}
+
+#[test]
+fn two_returning_parties_crossing_in_one_turn_meet() {
+    let mut rig = rig(FAR_GAP);
+    let (big, small) = (rig.big, rig.small);
+    walk_and_recall(&mut rig, &[(PLAYER, big), (RIVAL, small)]);
+    assert!(field_battles(&rig.app).is_empty());
+    // The player's party is east of the rival's: each walks home, past the other.
+    party_tile_at(&mut rig, big, EAST_PARTY);
+    party_tile_at(&mut rig, small, WEST_PARTY);
+    run_turn(&mut rig.app);
+    let battles = field_battles(&rig.app);
+    assert_eq!(battles.len(), 1, "they meet instead of passing");
+    let BattleSite::Field { tile } = battles[0].site else {
+        unreachable!()
+    };
+    let home_at = tile_of(&rig.app, rig.home);
+    assert!(
+        tile.x > home_at.x + WEST_PARTY && tile.x < home_at.x + EAST_PARTY + 1,
+        "where their routes cross, at {tile:?}"
+    );
+}
+
+#[test]
+fn a_returning_party_and_a_marching_one_crossing_in_one_turn_meet() {
+    let mut rig = rig(FAR_GAP);
+    let (big, small) = (rig.big, rig.small);
+    walk_and_recall(&mut rig, &[(RIVAL, small)]);
+    assert!(field_battles(&rig.app).is_empty());
+    // The player's unit marches east toward the rival camp; the recalled rival party is east of it,
+    // walking west.
+    party_tile_at(&mut rig, big, WEST_PARTY);
+    party_tile_at(&mut rig, small, EAST_PARTY);
+    let party = core_sim::army::march::find_party(&mut rig.app.world, small).unwrap();
+    let home_at = tile_of(&rig.app, rig.home);
+    rig.app
+        .world
+        .entity_mut(party)
+        .insert(core_sim::BandTravel::to(home_at));
+    run_turn(&mut rig.app);
+    assert_eq!(
+        field_battles(&rig.app).len(),
+        1,
+        "they meet instead of passing"
+    );
+}

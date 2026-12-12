@@ -471,8 +471,8 @@ func _assert_the_kits_the_band_holds() -> void:
 	# …and a kit the band does not hold really does read zero, without which "draws what it holds"
 	# passes on a column that put the same number on every row.
 	h._assert_hud("loadout — a kit the band does not hold reads 0 (got %d)"
-			% _stepper_count(HudLoadoutVocab.KIT_ROW_META, "warrior"),
-		_stepper_count(HudLoadoutVocab.KIT_ROW_META, "warrior") == 0)
+			% _stepper_count(HudLoadoutVocab.KIT_ROW_META, "wayfinding"),
+		_stepper_count(HudLoadoutVocab.KIT_ROW_META, "wayfinding") == 0)
 	h._assert_hud("loadout — the carry meter weighs what is held (%.1f of %.1f, want %.1f)"
 			% [_controller().carry_spent(), _controller().carry_capacity(), DEFAULT_LOAD],
 		is_equal_approx(_controller().carry_spent(), DEFAULT_LOAD)
@@ -2194,7 +2194,6 @@ func _equipment_config() -> Dictionary:
 		_kit("roadbuilding", "Roadbuilding kit", ["builders", "roadwork"], ["earthmoving"]),
 		_kit("paving", "Paving kit", ["builders", "roadwork"], ["stone_dressing"]),
 		_kit("wayfinding", "Wayfinding kit", ["scout"], ["wayfinding"]),
-		_kit("warrior", "Warrior kit", ["warrior"], ["clubs"]),
 		_kit(KIT_NONE, "No kit", ["hunt", "forage"], []),
 		],
 	}

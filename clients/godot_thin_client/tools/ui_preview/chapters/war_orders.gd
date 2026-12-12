@@ -1,0 +1,438 @@
+extends RefCounted
+
+## War between peoples, seen from the client (`docs/plan_battles.md`, #850): the victory orders on a unit
+## that took a camp, a unit's morale / fatigue / rout on the order of battle, the battle panel from the
+## ATTACKER's side and from the DEFENDER's against a unit, and the war news on the event dock.
+##
+## One chapter of the `ui_preview` state walk, appended LAST in `CHAPTERS` so no earlier frame moves.
+## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main` builders: a payload can carry a
+## perfectly good order and still be formatted into a line the server parses as something else.
+
+const EXPECTED_CHECKPOINTS := 64
+
+const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
+const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
+const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
+
+## The units the fixtures put in a fight: unit 5 is mid-battle, 6 holds the field after a win, 7 broke.
+const FIGHTING_UNIT := 5
+const WINNING_UNIT := 6
+const ROUTED_UNIT := 7
+const FIGHTING_BATTLE := 9
+const FIGHTING_MORALE := 0.55
+const FIGHTING_FATIGUE := 0.4
+const ROUTED_FATIGUE := 0.8
+## The figures the readout states, as whole percent.
+const FIGHTING_MORALE_PERCENT := 55
+const FIGHTING_FATIGUE_PERCENT := 40
+
+var h
+var _sent_units: Array = []
+var _sent_battle: Array = []
+
+func run(harness) -> void:
+	h = harness
+	h._hud.unit_order_requested.connect(func(payload: Dictionary) -> void: _sent_units.append(payload))
+	h._hud.battle_order_requested.connect(func(payload: Dictionary) -> void: _sent_battle.append(payload))
+	await _order_of_battle()
+	await _battle_panel_attacking()
+	await _battle_panel_defending()
+	await _battle_in_the_open()
+	await _no_leader()
+	_assert_command_lines()
+	await _war_news()
+
+# ---- the order of battle ---------------------------------------------------------------------------------
+
+func _war_units() -> Array:
+	var units := ArmyFx.marching()
+	units[4] = ArmyFx.in_battle(ArmyFx.away(units[4], HudArmyVocab.STATUS_ENGAGED, BattleFx.FOREIGN_CAMP,
+		BattleFx.FOREIGN_CAMP_NAME, 4), FIGHTING_BATTLE, FIGHTING_MORALE, FIGHTING_FATIGUE, false)
+	units[5] = ArmyFx.away(units[5], HudArmyVocab.STATUS_AWAITING_VICTORY, BattleFx.FOREIGN_CAMP,
+		BattleFx.FOREIGN_CAMP_NAME, 3)
+	units[6] = ArmyFx.in_battle(ArmyFx.away(units[6], HudArmyVocab.STATUS_ENGAGED, BattleFx.FOREIGN_CAMP,
+		BattleFx.FOREIGN_CAMP_NAME, 2), FIGHTING_BATTLE, 0.0, ROUTED_FATIGUE, true)
+	return units
+
+func _order_of_battle() -> void:
+	var oob = h._hud.order_of_battle()
+	h._hud.update_army(_war_units())
+	if not oob.is_open():
+		oob.open()
+	oob.focus_unit(ArmyFx.BAND_UNIT)
+	oob.select_unit(WINNING_UNIT)
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	await h._settle()
+	var panel: OrderOfBattlePanel = oob.panel()
+	h._assert_hud("war: a unit holding the field reads 'Took <target> - your orders'",
+		_text_of(panel, "StatusLine") == "Took Cinderford — your orders")
+	for order in HudArmyVocab.VICTORY_ORDERS:
+		var button := panel.find_child("Victory_" + String(order), true, false) as Button
+		h._assert_hud("war: the %s button is offered with its one-line tooltip" % order,
+			button != null and button.text == HudArmyVocab.VICTORY_LABELS[order]
+			and button.tooltip_text == HudArmyVocab.VICTORY_TOOLTIPS[order])
+	h._assert_hud("war: the default order is stated beside the buttons",
+		_text_of(panel, "VictoryDefault") == "Raids by itself if you give no order.")
+	h._assert_hud("war: a unit awaiting orders has no Recall (Withdraw is its way home)",
+		panel.find_child("RecallButton", true, false) == null)
+	h._assert_hud("war: tooltips match the spec wording",
+		HudArmyVocab.VICTORY_TOOLTIPS["raid"] == "Take goods and captives your warriors can carry."
+		and HudArmyVocab.VICTORY_TOOLTIPS["conquer"] == "The band joins your people, restless for a while."
+		and HudArmyVocab.VICTORY_TOOLTIPS["withdraw"] == "Come home with nothing.")
+	await h._save("war_victory_orders")
+	_sent_units.clear()
+	(panel.find_child("Victory_raze", true, false) as Button).pressed.emit()
+	h._assert_hud("war: Raze emits the victory verb with the unit and the order",
+		_sent_units.size() == 1 and _sent_units[0].get("verb") == "victory"
+		and int(_sent_units[0].get("unit", 0)) == WINNING_UNIT and _sent_units[0].get("order") == "raze")
+	var line := String(MAIN_SCRIPT.format_unit_order(_sent_units[0]).get("line", ""))
+	h._assert_hud("war: that press becomes `unit_victory 0 6 raze` (got %s)" % line, line == "unit_victory 0 6 raze")
+
+	oob.select_unit(FIGHTING_UNIT)
+	await h._settle()
+	h._assert_hud("war: an engaged unit reads 'Fighting at <target>'",
+		_text_of(panel, "StatusLine") == "Fighting at Cinderford")
+	h._assert_hud("war: an engaged unit has no victory buttons yet and no Recall",
+		panel.find_child("Victory_raid", true, false) == null and panel.find_child("RecallButton", true, false) == null)
+	var readout := panel.find_child("BattleReadout", true, false)
+	h._assert_hud("war: the selected unit's header carries the in-battle readout", readout != null)
+	var bar := panel.find_child("MoraleBar", true, false)
+	h._assert_hud("war: the morale bar states the percent on hover",
+		bar != null and bar.tooltip_text == HudArmyVocab.READOUT_MORALE_TOOLTIP_FORMAT % FIGHTING_MORALE_PERCENT)
+	h._assert_hud("war: fatigue is stated as a percent",
+		_text_of(panel, "FatigueText") == HudArmyVocab.READOUT_FATIGUE_FORMAT % FIGHTING_FATIGUE_PERCENT)
+	var shown := panel.find_child("Unit_%d" % FIGHTING_UNIT, true, false)
+	h._assert_hud("war: an unbroken unit is not marked Routed",
+		shown != null and shown.find_child("RoutedMark", true, false) == null)
+	await h._save("war_unit_in_battle")
+	oob.select_unit(ROUTED_UNIT)
+	await h._settle()
+	h._assert_hud("war: a broken unit wears the Routed mark",
+		panel.find_child("RoutedMark", true, false) != null)
+	var boxes := panel.find_children("BattleReadout", "", true, false)
+	h._assert_hud("war: every unit in a battle shows the readout on its box (and the header) - %d found" % boxes.size(),
+		boxes.size() >= 3)
+	var home_box := panel.find_child("Unit_%d" % ArmyFx.HOME, true, false)
+	h._assert_hud("war: a unit out of battle shows no readout",
+		home_box != null and home_box.find_child("BattleReadout", true, false) == null)
+	await h._save("war_unit_routed")
+	oob.select_unit(ArmyFx.BAND_UNIT)
+	# Close the chart: it shares the top-centre room with the battle card, which would sit under it.
+	oob.close()
+	await h._settle()
+
+# ---- the battle panel -------------------------------------------------------------------------------------
+
+func _group_text(panel: BattlePanel, key: String) -> String:
+	var row := panel.find_child("Row_" + key, true, false)
+	if row == null:
+		return ""
+	for child in row.get_children():
+		if child is Label:
+			return (child as Label).text
+	return ""
+
+func _battle_panel_attacking() -> void:
+	var battles = h._hud.battles()
+	h._hud.update_battles([BattleFx.unit_attacks()])
+	await h._settle()
+	var panel: BattlePanel = battles.battle_panel()
+	h._assert_hud("war: a battle where my unit attacks opens the panel", battles.is_battle_open() and panel != null)
+	h._assert_hud("war: it is titled by the camp (%s)" % panel._title_label.text,
+		panel._title_label.text == "BATTLE AT CINDERFORD")
+	h._assert_hud("war: my side is the unit, named from the army section",
+		_group_text(panel, "unit_5") == BattleFx.MY_UNIT_NAME)
+	h._assert_hud("war: their side is the camp's army and militia, labelled as theirs",
+		_group_text(panel, "army") == "Their army" and _group_text(panel, "militia") == "Their militia")
+	h._assert_hud("war: the header names my unit",
+		(panel.find_child("AttackerLine", true, false) as Label).text.begins_with(BattleFx.MY_UNIT_NAME))
+	h._assert_hud("war: my unit has all three orders", panel.find_child("Order_unit_5_hold", true, false) != null
+		and panel.find_child("Order_unit_5_regroup", true, false) != null
+		and panel.find_child("Order_unit_5_retreat", true, false) != null)
+	h._assert_hud("war: NO orders are offered on the enemy's groups",
+		panel.find_child("Orders_army", true, false) == null and panel.find_child("Orders_militia", true, false) == null
+		and panel.find_child("Fronts_army", true, false) == null)
+	h._assert_hud("war: my unit's pursuit is a switch, theirs is a read-out",
+		panel.find_child("Pursue_unit_5", true, false) is Button and not (panel.find_child("Pursue_army", true, false) is Button))
+	h._assert_hud("war: my unit offers a front order", panel.find_child("Front_unit_5_wear_down", true, false) != null)
+	await h._save("war_battle_attacking")
+	_sent_battle.clear()
+	(panel.find_child("Order_unit_5_regroup", true, false) as Button).pressed.emit()
+	(panel.find_child("Pursue_unit_5", true, false) as Button).pressed.emit()
+	(panel.find_child("Front_unit_5_wear_down", true, false) as Button).pressed.emit()
+	h._assert_hud("war: three presses send three payloads", _sent_battle.size() == 3)
+	var lines: Array = []
+	for payload in _sent_battle:
+		lines.append(String(MAIN_SCRIPT.format_battle_order(payload).get("line", "")))
+	h._assert_hud("war: Regroup is `battle_order 0 31 unit=5 regroup` (got %s)" % [lines],
+		lines.size() == 3 and lines[0] == "battle_order 0 31 unit=5 regroup")
+	h._assert_hud("war: the pursue switch toggles my group's pursuit (it was on): `... unit=5 hold pursue=off`",
+		lines.size() == 3 and lines[1] == "battle_order 0 31 unit=5 hold pursue=off")
+	h._assert_hud("war: a front pick sends `... unit=5 hold front=wear_down`",
+		lines.size() == 3 and lines[2] == "battle_order 0 31 unit=5 hold front=wear_down")
+	battles.close_battle_panel()
+	h._hud.update_battles([])
+	await h._settle()
+
+func _battle_panel_defending() -> void:
+	var band := BandFx.band_fixture()
+	h._hud.update_band_alerts([band])
+	var camp := int(band["band_id"])
+	var battles = h._hud.battles()
+	h._hud.update_battles([BattleFx.unit_attacked(camp)])
+	await h._settle()
+	var panel: BattlePanel = battles.battle_panel()
+	h._assert_hud("war: a battle at my camp against a unit opens the panel", battles.is_battle_open() and panel != null)
+	h._assert_hud("war: it is titled by my camp (%s)" % panel._title_label.text,
+		panel._title_label.text == "BATTLE AT %s" % String(band["name"]).to_upper())
+	h._assert_hud("war: their side is named for the attacking unit",
+		_group_text(panel, "unit_900") == BattleFx.RIVAL_UNIT_NAME)
+	h._assert_hud("war: my camp's army and militia keep their own names",
+		_group_text(panel, "army") == "Army" and _group_text(panel, "militia") == "Militia")
+	h._assert_hud("war: the header names the attacking unit and its count",
+		(panel.find_child("AttackerLine", true, false) as Label).text.begins_with("%s: 10" % BattleFx.RIVAL_UNIT_NAME))
+	h._assert_hud("war: orders on my army, NONE on the attacking unit",
+		panel.find_child("Order_army_hold", true, false) != null
+		and panel.find_child("Orders_unit_900", true, false) == null
+		and panel.find_child("Fronts_unit_900", true, false) == null
+		and not (panel.find_child("Pursue_unit_900", true, false) is Button))
+	await h._save("war_battle_defending")
+	_sent_battle.clear()
+	(panel.find_child("Order_army_regroup", true, false) as Button).pressed.emit()
+	var line := String(MAIN_SCRIPT.format_battle_order(_sent_battle[0]).get("line", "")) if _sent_battle.size() == 1 else ""
+	h._assert_hud("war: my army's order still sends the camp form (got %s)" % line,
+		line == "battle_order 0 %d army regroup" % camp)
+	battles.close_battle_panel()
+	h._hud.update_battles([])
+	await h._settle()
+
+## **A battle in the open, from both sides.** Titled "BATTLE IN THE OPEN" (never a camp), both groups are
+## units: mine (by unit id in my army section) is orderable and named from it, theirs is read-only. The outcome
+## is told from MY side: `camp_taken` means the ATTACKING side prevailed, so it is a win when my unit attacked
+## and a loss when theirs did, and the words "camp taken / held" never appear.
+func _battle_in_the_open() -> void:
+	var battles = h._hud.battles()
+	h._hud.update_army(ArmyFx.marching())
+	h._hud.update_battles([BattleFx.field_battle(true)])
+	await h._settle()
+	var panel: BattlePanel = battles.battle_panel()
+	h._assert_hud("open: a battle in the open opens the panel", battles.is_battle_open() and panel != null)
+	h._assert_hud("open: it is titled for the open, not a camp (%s)" % panel._title_label.text,
+		panel._title_label.text == HudBattleVocab.BATTLE_FIELD_TITLE)
+	h._assert_hud("open: my side is named from the army section; theirs is the attacking people's unit or 'Their force'",
+		_group_text(panel, "unit_5") == BattleFx.MY_UNIT_NAME
+		and _group_text(panel, "unit_900") == BattleFx.RIVAL_UNIT_NAME)
+	# A group whose unit name is empty falls back to the generic words.
+	var nameless := BattleFx.field_battle(true)
+	nameless[HudBattleVocab.BATTLE_GROUPS_KEY][1][HudBattleVocab.GROUP_UNIT_NAME_KEY] = ""
+	h._hud.update_battles([nameless])
+	await h._settle()
+	h._assert_hud("open: an empty unit name falls back to 'Their force'",
+		_group_text(panel, "unit_900") == HudBattleVocab.BATTLE_FIELD_THEIR_FORCE)
+	h._hud.update_battles([BattleFx.field_battle(true)])
+	await h._settle()
+	h._assert_hud("open: my unit is orderable, theirs is read-only",
+		panel.find_child("Order_unit_5_hold", true, false) != null
+		and panel.find_child("Orders_unit_900", true, false) == null
+		and not (panel.find_child("Pursue_unit_900", true, false) is Button))
+	h._assert_hud("open: no army or militia rows",
+		panel.find_child("Row_army", true, false) == null and panel.find_child("Row_militia", true, false) == null)
+	await h._save("open_battle_attacking")
+	_sent_battle.clear()
+	(panel.find_child("Order_unit_5_retreat", true, false) as Button).pressed.emit()
+	var line := String(MAIN_SCRIPT.format_battle_order(_sent_battle[0]).get("line", "")) if _sent_battle.size() == 1 else ""
+	h._assert_hud("open: my order names the unit's own band (got %s)" % line,
+		line == "battle_order 0 %d unit=5 retreat" % ArmyFx.BAND_ID)
+	var outcomes := {
+		HudBattleVocab.OUTCOME_CAMP_TAKEN: HudBattleVocab.BATTLE_FIELD_WON,
+		HudBattleVocab.OUTCOME_CAMP_HELD: HudBattleVocab.BATTLE_FIELD_LOST,
+		HudBattleVocab.OUTCOME_SPARED: HudBattleVocab.BATTLE_FIELD_SPARED,
+	}
+	for outcome in outcomes:
+		h._hud.update_battles([BattleFx.field_battle(true, outcome)])
+		await h._settle()
+		h._assert_hud("open: my unit attacked, outcome %s reads '%s'" % [outcome, outcomes[outcome]],
+			_text_of(panel, "OutcomeLine") == outcomes[outcome])
+		if outcome == HudBattleVocab.OUTCOME_CAMP_TAKEN:
+			await h._save("open_battle_won")
+	# From the other side: their unit has the lower id, so it is the attacker and `camp_taken` is MY loss.
+	h._hud.update_battles([BattleFx.field_battle(false)])
+	await h._settle()
+	h._assert_hud("open: when they attack, their side carries the attacker's name",
+		_group_text(panel, "unit_900") == BattleFx.RIVAL_UNIT_NAME
+		and (panel.find_child("AttackerLine", true, false) as Label).text.begins_with(BattleFx.RIVAL_UNIT_NAME))
+	await h._save("open_battle_defending")
+	h._hud.update_battles([BattleFx.field_battle(false, HudBattleVocab.OUTCOME_CAMP_TAKEN)])
+	await h._settle()
+	h._assert_hud("open: their attack prevailed is MY loss", _text_of(panel, "OutcomeLine") == HudBattleVocab.BATTLE_FIELD_LOST)
+	await h._save("open_battle_lost")
+	h._hud.update_battles([BattleFx.field_battle(false, HudBattleVocab.OUTCOME_CAMP_HELD)])
+	await h._settle()
+	h._assert_hud("open: their attack repulsed is MY win", _text_of(panel, "OutcomeLine") == HudBattleVocab.BATTLE_FIELD_WON)
+	h._assert_hud("open: no camp words anywhere in the settled panel",
+		_text_of(panel, "OutcomeLine").find("amp") == -1 and panel._title_label.text.find("CAMP") == -1)
+	battles.close_battle_panel()
+	h._hud.update_battles([])
+	await h._settle()
+	await _open_feed()
+
+## The feed rows a battle in the open writes (no band; `field=<x>,<y>`): the sim's label stands, the detail
+## words the hex, and neither a "camp 0" nor the raw unit ids reach the row.
+func _open_feed() -> void:
+	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
+	h.add_child(dock)
+	await h.get_tree().process_frame
+	dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
+	for channel in HudEventVocab.CHANNEL_ORDER:
+		dock.set_channel_enabled(String(channel), true)
+	dock.reset()
+	dock.ingest_events([
+		_news_row(7101, "battle_started", "Marching forces meet in the open",
+			"battle=11 field=33,9 units=5,900"),
+		_news_row(7102, "battle_started", "A force joins the fighting in the open",
+			"battle=11 field=33,9 units=6"),
+	])
+	await h._settle()
+	for event in dock._events:
+		var label: String = dock._row_label(event)
+		h._assert_hud("open feed: '%s' keeps the sim's label and never says camp 0" % label,
+			label.find("amp 0") == -1 and label.find("Band 0") == -1 and label.find("in the open") != -1)
+	var phrase := EventDockPanel.detail_phrase("battle=11 field=33,9 units=5,900")
+	h._assert_hud("open feed: the detail words the hex and hides the unit ids (got '%s')" % phrase,
+		phrase.find("In the open (33, 9)") != -1 and phrase.find("900") == -1)
+	await h._save("open_battle_feed")
+	dock.queue_free()
+	await h._settle()
+
+## **No leader**: units start leaderless (the wire's empty leader name); only a band's top unit is led by its
+## chief. The box and the header say so, the Leader tab explains it, and the portrait is a plain placeholder
+## disc, not a war-leader portrait and not the initials of an empty name.
+func _no_leader() -> void:
+	var oob = h._hud.order_of_battle()
+	h._hud.update_army(ArmyFx.leaderless(ArmyFx.two_level(), [ArmyFx.HOME]))
+	if not oob.is_open():
+		oob.open()
+	oob.focus_unit(ArmyFx.BAND_UNIT)
+	oob.select_unit(ArmyFx.HOME)
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	await h._settle()
+	var panel: OrderOfBattlePanel = oob.panel()
+	var box := panel.find_child("Unit_%d" % ArmyFx.HOME, true, false)
+	h._assert_hud("leader: a leaderless unit's chip says 'No leader'",
+		box != null and _label_with(box, "%s · %s" % ["Squad", HudArmyVocab.NO_LEADER_TEXT]) != null)
+	var header := panel.find_child("DetailHeader", true, false)
+	h._assert_hud("leader: its header says 'No leader'",
+		header != null and _label_containing(header, HudArmyVocab.NO_LEADER_TEXT) != null)
+	var header_disc := panel.find_child("HeaderPortrait", true, false) as InitialsDisc
+	h._assert_hud("leader: the header disc is the plain placeholder (no portrait)",
+		header_disc != null and not header_disc.has_portrait() and header_disc.tooltip_text == HudArmyVocab.NO_LEADER_TEXT)
+	await h._save("oob_no_leader_orders")
+	oob.select_tab(HudArmyVocab.TAB_LEADER)
+	await h._settle()
+	h._assert_hud("leader: the Leader tab says where leaders come from",
+		_text_of(panel, "NoLeader") == HudArmyVocab.LEADER_TAB_NONE)
+	await h._save("oob_no_leader_tab")
+	oob.select_unit(ArmyFx.BAND_UNIT)
+	await h._settle()
+	h._assert_hud("leader: a led unit still shows its leader and a portrait",
+		panel.find_child("NoLeader", true, false) == null and panel.find_child("LeaderBlock", true, false) != null)
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	oob.close()
+	h._hud.update_army([])
+	await h._settle()
+
+func _label_containing(root: Node, text: String) -> Label:
+	for node in root.find_children("*", "Label", true, false):
+		if (node as Label).text.find(text) != -1:
+			return node
+	return null
+
+func _label_with(root: Node, text: String) -> Label:
+	for node in root.find_children("*", "Label", true, false):
+		if (node as Label).text == text:
+			return node
+	return null
+
+func _assert_command_lines() -> void:
+	var u := func(p: Dictionary) -> String: return String(MAIN_SCRIPT.format_unit_order(p).get("line", ""))
+	for order in HudArmyVocab.VICTORY_ORDERS:
+		h._assert_hud("war cmd: unit_victory %s" % order,
+			u.call({"verb": "victory", "faction": 0, "unit": 9, "order": order}) == "unit_victory 0 9 %s" % order)
+	h._assert_hud("war cmd: a victory with no or an unknown order declines",
+		u.call({"verb": "victory", "faction": 0, "unit": 9}) == ""
+		and u.call({"verb": "victory", "faction": 0, "unit": 9, "order": "pillage"}) == "")
+	var b := func(p: Dictionary) -> String: return String(MAIN_SCRIPT.format_battle_order(p).get("line", ""))
+	h._assert_hud("war cmd: a unit group's order",
+		b.call({"faction": 0, "band_id": 31, "group": "unit", "unit_id": 5, "order": "retreat"})
+		== "battle_order 0 31 unit=5 retreat")
+	h._assert_hud("war cmd: a unit group with no unit id declines",
+		b.call({"faction": 0, "band_id": 31, "group": "unit", "order": "hold"}) == "")
+	h._assert_hud("war cmd: the army and militia forms are unchanged",
+		b.call({"faction": 0, "band_id": 7, "group": "army", "order": "hold", "pursue": true})
+		== "battle_order 0 7 army hold pursue=on"
+		and b.call({"faction": 0, "band_id": 7, "group": "militia", "order": "retreat"}) == "")
+
+# ---- the war news --------------------------------------------------------------------------------------------
+
+const PLAYER_BAND := "7"
+const PLAYER_BAND_NAME := "Saltmarch"
+const RIVAL_PEOPLE := "Riverfolk"
+
+func _news_row(seq: int, kind: String, label: String, detail: String) -> Dictionary:
+	return {"tick": 40, "kind": kind, "faction": 0, "label": label, "detail": detail, "seq": seq}
+
+func _war_news() -> void:
+	FactionNames.update([{"faction": 2, "name": RIVAL_PEOPLE}, {"faction": 1, "name": "Cindermen"}])
+	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
+	h.add_child(dock)
+	await h.get_tree().process_frame
+	dock.set_band_labels({PLAYER_BAND: PLAYER_BAND_NAME})
+	dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
+	for channel in HudEventVocab.CHANNEL_ORDER:
+		dock.set_channel_enabled(String(channel), true)
+	dock.reset()
+	dock.set_expanded(true)
+	dock.ingest_events([
+		_news_row(7001, "camp_raided", "Cinderford of Faction 1 raided by us", "band=31 from=1 to=0 side=gained captives=2"),
+		_news_row(7002, "camp_raided", "Saltmarch was raided by Faction 2", "band=7 from=0 to=2 side=lost captives=1"),
+		_news_row(7003, "camp_razed", "Cinderford of Faction 1 razed by us", "band=31 from=1 to=0 side=gained captives=0"),
+		_news_row(7004, "camp_razed", "Saltmarch was razed by Faction 2", "band=7 from=0 to=2 side=lost captives=3"),
+		_news_row(7005, "camp_conquered", "Cinderford of Faction 1 conquered by us", "band=31 from=1 to=0 side=gained captives=0"),
+		_news_row(7006, "camp_conquered", "Saltmarch was conquered by Faction 2", "band=7 from=0 to=2 side=lost captives=0"),
+	])
+	await h._settle()
+	var by_seq := {}
+	for event in dock._events:
+		by_seq[int(event.get("seq", 0))] = event
+	var expected := {
+		7001: "We raided Cinderford and took 2 captives.",
+		7002: "%s raided %s and took 1 captive." % [RIVAL_PEOPLE, PLAYER_BAND_NAME],
+		7003: "We razed Cinderford.",
+		7004: "%s razed %s and took 3 captives." % [RIVAL_PEOPLE, PLAYER_BAND_NAME],
+		7005: "Cinderford now answers to us.",
+		7006: "%s was taken by %s." % [PLAYER_BAND_NAME, RIVAL_PEOPLE],
+	}
+	for seq in expected:
+		var event: Dictionary = by_seq.get(seq, {})
+		var got: String = dock._row_label(event) if not event.is_empty() else "(no row)"
+		h._assert_hud("war news: row %d reads '%s' (got '%s')" % [seq, expected[seq], got], got == expected[seq])
+	h._assert_hud("war news: a raid is Notable on both sides",
+		by_seq[7001]["rung"] == HudEventVocab.RUNG_NOTABLE and by_seq[7002]["rung"] == HudEventVocab.RUNG_NOTABLE)
+	h._assert_hud("war news: a raze is Notable on both sides",
+		by_seq[7003]["rung"] == HudEventVocab.RUNG_NOTABLE and by_seq[7004]["rung"] == HudEventVocab.RUNG_NOTABLE)
+	h._assert_hud("war news: a conquest is Alert, including the band we gained",
+		by_seq[7005]["rung"] == HudEventVocab.RUNG_ALERT and by_seq[7006]["rung"] == HudEventVocab.RUNG_ALERT)
+	h._assert_hud("war news: no raw ids or captives token reach the detail phrase",
+		EventDockPanel.detail_phrase("band=31 from=1 to=0 side=gained captives=2") == "")
+	h._assert_hud("war news: every row is in the dock's visible set at the default detail level",
+		dock._visible_events().size() == expected.size())
+	await h._save("war_news")
+	dock.queue_free()
+	await h._settle()
+	FactionNames.reset()
+
+func _text_of(root: Node, node_name: String) -> String:
+	var node := root.find_child(node_name, true, false)
+	return (node as Label).text if node is Label else ""

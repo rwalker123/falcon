@@ -23,7 +23,8 @@ use crate::arbiter::{Arbiter, Offered};
 use crate::board::{Board, Entry, Resource};
 use crate::ground::{read_all, GroundLevers, GroundReadings};
 use crate::instruments::decisions::{
-    AlarmRecord, Decision, DecisionRecord, DecisionSink, Outcome, PlanRecord,
+    AlarmRecord, Decision, DecisionRecord, DecisionSink, IncomeSearchRecord, Outcome, PlanRecord,
+    SEARCH_BLOCKED, SEARCH_NOT_FIRED, SEARCH_NO_IMPROVING_CANDIDATE, SEARCH_PROPOSED,
 };
 use crate::instruments::scoreboard::{COMMAND_FAILED_LABEL_SUFFIX, EVENT_TICK_LAG};
 use crate::oracle::{CrewTakeOracle, Unasked};
@@ -35,6 +36,8 @@ use crate::specialists::dealings::Dealings;
 use crate::specialists::food::Food;
 use crate::specialists::land::Land;
 use crate::specialists::scripted::{ScriptError, Scripted};
+use crate::specialists::war::War;
+use crate::specialists::SearchEnd;
 use crate::specialists::{
     intent_key, Specialist, SpecialistId, DISABLEABLE_SPECIALISTS, SPECIALIST_FOOD, SPECIALIST_LAND,
 };
@@ -366,6 +369,21 @@ impl Brain for Composite {
                 }));
                 self.memory.push_alarm(alarm);
             }
+            for search in proposals.searches {
+                let (ended, gate) = match search.ended {
+                    SearchEnd::NotFired => (SEARCH_NOT_FIRED, None),
+                    SearchEnd::Proposed => (SEARCH_PROPOSED, None),
+                    SearchEnd::NoImprovingCandidate => (SEARCH_NO_IMPROVING_CANDIDATE, None),
+                    SearchEnd::Blocked(gate) => (SEARCH_BLOCKED, Some(gate.to_owned())),
+                };
+                sink.record(DecisionRecord::IncomeSearch(IncomeSearchRecord {
+                    tick,
+                    band: search.band,
+                    fired: search.fired,
+                    ended: ended.to_owned(),
+                    gate,
+                }));
+            }
             demands.extend(proposals.demands);
             offered.extend(proposals.proposals.into_iter().map(|proposal| Offered {
                 specialist: id,
@@ -529,6 +547,13 @@ impl UtilityBrain {
         }
         // A duty, always on: the seat answers every dealing addressed to its people.
         specialists.push(Box::new(Dealings::new(faction, profile.dealings)));
+        // The appetite for war: always on, gated by `will_raid` at the arbiter and zeroed by the
+        // profile's `war_appetite`.
+        specialists.push(Box::new(War::new(
+            faction,
+            profile.weight(crate::profile::WEIGHT_WAR_APPETITE),
+            profiles.tuning.war(),
+        )));
         let roster: Vec<SpecialistId> = specialists.iter().map(|s| s.id()).collect();
         let orchestrator = ConstantStance::new(
             &roster,
@@ -588,6 +613,51 @@ mod tests {
         };
         let sent = answers_last(vec![approve.clone(), walk(2), defer.clone(), walk(4)]);
         assert_eq!(sent, vec![walk(2), walk(4), approve, defer]);
+    }
+
+    /// **The gate end to end**: the same frame (ten home-guard warriors, a weak rival band in
+    /// reach) yields a draft from the rover and nothing from the forager, whose `will_raid` is off.
+    #[test]
+    fn only_a_raiding_profile_drafts_a_war_party_through_the_whole_brain() {
+        const RIVAL: u32 = FACTION + 1;
+        let mut view = a_view();
+        let own = view.own_bands(FACTION).next().unwrap().clone();
+        view.snapshot.populations.push(PopulationCohortState {
+            band_id: own.band_id + 1000,
+            faction: RIVAL,
+            current_x: own.current_x,
+            current_y: own.current_y,
+            size: 10,
+            ..Default::default()
+        });
+        view.snapshot.army = vec![sim_runtime::UnitState {
+            id: 1,
+            kind: "home".to_owned(),
+            band: own.band_id,
+            has_band: true,
+            warriors: 10,
+            status: "home".to_owned(),
+            ..Default::default()
+        }];
+        let profiles = AiProfiles::builtin();
+        let drafts = |profile: &str| {
+            let mut brain =
+                UtilityBrain::build(FACTION, &profiles, profile, DEFAULT_DIFFICULTY, &[]).unwrap();
+            brain
+                .decide(&view, &mut rng(), &mut VecSink::default())
+                .iter()
+                .any(|c| {
+                    matches!(
+                        c,
+                        CommandPayload::UnitOrder {
+                            action: sim_runtime::UnitOrderAction::Draft { .. },
+                            ..
+                        }
+                    )
+                })
+        };
+        assert!(drafts("rover"), "liveness: the rover drafts");
+        assert!(!drafts("forager"));
     }
 
     fn rng() -> StdRng {
@@ -662,7 +732,12 @@ mod tests {
             UtilityBrain::build(FACTION, &profiles, "forager", DEFAULT_DIFFICULTY, &[]).unwrap();
         assert_eq!(
             brain.specialist_ids(),
-            vec![SPECIALIST_FOOD, SPECIALIST_LAND, SPECIALIST_DEALINGS]
+            vec![
+                SPECIALIST_FOOD,
+                SPECIALIST_LAND,
+                SPECIALIST_DEALINGS,
+                crate::specialists::war::SPECIALIST_WAR
+            ]
         );
         let mut sink = VecSink::default();
         let commands = brain.decide(&a_view(), &mut rng(), &mut sink);
@@ -704,7 +779,11 @@ mod tests {
         .unwrap();
         assert_eq!(
             brain.specialist_ids(),
-            vec![SPECIALIST_FOOD, SPECIALIST_DEALINGS],
+            vec![
+                SPECIALIST_FOOD,
+                SPECIALIST_DEALINGS,
+                crate::specialists::war::SPECIALIST_WAR
+            ],
             "the dealings duty is never ablated"
         );
         assert!(matches!(

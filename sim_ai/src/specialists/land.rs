@@ -441,6 +441,7 @@ impl Specialist for Land {
             proposals: Vec::new(),
             alarm: self.alarm(view, memory),
             demands: Vec::new(),
+            searches: Vec::new(),
         };
         for band in view.own_bands(self.faction) {
             out.demands.extend(self.outfit_demands(view, memory, band));

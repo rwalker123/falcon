@@ -5,6 +5,8 @@
 //! (`integration_tests/tests/determinism.rs`) and is **off every publication path**:
 //! nothing hashes a snapshot per frame any more, and the header carries no hash.
 
+use crate::state::army::UnitState;
+use crate::state::battles::BattleState;
 use crate::state::campaign::{
     CampaignLabel, CampaignProfileState, CommandEventState, FactionNameState, FactionPolicyState,
     LineageConstantsState, OpeningLoadoutState, PendingForksState, StanceState,
@@ -226,8 +228,6 @@ pub struct WorldSnapshot {
     /// gear and clubs; both always name a roster entry now, like the two above.
     #[serde(default)]
     pub default_scout_kit_id: String,
-    #[serde(default)]
-    pub default_warrior_kit_id: String,
     /// **The ranging party's default** — what `send_expedition` / `send_trade_expedition` launch
     /// with when the player names no kit. Its own default beside the four above because a
     /// provisioned party feeds itself by gathering *and* by hunting, and one kit arms both.
@@ -343,6 +343,15 @@ pub struct WorldSnapshot {
     /// Another people's trades are theirs to know. Rides `TradeHistorySection`.
     #[serde(default)]
     pub trade_history: Vec<TradeRecordState>,
+    /// **The battles at the viewer's camps** (`docs/plan_battles.md`): the unsettled ones and any that
+    /// ended this turn. Another people's camps are theirs to know. Rides `BattlesSection`.
+    #[serde(default)]
+    pub battles: Vec<BattleState>,
+    /// **The viewer's own army's order of battle** (`docs/plan_battles.md`, "rival bands"): every
+    /// unit of the viewer's faction, in id order. Another people's army is theirs to know. Rides
+    /// `ArmySection`.
+    #[serde(default)]
+    pub army: Vec<UnitState>,
     /// **What other peoples are known to think of the viewer's**, as last reported
     /// (`docs/plan_early_diplomacy.md` §2). Ordered by the other people's id. Rides
     /// `GoodwillSection`.
@@ -447,8 +456,6 @@ pub struct WorldDelta {
     #[serde(default)]
     pub default_scout_kit_id: Option<String>,
     #[serde(default)]
-    pub default_warrior_kit_id: Option<String>,
-    #[serde(default)]
     pub default_expedition_kit_id: Option<String>,
     #[serde(default)]
     pub default_extract_kit_id: Option<String>,
@@ -542,6 +549,12 @@ pub struct WorldDelta {
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub trade_history: Option<Vec<TradeRecordState>>,
+    /// `None` = unchanged this frame, on `connections`' own rules.
+    #[serde(default)]
+    pub battles: Option<Vec<BattleState>>,
+    /// `None` = unchanged this frame, on `connections`' own rules.
+    #[serde(default)]
+    pub army: Option<Vec<UnitState>>,
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub goodwill: Option<Vec<GoodwillState>>,

@@ -134,7 +134,7 @@ pub(crate) fn labor_assignment_to_state(
         kit_id: resolved_kit.id().to_string(),
         // **HOW MANY HANDS THIS QUARRY CAN USE, FIGHT INCLUDED** — `0` on every non-hunt row, which
         // has no quarry to fight. Answered by the sim precisely because the client cannot: the
-        // fight arm needs `combat_config.hit_chance`, which never crosses the wire.
+        // fight arm needs the combat tuning and the quarry's profile, which never cross the wire.
         hunt_useful_workers,
         // **THE PLAYER'S OWN RANK ON THIS ROW**, captured live off the allocation exactly as the
         // other intent fields are — the mark is set at command time and the server re-captures after
@@ -354,7 +354,12 @@ fn assigned_hunt_useful_crew(
         kit_levers,
         hunt_crew_levers,
         herds,
-        |inputs| crate::fauna::hunt_useful_crew(&crate::fauna::hunt_crew_take_curve(inputs)),
+        |inputs| {
+            crate::fauna::hunt_useful_crew(
+                &crate::fauna::hunt_crew_take_curve(inputs),
+                crate::fauna::viable_marginal_animals(inputs.herd, inputs.fauna, &inputs.tuning),
+            )
+        },
     )
     .unwrap_or(crate::fauna::NO_USEFUL_CREW)
 }
@@ -1207,6 +1212,8 @@ pub(crate) struct BandKitLevers<'a> {
     /// two observers have different **bare** readings; see
     /// [`crate::equipment_config::EquipmentStat::ExpeditionSightRange`].
     pub(crate) equipped_expedition_sight_range: f32,
+    /// `combat_config.json` -> `battle` - the levers the Warrior card's muster readout is priced at.
+    pub(crate) battle: &'a crate::combat_config::BattleConfig,
 }
 
 /// **The two configs an assigned hunt row's useful-crew cap needs beyond the band's own gear** —
@@ -1543,6 +1550,9 @@ pub(crate) fn tribe_progress(
 pub(crate) type BandNameLookup = std::collections::HashMap<BandId, String>;
 
 pub(crate) struct PopulationStateInputs<'a> {
+    /// **The band's Home unit's effective orders** (`crate::army`): what the Warrior card's stance,
+    /// front line and pursuit read. `None` (a party, a fixture) publishes the opening levers.
+    pub(crate) home_orders: Option<crate::army::UnitOrders>,
     /// **The band's spoilage forecast and the storage it could hold** (`band_spoilage`).
     pub(crate) spoilage: crate::band_spoilage::BandSpoilage,
     /// **The chief's build proposal** (zero or one row, own bands only).
@@ -2158,6 +2168,7 @@ pub(crate) fn apply_order_limits(
 
 pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationCohortState {
     let PopulationStateInputs {
+        home_orders,
         spoilage,
         chief_proposals,
         belief_reach,
@@ -2260,7 +2271,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     let hunt_choice = job_choice(crate::equipment_config::KitJob::Hunt);
     let forage_choice = job_choice(crate::equipment_config::KitJob::Forage);
     let scout_choice = job_choice(crate::equipment_config::KitJob::Scout);
-    let warrior_choice = job_choice(crate::equipment_config::KitJob::Warrior);
     // **One row per ITEM the config carries, not three named floats.** The list is driven by the
     // *config* rather than by the band's sparse ledger, so an item the band has never held still has
     // a row — it reads `count 0` rather than going missing.
@@ -2463,13 +2473,35 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         &scout_choice,
         &kit,
     );
-    // **The same `attack` stat and the same seam the hunter's resolves through** — a weapon is a
-    // weapon whichever role carries it, and what keeps a spear out of a raid is the kit's `jobs`
-    // list. So this is *not* `hunter_attack` read twice: the two resolve through different kits.
-    let warrior_attack = kit_levers
-        .config
-        .warrior_profile(kit_levers.person_intrinsic, &warrior_choice, &kit)
-        .attack;
+    // **What the army strikes with**: the best attack any weapon on the camp's shelf gives a warrior
+    // (`wield` block, per tier), the bare hand's `person` attack when it holds none. The Warrior row
+    // has no kit; the muster arms the army from the shelf.
+    let warrior_attack = allocation
+        .map(|alloc| crate::battle::camp_weapons(kit_levers.config, &kit, alloc))
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|weapon| weapon.warrior)
+        .map(|profile| profile.attack)
+        .fold(kit_levers.person_intrinsic.attack, f32::max);
+    let home_orders =
+        home_orders.unwrap_or_else(|| crate::army::UnitOrders::opening(kit_levers.battle));
+    // **THE WARRIOR CARD** (`docs/plan_battles.md`): what the camp would field if a pack came now -
+    // the very muster a battle opens with. A detached party has no camp to defend.
+    let warrior_card = match (allocation, expedition) {
+        (Some(alloc), None) => Some((
+            alloc,
+            crate::snapshot::battles::WarriorCard::of(&crate::battle::camp_preview(
+                kit_levers.config,
+                kit_levers.battle,
+                kit_levers.person_intrinsic,
+                cohort,
+                alloc,
+                home_orders,
+                Some(&kit),
+            )),
+        )),
+        _ => None,
+    };
     // **WHAT EVERY OFFERED KIT WOULD GRANT THIS BAND, at its live wear** — the picker's real
     // numbers, resolved here so the client never steps a tier down for itself.
     //
@@ -3040,6 +3072,9 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         // A scout hauls nothing it was sent for, a stationed party carries no pack at all (its home
         // band feeds it), and a resident band is not a party.
         Some(ExpeditionMission::Scout | ExpeditionMission::Station { .. }) | None => 0.0,
+        Some(ExpeditionMission::Attack { .. }) => {
+            crate::carry::carry_capacity(working_age, expedition_levers.carry).to_f32()
+        }
     };
     // **The shipment a trade party is carrying** — read off `Expedition::cargo`, which is a store of
     // its own and deliberately *not* the party's pack (`cohort.stores`, published as `stores` and
@@ -3886,6 +3921,58 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         ward_focus: city
             .as_ref()
             .map_or(sim_schema::WARD_FOCUS_NONE, |c| c.focus),
+        army_defence_share: warrior_card
+            .as_ref()
+            .map_or(0.0, |_| home_orders.defence_share),
+        militia_call: warrior_card
+            .as_ref()
+            .map(|(alloc, _)| crate::snapshot::battles::militia_call_word(alloc.militia_call))
+            .unwrap_or_default()
+            .to_string(),
+        pursue_broken: warrior_card.is_some()
+            && home_orders.pursue == crate::battle::Pursuit::Pursue,
+        army_toe: warrior_card
+            .as_ref()
+            .map(|(_, card)| card.army_toe.clone())
+            .unwrap_or_default(),
+        militia_toe: warrior_card
+            .as_ref()
+            .map(|(_, card)| card.militia_toe.clone())
+            .unwrap_or_default(),
+        armed_count: warrior_card
+            .as_ref()
+            .map_or(0.0, |(_, card)| card.armed_count),
+        armed_short: warrior_card
+            .as_ref()
+            .map_or(0.0, |(_, card)| card.armed_short),
+        militia_short: warrior_card
+            .as_ref()
+            .map_or(0.0, |(_, card)| card.militia_short),
+        front_order: warrior_card
+            .as_ref()
+            .map(|_| crate::battle::orders::front_word(home_orders.front))
+            .unwrap_or_default()
+            .to_string(),
+        army_skill: warrior_card
+            .as_ref()
+            .map_or(0.0, |(alloc, _)| alloc.skill.army),
+        army_skill_tier: warrior_card
+            .as_ref()
+            .map(|(alloc, _)| {
+                crate::battle::SkillTier::of(alloc.skill.army, kit_levers.battle).word()
+            })
+            .unwrap_or_default()
+            .to_string(),
+        militia_skill: warrior_card
+            .as_ref()
+            .map_or(0.0, |(alloc, _)| alloc.skill.militia),
+        militia_skill_tier: warrior_card
+            .as_ref()
+            .map(|(alloc, _)| {
+                crate::battle::SkillTier::of(alloc.skill.militia, kit_levers.battle).word()
+            })
+            .unwrap_or_default()
+            .to_string(),
         culture_traits,
         culture_ancestor_pull,
         culture_drift_source_band: culture_drift.map_or(0, |pull| pull.source),
@@ -4300,8 +4387,12 @@ mod tests {
             std::sync::Arc<crate::equipment_config::EquipmentConfig>,
         > = std::sync::OnceLock::new();
         let config = EQUIPMENT.get_or_init(crate::equipment_config::EquipmentConfig::builtin);
+        static COMBAT: std::sync::OnceLock<std::sync::Arc<crate::combat_config::CombatConfig>> =
+            std::sync::OnceLock::new();
+        let combat = COMBAT.get_or_init(crate::combat_config::CombatConfig::builtin);
         BandKitLevers {
             config,
+            battle: &combat.battle,
             person_intrinsic: crate::creatures_config::CreaturesConfig::builtin().person(),
             baseline_haul_rate: crate::labor_config::LaborConfig::builtin()
                 .hunt
@@ -4419,6 +4510,7 @@ mod tests {
         pooling_steady: f32,
     ) -> PopulationCohortState {
         population_state(PopulationStateInputs {
+            home_orders: None,
             chief_proposals: Vec::new(),
             spoilage: Default::default(),
             belief_reach: Vec::new(),

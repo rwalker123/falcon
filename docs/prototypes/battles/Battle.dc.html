@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Battle at the camp</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e9e6df}
+.knob{display:flex;flex-direction:column;gap:3px;font:12px system-ui,sans-serif;color:#3b3b3b}
+.knob select,.knob input{font:13px system-ui,sans-serif;padding:3px 4px}
+.g{font-family:"Noto Sans",system-ui,sans-serif;color:#f4ead7}
+.g select,.g button{font-family:inherit}
+.pill{flex-shrink:0;box-sizing:border-box;border:1px solid #46372a;border-radius:10px;padding:1px 8px;font-size:11px;color:#bdab90;background:rgba(0,0,0,.25);white-space:nowrap}
+.row{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #2f261d}
+.bar{position:relative;flex:1;min-width:110px;height:10px;background:#14100d;border:1px solid #46372a;border-radius:3px;display:flex;overflow:hidden}
+.tw{position:relative;flex:1;min-width:110px;display:flex}
+.tw .bar{min-width:0}
+.tt{display:none;position:absolute;z-index:5;left:0;top:16px;width:270px;background:#14100d;border:1px solid #a08d6d;border-radius:4px;padding:8px 10px;font-size:12px;line-height:1.45;color:#f4ead7;white-space:pre-line;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.tw:hover .tt{display:block}
+.pw{position:relative;flex-shrink:0}
+.brk{display:flex;align-items:center;justify-content:center;width:22px;height:22px;box-sizing:border-box;border:1px solid;border-radius:50%;font-size:12px;font-weight:700;background:rgba(0,0,0,.25)}
+.pw:hover .tt{display:block}
+.tt b{font-weight:600}
+.tick{position:absolute;top:-1px;bottom:-1px;width:2px;background:#f4ead7;opacity:.75}
+.ord{width:112px;flex-shrink:0;background:#1d1812;color:#f4ead7;border:1px solid #46372a;border-radius:4px;font-size:12px;padding:3px 4px}
+.btn{background:#3d3226;color:#fbf3e2;border:1px solid #a08d6d;border-radius:4px;padding:8px 18px;font-size:14px;cursor:pointer}
+.chip{background:#1d1812;border:1px solid #46372a;border-radius:4px;color:#bdab90;font-size:11px;padding:3px 8px;cursor:pointer}
+.chip.on{background:#3d3226;color:#fbf3e2;border-color:#a08d6d}
+.ptog{flex-shrink:0;width:28px;height:24px;box-sizing:border-box;font-weight:700;background:#1d1812;border:1px solid #46372a;border-radius:4px;color:#8d7e68;font-size:11px;padding:4px 0;cursor:pointer;text-align:center}
+.ptog.on{background:#2e3d22;border-color:#94a361;color:#dfe8c4}
+.ptog:disabled{opacity:.4;cursor:default}
+.lbl{position:absolute;transform:translateX(-50%);text-align:center;white-space:nowrap;pointer-events:none}
+.link{background:none;border:none;padding:0;font:inherit;font-size:12px;color:#f4ead7;text-decoration:underline;cursor:pointer}
+.seg{flex:1;background:#1d1812;border:1px solid #46372a;color:#bdab90;font:inherit;font-size:12px;padding:5px 0;cursor:pointer}
+.seg.on{background:#3d3226;color:#fbf3e2;border-color:#a08d6d}
+.ghost{background:#1d1812;border:1px solid #46372a;border-radius:7px;color:#f4ead7;font-family:inherit;cursor:pointer}
+.hint{font-size:12px;color:#8d7e68;line-height:1.35}
+.toe{display:grid;grid-template-columns:62px 1fr 66px 60px 66px;font-size:12px}
+.toe span{padding:5px 4px;border-bottom:1px solid #2f261d}
+.toe .h{font-size:10px;color:#8d7e68;letter-spacing:.06em}
+.n{text-align:right}
+</style>
+</helmet>
+<div style="width: 1440px; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 18px; font-family: system-ui, sans-serif">
+
+<div style="border: 2px dashed #9a948a; border-radius: 8px; padding: 12px 16px; background: #f6f3ec; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 13px; color: #5a554c"><b>Prototype setup — not part of the game.</b> In the game, the band's own state sets these. Try: <b>Preset: raiders, try a flank</b>. End the turn on Hold and both sides break. Start it again, set the Army to <b>Flank</b> and end the turn: it goes round to the north-west hex while the militia pins the raiders, then strikes their side — lower defence, lower break point. With Militia None, nothing pins them and Flank is greyed. <b>Preset: wolves</b> shows spears against beasts and a pack that sniffs round the camp and leaves. Hover a bar for its full count; the round log is in the event dock below.</div>
+<div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end">
+<label class="knob">Attacker<select value="{{kind}}" onChange="{{setKind}}"><option value="wolves">Grey wolf pack</option><option value="raiders">Raiders (clubs)</option></select></label>
+<label class="knob">Attackers<input type="number" min="1" max="60" value="{{atkCount}}" onChange="{{setAtk}}" style="width: 60px"></label>
+<label class="knob">Warriors<input type="number" min="0" max="40" value="{{warriors}}" onChange="{{setWarriors}}" style="width: 60px"></label>
+<label class="knob">Workers in camp<input type="number" min="0" max="80" value="{{workers}}" onChange="{{setWorkers}}" style="width: 60px"></label>
+<label class="knob">Clubs in camp<input type="number" min="0" max="80" value="{{clubs}}" onChange="{{setClubs}}" style="width: 60px"></label>
+<label class="knob">Spears in camp<input type="number" min="0" max="80" value="{{spears}}" onChange="{{setSpears}}" style="width: 60px"></label>
+<label class="knob">Exchanges per round<input type="number" min="1" max="10" value="{{xpr}}" onChange="{{setXpr}}" style="width: 60px"></label>
+<label class="knob">Rounds per turn<input type="number" min="1" max="10" value="{{rpt}}" onChange="{{setRpt}}" style="width: 60px"></label>
+<label class="knob">Break point — attack<input type="number" min="0.05" max="1" step="0.05" value="{{breakAtt}}" onChange="{{setBreakAtt}}" style="width: 60px"></label>
+<label class="knob">Break point — defence<input type="number" min="0.05" max="1" step="0.05" value="{{breakDef}}" onChange="{{setBreakDef}}" style="width: 60px"></label>
+<label class="knob">Stray share<input type="number" min="0" max="1" step="0.05" value="{{stray}}" onChange="{{setStray}}" style="width: 60px"></label>
+<label class="knob">Flanked: defence ×<input type="number" min="0.05" max="1" step="0.05" value="{{flankDef}}" onChange="{{setFlankDef}}" style="width: 60px"></label>
+<label class="knob">Flanked: break point ×<input type="number" min="0.05" max="1" step="0.05" value="{{flankBreak}}" onChange="{{setFlankBreak}}" style="width: 60px"></label>
+<button onClick="{{start}}" style="padding: 6px 14px; font-size: 13px">Start battle</button>
+<button onClick="{{presetWolves}}" style="padding: 6px 14px; font-size: 13px">Preset: wolves</button>
+<button onClick="{{presetFlank}}" style="padding: 6px 14px; font-size: 13px">Preset: raiders, try a flank</button>
+</div>
+<div style="font-size: 12px; color: #5a554c">The army's Defence ↔ Attack share and the militia setting come from the Warrior card (set them here for the prototype): Defence share <input type="number" min="0" max="1" step="0.1" value="{{defShare}}" onChange="{{setDef}}" style="width: 50px"> · If attackers break <select value="{{pursueSel}}" onChange="{{setPursue}}"><option value="yes">Pursue</option><option value="no">Let them go</option></select> · Militia when attacked <select value="{{militia}}" onChange="{{setMilitia}}"><option value="none">None</option><option value="half">Half</option><option value="all">All</option></select></div>
+</div>
+
+<div class="g" style="background: #1c2a2c; border-radius: 6px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; gap: 18px; align-items: flex-start">
+
+<div style="width: 430px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; position: relative">
+<sc-if value="{{toeOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; z-index: 2; left: 0; top: 0; width: 400px; background: #221b15; border: 1px solid #46372a; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 15px; flex: 1">Table of equipment</span><button class="ghost" onClick="{{toggleToe}}" style="width: 24px; height: 24px; font-size: 12px" aria-label="Close">✕</button></div>
+<div style="display: flex"><button class="{{tabArmy}}" onClick="{{openArmy}}" style="border-radius: 4px 0 0 4px">Army · {{armyN}}</button><button class="{{tabMil}}" onClick="{{openMilitia}}" style="border-radius: 0 4px 4px 0">Militia · {{milN}}</button></div>
+<div class="toe">
+<span class="h">STANCE</span><span class="h">WEAPON</span><span class="h n">FIGHTERS</span><span class="h n">ATTACK</span><span class="h n">DEFENCE</span>
+<sc-for list="{{toeRows}}" as="r" hint-placeholder-count="3">
+<span style="color: #bdab90">{{r.stance}}</span><span style="color: {{r.color}}">{{r.weapon}}</span><span class="n">{{r.count}}</span><span class="n">{{r.attack}}</span><span class="n">{{r.defense}}</span>
+</sc-for>
+</div>
+<span style="font-size: 12px; color: #e0a63c; line-height: 1.35">{{toeNote}}</span>
+</div>
+</sc-if>
+<div style="font-size: 12px; color: #8d7e68; letter-spacing: .08em">BATTLE VIEW — THE CAMP, ZOOMED IN</div>
+<div style="position: relative; width: 430px; height: 400px">
+<svg width="430" height="400" viewBox="20 10 430 400" role="img" aria-label="The camp's hex, its six sides and the attacker's hex" style="position: absolute; left: 0; top: 0">
+<g stroke="#46372a" stroke-width="2" fill="#1b1611">
+<polygon points="235,110 305,150 305,230 235,270 165,230 165,150"></polygon>
+<polygon points="305,0 375,40 375,120 305,160 235,120 235,40" fill="#2a1c1a" stroke="#5a3a36"></polygon>
+<polygon points="165,0 235,40 235,120 165,160 95,120 95,40"></polygon>
+<polygon points="375,150 445,190 445,270 375,310 305,270 305,190"></polygon>
+<polygon points="95,150 165,190 165,270 95,310 25,270 25,190"></polygon>
+<polygon points="305,260 375,300 375,380 305,420 235,380 235,300"></polygon>
+<polygon points="165,260 235,300 235,380 165,420 95,380 95,300"></polygon>
+</g>
+<line x1="235" y1="110" x2="305" y2="150" stroke="{{frontColor}}" stroke-width="7"></line>
+</svg>
+<div class="lbl" style="left: 285px; top: 50px; font-size: 13px; color: #c05a41">{{atkLabel}}<br>{{atkCount2}}</div>
+<div class="lbl" style="left: 268px; top: 118px; font-size: 10px; color: #efe3cd; letter-spacing: .1em; transform: translateX(-50%) rotate(30deg)">FRONT</div>
+<div class="lbl" style="left: 145px; top: 62px; font-size: 12px; color: #f4ead7; visibility: {{armyAwayVis}}">{{armyLbl}}<br><span style="font-size: 10px; color: #bdab90">{{armyAwayNote}}</span></div>
+<div class="lbl" style="left: 215px; top: 148px; font-size: 12px; line-height: 1.6"><span style="color: #f4ead7; visibility: {{armyHomeVis}}">{{armyLbl}}</span><br><span style="color: #6f9fc4">{{milLbl}}</span><br><span style="color: #8d7e68">{{hideLbl}}</span></div>
+</div>
+<div style="font-size: 12px; color: #bdab90; line-height: 1.45">The attack comes from the north-east, so that side is the camp's front. In the brawl, the first formation, the army and the militia both hold the front.</div>
+</div>
+
+<div style="flex: 1; min-width: 0; background: #221b15; border: 1px solid #46372a; border-radius: 6px; display: flex; flex-direction: column">
+<div style="padding: 12px 16px; border-bottom: 1px solid #46372a; display: flex; align-items: center; gap: 12px">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a83125" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"></path><path d="M12 10v5M12 18v.5"></path></svg>
+<div style="flex: 1">
+<div style="font-size: 17px">{{title}}</div>
+<div style="font-size: 12px; color: #bdab90">{{subtitle}}</div>
+</div>
+<span class="pill" style="color: {{statusColor}}; border-color: {{statusColor}}">{{status}}</span>
+</div>
+
+<div style="display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr)">
+<div style="border-right: 1px solid #46372a">
+<div style="padding: 8px 10px; display: flex; align-items: center; gap: 10px">
+<span style="font-size: 12px; color: #8d7e68; letter-spacing: .06em">YOUR SIDE</span>
+<div class="tw"><div class="bar"><div style="width: {{mySumPct}}; background: #efe3cd"></div></div><div class="tt">{{mySumTip}}</div></div>
+<button class="link" onClick="{{toggleToe}}">TOE ▸</button>
+</div>
+<sc-for list="{{mine}}" as="u" hint-placeholder-count="2">
+<div class="row">
+<div style="width: 90px; flex-shrink: 0; font-size: 13px">{{u.label}}</div>
+<span class="pill" style="width: 64px; text-align: center">{{u.pos}}</span>
+<div class="tw"><div class="bar"><div style="width: {{u.standPct}}; background: {{u.barColor}}"></div><div style="width: {{u.woundPct}}; background: #e0a63c"></div><div style="width: {{u.killPct}}; background: #c05a41"></div><div class="tick" style="left: {{u.tickPct}}"></div></div><div class="tt">{{u.tip}}</div></div>
+<span style="width: 22px; text-align: right; font-size: 12px; color: #bdab90">{{u.count}}</span>
+<div class="pw" style="visibility: {{u.badgeVis}}"><span class="brk" style="color: {{u.brokenColor}}; border-color: {{u.brokenBorder}}">{{u.brokenText}}</span><div class="tt" style="left: auto; right: 0; top: 26px; width: 220px">{{u.brokenTip}}</div></div>
+<div class="pw"><button class="{{u.pCls}}" onClick="{{u.togglePursue}}" disabled="{{u.pOff}}" aria-label="Pursue if they break">{{u.pText}}</button><div class="tt" style="left: auto; right: 0; top: 28px; width: 240px">{{u.pTip}}</div></div>
+<select class="ord" value="{{u.order}}" onChange="{{u.setOrder}}" disabled="{{u.ordDisabled}}" aria-label="Order for next turn">
+<option value="hold">Hold</option><option value="advance" disabled="{{u.homeOnly}}">Advance</option><option value="flank" disabled="{{u.flankOff}}">{{u.flankText}}</option><option value="regroup">Regroup</option>
+</select>
+</div>
+</sc-for>
+</div>
+<div>
+<div style="padding: 8px 10px; display: flex; align-items: center; gap: 10px">
+<span style="font-size: 12px; color: #8d7e68; letter-spacing: .06em">ATTACKER</span>
+<div class="tw"><div class="bar"><div style="width: {{theirSumPct}}; background: #c05a41"></div></div><div class="tt">{{theirSumTip}}</div></div>
+</div>
+<sc-for list="{{theirs}}" as="u" hint-placeholder-count="1">
+<div class="row">
+<div style="width: 90px; flex-shrink: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{u.label}}</div>
+<span class="pill" style="width: 64px; text-align: center">{{u.pos}}</span>
+<div class="tw"><div class="bar"><div style="width: {{u.standPct}}; background: #c05a41"></div><div style="width: {{u.woundPct}}; background: #e0a63c"></div><div style="width: {{u.killPct}}; background: #5a3a36"></div><div class="tick" style="left: {{u.tickPct}}"></div></div><div class="tt">{{u.tip}}</div></div>
+<span style="width: 22px; text-align: right; font-size: 12px; color: #bdab90">{{u.count}}</span>
+<div class="pw" style="visibility: {{u.badgeVis}}"><span class="brk" style="color: {{u.brokenColor}}; border-color: {{u.brokenBorder}}">{{u.brokenText}}</span><div class="tt" style="left: auto; right: 0; top: 26px; width: 220px">{{u.brokenTip}}</div></div>
+</div>
+</sc-for>
+<div style="padding: 8px 10px; font-size: 12px; color: #8d7e68; line-height: 1.4">{{scoutLine}}</div>
+</div>
+</div>
+
+<div style="border-top: 1px solid #46372a; padding: 12px 16px; display: flex; align-items: center; gap: 12px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: {{outcomeColor}}">{{outcome}}</span>
+<span style="font-size: 12px; color: #8d7e68">{{turnLine}}</span>
+</div>
+<sc-if value="{{live}}" hint-placeholder-val="{{ true }}"><button class="ord" onClick="{{retreat}}" style="width: auto; padding: 8px 14px; font-size: 13px; color: #f0c3bd; background: #2a1c1a; border-color: #5a3a36">{{retreatLabel}}</button></sc-if>
+<button class="btn" onClick="{{endTurn}}">{{endLabel}}</button>
+</div>
+</div>
+</div>
+
+<div style="background: #221b15; border: 1px solid #46372a; border-radius: 6px; display: flex; flex-direction: column">
+<div style="padding: 8px 12px; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid #2f261d">
+<span style="font-size: 12px; color: #8d7e68; letter-spacing: .06em; margin-right: 8px">EVENTS</span>
+<button class="{{chWorld}}" onClick="{{tWorld}}">World</button><button class="{{chSystem}}" onClick="{{tSystem}}">System</button><button class="{{chBattles}}" onClick="{{tBattles}}">⚔ Battles</button>
+<span style="width: 14px"></span>
+<button class="{{flAlert}}" onClick="{{fAlert}}">Alerts only</button><button class="{{flNotable}}" onClick="{{fNotable}}">Notable</button><button class="{{flAll}}" onClick="{{fAll}}">Everything</button>
+<span style="flex: 1"></span>
+<button class="chip" onClick="{{toggleDock}}">{{dockToggle}}</button>
+</div>
+<div style="padding: 6px 12px 10px; display: flex; flex-direction: column; max-height: 260px; overflow: auto">
+<sc-for list="{{feed}}" as="f" hint-placeholder-count="6">
+<div style="display: flex; gap: 10px; font-size: 13px; padding: 3px 0; align-items: baseline">
+<span style="width: 58px; flex-shrink: 0; font-size: 11px; color: #8d7e68; letter-spacing: .04em">{{f.turn}}</span>
+<span style="width: 14px; flex-shrink: 0; color: {{f.glyphColor}}">{{f.glyph}}</span>
+<span style="color: {{f.labelColor}}; flex-shrink: 0">{{f.label}}</span>
+<span style="color: #bdab90">{{f.detail}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+const PERSON = { attack: 1, defense: 1, durability: 20 };
+const WEAPONS = {
+  clubs:  { name: 'clubs',  warrior: { attack: 6, defense: 2 },   militia: { attack: 3, defense: 1.5 } },
+  spears: { name: 'spears', warrior: { attack: 4, defense: 2.8, beast: 20 }, militia: { attack: 2.5, defense: 2.2, beast: 12 } },
+};
+const ATTACKERS = {
+  wolves:  { name: 'A grey wolf pack', who: 'a grey wolf pack attacks', unit: 'Wolves', attack: 3, defense: 3, durability: 20, beast: true, success: 'sniff', faster: true },
+  raiders: { name: 'Raiders of the Hill people', who: 'raiders of the Hill people attack', unit: 'Raiders', attack: 6, defense: 2, durability: 20, beast: false, success: 'search' },
+};
+const DEPENDENTS = 15;
+const RUNGS = { alert: 3, notable: 2, routine: 1 };
+const GLYPH = { alert: ['⚠', '#c05a41'], notable: ['✦', '#6f9fc4'], routine: ['◦', '#8d7e68'] };
+
+// The rest of the world goes on while the battle runs: a few World and System rows, so the dock's
+// Battles filter has something to filter out.
+const WORLD_ROWS = [
+  { channel: 'world', rung: 'notable', label: 'Born', detail: 'a child in Saltmarch' },
+  { channel: 'world', rung: 'routine', label: 'Crew trimmed', detail: 'Reed beds — 2 of 3 foragers' },
+  { channel: 'system', rung: 'routine', label: 'Turn submitted', detail: '' },
+];
+
+function armBand(s) {
+  const pool = { clubs: s.clubs, spears: s.spears };
+  const takeOne = (order) => { for (const w of order) if (pool[w] > 0) { pool[w]--; return w; } return null; };
+  const byDef = (role) => Object.keys(WEAPONS).sort((a, b) => WEAPONS[b][role].defense - WEAPONS[a][role].defense);
+  const byAtt = (role) => Object.keys(WEAPONS).sort((a, b) => WEAPONS[b][role].attack - WEAPONS[a][role].attack);
+  const nDef = Math.round(s.warriors * s.defShare), nAtt = s.warriors - nDef;
+  const tally = {};
+  const add = (key) => { tally[key] = (tally[key] || 0) + 1; };
+  let d = nDef, a = nAtt;
+  while (d > 0 || a > 0) {
+    if (d > 0 && (a === 0 || d / Math.max(1, nDef) >= a / Math.max(1, nAtt))) { add('warrior|Defence|' + (takeOne(byDef('warrior')) || 'bare')); d--; }
+    else { add('warrior|Attack|' + (takeOne(byAtt('warrior')) || 'bare')); a--; }
+  }
+  const want = s.militia === 'all' ? s.workers : s.militia === 'half' ? Math.floor(s.workers / 2) : 0;
+  let mustered = 0;
+  for (let i = 0; i < want; i++) { const w = takeOne(byDef('militia')); if (!w) break; add('militia|Defence|' + w); mustered++; }
+  const units = Object.keys(tally).map((key) => {
+    const [role, stance, w] = key.split('|');
+    const v = w === 'bare' ? PERSON : WEAPONS[w][role];
+    return { key, group: role === 'warrior' ? 'army' : 'militia', weapon: w === 'bare' ? 'bare hands' : WEAPONS[w].name, role, stance,
+      count: tally[key], start: tally[key], attack: v.attack, beastAttack: v.beast || v.attack, defense: v.defense, durability: PERSON.durability,
+      damage: 0, killed: 0, wounded: 0, broken: null, order: 'hold', pos: 'front', pursue: role === 'warrior' && !!s.pursue };
+  });
+  units.sort((x, y) => (x.role === y.role ? 0 : x.role === 'warrior' ? -1 : 1));
+  return { units, mustered, wanted: want };
+}
+
+// Facing: the enemy faces your front and strikes only what is there. A group on its flank strikes it
+// at a cut defence and is not struck back, until your front is gone and the enemy turns to face it.
+// A group going round strikes nothing and is struck by nothing.
+function exchange(sides, cfg, b) {
+  const live = sides.map((side) => side.filter((u) => !u.broken && u.count > 0 && u.pos !== 'moving'));
+  const flanked = !b.enemyTurned && live[0].some((u) => u.pos === 'flank');
+  const deltas = [];
+  for (let i = 0; i < 2; i++) {
+    let self = live[i];
+    if (i === 0 && !b.enemyTurned) self = self.filter((u) => u.pos === 'front');
+    const enemy = live[1 - i].filter((u) => u.order !== 'regroup');
+    const weight = (u) => (u.order === 'regroup' ? 0.5 : 1) * u.count;
+    const total = self.reduce((t, u) => t + weight(u), 0);
+    const powerEnemy = enemy.reduce((t, e) => t + e.count * (self[0] ? atk(e, self[0]) : e.attack), 0);
+    const countSelf = self.reduce((t, u) => t + u.count, 0);
+    for (const u of self) {
+      const share = total > 0 ? weight(u) / total : 0;
+      let dmg = 0;
+      for (const e of enemy) {
+        const def = i === 1 && e.pos === 'flank' && flanked ? u.defense * cfg.flankDef : u.defense;
+        dmg += e.count * share * Math.max(0, atk(e, u) - def);
+      }
+      const def = i === 1 && flanked ? u.defense * cfg.flankDef : u.defense;
+      const inc = countSelf > 0 ? powerEnemy / countSelf : 0;
+      deltas.push([u, dmg, inc + def > 0 ? inc / (inc + def) : 0]);
+    }
+  }
+  for (const [u, dmg, kf] of deltas) {
+    u.damage += dmg;
+    const n = Math.min(u.count, Math.floor(u.damage / u.durability));
+    if (n > 0) {
+      u.damage -= n * u.durability; u.count -= n;
+      u.killAcc = (u.killAcc || 0) + n * kf;
+      const k = Math.min(n, Math.floor(u.killAcc + 1e-9)); u.killAcc -= k;
+      u.killed += k; u.wounded += n - k;
+    }
+  }
+}
+
+// The panel lists the formation, not the TOE: one row per group holding a position — in the brawl,
+// the army and the militia, both on the front. A group's units differ only in stance and weapon,
+// and those show in the TOE. A group breaks as one, when its losses pass its break point: the
+// stance break points weighted by headcount.
+const GROUP_NAME = { army: 'Army', militia: 'Militia', enemy: null };
+function groupsOf(side) {
+  const out = [];
+  for (const u of side) { let g = out.find((x) => x.key === u.group); if (!g) out.push(g = { key: u.group, units: [] }); g.units.push(u); }
+  return out;
+}
+const atk = (e, u) => (u.beast ? e.beastAttack || e.attack : e.attack);
+const tally = (g, f) => g.units.reduce((t, u) => t + f(u), 0);
+function groupBreakAt(g, cfg) {
+  const start = tally(g, (u) => u.start);
+  return start ? tally(g, (u) => u.start * (u.stance === 'Defence' ? cfg.breakDef : cfg.breakAtt)) / start : 0;
+}
+let KIND = 'wolves';
+function gname(g) { return GROUP_NAME[g.key] || ATTACKERS[KIND].unit; }
+
+// One round → rows for the event dock's Battles channel. A round is Notable; a unit breaking, the
+// camp reached, and the battle's end are Alerts.
+// The attackers reach the hidden people: one round's worth of blows from those still fighting.
+function campFalls(b, cfg) {
+  if (ATTACKERS[b.kind].success === 'sniff') return 0;
+  const dmg = b.sides[1].filter((u) => !u.broken).reduce((t, u) => t + u.count * Math.max(0, u.attack - PERSON.defense), 0);
+  const n = Math.min(b.hidden, Math.floor((dmg * cfg.xpr) / PERSON.durability));
+  b.hidden -= n; b.civ += n;
+  return n;
+}
+
+function runRound(b, cfg, roundNo) {
+  const out = [];
+  const ev = (rung, label, detail, color) => out.push({ channel: 'battles', rung, label, detail, color });
+  const before = b.sides.map((s) => s.map((u) => u.count));
+  // A group ordered to Flank spends this round going round to the north-west hex.
+  const goers = groupsOf(b.sides[0]).filter((g) => !g.units[0].broken && g.units[0].order === 'flank' && g.units[0].pos === 'front');
+  goers.forEach((g) => { g.units.forEach((u) => { u.pos = 'moving'; }); ev('notable', gname(g) + ' goes round', 'to the north-west hex — it strikes nothing this round'); });
+  for (let i = 0; i < cfg.xpr; i++) exchange(b.sides, cfg, b);
+  goers.forEach((g) => { g.units.forEach((u) => { if (u.pos === 'moving') u.pos = 'flank'; }); ev('alert', gname(g) + ' is on their flank', 'from next round it strikes their side', '#94a361'); });
+  const lossText = (si) => groupsOf(b.sides[si]).map((g) => [g, g.units.reduce((t, u) => t + before[si][b.sides[si].indexOf(u)] - u.count, 0)])
+    .filter(([, n]) => n > 0).map(([g, n]) => gname(g) + ' −' + n).join(', ');
+  const mine = lossText(0), theirs = lossText(1);
+  ev('notable', 'Round ' + roundNo, (theirs ? 'They lose ' + theirs + '. ' : 'They lose no one. ') + (mine ? 'You lose ' + mine + '.' : 'You lose no one.'));
+  b.sides.forEach((side, si) => groupsOf(side).forEach((g) => {
+    const start = tally(g, (u) => u.start), lost = start - tally(g, (u) => u.count);
+    const flankedNow = si === 1 && !b.enemyTurned && b.sides[0].some((u) => u.pos === 'flank' && !u.broken && u.count > 0);
+    const bp = groupBreakAt(g, cfg) * (flankedNow ? cfg.flankBreak : 1);
+    if (!g.units[0].broken && start && lost / start >= bp) {
+      g.units.forEach((u) => { u.broken = 'losses'; });
+      ev('alert', (si === 0 ? 'Your ' : 'Their ') + gname(g) + (g.key === 'enemy' ? ' break' : ' breaks'), g.key === 'enemy' ? (flankedNow && lost / start < groupBreakAt(g, cfg) ? 'outflanked — with your Army on their side they turn and run' : 'too many lost — they turn and run') : 'too many lost to hold the front — gone home to rebuild', si === 0 ? '#c05a41' : '#94a361');
+    }
+  }));
+  if (!b.enemyTurned && b.sides[0].some((u) => u.pos === 'flank' && !u.broken && u.count > 0)
+    && !b.sides[0].some((u) => u.pos === 'front' && !u.broken && u.count > 0) && b.sides[1].some((u) => !u.broken)) {
+    b.enemyTurned = true;
+    ev('alert', 'They turn', 'nothing holds your front any more, so they face the group on their flank', '#e0a63c');
+  }
+  const myLost = b.sides[0].reduce((t, u, i) => t + before[0][i] - u.count, 0);
+  if (ATTACKERS[b.kind].success !== 'sniff') b.strayAcc += myLost * cfg.stray;
+  const st = Math.min(b.hidden, Math.floor(b.strayAcc));
+  if (st > 0) { b.strayAcc -= st; b.hidden -= st; b.civ += st; ev('notable', 'Stray blows', st + ' of the people hiding in camp killed'); }
+  const routed = b.sides.map((side) => side.every((u) => u.broken || u.count <= 0));
+  if (routed[0] && routed[1]) {
+    b.over = 'both';
+    ev('alert', 'Both sides break', 'the attackers flee too, so the camp is spared', '#e0a63c');
+  } else if (routed[0]) {
+    b.over = 'lost';
+    const n = campFalls(b, cfg);
+    ev('alert', 'The camp falls', ATTACKERS[b.kind].success === 'sniff' ? 'the wolves sniff round the camp and leave — the people hiding are safe'
+      : 'they search out the people hiding: ' + n + ' are lost', '#c05a41');
+  } else if (routed[1]) {
+    b.over = 'won';
+    // Pursuit is a standing setting, not an order: a group set to pursue follows the moment they break.
+    const pursuers = b.sides[0].filter((u) => !u.broken && u.count > 0 && u.pursue && u.pos !== 'moving');
+    let n = 0;
+    if (pursuers.length && !ATTACKERS[b.kind].faster) {
+      const loser = b.sides[1].filter((u) => u.count > 0);
+      const total = loser.reduce((t, u) => t + u.count, 0);
+      for (const u of loser) {
+        let dmg = 0;
+        for (const p of pursuers) dmg += p.count * (u.count / total) * Math.max(0, atk(p, u) - u.defense) * cfg.xpr;
+        u.damage += dmg;
+        const k = Math.min(u.count, Math.floor(u.damage / u.durability));
+        u.damage -= k * u.durability; u.count -= k; u.killed += k; n += k;
+      }
+    }
+    ev('alert', 'The attackers flee', pursuers.length ? (ATTACKERS[b.kind].faster ? 'they outrun your pursuers' : n > 0 ? 'your pursuers cut down ' + n + ' more' : 'your pursuers cannot catch any of them') : 'nobody was set to pursue, so they get away', '#94a361');
+  }
+  return out;
+}
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { kind: 'wolves', atkCount: 16, warriors: 6, workers: 20, clubs: 10, spears: 4,
+      xpr: 2, rpt: 3, breakAtt: 0.2, breakDef: 0.35, stray: 0.1, pursue: true, flankDef: 0.6, flankBreak: 0.7, defShare: 0.5, militia: 'half', b: null, tick: 0,
+      // The player's own dock settings, before the battle took the dock over.
+      player: { world: true, system: true, battles: true, floor: 'notable', open: false },
+      dock: null, toeOpen: false, toeTab: 'army' };
+  }
+  componentDidMount() { this.start(); }
+  // A preset's values are written straight into state so this battle starts from them; setState
+  // below re-renders the setup strip with them.
+  start(over) {
+    if (over) Object.assign(this.state, over);
+    const s = this.state;
+    const arm = armBand(s);
+    const a = ATTACKERS[s.kind];
+    KIND = s.kind;
+    const enemy = { key: 'enemy', group: 'enemy', role: 'enemy', stance: 'Attack', count: s.atkCount, start: s.atkCount,
+      attack: a.attack, beast: a.beast, defense: a.defense, durability: a.durability, damage: 0, killed: 0, wounded: 0, broken: null, order: 'advance' };
+    const b = { sides: [arm.units, [enemy]], turn: 0, round: 0, events: [], over: null, retreated: false, closed: false,
+      hidden: s.workers - arm.mustered + DEPENDENTS, civ: 0, strayAcc: 0, mustered: arm.mustered, wanted: arm.wanted, kind: s.kind, last: null };
+    this.runTurn(b, true);
+    // The battle takes the dock over: expanded, Battles alone, every rung. Close gives it back.
+    this.setState({ b, tick: s.tick + 1, dock: { world: false, system: false, battles: true, floor: 'routine', open: true } });
+  }
+  runTurn(b, first) {
+    b.turn++;
+    const t = b.turn;
+    const rows = [];
+    if (first) {
+      rows.push({ channel: 'battles', rung: 'alert', label: 'Battle at the camp', detail: ATTACKERS[b.kind].who + ' from the north-east', color: '#c05a41' });
+      if (b.wanted > b.mustered) rows.push({ channel: 'battles', rung: 'notable', label: 'Militia short', detail: (b.wanted - b.mustered) + ' of the ' + b.wanted + ' called had no weapon they can wield, so they hide' });
+    }
+    const before = b.sides.map((s) => s.reduce((n, u) => n + u.count, 0));
+    const civBefore = b.civ;
+    let rounds = 0;
+    if (b.retreatOrdered) {
+      b.retreated = true;
+      const n = campFalls(b, this.state);
+      rows.push({ channel: 'battles', rung: 'alert', label: 'You retreat', detail: 'your side breaks off — ' + (ATTACKERS[b.kind].success === 'sniff' ? 'the wolves sniff round the camp and leave' : 'the raiders search the camp: ' + n + ' of the people hiding there are lost'), color: '#c05a41' });
+    }
+    for (let r = 0; r < this.state.rpt && !b.over && !b.retreated; r++) { b.round++; rounds++; rows.push(...runRound(b, this.state, b.round)); }
+    const after = b.sides.map((s) => s.reduce((n, u) => n + u.count, 0));
+    b.last = { rounds, mine: before[0] - after[0], theirs: before[1] - after[1], hiding: b.civ - civBefore };
+    rows.push(...WORLD_ROWS);
+    b.events.push(...rows.map((r) => ({ ...r, turn: t })));
+  }
+  renderVals() {
+    const s = this.state, b = s.b;
+    const num = (k, parse) => (e) => this.setState({ [k]: parse(e.target.value) });
+    const vals = {
+      kind: s.kind, atkCount: s.atkCount, warriors: s.warriors, workers: s.workers, clubs: s.clubs, spears: s.spears,
+      xpr: s.xpr, rpt: s.rpt, breakAtt: s.breakAtt, breakDef: s.breakDef, stray: s.stray, flankDef: s.flankDef, flankBreak: s.flankBreak, defShare: s.defShare, militia: s.militia,
+      setKind: num('kind', String), setAtk: num('atkCount', Number), setWarriors: num('warriors', Number), setWorkers: num('workers', Number),
+      setClubs: num('clubs', Number), setSpears: num('spears', Number), setXpr: num('xpr', Number), setRpt: num('rpt', Number),
+      setBreakAtt: num('breakAtt', Number), setBreakDef: num('breakDef', Number), setStray: num('stray', Number), setFlankDef: num('flankDef', Number), setFlankBreak: num('flankBreak', Number), setDef: num('defShare', Number), setMilitia: num('militia', String),
+      start: () => this.start(),
+      pursueSel: s.pursue ? 'yes' : 'no', setPursue: (e) => this.setState({ pursue: e.target.value === 'yes' }),
+      presetWolves: () => this.start({ kind: 'wolves', atkCount: 16, warriors: 6, workers: 20, clubs: 10, spears: 4, rpt: 3, militia: 'half' }),
+      presetFlank: () => this.start({ kind: 'raiders', atkCount: 20, warriors: 8, workers: 30, clubs: 20, spears: 10, rpt: 1, militia: 'half' }),
+    };
+    if (!b) return { ...vals, mine: [], theirs: [], feed: [], toeRows: [] };
+    const bump = () => this.setState({ tick: s.tick + 1 });
+    const a = ATTACKERS[b.kind];
+    const mineU = b.sides[0], theirU = b.sides[1];
+    const live = !b.over && !b.retreated;
+    // Flank needs an open side (the north-west hex) and a target that cannot turn away: the wolves
+    // are faster than people, so something must pin them — your militia holding the front.
+    const myGroups = groupsOf(mineU);
+    const pins = (g) => myGroups.some((o) => o !== g && o.units[0].pos === 'front' && !o.units[0].broken && tally(o, (u) => u.count) > 0);
+    const canFlank = (g) => g.key !== 'militia' && (g.units[0].pos !== 'front' || pins(g));
+    const flankText = (g) => (g.key === 'militia' ? 'Flank — the militia hold the camp'
+      : g.units[0].pos !== 'front' ? 'Flank' : pins(g) ? 'Flank — round to the north-west' : 'Flank — nothing pins them');
+    const groupRow = (g, mine) => {
+      const start = tally(g, (u) => u.start), count = tally(g, (u) => u.count);
+      const killed = tally(g, (u) => u.killed), wounded = tally(g, (u) => u.wounded);
+      const pct = (n) => (100 * n / Math.max(1, start)).toFixed(1) + '%';
+      const bp = groupBreakAt(g, s);
+      const broken = !!g.units[0].broken, down = count === 0;
+      const make = mine ? ['Defence', 'Attack'].map((st) => [st, tally(g, (u) => (u.stance === st ? u.start : 0))]).filter(([, n]) => n)
+        .map(([st, n]) => n + ' on ' + st.toLowerCase()).join(', ') + ' — weapons in the TOE.' : 'Attack ' + g.units[0].attack + ', defence ' + g.units[0].defense + '.';
+      return {
+        label: gname(g), pos: ({ front: 'Front', moving: 'Going round', flank: 'Their flank' })[g.units[0].pos] || 'Front', count,
+        tip: gname(g) + ' on the front — ' + count + ' of ' + start + ' still fighting\n'
+          + 'The bar is the group as it started: ' + (g.key === 'militia' ? 'blue' : mine ? 'light' : 'red') + ' still fighting, amber wounded, ' + (mine ? 'red' : 'dark') + ' dead (' + wounded + ' wounded, ' + killed + ' dead).\n'
+          + 'The white tick is where it breaks: after losing ' + Math.ceil(bp * start) + '.\n' + make,
+        standPct: pct(count), woundPct: pct(wounded), killPct: pct(killed), tickPct: (100 * (1 - bp)).toFixed(1) + '%',
+        barColor: g.key === 'militia' ? '#6f9fc4' : '#efe3cd',
+        brokenText: down || broken ? '✕' : '', brokenTip: down ? (mine ? 'Down — no one left standing in this group.' : 'Down — none of them left standing.') : broken ? (mine ? 'Broken — too many lost to hold the front. Gone home to rebuild.' : 'Broken — they turned and ran.') : '', brokenColor: mine ? '#c05a41' : '#94a361',
+        brokenBorder: mine ? '#c05a41' : '#94a361', badgeVis: broken || down ? 'visible' : 'hidden',
+        order: g.units[0].order, ordDisabled: !live || broken || down, homeOnly: g.key === 'militia', flankOff: !canFlank(g), flankText: flankText(g),
+        setOrder: (e) => { g.units.forEach((u) => { u.order = e.target.value; }); bump(); },
+        pCls: g.units[0].pursue ? 'ptog on' : 'ptog', pText: '»',
+        pOff: !mine || g.key === 'militia' || !live || broken || down,
+        pTip: g.key === 'militia' ? 'Pursue — the militia hold the camp; they do not pursue.' : g.units[0].pursue ? 'Pursue: ON — if the attackers break, this group follows and cuts down the ones it catches. Click to let them go.' : 'Pursue: OFF — if the attackers break, this group lets them go. Click to pursue.',
+        togglePursue: () => { g.units.forEach((u) => { u.pursue = !u.pursue; }); bump(); },
+      };
+    };
+    const sumOf = (us) => [us.reduce((t, u) => t + u.count, 0), us.reduce((t, u) => t + u.start, 0)];
+    const [myNow, myStart] = sumOf(mineU), [thNow, thStart] = sumOf(theirU);
+    const armyAway = (mineU.find((u) => u.group === 'army' && u.pos !== 'front') || {}).pos || null;
+    const armyLeft = mineU.filter((u) => u.role === 'warrior').reduce((t, u) => t + u.count, 0);
+    const milLeft = mineU.filter((u) => u.role === 'militia').reduce((t, u) => t + u.count, 0);
+    const status = b.retreated ? 'Retreated' : b.over === 'both' ? 'Both broke' : b.over === 'won' ? 'Won' : b.over === 'lost' ? 'Routed' : 'Carries over';
+    const outcome = b.retreated ? 'You broke off. The camp was open to them.'
+      : b.over === 'both' ? 'Nobody holds the field. Broken units go home to rebuild.'
+      : b.over === 'won' ? 'The camp held. Warriors and militia go back to their work next turn.'
+      : b.over === 'lost' ? 'The camp fell. Broken units go home to rebuild.'
+      : b.retreatOrdered ? 'Retreat ordered — your side breaks off when the turn ends.'
+      : 'Not settled — it carries over. Set orders, then end the turn.';
+    const L = b.last;
+    const d = s.dock;
+    const floor = RUNGS[d.floor];
+    const feed = b.events.filter((e) => d[e.channel] && RUNGS[e.rung] >= floor)
+      .sort((x, y) => y.turn - x.turn)
+      .map((e, i, arr) => ({ turn: i === 0 || arr[i - 1].turn !== e.turn ? 'TURN ' + e.turn : '',
+        glyph: e.channel === 'battles' && e.rung === 'alert' ? '⚔' : GLYPH[e.rung][0],
+        glyphColor: e.channel === 'battles' && e.rung === 'alert' ? '#a83125' : GLYPH[e.rung][1],
+        label: e.label, labelColor: e.color || (e.rung === 'routine' ? '#bdab90' : '#f4ead7'), detail: e.detail }));
+    // Collapsed: the bar's three newest rows, newest first (the expanded log reads each turn in order).
+    const shown = d.open ? feed : b.events.filter((e) => d[e.channel] && RUNGS[e.rung] >= floor).slice(-3).reverse()
+      .map((e) => ({ turn: 'TURN ' + e.turn, glyph: e.channel === 'battles' && e.rung === 'alert' ? '⚔' : GLYPH[e.rung][0],
+        glyphColor: e.channel === 'battles' && e.rung === 'alert' ? '#a83125' : GLYPH[e.rung][1],
+        label: e.label, labelColor: e.color || (e.rung === 'routine' ? '#bdab90' : '#f4ead7'), detail: e.detail }));
+    const chip = (on) => (on ? 'chip on' : 'chip');
+    const setDock = (patch) => this.setState({ dock: { ...d, ...patch } });
+    return {
+      ...vals,
+      title: 'Battle at the camp — turn ' + b.turn,
+      subtitle: a.name + ' attacks Orrin’s band from the north-east.',
+      status, statusColor: b.over === 'won' ? '#94a361' : b.over || b.retreated ? '#c05a41' : '#e0a63c',
+      mySumPct: (100 * myNow / Math.max(1, myStart)).toFixed(1) + '%', mySumTip: 'Your side — ' + myNow + ' of ' + myStart + ' still fighting\nEveryone you have in the battle, army and militia together. Each group has its own bar below.',
+      theirSumPct: (100 * thNow / Math.max(1, thStart)).toFixed(1) + '%', theirSumTip: 'The attacker — ' + thNow + ' of ' + thStart + ' still fighting\nAs far as your scouts can count them.',
+      mine: groupsOf(mineU).map((g) => groupRow(g, true)), theirs: groupsOf(theirU).map((g) => groupRow(g, false)),
+      toeOpen: s.toeOpen, toggleToe: () => this.setState({ toeOpen: !s.toeOpen }),
+      openArmy: () => this.setState({ toeTab: 'army' }), openMilitia: () => this.setState({ toeTab: 'militia' }),
+      tabArmy: s.toeTab === 'army' ? 'seg on' : 'seg', tabMil: s.toeTab === 'militia' ? 'seg on' : 'seg',
+      armyN: mineU.filter((u) => u.group === 'army').reduce((n, u) => n + u.start, 0),
+      milN: mineU.filter((u) => u.group === 'militia').reduce((n, u) => n + u.start, 0),
+      toeRows: mineU.filter((u) => u.group === s.toeTab).map((u) => ({ stance: u.stance, weapon: u.weapon === 'bare hands' ? 'Bare hands' : u.weapon[0].toUpperCase() + u.weapon.slice(1, -1),
+        count: u.start, attack: u.attack, defense: u.defense, color: u.weapon === 'bare hands' ? '#e0a63c' : '#f4ead7' })),
+      toeNote: s.toeTab === 'militia' && b.wanted > b.mustered ? (b.wanted - b.mustered) + ' of the ' + b.wanted + ' called have no weapon they can wield, so they hide.'
+        : s.toeTab === 'militia' && b.wanted === 0 ? 'Militia when attacked is None — nobody is called.' : '',
+      scoutLine: b.kind === 'wolves' ? 'Wolves have no stance or orders: they press until they break.'
+        : 'Your scouts saw one party coming from one hex — no flanking force.',
+      outcome, outcomeColor: b.over === 'won' ? '#94a361' : b.over || b.retreated ? '#c05a41' : '#f4ead7',
+      turnLine: 'This turn: ' + (L.rounds ? L.rounds + (L.rounds === 1 ? ' round' : ' rounds') : 'no rounds') + ' · you lost ' + L.mine + (L.hiding ? ' fighting and ' + L.hiding + ' hiding' : '') + ' · they lost ' + L.theirs + ' · round log in Events ▾',
+      live,
+      endLabel: live ? 'End turn' : 'Close',
+      endTurn: () => {
+        if (live) { this.runTurn(b, false); bump(); }
+        else { this.setState({ dock: { ...s.player } }); }
+      },
+      retreat: () => { if (live) { b.retreatOrdered = !b.retreatOrdered; bump(); } },
+      retreatLabel: b.retreatOrdered ? 'Cancel retreat' : 'Retreat',
+      frontColor: b.over === 'lost' || b.retreated ? '#a83125' : '#efe3cd',
+      atkLabel: a.unit, atkCount2: theirU[0].count + ' of ' + theirU[0].start,
+      armyLbl: 'Army ' + armyLeft,
+      armyHomeVis: armyAway ? 'hidden' : 'visible', armyAwayVis: armyAway ? 'visible' : 'hidden',
+      armyAwayNote: armyAway === 'moving' ? 'going round' : 'on their flank', milLbl: 'Militia ' + milLeft, hideLbl: b.hidden + ' hiding',
+      chWorld: chip(d.world), chSystem: chip(d.system), chBattles: chip(d.battles),
+      tWorld: () => setDock({ world: !d.world }), tSystem: () => setDock({ system: !d.system }), tBattles: () => setDock({ battles: !d.battles }),
+      flAlert: chip(d.floor === 'alert'), flNotable: chip(d.floor === 'notable'), flAll: chip(d.floor === 'routine'),
+      fAlert: () => setDock({ floor: 'alert' }), fNotable: () => setDock({ floor: 'notable' }), fAll: () => setDock({ floor: 'routine' }),
+      toggleDock: () => setDock({ open: !d.open }), dockToggle: d.open ? 'Collapse ▴' : 'Expand ▾',
+      feed: shown,
+    };
+  }
+}
+</script>
+</body>
+</html>

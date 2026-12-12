@@ -96,10 +96,8 @@ var _food_module_by_tile: Dictionary = {}
 var _kits: Array = []
 var _default_hunt_kit_id: String = KitRoster.NO_KIT_ID
 var _default_forage_kit_id: String = KitRoster.NO_KIT_ID
-# The two BAND-WIDE roles' defaults. They had no kit axis — and so no default to name — until the
-# roster gained wayfinding gear and clubs for them.
+# The Scout's default (the wayfinding kit). The Warrior has no kit.
 var _default_scout_kit_id: String = KitRoster.NO_KIT_ID
-var _default_warrior_kit_id: String = KitRoster.NO_KIT_ID
 # The RANGING party's default — the `expedition` job's, which the two provisioned missions launch on.
 # Its own field beside the four because one kit arms both of the ways a detached party feeds itself;
 # see `KitRoster.JOB_EXPEDITION`.
@@ -162,8 +160,6 @@ func default_kit_id(job: String) -> String:
 			return _default_forage_kit_id
 		KitRoster.JOB_SCOUT:
 			return _default_scout_kit_id
-		KitRoster.JOB_WARRIOR:
-			return _default_warrior_kit_id
 		KitRoster.JOB_EXPEDITION:
 			return _default_expedition_kit_id
 		KitRoster.JOB_EXTRACT:
@@ -822,6 +818,21 @@ func known_bands(except_band_id: int) -> Array:
 		return int(a["band_id"]) < int(b["band_id"]))
 	return known
 
+## **THE BANDS OF OTHER PEOPLES THIS PEOPLE KNOWS**, as `[{band_id, label}]` (visible first, then by id):
+## `known_bands` without the player's own bands -- the order of battle's "March on…" picker. The same
+## people-level knowledge the sim's `check_destination` gates a march on.
+func known_foreign_bands() -> Array:
+	var out: Array = []
+	for reading_variant in known_bands(HudConst.NO_BAND_ID):
+		var band_id := int((reading_variant as Dictionary).get("band_id", HudConst.NO_BAND_ID))
+		if not player_band_by_band_id(band_id).is_empty():
+			continue
+		var label := host_label_for_id(band_id)
+		if label == "":
+			label = HudArmyVocab.TARGET_FALLBACK_FORMAT % band_id
+		out.append({"band_id": band_id, "label": label})
+	return out
+
 ## The bands the people knows only THROUGH A SIBLING: `band_id` holds no connection row to them, another
 ## of the player's bands does, and they are not one of the player's own. Each `{band_id, tie}` where `tie`
 ## is the freshest row across every observer (its `observer_band_id` names the sibling that holds the
@@ -844,13 +855,13 @@ func known_through_siblings(band_id: int) -> Array:
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["band_id"]) < int(b["band_id"]))
 	return out
 
-## Ingest the world's kit roster and the SIX job defaults. **They ride ONE call**, because they are
+## Ingest the world's kit roster and the five job defaults. **They ride ONE call**, because they are
 ## one fact: a roster whose defaults name kits it does not contain would let every picker open on an
 ## entry it cannot show. A non-Array roster is ignored (the last value stands), matching the
 ## `set_food_modules` / `set_forage_patches` ingest — a delta carries a section only when it changed,
 ## so absence means unchanged and never "the world has no kits".
 func set_kit_roster(kits_variant: Variant, default_hunt: String, default_forage: String,
-		default_scout: String, default_warrior: String, default_expedition: String,
+		default_scout: String, default_expedition: String,
 		default_extract: String = KitRoster.NO_KIT_ID) -> void:
 	if not (kits_variant is Array):
 		return
@@ -858,7 +869,6 @@ func set_kit_roster(kits_variant: Variant, default_hunt: String, default_forage:
 	_default_hunt_kit_id = default_hunt
 	_default_forage_kit_id = default_forage
 	_default_scout_kit_id = default_scout
-	_default_warrior_kit_id = default_warrior
 	_default_expedition_kit_id = default_expedition
 	_default_extract_kit_id = default_extract
 	changed.emit(&"kits")

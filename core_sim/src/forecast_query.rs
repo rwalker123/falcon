@@ -552,7 +552,7 @@ fn answer_denial_raid_forecast(world: &mut World, ask: &DenialRaidForecastQuery)
 /// interchangeable and neither is derivable from the other:
 ///
 /// - **This curve** is the *instantaneous* rate at the herd's **current** stock —
-///   `min(w × (attack − defense) × lethality / durability, stayed)`, where `stayed` already carries
+///   `min(w × expected_damage_per_blow × lethality / durability, stayed)`, where `stayed` already carries
 ///   the retreat and the escapement room. One turn, evaluated at three quantiles, for every crew.
 /// - **[`crate::fauna::project_realized_hunt`]** is a *forward average over a changing stock*: it
 ///   walks `hunt.forecast_horizon_turns` turns of regrow → take, so the herd it is quoting is not
@@ -579,9 +579,9 @@ fn answer_denial_raid_forecast(world: &mut World, ask: &DenialRaidForecastQuery)
 /// back at 12, so even sampling the endpoints would miss a 28% error sitting between them.
 ///
 /// A scalar cannot carry that, and the **band** cannot be carried by one either: both stochastic
-/// stages are binomials, so the spread is `O(√w)` and *shrinks* per hunter as the crew grows. At the
-/// shipped `hit_chance = 1.0` it collapses to a point and no test would notice the difference — which
-/// is exactly why it must not be published in a shape that is only correct at today's tuning.
+/// stages are binomials, so the spread is `O(√w)` and *shrinks* per hunter as the crew grows. A harmless
+/// quarry or a pen collapses to a point and no test would notice the difference — which is exactly
+/// why it must not be published in a shape that is only correct for one kind of quarry.
 ///
 /// # The reply also says WHY the rows stop rising
 ///
@@ -2329,6 +2329,11 @@ mod tests {
     /// **one** animal for every crew from 1 to 6, so six adjacent stepper positions all take the
     /// same 0.75 animals a turn. That flat run is `animals_engaged`'s `max(.., 1)`.
     const BOAR: &str = "Wild Boar";
+    /// The engagement-bound quarry (`engage_rate 13`, undersized, `defense 1`): the roll lands near
+    /// every swing against it, so at a crew of six the reach, not the fight, is what runs out. The
+    /// boar was this fixture until the crowd scaled with the target's size (a boar is ringed by
+    /// four, so its fight binds from the first hunter).
+    const HARE: &str = "Snow Hare Warren";
     /// Far past every flat run and every binding flip on both fixtures, so a sweep sees the shape
     /// rather than one arm of it.
     const SWEEP_CREW: u32 = 24;
@@ -2696,16 +2701,16 @@ mod tests {
     /// that rises while the take does not is the defect wearing a different hat.
     #[test]
     fn the_curve_reproduces_the_take_where_engagement_binds() {
-        let world = world_hunting(BOAR, BOAR_BODY);
+        let world = world_hunting(HARE, HARE_BODY);
         // **THE PRECONDITION** — the engagement really is the binding term on this fixture, so the
         // rise below is the reach's and not the fight's.
         assert!(
-            !fight_binds(&world, BOAR, BOAR_BODY, 6),
-            "the boar fixture must be ENGAGEMENT-bound at a crew of six, or this test is not about \
+            !fight_binds(&world, HARE, HARE_BODY, 6),
+            "the hare fixture must be ENGAGEMENT-bound at a crew of six, or this test is not about \
              the engagement"
         );
         let rising: Vec<f32> = (1..=6)
-            .map(|workers| binding_terms(&world, BOAR, BOAR_BODY, FAT_HERD, workers).0)
+            .map(|workers| binding_terms(&world, HARE, HARE_BODY, FAT_HERD, workers).0)
             .collect();
         assert!(
             rising.windows(2).all(|pair| pair[1] > pair[0]) && rising[0] > 0.0,
@@ -2713,7 +2718,7 @@ mod tests {
              — a flat run there is the retired `floor(w × engage_rate).max(1)`, under which four \
              hunters fed a band no better than one"
         );
-        the_curve_reproduces_the_take(BOAR, BOAR_BODY, FAT_HERD, STRIP_IT_BARE);
+        the_curve_reproduces_the_take(HARE, HARE_BODY, FAT_HERD, STRIP_IT_BARE);
     }
 
     /// **THE ROOM CLAMPS THE ENGAGEMENT, NOT THE OUTCOME** — the third regime, and the one whose
@@ -2855,7 +2860,7 @@ mod tests {
                 })
                 .collect();
         assert!(
-            crate::fauna::hunt_useful_crew(&curve) > crate::fauna::NO_USEFUL_CREW,
+            crate::fauna::hunt_useful_crew(&curve, crate::fauna::NO_MARGINAL_FLOOR) > crate::fauna::NO_USEFUL_CREW,
             "a herd paying a real take must publish a real useful-crew cap, not `no crew is useful \
              here`"
         );
@@ -2898,6 +2903,7 @@ mod tests {
                     high: row.animals_high,
                 })
                 .collect::<Vec<_>>(),
+            crate::fauna::NO_MARGINAL_FLOOR,
         );
         let takes: Vec<f32> = rows.iter().map(|row| row.animals_likely).collect();
         assert!(
@@ -3059,6 +3065,8 @@ mod tests {
     const AUROCHS_BODY: f32 = 120.0;
     /// The shipped Wild Boar body.
     const BOAR_BODY: f32 = 12.0;
+    /// The shipped Snow Hare Warren body.
+    const HARE_BODY: f32 = 0.6;
     /// The shipped mid-game quarry, and the *wary* one: `wariness 0.65`, so a party keeps barely a
     /// third of what it corners. That is what makes the room-clamp's position observable.
     const DEER: &str = "Red Deer";
@@ -3075,9 +3083,12 @@ mod tests {
     /// `actualYield*` invariant, on the curve.
     ///
     /// Both stochastic stages answer a *degenerate* distribution here: the retreat is held at
-    /// `wariness 0` and the shipped `hit_chance` is `1.0`, so `attacks_landed_at` and
-    /// `animals_that_stay` return their identities whatever quantile is asked for. `assert_eq!` on
-    /// floats is therefore the correct assertion and not a tolerance waiting to be widened.
+    /// `wariness 0` and the quarry is undefended with the lucky blow switched off, so every swing
+    /// lands for a fixed weight and the swing law and `animals_that_stay` return their identities
+    /// whatever quantile is asked for. (A DEFENDED quarry
+    /// is never degenerate: the roll is a real binomial, see
+    /// `the_band_narrows_per_hunter_as_the_crew_grows`.) `assert_eq!` on floats is therefore the
+    /// correct assertion and not a tolerance waiting to be widened.
     #[test]
     fn the_band_collapses_to_a_point_when_nothing_is_stochastic() {
         let mut world = world_hunting(AUROCHS, AUROCHS_BODY);
@@ -3085,24 +3096,31 @@ mod tests {
         // pass for the wrong reason, and a `forecast_range_sigmas` of zero would make it pass for no
         // reason at all.
         let combat = world.resource::<CombatConfigHandle>().get();
-        assert_eq!(
-            combat.tuning().hit_chance,
-            1.0,
-            "the shipped tuning must be certain, or the fight's binomial has real spread and this \
-             is not the degenerate case"
-        );
         assert!(
             combat.forecast_range_sigmas > 0.0,
             "a zero band width would collapse every quantile trivially and assert nothing"
         );
+        // **No lucky blow either**: a landed blow downs a body outright with chance
+        // `(blow / durability)^steepness`, a real spread even where every swing lands; a steepness
+        // this high takes the chance to nothing for any blow under the body's durability.
+        const NO_LUCKY_BLOW_STEEPNESS: f32 = 1.0e6;
+        let mut luckless = (*combat).clone();
+        luckless.lucky_steepness = NO_LUCKY_BLOW_STEEPNESS;
+        world.insert_resource(CombatConfigHandle::new(std::sync::Arc::new(luckless)));
         let fauna = world.resource::<FaunaConfigHandle>().get();
         assert!(
             fauna.wariness_for(AUROCHS) > 0.0,
             "the shipped roster must be wary here, so holding it at zero below is a real change"
         );
-        world.insert_resource(FaunaConfigHandle::new(std::sync::Arc::new(
-            fauna.without_retreat(),
-        )));
+        // **Undefended, so every swing lands**: the roll is `attack / (attack + defense)`, which is
+        // exactly one against a defence of nothing.
+        let mut undefended = fauna.without_retreat();
+        for def in undefended.species.values_mut() {
+            if def.display_name == AUROCHS {
+                def.combat.defense = 0.0;
+            }
+        }
+        world.insert_resource(FaunaConfigHandle::new(std::sync::Arc::new(undefended)));
 
         let rows = crew_curve(&mut world, &crew_ask(SWEEP_CREW, STRIP_IT_BARE));
         let mut saw_a_kill = false;
@@ -3123,27 +3141,21 @@ mod tests {
     }
 
     /// **THE BAND IS `O(sqrt(w))`, AND A PER-HUNTER BAND WOULD BE `O(w)`** — the error a scalar
-    /// shape would have shipped invisibly, because at the shipped `hit_chance = 1.0` the band is a
-    /// point and no fixture would ever have caught it.
+    /// shape would have shipped invisibly, because a band that is a point at some tuning would let no
+    /// fixture catch it.
     ///
-    /// Staged at a sub-certain `hit_chance` so the fight's binomial is genuinely open, then asserted
-    /// on the shape rather than on a number: quadrupling the crew must **less than double** the
+    /// A defended quarry's fight is a genuine binomial (the roll lands `attack / (attack + defense)`
+    /// of the blows), so no staging is needed; asserted on the shape rather than on a number: quadrupling the crew must **less than double** the
     /// per-hunter spread away — under a linear band it would hold it exactly constant, and under any
     /// super-linear one it would grow.
     #[test]
     fn the_band_narrows_per_hunter_as_the_crew_grows() {
-        /// Open enough that the binomial has real variance at every crew below, and far enough from
-        /// `1.0` that the degenerate short-circuit in `attacks_landed_at` cannot be reached.
-        const OPEN_HIT_CHANCE: f32 = 0.5;
         /// Big enough that the whole-animal floor is not the dominant term in the spread — a crew
         /// whose whole band rounds into one body says nothing about its width.
         const SMALL_CREW: u32 = 40;
         const BIG_CREW: u32 = 160;
 
         let mut world = world_hunting(AUROCHS, AUROCHS_BODY);
-        let mut combat = (*world.resource::<CombatConfigHandle>().get()).clone();
-        combat.hit_chance = OPEN_HIT_CHANCE;
-        world.insert_resource(CombatConfigHandle::new(std::sync::Arc::new(combat)));
 
         let rows = crew_curve(&mut world, &crew_ask(BIG_CREW, STRIP_IT_BARE));
         let spread = |workers: u32| {
@@ -3157,7 +3169,7 @@ mod tests {
         // closed the band would assert exactly nothing.
         assert!(
             small > 0.0 && big > 0.0,
-            "the staged `hit_chance` must leave the band OPEN at both crews ({small} / {big}), or \
+            "the roll must leave the band OPEN at both crews ({small} / {big}), or \
              this test proves nothing about its shape"
         );
         let ratio = big / small;
@@ -3262,23 +3274,15 @@ mod tests {
         );
 
         // The continuous form, rebuilt: every crew's landed damage over the quarry's durability,
-        // capped by what stood there. At the shipped `hit_chance = 1.0` every hunter's strike lands,
-        // so the crew's damage is its head count times the gate.
-        assert_eq!(
-            party.tuning.hit_chance, 1.0,
-            "this closed form assumes every strike lands; a sub-certain tuning needs the binomial \
-             here instead"
-        );
-        let damage: f32 = party
-            .crews
-            .iter()
-            .map(|crew| {
-                ZERO_READING_CREW as f32
-                    * crew.share
-                    * crate::combat::strike_damage(crew.hunter.attack, quarry.profile.defense)
-                    * party.tuning.lethality
-            })
-            .sum();
+        // capped by what stood there, **in expectation over the roll** (`E[min(D, cap)]`, the
+        // concave clamp's true mean), struck per retreat outcome below because the crowd round the
+        // herd depends on how many animals stayed.
+        let expected_tuning = crate::combat::CombatTuning {
+            draw: crate::combat::StrikeDraw::Quantile {
+                sigmas: crate::combat::EXPECTED_STRIKES,
+            },
+            ..party.tuning
+        };
         // **Capped by what stood, OUTCOME BY OUTCOME** — the blow is clamped to the bodies each draw
         // of the retreat leaves standing, so the rate is the average of the capped blows over the
         // retreat's distribution, not the blow capped at the retreat's mean.
@@ -3291,7 +3295,18 @@ mod tests {
             )
             .iter()
             .map(|outcome| {
-                outcome.probability * (damage / quarry.profile.durability).min(outcome.stayed)
+                let cap = outcome.stayed * quarry.profile.durability / party.tuning.lethality;
+                let laws = crate::fauna::party_swing_laws(
+                    &party,
+                    ZERO_READING_CREW as f32,
+                    &quarry.profile,
+                    outcome.stayed,
+                    &expected_tuning,
+                );
+                outcome.probability
+                    * crate::combat::expected_absorbed_damage(&laws, cap)
+                    * party.tuning.lethality
+                    / quarry.profile.durability
             })
             .sum();
         assert!(
@@ -3340,8 +3355,12 @@ mod tests {
                     .crews
                     .iter()
                     .any(|crew| {
-                        crate::combat::strike_damage(crew.hunter.attack, quarry.profile.defense)
-                            > 0.0
+                        crate::fauna::crew_worth_planning(
+                            &crew.hunter,
+                            crew.dispersion,
+                            &quarry,
+                            &crate::combat::CombatTuning::default(),
+                        )
                     })
             })
             .collect();
@@ -3371,7 +3390,7 @@ mod tests {
                 high: row.animals_high,
             })
             .collect();
-        let useful = crate::fauna::hunt_useful_crew(&takes);
+        let useful = crate::fauna::hunt_useful_crew(&takes, crate::fauna::NO_MARGINAL_FLOOR);
         let peak = rows
             .iter()
             .map(|row| row.animals_likely)
@@ -3532,30 +3551,38 @@ mod tests {
     /// above is about the take rather than about a multiplier.
     const NEUTRAL_OUTPUT: f32 = 1.0;
 
-    /// **A GENUINE ZERO SURVIVES.** Bare hands are `attack 1` and a Wild Aurochs is `defense 6`, so
-    /// `strike_damage` is *exactly* `0` — no head count and no horizon accumulates that into a kill
-    /// (`combat::resolve_fight`'s gate, and `DamageLedger`'s "banking zero forever is still zero").
+    /// **A CREW NOT WORTH SENDING READS A SLIVER, AND THE VIABILITY READING SAYS SO.** Bare hands are
+    /// `attack 1` against a Wild Aurochs' `defense 6` - the roll still lands one blow in seven, so the
+    /// curve quotes the true (tiny) expectation rather than a hard zero, and the crew is not worth
+    /// planning around (`fauna::crew_worth_planning`, the viability reading the staffing and the kit
+    /// picker share): no headcount is *sent* at it.
     ///
-    /// The rate must report it as `0`, not as a small number. This is the assertion that stops the
-    /// fix from becoming "never publish zero".
+    /// The sliver must sit under the floor in food per hunter (`combat_config.min_viable_take`) at
+    /// every crew on the sweep, and the liveness half is that it is positive: the fix must not become
+    /// "never publish a number".
     #[test]
     fn a_crew_that_cannot_hurt_the_quarry_still_reads_zero() {
         let mut world = world_hunting_bare_handed(AUROCHS, AUROCHS_BODY);
         let fauna = world.resource::<FaunaConfigHandle>().get();
         let quarry = fauna.quarry_fight_for(AUROCHS);
-        // **THE PRECONDITION**: the fixture band really is holding nothing that clears the gate at
-        // any crew on the sweep. Without it a stocked band would pass this by taking zero for some
-        // *other* reason.
+        let tuning = crate::combat::CombatTuning::default();
+        // **THE PRECONDITION**: the fixture band really is holding nothing worth sending at any
+        // crew on the sweep. Without it a stocked band would pass this for some *other* reason.
         let bare = BandEquipment::default();
         for workers in 1..=SWEEP_CREW {
             let party = fixture_party_with_wear(&world, &bare, AUROCHS_BODY, workers);
             assert!(
-                party.crews.iter().all(|crew| crate::combat::strike_damage(
-                    crew.hunter.attack,
-                    quarry.profile.defense
-                ) <= 0.0),
-                "a crew of {workers} from an unstocked band must land NOTHING on a `defense {}` \
-                 aurochs, or this fixture is not the incapable one",
+                party
+                    .crews
+                    .iter()
+                    .all(|crew| !crate::fauna::crew_worth_planning(
+                        &crew.hunter,
+                        crew.dispersion,
+                        &quarry,
+                        &tuning,
+                    )),
+                "a crew of {workers} from an unstocked band must fall under the viability floor on a \
+                 `defense {}` aurochs, or this fixture is not the incapable one",
                 quarry.profile.defense
             );
         }
@@ -3563,18 +3590,20 @@ mod tests {
 
         let rows = crew_curve(&mut world, &crew_ask(SWEEP_CREW, STRIP_IT_BARE));
         for row in &rows {
-            assert_eq!(
-                (row.animals_low, row.animals_likely, row.animals_high),
-                (0.0, 0.0, 0.0),
-                "a crew of {} that cannot clear the quarry's defence takes EXACTLY nothing — a rate \
-                 must not smear that into a small number",
-                row.workers
+            let food_per_hunter = row.animals_likely * quarry.food_per_body / row.workers as f32;
+            assert!(
+                row.animals_likely > 0.0 && food_per_hunter < tuning.min_viable_take,
+                "a crew of {} that cannot clear the quarry's defence takes a positive sliver \
+                 under the viability floor, not a hard zero and not a real take: {food_per_hunter} \
+                 food per hunter against the floor {}",
+                row.workers,
+                tuning.min_viable_take
             );
         }
     }
 
     /// **`assume_kit_held` prices the kit as if the band held it.** A band holding nothing reads a
-    /// curve of zero for an aurochs the roster's spears clear; asked with `assume_kit_held` the
+    /// curve under the viability floor for an aurochs the roster's spears clear; asked with `assume_kit_held` the
     /// same band reads what a band holding `max_workers` fresh units of the kit reads for the
     /// ordinary ask - the two curves are equal, row for row - so the outfitting window prices the
     /// outfit it is about to send out.
@@ -3582,16 +3611,25 @@ mod tests {
     fn an_assumed_kit_prices_the_curve_a_band_holding_it_reads() {
         let mut bare_world = world_hunting_bare_handed(AUROCHS, AUROCHS_BODY);
         let ordinary = crew_curve(&mut bare_world, &crew_ask(SWEEP_CREW, STRIP_IT_BARE));
+        let aurochs_food = {
+            let fauna = bare_world.resource::<FaunaConfigHandle>().get();
+            fauna.quarry_fight_for(AUROCHS).food_per_body
+        };
+        let floor = crate::combat::CombatTuning::default().min_viable_take;
         assert!(
-            ordinary.iter().all(|row| row.animals_likely == 0.0),
-            "the precondition: a band holding nothing takes nothing"
+            ordinary
+                .iter()
+                .all(|row| row.animals_likely * aurochs_food / (row.workers as f32) < floor),
+            "the precondition: a band holding nothing takes under the viability floor per hunter"
         );
         let mut assumed_ask = crew_ask(SWEEP_CREW, STRIP_IT_BARE);
         assumed_ask.assume_kit_held = true;
         let assumed = crew_curve(&mut bare_world, &assumed_ask);
         assert!(
-            assumed.iter().any(|row| row.animals_likely > 0.0),
-            "the hypothetical kit must clear the aurochs"
+            assumed
+                .iter()
+                .any(|row| row.animals_likely * aurochs_food / (row.workers as f32) >= floor),
+            "the hypothetical kit must make the aurochs worth planning around"
         );
 
         // The same herd for a band that really holds `SWEEP_CREW` fresh units of the kit.

@@ -75,7 +75,7 @@ pub const GRID_CELLS: usize = (GRID_W * GRID_H) as usize;
 /// Rows per repeated section. More than one, so a per-row sentinel varies with the row index and a
 /// builder that returns the first element for every row (or reuses one offset) is visible.
 ///
-/// ⛔ **THREE, BECAUSE A TABLE CARRIES FOUR FLAGS AND EVERY ONE OF THEM MUST TAKE BOTH VALUES.** A
+/// ⛔ **FOUR, BECAUSE A TABLE CARRIES UP TO FOURTEEN FLAGS AND EVERY ONE OF THEM MUST TAKE BOTH VALUES.** A
 /// bool↔bool swap inside a table is only visible when the two flags disagree on some row, so each
 /// flag of a table needs its own value *sequence* across the rows ([`flag_value`]) — and a sequence
 /// that is constant leaves one of that flag's two encodings off the wire entirely, which is the
@@ -763,6 +763,21 @@ fn seed_snapshot() -> WorldSnapshot {
             belief: 12.0,
             belief_need: 30.0,
         };
+        // The Warrior card (docs/plan_battles.md): scalars away from their defaults and a toe row of
+        // each kind, so a dropped key shows.
+        cohort.army_defence_share = 0.75;
+        cohort.militia_call = "half".to_string();
+        cohort.pursue_broken = !seeded_on(row);
+        cohort.army_toe = rows();
+        cohort.militia_toe = rows();
+        cohort.armed_count = 3.0;
+        cohort.armed_short = 2.0;
+        cohort.militia_short = 1.0;
+        cohort.front_order = "wear_down".to_string();
+        cohort.army_skill = 0.2;
+        cohort.army_skill_tier = "trained".to_string();
+        cohort.militia_skill = 0.05;
+        cohort.militia_skill_tier = "raw".to_string();
         cohort.tribe_proposal = TribeProposalState {
             tile_x: 5,
             tile_y: 6,
@@ -1094,6 +1109,24 @@ fn seed_snapshot() -> WorldSnapshot {
                 })
                 .collect();
         }
+    }
+
+    // --- battles ---------------------------------------------------------
+    // The battles at the viewer's camps; each carries groups and each group contingents, so every
+    // level needs elements or the decode guard never reaches the inner ones.
+    s.battles = rows();
+    for battle in &mut s.battles {
+        battle.groups = rows();
+        for group in &mut battle.groups {
+            group.contingents = rows();
+        }
+    }
+
+    // --- army ------------------------------------------------------------
+    // The viewer's order of battle; each unit carries equipment rows.
+    s.army = rows();
+    for unit in &mut s.army {
+        unit.requested = rows();
     }
 
     // --- goodwill --------------------------------------------------------

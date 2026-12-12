@@ -1476,6 +1476,7 @@ impl TransferDirection {
 /// | `ShipmentReturned` | route | a trade party's **undelivered cargo** coming home — the `Returning` fold-back, a cancel in camp |
 /// | `ExchangeOut` | route | the receiving band paying the return on an accepted offer (`dealings::answer_dealing`) |
 /// | `ExchangeIn` | route | that return landing in the party's home band on the fold-back |
+/// | `Plunder` | route | a winning unit's raid taking goods out of the camp it won (`army::victory`) |
 ///
 /// **`PartyHome`, `PartyProvisions` and the dowry are not trade**: they are the band's own people
 /// and the band's own split. The ledger still books them (they cross the larder through neither
@@ -1518,6 +1519,10 @@ pub enum TransferCause {
     /// band on the fold-back ([`ExpeditionMission::returning_cargo_cause`]). It answers the
     /// receiver's [`Self::ExchangeOut`]: the same party, and the destination as counterparty.
     ExchangeIn,
+    /// **A winning unit's raid taking goods out of the camp it won** (`army::victory`) - booked on
+    /// the camp band as sent; the counterparty is the raiding unit's home band. The goods ride the
+    /// party's pack and land home as [`Self::PartyHome`].
+    Plunder,
 }
 
 impl TransferCause {
@@ -1535,7 +1540,8 @@ impl TransferCause {
             | TransferCause::ShipmentReturned
             | TransferCause::PartyDefected
             | TransferCause::ExchangeOut
-            | TransferCause::ExchangeIn => TransferLink::Route,
+            | TransferCause::ExchangeIn
+            | TransferCause::Plunder => TransferLink::Route,
         }
     }
 
@@ -1554,6 +1560,7 @@ impl TransferCause {
             TransferCause::PartyDefected => 8,
             TransferCause::ExchangeOut => 9,
             TransferCause::ExchangeIn => 10,
+            TransferCause::Plunder => 11,
         }
     }
 }
@@ -2508,6 +2515,17 @@ pub enum ShipmentTerms {
 /// *hunt* is not a mission: it is a work party (`crate::work_party`), posted by a band's own labour.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ExpeditionMission {
+    /// **A drafted unit sent against another band** (`.claude/rules/core_sim/battles.md` -> "War
+    /// between peoples"): the party IS the unit. `advance_war` steers it, and
+    /// `advance_expeditions` only folds it back once it is `Returning`.
+    Attack {
+        /// The band it marches on, by durable id.
+        target: BandId,
+        /// The unit that is away (`army::OrderOfBattle`), the key a unit's party is found by.
+        unit: crate::army::UnitId,
+        /// The target's name as the sender knew it at launch, carried for `destination_name`'s reason.
+        target_name: String,
+    },
     /// Explore toward a target and report the map + any Wondrous Sites it uncovers.
     Scout,
     /// **Erase the herd `fauna_id`** — the denial raid (`docs/plan_denial_raid.md` §1). The party
@@ -2630,6 +2648,7 @@ impl ExpeditionMission {
     /// Stable wire/snapshot key for the mission (client discriminator).
     pub fn as_str(&self) -> &'static str {
         match self {
+            ExpeditionMission::Attack { .. } => "attack",
             ExpeditionMission::Scout => "scout",
             ExpeditionMission::Deny { .. } => "deny",
             ExpeditionMission::Trade {
@@ -2645,6 +2664,7 @@ impl ExpeditionMission {
     /// party has left your control."* A denial raid is a *raiding* party: it is not out to hunt.
     pub fn party_noun(&self) -> &'static str {
         match self {
+            ExpeditionMission::Attack { .. } => "marching",
             ExpeditionMission::Scout => "scouting",
             ExpeditionMission::Deny { .. } => "raiding",
             ExpeditionMission::Trade {
@@ -2830,6 +2850,7 @@ impl ExpeditionMission {
         match self {
             ExpeditionMission::Deny { fauna_id, .. } => fauna_id,
             ExpeditionMission::Scout
+            | ExpeditionMission::Attack { .. }
             | ExpeditionMission::Trade { .. }
             | ExpeditionMission::Station { .. } => "",
         }
@@ -2846,6 +2867,7 @@ impl ExpeditionMission {
         match self {
             ExpeditionMission::Deny { target_species, .. } => target_species,
             ExpeditionMission::Scout
+            | ExpeditionMission::Attack { .. }
             | ExpeditionMission::Trade { .. }
             | ExpeditionMission::Station { .. } => "",
         }
@@ -2886,6 +2908,7 @@ impl ExpeditionMission {
                 stop: crate::fauna::EngagementStop::Never,
             }),
             ExpeditionMission::Scout
+            | ExpeditionMission::Attack { .. }
             | ExpeditionMission::Trade { .. }
             | ExpeditionMission::Station { .. } => None,
         }
@@ -4662,7 +4685,7 @@ pub struct SourceYield {
 /// `fauna::quantise_animal_take`'s `floor()`, so a band on the animals brought down is **not** a band
 /// on the food — on a slow breeder both bounds routinely land on the same whole animal and the range
 /// is a point at a staffing where the underlying draw genuinely varies. Publishing `wariness` and
-/// `hit_chance` as terms instead would put a second, non-linear copy of the model in a language with
+/// the blow roll as terms instead would put a second, non-linear copy of the model in a language with
 /// no tests over it, which is the same reason `regrowthSamples` ships sampled.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct YieldRange {
@@ -5047,10 +5070,20 @@ impl BandEquipment {
                 .item(item)
                 .map_or(1, |definition| definition.workers_per_unit.max(1));
             let wanted = party_workers.div_ceil(workers_per_unit);
-            let batches = self.take_units(item, wanted);
-            party.place_batches(item, batches);
+            self.issue_item_to(item, wanted, &mut party);
         }
         party
+    }
+
+    /// **Hand `units` whole units of one `item` to a detached party's ledger, freshest first,
+    /// worn as they are** - the per-item seam under both a kit's issue ([`Self::take_party_issue`])
+    /// and a marching unit's requested weapons (`army::march`). Short stays short: nothing is
+    /// minted. Returns the units that actually left.
+    pub fn issue_item_to(&mut self, item: &str, units: u32, party: &mut BandEquipment) -> u32 {
+        let batches = self.take_units(item, units);
+        let issued = batches.iter().map(|batch| batch.count).sum();
+        party.place_batches(item, batches);
+        issued
     }
 
     /// **The kit a detached party would be issued from this ledger**, without taking it — the
@@ -6855,6 +6888,18 @@ pub struct LaborAllocation {
     /// assignments and the fund mode, and it is `SimState` by the same route they are
     /// (`capture_sim_state` clones the whole component).
     pub builds: Vec<BuildDeclaration>,
+    /// **The Warrior card's militia call** — how much of the workers in camp are raised when a camp
+    /// is attacked ([`crate::battle::MilitiaCall`]); opens at `None`.
+    pub militia_call: crate::battle::MilitiaCall,
+    /// **The band's skill levels** - the army's and the militia's ([`crate::battle::BandSkill`]).
+    /// State, not intent: it rides the save with the component and is outside the equality.
+    pub skill: crate::battle::BandSkill,
+    /// **The militia a carried-over battle has pulled out of this turn's labor pool** — the workers
+    /// [`crate::battle::muster_carried_battles`] stamped before labor ran, so
+    /// `advance_labor_allocation` staffs from the pool less these hands (the battle outranks the
+    /// hunt). Per-turn, never saved, outside the equality: `resolve_battles` clears it every turn.
+    #[serde(skip)]
+    pub militia_in_battle: u32,
     /// **THE BUILDERS STAFFING PUT ON EACH DECLARED BUILD THIS TURN**, keyed by source — a road has
     /// no labor row to carry a crew, which is why this is not a field of [`LaborAssignment`].
     /// Restated whole by every staffing run ([`Self::apply_build_crews`]); **excluded from equality**
@@ -6949,6 +6994,7 @@ impl PartialEq for LaborAllocation {
             && self.handed_rows == other.handed_rows
             && self.upkeep_fund_mode == other.upkeep_fund_mode
             && self.builds == other.builds
+            && self.militia_call == other.militia_call
     }
 }
 

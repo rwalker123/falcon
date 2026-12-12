@@ -15,10 +15,6 @@ use crate::snapshot_overlays_config::SnapshotOverlaysConfig;
 use crate::{
     band_names::BandNameCatalog,
     biome_palette::BiomePalette,
-    combat::{
-        resolve_fight, CombatStats, Contingent, ContingentId, FightPayload, Force, ForceId,
-        Posture, TerrainContext,
-    },
     combat_config::CombatConfigHandle,
     components::{
         available_workers, fragments_from_contract, fragments_to_contract, BandBench,
@@ -134,7 +130,13 @@ fn corruption_multiplier(
 /// aware: it takes the shortest signed delta (`shortest_delta_x`) so a target across the seam is
 /// reached the short way (e.g. left from x=3 to x=73 on an 80-wide wrapping map goes 3→2→1→0→79…),
 /// and wraps the result with `wrap_x`. The **y** axis has no wrap (clamped ≥ 0).
-fn step_toward(from: UVec2, to: UVec2, max_step: u32, width: u32, wrap_horizontal: bool) -> UVec2 {
+pub(crate) fn step_toward(
+    from: UVec2,
+    to: UVec2,
+    max_step: u32,
+    width: u32,
+    wrap_horizontal: bool,
+) -> UVec2 {
     let max = max_step as i32;
     let dx =
         crate::grid_utils::shortest_delta_x(from.x, to.x, width, wrap_horizontal).clamp(-max, max);

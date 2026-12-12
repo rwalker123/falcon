@@ -35,6 +35,64 @@ pub enum BandOrderAction {
     Claim,
 }
 
+/// The wire tokens of a [`CommandPayload::UnitOrder`]'s action.
+pub const UNIT_ACTION_DRAFT: &str = "draft";
+pub const UNIT_ACTION_RESIZE: &str = "resize";
+pub const UNIT_ACTION_DISBAND: &str = "disband";
+pub const UNIT_ACTION_RENAME: &str = "rename";
+pub const UNIT_ACTION_ORDERS: &str = "orders";
+pub const UNIT_ACTION_REQUEST: &str = "request";
+pub const UNIT_ACTION_MOVE: &str = "move";
+pub const UNIT_ACTION_MARCH: &str = "march";
+pub const UNIT_ACTION_RECALL: &str = "recall";
+pub const UNIT_ACTION_VICTORY: &str = "victory";
+
+/// **One verb on the order of battle** (`army/`): the command surface for drafting, shaping and
+/// ordering units. Words (`front`, the item id) travel as the player's text; the sim refuses an
+/// unknown one by name.
+#[derive(Debug, Clone, PartialEq)]
+pub enum UnitOrderAction {
+    /// Draft `warriors` of the band's home guard into a new unit under the band's unit.
+    Draft {
+        band_id: u64,
+        warriors: u32,
+        name: Option<String>,
+    },
+    /// Set a drafted unit's warriors.
+    Resize { unit: u64, warriors: u32 },
+    /// Return a drafted unit's warriors home.
+    Disband { unit: u64 },
+    /// Name a unit (`""` clears the name back to the derived one).
+    Rename { unit: u64, name: String },
+    /// Give a unit its own orders (any of the three), or take them back (`follow`).
+    Orders {
+        unit: u64,
+        follow: bool,
+        defence_share: Option<f32>,
+        front: Option<String>,
+        pursue: Option<bool>,
+    },
+    /// Request `count` of `item` for a unit; `None` clears the override back to the default.
+    Request {
+        unit: u64,
+        item: String,
+        count: Option<u32>,
+    },
+    /// Move a drafted unit under another leader.
+    Move { unit: u64, parent: u64 },
+    /// **Send a drafted unit at a rival band's camp** (`target_band` is the band's id, which the
+    /// sender's people must have met); `food_turns` overrides the march's supply.
+    March {
+        unit: u64,
+        target_band: u64,
+        food_turns: Option<u32>,
+    },
+    /// Turn a marching unit home.
+    Recall { unit: u64 },
+    /// The order a winning unit takes at the fallen camp: `raid`, `raze`, `conquer` or `withdraw`.
+    Victory { unit: u64, order: String },
+}
+
 /// The wire tokens of a [`CommandPayload::TribeOrder`]'s action.
 pub const TRIBE_ACTION_WORK: &str = "work";
 pub const TRIBE_ACTION_STOP_WORK: &str = "stop_work";
@@ -523,6 +581,35 @@ pub enum CommandPayload {
     BenchAutoSkip {
         faction_id: u32,
         band_id: u64,
+    },
+    /// **THE WARRIOR CARD'S SETTINGS FOR ONE BAND** - proto field 107. A field left `None` is left as
+    /// it stands; at least one is set. `militia_call` is `"none"`, `"half"` or `"all"`.
+    WarriorSettings {
+        faction_id: u32,
+        band_id: u64,
+        defence_share: Option<f32>,
+        militia_call: Option<String>,
+        pursue: Option<bool>,
+        /// `"strike_hard"` or `"wear_down"`.
+        front: Option<String>,
+    },
+    /// **A VERB ON THE ORDER OF BATTLE** - proto field 109. See [`UnitOrderAction`].
+    UnitOrder {
+        faction_id: u32,
+        action: UnitOrderAction,
+    },
+    /// **AN ORDER TO ONE GROUP OF THE BATTLE AT A BAND'S CAMP** - proto field 108. `group` is
+    /// `"army"` or `"militia"`, `order` is `"hold"`, `"regroup"` or `"retreat"`.
+    BattleOrder {
+        faction_id: u32,
+        band_id: u64,
+        group: String,
+        order: String,
+        pursue: Option<bool>,
+        /// `"strike_hard"` or `"wear_down"`.
+        front: Option<String>,
+        /// With `group == "unit"`: the attacking unit's id (an order from the ATTACKER's faction).
+        unit: Option<u64>,
     },
     /// The Telling: answer a pending narrative fork with one of its authored choices.
     AnswerFork {
@@ -1740,7 +1827,7 @@ pub struct HuntCrewTakeRow {
     /// exactly `√w`, so it cannot be reconstructed from one figure.
     ///
     /// `likely` is the **expectation** over the seed, never a re-draw. Where no stage is stochastic
-    /// — a species at `wariness 0`, at the shipped `combat_config.hit_chance = 1.0` — all three are
+    /// — a species at `wariness 0`, with no spread on the fight — all three are
     /// **bit-identical**, because both binomials answer their degenerate identity whatever quantile
     /// is asked for.
     pub animals_low: f32,
@@ -2603,6 +2690,115 @@ impl CommandEnvelope {
                 band_id: *band_id,
                 enabled: *enabled,
             }),
+            CommandPayload::WarriorSettings {
+                faction_id,
+                band_id,
+                defence_share,
+                militia_call,
+                pursue,
+                front,
+            } => pb::command_envelope::Command::WarriorSettings(pb::WarriorSettingsCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                defence_share: *defence_share,
+                militia_call: militia_call.clone(),
+                pursue: *pursue,
+                front: front.clone(),
+            }),
+            CommandPayload::UnitOrder { faction_id, action } => {
+                let mut cmd = pb::UnitOrderCommand {
+                    faction_id: *faction_id,
+                    ..Default::default()
+                };
+                match action {
+                    UnitOrderAction::Draft {
+                        band_id,
+                        warriors,
+                        name,
+                    } => {
+                        cmd.action = UNIT_ACTION_DRAFT.to_string();
+                        cmd.band_id = *band_id;
+                        cmd.warriors = *warriors;
+                        cmd.name = name.clone();
+                    }
+                    UnitOrderAction::Resize { unit, warriors } => {
+                        cmd.action = UNIT_ACTION_RESIZE.to_string();
+                        cmd.unit = *unit;
+                        cmd.warriors = *warriors;
+                    }
+                    UnitOrderAction::Disband { unit } => {
+                        cmd.action = UNIT_ACTION_DISBAND.to_string();
+                        cmd.unit = *unit;
+                    }
+                    UnitOrderAction::Rename { unit, name } => {
+                        cmd.action = UNIT_ACTION_RENAME.to_string();
+                        cmd.unit = *unit;
+                        cmd.name = Some(name.clone());
+                    }
+                    UnitOrderAction::Orders {
+                        unit,
+                        follow,
+                        defence_share,
+                        front,
+                        pursue,
+                    } => {
+                        cmd.action = UNIT_ACTION_ORDERS.to_string();
+                        cmd.unit = *unit;
+                        cmd.follow = *follow;
+                        cmd.defence_share = *defence_share;
+                        cmd.front = front.clone();
+                        cmd.pursue = *pursue;
+                    }
+                    UnitOrderAction::Request { unit, item, count } => {
+                        cmd.action = UNIT_ACTION_REQUEST.to_string();
+                        cmd.unit = *unit;
+                        cmd.item = item.clone();
+                        cmd.count = *count;
+                    }
+                    UnitOrderAction::Move { unit, parent } => {
+                        cmd.action = UNIT_ACTION_MOVE.to_string();
+                        cmd.unit = *unit;
+                        cmd.parent = *parent;
+                    }
+                    UnitOrderAction::March {
+                        unit,
+                        target_band,
+                        food_turns,
+                    } => {
+                        cmd.action = UNIT_ACTION_MARCH.to_string();
+                        cmd.unit = *unit;
+                        cmd.band_id = *target_band;
+                        cmd.count = *food_turns;
+                    }
+                    UnitOrderAction::Recall { unit } => {
+                        cmd.action = UNIT_ACTION_RECALL.to_string();
+                        cmd.unit = *unit;
+                    }
+                    UnitOrderAction::Victory { unit, order } => {
+                        cmd.action = UNIT_ACTION_VICTORY.to_string();
+                        cmd.unit = *unit;
+                        cmd.item = order.clone();
+                    }
+                }
+                pb::command_envelope::Command::UnitOrder(cmd)
+            }
+            CommandPayload::BattleOrder {
+                faction_id,
+                band_id,
+                group,
+                order,
+                pursue,
+                front,
+                unit,
+            } => pb::command_envelope::Command::BattleOrder(pb::BattleOrderCommand {
+                unit: *unit,
+                faction_id: *faction_id,
+                band_id: *band_id,
+                group: group.clone(),
+                order: order.clone(),
+                pursue: *pursue,
+                front: front.clone(),
+            }),
             CommandPayload::BenchAutoSkip {
                 faction_id,
                 band_id,
@@ -3462,6 +3658,76 @@ impl CommandEnvelope {
                 faction_id: cmd.faction_id,
                 band_id: cmd.band_id,
                 enabled: cmd.enabled,
+            },
+            pb::command_envelope::Command::WarriorSettings(cmd) => {
+                CommandPayload::WarriorSettings {
+                    faction_id: cmd.faction_id,
+                    band_id: cmd.band_id,
+                    defence_share: cmd.defence_share,
+                    militia_call: cmd.militia_call,
+                    pursue: cmd.pursue,
+                    front: cmd.front,
+                }
+            }
+            pb::command_envelope::Command::UnitOrder(cmd) => CommandPayload::UnitOrder {
+                faction_id: cmd.faction_id,
+                action: match cmd.action.as_str() {
+                    UNIT_ACTION_DRAFT => UnitOrderAction::Draft {
+                        band_id: cmd.band_id,
+                        warriors: cmd.warriors,
+                        name: cmd.name,
+                    },
+                    UNIT_ACTION_RESIZE => UnitOrderAction::Resize {
+                        unit: cmd.unit,
+                        warriors: cmd.warriors,
+                    },
+                    UNIT_ACTION_DISBAND => UnitOrderAction::Disband { unit: cmd.unit },
+                    UNIT_ACTION_RENAME => UnitOrderAction::Rename {
+                        unit: cmd.unit,
+                        name: cmd.name.unwrap_or_default(),
+                    },
+                    UNIT_ACTION_ORDERS => UnitOrderAction::Orders {
+                        unit: cmd.unit,
+                        follow: cmd.follow,
+                        defence_share: cmd.defence_share,
+                        front: cmd.front,
+                        pursue: cmd.pursue,
+                    },
+                    UNIT_ACTION_REQUEST => UnitOrderAction::Request {
+                        unit: cmd.unit,
+                        item: cmd.item,
+                        count: cmd.count,
+                    },
+                    UNIT_ACTION_MOVE => UnitOrderAction::Move {
+                        unit: cmd.unit,
+                        parent: cmd.parent,
+                    },
+                    UNIT_ACTION_MARCH => UnitOrderAction::March {
+                        unit: cmd.unit,
+                        target_band: cmd.band_id,
+                        food_turns: cmd.count,
+                    },
+                    UNIT_ACTION_RECALL => UnitOrderAction::Recall { unit: cmd.unit },
+                    UNIT_ACTION_VICTORY => UnitOrderAction::Victory {
+                        unit: cmd.unit,
+                        order: cmd.item,
+                    },
+                    _ => {
+                        return Err(CommandDecodeError::InvalidEnum {
+                            field: "UnitOrderCommand.action",
+                            value: 0,
+                        })
+                    }
+                },
+            },
+            pb::command_envelope::Command::BattleOrder(cmd) => CommandPayload::BattleOrder {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                group: cmd.group,
+                order: cmd.order,
+                pursue: cmd.pursue,
+                front: cmd.front,
+                unit: cmd.unit,
             },
             pb::command_envelope::Command::BenchAutoSkip(cmd) => CommandPayload::BenchAutoSkip {
                 faction_id: cmd.faction_id,
@@ -5101,6 +5367,125 @@ mod tests {
             CommandPayload::ExportScenario {
                 request_id: 18,
                 path: "out.json".to_string(),
+            },
+            CommandPayload::WarriorSettings {
+                faction_id: 1,
+                band_id: 7,
+                defence_share: Some(0.6),
+                militia_call: Some("half".to_string()),
+                pursue: Some(true),
+                front: Some("wear_down".to_string()),
+            },
+            CommandPayload::WarriorSettings {
+                faction_id: 1,
+                band_id: 7,
+                defence_share: None,
+                militia_call: None,
+                pursue: Some(false),
+                front: None,
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Draft {
+                    band_id: 7,
+                    warriors: 12,
+                    name: Some("The Vanguard".to_string()),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Resize {
+                    unit: 4,
+                    warriors: 9,
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Disband { unit: 4 },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Rename {
+                    unit: 4,
+                    name: String::new(),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Orders {
+                    unit: 4,
+                    follow: false,
+                    defence_share: Some(0.25),
+                    front: Some("wear_down".to_string()),
+                    pursue: Some(false),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Orders {
+                    unit: 4,
+                    follow: true,
+                    defence_share: None,
+                    front: None,
+                    pursue: None,
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Request {
+                    unit: 4,
+                    item: "spear".to_string(),
+                    count: Some(5),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Request {
+                    unit: 4,
+                    item: "spear".to_string(),
+                    count: None,
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Move { unit: 4, parent: 2 },
+            },
+            CommandPayload::BattleOrder {
+                faction_id: 1,
+                band_id: 7,
+                group: "army".to_string(),
+                order: "regroup".to_string(),
+                pursue: None,
+                front: Some("strike_hard".to_string()),
+                unit: None,
+            },
+            CommandPayload::BattleOrder {
+                faction_id: 1,
+                band_id: 7,
+                group: "unit".to_string(),
+                order: "retreat".to_string(),
+                pursue: None,
+                front: None,
+                unit: Some(9),
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::March {
+                    unit: 4,
+                    target_band: 12,
+                    food_turns: Some(6),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Recall { unit: 4 },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Victory {
+                    unit: 4,
+                    order: "raze".to_string(),
+                },
             },
         ] {
             let envelope = CommandEnvelope {

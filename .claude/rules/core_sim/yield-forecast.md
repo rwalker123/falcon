@@ -424,7 +424,7 @@ rather than being two shapes. Pinned by
 > > `low == actual == high == the take`, bit-for-bit.
 >
 > **It landed degenerate and that is why it landed safely.** When slice 6 shipped, `wariness` was `0`
-> across the roster and `hit_chance` was `1.0`, so both binomials took their exact identities at every
+> across the roster and the fight landed every blow, so both binomials took their exact identities at every
 > quantile, the reported range was a **point**, and the band could be wired through every forecast
 > path with **no number in the game moving**.
 >
@@ -459,7 +459,7 @@ rather than being two shapes. Pinned by
 > **The range is an ANSWER, not a term, and the boundary rule above says why**: the take passes
 > through `quantise_animal_take`'s `floor()`, so a band on the animals brought down is **not** a band
 > on the food — on a slow breeder both bounds routinely land on the same whole animal. Publishing
-> `wariness` / `hit_chance` as terms would put a second, non-linear copy of the take model in a
+> `wariness` / the blow roll as terms would put a second, non-linear copy of the take model in a
 > language with no tests over it, the same reasoning that makes `regrowthSamples` sampled.
 >
 > **A RESOLVED row is a fact, not a forecast**, and reports `YieldRange::certain` — the take happened,
@@ -545,8 +545,7 @@ rather than being two shapes. Pinned by
 >   at the mean head count, which over-read the true mean on Wild Aurochs (fresh herd, crews 16–21:
 >   `7.2` against `6.912`) and on a wounded Thunder Mammoth herd (crews 20–22: `48.0` against
 >   `43.2`).
-> - **Averaging the edges is not an option either** — it collapses the band to a point at the shipped
->   `hit_chance 1.0` and deletes the retreat's spread, which is the risk the player is choosing.
+> - **Averaging the edges is not an option either** — it collapses the band to a point and deletes the retreat's spread, which is the risk the player is choosing.
 > - **The curve's band brackets its mean** across the roster (every species, crews 1–24,
 >   `the_curve_band_brackets_its_mean_across_the_roster`).
 > - **The seeded range's band is made of outcomes, and its mean can sit outside it.** On a
@@ -583,11 +582,11 @@ rather than being two shapes. Pinned by
 > `tradeYield*` siblings are off the wire since arc #527). Guarded by
 > `core_sim/tests/hunt_forecast_range.rs` on the exported snapshot: the
 > degenerate identity (bit-for-bit, animal web × a defaulting and an inedible species × the floor),
-> the plant web's structural point-ness at an absurd width, a resolved row's collapse under a **live**
-> sub-1 `hit_chance`, and the widened band's containment across 400 seeds — paired with three liveness
+> the plant web's structural point-ness at an absurd width, a resolved row's collapse under the **live**
+> blow roll, and the widened band's containment across 400 seeds — paired with three liveness
 > assertions, because *"the answer is between 6 and 11"* passes when the feature is dead (§6.3). The
 > sensitive halves are unit tests on the two quantile functions
-> (`combat::tests::a_certain_hit_chance_has_no_spread_to_quantile`,
+> (`combat::tests::a_certain_chance_has_no_spread_to_quantile`,
 > `fauna::tests::zero_wariness_has_no_spread_for_the_forecast_to_report`), because the wire test reads
 > the take *after* the quantiser, which absorbs a small perturbation.
 >
@@ -697,9 +696,8 @@ client's compose-time "Expected yield" row promises. Shape:
   it reads the fight at its own quantile — **no draw at all** — over every outcome of the retreat
   (see "THE EXPECTATION IS THE TAKE'S MEAN"), rather than the stand-in seed the
   first cut used (`FORECAST_FIGHT_SEED` survives only as the unread stream seed a quantile-mode fight
-  hands to `resolve_fight`). At the shipped `combat_config.hit_chance` of `1.0` the fight makes no
-  draw either way, so this is bit-identical to what the seed produced; what it buys is that a sub-1
-  chance now yields the **expectation** instead of one arbitrary sample. See "THE INVARIANT IS
+  hands to `resolve_fight`). A quantile-mode fight reads the **expectation** of the blow roll instead of one
+  arbitrary sample. See "THE INVARIANT IS
   RESTATED" below.
 
   > **⛔ A PEN FORECASTS A FIGHT, BECAUSE ITS PAYOUT RESOLVES ONE** (`docs/plan_standing_upkeep.md`
@@ -767,8 +765,9 @@ client's compose-time "Expected yield" row promises. Shape:
 > - **Forage** — `forage::forage_crew_needed`: `ceil(hands_to_reach(room) + keep_hands)`, the keep
 >   hands folded in and rounded **once**. Rounding the take half first and then adding the keep
 >   reported a hand more than the crew needs. The post-pass that adds keeping skips forage rows.
-> - **Hunt** — `fauna::hunt_crew_needed`: the haul half walked the same way, `max` the reach half
->   (`hunt_engage_workers` at the party's own retreat); the keeping is still added by
+> - **Hunt** — the crew curve's plateau (`fauna::CrewCurve`, the same plateau the wire's
+>   `huntUsefulWorkers` publishes; unarmed hands that only beat game toward the armed ones count),
+>   each crew armed from the row's own units plus the shelf; the keeping is still added by
 >   `crew_needed_with_keeping`, because a hunt's take crew is whole hunters.
 > - **A labor-bound row reads ABOVE its crew** — another hand would take more, so the cap allows it.
 >   It used to read the crew itself, which refused the `+` on exactly the rows a hand helps.
@@ -1296,7 +1295,7 @@ hand is shed:
 
 | Fact | Resolved from |
 |---|---|
-| `threatened` | the **same trigger** `advance_predator_raids` fires on — a carnivore with `aggression > 0` inside `predators.raid_radius`. That pass runs straight after this one off the same herd positions, so a band the pack reaches this turn keeps its guard. A band whose tile will not resolve reads **threatened**: the guard is the reading that costs people when it is wrong |
+| `threatened` | the **same trigger** `battle::resolve_battles` fires on — a carnivore with `aggression > 0` inside `predators.raid_radius`. That pass runs straight after this one off the same herd positions, so a band the pack reaches this turn keeps its guard. A band whose tile will not resolve reads **threatened**: the guard is the reading that costs people when it is wrong |
 | `spare_roadwork_keepers` | `route_keeping_claims` — the **one** definition of the roads' keeping bill, the same claims the roadwork pool is paid against — divided by the keeper rate, so the surplus is struck against the supply the split will actually make, **behind the tool gate below** |
 | `keeping_need` (per site row) | `site_keeping_needs` — the site's own claim (`site_keeping_claims`, its pro-rata share of the bill) in hands at the rate the band can arm (`keeping_need_the_band_can_arm`: the as-if-equipped rate if the band's stock covers the planned claim, bare otherwise) — the line steps 5 and 8 read |
 | `accruing_knowledge` | the source's rung names a lesson, the faction has not completed it, and the floor leaves practice to be had. It deliberately does **not** ask the escapement room the live credit is also gated on: that room comes from this turn's take, which has not happened yet, so this is *"is there a lesson here to lose"* — the conservative direction, which protects a row from being thinned and never exposes one. **Step 5 alone reads it, and reads it as a LEVEL** (below) |

@@ -20,6 +20,7 @@ pub mod deposits;
 pub mod herds;
 pub mod labor;
 pub mod pens;
+pub mod rivals;
 pub mod roads;
 pub mod rungs;
 pub mod tiles;
@@ -43,6 +44,7 @@ pub use deposits::DepositEntry;
 pub use herds::{HerdEntry, HerdOrigin, ScenarioHerdSetup};
 pub use labor::LaborEntry;
 pub use pens::PenEntry;
+pub use rivals::RivalEntry;
 pub use tiles::TileOverride;
 
 use crate::command_seam::{
@@ -290,6 +292,9 @@ pub struct ScenarioFile {
     pub herds: Vec<HerdEntry>,
     /// World state, not a faction's: a deposit has no owner.
     pub deposits: Vec<DepositEntry>,
+    /// The seats a dev launcher plays with an AI (`run_stack.sh --scenario`); the sim only checks
+    /// them and applies nothing. A required key: `[]` for none.
+    pub rivals: Vec<RivalEntry>,
     /// Config tuners this scenario's world is built on: a `ConfigOverrideKind` name (`settlement_stage`,
     /// `leadership`, ...) to a **sparse patch** object, the shape `set_config_override` takes. A
     /// required key: `{}` for none. Applied only to the world this file builds, never to the next
@@ -552,6 +557,7 @@ pub fn parse_scenario(
     );
     herds::check(&file.herds, &file.world, ctx, &mut refusals);
     deposits::check(&file.deposits, ctx, &mut refusals);
+    rivals::check(&file.rivals, &file.factions, &mut refusals);
     match profile {
         Some(profile) if refusals.is_empty() => Ok(ScenarioPlan {
             file,
@@ -824,6 +830,7 @@ pub fn export_scenario(world: &mut World, name: &str) -> ScenarioExport {
         tiles: Vec::new(),
         herds: herd_entries,
         deposits,
+        rivals: Vec::new(),
         config: world
             .get_resource::<ScenarioConfigPatches>()
             .map(|patches| patches.0.clone())

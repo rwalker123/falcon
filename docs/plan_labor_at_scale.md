@@ -241,13 +241,17 @@ ground the band already holds. The setting reads **+N tiles past the local range
 means the same distance every turn — unlike the band's own sight, which moves with elevation, line of
 sight and size. A tribe counts from the outer edge of all its bands' local ranges together (below).
 
-### Warriors: no standing count — defenders are chosen in the battle
+### Warriors: a count the player sets — they are never put to work
 
-There is no standing warrior count for the sim to staff. Who defends is chosen when a battle happens,
-in the battle's own flow, and the defenders leave their work for as long as the battle runs and go back
-to their jobs afterwards. A work party past the camp's range is not in camp and cannot defend.
+The band's **army** is the Warrior count the player sets, as from the start of the game. Fighting is
+the warriors' job: they are never put to work, and staffing hands out only the band's workers.
+Training and equipment for warriors come later; the army grows into a professional one over time.
 
-How a battle runs — who chooses, in whose turn, how it ends — is `docs/plan_battles.md`.
+In a battle, the defender can also call up the **militia** — workers in camp, fighting beside the army.
+The militia leave their work for as long as the battle runs and go back to their jobs afterwards. A
+work party past the camp's range is not in camp and cannot join the militia.
+
+How a battle runs — who chooses, when it resolves, how it ends — is `docs/plan_battles.md`.
 
 ### What #465 becomes
 
@@ -414,6 +418,9 @@ The orders:
   tamed or penned herd that its grazing does not fully feed.
 - **Stone and wood:** *keep N on hand* — the keep-on-hand order of "Two interfaces" above. Wood is cut
   across as many stands as it takes.
+- **Weapons:** *keep N on hand* for every weapon — clubs and spears today — so a band has them before
+  a fight rather than finding them worn out in one. The self-filling bench crafts toward it. Why:
+  `docs/plan_battles.md` → "The chief keeps weapons on hand".
 - **No other material takes an order.** Hide and bone come only from hunting and fibre only from
   gathering, so they arrive with the food work; a target for them could only be met by hunting or
   gathering more, which is the food order's business. Crops come from the fields the player sows.
@@ -456,14 +463,14 @@ Setting it and seeing it:
   The number is set with the game's ordinary − / + stepper. There is no "None": a material is the
   chief's or the player's.
 - **The Work tab groups the chief's rows under his orders.** An *Orrin's orders* group at the top holds
-  one line per order, Food first, then Fodder, Stone and Wood — what is on hand, the target, its state
-  (*Refilling*, *Refilling slowly*, *Holding — no hands to refill*, *Falling — N hands short of keeping
-  up*, *Falling — the land / patches / stands give too little*), its Priority and a crew bar split into
-  keep-up, refill and short. **Each order starts folded to that one line**: the player sets goals, and
-  opens an order (▸) only to look at its sites — today's rows, with their `⌃`, less the Priority chip
-  the order already states. The sites the chief sends nobody to fold into one *+N sites in reserve*
-  line that opens the same way. A summary line says how many workers the orders take, or names the
-  orders there are not enough hands for.
+  one line per order, Food first, then Fodder, Stone, Wood and Weapons — what is on hand, the target,
+  its state (*Refilling*, *Refilling slowly*, *Holding — no hands to refill*, *Falling — N hands short
+  of keeping up*, *Falling — the land / patches / stands give too little*), its Priority and a crew
+  bar split into keep-up, refill and short. **Each order starts folded to that one line**: the player
+  sets goals, and opens an order (▸) only to look at its sites — today's rows, with their `⌃`, less
+  the Priority chip the order already states. The sites the chief sends nobody to fold into one *+N
+  sites in reserve* line that opens the same way. A summary line says how many workers the orders
+  take, or names the orders there are not enough hands for.
 - **A mixed patch is listed once**, under the order it mostly serves. Its row names every store it
   fills (*+2.40 food · +0.25 hay · +0.05 fibre /turn*), and each other order it fills names it in one
   *↳ Also* line under that order's rows.
@@ -506,8 +513,8 @@ Before a chief, the band runs on the per-source settings in "Decided" above.
   nothing, as on any build.
 - **The band feeds and equips its levied hands.** They are its people, living at home.
 - **No band refuses.** A band never withholds its levy; refusing outright is a band leaving the tribe.
-- **A band's own orders stay the band's.** A member band's food, fodder, stone and wood targets are
-  its own chief's, or the player's on a band with no chief. The tribe never sets or overrides them.
+- **A band's own orders stay the band's.** A member band's food, fodder, stone, wood and weapon targets
+  are its own chief's, or the player's on a band with no chief. The tribe never sets or overrides them.
   The tribe and the band reach for the same hands, and the ceiling settles how far the tribe reaches.
 - **Pooling reaches further inside a tribe.** Two bands of one tribe pool for free out to
   `reach_tiles_in_tribe` (**5**) instead of `reach_tiles` (**3**) — the shape messengers already has
@@ -651,8 +658,8 @@ writing's miscount and the other ceilings.
   hierarchical leader alone, or an egalitarian council only with the bands' consent — and what each
   combination is called is not designed yet. The tribe's levy ceiling is the first such setting.
 
-The battle flow that decides who defends is `docs/plan_battles.md`'s; whether a tile's cap also
-counts the people living on it is the settlement design's.
+The battle flow that decides how many militia fight beside the army is `docs/plan_battles.md`'s;
+whether a tile's cap also counts the people living on it is the settlement design's.
 
 ## Related
 

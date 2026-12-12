@@ -238,6 +238,13 @@ pub struct SimState {
     /// book would strand a party in a camp with nobody waiting on it, and one that dropped the
     /// counter would re-issue an id a client still holds. Restored whole.
     pub pending_dealings: crate::dealings::PendingDealings,
+    /// **Every battle in the world and the counter its next id comes from** (`crate::battle`). State:
+    /// a battle in flight carries damage, orders and broken groups nothing can rebuild, and a
+    /// restore that dropped the counter would re-issue an id a client still holds. Restored whole.
+    pub battles: crate::battle::Battles,
+    /// **The order of battle** (`crate::army`): the drafted units, their orders and requests, the
+    /// faction ladders and the counter unit ids come from. State: nothing rebuilds a drafted unit.
+    pub order_of_battle: crate::army::OrderOfBattle,
     /// **What each people thinks of each other, as its reasons** (`crate::goodwill`). State: credits
     /// accumulate over turns and nothing rebuilds them.
     pub goodwill: crate::goodwill::Goodwill,
@@ -504,6 +511,14 @@ pub fn capture_sim_state(world: &World) -> SimState {
             .get_resource::<crate::dealings::PendingDealings>()
             .cloned()
             .unwrap_or_default(),
+        battles: world
+            .get_resource::<crate::battle::Battles>()
+            .cloned()
+            .unwrap_or_default(),
+        order_of_battle: world
+            .get_resource::<crate::army::OrderOfBattle>()
+            .cloned()
+            .unwrap_or_default(),
         goodwill: world
             .get_resource::<crate::goodwill::Goodwill>()
             .cloned()
@@ -756,6 +771,8 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.security_policies.clone());
     world.insert_resource(state.border_policies.clone());
     world.insert_resource(state.pending_dealings.clone());
+    world.insert_resource(state.battles.clone());
+    world.insert_resource(state.order_of_battle.clone());
     world.insert_resource(state.goodwill.clone());
     world.insert_resource(state.known_goodwill.clone());
     world.insert_resource(state.treaties.clone());

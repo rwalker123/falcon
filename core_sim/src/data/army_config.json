@@ -1,0 +1,8 @@
+{
+  "ladders": {
+    "decimal": ["Ten", "Hundred", "Thousand", "Ten-thousand", "Host", "Great Host"],
+    "reed": ["Hearth", "Spear", "Banner", "Host", "Great Host", "Horde"],
+    "modern": ["Platoon", "Company", "Regiment", "Division", "Army", "Army Group"]
+  },
+  "home_unit_name": "Home guard"
+}

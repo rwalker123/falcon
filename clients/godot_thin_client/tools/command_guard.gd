@@ -239,7 +239,7 @@ func _ready() -> void:
 	# is a token the REAL parser has to accept rather than one the client never emits.
 	_hud.update_kit_roster(BandFx.kit_roster_fixture(),
 		BandFx.KIT_DEFAULT_HUNT, BandFx.KIT_DEFAULT_FORAGE,
-		BandFx.KIT_DEFAULT_SCOUT, BandFx.KIT_DEFAULT_WARRIOR,
+		BandFx.KIT_DEFAULT_SCOUT,
 		BandFx.KIT_DEFAULT_EXPEDITION)
 	# The band's TIES, which are what the shipment form draws its destinations from — a sheet with no
 	# live tie renders a sentence instead of a send, and the trade drive would have nothing to press.
@@ -257,6 +257,7 @@ func _ready() -> void:
 	await _drive_assign_labor_kits()
 	await _drive_work_priority()
 	_drive_band_order()
+	_drive_warrior_verbs()
 	_drive_chief_proposal()
 	_drive_tribe_scout()
 	await _drive_stop_labor()
@@ -724,6 +725,39 @@ func _drive_band_order() -> void:
 	if not MAIN_SCRIPT.format_band_order({"band_id": BAND_ID, "kind": "stone", "action": "set",
 			"target": 5, "priority": "none"}).is_empty():
 		_fail("band_order: a priority outside High/Normal/Low built a line")
+
+## **`warrior_settings` and `battle_order`** (`docs/plan_battles.md`) -- the Warrior card's three
+## settings (each sent alone, then all together) and a battle's orders, run through the builders and
+## so through the real parser. The refusals beside them: a militia word the grammar lacks, a retreat
+## ordered of the militia, the pack, and a payload that names no setting must each build NO line.
+func _drive_warrior_verbs() -> void:
+	var base := {"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID}
+	for settings in [
+			{"defence": 0.8}, {"militia": HudBattleVocab.MILITIA_CALL_HALF}, {"pursue": true},
+			{"front": HudBattleVocab.FRONT_WEAR_DOWN},
+			{"defence": 0.25, "militia": HudBattleVocab.MILITIA_CALL_ALL, "pursue": false,
+				"front": HudBattleVocab.FRONT_STRIKE_HARD}]:
+		var payload := base.duplicate()
+		payload.merge(settings)
+		_record("warrior_settings", payload, MAIN_SCRIPT.format_warrior_settings(payload))
+	for order in [
+			{"group": "army", "order": "hold"}, {"group": "army", "order": "retreat", "pursue": true},
+			{"group": "militia", "order": "regroup"}, {"group": "militia", "order": "hold", "pursue": false},
+			{"group": "army", "order": "hold", "front": HudBattleVocab.FRONT_WEAR_DOWN},
+			{"group": "militia", "order": "regroup", "pursue": false, "front": HudBattleVocab.FRONT_STRIKE_HARD}]:
+		var payload := base.duplicate()
+		payload.merge(order)
+		_record("battle_order", payload, MAIN_SCRIPT.format_battle_order(payload))
+	var no_line := [
+		MAIN_SCRIPT.format_warrior_settings(base),
+		MAIN_SCRIPT.format_warrior_settings({"band_id": BAND_ID, "militia": "most"}),
+		MAIN_SCRIPT.format_warrior_settings({"band_id": BAND_ID, "front": "sideways"}),
+		MAIN_SCRIPT.format_battle_order({"band_id": BAND_ID, "group": "militia", "order": "retreat"}),
+		MAIN_SCRIPT.format_battle_order({"band_id": BAND_ID, "group": "pack", "order": "hold"}),
+	]
+	for refused in no_line:
+		if not (refused as Dictionary).is_empty():
+			_fail("warrior verbs: a payload the grammar refuses built a line: %s" % refused)
 
 func _drive_work_priority() -> void:
 	var band: Dictionary = _hud._band_labor.panel_band()
@@ -1513,6 +1547,9 @@ const EXPECTED_KINDS := {
 	"defer_proposal": 1,
 	# ONE - a tribe member's scout stepper, the only emitter of `tribe_scout`; names the band positionally.
 	"tribe_scout": 1,
+	# The Warrior card's settings (four alone, then all four) and a battle's orders, with and without a front.
+	"warrior_settings": 5,
+	"battle_order": 6,
 }
 
 func _assert_every_command_emitted() -> void:

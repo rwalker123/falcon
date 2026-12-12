@@ -47,7 +47,7 @@ use std::process::Command;
 
 use serde_json::Value;
 use sim_runtime::commands::CommandPayload;
-use sim_runtime::{DealingReply, StrangersKind, TreatyTermsRequest};
+use sim_runtime::{DealingReply, StrangersKind, TreatyTermsRequest, UnitOrderAction};
 
 /// Where the Godot half writes what it emitted.
 const EMITTED: &str = "clients/godot_thin_client/ui_preview_out/emitted_band_commands.json";
@@ -445,6 +445,14 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         | CommandPayload::BenchRemoveKit { band_id, .. }
         | CommandPayload::BenchRaiseKit { band_id, .. }
         | CommandPayload::BenchAuto { band_id, .. }
+        // …and the two battle verbs: the Warrior card and a battle's groups belong to one camp.
+        | CommandPayload::WarriorSettings { band_id, .. }
+        // ...and drafting a unit: it takes warriors from ONE band's home guard.
+        | CommandPayload::UnitOrder {
+            action: UnitOrderAction::Draft { band_id, .. },
+            ..
+        }
+        | CommandPayload::BattleOrder { band_id, .. }
         | CommandPayload::BenchAutoSkip { band_id, .. } => Some(*band_id),
         // ⛔ **AND `abandon` NAMES A PLACE** (arc #532). The roadwork roster's `✕` is its only
         // emitter and it deliberately carries no band token: the sim drops every holding this
@@ -453,6 +461,10 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         CommandPayload::Abandon { .. } | CommandPayload::Unqueue { .. } => {
             return BandHandle::PlaceAddressed
         }
+        // **EVERY OTHER `unit_*` VERB NAMES A UNIT, NOT A BAND**: a unit id is the sim's own handle,
+        // resolved among the commanding faction's units, so there is no band handle to check - a
+        // stated fact about the parsed variant rather than a fall through to `_`.
+        CommandPayload::UnitOrder { .. } => return BandHandle::FactionAddressed,
         CommandPayload::AnswerDealing { .. }
         | CommandPayload::EndTreaty { .. }
         | CommandPayload::SetOpenBorders { .. }
@@ -849,6 +861,46 @@ mod tests {
 
     fn parse(line: &str) -> CommandPayload {
         parse_command_line(line).expect("the fixture line must parse with the real server parser")
+    }
+
+    fn handle_of(line: &str) -> String {
+        match band_handle(&parse(line)) {
+            BandHandle::Named(id) => format!("named {id}"),
+            BandHandle::Omitted => "omitted".to_string(),
+            BandHandle::NotBandAddressed => "not band addressed".to_string(),
+            BandHandle::FactionAddressed => "faction addressed".to_string(),
+            BandHandle::PlaceAddressed => "place addressed".to_string(),
+        }
+    }
+
+    /// **`unit_draft` is band-addressed and every other `unit_*` verb names a unit**, each stated on
+    /// the parsed variant rather than left to the catch-all arm.
+    #[test]
+    fn unit_draft_names_its_band_and_the_other_unit_verbs_are_explicitly_not_band_addressed() {
+        assert_eq!(handle_of("unit_draft 0 71204 6"), "named 71204");
+        assert_eq!(
+            handle_of("unit_draft 0 71204 6 name=The Vanguard"),
+            "named 71204"
+        );
+        for line in [
+            "unit_resize 0 4 9",
+            "unit_disband 0 4",
+            "unit_rename 0 4 Old Guard",
+            "unit_orders 0 4 follow",
+            "unit_orders 0 4 defence=0.3",
+            "unit_request 0 4 clubs 5",
+            "unit_move 0 4 2",
+            // March names a target band, but it is a rival's band, not one of the sender's: the
+            // sim resolves it against the sender's contact ledger, so the verb is faction-addressed.
+            "unit_march 0 4 71204",
+            "unit_march 0 4 71204 food=6",
+            "unit_recall 0 4",
+            "unit_victory 0 4 raze",
+        ] {
+            assert_eq!(handle_of(line), "faction addressed", "{line}");
+        }
+        // The liveness half: the catch-all still answers for a verb nobody classified.
+        assert_eq!(handle_of("turn 1"), "not band addressed");
     }
 
     /// **The regression this gate was blind to**: `Main._kit_token` answering `""` for every

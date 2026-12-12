@@ -38,13 +38,21 @@ pub struct CombatConfig {
     /// supply, plus a *home-advantage* discount for local hunts) will supersede this flat dial. Ships
     /// finite & `> 0`.
     pub expedition_danger_multiplier: f32,
-    /// **The probability one unit's attack lands** — where the resolver's variance lives
-    /// (`docs/plan_hunt_through_combat.md` §4.7), drawn per unit so it is *binomial in force size*.
-    /// Ships **1.0**, which is an *exact identity*: no draw is made and no randomness consumed, so
-    /// the take stays deterministic and the forecast's reported range is a **point**
-    /// ([`Self::forecast_range_sigmas`]). Authoring a sub-1 chance is what makes the range real.
-    /// Ships finite, `> 0` and `<= 1`.
-    pub hit_chance: f32,
+    /// **The most attackers that can fight ONE target at once** in close combat
+    /// ([`crate::combat::blows_reaching`]) — the world's cap; each weapon and species authors its own
+    /// `full_strength` / `crowd_falloff` shape under it. Ships **4**; finite and `>= 1`.
+    pub close_combat_max: f32,
+    /// **The least a crew's expected take per hunter per turn must be, in FOOD, for the staffing
+    /// readouts to plan around it** (`fauna::crew_worth_planning`). The roll gives every pairing a
+    /// chance, so a bare hand on a boar is not forbidden, only worthless; this is where worthless
+    /// starts. Below it the auto-hunt does not send the crew and the kit picker does not count the
+    /// hand as armed; the player can still send it. Ships **0.02** (bare hands on a boar take about
+    /// 0.012 and fall under it). Finite and `>= 0`.
+    pub min_viable_take: f32,
+    /// **How steeply the lucky blow climbs with a blow's weight against the target's durability**:
+    /// a landed blow downs its target outright with chance `min(1, (blow / durability)^this)`.
+    /// Ships **2**; finite and `>= 1` (below 1 a feather would out-roll a hammer).
+    pub lucky_steepness: f32,
     /// **How much of its own `durability` a wounded body knits back per turn out of contact** — the
     /// decay half of [`crate::combat::DamageLedger`]. Ships **0.2** (five quiet turns clear any
     /// wound); finite, `> 0` and `<= 1`.
@@ -70,6 +78,227 @@ pub struct CombatConfig {
     /// cannot move a single animal. Finite and `> 0`: a `0` would report a point estimate as a
     /// certainty, which is exactly the promise this slice exists to stop making.
     pub forecast_range_sigmas: f32,
+    /// **The brawl at a camp** — every lever a battle (`crate::battle`) reads. Required: a combat
+    /// config without it is broken, not "default".
+    pub battle: BattleConfig,
+    /// **War between peoples** — every lever a unit sent at a rival camp reads
+    /// (`.claude/rules/core_sim/battles.md` -> "War between peoples"). Required.
+    pub war: WarConfig,
+}
+
+/// **War tuning** (`combat_config.json` -> `war`). Opening values to playtest.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WarConfig {
+    /// Turns of food a march carries beyond the walk there and back. Finite, `>= 0`.
+    pub food_margin_turns: f32,
+    /// Hexes from the target camp at which a marching unit has arrived (`0` = the same tile).
+    pub assault_radius: u32,
+    /// Hexes within which two away units of different peoples, out of camp, open a battle in the
+    /// open (`0` = the same hex only, `1` = the same or an adjacent hex).
+    pub contact_radius: u32,
+    /// Turns a won unit waits for an order before it Raids. `>= 1`.
+    pub victory_order_wait_turns: u32,
+    /// Captives a raid may take per standing warrior of the unit. Finite, `>= 0`.
+    pub captives_per_warrior: f32,
+    /// Share of every store the band still holds that a raze burns. In `[0, 1]`.
+    pub raze_burn_share: f32,
+    /// The grievance a conquered band is set to. In `[0, 1]`.
+    pub conquest_grievance: f32,
+    /// Share of a march's warriors that desert each turn it has no food. In `[0, 1]`.
+    pub starving_desertion_share: f32,
+}
+
+impl WarConfig {
+    fn validate(&self) -> Result<(), CombatConfigError> {
+        require_non_negative_finite("war.food_margin_turns", self.food_margin_turns)?;
+        if self.victory_order_wait_turns == 0 {
+            return Err(CombatConfigError::Invalid {
+                field: "war.victory_order_wait_turns",
+                constraint: "be at least 1".to_string(),
+                value: self.victory_order_wait_turns.to_string(),
+            });
+        }
+        require_non_negative_finite("war.captives_per_warrior", self.captives_per_warrior)?;
+        require_unit_range("war.raze_burn_share", self.raze_burn_share, true)?;
+        require_unit_range("war.conquest_grievance", self.conquest_grievance, true)?;
+        require_unit_range(
+            "war.starving_desertion_share",
+            self.starving_desertion_share,
+            true,
+        )
+    }
+}
+
+/// **Battle tuning** (`combat_config.json` → `battle`, `.claude/rules/core_sim/battles.md`). Every
+/// one is an opening value to playtest, never a fact about the world; battle code reads these and
+/// holds no number of its own.
+#[derive(Debug, Clone, Deserialize)]
+pub struct BattleConfig {
+    /// Rounds a battle fights inside one turn's resolution. A battle unsettled after them carries
+    /// over to the next turn. Whole, `>= 1`.
+    pub rounds_per_turn: u32,
+    /// Share of the blows a group on **Regroup** takes, against `1` for a group that holds. In
+    /// `[0, 1]`.
+    pub regroup_blow_share: f32,
+    /// Share of the attacker's blows that land on the camp's **hidden non-fighters** each round
+    /// while the defence holds. In `[0, 1]`; once the defence routs the attacker reaches them
+    /// through its success action instead.
+    pub stray_share: f32,
+    /// Loss share (of start headcount) at which a group on **defence** breaks. In `(0, 1]`.
+    pub break_point_defence: f32,
+    /// Loss share at which a group on **attack** breaks. In `(0, 1]`.
+    pub break_point_attack: f32,
+    /// Share of a normal round's blows a pursuit round strikes a fleeing group with. In `(0, 1]`.
+    pub pursuit_blow_share: f32,
+    /// The share of the workers in camp a militia call of **Half** raises. In `(0, 1]`.
+    pub militia_half_share: f32,
+    /// The army's opening defence share — what a Warrior card starts at before the player moves the
+    /// slider. In `[0, 1]`.
+    pub opening_defence_share: f32,
+    /// Hexes a turn for people on foot (`crate::movement`): the opening value of the one number a
+    /// pursuit compares a beast's `speed` against. Finite and `> 0`.
+    pub people_on_foot_speed: f32,
+    /// Tiredness a fighter at the front gains each round, before its species' `tire_rate`. In
+    /// `[0, 1]`.
+    pub tiredness_per_round: f32,
+    /// The least a tired cohort fights at (`m = max(this, 1 - tiredness)`): an exhausted group
+    /// still fights. In `(0, 1]`.
+    pub tiredness_floor: f32,
+    /// Tiredness a waiting cohort recovers each round. In `[0, 1]`.
+    pub recovery_waiting: f32,
+    /// Tiredness every cohort of a group on Regroup recovers each round. In `[0, 1]`.
+    pub recovery_regroup: f32,
+    /// Tiredness everyone recovers between one turn and the next. In `[0, 1]`.
+    pub recovery_overnight: f32,
+    /// The top of the skill scale: a skill level lives in `[0, skill_max]` and multiplies a group's
+    /// attack and defence by `(1 + skill)`. Finite and `> 0`.
+    pub skill_max: f32,
+    /// The level the army trains to in peace. In `[0, skill_max]`.
+    pub skill_trained: f32,
+    /// Skill the army gains per turn out of battle while under `skill_trained`. Finite, `>= 0`.
+    pub train_rate_per_turn: f32,
+    /// Skill a group gains for a round fought, scaled by `(1 - skill / skill_max)`. Finite, `>= 0`.
+    pub battle_gain: f32,
+    /// The skill at which the tier word reads *trained*; below it, *raw*. Positive.
+    pub skill_tier_trained: f32,
+    /// The skill at which the tier word reads *seasoned*. Above `skill_tier_trained`.
+    pub skill_tier_seasoned: f32,
+    /// The skill at which the tier word reads *veteran*. Above `skill_tier_seasoned`.
+    pub skill_tier_veteran: f32,
+    /// The share of a surprised side that can be engaged in round 1. In `(0, 1]`.
+    pub surprise_ready_share: f32,
+    /// The landing multiplier a surprised side fights round 1 at. In `(0, 1]`.
+    pub surprise_landing: f32,
+}
+
+impl BattleConfig {
+    /// The levers `crate::movement` reads.
+    pub fn movement_tuning(&self) -> crate::movement::MovementTuning {
+        crate::movement::MovementTuning {
+            people_on_foot: self.people_on_foot_speed,
+        }
+    }
+
+    fn validate(&self) -> Result<(), CombatConfigError> {
+        if self.rounds_per_turn == 0 {
+            return Err(CombatConfigError::Invalid {
+                field: "battle.rounds_per_turn",
+                constraint: "be at least 1".to_string(),
+                value: self.rounds_per_turn.to_string(),
+            });
+        }
+        require_unit_range("battle.regroup_blow_share", self.regroup_blow_share, true)?;
+        require_unit_range("battle.stray_share", self.stray_share, true)?;
+        require_unit_range(
+            "battle.break_point_defence",
+            self.break_point_defence,
+            false,
+        )?;
+        require_unit_range("battle.break_point_attack", self.break_point_attack, false)?;
+        require_unit_range("battle.pursuit_blow_share", self.pursuit_blow_share, false)?;
+        require_unit_range("battle.militia_half_share", self.militia_half_share, false)?;
+        require_unit_range(
+            "battle.opening_defence_share",
+            self.opening_defence_share,
+            true,
+        )?;
+        require_positive_finite("battle.people_on_foot_speed", self.people_on_foot_speed)?;
+        require_unit_range("battle.tiredness_per_round", self.tiredness_per_round, true)?;
+        require_unit_range("battle.tiredness_floor", self.tiredness_floor, false)?;
+        require_unit_range("battle.recovery_waiting", self.recovery_waiting, true)?;
+        require_unit_range("battle.recovery_regroup", self.recovery_regroup, true)?;
+        require_unit_range("battle.recovery_overnight", self.recovery_overnight, true)?;
+        require_positive_finite("battle.skill_max", self.skill_max)?;
+        if !self.skill_trained.is_finite()
+            || self.skill_trained < 0.0
+            || self.skill_trained > self.skill_max
+        {
+            return Err(CombatConfigError::Invalid {
+                field: "battle.skill_trained",
+                constraint: "be finite and in [0, skill_max]".to_string(),
+                value: self.skill_trained.to_string(),
+            });
+        }
+        require_non_negative_finite("battle.train_rate_per_turn", self.train_rate_per_turn)?;
+        require_non_negative_finite("battle.battle_gain", self.battle_gain)?;
+        require_positive_finite("battle.skill_tier_trained", self.skill_tier_trained)?;
+        if !self.skill_tier_seasoned.is_finite()
+            || self.skill_tier_seasoned <= self.skill_tier_trained
+        {
+            return Err(CombatConfigError::Invalid {
+                field: "battle.skill_tier_seasoned",
+                constraint: "be finite and above skill_tier_trained".to_string(),
+                value: self.skill_tier_seasoned.to_string(),
+            });
+        }
+        if !self.skill_tier_veteran.is_finite()
+            || self.skill_tier_veteran <= self.skill_tier_seasoned
+        {
+            return Err(CombatConfigError::Invalid {
+                field: "battle.skill_tier_veteran",
+                constraint: "be finite and above skill_tier_seasoned".to_string(),
+                value: self.skill_tier_veteran.to_string(),
+            });
+        }
+        require_unit_range(
+            "battle.surprise_ready_share",
+            self.surprise_ready_share,
+            false,
+        )?;
+        require_unit_range("battle.surprise_landing", self.surprise_landing, false)
+    }
+}
+
+/// `value` must be finite and at least `0`.
+fn require_non_negative_finite(field: &'static str, value: f32) -> Result<(), CombatConfigError> {
+    if !value.is_finite() || value < 0.0 {
+        return Err(CombatConfigError::Invalid {
+            field,
+            constraint: "be finite and at least 0".to_string(),
+            value: value.to_string(),
+        });
+    }
+    Ok(())
+}
+
+/// `value` must be finite and in `[0, 1]` (`zero_ok`) or `(0, 1]`.
+fn require_unit_range(
+    field: &'static str,
+    value: f32,
+    zero_ok: bool,
+) -> Result<(), CombatConfigError> {
+    let floor_ok = if zero_ok { value >= 0.0 } else { value > 0.0 };
+    if !value.is_finite() || !floor_ok || value > MAX_FRACTION {
+        return Err(CombatConfigError::Invalid {
+            field,
+            constraint: format!(
+                "be finite and in {}0, {MAX_FRACTION}]",
+                if zero_ok { "[" } else { "(" }
+            ),
+            value: value.to_string(),
+        });
+    }
+    Ok(())
 }
 
 impl CombatConfig {
@@ -100,7 +329,10 @@ impl CombatConfig {
         CombatTuning {
             lethality: self.lethality,
             disengage_fraction: self.disengage_fraction,
-            hit_chance: self.hit_chance,
+            close_combat_max: self.close_combat_max,
+            person_body_mass: crate::combat::DEFAULT_PERSON_BODY_MASS,
+            min_viable_take: self.min_viable_take,
+            lucky_steepness: self.lucky_steepness,
             wound_recovery_rate: self.wound_recovery_rate,
             // Config describes a **live** fight; a forecast substitutes its own draw mode at the
             // point of use (`fauna::HuntDraw`), never in the loaded tuning.
@@ -144,16 +376,26 @@ impl CombatConfig {
                 value: self.disengage_fraction.to_string(),
             });
         }
-        // A probability, so the same `(0, 1]` bound. **`0` is rejected**, not treated as "never
-        // hits": a fight where no attack ever lands is the whole subsystem silently disabled, which
-        // is exactly what the `lethality`/`disengage_fraction` bounds above exist to refuse.
-        require_positive_finite("hit_chance", self.hit_chance)?;
-        if self.hit_chance > MAX_FRACTION {
+        // A crowd of fewer than one attacker round a target is no fight at all, and a lucky
+        // exponent under one lets a light blow out-roll a heavy one.
+        if !self.min_viable_take.is_finite() || self.min_viable_take < 0.0 {
             return Err(CombatConfigError::Invalid {
-                field: "hit_chance",
-                constraint: format!("be at most {MAX_FRACTION}"),
-                value: self.hit_chance.to_string(),
+                field: "min_viable_take",
+                constraint: "be finite and at least 0".to_string(),
+                value: self.min_viable_take.to_string(),
             });
+        }
+        for (field, value) in [
+            ("close_combat_max", self.close_combat_max),
+            ("lucky_steepness", self.lucky_steepness),
+        ] {
+            if !value.is_finite() || value < 1.0 {
+                return Err(CombatConfigError::Invalid {
+                    field,
+                    constraint: "be finite and at least 1".to_string(),
+                    value: value.to_string(),
+                });
+            }
         }
         // A share of `durability`, so the same `(0, 1]` bound. **`0` is rejected** on the same
         // reasoning as the dials above: a ledger that never decays is a wound the quarry carries for
@@ -176,6 +418,8 @@ impl CombatConfig {
         // A width in sigmas, so unbounded above but never `0`: a zero-width range reports a
         // distribution as a promise, which is the failure mode the range readout exists to end.
         require_positive_finite("forecast_range_sigmas", self.forecast_range_sigmas)?;
+        self.battle.validate()?;
+        self.war.validate()?;
         Ok(())
     }
 }
@@ -217,6 +461,26 @@ impl ConfigLoadError for CombatConfigError {
     /// there and wrong, which the boot loader refuses to paper over with the builtin.
     fn is_not_found(&self) -> bool {
         matches!(self, Self::Read { source, .. } if source.kind() == io::ErrorKind::NotFound)
+    }
+}
+
+/// **TEST-ONLY SEAM: resolve every LIVE hunt at the roll's expectation instead of drawing it.**
+///
+/// Not a config lever and never inserted by the shipped game — the shipped game always rolls. A
+/// harness (`crate::build_test_app`) inserts it so a take is a function of the crew, the floor and
+/// the quarry alone and `forecast == actual` is exact. The live hunt systems
+/// (`advance_labor_allocation`, `advance_expeditions`) read it through [`live_hunt_draw`]; a test
+/// about the draw itself removes the resource.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct HoldHuntsAtExpectation;
+
+/// **The draw a live hunt resolves at** — the per-event `seed` unless [`HoldHuntsAtExpectation`] is
+/// present, in which case the roll's expectation. The one place both live hunt systems read it.
+pub fn live_hunt_draw(hold: Option<&HoldHuntsAtExpectation>, seed: u64) -> crate::fauna::HuntDraw {
+    if hold.is_some() {
+        crate::fauna::HuntDraw::EXPECTED
+    } else {
+        crate::fauna::HuntDraw::Seeded(seed)
     }
 }
 
@@ -363,6 +627,84 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn the_shipped_battle_block_carries_the_opening_values() {
+        let battle = &CombatConfig::builtin().battle;
+        assert_eq!(battle.rounds_per_turn, 3);
+        assert_eq!(battle.stray_share, 0.1);
+        assert_eq!(battle.break_point_defence, 0.35);
+        assert_eq!(battle.break_point_attack, 0.2);
+        assert_eq!(battle.militia_half_share, 0.5);
+        assert_eq!(battle.opening_defence_share, 0.8);
+        assert_eq!(battle.people_on_foot_speed, 3.0);
+    }
+
+    /// Every battle lever is validated and rejected at the edit, by name.
+    #[test]
+    fn validate_rejects_each_out_of_range_battle_lever() {
+        type Poke = fn(&mut BattleConfig);
+        let cases: [(&str, Poke); 23] = [
+            ("battle.rounds_per_turn", |b| b.rounds_per_turn = 0),
+            ("battle.regroup_blow_share", |b| b.regroup_blow_share = 1.5),
+            ("battle.stray_share", |b| b.stray_share = -0.1),
+            ("battle.break_point_defence", |b| {
+                b.break_point_defence = 0.0
+            }),
+            ("battle.break_point_attack", |b| b.break_point_attack = 2.0),
+            ("battle.pursuit_blow_share", |b| b.pursuit_blow_share = 0.0),
+            ("battle.militia_half_share", |b| {
+                b.militia_half_share = f32::NAN
+            }),
+            ("battle.opening_defence_share", |b| {
+                b.opening_defence_share = 1.01
+            }),
+            ("battle.people_on_foot_speed", |b| {
+                b.people_on_foot_speed = 0.0
+            }),
+            ("battle.tiredness_per_round", |b| {
+                b.tiredness_per_round = -0.1
+            }),
+            ("battle.tiredness_floor", |b| b.tiredness_floor = 0.0),
+            ("battle.recovery_waiting", |b| b.recovery_waiting = 1.5),
+            ("battle.recovery_regroup", |b| b.recovery_regroup = -1.0),
+            ("battle.recovery_overnight", |b| {
+                b.recovery_overnight = f32::NAN
+            }),
+            ("battle.skill_max", |b| b.skill_max = 0.0),
+            ("battle.skill_trained", |b| b.skill_trained = 0.9),
+            ("battle.train_rate_per_turn", |b| {
+                b.train_rate_per_turn = -1.0
+            }),
+            ("battle.battle_gain", |b| b.battle_gain = f32::INFINITY),
+            ("battle.skill_tier_trained", |b| b.skill_tier_trained = 0.0),
+            ("battle.skill_tier_seasoned", |b| {
+                b.skill_tier_seasoned = b.skill_tier_trained
+            }),
+            ("battle.skill_tier_veteran", |b| {
+                b.skill_tier_veteran = b.skill_tier_seasoned
+            }),
+            ("battle.surprise_ready_share", |b| {
+                b.surprise_ready_share = 0.0
+            }),
+            ("battle.surprise_landing", |b| b.surprise_landing = 1.5),
+        ];
+        for (name, poke) in cases {
+            let mut config = CombatConfig::builtin().as_ref().clone();
+            poke(&mut config.battle);
+            match config.validate() {
+                Err(CombatConfigError::Invalid { field, .. }) => assert_eq!(field, name),
+                other => panic!("{name} should be rejected, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_combat_config_without_a_battle_block_is_broken() {
+        let mut value: serde_json::Value = serde_json::from_str(BUILTIN_COMBAT_CONFIG).unwrap();
+        value.as_object_mut().unwrap().remove("battle");
+        assert!(CombatConfig::from_json_str(&value.to_string()).is_err());
     }
 
     #[test]

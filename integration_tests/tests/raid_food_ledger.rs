@@ -2,7 +2,7 @@
 //!
 //! A casualty-causing raid costs the band a fraction of that turn's food income
 //! (`predators.raid_yield_forfeit_fraction`), debited straight off `cohort.stores` by
-//! `advance_predator_raids`. Like a pen's feed it is in **neither** `foodIncome` (Σ per-source
+//! `battle::resolve_battles`. Like a pen's feed it is in **neither** `foodIncome` (Σ per-source
 //! `actual`) nor `foodConsumption` (the people's debit), so without exporting it the client's net-food
 //! row overstates the surplus by exactly the forfeit. `PopulationCohortState.raidForfeit` closes it,
 //! extending the pen ledger identity by one term:
@@ -36,6 +36,9 @@ const AMPLE_LARDER: f32 = 500.0;
 const EPSILON: f32 = 0.01;
 /// The shipped carnivore — `Grey Wolf Pack` (`attack 3`, `aggression 0.6` → raid attack `1.8 > 0`).
 const WOLF: &str = "Grey Wolf Pack";
+/// Warriors standing to the camp: a battle only costs people where someone fights it (the hidden are
+/// spared by the wolf's success action), so the band stands a few bare-handed warriors.
+const WARRIORS: u32 = 4;
 
 #[test]
 fn the_food_ledger_reconciles_with_a_predator_raid() {
@@ -55,8 +58,8 @@ fn the_food_ledger_reconciles_with_a_predator_raid() {
         .position;
 
     // Forage a patch on the band's own tile or right beside it — inside `band_work_range`, so the
-    // assignment actually yields food income (the thing a raid forfeits a slice of). ALL workers
-    // gather (0 warriors), so the raid also lands its casualties on the exposed populace.
+    // assignment actually yields food income (the thing a raid forfeits a slice of). The rest of
+    // the band stands as bare-handed warriors, who are the ones the pack kills.
     let patch = app
         .world
         .resource::<ForageRegistry>()
@@ -69,26 +72,43 @@ fn the_food_ledger_reconciles_with_a_predator_raid() {
     // Wild gathering is site-bound: the staged tile is a gathering site, so its crew takes something.
     core_sim::mark_gathering_site(&mut app.world, patch);
     app.world.entity_mut(band).insert(LaborAllocation {
-        assignments: vec![LaborAssignment {
-            party: None,
-            muster_crew: 0,
-            planned_crew: 0,
-            scouting_range: 0,
-            scouting_reach: 0,
-            for_tribe: None,
-            scouting_stretch: 1.0,
-            max_workers: Some(workers.max(1)),
-            staffing: Default::default(),
-            target: LaborTarget::Forage {
-                tile: patch,
-                floor: 0.5,
-                species: None,
-                take_species: TakeSelection::EVERYTHING,
+        assignments: vec![
+            LaborAssignment {
+                party: None,
+                muster_crew: 0,
+                planned_crew: 0,
+                scouting_range: 0,
+                scouting_reach: 0,
+                for_tribe: None,
+                scouting_stretch: 1.0,
+                max_workers: Some(workers.saturating_sub(WARRIORS).max(1)),
+                staffing: Default::default(),
+                target: LaborTarget::Forage {
+                    tile: patch,
+                    floor: 0.5,
+                    species: None,
+                    take_species: TakeSelection::EVERYTHING,
+                },
+                workers: workers.saturating_sub(WARRIORS).max(1),
+                kit: None,
+                priority: SourcePriority::default(),
             },
-            workers: workers.max(1),
-            kit: None,
-            priority: SourcePriority::default(),
-        }],
+            LaborAssignment {
+                party: None,
+                muster_crew: 0,
+                planned_crew: 0,
+                scouting_range: 0,
+                scouting_reach: 0,
+                for_tribe: None,
+                scouting_stretch: 1.0,
+                max_workers: Some(WARRIORS),
+                staffing: Default::default(),
+                target: LaborTarget::Warrior,
+                workers: WARRIORS,
+                kit: None,
+                priority: SourcePriority::default(),
+            },
+        ],
         ..Default::default()
     });
 
@@ -208,14 +228,14 @@ fn larder_of(app: &bevy::app::App, band: Entity) -> f32 {
         .to_f32()
 }
 
-/// The **killed** figure the `PredatorRaid` feed line reports this turn, summed over every raid — the
+/// The **killed** figure the `BattleRound` feed line reports this turn, summed over every raid — the
 /// precise casualty count, where the cohort's `working` delta is the casualty count *net of births*.
-/// The detail is `killed=<k> wounded=<w> …` (`advance_predator_raids`).
+/// The detail is `killed=<k> wounded=<w> …` (`battle::resolve_battles`).
 fn raid_casualties(app: &bevy::prelude::App) -> f32 {
     app.world
         .resource::<CommandEventLog>()
         .iter()
-        .filter(|entry| entry.kind == CommandEventKind::PredatorRaid)
+        .filter(|entry| entry.kind == CommandEventKind::BattleRound)
         .filter_map(|entry| entry.detail.as_deref())
         .filter_map(|detail| {
             detail

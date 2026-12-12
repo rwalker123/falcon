@@ -1,0 +1,206 @@
+//! Data-driven content for the order of battle (`.claude/rules/core_sim/battles.md` -> "The order of
+//! battle").
+//!
+//! Loaded from `data/army_config.json`: the **naming ladders** (each faction names its unit levels
+//! by one; a start archetype's `unit_ladder` picks it) and the Home unit's name. **The words are
+//! CONTENT** - the engine names no ladder word.
+//!
+//! Strict, like every config: unknown keys are refused, every ladder must be non-empty with distinct
+//! non-blank words, and the shared boot seam ([`crate::config_load`]) panics on a file that is there
+//! and wrong.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use bevy::prelude::Resource;
+use serde::Deserialize;
+use thiserror::Error;
+
+use crate::config_load::{load_config_from_env, ConfigLoadError};
+
+pub const BUILTIN_ARMY_CONFIG: &str = include_str!("data/army_config.json");
+
+/// Root army configuration.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArmyConfig {
+    /// Ladder id -> the word for each level, level 0 first. A level past the end reads the last word.
+    pub ladders: BTreeMap<String, Vec<String>>,
+    /// The name of every band's Home unit.
+    pub home_unit_name: String,
+}
+
+impl Default for ArmyConfig {
+    fn default() -> Self {
+        Self::from_json_str(BUILTIN_ARMY_CONFIG)
+            .expect("builtin army config should parse and validate")
+    }
+}
+
+impl ArmyConfig {
+    pub fn builtin() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    /// Parse **and validate**.
+    pub fn from_json_str(json: &str) -> Result<Self, ArmyConfigError> {
+        let config: Self = serde_json::from_str(json)?;
+        config.validate().map_err(ArmyConfigError::Invalid)?;
+        Ok(config)
+    }
+
+    pub fn from_file(path: &Path) -> Result<Self, ArmyConfigError> {
+        let contents = fs::read_to_string(path).map_err(|source| ArmyConfigError::Read {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        Self::from_json_str(&contents)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if self.ladders.is_empty() {
+            return Err("ladders must define at least one naming ladder".to_string());
+        }
+        if self.home_unit_name.trim().is_empty() {
+            return Err("home_unit_name must not be blank".to_string());
+        }
+        for (id, words) in &self.ladders {
+            if id.trim().is_empty() {
+                return Err("a ladder id must not be blank".to_string());
+            }
+            if words.is_empty() {
+                return Err(format!("ladder `{id}` has no words"));
+            }
+            let mut seen = BTreeSet::new();
+            for word in words {
+                if word.trim().is_empty() {
+                    return Err(format!("ladder `{id}` has a blank word"));
+                }
+                if !seen.insert(word.as_str()) {
+                    return Err(format!("ladder `{id}` repeats the word `{word}`"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The ladder `id` names, level 0 first.
+    pub fn ladder(&self, id: &str) -> Option<&[String]> {
+        self.ladders.get(id).map(Vec::as_slice)
+    }
+
+    /// **The word for `level` on ladder `id`**: `ladder[min(level, len - 1)]`. An unknown ladder
+    /// reads as the first ladder in id order, so a hand-built world still has words.
+    pub fn level_word(&self, id: &str, level: u32) -> &str {
+        let words = self
+            .ladder(id)
+            .or_else(|| self.ladders.values().next().map(Vec::as_slice))
+            .expect("validate guarantees at least one ladder");
+        let index = (level as usize).min(words.len() - 1);
+        &words[index]
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum ArmyConfigError {
+    #[error("failed to read army config from {path:?}: {source}")]
+    Read {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("failed to parse army config: {0}")]
+    Parse(#[from] serde_json::Error),
+    #[error("invalid army config: {0}")]
+    Invalid(String),
+}
+
+impl ConfigLoadError for ArmyConfigError {
+    fn is_not_found(&self) -> bool {
+        match self {
+            Self::Read { source, .. } => source.kind() == io::ErrorKind::NotFound,
+            Self::Parse(_) | Self::Invalid(_) => false,
+        }
+    }
+}
+
+/// Handle for accessing the army configuration.
+#[derive(Resource, Debug, Clone)]
+pub struct ArmyConfigHandle(pub Arc<ArmyConfig>);
+
+impl ArmyConfigHandle {
+    pub fn new(config: Arc<ArmyConfig>) -> Self {
+        Self(config)
+    }
+
+    pub fn get(&self) -> Arc<ArmyConfig> {
+        Arc::clone(&self.0)
+    }
+}
+
+impl Default for ArmyConfigHandle {
+    fn default() -> Self {
+        Self(ArmyConfig::builtin())
+    }
+}
+
+/// Metadata about the army configuration source.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct ArmyConfigMetadata {
+    path: Option<PathBuf>,
+}
+
+impl ArmyConfigMetadata {
+    pub fn new(path: Option<PathBuf>) -> Self {
+        Self { path }
+    }
+
+    pub fn path(&self) -> Option<&PathBuf> {
+        self.path.as_ref()
+    }
+}
+
+/// Load army config from environment (`ARMY_CONFIG_PATH`) or the default data path.
+pub fn load_army_config_from_env() -> (Arc<ArmyConfig>, ArmyConfigMetadata) {
+    let (config, source) = load_config_from_env(
+        "ARMY_CONFIG_PATH",
+        "army_config",
+        "src/data/army_config.json",
+        ArmyConfig::builtin,
+        ArmyConfig::from_file,
+    );
+    (config, ArmyConfigMetadata::new(source))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_parses_and_reads_words_by_level() {
+        let config = ArmyConfig::default();
+        assert_eq!(config.level_word("decimal", 0), "Ten");
+        assert_eq!(config.level_word("decimal", 1), "Hundred");
+        assert_eq!(config.level_word("decimal", 99), "Great Host");
+    }
+
+    #[test]
+    fn a_broken_ladder_is_refused() {
+        assert!(ArmyConfig::from_json_str(r#"{"ladders":{},"home_unit_name":"Home"}"#).is_err());
+        assert!(
+            ArmyConfig::from_json_str(r#"{"ladders":{"a":[]},"home_unit_name":"Home"}"#).is_err()
+        );
+        assert!(ArmyConfig::from_json_str(
+            r#"{"ladders":{"a":["X","X"]},"home_unit_name":"Home"}"#
+        )
+        .is_err());
+        assert!(ArmyConfig::from_json_str(
+            r#"{"ladders":{"a":["X"]},"home_unit_name":"Home","extra":1}"#
+        )
+        .is_err());
+    }
+}

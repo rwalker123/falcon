@@ -48,6 +48,7 @@
     { "at": [10, 11], "belief": 0.5 }
   ],
   "herds": [],
+  "rivals": [],
   "config": {},
   "deposits": []
 }

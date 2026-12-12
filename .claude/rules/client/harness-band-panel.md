@@ -70,6 +70,50 @@ that restores the old shape leaves the panel bounded by a rule the live client d
 it silently un-split the chrome for every state that ran after it, so the frame and the assertions
 disagreed about the same panel. The rule is a `static` for exactly this reason; ask it, never restate it.
 
+## The Warrior card's readouts and the battle panel (`_warrior_card_states`)
+
+**The default band fixture carries the server's shipped opening Warrior settings** — 80% defence,
+militia `None`, pursuit on (`combat_config.json` `opening_defence_share`) — in BOTH fixture homes,
+`BandFx.band_fixture()` and this file's own `_band_fixture()`. The Warrior card does not draw them (they
+are the Home guard's, in the order of battle).
+
+**The Warrior card carries no kit picker and no gear line.** The Scout card is the only role card with a
+picker, so `_assert_role_card_gear` states the Scout half alone (a picker and no gear line, and its
+tooltip omits the kit's sight line) and `band_panel_role_kits` renders both cards for the level-height
+claim and the Scouting range card's.
+
+One frame, `band_panel_warrior_card_short` (an army of 8 armed, 3 short, militia Half, front and pursuit
+set on the cohort): the card draws, `8 armed` is stated, its ink is amber while short and not amber on a
+fully armed army, its tooltip counts the unarmed, the army skill bar reads `Seasoned`, the Order of battle
+link is present, and the stance slider, the front picker, the `TOE` button, the militia buttons and the
+break choice are each asserted ABSENT.
+
+**`_battle_real_input_states` follows it, and every press in it is a real click** (`_drive_click`, never
+`pressed.emit()`): a battle pushed through `update_battles` opens the battle panel
+(`band_panel_battle_mid`); a click on the army's `Retreat`, its pursuit switch and its `Wear them down`
+send exactly `battle_order 0 <camp> army retreat`, `battle_order 0 <camp> army hold pursue=off` and
+`battle_order 0 <camp> army hold front=wear_down`, read through the real `Main.format_battle_order` by
+equality; and a click on the panel's `Close` button closes it and emits `battle_panel_closed` once.
+
+## A state that errors at run time must not vanish: the script-error logger
+
+Godot prints `SCRIPT ERROR` and aborts only the failing call, which answers its return type's default;
+the coroutine awaiting it carries on. This harness is one long `await`ing walk, so a runtime error inside
+a state never reaches `_fail`: the states after it still run, the aborted state's remaining claims are
+never made, and the run exits 0. (Measured: the battle real-input state's `PASS` lines were simply absent
+from a run that exited 0, with `SCRIPT ERROR` the only evidence.)
+
+`tools/script_error_logger.gd` is a `Logger` the harness registers with `OS.add_logger` at the top of
+`_ready`; the engine tells it of every script error whichever state raised it, and `_finish` removes it
+and fails the run if any arrived, naming the first (`file:line in function: message`). It covers every
+state, including ones added later. A begin/end bracket per state was considered and rejected: an abort
+skips the CALL SITE's own end, so the bracket would have to live inside each of ~60 state functions and
+before each of their `return`s.
+
+Sabotage-verified on an old state: a `["no_such_key"]` read injected at the top of
+`_assert_tribe_scout_card` took the run from exit 0 / 1376 `PASS` to exit 1 / 1371, with `FAIL — 1 SCRIPT
+ERROR(s) aborted a state mid-way … in _assert_tribe_scout_card`.
+
 ## The faction page's `Fodder:` row and its open drill-down
 
 **One frame and twelve `: PASS`** — measured `138 / 803` → `139 / 815` on one windowed run, `assert
@@ -569,10 +613,10 @@ OK` / 278 `: PASS`** and `ui_preview` **279 frames / 639 `PASS`, exit 0** once t
 CARDS' KIT PICKER had landed on top of the FODDER FACE (#449), the EXPANDED TOE ROSTER, the KIT
 OFFER TEST and the GEAR BREAKDOWN's three new rows.
 
-**The role-card picker contributes ONE frame, TWO `assert OK` and THIRTEEN `PASS` here and nothing
-to `ui_preview`** — `band_panel_role_kits` (the LEFT dock, both cards) with its bounds/content-fits
-pair, `_assert_role_card_gear`'s six, `_assert_role_cards_are_level`'s two and
-`_assert_role_kit_command_carries_the_pick`'s five. The figures before it were **86 / 225 / 265**.
+**The Scout card's picker is what `band_panel_role_kits` (the LEFT dock, both cards) asserts**: its
+bounds/content-fits pair, `_assert_role_card_gear` (the Scout card carries a picker and no gear line),
+`_assert_role_cards_are_level` and `_assert_role_kit_command_carries_the_pick`. Nothing here is claimed
+about a Warrior kit: that card has none.
 
 **The gear breakdown contributes ONE frame, ONE `assert OK` and EIGHT `PASS` to `band_panel_preview`
 and nothing to `ui_preview`** — `band_panel_kit_expanded` (the dock's own Kit popover, opened on the

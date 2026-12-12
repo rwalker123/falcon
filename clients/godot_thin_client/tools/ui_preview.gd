@@ -72,6 +72,9 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/city_panel.gd",
 	"res://tools/ui_preview/chapters/settlement_progress.gd",
 	"res://tools/ui_preview/chapters/symbol_fonts.gd",
+	"res://tools/ui_preview/chapters/battles.gd",
+	"res://tools/ui_preview/chapters/order_of_battle.gd",
+	"res://tools/ui_preview/chapters/war_orders.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in
@@ -543,7 +546,7 @@ func _ready() -> void:
 	# seeded per arc would give one chapter's sheets a picker and the next chapter's none.
 	_hud.update_kit_roster(BandFx.kit_roster_fixture(),
 		BandFx.KIT_DEFAULT_HUNT, BandFx.KIT_DEFAULT_FORAGE,
-		BandFx.KIT_DEFAULT_SCOUT, BandFx.KIT_DEFAULT_WARRIOR,
+		BandFx.KIT_DEFAULT_SCOUT,
 		BandFx.KIT_DEFAULT_EXPEDITION)
 	# **THE CANNED FORECAST ANSWERER — prologue, because a raid sheet without it renders no numbers
 	# at all.** The pre-launch forecasts are a request/response on the command socket now, and there is
