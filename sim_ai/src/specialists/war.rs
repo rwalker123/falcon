@@ -107,7 +107,8 @@ impl War {
         view: &'a SeatView,
         unit: &UnitState,
     ) -> Option<(&'a SightedArmyState, f32, u32)> {
-        let from = band_tile(view.band(unit.band)?);
+        // The unit's own hex: the party's while away, the camp's at home.
+        let from = Tile::new(unit.x, unit.y);
         let grid = view.grid();
         let reach = self.levers.reach_tiles;
         view.snapshot
@@ -307,6 +308,16 @@ impl Specialist for War {
         } else {
             None
         };
+        // **The home guard sallies** when no drafted unit can answer a sighted army: a band's Home
+        // unit is sent whole (the sim drafts it as "<band> sally" and returns it after).
+        if attack.is_none() && self.appetite > 0.0 {
+            attack = army
+                .iter()
+                .filter(|u| u.kind == KIND_HOME && u.has_band && u.warriors > 0)
+                .filter(|u| u.status == STATUS_HOME)
+                .filter_map(|u| self.attack(view, u))
+                .max_by(|a, b| a.score.total_cmp(&b.score));
+        }
         if !at_war && self.appetite > 0.0 {
             if let Some(unit) = drafted.iter().find(|u| u.has_band && u.warriors > 0) {
                 // A drafted unit waiting at home: send it.
@@ -336,7 +347,7 @@ impl Specialist for War {
                         }
                     }
                 }
-            } else if drafted.is_empty() {
+            } else if drafted.is_empty() && attack.is_none() {
                 // Nobody drafted: the best band drafts a party.
                 let best = army
                     .iter()
@@ -648,6 +659,52 @@ mod tests {
         // No appetite, no attack.
         let one = vec![sighted(77, weaker, 3)];
         assert!(propose(0.0, &view_with_army(drafted(), one)).is_empty());
+    }
+
+    #[test]
+    fn reach_is_measured_from_the_units_own_hex() {
+        let odds = levers().army_odds;
+        let weaker = (12.0 / odds).floor() as u32;
+        let reach = levers().reach_tiles;
+        // The army is out of reach of the camp (x = 0) but beside the party standing out there.
+        let army = || vec![sighted(77, weaker, reach + 2)];
+        let mut away = unit(2, KIND_DRAFTED, 12, STATUS_MARCHING);
+        assert!(attack_of(&propose(0.5, &view_with_army(vec![away.clone()], army()))).is_none());
+        away.x = reach + 1;
+        assert_eq!(
+            attack_of(&propose(0.5, &view_with_army(vec![away], army()))),
+            Some((2, 77))
+        );
+    }
+
+    #[test]
+    fn the_home_guard_sallies_when_no_drafted_unit_can_answer() {
+        let odds = levers().army_odds;
+        let own = 12;
+        let weaker = (own as f32 / odds).floor() as u32;
+        let home = || unit(1, KIND_HOME, own, STATUS_HOME);
+        // A weaker army near the camp: the Home unit itself is sent, and nothing is drafted.
+        let proposals = propose(
+            0.5,
+            &view_with_army(vec![home()], vec![sighted(77, weaker, 3)]),
+        );
+        assert_eq!(attack_of(&proposals), Some((1, 77)), "{proposals:?}");
+        assert_eq!(proposals.len(), 1, "no draft beside the sally");
+        // Stronger, out of reach: it stays home (and the ordinary band draft is unaffected).
+        let stronger = vec![sighted(77, weaker + 1, 3)];
+        assert!(attack_of(&propose(0.5, &view_with_army(vec![home()], stronger))).is_none());
+        let far = vec![sighted(77, weaker, levers().reach_tiles + 1)];
+        assert!(attack_of(&propose(0.5, &view_with_army(vec![home()], far))).is_none());
+        // A drafted unit that can answer goes instead of the home guard.
+        let both = vec![home(), unit(2, KIND_DRAFTED, own, STATUS_HOME)];
+        let proposals = propose(0.5, &view_with_army(both, vec![sighted(77, weaker, 3)]));
+        assert_eq!(attack_of(&proposals), Some((2, 77)));
+        // No appetite, no sally.
+        assert!(propose(
+            0.0,
+            &view_with_army(vec![home()], vec![sighted(77, weaker, 3)])
+        )
+        .is_empty());
     }
 
     #[test]
