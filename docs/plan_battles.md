@@ -589,8 +589,10 @@ that, not a different model.
 - **Unit names are the faction's, not the engine's.** The sim stores a unit's *level*; each faction
   carries a naming ladder in config (one people says platoon, company, regiment; another ten,
   hundred, thousand). The level mark drawn above a unit's box (•••, I, III, XX, …) follows the level.
-- **Every unit has a named leader with a portrait.** Clicking the portrait opens the leader. The
-  leader's statistics and command effectiveness are #956.
+- **A unit may have a leader, with a name and a portrait.** No unit starts with one: a unit with no
+  leader marches and fights, and shows "No leader". **A band's chief leads its band's top unit** once
+  the band has a chief. Every other leader comes from fighting (#956, "Where leaders come from"
+  below). Clicking the portrait opens the leader; statistics and command effectiveness are #956.
 - **The chart shows one unit, its chain above and two levels below** — "one up, two down". The chain
   is a clickable trail across the top; any box moves the view to it.
 
@@ -761,12 +763,39 @@ Soldiers follow the levy model the levels already use for work: nothing is borro
 - **On turn 1 there is only the band**, so its own setting is the whole army; the levels above become
   real as a tribe, a city or a nation forms.
 
+### Where leaders come from (#956)
+
+Agreed now, built in #956. A war leader is not handed out, as a chief is not: a chief comes from
+work that needs organising, a war leader from fighting.
+
+- **No unit starts with a leader**; the chief is a people's first war leader, leading its band's top
+  unit (this much ships in #850).
+- **War leaders come from fighting.** A unit banks leadership points for every battle it fights, won
+  or lost — a beaten unit that held together learned the most, and leaders come from need, not from
+  winning. Past a threshold one of its own warriors becomes a leader. The more a people fights, the
+  more leaders it has.
+- **Leaders are a pool.** A new leader joins the people's pool; the player assigns any leader to any
+  unit on the Leader tab.
+- **Leaders are people.** They age with the people's own clock, can die in battle, and grow old. They
+  live longer than others by a config lever, and an old leader is announced a few turns before
+  death, so it is not a surprise.
+- **Succession is not a chore.** When a leader dies, the most experienced free leader in the pool
+  takes the unit, the player is told in one line and can change it; with an empty pool the unit goes
+  on with no leader. The player acts only when they want to.
+- **Chiefs age and die by the same rule**, with the same automatic succession — today a chief never
+  dies. That is the leadership design's to build (`docs/plan_labor_at_scale.md`), decided together
+  with this.
+- **The clock.** A turn has no stated length, and the people's ageing works out to about a year a
+  turn: child to adult about 20 turns, adult to elder about 40, an elder about 5 (65 in all). A
+  leader made in battle as an adult, at 1.5 times a normal life, leads for about 40–60 turns, so a
+  people of ten leaders loses one about every 5 turns, each covered by a news line.
+
 ### Later issues in this arc
 
 - [#955](https://github.com/rwalker123/falcon/issues/955) — the shared logistics network: requests
   up the chain of command, goods over the roads, every turn, for bands and armies alike.
-- [#956](https://github.com/rwalker123/falcon/issues/956) — leaders' statistics and command
-  effectiveness.
+- [#956](https://github.com/rwalker123/falcon/issues/956) — leaders: where they come from (fighting),
+  the pool, ageing and succession, their statistics and command effectiveness.
 - [#957](https://github.com/rwalker123/falcon/issues/957) — replacements and training.
 - [#954](https://github.com/rwalker123/falcon/issues/954) — the diplomatic cost of an attack.
 
