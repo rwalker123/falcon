@@ -62,6 +62,16 @@ const KIND_MILITIA_SHORT := "militia_short"
 
 ## **WAR NEWS: what a victory order did to a camp** (`army/victory.rs`). Two rows per event, one per
 ## people (`side=lost|gained`), detail `band= from= to= side= captives=`.
+## An enemy army entered sight (`army/sighting.rs`): a decision, not a fight. The row offers Attack / Keep going.
+const KIND_ARMY_SIGHTED := "army_sighted"
+const ARMY_SIGHTED_LABEL_FORMAT := "%s sights the %s (%d warriors), %s"
+const ARMY_SIGHTED_LABEL_FAR_FORMAT := "We sight the %s (%d warriors), %s"
+const ARMY_SIGHTED_DISTANCE_ONE := "1 hex %s"
+const ARMY_SIGHTED_DISTANCE_MANY := "%d hexes %s"
+const ARMY_SIGHTED_ATTACK_TEXT := "Attack"
+const ARMY_SIGHTED_KEEP_GOING_TEXT := "Keep going"
+const ARMY_SIGHTED_ATTACK_TOOLTIP := "Choose which unit goes after this army."
+const ARMY_SIGHTED_KEEP_GOING_TOOLTIP := "Leave it be: nothing is sent."
 const KIND_CAMP_RAIDED := "camp_raided"
 const KIND_CAMP_RAZED := "camp_razed"
 const KIND_CAMP_CONQUERED := "camp_conquered"
@@ -231,6 +241,7 @@ const RUNG_BY_KIND := {
 	# (the only per-row override matches a `key=value` fragment on ANY kind), so `side=lost` raids cannot be
 	# louder than `side=gained` ones.
 	KIND_CAMP_RAIDED: RUNG_NOTABLE,
+	KIND_ARMY_SIGHTED: RUNG_NOTABLE,
 	KIND_CAMP_RAZED: RUNG_NOTABLE,
 	KIND_CAMP_CONQUERED: RUNG_ALERT,
 	# A round and a short muster are the battle's running account, not a new danger.
@@ -394,6 +405,7 @@ const CHANNEL_BY_KIND := {
 	KIND_MILITIA_SHORT: CHANNEL_BATTLES,
 	# War news is the WORLD's news, not the running account of a fight, so it stays off the Battles channel.
 	KIND_CAMP_RAIDED: DEFAULT_CHANNEL,
+	KIND_ARMY_SIGHTED: CHANNEL_BATTLES,
 	KIND_CAMP_RAZED: DEFAULT_CHANNEL,
 	KIND_CAMP_CONQUERED: DEFAULT_CHANNEL,
 	# **A KIT WEARING OUT AND A GOOD RUNNING OUT ARE WORLD EVENTS**, on the channel that carries the
@@ -618,6 +630,7 @@ static func apply_palette() -> void:
 		KIND_BATTLE_ENDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_MILITIA_SHORT: {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
 		KIND_CAMP_RAIDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_ARMY_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_CAMP_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_CAMP_CONQUERED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		"hunt_danger": {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},

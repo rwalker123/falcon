@@ -165,12 +165,35 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("status", unit.status().unwrap_or_default());
         let _ = dict.insert("target_band", unit.targetBand() as i64);
         let _ = dict.insert("target_name", unit.targetName().unwrap_or_default());
+        // The chased army's id (0 for a band target; then `target_band` is 0 and `target_name` the army's name).
+        let _ = dict.insert("target_unit", unit.targetUnit() as i64);
         let _ = dict.insert("food_turns", f64::from(unit.foodTurns()));
         let _ = dict.insert("in_supply", unit.inSupply());
         let _ = dict.insert("battle", unit.battle() as i64);
         let _ = dict.insert("morale", unit.morale());
         let _ = dict.insert("fatigue", unit.fatigue());
         let _ = dict.insert("routed", unit.routed());
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// `[{unit, faction, unit_name, people_name, x, y, size, first_seen_turn}]` -- the other peoples' armies the
+/// viewer's people has sighted ("Sighting is a decision"), a whole-section replace on both paths.
+pub(crate) fn sighted_to_array(
+    list: Vector<'_, ForwardsUOffset<fb::SightedArmyState<'_>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for army in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("unit", army.unit() as i64);
+        let _ = dict.insert("faction", i64::from(army.faction()));
+        let _ = dict.insert("unit_name", army.unitName().unwrap_or_default());
+        let _ = dict.insert("people_name", army.peopleName().unwrap_or_default());
+        let _ = dict.insert("x", i64::from(army.x()));
+        let _ = dict.insert("y", i64::from(army.y()));
+        let _ = dict.insert("size", i64::from(army.size()));
+        let _ = dict.insert("first_seen_turn", army.firstSeenTurn() as i64);
         array.push(&dict.to_variant());
     }
     array

@@ -748,6 +748,12 @@ func _drive_warrior_verbs() -> void:
 		var payload := base.duplicate()
 		payload.merge(order)
 		_record("battle_order", payload, MAIN_SCRIPT.format_battle_order(payload))
+	# `unit_attack <f> <unit> <enemy_unit>` (a chase of a SIGHTED army), and its refusal without an army.
+	var attack := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_ATTACK, "unit": 5,
+		HudArmyVocab.PAYLOAD_ENEMY: 900}
+	_record("unit_attack", attack, MAIN_SCRIPT.format_unit_order(attack))
+	if not MAIN_SCRIPT.format_unit_order({"faction": 0, "verb": HudArmyVocab.VERB_ATTACK, "unit": 5}).is_empty():
+		_fail("unit_attack: a line was built with no army to attack")
 	var no_line := [
 		MAIN_SCRIPT.format_warrior_settings(base),
 		MAIN_SCRIPT.format_warrior_settings({"band_id": BAND_ID, "militia": "most"}),
@@ -1550,6 +1556,8 @@ const EXPECTED_KINDS := {
 	# The Warrior card's settings (four alone, then all four) and a battle's orders, with and without a front.
 	"warrior_settings": 5,
 	"battle_order": 6,
+	# The sighted-army chase.
+	"unit_attack": 1,
 }
 
 func _assert_every_command_emitted() -> void:

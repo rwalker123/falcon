@@ -120,3 +120,30 @@ static func initials(name: String) -> String:
 		if out.length() >= 2:
 			break
 	return out if out != "" else "?"
+
+## Whether `unit` can be sent at a sighted army (`unit_attack`): a Drafted unit that holds nobody below it
+## and is at home or away but not in a fight (marching, arrived or returning), or the Home guard with
+## warriors at home. A unit fighting or awaiting a victory order is refused by the sim.
+static func can_attack(units: Array, unit: Dictionary) -> bool:
+	if int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0:
+		return false
+	var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
+	match String(unit.get(HudArmyVocab.UNIT_KIND_KEY, "")):
+		HudArmyVocab.KIND_HOME:
+			return status == HudArmyVocab.STATUS_HOME
+		HudArmyVocab.KIND_DRAFTED:
+			if int(unit.get(HudArmyVocab.UNIT_BATTLE_KEY, 0)) != 0:
+				return false
+			if not children_of(units, int(unit.get(HudArmyVocab.UNIT_ID_KEY, 0))).is_empty():
+				return false
+			return [HudArmyVocab.STATUS_HOME, HudArmyVocab.STATUS_MARCHING, HudArmyVocab.STATUS_ARRIVED,
+				HudArmyVocab.STATUS_RETURNING].has(status)
+	return false
+
+## Every unit of `units` that `can_attack`, in the list's order.
+static func attack_candidates(units: Array) -> Array:
+	var out: Array = []
+	for unit in units:
+		if can_attack(units, unit):
+			out.append(unit)
+	return out

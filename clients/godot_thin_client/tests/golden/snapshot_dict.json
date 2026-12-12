@@ -50,6 +50,7 @@
       "status": "army[0].status",
       "target_band": 26,
       "target_name": "army[0].target_name",
+      "target_unit": 61,
       "warriors": 92
     },
     {
@@ -102,6 +103,7 @@
       "status": "army[1].status",
       "target_band": 25,
       "target_name": "army[1].target_name",
+      "target_unit": 86,
       "warriors": 105
     },
     {
@@ -154,6 +156,7 @@
       "status": "army[2].status",
       "target_band": 164,
       "target_name": "army[2].target_name",
+      "target_unit": 83,
       "warriors": 182
     },
     {
@@ -206,6 +209,7 @@
       "status": "army[3].status",
       "target_band": 67,
       "target_name": "army[3].target_name",
+      "target_unit": 140,
       "warriors": 155
     }
   ],
@@ -33276,6 +33280,48 @@
     }
   },
   "server_build": "header.server_build",
+  "sighted_armies": [
+    {
+      "faction": 164,
+      "first_seen_turn": 154,
+      "people_name": "sighted_armies[0].people_name",
+      "size": 21,
+      "unit": 136,
+      "unit_name": "sighted_armies[0].unit_name",
+      "x": 96,
+      "y": 85
+    },
+    {
+      "faction": 19,
+      "first_seen_turn": 137,
+      "people_name": "sighted_armies[1].people_name",
+      "size": 104,
+      "unit": 25,
+      "unit_name": "sighted_armies[1].unit_name",
+      "x": 91,
+      "y": 102
+    },
+    {
+      "faction": 30,
+      "first_seen_turn": 152,
+      "people_name": "sighted_armies[2].people_name",
+      "size": 115,
+      "unit": 106,
+      "unit_name": "sighted_armies[2].unit_name",
+      "x": 42,
+      "y": 31
+    },
+    {
+      "faction": 13,
+      "first_seen_turn": 135,
+      "people_name": "sighted_armies[3].people_name",
+      "size": 166,
+      "unit": 99,
+      "unit_name": "sighted_armies[3].unit_name",
+      "x": 181,
+      "y": 192
+    }
+  ],
   "stance_axes": [
     {
       "axes": [

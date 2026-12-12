@@ -20,6 +20,8 @@ var _by_id: Dictionary = {}
 var _unit: Dictionary = {}
 var _item_names: Dictionary = {}
 var _march_targets: Array = []
+## The armies of other peoples in sight: offered beside the bands to march on, and on the home guard's Orders tab.
+var _sighted: Array = []
 ## `{band_id: {militia_call, militia_toe, militia_short, militia_skill_tier, ...}}` -- the cohorts' militia state.
 var _bands: Dictionary = {}
 
@@ -30,6 +32,7 @@ func build(model: Dictionary) -> void:
 	_unit = model.get("unit", {})
 	_item_names = model.get("item_names", {})
 	_march_targets = model.get("march_targets", [])
+	_sighted = model.get("sighted", [])
 	_bands = model.get("bands", {})
 	name = "UnitDetail"
 	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
@@ -176,6 +179,8 @@ func _build_orders() -> void:
 
 	if _militia_band() != NO_MILITIA_BAND and not _militia_state().is_empty():
 		add_child(_build_militia_row())
+	if _kind() == HudArmyVocab.KIND_HOME and not _away():
+		add_child(_build_send_out_block())
 
 	if parent_id != HudArmyVocab.NO_UNIT and own and _by_id.has(parent_id):
 		var parent_name := String((_by_id[parent_id] as Dictionary).get(HudArmyVocab.UNIT_NAME_KEY, ""))
@@ -203,6 +208,52 @@ func _build_militia_row() -> HBoxContainer:
 		button.name = "Militia_" + picked
 		row.add_child(button)
 	return row
+
+## "Send out at…": the home guard's way at a sighted army (never a band: the home guard defends the camp, it
+## does not march on one). Picking an army and pressing `Send out` sends `unit_attack` for the Home unit, which the
+## sim drafts into a sally unit.
+func _build_send_out_block() -> Control:
+	var block := VBoxContainer.new()
+	block.name = "SendOutBlock"
+	block.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	if _sighted.is_empty():
+		block.add_child(_hint(HudArmyVocab.SEND_OUT_NONE))
+		return block
+	var row := _row()
+	row.name = "SendOutRow"
+	var picker := OptionButton.new()
+	picker.name = "SendOutPicker"
+	picker.tooltip_text = HudArmyVocab.SIGHTED_PICKER_TOOLTIP
+	picker.add_item(HudArmyVocab.SEND_OUT_PLACEHOLDER)
+	picker.set_item_disabled(0, true)
+	for army in _sighted:
+		picker.add_item(_sighted_option(army))
+		picker.set_item_metadata(picker.item_count - 1, int((army as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)))
+	picker.select(0)
+	HudStyle.apply_option_button(picker)
+	row.add_child(picker)
+	var go := _button(HudArmyVocab.SEND_OUT_CONFIRM, "armed", func() -> void:
+		if picker.selected <= 0:
+			return
+		_send(HudArmyVocab.VERB_ATTACK, {HudArmyVocab.PAYLOAD_UNIT: _id(),
+			HudArmyVocab.PAYLOAD_ENEMY: int(picker.get_item_metadata(picker.selected))}),
+		HudArmyVocab.SEND_OUT_TOOLTIP)
+	go.name = "SendOutButton"
+	go.disabled = true
+	picker.item_selected.connect(func(_index: int) -> void: go.disabled = false)
+	row.add_child(go)
+	block.add_child(row)
+	return block
+
+## "Riverfolk Spears · Riverfolk · 12 warriors".
+func _sighted_option(army: Dictionary) -> String:
+	var size := int(army.get(HudArmyVocab.SIGHTED_SIZE_KEY, 0))
+	var format := HudArmyVocab.SIGHTED_OPTION_ONE_FORMAT if size == 1 else HudArmyVocab.SIGHTED_OPTION_FORMAT
+	var parts: Array = [String(army.get(HudArmyVocab.SIGHTED_NAME_KEY, "")),
+		String(army.get(HudArmyVocab.SIGHTED_PEOPLE_KEY, ""))]
+	if size != 1:
+		parts.append(size)
+	return format % parts
 
 # ---- Equipment ---------------------------------------------------------------------------------------
 
@@ -452,7 +503,7 @@ func _build_victory_block(parent: VBoxContainer) -> void:
 ## food-turns override (blank: the sim sizes it to the trip) and the March button.
 func _build_march_form() -> void:
 	add_child(_label(HudArmyVocab.MARCH_HEADING, HudStyle.INK_FAINT, HudBattleVocab.CARD_SMALL_FONT_SIZE))
-	if _march_targets.is_empty():
+	if _march_targets.is_empty() and _sighted.is_empty():
 		var none := _hint(HudArmyVocab.MARCH_NO_TARGETS)
 		none.name = "MarchNoTargets"
 		add_child(none)
@@ -466,7 +517,13 @@ func _build_march_form() -> void:
 	picker.set_item_disabled(0, true)
 	for target in _march_targets:
 		picker.add_item(String((target as Dictionary).get("label", "")))
-		picker.set_item_metadata(picker.item_count - 1, int((target as Dictionary).get("band_id", HudConst.NO_BAND_ID)))
+		picker.set_item_metadata(picker.item_count - 1,
+			{"army": false, "id": int((target as Dictionary).get("band_id", HudConst.NO_BAND_ID))})
+	# Sighted armies sit beside the bands: an army choice is a chase (`unit_attack`), a band a march.
+	for army in _sighted:
+		picker.add_item(_sighted_option(army))
+		picker.set_item_metadata(picker.item_count - 1,
+			{"army": true, "id": int((army as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))})
 	picker.select(0)
 	HudStyle.apply_option_button(picker)
 	picker_row.add_child(picker)
@@ -484,8 +541,13 @@ func _build_march_form() -> void:
 	var go := _button(HudArmyVocab.MARCH_CONFIRM, "primary", func() -> void:
 		if picker.selected <= 0:
 			return
+		var choice: Dictionary = picker.get_item_metadata(picker.selected)
+		if bool(choice["army"]):
+			_send(HudArmyVocab.VERB_ATTACK, {HudArmyVocab.PAYLOAD_UNIT: _id(),
+				HudArmyVocab.PAYLOAD_ENEMY: int(choice["id"])})
+			return
 		var fields := {HudArmyVocab.PAYLOAD_UNIT: _id(),
-			HudArmyVocab.PAYLOAD_TARGET: int(picker.get_item_metadata(picker.selected))}
+			HudArmyVocab.PAYLOAD_TARGET: int(choice["id"])}
 		var turns := food.text.strip_edges()
 		if turns.is_valid_int() and int(turns) > 0:
 			fields[HudArmyVocab.PAYLOAD_FOOD] = int(turns)

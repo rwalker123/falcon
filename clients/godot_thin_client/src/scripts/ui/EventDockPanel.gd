@@ -323,6 +323,9 @@ signal occupancy_changed(edge: int, extent: float)
 ## `band_id`. `Main` relays, as it does for every other dock signal: the coordinator mediates and the
 ## strip never reaches the HUD itself.
 signal band_work_tab_requested(band_id: int)
+## An army-sighted row's `Attack` button: the sighted army's unit id, and the player's own unit (or, failing
+## that, band) nearest it, so the picker can preselect one. Zero is "none".
+signal army_attack_requested(enemy_unit: int, near_unit: int, near_band: int)
 
 # ---- state -----------------------------------------------------------------
 var _dock_edge: int = DEFAULT_EDGE
@@ -362,6 +365,11 @@ var _pinned_order: int = -1
 ## Normalized event records in ARRIVAL order. Each is
 ## `{tick, kind, faction, label, detail, seq, rung, channel, glyph, color, order}`.
 var _events: Array[Dictionary] = []
+## The armies of other peoples the viewer's people has in sight now (`ArmySection.sighted`), by unit id, and the
+## army-sighted rows whose buttons the player dismissed with `Keep going`, by `seq`. A row offers `Attack` /
+## `Keep going` only while its army is still in `_sighted_units` and its seq is not in `_attack_dismissed`.
+var _sighted_units: Dictionary = {}
+var _attack_dismissed: Dictionary = {}
 ## `seq` → true. **THE DE-DUPLICATION KEY IS `seq`, NOT A SYNTHESIZED SIGNATURE.** Every consumer
 ## used to key on `"%d|%s|%s|%s" % [tick, kind, label, detail]`, which collapses two IDENTICAL
 ## events in one turn into one — two wolf packs raiding the same band on the same turn were reported
@@ -435,6 +443,19 @@ func _on_viewport_resized() -> void:
 ##
 ## IGNORED KINDS ARE DROPPED HERE TOO, and the position in the loop is the contract — see
 ## `HudEventVocab.IGNORED_KINDS`.
+## The sighted set, a whole-section replace: rows whose army left it lose their buttons.
+func set_sighted_armies(list: Variant) -> void:
+	if not (list is Array):
+		return
+	var held: Dictionary = {}
+	for army_variant in (list as Array):
+		var army: Dictionary = army_variant
+		held[int(army.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))] = army
+	if held == _sighted_units:
+		return
+	_sighted_units = held
+	_render()
+
 func ingest_events(events_variant: Variant) -> void:
 	if not (events_variant is Array):
 		return
@@ -547,6 +568,8 @@ func reset() -> void:
 	# arrive, so the focus must not outlive the log it was opened for.
 	end_battle_focus()
 	_events.clear()
+	_sighted_units.clear()
+	_attack_dismissed.clear()
 	_seen_seq.clear()
 	_seen_signature.clear()
 	_ingest_order = 0
@@ -1407,7 +1430,9 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	# THE PHRASE, never the raw tokens — see `detail_phrase`. Rendered here rather than stamped at
 	# ingest for the same reason the band label is: the raw detail stays the input to
 	# `_detail_status_key`, and a stored phrase would start matching prose.
-	var detail := detail_phrase(String(event["detail"]))
+	# An army-sighted row's label already says everything its tokens do (unit, size, where).
+	var detail := "" if String(event.get("kind", "")) == HudEventVocab.KIND_ARMY_SIGHTED \
+		else detail_phrase(String(event["detail"]))
 	if detail != "":
 		var detail_label := _make_detail_label(detail)
 		line.add_child(detail_label)
@@ -1423,6 +1448,9 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	var link_band := _work_tab_link_band(event)
 	if link_band != HudConst.NO_BAND_ID:
 		line.add_child(_make_work_tab_link(link_band))
+	if _offers_attack(event):
+		line.add_child(_make_attack_link(event))
+		line.add_child(_make_keep_going_link(event))
 	return row
 
 ## The band whose Work tab this row offers, or `HudConst.NO_BAND_ID`.
@@ -1449,6 +1477,42 @@ func _work_tab_link_band(event: Dictionary) -> int:
 	if not raw_id.is_valid_int():
 		return HudConst.NO_BAND_ID
 	return int(raw_id)
+
+## Whether an army-sighted row still offers its two choices: its army is in sight now and the player has
+## not answered `Keep going`.
+func _offers_attack(event: Dictionary) -> bool:
+	if String(event.get("kind", "")) != HudEventVocab.KIND_ARMY_SIGHTED:
+		return false
+	var enemy := _detail_token(String(event["detail"]), "unit")
+	return enemy.is_valid_int() and _sighted_units.has(int(enemy)) \
+		and not _attack_dismissed.has(int(event.get("seq", 0)))
+
+func _make_attack_link(event: Dictionary) -> Button:
+	var detail := String(event["detail"])
+	var enemy := int(_detail_token(detail, "unit"))
+	var near_unit := int(_detail_token(detail, "near_unit")) if _detail_token(detail, "near_unit").is_valid_int() else 0
+	var near_band := int(_detail_token(detail, "near_band")) if _detail_token(detail, "near_band").is_valid_int() else 0
+	var link := HudWidgets.build_inline_link(HudEventVocab.ARMY_SIGHTED_ATTACK_TEXT, HudStyle.DANGER,
+		func() -> void: army_attack_requested.emit(enemy, near_unit, near_band))
+	link.name = "AttackLink"
+	link.tooltip_text = HudEventVocab.ARMY_SIGHTED_ATTACK_TOOLTIP
+	link.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
+	link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	link.size_flags_horizontal = Control.SIZE_SHRINK_END
+	return link
+
+func _make_keep_going_link(event: Dictionary) -> Button:
+	var seq := int(event.get("seq", 0))
+	var link := HudWidgets.build_inline_link(HudEventVocab.ARMY_SIGHTED_KEEP_GOING_TEXT, HudStyle.INK_DIM,
+		func() -> void:
+			_attack_dismissed[seq] = true
+			_render())
+	link.name = "KeepGoingLink"
+	link.tooltip_text = HudEventVocab.ARMY_SIGHTED_KEEP_GOING_TOOLTIP
+	link.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
+	link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	link.size_flags_horizontal = Control.SIZE_SHRINK_END
+	return link
 
 ## The row's `Work tab` control — the HUD's shared inline-link treatment, so a link in the bar reads
 ## exactly like the compose sheet's, at the DETAIL type size it sits beside rather than
@@ -1515,7 +1579,44 @@ func _row_label(event: Dictionary) -> String:
 	# The camp events compose from the sim's UNSWAPPED sentence: the people swap above would otherwise
 	# rewrite the " of Faction N" span the camp's name is recovered from.
 	var camp_label := _camp_event_label(String(event.get("kind", "")), raw_label, detail)
+	if String(event.get("kind", "")) == HudEventVocab.KIND_ARMY_SIGHTED:
+		return _army_sighted_label(raw_label, detail)
 	return camp_label if camp_label != raw_label else label
+
+## **AN ARMY-SIGHTED LABEL IS COMPOSED HERE**, in on-screen words ("2nd Squad sights the Riverfolk Spears
+## (12 warriors), 3 hexes east"), off the detail tokens `unit= size= near_name= distance= direction=`. The
+## army's name is the sighted section's while it is in sight, else recovered from the sim's own sentence
+## (`<people>: <unit> sighted at (x, y), ...`). A row missing the tokens keeps the sim's label.
+func _army_sighted_label(raw_label: String, detail: String) -> String:
+	var unit_token := _detail_token(detail, "unit")
+	var size_token := _detail_token(detail, "size")
+	var distance_token := _detail_token(detail, "distance")
+	var direction := _detail_token(detail, "direction")
+	if not unit_token.is_valid_int() or not size_token.is_valid_int() or not distance_token.is_valid_int():
+		return raw_label
+	var army_name := String((_sighted_units.get(int(unit_token), {}) as Dictionary).get(
+		HudArmyVocab.SIGHTED_NAME_KEY, ""))
+	if army_name == "":
+		var head := raw_label.split(" sighted at ", false)
+		army_name = head[0].substr(head[0].find(": ") + 2) if head.size() > 0 and head[0].find(": ") != -1 else ""
+	if army_name == "":
+		return raw_label
+	var distance := int(distance_token)
+	var where: String = (HudEventVocab.ARMY_SIGHTED_DISTANCE_ONE % direction) if distance == 1 \
+		else (HudEventVocab.ARMY_SIGHTED_DISTANCE_MANY % [distance, direction])
+	var near_name := _detail_text_between(detail, "near_name=", " distance=")
+	if near_name == "":
+		return HudEventVocab.ARMY_SIGHTED_LABEL_FAR_FORMAT % [army_name, int(size_token), where]
+	return HudEventVocab.ARMY_SIGHTED_LABEL_FORMAT % [near_name, army_name, int(size_token), where]
+
+## The text of `detail` after `start` up to `stop` (a name that may hold spaces), or "".
+static func _detail_text_between(detail: String, start: String, stop: String) -> String:
+	var from := detail.find(start)
+	if from == -1:
+		return ""
+	from += start.length()
+	var to := detail.find(stop, from)
+	return detail.substr(from, to - from if to != -1 else -1).strip_edges()
 
 ## **A CAMP EVENT'S LABEL IS COMPOSED HERE**, in the viewer's own words ("We raided X and took 2
 ## captives." / "Ashfell raided X ..."), joined on the detail tokens exactly as `band_changed_hands` is: the

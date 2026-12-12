@@ -41,6 +41,13 @@ var _targets: Array = []
 ## and the slice of each band the Home guard's militia rows read, `{band_id: {...}}`, held to skip a no-op re-render.
 var _bands_provider: Callable = Callable()
 var _band_slices: Dictionary = {}
+## The armies of other peoples the viewer's people has sighted (`ArmySection.sighted`), a whole-section
+## replace, and the attack picker an army-sighted row's `Attack` button opens.
+var _sighted: Array = []
+var _picker: AttackPickerPanel = null
+var _picker_enemy: int = 0
+var _picker_near_unit: int = 0
+var _picker_near_band: int = 0
 ## The card this panel sits BELOW, a `Callable() -> Control` set by the HUD (the battle panel, so a player who
 ## opens the chart mid-battle sees both). A callable rather than a reference: the two controllers never hold each other.
 var _stack_below_provider: Callable = Callable()
@@ -60,6 +67,82 @@ func refresh_targets() -> void:
 	var latest: Array = _targets_provider.call()
 	if latest != _targets:
 		_render()
+
+## The sighted set: re-render the chart's pickers, and keep the attack picker honest (an army that left
+## sight closes it, since the sim would refuse the order).
+func update_sighted(list: Variant) -> void:
+	if not (list is Array) or list == _sighted:
+		return
+	_sighted = list
+	_render()
+	if _picker_open():
+		if _sighted_army(_picker_enemy).is_empty():
+			close_attack_picker()
+		else:
+			_render_picker()
+
+func _sighted_army(unit_id: int) -> Dictionary:
+	for army in _sighted:
+		if int((army as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == unit_id:
+			return army
+	return {}
+
+# ---- the attack picker -------------------------------------------------------------------------------------
+
+## An army-sighted row's `Attack`: open the picker for `enemy_unit`, `near_unit` (else `near_band`'s home guard)
+## preselected.
+func open_attack_picker(enemy_unit: int, near_unit: int, near_band: int) -> void:
+	_picker_enemy = enemy_unit
+	_picker_near_unit = near_unit
+	_picker_near_band = near_band
+	_render_picker()
+
+func close_attack_picker() -> void:
+	_picker_enemy = 0
+	if _picker != null and is_instance_valid(_picker):
+		_picker.dismiss()
+
+func attack_picker() -> AttackPickerPanel:
+	return _picker
+
+func _picker_open() -> bool:
+	return _picker_enemy != 0 and _picker != null and is_instance_valid(_picker) and _picker.is_open()
+
+func _render_picker() -> void:
+	if _picker_enemy == 0:
+		return
+	if _picker == null or not is_instance_valid(_picker):
+		_picker = AttackPickerPanel.new()
+		_picker.room_bounds = _room_bounds
+		_picker.overlay_room = _overlay_room
+		_host.add_child(_picker)
+		_picker.closed.connect(close_attack_picker)
+		_picker.attack_confirmed.connect(_on_attack_confirmed)
+	var candidates := ArmyTree.attack_candidates(_units)
+	var pre := _picker_near_unit
+	var ids: Array = candidates.map(func(u: Dictionary) -> int: return int(u.get(HudArmyVocab.UNIT_ID_KEY, 0)))
+	if not ids.has(pre):
+		var home := ArmyTree.home_unit(_units, _picker_near_band)
+		pre = int(home.get(HudArmyVocab.UNIT_ID_KEY, HudArmyVocab.NO_UNIT))
+	var army := _sighted_army(_picker_enemy)
+	var heading := HudArmyVocab.ATTACK_HEADING_UNKNOWN
+	if not army.is_empty():
+		heading = HudArmyVocab.ATTACK_HEADING_FORMAT % [String(army.get(HudArmyVocab.SIGHTED_NAME_KEY, "")),
+			int(army.get(HudArmyVocab.SIGHTED_SIZE_KEY, 0))]
+	_picker.stack_below = _panel if (_panel != null and is_instance_valid(_panel) and _panel.visible) else null
+	_picker.render({
+		AttackPickerPanel.PAYLOAD_ENEMY: _picker_enemy,
+		AttackPickerPanel.PAYLOAD_HEADING: heading,
+		AttackPickerPanel.PAYLOAD_CANDIDATES: candidates,
+		AttackPickerPanel.PAYLOAD_PRESELECTED: pre,
+	})
+
+func _on_attack_confirmed(unit_id: int, enemy_unit: int) -> void:
+	if unit_id == HudArmyVocab.NO_UNIT or enemy_unit == 0:
+		return
+	_relay({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_ATTACK, HudArmyVocab.PAYLOAD_UNIT: unit_id,
+		HudArmyVocab.PAYLOAD_ENEMY: enemy_unit})
+	close_attack_picker()
 
 func set_stack_below_provider(provider: Callable) -> void:
 	_stack_below_provider = provider
@@ -183,6 +266,8 @@ func refit_room() -> void:
 		_panel.refit()
 
 func reset_world_state() -> void:
+	_sighted = []
+	close_attack_picker()
 	_units = []
 	_focus = HudArmyVocab.NO_UNIT
 	_selected = HudArmyVocab.NO_UNIT
@@ -260,6 +345,7 @@ func _render() -> void:
 	_panel.render({
 		"march_targets": _targets,
 		"bands": _band_slices,
+		"sighted": _sighted,
 		"units": _units, "focus": _focus, "selected": _selected, "tab": _tab,
 		"item_names": _item_names, "draft_open": _draft_open,
 		"draft_warriors": _draft_warriors, "draft_name": _draft_name,

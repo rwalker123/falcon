@@ -1127,6 +1127,11 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
     # The viewer's own order of battle: a whole-section replace like `battles`.
     if snapshot.has("army") and SnapshotSections.changed(snapshot, "army"):
         _hud_invoke("update_army", [snapshot["army"]])
+    # The armies of other peoples the viewer's people has sighted: the order of battle's pickers and the
+    # event dock's Attack buttons both read it.
+    if snapshot.has("sighted_armies") and SnapshotSections.changed(snapshot, "sighted_armies"):
+        _hud_invoke("update_sighted_armies", [snapshot["sighted_armies"]])
+        _event_dock_invoke("set_sighted_armies", [snapshot["sighted_armies"]])
     if snapshot.has("grid"):
         _hud_invoke("set_grid_dimensions", [snapshot["grid"]])
     if snapshot.has("food_modules") and SnapshotSections.changed(snapshot, "food_modules"):
@@ -2808,6 +2813,11 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
             if int(payload.get(HudArmyVocab.PAYLOAD_FOOD, 0)) > 0:
                 march_line += " " + HudArmyVocab.COMMAND_FOOD_FORMAT % int(payload[HudArmyVocab.PAYLOAD_FOOD])
             return {"line": march_line, "message": HudArmyVocab.MESSAGE_MARCH}
+        HudArmyVocab.VERB_ATTACK:
+            var enemy := int(payload.get(HudArmyVocab.PAYLOAD_ENEMY, HudArmyVocab.NO_UNIT))
+            if enemy == HudArmyVocab.NO_UNIT:
+                return {}
+            return {"line": "%s %d" % [base, enemy], "message": HudArmyVocab.MESSAGE_ATTACK}
         HudArmyVocab.VERB_RECALL:
             return {"line": base, "message": HudArmyVocab.MESSAGE_RECALL}
         HudArmyVocab.VERB_VICTORY:
@@ -4065,6 +4075,10 @@ func _connect_event_dock() -> void:
             "band_work_tab_requested", Callable(self, "_on_event_dock_band_work_tab_requested")):
         event_dock.connect("band_work_tab_requested",
             Callable(self, "_on_event_dock_band_work_tab_requested"))
+    # The army-sighted row's `Attack` button: open the HUD's unit picker for that army.
+    if event_dock.has_signal("army_attack_requested") and not event_dock.is_connected(
+            "army_attack_requested", Callable(self, "_on_event_dock_army_attack_requested")):
+        event_dock.connect("army_attack_requested", Callable(self, "_on_event_dock_army_attack_requested"))
     # Seed BOTH bounds: nothing else will, since the dock never enters `_apply_reservation`'s fan-out.
     # Wiring runs after `_connect_band_city_panel`, so the reservers are already in `_reservations`.
     _update_event_dock_insets()
@@ -4101,6 +4115,10 @@ func _push_event_dock_occupancy() -> void:
 
 func _on_band_labels_changed(labels: Dictionary) -> void:
     _event_dock_invoke("set_band_labels", [labels])
+
+## The dock's `Attack` button on an army-sighted row: the HUD opens the picker of units that can go.
+func _on_event_dock_army_attack_requested(enemy_unit: int, near_unit: int, near_band: int) -> void:
+    _hud_invoke("show_attack_picker", [enemy_unit, near_unit, near_band])
 
 ## The dock's `Work tab` link, relayed to the HUD. **The band arrives as the sim's durable `band_id`**
 ## — the dock's only handle on a band is an event's `band=` detail token — and the roster join onto

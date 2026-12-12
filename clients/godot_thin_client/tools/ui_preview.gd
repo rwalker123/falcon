@@ -75,6 +75,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/battles.gd",
 	"res://tools/ui_preview/chapters/order_of_battle.gd",
 	"res://tools/ui_preview/chapters/war_orders.gd",
+	"res://tools/ui_preview/chapters/sighting.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in

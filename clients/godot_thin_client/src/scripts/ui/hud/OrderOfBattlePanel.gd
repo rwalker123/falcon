@@ -259,6 +259,7 @@ func _build_right(selected_id: int) -> Control:
 		"units": _units, "unit": unit, "tab": tab,
 		"item_names": _model.get("item_names", {}),
 		"bands": _model.get("bands", {}),
+		"sighted": _model.get("sighted", []),
 		"march_targets": _model.get("march_targets", []),
 		"draft_open": _model.get("draft_open", false),
 		"draft_warriors": _model.get("draft_warriors", 1),

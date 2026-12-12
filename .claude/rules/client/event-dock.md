@@ -1344,3 +1344,20 @@ tokens keeps the sim's label. `captives` is in `DETAIL_KEY_HIDDEN` because the l
 
 Rungs are per KIND, so they cannot differ by side: raid and raze are Notable, conquest Alert, on
 both. They ride the World channel (the default).
+
+## An army sighted is a decision (`army_sighted`)
+
+The sim tells a people once when another people's army comes into sight (edge-triggered), and the dock
+turns it into a row with a choice. `HudEventVocab.KIND_ARMY_SIGHTED` is Notable on the Battles channel.
+`EventDockPanel._army_sighted_label` composes the label in on-screen words from the detail tokens
+`unit= size= near_name= distance= direction=`: `2nd Squad sights the Riverfolk Spears (12 warriors), 3
+hexes east` (no near unit: `We sight the ...`). The army's name is the sighted section's while it is in
+sight, else recovered from the sim's own sentence; a row missing its tokens keeps the sim's label. The row's
+detail phrase is suppressed because the label already states every token.
+
+**The two buttons depend on the live sighted set, not on the row.** `Main` pushes `ArmySection.sighted` to
+the dock (`set_sighted_armies`, a whole-section replace, rows re-render when it changes). A row offers
+`Attack` and `Keep going` only while its `unit=` army is in that set and the player has not pressed
+`Keep going` for its `seq`; both disappear the moment the army leaves sight. `Keep going` sends nothing.
+`Attack` emits `army_attack_requested(enemy_unit, near_unit, near_band)`, which `Main` relays to
+`Hud.show_attack_picker`; the dock never holds the order of battle. Harness: `chapters/sighting.gd`.

@@ -1516,6 +1516,15 @@ func update_army(units: Variant) -> void:
     _battles.update_army(units)
 
 ## `B`: show/hide the order of battle. Reached BY NAME from `Main`.
+## The armies of other peoples this people has sighted: a whole-section replace.
+func update_sighted_armies(list: Variant) -> void:
+    _order_of_battle.update_sighted(list)
+
+## The event dock's `Attack` button: open the picker of units that can be sent at `enemy_unit`, the near
+## unit (or, failing it, the near band's home guard) preselected.
+func show_attack_picker(enemy_unit: int, near_unit: int, near_band: int) -> void:
+    _order_of_battle.open_attack_picker(enemy_unit, near_unit, near_band)
+
 func toggle_order_of_battle() -> void:
     _order_of_battle.toggle()
 

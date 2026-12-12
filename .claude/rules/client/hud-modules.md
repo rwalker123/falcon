@@ -171,3 +171,22 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
   (`battle_order <f> <camp> unit=<id> ...`). Enemy groups get no orders and a read-only pursue mark;
   the title is "BATTLE AT <CAMP>" only for unit-attacker battles. The wire carries no group-level owner,
   so ownership is inferred client-side.
+
+## Sighted armies and `unit_attack` (#850, "Sighting is a decision")
+
+- **Wire.** `ArmySection.sighted` decodes to the snapshot key `sighted_armies`
+  (`[{unit, faction, unit_name, people_name, x, y, size, first_seen_turn}]`, a whole-section replace on both the
+  snapshot and delta paths; absent on a delta means unchanged) and `UnitState.targetUnit` to `target_unit`
+  (the chased army, 0 for a band). `Main` hands the section to `Hud.update_sighted_armies` and the event dock.
+- **One verb.** `Main.format_unit_order` spells `HudArmyVocab.VERB_ATTACK` as `unit_attack <f> <unit>
+  <enemy_unit>`; it declines without an enemy. The sim judges every refusal against the sighted set it holds now.
+- **Three entry points, one verb.** The event dock's `Attack` opens `AttackPickerPanel` (a `BattleCard`
+  owned by `OrderOfBattleController`, stacked under the order-of-battle panel, closed when its army leaves
+  sight). It lists `ArmyTree.attack_candidates` (a Drafted leaf at home, marching, arrived or returning, never
+  one in a fight; the Home guard, worded `Send the home guard out`) with the near unit preselected, the Home
+  guard of `near_band` when there is only a band. The `March on…` picker lists sighted armies beside the
+  bands (`Riverfolk Spears · Riverfolk · 12 warriors`): an army choice sends `unit_attack`, a band
+  `unit_march`. A Home unit's Orders tab carries `Send out at…`, armies only, because the home guard
+  defends the camp and never marches on a band.
+- **Status.** A marching unit with a `target_unit` reads `Chasing the <army>` (`HudArmyVocab.status_line`).
+- Harness: `ui_preview/chapters/sighting.gd`; the command strings are asserted by equality.

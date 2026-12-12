@@ -28,6 +28,8 @@ const UNIT_REQUESTED_KEY := "requested"
 ## describe an away unit.
 const UNIT_STATUS_KEY := "status"
 const UNIT_TARGET_BAND_KEY := "target_band"
+## The army a unit is chasing (0 for a band target; then `target_name` is the army's name).
+const UNIT_TARGET_UNIT_KEY := "target_unit"
 const UNIT_TARGET_NAME_KEY := "target_name"
 const UNIT_FOOD_TURNS_KEY := "food_turns"
 const UNIT_IN_SUPPLY_KEY := "in_supply"
@@ -76,8 +78,10 @@ const VERB_MOVE := "move"
 const VERB_MARCH := "march"
 const VERB_RECALL := "recall"
 const VERB_VICTORY := "victory"
+## `unit_attack <faction> <unit> <enemy_unit>`: send a unit at a SIGHTED army (a chase, not a march on a band).
+const VERB_ATTACK := "attack"
 const VERBS := [VERB_DRAFT, VERB_RESIZE, VERB_DISBAND, VERB_RENAME, VERB_ORDERS, VERB_REQUEST, VERB_MOVE,
-	VERB_MARCH, VERB_RECALL, VERB_VICTORY]
+	VERB_MARCH, VERB_RECALL, VERB_VICTORY, VERB_ATTACK]
 
 ## The four victory orders, in the order the buttons are drawn; the word is the command's own.
 const VICTORY_RAID := "raid"
@@ -108,6 +112,7 @@ const PAYLOAD_DEFENCE := "defence"
 const PAYLOAD_FRONT := "front"
 const PAYLOAD_PURSUE := "pursue"
 const PAYLOAD_TARGET := "target_band"
+const PAYLOAD_ENEMY := "enemy_unit"
 ## The victory order word on a `victory` payload.
 const PAYLOAD_VICTORY := "order"
 ## Present on a march payload only when the player typed a food-turns override.
@@ -127,6 +132,7 @@ const MESSAGE_REQUEST := "Request sent."
 const MESSAGE_MOVE := "Unit moved."
 const MESSAGE_MARCH := "March ordered."
 const MESSAGE_RECALL := "Recall ordered."
+const MESSAGE_ATTACK := "Attack ordered."
 const MESSAGE_VICTORY_FORMAT := "%s ordered."
 
 # ---- Words ---------------------------------------------------------------------------------------------
@@ -204,6 +210,7 @@ const MANAGE_HEADING := "UNITS"
 
 const AWAY_REASON := "Away — recall it first"
 const STATUS_MARCHING_FORMAT := "Marching on %s"
+const STATUS_CHASING_FORMAT := "Chasing the %s"
 const STATUS_ARRIVED_FORMAT := "Arrived at %s"
 const STATUS_ENGAGED_FORMAT := "Fighting at %s"
 const STATUS_AWAITING_FORMAT := "Took %s — your orders"
@@ -271,6 +278,8 @@ static func status_line(unit: Dictionary) -> String:
 	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
 	match status:
 		STATUS_MARCHING:
+			if int(unit.get(UNIT_TARGET_UNIT_KEY, 0)) != 0:
+				return STATUS_CHASING_FORMAT % target_label(unit)
 			return STATUS_MARCHING_FORMAT % target_label(unit)
 		STATUS_ARRIVED:
 			return STATUS_ARRIVED_FORMAT % target_label(unit)
@@ -352,3 +361,31 @@ const STANCE_LABEL_WIDTH := 84.0
 const DRAFT_NAME_WIDTH := 160.0
 const DEFENCE_PERCENT_SCALE := 100
 const DEFENCE_DECIMALS := 2
+
+# ---- Sighted armies (`ArmySection.sighted`, "Sighting is a decision") ---------------------------------------
+
+const SIGHTED_UNIT_KEY := "unit"
+const SIGHTED_FACTION_KEY := "faction"
+const SIGHTED_NAME_KEY := "unit_name"
+const SIGHTED_PEOPLE_KEY := "people_name"
+const SIGHTED_SIZE_KEY := "size"
+## One option in the March / Send-out pickers: "Riverfolk Spears · Riverfolk · 12 warriors".
+const SIGHTED_OPTION_FORMAT := "%s · %s · %d warriors"
+const SIGHTED_OPTION_ONE_FORMAT := "%s · %s · 1 warrior"
+const SIGHTED_PICKER_TOOLTIP := "An army of another people your people has in sight, or a band it knows."
+## The home guard's Orders-tab block.
+const SEND_OUT_PLACEHOLDER := "Send out at…"
+const SEND_OUT_CONFIRM := "Send out"
+const SEND_OUT_NONE := "No enemy army in sight."
+const SEND_OUT_TOOLTIP := "Draft the whole home guard into a unit and send it at the army. It comes home when it is done."
+## The attack picker card (opened from an army-sighted row's Attack button).
+const ATTACK_TITLE := "SEND AGAINST AN ARMY"
+const ATTACK_HEADING_FORMAT := "%s (%d warriors)"
+const ATTACK_HEADING_UNKNOWN := "That army"
+const ATTACK_HOME_GUARD := "Send the home guard out"
+const ATTACK_UNIT_FORMAT := "%s · %d warriors"
+const ATTACK_CONFIRM := "Attack"
+const ATTACK_CANCEL := "Cancel"
+const ATTACK_NONE := "No unit can go. Draft one from the home guard first."
+const ATTACK_WIDTH := 320.0
+const ATTACK_PLACEMENT_X := 1.0
