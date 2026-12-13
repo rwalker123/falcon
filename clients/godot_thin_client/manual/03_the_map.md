@@ -14,7 +14,7 @@ The zoom rail beside the minimap has **＋** and **－** buttons, the current zo
 
 ## Selecting
 
-Click a tile to select what is on it. If more than one thing is there, click the same tile again to step through each band, then each herd, then the land itself.
+Click a tile to select what is on it. If more than one thing is there, click the same tile again to step through each band, then each army, then each herd, then the land itself.
 
 ## The tile panel
 

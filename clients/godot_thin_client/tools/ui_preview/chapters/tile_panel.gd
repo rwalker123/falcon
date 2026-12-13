@@ -8,8 +8,9 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 126
+const EXPECTED_CHECKPOINTS := 136
 
+const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
@@ -107,6 +108,21 @@ const CYCLE_HERD_SECOND_ID := "game_boar_429b"
 # band's own hex, and a bare probe hex `NEAREST_BAND_PROBE_DISTANCE` away under the Manhattan metric
 # `_nearest_unit_sample` measures with (`|dx| + |dy|` — 3 columns, 0 rows).
 const NEAREST_BAND_TILE := Vector2i(6, 26)
+
+# The army-cycle state (#984): the occupant-cycle hex gains an OWN placed unit and a SIGHTED army (so the hex
+# lists band, units and a herd), and a second hex holds ONLY a sighted army.
+const ARMY_CYCLE_OWN_UNIT := 4
+const ARMY_CYCLE_SIGHTED_UNIT := 811
+const ARMY_ONLY_TILE := Vector2i(20, 8)
+const ARMY_ONLY_SIGHTED_UNIT := 812
+const ARMY_CYCLE_TURN := 40
+# The generic guard's table: every SELECTABLE subject-row descriptor kind -> the occupant kind the map's
+# re-click ring must reach for it. A descriptor kind missing here FAILS the guard by name, so a new row kind
+# cannot be added to the panel and skipped by the ring unnoticed.
+const ROW_KIND_TO_OCCUPANT := {"land": "land", "band": "unit", "army": "army", "herd": "herd"}
+# Descriptor kinds that are not selectable (nothing to click through to).
+const NON_SELECTABLE_ROW_KINDS := ["header", "hint"]
+
 
 const NEAREST_BAND_PROBE_TILE := Vector2i(9, 26)
 
@@ -909,6 +925,165 @@ func _chip_tooltip(strip: Node, index: int) -> String:
 	return chip.tooltip_text if chip != null else ""
 
 
+## The own placed unit and the sighted armies of the army-cycle states.
+func _army_cycle_units() -> Array:
+	var rows: Array = ArmyFx.marching()
+	for unit in rows:
+		if int(unit["id"]) == ARMY_CYCLE_OWN_UNIT:
+			unit["x"] = CYCLE_TILE.x
+			unit["y"] = CYCLE_TILE.y
+	return rows
+
+func _army_cycle_sighted() -> Array:
+	return [
+		{"unit": ARMY_CYCLE_SIGHTED_UNIT, "faction": 2, "unit_name": "Riverfolk Spears", "people_name": "Riverfolk",
+			"x": CYCLE_TILE.x, "y": CYCLE_TILE.y, "size": 12, "first_seen_turn": ARMY_CYCLE_TURN - 3, "level": 1,
+			"level_word": "Platoon", "status": "marching", "prev_x": CYCLE_TILE.x - 1, "prev_y": CYCLE_TILE.y,
+			"in_sight": true, "last_seen_turn": ARMY_CYCLE_TURN},
+		{"unit": ARMY_ONLY_SIGHTED_UNIT, "faction": 2, "unit_name": "Reed Scouts", "people_name": "Riverfolk",
+			"x": ARMY_ONLY_TILE.x, "y": ARMY_ONLY_TILE.y, "size": 4, "first_seen_turn": ARMY_CYCLE_TURN - 9, "level": 0,
+			"level_word": "Squad", "status": "arrived", "prev_x": ARMY_ONLY_TILE.x, "prev_y": ARMY_ONLY_TILE.y,
+			"in_sight": true, "last_seen_turn": ARMY_CYCLE_TURN},
+	]
+
+## The identity string of the map's current selection, in the ring's own vocabulary ("kind:id"), "land:" for the land.
+func _army_cycle_selected_identity(m: Node2D) -> String:
+	if m.selected_unit_id >= 0:
+		return "%s:%d" % [m.OCCUPANT_KIND_UNIT, m.selected_unit_id]
+	if m.selected_army_key != "":
+		return "%s:%s" % [m.OCCUPANT_KIND_ARMY, m.selected_army_key]
+	if m.selected_herd_id != "":
+		return "%s:%s" % [m.OCCUPANT_KIND_HERD, m.selected_herd_id]
+	return "%s:" % m.OCCUPANT_KIND_LAND
+
+## The identity string of one subject-row descriptor, in the same vocabulary; "" for an unmapped kind.
+func _army_cycle_row_identity(descriptor: Dictionary) -> String:
+	var kind := String(descriptor["kind"])
+	match kind:
+		"land":
+			return "land:"
+		"band":
+			return "unit:%d" % int((descriptor["data"] as Dictionary).get("entity", -1))
+		"army":
+			return "army:%s" % ArmyTree.occupant_key(descriptor["data"])
+		"herd":
+			return "herd:%s" % String((descriptor["data"] as Dictionary).get("id", ""))
+	return ""
+
+func _army_cycle_snapshot() -> Dictionary:
+	var snap := _cycle_map_snapshot()
+	# ONE herd: the smallest hex that has a band, an own unit, a sighted army and a herd.
+	snap["herds"] = [(snap["herds"] as Array)[0]]
+	return snap
+
+func _run_army_cycle() -> void:
+	h._hud.update_army(_army_cycle_units())
+	h._hud.update_sighted_armies(_army_cycle_sighted())
+	var m: Node2D = h.MAP_VIEW_SCRIPT.new()
+	m.visible = false   # data only — a visible map renders behind the HUD in every later frame
+	h.add_child(m)
+	m.set_fow_enabled(false)   # stated explicitly: `_fow_enabled` fails closed to true
+	m.display_snapshot(_army_cycle_snapshot())
+	m.set_army_units(_army_cycle_units())
+	m.set_sighted_armies(_army_cycle_sighted())
+	# Main's wiring, verbatim, incl. `army_selected` and the roster relay.
+	m.tile_selected.connect(h._hud.show_tile_selection)
+	m.unit_selected.connect(h._hud.show_unit_selection)
+	m.herd_selected.connect(h._hud.show_herd_selection)
+	m.army_selected.connect(h._hud.show_army_selection)
+	m.land_selected.connect(h._hud.show_land_selection)
+	h._hud.roster_occupant_selected.connect(m.select_occupant)
+	var own_key := "own:%d" % ARMY_CYCLE_OWN_UNIT
+	var other_key := "other:%d" % ARMY_CYCLE_SIGHTED_UNIT
+	var expected: Array = ["unit:%d" % CYCLE_BAND_ENTITY, "army:" + own_key, "army:" + other_key,
+		"herd:%s" % CYCLE_HERD_FIRST_ID, "land:"]
+	var ring: Array = m._selection_cycle_on_tile(CYCLE_TILE.x, CYCLE_TILE.y)
+	var seen: Array = []
+	for i in range(ring.size()):
+		m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)
+		await h._settle()
+		seen.append(_army_cycle_selected_identity(m))
+		if i == 2:
+			# The sighted army stop: the HUD lights it, and it survives the next snapshot's replay.
+			h._assert_hud("army cycle: the sighted army stop lights SUBJECT_ARMY with that army in the HUD",
+				h._hud._selection._selected_subject == HudSelectionState.SUBJECT_ARMY \
+				and int(h._hud._selection.army().get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == ARMY_CYCLE_SIGHTED_UNIT)
+			var payload: Dictionary = m.refresh_selection_payload()
+			h._hud.reapply_selection(String(payload.get("kind", "none")), payload.get("data", {}))
+			await h._settle()
+			h._assert_hud("army cycle: the sighted army survives a refresh_selection_payload -> reapply_selection round trip",
+				h._hud._selection._selected_subject == HudSelectionState.SUBJECT_ARMY \
+				and m.selected_army_key == other_key)
+	h._assert_hud("army cycle: ring order is band, own unit, sighted army, herd, land (got %s)" % str(seen),
+		seen == expected)
+	m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)
+	h._assert_hud("army cycle: the click after the land WRAPS to the band",
+		_army_cycle_selected_identity(m) == expected[0])
+	# THE GENERIC GUARD: every selectable row the panel lists is a stop the ring visits.
+	var visited: Dictionary = {}
+	for i in range(ring.size()):
+		m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)
+		visited[_army_cycle_selected_identity(m)] = true
+	var unmapped: Array = []
+	var unreached: Array = []
+	for descriptor in h._hud._selectioncard._subject_row_descriptors():
+		var kind := String(descriptor["kind"])
+		if NON_SELECTABLE_ROW_KINDS.has(kind):
+			continue
+		if not ROW_KIND_TO_OCCUPANT.has(kind):
+			unmapped.append(kind)
+			continue
+		var identity := _army_cycle_row_identity(descriptor)
+		if not visited.has(identity):
+			unreached.append(identity)
+	h._assert_hud("army cycle: every selectable panel row kind is mapped to an occupant kind (UNMAPPED: %s)" % str(unmapped),
+		unmapped.is_empty())
+	h._assert_hud("army cycle: re-clicking visits every row the panel lists (UNREACHED: %s)" % str(unreached),
+		unreached.is_empty() and visited.size() == ring.size())
+	# The map's own-unit stop lights the LAND (no stale band card), and stays land across a snapshot.
+	m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)   # from the band to the own unit
+	await h._settle()
+	var own_payload: Dictionary = m.refresh_selection_payload()
+	h._hud.reapply_selection(String(own_payload.get("kind", "none")), own_payload.get("data", {}))
+	await h._settle()
+	var own_sel = h._hud._selection
+	h._assert_hud("army cycle: the map's own-unit stop lights the LAND with nothing else lit, across a snapshot round trip",
+		_army_cycle_selected_identity(m) == expected[1] and own_sel._selected_subject == HudSelectionState.SUBJECT_LAND \
+		and own_sel._selected_unit.is_empty() and own_sel._selected_herd.is_empty() and own_sel._selected_army.is_empty())
+	# A panel UNITS-row click re-anchors the ring: pick the own unit's row, re-click, land on the next member.
+	var own_row: Dictionary = {}
+	for row in h._hud._selectioncard.units_here():
+		if ArmyTree.occupant_key(row) == own_key:
+			own_row = row
+	h._hud._selectioncard._on_army_row_pressed(own_row)
+	h._assert_hud("army cycle: a UNITS row click re-anchors the map on that army",
+		m.selected_army_key == own_key)
+	m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)
+	h._assert_hud("army cycle: re-clicking after the own-unit row lands on the NEXT ring member",
+		_army_cycle_selected_identity(m) == expected[2])
+	# An army-only hex cycles army <-> land.
+	m.handle_hex_click(ARMY_ONLY_TILE.x, ARMY_ONLY_TILE.y, MOUSE_BUTTON_LEFT)
+	await h._settle()
+	var first := _army_cycle_selected_identity(m)
+	m.handle_hex_click(ARMY_ONLY_TILE.x, ARMY_ONLY_TILE.y, MOUSE_BUTTON_LEFT)
+	await h._settle()
+	var second := _army_cycle_selected_identity(m)
+	m.handle_hex_click(ARMY_ONLY_TILE.x, ARMY_ONLY_TILE.y, MOUSE_BUTTON_LEFT)
+	h._assert_hud("army cycle: a hex holding only a sighted army cycles army <-> land",
+		first == "army:other:%d" % ARMY_ONLY_SIGHTED_UNIT and second == "land:" \
+		and _army_cycle_selected_identity(m) == first)
+	h._hud.order_of_battle().close()
+	m.tile_selected.disconnect(h._hud.show_tile_selection)
+	m.unit_selected.disconnect(h._hud.show_unit_selection)
+	m.herd_selected.disconnect(h._hud.show_herd_selection)
+	m.army_selected.disconnect(h._hud.show_army_selection)
+	m.land_selected.disconnect(h._hud.show_land_selection)
+	h._hud.roster_occupant_selected.disconnect(m.select_occupant)
+	m.queue_free()
+	h._hud.update_army([])
+	h._hud.update_sighted_armies([])
+	await h.get_tree().process_frame
+
 func run(harness) -> void:
 	h = harness
 
@@ -1531,6 +1706,8 @@ func run(harness) -> void:
 	h._hud.roster_occupant_selected.disconnect(cycle_map.select_occupant)
 	cycle_map.queue_free()
 	await h.get_tree().process_frame
+
+	await _run_army_cycle()
 
 	# The SMALLEST cycle with a land stop, and the one the change was asked for on: a hex with exactly
 	# ONE animal and no band, where re-clicking has to TOGGLE herd ↔ land. It re-uses the deselect

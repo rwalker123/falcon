@@ -2406,6 +2406,18 @@ func show_herd_selection(herd_data: Dictionary) -> void:
     _selection.select_herd(herd_data.duplicate(true))
     _render_selection_panel(tile_info, {}, _selection.herd())
 
+## The map's select-then-cycle reached an ARMY stop — a UNITS row of the tile panel. Does what clicking that
+## row does (mine opens the order of battle on the unit, another people's lights the read-only army card), minus
+## the `roster_occupant_selected` echo: the map is where the selection came from.
+func show_army_selection(row: Dictionary) -> void:
+    _bandpanel.note_selection_occupant({})
+    if String(row["side"]) == HudArmyVocab.SIDE_OWN:
+        # An own unit has no card of its own (it opens the order of battle), so the land is the lit subject —
+        # otherwise the previous band card stays up and flips to the land on the next snapshot.
+        _selectioncard.select_land_subject()
+    _selectioncard.apply_army_row(row)
+    _on_selection_subject_changed()
+
 ## The map's select-then-cycle reached the LAND stop of an occupied hex — the third map→HUD
 ## selection entry point beside `show_unit_selection` / `show_herd_selection`. It takes no payload:
 ## the `tile_selected` → `show_tile_selection` of the SAME click already seated this hex's
@@ -2454,7 +2466,14 @@ func reapply_selection(kind: String, data: Dictionary) -> void:
             _adopt_tile_info_from(_selection.herd())
             _render_selection_panel(_selection.tile_info(), {}, _selection.herd())
         "tile":
-            _selection.select_tile(data.duplicate(true) if data is Dictionary else {})
+            var fresh_tile: Dictionary = data.duplicate(true) if data is Dictionary else {}
+            if _selection.has_army() and _same_tile(fresh_tile, _selection.tile_info()):
+                # A lit sighted army is neither a band nor a herd, so MapView answers `tile` for it. `select_tile`
+                # would clear it every snapshot; keep it on its own hex (`refresh_army` retires it if it left
+                # the sighted list).
+                _selection.set_tile_info(fresh_tile)
+            else:
+                _selection.select_tile(fresh_tile)
             _render_selection_panel(_selection.tile_info(), {}, {})
         _:
             # The selected occupant is no longer in the frame. Drop to its last tile if known, else
@@ -2471,6 +2490,10 @@ func reapply_selection(kind: String, data: Dictionary) -> void:
                 _hide_selection_card()
             else:
                 _render_selection_panel(_selection.tile_info(), {}, {})
+
+## Do two tile_info dictionaries name the same hex?
+func _same_tile(a: Dictionary, b: Dictionary) -> bool:
+    return int(a.get("x", -1)) == int(b.get("x", -2)) and int(a.get("y", -1)) == int(b.get("y", -2))
 
 ## Pull the fresh tile_info a refresh payload carries alongside the occupant, so the tile
 ## card + roster render against the same snapshot the occupant came from.

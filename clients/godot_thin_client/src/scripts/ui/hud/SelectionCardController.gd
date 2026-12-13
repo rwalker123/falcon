@@ -315,19 +315,27 @@ func units_here() -> Array:
 	return _units_provider.call(tile.x, tile.y)
 
 ## A unit row was chosen. Mine opens the order of battle on that unit; another people's lights the read-only
-## army card in the drawer. The map's own occupant selection is cleared as the land row clears it, or the next
-## snapshot's `refresh_selection_payload` would restore a stale band over the card.
+## army card in the drawer. Either way the map's select-then-cycle re-anchors on the army (`roster_occupant_selected`
+## with the `army` kind), which also clears any band/herd id so the next snapshot cannot restore a stale band over it.
 func _on_army_row_pressed(row: Dictionary) -> void:
 	_select_army_row(row)
 	emit_signal("subject_changed")
 
+## A row click (or the single-unit auto-pick): the HUD side, then the map is told so its select-then-cycle
+## re-anchors on that army (`ArmyTree.occupant_key` is its id).
 func _select_army_row(row: Dictionary) -> void:
+	apply_army_row(row)
+	emit_signal("roster_occupant_selected", HudSelectionState.SUBJECT_ARMY, ArmyTree.occupant_key(row))
+
+## The HUD half of choosing an army row, with NO echo to the map: mine opens the order of battle on that unit, another
+## people's lights the read-only army card. The map-originated path (`Hud.show_army_selection`) calls this directly
+## so the map is not told about a selection it just made.
+func apply_army_row(row: Dictionary) -> void:
 	_selection.note_choice_tile(_selected_tile_coords())
 	if String(row["side"]) == HudArmyVocab.SIDE_OWN:
 		emit_signal("army_unit_requested", row)
 		return
 	_selection.select_army((row["unit"] as Dictionary).duplicate(true))
-	emit_signal("roster_occupant_selected", HudSelectionState.SUBJECT_LAND, HudConst.LAND_SUBJECT_ID)
 
 ## A new `sighted_armies` list: the lit army follows it, or the card falls back to the land when it left the list.
 func refresh_army(sighted: Array) -> void:

@@ -89,7 +89,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
     answers `kind: "unit"` for as long as `selected_unit_id >= 0`, so without it the per-snapshot
     refresh restored the band and the tile branch was never reached.
     **The map click also REACHES the land, on any hex that has an occupant.** The select-then-cycle
-    ring is everything this list shows — bands, then herds, then the land last — so re-clicking a hex
+    ring is everything this list shows — bands, then armies, then herds, then the land last — so re-clicking a hex
     walks to the land row exactly as clicking it does, and MapView announces it with its own
     `land_selected` signal relayed through `Main` to **`Hud.show_land_selection`**, which records the
     choice tile through `SelectionCardController.select_land_subject` (the same pair the land ROW
@@ -1202,7 +1202,9 @@ battle on it (`OrderOfBattleController.show_unit`: focused under its parent, the
 people's row lights `HudSelectionState.SUBJECT_ARMY`: a read-only drawer card (`HudArmyVocab.sighted_card_lines`
 — army, people, level, warriors, status, heading, in sight or last seen N turns ago) with `Attack` while the
 army is in sight, which asks `Hud` for the attack picker. A hex with exactly one unit and no band selects that
-unit's row on arrival. Selecting a non-MapView subject also emits `roster_occupant_selected("land", …)`, or the
-next snapshot's `refresh_selection_payload` restores a stale band over the card; `_resolve_auto_selected_subject`
+unit's row on arrival. A row click (either side) emits `roster_occupant_selected("army", ArmyTree.occupant_key(row))`, which
+re-anchors the map's select-then-cycle on the army and clears its band/herd ids, so the next snapshot's
+`refresh_selection_payload` cannot restore a stale band over the card. The map reaches the same rows through
+`army_selected` → `Hud.show_army_selection` → `apply_army_row` (the row click's HUD half with no echo back); `_resolve_auto_selected_subject`
 leaves an army subject alone; the lit army follows each new `sighted_armies` list and falls back to the land when
 it leaves it.

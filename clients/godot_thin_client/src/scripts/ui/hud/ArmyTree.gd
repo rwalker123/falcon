@@ -277,6 +277,12 @@ static func units_on_tile(units: Array, sighted: Array, x: int, y: int) -> Array
 			"level_word": String(sight.get("level_word", "")), "status": "", "unit": sight})
 	return rows
 
+## A units-on-tile row's identity as ONE string: `"own:12"` / `"other:7"`. A placed unit's id and a sighted
+## army's id are separate spaces, so the id alone can name two armies on one hex; `(side, id)` cannot. This is the
+## `id` the map's select-then-cycle (`MapView`'s `army` occupant kind) and `roster_occupant_selected` carry.
+static func occupant_key(row: Dictionary) -> String:
+	return "%s:%d" % [String(row.get("side", "")), int(row.get("id", 0))]
+
 ## The unit the chart is centred on when `id` is chosen: a unit that holds others centres on itself, a Squad on its
 ## parent (so its box is on screen beside its siblings).
 static func focus_target(units: Array, id: int) -> int:
