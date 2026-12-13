@@ -16,10 +16,9 @@
         {"held": {"rung": "plant:farm", "at": [15, 13]}}
       ],
       "bands": [
-        {"id": "home", "at": [13, 11], "size": 80, "ages": {"children": 0.25, "working": 0.65, "elders": 0.1}, "founding_lines": 6, "larder": [{"class": "dry", "amount": 400.0}], "auto_craft": true, "stock": {"kits": {"gathering": 26, "big_game": 13, "trapping": 5, "tillage": 20}, "items": {"clubs": 10, "spears": 3}, "materials": {"wood": 30}}}
+        {"id": "home", "at": [13, 11], "size": 80, "ages": {"children": 0.25, "working": 0.65, "elders": 0.1}, "founding_lines": 6, "larder": [{"class": "dry", "amount": 400.0}], "auto_craft": true, "militia": 8, "stock": {"kits": {"gathering": 40, "big_game": 13, "trapping": 5, "tillage": 20}, "items": {"clubs": 10, "spears": 3}, "materials": {"wood": 30}}}
       ],
       "labor": [
-        {"assign_labor": {"band": "home", "role": "warrior", "workers": 8, "take_species": [], "move_with_herd": false}},
         {"assign_labor": {"band": "home", "role": "forage", "workers": 8, "target_x": 12, "target_y": 12, "take_species": [], "move_with_herd": false}},
         {"assign_labor": {"band": "home", "role": "forage", "workers": 8, "target_x": 14, "target_y": 12, "take_species": [], "move_with_herd": false}},
         {"assign_labor": {"band": "home", "role": "forage", "workers": 8, "target_x": 13, "target_y": 10, "take_species": [], "move_with_herd": false}},
@@ -42,8 +41,8 @@
   ],
   "tiles": [],
   "herds": [
-    {"id": "near_pack", "species": "wolf", "at": [13, 11], "stock": 0.13, "origin": "placed"},
-    {"id": "far_pack", "species": "wolf", "at": [10, 7], "stock": 0.2, "origin": "placed"},
+    {"id": "near_pack", "species": "wolf", "at": [13, 11], "stock": 1.0, "origin": "placed"},
+    {"id": "far_pack", "species": "wolf", "at": [10, 7], "stock": 1.0, "origin": "placed"},
     {"id": "fowl", "species": "fowl", "at": [16, 11], "stock": 1.0, "origin": "worldgen"},
     {"id": "boar", "species": "boar", "at": [11, 9], "stock": 1.0, "origin": "worldgen"},
     {"id": "aurochs", "species": "aurochs", "at": [19, 13], "stock": 1.0, "origin": "worldgen"},

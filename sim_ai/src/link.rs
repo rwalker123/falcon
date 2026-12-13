@@ -502,6 +502,7 @@ fn claim_seat(
             payload: CommandPayload::ClaimSeat {
                 request_id,
                 faction_id: faction,
+                ai: true,
             },
             correlation_id: None,
         };

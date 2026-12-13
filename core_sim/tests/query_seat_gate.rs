@@ -255,6 +255,7 @@ impl Link {
             CommandPayload::ClaimSeat {
                 request_id,
                 faction_id,
+                ai: false,
             },
             &waiting_for,
         );

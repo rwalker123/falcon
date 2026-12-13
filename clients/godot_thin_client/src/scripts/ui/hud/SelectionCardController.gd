@@ -670,8 +670,6 @@ func _build_army_row(row_data: Dictionary, lit: bool) -> Button:
 	var button := _make_roster_button(lit)
 	var row := _make_roster_row(lit, dot)
 	var title := String(row_data["name"])
-	if own and String((row_data["unit"] as Dictionary).get(HudArmyVocab.UNIT_KIND_KEY, "")) == HudArmyVocab.KIND_HOME:
-		title = HudArmyVocab.HOME_GUARD_NAME
 	row.add_child(_roster_name_label(title, lit))
 	row.add_child(_roster_meta_label(HudArmyVocab.UNIT_ROW_META_FORMAT % int(row_data["warriors"])))
 	button.add_child(row)

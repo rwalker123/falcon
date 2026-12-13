@@ -12,9 +12,7 @@
 //! - **A warrior with no weapon fights bare-handed; a worker with none does not muster.**
 //! - **The militia is always on defence**, and is capped by the spare weapons it can wield.
 
-use crate::battle::{
-    BattleGroup, Contingent, FrontOrder, GroupKind, GroupOrder, MilitiaCall, Pursuit, Stance,
-};
+use crate::battle::{BattleGroup, Contingent, FrontOrder, GroupKind, GroupOrder, Pursuit, Stance};
 use crate::combat::{CombatStats, DamageLedger};
 use crate::combat_config::BattleConfig;
 use crate::equipment_config::{EquipmentConfig, KitJob, WieldProfile};
@@ -72,7 +70,9 @@ pub struct MusterInput<'a> {
     pub defence_share: f32,
     /// Workers in camp — those not in a posted party.
     pub workers_in_camp: f32,
-    pub militia_call: MilitiaCall,
+    /// How many of the camp's workers answer the call (the band's militia count); clamped to
+    /// the workers in camp.
+    pub militia: f32,
     /// Weapons in camp, excluding what posted parties hold.
     pub weapons: &'a [Weapon],
     pub bare: Bare,
@@ -139,12 +139,7 @@ pub fn muster(input: &MusterInput) -> Muster {
         }
     }
 
-    let called = input.workers_in_camp.max(0.0)
-        * match input.militia_call {
-            MilitiaCall::None => 0.0,
-            MilitiaCall::Half => input.battle.militia_half_share,
-            MilitiaCall::All => 1.0,
-        };
+    let called = input.militia.max(0.0).min(input.workers_in_camp.max(0.0));
     let mut militia_demand = [(Stance::Defence, called)];
     let militia_contingents = arm(
         input.weapons,
@@ -370,7 +365,7 @@ mod tests {
             warriors: 0.0,
             defence_share: 1.0,
             workers_in_camp: 0.0,
-            militia_call: MilitiaCall::None,
+            militia: 0.0,
             weapons,
             bare: Bare {
                 attack: 1.0,
@@ -412,7 +407,7 @@ mod tests {
         let mut i = input(&weapons, &battle);
         i.warriors = 5.0;
         i.workers_in_camp = 10.0;
-        i.militia_call = MilitiaCall::All;
+        i.militia = i.workers_in_camp;
         let m = muster(&i);
         assert_eq!(m.army.standing(), 5.0);
         assert_eq!(bare_standing(&m.army), 0.0, "every warrior took a club");
@@ -426,7 +421,7 @@ mod tests {
         let mut i = input(&[], &battle);
         i.warriors = 4.0;
         i.workers_in_camp = 6.0;
-        i.militia_call = MilitiaCall::All;
+        i.militia = i.workers_in_camp;
         let m = muster(&i);
         assert_eq!(m.militia.standing(), 0.0);
         assert_eq!(m.militia_short, 6.0);
@@ -440,28 +435,34 @@ mod tests {
         let weapons = [weapon("halberd", 10.0, Some((30.0, 3.0)), None)];
         let mut i = input(&weapons, &battle);
         i.workers_in_camp = 10.0;
-        i.militia_call = MilitiaCall::All;
+        i.militia = i.workers_in_camp;
         let m = muster(&i);
         assert_eq!(m.militia.standing(), 0.0);
         assert_eq!(m.militia_short, 10.0);
     }
 
     #[test]
-    fn the_militia_is_capped_by_the_call_and_then_by_the_weapons() {
+    fn the_militia_is_the_count_clamped_to_the_workers_in_camp_and_then_to_the_weapons() {
         let battle = battle_config();
         let weapons = [club(3.0)];
         let mut i = input(&weapons, &battle);
         i.workers_in_camp = 10.0;
-        i.militia_call = MilitiaCall::Half;
-        let half = muster(&i);
-        assert_eq!(half.militia_called, 10.0 * battle.militia_half_share);
+        i.militia = 6.0;
+        let called = muster(&i);
+        assert_eq!(called.militia_called, 6.0);
         assert_eq!(
-            half.militia.standing(),
+            called.militia.standing(),
             3.0,
-            "half the camp is more than the clubs"
+            "six answer the call, the clubs arm three"
         );
-        assert_eq!(half.militia_short, half.militia_called - 3.0);
-        i.militia_call = MilitiaCall::None;
+        assert_eq!(called.militia_short, 3.0);
+        i.militia = 40.0;
+        assert_eq!(
+            muster(&i).militia_called,
+            10.0,
+            "a count past the workers in camp is clamped"
+        );
+        i.militia = 0.0;
         assert_eq!(muster(&i).militia.standing(), 0.0);
     }
 
@@ -471,7 +472,7 @@ mod tests {
         let weapons = [spear(2.0)];
         let mut i = input(&weapons, &battle);
         i.workers_in_camp = 2.0;
-        i.militia_call = MilitiaCall::All;
+        i.militia = i.workers_in_camp;
         let m = muster(&i);
         let c = &m.militia.contingents[0];
         assert_eq!((c.attack, c.defense), (12.0, 2.8));

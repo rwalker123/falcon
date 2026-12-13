@@ -246,10 +246,7 @@ pub fn advance_sightings(
                 return None;
             };
             let pos = tiles.get(cohort.current_tile).ok()?.position;
-            let size = oob
-                .units
-                .get(unit)
-                .map_or(cohort.work_pool(), |u| u.warriors);
+            let size = oob.units.get(unit).map_or(cohort.work_pool(), |u| u.sent);
             Some(Away {
                 kind: SightKind::Army,
                 unit: *unit,
@@ -367,7 +364,11 @@ pub fn advance_sightings(
                 tile: enemy.pos,
                 size: enemy.size,
                 first_seen_turn,
-                level: if scouts { 0 } else { oob.level_of(enemy.unit) },
+                level: if scouts {
+                    0
+                } else {
+                    oob.get(enemy.unit).map_or(0, |unit| u32::from(unit.level))
+                },
                 level_word: if scouts {
                     RECON_WORD.to_string()
                 } else {

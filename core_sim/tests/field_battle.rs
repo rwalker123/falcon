@@ -2,15 +2,14 @@
 //! two marching units of different peoples that come within `war.contact_radius` fight in the open.
 
 use bevy::prelude::*;
-use core_sim::army::march::apply_unit_march;
-use core_sim::army::orders::apply_unit_draft;
+use core_sim::army::march::apply_war_party;
 use core_sim::army::{sync_order_of_battle_world, MarchPhase, OrderOfBattle, UnitId};
 use core_sim::battle::{Battle, BattleSite, Battles, GroupKind};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandId,
-    FactionId, LaborAllocation, LaborAssignment, LaborTarget, PopulationCohort, ResidentBand,
-    Scalar, SettleConfig, SnapshotHistory, SourcePriority, Tile, TileRegistry, ViewerFaction,
+    FactionId, LaborAllocation, PopulationCohort, ResidentBand, Scalar, SettleConfig,
+    SnapshotHistory, Tile, TileRegistry, ViewerFaction,
 };
 use sim_schema::WorldSnapshot;
 
@@ -70,26 +69,9 @@ fn move_band(app: &mut App, entity: Entity, to: UVec2) {
     cohort.home = tile;
 }
 
-fn warrior_row(app: &mut App, band: Entity, n: u32) {
-    app.world
-        .get_mut::<LaborAllocation>(band)
-        .unwrap()
-        .assignments
-        .push(LaborAssignment {
-            party: None,
-            muster_crew: 0,
-            planned_crew: 0,
-            scouting_range: 0,
-            scouting_reach: 0,
-            for_tribe: None,
-            scouting_stretch: 1.0,
-            max_workers: Some(n),
-            staffing: Default::default(),
-            target: LaborTarget::Warrior,
-            workers: n,
-            kit: None,
-            priority: SourcePriority::default(),
-        });
+/// The band's militia: the people a war party may be raised from.
+fn set_militia(app: &mut App, band: Entity, n: u32) {
+    app.world.get_mut::<LaborAllocation>(band).unwrap().militia = n;
 }
 
 fn stock(app: &mut App, band: Entity, workers: f32) {
@@ -114,7 +96,7 @@ fn rig(gap: u32) -> Rig {
         .map(|(e, id, _)| (e, *id))
         .unwrap();
     stock(&mut app, home, HOME_WORKERS);
-    warrior_row(&mut app, home, WARRIORS);
+    set_militia(&mut app, home, WARRIORS);
     let settle = SettleConfig {
         min_founding_workers: 1,
         parent_min_workers: 0,
@@ -131,46 +113,40 @@ fn rig(gap: u32) -> Rig {
     run_turn(&mut app);
     stock(&mut app, home, HOME_WORKERS);
     stock(&mut app, rival, RIVAL_WORKERS as f32);
-    warrior_row(&mut app, rival, RIVAL_WARRIORS);
+    set_militia(&mut app, rival, RIVAL_WARRIORS);
     let at = tile_of(&app, home);
     let width = app.world.resource::<TileRegistry>().width;
     move_band(&mut app, rival, UVec2::new((at.x + gap) % width, at.y));
     sync_order_of_battle_world(&mut app.world);
-    let big = apply_unit_draft(&mut app.world, PLAYER, home_id.0, BIG, None)
-        .expect("player drafts")
-        .unit;
-    let small = apply_unit_draft(&mut app.world, RIVAL, rival_id.0, SMALL, None)
-        .expect("rival drafts")
-        .unit;
     Rig {
         app,
         home,
         home_id,
         rival,
         rival_id,
-        big,
-        small,
+        big: UnitId(0),
+        small: UnitId(0),
     }
+}
+
+/// Raise a war party of `count` from the band against the other people's camp and return its unit.
+fn party(app: &mut App, faction: FactionId, band: BandId, count: u32, target: BandId) -> UnitId {
+    apply_war_party(
+        &mut app.world,
+        faction,
+        band.0,
+        count,
+        target.0,
+        Some(FIELD_FOOD),
+    )
+    .expect("the war party goes out")
+    .unit
 }
 
 /// Send both units at each other's camp.
 fn send_both(rig: &mut Rig) {
-    apply_unit_march(
-        &mut rig.app.world,
-        PLAYER,
-        rig.big.0,
-        rig.rival_id.0,
-        Some(FIELD_FOOD),
-    )
-    .expect("the big unit marches");
-    apply_unit_march(
-        &mut rig.app.world,
-        RIVAL,
-        rig.small.0,
-        rig.home_id.0,
-        Some(FIELD_FOOD),
-    )
-    .expect("the small unit marches");
+    rig.big = party(&mut rig.app, PLAYER, rig.home_id, BIG, rig.rival_id);
+    rig.small = party(&mut rig.app, RIVAL, rig.rival_id, SMALL, rig.home_id);
 }
 
 fn field_battles(app: &App) -> Vec<Battle> {
@@ -248,19 +224,9 @@ fn two_hexes_apart_is_not_contact() {
 #[test]
 fn units_of_one_people_never_fight_each_other() {
     let mut rig = rig(GAP_ADJACENT);
-    let extra = apply_unit_draft(&mut rig.app.world, PLAYER, rig.home_id.0, 2, None)
-        .expect("a second unit")
-        .unit;
-    for unit in [rig.big, extra] {
-        apply_unit_march(
-            &mut rig.app.world,
-            PLAYER,
-            unit.0,
-            rig.rival_id.0,
-            Some(FIELD_FOOD),
-        )
-        .expect("marches");
-    }
+    let first = party(&mut rig.app, PLAYER, rig.home_id, BIG, rig.rival_id);
+    let second = party(&mut rig.app, PLAYER, rig.home_id, 2, rig.rival_id);
+    assert_ne!(first, second);
     run_turn(&mut rig.app);
     assert!(field_battles(&rig.app).is_empty());
 }
@@ -268,17 +234,7 @@ fn units_of_one_people_never_fight_each_other() {
 #[test]
 fn a_third_unit_joins_its_own_peoples_side() {
     let mut rig = rig(GAP_ADJACENT);
-    let extra = apply_unit_draft(&mut rig.app.world, PLAYER, rig.home_id.0, 2, None)
-        .expect("a second unit")
-        .unit;
-    apply_unit_march(
-        &mut rig.app.world,
-        PLAYER,
-        extra.0,
-        rig.rival_id.0,
-        Some(FIELD_FOOD),
-    )
-    .expect("marches");
+    let extra = party(&mut rig.app, PLAYER, rig.home_id, 2, rig.rival_id);
     send_both(&mut rig);
     run_turn(&mut rig.app);
     let battles = field_battles(&rig.app);
@@ -411,11 +367,18 @@ fn party_tile_at(rig: &mut Rig, unit: UnitId, x_offset: u32) {
 }
 
 /// Launch both units, let them walk a turn, recall `recalled` and let the recall settle.
-fn walk_and_recall(rig: &mut Rig, recalled: &[(FactionId, UnitId)]) {
+fn walk_and_recall(rig: &mut Rig, recall_big: bool, recall_small: bool) {
     send_both(rig);
     run_turn(&mut rig.app);
+    let mut recalled = Vec::new();
+    if recall_big {
+        recalled.push((PLAYER, rig.big));
+    }
+    if recall_small {
+        recalled.push((RIVAL, rig.small));
+    }
     for (faction, unit) in recalled {
-        core_sim::army::march::apply_unit_recall(&mut rig.app.world, *faction, unit.0)
+        core_sim::army::march::apply_unit_recall(&mut rig.app.world, faction, unit.0)
             .expect("recalled");
     }
     run_turn(&mut rig.app);
@@ -424,8 +387,8 @@ fn walk_and_recall(rig: &mut Rig, recalled: &[(FactionId, UnitId)]) {
 #[test]
 fn two_returning_parties_crossing_in_one_turn_meet() {
     let mut rig = rig(FAR_GAP);
+    walk_and_recall(&mut rig, true, true);
     let (big, small) = (rig.big, rig.small);
-    walk_and_recall(&mut rig, &[(PLAYER, big), (RIVAL, small)]);
     assert!(field_battles(&rig.app).is_empty());
     // The player's party is east of the rival's: each walks home, past the other.
     party_tile_at(&mut rig, big, EAST_PARTY);
@@ -446,8 +409,8 @@ fn two_returning_parties_crossing_in_one_turn_meet() {
 #[test]
 fn a_returning_party_and_a_marching_one_crossing_in_one_turn_meet() {
     let mut rig = rig(FAR_GAP);
+    walk_and_recall(&mut rig, false, true);
     let (big, small) = (rig.big, rig.small);
-    walk_and_recall(&mut rig, &[(RIVAL, small)]);
     assert!(field_battles(&rig.app).is_empty());
     // The player's unit marches east toward the rival camp; the recalled rival party is east of it,
     // walking west.

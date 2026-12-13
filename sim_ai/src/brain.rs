@@ -630,15 +630,18 @@ mod tests {
             size: 10,
             ..Default::default()
         });
-        view.snapshot.army = vec![sim_runtime::UnitState {
-            id: 1,
-            kind: "home".to_owned(),
-            band: own.band_id,
-            has_band: true,
-            warriors: 10,
-            status: "home".to_owned(),
-            ..Default::default()
-        }];
+        // The fixture frame carries filler units; the seat has no army.
+        view.snapshot.army.clear();
+        view.snapshot.sighted_armies.clear();
+        // A band in no tribe with a militia of ten: the rover raises a war party from it.
+        view.snapshot
+            .populations
+            .iter_mut()
+            .filter(|band| band.band_id == own.band_id)
+            .for_each(|band| {
+                band.militia = 10;
+                band.tribe_id = 0;
+            });
         let profiles = AiProfiles::builtin();
         let drafts = |profile: &str| {
             let mut brain =
@@ -650,7 +653,7 @@ mod tests {
                     matches!(
                         c,
                         CommandPayload::UnitOrder {
-                            action: sim_runtime::UnitOrderAction::Draft { .. },
+                            action: sim_runtime::UnitOrderAction::WarParty { .. },
                             ..
                         }
                     )

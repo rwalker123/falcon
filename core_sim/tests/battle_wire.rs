@@ -10,10 +10,12 @@ use bevy::math::UVec2;
 use bevy::prelude::*;
 use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, shipped, BandEquipment, BandId,
-    FactionId, Herd, HerdRegistry, LaborAllocation, LaborAssignment, LaborTarget, SizeClass,
-    SnapshotHistory, SourcePriority,
+    FactionId, Herd, HerdRegistry, PopulationCohort, Scalar, SizeClass, SnapshotHistory,
 };
-use sim_schema::{PopulationCohortState, WorldSnapshot};
+use sim_schema::{PopulationCohortState, UnitState, WorldSnapshot};
+
+mod common;
+use common::army_rig::{found_tribe, raise_squad};
 
 /// The shipped carnivore that raids a camp.
 const WOLF: &str = "Grey Wolf Pack";
@@ -23,8 +25,12 @@ const PLAYER: u32 = 0;
 const PACK_BIOMASS: f32 = 120.0;
 /// Warriors the camp stands up.
 const WARRIORS: u32 = 6;
+/// Working hands the camp has, so the levy can stand its Squad.
+const HANDS: f32 = 300.0;
 /// Clubs the camp holds - one per warrior.
 const CLUBS: u32 = 6;
+/// A militia count past anything the camp can arm.
+const MILITIA_ALL: u32 = 1000;
 /// The weapon the army is armed with.
 const CLUB_ITEM: &str = "clubs";
 
@@ -47,6 +53,15 @@ fn player_band(frame: &WorldSnapshot) -> &PopulationCohortState {
         .iter()
         .find(|c| c.faction == PLAYER && !c.is_expedition)
         .expect("the player has a resident band")
+}
+
+/// The player's guard on the frame: the Squad whose orders are the Warrior card's.
+fn player_guard(frame: &WorldSnapshot) -> &UnitState {
+    frame
+        .army
+        .iter()
+        .find(|u| u.kind == "guard")
+        .expect("the player's guard")
 }
 
 /// A world with the player's band armed with clubs and a Warrior row, and a wolf pack standing on
@@ -75,28 +90,18 @@ fn camp_with_a_pack() -> (App, u64) {
         .default_tier()
         .id
         .clone();
+    // The band is a two-band tribe: its guard is the Squad that defends the camp.
+    // Hands enough that the tribe's levy can stand the Squad beside the band's work.
+    {
+        let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
+        cohort.working = Scalar::from_f32(HANDS);
+        cohort.sync_size();
+    }
+    found_tribe(&mut app.world, FactionId(PLAYER), entity, camp);
     let mut ledger = BandEquipment::default();
     ledger.stock(CLUB_ITEM, CLUBS, &clubs_tier, None);
     app.world.entity_mut(entity).insert(ledger);
-    app.world
-        .get_mut::<LaborAllocation>(entity)
-        .expect("a labor card")
-        .assignments
-        .push(LaborAssignment {
-            party: None,
-            muster_crew: 0,
-            planned_crew: 0,
-            scouting_range: 0,
-            scouting_reach: 0,
-            for_tribe: None,
-            scouting_stretch: 1.0,
-            max_workers: Some(WARRIORS),
-            staffing: Default::default(),
-            target: LaborTarget::Warrior,
-            workers: WARRIORS,
-            kit: None,
-            priority: SourcePriority::default(),
-        });
+    raise_squad(&mut app.world, FactionId(PLAYER), WARRIORS);
     app.world
         .resource_mut::<HerdRegistry>()
         .herds
@@ -204,21 +209,23 @@ fn the_cohort_row_carries_the_warrior_cards_numbers() {
     let frame = decoded_frame(&mut app);
     let band = player_band(&frame);
 
+    let guard = player_guard(&frame);
     assert!(
-        band.army_defence_share > 0.0 && band.army_defence_share <= 1.0,
+        guard.defence_share > 0.0 && guard.defence_share <= 1.0,
         "the opening share: {}",
-        band.army_defence_share
+        guard.defence_share
     );
-    assert_eq!(band.militia_call, "none", "the opening call");
-    assert!(band.pursue_broken);
+    assert!(guard.pursue);
     assert!(
         band.army_toe.iter().any(|row| row.item == CLUB_ITEM),
         "the army's kit names the clubs: {:?}",
         band.army_toe
     );
     assert!(band.armed_count > 0.0, "armed: {}", band.armed_count);
-    assert_eq!(band.armed_short, 0.0, "a club for every warrior");
-    assert_eq!(band.militia_short, 0.0, "nobody was called to the militia");
+    assert_eq!(
+        band.armed_short, band.militia_short,
+        "a club for every warrior: only the called-up workers go short"
+    );
 }
 
 /// **A card set by the command is what the next frame shows.**
@@ -230,16 +237,17 @@ fn a_warrior_settings_command_changes_the_card_the_frame_shows() {
         FactionId(PLAYER),
         band_id,
         Some(0.25),
-        Some("half"),
+        Some(2),
         Some(false),
         None,
     )
     .expect("the card is set");
     let frame = decoded_frame(&mut app);
     let band = player_band(&frame);
-    assert_eq!(band.army_defence_share, 0.25);
-    assert_eq!(band.militia_call, "half");
-    assert!(!band.pursue_broken);
+    let guard = player_guard(&frame);
+    assert_eq!(guard.defence_share, 0.25);
+    assert_eq!(band.militia, 2);
+    assert!(!guard.pursue);
 }
 
 /// **The militia's shortfall rides apart from the card's armed-short total.** Every club is in the
@@ -253,7 +261,7 @@ fn a_militia_call_no_weapon_can_arm_reads_as_militia_short() {
         FactionId(PLAYER),
         band_id,
         None,
-        Some("all"),
+        Some(MILITIA_ALL),
         None,
         None,
     )
@@ -285,7 +293,7 @@ fn the_front_order_skill_tiredness_and_surprise_reach_the_decoded_frame() {
     .expect("the card is set");
     let frame = decoded_frame(&mut app);
     let band = player_band(&frame);
-    assert_eq!(band.front_order, "wear_down");
+    assert_eq!(player_guard(&frame).front_order, "wear_down");
     assert_eq!(band.army_skill_tier, "raw");
     assert_eq!(band.militia_skill_tier, "raw");
 

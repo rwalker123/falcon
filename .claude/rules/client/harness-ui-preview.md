@@ -4006,11 +4006,7 @@ stacked under the battle panel (asserted: both visible, rects do not intersect).
 **The cards are asserted to cover nothing else** (`_assert_clear_of_hud`): inside `Hud.center_room`
 horizontally, clear of both dock regions, with an opaque ground.
 
-`chapters/order_of_battle.gd`'s `_home_guard_militia` renders the Home guard's Orders tab with the
-`Militia when attacked` row (`oob_home_guard_orders_militia`) and its Equipment tab with the `Militia`
-block (`oob_home_guard_equipment_militia`); the two picks send exactly `warrior_settings 0 <band>
-militia=all` and `militia=none` (read through `Main.format_warrior_settings`), and a Band unit has
-neither the row nor the block.
+`chapters/order_of_battle.gd` renders the one tree (`oob_root`, `oob_guard`, `oob_squad`, `oob_unit`, `oob_overview`, `oob_chooser_march`, `oob_chooser_recall`, `oob_away_marching`, `oob_leader`) and asserts the commands by equality through `Main.format_unit_order` (`unit_new`, `unit_resize`, `war_party`, `unit_march`, `unit_recall`); the retired draft verb builds no line.
 
 Every group in `BattleFx.battle` carries its own `break_point` (army 0.5, militia 0.35, pack 0.2, three
 different values), and the chapter asserts each bar's tick sits at `1 - break_point` for its OWN group.
@@ -4041,3 +4037,18 @@ the Leader tab's sentence.
 ## `chapters/camp_story.gd` — the camp-under-attack screens (#850)
 
 Fixtures are `chapters/camp_story_fixtures.gd` (a camp at (40, 12), a 14-strong army, a three-round and a one-round battle with a `round_log`, an occupation). Frames: `camp_warning`, `camp_gates`, `camp_gates_sally`, `camp_replay_round2`, `camp_replay_verdict`, `camp_replay_one_round`, `camp_aftermath`, `camp_troop_status`, `camp_occupied_band`, `band_wounded`. The fork-held claims run with the warning card up (no fork panel under it) and with the aftermath up (no battle panel under it). Wounded claims: the OOB bar carries an amber segment and its tooltip names the wounded; the band panel shows the one amber wounded line and hides it at 0/0/0. Recon claims: a following party reads "Recon (following <army>)", a sighted scouts entry (`StoryFx.scouts()`, synthetic key) is targetable and raises no warning, and `scouts_sighted` is Notable. `battles.gd` and `war_orders.gd` feed settled battles to `hud.battles().update_battles` directly, so the camp story's aftermath card does not close the panel they assert on. Claims asserted beside them: the three warning buttons send `militia=all`, a `follow_unit` expedition and a session ignore; the gates answers send `militia=all`, `unit_attack` and move targeting; the end-turn caption names the camp and clears; a skipped replay finishes, and a one-round battle still plays; the order of battle shows a bar per unit and a cross on a broken one; the band panel opens on the OCCUPIED banner; the follow button reads recon and a following party is named Recon.
+
+## The order of battle is a faction-page zone (#968 follow-up)
+
+`chapters/order_of_battle.gd` renders the army inside the band panel: `oob_zone_side_dock` (narrow shell, Army
+tab) and `oob_zone_bottom_dock` (wide shell, fourth column; threshold asserted equal to 1569 by derivation),
+`oob_chooser_pick_armed` (March chooser with the map pick armed and the banner up). Claims: B opens the zone and
+B again puts it away; the chooser has no target dropdown; the pick commit sends `unit_march` / `unit_attack`
+per ticked Squad by equality. `sighting.gd` drives the same pick for an army and for a last-seen band.
+`battles.gd` no longer places an order-of-battle card (the floating card is gone). `band_panel_preview`'s
+faction states expect four zones and the `Army` tab. Judge every run by exit status.
+
+**The Overview always fits the zone** (`OrderOfBattleOverview.build(units, selected, avail_w)`): at full size when it
+fits `OVERVIEW_FIT_WIDTH`, scaled down (boxes, gaps, type to `OVERVIEW_FONT_MIN`) while a box stays at least
+`OVERVIEW_MIN_BOX_WIDTH`, else an indented outline growing downward only. Frames `oob_overview` (deep tree, outline),
+`oob_overview_scaled` (`ArmyFx.wide()`, scaled, guard centred over its six Squads) and `oob_zone_side_dock_overview`.

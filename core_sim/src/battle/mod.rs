@@ -92,18 +92,6 @@ pub enum GroupOrder {
     Retreat,
 }
 
-/// **How much of the workers in camp the militia call raises** (the Warrior card's setting).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum MilitiaCall {
-    /// No one is called. The opening answer: a camp's workers keep working.
-    #[default]
-    None,
-    /// `battle.militia_half_share` of the workers in camp.
-    Half,
-    /// Every worker in camp the weapons can arm.
-    All,
-}
-
 /// **Whether a group chases a broken enemy** (the Warrior card's setting, and a per-battle order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Pursuit {

@@ -570,7 +570,7 @@ another subclass and touches neither the renderer nor the hex-click code.
 - **Heading arrow.** An own unit points at its target (the chased army's tile, else the target band's, else
   home for a returning unit); an enemy points the way it came from. Headings come from tile differences.
 - **A garrisoned unit is not drawn** (`HudArmyVocab.is_garrisoned`), whatever its kind, in battle or not. A unit
-  draws only out of garrison (marching, arrived, engaged, returning); a home guard sallied out draws at 0.6 size.
+  draws only out of garrison (marching, arrived, engaged, returning); a Squad sent out draws like any unit.
   Today the only garrison is a unit's band camp (status `home`); a city or barracks garrison is the same rule.
 - **One symbol per army and per recon party.** Our own marching and recon parties (`is_scout_party`) are not also
   drawn by `BandMarkerRenderer`. A foreign army or recon party never reaches it at all: the sim publishes it only as a

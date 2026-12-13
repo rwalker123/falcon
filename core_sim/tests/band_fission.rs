@@ -424,6 +424,38 @@ fn the_new_band_is_an_ordinary_resident_band_beside_its_parent() {
     );
 }
 
+/// **No band opens with a militia of 0 by accident**: the opening bands (worldgen) and a splinter
+/// (this split) both open it through `battle::orders::opening_militia`, a share of their own workers.
+#[test]
+fn every_band_that_is_founded_opens_with_a_militia() {
+    let mut app = spawn_world();
+    let (parent, _, _) = home_band(&mut app);
+    stock_the_parent(&mut app, parent);
+    let opening = app
+        .world
+        .get::<core_sim::LaborAllocation>(parent)
+        .expect("the parent's allocation")
+        .militia;
+    assert!(
+        opening > 0,
+        "an opening band's militia is a share of its workers"
+    );
+
+    let split = split_band_from_parent(&mut app.world, parent, 6, &permissive_settle())
+        .expect("the split is admitted");
+    let child = entity_for_band(&mut app, split.band);
+    let child_militia = app
+        .world
+        .get::<core_sim::LaborAllocation>(child)
+        .expect("the splinter's allocation")
+        .militia;
+    assert!(child_militia > 0, "a splinter opens its own militia too");
+    assert!(
+        child_militia < opening,
+        "and it is a share of the splinter's workers, not the parent's"
+    );
+}
+
 /// **The kit is inherited WORN** (`docs/plan_band_fission.md` §Q4). `BandEquipment` is a wear ledger,
 /// so handing the new band a `default()` would mint a fresh kit out of nothing every time a band
 /// splits — which trivially defeats the pull into the crafting economy that running your kit dry is

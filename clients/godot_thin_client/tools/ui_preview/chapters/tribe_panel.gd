@@ -11,7 +11,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED THROUGH THE REAL EMITTERS** - a press on the control, the HUD signal it
 ## raises, and `Main.format_tribe_command` / `format_tribe_scout` / `format_chief_proposal` spelling it.
 
-const EXPECTED_CHECKPOINTS := 72
+const EXPECTED_CHECKPOINTS := 74
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const DoorQ := preload("res://tools/ui_preview/door_query.gd")
@@ -225,6 +225,11 @@ func run(harness) -> void:
 		_collect_meta(_panel(), HudTribeVocab.BAND_LINE_META).size() == 3
 			and _collect_meta(_panel(), HudTribeVocab.SUB_LINE_META).size() == 3)
 	await h._save("tribe_page")
+	h._assert_hud("the tribe page gives each member band a militia stepper row",
+		_panel().find_children("MilitiaRow", "HBoxContainer", true, false).size() == 3)
+	var guard_line := _panel().find_child("GuardLine", true, false)
+	h._assert_hud("the tribe page's levy block carries a guard line (nobody levied yet)",
+		guard_line != null and _labels_text(guard_line).contains(HudBattleVocab.GUARD_NONE_LINE))
 
 	# ---- the sub-line and crew bar arithmetic -----------------------------------------------------------
 	var split := TribeRoster.crew_split(h._hud._band_labor, roster[1], TribeRoster.works(roster))

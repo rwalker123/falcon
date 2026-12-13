@@ -1041,6 +1041,7 @@ pub fn finish_scenario(
     // band's own row holds. The reservation is removed whichever way the replay ends.
     world.insert_resource(labor::reservations(&setup, &herds));
     bands::apply_leaders(world, &setup, &mut refusals);
+    bands::apply_militia(world, &setup);
     if refusals.is_empty() {
         tribes::apply(world, &setup, &mut refusals);
     }

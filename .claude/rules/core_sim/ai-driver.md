@@ -42,7 +42,7 @@ template), `import_record.rs` (a server run record → a seat log directory).
 
 ## The wire sequence (`link.rs`)
 
-1. Connect the **command** socket, `set_nodelay`, write `ClaimSeat { request_id, faction_id }` as
+1. Connect the **command** socket, `set_nodelay`, write `ClaimSeat { request_id, faction_id, ai: true }` (the flag that puts the seat under the turn timeout) as
    the first `[u32 LE length][protobuf]` frame. Replies are `QueryReplyEnvelope` frames on the same
    socket, read on a thread and routed to the pending claim by `request_id`.
 2. A grant carries the token. **Only then** connect the **stream** socket and write the token as its

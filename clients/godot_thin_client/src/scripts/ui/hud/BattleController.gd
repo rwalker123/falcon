@@ -26,8 +26,8 @@ signal battle_order_requested(payload: Dictionary)
 signal battle_panel_closed
 ## The battle panel appeared, was re-rendered or went: a sibling card stacked under it must re-place.
 signal battle_panel_layout_changed
-## The empty militia row's link was pressed: open the Home guard of this camp (relayed by `HudLayer`).
-signal home_guard_requested(band_id: int)
+## The empty militia row's link was pressed: open this camp's band (relayed by `HudLayer`).
+signal militia_setting_requested(band_id: int)
 
 const NO_BATTLE := 0
 
@@ -105,8 +105,7 @@ func render_battle() -> void:
 		BattlePanel.PAYLOAD_CAMP_NAME: camp_name,
 		BattlePanel.PAYLOAD_CAMP_MINE: not _band_by_id(camp).is_empty(),
 		BattlePanel.PAYLOAD_MY_UNITS: _my_units(),
-		BattlePanel.PAYLOAD_MILITIA_CALL: String(_band_by_id(camp).get(HudBattleVocab.MILITIA_CALL_KEY,
-			HudBattleVocab.MILITIA_CALL_NONE)),
+		BattlePanel.PAYLOAD_MILITIA: int(_band_by_id(camp).get(HudBattleVocab.MILITIA_KEY, 0)),
 		BattlePanel.PAYLOAD_CAMP_ID: camp,
 	})
 	battle_panel_layout_changed.emit()
@@ -147,7 +146,7 @@ func _ensure_battle_panel() -> void:
 	_battle_panel.order_requested.connect(_on_order_requested)
 	_battle_panel.pursue_requested.connect(_on_pursue_requested)
 	_battle_panel.front_requested.connect(_on_front_requested)
-	_battle_panel.home_guard_requested.connect(func(band: int) -> void: home_guard_requested.emit(band))
+	_battle_panel.militia_setting_requested.connect(func(band: int) -> void: militia_setting_requested.emit(band))
 
 ## `{unit id: name}` for the viewer's own units.
 func _my_units() -> Dictionary:

@@ -523,7 +523,7 @@ const SHELL_THRESHOLD_HEIGHT := 900
 ## **`Know` IS GONE FROM IT, and that absence is half of what this const asserts.** The knowledge
 ## screen took the craft tracks off this panel (`docs/plan_knowledge_screen.md` §4), so a strip that
 ## still offered a fourth tab would be offering one with nothing behind it.
-const FACTION_TAB_LABELS: Array[String] = ["Faction", "Work", "Parties"]
+const FACTION_TAB_LABELS: Array[String] = ["Faction", "Work", "Parties", "Army"]
 ## The top bar's sedentarization seed, named because the faction page's SETTLING row renders the SAME
 ## figure — the page reads `FactionReadouts`' retained entry, which is the ONE place the wire array is
 ## filtered to the player faction, and the assertion has to know which number it is asserting.
@@ -566,17 +566,15 @@ const KEYLESS_KEY_WIDTH_TOLERANCE := 1.0
 ## that a meter at 62% draws SOMETHING, and asking the formatter what it draws would agree with itself.
 const METER_FILLED_CELL := "▰"
 ## The FACTION page's shell threshold, restated from the panel's named widths rather than asked of the
-## method that computes it: `ZONE_BAND_WIDTH + work + ZONE_PARTY_WIDTH`, TWO gutters and the card
-## chrome. It is the number the whole generalization turns on — one gutter per GAP — so it is stated
+## method that computes it: band + work + party + army widths, THREE gutters and the card chrome.
+## It is the number the whole generalization turns on — one gutter per GAP — so it is stated
 ## once, here, and compared.
 ##
-## **IT IS THE SAME SUM A BAND'S THREE ZONES MAKE, and that is the point of still asserting it.** The
-## page declared a FOURTH zone (`knowledge`) until the knowledge screen took the craft tracks off this
-## panel; the two derivations coincide now, so what this pins is the SEPARATOR COUNT — two gaps
-## between three columns — which is exactly the term that was wrong when the page had four.
+## **The faction page declares FOUR zones (band, work, parties, army), so 1569 against a band's 1190.**
+## What this pins is the SEPARATOR COUNT — three gaps between four columns.
 const FACTION_SHELL_MIN_WIDTH := BandCityPanel.ZONE_BAND_WIDTH + BandCityPanel.ZONE_WORK_MIN_WIDTH \
-	+ BandCityPanel.ZONE_PARTY_WIDTH \
-	+ 2.0 * BandCityPanel.RAIL_SEPARATOR_SPAN + BandCityPanel.PANEL_CHROME_H
+	+ BandCityPanel.ZONE_PARTY_WIDTH + BandCityPanel.ZONE_ARMY_WIDTH \
+	+ 3.0 * BandCityPanel.RAIL_SEPARATOR_SPAN + BandCityPanel.PANEL_CHROME_H
 ## The canvas the DOCK-ROW states render at (issue #324). 1080p with a bottom dock is the case the
 ## issue is about, and the canvas — not just the window — has to be pinned: `project.godot` stretches
 ## `canvas_items`, so a bare window pin renders at the 1920 base width whatever the window says.
@@ -7236,59 +7234,61 @@ func _kit_breakdown_line(popover: String, label: String) -> String:
 			return String(line)
 	return ""
 
-## **THE WARRIOR CARD'S BATTLE READOUTS** (`docs/plan_battles.md`): a band whose army is short of weapons
-## (the armed line amber, its tooltip counting the unarmed) and the army's skill bar read off the cohort.
-## The card carries NO battle setting -- stance, the break choice, the front line, the militia call and the
-## TOE link are gone from it (they are the Home guard's, in the order of battle) -- so each is asserted
-## ABSENT. The control below it is a fully armed band, whose line must NOT be amber.
+## **THE MILITIA CARD** (`docs/plan_battles.md`, "Governments raise soldiers"): a band has no soldiers, only its
+## militia -- a count stepper, the amber `⚠ N short of weapons` alert, the militia's skill, the levy line and, for a
+## band in no tribe, `War party…`. The card carries no stance, break choice, front line or army count, so each is
+## asserted ABSENT.
 func _warrior_card_states() -> void:
 	var band: Dictionary = _arrivals_starving_band_fixture().duplicate(true)
-	band[HudBattleVocab.ARMY_DEFENCE_SHARE_KEY] = 0.8
-	band[HudBattleVocab.MILITIA_CALL_KEY] = HudBattleVocab.MILITIA_CALL_HALF
-	band[HudBattleVocab.PURSUE_BROKEN_KEY] = true
-	band[HudBattleVocab.FRONT_ORDER_KEY] = HudBattleVocab.FRONT_STRIKE_HARD
-	band[HudBattleVocab.ARMY_SKILL_TIER_KEY] = HudBattleVocab.SKILL_SEASONED
+	band[HudBattleVocab.MILITIA_KEY] = 4
+	band[HudBattleVocab.WORKING_AGE_KEY] = 9
+	band[HudBattleVocab.MILITIA_SHORT_KEY] = 3.0
 	band[HudBattleVocab.MILITIA_SKILL_TIER_KEY] = HudBattleVocab.SKILL_RAW
-	band[HudBattleVocab.ARMED_COUNT_KEY] = 8.0
-	band[HudBattleVocab.ARMED_SHORT_KEY] = 3.0
+	band["tribe_name"] = ""
 	_push_bands([band])
 	await _settle()
-	var card := _find_role_card(HudWorkVocab.ROLE_NAME_WARRIOR)
-	_assert_band_panel("Warrior card: the card is drawn", card != null)
+	var card := _panel.find_child("MilitiaCard", true, false)
+	_assert_band_panel("Militia card: the card is drawn", card != null)
 	if card == null:
 		return
-	await _save("band_panel_warrior_card_short")
-	var armed := _find_label_prefixed(card, HudBattleVocab.ARMED_FORMAT % 8)
-	_assert_band_panel("Warrior card: states '8 armed'", armed != null)
-	if armed != null:
-		_assert_band_panel("Warrior card: the armed line is amber while the army is short",
-			armed.get_theme_color("font_color") == HudStyle.WARN)
-		_assert_band_panel("Warrior card: its tooltip counts the unarmed (%s)" % armed.tooltip_text,
-			armed.tooltip_text == HudBattleVocab.ARMED_TOOLTIP_SHORT_FORMAT % 3)
+	await _save("band_panel_militia_card_short")
+	var alert := card.find_child("MilitiaShortAlert", true, false) as Button
+	_assert_band_panel("Militia card: states '3 short of weapons' as an alert",
+		alert != null and alert.text == HudBattleVocab.MILITIA_SHORT_FORMAT % 3)
 	var card_buttons: Array[Node] = []
 	_collect_buttons(card, card_buttons)
 	var card_button_texts: Array = card_buttons.map(func(n: Node) -> String: return (n as Button).text)
-	_assert_band_panel("Warrior card: no stance slider, front picker or TOE button",
+	_assert_band_panel("Militia card: no stance slider, front picker, TOE button or None/Half/All",
 		_find_first_of(card, "HSlider") == null and card.find_child("FrontPicker", true, false) == null
-		and not card_button_texts.has("TOE"))
-	_assert_band_panel("Warrior card: no militia or break-choice row (they are the Home guard's)",
-		not card_button_texts.has(String(HudBattleVocab.MILITIA_LABELS[HudBattleVocab.MILITIA_CALL_ALL]))
-		and not card_button_texts.has(HudBattleVocab.PURSUE_LABEL_OFF)
-		and _find_label_prefixed(card, HudBattleVocab.MILITIA_KEY_TEXT) == null)
-	_assert_band_panel("Warrior card: the Order of battle link is still there",
-		card.find_child("OrderOfBattleLink", true, false) != null)
+		and not card_button_texts.has("TOE") and not card_button_texts.has("All") and not card_button_texts.has("Half"))
+	_assert_band_panel("Militia card: a band in no tribe offers War party…",
+		card.find_child("WarPartyButton", true, false) != null)
+	_assert_band_panel("Militia card: no Order of battle link", card.find_child("OrderOfBattleLink", true, false) == null)
 	var skill_bar := card.find_child("ArmySkillBar", true, false) as SkillTierBar
-	_assert_band_panel("Warrior card: the army skill bar reads the tier off the cohort (seasoned)",
-		skill_bar != null and skill_bar.tier == HudBattleVocab.SKILL_SEASONED
-		and skill_bar.tooltip_text == HudBattleVocab.SKILL_ARMY_TOOLTIP_FORMAT % "Seasoned"
-		and _find_label_prefixed(card, "Seasoned") != null)
-	band[HudBattleVocab.ARMED_SHORT_KEY] = 0.0
+	_assert_band_panel("Militia card: the skill bar reads the tier off the cohort (raw)",
+		skill_bar != null and skill_bar.tier == HudBattleVocab.SKILL_RAW)
+	var sent: Array = []
+	var capture := func(payload: Dictionary) -> void: sent.append(payload)
+	_hud.warrior_settings_requested.connect(capture)
+	var stepper := card.find_child("MilitiaStepper", true, false)
+	var buttons: Array[Node] = []
+	_collect_buttons(stepper, buttons)
+	(buttons[buttons.size() - 1] as Button).pressed.emit()
+	_hud.warrior_settings_requested.disconnect(capture)
+	_assert_band_panel("Militia card: + sends militia one higher (%s)" % [sent],
+		sent.size() == 1 and String(MAIN_SCRIPT.format_warrior_settings(sent[0]).get("line", "")).ends_with("militia=5"))
+	band[HudBattleVocab.MILITIA_SHORT_KEY] = 0.0
+	band["tribe_name"] = "Kestrel"
+	band[HudBattleVocab.LEVIED_SOLDIERS_KEY] = 2
+	band[HudBattleVocab.LEVY_GOVERNMENT_KEY] = HudArmyVocab.GUARD_GOVERNMENT_TRIBE
 	_push_bands([band])
 	await _settle()
-	var full_armed := _find_label_prefixed(_find_role_card(HudWorkVocab.ROLE_NAME_WARRIOR),
-		HudBattleVocab.ARMED_FORMAT % 8)
-	_assert_band_panel("Warrior card: a fully armed army's line is not amber",
-		full_armed != null and full_armed.get_theme_color("font_color") != HudStyle.WARN)
+	var tribe_card := _panel.find_child("MilitiaCard", true, false)
+	_assert_band_panel("Militia card: no alert when nobody is short, no War party… in a tribe, and the levy line reads",
+		tribe_card != null and tribe_card.find_child("MilitiaShortAlert", true, false) == null
+		and tribe_card.find_child("WarPartyButton", true, false) == null
+		and tribe_card.find_child("MilitiaLevied", true, false) != null)
+	await _save("band_panel_militia_card_levied")
 	await _battle_real_input_states(band)
 	_push_bands([_arrivals_starving_band_fixture()])
 	await _settle()
@@ -7394,7 +7394,7 @@ func _assert_role_card_gear() -> void:
 ## rects it writes — the tolerance `_faction_keyless_rows` takes for the same reason.
 func _assert_role_cards_are_level() -> void:
 	var scout := _find_role_card(HudWorkVocab.SCOUT_CARD_TITLE)
-	var warrior := _find_role_card(HudWorkVocab.ROLE_NAME_WARRIOR)
+	var warrior := _find_role_card(HudBattleVocab.MILITIA_CARD_TITLE)
 	if scout == null or warrior == null:
 		_fail("both role cards must render to compare their heights")
 		return
@@ -7753,6 +7753,8 @@ func _has_label_titled(node: Node, title: String) -> bool:
 const SANCTIONED_SCROLLS := [
 	[HudWorkVocab.PARTIES_LIST_NAME, BandCityPanel.ZONE_PARTIES],
 	[HudWorkVocab.BAND_ZONE_SCROLL_NAME, BandCityPanel.ZONE_BAND],
+	# The faction page's order of battle is ONE scroll (the org-chart overview runs wider than the zone).
+	[HudWorkVocab.ARMY_ZONE_SCROLL_NAME, BandCityPanel.ZONE_ARMY],
 	[HudWorkVocab.ROSTER_EXPANDED_SCROLL_NAME, BandCityPanel.ZONE_WORK],
 	[HudWorkVocab.WORK_SECTIONS_SCROLL_NAME, BandCityPanel.ZONE_WORK],
 	[HudConnectionsVocab.LIST_NAME, BandCityPanel.ZONE_PEOPLES],
@@ -9959,8 +9961,8 @@ func _assert_faction_zone_layout() -> void:
 	for child in _panel._wide_shell.get_children():
 		if String(child.name).begins_with("Zone_"):
 			hosts.append(String(child.name))
-	_assert_band_panel("faction layout: the wide shell hosts THREE zone columns in order (got %s)" % str(hosts),
-		hosts == ["Zone_band", "Zone_work", "Zone_parties"])
+	_assert_band_panel("faction layout: the wide shell hosts FOUR zone columns in order (got %s)" % str(hosts),
+		hosts == ["Zone_band", "Zone_work", "Zone_parties", "Zone_army"])
 	var box: Vector2 = _panel.zone_size(BandCityPanel.ZONE_PARTIES)
 	_assert_band_panel("faction layout: the parties column is its declared %.0fpx flank (got %.0f)" % [
 			BandCityPanel.ZONE_PARTY_WIDTH, box.x],
@@ -9980,7 +9982,7 @@ func _assert_faction_shell_threshold() -> void:
 	# pinned: two gaps between three columns. That term is the one the old `WIDE_SEPARATOR_SPAN` const
 	# hard-wired, and an off-by-one there is 25px — small enough to survive a bracket that only tested
 	# "wide above, narrow below" against its own answer.
-	_assert_band_panel("faction threshold: the three-zone derivation is %.0f (got %.0f)" % [
+	_assert_band_panel("faction threshold: the four-zone derivation is %.0f (got %.0f)" % [
 			FACTION_SHELL_MIN_WIDTH, derived],
 		is_equal_approx(derived, FACTION_SHELL_MIN_WIDTH))
 	# The STACKED span, for the reason `_render_wide_dock_states`' probe states at length: `_rail_span()`
@@ -15201,9 +15203,7 @@ func _band_fixture() -> Dictionary:
 		"current_y": 18,
 		# The server's shipped opening Warrior settings (combat_config.json): 80% defence, militia
 		# not called, pursuit on, so the default card reads like a real new band.
-		HudBattleVocab.ARMY_DEFENCE_SHARE_KEY: 0.8,
-		HudBattleVocab.MILITIA_CALL_KEY: HudBattleVocab.MILITIA_CALL_NONE,
-		HudBattleVocab.PURSUE_BROKEN_KEY: true,
+		HudBattleVocab.MILITIA_KEY: 0,
 		# Good food state: long larder runway (≥ warn) + positive net (0.94 − 0.68 = +0.26) → the Food
 		# line reads "… · +0.26 /turn" (green) with the category breakdown collapsed (clickable open).
 		"turns_of_food": 22.0,

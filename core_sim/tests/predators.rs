@@ -789,7 +789,11 @@ fn predation_is_deterministic() {
 #[test]
 fn a_wolf_packs_capacity_tracks_its_prey_and_it_despawns_when_prey_vanish() {
     let (mut app, land) = seeded_world();
-    seat(&mut app, "pred_wolf", WOLF, land, 60.0, 120.0, 0.15);
+    let pack = FaunaConfig::builtin()
+        .species_by_display(WOLF)
+        .expect("the wolf is in the shipped roster")
+        .pack_biomass();
+    seat(&mut app, "pred_wolf", WOLF, land, pack / 2.0, pack, 0.15);
     seat(&mut app, "game_deer", DEER, land, 1200.0, 1200.0, 0.10);
 
     // Grow the pack toward its prey-derived K over a few turns.
@@ -958,6 +962,8 @@ struct PredCensus {
     /// The prey-derived `K` at each seeded pack's tile, measured with `carnivore_k_at` against the
     /// spawn-time prey index — the exact gate `spawn_predator_group_at` places under.
     pack_k: Vec<f32>,
+    /// The bodies (`biomass / body_mass`) of each seeded pack.
+    pack_bodies: Vec<f32>,
 }
 
 /// Generate `seed`'s standard earthlike map through the real Startup chain (worldgen → … →
@@ -992,9 +998,11 @@ fn predator_census(seed: u64) -> PredCensus {
     let mut prey_herds = 0usize;
     let mut packs = 0usize;
     let mut pack_k = Vec::new();
+    let mut pack_bodies = Vec::new();
     for herd in &registry.herds {
         if herd.id.starts_with(PRED_ID_PREFIX) {
             packs += 1;
+            pack_bodies.push(herd.biomass / wolf.body_mass);
             pack_k.push(core_sim::carnivore_k_at(
                 herd.current_pos,
                 wolf.combat.attack,
@@ -1025,6 +1033,7 @@ fn predator_census(seed: u64) -> PredCensus {
         packs,
         target,
         pack_k,
+        pack_bodies,
     }
 }
 
@@ -1294,4 +1303,74 @@ fn the_predation_stamp_round_trips_the_checkpoint_and_the_save() {
         .expect("the herd is saved");
     assert_eq!(saved.predator_eaten_this_turn, 7.5);
     assert_eq!(saved.predator_eaten_by.as_deref(), Some("wolf"));
+}
+
+/// **A predator group is a pack** — every spawned wolf group holds exactly `pack_size` bodies, not the
+/// retired 40-120 biomass spread.
+#[test]
+fn a_wolf_pack_spawns_with_pack_size_bodies() {
+    let wolf_pack_size = FaunaConfig::builtin()
+        .species_by_display(WOLF)
+        .expect("the wolf is in the shipped roster")
+        .pack_size;
+    let mut seen = 0usize;
+    for seed in PRED_SWEEP_SEEDS {
+        for bodies in predator_census(seed).pack_bodies {
+            seen += 1;
+            assert!(
+                (bodies - wolf_pack_size).abs() < 1e-3,
+                "seed {seed}: a pack spawned with {bodies} bodies, not {wolf_pack_size}"
+            );
+        }
+    }
+    assert!(
+        seen > 0,
+        "the sweep seated no packs, so the claim is vacuous"
+    );
+}
+
+/// **A pack never grows past a pack** — ample prey does not lift a pack above `pack_size` bodies, and
+/// a pack below it regrows toward it.
+#[test]
+fn a_pack_never_grows_past_a_pack_and_a_small_one_regrows_to_it() {
+    let (mut app, land) = seeded_world();
+    let pack = FaunaConfig::builtin()
+        .species_by_display(WOLF)
+        .expect("the wolf is in the shipped roster")
+        .pack_biomass();
+    seat(&mut app, "pred_small", WOLF, land, pack / 4.0, pack, 0.15);
+    seat(&mut app, "game_deer", DEER, land, 1200.0, 1200.0, 0.10);
+    let mut peak = 0.0f32;
+    let start = biomass_of(&app, "pred_small");
+    for _ in 0..40 {
+        app.world.run_system_once(advance_herds);
+        peak = peak.max(biomass_of(&app, "pred_small"));
+    }
+    assert!(
+        peak > start,
+        "a pack below a pack must regrow: {start} -> {peak}"
+    );
+    assert!(
+        peak <= pack + 1e-3,
+        "a pack must never exceed one pack ({pack}); reached {peak}"
+    );
+    assert!(
+        biomass_of(&app, "pred_small") > pack * 0.9,
+        "with ample prey the pack regrows to a full pack"
+    );
+}
+
+/// `pack_size` is validated positive and finite for a carnivore.
+#[test]
+fn a_carnivore_requires_a_positive_pack_size() {
+    let builtin = core_sim::BUILTIN_FAUNA_CONFIG;
+    for bad in ["0", "-3"] {
+        assert!(
+            FaunaConfig::from_json_str(
+                &builtin.replace(r#""pack_size": 6,"#, &format!(r#""pack_size": {bad},"#))
+            )
+            .is_err(),
+            "pack_size {bad} must be rejected"
+        );
+    }
 }

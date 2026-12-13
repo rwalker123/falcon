@@ -21,7 +21,7 @@ pub struct UnitState {
     pub id: u64,
     /// The unit above this one; `0` for the army's root.
     pub parent: u64,
-    /// `"army"`, `"band"`, `"home"` or `"drafted"`.
+    /// `"root"`, `"guard"`, `"unit"`, `"squad"` or `"war_party"`.
     pub kind: String,
     /// `0` for a leaf, else one more than the deepest unit below.
     pub level: u32,
@@ -30,10 +30,22 @@ pub struct UnitState {
     /// The resolved name: the player's, else the derived one.
     pub name: String,
     pub leader: String,
-    /// The resident band's id (meaningful when `has_band`).
-    pub band: u64,
-    pub has_band: bool,
+    /// The band a Squad lives at / a war party is drawn from (meaningful when `has_home_band`).
+    pub home_band: u64,
+    pub has_home_band: bool,
+    /// The unit's actual soldiers, aggregated over everything below it.
     pub warriors: u32,
+    /// The unit's want (what the levy is asked for), aggregated the same way.
+    #[serde(default)]
+    pub soldiers_want: u32,
+    /// The tribe a guard serves (meaningful when `has_tribe`).
+    #[serde(default)]
+    pub tribe: u64,
+    #[serde(default)]
+    pub has_tribe: bool,
+    /// The guard's government word (empty on every other unit).
+    #[serde(default)]
+    pub government: String,
     /// The unit holds its own orders (else it follows `orders_from`).
     pub own_orders: bool,
     /// The unit whose orders apply (this unit's id when `own_orders`).
@@ -74,9 +86,6 @@ pub struct UnitState {
     pub x: u32,
     #[serde(default)]
     pub y: u32,
-    /// Strength when last mustered (drafted: its size; the home guard: the band's warrior setting).
-    #[serde(default)]
-    pub full_strength: u32,
     /// Warriors of the unit's last battle killed over it (`0` before any).
     #[serde(default)]
     pub fallen_last_battle: u32,
@@ -92,6 +101,19 @@ pub struct UnitState {
     /// Warriors of the unit out of the fight while they heal. Appended last.
     #[serde(default)]
     pub wounded: u32,
+}
+
+/// **What the viewer's people has learned of unit sizes** and how far it is from the next.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ArmyLearningState {
+    /// The biggest unit size learned (a ladder index; `0` = Squad only).
+    pub learned_level: u32,
+    pub learned_word: String,
+    /// The word of the size learned next (empty at the top of the ladder).
+    pub next_word: String,
+    pub battles_fought: u32,
+    /// Battles until the next size (`0` at the top).
+    pub battles_to_next: u32,
 }
 
 /// **One of the viewer's camps held by an enemy unit** awaiting its victory order.

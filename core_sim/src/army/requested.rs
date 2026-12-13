@@ -7,13 +7,13 @@
 //! over the whole equipment roster, whatever the band holds. The player's overrides are the only
 //! thing stored.
 //!
-//! **Has is interim** until the logistics network (#955): the units at a camp share the camp's
-//! weapons in unit-id order, Drafted before Home, each taking `min(requested, what is left)` of an
+//! **Has is interim** until the logistics network (#955): the Squads at a camp share the camp's
+//! weapons in unit-id order, ahead of the militia, each taking `min(requested, what is left)` of an
 //! item. A larger unit shows the totals of the units below it.
 
 use std::collections::BTreeMap;
 
-use super::{OrderOfBattle, UnitId, UnitKind};
+use super::{OrderOfBattle, UnitId};
 use crate::battle::muster::Weapon;
 use crate::battle::Stance;
 use crate::combat_config::BattleConfig;
@@ -88,29 +88,29 @@ pub fn stock_by_item(weapons: &[Weapon]) -> BTreeMap<String, u32> {
 
 type Totals = BTreeMap<String, (u32, bool, u32)>;
 
-/// **Every unit's Equipment rows.** `stock` is each band's camp weapons; `band_warriors` the Warrior
-/// rows' counts. Rows are listed for every item with a request or a holding above zero.
+/// **Every unit's Equipment rows.** `stock` is each band's camp weapons; `actuals` each Squad's
+/// soldiers (`OrderOfBattle::squad_actuals`). Rows are listed for every item with a request or a
+/// holding above zero.
 pub fn requested_rows(
     oob: &OrderOfBattle,
-    band_warriors: &BTreeMap<BandId, u32>,
+    actuals: &BTreeMap<UnitId, u32>,
     stock: &BTreeMap<BandId, BTreeMap<String, u32>>,
     battle: &BattleConfig,
     equipment: &EquipmentConfig,
 ) -> BTreeMap<UnitId, Vec<RequestedRow>> {
-    // The leaf-kinds' own figures, band by band.
+    // The Squads' own figures, band by band.
     let mut own: BTreeMap<UnitId, Totals> = BTreeMap::new();
-    let bands: std::collections::BTreeSet<BandId> =
-        oob.units.values().filter_map(|unit| unit.band).collect();
+    let bands: std::collections::BTreeSet<BandId> = oob
+        .units
+        .values()
+        .filter(|unit| unit.holds_soldiers())
+        .filter_map(|unit| unit.band)
+        .collect();
     for band in bands {
         let mut left = stock.get(&band).cloned().unwrap_or_default();
-        let mut order = oob.drafted_home_of(band);
-        order.extend(oob.band_unit(band, UnitKind::Home));
-        for id in order {
+        for id in oob.home_squads(band) {
             let Some(unit) = oob.get(id) else { continue };
-            let held = match unit.kind {
-                UnitKind::Home => oob.home_warriors(band, band_warriors),
-                _ => unit.warriors,
-            };
+            let held = actuals.get(&id).copied().unwrap_or(0);
             let share = oob.effective_orders(id, battle).0.defence_share;
             let mut figures: BTreeMap<String, (u32, bool)> =
                 default_requested(equipment, held, share)

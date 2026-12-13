@@ -1,9 +1,9 @@
-//! **The order-of-battle commands' bodies** - `unit_draft`, `unit_resize`, `unit_disband`,
+//! **The order-of-battle commands' bodies** - `unit_new`, `unit_resize`, `unit_disband`,
 //! `unit_rename`, `unit_orders`, `unit_request` and `unit_move`
 //! (`.claude/rules/core_sim/battles.md` -> "The order of battle").
 //!
-//! Each body syncs the tree to the bands first (a command issued before the turn's own sync still
-//! sees units for the bands it names), resolves the unit among the **commanding faction's own**
+//! Each body syncs the tree to the tribes first (a command issued before the turn's own sync still
+//! sees the guard of a tribe that formed this turn), resolves the unit among the **commanding faction's own**
 //! units, refuses on the `battle_round` feed channel and changes nothing when it refuses. The server's
 //! handlers only report the refusal or write the feed line; all of them are replayable.
 
@@ -12,12 +12,13 @@ use std::collections::BTreeMap;
 use bevy::prelude::World;
 
 use super::system::sync_order_of_battle_world;
+use super::system::{best_home, tribe_facts, BandFacts};
 use super::{OrderOfBattle, Unit, UnitId, UnitKind, UnitOrders};
 use crate::battle::orders::{front_word, parse_front, pursuit_of};
 use crate::command_seam::CommandRefusal;
-use crate::components::{BandId, LaborAllocation, LaborTarget, ResidentBand};
+use crate::components::{BandId, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand};
 use crate::equipment_config::{EquipmentConfigHandle, KitJob};
-use crate::labor_commands::{refused, select_starting_band};
+use crate::labor_commands::refused;
 use crate::orders::FactionId;
 use crate::resources::CommandEventKind;
 
@@ -38,8 +39,8 @@ pub(super) fn kind() -> CommandEventKind {
     CommandEventKind::BattleRound
 }
 
-/// The Warrior row's count of every resident band.
-pub fn band_warriors(world: &mut World) -> BTreeMap<BandId, u32> {
+/// The Warrior (levy) row's staffed count of every resident band: the soldiers it holds.
+pub fn band_soldiers(world: &mut World) -> BTreeMap<BandId, u32> {
     world
         .query_filtered::<(&BandId, &LaborAllocation), bevy::prelude::With<ResidentBand>>()
         .iter(world)
@@ -101,18 +102,7 @@ pub(super) fn applied(world: &World, id: UnitId, verb: &str) -> UnitApplied {
     }
 }
 
-fn require_drafted(unit: &Unit, verb: &str) -> Result<(), CommandRefusal> {
-    if unit.kind == UnitKind::Drafted {
-        Ok(())
-    } else {
-        Err(refused(
-            kind(),
-            format!("{verb} works on a drafted unit; the army, a band's unit and its home guard are made by the bands themselves."),
-        ))
-    }
-}
-
-/// **An away unit cannot be reorganised** - its warriors are a party on the road.
+/// **An away unit cannot be reorganised** - its soldiers are a party on the road.
 fn require_at_home(unit: &Unit, verb: &str) -> Result<(), CommandRefusal> {
     if unit.is_away() {
         Err(refused(
@@ -124,117 +114,140 @@ fn require_at_home(unit: &Unit, verb: &str) -> Result<(), CommandRefusal> {
     }
 }
 
-/// **DRAFT A UNIT** - `unit_draft <faction> <band> <warriors> [name=<text>]`: `warriors` of the
-/// band's home guard become a Drafted unit under the band's unit. Refused when the band is not the
-/// faction's, `warriors` is 0 or more than the home guard holds.
-pub fn apply_unit_draft(
-    world: &mut World,
-    faction: FactionId,
-    band: u64,
-    warriors: u32,
-    name: Option<&str>,
-) -> Result<UnitApplied, CommandRefusal> {
-    if warriors == 0 {
-        return Err(refused(kind(), "A unit needs at least one warrior."));
-    }
-    let name = clean_name(name)?;
-    let selected = select_starting_band(world, faction, Some(band), "unit_draft")
-        .map_err(|reason| refused(kind(), reason))?;
-    let Some(band_id) = selected.id else {
-        return Err(refused(
-            kind(),
-            format!("{} has no camp id.", selected.label),
-        ));
-    };
-    sync_order_of_battle_world(world);
-    let held = band_warriors(world);
-    let mut oob = world.resource_mut::<OrderOfBattle>();
-    let home = oob.home_warriors(band_id, &held);
-    if warriors > home {
-        return Err(refused(
-            kind(),
-            format!(
-                "{} has {home} warriors in its home guard; {warriors} cannot be drafted.",
-                selected.label
-            ),
-        ));
-    }
-    let Some(band_unit) = oob.band_unit(band_id, UnitKind::Band) else {
-        return Err(refused(
-            kind(),
-            format!("{} has no unit in the army.", selected.label),
-        ));
-    };
-    let id = oob.create(faction, Some(band_unit), UnitKind::Drafted, Some(band_id));
-    if let Some(unit) = oob.units.get_mut(&id) {
-        unit.warriors = warriors;
-        unit.full_strength = warriors;
-        unit.name = name;
-    }
-    Ok(applied(
-        world,
-        id,
-        &format!("drafted with {warriors} warriors"),
-    ))
+/// **A new Squad's home band** under `guard`: the tribe's member with the most working-age workers.
+fn home_band_for(world: &mut World, guard: &Unit) -> Option<BandId> {
+    let tribe = guard.tribe?;
+    let facts: Vec<BandFacts> = world
+        .query_filtered::<(&BandId, &PopulationCohort), bevy::prelude::With<ResidentBand>>()
+        .iter(world)
+        .map(|(band, cohort)| BandFacts::of(*band, cohort))
+        .collect();
+    let live = facts.iter().map(|facts| (facts.band, facts)).collect();
+    let registry = world.get_resource::<crate::tribe::TribeRegistry>()?;
+    let tribes = tribe_facts(registry, world.get_resource::<crate::city::CityRegistry>());
+    let tribe = tribes.into_iter().find(|candidate| candidate.id == tribe)?;
+    best_home(&tribe, &live)
 }
 
-/// **RESIZE A DRAFTED UNIT** - `unit_resize <faction> <unit> <warriors>`: the home guard gives or takes
-/// the difference. Refused past what home holds, or at 0 (that is `unit_disband`).
+/// **NEW UNIT** - `unit_new <faction> <parent>`: an empty unit one size below `parent`, named
+/// `<ordinal> <word>`; a new Squad is homed at the tribe's band with the most workers (a new unit
+/// above Squad size holds one empty Squad, so it never stands empty). Refused on a Squad (nothing
+/// is smaller), on the people's box, on a war party and on another people's unit.
+pub fn apply_unit_new(
+    world: &mut World,
+    faction: FactionId,
+    parent: u64,
+) -> Result<UnitApplied, CommandRefusal> {
+    let found = own_unit(world, faction, parent)?;
+    if matches!(found.kind, UnitKind::Root | UnitKind::WarParty) {
+        return Err(refused(
+            kind(),
+            "unit_new: units are made inside a guard's units, not in the people's box or a war party.",
+        ));
+    }
+    if found.level == 0 {
+        return Err(refused(
+            kind(),
+            "unit_new: a Squad holds soldiers, not units; there is no size below it.",
+        ));
+    }
+    let guard = world
+        .resource::<OrderOfBattle>()
+        .guard_above(found.id)
+        .and_then(|id| world.resource::<OrderOfBattle>().get(id).cloned())
+        .ok_or_else(|| refused(kind(), "unit_new: that unit is in no guard."))?;
+    let home = home_band_for(world, &guard);
+    let mut oob = world.resource_mut::<OrderOfBattle>();
+    let level = found.level - 1;
+    let child_kind = if level == 0 {
+        UnitKind::Squad
+    } else {
+        UnitKind::Unit
+    };
+    let id = oob.create(
+        faction,
+        Some(found.id),
+        child_kind,
+        level,
+        if level == 0 { home } else { None },
+    );
+    oob.fill_chain(id, home);
+    Ok(applied(world, id, "raised"))
+}
+
+/// **SET A SQUAD'S SOLDIERS** - `unit_resize <faction> <squad> <soldiers>`: what the Squad asks of its
+/// tribe's levy (the levy deals what the ceiling allows). Refused on anything but a Squad and on an
+/// away one.
 pub fn apply_unit_resize(
     world: &mut World,
     faction: FactionId,
     unit: u64,
-    warriors: u32,
+    soldiers: u32,
 ) -> Result<UnitApplied, CommandRefusal> {
     let found = own_unit(world, faction, unit)?;
-    require_drafted(&found, "unit_resize")?;
+    if !found.holds_soldiers() {
+        return Err(refused(
+            kind(),
+            "unit_resize: only a Squad holds soldiers; set the Squads under a bigger unit.",
+        ));
+    }
     require_at_home(&found, "unit_resize")?;
-    if warriors == 0 {
-        return Err(refused(
-            kind(),
-            "A unit of 0 warriors is no unit; use unit_disband.",
-        ));
-    }
-    let Some(band) = found.band else {
-        return Err(refused(kind(), "That unit holds no band."));
-    };
-    let held = band_warriors(world);
-    let mut oob = world.resource_mut::<OrderOfBattle>();
-    let home = oob.home_warriors(band, &held);
-    if warriors > found.warriors && warriors - found.warriors > home {
-        return Err(refused(
-            kind(),
-            format!(
-                "The home guard holds {home} warriors; the unit cannot grow from {} to {warriors}.",
-                found.warriors
-            ),
-        ));
-    }
-    if let Some(unit) = oob.units.get_mut(&found.id) {
-        unit.warriors = warriors;
-        unit.full_strength = warriors;
+    if let Some(unit) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&found.id)
+    {
+        unit.warriors = soldiers;
     }
     Ok(applied(
         world,
         found.id,
-        &format!("resized to {warriors} warriors"),
+        &format!("asks for {soldiers} soldiers"),
     ))
 }
 
-/// **DISBAND A DRAFTED UNIT** - `unit_disband <faction> <unit>`: its warriors return to the home
-/// guard and its drafted units move up to its parent.
+/// **DISBAND A UNIT** - `unit_disband <faction> <unit>`: the unit and everything under it go, and
+/// their soldiers go back to work. Refused on a guard, the people's box, a war party (recall it), a
+/// unit that is its parent's only child, and a unit with anything away under it.
 pub fn apply_unit_disband(
     world: &mut World,
     faction: FactionId,
     unit: u64,
 ) -> Result<UnitApplied, CommandRefusal> {
     let found = own_unit(world, faction, unit)?;
-    require_drafted(&found, "unit_disband")?;
-    require_at_home(&found, "unit_disband")?;
+    if matches!(
+        found.kind,
+        UnitKind::Root | UnitKind::Guard | UnitKind::WarParty
+    ) {
+        return Err(refused(
+            kind(),
+            "unit_disband: a guard stays while its tribe stands; a war party is recalled, not disbanded.",
+        ));
+    }
+    let oob = world.resource::<OrderOfBattle>();
+    if found
+        .parent
+        .is_some_and(|parent| oob.children(parent).len() <= 1)
+    {
+        return Err(refused(
+            kind(),
+            "unit_disband: that unit is its parent's only one.",
+        ));
+    }
+    if oob
+        .units
+        .values()
+        .any(|other| oob.is_within(other.id, found.id) && other.is_away())
+    {
+        return Err(refused(
+            kind(),
+            "unit_disband: that unit is away; recall it first.",
+        ));
+    }
     let summary = applied(world, found.id, "disbanded");
     world
         .resource_mut::<OrderOfBattle>()
-        .remove_drafted(found.id);
+        .remove_subtree(found.id);
     Ok(summary)
 }
 
@@ -252,7 +265,7 @@ fn clean_name(name: Option<&str>) -> Result<Option<String>, CommandRefusal> {
     Ok((!name.is_empty()).then(|| name.to_string()))
 }
 
-/// **RENAME A UNIT** - `unit_rename <faction> <unit> <name>`: any unit but the home guard; an empty
+/// **RENAME A UNIT** - `unit_rename <faction> <unit> <name>`: any unit; an empty
 /// name clears it back to the derived one.
 pub fn apply_unit_rename(
     world: &mut World,
@@ -261,9 +274,6 @@ pub fn apply_unit_rename(
     name: &str,
 ) -> Result<UnitApplied, CommandRefusal> {
     let found = own_unit(world, faction, unit)?;
-    if found.kind == UnitKind::Home {
-        return Err(refused(kind(), "The home guard keeps its name."));
-    }
     let name = clean_name(Some(name))?;
     if let Some(unit) = world
         .resource_mut::<OrderOfBattle>()
@@ -366,7 +376,7 @@ pub fn write_orders(
 }
 
 /// **SET OR CLEAR ONE ITEM OF A UNIT'S REQUEST** - `unit_request <faction> <unit> <item> (<count>|default)`.
-/// Home and Drafted units only; the item must be one warriors may wield.
+/// Squads only; the item must be one warriors may wield.
 pub fn apply_unit_request(
     world: &mut World,
     faction: FactionId,
@@ -375,11 +385,8 @@ pub fn apply_unit_request(
     count: Option<u32>,
 ) -> Result<UnitApplied, CommandRefusal> {
     let found = own_unit(world, faction, unit)?;
-    if !matches!(found.kind, UnitKind::Home | UnitKind::Drafted) {
-        return Err(refused(
-            kind(),
-            "Only a drafted unit or a home guard holds its own request.",
-        ));
+    if !found.holds_soldiers() {
+        return Err(refused(kind(), "Only a Squad holds its own request."));
     }
     require_at_home(&found, "unit_request")?;
     let equipment = world
@@ -416,8 +423,8 @@ pub fn apply_unit_request(
     ))
 }
 
-/// **MOVE A DRAFTED UNIT UNDER ANOTHER LEADER** - `unit_move <faction> <unit> <new_parent>`: another
-/// drafted unit of the same band, or the band's own unit; never under its own descendant.
+/// **MOVE A UNIT UNDER ANOTHER** - `unit_move <faction> <unit> <new_parent>`: to a unit one size up in
+/// the same guard, never under its own descendant, never leaving its old parent empty.
 pub fn apply_unit_move(
     world: &mut World,
     faction: FactionId,
@@ -425,20 +432,41 @@ pub fn apply_unit_move(
     new_parent: u64,
 ) -> Result<UnitApplied, CommandRefusal> {
     let found = own_unit(world, faction, unit)?;
-    require_drafted(&found, "unit_move")?;
+    if matches!(
+        found.kind,
+        UnitKind::Root | UnitKind::Guard | UnitKind::WarParty
+    ) {
+        return Err(refused(kind(), "unit_move: that unit cannot be moved."));
+    }
     require_at_home(&found, "unit_move")?;
     let target = own_unit(world, faction, new_parent)?;
-    if !matches!(target.kind, UnitKind::Drafted | UnitKind::Band) || target.band != found.band {
+    let oob = world.resource::<OrderOfBattle>();
+    if matches!(target.kind, UnitKind::Root | UnitKind::WarParty)
+        || target.level != found.level + 1
+        || oob.guard_above(target.id) != oob.guard_above(found.id)
+    {
         return Err(refused(
             kind(),
-            "A unit moves under another drafted unit or the band's own unit, in the same band.",
+            "unit_move: a unit moves under a unit one size up in the same guard.",
         ));
     }
-    let mut oob = world.resource_mut::<OrderOfBattle>();
     if oob.is_within(target.id, found.id) {
         return Err(refused(kind(), "A unit cannot be moved under itself."));
     }
-    if let Some(unit) = oob.units.get_mut(&found.id) {
+    if found
+        .parent
+        .is_some_and(|old| old != target.id && oob.children(old).len() <= 1)
+    {
+        return Err(refused(
+            kind(),
+            "unit_move: that unit is its parent's only one.",
+        ));
+    }
+    if let Some(unit) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&found.id)
+    {
         unit.parent = Some(target.id);
     }
     Ok(applied(world, found.id, "moved"))

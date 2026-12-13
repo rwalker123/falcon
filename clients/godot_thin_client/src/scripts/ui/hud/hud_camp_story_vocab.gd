@@ -8,7 +8,7 @@ extends RefCounted
 
 # ---- wire keys (`dict/battles.rs`) ----------------------------------------------------------------------------
 
-const UNIT_FULL_STRENGTH_KEY := "full_strength"
+const UNIT_FULL_STRENGTH_KEY := "soldiers_want"
 const UNIT_FALLEN_KEY := "fallen_last_battle"
 const UNIT_LAST_BATTLE_TURN_KEY := "last_battle_turn"
 const UNIT_HAS_BATTLE_KEY := "has_battle"
@@ -88,7 +88,6 @@ const OCCUPIED_BAR_HEIGHT := 6.0
 const OCCUPIED_BAND_BG_ALPHA := 0.22
 ## The Half call raises this share of the workers: the `battle.militia_half_share` lever's opening value, read
 ## here only to ESTIMATE the militia an answer would raise; the sim's muster is the truth at the battle.
-const MILITIA_HALF_SHARE_ESTIMATE := 0.5
 ## An army this many tiles from a camp (or fewer) counts as standing at its gates.
 const GATES_CAMP_RADIUS_TILES := 2
 const GATES_STATUS_PERCENT := 100.0
@@ -100,18 +99,16 @@ const WARNING_HEADLINE_FORMAT := "%s, %d hexes away from %s"
 const WARNING_HEADLINE_ADJACENT_FORMAT := "%s, next to %s"
 const SAW_TITLE := "WHAT WE SAW"
 const DONT_KNOW_TITLE := "WHAT WE DON'T KNOW"
-const SAW_FORMAT := "%d warriors, moving toward %s. %s"
+const SAW_FORMAT := "%d soldiers, moving toward %s. %s"
 const SAW_REACH_NEXT := "Close enough to reach the camp next turn."
 const SAW_REACH_FORMAT := "About %d turns from the camp."
 const DONT_KNOW_TEXT := "Whether they mean to attack or are passing by. If they stop at the gates, they mean it."
 const ODDS_TITLE := "If it comes to a fight"
-const ODDS_YOU_FORMAT := "You: %d warriors · militia set to %s"
-const ODDS_YOU_MILITIA_FORMAT := "You: %d warriors + up to %d militia"
-const ODDS_YOU_OPEN_FORMAT := "You: %d warriors, in the open"
+const ODDS_YOU_FORMAT := "You: %d soldiers · no militia called"
+const ODDS_YOU_MILITIA_FORMAT := "You: %d soldiers + up to %d militia"
+const ODDS_YOU_OPEN_FORMAT := "You: %d soldiers, in the open"
 const ODDS_YOU_NONE := "You: no fight"
 const ODDS_THEM_FORMAT := "Them: %d"
-const READY_MILITIA_FORMAT := "Ready the militia (%s → All)"
-const READY_MILITIA_DONE := "Militia ready: All ✓"
 const SCOUTS_TEXT := "Send recon to follow them"
 const SCOUTS_DONE := "Recon following them ✓"
 const SCOUTS_NONE_FREE := "No one free to send as recon."
@@ -120,7 +117,6 @@ const MEAN_NO_HARM_DONE := "Ignored: no more warnings ✓"
 const HINT_DEFAULT := "Recon keeps them in sight past your camp's view. \"They mean no harm\" stops the warnings, at the risk of being caught unready."
 const HINT_SCOUTS := "Recon keeps them in sight wherever they go, so you see where they head and where they stop."
 const HINT_IGNORED := "No more warnings about this army. If they do attack, the camp is caught unready: the first round is theirs."
-const READY_TOOLTIP := "Sets the Home guard's militia to All, so every worker with a weapon fights beside the guard."
 const SCOUTS_TOOLTIP := "A recon party follows the army and keeps it in sight."
 const MEAN_NO_HARM_TOOLTIP := "Stops the warnings about this army for the rest of the session. Nothing in the game changes."
 
@@ -133,17 +129,15 @@ const GATES_SUB := "Now you know what they want. You have this turn to answer."
 const GATES_SUB_IGNORED := "You took them for friends. The camp is caught unready: if they attack, the first round is theirs."
 const GATES_ODDS_TITLE := "Odds with this answer"
 const CHOICE_HOLD := "hold"
-const CHOICE_MILITIA := "militia"
 const CHOICE_SALLY := "sally"
 const CHOICE_MOVE := "move"
-const CHOICES := [CHOICE_HOLD, CHOICE_MILITIA, CHOICE_SALLY, CHOICE_MOVE]
+const CHOICES := [CHOICE_HOLD, CHOICE_SALLY, CHOICE_MOVE]
 const CHOICE_TITLES := {
-	CHOICE_HOLD: "Hold the camp", CHOICE_MILITIA: "Call up the militia",
-	CHOICE_SALLY: "Send the guard out", CHOICE_MOVE: "Move the band away",
+	CHOICE_HOLD: "Hold the camp",
+	CHOICE_SALLY: "Send the Squad out", CHOICE_MOVE: "Move the band away",
 }
 const CHOICE_SUBS := {
-	CHOICE_HOLD: "%d warriors stand. The militia stays home.",
-	CHOICE_MILITIA: "Every worker with a weapon fights beside the guard.",
+	CHOICE_HOLD: "%d soldiers stand, and the militia you set.",
 	CHOICE_SALLY: "Meet them in the open before they reach the tents.",
 	CHOICE_MOVE: "Leave the camp and its stores. Keep your people.",
 }
@@ -178,9 +172,9 @@ const VERDICT_BEATEN := "BEATEN IN THE OPEN"
 const VERDICT_WON := "YOU WON THE FIELD"
 const VERDICT_SPARED := "BOTH SIDES BROKE"
 const VERDICT_PENDING := "THE FIGHT GOES ON"
-const WHY_FACED_FORMAT := "Your %d warriors%s faced %d."
+const WHY_FACED_FORMAT := "Your %d soldiers%s faced %d."
 const WHY_AND_MILITIA_FORMAT := " and %d militia"
-const WHY_MILITIA_HOME_FORMAT := " The militia stayed home (set to %s)."
+const WHY_MILITIA_HOME_FORMAT := " The militia stayed home (called: %d)."
 const WHY_THEY_BROKE := " They broke first."
 const WHY_YOU_BROKE := " Your line broke."
 const WHY_CAUGHT_UNREADY := " Caught unready: the first round was theirs."
@@ -192,10 +186,9 @@ const WHY_CONTINUES := " The fight is not over."
 const BATTLE_HOLDING := "Holding"
 const BATTLE_HOLDING_TOOLTIP := "Where this group stands. In the brawl everyone holds the line."
 const BATTLE_SKILL_FORMAT := "Skill: %s"
-const MILITIA_STAYED_HOME_FORMAT := "Stayed home (%s)"
-const MILITIA_SETTING_LINK := "Home guard's setting →"
-const MILITIA_SETTING_TOOLTIP := "Open the Home guard, where the militia call is set."
-const MILITIA_CALL_WORDS := {"none": "None", "half": "Half", "all": "All"}
+const MILITIA_STAYED_HOME_FORMAT := "Stayed home (militia: %d)"
+const MILITIA_SETTING_LINK := "Militia setting →"
+const MILITIA_SETTING_TOOLTIP := "Open the band, where its militia is set."
 
 # ---- the order of battle's troop status ---------------------------------------------------------------------------
 
@@ -311,32 +304,23 @@ static func troop_tip(unit: Dictionary) -> String:
 	return tip
 
 ## The militia an answer would raise, estimated from the camp's working people (`workers`) and its call word.
-static func militia_estimate(call_word: String, workers: int) -> int:
-	match call_word:
-		HudBattleVocab.MILITIA_CALL_ALL:
-			return workers
-		HudBattleVocab.MILITIA_CALL_HALF:
-			return roundi(float(workers) * MILITIA_HALF_SHARE_ESTIMATE)
-	return 0
+static func militia_estimate(militia: int, workers: int) -> int:
+	return clampi(militia, 0, maxi(workers, 0))
 
 ## The odds as `{you, them, you_text}` for one answer: `warriors` at home, `workers` the camp's working people,
-## `them` the attacker's size, `choice` one of CHOICES, `call_word` the Home guard's militia setting.
-static func odds(choice: String, warriors: int, workers: int, them: int, call_word: String) -> Dictionary:
+## `them` the attacker's size, `choice` one of CHOICES, `militia_set` the band's militia count.
+static func odds(choice: String, warriors: int, workers: int, them: int, militia_set: int) -> Dictionary:
 	match choice:
-		CHOICE_MILITIA:
-			var militia := militia_estimate(HudBattleVocab.MILITIA_CALL_ALL, workers)
-			return {"you": float(warriors + militia), "them": float(them),
-				"you_text": ODDS_YOU_MILITIA_FORMAT % [warriors, militia]}
 		CHOICE_SALLY:
 			return {"you": float(warriors), "them": float(them), "you_text": ODDS_YOU_OPEN_FORMAT % warriors}
 		CHOICE_MOVE:
 			return {"you": ODDS_MIN, "them": float(them), "you_text": ODDS_YOU_NONE}
-	var extra := militia_estimate(call_word, workers)
+	var extra := militia_estimate(militia_set, workers)
 	if extra > 0:
 		return {"you": float(warriors + extra), "them": float(them),
 			"you_text": ODDS_YOU_MILITIA_FORMAT % [warriors, extra]}
 	return {"you": float(warriors), "them": float(them),
-		"you_text": ODDS_YOU_FORMAT % [warriors, String(MILITIA_CALL_WORDS.get(call_word, call_word.capitalize()))]}
+		"you_text": ODDS_YOU_FORMAT % warriors}
 
 ## The sighted armies closing on a camp the viewer has not waved off: in sight, naming a camp.
 static func closing_armies(sighted: Array, ignored: Dictionary) -> Array:
@@ -380,8 +364,8 @@ static func camp_near(army: Dictionary, bands: Array) -> Dictionary:
 	return best
 
 ## The verdict of a battle for the viewer: `{head, color, why, outcome, mine_won}`. `camp_name` is `""` in the open;
-## `camp_mine` is whether the camp is the viewer's; `my_units` is `{unit id: name}`; `call_word` the militia setting.
-static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, call_word: String,
+## `camp_mine` is whether the camp is the viewer's; `my_units` is `{unit id: name}`; `militia_set` the band's militia count.
+static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, militia_set: int,
 		my_units: Dictionary) -> Dictionary:
 	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
 	var mine := 0
@@ -419,7 +403,7 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, call
 		ink = HudStyle.HEALTHY if held else HudStyle.DANGER
 		why += WHY_THEY_BROKE if held else WHY_YOU_BROKE
 		if militia == 0 and not held:
-			why += WHY_MILITIA_HOME_FORMAT % String(MILITIA_CALL_WORDS.get(call_word, call_word.capitalize()))
+			why += WHY_MILITIA_HOME_FORMAT % militia_set
 	else:
 		won = taken
 		head = (VERDICT_TOOK if taken else VERDICT_HELD_AGAINST) % camp_name.to_upper()

@@ -322,6 +322,9 @@ message ClaimSeatCommand {
   uint64 request_id = 1;
   // The seat wanted - a faction id in this world's roster (FactionRegistry). Unknown is refused.
   uint32 faction_id = 2;
+  // True when an AI driver (sim_ai) makes the claim; the human client leaves it false. The server
+  // times out only silent AI seats - a silent human seat holds the turn while it is occupied.
+  bool ai = 3;
 }
 
 // The answer to a ClaimSeatCommand, carried on QueryReplyEnvelope because that is the command
@@ -1010,8 +1013,9 @@ message WarriorSettingsCommand {
   uint64 band_id = 2;
   // Share of the army set to defence, 0..1.
   optional float defence_share = 3;
-  // "none", "half" or "all".
-  optional string militia_call = 4;
+  // The band's militia: how many of its workers answer the call (a count, clamped to the working-age
+  // workers in camp when a battle opens).
+  optional uint32 militia = 4;
   optional bool pursue = 5;
   // How the army and the militia rank their fighters for the places at the front:
   // "strike_hard" (the most damage this round goes first) or "wear_down" (the most damage before
@@ -1019,19 +1023,21 @@ message WarriorSettingsCommand {
   optional string front = 6;
 }
 
-// One verb on the order of battle (`army/`): draft, resize, disband, rename, orders, request or
+// One verb on the order of battle (`army/`): new, resize, disband, rename, orders, request or
 // move a unit. `action` names the verb; the other fields are the ones that verb reads.
 message UnitOrderCommand {
   uint32 faction_id = 1;
-  // "draft", "resize", "disband", "rename", "orders", "request", "move", "march", "attack", "recall" or "victory".
+  // "new", "resize", "disband", "rename", "orders", "request", "move", "march", "attack", "recall",
+  // "victory" or "war_party".
   string action = 2;
-  // draft: the band whose home guard gives the warriors.
+  // war_party: the band whose militia gives the people.
   uint64 band_id = 3;
-  // resize, disband, rename, orders, request, move: the unit acted on.
+  // new (the parent the new unit goes under), resize, disband, rename, orders, request, move: the unit
+  // acted on.
   uint64 unit = 4;
-  // draft, resize: the warriors the unit holds.
+  // resize: the Squad's soldiers wanted. war_party: the head count asked for.
   uint32 warriors = 5;
-  // draft, rename: the player's name (empty on a rename clears it).
+  // rename: the player's name (empty clears it).
   optional string name = 6;
   // orders: drop the unit's own orders and follow its leader's.
   bool follow = 7;
@@ -1049,6 +1055,8 @@ message UnitOrderCommand {
   // "withdraw".
   // attack: send `unit` (a drafted unit or a home guard) at the sighted army `target_unit`.
   uint64 target_unit = 14;
+  // war_party: the band it is sent against; `count` (optional) is the food turns asked.
+  uint64 target_band = 15;
 }
 
 // An order to one group of the battle at a band's camp, effective from the next round.

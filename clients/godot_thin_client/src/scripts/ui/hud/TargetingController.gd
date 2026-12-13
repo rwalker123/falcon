@@ -82,6 +82,8 @@ const VERB_PICK_COMMAND_TRADE := "trade"
 const MOVE_COMMAND := "move"
 ## The instruction after the band's name, keyed by the banner's command.
 const BANNER_INSTRUCTIONS := {
+	HudArmyVocab.PICK_COMMAND_MARCH: HudArmyVocab.PICK_INSTRUCTIONS[HudArmyVocab.PICK_COMMAND_MARCH],
+	HudArmyVocab.PICK_COMMAND_RAID: HudArmyVocab.PICK_INSTRUCTIONS[HudArmyVocab.PICK_COMMAND_RAID],
 	MOVE_COMMAND: "click a destination tile",
 	VERB_PICK_COMMAND_SCOUT: "click a tile to scout toward",
 	VERB_PICK_COMMAND_TRADE: "click a band to trade with",
@@ -403,11 +405,13 @@ func _current_targeting_info() -> Dictionary:
 		var pos: Array = Array(band.get("pos", []))
 		var ox := int(pos[0]) if pos.size() == 2 else int(band.get("current_x", -1))
 		var oy := int(pos[1]) if pos.size() == 2 else int(band.get("current_y", -1))
-		# Scout is the only verb that arms a TILE pick: Trade's destination is the open sheet's passive
-		# pre-selection below, and its Send commits to it.
+		# Scout is the only BAND verb that arms a TILE pick: Trade's destination is the open sheet's passive
+		# pre-selection below, and its Send commits to it. The army's March on... and a war party arm the
+		# same pick under their own command word (`HudArmyVocab.PICK_COMMANDS`).
 		return {
 			"active": true,
-			"command": VERB_PICK_COMMAND_SCOUT,
+			"command": String(HudArmyVocab.PICK_COMMANDS.get(
+				String(_pending_verb_pick.get(VERB_PICK_MISSION_KEY, "")), VERB_PICK_COMMAND_SCOUT)),
 			"need": "tile",
 			"origin_x": ox,
 			"origin_y": oy,
@@ -778,6 +782,8 @@ func _pick_note_title() -> String:
 	return _pick_note_title_for(HudComposeVocab.COMPOSE_MISSION_DENY)
 
 func _pick_note_title_for(mission: String) -> String:
+	if HudArmyVocab.PICK_NOTE_TITLES.has(mission):
+		return String(HudArmyVocab.PICK_NOTE_TITLES[mission])
 	var verb := HudComposeVocab.verb_for_mission(mission)
 	if verb.is_empty():
 		return HudComposeVocab.PREY_PICK_NOTE_TITLE

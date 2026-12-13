@@ -1133,6 +1133,8 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         _hud_invoke("update_army", [snapshot["army"]])
         if map_view != null and map_view.has_method("set_army_units"):
             map_view.set_army_units(snapshot["army"])
+    if snapshot.has("army_learning") and SnapshotSections.changed(snapshot, "army_learning"):
+        _hud_invoke("update_army_learning", [snapshot["army_learning"]])
     # The armies of other peoples the viewer's people has sighted: the order of battle's pickers and the
     # event dock's Attack buttons both read it.
     if snapshot.has("sighted_armies") and SnapshotSections.changed(snapshot, "sighted_armies"):
@@ -2728,10 +2730,10 @@ static func format_band_order(payload: Dictionary) -> Dictionary:
             return {"line": "%s %s%s" % [head, action, address], "message": message}
     return {}
 
-## **`warrior_settings <faction> <band> [defence=<0..1>] [militia=none|half|all] [pursue=on|off] [front=strike_hard|wear_down]`** --
-## the Warrior card's settings for the next battle at the band's camp (`docs/plan_battles.md`). Only
-## the keys the payload NAMES are sent, so one control sends one setting and leaves the others as the
-## sim holds them. Declines on no band, on no setting, and on a militia word the grammar does not know.
+## **`warrior_settings <faction> <band> [defence=<0..1>] [militia=<n>] [pursue=on|off] [front=strike_hard|wear_down]`** --
+## the band's settings for the next battle at its camp (`docs/plan_battles.md`): `militia` is a head COUNT (the
+## militia card's stepper). Only the keys the payload NAMES are sent, so one control sends one setting and leaves
+## the others as the sim holds them. Declines on no band, on no setting and on a negative militia.
 static func format_warrior_settings(payload: Dictionary) -> Dictionary:
     var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
     if band_id == HudConst.NO_BAND_ID:
@@ -2745,10 +2747,10 @@ static func format_warrior_settings(payload: Dictionary) -> Dictionary:
             share, HudBattleVocab.DEFENCE_SHARE_DECIMALS)
         named += 1
     if payload.has("militia"):
-        var call := String(payload["militia"]).strip_edges().to_lower()
-        if not HudBattleVocab.MILITIA_CALLS.has(call):
+        var militia := int(payload["militia"])
+        if militia < 0:
             return {}
-        line += " " + HudBattleVocab.SETTING_MILITIA_FORMAT % call
+        line += " " + HudBattleVocab.SETTING_MILITIA_FORMAT % militia
         named += 1
     if payload.has("pursue"):
         line += " " + HudBattleVocab.SETTING_PURSUE_FORMAT % (
@@ -2796,7 +2798,8 @@ static func format_battle_order(payload: Dictionary) -> Dictionary:
     return {"line": line, "message": HudBattleVocab.BATTLE_ORDER_MESSAGE_FORMAT % [group.capitalize(), order]}
 
 ## **`unit_<verb> <faction> ...`** -- one order-of-battle command (`docs/plan_battles.md`, "The order of battle").
-## The payload's `verb` names it: `draft` (`band_id`, `warriors`, optional `name`), `resize` (`unit`, `warriors`),
+## The payload's `verb` names it: `new` (`unit`, the parent), `war_party` (`band_id`, `warriors`, `target_band`, optional
+## `food`; spelled `war_party <f> <band> <count> <target> [food=<n>]`), `resize` (`unit`, `warriors`, 0 allowed),
 ## `disband` (`unit`), `rename` (`unit`, `name`), `orders` (`unit` and `follow`, or any of `defence` / `front` /
 ## `pursue`), `request` (`unit`, `item`, and a `count` -- absent means back to the default) and `move`
 ## (`unit`, `parent`). Declines on an unknown verb, a missing id, or a setting the grammar does not know.
@@ -2807,16 +2810,16 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
     var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
     var unit := int(payload.get(HudArmyVocab.PAYLOAD_UNIT, HudArmyVocab.NO_UNIT))
     var head := "unit_%s %d" % [verb if verb != HudArmyVocab.VERB_ORDERS else "orders", faction]
-    if verb == HudArmyVocab.VERB_DRAFT:
+    if verb == HudArmyVocab.VERB_WAR_PARTY:
         var band := int(payload.get(HudArmyVocab.PAYLOAD_BAND, HudConst.NO_BAND_ID))
-        var warriors := int(payload.get(HudArmyVocab.PAYLOAD_WARRIORS, 0))
-        if band == HudConst.NO_BAND_ID or warriors <= 0:
+        var people := int(payload.get(HudArmyVocab.PAYLOAD_WARRIORS, 0))
+        var aim := int(payload.get(HudArmyVocab.PAYLOAD_TARGET, HudConst.NO_BAND_ID))
+        if band == HudConst.NO_BAND_ID or people <= 0 or aim == HudConst.NO_BAND_ID:
             return {}
-        var draft_line := "%s %d %d" % [head, band, warriors]
-        var label := String(payload.get(HudArmyVocab.PAYLOAD_NAME, "")).strip_edges()
-        if label != "":
-            draft_line += " " + HudArmyVocab.COMMAND_NAME_FORMAT % label
-        return {"line": draft_line, "message": HudArmyVocab.MESSAGE_DRAFT}
+        var party_line := "war_party %d %d %d %d" % [faction, band, people, aim]
+        if int(payload.get(HudArmyVocab.PAYLOAD_FOOD, 0)) > 0:
+            party_line += " " + HudArmyVocab.COMMAND_FOOD_FORMAT % int(payload[HudArmyVocab.PAYLOAD_FOOD])
+        return {"line": party_line, "message": HudArmyVocab.MESSAGE_WAR_PARTY}
     if unit == HudArmyVocab.NO_UNIT:
         return {}
     var base := "%s %d" % [head, unit]
@@ -2842,9 +2845,11 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
                 return {}
             return {"line": "%s %s" % [base, victory],
                 "message": HudArmyVocab.MESSAGE_VICTORY_FORMAT % victory.capitalize()}
+        HudArmyVocab.VERB_NEW:
+            return {"line": base, "message": HudArmyVocab.MESSAGE_NEW}
         HudArmyVocab.VERB_RESIZE:
-            var count := int(payload.get(HudArmyVocab.PAYLOAD_WARRIORS, 0))
-            if count <= 0:
+            var count := int(payload.get(HudArmyVocab.PAYLOAD_WARRIORS, -1))
+            if count < 0:
                 return {}
             return {"line": "%s %d" % [base, count], "message": HudArmyVocab.MESSAGE_RESIZE}
         HudArmyVocab.VERB_DISBAND:

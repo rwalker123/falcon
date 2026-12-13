@@ -3159,7 +3159,8 @@ fn spawn_predator_group_at(
     let (key, def) = candidates[rng.gen_range(0..candidates.len())];
     let steps = def.sample_route_len(rng);
     let route = build_short_route(pos, steps, width, height, tile_registry, tiles, rng)?;
-    let biomass = def.sample_biomass(rng);
+    // A predator group is one pack: `pack_size` bodies, never the rolled herd range.
+    let biomass = def.pack_biomass();
     let carrying_capacity = def.carrying_capacity();
     let id = format!("{PREDATOR_ID_PREFIX}{key}_{pack_idx:02}");
     Some(herd_from_species(
@@ -4182,15 +4183,19 @@ fn carnivore_carrying_capacity(
     width: u32,
     wrap: bool,
 ) -> Option<f32> {
-    Some(carnivore_k_at(
-        herd.current_pos,
-        def.combat.attack,
-        def.prey_per_biomass,
-        prey,
-        fauna.predators.prey_sense_radius,
-        width,
-        wrap,
-    ))
+    // A pack never grows past a pack: the prey-derived K is capped at one pack's biomass.
+    Some(
+        carnivore_k_at(
+            herd.current_pos,
+            def.combat.attack,
+            def.prey_per_biomass,
+            prey,
+            fauna.predators.prey_sense_radius,
+            width,
+            wrap,
+        )
+        .min(def.pack_biomass()),
+    )
 }
 
 /// **The position-parameterized prey-derived `K`** (Predators Phase 1a) — the one formula for a

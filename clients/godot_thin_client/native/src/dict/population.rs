@@ -2438,19 +2438,21 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "settlement_progress",
         &settlement_progress_dict(cohort.settlementProgress()),
     );
-    // **THE WARRIOR CARD** (`docs/plan_battles.md`): the army's defence share (0..1), the militia call
-    // ("none" / "half" / "all"), the pursue switch, the two TOE tables and the armed / short headcounts.
-    let _ = dict.insert("army_defence_share", f64::from(cohort.armyDefenceShare()));
-    let _ = dict.insert("militia_call", cohort.militiaCall().unwrap_or_default());
-    let _ = dict.insert("pursue_broken", cohort.pursueBroken());
+    // **THE MILITIA CARD** (`docs/plan_battles.md`): the militia count, the soldiers this band's tribe
+    // or city levies from it and the guard that levies them, the two TOE tables and the armed / short
+    // headcounts.
+    let _ = dict.insert("militia", i64::from(cohort.militia()));
+    let _ = dict.insert("levied_soldiers", i64::from(cohort.leviedSoldiers()));
+    let _ = dict.insert(
+        "levy_government",
+        cohort.levyGovernment().unwrap_or_default(),
+    );
     let _ = dict.insert("army_toe", &toe_rows_to_array(cohort.armyToe()));
     let _ = dict.insert("militia_toe", &toe_rows_to_array(cohort.militiaToe()));
     let _ = dict.insert("armed_count", f64::from(cohort.armedCount()));
     let _ = dict.insert("armed_short", f64::from(cohort.armedShort()));
     let _ = dict.insert("militia_short", f64::from(cohort.militiaShort()));
-    // The front order ("strike_hard" / "wear_down") and the army's and militia's skill level with its
-    // tier word ("raw" / "trained" / "seasoned" / "veteran").
-    let _ = dict.insert("front_order", cohort.frontOrder().unwrap_or_default());
+    // The army's and militia's skill level with its tier word ("raw" / "trained" / "seasoned" / "veteran").
     let _ = dict.insert("army_skill", f64::from(cohort.armySkill()));
     let _ = dict.insert(
         "army_skill_tier",

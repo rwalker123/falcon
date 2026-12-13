@@ -13,10 +13,7 @@ use super::muster::{muster, Bare, MusterInput};
 use super::round::{fight_turn, Bodies, RoundContext};
 use super::system::battle_seed;
 use super::unit_battle::{attacker_line, send_home_here, PartyParts, UnitPass};
-use super::{
-    Attacker, Battle, BattleGroup, BattleId, BattleSite, GroupKind, GroupOrder, MilitiaCall,
-    Surprise,
-};
+use super::{Attacker, Battle, BattleGroup, BattleId, BattleSite, GroupKind, GroupOrder, Surprise};
 use crate::army::{MarchTarget, OrderOfBattle, UnitId};
 use crate::components::{ExpeditionPhase, ResidentBand, Tile};
 use crate::grid_utils::hex_distance_wrapped;
@@ -93,7 +90,7 @@ pub(super) fn resolve_recon_skirmishes(
             warriors: scouts,
             defence_share: 0.0,
             workers_in_camp: 0.0,
-            militia_call: MilitiaCall::None,
+            militia: 0.0,
             weapons: &[],
             bare: Bare {
                 attack: person.attack,
@@ -158,7 +155,7 @@ pub(super) fn resolve_recon_skirmishes(
                 cohort.apply_wounded(scalar_from_f32(hurt), scalar_from_f32(hurt), wound_turns);
                 if index == 0 {
                     if let Some(found) = oob.units.get_mut(&chaser.unit) {
-                        found.warriors = cohort.work_pool();
+                        found.sent = cohort.work_pool();
                     }
                 }
             }

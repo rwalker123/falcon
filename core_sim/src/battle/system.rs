@@ -233,7 +233,7 @@ pub(super) fn camp_muster(
         warriors: camp.warriors,
         defence_share: orders.defence_share,
         workers_in_camp: camp.in_camp(),
-        militia_call: allocation.militia_call,
+        militia: allocation.militia as f32,
         weapons,
         bare,
         army_order: Default::default(),
@@ -308,6 +308,31 @@ fn find_attacker<'a>(
 /// the `parties` query it is looked up in).
 type PartyIds = (Entity, &'static BandId);
 
+/// **The peoples that fought a battle**: the camp's owner, and a marching unit's people. A pack
+/// has no people, so a battle against one credits the camp's alone.
+fn fighting_factions(
+    battle: &super::Battle,
+    army: &OrderOfBattle,
+    bands: &Query<CampParts, With<ResidentBand>>,
+) -> std::collections::BTreeSet<crate::FactionId> {
+    let mut factions = std::collections::BTreeSet::new();
+    if let super::BattleSite::Camp(band) = battle.site {
+        factions.extend(
+            bands
+                .iter()
+                .find(|(_, id, ..)| **id == band)
+                .map(|(_, _, cohort, ..)| cohort.faction),
+        );
+    }
+    if let super::Attacker::Unit { faction, .. } = &battle.attacker {
+        factions.insert(*faction);
+    }
+    for unit in battle.groups.iter().filter_map(|group| group.unit) {
+        factions.extend(army.get(unit).map(|found| found.faction));
+    }
+    factions
+}
+
 /// **Resolve every camp's battle for the turn.** Runs after labor, where the raid did.
 #[allow(clippy::too_many_arguments)]
 pub fn resolve_battles(
@@ -326,6 +351,7 @@ pub fn resolve_battles(
     visibility: Option<Res<crate::visibility::VisibilityLedger>>,
     mut parties: Query<PartyParts, Without<ResidentBand>>,
     party_ids: Query<PartyIds>,
+    army_config: Option<Res<crate::army_config::ArmyConfigHandle>>,
 ) {
     let recon_parties: BTreeMap<BandId, Entity> =
         party_ids.iter().map(|(entity, id)| (*id, entity)).collect();
@@ -345,7 +371,16 @@ pub fn resolve_battles(
     let empty_graze = GrazeRegistry::default();
     let graze = graze.as_deref().unwrap_or(&empty_graze);
 
-    // A battle that ended on an earlier turn has been published; drop it.
+    // A battle that ended on an earlier turn has been published; credit the peoples that fought
+    // it toward the next size of unit they learn, then drop it.
+    if let (Some(army), Some(army_config)) = (army.as_deref_mut(), army_config.as_deref()) {
+        let config = army_config.get();
+        for battle in battles.by_id.values().filter(|b| b.outcome.is_some()) {
+            for faction in fighting_factions(battle, army, &bands) {
+                army.register_battle(faction, &config);
+            }
+        }
+    }
     battles.by_id.retain(|_, battle| battle.outcome.is_none());
 
     // **Marching units fight first**: a camp whose battle has a marching attacker is settled here
@@ -434,7 +469,7 @@ pub fn resolve_battles(
                 &alloc,
                 army.as_deref().map_or_else(
                     || UnitOrders::opening(&combat.battle),
-                    |tree| tree.home_orders(band_id, &combat.battle),
+                    |tree| tree.camp_orders(band_id, &combat.battle),
                 ),
                 &weapons,
                 Bare {

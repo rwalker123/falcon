@@ -8,19 +8,13 @@
 
 use bevy::prelude::World;
 
-use super::{Battles, FrontOrder, GroupKind, GroupOrder, MilitiaCall, Pursuit};
+use super::{Battles, FrontOrder, GroupKind, GroupOrder, Pursuit};
 use crate::command_seam::CommandRefusal;
 use crate::labor_commands::{refused, select_starting_band};
 use crate::orders::FactionId;
 use crate::resources::CommandEventKind;
 use crate::LaborAllocation;
 
-/// The wire word for [`MilitiaCall::None`].
-const CALL_NONE: &str = "none";
-/// The wire word for [`MilitiaCall::Half`].
-const CALL_HALF: &str = "half";
-/// The wire word for [`MilitiaCall::All`].
-const CALL_ALL: &str = "all";
 /// The wire word for [`FrontOrder::StrikeHard`].
 pub const FRONT_STRIKE_HARD: &str = "strike_hard";
 /// The wire word for [`FrontOrder::WearThemDown`].
@@ -41,11 +35,9 @@ const ORDER_RETREAT: &str = "retreat";
 pub struct WarriorSettingsApplied {
     pub band_label: String,
     pub band_id: Option<crate::components::BandId>,
-    /// The card as it now stands: the Home unit's effective defence share, call, pursue.
+    /// The card as it now stands: the camp's effective defence share, militia count, pursue.
     pub defence_share: f32,
-    pub militia_call: MilitiaCall,
-    /// [`Self::militia_call`] as the wire spells it.
-    pub militia_word: &'static str,
+    pub militia: u32,
     pub pursue: Pursuit,
     pub front: FrontOrder,
     /// [`Self::front`] as the wire spells it.
@@ -87,17 +79,15 @@ pub(crate) fn pursuit_of(on: bool) -> Pursuit {
     }
 }
 
-fn parse_call(word: &str) -> Option<MilitiaCall> {
-    match word {
-        CALL_NONE => Some(MilitiaCall::None),
-        CALL_HALF => Some(MilitiaCall::Half),
-        CALL_ALL => Some(MilitiaCall::All),
-        _ => None,
-    }
+/// **A new band's militia**: `battle.militia_opening_share` of its working-age workers, rounded.
+/// The one function the opening bands and a splinter both open their militia through.
+pub fn opening_militia(working: f32, opening_share: f32) -> u32 {
+    (working * opening_share).round().max(0.0) as u32
 }
 
-/// **SET THE WARRIOR CARD** — the body of `warrior_settings <faction> <band> [defence=] [militia=]
-/// [pursue=] [front=]`. A setting left `None` stands as it was; at least one must be given. The card is
+/// **SET THE WARRIOR CARD** — the body of `warrior_settings <faction> <band> [defence=] [militia=<n>]
+/// [pursue=] [front=]`. `militia` is a count of workers; `defence`, `pursue` and `front` are the
+/// orders of the unit the camp musters its home Squads under. A setting left `None` stands as it was; at least one must be given. The card is
 /// standing intent, read when the next battle opens ([`super::camp_preview`] reads it for the
 /// cohort's numbers); a battle under way keeps the groups it opened with.
 pub fn apply_warrior_settings(
@@ -105,12 +95,12 @@ pub fn apply_warrior_settings(
     faction: FactionId,
     band: u64,
     defence_share: Option<f32>,
-    militia_call: Option<&str>,
+    militia: Option<u32>,
     pursue: Option<bool>,
     front: Option<&str>,
 ) -> Result<WarriorSettingsApplied, CommandRefusal> {
     let kind = CommandEventKind::BattleRound;
-    if defence_share.is_none() && militia_call.is_none() && pursue.is_none() && front.is_none() {
+    if defence_share.is_none() && militia.is_none() && pursue.is_none() && front.is_none() {
         return Err(refused(
             kind,
             "warrior_settings names nothing to set (defence, militia, pursue or front).",
@@ -135,17 +125,6 @@ pub fn apply_warrior_settings(
             ));
         }
     }
-    let call = match militia_call {
-        None => None,
-        Some(word) => Some(parse_call(word).ok_or_else(|| {
-            refused(
-                kind,
-                format!(
-                    "'{word}' is not a militia call; use {CALL_NONE}, {CALL_HALF} or {CALL_ALL}."
-                ),
-            )
-        })?),
-    };
     let selected = select_starting_band(world, faction, Some(band), "warrior_settings")
         .map_err(|reason| refused(kind, reason))?;
     let Some(band_id) = selected.id else {
@@ -157,8 +136,8 @@ pub fn apply_warrior_settings(
             format!("{} has no labor card to set.", selected.label),
         ));
     }
-    // **Stance, front line and pursuit are the band's Home unit's own orders**, started from the set
-    // it follows now; the militia call stays on the labor card.
+    // **Stance, front line and pursuit are the orders of the unit the camp's home Squads muster
+    // under**, started from the set it follows now; the militia count stays on the labor card.
     crate::army::sync_order_of_battle_world(world);
     let battle = world
         .resource::<crate::combat_config::CombatConfigHandle>()
@@ -166,32 +145,38 @@ pub fn apply_warrior_settings(
         .battle
         .clone();
     let mut oob = world.resource_mut::<crate::army::OrderOfBattle>();
-    let Some(home) = oob.band_unit(band_id, crate::army::UnitKind::Home) else {
-        return Err(refused(
-            kind,
-            format!("{} has no home guard in the army.", selected.label),
-        ));
-    };
-    let mut set = oob.effective_orders(home, &battle).0;
+    let camp_unit = oob.camp_unit(band_id);
+    let mut set = camp_unit.map_or_else(
+        || crate::army::UnitOrders::opening(&battle),
+        |unit| oob.effective_orders(unit, &battle).0,
+    );
     if defence_share.is_some() || front.is_some() || pursue.is_some() {
+        let Some(unit) = camp_unit else {
+            return Err(refused(
+                kind,
+                format!(
+                    "{} has no soldiers at home to give orders to; set them on a unit of the guard.",
+                    selected.label
+                ),
+            ));
+        };
         crate::army::orders::write_orders(&mut set, defence_share, front, pursue);
-        if let Some(unit) = oob.units.get_mut(&home) {
+        if let Some(unit) = oob.units.get_mut(&unit) {
             unit.orders = Some(set);
         }
     }
     let mut allocation = world
         .get_mut::<LaborAllocation>(selected.entity)
         .expect("checked above");
-    if let Some(call) = call {
-        allocation.militia_call = call;
+    if let Some(militia) = militia {
+        allocation.militia = militia;
     }
-    let militia_call = allocation.militia_call;
+    let militia = allocation.militia;
     Ok(WarriorSettingsApplied {
         band_label: selected.label,
         band_id: selected.id,
         defence_share: set.defence_share,
-        militia_call,
-        militia_word: crate::snapshot::battles::militia_call_word(militia_call),
+        militia,
         pursue: set.pursue,
         front: set.front,
         front_word: front_word(set.front),

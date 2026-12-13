@@ -794,9 +794,10 @@ fn main() {
             Command::ClaimSeat {
                 request_id,
                 faction,
+                ai,
                 reply,
             } => {
-                let answer = answer_seat_claim(&app, &mut seats, connection, faction);
+                let answer = answer_seat_claim(&app, &mut seats, connection, faction, ai);
                 // Before the reply, so the token the client is about to present is already bound to
                 // its seat by the time the client's stream socket can offer it.
                 sync_seat_delivery(&mut app, &seats, &snapshot_flat_server);
@@ -1120,7 +1121,7 @@ fn settle_open_turn(
         ),
     };
     let awaiting = app.world.resource::<TurnQueue>().awaiting();
-    let was_waiting = turn_gate.deadline().is_some();
+    let was_waiting = turn_gate.is_waiting();
     match turn_gate.assess(&awaiting, seats, Instant::now(), limits) {
         TurnWait::Idle => {}
         TurnWait::Wait { silent_seats, .. } => {
@@ -1163,9 +1164,10 @@ fn answer_seat_claim(
     seats: &mut SeatRegistry,
     connection: ConnectionId,
     faction: FactionId,
+    ai: bool,
 ) -> SeatClaimReply {
     let roster = app.world.resource::<FactionRegistry>().factions().to_vec();
-    match seats.claim(faction, connection, &roster) {
+    match seats.claim_as(faction, connection, &roster, ai) {
         Ok(token) => {
             info!(
                 target: "shadow_scale::server",
@@ -1689,7 +1691,7 @@ enum Command {
         faction: FactionId,
         band_id: u64,
         defence_share: Option<f32>,
-        militia_call: Option<String>,
+        militia: Option<u32>,
         pursue: Option<bool>,
         front: Option<String>,
     },
@@ -1881,6 +1883,8 @@ enum Command {
     ClaimSeat {
         request_id: u64,
         faction: FactionId,
+        /// The claimant is an AI driver (its silence is timed out; a human's is not).
+        ai: bool,
         reply: Sender<QueryReplyEnvelope>,
     },
     /// **The seat of a closed connection goes back.** Not a wire payload at all: the connection's own
@@ -7338,7 +7342,7 @@ fn handle_bench_auto(
     );
 }
 
-/// **A VERB ON THE ORDER OF BATTLE** - `unit_draft`, `unit_resize`, `unit_disband`, `unit_rename`,
+/// **A VERB ON THE ORDER OF BATTLE** - `unit_new`, `war_party`, `unit_resize`, `unit_disband`, `unit_rename`,
 /// `unit_orders`, `unit_request`, `unit_move` (`.claude/rules/core_sim/battles.md` -> "The order of
 /// battle"). A refusal rides the `battle_round` feed channel and changes nothing; an applied verb
 /// files one line on the band the unit holds.
@@ -7351,11 +7355,20 @@ fn handle_unit_order(
     use sim_runtime::UnitOrderAction;
     let world = &mut app.world;
     let result = match &action {
-        UnitOrderAction::Draft {
+        UnitOrderAction::New { parent } => unit_orders::apply_unit_new(world, faction, *parent),
+        UnitOrderAction::WarParty {
             band_id,
-            warriors,
-            name,
-        } => unit_orders::apply_unit_draft(world, faction, *band_id, *warriors, name.as_deref()),
+            count,
+            target_band,
+            food_turns,
+        } => core_sim::army::march::apply_war_party(
+            world,
+            faction,
+            *band_id,
+            *count,
+            *target_band,
+            *food_turns,
+        ),
         UnitOrderAction::Resize { unit, warriors } => {
             unit_orders::apply_unit_resize(world, faction, *unit, *warriors)
         }
@@ -7443,7 +7456,7 @@ fn handle_warrior_settings(
     faction: FactionId,
     band_id: u64,
     defence_share: Option<f32>,
-    militia_call: Option<String>,
+    militia: Option<u32>,
     pursue: Option<bool>,
     front: Option<String>,
 ) {
@@ -7452,7 +7465,7 @@ fn handle_warrior_settings(
         faction,
         band_id,
         defence_share,
-        militia_call.as_deref(),
+        militia,
         pursue,
         front.as_deref(),
     ) {
@@ -7482,7 +7495,7 @@ fn handle_warrior_settings(
         Some(format!(
             "status=applied action=warrior_settings band={band_id} defence={} militia={} pursue={} front={}",
             applied.defence_share,
-            applied.militia_word,
+            applied.militia,
             applied.pursue == core_sim::battle::Pursuit::Pursue,
             applied.front_word,
         )),
@@ -9309,14 +9322,14 @@ fn command_from_payload(
             faction_id,
             band_id,
             defence_share,
-            militia_call,
+            militia,
             pursue,
             front,
         } => Some(Command::WarriorSettings {
             faction: FactionId(faction_id),
             band_id,
             defence_share,
-            militia_call,
+            militia,
             pursue,
             front,
         }),
@@ -9488,9 +9501,11 @@ fn command_from_payload(
         ProtoCommandPayload::ClaimSeat {
             request_id,
             faction_id,
+            ai,
         } => Some(Command::ClaimSeat {
             request_id,
             faction: FactionId(faction_id),
+            ai,
             reply: reply.clone(),
         }),
         ProtoCommandPayload::NewGame {
@@ -10691,19 +10706,11 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             faction,
             band_id,
             defence_share,
-            militia_call,
+            militia,
             pursue,
             front,
         } => {
-            handle_warrior_settings(
-                app,
-                faction,
-                band_id,
-                defence_share,
-                militia_call,
-                pursue,
-                front,
-            );
+            handle_warrior_settings(app, faction, band_id, defence_share, militia, pursue, front);
         }
         Command::UnitOrder { faction, action } => {
             handle_unit_order(app, faction, action);
@@ -29858,7 +29865,7 @@ mod tests {
         // how to build a road.
         let mut seats = SeatRegistry::default();
         seats
-            .claim(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER)
+            .claim_as(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER, true)
             .expect("the intruder takes the rival seat");
         seats
             .claim(HOME, HOME_CLIENT, &TWO_SEAT_ROSTER)
@@ -30056,7 +30063,7 @@ mod tests {
             .claim(HOME, HOME_CLIENT, &TWO_SEAT_ROSTER)
             .expect("the human sits down");
         seats
-            .claim(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER)
+            .claim_as(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER, true)
             .expect("and so does the rival's client");
 
         for (label, query) in faction_bearing_queries(HOME) {
@@ -30125,7 +30132,7 @@ mod tests {
             .claim(HOME, HOME_CLIENT, &TWO_SEAT_ROSTER)
             .expect("home sits down");
         seats
-            .claim(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER)
+            .claim_as(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER, true)
             .expect("and so does the rival");
 
         let opening_tick = tick_of(&app);
@@ -30201,7 +30208,7 @@ mod tests {
             .claim(HOME, HOME_CLIENT, &TWO_SEAT_ROSTER)
             .expect("home sits down");
         seats
-            .claim(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER)
+            .claim_as(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER, true)
             .expect("and so does the rival");
 
         let opening_tick = tick_of(&app);
@@ -30329,7 +30336,7 @@ mod tests {
             .claim(HOME, HOME_CLIENT, &TWO_SEAT_ROSTER)
             .expect("home sits down");
         seats
-            .claim(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER)
+            .claim_as(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER, true)
             .expect("and so does the rival");
         let flat = loopback_snapshot_server();
 
@@ -30448,6 +30455,7 @@ mod tests {
             payload: ProtoCommandPayload::ClaimSeat {
                 request_id,
                 faction_id: HOME.0,
+                ai: false,
             },
             correlation_id: None,
         };
@@ -30473,6 +30481,7 @@ mod tests {
             let Command::ClaimSeat {
                 request_id: echoed,
                 faction,
+                ai,
                 reply,
             } = command
             else {
@@ -30481,7 +30490,7 @@ mod tests {
             assert_eq!(echoed, request_id);
             assert_eq!(faction, HOME, "the seat asked for survives the wire");
 
-            let answer = answer_seat_claim(&app, &mut seats, connection, faction);
+            let answer = answer_seat_claim(&app, &mut seats, connection, faction, ai);
             reply
                 .send(QueryReplyEnvelope {
                     request_id: echoed,
@@ -30609,7 +30618,7 @@ mod tests {
         // host alike.
         let logged_before_the_refusals = log.as_ref().expect("the log").entries.len();
         seats
-            .claim(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER)
+            .claim_as(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER, true)
             .expect("the second player sits down");
         for sender in [
             HOME_CLIENT,
@@ -30663,7 +30672,7 @@ mod tests {
         // discloses nothing, so nobody is refused it — the playtest where a `sim_ai` rival claimed
         // its seat after the client pushed "fog off" left a world nobody could fog again.
         seats
-            .claim(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER)
+            .claim_as(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER, true)
             .expect("the second player sits down again");
         for sender in [
             HOME_CLIENT,
@@ -30791,7 +30800,7 @@ mod tests {
             .claim(HOME, HOME_CLIENT, &TWO_SEAT_ROSTER)
             .expect("the human sits down");
         seats
-            .claim(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER)
+            .claim_as(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER, true)
             .expect("and so does the rival's client");
 
         // The sweep: the whole family classified in one place.
@@ -30859,7 +30868,7 @@ mod tests {
             .claim(HOME, HOME_CLIENT, &TWO_SEAT_ROSTER)
             .expect("home sits down");
         seats
-            .claim(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER)
+            .claim_as(RIVAL, RIVAL_CLIENT, &TWO_SEAT_ROSTER, true)
             .expect("and so does the rival");
 
         let opening_tick = tick_of(&app);

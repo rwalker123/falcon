@@ -8366,29 +8366,29 @@ const SYMBOL_LEGEND_FRAME := "unit_symbol_legend"
 func _symbol_unit(id: int, name: String, kind: String, parent: int, tile: Vector2i, warriors: int,
 		level: int, status: String = "home") -> Dictionary:
 	return {"id": id, "name": name, "kind": kind, "parent": parent, "x": tile.x, "y": tile.y,
-		"warriors": warriors, "level": level, "status": status, "band": SYMBOL_BAND_ID,
+		"warriors": warriors, "level": level, "status": status, "home_band": SYMBOL_BAND_ID, "has_home_band": true,
 		"battle": 0, "in_supply": true, "target_band": 0, "target_unit": 0}
 
 func _symbol_army() -> Array:
 	var units: Array = []
-	units.append(_symbol_unit(1, "Fen Host", "army", 0, Vector2i.ZERO, 120, 4))
-	var home := _symbol_unit(2, "Home guard", "home", 1, SYMBOL_HOME_TILE, 12, 0)
+	units.append(_symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4))
+	var home := _symbol_unit(2, "Home squad", "squad", 1, SYMBOL_HOME_TILE, 12, 0)
 	home["battle"] = 1
 	units.append(home)
-	var spears := _symbol_unit(3, "Spear company", "drafted", 1, SYMBOL_STACK_TILE, 20, 1, "marching")
+	var spears := _symbol_unit(3, "Spear company", "unit", 1, SYMBOL_STACK_TILE, 20, 1, "marching")
 	spears["target_band"] = SYMBOL_BAND_ID
 	units.append(spears)
-	units.append(_symbol_unit(4, "Axe company", "drafted", 1, SYMBOL_STACK_TILE, 14, 1, "marching"))
-	var wolves := _symbol_unit(6, "Wolf company", "drafted", 1, SYMBOL_ENGAGED_TILE, 9, 1, "engaged")
+	units.append(_symbol_unit(4, "Axe company", "unit", 1, SYMBOL_STACK_TILE, 14, 1, "marching"))
+	var wolves := _symbol_unit(6, "Wolf company", "unit", 1, SYMBOL_ENGAGED_TILE, 9, 1, "engaged")
 	wolves["battle"] = 2
 	units.append(wolves)
-	units.append(_symbol_unit(8, "Third Army", "drafted", 1, SYMBOL_STAFF_TILE, 30, 3, "marching"))
-	var cut_off := _symbol_unit(9, "Far company", "drafted", 8, SYMBOL_SUPPLY_TILE, 6, 1, "marching")
+	units.append(_symbol_unit(8, "Third Army", "unit", 1, SYMBOL_STAFF_TILE, 30, 3, "marching"))
+	var cut_off := _symbol_unit(9, "Far company", "unit", 8, SYMBOL_SUPPLY_TILE, 6, 1, "marching")
 	cut_off["target_band"] = SYMBOL_BAND_ID
 	cut_off["in_supply"] = false
 	units.append(cut_off)
 	for i in range(SYMBOL_FAN_COUNT):
-		units.append(_symbol_unit(10 + i, "Squad %d" % (i + 1), "drafted", 1, SYMBOL_FAN_TILE, 5 + i, 0, "marching"))
+		units.append(_symbol_unit(10 + i, "Squad %d" % (i + 1), "unit", 1, SYMBOL_FAN_TILE, 5 + i, 0, "marching"))
 	return units
 
 func _symbol_sighted() -> Array:
@@ -8570,10 +8570,10 @@ func _display_camp_scenario(dims: Vector2i, army: Array, sighted: Array, foreign
 	_center_symbols_on(SYMBOL_HOME_TILE)
 
 func _symbol_home_army(guard_status: String, guard_tile: Vector2i) -> Array:
-	var guard := _symbol_unit(2, "Home guard", "home", 1, guard_tile, 12, 0, guard_status)
+	var guard := _symbol_unit(2, "Home squad", "squad", 1, guard_tile, 12, 0, guard_status)
 	# The band's own unit stands in camp too (the shape a fresh game opens on); it must draw nothing there.
-	var band_unit := _symbol_unit(SYMBOL_CAMP_BAND_UNIT, "Rushford", "band", 1, SYMBOL_HOME_TILE, 4, 0, "home")
-	return [_symbol_unit(1, "Fen Host", "army", 0, Vector2i.ZERO, 120, 4), band_unit, guard]
+	var band_unit := _symbol_unit(SYMBOL_CAMP_BAND_UNIT, "Rushford", "guard", 1, SYMBOL_HOME_TILE, 4, 0, "home")
+	return [_symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4), band_unit, guard]
 
 func _unit_symbol_camp_states() -> void:
 	for scenario in [["near", Vector2i(GRID_W, GRID_H)], ["mid", SYMBOL_MID_GRID], ["far", SYMBOL_FAR_GRID]]:

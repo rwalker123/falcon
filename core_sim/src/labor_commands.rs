@@ -887,7 +887,15 @@ pub fn apply_assign_labor(
             }
         },
         Some(LaborRole::Scout) => LaborTarget::Scout,
-        Some(LaborRole::Warrior) => LaborTarget::Warrior,
+        // **Soldiers are raised by the tribe's or city's levy, never by a hand count**: the Warrior
+        // row is the sim's, written from the guard's Squads (`unit_resize`).
+        Some(LaborRole::Warrior) => {
+            return Err(refused(
+                CommandEventKind::CancelOrder,
+                "assign_labor: soldiers are raised by your tribe or city; set a Squad's want with unit_resize."
+                    .to_string(),
+            ));
+        }
         // **The road-keeping role** (`docs/plan_standing_upkeep.md` §4.13) — the one keeping POOL
         // left (`docs/plan_site_crews.md` §1: a site's own crew keeps it). What its hands hold is not
         // a source row but the road TILES THIS BAND IS THE KEEPER OF — the ones it graded or paved,

@@ -447,9 +447,9 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         | CommandPayload::BenchAuto { band_id, .. }
         // …and the two battle verbs: the Warrior card and a battle's groups belong to one camp.
         | CommandPayload::WarriorSettings { band_id, .. }
-        // ...and drafting a unit: it takes warriors from ONE band's home guard.
+        // ...and a war party: it takes its people from ONE band's militia.
         | CommandPayload::UnitOrder {
-            action: UnitOrderAction::Draft { band_id, .. },
+            action: UnitOrderAction::WarParty { band_id, .. },
             ..
         }
         | CommandPayload::BattleOrder { band_id, .. }
@@ -873,16 +873,14 @@ mod tests {
         }
     }
 
-    /// **`unit_draft` is band-addressed and every other `unit_*` verb names a unit**, each stated on
+    /// **`war_party` is band-addressed and every other `unit_*` verb names a unit**, each stated on
     /// the parsed variant rather than left to the catch-all arm.
     #[test]
-    fn unit_draft_names_its_band_and_the_other_unit_verbs_are_explicitly_not_band_addressed() {
-        assert_eq!(handle_of("unit_draft 0 71204 6"), "named 71204");
-        assert_eq!(
-            handle_of("unit_draft 0 71204 6 name=The Vanguard"),
-            "named 71204"
-        );
+    fn war_party_names_its_band_and_the_other_unit_verbs_are_explicitly_not_band_addressed() {
+        assert_eq!(handle_of("war_party 0 71204 6 9"), "named 71204");
+        assert_eq!(handle_of("war_party 0 71204 6 9 food=4"), "named 71204");
         for line in [
+            "unit_new 0 4",
             "unit_resize 0 4 9",
             "unit_disband 0 4",
             "unit_rename 0 4 Old Guard",

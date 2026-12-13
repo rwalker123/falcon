@@ -20,7 +20,7 @@ use super::system::{battle_seed, weapons_on_hand, CampParts};
 use super::unit_battle::{attacker_line, send_home_here, PartyParts, UnitPass};
 use super::{
     Attacker, Battle, BattleGroup, BattleId, BattleOutcome, BattleSite, Battles, GroupKind,
-    GroupOrder, MilitiaCall,
+    GroupOrder,
 };
 use crate::army::{MarchPhase, MarchTarget, OrderOfBattle, UnitId};
 use crate::belief::BeliefRegistry;
@@ -175,7 +175,7 @@ fn open_field_battles(
                 warriors: cohort.fight_pool() as f32,
                 defence_share: orders.defence_share,
                 workers_in_camp: 0.0,
-                militia_call: MilitiaCall::None,
+                militia: 0.0,
                 weapons: &weapons,
                 bare: Bare {
                     attack: person.attack,
@@ -397,7 +397,7 @@ fn unit_group(
         warriors: cohort.fight_pool() as f32,
         defence_share: orders.defence_share,
         workers_in_camp: 0.0,
-        militia_call: MilitiaCall::None,
+        militia: 0.0,
         weapons: &weapons,
         bare: Bare {
             attack: person.attack,
@@ -555,7 +555,7 @@ fn fight_field(
         );
         belief.credit_deaths(site, died.to_f32(), &belief_cfg);
         if let Some(found) = oob.units.get_mut(unit) {
-            found.warriors = cohort.work_pool();
+            found.sent = cohort.work_pool();
         }
         if let Some(wear) = gear.as_mut() {
             for tally in reports

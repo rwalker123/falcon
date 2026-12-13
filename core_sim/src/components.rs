@@ -3715,9 +3715,11 @@ impl LaborTarget {
             | LaborTarget::Extract { .. }
             | LaborTarget::Tile { .. }
             | LaborTarget::Band { .. }
-            | LaborTarget::Roadwork => true,
+            | LaborTarget::Roadwork
+            // A tribe's levy row for its guard's soldiers: the sim deals it from the levy budget.
+            | LaborTarget::Warrior => true,
             LaborTarget::Hunt { move_with_herd, .. } => !move_with_herd,
-            LaborTarget::Scout | LaborTarget::Warrior => false,
+            LaborTarget::Scout => false,
         }
     }
 
@@ -4362,11 +4364,6 @@ pub struct ShedFacts {
     /// as [`SourceShedFacts::default`] for the rows it does not cover, so a fixture may state only
     /// the rows it is about.
     pub sources: Vec<SourceShedFacts>,
-    /// **Something is coming for this band** — the same trigger `advance_predator_raids` fires on,
-    /// read one system earlier in the same tick. Step 2 sheds the guard only while this is `false`;
-    /// a threatened band's warriors wait for step 7, below every row that had nothing invested in
-    /// it, because pulling the guard under a real threat can cost people.
-    pub threatened: bool,
     /// **Hands on [`LaborTarget::Roadwork`] the band's road keeping bill does not need** — what
     /// step 3 spends before anything that costs output. Measured against the allocation as the
     /// player left it, before a single hand is shed. Roadwork is the one keeping **pool** left
@@ -4464,9 +4461,6 @@ pub const NO_SCOUTING_RANGE: u32 = 0;
 /// overwritten by the act of editing the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShedStep {
-    /// **2 — a warrior, while nothing threatens the band.** A guard against nothing is the cheapest
-    /// hand in the allocation.
-    UnthreatenedWarrior,
     /// **3 — a Roadwork keeper above the keeping demand.** The bill is still met in full, so nothing
     /// rots. Roadwork is the only keeping **pool**: a site's own keeping hands sit inside its row,
     /// and a hand above that line is step 5's (`docs/plan_site_crews.md` §2.6).
@@ -4487,9 +4481,6 @@ pub enum ShedStep {
     /// **6 — empty the least-productive source carrying no improvement and no declared build.** The row
     /// ends, and nothing invested ends with it.
     EmptyUnimproved,
-    /// **7 — a warrior, unconditionally.** Below step 6 because pulling the guard under a real threat
-    /// can cost people, which is worse than losing a row that had nothing invested in it.
-    Warrior,
     /// **8 — a keeper below the demand.** Improvements begin to rot, which is gradual and
     /// recoverable. A **Roadwork** keeper first — a lost road is re-earned by traffic alone, with no
     /// command typed and no crew staffed, where a feral patch wants a `Cultivate` and a shed herd is
@@ -6921,9 +6912,10 @@ pub struct LaborAllocation {
     /// assignments and the fund mode, and it is `SimState` by the same route they are
     /// (`capture_sim_state` clones the whole component).
     pub builds: Vec<BuildDeclaration>,
-    /// **The Warrior card's militia call** — how much of the workers in camp are raised when a camp
-    /// is attacked ([`crate::battle::MilitiaCall`]); opens at `None`.
-    pub militia_call: crate::battle::MilitiaCall,
+    /// **The band's militia**: how many of its workers answer the call when its camp is attacked
+    /// or a war party is raised. A count, clamped to the working-age workers in camp at use; a
+    /// new band opens at `battle.militia_opening_share` of its workers.
+    pub militia: u32,
     /// **The band's skill levels** - the army's and the militia's ([`crate::battle::BandSkill`]).
     /// State, not intent: it rides the save with the component and is outside the equality.
     pub skill: crate::battle::BandSkill,
@@ -7027,7 +7019,7 @@ impl PartialEq for LaborAllocation {
             && self.handed_rows == other.handed_rows
             && self.upkeep_fund_mode == other.upkeep_fund_mode
             && self.builds == other.builds
-            && self.militia_call == other.militia_call
+            && self.militia == other.militia
     }
 }
 
@@ -8932,12 +8924,6 @@ impl LaborAllocation {
         // ## Nothing is lost
         // (There is no step 1: the Scout row is the sim's to place each turn, zeroed before the shed
         // and restaffed after it, so it never reaches the shed to give a hand.)
-        // 2. A warrior, if nothing threatens the band.
-        if !facts.threatened {
-            if let Some(index) = self.staffed_role_row(&LaborTarget::Warrior) {
-                return Some((ShedPick::Row(index), ShedStep::UnthreatenedWarrior));
-            }
-        }
         // 3. A Roadwork keeper above the keeping demand.
         if facts.spare_roadwork_keepers > NO_SPARE_KEEPERS {
             if let Some(index) = self.staffed_role_row(&LaborTarget::Roadwork) {
@@ -8982,10 +8968,6 @@ impl LaborAllocation {
                 && !self.row_carries_a_queued_build(assignment)
         }) {
             return Some((ShedPick::Row(index), ShedStep::EmptyUnimproved));
-        }
-        // 7. A warrior, unconditionally.
-        if let Some(index) = self.staffed_role_row(&LaborTarget::Warrior) {
-            return Some((ShedPick::Row(index), ShedStep::Warrior));
         }
         // 8. A keeper below the demand — improvements begin to rot. A Roadwork keeper first, then a
         //    site hand below its keeping need, least-productive improved site first. A site
@@ -9982,45 +9964,6 @@ mod tests {
         assert_eq!(allocation.homeward[0].cargo, CARGO, "...nor their cargo");
     }
 
-    /// **STEP 2 — A WARRIOR GIVES WHILE NOTHING THREATENS THE BAND**, ahead of a keeper the bill does
-    /// not need. Threaten the band and the same allocation sheds the spare keeper instead: the guard
-    /// drops to step 7, below every row that had nothing invested in it.
-    #[test]
-    fn an_unthreatened_warrior_gives_before_a_spare_keeper_and_a_threatened_one_does_not() {
-        let allocation = LaborAllocation {
-            assignments: vec![
-                staffed_forage(PATCH_A, 3),
-                staffed_role(LaborTarget::Warrior, 2),
-                staffed_role(LaborTarget::Roadwork, 2),
-            ],
-            ..Default::default()
-        };
-        let spare = ShedFacts {
-            spare_roadwork_keepers: 1,
-            ..Default::default()
-        };
-
-        let mut unthreatened = allocation.clone();
-        assert_eq!(
-            shed_targets(&unthreatened.normalize(6, spare.clone())),
-            vec![LaborTarget::Warrior],
-            "a guard against nothing is the cheapest hand in the allocation"
-        );
-
-        let mut threatened = allocation;
-        assert_eq!(
-            shed_targets(&threatened.normalize(
-                6,
-                ShedFacts {
-                    threatened: true,
-                    ..spare
-                }
-            )),
-            vec![LaborTarget::Roadwork],
-            "under a real threat the guard stays and the spare keeper goes instead"
-        );
-    }
-
     /// **STEP 3 — A ROAD KEEPER ABOVE THE DEMAND GIVES BEFORE ANY SOURCE THINS.** Nothing rots: the
     /// road bill is still met in full. Roadwork is the one keeping pool; a site's keeping hands sit
     /// in its own row (`docs/plan_site_crews.md` §2.6).
@@ -10073,7 +10016,6 @@ mod tests {
         };
         let facts = ShedFacts {
             sources: vec![kept_site(4.0), kept_site(1.5), SourceShedFacts::default()],
-            threatened: true,
             ..Default::default()
         };
         let shed = allocation.normalize(5, facts);
@@ -10114,7 +10056,6 @@ mod tests {
             2,
             ShedFacts {
                 sources: vec![kept_site(4.0), kept_site(4.0)],
-                threatened: true,
                 ..Default::default()
             },
         );
@@ -10628,43 +10569,6 @@ mod tests {
         );
     }
 
-    /// **STEP 6 — AN UNIMPROVED ROW ENDS BEFORE THE GUARD STANDS DOWN.** Pulling the guard under a
-    /// real threat can cost people; losing a row nothing was invested in cannot.
-    #[test]
-    fn a_row_with_nothing_invested_in_it_ends_before_a_threatened_warrior_gives() {
-        let mut allocation = LaborAllocation {
-            assignments: vec![
-                staffed_forage(PATCH_A, 1),
-                staffed_role(LaborTarget::Warrior, 2),
-            ],
-            last_yields: vec![realized(3.0), SourceYield::ZERO],
-            ..Default::default()
-        };
-        let shed = allocation.normalize(
-            2,
-            ShedFacts {
-                threatened: true,
-                ..Default::default()
-            },
-        );
-        assert_eq!(shed_targets(&shed), vec![staffed_forage(PATCH_A, 0).target]);
-        assert!(
-            !shed[0].row_survived(),
-            "nothing is left there, so this is the lapse and not a trim"
-        );
-        assert_eq!(
-            allocation.assignments.len(),
-            1,
-            "the emptied row is DROPPED, not left rendered as worked by a crew of nobody"
-        );
-        assert_eq!(
-            allocation.last_yields.len(),
-            1,
-            "and its telemetry goes too"
-        );
-        assert_eq!(allocation.workers_on(&LaborTarget::Warrior), 2);
-    }
-
     /// **STEP 8 BEFORE STEP 9 — RATHER LET AN IMPROVEMENT ROT THAN LEAVE IT WITH NO CREW.** Rot is
     /// gradual and recoverable; an improved source with no take crew still owes its upkeep and now
     /// pays nothing.
@@ -10689,7 +10593,6 @@ mod tests {
                     SourceShedFacts::default(),
                 ],
                 // The bill needs every keeper it has, so step 3 finds nothing.
-                threatened: true,
                 ..Default::default()
             },
         );
@@ -10716,7 +10619,6 @@ mod tests {
                 improved: true,
                 ..Default::default()
             }],
-            threatened: true,
             ..Default::default()
         };
         let shed = allocation.normalize(0, facts);
@@ -10740,13 +10642,12 @@ mod tests {
             assignments: vec![
                 staffed_forage(PATCH_A, 2),
                 staffed_role(LaborTarget::Roadwork, 2),
-                staffed_role(LaborTarget::Warrior, 1),
             ],
             builds: vec![queued_on(PATCH_A)],
-            last_yields: vec![realized(6.0); 3],
+            last_yields: vec![realized(6.0); 2],
             ..Default::default()
         };
-        assert_eq!(allocation.assigned_total(), 5);
+        assert_eq!(allocation.assigned_total(), 4);
         let shed = allocation.normalize(
             2,
             ShedFacts {
@@ -10756,12 +10657,8 @@ mod tests {
         );
         assert_eq!(
             shed_targets(&shed),
-            vec![
-                LaborTarget::Warrior,
-                LaborTarget::Roadwork,
-                staffed_forage(PATCH_A, 0).target,
-            ],
-            "steps 2, 3 then 5 — and list position had nothing to do with any of it"
+            vec![LaborTarget::Roadwork, staffed_forage(PATCH_A, 0).target,],
+            "steps 3 then 5 — and list position had nothing to do with any of it"
         );
     }
 

@@ -1,51 +1,99 @@
-extends BattleCard
+extends VBoxContainer
 class_name OrderOfBattlePanel
 
-## **THE ORDER OF BATTLE** (`docs/plan_battles.md`, "The panel"): the viewer's army as a chart on the
-## left -- "one up, two down": a breadcrumb of the chain above, the focused unit's box, its children as
-## boxes each listing up to `KID_CHILD_ROWS` of their own -- and on the right a header naming the SELECTED
-## unit over Orders / Equipment / Leader tabs (`UnitDetailView`). It renders the model it is handed and
-## holds no state: a click is an intent signal, and `OrderOfBattleController` answers with a new model.
+## **THE ORDER OF BATTLE** (`docs/plan_battles.md`, "The panel"), the content of the FACTION PAGE's army zone
+## (`BandCityPanel.ZONE_ARMY`): the viewer's army as a chart -- "one up, two down": a breadcrumb of the chain
+## above, the focused unit's box, its children as boxes each listing up to `KID_CHILD_ROWS` of their own --
+## and under it a header naming the SELECTED unit over Orders / Equipment / Leader tabs (`UnitDetailView`).
+## The zone is ONE column (a flank in the wide shell, the whole strip in the narrow one), so the chart and the
+## detail STACK. It renders the model it is handed and holds no state: a click is an intent signal, and
+## `OrderOfBattleController` answers with a new model.
 ##
 ## **SELECTED AND FOCUSED ARE TWO THINGS.** Focus is where the chart is centred; selection is whose
 ## orders the right side shows. A click selects, a double-click (or a box's `Open` button) re-focuses.
 
+## (The panel is a zone, not a floating card: there is no close button and no `closed` signal.)
 signal select_requested(unit_id: int)
 signal focus_requested(unit_id: int)
 signal tab_requested(tab: String)
 ## A portrait was pressed: select that unit and show its Leader tab.
 signal leader_requested(unit_id: int)
 signal command_requested(payload: Dictionary)
-## The Home guard's militia call was picked, for that band.
-signal militia_requested(band_id: int, call: String)
-signal draft_toggled(open: bool)
-signal draft_edited(warriors: int, draft_name: String)
+## Overview / Detail toggle.
+signal view_requested(view: String)
+## The people's box's two buttons, and the chooser they open.
+signal march_requested
+signal recall_requested
+signal chooser_toggled(ids: Array, on: bool)
+signal chooser_pick_requested
+signal chooser_food_edited(text: String)
+signal chooser_confirmed
+signal chooser_cancelled
 
 var _model: Dictionary = {}
 var _units: Array = []
 var _by_id: Dictionary = {}
 
 func _ready() -> void:
-	configure("OrderOfBattlePanel", HudArmyVocab.PANEL_TITLE, HudArmyVocab.PANEL_WIDTH,
-		HudArmyVocab.PANEL_PLACEMENT_X)
+	name = HudArmyVocab.ZONE_CONTENT_NAME
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
 
-## `model`: `units`, `focus`, `selected`, `tab`, `item_names`, `draft_open`, `draft_warriors`, `draft_name`.
+## True while the panel is in the tree (the faction page owns it; freeing the zone frees it).
+func is_open() -> bool:
+	return is_inside_tree() and not is_queued_for_deletion()
+
+func fresh_body() -> VBoxContainer:
+	HudWidgets.clear_children(self)
+	return self
+
+## `model`: `units`, `focus`, `selected`, `tab`, `view`, `item_names`, `bands`, `learning`, `chooser` (`{}` when shut),
+## `sighted`.
 func render(model: Dictionary) -> void:
 	_model = model
 	_units = model.get("units", [])
 	_by_id = ArmyTree.index(_units)
 	var body := fresh_body()
+	body.add_child(_plain_label(HudArmyVocab.PANEL_TITLE, HudStyle.INK_FAINT, HudArmyVocab.SMALL_FONT_SIZE))
 	if _units.is_empty():
-		body.add_child(_plain_label(HudArmyVocab.NO_ARMY_TEXT, HudStyle.INK_FAINT, HudArmyVocab.SMALL_FONT_SIZE))
-		present()
+		var empty := _plain_label(HudArmyVocab.NO_ARMY_TEXT, HudStyle.INK_FAINT, HudArmyVocab.SMALL_FONT_SIZE)
+		empty.name = "NoArmy"
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(empty)
 		return
-	var columns := HBoxContainer.new()
-	columns.name = "OrderOfBattleColumns"
-	columns.add_theme_constant_override("separation", HudArmyVocab.COLUMN_SEPARATION)
-	columns.add_child(_build_chart(int(model.get("focus", HudArmyVocab.NO_UNIT))))
-	columns.add_child(_build_right(int(model.get("selected", HudArmyVocab.NO_UNIT))))
-	body.add_child(columns)
-	present()
+	body.add_child(_build_view_toggle(String(model.get("view", HudArmyVocab.VIEW_DETAIL))))
+	if String(model.get("view", HudArmyVocab.VIEW_DETAIL)) == HudArmyVocab.VIEW_OVERVIEW:
+		body.add_child(_build_overview(int(model.get("selected", HudArmyVocab.NO_UNIT))))
+		return
+	# The selected unit's pane comes FIRST and the chart (the way to pick another unit) under it: in a short zone the
+	# pane is what the player is acting on, and an open chooser REPLACES the chart so it is never below the fold.
+	body.add_child(_build_right(int(model.get("selected", HudArmyVocab.NO_UNIT))))
+	if Dictionary(model.get("chooser", {})).is_empty():
+		body.add_child(_build_chart(int(model.get("focus", HudArmyVocab.NO_UNIT))))
+
+## `Overview | Detail`, the lit one primary.
+func _build_view_toggle(current: String) -> Control:
+	var row := HBoxContainer.new()
+	row.name = "ViewToggle"
+	row.add_theme_constant_override("separation", HudArmyVocab.VIEW_ROW_SEPARATION)
+	for view in HudArmyVocab.VIEWS:
+		var which: String = view
+		var button := Button.new()
+		button.name = "View_" + which
+		button.text = String(HudArmyVocab.VIEW_LABELS[which])
+		button.focus_mode = Control.FOCUS_NONE
+		HudStyle.apply_button(button, "primary" if which == current else "ghost")
+		button.pressed.connect(func() -> void: view_requested.emit(which))
+		row.add_child(button)
+	return row
+
+## The whole tree as small boxes. The zone scrolls as a whole, so the chart does not nest a scroll of its own.
+func _build_overview(selected_id: int) -> Control:
+	var chart := OrderOfBattleOverview.new()
+	chart.name = "OverviewChart"
+	chart.build(_units, selected_id)
+	chart.unit_pressed.connect(func(id: int) -> void: select_requested.emit(id))
+	return chart
 
 func _plain_label(text: String, ink: Color, font_size: int) -> Label:
 	var label := Label.new()
@@ -60,7 +108,6 @@ func _build_chart(focus_id: int) -> Control:
 	var column := VBoxContainer.new()
 	column.name = "Chart"
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.custom_minimum_size = Vector2(HudArmyVocab.CHART_MIN_WIDTH, 0.0)
 	column.add_theme_constant_override("separation", HudArmyVocab.CHART_SEPARATION)
 	var focus: Dictionary = _by_id.get(focus_id, {})
 	column.add_child(_build_breadcrumb(focus_id, focus))
@@ -87,14 +134,15 @@ func _build_breadcrumb(focus_id: int, focus: Dictionary) -> Control:
 	var flow := HFlowContainer.new()
 	flow.name = "Breadcrumb"
 	flow.add_theme_constant_override("h_separation", HudArmyVocab.ROW_SEPARATION)
-	flow.add_child(_plain_label(HudArmyVocab.PANEL_TITLE, HudStyle.INK_FAINT, HudArmyVocab.SMALL_FONT_SIZE))
-	for ancestor in ArmyTree.chain_above(_by_id, focus_id):
+	var chain := ArmyTree.chain_above(_by_id, focus_id)
+	if chain.is_empty():
+		return flow
+	for ancestor in chain:
 		var above: Dictionary = ancestor
 		var above_id := int(above.get(HudArmyVocab.UNIT_ID_KEY, HudArmyVocab.NO_UNIT))
 		var chip := Button.new()
 		chip.name = "Crumb_%d" % above_id
-		chip.text = "%s %s" % [ArmyTree.level_mark(int(above.get(HudArmyVocab.UNIT_LEVEL_KEY, 0))),
-			String(above.get(HudArmyVocab.UNIT_NAME_KEY, ""))]
+		chip.text = String(above.get(HudArmyVocab.UNIT_NAME_KEY, ""))
 		chip.focus_mode = Control.FOCUS_NONE
 		HudStyle.apply_button(chip, "ghost")
 		HudWidgets.trim_button_padding(chip, HudWorkVocab.WORK_STEPPER_PADDING_V)
@@ -128,21 +176,11 @@ func _build_box(unit: Dictionary, width: float, is_focus: bool, with_kids: bool)
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
 	box.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			if event.double_click:
-				focus_requested.emit(id)
-			else:
-				select_requested.emit(id))
+			select_requested.emit(id))
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", HudArmyVocab.BOX_ROW_SEPARATION)
 	box.add_child(column)
-
-	var mark := _plain_label(ArmyTree.level_mark(int(unit.get(HudArmyVocab.UNIT_LEVEL_KEY, 0))),
-		HudStyle.WARN, HudArmyVocab.MARK_FONT_SIZE)
-	mark.name = "Mark"
-	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(mark)
 
 	var head := HBoxContainer.new()
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -162,8 +200,8 @@ func _build_box(unit: Dictionary, width: float, is_focus: bool, with_kids: bool)
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text.add_child(name_label)
-	var sub := _plain_label("%s · %s" % [String(unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, "")), leader],
-		HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	var sub := _plain_label(_subline(unit, leader), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	sub.name = "UnitSub"
 	sub.clip_text = true
 	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -176,15 +214,20 @@ func _build_box(unit: Dictionary, width: float, is_focus: bool, with_kids: bool)
 	warriors.name = "Warriors"
 	warriors.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(warriors)
-	var orders := _plain_label(_orders_text(unit), HudStyle.INK_DIM if bool(unit.get(HudArmyVocab.UNIT_OWN_ORDERS_KEY,
-		false)) else HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
-	orders.name = "OrdersLine"
-	orders.clip_text = true
-	orders.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	orders.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(orders)
-	if HudArmyVocab.is_away(unit):
-		column.add_child(_build_status_tag(unit))
+	if ArmyTree.is_root(unit):
+		var all_home := _plain_label(ArmyTree.root_status(_units, ArmyTree.squad_word(_units, "Squad")),
+			HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+		all_home.name = "RootStatus"
+		all_home.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(all_home)
+	elif ArmyTree.holds_soldiers(unit):
+		if HudArmyVocab.is_away(unit):
+			column.add_child(_build_status_tag(unit))
+		else:
+			var home := _plain_label(HudArmyVocab.AT_HOME_TEXT, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+			home.name = "AtHome"
+			home.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			column.add_child(home)
 	var troops := TroopStatusBar.build(unit)
 	if troops != null:
 		column.add_child(troops)
@@ -193,7 +236,7 @@ func _build_box(unit: Dictionary, width: float, is_focus: bool, with_kids: bool)
 		column.add_child(readout)
 
 	if with_kids:
-		var grandkids := ArmyTree.children_of(_units, id)
+		var grandkids := ArmyTree.children_of(_units, id) if not ArmyTree.holds_soldiers(unit) else []
 		for index in mini(grandkids.size(), HudArmyVocab.KID_CHILD_ROWS):
 			column.add_child(_build_sub_row(grandkids[index]))
 		if grandkids.size() > HudArmyVocab.KID_CHILD_ROWS:
@@ -225,11 +268,14 @@ func _build_status_tag(unit: Dictionary) -> Label:
 	tag.mouse_filter = Control.MOUSE_FILTER_PASS
 	return tag
 
-func _orders_text(unit: Dictionary) -> String:
-	if bool(unit.get(HudArmyVocab.UNIT_OWN_ORDERS_KEY, false)):
-		return HudArmyVocab.OWN_ORDERS_TEXT
-	var from: Dictionary = _by_id.get(int(unit.get(HudArmyVocab.UNIT_ORDERS_FROM_KEY, 0)), {})
-	return HudArmyVocab.FOLLOWS_FORMAT % String(from.get(HudArmyVocab.UNIT_NAME_KEY, ""))
+## A box's second line: `Guard · Company · No leader` on an army, `Platoon · No leader` below it, `` on the people's box.
+func _subline(unit: Dictionary, leader: String) -> String:
+	if ArmyTree.is_root(unit):
+		return ""
+	var size_leader := HudArmyVocab.SUBLINE_FORMAT % [String(unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, "")), leader]
+	if ArmyTree.kind_of(unit) == HudArmyVocab.KIND_GUARD:
+		return HudArmyVocab.SUBLINE_FORMAT % [HudArmyVocab.KIND_WORD_GUARD, size_leader]
+	return size_leader
 
 ## A child's own child: level mark, name, warriors. Pressing it selects that unit.
 func _build_sub_row(unit: Dictionary) -> Control:
@@ -239,8 +285,7 @@ func _build_sub_row(unit: Dictionary) -> Control:
 	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	row.focus_mode = Control.FOCUS_NONE
 	row.clip_text = true
-	row.text = "%s  %s · %d" % [ArmyTree.level_mark(int(unit.get(HudArmyVocab.UNIT_LEVEL_KEY, 0))),
-		String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")), int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))]
+	row.text = "%s · %d" % [String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")), int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))]
 	row.add_theme_font_size_override("font_size", HudArmyVocab.SMALL_FONT_SIZE)
 	HudStyle.apply_link_button(row, HudStyle.INK)
 	row.pressed.connect(func() -> void: select_requested.emit(id))
@@ -251,9 +296,23 @@ func _build_sub_row(unit: Dictionary) -> Control:
 func _build_right(selected_id: int) -> Control:
 	var column := VBoxContainer.new()
 	column.name = "Detail"
-	column.custom_minimum_size = Vector2(HudArmyVocab.DETAIL_WIDTH, 0.0)
 	column.add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
+	var chooser: Dictionary = _model.get("chooser", {})
+	if not chooser.is_empty():
+		var chooser_model := chooser.duplicate()
+		column.add_child(OrderOfBattleRoot.build_chooser(_units, chooser_model,
+			func(ids: Array, on: bool) -> void: chooser_toggled.emit(ids, on),
+			func() -> void: chooser_pick_requested.emit(),
+			func(text: String) -> void: chooser_food_edited.emit(text),
+			func() -> void: chooser_confirmed.emit(),
+			func() -> void: chooser_cancelled.emit()))
+		return column
 	var unit: Dictionary = _by_id.get(selected_id, {})
+	if ArmyTree.is_root(unit):
+		column.add_child(OrderOfBattleRoot.build_pane(_units, unit,
+			func() -> void: march_requested.emit(), func() -> void: recall_requested.emit(),
+			_model.get("learning", {})))
+		return column
 	column.add_child(_build_header(unit, selected_id))
 	var tab := String(_model.get("tab", HudArmyVocab.TAB_ORDERS))
 	column.add_child(_build_tabs(tab))
@@ -262,16 +321,9 @@ func _build_right(selected_id: int) -> Control:
 		"units": _units, "unit": unit, "tab": tab,
 		"item_names": _model.get("item_names", {}),
 		"bands": _model.get("bands", {}),
-		"sighted": _model.get("sighted", []),
-		"march_targets": _model.get("march_targets", []),
-		"draft_open": _model.get("draft_open", false),
-		"draft_warriors": _model.get("draft_warriors", 1),
-		"draft_name": _model.get("draft_name", ""),
+		"learning": _model.get("learning", {}),
 	})
 	view.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
-	view.militia_requested.connect(func(band_id: int, call: String) -> void: militia_requested.emit(band_id, call))
-	view.draft_toggled.connect(func(open: bool) -> void: draft_toggled.emit(open))
-	view.draft_edited.connect(func(warriors: int, draft_name: String) -> void: draft_edited.emit(warriors, draft_name))
 	column.add_child(view)
 	return column
 
@@ -294,17 +346,17 @@ func _build_header(unit: Dictionary, id: int) -> Control:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var title := HBoxContainer.new()
 	title.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
-	title.add_child(_plain_label(ArmyTree.level_mark(int(unit.get(HudArmyVocab.UNIT_LEVEL_KEY, 0))),
-		HudStyle.WARN, HudArmyVocab.MARK_FONT_SIZE))
 	var name_label := _plain_label(String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")), HudStyle.INK,
 		HudArmyVocab.HEADER_NAME_FONT_SIZE)
 	name_label.name = "HeaderName"
 	title.add_child(name_label)
 	col.add_child(title)
-	col.add_child(_plain_label(HudArmyVocab.HEADER_SUBLINE_FORMAT % [
-		String(unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, "")), leader,
-		ArmyTree.warriors_text(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)))],
-		HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE))
+	var header_sub := _plain_label(HudArmyVocab.HEADER_SUBLINE_FORMAT % [_subline(unit, leader), "",
+		ArmyTree.warriors_text(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)))], HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	header_sub.name = "HeaderSub"
+	header_sub.text = "%s · %s" % [_subline(unit, leader),
+		ArmyTree.warriors_text(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)))]
+	col.add_child(header_sub)
 	var header_readout := UnitBattleReadout.build(unit)
 	if header_readout != null:
 		col.add_child(header_readout)

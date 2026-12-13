@@ -16,8 +16,8 @@ class_name BattlePanel
 signal order_requested(group: String, order: String)
 signal pursue_requested(group: String, on: bool)
 signal front_requested(group: String, front: String)
-## The empty militia row's link: open the Home guard of this camp, where the militia call is set.
-signal home_guard_requested(band_id: int)
+## The empty militia row's link: open this camp's band, where the militia is set.
+signal militia_setting_requested(band_id: int)
 
 const PAYLOAD_BATTLE := "battle"
 ## The viewer's side of the battle, resolved by the controller: the camp's name, whether the camp is the
@@ -27,7 +27,7 @@ const PAYLOAD_CAMP_MINE := "camp_mine"
 const PAYLOAD_MY_UNITS := "my_units"
 ## The Home guard's militia setting word ("none" / "half" / "all") and the camp's band id, for the verdict's WHY
 ## line and the empty militia row's link.
-const PAYLOAD_MILITIA_CALL := "militia_call"
+const PAYLOAD_MILITIA := "militia"
 const PAYLOAD_CAMP_ID := "camp_id"
 
 var _payload: Dictionary = {}
@@ -37,7 +37,7 @@ var _attacker_name := ""
 var _attacker_unit := 0
 var _field := false
 var _camp_name := ""
-var _militia_call := HudBattleVocab.MILITIA_CALL_NONE
+var _militia := 0
 var _camp_id := 0
 
 func _ready() -> void:
@@ -49,7 +49,7 @@ func render(payload: Dictionary) -> void:
 	var battle: Dictionary = payload.get(PAYLOAD_BATTLE, {})
 	_camp_mine = bool(payload.get(PAYLOAD_CAMP_MINE, true))
 	_my_units = payload.get(PAYLOAD_MY_UNITS, {})
-	_militia_call = String(payload.get(PAYLOAD_MILITIA_CALL, HudBattleVocab.MILITIA_CALL_NONE))
+	_militia = int(payload.get(PAYLOAD_MILITIA, 0))
 	_camp_id = int(payload.get(PAYLOAD_CAMP_ID, 0))
 	_attacker_name = String(battle.get(HudBattleVocab.BATTLE_ATTACKER_NAME_KEY, ""))
 	_attacker_unit = int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
@@ -97,8 +97,7 @@ func _build_stayed_home_row() -> Control:
 	row.add_child(who)
 	var word := Label.new()
 	word.name = "StayedHome"
-	word.text = HudCampStoryVocab.MILITIA_STAYED_HOME_FORMAT % String(
-		HudCampStoryVocab.MILITIA_CALL_WORDS.get(_militia_call, _militia_call.capitalize()))
+	word.text = HudCampStoryVocab.MILITIA_STAYED_HOME_FORMAT % _militia
 	word.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
 	word.add_theme_color_override("font_color", HudStyle.INK_DIM)
 	row.add_child(word)
@@ -109,7 +108,7 @@ func _build_stayed_home_row() -> Control:
 	link.focus_mode = Control.FOCUS_NONE
 	link.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
 	HudStyle.apply_link_button(link, HudStyle.WARN)
-	link.pressed.connect(func() -> void: home_guard_requested.emit(_camp_id))
+	link.pressed.connect(func() -> void: militia_setting_requested.emit(_camp_id))
 	row.add_child(link)
 	return row
 
@@ -194,7 +193,7 @@ func _build_header(battle: Dictionary, groups: Array, outcome: String) -> Contro
 	if outcome != HudBattleVocab.OUTCOME_ONGOING:
 		var result := Label.new()
 		result.name = "OutcomeLine"
-		var verdict := HudCampStoryVocab.verdict(battle, "" if _field else _camp_name, _camp_mine, _militia_call,
+		var verdict := HudCampStoryVocab.verdict(battle, "" if _field else _camp_name, _camp_mine, _militia,
 			_my_units)
 		result.text = String(verdict["head"])
 		result.add_theme_font_size_override("font_size", HudBattleVocab.CARD_TITLE_FONT_SIZE)

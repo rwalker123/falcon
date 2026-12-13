@@ -472,8 +472,7 @@ Warrior role), "Population & Demographics" (the `death_fraction`/bracket seam ca
   lever to close that gap, if wanted, is `min_spacing`/`predators.per_biome`, not the target.
   (Guard: `predators::the_predator_count_scales_with_the_prey_base`.)
 - **Spawn is PREY-GATED — no stranded pack** (idea 6 at spawn). A winning tile only seats a carnivore
-  species whose **prey-derived `K` at that tile reaches its `min_spawn_biomass()`** (the low end of its
-  `biomass` range) — the gate lives in `spawn_predator_group_at`'s candidate filter, measured with
+  species whose **prey-derived `K` at that tile reaches its `min_spawn_biomass()`** (one pack's biomass, `pack_size × body_mass`, for a carnivore) — the gate lives in `spawn_predator_group_at`'s candidate filter, measured with
   **`carnivore_k_at(pos, attack, prey_per_biomass, prey_index, prey_sense_radius, …)`**, the *same*
   position-parameterized formula the live per-turn `K` reads (`carnivore_carrying_capacity` now
   delegates to it), so the spawn gate and the running `K` can never diverge (DRY, and the prey rule
@@ -523,6 +522,13 @@ populace (`predators.raid_exposure`, deleted) and the Warrior row's kit are gone
 runs before `advance_labor_allocation`. `SpeciesDef.aggression` and `diet` remain the gate: carnivore,
 `aggression > 0`, within `raid_radius` (odd-r `hex_distance_wrapped`), no new draw.
 
+- **A predator group IS a pack, and a pack is `pack_size` bodies.** `SpeciesDef::pack_size` (wolf `6`, an opening
+  playtest value; a carnivore requires it finite `> 0`) is the bodies in one pack. `spawn_predators` seats every
+  group at `pack_biomass()` = `pack_size × body_mass` (the row's `biomass` range is unused for a carnivore), and a
+  pack's carrying capacity is `min(prey-derived K, pack_biomass())` in `carnivore_carrying_capacity`, so ample prey
+  never grows a pack past a pack and a smaller one regrows toward it. Losses in a raid come off the pack as below.
+  Guards: `predators::a_wolf_pack_spawns_with_pack_size_bodies`,
+  `a_pack_never_grows_past_a_pack_and_a_small_one_regrows_to_it`, `a_carnivore_requires_a_positive_pack_size`.
 - **The pack is its herd's biomass over the species' `body_mass`**, each at the species' full `combat` profile
   (no aggression multiplier), and **its dead come off the herd's biomass** (`killed x body_mass`) - what closed
   #851. A wolf pack is therefore far deadlier than the raid's one representative; the opening values are

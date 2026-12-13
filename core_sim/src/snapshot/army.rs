@@ -5,11 +5,13 @@
 use std::collections::BTreeMap;
 
 use bevy::math::UVec2;
-use sim_runtime::{OccupationState, UnitItemState, UnitState};
+use sim_runtime::{ArmyLearningState, OccupationState, UnitItemState, UnitState};
 
 use crate::army::march::UnitSupply;
 use crate::army::requested::{requested_rows, RequestedRow};
-use crate::army::{ArmyNames, MarchPhase, OrderOfBattle, UnitId, UnitKind};
+use crate::army::{
+    ArmyNames, MarchPhase, OrderOfBattle, UnitId, UnitKind, GOVERNMENT_CITY, GOVERNMENT_TRIBE,
+};
 use crate::army_config::ArmyConfig;
 use crate::battle::orders::front_word;
 use crate::battle::Pursuit;
@@ -39,10 +41,11 @@ pub(crate) struct OwnBand {
 /// The wire word of a unit's kind.
 fn kind_word(kind: UnitKind) -> &'static str {
     match kind {
-        UnitKind::Army => "army",
-        UnitKind::Band => "band",
-        UnitKind::Home => "home",
-        UnitKind::Drafted => "drafted",
+        UnitKind::Root => "root",
+        UnitKind::Guard => "guard",
+        UnitKind::Unit => "unit",
+        UnitKind::Squad => "squad",
+        UnitKind::WarParty => "war_party",
     }
 }
 
@@ -131,12 +134,23 @@ pub(crate) fn unit_states(
             .collect(),
     );
     let camp_at: BTreeMap<BandId, UVec2> = bands.iter().map(|(id, b)| (*id, b.at)).collect();
-    let warriors: BTreeMap<BandId, u32> = bands.iter().map(|(id, b)| (*id, b.warriors)).collect();
+    let soldiers: BTreeMap<BandId, u32> = bands.iter().map(|(id, b)| (*id, b.warriors)).collect();
+    let actuals = oob.squad_actuals(&soldiers);
+    // The band's wounded dealt to its home Squads in unit-id order, each up to its soldiers.
+    let mut wounded: BTreeMap<UnitId, u32> = away_wounded.clone();
+    for (band, own) in bands {
+        let mut left = own.wounded;
+        for squad in oob.home_squads(*band) {
+            let given = actuals.get(&squad).copied().unwrap_or(0).min(left);
+            left -= given;
+            wounded.insert(squad, given);
+        }
+    }
     let stock: BTreeMap<BandId, BTreeMap<String, u32>> = bands
         .iter()
         .map(|(id, band)| (*id, band.stock.clone()))
         .collect();
-    let rows = requested_rows(oob, &warriors, &stock, battle, equipment);
+    let rows = requested_rows(oob, &actuals, &stock, battle, equipment);
     oob.units
         .values()
         .filter(|unit| unit.faction == viewer)
@@ -153,13 +167,21 @@ pub(crate) fn unit_states(
                 id: unit.id.0,
                 parent: unit.parent.map_or(0, |parent| parent.0),
                 kind: kind_word(unit.kind).to_string(),
-                level: oob.level_of(unit.id),
+                level: u32::from(unit.level),
                 level_word: oob.level_word(unit.id, config).to_string(),
                 name: oob.unit_name(unit.id, &names),
                 leader: unit.leader.clone(),
-                band: unit.band.map_or(0, |band| band.0),
-                has_band: unit.band.is_some(),
-                warriors: oob.warriors_of(unit.id, &warriors),
+                home_band: unit.band.map_or(0, |band| band.0),
+                has_home_band: unit.band.is_some(),
+                warriors: oob.soldiers_of(unit.id, &actuals),
+                soldiers_want: oob.want_of(unit.id),
+                tribe: unit.tribe.map_or(0, |tribe| tribe.0),
+                has_tribe: unit.tribe.is_some(),
+                government: match (unit.kind, unit.city) {
+                    (UnitKind::Guard, true) => GOVERNMENT_CITY.to_string(),
+                    (UnitKind::Guard, false) => GOVERNMENT_TRIBE.to_string(),
+                    _ => String::new(),
+                },
                 own_orders: unit.orders.is_some(),
                 orders_from: from.0,
                 defence_share: orders.defence_share,
@@ -204,27 +226,42 @@ pub(crate) fn unit_states(
                 routed: fight.is_some_and(|f| f.routed),
                 x: at.x,
                 y: at.y,
-                full_strength: match unit.kind {
-                    UnitKind::Drafted => {
-                        unit.full_strength.max(oob.warriors_of(unit.id, &warriors))
-                    }
-                    _ => oob.warriors_of(unit.id, &warriors),
-                },
                 fallen_last_battle: unit.last_battle.map_or(0, |last| last.fallen),
                 last_battle_turn: unit.last_battle.map_or(0, |last| last.turn),
                 has_battle: unit.last_battle.is_some(),
                 break_point: orders.defence_share * battle.break_point_defence
                     + (1.0 - orders.defence_share) * battle.break_point_attack,
-                // The home guard's wounded are its band's; a drafted unit's are its party's.
-                wounded: match unit.kind {
-                    UnitKind::Home => unit
-                        .band
-                        .and_then(|band| bands.get(&band))
-                        .map_or(0, |band| band.wounded),
-                    UnitKind::Drafted => away_wounded.get(&unit.id).copied().unwrap_or(0),
-                    UnitKind::Army | UnitKind::Band => 0,
-                },
+                wounded: oob.soldiers_of(unit.id, &wounded),
             }
         })
         .collect()
+}
+
+/// **What the viewer's people has learned of unit sizes** and how far it is from the next.
+pub(crate) fn learning_state(
+    oob: &OrderOfBattle,
+    viewer: FactionId,
+    config: &ArmyConfig,
+) -> ArmyLearningState {
+    let ladder = oob.ladders.get(&viewer).map_or("", String::as_str);
+    let learned = oob.learned.get(&viewer).copied().unwrap_or(0);
+    let fought = oob.battles_fought.get(&viewer).copied().unwrap_or(0);
+    let at_top = learned >= config.top_level(ladder);
+    ArmyLearningState {
+        learned_level: u32::from(learned),
+        learned_word: config.level_word(ladder, u32::from(learned)).to_string(),
+        next_word: if at_top {
+            String::new()
+        } else {
+            config
+                .level_word(ladder, u32::from(learned) + 1)
+                .to_string()
+        },
+        battles_fought: fought,
+        battles_to_next: if at_top {
+            0
+        } else {
+            config.battles_per_size - fought % config.battles_per_size
+        },
+    }
 }

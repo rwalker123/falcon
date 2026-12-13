@@ -41,8 +41,8 @@ use sim_runtime::{
 };
 
 use sim_runtime::{
-    BattleState, BorderOverrideState, OccupationState, SightedArmyState, StandingLinkState,
-    TradeRecordState, TreatyState, UnitState,
+    ArmyLearningState, BattleState, BorderOverrideState, OccupationState, SightedArmyState,
+    StandingLinkState, TradeRecordState, TreatyState, UnitState,
 };
 
 use crate::{
@@ -1203,6 +1203,7 @@ mod tests {
             army: Vec::new(),
             sighted_armies: Vec::new(),
             occupations: Vec::new(),
+            army_learning: ArmyLearningState::default(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1300,6 +1301,7 @@ mod tests {
             army: Vec::new(),
             sighted_armies: Vec::new(),
             occupations: Vec::new(),
+            army_learning: ArmyLearningState::default(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1392,6 +1394,7 @@ mod tests {
             army: Vec::new(),
             sighted_armies: Vec::new(),
             occupations: Vec::new(),
+            army_learning: ArmyLearningState::default(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1530,7 +1533,8 @@ mod tests {
             comm_range_tiles: 0,
         };
         population_state(PopulationStateInputs {
-            home_orders: None,
+            camp_orders: None,
+            levy_government: String::new(),
             chief_proposals: Vec::new(),
             spoilage: Default::default(),
             belief_reach: Vec::new(),
@@ -1594,6 +1598,7 @@ mod tests {
     fn population_state_reports_food_income_and_consumption() {
         let working = Scalar::from_f32(30.0);
         let allocation = LaborAllocation {
+            militia: 0,
             assignments: vec![
                 LaborAssignment {
                     party: None,
@@ -1717,7 +1722,6 @@ mod tests {
             last_fodder_transfers: Default::default(),
             last_transfer_crossings: Vec::new(),
             upkeep_fund_mode: crate::intensification::UpkeepFundMode::default(),
-            militia_call: Default::default(),
             skill: Default::default(),
             militia_in_battle: 0,
         };
@@ -1791,6 +1795,7 @@ mod tests {
         const LEDGER_EPSILON: f32 = 1e-5;
 
         let allocation = LaborAllocation {
+            militia: 0,
             assignments: vec![
                 LaborAssignment {
                     party: None,
@@ -1881,7 +1886,6 @@ mod tests {
             last_fodder_transfers: Default::default(),
             last_transfer_crossings: Vec::new(),
             upkeep_fund_mode: crate::intensification::UpkeepFundMode::default(),
-            militia_call: Default::default(),
             skill: Default::default(),
             militia_in_battle: 0,
         };
@@ -1919,6 +1923,7 @@ mod tests {
     #[test]
     fn population_state_food_income_defaults_to_zero_without_telemetry() {
         let allocation = LaborAllocation {
+            militia: 0,
             assignments: vec![LaborAssignment {
                 party: None,
                 muster_crew: 0,
@@ -1979,7 +1984,6 @@ mod tests {
             last_fodder_transfers: Default::default(),
             last_transfer_crossings: Vec::new(),
             upkeep_fund_mode: crate::intensification::UpkeepFundMode::default(),
-            militia_call: Default::default(),
             skill: Default::default(),
             militia_in_battle: 0,
         };

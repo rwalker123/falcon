@@ -18,7 +18,7 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 ## Danger
 
 - Hunting can injure hunters.
-- Packs of predators attack camps, and your warriors and militia fight them (*⚠ Predator nearby — N on guard*). See **War**.
+- Packs of predators attack camps, and your militia fights them (*⚠ Predator nearby — N on guard*). See **War**.
 - Some rivals raid, and you can send your own units against other peoples. See **War**.
 
 ## Coming later

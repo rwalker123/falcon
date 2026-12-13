@@ -72,43 +72,28 @@ fn the_food_ledger_reconciles_with_a_predator_raid() {
     // Wild gathering is site-bound: the staged tile is a gathering site, so its crew takes something.
     core_sim::mark_gathering_site(&mut app.world, patch);
     app.world.entity_mut(band).insert(LaborAllocation {
-        assignments: vec![
-            LaborAssignment {
-                party: None,
-                muster_crew: 0,
-                planned_crew: 0,
-                scouting_range: 0,
-                scouting_reach: 0,
-                for_tribe: None,
-                scouting_stretch: 1.0,
-                max_workers: Some(workers.saturating_sub(WARRIORS).max(1)),
-                staffing: Default::default(),
-                target: LaborTarget::Forage {
-                    tile: patch,
-                    floor: 0.5,
-                    species: None,
-                    take_species: TakeSelection::EVERYTHING,
-                },
-                workers: workers.saturating_sub(WARRIORS).max(1),
-                kit: None,
-                priority: SourcePriority::default(),
+        assignments: vec![LaborAssignment {
+            party: None,
+            muster_crew: 0,
+            planned_crew: 0,
+            scouting_range: 0,
+            scouting_reach: 0,
+            for_tribe: None,
+            scouting_stretch: 1.0,
+            max_workers: Some(workers.saturating_sub(WARRIORS).max(1)),
+            staffing: Default::default(),
+            target: LaborTarget::Forage {
+                tile: patch,
+                floor: 0.5,
+                species: None,
+                take_species: TakeSelection::EVERYTHING,
             },
-            LaborAssignment {
-                party: None,
-                muster_crew: 0,
-                planned_crew: 0,
-                scouting_range: 0,
-                scouting_reach: 0,
-                for_tribe: None,
-                scouting_stretch: 1.0,
-                max_workers: Some(WARRIORS),
-                staffing: Default::default(),
-                target: LaborTarget::Warrior,
-                workers: WARRIORS,
-                kit: None,
-                priority: SourcePriority::default(),
-            },
-        ],
+            workers: workers.saturating_sub(WARRIORS).max(1),
+            kit: None,
+            priority: SourcePriority::default(),
+        }],
+        // The band's defenders are its militia, the workers who answer when the camp is raided.
+        militia: WARRIORS,
         ..Default::default()
     });
 

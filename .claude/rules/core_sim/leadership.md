@@ -481,6 +481,23 @@ the stretch, the trim order), `tribe_levy::tests` (the stretch geometry), `route
 `supply_network_config::tests`, `command_text` (the round trips) and `sim_ai`'s
 `a_tribe_member_does_not_ask_to_scout`.
 
+### The guard: a tribe raises its soldiers through the levy (#968)
+
+Design: `docs/plan_battles.md`; the unit tree is `battles.md` -> "The order of battle". A tribe is the only thing that
+raises soldiers (a city's guard is its tribe's). **One `UnitKind::Guard` per tribe** is created when the tribe forms
+and removed (with everything under it) when it dissolves (`OrderOfBattle::sync`), named `<tribe> tribe Guard` or, once
+the tribe is a city, `<city> City Guard`.
+
+- **The soldiers are a levy row.** The tribe pass writes, for each member band that is the home of at least one Squad,
+  `LaborAssignment { target: Warrior, for_tribe: Some(tribe), max_workers: Some(want) }` (`tribe_levy::sync_guard_row`),
+  `want` being the **sum of that band's home Squads' wants** (`Unit.warriors`, set with `unit_resize`). A band with no
+  want carries no row. Staffing deals it from the levy budget like any other levy row (`ReachTarget::Heads`, bare
+  hands), so **the actual is capped by the tribe's levy ceiling**; the heads are dealt to the band's Squads in unit-id
+  order, each up to its want. `LaborTarget::is_staffed` includes Warrior, so the row is restaffed every turn.
+- **A band that leaves its tribe** has its levy rows released like any other, its Squads disbanded, and keeps its
+  militia (the count on the labor card, which belongs to the band, not the tribe).
+- **A tribe with a guard counts its soldiers as levied hands** in "acting as a tribe" (the Warrior row is a levy row).
+
 ### The tribe leader proposes tribe works
 
 Code: `core_sim/src/tribe_proposals.rs`, `tests/tribe_proposals.rs`. The paramount chief never adds a work

@@ -550,8 +550,9 @@ pub use tile_improvement::{
     TILE_KEEPING_LOAD,
 };
 pub use tribe::{
-    advance_tribes, points_per_turn, CloseInputs, LevyCarrier, LevyCeiling, Tribe, TribeId,
-    TribeLeader, TribeLeaderKind, TribeRegistry, TribeStanding, TribeWork, MIN_TRIBE_BANDS,
+    advance_tribes, found_scenario_tribe, points_per_turn, CloseInputs, LevyCarrier, LevyCeiling,
+    Tribe, TribeId, TribeLeader, TribeLeaderKind, TribeRegistry, TribeStanding, TribeWork,
+    MIN_TRIBE_BANDS,
 };
 pub use turn_pipeline_config::{
     load_turn_pipeline_config_from_env, PopulationPhaseConfig, PowerPhaseConfig,

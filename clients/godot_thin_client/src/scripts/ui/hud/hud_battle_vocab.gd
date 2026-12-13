@@ -6,9 +6,12 @@ class_name HudBattleVocab
 
 # ---- The wire: the cohort's Warrior-card fields (`dict/population.rs`) -----------------------------
 
-const ARMY_DEFENCE_SHARE_KEY := "army_defence_share"
-const MILITIA_CALL_KEY := "militia_call"
-const PURSUE_BROKEN_KEY := "pursue_broken"
+## The band's militia: how many of its workers answer the call (a count), the soldiers its tribe or city levies
+## from it and the government word of the guard that levies them (`""` in no tribe).
+const MILITIA_KEY := "militia"
+const LEVIED_SOLDIERS_KEY := "levied_soldiers"
+const LEVY_GOVERNMENT_KEY := "levy_government"
+const WORKING_AGE_KEY := "working_age"
 const ARMY_TOE_KEY := "army_toe"
 const MILITIA_TOE_KEY := "militia_toe"
 const ARMED_COUNT_KEY := "armed_count"
@@ -16,10 +19,8 @@ const ARMED_SHORT_KEY := "armed_short"
 ## Of `armed_short`, the workers the militia call asked for that no weapon could arm.
 const MILITIA_SHORT_KEY := "militia_short"
 
-## The front order the cohort carries ("strike_hard" / "wear_down"), the army's skill tier word and the
-## militia's. The skill LEVELS ride the wire too, but the bar is drawn by tier: the level's ceiling is a
+## The army's skill tier word and the militia's. The skill LEVELS ride the wire too, but the bar is drawn by tier: the level's ceiling is a
 ## sim lever the wire does not carry.
-const FRONT_ORDER_KEY := "front_order"
 const ARMY_SKILL_TIER_KEY := "army_skill_tier"
 const MILITIA_SKILL_TIER_KEY := "militia_skill_tier"
 
@@ -28,11 +29,6 @@ const MILITIA_SKILL_TIER_KEY := "militia_skill_tier"
 const BATTLES_KEY := "battles"
 
 # ---- Command tokens: `warrior_settings` and `battle_order` -----------------------------------------
-
-const MILITIA_CALL_NONE := "none"
-const MILITIA_CALL_HALF := "half"
-const MILITIA_CALL_ALL := "all"
-const MILITIA_CALLS := [MILITIA_CALL_NONE, MILITIA_CALL_HALF, MILITIA_CALL_ALL]
 
 const GROUP_ARMY := "army"
 const GROUP_MILITIA := "militia"
@@ -66,7 +62,7 @@ const TOKEN_OFF := "off"
 
 ## The `warrior_settings` key the defence share rides under, with its `%s` slot for the 0..1 share.
 const SETTING_DEFENCE_FORMAT := "defence=%s"
-const SETTING_MILITIA_FORMAT := "militia=%s"
+const SETTING_MILITIA_FORMAT := "militia=%d"
 const SETTING_PURSUE_FORMAT := "pursue=%s"
 const SETTING_FRONT_FORMAT := "front=%s"
 
@@ -75,7 +71,7 @@ const DEFENCE_SHARE_DECIMALS := 2
 
 # ---- Command confirmations (the line the HUD echoes when a command is sent) ------------------------
 
-const WARRIOR_SETTINGS_MESSAGE := "Warrior settings sent."
+const WARRIOR_SETTINGS_MESSAGE := "Militia set."
 const BATTLE_ORDER_MESSAGE_FORMAT := "%s ordered to %s."
 const BATTLE_PURSUE_MESSAGE_ON := "Pursuit ordered."
 const BATTLE_PURSUE_MESSAGE_OFF := "Pursuit called off."
@@ -83,13 +79,31 @@ const BATTLE_PURSUE_MESSAGE_OFF := "Pursuit called off."
 # ---- The Warrior card (`BandPanelController._build_warrior_controls`) -------------------------------
 
 
-const MILITIA_KEY_TEXT := "Militia when attacked"
-const MILITIA_LABELS := {
-	MILITIA_CALL_NONE: "None",
-	MILITIA_CALL_HALF: "Half",
-	MILITIA_CALL_ALL: "All",
-}
-const MILITIA_TOOLTIP := "How many of the band's working people are called up to fight beside the army when the camp is attacked."
+const MILITIA_CARD_TITLE := "Militia"
+const MILITIA_CARD_HINT := "Workers who take up weapons when the camp is attacked."
+const MILITIA_COUNT_TOOLTIP := "How many of the band's working people answer the call when the camp is attacked."
+const MILITIA_SHORT_FORMAT := "⚠ %d short of weapons"
+const MILITIA_SHORT_TOOLTIP := "Those without a weapon stay out of the fight. Press to see what the militia carries."
+const MILITIA_LEVIED_FORMAT := "%d of %s's people serve as soldiers, levied by %s."
+const MILITIA_LEVIED_ONE_FORMAT := "1 of %s's people serves as a soldier, levied by %s."
+const MILITIA_LEVY_UNNAMED := "the tribe"
+const MILITIA_EQUIPMENT_TITLE := "MILITIA EQUIPMENT"
+const WAR_PARTY_BUTTON := "War party…"
+const WAR_PARTY_TOOLTIP := "Send some of the militia to raid another people's band. They do no work while away."
+const WAR_PARTY_TITLE := "WAR PARTY"
+const WAR_PARTY_COUNT_KEY := "People"
+const WAR_PARTY_FOOD_KEY := "Food (turns)"
+const WAR_PARTY_FOOD_PLACEHOLDER := "default"
+const WAR_PARTY_CANCEL := "Cancel"
+const WAR_PARTY_NODE_COUNT := "WarPartyCount"
+const WAR_PARTY_NODE_FOOD := "WarPartyFood"
+const WAR_PARTY_NODE_SEND := "WarPartySend"
+const WAR_PARTY_SPIN_WIDTH := 84.0
+const MILITIA_POPOVER_WIDTH := 360.0
+const GUARD_LINE_FORMAT := "%s Guard · %s"
+const GUARD_LINE_LINK := "Order of battle →"
+const GUARD_LINE_TOOLTIP := "The guard's units, orders and equipment."
+const GUARD_NONE_LINE := "No guard yet."
 
 const PURSUE_LABEL_ON := "Pursue"
 const PURSUE_LABEL_OFF := "Let them go"
@@ -220,7 +234,7 @@ const TOE_BARE_HANDS := "Bare hands"
 const TOE_STANCE_LABELS := {"defence": "Defence", "attack": "Attack"}
 const TOE_STAT_DECIMALS := 1
 const TOE_EMPTY := "Nobody is armed yet."
-const TOE_MILITIA_NONE := "Militia when attacked is None, so nobody is called."
+const TOE_MILITIA_NONE := "Nobody is called."
 const TOE_MILITIA_SHORT_FORMAT := "%d go bare-handed or cannot muster for want of weapons."
 const TOE_COLUMN_SEPARATION := 14
 const TOE_ROW_SEPARATION := 3

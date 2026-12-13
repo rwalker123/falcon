@@ -11,7 +11,7 @@ use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 use std::collections::BTreeSet;
 
 use crate::dict::battles::{
-    army_to_array, battles_to_array, occupations_to_array, sighted_to_array,
+    army_learning_to_dict, army_to_array, battles_to_array, occupations_to_array, sighted_to_array,
 };
 use crate::dict::campaign::{
     campaign_label_to_dict, campaign_profiles_to_array, command_events_to_array,
@@ -1670,6 +1670,9 @@ pub(crate) fn snapshot_to_dict(
     }
     if let Some(rows) = snapshot.army().and_then(|s| s.occupations()) {
         let _ = dict.insert("occupations", &occupations_to_array(rows));
+    }
+    if let Some(learning) = snapshot.army().and_then(|s| s.learning()) {
+        let _ = dict.insert("army_learning", &army_learning_to_dict(learning));
     }
 
     // ...and the improvements on TILE-kind branches, the same section and the same whole-section

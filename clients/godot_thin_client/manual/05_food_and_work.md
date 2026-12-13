@@ -43,7 +43,7 @@ Other improvements follow the same pattern:
 ## Roles
 
 - **Scouts** extend how far the band sees (*+N tiles*).
-- **Warriors** are the band's army: they guard it and can be sent out to fight. See **War**.
+- **The militia** is workers who take up weapons when the camp is attacked; a band keeps no soldiers of its own. See **War**.
 - **Builders** work on improvements.
 
 ## Chiefs' orders
@@ -61,7 +61,7 @@ Open **⚒ Materials & Crafting** from the band's action bar.
 - **On hand** lists the band's materials: bone, fibre, hide, wood, stone and more.
 - **The bench** is where things are made. **Make next** suggests what to build, and you choose how many to make.
 
-Kits wear out with use, so keep making them. Warriors and the militia carry weapons (clubs and spears), not kits. The kits are:
+Kits wear out with use, so keep making them. Soldiers and the militia carry weapons (clubs and spears), not kits. The kits are:
 
 | Kit | For |
 |---|---|

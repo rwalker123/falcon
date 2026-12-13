@@ -83,7 +83,5 @@ func render(payload: Dictionary) -> void:
 	present()
 
 func _unit_label(unit: Dictionary) -> String:
-	if String(unit.get(HudArmyVocab.UNIT_KIND_KEY, "")) == HudArmyVocab.KIND_HOME:
-		return HudArmyVocab.ATTACK_HOME_GUARD
 	return HudArmyVocab.ATTACK_UNIT_FORMAT % [String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")),
 		int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))]

@@ -494,10 +494,7 @@ fn a_militia_call_without_weapons_is_short_and_tells_the_camp() {
     let (mut app, pos, tile) = arena();
     seat(&mut app, "pred_wolf", WOLF, pos);
     let band = resident_band(&mut app, tile, 30, 2);
-    app.world
-        .get_mut::<LaborAllocation>(band)
-        .unwrap()
-        .militia_call = core_sim::battle::MilitiaCall::All;
+    app.world.get_mut::<LaborAllocation>(band).unwrap().militia = 30;
     app.world.run_system_once(resolve_battles);
     assert!(has_line(&app, "militia_short"));
     let battle = the_battle(&app);
@@ -635,7 +632,7 @@ fn a_pack_that_lost_runs_off_and_does_not_raid_again() {
 // ---------------------------------------------------------------------------------------------
 
 use core_sim::battle::orders::{apply_battle_order, apply_warrior_settings};
-use core_sim::battle::{GroupKind, GroupOrder, MilitiaCall, Pursuit};
+use core_sim::battle::{GroupKind, GroupOrder, Pursuit};
 
 /// The id `resident_band` stamps on its band.
 const CAMP_BAND: u64 = 1;
@@ -650,14 +647,41 @@ fn commandable_band(app: &mut App, tile: Entity, working: u32, warriors: u32) ->
     band
 }
 
-/// The Home unit of the camp band, as the army tree holds it after a command synced it.
+/// A one-band tribe around the camp band, put straight into the registry (no turn runs here), so
+/// the next sync raises its guard.
+fn found_a_tribe(app: &mut App) {
+    use core_sim::{LevyCeiling, Tribe, TribeId, TribeLeader, TribeLeaderKind, TribeRegistry};
+    let mut registry = TribeRegistry::default();
+    registry.insert(Tribe {
+        id: TribeId(1),
+        faction: FactionId(0),
+        name: "Camp tribe".to_string(),
+        members: [core_sim::BandId(CAMP_BAND)].into_iter().collect(),
+        leader: TribeLeader {
+            name: "Orrin".to_string(),
+            kind: TribeLeaderKind::ParamountChief,
+            since_turn: 0,
+            band: core_sim::BandId(CAMP_BAND),
+        },
+        since_turn: 0,
+        works: Vec::new(),
+        levy: LevyCeiling::Normal,
+        scouting_range: 0,
+        carriers: Vec::new(),
+    });
+    app.world.insert_resource(registry);
+}
+
+/// The camp's guard (a size-0 guard is itself the Squad), as the army tree holds it after a
+/// command synced it.
 fn home_unit(app: &mut App) -> core_sim::army::Unit {
     core_sim::army::sync_order_of_battle_world(&mut app.world);
     let oob = app.world.resource::<core_sim::army::OrderOfBattle>();
-    let id = oob
-        .band_unit(core_sim::BandId(CAMP_BAND), core_sim::army::UnitKind::Home)
-        .expect("a home unit");
-    oob.get(id).expect("the unit").clone()
+    oob.units
+        .values()
+        .find(|unit| unit.kind == core_sim::army::UnitKind::Guard)
+        .expect("a guard")
+        .clone()
 }
 
 /// **The Warrior card is set, and only the fields named move.**
@@ -665,19 +689,20 @@ fn home_unit(app: &mut App) -> core_sim::army::Unit {
 fn warrior_settings_set_the_named_fields_and_leave_the_rest() {
     let (mut app, _pos, tile) = arena();
     let band = commandable_band(&mut app, tile, 30, 4);
+    found_a_tribe(&mut app);
 
     apply_warrior_settings(
         &mut app.world,
         FactionId(0),
         CAMP_BAND,
         Some(0.4),
-        Some("half"),
+        Some(7),
         None,
         None,
     )
     .expect("applies");
     let card = app.world.get::<LaborAllocation>(band).unwrap();
-    assert_eq!(card.militia_call, MilitiaCall::Half);
+    assert_eq!(card.militia, 7);
     let own = home_unit(&mut app)
         .orders
         .expect("the home guard's own orders");
@@ -695,7 +720,7 @@ fn warrior_settings_set_the_named_fields_and_leave_the_rest() {
     )
     .expect("applies");
     let card = app.world.get::<LaborAllocation>(band).unwrap();
-    assert_eq!(card.militia_call, MilitiaCall::Half, "kept");
+    assert_eq!(card.militia, 7, "kept");
     let own = home_unit(&mut app)
         .orders
         .expect("the home guard's own orders");
@@ -708,12 +733,12 @@ fn warrior_settings_set_the_named_fields_and_leave_the_rest() {
 fn warrior_settings_refuse_what_they_cannot_hold() {
     let (mut app, _pos, tile) = arena();
     let band = commandable_band(&mut app, tile, 30, 4);
+    found_a_tribe(&mut app);
     for (share, call, pursue) in [
         (None, None, None),
         (Some(1.5), None, None),
         (Some(-0.1), None, None),
         (Some(f32::NAN), None, None),
-        (Some(0.5), Some("most"), None),
     ] {
         assert!(
             apply_warrior_settings(

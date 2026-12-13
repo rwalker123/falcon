@@ -765,15 +765,14 @@ fn seed_snapshot() -> WorldSnapshot {
         };
         // The Warrior card (docs/plan_battles.md): scalars away from their defaults and a toe row of
         // each kind, so a dropped key shows.
-        cohort.army_defence_share = 0.75;
-        cohort.militia_call = "half".to_string();
-        cohort.pursue_broken = !seeded_on(row);
+        cohort.militia = 7;
+        cohort.levied_soldiers = 4;
+        cohort.levy_government = "Kestrel tribe Guard".to_string();
         cohort.army_toe = rows();
         cohort.militia_toe = rows();
         cohort.armed_count = 3.0;
         cohort.armed_short = 2.0;
         cohort.militia_short = 1.0;
-        cohort.front_order = "wear_down".to_string();
         cohort.army_skill = 0.2;
         cohort.army_skill_tier = "trained".to_string();
         cohort.militia_skill = 0.05;

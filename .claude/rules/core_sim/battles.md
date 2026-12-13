@@ -32,7 +32,7 @@ on which side with which weapon, calls the resolver once per round, and carries 
 ## Types (`battle/mod.rs`)
 
 `BattleId` (never 0) - `BattleSite` - `GroupKind` (`Army` / `Militia` / `Pack`) - `Stance` (`Defence` / `Attack`) - `GroupOrder`
-(`Hold` / `Regroup` / `Retreat`) - `MilitiaCall` (`None` / `Half` / `All`) - `Pursuit` - `Contingent` - `BattleGroup`
+(`Hold` / `Regroup` / `Retreat`) - `Pursuit` - `Contingent` - `BattleGroup`
 (with a `combat::DamageLedger` per group) - `Battle` - `Battles` (`begin`, `at_camp`).
 
 ## The muster (`battle/muster.rs`, pure)
@@ -45,8 +45,10 @@ on which side with which weapon, calls the resolver once per round, and carries 
   among the weapons its wielder may hold (`Weapon::warrior` / `::militia`, priced by `EquipmentConfig::wield_profile`,
   per tier before per item); ties break by item then tier, so the answer never depends on list order. A warrior with
   no weapon fights bare-handed at the `person` row's stats; a worker with none does not muster (`militia_short`).
-- **The militia is always on defence**, `workers_in_camp x` the call (`None` 0, `Half` = `battle.militia_half_share`,
-  `All` 1), capped by what its weapons can arm. The caller leaves out workers and weapons held by a posted party.
+- **The militia is always on defence**: the band's militia **count** (`LaborAllocation::militia`, a number of
+  workers), clamped to `workers_in_camp`, then capped by what its weapons can arm. The caller leaves out workers and
+  weapons held by a posted party. A new band opens it at `battle.militia_opening_share` of its working-age workers,
+  rounded (`battle::orders::opening_militia`). Worldgen's band spawn (opening bands, scenario bands included) and fission's `split_band_from_parent` (a splinter, and the breeding break-off through `split_band_from_parent_with`) are the only places a band is created and both call that one helper, so no band opens with a militia of 0 by accident; a scenario's `militia` key overrides it (`tests/band_fission.rs::every_band_that_is_founded_opens_with_a_militia`).
 - `pack_group` builds the attacking pack at its species' full `combat` profile.
 
 ## The round engine (`battle/round.rs`, pure)
@@ -107,7 +109,7 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   `last_raid_forfeit` and `militia_in_battle`; carry on the camp's unsettled battle, else open one against the first
   herd (registry order) that is a carnivore with `aggression > 0` and a `body_mass`, holding at least one body, within
   `predators.raid_radius`. The opening muster uses the Warrior card's settings, `camp_weapons` and the army/militia
-  split of `battle/muster.rs`; the pack is `herd.biomass / body_mass` bodies at the species' `combat`, with
+  split of `battle/muster.rs`; the pack is `herd.biomass / body_mass` bodies (a wolf group is one pack: `pack_size` 6, spawned at that size and capped there, `combat.md` -> Predator raids) at the species' `combat`, with
   `pack_pursuit(species.battle_success)` as its pursuit. A carried battle whose herd has left the registry ends
   `CampHeld`.
 - The seed is `map_seed ^ tick ^ hash(battle id)`; the engine mixes in round and call.
@@ -156,117 +158,143 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   (army/militia/pack), startCount, standing, killed, wounded, broken, order (hold/regroup/retreat), pursue,
   contingents, breakPoint, frontOrder, tiredness, skill, skillTier }` (`tiredness` is the standing-weighted mean; `breakPoint` is the loss share of `startCount` at which the group breaks, read from
   `battle::round::break_point`, the function the engine breaks on); each contingent `{ weapon, tier, stance, standing, attack, defense, tiredness }` (empty `weapon` = bare hands).
-- `PopulationCohortState` gains `armyDefenceShare`, `militiaCall` (none/half/all), `pursueBroken`, `armyToe` /
-  `militiaToe` (`BattleToeRow { stance, item, count, attack, defense }`), `armedCount`, `armedShort`, `militiaShort`, `frontOrder`, `armySkill` / `armySkillTier`, `militiaSkill` / `militiaSkillTier`. They are read off
-  `camp_preview`, the same `camp_muster` a battle opens with, so the card cannot drift from what would be fielded.
-  `armedCount` is armed army plus armed militia; `armedShort` is bare warriors plus workers the call asked for that no
-  weapon could arm; `militiaShort` is the second part alone. Own resident bands only (not on the redaction allow-list).
+- `PopulationCohortState` carries `militia` (the count), `leviedSoldiers` (the band's staffed Warrior row), `levyGovernment`
+  (`tribe` / `city` word of the government that levies it, empty for a band in none), `tribeId`, `armyToe` /
+  `militiaToe` (`BattleToeRow { stance, item, count, attack, defense }`), `armedCount`, `armedShort`, `militiaShort`,
+  `armySkill` / `armySkillTier`, `militiaSkill` / `militiaSkillTier`. They are read off `camp_preview`, the same
+  `camp_muster` a battle opens with, so the card cannot drift from what would be fielded. `armedCount` is armed army
+  plus armed militia; `armedShort` is bare warriors plus workers the militia count asked for that no weapon could
+  arm; `militiaShort` is the second part alone. The army's defence share, pursue switch and front order ride on the
+  camp's guard Squad's `UnitState` (`defenceShare`, `pursue`, `frontOrder`), not on the cohort row. Own resident
+  bands only (not on the redaction allow-list).
 - `SubsistenceSection.defaultWarriorKitId` is gone: the Warrior row has no kit.
 
 ## The Warrior card's settings
 
-`LaborAllocation::militia_call: MilitiaCall` (inside its `PartialEq`) is the one setting still on the labor card.
-The army's **defence share, pursue switch and front order are the band's Home unit's orders** (`army::UnitOrders`,
-below); the card reads and writes them there, and the muster reads the Home unit's *effective* orders.
+`LaborAllocation::militia: u32` (inside its `PartialEq`) is the one setting on the labor card: the number of workers
+that answer a call to arms. The army's **defence share, pursue switch and front order are the orders of the camp's
+guard Squad** (`army::UnitOrders`, below); the card reads and writes them there, and the muster reads that unit's
+*effective* orders. A band that is in no tribe has no Squad: it has the militia and the opening levers, and
+`warrior_settings` naming a defence, front or pursue is refused for it.
 
 ## The commands (`battle/orders.rs`, proto 107 and 108)
 
 Two verbs, both addressed to a band, gated by `commanding_faction` like every faction-bearing order, refused
 on the `battle_round` feed channel, and replayable (they mutate the world):
 
-- `warrior_settings <faction> <band> [defence=<0..1>] [militia=none|half|all] [pursue=on|off] [front=strike_hard|wear_down]`
+- `warrior_settings <faction> <band> [defence=<0..1>] [militia=<n>] [pursue=on|off] [front=strike_hard|wear_down]`
   (`WarriorSettingsCommand`, every setting optional on the wire, at least one required). It syncs the order of
-  battle, then writes `defence`/`front`/`pursue` as the band's Home unit's **own** orders (a whole set, started from
-  the one the unit follows now) and `militia` on the `LaborAllocation`; a field left out stands as it was. The card is
-  standing intent for the **next** battle: a battle under way keeps the groups it opened with. A share outside
-  `0..=1` or a call that is not `none`/`half`/`all` refuses the whole command and changes nothing.
+  battle, then writes `defence`/`front`/`pursue` as the band's camp Squad's **own** orders (a whole set, started from
+  the one the unit follows now) and `militia` (a count; the muster clamps it to the workers in camp) on the
+  `LaborAllocation`; a field left out stands as it was. The card is standing intent for the **next** battle: a battle
+  under way keeps the groups it opened with. A share outside `0..=1` refuses the whole command and changes nothing.
 - `battle_order <faction> <band> army|militia hold|regroup|retreat [pursue=on|off] [front=strike_hard|wear_down]` (`BattleOrderCommand`).
   It sets `order` (and, when named, `pursuit`) on that group of the unsettled battle at the camp; the next
   round reads it. Refused when no battle is under way at the camp, the group is not in the battle or has
   broken, the group is the pack (never orderable), or the order is a militia `retreat` (the militia has no
   camp to give up). An army `retreat` is legal and ends the battle `CampTaken`.
 - The grammar is `sim_runtime::command_text` (`parse_command_line` and `render_command_line` round-trip it;
-  the words are the wire's); `xtask` `command_guard` treats both as band-addressed. `sim_ai` sends neither, so
-  `Cost::claimed` claims nothing for them.
+  the words are the wire's); `xtask` `command_guard` treats both as band-addressed.
 - The two bodies are `apply_warrior_settings` and `apply_battle_order`; the server's handlers only report the
   refusal or write the feed line.
+- `assign_labor ... warrior` is refused: soldiers are raised by the tribe or city levy (below), set with `unit_resize`.
 
 ## The order of battle (`army/`)
 
-Design: `docs/plan_battles.md` -> "Decided: rival bands". A faction's army is a tree of **units** held in the
-`OrderOfBattle` resource (`SimState::order_of_battle`, checkpoint and save; `sim_state_coverage` lists it). It is
-state, not config: nothing rebuilds a drafted unit.
+Design: `docs/plan_battles.md` -> "Decided: rival bands" and the governments-raise-soldiers decision (#968). A
+faction's army is **one tree of units under the people's box**, held in the `OrderOfBattle` resource
+(`SimState::order_of_battle`, checkpoint and save; `sim_state_coverage` lists it). It is state, not config.
 
-- **Types.** `UnitId` (never 0, minted from `OrderOfBattle::next_id`), `UnitKind` (`Army` root, `Band`, `Home`,
-  `Drafted`), `Unit { id, faction, parent, kind, band, name, leader, warriors, orders, requested }`, `UnitOrders
-  { defence_share, front, pursue }` (always a **whole set**), and `OrderOfBattle { next_id, units: BTreeMap, ladders }`.
-  `Unit.warriors` is stored only for a Drafted unit; every other count is derived (`warriors_of`): the Home unit holds
-  its band's Warrior row less what the band's Drafted units hold, a Band unit or the root sums its children, and a
-  Drafted unit is its own men plus its sub-units'.
-- **The tree follows the bands.** `sync_order_of_battle` (`army/system.rs`, Population stage, after
-  `settle_chief_sources` and before `muster_carried_battles`) makes sure every faction has a root, every resident band a
-  Band unit under it and a Home unit under that, re-parents a band's whole subtree when the band changes people, drops a
-  vanished band's units, and shrinks Drafted units newest-first when the Warrior row falls below what they hold (a unit
-  that reaches 0 is removed and its children move up). `sync_order_of_battle_world` is the same pass for a command or a
-  hand-built world; every command body calls it first, and it inserts an empty tree into a world that has none.
-- **Levels and words are derived.** A leaf is level 0, a parent one more than its deepest child (`level_of`); the word
-  is `ladder[min(level, len-1)]` off the faction's naming ladder (`army_config.json`). The ladder id is the faction's
-  start archetype's (`start_profiles.json` -> `unit_ladder`; `StartProfiles::validate_against_army` is a boot check) and
-  is stored in `OrderOfBattle.ladders` when the faction's root first appears, because the archetype assignment is
-  transient and not saved; a people that breaks away inherits its parent's (`grow_faction_roster` ->
-  `inherit_ladder`). Derived names: `<Band> <word>` for a Band unit, `<word> of <Faction>` for the root, `<ordinal>
-  <word>` for a Drafted unit, the config's `home_unit_name` for Home. A player's name overrides all but Home's.
-- **Leaders.** No unit starts with a leader (`Unit.leader` is empty). A band's chief (`BandLeadership.leader`) leads the
-  band's `Band` unit, kept in step on every sync (a chief arriving later, a band changing hands); the root, the Home
-  unit and every Drafted unit are leaderless. `BandFacts.chief` carries the name into the pure sync. The wire's
-  `UnitState.leader` is empty for no leader.
+- **Types.** `UnitId` (never 0, minted from `OrderOfBattle::next_id`), `UnitKind` (`Root` the people's box, `Guard`, `Unit`
+  a bigger-than-Squad unit, `Squad`, `WarParty`), `Unit { id, faction, parent, kind, level, band (home band), tribe, city,
+  sent, name, leader, warriors, orders, requested, march, last_battle }`, `UnitOrders { defence_share, front, pursue }`
+  (always a **whole set**), and `OrderOfBattle { next_id, units, ladders, learned, battles_fought }`. `Unit.level` is
+  **stored** (a ladder index; a Squad is 0), never derived from the shape. `Unit.warriors` is the **want** of a Squad
+  (what its tribe or city is asked to stand for it) or the count a war party was asked for; the soldiers actually
+  standing are `OrderOfBattle::squad_actuals` and aggregate up (`soldiers_of`), a war party's being `Unit.sent` while
+  it is away.
+- **One guard per tribe** (a city's guard is its tribe's). `sync_order_of_battle` (`army/system.rs`, Population stage,
+  after `settle_chief_sources`, before `muster_carried_battles`) makes sure every faction has a root, raises a guard
+  under the root for each tribe in the registry, removes the guard (and everything under it) of a tribe that
+  dissolved, disbands a Squad whose home band left the tribe, and keeps a guard with at least one empty Squad. A
+  size-0 guard **is itself a Squad** (`Unit::holds_soldiers`: level 0 and `Squad` or `Guard`) with a home band.
+  `sync_order_of_battle_world` is the same pass for a command or a hand-built world; every command body calls it first.
+- **Squads hold soldiers; every other unit is a container.** Each Squad has a **home band**; the soldiers a Squad
+  stands are dealt from its home band's staffed Warrior row (the **levy row**, below) in unit-id order, each up to its
+  want (`squad_actuals`). `home_squads(band)` is the Squads at home on a band, which the camp musters.
+- **Learning.** `OrderOfBattle.learned[faction]` is the biggest unit size the people has learned (a ladder index) and
+  `battles_fought[faction]` the battles it has fought in. `register_battle(faction, config)` (called by
+  `resolve_battles` for every faction that fought in a settled battle) counts one and learns the next size every
+  `army.battles_per_size` (3), up to the top of the ladder (`ArmyConfig::top_level`). A guard stands at
+  `min(learned, cap)` with `cap` = `army.guard_cap_tribe` (2) or `army.guard_cap_city` (3).
+- **Growth.** A guard that grows is **given a unit one size up**, never edited in place: `grow_guard` inserts a new
+  parent one size up (the old guard becomes it), and a size-0 guard hands its soldiers, want and home band to a new
+  `1st Squad`. A size-0 guard that is away waits to be home before it grows.
+- **Levels and words** come off the faction's naming ladder (`army_config.json`, `ladders`; the id is the faction's
+  start archetype's `unit_ladder`, stored in `OrderOfBattle.ladders` when the faction's root first appears). Names:
+  `<tribe> tribe Guard` / `<city> City Guard` (`army.guard_word`, `army.city_word`), `<ordinal> <word>` for a unit
+  (`1st Squad`, `2nd Platoon`), `<band> war party` (`army.war_party_word`), `<word> of <Faction>` for the root. A
+  player's name overrides the derived one. `Unit.city` is the government word (`city` when the tribe is a city's).
+- **Leaders.** No unit has a leader (`Unit.leader` is empty) except a war party, which carries its home band's chief.
 - **Effective orders** (`OrderOfBattle::effective_orders`): the unit's own set, else the nearest ancestor's, else the
   `battle` levers (`UnitOrders::opening`). It returns the set and the unit it came from (`ordersFrom` on the wire).
-- **Requested** (`army/requested.rs`): the default is `round(warriors x defence_share)` of the best weapon for defence
+- **Requested** (`army/requested.rs`): the default is `round(soldiers x defence_share)` of the best weapon for defence
   plus the rest of the best weapon for attack (`best_weapon`, ties broken by item). Only an **override** (item ->
-  count) is stored on the unit; `has` is the interim camp share (the band's weapon stock allocated Drafted units
-  before Home, then totals aggregated up the tree). Rows ride only where requested or held is above 0.
-- **The commands** (`army/orders.rs`, proto field 109 `UnitOrderCommand`, one `action`-keyed message like
-  `TribeOrderCommand`, `CommandPayload::UnitOrder { faction_id, action: UnitOrderAction }`), all seat-gated through
-  `commanding_faction`, replayable, refused on the `battle_round` feed channel, applied by `handle_unit_order`:
-  `unit_draft <faction> <band> <warriors> [name=<text>]`, `unit_resize <faction> <unit> <warriors>`, `unit_disband
-  <faction> <unit>`, `unit_rename <faction> <unit> [<name>]`, `unit_orders <faction> <unit> (follow | [defence=<0..1>]
-  [front=...] [pursue=on|off])`, `unit_request <faction> <unit> <item> (<count>|default)`, `unit_move <faction> <unit>
-  <new_leader>`. A unit is resolved among the commanding faction's own units, so another people's id reads as not yours.
-  Draft/resize/disband/move work only on Drafted units; draft past the home guard's headcount is refused; a move never
-  makes a loop, never crosses bands and never lands under a Home unit; `follow` is refused on the root; a request needs
-  a Home or Drafted unit and an item warriors may wield. A Drafted unit is sent with `unit_march` and turned home with `unit_recall` ("War between peoples" below); the war order a winning unit takes is `unit_victory` ("The victory orders" below).
-- **The wire** (`snapshot/army.rs`, `sim_schema/{state,codec}/army.rs`): `ArmySection { units: [UnitState] }` on
-  `WorldSnapshot.army` / `WorldDelta.army` (`None` = unchanged, else the whole list), **viewer-scoped** to the viewer's
-  own faction's units in id order. `UnitState { id, parent, kind, level, levelWord, name, leader, band, hasBand,
-  warriors, ownOrders, ordersFrom, defenceShare, frontOrder, pursue, requested: [UnitItemState { item, requested,
-  isDefault, has }], status, targetBand, targetName, foodTurns, inSupply }`. The Warrior card's `armyDefenceShare`, `pursueBroken` and `frontOrder` on the cohort row keep
-  publishing, now read off the Home unit's effective orders (`PopulationStateInputs::home_orders`).
-- `battle::camp_muster` takes the Home unit's effective orders (`OrderOfBattle::home_orders`); a hand-built world
-  with no tree opens with the levers.
+  count) is stored on the unit; `has` is the interim camp share. Rows ride only where requested or held is above 0.
+- **The levy row** (`tribe_levy::sync_guard_row`, run for each member by the tribe pass). Every member band of a tribe
+  with at least one home Squad carries one `LaborAssignment { target: Warrior, for_tribe: Some(tribe) }` whose want
+  (`max_workers`) is the **sum of its home Squads' wants**; with a want of 0 the row is dropped. `LaborTarget::is_staffed`
+  includes Warrior, so staffing deals it from the **levy budget** (`ReachTarget::Heads`, every head a bare hand, no
+  kit: what a Squad fights with is picked at the muster) and the actual is capped by the tribe's levy ceiling. The
+  player cannot assign it (`assign_labor ... warrior` is refused) and `return_to_band` never writes it.
+- **The commands** (`army/orders.rs`, proto field 109 `UnitOrderCommand`, one `action`-keyed message,
+  `CommandPayload::UnitOrder { faction_id, action: UnitOrderAction }`), all seat-gated through `commanding_faction`,
+  replayable, refused on the `battle_round` feed channel, applied by `handle_unit_order`:
+  `unit_new <faction> <parent>` (a new empty unit one size below `parent`, inside its guard; refused for the root, a
+  war party, a Squad (nothing is below it) and a unit in no guard), `unit_resize <faction> <squad> <soldiers>` (sets a
+  Squad's want), `unit_disband <faction> <unit>` (a non-guard unit that is not its parent's only child; a Squad's soldiers go
+  back to work and its children are removed), `unit_rename`, `unit_orders`, `unit_request`, `unit_move <faction> <unit>
+  <new_parent>` (under a unit one size up in the same guard; never a guard, the root or a war party). A unit is
+  resolved among the commanding faction's own units, so another people's id reads as not yours. An away unit is
+  refused `unit_resize`, `unit_disband`, `unit_move` and `unit_request`.
+  `unit_march`, `unit_recall`, `unit_attack` and `unit_victory` take a Squad or a war party ("War between peoples").
+  There is no national army and no call-up.
+- **The wire** (`snapshot/army.rs`, `sim_schema/{state,codec}/army.rs`): `ArmySection { units: [UnitState], sighted,
+  occupations, learning }` on `WorldSnapshot.army` / `WorldDelta.army` (`None` = unchanged, else the whole list),
+  **viewer-scoped** to the viewer's own faction's units in id order. `UnitState { id, parent, kind (root / guard / squad / unit /
+  war_party), level, levelWord, name, leader, homeBand, hasHomeBand (Squads and guards that hold soldiers), warriors
+  (soldiers actually standing, aggregated), soldiersWant (want, aggregated), tribe, hasTribe, government, ownOrders,
+  ordersFrom, defenceShare, frontOrder, pursue, requested, status, targetBand, ... }`. `ArmyLearningState
+  { learnedLevel, learnedWord, nextWord, battlesFought, battlesToNext }` is the viewer's people's learning, a whole
+  section on the snapshot.
+- `battle::camp_muster` takes the camp Squad's effective orders (`OrderOfBattle::camp_unit`); a camp with no Squad
+  (a band in no tribe, or a hand-built world with no tree) opens with the levers.
 
 ## War between peoples (`army/march.rs`, `war.rs`)
 
-Design: `docs/plan_battles.md` -> "Sending a unit, and what it carries". A Drafted unit is sent against a band of another
-people as a detached party; the unit stays in the order of battle, marked away.
+Design: `docs/plan_battles.md` -> "Sending a unit, and what it carries". A Squad or a war party is sent against a band
+of another people as a detached party; the unit stays in the order of battle, marked away.
 
 - **An away unit is `Unit.march: Option<UnitMarch { target, target_name, phase }>`** (`target` is a `MarchTarget`: `Band(BandId)`
   for `unit_march`, `Army { faction, unit }` for `unit_attack`, see "Sighting is a decision"; `MarchPhase`: `Marching`, `Arrived`,
-  `Returning`; saved, `SAVE_FORMAT_VERSION` 95). `Unit::is_away` reads it. `drafted_total`, `drafted_home_of`,
-  `warriors_of` (a band's Home count), `requested_rows` and sync's shrink-to-fit read the units at home only, so an
-  away unit's warriors are neither the Home unit's nor trimmed when the Warrior row falls below them. An away unit is
-  refused `unit_resize`, `unit_disband`, `unit_move` and `unit_request` ("that unit is away; recall it first.").
-- **`unit_march <faction> <unit> <target_band> [food=<turns>]`** (`apply_unit_march`, the server's `handle_unit_order`)
-  is refused when the unit is not the faction's, is not Drafted, is away already, holds sub-units or no warriors, when
-  the target is not a band the people has met (`dealings::check_destination`, the shipment's gate) or is the people's own.
-  Nothing is taken before every refusal is passed. It then (1) takes the warriors out of the band's cohort and Warrior
-  row, (2) takes the unit's requested weapons (the stance default merged with the unit's overrides, `default_requested`)
-  per item through `BandEquipment::issue_item_to`, freshest first, a short stock staying short, (3) takes food by
-  `LocalStore::take_food_mix` up to the **one carry** (`carry::carry_capacity` for the warriors, less the weapons' load at
-  `item_carry_weight`): the wanted turns are the `food=` override or `2 x ceil(distance / pace) + war.food_margin_turns`,
-  at `provision_upkeep_per_worker`, and (4) spawns the party (`ExpeditionMission::Attack { target, unit, target_name }`,
-  wire labels `"attack"` / `"marching"`, the item-less `none` kit, the home band's `BandName`, its own `BandId`).
-  `find_party(world, unit)` finds a unit's party by that mission.
+  `Returning`; saved). `Unit::is_away` reads it. An away Squad keeps its want and holds its party's heads in `Unit.sent`
+  (the levy row is short those heads, so the Squad's home actual is 0 while it is out). An away unit is refused
+  `unit_resize`, `unit_disband`, `unit_move` and `unit_request` ("that unit is away; recall it first.").
+- **`unit_march <faction> <unit> <target_band> [food=<turns>]`** (`apply_unit_march`) is refused when the unit is not
+  the faction's, is not a Squad, is away already or stands no soldiers, when the target is not a band the people has
+  met (`dealings::check_destination`, the shipment's gate) or is the people's own. Nothing is taken before every
+  refusal is passed. `launch_party` then (1) takes the soldiers out of the band's cohort and its levy row, (2) takes
+  the unit's requested weapons per item through `BandEquipment::issue_item_to`, freshest first, a short stock staying
+  short, (3) takes food by `LocalStore::take_food_mix` up to the **one carry**, the wanted turns being the `food=`
+  override or `2 x ceil(distance / pace) + war.food_margin_turns`, and (4) spawns the party
+  (`ExpeditionMission::Attack { target, unit, target_name }`). `find_party(world, unit)` finds a unit's party by that mission.
+- **`war_party <faction> <band> <count> <target_band> [food=<turns>]`** (`apply_war_party`) is the militia's way to war:
+  a **temporary** `UnitKind::WarParty` is created under the people's box with the band as its home, `count` of the band's
+  **militia** go out as workers (refused for 0, for more than the militia, for more than the band's working-age workers
+  that are not already soldiers, and on every refusal a march has), armed from the band's spare weapons, and it marches
+  exactly as a Squad does. A war party's heads are workers, so no levy row changes. When it folds home (or is
+  recalled and folds) the unit is **removed** and its survivors return to the band as workers (`settle_folded_units`).
+  A band in no tribe has no other way to send an army.
 - **`unit_supply(food, need_per_turn, weapons) -> UnitSupply { food_turns, in_supply, weapons }`** is the one seam every
   reader of "what does this unit hold" asks (the wire today; the muster and the AI later). `in_supply` is `food_turns > 0`.
 - **`war::advance_war`** (Population stage, an exclusive system, `.after(advance_band_movement)` with
@@ -276,9 +304,9 @@ people as a detached party; the unit stays in the order of battle, marked away.
   bands and turns home (`send_home`) if the band is gone or is now of the marching people; otherwise it steps toward the
   target's **current** tile by `movement::hexes_this_turn(Mover::People, ..)` and, within `war.assault_radius`, halts with
   phase `AwaitingOrders` and `march.phase = Arrived` (it stays out, eating); a party that had no food this turn loses
-  `ceil(workers x war.starving_desertion_share)` warriors, who go back into the home band's cohort and Warrior row. A
+  `ceil(workers x war.starving_desertion_share)` soldiers, who go back into the home band's cohort as workers (the Squad's want is unchanged). A
   returning party is left to `advance_expeditions`' ordinary `Returning` arm and fold-back; the turn after it folds, a
-  unit whose party is gone gets its survivors back on the Warrior row, `march` cleared, and is removed if it holds nobody.
+  unit whose party is gone has `march` cleared and `sent` zeroed (`settle_folded_units`): a Squad's survivors are workers again and the levy restaffs its row on the next turn; a war party is removed.
 - **`unit_recall <faction> <unit>`** (`apply_unit_recall`) turns an away unit's party `Returning` and marks the unit
   `Returning` (it is refused for a unit that is not away). `recall_expedition` on the party's own id has the same effect,
   and the unit reads `Returning` from the next turn.
@@ -302,7 +330,7 @@ stands and never re-reports it `Arrived`).
   targeting it: the people of the **lowest `UnitId`** opens, and every Arrived unit of that people targeting the camp
   joins as its own Unit group (`Engaged`); units of other peoples stay `Arrived` and wait. A camp already in any
   unsettled battle (a pack's included) makes every unit wait. A camp with no working people opens nothing. The camp's
-  side is mustered exactly as against a pack (Home unit's orders, `camp_weapons`).
+  side is mustered exactly as against a pack (the camp Squad's orders, `camp_weapons`).
 - **The Unit group** is `muster`'s army split run on the party: bodies are the party's standing warriors, weapons are
   its own `BandEquipment` (`weapons_on_hand`), defence share / front / pursuit are the unit's **effective** orders, skill
   is the home band's `BandSkill.army` (copied in for the turn, written back). Surprise: a party has no turn-before
@@ -393,12 +421,10 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   near_name= distance= direction=`. The "near" part names P's nearest own away unit, else its nearest own band.
 - **`unit_attack <faction> <unit> <enemy_unit>`** (`UnitOrderAction::Attack`, `UnitOrderCommand` field 109, action
   `"attack"`, `target_unit = 14`; `apply_unit_attack`) is refused with `own_unit` when the enemy is the sender's own, and
-  with `not_sighted` unless the enemy is in the sender's set **now**. A Drafted unit at home launches through the same
-  `launch_party` as `unit_march` (same kit and food rules, aimed at the army's current tile); one already away (Marching,
-  Arrived or Returning) is retargeted in place; one fighting or awaiting a victory order is refused. **A Home unit**
-  cannot carry a march (its warriors are derived from the Warrior row), so its whole strength is drafted into a new
-  Drafted `Unit.sally` unit named `<band> sally` and that is sent; when its party folds home the warriors return to the
-  Warrior row and the unit is removed (`war.rs`), so the home guard is whole again.
+  with `not_sighted` unless the enemy is in the sender's set **now**. A Squad at home launches through the same
+  `launch_party` as `unit_march` (same kit and food rules, aimed at the army's current tile); a war party or a Squad
+  already away (Marching, Arrived or Returning) is retargeted in place; one fighting or awaiting a victory order is
+  refused. There is no sally: the camp's soldiers are its Squads, which are sent as Squads.
 - **A chase.** `MarchTarget::Army` is walked toward the enemy party's **current** tile every turn (the band-target step,
   halt and `send_home`); contact opens the field battle as for any two armies. If the target party is gone the chaser
   turns home.
@@ -436,7 +462,7 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   battle opens. Only a march on a band halts at the gates; a chase (`MarchTarget::Army`) and a field meeting do not. An
   `AtGates` unit is still a roamer for field contact (`battle/field.rs`) and may be retargeted. The camp's people and the
   attacker's are told once, `army_at_gates` (Alert; the client adds the kind to its rung table). The home camp is not
-  re-read: the standoff is exactly where the sim_ai home guard sallies against a weaker army (`at_gates` is a sighted
+  re-read: the standoff is exactly where the sim_ai seat's Squads answer a weaker army (`at_gates` is a sighted
   status like `marching`) and the militia call is read when the battle opens.
 - **The closing warning.** A sighted army that moved this sweep and got nearer one of the viewer's camps is `army_closing`
   (Alert), not `army_sighted` (Notable); the kind carries the difference because the client rung is per kind. Detail adds
@@ -475,7 +501,7 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   `simulate_population` into a new `MoraleContributions.war` factor (`MoraleCause::War`, wire code 7, published as
   `moraleWar`). Taking the camp adds `war.camp_taken_morale_shock` (0.3); each warrior lost defending it adds
   `war.warrior_lost_morale_shock` (0.02). No per-event reason string rides the wire; the client words `moraleCause` 7.
-- **Unit status fields.** `UnitState` appended `fullStrength` (the strength drafted or resized to), `fallenLastBattle`,
+- **Unit status fields.** `UnitState` carries `soldiersWant` (the want a Squad is asked for), `fallenLastBattle`,
   `lastBattleTurn` (+ `hasBattle`, since turn 0 is a valid turn) and `breakPoint`. `UnitState.wounded` counts the
   unit's wounded warriors (see "Wounds").
 - Pinned by `tests/war.rs` (standoff, round log, occupation, shock, unit row), `tests/sighting.rs` (closing, follow) and
@@ -525,7 +551,7 @@ gone, or already of the unit's people, sends the unit home.
 - **Feed.** `camp_raided` / `camp_razed` / `camp_conquered`, two rows each (`side=lost|gained`, tokens `band= from= to=
   captives=`), the `band_changed_hands` shape.
 
-Pinned by `tests/war.rs` (the refusals, the launch's debits, Home unchanged beside an away unit, the walk after a moved
+Pinned by `tests/war.rs` (the refusals, the launch's debits, the box's soldiers unchanged beside an away Squad, a war party out and back, the walk after a moved
 camp, desertion on no food, the recall, a checkpoint mid-march, the decoded frame).
 
 ### Conquering a people's last band
@@ -550,5 +576,5 @@ the start of the next pass). The forfeit is `raid_yield_forfeit_fraction` of the
 
 | File | Purpose |
 |------|---------|
-| `src/data/combat_config.json` → `battle` | `rounds_per_turn` 3, `regroup_blow_share` 0.25, `stray_share` 0.1, `break_point_defence` 0.35, `break_point_attack` 0.2, `pursuit_blow_share` 0.5, `militia_half_share` 0.5, `opening_defence_share` 0.8, `people_on_foot_speed` 3.0. `tiredness_per_round` 0.15, `tiredness_floor` 0.4, `recovery_waiting` 0.1, `recovery_regroup` 0.05, `recovery_overnight` 0.8, `skill_max` 0.5, `skill_trained` 0.15, `train_rate_per_turn` 0.01, `battle_gain` 0.02, `skill_tier_trained` 0.10 / `skill_tier_seasoned` 0.25 / `skill_tier_veteran` 0.40, `surprise_ready_share` 0.5, `surprise_landing` 0.6. All opening values to playtest; the block is required. |
-| `src/data/army_config.json` | `ladders` (`decimal`: Ten, Hundred, Thousand, Ten-thousand, Host, Great Host; `reed`: Hearth, Spear, Banner, Host, Great Host, Horde; `modern`: the US Army chain, Squad, Platoon, Company, Battalion, Brigade, Division, Corps, Army) - the level words a faction's units take, one ladder per start archetype (`start_profiles.json` -> `unit_ladder`: `major` `decimal`, `minor` `reed`); a level past the end reads the last word. `home_unit_name` ("Home guard"). Strict loader (`ARMY_CONFIG_PATH`); a blank id or word, a repeated word in a ladder, an empty file or an archetype naming an unknown ladder is a boot panic. Content, not tuning |
+| `src/data/combat_config.json` → `battle` | `rounds_per_turn` 3, `regroup_blow_share` 0.25, `stray_share` 0.1, `break_point_defence` 0.35, `break_point_attack` 0.2, `pursuit_blow_share` 0.5, `militia_opening_share` 0.3, `opening_defence_share` 0.8, `people_on_foot_speed` 3.0. `tiredness_per_round` 0.15, `tiredness_floor` 0.4, `recovery_waiting` 0.1, `recovery_regroup` 0.05, `recovery_overnight` 0.8, `skill_max` 0.5, `skill_trained` 0.15, `train_rate_per_turn` 0.01, `battle_gain` 0.02, `skill_tier_trained` 0.10 / `skill_tier_seasoned` 0.25 / `skill_tier_veteran` 0.40, `surprise_ready_share` 0.5, `surprise_landing` 0.6. All opening values to playtest; the block is required. |
+| `src/data/army_config.json` | `ladders` (`decimal`: Ten, Hundred, Thousand, Ten-thousand, Host, Great Host; `reed`: Hearth, Spear, Banner, Host, Great Host, Horde; `modern`: the US Army chain, Squad, Platoon, Company, Battalion, Brigade, Division, Corps, Army) - the level words a faction's units take, one ladder per start archetype (`start_profiles.json` -> `unit_ladder`: `major` `decimal`, `minor` `reed`); a level past the end reads the last word. `guard_word` ("Guard"), `city_word` ("City") and `war_party_word` ("war party") (the words a guard, a city guard and a war party are named with), `battles_per_size` 3 (battles a people fights to learn the next unit size), `guard_cap_tribe` 2 and `guard_cap_city` 3 (the biggest unit size, a ladder index, a tribe's and a city's guard grows to). Strict loader (`ARMY_CONFIG_PATH`); a blank id or word, a repeated word in a ladder, an empty file or an archetype naming an unknown ladder is a boot panic. Content, not tuning |

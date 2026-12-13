@@ -2,28 +2,31 @@
 
 Your people defend themselves against predator packs and against other peoples, and can send fighters against other peoples' camps.
 
-## The army and the militia
+## Soldiers, the militia and the guard
 
-- **Warriors** are your army. Set how many a band keeps with the **Warrior** count on the band panel. Warriors are never put to work: each one is a person taken off the work rows.
-- **The militia** is your workers, called up only when the camp is attacked. **Militia when attacked** (**None**, **Half**, **All**) is set on the band's **Home guard** in the order of battle. The militia fights only with a weapon it can wield; anyone left bare-handed stays out of the fight.
+- **A band has no soldiers of its own, only its militia.** The militia is workers who take up weapons when the camp is attacked. Set how many with the **Militia** count on the band panel; the rest keep working. A militiaman who has no weapon stays out of the fight, and **⚠ N short of weapons** says how many; press it to see what the militia carries.
+- **Governments raise soldiers.** A tribe's leader (and, later, a city's Mayor) levies soldiers from its bands up to the **Levy** setting on the tribe page. They are full-time: they never work, and their bands still feed them. The band panel says how many it has had levied (*3 of Ashfell's people serve as soldiers, levied by Kestrel Tribe*), and the tribe page shows its **Guard** beside the levy and a militia stepper for each band.
+- **The guard** is the soldiers a government keeps. It stands in the order of battle as one unit under your people's box.
+- **War party.** A band in no tribe can send some of its militia out as a **War party…**: pick how many and how many turns of food, then click the target band on the map. They fight as one unit and come home when recalled.
 - **Weapons** are clubs and spears made at the bench. Each fighter takes the best weapon for its stance.
 
 ## The order of battle
 
-Press **B**, or click **Order of battle →** on the Warrior card. Your army is a tree of units. The names of the levels are your people's own, for example Ten, Hundred, Thousand.
+Press **B**, or click **Order of battle →** on the tribe page. It opens as the **Army** tab of your people's page in the band panel (a side dock), or as a fourth column beside Work and Parties (a wide bottom or top dock); press **B** again to put it away. Before any tribe it reads *No army yet. A tribe raises your first full-time soldiers, its guard.* Your army is one tree: **your people's box** on top, a guard under it, and its units below, each named by size. The size words are your people's own, and the sizes below the one you have learned are shown by what you have fought. Choose **Detail** to work on one unit, or **Overview** for the whole tree as small boxes; press a box to open it.
 
-- **The Home guard** is each band's warriors at home.
-- **Draft a unit** takes warriors from the Home guard into a new unit that can be sent out. A unit can be resized, renamed, moved under another unit or disbanded.
+- **Your people's box** holds **March on…** and **Recall…**. Each opens a list of every Squad: tick the ones that go (or come home). For **March on…**, set the food and press **Pick target**, then click the band or sighted army on the map; Esc cancels.
+- **New <size>** on a unit adds one unit of the size below it. A Squad holds the soldiers; set its want with the **Soldiers** stepper (+ levies a worker, − sends one home). A unit can be renamed, moved under another unit or disbanded.
+- **What you have learned.** Fighting teaches your people bigger sizes: *Learned: Platoon · 2 battles to Company*. A guard is as big as what you have learned and no bigger.
 - **Orders**: **Stance** (how much of the unit holds and how much attacks, shown as *N% defence*), **Front line** (**Strike hard** or **Wear them down**) and **If they break** (**Pursue** or **Let them go**). A unit follows the orders of the nearest unit above it that has its own, until you give it its own.
-- **Equipment** lists the weapons a unit asks for and what it is short of.
+- **Equipment** lists the weapons a Squad asks for and what it is short of; bigger units show the totals.
 - **Troop status.** Each unit box carries a bar of the unit against its full strength: standing in blue, the fallen in dark red, and a white tick where the unit breaks. A broken unit wears a cross. A line under it says in words how it stands, for example *Held the camp* or *Broken · all 4 fell T3*; hover for the counts.
-- **Leader**: no unit starts with a leader. A band's chief leads the band's top unit once the band has one; every other unit reads **No leader**.
+- **Leader**: no unit starts with a leader. Every unit reads **No leader** until one comes from fighting.
 
-## Sending a unit
+## Sending soldiers out
 
-Choose a drafted unit and **March on…** a band your people has met. The unit takes its weapons and food for the trip out of the band. It follows the band if it moves, loses warriors each turn it goes hungry, and can be called back with **Recall**.
+On your people's box choose **March on…**, tick who goes, press **Pick target** and click a band your people has met (or a sighted army) on the map. The soldiers take their weapons and food for the trip out of their bands. They follow the band if it moves, lose soldiers each turn they go hungry, and can be called back with **Recall…**.
 
-When it arrives, it fights the camp's army and militia.
+When they arrive, they fight the camp's army and militia.
 
 ## Battles
 
@@ -38,8 +41,8 @@ A battle is fought over several rounds inside a turn, and can last several turns
 You get two warnings, and you answer on each.
 
 - **The standoff.** An army that turns toward one of your camps shows a **dashed ring** round the camp and an arrow from the army. A panel opens: *Army sighted, heading your way*. It lists **what we saw** (how many, how far, when they reach you) and **what we don't know**: whether they mean to attack or are only passing by. If they stop at the gates, they mean it.
-- **The warning's three buttons.** **Ready the militia** sets the Home guard's militia to All. **Send recon to follow them** sends a recon party after the army, to keep it in sight past your camp's view. **They mean no harm** stops the warnings about that army for the session; if they do attack, the camp is caught unready and the first round is theirs.
-- **At the gates.** When the army stops at your camp, the panel turns red: *<People>'s <unit> is at <camp>'s gates. They attack next turn.* You have this turn to answer: **Hold**, **Call up the militia**, **Send the guard out**, or **Move the band away**. The odds bar shows how each answer changes the fight. The end-turn button reads *End turn · battle at <camp>* until it is settled.
+- **The warning's two buttons.** **Send recon to follow them** sends a recon party after the army, to keep it in sight past your camp's view. **They mean no harm** stops the warnings about that army for the session; if they do attack, the camp is caught unready and the first round is theirs.
+- **At the gates.** When the army stops at your camp, the panel turns red: *<People>'s <unit> is at <camp>'s gates. They attack next turn.* You have this turn to answer: **Hold**, **Send the guard out**, or **Move the band away**. The militia answers on its own. The odds bar shows how each answer changes the fight. The end-turn button reads *End turn · battle at <camp>* until it is settled.
 
 **Recon.** A scouting party that follows an army is called **Recon**; ordinary scouting stays *Scout*. Its name reads *Recon*, and the band panel's mission line says *Recon (following the army's name)*. Scouts and recon are drawn on the map with the reconnaissance symbol and the team mark (Ø): a rectangle for yours, a diamond in their colour for another people's scouts you have seen. Seeing their recon posts a *Recon sighted* note in the event dock; like an army it can be attacked while it is in sight.
 
@@ -67,16 +70,16 @@ A unit given no order raids after a few turns.
 ## Armies that meet on the way
 
 - **Armies cannot pass through each other.** When units of two peoples on the move come next to each other, they fight a **battle in the open**: no camp, no militia, just the units. The loser goes home; the winner marches on.
-- **Sighting an army.** When another people's army comes into sight, the event dock says so, for example *2nd Squad sights the Riverfolk Spears (12 warriors), 3 hexes east*. **Attack** lets you choose a unit to send at it, or **Send the home guard out**; **Keep going** leaves your units to their orders. An army counts as sighted when your people can see its tile, or when it is within 2 hexes of one of your units in the field.
+- **Sighting an army.** When another people's army comes into sight, the event dock says so, for example *2nd Squad sights the Riverfolk Spears (12 warriors), 3 hexes east*. **Attack** lets you choose a Squad to send at it; **Keep going** leaves your units to their orders. An army counts as sighted when your people can see its tile, or when it is within 2 hexes of one of your units in the field.
 - A unit sent at an army reads *Chasing the …* and fights it on contact. If the army is attacking one of your camps, the unit joins the defence.
-- **March on…** lists sighted armies beside bands, and the Home guard's **Send out at…** lists sighted armies.
+- **March on…** lists sighted armies beside bands.
 
 ## Armies on the map
 
 Units are drawn with military map symbols in their people's colour: a **rectangle** for yours, a **diamond** for another people's. The **X** inside marks foot fighters, the mark above is the unit's level, and the bar beneath is its strength. An arrow shows where a unit is heading.
 
 - A ring pulses round units in battle. A broken frame is a routed unit; an amber dot is a unit out of food.
-- An army is drawn as its symbol only, never also as a camp or band marker. A garrisoned unit is not drawn: the band's own unit, the home guard and its militia, and a unit you drafted but have not sent are all garrisoned until they leave. A unit appears as a symbol once it is out of garrison.
+- An army is drawn as its symbol only, never also as a camp or band marker. A garrisoned unit is not drawn: a Squad at home and the militia are garrisoned until they leave. A unit appears as a symbol once it is out of garrison.
 - An army that goes out of sight leaves a faded outline where it was last seen, for a few turns. It cannot be attacked until it is seen again.
 - **Click a hex** to list the units on it. Your unit opens the order of battle on that unit; another people's unit opens a card with what you know of it, and **Attack** while it is in sight.
 
@@ -100,7 +103,8 @@ A recon party that is caught by an army fights briefly and breaks early; its wou
 
 - **Leaders from fighting.** War leaders come from battle, join a pool you assign from, age, and are succeeded without fuss; leaders get statistics. *Not built:* only a chief leads a unit. (#956)
 - **Supplies on the march.** Units supplied over your roads by one supply network. *Not built:* a unit lives on the food it carried. (#955)
-- **Recruitment and replacements.** Set how many of your people go under arms and how they are raised (volunteers, levy, conscription, paid soldiers); units short of fighters are refilled with trained recruits. *Not built:* the warrior count is set by hand. (#957)
+- **Recruitment and replacements.** How soldiers are raised (volunteers, levy, conscription, paid soldiers); units short of fighters are refilled with trained recruits. *Not built:* a tribe levies up to its setting and nothing refills a unit. (#957)
+- **National army.** A nation's army above the guards, with **Call up** and **Release**. *Not built.* (#858)
 - **Choosing defenders** when a battle starts. *Not built.* (#876)
 - **Consequences.** Attacking breaks treaties and costs goodwill with the people you attack and those who hear of it. *Not built.* (#954)
 - **Combined arms.** Different kinds of fighters that work together. *Not built.* (#501)

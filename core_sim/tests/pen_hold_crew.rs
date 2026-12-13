@@ -176,7 +176,7 @@ fn restaffed_crew(regrowth: f32) -> u32 {
 
 /// A pen regrowing more than one keeper's leftover reach can take: the keeping rides in his slack
 /// only where the slack reaches the regrowth, so the hold crew is a second hand.
-const REGROWTH_ONE_KEEPERS_SLACK_CANNOT_TAKE: f32 = 0.2;
+const REGROWTH_ONE_KEEPERS_SLACK_CANNOT_TAKE: f32 = 0.18;
 /// A pen whose regrowth that slack covers: one keeper holds it.
 const REGROWTH_ONE_KEEPERS_SLACK_COVERS: f32 = 0.06;
 

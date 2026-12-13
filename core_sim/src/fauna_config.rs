@@ -524,6 +524,14 @@ pub struct SpeciesDef {
     /// all, an incoherent predator.
     #[serde(default)]
     pub prey_ratio: f32,
+    /// **How many bodies one pack of this predator holds** — a predator group IS a pack, never a
+    /// herd. The dedicated spawn seats each group at `pack_size × body_mass` biomass
+    /// ([`SpeciesDef::pack_biomass`]) and a pack's carrying capacity never exceeds that, however much
+    /// prey the ground carries, so a raid fields exactly one pack. An OPENING value to playtest.
+    /// `#[serde(default)]` = `0.0` for every herbivore (inert); **a carnivore requires it finite
+    /// `> 0`** ([`FaunaConfig::validate`]).
+    #[serde(default)]
+    pub pack_size: f32,
     /// **What a hunt of this species PAYS, per unit of biomass taken** (`docs/plan_hunt_yield_model.md`
     /// §3) — the product half of *yield = product × intensity*. `#[serde(default)]` is both components
     /// `None`, i.e. *"the `hunt.*` globals"*, so every species that omits the block is **byte-identical**
@@ -651,7 +659,16 @@ impl SpeciesDef {
 
     /// Per-species carrying capacity biomass regrows toward (= the table max).
     pub fn carrying_capacity(&self) -> f32 {
+        if self.diet == Diet::Carnivore {
+            return self.pack_biomass();
+        }
         self.biomass[1].max(self.biomass[0]).max(0.0)
+    }
+
+    /// **One pack's biomass** — `pack_size × body_mass`. The spawn size of a predator group and the
+    /// ceiling its carrying capacity is clamped to.
+    pub fn pack_biomass(&self) -> f32 {
+        (self.pack_size * self.body_mass).max(0.0)
     }
 
     /// The **low end** of the species' `biomass` range — a pack's smallest viable size (Predators
@@ -659,6 +676,9 @@ impl SpeciesDef {
     /// `K` to reach at least this, so a pack only lands where the local prey base can sustain even its
     /// smallest form rather than being stillborn on prey-sparse ground.
     pub fn min_spawn_biomass(&self) -> f32 {
+        if self.diet == Diet::Carnivore {
+            return self.pack_biomass();
+        }
         self.biomass[0].min(self.biomass[1]).max(0.0)
     }
 
@@ -2484,6 +2504,9 @@ impl FaunaConfig {
                 // A carnivore's pack count is `round(eligible_prey_herds × prey_ratio)`, so a `0`
                 // (or negative/non-finite) ratio seats no packs at all — an incoherent predator.
                 require_positive_finite(species_field("prey_ratio"), def.prey_ratio)?;
+                // A predator group is one pack of `pack_size` bodies; a non-positive size would seat
+                // an empty pack.
+                require_positive_finite(species_field("pack_size"), def.pack_size)?;
             }
             // **The shore predicate is only applied on the short-range game path.** The migratory
             // placement path (`suitable_tiles_for` / `build_migratory_route`) picks its loiter

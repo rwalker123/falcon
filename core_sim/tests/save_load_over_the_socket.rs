@@ -589,6 +589,7 @@ fn claim_seat_on(link: &mut TcpStream, log_path: &Path) -> SeatClaimReply {
         payload: CommandPayload::ClaimSeat {
             request_id: CLAIM_REQUEST_ID,
             faction_id: HARNESS_SEAT,
+            ai: false,
         },
         correlation_id: None,
     };

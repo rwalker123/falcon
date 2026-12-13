@@ -213,8 +213,8 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 	for unit_variant in army:
 		var unit: Dictionary = unit_variant
 		var kind := String(unit.get(HudArmyVocab.UNIT_KIND_KEY, ""))
-		# The army root has no tile (the wire sends it at 0, 0); everything below it is placed.
-		if kind == HudArmyVocab.KIND_ARMY:
+		# The people's box and a guard above Squad size have no tile; every soldier-holding unit is placed.
+		if kind == HudArmyVocab.KIND_ROOT:
 			continue
 		var warriors := int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
 		if warriors <= 0:
@@ -223,13 +223,13 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 		peak[id] = maxi(int(peak.get(id, 0)), warriors)
 		var tile := Vector2i(int(unit.get("x", 0)), int(unit.get("y", 0)))
 		var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
-		var band := int(unit.get(HudArmyVocab.UNIT_BAND_KEY, 0))
+		var band := int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, 0))
 		# A garrisoned unit is not drawn.
 		if HudArmyVocab.is_garrisoned(unit):
 			continue
 		var spec := {
 			SPEC_ID: id, SPEC_TILE: tile, SPEC_SIDE: SIDE_OWN,
-			SPEC_KIND: KIND_HOME if kind == HudArmyVocab.KIND_HOME else KIND_UNIT,
+			SPEC_KIND: KIND_UNIT,
 			SPEC_FACTION: HudConst.PLAYER_FACTION_ID,
 			SPEC_FUNCTION: style.function_of(unit),
 			SPEC_MODIFIERS: style.modifiers_of(unit),
@@ -244,8 +244,8 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 				and not bool(unit.get("in_supply", true)),
 			SPEC_IN_SIGHT: true,
 			SPEC_TURNS_AGO: 0,
-			SPEC_MILITIA: kind == HudArmyVocab.KIND_HOME and _militia_called(battles, band),
-			SPEC_SCALE: HOME_SCALE if kind == HudArmyVocab.KIND_HOME else 1.0,
+			SPEC_MILITIA: false,
+			SPEC_SCALE: 1.0,
 			SPEC_BAND: band,
 		}
 		var target := _own_target_tile(unit, status, band, band_tiles, sighted_tiles)

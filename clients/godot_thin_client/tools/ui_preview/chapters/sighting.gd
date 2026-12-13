@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main.format_unit_order`.
 
-const EXPECTED_CHECKPOINTS := 28
+const EXPECTED_CHECKPOINTS := 24
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -23,6 +23,9 @@ const ROW_TURN := 41
 const CHASER := 5
 const GHOST_ARMY := 905
 const GHOST_NAME := "Mist Walkers"
+## Where the sighted Spears stand and where the last-seen Mist Walkers were (`_sighted`, `_last_seen_not_offered`).
+const SPEARS_TILE := Vector2i(14, 9)
+const GHOST_TILE := Vector2i(3, 3)
 
 var h
 var _sent_units: Array = []
@@ -110,8 +113,8 @@ func _picker() -> void:
 	if picker == null:
 		return
 	h._assert_hud("sighting: it preselects the near unit", picker.selected_unit() == NEAR_UNIT)
-	h._assert_hud("sighting: the home guard is offered as 'Send the home guard out'",
-		_has_button_text(picker, HudArmyVocab.ATTACK_HOME_GUARD))
+	h._assert_hud("sighting: a Squad is offered by its name and size",
+		_has_button_text(picker, HudArmyVocab.ATTACK_UNIT_FORMAT % ["Ashfell Squad", 10]))
 	h._assert_hud("sighting: a unit with a fight on its hands is not offered", picker.find_child("Pick_%d" % ArmyFx.ROOT, true, false) == null)
 	await h._save("sighting_attack_picker")
 	_sent_units.clear()
@@ -133,44 +136,26 @@ func _march_picker() -> void:
 	var oob = h._hud.order_of_battle()
 	if not oob.is_open():
 		oob.open()
-	oob.focus_unit(ArmyFx.BAND_UNIT)
-	oob.select_unit(4)
-	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	oob.focus_unit(ArmyFx.ROOT)
 	await h._settle()
 	var panel: OrderOfBattlePanel = oob.panel()
-	var march := panel.find_child("MarchPicker", true, false) as OptionButton
-	h._assert_hud("sighting: the March picker lists sighted armies beside bands", march != null)
-	if march != null:
-		var labels: Array = []
-		for i in march.item_count:
-			labels.append(march.get_item_text(i))
-		h._assert_hud("sighting: an army reads 'Riverfolk Spears · Riverfolk · 12 warriors' (got %s)" % [labels],
-			labels.has("Riverfolk Spears · Riverfolk · 12 warriors")
-			and labels.has("Reed Scout · Riverfolk · 1 warrior"))
+	(panel.find_child("March", true, false) as Button).pressed.emit()
+	await h._settle()
+	var pick := panel.find_child("ChooserPick", true, false) as Button
+	h._assert_hud("sighting: the chooser arms a map pick for its target", pick != null)
+	if pick != null:
+		pick.pressed.emit()
+		await h._settle()
 		await h._save("sighting_march_picker")
 		_sent_units.clear()
-		march.select(march.item_count - 2)
-		march.item_selected.emit(march.item_count - 2)
-		(panel.find_child("MarchButton", true, false) as Button).pressed.emit()
-		h._assert_hud("sighting: choosing an army sends unit_attack, not unit_march",
-			_sent_units.size() == 1 and String(MAIN_SCRIPT.format_unit_order(_sent_units[0]).get("line", ""))
-			== "unit_attack 0 4 %d" % SPEARS_UNIT)
-	oob.select_unit(ArmyFx.HOME)
-	await h._settle()
-	var send := panel.find_child("SendOutPicker", true, false) as OptionButton
-	h._assert_hud("sighting: the home guard's Orders tab offers 'Send out at…'", send != null
-		and send.get_item_text(0) == HudArmyVocab.SEND_OUT_PLACEHOLDER)
-	if send != null:
-		h._assert_hud("sighting: it lists armies only (placeholder + 2), never bands (got %d)" % send.item_count,
-			send.item_count == 3)
-		await h._save("sighting_send_out")
-		_sent_units.clear()
-		send.select(1)
-		send.item_selected.emit(1)
-		(panel.find_child("SendOutButton", true, false) as Button).pressed.emit()
-		h._assert_hud("sighting: Send out sends the home guard at the army",
-			_sent_units.size() == 1 and String(MAIN_SCRIPT.format_unit_order(_sent_units[0]).get("line", ""))
-			== "unit_attack 0 %d %d" % [ArmyFx.HOME, SPEARS_UNIT])
+		h._hud.notify_targeting_click({"x": SPEARS_TILE.x, "y": SPEARS_TILE.y})
+		var chases := 0
+		for payload in _sent_units:
+			var line := String(MAIN_SCRIPT.format_unit_order(payload).get("line", ""))
+			if line.begins_with("unit_attack 0 ") and line.ends_with(" %d" % SPEARS_UNIT):
+				chases += 1
+		h._assert_hud("sighting: clicking a sighted army on the map sends unit_attack, not unit_march",
+			chases > 0 and chases == _sent_units.size())
 	var chasing := ArmyFx.marching()
 	chasing[4]["target_unit"] = SPEARS_UNIT
 	chasing[4]["target_band"] = 0
@@ -192,18 +177,17 @@ func _last_seen_not_offered() -> void:
 	list.append(ghost)
 	h._hud.update_sighted_armies(list)
 	var oob = h._hud.order_of_battle()
-	oob.focus_unit(ArmyFx.BAND_UNIT)
-	oob.select_unit(4)
-	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	oob.focus_unit(ArmyFx.ROOT)
 	await h._settle()
-	var march := oob.panel().find_child("MarchPicker", true, false) as OptionButton
-	h._assert_hud("sighting: a last-seen army is not offered by March on...", march != null
-		and not _picker_text(march).contains(GHOST_NAME) and _picker_text(march).contains("Riverfolk Spears"))
-	oob.select_unit(ArmyFx.HOME)
+	(oob.panel().find_child("March", true, false) as Button).pressed.emit()
 	await h._settle()
-	var send := oob.panel().find_child("SendOutPicker", true, false) as OptionButton
-	h._assert_hud("sighting: a last-seen army is not offered by Send out at...", send != null
-		and not _picker_text(send).contains(GHOST_NAME))
+	(oob.panel().find_child("ChooserPick", true, false) as Button).pressed.emit()
+	await h._settle()
+	_sent_units.clear()
+	h._hud.notify_targeting_click({"x": GHOST_TILE.x, "y": GHOST_TILE.y})
+	h._assert_hud("sighting: a click on a last-seen army is refused: nothing is sent and the pick stays armed",
+		_sent_units.is_empty() and h._hud._targeting.is_verb_pick_armed(HudArmyVocab.PICK_MISSION_MARCH))
+	h._hud._targeting.disarm_verb_picks()
 	oob.open_attack_picker(GHOST_ARMY, 4, 0)
 	await h._settle()
 	h._assert_hud("sighting: the attack picker does not open on a last-seen army",
@@ -223,9 +207,3 @@ func _last_seen_not_offered() -> void:
 	dock.queue_free()
 	await h._settle()
 	h._hud.update_sighted_armies(_sighted())
-
-func _picker_text(picker: OptionButton) -> String:
-	var text := ""
-	for i in picker.item_count:
-		text += picker.get_item_text(i) + "\n"
-	return text

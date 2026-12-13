@@ -353,6 +353,7 @@ pub(crate) struct SeatPublishState {
     army: Whole<Vec<UnitState>>,
     sighted_armies: Whole<Vec<SightedArmyState>>,
     occupations: Whole<Vec<OccupationState>>,
+    army_learning: Whole<ArmyLearningState>,
     goodwill: Whole<Vec<GoodwillState>>,
     own_goodwill: Whole<Vec<GoodwillState>>,
     goodwill_cuts: Whole<GoodwillCutsState>,
@@ -736,6 +737,7 @@ struct CampaignParts {
     army: Option<Vec<UnitState>>,
     sighted_armies: Option<Vec<SightedArmyState>>,
     occupations: Option<Vec<OccupationState>>,
+    army_learning: Option<ArmyLearningState>,
     goodwill: Option<Vec<GoodwillState>>,
     own_goodwill: Option<Vec<GoodwillState>>,
     goodwill_cuts: Option<GoodwillCutsState>,
@@ -773,6 +775,7 @@ struct CampaignBaselines<'a> {
     army: &'a mut Whole<Vec<UnitState>>,
     sighted_armies: &'a mut Whole<Vec<SightedArmyState>>,
     occupations: &'a mut Whole<Vec<OccupationState>>,
+    army_learning: &'a mut Whole<ArmyLearningState>,
     goodwill: &'a mut Whole<Vec<GoodwillState>>,
     own_goodwill: &'a mut Whole<Vec<GoodwillState>>,
     goodwill_cuts: &'a mut Whole<GoodwillCutsState>,
@@ -829,6 +832,7 @@ fn diff_campaign(
         army: diff_whole(baseline.army, &snapshot.army, write),
         sighted_armies: diff_whole(baseline.sighted_armies, &snapshot.sighted_armies, write),
         occupations: diff_whole(baseline.occupations, &snapshot.occupations, write),
+        army_learning: diff_whole(baseline.army_learning, &snapshot.army_learning, write),
         goodwill: diff_whole(baseline.goodwill, &snapshot.goodwill, write),
         own_goodwill: diff_whole(baseline.own_goodwill, &snapshot.own_goodwill, write),
         goodwill_cuts: diff_whole(baseline.goodwill_cuts, &snapshot.goodwill_cuts, write),
@@ -1066,6 +1070,7 @@ impl SeatPublishState {
             army: Whole::default(),
             sighted_armies: Whole::default(),
             occupations: Whole::default(),
+            army_learning: Whole::default(),
             goodwill: Whole::default(),
             own_goodwill: Whole::default(),
             goodwill_cuts: Whole::default(),
@@ -1246,6 +1251,7 @@ impl SeatPublishState {
             army,
             sighted_armies,
             occupations,
+            army_learning,
             goodwill,
             own_goodwill,
             goodwill_cuts,
@@ -1378,6 +1384,7 @@ impl SeatPublishState {
                             army,
                             sighted_armies,
                             occupations,
+                            army_learning,
                             goodwill,
                             own_goodwill,
                             goodwill_cuts,
@@ -1499,6 +1506,7 @@ impl SeatPublishState {
             army: campaign_parts.army,
             sighted_armies: campaign_parts.sighted_armies,
             occupations: campaign_parts.occupations,
+            army_learning: campaign_parts.army_learning,
             goodwill: campaign_parts.goodwill,
             own_goodwill: campaign_parts.own_goodwill,
             goodwill_cuts: campaign_parts.goodwill_cuts,
@@ -1718,6 +1726,8 @@ impl SeatPublishState {
         self.sighted_armies
             .reset(entry.snapshot.sighted_armies.clone());
         self.occupations.reset(entry.snapshot.occupations.clone());
+        self.army_learning
+            .reset(entry.snapshot.army_learning.clone());
         self.goodwill.reset(entry.snapshot.goodwill.clone());
         self.own_goodwill.reset(entry.snapshot.own_goodwill.clone());
         self.goodwill_cuts
@@ -1964,6 +1974,7 @@ impl SeatPublishState {
             army: None,
             sighted_armies: None,
             occupations: None,
+            army_learning: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2125,6 +2136,7 @@ impl SeatPublishState {
             army: None,
             sighted_armies: None,
             occupations: None,
+            army_learning: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2270,6 +2282,7 @@ impl SeatPublishState {
             army: None,
             sighted_armies: None,
             occupations: None,
+            army_learning: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -3707,15 +3720,24 @@ pub fn capture_snapshot(
                             .unwrap_or_default(),
                         _ => Vec::new(),
                     };
-                    let home_orders = match (expedition.is_none(), band_id) {
+                    let camp_orders = match (expedition.is_none(), band_id) {
                         (true, Some(band)) => Some(order_of_battle.as_deref().map_or_else(
                             || crate::army::UnitOrders::opening(&combat_config.battle),
-                            |oob| oob.home_orders(*band, &combat_config.battle),
+                            |oob| oob.camp_orders(*band, &combat_config.battle),
                         )),
                         _ => None,
                     };
+                    let levy_government = match (expedition.is_none(), band_id) {
+                        (true, Some(band)) => order_of_battle
+                            .as_deref()
+                            .and_then(|oob| oob.levy_government(*band))
+                            .unwrap_or_default()
+                            .to_string(),
+                        _ => String::new(),
+                    };
                     Some(population_state(PopulationStateInputs {
-                        home_orders,
+                        camp_orders,
+                        levy_government,
                         chief_proposals,
                         spoilage,
                         belief_reach,
@@ -4737,6 +4759,17 @@ pub fn capture_snapshot(
                 )
             })
             .unwrap_or_default();
+        // **WHAT THE VIEWER'S PEOPLE HAS LEARNED OF UNIT SIZES.**
+        let army_learning_state = order_of_battle
+            .as_deref()
+            .map(|oob| {
+                let army_cfg = army_config
+                    .as_deref()
+                    .map(|handle| handle.get())
+                    .unwrap_or_default();
+                crate::snapshot::army::learning_state(oob, viewer, &army_cfg)
+            })
+            .unwrap_or_default();
         // **THE VIEWER'S PEOPLE'S TRADE HISTORY**, oldest first — another people's trades are theirs to
         // know.
         let trade_history_states = trade_history
@@ -5041,6 +5074,7 @@ pub fn capture_snapshot(
             army: army_states,
             sighted_armies: sighted_states,
             occupations: occupation_states,
+            army_learning: army_learning_state,
             goodwill: goodwill_states,
             own_goodwill: own_goodwill_states,
             goodwill_cuts: goodwill_cuts_state,

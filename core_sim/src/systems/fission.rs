@@ -655,6 +655,13 @@ pub fn split_band_from_parent_with(
     // The receiving half opens on the splinter's own allocation: its first published frame is the
     // one that has to account for what it walked out holding.
     let mut dowry_received = LaborAllocation::default();
+    // **A splinter opens its militia the way every new band does**: a share of its own workers.
+    if let Some(combat) = world.get_resource::<crate::combat_config::CombatConfigHandle>() {
+        dowry_received.militia = crate::battle::orders::opening_militia(
+            child.working.to_f32(),
+            combat.get().battle.militia_opening_share,
+        );
+    }
     book_dowry(
         &mut dowry_received,
         TransferDirection::In,

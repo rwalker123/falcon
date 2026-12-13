@@ -169,9 +169,9 @@ fn unit_items_to_array(
 }
 
 /// The `army` section -- the viewer's own order of battle (`docs/plan_battles.md`, "The order of
-/// battle"): `[{id, parent, kind, level, level_word, name, leader, band, has_band, warriors,
-/// own_orders, orders_from, defence_share, front_order, pursue, requested}]`. `kind` is `army`,
-/// `band`, `home` or `drafted`; `parent` 0 means none. A whole-section replace on BOTH paths.
+/// battle"): `[{id, parent, kind, level, level_word, name, leader, home_band, has_home_band, warriors,
+/// soldiers_want, tribe, has_tribe, government, own_orders, orders_from, defence_share, front_order,
+/// pursue, requested}]`. `kind` is `root`, `guard`, `unit`, `squad` or `war_party`; `parent` 0 means none. A whole-section replace on BOTH paths.
 pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>) -> VarArray {
     let mut array = VarArray::new();
     for unit in list {
@@ -183,9 +183,16 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("level_word", unit.levelWord().unwrap_or_default());
         let _ = dict.insert("name", unit.name().unwrap_or_default());
         let _ = dict.insert("leader", unit.leader().unwrap_or_default());
-        let _ = dict.insert("band", unit.band() as i64);
-        let _ = dict.insert("has_band", unit.hasBand());
+        // The band a Squad lives at / a war party is drawn from (when `has_home_band`).
+        let _ = dict.insert("home_band", unit.homeBand() as i64);
+        let _ = dict.insert("has_home_band", unit.hasHomeBand());
+        // Actual soldiers and the want the levy is asked for, both summed up the tree.
         let _ = dict.insert("warriors", i64::from(unit.warriors()));
+        let _ = dict.insert("soldiers_want", i64::from(unit.soldiersWant()));
+        // The tribe a guard serves (when `has_tribe`) and its government word.
+        let _ = dict.insert("tribe", unit.tribe() as i64);
+        let _ = dict.insert("has_tribe", unit.hasTribe());
+        let _ = dict.insert("government", unit.government().unwrap_or_default());
         let _ = dict.insert("own_orders", unit.ownOrders());
         let _ = dict.insert("orders_from", unit.ordersFrom() as i64);
         let _ = dict.insert("defence_share", f64::from(unit.defenceShare()));
@@ -206,9 +213,8 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("morale", unit.morale());
         let _ = dict.insert("fatigue", unit.fatigue());
         let _ = dict.insert("routed", unit.routed());
-        // Troop status: strength when last mustered, warriors killed in its last battle, that battle's turn
+        // Troop status: warriors killed in its last battle, that battle's turn
         // (`has_battle` says whether it has fought one -- turn 0 is a valid turn), and the loss share it breaks at.
-        let _ = dict.insert("full_strength", i64::from(unit.fullStrength()));
         let _ = dict.insert("fallen_last_battle", i64::from(unit.fallenLastBattle()));
         let _ = dict.insert("last_battle_turn", unit.lastBattleTurn() as i64);
         let _ = dict.insert("has_battle", unit.hasBattle());
@@ -218,6 +224,18 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         array.push(&dict.to_variant());
     }
     array
+}
+
+/// `{learned_level, learned_word, next_word, battles_fought, battles_to_next}` -- what the viewer's people
+/// has learned of unit sizes (`next_word` empty at the top of its ladder).
+pub(crate) fn army_learning_to_dict(learning: fb::ArmyLearning<'_>) -> VarDictionary {
+    let mut dict = VarDictionary::new();
+    let _ = dict.insert("learned_level", i64::from(learning.learnedLevel()));
+    let _ = dict.insert("learned_word", learning.learnedWord().unwrap_or_default());
+    let _ = dict.insert("next_word", learning.nextWord().unwrap_or_default());
+    let _ = dict.insert("battles_fought", i64::from(learning.battlesFought()));
+    let _ = dict.insert("battles_to_next", i64::from(learning.battlesToNext()));
+    dict
 }
 
 /// `[{unit, faction, unit_name, people_name, x, y, size, first_seen_turn}]` -- the other peoples' armies the

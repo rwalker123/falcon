@@ -69,9 +69,13 @@ signal tribe_command_requested(payload: Dictionary)
 # `FactionRollup` is static and declares no signal, so the toggle reaches this through the Callable
 # `render_faction` threads in, and this controller is the signal's only emitter.
 signal open_borders_requested(payload: Dictionary)
-# The Warrior card's Order of battle link was pressed: `{ band_id }`. Relayed to HudLayer's order-of-battle
-# controller, which centres the chart on that band's unit.
-signal order_of_battle_requested(payload: Dictionary)
+# The tribe page's guard line was pressed: open the order of battle. Relayed to HudLayer's order-of-battle controller.
+signal order_of_battle_requested
+# The militia card's count stepper (`{ faction, band_id, militia }`, spelled by `Main.format_warrior_settings`) and its
+# war party form (`{ verb: war_party, faction, band_id, warriors, target_band, food? }`, spelled by
+# `Main.format_unit_order`): both relayed by HudLayer.
+signal militia_requested(payload: Dictionary)
+signal war_party_requested(payload: Dictionary)
 # A DIPLOMACY verb (early diplomacy, issue #233): answering a dealing, proposing a trade over a standing
 # link, the faction page's gift toggle -- relayed to HudLayer.diplomacy_command_requested and spelled by
 # `Main.format_diplomacy_command`. `payload["command"]` names the verb. Its own signal for
@@ -310,6 +314,10 @@ var _band_zone_columns: int = 1
 ## without rebuilding the zone. See `_sync_band_zone_scroll` for why a build-time declaration is not
 ## final.
 var _band_zone_scroll: ScrollContainer = null
+## The faction page's army zone: its own sanctioned scroll, and the HUD's seam that builds the order of battle (a
+## `Callable() -> Control`; the panel owns and frees the content, so it is asked for a fresh one every render).
+var _army_zone_scroll: ScrollContainer = null
+var _army_zone_provider: Callable = Callable()
 ## The live "Peoples we know" content — the Peoples tab in the narrow shell, its section under Parties
 ## in the wide one — the band it lists, and what it was built from (the band's ties and the turn),
 ## kept so `refresh_connections` can re-fill it in place when the `connections` section moves on a
@@ -462,6 +470,9 @@ const FACTION_ZONE_LAYOUT: Array[Dictionary] = [
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PARTIES,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PARTIES,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_ARMY,
+        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_ARMY,
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_ARMY_WIDTH},
 ]
 ## --- THE SHIPMENT MANIFEST'S OWN HANDLES (arc #527, see `_fill_trade_compose_sheet`) -------------
 ## The food row's key in `_trade_cargo_rows`. It is a MANIFEST-ROW handle, not a store key: the food
@@ -706,6 +717,66 @@ func _emit_open_borders(open: bool) -> void:
 ## disagree about what has been found.
 func _faction_discoveries() -> Array:
     return _topbar.faction_discovered_sites() if _topbar != null else []
+
+func set_army_zone_provider(provider: Callable) -> void:
+    _army_zone_provider = provider
+
+## **THE ORDER OF BATTLE'S ZONE OF THE FACTION PAGE** (issue #968): the faction page's `army` zone, in a scroll of
+## its own (`_build_army_zone_scroll`), so a box shorter than the chart reaches the rest by scrolling. A people
+## with no army yet reads the zone's one line, which the panel renders itself.
+func _faction_army_zone_column() -> VBoxContainer:
+    var col := HudWidgets.make_zone_column()
+    if not _army_zone_provider.is_valid():
+        return col
+    var content: Control = _army_zone_provider.call()
+    var scroll := _build_army_zone_scroll()
+    if scroll == null:
+        col.add_child(content)
+        return col
+    col.add_child(scroll)
+    content.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+    scroll.add_child(content)
+    return col
+
+func _build_army_zone_scroll() -> ScrollContainer:
+    _army_zone_scroll = null
+    if _panel == null:
+        return null
+    var scroll := ScrollContainer.new()
+    scroll.name = HudWorkVocab.ARMY_ZONE_SCROLL_NAME
+    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    # No zone scrolls sideways: every view wraps or scales to the zone's width (the Overview chart scales, or becomes an
+    # indented outline), so the one sanctioned scroll runs vertically only.
+    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    scroll.custom_minimum_size = Vector2(0.0, _zone_box().y)
+    _army_zone_scroll = scroll
+    _carry_scroll_in(scroll, HudWorkVocab.ARMY_ZONE_SCROLL_NAME,
+        func() -> bool: return _army_zone_scroll == scroll)
+    return scroll
+
+func _sync_army_zone_scroll() -> void:
+    if not is_instance_valid(_army_zone_scroll):
+        return
+    var box := _zone_box().y
+    if not is_equal_approx(_army_zone_scroll.custom_minimum_size.y, box):
+        _army_zone_scroll.custom_minimum_size.y = box
+
+## Show the faction page on its army zone: the B key and the tribe page's guard link land here. The narrow shell
+## switches to the Army tab; the wide shell draws every zone, so there it is simply on screen.
+func show_army_zone() -> void:
+    if _panel == null or _band_labor.player_bands().is_empty():
+        return
+    render_faction()
+    _panel.set_active_tab(BandCityPanel.ZONE_ARMY)
+
+## The order of battle was put away: the narrow shell leaves the Army tab for Work (the wide shell draws every zone, so
+## there is nothing to leave).
+func release_army_zone() -> void:
+    if _panel != null and _panel_is_faction and not _panel.is_wide_shell() \
+            and _panel.shows_zone(BandCityPanel.ZONE_ARMY):
+        _panel.set_active_tab(BandCityPanel.ZONE_WORK)
 
 ## The FACTION page's band zone: every block of `FactionRollup.build_band_zone`, inside the band
 ## page's own sanctioned scroll (`_build_band_zone_scroll`) so a box shorter than the content reaches
@@ -1557,7 +1628,7 @@ func _build_dependency_chip(children: int, working: int, elders: int) -> Control
     chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     return chip
 
-## The ROLES block: the homeward lines and the two standing-role CARDS (Scout, Warrior). It is what the
+## The ROLES block: the homeward lines and the two standing-role CARDS (Scout, Militia). It is what the
 ## Workforce block kept when its bar and head moved into the one People bar. It has no head of its own.
 ##
 ## **THE ROLE CARDS ALWAYS CARRY THEIR DESCRIPTIONS.** A `compact_cards` flag used to drop the hint
@@ -1566,7 +1637,6 @@ func _build_dependency_chip(children: int, working: int, elders: int) -> Control
 func _build_roles_block(band: Dictionary) -> VBoxContainer:
     var idle := _band_labor.effective_idle(band)
     var scout_eff := _band_labor.effective_role_workers(band, HudConst.LABOR_KIND_SCOUT)
-    var warrior_eff := _band_labor.effective_role_workers(band, HudConst.LABOR_KIND_WARRIOR)
     var block := HudWidgets.make_zone_block()
     # **WHO IS WALKING HOME, WITH WHAT, AND WHEN THEY ARE BACK** (#706) — the working segment's tooltip
     # counts them as `Walking home`. The spoil line wears the Food line's `Spoiled` amber.
@@ -1598,13 +1668,7 @@ func _build_roles_block(band: Dictionary) -> VBoxContainer:
         scout_hint = range_line if scout_hint == "" else range_line_format % scout_hint
     scout_row.add_child(_build_role_card(band, HudWorkVocab.SCOUT_CARD_TITLE, scout_hint,
         HudConst.LABOR_KIND_SCOUT, scout_eff, orderable, false, bool(scout_status["short"])))
-    # A visible predator within raid range turns the Warrior card's static hint into a live crimson
-    # alert naming the on-guard count — the guarding role is only legible when the threat it answers is.
-    var warrior_threat := _band_predator_threat_present(band)
-    var warrior_hint := HudWorkVocab.WARRIOR_ROLE_HINT
-    if warrior_threat:
-        warrior_hint = HudWorkVocab.WARRIOR_THREAT_ALERT_FORMAT % int(warrior_eff.get("workers", 0))
-    scout_row.add_child(_build_role_card(band, HudWorkVocab.ROLE_NAME_WARRIOR, warrior_hint, HudConst.LABOR_KIND_WARRIOR, warrior_eff, orderable, warrior_threat))
+    scout_row.add_child(_build_militia_card(band))
     block.add_child(scout_row)
     return block
 
@@ -1850,8 +1914,6 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
             "", SourceForecast.IMPROVEMENT_NONE, commanded_kit_id),
         false, {}, HudWorkVocab.STEPPER_NO_IDLE_REASON)
     col.add_child(stepper)
-    if kind == HudConst.LABOR_KIND_WARRIOR:
-        _build_warrior_controls(col, band)
     # **ONLY SCOUT MOUNTS A KIT PICKER** (`KIT_PICKER_ROLES`). The keeping roles this
     # card used to carry are retired (`docs/plan_site_crews.md`): a site's keeping tools follow from
     # its own rung and are settled sim-side, so there is no per-band keeping kit to choose.
@@ -1884,43 +1946,111 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
         col.add_child(hint_label)
     return card
 
-## **THE WARRIOR CARD'S BATTLE READOUTS** (`docs/plan_battles.md`): the army's skill bar, the one-line
-## armed count and the Order of battle link. **It carries no battle SETTING**: stance, the break choice,
-## the front line and the militia call are the Home guard's orders, set where every other unit's are set,
-## in the order of battle. The card stays one size however many weapon kinds the band holds.
-func _build_warrior_controls(col: VBoxContainer, band: Dictionary) -> void:
-    col.add_child(_build_army_skill_row(String(band.get(HudBattleVocab.ARMY_SKILL_TIER_KEY, HudBattleVocab.SKILL_RAW))))
-    var line := HBoxContainer.new()
-    var armed := Label.new()
-    var short := int(band.get(HudBattleVocab.ARMED_SHORT_KEY, 0))
-    armed.text = HudBattleVocab.ARMED_FORMAT % int(band.get(HudBattleVocab.ARMED_COUNT_KEY, 0))
-    armed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    armed.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-    armed.add_theme_color_override("font_color", HudStyle.WARN if short > 0 else HudStyle.INK_DIM)
-    HudWidgets.set_label_tooltip(armed, HudBattleVocab.ARMED_TOOLTIP_SHORT_FORMAT % short \
-        if short > 0 else HudBattleVocab.ARMED_TOOLTIP_FULL)
-    line.add_child(armed)
-    col.add_child(line)
-    var order_link := Button.new()
-    order_link.name = "OrderOfBattleLink"
-    order_link.text = HudArmyVocab.PANEL_LINK_TEXT
-    order_link.tooltip_text = HudArmyVocab.PANEL_LINK_TOOLTIP
-    order_link.alignment = HORIZONTAL_ALIGNMENT_LEFT
-    HudStyle.apply_link_button(order_link, HudStyle.INK_DIM)
-    order_link.pressed.connect(func() -> void:
-        order_of_battle_requested.emit({"band_id": int(band.get("band_id", HudConst.NO_BAND_ID))}))
-    col.add_child(order_link)
+## **THE MILITIA CARD** (`docs/plan_battles.md`, "Governments raise soldiers"): a band has no soldiers, only its
+## militia. Name · the count stepper with the amber `⚠ N short of weapons` alert beside it (pressing it opens the
+## militia's equipment grid) · the militia's skill · one line naming who levies soldiers from the band · the hint ·
+## `War party…` for a band in no tribe. The count is the band's own setting (`warrior_settings militia=<n>`), sent
+## one step per press; the cohort carries the answer back.
+func _build_militia_card(band: Dictionary) -> PanelContainer:
+    var card := PanelContainer.new()
+    card.name = "MilitiaCard"
+    card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    card.size_flags_vertical = Control.SIZE_FILL
+    card.add_theme_stylebox_override("panel", HudStyle.role_card_stylebox())
+    card.tooltip_text = HudBattleVocab.MILITIA_COUNT_TOOLTIP
+    var col := VBoxContainer.new()
+    col.add_theme_constant_override("separation", HudWorkVocab.ROLE_CARD_SEPARATION)
+    card.add_child(col)
+    var title := Label.new()
+    title.text = HudBattleVocab.MILITIA_CARD_TITLE
+    title.add_theme_font_size_override("font_size", HudWorkVocab.ROLE_CARD_NAME_FONT_SIZE)
+    title.add_theme_color_override("font_color", HudStyle.INK)
+    col.add_child(title)
+    var count := MilitiaCard.militia_of(band)
+    var cap := MilitiaCard.working_age_of(band)
+    var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
+    var faction := int(band.get("faction", HudConst.PLAYER_FACTION_ID))
+    var stepper := HBoxContainer.new()
+    stepper.name = "MilitiaStepper"
+    stepper.alignment = BoxContainer.ALIGNMENT_CENTER
+    stepper.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
+    HudWidgets.add_stepper_controls(stepper, count, count < cap,
+        func(n: int) -> void:
+            militia_requested.emit({"faction": faction, "band_id": band_id, "militia": clampi(n, 0, cap)}),
+        false, {}, HudWorkVocab.STEPPER_NO_IDLE_REASON)
+    col.add_child(stepper)
+    var short := MilitiaCard.short_of(band)
+    if short > 0:
+        var alert := Button.new()
+        alert.name = "MilitiaShortAlert"
+        alert.text = HudBattleVocab.MILITIA_SHORT_FORMAT % short
+        alert.tooltip_text = HudBattleVocab.MILITIA_SHORT_TOOLTIP
+        alert.focus_mode = Control.FOCUS_NONE
+        alert.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+        HudStyle.apply_link_button(alert, HudStyle.WARN)
+        alert.pressed.connect(func() -> void: MilitiaCard.open_equipment(_host, band, _item_display_names))
+        col.add_child(alert)
+    col.add_child(_build_army_skill_row(String(band.get(HudBattleVocab.MILITIA_SKILL_TIER_KEY, HudBattleVocab.SKILL_RAW))))
+    var levied := MilitiaCard.levied_text(band)
+    if levied != "":
+        var levied_label := HudWidgets.alloc_hint_label(levied)
+        levied_label.name = "MilitiaLevied"
+        col.add_child(levied_label)
+    var hint := HudBattleVocab.MILITIA_CARD_HINT
+    var threat := _band_predator_threat_present(band)
+    if threat:
+        hint = HudWorkVocab.WARRIOR_THREAT_ALERT_FORMAT % count
+    var hint_label := HudWidgets.alloc_hint_label(hint)
+    if threat:
+        hint_label.add_theme_color_override("font_color", HudStyle.THREAT_ACCENT)
+    hint_label.custom_minimum_size = Vector2(0.0, HudWorkVocab.ROLE_CARD_HINT_HEIGHT)
+    col.add_child(hint_label)
+    if not HudBandLaborState.in_tribe(band):
+        var party := Button.new()
+        party.name = "WarPartyButton"
+        party.text = HudBattleVocab.WAR_PARTY_BUTTON
+        party.tooltip_text = HudBattleVocab.WAR_PARTY_TOOLTIP
+        party.disabled = count <= 0
+        party.focus_mode = Control.FOCUS_NONE
+        HudStyle.apply_button(party, "ghost")
+        party.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+        party.pressed.connect(func() -> void:
+            MilitiaCard.open_war_party(_host, band,
+                func(people: int, food: int) -> void: _arm_war_party_pick(band, people, food)))
+        col.add_child(party)
+    return card
+
+## **A WAR PARTY'S TARGET IS PICKED ON THE MAP**: arms the one verb pick under the raid mission, and the click on a band
+## this people knows sends `war_party`. A click on nothing posts the refusal and leaves the pick armed.
+func _arm_war_party_pick(band: Dictionary, people: int, food: int) -> void:
+    var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
+    var faction := int(band.get("faction", HudConst.PLAYER_FACTION_ID))
+    _targeting.begin_verb_pick(band, HudArmyVocab.PICK_MISSION_RAID,
+        func(target: Dictionary) -> String:
+            var tile: Vector2i = target.get(TargetingController.PICK_TILE_KEY, Vector2i(-1, -1))
+            for known_variant in _band_labor.known_foreign_bands():
+                var known: Dictionary = known_variant
+                if known.get("tile", Vector2i(-1, -1)) != tile:
+                    continue
+                var payload := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_WAR_PARTY, "faction": faction,
+                    HudArmyVocab.PAYLOAD_BAND: band_id, HudArmyVocab.PAYLOAD_WARRIORS: people,
+                    HudArmyVocab.PAYLOAD_TARGET: int(known.get("band_id", HudConst.NO_BAND_ID))}
+                if food > 0:
+                    payload[HudArmyVocab.PAYLOAD_FOOD] = food
+                war_party_requested.emit(payload)
+                return TargetingController.PICK_COMMITTED
+            return HudArmyVocab.PICK_REFUSAL_RAID)
 
 func _skill_word(tier: String) -> String:
     return String(HudBattleVocab.SKILL_LABELS.get(tier, tier.capitalize()))
 
-## The army's skill: four tier segments with the tier word beside them. Read off the cohort, never
+## The militia's skill: four tier segments with the tier word beside them. Read off the cohort, never
 ## computed here.
 func _build_army_skill_row(tier: String) -> HBoxContainer:
     var row := HBoxContainer.new()
     row.name = "ArmySkillRow"
     row.add_theme_constant_override("separation", HudBattleVocab.SKILL_ROW_SEPARATION)
-    var tip := HudBattleVocab.SKILL_ARMY_TOOLTIP_FORMAT % _skill_word(tier)
+    var tip := HudBattleVocab.SKILL_MILITIA_TOOLTIP_FORMAT.strip_edges() % _skill_word(tier)
     var bar := SkillTierBar.new()
     bar.name = "ArmySkillBar"
     bar.tier = tier
@@ -2041,6 +2171,7 @@ func _on_zones_resized() -> void:
     # still settling — see `_sync_band_zone_scroll`. Correcting it is one assignment; rebuilding the
     # zone for it would be three.
     _sync_band_zone_scroll()
+    _sync_army_zone_scroll()
     _sync_peoples_scroll()
     _sync_trade_scroll()
     _repage_work_zone()
@@ -3955,6 +4086,12 @@ func _pool_tools_short_line(band: Dictionary, kind: String, effective: Dictionar
 ## `{item_id: display_name}` off the equipment roster, pushed by `HudLayer` with the roster. The kit
 ## and tool lines name the short ITEMS by these.
 var _item_display_names: Dictionary = {}
+## The army section's units, a `Callable() -> Array` set by the HUD: the tribe page's guard line reads the
+## guard's own soldiers from it.
+var _army_units_provider: Callable = Callable()
+
+func set_army_units_provider(provider: Callable) -> void:
+    _army_units_provider = provider
 
 func set_item_display_names(names: Dictionary) -> void:
     _item_display_names = names
@@ -4156,6 +4293,7 @@ func _capture_carried_scrolls(subject: int) -> void:
         return
     var live := {
         HudWorkVocab.BAND_ZONE_SCROLL_NAME: _band_zone_scroll,
+        HudWorkVocab.ARMY_ZONE_SCROLL_NAME: _army_zone_scroll,
         HudWorkVocab.PARTIES_LIST_NAME: _parties_scroll,
         HudTribeVocab.WORK_SCROLL_NAME: _tribe_scrolls.get(HudTribeVocab.WORK_SCROLL_NAME),
         HudTribeVocab.BAND_SCROLL_NAME: _tribe_scrolls.get(HudTribeVocab.BAND_SCROLL_NAME),
@@ -9384,7 +9522,7 @@ func render_faction() -> void:
     # page can never disagree about which band needs the player.
     var attention := _attention.build_band_attention(
         _band_labor.player_bands(), _band_labor.player_expeditions())
-    # THREE zones here, the same count a band declares, and declared BEFORE the builders run — see
+    # FOUR zones here (the army is the fourth), declared BEFORE the builders run — see
     # `render_band`.
     _panel.set_zone_layout(FACTION_ZONE_LAYOUT)
     _panel.set_zones({
@@ -9401,6 +9539,7 @@ func render_faction() -> void:
         BandCityPanel.ZONE_PARTIES:
             HudWidgets.wrap_zone(FactionRollup.build_parties_zone(_band_labor, _herd_label_for_id,
                 attention, _faction_open_row, _toggle_faction_row, jump_to_band_entity)),
+        BandCityPanel.ZONE_ARMY: HudWidgets.wrap_zone(_faction_army_zone_column()),
     })
     _push_faction_zone_badges()
     # No stage id ⇒ no bundled art resolves and the emoji stands; the band count takes the stage word's
@@ -9496,6 +9635,15 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
         "x": int(work.get(HudTribeVocab.WORK_X, -1)), "y": int(work.get(HudTribeVocab.WORK_Y, -1))}, members)
     page.on_focus = func(band: Dictionary, token: String) -> void: _emit_tribe_command({
         HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_CITY_FOCUS, "focus": token}, [band])
+    page.on_militia = func(band: Dictionary, militia: int) -> void: militia_requested.emit({
+        "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
+        "band_id": int(band.get("band_id", HudConst.NO_BAND_ID)), "militia": militia})
+    page.on_militia_alert = func(band: Dictionary) -> void: MilitiaCard.open_equipment(_host, band, _item_display_names)
+    page.on_guard = func() -> void: order_of_battle_requested.emit()
+    var government := HudArmyVocab.GUARD_GOVERNMENT_CITY if is_city else HudArmyVocab.GUARD_GOVERNMENT_TRIBE
+    if _army_units_provider.is_valid():
+        page.guard_soldiers = ArmyTree.guard_soldiers(_army_units_provider.call(),
+            TribeRoster.tribe_id_of(first), government)
     page.build_rows = _build_tribe_band_rows
     page.branch_label = _tribe_branch_label
     page.rung_line = _tribe_rung_line
@@ -10112,6 +10260,12 @@ func _on_breadcrumb_activated() -> void:
 ## Silent on the faction page. The panel already refuses the click there (`set_subject_jumpable`), so
 ## this is the second half of one rule rather than the only guard — but `focus_panel_band` is reached
 ## BY NAME through `Main`'s `has_method` probe, so the verb must be safe to call in every state.
+func focus_band_id(band_id: int) -> void:
+    for band_variant in _band_labor.player_bands():
+        if int((band_variant as Dictionary).get("band_id", HudConst.NO_BAND_ID)) == band_id:
+            _select_band_on_map(band_variant)
+            return
+
 func focus_band() -> void:
     if _is_aggregate_page():
         return

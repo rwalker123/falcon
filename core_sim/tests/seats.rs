@@ -97,7 +97,7 @@ fn a_vacant_rival_is_not_waited_for_and_an_occupied_one_is() {
         .claim(HOME, HOME_CLIENT, &roster(&app))
         .expect("the human sits down");
     occupied_rival
-        .claim(RIVAL, RIVAL_CLIENT, &roster(&app))
+        .claim_as(RIVAL, RIVAL_CLIENT, &roster(&app), true)
         .expect("and so does the rival's client");
     let mut gate = SeatTurnGate::default();
     assert!(

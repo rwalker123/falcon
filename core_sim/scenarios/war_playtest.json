@@ -55,11 +55,12 @@
       "bands": [
         {
           "id": "home",
+          "militia": 4,
           "at": [
             13,
             11
           ],
-          "size": 30,
+          "size": 24,
           "ages": {
             "children": 0.25,
             "working": 0.65,
@@ -91,15 +92,6 @@
         }
       ],
       "labor": [
-        {
-          "assign_labor": {
-            "band": "home",
-            "role": "warrior",
-            "workers": 4,
-            "take_species": [],
-            "move_with_herd": false
-          }
-        },
         {
           "assign_labor": {
             "band": "home",
@@ -189,11 +181,12 @@
       "bands": [
         {
           "id": "rival",
+          "militia": 16,
           "at": [
             17,
             11
           ],
-          "size": 52,
+          "size": 27,
           "ages": {
             "children": 0.25,
             "working": 0.65,
@@ -225,15 +218,6 @@
         }
       ],
       "labor": [
-        {
-          "assign_labor": {
-            "band": "rival",
-            "role": "warrior",
-            "workers": 16,
-            "take_species": [],
-            "move_with_herd": false
-          }
-        },
         {
           "assign_labor": {
             "band": "rival",

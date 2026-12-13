@@ -278,6 +278,8 @@ const ZONE_TAB_PEOPLES := "Peoples"
 ## band zones' own questions one rung up: who the faction IS, what it is DOING, what it KNOWS, and
 ## who is OUT.
 const ZONE_TAB_FACTION := "Faction"
+## The faction page's order-of-battle tab (issue #968).
+const ZONE_TAB_ARMY := "Army"
 
 
 ## The FACTION page's other two band-zone blocks. **Settling is the sedentarization score under the
@@ -1054,6 +1056,8 @@ const PARTIES_LIST_MIN_HEIGHT := float(PARTIES_LIST_MIN_ROWS) * WORK_ROW_HEIGHT
 ## stays a pure function of dock / collapse / window. What it DOES report is declared by the builder
 ## from the zone's own BOX, which is geometry the panel states rather than anything the snapshot says.
 const BAND_ZONE_SCROLL_NAME := "BandZoneScroll"
+## The faction page's army zone scrolls inside its own sanctioned `ScrollContainer`.
+const ARMY_ZONE_SCROLL_NAME := "ArmyZoneScroll"
 
 ## A scroll rebuilt per snapshot carries the player's place across the rebuild (`BandPanelController.
 ## _restore_scroll_offset`). The meta marks a scroll whose restore has not finished, the two state keys

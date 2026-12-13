@@ -364,25 +364,31 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "warrior_settings",
         aliases: &[],
-        summary: "SET A BAND'S WARRIOR CARD for the next battle at its camp. `defence=<0..1>` is the share of the ARMY set to defence (the rest attacks); `militia=none|half|all` is how much of the band's workers are called to the camp when a battle opens (the militia is always on defence and arms from the weapons the army leaves); `pursue=on|off` sends the army after a broken foe it outpaces; `front=strike_hard|wear_down` ranks the fighters for the places at the front (strike_hard: the most damage this round goes first; wear_down: the most damage before they fall goes first). Name at least one; a setting left out stays as it was. A battle already under way keeps the groups it opened with - use `battle_order` on it.",
-        usage: "warrior_settings <faction_id> <band_id> [defence=<0..1>] [militia=none|half|all] [pursue=on|off] [front=strike_hard|wear_down]",
+        summary: "SET A BAND'S WARRIOR CARD for the next battle at its camp. `defence=<0..1>` is the share of the ARMY set to defence (the rest attacks); `militia=<n>` is how many of the band's workers are called to the camp when a battle opens (a count, clamped to the working-age workers in camp; the militia is always on defence and arms from the weapons the army leaves); `pursue=on|off` sends the army after a broken foe it outpaces; `front=strike_hard|wear_down` ranks the fighters for the places at the front (strike_hard: the most damage this round goes first; wear_down: the most damage before they fall goes first). Name at least one; a setting left out stays as it was. A battle already under way keeps the groups it opened with - use `battle_order` on it.",
+        usage: "warrior_settings <faction_id> <band_id> [defence=<0..1>] [militia=<n>] [pursue=on|off] [front=strike_hard|wear_down]",
     },
     CommandVerbHelp {
-        verb: "unit_draft",
+        verb: "unit_new",
         aliases: &[],
-        summary: "DRAFT A UNIT from a band's home guard: `<warriors>` of its warriors become a new unit under the band's own unit (the home guard keeps the rest). `name=<text>` names it (everything after `name=` is the name). Refused past the home guard's headcount.",
-        usage: "unit_draft <faction_id> <band_id> <warriors> [name=<text>]",
+        summary: "MAKE AN EMPTY UNIT one size below `<parent_unit_id>`, inside its guard, named `<ordinal> <word>`. Refused above what the guard's people has learned, past the guard's cap, below Squad size, outside a guard and on a war party. Resize its Squads with `unit_resize`.",
+        usage: "unit_new <faction_id> <parent_unit_id>",
+    },
+    CommandVerbHelp {
+        verb: "war_party",
+        aliases: &[],
+        summary: "RAISE A WAR PARTY: `<count>` people from a band's militia (its workers, not its levied soldiers) are sent at a rival band's camp with `food=<turns>` of food (default: the walk there and back plus a margin). The party is a temporary unit under your people's box; it is removed when it folds home and the survivors go back to work. The target must be a band your people has met, of another people.",
+        usage: "war_party <faction_id> <band_id> <count> <target_band_id> [food=<turns>]",
     },
     CommandVerbHelp {
         verb: "unit_resize",
         aliases: &[],
-        summary: "SET A DRAFTED UNIT'S WARRIORS; the home guard gives or takes the difference. Refused past what home holds, or at 0 (use `unit_disband`).",
-        usage: "unit_resize <faction_id> <unit_id> <warriors>",
+        summary: "SET A SQUAD'S WANT: the soldiers your tribe's or city's levy is asked for it. The levy deals soldiers from the band the Squad lives at, so what the Squad holds may be fewer. Refused on anything bigger than a Squad and on a Squad that is away.",
+        usage: "unit_resize <faction_id> <squad_id> <soldiers>",
     },
     CommandVerbHelp {
         verb: "unit_disband",
         aliases: &[],
-        summary: "DISBAND A DRAFTED UNIT: its warriors return to the home guard and the units under it move up to its leader.",
+        summary: "DISBAND A UNIT of a guard: it and everything under it go, and their want with them. Refused on a guard, on a unit that is its parent's only child, and when any Squad under it is away.",
         usage: "unit_disband <faction_id> <unit_id>",
     },
     CommandVerbHelp {
@@ -406,13 +412,13 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "unit_move",
         aliases: &[],
-        summary: "MOVE A DRAFTED UNIT under another drafted unit of the same band, or under the band's own unit. Never under itself or its own sub-unit.",
-        usage: "unit_move <faction_id> <unit_id> <new_leader_unit_id>",
+        summary: "MOVE A UNIT under another unit one size up in the same guard. Never under itself or its own sub-unit.",
+        usage: "unit_move <faction_id> <unit_id> <new_parent_unit_id>",
     },
     CommandVerbHelp {
         verb: "unit_march",
         aliases: &[],
-        summary: "SEND A DRAFTED UNIT AT A RIVAL BAND'S CAMP. The unit leaves its band with its requested weapons and `food=<turns>` of food (default: the walk there and back plus a margin) and walks to the target band's camp, where it fights the camp's defence. The target must be a band your people has met, of another people.",
+        summary: "SEND A SQUAD (or a war party) AT A RIVAL BAND'S CAMP. The Squad's soldiers leave their band with its requested weapons and `food=<turns>` of food (default: the walk there and back plus a margin) and walks to the target band's camp, where it fights the camp's defence. The target must be a band your people has met, of another people.",
         usage: "unit_march <faction_id> <unit_id> <target_band_id> [food=<turns>]",
     },
     CommandVerbHelp {
@@ -616,8 +622,6 @@ pub enum CommandParseError {
     UnexpectedToken(String),
 }
 
-/// The `unit_draft` key naming a unit; everything after it on the line is the name.
-const UNIT_KEY_NAME: &str = "name";
 /// The `unit_orders` word that drops a unit's own orders.
 const UNIT_WORD_FOLLOW: &str = "follow";
 /// The `unit_request` word that clears a request override.
@@ -636,8 +640,6 @@ const BATTLE_KEY_FRONT: &str = "front";
 const FRONT_ORDER_WORDS: [&str; 2] = ["strike_hard", "wear_down"];
 /// The key naming a pursue switch, on `warrior_settings` and `battle_order`.
 const BATTLE_KEY_PURSUE: &str = "pursue";
-/// The militia-call words, matching `MilitiaCall`'s wire words.
-const MILITIA_CALL_WORDS: [&str; 3] = ["none", "half", "all"];
 /// The groups a battle order may name; the pack is never orderable.
 /// The group word naming an attacking unit (`unit=<id>` on the line).
 const BATTLE_GROUP_UNIT: &str = "unit";
@@ -1943,7 +1945,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 .next()
                 .ok_or(CommandParseError::MissingArgument("band_id"))?;
             let mut defence_share = None;
-            let mut militia_call = None;
+            let mut militia = None;
             let mut pursue = None;
             let mut front = None;
             for token in parts.by_ref() {
@@ -1955,11 +1957,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         defence_share = Some(parse_f32(value, "warrior_settings defence")?);
                     }
                     WARRIOR_KEY_MILITIA => {
-                        militia_call = Some(parse_word(
-                            value,
-                            &MILITIA_CALL_WORDS,
-                            "warrior_settings militia",
-                        )?);
+                        militia = Some(parse_u32(value, "warrior_settings militia")?);
                     }
                     BATTLE_KEY_PURSUE => pursue = Some(parse_pursue(value)?),
                     BATTLE_KEY_FRONT => {
@@ -1972,11 +1970,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                     _ => return Err(CommandParseError::UnexpectedToken(token.to_string())),
                 }
             }
-            if defence_share.is_none()
-                && militia_call.is_none()
-                && pursue.is_none()
-                && front.is_none()
-            {
+            if defence_share.is_none() && militia.is_none() && pursue.is_none() && front.is_none() {
                 return Err(CommandParseError::MissingArgument(
                     "a setting (defence=, militia=, pursue= or front=)",
                 ));
@@ -1985,48 +1979,55 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 faction_id: parse_u32(faction_str, "warrior_settings faction")?,
                 band_id: parse_u64(band_str, "warrior_settings band_id")?,
                 defence_share,
-                militia_call,
+                militia,
                 pursue,
                 front,
             })
         }
-        "unit_draft" | "unit_resize" | "unit_disband" | "unit_rename" | "unit_orders"
-        | "unit_request" | "unit_move" | "unit_march" | "unit_attack" | "unit_recall"
-        | "unit_victory" => {
+        "unit_new" | "war_party" | "unit_resize" | "unit_disband" | "unit_rename"
+        | "unit_orders" | "unit_request" | "unit_move" | "unit_march" | "unit_attack"
+        | "unit_recall" | "unit_victory" => {
             let faction_str = parts
                 .next()
                 .ok_or(CommandParseError::MissingArgument("faction_id"))?;
             let faction_id = parse_u32(faction_str, "unit faction")?;
-            let first = parts.next().ok_or(CommandParseError::MissingArgument(
-                if verb == "unit_draft" {
-                    "band_id"
-                } else {
-                    "unit_id"
-                },
-            ))?;
+            let first =
+                parts
+                    .next()
+                    .ok_or(CommandParseError::MissingArgument(if verb == "war_party" {
+                        "band_id"
+                    } else {
+                        "unit_id"
+                    }))?;
             let first_id = parse_u64(first, "unit id")?;
             let action = match verb.as_str() {
-                "unit_draft" => {
-                    let warriors = parse_u32(
+                "unit_new" => UnitOrderAction::New { parent: first_id },
+                "war_party" => {
+                    let count = parse_u32(
                         parts
                             .next()
-                            .ok_or(CommandParseError::MissingArgument("warriors"))?,
-                        "unit_draft warriors",
+                            .ok_or(CommandParseError::MissingArgument("count"))?,
+                        "war_party count",
                     )?;
-                    let mut name = None;
+                    let target_band = parse_u64(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("target_band_id"))?,
+                        "war_party target band",
+                    )?;
+                    let mut food_turns = None;
                     if let Some(token) = parts.next() {
                         let value = token
-                            .strip_prefix(UNIT_KEY_NAME)
+                            .strip_prefix(UNIT_KEY_FOOD)
                             .and_then(|rest| rest.strip_prefix('='))
                             .ok_or_else(|| CommandParseError::UnexpectedToken(token.to_string()))?;
-                        let mut words = vec![value];
-                        words.extend(parts.by_ref());
-                        name = Some(words.join(" ")).filter(|joined| !joined.is_empty());
+                        food_turns = Some(parse_u32(value, "war_party food")?);
                     }
-                    UnitOrderAction::Draft {
+                    UnitOrderAction::WarParty {
                         band_id: first_id,
-                        warriors,
-                        name,
+                        count,
+                        target_band,
+                        food_turns,
                     }
                 }
                 "unit_resize" => UnitOrderAction::Resize {
@@ -3680,7 +3681,7 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             faction_id,
             band_id,
             defence_share,
-            militia_call,
+            militia,
             pursue,
             front,
         } => {
@@ -3688,8 +3689,8 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             if let Some(share) = defence_share {
                 line.push_str(&format!(" {WARRIOR_KEY_DEFENCE}={share}"));
             }
-            if let Some(call) = militia_call {
-                line.push_str(&format!(" {WARRIOR_KEY_MILITIA}={call}"));
+            if let Some(count) = militia {
+                line.push_str(&format!(" {WARRIOR_KEY_MILITIA}={count}"));
             }
             if let Some(on) = pursue {
                 line.push_str(&format!(" {BATTLE_KEY_PURSUE}={}", on_off(*on)));
@@ -3700,14 +3701,16 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             line
         }
         CommandPayload::UnitOrder { faction_id, action } => match action {
-            UnitOrderAction::Draft {
+            UnitOrderAction::New { parent } => format!("unit_new {faction_id} {parent}"),
+            UnitOrderAction::WarParty {
                 band_id,
-                warriors,
-                name,
+                count,
+                target_band,
+                food_turns,
             } => {
-                let mut line = format!("unit_draft {faction_id} {band_id} {warriors}");
-                if let Some(name) = name {
-                    line.push_str(&format!(" {UNIT_KEY_NAME}={name}"));
+                let mut line = format!("war_party {faction_id} {band_id} {count} {target_band}");
+                if let Some(turns) = food_turns {
+                    line.push_str(&format!(" {UNIT_KEY_FOOD}={turns}"));
                 }
                 line
             }
@@ -6611,12 +6614,12 @@ mod tests {
         use crate::commands::CommandEnvelope;
         let cases = [
             (
-                "warrior_settings 1 7 defence=0.6 militia=half pursue=on front=wear_down",
+                "warrior_settings 1 7 defence=0.6 militia=12 pursue=on front=wear_down",
                 CommandPayload::WarriorSettings {
                     faction_id: 1,
                     band_id: 7,
                     defence_share: Some(0.6),
-                    militia_call: Some("half".into()),
+                    militia: Some(12),
                     pursue: Some(true),
                     front: Some("wear_down".into()),
                 },
@@ -6627,7 +6630,7 @@ mod tests {
                     faction_id: 1,
                     band_id: 7,
                     defence_share: None,
-                    militia_call: None,
+                    militia: None,
                     pursue: Some(false),
                     front: None,
                 },
@@ -6749,8 +6752,9 @@ mod tests {
     #[test]
     fn the_unit_verbs_parse_and_render_back() {
         for line in [
-            "unit_draft 1 7 12",
-            "unit_draft 1 7 12 name=The Vanguard",
+            "unit_new 1 3",
+            "war_party 1 7 5 9",
+            "war_party 1 7 5 9 food=4",
             "unit_resize 1 4 9",
             "unit_disband 1 4",
             "unit_rename 1 4 Old Guard",
@@ -6769,9 +6773,13 @@ mod tests {
     #[test]
     fn the_unit_verbs_refuse_what_their_grammar_does_not_take() {
         for line in [
-            "unit_draft 1 7",
-            "unit_draft 1 7 many",
-            "unit_draft 1 7 3 vanguard",
+            "unit_new 1",
+            "unit_new 1 x",
+            "unit_new 1 3 extra",
+            "war_party 1 7",
+            "war_party 1 7 many 9",
+            "war_party 1 7 5 9 vanguard",
+            "warrior_settings 1 7 militia=half",
             "unit_resize 1 4",
             "unit_orders 1 4",
             "unit_orders 1 4 follow pursue=on",

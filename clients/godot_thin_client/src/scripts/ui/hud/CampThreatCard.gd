@@ -11,7 +11,6 @@ extends PanelContainer
 ## A view over a model Dictionary (`render`): it holds no game state and emits one signal per press, which
 ## `CampStoryController` turns into the commands. Colours are `HudStyle`'s; the words are `HudCampStoryVocab`'s.
 
-signal ready_militia_requested
 signal scouts_requested
 signal ignore_requested
 signal choice_picked(choice: String)
@@ -26,8 +25,6 @@ const M_SAW := "saw"
 const M_SUB := "sub"
 const M_ODDS := "odds"
 const M_THEM_TEXT := "them_text"
-const M_MILITIA_DONE := "militia_done"
-const M_READY_LABEL := "ready_label"
 const M_SCOUTS_DONE := "scouts_done"
 const M_SCOUTS_FREE := "scouts_free"
 const M_IGNORED := "ignored"
@@ -150,13 +147,6 @@ func _build_buttons(model: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	row.name = "Buttons"
 	row.add_theme_constant_override("separation", HudCampStoryVocab.CARD_SEPARATION)
-	var militia_done := bool(model.get(M_MILITIA_DONE, false))
-	var ready := _button("ReadyMilitia", HudCampStoryVocab.READY_MILITIA_DONE if militia_done
-		else String(model.get(M_READY_LABEL, "")), "ghost" if militia_done else "primary",
-		HudCampStoryVocab.READY_TOOLTIP)
-	ready.disabled = militia_done
-	ready.pressed.connect(func() -> void: ready_militia_requested.emit())
-	row.add_child(ready)
 	var scouts_done := bool(model.get(M_SCOUTS_DONE, false))
 	var scouts_free := bool(model.get(M_SCOUTS_FREE, true))
 	var scouts := _button("Scouts", HudCampStoryVocab.SCOUTS_DONE if scouts_done else HudCampStoryVocab.SCOUTS_TEXT,

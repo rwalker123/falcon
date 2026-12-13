@@ -17,7 +17,8 @@ use super::{
     band_scenario_id, round_export, ExportIds, ExportedBand, ScenarioContext, ScenarioRefusal,
 };
 use crate::components::{
-    BandBench, BandEquipment, BandId, Expedition, PopulationCohort, ResidentBand, Tile, FODDER,
+    BandBench, BandEquipment, BandId, Expedition, LaborAllocation, PopulationCohort, ResidentBand,
+    Tile, FODDER,
 };
 use crate::culture::{CultureManager, CultureOwner, CultureTraitAxis};
 use crate::dealings::PendingDealings;
@@ -97,6 +98,10 @@ pub struct BandEntry {
     /// neither the kind nor the name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leader: Option<bool>,
+    /// The band's militia count (`warrior_settings militia=<n>`): the workers that answer when its
+    /// camp is attacked. Absent leaves the opening share the build turn gave it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub militia: Option<u32>,
     /// Absent leaves the band's bench auto-craft off, `true` switches it
     /// on after the outfit, as the server's `set_auto_craft` does.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -708,6 +713,27 @@ pub(super) fn apply_leaders(
     }
 }
 
+/// **The `militia` setter**: each band the file gives a militia count has it written onto its labor
+/// allocation, as `warrior_settings militia=<n>` does (the muster clamps it to the workers in camp).
+pub(super) fn apply_militia(world: &mut World, setup: &ScenarioSetup) {
+    for faction_setup in &setup.factions {
+        for entry in &faction_setup.bands {
+            let Some(count) = entry.militia else {
+                continue;
+            };
+            let Some(band) = setup.spawned.get(&entry.id).copied() else {
+                continue;
+            };
+            let mut query = world.query::<(&BandId, &mut LaborAllocation)>();
+            for (id, mut allocation) in query.iter_mut(world) {
+                if *id == band {
+                    allocation.militia = count;
+                }
+            }
+        }
+    }
+}
+
 /// The shares of a band's brackets, rounded to the export precision. The elders share is the remainder,
 /// so the three always sum to one and the loader's division by their sum changes nothing.
 fn export_ages(cohort: &PopulationCohort) -> Ages {
@@ -897,6 +923,10 @@ fn export_band(
         .get::<BandBench>(band.entity)
         .is_some_and(|bench| bench.auto)
         .then_some(true);
+    let militia = world
+        .get::<LaborAllocation>(band.entity)
+        .map(|allocation| allocation.militia)
+        .filter(|count| *count > 0);
     let leader = world
         .get::<BandLeadership>(band.entity)
         .is_some_and(|leadership| leadership.leader.is_some())
@@ -931,6 +961,7 @@ fn export_band(
         outfit,
         auto_craft,
         leader,
+        militia,
         stock,
     })
 }

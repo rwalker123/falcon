@@ -19,7 +19,6 @@ use super::system::{
 };
 use super::{
     Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, GroupOrder,
-    MilitiaCall,
 };
 use crate::army::{MarchPhase, OrderOfBattle, UnitId};
 use crate::belief::BeliefRegistry;
@@ -159,7 +158,7 @@ pub(super) fn resolve_unit_battles(
             let mustered = camp_muster(
                 &camp,
                 &alloc,
-                oob.home_orders(camp_id, &combat.battle),
+                oob.camp_orders(camp_id, &combat.battle),
                 &weapons,
                 Bare {
                     attack: person.attack,
@@ -183,7 +182,7 @@ pub(super) fn resolve_unit_battles(
                     warriors: party_cohort.fight_pool() as f32,
                     defence_share: orders.defence_share,
                     workers_in_camp: 0.0,
-                    militia_call: MilitiaCall::None,
+                    militia: 0.0,
                     weapons: &weapons,
                     bare: Bare {
                         attack: person.attack,
@@ -533,7 +532,7 @@ fn fight_camp(
             belief.credit_deaths(pos, died.to_f32(), belief_cfg);
         }
         if let Some(unit) = oob.units.get_mut(&f.unit) {
-            unit.warriors = cohort.work_pool();
+            unit.sent = cohort.work_pool();
         }
         if let Some(wear) = gear.as_mut() {
             for tally in reports

@@ -224,8 +224,9 @@ pub struct BattleConfig {
     pub break_point_attack: f32,
     /// Share of a normal round's blows a pursuit round strikes a fleeing group with. In `(0, 1]`.
     pub pursuit_blow_share: f32,
-    /// The share of the workers in camp a militia call of **Half** raises. In `(0, 1]`.
-    pub militia_half_share: f32,
+    /// The share of a new band's working-age workers its militia opens at (rounded to a count). In
+    /// `[0, 1]`.
+    pub militia_opening_share: f32,
     /// The army's opening defence share — what a Warrior card starts at before the player moves the
     /// slider. In `[0, 1]`.
     pub opening_defence_share: f32,
@@ -290,7 +291,11 @@ impl BattleConfig {
         )?;
         require_unit_range("battle.break_point_attack", self.break_point_attack, false)?;
         require_unit_range("battle.pursuit_blow_share", self.pursuit_blow_share, false)?;
-        require_unit_range("battle.militia_half_share", self.militia_half_share, false)?;
+        require_unit_range(
+            "battle.militia_opening_share",
+            self.militia_opening_share,
+            true,
+        )?;
         require_unit_range(
             "battle.opening_defence_share",
             self.opening_defence_share,
@@ -710,7 +715,7 @@ mod tests {
         assert_eq!(battle.stray_share, 0.1);
         assert_eq!(battle.break_point_defence, 0.35);
         assert_eq!(battle.break_point_attack, 0.2);
-        assert_eq!(battle.militia_half_share, 0.5);
+        assert_eq!(battle.militia_opening_share, 0.3);
         assert_eq!(battle.opening_defence_share, 0.8);
         assert_eq!(battle.people_on_foot_speed, 3.0);
     }
@@ -728,8 +733,8 @@ mod tests {
             }),
             ("battle.break_point_attack", |b| b.break_point_attack = 2.0),
             ("battle.pursuit_blow_share", |b| b.pursuit_blow_share = 0.0),
-            ("battle.militia_half_share", |b| {
-                b.militia_half_share = f32::NAN
+            ("battle.militia_opening_share", |b| {
+                b.militia_opening_share = f32::NAN
             }),
             ("battle.opening_defence_share", |b| {
                 b.opening_defence_share = 1.01

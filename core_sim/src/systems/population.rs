@@ -3236,6 +3236,7 @@ mod food_flow_tests {
     #[test]
     fn staffed_assignments_without_telemetry_are_no_data() {
         let labor = LaborAllocation {
+            militia: 0,
             assignments: vec![forage_assignment()],
             last_yields: Vec::new(),
             last_raid_forfeit: 0.0,
@@ -3277,7 +3278,6 @@ mod food_flow_tests {
             build_crews: Vec::new(),
             homeward: Vec::new(),
             scout_lending: Default::default(),
-            militia_call: Default::default(),
             skill: Default::default(),
             militia_in_battle: 0,
         };
@@ -3301,6 +3301,7 @@ mod food_flow_tests {
     #[test]
     fn steady_income_sums_realized_not_actual() {
         let labor = LaborAllocation {
+            militia: 0,
             assignments: vec![forage_assignment(), forage_assignment()],
             last_yields: vec![
                 SourceYield {
@@ -3353,7 +3354,6 @@ mod food_flow_tests {
             build_crews: Vec::new(),
             homeward: Vec::new(),
             scout_lending: Default::default(),
-            militia_call: Default::default(),
             skill: Default::default(),
             militia_in_battle: 0,
         };

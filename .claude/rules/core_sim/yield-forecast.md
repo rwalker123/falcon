@@ -1251,22 +1251,20 @@ indistinguishable from the command having been refused.
 worker count was correct throughout and a test that read only the count would have passed the whole
 time.
 
-### The shedding order — eight steps (numbered 2–3 and 5–10), and why they are in that order
+### The shedding order — six steps (numbered 3, 5, 6, 8, 9 and 10), and why they are in that order
 
 `ShedStep` (`components.rs`) is the list, one variant per step, walked top to bottom; the first step
 that names a staffed row gives **one** hand, and the walk re-runs for the next hand. Nothing about it
-is positional. **There is no step 4 and no step 11**: builders are not a role the shed takes from
+is positional. **There is no step 2, 4, 7 or 11** (the warrior steps went with the Warrior row being sim-staffed from the levy: a Warrior row is zeroed before the shed, so no step could ever reach one): builders are not a role the shed takes from
 (staffing deals them what the rows leave), and the numbering keeps its gaps so every reference to a
 step in these files keeps meaning the same step.
 
 | | Step | Band |
 |---|---|---|
 | 1 | *(retired: the Scout row is the sim's — zeroed before the shed and restaffed after it, `work-party.md` → "Scouting is a range" — so no scout is ever a hand the shed gives)* | *Nothing is lost* |
-| 2 | a **warrior**, if nothing threatens the band | |
 | 3 | a **Roadwork keeper above the roads' demand** — the one band-level keeping pool left | |
 | 5 | **thin the least-productive worked source that has two or more hands and a hand ABOVE its keeping line** — "least productive" is the four-level test below, whose second level passes over a source still accruing knowledge; a site row gives a hand only while `workers − 1 ≥ keeping_need` (`docs/plan_site_crews.md` §2.6) | *Output falls, nothing ends* |
 | 6 | **empty the least-productive source carrying no improvement and no declared build** | *Something ends* |
-| 7 | a **warrior**, unconditionally | |
 | 8 | a **keeper below the demand** — a Roadwork keeper first, then a keeping hand off the least-productive improved site row with two or more hands; improvements begin to rot | |
 | 9 | **empty the least-productive improved source with no declared build** | |
 | 10 | **empty a source carrying a declared build** — the row drops and the declaration goes with it | |
@@ -1278,10 +1276,9 @@ Below that, `ShedStep::LastHand`: a single worker on a single row, taken, and th
 **Thinning beats emptying, and that is the sharp line.** A build's builders are dealt by staffing from
 what the rows leave, so taking a hand off a source mid-build does not remove the build — only
 **emptying** the row does, because a declaration requires a row (§3.2) and dropping the row drops the
-declaration. The cliff is emptying, never building. Two consequences of the same
+declaration. The cliff is emptying, never building. One consequence of the same
 reasoning: **9 is worse than 8** (an improved source with no take crew still owes its upkeep and now
-pays nothing, where rot is gradual and recoverable), and **7 sits after 6** (pulling the guard under
-a real threat can cost people, which is worse than losing a row nothing was invested in).
+pays nothing, where rot is gradual and recoverable).
 
 **One hand per pass of the walk**, because the picture changes with every hand taken — a keeper
 surplus falls, a two-hand row becomes a one-hand row. A step that
@@ -1295,7 +1292,6 @@ hand is shed:
 
 | Fact | Resolved from |
 |---|---|
-| `threatened` | the **same trigger** `battle::resolve_battles` fires on — a carnivore with `aggression > 0` inside `predators.raid_radius`. That pass runs straight after this one off the same herd positions, so a band the pack reaches this turn keeps its guard. A band whose tile will not resolve reads **threatened**: the guard is the reading that costs people when it is wrong |
 | `spare_roadwork_keepers` | `route_keeping_claims` — the **one** definition of the roads' keeping bill, the same claims the roadwork pool is paid against — divided by the keeper rate, so the surplus is struck against the supply the split will actually make, **behind the tool gate below** |
 | `keeping_need` (per site row) | `site_keeping_needs` — the site's own claim (`site_keeping_claims`, its pro-rata share of the bill) in hands at the rate the band can arm (`keeping_need_the_band_can_arm`: the as-if-equipped rate if the band's stock covers the planned claim, bare otherwise) — the line steps 5 and 8 read |
 | `accruing_knowledge` | the source's rung names a lesson, the faction has not completed it, and the floor leaves practice to be had. It deliberately does **not** ask the escapement room the live credit is also gated on: that room comes from this turn's take, which has not happened yet, so this is *"is there a lesson here to lose"* — the conservative direction, which protects a row from being thinned and never exposes one. **Step 5 alone reads it, and reads it as a LEVEL** (below) |
@@ -1487,7 +1483,7 @@ and says nothing about priority.
 
 **A rank orders candidates. It never creates or removes one.**
 
-- Steps 1–4, 7, 8 and 11 select by **role**, and none of them consults it: a spare scout still gives
+- Steps 1–4, 8 and 11 select by **role**, and none of them consults it: a spare scout still gives
   before a spare builder.
 - It is a level **inside** a step, not a way out of one. An unimproved row marked `High` is still
   emptied at step 6 while an improved `Normal` row waits at step 9 — pinned, because it is the design

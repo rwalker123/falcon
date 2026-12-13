@@ -5,11 +5,12 @@
 //!
 //! **One war at a time**, read off the seat's own `army` section (`UnitState`):
 //!
-//! - **No drafted unit at all**: the best band (home guard at least `war_min_warriors_to_raid`
-//!   with a target in reach) *drafts* `round(home warriors x war_party_share)` of them. A draft
-//!   returns no unit id in the same turn, so the march is the **next** turn's proposal.
-//! - **A drafted unit at home**: *march* it on the best target for its band.
-//! - **A unit away** (any status but `home`): no new war. Its own follow-ups are standing bills:
+//! - **Nobody ready, no army to attack**: a band in **no tribe** with a militia of at least
+//!   `war_min_warriors_to_raid` and a target in reach *raises a war party* (`war_party`) of
+//!   `round(militia x war_party_share)` against it, sent at once. A band in a tribe is levied: a
+//!   home Squad whose want is under the minimum is asked for it (`unit_resize`).
+//! - **A Squad at home** holding at least the minimum: *march* it on the best target for its band.
+//! - **A unit away** (a Squad or a war party, any status but `home`): no new war. Its own follow-ups are standing bills:
 //!   `awaiting_victory` is answered at once (`raid`, or `conquer` when `war_appetite >=
 //!   war_conquer_appetite`) and a `marching` unit whose `in_supply` turned false is recalled.
 //!
@@ -38,9 +39,9 @@ use crate::view::{band_tile, SeatMemory, SeatView, VISIBILITY_ACTIVE};
 /// The specialist's id.
 pub const SPECIALIST_WAR: SpecialistId = "war";
 
-/// `UnitState::kind` of a band's home guard and of a drafted unit.
-const KIND_HOME: &str = "home";
-const KIND_DRAFTED: &str = "drafted";
+/// `UnitState::kind` of the people's box and of a war party.
+const KIND_ROOT: &str = "root";
+const KIND_WAR_PARTY: &str = "war_party";
 /// `UnitState::status` words (`army/mod.rs`).
 const STATUS_HOME: &str = "home";
 const STATUS_MARCHING: &str = "marching";
@@ -49,7 +50,7 @@ const STATUS_AWAITING_VICTORY: &str = "awaiting_victory";
 const VICTORY_RAID: &str = "raid";
 const VICTORY_CONQUER: &str = "conquer";
 /// The `<what>` tokens of an intent key; the class token is [`INTENT_CLASS_RAID`].
-const WHAT_DRAFT: &str = "draft";
+const WHAT_RAISE: &str = "raise";
 const WHAT_MARCH: &str = "march";
 const WHAT_VICTORY: &str = "victory";
 const WHAT_RECALL: &str = "recall";
@@ -139,7 +140,7 @@ impl War {
         Some(self.proposal(
             WHAT_ATTACK,
             enemy.unit,
-            unit.band,
+            unit.home_band,
             self.unit_order(UnitOrderAction::Attack {
                 unit: unit.id,
                 enemy_unit: enemy.unit,
@@ -241,7 +242,7 @@ impl War {
                 Some(self.proposal(
                     WHAT_VICTORY,
                     unit.id,
-                    unit.band,
+                    unit.home_band,
                     self.unit_order(UnitOrderAction::Victory {
                         unit: unit.id,
                         order: order.to_owned(),
@@ -253,7 +254,7 @@ impl War {
             STATUS_MARCHING if !unit.in_supply => Some(self.proposal(
                 WHAT_RECALL,
                 unit.id,
-                unit.band,
+                unit.home_band,
                 self.unit_order(UnitOrderAction::Recall { unit: unit.id }),
                 DUTY_SCORE,
                 format!(
@@ -280,22 +281,25 @@ impl Specialist for War {
     ) -> Proposals {
         let mut proposals = Vec::new();
         let army = &view.snapshot.army;
-        let drafted: Vec<&UnitState> = army.iter().filter(|u| u.kind == KIND_DRAFTED).collect();
+        // The units that can be sent: a Squad (with a home band) and a war party.
+        let sendable: Vec<&UnitState> = army
+            .iter()
+            .filter(|u| u.kind == KIND_WAR_PARTY || (u.has_home_band && u.kind != KIND_ROOT))
+            .collect();
         proposals.extend(
-            drafted
+            sendable
                 .iter()
                 .filter(|u| u.status != STATUS_HOME)
                 .filter_map(|u| self.follow_up(u)),
         );
-        let at_war = drafted.iter().any(|u| u.status != STATUS_HOME);
+        let at_war = sendable.iter().any(|u| u.status != STATUS_HOME);
         // **A sighted army is weighed as a band is.** A unit chasing an army still in the sighted
-        // set keeps it; any other drafted unit at home, or away (supplied, not fighting), may be
-        // sent at the best army in reach. One attack a turn: the best of them. Otherwise it
-        // keeps going (no proposal).
+        // set keeps it; any other unit at home, or away (supplied, not fighting), may be sent at
+        // the best army in reach. One attack a turn: the best of them. Otherwise it keeps going.
         let mut attack = if self.appetite > 0.0 {
-            drafted
+            sendable
                 .iter()
-                .filter(|u| u.has_band && u.warriors > 0)
+                .filter(|u| u.warriors > 0)
                 .filter(|u| {
                     u.status == STATUS_HOME
                         || (STATUSES_RETARGETABLE.contains(&u.status.as_str())
@@ -308,25 +312,20 @@ impl Specialist for War {
         } else {
             None
         };
-        // **The home guard sallies** when no drafted unit can answer a sighted army: a band's Home
-        // unit is sent whole (the sim drafts it as "<band> sally" and returns it after).
-        if attack.is_none() && self.appetite > 0.0 {
-            attack = army
-                .iter()
-                .filter(|u| u.kind == KIND_HOME && u.has_band && u.warriors > 0)
-                .filter(|u| u.status == STATUS_HOME)
-                .filter_map(|u| self.attack(view, u))
-                .max_by(|a, b| a.score.total_cmp(&b.score));
-        }
         if !at_war && self.appetite > 0.0 {
-            if let Some(unit) = drafted.iter().find(|u| u.has_band && u.warriors > 0) {
-                // A drafted unit waiting at home: send it.
-                if let Some(band) = view.band(unit.band) {
+            let ready = sendable.iter().find(|u| {
+                u.status == STATUS_HOME
+                    && u.kind != KIND_WAR_PARTY
+                    && u.warriors >= self.levers.min_warriors_to_raid
+            });
+            if let Some(unit) = ready {
+                // A Squad waiting at home with its soldiers: send it.
+                if let Some(band) = view.band(unit.home_band) {
                     if let Some(target) = self.best_target(view, band_tile(band), unit.warriors) {
                         let march = self.proposal(
                             WHAT_MARCH,
                             unit.id,
-                            unit.band,
+                            unit.home_band,
                             self.unit_order(UnitOrderAction::March {
                                 unit: unit.id,
                                 target_band: target.band,
@@ -347,45 +346,8 @@ impl Specialist for War {
                         }
                     }
                 }
-            } else if drafted.is_empty() && attack.is_none() {
-                // Nobody drafted: the best band drafts a party.
-                let best = army
-                    .iter()
-                    .filter(|u| u.kind == KIND_HOME && u.has_band)
-                    .filter(|u| u.warriors >= self.levers.min_warriors_to_raid)
-                    .filter_map(|home| {
-                        let band = view
-                            .own_bands(self.faction)
-                            .find(|b| b.band_id == home.band)?;
-                        let party = ((home.warriors as f32 * self.levers.party_share).round()
-                            as u32)
-                            .max(1);
-                        let target = self.best_target(view, band_tile(band), party)?;
-                        Some((home.band, party, target))
-                    })
-                    .max_by(|a, b| {
-                        a.2.gain
-                            .total_cmp(&b.2.gain)
-                            .then(b.2.distance.cmp(&a.2.distance))
-                            .then(b.0.cmp(&a.0))
-                    });
-                if let Some((band, party, target)) = best {
-                    proposals.push(self.proposal(
-                        WHAT_DRAFT,
-                        band,
-                        band,
-                        self.unit_order(UnitOrderAction::Draft {
-                            band_id: band,
-                            warriors: party,
-                            name: None,
-                        }),
-                        self.appetite * target.gain,
-                        format!(
-                            "draft {party} warriors of band {band} against band {} ({} people, {} tiles out)",
-                            target.band, target.size, target.distance
-                        ),
-                    ));
-                }
+            } else if attack.is_none() {
+                proposals.extend(self.raise_for_war(view, army));
             }
         }
         proposals.extend(attack);
@@ -393,6 +355,83 @@ impl Specialist for War {
             proposals,
             ..Proposals::default()
         }
+    }
+}
+
+impl War {
+    /// **Raise the people for a war**, when nobody is ready to march and no army is to be attacked:
+    ///
+    /// - A band in **no tribe** has no guard to levy: the best such band with a militia of at least
+    ///   `war_min_warriors_to_raid` raises a `war_party` of `round(militia x war_party_share)`.
+    /// - A band in a tribe is levied by its guard: a home Squad whose want is under the minimum is
+    ///   asked for it (`unit_resize`); the levy fills it over the next turns and the Squad is then
+    ///   marched.
+    fn raise_for_war(&self, view: &SeatView, army: &[UnitState]) -> Option<Proposal> {
+        let party_for =
+            |militia: u32| ((militia as f32 * self.levers.party_share).round() as u32).max(1);
+        let best = view
+            .own_bands(self.faction)
+            .filter(|band| band.tribe_id == 0 && band.militia >= self.levers.min_warriors_to_raid)
+            .filter_map(|band| {
+                let party = party_for(band.militia);
+                let target = self.best_target(view, band_tile(band), party)?;
+                Some((band.band_id, party, target))
+            })
+            .max_by(|a, b| {
+                a.2.gain
+                    .total_cmp(&b.2.gain)
+                    .then(b.2.distance.cmp(&a.2.distance))
+                    .then(b.0.cmp(&a.0))
+            });
+        if let Some((band, party, target)) = best {
+            return Some(self.proposal(
+                WHAT_RAISE,
+                band,
+                band,
+                self.unit_order(UnitOrderAction::WarParty {
+                    band_id: band,
+                    count: party,
+                    target_band: target.band,
+                    food_turns: None,
+                }),
+                self.appetite * target.gain,
+                format!(
+                    "raise a war party of {party} from band {band}'s militia against band {} ({} people, {} tiles out)",
+                    target.band, target.size, target.distance
+                ),
+            ));
+        }
+        let want = self.levers.min_warriors_to_raid;
+        army.iter()
+            .filter(|u| u.kind != KIND_WAR_PARTY && u.has_home_band)
+            .filter(|u| u.status == STATUS_HOME && u.soldiers_want < want)
+            .filter_map(|squad| {
+                let band = view.band(squad.home_band)?;
+                let target = self.best_target(view, band_tile(band), want)?;
+                Some((squad, target))
+            })
+            .max_by(|a, b| {
+                a.1.gain
+                    .total_cmp(&b.1.gain)
+                    .then(b.1.distance.cmp(&a.1.distance))
+                    .then(b.0.id.cmp(&a.0.id))
+            })
+            .map(|(squad, target)| {
+                self.proposal(
+                    WHAT_RAISE,
+                    squad.id,
+                    squad.home_band,
+                    self.unit_order(UnitOrderAction::Resize {
+                        unit: squad.id,
+                        warriors: want,
+                    }),
+                    self.appetite * target.gain,
+                    format!(
+                        "ask the levy for {want} soldiers in {} against band {} ({} people, {} tiles out)",
+                        squad.name, target.band, target.size, target.distance
+                    ),
+                )
+            })
     }
 }
 
@@ -408,6 +447,8 @@ mod tests {
     const RIVAL_BAND: u64 = 50;
     const RASTER: u32 = 40;
     const HOME_WARRIORS: u32 = 10;
+    /// `UnitState::kind` of a Squad.
+    const KIND_SQUAD: &str = "squad";
 
     fn levers() -> WarTuning {
         AiProfiles::builtin().tuning.war()
@@ -428,8 +469,8 @@ mod tests {
         UnitState {
             id,
             kind: kind.to_owned(),
-            band: OWN_BAND,
-            has_band: true,
+            home_band: OWN_BAND,
+            has_home_band: true,
             warriors,
             status: status.to_owned(),
             in_supply: true,
@@ -453,6 +494,13 @@ mod tests {
         }
     }
 
+    /// A view of a band whose militia is `militia` and no Squad (a band in no tribe).
+    fn view_militia(militia: u32, rival_size: u32, rival_x: u32) -> SeatView {
+        let mut v = view(Vec::new(), rival_size, rival_x);
+        v.snapshot.populations[0].militia = militia;
+        v
+    }
+
     fn propose(appetite: f32, view: &SeatView) -> Vec<Proposal> {
         War::new(FACTION, appetite, levers())
             .propose(
@@ -472,8 +520,8 @@ mod tests {
     }
 
     #[test]
-    fn a_rover_with_warriors_and_a_weaker_band_in_reach_drafts_the_party_share() {
-        let view = view(vec![unit(1, KIND_HOME, HOME_WARRIORS, STATUS_HOME)], 20, 3);
+    fn a_rover_with_a_militia_and_a_weaker_band_in_reach_raises_a_war_party_of_the_share() {
+        let view = view_militia(HOME_WARRIORS, 20, 3);
         let proposals = propose(0.5, &view);
         let [draft] = &proposals[..] else {
             panic!("liveness: one draft: {proposals:?}")
@@ -481,42 +529,66 @@ mod tests {
         let expected = (HOME_WARRIORS as f32 * levers().party_share).round() as u32;
         assert!(matches!(
             action(draft),
-            UnitOrderAction::Draft { band_id: OWN_BAND, warriors, .. } if *warriors == expected
+            UnitOrderAction::WarParty { band_id: OWN_BAND, count, target_band: RIVAL_BAND, .. } if *count == expected
         ));
         assert!(draft.score > 0.0 && draft.score <= 0.5);
         assert_eq!(crate::specialists::intent_class(&draft.intent), "raid");
         assert!(draft.reason.contains("band 50"));
     }
 
+    /// **A tribe's band is levied, never raised from**: with a Squad under the minimum want and a
+    /// weaker band in reach the seat asks the levy for the minimum, and a band in a tribe raises no
+    /// war party of its own.
+    #[test]
+    fn a_tribe_asks_the_levy_for_soldiers_in_a_squad_and_raises_no_war_party() {
+        let mut squad = unit(2, KIND_SQUAD, 0, STATUS_HOME);
+        squad.soldiers_want = 0;
+        let mut v = view(vec![squad], 20, 3);
+        v.snapshot.populations[0].militia = HOME_WARRIORS;
+        v.snapshot.populations[0].tribe_id = 9;
+        let proposals = propose(0.5, &v);
+        let [ask] = &proposals[..] else {
+            panic!("liveness: one resize: {proposals:?}")
+        };
+        assert!(matches!(
+            action(ask),
+            UnitOrderAction::Resize { unit: 2, warriors } if *warriors == levers().min_warriors_to_raid
+        ));
+        // A band in a tribe with no Squad raises nothing.
+        v.snapshot.army.clear();
+        assert!(propose(0.5, &v).is_empty());
+        // A Squad already asked for the minimum waits for its soldiers.
+        let mut asked = unit(2, KIND_SQUAD, 0, STATUS_HOME);
+        asked.soldiers_want = levers().min_warriors_to_raid;
+        v.snapshot.army = vec![asked];
+        assert!(propose(0.5, &v).is_empty());
+    }
+
     #[test]
     fn no_appetite_no_proposal() {
-        let view = view(vec![unit(1, KIND_HOME, HOME_WARRIORS, STATUS_HOME)], 20, 3);
+        let view = view_militia(HOME_WARRIORS, 20, 3);
         assert!(propose(0.0, &view).is_empty());
     }
 
     #[test]
     fn too_few_warriors_a_stronger_band_or_one_out_of_reach_draft_nothing() {
         let few = levers().min_warriors_to_raid - 1;
-        let army = || vec![unit(1, KIND_HOME, HOME_WARRIORS, STATUS_HOME)];
+        assert!(propose(0.5, &view_militia(few, 20, 3)).is_empty());
+        assert!(propose(0.5, &view_militia(HOME_WARRIORS, 4000, 3)).is_empty());
         assert!(propose(
             0.5,
-            &view(vec![unit(1, KIND_HOME, few, STATUS_HOME)], 20, 3)
+            &view_militia(HOME_WARRIORS, 20, levers().reach_tiles + 1)
         )
         .is_empty());
-        assert!(propose(0.5, &view(army(), 4000, 3)).is_empty());
-        assert!(propose(0.5, &view(army(), 20, levers().reach_tiles + 1)).is_empty());
         assert!(
-            propose(0.5, &view(army(), 0, 3)).is_empty(),
+            propose(0.5, &view_militia(HOME_WARRIORS, 0, 3)).is_empty(),
             "never seen with a population"
         );
     }
 
     #[test]
     fn a_drafted_unit_at_home_is_marched_on_the_target() {
-        let army = vec![
-            unit(1, KIND_HOME, 4, STATUS_HOME),
-            unit(2, KIND_DRAFTED, 6, STATUS_HOME),
-        ];
+        let army = vec![unit(2, KIND_SQUAD, 6, STATUS_HOME)];
         let proposals = propose(0.5, &view(army, 20, 3));
         let [march] = &proposals[..] else {
             panic!("liveness: one march: {proposals:?}")
@@ -534,16 +606,15 @@ mod tests {
     #[test]
     fn no_second_war_while_a_unit_is_away() {
         let army = vec![
-            unit(1, KIND_HOME, HOME_WARRIORS, STATUS_HOME),
-            unit(2, KIND_DRAFTED, 6, STATUS_MARCHING),
-            unit(3, KIND_DRAFTED, 6, STATUS_HOME),
+            unit(2, KIND_SQUAD, 6, STATUS_MARCHING),
+            unit(3, KIND_SQUAD, 6, STATUS_HOME),
         ];
         assert!(propose(0.5, &view(army, 20, 3)).is_empty());
     }
 
     #[test]
     fn a_won_fight_is_raided_at_once_and_conquered_only_past_the_conquer_appetite() {
-        let army = || vec![unit(2, KIND_DRAFTED, 6, STATUS_AWAITING_VICTORY)];
+        let army = || vec![unit(2, KIND_SQUAD, 6, STATUS_AWAITING_VICTORY)];
         let raid = propose(0.5, &view(army(), 20, 3));
         assert!(matches!(
             action(&raid[0]),
@@ -559,7 +630,7 @@ mod tests {
 
     #[test]
     fn a_marching_unit_out_of_supply_is_recalled() {
-        let mut marching = unit(2, KIND_DRAFTED, 6, STATUS_MARCHING);
+        let mut marching = unit(2, KIND_SQUAD, 6, STATUS_MARCHING);
         assert!(propose(0.5, &view(vec![marching.clone()], 20, 3)).is_empty());
         marching.in_supply = false;
         let proposals = propose(0.5, &view(vec![marching], 20, 3));
@@ -573,8 +644,7 @@ mod tests {
     /// sim refuses the march, and the drafted warriors would sit at home for good.
     #[test]
     fn an_unmet_band_is_no_target_and_a_connection_edge_or_a_sighting_meets_it() {
-        let army = || vec![unit(1, KIND_HOME, HOME_WARRIORS, STATUS_HOME)];
-        let mut unseen = view(army(), 20, 3);
+        let mut unseen = view_militia(HOME_WARRIORS, 20, 3);
         let tile = band_tile(&unseen.snapshot.populations[1]);
         let index = unseen.grid().index(tile).unwrap();
         unseen.snapshot.visibility_raster.samples[index] = crate::view::VISIBILITY_DISCOVERED;
@@ -584,7 +654,7 @@ mod tests {
             snapshot: unseen.snapshot.clone(),
             last_acted_tick: None,
         };
-        drafted.snapshot.army = vec![unit(2, KIND_DRAFTED, 6, STATUS_HOME)];
+        drafted.snapshot.army = vec![unit(2, KIND_SQUAD, 6, STATUS_HOME)];
         assert!(propose(0.5, &drafted).is_empty());
         // An edge from a band of another people does not count.
         unseen.snapshot.connections = vec![sim_runtime::ConnectionState {
@@ -630,7 +700,7 @@ mod tests {
 
     #[test]
     fn a_sighted_recon_party_in_reach_is_attacked_only_with_war_appetite() {
-        let drafted = || vec![unit(2, KIND_DRAFTED, 12, STATUS_HOME)];
+        let drafted = || vec![unit(2, KIND_SQUAD, 12, STATUS_HOME)];
         let mut recon = sighted(1 << 62, 2, 3);
         recon.kind = "scouts".to_string();
         let proposals = propose(0.5, &view_with_army(drafted(), vec![recon.clone()]));
@@ -645,7 +715,7 @@ mod tests {
         let odds = levers().army_odds;
         let own = 12;
         let weaker = (own as f32 / odds).floor() as u32;
-        let drafted = || vec![unit(2, KIND_DRAFTED, own, STATUS_HOME)];
+        let drafted = || vec![unit(2, KIND_SQUAD, own, STATUS_HOME)];
         // A weaker army in reach: attacked, by its id.
         let proposals = propose(
             0.5,
@@ -681,7 +751,7 @@ mod tests {
         let reach = levers().reach_tiles;
         // The army is out of reach of the camp (x = 0) but beside the party standing out there.
         let army = || vec![sighted(77, weaker, reach + 2)];
-        let mut away = unit(2, KIND_DRAFTED, 12, STATUS_MARCHING);
+        let mut away = unit(2, KIND_SQUAD, 12, STATUS_MARCHING);
         assert!(attack_of(&propose(0.5, &view_with_army(vec![away.clone()], army()))).is_none());
         away.x = reach + 1;
         assert_eq!(
@@ -697,45 +767,15 @@ mod tests {
         let weaker = (own as f32 / odds).floor() as u32;
         let mut at_gates = sighted(77, weaker, 1);
         at_gates.status = "at_gates".to_owned();
-        let home = vec![unit(1, KIND_HOME, own, STATUS_HOME)];
+        let home = vec![unit(1, KIND_SQUAD, own, STATUS_HOME)];
         let proposals = propose(0.5, &view_with_army(home, vec![at_gates]));
         assert_eq!(attack_of(&proposals), Some((1, 77)), "{proposals:?}");
     }
 
     #[test]
-    fn the_home_guard_sallies_when_no_drafted_unit_can_answer() {
-        let odds = levers().army_odds;
-        let own = 12;
-        let weaker = (own as f32 / odds).floor() as u32;
-        let home = || unit(1, KIND_HOME, own, STATUS_HOME);
-        // A weaker army near the camp: the Home unit itself is sent, and nothing is drafted.
-        let proposals = propose(
-            0.5,
-            &view_with_army(vec![home()], vec![sighted(77, weaker, 3)]),
-        );
-        assert_eq!(attack_of(&proposals), Some((1, 77)), "{proposals:?}");
-        assert_eq!(proposals.len(), 1, "no draft beside the sally");
-        // Stronger, out of reach: it stays home (and the ordinary band draft is unaffected).
-        let stronger = vec![sighted(77, weaker + 1, 3)];
-        assert!(attack_of(&propose(0.5, &view_with_army(vec![home()], stronger))).is_none());
-        let far = vec![sighted(77, weaker, levers().reach_tiles + 1)];
-        assert!(attack_of(&propose(0.5, &view_with_army(vec![home()], far))).is_none());
-        // A drafted unit that can answer goes instead of the home guard.
-        let both = vec![home(), unit(2, KIND_DRAFTED, own, STATUS_HOME)];
-        let proposals = propose(0.5, &view_with_army(both, vec![sighted(77, weaker, 3)]));
-        assert_eq!(attack_of(&proposals), Some((2, 77)));
-        // No appetite, no sally.
-        assert!(propose(
-            0.0,
-            &view_with_army(vec![home()], vec![sighted(77, weaker, 3)])
-        )
-        .is_empty());
-    }
-
-    #[test]
     fn an_away_unit_may_be_retargeted_but_a_chase_in_progress_is_kept() {
         let army = |chasing: u64, status: &str| {
-            let mut u = unit(2, KIND_DRAFTED, 12, status);
+            let mut u = unit(2, KIND_SQUAD, 12, status);
             u.target_unit = chasing;
             vec![u]
         };
@@ -765,9 +805,9 @@ mod tests {
         let own = view.own_bands(SEAT).next().unwrap().clone();
         view.snapshot.army = vec![UnitState {
             id: 2,
-            kind: KIND_DRAFTED.to_owned(),
-            band: own.band_id,
-            has_band: true,
+            kind: KIND_SQUAD.to_owned(),
+            home_band: own.band_id,
+            has_home_band: true,
             warriors: 12,
             status: STATUS_HOME.to_owned(),
             ..Default::default()
@@ -804,7 +844,7 @@ mod tests {
 
     #[test]
     fn the_nearer_of_two_equally_sized_bands_wins() {
-        let mut view = view(vec![unit(1, KIND_HOME, HOME_WARRIORS, STATUS_HOME)], 20, 6);
+        let mut view = view_militia(HOME_WARRIORS, 20, 6);
         view.snapshot.populations.push(band(51, RIVAL, 2, 20));
         let proposals = propose(0.5, &view);
         assert!(

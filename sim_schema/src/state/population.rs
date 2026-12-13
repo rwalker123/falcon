@@ -2108,16 +2108,16 @@ pub struct PopulationCohortState {
     /// bands only. Appended last.
     #[serde(default)]
     pub food_miscounted: f32,
-    /// **The Warrior card** (`docs/plan_battles.md`), own bands only. The share of the army standing on
-    /// defence, in `0..=1`. Appended last.
+    /// **The militia** (`docs/plan_battles.md`), own bands only: how many of the band's workers answer
+    /// the call (a count, clamped to the working-age workers in camp at use). Appended last.
     #[serde(default)]
-    pub army_defence_share: f32,
-    /// The militia call: `"none"`, `"half"` or `"all"`. Appended last.
+    pub militia: u32,
+    /// The soldiers this band's tribe or city levies from it (its staffed guard row). Appended last.
     #[serde(default)]
-    pub militia_call: String,
-    /// Whether the army chases a broken enemy it can outpace. Appended last.
+    pub levied_soldiers: u32,
+    /// The name of the guard that levies them (empty in no tribe). Appended last.
     #[serde(default)]
-    pub pursue_broken: bool,
+    pub levy_government: String,
     /// What the army would fight with if the pack came now, one row per (stance, weapon). Appended last.
     #[serde(default)]
     pub army_toe: Vec<crate::state::battles::BattleToeRowState>,
@@ -2135,9 +2135,6 @@ pub struct PopulationCohortState {
     /// Appended last.
     #[serde(default)]
     pub militia_short: f32,
-    /// The Warrior card's front order, `"strike_hard"` or `"wear_down"`. Appended last.
-    #[serde(default)]
-    pub front_order: String,
     /// The army's skill level. Appended last.
     #[serde(default)]
     pub army_skill: f32,

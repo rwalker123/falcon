@@ -70,23 +70,21 @@ that restores the old shape leaves the panel bounded by a rule the live client d
 it silently un-split the chrome for every state that ran after it, so the frame and the assertions
 disagreed about the same panel. The rule is a `static` for exactly this reason; ask it, never restate it.
 
-## The Warrior card's readouts and the battle panel (`_warrior_card_states`)
+## The Militia card and the battle panel (`_warrior_card_states`)
 
-**The default band fixture carries the server's shipped opening Warrior settings** — 80% defence,
-militia `None`, pursuit on (`combat_config.json` `opening_defence_share`) — in BOTH fixture homes,
-`BandFx.band_fixture()` and this file's own `_band_fixture()`. The Warrior card does not draw them (they
-are the Home guard's, in the order of battle).
+**The default band fixture carries `militia` 0** in BOTH fixture homes, `BandFx.band_fixture()` and this
+file's own `_band_fixture()`.
 
 **The Warrior card carries no kit picker and no gear line.** The Scout card is the only role card with a
 picker, so `_assert_role_card_gear` states the Scout half alone (a picker and no gear line, and its
 tooltip omits the kit's sight line) and `band_panel_role_kits` renders both cards for the level-height
 claim and the Scouting range card's.
 
-One frame, `band_panel_warrior_card_short` (an army of 8 armed, 3 short, militia Half, front and pursuit
-set on the cohort): the card draws, `8 armed` is stated, its ink is amber while short and not amber on a
-fully armed army, its tooltip counts the unarmed, the army skill bar reads `Seasoned`, the Order of battle
-link is present, and the stance slider, the front picker, the `TOE` button, the militia buttons and the
-break choice are each asserted ABSENT.
+Two frames, `band_panel_militia_card_short` (4 militia, 3 short, a band in no tribe) and
+`band_panel_militia_card_levied` (2 levied by a tribe): the card draws, the amber `3 short of weapons` alert
+is there, `War party…` is offered in no tribe and gone in one, the levy line reads, the skill bar reads `Raw`,
+`+` sends `militia=5` through the real builder, and the stance slider, front picker, `TOE` button, None/Half/All
+buttons and the Order of battle link are each asserted ABSENT.
 
 **`_battle_real_input_states` follows it, and every press in it is a real click** (`_drive_click`, never
 `pressed.emit()`): a battle pushed through `update_battles` opens the battle panel

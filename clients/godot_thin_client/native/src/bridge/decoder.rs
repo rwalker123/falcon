@@ -6,7 +6,7 @@ use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 
 use crate::dict::battles::{
-    army_to_array, battles_to_array, occupations_to_array, sighted_to_array,
+    army_learning_to_dict, army_to_array, battles_to_array, occupations_to_array, sighted_to_array,
 };
 use crate::dict::campaign::{
     campaign_profiles_to_array, command_events_to_array, faction_names_to_array,
@@ -908,6 +908,10 @@ fn decode_delta_against(
     // The viewer's camps an enemy unit holds: its own whole-section replace (absent = unchanged).
     if let Some(rows) = delta.army().and_then(|s| s.occupations()) {
         frame.insert_changed("occupations", &occupations_to_array(rows));
+    }
+    // What the viewer's people has learned of unit sizes: absent = unchanged.
+    if let Some(learning) = delta.army().and_then(|s| s.learning()) {
+        frame.insert_changed("army_learning", &army_learning_to_dict(learning));
     }
     // `goodwill` and `treaties` are tables the codec always writes, with each part an "absent =
     // unchanged" Option, so they merge over the held dict part by part (see `goodwill_delta_dict`).

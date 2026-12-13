@@ -6,12 +6,9 @@
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
-use core_sim::army::march::{apply_unit_attack, apply_unit_march, find_party};
-use core_sim::army::orders::apply_unit_draft;
+use core_sim::army::march::{apply_unit_attack, apply_unit_march, apply_war_party, find_party};
 use core_sim::army::sighting::{advance_sightings, SightedArmies};
-use core_sim::army::{
-    sync_order_of_battle_world, MarchPhase, MarchTarget, OrderOfBattle, UnitId, UnitKind,
-};
+use core_sim::army::{sync_order_of_battle_world, MarchPhase, MarchTarget, OrderOfBattle, UnitId};
 use core_sim::battle::muster::pack_group;
 use core_sim::battle::orders::apply_unit_battle_order;
 use core_sim::battle::{Attacker, BattleSite, Battles, GroupKind, GroupOrder};
@@ -24,6 +21,9 @@ use core_sim::{
     TileRegistry, TurnQueue, ViewerFaction, VisibilityLedger,
 };
 use sim_schema::WorldSnapshot;
+
+mod common;
+use common::army_rig::{found_tribe, raise_squad};
 
 const PLAYER: FactionId = FactionId(0);
 const RIVAL: FactionId = FactionId(1);
@@ -177,12 +177,12 @@ fn rig() -> Rig {
     app.world.get_mut::<PopulationCohort>(home).unwrap().working = Scalar::from_f32(WORKERS);
     stock_clubs(&mut app, home);
     stock_clubs(&mut app, rival);
-    let mine = apply_unit_draft(&mut app.world, PLAYER, home_id.0, DRAFTED, None)
-        .expect("the player drafts")
-        .unit;
-    let theirs = apply_unit_draft(&mut app.world, RIVAL, rival_id.0, DRAFTED, None)
-        .expect("the rival drafts")
-        .unit;
+    // Each people is a two-band tribe: its guard is the Squad that stands at home.
+    let at = position_of(&app, home);
+    found_tribe(&mut app.world, PLAYER, home, at);
+    found_tribe(&mut app.world, RIVAL, rival, at);
+    let mine = raise_squad(&mut app.world, PLAYER, DRAFTED);
+    let theirs = raise_squad(&mut app.world, RIVAL, DRAFTED);
     Rig {
         app,
         home,
@@ -371,9 +371,21 @@ fn unit_attack_is_refused_unless_the_army_is_sighted_and_not_your_own() {
     sight(&mut rig.app);
     assert!(sighted(&rig.app, PLAYER, rig.theirs));
     // An own unit is refused whether or not it is sighted.
-    let second = apply_unit_draft(&mut rig.app.world, PLAYER, rig.home_id.0, 2, None)
-        .expect("a second unit")
-        .unit;
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(rig.home)
+        .unwrap()
+        .militia = 2;
+    let second = apply_war_party(
+        &mut rig.app.world,
+        PLAYER,
+        rig.home_id.0,
+        2,
+        rig.rival_id.0,
+        None,
+    )
+    .expect("a war party goes out")
+    .unit;
     let refusal = attack(&mut rig.app, rig.mine, second).unwrap_err();
     assert!(refusal.contains("own_unit"), "{refusal}");
     // An id that is nobody's is not sighted.
@@ -465,38 +477,17 @@ fn an_away_unit_is_retargeted_at_a_sighted_army() {
 }
 
 #[test]
-fn a_home_unit_sent_out_returns_its_warriors() {
+fn a_squad_sent_out_takes_its_warriors_and_keeps_its_unit_when_it_returns() {
     let mut rig = rival_out();
     sight(&mut rig.app);
-    let home_unit = {
-        let oob = rig.app.world.resource::<OrderOfBattle>();
-        oob.units
-            .values()
-            .find(|u| {
-                u.faction == PLAYER && u.kind == UnitKind::Home && u.band == Some(rig.home_id)
-            })
-            .map(|u| u.id)
-            .expect("the band's home guard")
-    };
     let row_before = rig
         .app
         .world
         .get::<LaborAllocation>(rig.home)
         .unwrap()
         .workers_on(&LaborTarget::Warrior);
-    attack(&mut rig.app, home_unit, rig.theirs).expect("the home guard sallies");
-    let sally = {
-        let oob = rig.app.world.resource::<OrderOfBattle>();
-        let sally = oob
-            .units
-            .values()
-            .find(|u| u.sally)
-            .expect("a sally unit was made");
-        assert_eq!(sally.kind, UnitKind::Drafted);
-        assert!(sally.name.as_deref().is_some_and(|n| n.ends_with("sally")));
-        assert!(sally.is_away());
-        sally.id
-    };
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("the Squad is sent");
+    assert!(rig.app.world.resource::<OrderOfBattle>().units[&rig.mine].is_away());
     let row_out = rig
         .app
         .world
@@ -504,39 +495,16 @@ fn a_home_unit_sent_out_returns_its_warriors() {
         .unwrap()
         .workers_on(&LaborTarget::Warrior);
     assert!(row_out < row_before, "liveness: the warriors left the row");
-    // Call it home and let it fold back.
-    core_sim::army::march::send_home(&mut rig.app.world, sally);
+    core_sim::army::march::send_home(&mut rig.app.world, rig.mine);
     for _ in 0..MAX_TURNS {
         run_turn(&mut rig.app);
-        if find_party(&mut rig.app.world, sally).is_none()
-            && !rig
-                .app
-                .world
-                .resource::<OrderOfBattle>()
-                .units
-                .contains_key(&sally)
-        {
+        if !rig.app.world.resource::<OrderOfBattle>().units[&rig.mine].is_away() {
             break;
         }
     }
-    assert!(
-        !rig.app
-            .world
-            .resource::<OrderOfBattle>()
-            .units
-            .contains_key(&sally),
-        "the sally is gone once home"
-    );
-    let row_home = rig
-        .app
-        .world
-        .get::<LaborAllocation>(rig.home)
-        .unwrap()
-        .workers_on(&LaborTarget::Warrior);
-    assert!(
-        row_home >= row_before.saturating_sub(1),
-        "the warriors are back on the Warrior row: {row_home} of {row_before}"
-    );
+    let oob = rig.app.world.resource::<OrderOfBattle>();
+    let unit = oob.units.get(&rig.mine).expect("a Squad is not temporary");
+    assert!(!unit.is_away(), "the Squad is home again");
 }
 
 /// Both armies staged on one row, `GAP` hexes apart, the rival's marching toward a band far east of
@@ -723,8 +691,14 @@ fn the_wire_carries_a_chasers_target_unit() {
 fn the_wire_carries_the_hex_a_unit_stands_on() {
     let mut rig = rival_out();
     sight(&mut rig.app);
-    attack(&mut rig.app, rig.mine, rig.theirs).expect("attack");
     let camp = position_of(&rig.app, rig.home);
+    let at_home = frame_for(&mut rig.app, PLAYER)
+        .army
+        .iter()
+        .find(|row| row.id == rig.mine.0)
+        .map(|row| (row.x, row.y))
+        .expect("the Squad at home is on the wire");
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("attack");
     let party = find_party(&mut rig.app.world, rig.mine).expect("a party");
     let out = east_of(&rig.app, camp, 3);
     put(&mut rig.app, party, out);
@@ -742,21 +716,8 @@ fn the_wire_carries_the_hex_a_unit_stands_on() {
         (out.x, out.y),
         "an away unit: its party's hex"
     );
-    let home_guard = frame
-        .army
-        .iter()
-        .find(|row| row.kind == "home")
-        .expect("the home guard is on the wire");
-    assert_eq!(
-        (home_guard.x, home_guard.y),
-        (camp.x, camp.y),
-        "a unit at home: its camp's hex"
-    );
-    assert_ne!(
-        (away.x, away.y),
-        (home_guard.x, home_guard.y),
-        "liveness: they differ"
-    );
+    assert_eq!(at_home, (camp.x, camp.y), "a unit at home: its camp's hex");
+    assert_ne!((away.x, away.y), at_home, "liveness: they differ");
 }
 
 /// The battle a unit has a group in, settled or not, with that group's side.

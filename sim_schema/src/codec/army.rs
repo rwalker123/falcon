@@ -1,7 +1,9 @@
 //! Army-section FlatBuffers serialization - the order of battle of the viewer's own army.
 
 use crate::codec::{map_rows, map_rows_if_present, text, FbBuilder};
-use crate::state::army::{OccupationState, SightedArmyState, UnitItemState, UnitState};
+use crate::state::army::{
+    ArmyLearningState, OccupationState, SightedArmyState, UnitItemState, UnitState,
+};
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
@@ -34,6 +36,7 @@ fn create_units<'a>(
             let level_word = builder.create_string(&unit.level_word);
             let name = builder.create_string(&unit.name);
             let leader = builder.create_string(&unit.leader);
+            let government = builder.create_string(&unit.government);
             let front_order = builder.create_string(&unit.front_order);
             let status = builder.create_string(&unit.status);
             let target_name = builder.create_string(&unit.target_name);
@@ -47,9 +50,13 @@ fn create_units<'a>(
                     levelWord: Some(level_word),
                     name: Some(name),
                     leader: Some(leader),
-                    band: unit.band,
-                    hasBand: unit.has_band,
+                    homeBand: unit.home_band,
+                    hasHomeBand: unit.has_home_band,
                     warriors: unit.warriors,
+                    soldiersWant: unit.soldiers_want,
+                    tribe: unit.tribe,
+                    hasTribe: unit.has_tribe,
+                    government: Some(government),
                     ownOrders: unit.own_orders,
                     ordersFrom: unit.orders_from,
                     defenceShare: unit.defence_share,
@@ -68,7 +75,6 @@ fn create_units<'a>(
                     targetUnit: unit.target_unit,
                     x: unit.x,
                     y: unit.y,
-                    fullStrength: unit.full_strength,
                     fallenLastBattle: unit.fallen_last_battle,
                     lastBattleTurn: unit.last_battle_turn,
                     hasBattle: unit.has_battle,
@@ -88,12 +94,14 @@ pub(crate) fn serialize_army_section<'a>(
     let units = create_units(builder, &snapshot.army);
     let sighted = create_sighted(builder, &snapshot.sighted_armies);
     let occupations = create_occupations(builder, &snapshot.occupations);
+    let learning = create_learning(builder, &snapshot.army_learning);
     fb::ArmySection::create(
         builder,
         &fb::ArmySectionArgs {
             units: Some(units),
             sighted: Some(sighted),
             occupations: Some(occupations),
+            learning: Some(learning),
         },
     )
 }
@@ -115,12 +123,17 @@ pub(crate) fn serialize_army_section_delta<'a>(
         .occupations
         .as_ref()
         .map(|rows| create_occupations(builder, rows));
+    let learning = delta
+        .army_learning
+        .as_ref()
+        .map(|learning| create_learning(builder, learning));
     fb::ArmySection::create(
         builder,
         &fb::ArmySectionArgs {
             units,
             sighted,
             occupations,
+            learning,
         },
     )
 }
@@ -134,9 +147,13 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         level_word: text(unit.levelWord()),
         name: text(unit.name()),
         leader: text(unit.leader()),
-        band: unit.band(),
-        has_band: unit.hasBand(),
+        home_band: unit.homeBand(),
+        has_home_band: unit.hasHomeBand(),
         warriors: unit.warriors(),
+        soldiers_want: unit.soldiersWant(),
+        tribe: unit.tribe(),
+        has_tribe: unit.hasTribe(),
+        government: text(unit.government()),
         own_orders: unit.ownOrders(),
         orders_from: unit.ordersFrom(),
         defence_share: unit.defenceShare(),
@@ -160,12 +177,39 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         target_unit: unit.targetUnit(),
         x: unit.x(),
         y: unit.y(),
-        full_strength: unit.fullStrength(),
         fallen_last_battle: unit.fallenLastBattle(),
         last_battle_turn: unit.lastBattleTurn(),
         has_battle: unit.hasBattle(),
         break_point: unit.breakPoint(),
         wounded: unit.wounded(),
+    }
+}
+
+fn create_learning<'a>(
+    builder: &mut FbBuilder<'a>,
+    learning: &ArmyLearningState,
+) -> WIPOffset<fb::ArmyLearning<'a>> {
+    let learned_word = builder.create_string(&learning.learned_word);
+    let next_word = builder.create_string(&learning.next_word);
+    fb::ArmyLearning::create(
+        builder,
+        &fb::ArmyLearningArgs {
+            learnedLevel: learning.learned_level,
+            learnedWord: Some(learned_word),
+            nextWord: Some(next_word),
+            battlesFought: learning.battles_fought,
+            battlesToNext: learning.battles_to_next,
+        },
+    )
+}
+
+fn decode_learning(learning: fb::ArmyLearning<'_>) -> ArmyLearningState {
+    ArmyLearningState {
+        learned_level: learning.learnedLevel(),
+        learned_word: text(learning.learnedWord()),
+        next_word: text(learning.nextWord()),
+        battles_fought: learning.battlesFought(),
+        battles_to_next: learning.battlesToNext(),
     }
 }
 
@@ -282,6 +326,7 @@ pub(crate) fn decode_army_section(section: fb::ArmySection<'_>, snapshot: &mut W
     snapshot.army = map_rows(section.units(), decode_unit);
     snapshot.sighted_armies = map_rows(section.sighted(), decode_sighted);
     snapshot.occupations = map_rows(section.occupations(), decode_occupation);
+    snapshot.army_learning = section.learning().map(decode_learning).unwrap_or_default();
 }
 
 pub(crate) fn decode_army_section_delta(section: fb::ArmySection<'_>, delta: &mut WorldDelta) {
@@ -289,4 +334,5 @@ pub(crate) fn decode_army_section_delta(section: fb::ArmySection<'_>, delta: &mu
     delta.army = map_rows_if_present(section.units(), decode_unit);
     delta.sighted_armies = map_rows_if_present(section.sighted(), decode_sighted);
     delta.occupations = map_rows_if_present(section.occupations(), decode_occupation);
+    delta.army_learning = section.learning().map(decode_learning);
 }

@@ -35,6 +35,14 @@ var make_scroll: Callable = Callable()
 ## **CITY MODE** (#865): the page is a city's, `tribe_id` carries the city id, the Bands section is the Wards list (each
 ## row with its focus selector) and the Tribe zone opens on the failing line while the city is short.
 var city_mode: bool = false
+## `Callable(band, militia: int)` — set a member band's militia count (`warrior_settings militia=<n>`).
+var on_militia: Callable = Callable()
+## `Callable(band)` — a band's `⚠ N short of weapons` was pressed (opens its militia equipment grid).
+var on_militia_alert: Callable = Callable()
+## The guard's own soldiers (`ArmyTree.guard_soldiers`), set by the controller from the army section.
+var guard_soldiers: int = 0
+## `Callable()` — the guard line's link: open the order of battle.
+var on_guard: Callable = Callable()
 ## `Callable(band, token: String)` — set a ward's focus.
 var on_focus: Callable = Callable()
 
@@ -384,7 +392,57 @@ func _build_levy_block() -> VBoxContainer:
 	var picker := HudWidgets.build_option_picker(entries, selected, face, HudTribeVocab.LEVY_TOOLTIP)
 	picker.set_meta(HudTribeVocab.LEVY_PICKER_META, ceiling)
 	block.add_child(picker)
+	block.add_child(_build_guard_line())
 	return block
+
+## `Kestrel Guard · 12 soldiers` with the link that opens the order of battle, beside the levy ceiling that sets how many
+## the tribe asks of its bands. `No guard yet.` while nobody is levied.
+func _build_guard_line() -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.name = "GuardLine"
+	line.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
+	var levied := guard_soldiers
+	var text := HudBattleVocab.GUARD_NONE_LINE
+	if levied > 0:
+		text = HudBattleVocab.GUARD_LINE_FORMAT % [tribe_name, ArmyTree.warriors_text(levied)]
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
+	label.add_theme_color_override("font_color", HudStyle.INK_DIM)
+	line.add_child(label)
+	if levied > 0 and on_guard.is_valid():
+		var link := HudWidgets.build_inline_link(HudBattleVocab.GUARD_LINE_LINK, HudStyle.INK, func() -> void: on_guard.call())
+		link.name = "GuardLink"
+		link.tooltip_text = HudBattleVocab.GUARD_LINE_TOOLTIP
+		line.add_child(link)
+	return line
+
+## A member band's militia: `Militia  − 2 +` and, when its weapons fall short, the amber alert that opens its grid.
+func _build_militia_row(band: Dictionary) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "MilitiaRow"
+	row.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
+	var key := Label.new()
+	key.text = HudBattleVocab.MILITIA_CARD_TITLE
+	key.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
+	key.add_theme_color_override("font_color", HudStyle.INK_DIM)
+	row.add_child(key)
+	var count := MilitiaCard.militia_of(band)
+	var cap := MilitiaCard.working_age_of(band)
+	HudWidgets.add_stepper_controls(row, count, count < cap,
+		func(n: int) -> void: on_militia.call(band, clampi(n, 0, cap)), true, {}, HudWorkVocab.STEPPER_NO_IDLE_REASON)
+	var short := MilitiaCard.short_of(band)
+	if short > 0:
+		var alert := Button.new()
+		alert.name = "MilitiaShortAlert"
+		alert.text = HudBattleVocab.MILITIA_SHORT_FORMAT % short
+		alert.tooltip_text = HudBattleVocab.MILITIA_SHORT_TOOLTIP
+		alert.focus_mode = Control.FOCUS_NONE
+		alert.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
+		HudStyle.apply_link_button(alert, HudStyle.WARN)
+		alert.pressed.connect(func() -> void: on_militia_alert.call(band))
+		row.add_child(alert)
+	return row
 
 # ---- the work zone -----------------------------------------------------------------------------------
 
@@ -472,6 +530,8 @@ func _build_band_line(band: Dictionary) -> HBoxContainer:
 	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	sub.set_meta(HudTribeVocab.SUB_LINE_META, sub_text)
 	text.add_child(sub)
+	if on_militia.is_valid():
+		text.add_child(_build_militia_row(band))
 	if city_mode:
 		text.add_child(_build_focus_row(band))
 	line.add_child(text)

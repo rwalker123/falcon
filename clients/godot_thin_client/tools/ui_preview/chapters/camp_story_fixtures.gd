@@ -39,8 +39,8 @@ static func BandFx_band() -> Dictionary:
 static func units(band_id: int, standing: int, full: int, fallen: int, has_battle: bool, status: String,
 		wounded: int = 0) -> Array:
 	var home := {
-		"id": HOME_UNIT_ID, "parent": 2, "kind": "home", "level": 0, "level_word": "Squad", "name": "Home guard",
-		"leader": "", "band": band_id, "has_band": true, "warriors": standing, "own_orders": false,
+		"id": HOME_UNIT_ID, "parent": 2, "kind": "squad", "level": 0, "level_word": "Squad", "name": "Ashfell Squad",
+		"leader": "", "home_band": band_id, "has_home_band": true, "soldiers_want": standing, "warriors": standing, "own_orders": false,
 		"orders_from": 2, "defence_share": 0.6, "front_order": "strike_hard", "pursue": false, "requested": [],
 		"status": status, "target_band": 0, "target_name": "", "food_turns": 0, "in_supply": false,
 		"battle": 0, "morale": 1.0, "fatigue": 0.0, "routed": false,
@@ -49,9 +49,9 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 	}
 	var drafted := home.duplicate()
 	drafted["id"] = 4
-	drafted["kind"] = "drafted"
+	drafted["kind"] = "squad"
 	drafted["name"] = "1st Squad"
-	drafted["has_band"] = false
+	drafted["has_home_band"] = false
 	drafted["warriors"] = 0
 	drafted["wounded"] = 0
 	drafted["fallen_last_battle"] = full
@@ -61,7 +61,11 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 	drafted["routed"] = true
 	var band_unit := home.duplicate()
 	band_unit["id"] = 2
-	band_unit["kind"] = "band"
+	band_unit["kind"] = "guard"
+	band_unit["level"] = 1
+	band_unit["level_word"] = "Platoon"
+	band_unit["has_home_band"] = false
+	band_unit["soldiers_want"] = 0
 	band_unit["parent"] = 1
 	band_unit["name"] = "Saltmarch Platoon"
 	band_unit["has_battle"] = false

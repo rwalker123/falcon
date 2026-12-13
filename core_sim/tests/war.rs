@@ -5,8 +5,10 @@
 //! are read off the decoded frame.
 
 use bevy::prelude::*;
-use core_sim::army::march::{apply_unit_march, apply_unit_recall, find_party, unit_supply};
-use core_sim::army::orders::{apply_unit_draft, apply_unit_resize};
+use core_sim::army::march::{
+    apply_unit_march, apply_unit_recall, apply_war_party, find_party, unit_supply,
+};
+use core_sim::army::orders::apply_unit_resize;
 use core_sim::army::{
     sync_order_of_battle_world, MarchPhase, OrderOfBattle, UnitId, UnitKind, UnitOrders,
 };
@@ -17,9 +19,12 @@ use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandEquipment,
     BandId, EquipmentConfig, Expedition, ExpeditionMission, FactionId, LaborAllocation,
     LaborAssignment, LaborTarget, PopulationCohort, ResidentBand, Scalar, SettleConfig,
-    SnapshotHistory, SourcePriority, Tile, TileRegistry, ViewerFaction, FOOD,
+    SnapshotHistory, SourcePriority, Tile, TileRegistry, TribeRegistry, ViewerFaction, FOOD,
 };
 use sim_schema::{UnitState, WorldSnapshot};
+
+mod common;
+use common::army_rig::{found_tribe, raise_squad};
 
 const PLAYER: FactionId = FactionId(0);
 /// The people the target band belongs to.
@@ -76,9 +81,17 @@ fn move_band(app: &mut App, entity: Entity, to: UVec2) {
         .resource::<TileRegistry>()
         .index(to.x, to.y)
         .expect("a tile on the map");
-    let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
-    cohort.current_tile = tile;
-    cohort.home = tile;
+    // The band's whole people moves with it: a tribe's kin band stands beside it.
+    let faction = app.world.get::<PopulationCohort>(entity).unwrap().faction;
+    let mut query = app
+        .world
+        .query_filtered::<&mut PopulationCohort, With<ResidentBand>>();
+    for mut cohort in query.iter_mut(&mut app.world) {
+        if cohort.faction == faction {
+            cohort.current_tile = tile;
+            cohort.home = tile;
+        }
+    }
 }
 
 /// A tile `FAR_TILES` east of `from`, wrapping on the map's width.
@@ -186,15 +199,24 @@ fn rig() -> Rig {
             .unwrap()
             .stock(CLUB, CLUBS, &tier, None);
     }
-    let drafted = apply_unit_draft(&mut app.world, PLAYER, home_id.0, DRAFTED, None)
-        .expect("the band drafts a unit");
+    // The player is a two-band tribe: its guard is the Squad that stands at home.
+    let at = {
+        let tile = app
+            .world
+            .get::<PopulationCohort>(home)
+            .unwrap()
+            .current_tile;
+        app.world.get::<Tile>(tile).unwrap().position
+    };
+    found_tribe(&mut app.world, PLAYER, home, at);
+    let squad = raise_squad(&mut app.world, PLAYER, DRAFTED);
     Rig {
         app,
         home,
         home_id,
         rival,
         rival_id,
-        unit: drafted.unit,
+        unit: squad,
     }
 }
 
@@ -242,8 +264,8 @@ fn home_row(frame: &WorldSnapshot) -> &UnitState {
     frame
         .army
         .iter()
-        .find(|row| row.kind == "home")
-        .expect("the band's home guard")
+        .find(|row| row.kind == "root")
+        .expect("the people's box")
 }
 
 /// Whether a march has got to the camp: it is waiting there, fighting, or has won it.
@@ -261,14 +283,14 @@ fn a_march_is_refused_where_it_cannot_be_sent() {
     // Not the faction's unit: another people names the player's unit.
     let stranger = apply_unit_march(&mut rig.app.world, RIVAL, rig.unit.0, rig.rival_id.0, None);
     assert!(stranger.is_err(), "another people's unit is not yours");
-    // Not Drafted: the band's home guard stays.
+    // Not a Squad: the people's box is not sent.
     let home_unit = rig
         .app
         .world
         .resource::<OrderOfBattle>()
         .units
         .values()
-        .find(|u| u.kind == UnitKind::Home && u.faction == PLAYER)
+        .find(|u| u.kind == UnitKind::Root && u.faction == PLAYER)
         .unwrap()
         .id;
     assert!(
@@ -280,7 +302,7 @@ fn a_march_is_refused_where_it_cannot_be_sent() {
             None
         )
         .is_err(),
-        "a home guard is not sent"
+        "the people's box is not sent"
     );
     // The target is unknown.
     assert!(
@@ -312,7 +334,7 @@ fn a_march_is_refused_where_it_cannot_be_sent() {
         .unwrap()
         .warriors = DRAFTED;
     // Nothing above took anything.
-    assert_eq!(warrior_row(&rig.app, rig.home), WARRIORS);
+    assert_eq!(warrior_row(&rig.app, rig.home), DRAFTED);
     assert!(unit_march(&rig.app, rig.unit).is_none());
     // Already away: the second order is refused and takes nothing more.
     march(&mut rig, None).expect("the unit marches");
@@ -455,9 +477,13 @@ fn a_party_with_no_food_loses_warriors_that_go_home() {
     let share = 0.25_f32;
     let deserters = (DRAFTED as f32 * share).ceil() as u32;
     let unit = rig.app.world.resource::<OrderOfBattle>().units[&rig.unit].clone();
-    assert_eq!(unit.warriors, DRAFTED - deserters);
+    assert_eq!(unit.sent, DRAFTED - deserters);
+    assert_eq!(
+        unit.warriors, DRAFTED,
+        "the want is the Squad's, not the party's"
+    );
     assert_eq!(working(&rig.app, party), DRAFTED - deserters);
-    assert_eq!(warrior_row(&rig.app, rig.home), row_before + deserters);
+    assert_eq!(warrior_row(&rig.app, rig.home), row_before);
     let wire = frame(&mut rig.app);
     let row = unit_row(&wire, rig.unit);
     assert_eq!(row.status, "marching");
@@ -496,6 +522,8 @@ fn a_recalled_party_brings_survivors_and_weapons_home() {
     }
     assert!(unit_march(&rig.app, rig.unit).is_none(), "the unit is home");
     assert!(party_of(&mut rig).is_none(), "the party folded back");
+    // The levy restaffs the Squad's row on the next turn.
+    run_turn(&mut rig.app);
     assert_eq!(
         warrior_row(&rig.app, rig.home),
         row_before,
@@ -599,20 +627,36 @@ const FIELD_FOOD: u32 = 40;
 /// Hexes a march covers in a turn (`battle.people_on_foot_speed`).
 const STRIDE: u32 = 3;
 
-/// The people at the rival camp: `n` working hands, all of them warriors, bare-handed.
+/// The people at the rival camp: a two-band tribe whose guard Squad is `n` bare-handed soldiers.
 fn garrison(rig: &mut Rig, n: u32) {
     let rival = rig.rival;
     {
         let mut cohort = rig.app.world.get_mut::<PopulationCohort>(rival).unwrap();
-        cohort.working = Scalar::from_f32(n as f32);
+        cohort.working = Scalar::from_f32((n * GARRISON_DEPTH + GARRISON_KIN) as f32);
         cohort.sync_size();
     }
-    rig.app
+    let at = tile_of(&rig.app, rival);
+    let founded = rig
+        .app
         .world
-        .get_mut::<LaborAllocation>(rival)
-        .unwrap()
-        .set_assignment(LaborTarget::Warrior, n, n, None);
+        .resource::<TribeRegistry>()
+        .iter()
+        .any(|tribe| tribe.faction == RIVAL);
+    if !founded {
+        found_tribe(&mut rig.app.world, RIVAL, rival, at);
+    }
+    raise_squad(&mut rig.app.world, RIVAL, n);
 }
+
+/// Working hands per soldier in the garrison's cohort: the tribe levies only a share of a band's
+/// free hands, so a Squad of `n` needs a cohort several times `n`.
+const GARRISON_DEPTH: u32 = 30;
+
+/// The soldiers of an armed garrison, each with a spear.
+const GARRISON_ARMED: u32 = 150;
+
+/// Hands the rival's kin band takes off the garrison's cohort when the tribe is founded.
+const GARRISON_KIN: u32 = 10;
 
 /// Put the rival camp within the party's reach and walk until a battle has a marching attacker.
 fn fight_at_the_camp(rig: &mut Rig) -> Battle {
@@ -640,19 +684,23 @@ fn phase(rig: &Rig, unit: UnitId) -> MarchPhase {
     unit_march(&rig.app, unit).expect("away").phase
 }
 
-/// A second drafted unit of the player's people, marched at the rival too.
+/// A second unit (a war party) of the player's people, marched at the rival too.
 fn second_unit(rig: &mut Rig) -> UnitId {
-    let drafted = apply_unit_draft(&mut rig.app.world, PLAYER, rig.home_id.0, 2, None)
-        .expect("the band drafts a second unit");
-    apply_unit_march(
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(rig.home)
+        .unwrap()
+        .militia = 2;
+    apply_war_party(
         &mut rig.app.world,
         PLAYER,
-        drafted.unit.0,
+        rig.home_id.0,
+        2,
         rig.rival_id.0,
         Some(FIELD_FOOD),
     )
-    .expect("the second unit marches");
-    drafted.unit
+    .expect("the second unit goes out")
+    .unit
 }
 
 #[test]
@@ -769,9 +817,32 @@ fn a_camp_already_in_a_pack_battle_makes_the_unit_wait() {
 #[test]
 fn a_routed_unit_goes_home_with_its_survivors_and_worn_weapons() {
     let mut rig = rig();
-    garrison(&mut rig, 80);
+    garrison(&mut rig, GARRISON_ARMED);
+    {
+        // An armed garrison: the unit cannot out-fight it and breaks first.
+        let config = EquipmentConfig::builtin();
+        let tier = config
+            .item(CLUB)
+            .expect("the spears item")
+            .default_tier()
+            .id
+            .clone();
+        rig.app
+            .world
+            .get_mut::<BandEquipment>(rig.rival)
+            .unwrap()
+            .stock(CLUB, GARRISON_ARMED, &tier, None);
+    }
     march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
-    let battle = fight_at_the_camp(&mut rig);
+    fight_at_the_camp(&mut rig);
+    // Fight on until the unit breaks and turns for home.
+    for _ in 0..MAX_TURNS {
+        if phase(&rig, rig.unit) != MarchPhase::Engaged {
+            break;
+        }
+        run_turn(&mut rig.app);
+    }
+    let battle = unit_battle(&rig.app, rig.rival_id).expect("the battle is on the record");
     assert!(battle.rounds_fought > 0, "liveness: blows were struck");
     assert_ne!(
         battle.outcome,
@@ -784,8 +855,8 @@ fn a_routed_unit_goes_home_with_its_survivors_and_worn_weapons() {
         core_sim::ExpeditionPhase::Returning
     );
     let unit = rig.app.world.resource::<OrderOfBattle>().units[&rig.unit].clone();
-    assert!(unit.warriors < DRAFTED, "the dead came off the unit");
-    assert_eq!(unit.warriors, working(&rig.app, party));
+    assert!(unit.sent < DRAFTED, "the dead came off the party");
+    assert_eq!(unit.sent, working(&rig.app, party));
     let gear = rig.app.world.get::<BandEquipment>(party).unwrap();
     let worn = gear.batches_of(CLUB).iter().any(|batch| batch.wear > 0.0);
     let spent = gear.count_of(CLUB) < DRAFTED;
@@ -1489,12 +1560,21 @@ fn the_unit_row_reads_full_strength_the_last_battle_and_its_break_point() {
     garrison(&mut rig, 60);
     march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
     let before = frame(&mut rig.app);
-    assert_eq!(unit_row(&before, rig.unit).full_strength, DRAFTED);
+    assert_eq!(unit_row(&before, rig.unit).soldiers_want, DRAFTED);
     assert!(!unit_row(&before, rig.unit).has_battle);
-    let battle = fight_at_the_camp(&mut rig);
+    fight_at_the_camp(&mut rig);
+    // The last battle is recorded when the battle settles.
+    for _ in 0..MAX_TURNS {
+        let tree = rig.app.world.resource::<OrderOfBattle>();
+        if tree.units[&rig.unit].last_battle.is_some() {
+            break;
+        }
+        run_turn(&mut rig.app);
+    }
+    let battle = unit_battle(&rig.app, rig.rival_id).expect("the battle is on the record");
     let wire = frame(&mut rig.app);
     let row = unit_row(&wire, rig.unit);
-    assert_eq!(row.full_strength, DRAFTED);
+    assert_eq!(row.soldiers_want, DRAFTED);
     assert!(row.has_battle);
     assert_eq!(
         row.last_battle_turn,
@@ -1507,4 +1587,124 @@ fn the_unit_row_reads_full_strength_the_last_battle_and_its_break_point() {
         .map_or(0, |g| g.killed.round() as u32);
     assert_eq!(row.fallen_last_battle, killed);
     assert!(row.break_point > 0.0 && row.break_point < 1.0);
+}
+
+/// Militia the home band stands up for a war party, and how many of them go out.
+const MILITIA: u32 = 6;
+const PARTY: u32 = 4;
+
+/// **A war party goes out from the band's militia and comes back as workers**: it is a temporary
+/// unit under the people's box, refused past the militia, removed when it folds home, and its
+/// survivors return to the band's working hands.
+#[test]
+fn a_war_party_goes_out_from_the_militia_and_is_removed_when_it_folds_home() {
+    let mut rig = rig();
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(rig.home)
+        .unwrap()
+        .militia = MILITIA;
+    let working_before = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.home)
+        .unwrap()
+        .working;
+
+    // Past the militia, nothing is sent and nothing taken.
+    assert!(
+        apply_war_party(
+            &mut rig.app.world,
+            PLAYER,
+            rig.home_id.0,
+            MILITIA + 1,
+            rig.rival_id.0,
+            Some(FIELD_FOOD)
+        )
+        .is_err(),
+        "more than the militia"
+    );
+    assert!(
+        apply_war_party(
+            &mut rig.app.world,
+            PLAYER,
+            rig.home_id.0,
+            0,
+            rig.rival_id.0,
+            None
+        )
+        .is_err(),
+        "nobody"
+    );
+    assert_eq!(
+        rig.app
+            .world
+            .get::<PopulationCohort>(rig.home)
+            .unwrap()
+            .working,
+        working_before
+    );
+
+    let party = apply_war_party(
+        &mut rig.app.world,
+        PLAYER,
+        rig.home_id.0,
+        PARTY,
+        rig.rival_id.0,
+        Some(FIELD_FOOD),
+    )
+    .expect("the war party goes out")
+    .unit;
+    {
+        let oob = rig.app.world.resource::<OrderOfBattle>();
+        let unit = &oob.units[&party];
+        assert_eq!(unit.kind, UnitKind::WarParty);
+        assert!(unit.is_away());
+        assert_eq!(unit.sent, PARTY);
+        assert_eq!(oob.root_of(PLAYER), unit.parent, "it sits under the box");
+    }
+    assert_eq!(
+        rig.app
+            .world
+            .get::<PopulationCohort>(rig.home)
+            .unwrap()
+            .working,
+        working_before - Scalar::from_u32(PARTY),
+        "the party's hands left the band"
+    );
+
+    // Out, then called home: it folds, is removed, and its hands are workers again.
+    run_turn(&mut rig.app);
+    apply_unit_recall(&mut rig.app.world, PLAYER, party.0).expect("recalled");
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if !rig
+            .app
+            .world
+            .resource::<OrderOfBattle>()
+            .units
+            .contains_key(&party)
+        {
+            break;
+        }
+    }
+    assert!(
+        !rig.app
+            .world
+            .resource::<OrderOfBattle>()
+            .units
+            .contains_key(&party),
+        "a war party is removed when it folds home"
+    );
+    assert!(party_of(&mut rig).is_none(), "its party folded back");
+    let working_after = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.home)
+        .unwrap()
+        .working;
+    assert!(
+        working_after > working_before - Scalar::from_u32(PARTY),
+        "the survivors are workers again: {working_after:?} of {working_before:?}"
+    );
 }

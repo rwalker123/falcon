@@ -2398,7 +2398,14 @@ fn build_staff_inputs<'a>(
             LaborTarget::Roadwork => {
                 input.keep_hands = roadwork_keepers(world, band_kit, crew_bound);
             }
-            LaborTarget::Scout | LaborTarget::Warrior => continue,
+            // **A tribe's guard levy row**: its want is the Max, every head is a bare hand (a
+            // soldier consumes no kit here: what a Squad fights with is picked at the muster).
+            LaborTarget::Warrior => {
+                input.kit_items = Vec::new();
+                input.bare_can_work = true;
+                input.reach = ReachTarget::Heads(row.max_workers.unwrap_or(NOBODY));
+            }
+            LaborTarget::Scout => continue,
         }
         input.food_site = matches!(
             target,

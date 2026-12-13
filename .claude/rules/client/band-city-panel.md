@@ -1241,7 +1241,9 @@ scrolling surface.
 
 ## THE FACTION PAGE IS A SUBJECT, AND A SUBJECT DECLARES ITS OWN ZONES (issue #450)
 
-> #### ⛔ THE PAGE DECLARES **THREE** ZONES NOW — every "four" below is history
+> #### ⛔ THE PAGE DECLARES **FOUR** ZONES AGAIN — the fourth is the ARMY zone (the order of battle), not knowledge. Band, work, parties, army: threshold **1569**, tab strip `Faction · Work · Parties · Army`, `ZONE_ARMY` / `ZONE_ARMY_WIDTH` (354), a third sanctioned scroll `ArmyZoneScroll` (`HudWorkVocab.ARMY_ZONE_SCROLL_NAME`, owned by `army`, listed in `band_panel_preview.SANCTIONED_SCROLLS` and checked by `_assert_scroll_only_where_sanctioned`). **It is VERTICAL-ONLY, always — no zone scrolls sideways.** Every row wraps (`UnitDetailView._flow_row` for Front line / If they break) and the Overview chart fits the zone's width (`OrderOfBattleOverview.build(units, selected, avail_w)`: scaled down while a box stays at least `OVERVIEW_MIN_BOX_WIDTH` wide, else an indented outline, one box per row, growing only downward). `ui_preview`'s `oob zone` claims assert the scroll's horizontal mode is disabled and the content fits, in Detail and in Overview. The passage below describes the knowledge zone's retirement and still stands for that zone
+>
+> #### ⛔ (history) THE PAGE DECLARED **THREE** ZONES AFTER KNOWLEDGE WENT — every "four" below is history of that column
 >
 > `docs/plan_knowledge_screen.md` §4 deleted the KNOWLEDGE zone: the craft tracks went to the
 > knowledge screen (`knowledge-panel.md`), and SETTLING and DISCOVERIES were rehomed into the `band`
@@ -2657,20 +2659,19 @@ word, so either alone says nothing about whether the control reflects the band's
 `upkeepFundMode` — with the NEGATIVE on the reference band beside them (nothing to keep, no control).
 `_assert_upkeep_mode_control` adds the press, read off the emitted payload, which no frame can carry.
 
-## The Warrior card carries the army's readouts; the Scout card carries the one role kit
+## The Militia card replaced the Warrior card; the Scout card carries the one role kit
 
 **Only the Scout card has a kit.** `BandPanelController.KIT_PICKER_ROLES` is the Scout alone,
 `KitRoster.ROLE_AXES` names one axis (the Scout's vantage) and `KitRoster` carries no warrior job.
 
-**The Warrior card carries NO battle setting** (`BandPanelController._build_warrior_controls`). Under the
-stepper it holds the **army skill bar** (four `SkillTierBar` segments lit up to the tier word beside them,
-`armySkillTier`, `Raw` .. `Veteran`; drawn by TIER because the level's ceiling is a sim lever the wire does
-not carry), one line `N armed` (amber when `armed_short > 0`, its tooltip counting how many go bare-handed
-or cannot muster), and the `Order of battle →` link (`order_of_battle_requested`, mediated in `Hud.gd`).
-Stance, the break choice, the front line and the militia call are the Home guard's orders and are set in
-the order of battle (`hud-modules.md`); the card has no `warrior_settings_requested` signal and no `TOE`
-button. Strings and tokens are `hud_battle_vocab.gd`. The Clubs durability row stays on the Kit popover:
-clubs are a band item that wears.
+**A band has no soldiers, only its militia** (`BandPanelController._build_militia_card`, `MilitiaCard`). The
+card is a count stepper (`militia_requested`, sent as `warrior_settings ... militia=<n>`, capped at the
+band's `working_age`), the amber `⚠ N short of weapons` alert (opens the militia TOE grid, `militia_toe`), the
+militia skill bar (`militia_skill_tier`), one line `N of <band>'s people serve as soldiers, levied by <gov>`
+when `levied_soldiers > 0`, the live predator alert in place of the hint, and `War party…` for a band in no
+tribe (`war_party_requested`, spelled `war_party <f> <band> <count> <target> [food=<n>]`). There is no
+stance, front, break choice, army count or Order of battle link on it; the link lives on the tribe page's
+guard line. Strings and tokens are `hud_battle_vocab.gd`.
 
 **The battle panel's per-group detail line** (`BattlePanel._build_detail_row`, node `Detail_<kind>`) sits
 under each group's row: its skill tier word (`SkillWord_<kind>`, none on the pack), a thin tiredness bar

@@ -3382,44 +3382,6 @@ fn build_is_stalled_on_materials(
         })
 }
 
-/// **IS ANYTHING COMING FOR THIS BAND** — [`ShedFacts::threatened`], and **the same trigger
-/// [`crate::battle::resolve_battles`] fires on**: a carnivore with `aggression > 0` (a herbivore never
-/// raids, and an unaggressive carnivore does not either) standing within
-/// `fauna.predators.raid_radius` of the band's tile.
-///
-/// **Read one system early, off the same herd positions.** The raid pass runs straight after
-/// `advance_labor_allocation` in the Population stage and nothing moves a herd between them, so a
-/// band the pack reaches this turn keeps its guard through this turn's shedding. A second, looser
-/// predicate here would let the shedding order disarm a band the raid pass is about to hit.
-///
-/// A band whose tile cannot be resolved is treated as **threatened**: the guard is the reading that
-/// costs people when it is wrong, so an unanswerable question keeps it.
-fn band_is_threatened(
-    band_pos: Option<UVec2>,
-    herds: &HerdRegistry,
-    fauna: &FaunaConfig,
-    width: u32,
-    wrap: bool,
-) -> bool {
-    let Some(band_pos) = band_pos else {
-        return true;
-    };
-    herds.herds.iter().any(|herd| {
-        let Some(def) = fauna.species_by_display(&herd.species) else {
-            return false;
-        };
-        def.diet == Diet::Carnivore
-            && def.combat.attack * def.aggression > NO_RAID_ATTACK
-            && crate::grid_utils::hex_distance_wrapped(herd.current_pos, band_pos, width, wrap)
-                <= fauna.predators.raid_radius
-    })
-}
-
-/// **THE RAID ATTACK AT WHICH A PACK DOES NOT COME AT ALL** — `attack × aggression`'s own gate in
-/// [`crate::battle::resolve_battles`], named here so [`band_is_threatened`] states the same threshold rather
-/// than a bare zero.
-const NO_RAID_ATTACK: f32 = 0.0;
-
 /// **IS THIS SOURCE STILL TEACHING THE FACTION SOMETHING** — [`SourceShedFacts::accruing_knowledge`],
 /// the term step 5 passes over.
 ///
@@ -3461,7 +3423,6 @@ const NO_PRACTICE: f32 = 0.0;
 #[allow(clippy::too_many_arguments)] // every seam a source's rung and its keeping bill are read from
 fn resolve_shed_facts(
     allocation: &LaborAllocation,
-    band_pos: Option<UVec2>,
     faction: FactionId,
     forage_registry: &ForageRegistry,
     herds: &HerdRegistry,
@@ -3474,7 +3435,6 @@ fn resolve_shed_facts(
     // ([`crate::extraction::deposit_lesson_floor`]) — the same fork the live credit takes, so the
     // shedding order cannot report a rate the turn will not pay.
     deposit_renewal_of: &dyn Fn(UVec2, &str) -> f32,
-    fauna: &FaunaConfig,
     ladder: &LadderConfig,
     discovery: &DiscoveryProgressLedger,
     knowledge_threshold: f32,
@@ -3491,8 +3451,6 @@ fn resolve_shed_facts(
     // [`site_keeping_claims`] — the same seam the turn keeps from, so the line the shed splits a row
     // at and the hands the row keeps with are one reading.
     site_claims: &[KeepingClaim],
-    width: u32,
-    wrap: bool,
 ) -> ShedFacts {
     let keeping_needs = site_keeping_needs(
         equipment,
@@ -3595,7 +3553,6 @@ fn resolve_shed_facts(
         .collect();
     ShedFacts {
         sources,
-        threatened: band_is_threatened(band_pos, herds, fauna, width, wrap),
         // **The pool goes through the gate** — a Roadwork pool short of its own gear works slower
         // than its planned rate, so the bare difference would report a surplus it has not got.
         spare_roadwork_keepers: spare_keepers_the_band_can_arm(
@@ -6435,14 +6392,12 @@ pub fn advance_labor_allocation(
         };
         let shed_facts = resolve_shed_facts(
             &allocation,
-            band_pos,
             faction,
             &forage_registry,
             &registry,
             &deposits,
             &tile_improvements,
             &deposit_renewal_of,
-            &fauna,
             &ladder,
             &discovery,
             knowledge_threshold,
@@ -6450,8 +6405,6 @@ pub fn advance_labor_allocation(
             &band_kit,
             &road_claims,
             &site_claims,
-            grid_width,
-            wrap_horizontal,
         );
         // ⛔ **THE STOOD-DOWN PARTIES TAKE A STEP HOME, AND THOSE WHOSE WALK ENDS LAND** (#706) —
         // before the shed, so a group arriving this turn is back in the pool the shed reads. Each

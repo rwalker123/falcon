@@ -799,7 +799,7 @@ pub fn fight_turn(battle: &mut Battle, ctx: &RoundContext) -> Vec<RoundReport> {
 mod tests {
     use super::*;
     use crate::battle::muster::{muster, pack_group, Bare, MusterInput, Weapon};
-    use crate::battle::{BattleGroup, Battles, MilitiaCall};
+    use crate::battle::{BattleGroup, Battles};
     use crate::combat_config::CombatConfig;
     use crate::components::BandId;
     use crate::equipment_config::WieldProfile;
@@ -867,7 +867,11 @@ mod tests {
             } else {
                 0.0
             },
-            militia_call: MilitiaCall::All,
+            militia: if kind == GroupKind::Militia {
+                count
+            } else {
+                0.0
+            },
             weapons: &weapons,
             bare: Bare {
                 attack: PERSON.attack,

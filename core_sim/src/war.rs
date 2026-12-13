@@ -18,8 +18,7 @@ use crate::army::victory::{resolve_victory, VictoryOrder};
 use crate::army::{MarchPhase, MarchTarget, OrderOfBattle, UnitId};
 use crate::combat_config::CombatConfigHandle;
 use crate::components::{
-    BandId, Expedition, ExpeditionMission, ExpeditionPhase, LaborAllocation, LaborTarget,
-    PopulationCohort, ResidentBand, Tile,
+    BandId, Expedition, ExpeditionMission, ExpeditionPhase, PopulationCohort, ResidentBand, Tile,
 };
 use crate::demographics_config::DemographicsConfigHandle;
 use crate::expedition_config::ExpeditionConfigHandle;
@@ -534,7 +533,7 @@ fn step_party(
     {
         // Captives raise the party's head count and are not warriors.
         // The unfit leave the unit; its wounded stay in it (they eat and heal with the party).
-        unit.warriors = unit.warriors.min(workers).min(unit_cap);
+        unit.sent = unit.sent.min(workers).min(unit_cap);
     }
     // A unit another winner's order (or its own) sent home since the party list was read.
     let march_phase = world
@@ -777,67 +776,42 @@ fn desert(world: &mut World, party: &Party, count: u32) {
         .units
         .get_mut(&party.unit)
     {
-        unit.warriors = unit.warriors.min(remaining);
+        unit.sent = unit.sent.min(remaining);
     }
     return_to_band(world, party.home, count);
 }
 
-/// Hand warriors back to a band: its cohort's working pool and its Warrior row.
+/// Hand people back to a band's cohort working pool. Its Warrior row is the sim's, restaffed from the
+/// levy each turn, so nothing is written to it here.
 fn return_to_band(world: &mut World, band: Entity, count: u32) {
     let Some(mut cohort) = world.get_mut::<PopulationCohort>(band) else {
         return;
     };
     cohort.working += Scalar::from_u32(count);
     cohort.sync_size();
-    let available = cohort.work_pool();
-    if let Some(mut allocation) = world.get_mut::<LaborAllocation>(band) {
-        let row = allocation.workers_on(&LaborTarget::Warrior);
-        allocation.set_assignment(LaborTarget::Warrior, row + count, available, None);
-    }
 }
 
 /// A unit marked away whose party no longer exists has been folded home: its people are already in
-/// the band's cohort, so the Warrior row takes them back, the mark clears and an empty unit goes.
+/// the band's cohort as workers (the levy restaffs a Squad's row from its want), so the mark clears;
+/// a war party is removed.
 fn settle_folded_units(world: &mut World, live: &BTreeMap<UnitId, ()>) {
-    let folded: Vec<(UnitId, Option<BandId>, u32)> = world
+    let folded: Vec<UnitId> = world
         .resource::<OrderOfBattle>()
         .units
         .values()
         .filter(|unit| unit.is_away() && !live.contains_key(&unit.id))
-        .map(|unit| (unit.id, unit.band, unit.warriors))
+        .map(|unit| unit.id)
         .collect();
-    for (id, band, warriors) in folded {
-        if let Some(band) = band {
-            let entity = {
-                let mut query = world.query_filtered::<(Entity, &BandId), With<ResidentBand>>();
-                query.iter(world).find(|(_, b)| **b == band).map(|(e, _)| e)
-            };
-            if let Some(entity) = entity {
-                // The fold-back put the people back in the cohort's working pool; only the row waits.
-                let available = world
-                    .get::<PopulationCohort>(entity)
-                    .map(|c| c.work_pool())
-                    .unwrap_or(0);
-                if let Some(mut allocation) = world.get_mut::<LaborAllocation>(entity) {
-                    let row = allocation.workers_on(&LaborTarget::Warrior);
-                    allocation.set_assignment(
-                        LaborTarget::Warrior,
-                        row + warriors,
-                        available,
-                        None,
-                    );
-                }
-            }
-        }
+    for id in folded {
         let mut oob = world.resource_mut::<OrderOfBattle>();
-        let mut sally = false;
+        let mut war_party = false;
         if let Some(unit) = oob.units.get_mut(&id) {
             unit.march = None;
-            sally = unit.sally;
+            unit.sent = 0;
+            war_party = unit.kind == crate::army::UnitKind::WarParty;
         }
-        // A sally's warriors are back on the Warrior row, which is the home guard's: the unit goes.
-        if warriors == 0 || sally {
-            oob.remove_drafted(id);
+        if war_party {
+            oob.remove_subtree(id);
         }
     }
 }

@@ -810,11 +810,13 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: tribe_command_requested.emit(payload))
     _bandpanel.open_borders_requested.connect(
         func(payload: Dictionary) -> void: open_borders_requested.emit(payload))
-    # The Warrior card's Order of battle link opens the army tree. Mediated HERE, in the coordinator: the
-    # card and the order-of-battle controller never hold each other.
-    _bandpanel.order_of_battle_requested.connect(
-        func(payload: Dictionary) -> void:
-            _order_of_battle.open(int(payload.get("band_id", HudConst.NO_BAND_ID))))
+    # The militia card's count and war party, and the tribe page's guard line. Mediated HERE, in the
+    # coordinator: the panel and the order-of-battle controller never hold each other.
+    _bandpanel.militia_requested.connect(
+        func(payload: Dictionary) -> void: warrior_settings_requested.emit(payload))
+    _bandpanel.war_party_requested.connect(
+        func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
+    _bandpanel.order_of_battle_requested.connect(func() -> void: _order_of_battle.open())
     _bandpanel.diplomacy_command_requested.connect(
         func(payload: Dictionary) -> void: diplomacy_command_requested.emit(payload))
     # The work row's in-flight build chip joins the site sheet's `Stop building` on the ONE
@@ -895,15 +897,25 @@ func _ready() -> void:
         func() -> void: battle_panel_closed.emit())
     _order_of_battle = OrderOfBattleController.new()
     _order_of_battle.setup(self, center_room, floating_room)
-    # The chart sits BELOW an open battle panel (mediated here: the two controllers never hold each other).
-    _order_of_battle.set_stack_below_provider(func() -> Control: return _battles.battle_panel())
-    _battles.battle_panel_layout_changed.connect(_order_of_battle.refit_under_sibling)
+    # **THE ORDER OF BATTLE IS THE FACTION PAGE'S ARMY ZONE** (mediated here: the two controllers never hold each
+    # other): the page asks for a fresh panel on every render, and `open()` asks it to show that zone.
+    _bandpanel.set_army_zone_provider(func() -> Control: return _order_of_battle.build_zone())
+    _bandpanel.set_army_units_provider(func() -> Array: return _order_of_battle.units())
+    _order_of_battle.zone_requested.connect(func() -> void: _bandpanel.show_army_zone())
+    _order_of_battle.zone_released.connect(func() -> void: _bandpanel.release_army_zone())
+    # March on… is picked on the map: the ONE verb pick (`targeting.md`), armed here and committed by the click.
+    _order_of_battle.set_pick_hooks(
+        func(mission: String, band: Dictionary, commit: Callable) -> void:
+            _targeting.begin_verb_pick(band, mission, commit),
+        func(mission: String) -> bool: return _targeting.is_verb_pick_armed(mission),
+        func(mission: String) -> void:
+            if _targeting.is_verb_pick_armed(mission):
+                _targeting.disarm_verb_picks())
+    _targeting.targeting_changed.connect(func(_info: Dictionary) -> void: _order_of_battle.refresh_pick_state())
     # The camp-under-attack story: its answers ride the signals the Warrior card, the order of battle and the move
     # targeting already relay, so `Main` needs no new command path but the follow tail on `send_expedition`.
     _camp_story = CampStoryController.new()
     _camp_story.setup(self, _band_labor, floating_room)
-    _camp_story.warrior_settings_requested.connect(
-        func(payload: Dictionary) -> void: warrior_settings_requested.emit(payload))
     _camp_story.send_expedition_requested.connect(
         func(payload: Dictionary) -> void: send_expedition_requested.emit(payload))
     _camp_story.unit_order_requested.connect(
@@ -916,15 +928,12 @@ func _ready() -> void:
     _camp_story.busy_changed.connect(func(_busy: bool) -> void: _sync_card_up())
     # The aftermath card and the battle panel both sit at the floating room's top: the aftermath wins.
     _camp_story.aftermath_opened.connect(_battles.close_battle_panel)
-    var open_home_guard := func(band_id: int) -> void: _order_of_battle.open(band_id)
-    _battles.home_guard_requested.connect(open_home_guard)
-    _camp_story.home_guard_requested.connect(open_home_guard)
+    var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
+    _battles.militia_setting_requested.connect(open_militia_band)
+    _camp_story.militia_setting_requested.connect(open_militia_band)
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
-    # The Home guard's militia rows read the band's own cohort state, the one the Warrior card read.
+    # A Squad's stepper names the band it levies from, which the cohort rows know.
     _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())
-    # The Home guard's "Militia when attacked" is the SAME setting the Warrior card used to send.
-    _order_of_battle.warrior_settings_requested.connect(
-        func(payload: Dictionary) -> void: warrior_settings_requested.emit(payload))
     _order_of_battle.unit_order_requested.connect(
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
     # An order line's `· short 3 hoes` clause OPENS the bench (never toggles it shut) on that band; the
@@ -1561,6 +1570,9 @@ func battles() -> BattleController:
     return _battles
 
 ## The snapshot's `army` section (the viewer's own order of battle). Reached BY NAME from `Main`.
+func update_army_learning(learning: Variant) -> void:
+    _order_of_battle.update_learning(learning)
+
 func update_army(units: Variant) -> void:
     _order_of_battle.update_army(units)
     _battles.update_army(units)
@@ -2203,8 +2215,6 @@ func _refit_floating_cards() -> void:
         _crafting.refit_room()
     if _battles != null:
         _battles.refit_room()
-    if _order_of_battle != null:
-        _order_of_battle.refit_room()
     if _knowledge != null:
         _knowledge.refit_room()
     if _loadout != null:

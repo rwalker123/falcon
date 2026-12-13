@@ -36,7 +36,8 @@ pub enum BandOrderAction {
 }
 
 /// The wire tokens of a [`CommandPayload::UnitOrder`]'s action.
-pub const UNIT_ACTION_DRAFT: &str = "draft";
+pub const UNIT_ACTION_NEW: &str = "new";
+pub const UNIT_ACTION_WAR_PARTY: &str = "war_party";
 pub const UNIT_ACTION_RESIZE: &str = "resize";
 pub const UNIT_ACTION_DISBAND: &str = "disband";
 pub const UNIT_ACTION_RENAME: &str = "rename";
@@ -53,15 +54,19 @@ pub const UNIT_ACTION_VICTORY: &str = "victory";
 /// unknown one by name.
 #[derive(Debug, Clone, PartialEq)]
 pub enum UnitOrderAction {
-    /// Draft `warriors` of the band's home guard into a new unit under the band's unit.
-    Draft {
+    /// Make an empty unit one size below `parent`, inside its guard.
+    New { parent: u64 },
+    /// **Raise a war party** of `count` people from a band's militia, sent at `target_band`
+    /// (`food_turns` overrides the march's supply). Temporary: it is removed when it folds home.
+    WarParty {
         band_id: u64,
-        warriors: u32,
-        name: Option<String>,
+        count: u32,
+        target_band: u64,
+        food_turns: Option<u32>,
     },
-    /// Set a drafted unit's warriors.
+    /// Set a Squad's want: the soldiers the levy is asked for.
     Resize { unit: u64, warriors: u32 },
-    /// Return a drafted unit's warriors home.
+    /// Disband a unit of a guard that is not its parent's only child; its Squads' want goes with it.
     Disband { unit: u64 },
     /// Name a unit (`""` clears the name back to the derived one).
     Rename { unit: u64, name: String },
@@ -79,7 +84,7 @@ pub enum UnitOrderAction {
         item: String,
         count: Option<u32>,
     },
-    /// Move a drafted unit under another leader.
+    /// Move a unit under a parent one size up in the same guard.
     Move { unit: u64, parent: u64 },
     /// **Send a drafted unit at a rival band's camp** (`target_band` is the band's id, which the
     /// sender's people must have met); `food_turns` overrides the march's supply.
@@ -588,12 +593,12 @@ pub enum CommandPayload {
         band_id: u64,
     },
     /// **THE WARRIOR CARD'S SETTINGS FOR ONE BAND** - proto field 107. A field left `None` is left as
-    /// it stands; at least one is set. `militia_call` is `"none"`, `"half"` or `"all"`.
+    /// it stands; at least one is set. `militia` is a count of the band's workers.
     WarriorSettings {
         faction_id: u32,
         band_id: u64,
         defence_share: Option<f32>,
-        militia_call: Option<String>,
+        militia: Option<u32>,
         pursue: Option<bool>,
         /// `"strike_hard"` or `"wear_down"`.
         front: Option<String>,
@@ -909,6 +914,8 @@ pub enum CommandPayload {
     ClaimSeat {
         request_id: u64,
         faction_id: u32,
+        /// `true` on the AI driver's claim; the server times out only AI seats.
+        ai: bool,
     },
 }
 
@@ -2703,14 +2710,14 @@ impl CommandEnvelope {
                 faction_id,
                 band_id,
                 defence_share,
-                militia_call,
+                militia,
                 pursue,
                 front,
             } => pb::command_envelope::Command::WarriorSettings(pb::WarriorSettingsCommand {
                 faction_id: *faction_id,
                 band_id: *band_id,
                 defence_share: *defence_share,
-                militia_call: militia_call.clone(),
+                militia: *militia,
                 pursue: *pursue,
                 front: front.clone(),
             }),
@@ -2720,15 +2727,21 @@ impl CommandEnvelope {
                     ..Default::default()
                 };
                 match action {
-                    UnitOrderAction::Draft {
+                    UnitOrderAction::New { parent } => {
+                        cmd.action = UNIT_ACTION_NEW.to_string();
+                        cmd.unit = *parent;
+                    }
+                    UnitOrderAction::WarParty {
                         band_id,
-                        warriors,
-                        name,
+                        count,
+                        target_band,
+                        food_turns,
                     } => {
-                        cmd.action = UNIT_ACTION_DRAFT.to_string();
+                        cmd.action = UNIT_ACTION_WAR_PARTY.to_string();
                         cmd.band_id = *band_id;
-                        cmd.warriors = *warriors;
-                        cmd.name = name.clone();
+                        cmd.warriors = *count;
+                        cmd.target_band = *target_band;
+                        cmd.count = *food_turns;
                     }
                     UnitOrderAction::Resize { unit, warriors } => {
                         cmd.action = UNIT_ACTION_RESIZE.to_string();
@@ -3224,9 +3237,11 @@ impl CommandEnvelope {
             CommandPayload::ClaimSeat {
                 request_id,
                 faction_id,
+                ai,
             } => pb::command_envelope::Command::ClaimSeat(pb::ClaimSeatCommand {
                 request_id: *request_id,
                 faction_id: *faction_id,
+                ai: *ai,
             }),
         });
 
@@ -3680,7 +3695,7 @@ impl CommandEnvelope {
                     faction_id: cmd.faction_id,
                     band_id: cmd.band_id,
                     defence_share: cmd.defence_share,
-                    militia_call: cmd.militia_call,
+                    militia: cmd.militia,
                     pursue: cmd.pursue,
                     front: cmd.front,
                 }
@@ -3688,10 +3703,12 @@ impl CommandEnvelope {
             pb::command_envelope::Command::UnitOrder(cmd) => CommandPayload::UnitOrder {
                 faction_id: cmd.faction_id,
                 action: match cmd.action.as_str() {
-                    UNIT_ACTION_DRAFT => UnitOrderAction::Draft {
+                    UNIT_ACTION_NEW => UnitOrderAction::New { parent: cmd.unit },
+                    UNIT_ACTION_WAR_PARTY => UnitOrderAction::WarParty {
                         band_id: cmd.band_id,
-                        warriors: cmd.warriors,
-                        name: cmd.name,
+                        count: cmd.warriors,
+                        target_band: cmd.target_band,
+                        food_turns: cmd.count,
                     },
                     UNIT_ACTION_RESIZE => UnitOrderAction::Resize {
                         unit: cmd.unit,
@@ -3766,6 +3783,7 @@ impl CommandEnvelope {
             pb::command_envelope::Command::ClaimSeat(cmd) => CommandPayload::ClaimSeat {
                 request_id: cmd.request_id,
                 faction_id: cmd.faction_id,
+                ai: cmd.ai,
             },
             pb::command_envelope::Command::AnswerFork(cmd) => CommandPayload::AnswerFork {
                 faction_id: cmd.faction_id,
@@ -5394,7 +5412,7 @@ mod tests {
                 faction_id: 1,
                 band_id: 7,
                 defence_share: Some(0.6),
-                militia_call: Some("half".to_string()),
+                militia: Some(12),
                 pursue: Some(true),
                 front: Some("wear_down".to_string()),
             },
@@ -5402,16 +5420,21 @@ mod tests {
                 faction_id: 1,
                 band_id: 7,
                 defence_share: None,
-                militia_call: None,
+                militia: None,
                 pursue: Some(false),
                 front: None,
             },
             CommandPayload::UnitOrder {
                 faction_id: 1,
-                action: UnitOrderAction::Draft {
+                action: UnitOrderAction::New { parent: 3 },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::WarParty {
                     band_id: 7,
-                    warriors: 12,
-                    name: Some("The Vanguard".to_string()),
+                    count: 5,
+                    target_band: 9,
+                    food_turns: Some(4),
                 },
             },
             CommandPayload::UnitOrder {
@@ -5540,6 +5563,7 @@ mod tests {
         let payload = CommandPayload::ClaimSeat {
             request_id: 71,
             faction_id: 1,
+            ai: true,
         };
         let envelope = CommandEnvelope {
             payload: payload.clone(),

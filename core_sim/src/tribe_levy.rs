@@ -502,6 +502,7 @@ fn apply_to_member(
                 .assignments
                 .iter()
                 .filter(|row| row.for_tribe == Some(id))
+                .filter(|row| !matches!(row.target, LaborTarget::Warrior))
                 .filter(|row| {
                     !matches!(&row.target, LaborTarget::Tile { tile, branch }
                         if keep.iter().any(|(t, b)| t == tile && b == branch))
@@ -513,6 +514,7 @@ fn apply_to_member(
     for target in stale {
         drop_levy_row(world, member.entity, &target);
     }
+    sync_guard_row(world, member.entity, member.band, id);
     for &(w, max) in wanted {
         let work = tribe.works[w];
         let target = LaborTarget::Tile {
@@ -563,6 +565,30 @@ fn apply_to_member(
                 allocation.stop_build(&source);
             }
         }
+    }
+}
+
+/// **The guard's levy row**: a member holding Squads of its tribe's guard carries one Warrior row
+/// whose want is the sum of those Squads' wants (`OrderOfBattle::want_at`); with no want the row is
+/// dropped. The levy deals it like any other levy row; the heads it staffs are the Squads' soldiers.
+fn sync_guard_row(world: &mut World, entity: Entity, band: BandId, id: TribeId) {
+    let want = world
+        .get_resource::<crate::army::OrderOfBattle>()
+        .map_or(0, |oob| oob.want_at(band));
+    if want == 0 {
+        drop_levy_row(world, entity, &LaborTarget::Warrior);
+        return;
+    }
+    let Some(mut allocation) = world.get_mut::<LaborAllocation>(entity) else {
+        return;
+    };
+    allocation.set_staffed_row(LaborTarget::Warrior, Some(want), None);
+    if let Some(row) = allocation
+        .assignments
+        .iter_mut()
+        .find(|row| matches!(row.target, LaborTarget::Warrior))
+    {
+        row.for_tribe = Some(id);
     }
 }
 

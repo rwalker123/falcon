@@ -11,15 +11,14 @@ extends RefCounted
 ## no game state: everything it shows is read off the sections it is handed, and the only things it remembers are the
 ## viewer's own session choices (armies waved off, the answer picked at the gates, which fights were already replayed).
 ##
-## **WHAT EACH ANSWER SENDS**: ready the militia and call up the militia send `warrior_settings ... militia=all`;
-## send the guard out is the existing `unit_attack` for the Home guard; follow is `send_expedition ... follow <unit>`;
+## **WHAT EACH ANSWER SENDS**: the militia answers by the count the band set, so there is no militia answer;
+## send the Squad out is the existing `unit_attack` for the camp's Squads; follow is `send_expedition ... follow <unit>`;
 ## move the band away opens the existing move targeting. Hold and "they mean no harm" send nothing.
 
-signal warrior_settings_requested(payload: Dictionary)
 signal send_expedition_requested(payload: Dictionary)
 signal unit_order_requested(payload: Dictionary)
 signal move_band_requested(band: Dictionary)
-signal home_guard_requested(band_id: int)
+signal militia_setting_requested(band_id: int)
 ## A replay or the gates card came up or went: the narrative fork holds while either is up.
 signal busy_changed(busy: bool)
 ## The aftermath card opened: `Hud` closes a lingering battle panel (the two share the floating room's top).
@@ -172,12 +171,11 @@ func refresh() -> void:
 	_sync_busy()
 	_emit_map()
 
-func _call_word(band: Dictionary) -> String:
-	return String(band.get(HudBattleVocab.MILITIA_CALL_KEY, HudBattleVocab.MILITIA_CALL_NONE))
+func _militia_of(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.MILITIA_KEY, 0))
 
 func _home_warriors(band: Dictionary) -> int:
-	var home := ArmyTree.home_unit(_units, int(band.get("band_id", 0)))
-	return int(home.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
+	return ArmyTree.camp_soldiers(_units, int(band.get("band_id", 0)))
 
 func _workers(band: Dictionary) -> int:
 	return maxi(int(band.get(HudCampStoryVocab.BAND_WORKING_AGE_KEY, 0)) - _home_warriors(band), 0)
@@ -191,9 +189,8 @@ func _warning_model(army: Dictionary, band: Dictionary) -> Dictionary:
 	var reach := HudCampStoryVocab.SAW_REACH_NEXT if turns <= 1 \
 		else HudCampStoryVocab.SAW_REACH_FORMAT % turns
 	var unit := int(army.get("unit", 0))
-	var call_word := _call_word(band)
-	var odds := HudCampStoryVocab.odds(HudCampStoryVocab.CHOICE_HOLD, _home_warriors(band), _workers(band), size, call_word)
-	var militia_label := String(HudCampStoryVocab.MILITIA_CALL_WORDS.get(call_word, call_word.capitalize()))
+	var odds := HudCampStoryVocab.odds(HudCampStoryVocab.CHOICE_HOLD, _home_warriors(band), _workers(band), size,
+		_militia_of(band))
 	return {
 		CampThreatCard.M_MODE: CampThreatCard.MODE_WARNING,
 		CampThreatCard.M_HEADLINE: (HudCampStoryVocab.WARNING_HEADLINE_FORMAT % [_with_people(army, unit_name), away, camp])
@@ -201,8 +198,6 @@ func _warning_model(army: Dictionary, band: Dictionary) -> Dictionary:
 		CampThreatCard.M_SAW: HudCampStoryVocab.SAW_FORMAT % [size, camp, reach],
 		CampThreatCard.M_ODDS: odds,
 		CampThreatCard.M_THEM_TEXT: HudCampStoryVocab.ODDS_THEM_FORMAT % size,
-		CampThreatCard.M_MILITIA_DONE: call_word == HudBattleVocab.MILITIA_CALL_ALL,
-		CampThreatCard.M_READY_LABEL: HudCampStoryVocab.READY_MILITIA_FORMAT % militia_label,
 		CampThreatCard.M_SCOUTS_DONE: _scouted.has(unit),
 		CampThreatCard.M_SCOUTS_FREE: _idle_of(band) > 0,
 		CampThreatCard.M_IGNORED: _ignored.has(unit),
@@ -213,13 +208,10 @@ func _with_people(army: Dictionary, unit_name: String) -> String:
 
 func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 	var band_id := int(band.get("band_id", 0))
-	var call_word := _call_word(band)
 	var choice := String(_choices.get(band_id, HudCampStoryVocab.CHOICE_HOLD))
 	var size := int(army.get("size", 0))
 	var warriors := _home_warriors(band)
 	var effective := choice
-	if choice == HudCampStoryVocab.CHOICE_HOLD and call_word == HudBattleVocab.MILITIA_CALL_ALL:
-		effective = HudCampStoryVocab.CHOICE_MILITIA
 	var subs: Dictionary = HudCampStoryVocab.CHOICE_SUBS.duplicate()
 	subs[HudCampStoryVocab.CHOICE_HOLD] = String(subs[HudCampStoryVocab.CHOICE_HOLD]) % warriors
 	return {
@@ -232,7 +224,7 @@ func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 			else HudCampStoryVocab.GATES_SUB,
 		CampThreatCard.M_CHOICE: effective,
 		CampThreatCard.M_CHOICE_SUBS: subs,
-		CampThreatCard.M_ODDS: HudCampStoryVocab.odds(effective, warriors, _workers(band), size, call_word),
+		CampThreatCard.M_ODDS: HudCampStoryVocab.odds(effective, warriors, _workers(band), size, _militia_of(band)),
 		CampThreatCard.M_THEM_TEXT: HudCampStoryVocab.ODDS_THEM_FORMAT % size,
 	}
 
@@ -244,7 +236,6 @@ func _show_threat(model: Dictionary) -> void:
 		return
 	if _threat_card == null or not is_instance_valid(_threat_card):
 		_threat_card = CampThreatCard.new()
-		_threat_card.ready_militia_requested.connect(_on_ready_militia)
 		_threat_card.scouts_requested.connect(_on_scouts)
 		_threat_card.ignore_requested.connect(_on_ignore)
 		_threat_card.choice_picked.connect(_on_choice)
@@ -276,15 +267,6 @@ func _camp_for_actions() -> Dictionary:
 	if not gates.is_empty():
 		return gates
 	return warning_subject()
-
-func _set_militia_all(band: Dictionary) -> void:
-	warrior_settings_requested.emit({"faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
-		"band_id": int(band.get("band_id", 0)), "militia": HudBattleVocab.MILITIA_CALL_ALL})
-
-func _on_ready_militia() -> void:
-	var subject := _camp_for_actions()
-	if not subject.is_empty():
-		_set_militia_all(subject["band"])
 
 func _on_scouts() -> void:
 	var subject := warning_subject()
@@ -319,14 +301,12 @@ func _on_choice(choice: String) -> void:
 	var army: Dictionary = gates["army"]
 	_choices[int(band.get("band_id", 0))] = choice
 	match choice:
-		HudCampStoryVocab.CHOICE_MILITIA:
-			_set_militia_all(band)
 		HudCampStoryVocab.CHOICE_SALLY:
-			var home := ArmyTree.home_unit(_units, int(band.get("band_id", 0)))
-			if not home.is_empty():
-				unit_order_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_ATTACK,
-					HudArmyVocab.PAYLOAD_UNIT: int(home.get(HudArmyVocab.UNIT_ID_KEY, 0)),
-					HudArmyVocab.PAYLOAD_ENEMY: int(army.get("unit", 0)), "faction": HudConst.PLAYER_FACTION_ID})
+			for squad in ArmyTree.squads_of_band(_units, int(band.get("band_id", 0))):
+				if ArmyTree.can_attack(_units, squad):
+					unit_order_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_ATTACK,
+						HudArmyVocab.PAYLOAD_UNIT: int(squad.get(HudArmyVocab.UNIT_ID_KEY, 0)),
+						HudArmyVocab.PAYLOAD_ENEMY: int(army.get("unit", 0)), "faction": HudConst.PLAYER_FACTION_ID})
 		HudCampStoryVocab.CHOICE_MOVE:
 			move_band_requested.emit(band)
 	refresh()
@@ -375,18 +355,18 @@ func _my_units() -> Dictionary:
 func _is_field(battle: Dictionary) -> bool:
 	return String(battle.get(HudBattleVocab.BATTLE_SITE_KEY, "")) == HudBattleVocab.SITE_FIELD
 
-## `{camp_name, camp_mine, call_word}` for a battle: the camp's name (`""` in the open) and whether it is the viewer's.
+## `{camp_name, camp_mine, militia}` for a battle: the camp's name (`""` in the open) and whether it is the viewer's.
 func _camp_of(battle: Dictionary) -> Dictionary:
 	if _is_field(battle):
-		return {"camp_name": "", "camp_mine": false, "call_word": HudBattleVocab.MILITIA_CALL_NONE}
+		return {"camp_name": "", "camp_mine": false, "militia": 0}
 	var band := _band_by_id(int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, 0)))
 	if not band.is_empty():
-		return {"camp_name": HudFormat.band_name(band), "camp_mine": true, "call_word": _call_word(band)}
+		return {"camp_name": HudFormat.band_name(band), "camp_mine": true, "militia": _militia_of(band)}
 	var label := _band_labor.host_label_for_id(int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, 0))) \
 		if _band_labor != null else ""
 	if label == "":
 		label = HudBattleVocab.BATTLE_CAMP_FALLBACK_FORMAT % int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, 0))
-	return {"camp_name": label, "camp_mine": false, "call_word": HudBattleVocab.MILITIA_CALL_NONE}
+	return {"camp_name": label, "camp_mine": false, "militia": 0}
 
 func battle_story(battle: Dictionary) -> Dictionary:
 	var camp := _camp_of(battle)
@@ -394,7 +374,7 @@ func battle_story(battle: Dictionary) -> Dictionary:
 	return {
 		"camp": camp,
 		"verdict": HudCampStoryVocab.verdict(battle, String(camp["camp_name"]), bool(camp["camp_mine"]),
-			String(camp["call_word"]), my_units),
+			int(camp["militia"]), my_units),
 		"frames": HudCampStoryVocab.replay_frames(battle, bool(camp["camp_mine"]), my_units),
 		"cost": HudCampStoryVocab.cost(battle, bool(camp["camp_mine"]), my_units),
 	}

@@ -842,7 +842,7 @@ func known_foreign_bands() -> Array:
 		var label := host_label_for_id(band_id)
 		if label == "":
 			label = HudArmyVocab.TARGET_FALLBACK_FORMAT % band_id
-		out.append({"band_id": band_id, "label": label})
+		out.append({"band_id": band_id, "label": label, "tile": (reading_variant as Dictionary).get("tile", Vector2i(-1, -1))})
 	return out
 
 ## The bands the people knows only THROUGH A SIBLING: `band_id` holds no connection row to them, another

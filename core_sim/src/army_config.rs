@@ -2,7 +2,8 @@
 //! battle").
 //!
 //! Loaded from `data/army_config.json`: the **naming ladders** (each faction names its unit levels
-//! by one; a start archetype's `unit_ladder` picks it) and the Home unit's name. **The words are
+//! by one; a start archetype's `unit_ladder` picks it) the words a guard, a city's guard and a war party are named with, and the three levers of a
+//! people learning unit sizes (`battles_per_size`, `guard_cap_tribe`, `guard_cap_city`). **The words are
 //! CONTENT** - the engine names no ladder word.
 //!
 //! Strict, like every config: unknown keys are refused, every ladder must be non-empty with distinct
@@ -30,8 +31,21 @@ pub const BUILTIN_ARMY_CONFIG: &str = include_str!("data/army_config.json");
 pub struct ArmyConfig {
     /// Ladder id -> the word for each level, level 0 first. A level past the end reads the last word.
     pub ladders: BTreeMap<String, Vec<String>>,
-    /// The name of every band's Home unit.
-    pub home_unit_name: String,
+    /// The word a guard's name ends in: `<tribe name> <guard_word>`.
+    pub guard_word: String,
+    /// The word a city's guard names the city with: `<city name> <city_word> <guard_word>`.
+    pub city_word: String,
+    /// The word a war party's name ends in: `<band name> <war_party_word>`.
+    pub war_party_word: String,
+    /// **Battles a people's soldiers and war parties must fight to learn each unit size above
+    /// Squad.** Every multiple of it adds one to the sizes a people has learned.
+    pub battles_per_size: u32,
+    /// The ladder index a **tribe's** guard stops at (`2` = the third word, Company on `modern`),
+    /// clamped to the ladder's last index.
+    pub guard_cap_tribe: u8,
+    /// The ladder index a **city's** guard stops at (`3` = Battalion on `modern`), clamped to the
+    /// ladder's last index.
+    pub guard_cap_city: u8,
 }
 
 impl Default for ArmyConfig {
@@ -65,8 +79,17 @@ impl ArmyConfig {
         if self.ladders.is_empty() {
             return Err("ladders must define at least one naming ladder".to_string());
         }
-        if self.home_unit_name.trim().is_empty() {
-            return Err("home_unit_name must not be blank".to_string());
+        for (name, word) in [
+            ("guard_word", &self.guard_word),
+            ("city_word", &self.city_word),
+            ("war_party_word", &self.war_party_word),
+        ] {
+            if word.trim().is_empty() {
+                return Err(format!("{name} must not be blank"));
+            }
+        }
+        if self.battles_per_size == 0 {
+            return Err("battles_per_size must be at least 1".to_string());
         }
         for (id, words) in &self.ladders {
             if id.trim().is_empty() {
@@ -91,6 +114,26 @@ impl ArmyConfig {
     /// The ladder `id` names, level 0 first.
     pub fn ladder(&self, id: &str) -> Option<&[String]> {
         self.ladders.get(id).map(Vec::as_slice)
+    }
+
+    /// **The highest level index on ladder `id`** (its last word's index), reading an unknown
+    /// ladder as the first one, as [`Self::level_word`] does.
+    pub fn top_level(&self, id: &str) -> u8 {
+        let words = self
+            .ladder(id)
+            .or_else(|| self.ladders.values().next().map(Vec::as_slice))
+            .map_or(1, <[String]>::len);
+        u8::try_from(words - 1).unwrap_or(u8::MAX)
+    }
+
+    /// **The size a guard may not grow past**: the government's cap lever, clamped to the ladder.
+    pub fn guard_cap(&self, id: &str, city: bool) -> u8 {
+        let cap = if city {
+            self.guard_cap_city
+        } else {
+            self.guard_cap_tribe
+        };
+        cap.min(self.top_level(id))
     }
 
     /// **The word for `level` on ladder `id`**: `ladder[min(level, len - 1)]`. An unknown ladder
@@ -188,19 +231,36 @@ mod tests {
         assert_eq!(config.level_word("decimal", 99), "Great Host");
     }
 
+    /// A config document with `ladders` and the rest at their opening values, plus `extra`.
+    fn document(ladders: &str, extra: &str) -> String {
+        format!(
+            r#"{{"ladders":{ladders},"guard_word":"Guard","city_word":"City","war_party_word":"war party","battles_per_size":3,"guard_cap_tribe":2,"guard_cap_city":3{extra}}}"#
+        )
+    }
+
     #[test]
     fn a_broken_ladder_is_refused() {
-        assert!(ArmyConfig::from_json_str(r#"{"ladders":{},"home_unit_name":"Home"}"#).is_err());
-        assert!(
-            ArmyConfig::from_json_str(r#"{"ladders":{"a":[]},"home_unit_name":"Home"}"#).is_err()
-        );
-        assert!(ArmyConfig::from_json_str(
-            r#"{"ladders":{"a":["X","X"]},"home_unit_name":"Home"}"#
-        )
-        .is_err());
-        assert!(ArmyConfig::from_json_str(
-            r#"{"ladders":{"a":["X"]},"home_unit_name":"Home","extra":1}"#
-        )
-        .is_err());
+        assert!(ArmyConfig::from_json_str(&document("{}", "")).is_err());
+        assert!(ArmyConfig::from_json_str(&document(r#"{"a":[]}"#, "")).is_err());
+        assert!(ArmyConfig::from_json_str(&document(r#"{"a":["X","X"]}"#, "")).is_err());
+        assert!(ArmyConfig::from_json_str(&document(r#"{"a":["X"]}"#, r#","extra":1"#)).is_err());
+        assert!(ArmyConfig::from_json_str(&document(r#"{"a":["X"]}"#, "")).is_ok());
+    }
+
+    #[test]
+    fn a_blank_word_or_a_zero_battle_count_is_refused() {
+        let blank = document(r#"{"a":["X"]}"#, "").replace("Guard", " ");
+        assert!(ArmyConfig::from_json_str(&blank).is_err());
+        let zero = document(r#"{"a":["X"]}"#, "")
+            .replace("\"battles_per_size\":3", "\"battles_per_size\":0");
+        assert!(ArmyConfig::from_json_str(&zero).is_err());
+    }
+
+    #[test]
+    fn the_shipped_levers_are_the_opening_values() {
+        let config = ArmyConfig::default();
+        assert_eq!(config.battles_per_size, 3);
+        assert_eq!(config.guard_cap_tribe, 2);
+        assert_eq!(config.guard_cap_city, 3);
     }
 }

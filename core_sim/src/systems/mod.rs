@@ -40,7 +40,7 @@ use crate::{
     fauna::{
         self, herd_capacity, herd_ecology, herd_hunt_yield, sustainable_yield, Herd, HerdRegistry,
     },
-    fauna_config::{Diet, FaunaConfig, FaunaConfigHandle, HuntYield},
+    fauna_config::{FaunaConfig, FaunaConfigHandle, HuntYield},
     flora_config::FloraConfigHandle,
     food::{classify_food_module, classify_food_module_from_traits, FoodModule, FoodModuleTag},
     forage::{

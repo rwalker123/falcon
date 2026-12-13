@@ -14,9 +14,16 @@ const UNIT_KIND_KEY := "kind"
 const UNIT_LEVEL_KEY := "level"
 const UNIT_NAME_KEY := "name"
 const UNIT_LEADER_KEY := "leader"
-const UNIT_BAND_KEY := "band"
-const UNIT_HAS_BAND_KEY := "has_band"
+## The band a Squad lives at (a guard of Squad size too) or a war party is drawn from, when `has_home_band`.
+const UNIT_HOME_BAND_KEY := "home_band"
+const UNIT_HAS_HOME_BAND_KEY := "has_home_band"
+## The soldiers actually standing under the unit, and the want its levy is asked for; both summed up the tree.
 const UNIT_WARRIORS_KEY := "warriors"
+const UNIT_SOLDIERS_WANT_KEY := "soldiers_want"
+## The tribe a guard serves (when `has_tribe`) and its government word (`tribe` / `city`).
+const UNIT_TRIBE_KEY := "tribe"
+const UNIT_HAS_TRIBE_KEY := "has_tribe"
+const UNIT_GOVERNMENT_KEY := "government"
 const UNIT_OWN_ORDERS_KEY := "own_orders"
 const UNIT_ORDERS_FROM_KEY := "orders_from"
 const UNIT_DEFENCE_KEY := "defence_share"
@@ -54,12 +61,16 @@ const ITEM_HAS_KEY := "has"
 
 const NO_UNIT := 0
 
-const KIND_ARMY := "army"
-const KIND_BAND := "band"
-const KIND_HOME := "home"
-const KIND_DRAFTED := "drafted"
-## The kinds whose equipment request the player can set; an Army or Band unit shows the totals below it.
-const KINDS_REQUESTING := [KIND_HOME, KIND_DRAFTED]
+## The people's box (parent 0), a tribe's or city's guard, a unit bigger than a Squad, a Squad, a temporary war party.
+const KIND_ROOT := "root"
+const KIND_GUARD := "guard"
+const KIND_UNIT := "unit"
+const KIND_SQUAD := "squad"
+const KIND_WAR_PARTY := "war_party"
+## A unit that holds soldiers itself (level 0): a Squad, or a guard still at Squad size. The only ones whose
+## want is a stepper and whose equipment request is editable; every other unit shows the totals below it.
+const KINDS_HOLDING_SOLDIERS := [KIND_SQUAD, KIND_GUARD]
+const LEVEL_SQUAD := 0
 
 # ---- Level marks (APP-6 style) -----------------------------------------------------------------------
 
@@ -69,7 +80,10 @@ const LEVEL_MARKS := ["•••", "I", "III", "XX", "XXXX", "XXXXX"]
 # ---- Command payloads (`unit_order_requested`, spelled by `Main.format_unit_order`) ------------------
 
 const VERB_KEY := "verb"
-const VERB_DRAFT := "draft"
+## `unit_new <faction> <parent>`: an empty unit one size below `parent`.
+const VERB_NEW := "new"
+## `war_party <faction> <band> <count> <target_band> [food=<turns>]`: the militia's way to war.
+const VERB_WAR_PARTY := "war_party"
 const VERB_RESIZE := "resize"
 const VERB_DISBAND := "disband"
 const VERB_RENAME := "rename"
@@ -81,7 +95,7 @@ const VERB_RECALL := "recall"
 const VERB_VICTORY := "victory"
 ## `unit_attack <faction> <unit> <enemy_unit>`: send a unit at a SIGHTED army (a chase, not a march on a band).
 const VERB_ATTACK := "attack"
-const VERBS := [VERB_DRAFT, VERB_RESIZE, VERB_DISBAND, VERB_RENAME, VERB_ORDERS, VERB_REQUEST, VERB_MOVE,
+const VERBS := [VERB_NEW, VERB_WAR_PARTY, VERB_RESIZE, VERB_DISBAND, VERB_RENAME, VERB_ORDERS, VERB_REQUEST, VERB_MOVE,
 	VERB_MARCH, VERB_RECALL, VERB_VICTORY, VERB_ATTACK]
 
 ## The four victory orders, in the order the buttons are drawn; the word is the command's own.
@@ -102,6 +116,7 @@ const VICTORY_DEFAULT_LINE := "Raids by itself if you give no order."
 
 const PAYLOAD_UNIT := "unit"
 const PAYLOAD_BAND := "band_id"
+## `resize`: the Squad's soldiers wanted. `war_party`: the head count asked for.
 const PAYLOAD_WARRIORS := "warriors"
 const PAYLOAD_NAME := "name"
 const PAYLOAD_PARENT := "parent"
@@ -124,7 +139,8 @@ const COMMAND_FOLLOW_WORD := "follow"
 const COMMAND_NAME_FORMAT := "name=%s"
 const COMMAND_FOOD_FORMAT := "food=%d"
 
-const MESSAGE_DRAFT := "Unit drafted."
+const MESSAGE_NEW := "Unit made."
+const MESSAGE_WAR_PARTY := "War party sent."
 const MESSAGE_RESIZE := "Unit resized."
 const MESSAGE_DISBAND := "Unit disbanded."
 const MESSAGE_RENAME := "Unit renamed."
@@ -138,22 +154,47 @@ const MESSAGE_VICTORY_FORMAT := "%s ordered."
 
 # ---- Words ---------------------------------------------------------------------------------------------
 
+## **THE TARGET IS PICKED ON THE MAP** (`targeting.md`): March on... and a war party arm the ONE verb pick, and the
+## click commits. The mission names key the pick, its banner command and its refusal title.
+const PICK_MISSION_MARCH := "march"
+const PICK_MISSION_RAID := "raid"
+const PICK_COMMAND_MARCH := "march"
+const PICK_COMMAND_RAID := "raid"
+const PICK_COMMANDS := {PICK_MISSION_MARCH: PICK_COMMAND_MARCH, PICK_MISSION_RAID: PICK_COMMAND_RAID}
+## The banner's instruction, keyed by the banner's command.
+const PICK_INSTRUCTIONS := {
+	PICK_COMMAND_MARCH: "click a band or an army to march on",
+	PICK_COMMAND_RAID: "click a band to raid",
+}
+const PICK_NOTE_TITLES := {PICK_MISSION_MARCH: "March on", PICK_MISSION_RAID: "War party"}
+const PICK_REFUSAL_MARCH := "No band or army your people has sighted stands there."
+const PICK_REFUSAL_RAID := "No band your people knows stands there."
+const PICK_BUTTON_TEXT := "Pick the target on the map"
+const PICK_BUTTON_ARMED_TEXT := "Click the map..."
+const PICK_BUTTON_TOOLTIP := "Then click a band or an army on the map. Esc cancels."
+const ZONE_CONTENT_NAME := "OrderOfBattlePanel"
 const PANEL_TITLE := "ORDER OF BATTLE"
 const PANEL_LINK_TEXT := "Order of battle →"
-const PANEL_LINK_TOOLTIP := "The army's units: who commands whom, their orders and what they carry."
+const PANEL_LINK_TOOLTIP := "Your people's soldiers: who commands whom, their orders and what they carry."
 const BREADCRUMB_SEPARATOR := "›"
-const NO_ARMY_TEXT := "No army to show yet."
-const LEAF_TEXT := "The smallest unit: its warriors, no units under it."
+const NO_ARMY_TEXT := "No army yet. A tribe raises your first full-time soldiers, its guard."
+const LEAF_TEXT := "The smallest unit: its soldiers, no units under it."
 
-const WARRIORS_FORMAT := "%d warriors"
-const WARRIORS_ONE := "1 warrior"
+const WARRIORS_FORMAT := "%d soldiers"
+const WARRIORS_ONE := "1 soldier"
 const MORE_FORMAT := "+%d more"
 const OWN_ORDERS_TEXT := "Own orders"
 const FOLLOWS_FORMAT := "Follows %s"
 const OPEN_TEXT := "Open ›"
 const OPEN_TOOLTIP := "Show this unit's own units in the chart."
-const HOME_GUARD_NAME := "Home guard"
 const HEADER_SUBLINE_FORMAT := "%s · %s · %s"
+## A box's second line: `<army kind> · <size> · <leader>` on a guard, `<size> · <leader>` below it.
+const SUBLINE_FORMAT := "%s · %s"
+const KIND_WORD_GUARD := "Guard"
+const AT_HOME_TEXT := "At home"
+const ALL_HOME_TEXT := "All at home"
+const MARCHING_ONE_FORMAT := "1 %s marching"
+const MARCHING_MANY_FORMAT := "%d %ss marching"
 
 const TAB_ORDERS := "orders"
 const TAB_EQUIPMENT := "equipment"
@@ -173,8 +214,6 @@ const ORDERS_PURSUE_OFF := "Let them go"
 const ORDERS_FOLLOW_FORMAT := "Follow %s's orders instead"
 const ORDERS_FOLLOW_TOOLTIP := "Drop this unit's own orders and take the ones above it."
 
-## The Home guard's Equipment-tab block: the working people called up when the camp is attacked.
-const MILITIA_HEADING := "Militia"
 const EQUIP_HEADERS := ["ITEM", "REQUESTED", "HAS", "SHORT"]
 const EQUIP_EMPTY := "No weapons requested or held."
 const EQUIP_EDITABLE_HINT := "Requested is what this unit asks for. What it lacks shows as Short."
@@ -191,23 +230,41 @@ const LEADER_LEADS_FORMAT := "Leads %s"
 const NO_LEADER_TEXT := "No leader"
 const LEADER_TAB_NONE := "No leader — leaders come from fighting"
 
-const MANAGE_DRAFT_TEXT := "Draft a unit"
-const MANAGE_DRAFT_TOOLTIP := "Take warriors from the home guard into a unit of their own."
-const MANAGE_DRAFT_NONE_TOOLTIP := "The home guard has no warriors to draft."
-const MANAGE_DRAFT_CAP_FORMAT := "Warriors (up to %d)"
-const MANAGE_NAME_PLACEHOLDER := "Name (optional)"
-const MANAGE_DRAFT_CONFIRM := "Draft"
-const MANAGE_CANCEL := "Cancel"
-const MANAGE_RESIZE_KEY := "Warriors"
-const MANAGE_RESIZE_CONFIRM := "Resize"
-const MANAGE_RESIZE_TOOLTIP := "The home guard gives or takes the difference."
+## A unit's create button names the size below it: `New Platoon` on a Company.
+const MANAGE_NEW_FORMAT := "New %s"
+const MANAGE_NEW_TOOLTIP_FORMAT := "Adds an empty %s under this %s."
+const MANAGE_NAME_PLACEHOLDER := "Name"
 const MANAGE_RENAME_KEY := "Name"
 const MANAGE_RENAME_CONFIRM := "Rename"
 const MANAGE_DISBAND_TEXT := "Disband"
-const MANAGE_DISBAND_TOOLTIP := "The warriors go back to the home guard."
+const MANAGE_DISBAND_TOOLTIP := "Sends its soldiers home to work."
 const MANAGE_MOVE_PLACEHOLDER := "Move under…"
-const MANAGE_MOVE_TOOLTIP := "Put this unit, and the units under it, under another unit of the same band."
+const MANAGE_MOVE_TOOLTIP := "Put this unit, and the units under it, under another unit one size up in the same guard."
 const MANAGE_HEADING := "UNITS"
+
+## A Squad's soldier want: `Soldiers 2  − +`, the stepper's note naming the band it levies from.
+const SOLDIERS_KEY := "Soldiers"
+const SOLDIERS_NOTE_FORMAT := "+ levies a worker from %s (%d working). − sends one home."
+const SOLDIERS_NOTE_AWAY := "Change its size when it is home."
+const SOLDIERS_NOTE_NO_BAND := "+ levies a worker from the tribe's bands. − sends one home."
+const SOLDIERS_FULLTIME_NOTE := "Full-time soldiers: they never work, and their bands still feed them."
+const SOLDIERS_MORE_TOOLTIP := "Levy one more worker into this Squad."
+const SOLDIERS_LESS_TOOLTIP := "Send one soldier home to work."
+## What a guard and the root say about themselves: two lines at most.
+const GUARD_NOTE_FORMAT := "Guard of %s. Standing orders from %s; it defends %s's lands."
+const GUARD_LEADER_TRIBE := "the tribe leader"
+const GUARD_LEADER_CITY := "the Mayor"
+const GUARD_GOVERNMENT_TRIBE := "tribe"
+const GUARD_GOVERNMENT_CITY := "city"
+const GUARD_NAME_SUFFIX := " Guard"
+const SIZE_NOTE_FORMAT := "It is one %s. Learn %s and it becomes one %s, with room for more than one %s."
+const SIZE_NOTE_TOP_FORMAT := "It is one %s."
+const SIZE_NOTE_CAPPED_FORMAT := "It is one %s: a guard never needs more."
+const ORDERS_AS_TODAY_NOTE := "Orders (stance, front line, if they break) are below."
+const MARCH_ELSEWHERE_NOTE := "March on… and Recall… are on %s, at the top, where you choose who goes."
+const LEARNED_FORMAT := "Learned: %s"
+const LEARNED_NEXT_FORMAT := "Learned: %s · %d battles to %s"
+const LEARNED_NEXT_ONE_FORMAT := "Learned: %s · 1 battle to %s"
 
 const AWAY_REASON := "Away — recall it first"
 const STATUS_MARCHING_FORMAT := "Marching on %s"
@@ -233,16 +290,65 @@ const SUPPLY_TAG_OUT := "out of supply"
 const TAG_FORMAT := "%s · %s"
 const SUPPLY_TOOLTIP := "Food the party carries. Out of supply, it starves: warriors desert."
 const RECALL_TEXT := "Recall"
-const RECALL_TOOLTIP := "Turn the unit around; its warriors rejoin the home guard when it is back."
-const MARCH_HEADING := "MARCH"
-const MARCH_PLACEHOLDER := "March on…"
-const MARCH_PICKER_TOOLTIP := "Another people's band your people knows."
-const MARCH_NO_TARGETS := "Your people know no other people's band to march on."
+const RECALL_TOOLTIP := "Turn the unit around; its soldiers go back to their band when it is home."
 const MARCH_FOOD_KEY := "Food (turns)"
 const MARCH_FOOD_PLACEHOLDER := "default"
 const MARCH_FOOD_TOOLTIP := "Turns of food to carry. Blank: sized to the trip."
-const MARCH_CONFIRM := "March"
-const MARCH_CONFIRM_TOOLTIP := "Send this unit against the band. It leaves the home guard until recalled."
+
+# ---- The root box: March on… / Recall… and the "who goes" chooser ------------------------------------------
+
+const ROOT_PANE_SUB_FORMAT := "Every army of your people · %s"
+const ROOT_MARCH_TEXT := "March on…"
+const ROOT_MARCH_NOTE := "Choose who goes, from any army, then the target."
+const ROOT_MARCH_NONE_NOTE := "No Squad is at home with soldiers to send."
+const ROOT_RECALL_TEXT := "Recall…"
+const ROOT_RECALL_NONE_NOTE := "Nobody is marching."
+const ROOT_RECALL_FORMAT := "%s marching."
+const CHOOSER_MARCH_TITLE := "Who marches?"
+const CHOOSER_RECALL_TITLE := "Who comes home?"
+const CHOOSER_ALL_FORMAT := "%s (all of it)"
+const CHOOSER_SQUAD_FORMAT := "%s · %s · %s"
+const CHOOSER_GO_RECALL := "Recall them"
+const CHOOSER_CANCEL := "Cancel"
+const CHOOSER_INDENT := 22
+const CHOOSER_MODE_MARCH := "march"
+const CHOOSER_MODE_RECALL := "recall"
+const MARCHING_STATUS_TEXT := "Marching"
+
+# ---- Overview / Detail ---------------------------------------------------------------------------------
+
+const VIEW_OVERVIEW := "overview"
+const VIEW_DETAIL := "detail"
+const VIEWS := [VIEW_OVERVIEW, VIEW_DETAIL]
+const VIEW_LABELS := {VIEW_OVERVIEW: "Overview", VIEW_DETAIL: "Detail"}
+const VIEW_ROW_SEPARATION := 4
+## The org chart's small boxes: a width for a unit, a wider one for the people's box, their height and the gaps.
+const OVERVIEW_BOX_WIDTH := 76.0
+const OVERVIEW_ROOT_WIDTH := 110.0
+const OVERVIEW_BOX_HEIGHT := 24.0
+const OVERVIEW_H_GAP := 8.0
+const OVERVIEW_V_GAP := 20.0
+const OVERVIEW_LINE_WIDTH := 1.0
+const OVERVIEW_FONT_SIZE := 11
+## The chart's type never shrinks below this, however far the boxes scale.
+const OVERVIEW_FONT_MIN := 9
+## The narrowest a scaled box may get before the chart becomes an indented outline instead.
+const OVERVIEW_MIN_BOX_WIDTH := 40.0
+## The width the zone gives the chart: the army zone's 354 less its scrollbar and margins.
+const OVERVIEW_FIT_WIDTH := 320.0
+const OVERVIEW_OUTLINE_PAD := 6.0
+const OVERVIEW_OUTLINE_INDENT := 16.0
+const OVERVIEW_OUTLINE_ROW_GAP := 4.0
+const OVERVIEW_OUTLINE_FORMAT := "%s · %s"
+const OVERVIEW_MARCHING_FILL := Color(0.42, 0.66, 0.86)
+const OVERVIEW_MARCHING_INK := Color(0.06, 0.09, 0.11)
+## Short forms of the size words the overview's boxes carry; a word not here is cut to `ABBREVIATION_FALLBACK_CHARS`.
+const LEVEL_ABBREVIATIONS := {"Squad": "Sq", "Platoon": "Pl", "Company": "Co", "Battalion": "Bn",
+	"Brigade": "Bde", "Division": "Div", "Corps": "Corps", "Army": "Army"}
+const ABBREVIATION_FALLBACK_CHARS := 3
+const OVERVIEW_GUARD_FORMAT := "Guard · %s"
+const OVERVIEW_TIP_FORMAT := "%s · %s · %s"
+const OVERVIEW_ROOT_TIP_FORMAT := "%s · every army"
 
 # ---- The in-battle readout (`UnitBattleReadout`) ---------------------------------------------------------
 
@@ -335,10 +441,8 @@ static func food_text(turns: int) -> String:
 
 # ---- Metrics ---------------------------------------------------------------------------------------------
 
-const PANEL_WIDTH := 900.0
-const PANEL_PLACEMENT_X := 0.5
-const CHART_MIN_WIDTH := 360.0
-const DETAIL_WIDTH := 400.0
+## The detail pane's width for wrapping text: the army zone's 354 less its scrollbar and margins.
+const DETAIL_WIDTH := 300.0
 const COLUMN_SEPARATION := 14
 ## Gap between the Orders / Equipment / Leader tab buttons.
 const TAB_SEPARATION := 4
@@ -379,28 +483,18 @@ const SIGHTED_NAME_KEY := "unit_name"
 const SIGHTED_PEOPLE_KEY := "people_name"
 const SIGHTED_SIZE_KEY := "size"
 ## One option in the March / Send-out pickers: "Riverfolk Spears · Riverfolk · 12 warriors".
-const SIGHTED_OPTION_FORMAT := "%s · %s · %d warriors"
 ## A sighted entry's `kind` of an enemy recon party (its `size` is working hands, not warriors).
 const SIGHTED_KIND_KEY := "kind"
 const SIGHTED_KIND_SCOUTS := "scouts"
-const SIGHTED_OPTION_RECON_FORMAT := "%s · %s · %d hands"
 const SIGHTED_CARD_HANDS_KEY := "Hands"
-const SIGHTED_OPTION_ONE_FORMAT := "%s · %s · 1 warrior"
-const SIGHTED_PICKER_TOOLTIP := "An army of another people your people has in sight, or a band it knows."
-## The home guard's Orders-tab block.
-const SEND_OUT_PLACEHOLDER := "Send out at…"
-const SEND_OUT_CONFIRM := "Send out"
-const SEND_OUT_NONE := "No enemy army in sight."
-const SEND_OUT_TOOLTIP := "Draft the whole home guard into a unit and send it at the army. It comes home when it is done."
 ## The attack picker card (opened from an army-sighted row's Attack button).
 const ATTACK_TITLE := "SEND AGAINST AN ARMY"
-const ATTACK_HEADING_FORMAT := "%s (%d warriors)"
+const ATTACK_HEADING_FORMAT := "%s (%d soldiers)"
 const ATTACK_HEADING_UNKNOWN := "That army"
-const ATTACK_HOME_GUARD := "Send the home guard out"
-const ATTACK_UNIT_FORMAT := "%s · %d warriors"
+const ATTACK_UNIT_FORMAT := "%s · %d soldiers"
 const ATTACK_CONFIRM := "Attack"
 const ATTACK_CANCEL := "Cancel"
-const ATTACK_NONE := "No unit can go. Draft one from the home guard first."
+const ATTACK_NONE := "No Squad can go. Levy soldiers into one first."
 const ATTACK_WIDTH := 320.0
 const ATTACK_PLACEMENT_X := 1.0
 
@@ -416,7 +510,7 @@ const UNIT_ROW_META_FORMAT := "%d"
 const UNIT_ROW_HOME_TOOLTIP := "Open this unit in the order of battle."
 const SIGHTED_CARD_PEOPLE_KEY := "People"
 const SIGHTED_CARD_LEVEL_KEY := "Level"
-const SIGHTED_CARD_WARRIORS_KEY := "Warriors"
+const SIGHTED_CARD_WARRIORS_KEY := "Soldiers"
 const SIGHTED_CARD_STATUS_KEY := "Status"
 const SIGHTED_CARD_HEADING_KEY := "Heading"
 const SIGHTED_CARD_SEEN_KEY := "Seen"

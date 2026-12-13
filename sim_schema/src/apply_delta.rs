@@ -152,6 +152,7 @@ impl WorldSnapshot {
             army,
             sighted_armies,
             occupations,
+            army_learning,
             goodwill,
             own_goodwill,
             goodwill_cuts,
@@ -303,6 +304,7 @@ impl WorldSnapshot {
         replace_if_some(&mut self.army, army);
         replace_if_some(&mut self.sighted_armies, sighted_armies);
         replace_if_some(&mut self.occupations, occupations);
+        replace_if_some(&mut self.army_learning, army_learning);
         replace_if_some(&mut self.goodwill, goodwill);
         replace_if_some(&mut self.own_goodwill, own_goodwill);
         replace_if_some(&mut self.goodwill_cuts, goodwill_cuts);
@@ -632,6 +634,7 @@ mod tests {
         delta.army = Some(Vec::new());
         delta.sighted_armies = Some(Vec::new());
         delta.occupations = Some(Vec::new());
+        delta.army_learning = Some(crate::state::army::ArmyLearningState::default());
         delta.goodwill = Some(Vec::new());
         delta.own_goodwill = Some(Vec::new());
         delta.goodwill_cuts = Some(Default::default());

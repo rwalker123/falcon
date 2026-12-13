@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 72
+const EXPECTED_CHECKPOINTS := 69
 
 const ROUND_DETAIL := "band=3 battle=7 rounds=1 killed=4.000 wounded=0.597 pack_killed=2.000"
 const BROKE_DETAIL := "battle=7 group=army index=0"
@@ -72,7 +72,6 @@ func _story() -> void:
 	story.reset_world_state()
 	h._hud.battles().close_battle_panel()
 	h._hud.update_battles([])
-	story.warrior_settings_requested.connect(func(p: Dictionary) -> void: _settings.append(p))
 	story.send_expedition_requested.connect(func(p: Dictionary) -> void: _expeditions.append(p))
 	story.unit_order_requested.connect(func(p: Dictionary) -> void: _orders.append(p))
 	story.move_band_requested.connect(func(b: Dictionary) -> void: _moves.append(b))
@@ -97,7 +96,7 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 	var title := card.find_child("Title", true, false) as Label
 	h._assert_hud("warning: titled ARMY SIGHTED (%s)" % (title.text if title != null else "none"),
 		title != null and title.text == HudCampStoryVocab.WARNING_TITLE)
-	for node_name in ["Saw", "DontKnow", "OddsBar", "ReadyMilitia", "Scouts", "MeanNoHarm"]:
+	for node_name in ["Saw", "DontKnow", "OddsBar", "Scouts", "MeanNoHarm"]:
 		h._assert_hud("warning: carries %s" % node_name, card.find_child(node_name, true, false) != null)
 	var scouts_button := card.find_child("Scouts", true, false) as Button
 	h._assert_hud("warning: the follow button says recon (%s)" % (scouts_button.text if scouts_button != null else "none"),
@@ -121,9 +120,7 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 	h._assert_hud("warning: the map has a reach ring and an arrow for it", story.map_story()["closing"].size() == 1)
 	await h._save("camp_warning")
 	h._hud.update_pending_forks([])
-	(card.find_child("ReadyMilitia", true, false) as Button).pressed.emit()
-	h._assert_hud("warning: Ready the militia sends militia=all",
-		_settings.size() == 1 and String(_settings[0].get("militia", "")) == HudBattleVocab.MILITIA_CALL_ALL)
+	h._assert_hud("warning: there is no Ready the militia button", card.find_child("ReadyMilitia", true, false) == null)
 	(card.find_child("Scouts", true, false) as Button).pressed.emit()
 	h._assert_hud("warning: scouts follow that army",
 		_expeditions.size() == 1 and int(_expeditions[0].get("follow_unit", 0)) == StoryFx.ENEMY_UNIT)
@@ -148,11 +145,8 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	for choice in HudCampStoryVocab.CHOICES:
 		h._assert_hud("gates: answer card %s" % choice, card.find_child("Choice_%s" % choice, true, false) != null)
 	await h._save("camp_gates")
-	(card.find_child("Choice_%s" % HudCampStoryVocab.CHOICE_MILITIA, true, false) as Button).pressed.emit()
-	await h._settle()
-	h._assert_hud("gates: calling up the militia sends militia=all", _settings.size() == 2)
 	(card.find_child("Choice_%s" % HudCampStoryVocab.CHOICE_SALLY, true, false) as Button).pressed.emit()
-	h._assert_hud("gates: sending the guard out sends unit_attack",
+	h._assert_hud("gates: sending the guard out sends unit_attack (%s)" % [_orders],
 		_orders.size() == 1 and int(_orders[0].get(HudArmyVocab.PAYLOAD_ENEMY, 0)) == StoryFx.ENEMY_UNIT)
 	await h._settle()
 	await h._save("camp_gates_sally")
@@ -204,7 +198,7 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	h._hud.update_occupations(StoryFx.occupations(band_id, String(camp["name"]), turn + 2))
 	h._hud.update_army(StoryFx.units(band_id, 4, StoryFx.HOME_WARRIORS, 4, true, "home", 2))
 	h._hud.battles().close_battle_panel()
-	h._hud.order_of_battle().open(band_id)
+	h._hud.order_of_battle().open()
 	await h._settle()
 	var panel = h._hud.order_of_battle().panel()
 	h._assert_hud("troops: the order of battle shows a status bar per unit",

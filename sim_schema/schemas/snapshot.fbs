@@ -1801,12 +1801,13 @@ table PopulationCohortState {
   // The settlement's progress toward its next stage (see `SettlementProgressState`). Appended last.
   settlementProgress:SettlementProgressState;
   // *** THE WARRIOR CARD (docs/plan_battles.md, appended last). *** Own bands only; a foreign band carries
-  // the defaults. The share of the army standing on defence (the card's slider), in 0..1.
-  armyDefenceShare:float = 0;
-  // The militia call: "none", "half" or "all".
-  militiaCall:string;
-  // Whether the army chases a broken enemy it can outpace (the card's pursue switch).
-  pursueBroken:bool = false;
+  // the defaults. The band's MILITIA: how many of its workers answer the call (a count, clamped to the
+  // working-age workers in camp at use).
+  militia:uint = 0;
+  // The soldiers this band's tribe or city levies from it (its staffed guard row), and the name of the
+  // guard that levies them ("" in no tribe).
+  leviedSoldiers:uint = 0;
+  levyGovernment:string;
   // What the army would fight with if the pack came now, one row per (stance, weapon); bare hands is a
   // row with an empty `item`. Headcounts are the sim's muster, never a client sum.
   armyToe:[BattleToeRow];
@@ -1819,10 +1820,8 @@ table PopulationCohortState {
   // Of `armedShort`, the workers the militia call asked for that no weapon could arm (the bare
   // warriors are the rest). Appended last.
   militiaShort:float = 0;
-  // The Warrior card's front order, "strike_hard" or "wear_down" (appended last); and the band's army
-  // and militia skill, each as the raw level and its tier word ("raw", "trained", "seasoned",
+  // The band's army and militia skill, each as the raw level and its tier word ("raw", "trained", "seasoned",
   // "veteran"). Own bands only.
-  frontOrder:string;
   armySkill:float = 0;
   armySkillTier:string;
   militiaSkill:float = 0;
@@ -7288,10 +7287,13 @@ table UnitItemState {
 }
 
 // ONE UNIT OF THE VIEWER'S OWN ARMY. VIEWER-SCOPED: the viewer's own faction's units only.
-// kind: "army", "band", "home" or "drafted". `parent` 0 = none. `level` is derived (a leaf is 0);
-// `levelWord` is the faction's naming-ladder word for it; `name` is resolved (player-given or derived).
-// `band` is the resident band's id when `hasBand`. `ordersFrom` is the unit whose orders this one
-// follows (its own id when `ownOrders`). `frontOrder`: "strike_hard" or "wear_down".
+// kind: "root", "guard", "unit", "squad" or "war_party". `parent` 0 = none. `level` is the stored unit
+// size (a Squad is 0); `levelWord` is the faction's naming-ladder word for it; `name` is resolved
+// (player-given or derived). `homeBand` is the band a Squad lives at / a war party is drawn from, when
+// `hasHomeBand`. `tribe` is the tribe a guard serves, when `hasTribe`; `government` is the guard's
+// government word. `soldiersWant` is the want (what the levy is asked for), `warriors` the actual
+// soldiers, both aggregated up the tree. `ordersFrom` is the unit whose orders this one follows (its own
+// id when `ownOrders`). `frontOrder`: "strike_hard" or "wear_down".
 table UnitState {
   id:ulong = 0;
   parent:ulong = 0;
@@ -7300,9 +7302,13 @@ table UnitState {
   levelWord:string;
   name:string;
   leader:string;
-  band:ulong = 0;
-  hasBand:bool = false;
+  homeBand:ulong = 0;
+  hasHomeBand:bool = false;
   warriors:uint = 0;
+  soldiersWant:uint = 0;
+  tribe:ulong = 0;
+  hasTribe:bool = false;
+  government:string;
   ownOrders:bool = false;
   ordersFrom:ulong = 0;
   defenceShare:float = 0;
@@ -7330,10 +7336,8 @@ table UnitState {
   // (0,0 for the army root, which has no band). Appended last.
   x:uint = 0;
   y:uint = 0;
-  // Appended: strength when last mustered (drafted: its size; the home guard: the band's warrior
-  // setting); warriors killed in its last battle, that battle's turn and whether it has fought one;
+  // Appended: warriors killed in its last battle, that battle's turn and whether it has fought one;
   // the loss share at which its group breaks. (The sim keeps no separate wounded count.)
-  fullStrength:uint = 0;
   fallenLastBattle:uint = 0;
   lastBattleTurn:ulong = 0;
   hasBattle:bool = false;
@@ -7383,6 +7387,20 @@ table ArmySection {
   sighted:[SightedArmyState];
   // The viewer's bands held by an enemy unit awaiting its victory order; appended last.
   occupations:[OccupationState];
+  // What the viewer's people has learned of unit sizes; appended last.
+  learning:ArmyLearning;
+}
+
+// THE VIEWER'S PEOPLE'S LEARNING OF UNIT SIZES. `learnedLevel` is the biggest unit size it has learned
+// (a ladder index, 0 = Squad only) and `learnedWord` its word; `nextWord` is the word of the size it
+// learns next ("" at the top of its ladder); `battlesFought` counts battles its soldiers or war parties
+// fought and `battlesToNext` the battles until the next size (0 at the top).
+table ArmyLearning {
+  learnedLevel:uint = 0;
+  learnedWord:string;
+  nextWord:string;
+  battlesFought:uint = 0;
+  battlesToNext:uint = 0;
 }
 
 table OccupationState {

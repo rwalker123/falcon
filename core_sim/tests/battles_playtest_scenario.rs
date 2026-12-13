@@ -63,16 +63,11 @@ fn herd_entry(id: &str) -> Value {
         .clone()
 }
 
-/// Warriors the file's `assign_labor` role `warrior` row stands up.
+/// The soldiers the file's band `militia` count stands up.
 fn file_warriors() -> f32 {
-    file()["factions"][0]["labor"]
-        .as_array()
-        .expect("labor")
-        .iter()
-        .find(|entry| entry["assign_labor"]["role"] == "warrior")
-        .expect("a warrior row")["assign_labor"]["workers"]
+    file()["factions"][0]["bands"][0]["militia"]
         .as_f64()
-        .expect("workers") as f32
+        .expect("the band's militia") as f32
 }
 
 fn camp_tile() -> (u32, u32) {
@@ -123,8 +118,8 @@ fn turn_one_opens_a_battle_at_the_camp_with_the_files_warriors_and_pack() {
     let army = battle
         .groups
         .iter()
-        .find(|g| g.kind == "army")
-        .expect("an army group");
+        .find(|g| g.kind == "militia")
+        .expect("a militia group");
     assert_eq!(army.start_count, file_warriors());
     let pack = battle
         .groups
@@ -138,9 +133,9 @@ fn turn_one_opens_a_battle_at_the_camp_with_the_files_warriors_and_pack() {
     );
     assert!(band.armed_count > 0.0, "armed: {}", band.armed_count);
     assert!(
-        band.army_toe.len() >= 2,
+        band.militia_toe.len() >= 2,
         "the TOE shows both weapons: {:?}",
-        band.army_toe
+        band.militia_toe
     );
 }
 

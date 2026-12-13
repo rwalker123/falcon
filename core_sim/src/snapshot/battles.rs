@@ -19,7 +19,7 @@ use crate::battle::orders::front_word;
 use crate::battle::round::break_point;
 use crate::battle::{
     Attacker, Battle, BattleGroup, BattleOutcome, BattleSite, Battles, Contingent, GroupKind,
-    GroupOrder, MilitiaCall, Pursuit, SkillTier, Stance,
+    GroupOrder, Pursuit, SkillTier, Stance,
 };
 use crate::combat_config::BattleConfig;
 use crate::components::BandId;
@@ -166,15 +166,6 @@ fn outcome_word(outcome: Option<BattleOutcome>) -> &'static str {
         Some(BattleOutcome::CampHeld) => "camp_held",
         Some(BattleOutcome::CampTaken) => "camp_taken",
         Some(BattleOutcome::Spared) => "spared",
-    }
-}
-
-/// The wire word for the militia call.
-pub(crate) fn militia_call_word(call: MilitiaCall) -> &'static str {
-    match call {
-        MilitiaCall::None => "none",
-        MilitiaCall::Half => "half",
-        MilitiaCall::All => "all",
     }
 }
 
