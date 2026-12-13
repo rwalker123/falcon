@@ -10,6 +10,9 @@ paths:
   - "core_sim/tests/scenario_export.rs"
   - "core_sim/tests/scenario_config.rs"
   - "core_sim/tests/city_playtest_scenario.rs"
+  - "core_sim/tests/war_tribe_playtest_scenario.rs"
+  - "core_sim/tests/war_city_playtest_scenario.rs"
+  - "core_sim/tests/common/war_playtest.rs"
   - "core_sim/src/labor_commands.rs"
   - "core_sim/src/source_holders.rs"
   - "xtask/src/main.rs"
@@ -45,6 +48,8 @@ section's is in `routes.md`, the bench section's is in `crafting.md`.
 | Checked-in scenario, city forming | `core_sim/scenarios/city_forming_playtest.json`: `city_playtest.json`'s working economy (every hand at work, every job kitted, food income over need) with its city made not yet true, so the settlement progress readout (`campaign.md` -> "Settlements: derived clusters") has three rows visibly filling and the city forms on about turn 15. Its `config` sets the city row to 480 people + a granary + 3500 food + 30 belief; the four ward bands open at 360 people, the granary at (13, 10) is a held pit with the granary 70 of 120 work done (Rushford's 8-hand tile row raises it; the pit is the held rung and the `build_rung` entry follows the labor rows) and the larders (2000 plus the farms' surplus) climb about 150 a turn. Belief reads 40+ against the row's 30, so belief is the one row already met. Measured: the food row fills on turn 11, the granary on turn 13, people on turn 14, the city forms on turn 15. `tests/city_forming_scenario.rs` reads the published frame: the table names the city at load with the people, store and food rows short and the build fraction strictly between 0 and 1, the economy faults of `city_playtest_scenario` are absent at load and turns 1 and 3, the city forms inside 25 turns and every ward then publishes an empty table; a lone band of 60 publishes the village row with only `peopleNeed` |
 | Checked-in scenario, battles | `core_sim/scenarios/battles_playtest.json`: one band (80 people, a militia of 8, 10 clubs and 3 spears, six held farms plus forage and hunt rows so no hand idles and income stays above need) with a wolf pack placed on its camp (a turn-1 battle) and a second pack five hexes north-west that follows the prey in and fights about turn 7 (`tests/battles_playtest_scenario.rs`). A placed pack's `stock` is a share of the prey-derived K, so keep it above `collapse_fraction` (0.15) of that K or the pack shrinks 20% a turn |
 | Checked-in scenario, war | `core_sim/scenarios/war_playtest.json`: a human band of 24 (a militia of 4, 3 held farms, a boar hunt) and a rover rival band of 27 (a militia of 16, 12 clubs and 6 spears, 3 held farms, a fowl hunt) four hexes east, both opening with no idle hand and income above need. The rival's War specialist drafts, marches, and a battle opens at the human camp on the fourth turn after the load (`tests/war_playtest_scenario.rs`, real `server` + `sim_ai`). The human band (24) stays under the party's reach, `round(16 x 0.6) x 5 = 50` |
+| Checked-in scenario, tribe war | `core_sim/scenarios/war_tribe_playtest.json` (#968): the player is a TRIBE. Three chief bands in one `tribes` entry (`home` Rushford 100 at (13, 11), `east` Millstone 60 at (16, 11), `west` Duskmere 60 at (10, 11); belief 40 on the gathering place; shipped settlement thresholds, so it stays a tribe), `home` with `soldiers: 10` (the guard's Squad lives at the tribe's biggest band, so only `home` can state it) and a militia in every band, 30 clubs and 12 spears at `home` and 14 and 6 elsewhere. The rival, faction 1 (`rover`, `hard`), is a tribe too: `rival` Rookhollow 90 at (23, 11) with `soldiers: 16` and `rival2` Mudbank 60 at (20, 13), the land ends at x 23, so the rival stands seven hexes east of Millstone. Every band opens with no idle hand, no bare-handed row (the Warrior row has no kit by design), every kit covered and food income over need, on the city file's economy (3 to 4 held farms and an aurochs and a boar pen a band, kitted and fed from fenced grass, a food order released and wood and stone orders at Low); the rival's Squad matches `16 x 5 = 80` people, over Millstone (60, 62 a turn later). The rival's War specialist marches its Squad at Millstone and a battle opens at its camp on the fourth turn after the load (`tests/war_tribe_playtest_scenario.rs`: the working economy, pens and standing guard on the load frame and turns 1, 3 and 8, then the real `server` + `sim_ai` run; the `soldiers` refusals and the 7-asked-7-stand case) |
+| Checked-in scenario, city war | `core_sim/scenarios/war_city_playtest.json` (#968): the player is a CITY. `city_playtest.json`'s `config` (city 300 people + a granary + 600 food + 30 belief) and four wards (`home` Rushford 100, `south` Foxhollow 100, `east` Millstone 60, `west` Duskmere 60, the granary at (13, 10) kept by a four-hand tile row of `home`), minus the outlier; the city forms within the first turns and its guard is named `<city> City Guard`. `home` carries `soldiers: 10` and every ward a militia, with clubs and spears sized as the tribe file. The rival is the tribe file's (Rookhollow `soldiers: 16`, Mudbank). A battle opens at Millstone on the fourth turn after the load (`tests/war_city_playtest_scenario.rs`, same checks and the city forming inside 5 turns) |
 | Sending one | `cargo xtask command load_scenario <path>` · `scripts/run_stack.sh --scenario <path>` |
 | Exporting one | `scenario::export_scenario` (each section module's `export`); `handle_export_scenario` in `bin/server.rs`; `ExportScenarioCommand` = CommandEnvelope **102**, answered on `ScenarioOpReply` (**14**); `cargo xtask command export_scenario <path>` |
 
@@ -52,7 +57,7 @@ section's is in `routes.md`, the bench section's is in `crafting.md`.
 
 1. **Parse and resolve names** (`parse_scenario`), with no world built. Every struct is
    `deny_unknown_fields`, there are no serde defaults, and a key is optional only where the
-   command it replays has an `Option` (a band's `outfit`, `leader`, `militia`, `auto_craft` and `stock`; a labor entry's target,
+   command it replays has an `Option` (a band's `outfit`, `leader`, `militia`, `soldiers`, `auto_craft` and `stock`; a labor entry's target,
    kit, species, floor; a tile's `terrain`, `flora` and `belief` / `belief_gatherings` / `belief_monument` (one stock per source), of which one is required; a road's
    `keeper`, which a trail has none of). Every other section key is required (`[]` for none). Names are
    checked against the live
@@ -165,6 +170,15 @@ There is no scenario special case after Startup. `ScenarioSetup` is inserted **b
   restaff runs its chief's managing pass. A `band_order` entry needs the leader.
 - **`finish_scenario` then founds each faction's `tribes`** (`tribes::apply`, `leadership.md` → "Scenario
   section") immediately after the leaders (a tribe needs a chief among its members) and before the labor replay.
+- **`finish_scenario` then seeds each band's `soldiers`** (`bands::apply_soldiers`, #968) right after the tribes are
+  founded: the band's home Squad in its government's guard is asked for `n` through `apply_unit_resize` (the verb's own
+  body, the same want `unit_resize` sets) and the tribe's pass is re-run and every member restaffed
+  (`tribe_levy::rerun_and_restaff`, the body every tribe verb ends with), so the levy row is written and staffed and the
+  Squad **opens already holding `n` soldiers** on the load frame instead of waiting turns for the levy. It is valid only
+  on a band listed in a `tribes` entry (else `factions[i].bands[j].soldiers`, pass 1) and with `n >= 1`; and a tribe's
+  guard opens with ONE Squad, homed at the member with the most working hands (ties: the lowest id), so a band that homes
+  no Squad is refused at the same path at load. The levy ceiling caps the heads (`normal`: half the band's pool). The
+  export does not write `soldiers` (it writes no `tribes` either; the note says so).
 - **A chief's pass during the load leaves every source the file's labor rows name alone.** Just
   before `apply_leaders`, `finish_scenario` inserts `ScenarioLaborReservations`
   (`source_holders.rs`): each forage, hunt and extract `assign_labor` row's source → its band and

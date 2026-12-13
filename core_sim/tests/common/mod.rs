@@ -163,3 +163,6 @@ pub fn mentions_key(value: &Value, key: &str) -> bool {
         _ => false,
     }
 }
+
+/// The shared body of the two war playtests (#968) - see its own docs.
+pub mod war_playtest;

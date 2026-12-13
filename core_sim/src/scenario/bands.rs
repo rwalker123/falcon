@@ -102,6 +102,12 @@ pub struct BandEntry {
     /// camp is attacked. Absent leaves the opening share the build turn gave it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub militia: Option<u32>,
+    /// The soldiers the band's government keeps standing at load (#968): the want of the band's
+    /// Squad in its tribe's (or city's) guard, filled by the levy at load. Valid only on a band in
+    /// a `tribes` entry that is the home of the guard's Squad ([`apply_soldiers`]). Absent leaves
+    /// the Squad empty, as a new tribe opens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub soldiers: Option<u32>,
     /// Absent leaves the band's bench auto-craft off, `true` switches it
     /// on after the outfit, as the server's `set_auto_craft` does.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -734,6 +740,56 @@ pub(super) fn apply_militia(world: &mut World, setup: &ScenarioSetup) {
     }
 }
 
+/// **The `soldiers` setter** (#968): a band the file gives `soldiers: n` has its home Squad in its
+/// government's guard asked for `n` (`unit_resize`, the verb's own body) and the tribe's levy pass
+/// then writes the band's Warrior row and staffs it (`rerun_and_restaff`, as every tribe verb does),
+/// so the Squad opens holding its soldiers instead of waiting turns for the levy. Runs after
+/// `tribes::apply`. A band that is not the home of a Squad (the guard's Squad stands at the tribe's
+/// band with the most working hands) is refused at `factions[i].bands[j].soldiers`.
+pub(super) fn apply_soldiers(
+    world: &mut World,
+    setup: &ScenarioSetup,
+    refusals: &mut Vec<ScenarioRefusal>,
+) {
+    for faction_setup in &setup.factions {
+        for (j, entry) in faction_setup.bands.iter().enumerate() {
+            let Some(soldiers) = entry.soldiers else {
+                continue;
+            };
+            let Some(band) = setup.spawned.get(&entry.id).copied() else {
+                continue;
+            };
+            let path = format!("factions[{}].bands[{j}].soldiers", faction_setup.file_index);
+            crate::army::sync_order_of_battle_world(world);
+            let squads = world
+                .resource::<crate::army::OrderOfBattle>()
+                .home_squads(band);
+            let tribe = world
+                .resource::<crate::tribe::TribeRegistry>()
+                .tribe_of(band)
+                .map(|tribe| tribe.id);
+            let (Some(tribe), Some(&squad)) = (tribe, squads.first()) else {
+                refusals.push(ScenarioRefusal::new(
+                    path,
+                    "this band is not the home of a Squad of its government's guard: the guard's \
+                     Squad stands at the tribe's band with the most working hands",
+                ));
+                continue;
+            };
+            if let Err(refusal) = crate::army::orders::apply_unit_resize(
+                world,
+                faction_setup.faction,
+                squad.0,
+                soldiers,
+            ) {
+                refusals.push(ScenarioRefusal::new(path, refusal.to_string()));
+                continue;
+            }
+            crate::tribe_levy::rerun_and_restaff(world, tribe);
+        }
+    }
+}
+
 /// The shares of a band's brackets, rounded to the export precision. The elders share is the remainder,
 /// so the three always sum to one and the loader's division by their sum changes nothing.
 fn export_ages(cohort: &PopulationCohort) -> Ages {
@@ -962,6 +1018,7 @@ fn export_band(
         auto_craft,
         leader,
         militia,
+        soldiers: None,
         stock,
     })
 }

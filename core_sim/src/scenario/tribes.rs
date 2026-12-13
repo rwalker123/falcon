@@ -60,6 +60,28 @@ pub(super) fn check(
     for (i, section) in factions.iter().enumerate() {
         let declared: BTreeSet<&str> = section.bands.iter().map(|band| band.id.as_str()).collect();
         let mut claimed: BTreeMap<&str, usize> = BTreeMap::new();
+        // `soldiers` is a government's guard: a band with none (in no tribe) has a militia alone.
+        let in_a_tribe: BTreeSet<&str> = section
+            .tribes
+            .iter()
+            .flatten()
+            .flat_map(|entry| entry.bands.iter().map(String::as_str))
+            .collect();
+        for (j, band) in section.bands.iter().enumerate() {
+            match band.soldiers {
+                Some(0) => refusals.push(ScenarioRefusal::new(
+                    format!("factions[{i}].bands[{j}].soldiers"),
+                    "a band that stands no soldiers leaves the key out",
+                )),
+                Some(_) if !in_a_tribe.contains(band.id.as_str()) => {
+                    refusals.push(ScenarioRefusal::new(
+                        format!("factions[{i}].bands[{j}].soldiers"),
+                        "soldiers are a tribe's or city's guard: the band must be listed in a `tribes` entry",
+                    ))
+                }
+                _ => {}
+            }
+        }
         for (k, entry) in section.tribes.iter().flatten().enumerate() {
             let at = format!("factions[{i}].tribes[{k}]");
             if entry.bands.len() < MIN_TRIBE_BANDS {

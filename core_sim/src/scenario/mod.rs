@@ -752,7 +752,7 @@ pub(crate) fn herd_scenario_id(index: usize) -> String {
 const TILES_NOT_EXPORTED_NOTE: &str = "tile overrides are not exported";
 /// The line a world holding a tribe writes: the file founds one only from its `tribes` section.
 const TRIBES_NOT_EXPORTED_NOTE: &str =
-    "tribes are not exported: a reload earns them again, or name them in a `tribes` section";
+    "tribes are not exported (nor the soldiers of their guards): a reload earns them again, or name them in a `tribes` section and each band's `soldiers`";
 
 /// **The `world` section of the live game**: the arguments it was built from, read off the config the
 /// build wrote them into.
@@ -1044,6 +1044,9 @@ pub fn finish_scenario(
     bands::apply_militia(world, &setup);
     if refusals.is_empty() {
         tribes::apply(world, &setup, &mut refusals);
+    }
+    if refusals.is_empty() {
+        bands::apply_soldiers(world, &setup, &mut refusals);
     }
     let labor_replay: Result<(), ()> = 'labor: {
         // **Labor after every faction's outfit** (plan section 2.8 step 6): the outfit is an ordinary

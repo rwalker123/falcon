@@ -890,7 +890,7 @@ pub fn refresh_all_levy_workers(world: &mut World) {
 }
 
 /// Re-run the pass for a tribe and restaff every member: what every tribe command ends with.
-fn rerun_and_restaff(world: &mut World, id: TribeId) {
+pub(crate) fn rerun_and_restaff(world: &mut World, id: TribeId) {
     apply_tribe_pass(world, id);
     let members: BTreeSet<BandId> = world
         .resource::<TribeRegistry>()
