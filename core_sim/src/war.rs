@@ -237,6 +237,40 @@ pub fn follow_armies(world: &mut World) {
     }
 }
 
+/// **A unit sent home walks on the very next movement step.** Every way a march turns for home
+/// (a broken group, a settled battle, a recall, a gone target) leaves the party `Returning` with no
+/// travel toward its home band, and `advance_expeditions` aims it only AFTER `advance_band_movement`
+/// has run, so the first returning turn would stand still. This runs before the movement and aims
+/// every returning `Attack` party at its home band's tile, so no turn-home site has to remember to.
+pub fn aim_returning_parties(world: &mut World) {
+    let aims: Vec<(Entity, UVec2)> = {
+        let mut query = world.query::<(Entity, &Expedition, &PopulationCohort)>();
+        query
+            .iter(world)
+            .filter(|(_, expedition, _)| {
+                matches!(expedition.mission, ExpeditionMission::Attack { .. })
+                    && expedition.phase == ExpeditionPhase::Returning
+            })
+            .filter_map(|(entity, expedition, cohort)| {
+                let at = world.get::<Tile>(cohort.current_tile)?.position;
+                let home = world
+                    .get::<PopulationCohort>(expedition.home_band)
+                    .and_then(|c| world.get::<Tile>(c.current_tile))?
+                    .position;
+                let aimed = world
+                    .get::<crate::components::BandTravel>(entity)
+                    .is_some_and(|travel| travel.target == home);
+                (at != home && !aimed).then_some((entity, home))
+            })
+            .collect()
+    };
+    for (entity, home) in aims {
+        world
+            .entity_mut(entity)
+            .insert(crate::components::BandTravel::to(home));
+    }
+}
+
 /// End a recon party's follow and turn it for home (lost contact, army gone, low provisions, routed).
 pub fn send_recon_home(world: &mut World, entity: Entity) {
     if let Some(mut expedition) = world.get_mut::<Expedition>(entity) {

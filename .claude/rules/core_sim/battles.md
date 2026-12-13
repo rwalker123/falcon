@@ -305,7 +305,7 @@ of another people as a detached party; the unit stays in the order of battle, ma
   target's **current** tile by `movement::hexes_this_turn(Mover::People, ..)` and, within `war.assault_radius`, halts with
   phase `AwaitingOrders` and `march.phase = Arrived` (it stays out, eating); a party that had no food this turn loses
   `ceil(workers x war.starving_desertion_share)` soldiers, who go back into the home band's cohort as workers (the Squad's want is unchanged). A
-  returning party is left to `advance_expeditions`' ordinary `Returning` arm and fold-back; the turn after it folds, a
+  returning party is aimed at its home band by `war::aim_returning_parties` (before `advance_band_movement`, after `follow_armies`: every way a unit is turned home, a settled battle, a broken group, a recall, leaves the party `Returning` and it steps home on the very next movement step) and then left to `advance_expeditions`' ordinary `Returning` arm and fold-back; the turn after it folds, a
   unit whose party is gone has `march` cleared and `sent` zeroed (`settle_folded_units`): a Squad's survivors are workers again and the levy restaffs its row on the next turn; a war party is removed.
 - **`unit_recall <faction> <unit>`** (`apply_unit_recall`) turns an away unit's party `Returning` and marks the unit
   `Returning` (it is refused for a unit that is not away). `recall_expedition` on the party's own id has the same effect,

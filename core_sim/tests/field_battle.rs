@@ -366,10 +366,16 @@ fn party_tile_at(rig: &mut Rig, unit: UnitId, x_offset: u32) {
     cohort.home = tile;
 }
 
-/// Launch both units, let them walk a turn, recall `recalled` and let the recall settle.
+/// Turns the parties walk out before a recall: far enough that the walk home on the recall turn
+/// (a recalled party steps home at once) leaves them still out, short of `FAR_GAP` meeting.
+const OUT_TURNS: u32 = 3;
+
+/// Launch both units, let them walk out, recall `recalled` and let the recall settle.
 fn walk_and_recall(rig: &mut Rig, recall_big: bool, recall_small: bool) {
     send_both(rig);
-    run_turn(&mut rig.app);
+    for _ in 0..OUT_TURNS {
+        run_turn(&mut rig.app);
+    }
     let mut recalled = Vec::new();
     if recall_big {
         recalled.push((PLAYER, rig.big));

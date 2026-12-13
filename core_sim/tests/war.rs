@@ -872,6 +872,76 @@ fn a_routed_unit_goes_home_with_its_survivors_and_worn_weapons() {
     panic!("the survivors never came home");
 }
 
+/// The hex distance from the unit's party to its home band's camp, and the frame's status word.
+fn party_distance_home(rig: &mut Rig) -> Option<u32> {
+    let party = party_of(rig)?;
+    let tile = rig.app.world.get::<PopulationCohort>(party)?.current_tile;
+    let at = rig.app.world.get::<Tile>(tile)?.position;
+    let home = tile_of(&rig.app, rig.home);
+    Some(hexes(&rig.app, at, home))
+}
+
+/// Run turns until the unit reads `returning` on the wire; the distance home at that frame.
+fn until_sent_home(rig: &mut Rig) -> u32 {
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        let frame = frame(&mut rig.app);
+        if unit_row(&frame, rig.unit).status == "returning" {
+            return party_distance_home(rig).expect("the party is out");
+        }
+    }
+    panic!("the unit was never sent home");
+}
+
+/// A party sent home by a fight steps toward its home band on the very next turn, and keeps
+/// stepping until it folds (#977).
+fn assert_walks_home_at_once(rig: &mut Rig, at_fight: u32) {
+    let mut last = at_fight;
+    let mut folded = false;
+    for step in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        match party_distance_home(rig) {
+            Some(distance) => {
+                assert!(
+                    distance < last,
+                    "turn {step} after the fight the party is at {distance} hexes, was {last}"
+                );
+                last = distance;
+            }
+            None => {
+                folded = true;
+                break;
+            }
+        }
+    }
+    assert!(folded, "the party never folded home");
+}
+
+#[test]
+fn a_party_whose_camp_battle_broke_it_walks_home_on_the_next_turn() {
+    let mut rig = rig();
+    garrison(&mut rig, GARRISON_ARMED);
+    {
+        let config = EquipmentConfig::builtin();
+        let tier = config
+            .item(CLUB)
+            .expect("the spears item")
+            .default_tier()
+            .id
+            .clone();
+        rig.app
+            .world
+            .get_mut::<BandEquipment>(rig.rival)
+            .unwrap()
+            .stock(CLUB, GARRISON_ARMED, &tier, None);
+    }
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    fight_at_the_camp(&mut rig);
+    let at_fight = until_sent_home(&mut rig);
+    assert!(at_fight > 0);
+    assert_walks_home_at_once(&mut rig, at_fight);
+}
+
 #[test]
 fn a_taken_camp_leaves_the_unit_awaiting_victory_at_the_camp() {
     let mut rig = rig();
