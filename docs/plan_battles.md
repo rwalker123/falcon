@@ -737,31 +737,47 @@ The warrior count a band sets by hand is right at the start and does not scale: 
 - **The warrior card becomes a readout and the policy** ("8 warriors · 10% of the people · Levy"),
   with an exact count still settable on a single band early on.
 
-#### Band, tribe, city, nation: each level owns its own army
+#### Governments raise soldiers; the order of battle shows only units (#968)
 
-Soldiers follow the levy model the levels already use for work: nothing is borrowed.
+Two ladders, two words. A **government** is band, tribe, city or nation, each with its own leader.
+A **unit size** is Squad, Platoon, Company and so on up the people's naming ladder. Governments
+raise soldiers; the order of battle shows only units. Soldiers follow the levy model the
+governments already use for work: nothing is borrowed.
 
-- **Each level owns its own army**: the band its Home guard, the tribe a war band, the city a
-  garrison, the nation its field armies. In the order of battle the nation's armies sit at the top and
-  a band's Home guard under its band.
-- **A higher level raises its army by a levy of people from the levels below.** Each level keeps its
-  own guard from what the levy leaves.
-- **Two settings, one owner each.** The levy (how much a level takes from below) is set by the level
-  that takes it, and a lower level cannot refuse it. The local guard (how much a level keeps for
-  itself) is set by that level. The upper level overrules on its levy, never on a lower level's own
-  guard.
+- **A band has no soldiers, only its militia**: a count of workers who answer the call, and a war
+  party drawn from them to raid. Full-time soldiers start at the tribe.
+- **A tribe or city raises a guard**, like a state's national guard: the "Rushford City Guard",
+  raised by a levy of workers from its own bands. By default it serves that government: it defends
+  that government's lands, moves only within them, and takes its standing orders from that
+  government's leader.
+- **The nation raises the national army** by a levy from every government below it, and can
+  **call up** a guard: the guard then serves in the national army and can march anywhere, until
+  the nation **releases** it back to its government. Before a nation exists, a guard is all the
+  army a people has.
+- **The order of battle has two sections, each units only.** *National army*: the nation's army
+  and any guard called up into it. *Guards*: one tree per government that has a guard, headed by
+  the guard's name. No government ever appears as a box in either tree; the government is only
+  whose guard it is and where it serves.
+- **Two settings, one owner each.** The levy (how much a government takes from below) is set by the
+  government that takes it, and a lower government cannot refuse it. The guard (how much a
+  government keeps for itself) is set by that government. The upper government overrules on its
+  levy, never on a lower government's own guard.
 - **The levy comes first, within its ceiling.** When there are not enough people for both, the levy
-  is filled before the local guard; its ceiling (the levy model's "how much the upper level takes"
-  dial) is what protects the levels below.
-- **The player decides every number.** The player sets settings at the highest level they command,
-  and they flow down as defaults, as unit orders do (the nearest level above that has a setting).
-  A setting given to a lower level stays pinned, and a new level forming above it does not wipe it.
-  Every number shows where it came from ("10% · set by the Nation", "12% · this band's own").
-- **A local guard of zero is allowed.** A level can rely on the armies above it; nothing forces a
-  people to have more fighters than the player set. Such a level defends with its militia until an
-  army reaches it.
-- **On turn 1 there is only the band**, so its own setting is the whole army; the levels above become
-  real as a tribe, a city or a nation forms.
+  is filled before the guard; its ceiling (the levy model's "how much the upper level takes" dial)
+  is what protects the governments below.
+- **The player decides every number.** The player sets settings at the highest government they
+  command, and they flow down as defaults, as unit orders do (the nearest government above that has
+  a setting). A setting given to a lower government stays pinned, and a new government forming
+  above it does not wipe it. Every number shows where it came from ("10% · set by the Nation",
+  "12% · this city's own").
+- **A guard of zero is allowed.** A government can rely on the armies above it; nothing forces a
+  people to have more fighters than the player set. Its bands defend with their militia until an
+  army reaches them.
+- **On turn 1 there is only the band**, so its militia is all the fighting it has; guards and the
+  national army become real as a tribe, a city or a nation forms.
+- **Marching is ordered from the top of the page.** March on… and Recall… sit once above both
+  sections; a chooser lists every Squad, grouped by its army and unit, and the player ticks who
+  goes. A guard not called up can only be sent within its government's lands.
 
 ### Where leaders come from (#956)
 
