@@ -751,13 +751,16 @@ governments already use for work: nothing is borrowed.
   that government's lands, moves only within them, and takes its standing orders from that
   government's leader.
 - **The nation raises the national army** by a levy from every government below it, and can
-  **call up** a guard: the guard then serves in the national army and can march anywhere, until
-  the nation **releases** it back to its government. Before a nation exists, a guard is all the
+  **call up** a guard: the guard then serves under the nation's command, beside the national
+  army (never inside it, since a unit only holds units of the size below), and can march
+  anywhere, until the nation **releases** it back to its government. Before a nation exists, a guard is all the
   army a people has.
-- **The order of battle has two sections, each units only.** *National army*: the nation's army
-  and any guard called up into it. *Guards*: one tree per government that has a guard, headed by
-  the guard's name. No government ever appears as a box in either tree; the government is only
-  whose guard it is and where it serves.
+- **The order of battle is one tree of units.** Its root is the people's box ("Corvasi"); the
+  root's children are its armies, as boxes side by side: the national army, once there is a
+  nation, and each government's guard, headed by the guard's name ("Rushford City Guard"). Each
+  army's subtitle says which it is: "National army", "Guard" or "Guard, called up". There are no
+  section headings, and no box for an army not yet formed. No government ever appears as a box;
+  the government is only whose guard it is and where it serves.
 - **Two settings, one owner each.** The levy (how much a government takes from below) is set by the
   government that takes it, and a lower government cannot refuse it. The guard (how much a
   government keeps for itself) is set by that government. The upper government overrules on its
@@ -776,8 +779,9 @@ governments already use for work: nothing is borrowed.
 - **On turn 1 there is only the band**, so its militia is all the fighting it has; guards and the
   national army become real as a tribe, a city or a nation forms.
 - **Marching is ordered from the root of the order of battle.** March on… and Recall… sit on
-  the people's box ("Corvasi") above both sections, never on a unit; a chooser lists every
-  Squad, grouped by its army and unit, and the player ticks who goes. A guard not called up can only be sent within its government's lands.
+  the people's box ("Corvasi") at the root, never on a unit; a chooser lists every Squad,
+  grouped by its army and unit, and the player ticks who goes. A guard not called up can only
+  be sent within its government's lands.
 
 ### Where leaders come from (#956)
 
