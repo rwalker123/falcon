@@ -930,7 +930,6 @@ func _ready() -> void:
     _camp_story.aftermath_opened.connect(_battles.close_battle_panel)
     var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
     _battles.militia_setting_requested.connect(open_militia_band)
-    _camp_story.militia_setting_requested.connect(open_militia_band)
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
     # A Squad's stepper names the band it levies from, which the cohort rows know.
     _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())

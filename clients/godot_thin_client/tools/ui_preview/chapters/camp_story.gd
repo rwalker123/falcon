@@ -3,7 +3,9 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 69
+const EXPECTED_CHECKPOINTS := 70
+## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
+const MARCHING_SQUAD_ID := 9
 
 const ROUND_DETAIL := "band=3 battle=7 rounds=1 killed=4.000 wounded=0.597 pack_killed=2.000"
 const BROKE_DETAIL := "battle=7 group=army index=0"
@@ -150,6 +152,18 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 		_orders.size() == 1 and int(_orders[0].get(HudArmyVocab.PAYLOAD_ENEMY, 0)) == StoryFx.ENEMY_UNIT)
 	await h._settle()
 	await h._save("camp_gates_sally")
+	# A band with one Squad home and one already marching: the sally sends only the home one.
+	var roster := StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home")
+	var marching: Dictionary = (roster[1] as Dictionary).duplicate()
+	marching["id"] = MARCHING_SQUAD_ID
+	marching["status"] = "marching"
+	roster.append(marching)
+	h._hud.update_army(roster)
+	_orders.clear()
+	story._on_choice(HudCampStoryVocab.CHOICE_SALLY)
+	h._assert_hud("gates: the sally sends only the Squad at home, not the marching one (%s)" % [_orders],
+		_orders.size() == 1 and int(_orders[0].get(HudArmyVocab.PAYLOAD_UNIT, 0)) == StoryFx.HOME_UNIT_ID)
+	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
 	(card.find_child("Choice_%s" % HudCampStoryVocab.CHOICE_MOVE, true, false) as Button).pressed.emit()
 	h._assert_hud("gates: moving the band away begins move targeting", _moves.size() == 1)
 	h._hud.update_sighted_armies([])

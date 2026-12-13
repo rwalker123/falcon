@@ -615,10 +615,10 @@ mod tests {
         assert_eq!(sent, vec![walk(2), walk(4), approve, defer]);
     }
 
-    /// **The gate end to end**: the same frame (ten home-guard warriors, a weak rival band in
-    /// reach) yields a draft from the rover and nothing from the forager, whose `will_raid` is off.
+    /// **The gate end to end**: the same frame (a ten-warrior militia, a weak rival band in
+    /// reach) yields a raise from the rover and nothing from the forager, whose `will_raid` is off.
     #[test]
-    fn only_a_raiding_profile_drafts_a_war_party_through_the_whole_brain() {
+    fn only_a_raiding_profile_raises_a_war_party_through_the_whole_brain() {
         const RIVAL: u32 = FACTION + 1;
         let mut view = a_view();
         let own = view.own_bands(FACTION).next().unwrap().clone();
@@ -643,7 +643,7 @@ mod tests {
                 band.tribe_id = 0;
             });
         let profiles = AiProfiles::builtin();
-        let drafts = |profile: &str| {
+        let raises = |profile: &str| {
             let mut brain =
                 UtilityBrain::build(FACTION, &profiles, profile, DEFAULT_DIFFICULTY, &[]).unwrap();
             brain
@@ -659,8 +659,8 @@ mod tests {
                     )
                 })
         };
-        assert!(drafts("rover"), "liveness: the rover drafts");
-        assert!(!drafts("forager"));
+        assert!(raises("rover"), "liveness: the rover raises");
+        assert!(!raises("forager"));
     }
 
     fn rng() -> StdRng {

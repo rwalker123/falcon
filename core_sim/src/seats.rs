@@ -428,8 +428,7 @@ impl SeatTurnGate {
         now: Instant,
         limits: SeatTurnLimits,
     ) -> TurnWait {
-        let waiting_before = std::mem::take(&mut self.waiting);
-        let _ = waiting_before;
+        self.waiting = false;
         let occupied = seats.occupied_seats();
         let silent_seats: Vec<FactionId> = occupied
             .iter()

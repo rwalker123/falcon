@@ -264,7 +264,9 @@ pub struct Tuning {
         skip_serializing
     )]
     _comment_war_min_warriors_to_raid: Option<String>,
-    /// Consumed by `War`: the fewest warriors on a band's home guard before it drafts a party.
+    /// Consumed by `War`: the fewest warriors before War acts: a lone band's militia must hold this many to raise a war
+    /// party, a home Squad must hold this many to be marched, and a levied band's home Squad whose
+    /// want is under it is asked to resize up to it.
     pub war_min_warriors_to_raid: u32,
     #[serde(default, rename = "_comment_war_reach_tiles", skip_serializing)]
     _comment_war_reach_tiles: Option<String>,
@@ -272,7 +274,8 @@ pub struct Tuning {
     pub war_reach_tiles: u32,
     #[serde(default, rename = "_comment_war_party_share", skip_serializing)]
     _comment_war_party_share: Option<String>,
-    /// Consumed by `War`: the share of a band's home-guard warriors drafted into one party. `0..=1`.
+    /// Consumed by `War`: the share of a lone band's militia raised into one war party: the party is
+    /// `max(1, round(militia x this))` warriors. `0..=1`.
     pub war_party_share: f32,
     #[serde(default, rename = "_comment_war_conquer_appetite", skip_serializing)]
     _comment_war_conquer_appetite: Option<String>,

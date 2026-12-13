@@ -86,8 +86,6 @@ const TROOP_BAR_CAP_SHARE := 1.0
 const AFTERMATH_WIDTH := 560.0
 const OCCUPIED_BAR_HEIGHT := 6.0
 const OCCUPIED_BAND_BG_ALPHA := 0.22
-## The Half call raises this share of the workers: the `battle.militia_half_share` lever's opening value, read
-## here only to ESTIMATE the militia an answer would raise; the sim's muster is the truth at the battle.
 ## An army this many tiles from a camp (or fewer) counts as standing at its gates.
 const GATES_CAMP_RADIUS_TILES := 2
 const GATES_STATUS_PERCENT := 100.0

@@ -40,11 +40,11 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 		wounded: int = 0) -> Array:
 	var home := {
 		"id": HOME_UNIT_ID, "parent": 2, "kind": "squad", "level": 0, "level_word": "Squad", "name": "Ashfell Squad",
-		"leader": "", "home_band": band_id, "has_home_band": true, "soldiers_want": standing, "warriors": standing, "own_orders": false,
+		"leader": "", "home_band": band_id, "has_home_band": true, "soldiers_want": full, "warriors": standing, "own_orders": false,
 		"orders_from": 2, "defence_share": 0.6, "front_order": "strike_hard", "pursue": false, "requested": [],
 		"status": status, "target_band": 0, "target_name": "", "food_turns": 0, "in_supply": false,
 		"battle": 0, "morale": 1.0, "fatigue": 0.0, "routed": false,
-		"full_strength": full, "fallen_last_battle": fallen, "last_battle_turn": 4, "has_battle": has_battle,
+		"fallen_last_battle": fallen, "last_battle_turn": 4, "has_battle": has_battle,
 		"break_point": 0.5, "wounded": wounded,
 	}
 	var drafted := home.duplicate()
@@ -55,7 +55,7 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 	drafted["warriors"] = 0
 	drafted["wounded"] = 0
 	drafted["fallen_last_battle"] = full
-	drafted["full_strength"] = full
+	drafted["soldiers_want"] = full
 	drafted["has_battle"] = true
 	drafted["status"] = "home"
 	drafted["routed"] = true
@@ -69,7 +69,6 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 	band_unit["parent"] = 1
 	band_unit["name"] = "Saltmarch Platoon"
 	band_unit["has_battle"] = false
-	band_unit["full_strength"] = 0
 	band_unit["wounded"] = 0
 	return [band_unit, home, drafted]
 

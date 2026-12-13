@@ -18,7 +18,6 @@ extends RefCounted
 signal send_expedition_requested(payload: Dictionary)
 signal unit_order_requested(payload: Dictionary)
 signal move_band_requested(band: Dictionary)
-signal militia_setting_requested(band_id: int)
 ## A replay or the gates card came up or went: the narrative fork holds while either is up.
 signal busy_changed(busy: bool)
 ## The aftermath card opened: `Hud` closes a lingering battle panel (the two share the floating room's top).
@@ -303,7 +302,7 @@ func _on_choice(choice: String) -> void:
 	match choice:
 		HudCampStoryVocab.CHOICE_SALLY:
 			for squad in ArmyTree.squads_of_band(_units, int(band.get("band_id", 0))):
-				if ArmyTree.can_attack(_units, squad):
+				if ArmyTree.can_attack(_units, squad) and not HudArmyVocab.is_away(squad):
 					unit_order_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_ATTACK,
 						HudArmyVocab.PAYLOAD_UNIT: int(squad.get(HudArmyVocab.UNIT_ID_KEY, 0)),
 						HudArmyVocab.PAYLOAD_ENEMY: int(army.get("unit", 0)), "faction": HudConst.PLAYER_FACTION_ID})

@@ -21,7 +21,7 @@
 //! linearly to zero at the reach, so the score `war_appetite x gain` is in `0..=1` like the other
 //! specialists'. Ties go to the nearer band, then the lower band id.
 //!
-//! **No claims**: a draft and a march move no worker off a row and set no row, band move or split,
+//! **No claims**: a raise and a march move no worker off a row and set no row, band move or split,
 //! so `Cost` is `claimed(0, ..)` of the commands, which is empty. The sim refuses a march at a
 //! people not yet met, so the seat targets only a band its people has met (see `met`).
 
@@ -640,8 +640,8 @@ mod tests {
         ));
     }
 
-    /// **A band the people has not met is never a target, so nothing is drafted for it** — the
-    /// sim refuses the march, and the drafted warriors would sit at home for good.
+    /// **A band the people has not met is never a target, so nothing is raised for it** — the
+    /// sim refuses the march, and the raised warriors would sit at home for good.
     #[test]
     fn an_unmet_band_is_no_target_and_a_connection_edge_or_a_sighting_meets_it() {
         let mut unseen = view_militia(HOME_WARRIORS, 20, 3);
@@ -761,7 +761,7 @@ mod tests {
     }
 
     #[test]
-    fn an_army_standing_at_the_gates_is_answered_by_the_home_guard() {
+    fn an_army_standing_at_the_gates_is_answered_by_the_home_squad() {
         let odds = levers().army_odds;
         let own = 12;
         let weaker = (own as f32 / odds).floor() as u32;
