@@ -29,8 +29,48 @@ const ATTACKER_KIND_UNIT: &str = "unit";
 /// The wire word of the Warrior (levy) row: it has no kit by design (what a soldier fights with is
 /// picked at the muster), so the "no bare-handed row" reading leaves it out.
 const WARRIOR_ROW_KIND: &str = "warrior";
-/// The wire words of a unit that holds soldiers itself (`UnitKind`): a size-0 guard is its own Squad.
-const SOLDIER_UNIT_KINDS: [&str; 2] = ["guard", "squad"];
+/// The pass-1 refusals a scenario file draws, as `path: reason` lines.
+pub fn refusals_for(file: &Value) -> Vec<String> {
+    let app = build_test_app();
+    let ctx = ScenarioContext::from_world(&app.world);
+    parse_scenario(&file.to_string(), &ctx)
+        .err()
+        .map(|all| {
+            all.into_iter()
+                .map(|r| format!("{}: {}", r.path, r.reason))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The refusals a file draws through pass 1 and the world build, as `path: reason` lines.
+pub fn load_refusals(file: &Value) -> Vec<String> {
+    let text = file.to_string();
+    let context_app = build_test_app();
+    let plan = match parse_scenario(&text, &ScenarioContext::from_world(&context_app.world)) {
+        Ok(plan) => plan,
+        Err(all) => {
+            return all
+                .into_iter()
+                .map(|r| format!("{}: {}", r.path, r.reason))
+                .collect()
+        }
+    };
+    plan.with_config_layer(|| {
+        let mut app = build_test_app();
+        app.world
+            .insert_resource(core_sim::EquipmentConfigHandle::default());
+        core_sim::scenario::build_scenario_world(&mut app, &plan).map(|_| ())
+    })
+    .expect("the config layer")
+    .err()
+    .map(|all| {
+        all.into_iter()
+            .map(|r| format!("{}: {}", r.path, r.reason))
+            .collect()
+    })
+    .unwrap_or_default()
+}
 
 /// A scenario world built the way the server builds it: the whole build inside the file's `config`.
 pub fn load_world(text: &str) -> App {
@@ -163,20 +203,21 @@ pub fn soldiers_asked(file: &Value, faction: u64) -> u32 {
         .sum()
 }
 
-/// What a frame says about the viewer's standing guard: its Squads hold `asked` soldiers in all,
+/// What a frame says about the viewer's standing guard (a Squad, or a size-0 guard that is its own
+/// Squad, holds soldiers itself; a bigger guard only aggregates them): its Squads hold `asked` soldiers in all,
 /// every one of them wanted, and the band that levies them reads the same heads.
 pub fn guard_faults(frame: &WorldSnapshot, asked: u32) -> Vec<String> {
     let mut faults = Vec::new();
     let held: u32 = frame
         .army
         .iter()
-        .filter(|unit| SOLDIER_UNIT_KINDS.contains(&unit.kind.as_str()))
+        .filter(|unit| unit.kind == "squad" || (unit.kind == "guard" && unit.level == 0))
         .map(|unit| unit.warriors)
         .sum();
     let wanted: u32 = frame
         .army
         .iter()
-        .filter(|unit| SOLDIER_UNIT_KINDS.contains(&unit.kind.as_str()))
+        .filter(|unit| unit.kind == "squad" || (unit.kind == "guard" && unit.level == 0))
         .map(|unit| unit.soldiers_want)
         .sum();
     if held != asked {
@@ -309,7 +350,7 @@ impl Run<'_> {
             let held: u32 = frame
                 .army
                 .iter()
-                .filter(|unit| SOLDIER_UNIT_KINDS.contains(&unit.kind.as_str()))
+                .filter(|unit| unit.kind == "squad" || (unit.kind == "guard" && unit.level == 0))
                 .map(|unit| unit.warriors)
                 .sum();
             assert_eq!(

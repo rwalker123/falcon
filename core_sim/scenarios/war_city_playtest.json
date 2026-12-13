@@ -1,7 +1,7 @@
 {
   "name": "war_city_playtest",
   "opening": false,
-  "note": "A city at war (#968). Four wards around (13, 11) (Rushford 100 people, Foxhollow 100, Millstone 60, Duskmere 60) form a city on the first turns under this file's lowered settlement thresholds (city 300 people, a granary, 600 food, 30 belief), with a City Guard of 10 soldiers standing at Rushford and a militia in every ward. A rover rival tribe, Rookhollow (90) and Mudbank (60) seven hexes east at (23, 11) and (20, 13), keeps 16 soldiers; on about the fourth turn its War specialist marches that Squad at Millstone and a battle opens at its camp. Every band opens with no idle hand, no bare-handed row and food income over its need. Open it with scripts/run_stack.sh --scenario core_sim/scenarios/war_city_playtest.json.",
+  "note": "A city at war (#968), already standing on the first frame. Four wards around (13, 11) (Rushford 100 people, Foxhollow 100, Millstone 60, Duskmere 60) open as the city of Rushford under this file's lowered settlement thresholds (city 300 people, a granary, 600 food, 30 belief): the tribe entry's `city` key forms it at load through the game's own city pass, with its Mayor and wards. The people already know the Hundred (`army_sizes_learned`), so the Rushford City Guard is a Hundred of two Squads: 10 soldiers homed at Rushford and 6 at Millstone, the ward the rival attacks, and a militia stands in every ward. A rover rival tribe, Rookhollow (90) and Mudbank (60) seven hexes east at (23, 11) and (20, 13), keeps 16 soldiers; on about the fourth turn its War specialist marches that Squad at Millstone and a battle opens at its camp. Every band opens with no idle hand, no bare-handed row and food income over its need. Open it with scripts/run_stack.sh --scenario core_sim/scenarios/war_city_playtest.json.",
   "world": {
     "preset": "earthlike",
     "width": 80,
@@ -340,7 +340,8 @@
               "hurdles": 20
             }
           },
-          "militia": 6
+          "militia": 6,
+          "soldiers": 6
         },
         {
           "id": "west",
@@ -456,7 +457,8 @@
             "east",
             "west",
             "south"
-          ]
+          ],
+          "city": true
         }
       ],
       "labor": [
@@ -1040,7 +1042,8 @@
       ],
       "roads": [],
       "pens": [],
-      "bench": []
+      "bench": [],
+      "army_sizes_learned": 1
     },
     {
       "faction": 1,

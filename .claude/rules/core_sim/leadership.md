@@ -719,6 +719,10 @@ resolved once (`advance_settlements`), so the world opens at its stage.
 |---|---|---|
 | `tribes[].bands` | the member bands' scenario ids, all of this faction (a tribe is one people, so another people's band is "not a band of this faction") | fewer than `MIN_TRIBE_BANDS` (2) bands at `tribes[k].bands`; an id the faction does not declare; an id listed twice in one tribe or in two tribes; at apply time, no member with a leader (`leader: true`, or one the build turn emerged) at `tribes[k]`; no place of belief on the map |
 
+**`tribes[].city`** is optional (`true` only; `false` is refused at `tribes[k].city`): it stands the tribe's city at load by running `city::advance_cities` once after the tribes are founded and `advance_settlements` has resolved their stages, so the city (name, wards, seat, Mayor) is the game's own and is on the first frame; a tribe that does not meet the city row at load is refused at `tribes[k].city`. Without it a city forms on a later turn, or never.
+
+**`factions[].army_sizes_learned`** is optional (`>= 1`, and the faction needs a `tribes` entry): each unit counts as `army.battles_per_size` battles fought, so `1` opens a people that knows the second word of its ladder and its guard grows to it (see `scenarios.md` -> `soldiers`).
+
 **`tribes[].works`** is optional (the key is an `Option`, so existing files are untouched): a list of
 `{ band, branch, at: [x, y], target_rung, priority }` (`target_rung` and `priority` may be `null`), each
 the `tribe_work` command (`tribe_levy::tribe_work`, the body the server's verb runs) addressed to a

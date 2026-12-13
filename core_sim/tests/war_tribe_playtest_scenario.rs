@@ -12,10 +12,10 @@
 mod common;
 
 use common::war_playtest::{
-    economy_faults, guard_faults, load_world, pen_faults, published, soldiers_asked, Run,
+    economy_faults, guard_faults, load_refusals, load_world, pen_faults, published, refusals_for,
+    soldiers_asked, Run,
 };
-use core_sim::scenario::{parse_scenario, ScenarioContext};
-use core_sim::{build_test_app, run_turn};
+use core_sim::run_turn;
 use serde_json::Value;
 
 const FILE: &str = include_str!("../scenarios/war_tribe_playtest.json");
@@ -77,47 +77,6 @@ fn a_rover_tribe_marches_its_guard_and_a_battle_opens_at_a_player_camp() {
     }
     .play();
     eprintln!("war_tribe_playtest: battle opened {ticks} ticks after the load");
-}
-
-fn refusals_for(file: &Value) -> Vec<String> {
-    let app = build_test_app();
-    let ctx = ScenarioContext::from_world(&app.world);
-    parse_scenario(&file.to_string(), &ctx)
-        .err()
-        .map(|all| {
-            all.into_iter()
-                .map(|r| format!("{}: {}", r.path, r.reason))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn load_refusals(file: &Value) -> Vec<String> {
-    let text = file.to_string();
-    let context_app = build_test_app();
-    let plan = match parse_scenario(&text, &ScenarioContext::from_world(&context_app.world)) {
-        Ok(plan) => plan,
-        Err(all) => {
-            return all
-                .into_iter()
-                .map(|r| format!("{}: {}", r.path, r.reason))
-                .collect()
-        }
-    };
-    plan.with_config_layer(|| {
-        let mut app = build_test_app();
-        app.world
-            .insert_resource(core_sim::EquipmentConfigHandle::default());
-        core_sim::scenario::build_scenario_world(&mut app, &plan).map(|_| ())
-    })
-    .expect("the config layer")
-    .err()
-    .map(|all| {
-        all.into_iter()
-            .map(|r| format!("{}: {}", r.path, r.reason))
-            .collect()
-    })
-    .unwrap_or_default()
 }
 
 #[test]

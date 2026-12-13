@@ -1046,6 +1046,7 @@ pub fn finish_scenario(
         tribes::apply(world, &setup, &mut refusals);
     }
     if refusals.is_empty() {
+        bands::apply_army_learning(world, &setup);
         bands::apply_soldiers(world, &setup, &mut refusals);
     }
     let labor_replay: Result<(), ()> = 'labor: {

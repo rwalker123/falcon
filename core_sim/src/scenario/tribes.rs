@@ -30,6 +30,12 @@ pub struct TribeEntry {
     /// Optional: the works the tribe owns at load, each replayed through the `tribe_work` verb after
     /// the tribe is founded. Absent adds none.
     pub works: Option<Vec<WorkEntry>>,
+    /// Optional: `true` stands the tribe's city at load, formed by the game's own `advance_cities`
+    /// right after the tribes and their settlement stages are resolved, so the world opens (and
+    /// publishes) with the city, its wards and its Mayor. The tribe must already meet the city row
+    /// (members, settlement thresholds); a tribe that does not is refused. Absent leaves the city to
+    /// form on a later turn, or never. `false` is refused: leave the key out.
+    pub city: Option<bool>,
 }
 
 /// One tribe work, in the shape of the `tribe_work` command: a member band names it, as a player's
@@ -67,6 +73,17 @@ pub(super) fn check(
             .flatten()
             .flat_map(|entry| entry.bands.iter().map(String::as_str))
             .collect();
+        match section.army_sizes_learned {
+            Some(0) => refusals.push(ScenarioRefusal::new(
+                format!("factions[{i}].army_sizes_learned"),
+                "an army that has learned no size beyond the first leaves the key out",
+            )),
+            Some(_) if in_a_tribe.is_empty() => refusals.push(ScenarioRefusal::new(
+                format!("factions[{i}].army_sizes_learned"),
+                "a guard grows only for a tribe or city: the faction needs a `tribes` entry",
+            )),
+            _ => {}
+        }
         for (j, band) in section.bands.iter().enumerate() {
             match band.soldiers {
                 Some(0) => refusals.push(ScenarioRefusal::new(
@@ -84,6 +101,12 @@ pub(super) fn check(
         }
         for (k, entry) in section.tribes.iter().flatten().enumerate() {
             let at = format!("factions[{i}].tribes[{k}]");
+            if entry.city == Some(false) {
+                refusals.push(ScenarioRefusal::new(
+                    format!("{at}.city"),
+                    "a tribe that stands no city leaves the key out",
+                ));
+            }
             if entry.bands.len() < MIN_TRIBE_BANDS {
                 refusals.push(ScenarioRefusal::new(
                     format!("{at}.bands"),
@@ -172,6 +195,42 @@ pub(super) fn apply(world: &mut World, setup: &ScenarioSetup, refusals: &mut Vec
     // so the world opens (and publishes) with its settlement's stage rather than a turn late.
     if founded {
         world.run_system_once(crate::advance_settlements);
+    }
+    stand_cities(world, setup, refusals);
+}
+
+/// **Stand the cities the file names** (`city: true`): the game's own formation pass
+/// ([`crate::city::advance_cities`], the one every turn runs) is run once at load over the tribes
+/// just founded and their resolved settlement stages, so the city's name, seat, Mayor and wards are
+/// the game's. A flagged tribe the pass did not form a city for is refused at `tribes[k].city`.
+fn stand_cities(world: &mut World, setup: &ScenarioSetup, refusals: &mut Vec<ScenarioRefusal>) {
+    let flagged = |entry: &TribeEntry| entry.city == Some(true);
+    if !setup
+        .factions
+        .iter()
+        .any(|faction| faction.tribes.iter().flatten().any(flagged))
+    {
+        return;
+    }
+    world.run_system_once(crate::city::advance_cities);
+    for faction_setup in &setup.factions {
+        for (k, entry) in faction_setup.tribes.iter().flatten().enumerate() {
+            if !flagged(entry) {
+                continue;
+            }
+            let standing = entry
+                .bands
+                .iter()
+                .filter_map(|id| setup.spawned.get(id).copied())
+                .any(|band| world.resource::<crate::city::CityRegistry>().is_ward(band));
+            if !standing {
+                refusals.push(ScenarioRefusal::new(
+                    format!("factions[{}].tribes[{k}].city", faction_setup.file_index),
+                    "this tribe does not meet the city row at load: no city stands on it \
+                     (check the settlement thresholds, the granary and the belief of its wards)",
+                ));
+            }
+        }
     }
 }
 
