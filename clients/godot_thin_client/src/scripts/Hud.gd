@@ -715,7 +715,7 @@ func _ready() -> void:
         tile_panel, tile_chips, subject_list, _selection, _band_labor)
     _selectioncard.subject_changed.connect(_on_selection_subject_changed)
     # The units on a hex are the order of battle's to name: the card asks, it never holds the army.
-    _selectioncard.set_units_provider(func(x: int, y: int) -> Array: return _order_of_battle.units_at(x, y))
+    _selectioncard.set_units_provider(func(x: int, y: int) -> Array: return _order_of_battle.armies_at(x, y))
     _selectioncard.army_unit_requested.connect(
         func(row: Dictionary) -> void: _order_of_battle.show_unit(int(row["id"])))
     _selectioncard.roster_occupant_selected.connect(func(kind: String, id: Variant) -> void: roster_occupant_selected.emit(kind, id))
@@ -2406,15 +2406,12 @@ func show_herd_selection(herd_data: Dictionary) -> void:
     _selection.select_herd(herd_data.duplicate(true))
     _render_selection_panel(tile_info, {}, _selection.herd())
 
-## The map's select-then-cycle reached an ARMY stop — a UNITS row of the tile panel. Does what clicking that
-## row does (mine opens the order of battle on the unit, another people's lights the read-only army card), minus
+## The map's select-then-cycle reached an ARMY stop — an army row of the tile panel (one per people). Does what
+## clicking that row does (mine lights the land and opens the order of battle on the row's unit, another people's lights
+## the read-only army card), minus
 ## the `roster_occupant_selected` echo: the map is where the selection came from.
 func show_army_selection(row: Dictionary) -> void:
     _bandpanel.note_selection_occupant({})
-    if String(row["side"]) == HudArmyVocab.SIDE_OWN:
-        # An own unit has no card of its own (it opens the order of battle), so the land is the lit subject —
-        # otherwise the previous band card stays up and flips to the land on the next snapshot.
-        _selectioncard.select_land_subject()
     _selectioncard.apply_army_row(row)
     _on_selection_subject_changed()
 

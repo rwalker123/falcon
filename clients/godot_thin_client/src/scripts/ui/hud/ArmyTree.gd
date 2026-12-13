@@ -277,11 +277,91 @@ static func units_on_tile(units: Array, sighted: Array, x: int, y: int) -> Array
 			"level_word": String(sight.get("level_word", "")), "status": "", "unit": sight})
 	return rows
 
-## A units-on-tile row's identity as ONE string: `"own:12"` / `"other:7"`. A placed unit's id and a sighted
-## army's id are separate spaces, so the id alone can name two armies on one hex; `(side, id)` cannot. This is the
-## `id` the map's select-then-cycle (`MapView`'s `army` occupant kind) and `roster_occupant_selected` carry.
+## An army row's identity: `"own"` for my people, `"other:<faction>"` for another's. There is one row per people on a
+## hex, so this is the `id` the map's select-then-cycle (`MapView`'s `army` occupant kind) and `roster_occupant_selected`
+## carry.
 static func occupant_key(row: Dictionary) -> String:
-	return "%s:%d" % [String(row.get("side", "")), int(row.get("id", 0))]
+	if String(row.get("side", "")) == HudArmyVocab.SIDE_OWN:
+		return HudArmyVocab.OWN_ARMY_KEY
+	return HudArmyVocab.OTHER_ARMY_KEY_PREFIX + str(int(row.get("faction", 0)))
+
+## The lowest unit above (or equal to) every unit of `ids`, walking parent links: the unit one name stands for.
+## `NO_UNIT` when `ids` is empty or the tree gives no common unit.
+static func common_ancestor(units: Array, ids: Array) -> int:
+	var by_id := index(units)
+	var common: Array = []
+	var first := true
+	for id in ids:
+		var path: Array = []
+		for above in chain_above(by_id, int(id)):
+			path.append(id_of(above))
+		path.append(int(id))
+		if first:
+			common = path
+			first = false
+			continue
+		var shared: Array = []
+		for k in range(mini(common.size(), path.size())):
+			if common[k] != path[k]:
+				break
+			shared.append(common[k])
+		common = shared
+	return int(common.back()) if not common.is_empty() else HudArmyVocab.NO_UNIT
+
+## ONE ROW PER PEOPLE on a hex — the tile panel's army rows and the map's re-click stops, so membership is one rule
+## (`units_on_tile`, grouped). Mine first, then the other peoples in the order they were sighted.
+##
+## Mine: `{side, key, id, name, warriors, count, status, leader, units}` — `id` is the common ancestor's unit id (what
+## the order of battle opens on), `name` reads `Your army · <that unit's name>` or, when the ancestor is the people's
+## box, `Your army · N units`. `status` is the status word every unit shares, else "".
+## Another people's: `{side, key, id, faction, name, warriors, count, unit, sighted}` — `unit` is the FIRST sighted
+## army's dictionary (the read-only card's subject), `sighted` all of them, `warriors` their summed size.
+static func armies_on_tile(units: Array, sighted: Array, x: int, y: int) -> Array:
+	var rows: Array = []
+	var own_rows: Array = []
+	var by_faction: Dictionary = {}
+	var faction_order: Array = []
+	for row in units_on_tile(units, sighted, x, y):
+		if String(row["side"]) == HudArmyVocab.SIDE_OWN:
+			own_rows.append(row)
+			continue
+		var faction := int((row["unit"] as Dictionary).get(HudArmyVocab.SIGHTED_FACTION_KEY, 0))
+		if not by_faction.has(faction):
+			by_faction[faction] = []
+			faction_order.append(faction)
+		(by_faction[faction] as Array).append(row)
+	if not own_rows.is_empty():
+		var ids: Array = []
+		var soldiers := 0
+		var status := String((own_rows[0] as Dictionary)["status"])
+		for row in own_rows:
+			ids.append(int(row["id"]))
+			soldiers += int(row["warriors"])
+			if String(row["status"]) != status:
+				status = ""
+		var focus_id := common_ancestor(units, ids)
+		var focus: Dictionary = index(units).get(focus_id, {})
+		var label := String(focus.get(HudArmyVocab.UNIT_NAME_KEY, ""))
+		if focus.is_empty() or is_root(focus):
+			label = HudArmyVocab.OWN_ARMY_MANY_UNITS_FORMAT % own_rows.size()
+		rows.append({"side": HudArmyVocab.SIDE_OWN, "key": HudArmyVocab.OWN_ARMY_KEY, "id": focus_id,
+			"name": HudArmyVocab.OWN_ARMY_ROW_FORMAT % label, "warriors": soldiers, "count": own_rows.size(),
+			"status": status, "leader": String(focus.get(HudArmyVocab.UNIT_LEADER_KEY, "")), "units": own_rows})
+	for faction in faction_order:
+		var group: Array = by_faction[faction]
+		var people := String(((group[0] as Dictionary)["unit"] as Dictionary).get(HudArmyVocab.SIGHTED_PEOPLE_KEY, "")).strip_edges()
+		if people == "":
+			people = HudArmyVocab.SIGHTED_CARD_PEOPLE_FALLBACK
+		var total := 0
+		var sights: Array = []
+		for row in group:
+			total += int(row["warriors"])
+			sights.append(row["unit"])
+		rows.append({"side": HudArmyVocab.SIDE_OTHER, "key": HudArmyVocab.OTHER_ARMY_KEY_PREFIX + str(faction),
+			"faction": faction, "id": int((group[0] as Dictionary)["id"]),
+			"name": HudArmyVocab.OTHER_ARMY_ROW_FORMAT % people, "warriors": total, "count": group.size(),
+			"unit": (group[0] as Dictionary)["unit"], "sighted": sights})
+	return rows
 
 ## The unit the chart is centred on when `id` is chosen: a unit that holds others centres on itself, a Squad on its
 ## parent (so its box is on screen beside its siblings).

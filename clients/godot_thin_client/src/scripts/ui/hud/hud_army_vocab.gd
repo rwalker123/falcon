@@ -505,8 +505,23 @@ const SIDE_OTHER := "other"
 const UNIT_LEVEL_WORD_KEY := "level_word"
 ## Screen octants from east, clockwise (y grows downward): the words a heading is told in.
 const COMPASS_WORDS := ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"]
-const UNITS_HEADER := "Units"
+## The roster group header over the army rows (one per people on the hex).
+const ARMIES_HEADER := "Armies"
 const UNIT_ROW_META_FORMAT := "%d"
+## One army row per people on a hex. Mine reads `Your army · <name>`, `<name>` being the lowest unit above all of
+## my units there (or `N units` when that is the people's box); another people's reads `<people> army`.
+const OWN_ARMY_ROW_FORMAT := "Your army · %s"
+const OWN_ARMY_MANY_UNITS_FORMAT := "%d units"
+const OTHER_ARMY_ROW_FORMAT := "%s army"
+const ARMY_TOOLTIP_UNITS_ONE := "1 unit"
+const ARMY_TOOLTIP_UNITS_FORMAT := "%d units"
+const ARMY_TOOLTIP_SOLDIERS_FORMAT := "%d soldiers"
+const ARMY_TOOLTIP_JOIN := " · "
+const ARMY_TOOLTIP_STATUS_UNDERSCORE := "_"
+const ARMY_TOOLTIP_STATUS_SPACE := " "
+## The key of an `armies_on_tile` row for my own people; another people's is `OTHER_ARMY_KEY_PREFIX + faction`.
+const OWN_ARMY_KEY := "own"
+const OTHER_ARMY_KEY_PREFIX := "other:"
 const UNIT_ROW_HOME_TOOLTIP := "Open this unit in the order of battle."
 const SIGHTED_CARD_PEOPLE_KEY := "People"
 const SIGHTED_CARD_LEVEL_KEY := "Level"
@@ -522,6 +537,26 @@ const SIGHTED_CARD_HEADING_FORMAT := "Heading %s"
 const SIGHTED_CARD_ATTACK_TEXT := "Attack"
 const SIGHTED_CARD_ATTACK_TOOLTIP := "Choose which unit goes after this army."
 const SIGHTED_CARD_PEOPLE_FALLBACK := "Another people"
+
+## An `ArmyTree.armies_on_tile` row's hover: the unit count and soldiers, then (mine) the status when every unit shares
+## one, or (another people's) whether they are in sight or when they were last seen.
+static func army_row_tooltip(row: Dictionary, turn: int = 0) -> String:
+	var count := int(row.get("count", 0))
+	var parts: Array[String] = [ARMY_TOOLTIP_UNITS_ONE if count == 1 else ARMY_TOOLTIP_UNITS_FORMAT % count,
+		ARMY_TOOLTIP_SOLDIERS_FORMAT % int(row.get("warriors", 0))]
+	if String(row.get("side", "")) == SIDE_OWN:
+		var status := String(row.get("status", ""))
+		if status != "":
+			parts.append(status.replace(ARMY_TOOLTIP_STATUS_UNDERSCORE, ARMY_TOOLTIP_STATUS_SPACE))
+	else:
+		var oldest := 0
+		for sight in row.get("sighted", []):
+			oldest = maxi(oldest, ArmyTree.turns_ago(sight, turn))
+		if oldest == 0:
+			parts.append(SIGHTED_CARD_IN_SIGHT)
+		else:
+			parts.append(SIGHTED_CARD_LAST_SEEN_ONE if oldest == 1 else SIGHTED_CARD_LAST_SEEN_FORMAT % oldest)
+	return ARMY_TOOLTIP_JOIN.join(parts)
 
 ## The read-only card's `Key: value` lines for a sighted army (the drawer renders them with the shared formatter).
 static func sighted_card_lines(army: Dictionary, turn: int = 0) -> Array[String]:

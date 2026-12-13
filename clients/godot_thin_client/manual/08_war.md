@@ -81,7 +81,7 @@ Units are drawn with military map symbols in their people's colour: a **rectangl
 - A ring pulses round units in battle. A broken frame is a routed unit; an amber dot is a unit out of food.
 - An army is drawn as its symbol only, never also as a camp or band marker. A garrisoned unit is not drawn: a Squad at home and the militia are garrisoned until they leave. A unit appears as a symbol once it is out of garrison.
 - An army that goes out of sight leaves a faded outline where it was last seen, for a few turns. It cannot be attacked until it is seen again.
-- **Click a hex** to list the units on it. Your unit opens the order of battle on that unit; another people's unit opens a card with what you know of it, and **Attack** while it is in sight.
+- **Click a hex** to list the armies on it, one line per people. Your army opens the order of battle on the unit it is named after; another people's army opens a card with what you know of it, and **Attack** while it is in sight. A unit marching out is part of your army, not a band.
 
 ## Rivals at war
 

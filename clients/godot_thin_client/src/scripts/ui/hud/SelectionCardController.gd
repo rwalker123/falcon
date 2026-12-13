@@ -26,7 +26,7 @@ signal subject_changed
 # A roster subject was selected — relayed onto HudLayer.roster_occupant_selected → Main → MapView.select_occupant.
 signal roster_occupant_selected(kind: String, id: Variant)
 ## An OWN unit's row was chosen (or auto-picked): the HUD opens the order of battle on it. The payload is the
-## `ArmyTree.units_on_tile` row.
+## `ArmyTree.armies_on_tile` row; the unit to open is its `id` (the lowest unit above all of mine on the hex).
 signal army_unit_requested(row: Dictionary)
 
 # --- Collaborators handed in by HudLayer ---
@@ -40,7 +40,7 @@ var _band_labor: HudBandLaborState = null
 # The ordered chip-slot keys + the ordered roster-row keys (identity + structural flags) last rendered, so an
 # unchanged restate patches the existing nodes rather than freeing + rebuilding them (the reflow that flashes).
 var _tile_chip_slots: Array = []
-## The units on a hex: `Callable(x, y) -> Array` of `ArmyTree.units_on_tile` rows, set by the HUD (this controller
+## The armies on a hex: `Callable(x, y) -> Array` of `ArmyTree.armies_on_tile` rows (one per people), set by the HUD (this controller
 ## holds neither the army section nor the order of battle).
 var _units_provider: Callable = Callable()
 var _subject_row_keys: Array = []
@@ -307,8 +307,8 @@ func tile_contents_unseen(tile_info: Dictionary) -> bool:
 func set_units_provider(provider: Callable) -> void:
 	_units_provider = provider
 
-## The units on the selected hex (own placed units and sighted armies of other peoples).
-func units_here() -> Array:
+## The army rows on the selected hex: one for my people (all my placed units there) and one per other people sighted.
+func armies_here() -> Array:
 	if not _units_provider.is_valid() or _selection.tile_info().is_empty():
 		return []
 	var tile := _selected_tile_coords()
@@ -333,6 +333,9 @@ func _select_army_row(row: Dictionary) -> void:
 func apply_army_row(row: Dictionary) -> void:
 	_selection.note_choice_tile(_selected_tile_coords())
 	if String(row["side"]) == HudArmyVocab.SIDE_OWN:
+		# My army has no card of its own: the land is the lit subject and the order of battle opens on the unit
+		# the row is named after.
+		select_land_subject()
 		emit_signal("army_unit_requested", row)
 		return
 	_selection.select_army((row["unit"] as Dictionary).duplicate(true))
@@ -377,9 +380,9 @@ func _resolve_auto_selected_subject() -> void:
 	if not _selection.roster_units().is_empty():
 		_selection.select_unit((_selection.roster_units()[0] as Dictionary).duplicate(true))
 		emit_signal("roster_occupant_selected", "unit", int(_selection.unit().get("entity", -1)))
-	elif units_here().size() == 1:
+	elif armies_here().size() == 1:
 		# One unit on the hex and no band: its row is the subject (mine opens the order of battle).
-		_select_army_row(units_here()[0])
+		_select_army_row(armies_here()[0])
 		if not _selection.has_army():
 			_selection.set_subject(HudSelectionState.SUBJECT_LAND)
 	elif not _selection.roster_herds().is_empty():
@@ -435,15 +438,16 @@ func _subject_row_descriptors() -> Array:
 		for unit in _selection.roster_units():
 			var u: Dictionary = unit
 			rows.append({"key": ["band", int(u.get("entity", -1)), HudConst.is_player_unit(u)], "kind": "band", "data": u})
-	var here := units_here()
-	if not here.is_empty():
-		rows.append({"key": ["header", "units"], "kind": "header", "title": HudArmyVocab.UNITS_HEADER,
-			"count": here.size()})
-		for army_row in here:
-			var lit: bool = _selection.has_army() and String(army_row["side"]) == HudArmyVocab.SIDE_OTHER \
-				and int(_selection.army().get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == int(army_row["id"])
-			rows.append({"key": ["army", army_row["side"], army_row["id"], lit, army_row["name"],
-				army_row["warriors"], army_row["status"]], "kind": "army", "data": army_row, "lit": lit})
+	# One row per people on the hex, under an Armies header whose count is the number of peoples.
+	var armies := armies_here()
+	if not armies.is_empty():
+		rows.append({"key": ["header", "armies"], "kind": "header", "title": HudArmyVocab.ARMIES_HEADER,
+			"count": armies.size()})
+	for army_row in armies:
+		var lit: bool = _selection.has_army() and String(army_row["side"]) == HudArmyVocab.SIDE_OTHER \
+			and int(_selection.army().get(HudArmyVocab.SIGHTED_FACTION_KEY, -1)) == int(army_row["faction"])
+		rows.append({"key": ["army", army_row["key"], army_row["id"], lit, army_row["name"],
+			army_row["warriors"], army_row["count"]], "kind": "army", "data": army_row, "lit": lit})
 	if not _selection.roster_herds().is_empty():
 		rows.append({"key": ["header", "wildlife"], "kind": "header",
 			"title": "Wildlife", "count": _selection.roster_herds().size()})
@@ -673,10 +677,13 @@ func select_land_subject() -> void:
 ## the row's key, so the list rebuilds it rather than patching.
 func _build_army_row(row_data: Dictionary, lit: bool) -> Button:
 	var own: bool = String(row_data["side"]) == HudArmyVocab.SIDE_OWN
-	var faction: Variant = HudConst.PLAYER_FACTION_ID if own else (row_data["unit"] as Dictionary).get("faction", 0)
+	var faction: Variant = HudConst.PLAYER_FACTION_ID if own else row_data["faction"]
 	var dot := MapView.faction_color(faction, MapView.BAND_FACTION_FALLBACK_COLOR)
 	var button := _make_roster_button(lit)
+	button.tooltip_text = HudArmyVocab.army_row_tooltip(row_data, _band_labor.current_turn())
 	var row := _make_roster_row(lit, dot)
+	# No leader glyph: the symbol set has none that reads as one, so the mark slot stays empty (it holds the column).
+	row.add_child(_row_icon(null, "", lit))
 	var title := String(row_data["name"])
 	row.add_child(_roster_name_label(title, lit))
 	row.add_child(_roster_meta_label(HudArmyVocab.UNIT_ROW_META_FORMAT % int(row_data["warriors"])))

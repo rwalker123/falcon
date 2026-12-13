@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 136
+const EXPECTED_CHECKPOINTS := 143
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -112,7 +112,20 @@ const NEAREST_BAND_TILE := Vector2i(6, 26)
 # The army-cycle state (#984): the occupant-cycle hex gains an OWN placed unit and a SIGHTED army (so the hex
 # lists band, units and a herd), and a second hex holds ONLY a sighted army.
 const ARMY_CYCLE_OWN_UNIT := 4
+# A second own unit under the SAME parent as the first (the row names that parent), and a third on another branch
+# (guard 20 under the people's box) that pushes the common ancestor up to the root.
+const ARMY_CYCLE_OWN_SIBLING := 5
+const ARMY_CYCLE_OTHER_GUARD := 20
+const ARMY_CYCLE_OTHER_BRANCH_UNIT := 21
 const ARMY_CYCLE_SIGHTED_UNIT := 811
+# A second sighted unit of the SAME people: it joins the one row, its size summed.
+const ARMY_CYCLE_SIGHTED_SECOND := 813
+const ARMY_CYCLE_SIGHTED_FACTION := 2
+const ARMY_CYCLE_SIGHTED_SIZE := 12
+const ARMY_CYCLE_SIGHTED_SECOND_SIZE := 5
+# The march party's population row: an army's detached party, which must be nobody's band.
+const ARMY_CYCLE_MARCH_PARTY_ENTITY := 402
+const ARMY_CYCLE_MARCH_PARTY_SIZE := 10
 const ARMY_ONLY_TILE := Vector2i(20, 8)
 const ARMY_ONLY_SIGHTED_UNIT := 812
 const ARMY_CYCLE_TURN := 40
@@ -926,21 +939,43 @@ func _chip_tooltip(strip: Node, index: int) -> String:
 
 
 ## The own placed unit and the sighted armies of the army-cycle states.
-func _army_cycle_units() -> Array:
+func _army_cycle_units(with_other_branch: bool = false) -> Array:
 	var rows: Array = ArmyFx.marching()
+	var template: Dictionary = {}
+	var guard_template: Dictionary = {}
 	for unit in rows:
-		if int(unit["id"]) == ARMY_CYCLE_OWN_UNIT:
+		var id := int(unit["id"])
+		if id == ARMY_CYCLE_OWN_UNIT or id == ARMY_CYCLE_OWN_SIBLING:
 			unit["x"] = CYCLE_TILE.x
 			unit["y"] = CYCLE_TILE.y
+		if id == ARMY_CYCLE_OWN_UNIT:
+			template = unit
+		if id == ArmyFx.BAND_UNIT:
+			guard_template = unit
+	if with_other_branch:
+		var guard: Dictionary = guard_template.duplicate(true)
+		guard["id"] = ARMY_CYCLE_OTHER_GUARD
+		guard["parent"] = ArmyFx.ROOT
+		guard["name"] = "Hill Guard"
+		rows.append(guard)
+		var squad: Dictionary = template.duplicate(true)
+		squad["id"] = ARMY_CYCLE_OTHER_BRANCH_UNIT
+		squad["parent"] = ARMY_CYCLE_OTHER_GUARD
+		squad["name"] = "Hill Squad"
+		rows.append(squad)
 	return rows
 
 func _army_cycle_sighted() -> Array:
 	return [
-		{"unit": ARMY_CYCLE_SIGHTED_UNIT, "faction": 2, "unit_name": "Riverfolk Spears", "people_name": "Riverfolk",
-			"x": CYCLE_TILE.x, "y": CYCLE_TILE.y, "size": 12, "first_seen_turn": ARMY_CYCLE_TURN - 3, "level": 1,
+		{"unit": ARMY_CYCLE_SIGHTED_UNIT, "faction": ARMY_CYCLE_SIGHTED_FACTION, "unit_name": "Riverfolk Spears",
+			"people_name": "Riverfolk", "x": CYCLE_TILE.x, "y": CYCLE_TILE.y, "size": ARMY_CYCLE_SIGHTED_SIZE,
+			"first_seen_turn": ARMY_CYCLE_TURN - 3, "level": 0, "level_word": "Squad", "status": "marching",
+			"prev_x": CYCLE_TILE.x - 1, "prev_y": CYCLE_TILE.y, "in_sight": true, "last_seen_turn": ARMY_CYCLE_TURN},
+		{"unit": ARMY_CYCLE_SIGHTED_SECOND, "faction": ARMY_CYCLE_SIGHTED_FACTION, "unit_name": "Riverfolk Archers", "people_name": "Riverfolk",
+			"x": CYCLE_TILE.x, "y": CYCLE_TILE.y, "size": ARMY_CYCLE_SIGHTED_SECOND_SIZE, "first_seen_turn": ARMY_CYCLE_TURN - 3, "level": 1,
 			"level_word": "Platoon", "status": "marching", "prev_x": CYCLE_TILE.x - 1, "prev_y": CYCLE_TILE.y,
 			"in_sight": true, "last_seen_turn": ARMY_CYCLE_TURN},
-		{"unit": ARMY_ONLY_SIGHTED_UNIT, "faction": 2, "unit_name": "Reed Scouts", "people_name": "Riverfolk",
+		{"unit": ARMY_ONLY_SIGHTED_UNIT, "faction": ARMY_CYCLE_SIGHTED_FACTION, "unit_name": "Reed Scouts", "people_name": "Riverfolk",
 			"x": ARMY_ONLY_TILE.x, "y": ARMY_ONLY_TILE.y, "size": 4, "first_seen_turn": ARMY_CYCLE_TURN - 9, "level": 0,
 			"level_word": "Squad", "status": "arrived", "prev_x": ARMY_ONLY_TILE.x, "prev_y": ARMY_ONLY_TILE.y,
 			"in_sight": true, "last_seen_turn": ARMY_CYCLE_TURN},
@@ -974,6 +1009,16 @@ func _army_cycle_snapshot() -> Dictionary:
 	var snap := _cycle_map_snapshot()
 	# ONE herd: the smallest hex that has a band, an own unit, a sighted army and a herd.
 	snap["herds"] = [(snap["herds"] as Array)[0]]
+	# An army's march party on the same hex: a population row carrying the attack mission. It is the ARMY, so it
+	# must be neither listed under Bands nor a stop of the ring.
+	var party: Dictionary = ((snap["populations"] as Array)[0] as Dictionary).duplicate(true)
+	party["entity"] = ARMY_CYCLE_MARCH_PARTY_ENTITY
+	party["id"] = "1st Ten"
+	party["size"] = ARMY_CYCLE_MARCH_PARTY_SIZE
+	party["is_expedition"] = true
+	party["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_ATTACK
+	party["expedition_phase"] = "outbound"
+	(snap["populations"] as Array).append(party)
 	return snap
 
 func _run_army_cycle() -> void:
@@ -993,17 +1038,56 @@ func _run_army_cycle() -> void:
 	m.army_selected.connect(h._hud.show_army_selection)
 	m.land_selected.connect(h._hud.show_land_selection)
 	h._hud.roster_occupant_selected.connect(m.select_occupant)
-	var own_key := "own:%d" % ARMY_CYCLE_OWN_UNIT
-	var other_key := "other:%d" % ARMY_CYCLE_SIGHTED_UNIT
+	var own_key := HudArmyVocab.OWN_ARMY_KEY
+	var other_key := HudArmyVocab.OTHER_ARMY_KEY_PREFIX + str(ARMY_CYCLE_SIGHTED_FACTION)
 	var expected: Array = ["unit:%d" % CYCLE_BAND_ENTITY, "army:" + own_key, "army:" + other_key,
 		"herd:%s" % CYCLE_HERD_FIRST_ID, "land:"]
 	var ring: Array = m._selection_cycle_on_tile(CYCLE_TILE.x, CYCLE_TILE.y)
+	# The march party is nobody's band: not in the map's band list for the hex, not a ring stop.
+	var party_listed := false
+	for unit in m._units_on_tile(CYCLE_TILE.x, CYCLE_TILE.y):
+		party_listed = party_listed or int(unit.get("entity", -1)) == ARMY_CYCLE_MARCH_PARTY_ENTITY
+	for entry in ring:
+		party_listed = party_listed or (String(entry["kind"]) == "unit" \
+			and int((entry["data"] as Dictionary).get("entity", -1)) == ARMY_CYCLE_MARCH_PARTY_ENTITY)
+	var populated: Array = m._tile_info_at(CYCLE_TILE.x, CYCLE_TILE.y).get("units", [])
+	h._assert_hud("army cycle: an army's march party is NOT a band (not in the band list, not in the ring); the band is (%d bands)" % populated.size(),
+		not party_listed and populated.size() == 1)
 	var seen: Array = []
 	for i in range(ring.size()):
 		m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)
 		await h._settle()
 		seen.append(_army_cycle_selected_identity(m))
 		if i == 2:
+			# The panel at the sighted army stop: one band, one own army row, one row for the other people.
+			var army_rows: Array = h._hud._selectioncard.armies_here()
+			var own_army: Dictionary = army_rows[0]
+			var other_army: Dictionary = army_rows[1]
+			var sibling_sum := 0
+			for unit in _army_cycle_units():
+				if int(unit["id"]) == ARMY_CYCLE_OWN_UNIT or int(unit["id"]) == ARMY_CYCLE_OWN_SIBLING:
+					sibling_sum += int(unit["warriors"])
+			h._assert_hud("army cycle: two own units under one parent make ONE row named after that parent, soldiers summed (got %s, %d)" % [own_army["name"], own_army["warriors"]],
+				army_rows.size() == 2 and own_army["count"] == 2 \
+				and own_army["name"] == HudArmyVocab.OWN_ARMY_ROW_FORMAT % "Reed Guard" and own_army["warriors"] == sibling_sum)
+			h._assert_hud("army cycle: two sighted units of one people make ONE row with the summed size (got %s, %d)" % [other_army["name"], other_army["warriors"]],
+				other_army["count"] == 2 and other_army["name"] == HudArmyVocab.OTHER_ARMY_ROW_FORMAT % "Riverfolk" \
+				and other_army["warriors"] == ARMY_CYCLE_SIGHTED_SIZE + ARMY_CYCLE_SIGHTED_SECOND_SIZE)
+			var tip := HudArmyVocab.army_row_tooltip(own_army, ARMY_CYCLE_TURN)
+			h._assert_hud("army cycle: the own row's tooltip states its unit count and soldiers (got '%s')" % tip,
+				tip.contains(HudArmyVocab.ARMY_TOOLTIP_UNITS_FORMAT % 2) and tip.contains(HudArmyVocab.ARMY_TOOLTIP_SOLDIERS_FORMAT % sibling_sum))
+			var header_at := -1
+			var first_army_at := -1
+			var descriptors: Array = h._hud._selectioncard._subject_row_descriptors()
+			for k in range(descriptors.size()):
+				var d: Dictionary = descriptors[k]
+				if String(d["kind"]) == "header" and String(d["title"]) == HudArmyVocab.ARMIES_HEADER:
+					header_at = k
+				if String(d["kind"]) == "army" and first_army_at < 0:
+					first_army_at = k
+			h._assert_hud("army cycle: an Armies header counts the army rows (peoples) and the army rows follow it",
+				header_at >= 0 and int(descriptors[header_at]["count"]) == army_rows.size() and first_army_at == header_at + 1)
+			await h._save("tile_panel_army_rows")
 			# The sighted army stop: the HUD lights it, and it survives the next snapshot's replay.
 			h._assert_hud("army cycle: the sighted army stop lights SUBJECT_ARMY with that army in the HUD",
 				h._hud._selection._selected_subject == HudSelectionState.SUBJECT_ARMY \
@@ -1014,7 +1098,7 @@ func _run_army_cycle() -> void:
 			h._assert_hud("army cycle: the sighted army survives a refresh_selection_payload -> reapply_selection round trip",
 				h._hud._selection._selected_subject == HudSelectionState.SUBJECT_ARMY \
 				and m.selected_army_key == other_key)
-	h._assert_hud("army cycle: ring order is band, own unit, sighted army, herd, land (got %s)" % str(seen),
+	h._assert_hud("army cycle: ring order is band, own army, other people's army, herd, land (got %s)" % str(seen),
 		seen == expected)
 	m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)
 	h._assert_hud("army cycle: the click after the land WRAPS to the band",
@@ -1052,7 +1136,7 @@ func _run_army_cycle() -> void:
 		and own_sel._selected_unit.is_empty() and own_sel._selected_herd.is_empty() and own_sel._selected_army.is_empty())
 	# A panel UNITS-row click re-anchors the ring: pick the own unit's row, re-click, land on the next member.
 	var own_row: Dictionary = {}
-	for row in h._hud._selectioncard.units_here():
+	for row in h._hud._selectioncard.armies_here():
 		if ArmyTree.occupant_key(row) == own_key:
 			own_row = row
 	h._hud._selectioncard._on_army_row_pressed(own_row)
@@ -1070,8 +1154,15 @@ func _run_army_cycle() -> void:
 	var second := _army_cycle_selected_identity(m)
 	m.handle_hex_click(ARMY_ONLY_TILE.x, ARMY_ONLY_TILE.y, MOUSE_BUTTON_LEFT)
 	h._assert_hud("army cycle: a hex holding only a sighted army cycles army <-> land",
-		first == "army:other:%d" % ARMY_ONLY_SIGHTED_UNIT and second == "land:" \
+		first == "army:" + other_key and second == "land:" \
 		and _army_cycle_selected_identity(m) == first)
+	# A third own unit from ANOTHER branch pulls the common ancestor up to the people's box: "N units".
+	h._hud.update_army(_army_cycle_units(true))
+	m.set_army_units(_army_cycle_units(true))
+	var wide_rows: Array = m._armies_on_tile(CYCLE_TILE.x, CYCLE_TILE.y)
+	h._assert_hud("army cycle: a unit from another branch makes the row fall back to the root, read '3 units' (got %s)" % str(wide_rows[0]["name"]),
+		wide_rows[0]["name"] == HudArmyVocab.OWN_ARMY_ROW_FORMAT % (HudArmyVocab.OWN_ARMY_MANY_UNITS_FORMAT % 3) \
+		and wide_rows[0]["id"] == ArmyFx.ROOT)
 	h._hud.order_of_battle().close()
 	m.tile_selected.disconnect(h._hud.show_tile_selection)
 	m.unit_selected.disconnect(h._hud.show_unit_selection)

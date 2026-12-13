@@ -20,8 +20,8 @@ signal overlay_legend_changed(legend: Dictionary)
 signal overlay_channels_ingested()
 signal unit_selected(unit: Dictionary)
 signal herd_selected(herd: Dictionary)
-## The select-then-cycle click reached an ARMY stop (a UNITS row of the tile panel): the
-## `ArmyTree.units_on_tile` row, own or sighted.
+## The select-then-cycle click reached an ARMY stop (one army row of the tile panel, one per people): the
+## `ArmyTree.armies_on_tile` row, mine or another people's.
 signal army_selected(row: Dictionary)
 # ⛔ **RETIRED: `herd_quick_hunt_requested(herd_id)`** — *"Double-click on a herd (Early-Game Labor
 # slice 3b): a convenience that assigns the player band's idle workers to hunt this herd (Main →
@@ -298,9 +298,8 @@ const MARKER_CATEGORY_HERD := "herd"
 # `Hud.roster_occupant_selected` → `Main._on_hud_roster_occupant_selected`, so they must match.
 # ---------------------------------------------------------------------------
 const OCCUPANT_KIND_UNIT := "unit"
-# An ARMY is a row of the tile panel's UNITS group (`ArmyTree.units_on_tile`): my own placed unit or another
-# people's sighted army. Its id is the `ArmyTree.occupant_key` string — `(side, id)`, because the two id spaces
-# overlap.
+# An ARMY is a row of the tile panel's army rows (`ArmyTree.armies_on_tile`, ONE per people): mine, or another
+# people's sighted army. Its id is the `ArmyTree.occupant_key` string: "own", or "other:<faction>".
 const OCCUPANT_KIND_ARMY := "army"
 const OCCUPANT_KIND_HERD := "herd"
 const OCCUPANT_KIND_LAND := "land"
@@ -3483,7 +3482,7 @@ func _occupant_home_tile(kind: String, id) -> Vector2i:
 	if kind == OCCUPANT_KIND_LAND:
 		return selected_tile
 	if kind == OCCUPANT_KIND_ARMY:
-		# A UNITS row is always on the hex the panel is showing, which is the selected one — like the land.
+		# An army row is always on the hex the panel is showing, which is the selected one — like the land.
 		return selected_tile
 	if kind == OCCUPANT_KIND_UNIT:
 		for unit in units:
@@ -4071,6 +4070,11 @@ func _units_on_tile(col: int, row: int) -> Array:
 	for unit in units:
 		if _unit_hidden_by_fog(unit):
 			continue
+		# An army's march party is the ARMY, not a band: the army row states its soldiers, so listing it here too
+		# would count them twice (Bands roster, re-click ring and band hit test all read this chokepoint).
+		if bool(unit.get("is_expedition", false)) \
+				and String(unit.get("expedition_mission", "")) == HudExpeditionVocab.EXPEDITION_MISSION_ATTACK:
+			continue
 		var position: Array = Array(unit.get("pos", []))
 		if position.size() != 2:
 			continue
@@ -4186,12 +4190,12 @@ func _roads_on_tile(col: int, row: int) -> Array:
 	var found: Variant = road_tile_lookup.get(Vector2i(col, row), null)
 	return found if found is Array else []
 
-## The armies on a hex — the tile panel's UNITS group, from the ONE rule the panel and the map's unit
-## symbols share (`ArmyTree.units_on_tile`), never re-derived here. Deep-copied like the other two
+## The armies on a hex — the tile panel's army rows (one per people), from the ONE rule the panel and the map's unit
+## symbols share (`ArmyTree.armies_on_tile`, built on `units_on_tile`), never re-derived here. Deep-copied like the other two
 ## chokepoints, so a click's payload mutates nothing the army lists hold.
 func _armies_on_tile(col: int, row: int) -> Array:
 	var rows: Array = []
-	for army_row in ArmyTree.units_on_tile(army_units, sighted_armies, col, row):
+	for army_row in ArmyTree.armies_on_tile(army_units, sighted_armies, col, row):
 		rows.append((army_row as Dictionary).duplicate(true))
 	return rows
 

@@ -31,6 +31,11 @@ const EXPEDITION_MISSION_TRADE := "trade"
 
 const EXPEDITION_MISSION_STATION := "station"
 
+## **AN ARMY'S MARCH PARTY** — the detached party a unit (or a militia war party) becomes when sent at a camp
+## (`ExpeditionMission::Attack`). It is the ARMY, not a band: the units rows state its soldiers, so a population row
+## carrying this mission is kept out of every band list.
+const EXPEDITION_MISSION_ATTACK := "attack"
+
 ## **AN ENVOY** (early diplomacy C2): a party with no cargo that walks a treaty proposal to another people's
 ## band and posts it on arrival. It carries `envoy_terms` on its cohort row.
 const EXPEDITION_MISSION_ENVOY := "envoy"

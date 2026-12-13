@@ -44,7 +44,7 @@ The `entry.get("label", "")` this replaced read a key the wire has never sent, s
 ## Select-then-cycle — one hex, one ring of SUBJECTS
 
 Re-clicking the already-selected hex advances the selection through **everything the tile panel
-lists**: every band, every army (the panel's UNITS group), every herd, and the LAND.
+lists**: every band, every army (one stop per PEOPLE on the hex), every herd, and the LAND.
 `_selection_cycle_on_tile` **is** that ring — `_occupants_on_tile` (every `_units_on_tile` entry,
 then every `_armies_on_tile` entry, then every `_herds_on_tile` entry, each tagged `{kind, data}` via
 `OCCUPANT_KEY_*` / `OCCUPANT_KIND_*`) with `LAND_CYCLE_ENTRY` appended. So a hex with one animal
@@ -52,17 +52,24 @@ toggles herd ↔ land, a hex with only a sighted army toggles army ↔ land, a h
 army and a herd runs band → army → herd → land → band, and no row of the panel is unreachable from
 the map.
 
-**An army is the fourth occupant kind (`OCCUPANT_KIND_ARMY`, equal to `HudSelectionState.SUBJECT_ARMY`).**
-`_armies_on_tile` returns deep copies of `ArmyTree.units_on_tile(army_units, sighted_armies, x, y)` —
-the one membership rule the panel and the map's unit symbols share, so no fog gate of its own. An
-army's identity is `ArmyTree.occupant_key(row)` (`"own:12"` / `"other:7"`): a placed unit's id and a
-sighted army's id are separate spaces. MapView holds it as `selected_army_key`, mutually exclusive
-with `selected_unit_id` / `selected_herd_id` (all three empty = the land). The army stop emits
-`army_selected(row)` → `Main` → `Hud.show_army_selection`, which does what a UNITS row click does
-(`SelectionCardController.apply_army_row`: mine opens the order of battle — and, on this map path, first lights the
-land so no previous band card stays up — another people's lights the army card) without echoing `roster_occupant_selected` back; a panel row click emits it with the `army`
-kind so the ring re-anchors. `ui_preview`'s `tile_panel` chapter walks every selectable
-`_subject_row_descriptors` kind through an explicit table and fails on an unmapped kind.
+**An army is the fourth occupant kind (`OCCUPANT_KIND_ARMY`, equal to `HudSelectionState.SUBJECT_ARMY`), and
+there is ONE per people on the hex.** `_armies_on_tile` returns deep copies of
+`ArmyTree.armies_on_tile(army_units, sighted_armies, x, y)` — `units_on_tile` grouped: all my placed units there are one
+row (named after their lowest common ancestor in the order of battle, or `N units` when that is the people's box), and
+the sighted armies group by faction into one `<people> army` row with the summed size. The same static feeds the tile
+panel, so membership is one rule with no fog gate of its own. An army's identity is `ArmyTree.occupant_key(row)`:
+`"own"` or `"other:<faction>"`. MapView holds it as `selected_army_key`, mutually exclusive with `selected_unit_id` /
+`selected_herd_id` (all three empty = the land). The army stop emits `army_selected(row)` → `Main` →
+`Hud.show_army_selection` → `SelectionCardController.apply_army_row`, which does what a panel row click does: mine
+lights the land and opens the order of battle on the row's unit; another people's lights the read-only card for its first
+sighted unit. It does not echo `roster_occupant_selected` back; a panel row click emits it with the `army` kind so the
+ring re-anchors. `ui_preview`'s `tile_panel` chapter walks every selectable `_subject_row_descriptors` kind through an
+explicit table and fails on an unmapped kind.
+
+**A march party is not a band.** A population row with `is_expedition` and `expedition_mission == "attack"` (the party
+a Squad march or a militia war party becomes) is dropped at `_units_on_tile`, so the Bands roster, the ring and the
+band hit test all agree; its soldiers are counted once, in the army row. The map still draws its expedition flag from
+`units`; clicking that hex selects the army row (or land), not an expedition card.
 
 **Order: bands, then armies, then herds, then LAND last.** Bands-first is the older half of the contract — a
 band still wins the first click on a shared hex — and putting the land at the END is what keeps the
