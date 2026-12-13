@@ -895,7 +895,7 @@ func _awaiting_orders_attention(expeditions: Array) -> Array:
             "label": HudFormat.expedition_phase_label(HudExpeditionVocab.EXPEDITION_PHASE_AWAITING,
                 String(exp.get("expedition_mission", ""))),
             "detail": HudAttentionVocab.ATTENTION_AWAITING_DETAIL_FORMAT % [
-                DetailFormat.expedition_mission_label(String(exp.get("expedition_mission", ""))),
+                DetailFormat.party_mission_label(exp),
                 _expedition_objective(exp)],
             "x": x, "y": y,
         })

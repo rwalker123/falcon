@@ -2,17 +2,6 @@
 
 *To do: this chapter lists the large systems that are designed but not yet in the game. Smaller planned features are listed under **Coming later** at the end of each chapter.*
 
-## War
-
-Fighting between peoples. *Not built:* today the only fighting is with animals. (#500)
-
-- **Battles** fought over several rounds, where either side can break and run or pull back in order (#850)
-- **Choosing defenders** when a battle starts (#876)
-- **Training and replacements** for fighters (#957)
-- **Combined arms**: different kinds of fighters that work together (#501)
-- **Consequences**: attacking breaks treaties and costs goodwill (#954)
-- **Walls, fortifications and sieges** (#694)
-
 ## Nations and government
 
 What comes after the city. *Not built:* leadership currently stops at the city. (#696, #695, #693)

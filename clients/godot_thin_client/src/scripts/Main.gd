@@ -428,6 +428,16 @@ func _ready() -> void:
             hud.connect("tribe_command_requested", Callable(self, "_on_hud_tribe_command"))
         if hud.has_signal("open_borders_requested") and not hud.is_connected("open_borders_requested", Callable(self, "_on_hud_open_borders")):
             hud.connect("open_borders_requested", Callable(self, "_on_hud_open_borders"))
+        if hud.has_signal("warrior_settings_requested") and not hud.is_connected("warrior_settings_requested", Callable(self, "_on_hud_warrior_settings")):
+            hud.connect("warrior_settings_requested", Callable(self, "_on_hud_warrior_settings"))
+        if hud.has_signal("battle_order_requested") and not hud.is_connected("battle_order_requested", Callable(self, "_on_hud_battle_order")):
+            hud.connect("battle_order_requested", Callable(self, "_on_hud_battle_order"))
+        if hud.has_signal("unit_order_requested") and not hud.is_connected("unit_order_requested", Callable(self, "_on_hud_unit_order")):
+            hud.connect("unit_order_requested", Callable(self, "_on_hud_unit_order"))
+        if hud.has_signal("battle_panel_closed") and not hud.is_connected("battle_panel_closed", Callable(self, "_on_hud_battle_panel_closed")):
+            hud.connect("battle_panel_closed", Callable(self, "_on_hud_battle_panel_closed"))
+        if hud.has_signal("camp_story_map_changed") and not hud.is_connected("camp_story_map_changed", Callable(self, "_on_hud_camp_story_map_changed")):
+            hud.connect("camp_story_map_changed", Callable(self, "_on_hud_camp_story_map_changed"))
         if hud.has_signal("diplomacy_command_requested") and not hud.is_connected("diplomacy_command_requested", Callable(self, "_on_hud_diplomacy_command")):
             hud.connect("diplomacy_command_requested", Callable(self, "_on_hud_diplomacy_command"))
         if hud.has_signal("improvement_requested") and not hud.is_connected("improvement_requested", Callable(self, "_on_hud_improvement")):
@@ -1112,6 +1122,29 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         _hud_invoke("update_contact_lessons", [snapshot["contact_lessons"]])
     if snapshot.has("discovered_sites") and SnapshotSections.changed(snapshot, "discovered_sites"):
         _hud_invoke("update_discoveries", [snapshot["discovered_sites"]])
+    # The viewer's own camp battles: a whole-section replace, so presence is the change signal and an
+    # empty list means "no battle now".
+    if snapshot.has("battles") and SnapshotSections.changed(snapshot, "battles"):
+        _hud_invoke("update_battles", [snapshot["battles"]])
+        if map_view != null and map_view.has_method("set_battle_rows"):
+            map_view.set_battle_rows(snapshot["battles"])
+    # The viewer's own order of battle: a whole-section replace like `battles`.
+    if snapshot.has("army") and SnapshotSections.changed(snapshot, "army"):
+        _hud_invoke("update_army", [snapshot["army"]])
+        if map_view != null and map_view.has_method("set_army_units"):
+            map_view.set_army_units(snapshot["army"])
+    if snapshot.has("army_learning") and SnapshotSections.changed(snapshot, "army_learning"):
+        _hud_invoke("update_army_learning", [snapshot["army_learning"]])
+    # The armies of other peoples the viewer's people has sighted: the order of battle's pickers and the
+    # event dock's Attack buttons both read it.
+    if snapshot.has("sighted_armies") and SnapshotSections.changed(snapshot, "sighted_armies"):
+        _hud_invoke("update_sighted_armies", [snapshot["sighted_armies"]])
+        if map_view != null and map_view.has_method("set_sighted_armies"):
+            map_view.set_sighted_armies(snapshot["sighted_armies"])
+        _event_dock_invoke("set_sighted_armies", [snapshot["sighted_armies"]])
+    # The viewer's camps an enemy unit holds, awaiting its victory order (a whole-section replace).
+    if snapshot.has("occupations") and SnapshotSections.changed(snapshot, "occupations"):
+        _hud_invoke("update_occupations", [snapshot["occupations"]])
     if snapshot.has("grid"):
         _hud_invoke("set_grid_dimensions", [snapshot["grid"]])
     if snapshot.has("food_modules") and SnapshotSections.changed(snapshot, "food_modules"):
@@ -1157,13 +1190,12 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         # The KIT ROSTER + the FIVE job defaults, forwarded as ONE call: the compose sheets' pickers
         # need the list and the "what does the verb take when I name none" answer together, and a
         # roster ingested without its defaults would open every picker on nothing. Gated on `kits`
-        # alone — the defaults are scalars riding the same section and change with it. The scout and
-        # warrior entries arrived with the expanded roster; before it the band-wide roles had no kit
-        # axis and so no default to name. The EXPEDITION entry arrived with the ranging kit, which is
+        # alone — the defaults are scalars riding the same section and change with it. The scout
+        # entry arrived with the expanded roster; the Warrior has no kit and so no default. The EXPEDITION entry arrived with the ranging kit, which is
         # what a provisioned party gathers and hunts on (`KitRoster.JOB_EXPEDITION`).
         _hud_invoke("update_kit_roster", [snapshot["kits"],
             snapshot.get("default_hunt_kit_id", ""), snapshot.get("default_forage_kit_id", ""),
-            snapshot.get("default_scout_kit_id", ""), snapshot.get("default_warrior_kit_id", ""),
+            snapshot.get("default_scout_kit_id", ""),
             snapshot.get("default_expedition_kit_id", ""),
             snapshot.get("default_extract_kit_id", "")])
     # The CRAFTING CATALOGUES, forwarded as ONE call for the reason the kit roster is: they are one
@@ -1699,6 +1731,11 @@ static func format_send_expedition(payload: Dictionary) -> Dictionary:
     # …and the kit LAST, after the positionals: the parser lifts the pair out of the tail before
     # reading them, but a human reading the log should see the positional grammar unbroken.
     line += _kit_token(payload)
+    # **A SCOUT THAT FOLLOWS AN ARMY** (`docs/plan_battles.md`, "Camp under attack"): `follow <enemy_unit>` sits after
+    # the kit and before the strangers order and the pack. The server refuses it unless that army is in sight.
+    var follow_unit := int(payload.get("follow_unit", 0))
+    if follow_unit > 0:
+        line += " follow %d" % follow_unit
     # **THEN THE STRANGERS ORDER, THEN THE PACK** (early diplomacy) -- the grammar's own order. Keep is
     # the default and is not spelled, so a scout that never touched the sheet's new rows emits the
     # line it always did. A pack closes the grammar: it is the verb's last words.
@@ -2693,6 +2730,169 @@ static func format_band_order(payload: Dictionary) -> Dictionary:
             return {"line": "%s %s%s" % [head, action, address], "message": message}
     return {}
 
+## **`warrior_settings <faction> <band> [defence=<0..1>] [militia=<n>] [pursue=on|off] [front=strike_hard|wear_down]`** --
+## the band's settings for the next battle at its camp (`docs/plan_battles.md`): `militia` is a head COUNT (the
+## militia card's stepper). Only the keys the payload NAMES are sent, so one control sends one setting and leaves
+## the others as the sim holds them. Declines on no band, on no setting and on a negative militia.
+static func format_warrior_settings(payload: Dictionary) -> Dictionary:
+    var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
+    if band_id == HudConst.NO_BAND_ID:
+        return {}
+    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
+    var line := "warrior_settings %d %d" % [faction, band_id]
+    var named := 0
+    if payload.has("defence"):
+        var share := clampf(float(payload["defence"]), 0.0, 1.0)
+        line += " " + HudBattleVocab.SETTING_DEFENCE_FORMAT % String.num(
+            share, HudBattleVocab.DEFENCE_SHARE_DECIMALS)
+        named += 1
+    if payload.has("militia"):
+        var militia := int(payload["militia"])
+        if militia < 0:
+            return {}
+        line += " " + HudBattleVocab.SETTING_MILITIA_FORMAT % militia
+        named += 1
+    if payload.has("pursue"):
+        line += " " + HudBattleVocab.SETTING_PURSUE_FORMAT % (
+            HudBattleVocab.TOKEN_ON if bool(payload["pursue"]) else HudBattleVocab.TOKEN_OFF)
+        named += 1
+    if payload.has("front"):
+        var front := String(payload["front"]).strip_edges().to_lower()
+        if not HudBattleVocab.FRONTS.has(front):
+            return {}
+        line += " " + HudBattleVocab.SETTING_FRONT_FORMAT % front
+        named += 1
+    if named == 0:
+        return {}
+    return {"line": line, "message": HudBattleVocab.WARRIOR_SETTINGS_MESSAGE}
+
+## **`battle_order <faction> <band> army|militia hold|regroup|retreat [pursue=on|off] [front=strike_hard|wear_down]`** -- one group's
+## order for the next round of the battle at the band's camp. The pack is never orderable and the
+## militia cannot retreat, so those decline here rather than reaching a server that refuses them.
+static func format_battle_order(payload: Dictionary) -> Dictionary:
+    var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
+    var group := String(payload.get("group", "")).strip_edges().to_lower()
+    var order := String(payload.get("order", "")).strip_edges().to_lower()
+    var group_token := group
+    if group == HudBattleVocab.GROUP_UNIT:
+        var unit_id := int(payload.get("unit_id", HudArmyVocab.NO_UNIT))
+        if unit_id == HudArmyVocab.NO_UNIT:
+            return {}
+        group_token = HudBattleVocab.UNIT_GROUP_TOKEN_FORMAT % unit_id
+    elif not HudBattleVocab.GROUPS_ORDERABLE.has(group):
+        return {}
+    if band_id == HudConst.NO_BAND_ID or not HudBattleVocab.ORDERS.has(order):
+        return {}
+    if group == HudBattleVocab.GROUP_MILITIA and order == HudBattleVocab.ORDER_RETREAT:
+        return {}
+    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
+    var line := "battle_order %d %d %s %s" % [faction, band_id, group_token, order]
+    if payload.has("pursue"):
+        line += " " + HudBattleVocab.SETTING_PURSUE_FORMAT % (
+            HudBattleVocab.TOKEN_ON if bool(payload["pursue"]) else HudBattleVocab.TOKEN_OFF)
+    if payload.has("front"):
+        var front := String(payload["front"]).strip_edges().to_lower()
+        if not HudBattleVocab.FRONTS.has(front):
+            return {}
+        line += " " + HudBattleVocab.SETTING_FRONT_FORMAT % front
+    return {"line": line, "message": HudBattleVocab.BATTLE_ORDER_MESSAGE_FORMAT % [group.capitalize(), order]}
+
+## **`unit_<verb> <faction> ...`** -- one order-of-battle command (`docs/plan_battles.md`, "The order of battle").
+## The payload's `verb` names it: `new` (`unit`, the parent), `war_party` (`band_id`, `warriors`, `target_band`, optional
+## `food`; spelled `war_party <f> <band> <count> <target> [food=<n>]`), `resize` (`unit`, `warriors`, 0 allowed),
+## `disband` (`unit`), `rename` (`unit`, `name`), `orders` (`unit` and `follow`, or any of `defence` / `front` /
+## `pursue`), `request` (`unit`, `item`, and a `count` -- absent means back to the default) and `move`
+## (`unit`, `parent`). Declines on an unknown verb, a missing id, or a setting the grammar does not know.
+static func format_unit_order(payload: Dictionary) -> Dictionary:
+    var verb := String(payload.get(HudArmyVocab.VERB_KEY, ""))
+    if not HudArmyVocab.VERBS.has(verb):
+        return {}
+    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
+    var unit := int(payload.get(HudArmyVocab.PAYLOAD_UNIT, HudArmyVocab.NO_UNIT))
+    var head := "unit_%s %d" % [verb if verb != HudArmyVocab.VERB_ORDERS else "orders", faction]
+    if verb == HudArmyVocab.VERB_WAR_PARTY:
+        var band := int(payload.get(HudArmyVocab.PAYLOAD_BAND, HudConst.NO_BAND_ID))
+        var people := int(payload.get(HudArmyVocab.PAYLOAD_WARRIORS, 0))
+        var aim := int(payload.get(HudArmyVocab.PAYLOAD_TARGET, HudConst.NO_BAND_ID))
+        if band == HudConst.NO_BAND_ID or people <= 0 or aim == HudConst.NO_BAND_ID:
+            return {}
+        var party_line := "war_party %d %d %d %d" % [faction, band, people, aim]
+        if int(payload.get(HudArmyVocab.PAYLOAD_FOOD, 0)) > 0:
+            party_line += " " + HudArmyVocab.COMMAND_FOOD_FORMAT % int(payload[HudArmyVocab.PAYLOAD_FOOD])
+        return {"line": party_line, "message": HudArmyVocab.MESSAGE_WAR_PARTY}
+    if unit == HudArmyVocab.NO_UNIT:
+        return {}
+    var base := "%s %d" % [head, unit]
+    match verb:
+        HudArmyVocab.VERB_MARCH:
+            var target := int(payload.get(HudArmyVocab.PAYLOAD_TARGET, HudConst.NO_BAND_ID))
+            if target == HudConst.NO_BAND_ID:
+                return {}
+            var march_line := "%s %d" % [base, target]
+            if int(payload.get(HudArmyVocab.PAYLOAD_FOOD, 0)) > 0:
+                march_line += " " + HudArmyVocab.COMMAND_FOOD_FORMAT % int(payload[HudArmyVocab.PAYLOAD_FOOD])
+            return {"line": march_line, "message": HudArmyVocab.MESSAGE_MARCH}
+        HudArmyVocab.VERB_ATTACK:
+            var enemy := int(payload.get(HudArmyVocab.PAYLOAD_ENEMY, HudArmyVocab.NO_UNIT))
+            if enemy == HudArmyVocab.NO_UNIT:
+                return {}
+            return {"line": "%s %d" % [base, enemy], "message": HudArmyVocab.MESSAGE_ATTACK}
+        HudArmyVocab.VERB_RECALL:
+            return {"line": base, "message": HudArmyVocab.MESSAGE_RECALL}
+        HudArmyVocab.VERB_VICTORY:
+            var victory := String(payload.get(HudArmyVocab.PAYLOAD_VICTORY, "")).strip_edges().to_lower()
+            if not HudArmyVocab.VICTORY_ORDERS.has(victory):
+                return {}
+            return {"line": "%s %s" % [base, victory],
+                "message": HudArmyVocab.MESSAGE_VICTORY_FORMAT % victory.capitalize()}
+        HudArmyVocab.VERB_NEW:
+            return {"line": base, "message": HudArmyVocab.MESSAGE_NEW}
+        HudArmyVocab.VERB_RESIZE:
+            var count := int(payload.get(HudArmyVocab.PAYLOAD_WARRIORS, -1))
+            if count < 0:
+                return {}
+            return {"line": "%s %d" % [base, count], "message": HudArmyVocab.MESSAGE_RESIZE}
+        HudArmyVocab.VERB_DISBAND:
+            return {"line": base, "message": HudArmyVocab.MESSAGE_DISBAND}
+        HudArmyVocab.VERB_RENAME:
+            return {"line": "%s %s" % [base, String(payload.get(HudArmyVocab.PAYLOAD_NAME, "")).strip_edges()],
+                "message": HudArmyVocab.MESSAGE_RENAME}
+        HudArmyVocab.VERB_MOVE:
+            var parent := int(payload.get(HudArmyVocab.PAYLOAD_PARENT, HudArmyVocab.NO_UNIT))
+            if parent == HudArmyVocab.NO_UNIT:
+                return {}
+            return {"line": "%s %d" % [base, parent], "message": HudArmyVocab.MESSAGE_MOVE}
+        HudArmyVocab.VERB_REQUEST:
+            var item := String(payload.get(HudArmyVocab.PAYLOAD_ITEM, "")).strip_edges()
+            if item == "":
+                return {}
+            var amount := HudArmyVocab.COMMAND_DEFAULT_WORD
+            if payload.has(HudArmyVocab.PAYLOAD_COUNT):
+                amount = str(maxi(int(payload[HudArmyVocab.PAYLOAD_COUNT]), 0))
+            return {"line": "%s %s %s" % [base, item, amount], "message": HudArmyVocab.MESSAGE_REQUEST}
+    # orders: `follow` alone, else one or more settings.
+    if bool(payload.get(HudArmyVocab.PAYLOAD_FOLLOW, false)):
+        return {"line": "%s %s" % [base, HudArmyVocab.COMMAND_FOLLOW_WORD], "message": HudArmyVocab.MESSAGE_ORDERS}
+    var line := base
+    var named := 0
+    if payload.has(HudArmyVocab.PAYLOAD_DEFENCE):
+        line += " " + HudBattleVocab.SETTING_DEFENCE_FORMAT % String.num(
+            clampf(float(payload[HudArmyVocab.PAYLOAD_DEFENCE]), 0.0, 1.0), HudArmyVocab.DEFENCE_DECIMALS)
+        named += 1
+    if payload.has(HudArmyVocab.PAYLOAD_FRONT):
+        var front := String(payload[HudArmyVocab.PAYLOAD_FRONT]).strip_edges().to_lower()
+        if not HudBattleVocab.FRONTS.has(front):
+            return {}
+        line += " " + HudBattleVocab.SETTING_FRONT_FORMAT % front
+        named += 1
+    if payload.has(HudArmyVocab.PAYLOAD_PURSUE):
+        line += " " + HudBattleVocab.SETTING_PURSUE_FORMAT % (
+            HudBattleVocab.TOKEN_ON if bool(payload[HudArmyVocab.PAYLOAD_PURSUE]) else HudBattleVocab.TOKEN_OFF)
+        named += 1
+    if named == 0:
+        return {}
+    return {"line": line, "message": HudArmyVocab.MESSAGE_ORDERS}
+
 ## **`set_open_borders <faction> open|closed`** — the player people's Open Borders policy (issue #512,
 ## `docs/plan_band_fission.md` §Defection): whether another people's leavers and defecting parties may
 ## join its bands. A faction-wide setting, so it names no band. The state is REQUIRED in the payload —
@@ -3043,6 +3243,29 @@ func _on_hud_band_order(payload: Dictionary) -> void:
 ## off `faction_policies`, which the server's recapture after this command carries back.
 func _on_hud_open_borders(payload: Dictionary) -> void:
     _send_formatted_command(format_open_borders(payload))
+
+## Send one Warrior-card setting. No optimistic write: the settings ride the cohort the server
+## recaptures after the command.
+func _on_hud_warrior_settings(payload: Dictionary) -> void:
+    _send_formatted_command(format_warrior_settings(payload))
+
+## Send one group's order in the battle at the camp. No optimistic write: the group's `order` rides the
+## next `battles` section the server sends.
+func _on_hud_unit_order(payload: Dictionary) -> void:
+    _send_formatted_command(format_unit_order(payload))
+
+func _on_hud_battle_order(payload: Dictionary) -> void:
+    _send_formatted_command(format_battle_order(payload))
+
+## The camp-under-attack story's marks (reach rings, arrows, flags, battlefield marks) go to the map.
+func _on_hud_camp_story_map_changed(story: Dictionary) -> void:
+    if map_view != null and map_view.has_method("set_camp_story"):
+        map_view.set_camp_story(story)
+
+## The battle panel closed: the event dock gives the player's own settings back.
+func _on_hud_battle_panel_closed() -> void:
+    if event_dock != null and event_dock.has_method("end_battle_focus"):
+        event_dock.call("end_battle_focus")
 
 ## Send one of the diplomacy commands (answer a dealing, propose a trade, the gift toggle). No
 ## optimistic write: the pending item leaves the next `dealings` section the server sends.
@@ -3882,6 +4105,10 @@ func _connect_event_dock() -> void:
             "band_work_tab_requested", Callable(self, "_on_event_dock_band_work_tab_requested")):
         event_dock.connect("band_work_tab_requested",
             Callable(self, "_on_event_dock_band_work_tab_requested"))
+    # The army-sighted row's `Attack` button: open the HUD's unit picker for that army.
+    if event_dock.has_signal("army_attack_requested") and not event_dock.is_connected(
+            "army_attack_requested", Callable(self, "_on_event_dock_army_attack_requested")):
+        event_dock.connect("army_attack_requested", Callable(self, "_on_event_dock_army_attack_requested"))
     # Seed BOTH bounds: nothing else will, since the dock never enters `_apply_reservation`'s fan-out.
     # Wiring runs after `_connect_band_city_panel`, so the reservers are already in `_reservations`.
     _update_event_dock_insets()
@@ -3918,6 +4145,10 @@ func _push_event_dock_occupancy() -> void:
 
 func _on_band_labels_changed(labels: Dictionary) -> void:
     _event_dock_invoke("set_band_labels", [labels])
+
+## The dock's `Attack` button on an army-sighted row: the HUD opens the picker of units that can go.
+func _on_event_dock_army_attack_requested(enemy_unit: int, near_unit: int, near_band: int) -> void:
+    _hud_invoke("show_attack_picker", [enemy_unit, near_unit, near_band])
 
 ## The dock's `Work tab` link, relayed to the HUD. **The band arrives as the sim's durable `band_id`**
 ## — the dock's only handle on a band is an event's `band=` detail token — and the roster join onto
@@ -4234,6 +4465,8 @@ func _process(delta: float) -> void:
             _toggle_fow_overlay()
         if Input.is_action_just_pressed("toggle_workbench", true):
             _toggle_workbench_visibility()
+        if Input.is_action_just_pressed("toggle_order_of_battle", true):
+            _hud_invoke("toggle_order_of_battle")
     if command_client != null:
         command_client.poll()
         command_client.ensure_connected()

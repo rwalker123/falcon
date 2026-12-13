@@ -77,6 +77,11 @@ fn herd_of(fauna: &FaunaConfig, species: &str, stock: f32) -> Herd {
 /// animals killed)`, run through `systems::hunt_take` itself so this is the take the sim pays and
 /// not a re-derivation of it. The herd's wound ledger carries between turns exactly as it does live.
 fn sustained_take(species: &str, workers: u32) -> (f32, u32) {
+    sustained_take_from(species, workers, 0)
+}
+
+/// [`sustained_take`] on the run whose per-turn seeds start at `first_seed`.
+fn sustained_take_from(species: &str, workers: u32, first_seed: u64) -> (f32, u32) {
     let fauna = std::sync::Arc::new(FaunaConfig::builtin());
     let party = HuntingParty::builtin_equipped();
     let mut herd = herd_of(&fauna, species, FAT_HERD);
@@ -92,7 +97,7 @@ fn sustained_take(species: &str, workers: u32) -> (f32, u32) {
             &fauna,
             NO_CARRY_LIMIT,
             // A **live** draw, seeded per turn as the sim seeds it — not the forecast's quantile.
-            HuntDraw::Seeded(tick),
+            HuntDraw::Seeded(first_seed + tick),
         );
         carried += outcome.take.carried;
         killed += outcome.take.killed;
@@ -129,36 +134,59 @@ fn every_extra_hunter_brings_home_strictly_more() {
     );
 }
 
-/// **A LONE HUNTER EVENTUALLY KILLS — at exactly the rate its reach implies.**
+/// **A LONE HUNTER EVENTUALLY KILLS — at the rate its reach and its roll imply.**
 ///
-/// One hunter reaches `0.5` of a wild horse a turn and keeps `1 − wariness` of that, so a `floor()` at
-/// either the retreat or the fight would leave it **zero, for ever** — strictly worse than the
+/// One hunter reaches `0.5` of a wild horse a turn and keeps `1 − wariness` of that, so a `floor()`
+/// at either the retreat or the fight would leave it **zero, for ever** — strictly worse than the
 /// retired `max(1)` and the one regression the un-floored reach could have shipped. What carries the
 /// part body between turns is the fight's own accumulator (`combat::DamageLedger` on `Herd::wounds`),
 /// and this asserts the *cadence* it produces rather than merely that the total is non-zero: a bank
 /// that leaked would still clear one animal occasionally and pass a `> 0` check.
+///
+/// The cadence is the **fight's expectation** over the part body that stays — a swing that misses
+/// banks nothing, so the lone hunter sits a little under `turns × engage_rate × stay_fraction` —
+/// averaged over [`RUNS`] seeded runs and held to its own standard error.
 #[test]
 fn a_lone_hunter_kills_at_its_reach_rate_over_many_turns() {
+    /// Independent seeded runs averaged.
+    const RUNS: u64 = 40;
+    /// Standard errors of the mean the average may sit from the expectation.
+    const SIGMAS: f32 = 4.0;
+
     let fauna = FaunaConfig::builtin();
     let rate = fauna.engage_rate_for(PART_BODY_QUARRY);
-    let stay = core_sim::stay_fraction(fauna.wariness_for(PART_BODY_QUARRY), NEUTRAL_DISPERSION);
     assert!(
         rate < 1.0,
         "the fixture must have a sub-body reach ({rate}) or this test is not about the part body"
     );
 
-    let (_, killed) = sustained_take(PART_BODY_QUARRY, 1);
-    let expected = SUSTAINED_TURNS as f32 * rate * stay;
+    let party = HuntingParty::builtin_equipped();
+    let quarry = fauna.quarry_fight_for(PART_BODY_QUARRY);
+    let stayed = party.stayers(
+        core_sim::Contact::unclamped(animals_engaged(1.0, rate)),
+        fauna.wariness_for(PART_BODY_QUARRY),
+        HuntDraw::EXPECTED,
+    );
+    let per_turn = core_sim::resolve_hunt_fight(stayed, 1.0, &party, &quarry, HuntDraw::EXPECTED)
+        .expected_brought_down;
+    let expected = SUSTAINED_TURNS as f32 * per_turn;
+
+    let kills: Vec<f32> = (0..RUNS)
+        .map(|run| {
+            sustained_take_from(PART_BODY_QUARRY, 1, run * u64::from(SUSTAINED_TURNS)).1 as f32
+        })
+        .collect();
+    let mean = kills.iter().sum::<f32>() / RUNS as f32;
+    let variance = kills.iter().map(|k| (k - mean).powi(2)).sum::<f32>() / (RUNS as f32 - 1.0);
+    let standard_error = (variance / RUNS as f32).sqrt();
+    assert!(mean > 0.0, "liveness: a lone hunter kills");
     assert!(
-        (killed as f32 - expected).abs() <= ONE_WHOLE_ANIMAL,
-        "a lone hunter must take `turns × engage_rate × stay_fraction` horses within one animal — \
-         killed {killed} over {SUSTAINED_TURNS} turns against {expected}"
+        (mean - expected).abs() <= SIGMAS * standard_error + ONE_WHOLE_ANIMAL,
+        "a lone hunter must take the fight's expectation of the part body that stays — killed \
+         {mean} (se {standard_error}) over {SUSTAINED_TURNS} turns against {expected}"
     );
 }
 
-/// The kit's noise at the shipped spear tier — the neutral value, so `stay_fraction` here is the
-/// species' own.
-const NEUTRAL_DISPERSION: f32 = 1.0;
 /// At most one body may still be standing wounded when the window closes, so a sustained total is
 /// allowed to run that much under its rate and no further.
 const ONE_WHOLE_ANIMAL: f32 = 1.0;

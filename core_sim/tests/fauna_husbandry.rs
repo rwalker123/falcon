@@ -36,6 +36,13 @@ const HUNT_WORKERS: u32 = 5000;
 /// real Tame or Corral build lives in.
 const DIP_VISIBLE_HUNTERS: u32 = 2;
 
+/// Hunting wounds people (`wounds.rs`); these fixtures pin yield arithmetic, so the injury hazard is held at zero.
+fn without_hunt_injury() -> core_sim::CombatConfigHandle {
+    let mut cfg = (*core_sim::CombatConfigHandle::default().get()).clone();
+    cfg.hunt_injury_damage_per_animal = 0.0;
+    core_sim::CombatConfigHandle::new(std::sync::Arc::new(cfg))
+}
+
 fn spawn_world() -> App {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins);
@@ -92,8 +99,7 @@ fn spawn_world() -> App {
     app.world
         .insert_resource(core_sim::TileImprovementRegistry::default());
     app.world.insert_resource(WellbeingConfigHandle::default());
-    app.world
-        .insert_resource(core_sim::CombatConfigHandle::default());
+    app.world.insert_resource(without_hunt_injury());
     app.world
         .insert_resource(core_sim::CreaturesConfigHandle::default());
     app.world
@@ -1112,6 +1118,8 @@ fn spawn_crew_of(
                 last_belief_relay_hops: 0,
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
             },
             StartingUnit {
@@ -5367,6 +5375,8 @@ fn a_blocked_tame_claims_no_keeping_and_the_pastoral_flock_beside_it_is_paid_in_
                 last_belief_relay_hops: 0,
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
             },
             StartingUnit {

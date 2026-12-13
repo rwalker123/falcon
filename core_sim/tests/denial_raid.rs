@@ -159,11 +159,19 @@ const BANDED_PARTY_WORKERS: u32 = 8;
 // Harness
 // ---------------------------------------------------------------------------------------------------
 
+/// Hunting wounds people (`wounds.rs`); these fixtures pin yield arithmetic, so the injury hazard is held at zero.
+fn without_hunt_injury() -> CombatConfigHandle {
+    let mut cfg = (*CombatConfigHandle::default().get()).clone();
+    cfg.hunt_injury_damage_per_animal = 0.0;
+    CombatConfigHandle::new(std::sync::Arc::new(cfg))
+}
+
 /// [`build_headless_app`] with the roster's authored `combat.wariness` held at `0`
 /// (`docs/plan_hunt_through_combat.md` §6.1) — the deterministic net every pin below but the
 /// wariness fixtures runs on. The stochastic surface lives in the two tests that are *about* it.
 fn placid_world() -> App {
     let mut app = build_test_app();
+    app.world.insert_resource(without_hunt_injury());
     app.world
         .resource_mut::<FaunaConfigHandle>()
         .hold_wariness_at_zero();
@@ -174,6 +182,7 @@ fn placid_world() -> App {
 /// The shipped roster with its authored wariness intact — the world the retreat stage is real in.
 fn wary_world() -> App {
     let mut app = build_test_app();
+    app.world.insert_resource(without_hunt_injury());
     app.update();
     app
 }
@@ -301,6 +310,8 @@ fn cohort(tile: bevy::prelude::Entity, working: u32) -> PopulationCohort {
         last_belief_relay_hops: 0,
         predators_kept_off: 0,
         last_cohesion: Default::default(),
+        pending_war_shock: Default::default(),
+        wounds: Default::default(),
         last_leadership: Default::default(),
     }
 }
@@ -1096,6 +1107,10 @@ fn the_exported_denial_band_brackets_the_seeded_raids_on_a_wary_herd() {
     let mut completions = Vec::new();
     for seed in SEEDS {
         let mut app = wary_world();
+        // **A test about the draw itself**: the harness holds every live hunt at its expectation,
+        // and the seeded raids here are the thing under test.
+        app.world
+            .remove_resource::<core_sim::HoldHuntsAtExpectation>();
         app.world.resource_mut::<SimulationConfig>().map_seed = seed;
         let (id, herd_pos) = pin_raid_herd(&mut app, BANDED_HERD);
         reveal_herd(&mut app, herd_pos);
@@ -2282,15 +2297,24 @@ fn a_denial_raid_and_a_resident_band_reach_the_same_animals() {
             &same_party,
             &fauna,
             f32::INFINITY,
-            // The world holds the roster's wariness at `0`, which makes the retreat draw an exact
-            // identity — so the seed is unobservable and held fixed.
-            HuntDraw::Seeded(0),
+            // The test world holds every live hunt at its expectation
+            // (`HoldHuntsAtExpectation`), so the raid side below resolves there; the band side is
+            // asked at the same draw, or the roll's own spread would be the difference measured.
+            HuntDraw::EXPECTED,
         );
-        assert_eq!(
-            outcome.bound,
-            HuntTakeBound::Engagement,
-            "the fixture must be reach-bound on the band's side, or the parity below is about some \
-             other stage"
+        // **Reach or the fight, never the pack or the floor.** A spear lands `attack / (attack +
+        // defense)` of its swings and a lucky blow downs a deer outright, so a hunter's expected
+        // take sits under the one deer it reaches and the fight is the tighter stage at the
+        // expectation; both are the engagement stages this parity is about, and the pack bound
+        // (checked below) is what must NOT be binding.
+        assert!(
+            matches!(
+                outcome.bound,
+                HuntTakeBound::Engagement | HuntTakeBound::Fight
+            ),
+            "the fixture must be bound by the engagement stages on the band's side, or the parity \
+             below is about some other stage: {:?}",
+            outcome.bound
         );
         outcome.take.killed
     };

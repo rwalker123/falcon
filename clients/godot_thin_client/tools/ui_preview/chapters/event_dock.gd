@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 229
+const EXPECTED_CHECKPOINTS := 238
 
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
@@ -83,7 +83,7 @@ const EVENT_DOCK_MAX_ROWS := EventDockPanel.RECENT_COUNT_MAX
 ## whole strip, ≥ `COLLAPSED_SIZE`) can never hide inside it.
 const CO_EDGE_RECT_EPSILON := 0.5
 
-## How many `predator_raid` rows the fixture carries on turn 47 — TWO, deliberately identical apart
+## How many `battle_ended` rows the fixture carries on turn 47 — TWO, deliberately identical apart
 ## from `seq`. This is the number the old signature de-duplication answered 1 to.
 const EVENT_DOCK_DUPLICATE_RAIDS := 2
 
@@ -356,6 +356,51 @@ func _row_drawn_texts(dock: EventDockPanel, label: String) -> Array[String]:
 
 ## **A RUNG SLIPPING IS ROUTINE, ITS LOSS IS ALERT** (state `event_dock_rung_slipping`). Read at the
 ## Routine floor so the slip is drawn at all.
+const BATTLE_FOCUS_WORLD_LABEL := "A child was born in Ashfoot"
+const BATTLE_FOCUS_START_LABEL := "Grey wolves attack the camp"
+const BATTLE_FOCUS_ROUND_LABEL := "Round 1 — the camp holds"
+
+## A battle opening takes the dock onto the Battles channel alone, and closing it gives the player's
+## own settings back — expanded state, floor and channel toggles — without ever having written the
+## focus's view to the persisted prefs.
+func _battle_focus_states(event_dock: EventDockPanel) -> void:
+	event_dock.end_battle_focus()
+	event_dock.set_expanded(false)
+	event_dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
+	for channel_variant in HudEventVocab.CHANNEL_ORDER:
+		event_dock.set_channel_enabled(String(channel_variant), true)
+	event_dock.reset()
+	event_dock.ingest_events([
+		{"tick": 80, "kind": "born", "faction": 0, "label": BATTLE_FOCUS_WORLD_LABEL, "detail": "", "seq": 9001},
+	])
+	h._assert_hud("battle focus: the world row is visible before any battle",
+		_preview_visible_label_count(event_dock, BATTLE_FOCUS_WORLD_LABEL) == 1)
+	event_dock.ingest_events([
+		{"tick": 80, "kind": HudEventVocab.KIND_BATTLE_STARTED, "faction": 0, "label": BATTLE_FOCUS_START_LABEL, "detail": "", "seq": 9002},
+		{"tick": 80, "kind": HudEventVocab.KIND_BATTLE_ROUND, "faction": 0, "label": BATTLE_FOCUS_ROUND_LABEL, "detail": "", "seq": 9003},
+	])
+	await h._settle()
+	await h._save("event_dock_battle_focus")
+	h._assert_hud("battle focus: a battle starting opens the dock onto the Battles channel",
+		event_dock.is_battle_focus_active() and event_dock.is_expanded())
+	h._assert_hud("battle focus: the battle's rows are visible",
+		_preview_visible_label_count(event_dock, BATTLE_FOCUS_START_LABEL) == 1
+			and _preview_visible_label_count(event_dock, BATTLE_FOCUS_ROUND_LABEL) == 1)
+	h._assert_hud("battle focus: the world row is hidden while the battle holds the dock",
+		_preview_visible_label_count(event_dock, BATTLE_FOCUS_WORLD_LABEL) == 0)
+	h._assert_hud("battle focus: started is Alert, a round is Notable",
+		_preview_event_rung(event_dock, BATTLE_FOCUS_START_LABEL) == HudEventVocab.RUNG_ALERT
+			and _preview_event_rung(event_dock, BATTLE_FOCUS_ROUND_LABEL) == HudEventVocab.RUNG_NOTABLE)
+	event_dock.end_battle_focus()
+	await h._settle()
+	await h._save("event_dock_battle_focus_closed")
+	h._assert_hud("battle focus: closing restores the player's collapsed dock",
+		not event_dock.is_battle_focus_active() and not event_dock.is_expanded())
+	h._assert_hud("battle focus: closing restores the world row and its channel",
+		_preview_visible_label_count(event_dock, BATTLE_FOCUS_WORLD_LABEL) == 1)
+	h._assert_hud("battle focus: the battle rows are still on the Battles channel afterwards",
+		_preview_visible_label_count(event_dock, BATTLE_FOCUS_START_LABEL) == 1)
+
 func _rung_slip_states(event_dock: EventDockPanel) -> void:
 	var prior_detail: String = event_dock._detail_level
 	event_dock.set_detail_level(HudEventVocab.RUNG_ROUTINE)
@@ -646,7 +691,7 @@ func _event_dock_ignored_kind_fixture() -> Array:
 	return [
 		{"tick": 63, "kind": HudEventVocab.KIND_COMMAND_ECHO, "faction": 0,
 			"label": EVENT_DOCK_ECHO_INGEST_LABEL, "detail": "", "seq": EVENT_DOCK_ECHO_SEQ},
-		{"tick": 63, "kind": "predator_raid", "faction": 0,
+		{"tick": 63, "kind": "battle_ended", "faction": 0,
 			"label": EVENT_DOCK_ECHO_COMPANION_LABEL, "detail": "", "seq": 702},
 	]
 
@@ -718,7 +763,7 @@ func _event_dock_band_label_fixture() -> Array:
 ## rather than being pushed off by the receipts that followed it.
 func _event_dock_pin_fixture() -> Array:
 	return [
-		{"tick": 40, "kind": "predator_raid", "faction": 0, "label": "Grey wolves took two from Ashfoot", "detail": "killed=2.000 wounded=1.000 warriors=3 species=Grey Wolf", "seq": 101},
+		{"tick": 40, "kind": "battle_ended", "faction": 0, "label": "Grey wolves took two from Ashfoot", "detail": "killed=2.000 wounded=1.000 warriors=3 species=Grey Wolf", "seq": 101},
 		{"tick": 41, "kind": "came_of_age", "faction": 0, "label": "A child came of age in Ashfoot", "detail": "count=1", "seq": 102},
 		{"tick": 42, "kind": "site_discovered", "faction": 0, "label": "The Weeping Arch", "detail": "at=18,31", "seq": 103},
 		{"tick": 43, "kind": "died", "faction": 0, "label": "An elder died of cold in Windhollow", "detail": "cause=cold", "seq": 104},
@@ -1597,9 +1642,9 @@ func run(harness) -> void:
 	event_dock.reset()
 	event_dock.ingest_events(WorldFx.event_dock_fixture())
 	h._assert_hud("seq de-dup: two identical same-turn raids are TWO events, not one",
-		_preview_event_kind_count(event_dock, "predator_raid") == EVENT_DOCK_DUPLICATE_RAIDS)
-	# The raid rows' `⚔` is the symbols family's `raid` art (an `[img]`-free TextureRect in the glyph slot).
-	h._assert_hud("raid symbol — the `predator_raid` row wears the `raid` art",
+		_preview_event_kind_count(event_dock, "battle_ended") == EVENT_DOCK_DUPLICATE_RAIDS)
+	# The battle rows' `⚔` is the symbols family's `raid` art (an `[img]`-free TextureRect in the glyph slot).
+	h._assert_hud("raid symbol — the `battle_ended` row wears the `raid` art",
 		preload("res://tools/ui_preview/node_query.gd").has_symbol_art(event_dock, SymbolSprites.KEY_RAID))
 	# And the SIGNATURE fallback still de-dupes a row with no usable `seq`, so a mixed frame cannot
 	# duplicate every row every turn. It is a degrade path, not a second mechanism — it carries the
@@ -1869,12 +1914,12 @@ func run(harness) -> void:
 	# **THE TRIM IS NOT A ROUND**, and this is the assertion that stops someone "simplifying" it into
 	# an `int()`. A casualty count reading `2` when the sim said `1.5` is a lie the player cannot
 	# detect, so a genuinely fractional value has to survive intact.
-	h._assert_hud("a fractional wire number survives UN-ROUNDED (`wounded=1.750` -> `%s`)"
-			% EventDockPanel.detail_phrase("wounded=1.750"),
-		EventDockPanel.detail_phrase("wounded=1.750") == "Wounded 1.75")
-	h._assert_hud("…while a whole one loses its padding (`wounded=2.000` -> `%s`)"
-			% EventDockPanel.detail_phrase("wounded=2.000"),
-		EventDockPanel.detail_phrase("wounded=2.000") == "Wounded 2")
+	h._assert_hud("a fractional wire number survives UN-ROUNDED (`fled=1.750` -> `%s`)"
+			% EventDockPanel.detail_phrase("fled=1.750"),
+		EventDockPanel.detail_phrase("fled=1.750") == "Fled 1.75")
+	h._assert_hud("…while a whole one loses its padding (`fled=2.000` -> `%s`)"
+			% EventDockPanel.detail_phrase("fled=2.000"),
+		EventDockPanel.detail_phrase("fled=2.000") == "Fled 2")
 	# A bare integer must not be touched — `rstrip("0")` on `100` would answer `1`, which the trim
 	# avoids only by returning early when there is no decimal point at all.
 	h._assert_hud("…and a whole number with trailing zeros is left ALONE (`warriors=100` -> `%s`)"
@@ -1882,7 +1927,12 @@ func run(harness) -> void:
 		EventDockPanel.detail_phrase("warriors=100") == "Warriors 100")
 	h._assert_hud("the LABEL's own casualty count is not repeated beside it (`killed=3.000 wounded=1.000` -> `%s`)"
 			% EventDockPanel.detail_phrase("killed=3.000 wounded=1.000"),
-		EventDockPanel.detail_phrase("killed=3.000 wounded=1.000") == "Wounded 1")
+		EventDockPanel.detail_phrase("killed=3.000 wounded=1.000") == "1 wounded")
+	# PEOPLE ARE COUNTED WHOLE: a fractional wounded count floors (never rounds up) and hides below one.
+	h._assert_hud("wounded people are whole: 1.750 -> `1 wounded`, 0.572 hidden, 2.000 -> `2 wounded`",
+		EventDockPanel.detail_phrase("wounded=1.750") == "1 wounded"
+		and EventDockPanel.detail_phrase("wounded=0.572") == ""
+		and EventDockPanel.detail_phrase("wounded=2.000") == "2 wounded")
 
 	# AN UNKNOWN KEY AND AN UNKNOWN VALUE STILL RENDER AS ENGLISH. The sim adds kinds and tokens with
 	# no schema change, so a token with no table row is the COMMON case over time — the generic
@@ -2820,6 +2870,8 @@ func run(harness) -> void:
 	FactionNames.reset()
 
 	await _rung_slip_states(event_dock)
+
+	await _battle_focus_states(event_dock)
 
 	event_dock.queue_free()
 	await h.get_tree().process_frame

@@ -662,8 +662,14 @@ model decides *which of those the live loop waits for*, in `SeatTurnGate::assess
   connected client that never sent orders would find the server resolving turns underneath it every
   `seat_turn_timeout_seconds`, and a server with no seat claimed would resolve them in a hot loop.
   *"Somebody is waiting"* is the whole justification for a timeout, so it is also its precondition.
-- **An occupied seat still silent when the wait runs out is auto-submitted** and the turn resolves
-  without it — one mechanism for a wedged AI process and for a human who walked away (plan §4.2). The
+- **The timeout applies to AI seats only.** A claim says whether it is an AI seat (`ClaimSeatCommand.ai`,
+  proto field 3; `SeatRegistry::claim_as`): `sim_ai` and the launcher's rivals claim with `ai: true`, the
+  Godot client does not. `assess` arms and fires the deadline only when every silent occupied seat is an
+  AI seat; a silent occupied human seat holds the turn (`TurnWait::Wait { deadline: None }`) for as long as
+  it is occupied. A release or disconnect still vacates the seat and the turn resolves. A real online game
+  may want a limit for every seat; that is a later lever.
+- **An occupied AI seat still silent when the wait runs out is auto-submitted** and the turn resolves
+  without it — the wedged-process breaker (plan §4.2). The
   deadline is per turn, measured once from the first occupied seat's submission, so a later command in
   the same turn does not push it out.
 
@@ -1049,6 +1055,11 @@ Godot client declined to *draw* most of it, which is presentation, not a boundar
 | 2 | **a foreign band standing where you can see** | a **redacted** row: `entity`, `band_id`, `faction`, `name`, `current_x`/`current_y`, `size`, `settlement_stage`. Everything else at its default |
 | 3 | **a foreign band anywhere else** | **no row at all** |
 
+**A foreign army or recon party is never a tier-2 row.** A party on an `Attack` march, or a recon party following
+an army (`ScoutPack.follow`), is published only as its `ArmySection.sighted` entry (`battles.md` -> "Sighting is a
+decision"); a band row for it would be drawn as a camp. So the viewer sees such a party exactly when its sighted set
+holds it, which is what lets a recon party stay concealed (`sighting::seen_from`) on ground the viewer can see.
+
 **Tier 2 exists rather than folding into tier 3** because the client already colours foreign markers
 by faction and draws them: with no row there is nothing to draw, and rendering that works today
 breaks. What it publishes is what standing on a ridge watching a stranger's camp tells you — where
@@ -1364,7 +1375,7 @@ The control arm is not optional: it is what distinguishes *"the second faction g
 |---|---|---|---|
 | `src/data/start_profiles.json` | `archetypes[*].default_share` | **absent** (`minor`: **0.25**) | **The share of what fits that a New Game screen pre-selects**: `floor(ceiling × share)`, the ceiling computed against the earlier archetypes' defaults. Absent: the floor-plus-half rule. Finite and in `(0, 1]` or the profile is refused; a `default_count` pin beats it. No effect on an unattended boot |
 | `src/data/start_profiles.json` | `archetypes[*].default_count` | **`null`** | **The pin on how many of this archetype a world gets, or `null` for "derive it".** `null` is not `0` — the same distinction an unlisted vs `=0` `new_game` count draws. Unpinned (shipped): the New Game screen pre-selects a share of what the chosen grid seats, and an **unattended** boot takes **none**, because a faction nobody asked for would sit and pass. Pinned to `n`: **both** become `n` — the escape hatch a headless run, a test or a designer uses to boot with rivals without touching the UI. Counts **rivals, not the roster**. Clamped by the ceiling above, never refused. (Retired from `simulation_config.json`, where it was one number for the whole roster) |
-| `src/data/simulation_config.json` | `seat_turn_timeout_seconds` | **120.0** s | **How long an open turn waits for an OCCUPIED seat that has gone silent** before the server submits `end_turn` for it and resolves. A wedge-breaker, not a chess clock: a turn is legitimately minutes of a human's thinking, so a snug value would end turns players were still taking, and the cost of being generous is that one genuinely dead process holds the others up once, for this long. A **vacant** seat is never waited for, so this has no effect on a single-human game. Read from the live config on every decision, so a hot reload moves it; validated positive and finite at parse (`NonPositiveSeatTurnTimeout`), because 0 would auto-submit for a live player the instant anyone else was ready — not a short wait but no waiting at all |
+| `src/data/simulation_config.json` | `seat_turn_timeout_seconds` | **120.0** s | **How long an open turn waits for an occupied AI seat that has gone silent** (a silent human seat holds the turn while occupied) before the server submits `end_turn` for it and resolves. A wedge-breaker, not a chess clock: a turn is legitimately minutes of a human's thinking, so a snug value would end turns players were still taking, and the cost of being generous is that one genuinely dead process holds the others up once, for this long. A **vacant** seat is never waited for, so this has no effect on a single-human game. Read from the live config on every decision, so a hot reload moves it; validated positive and finite at parse (`NonPositiveSeatTurnTimeout`), because 0 would auto-submit for a live player the instant anyone else was ready — not a short wait but no waiting at all |
 | `src/data/expedition_config.json` | `defection.party_pull_threshold` | **0.3** | **The pull a detached party must accrue before it joins another people** (see "A detached party goes whole"). At rock-bottom home morale (rate `max_rate` 0.15) it is 2 turns in sight; at morale 0.2 (rate 0.03), 10. Too low and a party defects the turn it glimpses a camp; too high and it never sits near one long enough. `0` is legal (defect on the first qualifying turn); validated finite and `>= 0` at parse. Every other defection number is the trickle's own `wellbeing_config.json` → `migration.*` — one rule, one set of dials. Ships in the Workbench as an `expedition` row |
 | `src/data/start_profiles.json` | `archetypes[*].min_separation` | **20** (`major`), **8** (`minor`) tiles | How far apart worldgen tries to put one of this archetype's starts from every start already placed — 20 is a quarter of the shipped map's width, far enough that two majors do not open sharing one food shed; 8 lets a minor people fill a gap between majors. Euclidean, compared squared. A **target**: on a map with no land pair that far apart, worldgen relaxes (per archetype) and warns rather than failing to place a faction. Validated `> 0` at parse (`StartProfilesError::ZeroArchetypeSeparation`), because zero would let two peoples open on the same hex. (Retired from `simulation_config.json`'s `faction_start_min_separation`) |
 | `src/data/personalities.json` | `personalities[*]` (`id`, `culture_lean`, `weight`) | six entries, weight **1.0** each | The cultural lean a starting faction is born with — see "Personalities" below. `PERSONALITIES_PATH` overrides the file. Validated: at least one entry, unique ids, every `culture_lean` key a known culture axis key, weight finite and `> 0` |

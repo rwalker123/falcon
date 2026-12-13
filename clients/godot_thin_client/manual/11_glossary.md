@@ -28,3 +28,12 @@
 | Dealing | An offer from another people: Accept, Refuse or Counter |
 | Road rights, Open borders, Agreed trade | Treaties between peoples |
 | Ready for Improvement | Land and herds your people could improve now |
+| Soldiers | Full-time fighters a government levies from its bands; they never work |
+| Militia | A band's workers who take up weapons when the camp is attacked |
+| Order of battle | Your army as one tree under your people's box (B) |
+| Unit, Squad | A body of soldiers; a Squad holds the soldiers themselves |
+| Guard | The soldiers a tribe's leader levies, one unit in the order of battle |
+| Raid, Raze, Conquer | What a unit does with a camp it has taken |
+| Battle in the open | A fight between armies that meet away from any camp |
+| Sighted | Another people's army your people can see |
+| Sally | A band's Squads sent out against an army |

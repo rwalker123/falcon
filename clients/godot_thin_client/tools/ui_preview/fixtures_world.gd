@@ -22,7 +22,7 @@ static func victory_state_fixture() -> Dictionary:
 ## The dock's main fixture — the proposal's own prototype vocabulary, carried on the real wire shape
 ## (`{tick, kind, faction, label, detail, seq}`). It spans six turns so the log has turn-groups to
 ## walk, covers all three rungs, both channels' worth of styling, and the three ways a row's accent
-## is decided: the kind's own threat style (`predator_raid` ⚔ crimson, `hunt_danger` ⚠ amber), a
+## is decided: the kind's own threat style (`battle_ended` ⚔ crimson, `hunt_danger` ⚠ amber), a
 ## `status=` detail token PROMOTING a routine kind to Alert (`cultivate status=feral`), and the
 ## plain rung defaults.
 ##
@@ -54,8 +54,8 @@ static func event_dock_fixture() -> Array:
 		{"tick": 47, "kind": "migrated", "faction": 0, "label": "Four left Ashfoot for Windhollow", "detail": "count=4 direction=out", "seq": 18},
 		{"tick": 47, "kind": "came_of_age", "faction": 0, "label": "Two children came of age in Ashfoot", "detail": "count=2", "seq": 19},
 		# THE DE-DUPLICATION PAIR — byte-identical apart from `seq`. Two packs, one turn, one band.
-		{"tick": 47, "kind": "predator_raid", "faction": 0, "label": "Grey wolves took two from Ashfoot", "detail": "killed=2.000 wounded=1.000 warriors=3 species=Grey Wolf", "seq": 20},
-		{"tick": 47, "kind": "predator_raid", "faction": 0, "label": "Grey wolves took two from Ashfoot", "detail": "killed=2.000 wounded=1.000 warriors=3 species=Grey Wolf", "seq": 21},
+		{"tick": 47, "kind": "battle_ended", "faction": 0, "label": "Grey wolves took two from Ashfoot", "detail": "killed=2.000 wounded=1.000 warriors=3 species=Grey Wolf", "seq": 20},
+		{"tick": 47, "kind": "battle_ended", "faction": 0, "label": "Grey wolves took two from Ashfoot", "detail": "killed=2.000 wounded=1.000 warriors=3 species=Grey Wolf", "seq": 21},
 	]
 
 ## Three player bands sharing the hex, spanning the food-status tiers (green /

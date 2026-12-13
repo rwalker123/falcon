@@ -158,6 +158,7 @@ fn an_ai_people_answers_a_scouts_offer_and_the_return_lands_at_the_senders_home(
                 amount: PACK_FOOD,
             }],
             strangers: StrangersKind::Offer,
+            follow_unit: None,
         },
         "the scout's launch",
     );

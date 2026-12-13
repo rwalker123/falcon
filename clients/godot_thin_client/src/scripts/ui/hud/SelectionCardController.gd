@@ -25,6 +25,9 @@ extends RefCounted
 signal subject_changed
 # A roster subject was selected — relayed onto HudLayer.roster_occupant_selected → Main → MapView.select_occupant.
 signal roster_occupant_selected(kind: String, id: Variant)
+## An OWN unit's row was chosen (or auto-picked): the HUD opens the order of battle on it. The payload is the
+## `ArmyTree.units_on_tile` row.
+signal army_unit_requested(row: Dictionary)
 
 # --- Collaborators handed in by HudLayer ---
 var _tile_panel: PanelCard = null
@@ -37,6 +40,9 @@ var _band_labor: HudBandLaborState = null
 # The ordered chip-slot keys + the ordered roster-row keys (identity + structural flags) last rendered, so an
 # unchanged restate patches the existing nodes rather than freeing + rebuilding them (the reflow that flashes).
 var _tile_chip_slots: Array = []
+## The units on a hex: `Callable(x, y) -> Array` of `ArmyTree.units_on_tile` rows, set by the HUD (this controller
+## holds neither the army section nor the order of battle).
+var _units_provider: Callable = Callable()
 var _subject_row_keys: Array = []
 
 func _init(tile_panel: PanelCard, tile_chips: HFlowContainer, subject_list: VBoxContainer,
@@ -298,6 +304,44 @@ func tile_contents_unseen(tile_info: Dictionary) -> bool:
 	return state == HudConst.VISIBILITY_DISCOVERED or state == HudConst.VISIBILITY_UNEXPLORED
 
 ## The selected hex's coordinates, as the one key an explicit subject choice is remembered against.
+func set_units_provider(provider: Callable) -> void:
+	_units_provider = provider
+
+## The units on the selected hex (own placed units and sighted armies of other peoples).
+func units_here() -> Array:
+	if not _units_provider.is_valid() or _selection.tile_info().is_empty():
+		return []
+	var tile := _selected_tile_coords()
+	return _units_provider.call(tile.x, tile.y)
+
+## A unit row was chosen. Mine opens the order of battle on that unit; another people's lights the read-only
+## army card in the drawer. The map's own occupant selection is cleared as the land row clears it, or the next
+## snapshot's `refresh_selection_payload` would restore a stale band over the card.
+func _on_army_row_pressed(row: Dictionary) -> void:
+	_select_army_row(row)
+	emit_signal("subject_changed")
+
+func _select_army_row(row: Dictionary) -> void:
+	_selection.note_choice_tile(_selected_tile_coords())
+	if String(row["side"]) == HudArmyVocab.SIDE_OWN:
+		emit_signal("army_unit_requested", row)
+		return
+	_selection.select_army((row["unit"] as Dictionary).duplicate(true))
+	emit_signal("roster_occupant_selected", HudSelectionState.SUBJECT_LAND, HudConst.LAND_SUBJECT_ID)
+
+## A new `sighted_armies` list: the lit army follows it, or the card falls back to the land when it left the list.
+func refresh_army(sighted: Array) -> void:
+	if not _selection.has_army():
+		return
+	var id := int(_selection.army().get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
+	for army in sighted:
+		if int((army as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == id:
+			_selection.select_army((army as Dictionary).duplicate(true))
+			emit_signal("subject_changed")
+			return
+	select_land_subject()
+	emit_signal("subject_changed")
+
 func _selected_tile_coords() -> Vector2i:
 	return Vector2i(int(_selection.tile_info().get("x", -1)), int(_selection.tile_info().get("y", -1)))
 
@@ -311,7 +355,7 @@ func _selected_tile_coords() -> Vector2i:
 ## selection — see `_on_land_row_selected`. The auto-pick emits ONLY `roster_occupant_selected` (never
 ## `subject_changed`): it runs mid-`render`, so the list/drawer are already about to be drawn.
 func _resolve_auto_selected_subject() -> void:
-	if not _selection.unit().is_empty() or not _selection.herd().is_empty():
+	if not _selection.unit().is_empty() or not _selection.herd().is_empty() or _selection.has_army():
 		return
 	# THE DEFAULT ONLY APPLIES WHERE THE PLAYER HAS NOT ALREADY CHOSEN. Both occupant dicts are
 	# empty either because this is a fresh hex (auto-select) or because the player picked the LAND
@@ -325,6 +369,11 @@ func _resolve_auto_selected_subject() -> void:
 	if not _selection.roster_units().is_empty():
 		_selection.select_unit((_selection.roster_units()[0] as Dictionary).duplicate(true))
 		emit_signal("roster_occupant_selected", "unit", int(_selection.unit().get("entity", -1)))
+	elif units_here().size() == 1:
+		# One unit on the hex and no band: its row is the subject (mine opens the order of battle).
+		_select_army_row(units_here()[0])
+		if not _selection.has_army():
+			_selection.set_subject(HudSelectionState.SUBJECT_LAND)
 	elif not _selection.roster_herds().is_empty():
 		_selection.select_herd((_selection.roster_herds()[0] as Dictionary).duplicate(true))
 		emit_signal("roster_occupant_selected", "herd", String(_selection.herd().get("id", "")))
@@ -378,6 +427,15 @@ func _subject_row_descriptors() -> Array:
 		for unit in _selection.roster_units():
 			var u: Dictionary = unit
 			rows.append({"key": ["band", int(u.get("entity", -1)), HudConst.is_player_unit(u)], "kind": "band", "data": u})
+	var here := units_here()
+	if not here.is_empty():
+		rows.append({"key": ["header", "units"], "kind": "header", "title": HudArmyVocab.UNITS_HEADER,
+			"count": here.size()})
+		for army_row in here:
+			var lit: bool = _selection.has_army() and String(army_row["side"]) == HudArmyVocab.SIDE_OTHER \
+				and int(_selection.army().get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == int(army_row["id"])
+			rows.append({"key": ["army", army_row["side"], army_row["id"], lit, army_row["name"],
+				army_row["warriors"], army_row["status"]], "kind": "army", "data": army_row, "lit": lit})
 	if not _selection.roster_herds().is_empty():
 		rows.append({"key": ["header", "wildlife"], "kind": "header",
 			"title": "Wildlife", "count": _selection.roster_herds().size()})
@@ -401,6 +459,8 @@ func _build_subject_row(descriptor: Dictionary) -> Control:
 			return _build_band_row(descriptor["data"])
 		"herd":
 			return _build_herd_row(descriptor["data"])
+		"army":
+			return _build_army_row(descriptor["data"], bool(descriptor["lit"]))
 		_:
 			return HudWidgets.alloc_hint_label(HudConst.OCCUPANTS_UNSEEN_OTHERS_HINT)
 
@@ -600,6 +660,22 @@ func _on_land_row_selected() -> void:
 func select_land_subject() -> void:
 	_selection.note_choice_tile(_selected_tile_coords())
 	_selection.select_land()
+
+## One unit row: the people's colour as the dot, the unit's name, its warriors. Any change to what it says moves
+## the row's key, so the list rebuilds it rather than patching.
+func _build_army_row(row_data: Dictionary, lit: bool) -> Button:
+	var own: bool = String(row_data["side"]) == HudArmyVocab.SIDE_OWN
+	var faction: Variant = HudConst.PLAYER_FACTION_ID if own else (row_data["unit"] as Dictionary).get("faction", 0)
+	var dot := MapView.faction_color(faction, MapView.BAND_FACTION_FALLBACK_COLOR)
+	var button := _make_roster_button(lit)
+	var row := _make_roster_row(lit, dot)
+	var title := String(row_data["name"])
+	row.add_child(_roster_name_label(title, lit))
+	row.add_child(_roster_meta_label(HudArmyVocab.UNIT_ROW_META_FORMAT % int(row_data["warriors"])))
+	button.add_child(row)
+	var captured: Dictionary = row_data
+	button.pressed.connect(func() -> void: _on_army_row_pressed(captured))
+	return button
 
 func _roster_group_header(title: String, count: int) -> Label:
 	var label := Label.new()

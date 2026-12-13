@@ -58,6 +58,8 @@ const FACTION_NAMES_FIXTURE := [
 ## same token that harness's frames are read against. It is one of TWO cross-harness fixture
 ## preloads, the rung derivation below being the other.
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const ScriptErrorLogger := preload("res://tools/script_error_logger.gd")
+const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const KnowledgeFx := preload("res://tools/ui_preview/fixtures_knowledge.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
@@ -521,7 +523,7 @@ const SHELL_THRESHOLD_HEIGHT := 900
 ## **`Know` IS GONE FROM IT, and that absence is half of what this const asserts.** The knowledge
 ## screen took the craft tracks off this panel (`docs/plan_knowledge_screen.md` §4), so a strip that
 ## still offered a fourth tab would be offering one with nothing behind it.
-const FACTION_TAB_LABELS: Array[String] = ["Faction", "Work", "Parties"]
+const FACTION_TAB_LABELS: Array[String] = ["Faction", "Work", "Parties", "Army"]
 ## The top bar's sedentarization seed, named because the faction page's SETTLING row renders the SAME
 ## figure — the page reads `FactionReadouts`' retained entry, which is the ONE place the wire array is
 ## filtered to the player faction, and the assertion has to know which number it is asserting.
@@ -564,17 +566,15 @@ const KEYLESS_KEY_WIDTH_TOLERANCE := 1.0
 ## that a meter at 62% draws SOMETHING, and asking the formatter what it draws would agree with itself.
 const METER_FILLED_CELL := "▰"
 ## The FACTION page's shell threshold, restated from the panel's named widths rather than asked of the
-## method that computes it: `ZONE_BAND_WIDTH + work + ZONE_PARTY_WIDTH`, TWO gutters and the card
-## chrome. It is the number the whole generalization turns on — one gutter per GAP — so it is stated
+## method that computes it: band + work + party + army widths, THREE gutters and the card chrome.
+## It is the number the whole generalization turns on — one gutter per GAP — so it is stated
 ## once, here, and compared.
 ##
-## **IT IS THE SAME SUM A BAND'S THREE ZONES MAKE, and that is the point of still asserting it.** The
-## page declared a FOURTH zone (`knowledge`) until the knowledge screen took the craft tracks off this
-## panel; the two derivations coincide now, so what this pins is the SEPARATOR COUNT — two gaps
-## between three columns — which is exactly the term that was wrong when the page had four.
+## **The faction page declares FOUR zones (band, work, parties, army), so 1569 against a band's 1190.**
+## What this pins is the SEPARATOR COUNT — three gaps between four columns.
 const FACTION_SHELL_MIN_WIDTH := BandCityPanel.ZONE_BAND_WIDTH + BandCityPanel.ZONE_WORK_MIN_WIDTH \
-	+ BandCityPanel.ZONE_PARTY_WIDTH \
-	+ 2.0 * BandCityPanel.RAIL_SEPARATOR_SPAN + BandCityPanel.PANEL_CHROME_H
+	+ BandCityPanel.ZONE_PARTY_WIDTH + BandCityPanel.ZONE_ARMY_WIDTH \
+	+ 3.0 * BandCityPanel.RAIL_SEPARATOR_SPAN + BandCityPanel.PANEL_CHROME_H
 ## The canvas the DOCK-ROW states render at (issue #324). 1080p with a bottom dock is the case the
 ## issue is about, and the canvas — not just the window — has to be pinned: `project.godot` stretches
 ## `canvas_items`, so a bare window pin renders at the 1920 base width whatever the window says.
@@ -888,6 +888,8 @@ func _set_forage_patches(patches: Array) -> void:
 const DEEP_DRAW_FLOOR := 0.15
 
 func _ready() -> void:
+	_script_errors = ScriptErrorLogger.new()
+	OS.add_logger(_script_errors)
 	_watchdog = _resolve_watchdog()
 	HarnessWindow.seal_from_real_mouse(get_window())
 	# FREEZE ANIMATION TIME — the treatment `ui_preview`, `map_preview` and `blend_probe` all carry, and
@@ -1051,7 +1053,7 @@ func _ready() -> void:
 	# food modules above are — a roster seeded per frame would give one sheet a picker and the next none.
 	_hud.update_kit_roster(BandFx.kit_roster_fixture(),
 		BandFx.KIT_DEFAULT_HUNT, BandFx.KIT_DEFAULT_FORAGE,
-		BandFx.KIT_DEFAULT_SCOUT, BandFx.KIT_DEFAULT_WARRIOR,
+		BandFx.KIT_DEFAULT_SCOUT,
 		BandFx.KIT_DEFAULT_EXPEDITION)
 	# **THE CANNED FORECAST ANSWERER — prologue, because a raid sheet without it renders no numbers
 	# at all.** The pre-launch forecasts are a request/response on the command socket now, and there is
@@ -1369,6 +1371,7 @@ func _ready() -> void:
 	# The People bar cross-checked on a band with NO party out — the negative arm of the away clause,
 	# which is what stops the fix growing a permanent "0 away" on every band in the game.
 	_assert_people_bar_is_one_bar("band_panel_people")
+	await _warrior_card_states()
 
 	# band_panel_people_map_path — THE SAME PEOPLE BLOCK, reached the OTHER way: by clicking the band
 	# ON THE MAP. `band_panel_people` above drives the SNAPSHOT path (`update_band_alerts` re-resolves
@@ -1397,8 +1400,8 @@ func _ready() -> void:
 	_push_bands([_band_fixture()])
 
 	# THE BAND-WIDE ROLE CARDS' KIT PICKER + GEAR LINE. Until this, a player was handed a wayfinding
-	# kit and a warrior kit silently: the WORKFORCE cards named neither, and the picker was mounted
-	# only on the four hunt/forage compose sheets, so naming a kit on those two roles was a
+	# kit silently: the WORKFORCE card named none, and the picker was mounted
+	# only on the four hunt/forage compose sheets, so naming a kit on that role was a
 	# command-line act. The frame is the look; the two assertions under it are the claims a picture
 	# cannot make — WHICH item each row derives, and whether the command carries the pick.
 	_panel.set_dock(SIDE_LEFT)
@@ -7036,7 +7039,7 @@ func _assert_map_path_states_kit() -> void:
 
 ## **THE GEAR POPOVER STATES EVERY ITEM THE BAND CARRIES, EACH BESIDE THE TIER IT SETS** — the three
 ## the expanded roster added included, which is what this assertion was written for: their tiers
-## reached the wire only just now, so before it a scout kit and a warrior kit had no readout at all.
+## reached the wire only just now, so before it a scout kit had no readout at all.
 ##
 ## **PAIRING IS THE WHOLE CLAIM, so every row is asked BOTH what it must say and what it must not.**
 ## `kit_id` names the HUNT job's default and answers for the hunt tiers alone, so the two rows most
@@ -7231,6 +7234,124 @@ func _kit_breakdown_line(popover: String, label: String) -> String:
 			return String(line)
 	return ""
 
+## **THE MILITIA CARD** (`docs/plan_battles.md`, "Governments raise soldiers"): a band has no soldiers, only its
+## militia -- a count stepper, the amber `⚠ N short of weapons` alert, the militia's skill, the levy line and, for a
+## band in no tribe, `War party…`. The card carries no stance, break choice, front line or army count, so each is
+## asserted ABSENT.
+func _warrior_card_states() -> void:
+	var band: Dictionary = _arrivals_starving_band_fixture().duplicate(true)
+	band[HudBattleVocab.MILITIA_KEY] = 4
+	band[HudBattleVocab.WORKING_AGE_KEY] = 9
+	band[HudBattleVocab.MILITIA_SHORT_KEY] = 3.0
+	band[HudBattleVocab.MILITIA_SKILL_TIER_KEY] = HudBattleVocab.SKILL_RAW
+	band["tribe_name"] = ""
+	_push_bands([band])
+	await _settle()
+	var card := _panel.find_child("MilitiaCard", true, false)
+	_assert_band_panel("Militia card: the card is drawn", card != null)
+	if card == null:
+		return
+	await _save("band_panel_militia_card_short")
+	var alert := card.find_child("MilitiaShortAlert", true, false) as Button
+	_assert_band_panel("Militia card: states '3 short of weapons' as an alert",
+		alert != null and alert.text == HudBattleVocab.MILITIA_SHORT_FORMAT % 3)
+	var card_buttons: Array[Node] = []
+	_collect_buttons(card, card_buttons)
+	var card_button_texts: Array = card_buttons.map(func(n: Node) -> String: return (n as Button).text)
+	_assert_band_panel("Militia card: no stance slider, front picker, TOE button or None/Half/All",
+		_find_first_of(card, "HSlider") == null and card.find_child("FrontPicker", true, false) == null
+		and not card_button_texts.has("TOE") and not card_button_texts.has("All") and not card_button_texts.has("Half"))
+	_assert_band_panel("Militia card: a band in no tribe offers War party…",
+		card.find_child("WarPartyButton", true, false) != null)
+	_assert_band_panel("Militia card: no Order of battle link", card.find_child("OrderOfBattleLink", true, false) == null)
+	var skill_bar := card.find_child("ArmySkillBar", true, false) as SkillTierBar
+	_assert_band_panel("Militia card: the skill bar reads the tier off the cohort (raw)",
+		skill_bar != null and skill_bar.tier == HudBattleVocab.SKILL_RAW)
+	var sent: Array = []
+	var capture := func(payload: Dictionary) -> void: sent.append(payload)
+	_hud.warrior_settings_requested.connect(capture)
+	var stepper := card.find_child("MilitiaStepper", true, false)
+	var buttons: Array[Node] = []
+	_collect_buttons(stepper, buttons)
+	(buttons[buttons.size() - 1] as Button).pressed.emit()
+	_hud.warrior_settings_requested.disconnect(capture)
+	_assert_band_panel("Militia card: + sends militia one higher (%s)" % [sent],
+		sent.size() == 1 and String(MAIN_SCRIPT.format_warrior_settings(sent[0]).get("line", "")).ends_with("militia=5"))
+	band[HudBattleVocab.MILITIA_SHORT_KEY] = 0.0
+	band["tribe_name"] = "Kestrel"
+	band[HudBattleVocab.LEVIED_SOLDIERS_KEY] = 2
+	band[HudBattleVocab.LEVY_GOVERNMENT_KEY] = HudArmyVocab.GUARD_GOVERNMENT_TRIBE
+	_push_bands([band])
+	await _settle()
+	var tribe_card := _panel.find_child("MilitiaCard", true, false)
+	_assert_band_panel("Militia card: no alert when nobody is short, no War party… in a tribe, and the levy line reads",
+		tribe_card != null and tribe_card.find_child("MilitiaShortAlert", true, false) == null
+		and tribe_card.find_child("WarPartyButton", true, false) == null
+		and tribe_card.find_child("MilitiaLevied", true, false) != null)
+	await _save("band_panel_militia_card_levied")
+	await _battle_real_input_states(band)
+	_push_bands([_arrivals_starving_band_fixture()])
+	await _settle()
+
+## **THE BATTLE PANEL, DRIVEN BY REAL POINTER INPUT** -- a click at each control's own
+## centre through `_drive_click`, never `pressed.emit()`: the claims are that the press REACHES the
+## control (the cards are free-floating, over the dock) and that the line the server would parse is
+## the one the player's choice names, so each is asserted by EQUALITY on the built command.
+func _battle_real_input_states(band: Dictionary) -> void:
+	var camp := int(band.get("band_id", int(band.get("entity", 0)) + BandFx.FIXTURE_BAND_ID_OFFSET))
+	var armed := BattleFx.with_toe(band, 3.0, 2.0)
+	_push_bands([armed])
+	await _settle()
+	var sent: Array = []
+	var capture := func(payload: Dictionary) -> void: sent.append(payload)
+	_hud.battle_order_requested.connect(capture)
+	var closed: Array = []
+	var on_closed := func() -> void: closed.append(true)
+	_hud.battle_panel_closed.connect(on_closed)
+	_hud.update_battles([BattleFx.battle(camp, HudBattleVocab.OUTCOME_ONGOING,
+		HudBattleVocab.ORDER_HOLD, true, false)])
+	await _settle()
+	_assert_band_panel("battle: the panel opens on a new battle", _hud.battles().is_battle_open())
+	await _save("band_panel_battle_mid")
+	var retreat := _hud.battles().battle_panel().find_child("Order_army_retreat", true, false) as Button
+	_assert_band_panel("battle: the army's Retreat is there", retreat != null)
+	if retreat != null:
+		await _drive_click(_canvas_to_window(retreat.get_global_rect().get_center()))
+	var pursue := _hud.battles().battle_panel().find_child("Pursue_army", true, false) as Button
+	_assert_band_panel("battle: the army's pursue switch is there", pursue != null)
+	if pursue != null:
+		await _drive_click(_canvas_to_window(pursue.get_global_rect().get_center()))
+	var wear_down := _hud.battles().battle_panel().find_child("Front_army_wear_down", true, false) as Button
+	_assert_band_panel("battle: the army's Wear them down is there", wear_down != null)
+	if wear_down != null:
+		await _drive_click(_canvas_to_window(wear_down.get_global_rect().get_center()))
+	var lines: Array = []
+	for payload in sent:
+		lines.append(String(MAIN_SCRIPT.format_battle_order(payload).get("line", "")))
+	_assert_band_panel("battle: real Retreat, pursue and front clicks send exactly their lines (%s)" % [lines],
+		lines == ["battle_order 0 %d army retreat" % camp, "battle_order 0 %d army hold pursue=off" % camp,
+			"battle_order 0 %d army hold front=wear_down" % camp])
+	var close_button := _hud.battles().battle_panel().find_child("Close", true, false) as Button
+	_assert_band_panel("battle: the panel has its close button", close_button != null)
+	if close_button != null:
+		await _drive_click(_canvas_to_window(close_button.get_global_rect().get_center()))
+	await _settle()
+	_assert_band_panel("battle: a real click on the close button closes the panel and says so",
+		closed.size() == 1 and not _hud.battles().is_battle_open())
+	_hud.battle_order_requested.disconnect(capture)
+	_hud.battle_panel_closed.disconnect(on_closed)
+	_hud.update_battles([])
+	await _settle()
+
+func _find_first_of(node: Node, class_label: String) -> Node:
+	if node.is_class(class_label):
+		return node
+	for child in node.get_children():
+		var found := _find_first_of(child, class_label)
+		if found != null:
+			return found
+	return null
+
 ## **EACH BAND-WIDE ROLE CARD NAMES ITS OWN KIT AND ITS OWN ITEM** — the picker's closed face and the
 ## gear line beneath it, asserted by EQUALITY on both cards.
 ##
@@ -7254,121 +7375,6 @@ func _assert_role_card_gear() -> void:
 		BandFx.KIT_SCOUT_VANTAGE_EQUIPPED, DetailFormat.KIT_VANTAGE_DECIMALS)
 	_assert_band_panel("…and the kit's sight line (\"%s\") is NOT on the tooltip" % scout_vantage,
 		scout_card != null and not _scout_tooltip_of(scout_card).contains(scout_vantage))
-	_assert_one_role_card_gear(HudWorkVocab.ROLE_NAME_WARRIOR, KitRoster.JOB_WARRIOR, "Warrior kit",
-		DetailFormat.KIT_ROLE_WARRIOR_ATTACK_FORMAT % String.num(
-			BandFx.KIT_ATTACK_CLUBS, DetailFormat.KIT_CONDITION_DECIMALS),
-		DetailFormat.KIT_LABEL_CLUBS, BandFx.KIT_CONDITION_CLUBS)
-	_assert_role_card_shortfall()
-
-## How many clubs the short warrior band holds, against `BandFx.KIT_WARRIOR_HEADCOUNT`. Below it and
-## above zero, so the sentence is the SOME form rather than either extreme.
-const ROLE_SHORTFALL_CLUBS_HELD := 1
-
-## The first word of the Warrior card's EFFECT clause. The line must OPEN with it UNTAGGED, which is
-## what says the neutral run really is neutral rather than merely un-asserted.
-const ROLE_EFFECT_WARRIOR_OPENING := "attack"
-## **THE OPENINGS OF THE TWO SHORTFALL SENTENCES, asserted ABSENT on the covered card** — derived
-## from the formats rather than quoted, because a literal needle goes stale silently the moment the
-## copy is reworded. It already did: this held `"go without"`, the trailing clause both sentences
-## carried until Ray cut it as a restatement of the count in front of it, and a quoted needle would
-## have kept passing against text that no longer exists.
-static func _shortfall_openings() -> Array:
-	# **ONE SENTENCE NOW**, so one needle — and it is the TAIL rather than the opening, the format
-	# beginning with its own count (`%d of %d …`). `available` is the word only this line says.
-	return [HudComposeVocab.KIT_SHORTFALL_FORMAT.split(" ")[-1]]
-
-func _assert_one_role_card_gear(role_name: String, job: String, kit_name: String, effect: String,
-		item_label: String, condition: float) -> void:
-	var card := _find_role_card(role_name)
-	_assert_band_panel("the %s card carries a kit picker" % role_name, card != null)
-	if card == null:
-		return
-	var picker := _find_meta_control(card, KitRoster.KIT_PICKER_META) as OptionButton
-	if picker == null:
-		_fail("the %s card has no kit picker" % role_name)
-		return
-	_assert_kit_picker_face(picker, job, kit_name,
-		"…whose face names this role's own kit (\"%s\")" % picker.text)
-	# **RICH TEXT NOW, NOT A `Label`** — the line carries two runs at two colours (see
-	# `KitRoster.build_kit_row`), so the reader takes its parsed text and the ink claim below reads the
-	# markup it was built from.
-	var hint := _find_meta_control(card, KitRoster.KIT_HINT_META) as RichTextLabel
-	if hint == null:
-		_fail("the %s card has no gear line" % role_name)
-		return
-	# ⛔ **THE ITEM CLAUSE IS RETIRED AND THIS CARD IS FULLY COVERED, so the line is the EFFECT alone.**
-	# It read `2-tile sight per vantage · Wayfinding 100`, and the condition half rendered `dry` for an
-	# item the band owns NONE of — *you have clubs and they are spent* — because ownership was inferred
-	# from a condition of zero. The card says what the compose sheets say now: its effect, then a
-	# shortfall sentence only where somebody is going without.
-	#
-	# **The absence is only half the claim**; `_assert_role_card_shortfall` below renders the same card
-	# for a band that IS short and requires the sentence, so a line that lost its second half entirely
-	# fails there rather than passing here.
-	var reads := hint.get_parsed_text()
-	_assert_band_panel("…over a gear line stating what this role's gear buys — \"%s\"" % reads,
-		reads == effect)
-	_assert_band_panel("…and NOT the retired item clause, which called unowned gear `%s`"
-			% DetailFormat.KIT_DRY_FACE,
-		not reads.contains(item_label) and not reads.contains(DetailFormat.KIT_DRY_FACE))
-	# **A COVERED CARD CARRIES NO RED AT ALL** — the control for the ink pair below. Without it, "the
-	# shortfall run is DANGER" passes on a card that tints something on every render.
-	_assert_band_panel("…and nothing on a fully equipped card is tinted `DANGER` (\"%s\")" % hint.text,
-		not hint.text.contains(HudStyle.DANGER_HEX))
-	# ⛔ **THE RENDERED NEUTRAL INK, asked of the mounted control.** The markup claims below say what
-	# the PRODUCER composed; this says what the card actually installed, and it is the half that sees a
-	# host re-tinting the line after the builder handed it over — which is exactly what the retired
-	# `_lift_role_gear_line` did, clobbering `DANGER` back to the quiet ink on a card whose gear was
-	# short.
-	_assert_band_panel("…and the line's DEFAULT ink is the card's quiet one, not a host's override",
-		hint.get_theme_color("default_color") == HudStyle.INK_DIM)
-
-## **THE OTHER HALF: a role whose gear does not reach its own head count says so, in the compose
-## sheets' own sentence.** Driven over `KitRoster.role_hint` rather than through the card, because the
-## panel's band is fully covered and re-staging it would move every frame this state renders.
-##
-## **THE DENOMINATOR IS THE PUBLISHED `workersOnQuotedJob`** — a role card is a COMMITTED standing slot
-## rather than a party being composed, so the sim's own head count for that role's job is the number
-## the shortfall is a fraction of.
-func _assert_role_card_shortfall() -> void:
-	var kits := BandFx.kit_roster_fixture()
-	var warrior := KitRoster.kit_by_id(kits, BandFx.KIT_ID_WARRIOR)
-	var covered := KitRoster.role_hint(kits, warrior, BandFx.with_equipped_kit(
-		BandFx.band_fixture()), KitRoster.JOB_WARRIOR)
-	var opens_a_shortfall := false
-	for opening in _shortfall_openings():
-		if covered.contains(String(opening)):
-			opens_a_shortfall = true
-	_assert_band_panel("a fully armed Warrior role states its effect and no shortfall — \"%s\""
-			% covered, not opens_a_shortfall)
-	var short_band := BandFx.band_fixture()
-	var rows: Array = BandFx.kit_condition_rows()
-	for row_variant in rows:
-		var row: Dictionary = row_variant
-		if String(row["item_id"]) == BandFx.KIT_ITEM_CLUBS:
-			row["count"] = ROLE_SHORTFALL_CLUBS_HELD
-	short_band["kit_item_conditions"] = rows
-	var short_line := KitRoster.role_hint(kits, warrior, short_band, KitRoster.JOB_WARRIOR)
-	# **THE ROLE CARD TAKES THE SAME SENTENCE, counting complete kits and naming the KIT** — one
-	# phrasing wherever gear runs short. Composed from the vocabulary, never through the producer.
-	var want := HudComposeVocab.KIT_SHORTFALL_FORMAT % [ROLE_SHORTFALL_CLUBS_HELD,
-		int(BandFx.KIT_WARRIOR_HEADCOUNT),
-		KitRoster.kit_display_name(warrior) + HudComposeVocab.KIT_SHORTFALL_PLURAL_SUFFIX]
-	_assert_band_panel("…while a short one says so in the compose sheets' own words — \"%s\""
-			% short_line, short_line.ends_with(want))
-	# ⛔ **THE INK IS A PAIR, AND A ONE-SIDED CLAIM CANNOT SEE THE BUG.** The reported defect was a live
-	# shortfall in the QUIET ink; the obvious over-correction is a card that reddens the whole line,
-	# which would make a card that is merely short read as a card that is entirely wrong. So: the
-	# shortfall run IS tinted, and the effect run is NOT.
-	var markup := KitRoster.role_hint_markup(kits, warrior, short_band, KitRoster.JOB_WARRIOR)
-	var tinted := HudComposeVocab.KIT_HINT_SHORTFALL_MARKUP % [HudStyle.DANGER_HEX, want]
-	_assert_band_panel("…with the SHORTFALL run tinted DANGER — \"%s\"" % markup,
-		markup.contains(tinted))
-	_assert_band_panel("…and the EFFECT run left neutral, so a short card is not a wrong card",
-		markup.begins_with(ROLE_EFFECT_WARRIOR_OPENING))
-	# **AND IT NEVER SAYS `dry`**, which claimed the band owned some and had spent them.
-	_assert_band_panel("…never calling gear it simply lacks `%s`" % DetailFormat.KIT_DRY_FACE,
-		not short_line.contains(DetailFormat.KIT_DRY_FACE))
 
 ## **THE TWO ROLE CARDS DRAW TO THE SAME HEIGHT.** Reported on sight: side by side at unequal heights
 ## the pair reads as ragged. Their content genuinely differs in height — the Scout's description wraps
@@ -7388,7 +7394,7 @@ func _assert_role_card_shortfall() -> void:
 ## rects it writes — the tolerance `_faction_keyless_rows` takes for the same reason.
 func _assert_role_cards_are_level() -> void:
 	var scout := _find_role_card(HudWorkVocab.SCOUT_CARD_TITLE)
-	var warrior := _find_role_card(HudWorkVocab.ROLE_NAME_WARRIOR)
+	var warrior := _find_role_card(HudBattleVocab.MILITIA_CARD_TITLE)
 	if scout == null or warrior == null:
 		_fail("both role cards must render to compare their heights")
 		return
@@ -7747,6 +7753,8 @@ func _has_label_titled(node: Node, title: String) -> bool:
 const SANCTIONED_SCROLLS := [
 	[HudWorkVocab.PARTIES_LIST_NAME, BandCityPanel.ZONE_PARTIES],
 	[HudWorkVocab.BAND_ZONE_SCROLL_NAME, BandCityPanel.ZONE_BAND],
+	# The faction page's order of battle is ONE scroll (the org-chart overview runs wider than the zone).
+	[HudWorkVocab.ARMY_ZONE_SCROLL_NAME, BandCityPanel.ZONE_ARMY],
 	[HudWorkVocab.ROSTER_EXPANDED_SCROLL_NAME, BandCityPanel.ZONE_WORK],
 	[HudWorkVocab.WORK_SECTIONS_SCROLL_NAME, BandCityPanel.ZONE_WORK],
 	[HudConnectionsVocab.LIST_NAME, BandCityPanel.ZONE_PEOPLES],
@@ -9953,8 +9961,8 @@ func _assert_faction_zone_layout() -> void:
 	for child in _panel._wide_shell.get_children():
 		if String(child.name).begins_with("Zone_"):
 			hosts.append(String(child.name))
-	_assert_band_panel("faction layout: the wide shell hosts THREE zone columns in order (got %s)" % str(hosts),
-		hosts == ["Zone_band", "Zone_work", "Zone_parties"])
+	_assert_band_panel("faction layout: the wide shell hosts FOUR zone columns in order (got %s)" % str(hosts),
+		hosts == ["Zone_band", "Zone_work", "Zone_parties", "Zone_army"])
 	var box: Vector2 = _panel.zone_size(BandCityPanel.ZONE_PARTIES)
 	_assert_band_panel("faction layout: the parties column is its declared %.0fpx flank (got %.0f)" % [
 			BandCityPanel.ZONE_PARTY_WIDTH, box.x],
@@ -9974,7 +9982,7 @@ func _assert_faction_shell_threshold() -> void:
 	# pinned: two gaps between three columns. That term is the one the old `WIDE_SEPARATOR_SPAN` const
 	# hard-wired, and an off-by-one there is 25px — small enough to survive a bracket that only tested
 	# "wide above, narrow below" against its own answer.
-	_assert_band_panel("faction threshold: the three-zone derivation is %.0f (got %.0f)" % [
+	_assert_band_panel("faction threshold: the four-zone derivation is %.0f (got %.0f)" % [
 			FACTION_SHELL_MIN_WIDTH, derived],
 		is_equal_approx(derived, FACTION_SHELL_MIN_WIDTH))
 	# The STACKED span, for the reason `_render_wide_dock_states`' probe states at length: `_rail_span()`
@@ -13201,6 +13209,18 @@ func _fail(message: String) -> void:
 	_failures += 1
 	push_error("band_panel_preview: FAIL — %s" % message)
 
+## **A RUNTIME ERROR INSIDE A STATE DOES NOT REACH `_fail`, SO THE ENGINE'S OWN REPORT IS COUNTED.**
+## Godot prints `SCRIPT ERROR` and ABORTS only the failing call, which answers its return type's default;
+## the coroutine awaiting it carries on. This harness is one long `await`ing walk, so the states after
+## the abort still run, every claim the aborted state had left is never made, and the run exits 0 with a
+## healthy-looking `PASS` count and the state's frames missing (measured: the battle states' `PASS` lines
+## were simply absent from a run that exited 0). A `Logger` registered for the run
+## (`script_error_logger.gd`) is told of every script error by the engine, whichever state raised it, and
+## `_finish` fails the run on any. That covers every state, including ones added later, where a begin/end
+## bracket would have to be written into each of ~60 state functions and before every one of their `return`s
+## (an abort skips the call site's own end, so the bracket has to live INSIDE the callee).
+var _script_errors: ScriptErrorLogger = null
+
 ## Is this run using the headless display driver, i.e. is there no window behind `_pin_window`?
 ##
 ## **A CONDITION THAT FAILS ONLY BECAUSE THERE IS NO RENDERER IS NOT A FAILURE.** `--headless` is the
@@ -13229,6 +13249,11 @@ func _finish() -> void:
 		_watchdog.disarm()
 	# ⛔ **ASKED BEFORE THE VERDICT IS TAKEN**, or a foreign event would be reported and not counted.
 	_assert_harness_owns_the_pointer()
+	if _script_errors != null:
+		OS.remove_logger(_script_errors)
+		if _script_errors.count() > 0:
+			_fail("%d SCRIPT ERROR(s) aborted a state mid-way, so its remaining claims were never made (first: %s)"
+				% [_script_errors.count(), _script_errors.first()])
 	if _failures > 0:
 		print("band_panel_preview: RUN FAILED — %d failure(s); see the FAIL lines above" % _failures)
 	else:
@@ -15129,12 +15154,12 @@ func _kit_worn_band_fixture() -> Dictionary:
 	# can say what a given kit grants a given ledger (`KitRoster.BAND_KIT_TIERS_KEY`). The rows say what
 	# the conditions above mean: the sled is dry, so every kit that carries one hauls at the bare tier
 	# while its weapon and the untouched baskets stay equipped.
-	# The warrior kit's own row is CLUBS, not the hunt weapon: the sled running dry says nothing about
+	# The clubs row is the club item's own wear row, not the hunt weapon: the sled running dry says nothing about
 	# what the camp is defended with, and quoting the spear's 20 there is the mis-pairing the per-kit
 	# rows exist to make impossible. The VANTAGE stays equipped for the same reason — this fixture's
 	# twist is the sled, and a scout's reach is bought by the wayfinding gear, which is untouched.
 	band["kit_tiers"] = BandFx.kit_tiers_rows(BandFx.KIT_ATTACK_EQUIPPED,
-		BandFx.KIT_HUNT_CARRY_BARE, BandFx.KIT_FORAGE_CARRY_EQUIPPED, BandFx.KIT_ATTACK_CLUBS,
+		BandFx.KIT_HUNT_CARRY_BARE, BandFx.KIT_FORAGE_CARRY_EQUIPPED,
 		BandFx.KIT_SCOUT_VANTAGE_EQUIPPED)
 	return band
 
@@ -15176,6 +15201,9 @@ func _band_fixture() -> Dictionary:
 		"pos": [71, 18],
 		"current_x": 71,
 		"current_y": 18,
+		# The server's shipped opening Warrior settings (combat_config.json): 80% defence, militia
+		# not called, pursuit on, so the default card reads like a real new band.
+		HudBattleVocab.MILITIA_KEY: 0,
 		# Good food state: long larder runway (≥ warn) + positive net (0.94 − 0.68 = +0.26) → the Food
 		# line reads "… · +0.26 /turn" (green) with the category breakdown collapsed (clickable open).
 		"turns_of_food": 22.0,

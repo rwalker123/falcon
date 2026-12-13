@@ -161,6 +161,10 @@ const BAND_ZONE_MAX_COLUMNS := 2
 ## exists to prevent. The ceiling that keeps two columns there is 371; 354 clears it by 17px. Raise this
 ## only with that measurement re-run.
 const ZONE_PARTY_WIDTH := 354.0
+## **THE ARMY ZONE IS 354 WIDE, THE PARTIES FLANK'S NUMBER FOR THE SAME REASON**: any wider and the work board
+## drops to one column at 1920 in a bottom dock (see `ZONE_PARTY_WIDTH`). The order of battle is authored as ONE
+## stacked column (chart, then detail) so it needs no more.
+const ZONE_ARMY_WIDTH := 354.0
 ## The NARROWEST the WORK zone may be for the wide shell to be worth choosing: one readable board
 ## column. MIRRORS Hud's `WORK_COLUMN_MIN_WIDTH` (380) — the width below which `_work_board_capacity`
 ## clamps to a single column, and a single column crammed into less than that clips its row labels.
@@ -256,13 +260,16 @@ const ZONE_TRADE := &"trade"
 ## The band page's Peoples zone (issue #549) — the ties the band holds. NARROW-ONLY like Trade: a tab in
 ## the narrow shell, a section under Parties (after Trade's) in the wide one.
 const ZONE_PEOPLES := &"peoples"
+## The faction page's ARMY zone (issue #968): the order of battle, a flank of its own in the wide shell and a tab in
+## the narrow one. Only the faction page declares it -- a band has no army, only a militia.
+const ZONE_ARMY := &"army"
 ## Every zone key the panel knows. **The persisted tab is validated against THIS rather than against
 ## the live layout**, because prefs load before any subject has declared one — the only layout
 ## standing at that moment is the bootstrap `DEFAULT_ZONE_LAYOUT`, and a player who left on the
 ## faction page's `parties` tab must have that selection survive a check against a layout no subject
 ## has authored yet. A key the live layout lacks is handled by `_effective_tab`, which falls back to
 ## the first zone that has content.
-const ZONE_KEYS: Array[StringName] = [ZONE_BAND, ZONE_WORK, ZONE_PARTIES, ZONE_TRADE, ZONE_PEOPLES]
+const ZONE_KEYS: Array[StringName] = [ZONE_BAND, ZONE_WORK, ZONE_PARTIES, ZONE_TRADE, ZONE_PEOPLES, ZONE_ARMY]
 ## A zone descriptor's fields (`set_zone_layout`). Named consts rather than bare strings, the
 ## `HudWidgets.MENU_ENTRY_*` idiom: a mistyped key in a Dictionary literal is silent.
 const ZONE_SPEC_KEY := "key"

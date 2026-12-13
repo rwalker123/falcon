@@ -136,7 +136,7 @@
                 },
                 "outfit": {
                   "additionalProperties": false,
-                  "description": "The ONE optional key: absent keeps the default outfit fitted to this band's size.",
+                  "description": "The ONE optional key. Absent keeps the default outfit fitted to the faction's FIRST band's size;\na later band has no default outfit (shipped `start_stock_fraction` is `0.0`), so it opens with\nno gear unless it states `stock`.",
                   "properties": {
                     "kits": {
                       "additionalProperties": {
@@ -169,6 +169,48 @@
                   "format": "uint32",
                   "minimum": 0,
                   "type": "integer"
+                },
+                "stock": {
+                  "additionalProperties": false,
+                  "description": "A settled stock the band holds at load, on top of its outfit: kits, loose equipment items\n(the bench tools no kit names) and materials, written straight into the band's inventory,\noutside the carry cap. Applied after the outfitting windows close, so it is valid whether\n`opening` is true or false. Absent adds nothing; this is how a band other than the faction's\nfirst is equipped.",
+                  "properties": {
+                    "items": {
+                      "additionalProperties": {
+                        "format": "uint32",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "description": "Loose equipment items by id (`loom`, `tanning_frame`, `bone_awl`, ...): the gear no kit names.",
+                      "type": "object"
+                    },
+                    "kits": {
+                      "additionalProperties": {
+                        "format": "uint32",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "description": "Whole kits: each expands to the items it is made of, as an outfit's does.",
+                      "type": "object"
+                    },
+                    "materials": {
+                      "additionalProperties": {
+                        "format": "uint32",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "description": "Material units by id, any material the roster names.",
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "kits",
+                    "items",
+                    "materials"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
                 }
               },
               "required": [
@@ -723,6 +765,14 @@
                             "null"
                           ]
                         },
+                        "progress": {
+                          "description": "The work already done on the rung this build raises, in **work units** of that rung (the unit\nits `build.work_cost` is quoted in), applied right after the build is declared. A tile build\nonly (a store), where the improvement's one position is the rung's base plus this. Absent\nstarts the build at nothing.",
+                          "format": "float",
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
                         "target_x": {
                           "format": "uint32",
                           "minimum": 0,
@@ -761,6 +811,84 @@
               ]
             },
             "type": "array"
+          },
+          "tribes": {
+            "description": "Tribes founded at load (`tribes.rs`). Optional: absent founds none.",
+            "items": {
+              "additionalProperties": false,
+              "description": "One tribe the file founds.",
+              "properties": {
+                "bands": {
+                  "description": "The scenario ids of the member bands, all of this faction.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "works": {
+                  "description": "Optional: the works the tribe owns at load, each replayed through the `tribe_work` verb after\nthe tribe is founded. Absent adds none.",
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "One tribe work, in the shape of the `tribe_work` command: a member band names it, as a player's\ncommand does.",
+                    "properties": {
+                      "at": {
+                        "description": "The work's tile.",
+                        "items": {
+                          "format": "uint32",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array",
+                        "x-pick": "tile"
+                      },
+                      "band": {
+                        "description": "The member band the command is addressed to (a scenario band id of THIS tribe).",
+                        "type": "string",
+                        "x-pick": "band"
+                      },
+                      "branch": {
+                        "description": "A ladder branch: a tile-kind branch or the route branch.",
+                        "type": "string"
+                      },
+                      "priority": {
+                        "description": "`high`, `normal` or `low`; `null` is the verb's default.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "target_rung": {
+                        "description": "The rung the work declares a build to (`route:dirt_road`); `null` keeps what stands.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "band",
+                      "branch",
+                      "at"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "bands"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -848,6 +976,40 @@
     "note": {
       "type": "string"
     },
+    "opening": {
+      "description": "Optional, default `true` (the game's own new-game opening). `false` = the scenario opens\nmid-game: no band holds an open outfitting window, and the Telling's game-opening beats (the\nones its catalog marks `opening`) never fire. A file that also states a band `outfit` is\nrefused, since an outfit is stated in that window.",
+      "type": "boolean"
+    },
+    "rivals": {
+      "description": "The seats a dev launcher plays with an AI (`run_stack.sh --scenario`); the sim only checks\nthem and applies nothing. A required key: `[]` for none.",
+      "items": {
+        "additionalProperties": false,
+        "description": "One AI-played seat.",
+        "properties": {
+          "difficulty": {
+            "description": "A `sim_ai` difficulty id (`easy`, `normal`, `hard`), read by the launcher, not the sim.",
+            "type": "string"
+          },
+          "faction": {
+            "description": "The faction the AI plays: one of the file's `factions[].faction`, never `0`.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "profile": {
+            "description": "A `sim_ai` profile id (`forager`, `rover`, ...), read by the launcher, not the sim.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "faction",
+          "profile",
+          "difficulty"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "tiles": {
       "description": "The tile overrides, applied as a worldgen input. A required key: `[]` for none.",
       "items": {
@@ -865,6 +1027,30 @@
             "minItems": 2,
             "type": "array",
             "x-pick": "tile"
+          },
+          "belief": {
+            "description": "Belief standing on the tile at load, in dead-equivalents (`belief.md`), added through the one\n[`crate::BeliefRegistry::add`] seam in `finish_scenario`. A playtest setter: it stands in for\nthe dead a long game would have buried there. Absent adds none.",
+            "format": "float",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "belief_gatherings": {
+            "description": "Belief the tile holds from gatherings held there, in dead-equivalents, credited to\n[`crate::BeliefSource::Gatherings`]. `belief` stays the dead. Absent adds none.",
+            "format": "float",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "belief_monument": {
+            "description": "Belief the tile holds from a monument, in dead-equivalents, credited to\n[`crate::BeliefSource::Improvement`]. Absent adds none.",
+            "format": "float",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "flora": {
             "description": "The plants that grow here, as `flora_config.json` species keys. Absent keeps the generated\nbasket.",
@@ -944,7 +1130,8 @@
     "factions",
     "tiles",
     "herds",
-    "deposits"
+    "deposits",
+    "rivals"
   ],
   "title": "ScenarioFile",
   "type": "object"

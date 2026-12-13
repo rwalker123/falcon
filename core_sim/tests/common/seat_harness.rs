@@ -484,6 +484,7 @@ impl Link {
                 CommandPayload::ClaimSeat {
                     request_id: request_id + u64::from(attempt),
                     faction_id: faction,
+                    ai: false,
                 },
                 &waiting_for,
             );

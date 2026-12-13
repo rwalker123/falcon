@@ -114,6 +114,9 @@ pub struct RosterResources<'w> {
     /// The faction-name pool. `Option` for worldgen's reason: a hand-built world may install none,
     /// and the builtin pool is the very list `include_str!` baked in.
     pub name_catalog: Option<Res<'w, FactionNameCatalogHandle>>,
+    /// The order of battle: a people born at runtime names its units on its parent's ladder.
+    /// `Option` for the same hand-built-world reason.
+    pub army: Option<ResMut<'w, crate::army::OrderOfBattle>>,
 }
 
 /// **Register one new AI people and extend every roster-derived resource for it** — the one
@@ -132,6 +135,9 @@ pub fn grow_faction_roster(
 ) -> FactionId {
     let faction = roster.registry.add_ai_faction();
     roster.free_breeding.inherit(faction, parent);
+    if let Some(army) = roster.army.as_deref_mut() {
+        army.inherit_ladder(faction, parent);
+    }
     roster.turn_queue.add_faction(faction);
     let budget_config = roster
         .espionage_catalog

@@ -1,0 +1,13 @@
+{
+  "ladders": {
+    "decimal": ["Ten", "Hundred", "Thousand", "Ten-thousand", "Host", "Great Host"],
+    "reed": ["Hearth", "Spear", "Banner", "Host", "Great Host", "Horde"],
+    "modern": ["Squad", "Platoon", "Company", "Battalion", "Brigade", "Division", "Corps", "Army"]
+  },
+  "guard_word": "Guard",
+  "city_word": "City",
+  "war_party_word": "war party",
+  "battles_per_size": 3,
+  "guard_cap_tribe": 2,
+  "guard_cap_city": 3
+}

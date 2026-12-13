@@ -235,7 +235,7 @@ interrupt.
 
 **Combat casualties are the deliberate exception.** `PopulationCohort::apply_combat_casualties`
 (hunt danger, predator raids) takes people out of the working bracket without passing through
-`DemographicFlows`; those deaths narrate as `HuntDanger` / `PredatorRaid` rows carrying their own
+`DemographicFlows`; those deaths narrate as `HuntDanger` / `BattleRound` rows carrying their own
 `killed=` detail, so the player is told — just not as a `died` row. That means the ledger identity
 **does not hold across a raid turn** (measured: the residue is exactly the casualties). The ledger
 guard asserts no casualty event fired on its pinned seed, so a seed change that starts raiding fails
@@ -325,7 +325,8 @@ importance one.
   `bound=engagement` is what makes that legible instead of mysterious.
 
 > **`HuntDanger` did NOT widen to cover wounded-only turns, and the report is why.** That line stays
-> gated on a **death** (`fauna::NO_DEATHS_TO_REPORT`) because the hunt's baseline injury risk (§4.6)
+> told only on a **whole life** (`fauna::lives_to_report`, `FEWEST_LIVES_TO_REPORT` 1; the deaths
+> themselves are applied above `NO_DEATHS_TO_REPORT`) because the hunt's baseline injury risk (§4.6)
 > makes *every* engagement produce some `wounded`, so `casualties.any()` would push a "cost 0 lives"
 > line for every band every turn — the exact non-report the gate was narrowed to prevent. The wounded
 > were nonetheless invisible, which was the real defect; they now ride `hunters_wounded` on **every**

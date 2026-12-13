@@ -22,10 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     carry::{CarryConfig, CarryLoad},
-    components::{
-        available_workers, BandId, Expedition, ExpeditionPhase, PopulationCohort, ResidentBand,
-        Tile,
-    },
+    components::{BandId, Expedition, ExpeditionPhase, PopulationCohort, ResidentBand, Tile},
     diplomacy_config::DiplomacyConfigHandle,
     intensification::{LadderConfig, LadderConfigHandle},
     orders::FactionId,
@@ -308,7 +305,7 @@ pub fn credit_stationed_goodwill(
             host_faction,
             party.faction,
             GoodwillSource::Stationed,
-            per_person * available_workers(party.working) as f32,
+            per_person * party.work_pool() as f32,
         );
     }
 }

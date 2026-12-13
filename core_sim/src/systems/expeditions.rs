@@ -169,6 +169,8 @@ pub struct ExpeditionConfigs<'w> {
     /// seam a band's forage reads.
     pub food_sites: Res<'w, crate::FoodSiteRegistry>,
     pub combat: Res<'w, CombatConfigHandle>,
+    /// Test-only: present in a harness, holds live hunts at the roll's expectation.
+    pub hold_hunts: Option<Res<'w, crate::combat_config::HoldHuntsAtExpectation>>,
     pub creatures: Res<'w, CreaturesConfigHandle>,
     /// The TOE kit table — a detached party resolves its own attack/haul tiers off it and wears them.
     pub equipment: Res<'w, EquipmentConfigHandle>,
@@ -703,6 +705,9 @@ pub struct BandMovementParams<'w> {
     /// beside a migrating herd, travois on a departure's shed) and travois lifts the pack the shed
     /// is measured against.
     pub discovery: Option<ResMut<'w, DiscoveryProgressLedger>>,
+    /// **Where each travelling party started this turn's walk** (`crate::war::PartyMoves`), which
+    /// the war system replays in lockstep so two armies' paths cannot cross unseen.
+    pub party_moves: Option<ResMut<'w, crate::war::PartyMoves>>,
 }
 
 /// One band on the move, with what a departure's long-move shed touches.
@@ -769,6 +774,9 @@ pub fn advance_band_movement(
     let width = params.tile_registry.width;
     let wrap_horizontal = params.sim.map_topology.wrap_horizontal;
     let tick = params.tick.0;
+    if let Some(moves) = params.party_moves.as_deref_mut() {
+        moves.0.clear();
+    }
     for (
         entity,
         mut cohort,
@@ -853,6 +861,14 @@ pub fn advance_band_movement(
             cohort.current_tile = tile_entity;
             cohort.home = tile_entity;
         }
+        if expedition && current != next {
+            if let Some(moves) = params.party_moves.as_deref_mut() {
+                moves.0.insert(
+                    entity,
+                    (current, travel.target, labor.band_move_tiles_per_turn),
+                );
+            }
+        }
         // **WALKING BESIDE A MIGRATING HERD TEACHES HERD LORE** (#799): each hex a RESIDENT band
         // steps while it follows a herd that is on a `Migrate` leg is practice.
         if resident && !expedition && current != next {
@@ -892,12 +908,9 @@ pub fn advance_band_movement(
         if founding {
             params.route_traffic.founding_march(current, next, &ladder);
         } else {
-            params.route_traffic.marched(
-                current,
-                next,
-                crate::components::available_workers(cohort.working),
-                &ladder,
-            );
+            params
+                .route_traffic
+                .marched(current, next, cohort.work_pool(), &ladder);
         }
         if next == travel.target {
             commands.entity(entity).remove::<BandTravel>();
@@ -1258,7 +1271,7 @@ pub fn advance_party_defection(
         else {
             continue;
         };
-        let head_count = available_workers(party_cohort.working);
+        let head_count = party_cohort.work_pool();
         // **A party that goes over takes its gear with it** — it lands in the band it joins.
         let mut exchange = std::mem::take(&mut expedition.exchange_return);
         let mut unpaid = std::mem::take(&mut expedition.unpaid_return);
@@ -1383,6 +1396,7 @@ pub fn advance_expeditions(
     // the same beast costs it more. The resolver tuning is scaled by `expedition_danger_multiplier`;
     // the base human's intrinsic profile is the same `person` the resident band fields. Resolved once.
     let combat_config = configs.combat.get();
+    let hold_hunts = configs.hold_hunts.as_deref();
     // Through the named constructor, not an open-coded multiply: the pre-launch forecasts resolve the
     // *same* party and one of them had already forgotten the scaling. See
     // `CombatConfig::expedition_tuning`.
@@ -1470,7 +1484,7 @@ pub fn advance_expeditions(
             continue;
         };
         let faction = cohort.faction;
-        let workers = available_workers(cohort.working);
+        let workers = cohort.work_pool();
         // **This party's two kit tiers, resolved ONCE per party per turn** — the same discipline
         // `advance_labor_allocation` applies to a resident band, through the same
         // `EquipmentConfig` seams.
@@ -1565,6 +1579,13 @@ pub fn advance_expeditions(
             })
             .unwrap_or(false);
         let mission = expedition.mission.clone();
+        // **A marching unit is the war system's until it turns for home** (`crate::war`): it walks,
+        // eats and halts there, and only a Returning one takes the generic fold-back below.
+        if matches!(mission, ExpeditionMission::Attack { .. })
+            && !matches!(expedition.phase, ExpeditionPhase::Returning)
+        {
+            continue;
+        }
 
         // A raiding party whose herd is lost/extinct flips to Returning (folds back via the shared
         // arm below), with a feed line — what it carries still comes home. For a denial raid a lost
@@ -2209,7 +2230,7 @@ pub fn advance_expeditions(
                         &party_for(scout_quarry_mass),
                         &fauna,
                         carry_room,
-                        fauna::HuntDraw::Seeded(seed),
+                        crate::combat_config::live_hunt_draw(hold_hunts, seed),
                     );
                     let take = outcome.take;
                     // **A roadside kill wears the scout's kit like any other** — the hunting kit per
@@ -2241,6 +2262,11 @@ pub fn advance_expeditions(
                             outcome.fight.casualties.killed,
                         ));
                     }
+                    cohort.apply_wounded(
+                        scalar_from_f32(outcome.fight.casualties.wounded),
+                        scalar_zero(),
+                        crate::wounds::wound_clock(combat_config.war.wound_heal_turns),
+                    );
                     // **A roadside kill is a hunt and reports as one** (§6.6) — it engages animals,
                     // wastes what one scout cannot haul, and hurts people, and none of that was
                     // visible anywhere before the report existed.
@@ -2341,7 +2367,7 @@ pub fn advance_expeditions(
                                         faction,
                                         sender_band,
                                         party,
-                                        party_workers: available_workers(cohort.working),
+                                        party_workers: cohort.work_pool(),
                                         receiver,
                                         receiver_band: stranger,
                                         current_turn,
@@ -2553,7 +2579,7 @@ pub fn advance_expeditions(
                                                 receiver_band: destination,
                                             },
                                             party,
-                                            available_workers(cohort.working),
+                                            cohort.work_pool(),
                                             &proposed,
                                         );
                                         expedition.phase = ExpeditionPhase::AwaitingOrders;
@@ -2605,7 +2631,7 @@ pub fn advance_expeditions(
                                         receiver_faction: receiver,
                                         receiver_band: destination,
                                         party: Some(party),
-                                        party_workers: available_workers(cohort.working),
+                                        party_workers: cohort.work_pool(),
                                         goods_sent: expedition.cargo.clone(),
                                         goods_asked: crate::LocalStore::new(),
                                         agreement: None,
@@ -2788,7 +2814,8 @@ pub fn advance_expeditions(
                 };
                 if let Some(resume) = resume.filter(|resume| *resume != exp_pos) {
                     commands.entity(entity).insert(BandTravel::to(resume));
-                } else if travel.is_none() {
+                } else if travel.is_none() && expedition.scout_pack.follow.is_none() {
+                    // (A scout shadowing an army stays out: `war::follow_armies` re-aims it.)
                     expedition.phase = ExpeditionPhase::AwaitingOrders;
                     if !expedition.announced {
                         event_log.push(CommandEventEntry::new(
@@ -2995,7 +3022,7 @@ pub fn advance_expeditions(
                             wariness,
                             quarry_fight,
                             &party_for(body_mass),
-                            RaidRoll::Live(seed),
+                            RaidRoll::Live(crate::combat_config::live_hunt_draw(hold_hunts, seed)),
                             stop,
                             &mut herd.hunt_credit,
                         );
@@ -3038,24 +3065,31 @@ pub fn advance_expeditions(
                         // fights at the `expedition_danger_multiplier`-scaled lethality — that rides
                         // `hunting_party.tuning`.
                         // Gated on a **death** — see the resident band's arm in `systems::labor`.
+                        cohort.apply_wounded(
+                            scalar_from_f32(outcome.fight.casualties.wounded),
+                            scalar_zero(),
+                            crate::wounds::wound_clock(combat_config.war.wound_heal_turns),
+                        );
                         if outcome.fight.casualties.killed > fauna::NO_DEATHS_TO_REPORT {
                             let killed_f = outcome.fight.casualties.killed;
                             let wounded_f = outcome.fight.casualties.wounded;
                             cohort.apply_combat_casualties(scalar_from_f32(killed_f));
-                            let killed_r = killed_f.round() as u32;
-                            event_log.push(CommandEventEntry::new(
-                                current_turn,
-                                CommandEventKind::HuntDanger,
-                                faction,
-                                format!(
-                                    "The {} hunt cost the expedition {} lives",
-                                    species_name, killed_r
-                                ),
-                                Some(format!(
-                                    "killed={:.3} wounded={:.3} species={}",
-                                    killed_f, wounded_f, species_name
-                                )),
-                            ));
+                            if let Some(lives) = fauna::lives_to_report(killed_f) {
+                                event_log.push(CommandEventEntry::new(
+                                    current_turn,
+                                    CommandEventKind::HuntDanger,
+                                    faction,
+                                    format!(
+                                        "The {} hunt cost the expedition {}",
+                                        species_name,
+                                        fauna::lives_phrase(lives)
+                                    ),
+                                    Some(format!(
+                                        "killed={:.3} wounded={:.3} species={}",
+                                        killed_f, wounded_f, species_name
+                                    )),
+                                ));
+                            }
                         }
                         // **The raid's own hunt report** (§6.6) — the same facts a resident band
                         // publishes, so a consumer reads one shape whichever way the hunt was run.
@@ -3323,6 +3357,9 @@ pub fn fold_party_into_band(
 ) -> FoldBack {
     gear.hand_back();
     home.working += party.working;
+    // The party's wounded come home with their clocks, and what wounds left on its people.
+    let wounds = std::mem::take(&mut party.wounds);
+    home.wounds.absorb(&wounds);
     // The pack lands class by class (#706) — read, not emptied, for the reason above.
     let leftover_mix = party.stores.food().clone();
     home.stores.add_food_mix(&leftover_mix);
@@ -3821,8 +3858,7 @@ fn expedition_take_biomass(
     // clamped engagement between crews needs the reach it was clamped from ([`fauna::Contact`]).
     let contact = fauna::Contact { reach, engaged };
     let (stayed, fight) = match roll {
-        RaidRoll::Live(seed) => {
-            let draw = fauna::HuntDraw::Seeded(seed);
+        RaidRoll::Live(draw) => {
             let stayed = party.stayers(contact, wariness, draw);
             // **The fight decides the kill** (§4) — the same resolution the resident band runs.
             // A detached party builds nothing, so its whole crew fights.
@@ -4181,7 +4217,7 @@ pub enum RaidRoll {
     /// **A live raid** — the retreat and the attack rolls drawn from this per-event seed
     /// ([`fauna::retreat_seed`]), never a shared RNG stream, or raid ordering would change outcomes
     /// and rollback would stop reproducing (§6.2).
-    Live(u64),
+    Live(fauna::HuntDraw),
     /// **A forecast** — a projection has no tick to seed with (`fauna::HuntDraw`), so it reads the
     /// kill off the retreat's outcomes: their mean, or one edge of the band.
     Forecast(fauna::TakeReading),
@@ -4335,8 +4371,8 @@ struct DenialProjection {
 /// exactly the quarry the range exists for.
 ///
 /// **A range is a POINT when the three agree**, the same reading every other range on the wire asks
-/// for: at `wariness 0` and `hit_chance 1.0` every stage takes its exact identity and all three runs
-/// return the same turn.
+/// for: a species at `wariness 0` with no fight to roll takes its exact identity at every stage and all
+/// three runs return the same turn.
 ///
 /// **Each run reads the kill off the retreat's outcomes** ([`RaidRoll::Forecast`]): the middle run at
 /// their mean, the two ends at [`fauna::retreat_band_edge`]'s quantiles of them, each turn — so an

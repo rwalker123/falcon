@@ -213,7 +213,8 @@ entry's own Build mark (`docs/plan_site_crews.md` §2.4). Entries behind the hea
 - **Take crews** (hunt, forage, extract) keep the kit the player picks. Its items no longer split
   pro-rata across rows: they settle by the row's Priority, High first (`docs/plan_site_crews.md`
   §2.3).
-- **Scout and Warrior** keep their picked kits.
+- **Scout** keeps its picked kit. The **Warrior**'s kit picker gives way to a TOE that the army's
+  Defence ↔ Attack slider builds (`docs/plan_battles.md` → "The Warrior card has no kit picker").
 - **Detached expeditions** carry their own ledger and are rationed against nobody.
 - **Wear** still draws on the most-worn batch with condition left.
 

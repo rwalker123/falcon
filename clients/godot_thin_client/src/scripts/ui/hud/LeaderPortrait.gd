@@ -24,7 +24,7 @@ const PORTRAIT_PATH_FORMATS := {
     ERA_CITY: "res://assets/portraits/city_leader_%02d.png",
     ERA_NATION: "res://assets/portraits/nation_leader_%02d.png",
 }
-## FNV-1a 32-bit over the name's UTF-8 bytes (the same hash the war-leader faces use).
+## FNV-1a 32-bit over the name's UTF-8 bytes (`name_slot`, which the war-leader faces use too).
 const FNV_OFFSET_BASIS := 2166136261
 const FNV_PRIME := 16777619
 const FNV_MASK := 0xFFFFFFFF
@@ -68,17 +68,23 @@ static func era_for_band(band: Dictionary) -> int:
         return ERA_CITY
     return ERA_EARLY
 
-## The face file for `leader_name` in `era`'s set: FNV-1a 32-bit of its UTF-8 bytes, mod `PORTRAIT_COUNT`,
-## plus one (the slot is the same in every set; only the set changes). The ONE place the path is
-## computed. A blank name has no face of its own and gets "".
-static func portrait_path(leader_name: String, era: int = ERA_EARLY) -> String:
-    if leader_name.strip_edges() == "":
-        return ""
+## The slot `leader_name` takes in a set of `count` faces: FNV-1a 32-bit of its UTF-8 bytes, mod `count`.
+## THE ONE name-to-face hash: the civil faces here and the war-leader faces (`InitialsDisc.portrait_index`)
+## both read it, so a name keeps one slot in every set. Pure and stable across runs.
+static func name_slot(leader_name: String, count: int) -> int:
     var hash_value := FNV_OFFSET_BASIS
     for byte in leader_name.to_utf8_buffer():
         hash_value = ((hash_value ^ int(byte)) * FNV_PRIME) & FNV_MASK
+    return hash_value % count
+
+## The face file for `leader_name` in `era`'s set: its `name_slot` plus one (the slot is the same in
+## every set; only the set changes). The ONE place the path is computed. A blank name has no face of
+## its own and gets "".
+static func portrait_path(leader_name: String, era: int = ERA_EARLY) -> String:
+    if leader_name.strip_edges() == "":
+        return ""
     var format: String = PORTRAIT_PATH_FORMATS.get(era, PORTRAIT_PATH_FORMATS[ERA_EARLY])
-    return format % (hash_value % PORTRAIT_COUNT + 1)
+    return format % (name_slot(leader_name, PORTRAIT_COUNT) + 1)
 
 ## A portrait for `faction`'s leader `leader_name`. `empty` dims it to a vacancy; `council` adds the
 ## group badge (the face is then the council speaker's, which is `leader_name`).

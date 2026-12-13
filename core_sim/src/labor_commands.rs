@@ -887,7 +887,15 @@ pub fn apply_assign_labor(
             }
         },
         Some(LaborRole::Scout) => LaborTarget::Scout,
-        Some(LaborRole::Warrior) => LaborTarget::Warrior,
+        // **Soldiers are raised by the tribe's or city's levy, never by a hand count**: the Warrior
+        // row is the sim's, written from the guard's Squads (`unit_resize`).
+        Some(LaborRole::Warrior) => {
+            return Err(refused(
+                CommandEventKind::CancelOrder,
+                "assign_labor: soldiers are raised by your tribe or city; set a Squad's want with unit_resize."
+                    .to_string(),
+            ));
+        }
         // **The road-keeping role** (`docs/plan_standing_upkeep.md` §4.13) — the one keeping POOL
         // left (`docs/plan_site_crews.md` §1: a site's own crew keeps it). What its hands hold is not
         // a source row but the road TILES THIS BAND IS THE KEEPER OF — the ones it graded or paved,
@@ -1084,6 +1092,15 @@ pub fn apply_assign_labor(
         target,
         LaborTarget::Roadwork | LaborTarget::Tile { .. } | LaborTarget::Band { .. }
     );
+    // ⛔ **THE WARRIOR ROW CARRIES NO KIT, AND NAMING ONE IS REFUSED.** What the army wields is
+    // picked at a battle's muster from the weapons on the shelf by the stance slider
+    // (`docs/plan_battles.md`), so a kit stored on the row would reach nothing.
+    if matches!(target, LaborTarget::Warrior) && kit_id.is_some() {
+        return Err(refused(
+            event_kind,
+            "assign_labor: the warrior row names no kit — the army wields the best weapons on the shelf for its stance.",
+        ));
+    }
     if staffing_a_standing_pool && kit_id.is_some() {
         let refusal = match target {
             LaborTarget::Tile { .. } => {

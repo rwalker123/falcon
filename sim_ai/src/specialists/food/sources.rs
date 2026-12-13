@@ -614,7 +614,7 @@ pub(crate) fn herd_streams<'v>(
                 return None;
             }
             let plateau = curve.plateau();
-            let cap = units.map_or(plateau, |units| units.min(plateau));
+            let cap = plateau;
             let eat_cap = net_eat_rate(band, Some(&herd.id));
             let kept = |likely: f32| kept_stream(likely * realization, eat_cap);
             let sustained = regrowth_at(&herd.regrowth_samples, BEST_FLOOR).max(0.0)
@@ -969,9 +969,9 @@ pub(super) struct Source {
     /// floor's regrowth ([`honest_ceiling`]). A herd: the standing stock, `biomass ×
     /// provisions_per_biomass` — unread, since a herd's take is the curve's.
     pub ceiling: f32,
-    /// **The most hands this source credits** — for a herd, the units of its kit the band holds
-    /// ([`kit_units_held`]) or the curve's plateau, whichever is fewer; `None` for a patch.
-    /// Hands beyond it hunt with nothing and add nothing.
+    /// **The most hands this source credits** — for a herd, the curve's plateau (the crew past
+    /// which the sim's own curve says another hand buys nothing, unarmed beaters included);
+    /// `None` for a patch.
     pub crew_cap: Option<u32>,
     /// **The sim's crew-take curve**, in food per turn — a herd's forecast
     /// (`SeatMemory::crew_take`); `None` on a patch, whose take is `min(hands × rate, ceiling)`.

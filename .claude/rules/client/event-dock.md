@@ -26,7 +26,7 @@ Collapsing any two of them is what turns a notification system into one undiffer
 
 | | Question | Table |
 |---|---|---|
-| **Channel** | where did it come from? | `CHANNEL_BY_KIND` — `world` (the sim) vs `system` (the client's own plumbing) |
+| **Channel** | where did it come from? | `CHANNEL_BY_KIND` — `world` (the sim), `system` (the client's own plumbing) and `battles` (a battle at the camp) |
 | **Rung** | how loudly does it say it? | `RUNG_BY_KIND` — `alert` / `notable` / `routine`, one per kind |
 | **Detail floor** | how much does the player want? | `DETAIL_FLOOR` — a floor on the rung ladder, admitting its own rung and everything louder |
 
@@ -164,6 +164,21 @@ person having a birthday is not, however consequential the bracket it moves them
 every transition below it. Either assertion alone passes on a table that has collapsed all five onto
 one rung, which is precisely the state both reports were complaining about.
 
+## A battle takes the dock onto the Battles channel alone, and gives it back
+
+Five kinds ride the `battles` channel and replaced `predator_raid`: `battle_started`,
+`battle_group_broke` and `battle_ended` are Alert, `battle_round` and `militia_short` are Notable
+(`militia_short` wears the `hunt_danger` amber, the rest the threat crimson).
+
+`ingest_events` calls `begin_battle_focus()` when a row of kind `battle_started` is ingested. The dock
+expands, the floor goes to `HudEventVocab.BATTLE_FOCUS_DETAIL_LEVEL` (`routine`) and only
+`BATTLE_FOCUS_CHANNELS` stay on, so a round log reads without the world's rows between them. The
+player's own expanded state, floor and channel toggles are held in `_focus_saved`, and `_save_prefs`
+writes THOSE while the focus is active, so quitting mid-battle never persists the battle's view.
+`end_battle_focus()` restores them; the battle panel's close calls it, and `reset()` (every full
+frame) ends the focus too, since a rollback may carry no battle and the close is not guaranteed to
+arrive. A chip pressed during the focus changes the live view only.
+
 ## A kind the dock IGNORES is dropped at INGEST, in both inlets
 
 `HudEventVocab.IGNORED_KINDS` is a set of KINDS the dock never stores. It is deliberately none of the
@@ -229,7 +244,7 @@ the `seq`-slot one alone.
 
 Three layers, and each exists because the one below it cannot express the case:
 
-1. **`KIND_STYLE`** — `predator_raid` → `⚔` + `HudStyle.THREAT_ACCENT`, `hunt_danger` → `⚠` +
+1. **`KIND_STYLE`** — `battle_started` · `battle_round` · `battle_group_broke` · `battle_ended` → `⚔` + `HudStyle.THREAT_ACCENT`, `hunt_danger` → `⚠` +
    `HudStyle.HUNT_DANGER_ACCENT`. Carried over verbatim from the retired command feed so a raid row
    still wears the same crimson as the map's `threat` overlay wash and a hunt-danger row the same
    amber as `hunt_danger` — the bar accent and the map wash speak one danger language.
@@ -1316,3 +1331,45 @@ A settlement (a tribe, or a lone band in none) reaching a new stage is told on t
 does (#176), and `hud_event_vocab.RUNG_BY_KIND` rungs it `RUNG_NOTABLE` -- the world changed in a way
 worth knowing, not a danger. The founding and prompt kinds left the sim with the stage's removal from the
 sedentarization meter, so neither has a rung or a fixture.
+
+## `camp_raided` / `camp_razed` / `camp_conquered` — the war news (#850)
+
+Each event is two rows, one per side, carrying `band= from= to= side=lost|gained captives=`. The
+dock composes the label itself (`EventDockPanel._camp_event_label`, tables in `HudEventVocab`):
+"We raided X and took N captives." / "<people> raided X ...", "X now answers to us." / "X was
+taken by <people>." The band is joined by `band=` (the roster's name, else the camp's name cut out of
+the sim's **unswapped** sentence, since the people swap rewrites the ` of Faction N` span the name is
+recovered from); the other people by `from=` / `to=` through `FactionNames`. A row missing its
+tokens keeps the sim's label. `captives` is in `DETAIL_KEY_HIDDEN` because the label states it.
+
+Rungs are per KIND, so they cannot differ by side: raid and raze are Notable, conquest Alert, on
+both. They ride the World channel (the default).
+
+## An army sighted is a decision (`army_sighted`)
+
+The sim tells a people once when another people's army comes into sight (edge-triggered), and the dock
+turns it into a row with a choice. `HudEventVocab.KIND_ARMY_SIGHTED` is Notable on the Battles channel.
+`EventDockPanel._army_sighted_label` composes the label in on-screen words from the detail tokens
+`unit= size= near_name= distance= direction=`: `2nd Squad sights the Riverfolk Spears (12 warriors), 3
+hexes east` (no near unit: `We sight the ...`). The army's name is the sighted section's while it is in
+sight, else recovered from the sim's own sentence; a row missing its tokens keeps the sim's label. The row's
+detail phrase is suppressed because the label already states every token.
+
+**The two buttons depend on the live sighted set, not on the row.** `Main` pushes `ArmySection.sighted` to
+the dock (`set_sighted_armies`, a whole-section replace, rows re-render when it changes). A row offers
+`Attack` and `Keep going` only while its `unit=` army is in that set and the player has not pressed
+`Keep going` for its `seq`; both disappear the moment the army leaves sight. `Keep going` sends nothing.
+`Attack` emits `army_attack_requested(enemy_unit, near_unit, near_band)`, which `Main` relays to
+`Hud.show_attack_picker`; the dock never holds the order of battle. Harness: `chapters/sighting.gd`.
+
+## Battle rows read in words
+
+`EventDockPanel.battle_detail_phrase` turns a `battle_round` / `battle_ended` detail into `4 of yours fell · 2 of theirs` / `2 rounds`; `battle_started` and `battle_group_broke` carry no phrase, so engine fields (`killed=0.597`, `index=`, the Debug `outcome`) never reach a row. Strings live in `HudEventVocab` (`BATTLE_*`). Asserted in `ui_preview/chapters/camp_story.gd`.
+
+## `scouts_sighted` (#850)
+
+`HudEventVocab.KIND_SCOUTS_SIGHTED` is Notable on the Battles channel, worded `SCOUTS_SIGHTED_LABEL` ("Recon sighted"). Its detail (`kind=scouts unit=<key>`) is hidden like `army_sighted`'s. It is in `SIGHTING_KINDS`, so the row offers `Attack` / `Keep going` under the same in-sight rule as an army.
+
+## `army_closing` / `army_at_gates` (#850)
+
+Both rows are ALERT rung on the BATTLES channel (`HudEventVocab.KIND_ARMY_CLOSING`, `KIND_ARMY_AT_GATES`); their detail is hidden like `army_sighted`'s. A battle round's "of theirs" count reads `pack_killed`.

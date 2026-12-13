@@ -1466,6 +1466,8 @@ mod tests {
                     last_belief_relay_hops: 0,
                     predators_kept_off: 0,
                     last_cohesion: Default::default(),
+                    pending_war_shock: Default::default(),
+                    wounds: Default::default(),
                     last_leadership: Default::default(),
                 },
                 StartingUnit::new("BandScout".to_string(), vec![]),
@@ -1607,6 +1609,8 @@ mod tests {
                 last_belief_relay_hops: 0,
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
             },
             // BandCrafter: base_range 2, so the band center can't reveal the far worked tiles.
@@ -2304,6 +2308,8 @@ mod hex_sight_range_tests {
             last_belief_relay_hops: 0,
             predators_kept_off: 0,
             last_cohesion: Default::default(),
+            pending_war_shock: Default::default(),
+            wounds: Default::default(),
             last_leadership: Default::default(),
         }
     }

@@ -137,6 +137,30 @@ pub struct DemandRecord {
     pub reason: Option<String>,
 }
 
+/// **How one band's Food income search ended on one tick** (`kind: income_search`): the instrument
+/// that lets a quiet window be told from a silent seat. One row per own band per tick, written
+/// whether or not the trigger fired. `fired` is rule 1's own trigger (income below need, idle
+/// hands, or surplus/dead rows in the seat's memory); `ended` is one of the
+/// `SEARCH_*` tokens, and `gate` names what blocked a fired search.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IncomeSearchRecord {
+    pub tick: u64,
+    pub band: u64,
+    pub fired: bool,
+    pub ended: String,
+    #[serde(default)]
+    pub gate: Option<String>,
+}
+
+/// The trigger did not fire: nothing to search for.
+pub const SEARCH_NOT_FIRED: &str = "not_fired";
+/// The search produced a proposal (which the arbiter then weighed: see the `decision` rows).
+pub const SEARCH_PROPOSED: &str = "proposed";
+/// The trigger fired and the candidate search found nothing that closes the goal gap.
+pub const SEARCH_NO_IMPROVING_CANDIDATE: &str = "no_improving_candidate";
+/// The trigger fired and a gate stopped the search before it priced a candidate; `gate` says which.
+pub const SEARCH_BLOCKED: &str = "blocked";
+
 /// The one line type: every record, tagged by `kind`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -147,6 +171,7 @@ pub enum DecisionRecord {
     Ready(ReadyRecord),
     Link(LinkRecord),
     Demand(DemandRecord),
+    IncomeSearch(IncomeSearchRecord),
 }
 
 /// Where a brain's records go. The loop hands one to `decide`; a brain that has nothing to record
@@ -241,6 +266,13 @@ mod tests {
                 state: "planned".into(),
                 granted: Some(8),
                 reason: None,
+            }),
+            DecisionRecord::IncomeSearch(IncomeSearchRecord {
+                tick: A_TICK,
+                band: 7,
+                fired: true,
+                ended: SEARCH_BLOCKED.into(),
+                gate: Some("room_wanted".into()),
             }),
         ]
     }

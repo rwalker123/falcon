@@ -140,6 +140,10 @@ impl fmt::Debug for SeatToken {
 pub struct SeatClaimant {
     pub connection: ConnectionId,
     pub token: SeatToken,
+    /// **Does an AI driver hold this seat?** Said by the claim itself (`ClaimSeatCommand.ai`): the
+    /// `sim_ai` process marks its claim, the human's client does not. Only an AI seat's silence is
+    /// ever timed out ([`SeatTurnGate::assess`]).
+    pub ai: bool,
 }
 
 /// Why a [`SeatRegistry::claim`] was refused. Each maps to a wire token
@@ -194,6 +198,17 @@ impl SeatRegistry {
         connection: ConnectionId,
         roster: &[FactionId],
     ) -> Result<SeatToken, SeatClaimRefusal> {
+        self.claim_as(seat, connection, roster, false)
+    }
+
+    /// [`Self::claim`] with the claimant's kind: `ai` is true for the AI driver's claim.
+    pub fn claim_as(
+        &mut self,
+        seat: FactionId,
+        connection: ConnectionId,
+        roster: &[FactionId],
+        ai: bool,
+    ) -> Result<SeatToken, SeatClaimRefusal> {
         if !roster.contains(&seat) {
             return Err(SeatClaimRefusal::UnknownSeat);
         }
@@ -204,8 +219,20 @@ impl SeatRegistry {
             return Err(SeatClaimRefusal::SeatOccupied);
         }
         let token = SeatToken::mint();
-        self.claims.insert(seat, SeatClaimant { connection, token });
+        self.claims.insert(
+            seat,
+            SeatClaimant {
+                connection,
+                token,
+                ai,
+            },
+        );
         Ok(token)
+    }
+
+    /// Does an AI driver hold `seat`? A vacant seat is not an AI seat.
+    pub fn is_ai(&self, seat: FactionId) -> bool {
+        self.claims.get(&seat).is_some_and(|claimant| claimant.ai)
     }
 
     /// The seat this connection claimed, if any.
@@ -333,10 +360,11 @@ pub enum TurnWait {
     Resolve,
     /// The wait ran out. Resolve anyway; `silent_seats` are the occupied seats being submitted for.
     ResolveOnTimeout { silent_seats: Vec<FactionId> },
-    /// Still waiting on `silent_seats`. Wake at `deadline` even if no command arrives.
+    /// Still waiting on `silent_seats`. Wake at `deadline` even if no command arrives; `None` when a
+    /// silent seat is a human's, which holds the turn for as long as it is occupied.
     Wait {
         silent_seats: Vec<FactionId>,
-        deadline: Instant,
+        deadline: Option<Instant>,
     },
 }
 
@@ -355,12 +383,20 @@ pub struct SeatTurnGate {
     /// deadline is measured **once per turn from the first occupied seat's submission** rather than
     /// pushed out by every later command.
     armed: Option<Instant>,
+    /// True while the last assessment was a [`TurnWait::Wait`], so the caller can announce the
+    /// transition into waiting once, whether or not a deadline is armed.
+    waiting: bool,
 }
 
 impl SeatTurnGate {
     /// When the loop must wake even if no command arrives, or `None` to block.
     pub fn deadline(&self) -> Option<Instant> {
         self.armed
+    }
+
+    /// Was the last assessment a wait on a silent seat?
+    pub fn is_waiting(&self) -> bool {
+        self.waiting
     }
 
     /// Stop waking on a deadline. For the caller that has decided there is no turn to settle at all —
@@ -392,6 +428,7 @@ impl SeatTurnGate {
         now: Instant,
         limits: SeatTurnLimits,
     ) -> TurnWait {
+        self.waiting = false;
         let occupied = seats.occupied_seats();
         let silent_seats: Vec<FactionId> = occupied
             .iter()
@@ -407,6 +444,18 @@ impl SeatTurnGate {
             self.armed = None;
             return TurnWait::Resolve;
         }
+        self.waiting = true;
+        // **A silent HUMAN seat holds the turn for as long as it is occupied**: no deadline is armed
+        // while one is silent, because a person thinking is not a wedged process. Only when every
+        // silent seat is an AI driver's does the wait have a clock (a release still vacates a seat
+        // and re-assesses, unchanged).
+        if silent_seats.iter().any(|seat| !seats.is_ai(*seat)) {
+            self.armed = None;
+            return TurnWait::Wait {
+                silent_seats,
+                deadline: None,
+            };
+        }
         let deadline = *self
             .armed
             .get_or_insert_with(|| now + limits.submission_timeout);
@@ -416,7 +465,7 @@ impl SeatTurnGate {
         }
         TurnWait::Wait {
             silent_seats,
-            deadline,
+            deadline: Some(deadline),
         }
     }
 }
@@ -656,14 +705,14 @@ mod tests {
         let mut gate = SeatTurnGate::default();
         let mut seats = SeatRegistry::default();
         seats.claim(HOME, FIRST, &ROSTER).expect("home");
-        seats.claim(RIVAL, SECOND, &ROSTER).expect("rival");
+        seats.claim_as(RIVAL, SECOND, &ROSTER, true).expect("rival");
 
         let opened = Instant::now();
         assert_eq!(
             gate.assess(&[RIVAL], &seats, opened, limits()),
             TurnWait::Wait {
                 silent_seats: vec![RIVAL],
-                deadline: opened + limits().submission_timeout,
+                deadline: Some(opened + limits().submission_timeout),
             },
             "HOME submitted, so the turn is in flight and RIVAL is what it waits on"
         );
@@ -672,7 +721,7 @@ mod tests {
         let deadline = gate.deadline().expect("armed");
         assert!(matches!(
             gate.assess(&[RIVAL], &seats, opened + Duration::from_millis(10), limits()),
-            TurnWait::Wait { deadline: d, .. } if d == deadline
+            TurnWait::Wait { deadline: Some(d), .. } if d == deadline
         ));
 
         assert_eq!(
@@ -682,6 +731,57 @@ mod tests {
             }
         );
         assert_eq!(gate.deadline(), None, "and the wait is over");
+    }
+
+    /// **A silent HUMAN seat holds the turn indefinitely**: no deadline is armed and the gate never
+    /// answers `ResolveOnTimeout`, however long it has been; a release still settles it.
+    #[test]
+    fn a_silent_human_seat_waits_past_the_timeout_and_a_release_settles_it() {
+        let mut gate = SeatTurnGate::default();
+        let mut seats = SeatRegistry::default();
+        seats.claim(HOME, FIRST, &ROSTER).expect("home");
+        seats.claim(RIVAL, SECOND, &ROSTER).expect("a human rival");
+
+        let opened = Instant::now();
+        let long_after = opened + limits().submission_timeout * 100;
+        for now in [opened, long_after] {
+            assert_eq!(
+                gate.assess(&[RIVAL], &seats, now, limits()),
+                TurnWait::Wait {
+                    silent_seats: vec![RIVAL],
+                    deadline: None,
+                },
+                "a human is still thinking"
+            );
+            assert_eq!(gate.deadline(), None, "no clock runs for a human");
+        }
+        assert_eq!(seats.release(SECOND), Some(RIVAL));
+        assert_eq!(
+            gate.assess(&[RIVAL], &seats, long_after, limits()),
+            TurnWait::Resolve,
+            "vacating the seat settles the turn"
+        );
+    }
+
+    /// A silent human holds the turn even when a silent AI seat's clock has run out.
+    #[test]
+    fn a_silent_human_outranks_a_timed_out_ai_seat() {
+        let third = FactionId(2);
+        let roster = [HOME, RIVAL, third];
+        let mut gate = SeatTurnGate::default();
+        let mut seats = SeatRegistry::default();
+        seats.claim(HOME, FIRST, &roster).expect("home");
+        seats
+            .claim_as(RIVAL, SECOND, &roster, true)
+            .expect("an AI seat");
+        seats
+            .claim(third, ConnectionId(3), &roster)
+            .expect("a human seat");
+        let now = Instant::now() + limits().submission_timeout * 10;
+        assert!(matches!(
+            gate.assess(&[RIVAL, third], &seats, now, limits()),
+            TurnWait::Wait { deadline: None, .. }
+        ));
     }
 
     /// The other way the wait ends: the silent seat answers before the deadline.

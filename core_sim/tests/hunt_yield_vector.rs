@@ -95,6 +95,13 @@ const _: () = assert!(LABOR_BOUND_CREW >= 2);
 /// Float slop for a take reconstructed from a biomass delta through an `f32` rate.
 const YIELD_EPSILON: f32 = 1e-3;
 
+/// Hunting wounds people (`wounds.rs`); these fixtures pin yield arithmetic, so the injury hazard is held at zero.
+fn without_hunt_injury() -> CombatConfigHandle {
+    let mut cfg = (*CombatConfigHandle::default().get()).clone();
+    cfg.hunt_injury_damage_per_animal = 0.0;
+    CombatConfigHandle::new(std::sync::Arc::new(cfg))
+}
+
 fn spawn_world() -> App {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins);
@@ -150,7 +157,7 @@ fn spawn_world() -> App {
     app.world
         .insert_resource(core_sim::TileImprovementRegistry::default());
     app.world.insert_resource(WellbeingConfigHandle::default());
-    app.world.insert_resource(CombatConfigHandle::default());
+    app.world.insert_resource(without_hunt_injury());
     app.world.insert_resource(CreaturesConfigHandle::default());
     app.world
         .insert_resource(core_sim::EquipmentConfigHandle::for_a_stocked_fixture());
@@ -269,6 +276,8 @@ fn spawn_hunters(
                 last_belief_relay_hops: 0,
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
             },
             LaborAllocation {
@@ -760,6 +769,8 @@ fn spawn_resident_crew(
                 last_belief_relay_hops: 0,
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
             },
             ResidentBand,
@@ -1091,7 +1102,7 @@ fn the_forecast_equals_the_paid_take_across_a_multi_turn_kill() {
                 .world
                 .get::<PopulationCohort>(band)
                 .expect("the band is alive");
-            core_sim::available_workers(cohort.working).min(SUB_THRESHOLD_CREW)
+            cohort.work_pool().min(SUB_THRESHOLD_CREW)
         };
         // The pre-commit quote for THIS turn's herd state — banked wounds and all — at the band's
         // live morale, since a multi-turn run cannot assume a content band.
@@ -1490,6 +1501,9 @@ const HEAVY_BODIED_SPECIES: &str = "Thunder Mammoths";
 /// **One hunter**, because that is the staffing the defect was measured at and the one where the two
 /// bounds are furthest apart.
 const LONE_HUNTER: u32 = 1;
+/// The hands a crew-curve case gives its band: the pool the curve is read over, large enough that the
+/// plateau sits well inside it.
+const CURVE_POOL: u32 = 40;
 
 /// **12. The wire carries the ENGAGEMENT term, and without it a client's composed take is ~30× the
 /// take the sim pays.**
@@ -1634,8 +1648,6 @@ fn a_penned_herd_publishes_no_engagement_stage() {
 /// [`the_exported_crew_is_what_the_retreat_lets_land`], on the shipped roster's wariness.
 #[test]
 fn the_exported_crew_counts_the_hands_that_can_reach_the_herd() {
-    let mut saw_reach_bound = false;
-    let mut saw_carry_bound = false;
     for species in [SMALL_BODIED_SPECIES, HEAVY_BODIED_SPECIES] {
         let (mut app, id, pos) = headless_with_species(species);
         reveal_herd(&mut app, &id);
@@ -1680,74 +1692,31 @@ fn the_exported_crew_counts_the_hands_that_can_reach_the_herd() {
             "{species}: this harness holds the retreat at its identity, so the sizing below is the \
              two units and nothing else"
         );
-        let band = spawn_resident_hunters(&mut app, pos, &id, floor, LONE_HUNTER);
-        // ⛔ **THE HAUL IS WALKED OVER THE SLEDS THE BAND OWNS** (`docs/plan_site_crews.md` §4): the
-        // count is crew-independent, so it reads the band's stock — a hand past the sleds it holds
-        // hauls at the bare rate. A count that sledded every hand it named would invite haulers the
-        // band could never equip.
-        let haul = {
-            // The band's own ledger, or the one the turn falls back to for a band spawned with none.
-            let equipment = app
-                .world
-                .resource::<core_sim::EquipmentConfigHandle>()
-                .get();
-            let sleds = app
-                .world
-                .get::<core_sim::BandEquipment>(band)
-                .cloned()
-                .unwrap_or_else(|| {
-                    core_sim::BandEquipment::start_stocked_for(&equipment, LONE_HUNTER as f32)
-                })
-                .live_units("sled", &equipment) as f32;
-            let bare = core_sim::LaborConfig::builtin()
-                .hunt
-                .per_worker_biomass_capacity;
-            let fauna = app.world.resource::<FaunaConfigHandle>().get();
-            let registry = app.world.resource::<HerdRegistry>();
-            let herd = registry.find(&id).expect("the herd is on the map");
-            let ceiling = core_sim::hunt_escapement_ceiling(
-                floor,
-                herd.biomass,
-                core_sim::herd_capacity(herd, &fauna),
-            );
-            let peak = ceiling;
-            let armed = sleds * equipped_haul_rate();
-            if peak <= armed {
-                haul
-            } else {
-                (sleds + (peak - armed) / bare).ceil() as u32
-            }
-        };
+        let band = spawn_resident_hunters(&mut app, pos, &id, floor, CURVE_POOL);
         app.world.run_system_once(advance_labor_allocation);
         recapture_snapshot_in_place(&mut app.world);
         let row = exported_row(&app, band);
 
         assert!(
             haul > 0 && reach > 0,
-            "{species}: liveness — both crew terms must be real counts ({haul} haul, {reach} reach)"
+            "{species}: liveness — both closed-form crews are real counts ({haul} haul, {reach} reach)"
         );
-        assert_eq!(
-            row.workers_needed,
-            haul.max(reach),
-            "{species}: the exported crew is the larger of the two jobs"
-        );
-        if reach > haul {
-            saw_reach_bound = true;
-        } else {
-            saw_carry_bound = true;
-        }
-        // **The two staffing signals may not contradict each other** — the invariant the haul term
-        // was sized off the ceiling to preserve, restated with the third term in the `max()`.
+        // **THE CREW IS READ OFF THE CREW CURVE** (`fauna::CrewCurve`), whichever of the haul and the
+        // reach the closed forms would have named; that it equals the wire's plateau is pinned by
+        // `hunt_useful_crew_on_the_wire`, whose bands carry the gear the curve is armed from.
         assert!(
-            !(LONE_HUNTER > row.workers_needed && row.wasted_yield > 0.0),
+            row.workers_needed > 0,
+            "{species}: liveness — the curve asks for hands ({row:?})"
+        );
+        assert!(
+            row.workers_needed <= CURVE_POOL,
+            "{species}: the crew is read over the band's own hands"
+        );
+        assert!(
+            !(CURVE_POOL > row.workers_needed && row.wasted_yield > 0.0),
             "{species}: a row cannot say drop workers and add workers at once ({row:?})"
         );
     }
-    assert!(
-        saw_reach_bound && saw_carry_bound,
-        "both units must bind somewhere in the roster: reach={saw_reach_bound} \
-         carry={saw_carry_bound}"
-    );
 }
 
 /// The retreat's identity — a quarry that never breaks off, which is what
@@ -1819,23 +1788,17 @@ fn the_exported_crew_is_what_the_retreat_lets_land() {
         "the retreat must COST hands: {retreat_aware} vs the raw reach's {retreat_blind}"
     );
 
-    let band = spawn_resident_hunters(&mut app, pos, &id, floor, LONE_HUNTER);
+    let band = spawn_resident_hunters(&mut app, pos, &id, floor, CURVE_POOL);
     app.world.run_system_once(advance_labor_allocation);
     recapture_snapshot_in_place(&mut app.world);
     let row = exported_row(&app, band);
 
-    // The crew is sized on a take RATE, capped at what the retreat lets land: the engagement is
-    // clamped to the room before the retreat, so the most that lands is `room x stay`, and each hunter
-    // lands `reach x stay` - the stay cancels at the room. Asking the crew for the whole room (the
-    // retreat-aware count) asks for a take no crew makes.
-    assert_eq!(
-        row.workers_needed, retreat_blind,
-        "the exported crew reaches `room x stay` at `reach x stay` a hunter, which is the room over \
-         the raw reach ({retreat_blind}), not the retreat-inflated {retreat_aware}"
-    );
+    // The crew is the curve's plateau (`fauna::CrewCurve`), which prices the retreat inside every
+    // row's take rather than inflating a closed-form count by it: it is the number the row
+    // publishes beside it, and it is no larger than the retreat-inflated closed form.
     assert!(
-        row.workers_needed < retreat_aware,
-        "…and so the retreat does not inflate it: {} vs {retreat_aware}",
+        row.workers_needed > 0 && row.workers_needed <= CURVE_POOL,
+        "…and the retreat does not inflate it: {} vs {retreat_aware}",
         row.workers_needed
     );
 }
@@ -1843,3 +1806,37 @@ fn the_exported_crew_is_what_the_retreat_lets_land() {
 /// A wary, light-bodied quarry — the reach term binds (so the exported crew *is* the engagement
 /// count) and the shipped `wariness 0.65` is high enough that the retreat moves it by a lot.
 const WARY_SPECIES: &str = SMALL_BODIED_SPECIES;
+
+/// **A hunt injures the hunters, and the injured are out of work.** The same one-turn hunt with the
+/// shipped `hunt_injury_damage_per_animal` leaves wounded people on the band (`work_pool` below
+/// `working`); with the lever at zero only the fight's own casualties wound (the control).
+#[test]
+fn a_hunt_wounds_hunters_who_are_then_out_of_work() {
+    let hunt = |injury: bool| {
+        let mut app = spawn_world();
+        if injury {
+            app.world.insert_resource(CombatConfigHandle::default());
+        }
+        let (id, pos) = reshape_first_herd(&mut app, "Red Deer");
+        let band = spawn_hunters(&mut app, pos, &id, 0.5, 6);
+        for _ in 0..4 {
+            app.world.run_system_once(advance_labor_allocation);
+        }
+        let cohort = app.world.get::<core_sim::PopulationCohort>(band).unwrap();
+        (cohort.wounds.wounded(), cohort.working, cohort.work_pool())
+    };
+    let (wounded, working, pool) = hunt(true);
+    assert!(
+        wounded > core_sim::Scalar::from_i64(0),
+        "the hunt hurt someone"
+    );
+    assert!(
+        core_sim::Scalar::from_u32(pool) < working,
+        "the wounded are out of the work pool"
+    );
+    let (none, ..) = hunt(false);
+    assert!(
+        none < wounded,
+        "the injury lever adds wounds beyond the fight's own"
+    );
+}

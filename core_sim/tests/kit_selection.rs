@@ -257,6 +257,8 @@ fn cohort(tile: bevy::prelude::Entity, working: u32) -> PopulationCohort {
         last_belief_relay_hops: 0,
         predators_kept_off: 0,
         last_cohesion: Default::default(),
+        pending_war_shock: Default::default(),
+        wounds: Default::default(),
         last_leadership: Default::default(),
     }
 }
@@ -1630,7 +1632,7 @@ fn a_resident_bands_published_kit_answers_for_the_hunt_tiers_only() {
             .find(|option| option.id == cfg.default_kit_id(KitJob::Forage))
             .expect("the forage default is on the roster")
             .forage_carry_per_worker_biomass,
-        "…and the tier it IS quoted at is the FORAGE job's default, which rides the wire as \
+        "…and the tier it IS quoted at is the FORAGE job's default, which is the roster entry the warrior job defaults to \
          `default_forage_kit_id`"
     );
 }
@@ -1721,8 +1723,7 @@ fn a_resident_bands_appended_tiers_each_answer_for_their_own_jobs_default() {
     assert_eq!(
         state.warrior_attack,
         roster(cfg.default_kit_id(KitJob::Warrior)).attack,
-        "a warrior fights at the WARRIOR job's default, which rides the wire as \
-         `default_warrior_kit_id`"
+        "a warrior fights at the WARRIOR job's default"
     );
     assert_ne!(
         state.warrior_attack, named.attack,

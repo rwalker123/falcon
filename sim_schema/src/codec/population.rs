@@ -140,6 +140,11 @@ fn create_populations<'a>(
             let city_stage = create_stage_view(builder, &cohort.city_stage);
             let settlement_progress =
                 create_settlement_progress(builder, &cohort.settlement_progress);
+            let levy_government = builder.create_string(&cohort.levy_government);
+            let army_skill_tier = builder.create_string(&cohort.army_skill_tier);
+            let militia_skill_tier = builder.create_string(&cohort.militia_skill_tier);
+            let army_toe = crate::codec::battles::create_toe_rows(builder, &cohort.army_toe);
+            let militia_toe = crate::codec::battles::create_toe_rows(builder, &cohort.militia_toe);
             let harvest = cohort.harvest_task.as_ref().map(|task| {
                 let module = builder.create_string(&task.module);
                 let band_label = builder.create_string(&task.band_label);
@@ -1245,6 +1250,7 @@ fn create_populations<'a>(
                     cohesionHeadcount: cohort.cohesion_headcount,
                     cohesionCeiling: cohort.cohesion_ceiling,
                     moraleFreshWater: cohort.morale_fresh_water,
+                    moraleWar: cohort.morale_war,
                     foodIntoStore: cohort.food_into_store,
                     foodFromStore: cohort.food_from_store,
                     foodInStoresInReach: cohort.food_in_stores_in_reach,
@@ -1278,6 +1284,22 @@ fn create_populations<'a>(
                     cityJoinTargetName: Some(city_join_target_name),
                     cityJoinTurnsLeft: cohort.city_join_turns_left,
                     settlementProgress: Some(settlement_progress),
+                    militia: cohort.militia,
+                    leviedSoldiers: cohort.levied_soldiers,
+                    levyGovernment: Some(levy_government),
+                    armyToe: Some(army_toe),
+                    militiaToe: Some(militia_toe),
+                    armedCount: cohort.armed_count,
+                    armedShort: cohort.armed_short,
+                    militiaShort: cohort.militia_short,
+                    armySkill: cohort.army_skill,
+                    armySkillTier: Some(army_skill_tier),
+                    militiaSkill: cohort.militia_skill,
+                    militiaSkillTier: Some(militia_skill_tier),
+                    wounded: cohort.wounded,
+                    unfitToFight: cohort.unfit_to_fight,
+                    unableToWork: cohort.unable_to_work,
+                    expeditionFollowUnit: cohort.expedition_follow_unit,
                 },
             )
         })
@@ -1983,6 +2005,22 @@ fn decode_population(
         city_join_target_name: text(cohort.cityJoinTargetName()),
         city_join_turns_left: cohort.cityJoinTurnsLeft(),
         settlement_progress: decode_settlement_progress(cohort.settlementProgress()),
+        militia: cohort.militia(),
+        levied_soldiers: cohort.leviedSoldiers(),
+        levy_government: text(cohort.levyGovernment()),
+        army_toe: crate::codec::battles::decode_toe_rows(cohort.armyToe()),
+        militia_toe: crate::codec::battles::decode_toe_rows(cohort.militiaToe()),
+        armed_count: cohort.armedCount(),
+        armed_short: cohort.armedShort(),
+        militia_short: cohort.militiaShort(),
+        army_skill: cohort.armySkill(),
+        army_skill_tier: text(cohort.armySkillTier()),
+        militia_skill: cohort.militiaSkill(),
+        militia_skill_tier: text(cohort.militiaSkillTier()),
+        wounded: cohort.wounded(),
+        unfit_to_fight: cohort.unfitToFight(),
+        unable_to_work: cohort.unableToWork(),
+        expedition_follow_unit: cohort.expeditionFollowUnit(),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),
@@ -2333,6 +2371,7 @@ fn decode_population(
         cohesion_headcount: cohort.cohesionHeadcount(),
         cohesion_ceiling: cohort.cohesionCeiling(),
         morale_fresh_water: cohort.moraleFreshWater(),
+        morale_war: cohort.moraleWar(),
         morale_leadership: cohort.moraleLeadership(),
         tribe_levy_ceiling: cohort.tribeLevyCeiling(),
         tribe_scouting_range: cohort.tribeScoutingRange(),

@@ -24,11 +24,10 @@ use bevy::{math::UVec2, prelude::Entity};
 use core_sim::shipped;
 use core_sim::TakeSelection;
 use core_sim::{
-    available_workers, build_test_app, run_turn, BandEquipment, CommandEventKind, CommandEventLog,
-    CreaturesConfig, EffectTier, EquipmentConfig, EquipmentStat, FaunaConfigHandle, ForageRegistry,
-    Herd, HerdRegistry, LaborAllocation, LaborAssignment, LaborConfig, LaborTarget,
-    MaterialsConfig, PopulationCohort, RecipesConfig, SimulationConfig, SizeClass, SnapshotHistory,
-    SourcePriority, Tile,
+    available_workers, build_test_app, run_turn, BandEquipment, CreaturesConfig, EffectTier,
+    EquipmentConfig, EquipmentStat, FaunaConfigHandle, ForageRegistry, Herd, HerdRegistry,
+    LaborAllocation, LaborAssignment, LaborConfig, LaborTarget, MaterialsConfig, PopulationCohort,
+    RecipesConfig, SimulationConfig, SizeClass, SnapshotHistory, SourcePriority, Tile,
 };
 use sim_schema::state::PopulationCohortState;
 
@@ -88,6 +87,8 @@ const RUN_TURNS: u32 = 4;
 const GATHER_TURNS: u32 = 1;
 /// Exported floats are `f32` sums of `Scalar`-quantized takes; a few ULPs of slack, no more.
 const EPSILON: f32 = 1e-3;
+/// How small a safe quarry's chance to land on a person is, next to the party's chance on it.
+const SAFE_QUARRY_SHARE: f32 = 0.5;
 
 // ---------------------------------------------------------------------------------------------
 // Fixtures
@@ -716,6 +717,9 @@ fn a_camp_kill_is_not_capped_by_the_sled() {
     /// since the sim staffs the crew (#871): the sledless arm would otherwise be sent a third hand to
     /// carry what a camp kill never carries, so the two arms are held to the crew both can field.
     const FIELDABLE_HUNTERS: u32 = 2;
+    /// What a sledless pack seats of 50-biomass deer: `ceil(36 / 50)` bodies. The fight is an
+    /// expectation, so the kills are fractional and the liveness bar is "more than the pack seats".
+    const SLEDLESS_PACK_SEATS: f32 = 1.0;
     let (mut kitted, kitted_band) =
         hunting_world_of(DEER, WASTE_BODY_MASS, Some(FIELDABLE_HUNTERS), outfitted());
     let (mut dry, dry_band) =
@@ -731,9 +735,9 @@ fn a_camp_kill_is_not_capped_by_the_sled() {
     let kitted_kills = kit_of(&kitted, kitted_band).wear_of(SPEARS) / per_kill;
     let dry_kills = kit_of(&dry, dry_band).wear_of(SPEARS) / per_kill;
     assert!(
-        kitted_kills >= 2.0,
-        "liveness: the fight must put two bodies down, or a carry cap of one is invisible \
-         ({kitted_kills} kills)"
+        kitted_kills > SLEDLESS_PACK_SEATS,
+        "liveness: the fight must put more bodies down than the sledless pack seats, or a carry \
+         cap is invisible ({kitted_kills} kills)"
     );
     assert!(
         (kitted_kills - dry_kills).abs() < EPSILON,
@@ -1162,11 +1166,9 @@ fn wear_is_charged_for_work_not_for_turns_elapsed() {
         .headline_wear()
         .amount;
     let kills = hunted.wear_of(SPEARS) / per_kill;
-    assert!(
-        (kills - kills.round()).abs() < EPSILON,
-        "hunting wear must be an exact multiple of wear_per_kill ({per_kill}): {} => {kills} kills",
-        hunted.wear_of(SPEARS)
-    );
+    // The fight is held at its expectation, so the bodies down in a turn are fractional and the
+    // wear is no longer a whole multiple of the per-kill charge; the scouting half above is what
+    // pins that it is charged per body and never per turn.
     assert!(
         kills >= 1.0,
         "the run has to have killed something for this to mean anything (got {kills})"
@@ -1370,20 +1372,28 @@ fn the_attack_tier_decides_the_take() {
     // human's `defense 1`, so it costs the party *nothing* — where the retired power-ratio model gave
     // every positive attack some casualties. Deer are now safe to hunt, and only the roster's three
     // real fighters (mammoth, aurochs, wolf) clear a person's defense at all.
-    assert!(
-        !hunt_danger_fired(&kitted) && !hunt_danger_fired(&bare),
-        "a Red Deer cannot hurt a human: 0.8 × 0.15 = 0.12 is below `person.defense` 1, so the gate \
-         gives it exactly zero — no casualties, no feed line"
+    // The roll gives a deer's blow a chance to land - a small one. Nothing here claims it is zero;
+    // the claim is that a deer is a safe quarry next to a spear-armed party's own chances.
+    let fauna = core_sim::FaunaConfig::builtin();
+    let deer = fauna
+        .species_by_display(DEER)
+        .expect("the roster carries deer");
+    let person = CreaturesConfig::builtin().person();
+    let deer_lands = core_sim::landing_chance(
+        deer.combat.attack * deer.ferocity,
+        person.defense,
+        core_sim::NEUTRAL_LANDING,
     );
-}
-
-/// Did the hunt-danger path resolve casualties this run? Read off the command feed, which is the only
-/// place a casualty-causing hunt announces itself.
-fn hunt_danger_fired(app: &bevy::prelude::App) -> bool {
-    app.world
-        .resource::<CommandEventLog>()
-        .iter()
-        .any(|entry| entry.kind == CommandEventKind::HuntDanger)
+    let spear_lands = core_sim::landing_chance(
+        equipped_attack(&equipment),
+        deer.combat.defense,
+        core_sim::NEUTRAL_LANDING,
+    );
+    assert!(
+        deer_lands < spear_lands * SAFE_QUARRY_SHARE,
+        "a Red Deer lands on a person with chance {deer_lands}, against the party's {spear_lands} \
+         on it: a safe quarry, though no longer a zero"
+    );
 }
 
 /// The **equipped** `attack` spears grant — read off the item's effect list rather than a named
@@ -1708,49 +1718,28 @@ fn a_crew_short_of_sleds_carries_between_the_bare_and_the_geared() {
     );
 }
 
-/// **THE WARRIOR KIT ARMS THE CAMP, through the SAME `attack` stat and the same seam a spear does.**
-///
-/// A weapon is a weapon whichever role carries it — what keeps a club out of a hunt and a spear out
-/// of a raid is the kit's `jobs` list, not a second stat. The unequipped side is `creatures.json`'s
-/// `person.combat.attack`, exactly as it is for spears, so a band whose clubs are gone defends with
-/// its hands.
+/// **THE ARMY IS ARMED BY A WEAPON'S `wield` BLOCK, not by a kit.** The Warrior row carries no kit
+/// (the `warrior` kit is gone); a battle arms each fighter from the shelf, and what a club is worth in
+/// a warrior's hands is the item's own declaration, above the bare hand's `person` attack.
 #[test]
-fn the_warrior_kit_swaps_the_defenders_attack_tier() {
+fn clubs_arm_the_army_through_their_wield_block() {
     let equipment = equipment();
     let bare = CreaturesConfig::builtin().person();
-    let fresh = outfitted();
-    let warrior = equipment
-        .kit("warrior")
-        .expect("the shipped roster carries the warrior kit");
-
-    let armed = equipment.warrior_profile(bare, &warrior, &fresh);
-    let spent = equipment.warrior_profile(
-        bare,
-        &warrior,
-        &worn(&[(
-            CLUBS,
-            equipment
-                .item(CLUBS)
-                .unwrap()
-                .default_tier()
-                .starting_durability,
-        )]),
-    );
-
     assert!(
-        armed.attack > bare.attack,
+        equipment.kit("warrior").is_none(),
+        "the Warrior row has no kit"
+    );
+    let tier = equipment.item(CLUBS).unwrap().default_tier().id.clone();
+    let wielded = equipment
+        .wield_profile(CLUBS, &tier, core_sim::KitJob::Warrior)
+        .expect("clubs declare a warrior wield");
+    assert!(
+        wielded.attack > bare.attack,
         "clubs must beat the bare hand's {} (got {})",
         bare.attack,
-        armed.attack
+        wielded.attack
     );
-    assert_eq!(
-        spent.attack, bare.attack,
-        "and a dry warrior kit steps exactly onto the person roster's own attack, not an \
-         interpolated value"
-    );
-    // The rest of the profile is untouched — a weapon is a weapon, and armour is not this item.
-    assert_eq!(armed.defense, bare.defense);
-    assert_eq!(armed.durability, bare.durability);
+    assert_eq!(equipment.army_weapon.as_deref(), Some(CLUBS));
 }
 
 /// **EVERY KIT CARRIES A QUANTUM THAT IS NOT A TURN**, and a JOB's gear is never charged on another

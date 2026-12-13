@@ -306,7 +306,7 @@ Pinned by `server::tests::a_band_improvements_crew_is_the_keepers_the_sim_staffs
 (`planned_keep_hands`, unceiled), and every target is `ceil(keep_hands + gather hands)`
 (`staffing::{hold_heads, drawdown_heads}`): in the turn a keeper keeps first and gathers with what is
 left (`SiteKeeping`'s split is fractional, `crew - keep_hands`), so the keeping's fraction costs no
-head of its own. A hunt row's take hands arrive as a WHOLE crew (`fauna::hunt_crew_for_take` ceils haul, reach and fight; `StaffRowInput::whole_hands`), whose last head has slack by construction, so only `floor(keep_hands)` whole keepers add heads and the fraction rides in the hunters' slack (a tame warren's 0.0046 keeping on one hunter is one head, not `ceil(1.0046)` = two). A row with no take to make still gets `ceil(keep_hands)`. `keepersStaffed` is the
+head of its own. A hunt row's take hands arrive as a WHOLE crew (the crew curve's hands are whole; `StaffRowInput::whole_hands`), whose last head has slack by construction, so only `floor(keep_hands)` whole keepers add heads and the fraction rides in the hunters' slack (a tame warren's 0.0046 keeping on one hunter is one head, not `ceil(1.0046)` = two). A row with no take to make still gets `ceil(keep_hands)`. `keepersStaffed` is the
 heads whose turn is entirely keeping (`floor(keep_hands)`, plus one when the fraction has no
 gatherer to ride with); the remainder is inside a kitted or bare head, so `keepersStaffed +
 kittedStaffed + bareStaffed == workers` still holds, and `take_claims::row_claims`' keeping
@@ -314,12 +314,13 @@ remainder (`keepers - keep_hands`, floored at zero) reads zero for it because th
 already counted in `kitted`. Pinned by `staffing::tests::{keeping_and_gathering_round_once,
 a_keeping_only_row_gets_a_whole_keeper_for_a_fraction}`.
 
-**A hunt row's three targets (hold, reach, useful) are sized by `fauna::hunt_crew_for_take`**, the
-one crew function `workers_needed` also reads: haul, reach and fight against a take RATE, capped at
-what the take can reach (`room x stay`), never against a whole animal felled in one turn
-(`fauna.md` -> "A hunt crew is sized on a RATE"). A Wild Aurochs herd regrowing a third of an animal
-a turn holds with four hunters, where the whole-animal sizing named eleven and starved the forage and
-stone rows of hands.
+**A hunt row's three targets (hold, reach, useful) are read off the crew curve (`fauna::CrewCurve`)**,
+the one authority `workers_needed` and the wire's `huntUsefulWorkers` read too: the smallest crew whose
+expected take reaches the target, the whole room being the curve's plateau. Unarmed hands count as
+beaters where the curve's rise says they add to the armed hands' take. It is a take RATE, never a whole
+animal felled in one turn (`fauna.md` -> "A hunt crew is read off the CREW CURVE"). A Wild Aurochs herd
+regrowing a third of an animal a turn holds with four hunters, where the whole-animal sizing named
+eleven and starved the forage and stone rows of hands.
 
 A kitted hand holds the whole of its row's live kit items, drawn from one shelf per item shared by
 every row (so two rows cannot arm one spear twice).
@@ -404,7 +405,7 @@ an assign on one row cannot both pass arbitration in a turn.
 
 **A band with no leader (`BandLeadership::leader` is `None`; a chief and an elders' council both count as a leader) is dealt its hands by the passes below, exactly as they were before the closest-site-first deal, less the hex cap.** They live, frozen, in `core_sim/src/leaderless_staffing.rs` (`staff_band`, `staff_rows_settled`, `staff_band_food_first`, the kit step, the round-robin and the food-first look-ahead); the module's header says so, and the names in this section are that module's. One switch at each per-band entry picks the staffing (`staffing::band_has_a_leader`): the turn's labor pass, `staffing::restaff_band*` (the command restaff and `systems::restaff_freed_hands` at the end of a turn), and the staffing preview (`staffing::staff_allocation_copy`). Where a shared helper changed for the leader's deal (the keeping bill, the settle trim, the build gate's regrown read of a patch, a party's keepers staying at the site, the chief's gear queue and bench room, the one-builder-band rule of a declared build), a band with no leader reads the original. `BuildCrew::fed_first`, `BandBench::first_call` / `hold_losses` and `BuildGate::FeedingFirst` are written by these passes alone, and the leader's deal clears `first_call` / `hold_losses` so a band that gains a leader publishes none. The staffing of a band WITH a leader is "Closest site first" above.
 
-**Shared with the leader's deal, as stated above:** the end-of-turn restaff, which rows are the sim's answer and the Max, the pool, sim-staffed crews never blocking a player-set order, the band-improvement row, a crew's heads rounding once, a hunt row's targets from `fauna::hunt_crew_for_take`, the kit a kitted hand holds and the camp-kill kit, what is written on the row, kit claims, and the commands. What differs is below.
+**Shared with the leader's deal, as stated above:** the end-of-turn restaff, which rows are the sim's answer and the Max, the pool, sim-staffed crews never blocking a player-set order, the band-improvement row, a crew's heads rounding once, a hunt row's targets from `fauna::CrewCurve`, the kit a kitted hand holds and the camp-kill kit, what is written on the row, kit claims, and the commands. What differs is below.
 
 **The bench is a pass input, not a site** (#873): each workable bench order is dealt with its group's builds; only a High order's first crafter is a pass-1 head, and pass 2 opens with one crafter on every workable order that has none (`crafting.md` -> "Staffing - orders join the passes like builds").
 
@@ -2334,7 +2335,7 @@ alone — a pen and a halter have their own reach gains. The flag travels on the
 `HuntingParty::drives_known`, set from `PartyResolution::drives_known` (a **required** field, so a new
 construction site must answer), and on `HuntCrewCurveInputs` / `HuntCrewLevers` / `ClaimSources` where
 no party exists yet. `resolve_hunt_engagement`, `engagement_reach`, `hunt_useful_take_hands`,
-`hunt_crew_needed`, the projections and `forecast_source_yield`'s `engage_rate` therefore read one
+`CrewCurve`, the projections and `forecast_source_yield`'s `engage_rate` therefore read one
 value; every construction site resolves it for ITS faction (`labor.rs` per band, `advance_expeditions`
 off the home people, `forecast_query` / `seed_source_yield` off the asking band,
 `take_claims::with_world_sources(world, faction, ..)`). The shipped `drive_full_head_count` **100** is

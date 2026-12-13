@@ -111,6 +111,10 @@ fn a_quarry_s_accumulated_wounds_rewind_on_rollback() {
         durability: 1_000.0,
         range: core_sim::RangeBand::Melee,
         wariness: 0.0,
+        // The body is only ever struck at, never fought: any crowd shape does.
+        full_strength: 1.0,
+        crowd_falloff: 0.0,
+        body_mass: 0.0,
     };
 
     let herd_id = {

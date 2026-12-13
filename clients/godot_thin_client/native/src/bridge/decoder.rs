@@ -5,6 +5,9 @@ use godot::meta::AsArg;
 use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 
+use crate::dict::battles::{
+    army_learning_to_dict, army_to_array, battles_to_array, occupations_to_array, sighted_to_array,
+};
 use crate::dict::campaign::{
     campaign_profiles_to_array, command_events_to_array, faction_names_to_array,
     faction_policies_to_array, opening_loadout_to_dict, pending_forks_to_array,
@@ -718,9 +721,6 @@ fn decode_delta_against(
     if let Some(default_scout_kit) = delta.subsistence().and_then(|s| s.defaultScoutKitId()) {
         frame.insert_changed("default_scout_kit_id", default_scout_kit);
     }
-    if let Some(default_warrior_kit) = delta.subsistence().and_then(|s| s.defaultWarriorKitId()) {
-        frame.insert_changed("default_warrior_kit_id", default_warrior_kit);
-    }
     // The RANGING party's default, decoded on BOTH paths for exactly the reason the four above are —
     // see `snapshot_to_dict`: a whole-section field read only on the full path republishes the
     // baseline's value for the life of the world.
@@ -891,6 +891,27 @@ fn decode_delta_against(
     // present-and-EMPTY means "no records now".
     if let Some(records) = delta.tradeHistory().and_then(|s| s.records()) {
         frame.insert_changed("trade_history", &trade_history_to_array(records));
+    }
+    // **BATTLES** at the viewer's camps: a whole-section replace, and present-and-EMPTY means "no
+    // battle now" (a settled battle rides one frame, then the list empties).
+    if let Some(battles) = delta.battles().and_then(|s| s.battles()) {
+        frame.insert_changed("battles", &battles_to_array(battles));
+    }
+    // The viewer's own order of battle: a whole-section replace, present-and-EMPTY meaning "no units".
+    if let Some(units) = delta.army().and_then(|s| s.units()) {
+        frame.insert_changed("army", &army_to_array(units));
+    }
+    // The armies the viewer's people has sighted: its own whole-section replace (absent = unchanged).
+    if let Some(sighted) = delta.army().and_then(|s| s.sighted()) {
+        frame.insert_changed("sighted_armies", &sighted_to_array(sighted));
+    }
+    // The viewer's camps an enemy unit holds: its own whole-section replace (absent = unchanged).
+    if let Some(rows) = delta.army().and_then(|s| s.occupations()) {
+        frame.insert_changed("occupations", &occupations_to_array(rows));
+    }
+    // What the viewer's people has learned of unit sizes: absent = unchanged.
+    if let Some(learning) = delta.army().and_then(|s| s.learning()) {
+        frame.insert_changed("army_learning", &army_learning_to_dict(learning));
     }
     // `goodwill` and `treaties` are tables the codec always writes, with each part an "absent =
     // unchanged" Option, so they merge over the held dict part by part (see `goodwill_delta_dict`).

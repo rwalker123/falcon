@@ -323,6 +323,9 @@ signal occupancy_changed(edge: int, extent: float)
 ## `band_id`. `Main` relays, as it does for every other dock signal: the coordinator mediates and the
 ## strip never reaches the HUD itself.
 signal band_work_tab_requested(band_id: int)
+## An army-sighted row's `Attack` button: the sighted army's unit id, and the player's own unit (or, failing
+## that, band) nearest it, so the picker can preselect one. Zero is "none".
+signal army_attack_requested(enemy_unit: int, near_unit: int, near_band: int)
 
 # ---- state -----------------------------------------------------------------
 var _dock_edge: int = DEFAULT_EDGE
@@ -331,6 +334,10 @@ var _expanded: bool = false
 var _recent_count: int = DEFAULT_RECENT_COUNT
 var _detail_level: String = HudEventVocab.DEFAULT_DETAIL_LEVEL
 var _channels: Dictionary = {}
+## Battle focus (`begin_battle_focus`): while true, `_expanded` / `_detail_level` / `_channels` hold
+## the battle's view and the player's own are in `_focus_saved`.
+var _battle_focus_active: bool = false
+var _focus_saved: Dictionary = {}
 var _log_window_turns: int = LOG_WINDOW_TURNS
 ## How far the strip is pulled in from the LEFT and RIGHT screen edges — the current totals of every
 ## OTHER reserver on those two edges, pushed by `Main` (`set_perpendicular_insets`). See that method
@@ -358,6 +365,11 @@ var _pinned_order: int = -1
 ## Normalized event records in ARRIVAL order. Each is
 ## `{tick, kind, faction, label, detail, seq, rung, channel, glyph, color, order}`.
 var _events: Array[Dictionary] = []
+## The armies of other peoples the viewer's people has in sight now (`ArmySection.sighted`), by unit id, and the
+## army-sighted rows whose buttons the player dismissed with `Keep going`, by `seq`. A row offers `Attack` /
+## `Keep going` only while its army is still in `_sighted_units` and its seq is not in `_attack_dismissed`.
+var _sighted_units: Dictionary = {}
+var _attack_dismissed: Dictionary = {}
 ## `seq` → true. **THE DE-DUPLICATION KEY IS `seq`, NOT A SYNTHESIZED SIGNATURE.** Every consumer
 ## used to key on `"%d|%s|%s|%s" % [tick, kind, label, detail]`, which collapses two IDENTICAL
 ## events in one turn into one — two wolf packs raiding the same band on the same turn were reported
@@ -431,11 +443,25 @@ func _on_viewport_resized() -> void:
 ##
 ## IGNORED KINDS ARE DROPPED HERE TOO, and the position in the loop is the contract — see
 ## `HudEventVocab.IGNORED_KINDS`.
+## The sighted set, a whole-section replace: rows whose army left it lose their buttons.
+func set_sighted_armies(list: Variant) -> void:
+	if not (list is Array):
+		return
+	var held: Dictionary = {}
+	for army_variant in (list as Array):
+		var army: Dictionary = army_variant
+		held[int(army.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))] = army
+	if held == _sighted_units:
+		return
+	_sighted_units = held
+	_render()
+
 func ingest_events(events_variant: Variant) -> void:
 	if not (events_variant is Array):
 		return
 	var events_array: Array = events_variant
 	var appended := false
+	var battle_started := false
 	for entry_variant in events_array:
 		if not (entry_variant is Dictionary):
 			continue
@@ -468,9 +494,13 @@ func ingest_events(events_variant: Variant) -> void:
 			_current_turn = tick
 		_append(tick, kind, int(entry.get("faction", -1)), label, detail, seq, "")
 		appended = true
+		if kind == HudEventVocab.KIND_BATTLE_STARTED:
+			battle_started = true
 	if appended:
 		_prune()
 		_render()
+	if battle_started:
+		begin_battle_focus()
 
 ## Push a CLIENT-SIDE system note — socket state, a rejected command, a rollback. It rides the
 ## System channel under `HudEventVocab.KIND_SYSTEM`, because a dropped command socket is exactly the
@@ -534,7 +564,12 @@ func set_band_labels(labels: Dictionary) -> void:
 ## For the same reason the retention trim keys on `tick`, never on `seq` arithmetic: `seq` is not
 ## monotonic across a rollback.
 func reset() -> void:
+	# A rollback or a new world may carry no battle; the battle panel's close is not guaranteed to
+	# arrive, so the focus must not outlive the log it was opened for.
+	end_battle_focus()
 	_events.clear()
+	_sighted_units.clear()
+	_attack_dismissed.clear()
 	_seen_seq.clear()
 	_seen_signature.clear()
 	_ingest_order = 0
@@ -627,9 +662,38 @@ func _resolve_style(kind: String, detail: String, rung: String) -> Dictionary:
 ## `bracket`/`cause` on `died`, whose label already says "An elder died of cold in Band 1" — is
 ## contradicted by `DETAIL_VALUE_LABELS`, which names exactly those values, so the trailing column
 ## restates them compactly on purpose. Add the parameter when a rule needs it, not before.
-static func detail_phrase(detail: String) -> String:
+## A battle row's detail in plain words ("4 of yours fell · 2 of theirs"), never the engine's own fields
+## (`wounded=0.597`, `hidden_killed=`, `index=`, `outcome=CampTaken`): numbers are whole people, a side that lost
+## nobody says nothing, and the group / index / outcome tokens are join keys the label already speaks for.
+static func battle_detail_phrase(kind: String, detail: String) -> String:
+	var values: Dictionary = {}
+	for token in detail.split(" ", false):
+		var split := token.find("=")
+		if split > 0:
+			values[token.substr(0, split)] = token.substr(split + 1)
+	var parts: Array[String] = []
+	if kind == HudEventVocab.KIND_BATTLE_ROUND:
+		var yours := roundi(float(values.get("killed", "0")))
+		var theirs := roundi(float(values.get("pack_killed", "0")))
+		var wounded := roundi(float(values.get("wounded", "0")))
+		if yours > 0:
+			parts.append(HudEventVocab.BATTLE_YOURS_FELL_FORMAT % yours)
+		if theirs > 0:
+			parts.append(HudEventVocab.BATTLE_THEIRS_FELL_FORMAT % theirs if yours > 0 \
+				else HudEventVocab.BATTLE_THEIRS_ONLY_FORMAT % theirs)
+		if wounded > 0:
+			parts.append(HudEventVocab.BATTLE_WOUNDED_FORMAT % wounded)
+	elif kind == HudEventVocab.KIND_BATTLE_ENDED:
+		var rounds := int(String(values.get("rounds", "0")))
+		if rounds > 0:
+			parts.append((HudEventVocab.BATTLE_ROUNDS_ONE if rounds == 1 else HudEventVocab.BATTLE_ROUNDS_FORMAT % rounds))
+	return HudEventVocab.DETAIL_PHRASE_SEPARATOR.join(parts)
+
+static func detail_phrase(detail: String, kind: String = "") -> String:
 	if detail == "":
 		return ""
+	if HudEventVocab.BATTLE_KINDS.has(kind):
+		return battle_detail_phrase(kind, detail)
 	if _is_prose_detail(detail):
 		return detail
 	var fragments: Array[String] = []
@@ -668,6 +732,20 @@ static func detail_phrase(detail: String) -> String:
 				in_hidden_value = true
 				continue
 			in_hidden_value = false
+			if open_key == HudEventVocab.DETAIL_FIELD_KEY:
+				var hex := open_value.split(",", false)
+				if hex.size() == 2 and hex[0].is_valid_int() and hex[1].is_valid_int():
+					fragments.append(HudEventVocab.DETAIL_FIELD_FORMAT % (
+						HudEventVocab.DETAIL_COORDINATE_FORMAT % [int(hex[0]), int(hex[1])]))
+					open_index = -1
+					continue
+			if HudEventVocab.DETAIL_WHOLE_PEOPLE_KEYS.has(open_key) and open_value.is_valid_float():
+				# People are counted whole: floor, never round a fraction up into a person, hide below one.
+				open_index = -1
+				var people := int(floorf(open_value.to_float()))
+				if people >= 1:
+					fragments.append(HudEventVocab.BATTLE_WOUNDED_FORMAT % people)
+				continue
 			fragments.append(_key_value_phrase(open_key, open_value))
 			open_index = fragments.size() - 1
 			continue
@@ -952,6 +1030,45 @@ func set_detail_level(level: String) -> void:
 	_log_window_turns = LOG_WINDOW_TURNS
 	_render()
 	_save_prefs()
+
+## While a battle is open the dock expands onto the Battles channel ALONE at the loosest detail
+## floor, so every round reads. The player's own expanded state, floor and channel toggles are held
+## aside and put back by `end_battle_focus`; `_save_prefs` writes the held values meanwhile, so a
+## session that quits mid-battle still reopens on the player's own settings.
+func begin_battle_focus() -> void:
+	if _battle_focus_active:
+		return
+	_battle_focus_active = true
+	_focus_saved = {
+		"expanded": _expanded,
+		"detail_level": _detail_level,
+		"channels": _channels.duplicate(),
+	}
+	_detail_level = HudEventVocab.BATTLE_FOCUS_DETAIL_LEVEL
+	for channel in HudEventVocab.CHANNEL_ORDER:
+		_channels[String(channel)] = HudEventVocab.BATTLE_FOCUS_CHANNELS.has(String(channel))
+	_log_window_turns = LOG_WINDOW_TURNS
+	if _expanded:
+		_render()
+	else:
+		set_expanded(true)
+
+func end_battle_focus() -> void:
+	if not _battle_focus_active:
+		return
+	_battle_focus_active = false
+	_detail_level = String(_focus_saved["detail_level"])
+	_channels = _focus_saved["channels"]
+	var was_expanded: bool = bool(_focus_saved["expanded"])
+	_focus_saved = {}
+	_log_window_turns = LOG_WINDOW_TURNS
+	if _expanded != was_expanded:
+		set_expanded(was_expanded)
+	else:
+		_render()
+
+func is_battle_focus_active() -> bool:
+	return _battle_focus_active
 
 func set_channel_enabled(channel: String, enabled: bool) -> void:
 	if bool(_channels.get(channel, true)) == enabled:
@@ -1349,7 +1466,9 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	# THE PHRASE, never the raw tokens — see `detail_phrase`. Rendered here rather than stamped at
 	# ingest for the same reason the band label is: the raw detail stays the input to
 	# `_detail_status_key`, and a stored phrase would start matching prose.
-	var detail := detail_phrase(String(event["detail"]))
+	# An army-sighted row's label already says everything its tokens do (unit, size, where).
+	var detail := "" if [HudEventVocab.KIND_ARMY_SIGHTED, HudEventVocab.KIND_SCOUTS_SIGHTED, HudEventVocab.KIND_ARMY_CLOSING, HudEventVocab.KIND_ARMY_AT_GATES].has(String(event.get("kind", ""))) \
+		else detail_phrase(String(event["detail"]), String(event.get("kind", "")))
 	if detail != "":
 		var detail_label := _make_detail_label(detail)
 		line.add_child(detail_label)
@@ -1365,6 +1484,15 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	var link_band := _work_tab_link_band(event)
 	if link_band != HudConst.NO_BAND_ID:
 		line.add_child(_make_work_tab_link(link_band))
+	if _offers_attack(event):
+		line.add_child(_make_attack_link(event))
+		line.add_child(_make_keep_going_link(event))
+	elif _shows_out_of_sight(event):
+		var gone := Label.new()
+		gone.name = "OutOfSightNote"
+		gone.text = HudEventVocab.OUT_OF_SIGHT_NOTE
+		gone.add_theme_color_override("font_color", HudStyle.INK_FAINT)
+		line.add_child(gone)
 	return row
 
 ## The band whose Work tab this row offers, or `HudConst.NO_BAND_ID`.
@@ -1391,6 +1519,48 @@ func _work_tab_link_band(event: Dictionary) -> int:
 	if not raw_id.is_valid_int():
 		return HudConst.NO_BAND_ID
 	return int(raw_id)
+
+## Whether an army-sighted row still offers its two choices: its army is in sight now and the player has
+## not answered `Keep going`.
+func _offers_attack(event: Dictionary) -> bool:
+	if not HudEventVocab.SIGHTING_KINDS.has(String(event.get("kind", ""))):
+		return false
+	var enemy := _detail_token(String(event["detail"]), "unit")
+	return enemy.is_valid_int() and bool((_sighted_units.get(int(enemy), {}) as Dictionary).get("in_sight", false)) \
+		and not _attack_dismissed.has(int(event.get("seq", 0)))
+
+## Whether an army-sighted row's army can no longer be attacked (a last-seen entry, or gone from the list) and the
+## player has not answered: the row says so in place of the buttons, since the server refuses `unit_attack` on it.
+func _shows_out_of_sight(event: Dictionary) -> bool:
+	return HudEventVocab.SIGHTING_KINDS.has(String(event.get("kind", ""))) and not _offers_attack(event) \
+		and not _attack_dismissed.has(int(event.get("seq", 0)))
+
+func _make_attack_link(event: Dictionary) -> Button:
+	var detail := String(event["detail"])
+	var enemy := int(_detail_token(detail, "unit"))
+	var near_unit := int(_detail_token(detail, "near_unit")) if _detail_token(detail, "near_unit").is_valid_int() else 0
+	var near_band := int(_detail_token(detail, "near_band")) if _detail_token(detail, "near_band").is_valid_int() else 0
+	var link := HudWidgets.build_inline_link(HudEventVocab.ARMY_SIGHTED_ATTACK_TEXT, HudStyle.DANGER,
+		func() -> void: army_attack_requested.emit(enemy, near_unit, near_band))
+	link.name = "AttackLink"
+	link.tooltip_text = HudEventVocab.ARMY_SIGHTED_ATTACK_TOOLTIP
+	link.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
+	link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	link.size_flags_horizontal = Control.SIZE_SHRINK_END
+	return link
+
+func _make_keep_going_link(event: Dictionary) -> Button:
+	var seq := int(event.get("seq", 0))
+	var link := HudWidgets.build_inline_link(HudEventVocab.ARMY_SIGHTED_KEEP_GOING_TEXT, HudStyle.INK_DIM,
+		func() -> void:
+			_attack_dismissed[seq] = true
+			_render())
+	link.name = "KeepGoingLink"
+	link.tooltip_text = HudEventVocab.ARMY_SIGHTED_KEEP_GOING_TOOLTIP
+	link.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
+	link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	link.size_flags_horizontal = Control.SIZE_SHRINK_END
+	return link
 
 ## The row's `Work tab` control — the HUD's shared inline-link treatment, so a link in the bar reads
 ## exactly like the compose sheet's, at the DETAIL type size it sits beside rather than
@@ -1447,13 +1617,84 @@ func _turn_stamp(tick: int) -> String:
 ## once per producer.
 func _row_label(event: Dictionary) -> String:
 	var label := String(event["label"])
+	var raw_label := label
 	var detail := String(event["detail"])
 	for token_key in HudEventVocab.BAND_ID_TOKEN_LABELS:
 		label = _swap_band_label(label, detail, String(token_key),
 			String(HudEventVocab.BAND_ID_TOKEN_LABELS[token_key]))
 	for token_key in HudEventVocab.PEOPLE_ID_TOKEN_KEYS:
 		label = _swap_people_label(label, detail, String(token_key))
-	return label
+	# The camp events compose from the sim's UNSWAPPED sentence: the people swap above would otherwise
+	# rewrite the " of Faction N" span the camp's name is recovered from.
+	var camp_label := _camp_event_label(String(event.get("kind", "")), raw_label, detail)
+	if String(event.get("kind", "")) == HudEventVocab.KIND_ARMY_SIGHTED:
+		return _army_sighted_label(raw_label, detail)
+	if String(event.get("kind", "")) == HudEventVocab.KIND_SCOUTS_SIGHTED:
+		return HudEventVocab.SCOUTS_SIGHTED_LABEL
+	return camp_label if camp_label != raw_label else label
+
+## **AN ARMY-SIGHTED LABEL IS COMPOSED HERE**, in on-screen words ("2nd Squad sights the Riverfolk Spears
+## (12 warriors), 3 hexes east"), off the detail tokens `unit= size= near_name= distance= direction=`. The
+## army's name is the sighted section's while it is in sight, else recovered from the sim's own sentence
+## (`<people>: <unit> sighted at (x, y), ...`). A row missing the tokens keeps the sim's label.
+func _army_sighted_label(raw_label: String, detail: String) -> String:
+	var unit_token := _detail_token(detail, "unit")
+	var size_token := _detail_token(detail, "size")
+	var distance_token := _detail_token(detail, "distance")
+	var direction := _detail_token(detail, "direction")
+	if not unit_token.is_valid_int() or not size_token.is_valid_int() or not distance_token.is_valid_int():
+		return raw_label
+	var army_name := String((_sighted_units.get(int(unit_token), {}) as Dictionary).get(
+		HudArmyVocab.SIGHTED_NAME_KEY, ""))
+	if army_name == "":
+		var head := raw_label.split(" sighted at ", false)
+		army_name = head[0].substr(head[0].find(": ") + 2) if head.size() > 0 and head[0].find(": ") != -1 else ""
+	if army_name == "":
+		return raw_label
+	var distance := int(distance_token)
+	var where: String = (HudEventVocab.ARMY_SIGHTED_DISTANCE_ONE % direction) if distance == 1 \
+		else (HudEventVocab.ARMY_SIGHTED_DISTANCE_MANY % [distance, direction])
+	var near_name := _detail_text_between(detail, "near_name=", " distance=")
+	if near_name == "":
+		return HudEventVocab.ARMY_SIGHTED_LABEL_FAR_FORMAT % [army_name, int(size_token), where]
+	return HudEventVocab.ARMY_SIGHTED_LABEL_FORMAT % [near_name, army_name, int(size_token), where]
+
+## The text of `detail` after `start` up to `stop` (a name that may hold spaces), or "".
+static func _detail_text_between(detail: String, start: String, stop: String) -> String:
+	var from := detail.find(start)
+	if from == -1:
+		return ""
+	from += start.length()
+	var to := detail.find(stop, from)
+	return detail.substr(from, to - from if to != -1 else -1).strip_edges()
+
+## **A CAMP EVENT'S LABEL IS COMPOSED HERE**, in the viewer's own words ("We raided X and took 2
+## captives." / "Ashfell raided X ..."), joined on the detail tokens exactly as `band_changed_hands` is: the
+## band by `band=` (the roster's name, else the camp's name recovered from the sim's own sentence), the
+## other people by `from=` on a lost row and left to the label's "We" on a gained one. Any other kind, and
+## a row missing the tokens, keeps the label it was handed.
+func _camp_event_label(kind: String, label: String, detail: String) -> String:
+	if kind != HudEventVocab.KIND_CAMP_RAIDED and kind != HudEventVocab.KIND_CAMP_RAZED \
+			and kind != HudEventVocab.KIND_CAMP_CONQUERED:
+		return label
+	var side := _detail_token(detail, "side")
+	var band_id := _detail_token(detail, "band")
+	var band_name := String(_band_labels.get(band_id, ""))
+	if band_name == "":
+		band_name = _camp_name_from_sim_label(label, side)
+	var other := _detail_token(detail, "to") if side == HudEventVocab.SIDE_LOST else ""
+	var people := FactionMark.faction_name(int(other)) if other.is_valid_int() else ""
+	var captives := int(_detail_token(detail, "captives")) if _detail_token(detail, "captives").is_valid_int() else 0
+	var composed := HudEventVocab.camp_event_label(kind, side, band_name, people, captives)
+	return composed if composed != "" and band_name != "" else label
+
+## The camp's name out of the sim's own row, for a band the roster does not hold: the lost row reads
+## "<name> was raided by ...", the gained "<name> of Faction N raided by us".
+func _camp_name_from_sim_label(label: String, side: String) -> String:
+	var split := HudEventVocab.CAMP_SIM_GAINED_SPLIT if side == HudEventVocab.SIDE_GAINED \
+		else HudEventVocab.CAMP_SIM_LOST_SPLIT
+	var at := label.find(split)
+	return label.substr(0, at) if at > 0 else ""
 
 ## **A PEOPLE NAMED BY A `from=` / `to=` TOKEN reads with its published name** — the sim-minted
 ## `faction_names` row, through `FactionMark.faction_name` (the ONE resolver; the viewer's own people
@@ -1516,7 +1757,7 @@ func _detail_token(detail: String, key: String) -> String:
 
 func _row_tooltip(event: Dictionary) -> String:
 	var parts: Array[String] = [_row_label(event)]
-	var detail := detail_phrase(String(event["detail"]))
+	var detail := detail_phrase(String(event["detail"]), String(event.get("kind", "")))
 	if detail != "":
 		parts.append(detail)
 	parts.append("%s · %s" % [String(event["kind"]), String(event["rung"])])
@@ -1798,10 +2039,16 @@ func _save_prefs() -> void:
 	cfg.load(config_path())   # preserve every other section; ignore load errors
 	cfg.set_value(CONFIG_SECTION, CONFIG_KEY_EDGE, _dock_edge)
 	cfg.set_value(CONFIG_SECTION, CONFIG_KEY_RECENT_COUNT, _recent_count)
-	cfg.set_value(CONFIG_SECTION, CONFIG_KEY_DETAIL_LEVEL, _detail_level)
+	# While a battle holds the dock, the PLAYER's settings are the ones held aside, never the focus's.
+	var persisted_level: String = _detail_level
+	var persisted_channels: Dictionary = _channels
+	if _battle_focus_active:
+		persisted_level = String(_focus_saved["detail_level"])
+		persisted_channels = _focus_saved["channels"]
+	cfg.set_value(CONFIG_SECTION, CONFIG_KEY_DETAIL_LEVEL, persisted_level)
 	var enabled: Array[String] = []
 	for channel in HudEventVocab.CHANNEL_ORDER:
-		if bool(_channels.get(String(channel), true)):
+		if bool(persisted_channels.get(String(channel), true)):
 			enabled.append(String(channel))
 	cfg.set_value(CONFIG_SECTION, CONFIG_KEY_CHANNELS, enabled)
 	cfg.set_value(CONFIG_SECTION, CONFIG_KEY_SUPPRESSED, _suppressed)

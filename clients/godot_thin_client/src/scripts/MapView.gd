@@ -975,6 +975,13 @@ var terrain_palette: Dictionary = {}
 var terrain_tags_overlay: PackedInt32Array = PackedInt32Array()
 var terrain_tag_labels: Dictionary = {}
 var units: Array = []
+## The viewer's own order of battle (`army` section units), the armies of other peoples it has sighted, and
+## its battles: the unit symbols' inputs (`UnitSymbolRenderer`). Whole-section replaces, pushed by `Main`.
+var army_units: Array = []
+var sighted_armies: Array = []
+var battle_rows: Array = []
+## Advances while a unit symbol is showing its battle ring, so the ring pulses; frozen at 0 otherwise.
+var _symbol_time: float = 0.0
 var _label_roster: HudBandLaborState = HudBandLaborState.new()   # see set_label_roster
 var _current_turn: int = 0   # snapshot turn; ages the remembered ghosts (see set_current_turn)
 var _connection_ties: Array = []   # the viewer's contact ties (see set_connections)
@@ -1243,6 +1250,9 @@ var _source_list: BandSourceList = null
 var _band_markers: BandMarkerRenderer = null
 # Secondary markers — herds/food/sites (owned by SecondaryMarkerRenderer — see ui/SecondaryMarkerRenderer.gd)
 var _secondary_markers: SecondaryMarkerRenderer = null
+# NATO-style unit symbols (owned by UnitSymbolRenderer — see ui/UnitSymbolRenderer.gd)
+var _unit_symbols: UnitSymbolRenderer = null
+var _camp_story_marks: CampStoryRenderer = null
 # Selected-band / selected-herd overlays — range borders, worked-source highlights, the dashed-amber
 # pending overlay, the travel destination, the graze-range + pen-footprint rings, and the deferred
 # yield-label batch (owned by BandOverlayRenderer — see ui/BandOverlayRenderer.gd).
@@ -1386,6 +1396,8 @@ func _ready() -> void:
 	_minimap = MinimapController.new(self)
 	_band_markers = BandMarkerRenderer.new(self)
 	_secondary_markers = SecondaryMarkerRenderer.new(self)
+	_unit_symbols = UnitSymbolRenderer.new(self)
+	_camp_story_marks = CampStoryRenderer.new(self)
 	_band_overlays = BandOverlayRenderer.new(self)
 	_annotations = AnnotationRenderer.new(self)
 	_exchange_network = ExchangeNetworkRenderer.new(self)
@@ -2283,6 +2295,9 @@ func _draw() -> void:
 	_exchange_network.draw_network(radius, origin)
 	_band_markers.draw_primary_bands(radius, origin)
 	_band_markers.draw_remembered_bands(radius, origin)
+	# The unit symbols sit with the band tokens, above them: the fighting units of every people in sight.
+	_unit_symbols.draw_units(radius, origin)
+	_camp_story_marks.draw_marks(radius, origin)
 
 	# (Slots were computed above, before the worked-source marks that dock to them.)
 	_secondary_markers.set_followed_herds(followed_herd_ids())
@@ -2664,6 +2679,13 @@ func reset_world_state() -> void:
 	highlighted_culture_layer_set.clear()
 	highlighted_culture_context = ""
 	_annotations.reset_world_state()
+	army_units = []
+	sighted_armies = []
+	battle_rows = []
+	if _unit_symbols != null:
+		_unit_symbols.reset()
+	if _camp_story_marks != null:
+		_camp_story_marks.reset()
 	_band_overlays.reset_world_state()
 	# The list describes a band of the world we are leaving; its rows are rebuilt from the next
 	# frame's selection, and until then it must not stand over the new map.
@@ -3109,6 +3131,32 @@ func set_connections(rows: Variant) -> void:
 		return
 	_connection_ties = rows
 	queue_redraw()
+
+## The army section's units, whole: what `UnitSymbolRenderer` draws and `units_on_tile` lists.
+func set_army_units(list: Array) -> void:
+	army_units = list
+	queue_redraw()
+
+## The camp-under-attack marks (`CampStoryController.map_story()`): reach rings, arrows, flags, battlefield marks.
+func set_camp_story(story: Dictionary) -> void:
+	if _camp_story_marks != null:
+		_camp_story_marks.set_story(story)
+	queue_redraw()
+
+func camp_story_marks() -> CampStoryRenderer:
+	return _camp_story_marks
+
+func set_sighted_armies(list: Array) -> void:
+	sighted_armies = list
+	queue_redraw()
+
+func set_battle_rows(rows: Array) -> void:
+	battle_rows = rows
+	queue_redraw()
+
+## The unit symbols the last draw pass built (the harness asserts on them).
+func unit_symbol_specs() -> Array:
+	return _unit_symbols.specs() if _unit_symbols != null else []
 
 ## **THE REMEMBERED BANDS — one row per subject band the viewer knows of but does not currently see.**
 ## A subject with a band marker drawn this frame (`units`, fog-gated by `_unit_hidden_by_fog`) is live
@@ -5700,6 +5748,10 @@ func _process(delta: float) -> void:
 	# the passive herd highlight while a Deny sheet is open.
 	if _annotations.has_targeting_overlay():
 		_annotations.advance_targeting_time(delta)
+		queue_redraw()
+	# Animate the battle ring on any hex whose unit symbols are fighting.
+	if _unit_symbols != null and _unit_symbols.has_engaged():
+		_symbol_time += delta
 		queue_redraw()
 	# Animate the awaiting-orders pulse on any expedition idle at its objective.
 	if _has_awaiting_expedition:

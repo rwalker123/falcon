@@ -1,0 +1,550 @@
+//! **The order of battle** - a people's full-time soldiers as a tree of units
+//! (`docs/plan_battles.md`, "Governments raise soldiers"; `.claude/rules/core_sim/battles.md` ->
+//! "The order of battle").
+//!
+//! The tree is `SimState`: [`OrderOfBattle`] rides the checkpoint and the save, and holds no `Entity`
+//! (a band is named by its [`BandId`], a tribe by its [`TribeId`]). It is **kept in step with the
+//! tribes** by [`OrderOfBattle::sync`] (the `sync_order_of_battle` system, and every command that
+//! changes units):
+//!
+//! - a faction with a resident band has one [`UnitKind::Root`], the people's box;
+//! - each tribe has one [`UnitKind::Guard`] under the root, a city's guard being its tribe's;
+//! - a [`UnitKind::Squad`] (or a guard of size 0) is the only unit holding soldiers, homed at one band;
+//! - a [`UnitKind::WarParty`] is a temporary unit a band's militia raids with, under the root.
+//!
+//! A unit's **size** (`level`) is stored: a child is always one below its parent.
+
+pub mod march;
+pub mod orders;
+pub mod requested;
+pub mod sighting;
+pub mod system;
+pub mod victory;
+
+use std::collections::BTreeMap;
+
+use bevy::prelude::Resource;
+use serde::{Deserialize, Serialize};
+
+use crate::army_config::ArmyConfig;
+use crate::battle::{FrontOrder, Pursuit};
+use crate::combat_config::BattleConfig;
+use crate::components::BandId;
+use crate::orders::FactionId;
+use crate::tribe::TribeId;
+
+pub use system::{sync_order_of_battle, sync_order_of_battle_world, ArmyNames};
+
+/// A unit's identity. Never `0`, so a zero on the wire reads as "no unit".
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default,
+)]
+pub struct UnitId(pub u64);
+
+/// The first id [`OrderOfBattle::mint`] hands out.
+const FIRST_UNIT_ID: u64 = 1;
+
+/// The wire word of a tribe's government.
+pub const GOVERNMENT_TRIBE: &str = "tribe";
+/// The wire word of a city's government.
+pub const GOVERNMENT_CITY: &str = "city";
+
+/// What a unit is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum UnitKind {
+    /// A faction's root: the people's box. Holds no soldiers and is no unit size.
+    Root,
+    /// **A tribe's (or city's) guard**, one under the root. Its size is `level`; at size 0 it is
+    /// itself the one Squad and holds soldiers.
+    Guard,
+    /// A unit above Squad size inside a guard.
+    Unit,
+    /// A Squad inside a guard: the only unit that holds soldiers (besides a size-0 guard).
+    Squad,
+    /// **A war party**: workers drawn from a band's militia to raid; temporary, under the root,
+    /// and removed when it folds home.
+    WarParty,
+}
+
+/// **A whole set of orders** - the unit follows these or an ancestor's, never a mix.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct UnitOrders {
+    /// Share of the unit's fighters on defence, `0..=1`.
+    pub defence_share: f32,
+    pub front: FrontOrder,
+    pub pursue: Pursuit,
+}
+
+impl UnitOrders {
+    /// The orders the root gives when nobody has set any: the levers and the enums' defaults.
+    pub fn opening(battle: &BattleConfig) -> Self {
+        Self {
+            defence_share: battle.opening_defence_share,
+            front: FrontOrder::default(),
+            pursue: Pursuit::default(),
+        }
+    }
+}
+
+/// **One unit of an army.**
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Unit {
+    pub id: UnitId,
+    pub faction: FactionId,
+    pub parent: Option<UnitId>,
+    pub kind: UnitKind,
+    /// **The unit's size**, an index into its people's naming ladder (`0` = Squad). Stored: a child
+    /// is always `parent.level - 1`.
+    pub level: u8,
+    /// The home band: where a Squad (or a size-0 guard) lives, eats, defends and marches out from;
+    /// a war party's band. `None` for every other unit.
+    pub band: Option<BandId>,
+    /// The tribe a guard serves; `None` for every other unit.
+    pub tribe: Option<TribeId>,
+    /// A guard's derived name (`<tribe> Guard` / `<city> City Guard`), refreshed by every sync.
+    pub title: String,
+    /// Whether the guard serves a city (else a tribe), refreshed by every sync.
+    pub city: bool,
+    /// The player's name for it; `None` = the derived one ([`OrderOfBattle::unit_name`]).
+    pub name: Option<String>,
+    pub leader: String,
+    /// What the player set: a Squad's **want** (its soldiers asked of the levy), a war party's
+    /// head count asked for. `0` on every unit that holds no soldiers.
+    pub warriors: u32,
+    /// The heads in the unit's party while it is away (kept in step by the war system).
+    pub sent: u32,
+    pub orders: Option<UnitOrders>,
+    /// The player's overrides, per item id; the default is not stored.
+    pub requested: BTreeMap<String, u32>,
+    /// **Away**: the unit has been sent against another band (`army::march`). Its soldiers left the
+    /// band as an expedition party (`ExpeditionMission::Attack`).
+    pub march: Option<UnitMarch>,
+    /// The last battle this unit fought in (its own group's ledger), for the OOB readout.
+    pub last_battle: Option<LastBattle>,
+}
+
+/// What a unit's group lost in the last battle it fought in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastBattle {
+    pub turn: u64,
+    /// Whole warriors killed over the battle.
+    pub fallen: u32,
+}
+
+/// Where an away unit is in its march. Mirrors the party's [`crate::ExpeditionPhase`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MarchPhase {
+    /// Walking to the target band.
+    Marching,
+    /// Standing within `war.assault_radius` of the target; the battle between peoples opens from here.
+    Arrived,
+    /// Walking home.
+    Returning,
+    /// **Halted at the gates**: within `war.standoff_radius` of the target camp, waiting out
+    /// `war.standoff_turns` before the battle opens. `since_turn` is the turn it halted. Not a
+    /// holding phase: the party re-reads the camp every turn and follows it if it moves.
+    AtGates { since_turn: u64 },
+    /// In the battle at the target's camp (`battle::resolve_battles` opened it): the party stays put.
+    Engaged,
+    /// The camp fell to this unit and the party stands at it, waiting for the order that settles
+    /// the victory; `since_turn` is the turn the camp fell.
+    AwaitingVictory { since_turn: u64 },
+    /// In a battle in the open with a unit of another people: the party stays put. `returning` is
+    /// whether the unit was walking home when it met them (a winner resumes that walk, else it
+    /// resumes marching on its target).
+    Meeting { returning: bool },
+}
+
+impl MarchPhase {
+    /// Whether the party is held at the target's camp by a battle or its aftermath: it neither
+    /// steps nor re-reports `Arrived`.
+    pub fn is_holding(self) -> bool {
+        matches!(
+            self,
+            MarchPhase::Engaged | MarchPhase::AwaitingVictory { .. } | MarchPhase::Meeting { .. }
+        )
+    }
+
+    /// The wire word of the unit's status while away.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MarchPhase::Marching => "marching",
+            MarchPhase::Arrived => "arrived",
+            MarchPhase::AtGates { .. } => "at_gates",
+            MarchPhase::Returning => "returning",
+            MarchPhase::Engaged | MarchPhase::Meeting { .. } => "engaged",
+            MarchPhase::AwaitingVictory { .. } => "awaiting_victory",
+        }
+    }
+}
+
+/// **What an away unit is sent at**: a rival band's camp, or another people's army it sighted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MarchTarget {
+    /// A band, by durable id; the party walks to the camp's current tile.
+    Band(BandId),
+    /// Another people's away unit, chased at its CURRENT tile each turn (`army::sighting`).
+    Army { faction: FactionId, unit: UnitId },
+    /// Another people's recon party (a scout party following an army), chased at its CURRENT tile
+    /// each turn. `party` is the party's durable `BandId`.
+    Recon { faction: FactionId, party: BandId },
+}
+
+impl MarchTarget {
+    /// The band this march is against, when it is against one.
+    pub fn band(self) -> Option<BandId> {
+        match self {
+            MarchTarget::Band(band) => Some(band),
+            MarchTarget::Army { .. } | MarchTarget::Recon { .. } => None,
+        }
+    }
+
+    /// The enemy unit this march chases, when it chases one.
+    pub fn army_unit(self) -> Option<UnitId> {
+        match self {
+            MarchTarget::Army { unit, .. } => Some(unit),
+            MarchTarget::Band(_) | MarchTarget::Recon { .. } => None,
+        }
+    }
+
+    /// The recon party this march chases, when it chases one.
+    pub fn recon_party(self) -> Option<BandId> {
+        match self {
+            MarchTarget::Recon { party, .. } => Some(party),
+            _ => None,
+        }
+    }
+}
+
+/// **What an away unit is doing.** The party that carries it is found by its mission
+/// (`ExpeditionMission::Attack { unit, .. }`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnitMarch {
+    pub target: MarchTarget,
+    /// The target's name as the sender knew it at launch.
+    pub target_name: String,
+    pub phase: MarchPhase,
+}
+
+impl Unit {
+    /// Whether the unit is away from its band.
+    pub fn is_away(&self) -> bool {
+        self.march.is_some()
+    }
+
+    /// **Whether the unit holds soldiers itself**: a Squad, or a guard of size 0 (which is one).
+    pub fn holds_soldiers(&self) -> bool {
+        self.level == 0 && matches!(self.kind, UnitKind::Squad | UnitKind::Guard)
+    }
+}
+
+/// **Every army in the world** and the counters that name and grow them.
+#[derive(Resource, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct OrderOfBattle {
+    pub next_id: u64,
+    pub units: BTreeMap<UnitId, Unit>,
+    /// Each faction's naming-ladder id (`army_config.json`), fixed when its root first appears:
+    /// its start archetype's, or its parent people's for a breakaway.
+    pub ladders: BTreeMap<FactionId, String>,
+    /// **The unit sizes each people has learned** (a ladder index; `0` = Squad only).
+    pub learned: BTreeMap<FactionId, u8>,
+    /// **Battles each people's soldiers or war parties have fought in**, which teach it sizes.
+    pub battles_fought: BTreeMap<FactionId, u32>,
+}
+
+impl OrderOfBattle {
+    /// Hand out the next unit id.
+    pub fn mint(&mut self) -> UnitId {
+        let id = self.next_id.max(FIRST_UNIT_ID);
+        self.next_id = id + 1;
+        UnitId(id)
+    }
+
+    pub fn get(&self, id: UnitId) -> Option<&Unit> {
+        self.units.get(&id)
+    }
+
+    /// The units whose parent is `id`, in id order.
+    pub fn children(&self, id: UnitId) -> Vec<UnitId> {
+        self.units
+            .values()
+            .filter(|unit| unit.parent == Some(id))
+            .map(|unit| unit.id)
+            .collect()
+    }
+
+    /// The faction's root unit.
+    pub fn root_of(&self, faction: FactionId) -> Option<UnitId> {
+        self.units
+            .values()
+            .find(|unit| unit.kind == UnitKind::Root && unit.faction == faction)
+            .map(|unit| unit.id)
+    }
+
+    /// The guard a tribe raised.
+    pub fn guard_of(&self, tribe: TribeId) -> Option<UnitId> {
+        self.units
+            .values()
+            .find(|unit| unit.kind == UnitKind::Guard && unit.tribe == Some(tribe))
+            .map(|unit| unit.id)
+    }
+
+    /// The guard a unit stands in (itself when it is one), `None` for the root and a war party.
+    pub fn guard_above(&self, id: UnitId) -> Option<UnitId> {
+        let mut at = Some(id);
+        while let Some(current) = at {
+            let unit = self.units.get(&current)?;
+            if unit.kind == UnitKind::Guard {
+                return Some(current);
+            }
+            at = unit.parent;
+        }
+        None
+    }
+
+    /// **The Squads homed at `band` that are at home**, in id order: what its camp musters.
+    pub fn home_squads(&self, band: BandId) -> Vec<UnitId> {
+        self.units
+            .values()
+            .filter(|unit| unit.holds_soldiers() && unit.band == Some(band) && !unit.is_away())
+            .map(|unit| unit.id)
+            .collect()
+    }
+
+    /// **The government word of the guard that levies a band**: `"city"` or `"tribe"`, from the
+    /// guard above the band's first home Squad; `None` when it has none.
+    pub fn levy_government(&self, band: BandId) -> Option<&'static str> {
+        let squad = *self.home_squads(band).first()?;
+        let guard = self.units.get(&self.guard_above(squad)?)?;
+        Some(if guard.city {
+            GOVERNMENT_CITY
+        } else {
+            GOVERNMENT_TRIBE
+        })
+    }
+
+    /// **What the band's levy row is asked for**: the sum of its home Squads' wants.
+    pub fn want_at(&self, band: BandId) -> u32 {
+        self.home_squads(band)
+            .iter()
+            .filter_map(|id| self.units.get(id))
+            .map(|unit| unit.warriors)
+            .sum()
+    }
+
+    /// **Each home Squad's actual soldiers**: the band's staffed levy row (`band_soldiers`) dealt to
+    /// its home Squads in unit-id order, each up to its want. An away Squad holds its party's heads.
+    pub fn squad_actuals(&self, band_soldiers: &BTreeMap<BandId, u32>) -> BTreeMap<UnitId, u32> {
+        let mut actuals = BTreeMap::new();
+        let bands: std::collections::BTreeSet<BandId> = self
+            .units
+            .values()
+            .filter(|unit| unit.holds_soldiers())
+            .filter_map(|unit| unit.band)
+            .collect();
+        for band in bands {
+            let mut left = band_soldiers.get(&band).copied().unwrap_or(0);
+            for id in self.home_squads(band) {
+                let want = self.units.get(&id).map_or(0, |unit| unit.warriors);
+                let given = want.min(left);
+                left -= given;
+                actuals.insert(id, given);
+            }
+        }
+        for unit in self.units.values().filter(|unit| unit.is_away()) {
+            actuals.insert(unit.id, unit.sent);
+        }
+        actuals
+    }
+
+    /// **A unit's soldiers, aggregated**: a Squad's actual heads, a war party's party, and the sum
+    /// over everything below a bigger unit.
+    pub fn soldiers_of(&self, id: UnitId, actuals: &BTreeMap<UnitId, u32>) -> u32 {
+        let own = actuals.get(&id).copied().unwrap_or(0);
+        own + self
+            .children(id)
+            .into_iter()
+            .map(|child| self.soldiers_of(child, actuals))
+            .sum::<u32>()
+    }
+
+    /// **A unit's want, aggregated**: the wants of every Squad under it.
+    pub fn want_of(&self, id: UnitId) -> u32 {
+        let own = self.units.get(&id).map_or(0, |unit| unit.warriors);
+        own + self
+            .children(id)
+            .into_iter()
+            .map(|child| self.want_of(child))
+            .sum::<u32>()
+    }
+
+    /// **The orders a unit acts on and whose they are**: its own set, else the nearest ancestor's;
+    /// at the root with none, the levers. The source is the unit whose set it is (the root for the
+    /// levers).
+    pub fn effective_orders(&self, id: UnitId, battle: &BattleConfig) -> (UnitOrders, UnitId) {
+        let mut at = id;
+        loop {
+            let Some(unit) = self.units.get(&at) else {
+                return (UnitOrders::opening(battle), id);
+            };
+            if let Some(orders) = unit.orders {
+                return (orders, at);
+            }
+            match unit.parent {
+                Some(parent) => at = parent,
+                None => return (UnitOrders::opening(battle), at),
+            }
+        }
+    }
+
+    /// **The unit whose orders a camp musters its soldiers with**: the lowest unit containing every
+    /// Squad homed there and at home (one Squad: itself). `None` for a band with no home Squad.
+    pub fn camp_unit(&self, band: BandId) -> Option<UnitId> {
+        let squads = self.home_squads(band);
+        let (&first, rest) = squads.split_first()?;
+        let mut common = first;
+        for squad in rest {
+            while !self.is_within(*squad, common) {
+                match self.units.get(&common).and_then(|unit| unit.parent) {
+                    Some(parent) => common = parent,
+                    None => break,
+                }
+            }
+        }
+        Some(common)
+    }
+
+    /// **The orders a camp musters its soldiers with**: the effective orders of [`Self::camp_unit`];
+    /// the levers with no Squad at home.
+    pub fn camp_orders(&self, band: BandId, battle: &BattleConfig) -> UnitOrders {
+        self.camp_unit(band).map_or_else(
+            || UnitOrders::opening(battle),
+            |unit| self.effective_orders(unit, battle).0,
+        )
+    }
+
+    /// **A people born at runtime names its units on its parent's ladder.** A parent whose root has
+    /// not appeared yet leaves the child to its archetype's.
+    pub fn inherit_ladder(&mut self, child: FactionId, parent: FactionId) {
+        if let Some(ladder) = self.ladders.get(&parent).cloned() {
+            self.ladders.entry(child).or_insert(ladder);
+        }
+    }
+
+    /// Whether `ancestor` is `id` or lies above it.
+    pub fn is_within(&self, id: UnitId, ancestor: UnitId) -> bool {
+        let mut at = Some(id);
+        while let Some(current) = at {
+            if current == ancestor {
+                return true;
+            }
+            at = self.units.get(&current).and_then(|unit| unit.parent);
+        }
+        false
+    }
+
+    /// **A unit's resolved name**: the player's, else the derived one (`ArmyNames` carries the words).
+    pub fn unit_name(&self, id: UnitId, names: &ArmyNames) -> String {
+        let Some(unit) = self.units.get(&id) else {
+            return String::new();
+        };
+        if let Some(name) = &unit.name {
+            return name.clone();
+        }
+        match unit.kind {
+            UnitKind::Root => names.faction_name(unit.faction),
+            UnitKind::Guard => unit.title.clone(),
+            UnitKind::WarParty => format!(
+                "{} {}",
+                unit.band
+                    .map_or_else(String::new, |band| names.band_name(band)),
+                names.config.war_party_word
+            ),
+            UnitKind::Unit | UnitKind::Squad => {
+                let earlier = self
+                    .units
+                    .values()
+                    .filter(|other| {
+                        matches!(other.kind, UnitKind::Unit | UnitKind::Squad)
+                            && other.parent == unit.parent
+                            && other.id < unit.id
+                    })
+                    .count();
+                format!(
+                    "{} {}",
+                    ordinal(earlier as u32 + 1),
+                    self.level_word(id, names.config)
+                )
+            }
+        }
+    }
+
+    /// The naming-ladder word for a unit's size, off its faction's ladder (`""` for the root, which
+    /// is no unit size).
+    pub fn level_word<'a>(&self, id: UnitId, config: &'a ArmyConfig) -> &'a str {
+        let Some(unit) = self.units.get(&id) else {
+            return "";
+        };
+        if unit.kind == UnitKind::Root {
+            return "";
+        }
+        let ladder = self.ladders.get(&unit.faction).map_or("", String::as_str);
+        config.level_word(ladder, u32::from(unit.level))
+    }
+
+    /// **A people fought a battle**: it counts toward the next size it learns
+    /// (`army.battles_per_size`), up to the top of its ladder.
+    pub fn register_battle(&mut self, faction: FactionId, config: &ArmyConfig) {
+        let fought = self.battles_fought.entry(faction).or_insert(0);
+        *fought += 1;
+        let fought = *fought;
+        let ladder = self.ladders.get(&faction).map_or("", String::as_str);
+        let top = config.top_level(ladder);
+        let learned = self.learned.entry(faction).or_insert(0);
+        if fought.is_multiple_of(config.battles_per_size) && *learned < top {
+            *learned += 1;
+        }
+    }
+
+    /// **Take a unit and everything under it out of the tree.**
+    pub fn remove_subtree(&mut self, id: UnitId) {
+        let mut doomed = vec![id];
+        let mut at = 0;
+        while at < doomed.len() {
+            let next = self.children(doomed[at]);
+            doomed.extend(next);
+            at += 1;
+        }
+        for id in doomed {
+            self.units.remove(&id);
+        }
+    }
+}
+
+/// `1` -> `1st`, `2` -> `2nd`, `11` -> `11th`.
+pub fn ordinal(n: u32) -> String {
+    let suffix = match (n % 100, n % 10) {
+        (11..=13, _) => "th",
+        (_, 1) => "st",
+        (_, 2) => "nd",
+        (_, 3) => "rd",
+        _ => "th",
+    };
+    format!("{n}{suffix}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinals_read_naturally() {
+        assert_eq!(ordinal(1), "1st");
+        assert_eq!(ordinal(2), "2nd");
+        assert_eq!(ordinal(3), "3rd");
+        assert_eq!(ordinal(4), "4th");
+        assert_eq!(ordinal(11), "11th");
+        assert_eq!(ordinal(12), "12th");
+        assert_eq!(ordinal(21), "21st");
+    }
+}

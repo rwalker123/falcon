@@ -830,7 +830,7 @@ fn hunt_food_per_worker(
 /// Nothing is re-derived: the sim resolves the take and hands back its own bound.
 ///
 /// **It is a live-take measurement, so it DRAWS** — each turn at the live take's own per-event seed
-/// ([`retreat_seed`]), over [`DRIVE_RUNS`] independent runs, and every figure is the per-run mean.
+/// ([`retreat_seed`]), over as many independent runs as it takes to resolve the carried mean ([`DRIVE_RUNS`] at a time), and every figure is the per-run mean.
 /// Driving the take at `HuntDraw::EXPECTED` instead handed the fight the retreat's mean head count,
 /// which is not a turn the take ever plays and over-reads it wherever the fight and the retreat both
 /// bind. [`DRIVE_RESOLUTION`] holds the carried mean to its own sampling error.
@@ -838,6 +838,8 @@ struct Drive {
     /// `HuntOutcome::bound` tallied over every run, in descending count order, so the head is the
     /// modal bound. Rendered per run.
     tally: Vec<(HuntTakeBound, u32)>,
+    /// Runs averaged — see [`DRIVE_RUNS`] and [`DRIVE_RUNS_CAP`].
+    runs: u64,
     /// Whole animals put on the ground per run — the number that says whether a sub-threshold
     /// party ever lands one at all (`docs/plan_hunt_through_combat.md` §4.2).
     kills: f32,
@@ -850,8 +852,13 @@ struct Drive {
     carried_three_se: f32,
 }
 
-/// Independent live runs a [`Drive`] averages.
+/// The batch of independent live runs a [`Drive`] adds between checks that its mean is resolved.
 const DRIVE_RUNS: u64 = 200;
+/// The most runs a [`Drive`] will average. Past `(DRIVE_STANDARD_ERRORS × cv / DRIVE_RESOLUTION)²`
+/// the mean is resolved; this bounds the rarest-kill rows (`cv` ~ 2.7 needs ~26,000) with headroom,
+/// and a row that still misses the resolution here fails the table's own check rather than printing
+/// an unresolved figure.
+const DRIVE_RUNS_CAP: u64 = 60_000;
 /// The map seed a drive's first run draws from; run `n` draws from `DRIVE_MAP_SEED + n`.
 const DRIVE_MAP_SEED: u64 = 7;
 /// **Three standard errors of a drive's carried mean must sit inside this share of it** — the
@@ -872,11 +879,7 @@ impl Drive {
         self.tally
             .iter()
             .map(|(bound, count)| {
-                format!(
-                    "{} {:.1}",
-                    bound.as_str(),
-                    *count as f32 / DRIVE_RUNS as f32
-                )
+                format!("{} {:.1}", bound.as_str(), *count as f32 / self.runs as f32)
             })
             .collect::<Vec<_>>()
             .join("   ")
@@ -915,8 +918,16 @@ fn drive_take_hands(
     let capacity = herd.carrying_capacity;
     let mut tally: BTreeMap<&'static str, (HuntTakeBound, u32)> = BTreeMap::new();
     let (mut kills, mut wasted) = (0u32, 0.0_f32);
-    let mut carried_per_run = Vec::with_capacity(DRIVE_RUNS as usize);
-    for run in 0..DRIVE_RUNS {
+    let mut carried_per_run: Vec<f32> = Vec::new();
+    // **Runs until the carried mean is resolved, in batches of [`DRIVE_RUNS`].** The roll puts a
+    // real spread on the take (a landed blow, a lucky blow, the retreat), and how much differs by
+    // row: a rabbit's per-run total has a coefficient of variation `cv` near one third, a
+    // mammoth's — a kill every few turns, taken or not — above two. Three standard errors of the
+    // mean sit inside [`DRIVE_RESOLUTION`] of it once `runs >= (DRIVE_STANDARD_ERRORS × cv /
+    // DRIVE_RESOLUTION)²`: about 355 at `cv 0.31`, about 25,000 at `cv 2.65`. One fixed count cannot
+    // serve both, so the count follows the row's own measured spread, capped at [`DRIVE_RUNS_CAP`].
+    let mut run = 0_u64;
+    loop {
         let mut quarry = herd.clone();
         let mut carried = 0.0_f32;
         for turn in 0..shipped.labor.yield_average_horizon_turns {
@@ -944,23 +955,43 @@ fn drive_take_hands(
             wasted += outcome.take.wasted;
         }
         carried_per_run.push(carried);
+        run += 1;
+        if run.is_multiple_of(DRIVE_RUNS)
+            && (run >= DRIVE_RUNS_CAP || drive_mean_resolved(&carried_per_run))
+        {
+            break;
+        }
     }
-    let runs = DRIVE_RUNS as f32;
-    let carried = carried_per_run.iter().sum::<f32>() / runs;
-    let variance = carried_per_run
-        .iter()
-        .map(|c| (c - carried).powi(2))
-        .sum::<f32>()
-        / (runs - 1.0);
+    let runs = run as f32;
+    let (carried, carried_three_se) = carried_mean_and_three_se(&carried_per_run);
     let mut rows: Vec<(HuntTakeBound, u32)> = tally.into_values().collect();
     rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.as_str().cmp(b.0.as_str())));
     Drive {
         tally: rows,
+        runs: run,
         kills: kills as f32 / runs,
         carried,
         wasted: wasted / runs,
-        carried_three_se: DRIVE_STANDARD_ERRORS * (variance / runs).sqrt(),
+        carried_three_se,
     }
+}
+
+/// The mean of a drive's per-run carried totals and three standard errors of it.
+fn carried_mean_and_three_se(carried_per_run: &[f32]) -> (f32, f32) {
+    let runs = carried_per_run.len() as f32;
+    let mean = carried_per_run.iter().sum::<f32>() / runs;
+    let variance = carried_per_run
+        .iter()
+        .map(|c| (c - mean).powi(2))
+        .sum::<f32>()
+        / (runs - 1.0);
+    (mean, DRIVE_STANDARD_ERRORS * (variance / runs).sqrt())
+}
+
+/// Whether `carried_per_run`'s mean is already inside [`DRIVE_RESOLUTION`] of itself.
+fn drive_mean_resolved(carried_per_run: &[f32]) -> bool {
+    let (mean, three_se) = carried_mean_and_three_se(carried_per_run);
+    mean <= 0.0 || three_se <= DRIVE_RESOLUTION * mean
 }
 
 /// The rungs `ceiling` allows, in climb order.
@@ -2660,7 +2691,7 @@ fn the_food_economy_table() {
             assert!(
                 drive.resolved(),
                 "{} {}: the live drive's carried mean {} is not resolved — three standard errors \
-                 {} exceed {DRIVE_RESOLUTION} of it; raise DRIVE_RUNS",
+                 {} exceed {DRIVE_RESOLUTION} of it; raise DRIVE_RUNS_CAP",
                 row.source,
                 row.rung,
                 drive.carried,
@@ -3761,4 +3792,75 @@ fn print_pen_diagnosis(bare: &Shipped) -> Vec<f32> {
         bare_party().crews[0].hunter
     );
     reaches
+}
+
+// ---------------------------------------------------------------------------------------------
+// The weapon table — food per hunter for every huntable species, three weapons
+// ---------------------------------------------------------------------------------------------
+
+/// The crews the weapon table prices — the reference crew and a large one, where a close-combat
+/// crowd cap would bind.
+const WEAPON_TABLE_CREWS: [u32; 2] = [REFERENCE_CREW, 10];
+
+/// **FOOD PER HUNTER PER TURN, EVERY HUNTABLE SPECIES, THREE WEAPONS** — bare hands, clubs and the
+/// `big_game` kit. A printing harness like the table above: it asserts only liveness. Carry is the
+/// stocked `big_game` outfit's for all three columns so one variable moves — the weapon — and every
+/// row is a wild herd at the shared operating point.
+///
+/// ```text
+/// cargo test -p core_sim --test food_economy_table the_weapon_table -- --nocapture
+/// ```
+#[test]
+fn the_weapon_table() {
+    let shipped = stocked_shipped();
+    let clubs_attack = shipped
+        .equipment
+        .wield_profile("clubs", "plain", core_sim::KitJob::Warrior)
+        .expect("clubs are a warrior weapon")
+        .attack;
+    println!("WEAPON TABLE — food per hunter per turn, wild rung, one weapon per column");
+    println!(
+        "{:<18}{:>5}{:>12}{:>12}{:>12}",
+        "species", "crew", "bare", "clubs", "big_game"
+    );
+    let mut keys: Vec<&String> = shipped.fauna.species.keys().collect();
+    keys.sort();
+    let mut any_paid = false;
+    for key in keys {
+        let def = &shipped.fauna.species[key];
+        let Some(herd) = seated_herd(key, def, shipped::animal_wild(), &shipped) else {
+            continue;
+        };
+        for workers in WEAPON_TABLE_CREWS {
+            let gear = outfit(
+                shipped.equipment.kit("big_game").expect("big_game kit"),
+                workers,
+                &shipped,
+            );
+            let carry = hunt_carry(&gear, &shipped);
+            let kitted = hunt_party(&gear, herd.body_mass, &shipped);
+            let bare = bare_party();
+            let club_hand = core_sim::CombatStats {
+                attack: clubs_attack,
+                ..shipped.creatures.person()
+            };
+            let club_party = HuntingParty::uniform(
+                club_hand,
+                shipped.combat.tuning(),
+                shipped.combat.hunt_injury_damage_per_animal,
+                1.0,
+            );
+            let row: Vec<f32> = [&bare, &club_party, &kitted]
+                .iter()
+                .map(|party| hunt_food_per_worker(&herd, party, workers, carry, &shipped))
+                .collect();
+            any_paid |= row.iter().any(|food| *food > 0.0);
+            assert!(row.iter().all(|food| food.is_finite() && *food >= 0.0));
+            println!(
+                "{:<18}{:>5}{:>12.4}{:>12.4}{:>12.4}",
+                def.display_name, workers, row[0], row[1], row[2]
+            );
+        }
+    }
+    assert!(any_paid, "an all-zero weapon table is a broken harness");
 }

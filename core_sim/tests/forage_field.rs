@@ -541,6 +541,8 @@ fn spawn_forager_of(
                 last_belief_relay_hops: 0,
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
             },
             StartingUnit {
@@ -1603,6 +1605,8 @@ fn a_field_worked_by(crew: u32, ledger: core_sim::BandEquipment) -> (App, Entity
                 last_belief_relay_hops: 0,
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
             },
             StartingUnit {

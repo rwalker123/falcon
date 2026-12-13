@@ -41,15 +41,15 @@ use bevy::MinimalPlugins;
 
 use core_sim::TakeSelection;
 use core_sim::{
-    advance_herds, advance_labor_allocation, available_workers, scalar_from_f32, scalar_one,
-    scalar_zero, spawn_initial_forage, spawn_initial_herds, spawn_initial_world, CommandEventLog,
+    advance_herds, advance_labor_allocation, scalar_from_f32, scalar_one, scalar_zero,
+    spawn_initial_forage, spawn_initial_herds, spawn_initial_world, CommandEventLog,
     CultureManager, DiscoveryProgressLedger, FactionId, FactionInventory, FaunaConfigHandle,
     FoodModuleTag, ForageRegistry, GenerationId, GenerationRegistry, HerdDensityMap, HerdRegistry,
     HerdTelemetry, LaborAllocation, LaborAssignment, LaborConfig, LaborConfigHandle, LaborTarget,
     LadderConfigHandle, LocalStore, MapPresets, MapPresetsHandle, MoraleCause, PopulationCohort,
-    ShedFacts, SimulationConfig, SimulationTick, SnapshotOverlaysConfig,
-    SnapshotOverlaysConfigHandle, SourcePriority, StartLocation, StartProfileKnowledgeTags,
-    StartProfileKnowledgeTagsHandle, Tile, TileRegistry, WellbeingConfigHandle, FOOD,
+    SimulationConfig, SimulationTick, SnapshotOverlaysConfig, SnapshotOverlaysConfigHandle,
+    SourcePriority, StartLocation, StartProfileKnowledgeTags, StartProfileKnowledgeTagsHandle,
+    Tile, TileRegistry, WellbeingConfigHandle, FOOD,
 };
 
 fn spawn_world() -> App {
@@ -187,6 +187,8 @@ fn spawn_band(
                 last_belief_relay_hops: 0,
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
             },
             allocation,
@@ -1225,9 +1227,8 @@ fn every_labor_loss_line_names_the_band_by_its_durable_id() {
     let mut app = spawn_world();
     let (_patch_pos, camp) = food_tile(&mut app);
     // A hunt on a herd the registry does not carry — the surviving source lapse — and three hands
-    // committed to four seats: the warrior is a hand-set crew, so the band sheds it, and
-    // then the hunt row lapses because its herd is gone.
-    let mut allocation = LaborAllocation {
+    // committed to the band, and the hunt row lapses because its herd is gone.
+    let allocation = LaborAllocation {
         assignments: vec![LaborAssignment {
             party: None,
             muster_crew: 0,
@@ -1249,23 +1250,6 @@ fn every_labor_loss_line_names_the_band_by_its_durable_id() {
         }],
         ..Default::default()
     };
-    // **Four warriors on a band of three** (#871): the hunt's crew is the sim's and never shed, so
-    // the shed's line is the player-set role being one hand over.
-    allocation.assignments.push(LaborAssignment {
-        party: None,
-        muster_crew: 0,
-        planned_crew: 0,
-        scouting_range: 0,
-        scouting_reach: 0,
-        for_tribe: None,
-        scouting_stretch: 1.0,
-        max_workers: Some(4),
-        staffing: Default::default(),
-        target: LaborTarget::Warrior,
-        workers: 4,
-        kit: None,
-        priority: SourcePriority::default(),
-    });
     let band = spawn_band(&mut app, camp, 3, allocation);
     app.world.entity_mut(band).insert(LOSS_LINE_BAND);
 
@@ -1280,12 +1264,8 @@ fn every_labor_loss_line_names_the_band_by_its_durable_id() {
         .collect();
     assert_eq!(
         losses.len(),
-        2,
-        "fixture: the band must lose its warrior AND the hunt on the vanished herd — {losses:?}"
-    );
-    assert!(
-        losses.iter().any(|detail| detail.contains("kind=warrior")),
-        "fixture: one of the two is the band-wide role, which names no source — {losses:?}"
+        1,
+        "fixture: the band loses the hunt on the vanished herd — {losses:?}"
     );
     assert!(
         losses
@@ -1305,76 +1285,6 @@ fn every_labor_loss_line_names_the_band_by_its_durable_id() {
             "and it is the durable BandId, never the entity bits the client cannot resolve: {detail}"
         );
     }
-}
-
-/// (d) `Σ assignments.workers` is clamped to the band's working-age head-count.
-#[test]
-fn assignment_sum_clamps_to_working_age() {
-    let mut alloc = LaborAllocation::default();
-    let available = 5;
-
-    // Warrior 3 workers (fits). A player-set crew; a sim-staffed row would not count against it.
-    let applied = alloc.set_assignment(LaborTarget::Warrior, 3, available, None);
-    assert_eq!(applied, 3);
-
-    // Scout 4 workers requested, but only 2 headroom left → clamped to 2.
-    let applied = alloc.set_assignment(LaborTarget::Scout, 4, available, None);
-    assert_eq!(applied, 2, "over-budget assignment clamps to free headroom");
-    assert_eq!(alloc.assigned_total(), available);
-    alloc.set_assignment(LaborTarget::Warrior, 0, available, None);
-    let applied = alloc.set_assignment(
-        LaborTarget::Forage {
-            tile: UVec2::new(1, 1),
-            floor: 0.5,
-            species: None,
-            take_species: TakeSelection::EVERYTHING,
-        },
-        3,
-        available,
-        None,
-    );
-    assert_eq!(applied, 3);
-
-    // Zero-worker unassign removes the forage source.
-    let applied = alloc.set_assignment(
-        LaborTarget::Forage {
-            tile: UVec2::new(1, 1),
-            floor: 0.5,
-            species: None,
-            take_species: TakeSelection::EVERYTHING,
-        },
-        0,
-        available,
-        None,
-    );
-    assert_eq!(applied, 0);
-    assert_eq!(alloc.assigned_total(), 2);
-
-    // Normalize down when working-age shrinks below the assigned total.
-    alloc.set_assignment(LaborTarget::Warrior, 2, 4, None);
-    assert_eq!(alloc.assigned_total(), 4);
-    let shed = alloc.normalize(3, ShedFacts::default());
-    assert!(
-        alloc.assigned_total() <= 3,
-        "normalize should trim Σ workers to the new working-age ceiling"
-    );
-    assert_eq!(
-        shed.len(),
-        1,
-        "trimming 4 → 3 shrinks one row, and a shrink is reported like any other shed"
-    );
-    assert_eq!(
-        shed[0].subject,
-        core_sim::ShedSubject::Row(LaborTarget::Warrior),
-        "an unthreatened warrior is step 2 of the shedding order, the first a hand-set crew gives"
-    );
-    assert!(
-        shed[0].row_survived(),
-        "a warrior is still posted, so this is a trim rather than a lapse"
-    );
-
-    // Sanity: available_workers floors the fractional working scalar.
-    assert_eq!(available_workers(scalar_from_f32(5.9)), 5);
 }
 
 /// The standing crop these fixtures seat a patch at — Thriving, and **above** Sustain's escapement
@@ -2262,96 +2172,6 @@ fn a_spent_source_schedules_nothing() {
     assert!(
         schedule.iter().all(|v| *v == 0.0),
         "a herd that can never spare a whole animal delivers nothing: {schedule:?}"
-    );
-}
-
-/// **A CREW THAT MERELY SHRANK IS ANNOUNCED TOO** — the half of the shedding pass that said
-/// nothing at all.
-///
-/// `LaborAllocation::normalize` handed its caller only the rows it destroyed **outright**, so a band
-/// one worker short published a smaller crew on a row it left standing with **no event on any
-/// channel**. Measured at the time: a take crew going `6 → 3` produced zero events, and only the
-/// full drop a turn later said anything. From the player's side that is a number they had just
-/// raised moving on its own — the same class of defect as the silent drop this sits beside, and the
-/// reason a raise on a fully-committed band reads as *"the game refused me and did not say so"*.
-///
-/// **The assertion is on the EVENT.** Its absence is the whole defect: the worker count was already
-/// correct, so a test that checked only the crew would have passed throughout.
-///
-/// The band is sized so the shed row **survives** — that is what separates this from the lapse test
-/// below it, and a fixture that dropped the row would be testing that one twice.
-#[test]
-fn a_crew_that_is_only_trimmed_is_announced_and_says_what_is_left() {
-    let mut app = spawn_world();
-    let (patch_pos, patch_tile) = food_tile(&mut app);
-
-    // Σ = 6 on a band with 5 hands: one short, so the row is cut from 6 to 5 and survives.
-    //
-    // **The row that gives is a WARRIOR guard, not a source** (#871): a Forage or Hunt row's crew is
-    // the sim's now and is never shed, and neither is the Scout row's, so the shed only ever trims
-    // the crews the player set by hand. A Forage or Hunt row can also leave the allocation because
-    // it went out of range or past the leash, and a fixture whose shed row could vanish for a reason
-    // that is not the shedding pass would be measuring the wrong thing.
-    let _ = patch_pos;
-    let mut allocation = LaborAllocation::default();
-    allocation.assignments.push(LaborAssignment {
-        party: None,
-        muster_crew: 0,
-        planned_crew: 0,
-        scouting_range: 0,
-        scouting_reach: 0,
-        for_tribe: None,
-        scouting_stretch: 1.0,
-        max_workers: Some(6),
-        staffing: Default::default(),
-        target: LaborTarget::Warrior,
-        workers: 6,
-        kit: None,
-        priority: SourcePriority::default(),
-    });
-    let band = spawn_band(&mut app, patch_tile, 5, allocation);
-
-    app.world.run_system_once(advance_labor_allocation);
-
-    let allocation = app
-        .world
-        .get::<LaborAllocation>(band)
-        .expect("band allocation");
-    assert_eq!(
-        allocation.assignments.len(),
-        1,
-        "fixture: the shed row must SURVIVE, or this is the lapse test with extra steps"
-    );
-    assert_eq!(
-        allocation.workers_on(&LaborTarget::Warrior),
-        5,
-        "the warrior is cut by the one hand the band does not have"
-    );
-
-    let entry = app
-        .world
-        .resource::<CommandEventLog>()
-        .iter()
-        .find(|entry| {
-            entry
-                .detail
-                .as_deref()
-                .is_some_and(|detail| detail.contains("status=trimmed"))
-        })
-        .cloned()
-        .expect("a crew the sim cut must push a feed entry, not shrink in silence");
-    let detail = entry.detail.clone().unwrap_or_default();
-    assert!(
-        detail.contains("kind=warrior"),
-        "the entry names the row that gave up the hands: {detail}"
-    );
-    assert!(
-        detail.contains("workers=5"),
-        "and the crew still standing there, which is the number the row now reads: {detail}"
-    );
-    assert!(
-        detail.contains("lost=1"),
-        "and what it cost, so the two lines report the same pair: {detail}"
     );
 }
 

@@ -80,7 +80,7 @@ RUNG'S METER IS A **PUBLICATION** OF THE STANDING" owns the mechanism and the me
   > applies neither twice.
   >
   > **The carry `.min()` is UNREACHABLE on the shipped roster**, and that is measured rather than
-  > assumed: it binds only where `body_mass × (attack − defense) ÷ durability` beats the crew's
+  > assumed: it binds only where `body_mass × expected_damage_per_blow ÷ durability` beats the crew's
   > `hunt_carry` tier, and the largest per-worker kill across all eight pennable species is the
   > aurochs' `120 × 14 ÷ 150 = 11.2` biomass a turn — under the **bare** tier's `12`, let alone the
   > equipped `40`. It is kept because it is the honest model and a retune can walk into it, and it is

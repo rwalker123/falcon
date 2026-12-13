@@ -220,3 +220,13 @@ picking a destination tile — replacing the old easy-to-miss "select a band…"
   Scout/Follow rows were removed (script + `InspectorLayer.tscn` nodes). No code path in
   `Main.gd`/`Hud.gd`/`MapView.gd`/`Inspector.gd` builds any of those five lines.
 
+## The verb pick also serves the army's March on… and the militia's War party…
+
+`TargetingController.begin_verb_pick(band, mission, commit)` is the one pick the army uses too. Missions
+`march` and `raid` (`HudArmyVocab.PICK_MISSION_MARCH` / `PICK_MISSION_RAID`) map to banner commands through
+`HudArmyVocab.PICK_COMMANDS`, to instruction lines through `BANNER_INSTRUCTIONS`, and to note titles through
+`PICK_NOTE_TITLES`. The click hands `commit` `{PICK_TILE_KEY: Vector2i}` and it answers `PICK_COMMITTED` or a
+refusal string (`PICK_REFUSAL_MARCH` / `PICK_REFUSAL_RAID`); a refusal leaves the pick armed. The order of
+battle controller (`set_pick_hooks(arm, armed, disarm)`, wired in `Hud.gd`) and the militia card
+(`BandPanelController._arm_war_party_pick`) are the two callers. `HudBandLaborState.known_foreign_bands()`
+carries `tile` so a click can be resolved to a band.

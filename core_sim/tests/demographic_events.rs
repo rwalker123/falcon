@@ -397,10 +397,10 @@ fn the_reported_flows_account_for_every_person_a_band_gains_or_loses() {
 
     // Combat casualties (`PopulationCohort::apply_combat_casualties`) move the working bracket
     // WITHOUT going through `DemographicFlows` — they narrate as their own `HuntDanger` /
-    // `PredatorRaid` rows instead. That is a deliberate second path, not an omission, but it means
+    // `BattleRound` rows instead. That is a deliberate second path, not an omission, but it means
     // a run that takes casualties cannot balance this ledger. On the pinned seed none fire; if that
     // ever changes, this is the assertion that says so instead of the arithmetic failing mutely.
-    for kind in [CommandEventKind::HuntDanger, CommandEventKind::PredatorRaid] {
+    for kind in [CommandEventKind::HuntDanger, CommandEventKind::BattleRound] {
         assert!(
             events_of(&app, kind).is_empty(),
             "{kind:?} fired on the pinned seed — combat casualties bypass `DemographicFlows`, so \

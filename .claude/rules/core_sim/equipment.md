@@ -18,7 +18,7 @@ paths:
 Authoritative design: `docs/plan_early_game_labor.md` → "Equipment / TOE" (slice 5 of that arc);
 `docs/plan_hunt_through_combat.md` §4.8 says why a *minimal* subset had to land before the hunt
 resolves through combat — a bare-handed hunter's `attack` is `1`, below every megafauna's `defense`,
-so without a spear the fight's gate `max(0, attack − defense)` is the entire game.
+so without a spear the fight's roll `attack / (attack + defense)` lands rarely on megafauna and the crowd cap keeps a bare crowd off it.
 
 ## Two nouns, and they are not the same
 
@@ -1423,6 +1423,27 @@ kill-stop (`fauna::animals_the_pack_seats`) and its haul — so a sledless poste
 ferries less. A **camp kill** (within `band_work_range`) hauls nothing: no carry cap on its count, no
 sled wear, and every hunt keeps its whole kill — see "A camp kill is not carry-bound" below.
 
+## Weapons are wielded by a role — the `wield` block (battles, `docs/plan_battles.md`)
+
+An item may carry a **`wield`** block, keyed by wielder (`KitJob::WIELDERS` = `warrior`, `militia`),
+each `{ attack, defense }`. **Absent = no weapon in a battle.** It is what a weapon is worth in that
+wielder's hands (a spear is full strength to an army fighter and `12` to a militiaman), so the number
+lives with the weapon and nothing in code names one; `EquipmentConfig::weapons_for(wielder)` lists the
+weapons a wielder may hold. `EquipmentStat::Defense` names the stat a wielder blocks with (no neutral,
+no unequipped side - the bare hand's defence is the `person` roster row's, like `attack`).
+
+- `KitJob::Militia` is a wielder, not a labor row: `default_kits.militia` is `none`, and `none` lists it.
+- **A tier may carry its own `wield` block** (`EquipmentTier.wield`), so a flint club can differ from a bone one in a
+  wielder's hands; the item-level block is the fallback. The muster reads it through one function,
+  `EquipmentConfig::wield_profile(item, tier, wielder)`. Shipped tiers repeat the item values.
+- Shipped: spears warrior `20 / 2.8`, militia `12 / 2.8`; clubs warrior `6 / 2.0`, militia `3 / 1.5`. Defences
+  stay under the wolf's attack `3` so wolves can still hurt defenders. Opening values, playtest levers.
+- `validate` rejects a `wield` job outside `KitJob::WIELDERS` and a non-finite or negative value; an unknown
+  job token fails at parse.
+- **The Warrior row names no kit**: `assign_labor` refuses one by name. The warrior kit (`clubs`),
+  `KitJob::Warrior` and `default_kits.warrior` stay until the battle system replaces the predator-raid
+  resolver that still reads them.
+
 ## Config files
 
 | File | Purpose |
@@ -1740,7 +1761,7 @@ for tier in High, Normal, Low:
 >   (`EquipmentConfig::one_equipped_hand`). Each web's own function answers it —
 >   `forage::forage_useful_take_hands` (the patch's take room over one basketed gatherer's carry
 >   this season), `fauna::hunt_useful_take_hands` (the take crew's carry and reach **and the
->   fight**: a spear fells `(attack − defense) × lethality × hit_chance ÷ durability` bodies a
+>   fight**: a spear fells `expected_damage_per_blow × lethality ÷ durability` bodies a
 >   turn, and a party that cannot wound the quarry claims nothing) and
 >   `extraction::deposit_useful_take_hands` (the reachable room over one equipped cutter's lift).
 >   It reads the site and the band's gear, **never the crew**, which is what holds a claim — and
@@ -2333,7 +2354,7 @@ stands that turn.
   per biomass hauled — the same use quanta a resident band pays. Before slice 4 a raid ran on free,
   immortal equipment, which is the cost model `docs/plan_denial_raid.md` §1.2 depends on.
 - **The sled only decides a take where the fight leaves it room.** §4.6's per-hunter-turn ceiling is
-  `min(engage_rate, (attack − defense) / durability) × body_mass`; the sled is a lever only where that
+  `min(engage_rate, expected_damage_per_blow / durability) × body_mass`; the sled is a lever only where that
   sits between the two haul rates (12 and 40). A Red Deer's is `11.4` — under both, so neither tier
   binds on deer — while a Wild Horse's is `20.0`, which is why
   `both_hunt_carry_tiers_are_live_and_a_sledless_party_hauls_less` measures horses.
@@ -2569,10 +2590,10 @@ a scoring question" below. The score is §4.6's own per-hunter-turn ceiling,
 `fauna::per_hunter_take_biomass`:
 
 ```text
-min(engage_rate, (attack − defense) / durability) × (1 − clamp(wariness × dispersion, 0, 1)) × body_mass
+min(engage_rate, expected_damage_per_blow / durability) × (1 − clamp(wariness × dispersion, 0, 1)) × body_mass
 ```
 
-composed from the resolver's own `combat::strike_damage` / `combat::units_brought_down` and the
+composed from the resolver's own `combat::blows_struck` / `combat::units_brought_down` and the
 retreat's own `fauna::stay_fraction`, so it is the take model read as a rate rather than a second
 copy of it. It sees **no** carry tier, crew size, escapement floor or quantiser — every term it drops
 is a property of the *band* or the *herd* rather than of the kit, which is what makes it a fair
@@ -2709,7 +2730,7 @@ one place):
 |---|---|
 | `kitItemConditions:[KitItemCondition]` | **One row per item the config carries** — `itemId` + `remaining` on the 0–100 scale, `0` = dry. It replaced three fixed floats (`huntingKitDurability` / `sledKitDurability` / `basketKitDurability`), which are off the wire. **Driven by the CONFIG's item table, not the band's sparse ledger**, so an item is never missing from the list — but since the count slice an item the band does not **own** reads `0`, not full, and `remaining` is the condition left on the **serving batch** (the most-worn live one), which is what makes it a fuel gauge for the unit actually in hand. **`count` rides beside it** since the crafting wire stage, and it is what stops a client inferring ownership from a condition of zero: `remaining == 0` means *owns none*, never *"owns one that is dry"* — a batch with no units left is removed. Which of *worn out* / *never made* a zero is, is `equipmentBatches`' answer (`crafting.md` → "On the wire"). **`workersHolding` / `workersOnQuotedJob` ride beside both** since the partly-equipped slice, and they are ONE SENTENCE — *"`workersHolding` of `workersOnQuotedJob`"*. `count` is UNITS owned, the numerator is PEOPLE reached (the two differ whenever the band is short or holds the spawn's reserve), and the denominator is the head count of the rows the item is quoted over. **Quoted over every assignment whose resolved kit carries it**, summed — see below |
 | `equipmentBatches:[EquipmentBatchState]` | **One row per BATCH**, plus one `count: 0` row per config item the band owns none of — `itemId`, `tierId`, `grade`, `count`, `remaining`, and the **life wording in use quanta, never percent**. It is the crafting arc's field; the rationale, the `Worn out` / `Never made` split and the `BandEquipment::retired` tally it needed are in `crafting.md` → "On the wire" |
-| `hunterAttack:float` | The band's resolved per-hunter `attack` (1 bare / 20 kitted) — the left side of the fight's gate against a herd's `HerdTelemetryState.defense`. **It is the BEST-EQUIPPED crew's tier, not the whole band's**, and `huntCrews` is the rest of the party — see below |
+| `hunterAttack:float` | The band's resolved per-hunter `attack` (1 bare / 20 kitted) — the numerator of the roll's landing chance against a herd's `HerdTelemetryState.defense`. **It is the BEST-EQUIPPED crew's tier, not the whole band's**, and `huntCrews` is the rest of the party — see below |
 | `huntCrews:[BandKitCrew]` | **How this band's gear divides its HUNT workers** — `workers` + that run's own `hunterAttack` + the `itemIds` it holds, best-equipped first, `Σ workers ==` the hunt head count. **Never empty**: a uniform band is one row |
 | `huntCarryPerWorkerBiomass:float` | The band's resolved per-worker **hunt** haul rate (40 sledded / 12 sledless) |
 | `forageCarryPerWorkerBiomass:float` | The band's resolved per-**gatherer** throughput, *before* the tile's seasonal weight (8 with baskets / 1.6 bare-handed) |
@@ -2737,7 +2758,7 @@ tables, which are gone.
 | Field | Meaning |
 |---|---|
 | `SubsistenceSection.kits:[KitOption]` | **The roster, once per world** — `id`, `displayName`, `jobs`, `itemIds`, and the tiers each kit grants a party whose components are **fresh** (`attack`, `huntCarryPerWorkerBiomass`, `forageCarryPerWorkerBiomass`, plus the appended `scoutVantageRange` and `expeditionSightRange`), so the picker renders real numbers without a second copy of the TOE table. **The two sight fields are not one number read twice** — a posted vantage and a ranging party are different observers with different *bare* readings (1 tile against 6), so a launch sheet quoting the vantage's would understate a bare party's reach sixfold |
-| `SubsistenceSection.defaultHuntKitId` / `defaultForageKitId` / `defaultScoutKitId` / `defaultWarriorKitId:string` | What each verb runs on when the player names none — **and, for Hunt, only where there is no quarry to score against**; a herd names its own below. The last two arrived with the expanded roster; before it the band-wide roles had no kit axis and so no default to name |
+| `SubsistenceSection.defaultHuntKitId` / `defaultForageKitId` / `defaultScoutKitId:string` | What each verb runs on when the player names none — **and, for Hunt, only where there is no quarry to score against**; a herd names its own below. The last two arrived with the expanded roster; before it the band-wide roles had no kit axis and so no default to name |
 | `PopulationCohortState.kitId:string` | Which kit the row's **hunt-job** tiers are quoted at — an in-flight party's **own** kit (one kit, so it covers *every* tier on that party's row), a resident band's **hunt job default** (a band has one kit per assignment and this row is per cohort). See "One choice per JOB" below for the three tiers it deliberately does **not** answer for on a resident band |
 | `LaborAssignment.kitId:string` | The kit that row's yields are priced at, **resolved** — never "unspecified" and never `""`: a band-wide role publishes its own job's default now |
 | `LaborAssignment.kitWorkersHolding:float` | **Workers on THIS row holding a complete `kitId` kit**, over the `workers` already on the row — *"2 of 4 outfitted"*. Before it a work row structurally could not say it was short: it named its kit and nothing about how far that kit went. It is the **`min` over the kit's items** of that row's `workers_holding`, because three spears and no sled field *zero* stalking kits rather than three; the per-item reading is `KitItemCondition.workersHolding`, which is where a readout goes to name *which* thing is missing. **`== workers` when the kit carries nothing** — `none` has nothing to be short of, and a `0` there would read as *everybody short* |
@@ -2886,7 +2907,7 @@ an in-flight party's own kit if it has one, otherwise that **job's** default.
 | `hunterAttack`, `huntCarryPerWorkerBiomass` | the **hunt** default | `PopulationCohortState.kitId` |
 | `forageCarryPerWorkerBiomass` | the **forage** default | `SubsistenceSection.defaultForageKitId` |
 | `scoutVantageRange` | the **scout** default | `SubsistenceSection.defaultScoutKitId` |
-| `warriorAttack` | the **warrior** default | `SubsistenceSection.defaultWarriorKitId` |
+| `warriorAttack` | the best weapon in camp the army may wield (`battles.md`); there is no warrior kit | `PopulationCohortState.warriorAttack` |
 
 **A PEN IS ON THE HUNT ROW and needs no field of its own** — a pen is worked from a Hunt assignment
 *and on the Hunt row's own carry* (issue #543), so `huntCarryPerWorkerBiomass` answers for it and
@@ -2985,3 +3006,15 @@ on new tuning.
 See Also: `combat.md` (the resolver and the `person` roster row the attack tier composes onto),
 `yield-forecast.md` (the forecast-equals-actual invariant both seed arms preserve),
 `docs/plan_early_game_labor.md`, `docs/plan_hunt_through_combat.md` §4.8.
+
+
+## The Warrior row has no kit (battles)
+
+The `warrior` kit, `default_kits.warrior` and `EquipmentConfig::warrior_profile` are gone; `assign_labor` refuses a
+kit on `warrior`. `KitJob::Warrior` survives as a **wielder** (`ItemDefinition::wield`, `KitJob::WIELDERS`), and the
+Warrior and militia jobs both read `default_kits.militia` (`none`). The army is armed from the shelf by each weapon's
+`wield` block (`battles.md`). `army_weapon` (top-level key in `equipment.json`, `clubs`, validated to name an item
+whose `wield` lists `warrior`) is the item the Warrior row's `kitToe` line asks for, so auto-craft keeps making it
+for the camp; clubs wear per blow struck. Anywhere this file above describes the warrior kit, the Warrior row's clubs
+claim or `advance_predator_raids`' warrior line, read it as this section. `warriorAttack` on the wire is the best
+warrior `attack` among the weapons in camp (the `person` attack when none).

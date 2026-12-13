@@ -134,7 +134,7 @@ accrue a cemetery at a place it has left.
 | `simulate_population` — starvation, temperature and old age | **yes** | `DemographicFlows::total_deaths()`, the turn's **fractional** death total — not the whole-person `died` events. Belief is a continuous stock, so a third of a person three turns running is one death's worth, and a band with no `BandId` or flow carry still buries its dead |
 | `settle_hunt_band_side` — a resident band's own hunt, both rungs (range arm and pen tend), worked from the band's own range | **yes** | the people actually lost, at the band's tile |
 | `settle_hunt_band_side` — the same hunt or tend carried out by a far **work party** (`work-party.md`) | **no** | the party fights at the herd, away from where the band stands — the expedition's reason. Its workers stay the band's; only where they died decides the credit |
-| `advance_predator_raids` — a raid on a resident band | **yes** | the people actually lost, at the band's tile; the pack came to the band, so the band's tile is where they died |
+| `battle::resolve_battles` — a raid on a resident band | **yes** | the people actually lost, at the band's tile; the pack came to the band, so the band's tile is where they died |
 | `advance_expeditions` — a detached party's raid (`Deny`) or a scout's roadside kill | **no** | those people died at the party's position, not where the band stands |
 
 **"Actually lost" is `apply_combat_casualties`' return value**: the removal floored at the working
@@ -542,7 +542,7 @@ is in `campaign.md` §Sedentarization.
 | `belief::deaths_a_gathering_and_a_monument_land_in_their_own_stocks_and_sum_to_the_total` | the three credit seams each fill their own stock, and `get` is their sum |
 | `belief::the_frame_carries_each_source_and_the_sacred_ground_weight` | on the encoded envelope: the three source fields sum to `belief`; `beliefWeight` equals `anchor_weight` at/above `min_anchor_belief` and is `0` below it |
 | `belief::per_source_belief_round_trips_the_checkpoint_and_the_save` | each stock survives checkpoint restore and the save payload |
-| `predator_raid::a_raids_dead_credit_belief_to_the_tile_the_band_stands_on` | a raid credits the lost head-count at the band's tile, not its home |
+| `battle_camp::a_battles_dead_credit_belief_to_the_tile_the_band_stands_on` | a battle credits the lost head-count at the band's tile, not its home |
 | `raiding_party::a_raiding_partys_dead_credit_no_belief` | a lethal raid by a detached `Deny` party leaves the registry untouched (with a liveness assertion that people died) |
 | `labor_yield_tests::a_resident_hunts_dead_credit_belief_to_the_tile_the_band_stands_on` | the hunt seam credits the band's tile, and only the people actually lost |
 | `belief_culture::a_band_within_reach_of_belief_gains_near_bonus_times_its_weight` | a band standing within reach of a belief tile anchors to it and gains exactly `near_bonus × s` |

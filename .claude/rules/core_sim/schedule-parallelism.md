@@ -86,7 +86,7 @@ tuple is shortest; the gate rejects it at boot if it conflicts with a system it 
 against. The spine runs `simulate_population` → `rot_band_larders` → `outfit_opening_bands` →
 `follow_hunted_herds` → `advance_band_movement` → `advance_expeditions` → `advance_dealings` →
 `credit_stationed_goodwill` → `bill_and_stock_roads` → `advance_labor_allocation` → the bench trio
-→ `announce_bench_material_short` → `advance_predator_raids` → `advance_population_migration` →
+→ `announce_bench_material_short` → `battle::resolve_battles` → `advance_population_migration` →
 `shed_breeding_excess` → `break_off_breeding_excess` (EXCLUSIVE, so it pins its own position) →
 `advance_party_defection` → `advance_band_independence` → `advance_culture_splits`. After the split,
 `advance_culture_pressure` → `sedentarization_tick` (they share `CommandEventLog`) and

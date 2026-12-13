@@ -231,7 +231,7 @@ which is a property of the tier and not of the merge.
   by kind, Consumed = `food_consumption` — the label lost its `(people)` qualifier with the animals' row
   it contrasted against;
   **Lost to raids = `raid_forfeit`, shown only the turn a raid landed** (`DisclosureController.food_breakdown_lines` /
-  `DetailFormat.FOOD_LABEL_RAID_FORFEIT`, the crossed-swords glyph matching the `predator_raid` command-feed
+  `DetailFormat.FOOD_LABEL_RAID_FORFEIT`, the crossed-swords glyph matching the battle kinds' event-dock
   alert) — **the people and the raiders draw the same larder but are DIFFERENT stories**, so they are different
   rows; **Spoiled = `food_spoiled`, right after Lost to raids, shown only on a turn something rotted**
   (`DetailFormat.FOOD_LABEL_SPOILED`, a third story — eat or haul it sooner)), rendered through the **shared morale-breakdown path** in `DetailFormat.detail_bbcode` (income ▲
@@ -1121,8 +1121,9 @@ vantage`, `▲ Clubs 22 — attack 6 defending the camp`. The crook states its J
 - **`kit_id` ANSWERS FOR THE HUNT JOB ALONE, and pairing either of the last two with it quotes the
   wrong kit's tier.** On a resident band that id is the HUNT default, so it covers `hunter_attack`
   and `hunt_carry…` (a pen is worked from a Hunt row and collected on that same haul); the vantage and
-  the warrior's attack resolve through `default_scout_kit_id` / `default_warrior_kit_id`, the same
-  asymmetry `forage_carry…` has always had with the forage default. Nothing in the popover reads a kit
+  resolves through `default_scout_kit_id`; the warrior has no kit, so `warrior_attack` is the best
+  weapon attack in camp and names no kit id at all. `forage_carry…` has always had the same asymmetry
+  with the forage default. Nothing in the popover reads a kit
   id at all — the sim has already resolved every tier — which is what makes the trap unreachable
   rather than merely avoided.
 - **The two ATTACK rows say WHICH FIGHT they are for.** Spears and clubs set the same `attack` stat

@@ -168,6 +168,16 @@ const WORKED_ONCE: u32 = 1;
 /// tick, nearest first, so the decide budget is never spent on questions.
 pub const CREW_TAKE_ASKS_PER_TICK: u32 = 8;
 
+/// **How far a band walks in a turn**, restated from `core_sim/src/data/labor_config.json` →
+/// `band_move_tiles_per_turn` (`1`), which is also a work party's walking speed: the seat cannot
+/// read the sim's config, and a split's travel and a party's walk are priced in turns. The
+/// server's value is the authority.
+pub(crate) const BAND_MOVE_TILES_PER_TURN: u32 = 1;
+
+/// A work party's pack walks the posting's distance twice before it counts: out with the crew,
+/// home with the load.
+const PARTY_LEGS: u32 = 2;
+
 /// **How many hypothetical-kit crew-take questions an outfitting window may ask**
 /// ([`SeatMemory::refresh_outfit_takes`]). The window is one frame, so the herds cannot wait for
 /// next tick the way [`CREW_TAKE_ASKS_PER_TICK`]'s do: a band asks about every herd in reach a
@@ -522,9 +532,19 @@ impl SeatMemory {
                 // has to fill and walk back before anything is credited, so a row is not judged
                 // before then (it read dead on the at-source kill window alone, its hands were
                 // moved and the walk restarted).
-                let first_load = curve
+                //
+                // ⛔ **THE CURVE WAS PRICED WHERE THE HERD STOOD WHEN IT WAS ASKED; THE ROW
+                // RESOLVES WHERE THE HERD STANDS NOW.** A herd steps before the labor pass runs, so
+                // one on the apron's edge (a boar shuttling between two tiles, seed 37 t6) is priced
+                // inside the apron, `first_load` 0, and then resolves one tile out: the crew spends
+                // the turn walking, takes nothing, and a one-turn window calls the row dead. The
+                // row's own `walk_tiles` is the distance the sim is actually walking it (`0` on a
+                // local row), so the pack cannot land before the party has been out and back.
+                let curve_first_load = curve
                     .row(row.workers)
                     .map_or(0, |at_crew| at_crew.first_load);
+                let first_load = curve_first_load
+                    .max(PARTY_LEGS * row.walk_tiles.div_ceil(BAND_MOVE_TILES_PER_TURN));
                 (
                     likely,
                     first_load + (curve.body_food / likely).ceil().max(1.0) as u32,
@@ -2043,6 +2063,49 @@ mod tests {
                 record.dead_under(FRACTION),
                 turn >= FIRST_LOAD + KILL_WINDOW,
                 "turn {turn}: nothing has landed, and the row is dead only once the window ran"
+            );
+        }
+    }
+
+    /// ⛔ **A HERD ON THE APRON'S EDGE STEPS OUT BEFORE THE ROW RESOLVES.** The curve was asked
+    /// with the herd inside the work range (`first_load` 0, a one-turn kill window); the labor pass
+    /// runs after the herd moves, so the row resolves as a party one tile out, spends its first turn
+    /// walking and takes nothing. Judged on the stale curve it read dead after that one turn (seed
+    /// 37, band 4, t7: "took 0.00 of 2.34 expected over 1 turns"). The row's own `walk_tiles` is the
+    /// distance it is really walking, so the window waits out the walk out and back.
+    #[test]
+    fn a_row_that_resolved_a_tile_past_the_apron_is_not_dead_after_its_walk_out_turn() {
+        const FACTION: u32 = 1;
+        const BAND: u64 = 7;
+        const CREW: u32 = 5;
+        const LIKELY: f32 = 2.34;
+        const BODY_FOOD: f32 = 2.0;
+        const WALK_TILES: u32 = 1;
+        const KILL_WINDOW: u32 = 1;
+        const FRACTION: f32 = 0.25;
+        let herd = row_key(BAND, "hunt", 0, 0, "herd_9");
+        // Priced inside the apron: first_load 0.
+        let curve = crate::oracle::curve_of(&[(1, 0.5), (5, LIKELY)], BODY_FOOD);
+        let mut memory = SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW);
+        memory.remember_crew_take(BAND, "herd_9", curve);
+        let mut view = a_view_at(10);
+        view.snapshot.populations.push(PopulationCohortState {
+            faction: FACTION,
+            band_id: BAND,
+            ..Default::default()
+        });
+        a_hunt_of(&mut view, CREW, 0.0);
+        view.snapshot.populations[0].labor_assignments[0].walk_tiles = WALK_TILES;
+        let window = PARTY_LEGS * WALK_TILES.div_ceil(BAND_MOVE_TILES_PER_TURN) + KILL_WINDOW;
+        for turn in 1..=window {
+            memory.observe(&view, FACTION);
+            let record = memory.realized(&herd).unwrap();
+            assert_eq!(record.window, window);
+            assert_eq!(
+                record.dead_under(FRACTION),
+                turn >= window,
+                "turn {turn}: a party's first turn is the walk, and the row is dead only once \
+                 the pack could have landed"
             );
         }
     }

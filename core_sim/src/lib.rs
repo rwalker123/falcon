@@ -15,10 +15,13 @@ pub(crate) const BUILD_ID: &str = match option_env!("CORE_SIM_BUILD_ID") {
     None => "dev-unknown",
 };
 
+pub mod army;
+pub mod army_config;
 pub mod auto_craft;
 pub mod band_improvement;
 mod band_names;
 pub mod band_spoilage;
+pub mod battle;
 pub mod belief;
 mod belief_config;
 pub mod belief_relay;
@@ -92,6 +95,7 @@ pub mod messengers;
 pub mod metrics;
 mod mobility;
 mod mobility_config;
+pub mod movement;
 pub mod network;
 mod orders;
 pub mod personalities;
@@ -146,9 +150,11 @@ mod victory;
 mod visibility;
 mod visibility_config;
 mod visibility_systems;
+pub mod war;
 mod wellbeing_config;
 pub mod work_party;
 pub mod world_roster;
+pub mod wounds;
 pub mod yield_seed;
 
 use std::sync::Arc;
@@ -176,14 +182,15 @@ pub use belief_config::{
 pub use belief_relay::{resolve_belief_relay, BeliefRelay, RelayBand};
 pub use carry::{carry_capacity, per_worker_carry, CarryConfig, CarryLoad};
 pub use combat::{
-    attacks_landed_at, landed_strikes_seeded, resolve_fight, strike_damage, units_brought_down,
+    attacks_landed_at, blow_damage, blows_reaching, blows_struck_seeded, expected_damage_per_blow,
+    landing_chance, lucky_chance, resolve_fight, units_brought_down, AttackKind, Blows,
     CombatStats, CombatTuning, Contingent, ContingentId, ContingentResult, DamageLedger,
     FightOutcome, FightPayload, Force, ForceId, Posture, RangeBand, StrikeDraw, TerrainContext,
-    EXPECTED_STRIKES,
+    EXPECTED_STRIKES, NEUTRAL_LANDING,
 };
 pub use combat_config::{
     load_combat_config_from_env, CombatConfig, CombatConfigHandle, CombatConfigMetadata,
-    BUILTIN_COMBAT_CONFIG,
+    HoldHuntsAtExpectation, WarConfig, BUILTIN_COMBAT_CONFIG,
 };
 pub use components::{
     available_workers, floor_is_valid, floor_overdraws, take_overdraws, BandBench, BandEquipment,
@@ -194,12 +201,12 @@ pub use components::{
     FoodBatch, FoodMix, FoundingWalk, ItemInFlight, KeepShare, KeepingIssue, KeepingToolLine,
     KitOrder, KnowledgeFragment, LaborAllocation, LaborAssignment, LaborTarget, LeadershipReading,
     LocalStore, MaterialBatch, MaterialDraw, MoraleCause, MusterBench, MusterKit, MusterPlan,
-    OrderOwner, PoolToeLine, PopulationCohort, PowerNode, ResidentBand, ScoutPack, ShedCrew,
-    ShedFacts, ShedStep, ShedSubject, ShipmentTerms, SourcePriority, SourceShedFacts, SourceYield,
-    StaffedCrew, StartingUnit, StationReport, StrangersOrder, TakeSelection, Tile, TransferCause,
-    TransferCounterparty, TransferCrossing, TransferDirection, TransferLedger, TransferLink,
-    YieldRange, DEFAULT_ESCAPEMENT_FLOOR, FODDER, FOOD, HEAD_ORDER, MATERIAL_DUST_UNITS,
-    MIN_ORDER_COUNT, NO_IMPROVEMENT_UNDERWAY, STRIP_IT_BARE,
+    OrderOwner, PoolToeLine, PopulationCohort, PowerNode, ResidentBand, ScoutFollow, ScoutPack,
+    ShedCrew, ShedFacts, ShedStep, ShedSubject, ShipmentTerms, SourcePriority, SourceShedFacts,
+    SourceYield, StaffedCrew, StartingUnit, StationReport, StrangersOrder, TakeSelection, Tile,
+    TransferCause, TransferCounterparty, TransferCrossing, TransferDirection, TransferLedger,
+    TransferLink, YieldRange, DEFAULT_ESCAPEMENT_FLOOR, FODDER, FOOD, HEAD_ORDER,
+    MATERIAL_DUST_UNITS, MIN_ORDER_COUNT, NO_IMPROVEMENT_UNDERWAY, STRIP_IT_BARE,
 };
 pub use config_fingerprint::{
     current_config_fingerprint, drift_between, ConfigDigest, ConfigFingerprint,
@@ -299,27 +306,27 @@ pub use fauna::{
     herd_rung_already_built, herd_rung_key, herd_size_tier, herd_space_capacity,
     herd_standing_provisions, herd_standing_rung_share, herd_standing_scale, herd_take_room,
     herd_upkeep_demand, herd_upkeep_shortfall, herd_upkeep_supply, herd_upkeep_workers_needed,
-    herd_wariness, herd_work_keeper_load, hunt_armed_crew, hunt_crew_for_take, hunt_crew_needed,
-    hunt_crew_room, hunt_crew_take_curve, hunt_crew_turns_to_kill, hunt_engage_workers,
-    hunt_escapement_ceiling, hunt_fight_workers, hunt_haul_workers, hunt_kill_progress,
-    hunt_source_yield_preview, hunt_take_bound, hunt_take_overdraws, hunt_take_workers,
-    hunt_useful_crew, kill_carry_rate, kill_over_retreat, migratory_corridor_tiles,
-    next_turns_quarry, pen_site_in_world, pen_site_is_free, pen_tiles_claimed_by,
-    per_hunter_take_biomass, project_arrivals_hunt, project_realized_hunt, quantise_animal_take,
-    quarry_default_hunt_kit, regrow_biomass, regrowth_delta_at, repopulate_fauna,
-    resolve_hunt_engagement, resolve_hunt_fight, retreat_band_edge, retreat_mean, retreat_seed,
-    spawn_initial_herds, species_requires_denial, stamp_breeding_gains,
-    stamp_migratory_game_trails, stay_fraction, sustainable_yield, taken_pen_tiles,
-    unqueue_build_and_cancel_ring, wild_herd_capacity, would_be_herders_needed, AnimalTake,
-    Contact, CrewContact, CrewKeeping, EcologyPhase, EngagementQuantum, EngagementStop,
-    FightCasualties, FightRate, HabitatRefusal, Herd, HerdDensityMap, HerdPayoff, HerdRegistry,
-    HerdTelemetry, HerdTelemetryEntry, HuntCrew, HuntCrewCurveInputs, HuntCrewTake, HuntDraw,
-    HuntEngagement, HuntFight, HuntProjection, HuntTakeBound, HuntingParty, OutcomeKills,
-    PartyResolution, PenSiteScene, PreyDatum, PreyReach, ProjectedHuntTurn, ProjectionStart,
-    QuarryFight, RetreatOutcome, RoamState, SourceYieldForecast, TakeRange, TakeReading,
-    WorldgenHerdRoster, FULLY_HERDED, HERDING_DISCOVERY_ID, MSY_BIOMASS_FRACTION,
-    NO_DEATHS_TO_REPORT, NO_HANDS, NO_STANDING_COMMITMENT, NO_USEFUL_CREW, ONE_KEEPER_LOAD,
-    PENNING_DISCOVERY_ID, SELECTIVE_BREEDING_DISCOVERY_ID,
+    herd_wariness, herd_work_keeper_load, hunt_armed_crew, hunt_crew_room, hunt_crew_take_curve,
+    hunt_crew_turns_to_kill, hunt_engage_workers, hunt_escapement_ceiling, hunt_fight_workers,
+    hunt_haul_workers, hunt_kill_progress, hunt_source_yield_preview, hunt_take_bound,
+    hunt_take_overdraws, hunt_take_workers, hunt_useful_crew, kill_carry_rate, kill_over_retreat,
+    lives_to_report, migratory_corridor_tiles, next_turns_quarry, pen_site_in_world,
+    pen_site_is_free, pen_tiles_claimed_by, per_hunter_take_biomass, project_arrivals_hunt,
+    project_realized_hunt, quantise_animal_take, quarry_default_hunt_kit, regrow_biomass,
+    regrowth_delta_at, repopulate_fauna, resolve_hunt_engagement, resolve_hunt_fight,
+    retreat_band_edge, retreat_mean, retreat_seed, spawn_initial_herds, species_requires_denial,
+    stamp_breeding_gains, stamp_migratory_game_trails, stay_fraction, sustainable_yield,
+    taken_pen_tiles, unqueue_build_and_cancel_ring, viable_marginal_animals, wild_herd_capacity,
+    would_be_herders_needed, AnimalTake, Contact, CrewContact, CrewCurve, CrewKeeping,
+    EcologyPhase, EngagementQuantum, EngagementStop, FightCasualties, FightRate, HabitatRefusal,
+    Herd, HerdDensityMap, HerdPayoff, HerdRegistry, HerdTelemetry, HerdTelemetryEntry, HuntCrew,
+    HuntCrewCurveInputs, HuntCrewTake, HuntDraw, HuntEngagement, HuntFight, HuntProjection,
+    HuntTakeBound, HuntingParty, OutcomeKills, PartyResolution, PenSiteScene, PreyDatum, PreyReach,
+    ProjectedHuntTurn, ProjectionStart, QuarryFight, RetreatOutcome, RoamState,
+    SourceYieldForecast, TakeRange, TakeReading, WorldgenHerdRoster, FEWEST_LIVES_TO_REPORT,
+    FULLY_HERDED, HERDING_DISCOVERY_ID, MSY_BIOMASS_FRACTION, NO_DEATHS_TO_REPORT, NO_HANDS,
+    NO_STANDING_COMMITMENT, NO_USEFUL_CREW, ONE_KEEPER_LOAD, PENNING_DISCOVERY_ID,
+    SELECTIVE_BREEDING_DISCOVERY_ID,
 };
 pub use fauna_config::{
     load_fauna_config_from_env, Diet, EcologyConfig, FaunaConfig, FaunaConfigHandle,
@@ -543,8 +550,9 @@ pub use tile_improvement::{
     TILE_KEEPING_LOAD,
 };
 pub use tribe::{
-    advance_tribes, points_per_turn, CloseInputs, LevyCarrier, LevyCeiling, Tribe, TribeId,
-    TribeLeader, TribeLeaderKind, TribeRegistry, TribeStanding, TribeWork, MIN_TRIBE_BANDS,
+    advance_tribes, found_scenario_tribe, points_per_turn, CloseInputs, LevyCarrier, LevyCeiling,
+    Tribe, TribeId, TribeLeader, TribeLeaderKind, TribeRegistry, TribeStanding, TribeWork,
+    MIN_TRIBE_BANDS,
 };
 pub use turn_pipeline_config::{
     load_turn_pipeline_config_from_env, PopulationPhaseConfig, PowerPhaseConfig,
@@ -606,19 +614,18 @@ pub use systems::spawn_initial_world;
 pub use systems::{
     advance_band_independence, advance_band_movement, advance_crafting, advance_culture_pressure,
     advance_culture_splits, advance_expeditions, advance_labor_allocation, advance_party_defection,
-    advance_population_migration, advance_predator_raids, advance_tick,
-    announce_bench_material_short, band_label, bench_material_rate, bench_plan, bench_tiers,
-    bill_and_stock_roads, break_off_breeding_excess, bring_the_dropped_party_home,
-    culture_strength, deliver_bench_output, denial_forecast, expedition_returned_event,
-    fold_party_into_band, follow_hunted_herds, grow_faction_roster, hunt_per_worker_provisions,
-    hunt_report_event, hunt_take, joining_pressure, output_multiplier, party_owes_a_report,
-    prospective_keep_hands, publish_turn_transfers, settle_bands_roadwork, settle_scarce_tools,
-    shed_breeding_excess, simulate_population, simulate_power, source_has_a_meter_at_risk,
-    split_band_from_parent, split_band_from_parent_with, split_refusals, BenchPlan, BenchTiers,
-    BreakOffAsk, BreedingBreakOffs, CulturePressureLedger, CulturePressureReading, DenialForecast,
-    DenialOutcome, HeartLedger, HeartReading, HuntOutcome, JoiningPhase, LineDivision, PartyGear,
-    PartySightings, PoolToolPlan, PowerSimParams, RaidRoll, SplitBand, SplitRefusal, SplitRefusals,
-    ToolClaimStage, TradeDiffusionEvent, POST_RECALLED,
+    advance_population_migration, advance_tick, announce_bench_material_short, band_label,
+    bench_material_rate, bench_plan, bench_tiers, bill_and_stock_roads, break_off_breeding_excess,
+    bring_the_dropped_party_home, culture_strength, deliver_bench_output, denial_forecast,
+    expedition_returned_event, fold_party_into_band, follow_hunted_herds, grow_faction_roster,
+    hunt_per_worker_provisions, hunt_report_event, hunt_take, joining_pressure, output_multiplier,
+    party_owes_a_report, prospective_keep_hands, publish_turn_transfers, settle_bands_roadwork,
+    settle_scarce_tools, shed_breeding_excess, simulate_population, simulate_power,
+    source_has_a_meter_at_risk, split_band_from_parent, split_band_from_parent_with,
+    split_refusals, BenchPlan, BenchTiers, BreakOffAsk, BreedingBreakOffs, CulturePressureLedger,
+    CulturePressureReading, DenialForecast, DenialOutcome, HeartLedger, HeartReading, HuntOutcome,
+    JoiningPhase, LineDivision, PartyGear, PartySightings, PoolToolPlan, PowerSimParams, RaidRoll,
+    SplitBand, SplitRefusal, SplitRefusals, ToolClaimStage, TradeDiffusionEvent, POST_RECALLED,
 };
 pub use systems::{
     apply_biome_palette_clamp, apply_tag_budget_solver, bias_food_sites_toward_fresh_water,
@@ -893,6 +900,13 @@ pub fn build_headless_app() -> App {
     let expedition_handle = expedition_config::ExpeditionConfigHandle::new(expedition_config);
     let (combat_config, combat_metadata) = combat_config::load_combat_config_from_env();
     let combat_handle = combat_config::CombatConfigHandle::new(combat_config);
+    let (army_config, army_metadata) = army_config::load_army_config_from_env();
+    // **Every start archetype names a ladder the army config defines**: an unknown id would read the
+    // first ladder silently, so a typo would rename a whole faction's army.
+    if let Err(err) = start_profiles.validate_against_army(&army_config) {
+        panic!("start profiles do not reconcile with the army config: {err}");
+    }
+    let army_handle = army_config::ArmyConfigHandle::new(army_config);
     let (creatures_config, creatures_metadata) = creatures_config::load_creatures_config_from_env();
     let creatures_handle = creatures_config::CreaturesConfigHandle::new(creatures_config);
     let (equipment_config, equipment_metadata) = equipment_config::load_equipment_config_from_env();
@@ -1087,6 +1101,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(diplomacy_handle)
         .insert_resource(diplomacy_metadata)
         .insert_resource(dealings::PendingDealings::default())
+        .insert_resource(battle::Battles::default())
         .insert_resource(goodwill::Goodwill::default())
         .insert_resource(treaties::Treaties::default())
         .insert_resource(trade_history::TradeHistory::default())
@@ -1123,6 +1138,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(mobility_metadata)
         .insert_resource(mobility::MobilityScore::default())
         .insert_resource(mobility::HerdFollowSteps::default())
+        .insert_resource(war::PartyMoves::default())
         .insert_resource(beat_config_handle)
         .insert_resource(beat_config_metadata)
         .insert_resource(beat_catalog_handle)
@@ -1136,6 +1152,10 @@ pub fn build_headless_app() -> App {
         .insert_resource(expedition_handle)
         .insert_resource(expedition_metadata)
         .insert_resource(combat_handle)
+        .insert_resource(army_handle)
+        .insert_resource(army_metadata)
+        .init_resource::<army::OrderOfBattle>()
+        .init_resource::<army::sighting::SightedArmies>()
         .insert_resource(combat_metadata)
         .insert_resource(creatures_handle)
         .insert_resource(creatures_metadata)
@@ -1539,6 +1559,9 @@ pub fn build_headless_app() -> App {
                 // larder and the stores it owns within reach: the pit lots the meal will eat are
                 // drawn into the larder before the meal and before the births are priced off it.
                 fixed_store::draw_from_stores.before(systems::simulate_population),
+                // **The wounded take a turn nearer healing** before the meal and the labor pass read
+                // who is fit (`wounds::heal_wounded`).
+                wounds::heal_wounded.before(fixed_store::draw_from_stores),
                 systems::simulate_population,
                 // The larder rots right after the meal and before the turn's take lands
                 // (#706): what the band could not eat in time is measured against the food it
@@ -1574,14 +1597,20 @@ pub fn build_headless_app() -> App {
                 systems::follow_hunted_herds.after(starting_loadout::outfit_opening_bands),
                 // **`Commands`: the edge from `follow_hunted_herds` is what carries its deferred
                 // `BandTravel` insert/remove to this system** — it reads the component the same turn.
-                systems::advance_band_movement.after(systems::follow_hunted_herds),
+                // **Scouts shadowing an army are aimed first**, off what their people last saw.
+                war::follow_armies.after(systems::follow_hunted_herds),
+                systems::advance_band_movement.after(war::follow_armies),
                 // Expedition per-turn logic (observe into the pending-reveal buffer, comm-range
                 // flush-to-Discovered, return-retarget, arrival/fold-back). Runs right after
                 // movement so it reads the party's fresh position, and before the Visibility stage's
                 // `discover_sites` picks up any site on the newly-flushed Discovered tiles.
                 // **`Commands`**: it re-aims and despawns parties, and the edge to `advance_dealings`
                 // is the sync point that lands them.
-                systems::advance_expeditions.after(systems::advance_band_movement),
+                // **The march**: walks, feeds and starves every away unit's party, and settles the
+                // units whose party folded home. Before `advance_expeditions`, which skips an
+                // `Attack` party until it is `Returning`.
+                war::advance_war.after(systems::advance_band_movement),
+                systems::advance_expeditions.after(war::advance_war),
                 // Pending dealings: an offer `advance_expeditions` just posted is judged against
                 // its deadline and its waiting party in the same turn; silence is a refusal.
                 dealings::advance_dealings.after(systems::advance_expeditions),
@@ -1657,14 +1686,27 @@ pub fn build_headless_app() -> App {
                 // follows the draw directly.
                 systems::announce_bench_material_short
                     .after(auto_craft::advance_auto_craft_after_bench),
-                // Predator raids fire right after labor so warrior counts and band positions are
-                // current: a carnivore with `aggression > 0` within `predators.raid_radius` of a band
-                // raids its camp, the band defended by its Warriors (the role's first live consumer).
-                systems::advance_predator_raids.after(systems::announce_bench_material_short),
+                // A carried-over battle's militia leave the labor pool before labor staffs it.
+                // **The order of battle is synced to the bands first**, so the muster, the labor
+                // pass and the battles all read this turn's tree.
+                army::sync_order_of_battle
+                    .after(systems::simulate_population)
+                    .after(spoilage::rot_band_larders)
+                    .after(starting_loadout::outfit_opening_bands)
+                    .after(systems::advance_band_movement)
+                    .after(staffing::settle_chief_sources),
+                battle::muster_carried_battles
+                    .after(army::sync_order_of_battle)
+                    .after(staffing::settle_chief_sources)
+                    .before(systems::advance_labor_allocation),
+                // Battles resolve right after labor so warrior counts and band positions are
+                // current: a carnivore with `aggression > 0` within `predators.raid_radius` of a
+                // camp opens a battle, or a carried-over one is fought on (`battle::system`).
+                battle::resolve_battles.after(systems::announce_bench_material_short),
                 // Wellbeing migration runs after demographics + this turn's yield payouts so
                 // morale/discontent are current and productivity has already been applied at each
                 // yield site; it then relocates discontented people (population conserved).
-                systems::advance_population_migration.after(systems::advance_predator_raids),
+                systems::advance_population_migration.after(battle::resolve_battles),
                 // A breeding population above its ceiling sheds the excess (#690): after
                 // migration, which overwrites each band's `last_emigrated` / `last_immigrated`,
                 // and before independence, which judges the roster the break-off may grow.
@@ -1788,6 +1830,9 @@ pub fn build_headless_app() -> App {
                     visibility_systems::light_kept_routes,
                     visibility_systems::apply_visibility_decay,
                     sites::discover_sites,
+                    // **Which of another people's armies each people has sighted**, off the
+                    // settled `Active` tiles and its own away units' sight; tells it once on entry.
+                    army::sighting::advance_sightings,
                 )
                     .chain(),
                 // Touches only `VisibilitySweepTracker`, so it overlaps the ledger clear rather
@@ -1826,6 +1871,8 @@ pub fn build_headless_app() -> App {
                 // ordered behind it.
                 treaties::dissolve_extinct_peoples
                     .after(sites::discover_sites)
+                    // Both file lines on `CommandEventLog`.
+                    .after(army::sighting::advance_sightings)
                     .before(treaties::credit_treaty_goodwill),
                 treaties::credit_treaty_goodwill.after(goodwill::credit_link_goodwill),
             )
@@ -2005,6 +2052,11 @@ pub fn build_test_app() -> App {
     app.world.resource_mut::<SimulationConfig>().map_seed = HARNESS_MAP_SEED;
     app.world
         .insert_resource(crate::equipment_config::EquipmentConfigHandle::for_a_stocked_fixture());
+    // A harness take is a function of the crew, the floor and the quarry: every live hunt resolves
+    // at the roll's expectation, so `forecast == actual` is exact. This is a test-only resource, not
+    // a game setting; a test about the draw itself removes it.
+    app.world
+        .insert_resource(crate::combat_config::HoldHuntsAtExpectation);
     app
 }
 

@@ -1476,6 +1476,7 @@ impl TransferDirection {
 /// | `ShipmentReturned` | route | a trade party's **undelivered cargo** coming home — the `Returning` fold-back, a cancel in camp |
 /// | `ExchangeOut` | route | the receiving band paying the return on an accepted offer (`dealings::answer_dealing`) |
 /// | `ExchangeIn` | route | that return landing in the party's home band on the fold-back |
+/// | `Plunder` | route | a winning unit's raid taking goods out of the camp it won (`army::victory`) |
 ///
 /// **`PartyHome`, `PartyProvisions` and the dowry are not trade**: they are the band's own people
 /// and the band's own split. The ledger still books them (they cross the larder through neither
@@ -1518,6 +1519,10 @@ pub enum TransferCause {
     /// band on the fold-back ([`ExpeditionMission::returning_cargo_cause`]). It answers the
     /// receiver's [`Self::ExchangeOut`]: the same party, and the destination as counterparty.
     ExchangeIn,
+    /// **A winning unit's raid taking goods out of the camp it won** (`army::victory`) - booked on
+    /// the camp band as sent; the counterparty is the raiding unit's home band. The goods ride the
+    /// party's pack and land home as [`Self::PartyHome`].
+    Plunder,
 }
 
 impl TransferCause {
@@ -1535,7 +1540,8 @@ impl TransferCause {
             | TransferCause::ShipmentReturned
             | TransferCause::PartyDefected
             | TransferCause::ExchangeOut
-            | TransferCause::ExchangeIn => TransferLink::Route,
+            | TransferCause::ExchangeIn
+            | TransferCause::Plunder => TransferLink::Route,
         }
     }
 
@@ -1554,6 +1560,7 @@ impl TransferCause {
             TransferCause::PartyDefected => 8,
             TransferCause::ExchangeOut => 9,
             TransferCause::ExchangeIn => 10,
+            TransferCause::Plunder => 11,
         }
     }
 }
@@ -1933,6 +1940,15 @@ pub struct PopulationCohort {
     /// [`CohesionReading`]). Recomputed each turn beside `last_morale_contributions` and published as
     /// `PopulationCohortState.cohesionHeadcount` / `cohesionCeiling`.
     pub last_cohesion: CohesionReading,
+    /// **A one-off morale shock from war, waiting to land** (`>= 0`): set when the camp is taken
+    /// (`war.camp_taken_morale_shock`) and per warrior lost (`war.warrior_lost_morale_shock`), spent by
+    /// `simulate_population` as the `war` morale contribution on its next pass and then zeroed.
+    pub pending_war_shock: Scalar,
+    /// **The band's wounded and what wounds left behind** (`crate::wounds`): the wounded by turns
+    /// to heal, and the people who can never fight or never work again. Wounded people stay in the
+    /// working bracket (they eat); the pools staffing, labor and the muster read are
+    /// `work_pool` / `fight_pool`.
+    pub wounds: crate::wounds::WoundLedger,
     /// **What the band's leader was judged on this turn** (see [`LeadershipReading`]). Recomputed each
     /// turn beside `last_morale_contributions`; read by the delivery-drift system and the Telling's
     /// `leadership.*` signals, so nothing recounts the orders after the turn changed them.
@@ -2024,6 +2040,8 @@ pub enum MoraleCause {
     /// The leadership term dominated: the band's leader is failing to deliver (falling orders, or the
     /// people going short at the meal).
     Leadership,
+    /// A one-off war shock dominated: the camp was taken, or warriors were lost.
+    War,
 }
 
 /// Which mortality term did most of the killing in one age bracket on one turn.
@@ -2140,7 +2158,7 @@ impl DemographicFlowAccumulator {
 
 impl MoraleCause {
     /// Encode for the snapshot's `moraleCause:ubyte` field: `0=None, 1=Terrain, 2=Cold, 3=Unrest,
-    /// 4=Culture, 5=Cohesion, 6=Leadership`.
+    /// 4=Culture, 5=Cohesion, 6=Leadership, 7=War`.
     pub fn as_u8(self) -> u8 {
         match self {
             MoraleCause::None => 0,
@@ -2150,6 +2168,7 @@ impl MoraleCause {
             MoraleCause::Culture => 4,
             MoraleCause::Cohesion => 5,
             MoraleCause::Leadership => 6,
+            MoraleCause::War => 7,
         }
     }
 }
@@ -2176,6 +2195,8 @@ pub enum MoraleFactor {
     Cohesion,
     /// The band's leader delivers (`+`) or fails to (`−`) — signed.
     Leadership,
+    /// A camp taken or warriors lost in a battle (`<= 0`; `combat_config.json` -> `war`).
+    War,
     /// The band stands on fresh-watered ground (`>= 0`; never a cause, causes are negative).
     FreshWater,
 }
@@ -2206,6 +2227,10 @@ pub struct MoraleContributions {
     /// `−strain × patience` per falling order and for going short at the meal; `0` with no leader
     /// (signed; `wellbeing_config.json` → `leadership`, `.claude/rules/core_sim/leadership.md`).
     pub leadership: Scalar,
+    /// war: the one-off shock of a camp taken (`war.camp_taken_morale_shock`) and of warriors lost
+    /// (`war.warrior_lost_morale_shock` each), `<= 0`; the reason a client tooltip shows is
+    /// "The camp was taken" / "Warriors were lost".
+    pub war: Scalar,
     /// fresh water: `+fresh_water_morale_bonus` while the band's current tile is fresh-watered
     /// (`forage::tile_is_fresh_watered`), else `0` (>= 0; `turn_pipeline_config.json` -> `population`).
     pub fresh_water: Scalar,
@@ -2289,7 +2314,7 @@ impl MoraleContributions {
     /// client can render and the single source both `total` and cause attribution iterate. Ordered
     /// by the tie-break priority (Terrain ≥ Climate ≥ Unrest ≥ Culture ≥ Cohesion ≥ Leadership) so the dominant-cause scan
     /// is a stable first-max.
-    pub fn contributions(&self) -> [(MoraleFactor, Scalar); 8] {
+    pub fn contributions(&self) -> [(MoraleFactor, Scalar); 9] {
         [
             (MoraleFactor::Terrain, self.terrain),
             (MoraleFactor::Climate, self.climate),
@@ -2297,6 +2322,7 @@ impl MoraleContributions {
             (MoraleFactor::Culture, self.culture),
             (MoraleFactor::Cohesion, self.cohesion),
             (MoraleFactor::Leadership, self.leadership),
+            (MoraleFactor::War, self.war),
             (MoraleFactor::FreshWater, self.fresh_water),
             (MoraleFactor::Settling, self.settling),
         ]
@@ -2329,6 +2355,7 @@ impl MoraleContributions {
             Some((MoraleFactor::Culture, _)) => MoraleCause::Culture,
             Some((MoraleFactor::Cohesion, _)) => MoraleCause::Cohesion,
             Some((MoraleFactor::Leadership, _)) => MoraleCause::Leadership,
+            Some((MoraleFactor::War, _)) => MoraleCause::War,
             _ => MoraleCause::None,
         }
     }
@@ -2508,6 +2535,17 @@ pub enum ShipmentTerms {
 /// *hunt* is not a mission: it is a work party (`crate::work_party`), posted by a band's own labour.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ExpeditionMission {
+    /// **A drafted unit sent against another band** (`.claude/rules/core_sim/battles.md` -> "War
+    /// between peoples"): the party IS the unit. `advance_war` steers it, and
+    /// `advance_expeditions` only folds it back once it is `Returning`.
+    Attack {
+        /// What it marches on: a band by durable id, or a sighted army it chases.
+        target: crate::army::MarchTarget,
+        /// The unit that is away (`army::OrderOfBattle`), the key a unit's party is found by.
+        unit: crate::army::UnitId,
+        /// The target's name as the sender knew it at launch, carried for `destination_name`'s reason.
+        target_name: String,
+    },
     /// Explore toward a target and report the map + any Wondrous Sites it uncovers.
     Scout,
     /// **Erase the herd `fauna_id`** — the denial raid (`docs/plan_denial_raid.md` §1). The party
@@ -2630,6 +2668,7 @@ impl ExpeditionMission {
     /// Stable wire/snapshot key for the mission (client discriminator).
     pub fn as_str(&self) -> &'static str {
         match self {
+            ExpeditionMission::Attack { .. } => "attack",
             ExpeditionMission::Scout => "scout",
             ExpeditionMission::Deny { .. } => "deny",
             ExpeditionMission::Trade {
@@ -2645,6 +2684,7 @@ impl ExpeditionMission {
     /// party has left your control."* A denial raid is a *raiding* party: it is not out to hunt.
     pub fn party_noun(&self) -> &'static str {
         match self {
+            ExpeditionMission::Attack { .. } => "marching",
             ExpeditionMission::Scout => "scouting",
             ExpeditionMission::Deny { .. } => "raiding",
             ExpeditionMission::Trade {
@@ -2830,6 +2870,7 @@ impl ExpeditionMission {
         match self {
             ExpeditionMission::Deny { fauna_id, .. } => fauna_id,
             ExpeditionMission::Scout
+            | ExpeditionMission::Attack { .. }
             | ExpeditionMission::Trade { .. }
             | ExpeditionMission::Station { .. } => "",
         }
@@ -2846,6 +2887,7 @@ impl ExpeditionMission {
         match self {
             ExpeditionMission::Deny { target_species, .. } => target_species,
             ExpeditionMission::Scout
+            | ExpeditionMission::Attack { .. }
             | ExpeditionMission::Trade { .. }
             | ExpeditionMission::Station { .. } => "",
         }
@@ -2886,6 +2928,7 @@ impl ExpeditionMission {
                 stop: crate::fauna::EngagementStop::Never,
             }),
             ExpeditionMission::Scout
+            | ExpeditionMission::Attack { .. }
             | ExpeditionMission::Trade { .. }
             | ExpeditionMission::Station { .. } => None,
         }
@@ -3158,6 +3201,19 @@ pub struct ScoutPack {
     /// **The cargo aboard now is the receiver's return**, so the fold-back books it
     /// [`TransferCause::ExchangeIn`] rather than [`TransferCause::ShipmentReturned`].
     pub returned: bool,
+    /// **The enemy army this scout shadows** (`send_expedition ... follow <unit>`): each turn it
+    /// walks toward where its people last saw that army, and normal sighting keeps the army in
+    /// sight. `None` for an ordinary scout.
+    pub follow: Option<ScoutFollow>,
+}
+
+/// **A scout shadowing an enemy army.** It ends (the scout turns home) when the army is gone,
+/// went home, or has stayed out of sight for `war.scout_follow_lose_turns` turns running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScoutFollow {
+    pub unit: crate::army::UnitId,
+    /// Consecutive turns the army has not been in the scout's people's sight.
+    pub lost_turns: u32,
 }
 
 impl ScoutPack {
@@ -3659,9 +3715,11 @@ impl LaborTarget {
             | LaborTarget::Extract { .. }
             | LaborTarget::Tile { .. }
             | LaborTarget::Band { .. }
-            | LaborTarget::Roadwork => true,
+            | LaborTarget::Roadwork
+            // A tribe's levy row for its guard's soldiers: the sim deals it from the levy budget.
+            | LaborTarget::Warrior => true,
             LaborTarget::Hunt { move_with_herd, .. } => !move_with_herd,
-            LaborTarget::Scout | LaborTarget::Warrior => false,
+            LaborTarget::Scout => false,
         }
     }
 
@@ -4306,11 +4364,6 @@ pub struct ShedFacts {
     /// as [`SourceShedFacts::default`] for the rows it does not cover, so a fixture may state only
     /// the rows it is about.
     pub sources: Vec<SourceShedFacts>,
-    /// **Something is coming for this band** — the same trigger `advance_predator_raids` fires on,
-    /// read one system earlier in the same tick. Step 2 sheds the guard only while this is `false`;
-    /// a threatened band's warriors wait for step 7, below every row that had nothing invested in
-    /// it, because pulling the guard under a real threat can cost people.
-    pub threatened: bool,
     /// **Hands on [`LaborTarget::Roadwork`] the band's road keeping bill does not need** — what
     /// step 3 spends before anything that costs output. Measured against the allocation as the
     /// player left it, before a single hand is shed. Roadwork is the one keeping **pool** left
@@ -4408,9 +4461,6 @@ pub const NO_SCOUTING_RANGE: u32 = 0;
 /// overwritten by the act of editing the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShedStep {
-    /// **2 — a warrior, while nothing threatens the band.** A guard against nothing is the cheapest
-    /// hand in the allocation.
-    UnthreatenedWarrior,
     /// **3 — a Roadwork keeper above the keeping demand.** The bill is still met in full, so nothing
     /// rots. Roadwork is the only keeping **pool**: a site's own keeping hands sit inside its row,
     /// and a hand above that line is step 5's (`docs/plan_site_crews.md` §2.6).
@@ -4431,9 +4481,6 @@ pub enum ShedStep {
     /// **6 — empty the least-productive source carrying no improvement and no declared build.** The row
     /// ends, and nothing invested ends with it.
     EmptyUnimproved,
-    /// **7 — a warrior, unconditionally.** Below step 6 because pulling the guard under a real threat
-    /// can cost people, which is worse than losing a row that had nothing invested in it.
-    Warrior,
     /// **8 — a keeper below the demand.** Improvements begin to rot, which is gradual and
     /// recoverable. A **Roadwork** keeper first — a lost road is re-earned by traffic alone, with no
     /// command typed and no crew staffed, where a feral patch wants a `Cultivate` and a shed herd is
@@ -4662,7 +4709,7 @@ pub struct SourceYield {
 /// `fauna::quantise_animal_take`'s `floor()`, so a band on the animals brought down is **not** a band
 /// on the food — on a slow breeder both bounds routinely land on the same whole animal and the range
 /// is a point at a staffing where the underlying draw genuinely varies. Publishing `wariness` and
-/// `hit_chance` as terms instead would put a second, non-linear copy of the model in a language with
+/// the blow roll as terms instead would put a second, non-linear copy of the model in a language with
 /// no tests over it, which is the same reason `regrowthSamples` ships sampled.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct YieldRange {
@@ -5047,10 +5094,20 @@ impl BandEquipment {
                 .item(item)
                 .map_or(1, |definition| definition.workers_per_unit.max(1));
             let wanted = party_workers.div_ceil(workers_per_unit);
-            let batches = self.take_units(item, wanted);
-            party.place_batches(item, batches);
+            self.issue_item_to(item, wanted, &mut party);
         }
         party
+    }
+
+    /// **Hand `units` whole units of one `item` to a detached party's ledger, freshest first,
+    /// worn as they are** - the per-item seam under both a kit's issue ([`Self::take_party_issue`])
+    /// and a marching unit's requested weapons (`army::march`). Short stays short: nothing is
+    /// minted. Returns the units that actually left.
+    pub fn issue_item_to(&mut self, item: &str, units: u32, party: &mut BandEquipment) -> u32 {
+        let batches = self.take_units(item, units);
+        let issued = batches.iter().map(|batch| batch.count).sum();
+        party.place_batches(item, batches);
+        issued
     }
 
     /// **The kit a detached party would be issued from this ledger**, without taking it — the
@@ -6251,7 +6308,7 @@ impl BandWorkforce {
         bench: Option<&BandBench>,
     ) -> Self {
         Self {
-            pool: cohort.map(|c| available_workers(c.working)).unwrap_or(0),
+            pool: cohort.map(|c| c.work_pool()).unwrap_or(0),
             // **Every committed hand, not just the take crews** — a band's builders and keepers
             // are as unavailable as its gatherers, and `idle()` would lie about a band mid-Cultivate
             // if it counted only the take (`docs/plan_standing_upkeep.md` §2.2).
@@ -6855,6 +6912,19 @@ pub struct LaborAllocation {
     /// assignments and the fund mode, and it is `SimState` by the same route they are
     /// (`capture_sim_state` clones the whole component).
     pub builds: Vec<BuildDeclaration>,
+    /// **The band's militia**: how many of its workers answer the call when its camp is attacked
+    /// or a war party is raised. A count, clamped to the working-age workers in camp at use; a
+    /// new band opens at `battle.militia_opening_share` of its workers.
+    pub militia: u32,
+    /// **The band's skill levels** - the army's and the militia's ([`crate::battle::BandSkill`]).
+    /// State, not intent: it rides the save with the component and is outside the equality.
+    pub skill: crate::battle::BandSkill,
+    /// **The militia a carried-over battle has pulled out of this turn's labor pool** — the workers
+    /// [`crate::battle::muster_carried_battles`] stamped before labor ran, so
+    /// `advance_labor_allocation` staffs from the pool less these hands (the battle outranks the
+    /// hunt). Per-turn, never saved, outside the equality: `resolve_battles` clears it every turn.
+    #[serde(skip)]
+    pub militia_in_battle: u32,
     /// **THE BUILDERS STAFFING PUT ON EACH DECLARED BUILD THIS TURN**, keyed by source — a road has
     /// no labor row to carry a crew, which is why this is not a field of [`LaborAssignment`].
     /// Restated whole by every staffing run ([`Self::apply_build_crews`]); **excluded from equality**
@@ -6949,6 +7019,7 @@ impl PartialEq for LaborAllocation {
             && self.handed_rows == other.handed_rows
             && self.upkeep_fund_mode == other.upkeep_fund_mode
             && self.builds == other.builds
+            && self.militia == other.militia
     }
 }
 
@@ -8766,7 +8837,7 @@ impl LaborAllocation {
     /// # ⛔ THE INVARIANT INCLUDES THE BENCH, AND `available` IS THE WHOLE POOL
     ///
     /// The quantity driven down is **`assignments' total + the bench's crew`**, against
-    /// `available_workers(cohort.working)` — every whole working-age person the band has, with
+    /// `cohort.work_pool()` — every whole working-age person the band has, with
     /// nothing netted out of it. Equivalently: this runs until [`BandWorkforce::idle`] is zero.
     ///
     /// It used to be `assigned_total() > available` with the bench nowhere in it, which was **two
@@ -8853,12 +8924,6 @@ impl LaborAllocation {
         // ## Nothing is lost
         // (There is no step 1: the Scout row is the sim's to place each turn, zeroed before the shed
         // and restaffed after it, so it never reaches the shed to give a hand.)
-        // 2. A warrior, if nothing threatens the band.
-        if !facts.threatened {
-            if let Some(index) = self.staffed_role_row(&LaborTarget::Warrior) {
-                return Some((ShedPick::Row(index), ShedStep::UnthreatenedWarrior));
-            }
-        }
         // 3. A Roadwork keeper above the keeping demand.
         if facts.spare_roadwork_keepers > NO_SPARE_KEEPERS {
             if let Some(index) = self.staffed_role_row(&LaborTarget::Roadwork) {
@@ -8903,10 +8968,6 @@ impl LaborAllocation {
                 && !self.row_carries_a_queued_build(assignment)
         }) {
             return Some((ShedPick::Row(index), ShedStep::EmptyUnimproved));
-        }
-        // 7. A warrior, unconditionally.
-        if let Some(index) = self.staffed_role_row(&LaborTarget::Warrior) {
-            return Some((ShedPick::Row(index), ShedStep::Warrior));
         }
         // 8. A keeper below the demand — improvements begin to rot. A Roadwork keeper first, then a
         //    site hand below its keeping need, least-productive improved site first. A site
@@ -9903,45 +9964,6 @@ mod tests {
         assert_eq!(allocation.homeward[0].cargo, CARGO, "...nor their cargo");
     }
 
-    /// **STEP 2 — A WARRIOR GIVES WHILE NOTHING THREATENS THE BAND**, ahead of a keeper the bill does
-    /// not need. Threaten the band and the same allocation sheds the spare keeper instead: the guard
-    /// drops to step 7, below every row that had nothing invested in it.
-    #[test]
-    fn an_unthreatened_warrior_gives_before_a_spare_keeper_and_a_threatened_one_does_not() {
-        let allocation = LaborAllocation {
-            assignments: vec![
-                staffed_forage(PATCH_A, 3),
-                staffed_role(LaborTarget::Warrior, 2),
-                staffed_role(LaborTarget::Roadwork, 2),
-            ],
-            ..Default::default()
-        };
-        let spare = ShedFacts {
-            spare_roadwork_keepers: 1,
-            ..Default::default()
-        };
-
-        let mut unthreatened = allocation.clone();
-        assert_eq!(
-            shed_targets(&unthreatened.normalize(6, spare.clone())),
-            vec![LaborTarget::Warrior],
-            "a guard against nothing is the cheapest hand in the allocation"
-        );
-
-        let mut threatened = allocation;
-        assert_eq!(
-            shed_targets(&threatened.normalize(
-                6,
-                ShedFacts {
-                    threatened: true,
-                    ..spare
-                }
-            )),
-            vec![LaborTarget::Roadwork],
-            "under a real threat the guard stays and the spare keeper goes instead"
-        );
-    }
-
     /// **STEP 3 — A ROAD KEEPER ABOVE THE DEMAND GIVES BEFORE ANY SOURCE THINS.** Nothing rots: the
     /// road bill is still met in full. Roadwork is the one keeping pool; a site's keeping hands sit
     /// in its own row (`docs/plan_site_crews.md` §2.6).
@@ -9994,7 +10016,6 @@ mod tests {
         };
         let facts = ShedFacts {
             sources: vec![kept_site(4.0), kept_site(1.5), SourceShedFacts::default()],
-            threatened: true,
             ..Default::default()
         };
         let shed = allocation.normalize(5, facts);
@@ -10035,7 +10056,6 @@ mod tests {
             2,
             ShedFacts {
                 sources: vec![kept_site(4.0), kept_site(4.0)],
-                threatened: true,
                 ..Default::default()
             },
         );
@@ -10549,43 +10569,6 @@ mod tests {
         );
     }
 
-    /// **STEP 6 — AN UNIMPROVED ROW ENDS BEFORE THE GUARD STANDS DOWN.** Pulling the guard under a
-    /// real threat can cost people; losing a row nothing was invested in cannot.
-    #[test]
-    fn a_row_with_nothing_invested_in_it_ends_before_a_threatened_warrior_gives() {
-        let mut allocation = LaborAllocation {
-            assignments: vec![
-                staffed_forage(PATCH_A, 1),
-                staffed_role(LaborTarget::Warrior, 2),
-            ],
-            last_yields: vec![realized(3.0), SourceYield::ZERO],
-            ..Default::default()
-        };
-        let shed = allocation.normalize(
-            2,
-            ShedFacts {
-                threatened: true,
-                ..Default::default()
-            },
-        );
-        assert_eq!(shed_targets(&shed), vec![staffed_forage(PATCH_A, 0).target]);
-        assert!(
-            !shed[0].row_survived(),
-            "nothing is left there, so this is the lapse and not a trim"
-        );
-        assert_eq!(
-            allocation.assignments.len(),
-            1,
-            "the emptied row is DROPPED, not left rendered as worked by a crew of nobody"
-        );
-        assert_eq!(
-            allocation.last_yields.len(),
-            1,
-            "and its telemetry goes too"
-        );
-        assert_eq!(allocation.workers_on(&LaborTarget::Warrior), 2);
-    }
-
     /// **STEP 8 BEFORE STEP 9 — RATHER LET AN IMPROVEMENT ROT THAN LEAVE IT WITH NO CREW.** Rot is
     /// gradual and recoverable; an improved source with no take crew still owes its upkeep and now
     /// pays nothing.
@@ -10610,7 +10593,6 @@ mod tests {
                     SourceShedFacts::default(),
                 ],
                 // The bill needs every keeper it has, so step 3 finds nothing.
-                threatened: true,
                 ..Default::default()
             },
         );
@@ -10637,7 +10619,6 @@ mod tests {
                 improved: true,
                 ..Default::default()
             }],
-            threatened: true,
             ..Default::default()
         };
         let shed = allocation.normalize(0, facts);
@@ -10661,13 +10642,12 @@ mod tests {
             assignments: vec![
                 staffed_forage(PATCH_A, 2),
                 staffed_role(LaborTarget::Roadwork, 2),
-                staffed_role(LaborTarget::Warrior, 1),
             ],
             builds: vec![queued_on(PATCH_A)],
-            last_yields: vec![realized(6.0); 3],
+            last_yields: vec![realized(6.0); 2],
             ..Default::default()
         };
-        assert_eq!(allocation.assigned_total(), 5);
+        assert_eq!(allocation.assigned_total(), 4);
         let shed = allocation.normalize(
             2,
             ShedFacts {
@@ -10677,12 +10657,8 @@ mod tests {
         );
         assert_eq!(
             shed_targets(&shed),
-            vec![
-                LaborTarget::Warrior,
-                LaborTarget::Roadwork,
-                staffed_forage(PATCH_A, 0).target,
-            ],
-            "steps 2, 3 then 5 — and list position had nothing to do with any of it"
+            vec![LaborTarget::Roadwork, staffed_forage(PATCH_A, 0).target,],
+            "steps 3 then 5 — and list position had nothing to do with any of it"
         );
     }
 

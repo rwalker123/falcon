@@ -111,6 +111,9 @@ var _mark_check_pending: bool = false
 const FILL_OVERFLOW_TOLERANCE := 0.5
 var _subject_fit_last_height: float = NAN
 
+## The sighted-army card's `Attack`: the HUD opens the attack picker for this army.
+signal army_attack_requested(enemy_unit: int)
+
 func _init(selection: HudSelectionState, band_labor: HudBandLaborState,
         selectioncard: SelectionCardController, drawercompose: DrawerComposeController,
         bandpanel: BandPanelController, banddetail: BandDetailLines, host: Node,
@@ -153,6 +156,8 @@ func render_subject_drawer(from_selection: bool = false) -> void:
     _bandpanel.detach_verb_form()
     if _selection.subject() == HudSelectionState.SUBJECT_LAND:
         _render_land_drawer()
+    elif _selection.subject() == HudSelectionState.SUBJECT_ARMY:
+        _render_army_drawer()
     else:
         _render_occupant_drawer(from_selection)
     _mount_verb_form()
@@ -184,6 +189,35 @@ func on_forecast_answered(subject: String) -> void:
         String(unit.get("expedition_target_herd", "")).strip_edges())
     if shown == subject:
         render_subject_drawer()
+
+## **THE SIGHTED-ARMY CARD** -- read-only: the army's name, people, warriors, heading and when it was seen, with
+## `Attack` while it is in sight. The button asks the HUD (`army_attack_requested`) to open the attack picker;
+## this controller holds neither the order of battle nor the picker.
+func _render_army_drawer() -> void:
+    if _occupant_detail == null:
+        return
+    if _tile_detail != null:
+        _tile_detail.visible = false
+    if _herd_assign_controls != null:
+        _herd_assign_controls.visible = false
+    var army := _selection.army()
+    _occupant_detail.visible = true
+    _occupant_detail.text = DetailFormat.detail_bbcode(HudArmyVocab.sighted_card_lines(army, _band_labor.current_turn()))
+    if _allocation_panel == null:
+        return
+    HudWidgets.clear_children(_allocation_panel)
+    _allocation_panel.visible = bool(army.get("in_sight", true))
+    if not _allocation_panel.visible:
+        return
+    var attack := Button.new()
+    attack.name = "ArmyAttackButton"
+    attack.text = HudArmyVocab.SIGHTED_CARD_ATTACK_TEXT
+    attack.tooltip_text = HudArmyVocab.SIGHTED_CARD_ATTACK_TOOLTIP
+    attack.focus_mode = Control.FOCUS_NONE
+    HudStyle.apply_button(attack, "armed")
+    var enemy := int(army.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
+    attack.pressed.connect(func() -> void: army_attack_requested.emit(enemy))
+    _allocation_panel.add_child(attack)
 
 ## The LAND drawer: the terrain rows + the "Assign foragers" compose block (the land's only action).
 ## On a hex the player cannot see it also carries the unknown-contents statement — see below.

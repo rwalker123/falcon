@@ -20,6 +20,7 @@ pub mod deposits;
 pub mod herds;
 pub mod labor;
 pub mod pens;
+pub mod rivals;
 pub mod roads;
 pub mod rungs;
 pub mod tiles;
@@ -43,6 +44,7 @@ pub use deposits::DepositEntry;
 pub use herds::{HerdEntry, HerdOrigin, ScenarioHerdSetup};
 pub use labor::LaborEntry;
 pub use pens::PenEntry;
+pub use rivals::RivalEntry;
 pub use tiles::TileOverride;
 
 use crate::command_seam::{
@@ -290,6 +292,9 @@ pub struct ScenarioFile {
     pub herds: Vec<HerdEntry>,
     /// World state, not a faction's: a deposit has no owner.
     pub deposits: Vec<DepositEntry>,
+    /// The seats a dev launcher plays with an AI (`run_stack.sh --scenario`); the sim only checks
+    /// them and applies nothing. A required key: `[]` for none.
+    pub rivals: Vec<RivalEntry>,
     /// Config tuners this scenario's world is built on: a `ConfigOverrideKind` name (`settlement_stage`,
     /// `leadership`, ...) to a **sparse patch** object, the shape `set_config_override` takes. A
     /// required key: `{}` for none. Applied only to the world this file builds, never to the next
@@ -552,6 +557,7 @@ pub fn parse_scenario(
     );
     herds::check(&file.herds, &file.world, ctx, &mut refusals);
     deposits::check(&file.deposits, ctx, &mut refusals);
+    rivals::check(&file.rivals, &file.factions, &mut refusals);
     match profile {
         Some(profile) if refusals.is_empty() => Ok(ScenarioPlan {
             file,
@@ -746,7 +752,7 @@ pub(crate) fn herd_scenario_id(index: usize) -> String {
 const TILES_NOT_EXPORTED_NOTE: &str = "tile overrides are not exported";
 /// The line a world holding a tribe writes: the file founds one only from its `tribes` section.
 const TRIBES_NOT_EXPORTED_NOTE: &str =
-    "tribes are not exported: a reload earns them again, or name them in a `tribes` section";
+    "tribes are not exported (nor the soldiers of their guards): a reload earns them again, or name them in a `tribes` section and each band's `soldiers`";
 
 /// **The `world` section of the live game**: the arguments it was built from, read off the config the
 /// build wrote them into.
@@ -824,6 +830,7 @@ pub fn export_scenario(world: &mut World, name: &str) -> ScenarioExport {
         tiles: Vec::new(),
         herds: herd_entries,
         deposits,
+        rivals: Vec::new(),
         config: world
             .get_resource::<ScenarioConfigPatches>()
             .map(|patches| patches.0.clone())
@@ -1034,8 +1041,13 @@ pub fn finish_scenario(
     // band's own row holds. The reservation is removed whichever way the replay ends.
     world.insert_resource(labor::reservations(&setup, &herds));
     bands::apply_leaders(world, &setup, &mut refusals);
+    bands::apply_militia(world, &setup);
     if refusals.is_empty() {
         tribes::apply(world, &setup, &mut refusals);
+    }
+    if refusals.is_empty() {
+        bands::apply_army_learning(world, &setup);
+        bands::apply_soldiers(world, &setup, &mut refusals);
     }
     let labor_replay: Result<(), ()> = 'labor: {
         // **Labor after every faction's outfit** (plan section 2.8 step 6): the outfit is an ordinary

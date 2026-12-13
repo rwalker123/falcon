@@ -2173,6 +2173,7 @@ func _ready() -> void:
 	await _remembered_band_states()
 	await _station_badge_states()
 	await _remembered_band_name_states()
+	await _unit_symbol_states()
 
 	_finish()
 
@@ -8326,3 +8327,318 @@ func _band_ancestors_states() -> void:
 		food_slot == 1)
 	_assert_map("sacred ground — a herd on that tile follows into slot 2 (got %d)" % herd_slot,
 		herd_slot == 2)
+
+
+## **STATE "unit symbols" -- THE NATO-STYLE SYMBOLS ON THE MAP.** My own placed units (rectangle frames) beside
+## another people's (diamonds): a garrisoned home guard (no symbol) in a battle, a stack of two,
+## a fan of four (`x4`), an army with a subordinate (headquarters staff), one engaged unit, one cut off from
+## supply, a sighted raider with a heading and a last-seen army (dashed, fading). Rendered at the three zoom
+## levels, then the legend. Judged by the PNGs (`map_unit_symbols_*.png`, `unit_symbol_legend.png`) and by the
+## spec model the renderer built.
+const SYMBOL_BAND_ID := 7
+const SYMBOL_TURN := 20
+const SYMBOL_HOME_TILE := Vector2i(8, 6)
+const SYMBOL_STACK_TILE := Vector2i(5, 4)
+const SYMBOL_FAN_TILE := Vector2i(11, 3)
+const SYMBOL_ENGAGED_TILE := Vector2i(11, 8)
+const SYMBOL_STAFF_TILE := Vector2i(3, 8)
+const SYMBOL_SUPPLY_TILE := Vector2i(3, 9)
+const SYMBOL_RAIDER_TILE := Vector2i(9, 3)
+const SYMBOL_LAST_SEEN_TILE := Vector2i(13, 6)
+const SYMBOL_LAST_SEEN_AGO := 4
+const SYMBOL_FAN_COUNT := 4
+## An own scouting party following the raider, and another people's scouts the viewer has sighted.
+const SYMBOL_OWN_SCOUT_TILE := Vector2i(6, 2)
+const SYMBOL_SEEN_SCOUT_TILE := Vector2i(13, 3)
+const SYMBOL_OWN_SCOUT_BAND := 21
+const SYMBOL_RAIDER_UNIT := 101
+## The server's synthetic key for an enemy recon party in the sighted list: 2^62 + a band id.
+const SYMBOL_SEEN_SCOUT_UNIT := (1 << 62) + 3
+const SYMBOL_SCOUT_SIZE := 3
+const SYMBOL_SEEN_SCOUT_FACTION := 2
+## The grids the three zoom levels render on: the harness's own 16x12 (hexes big enough for names), a
+## middling one (icons and level marks, no names) and the far-zoom one (frames only).
+const SYMBOL_MID_GRID := Vector2i(FAR_GRID_W, FAR_GRID_H)
+const SYMBOL_FAR_GRID := Vector2i(110, 80)
+const SYMBOL_CROP_HALF := 90.0
+const SYMBOL_LEGEND_FRAME := "unit_symbol_legend"
+
+func _symbol_unit(id: int, name: String, kind: String, parent: int, tile: Vector2i, warriors: int,
+		level: int, status: String = "home") -> Dictionary:
+	return {"id": id, "name": name, "kind": kind, "parent": parent, "x": tile.x, "y": tile.y,
+		"warriors": warriors, "level": level, "status": status, "home_band": SYMBOL_BAND_ID, "has_home_band": true,
+		"battle": 0, "in_supply": true, "target_band": 0, "target_unit": 0}
+
+func _symbol_army() -> Array:
+	var units: Array = []
+	units.append(_symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4))
+	var home := _symbol_unit(2, "Home squad", "squad", 1, SYMBOL_HOME_TILE, 12, 0)
+	home["battle"] = 1
+	units.append(home)
+	var spears := _symbol_unit(3, "Spear company", "unit", 1, SYMBOL_STACK_TILE, 20, 1, "marching")
+	spears["target_band"] = SYMBOL_BAND_ID
+	units.append(spears)
+	units.append(_symbol_unit(4, "Axe company", "unit", 1, SYMBOL_STACK_TILE, 14, 1, "marching"))
+	var wolves := _symbol_unit(6, "Wolf company", "unit", 1, SYMBOL_ENGAGED_TILE, 9, 1, "engaged")
+	wolves["battle"] = 2
+	units.append(wolves)
+	units.append(_symbol_unit(8, "Third Army", "unit", 1, SYMBOL_STAFF_TILE, 30, 3, "marching"))
+	var cut_off := _symbol_unit(9, "Far company", "unit", 8, SYMBOL_SUPPLY_TILE, 6, 1, "marching")
+	cut_off["target_band"] = SYMBOL_BAND_ID
+	cut_off["in_supply"] = false
+	units.append(cut_off)
+	for i in range(SYMBOL_FAN_COUNT):
+		units.append(_symbol_unit(10 + i, "Squad %d" % (i + 1), "unit", 1, SYMBOL_FAN_TILE, 5 + i, 0, "marching"))
+	return units
+
+func _symbol_sighted() -> Array:
+	return [
+		{"unit": 101, "faction": 1, "unit_name": "Raiders", "people_name": "Red Fen", "x": SYMBOL_RAIDER_TILE.x,
+			"y": SYMBOL_RAIDER_TILE.y, "size": 18, "first_seen_turn": 14, "level": 1, "level_word": "Company",
+			"status": "marching", "prev_x": SYMBOL_RAIDER_TILE.x - 1, "prev_y": SYMBOL_RAIDER_TILE.y,
+			"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY},
+		{"unit": 102, "faction": 2, "unit_name": "Stone Ward", "people_name": "Cairn", "x": SYMBOL_LAST_SEEN_TILE.x,
+			"y": SYMBOL_LAST_SEEN_TILE.y, "size": 25, "first_seen_turn": 8, "level": 2, "level_word": "Host",
+			"status": "arrived", "prev_x": SYMBOL_LAST_SEEN_TILE.x, "prev_y": SYMBOL_LAST_SEEN_TILE.y,
+			"in_sight": false, "last_seen_turn": SYMBOL_TURN - SYMBOL_LAST_SEEN_AGO,
+			"kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY},
+		{"unit": SYMBOL_SEEN_SCOUT_UNIT, "faction": SYMBOL_SEEN_SCOUT_FACTION, "unit_name": "Cairn Scouts",
+			"people_name": "Cairn", "x": SYMBOL_SEEN_SCOUT_TILE.x, "y": SYMBOL_SEEN_SCOUT_TILE.y,
+			"size": SYMBOL_SCOUT_SIZE, "first_seen_turn": 18, "level": 0, "level_word": "recon",
+			"status": "following", "prev_x": SYMBOL_SEEN_SCOUT_TILE.x, "prev_y": SYMBOL_SEEN_SCOUT_TILE.y,
+			"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_SCOUTS},
+	]
+
+func _symbol_own_scouts() -> Dictionary:
+	var party := _expedition(SYMBOL_OWN_SCOUT_BAND, SYMBOL_OWN_SCOUT_TILE.x, SYMBOL_OWN_SCOUT_TILE.y, "outbound")
+	party["band_id"] = SYMBOL_OWN_SCOUT_BAND
+	party[UnitSymbolRenderer.PARTY_FOLLOW_KEY] = SYMBOL_RAIDER_UNIT
+	return party
+
+func _symbol_spec(specs: Array, id: int, side: String) -> Dictionary:
+	for spec in specs:
+		if int(spec[UnitSymbolRenderer.SPEC_ID]) == id and String(spec[UnitSymbolRenderer.SPEC_SIDE]) == side:
+			return spec
+	return {}
+
+func _center_symbols_on(tile: Vector2i) -> void:
+	_map._fit_map_to_view()
+	_map.pan_offset += get_viewport().get_visible_rect().size * 0.5 \
+		- _map._hex_center(tile.x, tile.y, _map.last_hex_radius, _map.last_origin)
+	_map.queue_redraw()
+
+## Show the symbols fixture on a grid of `dims` (the units sit in its top-left 16x12 corner), the map fitted.
+func _display_symbol_grid(dims: Vector2i) -> void:
+	var snapshot := _snapshot_stack(1)
+	(snapshot["populations"][0] as Dictionary)["band_id"] = SYMBOL_BAND_ID
+	(snapshot["populations"] as Array).append(_symbol_own_scouts())
+	snapshot["turn"] = SYMBOL_TURN
+	snapshot["grid"] = {"width": dims.x, "height": dims.y, "wrap_horizontal": false}
+	var terrain: Array = []
+	terrain.resize(dims.x * dims.y)
+	terrain.fill(TERRAIN_ID)
+	snapshot["overlays"] = {"terrain": terrain}
+	_display_snapshot(snapshot)
+	_map.set_army_units(_symbol_army())
+	_map.set_sighted_armies(_symbol_sighted())
+	_map.selected_unit_id = -1
+	_center_symbols_on(SYMBOL_HOME_TILE)
+
+func _unit_symbol_states() -> void:
+	_map.set_fow_enabled(false)
+	_map.set_labor_pending({})
+	_map.selected_herd_id = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	_map.set_connections([])
+	_map.set_current_turn(SYMBOL_TURN)
+	_map.set_battle_rows([{"id": 1, "camp": SYMBOL_BAND_ID, "groups": [{"kind": "army"}, {"kind": "militia"}]}])
+	_map.selected_unit_id = -1
+	_display_symbol_grid(SYMBOL_FAR_GRID)
+	await _settle()
+	var far_lod: int = UnitSymbolRenderer.lod_for_radius(_map.last_hex_radius)
+	var far_radius: float = _map.last_hex_radius
+	await _save("map_unit_symbols_far")
+	_display_symbol_grid(SYMBOL_MID_GRID)
+	await _settle()
+	var mid_lod: int = UnitSymbolRenderer.lod_for_radius(_map.last_hex_radius)
+	var mid_radius: float = _map.last_hex_radius
+	await _save("map_unit_symbols_mid")
+	_display_symbol_grid(Vector2i(GRID_W, GRID_H))
+	await _settle()
+	var near_lod: int = UnitSymbolRenderer.lod_for_radius(_map.last_hex_radius)
+	var near_radius: float = _map.last_hex_radius
+	await _save("map_unit_symbols_near")
+	for crop in [["home", SYMBOL_HOME_TILE], ["stack", SYMBOL_STACK_TILE], ["raider", SYMBOL_RAIDER_TILE],
+			["scouts", SYMBOL_OWN_SCOUT_TILE], ["seen_scouts", SYMBOL_SEEN_SCOUT_TILE]]:
+		await _save_crop_px("map_unit_symbols_%s" % crop[0],
+			_map._hex_center(crop[1].x, crop[1].y, _map.last_hex_radius, _map.last_origin), SYMBOL_CROP_HALF)
+	_center_symbols_on(SYMBOL_FAN_TILE)
+	await _settle()
+	await _save("map_unit_symbols_fan")
+	_assert_map("unit symbols - zoom ladder reads far < mid < near (radius %.1f / %.1f / %.1f)" % [far_radius, mid_radius, near_radius],
+		far_lod < mid_lod and mid_lod < near_lod)
+	var specs: Array = _map.unit_symbol_specs()
+	var own := 0
+	var other := 0
+	for spec in specs:
+		if String(spec[UnitSymbolRenderer.SPEC_SIDE]) == UnitSymbolRenderer.SIDE_OWN:
+			own += 1
+		else:
+			other += 1
+	# Every unit but the army root (no tile) and the garrisoned home guard, plus the own scouting party.
+	_assert_map("unit symbols - every placed own unit and sighted army has a spec, the army root and the garrison none (%d own, %d other)" % [own, other],
+		own == _symbol_army().size() - 2 + 1 and other == 3)
+	var own_scouts := _symbol_spec(specs, -SYMBOL_OWN_SCOUT_BAND, UnitSymbolRenderer.SIDE_OWN)
+	_assert_map("unit symbols - an own scouting party is a reconnaissance team (Ø) following the raider",
+		String(own_scouts.get(UnitSymbolRenderer.SPEC_KIND, "")) == UnitSymbolRenderer.KIND_SCOUTS
+		and String(own_scouts.get(UnitSymbolRenderer.SPEC_FUNCTION, "")) == UnitSymbolIcons.FUNCTION_RECONNAISSANCE
+		and int(own_scouts.get(UnitSymbolRenderer.SPEC_LEVEL, 0)) == UnitSymbolRenderer.LEVEL_TEAM
+		and String(own_scouts.get(UnitSymbolRenderer.SPEC_NAME, "")) == "Recon"
+		and own_scouts.get(UnitSymbolRenderer.SPEC_TARGET_TILE, Vector2i(-1, -1)) == SYMBOL_RAIDER_TILE)
+	var seen_scouts := _symbol_spec(specs, SYMBOL_SEEN_SCOUT_UNIT, UnitSymbolRenderer.SIDE_OTHER)
+	_assert_map("unit symbols - another people's sighted scouts are a diamond reconnaissance team in their colour",
+		String(seen_scouts.get(UnitSymbolRenderer.SPEC_KIND, "")) == UnitSymbolRenderer.KIND_SCOUTS
+		and String(seen_scouts.get(UnitSymbolRenderer.SPEC_FUNCTION, "")) == UnitSymbolIcons.FUNCTION_RECONNAISSANCE
+		and int(seen_scouts.get(UnitSymbolRenderer.SPEC_LEVEL, 0)) == UnitSymbolRenderer.LEVEL_TEAM
+		and String(seen_scouts.get(UnitSymbolRenderer.SPEC_NAME, "")) == "their recon"
+		and int(seen_scouts.get(UnitSymbolRenderer.SPEC_FACTION, -1)) == SYMBOL_SEEN_SCOUT_FACTION)
+	var home := _symbol_spec(specs, 2, UnitSymbolRenderer.SIDE_OWN)
+	_assert_map("unit symbols - a garrisoned home guard draws no symbol, even in a battle",
+		home.is_empty())
+	_assert_map("unit symbols - a unit with a subordinate carries the headquarters staff",
+		bool(_symbol_spec(specs, 8, UnitSymbolRenderer.SIDE_OWN).get(UnitSymbolRenderer.SPEC_COMMAND, false))
+		and not bool(_symbol_spec(specs, 4, UnitSymbolRenderer.SIDE_OWN).get(UnitSymbolRenderer.SPEC_COMMAND, true)))
+	_assert_map("unit symbols - a marching unit out of supply wears the amber dot",
+		bool(_symbol_spec(specs, 9, UnitSymbolRenderer.SIDE_OWN).get(UnitSymbolRenderer.SPEC_OUT_OF_SUPPLY, false)))
+	_assert_map("unit symbols - a marching unit heads for its band's tile",
+		_symbol_spec(specs, 3, UnitSymbolRenderer.SIDE_OWN).get(UnitSymbolRenderer.SPEC_TARGET_TILE, Vector2i(-1, -1))
+			== SYMBOL_HOME_TILE)
+	var raider := _symbol_spec(specs, 101, UnitSymbolRenderer.SIDE_OTHER)
+	_assert_map("unit symbols - a sighted army in sight is solid and heads the way it was going",
+		bool(raider.get(UnitSymbolRenderer.SPEC_IN_SIGHT, false)) and bool(raider.get(UnitSymbolRenderer.SPEC_HEADING, false)))
+	var ghost := _symbol_spec(specs, 102, UnitSymbolRenderer.SIDE_OTHER)
+	_assert_map("unit symbols - a last-seen army is out of sight and %d turns old" % SYMBOL_LAST_SEEN_AGO,
+		not bool(ghost.get(UnitSymbolRenderer.SPEC_IN_SIGHT, true))
+		and int(ghost.get(UnitSymbolRenderer.SPEC_TURNS_AGO, 0)) == SYMBOL_LAST_SEEN_AGO)
+	_assert_map("unit symbols - an unknown function key draws as infantry, never blank",
+		UnitSymbolIcons.resolve("no_such_function") == UnitSymbolIcons.DEFAULT_FUNCTION
+		and UnitSymbolIcons.resolve("") == UnitSymbolIcons.DEFAULT_FUNCTION)
+	_assert_map("unit symbols - the legend table registers a drawer for every key",
+		UnitSymbolRenderer.style.function_keys().size() == 26 and UnitSymbolRenderer.style.modifier_keys().size() == 7)
+	await _unit_symbol_camp_states()
+	await _camp_story_marks_state()
+	await _unit_symbol_legend_state()
+
+## **THE GUARD AT HOME, THE SALLY, THE ENEMY AT THE GATES -- ONE SYMBOL EACH, THE CAMP'S TENT UNTOUCHED.** The home guard
+## standing in camp draws nothing (the tent says so); out on the next hex it is a symbol; an enemy army standing at the
+## gates is its own people's symbol and never also the tent of the band it came from.
+const SYMBOL_SALLY_TILE := Vector2i(7, 6)
+const SYMBOL_GATES_TILE := Vector2i(9, 6)
+const SYMBOL_GATES_UNIT := 103
+const SYMBOL_CAMP_BAND_UNIT := 3
+const SYMBOL_GATES_FACTION := 1
+const SYMBOL_GATES_BAND_ENTITY := 90
+const SYMBOL_GATES_SIZE := 14
+
+func _symbol_gates_sighted() -> Array:
+	return [{"unit": SYMBOL_GATES_UNIT, "faction": SYMBOL_GATES_FACTION, "unit_name": "1st Ten", "people_name": "Rookhollow",
+		"x": SYMBOL_GATES_TILE.x, "y": SYMBOL_GATES_TILE.y, "size": SYMBOL_GATES_SIZE, "first_seen_turn": SYMBOL_TURN - 1,
+		"level": 1, "level_word": "Company", "status": HudArmyVocab.STATUS_AT_GATES, "prev_x": SYMBOL_GATES_TILE.x + 1,
+		"prev_y": SYMBOL_GATES_TILE.y, "in_sight": true, "last_seen_turn": SYMBOL_TURN,
+		"kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}]
+
+## Show one camp-hex scenario on a grid of `dims`. `foreign` puts a real foreign camp on the gates hex (the sim sends no
+## band row for an army, so a band row there is always a camp).
+func _display_camp_scenario(dims: Vector2i, army: Array, sighted: Array, foreign: bool) -> void:
+	var snapshot := _snapshot_stack(1)
+	(snapshot["populations"][0] as Dictionary)["band_id"] = SYMBOL_BAND_ID
+	if foreign:
+		var other := _band_at(SYMBOL_GATES_BAND_ENTITY, SYMBOL_GATES_TILE.x, SYMBOL_GATES_TILE.y, STAGE_NOMADIC, SYMBOL_GATES_FACTION)
+		other["id"] = "Rookhollow"
+		(snapshot["populations"] as Array).append(other)
+	snapshot["turn"] = SYMBOL_TURN
+	snapshot["grid"] = {"width": dims.x, "height": dims.y, "wrap_horizontal": false}
+	var terrain: Array = []
+	terrain.resize(dims.x * dims.y)
+	terrain.fill(TERRAIN_ID)
+	snapshot["overlays"] = {"terrain": terrain}
+	_display_snapshot(snapshot)
+	_map.set_army_units(army)
+	_map.set_sighted_armies(sighted)
+	_map.set_battle_rows([])
+	_map.selected_unit_id = -1
+	_center_symbols_on(SYMBOL_HOME_TILE)
+
+func _symbol_home_army(guard_status: String, guard_tile: Vector2i) -> Array:
+	var guard := _symbol_unit(2, "Home squad", "squad", 1, guard_tile, 12, 0, guard_status)
+	# The band's own unit stands in camp too (the shape a fresh game opens on); it must draw nothing there.
+	var band_unit := _symbol_unit(SYMBOL_CAMP_BAND_UNIT, "Rushford", "guard", 1, SYMBOL_HOME_TILE, 4, 0, "home")
+	return [_symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4), band_unit, guard]
+
+func _unit_symbol_camp_states() -> void:
+	for scenario in [["near", Vector2i(GRID_W, GRID_H)], ["mid", SYMBOL_MID_GRID], ["far", SYMBOL_FAR_GRID]]:
+		var dims: Vector2i = scenario[1]
+		var tag: String = scenario[0]
+		_display_camp_scenario(dims, _symbol_home_army("home", SYMBOL_HOME_TILE), [], false)
+		await _settle()
+		await _save("map_unit_symbols_camp_%s" % tag)
+		if tag == "near":
+			_assert_map("unit symbols - the band's unit and the home guard standing in camp draw no symbol, only the tent",
+				_map.unit_symbol_specs().is_empty())
+		_display_camp_scenario(dims, _symbol_home_army("marching", SYMBOL_SALLY_TILE), [], false)
+		await _settle()
+		await _save("map_unit_symbols_sally_%s" % tag)
+		if tag == "near":
+			var sally := _symbol_spec(_map.unit_symbol_specs(), 2, UnitSymbolRenderer.SIDE_OWN)
+			_assert_map("unit symbols - a home guard sallied out is a symbol on its own hex",
+				not sally.is_empty() and sally.get(UnitSymbolRenderer.SPEC_TILE, Vector2i(-1, -1)) == SYMBOL_SALLY_TILE)
+		_display_camp_scenario(dims, _symbol_home_army("home", SYMBOL_HOME_TILE), _symbol_gates_sighted(), false)
+		await _settle()
+		await _save("map_unit_symbols_gates_%s" % tag)
+		if tag == "near":
+			var specs: Array = _map.unit_symbol_specs()
+			var gates := _symbol_spec(specs, SYMBOL_GATES_UNIT, UnitSymbolRenderer.SIDE_OTHER)
+			_assert_map("unit symbols - an enemy army at the gates is one symbol in its people's colour",
+				not gates.is_empty() and int(gates.get(UnitSymbolRenderer.SPEC_FACTION, -1)) == SYMBOL_GATES_FACTION
+				and specs.size() == 1)
+			_assert_map("unit symbols - the sim sends no band row for the army, so no band token is drawn on that hex",
+				not (_map.band_label_tiles() as Array).has(SYMBOL_GATES_TILE))
+			# A real foreign camp on the same hex keeps its token: the client hides no band by the hex it shares.
+			_display_camp_scenario(dims, _symbol_home_army("home", SYMBOL_HOME_TILE), _symbol_gates_sighted(), true)
+			await _settle()
+			_assert_map("unit symbols - a real foreign camp on a sighted army's hex keeps its band token",
+				(_map.band_label_tiles() as Array).has(SYMBOL_GATES_TILE)
+				and _symbol_spec(_map.unit_symbol_specs(), SYMBOL_GATES_UNIT, UnitSymbolRenderer.SIDE_OTHER).size() > 0)
+	_display_camp_scenario(Vector2i(GRID_W, GRID_H), _symbol_home_army("home", SYMBOL_HOME_TILE), [], false)
+
+## **THE CAMP-UNDER-ATTACK MARKS** (`CampStoryRenderer`): a dashed reach ring round the camp an army closes on and an
+## arrow from the army, the occupier's flag over an occupied camp, and a battlefield mark that fades over its turns.
+const STORY_FIELD_TURNS_LEFT := 2
+func _camp_story_marks_state() -> void:
+	_map.set_camp_story({
+		"closing": [{"from": SYMBOL_RAIDER_TILE, "to": SYMBOL_HOME_TILE}],
+		"occupied": [SYMBOL_STAFF_TILE],
+		"battlefields": [{"tile": SYMBOL_ENGAGED_TILE, "turns_left": STORY_FIELD_TURNS_LEFT}],
+	})
+	_center_symbols_on(SYMBOL_HOME_TILE)
+	await _settle()
+	await _save("map_camp_story")
+	var story: Dictionary = _map.camp_story_marks().story()
+	_assert_map("camp story - the map holds a reach ring and arrow, a flag and a battlefield mark",
+		story["closing"].size() == 1 and story["occupied"].size() == 1 and story["battlefields"].size() == 1)
+	_map.set_camp_story({})
+	await _settle()
+	_assert_map("camp story - an empty story draws nothing", _map.camp_story_marks().story().is_empty())
+
+func _unit_symbol_legend_state() -> void:
+	var legend := UnitSymbolLegend.new()
+	legend.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var layer := CanvasLayer.new()
+	layer.layer = SYMBOL_LEGEND_LAYER
+	add_child(layer)
+	layer.add_child(legend)
+	await _settle()
+	await _save(SYMBOL_LEGEND_FRAME)
+	layer.queue_free()
+	await _settle()
+const SYMBOL_LEGEND_LAYER := 100

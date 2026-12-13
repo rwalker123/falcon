@@ -17,7 +17,8 @@ use super::{
     band_scenario_id, round_export, ExportIds, ExportedBand, ScenarioContext, ScenarioRefusal,
 };
 use crate::components::{
-    BandBench, BandEquipment, BandId, Expedition, PopulationCohort, ResidentBand, Tile, FODDER,
+    BandBench, BandEquipment, BandId, Expedition, LaborAllocation, PopulationCohort, ResidentBand,
+    Tile, FODDER,
 };
 use crate::culture::{CultureManager, CultureOwner, CultureTraitAxis};
 use crate::dealings::PendingDealings;
@@ -70,6 +71,14 @@ pub struct FactionSection {
     /// Tribes founded at load (`tribes.rs`). Optional: absent founds none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tribes: Option<Vec<super::tribes::TribeEntry>>,
+    /// The unit sizes the faction's army has already learned beyond the Squad (#968): each one is
+    /// `army.battles_per_size` battles fought, registered through the game's own
+    /// `OrderOfBattle::register_battle`, so `1` opens a people that knows the second word of its
+    /// ladder (the Hundred, on the decimal ladder) and its guard grows to it under its government's
+    /// cap. Absent leaves the army knowing only the first size. `0` is refused: leave the key out;
+    /// a faction with no `tribes` entry has no guard to grow and is refused.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub army_sizes_learned: Option<u32>,
 }
 
 /// One band.
@@ -97,6 +106,16 @@ pub struct BandEntry {
     /// neither the kind nor the name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leader: Option<bool>,
+    /// The band's militia count (`warrior_settings militia=<n>`): the workers that answer when its
+    /// camp is attacked. Absent leaves the opening share the build turn gave it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub militia: Option<u32>,
+    /// The soldiers the band's government keeps standing at load (#968): the want of the band's
+    /// Squad in its tribe's (or city's) guard, filled by the levy at load. Valid only on a band in
+    /// a `tribes` entry that is the home of the guard's Squad ([`apply_soldiers`]). Absent leaves
+    /// the Squad empty, as a new tribe opens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub soldiers: Option<u32>,
     /// Absent leaves the band's bench auto-craft off, `true` switches it
     /// on after the outfit, as the server's `set_auto_craft` does.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -496,6 +515,7 @@ pub struct FactionSetup {
     pub pens: Vec<super::pens::PenEntry>,
     pub roads: Vec<super::roads::RoadEntry>,
     pub tribes: Option<Vec<super::tribes::TribeEntry>>,
+    pub army_sizes_learned: Option<u32>,
 }
 
 impl ScenarioSetup {
@@ -516,6 +536,7 @@ impl ScenarioSetup {
                     pens: section.pens.clone(),
                     roads: section.roads.clone(),
                     tribes: section.tribes.clone(),
+                    army_sizes_learned: section.army_sizes_learned,
                 })
                 .collect(),
             ..Self::default()
@@ -708,6 +729,152 @@ pub(super) fn apply_leaders(
     }
 }
 
+/// **The `militia` setter**: each band the file gives a militia count has it written onto its labor
+/// allocation, as `warrior_settings militia=<n>` does (the muster clamps it to the workers in camp).
+pub(super) fn apply_militia(world: &mut World, setup: &ScenarioSetup) {
+    for faction_setup in &setup.factions {
+        for entry in &faction_setup.bands {
+            let Some(count) = entry.militia else {
+                continue;
+            };
+            let Some(band) = setup.spawned.get(&entry.id).copied() else {
+                continue;
+            };
+            let mut query = world.query::<(&BandId, &mut LaborAllocation)>();
+            for (id, mut allocation) in query.iter_mut(world) {
+                if *id == band {
+                    allocation.militia = count;
+                }
+            }
+        }
+    }
+}
+
+/// **The `army_sizes_learned` setter** (#968): the faction's army has fought `n` x
+/// `army.battles_per_size` battles, each counted through the game's own
+/// `OrderOfBattle::register_battle` (so the learned size is capped at the top of the ladder as in
+/// play). Runs after the cities stand and before [`apply_soldiers`]; the sync that follows grows
+/// each guard to the size its people learned, under its government's cap (`guard_cap_tribe`,
+/// `guard_cap_city`).
+pub(super) fn apply_army_learning(world: &mut World, setup: &ScenarioSetup) {
+    for faction_setup in &setup.factions {
+        let Some(sizes) = faction_setup.army_sizes_learned else {
+            continue;
+        };
+        let config = world
+            .get_resource::<crate::army_config::ArmyConfigHandle>()
+            .map(|handle| handle.get())
+            .unwrap_or_default();
+        crate::army::sync_order_of_battle_world(world);
+        let mut oob = world.resource_mut::<crate::army::OrderOfBattle>();
+        for _ in 0..sizes.saturating_mul(config.battles_per_size) {
+            oob.register_battle(faction_setup.faction, &config);
+        }
+        crate::army::sync_order_of_battle_world(world);
+    }
+}
+
+/// **The `soldiers` setter** (#968): a band the file gives `soldiers: n` has a Squad homed at it in
+/// its government's guard asked for `n` (`unit_resize`, the verb's own body) and the tribe's levy
+/// pass then writes the band's Warrior row and staffs it (`rerun_and_restaff`, as every tribe verb
+/// does), so the Squad opens holding its soldiers instead of waiting turns for the levy. Runs after
+/// `tribes::apply` and [`apply_army_learning`].
+///
+/// A guard of size 0 is itself one Squad, standing at the tribe's band with the most working hands:
+/// only that band may carry `soldiers` (any other is refused at `factions[i].bands[j].soldiers`).
+/// A guard that has grown holds many Squads: a band with no Squad of its own gets a new one through
+/// `unit_new` (the verb's own body; it homes the Squad at the tribe's busiest band, so the loader
+/// re-homes it at the band the file names).
+pub(super) fn apply_soldiers(
+    world: &mut World,
+    setup: &ScenarioSetup,
+    refusals: &mut Vec<ScenarioRefusal>,
+) {
+    for faction_setup in &setup.factions {
+        for (j, entry) in faction_setup.bands.iter().enumerate() {
+            let Some(soldiers) = entry.soldiers else {
+                continue;
+            };
+            let Some(band) = setup.spawned.get(&entry.id).copied() else {
+                continue;
+            };
+            let path = format!("factions[{}].bands[{j}].soldiers", faction_setup.file_index);
+            crate::army::sync_order_of_battle_world(world);
+            let tribe = world
+                .resource::<crate::tribe::TribeRegistry>()
+                .tribe_of(band)
+                .map(|tribe| tribe.id);
+            let Some(tribe) = tribe else {
+                refusals.push(ScenarioRefusal::new(
+                    path,
+                    "this band is in no tribe: soldiers are a tribe's or city's guard",
+                ));
+                continue;
+            };
+            let squad = match squad_for(world, faction_setup.faction, tribe, band) {
+                Ok(squad) => squad,
+                Err(reason) => {
+                    refusals.push(ScenarioRefusal::new(path, reason));
+                    continue;
+                }
+            };
+            if let Err(refusal) = crate::army::orders::apply_unit_resize(
+                world,
+                faction_setup.faction,
+                squad.0,
+                soldiers,
+            ) {
+                refusals.push(ScenarioRefusal::new(path, refusal.to_string()));
+                continue;
+            }
+            crate::tribe_levy::rerun_and_restaff(world, tribe);
+        }
+    }
+}
+
+/// The Squad `soldiers` is asked of for `band` of `tribe`: the one already homed there, or (in a
+/// guard that holds more than one Squad) a new one raised through `unit_new` and homed at `band`.
+fn squad_for(
+    world: &mut World,
+    faction: FactionId,
+    tribe: crate::tribe::TribeId,
+    band: BandId,
+) -> Result<crate::army::UnitId, String> {
+    let oob = world.resource::<crate::army::OrderOfBattle>();
+    if let Some(&squad) = oob.home_squads(band).first() {
+        return Ok(squad);
+    }
+    // The unit the guard's Squads stand in; a size-0 guard is itself the one Squad and has none.
+    let parent = oob
+        .guard_of(tribe)
+        .filter(|guard| oob.get(*guard).is_some_and(|unit| unit.level > 0))
+        .and_then(|guard| {
+            oob.units
+                .values()
+                .find(|unit| unit.holds_soldiers() && oob.guard_above(unit.id) == Some(guard))
+                .and_then(|squad| squad.parent)
+        });
+    let Some(parent) = parent else {
+        return Err(
+            "this band is not the home of a Squad of its government's guard: the guard \
+             is one Squad (its people has learned no size beyond the first) and it stands at the \
+             tribe's band with the most working hands; give the faction `army_sizes_learned` \
+             to hold more than one"
+                .to_string(),
+        );
+    };
+    let made = crate::army::orders::apply_unit_new(world, faction, parent.0)
+        .map_err(|refusal| refusal.to_string())?;
+    if let Some(unit) = world
+        .resource_mut::<crate::army::OrderOfBattle>()
+        .units
+        .get_mut(&made.unit)
+    {
+        unit.band = Some(band);
+    }
+    Ok(made.unit)
+}
+
 /// The shares of a band's brackets, rounded to the export precision. The elders share is the remainder,
 /// so the three always sum to one and the loader's division by their sum changes nothing.
 fn export_ages(cohort: &PopulationCohort) -> Ages {
@@ -897,6 +1064,10 @@ fn export_band(
         .get::<BandBench>(band.entity)
         .is_some_and(|bench| bench.auto)
         .then_some(true);
+    let militia = world
+        .get::<LaborAllocation>(band.entity)
+        .map(|allocation| allocation.militia)
+        .filter(|count| *count > 0);
     let leader = world
         .get::<BandLeadership>(band.entity)
         .is_some_and(|leadership| leadership.leader.is_some())
@@ -931,6 +1102,8 @@ fn export_band(
         outfit,
         auto_craft,
         leader,
+        militia,
+        soldiers: None,
         stock,
     })
 }
@@ -983,6 +1156,7 @@ pub(super) fn export(
             pens: Vec::new(),
             roads: Vec::new(),
             tribes: None,
+            army_sizes_learned: None,
         })
         .collect()
 }

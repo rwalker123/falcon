@@ -278,6 +278,8 @@ const ZONE_TAB_PEOPLES := "Peoples"
 ## band zones' own questions one rung up: who the faction IS, what it is DOING, what it KNOWS, and
 ## who is OUT.
 const ZONE_TAB_FACTION := "Faction"
+## The faction page's order-of-battle tab (issue #968).
+const ZONE_TAB_ARMY := "Army"
 
 
 ## The FACTION page's other two band-zone blocks. **Settling is the sedentarization score under the
@@ -575,6 +577,14 @@ const HEART_NEVER_SEEN_TEXT := "never seen"
 const HEART_SEGMENT_SEPARATOR := " · "
 const HEART_DRIFTING_FORMAT := "Drifting away — grievance %.2f / %.2f"
 ## One sentence: the lever, and what happens at the threshold.
+## The band's wounded line under the PEOPLE key (hidden when all three are 0): the wounded (out of work and the fight
+## while they heal), the share unfit to fight and the share unable to work for good.
+const BAND_WOUNDED_KEY := "wounded"
+const BAND_UNFIT_KEY := "unfit_to_fight"
+const BAND_UNABLE_KEY := "unable_to_work"
+const WOUNDS_ROW_NODE := "WoundsRow"
+const WOUNDS_ROW_FORMAT := "%d wounded · %d unfit to fight · %d unable to work"
+const WOUNDS_ROW_TOOLTIP := "Wounded people are out of work and out of the fight while they heal. Some never fight again; a few can never work again. They stay in the band and keep eating."
 const HEART_TOOLTIP_FORMAT := "⚠ Cut off · breaks away at %.2f grievance\nFix: visit with a band · scout home"
 
 ## The band zone renders at DENSER TIERS as its box shrinks. **A TIER NEVER DROPS A BLOCK** — the zone
@@ -1046,6 +1056,8 @@ const PARTIES_LIST_MIN_HEIGHT := float(PARTIES_LIST_MIN_ROWS) * WORK_ROW_HEIGHT
 ## stays a pure function of dock / collapse / window. What it DOES report is declared by the builder
 ## from the zone's own BOX, which is geometry the panel states rather than anything the snapshot says.
 const BAND_ZONE_SCROLL_NAME := "BandZoneScroll"
+## The faction page's army zone scrolls inside its own sanctioned `ScrollContainer`.
+const ARMY_ZONE_SCROLL_NAME := "ArmyZoneScroll"
 
 ## A scroll rebuilt per snapshot carries the player's place across the rebuild (`BandPanelController.
 ## _restore_scroll_offset`). The meta marks a scroll whose restore has not finished, the two state keys

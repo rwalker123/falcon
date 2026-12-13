@@ -1192,3 +1192,17 @@ any lone positive. Sabotage-verified on two DISJOINT mutations: making `unstaffe
 answer `BUILD_STAFFED` fails exactly the sheet's note and the map's two unstaffed answers, while the
 card claims stay green (a different seam); making `HudBandLaborState._unstaffed_build` always answer
 `IMPROVEMENT_NONE` fails exactly the card's row.
+
+## Units on the hex (#850)
+
+The roster lists the units on the selected hex beside bands and herds, under a `Units` header
+(`ArmyTree.units_on_tile`, reached through a provider `Hud` hands the card — it holds neither the army nor the
+order of battle). An own unit's row (home guard included) emits `army_unit_requested`; `Hud` opens the order of
+battle on it (`OrderOfBattleController.show_unit`: focused under its parent, the unit selected). Another
+people's row lights `HudSelectionState.SUBJECT_ARMY`: a read-only drawer card (`HudArmyVocab.sighted_card_lines`
+— army, people, level, warriors, status, heading, in sight or last seen N turns ago) with `Attack` while the
+army is in sight, which asks `Hud` for the attack picker. A hex with exactly one unit and no band selects that
+unit's row on arrival. Selecting a non-MapView subject also emits `roster_occupant_selected("land", …)`, or the
+next snapshot's `refresh_selection_payload` restores a stale band over the card; `_resolve_auto_selected_subject`
+leaves an army subject alone; the lit army follows each new `sighted_armies` list and falls back to the land when
+it leaves it.

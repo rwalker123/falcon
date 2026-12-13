@@ -2,6 +2,7 @@
 paths:
   - "clients/godot_thin_client/src/scripts/ui/{BandMarkerRenderer,SecondaryMarkerRenderer}.gd"
   - "clients/godot_thin_client/src/scripts/ui/{IconSprites,FoodIcons,SiteSprites,StageSprites}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/{UnitSymbolRenderer,UnitSymbolStyle,NatoSymbolStyle,UnitSymbolIcons,CampStoryRenderer}.gd"
 ---
 
 <!-- Extracted verbatim from lines 1553-1605 of clients/godot_thin_client/CLAUDE.md at blob 20553fb8f9b193b80338a8c06765d511b81b601e
@@ -418,6 +419,9 @@ glyph.)
 
 | Script | Purpose |
 |--------|---------|
+| `ui/UnitSymbolRenderer.gd` | The map's unit symbols: `build_specs` (the pure model the harness asserts on), `draw_units` (grouping by hex, the battle ring, the home guard, the fan), `draw_symbol` (one symbol, also the legend's path). Holds only the `UnitSymbolStyle` interface |
+| `ui/UnitSymbolStyle.gd`, `ui/NatoSymbolStyle.gd` | The symbol style interface (frame by affiliation, function icon, level mark, modifiers) and its one implementation, NATO / APP-6 |
+| `ui/UnitSymbolIcons.gd` | The data-driven function-icon and modifier tables, procedural drawers |
 | `ui/ExpeditionSprites.gd` | Bundled art for the expedition map marker, keyed by mission id (`HudExpeditionVocab.EXPEDITION_MISSION_*`). `for_mission(mission) -> Texture2D`, `null` for hunt or an unknown mission, which is the renderer's cue to draw the glyph. The family's row is in `sprites-widgets.md` |
 
 ## MIGRATION MODE'S TWO MARKS — a 👣 on the band and a dashed ring on the herd (`docs/plan_roaming_bands.md`, #797)
@@ -544,3 +548,55 @@ band standing on its own sacred ground hid it.
 - **Size and look** are the secondary icon size (`MapView.secondary_icon_size`): a dark disc that diameter,
   a `HudStyle.BELIEF` ring, the `BeliefSprites` urn (the `⚱` glyph as fallback). It draws under the band
   tokens, where it no longer collides with them. The reach outlines and `show_belief_place` are unchanged.
+
+## UNIT SYMBOLS — NATO-style, drawn procedurally (`UnitSymbolRenderer`, #850)
+
+Every unit of the army section that has warriors and a hex (`UnitState.x/y`; the army root has none) is a
+symbol on the map, beside the band tokens; other peoples' armies come from `sighted_armies`. **The renderer
+knows no look.** It holds a `UnitSymbolStyle` (`UnitSymbolRenderer.style`, `NatoSymbolStyle` today) answering the
+frame for an affiliation, the function icon for a key, the level mark and the modifiers, so a second style is
+another subclass and touches neither the renderer nor the hex-click code.
+
+- **Frame.** A rectangle is my people's unit, a diamond another people's; the fill is that faction's colour
+  (`MapView.faction_color`). Broken edges mean routed, dashed edges and a faded fill mean last seen.
+- **LOD** by hex radius, the existing thresholds: far (below `ICON_MIN_DETAIL_RADIUS`) frame and strength bar
+  only; mid adds the function icon, modifiers and level mark; near (`BAND_NAME_PILL_MIN_RADIUS`) adds the
+  warrior count and the name, or "N turns ago" on a last-seen army.
+- **Strength bar** is warriors against the most this client has seen that unit field (a per-unit peak kept in
+  the renderer, cleared on world reset) — the wire carries no establishment.
+- **States.** Engaged: a pulsing ring on the hex (`0.5 + 0.5 sin` midpoint idiom, so a frozen harness clock
+  draws it deterministically). Out of supply: an amber dot (marching or arrived units only). Several units on a
+  hex fan like the band stack with `×N` past three, anchored upper-left when a band token holds the hex.
+- **Heading arrow.** An own unit points at its target (the chased army's tile, else the target band's, else
+  home for a returning unit); an enemy points the way it came from. Headings come from tile differences.
+- **A garrisoned unit is not drawn** (`HudArmyVocab.is_garrisoned`), whatever its kind, in battle or not. A unit
+  draws only out of garrison (marching, arrived, engaged, returning); a Squad sent out draws like any unit.
+  Today the only garrison is a unit's band camp (status `home`); a city or barracks garrison is the same rule.
+- **One symbol per army and per recon party.** Our own marching and recon parties (`is_scout_party`) are not also
+  drawn by `BandMarkerRenderer`. A foreign army or recon party never reaches it at all: the sim publishes it only as a
+  sighted army, with no band row (`factions.md` -> the redacted row), so a foreign band token on a sighted army's hex is a
+  real camp and is drawn. At most one symbol is drawn per hex (the top unit,
+  `x N` fan above the tent when a band token holds the hex), and a unit's caption is dropped on a band-token hex so it
+  never meets the name pill.
+- **Look.** Solid saturated people-colour fill, outline widths scaled with zoom (`OUTLINE_*` consts), a 1.5:1 friend
+  frame (`NatoSymbolStyle.FRAME_ASPECT`).
+
+**The function-icon table** (`UnitSymbolIcons.FUNCTION_ICONS`) registers the full APP-6 / MIL-STD-2525 land
+set, each key mapped to a procedural drawer; an unknown key draws infantry, never a blank frame. Today every
+unit is foot (infantry); the rest are reserved: infantry — foot (clubs, spears); field_artillery — archers,
+slingers, javelins, later catapults and cannon; cavalry — light riders, horse archers; armour — chariots,
+heavy horse, elephants; anti_armour — pikes; reconnaissance — scouts; engineer — sappers, siege builders;
+supply — baggage train; transportation — pack animals, carts; medical — healers; signal — runners, signal
+fires; intelligence — spies. Registered for completeness: mechanized_infantry, armoured_cavalry,
+self_propelled_artillery, rocket_artillery, mortar, air_defence, maintenance, military_police, cbrn,
+aviation_rotary, aviation_fixed, missile, special_forces, electronic_warfare. **Modifiers** (`MODIFIERS`):
+headquarters staff (drawn automatically on a unit with subordinates), airborne, amphibious (boats, marines),
+mountain, motorized, wheeled, ski. Approximated rather than copied from the standard: rocket artillery,
+mortar, maintenance, cbrn, aviation_fixed, missile, signal, transportation and ski. `unit_symbol_legend.png`
+(`tools/unit_symbol_legend.gd`, rendered by `map_preview`) shows every icon and modifier in both frames.
+
+## Camp-under-attack marks and scout symbols (#850)
+
+`CampStoryRenderer` (owned by `MapView`, drawn after the unit symbols) draws from the story controller's `map_story()` pushed through `Hud.camp_story_map_changed` to `Main` to `MapView.set_camp_story`: a **dashed reach ring** (`REACH_RING_HEXES`) round a camp an army closes on with an arrow from the army, the occupier's **flag** over an occupied camp, and a **battlefield mark** that fades over `BATTLEFIELD_MARK_TURNS`. The story is replaced whole.
+
+**Scout parties are NATO symbols too.** `UnitSymbolRenderer.build_specs` takes the viewer's own scouting expeditions (an expedition on none of the named missions) as `KIND_SCOUTS` specs: the `reconnaissance` icon, the APP-6 team mark `Ø` in the level slot (`LEVEL_TEAM`), a heading arrow to the army it follows (`expedition_follow_unit`), caption `Recon` when following and `Scout` otherwise. Another people's sighted scouts (sighted `kind` = `scouts`) are a diamond in their colour captioned `their recon`; a scouts entry never raises a camp warning. `kind` (`SightedArmyState.kind`, "army" or "scouts"; a scouts entry has `levelWord` "recon", status "following" and a synthetic unit key near 2^62 + band id) and `expedition_follow_unit` (`PopulationCohortState.expeditionFollowUnit`, the followed army's key in the same key space as `SightedArmyState.unit`) are decoded by `dict/battles.rs` / `dict/population.rs`. A scouts entry is targetable like an army (`OrderOfBattleController._targetable`) and its picker option and card read hands, not warriors. A following own party reads "Recon (following <army>)" in `DetailFormat.party_mission_label`, naming the army through `HudBandLaborState.sighted_army_name`.

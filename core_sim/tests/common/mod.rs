@@ -35,6 +35,9 @@
 /// The pinned flora fixture two harnesses quote their plant figures on — see its own docs.
 pub mod reference_basket;
 
+/// A tribe and its guard Squad, for tests that send a unit from home - see its own docs.
+pub mod army_rig;
+
 /// The player-process helpers the tests that drive a built `sim_ai` share — see its own docs.
 pub mod ai_process;
 
@@ -160,3 +163,6 @@ pub fn mentions_key(value: &Value, key: &str) -> bool {
         _ => false,
     }
 }
+
+/// The shared body of the two war playtests (#968) - see its own docs.
+pub mod war_playtest;

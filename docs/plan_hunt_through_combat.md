@@ -273,6 +273,11 @@ wild elk share its `defense 3` / `durability 60`) — a runner runs, but §4.2 d
 
 ## 4. The fight
 
+> **Superseded in part by `docs/plan_battles.md` "The roll".** The attack-versus-defense gate described
+> in 4.2 and 4.7 is gone: every blow lands with chance `attack / (attack + defense)`, a landed blow does
+> its attacker's `attack` in damage, and a lucky blow downs a body outright. The durability ledger, the
+> wound carry and the quantisation below still stand. Read the gate prose here as history.
+
 ### 4.1 A herd is a Force
 
 The take already quantises to whole animals, so a herd already knows its animal count — `biomass /

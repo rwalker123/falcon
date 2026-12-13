@@ -1124,15 +1124,31 @@ pub fn spawn_initial_world(
 /// The `trade_goods` commodity key itself is retired (arc #527); what a cash Field, a hunt or a pen
 /// actually pays beyond food is **material batches** on the band's own store
 /// (`docs/plan_contact_and_logistics.md` §As-built).
+/// The resident bands whose brackets are seeded at Startup.
+type SeedCohorts<'w, 's> =
+    Query<'w, 's, (&'static mut PopulationCohort, Option<&'static BandId>), With<ResidentBand>>;
+/// The resident bands whose opening militia is struck from their working-age workers.
+type MilitiaSeeds<'w, 's> =
+    Query<'w, 's, (&'static PopulationCohort, &'static mut LaborAllocation), With<ResidentBand>>;
+
 pub fn apply_starting_inventory_effects(
     demographics: Res<DemographicsConfigHandle>,
     // `With<ResidentBand>`: only real bands are seeded with startup demographics + food reserves; an
     // expedition is seeded explicitly at launch from the home band's larder.
-    mut cohorts: Query<(&mut PopulationCohort, Option<&BandId>), With<ResidentBand>>,
+    mut bands: ParamSet<(SeedCohorts, MilitiaSeeds)>,
     // A scenario band states its own age shape and larder (`docs/plan_scenarios.md` step 3).
     scenario: Option<Res<crate::scenario::ScenarioSetup>>,
+    // The militia a band opens with is a share of its workers, so it is struck here, where the
+    // brackets are first known.
+    combat: Option<Res<crate::combat_config::CombatConfigHandle>>,
 ) {
-    seed_cohort_demographics(&demographics.get(), &mut cohorts, scenario.as_deref());
+    seed_cohort_demographics(&demographics.get(), &mut bands.p0(), scenario.as_deref());
+    let Some(share) = combat.map(|handle| handle.get().battle.militia_opening_share) else {
+        return;
+    };
+    for (cohort, mut allocation) in bands.p1().iter_mut() {
+        allocation.militia = crate::battle::orders::opening_militia(cohort.working.to_f32(), share);
+    }
 }
 
 /// **Stamp a scenario band's age shape and EXACT larder onto its cohort**, from the file's `size`,
@@ -3811,6 +3827,8 @@ fn spawn_population_entity(
         last_belief_relay_hops: 0,
         predators_kept_off: 0,
         last_cohesion: Default::default(),
+        pending_war_shock: Default::default(),
+        wounds: Default::default(),
         last_leadership: Default::default(),
     });
     // Every band carries a labor allocation (default empty = fully idle). The client drives

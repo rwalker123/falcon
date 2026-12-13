@@ -1,10 +1,1729 @@
 {
+  "army": [
+    {
+      "battle": 27,
+      "break_point": 49.099998,
+      "defence_share": 70.470001,
+      "fallen_last_battle": 199,
+      "fatigue": 92.379997,
+      "food_turns": 105.800003,
+      "front_order": "army[0].front_order",
+      "government": "army[0].government",
+      "has_battle": true,
+      "has_home_band": false,
+      "has_tribe": false,
+      "home_band": 80,
+      "id": 22,
+      "in_supply": true,
+      "kind": "army[0].kind",
+      "last_battle_turn": 160,
+      "leader": "army[0].leader",
+      "level": 63,
+      "level_word": "army[0].level_word",
+      "morale": 107.830002,
+      "name": "army[0].name",
+      "orders_from": 151,
+      "own_orders": false,
+      "parent": 65,
+      "pursue": true,
+      "requested": [
+        {
+          "has": 157,
+          "is_default": true,
+          "item": "army[0].requested[0].item",
+          "requested": 93
+        },
+        {
+          "has": 162,
+          "is_default": false,
+          "item": "army[0].requested[1].item",
+          "requested": 30
+        },
+        {
+          "has": 151,
+          "is_default": false,
+          "item": "army[0].requested[2].item",
+          "requested": 43
+        },
+        {
+          "has": 28,
+          "is_default": false,
+          "item": "army[0].requested[3].item",
+          "requested": 164
+        }
+      ],
+      "routed": false,
+      "soldiers_want": 43,
+      "status": "army[0].status",
+      "target_band": 26,
+      "target_name": "army[0].target_name",
+      "target_unit": 61,
+      "tribe": 117,
+      "warriors": 92,
+      "wounded": 107,
+      "x": 129,
+      "y": 140
+    },
+    {
+      "battle": 46,
+      "break_point": 2.35,
+      "defence_share": 108.690002,
+      "fallen_last_battle": 110,
+      "fatigue": 97.940002,
+      "food_turns": 91.589996,
+      "front_order": "army[1].front_order",
+      "government": "army[1].government",
+      "has_battle": false,
+      "has_home_band": true,
+      "has_tribe": true,
+      "home_band": 187,
+      "id": 51,
+      "in_supply": false,
+      "kind": "army[1].kind",
+      "last_battle_turn": 117,
+      "leader": "army[1].leader",
+      "level": 64,
+      "level_word": "army[1].level_word",
+      "morale": 88.519997,
+      "name": "army[1].name",
+      "orders_from": 64,
+      "own_orders": false,
+      "parent": 56,
+      "pursue": true,
+      "requested": [
+        {
+          "has": 152,
+          "is_default": true,
+          "item": "army[1].requested[0].item",
+          "requested": 72
+        },
+        {
+          "has": 147,
+          "is_default": false,
+          "item": "army[1].requested[1].item",
+          "requested": 79
+        },
+        {
+          "has": 22,
+          "is_default": false,
+          "item": "army[1].requested[2].item",
+          "requested": 114
+        },
+        {
+          "has": 153,
+          "is_default": false,
+          "item": "army[1].requested[3].item",
+          "requested": 73
+        }
+      ],
+      "routed": false,
+      "soldiers_want": 68,
+      "status": "army[1].status",
+      "target_band": 25,
+      "target_name": "army[1].target_name",
+      "target_unit": 86,
+      "tribe": 178,
+      "warriors": 105,
+      "wounded": 196,
+      "x": 86,
+      "y": 75
+    },
+    {
+      "battle": 129,
+      "break_point": 37.25,
+      "defence_share": 66.959999,
+      "fallen_last_battle": 33,
+      "fatigue": 45.060001,
+      "food_turns": 70.389999,
+      "front_order": "army[2].front_order",
+      "government": "army[2].government",
+      "has_battle": false,
+      "has_home_band": true,
+      "has_tribe": false,
+      "home_band": 134,
+      "id": 120,
+      "in_supply": true,
+      "kind": "army[2].kind",
+      "last_battle_turn": 178,
+      "leader": "army[2].leader",
+      "level": 153,
+      "level_word": "army[2].level_word",
+      "morale": 18.58,
+      "name": "army[2].name",
+      "orders_from": 53,
+      "own_orders": true,
+      "parent": 131,
+      "pursue": false,
+      "requested": [
+        {
+          "has": 27,
+          "is_default": true,
+          "item": "army[2].requested[0].item",
+          "requested": 127
+        },
+        {
+          "has": 72,
+          "is_default": false,
+          "item": "army[2].requested[1].item",
+          "requested": 40
+        },
+        {
+          "has": 25,
+          "is_default": false,
+          "item": "army[2].requested[2].item",
+          "requested": 25
+        },
+        {
+          "has": 198,
+          "is_default": false,
+          "item": "army[2].requested[3].item",
+          "requested": 154
+        }
+      ],
+      "routed": false,
+      "soldiers_want": 101,
+      "status": "army[2].status",
+      "target_band": 164,
+      "target_name": "army[2].target_name",
+      "target_unit": 83,
+      "tribe": 195,
+      "warriors": 182,
+      "wounded": 77,
+      "x": 23,
+      "y": 34
+    },
+    {
+      "battle": 132,
+      "break_point": 24.709999,
+      "defence_share": 56.59,
+      "fallen_last_battle": 176,
+      "fatigue": 102.199997,
+      "food_turns": 91.589996,
+      "front_order": "army[3].front_order",
+      "government": "army[3].government",
+      "has_battle": false,
+      "has_home_band": true,
+      "has_tribe": false,
+      "home_band": 49,
+      "id": 149,
+      "in_supply": true,
+      "kind": "army[3].kind",
+      "last_battle_turn": 199,
+      "leader": "army[3].leader",
+      "level": 114,
+      "level_word": "army[3].level_word",
+      "morale": 43.419998,
+      "name": "army[3].name",
+      "orders_from": 158,
+      "own_orders": false,
+      "parent": 106,
+      "pursue": true,
+      "requested": [
+        {
+          "has": 102,
+          "is_default": true,
+          "item": "army[3].requested[0].item",
+          "requested": 194
+        },
+        {
+          "has": 105,
+          "is_default": false,
+          "item": "army[3].requested[1].item",
+          "requested": 49
+        },
+        {
+          "has": 160,
+          "is_default": false,
+          "item": "army[3].requested[2].item",
+          "requested": 176
+        },
+        {
+          "has": 107,
+          "is_default": false,
+          "item": "army[3].requested[3].item",
+          "requested": 39
+        }
+      ],
+      "routed": true,
+      "soldiers_want": 174,
+      "status": "army[3].status",
+      "target_band": 67,
+      "target_name": "army[3].target_name",
+      "target_unit": 140,
+      "tribe": 168,
+      "warriors": 155,
+      "wounded": 62,
+      "x": 28,
+      "y": 17
+    }
+  ],
+  "army_learning": {
+    "battles_fought": 93,
+    "battles_to_next": 91,
+    "learned_level": 68,
+    "learned_word": "army_learning.learned_word",
+    "next_word": "army_learning.next_word"
+  },
   "axis_bias": {
     "agency": 0.000126,
     "equity": 0.000038,
     "knowledge": 0.000135,
     "trust": 0.000105
   },
+  "battles": [
+    {
+      "attacker": "battles[0].attacker",
+      "attacker_faction": 117,
+      "attacker_kind": "battles[0].attacker_kind",
+      "attacker_name": "battles[0].attacker_name",
+      "attacker_unit": 187,
+      "camp": 78,
+      "field_x": 68,
+      "field_y": 57,
+      "groups": [
+        {
+          "break_point": 54.720001,
+          "broken": true,
+          "contingents": [
+            {
+              "attack": 63.369999,
+              "defense": 52.939999,
+              "stance": "battles[0].groups[0].contingents[0].stance",
+              "standing": 93.440002,
+              "tier": "battles[0].groups[0].contingents[0].tier",
+              "tiredness": 62.279999,
+              "weapon": "battles[0].groups[0].contingents[0].weapon"
+            },
+            {
+              "attack": 81.209999,
+              "defense": 19.67,
+              "stance": "battles[0].groups[0].contingents[1].stance",
+              "standing": 62.349998,
+              "tier": "battles[0].groups[0].contingents[1].tier",
+              "tiredness": 22.290001,
+              "weapon": "battles[0].groups[0].contingents[1].weapon"
+            },
+            {
+              "attack": 108.739998,
+              "defense": 73.199997,
+              "stance": "battles[0].groups[0].contingents[2].stance",
+              "standing": 82.589996,
+              "tier": "battles[0].groups[0].contingents[2].tier",
+              "tiredness": 46.119999,
+              "weapon": "battles[0].groups[0].contingents[2].weapon"
+            },
+            {
+              "attack": 75.970001,
+              "defense": 52.099998,
+              "stance": "battles[0].groups[0].contingents[3].stance",
+              "standing": 107.129997,
+              "tier": "battles[0].groups[0].contingents[3].tier",
+              "tiredness": 41.32,
+              "weapon": "battles[0].groups[0].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[0].groups[0].front_order",
+          "killed": 11.34,
+          "kind": "battles[0].groups[0].kind",
+          "order": "battles[0].groups[0].order",
+          "pursue": false,
+          "skill": 23.9,
+          "skill_tier": "battles[0].groups[0].skill_tier",
+          "standing": 70.620003,
+          "start_count": 88.459999,
+          "tiredness": 50.150002,
+          "unit_faction": 130,
+          "unit_id": 171,
+          "unit_name": "battles[0].groups[0].unit_name",
+          "wounded": 30.129999
+        },
+        {
+          "break_point": 34.849998,
+          "broken": false,
+          "contingents": [
+            {
+              "attack": 79.139999,
+              "defense": 66.150002,
+              "stance": "battles[0].groups[1].contingents[0].stance",
+              "standing": 26.66,
+              "tier": "battles[0].groups[1].contingents[0].tier",
+              "tiredness": 7.89,
+              "weapon": "battles[0].groups[1].contingents[0].weapon"
+            },
+            {
+              "attack": 70.330002,
+              "defense": 25.41,
+              "stance": "battles[0].groups[1].contingents[1].stance",
+              "standing": 100.559998,
+              "tier": "battles[0].groups[1].contingents[1].tier",
+              "tiredness": 92.589996,
+              "weapon": "battles[0].groups[1].contingents[1].weapon"
+            },
+            {
+              "attack": 41.220001,
+              "defense": 97.419998,
+              "stance": "battles[0].groups[1].contingents[2].stance",
+              "standing": 46.66,
+              "tier": "battles[0].groups[1].contingents[2].tier",
+              "tiredness": 30.24,
+              "weapon": "battles[0].groups[1].contingents[2].weapon"
+            },
+            {
+              "attack": 39.080002,
+              "defense": 105.050003,
+              "stance": "battles[0].groups[1].contingents[3].stance",
+              "standing": 30.35,
+              "tier": "battles[0].groups[1].contingents[3].tier",
+              "tiredness": 12.01,
+              "weapon": "battles[0].groups[1].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[0].groups[1].front_order",
+          "killed": 58.59,
+          "kind": "battles[0].groups[1].kind",
+          "order": "battles[0].groups[1].order",
+          "pursue": true,
+          "skill": 18.51,
+          "skill_tier": "battles[0].groups[1].skill_tier",
+          "standing": 101.709999,
+          "start_count": 79.029999,
+          "tiredness": 57.439999,
+          "unit_faction": 87,
+          "unit_id": 40,
+          "unit_name": "battles[0].groups[1].unit_name",
+          "wounded": 107.07
+        },
+        {
+          "break_point": 3.77,
+          "broken": false,
+          "contingents": [
+            {
+              "attack": 52.310001,
+              "defense": 92.580002,
+              "stance": "battles[0].groups[2].contingents[0].stance",
+              "standing": 68.18,
+              "tier": "battles[0].groups[2].contingents[0].tier",
+              "tiredness": 96.970001,
+              "weapon": "battles[0].groups[2].contingents[0].weapon"
+            },
+            {
+              "attack": 100.419998,
+              "defense": 91.0,
+              "stance": "battles[0].groups[2].contingents[1].stance",
+              "standing": 48.389999,
+              "tier": "battles[0].groups[2].contingents[1].tier",
+              "tiredness": 51.439999,
+              "weapon": "battles[0].groups[2].contingents[1].weapon"
+            },
+            {
+              "attack": 45.599998,
+              "defense": 69.720001,
+              "stance": "battles[0].groups[2].contingents[2].stance",
+              "standing": 11.49,
+              "tier": "battles[0].groups[2].contingents[2].tier",
+              "tiredness": 7.96,
+              "weapon": "battles[0].groups[2].contingents[2].weapon"
+            },
+            {
+              "attack": 31.709999,
+              "defense": 38.150002,
+              "stance": "battles[0].groups[2].contingents[3].stance",
+              "standing": 8.82,
+              "tier": "battles[0].groups[2].contingents[3].tier",
+              "tiredness": 29.16,
+              "weapon": "battles[0].groups[2].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[0].groups[2].front_order",
+          "killed": 23.67,
+          "kind": "battles[0].groups[2].kind",
+          "order": "battles[0].groups[2].order",
+          "pursue": true,
+          "skill": 43.959999,
+          "skill_tier": "battles[0].groups[2].skill_tier",
+          "standing": 57.849998,
+          "start_count": 107.75,
+          "tiredness": 26.1,
+          "unit_faction": 108,
+          "unit_id": 177,
+          "unit_name": "battles[0].groups[2].unit_name",
+          "wounded": 63.240002
+        },
+        {
+          "break_point": 1.17,
+          "broken": false,
+          "contingents": [
+            {
+              "attack": 38.549999,
+              "defense": 16.629999,
+              "stance": "battles[0].groups[3].contingents[0].stance",
+              "standing": 53.970001,
+              "tier": "battles[0].groups[3].contingents[0].tier",
+              "tiredness": 9.11,
+              "weapon": "battles[0].groups[3].contingents[0].weapon"
+            },
+            {
+              "attack": 48.509998,
+              "defense": 83.82,
+              "stance": "battles[0].groups[3].contingents[1].stance",
+              "standing": 49.799999,
+              "tier": "battles[0].groups[3].contingents[1].tier",
+              "tiredness": 16.5,
+              "weapon": "battles[0].groups[3].contingents[1].weapon"
+            },
+            {
+              "attack": 2.41,
+              "defense": 17.219999,
+              "stance": "battles[0].groups[3].contingents[2].stance",
+              "standing": 12.23,
+              "tier": "battles[0].groups[3].contingents[2].tier",
+              "tiredness": 84.860001,
+              "weapon": "battles[0].groups[3].contingents[2].weapon"
+            },
+            {
+              "attack": 107.260002,
+              "defense": 44.860001,
+              "stance": "battles[0].groups[3].contingents[3].stance",
+              "standing": 34.310001,
+              "tier": "battles[0].groups[3].contingents[3].tier",
+              "tiredness": 20.120001,
+              "weapon": "battles[0].groups[3].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[0].groups[3].front_order",
+          "killed": 76.830002,
+          "kind": "battles[0].groups[3].kind",
+          "order": "battles[0].groups[3].order",
+          "pursue": true,
+          "skill": 108.900002,
+          "skill_tier": "battles[0].groups[3].skill_tier",
+          "standing": 59.240002,
+          "start_count": 15.17,
+          "tiredness": 103.800003,
+          "unit_faction": 97,
+          "unit_id": 78,
+          "unit_name": "battles[0].groups[3].unit_name",
+          "wounded": 50.639999
+        }
+      ],
+      "has_attacker_faction": true,
+      "id": 102,
+      "outcome": "battles[0].outcome",
+      "round_log": [
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 45.68,
+              "standing": 46.990002,
+              "wounded": 112.07
+            },
+            {
+              "broken": false,
+              "killed": 14.3,
+              "standing": 42.82,
+              "wounded": 80.730003
+            },
+            {
+              "broken": false,
+              "killed": 57.200001,
+              "standing": 5.25,
+              "wounded": 86.949997
+            },
+            {
+              "broken": false,
+              "killed": 34.799999,
+              "standing": 27.33,
+              "wounded": 75.849998
+            }
+          ],
+          "round": 8
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 106.449997,
+              "standing": 63.709999,
+              "wounded": 91.459999
+            },
+            {
+              "broken": false,
+              "killed": 44.889999,
+              "standing": 67.120003,
+              "wounded": 38.639999
+            },
+            {
+              "broken": false,
+              "killed": 87.459999,
+              "standing": 97.900002,
+              "wounded": 30.99
+            },
+            {
+              "broken": false,
+              "killed": 8.61,
+              "standing": 2.31,
+              "wounded": 60.23
+            }
+          ],
+          "round": 19
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 101.339996,
+              "standing": 48.950001,
+              "wounded": 63.869999
+            },
+            {
+              "broken": false,
+              "killed": 5.64,
+              "standing": 30.27,
+              "wounded": 66.769997
+            },
+            {
+              "broken": false,
+              "killed": 84.620003,
+              "standing": 32.389999,
+              "wounded": 39.470001
+            },
+            {
+              "broken": false,
+              "killed": 77.620003,
+              "standing": 107.699997,
+              "wounded": 70.550003
+            }
+          ],
+          "round": 198
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 106.839996,
+              "standing": 25.959999,
+              "wounded": 81.75
+            },
+            {
+              "broken": false,
+              "killed": 55.009998,
+              "standing": 69.889999,
+              "wounded": 25.51
+            },
+            {
+              "broken": false,
+              "killed": 40.349998,
+              "standing": 18.790001,
+              "wounded": 56.740002
+            },
+            {
+              "broken": false,
+              "killed": 91.290001,
+              "standing": 22.200001,
+              "wounded": 89.400002
+            }
+          ],
+          "round": 161
+        }
+      ],
+      "rounds_fought": 126,
+      "site_kind": "battles[0].site_kind",
+      "species": "battles[0].species",
+      "started_turn": 158,
+      "surprised_attack": false,
+      "surprised_defence": false
+    },
+    {
+      "attacker": "battles[1].attacker",
+      "attacker_faction": 40,
+      "attacker_kind": "battles[1].attacker_kind",
+      "attacker_name": "battles[1].attacker_name",
+      "attacker_unit": 100,
+      "camp": 155,
+      "field_x": 151,
+      "field_y": 162,
+      "groups": [
+        {
+          "break_point": 68.0,
+          "broken": true,
+          "contingents": [
+            {
+              "attack": 91.449997,
+              "defense": 112.209999,
+              "stance": "battles[1].groups[0].contingents[0].stance",
+              "standing": 26.42,
+              "tier": "battles[1].groups[0].contingents[0].tier",
+              "tiredness": 52.73,
+              "weapon": "battles[1].groups[0].contingents[0].weapon"
+            },
+            {
+              "attack": 21.82,
+              "defense": 104.43,
+              "stance": "battles[1].groups[0].contingents[1].stance",
+              "standing": 65.589996,
+              "tier": "battles[1].groups[0].contingents[1].tier",
+              "tiredness": 74.139999,
+              "weapon": "battles[1].groups[0].contingents[1].weapon"
+            },
+            {
+              "attack": 78.360001,
+              "defense": 112.18,
+              "stance": "battles[1].groups[0].contingents[2].stance",
+              "standing": 10.77,
+              "tier": "battles[1].groups[0].contingents[2].tier",
+              "tiredness": 69.169998,
+              "weapon": "battles[1].groups[0].contingents[2].weapon"
+            },
+            {
+              "attack": 67.129997,
+              "defense": 92.209999,
+              "stance": "battles[1].groups[0].contingents[3].stance",
+              "standing": 40.560001,
+              "tier": "battles[1].groups[0].contingents[3].tier",
+              "tiredness": 12.81,
+              "weapon": "battles[1].groups[0].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[1].groups[0].front_order",
+          "killed": 96.779999,
+          "kind": "battles[1].groups[0].kind",
+          "order": "battles[1].groups[0].order",
+          "pursue": false,
+          "skill": 72.93,
+          "skill_tier": "battles[1].groups[0].skill_tier",
+          "standing": 80.57,
+          "start_count": 45.799999,
+          "tiredness": 3.7,
+          "unit_faction": 147,
+          "unit_id": 92,
+          "unit_name": "battles[1].groups[0].unit_name",
+          "wounded": 39.450001
+        },
+        {
+          "break_point": 11.31,
+          "broken": false,
+          "contingents": [
+            {
+              "attack": 29.360001,
+              "defense": 92.620003,
+              "stance": "battles[1].groups[1].contingents[0].stance",
+              "standing": 50.07,
+              "tier": "battles[1].groups[1].contingents[0].tier",
+              "tiredness": 103.860001,
+              "weapon": "battles[1].groups[1].contingents[0].weapon"
+            },
+            {
+              "attack": 74.870003,
+              "defense": 86.309998,
+              "stance": "battles[1].groups[1].contingents[1].stance",
+              "standing": 51.459999,
+              "tier": "battles[1].groups[1].contingents[1].tier",
+              "tiredness": 96.080002,
+              "weapon": "battles[1].groups[1].contingents[1].weapon"
+            },
+            {
+              "attack": 52.41,
+              "defense": 59.779999,
+              "stance": "battles[1].groups[1].contingents[2].stance",
+              "standing": 62.84,
+              "tier": "battles[1].groups[1].contingents[2].tier",
+              "tiredness": 15.41,
+              "weapon": "battles[1].groups[1].contingents[2].weapon"
+            },
+            {
+              "attack": 84.760002,
+              "defense": 18.700001,
+              "stance": "battles[1].groups[1].contingents[3].stance",
+              "standing": 93.93,
+              "tier": "battles[1].groups[1].contingents[3].tier",
+              "tiredness": 49.720001,
+              "weapon": "battles[1].groups[1].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[1].groups[1].front_order",
+          "killed": 24.299999,
+          "kind": "battles[1].groups[1].kind",
+          "order": "battles[1].groups[1].order",
+          "pursue": true,
+          "skill": 95.82,
+          "skill_tier": "battles[1].groups[1].skill_tier",
+          "standing": 4.81,
+          "start_count": 101.120003,
+          "tiredness": 107.860001,
+          "unit_faction": 46,
+          "unit_id": 63,
+          "unit_name": "battles[1].groups[1].unit_name",
+          "wounded": 99.75
+        },
+        {
+          "break_point": 89.739998,
+          "broken": false,
+          "contingents": [
+            {
+              "attack": 40.73,
+              "defense": 70.269997,
+              "stance": "battles[1].groups[2].contingents[0].stance",
+              "standing": 71.339996,
+              "tier": "battles[1].groups[2].contingents[0].tier",
+              "tiredness": 75.220001,
+              "weapon": "battles[1].groups[2].contingents[0].weapon"
+            },
+            {
+              "attack": 61.5,
+              "defense": 43.18,
+              "stance": "battles[1].groups[2].contingents[1].stance",
+              "standing": 82.889999,
+              "tier": "battles[1].groups[2].contingents[1].tier",
+              "tiredness": 5.72,
+              "weapon": "battles[1].groups[2].contingents[1].weapon"
+            },
+            {
+              "attack": 49.599998,
+              "defense": 109.779999,
+              "stance": "battles[1].groups[2].contingents[2].stance",
+              "standing": 27.049999,
+              "tier": "battles[1].groups[2].contingents[2].tier",
+              "tiredness": 28.639999,
+              "weapon": "battles[1].groups[2].contingents[2].weapon"
+            },
+            {
+              "attack": 96.790001,
+              "defense": 94.720001,
+              "stance": "battles[1].groups[2].contingents[3].stance",
+              "standing": 68.0,
+              "tier": "battles[1].groups[2].contingents[3].tier",
+              "tiredness": 81.709999,
+              "weapon": "battles[1].groups[2].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[1].groups[2].front_order",
+          "killed": 102.400002,
+          "kind": "battles[1].groups[2].kind",
+          "order": "battles[1].groups[2].order",
+          "pursue": true,
+          "skill": 69.349998,
+          "skill_tier": "battles[1].groups[2].skill_tier",
+          "standing": 16.59,
+          "start_count": 57.849998,
+          "tiredness": 8.09,
+          "unit_faction": 13,
+          "unit_id": 106,
+          "unit_name": "battles[1].groups[2].unit_name",
+          "wounded": 25.91
+        },
+        {
+          "break_point": 11.34,
+          "broken": false,
+          "contingents": [
+            {
+              "attack": 70.029999,
+              "defense": 51.029999,
+              "stance": "battles[1].groups[3].contingents[0].stance",
+              "standing": 12.5,
+              "tier": "battles[1].groups[3].contingents[0].tier",
+              "tiredness": 53.330002,
+              "weapon": "battles[1].groups[3].contingents[0].weapon"
+            },
+            {
+              "attack": 62.040001,
+              "defense": 57.349998,
+              "stance": "battles[1].groups[3].contingents[1].stance",
+              "standing": 37.360001,
+              "tier": "battles[1].groups[3].contingents[1].tier",
+              "tiredness": 55.610001,
+              "weapon": "battles[1].groups[3].contingents[1].weapon"
+            },
+            {
+              "attack": 38.259998,
+              "defense": 51.73,
+              "stance": "battles[1].groups[3].contingents[2].stance",
+              "standing": 48.169998,
+              "tier": "battles[1].groups[3].contingents[2].tier",
+              "tiredness": 30.629999,
+              "weapon": "battles[1].groups[3].contingents[2].weapon"
+            },
+            {
+              "attack": 60.119999,
+              "defense": 1.44,
+              "stance": "battles[1].groups[3].contingents[3].stance",
+              "standing": 22.1,
+              "tier": "battles[1].groups[3].contingents[3].tier",
+              "tiredness": 109.400002,
+              "weapon": "battles[1].groups[3].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[1].groups[3].front_order",
+          "killed": 98.139999,
+          "kind": "battles[1].groups[3].kind",
+          "order": "battles[1].groups[3].order",
+          "pursue": true,
+          "skill": 20.889999,
+          "skill_tier": "battles[1].groups[3].skill_tier",
+          "standing": 111.980003,
+          "start_count": 70.139999,
+          "tiredness": 11.56,
+          "unit_faction": 40,
+          "unit_id": 125,
+          "unit_name": "battles[1].groups[3].unit_name",
+          "wounded": 69.529999
+        }
+      ],
+      "has_attacker_faction": false,
+      "id": 155,
+      "outcome": "battles[1].outcome",
+      "round_log": [
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 60.490002,
+              "standing": 23.549999,
+              "wounded": 109.459999
+            },
+            {
+              "broken": false,
+              "killed": 77.800003,
+              "standing": 99.639999,
+              "wounded": 81.760002
+            },
+            {
+              "broken": false,
+              "killed": 75.019997,
+              "standing": 73.339996,
+              "wounded": 103.650002
+            },
+            {
+              "broken": false,
+              "killed": 78.18,
+              "standing": 64.07,
+              "wounded": 16.23
+            }
+          ],
+          "round": 81
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 29.57,
+              "standing": 28.360001,
+              "wounded": 31.959999
+            },
+            {
+              "broken": false,
+              "killed": 0.05,
+              "standing": 102.260002,
+              "wounded": 30.540001
+            },
+            {
+              "broken": false,
+              "killed": 112.190002,
+              "standing": 48.360001,
+              "wounded": 103.019997
+            },
+            {
+              "broken": false,
+              "killed": 62.009998,
+              "standing": 59.07,
+              "wounded": 76.120003
+            }
+          ],
+          "round": 142
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 12.82,
+              "standing": 35.779999,
+              "wounded": 55.41
+            },
+            {
+              "broken": false,
+              "killed": 89.580002,
+              "standing": 5.99,
+              "wounded": 31.51
+            },
+            {
+              "broken": false,
+              "killed": 99.410004,
+              "standing": 60.810001,
+              "wounded": 101.540001
+            },
+            {
+              "broken": false,
+              "killed": 33.279999,
+              "standing": 21.639999,
+              "wounded": 19.719999
+            }
+          ],
+          "round": 139
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 52.869999,
+              "standing": 78.860001,
+              "wounded": 76.900002
+            },
+            {
+              "broken": false,
+              "killed": 25.950001,
+              "standing": 0.67,
+              "wounded": 7.26
+            },
+            {
+              "broken": false,
+              "killed": 100.050003,
+              "standing": 90.080002,
+              "wounded": 52.639999
+            },
+            {
+              "broken": false,
+              "killed": 110.330002,
+              "standing": 25.780001,
+              "wounded": 65.480003
+            }
+          ],
+          "round": 24
+        }
+      ],
+      "rounds_fought": 65,
+      "site_kind": "battles[1].site_kind",
+      "species": "battles[1].species",
+      "started_turn": 127,
+      "surprised_attack": true,
+      "surprised_defence": true
+    },
+    {
+      "attacker": "battles[2].attacker",
+      "attacker_faction": 95,
+      "attacker_kind": "battles[2].attacker_kind",
+      "attacker_name": "battles[2].attacker_name",
+      "attacker_unit": 157,
+      "camp": 36,
+      "field_x": 82,
+      "field_y": 71,
+      "groups": [
+        {
+          "break_point": 22.370001,
+          "broken": true,
+          "contingents": [
+            {
+              "attack": 45.150002,
+              "defense": 98.139999,
+              "stance": "battles[2].groups[0].contingents[0].stance",
+              "standing": 66.699997,
+              "tier": "battles[2].groups[0].contingents[0].tier",
+              "tiredness": 37.610001,
+              "weapon": "battles[2].groups[0].contingents[0].weapon"
+            },
+            {
+              "attack": 93.260002,
+              "defense": 11.08,
+              "stance": "battles[2].groups[0].contingents[1].stance",
+              "standing": 19.889999,
+              "tier": "battles[2].groups[0].contingents[1].tier",
+              "tiredness": 104.580002,
+              "weapon": "battles[2].groups[0].contingents[1].weapon"
+            },
+            {
+              "attack": 38.439999,
+              "defense": 75.279999,
+              "stance": "battles[2].groups[0].contingents[2].stance",
+              "standing": 10.01,
+              "tier": "battles[2].groups[0].contingents[2].tier",
+              "tiredness": 61.099998,
+              "weapon": "battles[2].groups[0].contingents[2].weapon"
+            },
+            {
+              "attack": 110.029999,
+              "defense": 43.709999,
+              "stance": "battles[2].groups[0].contingents[3].stance",
+              "standing": 7.34,
+              "tier": "battles[2].groups[0].contingents[3].tier",
+              "tiredness": 82.300003,
+              "weapon": "battles[2].groups[0].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[2].groups[0].front_order",
+          "killed": 85.309998,
+          "kind": "battles[2].groups[0].kind",
+          "order": "battles[2].groups[0].order",
+          "pursue": false,
+          "skill": 54.0,
+          "skill_tier": "battles[2].groups[0].skill_tier",
+          "standing": 97.610001,
+          "start_count": 13.85,
+          "tiredness": 3.66,
+          "unit_faction": 196,
+          "unit_id": 65,
+          "unit_name": "battles[2].groups[0].unit_name",
+          "wounded": 16.6
+        },
+        {
+          "break_point": 19.77,
+          "broken": false,
+          "contingents": [
+            {
+              "attack": 4.37,
+              "defense": 22.190001,
+              "stance": "battles[2].groups[1].contingents[0].stance",
+              "standing": 52.490002,
+              "tier": "battles[2].groups[1].contingents[0].tier",
+              "tiredness": 62.25,
+              "weapon": "battles[2].groups[1].contingents[0].weapon"
+            },
+            {
+              "attack": 41.349998,
+              "defense": 89.379997,
+              "stance": "battles[2].groups[1].contingents[1].stance",
+              "standing": 48.32,
+              "tier": "battles[2].groups[1].contingents[1].tier",
+              "tiredness": 69.639999,
+              "weapon": "battles[2].groups[1].contingents[1].weapon"
+            },
+            {
+              "attack": 107.75,
+              "defense": 22.780001,
+              "stance": "battles[2].groups[1].contingents[2].stance",
+              "standing": 10.75,
+              "tier": "battles[2].groups[1].contingents[2].tier",
+              "tiredness": 25.5,
+              "weapon": "battles[2].groups[1].contingents[2].weapon"
+            },
+            {
+              "attack": 100.099998,
+              "defense": 50.419998,
+              "stance": "battles[2].groups[1].contingents[3].stance",
+              "standing": 32.830002,
+              "tier": "battles[2].groups[1].contingents[3].tier",
+              "tiredness": 73.260002,
+              "weapon": "battles[2].groups[1].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[2].groups[1].front_order",
+          "killed": 25.969999,
+          "kind": "battles[2].groups[1].kind",
+          "order": "battles[2].groups[1].order",
+          "pursue": true,
+          "skill": 6.44,
+          "skill_tier": "battles[2].groups[1].skill_tier",
+          "standing": 71.980003,
+          "start_count": 33.77,
+          "tiredness": 108.379997,
+          "unit_faction": 1,
+          "unit_id": 182,
+          "unit_name": "battles[2].groups[1].unit_name",
+          "wounded": 31.02
+        },
+        {
+          "break_point": 73.32,
+          "broken": false,
+          "contingents": [
+            {
+              "attack": 29.190001,
+              "defense": 58.5,
+              "stance": "battles[2].groups[2].contingents[0].stance",
+              "standing": 91.959999,
+              "tier": "battles[2].groups[2].contingents[0].tier",
+              "tiredness": 2.92,
+              "weapon": "battles[2].groups[2].contingents[0].weapon"
+            },
+            {
+              "attack": 74.050003,
+              "defense": 52.25,
+              "stance": "battles[2].groups[2].contingents[1].stance",
+              "standing": 60.869999,
+              "tier": "battles[2].groups[2].contingents[1].tier",
+              "tiredness": 75.43,
+              "weapon": "battles[2].groups[2].contingents[1].weapon"
+            },
+            {
+              "attack": 74.559998,
+              "defense": 78.760002,
+              "stance": "battles[2].groups[2].contingents[2].stance",
+              "standing": 81.110001,
+              "tier": "battles[2].groups[2].contingents[2].tier",
+              "tiredness": 99.260002,
+              "weapon": "battles[2].groups[2].contingents[2].weapon"
+            },
+            {
+              "attack": 68.809998,
+              "defense": 84.68,
+              "stance": "battles[2].groups[2].contingents[3].stance",
+              "standing": 105.650002,
+              "tier": "battles[2].groups[2].contingents[3].tier",
+              "tiredness": 94.459999,
+              "weapon": "battles[2].groups[2].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[2].groups[2].front_order",
+          "killed": 72.980003,
+          "kind": "battles[2].groups[2].kind",
+          "order": "battles[2].groups[2].order",
+          "pursue": true,
+          "skill": 33.939999,
+          "skill_tier": "battles[2].groups[2].skill_tier",
+          "standing": 83.360001,
+          "start_count": 107.059998,
+          "tiredness": 27.709999,
+          "unit_faction": 18,
+          "unit_id": 59,
+          "unit_name": "battles[2].groups[2].unit_name",
+          "wounded": 10.51
+        },
+        {
+          "break_point": 53.450001,
+          "broken": false,
+          "contingents": [
+            {
+              "attack": 71.980003,
+              "defense": 71.709999,
+              "stance": "battles[2].groups[3].contingents[0].stance",
+              "standing": 25.18,
+              "tier": "battles[2].groups[3].contingents[0].tier",
+              "tiredness": 61.029999,
+              "weapon": "battles[2].groups[3].contingents[0].weapon"
+            },
+            {
+              "attack": 63.169998,
+              "defense": 30.969999,
+              "stance": "battles[2].groups[3].contingents[1].stance",
+              "standing": 72.059998,
+              "tier": "battles[2].groups[3].contingents[1].tier",
+              "tiredness": 33.23,
+              "weapon": "battles[2].groups[3].contingents[1].weapon"
+            },
+            {
+              "attack": 34.060001,
+              "defense": 102.980003,
+              "stance": "battles[2].groups[3].contingents[2].stance",
+              "standing": 45.18,
+              "tier": "battles[2].groups[3].contingents[2].tier",
+              "tiredness": 83.379997,
+              "weapon": "battles[2].groups[3].contingents[2].weapon"
+            },
+            {
+              "attack": 31.92,
+              "defense": 25.129999,
+              "stance": "battles[2].groups[3].contingents[3].stance",
+              "standing": 28.870001,
+              "tier": "battles[2].groups[3].contingents[3].tier",
+              "tiredness": 65.150002,
+              "weapon": "battles[2].groups[3].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[2].groups[3].front_order",
+          "killed": 7.73,
+          "kind": "battles[2].groups[3].kind",
+          "order": "battles[2].groups[3].order",
+          "pursue": true,
+          "skill": 28.549999,
+          "skill_tier": "battles[2].groups[3].skill_tier",
+          "standing": 1.95,
+          "start_count": 97.629997,
+          "tiredness": 62.02,
+          "unit_faction": 175,
+          "unit_id": 128,
+          "unit_name": "battles[2].groups[3].unit_name",
+          "wounded": 60.43
+        }
+      ],
+      "has_attacker_faction": false,
+      "id": 160,
+      "outcome": "battles[2].outcome",
+      "round_log": [
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 76.720001,
+              "standing": 15.99,
+              "wounded": 70.209999
+            },
+            {
+              "broken": false,
+              "killed": 36.380001,
+              "standing": 66.330002,
+              "wounded": 26.41
+            },
+            {
+              "broken": false,
+              "killed": 47.259998,
+              "standing": 75.589996,
+              "wounded": 67.330002
+            },
+            {
+              "broken": false,
+              "killed": 44.060001,
+              "standing": 98.779999,
+              "wounded": 103.370003
+            }
+          ],
+          "round": 86
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 19.059999,
+              "standing": 0.34,
+              "wounded": 35.549999
+            },
+            {
+              "broken": false,
+              "killed": 69.470001,
+              "standing": 93.910004,
+              "wounded": 72.93
+            },
+            {
+              "broken": false,
+              "killed": 42.369999,
+              "standing": 51.130001,
+              "wounded": 0.7
+            },
+            {
+              "broken": false,
+              "killed": 46.869999,
+              "standing": 16.32,
+              "wounded": 92.260002
+            }
+          ],
+          "round": 137
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 45.959999,
+              "standing": 110.050003,
+              "wounded": 6.25
+            },
+            {
+              "broken": false,
+              "killed": 38.959999,
+              "standing": 72.860001,
+              "wounded": 10.31
+            },
+            {
+              "broken": false,
+              "killed": 89.699997,
+              "standing": 41.130001,
+              "wounded": 30.65
+            },
+            {
+              "broken": false,
+              "killed": 106.5,
+              "standing": 107.93,
+              "wounded": 6.53
+            }
+          ],
+          "round": 200
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 104.910004,
+              "standing": 64.910004,
+              "wounded": 94.879997
+            },
+            {
+              "broken": false,
+              "killed": 109.410004,
+              "standing": 30.1,
+              "wounded": 100.959999
+            },
+            {
+              "broken": false,
+              "killed": 81.599998,
+              "standing": 41.139999,
+              "wounded": 44.25
+            },
+            {
+              "broken": false,
+              "killed": 19.51,
+              "standing": 107.690002,
+              "wounded": 81.629997
+            }
+          ],
+          "round": 139
+        }
+      ],
+      "rounds_fought": 100,
+      "site_kind": "battles[2].site_kind",
+      "species": "battles[2].species",
+      "started_turn": 188,
+      "surprised_attack": true,
+      "surprised_defence": false
+    },
+    {
+      "attacker": "battles[3].attacker",
+      "attacker_faction": 130,
+      "attacker_kind": "battles[3].attacker_kind",
+      "attacker_name": "battles[3].attacker_name",
+      "attacker_unit": 102,
+      "camp": 25,
+      "field_x": 157,
+      "field_y": 168,
+      "groups": [
+        {
+          "break_point": 78.260002,
+          "broken": true,
+          "contingents": [
+            {
+              "attack": 47.450001,
+              "defense": 1.75,
+              "stance": "battles[3].groups[0].contingents[0].stance",
+              "standing": 24.18,
+              "tier": "battles[3].groups[0].contingents[0].tier",
+              "tiredness": 96.220001,
+              "weapon": "battles[3].groups[0].contingents[0].weapon"
+            },
+            {
+              "attack": 39.619999,
+              "defense": 78.559998,
+              "stance": "battles[3].groups[0].contingents[1].stance",
+              "standing": 90.629997,
+              "tier": "battles[3].groups[0].contingents[1].tier",
+              "tiredness": 61.779999,
+              "weapon": "battles[3].groups[0].contingents[1].weapon"
+            },
+            {
+              "attack": 53.84,
+              "defense": 105.82,
+              "stance": "battles[3].groups[0].contingents[2].stance",
+              "standing": 63.75,
+              "tier": "battles[3].groups[0].contingents[2].tier",
+              "tiredness": 47.060001,
+              "weapon": "battles[3].groups[0].contingents[2].weapon"
+            },
+            {
+              "attack": 4.69,
+              "defense": 67.400002,
+              "stance": "battles[3].groups[0].contingents[3].stance",
+              "standing": 107.779999,
+              "tier": "battles[3].groups[0].contingents[3].tier",
+              "tiredness": 57.91,
+              "weapon": "battles[3].groups[0].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[3].groups[0].front_order",
+          "killed": 26.84,
+          "kind": "battles[3].groups[0].kind",
+          "order": "battles[3].groups[0].order",
+          "pursue": false,
+          "skill": 23.09,
+          "skill_tier": "battles[3].groups[0].skill_tier",
+          "standing": 12.51,
+          "start_count": 17.870001,
+          "tiredness": 76.010002,
+          "unit_faction": 157,
+          "unit_id": 186,
+          "unit_name": "battles[3].groups[0].unit_name",
+          "wounded": 101.349998
+        },
+        {
+          "break_point": 67.839996,
+          "broken": false,
+          "contingents": [
+            {
+              "attack": 34.470001,
+              "defense": 44.950001,
+              "stance": "battles[3].groups[1].contingents[0].stance",
+              "standing": 22.719999,
+              "tier": "battles[3].groups[1].contingents[0].tier",
+              "tiredness": 17.27,
+              "weapon": "battles[3].groups[1].contingents[0].weapon"
+            },
+            {
+              "attack": 8.12,
+              "defense": 21.17,
+              "stance": "battles[3].groups[1].contingents[1].stance",
+              "standing": 68.019997,
+              "tier": "battles[3].groups[1].contingents[1].tier",
+              "tiredness": 106.870003,
+              "weapon": "battles[3].groups[1].contingents[1].weapon"
+            },
+            {
+              "attack": 78.080002,
+              "defense": 111.949997,
+              "stance": "battles[3].groups[1].contingents[2].stance",
+              "standing": 4.79,
+              "tier": "battles[3].groups[1].contingents[2].tier",
+              "tiredness": 0.67,
+              "weapon": "battles[3].groups[1].contingents[2].weapon"
+            },
+            {
+              "attack": 50.580002,
+              "defense": 93.620003,
+              "stance": "battles[3].groups[1].contingents[3].stance",
+              "standing": 85.839996,
+              "tier": "battles[3].groups[1].contingents[3].tier",
+              "tiredness": 8.54,
+              "weapon": "battles[3].groups[1].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[3].groups[1].front_order",
+          "killed": 25.24,
+          "kind": "battles[3].groups[1].kind",
+          "order": "battles[3].groups[1].order",
+          "pursue": true,
+          "skill": 59.27,
+          "skill_tier": "battles[3].groups[1].skill_tier",
+          "standing": 94.919998,
+          "start_count": 37.68,
+          "tiredness": 42.459999,
+          "unit_faction": 160,
+          "unit_id": 85,
+          "unit_name": "battles[3].groups[1].unit_name",
+          "wounded": 12.33
+        },
+        {
+          "break_point": 60.700001,
+          "broken": false,
+          "contingents": [
+            {
+              "attack": 23.67,
+              "defense": 14.35,
+              "stance": "battles[3].groups[2].contingents[0].stance",
+              "standing": 48.099998,
+              "tier": "battles[3].groups[2].contingents[0].tier",
+              "tiredness": 58.169998,
+              "weapon": "battles[3].groups[2].contingents[0].weapon"
+            },
+            {
+              "attack": 0.88,
+              "defense": 64.190002,
+              "stance": "battles[3].groups[2].contingents[1].stance",
+              "standing": 51.549999,
+              "tier": "battles[3].groups[2].contingents[1].tier",
+              "tiredness": 25.84,
+              "weapon": "battles[3].groups[2].contingents[1].weapon"
+            },
+            {
+              "attack": 13.28,
+              "defense": 46.82,
+              "stance": "battles[3].groups[2].contingents[2].stance",
+              "standing": 102.690002,
+              "tier": "battles[3].groups[2].contingents[2].tier",
+              "tiredness": 82.550003,
+              "weapon": "battles[3].groups[2].contingents[2].weapon"
+            },
+            {
+              "attack": 70.790001,
+              "defense": 53.650002,
+              "stance": "battles[3].groups[2].contingents[3].stance",
+              "standing": 84.699997,
+              "tier": "battles[3].groups[2].contingents[3].tier",
+              "tiredness": 97.910004,
+              "weapon": "battles[3].groups[2].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[3].groups[2].front_order",
+          "killed": 74.919998,
+          "kind": "battles[3].groups[2].kind",
+          "order": "battles[3].groups[2].order",
+          "pursue": true,
+          "skill": 45.77,
+          "skill_tier": "battles[3].groups[2].skill_tier",
+          "standing": 54.189999,
+          "start_count": 31.92,
+          "tiredness": 83.379997,
+          "unit_faction": 19,
+          "unit_id": 164,
+          "unit_name": "battles[3].groups[2].unit_name",
+          "wounded": 17.75
+        },
+        {
+          "break_point": 95.449997,
+          "broken": false,
+          "contingents": [
+            {
+              "attack": 76.540001,
+              "defense": 12.8,
+              "stance": "battles[3].groups[3].contingents[0].stance",
+              "standing": 65.110001,
+              "tier": "battles[3].groups[3].contingents[0].tier",
+              "tiredness": 85.199997,
+              "weapon": "battles[3].groups[3].contingents[0].weapon"
+            },
+            {
+              "attack": 70.489998,
+              "defense": 84.610001,
+              "stance": "battles[3].groups[3].contingents[1].stance",
+              "standing": 30.299999,
+              "tier": "battles[3].groups[3].contingents[1].tier",
+              "tiredness": 99.139999,
+              "weapon": "battles[3].groups[3].contingents[1].weapon"
+            },
+            {
+              "attack": 66.169998,
+              "defense": 23.32,
+              "stance": "battles[3].groups[3].contingents[2].stance",
+              "standing": 41.34,
+              "tier": "battles[3].groups[3].contingents[2].tier",
+              "tiredness": 24.870001,
+              "weapon": "battles[3].groups[3].contingents[2].weapon"
+            },
+            {
+              "attack": 1.84,
+              "defense": 12.92,
+              "stance": "battles[3].groups[3].contingents[3].stance",
+              "standing": 107.889999,
+              "tier": "battles[3].groups[3].contingents[3].tier",
+              "tiredness": 37.110001,
+              "weapon": "battles[3].groups[3].contingents[3].weapon"
+            }
+          ],
+          "front_order": "battles[3].groups[3].front_order",
+          "killed": 42.119999,
+          "kind": "battles[3].groups[3].kind",
+          "order": "battles[3].groups[3].order",
+          "pursue": true,
+          "skill": 97.239998,
+          "skill_tier": "battles[3].groups[3].skill_tier",
+          "standing": 29.049999,
+          "start_count": 62.360001,
+          "tiredness": 0.16,
+          "unit_faction": 118,
+          "unit_id": 135,
+          "unit_name": "battles[3].groups[3].unit_name",
+          "wounded": 101.269997
+        }
+      ],
+      "has_attacker_faction": false,
+      "id": 45,
+      "outcome": "battles[3].outcome",
+      "round_log": [
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 22.51,
+              "standing": 88.870003,
+              "wounded": 27.459999
+            },
+            {
+              "broken": false,
+              "killed": 41.990002,
+              "standing": 1.4,
+              "wounded": 37.900002
+            },
+            {
+              "broken": false,
+              "killed": 14.17,
+              "standing": 15.42,
+              "wounded": 97.860001
+            },
+            {
+              "broken": false,
+              "killed": 6.57,
+              "standing": 1.24,
+              "wounded": 107.279999
+            }
+          ],
+          "round": 15
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 58.91,
+              "standing": 16.040001,
+              "wounded": 16.559999
+            },
+            {
+              "broken": false,
+              "killed": 68.230003,
+              "standing": 18.709999,
+              "wounded": 22.219999
+            },
+            {
+              "broken": false,
+              "killed": 59.830002,
+              "standing": 55.610001,
+              "wounded": 45.209999
+            },
+            {
+              "broken": false,
+              "killed": 61.16,
+              "standing": 75.400002,
+              "wounded": 63.189999
+            }
+          ],
+          "round": 156
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 94.709999,
+              "standing": 49.740002,
+              "wounded": 103.559998
+            },
+            {
+              "broken": false,
+              "killed": 84.43,
+              "standing": 1.54,
+              "wounded": 5.24
+            },
+            {
+              "broken": false,
+              "killed": 10.33,
+              "standing": 24.629999,
+              "wounded": 72.360001
+            },
+            {
+              "broken": false,
+              "killed": 37.25,
+              "standing": 102.82,
+              "wounded": 29.5
+            }
+          ],
+          "round": 189
+        },
+        {
+          "groups": [
+            {
+              "broken": true,
+              "killed": 65.190002,
+              "standing": 82.730003,
+              "wounded": 4.45
+            },
+            {
+              "broken": false,
+              "killed": 48.400002,
+              "standing": 14.26,
+              "wounded": 69.230003
+            },
+            {
+              "broken": false,
+              "killed": 54.669998,
+              "standing": 43.16,
+              "wounded": 68.099998
+            },
+            {
+              "broken": false,
+              "killed": 104.57,
+              "standing": 24.129999,
+              "wounded": 2.76
+            }
+          ],
+          "round": 2
+        }
+      ],
+      "rounds_fought": 183,
+      "site_kind": "battles[3].site_kind",
+      "species": "battles[3].species",
+      "started_turn": 101,
+      "surprised_attack": true,
+      "surprised_defence": false
+    }
+  ],
   "campaign_label": {
     "profile_id": "header.campaign_label.profile_id",
     "subtitle": "header.campaign_label.subtitle",
@@ -2448,7 +4167,6 @@
   "default_forage_kit_id": "default_forage_kit_id",
   "default_hunt_kit_id": "default_hunt_kit_id",
   "default_scout_kit_id": "default_scout_kit_id",
-  "default_warrior_kit_id": "default_warrior_kit_id",
   "demographics": [
     {
       "children": 133,
@@ -10417,6 +12135,48 @@
       "skills_points": 25.209999
     }
   ],
+  "occupations": [
+    {
+      "band": 117,
+      "band_name": "occupations[0].band_name",
+      "decide_by_turn": 178,
+      "faction": 182,
+      "people_name": "occupations[0].people_name",
+      "since_turn": 156,
+      "unit": 42,
+      "unit_name": "occupations[0].unit_name"
+    },
+    {
+      "band": 156,
+      "band_name": "occupations[1].band_name",
+      "decide_by_turn": 147,
+      "faction": 77,
+      "people_name": "occupations[1].people_name",
+      "since_turn": 73,
+      "unit": 91,
+      "unit_name": "occupations[1].unit_name"
+    },
+    {
+      "band": 159,
+      "band_name": "occupations[2].band_name",
+      "decide_by_turn": 60,
+      "faction": 132,
+      "people_name": "occupations[2].people_name",
+      "since_turn": 30,
+      "unit": 32,
+      "unit_name": "occupations[2].unit_name"
+    },
+    {
+      "band": 46,
+      "band_name": "occupations[3].band_name",
+      "decide_by_turn": 141,
+      "faction": 179,
+      "people_name": "occupations[3].people_name",
+      "since_turn": 131,
+      "unit": 89,
+      "unit_name": "occupations[3].unit_name"
+    }
+  ],
   "opening_loadout": {
     "craftable_recipe_ids": [
       "opening_loadout.craftable_recipe_ids[0]",
@@ -12767,6 +14527,40 @@
         "radius": 173
       },
       "activity": "populations[0].activity",
+      "armed_count": 110.669998,
+      "armed_short": 5.03,
+      "army_skill": 103.970001,
+      "army_skill_tier": "trained",
+      "army_toe": [
+        {
+          "attack": 96.559998,
+          "count": 53.759998,
+          "defense": 19.719999,
+          "item": "populations[0].army_toe[0].item",
+          "stance": "populations[0].army_toe[0].stance"
+        },
+        {
+          "attack": 65.839996,
+          "count": 6.35,
+          "defense": 46.369999,
+          "item": "populations[0].army_toe[1].item",
+          "stance": "populations[0].army_toe[1].stance"
+        },
+        {
+          "attack": 56.439999,
+          "count": 14.44,
+          "defense": 57.91,
+          "item": "populations[0].army_toe[2].item",
+          "stance": "populations[0].army_toe[2].stance"
+        },
+        {
+          "attack": 107.089996,
+          "count": 27.57,
+          "defense": 107.389999,
+          "item": "populations[0].army_toe[3].item",
+          "stance": "populations[0].army_toe[3].stance"
+        }
+      ],
       "band_id": 141,
       "band_improvements": [
         {
@@ -14393,6 +16187,7 @@
       "expedition_carry_cap": 64.029999,
       "expedition_destination_band": 96,
       "expedition_destination_name": "populations[0].expedition_destination_name",
+      "expedition_follow_unit": 200,
       "expedition_forecast_horizon_turns": 148,
       "expedition_mission": "populations[0].expedition_mission",
       "expedition_phase": "populations[0].expedition_phase",
@@ -16760,6 +18555,8 @@
       "leadership_from_stages": 20.75,
       "leadership_practice": 105.830002,
       "leadership_threshold": 63.959999,
+      "levied_soldiers": 155,
+      "levy_government": "Kestrel tribe Guard",
       "loadout_window": {
         "carry_capacity": 5.95,
         "food_carried": 43.009998,
@@ -16974,6 +18771,40 @@
           "material_id": "populations[0].materials_free[3].material_id"
         }
       ],
+      "militia": 177,
+      "militia_short": 55.889999,
+      "militia_skill": 68.410004,
+      "militia_skill_tier": "raw",
+      "militia_toe": [
+        {
+          "attack": 56.189999,
+          "count": 97.779999,
+          "defense": 89.709999,
+          "item": "populations[0].militia_toe[0].item",
+          "stance": "populations[0].militia_toe[0].stance"
+        },
+        {
+          "attack": 76.080002,
+          "count": 20.59,
+          "defense": 43.849998,
+          "item": "populations[0].militia_toe[1].item",
+          "stance": "populations[0].militia_toe[1].stance"
+        },
+        {
+          "attack": 106.400002,
+          "count": 6.17,
+          "defense": 56.580002,
+          "item": "populations[0].militia_toe[2].item",
+          "stance": "populations[0].militia_toe[2].stance"
+        },
+        {
+          "attack": 80.550003,
+          "count": 51.700001,
+          "defense": 21.09,
+          "item": "populations[0].militia_toe[3].item",
+          "stance": "populations[0].militia_toe[3].stance"
+        }
+      ],
       "morale": 0.000022,
       "morale_cause": 86,
       "morale_climate": 0.00015,
@@ -16985,6 +18816,7 @@
       "morale_settling": 0.000027,
       "morale_terrain": 0.000096,
       "morale_unrest": 0.000088,
+      "morale_war": 0.000173,
       "move_ferry_reach_tiles": 132,
       "name": "populations[0].name",
       "orders_carried_out": 82.110001,
@@ -17403,15 +19235,52 @@
       ],
       "turns_of_fodder": 29.93,
       "turns_of_food": 62.830002,
+      "unable_to_work": 161,
+      "unfit_to_fight": 65,
       "upkeep_fund_mode": "populations[0].upkeep_fund_mode",
       "ward_focus": 15,
       "warrior_attack": 62.459999,
       "watched_radius": 123,
       "work_range": 137,
-      "working_age": 87
+      "working_age": 87,
+      "wounded": 160
     },
     {
       "activity": "populations[1].activity",
+      "armed_count": 46.290001,
+      "armed_short": 97.550003,
+      "army_skill": 49.580002,
+      "army_skill_tier": "trained",
+      "army_toe": [
+        {
+          "attack": 100.160004,
+          "count": 90.709999,
+          "defense": 39.66,
+          "item": "populations[1].army_toe[0].item",
+          "stance": "populations[1].army_toe[0].stance"
+        },
+        {
+          "attack": 94.110001,
+          "count": 84.059998,
+          "defense": 84.449997,
+          "item": "populations[1].army_toe[1].item",
+          "stance": "populations[1].army_toe[1].stance"
+        },
+        {
+          "attack": 89.790001,
+          "count": 87.220001,
+          "defense": 23.16,
+          "item": "populations[1].army_toe[2].item",
+          "stance": "populations[1].army_toe[2].stance"
+        },
+        {
+          "attack": 25.459999,
+          "count": 77.050003,
+          "defense": 39.779999,
+          "item": "populations[1].army_toe[3].item",
+          "stance": "populations[1].army_toe[3].stance"
+        }
+      ],
       "band_id": 42,
       "band_improvements": [
         {
@@ -19038,6 +20907,7 @@
       "expedition_carry_cap": 0.73,
       "expedition_destination_band": 19,
       "expedition_destination_name": "populations[1].expedition_destination_name",
+      "expedition_follow_unit": 149,
       "expedition_forecast_horizon_turns": 115,
       "expedition_mission": "populations[1].expedition_mission",
       "expedition_phase": "populations[1].expedition_phase",
@@ -21405,6 +23275,8 @@
       "leadership_from_stages": 25.57,
       "leadership_practice": 44.060001,
       "leadership_threshold": 105.510002,
+      "levied_soldiers": 156,
+      "levy_government": "Kestrel tribe Guard",
       "long_move_leaves_food": 105.839996,
       "long_move_leaves_items": 93,
       "long_move_leaves_materials": 9.03,
@@ -21533,6 +23405,40 @@
           "material_id": "populations[1].materials_free[3].material_id"
         }
       ],
+      "militia": 70,
+      "militia_short": 32.049999,
+      "militia_skill": 83.43,
+      "militia_skill_tier": "raw",
+      "militia_toe": [
+        {
+          "attack": 98.510002,
+          "count": 52.119999,
+          "defense": 60.110001,
+          "item": "populations[1].militia_toe[0].item",
+          "stance": "populations[1].militia_toe[0].stance"
+        },
+        {
+          "attack": 82.720001,
+          "count": 29.59,
+          "defense": 80.080002,
+          "item": "populations[1].militia_toe[1].item",
+          "stance": "populations[1].militia_toe[1].stance"
+        },
+        {
+          "attack": 53.200001,
+          "count": 111.309998,
+          "defense": 99.349998,
+          "item": "populations[1].militia_toe[2].item",
+          "stance": "populations[1].militia_toe[2].stance"
+        },
+        {
+          "attack": 10.33,
+          "count": 8.46,
+          "defense": 107.129997,
+          "item": "populations[1].militia_toe[3].item",
+          "stance": "populations[1].militia_toe[3].stance"
+        }
+      ],
       "morale": 0.000167,
       "morale_cause": 171,
       "morale_climate": 0.000195,
@@ -21544,6 +23450,7 @@
       "morale_settling": 0.00012,
       "morale_terrain": 0.000157,
       "morale_unrest": 0.000139,
+      "morale_war": 0.000016,
       "move_ferry_reach_tiles": 145,
       "name": "populations[1].name",
       "orders_carried_out": 61.57,
@@ -21962,12 +23869,15 @@
       ],
       "turns_of_fodder": 8.24,
       "turns_of_food": 103.459999,
+      "unable_to_work": 12,
+      "unfit_to_fight": 156,
       "upkeep_fund_mode": "populations[1].upkeep_fund_mode",
       "ward_focus": 126,
       "warrior_attack": 96.199997,
       "watched_radius": 114,
       "work_range": 176,
-      "working_age": 100
+      "working_age": 100,
+      "wounded": 55
     },
     {
       "accessible_stockpile": {
@@ -21992,6 +23902,40 @@
         "radius": 191
       },
       "activity": "populations[2].activity",
+      "armed_count": 1.81,
+      "armed_short": 24.99,
+      "army_skill": 60.580002,
+      "army_skill_tier": "trained",
+      "army_toe": [
+        {
+          "attack": 104.379997,
+          "count": 40.459999,
+          "defense": 70.389999,
+          "item": "populations[2].army_toe[0].item",
+          "stance": "populations[2].army_toe[0].stance"
+        },
+        {
+          "attack": 42.529999,
+          "count": 53.59,
+          "defense": 7.37,
+          "item": "populations[2].army_toe[1].item",
+          "stance": "populations[2].army_toe[1].stance"
+        },
+        {
+          "attack": 32.0,
+          "count": 79.779999,
+          "defense": 32.200001,
+          "item": "populations[2].army_toe[2].item",
+          "stance": "populations[2].army_toe[2].stance"
+        },
+        {
+          "attack": 1.28,
+          "count": 32.369999,
+          "defense": 58.849998,
+          "item": "populations[2].army_toe[3].item",
+          "stance": "populations[2].army_toe[3].stance"
+        }
+      ],
       "band_id": 87,
       "band_improvements": [
         {
@@ -23618,6 +25562,7 @@
       "expedition_carry_cap": 101.660004,
       "expedition_destination_band": 54,
       "expedition_destination_name": "populations[2].expedition_destination_name",
+      "expedition_follow_unit": 134,
       "expedition_forecast_horizon_turns": 114,
       "expedition_mission": "populations[2].expedition_mission",
       "expedition_phase": "populations[2].expedition_phase",
@@ -25985,6 +27930,8 @@
       "leadership_from_stages": 52.080002,
       "leadership_practice": 84.739998,
       "leadership_threshold": 50.25,
+      "levied_soldiers": 137,
+      "levy_government": "Kestrel tribe Guard",
       "loadout_window": {
         "carry_capacity": 70.830002,
         "food_carried": 83.400002,
@@ -26199,6 +28146,40 @@
           "material_id": "populations[2].materials_free[3].material_id"
         }
       ],
+      "militia": 31,
+      "militia_short": 57.619999,
+      "militia_skill": 109.279999,
+      "militia_skill_tier": "raw",
+      "militia_toe": [
+        {
+          "attack": 44.029999,
+          "count": 108.150002,
+          "defense": 33.490002,
+          "item": "populations[2].militia_toe[0].item",
+          "stance": "populations[2].militia_toe[0].stance"
+        },
+        {
+          "attack": 23.629999,
+          "count": 67.879997,
+          "defense": 1.34,
+          "item": "populations[2].militia_toe[1].item",
+          "stance": "populations[2].militia_toe[1].stance"
+        },
+        {
+          "attack": 89.389999,
+          "count": 32.330002,
+          "defense": 92.080002,
+          "item": "populations[2].militia_toe[2].item",
+          "stance": "populations[2].militia_toe[2].stance"
+        },
+        {
+          "attack": 98.68,
+          "count": 71.160004,
+          "defense": 62.5,
+          "item": "populations[2].militia_toe[3].item",
+          "stance": "populations[2].militia_toe[3].stance"
+        }
+      ],
       "morale": 0.000096,
       "morale_cause": 196,
       "morale_climate": 0.000176,
@@ -26210,6 +28191,7 @@
       "morale_settling": 0.000057,
       "morale_terrain": 0.000138,
       "morale_unrest": 0.000198,
+      "morale_war": 0.000139,
       "move_ferry_reach_tiles": 66,
       "name": "populations[2].name",
       "orders_carried_out": 71.419998,
@@ -26628,15 +28610,52 @@
       ],
       "turns_of_fodder": 108.470001,
       "turns_of_food": 63.139999,
+      "unable_to_work": 47,
+      "unfit_to_fight": 135,
       "upkeep_fund_mode": "populations[2].upkeep_fund_mode",
       "ward_focus": 173,
       "warrior_attack": 62.490002,
       "watched_radius": 153,
       "work_range": 171,
-      "working_age": 29
+      "working_age": 29,
+      "wounded": 18
     },
     {
       "activity": "populations[3].activity",
+      "armed_count": 67.330002,
+      "armed_short": 17.549999,
+      "army_skill": 8.03,
+      "army_skill_tier": "trained",
+      "army_toe": [
+        {
+          "attack": 99.720001,
+          "count": 51.529999,
+          "defense": 41.369999,
+          "item": "populations[3].army_toe[0].item",
+          "stance": "populations[3].army_toe[0].stance"
+        },
+        {
+          "attack": 9.77,
+          "count": 35.220001,
+          "defense": 16.209999,
+          "item": "populations[3].army_toe[1].item",
+          "stance": "populations[3].army_toe[1].stance"
+        },
+        {
+          "attack": 101.910004,
+          "count": 110.040001,
+          "defense": 2.55,
+          "item": "populations[3].army_toe[2].item",
+          "stance": "populations[3].army_toe[2].stance"
+        },
+        {
+          "attack": 80.160004,
+          "count": 37.529999,
+          "defense": 38.040001,
+          "item": "populations[3].army_toe[3].item",
+          "stance": "populations[3].army_toe[3].stance"
+        }
+      ],
       "band_id": 180,
       "band_improvements": [
         {
@@ -28263,6 +30282,7 @@
       "expedition_carry_cap": 48.759998,
       "expedition_destination_band": 153,
       "expedition_destination_name": "populations[3].expedition_destination_name",
+      "expedition_follow_unit": 35,
       "expedition_forecast_horizon_turns": 153,
       "expedition_mission": "populations[3].expedition_mission",
       "expedition_phase": "populations[3].expedition_phase",
@@ -30630,6 +32650,8 @@
       "leadership_from_stages": 82.910004,
       "leadership_practice": 40.09,
       "leadership_threshold": 53.450001,
+      "levied_soldiers": 138,
+      "levy_government": "Kestrel tribe Guard",
       "long_move_leaves_food": 87.190002,
       "long_move_leaves_items": 43,
       "long_move_leaves_materials": 18.99,
@@ -30758,6 +32780,40 @@
           "material_id": "populations[3].materials_free[3].material_id"
         }
       ],
+      "militia": 164,
+      "militia_short": 48.41,
+      "militia_skill": 33.32,
+      "militia_skill_tier": "raw",
+      "militia_toe": [
+        {
+          "attack": 18.209999,
+          "count": 31.299999,
+          "defense": 24.18,
+          "item": "populations[3].militia_toe[0].item",
+          "stance": "populations[3].militia_toe[0].stance"
+        },
+        {
+          "attack": 56.200001,
+          "count": 65.589996,
+          "defense": 21.860001,
+          "item": "populations[3].militia_toe[1].item",
+          "stance": "populations[3].militia_toe[1].stance"
+        },
+        {
+          "attack": 21.559999,
+          "count": 87.309998,
+          "defense": 58.119999,
+          "item": "populations[3].militia_toe[2].item",
+          "stance": "populations[3].militia_toe[2].stance"
+        },
+        {
+          "attack": 111.730003,
+          "count": 30.74,
+          "defense": 101.629997,
+          "item": "populations[3].militia_toe[3].item",
+          "stance": "populations[3].militia_toe[3].stance"
+        }
+      ],
       "morale": 0.000025,
       "morale_cause": 17,
       "morale_climate": 0.000045,
@@ -30769,6 +32825,7 @@
       "morale_settling": 0.000038,
       "morale_terrain": 0.000199,
       "morale_unrest": 0.000153,
+      "morale_war": 0.00003,
       "move_ferry_reach_tiles": 31,
       "name": "populations[3].name",
       "orders_carried_out": 81.75,
@@ -31187,12 +33244,15 @@
       ],
       "turns_of_fodder": 96.290001,
       "turns_of_food": 104.059998,
+      "unable_to_work": 42,
+      "unfit_to_fight": 194,
       "upkeep_fund_mode": "populations[3].upkeep_fund_mode",
       "ward_focus": 148,
       "warrior_attack": 34.470001,
       "watched_radius": 56,
       "work_range": 130,
-      "working_age": 50
+      "working_age": 50,
+      "wounded": 177
     }
   ],
   "power_metrics": {
@@ -31801,6 +33861,96 @@
     }
   },
   "server_build": "header.server_build",
+  "sighted_armies": [
+    {
+      "faction": 164,
+      "first_seen_turn": 154,
+      "hexes_away": 130,
+      "in_sight": true,
+      "kind": "sighted_armies[0].kind",
+      "last_seen_turn": 34,
+      "level": 166,
+      "level_word": "sighted_armies[0].level_word",
+      "people_name": "sighted_armies[0].people_name",
+      "prev_x": 32,
+      "prev_y": 21,
+      "size": 21,
+      "status": "sighted_armies[0].status",
+      "toward_band": 45,
+      "toward_band_name": "sighted_armies[0].toward_band_name",
+      "turns_to_reach": 70,
+      "unit": 136,
+      "unit_name": "sighted_armies[0].unit_name",
+      "x": 96,
+      "y": 85
+    },
+    {
+      "faction": 19,
+      "first_seen_turn": 137,
+      "hexes_away": 147,
+      "in_sight": false,
+      "kind": "sighted_armies[1].kind",
+      "last_seen_turn": 143,
+      "level": 181,
+      "level_word": "sighted_armies[1].level_word",
+      "people_name": "sighted_armies[1].people_name",
+      "prev_x": 157,
+      "prev_y": 168,
+      "size": 104,
+      "status": "sighted_armies[1].status",
+      "toward_band": 42,
+      "toward_band_name": "sighted_armies[1].toward_band_name",
+      "turns_to_reach": 143,
+      "unit": 25,
+      "unit_name": "sighted_armies[1].unit_name",
+      "x": 91,
+      "y": 102
+    },
+    {
+      "faction": 30,
+      "first_seen_turn": 152,
+      "hexes_away": 76,
+      "in_sight": false,
+      "kind": "sighted_armies[2].kind",
+      "last_seen_turn": 52,
+      "level": 140,
+      "level_word": "sighted_armies[2].level_word",
+      "people_name": "sighted_armies[2].people_name",
+      "prev_x": 98,
+      "prev_y": 87,
+      "size": 115,
+      "status": "sighted_armies[2].status",
+      "toward_band": 111,
+      "toward_band_name": "sighted_armies[2].toward_band_name",
+      "turns_to_reach": 132,
+      "unit": 106,
+      "unit_name": "sighted_armies[2].unit_name",
+      "x": 42,
+      "y": 31
+    },
+    {
+      "faction": 13,
+      "first_seen_turn": 135,
+      "hexes_away": 45,
+      "in_sight": false,
+      "kind": "sighted_armies[3].kind",
+      "last_seen_turn": 33,
+      "level": 99,
+      "level_word": "sighted_armies[3].level_word",
+      "people_name": "sighted_armies[3].people_name",
+      "prev_x": 175,
+      "prev_y": 186,
+      "size": 166,
+      "status": "sighted_armies[3].status",
+      "toward_band": 140,
+      "toward_band_name": "sighted_armies[3].toward_band_name",
+      "turns_to_reach": 125,
+      "unit": 99,
+      "unit_name": "sighted_armies[3].unit_name",
+      "x": 181,
+      "y": 192
+    }
+  ],
   "stance_axes": [
     {
       "axes": [

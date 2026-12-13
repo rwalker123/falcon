@@ -45,9 +45,9 @@ use crate::treaties::{EnvoyOutcome, Treaties, TreatyTerms};
 use crate::{
     carry::{carry_capacity, CarryConfig, CarryLoad},
     components::{
-        available_workers, BandId, Expedition, ExpeditionMission, ExpeditionPhase, LaborAllocation,
-        PopulationCohort, ResidentBand, ShipmentTerms, StrangersOrder, Tile, TransferCause,
-        TransferCounterparty, TransferCrossing, TransferDirection,
+        BandId, Expedition, ExpeditionMission, ExpeditionPhase, LaborAllocation, PopulationCohort,
+        ResidentBand, ShipmentTerms, StrangersOrder, Tile, TransferCause, TransferCounterparty,
+        TransferCrossing, TransferDirection,
     },
     connections::ConnectionLedger,
     materials_config::MaterialsConfigHandle,
@@ -1064,7 +1064,7 @@ fn per_load(world: &World) -> f32 {
 }
 
 /// **The pack a people carries in** — travois lifts it (`band-carry.md`).
-fn pack_of(world: &World, faction: FactionId) -> CarryConfig {
+pub(crate) fn pack_of(world: &World, faction: FactionId) -> CarryConfig {
     world
         .resource::<crate::expedition_config::ExpeditionConfigHandle>()
         .get()
@@ -1664,7 +1664,7 @@ fn check_return_fits_party(
 ) -> Result<(), String> {
     let (party_workers, party_faction) = world
         .get::<PopulationCohort>(party)
-        .map(|cohort| (available_workers(cohort.working), cohort.faction))
+        .map(|cohort| (cohort.work_pool(), cohort.faction))
         .ok_or_else(|| format!("{VERB}: the party that made offer {} has gone.", id.0))?;
     let pack = pack_of(world, party_faction);
     let cap = carry_capacity(party_workers, &pack).to_f32();
@@ -2249,7 +2249,7 @@ fn check_shipper(world: &mut World, agreement: &Agreement) -> Result<(), String>
     };
     let workers = world
         .get::<PopulationCohort>(home)
-        .map(|cohort| available_workers(cohort.working))
+        .map(|cohort| cohort.work_pool())
         .unwrap_or(0);
     if agreement.party_workers < 1 || agreement.party_workers > workers {
         return Err(format!(
@@ -2298,7 +2298,7 @@ pub fn propose_trade(
         ));
     };
     let workers = match world.get::<PopulationCohort>(home) {
-        Some(cohort) if cohort.faction == faction => available_workers(cohort.working),
+        Some(cohort) if cohort.faction == faction => cohort.work_pool(),
         _ => {
             return Err(format!(
                 "{PROPOSE_VERB}: band {} is not one of your people's bands.",

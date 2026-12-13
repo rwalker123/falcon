@@ -3983,3 +3983,72 @@ Appended last in `CHAPTERS`. Frames `band_orders_stone_chief`, `_stone_yours`, `
 `_wood_short`, `_food_below`, `_food_above`, `_fodder`, `_hunt_chief`, `_hunt_yours`. Every button is
 found by its meta and pressed, and the line `Main.format_band_order` renders from the emitted payload
 is compared with the grammar text. The fixtures reuse `chapters/workings.gd`'s deposits.
+
+## `chapters/battles.gd` -- the battle panel and the cards below the event bar
+
+Appended last in `CHAPTERS`, after `tribe_panel`. Frames `battle_mid`, `battle_regroup_pursue_off`,
+`battle_surprised_tired`, `battles_below_event_bar`, `battle_settled` (`EXPECTED_CHECKPOINTS` counts
+assertions plus frames). Fixtures are `tools/ui_preview/fixtures_battle.gd` (`BattleFx`): `battle(...)`
+builds a battle at a camp with army 8 start / 6 standing, militia 6 / 1 and a pack of 9 / 5, and
+`with_toe(band, armed_short, militia_short)` adds the army and militia `toe` rows (spears x5, bare hands x3;
+bare hands x4).
+
+The battle half asserts the header, one row per group, `Hold` primary, no `Retreat` on the militia, no
+orders on the pack, the broken mark, the pursuit switch as a button, no outcome line while ongoing, and
+that a settled battle keeps its panel after `update_battles([])` with the outcome stated and no orders
+offered. The real-click command checks are `band_panel_preview`'s (`harness-band-panel.md`).
+
+**`_under_event_bar`** stands up a REAL top-docked `EventDockPanel` with rows (published to the HUD as an
+overlay the way `Main` does) and opens the battle panel and the order of battle together under it: each
+card's top is asserted at or below the bar's bottom edge (`battles_below_event_bar`). The order of battle is
+stacked under the battle panel (asserted: both visible, rects do not intersect).
+
+**The cards are asserted to cover nothing else** (`_assert_clear_of_hud`): inside `Hud.center_room`
+horizontally, clear of both dock regions, with an opaque ground.
+
+`chapters/order_of_battle.gd` renders the one tree (`oob_root`, `oob_guard`, `oob_squad`, `oob_unit`, `oob_overview`, `oob_chooser_march`, `oob_chooser_recall`, `oob_away_marching`, `oob_leader`) and asserts the commands by equality through `Main.format_unit_order` (`unit_new`, `unit_resize`, `war_party`, `unit_march`, `unit_recall`); the retired draft verb builds no line.
+
+Every group in `BattleFx.battle` carries its own `break_point` (army 0.5, militia 0.35, pack 0.2, three
+different values), and the chapter asserts each bar's tick sits at `1 - break_point` for its OWN group.
+`armed_short` (3) and `militia_short` (2) differ on purpose, so the militia block's note is asserted to
+state 2 and not the combined 3.
+
+
+## `chapters/war_orders.gd` -- victory orders, unit battles, the war news (#850)
+
+Appended LAST in `CHAPTERS`; `EXPECTED_CHECKPOINTS` 64. Frames `war_victory_orders`,
+`war_unit_in_battle`, `war_unit_routed`, `war_battle_attacking`, `war_battle_defending`, `war_news`.
+The command lines (`unit_victory 0 6 raze`, `battle_order 0 31 unit=5 regroup`, `... unit=5 hold
+pursue=off`, `... unit=5 hold front=wear_down`, `battle_order 0 <camp> army regroup`) are asserted by
+equality through the real `Main.format_*` builders. It closes the order-of-battle card before the
+battle frames, since both sit at the top centre and the battle card would render beneath it.
+
+## `chapters/war_orders.gd` -- the field battle and the leaderless unit
+
+`_battle_in_the_open` renders `open_battle_attacking`, `open_battle_won`, `open_battle_defending` and
+`open_battle_lost` from `BattleFx.field_battle(attacker_mine, outcome)` (camp 0, `site_kind` `field`, my unit
+and the rival's, `attacker_unit` naming the lower id) and asserts the title, both sides' names, orders on mine
+only, the order line naming the unit's own band, and the outcome words from my side for all three outcomes and
+both attackers. `_open_feed` (`open_battle_feed`) feeds the two field rows and asserts neither says camp 0 and
+the detail reads `In the open (33, 9)`. `_no_leader` (`oob_no_leader_orders`, `oob_no_leader_tab`) blanks one
+unit's leader with `ArmyFx.leaderless` and asserts `No leader` in the box and header, the placeholder disc, and
+the Leader tab's sentence.
+
+## `chapters/camp_story.gd` — the camp-under-attack screens (#850)
+
+Fixtures are `chapters/camp_story_fixtures.gd` (a camp at (40, 12), a 14-strong army, a three-round and a one-round battle with a `round_log`, an occupation). Frames: `camp_warning`, `camp_gates`, `camp_gates_sally`, `camp_replay_round2`, `camp_replay_verdict`, `camp_replay_one_round`, `camp_aftermath`, `camp_troop_status`, `camp_occupied_band`, `band_wounded`. The fork-held claims run with the warning card up (no fork panel under it) and with the aftermath up (no battle panel under it). Wounded claims: the OOB bar carries an amber segment and its tooltip names the wounded; the band panel shows the one amber wounded line and hides it at 0/0/0. Recon claims: a following party reads "Recon (following <army>)", a sighted scouts entry (`StoryFx.scouts()`, synthetic key) is targetable and raises no warning, and `scouts_sighted` is Notable. `battles.gd` and `war_orders.gd` feed settled battles to `hud.battles().update_battles` directly, so the camp story's aftermath card does not close the panel they assert on. Claims asserted beside them: the three warning buttons send `militia=all`, a `follow_unit` expedition and a session ignore; the gates answers send `militia=all`, `unit_attack` and move targeting; the end-turn caption names the camp and clears; a skipped replay finishes, and a one-round battle still plays; the order of battle shows a bar per unit and a cross on a broken one; the band panel opens on the OCCUPIED banner; the follow button reads recon and a following party is named Recon.
+
+## The order of battle is a faction-page zone (#968 follow-up)
+
+`chapters/order_of_battle.gd` renders the army inside the band panel: `oob_zone_side_dock` (narrow shell, Army
+tab) and `oob_zone_bottom_dock` (wide shell, fourth column; threshold asserted equal to 1569 by derivation),
+`oob_chooser_pick_armed` (March chooser with the map pick armed and the banner up). Claims: B opens the zone and
+B again puts it away; the chooser has no target dropdown; the pick commit sends `unit_march` / `unit_attack`
+per ticked Squad by equality. `sighting.gd` drives the same pick for an army and for a last-seen band.
+`battles.gd` no longer places an order-of-battle card (the floating card is gone). `band_panel_preview`'s
+faction states expect four zones and the `Army` tab. Judge every run by exit status.
+
+**The Overview always fits the zone** (`OrderOfBattleOverview.build(units, selected, avail_w)`): at full size when it
+fits `OVERVIEW_FIT_WIDTH`, scaled down (boxes, gaps, type to `OVERVIEW_FONT_MIN`) while a box stays at least
+`OVERVIEW_MIN_BOX_WIDTH`, else an indented outline growing downward only. Frames `oob_overview` (deep tree, outline),
+`oob_overview_scaled` (`ArmyFx.wide()`, scaled, guard centred over its six Squads) and `oob_zone_side_dock_overview`.

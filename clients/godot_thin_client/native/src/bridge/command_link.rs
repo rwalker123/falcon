@@ -704,6 +704,8 @@ impl LinkWorker {
             payload: CommandPayload::ClaimSeat {
                 request_id,
                 faction_id,
+                // The human client's claim is never an AI seat.
+                ai: false,
             },
             correlation_id: None,
         };
@@ -946,6 +948,7 @@ mod tests {
         assert!(!is_host_verb(&CommandPayload::ClaimSeat {
             request_id: 1,
             faction_id: 0,
+            ai: false,
         }));
         assert!(!is_host_verb(&CommandPayload::Resync));
     }

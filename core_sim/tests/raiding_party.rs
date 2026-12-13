@@ -223,6 +223,8 @@ fn cohort(tile: bevy::prelude::Entity, working: u32) -> PopulationCohort {
         last_belief_relay_hops: 0,
         predators_kept_off: 0,
         last_cohesion: Default::default(),
+        pending_war_shock: Default::default(),
+        wounds: Default::default(),
         last_leadership: Default::default(),
     }
 }
@@ -423,13 +425,19 @@ fn a_raiding_party_takes_casualties_against_a_mammoth() {
         after < before,
         "a mammoth (attack 8) raid must cost party working-age: {before} -> {after}"
     );
-    // ...and it narrates on the command feed.
+    // ...and the feed tells it only when it cost a whole life: a fraction of a death is applied
+    // above and not told.
     let narrated = app
         .world
         .resource::<CommandEventLog>()
         .iter()
         .any(|e| e.kind.as_str() == "hunt_danger");
-    assert!(narrated, "a dangerous raid pushes a hunt_danger feed line");
+    let killed = before - after;
+    assert_eq!(
+        narrated,
+        core_sim::lives_to_report(killed).is_some(),
+        "a raid pushes a hunt_danger line exactly when it costs a whole life: killed {killed}"
+    );
 }
 
 /// **A detached party's dead are not where the band stands** (`core_sim::belief`, issue #697). The
@@ -470,32 +478,38 @@ fn the_expedition_danger_multiplier_scales_losses() {
             Force {
                 id: ForceId(0),
                 posture: Posture::Aggressor,
-                contingents: vec![Contingent {
-                    kind: ContingentId::from("person"),
-                    count: 4.0,
-                    profile: CombatStats {
+                contingents: vec![Contingent::new(
+                    ContingentId::from("person"),
+                    4.0,
+                    CombatStats {
                         attack: 1.0,
                         defense: 1.0,
                         durability: PERSON_DURABILITY,
                         range: RangeBand::Melee,
                         wariness: 0.0,
+                        full_strength: 1.0,
+                        crowd_falloff: 0.0,
+                        body_mass: 0.0,
                     },
-                }],
+                )],
             },
             Force {
                 id: ForceId(1),
                 posture: Posture::Defender,
-                contingents: vec![Contingent {
-                    kind: ContingentId::from("mammoth"),
-                    count: 1.0,
-                    profile: CombatStats {
+                contingents: vec![Contingent::new(
+                    ContingentId::from("mammoth"),
+                    1.0,
+                    CombatStats {
                         attack: 8.0,
                         defense: 12.0,
                         durability: MAMMOTH_DURABILITY,
                         range: RangeBand::Melee,
                         wariness: 0.0,
+                        full_strength: 1.0,
+                        crowd_falloff: 0.0,
+                        body_mass: 0.0,
                     },
-                }],
+                )],
             },
         ],
         terrain: vec![],
@@ -503,13 +517,20 @@ fn the_expedition_danger_multiplier_scales_losses() {
     };
 
     // Only `lethality` differs — the point of the assertion — so both start from the shipped tuning.
+    // The roll's expectation, so one swing is not a coin toss the assertion rides on.
+    let expected = CombatTuning {
+        draw: core_sim::StrikeDraw::Quantile {
+            sigmas: core_sim::EXPECTED_STRIKES,
+        },
+        ..CombatTuning::default()
+    };
     let local = CombatTuning {
         lethality: 1.0,
-        ..CombatTuning::default()
+        ..expected
     };
     let expedition = CombatTuning {
         lethality: 1.5,
-        ..CombatTuning::default()
+        ..expected
     };
     let band_losses = |tuning: &CombatTuning| -> f32 {
         let out = resolve_fight(&payload, tuning);

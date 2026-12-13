@@ -260,18 +260,16 @@ impl Food {
             .filter(|source| !self.is_dead(view, memory, band, &source.key))
             .collect();
         // A herd is a source only for a band holding a unit of the kit that herd is hunted
-        // under ([`herd_kit_id`], [`kit_units_held`]), and credits no more hands than the units
-        // it holds **less the hands the sim reads as useful on other herds under the same kit**
-        // (`min(workers, hunt_useful_workers)` per row — a row no crew is useful on is the row
-        // rule 1 empties first, and its hands free their units). The units are the band's, not
-        // the herd's, so one spear arms one hunter on one herd, not one on each: the band-wide
-        // "holds any hunting kit" reading sent twelve hands after one spear, and the per-herd
-        // count alone sent a second hunter to the aurochs while the first stood on the deer
-        // (bench seed 19, t2–t3). **And only once the sim has answered for it**: a herd's
-        // forecast is the crew-take curve in memory (`SeatMemory::crew_take`), never the row's
-        // `per_worker_yield` — that is the kit's carry (0.8 on every herd in view), and ranked on
-        // it five hunters read 4.0 a turn off a boar that paid 0.24 (seed 54). No curve, no
-        // source, this turn.
+        // under ([`herd_kit_id`], [`kit_units_held`]) **and only once the sim has answered for
+        // it**: a herd's forecast is the crew-take curve in memory (`SeatMemory::crew_take`),
+        // never the row's `per_worker_yield` - that is the kit's carry (0.8 on every herd in
+        // view), and ranked on it five hunters read 4.0 a turn off a boar that paid 0.24 (seed
+        // 54). No curve, no source, this turn. **The crew it credits is the curve's plateau**:
+        // the sim prices each crew size from its own share of the band's gear, the units other
+        // rows hold already netted (`HuntCrewCurveInputs::other_rows`), and the unarmed hands
+        // the quarry lets beat for the armed ones are in its rows. The seat never re-caps that
+        // crew by the kit units held - that capped a beater's hand at nothing, so a 4-hand
+        // band with 3 spears priced a boar at 3 hands while the sim staffs and takes with 4.
         let kits_held = hunting_kits_held(view, band);
         let committed_elsewhere = |herd: &HerdTelemetryState, kit: &str| -> u32 {
             sources::committed_elsewhere(view, band, herd, kit)
@@ -306,7 +304,7 @@ impl Food {
                         key,
                         tile: Tile::new(herd.x, herd.y),
                         ceiling: herd.biomass * herd.provisions_per_biomass,
-                        crew_cap: Some(units.map_or(plateau, |units| units.min(plateau))),
+                        crew_cap: Some(plateau),
                         curve: Some(curve),
                         eat_cap: sources::net_eat_rate(band, Some(&herd.id)),
                         realization: memory
@@ -569,13 +567,20 @@ impl Specialist for Food {
             proposals: Vec::new(),
             alarm: self.alarm(view),
             demands: Vec::new(),
+            searches: Vec::new(),
         };
         for band in view.own_bands(self.faction) {
             out.demands
                 .extend(self.outfit_demands(view, memory, band, ground.get(&band.band_id)));
             // **The plan in force**: the band's book plus every change rules 1–5 propose this
             // turn, which is what *draw down to survive* projects.
-            let (assign, carried) = self.assess_income(view, plan, memory, band);
+            let (assign, carried, ended, fired) =
+                self.assess_income_searched(view, plan, memory, band);
+            out.searches.push(crate::specialists::IncomeSearch {
+                band: band.band_id,
+                fired,
+                ended,
+            });
             out.proposals.extend(assign);
             out.proposals.extend(self.settle(view, plan, memory, band));
             // *Hold the ground* comes before *upgrade the ground*: holding what the band has

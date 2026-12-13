@@ -1308,8 +1308,7 @@ signal — and it has **two shapes, because the two webs' products differ**:
   flagged).
 - **Hunt (whole animals)** — the **crew for the meat the ceiling allows, as a rate**
   (`fauna::hunt_haul_workers`,
-  `ceil(ceiling / hunt.per_worker_biomass_capacity)`, with the reach and fight terms in
-  `fauna::hunt_crew_for_take` - see `fauna.md`), off the stance's
+  `ceil(ceiling / hunt.per_worker_biomass_capacity)`, with the crew curve's plateau (`fauna::CrewCurve`) beside it - see `fauna.md`), off the stance's
   `hunt_escapement_ceiling`), **NOT** the lumpy `workers_needed_for_take(take.carried, …)`.
   A slow breeder whose room above its floor is lighter than one body drops **0** animals on a wait
   turn, so inverting `carried` would collapse `workers_needed` (to `0`, or the herder count for a

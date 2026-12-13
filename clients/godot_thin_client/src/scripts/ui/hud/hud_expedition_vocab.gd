@@ -67,6 +67,13 @@ const EXPEDITION_MISSION_LABELS := {
 ##
 ## A mission missing from this table degrades to the BARE band name — never to `Ashfell ()`, which is
 ## why the caller tests `has` rather than reading a default out of it.
+## A scout party that follows an army is RECON on screen; ordinary tile scouting stays "Scout". The party's
+## cohort carries the followed army's unit id under this key (0 / absent = not following).
+const PARTY_FOLLOW_KEY := "expedition_follow_unit"
+const PARTY_RECON_LABEL := "Recon"
+## A following party's mission line: `Recon (following <army name>)`; the army's name is dropped where the
+## sighted list is not to hand (`PARTY_RECON_LABEL` alone).
+const PARTY_RECON_FOLLOWING_FORMAT := "Recon (following %s)"
 const PARTY_SHORT_LABELS := {
 	"scout": "Scout",
 	# A denial raid's parenthetical is `Raid`, not `Deny`: the key is the sim's mission id, the word is

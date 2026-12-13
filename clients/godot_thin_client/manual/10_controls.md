@@ -26,6 +26,7 @@ Keys do nothing while you are typing in a text field or while the menu is open, 
 | Key | Action |
 |---|---|
 | R | Event dock |
+| B | Order of battle (the Army tab of your people's page) |
 | V | Victory standings |
 | ` | Workbench (see **Modding**) |
 | I | Inspector (a developer panel) |

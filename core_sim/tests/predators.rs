@@ -207,6 +207,8 @@ fn hunting_band(
                 last_belief_relay_hops: 0,
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
             },
             LaborAllocation {
@@ -268,15 +270,28 @@ fn a_dangerous_mammoth_hunt_costs_working_age_lives() {
         "a mammoth (attack 8 × ferocity 0.9) hunt must cost working-age lives: {before} -> {after}"
     );
 
-    let (feed_killed, feed_wounded) =
-        last_danger_casualties(&app).expect("a dangerous hunt pushes a hunt_danger feed line");
-    assert!(feed_killed > 0.0, "some hunters are killed: {feed_killed}");
-    assert!(
-        feed_wounded > 0.0,
-        "some hunters are wounded: {feed_wounded}"
-    );
-    // The bracket loss (working-age removal) matches the feed's reported dead.
-    assert!((killed - feed_killed).abs() < 1e-2);
+    let wounded = app
+        .world
+        .get::<PopulationCohort>(band)
+        .unwrap()
+        .wounded()
+        .to_f32();
+    assert!(wounded > 0.0, "some hunters are wounded: {wounded}");
+
+    // The feed tells whole lives only: a fraction of a death is applied above and not told.
+    match core_sim::lives_to_report(killed) {
+        Some(lives) => {
+            let (feed_killed, _) = last_danger_casualties(&app)
+                .expect("a hunt that costs a whole life pushes a hunt_danger feed line");
+            assert!(lives >= core_sim::FEWEST_LIVES_TO_REPORT);
+            // The bracket loss (working-age removal) matches the feed's reported dead.
+            assert!((killed - feed_killed).abs() < 1e-2);
+        }
+        None => assert!(
+            last_danger_casualties(&app).is_none(),
+            "a hunt that costs under half a life pushes no hunt_danger line: killed {killed}"
+        ),
+    }
 }
 
 /// A band hunting a **rabbit** (no combat block → attack 0, ferocity 0) loses **nobody**.
@@ -324,38 +339,51 @@ fn ferocity_scales_the_danger_of_a_hunt() {
                 Force {
                     id: ForceId(0),
                     posture: Posture::Aggressor,
-                    contingents: vec![Contingent {
-                        kind: ContingentId::from("person"),
-                        count: 4.0,
-                        profile: CombatStats {
+                    contingents: vec![Contingent::new(
+                        ContingentId::from("person"),
+                        4.0,
+                        CombatStats {
                             attack: 1.0,
                             defense: 1.0,
                             durability: PERSON_DURABILITY,
                             range: RangeBand::Melee,
                             wariness: 0.0,
+                            full_strength: 1.0,
+                            crowd_falloff: 0.0,
+                            body_mass: 0.0,
                         },
-                    }],
+                    )],
                 },
                 Force {
                     id: ForceId(1),
                     posture: Posture::Defender,
-                    contingents: vec![Contingent {
-                        kind: ContingentId::from("beast"),
-                        count: 1.0,
-                        profile: CombatStats {
+                    contingents: vec![Contingent::new(
+                        ContingentId::from("beast"),
+                        1.0,
+                        CombatStats {
                             attack: 8.0 * ferocity, // the adapter's `attack × ferocity`
                             defense: 12.0,
                             durability: MAMMOTH_DURABILITY,
                             range: RangeBand::Melee,
                             wariness: 0.0,
+                            full_strength: 1.0,
+                            crowd_falloff: 0.0,
+                            body_mass: 0.0,
                         },
-                    }],
+                    )],
                 },
             ],
             terrain: vec![],
             seed: 0,
         };
-        let out = resolve_fight(&payload, &CombatTuning::default());
+        // The roll's expectation, so one swing is not a coin toss the assertion rides on.
+        let expected = CombatTuning {
+            draw: core_sim::StrikeDraw::Quantile {
+                sigmas: core_sim::EXPECTED_STRIKES,
+            },
+            ..CombatTuning::default()
+        };
+        let out = resolve_fight(&payload, &expected);
         out.results
             .iter()
             .find(|r| r.force == ForceId(0))
@@ -375,7 +403,7 @@ fn ferocity_scales_the_danger_of_a_hunt() {
 /// of the builtin config. Named because a silent mismatch turns every `is_err()` below into an
 /// assertion that the *unmodified* builtin fails to parse, which it never will; the
 /// `the_rejection_fixtures_still_match_the_shipped_config` guard below is what makes that loud.
-const MAMMOTH_COMBAT_BLOCK: &str = r#""combat": { "attack": 8.0, "defense": 12.0, "durability": 500, "wariness": 0.10, "range": "melee" }"#;
+const MAMMOTH_COMBAT_BLOCK: &str = r#""combat": { "attack": 8.0, "defense": 12.0, "durability": 500, "wariness": 0.10, "range": "melee", "full_strength": 2.0, "crowd_falloff": 0.3 }"#;
 
 /// The wolf's shipped `combat` block, verbatim — same role, for the carnivore fixtures.
 const WOLF_COMBAT_BLOCK: &str =
@@ -398,8 +426,8 @@ fn the_rejection_fixtures_still_match_the_shipped_config() {
 /// Config validation rejects the illegitimate combat/aggression dials.
 #[test]
 fn fauna_config_rejects_illegitimate_combat_dials() {
-    // **A zero `combat.defense` is now LEGAL and authored** — it is the hard gate of
-    // `docs/plan_hunt_through_combat.md` §4.2, and `0` is the meaningful statement *"no protection at
+    // **A zero `combat.defense` is now LEGAL and authored** — the roll's `attack / (attack +
+    // defense)` then lands every blow (`docs/plan_hunt_through_combat.md` §4.2), and `0` is the meaningful statement *"no protection at
     // all"* that the five small-game rows carry (a bare-handed band can still take a rabbit). What is
     // rejected is a NEGATIVE one, which would hand an attacker free damage.
     let negative_defense = FaunaConfig::from_json_str(&core_sim::BUILTIN_FAUNA_CONFIG.replace(
@@ -761,7 +789,11 @@ fn predation_is_deterministic() {
 #[test]
 fn a_wolf_packs_capacity_tracks_its_prey_and_it_despawns_when_prey_vanish() {
     let (mut app, land) = seeded_world();
-    seat(&mut app, "pred_wolf", WOLF, land, 60.0, 120.0, 0.15);
+    let pack = FaunaConfig::builtin()
+        .species_by_display(WOLF)
+        .expect("the wolf is in the shipped roster")
+        .pack_biomass();
+    seat(&mut app, "pred_wolf", WOLF, land, pack / 2.0, pack, 0.15);
     seat(&mut app, "game_deer", DEER, land, 1200.0, 1200.0, 0.10);
 
     // Grow the pack toward its prey-derived K over a few turns.
@@ -930,6 +962,8 @@ struct PredCensus {
     /// The prey-derived `K` at each seeded pack's tile, measured with `carnivore_k_at` against the
     /// spawn-time prey index — the exact gate `spawn_predator_group_at` places under.
     pack_k: Vec<f32>,
+    /// The bodies (`biomass / body_mass`) of each seeded pack.
+    pack_bodies: Vec<f32>,
 }
 
 /// Generate `seed`'s standard earthlike map through the real Startup chain (worldgen → … →
@@ -964,9 +998,11 @@ fn predator_census(seed: u64) -> PredCensus {
     let mut prey_herds = 0usize;
     let mut packs = 0usize;
     let mut pack_k = Vec::new();
+    let mut pack_bodies = Vec::new();
     for herd in &registry.herds {
         if herd.id.starts_with(PRED_ID_PREFIX) {
             packs += 1;
+            pack_bodies.push(herd.biomass / wolf.body_mass);
             pack_k.push(core_sim::carnivore_k_at(
                 herd.current_pos,
                 wolf.combat.attack,
@@ -997,6 +1033,7 @@ fn predator_census(seed: u64) -> PredCensus {
         packs,
         target,
         pack_k,
+        pack_bodies,
     }
 }
 
@@ -1266,4 +1303,74 @@ fn the_predation_stamp_round_trips_the_checkpoint_and_the_save() {
         .expect("the herd is saved");
     assert_eq!(saved.predator_eaten_this_turn, 7.5);
     assert_eq!(saved.predator_eaten_by.as_deref(), Some("wolf"));
+}
+
+/// **A predator group is a pack** — every spawned wolf group holds exactly `pack_size` bodies, not the
+/// retired 40-120 biomass spread.
+#[test]
+fn a_wolf_pack_spawns_with_pack_size_bodies() {
+    let wolf_pack_size = FaunaConfig::builtin()
+        .species_by_display(WOLF)
+        .expect("the wolf is in the shipped roster")
+        .pack_size;
+    let mut seen = 0usize;
+    for seed in PRED_SWEEP_SEEDS {
+        for bodies in predator_census(seed).pack_bodies {
+            seen += 1;
+            assert!(
+                (bodies - wolf_pack_size).abs() < 1e-3,
+                "seed {seed}: a pack spawned with {bodies} bodies, not {wolf_pack_size}"
+            );
+        }
+    }
+    assert!(
+        seen > 0,
+        "the sweep seated no packs, so the claim is vacuous"
+    );
+}
+
+/// **A pack never grows past a pack** — ample prey does not lift a pack above `pack_size` bodies, and
+/// a pack below it regrows toward it.
+#[test]
+fn a_pack_never_grows_past_a_pack_and_a_small_one_regrows_to_it() {
+    let (mut app, land) = seeded_world();
+    let pack = FaunaConfig::builtin()
+        .species_by_display(WOLF)
+        .expect("the wolf is in the shipped roster")
+        .pack_biomass();
+    seat(&mut app, "pred_small", WOLF, land, pack / 4.0, pack, 0.15);
+    seat(&mut app, "game_deer", DEER, land, 1200.0, 1200.0, 0.10);
+    let mut peak = 0.0f32;
+    let start = biomass_of(&app, "pred_small");
+    for _ in 0..40 {
+        app.world.run_system_once(advance_herds);
+        peak = peak.max(biomass_of(&app, "pred_small"));
+    }
+    assert!(
+        peak > start,
+        "a pack below a pack must regrow: {start} -> {peak}"
+    );
+    assert!(
+        peak <= pack + 1e-3,
+        "a pack must never exceed one pack ({pack}); reached {peak}"
+    );
+    assert!(
+        biomass_of(&app, "pred_small") > pack * 0.9,
+        "with ample prey the pack regrows to a full pack"
+    );
+}
+
+/// `pack_size` is validated positive and finite for a carnivore.
+#[test]
+fn a_carnivore_requires_a_positive_pack_size() {
+    let builtin = core_sim::BUILTIN_FAUNA_CONFIG;
+    for bad in ["0", "-3"] {
+        assert!(
+            FaunaConfig::from_json_str(
+                &builtin.replace(r#""pack_size": 6,"#, &format!(r#""pack_size": {bad},"#))
+            )
+            .is_err(),
+            "pack_size {bad} must be rejected"
+        );
+    }
 }

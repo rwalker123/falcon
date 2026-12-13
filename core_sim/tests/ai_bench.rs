@@ -13,10 +13,12 @@
 //!    issue's bar, "acts instead of passing", as a number.
 //!
 //! 3. Utility-vs-Pass, over a span of **more than one liveness window**: `Food` is accepted at
-//!    least once, the **seat** is live (some specialist's proposal won in every window — which
-//!    says nothing over a one-window span, hence [`UTILITY_TURNS`]; and not `Food`'s own
-//!    `liveness`, which a one-band seat loses to ordinary arbitration whenever `Land` takes the
-//!    band's one order twice in a window), and nothing it sent was refused — neither by the seat gate
+//!    least once, the **seat** is live (every window either had a specialist's proposal win, or
+//!    the seat's own `income_search` rows show every fired Food trigger ended with nothing to
+//!    improve or a gate; at least one window must be won outright, so a seat that never acts
+//!    cannot pass on silence alone. A one-window span says nothing, hence [`UTILITY_TURNS`]; and
+//!    not `Food`'s own `liveness`, which a one-band seat loses to ordinary arbitration whenever
+//!    `Land` takes the band's one order twice in a window), and nothing it sent was refused — neither by the seat gate
 //!    (`command.rejected` in the server log) nor by the sim (`commands_failed_total`, the feed's
 //!    `… failed` rows). A proposal the server refuses is a bug in the specialist's command
 //!    construction, and this is where it shows.
@@ -67,6 +69,12 @@ const FOOD_ACCEPTED_MEASURE: &str = "specialist.food.accepted";
 /// The seat's logs (`sim_ai/src/instruments/`), read for the seat-level liveness gate.
 const SCOREBOARD_FILE: &str = "scoreboard.jsonl";
 const DECISIONS_FILE: &str = "decisions.jsonl";
+/// The decision log's per-band, per-tick row of how the Food income search ended
+/// (`sim_ai/src/instruments/decisions.rs::IncomeSearchRecord`), and the `ended` tokens that mean
+/// the seat searched and found nothing to do - the two a quiet window may consist of.
+const INCOME_SEARCH_KIND: &str = "income_search";
+const SEARCH_NO_IMPROVING_CANDIDATE: &str = "no_improving_candidate";
+const SEARCH_BLOCKED: &str = "blocked";
 /// The distinct scoreboard ticks a seat wrote — the run's span, in turns.
 const TURNS_OBSERVED_MEASURE: &str = "link.turns_observed";
 /// Commands the sim refused, summed over the run (`sim_ai/src/bench/measures.rs`).
@@ -258,13 +266,53 @@ fn the_utility_seat_is_live_and_nothing_it_sends_is_refused() {
         *ticks.iter().min().expect("an acted tick"),
         *ticks.iter().max().expect("an acted tick"),
     );
+    // ⛔ **A WINDOW PASSES BY ONE OF TWO THINGS.** (a) A specialist's proposal won in it. (b) On
+    // every observed tick in it, every band whose Food trigger fired recorded a search that ended
+    // with nothing to improve (`no_improving_candidate`) or at a gate (`blocked`) - the seat is
+    // quiet because there is nothing for it to do, not because it fell silent. The trigger is the
+    // specialist's own: `Food::assess_income_searched` in
+    // `sim_ai/src/specialists/food/rules.rs` (`fires` = a band's income below its need, idle
+    // hands, or surplus/dead rows in the seat's memory), and the seat publishes whether it fired
+    // in each `income_search` row, so a change to the trigger reaches this test through the log.
+    // A fired trigger with no recorded search, or one that ended `proposed` yet won nothing, is a
+    // silent seat and fails the window.
+    let searches: Vec<serde_json::Value> = jsonl(&seat_dir.join(DECISIONS_FILE))
+        .into_iter()
+        .filter(|record| record["kind"] == INCOME_SEARCH_KIND)
+        .collect();
+    let mut won_outright = 0;
     for start in (first..=last).step_by(LIVENESS_WINDOW_TURNS as usize) {
         let end = start + LIVENESS_WINDOW_TURNS;
-        assert!(
-            accepted.iter().any(|tick| (start..end).contains(tick)),
-            "the utility seat won nothing in ticks {start}..{end}: {measures:?}"
-        );
+        if accepted.iter().any(|tick| (start..end).contains(tick)) {
+            won_outright += 1;
+            continue;
+        }
+        for tick in ticks.iter().filter(|tick| (start..end).contains(tick)) {
+            let rows: Vec<&serde_json::Value> = searches
+                .iter()
+                .filter(|row| row["tick"].as_u64() == Some(*tick))
+                .collect();
+            assert!(
+                !rows.is_empty(),
+                "tick {tick} in the quiet window {start}..{end} has no income_search row, so a \
+                 fired trigger would go unseen: {measures:?}"
+            );
+            for row in rows.iter().filter(|row| row["fired"] == true) {
+                let ended = row["ended"].as_str().unwrap_or_default();
+                assert!(
+                    ended == SEARCH_NO_IMPROVING_CANDIDATE || ended == SEARCH_BLOCKED,
+                    "the utility seat won nothing in ticks {start}..{end}, and at tick {tick} \
+                     its Food trigger fired on band {} and ended {ended:?}: {measures:?}",
+                    row["band"]
+                );
+            }
+        }
     }
+    assert!(
+        won_outright > 0,
+        "no window was won outright, so a seat that never acts would pass on silence alone: \
+         {measures:?}"
+    );
     assert_eq!(
         measures[COMMANDS_FAILED_MEASURE].as_f64(),
         Some(0.0),

@@ -66,6 +66,12 @@ const MORALE_CAUSE_COHESION := 5
 # The band's leader is failing it: orders Falling or the people hungry at the meal (a band with no leader never reads this).
 const MORALE_CAUSE_LEADERSHIP := 6
 
+# A camp taken or warriors lost (`moraleWar`, the wire's cause 7): the war shock, a one-off.
+const MORALE_CAUSE_WAR := 7
+const MORALE_CAUSE_LABEL_WAR := "the camp was taken or warriors lost"
+## The breakdown row's wording of the same term: "The camp was taken" / "Warriors lost" (the wire carries the sum, not the reason).
+const MORALE_CAUSE_LABEL_WAR_CAPITAL := "The camp was taken / warriors lost"
+
 # Plain-language cause labels, shared by the drawer morale line and the alert reason.
 # Cold reads "harsh climate" because the server penalty fires on hot OR cold deviation.
 const MORALE_CAUSE_LABEL_TERRAIN := "harsh terrain"
@@ -195,7 +201,7 @@ const FOOD_LABEL_WENT_HUNGRY_FORMAT := "Went hungry — needed %s"
 # ledger's two loss terms beyond consumption (the other is spoilage, below). The sim answers it as
 # `PopulationCohortState.raidForfeit` (the client never re-derives it), and it is the third term of
 # the larder identity `larder_delta == income − consumption − raid_forfeit − …`. Crossed-swords glyph so the row
-# reads as a loss to an attacker, matching the command feed's `predator_raid` alert.
+# reads as a loss to an attacker, matching the event dock's battle alerts.
 const RAID_GLYPH := "⚔"
 const FOOD_LABEL_RAID_FORFEIT := "%s Lost to raids" % RAID_GLYPH
 
@@ -438,7 +444,7 @@ const KIT_LABEL_TRAPS := "Traps"
 # sets, and the cohort published `hunterAttack` / `huntCarry…` / `forageCarry…` and nothing for a
 # scout's vantage or a warrior — so a row could only have quoted a number the sim never sent. The
 # wire carries them now (see `KIT_TIER_KEY_SCOUT_VANTAGE` and `KIT_TIER_KEY_WARRIOR_ATTACK`), so the
-# player can finally see a scout kit and a warrior kit dying instead of only its consequences.
+# player can finally see a scout kit and the clubs dying instead of only its consequences.
 # A pen keeper was the third of that set and is not one any more: a pen is collected on
 # `KIT_TIER_KEY_HUNT_CARRY`, which the popover already states (issue #543).
 ## **THE ANIMAL WEB'S ITEM IS THE `crook`** (`docs/plan_standing_upkeep.md` §4.9 item 12) — a long
@@ -3253,6 +3259,16 @@ static func expedition_mission_label(mission: String) -> String:
         return HudExpeditionVocab.EXPEDITION_MISSION_LABELS[key]
     return key.capitalize() if key != "" else "Expedition"
 
+## A party's mission line: `expedition_mission_label`, except a scout party that follows an army, which is
+## "Recon" (naming the army when the caller knows it: `followed_name`).
+static func party_mission_label(party: Dictionary, followed_name: String = "") -> String:
+    var mission := String(party.get("expedition_mission", ""))
+    if HudFormat.is_recon_party(party):
+        if followed_name.strip_edges() == "":
+            return HudExpeditionVocab.PARTY_RECON_LABEL
+        return HudExpeditionVocab.PARTY_RECON_FOLLOWING_FORMAT % followed_name
+    return expedition_mission_label(mission)
+
 # The tile card's SACRED GROUND row (#870, widened by #703): shown on ANY tile the sim calls sacred ground
 # (`belief_weight` > 0 -- the sim zeroes it below its adoption line, so the client states no line of its
 # own) -- the same strength bar and word the Beliefs pull-down draws, off the tile's own `belief_weight`
@@ -3429,6 +3445,8 @@ static func morale_cause_label(cause: int, terrain_rating: String = "") -> Strin
             return DetailFormat.MORALE_CAUSE_LABEL_CULTURE
         DetailFormat.MORALE_CAUSE_COHESION:
             return DetailFormat.MORALE_CAUSE_LABEL_COHESION
+        DetailFormat.MORALE_CAUSE_WAR:
+            return DetailFormat.MORALE_CAUSE_LABEL_WAR
         DetailFormat.MORALE_CAUSE_LEADERSHIP:
             return DetailFormat.MORALE_CAUSE_LABEL_LEADERSHIP
         _:

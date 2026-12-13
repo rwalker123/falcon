@@ -54,9 +54,31 @@ struct PublishedParty {
     transit_keeps_turns: f32,
 }
 
+/// **THE CARAVAN IS UNDER TEST, NOT THE HUNTERS' HEALTH.** The roll lets a hunt hurt its own party,
+/// and a fractional loss of a working person moves the floored pool by one hand mid-run, which
+/// every head count below would read as a caravan fault. So the fixture hunts without injuries.
+fn hunt_harmlessly(app: &mut App) {
+    let shipped = app.world.resource::<core_sim::CombatConfigHandle>().get();
+    let mut config = (*shipped).clone();
+    config.hunt_injury_damage_per_animal = 0.0;
+    app.world
+        .resource_mut::<core_sim::CombatConfigHandle>()
+        .replace(std::sync::Arc::new(config));
+    // ...and against a quarry that cannot hurt them back: the boar's retaliation is a casualty too.
+    let fauna = app.world.resource::<FaunaConfigHandle>().get();
+    let mut harmless = (*fauna).clone();
+    for def in harmless.species.values_mut() {
+        def.combat.attack = 0.0;
+    }
+    app.world
+        .resource_mut::<FaunaConfigHandle>()
+        .replace(std::sync::Arc::new(harmless));
+}
+
 fn world_hunting_at(distance: u32) -> (App, Entity) {
     let mut app = build_test_app();
     app.update();
+    hunt_harmlessly(&mut app);
     app.world
         .resource_mut::<FaunaConfigHandle>()
         .hold_wariness_at_zero();
@@ -165,6 +187,8 @@ fn spawn_band_camped_at(
                 last_belief_relay_hops: 0,
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
+                pending_war_shock: Default::default(),
+                wounds: Default::default(),
                 last_leadership: Default::default(),
             },
             LaborAllocation {
@@ -2616,20 +2640,19 @@ fn a_herd_crossing_the_apron_changes_how_each_kill_is_taken_but_never_what_is_ke
 // (`.claude/rules/core_sim/work-party.md` → "A source that stopped posting")
 // ---------------------------------------------------------------------------------------------
 
-/// The band's working-age pool in the rejoining fixtures — two rows of [`RAY_ROW`] and three idle.
-const RAY_POOL: u32 = 11;
+/// The band's working-age pool in the rejoining fixtures — one row of [`RAY_ROW`] and three idle.
+const RAY_POOL: u32 = 7;
 /// The crew each of the two rows holds.
 const RAY_ROW: u32 = 4;
 /// The hands the fixture leaves idle.
-const RAY_IDLE: u32 = RAY_POOL - 2 * RAY_ROW;
+const RAY_IDLE: u32 = RAY_POOL - RAY_ROW;
 /// A distance past the apron, and a walk of three turns.
 const FAR: u32 = 5;
 /// A guard against a hang while the fixture waits for a state, not a prediction.
 const TURNS_TO_WAIT: usize = 40;
 
 /// **Ray's band**: a pool of [`RAY_POOL`], a far hunt of [`RAY_ROW`] (first, so the caravan
-/// helpers find it) and a second row of [`RAY_ROW`] — a `Warrior` role standing in for the forage row,
-/// because a role row has no source that can lapse.
+/// helpers find it) and the rest idle.
 fn rays_band() -> (App, Entity) {
     let (mut app, band) = world_hunting_at(FAR);
     app.world
@@ -2643,21 +2666,6 @@ fn rays_band() -> (App, Entity) {
             .expect("the band keeps its allocation");
         allocation.assignments[0].workers = RAY_ROW;
         allocation.assignments[0].max_workers = Some(RAY_ROW);
-        allocation.assignments.push(LaborAssignment {
-            party: None,
-            muster_crew: 0,
-            planned_crew: 0,
-            scouting_range: 0,
-            scouting_reach: 0,
-            for_tribe: None,
-            scouting_stretch: 1.0,
-            max_workers: Some(RAY_ROW),
-            staffing: Default::default(),
-            target: LaborTarget::Warrior,
-            workers: RAY_ROW,
-            kit: None,
-            priority: SourcePriority::default(),
-        });
         allocation.last_yields = vec![core_sim::SourceYield::ZERO; allocation.assignments.len()];
     }
     (app, band)
@@ -2767,7 +2775,7 @@ fn a_herd_back_inside_the_apron_does_not_count_its_walkers_twice() {
     );
     assert_eq!(
         read.band_idle, RAY_IDLE,
-        "idle is the pool less the two rows — {RAY_POOL} - 2 × {RAY_ROW}, nothing twice: {read:?}"
+        "idle is the pool less the row — {RAY_POOL} - {RAY_ROW}, nothing twice: {read:?}"
     );
     let workforce = core_sim::BandWorkforce::resolve(
         app.world.get::<PopulationCohort>(band),
@@ -2775,8 +2783,8 @@ fn a_herd_back_inside_the_apron_does_not_count_its_walkers_twice() {
         None,
     );
     assert!(
-        workforce.partyable().min(1) == 1 && workforce.partyable() == RAY_POOL - RAY_ROW,
-        "the sim-staffed hunt is benchable, the player-set Warrior is not: idle {}, benchable {}",
+        workforce.partyable().min(1) == 1 && workforce.partyable() == RAY_POOL,
+        "the sim-staffed hunt is benchable: idle {}, benchable {}",
         read.band_idle,
         workforce.partyable()
     );
