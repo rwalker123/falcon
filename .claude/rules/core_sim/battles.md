@@ -65,7 +65,7 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - **A battle kills and wounds whole soldiers** ("we don't deal with fractions of living things"). Damage goes through
   each group's `DamageLedger`, which hands back only whole bodies and carries the fraction of a body's damage to the
   next round; those whole bodies are shared over the group's cohorts by the damage each took, by largest remainder
-  (`apportion_whole`, each share capped at that cohort's `standing`; the surplus goes first to cohorts the blows struck,
+  (`apportion_whole`, which floors each cohort's room and hands out surplus only while a whole body is left, so a share is never a fraction and the shares never exceed the whole losses; each share capped at that cohort's `standing`; the surplus goes first to cohorts the blows struck,
   then to the others while they have room, the rest dropped). The killed/wounded split of each round's whole losses is whole too: the resolver's killed share is applied
   with its own carry, `BattleGroup::killed_carry`, so `killed = floor(lost x share + carry)` and the rest are wounded.
   The hidden people the strays strike are the same, carried on `Battle::hidden_killed_carry` / `hidden_wounded_carry`, and
@@ -87,8 +87,8 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - **A `Contingent` is a list of cohorts** `(standing, tiredness)`; `standing()` sums them. Cohorts of one block merge
   when their tiredness differs by less than `COHORT_MERGE_GAP`. Losses come off the engaged cohorts.
 - **The places at the front** are `close_combat_max x size_factor(enemy body)` per enemy body standing
-  (`combat::close_combat_cap`, the one statement of the ring `blows_reaching` also reads), filled from the side's whole
-  pool of cohorts. `front::place` ranks every cohort by one function: **strike hard** scores expected damage per round
+  (`combat::close_combat_cap`, the one statement of the ring `blows_reaching` also reads), floored to whole fighters
+  and filled from the side's whole pool of cohorts, each cohort's take floored too, so no cohort is ever split at a fraction. `front::place` ranks every cohort by one function: **strike hard** scores expected damage per round
   (`expected_damage_per_blow` with skill, tiredness, order and surprise applied through `front::effective`);
   **wear them down** multiplies that by the rounds the fighter lasts at the front (durability over the enemy's expected
   incoming damage per front body). Ties break by `(group, block, cohort)`. Each candidate is scored under its own group's
@@ -110,7 +110,7 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - **Surprise**: `battle::is_surprised(&WorldView, camp faction, attacker tiles)` is true when none of the attacker's tiles was
   `VisibilityState::Active` in the camp faction's map at the end of the previous turn (`Herd.previous_pos`, stamped at the top
   of `advance_herds`; a world with no ledger or faction map counts as surprised). `Battle.surprise { defence, attack }` is set
-  when a battle opens. In round 1 only (`SURPRISE_ROUND`) a surprised side engages at most `surprise_ready_share` of its pool,
+  when a battle opens. In round 1 only (`SURPRISE_ROUND`) a surprised side engages at most `surprise_ready_share` of its pool (floored to whole fighters),
   lands at `surprise_landing`, and a surprised camp's militia is absent until round 2.
 
 ## The live system (`battle/system.rs`)

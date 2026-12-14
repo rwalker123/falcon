@@ -348,6 +348,26 @@ fn clubs_in_the_warriors_hands_hurt_wolves_by_whole_bodies() {
     );
 }
 
+/// **A big camp against the shipped wolf loses whole people.** The wolf's real `body_mass` makes the
+/// front's places fractional before they are floored; the band's `working` stays a whole number.
+#[test]
+fn a_big_camp_against_the_shipped_wolf_keeps_its_working_whole() {
+    let (mut app, pos, tile) = arena();
+    seat(&mut app, "pred_wolf", WOLF, pos);
+    let band = resident_band(&mut app, tile, 45, 25);
+    arm_with_clubs(&mut app, band, 25);
+    let before = working_of(&app, band);
+    app.world.run_system_once(resolve_battles);
+    let after = working_of(&app, band);
+    assert_eq!(after, after.floor(), "working is whole: {after}");
+    assert!(after <= before);
+    let battle = the_battle(&app);
+    for group in &battle.groups {
+        assert_eq!(group.killed, group.killed.floor());
+        assert_eq!(group.wounded, group.wounded.floor());
+    }
+}
+
 /// **A raid's dead are buried where the band stands**, one dead-equivalent each.
 #[test]
 fn a_battles_dead_credit_belief_to_the_tile_the_band_stands_on() {

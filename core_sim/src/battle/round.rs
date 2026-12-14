@@ -391,6 +391,9 @@ fn settle(
 /// has room left, in which case the surplus is dropped. A cohort struck for nothing takes nothing
 /// unless the others are full.
 fn apportion_whole(total: f32, weights: &[f32], room: &[f32]) -> Vec<f32> {
+    let total = total.floor();
+    // A cohort can only give up whole bodies: a fraction of room is no room.
+    let room: Vec<f32> = room.iter().map(|r| r.floor()).collect();
     let weight_sum: f32 = weights.iter().sum();
     let mut shares = vec![0.0_f32; weights.len()];
     let mut remainders = vec![0.0_f32; weights.len()];
@@ -406,10 +409,10 @@ fn apportion_whole(total: f32, weights: &[f32], room: &[f32]) -> Vec<f32> {
     let mut left = total - shares.iter().sum::<f32>();
     // The surplus goes to the struck cohorts first, and only when they are full to the rest.
     for struck in [true, false] {
-        while left > 0.0 {
+        while left >= 1.0 {
             let mut gave = false;
             for &i in &order {
-                if left > 0.0 && (weights[i] > 0.0) == struck && room[i] - shares[i] >= 1.0 {
+                if left >= 1.0 && (weights[i] > 0.0) == struck && room[i] - shares[i] >= 1.0 {
                     shares[i] += 1.0;
                     left -= 1.0;
                     gave = true;
@@ -992,6 +995,92 @@ mod tests {
 
     fn lost(group: &BattleGroup) -> f32 {
         group.killed + group.wounded
+    }
+
+    /// The wolf's shipped `body_mass` (`fauna_config.json`): it sets the close-combat cap's size factor.
+    const WOLF_BODY_MASS: f32 = 5.3;
+
+    fn is_whole(x: f32) -> bool {
+        x.fract() == 0.0
+    }
+
+    fn assert_whole_battle(b: &Battle, reports: &[RoundReport]) {
+        for group in &b.groups {
+            assert!(is_whole(group.killed) && is_whole(group.wounded));
+            for block in &group.contingents {
+                for cohort in &block.cohorts {
+                    assert!(is_whole(cohort.standing), "cohort {}", cohort.standing);
+                }
+            }
+        }
+        for r in reports {
+            assert!(is_whole(r.hidden_killed) && is_whole(r.hidden_wounded));
+            for l in &r.losses {
+                assert!(is_whole(l.killed), "killed {}", l.killed);
+                assert!(is_whole(l.wounded), "wounded {}", l.wounded);
+            }
+        }
+    }
+
+    #[test]
+    fn a_real_wolf_against_a_big_camp_kills_and_wounds_whole_soldiers() {
+        let combat = CombatTuning::default();
+        let cfg = config();
+        let wolf = CombatStats {
+            body_mass: WOLF_BODY_MASS,
+            ..WOLF
+        };
+        let mut ctx = context(&combat, &cfg, WOLF_SPEED, 7.0);
+        ctx.bodies.pack = wolf;
+        for seed in 0..8 {
+            ctx.seed = seed;
+            let mut b = open(vec![
+                group_of(GroupKind::Army, 25.0, true),
+                pack_group(6.0, wolf),
+            ]);
+            let reports = fight_turn(&mut b, &ctx);
+            assert_whole_battle(&b, &reports);
+        }
+    }
+
+    #[test]
+    fn a_surprised_odd_sized_side_fights_whole_fighters() {
+        let combat = CombatTuning::default();
+        let cfg = config();
+        let wolf = CombatStats {
+            body_mass: WOLF_BODY_MASS,
+            ..WOLF
+        };
+        let mut ctx = context(&combat, &cfg, WOLF_SPEED, 5.0);
+        ctx.bodies.pack = wolf;
+        for seed in 0..8 {
+            ctx.seed = seed;
+            let mut b = open(vec![
+                group_of(GroupKind::Army, 7.0, true),
+                group_of(GroupKind::Militia, 5.0, true),
+                pack_group(6.0, wolf),
+            ]);
+            b.surprise = Surprise {
+                defence: true,
+                attack: false,
+            };
+            b.rounds_fought = SURPRISE_ROUND;
+            let placed = place(&b, &ctx);
+            assert!(is_whole(placed.group_total(0)), "{}", placed.group_total(0));
+            let reports = fight_turn(&mut b, &ctx);
+            assert_whole_battle(&b, &reports);
+        }
+    }
+
+    #[test]
+    fn apportion_whole_hands_out_whole_shares_from_fractional_rooms() {
+        let shares = apportion_whole(5.0, &[1.0, 0.0], &[3.5, 3.5]);
+        assert!(shares.iter().all(|s| is_whole(*s)), "{shares:?}");
+        assert!(shares.iter().sum::<f32>() <= 5.0, "{shares:?}");
+        assert!(shares.iter().zip([3.0, 3.0]).all(|(s, r)| *s <= r));
+        let shares = apportion_whole(4.7, &[2.0, 1.0, 1.0], &[0.6, 1.9, 7.2]);
+        assert!(shares.iter().all(|s| is_whole(*s)), "{shares:?}");
+        assert!(shares.iter().sum::<f32>() <= 4.0, "{shares:?}");
     }
 
     #[test]
