@@ -758,7 +758,7 @@ func _ready() -> void:
         tile_panel, tile_chips, subject_list, _selection, _band_labor)
     _selectioncard.subject_changed.connect(_on_selection_subject_changed)
     # The units on a hex are the order of battle's to name: the card asks, it never holds the army.
-    _selectioncard.set_units_provider(func(x: int, y: int) -> Array: return _order_of_battle.units_at(x, y))
+    _selectioncard.set_units_provider(func(x: int, y: int) -> Array: return _order_of_battle.armies_at(x, y))
     _selectioncard.army_unit_requested.connect(
         func(row: Dictionary) -> void: _order_of_battle.show_unit(int(row["id"])))
     _selectioncard.roster_occupant_selected.connect(func(kind: String, id: Variant) -> void: roster_occupant_selected.emit(kind, id))
@@ -1627,6 +1627,7 @@ func update_army(units: Variant) -> void:
     _order_of_battle.update_army(units)
     _battles.update_army(units)
     _camp_story.update_army(units)
+    _selectioncard.refresh_own_army()
     _selectioncard.refresh_rows()
 
 ## `B`: show/hide the order of battle. Reached BY NAME from `Main`.
@@ -2473,6 +2474,15 @@ func show_herd_selection(herd_data: Dictionary) -> void:
     _selection.select_herd(herd_data.duplicate(true))
     _render_selection_panel(tile_info, {}, _selection.herd())
 
+## The map's select-then-cycle reached an ARMY stop — an army row of the tile panel (one per people). Does what
+## clicking that row does (mine lights the land and opens the order of battle on the row's unit, another people's lights
+## the read-only army card), minus
+## the `roster_occupant_selected` echo: the map is where the selection came from.
+func show_army_selection(row: Dictionary) -> void:
+    _bandpanel.note_selection_occupant({})
+    _selectioncard.apply_army_row(row)
+    _on_selection_subject_changed()
+
 ## The map's select-then-cycle reached the LAND stop of an occupied hex — the third map→HUD
 ## selection entry point beside `show_unit_selection` / `show_herd_selection`. It takes no payload:
 ## the `tile_selected` → `show_tile_selection` of the SAME click already seated this hex's
@@ -2521,7 +2531,14 @@ func reapply_selection(kind: String, data: Dictionary) -> void:
             _adopt_tile_info_from(_selection.herd())
             _render_selection_panel(_selection.tile_info(), {}, _selection.herd())
         "tile":
-            _selection.select_tile(data.duplicate(true) if data is Dictionary else {})
+            var fresh_tile: Dictionary = data.duplicate(true) if data is Dictionary else {}
+            if _selection.has_army() and _same_tile(fresh_tile, _selection.tile_info()):
+                # A lit sighted army is neither a band nor a herd, so MapView answers `tile` for it. `select_tile`
+                # would clear it every snapshot; keep it on its own hex (`refresh_army` retires it if it left
+                # the sighted list).
+                _selection.set_tile_info(fresh_tile)
+            else:
+                _selection.select_tile(fresh_tile)
             _render_selection_panel(_selection.tile_info(), {}, {})
         _:
             # The selected occupant is no longer in the frame. Drop to its last tile if known, else
@@ -2538,6 +2555,10 @@ func reapply_selection(kind: String, data: Dictionary) -> void:
                 _hide_selection_card()
             else:
                 _render_selection_panel(_selection.tile_info(), {}, {})
+
+## Do two tile_info dictionaries name the same hex?
+func _same_tile(a: Dictionary, b: Dictionary) -> bool:
+    return int(a.get("x", -1)) == int(b.get("x", -2)) and int(a.get("y", -1)) == int(b.get("y", -2))
 
 ## Pull the fresh tile_info a refresh payload carries alongside the occupant, so the tile
 ## card + roster render against the same snapshot the occupant came from.

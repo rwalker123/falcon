@@ -8374,7 +8374,7 @@ func _symbol_unit(id: int, name: String, kind: String, parent: int, tile: Vector
 		level: int, status: String = "home") -> Dictionary:
 	return {"id": id, "name": name, "kind": kind, "parent": parent, "x": tile.x, "y": tile.y,
 		"warriors": warriors, "level": level, "status": status, "home_band": SYMBOL_BAND_ID, "has_home_band": true,
-		"battle": 0, "in_supply": true, "target_band": 0, "target_unit": 0}
+		"battle": 0, "in_supply": status != "home", "target_band": 0, "target_unit": 0}
 
 func _symbol_army() -> Array:
 	var units: Array = []
@@ -8553,7 +8553,881 @@ func _unit_symbol_states() -> void:
 		UnitSymbolRenderer.style.function_keys().size() == 26 and UnitSymbolRenderer.style.modifier_keys().size() == 7)
 	await _unit_symbol_camp_states()
 	await _camp_story_marks_state()
+	await _unit_symbol_shared_hex_state()
+	await _unit_symbol_far_stack_state()
+	await _unit_symbol_centre_states()
+	await _unit_symbol_mixed_hex_states()
+	await _city_guard_state()
+	await _home_guard_badge_states()
 	await _unit_symbol_legend_state()
+
+## **ONE HEX, EVERY OCCUPANT -- A CITY BAND, AN OWN UNIT, A HERD AND A WOOD WORKING.** The unit symbol's fan is an
+## occupant of the hex's secondary slot system (it claims a slot ahead of herds, food and workings), so on a crowded
+## hex it must sit in a slot of its own and the herd and the working in theirs. A marching party (an `attack`
+## expedition) is the army's own march, drawn as the symbol and never as a band token or a recon symbol.
+const SHARED_HEX := Vector2i(8, 6)
+const SHARED_BAND_ENTITY := 31
+const SHARED_UNIT_ID := 5
+const SHARED_UNIT_WARRIORS := 6
+const SHARED_HERD_ID := "game_deer_shared"
+const SHARED_MARCH_TILE := Vector2i(12, 9)
+const SHARED_MARCH_ENTITY := 32
+const SHARED_MARCH_SIZE := 6
+
+func _snapshot_shared_hex(w: int = GRID_W, h: int = GRID_H) -> Dictionary:
+	var snap := _snapshot_workings(w, h, [WORKING_MATERIAL_WOOD])
+	var band: Dictionary = snap["populations"][0]
+	var worked: Vector2i = _work_grid_center(w, h) + WORKING_WORKED_OFFSET
+	band["current_x"] = worked.x
+	band["current_y"] = worked.y
+	band["id"] = "Rushford"
+	(band["labor_assignments"] as Array)[0]["target_x"] = worked.x
+	(band["labor_assignments"] as Array)[0]["target_y"] = worked.y
+	(band as Dictionary).merge(_with_stage(band, STAGE_VILLAGE), true)
+	# The band's sacred ground (the urn) is on its own hex too, so the busy hex holds an urn, a herd and a working.
+	band["has_belief_anchor"] = true
+	band["belief_anchor_x"] = worked.x
+	band["belief_anchor_y"] = worked.y
+	snap["herds"] = [RUNG_FX.stamp_herd({"id": SHARED_HERD_ID, "label": "Red Deer", "x": worked.x, "y": worked.y,
+		"biomass": 800.0, "huntable": true})]
+	var march := _expedition(SHARED_MARCH_ENTITY, SHARED_MARCH_TILE.x, SHARED_MARCH_TILE.y, "outbound")
+	march["id"] = "2nd Ten"
+	march["size"] = SHARED_MARCH_SIZE
+	march["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_ATTACK
+	(snap["populations"] as Array).append(march)
+	return snap
+
+func _unit_symbol_shared_hex_state() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.set_labor_pending({})
+	_map.set_faction_knowledge({})
+	_map.selected_herd_id = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var hex: Vector2i = _work_grid_center(GRID_W, GRID_H) + WORKING_WORKED_OFFSET
+	_display_snapshot(_snapshot_shared_hex())
+	var unit := _symbol_unit(SHARED_UNIT_ID, "2nd Ten", "unit", 0, hex, SHARED_UNIT_WARRIORS, 1, "marching")
+	_map.set_army_units([_symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4), unit])
+	_map.set_sighted_armies([])
+	_map.set_battle_rows([])
+	_map.selected_unit_id = -1
+	_map._fit_map_to_view()
+	await _settle()
+	await _save("map_unit_symbols_shared_hex")
+	_deck_probe_line("shared_hex", hex)
+	var urn_slot: int = _map.secondary_slot_of(_map.secondary_belief_key(hex.x, hex.y))
+	var herd_slot: int = _map.secondary_slot_of(_map.secondary_herd_key(SHARED_HERD_ID))
+	var wood_slot: int = _map.secondary_slot_of(_map.secondary_working_key(hex.x, hex.y, WORKING_MATERIAL_WOOD))
+	_assert_map("shared hex - the urn (slot %d), the herd (slot %d) and the working (slot %d) each hold a slot of their own"
+		% [urn_slot, herd_slot, wood_slot], urn_slot >= 0 and herd_slot >= 0 and wood_slot >= 0
+		and urn_slot != herd_slot and herd_slot != wood_slot and urn_slot != wood_slot)
+	_assert_map("shared hex - the urn takes slot 0, the herd slot 1 and the working slot 2: the unit claims none (%d, %d, %d)"
+		% [urn_slot, herd_slot, wood_slot], urn_slot == 0 and herd_slot == 1 and wood_slot == 2)
+	_assert_no_army_slot("shared hex")
+	var shared_deck: Dictionary = _map.unit_deck_info(hex)
+	_assert_map("shared hex - the city camp and the unit are ONE deck at the hex centre (%s)" % [shared_deck.get("order", [])],
+		int(shared_deck.get("count", 0)) == 2 and _assert_deck_centred(hex)
+		and _map.last_hex_radius >= MapView.ICON_MIN_DETAIL_RADIUS)
+	var specs: Array = _map.unit_symbol_specs()
+	var own := _symbol_spec(specs, SHARED_UNIT_ID, UnitSymbolRenderer.SIDE_OWN)
+	_assert_map("shared hex - the unit draws as an army symbol at %d soldiers" % SHARED_UNIT_WARRIORS,
+		not own.is_empty() and int(own.get(UnitSymbolRenderer.SPEC_WARRIORS, -1)) == SHARED_UNIT_WARRIORS)
+	var recon_specs := 0
+	for spec in specs:
+		if int(spec.get(UnitSymbolRenderer.SPEC_LEVEL, 0)) == UnitSymbolRenderer.LEVEL_TEAM:
+			recon_specs += 1
+	_assert_map("shared hex - an attack march party draws no recon (team-mark) symbol (%d)" % recon_specs,
+		recon_specs == 0)
+	_assert_map("shared hex - an attack march party is not a unit on its hex and draws no band token",
+		_map._units_on_tile(SHARED_MARCH_TILE.x, SHARED_MARCH_TILE.y).is_empty()
+		and not _map.band_label_tiles().has(SHARED_MARCH_TILE))
+	_assert_map("shared hex - the city band keeps its name pill on the same hex (its camp is a card of the deck)",
+		_map.band_label_tiles().has(hex))
+	_assert_deck_clear_of_secondaries("shared hex", hex, [urn_slot, herd_slot, wood_slot])
+	_assert_pip_on_deck("shared hex", hex)
+	_assert_pill_inside_hex("shared hex", hex)
+
+## **THE DECK, ITS BADGE AND ITS PLATE TOUCH NO SECONDARY ON THE HEX**: no slot icon and no crew plate (the work tag, `⚒N`). The
+## camp's food dot is a pip ON the deck, so it is not in this set (`_assert_pip_on_deck`). Rects are the ones the renderers placed.
+func _assert_deck_clear_of_secondaries(label: String, tile: Vector2i, slots: Array) -> void:
+	var info: Dictionary = _map.unit_deck_info(tile)
+	var radius: float = _map.last_hex_radius
+	var centre: Vector2 = _map._hex_center_wrapped(tile.x, tile.y, radius, _map.last_origin)
+	var deck_rects: Array = (info.get("card_rects", []) as Array).duplicate()
+	deck_rects.append(info.get("badge", Rect2()))
+	var plate: Rect2 = info.get("plate", Rect2())
+	var icon := float(_map.secondary_icon_size(radius))
+	var hits: Array = []
+	var others: Array = []
+	for slot in slots:
+		var at: Vector2 = _map.secondary_slot_center(centre, int(slot), radius)
+		others.append(["slot %d icon" % int(slot), Rect2(at - Vector2(icon, icon) * 0.5, Vector2(icon, icon))])
+	var tags: Array = _map.source_badge_rects()
+	for tag in tags:
+		others.append(["work tag", tag])
+	for other in others:
+		for rect in deck_rects:
+			if (rect as Rect2).intersects(other[1]):
+				hits.append("deck vs %s" % other[0])
+		if plate.size != Vector2.ZERO and plate.intersects(other[1]):
+			hits.append("plate vs %s" % other[0])
+	var pill: Rect2 = _map._band_markers.name_pill_offset(tile)
+	if pill.size != Vector2.ZERO:
+		for other in others:
+			if Rect2(centre + pill.position, pill.size).intersects(other[1]):
+				hits.append("name pill vs %s" % other[0])
+	_assert_map("%s - the deck, its badge and its plate touch no slot icon or work tag (%d icons, %d work tags checked; hits %s)"
+		% [label, slots.size(), tags.size(), hits], hits.is_empty() and not deck_rects.is_empty())
+
+## The camp's food dot is a pip on the TOP card's top-right corner when its camp is in a deck.
+func _assert_pip_on_deck(label: String, tile: Vector2i) -> void:
+	var info: Dictionary = _map.unit_deck_info(tile)
+	var dot: Dictionary = (_map.camp_food_dots() as Dictionary).get(tile, {})
+	var top: Rect2 = (info.get("card_rects", [Rect2()]) as Array)[0]
+	var corner := Vector2(top.end.x, top.position.y)
+	_assert_map("%s - the camp's food dot is a pip on the top card's top-right corner (dot %s, corner %s)"
+		% [label, dot.get("center", "none"), corner],
+		not dot.is_empty() and (dot["center"] as Vector2).distance_to(corner) < 0.5)
+
+## A camp with no deck keeps its food dot at the token's old spot: up-right of the hex centre by `BAND_FOOD_DOT_OFFSET_FACTOR` token radii.
+func _assert_pip_at_token(label: String, tile: Vector2i) -> void:
+	var radius: float = _map.last_hex_radius
+	var centre: Vector2 = _map._hex_center_wrapped(tile.x, tile.y, radius, _map.last_origin)
+	var token_radius := radius * MapView.BAND_TOKEN_RADIUS_FACTOR
+	var want := centre + Vector2(token_radius, -token_radius) * MapView.BAND_FOOD_DOT_OFFSET_FACTOR
+	var dot: Dictionary = (_map.camp_food_dots() as Dictionary).get(tile, {})
+	_assert_map("%s - a lone camp keeps its food dot where it was (dot %s, want %s)" % [label, dot.get("center", "none"), want],
+		not dot.is_empty() and (dot["center"] as Vector2).distance_to(want) < 0.5)
+
+## The camp's name pill (hanging under the deck) stays in the hex: its top corners are inside the outline and its bottom edge is
+## above the hex's bottom vertex. Its two LOWER end caps may reach past the slanted lower edges: the pill is a fixed screen size
+## (about 1.2 radii wide here) and a hex is only 2*cos(30deg)*(1 - y/r) wide that low; `poke` reports how far they do.
+func _assert_pill_inside_hex(label: String, tile: Vector2i) -> void:
+	var radius: float = _map.last_hex_radius
+	var centre: Vector2 = _map._hex_center_wrapped(tile.x, tile.y, radius, _map.last_origin)
+	var pill: Rect2 = _map._band_markers.name_pill_offset(tile)
+	var outline: PackedVector2Array = _map._hex_points(centre, radius)
+	var top_outside := 0
+	for corner in [pill.position, Vector2(pill.end.x, pill.position.y)]:
+		if not Geometry2D.is_point_in_polygon(centre + corner, outline):
+			top_outside += 1
+	var allowed := maxf(radius - pill.end.y, 0.0) * sqrt(3.0)
+	var poke := maxf(pill.size.x * 0.5 - allowed, 0.0)
+	_assert_map("%s - the name pill stays in the hex: top corners inside, bottom edge above the bottom vertex (pill %s, bottom vertex +%.1f, lower end caps poke %.1f px past the slanted edges)"
+		% [label, pill, radius, poke], pill.size != Vector2.ZERO and top_outside == 0 and pill.end.y < radius)
+
+## A lone unit draws its plain symbol and no card: no deck info, a symbol at the deck anchor, its plate above and caption below.
+func _assert_lone_unit(label: String, tile: Vector2i) -> void:
+	var radius: float = _map.last_hex_radius
+	var centre: Vector2 = _map._hex_center_wrapped(tile.x, tile.y, radius, _map.last_origin)
+	var lone: Dictionary = _map.lone_unit_info(tile)
+	var anchor := UnitSymbolRenderer.anchor_of(centre, radius)
+	_assert_map("%s - a lone unit is its plain symbol: no card rects, no badge, at the deck anchor, a plate above it and a caption (%s)"
+		% [label, lone.get("caption", "none")],
+		not _map.tile_has_deck(tile) and (_map.unit_deck_info(tile) as Dictionary).is_empty() and not lone.is_empty()
+		and (lone["center"] as Vector2).distance_to(anchor) < 0.5 and (lone["plate"] as Rect2).size != Vector2.ZERO
+		and String(lone["caption"]) != "")
+
+
+## No secondary slot belongs to an army: no slot key names one, whatever the zoom.
+func _assert_no_army_slot(label: String) -> void:
+	var keys: Array = (_map._secondary_markers._secondary_slot_lookup as Dictionary).keys()
+	var army_keys := keys.filter(func(key): return String(key).begins_with("army"))
+	_assert_map("%s - no secondary slot is claimed by an army (%d slot keys, %d army)" % [label, keys.size(), army_keys.size()],
+		army_keys.is_empty())
+
+## **EVERYTHING ON A HEX THAT HOLDS A UNIT IS ONE DECK OF CARDS, AT THE HEX CENTRE, AT EVERY ZOOM.** The camp is a card of
+## its hex's deck, the selected item is on top, the cards behind show their edges (at most two), a badge counts them, one plate
+## above the deck describes the top card, and the camp's name pill hangs under it.
+const FAR_STACK_SIGHTED_UNIT := 104
+const FAR_STACK_SIGHTED_FACTION := 1
+const FAR_STACK_SIGHTED_SIZE := 14
+
+func _far_stack_sighted(hex: Vector2i) -> Array:
+	return [{"unit": FAR_STACK_SIGHTED_UNIT, "faction": FAR_STACK_SIGHTED_FACTION, "unit_name": "Raiders",
+		"people_name": "Red Fen", "x": hex.x, "y": hex.y, "size": FAR_STACK_SIGHTED_SIZE, "first_seen_turn": SYMBOL_TURN - 1,
+		"level": 1, "level_word": "Company", "status": "marching", "prev_x": hex.x - 1, "prev_y": hex.y,
+		"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}]
+
+## A deck's cards by short name ("camp", "own24", "other104"), in the order drawn (top first).
+func _deck_names(tile: Vector2i) -> Array:
+	var names: Array = []
+	for key in (_map.unit_deck_info(tile).get("order", []) as Array):
+		var parts := String(key).split(":")
+		names.append("camp" if parts[0] == UnitSymbolRenderer.DECK_CAMP_KEY else "%s%s" % [parts[0], parts[parts.size() - 1]])
+	return names
+
+func _assert_deck_centred(tile: Vector2i) -> bool:
+	var info: Dictionary = _map.unit_deck_info(tile)
+	var centre: Vector2 = _map._hex_center_wrapped(tile.x, tile.y, _map.last_hex_radius, _map.last_origin)
+	var cards: Array = info.get("card_rects", [])
+	if cards.is_empty():
+		return false
+	# The whole deck is centred on the deck anchor (the hex centre dropped by `DECK_DROP_SHARE`): the middle of the top and the
+	# farthest card's span is that anchor.
+	var top_rect: Rect2 = cards[0]
+	var far_rect: Rect2 = cards[cards.size() - 1]
+	var mid := Vector2((top_rect.get_center().x + far_rect.get_center().x) * 0.5,
+		(top_rect.get_center().y + far_rect.get_center().y) * 0.5)
+	var anchor := UnitSymbolRenderer.anchor_of(centre, _map.last_hex_radius)
+	return (info["center"] as Vector2).distance_to(anchor) < 0.5 and mid.distance_to(anchor) < 0.5
+
+func _unit_symbol_far_stack_state() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.set_labor_pending({})
+	_map.set_faction_knowledge({})
+	_map.selected_herd_id = ""
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var hex: Vector2i = _work_grid_center(WORKING_FAR_GRID_W, WORKING_FAR_GRID_H) + WORKING_WORKED_OFFSET
+	_display_snapshot(_snapshot_shared_hex(WORKING_FAR_GRID_W, WORKING_FAR_GRID_H))
+	var unit := _symbol_unit(SHARED_UNIT_ID, "2nd Ten", "unit", 0, hex, SHARED_UNIT_WARRIORS, 1, "marching")
+	_map.set_army_units([_symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4), unit])
+	_map.set_sighted_armies(_far_stack_sighted(hex))
+	_map.set_battle_rows([])
+	_map.selected_unit_id = -1
+	_map._fit_map_to_view()
+	await _settle()
+	var radius: float = _map.last_hex_radius
+	_assert_map("far deck - premise: the grid fits at r %.1f, under the slot zoom (%.1f)"
+		% [radius, MapView.ICON_MIN_DETAIL_RADIUS], radius < MapView.ICON_MIN_DETAIL_RADIUS)
+	var info: Dictionary = _map.unit_deck_info(hex)
+	_assert_map("far deck - camp, my unit and the sighted army are one deck of 3, centred on the hex (%s)" % [_deck_names(hex)],
+		int(info.get("count", 0)) == 3 and _assert_deck_centred(hex))
+	_assert_map("far deck - no plate at far zoom, and the badge still counts the cards",
+		info.get("plate_kind") == UnitSymbolRenderer.DECK_PLATE_NONE and (info["badge"] as Rect2).size != Vector2.ZERO)
+	_assert_map("far deck - the camp's name pill is not drawn at far zoom, as before", not _map.band_label_tiles().has(hex))
+	print("deck_probe far %s scale %s" % [info.get("center"), float(DEFAULT_CANVAS_SIZE.x) / get_viewport().get_visible_rect().size.x])
+	await _save("map_deck_far")
+	_map.selected_army_key = HudArmyVocab.OTHER_ARMY_KEY_PREFIX + str(FAR_STACK_SIGHTED_FACTION)
+	_map.selected_tile = hex
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("far deck - with the other people's row lit its card leads (%s)" % [_deck_names(hex)],
+		_deck_names(hex)[0] == "other%d" % FAR_STACK_SIGHTED_UNIT)
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+
+## The decks at near zoom. One camp (a city with a home guard) takes a marching Ten, then an enemy, then more own units on
+## its hex; a lone enemy is a single card.
+const CENTRE_ENEMY_UNIT := 106
+const CENTRE_ENEMY_FACTION := 1
+const CENTRE_ENEMY_OFFSET := Vector2i(3, 0)
+const CENTRE_LONE_OFFSET := Vector2i(-3, 1)
+const CENTRE_MARCH_UNIT_ID := 24
+const CENTRE_EXTRA_OWN_IDS := [26, 27]
+const CENTRE_MARCH_WARRIORS := 6
+const CENTRE_GUARD_WARRIORS := 10
+const CENTRE_BADGE_MIN := 16.0
+const CENTRE_OWN_LONE_OFFSET := Vector2i(0, 3)
+const CENTRE_OWN_LONE_ID := 28
+
+func _centre_sighted(unit: int, tile: Vector2i) -> Dictionary:
+	return {"unit": unit, "faction": CENTRE_ENEMY_FACTION, "unit_name": "Raiders", "people_name": "Rookhollow",
+		"x": tile.x, "y": tile.y, "size": FAR_STACK_SIGHTED_SIZE, "first_seen_turn": SYMBOL_TURN - 1, "level": 1,
+		"level_word": "Company", "status": "marching", "prev_x": tile.x - 1, "prev_y": tile.y, "in_sight": true,
+		"last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}
+
+func _lone_probe_line(label: String, tile: Vector2i) -> void:
+	print("deck_probe %s %s scale %s" % [label, _map.lone_unit_info(tile).get("center"), float(DEFAULT_CANVAS_SIZE.x) / get_viewport().get_visible_rect().size.x])
+
+func _deck_probe_line(label: String, tile: Vector2i) -> void:
+	var info: Dictionary = _map.unit_deck_info(tile)
+	print("deck_probe %s %s scale %s" % [label, info.get("center"), float(DEFAULT_CANVAS_SIZE.x) / get_viewport().get_visible_rect().size.x])
+
+func _unit_symbol_centre_states() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.set_labor_pending({})
+	_map.set_faction_knowledge({})
+	_map.selected_herd_id = ""
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var hex: Vector2i = _work_grid_center(GRID_W, GRID_H) + WORKING_WORKED_OFFSET
+	var lone: Vector2i = hex + CENTRE_LONE_OFFSET
+	var enemy_tile: Vector2i = hex + CENTRE_ENEMY_OFFSET
+	var snap := _snapshot_shared_hex()
+	(snap["populations"][0] as Dictionary)["band_id"] = SYMBOL_BAND_ID
+	_display_snapshot(snap)
+	var home := _guard_unit(GUARD_HOME_SQUAD_ID, "squad", 1, hex, CENTRE_GUARD_WARRIORS, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "home", SYMBOL_BAND_ID)
+	var march := _guard_unit(CENTRE_MARCH_UNIT_ID, "squad", 1, hex, CENTRE_MARCH_WARRIORS, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "marching", SYMBOL_BAND_ID)
+	march["target_unit"] = CENTRE_ENEMY_UNIT
+	var enemy_far := _centre_sighted(CENTRE_ENEMY_UNIT, enemy_tile)
+	var lone_enemy := _centre_sighted(CENTRE_ENEMY_UNIT + 1, lone)
+	_map.set_army_units([_guard_root(), home, march])
+	_map.set_sighted_armies([enemy_far, lone_enemy])
+	_map.set_battle_rows([])
+	_map.selected_unit_id = -1
+	_map._fit_map_to_view()
+	await _settle()
+	var radius: float = _map.last_hex_radius
+	_assert_map("deck - premise: near zoom (r %.1f)" % radius, radius >= MapView.BAND_NAME_PILL_MIN_RADIUS)
+	_assert_no_army_slot("deck")
+	# ---- camp + my marching Ten ----
+	var info: Dictionary = _map.unit_deck_info(hex)
+	var own_name := "own%d" % CENTRE_MARCH_UNIT_ID
+	_assert_map("deck camp+Ten - two cards, centred on the hex, the Ten on top by default (%s)" % [_deck_names(hex)],
+		int(info.get("count", 0)) == 2 and _assert_deck_centred(hex) and _deck_names(hex) == [own_name, "camp"])
+	_assert_map("deck camp+Ten - one card behind the top, and a badge of at least %.0f px" % CENTRE_BADGE_MIN,
+		int(info.get("back_cards", -1)) == 1 and (info["badge"] as Rect2).size.x >= CENTRE_BADGE_MIN)
+	_assert_map("deck camp+Ten - the plate describes the top card: the Ten's size mark, above the farthest card's top edge",
+		info.get("plate_kind") == UnitSymbolRenderer.DECK_PLATE_MARK
+		and (info["plate"] as Rect2).end.y <= (info["card_rects"][info["card_rects"].size() - 1] as Rect2).position.y)
+	_assert_map("deck camp+Ten - the camp is in the deck, so it draws no separate home-guard row",
+		not (_map.home_guard_badges() as Dictionary).has(hex))
+	var march_spec := _symbol_spec(_map.unit_symbol_specs(), CENTRE_MARCH_UNIT_ID, UnitSymbolRenderer.SIDE_OWN)
+	_assert_map("deck camp+Ten - the Ten's heading arrow targets the chased army's hex, drawn from the deck's centre",
+		march_spec.get(UnitSymbolRenderer.SPEC_TARGET_TILE, Vector2i(-1, -1)) == enemy_tile)
+	var pill: Rect2 = _map._band_markers.name_pill_offset(hex)
+	var lowest_card: float = 0.0
+	for card in info["card_rects"]:
+		lowest_card = maxf(lowest_card, (card as Rect2).end.y)
+	_assert_map("deck camp+Ten - the camp's name pill is granted and hangs under the deck (pill top %.1f, deck foot %.1f)"
+		% [(info["center"] as Vector2).y + pill.position.y, lowest_card],
+		pill.size != Vector2.ZERO and (info["center"] as Vector2).y + pill.position.y >= lowest_card - 0.5)
+	_center_symbols_on(hex)
+	await _settle()
+	_deck_probe_line("camp_ten", hex)
+	await _save("map_deck_camp_ten")
+	# ---- the camp selected: it is on top, the plate is the guard's shield and mark ----
+	_map.selected_unit_id = int((_map.units[0] as Dictionary).get("entity", -1))
+	_map.queue_redraw()
+	await _settle()
+	info = _map.unit_deck_info(hex)
+	_assert_map("deck camp on top - the selected band's camp leads (%s)" % [_deck_names(hex)], _deck_names(hex) == ["camp", own_name])
+	_assert_map("deck camp on top - the plate is the home guard's shield and mark (%s)" % [info.get("plate_kind")],
+		info.get("plate_kind") == UnitSymbolRenderer.DECK_PLATE_GUARD and (info["plate"] as Rect2).size != Vector2.ZERO)
+	_deck_probe_line("camp_top", hex)
+	await _save("map_deck_camp_on_top")
+	_map.selected_unit_id = -1
+	# ---- camp + Ten + enemy: the rotation ----
+	_map.set_sighted_armies([enemy_far, lone_enemy, _centre_sighted(CENTRE_ENEMY_UNIT + 2, hex)])
+	_map.queue_redraw()
+	await _settle()
+	var enemy_name := "other%d" % (CENTRE_ENEMY_UNIT + 2)
+	info = _map.unit_deck_info(hex)
+	_assert_map("deck camp+Ten+enemy - three cards, default top is the first unit, the rest follow in ring order wrapping (%s)" % [_deck_names(hex)],
+		int(info.get("count", 0)) == 3 and _deck_names(hex) == [own_name, enemy_name, "camp"] and int(info.get("back_cards", -1)) == 2)
+	_map.selected_tile = hex
+	_map.selected_army_key = HudArmyVocab.OTHER_ARMY_KEY_PREFIX + str(CENTRE_ENEMY_FACTION)
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("deck camp+Ten+enemy - the lit people's unit leads, the deck rotates (%s)" % [_deck_names(hex)],
+		_deck_names(hex) == [enemy_name, "camp", own_name])
+	_map.selected_army_key = HudArmyVocab.OWN_ARMY_KEY
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("deck camp+Ten+enemy - my army row lit: my Ten leads (%s)" % [_deck_names(hex)], _deck_names(hex)[0] == own_name)
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	_map.selected_unit_id = int((_map.units[0] as Dictionary).get("entity", -1))
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("deck camp+Ten+enemy - the band selected: the camp leads (%s)" % [_deck_names(hex)],
+		_deck_names(hex) == ["camp", own_name, enemy_name])
+	_map.selected_unit_id = -1
+	_map.queue_redraw()
+	await _settle()
+	_deck_probe_line("camp_ten_enemy", hex)
+	_assert_deck_clear_of_secondaries("deck camp ten enemy", hex, [])
+	_assert_pip_on_deck("deck camp ten enemy", hex)
+	_assert_pill_inside_hex("deck camp ten enemy", hex)
+	await _save("map_deck_camp_ten_enemy")
+	# ---- camp + three own units: at most two back cards ----
+	var extra: Array = []
+	for id in CENTRE_EXTRA_OWN_IDS:
+		extra.append(_guard_unit(id, "squad", 1, hex, CENTRE_MARCH_WARRIORS, GUARD_WANT, GUARD_UNIT_LEVEL_TEN, "marching", SYMBOL_BAND_ID))
+	_map.set_army_units([_guard_root(), home, march] + extra)
+	_map.set_sighted_armies([enemy_far, lone_enemy])
+	_map.queue_redraw()
+	await _settle()
+	info = _map.unit_deck_info(hex)
+	_assert_map("deck camp+3 own - four cards, a badge, and at most two drawn behind the top (%s)" % [_deck_names(hex)],
+		int(info.get("count", 0)) == 4 and int(info.get("back_cards", -1)) == UnitSymbolRenderer.DECK_MAX_BACK
+		and (info["card_rects"] as Array).size() == 1 + UnitSymbolRenderer.DECK_MAX_BACK and (info["badge"] as Rect2).size != Vector2.ZERO)
+	_assert_map("deck camp+3 own - rotation order: my three Tens in id order, then the camp (%s)" % [_deck_names(hex)],
+		_deck_names(hex) == [own_name, "own26", "own27", "camp"].slice(0, 4))
+	_deck_probe_line("camp_three_own", hex)
+	_assert_deck_clear_of_secondaries("deck camp three own", hex, [])
+	_assert_pip_on_deck("deck camp three own", hex)
+	_assert_pill_inside_hex("deck camp three own", hex)
+	await _save("map_deck_camp_three_own")
+	# ---- the lone enemy: one card, no badge, no camp ----
+	info = _map.unit_deck_info(lone)
+	_assert_lone_unit("deck lone enemy", lone)
+	_assert_map("deck lone enemy - no camp, so no name pill", not (_map.band_label_tiles() as Array).has(lone))
+	_lone_probe_line("lone_enemy", lone)
+	await _save("map_deck_lone_enemy")
+	# ---- a lone own unit: the plain symbol too ----
+	var own_lone: Vector2i = hex + CENTRE_OWN_LONE_OFFSET
+	var solo := _guard_unit(CENTRE_OWN_LONE_ID, "squad", 1, own_lone, CENTRE_MARCH_WARRIORS, GUARD_WANT, GUARD_UNIT_LEVEL_TEN,
+		"marching", SYMBOL_BAND_ID)
+	_map.set_army_units([_guard_root(), home, solo])
+	_map.set_sighted_armies([])
+	_map.queue_redraw()
+	await _settle()
+	_assert_lone_unit("deck lone own", own_lone)
+	_lone_probe_line("lone_own", own_lone)
+	await _save("map_deck_lone_own")
+	# ---- two items on one hex (two units, no camp) ARE a deck ----
+	var second := _guard_unit(CENTRE_OWN_LONE_ID + 1, "squad", 1, own_lone, CENTRE_MARCH_WARRIORS, GUARD_WANT, GUARD_UNIT_LEVEL_TEN,
+		"marching", SYMBOL_BAND_ID)
+	_map.set_army_units([_guard_root(), home, solo, second])
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("deck - two units on one hex with no camp are a deck of 2 and no lone symbol (%s)" % [_deck_names(own_lone)],
+		_map.tile_has_deck(own_lone) and int((_map.unit_deck_info(own_lone) as Dictionary).get("count", 0)) == 2
+		and (_map.lone_unit_info(own_lone) as Dictionary).is_empty())
+
+## **NO HEX EVER SHOWS TWO FREE SYMBOLS** (Ray's report: an own scout party and a sighted enemy overlapping on one hex). Every
+## symbol a hex draws for a unit -- own units, sighted armies, own scout parties -- is a card of that hex's deck; one alone is the
+## plain symbol. Four hexes: (a) an own scout party + a sighted enemy, (b) sighted units of two factions, (c) two own non-scout
+## units, (d) a scout party alone.
+const MIXED_SCOUT_BAND := 61
+const MIXED_OFFSET_A := Vector2i(-4, 2)
+const MIXED_OFFSET_B := Vector2i(-2, 3)
+const MIXED_OFFSET_C := Vector2i(0, 3)
+const MIXED_OFFSET_D := Vector2i(2, 3)
+const MIXED_UNIT_BASE := 70
+
+func _mixed_scout(band: int, tile: Vector2i) -> Dictionary:
+	var party := _expedition(band, tile.x, tile.y, "outbound")
+	party["band_id"] = band
+	return party
+
+func _unit_symbol_mixed_hex_states() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.set_labor_pending({})
+	_map.set_faction_knowledge({})
+	_map.selected_herd_id = ""
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var base: Vector2i = _work_grid_center(GRID_W, GRID_H) + WORKING_WORKED_OFFSET
+	var tile_a: Vector2i = base + MIXED_OFFSET_A
+	var tile_b: Vector2i = base + MIXED_OFFSET_B
+	var tile_c: Vector2i = base + MIXED_OFFSET_C
+	var tile_d: Vector2i = base + MIXED_OFFSET_D
+	var snap := _snapshot_shared_hex()
+	(snap["populations"][0] as Dictionary)["band_id"] = SYMBOL_BAND_ID
+	(snap["populations"] as Array).append(_mixed_scout(MIXED_SCOUT_BAND, tile_a))
+	(snap["populations"] as Array).append(_mixed_scout(MIXED_SCOUT_BAND + 1, tile_d))
+	_display_snapshot(snap)
+	var own: Array = [_guard_root()]
+	for i in range(2):
+		own.append(_guard_unit(MIXED_UNIT_BASE + i, "squad", 1, tile_c, CENTRE_MARCH_WARRIORS, GUARD_WANT, GUARD_UNIT_LEVEL_TEN,
+			"marching", SYMBOL_BAND_ID))
+	_map.set_army_units(own)
+	var enemy_a := _centre_sighted(CENTRE_ENEMY_UNIT, tile_a)
+	var enemy_b1 := _centre_sighted(CENTRE_ENEMY_UNIT + 1, tile_b)
+	var enemy_b2 := _centre_sighted(CENTRE_ENEMY_UNIT + 2, tile_b)
+	enemy_b2["faction"] = CENTRE_ENEMY_FACTION + 1
+	_map.set_sighted_armies([enemy_a, enemy_b1, enemy_b2])
+	_map.set_battle_rows([])
+	_map.selected_unit_id = -1
+	_map._fit_map_to_view()
+	await _settle()
+	var specs: Array = _map.unit_symbol_specs()
+	for entry in [["a (scout + sighted enemy)", tile_a, 2], ["b (two peoples' sighted units)", tile_b, 2], ["c (two own units)", tile_c, 2]]:
+		var tile: Vector2i = entry[1]
+		var info: Dictionary = _map.unit_deck_info(tile)
+		var here := specs.filter(func(spec): return spec[UnitSymbolRenderer.SPEC_TILE] == tile)
+		_assert_map("mixed hex %s - %d symbols are ONE deck of %d cards, never free symbols (specs %d, deck %s, lone %s)"
+			% [entry[0], here.size(), entry[2], here.size(), _deck_names(tile), not (_map.lone_unit_info(tile) as Dictionary).is_empty()],
+			here.size() == entry[2] and _map.tile_has_deck(tile) and int(info.get("count", 0)) == entry[2]
+			and (info["badge"] as Rect2).size != Vector2.ZERO and (_map.lone_unit_info(tile) as Dictionary).is_empty())
+	_assert_lone_unit("mixed hex d (a scout party alone)", tile_d)
+	var order_a: Array = _deck_names(tile_a)
+	_assert_map("mixed hex a - the scout party (own) leads the ring ahead of the sighted enemy (%s)" % [order_a],
+		order_a.size() == 2 and String(order_a[0]).begins_with("own") and String(order_a[1]).begins_with("other"))
+	# The scout party is a stop in the re-click ring (a unit occupant), so selecting it puts its card on top of an own unit's.
+	_map.set_army_units(own + [_guard_unit(MIXED_UNIT_BASE + 5, "squad", 1, tile_a, CENTRE_MARCH_WARRIORS, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "marching", SYMBOL_BAND_ID)])
+	_map.queue_redraw()
+	await _settle()
+	var unselected: Array = _deck_names(tile_a)
+	_map.selected_unit_id = MIXED_SCOUT_BAND
+	_map.queue_redraw()
+	await _settle()
+	var selected: Array = _deck_names(tile_a)
+	_assert_map("mixed hex a - an own unit leads by default (%s); selecting the scout party puts its card on top (%s)" % [unselected, selected],
+		String(unselected[0]) == "own%d" % (MIXED_UNIT_BASE + 5) and String(selected[0]) == "own-%d" % MIXED_SCOUT_BAND)
+	_map.selected_unit_id = -1
+	_map.set_army_units(own)
+	_map.queue_redraw()
+	await _settle()
+	_deck_probe_line("mixed_a", tile_a)
+	_deck_probe_line("mixed_b", tile_b)
+	_deck_probe_line("mixed_c", tile_c)
+	_lone_probe_line("mixed_d", tile_d)
+	await _save("map_deck_mixed")
+
+## **A CITY'S GUARD, AS THE WIRE SHAPES IT: a Hundred (no home band) of two Tens, one homed at each ward.** Both camps wear a
+## shield at near zoom, a battle at one camp changing neither (the Ten's status stays `home`). A camp with no unit on its hex is
+## no deck: it keeps today's token and its home-guard row.
+const CITY_GUARD_ID := 60
+const CITY_RUSHFORD_BAND_ID := 7
+const CITY_MILLSTONE_BAND_ID := 8
+const CITY_RUSHFORD_SQUAD := 61
+const CITY_MILLSTONE_SQUAD := 62
+const CITY_RUSHFORD_SOLDIERS := 10
+const CITY_MILLSTONE_SOLDIERS := 6
+const CITY_MILLSTONE_OFFSET := Vector2i(3, 2)
+
+func _city_guard_army() -> Array:
+	var guard := _guard_unit(CITY_GUARD_ID, "guard", 1, Vector2i.ZERO, CITY_RUSHFORD_SOLDIERS + CITY_MILLSTONE_SOLDIERS,
+		CITY_RUSHFORD_SOLDIERS + CITY_MILLSTONE_SOLDIERS, GUARD_UNIT_LEVEL_HUNDRED, "home", 0)
+	guard["has_home_band"] = false
+	var rushford := _guard_unit(CITY_RUSHFORD_SQUAD, "squad", CITY_GUARD_ID, Vector2i.ZERO, CITY_RUSHFORD_SOLDIERS,
+		CITY_RUSHFORD_SOLDIERS, GUARD_UNIT_LEVEL_TEN, "home", CITY_RUSHFORD_BAND_ID)
+	var millstone := _guard_unit(CITY_MILLSTONE_SQUAD, "squad", CITY_GUARD_ID, Vector2i.ZERO, CITY_MILLSTONE_SOLDIERS,
+		CITY_MILLSTONE_SOLDIERS, GUARD_UNIT_LEVEL_TEN, "home", CITY_MILLSTONE_BAND_ID)
+	return [_guard_root(), guard, rushford, millstone]
+
+func _city_guard_state() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.selected_unit_id = -1
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var rushford_tile: Vector2i = _work_grid_center(GRID_W, GRID_H) + WORKING_WORKED_OFFSET
+	var millstone_tile: Vector2i = rushford_tile + CITY_MILLSTONE_OFFSET
+	var snap := _snapshot_shared_hex()
+	(snap["populations"][0] as Dictionary)["band_id"] = CITY_RUSHFORD_BAND_ID
+	var millstone := _band_at(SHARED_BAND_ENTITY + 7, millstone_tile.x, millstone_tile.y, STAGE_VILLAGE)
+	millstone["id"] = "Millstone"
+	millstone["band_id"] = CITY_MILLSTONE_BAND_ID
+	(snap["populations"] as Array).append(millstone)
+	_display_snapshot(snap)
+	_map.set_army_units(_city_guard_army())
+	_map.set_sighted_armies([])
+	_map.set_battle_rows([])
+	_map._fit_map_to_view()
+	await _settle()
+	var badges: Dictionary = _map.home_guard_badges()
+	_assert_map("city guard - Rushford's camp wears its home-guard row (the wire's Squad homed at band %d)" % CITY_RUSHFORD_BAND_ID,
+		badges.has(rushford_tile))
+	_assert_map("city guard - Millstone's camp wears its home-guard row (the wire's Squad homed at band %d)" % CITY_MILLSTONE_BAND_ID,
+		badges.has(millstone_tile))
+	_assert_map("deck - a camp with no unit on its hex is no deck: it keeps its token and its row",
+		not _map.tile_has_deck(millstone_tile) and not _map.tile_has_deck(rushford_tile))
+	_assert_pip_at_token("city guard Rushford", rushford_tile)
+	var fight := _city_guard_army()
+	(fight[3] as Dictionary)["battle"] = 1
+	_map.set_army_units(fight)
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("city guard - a battle at Millstone, its Ten still at home, leaves its row up",
+		(_map.home_guard_badges() as Dictionary).has(millstone_tile))
+	var emptied := _city_guard_army()
+	(emptied[3] as Dictionary)["warriors"] = 0
+	_map.set_army_units(emptied)
+	_map.queue_redraw()
+	await _settle()
+	var empty_badge: Dictionary = (_map.home_guard_badges() as Dictionary).get(millstone_tile, {})
+	_assert_map("city guard - an emptied Ten at home (0 standing, 6 wanted) still draws a row, CRITICAL (%s)" % [empty_badge.get("readiness", "none")],
+		not empty_badge.is_empty() and int(empty_badge["readiness"]) == HudArmyVocab.READINESS_CRITICAL)
+	var unasked := _city_guard_army()
+	(unasked[3] as Dictionary)["warriors"] = 0
+	(unasked[3] as Dictionary)["soldiers_want"] = 0
+	_map.set_army_units(unasked)
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("city guard - a unit at home wanting 0 and standing 0 draws no row",
+		not (_map.home_guard_badges() as Dictionary).has(millstone_tile))
+	_map.set_army_units(emptied)
+	_map.queue_redraw()
+	await _settle()
+	_center_symbols_on(millstone_tile)
+	await _settle()
+	await _save("map_city_guard_rows")
+
+## **THE HOME GUARD IS A SHIELD ON ITS BAND'S TOKEN, AND EVERY SOLDIER MARK STATES SIZE AND READINESS.** A unit at home draws no
+## symbol; the band token wears a shield whose mark is the size of the unit holding everything at home and whose fill is those
+## units' readiness. A field symbol's bar is warriors over wanted, in the unit's readiness colour; no soldier count is drawn.
+const GUARD_HOME_SQUAD_ID := 21
+const GUARD_FIELD_SQUAD_ID := 22
+const GUARD_WANT := 10
+const GUARD_ITEM := "spear"
+const GUARD_ITEM_REQUESTED := 5
+const GUARD_HUNDRED_ID := 30
+const GUARD_TEN_A_ID := 31
+const GUARD_TEN_B_ID := 32
+const GUARD_UNIT_LEVEL_TEN := 0
+const GUARD_UNIT_LEVEL_HUNDRED := 1
+const GUARD_UNIT_LEVEL_XX := 3
+## The three camps of the readiness frames, their bands and the field units beside them.
+const GUARD_BAND_IDS := [7, 8, 9]
+const GUARD_CAMP_TILES := [Vector2i(4, 6), Vector2i(8, 6), Vector2i(12, 6)]
+const GUARD_FIELD_TILES := [Vector2i(4, 3), Vector2i(8, 3), Vector2i(12, 3)]
+const GUARD_ENEMY_TILE := Vector2i(8, 9)
+const GUARD_ENEMY_UNIT := 150
+const GUARD_STATION_ENTITY := 950
+const GUARD_COUNT_PROBE_WARRIORS := [10, 55]
+
+## A unit with a stated want, equipment and supply: the fields `ArmyTree.readiness` reads.
+func _guard_unit(id: int, kind: String, parent: int, tile: Vector2i, warriors: int, want: int, level: int,
+		status: String, home_band: int, in_supply: Variant = null, has: int = GUARD_ITEM_REQUESTED) -> Dictionary:
+	var unit := _symbol_unit(id, "Unit %d" % id, kind, parent, tile, warriors, level, status)
+	unit["home_band"] = home_band
+	unit["soldiers_want"] = want
+	# As the wire sends it: the sim states supply only for a unit on a march, so a unit at home is `in_supply` false.
+	unit["in_supply"] = in_supply if in_supply != null else HudArmyVocab.is_away(unit)
+	unit["requested"] = [{"item": GUARD_ITEM, "requested": GUARD_ITEM_REQUESTED, "is_default": true, "has": has}]
+	return unit
+
+func _guard_root() -> Dictionary:
+	return _symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4)
+
+func _readiness_of(warriors: int, want: int, has: int = GUARD_ITEM_REQUESTED, in_supply: Variant = null,
+		status: String = "home") -> int:
+	return ArmyTree.readiness([_guard_unit(50, "squad", 1, Vector2i.ZERO, warriors, want, 0, status, 7, in_supply, has)])
+
+func _assert_readiness_rule() -> void:
+	var ready := HudArmyVocab.READINESS_READY
+	var short := HudArmyVocab.READINESS_SHORT
+	var critical := HudArmyVocab.READINESS_CRITICAL
+	_assert_map("readiness - staffed, armed and in supply is READY", _readiness_of(10, 10) == ready)
+	_assert_map("readiness - more soldiers than wanted is READY", _readiness_of(12, 10) == ready)
+	_assert_map("readiness - short of soldiers but above the cut is SHORT", _readiness_of(7, 10) == short)
+	_assert_map("readiness - short of soldiers below the cut is CRITICAL", _readiness_of(4, 10) == critical)
+	_assert_map("readiness - exactly the cut is SHORT, not CRITICAL",
+		_readiness_of(int(HudArmyVocab.READINESS_CRITICAL_CUT * GUARD_WANT), GUARD_WANT) == short)
+	_assert_map("readiness - a staffed, armed home guard the wire sends with in_supply false is READY",
+		not bool(_guard_unit(50, "squad", 1, Vector2i.ZERO, 10, 10, 0, "home", 7)["in_supply"]) and _readiness_of(10, 10) == ready)
+	_assert_map("readiness - an away unit out of supply is CRITICAL whatever the rest",
+		_readiness_of(10, 10, GUARD_ITEM_REQUESTED, false, "marching") == critical)
+	_assert_map("readiness - an away unit in supply is READY", _readiness_of(10, 10, GUARD_ITEM_REQUESTED, true, "marching") == ready)
+	_assert_map("readiness - short of weapons above the cut is SHORT", _readiness_of(10, 10, 3) == short)
+	_assert_map("readiness - short of weapons below the cut is CRITICAL", _readiness_of(10, 10, 2) == critical)
+	_assert_map("readiness - a weapon held beyond the request counts as the request", _readiness_of(10, 10, 9) == ready)
+	_assert_map("readiness - a want of 0 asks for nothing and is READY, with no division by zero", _readiness_of(0, 0) == ready)
+	var bare := _guard_unit(51, "squad", 1, Vector2i.ZERO, 10, 10, 0, "home", 7)
+	bare["requested"] = []
+	_assert_map("readiness - no equipment requested counts as full", ArmyTree.readiness([bare]) == ready)
+	var pair := [_guard_unit(52, "squad", 1, Vector2i.ZERO, 10, 10, 0, "home", 7),
+		_guard_unit(53, "squad", 1, Vector2i.ZERO, 5, 10, 0, "home", 7)]
+	_assert_map("readiness - a set pools its soldiers: 15 of 20 is SHORT", ArmyTree.readiness(pair) == short)
+
+## The three camps (ready, short, critical) with a field unit of each beside them and one enemy: the frames the colours are
+## judged on. Camp 0 holds one Ten at home, camp 1 a Hundred whose two Tens are home, camp 2 one Ten far under strength.
+func _readiness_army(warriors: int = GUARD_WANT) -> Array:
+	var army: Array = [_guard_root()]
+	army.append(_guard_unit(GUARD_HOME_SQUAD_ID, "squad", 1, GUARD_CAMP_TILES[0], warriors, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[0]))
+	army.append(_guard_unit(GUARD_HUNDRED_ID, "unit", 1, GUARD_CAMP_TILES[1], GUARD_WANT + 6, GUARD_WANT * 2,
+		GUARD_UNIT_LEVEL_HUNDRED, "home", GUARD_BAND_IDS[1]))
+	army.append(_guard_unit(GUARD_TEN_A_ID, "squad", GUARD_HUNDRED_ID, GUARD_CAMP_TILES[1], GUARD_WANT, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[1]))
+	army.append(_guard_unit(GUARD_TEN_B_ID, "squad", GUARD_HUNDRED_ID, GUARD_CAMP_TILES[1], 6, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[1]))
+	army.append(_guard_unit(33, "unit", 1, GUARD_CAMP_TILES[2], 3, GUARD_WANT, GUARD_UNIT_LEVEL_XX, "home", GUARD_BAND_IDS[2]))
+	for i in range(3):
+		var field_warriors: int = [warriors, 7, 3][i]
+		army.append(_guard_unit(40 + i, "squad", 1, GUARD_FIELD_TILES[i], field_warriors, GUARD_WANT,
+			GUARD_UNIT_LEVEL_TEN, "marching", GUARD_BAND_IDS[i]))
+	return army
+
+func _display_readiness_scenario(dims: Vector2i, warriors: int = GUARD_WANT) -> void:
+	var snapshot := _snapshot_stack(1)
+	var populations: Array = snapshot["populations"]
+	populations.clear()
+	for i in range(3):
+		var band := _band_at(900 + i, GUARD_CAMP_TILES[i].x, GUARD_CAMP_TILES[i].y, STAGE_VILLAGE)
+		band["band_id"] = GUARD_BAND_IDS[i]
+		populations.append(band)
+	populations.append(_remembered_station_party(GUARD_STATION_ENTITY, GUARD_CAMP_TILES[0], GUARD_BAND_IDS[0], "stationed"))
+	snapshot["turn"] = SYMBOL_TURN
+	snapshot["grid"] = {"width": dims.x, "height": dims.y, "wrap_horizontal": false}
+	var terrain: Array = []
+	terrain.resize(dims.x * dims.y)
+	terrain.fill(TERRAIN_ID)
+	snapshot["overlays"] = {"terrain": terrain}
+	_display_snapshot(snapshot)
+	_map.set_army_units(_readiness_army(warriors))
+	_map.set_sighted_armies([{"unit": GUARD_ENEMY_UNIT, "faction": 1, "unit_name": "Raiders", "people_name": "Red Fen",
+		"x": GUARD_ENEMY_TILE.x, "y": GUARD_ENEMY_TILE.y, "size": 18, "first_seen_turn": SYMBOL_TURN - 1, "level": 1,
+		"level_word": "Company", "status": "marching", "prev_x": GUARD_ENEMY_TILE.x - 1, "prev_y": GUARD_ENEMY_TILE.y,
+		"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}])
+	_map.set_battle_rows([])
+	_map.selected_unit_id = -1
+	_center_symbols_on(GUARD_CAMP_TILES[1])
+
+func _guard_badge(army: Array, dims: Vector2i) -> Dictionary:
+	_display_camp_scenario(dims, army, [], false)
+	await _settle()
+	return (_map.home_guard_badges() as Dictionary).get(SYMBOL_HOME_TILE, {})
+
+func _home_guard_badge_states() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.selected_unit_id = -1
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	_assert_readiness_rule()
+	var near := Vector2i(GRID_W, GRID_H)
+	# One squad home / one marching: the shield and the symbol follow status alone.
+	var home_army: Array = [_guard_root(), _guard_unit(GUARD_HOME_SQUAD_ID, "squad", 1, SYMBOL_HOME_TILE, 12, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "home", SYMBOL_BAND_ID)]
+	var home_badge: Dictionary = await _guard_badge(home_army, near)
+	_assert_map("home guard - a band with a home unit wears a shield (got %s)" % [home_badge.get("mark", "none")],
+		not home_badge.is_empty() and bool(home_badge.get("has_plate", false)))
+	_assert_map("home guard - and the home unit draws no unit symbol", _map.unit_symbol_specs().is_empty())
+	var sent: Array = [_guard_root(), _guard_unit(GUARD_FIELD_SQUAD_ID, "squad", 1, SYMBOL_SALLY_TILE, 7, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "marching", SYMBOL_BAND_ID)]
+	_assert_map("home guard - a band whose only unit is marching wears no shield", (await _guard_badge(sent, near)).is_empty())
+	_assert_map("home guard - the marching unit draws a field symbol",
+		not _symbol_spec(_map.unit_symbol_specs(), GUARD_FIELD_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).is_empty())
+	var both: Array = home_army + [sent[1]]
+	var split: Dictionary = await _guard_badge(both, near)
+	_assert_map("home guard - one squad home, one marching: the shield stays and only the marching squad is a symbol",
+		not split.is_empty()
+		and not _symbol_spec(_map.unit_symbol_specs(), GUARD_FIELD_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).is_empty()
+		and _symbol_spec(_map.unit_symbol_specs(), GUARD_HOME_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).is_empty())
+	var elsewhere_army: Array = home_army.duplicate(true)
+	(elsewhere_army[1] as Dictionary)["home_band"] = SYMBOL_BAND_ID + 1
+	_assert_map("home guard - a unit homed on another band is not this band's guard",
+		(await _guard_badge(elsewhere_army, near)).is_empty())
+	# The three-colour frames.
+	_display_readiness_scenario(near)
+	await _settle()
+	await _save("map_readiness_near")
+	await _assert_unit_mark_plate_and_bar_outline(GUARD_FIELD_TILES[0])
+	var badges: Dictionary = _map.home_guard_badges()
+	var marks: Array = []
+	var readiness: Array = []
+	var widths: Array = []
+	for i in range(3):
+		var badge: Dictionary = badges.get(GUARD_CAMP_TILES[i], {})
+		marks.append(badge.get("mark", ""))
+		readiness.append(badge.get("readiness", -2))
+		widths.append((badge.get("rect", Rect2()) as Rect2).size.x)
+	_assert_map("home guard - one Ten home states %s; a Hundred whose two Tens are home %s; one XX unit home %s (got %s)"
+		% [ArmyTree.level_mark(GUARD_UNIT_LEVEL_TEN), ArmyTree.level_mark(GUARD_UNIT_LEVEL_HUNDRED),
+			ArmyTree.level_mark(GUARD_UNIT_LEVEL_XX), marks],
+		marks[0] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_TEN) and marks[1] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_HUNDRED)
+		and marks[2] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_XX))
+	_assert_map("home guard - the shields fill green, yellow, red by readiness (got %s)" % [readiness],
+		readiness == [HudArmyVocab.READINESS_READY, HudArmyVocab.READINESS_SHORT, HudArmyVocab.READINESS_CRITICAL])
+	_assert_map("home guard - the fills are the HudStyle colours",
+		(badges[GUARD_CAMP_TILES[0]]["fill"] as Color) == HudStyle.HEALTHY
+		and (badges[GUARD_CAMP_TILES[1]]["fill"] as Color) == HudStyle.WARN
+		and (badges[GUARD_CAMP_TILES[2]]["fill"] as Color) == HudStyle.DANGER)
+	_assert_map("home guard - the plate hugs its mark: I < XX < XXXX < XXXXX, and ••• shorter than XXXXX",
+		_plate_width("I") < _plate_width("XX") and _plate_width("XX") < _plate_width("XXXX")
+		and _plate_width("XXXX") < _plate_width("XXXXX") and _plate_width("•••") < _plate_width("XXXXX"))
+	_assert_map("home guard - the three frame plates are not one width (got %s)" % [widths],
+		widths[0] != widths[2] and widths[0] > 0.0 and widths[2] > 0.0)
+	_assert_home_row_geometry(badges)
+	var specs: Array = _map.unit_symbol_specs()
+	var field: Array = []
+	for i in range(3):
+		field.append(_symbol_spec(specs, 40 + i, UnitSymbolRenderer.SIDE_OWN))
+	_assert_map("field symbols - readiness is green, yellow, red",
+		[int(field[0].get(UnitSymbolRenderer.SPEC_READINESS, -2)), int(field[1].get(UnitSymbolRenderer.SPEC_READINESS, -2)),
+			int(field[2].get(UnitSymbolRenderer.SPEC_READINESS, -2))]
+		== [HudArmyVocab.READINESS_READY, HudArmyVocab.READINESS_SHORT, HudArmyVocab.READINESS_CRITICAL])
+	_assert_map("field symbols - the bar is warriors over wanted (1.0, 0.7, 0.3)",
+		is_equal_approx(float(field[0].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 1.0)
+		and is_equal_approx(float(field[1].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 0.7)
+		and is_equal_approx(float(field[2].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 0.3))
+	var enemy := _symbol_spec(specs, GUARD_ENEMY_UNIT, UnitSymbolRenderer.SIDE_OTHER)
+	var neutral: Color = ArmyTree.readiness_color(int(enemy.get(UnitSymbolRenderer.SPEC_READINESS, UnitSymbolRenderer.NO_READINESS)))
+	_assert_map("enemy symbol - the bar states no readiness and is the neutral ink, none of the readiness colours",
+		not enemy.is_empty() and int(enemy.get(UnitSymbolRenderer.SPEC_READINESS, UnitSymbolRenderer.NO_READINESS)) == UnitSymbolRenderer.NO_READINESS
+		and neutral == HudStyle.INK_DIM
+		and not [HudStyle.HEALTHY, HudStyle.WARN, HudStyle.DANGER].has(neutral))
+	# No soldier count anywhere: the staffed units at 10 and at 55 soldiers (a want of 10) render the SAME pixels, the bars and
+	# marks being clamped by want and not by headcount.
+	var counts: Array = []
+	for warriors in GUARD_COUNT_PROBE_WARRIORS:
+		_display_readiness_scenario(near, int(warriors))
+		_map.set_sighted_armies([])
+		await _settle()
+		var image: Image = await _capture()
+		counts.append(image.get_data() if image != null else PackedByteArray())
+	_assert_map("no soldier count - symbols and shields render the same at %s soldiers each" % [GUARD_COUNT_PROBE_WARRIORS],
+		counts.size() == 2 and counts[0].size() > 0 and counts[0] == counts[1])
+	# Far zoom: colour only.
+	_display_readiness_scenario(SYMBOL_FAR_GRID)
+	await _settle()
+	var far_badges: Dictionary = _map.home_guard_badges()
+	var far_ok := far_badges.size() == 3
+	for tile in far_badges.keys():
+		far_ok = far_ok and not bool(far_badges[tile].get("has_plate", true))
+	_assert_map("home guard - at far zoom there is no plate and no mark, only the rimless shield", far_ok)
+	await _save("map_readiness_far")
+	_display_readiness_scenario(SYMBOL_MID_GRID)
+	await _settle()
+	await _save("map_readiness_mid")
+
+
+func _plate_width(mark: String) -> float:
+	return PlatedMark.plate_rect(Vector2.ZERO, mark, true).size.x
+
+## The row sits ABOVE its token and clears the food dot, the anchor (station) badge and the name pill, asked as rect geometry.
+func _assert_home_row_geometry(badges: Dictionary) -> void:
+	var station: Dictionary = _map._band_markers.station_badge_geometry()
+	for i in range(3):
+		var tile: Vector2i = GUARD_CAMP_TILES[i]
+		var badge: Dictionary = badges.get(tile, {})
+		var rect: Rect2 = badge.get("rect", Rect2())
+		var center: Vector2 = badge.get("token_center", Vector2.ZERO)
+		var token_r: float = badge.get("token_radius", 0.0)
+		var token_top: float = center.y - token_r
+		_assert_map("home guard %d - the row sits above its token (bottom %.1f, token top %.1f)" % [i, rect.end.y, token_top],
+			rect.size != Vector2.ZERO and rect.end.y <= token_top)
+		_assert_map("home guard %d - the row is centred on the token" % i, absf(rect.get_center().x - center.x) < 0.5)
+		var dot_center: Vector2 = center + Vector2(token_r, -token_r) * MAP_VIEW.BAND_FOOD_DOT_OFFSET_FACTOR
+		var dot_r: float = token_r * MAP_VIEW.BAND_FOOD_DOT_RADIUS_FACTOR
+		var dot_box := Rect2(dot_center - Vector2(dot_r, dot_r), Vector2(dot_r, dot_r) * 2.0)
+		_assert_map("home guard %d - the row clears the food dot" % i, not rect.intersects(dot_box))
+		var pill: Rect2 = _map._band_markers.name_pill_offset(tile)
+		if pill.size != Vector2.ZERO:
+			_assert_map("home guard %d - the row clears the name pill" % i, not rect.intersects(Rect2(center + pill.position, pill.size)))
+		if station.has(tile):
+			var entry: Dictionary = station[tile]
+			var badge_r: float = entry["radius"]
+			var badge_box := Rect2((entry["center"] as Vector2) - Vector2(badge_r, badge_r), Vector2(badge_r, badge_r) * 2.0)
+			_assert_map("home guard %d - the row clears the station badge" % i, not rect.intersects(badge_box))
+	_assert_map("home guard - a stationed party's badge is on camp 0, so that clearance is asserted",
+		station.has(GUARD_CAMP_TILES[0]))
+
+## A unit card's size mark sits on a dark plate above the deck and its strength bar has a thin dark outline, read off the pixels.
+func _assert_unit_mark_plate_and_bar_outline(tile: Vector2i) -> void:
+	var image: Image = await _capture()
+	if image == null:
+		return
+	var info: Dictionary = _map.lone_unit_info(tile)
+	if info.is_empty():
+		_fail("unit mark - no lone unit symbol on %s" % tile)
+		return
+	var px := float(image.get_width()) / maxf(get_viewport().get_visible_rect().size.x, 1.0)
+	var plate: Rect2 = info["plate"]
+	var sample := Vector2(plate.position.x + plate.size.y * 0.5, plate.get_center().y)
+	var plate_luma := image.get_pixelv(Vector2i(int(sample.x * px), int(sample.y * px))).get_luminance()
+	var ground_luma := image.get_pixelv(Vector2i(int((plate.position.x - 6.0) * px), int(sample.y * px))).get_luminance()
+	_assert_map("unit mark - the size mark above a unit's symbol sits on a dark plate (%.2f against ground %.2f)" % [plate_luma, ground_luma],
+		plate_luma < ground_luma - 0.1 and plate_luma < 0.25)
+	var bar: Rect2 = info["bar"]
+	var bar_top: float = bar.position.y
+	var bar_mid_y: float = bar_top + bar.size.y * 0.5
+	var bar_x: float = bar.position.x + 3.0
+	var interior := image.get_pixelv(Vector2i(int(bar_x * px), int(bar_mid_y * px))).get_luminance()
+	var edge := 1.0
+	for dy in range(-1, 2):
+		edge = minf(edge, image.get_pixelv(Vector2i(int(bar_x * px), int(bar_top * px) + dy)).get_luminance())
+	_assert_map("strength bar - a thin dark outline rings the bar under the symbol (edge %.2f against fill %.2f)" % [edge, interior],
+		edge < interior - 0.08)
 
 ## **THE GUARD AT HOME, THE SALLY, THE ENEMY AT THE GATES -- ONE SYMBOL EACH, THE CAMP'S TENT UNTOUCHED.** The home guard
 ## standing in camp draws nothing (the tent says so); out on the next hex it is a symbol; an enemy army standing at the
