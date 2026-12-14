@@ -8649,12 +8649,7 @@ func _assert_deck_clear_of_secondaries(label: String, tile: Vector2i, slots: Arr
 	if pill.size != Vector2.ZERO:
 		for other in others:
 			if Rect2(centre + pill.position, pill.size).intersects(other[1]):
-				# A third secondary falls on the left flank, whose crew tag hangs into the band the name pill occupies: that
-				# contact is the slot system's (the tag's offset is fixed under its icon), so it is reported, not failed.
-				if String(other[0]).begins_with("slot"):
-					hits.append("name pill vs %s" % other[0])
-				else:
-					print("note: %s - the name pill touches a work tag" % label)
+				hits.append("name pill vs %s" % other[0])
 	_assert_map("%s - the deck, its badge and its plate touch no slot icon or work tag (%d icons, %d work tags checked; hits %s)"
 		% [label, slots.size(), tags.size(), hits], hits.is_empty() and not deck_rects.is_empty())
 

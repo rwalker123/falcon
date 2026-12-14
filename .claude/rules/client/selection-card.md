@@ -1196,6 +1196,7 @@ card claims stay green (a different seam); making `HudBandLaborState._unstaffed_
 ## Army rows on the hex (#850, #984)
 
 The roster lists **one army row per people** on the selected hex, after Bands and before Wildlife, under an `Armies (N)` header (N = peoples)
+An **emptied home guard** (a garrisoned unit with `warriors` 0 and `soldiers_want` above 0, `ArmyTree.is_emptied_guard`) is still listed by `ArmyTree.units_on_tile`, so its hex shows an own army row reading the unit's name and a count of 0 (the long-name ellipsis rule is unchanged: the count stays whole); a unit with 0 soldiers and 0 wanted, and a unit out in the field with none left, is not listed. The map draws it as a red shield (`map-markers.md`).
 (`ArmyTree.armies_on_tile`, reached through a provider `Hud` hands the card — it holds neither the army nor the order of
 battle). Mine reads `<name>` (the faction-colour square says it is mine): the lowest unit above all of my units there in the order-of-battle tree, or
 `N units` when that is the people's box; the count is total soldiers, the hover states unit count, soldiers and the shared

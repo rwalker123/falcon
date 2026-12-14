@@ -337,6 +337,13 @@ static func attack_candidates(units: Array) -> Array:
 			out.append(unit)
 	return out
 
+## A home guard whose soldiers are all gone but that was asked for (warriors 0, `soldiers_want` above 0): still a unit, so the
+## tile panel lists it as its name and a count of 0 (the map gives it a red shield, `home_guard_units`). A unit standing none and
+## wanting none was never a guard, and a unit out in the field with none left is not listed.
+static func is_emptied_guard(unit: Dictionary) -> bool:
+	return HudArmyVocab.is_garrisoned(unit) and int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0 \
+		and int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0)) > 0
+
 ## The units on one hex, for the selection card's roster: my own placed units (never the people's box, which has no
 ## hex) and the sighted armies of other peoples. Each row is `{side, id, name, warriors, level_word, status,
 ## unit}` where `unit` is the source dictionary. The same rule the map's symbols draw by.
@@ -346,7 +353,7 @@ static func units_on_tile(units: Array, sighted: Array, x: int, y: int) -> Array
 		var unit: Dictionary = unit_variant
 		if is_root(unit):
 			continue
-		if int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0:
+		if int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0 and not is_emptied_guard(unit):
 			continue
 		if int(unit.get("x", -1)) != x or int(unit.get("y", -1)) != y:
 			continue

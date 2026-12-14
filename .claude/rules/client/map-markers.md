@@ -93,7 +93,7 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
     `plate`, `plate_kind`), `lone_unit_info(tile)` (`center`, `half`, `plate`, `bar`, `caption`), `camp_food_dots()`, `tile_has_deck`,
     `camp_on_tile`. The name pill hangs under the deck inside the hex's lower band: its top corners are inside the outline and its
     bottom edge above the bottom vertex, but its lower end caps can poke past the slanted lower edges (the pill is a fixed screen
-    size), and a crew tag from a third secondary on the left flank can touch it.
+    size). **A FLANK slot's crew tag (`⚒N`) sits BESIDE its icon, outward**, vertically centred (`BandOverlayRenderer._draw_source_badge`, `BADGE_FLANK_MAX_Y`): under a flank icon it hung into the pill's band and touched it, and above it the upper slot's icon is in the way; outward puts the tag over the neighbouring hex's side, which is legible and clear of the deck and pill. Other slots keep the tag under the icon (the cap is 3 slots, so only the left flank can sit beside the pill).
 - **Heading arrow.** An own unit points at its target (the chased army's tile, else the target band's, else
   home for a returning unit); an enemy points the way it came from. Headings come from tile differences.
 - **A garrisoned unit is not drawn** (`HudArmyVocab.is_garrisoned`), whatever its kind, in battle or not. A unit

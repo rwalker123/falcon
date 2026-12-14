@@ -1100,6 +1100,7 @@ func _run_army_cycle() -> void:
 			await _assert_long_army_name_keeps_count(h, own_army)
 			await h._save("tile_panel_army_rows")
 			_clear_long_army_row(h)
+			await _assert_emptied_guard_row(h, own_army)
 			# The sighted army stop: the HUD lights it, and it survives the next snapshot's replay.
 			h._assert_hud("army cycle: the sighted army stop lights SUBJECT_ARMY with that army in the HUD",
 				h._hud._selection._selected_subject == HudSelectionState.SUBJECT_ARMY \
@@ -2222,6 +2223,62 @@ func _assert_long_army_name_keeps_count(h, own_army: Dictionary) -> void:
 		name_label != null and name_label.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
 		and name_label.get_global_rect().end.x <= count_label.get_global_rect().position.x + 0.5
 		and button.tooltip_text.begins_with(LONG_ARMY_NAME))
+
+## An EMPTIED home guard (warriors 0, soldiers_want above 0) is still a unit: the tile panel lists it as its name and a count of 0,
+## beside a manned unit's row, and its count stays visible. A unit with warriors 0 AND want 0 was never a guard and is not listed.
+const EMPTIED_TILE := Vector2i(9, 9)
+const MANNED_TILE := Vector2i(10, 9)
+const EMPTIED_WANT := 10
+const EMPTIED_ROW_META := "emptied_army_row"
+
+func _assert_emptied_guard_row(h, own_army: Dictionary) -> void:
+	var units: Array = ArmyFx.marching()
+	var emptied: Dictionary = {}
+	var manned: Dictionary = {}
+	for unit in units:
+		if int(unit["id"]) == ArmyFx.HOME:
+			emptied = unit
+		elif int(unit["id"]) == 4:
+			manned = unit
+	emptied["x"] = EMPTIED_TILE.x
+	emptied["y"] = EMPTIED_TILE.y
+	emptied["warriors"] = 0
+	emptied["soldiers_want"] = EMPTIED_WANT
+	manned["x"] = MANNED_TILE.x
+	manned["y"] = MANNED_TILE.y
+	var rows: Array = ArmyTree.armies_on_tile(units, [], EMPTIED_TILE.x, EMPTIED_TILE.y)
+	var manned_rows: Array = ArmyTree.armies_on_tile(units, [], MANNED_TILE.x, MANNED_TILE.y)
+	h._assert_hud("emptied guard: its hex lists ONE own army row, named for the unit, with 0 soldiers (%s)" % [rows.map(func(r): return "%s %d" % [r["name"], r["warriors"]])],
+		rows.size() == 1 and String(rows[0]["name"]) == String(emptied["name"]) and int(rows[0]["warriors"]) == 0)
+	h._assert_hud("emptied guard: the manned unit beside it still lists with its soldiers",
+		manned_rows.size() == 1 and int(manned_rows[0]["warriors"]) == int(manned["warriors"]))
+	emptied["soldiers_want"] = 0
+	h._assert_hud("emptied guard: a unit with 0 soldiers AND 0 wanted is not listed",
+		ArmyTree.armies_on_tile(units, [], EMPTIED_TILE.x, EMPTIED_TILE.y).is_empty())
+	emptied["soldiers_want"] = EMPTIED_WANT
+	var list: VBoxContainer = h._hud._selectioncard._subject_list
+	var buttons: Array = []
+	for row_data in [rows[0], manned_rows[0]]:
+		var button: Button = h._hud._selectioncard._build_army_row(row_data.duplicate(true), false)
+		button.set_meta(EMPTIED_ROW_META, true)
+		list.add_child(button)
+		buttons.append(button)
+	await h._settle()
+	var emptied_button: Button = buttons[0]
+	var count_label: Label = null
+	var name_label: Label = null
+	for child in (emptied_button.get_child(0) as Control).get_children():
+		if child is Label and (child as Label).text == String(emptied["name"]):
+			name_label = child
+		elif child is Label and (child as Label).text == "0":
+			count_label = child
+	h._assert_hud("emptied guard: its row reads the unit's name and a count of 0, the count visible inside the row",
+		name_label != null and count_label != null and count_label.is_visible_in_tree()
+		and emptied_button.get_global_rect().encloses(count_label.get_global_rect()))
+	await h._save("tile_panel_army_row_emptied")
+	for button in buttons:
+		button.queue_free()
+	await h.get_tree().process_frame
 
 func _clear_long_army_row(h) -> void:
 	for child in (h._hud._selectioncard._subject_list as VBoxContainer).get_children():

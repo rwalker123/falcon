@@ -137,6 +137,9 @@ const BADGE_CREW_GLYPH := HudSelectionVocab.SOURCE_CREW_MARK
 # "Corral" and "this is a Pen" — so a bare verb glyph on a marker would say the opposite of the truth.
 const BADGE_READY_CHEVRON := "⌃"
 const BADGE_OFFSET_FACTOR := 0.42        # of hex radius, below the slot centre
+## A slot whose offset's |y| (hex radii) is at most this is a FLANK slot: its tag sits beside the icon, outward, not under it.
+const BADGE_FLANK_MAX_Y := 0.2
+const BADGE_FLANK_GAP := 2.0             # px between a flank icon and its tag
 const BADGE_FONT_SIZE_FACTOR := 0.26     # of hex radius
 const BADGE_FONT_SIZE_MIN := 9
 const BADGE_FONT_SIZE_MAX := 14
@@ -862,6 +865,12 @@ func _draw_source_badge(entry: Dictionary) -> void:
 			+ (art_side if crew_art != null else 0.0), art_run.y)
 	var pad := font_size * BADGE_PAD_FACTOR
 	var center: Vector2 = entry["center"] + Vector2(0.0, radius * BADGE_OFFSET_FACTOR)
+	# A FLANK slot's tag goes BESIDE its icon, on the side away from the hex centre: under a flank icon it hangs into the band the
+	# camp's name pill occupies and touches it. Above the icon is taken by the upper slot's icon, so outward is the side with room.
+	var slot_offset: Vector2 = _view.SECONDARY_SLOT_OFFSETS[int(entry["slot"])]
+	if absf(slot_offset.y) <= BADGE_FLANK_MAX_Y:
+		var icon := float(_view.secondary_icon_size(radius))
+		center = entry["center"] + Vector2(signf(slot_offset.x) * (icon * 0.5 + BADGE_FLANK_GAP + run.x * 0.5 + pad), 0.0)
 	var box := Rect2(center - Vector2(run.x * 0.5 + pad, run.y * 0.5 + pad * 0.5),
 		Vector2(run.x + pad * 2.0, run.y + pad))
 	_source_badge_rects.append(box)
