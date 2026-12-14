@@ -8849,6 +8849,25 @@ func _city_guard_state() -> void:
 	await _settle()
 	_assert_map("city guard - a battle at Millstone, its Ten still at home, leaves its row up",
 		(_map.home_guard_badges() as Dictionary).has(millstone_tile))
+	var emptied := _city_guard_army()
+	(emptied[3] as Dictionary)["warriors"] = 0
+	_map.set_army_units(emptied)
+	_map.queue_redraw()
+	await _settle()
+	var empty_badge: Dictionary = (_map.home_guard_badges() as Dictionary).get(millstone_tile, {})
+	_assert_map("city guard - an emptied Ten at home (0 standing, 6 wanted) still draws a row, CRITICAL (%s)" % [empty_badge.get("readiness", "none")],
+		not empty_badge.is_empty() and int(empty_badge["readiness"]) == HudArmyVocab.READINESS_CRITICAL)
+	var unasked := _city_guard_army()
+	(unasked[3] as Dictionary)["warriors"] = 0
+	(unasked[3] as Dictionary)["soldiers_want"] = 0
+	_map.set_army_units(unasked)
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("city guard - a unit at home wanting 0 and standing 0 draws no row",
+		not (_map.home_guard_badges() as Dictionary).has(millstone_tile))
+	_map.set_army_units(emptied)
+	_map.queue_redraw()
+	await _settle()
 	_center_symbols_on(millstone_tile)
 	await _settle()
 	await _save("map_city_guard_rows")

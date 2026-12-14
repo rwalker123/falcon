@@ -80,7 +80,7 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
   Today the only garrison is a unit's band camp (status `home`); a city or barracks garrison is the same rule.
 - **The home guard is a plated row ABOVE its band's token** (`BandMarkerRenderer._draw_home_guard_badge`): a small
   shield filled with the readiness of the own units at home on that camp (`ArmyTree.home_guard`: leaf units with that home
-  band and status `home`, the same units `units_on_tile` lists), no faction rim, then the size mark of the unit holding
+  band and status `home`; one standing no soldiers still counts while it WANTS some, so an emptied guard draws a CRITICAL shield, and a unit with neither wanted nor standing is no guard. `units_on_tile` keeps its own `warriors > 0` rule, so the tile panel does not list an emptied guard), no faction rim, then the size mark of the unit holding
   everything at home there (`common_ancestor`, the Armies row's rule; one Ten is `•••`, a Hundred whose two Tens are home is
   `I`). The row is centred on the token with its bottom `BAND_HOME_GUARD_ROW_CLEAR_FACTOR` (1.25) token radii above the
   token's centre plus `BAND_HOME_GUARD_ROW_GAP`, which clears the food dot (upper right, top at 1.18 radii) and the anchor

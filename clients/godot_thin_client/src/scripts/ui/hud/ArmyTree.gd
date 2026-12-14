@@ -130,7 +130,10 @@ static func home_guard_units(units: Array, band_id: int) -> Array:
 		var unit: Dictionary = unit_variant
 		if is_root(unit) or not HudArmyVocab.is_garrisoned(unit):
 			continue
-		if int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0:
+		# A guard that was asked for stays a guard when its soldiers are gone (its readiness is then CRITICAL); a unit that
+		# stands none and wants none was never one.
+		if int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0 \
+				and int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0)) <= 0:
 			continue
 		if not bool(unit.get(HudArmyVocab.UNIT_HAS_HOME_BAND_KEY, false)) \
 				or int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, -1)) != band_id:
