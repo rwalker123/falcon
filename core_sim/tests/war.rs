@@ -995,6 +995,128 @@ fn a_routed_unit_goes_home_with_its_survivors_and_worn_weapons() {
     panic!("the survivors never came home");
 }
 
+/// Send the guard Squad out against the rival and kill `n` of the soldiers it sent through the same
+/// casualty path a fight uses. Returns the party.
+fn send_and_kill(rig: &mut Rig, n: u32) -> Entity {
+    march(rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let first = far_from(&rig.app, tile_of(&rig.app, rig.home));
+    move_band(&mut rig.app, rig.rival, first);
+    let party = party_of(rig).expect("the party is out");
+    assert_eq!(
+        working(&rig.app, party),
+        DRAFTED,
+        "liveness: it set out whole"
+    );
+    let died = rig
+        .app
+        .world
+        .get_mut::<PopulationCohort>(party)
+        .unwrap()
+        .apply_combat_casualties(Scalar::from_f32(n as f32));
+    assert_eq!(
+        died.to_f32(),
+        n as f32,
+        "liveness: the dead were there to die"
+    );
+    party
+}
+
+#[test]
+fn a_party_that_loses_every_soldier_ends_where_it_stands_and_the_guard_refills() {
+    let mut rig = rig();
+    let party = send_and_kill(&mut rig, DRAFTED);
+    let clubs_before = clubs(&rig.app, rig.home);
+    run_turn(&mut rig.app);
+    // The same turn: the empty party is gone, its march is cleared and the Squad reads home.
+    assert!(
+        rig.app.world.get_entity(party).is_none(),
+        "the empty party was despawned"
+    );
+    assert!(unit_march(&rig.app, rig.unit).is_none(), "the march ended");
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
+    assert_eq!(row.status, "home", "the Squad is home the same turn");
+    assert_eq!(row.soldiers_want, DRAFTED, "the want is never lowered");
+    // The spears it carried went back on the home shelf, as the walk home would have returned them.
+    assert!(
+        clubs(&rig.app, rig.home) > clubs_before,
+        "the gear came home with the fold"
+    );
+    // The levy restaffs it from the home band's hands the next turn.
+    run_turn(&mut rig.app);
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
+    assert_eq!((row.soldiers_want, row.warriors), (DRAFTED, DRAFTED));
+    assert_eq!(warrior_row(&rig.app, rig.home), DRAFTED);
+}
+
+#[test]
+fn a_party_with_a_survivor_is_still_away() {
+    let mut rig = rig();
+    let party = send_and_kill(&mut rig, DRAFTED - 1);
+    run_turn(&mut rig.app);
+    assert!(
+        rig.app.world.get_entity(party).is_some(),
+        "liveness: a survivor keeps the party"
+    );
+    assert!(unit_march(&rig.app, rig.unit).is_some());
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
+    assert_ne!(row.status, "home");
+    assert_eq!(row.soldiers_want, DRAFTED);
+    assert_eq!(
+        row.warriors, 1,
+        "the one survivor is the Squad's standing count"
+    );
+}
+
+/// Soldiers in the rival's garrison: enough to carry the attack to the player's camp and bleed it.
+const RAIDERS: u32 = 40;
+
+/// **A camp battle that kills the home band's people does not cut its guard's levy row.** The rival's
+/// Squad marches on the player's camp and the real fight kills people there; the pool shrinks, every
+/// row is dealt afresh from what is left (`staffing::staffable_pool`), so the settle trim
+/// (`staffing::settle_trim`, which gives levy heads first) has nothing to cut and the guard stays at
+/// its want turn after turn.
+#[test]
+fn a_camp_battle_at_home_leaves_the_guards_row_at_its_want() {
+    let mut rig = rig();
+    run_turn(&mut rig.app);
+    garrison(&mut rig, RAIDERS);
+    let raiders = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .values()
+        .find(|unit| unit.faction == RIVAL && unit.holds_soldiers())
+        .map(|unit| unit.id)
+        .expect("the rival's guard");
+    apply_unit_march(
+        &mut rig.app.world,
+        RIVAL,
+        raiders.0,
+        rig.home_id.0,
+        Some(FIELD_FOOD),
+    )
+    .expect("the rival marches on the player's camp");
+    let pool_before = working(&rig.app, rig.home);
+    let mut fought = false;
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        fought |= !rig.app.world.resource::<Battles>().by_id.is_empty();
+        assert_eq!(
+            warrior_row(&rig.app, rig.home),
+            DRAFTED,
+            "the guard's row stays at its want after every turn of the siege"
+        );
+        if fought && working(&rig.app, rig.home) < pool_before {
+            return;
+        }
+    }
+    panic!("liveness: the battle never cost the camp anyone");
+}
+
 #[test]
 fn a_taken_camp_leaves_the_unit_awaiting_victory_at_the_camp() {
     let mut rig = rig();

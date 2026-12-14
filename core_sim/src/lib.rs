@@ -1706,6 +1706,11 @@ pub fn build_headless_app() -> App {
                 // Wellbeing migration runs after demographics + this turn's yield payouts so
                 // morale/discontent are current and productivity has already been applied at each
                 // yield site; it then relocates discontented people (population conserved).
+                // **A party the battles left empty ends where it stands** (its home band takes the
+                // gear back), so the unit counts as home before the tribe pass restates its levy row.
+                war::end_empty_parties
+                    .after(battle::resolve_battles)
+                    .before(systems::advance_population_migration),
                 systems::advance_population_migration.after(battle::resolve_battles),
                 // A breeding population above its ceiling sheds the excess (#690): after
                 // migration, which overwrites each band's `last_emigrated` / `last_immigrated`,
@@ -1777,6 +1782,7 @@ pub fn build_headless_app() -> App {
                 // labor pass staffs them) and syncs the members' scouting ranges. Exclusive, so it
                 // pins its own position, so it is ordered behind `mobility_tick` too.
                 tribe_levy::advance_tribe_levy
+                    .after(war::end_empty_parties)
                     .after(tribe::advance_tribes)
                     .after(mobility::mobility_tick)
                     .after(systems::publish_trade_telemetry),
