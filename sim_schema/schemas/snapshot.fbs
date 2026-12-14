@@ -6226,6 +6226,8 @@ table PendingForkState {
   narration:[VoiceLine];
   choices:[ForkChoiceState];
   gloss:[GlossEntry];
+  // The choice recorded by answer_fork, applied when the turn resolves; empty = unanswered.
+  answeredChoice:string;
 }
 
 table PendingForksState {

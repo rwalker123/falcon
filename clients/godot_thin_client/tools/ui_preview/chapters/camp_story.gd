@@ -40,24 +40,22 @@ func _assert_event_phrases() -> void:
 
 func _fork_waits() -> void:
 	var orb: TurnOrbController = h._hud.turn_orb_controller()
+	var stage: StageController = h._hud.stage()
 	orb.advance_requested.connect(func() -> void: _advances += 1)
 	orb.answer_fork_requested.connect(func(_p: Dictionary) -> void: _answers += 1)
-	orb.set_card_up(true)
+	# An earlier chapter left this beat pending (and so already asked): it leaves the wire, then comes back as new.
+	h._hud.update_pending_forks([])
 	h._hud.update_pending_forks(DocksLegend.new()._pending_forks_fixture())
 	await h._settle()
-	h._assert_hud("a fork never opens over a battle surface", not orb._fork_panel.visible)
-	h._assert_hud("the held fork shows its chip", orb.is_fork_held() and orb.held_chip() != null and orb.held_chip().visible)
-	h._assert_hud("a held fork does not block the orb", not orb._turn_orb.has_blocking_entry())
-	await h._save("fork_held_chip")
-	h._assert_hud("End Turn asks the question first, not yet advancing", orb._intercept_advance() and _advances == 0)
-	await h._settle()
-	h._assert_hud("End Turn opened the fork", orb._fork_panel.visible)
+	h._assert_hud("an unanswered fork takes an empty stage", stage.is_showing(HudStageVocab.ID_FORK) and orb._fork_panel.visible)
+	h._assert_hud("an unanswered fork blocks the orb", orb._turn_orb.has_blocking_entry())
 	orb._on_fork_answer_selected({"beat_id": FORK_BEAT, "choice_id": "yes_trail"})
 	await h._settle()
-	h._assert_hud("answering the held fork ends the turn", _answers == 1 and _advances == 1)
-	# The answer above went straight to the controller, so the panel it opened is still up: close it.
-	orb._fork_panel.close()
-	orb.set_card_up(false)
+	h._assert_hud("answering sends the answer and leaves the stage, it does not end the turn",
+		_answers == 1 and _advances == 0 and not stage.is_open(HudStageVocab.ID_FORK))
+	h._assert_hud("the answered fork no longer blocks", not orb._turn_orb.has_blocking_entry())
+	h._hud.update_pending_forks([])
+	await h._settle()
 
 # ---- the camp-under-attack screens ---------------------------------------------------------------------------
 
@@ -111,12 +109,13 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 	h._assert_hud("warning: its mission line names the army it follows (%s)" % mission_line,
 		mission_line == "Recon (following %s)" % StoryFx.ENEMY_NAME)
 	var orb: TurnOrbController = h._hud.turn_orb_controller()
-	h._assert_hud("warning: the warning card is a card that is up", orb._card_up)
+	var stage: StageController = h._hud.stage()
+	h._assert_hud("warning: the warning card is on the stage", stage.is_showing(HudStageVocab.ID_CAMP_WARNING))
 	h._hud.update_pending_forks(DocksLegend.new()._pending_forks_fixture())
 	await h._settle()
-	h._assert_hud("warning: the fork waits for End Turn, no fork panel under the card (held %s, panel %s)"
-		% [orb.is_fork_held(), orb._fork_panel.visible],
-		orb.is_fork_held() and not orb._fork_panel.visible)
+	h._assert_hud("warning: the fork waits behind the card, off the stage (waiting %s, panel %s)"
+		% [stage.is_waiting(HudStageVocab.ID_FORK), orb._fork_panel.is_visible_in_tree()],
+		stage.is_waiting(HudStageVocab.ID_FORK) and not orb._fork_panel.is_visible_in_tree())
 	h._assert_hud("warning: ordinary scouting stays Scout",
 		HudFormat.band_name({"name": "Saltmarch", "is_expedition": true, "expedition_mission": "scout"}).contains("Scout"))
 	h._assert_hud("warning: the map has a reach ring and an arrow for it", story.map_story()["closing"].size() == 1)
@@ -126,6 +125,14 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 	(card.find_child("Scouts", true, false) as Button).pressed.emit()
 	h._assert_hud("warning: scouts follow that army",
 		_expeditions.size() == 1 and int(_expeditions[0].get("follow_unit", 0)) == StoryFx.ENEMY_UNIT)
+	await h._settle()
+	h._assert_hud("warning: the answered card leaves the stage for an answered row",
+		not stage.is_open(HudStageVocab.ID_CAMP_WARNING) and orb._camp_answered.size() == 1)
+	orb._on_answer_change_requested(HudAttentionVocab.answered_camp_kind(HudStageVocab.ID_CAMP_WARNING),
+		StoryFx.ENEMY_UNIT)
+	await h._settle()
+	h._assert_hud("warning: Change reopens the card on the stage", stage.is_showing(HudStageVocab.ID_CAMP_WARNING))
+	await h._save("camp_warning_change")
 	(card.find_child("MeanNoHarm", true, false) as Button).pressed.emit()
 	await h._settle()
 	h._assert_hud("warning: they mean no harm waves the army off", story.threat_card() == null
@@ -140,7 +147,7 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 		story.end_turn_caption().begins_with("End turn · battle at"))
 	h._assert_hud("gates: the orb's battle caption chip is shown",
 		h._hud.turn_orb_controller().battle_caption() != null and h._hud.turn_orb_controller().battle_caption().visible)
-	h._assert_hud("gates: the narrative fork holds", story.is_busy())
+	h._assert_hud("gates: a story card is up", story.is_busy())
 	var headline := card.find_child("Headline", true, false) as Label
 	h._assert_hud("gates: headline says they attack next turn",
 		headline != null and headline.text.contains("They attack next turn."))
@@ -160,6 +167,9 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	roster.append(marching)
 	h._hud.update_army(roster)
 	_orders.clear()
+	# The answer on record is cleared so the choice below is a fresh one, not a re-press of the same answer.
+	story._answers.clear()
+	story._reopened.clear()
 	story._on_choice(HudCampStoryVocab.CHOICE_SALLY)
 	h._assert_hud("gates: the sally sends only the Squad at home, not the marching one (%s)" % [_orders],
 		_orders.size() == 1 and int(_orders[0].get(HudArmyVocab.PAYLOAD_UNIT, 0)) == StoryFx.HOME_UNIT_ID)
@@ -175,7 +185,7 @@ func _replays(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 	await h._settle()
 	var overlay := story.replay_overlay()
 	h._assert_hud("replay: the overlay plays", overlay != null)
-	h._assert_hud("replay: the fork holds while it plays", story.is_busy())
+	h._assert_hud("replay: a story card is up while it plays", story.is_busy())
 	overlay.show_frame(1)
 	await h._settle()
 	await h._save("camp_replay_round2")
@@ -189,8 +199,9 @@ func _replays(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 	await h._settle()
 	h._assert_hud("replay: See what it cost closes it and opens the aftermath",
 		story.replay_overlay() == null and story.aftermath_card() != null)
-	h._assert_hud("replay: the aftermath leaves no battle panel under it", not h._hud.battles().is_battle_open())
-	h._assert_hud("replay: the fork holds under the aftermath", h._hud.turn_orb_controller()._card_up)
+	h._assert_hud("replay: the aftermath is shown over the battle panel, which stays one Back behind it",
+		h._hud.stage().showing_id() == HudStageVocab.ID_AFTERMATH)
+	h._assert_hud("replay: the aftermath is on the stage", h._hud.stage().is_showing(HudStageVocab.ID_AFTERMATH))
 	await h._save("camp_aftermath")
 	(story.aftermath_card().find_child("Dismiss", true, false) as Button).pressed.emit()
 	await h._settle()

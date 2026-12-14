@@ -251,6 +251,8 @@ assertions that pin it are in `labor-ui.md` → "THE HEIGHT CHROME IS THE HEADER
 | Script | Purpose |
 |--------|---------|
 | `ui/AutoSizingPanel.gd` | Shared helper for panels that expand to fit content — `fit_to_content` (height, ceiling `max_height`) and `fit_width` (width, ceiling `max_width`), plus `available_room(margin)`, all measured against `room_bounds` where one was set and against the raw viewport where it was not. **`centred_in_room`** picks which half of the room the height ceiling is (see above) and **`has_fitted_width()`** answers whether a width has ever been applied, which is how a caller applies its nominal before the measuring frame on the FIRST mount only. Callers: the Inspector, `ui/hud/WorkInspectorDialog.gd` and `ui/hud/CraftingPanel.gd` (the one that sets `room_bounds`, to the HUD's `FloatingRoom`) |
+| `ui/hud/StageController.gd` · `hud_stage_vocab.gd` | **The panel stage** (`docs/plan_panel_stage.md`): the one place every opened screen and every question the game asks is shown. `RefCounted` held by `Hud.gd` as `_stage` (`hud.stage()`), built BEFORE the controllers it is handed to. It owns the region (`floating_room` ∩ `center_room`, below a permanent strip), the history (ordered ids + the showing index), the strip, and the waiting queue. API: `show_work(id, node, title, closer)` for screens the player opened, `ask(id, node, title, present, closer, parkable, parker)` for questions, `bring_forward`, `take`, `withdraw`, `close`, `not_now`, `back`, `reset`, `refit_room`, `refit_surface`. Signals `changed`, `waiting_requested` (the badge). Surface ids and strings are `HudStageVocab` |
+
 ## HUD Panel Framework (Docked PanelCards)
 
 The HUD (`HudLayer.tscn`) owns the screen regions with one layout authority — a
@@ -457,3 +459,19 @@ would fight a container that does not exist.
 
 ---
 
+
+## The panel stage
+
+Every screen the player opens (Crafting, Knowledge, the outfitting card, the attack picker, the battle panel) and every question the game asks (the opening card, the narrative fork, the camp warning, At the gates, the aftermath) is a surface on ONE stage (`StageController`). Compose sheets, the replay, the work inspector, popovers and the order-of-battle zone are not.
+
+- **The stage supplies the room; surfaces do not position themselves.** Each surface node is reparented into a per-surface slot under the stage root, which sits at the canvas origin so coordinates are preserved. The stage sets `room_bounds` on the node to the region and calls `refit()` when the node has one (a node with none is centred at its minimum size). An `AutoSizingPanel` surface still centres itself against that region; the sizing helper is unchanged.
+- **The stage hides the SLOT, never `node.visible`**, so `node.visible` keeps meaning "open".
+- **A strip rides the top of the region**: `‹ Back`, one tab per held surface (the showing one gold text with a gold underline, the others dim), and a right-aligned red pill `N waiting for you`. The pill opens the orb's attention list.
+- **Back** steps to the tab on the left. On the leftmost tab it is `✕ Close` for a work screen and `‹ Not now` for a question (parked unanswered, never retaken on its own). Esc is one Back step (`Main.escape_claimant`, `ESC_STAGE_BACK`, after the knowledge reading and before the pause menu).
+- **A question waits when the stage is busy**: it gets an orb row and counts in the pill, and takes the stage when it is empty or when its row or the pill is clicked. A work screen the player opens always takes the stage.
+- **`close(id)` removes the entry BEFORE running the closer**, so an owner's `close` is `if stage.is_open(ID): stage.close(ID); return` and the closer re-enters it to do the real work. `withdraw(id)` removes without any closer (the question is gone). `ask` on a held id only refreshes the entry, so a re-render of a held surface is the owner's job; `show_work` on a held id brings it forward, so refresh paths guard with `if not stage.is_open(id)`.
+- The outfitting card's collapsed reopen pill is not a surface: its node returns to the HUD and re-places itself against the stage region (`StartingLoadoutController.refit_room`).
+- **The targeting banner is an overlay the stage dodges.** `TargetingController` publishes the banner's absolute bottom (plus `BANNER_CLEARANCE`) through `banner_depth_changed`, and `Hud` registers it with `set_overlay_inset(HudStageVocab.TARGETING_BANNER_OVERLAY, SIDE_TOP, depth)`, released with 0 when the banner hides. The stage region, and every card in it, starts below the banner and refits.
+- **The strip is shown only while the stage holds something.** Empty, it is hidden (it is visible in `stage_two_surfaces`, `stage_question_waits`, `stage_back` and `stage_answer_outlined`, and absent in `stage_answered_row`).
+- The strip reserves its height permanently, so every surface has that much less room than `floating_room` alone.
+- Frames: `stage_two_surfaces`, `stage_question_waits`, `stage_back`, `stage_answered_row`, `stage_answer_outlined` (`ui_preview/chapters/stage.gd`).

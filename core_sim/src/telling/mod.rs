@@ -199,6 +199,9 @@ pub struct PendingFork {
     pub choices: Vec<RenderedChoice>,
     /// Signal id → the sampled value behind the question. `Scalar`, like everything persisted.
     pub gloss: Vec<(String, Scalar)>,
+    /// The choice id recorded by `answer_fork`, applied when the turn resolves. `None` until
+    /// answered; a second answer replaces it.
+    pub answered: Option<String>,
 }
 
 impl PendingFork {
@@ -389,13 +392,66 @@ impl BeatLedger {
         self.pending.push(fork);
     }
 
-    /// Take a choice on a pending fork: apply its writes, mark the beat fired **now** (a fork is
-    /// fired when *answered*, not when posted — so one that expires unanswered can legitimately
-    /// re-post), record the answer, re-arm if asked, and drop the fork from `pending`.
-    ///
-    /// Also the expiry valve's mechanism: expiring a fork resolves it to its defer choice through
-    /// exactly this path, so an auto-defer and a player defer are indistinguishable afterwards.
+    /// **Record** a choice on a pending fork. Nothing is applied: the answer is a setting until the
+    /// turn resolves, like every other order, so a second answer replaces the first and the fork
+    /// stays pending. `resolve_answered_forks` applies it at the start of turn resolution.
     pub fn answer_fork(
+        &mut self,
+        catalog: &BeatCatalog,
+        faction: FactionId,
+        beat_id: &str,
+        choice_id: &str,
+    ) -> Result<(), ForkAnswerError> {
+        let beat = catalog.find(beat_id).ok_or(ForkAnswerError::UnknownBeat)?;
+        let index = self
+            .pending
+            .iter()
+            .position(|fork| fork.beat_id == beat_id && fork.faction == faction)
+            .ok_or(ForkAnswerError::NoPendingFork)?;
+        beat.choice(choice_id)
+            .ok_or(ForkAnswerError::UnknownChoice)?;
+        let fork = &mut self.pending[index];
+        if !fork.choices.iter().any(|c| c.id == choice_id) {
+            return Err(ForkAnswerError::UnknownChoice);
+        }
+        fork.answered = Some(choice_id.to_string());
+        Ok(())
+    }
+
+    /// **Apply every recorded answer**, in post order. Run at the start of turn resolution, before
+    /// the expiry valve, so a recorded answer always beats an auto-defer. A fork whose recorded
+    /// choice the catalog no longer carries stays pending (the valve will take it).
+    pub fn resolve_answered_forks(
+        &mut self,
+        catalog: &BeatCatalog,
+        tick: u64,
+    ) -> Vec<(FactionId, ForkResolution)> {
+        let answered: Vec<(FactionId, String, String)> = self
+            .pending
+            .iter()
+            .filter_map(|fork| {
+                fork.answered
+                    .as_ref()
+                    .map(|choice| (fork.faction, fork.beat_id.clone(), choice.clone()))
+            })
+            .collect();
+        answered
+            .into_iter()
+            .filter_map(|(faction, beat_id, choice_id)| {
+                self.resolve_fork(catalog, faction, &beat_id, &choice_id, tick)
+                    .ok()
+                    .map(|resolution| (faction, resolution))
+            })
+            .collect()
+    }
+
+    /// Resolve a pending fork with `choice_id`: apply its writes, mark the beat fired **now** (a
+    /// fork is fired when *resolved*, not when posted — so one that expires unanswered can
+    /// legitimately re-post), record the answer, re-arm if asked, and drop the fork from `pending`.
+    ///
+    /// The one application path: a recorded answer and the expiry valve's auto-defer both resolve
+    /// through it, so the two are indistinguishable afterwards.
+    fn resolve_fork(
         &mut self,
         catalog: &BeatCatalog,
         faction: FactionId,
@@ -487,7 +543,7 @@ impl BeatLedger {
         expired
             .into_iter()
             .filter_map(|(faction, beat_id, choice_id)| {
-                self.answer_fork(catalog, faction, &beat_id, &choice_id, tick)
+                self.resolve_fork(catalog, faction, &beat_id, &choice_id, tick)
                     .ok()
                     .map(|resolution| (faction, resolution))
             })
@@ -771,6 +827,7 @@ fn pending_fork_to_state(fork: &PendingFork) -> sim_schema::BeatPendingForkState
                 value: value.raw(),
             })
             .collect(),
+        answered: fork.answered.clone().unwrap_or_default(),
     }
 }
 
@@ -796,6 +853,7 @@ fn pending_fork_from_state(state: &sim_schema::BeatPendingForkState) -> PendingF
             .iter()
             .map(|entry| (entry.signal.clone(), Scalar::from_raw(entry.value)))
             .collect(),
+        answered: (!state.answered.is_empty()).then(|| state.answered.clone()),
     }
 }
 
@@ -868,6 +926,46 @@ impl TierBudget {
 
     fn spend(&mut self, tier: BeatTier) {
         *self.spent.entry(tier.as_str()).or_insert(0) += 1;
+    }
+}
+
+/// **Apply every recorded fork answer** — `TurnStage::Influence`, the first stage, so the start of
+/// turn resolution. `answer_fork` only records a choice; this is where its stance offsets, flags,
+/// fired mark, re-arm and echo land, counted from this tick. It runs before `telling_tick` (and
+/// so before the expiry valve and the stance sample), which is what lets a recorded answer beat an
+/// auto-defer.
+pub fn resolve_answered_forks(
+    mut ledger: ResMut<BeatLedger>,
+    mut event_log: ResMut<CommandEventLog>,
+    beat_config: Res<BeatConfigHandle>,
+    beat_catalog: Res<BeatCatalogHandle>,
+    tick: Res<SimulationTick>,
+) {
+    if ledger
+        .pending_forks()
+        .iter()
+        .all(|fork| fork.answered.is_none())
+    {
+        return;
+    }
+    let cfg = beat_config.get();
+    let catalog = beat_catalog.get();
+    for (fork_faction, resolution) in ledger.resolve_answered_forks(&catalog, tick.0) {
+        info!(
+            target: "shadow_scale::analytics",
+            event = "telling_fork_answered",
+            faction = fork_faction.0,
+            beat = %resolution.beat_id,
+            choice = %resolution.choice_id,
+            wardrobe = %resolution.wardrobe_id,
+        );
+        event_log.push(CommandEventEntry::new(
+            tick.0,
+            CommandEventKind::NarrativeFork,
+            fork_faction,
+            resolution.echo_line(&cfg.voice.default_register),
+            Some(format!("{} resolved=answered", resolution.detail())),
+        ));
     }
 }
 
@@ -1156,6 +1254,7 @@ pub fn telling_tick(
                     .iter()
                     .map(|signal| (signal.clone(), Scalar::from_f32(sample.get(signal) as f32)))
                     .collect(),
+                answered: None,
             });
             budget.spend(beat.tier);
             continue;
@@ -1292,6 +1391,7 @@ mod tests {
                 echo: BTreeMap::from([("mythic".to_string(), "The fires keep it.".to_string())]),
             }],
             gloss: vec![("sedentarization.score".to_string(), Scalar::from_f32(41.5))],
+            answered: None,
         });
         ledger.answers.insert(
             "some.prior_fork".to_string(),

@@ -29,6 +29,9 @@ var stack_below: Control = null
 ## `room_bounds` is the gap between the two docks and knows nothing of an overlay, so the card's room is
 ## the INTERSECTION of the two: between the docks, and below the event bar.
 var overlay_room: Control = null
+## A STAGE surface sits centred in the stage's region, vertically as well as across; a card stacked under a sibling
+## (the order of battle) keeps its top-aligned placement.
+var centre_vertically: bool = false
 
 func _bounds_rect() -> Rect2:
 	var between_docks := super._bounds_rect()
@@ -169,6 +172,9 @@ func refit() -> void:
 	max_height = maxf(room.end.y - top, 0.0)
 	var header_height := _header.get_combined_minimum_size().y + HudBattleVocab.CARD_RULE_THICKNESS
 	fit_to_content(_body.get_combined_minimum_size().y + pad_extra.y + header_height, chrome.y, _scroll)
+	var y := top
+	if centre_vertically:
+		y = top + maxf(room.end.y - top - size.y, 0.0) * 0.5
 	position = Vector2(
 		room.position.x + maxf(room.size.x - size.x, 0.0) * _placement_x,
-		top)
+		y)

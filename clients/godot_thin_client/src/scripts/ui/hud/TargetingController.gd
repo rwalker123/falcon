@@ -144,6 +144,12 @@ var _pending_verb_pick: Dictionary = {}
 # when inactive. The sheet's party and kit ride its `commit`.
 var _pending_pick_quarry: Dictionary = {}
 var _targeting_banner: PanelContainer = null
+## The banner's absolute depth from the screen's top edge while it is shown, `0.0` while hidden: what the HUD publishes
+## to its overlay registry so the stage (and every free-floating card) opens BELOW it.
+signal banner_depth_changed(depth: float)
+## A clear gap kept between the banner's bottom edge and the room that starts under it.
+const BANNER_CLEARANCE := 8.0
+var _banner_depth := 0.0
 var _targeting_banner_label: RichTextLabel = null
 # The hex under the pointer, as MapView last reported it — what an armed pick's hover detail reads.
 var _hovered_tile_info: Dictionary = {}
@@ -233,6 +239,19 @@ func _ensure_targeting_banner() -> void:
 
 	_targeting_banner = banner
 	_targeting_banner_label = label
+	# The banner's height is known only after layout, and its text re-sizes it: publish on both.
+	banner.resized.connect(_publish_banner_depth)
+	banner.visibility_changed.connect(_publish_banner_depth)
+
+## Publish how far down from the screen's top edge the banner covers (`0.0` hidden), once per change.
+func _publish_banner_depth() -> void:
+	var depth := 0.0
+	if _targeting_banner != null and _targeting_banner.visible:
+		depth = _targeting_banner.get_global_rect().end.y + BANNER_CLEARANCE
+	if is_equal_approx(depth, _banner_depth):
+		return
+	_banner_depth = depth
+	banner_depth_changed.emit(depth)
 
 ## Recompute targeting state from the pending flows, update the banner, and notify listeners
 ## (HudLayer relays targeting_changed -> MapView). Call after any pending change.
@@ -245,6 +264,7 @@ func _refresh_targeting() -> void:
 		_targeting_banner.visible = true
 		_targeting_banner_label.text = _targeting_banner_bbcode(info)
 		_targeting_banner.tooltip_text = _hover_tooltip()
+		_publish_banner_depth.call_deferred()
 	_last_targeting_info = info
 	targeting_changed.emit(info)
 

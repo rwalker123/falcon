@@ -325,6 +325,7 @@ fn create_pending_forks<'a>(
                 ));
             }
             let gloss = builder.create_vector(&gloss_entries);
+            let answered_choice = builder.create_string(fork.answered_choice.as_str());
             fork_entries.push(fb::PendingForkState::create(
                 builder,
                 &fb::PendingForkStateArgs {
@@ -334,6 +335,7 @@ fn create_pending_forks<'a>(
                     narration: Some(narration),
                     choices: Some(choices),
                     gloss: Some(gloss),
+                    answeredChoice: Some(answered_choice),
                 },
             ));
         }
@@ -684,6 +686,7 @@ fn decode_pending_forks(state: fb::PendingForksState<'_>) -> PendingForksState {
                 signal: text(entry.signal()),
                 value: entry.value(),
             }),
+            answered_choice: text(fork.answeredChoice()),
         }),
     }
 }

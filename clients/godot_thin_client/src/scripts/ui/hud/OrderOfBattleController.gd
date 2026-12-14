@@ -24,8 +24,7 @@ signal zone_requested
 signal zone_released
 
 var _host: Node = null
-var _room_bounds: Control = null
-var _overlay_room: Control = null
+var _stage: StageController = null
 var _panel: OrderOfBattlePanel = null
 var _units: Array = []
 ## The player asked for the zone (`open()`) and has not put it away (`close()`). The zone itself lives and dies with
@@ -62,10 +61,9 @@ var _pick_arm: Callable = Callable()
 var _pick_armed: Callable = Callable()
 var _pick_disarm: Callable = Callable()
 
-func setup(host: Node, room_bounds: Control = null, overlay_room: Control = null) -> void:
+func setup(host: Node, stage: StageController) -> void:
 	_host = host
-	_room_bounds = room_bounds
-	_overlay_room = overlay_room
+	_stage = stage
 
 func set_targets_provider(provider: Callable) -> void:
 	_targets_provider = provider
@@ -129,6 +127,10 @@ func open_attack_picker(enemy_unit: int, near_unit: int, near_band: int) -> void
 	_render_picker()
 
 func close_attack_picker() -> void:
+	# A picker held on the stage leaves through it, which runs this again as its closer.
+	if _stage.is_open(HudStageVocab.ID_ATTACK_PICKER):
+		_stage.close(HudStageVocab.ID_ATTACK_PICKER)
+		return
 	_picker_enemy = 0
 	if _picker != null and is_instance_valid(_picker):
 		_picker.dismiss()
@@ -144,11 +146,13 @@ func _render_picker() -> void:
 		return
 	if _picker == null or not is_instance_valid(_picker):
 		_picker = AttackPickerPanel.new()
-		_picker.room_bounds = _room_bounds
-		_picker.overlay_room = _overlay_room
+		_picker.centre_vertically = true
 		_host.add_child(_picker)
 		_picker.closed.connect(close_attack_picker)
 		_picker.attack_confirmed.connect(_on_attack_confirmed)
+	# A re-render of a held picker (a sighted update) refreshes it where it is; it does not bring it forward.
+	if not _stage.is_open(HudStageVocab.ID_ATTACK_PICKER):
+		_stage.show_work(HudStageVocab.ID_ATTACK_PICKER, _picker, HudStageVocab.TITLE_ATTACK_PICKER, close_attack_picker)
 	var candidates := ArmyTree.attack_candidates(_units)
 	var pre := _picker_near_unit
 	var ids: Array = candidates.map(func(u: Dictionary) -> int: return int(u.get(HudArmyVocab.UNIT_ID_KEY, 0)))

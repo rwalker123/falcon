@@ -30,6 +30,8 @@ const M_SCOUTS_FREE := "scouts_free"
 const M_IGNORED := "ignored"
 const M_CHOICE := "choice"
 const M_CHOICE_SUBS := "choice_subs"
+## The answer on record (a reopened card): that button is outlined and every button is live so another can replace it.
+const M_ANSWER := "answer"
 
 var _mode := MODE_WARNING
 var _title_label: Label = null
@@ -151,13 +153,18 @@ func _build_buttons(model: Dictionary) -> Control:
 	var scouts_free := bool(model.get(M_SCOUTS_FREE, true))
 	var scouts := _button("Scouts", HudCampStoryVocab.SCOUTS_DONE if scouts_done else HudCampStoryVocab.SCOUTS_TEXT,
 		"ghost", HudCampStoryVocab.SCOUTS_TOOLTIP if scouts_free else HudCampStoryVocab.SCOUTS_NONE_FREE)
-	scouts.disabled = scouts_done or not scouts_free
+	var answer := String(model.get(M_ANSWER, ""))
+	scouts.disabled = (scouts_done or not scouts_free) and answer == ""
+	if answer == HudCampStoryVocab.CHOICE_RECON:
+		HudStyle.outline_button(scouts, HudStyle.HEALTHY)
 	scouts.pressed.connect(func() -> void: scouts_requested.emit())
 	row.add_child(scouts)
 	var ignored := bool(model.get(M_IGNORED, false))
 	var ignore := _button("MeanNoHarm", HudCampStoryVocab.MEAN_NO_HARM_DONE if ignored
 		else HudCampStoryVocab.MEAN_NO_HARM_TEXT, "ghost", HudCampStoryVocab.MEAN_NO_HARM_TOOLTIP)
-	ignore.disabled = ignored
+	ignore.disabled = ignored and answer == ""
+	if answer == HudCampStoryVocab.CHOICE_IGNORE:
+		HudStyle.outline_button(ignore, HudStyle.HEALTHY)
 	ignore.pressed.connect(func() -> void: ignore_requested.emit())
 	row.add_child(ignore)
 	return row
@@ -180,6 +187,7 @@ func _build_choices(model: Dictionary) -> Control:
 	grid.add_theme_constant_override("h_separation", HudCampStoryVocab.CARD_SEPARATION)
 	grid.add_theme_constant_override("v_separation", HudCampStoryVocab.CARD_SEPARATION)
 	var picked := String(model.get(M_CHOICE, HudCampStoryVocab.CHOICE_HOLD))
+	var answer := String(model.get(M_ANSWER, ""))
 	var subs: Dictionary = model.get(M_CHOICE_SUBS, {})
 	for choice in HudCampStoryVocab.CHOICES:
 		var card := Button.new()
@@ -189,6 +197,8 @@ func _build_choices(model: Dictionary) -> Control:
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.CHOICE_MIN_HEIGHT)
 		HudStyle.apply_button(card, "primary" if choice == picked else "ghost")
+		if choice == answer:
+			HudStyle.outline_button(card, HudStyle.HEALTHY)
 		var inner := VBoxContainer.new()
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

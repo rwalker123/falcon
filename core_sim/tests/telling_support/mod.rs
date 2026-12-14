@@ -205,6 +205,9 @@ pub fn domesticate(app: &mut App, faction: FactionId, count: usize) {
 /// Advance one full turn: sedentarization then The Telling, then bump the tick (the real
 /// pipeline's `advance_tick` lives in the Snapshot stage, after Telling).
 pub fn run_turn(app: &mut App) {
+    // Mirrors the schedule: recorded fork answers land at the start of resolution (Influence),
+    // ahead of the Telling stage's expiry valve.
+    app.world.run_system_once(core_sim::resolve_answered_forks);
     app.world.run_system_once(sedentarization_tick);
     app.world.run_system_once(telling_tick);
     app.world.resource_mut::<SimulationTick>().0 += 1;

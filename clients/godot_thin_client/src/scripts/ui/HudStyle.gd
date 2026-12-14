@@ -1060,6 +1060,24 @@ static func _link_rest_stylebox() -> StyleBoxEmpty:
 ## with a pointing-hand cursor — so an in-row label advertises itself as clickable
 ## without shouting like a full ghost button. `base_color` is the at-rest font color,
 ## so a caller's semantic tint (e.g. `WARN` on a pending row) survives.
+## How thick the outline marking a question's CURRENT answer is (the stage's reopened cards).
+const ANSWER_OUTLINE_WIDTH := 2
+
+## Outline `button` in `color` WITHOUT changing its fill: every state's stylebox (already applied by `apply_button`)
+## is copied with a border. A reopened question marks the answer the player already gave this way, so picking
+## another reads as a change and not as a first answer.
+static func outline_button(button: Button, color: Color) -> void:
+	if button == null:
+		return
+	for item in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var box := button.get_theme_stylebox(item)
+		if not (box is StyleBoxFlat):
+			continue
+		var outlined := (box as StyleBoxFlat).duplicate() as StyleBoxFlat
+		outlined.set_border_width_all(ANSWER_OUTLINE_WIDTH)
+		outlined.border_color = color
+		button.add_theme_stylebox_override(item, outlined)
+
 static func apply_link_button(button: Button, base_color: Color = INK) -> void:
 	if button == null:
 		return

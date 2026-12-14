@@ -5749,6 +5749,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn parse_cancel_order_travel_scope() {
+        assert_eq!(
+            parse_command_line("cancel_order 0 7 travel").unwrap(),
+            CommandPayload::CancelOrder {
+                faction_id: 0,
+                band_id: Some(7),
+                scope: CancelScope::Travel,
+            }
+        );
+    }
+
     /// A slot filled twice is a typo, and this verb is destructive: a fat-fingered second band id
     /// would otherwise silently clear a *different* band's assignments.
     #[test]

@@ -283,28 +283,39 @@ Then:
 - **The beat is deliberately NOT marked fired.** A fork is fired when **answered** — so one that
   expires unanswered can legitimately re-post. A fork already on the table is not re-asked each turn.
 
-**Answering** — `answer_fork <faction> <beat_id> <choice_id>` (full proto/runtime/text/server
-plumbing; `AnswerForkCommand` proto field **40**; `handle_answer_fork`). On a valid answer
-(`BeatLedger::answer_fork`, the single path both the command and the expiry valve take):
+**Answering is a setting until the turn resolves.** `answer_fork <faction> <beat_id> <choice_id>`
+(full proto/runtime/text/server plumbing; `AnswerForkCommand` proto field **40**;
+`handle_answer_fork`) **records** the choice on the pending fork (`PendingFork.answered`) and
+nothing else: the fork stays pending, no stance, flag, fired mark or echo lands, and a second answer
+replaces the first (same refusals as ever). The `telling::resolve_answered_forks` system runs in
+**`TurnStage::Influence`** — the start of turn resolution, ahead of `telling_tick` and so ahead of
+the expiry valve — and resolves every pending fork with a recorded answer through
+`BeatLedger::resolve_fork`, the single application path the expiry valve also takes:
 1. apply `writes.stance` into the ledger's declared offsets (clamped to `[-1, 1]`);
 2. apply `writes.flags` into `BeatLedger.flags` (the `{ "flag": F }` predicate's first real writer);
-3. **mark the beat fired at the current tick** and record the answer in `BeatLedger.answers`
+3. **mark the beat fired at the resolution tick** and record the answer in `BeatLedger.answers`
    (beat id → `Answer { choice, tick }`) — the concept's memory ledger in its smallest useful form,
    so later beats can call back to what was decided **and how long ago**. The expiry valve's
    auto-defer resolves through this same path, so it records a tick too;
-4. if the choice carries `rearm_after_turns`, record a re-arm tick that lifts the `once` guard after
-   that many turns — the defer branch's "it returns, sharper";
+4. if the choice carries `rearm_after_turns`, record a re-arm tick, counted from the resolution tick,
+   that lifts the `once` guard after that many turns — the defer branch's "it returns, sharper";
 5. drop the fork from `pending`;
-6. push the choice's **echo** to the feed under `CommandEventKind::NarrativeFork`, so the answer is
-   part of the story record and not a silent state change.
+6. push the choice's **echo** to the feed under `CommandEventKind::NarrativeFork` (detail
+   `resolved=answered`), so the answer is part of the story record and not a silent state change.
+
+AI factions answer through the same command and take the same path. The recorded choice is part of
+the ledger (`SimState`, `SAVE_FORMAT_VERSION` 102) and rides the wire as
+`PendingForkState.answeredChoice` (empty = unanswered; the native decoder publishes it as
+`answered_choice` on each pending-fork dict). A recorded choice the catalog no longer carries leaves
+the fork pending for the valve.
 
 Rejections are distinct and legible: unknown beat id, no pending fork of that beat for that faction,
 unknown choice id.
 
-**Expiry — the safety valve.** At the top of `telling_tick`, a pending fork older than
+**Expiry — the safety valve.** At the top of `telling_tick` (after the recorded answers have resolved, so a recorded answer always beats an auto-defer), a pending fork older than
 `beat_config.budget.fork_expire_turns` (**30** — three fork cooldowns' patience: generous under a
 player taking their time, short enough that an unattended list cannot grow) **auto-resolves to its
-defer choice**, through exactly the same `answer_fork` path, with the same echo and the same re-arm
+defer choice**, through exactly the same `resolve_fork` path, with the same echo and the same re-arm
 (detail `resolved=expired`). Forks post for **every** faction, AI and unattended ones included, so
 without this a fork with no client would sit in `pending` forever and accumulate.
 
@@ -331,7 +342,8 @@ pendingForks:[PendingForksState{ faction:uint, forks:[PendingForkState{
   beatId, wardrobeId, postedTick,
   narration:[VoiceLine{ register:string, text:string }],
   choices:[ForkChoiceState{ choiceId, label:[VoiceLine], isDefer:bool }],
-  gloss:[GlossEntry{ signal:string, value:double }] }] }]
+  gloss:[GlossEntry{ signal:string, value:double }],
+  answeredChoice:string }] }]
 stanceAxes:[StanceState{ faction:uint, axes:[StanceAxisState{ axis:string, value:float }] }]
 ```
 

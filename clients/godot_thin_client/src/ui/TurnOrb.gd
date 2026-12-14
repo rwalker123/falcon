@@ -34,6 +34,7 @@ class_name TurnOrb
 
 const HudStyle := preload("res://src/scripts/ui/HudStyle.gd")
 const HudAttentionVocab := preload("res://src/scripts/ui/hud/hud_attention_vocab.gd")
+const HudStageVocab := preload("res://src/scripts/ui/hud/hud_stage_vocab.gd")
 # Only for the awaiting-orders row icon: the orb stays producer-agnostic, but that glyph must be the
 # SAME one the Band panel's awaiting row wears, so it comes from the shared registry, not a copy.
 const FoodIcons := preload("res://src/scripts/ui/FoodIcons.gd")
@@ -57,9 +58,9 @@ signal panel_requested(kind: String, subject: int)
 ## the entry's own proposal block through without reading what a proposal means.
 signal proposal_action_requested(payload: Dictionary)
 
-## Asked before an advance leaves the orb: return true to SWALLOW it (the turn is not submitted and the orb does
-## not start resolving). `TurnOrbController` uses it to open a held narrative fork first.
-var advance_interceptor: Callable = Callable()
+## An ANSWERED row was activated (`Change ▸`): the question it names reopens on the stage with its answer outlined.
+## Carries the row's `kind` (which names the producer) and its `HudAttentionVocab.ATTENTION_PANEL_SUBJECT`.
+signal answer_change_requested(kind: String, subject: int)
 
 ## What a row carries when its producer named no subject — every producer but the outfitting picker,
 ## whose panel has one window per band. `0` is "no band" throughout this client.
@@ -428,6 +429,11 @@ const ADVANCE_RESOLVING_LABEL := "Resolving…"
 enum { ANIM_NONE, ANIM_SCATTER, ANIM_ORBIT, ANIM_REFORM }
 
 var _entries: Array = []
+## The ANSWERED rows (`docs/plan_panel_stage.md`): questions the player has answered this turn, which stay in the
+## list until the turn resolves so the answer can be changed. **They are not entries** -- they do not count in the
+## badge, do not tint the orb, do not block the advance -- but a face press opens the list while any exist, because
+## their `Change ▸` lives there.
+var _answered: Array = []
 var _accent_color: Color = HudStyle.SIGNAL
 var _turn: int = 0
 var _pulse_time: float = 0.0
@@ -571,6 +577,18 @@ func set_attention(entries: Array) -> void:
 		else:
 			_rebuild_popover()
 
+## Replace the answered rows (`{label, detail, kind, panel_subject}`); rebuilds an open popover.
+func set_answered(rows: Array) -> void:
+	if _answered == rows:
+		return
+	_answered = rows.duplicate(true)
+	_refresh_face_text()
+	if _popover_open:
+		if _entries.is_empty() and _answered.is_empty():
+			_close_popover()
+		else:
+			_rebuild_popover()
+
 ## The turn number the face carries — and, while the gate is up, THE ANSWER the orb is waiting for.
 ## A `set_turn` with a value different from `_resolve_from_turn` is the only thing that says the
 ## server resolved the turn. The gate lifts when the re-form COMPLETES, not here: one flag, one
@@ -616,7 +634,7 @@ func open_popover() -> void:
 func _refresh_face_text() -> void:
 	if _face == null:
 		return
-	var advances := _entries.is_empty()
+	var advances := _entries.is_empty() and _answered.is_empty()
 	# While the digits are in flight the OVERLAY draws them, so the Button must hold NO text or the
 	# two would render on top of each other. The string is handed back when the re-form completes.
 	if _anim_phase == ANIM_NONE:
@@ -666,9 +684,7 @@ func _on_face_pressed() -> void:
 	# and the one that holds for any caller reaching the handler directly.
 	if _resolving:
 		return
-	if _entries.is_empty():
-		if advance_interceptor.is_valid() and bool(advance_interceptor.call()):
-			return
+	if _entries.is_empty() and _answered.is_empty():
 		emit_signal("advance_requested")
 		_begin_resolving()
 		return
@@ -1122,14 +1138,18 @@ func _build_popover() -> PanelContainer:
 	body.add_theme_constant_override("separation", 0)
 	panel.add_child(body)
 
-	if _entries.is_empty():
+	if _entries.is_empty() and _answered.is_empty():
 		body.add_child(_popover_header("Nothing pending", ""))
 		body.add_child(_all_clear_block())
 	else:
 		var n := _entries.size()
-		body.add_child(_popover_header("Needs your attention", "%d item%s" % [n, "" if n == 1 else "s"]))
+		if n > 0 or _answered.is_empty():
+			body.add_child(_popover_header("Needs your attention", "%d item%s" % [n, "" if n == 1 else "s"]))
 		for entry in _entries:
 			body.add_child(_reason_block(entry))
+		# No section heading: the check and `Change ▸` say what these rows are.
+		for row in _answered:
+			body.add_child(_answered_row(row))
 	body.add_child(_popover_footer())
 	return panel
 
@@ -1182,6 +1202,61 @@ func _all_clear_block() -> Control:
 	margin.add_theme_constant_override("margin_bottom", 18)
 	margin.add_child(box)
 	return margin
+
+## One ANSWERED row: a green check, the question, `You chose: <answer>` and `Change ▸`.
+func _answered_row(row: Dictionary) -> Control:
+	var button := Button.new()
+	button.name = "AnsweredRow"
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(0, ROW_MIN_HEIGHT)
+	HudStyle.apply_button(button, "ghost")
+	var line := HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.set_anchors_preset(Control.PRESET_FULL_RECT)
+	line.offset_left = ROW_H_PADDING
+	line.offset_right = -ROW_H_PADDING
+	line.add_theme_constant_override("separation", ROW_SEPARATION)
+	var check := Label.new()
+	check.text = HudStageVocab.ANSWERED_CHECK
+	check.custom_minimum_size = Vector2(ROW_ICON_SIZE, ROW_ICON_SIZE)
+	check.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	check.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	check.add_theme_color_override("font_color", HudStyle.HEALTHY)
+	check.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(check)
+	var text_box := VBoxContainer.new()
+	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	text_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_box.add_theme_constant_override("separation", 1)
+	var label := Label.new()
+	label.text = String(row.get("label", ""))
+	label.add_theme_color_override("font_color", HudStyle.INK)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.clip_text = true
+	var detail := Label.new()
+	detail.text = HudStageVocab.ANSWERED_DETAIL_FORMAT % String(row.get("detail", ""))
+	detail.add_theme_color_override("font_color", HudStyle.INK_FAINT)
+	detail.add_theme_font_size_override("font_size", ROW_DETAIL_FONT_SIZE)
+	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	detail.clip_text = true
+	text_box.add_child(label)
+	text_box.add_child(detail)
+	line.add_child(text_box)
+	var change := Label.new()
+	change.text = HudStageVocab.ANSWERED_CHANGE
+	change.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	change.add_theme_color_override("font_color", HudStyle.SIGNAL)
+	change.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(change)
+	button.add_child(line)
+	var kind := String(row.get("kind", ""))
+	var subject := int(row.get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, PANEL_SUBJECT_NONE))
+	button.pressed.connect(func() -> void:
+		answer_change_requested.emit(kind, subject)
+		_close_popover())
+	return button
 
 ## One entry: its row, and under it the chief's proposal block when the entry carries one.
 func _reason_block(entry: Variant) -> Control:
@@ -1369,7 +1444,8 @@ func _reason_row(entry: Variant) -> Button:
 	if locates:
 		jump.text = "Jump →"
 		jump.add_theme_color_override("font_color", HudStyle.SIGNAL)
-	elif HudAttentionVocab.ATTENTION_KINDS_WITH_A_PANEL.has(String(entry.get("kind", ""))):
+	elif HudAttentionVocab.ATTENTION_KINDS_WITH_A_PANEL.has(String(entry.get("kind", ""))) \
+			or HudAttentionVocab.is_waiting_kind(String(entry.get("kind", ""))):
 		jump.text = "Open ▸"
 		jump.add_theme_color_override("font_color", HudStyle.INK_FAINT)
 	# **A ROW THAT CAN NEITHER JUMP NOR OPEN WEARS NO AFFORDANCE.** `crew_handoff` is a NOTICE — the
@@ -1432,9 +1508,6 @@ func _on_reason_pressed(x: int, y: int, locates: bool, kind: String, subject: in
 	_close_popover()
 
 func _on_advance_pressed() -> void:
-	if advance_interceptor.is_valid() and bool(advance_interceptor.call()):
-		_close_popover()
-		return
 	emit_signal("advance_requested")
 	# Close BEFORE raising the gate: `_begin_resolving` rebuilds an open popover, and rebuilding this
 	# one only to free it a line later is pure waste.

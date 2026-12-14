@@ -395,12 +395,12 @@ func _push_band_dock(panel: BandCityPanel, edge: int, size: float) -> void:
 	MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
 		MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel))
 
-## The card's own room: `FloatingRoom` with this panel's clearance applied, i.e. the rect
+## The card's own room: the STAGE's region (`FloatingRoom` ∩ the centre room, below the strip) with this panel's clearance applied, i.e. the rect
 ## `CraftingPanel._room()` answers. Restated from the HUD's node rather than read off the panel, so
 ## the claims below are made against the room the HUD published and not against the panel's opinion
 ## of it.
 func _card_room() -> Rect2:
-	return h._hud.floating_room.get_global_rect().grow(-HudCraftingVocab.VIEWPORT_MARGIN)
+	return h._hud.stage().region().get_global_rect().grow(-HudCraftingVocab.VIEWPORT_MARGIN)
 
 ## **THE DOCK STATES' BAND: AN IDLE BENCH.** These states stage whether the LEDGER fits a room of a given
 ## height (the collapsed dock's must fit, the open ones must outgrow it), so the bench above it is held
@@ -490,9 +490,9 @@ func _band_dock_states() -> void:
 	await h._settle()
 	# A collapsed panel cannot pay for the HUD's exemption, so this configuration comes back through
 	# the RESERVED registry — which is what makes it the state that exercises the other half of the
-	# fix. It is also the room growing far enough for the whole ledger to fit, hence `false` for the
-	# overflow: the card is its content's height here, not the room's.
-	_assert_card_fits_the_band_dock(panel, "collapsed BOTTOM", false, false)
+	# fix. The room grows a long way, but the stage's strip keeps its own rows off the top of it, so the
+	# whole ledger only just outgrows what is left: hence `true` for the overflow, and the fill claim bites.
+	_assert_card_fits_the_band_dock(panel, "collapsed BOTTOM", false, true)
 	h._assert_hud("crafting — collapsing the panel under an open card GIVES the card the room (%.0f → %.0f)"
 			% [open_card_height, _crafting_card_rect().size.y],
 		_crafting_card_rect().size.y > open_card_height)
