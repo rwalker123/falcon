@@ -5953,6 +5953,9 @@ func secondary_slot_center(tile_center: Vector2, slot: int, radius: float) -> Ve
 func secondary_belief_key(x: int, y: int) -> String:
 	return _secondary_markers.belief_key(x, y)
 
+func source_badge_rects() -> Array[Rect2]:
+	return _band_overlays.source_badge_rects()
+
 func secondary_icon_size(radius: float) -> int:
 	return _secondary_markers.secondary_icon_size(radius)
 

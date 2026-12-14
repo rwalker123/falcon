@@ -8584,6 +8584,7 @@ func _unit_symbol_shared_hex_state() -> void:
 	_map._fit_map_to_view()
 	await _settle()
 	await _save("map_unit_symbols_shared_hex")
+	_deck_probe_line("shared_hex", hex)
 	var herd_slot: int = _map.secondary_slot_of(_map.secondary_herd_key(SHARED_HERD_ID))
 	var wood_slot: int = _map.secondary_slot_of(_map.secondary_working_key(hex.x, hex.y, WORKING_MATERIAL_WOOD))
 	_assert_map("shared hex - the herd (slot %d) and the working (slot %d) each hold a slot of their own"
@@ -8610,6 +8611,38 @@ func _unit_symbol_shared_hex_state() -> void:
 		and not _map.band_label_tiles().has(SHARED_MARCH_TILE))
 	_assert_map("shared hex - the city band keeps its name pill on the same hex (its camp is a card of the deck)",
 		_map.band_label_tiles().has(hex))
+	_assert_deck_clear_of_secondaries("shared hex", hex, [herd_slot, wood_slot])
+
+## **THE DECK AND ITS BADGE TOUCH NOTHING ELSE ON THE HEX**: no secondary slot icon, no food dot on the camp, no crew plate
+## (the work tag, `⚒N`). Rects are the ones the renderers placed; the dot is the camp token's, at the hex centre.
+func _assert_deck_clear_of_secondaries(label: String, tile: Vector2i, slots: Array) -> void:
+	var info: Dictionary = _map.unit_deck_info(tile)
+	var radius: float = _map.last_hex_radius
+	var centre: Vector2 = _map._hex_center_wrapped(tile.x, tile.y, radius, _map.last_origin)
+	var deck_rects: Array = (info.get("card_rects", []) as Array).duplicate()
+	deck_rects.append(info.get("badge", Rect2()))
+	var icon := float(_map.secondary_icon_size(radius))
+	var hits: Array = []
+	for slot in slots:
+		var at: Vector2 = _map.secondary_slot_center(centre, int(slot), radius)
+		var icon_rect := Rect2(at - Vector2(icon, icon) * 0.5, Vector2(icon, icon))
+		for rect in deck_rects:
+			if (rect as Rect2).intersects(icon_rect):
+				hits.append("slot %d icon" % int(slot))
+	var token_radius := radius * MapView.BAND_TOKEN_RADIUS_FACTOR
+	var dot_radius := token_radius * MapView.BAND_FOOD_DOT_RADIUS_FACTOR
+	var dot_centre := centre + Vector2(token_radius, -token_radius) * MapView.BAND_FOOD_DOT_OFFSET_FACTOR
+	var dot_rect := Rect2(dot_centre - Vector2(dot_radius, dot_radius), Vector2(dot_radius, dot_radius) * 2.0)
+	for rect in deck_rects:
+		if (rect as Rect2).intersects(dot_rect):
+			hits.append("food dot")
+	var tags: Array = _map.source_badge_rects()
+	for tag in tags:
+		for rect in deck_rects:
+			if (rect as Rect2).intersects(tag):
+				hits.append("work tag")
+	_assert_map("%s - the deck and its badge touch no slot icon, food dot or work tag (%d work tags checked; hits %s)"
+		% [label, tags.size(), hits], hits.is_empty() and not deck_rects.is_empty())
 
 
 ## No secondary slot belongs to an army: no slot key names one, whatever the zoom.
@@ -8810,6 +8843,7 @@ func _unit_symbol_centre_states() -> void:
 	_map.queue_redraw()
 	await _settle()
 	_deck_probe_line("camp_ten_enemy", hex)
+	_assert_deck_clear_of_secondaries("deck camp ten enemy", hex, [])
 	await _save("map_deck_camp_ten_enemy")
 	# ---- camp + three own units: at most two back cards ----
 	var extra: Array = []
@@ -8826,6 +8860,7 @@ func _unit_symbol_centre_states() -> void:
 	_assert_map("deck camp+3 own - rotation order: my three Tens in id order, then the camp (%s)" % [_deck_names(hex)],
 		_deck_names(hex) == [own_name, "own26", "own27", "camp"].slice(0, 4))
 	_deck_probe_line("camp_three_own", hex)
+	_assert_deck_clear_of_secondaries("deck camp three own", hex, [])
 	await _save("map_deck_camp_three_own")
 	# ---- the lone enemy: one card, no badge, no camp ----
 	info = _map.unit_deck_info(lone)

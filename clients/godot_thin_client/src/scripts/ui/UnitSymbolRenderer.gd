@@ -102,8 +102,8 @@ const FRAME_HALF_MIN := 3.0
 ## rounded rectangle on the dark panel fill with a border in its faction colour and a soft shadow; sizes are shares of the hex radius.
 ## The unit symbol inside is `CARD_SYMBOL_FIT` of the room the card leaves it (today's symbol at near zoom is 0.84 radii wide; the
 ## card gives it up to 0.84 and the height fits it), the readiness bar rides inside along the bottom.
-const CARD_WIDTH_SHARE := 0.96
-const CARD_HEIGHT_SHARE := 0.74
+const CARD_WIDTH_SHARE := 0.42
+const CARD_HEIGHT_SHARE := 0.324
 const CARD_CORNER_SHARE := 0.08
 const CARD_BORDER_SHARE := 0.025
 const CARD_BORDER_MIN := 1.5
@@ -119,9 +119,15 @@ const CARD_ART_SHARE := 0.8
 const CARD_BACK_STEP_SHARE := 0.09
 const DECK_MAX_BACK := 2
 const CARD_BACK_TINT := Color(0.72, 0.72, 0.72, 1.0)
-## The count badge: a dark disc with a light rim on the farthest card's top-right corner.
-const BADGE_DIAMETER_SHARE := 0.29
+## The count badge: a dark disc with a light rim on the FRONT card's bottom-left corner (the one corner no back card covers, and clear of the corner secondaries, the food dot and the work tag).
+const BADGE_DIAMETER_SHARE := 0.46
+## At detail zoom (radius >= `ICON_MIN_DETAIL_RADIUS`) the disc never drops below this, so the count stays legible.
 const BADGE_DIAMETER_MIN := 16.0
+## Below detail zoom the disc scales with the card instead -- floored here so it stays a visible dot, and capped at the
+## card's height so it is never bigger than the card it counts.
+const BADGE_FAR_DIAMETER_MIN := 5.0
+## The count is printed only when the disc is at least this wide; a narrower one is a plain dot.
+const BADGE_TEXT_MIN_DIAMETER := 11.0
 const BADGE_RIM_WIDTH := 1.5
 const BADGE_TEXT_SHARE := 0.62
 const BADGE_EMBOLDEN := 0.8
@@ -411,8 +417,11 @@ func has_deck(tile: Vector2i) -> bool:
 static func deck_bottom_extent(radius: float, count: int) -> float:
 	var width := radius * CARD_WIDTH_SHARE
 	var behind := mini(count - 1, DECK_MAX_BACK)
-	return radius * CARD_HEIGHT_SHARE * 0.5 + width * CARD_BACK_STEP_SHARE * float(behind) * 0.5 \
-		+ width * CARD_SHADOW_OFFSET_SHARE
+	var foot := width * CARD_SHADOW_OFFSET_SHARE
+	if count > 1:
+		# The count badge sits on the front card's bottom-left corner, so it hangs half its diameter below the card.
+		foot = maxf(foot, badge_diameter(width, radius * CARD_HEIGHT_SHARE, radius) * 0.5)
+	return radius * CARD_HEIGHT_SHARE * 0.5 + width * CARD_BACK_STEP_SHARE * float(behind) * 0.5 + foot
 
 ## How much lower than a bare token's foot the deck's foot is on `tile` (0 when it draws no deck): the camp's pill drops by it.
 func deck_drop(tile: Vector2i, radius: float, token_radius: float) -> float:
@@ -536,7 +545,7 @@ func _draw_deck(specs: Array, center: Vector2, tile: Vector2i, radius: float, or
 				_text(_view, caption, Vector2(top_center.x, top_center.y + height * 0.5 + CAPTION_GAP + NAME_FONT_SIZE),
 					NAME_FONT_SIZE, HORIZONTAL_ALIGNMENT_CENTER)
 	if items.size() > 1:
-		info["badge"] = _draw_badge(Vector2(farthest.x + width * 0.5, farthest.y - height * 0.5), width, items.size())
+		info["badge"] = _draw_badge(Vector2(top_center.x - width * 0.5, top_center.y + height * 0.5), width, height, items.size(), radius)
 	_decks[tile] = info
 
 ## One card of the deck: shadow, dark body, faction-colour border, then its contents. A card behind the top one is darkened.
@@ -593,16 +602,24 @@ func _draw_deck_heading(spec: Dictionary, center: Vector2, radius: float, origin
 	if delta.length() > 0.0:
 		_draw_heading(_view, center, _half(radius, float(spec[SPEC_SCALE])), delta.normalized())
 
+## The badge disc's diameter: at detail zoom `BADGE_DIAMETER_SHARE` of the card width, never under `BADGE_DIAMETER_MIN`; below it
+## the same share floored at `BADGE_FAR_DIAMETER_MIN` and capped at the card's height, so it scales down with the card.
+static func badge_diameter(card_width: float, card_height: float, radius: float) -> float:
+	var diameter := card_width * BADGE_DIAMETER_SHARE
+	if radius >= MapView.ICON_MIN_DETAIL_RADIUS:
+		return maxf(diameter, BADGE_DIAMETER_MIN)
+	return minf(maxf(diameter, BADGE_FAR_DIAMETER_MIN), card_height)
+
 ## The count badge: a dark disc with a light rim and the card count in bold, centred on `corner`. Returns its rect.
-func _draw_badge(corner: Vector2, card_width: float, count: int) -> Rect2:
-	var diameter := maxf(card_width * BADGE_DIAMETER_SHARE, BADGE_DIAMETER_MIN)
+func _draw_badge(corner: Vector2, card_width: float, card_height: float, count: int, radius: float) -> Rect2:
+	var diameter := badge_diameter(card_width, card_height, radius)
 	_view.draw_circle(corner, diameter * 0.5, MapView.MARKER_BADGE_BG)
 	_view.draw_arc(corner, diameter * 0.5, 0.0, TAU, RING_ARC_POINTS, MapView.MARKER_BADGE_FG, BADGE_RIM_WIDTH)
 	if _badge_font == null and ThemeDB.fallback_font != null:
 		_badge_font = FontVariation.new()
 		_badge_font.base_font = ThemeDB.fallback_font
 		_badge_font.variation_embolden = BADGE_EMBOLDEN
-	if _badge_font != null:
+	if _badge_font != null and diameter >= BADGE_TEXT_MIN_DIAMETER:
 		var size := int(diameter * BADGE_TEXT_SHARE)
 		var text := str(count)
 		var text_size := _badge_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
