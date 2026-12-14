@@ -31,7 +31,7 @@ use crate::expedition_config::ExpeditionConfigHandle;
 use crate::grid_utils::hex_distance_wrapped;
 use crate::labor_commands::refused;
 use crate::leadership::BandLeadership;
-use crate::movement::{hexes_this_turn, MovementGrid, Mover};
+use crate::movement::{hexes_this_turn, MovementGrid, MovementTuning, Mover};
 use crate::orders::FactionId;
 use crate::resources::{BandIdAllocator, SimulationConfig};
 use crate::scalar::Scalar;
@@ -368,6 +368,7 @@ fn retarget(
         phase,
         Some(
             MarchPhase::Marching
+                | MarchPhase::Assembling { .. }
                 | MarchPhase::Arrived
                 | MarchPhase::AtGates { .. }
                 | MarchPhase::Returning
@@ -378,6 +379,7 @@ fn retarget(
             format!("{verb}: that unit is fighting or waiting on a victory order; it cannot be retargeted now."),
         ));
     }
+    let assembling = matches!(phase, Some(MarchPhase::Assembling { .. }));
     if let Some(party) = find_party(world, found.id) {
         if let Some(mut expedition) = world.get_mut::<Expedition>(party) {
             if let ExpeditionMission::Attack {
@@ -389,7 +391,10 @@ fn retarget(
                 *party_target = target;
                 *party_name = target_name.to_string();
             }
-            expedition.phase = ExpeditionPhase::Outbound;
+            // An assembling unit keeps assembling: the new target is taken without restarting it.
+            if !assembling {
+                expedition.phase = ExpeditionPhase::Outbound;
+            }
         }
         world
             .entity_mut(party)
@@ -403,7 +408,9 @@ fn retarget(
     {
         march.target = target;
         march.target_name = target_name.to_string();
-        march.phase = MarchPhase::Marching;
+        if !assembling {
+            march.phase = MarchPhase::Marching;
+        }
     }
     Ok(applied(
         world,
@@ -475,11 +482,14 @@ pub(crate) fn launch_party(
     };
     let from = band_pos.unwrap_or(aim_tile);
     let distance = hex_distance_wrapped(from, aim_tile, grid.width, grid.wrap);
+    let labor = world
+        .resource::<crate::labor_config::LaborConfigHandle>()
+        .get();
     let pace = hexes_this_turn(
-        Mover::People,
+        &[Mover::People],
         from,
         aim_tile,
-        battle.battle.movement_tuning(),
+        MovementTuning::from_labor(&labor),
         grid,
     );
     let walk_turns = if distance == 0 || pace == 0 {
@@ -591,7 +601,8 @@ pub(crate) fn launch_party(
         Expedition {
             home_band: band_entity,
             mission,
-            phase: ExpeditionPhase::Outbound,
+            // Assembling in camp: nothing moves the party until `advance_war` sets it marching.
+            phase: ExpeditionPhase::AwaitingOrders,
             announced: false,
             pending_reveal: Vec::new(),
             pending_contacts: Default::default(),
@@ -609,6 +620,7 @@ pub(crate) fn launch_party(
     ));
     crate::yield_seed::restaff_and_reseed(world, band_entity);
 
+    let tick = world.resource::<crate::resources::SimulationTick>().0;
     if let Some(unit) = world
         .resource_mut::<OrderOfBattle>()
         .units
@@ -618,7 +630,7 @@ pub(crate) fn launch_party(
         unit.march = Some(UnitMarch {
             target,
             target_name: target_name.clone(),
-            phase: MarchPhase::Marching,
+            phase: MarchPhase::Assembling { since_turn: tick },
         });
     }
     let need = party_need_per_turn(warriors as f32, expedition_cfg.provision_upkeep_per_worker);

@@ -153,6 +153,11 @@ pub enum MarchPhase {
     /// whether the unit was walking home when it met them (a winner resumes that walk, else it
     /// resumes marching on its target).
     Meeting { returning: bool },
+    /// **Assembling in its own camp**: a unit is raised, outfitted and fed in camp for its first
+    /// turn before it sets out (`war::ASSEMBLING_TURNS`). `since_turn` is the tick it was raised.
+    /// The party stands on its home camp's tile and nothing moves it; its people may see it
+    /// there (`army_sighted`, status `assembling`). Not a holding phase: it is not in a battle.
+    Assembling { since_turn: u64 },
 }
 
 impl MarchPhase {
@@ -174,6 +179,7 @@ impl MarchPhase {
             MarchPhase::Returning => "returning",
             MarchPhase::Engaged | MarchPhase::Meeting { .. } => "engaged",
             MarchPhase::AwaitingVictory { .. } => "awaiting_victory",
+            MarchPhase::Assembling { .. } => "assembling",
         }
     }
 }

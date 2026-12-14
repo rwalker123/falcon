@@ -56,8 +56,9 @@ const WHAT_VICTORY: &str = "victory";
 const WHAT_RECALL: &str = "recall";
 const WHAT_ATTACK: &str = "attack";
 /// `UnitState::status` words of an away unit that may still be sent at an army (not fighting, not
-/// waiting on a victory order).
-const STATUSES_RETARGETABLE: [&str; 3] = ["marching", "arrived", "returning"];
+/// waiting on a victory order). An `assembling` unit is away (it stands in its own camp for its first
+/// turn) and is retargeted in place without restarting the assembly.
+const STATUSES_RETARGETABLE: [&str; 4] = ["assembling", "marching", "arrived", "returning"];
 /// A duty is weighed at face value; the score only orders the log.
 const DUTY_SCORE: f32 = 1.0;
 
@@ -788,6 +789,13 @@ mod tests {
         // Its target left the sighted set: free to choose again.
         let lost = propose(0.5, &view_with_army(army(99, STATUS_MARCHING), armies()));
         assert_eq!(attack_of(&lost), Some((2, 78)));
+        // An assembling unit is away: it is retargeted in place, never recalled or re-raised.
+        let assembling = propose(0.5, &view_with_army(army(0, "assembling"), armies()));
+        assert_eq!(attack_of(&assembling), Some((2, 78)));
+        assert!(
+            !assembling.iter().any(|p| p.intent.contains(WHAT_RECALL)),
+            "an assembling unit is not recalled"
+        );
         // A unit in battle, or awaiting a victory order, is not sent.
         for status in ["engaged", STATUS_AWAITING_VICTORY] {
             let proposals = propose(0.5, &view_with_army(army(0, status), armies()));

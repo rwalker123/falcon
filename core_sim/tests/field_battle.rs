@@ -8,8 +8,8 @@ use core_sim::battle::{Battle, BattleSite, Battles, GroupKind};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandId,
-    FactionId, LaborAllocation, PopulationCohort, ResidentBand, Scalar, SettleConfig,
-    SnapshotHistory, Tile, TileRegistry, ViewerFaction,
+    FactionId, LaborAllocation, LaborConfigHandle, PopulationCohort, ResidentBand, Scalar,
+    SettleConfig, SnapshotHistory, Tile, TileRegistry, ViewerFaction,
 };
 use sim_schema::WorldSnapshot;
 
@@ -25,7 +25,11 @@ const BIG: u32 = 20;
 const SMALL: u32 = 3;
 const FIELD_FOOD: u32 = 40;
 const MAX_TURNS: u32 = 40;
-/// Hexes between the two camps so the parties (3 hexes a turn each) end the first turn adjacent.
+/// Hexes a party walks a turn: `labor_config.json` -> `band_move_tiles_per_turn`, which the rig sets
+/// (the shipped 1 is too slow for these geometries and cannot out-run the contact radius).
+const STRIDE: u32 = 3;
+/// Hexes between the two camps so the parties (`STRIDE` a turn each) end their first marching turn
+/// adjacent (a raised unit spends its first turn assembling in camp).
 const GAP_ADJACENT: u32 = 7;
 /// ... and two hexes apart.
 const GAP_TWO_APART: u32 = 8;
@@ -118,6 +122,11 @@ fn rig(gap: u32) -> Rig {
     let width = app.world.resource::<TileRegistry>().width;
     move_band(&mut app, rival, UVec2::new((at.x + gap) % width, at.y));
     sync_order_of_battle_world(&mut app.world);
+    let mut labor = (*app.world.resource::<LaborConfigHandle>().get()).clone();
+    labor.band_move_tiles_per_turn = STRIDE;
+    app.world
+        .resource_mut::<LaborConfigHandle>()
+        .replace(std::sync::Arc::new(labor));
     Rig {
         app,
         home,
@@ -143,10 +152,16 @@ fn party(app: &mut App, faction: FactionId, band: BandId, count: u32, target: Ba
     .unit
 }
 
-/// Send both units at each other's camp.
+/// Send both units at each other's camp and let the turn they assemble in camp pass: they are
+/// still on their own camps, so no battle can have opened.
 fn send_both(rig: &mut Rig) {
     rig.big = party(&mut rig.app, PLAYER, rig.home_id, BIG, rig.rival_id);
     rig.small = party(&mut rig.app, RIVAL, rig.rival_id, SMALL, rig.home_id);
+    run_turn(&mut rig.app);
+    assert!(
+        field_battles(&rig.app).is_empty(),
+        "assembling is not contact"
+    );
 }
 
 fn field_battles(app: &App) -> Vec<Battle> {
@@ -227,6 +242,7 @@ fn units_of_one_people_never_fight_each_other() {
     let first = party(&mut rig.app, PLAYER, rig.home_id, BIG, rig.rival_id);
     let second = party(&mut rig.app, PLAYER, rig.home_id, 2, rig.rival_id);
     assert_ne!(first, second);
+    run_turn(&mut rig.app);
     run_turn(&mut rig.app);
     assert!(field_battles(&rig.app).is_empty());
 }
@@ -422,12 +438,14 @@ fn a_returning_party_and_a_marching_one_crossing_in_one_turn_meet() {
     // walking west.
     party_tile_at(&mut rig, big, WEST_PARTY);
     party_tile_at(&mut rig, small, EAST_PARTY);
+    // The recalled party's home is the west camp, so it walks west (the returning walk aims every
+    // returning party at its own home band).
     let party = core_sim::army::march::find_party(&mut rig.app.world, small).unwrap();
-    let home_at = tile_of(&rig.app, rig.home);
     rig.app
         .world
-        .entity_mut(party)
-        .insert(core_sim::BandTravel::to(home_at));
+        .get_mut::<core_sim::Expedition>(party)
+        .unwrap()
+        .home_band = rig.home;
     run_turn(&mut rig.app);
     assert_eq!(
         field_battles(&rig.app).len(),

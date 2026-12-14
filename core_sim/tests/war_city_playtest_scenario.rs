@@ -30,8 +30,8 @@ const FILE_PATH: &str = concat!(
 const TEST_PORT_BASE: u16 = 45800;
 const WARD_COUNT: usize = 4;
 const RIVAL_BANDS: usize = 2;
-/// The most ticks the rival's Squad may take to march and open a battle.
-const MAX_TICKS_TO_BATTLE: u64 = 8;
+/// The most ticks the rival's Squad may take to assemble, march (at the band walking pace) and open a battle.
+const MAX_TICKS_TO_BATTLE: u64 = 12;
 /// The ward the rival attacks, and the soldiers the file homes there and at the city's seat.
 const ATTACKED_WARD: &str = "east";
 const SEAT_WARD: &str = "home";

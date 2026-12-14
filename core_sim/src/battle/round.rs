@@ -666,8 +666,8 @@ fn pursue(
                     && is_fighting_group(g)
                     && g.pursuit == Pursuit::Pursue
                     && outpaces(
-                        ctx.mover(g.kind),
-                        ctx.mover(quarry_kind),
+                        &[ctx.mover(g.kind)],
+                        &[ctx.mover(quarry_kind)],
                         ctx.camp,
                         ctx.camp,
                         ctx.movement,

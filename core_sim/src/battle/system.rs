@@ -57,6 +57,8 @@ pub struct BattleConfigs<'w> {
     pub creatures: Res<'w, CreaturesConfigHandle>,
     pub equipment: Res<'w, EquipmentConfigHandle>,
     pub belief: Res<'w, BeliefConfigHandle>,
+    /// The labor config: people on foot walk its `band_move_tiles_per_turn`.
+    pub labor: Res<'w, crate::labor_config::LaborConfigHandle>,
 }
 
 /// **Units of each weapon in camp, per tier** — every weapon some wielder may hold, priced through
@@ -567,7 +569,7 @@ pub fn resolve_battles(
             },
             combat: &tuning,
             battle: &combat.battle,
-            movement: combat.battle.movement_tuning(),
+            movement: crate::movement::MovementTuning::from_labor(&configs.labor.get()),
             grid,
             camp: camp_pos,
             pack_speed: def.speed,

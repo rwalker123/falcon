@@ -387,7 +387,7 @@ fn fight_camp(
         },
         combat: tuning,
         battle: &combat.battle,
-        movement: combat.battle.movement_tuning(),
+        movement: crate::movement::MovementTuning::from_labor(&pass.configs.labor.get()),
         grid: pass.grid,
         camp: camp_pos,
         pack_speed: 0.0,

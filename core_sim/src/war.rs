@@ -50,6 +50,21 @@ fn halt_at(war: &crate::combat_config::WarConfig, target: &MarchTarget) -> (u32,
     }
 }
 
+/// **Turns a raised unit stands assembling in its own camp** before it takes its first step (#969).
+/// Raised between turns N-1 and N, it is still on its camp's tile at the end of turn N and one
+/// stride out at the end of turn N+1; the camp's people get that turn to see it. Counted in the
+/// resource's own ticks, which lag a resolving turn by one.
+const ASSEMBLING_TURNS: u64 = 1;
+
+/// **The pace people on foot walk**, read once from the labor config (`band_move_tiles_per_turn`).
+fn movement_tuning(world: &World) -> crate::movement::MovementTuning {
+    crate::movement::MovementTuning::from_labor(
+        &world
+            .resource::<crate::labor_config::LaborConfigHandle>()
+            .get(),
+    )
+}
+
 /// One away unit's party, read once per turn.
 struct Party {
     entity: Entity,
@@ -118,11 +133,7 @@ pub fn follow_armies(world: &mut World) {
             .resource::<ExpeditionConfigHandle>()
             .get()
             .provision_upkeep_per_worker,
-        world
-            .resource::<CombatConfigHandle>()
-            .get()
-            .battle
-            .movement_tuning(),
+        movement_tuning(world),
     );
     let (width, wrap) = {
         let config = world.resource::<SimulationConfig>();
@@ -212,7 +223,7 @@ pub fn follow_armies(world: &mut World) {
             follow.lost_turns += 1;
         }
         // Provisions must cover the walk home (at the party's own stride) with one turn to spare.
-        let stride = hexes_this_turn(Mover::People, at, home, tuning, grid).max(1);
+        let stride = hexes_this_turn(&[Mover::People], at, home, tuning, grid).max(1);
         let turns_home = hex_distance_wrapped(at, home, width, wrap).div_ceil(stride);
         let fed = food >= workers * upkeep * (turns_home + 1) as f32;
         let keep = out.contains(&follow.unit) && follow.lost_turns < lose_after && fed;
@@ -323,6 +334,7 @@ pub fn advance_war(world: &mut World) {
         found
     };
 
+    let tuning = movement_tuning(world);
     let mut live: BTreeMap<UnitId, ()> = BTreeMap::new();
     let mut steps: Vec<Step> = Vec::new();
     for party in &parties {
@@ -331,7 +343,7 @@ pub fn advance_war(world: &mut World) {
             world,
             party,
             &battle.war,
-            battle.battle.movement_tuning(),
+            tuning,
             grid,
             upkeep,
             &keeping.keeping,
@@ -570,7 +582,7 @@ fn step_party(
         unit.sent = unit.sent.min(workers).min(unit_cap);
     }
     // A unit another winner's order (or its own) sent home since the party list was read.
-    let march_phase = world
+    let mut march_phase = world
         .resource::<OrderOfBattle>()
         .units
         .get(&party.unit)
@@ -595,6 +607,28 @@ fn step_party(
             desert(world, party, deserters);
         }
         return None;
+    }
+    // **Assembling**: the unit stands in its own camp for its first turn, eating; then it sets out
+    // and takes its first step this same turn.
+    if let Some(MarchPhase::Assembling { since_turn }) = march_phase {
+        let tick = world.resource::<crate::resources::SimulationTick>().0;
+        // The tick is still the last finished turn's while a turn resolves, so a unit raised at tick
+        // T stays through the turn that resolves at T (and promotes on the next).
+        if tick < since_turn + ASSEMBLING_TURNS {
+            if !fed && workers > 0 {
+                let deserters =
+                    ((workers as f32 * war.starving_desertion_share).ceil() as u32).min(workers);
+                desert(world, party, deserters);
+            }
+            return None;
+        }
+        set_phase(
+            world,
+            party,
+            ExpeditionPhase::Outbound,
+            MarchPhase::Marching,
+        );
+        march_phase = Some(MarchPhase::Marching);
     }
     if party.phase == ExpeditionPhase::Returning {
         // A party turned home by `recall_expedition` is as returning as one the unit recalled.
@@ -660,7 +694,7 @@ fn step_party(
     } else {
         // Never past the halt distance: a march on a camp stops at the gates, not on the camp.
         let hexes =
-            hexes_this_turn(Mover::People, cur, target_pos, tuning, grid).min(distance - halt);
+            hexes_this_turn(&[Mover::People], cur, target_pos, tuning, grid).min(distance - halt);
         step = Some(Step {
             unit: party.unit,
             start: cur,

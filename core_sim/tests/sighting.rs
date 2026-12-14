@@ -194,11 +194,29 @@ fn rig() -> Rig {
     }
 }
 
+/// Stage a launched unit as already on the road: a raised unit spends its first turn assembling in
+/// camp (`MarchPhase::Assembling`); the tests below hand-place their armies, so they skip it.
+fn begin_march(app: &mut App, unit: UnitId) {
+    if let Some(march) = app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&unit)
+        .and_then(|u| u.march.as_mut())
+    {
+        march.phase = MarchPhase::Marching;
+    }
+    if let Some(party) = find_party(&mut app.world, unit) {
+        app.world.get_mut::<Expedition>(party).unwrap().phase = ExpeditionPhase::Outbound;
+    }
+}
+
 /// The rig with the rival's unit marching out at the player's camp.
 fn rival_out() -> Rig {
     let mut rig = rig();
     apply_unit_march(&mut rig.app.world, RIVAL, rig.theirs.0, rig.home_id.0, None)
         .expect("the rival unit marches");
+    begin_march(&mut rig.app, rig.theirs);
     rig
 }
 
@@ -260,6 +278,7 @@ fn east_of(app: &App, from: UVec2, tiles: u32) -> UVec2 {
 fn own_unit_out_far(rig: &mut Rig) -> Entity {
     apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
         .expect("the player unit marches");
+    begin_march(&mut rig.app, rig.mine);
     let party = find_party(&mut rig.app.world, rig.mine).expect("a party");
     let camp = position_of(&rig.app, rig.home);
     let far = east_of(&rig.app, camp, FAR_TILES);
@@ -286,6 +305,48 @@ fn an_enemy_army_on_an_active_tile_is_sighted() {
         !sighted(&rig.app, RIVAL, rig.theirs),
         "never one's own army"
     );
+}
+
+/// **An assembling army is seen in camp a full turn before it leaves** (#969): the people whose map
+/// has the camp tile `Active` are told `army_sighted` on the turn the unit is raised, the detail and
+/// the wire carry `assembling`, and the unit is still on the camp's tile.
+#[test]
+fn an_army_assembling_in_camp_is_sighted_a_turn_before_it_leaves() {
+    let mut rig = rig();
+    apply_unit_march(&mut rig.app.world, RIVAL, rig.theirs.0, rig.home_id.0, None)
+        .expect("the rival unit marches");
+    let camp = position_of(&rig.app, rig.home);
+    run_turn(&mut rig.app);
+    let party = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    assert_eq!(position_of(&rig.app, party), camp, "still in its own camp");
+    let told = sightings_told(&rig.app, PLAYER);
+    assert_eq!(
+        told.len(),
+        1,
+        "told once on the turn it is raised: {told:?}"
+    );
+    assert!(told[0].contains("status=assembling"), "{}", told[0]);
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = frame
+        .sighted_armies
+        .iter()
+        .find(|row| row.unit == rig.theirs.0)
+        .expect("the assembling army is on the wire");
+    assert_eq!(row.status, "assembling");
+    assert_eq!((row.x, row.y), (camp.x, camp.y));
+    // The next turn it leaves (its target camp, which shared its tile, has since moved off): one
+    // stride out.
+    let away = east_of(&rig.app, camp, GAP);
+    put(&mut rig.app, rig.home, away);
+    run_turn(&mut rig.app);
+    assert_ne!(position_of(&rig.app, party), camp, "liveness: it left");
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = frame
+        .sighted_armies
+        .iter()
+        .find(|row| row.unit == rig.theirs.0)
+        .expect("still sighted");
+    assert_eq!(row.status, "marching");
 }
 
 #[test]
@@ -424,7 +485,10 @@ fn a_drafted_unit_at_home_is_sent_at_a_sighted_army() {
             unit: rig.theirs
         }
     );
-    assert_eq!(march.phase, MarchPhase::Marching);
+    assert!(
+        matches!(march.phase, MarchPhase::Assembling { .. }),
+        "a unit launched from home assembles in camp first"
+    );
     assert!(find_party(&mut rig.app.world, rig.mine).is_some());
     let after = rig
         .app
@@ -437,6 +501,38 @@ fn a_drafted_unit_at_home_is_sent_at_a_sighted_army() {
         DRAFTED,
         "the launch took its warriors, as unit_march does"
     );
+}
+
+/// A unit still assembling takes a new target in place and does not restart its assembly.
+#[test]
+fn an_assembling_unit_is_retargeted_without_restarting_its_assembly() {
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("the unit is sent");
+    let before = unit_phase(&rig);
+    assert!(matches!(before, MarchPhase::Assembling { .. }));
+    run_turn(&mut rig.app);
+    // Retargeted on the next turn's command, the assembly clock is the launch's own.
+    sight(&mut rig.app);
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("an assembling unit retargets");
+    assert_eq!(unit_phase(&rig), before, "the assembly did not restart");
+    let party = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    assert_eq!(
+        rig.app.world.get::<Expedition>(party).unwrap().phase,
+        ExpeditionPhase::AwaitingOrders,
+        "the party still waits in camp"
+    );
+}
+
+fn unit_phase(rig: &Rig) -> MarchPhase {
+    rig.app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&rig.mine)
+        .and_then(|u| u.march.as_ref())
+        .map(|m| m.phase)
+        .expect("away")
 }
 
 #[test]
@@ -513,6 +609,7 @@ fn staged_chase() -> Rig {
     let mut rig = rival_out();
     sight(&mut rig.app);
     attack(&mut rig.app, rig.mine, rig.theirs).expect("the chase begins");
+    begin_march(&mut rig.app, rig.mine);
     let camp = position_of(&rig.app, rig.home);
     let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
     let mine = find_party(&mut rig.app.world, rig.mine).expect("a party");
@@ -683,7 +780,7 @@ fn the_wire_carries_a_chasers_target_unit() {
         !row.target_name.is_empty(),
         "the army's name rides targetName"
     );
-    assert_eq!(row.status, "marching");
+    assert_eq!(row.status, "assembling");
     let _ = (rig.rival, rig.rival_id);
 }
 
@@ -778,6 +875,7 @@ fn a_chaser_relieves_its_own_camp_an_enemy_army_is_fighting_at() {
     camp_under_assault(&mut rig);
     sight(&mut rig.app);
     attack(&mut rig.app, rig.mine, rig.theirs).expect("the relief is sent");
+    begin_march(&mut rig.app, rig.mine);
     run_turn(&mut rig.app);
     let (battle, holds_side) =
         group_of(&rig.app, rig.mine).expect("the chaser joined the camp battle");
@@ -819,6 +917,7 @@ fn a_chaser_fights_an_army_that_waits_on_its_victory_order() {
     let mut rig = rival_out();
     sight(&mut rig.app);
     attack(&mut rig.app, rig.mine, rig.theirs).expect("the chase begins");
+    begin_march(&mut rig.app, rig.mine);
     let camp = position_of(&rig.app, rig.home);
     let rival_at = east_of(&rig.app, camp, 4);
     let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
@@ -851,6 +950,7 @@ fn a_chaser_fights_an_army_arrived_at_a_camp_that_is_not_the_chasers() {
     // own (not the rival's), so the rival has no camp to relieve and contact is a field battle.
     apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
         .expect("the player unit marches");
+    begin_march(&mut rig.app, rig.mine);
     let camp = position_of(&rig.app, rig.home);
     let mine = find_party(&mut rig.app.world, rig.mine).expect("a party");
     let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
@@ -1338,6 +1438,7 @@ fn a_sighted_recon_party_is_chased_and_scattered_and_its_follow_ends() {
     sight(&mut rig.app);
     let key = core_sim::army::sighting::recon_key(id);
     attack(&mut rig.app, rig.mine, key).expect("a recon party is a target");
+    begin_march(&mut rig.app, rig.mine);
     let march = rig
         .app
         .world

@@ -510,7 +510,7 @@ fn fight_field(
         },
         combat: &combat.tuning(),
         battle: &combat.battle,
-        movement: combat.battle.movement_tuning(),
+        movement: crate::movement::MovementTuning::from_labor(&pass.configs.labor.get()),
         grid: pass.grid,
         camp: site,
         pack_speed: 0.0,
