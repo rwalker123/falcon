@@ -196,8 +196,9 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 99 | Camp under attack (#850): `MarchPhase` gained `AtGates { since_turn }`, `Unit` gained `full_strength` and `last_battle` (`LastBattle`), `Battle` gained `round_log`, `ScoutPack` gained `follow` (`ScoutFollow`), and `PopulationCohort` gained `pending_war_shock`; `CommandEventKind` gained `ArmyClosing` and `ArmyAtGates`; a version-98 blob lacks them |
 /// | 100 | Scouts and wounds (#850): `PopulationCohort` gained `wounds` (`WoundLedger`: wounded buckets by turns left, the unfit and unable-to-work counts and their fractional accrual), `SightedArmy` gained `kind` (army or recon party) `scouts_sighted` joined the event kinds and `MarchTarget` gained `Recon`; a version-99 blob lacks them |
 /// | 101 | Governments raise soldiers (#968): the order of battle is one tree under the people's box (`UnitKind` is `Root`, `Guard`, `Unit`, `Squad`, `WarParty`; `Band` and `Home` are gone), a `Unit` gained `level`, `band` (home band), `tribe`, `city` and `sent`, `OrderOfBattle` gained `learned` and `battles_fought` per faction, `LaborAllocation` gained `militia` (a count, replacing `MilitiaCall`), and the Warrior row is a levy row dealt from the tribe or city levy; a version-100 blob lacks them |
-/// | 102 | The army view (#981): `LastBattle` gained `strength` (the soldiers the unit fielded going into it); a version-101 blob lacks it |
-pub const SAVE_FORMAT_VERSION: u32 = 102;
+/// | 102 | A fork answer is a setting until the turn resolves (#970): `PendingFork` gained `answered` (the recorded choice id, `None` until answered); a version-101 blob lacks it |
+/// | 103 | The army view (#981): `LastBattle` gained `strength` (the soldiers the unit fielded going into it); a version-102 blob lacks it |
+pub const SAVE_FORMAT_VERSION: u32 = 103;
 
 /// gzip level for the payload document.
 ///

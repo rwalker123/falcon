@@ -73,6 +73,7 @@ pub(crate) fn snapshot_pending_forks(
                         value: value.to_f32() as f64,
                     })
                     .collect(),
+                answered_choice: fork.answered.clone().unwrap_or_default(),
             });
     }
     by_faction

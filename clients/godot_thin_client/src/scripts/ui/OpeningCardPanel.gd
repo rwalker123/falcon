@@ -9,7 +9,7 @@ class_name OpeningCardPanel
 ## right-dock `TellingPanel` like every beat; this card is the SECOND reader of them, shown once per
 ## world by `OpeningCardController` in place of the outfitting card's own first auto-open.
 ##
-## The look is `ProseOverlay`'s — the fork's catcher, scrim and auto-sized card — with the beats as
+## The look is `ProseOverlay`'s — the fork's auto-sized card, placed by the stage — with the beats as
 ## prose paragraphs in arrival order and ONE primary button. No gloss and no voice toggle: a feed beat
 ## carries one rendered string.
 ##
@@ -18,7 +18,7 @@ class_name OpeningCardPanel
 ## opens the outfitting card on it. A dismissal that merely closed would drop the outfitting window
 ## out of the opening without the player ever having seen it.
 
-## The card was put away — by its button, a catcher click or ESC. All three mean "on to outfitting".
+## The card was put away — by its button, the stage's Back or ESC. All three mean "on to outfitting".
 signal handed_off
 
 ## The nested card's node name (`ProseOverlay._card_name`).
@@ -36,10 +36,6 @@ var _handoff_button: Button = null
 func show_lines(lines: Array[String]) -> void:
 	_lines = lines.duplicate()
 	_show_and_render()
-	# The HUD parents several free-floating surfaces into one CanvasLayer, and the outfitting card may
-	# have been added AFTER this one — so the card is raised on every show rather than trusting the
-	# order the nodes were built in.
-	move_to_front()
 
 ## The paragraphs on the card, for the harnesses.
 func lines() -> Array[String]:

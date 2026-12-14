@@ -824,6 +824,16 @@ const COLUMN_COST_WIDTH := 140.0
 const COLUMN_ACTION_WIDTH := 210.0
 const COLUMN_SEPARATION := 10
 
+## **A ROOM NARROWER THAN THE TWO-ZONE TABLE STACKS THE RAIL OVER THE LEDGER AND SHRINKS THE LEDGER'S
+## COLUMNS**, because a stage surface is never wider than the stage. The columns' nominal widths above are
+## multiplied by a scale that is never below `COLUMN_MIN_SCALE`; the Item column never below
+## `COMPACT_ITEM_MIN_WIDTH`.
+const COLUMN_MIN_SCALE := 0.45
+const COMPACT_ITEM_MIN_WIDTH := 90.0
+## A subtitle, a cost cell or a note under Make wraps to at most this many lines and ends in an ellipsis
+## past them, the whole text riding its tooltip.
+const CELL_MAX_LINES := 2
+
 const BAR_CORNER_RADIUS := 2
 const BENCH_BAR_HEIGHT := 3.0
 ## The width an order row's crew bar claims, so every row's progress bar starts at one x.

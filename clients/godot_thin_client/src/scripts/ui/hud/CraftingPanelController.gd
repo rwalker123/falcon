@@ -62,7 +62,7 @@ var _host: Node = null
 ## bounded by the same rect the map and the rest of the HUD are drawn in. Handed down rather than
 ## looked up, because a `RefCounted` reaching into its host's scene tree is the coupling the
 ## controller pattern exists to avoid.
-var _room_bounds: Control = null
+var _stage: StageController = null
 
 var _panel: CraftingPanel = null
 ## The band entity the panel is open on; `NO_BAND_ENTITY` when it is closed.
@@ -86,10 +86,10 @@ var _craft_knowledge: Array = []
 ## The parsed `equipmentConfigJson`, kept for the bench tools' craft stats (`CraftingPanel._tool_benefit`).
 var _equipment_config: Dictionary = {}
 
-func setup(host: Node, band_labor: HudBandLaborState, room_bounds: Control = null) -> void:
+func setup(host: Node, band_labor: HudBandLaborState, stage: StageController) -> void:
 	_host = host
 	_band_labor = band_labor
-	_room_bounds = room_bounds
+	_stage = stage
 
 ## Ingest the four catalogues as ONE call, because they are one fact: a recipe book without its
 ## materials would render a rail with no craft tracks and a ledger with costs in materials the panel
@@ -125,6 +125,10 @@ func toggle_for(band: Dictionary) -> void:
 		return
 	var entity := int(band.get("entity", NO_BAND_ENTITY))
 	if is_open() and entity == _open_entity:
+		# Held BEHIND another surface: the launcher brings it forward rather than closing what the player cannot see.
+		if _stage != null and not _stage.is_showing(HudStageVocab.ID_CRAFTING):
+			_stage.bring_forward(HudStageVocab.ID_CRAFTING)
+			return
 		close()
 		return
 	open_for(band)
@@ -138,9 +142,16 @@ func open_for(band: Dictionary) -> void:
 	_open_tribe_id = TribeRoster.tribe_id_of(band) \
 		if bool(band.get(HudTribeVocab.CRAFTING_OPEN_TRIBE_KEY, false)) else HudTribeVocab.NO_TRIBE
 	_tribe_fold_open = false
+	_ensure_panel()
+	_stage.show_work(HudStageVocab.ID_CRAFTING, _panel, HudStageVocab.TITLE_CRAFTING, close)
 	render()
 
+## Put the panel away. A held surface leaves through the stage (which runs this again as its closer, once the history
+## is updated); the work below is the owner's half.
 func close() -> void:
+	if _stage != null and _stage.is_open(HudStageVocab.ID_CRAFTING):
+		_stage.close(HudStageVocab.ID_CRAFTING)
+		return
 	_open_entity = NO_BAND_ENTITY
 	_open_tribe_id = HudTribeVocab.NO_TRIBE
 	if _panel != null and is_instance_valid(_panel):
@@ -203,16 +214,6 @@ func render() -> void:
 		CraftingPanel.PAYLOAD_IDLE_WORKERS: _band_labor.people_idle(band),
 	})
 
-## The room the card is bounded by changed shape — a panel docked or released an edge, or the event
-## bar appeared, flipped edge, grew a row or was hidden. **Re-fit, do not re-render**: the payload is
-## unchanged, so rebuilding the ledger would throw away the player's scroll position to answer a
-## question about geometry. A closed panel needs nothing — it takes the room as it finds it when it
-## next opens.
-func refit_room() -> void:
-	if not is_open():
-		return
-	_panel.refit()
-
 ## The panel node, for the harnesses. `null` until the panel has been opened once.
 func panel() -> CraftingPanel:
 	return _panel
@@ -223,7 +224,6 @@ func _ensure_panel() -> void:
 	if _panel != null and is_instance_valid(_panel):
 		return
 	_panel = CraftingPanel.new()
-	_panel.room_bounds = _room_bounds
 	_host.add_child(_panel)
 	_panel.closed.connect(close)
 	_panel.band_selected.connect(_on_band_selected)

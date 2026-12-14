@@ -17,15 +17,36 @@ use telling_support::{
 const FORK_BEAT: &str = "sedentarization.soft_drift";
 const PLAYER: FactionId = FactionId(0);
 
-/// Answer a pending fork the way `handle_answer_fork` does, without standing up the command server.
+/// Record an answer the way `handle_answer_fork` does, without standing up the command server.
+/// Nothing is applied until the turn resolves.
+fn record(app: &mut bevy::app::App, choice: &str) -> Result<(), ForkAnswerError> {
+    let catalog = app.world.resource::<BeatCatalogHandle>().get();
+    app.world
+        .resource_mut::<BeatLedger>()
+        .answer_fork(&catalog, PLAYER, FORK_BEAT, choice)
+}
+
+/// Record an answer and apply it at once (the start-of-turn resolution, without a whole turn).
 fn answer(
     app: &mut bevy::app::App,
     choice: &str,
 ) -> Result<core_sim::ForkResolution, ForkAnswerError> {
+    record(app, choice)?;
     let catalog = app.world.resource::<BeatCatalogHandle>().get();
     let tick = app.world.resource::<core_sim::SimulationTick>().0;
-    let mut ledger = app.world.resource_mut::<BeatLedger>();
-    ledger.answer_fork(&catalog, PLAYER, FORK_BEAT, choice, tick)
+    let mut resolved = app
+        .world
+        .resource_mut::<BeatLedger>()
+        .resolve_answered_forks(&catalog, tick);
+    Ok(resolved.remove(0).1)
+}
+
+fn recorded(app: &bevy::app::App) -> Option<String> {
+    app.world
+        .resource::<BeatLedger>()
+        .pending_forks_for(PLAYER)
+        .find(|fork| fork.beat_id == FORK_BEAT)
+        .and_then(|fork| fork.answered.clone())
 }
 
 fn pending(app: &bevy::app::App) -> Vec<String> {
@@ -140,6 +161,103 @@ fn answering_writes_the_stance_offset_marks_fired_and_echoes() {
         Err(ForkAnswerError::NoPendingFork),
         "the fork is off the table now"
     );
+}
+
+/// **An answer is a setting until the turn resolves.** Recording changes nothing in the world — the
+/// fork stays pending, no stance, no fired mark — and a second answer replaces the first.
+#[test]
+fn answering_only_records_and_a_second_answer_replaces_the_first() {
+    let mut app = spawn_world();
+    spawn_band(&mut app, PLAYER, 300);
+    drive_sedentarization_past_the_soft_threshold(&mut app, PLAYER);
+
+    record(&mut app, "yes_trail").expect("answerable");
+    assert_eq!(recorded(&app).as_deref(), Some("yes_trail"));
+    assert_eq!(pending(&app).len(), 1, "the fork is still on the table");
+    assert_eq!(stance_offset(&app, "roam_settle"), 0.0);
+    assert!(!app.world.resource::<BeatLedger>().has_fired(FORK_BEAT));
+    assert_eq!(app.world.resource::<BeatLedger>().answer(FORK_BEAT), None);
+
+    record(&mut app, "defer").expect("re-answerable");
+    assert_eq!(
+        recorded(&app).as_deref(),
+        Some("defer"),
+        "the second replaces"
+    );
+    assert_eq!(pending(&app).len(), 1);
+
+    // The same refusals as ever.
+    assert_eq!(
+        record(&mut app, "no_such_choice"),
+        Err(ForkAnswerError::UnknownChoice)
+    );
+    assert_eq!(
+        recorded(&app).as_deref(),
+        Some("defer"),
+        "a refusal changes nothing"
+    );
+}
+
+/// Turn resolution applies the recorded answer and takes the fork off the table, with the echo.
+#[test]
+fn turn_resolution_applies_the_recorded_answer_and_removes_the_fork() {
+    let mut app = spawn_world();
+    spawn_band(&mut app, PLAYER, 300);
+    drive_sedentarization_past_the_soft_threshold(&mut app, PLAYER);
+    record(&mut app, "yes_trail").expect("answerable");
+    let before = fork_events(&app).len();
+
+    run_turn(&mut app);
+
+    assert!(pending(&app).is_empty(), "resolution removes the fork");
+    let ledger = app.world.resource::<BeatLedger>();
+    assert!(ledger.has_fired(FORK_BEAT));
+    assert_eq!(ledger.answer(FORK_BEAT), Some("yes_trail"));
+    assert!(stance_offset(&app, "roam_settle") < -0.3);
+    let events = fork_events(&app);
+    assert_eq!(events.len(), before + 1, "the echo lands at resolution");
+    assert!(events
+        .last()
+        .and_then(|e| e.detail.as_deref())
+        .is_some_and(|d| d.contains("resolved=answered")));
+}
+
+/// A recorded answer on a fork already past the expiry is applied, not auto-deferred: resolution
+/// runs before the valve.
+#[test]
+fn a_recorded_answer_beats_the_expiry_valve() {
+    let mut app = spawn_world();
+    spawn_band(&mut app, PLAYER, 300);
+    drive_sedentarization_past_the_soft_threshold(&mut app, PLAYER);
+    let expire_turns = app
+        .world
+        .resource::<BeatConfigHandle>()
+        .get()
+        .budget
+        .fork_expire_turns;
+    let posted = app
+        .world
+        .resource::<BeatLedger>()
+        .pending_forks()
+        .first()
+        .expect("posted")
+        .posted_tick;
+    // Walk to the very turn the valve would take the fork on: its age equals the expiry.
+    while app.world.resource::<core_sim::SimulationTick>().0 - posted < expire_turns as u64 {
+        run_turn(&mut app);
+    }
+    assert_eq!(pending(&app).len(), 1, "the valve has not run yet");
+    record(&mut app, "yes_trail").expect("answerable");
+
+    run_turn(&mut app);
+
+    assert!(pending(&app).is_empty());
+    assert_eq!(
+        app.world.resource::<BeatLedger>().answer(FORK_BEAT),
+        Some("yes_trail"),
+        "the recorded answer, not the defer"
+    );
+    assert!(stance_offset(&app, "roam_settle") < -0.3);
 }
 
 /// The defer branch: it commits to nothing, and its `rearm_after_turns` lifts the `once` guard so

@@ -33,8 +33,7 @@ const NO_BATTLE := 0
 
 var _band_labor: HudBandLaborState = null
 var _host: Node = null
-var _room_bounds: Control = null
-var _overlay_room: Control = null
+var _stage: StageController = null
 
 var _battle_panel: BattlePanel = null
 
@@ -45,12 +44,10 @@ var _shown_id: int = NO_BATTLE
 ## The viewer's own units (the army section), so a unit group is told mine from theirs and named.
 var _units: Array = []
 
-func setup(host: Node, band_labor: HudBandLaborState, room_bounds: Control = null,
-		overlay_room: Control = null) -> void:
+func setup(host: Node, band_labor: HudBandLaborState, stage: StageController) -> void:
 	_host = host
 	_band_labor = band_labor
-	_room_bounds = room_bounds
-	_overlay_room = overlay_room
+	_stage = stage
 
 # ---- the battle panel -----------------------------------------------------------
 
@@ -96,6 +93,17 @@ func render_battle() -> void:
 	if _shown_id == NO_BATTLE or not _battles.has(_shown_id):
 		return
 	_ensure_battle_panel()
+	# The battle is the game asking: on a busy stage it WAITS (the strip's badge), and `_render_battle_panel` runs when
+	# it takes the stage. Asked on every render, which for a held or waiting question only refreshes the entry.
+	var held := _stage.is_open(HudStageVocab.ID_BATTLE)
+	_stage.ask(HudStageVocab.ID_BATTLE, _battle_panel, HudStageVocab.TITLE_BATTLE, _render_battle_panel,
+		_on_stage_closed, true, func() -> void: pass)
+	if held:
+		_render_battle_panel()
+
+func _render_battle_panel() -> void:
+	if _shown_id == NO_BATTLE or not _battles.has(_shown_id):
+		return
 	var battle: Dictionary = _battles[_shown_id]
 	var camp := int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, HudConst.NO_BAND_ID))
 	# A battle in the open has no camp (0): it is "the open", never "Band 0".
@@ -115,6 +123,10 @@ func render_battle() -> void:
 func close_battle_panel() -> void:
 	if _shown_id == NO_BATTLE:
 		return
+	# Leaving through the stage runs `_on_stage_closed`, which is this method again once the history is settled.
+	if _stage.is_open(HudStageVocab.ID_BATTLE):
+		_stage.close(HudStageVocab.ID_BATTLE)
+		return
 	_dismissed[_shown_id] = true
 	var held: Dictionary = _battles.get(_shown_id, {})
 	if String(held.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING)) \
@@ -122,7 +134,12 @@ func close_battle_panel() -> void:
 		_battles.erase(_shown_id)
 	_close_shown()
 
+## The stage put the battle panel away (Back on its leftmost tab, or its own ✕): the player's close.
+func _on_stage_closed() -> void:
+	close_battle_panel()
+
 func _close_shown() -> void:
+	_stage.withdraw(HudStageVocab.ID_BATTLE)
 	_shown_id = NO_BATTLE
 	if _battle_panel != null and is_instance_valid(_battle_panel):
 		_battle_panel.dismiss()
@@ -139,8 +156,7 @@ func _ensure_battle_panel() -> void:
 	if _battle_panel != null and is_instance_valid(_battle_panel):
 		return
 	_battle_panel = BattlePanel.new()
-	_battle_panel.room_bounds = _room_bounds
-	_battle_panel.overlay_room = _overlay_room
+	_battle_panel.centre_vertically = true
 	_host.add_child(_battle_panel)
 	_battle_panel.closed.connect(close_battle_panel)
 	_battle_panel.order_requested.connect(_on_order_requested)
@@ -228,10 +244,6 @@ func _command_payload(group: String) -> Dictionary:
 	return payload
 
 # ---- shared ------------------------------------------------------------------
-
-func refit_room() -> void:
-	if is_battle_open():
-		_battle_panel.refit()
 
 ## A world boundary: nothing of the old world's battles survives.
 func reset_world_state() -> void:

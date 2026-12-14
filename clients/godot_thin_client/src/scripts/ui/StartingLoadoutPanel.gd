@@ -365,8 +365,9 @@ func _fit_collapsed() -> bool:
 func _fit_expanded_width() -> void:
 	var room := _room()
 	min_height = HudLoadoutVocab.PANEL_MIN_HEIGHT
-	target_width = HudLoadoutVocab.PANEL_WIDTH
-	max_width = maxf(room.size.x, target_width)
+	# Never wider than the stage: the nominal width yields to a narrower room.
+	target_width = minf(HudLoadoutVocab.PANEL_WIDTH, room.size.x)
+	max_width = room.size.x
 	fit_width(_body.get_combined_minimum_size().x,
 		HudStyle.card_stylebox().get_minimum_size().x + _scroll_gutter())
 

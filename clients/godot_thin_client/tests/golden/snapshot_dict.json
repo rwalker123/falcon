@@ -12400,6 +12400,7 @@
       "faction": 187,
       "forks": [
         {
+          "answered_choice": "pending_forks[0].forks[0].answered_choice",
           "beat_id": "pending_forks[0].forks[0].beat_id",
           "choices": [
             {
@@ -12531,6 +12532,7 @@
           "wardrobe_id": "pending_forks[0].forks[0].wardrobe_id"
         },
         {
+          "answered_choice": "pending_forks[0].forks[1].answered_choice",
           "beat_id": "pending_forks[0].forks[1].beat_id",
           "choices": [
             {
@@ -12662,6 +12664,7 @@
           "wardrobe_id": "pending_forks[0].forks[1].wardrobe_id"
         },
         {
+          "answered_choice": "pending_forks[0].forks[2].answered_choice",
           "beat_id": "pending_forks[0].forks[2].beat_id",
           "choices": [
             {
@@ -12793,6 +12796,7 @@
           "wardrobe_id": "pending_forks[0].forks[2].wardrobe_id"
         },
         {
+          "answered_choice": "pending_forks[0].forks[3].answered_choice",
           "beat_id": "pending_forks[0].forks[3].beat_id",
           "choices": [
             {
@@ -12929,6 +12933,7 @@
       "faction": 172,
       "forks": [
         {
+          "answered_choice": "pending_forks[1].forks[0].answered_choice",
           "beat_id": "pending_forks[1].forks[0].beat_id",
           "choices": [
             {
@@ -13060,6 +13065,7 @@
           "wardrobe_id": "pending_forks[1].forks[0].wardrobe_id"
         },
         {
+          "answered_choice": "pending_forks[1].forks[1].answered_choice",
           "beat_id": "pending_forks[1].forks[1].beat_id",
           "choices": [
             {
@@ -13191,6 +13197,7 @@
           "wardrobe_id": "pending_forks[1].forks[1].wardrobe_id"
         },
         {
+          "answered_choice": "pending_forks[1].forks[2].answered_choice",
           "beat_id": "pending_forks[1].forks[2].beat_id",
           "choices": [
             {
@@ -13322,6 +13329,7 @@
           "wardrobe_id": "pending_forks[1].forks[2].wardrobe_id"
         },
         {
+          "answered_choice": "pending_forks[1].forks[3].answered_choice",
           "beat_id": "pending_forks[1].forks[3].beat_id",
           "choices": [
             {
@@ -13458,6 +13466,7 @@
       "faction": 149,
       "forks": [
         {
+          "answered_choice": "pending_forks[2].forks[0].answered_choice",
           "beat_id": "pending_forks[2].forks[0].beat_id",
           "choices": [
             {
@@ -13589,6 +13598,7 @@
           "wardrobe_id": "pending_forks[2].forks[0].wardrobe_id"
         },
         {
+          "answered_choice": "pending_forks[2].forks[1].answered_choice",
           "beat_id": "pending_forks[2].forks[1].beat_id",
           "choices": [
             {
@@ -13720,6 +13730,7 @@
           "wardrobe_id": "pending_forks[2].forks[1].wardrobe_id"
         },
         {
+          "answered_choice": "pending_forks[2].forks[2].answered_choice",
           "beat_id": "pending_forks[2].forks[2].beat_id",
           "choices": [
             {
@@ -13851,6 +13862,7 @@
           "wardrobe_id": "pending_forks[2].forks[2].wardrobe_id"
         },
         {
+          "answered_choice": "pending_forks[2].forks[3].answered_choice",
           "beat_id": "pending_forks[2].forks[3].beat_id",
           "choices": [
             {
@@ -13987,6 +13999,7 @@
       "faction": 14,
       "forks": [
         {
+          "answered_choice": "pending_forks[3].forks[0].answered_choice",
           "beat_id": "pending_forks[3].forks[0].beat_id",
           "choices": [
             {
@@ -14118,6 +14131,7 @@
           "wardrobe_id": "pending_forks[3].forks[0].wardrobe_id"
         },
         {
+          "answered_choice": "pending_forks[3].forks[1].answered_choice",
           "beat_id": "pending_forks[3].forks[1].beat_id",
           "choices": [
             {
@@ -14249,6 +14263,7 @@
           "wardrobe_id": "pending_forks[3].forks[1].wardrobe_id"
         },
         {
+          "answered_choice": "pending_forks[3].forks[2].answered_choice",
           "beat_id": "pending_forks[3].forks[2].beat_id",
           "choices": [
             {
@@ -14380,6 +14395,7 @@
           "wardrobe_id": "pending_forks[3].forks[2].wardrobe_id"
         },
         {
+          "answered_choice": "pending_forks[3].forks[3].answered_choice",
           "beat_id": "pending_forks[3].forks[3].beat_id",
           "choices": [
             {

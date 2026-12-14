@@ -66,7 +66,7 @@ var _topbar: FactionReadouts = null
 ## The HUD CanvasLayer, so this `RefCounted` has a node to parent the panel into.
 var _host: Node = null
 ## The room the card is bounded by — the HUD's `FloatingRoom`. See `CraftingPanelController`.
-var _room_bounds: Control = null
+var _stage: StageController = null
 
 var _panel: KnowledgePanel = null
 var _open: bool = false
@@ -104,11 +104,11 @@ var _learned_this_turn: Dictionary = {}
 var _seen_keys: Dictionary = {}
 
 func setup(host: Node, band_labor: HudBandLaborState, topbar: FactionReadouts,
-		room_bounds: Control = null) -> void:
+		stage: StageController) -> void:
 	_host = host
 	_band_labor = band_labor
 	_topbar = topbar
-	_room_bounds = room_bounds
+	_stage = stage
 
 ## The world's recipe book and each faction's craft knowledge, forwarded from
 ## `HudLayer.update_crafting_catalogues` — the SAME call `CraftingPanelController.set_catalogues`
@@ -130,6 +130,10 @@ func set_catalogues(recipes: Variant, craft_knowledge: Variant) -> void:
 ## other panel this HUD hangs off a header glyph.
 func toggle() -> void:
 	if is_open():
+		# Held BEHIND another surface: the launcher brings it forward rather than closing what is not in view.
+		if _stage != null and not _stage.is_showing(HudStageVocab.ID_KNOWLEDGE):
+			_stage.bring_forward(HudStageVocab.ID_KNOWLEDGE)
+			return
 		close()
 		return
 	open()
@@ -142,7 +146,13 @@ func toggle() -> void:
 ## the one the state's own definition already gives.
 func open() -> void:
 	_open = true
+	_present()
 	render()
+
+## Hand the panel to the stage (appended and shown, or brought forward when already held).
+func _present() -> void:
+	_ensure_panel()
+	_stage.show_work(HudStageVocab.ID_KNOWLEDGE, _panel, HudStageVocab.TITLE_KNOWLEDGE, close)
 
 ## **OPEN ON A GIVEN FILTER — the entry point the turn orb's knowledge row takes**
 ## (`docs/plan_knowledge_screen.md` §5). A row that says *"Penning learned"* has to land the player
@@ -177,9 +187,13 @@ func open_on_filter(filter: StringName) -> void:
 	_filter = filter
 	_hand_folds.clear()
 	_open = true
+	_present()
 	render()
 
 func close() -> void:
+	if _stage != null and _stage.is_open(HudStageVocab.ID_KNOWLEDGE):
+		_stage.close(HudStageVocab.ID_KNOWLEDGE)
+		return
 	_open = false
 	# **THE FOLDS GO WITH THE SCREEN.** §6: no persisted UI state — a reopened screen starts from
 	# everything open, which is the default a new player has to meet.
@@ -237,13 +251,6 @@ func _selection_is_folded(grouped: Array, folded: Dictionary) -> bool:
 			if String(node.get(HudKnowledgeVocab.NODE_KEY, "")) == _selected:
 				return true
 	return false
-
-## The room the card is bounded by changed shape. **Re-fit, do not re-render** — the payload is
-## unchanged, and rebuilding to answer a question about geometry would throw the reading away.
-func refit_room() -> void:
-	if not is_open():
-		return
-	_panel.refit()
 
 ## WORLD BOUNDARY (`HudLayer.reset_world_state`). The screen closes and the turn diff is dropped: a
 ## new world restarts the turn counter and re-teaches every track, so a baseline from the previous
@@ -338,7 +345,6 @@ func _ensure_panel() -> void:
 	if _panel != null and is_instance_valid(_panel):
 		return
 	_panel = KnowledgePanel.new()
-	_panel.room_bounds = _room_bounds
 	_host.add_child(_panel)
 	_panel.closed.connect(close)
 	_panel.node_selected.connect(_on_node_selected)

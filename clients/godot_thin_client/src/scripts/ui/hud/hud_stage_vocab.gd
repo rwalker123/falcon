@@ -1,0 +1,61 @@
+class_name HudStageVocab
+extends RefCounted
+
+## **THE STAGE'S VOCABULARY** (`docs/plan_panel_stage.md`, `.claude/rules/client/panel-framework.md` ->
+## "The stage"): the surface ids, the two kinds, the strip's words and its geometry. Strings are the
+## on-screen words; colours come from `HudStyle` at the call site, never from here.
+
+# ---- surface ids (one per stage surface; the history, the queue and the orb rows key on them) ---------
+const ID_CRAFTING := "crafting"
+const ID_KNOWLEDGE := "knowledge"
+const ID_LOADOUT := "loadout"
+const ID_ATTACK_PICKER := "attack_picker"
+const ID_BATTLE := "battle"
+const ID_OPENING := "opening"
+const ID_FORK := "fork"
+const ID_CAMP_WARNING := "camp_warning"
+const ID_CAMP_GATES := "camp_gates"
+const ID_AFTERMATH := "aftermath"
+
+# ---- the two kinds ------------------------------------------------------------------------------------
+## A screen the player opened: the leftmost tab's Back closes it.
+const KIND_WORK := "work"
+## The game asking for an answer: the leftmost tab's Back is "not now", and a question waits behind a busy stage.
+const KIND_QUESTION := "question"
+
+# ---- the strip -----------------------------------------------------------------------------------------
+const STRIP_HEIGHT := 34.0
+## The gap between the strip and the room the surfaces are centred in.
+const STRIP_GAP := 8.0
+const STRIP_PAD_X := 10
+const STRIP_SEPARATION := 6
+const STRIP_FONT_SIZE := 13
+const TAB_UNDERLINE_THICKNESS := 2
+const BADGE_FONT_SIZE := 12
+const BADGE_RADIUS := 10
+const BADGE_PAD_X := 10
+const BADGE_PAD_Y := 2
+
+const BACK_LABEL := "‹ Back"
+const CLOSE_LABEL := "✕ Close"
+const NOT_NOW_LABEL := "‹ Not now"
+const WAITING_FORMAT := "%d waiting for you"
+const WAITING_TOOLTIP := "Questions are held until you have finished here. Open the list."
+
+# ---- tab titles ------------------------------------------------------------------------------------------
+const TITLE_CRAFTING := "Materials & Crafting"
+const TITLE_KNOWLEDGE := "Knowledge"
+const TITLE_LOADOUT := "Outfitting"
+const TITLE_ATTACK_PICKER := "Attack"
+const TITLE_BATTLE := "Battle"
+const TITLE_OPENING := "The opening"
+const TITLE_FORK := "A question at the fire"
+const TITLE_CAMP_WARNING := "An army approaches"
+const TITLE_CAMP_GATES := "At the gates"
+const TITLE_AFTERMATH := "Aftermath"
+
+# ---- the answered rows in the orb -----------------------------------------------------------------------
+const ANSWERED_CHECK := "✓"
+const ANSWERED_DETAIL_FORMAT := "You chose: %s"
+const ANSWERED_CHANGE := "Change ▸"
+

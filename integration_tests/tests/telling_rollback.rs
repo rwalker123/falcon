@@ -135,6 +135,7 @@ fn answering_a_fork_after_the_rollback_point_is_rewound_by_the_rollback() {
                 signal: "sedentarization.score".to_string(),
                 value: Scalar::from_f32(41.0).raw(),
             }],
+            answered: String::new(),
         });
         *ledger = BeatLedger::from_state(&state);
     }
@@ -155,8 +156,9 @@ fn answering_a_fork_after_the_rollback_point_is_rewound_by_the_rollback() {
         let catalog = app.world.resource::<BeatCatalogHandle>().get();
         let mut ledger = app.world.resource_mut::<BeatLedger>();
         ledger
-            .answer_fork(&catalog, FactionId(0), FORK, "yes_trail", 5)
+            .answer_fork(&catalog, FactionId(0), FORK, "yes_trail")
             .expect("the pending fork is answerable");
+        ledger.resolve_answered_forks(&catalog, 5);
     }
     {
         let answered = app.world.resource::<BeatLedger>();

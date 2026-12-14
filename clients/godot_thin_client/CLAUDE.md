@@ -273,7 +273,7 @@ shown build can never go stale.
 | `R` | Show/hide the **event dock** (the notification bar; **shown by default**, persisted) |
 | `B` | Open/close the full-screen **order of battle** (see `.claude/rules/client/hud-modules.md`) |
 | Double-click herd | Quick-assign the player band's idle workers to hunt it (Sustain) |
-| `Esc` | Cancel an armed Workbench tile pick, else hand the game-start opening card off to the outfitting card, else close the compose sheet, else cancel targeting, else close a band verb's sheet, else close the Band panel's work inspector, else close the order of battle (a rename or an open chooser first), else close the knowledge screen's open reading, else open/close the pause menu (`Main.escape_claimant`) |
+| `Esc` | Cancel an armed Workbench tile pick, else hand the game-start opening card off to the outfitting card, else close the compose sheet, else cancel targeting, else close a band verb's sheet, else close the Band panel's work inspector, else close the order of battle (a rename or an open chooser first), else close the knowledge screen's open reading, else step Back on the panel stage (the tab to the left; on the leftmost, close a work screen or park a question), else open/close the pause menu (`Main.escape_claimant`) |
 
 **EVERY KEY ABOVE IS INERT WHILE SOMETHING ELSE OWNS THE KEYBOARD** — while a `LineEdit`/`TextEdit`
 holds focus, or while the pause menu is open. `Esc` is the exception, since it is how the player gets
