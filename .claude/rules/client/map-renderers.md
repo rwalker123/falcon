@@ -68,8 +68,9 @@ explicit table and fails on an unmapped kind.
 
 **A march party is not a band.** A population row with `is_expedition` and `expedition_mission == "attack"` (the party
 a Squad march or a militia war party becomes) is dropped at `_units_on_tile`, so the Bands roster, the ring and the
-band hit test all agree; its soldiers are counted once, in the army row. The map still draws its expedition flag from
-`units`; clicking that hex selects the army row (or land), not an expedition card.
+band hit test all agree; its soldiers are counted once, in the army row. The map draws no
+band token or flag for it (`BandMarkerRenderer.draw_primary_bands` skips it); its unit symbol is the only mark, and clicking
+that hex selects the army row (or land), not an expedition card.
 
 **Order: bands, then armies, then herds, then LAND last.** Bands-first is the older half of the contract — a
 band still wins the first click on a shared hex — and putting the land at the END is what keeps the
