@@ -1839,6 +1839,9 @@ table PopulationCohortState {
   // The enemy army (a sighted-army / unit key) this party is following as a recon party; 0 = not
   // following. Cleared whenever the follow ends (recall, return home, scattered). Appended last.
   expeditionFollowUnit:ulong = 0;
+  // The most a war party raised from this band can take this turn: min(militia, working-age workers to
+  // spare after the Warrior row). Own resident bands only (0 elsewhere). Appended last.
+  warPartyMax:uint = 0;
 }
 
 

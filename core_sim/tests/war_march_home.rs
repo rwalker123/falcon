@@ -49,7 +49,7 @@ fn war(count: u32) -> War {
         }
     }
     let (human, rival, rival_home) = (ids.0.unwrap(), ids.1.unwrap(), ids.2.unwrap());
-    let unit = apply_war_party(&mut app.world, RIVAL, rival.0, count, human.0, None)
+    let unit = apply_war_party(&mut app.world, RIVAL, rival.0, count, human.0, 0, None)
         .expect("the war party goes out")
         .unit;
     War {

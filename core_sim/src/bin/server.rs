@@ -7360,6 +7360,7 @@ fn handle_unit_order(
             band_id,
             count,
             target_band,
+            target_unit,
             food_turns,
         } => core_sim::army::march::apply_war_party(
             world,
@@ -7367,6 +7368,7 @@ fn handle_unit_order(
             *band_id,
             *count,
             *target_band,
+            *target_unit,
             *food_turns,
         ),
         UnitOrderAction::Resize { unit, warriors } => {
@@ -7418,6 +7420,8 @@ fn handle_unit_order(
             core_sim::army::victory::apply_unit_victory(world, faction, *unit, order)
         }
     };
+    // A refused war party names the order, not the battle channel it rides.
+    let is_war_party = matches!(action, UnitOrderAction::WarParty { .. });
     match result {
         Ok(applied) => {
             let tick = app.world.resource::<SimulationTick>().0;
@@ -7435,17 +7439,52 @@ fn handle_unit_order(
             );
         }
         Err(core_sim::command_seam::CommandRefusal::Refused { kind, reason }) => {
-            emit_command_failure(app, kind, faction, reason);
+            if is_war_party {
+                emit_war_party_refusal(app, kind, faction, reason);
+            } else {
+                emit_command_failure(app, kind, faction, reason);
+            }
         }
         Err(refusal) => {
-            emit_command_failure(
-                app,
-                CommandEventKind::BattleRound,
-                faction,
-                refusal.to_string(),
-            );
+            if is_war_party {
+                emit_war_party_refusal(
+                    app,
+                    CommandEventKind::BattleRound,
+                    faction,
+                    refusal.to_string(),
+                );
+            } else {
+                emit_command_failure(
+                    app,
+                    CommandEventKind::BattleRound,
+                    faction,
+                    refusal.to_string(),
+                );
+            }
         }
     }
+}
+
+/// The feed row label of a refused `war_party`: it names the order that was not carried out
+/// instead of the `"Battle failed"` its `BattleRound` channel would read as.
+const WAR_PARTY_REFUSED_LABEL: &str = "War party not sent";
+
+/// File a refused `war_party` on its channel with the order's own label and the reason as detail.
+fn emit_war_party_refusal(
+    app: &mut bevy::prelude::App,
+    kind: CommandEventKind,
+    faction: FactionId,
+    reason: String,
+) {
+    let tick = app.world.resource::<SimulationTick>().0;
+    let entry = CommandEventEntry::new(
+        tick,
+        kind,
+        faction,
+        WAR_PARTY_REFUSED_LABEL.to_string(),
+        Some(reason),
+    );
+    push_command_entry(app, entry);
 }
 
 /// **SET THE WARRIOR CARD** — `warrior_settings <faction> <band> [defence=] [militia=] [pursue=]`
@@ -14180,6 +14219,54 @@ mod tests {
             band_fund_mode(&mut app, faction),
             UpkeepFundMode::Spread,
             "and a refused mode changes nothing"
+        );
+    }
+
+    /// **A refused `war_party` files a row named for the order**, not the `"Battle failed"` its
+    /// `BattleRound` channel would read as, with the reason as its detail; another verb refused on
+    /// the same channel keeps the channel's label.
+    #[test]
+    fn a_refused_war_party_files_a_war_party_not_sent_row() {
+        let mut app = build_test_app();
+        app.update();
+        let faction = FactionId(0);
+        let band = starting_band_id(&mut app, faction);
+        let rows = |app: &bevy::prelude::App, label: &str| {
+            app.world
+                .resource::<CommandEventLog>()
+                .iter()
+                .filter(|entry| entry.label == label)
+                .map(|entry| entry.detail.clone().unwrap_or_default())
+                .collect::<Vec<_>>()
+        };
+        handle_unit_order(
+            &mut app,
+            faction,
+            sim_runtime::UnitOrderAction::WarParty {
+                band_id: band,
+                count: 1,
+                target_band: 0,
+                target_unit: 0,
+                food_turns: None,
+            },
+        );
+        let sent = rows(&app, WAR_PARTY_REFUSED_LABEL);
+        assert_eq!(sent.len(), 1, "one refusal row: {sent:?}");
+        assert!(sent[0].contains("exactly one target"), "{}", sent[0]);
+        assert_eq!(WAR_PARTY_REFUSED_LABEL, "War party not sent");
+        assert!(rows(&app, "Battle failed").is_empty());
+        handle_unit_order(
+            &mut app,
+            faction,
+            sim_runtime::UnitOrderAction::Resize {
+                unit: u64::MAX,
+                warriors: 1,
+            },
+        );
+        assert_eq!(
+            rows(&app, "Battle failed").len(),
+            1,
+            "another verb keeps the channel's label"
         );
     }
 

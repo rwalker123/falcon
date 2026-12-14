@@ -191,7 +191,49 @@ fn check_target(
     Ok((gate, target_name))
 }
 
-/// **SEND A WAR PARTY** - `war_party <faction> <band> <count> <target_band> [food=<turns>]`: `count`
+/// **The most a war party can take from one band**, both bounds: the band's militia and its
+/// working-age workers not already soldiers ("workers to spare"). The refusals and the published
+/// `warPartyMax` both read it, so the card and the order cannot disagree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WarPartyLimit {
+    pub militia: u32,
+    pub spare: u32,
+}
+
+impl WarPartyLimit {
+    /// The most a war party can take now: the lower of the two bounds.
+    pub fn max(self) -> u32 {
+        self.militia.min(self.spare)
+    }
+}
+
+/// [`WarPartyLimit`] from a band's labor card and cohort (the form the snapshot has in hand).
+pub fn war_party_limit_of(
+    allocation: &LaborAllocation,
+    cohort: &PopulationCohort,
+) -> WarPartyLimit {
+    let soldiers = allocation.workers_on(&LaborTarget::Warrior);
+    WarPartyLimit {
+        militia: allocation.militia,
+        spare: cohort.work_pool().saturating_sub(soldiers),
+    }
+}
+
+/// [`war_party_limit_of`] for a band entity in the world (`0` / `0` for a band with no card).
+pub fn war_party_limit(world: &World, band_entity: Entity) -> WarPartyLimit {
+    match (
+        world.get::<LaborAllocation>(band_entity),
+        world.get::<PopulationCohort>(band_entity),
+    ) {
+        (Some(allocation), Some(cohort)) => war_party_limit_of(allocation, cohort),
+        _ => WarPartyLimit {
+            militia: 0,
+            spare: 0,
+        },
+    }
+}
+
+/// **SEND A WAR PARTY** - `war_party <faction> <band> <count> <target_band | unit=<enemy>> [food=<turns>]`: `count`
 /// of the band's militia go out as a temporary unit, armed from the band's spare weapons, and march
 /// exactly as a Squad does. Refused for 0, for more than the band's militia or its working-age
 /// workers not already soldiers, and on every refusal a march has. When it folds home it is
@@ -202,9 +244,16 @@ pub fn apply_war_party(
     band: u64,
     count: u32,
     target_band: u64,
+    target_unit: u64,
     food_turns: Option<u32>,
 ) -> Result<UnitApplied, CommandRefusal> {
     const VERB: &str = "war_party";
+    if (target_band == 0) == (target_unit == 0) {
+        return Err(refused(
+            kind(),
+            format!("{VERB}: name exactly one target, a band or an enemy unit."),
+        ));
+    }
     if count == 0 {
         return Err(refused(
             kind(),
@@ -221,16 +270,10 @@ pub fn apply_war_party(
         ));
     };
     let band_entity = selected.entity;
-    let militia = world
-        .get::<LaborAllocation>(band_entity)
-        .map_or(0, |allocation| allocation.militia);
-    let soldiers = world
-        .get::<LaborAllocation>(band_entity)
-        .map_or(0, |allocation| allocation.workers_on(&LaborTarget::Warrior));
-    let workers = world
-        .get::<PopulationCohort>(band_entity)
-        .map_or(0, |cohort| cohort.work_pool())
-        .saturating_sub(soldiers);
+    let WarPartyLimit {
+        militia,
+        spare: workers,
+    } = war_party_limit(world, band_entity);
     if count > militia {
         return Err(refused(
             kind(),
@@ -249,7 +292,17 @@ pub fn apply_war_party(
             ),
         ));
     }
-    let (gate, target_name) = check_target(world, faction, band_entity, target_band, VERB)?;
+    let (target, target_name, aim) = if target_unit != 0 {
+        let sighted = resolve_army_target(world, faction, target_unit, VERB)?;
+        (sighted.target, sighted.name, sighted.tile)
+    } else {
+        let (gate, target_name) = check_target(world, faction, band_entity, target_band, VERB)?;
+        (
+            MarchTarget::Band(BandId(target_band)),
+            target_name,
+            gate.aim,
+        )
+    };
     let leader = world
         .get::<BandLeadership>(band_entity)
         .and_then(|leadership| leadership.leader.as_ref())
@@ -278,11 +331,65 @@ pub fn apply_war_party(
         &party,
         count,
         band_entity,
-        MarchTarget::Band(BandId(target_band)),
+        target,
         &target_name,
-        gate.aim,
+        aim,
         food_turns,
     ))
+}
+
+/// A sighted enemy army resolved into a march target (`resolve_army_target`).
+struct ArmyTarget {
+    target: MarchTarget,
+    name: String,
+    tile: UVec2,
+}
+
+/// The gate every order at a sighted army shares (`unit_attack`, `war_party unit=`): the enemy must
+/// not be the sender's own (`own_unit`), must be in the sender's sighted set now (`not_sighted`),
+/// and becomes a `Recon` target when it is a scouting party, an `Army` target otherwise.
+fn resolve_army_target(
+    world: &World,
+    faction: FactionId,
+    enemy_unit: u64,
+    verb: &str,
+) -> Result<ArmyTarget, CommandRefusal> {
+    let enemy_id = UnitId(enemy_unit);
+    if world
+        .resource::<OrderOfBattle>()
+        .get(enemy_id)
+        .is_some_and(|enemy| enemy.faction == faction)
+    {
+        return Err(refused(
+            kind(),
+            format!("{verb}: own_unit: unit {enemy_unit} is one of your own."),
+        ));
+    }
+    let Some(sighted) = world
+        .get_resource::<super::sighting::SightedArmies>()
+        .and_then(|set| set.get(faction, enemy_id))
+        .cloned()
+    else {
+        return Err(refused(
+            kind(),
+            format!("{verb}: not_sighted: unit {enemy_unit} is not in sight of your people now."),
+        ));
+    };
+    let target = match super::sighting::recon_party_of(enemy_id) {
+        Some(party) if sighted.kind == super::sighting::SightKind::Scouts => MarchTarget::Recon {
+            faction: sighted.faction,
+            party,
+        },
+        _ => MarchTarget::Army {
+            faction: sighted.faction,
+            unit: enemy_id,
+        },
+    };
+    Ok(ArmyTarget {
+        target,
+        name: sighted.name,
+        tile: sighted.tile,
+    })
 }
 
 /// **SEND A UNIT AT A SIGHTED ARMY** - `unit_attack <faction> <unit> <enemy_unit>`
@@ -300,37 +407,8 @@ pub fn apply_unit_attack(
 ) -> Result<UnitApplied, CommandRefusal> {
     const VERB: &str = "unit_attack";
     let found = own_unit(world, faction, unit)?;
-    let enemy_id = UnitId(enemy_unit);
-    if world
-        .resource::<OrderOfBattle>()
-        .get(enemy_id)
-        .is_some_and(|enemy| enemy.faction == faction)
-    {
-        return Err(refused(
-            kind(),
-            format!("{VERB}: own_unit: unit {enemy_unit} is one of your own."),
-        ));
-    }
-    let Some(sighted) = world
-        .get_resource::<super::sighting::SightedArmies>()
-        .and_then(|set| set.get(faction, enemy_id))
-        .cloned()
-    else {
-        return Err(refused(
-            kind(),
-            format!("{VERB}: not_sighted: unit {enemy_unit} is not in sight of your people now."),
-        ));
-    };
-    let target = match super::sighting::recon_party_of(enemy_id) {
-        Some(party) if sighted.kind == super::sighting::SightKind::Scouts => MarchTarget::Recon {
-            faction: sighted.faction,
-            party,
-        },
-        _ => MarchTarget::Army {
-            faction: sighted.faction,
-            unit: enemy_id,
-        },
-    };
+    let sighted = resolve_army_target(world, faction, enemy_unit, VERB)?;
+    let target = sighted.target;
     if !(found.holds_soldiers() || found.kind == UnitKind::WarParty) {
         return Err(refused(
             kind(),

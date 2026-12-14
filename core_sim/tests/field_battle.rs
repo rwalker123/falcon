@@ -146,6 +146,7 @@ fn party(app: &mut App, faction: FactionId, band: BandId, count: u32, target: Ba
         band.0,
         count,
         target.0,
+        0,
         Some(FIELD_FOOD),
     )
     .expect("the war party goes out")

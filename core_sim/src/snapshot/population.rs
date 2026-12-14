@@ -3974,6 +3974,9 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         expedition_follow_unit: expedition
             .and_then(|exp| exp.scout_pack.follow)
             .map_or(0, |follow| follow.unit.0),
+        war_party_max: warrior_card.as_ref().map_or(0, |(alloc, _)| {
+            crate::army::march::war_party_limit_of(alloc, cohort).max()
+        }),
         culture_traits,
         culture_ancestor_pull,
         culture_drift_source_band: culture_drift.map_or(0, |pull| pull.source),

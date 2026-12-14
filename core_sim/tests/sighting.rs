@@ -443,6 +443,7 @@ fn unit_attack_is_refused_unless_the_army_is_sighted_and_not_your_own() {
         rig.home_id.0,
         2,
         rig.rival_id.0,
+        0,
         None,
     )
     .expect("a war party goes out")
@@ -1534,4 +1535,159 @@ fn a_sighted_foreign_army_has_no_band_row_and_the_camp_beside_it_keeps_one() {
             .any(|row| row.band_id == party_id.0),
         "the rival sees its own party's row"
     );
+}
+
+/// Food a war party sets out with in the tests below.
+const PARTY_FOOD: u32 = 6;
+/// Militia the home band is set to for the war party tests.
+const PARTY_MILITIA: u32 = 4;
+
+fn war_party_at_unit(
+    app: &mut App,
+    band: BandId,
+    count: u32,
+    target_band: u64,
+    target_unit: u64,
+) -> Result<UnitId, String> {
+    apply_war_party(
+        &mut app.world,
+        PLAYER,
+        band.0,
+        count,
+        target_band,
+        target_unit,
+        Some(PARTY_FOOD),
+    )
+    .map(|applied| applied.unit)
+    .map_err(|refusal| refusal.to_string())
+}
+
+/// **A war party can go at a sighted army**: it launches assembling, aimed at the army, and the
+/// chase ends in a field battle in the open, exactly as a Squad's `unit_attack` does.
+#[test]
+fn a_war_party_sent_at_a_sighted_army_assembles_chases_and_fights_in_the_open() {
+    let mut rig = rival_out();
+    sight(&mut rig.app);
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(rig.home)
+        .unwrap()
+        .militia = PARTY_MILITIA;
+    let unit = war_party_at_unit(&mut rig.app, rig.home_id, PARTY_MILITIA, 0, rig.theirs.0)
+        .expect("a war party is sent at the sighted army");
+    {
+        let oob = rig.app.world.resource::<OrderOfBattle>();
+        let march = oob
+            .units
+            .get(&unit)
+            .and_then(|u| u.march.as_ref())
+            .expect("the war party is away");
+        assert!(
+            matches!(march.phase, MarchPhase::Assembling { .. }),
+            "{:?}",
+            march.phase
+        );
+        assert!(
+            matches!(march.target, MarchTarget::Army { unit: u, .. } if u == rig.theirs),
+            "{:?}",
+            march.target
+        );
+    }
+    // Stage the two armies head-on, as the Squad's chase is staged.
+    begin_march(&mut rig.app, unit);
+    let camp = position_of(&rig.app, rig.home);
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let mine = find_party(&mut rig.app.world, unit).expect("a party");
+    let rival_at = east_of(&rig.app, camp, 4);
+    put(&mut rig.app, theirs, rival_at);
+    put_east(&mut rig.app, mine, rival_at, GAP);
+    put_east(&mut rig.app, rig.home, rival_at, 3 * GAP);
+    let mut fought = None;
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if let Some(battle) = field_battle(&rig.app) {
+            fought = Some(battle);
+            break;
+        }
+    }
+    let battle = fought.expect("the chase ends in a battle in the open");
+    let units: Vec<UnitId> = battle.groups.iter().filter_map(|g| g.unit).collect();
+    assert!(
+        units.contains(&unit) && units.contains(&rig.theirs),
+        "both armies fight: {units:?}"
+    );
+}
+
+/// The same gate `unit_attack` runs: an unsighted army, the sender's own unit, and a target that is
+/// both or neither a band and a unit are all refused, and nothing is taken.
+#[test]
+fn a_war_party_at_an_unsighted_or_own_army_or_two_targets_or_none_is_refused() {
+    let mut rig = rival_out();
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(rig.home)
+        .unwrap()
+        .militia = PARTY_MILITIA;
+    let working_before = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.home)
+        .unwrap()
+        .working;
+    let refusal = war_party_at_unit(&mut rig.app, rig.home_id, 2, 0, rig.theirs.0).unwrap_err();
+    assert!(refusal.contains("not_sighted"), "{refusal}");
+    sight(&mut rig.app);
+    let both =
+        war_party_at_unit(&mut rig.app, rig.home_id, 2, rig.rival_id.0, rig.theirs.0).unwrap_err();
+    assert!(both.contains("exactly one target"), "{both}");
+    let neither = war_party_at_unit(&mut rig.app, rig.home_id, 2, 0, 0).unwrap_err();
+    assert!(neither.contains("exactly one target"), "{neither}");
+    assert_eq!(
+        rig.app
+            .world
+            .get::<PopulationCohort>(rig.home)
+            .unwrap()
+            .working,
+        working_before,
+        "a refusal takes nobody"
+    );
+    // The sender's own unit: a first war party out, then one sent at it.
+    let first = war_party_at_unit(&mut rig.app, rig.home_id, 2, rig.rival_id.0, 0)
+        .expect("a first goes out");
+    let own = war_party_at_unit(&mut rig.app, rig.home_id, 1, 0, first.0).unwrap_err();
+    assert!(own.contains("own_unit"), "{own}");
+}
+
+/// **`warPartyMax` is the most a war party can take**: `min(militia, workers to spare)`. In the
+/// playtest the militia was 10 and 6 workers were spare; a count above it is refused naming the
+/// binding reason and a count equal to it goes out.
+#[test]
+fn war_party_max_on_the_frame_is_the_lesser_of_the_militia_and_the_workers_to_spare() {
+    let mut rig = rig();
+    {
+        let mut cohort = rig.app.world.get_mut::<PopulationCohort>(rig.home).unwrap();
+        // The Warrior row holds the Squad's DRAFTED (8) of the working age: 14 leaves 6 to spare.
+        cohort.working = Scalar::from_f32(14.0);
+        cohort.sync_size();
+    }
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(rig.home)
+        .unwrap()
+        .militia = 10;
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = frame
+        .populations
+        .iter()
+        .find(|cohort| cohort.band_id == rig.home_id.0)
+        .expect("the band's row");
+    assert_eq!(row.militia, 10);
+    assert_eq!(row.war_party_max, 6, "spare (6) is under the militia (10)");
+    let over = war_party_at_unit(&mut rig.app, rig.home_id, 7, rig.rival_id.0, 0).unwrap_err();
+    assert!(
+        over.contains("6 workers to spare") && over.contains("7 cannot be sent"),
+        "{over}"
+    );
+    war_party_at_unit(&mut rig.app, rig.home_id, 6, rig.rival_id.0, 0)
+        .expect("a party of exactly war_party_max goes out");
 }

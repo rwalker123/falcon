@@ -2442,6 +2442,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     // or city levies from it and the guard that levies them, the two TOE tables and the armed / short
     // headcounts.
     let _ = dict.insert("militia", i64::from(cohort.militia()));
+    // The most a war party from this band can take this turn: min(militia, workers to spare).
+    let _ = dict.insert("war_party_max", i64::from(cohort.warPartyMax()));
     let _ = dict.insert("levied_soldiers", i64::from(cohort.leviedSoldiers()));
     let _ = dict.insert(
         "levy_government",

@@ -377,7 +377,7 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         verb: "war_party",
         aliases: &[],
         summary: "RAISE A WAR PARTY: `<count>` people from a band's militia (its workers, not its levied soldiers) are sent at a rival band's camp with `food=<turns>` of food (default: the walk there and back plus a margin). The party is a temporary unit under your people's box; it is removed when it folds home and the survivors go back to work. The target must be a band your people has met, of another people.",
-        usage: "war_party <faction_id> <band_id> <count> <target_band_id> [food=<turns>]",
+        usage: "war_party <faction_id> <band_id> <count> <target_band_id | unit=<enemy_unit_id>> [food=<turns>]",
     },
     CommandVerbHelp {
         verb: "unit_resize",
@@ -628,6 +628,8 @@ const UNIT_WORD_FOLLOW: &str = "follow";
 const UNIT_WORD_DEFAULT: &str = "default";
 /// The key naming a march's food turns.
 const UNIT_KEY_FOOD: &str = "food";
+/// `war_party ... unit=<enemy_unit_id>`: aim the party at a sighted army instead of a band.
+const UNIT_KEY_UNIT: &str = "unit";
 /// The orders a unit that took a camp may be given.
 const UNIT_VICTORY_WORDS: [&str; 4] = ["raid", "raze", "conquer", "withdraw"];
 /// The `warrior_settings` key naming the army's defence share.
@@ -2009,12 +2011,16 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                             .ok_or(CommandParseError::MissingArgument("count"))?,
                         "war_party count",
                     )?;
-                    let target_band = parse_u64(
-                        parts
-                            .next()
-                            .ok_or(CommandParseError::MissingArgument("target_band_id"))?,
-                        "war_party target band",
-                    )?;
+                    let target = parts
+                        .next()
+                        .ok_or(CommandParseError::MissingArgument("target_band_id"))?;
+                    let (target_band, target_unit) = match target
+                        .strip_prefix(UNIT_KEY_UNIT)
+                        .and_then(|rest| rest.strip_prefix('='))
+                    {
+                        Some(unit) => (0, parse_u64(unit, "war_party target unit")?),
+                        None => (parse_u64(target, "war_party target band")?, 0),
+                    };
                     let mut food_turns = None;
                     if let Some(token) = parts.next() {
                         let value = token
@@ -2027,6 +2033,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         band_id: first_id,
                         count,
                         target_band,
+                        target_unit,
                         food_turns,
                     }
                 }
@@ -3706,9 +3713,16 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
                 band_id,
                 count,
                 target_band,
+                target_unit,
                 food_turns,
             } => {
-                let mut line = format!("war_party {faction_id} {band_id} {count} {target_band}");
+                let mut line = if *target_unit != 0 {
+                    format!(
+                        "war_party {faction_id} {band_id} {count} {UNIT_KEY_UNIT}={target_unit}"
+                    )
+                } else {
+                    format!("war_party {faction_id} {band_id} {count} {target_band}")
+                };
                 if let Some(turns) = food_turns {
                     line.push_str(&format!(" {UNIT_KEY_FOOD}={turns}"));
                 }
@@ -6755,6 +6769,8 @@ mod tests {
             "unit_new 1 3",
             "war_party 1 7 5 9",
             "war_party 1 7 5 9 food=4",
+            "war_party 1 7 5 unit=17",
+            "war_party 1 7 5 unit=17 food=4",
             "unit_resize 1 4 9",
             "unit_disband 1 4",
             "unit_rename 1 4 Old Guard",
@@ -6779,6 +6795,8 @@ mod tests {
             "war_party 1 7",
             "war_party 1 7 many 9",
             "war_party 1 7 5 9 vanguard",
+            "war_party 1 7 5 unit=",
+            "war_party 1 7 5 unit=x",
             "warrior_settings 1 7 militia=half",
             "unit_resize 1 4",
             "unit_orders 1 4",

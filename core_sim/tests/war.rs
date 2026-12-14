@@ -729,6 +729,7 @@ fn second_unit(rig: &mut Rig) -> UnitId {
         rig.home_id.0,
         2,
         rig.rival_id.0,
+        0,
         Some(FIELD_FOOD),
     )
     .expect("the second unit goes out")
@@ -1721,6 +1722,7 @@ fn a_war_party_goes_out_from_the_militia_and_is_removed_when_it_folds_home() {
             rig.home_id.0,
             MILITIA + 1,
             rig.rival_id.0,
+            0,
             Some(FIELD_FOOD)
         )
         .is_err(),
@@ -1733,6 +1735,7 @@ fn a_war_party_goes_out_from_the_militia_and_is_removed_when_it_folds_home() {
             rig.home_id.0,
             0,
             rig.rival_id.0,
+            0,
             None
         )
         .is_err(),
@@ -1753,6 +1756,7 @@ fn a_war_party_goes_out_from_the_militia_and_is_removed_when_it_folds_home() {
         rig.home_id.0,
         PARTY,
         rig.rival_id.0,
+        0,
         Some(FIELD_FOOD),
     )
     .expect("the war party goes out")

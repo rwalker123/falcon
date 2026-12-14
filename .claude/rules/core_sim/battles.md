@@ -293,13 +293,26 @@ of another people as a detached party; the unit stays in the order of battle, ma
   short, (3) takes food by `LocalStore::take_food_mix` up to the **one carry**, the wanted turns being the `food=`
   override or `2 x ceil(distance / pace) + war.food_margin_turns` (the `pace` is `hexes_this_turn(&[Mover::People], ..)`, the band walking pace), and (4) spawns the party
   (`ExpeditionMission::Attack { target, unit, target_name }`) **on its home camp's tile, `ExpeditionPhase::AwaitingOrders`, with `march.phase = Assembling { since_turn: tick }`**: nothing moves it (`advance_war`, `advance_expeditions` and `advance_band_movement` all leave it), and it eats as an away party does. `find_party(world, unit)` finds a unit's party by that mission.
-- **`war_party <faction> <band> <count> <target_band> [food=<turns>]`** (`apply_war_party`) is the militia's way to war:
+- **`war_party <faction> <band> <count> <target_band | unit=<enemy_unit>> [food=<turns>]`** (`apply_war_party`,
+  `UnitOrderAction::WarParty { band_id, count, target_band, target_unit, food_turns }`) is the militia's way to war:
   a **temporary** `UnitKind::WarParty` is created under the people's box with the band as its home, `count` of the band's
   **militia** go out as workers (refused for 0, for more than the militia, for more than the band's working-age workers
   that are not already soldiers, and on every refusal a march has), armed from the band's spare weapons, and it marches
-  exactly as a Squad does. A war party's heads are workers, so no levy row changes. When it folds home (or is
-  recalled and folds) the unit is **removed** and its survivors return to the band as workers (`settle_folded_units`).
-  A band in no tribe has no other way to send an army.
+  exactly as a Squad does. **Exactly one of `target_band` / `target_unit` is non-zero** (both or neither is refused);
+  on the wire `target_unit` is `UnitOrderCommand` field 14, the one `unit_attack` uses. A unit target runs the same gate
+  as `unit_attack` (`resolve_army_target`: `own_unit`, `not_sighted`, a Recon or an Army `MarchTarget`) and launches
+  through `launch_party`, so the party assembles first and then chases and fights in the open (`battle/field.rs`). A band in no tribe, with no Squad,
+  can therefore send its militia at an army in the open. A war party's heads are workers, so no levy row changes. When it
+  folds home (or is recalled and folds) the unit is **removed** and its survivors return to the band as workers
+  (`settle_folded_units`). A band in no tribe has no other way to send an army.
+- **`war_party_limit`** (`army/march.rs`; `WarPartyLimit { militia, spare }`, `.max()`) is the one statement of the most a war
+  party can take: the lesser of the band's militia and its **workers to spare** (`work_pool` less the Warrior row). The
+  count refusals read it and name the binding side ("Band 1 has 6 workers to spare; 10 cannot be sent."), and the
+  snapshot publishes `.max()` as `PopulationCohortState.warPartyMax` (own bands only, appended last; native key
+  `war_party_max`), beside `militia`.
+- **A refused `war_party` files a row labelled "War party not sent"** (`WAR_PARTY_REFUSED_LABEL`, `handle_unit_order` in
+  `bin/server.rs`), the reason as its detail, on the same `BattleRound` channel. Every other `unit_*` refusal keeps the
+  channel's `"<kind> failed"` label (`command_failure_entry`); the label is composed in the sim, not the client.
 - **`unit_supply(food, need_per_turn, weapons) -> UnitSupply { food_turns, in_supply, weapons }`** is the one seam every
   reader of "what does this unit hold" asks (the wire today; the muster and the AI later). `in_supply` is `food_turns > 0`.
 - **`war::advance_war`** (Population stage, an exclusive system, `.after(advance_band_movement)` with
