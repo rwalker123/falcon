@@ -639,8 +639,8 @@ pub use systems::{
     max_faction_starts, requested_archetype_counts, unattended_archetype_counts, ArchetypeCapacity,
 };
 pub use telling::{
-    load_beat_catalog_from_env, load_beat_config_from_env, telling_tick, BeatCatalog,
-    BeatCatalogHandle, BeatCatalogMetadata, BeatChoice, BeatConfig, BeatConfigHandle,
+    load_beat_catalog_from_env, load_beat_config_from_env, resolve_answered_forks, telling_tick,
+    BeatCatalog, BeatCatalogHandle, BeatCatalogMetadata, BeatChoice, BeatConfig, BeatConfigHandle,
     BeatConfigMetadata, BeatDefinition, BeatLedger, BeatTier, ChoiceWrites, CompareOp, EdgeDir,
     ForkAnswerError, ForkResolution, Noun, NounField, PendingFork, Predicate, RenderedChoice,
     SignalSample, WardrobeEntry, TELLING_SEED_SALT,
@@ -1887,6 +1887,12 @@ pub fn build_headless_app() -> App {
             crisis::advance_crisis_system.in_set(TurnStage::Crisis),
         )
         .add_systems(Update, telling::telling_tick.in_set(TurnStage::Telling))
+        // A recorded fork answer lands at the START of turn resolution (the first stage), ahead of
+        // `telling_tick`'s expiry valve, so a recorded answer always beats an auto-defer.
+        .add_systems(
+            Update,
+            telling::resolve_answered_forks.in_set(TurnStage::Influence),
+        )
         // Opinions fade once a turn, in the FIRST stage, so the fade precedes every credit the turn's
         // systems make (stage sets are chained: Influence < ... < Population). It writes only
         // `Goodwill`, which nothing else in Influence touches, so it declares no further edge.

@@ -31,6 +31,8 @@ signal focus_requested(x: int, y: int)
 # receiving band's Dealings tab forward (`BandPanelController.focus_dealings`). The row is
 # non-locating, so it reaches this controller through `panel_requested`, not a map jump.
 signal dealings_focus_requested(band_id: int)
+## An answered CAMP row's `Change ▸` (`surface_id`, `subject`): relayed to `HudLayer`, which hands it to the camp story.
+signal answer_change_requested(surface_id: String, subject: int)
 
 # --- Collaborators (handed in by HudLayer) ---
 var _turn_orb: TurnOrb = null
@@ -84,11 +86,13 @@ var _dealing_attention: Array = []
 # subsequent snapshot. Keyed by beat_id.
 var _auto_opened_forks: Dictionary = {}
 var _fork_panel: NarrativeForkPanel = null
-## True while a battle surface (the battle panel, its replay, the at-the-gates banner) is up: a fork never opens
-## over it. The fork is HELD behind a chip, and End Turn opens it first -- answering it then ends the turn.
-var _card_up: bool = false
-var _end_turn_after_answer: bool = false
-var _held_chip: PanelContainer = null
+## The stage (`docs/plan_panel_stage.md`): the fork is a question it shows, queues or parks, and the waiting rows
+## the orb carries are derived from it.
+var _stage: StageController = null
+## The camp story's answered rows, handed in whole (`set_camp_answered`); cleared by that controller on a turn change.
+var _camp_answered: Array = []
+## The beat the stage is (or will be) showing the fork panel for.
+var _stage_beat: String = ""
 var _voice_medium_id: String = TellingPanel.MEDIUM_ORAL
 
 func _init(turn_orb: TurnOrb, host: Node, telling: TellingPanel, note_sink: Callable) -> void:
@@ -98,7 +102,6 @@ func _init(turn_orb: TurnOrb, host: Node, telling: TellingPanel, note_sink: Call
 	_note_sink = note_sink
 	_connect_turn_orb()
 	_ensure_fork_panel()
-	_turn_orb.advance_interceptor = _intercept_advance
 
 ## Wire the turn orb: it re-emits the existing advance/jump signals, so the Main wiring
 ## (next_turn_requested / alert_focus_requested → MapView.focus_on_tile) is unchanged — the orb just
@@ -114,6 +117,8 @@ func _connect_turn_orb() -> void:
 		_turn_orb.proposal_action_requested.connect(_on_turn_orb_proposal_action)
 	if not _turn_orb.is_connected("panel_requested", Callable(self, "_on_turn_orb_panel_requested")):
 		_turn_orb.panel_requested.connect(_on_turn_orb_panel_requested)
+	if not _turn_orb.is_connected("answer_change_requested", Callable(self, "_on_answer_change_requested")):
+		_turn_orb.answer_change_requested.connect(_on_answer_change_requested)
 
 # ---- The Telling: the fork decision surface --------------------------------
 
@@ -127,10 +132,31 @@ func _ensure_fork_panel() -> void:
 	_fork_panel = NarrativeForkPanel.new()
 	_fork_panel.name = "NarrativeForkPanel"
 	_fork_panel.answer_selected.connect(_on_fork_answer_selected)
+	_fork_panel.dismissed.connect(_on_fork_dismissed)
 	_fork_panel.narration_requested.connect(
 		func(text: String) -> void: narration_requested.emit(PackedStringArray([text])))
 	_fork_panel.narration_stopped.connect(func() -> void: narration_stopped.emit())
 	_host.add_child(_fork_panel)
+
+## The stage, handed over by `HudLayer` right after construction (it is built first, so this is a plain hand-over).
+func set_stage(stage: StageController) -> void:
+	_stage = stage
+
+## The strip's badge was pressed: open the orb's attention list (the waiting questions are rows in it).
+func open_attention_list() -> void:
+	if _turn_orb != null:
+		_turn_orb.open_popover()
+
+## The stage's held/waiting set changed: the waiting rows follow it.
+func on_stage_changed() -> void:
+	_push_attention()
+
+## The camp story's answered rows (the same `{label, detail, kind, panel_subject}` shape the fork's are).
+func set_camp_answered(rows: Array) -> void:
+	if _camp_answered == rows:
+		return
+	_camp_answered = rows
+	_push_attention()
 
 ## Cache the PLAYER faction's pending forks and rebuild the orb registry.
 ##
@@ -138,8 +164,33 @@ func _ensure_fork_panel() -> void:
 ## field), so this is never reached with "absent means cleared" semantics.
 func update_pending_forks(forks_variant: Variant) -> void:
 	_pending_forks = _faction_rows(forks_variant, "forks")
+	_forget_gone_beats()
+	_drop_resolved_fork()
 	_push_attention()
 	_maybe_auto_open_fork()
+
+## A beat that left the wire is a beat that may be asked again: the once-per-beat latch only covers a beat still pending.
+func _forget_gone_beats() -> void:
+	var live := {}
+	for fork_variant in _pending_forks:
+		if fork_variant is Dictionary:
+			live[String((fork_variant as Dictionary).get("beat_id", ""))] = true
+	for beat in _auto_opened_forks.keys():
+		if not live.has(beat):
+			_auto_opened_forks.erase(beat)
+
+## The turn resolved the fork the stage held or kept waiting (it is gone from the wire): off the stage with it.
+func _drop_resolved_fork() -> void:
+	if _stage_beat == "":
+		return
+	for fork_variant in _pending_forks:
+		if fork_variant is Dictionary and String((fork_variant as Dictionary).get("beat_id", "")) == _stage_beat:
+			return
+	_stage_beat = ""
+	var held := _stage.is_open(HudStageVocab.ID_FORK)
+	_stage.withdraw(HudStageVocab.ID_FORK)
+	if held:
+		_fork_panel.close()
 
 ## Cache the PLAYER faction's stance axes — what the people's behaviour and their answers together say
 ## about who they are. Displayed by the fork panel; no other consumer yet.
@@ -280,26 +331,76 @@ func _push_attention() -> void:
 	attention.append_array(_loadout_attention)
 	attention.append_array(_dealing_attention)
 	attention.append_array(_pending_fork_attention())
+	attention.append_array(_waiting_attention())
 	_turn_orb.set_attention(attention)
+	_turn_orb.set_answered(_answered_rows())
 
-## Producer 6 — a narrative fork awaiting an answer. One row per pending fork, `blocking` so the orb
-## disables its `Advance ▸` footer (the client-side end-turn gate; the server never blocks).
+## Is this pending fork answered? The sim keeps an answered fork in `pending_forks` until the turn resolves, with
+## `answered_choice` naming the choice on record (`""` = unanswered).
+static func _is_answered(fork: Dictionary) -> bool:
+	return String(fork.get("answered_choice", "")) != ""
+
+## Producer 6 — a narrative fork awaiting an answer. One row per UNANSWERED pending fork, `blocking` so the orb
+## disables its `Advance ▸` footer (the client-side end-turn gate; the server never blocks). An answered fork is
+## not a row here: it is an answered row (`_answered_rows`), which neither counts nor blocks.
 func _pending_fork_attention() -> Array:
 	var rows: Array = []
 	var register := NarrativeForkPanel.load_voice_register()
 	for fork_variant in _pending_forks:
-		if not (fork_variant is Dictionary):
+		if not (fork_variant is Dictionary) or _is_answered(fork_variant):
 			continue
 		var fork: Dictionary = fork_variant
 		rows.append({
 			"kind": HudAttentionVocab.ATTENTION_KIND_DECISION,
 			"severity": HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL,
-			"blocking": not _card_up,
+			"blocking": true,
 			"label": HudAttentionVocab.ATTENTION_DECISION_LABEL,
 			"detail": _fork_row_detail(fork, register),
 			"x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING,
 		})
 	return rows
+
+## A row for each question the stage holds back (the camp warning, At the gates, the battle panel): `Open ▸` takes the
+## stage. The fork is not repeated here -- it has its own `decision` row.
+func _waiting_attention() -> Array:
+	var rows: Array = []
+	if _stage == null:
+		return rows
+	for waiting in _stage.waiting():
+		var id := String(waiting["id"])
+		if id == HudStageVocab.ID_FORK:
+			continue
+		rows.append({
+			"kind": HudAttentionVocab.waiting_kind(id),
+			"severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+			"label": String(waiting["title"]),
+			"detail": HudAttentionVocab.ATTENTION_WAITING_DETAIL,
+			"x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING,
+		})
+	return rows
+
+## The answered rows: the answered forks, then the camp story's. Not entries -- see `TurnOrb.set_answered`.
+func _answered_rows() -> Array:
+	var rows: Array = []
+	var register := NarrativeForkPanel.load_voice_register()
+	for fork_variant in _pending_forks:
+		if not (fork_variant is Dictionary) or not _is_answered(fork_variant):
+			continue
+		var fork: Dictionary = fork_variant
+		rows.append({
+			"kind": HudAttentionVocab.ATTENTION_KIND_ANSWERED_DECISION,
+			"label": HudAttentionVocab.ATTENTION_DECISION_LABEL,
+			"detail": _choice_label(fork, String(fork.get("answered_choice", "")), register),
+		})
+	rows.append_array(_camp_answered)
+	return rows
+
+## The words of the choice `choice_id` on `fork`, in the player's register.
+func _choice_label(fork: Dictionary, choice_id: String, register: String) -> String:
+	for choice_variant in fork.get("choices", []):
+		if choice_variant is Dictionary and String((choice_variant as Dictionary).get("choice_id", "")) == choice_id:
+			return NarrativeForkPanel.text_in_register((choice_variant as Dictionary).get("label", []), register)
+	return choice_id
 
 ## The orb row's one-line taste of the question. The narration is a paragraph and orb rows CLIP, so it is
 ## truncated here on purpose — the full telling is the panel's job.
@@ -309,17 +410,8 @@ func _fork_row_detail(fork: Dictionary, register: String) -> String:
 		return narration
 	return narration.substr(0, HudAttentionVocab.ATTENTION_DECISION_DETAIL_MAX_CHARS).strip_edges() + HudAttentionVocab.ATTENTION_DECISION_DETAIL_ELLIPSIS
 
-## A battle surface came up or went away. Up: a fork is held (not opened, not gating the orb) behind a chip. Down: a
-## held fork opens as it would have.
 var _battle_caption: PanelContainer = null
 var _battle_caption_text := ""
-
-func set_card_up(busy: bool) -> void:
-	if busy == _card_up:
-		return
-	_card_up = busy
-	_push_attention()
-	_maybe_auto_open_fork()
 
 ## The End-turn control's caption while a camp has an army at its gates ("End turn · battle at <camp>"); `""` clears it.
 func set_battle_caption(text: String) -> void:
@@ -359,84 +451,67 @@ func _refresh_battle_caption() -> void:
 		_battle_caption.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_battle_caption.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		_battle_caption.offset_right = -HudCampStoryVocab.CHIP_MARGIN_RIGHT
-		_battle_caption.offset_bottom = -(HudCampStoryVocab.CHIP_MARGIN_BOTTOM + HudCampStoryVocab.CHIP_STACK_STEP)
+		_battle_caption.offset_bottom = -HudCampStoryVocab.CHIP_MARGIN_BOTTOM
 		_battle_caption.z_index = HudCampStoryVocab.CHIP_Z
 		_host.add_child(_battle_caption)
 	(_battle_caption.get_node("Text") as Label).text = _battle_caption_text
 	_battle_caption.visible = true
 
-func is_fork_held() -> bool:
-	return _card_up and not _pending_forks.is_empty()
-
-## End Turn while a fork is held: open the question first, and end the turn when it is answered.
-func _intercept_advance() -> bool:
-	if not is_fork_held():
-		return false
-	_end_turn_after_answer = true
-	_open_fork_panel()
-	return true
-
-func _refresh_held_chip() -> void:
-	var show_chip := is_fork_held()
-	if show_chip and _held_chip == null:
-		_held_chip = PanelContainer.new()
-		_held_chip.name = "ForkHeldChip"
-		_held_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var label := Label.new()
-		label.text = HudCampStoryVocab.FORK_HELD_CHIP
-		label.add_theme_font_size_override("font_size", HudCampStoryVocab.CHIP_FONT_SIZE)
-		label.add_theme_color_override("font_color", HudStyle.INK)
-		_held_chip.add_child(label)
-		var box := StyleBoxFlat.new()
-		box.bg_color = HudStyle.PANEL_SOLID
-		box.border_color = HudStyle.LINE_SOFT
-		box.set_border_width_all(1)
-		box.set_corner_radius_all(HudCampStoryVocab.CHIP_RADIUS)
-		box.content_margin_left = HudCampStoryVocab.CHIP_PAD_X
-		box.content_margin_right = HudCampStoryVocab.CHIP_PAD_X
-		box.content_margin_top = HudCampStoryVocab.CHIP_PAD_Y
-		box.content_margin_bottom = HudCampStoryVocab.CHIP_PAD_Y
-		_held_chip.add_theme_stylebox_override("panel", box)
-		_held_chip.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-		_held_chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		_held_chip.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		_held_chip.offset_right = -HudCampStoryVocab.CHIP_MARGIN_RIGHT
-		_held_chip.offset_bottom = -HudCampStoryVocab.CHIP_MARGIN_BOTTOM
-		_held_chip.z_index = HudCampStoryVocab.CHIP_Z
-		_host.add_child(_held_chip)
-	if _held_chip != null:
-		_held_chip.visible = show_chip
-
-func held_chip() -> Control:
-	return _held_chip
-
 ## Open the panel automatically the FIRST time a fork appears — an identity-defining moment should not
 ## wait behind a click. Tracked by beat_id so a dismissed fork does not re-open every snapshot.
 func _maybe_auto_open_fork() -> void:
-	_refresh_held_chip()
-	if _card_up:
-		return
-	var fork := _first_pending_fork()
+	var fork := _first_unanswered_fork()
 	if fork.is_empty():
 		return
 	var beat_id := String(fork.get("beat_id", ""))
 	if beat_id == "" or _auto_opened_forks.has(beat_id):
 		return
 	_auto_opened_forks[beat_id] = true
-	_open_fork_panel()
+	_ask_fork(fork)
 
-func _first_pending_fork() -> Dictionary:
+func _first_unanswered_fork() -> Dictionary:
 	for fork_variant in _pending_forks:
-		if fork_variant is Dictionary:
+		if fork_variant is Dictionary and not _is_answered(fork_variant):
 			return fork_variant
 	return {}
 
-func _open_fork_panel() -> void:
+func _first_answered_fork() -> Dictionary:
+	for fork_variant in _pending_forks:
+		if fork_variant is Dictionary and _is_answered(fork_variant):
+			return fork_variant
+	return {}
+
+## The game asks the question: it takes the stage when the stage is empty and WAITS (an orb row, the strip's badge)
+## when it is not.
+func _ask_fork(fork: Dictionary) -> void:
 	_ensure_fork_panel()
-	var fork := _first_pending_fork()
+	_stage_beat = String(fork.get("beat_id", ""))
+	_stage.ask(HudStageVocab.ID_FORK, _fork_panel, HudStageVocab.TITLE_FORK, _present_fork,
+		_fork_panel.close)
+
+func _present_fork() -> void:
+	for fork_variant in _pending_forks:
+		if fork_variant is Dictionary and String((fork_variant as Dictionary).get("beat_id", "")) == _stage_beat:
+			_fork_panel.show_fork(fork_variant)
+			return
+
+## An orb row (or the badge) asked for the fork: it takes the stage now.
+func _open_fork_panel(fork: Dictionary) -> void:
 	if fork.is_empty():
 		return
-	_fork_panel.show_fork(fork)
+	_ensure_fork_panel()
+	if _stage.is_open(HudStageVocab.ID_FORK):
+		_stage_beat = String(fork.get("beat_id", ""))
+		_stage.bring_forward(HudStageVocab.ID_FORK)
+		_present_fork()
+		return
+	_ask_fork(fork)
+	if not _stage.is_open(HudStageVocab.ID_FORK):
+		_stage.take(HudStageVocab.ID_FORK)
+
+## The fork panel's own `✕`: "not now", the question goes back to the orb's list unanswered.
+func _on_fork_dismissed() -> void:
+	_stage.not_now(HudStageVocab.ID_FORK)
 
 ## A non-locating orb row was activated. The orb reports only the KIND; this controller owns which panel a
 ## kind opens, so a future non-locating producer needs no orb change.
@@ -450,7 +525,10 @@ func _open_fork_panel() -> void:
 ## named. A row that opened on whatever filter the player last set would make them hunt for it.
 func _on_turn_orb_panel_requested(kind: String, subject: int) -> void:
 	if kind == HudAttentionVocab.ATTENTION_KIND_DECISION:
-		_open_fork_panel()
+		_open_fork_panel(_first_unanswered_fork())
+		return
+	if HudAttentionVocab.is_waiting_kind(kind):
+		_stage.bring_forward(HudAttentionVocab.waiting_surface(kind))
 		return
 	if kind == HudDealingsVocab.ATTENTION_KIND_DEALING:
 		# The row's own band, carried as its panel subject: the dealing is addressed to ONE band and
@@ -475,34 +553,37 @@ func _on_turn_orb_panel_requested(kind: String, subject: int) -> void:
 	if kind == HudAttentionVocab.ATTENTION_KIND_KNOWLEDGE_LEARNED:
 		_knowledge.open_on_filter(HudKnowledgeVocab.FILTER_NEW)
 
-## The player answered. Drop the fork from the local cache OPTIMISTICALLY (so the orb's gate lifts
-## immediately) and let the next snapshot be authoritative.
+## The player answered (or changed their answer). The sim keeps the fork -- and its `answered_choice` -- until the turn
+## resolves, so the local cache is updated in place (so the orb's gate lifts and the answered row appears at once) and
+## the next snapshot is authoritative. The card leaves the stage; a re-answer sends the command again.
 func _on_fork_answer_selected(payload: Dictionary) -> void:
 	var beat_id := String(payload.get("beat_id", ""))
 	var choice_id := String(payload.get("choice_id", ""))
 	if beat_id == "" or choice_id == "":
 		return
-	var remaining: Array = []
 	for fork_variant in _pending_forks:
 		if fork_variant is Dictionary and String((fork_variant as Dictionary).get("beat_id", "")) == beat_id:
-			continue
-		remaining.append(fork_variant)
-	_pending_forks = remaining
+			(fork_variant as Dictionary)["answered_choice"] = choice_id
+	_stage.withdraw(HudStageVocab.ID_FORK)
 	_push_attention()
-	_refresh_held_chip()
 	emit_signal("answer_fork_requested", {
 		"faction": HudConst.PLAYER_FACTION_ID,
 		"beat_id": beat_id,
 		"choice_id": choice_id,
 	})
-	if _end_turn_after_answer:
-		_end_turn_after_answer = false
-		emit_signal("advance_requested")
+
+## An answered row's `Change ▸`: the fork reopens on the stage with the answer on record outlined.
+func _on_answer_change_requested(kind: String, subject: int) -> void:
+	if kind == HudAttentionVocab.ATTENTION_KIND_ANSWERED_DECISION:
+		_open_fork_panel(_first_answered_fork())
+		return
+	if HudAttentionVocab.is_answered_camp_kind(kind):
+		answer_change_requested.emit(HudAttentionVocab.answered_camp_surface(kind), subject)
 
 ## Is a fork holding the turn? Read by the Inspector-path advance note (the dev toolbar and autoplay are
 ## deliberately NOT gated — see docs/plan_the_telling.md).
 func has_pending_fork() -> bool:
-	return not _pending_forks.is_empty()
+	return not _first_unanswered_fork().is_empty()
 
 ## The dev toolbar / autoplay advanced past an unanswered fork. Not a gate — a RECEIPT: the server will
 ## expire the fork to its defer branch, which is a real narrative outcome, so a developer who skipped the

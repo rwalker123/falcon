@@ -1284,7 +1284,7 @@ worker count (0 unassigns; clamps to free headroom); **`cancel_order <faction_id
 [all|work|roles]`** clears the assignments its **scope** names — `all` (the default when the token is
 omitted, and the historical behaviour) clears every assignment **and** stops movement (fully idle),
 `work` unassigns only the worked Forage/Hunt sources, `roles` clears only the Scout/Warrior standing
-roles. **The two narrow scopes never touch `BandTravel`** — moving is not working, so unassigning a
+roles, `travel` clears **only** the pending `BandTravel` (worked sources and roles stay; a `departed` band is stopped where it stands, as `all` does; refused with "…has no move to cancel." when no move is pending — the camp card's "Move the band" answer is undone with it). **`work` and `roles` never touch `BandTravel`** — moving is not working, so unassigning a
 band's sources must not strand it mid-journey — and the rejection is **scope-aware**: a band with
 sources but no roles accepts `work` and refuses `roles` ("…has no standing roles to clear."), rather
 than claiming it is idle. The scope rides the wire as `CancelOrderCommand.scope` (absent == `all`);

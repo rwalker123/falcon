@@ -443,3 +443,33 @@ const PROPOSAL_ACTION_APPROVE := "approve"
 const PROPOSAL_ACTION_DEFER := "defer"
 ## The amber block's wash opacity over the popover card.
 const PROPOSAL_WASH_ALPHA := 0.14
+
+## **A QUESTION WAITING FOR THE STAGE** (`docs/plan_panel_stage.md`): the game asked while another surface held the
+## stage, so the question is a row here instead. The kind is a PREFIX plus the stage's surface id (`waiting:camp_gates`),
+## so one producer serves every question the stage holds -- the camp warning, At the gates, the battle panel -- and a
+## new question needs no new kind. The fork keeps its own `decision` row.
+const ATTENTION_KIND_WAITING_PREFIX := "waiting:"
+const ATTENTION_WAITING_DETAIL := "waiting while you finish here"
+
+## An ANSWERED fork's row kind (the orb's `Change ▸` rows, not entries). Camp answers carry `answered_camp:` + the
+## surface id.
+const ATTENTION_KIND_ANSWERED_DECISION := "answered_decision"
+const ATTENTION_KIND_ANSWERED_CAMP_PREFIX := "answered_camp:"
+
+static func waiting_kind(surface_id: String) -> String:
+    return ATTENTION_KIND_WAITING_PREFIX + surface_id
+
+static func is_waiting_kind(kind: String) -> bool:
+    return kind.begins_with(ATTENTION_KIND_WAITING_PREFIX)
+
+static func waiting_surface(kind: String) -> String:
+    return kind.trim_prefix(ATTENTION_KIND_WAITING_PREFIX)
+
+static func answered_camp_kind(surface_id: String) -> String:
+    return ATTENTION_KIND_ANSWERED_CAMP_PREFIX + surface_id
+
+static func is_answered_camp_kind(kind: String) -> bool:
+    return kind.begins_with(ATTENTION_KIND_ANSWERED_CAMP_PREFIX)
+
+static func answered_camp_surface(kind: String) -> String:
+    return kind.trim_prefix(ATTENTION_KIND_ANSWERED_CAMP_PREFIX)

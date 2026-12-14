@@ -1452,9 +1452,10 @@ func _on_map_tile_selected(tile_info: Dictionary) -> void:
 # node state; every grammar below is quoted from `sim_runtime/src/command_text.rs`'s `usage:`
 # strings, which are the authority.
 
-## `cancel_order <faction_id> [band_id] [all|work|roles]` — scope is `all` / `work` / `roles` (the
-## server rejects anything else as a parse error). `work` clears Forage + Hunt only, leaving standing
-## roles, parties and an in-progress move alone; the Work zone's bulk action sends that.
+## `cancel_order <faction_id> [band_id] [all|work|roles|travel]` — scope is `all` / `work` / `roles` / `travel`
+## (the server rejects anything else as a parse error). `work` clears Forage + Hunt only, leaving standing
+## roles, parties and an in-progress move alone; the Work zone's bulk action sends that. `travel` cancels the
+## band's move order and nothing else; changing the camp's "Move the band away" answer sends that.
 static func format_cancel_order(band: Dictionary, scope: String) -> Dictionary:
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     if band_id == HudConst.NO_BAND_ID:
@@ -1462,7 +1463,8 @@ static func format_cancel_order(band: Dictionary, scope: String) -> Dictionary:
     var faction := int(band.get("faction", HudConst.PLAYER_FACTION_ID))
     return {
         "line": "cancel_order %d %d %s" % [faction, band_id, scope],
-        "message": "Clear labor assignments (%s) for band." % scope,
+        "message": "Cancel the band's move." if scope == HudCampStoryVocab.CANCEL_SCOPE_TRAVEL \
+            else "Clear labor assignments (%s) for band." % scope,
     }
 
 # THE FLOOR'S WIRE SPELLING — two decimals, which is finer than the slider's own `FLOOR_STEP` (5%)
@@ -3456,11 +3458,16 @@ const ESC_TARGETING := "targeting"
 const ESC_VERB_FORM := "verb_form"
 const ESC_WORK_INSPECTOR := "work_inspector"
 const ESC_KNOWLEDGE_DETAIL := "knowledge_detail"
+## **THE STAGE'S BACK** (`docs/plan_panel_stage.md`): every opened screen and every question the game asked is on the
+## stage, and ESC is one step of its Back -- the tab to the left, or on the leftmost one a close (a work screen) or
+## "not now" (a question). It sits behind every step above (a compose sheet, a pick, a verb form, the work inspector,
+## a knowledge reading are all INSIDE or ABOVE a stage card) and ahead of the pause menu.
+const ESC_STAGE_BACK := "stage_back"
 const ESC_PAUSE := "pause"
 
 static func escape_claimant(pause_open: bool, compose_open: bool, targeting: bool,
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
-        opening_card_open: bool = false) -> String:
+        opening_card_open: bool = false, stage_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if opening_card_open:
@@ -3475,6 +3482,8 @@ static func escape_claimant(pause_open: bool, compose_open: bool, targeting: boo
         return ESC_WORK_INSPECTOR
     if knowledge_detail_open:
         return ESC_KNOWLEDGE_DETAIL
+    if stage_open:
+        return ESC_STAGE_BACK
     return ESC_PAUSE
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -3491,7 +3500,8 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_work_inspector_open") and bool(hud.call("is_work_inspector_open")),
             hud != null and hud.has_method("is_knowledge_detail_open") and bool(hud.call("is_knowledge_detail_open")),
             hud != null and hud.has_method("is_verb_form_open") and bool(hud.call("is_verb_form_open")),
-            hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")))
+            hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")),
+            hud != null and hud.has_method("is_stage_open") and bool(hud.call("is_stage_open")))
         match claimant:
             ESC_RESUME:
                 # A nested menu surface (the Manuals reader) closes first; the menu itself only
@@ -3516,6 +3526,9 @@ func _unhandled_input(event: InputEvent) -> void:
                 get_viewport().set_input_as_handled()
             ESC_KNOWLEDGE_DETAIL:
                 hud.call("close_knowledge_detail")
+                get_viewport().set_input_as_handled()
+            ESC_STAGE_BACK:
+                hud.call("stage_back")
                 get_viewport().set_input_as_handled()
             _:
                 _show_pause_menu()

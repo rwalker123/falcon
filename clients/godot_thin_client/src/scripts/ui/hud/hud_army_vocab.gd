@@ -528,7 +528,7 @@ const ATTACK_CONFIRM := "Attack"
 const ATTACK_CANCEL := "Cancel"
 const ATTACK_NONE := "No Squad can go. Levy soldiers into one first."
 const ATTACK_WIDTH := 320.0
-const ATTACK_PLACEMENT_X := 1.0
+const ATTACK_PLACEMENT_X := 0.5
 
 # ---- Units on a hex (the selection card's rows and the sighted-army card) ------------------------------------
 

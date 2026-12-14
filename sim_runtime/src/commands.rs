@@ -1923,7 +1923,7 @@ pub struct EspionageGeneratorUpdate {
 /// everything.
 ///
 /// [`CancelScope::All`] is the default (an absent wire/text token decodes to it) and keeps the
-/// historical behaviour. The two narrow scopes deliberately leave travel alone: moving is not
+/// historical behaviour. `Work` and `Roles` deliberately leave travel alone: moving is not
 /// working, so unassigning a band's sources must not also strand it mid-journey.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CancelScope {
@@ -1934,6 +1934,8 @@ pub enum CancelScope {
     Work,
     /// Standing roles only (Scout/Warrior). Sources and travel untouched.
     Roles,
+    /// The pending move only (`BandTravel`). Worked sources and roles untouched.
+    Travel,
 }
 
 impl CancelScope {
@@ -1943,6 +1945,7 @@ impl CancelScope {
             CancelScope::All => "all",
             CancelScope::Work => "work",
             CancelScope::Roles => "roles",
+            CancelScope::Travel => "travel",
         }
     }
 
@@ -1953,6 +1956,7 @@ impl CancelScope {
             "all" => Some(CancelScope::All),
             "work" => Some(CancelScope::Work),
             "roles" => Some(CancelScope::Roles),
+            "travel" => Some(CancelScope::Travel),
             _ => None,
         }
     }

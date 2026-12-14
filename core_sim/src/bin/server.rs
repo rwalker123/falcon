@@ -31,12 +31,11 @@ use core_sim::turn_profile;
 use core_sim::{
     apply_port_base, carry_runtime_owned_fields, carry_world_identity,
     load_simulation_config_for_new_world, resolve_active_profile, BandBench, BandEquipment,
-    BandTravel, BandWorkforce, BeatCatalogHandle, BeatConfigHandle, BeatLedger, BenchQueueError,
-    BuildSource, CombatConfigHandle, Expedition, ExpeditionConfigHandle, ExpeditionMission,
-    ExpeditionPhase, FoodMix, ForkAnswerError, HuntingParty, KitChoice, KitJob, LaborAllocation,
-    LaborTarget, LadderConfig, LadderConfigHandle, LocalStore, MaterialDraw, ResidentBand,
-    SourcePriority, TransferCause, TransferCrossing, TransferDirection, UpkeepFundMode,
-    MIN_ORDER_COUNT,
+    BandTravel, BandWorkforce, BeatCatalogHandle, BeatLedger, BenchQueueError, BuildSource,
+    CombatConfigHandle, Expedition, ExpeditionConfigHandle, ExpeditionMission, ExpeditionPhase,
+    FoodMix, ForkAnswerError, HuntingParty, KitChoice, KitJob, LaborAllocation, LaborTarget,
+    LadderConfig, LadderConfigHandle, LocalStore, MaterialDraw, ResidentBand, SourcePriority,
+    TransferCause, TransferCrossing, TransferDirection, UpkeepFundMode, MIN_ORDER_COUNT,
 };
 // Used by the test modules (through `use super::*`) and by nothing in the server proper since the
 // bench's recipe check moved to `core_sim::command_seam`. Not `#[cfg(test)]`: the first such marker
@@ -6123,6 +6122,8 @@ fn cancel_scope_clears(scope: CancelScope, target: &LaborTarget) -> bool {
             LaborTarget::Forage { .. } | LaborTarget::Hunt { .. }
         ),
         CancelScope::Roles => matches!(target, LaborTarget::Scout | LaborTarget::Warrior),
+        // Travel is the move alone: no labor row is a travel row.
+        CancelScope::Travel => false,
     }
 }
 
@@ -6134,6 +6135,7 @@ fn cancel_scope_nothing_to_clear(scope: CancelScope, band_label: &str) -> String
         CancelScope::All => format!("{band_label} has no active order to cancel."),
         CancelScope::Work => format!("{band_label} has no worked sources to unassign."),
         CancelScope::Roles => format!("{band_label} has no standing roles to clear."),
+        CancelScope::Travel => format!("{band_label} has no move to cancel."),
     }
 }
 
@@ -6144,6 +6146,7 @@ fn cancel_scope_applied_message(scope: CancelScope, band_label: &str) -> String 
         CancelScope::All => format!("{band_label} stood down"),
         CancelScope::Work => format!("{band_label} unassigned its worked sources"),
         CancelScope::Roles => format!("{band_label} cleared its standing roles"),
+        CancelScope::Travel => format!("{band_label} will stay where it is"),
     }
 }
 
@@ -6213,8 +6216,8 @@ fn handle_set_starting_loadout(
 
 /// Clear the labor assignments `scope` names on a band — every one plus any in-progress move under
 /// [`CancelScope::All`] (the band goes fully idle), the worked Forage/Hunt sources under `Work`, or
-/// the Scout/Warrior roles under `Roles`. The narrow scopes deliberately leave [`BandTravel`] alone:
-/// moving is not working. Rejects when *the requested scope* has nothing to clear, so a stray
+/// the Scout/Warrior roles under `Roles`, or only the [`BandTravel`] under `Travel` (departed or not,
+/// as `All` does). `Work` and `Roles` leave travel alone: moving is not working. Rejects when *the requested scope* has nothing to clear, so a stray
 /// invocation reports a failure rather than a misleading "stood down".
 fn handle_cancel_order(
     app: &mut bevy::prelude::App,
@@ -6232,7 +6235,7 @@ fn handle_cancel_order(
         return;
     };
 
-    let clears_travel = matches!(scope, CancelScope::All);
+    let clears_travel = matches!(scope, CancelScope::All | CancelScope::Travel);
     let has_task = {
         let entity = app.world.entity(band.entity);
         (clears_travel && entity.contains::<BandTravel>())
@@ -6305,11 +6308,10 @@ fn handle_cancel_order(
 
 /// **Answer a pending narrative fork** (The Telling's fork tier).
 ///
-/// The choice's writes land in the `BeatLedger` — declared stance offsets and consequence flags —
-/// the beat is marked fired *now* (a fork is fired when answered, not when posted), the answer is
-/// remembered, a deferring choice re-arms the beat, and the choice's echo joins the command feed
-/// under `NarrativeFork` so the decision is part of the story record rather than a silent state
-/// change.
+/// This **records** the choice on the pending fork and nothing else: the answer is a setting until
+/// the turn resolves, like every other order, so a second answer replaces the first. The choice's
+/// writes, the fired mark, the re-arm and the echo on the command feed all land at the start of
+/// turn resolution (`telling::resolve_answered_forks`, `TurnStage::Influence`).
 ///
 /// **This is a pure ledger mutation — nothing here gates a turn.** The turn gate for an unanswered
 /// fork is client-side; the server's counterpart is the expiry valve in `telling_tick`, which
@@ -6322,18 +6324,10 @@ fn handle_answer_fork(
     choice_id: String,
 ) {
     let catalog = app.world.resource::<BeatCatalogHandle>().get();
-    let default_register = app
-        .world
-        .resource::<BeatConfigHandle>()
-        .get()
-        .voice
-        .default_register
-        .clone();
-    let tick = app.world.resource::<SimulationTick>().0;
 
     let outcome = {
         let mut ledger = app.world.resource_mut::<BeatLedger>();
-        ledger.answer_fork(&catalog, faction, &beat_id, &choice_id, tick)
+        ledger.answer_fork(&catalog, faction, &beat_id, &choice_id)
     };
 
     match outcome {
@@ -6355,22 +6349,13 @@ fn handle_answer_fork(
             faction,
             format!("'{beat_id}' offers no answer called '{choice_id}'."),
         ),
-        Ok(resolution) => {
+        Ok(()) => {
             info!(
                 target: "shadow_scale::analytics",
-                event = "telling_fork_answered",
+                event = "telling_fork_recorded",
                 faction = faction.0,
-                beat = %resolution.beat_id,
-                choice = %resolution.choice_id,
-                wardrobe = %resolution.wardrobe_id,
-            );
-            push_command_event(
-                app,
-                tick,
-                CommandEventKind::NarrativeFork,
-                faction,
-                resolution.echo_line(&default_register),
-                Some(format!("{} resolved=answered", resolution.detail())),
+                beat = %beat_id,
+                choice = %choice_id,
             );
         }
     }
@@ -23440,6 +23425,65 @@ mod tests {
         assert!(
             !app.world.entity(band).contains::<BandTravel>(),
             "`all` stops the band's move"
+        );
+    }
+
+    /// `travel` clears the pending move only: the worked sources and roles stay staffed, and a band
+    /// already on the road (`departed`) is stopped too, as `all` does.
+    #[test]
+    fn cancel_order_travel_stops_the_move_and_leaves_the_labor_rows() {
+        let mut app = build_test_app();
+        let faction = FactionId(0);
+        let (band, _) = spawn_band_working_every_target(&mut app, faction);
+        let kinds_before = staffed_kinds(&app, band);
+        handle_move_band(&mut app, faction, None, 2, 2);
+        assert!(app.world.entity(band).contains::<BandTravel>());
+
+        handle_cancel_order(&mut app, faction, None, CancelScope::Travel);
+
+        assert!(
+            !app.world.entity(band).contains::<BandTravel>(),
+            "`travel` stops the move"
+        );
+        assert_eq!(
+            staffed_kinds(&app, band),
+            kinds_before,
+            "worked sources and roles are untouched"
+        );
+
+        handle_move_band(&mut app, faction, None, 2, 2);
+        app.world
+            .entity_mut(band)
+            .get_mut::<BandTravel>()
+            .expect("travelling")
+            .departed = true;
+        handle_cancel_order(&mut app, faction, None, CancelScope::Travel);
+        assert!(
+            !app.world.entity(band).contains::<BandTravel>(),
+            "a departed band is stopped where it stands, as `all` does"
+        );
+        assert_eq!(staffed_kinds(&app, band), kinds_before);
+    }
+
+    /// With no move pending, `travel` is refused rather than reported as a stand-down, even though
+    /// the band is busy with work.
+    #[test]
+    fn cancel_order_travel_refuses_when_the_band_has_no_move() {
+        let mut app = build_test_app();
+        let faction = FactionId(0);
+        let (band, _) = spawn_band_working_every_target(&mut app, faction);
+        let kinds_before = staffed_kinds(&app, band);
+
+        handle_cancel_order(&mut app, faction, None, CancelScope::Travel);
+
+        assert_eq!(staffed_kinds(&app, band), kinds_before, "nothing cleared");
+        let log = app.world.resource::<core_sim::CommandEventLog>();
+        assert!(
+            !log.iter().any(|e| e
+                .detail
+                .as_deref()
+                .is_some_and(|d| d.contains("status=cancelled"))),
+            "a refusal is not reported as a cancel"
         );
     }
 

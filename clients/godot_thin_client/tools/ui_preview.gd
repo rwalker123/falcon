@@ -78,6 +78,8 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/sighting.gd",
 	"res://tools/ui_preview/chapters/unit_symbols.gd",
 	"res://tools/ui_preview/chapters/camp_story.gd",
+	"res://tools/ui_preview/chapters/stage.gd",
+	"res://tools/ui_preview/chapters/stage_narrow.gd",
 	"res://tools/ui_preview/chapters/war_party_pick.gd",
 ]
 
