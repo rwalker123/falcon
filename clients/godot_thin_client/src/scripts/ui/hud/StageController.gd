@@ -407,10 +407,14 @@ func _remove_at(at: int, callback: String, settle: bool = true) -> void:
 	var slot: Control = entry["slot"]
 	if slot != null and is_instance_valid(slot):
 		slot.visible = false
+	# **THE SHOWING ENTRY STAYS SHOWING unless it is the one removed**: an entry behind it only shifts its index; the
+	# showing one falls back to the tab on its left (else the new first), the Back rule.
 	if _history.is_empty():
 		_showing = -1
-	else:
+	elif at == _showing:
 		_showing = clampi(at - 1 if at > 0 else 0, 0, _history.size() - 1)
+	elif at < _showing:
+		_showing -= 1
 	if callback != "":
 		var run: Callable = entry.get(callback, Callable())
 		if not run.is_valid() and callback == "parker":

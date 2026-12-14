@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 70
+const EXPECTED_CHECKPOINTS := 79
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -82,6 +82,8 @@ func _story() -> void:
 	await _gates(story, camp, band_id)
 	await _replays(story, camp, band_id)
 	await _aftermath(story, camp, band_id)
+	await _two_armies(story, camp, band_id)
+	await _move_undo(story, camp, band_id)
 	story.reset_world_state()
 	h._hud.update_band_alerts([StoryFx.camp()])
 	h._hud.update_army([])
@@ -174,6 +176,9 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	h._assert_hud("gates: the sally sends only the Squad at home, not the marching one (%s)" % [_orders],
 		_orders.size() == 1 and int(_orders[0].get(HudArmyVocab.PAYLOAD_UNIT, 0)) == StoryFx.HOME_UNIT_ID)
 	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
+	# The sally is an answer on record, so Move is a CHANGE: the card reopens first.
+	story.change_answer(HudStageVocab.ID_CAMP_GATES, band_id)
+	card = story.threat_card()
 	(card.find_child("Choice_%s" % HudCampStoryVocab.CHOICE_MOVE, true, false) as Button).pressed.emit()
 	h._assert_hud("gates: moving the band away begins move targeting", _moves.size() == 1)
 	h._hud.update_sighted_armies([])
@@ -281,5 +286,82 @@ func _recon_sighted(story: CampStoryController, band_id: int) -> void:
 	h._assert_hud("recon sighted is a Notable event",
 		HudEventVocab.RUNG_BY_KIND[HudEventVocab.KIND_SCOUTS_SIGHTED] == HudEventVocab.RUNG_NOTABLE
 		and HudEventVocab.SCOUTS_SIGHTED_LABEL == "Recon sighted")
+	h._hud.update_sighted_armies([])
+	await h._settle()
+
+const SECOND_ARMY_UNIT := 78
+const SECOND_ARMY_AWAY := 6
+
+## Two armies closing on one camp: answers are per army, Change reopens THAT army's card with its answer outlined.
+func _two_armies(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
+	story.reset_world_state()
+	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
+	var stage: StageController = h._hud.stage()
+	var orb: TurnOrbController = h._hud.turn_orb_controller()
+	var armies: Array = StoryFx.sighted(band_id, 3, false)
+	var second: Dictionary = (armies[0] as Dictionary).duplicate()
+	second["unit"] = SECOND_ARMY_UNIT
+	second["unit_name"] = "Second company"
+	second["x"] = StoryFx.CAMP_X - SECOND_ARMY_AWAY
+	second["hexes_away"] = SECOND_ARMY_AWAY
+	second["turns_to_reach"] = SECOND_ARMY_AWAY - 1
+	armies.append(second)
+	h._hud.update_sighted_armies(armies)
+	await h._settle()
+	h._assert_hud("two armies: the nearest is asked about first",
+		int(story._warning_target()["army"]["unit"]) == StoryFx.ENEMY_UNIT)
+	story._on_ignore()
+	await h._settle()
+	h._assert_hud("two armies: after answering A, B's warning shows",
+		int(story._warning_target()["army"]["unit"]) == SECOND_ARMY_UNIT
+		and (stage.is_open(HudStageVocab.ID_CAMP_WARNING) or stage.is_waiting(HudStageVocab.ID_CAMP_WARNING)))
+	story.change_answer(HudStageVocab.ID_CAMP_WARNING, StoryFx.ENEMY_UNIT)
+	await h._settle()
+	var card := story.threat_card()
+	h._assert_hud("two armies: Change on A's row reopens A's card with its answer outlined",
+		int(story._warning_target()["army"]["unit"]) == StoryFx.ENEMY_UNIT and card != null
+		and String(card._model.get(CampThreatCard.M_ANSWER, "")) == HudCampStoryVocab.CHOICE_IGNORE)
+	story._on_ignore()
+	await h._settle()
+	h._assert_hud("two armies: settling A's change returns to B",
+		int(story._warning_target()["army"]["unit"]) == SECOND_ARMY_UNIT)
+	story._on_ignore()
+	await h._settle()
+	h._assert_hud("two armies: answering B leaves A's row in place, one row each (%d)" % orb._camp_answered.size(),
+		orb._camp_answered.size() == 2)
+	h._hud.update_sighted_armies([])
+	await h._settle()
+
+## Changing a Move answer cancels the travel order only when a move was actually ordered.
+func _move_undo(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
+	story.reset_world_state()
+	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
+	var cancels: Array = []
+	var orders: Array = []
+	var on_cancel := func(band: Dictionary) -> void: cancels.append(band)
+	var on_order := func(band: Dictionary, scope: String) -> void: orders.append(scope)
+	story.cancel_travel_requested.connect(on_cancel)
+	h._hud.cancel_order_requested.connect(on_order)
+	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 1, true))
+	await h._settle()
+	story._on_choice(HudCampStoryVocab.CHOICE_MOVE)
+	story.change_answer(HudStageVocab.ID_CAMP_GATES, band_id)
+	story._on_choice(HudCampStoryVocab.CHOICE_HOLD)
+	h._assert_hud("move undo: Move->Hold with no completed pick cancels no order (%d)" % cancels.size(), cancels.is_empty())
+	var entity := int(camp.get("entity", -1))
+	story._answers.clear()
+	story._reopened.clear()
+	story._on_choice(HudCampStoryVocab.CHOICE_MOVE)
+	h._hud._band_labor.record_pending_move(entity, StoryFx.CAMP_X + 3, StoryFx.CAMP_Y)
+	h._assert_hud("move undo: precondition: the move is pending",
+		(h._hud._band_labor.pending_labor().get(entity, {}) as Dictionary).has("move"))
+	story.change_answer(HudStageVocab.ID_CAMP_GATES, band_id)
+	story._on_choice(HudCampStoryVocab.CHOICE_HOLD)
+	h._assert_hud("move undo: Move->Hold after a completed pick cancels exactly one travel order (%s)" % [orders],
+		cancels.size() == 1 and orders == [HudCampStoryVocab.CANCEL_SCOPE_TRAVEL])
+	h._assert_hud("move undo: …and the optimistic pending move is gone",
+		not (h._hud._band_labor.pending_labor().get(entity, {}) as Dictionary).has("move"))
+	story.cancel_travel_requested.disconnect(on_cancel)
+	h._hud.cancel_order_requested.disconnect(on_order)
 	h._hud.update_sighted_armies([])
 	await h._settle()

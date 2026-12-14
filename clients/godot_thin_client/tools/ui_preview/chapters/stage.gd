@@ -10,7 +10,7 @@ extends RefCounted
 ## `Main.escape_claimant`, the stage's step in the chain.
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 70
+const EXPECTED_CHECKPOINTS := 73
 
 const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -42,6 +42,7 @@ func run(harness) -> void:
 	await _escape(stage)
 	await _orb_popover_over_card(stage)
 	await _hidden_during_pick(stage)
+	await _removal_keeps_showing(stage)
 	stage.reset()
 	h._hud.update_pending_forks([])
 	await h._settle()
@@ -351,3 +352,35 @@ func _every_arming_entry_point(stage: StageController, bar: EventDockPanel) -> v
 		await h._settle()
 		h._assert_hud("stage/arm %s: cancel restores it on the same screen" % what,
 			not stage.is_suspended() and stage.showing_id() == HudStageVocab.ID_CRAFTING and card.is_visible_in_tree())
+
+## Removing an entry that is not the showing one leaves the showing one showing; removing the showing one falls back to
+## the tab on its left (else the new first).
+func _removal_keeps_showing(stage: StageController) -> void:
+	var nodes: Array = []
+	for i in 3:
+		var node := Control.new()
+		h._hud.add_child(node)
+		nodes.append(node)
+	var ids := ["probe_a", "probe_b", "probe_c"]
+	var open_three := func() -> void:
+		stage.reset()
+		for i in 3:
+			stage.show_work(ids[i], nodes[i], ids[i], Callable())
+	open_three.call()
+	h._assert_hud("stage/remove: withdrawing A behind showing C keeps C", (func() -> bool:
+		stage.withdraw("probe_a")
+		return stage.showing_id() == "probe_c" and stage.history_ids() == ["probe_b", "probe_c"]).call())
+	open_three.call()
+	stage.bring_forward("probe_a")
+	h._assert_hud("stage/remove: closing C ahead of showing A keeps A", (func() -> bool:
+		stage.close("probe_c")
+		return stage.showing_id() == "probe_a").call())
+	open_three.call()
+	stage.bring_forward("probe_b")
+	h._assert_hud("stage/remove: closing the showing B falls back to A", (func() -> bool:
+		stage.close("probe_b")
+		return stage.showing_id() == "probe_a").call())
+	stage.reset()
+	for node in nodes:
+		node.queue_free()
+	await h._settle()

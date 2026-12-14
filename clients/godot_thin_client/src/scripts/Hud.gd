@@ -976,7 +976,9 @@ func _ready() -> void:
     _camp_story.recall_expedition_requested.connect(
         func(payload: Dictionary) -> void: recall_expedition_requested.emit(payload))
     _camp_story.cancel_travel_requested.connect(func(band: Dictionary) -> void:
-        cancel_order_requested.emit(band, HudCampStoryVocab.CANCEL_SCOPE_TRAVEL))
+        cancel_order_requested.emit(band, HudCampStoryVocab.CANCEL_SCOPE_TRAVEL)
+        # …and the client's optimistic pending move goes at once, so the map stops drawing its destination.
+        drop_pending_move({"pending_entity": int(band.get("entity", -1))}))
     _camp_story.cancel_move_requested.connect(func() -> void: _targeting.cancel_active_targeting())
     _camp_story.answers_changed.connect(func(rows: Array) -> void: _turnorb.set_camp_answered(rows))
     _turnorb.answer_change_requested.connect(func(surface_id: String, subject: int) -> void:
