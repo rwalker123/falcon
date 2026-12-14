@@ -5,7 +5,7 @@
 //! The obvious test is `assert_eq!(original, decoded)`, and it would be **wrong here** for a
 //! specific, checked reason: `LaborAllocation` has a hand-written `PartialEq` that compares its
 //! assignments, its upkeep mode and its build queue — and **none of its telemetry**
-//! (`last_yields`, `last_raid_forfeit`, …). That impl is correct for what it exists to do (compare
+//! (`last_yields`, …). That impl is correct for what it exists to do (compare
 //! *intent*, not readouts) and it is documented as such, but it means a value-equality round-trip
 //! would pass while silently dropping every one of those fields. Dropping exactly that class of
 //! field is the defect the whole checkpoint arc exists to prevent

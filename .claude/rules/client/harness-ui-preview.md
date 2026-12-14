@@ -2033,10 +2033,10 @@ Each fails a DISJOINT set, and each names the defect in its own words:
 
 `EXPECTED_CHECKPOINTS` re-measured by the run. The `Carry:` row and its `_carry_states` pair are retired with the row (`band-readouts.md`). What remains:
 
-- **The food ledger's left-behind term.** The raided band fixture also states `food_left_behind`
+- **The food ledger's left-behind term.** The raided band fixture states `food_left_behind`
   0.80 (`PopulationCohortState.foodLeftBehind`, food a long move dropped), so the ledger draws a
-  `Left behind` row beside the raid and spoilage rows, and the net-food identity the chapter
-  asserts is `net == income − consumption − raid_forfeit − food_spoiled − food_left_behind`. One
+  `Left behind` row beside the spoilage row, and the net-food identity the chapter
+  asserts is `net == income − consumption − food_spoiled − food_left_behind`. One
   claim: the row is itemized AND the net differs from the same band with the term zeroed by exactly
   `DetailFormat.band_food_left_behind`.
 

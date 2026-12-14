@@ -1687,7 +1687,6 @@ mod tests {
                     standing: 0.0,
                 },
             ],
-            last_raid_forfeit: 0.0,
             last_food_left_behind: 0.0,
             last_roadwork_demand: 0.0,
             last_roadwork_supplied: 0.0,
@@ -1780,7 +1779,7 @@ mod tests {
     /// and real fodder, so its row must state that fodder rather than the `+0.00` every compact
     /// readout showed. And it must state it *beside* the ledger, never in it — `food_income` is one
     /// side of the pinned larder identity
-    /// `larder_delta == food_income − food_consumption − raid_forfeit − spoiled − left_behind + …`, and fodder
+    /// `larder_delta == food_income − food_consumption − spoiled − left_behind + …`, and fodder
     /// credits the
     /// band's `FODDER` store without ever touching the larder, so the income here is the hunt's
     /// alone. The hunt row is the control: no animal pays fodder, so its `0.0` is structural.
@@ -1851,7 +1850,6 @@ mod tests {
                     ..SourceYield::ZERO
                 },
             ],
-            last_raid_forfeit: 0.0,
             last_food_left_behind: 0.0,
             last_roadwork_demand: 0.0,
             last_roadwork_supplied: 0.0,
@@ -1949,7 +1947,6 @@ mod tests {
             homeward: Vec::new(),
             scout_lending: Default::default(),
             last_yields: Vec::new(),
-            last_raid_forfeit: 0.0,
             last_food_left_behind: 0.0,
             last_roadwork_demand: 0.0,
             last_roadwork_supplied: 0.0,

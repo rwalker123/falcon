@@ -470,16 +470,12 @@ basic.
   income/loss line showing yield forfeited to raids. Consumes only free-form snapshot fields.
   **Testable:** the player can *see* a predator, read the danger of a hunt, and watch warriors
   change the outcome — the loop is legible (the *ui_preview* harness verifies the HUD).
-  - **Sim half — LANDED.** Raids now **forfeit food**: a casualty-causing raid debits
-    `predators.raid_yield_forfeit_fraction` (default **0.25**) of the band's food income from the
-    larder (capped at what it holds), tracked on `LaborAllocation::last_raid_forfeit`
-    (`advance_predator_raids`, `systems/labor.rs`). Two new append-only `PopulationCohortState` wire
-    fields feed the client: **`raidRadius`** (echo of `predators.raid_radius`, so the client can flag a
-    visible aggressive predator that is in exact raid range) and **`raidForfeit`** (the negative
-    food-ledger line, the raid twin of `penFeedUpkeep`). The band food-ledger identity extends to
-    `larder_delta = foodIncome − foodConsumption − penFeedUpkeep − raidForfeit`
-    (`integration_tests/tests/raid_food_ledger.rs`); `raidForfeit` is a past-turn debit and does **not**
-    drain the forward `turnsOfFood` runway. See `.claude/rules/core_sim/combat.md` → "Phase 3".
+  - **Sim half — LANDED, then the food forfeit was RETIRED (#981).** Raids once **forfeited food**: a
+    casualty-causing raid debited `predators.raid_yield_forfeit_fraction` (0.25) of the band's food income
+    from the larder, published as `PopulationCohortState.raidForfeit` and a term of the food-ledger
+    identity. That lever, field, wire field and ledger term are gone: a raid costs lives and no food.
+    **`raidRadius`** (echo of `predators.raid_radius`, so the client can flag a visible aggressive predator
+    that is in exact raid range) stays. See `.claude/rules/core_sim/combat.md` → "Phase 3".
   - **Client half — LANDED (this PR).** The native reader decodes `raidRadius`/`raidForfeit` into the
     cohort dict; `CommandFeedController`'s new extensible `KIND_STYLE` table styles the threat/casualty
     feed events (`predator_raid` → ⚔ crimson, `hunt_danger` → ⚠ amber, reusing the `HudStyle` palette so

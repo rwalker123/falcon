@@ -187,7 +187,7 @@ which is a property of the tier and not of the merge.
   decoded as `food_income`/`food_consumption`, flowed onto the
   MapView unit marker + guarded by `marker_field_guard`): for a **player** band with real flow,
   `_band_food_line` appends the **steady net per-turn rate** — `Food 15 (19 turns) · +0.76 /turn` —
-  where **net = `DetailFormat.band_net_food` = income − food_need − raid_forfeit − food_spoiled**, tinted
+  where **net = `DetailFormat.band_net_food` = income − food_need − food_spoiled − food_miscounted − food_left_behind**, tinted
   green (≥0) /
   red (<0). **The income term is the fix:** `_band_food_income = Gathered + Hunted = Σ per-source
   `realized_yield`** (the honest long-run average of the lumpy take, client-summed from the same values
@@ -196,8 +196,8 @@ which is a property of the tier and not of the merge.
   breakdown rows rather than off any band-level wire total, so the net's income half can never disagree
   with the Gathered/Hunted rows beneath it. (A cohort-level `foodIncomeAverage` was added for exactly
   this and then **retired as redundant** — a separately-computed total is a second source of truth that
-  can drift from the rows. Don't reintroduce it; the sum IS the contract.) **The ledger has FOUR
-  terms** (beside the transfer pair): income, what the PEOPLE eat, `raid_forfeit`, and `food_spoiled`.
+  can drift from the rows. Don't reintroduce it; the sum IS the contract.) **The ledger's own
+  terms** (beside the transfer pair): income, what the PEOPLE eat, `food_spoiled`, `food_miscounted` and `food_left_behind`.
 
   **A PEN IS NOT A TERM, and the row that made it one is retired.** `penFeedUpkeep` was a fourth term —
   the food a band handed its penned herds each turn — and it was a **modelling defect**: human food is
@@ -209,37 +209,29 @@ which is a property of the tier and not of the merge.
   the `🐄 Pen feed (animals)` breakdown row is gone with `DetailFormat.band_pen_feed`. **Do not
   reintroduce any of it**, and do not re-derive one client-side by summing herds.
 
-  **`raid_forfeit`** (Predators Phase 3, `PopulationCohortState.raidForfeit`) is one of the ledger's two
-  loss terms beyond consumption: food a predator raided off the larder THIS turn. The client
-  **must not** re-derive it, and raids are **EPISODIC**, so this term is present only the turn a
-  raid lands and the forward FOOD OUTLOOK chart deliberately does NOT project it (a past loss is not a
-  steady drain).
-  **`food_spoiled`** (#706, `PopulationCohortState.foodSpoiled`) is the other loss term: food that
+  **`food_spoiled`** (#706, `PopulationCohortState.foodSpoiled`) is a loss term: food that
   rotted THIS turn — larder food past its keeping class's shelf life plus any caravan pack that rotted on
   the walk home (credited in income as it lands, debited here the same turn). Read, never re-derived;
-  it enters `band_net_food` and `band_has_food_flow` exactly as `raid_forfeit` does, so
+  it enters `band_net_food` and `band_has_food_flow`, so
   `food_is_concerning` and the faction page's summed Food line carry it through `band_net_food`.
-  The full identity `larder_delta == income − consumption − raid_forfeit − food_spoiled − food_left_behind + received −
+  The full identity `larder_delta == income − consumption − food_spoiled − food_left_behind + received −
   sent` is pinned by
-  `integration_tests/tests/{pen_food_ledger,raid_food_ledger,spoilage_food_ledger,transfer_food_ledger}.rs`,
+  `integration_tests/tests/{pen_food_ledger,spoilage_food_ledger,transfer_food_ledger}.rs`,
   and asserted client-side on a pen-keeping band by `ui_preview`'s `band_pen_keeper` state — arithmetic
   AND the absence of any animal-feed row, since a resurrected row is invisible in a PNG.
   The turns-to-empty stays only in the `(N turns)` figure; it is not
   repeated. The `Food` label is a **click-to-open disclosure** (a `▸/▾` caret) opening a
   **category breakdown** in a **POPOVER** — indented `▲ +X  Gathered` / `▲ +Y  Hunted` / `▼ −Z  Consumed`
-  / `▼ −V  ⚔ Lost to raids` / `▼ −S  Spoiled` rows (Gathered/Hunted = Σ per-source `actual_yield`
+  / `▼ −S  Spoiled` rows (Gathered/Hunted = Σ per-source `actual_yield`
   by kind, Consumed = `food_consumption` — the label lost its `(people)` qualifier with the animals' row
   it contrasted against;
-  **Lost to raids = `raid_forfeit`, shown only the turn a raid landed** (`DisclosureController.food_breakdown_lines` /
-  `DetailFormat.FOOD_LABEL_RAID_FORFEIT`, the crossed-swords glyph matching the battle kinds' event-dock
-  alert) — **the people and the raiders draw the same larder but are DIFFERENT stories**, so they are different
-  rows; **Spoiled = `food_spoiled`, right after Lost to raids, shown only on a turn something rotted**
+  **Spoiled = `food_spoiled`, right after Consumed, shown only on a turn something rotted**
   (`DetailFormat.FOOD_LABEL_SPOILED`, a third story — eat or haul it sooner)), rendered through the **shared morale-breakdown path** in `DetailFormat.detail_bbcode` (income ▲
   green, debits ▼ amber). ui_preview: `band_pen_keeper` (a pen-keeping band: net +4.73 = 5.88 − 1.15,
   the pen a pure credit and no answering debit anywhere) /
   `band_pen_starving` (the same pen underfed — income collapses to 1.32 with the shrinking herd, and
   that is the ledger's ONLY trace of it; the alarm lives on the herd drawer) / `predator_band_raided` (raided band: the
-  `⚔ Lost to raids −1.20` row, the `Spoiled −0.45` row under it — asserted to move the net by exactly
+  `Spoiled −0.45` row — asserted to move the net by exactly
   the rot — + the crimson Warrior "⚠ Predator nearby" alert). No flow → the bare `Food N (N turns)` line,
   no net/disclosure.
   **THE BREAKDOWN OPENS IN A POPOVER, NEVER INLINE — and that is a correctness rule, not a style
@@ -1289,7 +1281,7 @@ hand-to-mouth band, reported from a live playtest reading `+0.64/turn` in green 
 The cohort carries the two terms the old rate could not see: `food_need` (what the band needed to
 eat) and `food_shortfall` (need − eaten, never negative). `food_consumption` is still what was EATEN.
 
-- **The headline rate is `income − need − raid_forfeit`** (`DetailFormat.band_net_food`, read by the
+- **The headline rate is `income − need − food_spoiled − food_miscounted − food_left_behind`** (`DetailFormat.band_net_food`, read by the
   band page, the faction page's summed row and its per-band drill rows alike). Against need it says
   whether the band is feeding itself on average; `food_consumption` stays the larder identity's term.
 - **A shortfall is its own line, in DANGER, with the remedy** —
@@ -1320,13 +1312,13 @@ eat) and `food_shortfall` (need − eaten, never negative). `food_consumption` i
 Arc #527, issue #517, issue #731. The larder identity the sim pins is
 
 ```text
-larder_delta == foodIncome − foodConsumption − raidForfeit
+larder_delta == foodIncome − foodConsumption
                 + transferReceived − transferSent
 ```
 
 **The BREAKDOWN states every term; the headline `/turn` is the band's OWN steady net** —
-`DetailFormat.band_net_food` (steady income − Consumed − Lost to raids, and the other losses), with
-no transfer term. The rows above the divider — Gathered, Hunted, Consumed, Lost to raids — sum to it.
+`DetailFormat.band_net_food` (steady income − Consumed, and the loss terms), with
+no transfer term. The rows above the divider — Gathered, Hunted, Consumed — sum to it.
 **The rule means one thing: everything above it sums to the headline.** Everything the headline does
 not count is itemized BELOW a thin rule (`DetailFormat.BREAKDOWN_DIVIDER_LINE`, drawn by
 `detail_bbcode` as a dim dashed run indented like the rows, no words, no footer): the band's own
@@ -1356,13 +1348,11 @@ turn `turnsOfFood` names; the chart has no mark for the sim's smooth arm (a walk
 draws no marker). `band_pooled_food_net` (this turn's `pooled` crossings) remains the reader of what
 crossed this turn — the Trade tab's figures — and feeds neither the headline nor the chart.
 
-A shipment is bounded only by the manifest the player builds — up to the whole larder — unlike
-`raidForfeit`, which is capped at a fraction of one turn's income. A band with income 6 and
+A shipment is bounded only by the manifest the player builds — up to the whole larder. A band with income 6 and
 consumption 5 that sends 40 would print `-39.0` in DANGER red, then `+1.0` the next frame, which is
 why a shipment is not in the rate.
 
-- **Two named magnitudes, never one signed net**, matching `raidForfeit` beside
-  them: a band that both sends and receives inside one window is doing something, and a net renders
+- **Two named magnitudes, never one signed net**, a band that both sends and receives inside one window is doing something, and a net renders
   that as nothing having happened.
 - **THE ROWS READ THE PER-TURN PAIR, AND THE LEDGER'S PAIR IS NOT RENDERABLE** (issue #517). The wire
   carries both: `transferReceived` / `transferSent` accumulate over the PUBLICATION window — a
@@ -1374,7 +1364,7 @@ why a shipment is not in the rate.
   / `transferSentTurn` (`DetailFormat.band_transfer_received_turn` / `_sent_turn`) are per-turn state
   on the cohort, re-read unchanged by a recapture and equal to the accumulating pair on the turn's own
   frame, and they are what the two `⇄` rows are made of. **Every other row in this breakdown —
-  Gathered, Consumed, pen upkeep, raid forfeit — is a per-turn value that survives a recapture**, so the
+  Gathered, Consumed, Spoiled — is a per-turn value that survives a recapture**, so the
   ledger now reads on one basis throughout, and the accumulating pair stays on the wire for the
   identity it closes and for nothing this panel draws.
 - **Rendering whichever of the two is non-zero is not the fix.** It would put the launch draw back in
@@ -1390,10 +1380,10 @@ why a shipment is not in the rate.
   store, and a scalar total of hide and bone is the retired trade axis under a new name.
 
 **The breakdown gets a row each** (`DisclosureController.food_breakdown_lines`) — `⇄ From other
-bands` as an income row, `⇄ To other bands` as a debit — each omitted at zero exactly like Lost to raids
-and Lost to raids, so a band nobody trades with renders the ledger it always did.
+bands` as an income row, `⇄ To other bands` as a debit — each omitted at zero exactly like Spoiled,
+so a band nobody trades with renders the ledger it always did.
 
-**ONE glyph for both rows, and it is an ARROW rather than a handshake.** Consumed and Lost to raids
+**ONE glyph for both rows, and it is an ARROW rather than a handshake.** Consumed and Spoiled
 each carry their own mark because they are different debits; these two are one fact in two
 directions, and the row's own words say which way. The emoji that says "deal" (🤝) is **not in this
 client's fallback font and renders as an invisible gap** — no tofu box, nothing to notice — which is

@@ -430,7 +430,6 @@ func _oxenford_band() -> Dictionary:
 	band["food_need"] = OXENFORD_EATEN
 	band["food_consumption"] = OXENFORD_EATEN
 	band["food_shortfall"] = 0.0
-	band["raid_forfeit"] = 0.0
 	band["food_spoiled"] = 0.0
 	band["food_left_behind"] = 0.0
 	band["pooling_steady_net"] = 0.0

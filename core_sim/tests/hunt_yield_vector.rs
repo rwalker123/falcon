@@ -465,7 +465,7 @@ fn eradicate_pays_a_windfall_and_still_ends_the_herd() {
 /// **5. The larder ledger still closes for a wolf hunt — materials are NOT food income.**
 ///
 /// `foodIncome` is `Σ SourceYield::actual`, and the identity
-/// `larder_delta == food_income − food_consumption − raid_forfeit − spoiled + received − sent` is
+/// `larder_delta == food_income − food_consumption − spoiled + received − sent` is
 /// what makes the band's food panel honest. A hunt that credits a *second* account must not leak it
 /// into that sum: a wolf's take contributes `0` to `food_income` while filling the band's material
 /// batches. Run with only the labor system, so consumption, raid, rot (a local row walks no pack)

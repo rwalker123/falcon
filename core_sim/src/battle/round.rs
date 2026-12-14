@@ -348,22 +348,79 @@ fn settle(
         } else {
             NO_SPLIT_KILLED_SHARE
         };
-        let mut removed = 0.0;
+        // **Whole soldiers only.** `down` is already a whole number of bodies (the ledger keeps the
+        // unfinished damage, as a fraction, from round to round); it is shared out over the cohorts
+        // by the damage each took, every share a whole number no larger than who stands there.
+        let damage: Vec<f32> = group
+            .contingents
+            .iter()
+            .enumerate()
+            .flat_map(|(bi, b)| (0..b.cohorts.len()).map(move |ki| tally.damage[gi][bi][ki]))
+            .collect();
+        let room: Vec<f32> = group
+            .contingents
+            .iter()
+            .flat_map(|b| b.cohorts.iter().map(|c| c.standing))
+            .collect();
+        let shares = apportion_whole(down, &damage, &room);
+        let removed: f32 = shares.iter().sum();
+        let mut flat = shares.into_iter();
         for (bi, block) in group.contingents.iter_mut().enumerate() {
             for (ki, cohort) in block.cohorts.iter_mut().enumerate() {
-                let damage = tally.damage[gi][bi][ki];
-                let taken = (down * damage / total).min(cohort.standing);
+                let taken = flat.next().unwrap_or(0.0);
                 cohort.standing -= taken;
-                removed += taken;
                 removed_by_cohort[gi][bi][ki] = taken;
             }
         }
-        group.killed += removed * killed_share;
-        group.wounded += removed * (1.0 - killed_share);
-        report.losses[gi].killed += removed * killed_share;
-        report.losses[gi].wounded += removed * (1.0 - killed_share);
+        // The killed share of those whole losses is whole too: the fraction a round cannot make
+        // into a soldier is carried on the group to the next round.
+        let killed_owed = removed * killed_share + group.killed_carry;
+        let killed = killed_owed.floor().min(removed);
+        group.killed_carry = killed_owed - killed;
+        let wounded = removed - killed;
+        group.killed += killed;
+        group.wounded += wounded;
+        report.losses[gi].killed += killed;
+        report.losses[gi].wounded += wounded;
     }
     removed_by_cohort
+}
+
+/// **Share `total` whole bodies over cohorts by `weights`** (largest remainder): every share is a
+/// whole number, no share exceeds its cohort's `room`, and the shares sum to `total` unless nobody
+/// has room left, in which case the surplus is dropped. A cohort struck for nothing takes nothing
+/// unless the others are full.
+fn apportion_whole(total: f32, weights: &[f32], room: &[f32]) -> Vec<f32> {
+    let weight_sum: f32 = weights.iter().sum();
+    let mut shares = vec![0.0_f32; weights.len()];
+    let mut remainders = vec![0.0_f32; weights.len()];
+    if weight_sum > 0.0 {
+        for (i, w) in weights.iter().enumerate() {
+            let quota = total * w / weight_sum;
+            shares[i] = quota.floor().min(room[i]);
+            remainders[i] = quota - quota.floor();
+        }
+    }
+    let mut order: Vec<usize> = (0..weights.len()).collect();
+    order.sort_by(|&a, &b| remainders[b].total_cmp(&remainders[a]));
+    let mut left = total - shares.iter().sum::<f32>();
+    // The surplus goes to the struck cohorts first, and only when they are full to the rest.
+    for struck in [true, false] {
+        while left > 0.0 {
+            let mut gave = false;
+            for &i in &order {
+                if left > 0.0 && (weights[i] > 0.0) == struck && room[i] - shares[i] >= 1.0 {
+                    shares[i] += 1.0;
+                    left -= 1.0;
+                    gave = true;
+                }
+            }
+            if !gave {
+                break;
+            }
+        }
+    }
+    shares
 }
 
 fn note_strikes(battle: &Battle, tally: &Tally, report: &mut RoundReport) {
@@ -602,7 +659,7 @@ pub fn fight_round(battle: &mut Battle, ctx: &RoundContext) -> RoundReport {
 
 /// The attackers' stray blows at the camp's hidden people.
 fn stray_blows(
-    battle: &Battle,
+    battle: &mut Battle,
     ctx: &RoundContext,
     placement: &Placement,
     tally: &mut Tally,
@@ -632,14 +689,27 @@ fn stray_blows(
         surprised: side_surprised(battle, false, battle.rounds_fought),
     };
     let payload = FightPayload {
-        sides: vec![hidden, force_of(battle, ctx, placement, &strays, SIDE_B)],
+        sides: vec![hidden, force_of(&*battle, ctx, placement, &strays, SIDE_B)],
         terrain: Vec::new(),
         seed,
     };
     for row in resolve_fight(&payload, ctx.combat).results {
         if row.force == ForceId(SIDE_A) {
-            report.hidden_killed += row.killed;
-            report.hidden_wounded += row.wounded;
+            // **Whole people only**: the fraction the strays' blows leave is carried on the
+            // battle to the next round. No more people fall in a turn than hide in the camp
+            // (`ctx.hidden` is fixed for the turn, so earlier rounds' losses come off the room), and
+            // a whole loss the cap trims is dropped, never carried.
+            let mut room = (ctx.hidden.floor() - battle.hidden_lost_this_turn).max(0.0);
+            let killed_owed = row.killed + battle.hidden_killed_carry;
+            let killed = killed_owed.floor().min(room);
+            battle.hidden_killed_carry = killed_owed - killed_owed.floor();
+            room -= killed;
+            let wounded_owed = row.wounded + battle.hidden_wounded_carry;
+            let wounded = wounded_owed.floor().min(room);
+            battle.hidden_wounded_carry = wounded_owed - wounded_owed.floor();
+            battle.hidden_lost_this_turn += killed + wounded;
+            report.hidden_killed += killed;
+            report.hidden_wounded += wounded;
         } else if let Some(from) = origin(&row.kind) {
             tally.record(from, &row, strays.received);
         }
@@ -773,6 +843,7 @@ pub fn rest_overnight(battle: &mut Battle, config: &BattleConfig) {
 pub fn fight_turn(battle: &mut Battle, ctx: &RoundContext) -> Vec<RoundReport> {
     let mut reports = Vec::new();
     battle.round_log.clear();
+    battle.hidden_lost_this_turn = 0.0;
     for _ in 0..ctx.battle.rounds_per_turn {
         if battle.outcome.is_some() {
             break;
@@ -1119,12 +1190,16 @@ mod tests {
             group_of(GroupKind::Army, 10.0, false),
             pack_group(100.0, WOLF),
         ]);
+        // The strays' share is under one person a round: it is carried on the battle, and only a
+        // whole person ever falls.
         let r = fight_round(&mut b, &context(&combat, &cfg, WOLF_SPEED, 10.0));
         let hidden = r.hidden_killed + r.hidden_wounded;
+        let owed = hidden + b.hidden_killed_carry + b.hidden_wounded_carry;
         let fighters = lost(b.group(GroupKind::Army).unwrap());
-        assert!(hidden > 0.0, "strays reach the camp");
+        assert!(owed > 0.0, "strays reach the camp");
+        assert_eq!(hidden, hidden.floor(), "and only whole people fall");
         assert!(
-            hidden < fighters,
+            owed < fighters,
             "but only a share of what the fighters take"
         );
         let mut none = open(vec![
@@ -1311,6 +1386,97 @@ mod tests {
     /// Everything the group took, in damage: whole bodies and what the ledger holds.
     fn damage_taken(group: &BattleGroup) -> f32 {
         (group.killed + group.wounded) * PERSON.durability + group.ledger.pending()
+    }
+
+    /// Rounds the whole-soldier test fights: enough that damage builds up across several of them.
+    const WHOLE_SOLDIER_ROUNDS: usize = 6;
+
+    #[test]
+    fn a_battle_kills_and_wounds_whole_soldiers_and_loses_no_damage_beyond_the_carry() {
+        let combat = CombatTuning::default();
+        let cfg = config();
+        let ctx = context(&combat, &cfg, WOLF_SPEED, 0.0);
+        let mut b = open(vec![
+            group_of(GroupKind::Army, 8.0, false),
+            pack_group(6.0, WOLF),
+        ]);
+        let mut killed_and_wounded = 0.0;
+        for _ in 0..WHOLE_SOLDIER_ROUNDS {
+            let r = fight_round(&mut b, &ctx);
+            for (gi, loss) in r.losses.iter().enumerate() {
+                assert_eq!(loss.killed, loss.killed.floor(), "round killed, group {gi}");
+                assert_eq!(
+                    loss.wounded,
+                    loss.wounded.floor(),
+                    "round wounded, group {gi}"
+                );
+            }
+            for group in &b.groups {
+                for block in &group.contingents {
+                    for cohort in &block.cohorts {
+                        assert_eq!(cohort.standing, cohort.standing.floor(), "standing");
+                    }
+                }
+                assert!(
+                    (0.0..1.0).contains(&group.killed_carry),
+                    "the carry stays under one soldier"
+                );
+            }
+            killed_and_wounded = lost(&b.groups[0]);
+            if r.outcome.is_some() {
+                break;
+            }
+        }
+        assert!(killed_and_wounded > 0.0, "liveness: someone went down");
+        for group in &b.groups {
+            // Every point of damage is either a whole body down or banked in the ledger, and the
+            // bank is under one body: the whole losses are within one soldier of the damage dealt.
+            let durability = if group.kind == GroupKind::Pack {
+                WOLF.durability
+            } else {
+                PERSON.durability
+            };
+            assert!(group.ledger.pending() < durability, "under one body banked");
+            assert_eq!(lost(group), lost(group).floor(), "whole losses");
+            assert_eq!(group.start_count - lost(group), group.standing());
+        }
+    }
+
+    #[test]
+    fn the_surplus_goes_to_struck_cohorts_before_unstruck_ones() {
+        let shares = apportion_whole(10.0, &[0.9, 0.1, 0.0], &[5.0, 5.0, 5.0]);
+        assert_eq!(shares.iter().sum::<f32>(), 10.0, "every body is placed");
+        assert_eq!(
+            shares[2], 0.0,
+            "the unstruck cohort loses no one while others have room"
+        );
+        assert_eq!(shares[..2], [5.0, 5.0]);
+        // When the struck cohorts are full, the rest take the surplus.
+        let shares = apportion_whole(8.0, &[1.0, 0.0], &[5.0, 5.0]);
+        assert_eq!(shares, vec![5.0, 3.0]);
+    }
+
+    /// People hiding in the camp in the hidden-cap test.
+    const FEW_HIDDEN: f32 = 2.0;
+
+    #[test]
+    fn the_hidden_cap_is_per_turn_and_the_carries_stay_under_one() {
+        let combat = CombatTuning::default();
+        let mut cfg = config();
+        cfg.rounds_per_turn = 6;
+        let mut b = open(vec![
+            group_of(GroupKind::Army, 1000.0, false),
+            pack_group(60.0, WOLF),
+        ]);
+        let ctx = context(&combat, &cfg, WOLF_SPEED, FEW_HIDDEN);
+        let mut total = 0.0;
+        for r in fight_turn(&mut b, &ctx) {
+            total += r.hidden_killed + r.hidden_wounded;
+            assert!((0.0..1.0).contains(&b.hidden_killed_carry));
+            assert!((0.0..1.0).contains(&b.hidden_wounded_carry));
+        }
+        assert!(total <= FEW_HIDDEN, "no more fall than hide: {total}");
+        assert_eq!(total, total.floor());
     }
 
     #[test]

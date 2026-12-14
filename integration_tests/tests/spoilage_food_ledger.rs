@@ -6,7 +6,7 @@
 //! larder ledger identity carries it:
 //!
 //! ```text
-//! larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled
+//! larder_delta == foodIncome − foodConsumption − foodSpoiled
 //!                 + transferReceived − transferSent
 //! ```
 //!
@@ -95,8 +95,7 @@ fn the_food_ledger_reconciles_when_a_larder_above_its_line_rots() {
 
     // **The identity, with the spoiled term, against the real larder movement.**
     let delta = after - before;
-    let ledger = cohort.food_income - cohort.food_consumption - cohort.raid_forfeit
-        + cohort.transfer_received
+    let ledger = cohort.food_income - cohort.food_consumption + cohort.transfer_received
         - cohort.transfer_sent
         - cohort.food_spoiled
         - cohort.food_left_behind
@@ -105,12 +104,11 @@ fn the_food_ledger_reconciles_when_a_larder_above_its_line_rots() {
         - cohort.food_miscounted;
     assert!(
         (delta - ledger).abs() < EPSILON,
-        "larder_delta must equal foodIncome − foodConsumption − raidForfeit − foodSpoiled + \
-         received − sent: delta={delta} vs ledger={ledger} (income={} consumption={} raid={} \
+        "larder_delta must equal foodIncome − foodConsumption − foodSpoiled + \
+         received − sent: delta={delta} vs ledger={ledger} (income={} consumption={} \
          spoiled={} received={} sent={})",
         cohort.food_income,
         cohort.food_consumption,
-        cohort.raid_forfeit,
         cohort.food_spoiled,
         cohort.transfer_received,
         cohort.transfer_sent,

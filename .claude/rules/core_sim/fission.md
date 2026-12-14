@@ -258,7 +258,7 @@ nothing carried the food anywhere — the same *standing together* crossing pool
 **A split is a command, so it lands *between* two captures** — inside the interval a client's
 `larder_delta` measures. Without the booking the parent publishes a frame whose Food line is short by
 exactly the provisions and the child's opens at food it never grew, and the identity
-`larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled − foodLeftBehind + transferReceived −
+`larder_delta == foodIncome − foodConsumption − foodSpoiled − foodLeftBehind + transferReceived −
 transferSent − foodIntoStore + foodFromStore` is simply false on the turn a band splits. The child receives it on the
 `LaborAllocation` it is spawned with, because its first published frame is the one that has to
 account for it.

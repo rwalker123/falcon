@@ -111,13 +111,20 @@ pub fn muster(input: &MusterInput) -> Muster {
         (&input.weapons[a].item, &input.weapons[a].tier)
             .cmp(&(&input.weapons[b].item, &input.weapons[b].tier))
     });
-    let mut left: Vec<f32> = input.weapons.iter().map(|w| w.count.max(0.0)).collect();
+    let mut left: Vec<f32> = input
+        .weapons
+        .iter()
+        .map(|w| w.count.max(0.0).floor())
+        .collect();
 
-    let warriors = input.warriors.max(0.0);
+    // **Whole soldiers only**: a head count that is not whole is floored here, where the group is
+    // built, and the defence share splits it into two whole stances.
+    let warriors = input.warriors.max(0.0).floor();
     let defence_share = input.defence_share.clamp(0.0, 1.0);
+    let defending = (warriors * defence_share).round();
     let mut army_demand = [
-        (Stance::Defence, warriors * defence_share),
-        (Stance::Attack, warriors * (1.0 - defence_share)),
+        (Stance::Defence, defending),
+        (Stance::Attack, warriors - defending),
     ];
     let mut army_contingents = arm(
         input.weapons,
@@ -139,7 +146,11 @@ pub fn muster(input: &MusterInput) -> Muster {
         }
     }
 
-    let called = input.militia.max(0.0).min(input.workers_in_camp.max(0.0));
+    let called = input
+        .militia
+        .max(0.0)
+        .min(input.workers_in_camp.max(0.0))
+        .floor();
     let mut militia_demand = [(Stance::Defence, called)];
     let militia_contingents = arm(
         input.weapons,
@@ -187,6 +198,7 @@ fn group(
         contingents,
         killed: 0.0,
         wounded: 0.0,
+        killed_carry: 0.0,
         order,
         pursuit,
         broken: false,
@@ -202,6 +214,8 @@ fn group(
 /// **The attacking pack as a group** — `count` bodies at their species' full `combat` profile, on
 /// the attack, never armed from the camp's weapons.
 pub fn pack_group(count: f32, body: CombatStats) -> BattleGroup {
+    // A pack is whole animals: a fractional body count is floored where the group is built.
+    let count = count.floor();
     group(
         GroupKind::Pack,
         count,
@@ -225,6 +239,28 @@ fn worth(profile: WieldProfile, stance: Stance) -> f32 {
         Stance::Defence => profile.defense,
         Stance::Attack => profile.attack,
     }
+}
+
+/// **Share a whole `stock` over whole `demands` in their ratio** (largest remainder): every share is
+/// whole, no share exceeds its demand, and the shares add up to `stock` (the stock being less than
+/// the demands' sum).
+fn share_whole(stock: f32, demands: &[f32]) -> Vec<f32> {
+    let total: f32 = demands.iter().sum();
+    let quotas: Vec<f32> = demands.iter().map(|d| stock * d / total).collect();
+    let mut shares: Vec<f32> = quotas.iter().map(|q| q.floor()).collect();
+    let mut order: Vec<usize> = (0..demands.len()).collect();
+    order.sort_by(|&a, &b| (quotas[b] - shares[b]).total_cmp(&(quotas[a] - shares[a])));
+    let mut left = stock - shares.iter().sum::<f32>();
+    for i in order {
+        if left < 1.0 {
+            break;
+        }
+        if shares[i] < demands[i] {
+            shares[i] += 1.0;
+            left -= 1.0;
+        }
+    }
+    shares
 }
 
 /// **Draw weapons for `demand`** (one entry per stance, headcounts still unarmed) from `left`,
@@ -280,19 +316,26 @@ fn arm(
             if wanting <= 0.0 {
                 continue;
             }
+            let slots: Vec<usize> = picks
+                .iter()
+                .enumerate()
+                .filter(|(_, pick)| **pick == Some(weapon))
+                .map(|(slot, _)| slot)
+                .collect();
             let enough = *stock >= wanting;
-            let fill = if enough { 1.0 } else { *stock / wanting };
-            for (slot, pick) in picks.iter().enumerate() {
-                if *pick != Some(weapon) {
-                    continue;
+            let takes: Vec<f32> = if enough {
+                slots.iter().map(|&slot| demand[slot].1).collect()
+            } else {
+                // A scarce weapon is shared by largest remainder, so the whole takes add up to the
+                // stock exactly: no weapon is lost to a floor.
+                let demands: Vec<f32> = slots.iter().map(|&slot| demand[slot].1).collect();
+                share_whole(*stock, &demands)
+            };
+            for (&slot, &take) in slots.iter().zip(&takes) {
+                if take > 0.0 {
+                    armed.push((weapon, demand[slot].0, take));
                 }
-                let take = if enough {
-                    demand[slot].1
-                } else {
-                    demand[slot].1 * fill
-                };
-                armed.push((weapon, demand[slot].0, take));
-                demand[slot].1 = if enough { 0.0 } else { demand[slot].1 - take };
+                demand[slot].1 -= take;
             }
             *stock = if enough { *stock - wanting } else { 0.0 };
         }
@@ -398,6 +441,45 @@ mod tests {
             .filter(|c| c.weapon.is_none())
             .map(Contingent::standing)
             .sum()
+    }
+
+    /// Warriors, split evenly over defence and attack, against a scarce stock of one weapon: every
+    /// spear is carried (none is lost to a floor), nobody is counted twice, and no contingent is
+    /// empty.
+    fn scarce_split(spears: f32, warriors: f32) -> Muster {
+        let battle = battle_config();
+        let weapons = [spear(spears)];
+        let mut i = input(&weapons, &battle);
+        i.warriors = warriors;
+        i.defence_share = 0.5;
+        muster(&i)
+    }
+
+    #[test]
+    fn one_spear_shared_by_two_stances_is_carried_not_lost() {
+        let m = scarce_split(1.0, 6.0);
+        let armed: f32 = [Stance::Defence, Stance::Attack]
+            .iter()
+            .map(|&s| standing_with(&m.army, "spear", s))
+            .sum();
+        assert_eq!(armed, 1.0, "the one spear is carried");
+        assert_eq!(bare_standing(&m.army), 5.0, "the rest fight bare-handed");
+        assert!(
+            m.army.contingents.iter().all(|c| c.standing() > 0.0),
+            "no empty contingent"
+        );
+    }
+
+    #[test]
+    fn three_spears_over_demands_of_five_and_five_are_all_carried() {
+        let m = scarce_split(3.0, 10.0);
+        let armed: f32 = [Stance::Defence, Stance::Attack]
+            .iter()
+            .map(|&s| standing_with(&m.army, "spear", s))
+            .sum();
+        assert_eq!(armed, 3.0, "all three spears are carried");
+        assert_eq!(bare_standing(&m.army), 7.0);
+        assert!(m.army.contingents.iter().all(|c| c.standing() > 0.0));
     }
 
     #[test]

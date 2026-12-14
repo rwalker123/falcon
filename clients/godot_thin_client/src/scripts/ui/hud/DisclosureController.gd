@@ -209,12 +209,6 @@ func food_breakdown_lines(band: Dictionary) -> Array[String]:
             DetailFormat.FOOD_LABEL_WENT_HUNGRY_FORMAT % SourceForecast.format_magnitude(
                 DetailFormat.band_food_need(band))))
         lines.append(DetailFormat.MORALE_BREAKDOWN_INDENT + DetailFormat.food_starving_line(band))
-    # The raid debit (Predators Phase 3): food a predator took off the larder this turn. A THIRD kind
-    # of row beside Consumed — same larder, a different story (guard the camp vs feed the people) — so it
-    # gets its own line, and only when a raid actually landed (0 → omitted).
-    var raid_forfeit := DetailFormat.band_raid_forfeit(band)
-    if raid_forfeit >= SourceForecast.FOOD_FLOW_MIN:
-        lines.append(DetailFormat.food_breakdown_row(-raid_forfeit, DetailFormat.FOOD_LABEL_RAID_FORFEIT))
     # The spoilage debit (#706): food that rotted this turn — larder food past its shelf life plus
     # caravan packs that spoiled on the walk home. Another loss with its own story (eat or store it
     # sooner, haul it shorter), so its own row, shown only on a turn something rotted (0 → omitted).
@@ -239,7 +233,7 @@ func food_breakdown_lines(band: Dictionary) -> Array[String]:
     # a player watching two linked bands saw both larders move for no stated reason.
     #
     # Each is rendered as income or debit from its sign — `food_breakdown_row` takes it — and omitted
-    # at zero, exactly like Lost to raids.
+    # at zero, exactly like the other loss rows.
     #
     # **THEY READ THE PER-TURN FIGURES, NEVER AN ACCUMULATING ONE** (issue #517). `transferReceived` /
     # `transferSent` accumulate over the PUBLICATION window and are cleared the moment the turn's

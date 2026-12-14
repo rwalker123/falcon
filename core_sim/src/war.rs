@@ -792,9 +792,9 @@ fn return_to_band(world: &mut World, band: Entity, count: u32) {
 }
 
 /// **A PARTY WITH NO ONE LEFT ENDS WHERE IT STANDS.** After the turn's battles, an away unit whose
-/// party cohort holds no WHOLE person ([`crate::wounds::whole_people`] of its working bracket is 0:
-/// battle casualties are fractional, so a remnant under one soldier reads 0 everywhere; the wounded
-/// are inside that bracket, so a party with wounded still has people and walks home) has nobody to
+/// party cohort holds no one (its working bracket is 0: a battle kills and wounds whole soldiers
+/// and a party's head count is whole from the launch, so it reaches 0 exactly; the wounded are
+/// inside that bracket, so a party with wounded still has people and walks home) has nobody to
 /// walk home, so it is
 /// folded into its home band at once by the same seam the walk home ends in
 /// ([`crate::systems::fold_party_into_band`]: the gear goes back on the home shelf, worn as it is,
@@ -808,7 +808,7 @@ pub fn end_empty_parties(world: &mut World) {
     let mut live: BTreeMap<UnitId, ()> = BTreeMap::new();
     for (entity, expedition, cohort) in query.iter(world) {
         if let ExpeditionMission::Attack { unit, .. } = &expedition.mission {
-            if crate::wounds::whole_people(cohort.working) == 0 {
+            if cohort.working <= Scalar::zero() {
                 empty.push(entity);
             } else {
                 live.insert(*unit, ());

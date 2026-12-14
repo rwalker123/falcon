@@ -198,7 +198,9 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 101 | Governments raise soldiers (#968): the order of battle is one tree under the people's box (`UnitKind` is `Root`, `Guard`, `Unit`, `Squad`, `WarParty`; `Band` and `Home` are gone), a `Unit` gained `level`, `band` (home band), `tribe`, `city` and `sent`, `OrderOfBattle` gained `learned` and `battles_fought` per faction, `LaborAllocation` gained `militia` (a count, replacing `MilitiaCall`), and the Warrior row is a levy row dealt from the tribe or city levy; a version-100 blob lacks them |
 /// | 102 | A fork answer is a setting until the turn resolves (#970): `PendingFork` gained `answered` (the recorded choice id, `None` until answered); a version-101 blob lacks it |
 /// | 103 | The army view (#981): `LastBattle` gained `strength` (the soldiers the unit fielded going into it); a version-102 blob lacks it |
-pub const SAVE_FORMAT_VERSION: u32 = 103;
+/// | 104 | Battles kill whole soldiers (#981): a battle group gained `killed_carry` and a battle gained `hidden_killed_carry` / `hidden_wounded_carry` / `hidden_lost_this_turn` (the fraction of a person's death carried to the next round); a version-103 blob lacks it |
+/// | 105 | The raid food forfeit is retired (#981): `LaborAllocation` lost `last_raid_forfeit`; a version-104 blob carries it |
+pub const SAVE_FORMAT_VERSION: u32 = 105;
 
 /// gzip level for the payload document.
 ///

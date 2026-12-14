@@ -383,6 +383,7 @@ mod tests {
             )],
             killed: 1.0,
             wounded: 0.5,
+            killed_carry: 0.0,
             order: GroupOrder::Hold,
             pursuit: Pursuit::Pursue,
             broken: false,

@@ -228,6 +228,10 @@ pub struct BattleGroup {
     pub contingents: Vec<Contingent>,
     pub killed: f32,
     pub wounded: f32,
+    /// The fraction of a soldier's death carried to the next round: a round's whole losses are split
+    /// killed / wounded in whole soldiers, and what the split cannot make into one waits here. Dropped
+    /// with the group when the battle ends.
+    pub killed_carry: f32,
     pub order: GroupOrder,
     pub pursuit: Pursuit,
     /// A broken group is out of the fight.
@@ -373,6 +377,14 @@ pub struct Battle {
     /// **This turn's rounds, one entry each** (rewritten by every [`round::fight_turn`]): each
     /// group's ledger after the round, for the client's replay.
     pub round_log: Vec<RoundLogEntry>,
+    /// The fraction of a hidden person's death the strays' blows have dealt and not yet finished,
+    /// carried to the next round (whole people only fall). Dropped when the battle ends.
+    pub hidden_killed_carry: f32,
+    /// The same for the hidden people's wounds.
+    pub hidden_wounded_carry: f32,
+    /// Hidden people killed or wounded so far this turn (reset by [`round::fight_turn`]): the hidden
+    /// count is fixed for a turn, so the rounds share one cap.
+    pub hidden_lost_this_turn: f32,
 }
 
 /// One group's ledger after a round (a [`Battle::round_log`] row).
@@ -488,6 +500,9 @@ impl Battles {
                 outcome: None,
                 surprise: Surprise::default(),
                 round_log: Vec::new(),
+                hidden_killed_carry: 0.0,
+                hidden_wounded_carry: 0.0,
+                hidden_lost_this_turn: 0.0,
             },
         );
         id
@@ -526,6 +541,7 @@ mod tests {
             )],
             killed: 0.0,
             wounded: 0.0,
+            killed_carry: 0.0,
             order: GroupOrder::default(),
             pursuit: Pursuit::default(),
             broken: false,

@@ -409,7 +409,7 @@ split the keeper's `FOOD` **after** the loop for whatever pasture and hay left u
 run late because provisions are credited *inside* it. It is retired with `PenLarderBid`,
 `last_pen_feed_upkeep` and `penFeedUpkeep`: human food is not animal feed. The food-ledger identity
 loses its term and reads
-`larder_delta == food_income − food_consumption − raid_forfeit`.
+`larder_delta == food_income − food_consumption`.
 
 **The store is served by priority tier, and proportionally within one.** `High` pens in full, then
 `Normal`, then `Low`; when the remainder cannot cover a tier, every pen in it gets

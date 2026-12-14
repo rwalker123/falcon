@@ -3239,7 +3239,6 @@ mod food_flow_tests {
             militia: 0,
             assignments: vec![forage_assignment()],
             last_yields: Vec::new(),
-            last_raid_forfeit: 0.0,
             last_food_left_behind: 0.0,
             last_roadwork_demand: 0.0,
             last_roadwork_supplied: 0.0,
@@ -3315,7 +3314,6 @@ mod food_flow_tests {
                     ..SourceYield::ZERO
                 },
             ],
-            last_raid_forfeit: 0.0,
             last_food_left_behind: 0.0,
             last_roadwork_demand: 0.0,
             last_roadwork_supplied: 0.0,

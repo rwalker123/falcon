@@ -769,7 +769,7 @@ it shed. The two penalties are orthogonal and a pen can take both in one turn.
 > Folding the feed into the `upkeep` block would still be wrong, for the original reason: food and
 > labour in one number. What changed is that the feed account is denominated in fodder, so it does not
 > appear in the food ledger at all —
-> `larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled`.
+> `larder_delta == foodIncome − foodConsumption − foodSpoiled`.
 
 > ### ⛔ EVERY FOOD FIGURE BELOW WAS MEASURED WITH A **STOCKED** BAND, AND A SPAWN NO LONGER IS ONE
 >
@@ -1894,7 +1894,7 @@ units**, complete at its stored `corral_cost`; the pen under construction), `cor
   pen eats grass and hay, so no food crosses from the people's larder to the animals and there is
   nothing to report. The identity loses its term:
   ```text
-  larder_delta == foodIncome − foodConsumption − raidForfeit
+  larder_delta == foodIncome − foodConsumption
   ```
   pinned against a **real turn** through the real systems and the real snapshot export by
   `integration_tests/tests/pen_food_ledger.rs` — at the pen's *hungriest* (barren footprint, no hay),

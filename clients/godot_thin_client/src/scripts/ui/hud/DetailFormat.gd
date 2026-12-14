@@ -197,19 +197,11 @@ const FOOD_LABEL_CONSUMED := "Consumed"
 # to the headline rate (income − need).
 const FOOD_LABEL_WENT_HUNGRY_FORMAT := "Went hungry — needed %s"
 
-# The RAID debit (Predators Phase 3): food this band lost to predator raids this turn — one of the
-# ledger's two loss terms beyond consumption (the other is spoilage, below). The sim answers it as
-# `PopulationCohortState.raidForfeit` (the client never re-derives it), and it is the third term of
-# the larder identity `larder_delta == income − consumption − raid_forfeit − …`. Crossed-swords glyph so the row
-# reads as a loss to an attacker, matching the event dock's battle alerts.
-const RAID_GLYPH := "⚔"
-const FOOD_LABEL_RAID_FORFEIT := "%s Lost to raids" % RAID_GLYPH
-
 # The SPOILAGE debit (#706): food that rotted this turn — the larder's food past its keeping class's
 # shelf life plus any caravan pack that rotted on the walk home. The sim answers it as
 # `PopulationCohortState.foodSpoiled` (the client never re-derives it), and it is a loss term of the
-# larder identity exactly as the raid debit is:
-# `larder_delta == income − consumption − raid_forfeit − food_spoiled − food_miscounted − food_left_behind + received − sent`.
+# larder identity:
+# `larder_delta == income − consumption − food_spoiled − food_miscounted − food_left_behind + received − sent`.
 const FOOD_LABEL_SPOILED := "Spoiled"
 
 # The MISCOUNT debit (#712): food that went missing because the people kept more books (granaries +
@@ -222,12 +214,12 @@ const FOOD_LABEL_MISCOUNTED := "Lost to miscount"
 # and the sim shed it down to what its workers can carry. The sim answers it as
 # `PopulationCohortState.foodLeftBehind` (the client never re-derives it), accumulated from the move
 # command to the next turn frame like the transfer pair, and it is a loss term of the identity:
-# `larder_delta == income − consumption − raid_forfeit − food_spoiled − food_miscounted − food_left_behind + received − sent`.
+# `larder_delta == income − consumption − food_spoiled − food_miscounted − food_left_behind + received − sent`.
 const FOOD_LABEL_LEFT_BEHIND := "Left behind"
 
 # The TRANSFER glyph (arc #527): food that crossed between bands, in or out. Those crossings are the
 # fifth and sixth terms of the larder identity
-#   larder_delta == income − consumption − raid_forfeit − food_spoiled − food_miscounted − food_left_behind
+#   larder_delta == income − consumption − food_spoiled − food_miscounted − food_left_behind
 #                   + received − sent
 # and they close a hole that was NEVER about trade alone: `balance_supply_networks` has been pooling
 # food between neighbouring larders every turn since turn one, so any two co-networked bands had a
@@ -3497,22 +3489,19 @@ static func morale_is_concerning(unit_data: Dictionary) -> bool:
 ## on one line computing on different bases. Matching the sim's basis is the point.
 ##
 ## A shipment is also bounded only by the manifest the player builds — up to the whole larder —
-## unlike `raid_forfeit`, which is capped at a fraction of one turn's income, so a band with income 6
+## so a band with income 6
 ## and consumption 5 that sent 40 read `-39.0` in DANGER red with a WARN caret on an economy that had
 ## not changed, and `+1.0` again the next frame. **Closing the real gap is sim-side work** (issues
 ## #547 / #548 — the sim projecting a steady transfer forward), so until then this headline does NOT
 ## reflect a neighbour's recurring supply-network contribution, and no client-side fold-in may fake
 ## one.
 ##
-## Positive → the larder is growing. `raid_forfeit` is the sim's own answer for the third term
-## (`PopulationCohortState.raidForfeit`, Predators Phase 3 — food lost to raids this turn); the
-## client must NOT re-derive it, and the full identity
-## `larder_delta == income − consumption − raid_forfeit − food_spoiled − food_miscounted − food_left_behind + transfers`
+## Positive → the larder is growing. The loss terms are the sim's own answers; the
+## client must NOT re-derive them, and the full identity
+## `larder_delta == income − consumption − food_spoiled − food_miscounted − food_left_behind + transfers`
 ## is pinned sim-side
-## (`integration_tests/tests/{pen_food_ledger,raid_food_ledger,spoilage_food_ledger,transfer_food_ledger}.rs`) — the
+## (`integration_tests/tests/{pen_food_ledger,spoilage_food_ledger,transfer_food_ledger}.rs`) — the
 ## BREAKDOWN is what states it in full, this headline being the steady rate rather than the ledger.
-## Raids are EPISODIC, so this net can swing the turn one lands — the forward food-outlook chart
-## deliberately does NOT project raid_forfeit forward (a past loss is not a steady drain).
 ##
 ## ⛔ **THE DEBIT IS WHAT THE BAND NEEDED, NOT WHAT IT ATE** (the hand-to-mouth fix). The sim eats
 ## `min(need, larder)` BEFORE the turn's take lands, so a band whose larder is below its need goes
@@ -3523,7 +3512,6 @@ static func morale_is_concerning(unit_data: Dictionary) -> bool:
 static func band_net_food(band: Dictionary) -> float:
     return band_food_income(band) \
         - band_food_need(band) \
-        - band_raid_forfeit(band) \
         - band_food_spoiled(band) \
         - band_food_miscounted(band) \
         - band_food_left_behind(band)
@@ -3569,7 +3557,7 @@ static func band_pooling_steady_net(band: Dictionary) -> float:
 ## The STEADY total food income = Gathered + Hunted (Σ per-source realized average across the band's
 ## forage + hunt assignments). Summed from the SAME per-source realized values as the breakdown rows, so
 ## it equals Gathered + Hunted exactly — the honest long-run average of the lumpy per-turn take, so it
-## does NOT swing. It feeds the headline net (`band_net_food` = income − Consumed − Lost to raids −
+## does NOT swing. It feeds the headline net (`band_net_food` = income − Consumed −
 ## Spoiled − Left behind) and the `food_is_concerning` gate. **Deliberately summed from the rows rather than read off a band-level
 ## wire field** — a separately-computed total could drift from the Gathered/Hunted rows it sits above,
 ## and this way the headline equals them by construction. (A cohort-level `foodIncomeAverage` existed
@@ -3577,11 +3565,6 @@ static func band_pooling_steady_net(band: Dictionary) -> float:
 static func band_food_income(band: Dictionary) -> float:
     return sum_realized_yield(band, SourceForecast.LABOR_KIND_FORAGE) \
         + sum_realized_yield(band, SourceForecast.LABOR_KIND_HUNT)
-
-## What predators raided off this band's larder this turn (food, `PopulationCohortState.raidForfeit`).
-## 0 when no raid landed — the ledger then omits the row entirely.
-static func band_raid_forfeit(band: Dictionary) -> float:
-    return float(band.get("raid_forfeit", 0.0))
 
 ## What rotted off this band this turn (food, `PopulationCohortState.foodSpoiled`) — larder food past
 ## its shelf life plus caravan packs that spoiled on the walk home. 0 when nothing rotted — the
@@ -3741,7 +3724,6 @@ static func band_has_food_flow(band: Dictionary) -> bool:
     return band_food_income(band) >= SourceForecast.FOOD_FLOW_MIN \
         or float(band.get("food_consumption", 0.0)) >= SourceForecast.FOOD_FLOW_MIN \
         or band_food_need(band) >= SourceForecast.FOOD_FLOW_MIN \
-        or band_raid_forfeit(band) >= SourceForecast.FOOD_FLOW_MIN \
         or band_food_spoiled(band) >= SourceForecast.FOOD_FLOW_MIN \
         or band_food_miscounted(band) >= SourceForecast.FOOD_FLOW_MIN \
         or band_food_left_behind(band) >= SourceForecast.FOOD_FLOW_MIN \

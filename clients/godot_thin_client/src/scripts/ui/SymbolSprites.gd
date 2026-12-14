@@ -38,7 +38,7 @@ const SPRITE_PATHS := {
 
 ## The text glyph each symbol replaces — the render-time swap's needle. `warn`, `flag` and `craft` read
 ## their vocabulary's own const (the one home of the mark); `raid`, `star` and `urn` are spelled where
-## their consts live in classes this leaf must not load (`DetailFormat.RAID_GLYPH`,
+## their consts live in classes this leaf must not load (
 ## `HudSelectionVocab.HELD_TIER_MARKS`, `BandOverlayRenderer.ANCESTORS_GLYPH`), and the
 ## `symbol_fonts` chapter asserts the spellings agree.
 const GLYPHS := {

@@ -775,10 +775,8 @@ fn garrison(rig: &mut Rig, n: u32) {
 /// free hands, so a Squad of `n` needs a cohort several times `n`.
 const GARRISON_DEPTH: u32 = 30;
 
-/// The soldiers of an armed garrison, each with a spear: enough to break the unit, few enough that
-/// whole soldiers of it survive to walk home (a bigger garrison leaves only a fraction of one, and a
-/// party with no whole soldier ends where it stands).
-const GARRISON_ARMED: u32 = 25;
+/// The soldiers of an armed garrison, each with a spear: enough to break the unit.
+const GARRISON_ARMED: u32 = 150;
 
 /// Hands the rival's kin band takes off the garrison's cohort when the tribe is founded.
 const GARRISON_KIN: u32 = 10;
@@ -962,17 +960,6 @@ fn a_routed_unit_goes_home_with_its_survivors_and_worn_weapons() {
     fight_at_the_camp(&mut rig);
     // Fight on until the unit breaks and turns for home.
     for _ in 0..MAX_TURNS {
-        eprintln!(
-            "DBG {:?} {:?}",
-            phase_dbg(&rig),
-            party_of(&mut rig).map(|p| rig
-                .app
-                .world
-                .get::<PopulationCohort>(p)
-                .unwrap()
-                .working
-                .to_f32())
-        );
         if phase(&rig, rig.unit) != MarchPhase::Engaged {
             break;
         }
@@ -1063,69 +1050,83 @@ fn a_party_that_loses_every_soldier_ends_where_it_stands_and_the_guard_refills()
     assert_eq!(warrior_row(&rig.app, rig.home), DRAFTED);
 }
 
-/// The fraction of a soldier a battle leaves alive in the fractional-casualty test: under one whole
-/// person, so every whole-people reader sees nobody, yet more than float noise.
-const REMNANT: f32 = 0.4;
+/// Every number a battle publishes about people is a whole number.
+fn assert_whole(value: f32, what: &str) {
+    assert_eq!(value, value.floor(), "{what} is a whole number: {value}");
+}
 
+/// **A battle kills and wounds whole soldiers** ("we don't deal with fractions of living things").
+/// A real unit battle is driven turn by turn, and after every turn the round log (each round's
+/// killed and wounded), every cohort's standing, the carries and the unit's warriors are checked
+/// whole; the party that walks home is a whole head count, so it is never left with a fraction.
 #[test]
-fn a_party_left_with_only_a_fraction_of_a_soldier_ends_where_it_stands() {
+fn a_battle_kills_and_wounds_whole_soldiers() {
     let mut rig = rig();
-    let home_before = rig
-        .app
-        .world
-        .get::<PopulationCohort>(rig.home)
-        .unwrap()
-        .working
-        .to_f32();
-    let party = send_and_kill(&mut rig, 0);
-    let killed = DRAFTED as f32 - REMNANT;
-    rig.app
-        .world
-        .get_mut::<PopulationCohort>(party)
-        .unwrap()
-        .apply_combat_casualties(Scalar::from_f32(killed));
-    let remnant = rig
-        .app
-        .world
-        .get::<PopulationCohort>(party)
-        .unwrap()
-        .working;
+    garrison(&mut rig, GARRISON_ARMED);
+    {
+        let config = EquipmentConfig::builtin();
+        let tier = config
+            .item(CLUB)
+            .expect("the spears item")
+            .default_tier()
+            .id
+            .clone();
+        rig.app
+            .world
+            .get_mut::<BandEquipment>(rig.rival)
+            .unwrap()
+            .stock(CLUB, GARRISON_ARMED, &tier, None);
+    }
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    fight_at_the_camp(&mut rig);
+    let mut rounds_checked = 0;
+    let mut lost = 0.0;
+    for _ in 0..MAX_TURNS {
+        let battle = unit_battle(&rig.app, rig.rival_id).expect("the battle is on the record");
+        for entry in &battle.round_log {
+            for group in &entry.groups {
+                assert_whole(group.standing, "a group's standing");
+                assert_whole(group.killed, "a round's killed");
+                assert_whole(group.wounded, "a round's wounded");
+                lost += group.killed + group.wounded;
+            }
+            rounds_checked += 1;
+        }
+        for group in &battle.groups {
+            assert_whole(group.killed, "a group's killed");
+            assert_whole(group.wounded, "a group's wounded");
+            assert_whole(group.start_count, "a group's start count");
+            assert!(
+                (0.0..1.0).contains(&group.killed_carry),
+                "the carry is under one soldier: {}",
+                group.killed_carry
+            );
+            for block in &group.contingents {
+                for cohort in &block.cohorts {
+                    assert_whole(cohort.standing, "a cohort's standing");
+                }
+            }
+        }
+        if phase(&rig, rig.unit) != MarchPhase::Engaged {
+            break;
+        }
+        run_turn(&mut rig.app);
+    }
     assert!(
-        remnant.to_f32() > 0.0 && working(&rig.app, party) == 0,
-        "liveness: a fraction survives but no whole soldier does"
+        rounds_checked > 0 && lost > 0.0,
+        "liveness: blood was drawn"
     );
-    let home_after_kill = rig
-        .app
-        .world
-        .get::<PopulationCohort>(rig.home)
-        .unwrap()
-        .working
-        .to_f32();
-    run_turn(&mut rig.app);
-    assert!(
-        rig.app.world.get_entity(party).is_none(),
-        "the remnant party was despawned"
-    );
-    assert!(unit_march(&rig.app, rig.unit).is_none(), "the march ended");
-    let wire = frame(&mut rig.app);
-    assert_eq!(unit_row(&wire, rig.unit).status, "home");
-    let home_after = rig
-        .app
-        .world
-        .get::<PopulationCohort>(rig.home)
-        .unwrap()
-        .working
-        .to_f32();
-    assert!(
-        home_after > home_after_kill,
-        "the fraction of a person went home ({home_before} -> {home_after_kill} -> {home_after})"
-    );
-    run_turn(&mut rig.app);
-    assert_eq!(
-        warrior_row(&rig.app, rig.home),
-        DRAFTED,
-        "the guard refills"
-    );
+    if let Some(party) = party_of(&mut rig) {
+        let people = rig
+            .app
+            .world
+            .get::<PopulationCohort>(party)
+            .unwrap()
+            .working;
+        assert_whole(people.to_f32(), "the party's head count");
+        let unit = rig.app.world.resource::<OrderOfBattle>().units[&rig.unit].clone();
+        assert_whole(unit.sent as f32, "the unit's warriors");
+    }
 }
 
 #[test]
@@ -1667,65 +1668,6 @@ fn conquering_a_peoples_last_band_leaves_a_world_that_still_turns() {
     );
 }
 
-#[test]
-fn a_unit_battles_first_turn_forfeits_the_camps_income_as_a_pack_does() {
-    use bevy::ecs::system::RunSystemOnce;
-    let mut rig = rig();
-    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
-    garrison(&mut rig, 6);
-    // The party stands at the camp, and a battle opens this very turn.
-    let camp_tile = tile_of(&rig.app, rig.rival);
-    let party = party_of(&mut rig).expect("the party");
-    move_band(&mut rig.app, party, camp_tile);
-    let income = 40.0;
-    let larder = 500.0;
-    {
-        let mut cohort = rig
-            .app
-            .world
-            .get_mut::<PopulationCohort>(rig.rival)
-            .unwrap();
-        cohort.stores.reset_food("dry", Scalar::from_f32(larder));
-    }
-    rig.app
-        .world
-        .get_mut::<LaborAllocation>(rig.rival)
-        .unwrap()
-        .last_yields = vec![core_sim::SourceYield {
-        actual: income,
-        ..core_sim::SourceYield::ZERO
-    }];
-    // The march has arrived: `resolve_battles` opens the battle itself, this very turn.
-    rig.app
-        .world
-        .resource_mut::<OrderOfBattle>()
-        .units
-        .get_mut(&rig.unit)
-        .unwrap()
-        .march
-        .as_mut()
-        .unwrap()
-        .phase = MarchPhase::Arrived;
-    let before = working(&rig.app, rig.rival);
-    rig.app
-        .world
-        .run_system_once(core_sim::battle::resolve_battles);
-    assert!(working(&rig.app, rig.rival) < before, "fixture: casualties");
-    let expected = core_sim::FaunaConfigHandle::default()
-        .get()
-        .predators
-        .raid_yield_forfeit_fraction
-        * income;
-    let forfeit = rig
-        .app
-        .world
-        .get::<LaborAllocation>(rig.rival)
-        .unwrap()
-        .last_raid_forfeit;
-    assert!(forfeit > 0.0, "the forfeit was taken");
-    assert!((forfeit - expected).abs() < 1e-3, "{forfeit} vs {expected}");
-}
-
 // --- Camp under attack (docs/plan_battles.md "Camp under attack") ---------------------------------
 
 /// Hexes between two tiles on the shipped grid.
@@ -1939,7 +1881,9 @@ fn the_unit_row_reads_the_strength_it_fielded_and_a_raised_want_does_not_move_it
         fielded, DRAFTED,
         "the Squad fielded every soldier it was sent with"
     );
-    assert!(fallen > 0 && fallen <= fielded);
+    // Whole soldiers go down, and a soldier that went down may have been wounded rather than
+    // killed, so it is the casualties together that must be non-zero.
+    assert!((group.killed + group.wounded) >= 1.0 && fallen <= fielded);
     let wire = frame(&mut rig.app);
     let row = unit_row(&wire, rig.unit);
     assert_eq!(row.strength_last_battle, fielded);
@@ -2080,8 +2024,4 @@ fn a_war_party_goes_out_from_the_militia_and_is_removed_when_it_folds_home() {
         working_after > working_before - Scalar::from_u32(PARTY),
         "the survivors are workers again: {working_after:?} of {working_before:?}"
     );
-}
-
-fn phase_dbg(rig: &Rig) -> Option<MarchPhase> {
-    unit_march(&rig.app, rig.unit).map(|m| m.phase)
 }
