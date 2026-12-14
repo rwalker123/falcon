@@ -56,39 +56,44 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
   Workbench lever: the Workbench manifest tunes sim config only.
 - **States.** Engaged: a pulsing ring on the hex (`0.5 + 0.5 sin` midpoint idiom, so a frozen harness clock
   draws it deterministically). Out of supply: an amber dot inside the card's top-right (marching or arrived units only).
-- **THE DECK: everything on a hex that holds a unit is ONE deck of same-size cards at the hex centre, at every zoom**
-  (`UnitSymbolRenderer._draw_deck`). A hex draws a deck exactly when `has_deck(tile)` (a unit spec stands there); a camp on
-  it is a card of the deck, a camp with no unit draws its token and home-guard row as always.
-  - **The card.** A rounded rectangle (`CARD_WIDTH_SHARE` 0.42 x `CARD_HEIGHT_SHARE` 0.324 of the hex radius, corner 8% of the
+- **THE DECK: a hex that holds TWO OR MORE items (units plus its camp) is ONE deck of same-size cards, at every zoom**
+  (`UnitSymbolRenderer._draw_deck`, `has_deck(tile)`). **A lone unit is NOT a card**: a hex with one unit and no camp draws that
+  unit's plain symbol (`_draw_lone`: frame, readiness bar under it, size plate above, caption below; no card, shadow or badge) at
+  `LONE_HALF_SHARE` 0.30 of the radius (a 0.60-radii-wide frame, the width of a card). A lone camp is its token and home-guard row
+  as always. A deck and a lone symbol share ONE anchor, `anchor_of`: the hex centre dropped `DECK_DROP_SHARE` 0.10 of the radius
+  (into the empty lower half; the corner secondaries and their work tags own the upper half). Heading arrows start at that anchor.
+  - **The card.** A rounded rectangle (`CARD_WIDTH_SHARE` 0.60 x `CARD_HEIGHT_SHARE` 0.46 of the hex radius, corner 8% of the
     width) on `HudStyle.PANEL_SOLID`, bordered in the item's faction colour (2.5% of the width, floor 1.5 px) over a soft
-    shadow (alpha 0.55). The size is the largest that clears the corner secondaries: a 3-card deck's top edge
-    must stay under the camp's food dot (0.9 x 0.34 radii up-right, 0.095 radii across), which bounds the width near 0.44 (the
-    first cut, 0.96 x 0.74, covered the dot, the wood slot icon and its `⚒N` tag). Every inner measure derives from the card, so
-    the own symbol is fitted inside it (the card's width less padding, its height fitted into what the readiness bar leaves), the
-    sighted diamond fits by height, the camp is its stage art at 0.8 of the card height
-    (`BandMarkerRenderer.draw_camp_art`). The readiness bar (own, readiness colour; sighted, neutral) is inside along the bottom
-    at mid zoom and above; far zoom draws the frame alone.
-  - **The stack.** Top card centred; each further card up and right by 9% of the width, at most `DECK_MAX_BACK` (2) drawn,
+    shadow (alpha 0.55). Every inner measure derives from the card: the own symbol is fitted inside it (the card's width less
+    padding, its height fitted into what the readiness bar leaves), the sighted diamond fits by height, the camp is its stage art
+    at 0.8 of the card height (`BandMarkerRenderer.draw_camp_art`). The readiness bar (own, readiness colour; sighted, neutral) is
+    inside along the bottom at mid zoom and above; far zoom draws the frame alone.
+  - **The stack.** Top card centred; each further card up and right by 16% of the width (`CARD_BACK_STEP_SHARE`; at 9% a 2-card deck read as a thick border), at most `DECK_MAX_BACK` (2) drawn,
     darkened to 0.72; the deck is shifted down-left by half the total offset so it stays centred.
   - **Order.** Ring order is the camp, my units, then the sighted ones. The top is the selected band's camp, else the first unit
     of the lit army row's people (`selected_army_key` when `selected_tile` is that hex), else the first unit; the cards behind
     follow in ring order from the top, wrapping (`deck_rotation`), so a re-click rotates the deck.
-  - **Badge.** More than one card: a dark disc with a light rim and the bold card count on the FRONT card's bottom-left corner:
-    the one corner no back card covers and the one clear of the corner secondaries, the food dot and the work tag (a top-right
-    badge could not clear the food dot at any card size). `UnitSymbolRenderer.badge_diameter`: at detail zoom 0.46 of the card
-    width, floor `BADGE_DIAMETER_MIN` 16 px; below `ICON_MIN_DETAIL_RADIUS` the same share floored at `BADGE_FAR_DIAMETER_MIN` 5 px
-    and capped at the card's height, so it scales with the card, and the count is printed only from `BADGE_TEXT_MIN_DIAMETER`
-    11 px (a smaller disc is a plain dot). `deck_bottom_extent` adds half the badge so the name pill hangs clear of it.
+  - **Badge.** More than one card: a dark disc with a light rim and the bold card count on the FRONT card's bottom-left corner
+    (the one corner no back card covers). `UnitSymbolRenderer.badge_diameter`: at detail zoom 0.30 of the card width, floor
+    `BADGE_DIAMETER_MIN` 16 px; below `ICON_MIN_DETAIL_RADIUS` the same share floored at `BADGE_FAR_DIAMETER_MIN` 5 px and capped
+    at the card's height, and the count is printed only from `BADGE_TEXT_MIN_DIAMETER` 11 px (a smaller disc is a plain dot).
+    `deck_bottom_extent` adds the drop and half the badge so the name pill hangs clear of it.
   - **One plate** above the farthest card's top edge describes the TOP card (`PlatedMark`): a unit's size mark, a camp's
     home-guard shield and mark (none when the camp has no guard). No plate below `ICON_MIN_DETAIL_RADIUS`. The camp's own home-guard
     row is not drawn when the camp is in a deck.
   - **Names.** The camp's name pill (or the mid-zoom banner) hangs under the deck whatever is on top (`deck_drop` lowers its
     anchor to the deck's foot); with no camp the top unit's caption hangs under the deck at near zoom; back cards print none.
   - **Draw order.** `MapView._draw` calls `draw_primary_bands` (a deck hex draws no token there), the secondaries, then
-    `draw_units` (the decks), then `BandMarkerRenderer.draw_deck_overlays`: the camp's food dot, ⚠, follow badge, travel arrow,
-    anchor badge and nameplate go over its card. The heading arrows start at the deck's centre and the battle ring stays on
-    the hex centre. Probes: `MapView.unit_deck_info(tile)` (`count`, `back_cards`, `order`, `top`, `card_rects`, `badge`,
-    `plate`, `plate_kind`), `tile_has_deck`, `camp_on_tile`.
+    `draw_units` (the decks and lone symbols), then `BandMarkerRenderer.draw_deck_overlays`. **A camp in a deck wears its
+    decorations on the deck, not at the old token spot**: the food dot is a pip on the TOP card's top-right corner, the 👣 follow
+    badge beyond it on the same diagonal, the ⚠ out along the up-left diagonal from the top card's top-left corner, the anchor
+    badge ON that top-left corner, the travel arrow from the deck's centre, the nameplate under the deck. A camp with no deck keeps
+    every one where it was (`_draw_band_decorations`'s `deck` argument; `NO_OVERRIDE` means the token geometry). The battle ring
+    stays on the hex centre. Probes: `MapView.unit_deck_info(tile)` (`count`, `back_cards`, `order`, `top`, `card_rects`, `badge`,
+    `plate`, `plate_kind`), `lone_unit_info(tile)` (`center`, `half`, `plate`, `bar`, `caption`), `camp_food_dots()`, `tile_has_deck`,
+    `camp_on_tile`. The name pill hangs under the deck inside the hex's lower band: its top corners are inside the outline and its
+    bottom edge above the bottom vertex, but its lower end caps can poke past the slanted lower edges (the pill is a fixed screen
+    size), and a crew tag from a third secondary on the left flank can touch it.
 - **Heading arrow.** An own unit points at its target (the chased army's tile, else the target band's, else
   home for a returning unit); an enemy points the way it came from. Headings come from tile differences.
 - **A garrisoned unit is not drawn** (`HudArmyVocab.is_garrisoned`), whatever its kind, in battle or not. A unit

@@ -5944,6 +5944,12 @@ func camp_home_guard(camp: Dictionary) -> Dictionary:
 func deck_drop(tile: Vector2i, radius: float, token_radius: float) -> float:
 	return _unit_symbols.deck_drop(tile, radius, token_radius) if _unit_symbols != null else 0.0
 
+func lone_unit_info(tile: Vector2i) -> Dictionary:
+	return _unit_symbols.lone_info(tile) if _unit_symbols != null else {}
+
+func camp_food_dots() -> Dictionary:
+	return _band_markers.food_dots()
+
 func unit_deck_info(tile: Vector2i) -> Dictionary:
 	return _unit_symbols.deck_info(tile) if _unit_symbols != null else {}
 
