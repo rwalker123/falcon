@@ -2310,8 +2310,6 @@ func _draw() -> void:
 	# The exchange network sits under the band markers, so its lines run INTO a token rather than
 	# across it (and is drawn only while its map-layer toggle is on — see the renderer).
 	_exchange_network.draw_network(radius, origin)
-	# The unit stack shares the band token's centre: a stack under the selected band's hex goes down first.
-	_unit_symbols.draw_units(radius, origin, true)
 	_band_markers.draw_primary_bands(radius, origin)
 	_band_markers.draw_remembered_bands(radius, origin)
 
@@ -2333,11 +2331,11 @@ func _draw() -> void:
 	_secondary_markers.draw_harvest_markers(radius, origin)
 	_secondary_markers.draw_scout_markers(radius, origin)
 
-	# The unit symbols sit above the band tokens AND every secondary marker (they hold their own slot, and nothing a
-	# secondary draws may cover a fan): the fighting units of every people in sight.
-	_unit_symbols.draw_units(radius, origin, false)
-	# …and the names of the camps those stacks cover (the name pill, the home-guard row) go over them.
-	_band_markers.draw_deferred_captions(radius, origin)
+	# The decks sit above the band tokens AND every secondary marker: a hex holding a unit draws everything at its centre
+	# (the units of every people in sight, and the camp) as one deck of cards.
+	_unit_symbols.draw_units(radius, origin)
+	# …and what a camp in a deck keeps of its token (food dot, ⚠, anchor badge, name pill) goes over it.
+	_band_markers.draw_deck_overlays(radius, origin)
 	_camp_story_marks.draw_marks(radius, origin)
 
 	_annotations.draw_routes(radius, origin)
@@ -5926,28 +5924,28 @@ func secondary_slot_of(key: String) -> int:
 func home_guard_badges() -> Dictionary:
 	return _band_markers.home_guard_badges()
 
-func unit_fan_anchor(tile: Vector2i) -> Variant:
-	return _unit_symbols.fan_anchor(tile) if _unit_symbols != null else null
+## Whether `tile` draws as a deck (a unit stands on it): the camp there, if any, is one of its cards.
+func tile_has_deck(tile: Vector2i) -> bool:
+	return _unit_symbols != null and _unit_symbols.has_deck(tile)
 
-func unit_fan_order(tile: Vector2i) -> Array:
-	return _unit_symbols.fan_order(tile) if _unit_symbols != null else []
+func camp_on_tile(tile: Vector2i) -> Dictionary:
+	return _band_markers.camp_on_tile(tile)
 
-func home_guard_row_rect(tile: Vector2i, center: Vector2, radius: float) -> Rect2:
-	return _band_markers.home_guard_row_rect(tile, center, radius)
+func draw_camp_art(unit: Dictionary, at: Vector2, fit: float, dim: bool) -> void:
+	_band_markers.draw_camp_art(unit, at, fit, dim)
 
-## Whether a unit stack is drawn over `tile`'s band token (the band renderer defers that camp's captions past it).
-func unit_stack_over_band(tile: Vector2i, radius: float) -> bool:
-	return _unit_symbols != null and _unit_symbols.stack_over_band(tile, radius)
+## A camp's home guard (`ArmyTree.home_guard`), `{}` for a camp that is not ours, an expedition, or one with no guard at home.
+func camp_home_guard(camp: Dictionary) -> Dictionary:
+	if camp.is_empty() or not HudConst.is_player_unit(camp) or bool(camp.get("is_expedition", false)):
+		return {}
+	return ArmyTree.home_guard(army_units, int(camp.get("band_id", HudConst.NO_BAND_ID)))
 
-func unit_front_mark_rect(tile: Vector2i) -> Rect2:
-	return _unit_symbols.front_mark_rect(tile) if _unit_symbols != null else Rect2()
+## How far lower than a bare token's foot `tile`'s deck reaches (0 when it draws none).
+func deck_drop(tile: Vector2i, radius: float, token_radius: float) -> float:
+	return _unit_symbols.deck_drop(tile, radius, token_radius) if _unit_symbols != null else 0.0
 
-## Tiles whose camp captions (name pill, home-guard row) drew after the unit stack (harness probe).
-func deferred_caption_tiles() -> Array:
-	return _band_markers.deferred_caption_tiles()
-
-func unit_fans_beneath_bands() -> Array:
-	return _unit_symbols.beneath_band_tiles() if _unit_symbols != null else []
+func unit_deck_info(tile: Vector2i) -> Dictionary:
+	return _unit_symbols.deck_info(tile) if _unit_symbols != null else {}
 
 func secondary_slot_center(tile_center: Vector2, slot: int, radius: float) -> Vector2:
 	return _secondary_markers.slot_center(tile_center, slot, radius)

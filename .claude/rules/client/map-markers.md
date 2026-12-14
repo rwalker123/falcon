@@ -50,35 +50,45 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
   collapse into a `+N` overflow chip (`_draw_secondary_overflow`). Glyphs drop the old dark
   backing disc for a 1px drop shadow (`_draw_marker_glyph`). Herd migration arrow is thinner
   and only drawn on the hovered/selected herd tile. The `×N`/`+N` pills share `_draw_count_pill`.
-- **A unit symbol's fan is NOT in that slot system.** `UnitSymbolRenderer.fan_anchor_for` answers the hex centre at every
-  zoom, so the fan stands where the band token stands and a herd, food site or working keeps its slot (the urn keeps
-  slot 0). `prepare()` builds the frame's specs and takes no part in `compute_slots`. `MapView._draw` paints the unit
-  symbols after `draw_scout_markers`; the heading arrows are drawn from the symbol's position and follow it, the battle ring
-  stays on the hex centre (`CampStoryRenderer` holds no unit anchor).
+- **Units claim no slot.** A unit's deck stands at the hex centre at every zoom (see the deck bullet below), so a herd, food
+  site or working keeps its slot (the urn keeps slot 0); `UnitSymbolRenderer.prepare()` builds the frame's specs and takes no
+  part in `compute_slots`.
   Workbench lever: the Workbench manifest tunes sim config only.
 - **States.** Engaged: a pulsing ring on the hex (`0.5 + 0.5 sin` midpoint idiom, so a frozen harness clock
-  draws it deterministically). Out of supply: an amber dot (marching or arrived units only). Several units on a
-  hex fan like the band stack with `×N` past three, anchored at the hex centre where the band token draws. Only the front
-  card prints a caption.
-- **At every zoom the stack is at the centre and the selection decides what is on top.** `MapView._draw` calls
-  `draw_units(…, true)` BEFORE `draw_primary_bands` for the hexes where `band_on_top` is true (`selected_unit_id` is a band
-  standing on that hex), so that token covers the stack, and `draw_units(…, false)` after the secondaries for every other
-  hex, so the units cover the token by default. **A camp's captions are not part of the token**: `BandMarkerRenderer` draws
-  the token and its decorations in `draw_primary_bands`, and the home-guard row, the name pill or banner and the `×N` chip
-  (`StackPhase.CAPTIONS`) either at once, or, on a hex where `unit_stack_over_band` is true, in `draw_deferred_captions`
-  after the second unit pass, so the camp stays named and its guard readable over the unit that covers its tent. **The unit's
-  size plate clears the home-guard row**: a hex whose camp wears a row hands its front cards `SPEC_MARK_CEILING`
-  (`BandMarkerRenderer.home_guard_row_rect` top less `MARK_ROW_GAP`), so the plate rides above the row and the two never
-  overlap. Within a fan, `fan_front_first` puts the people named by
-  `selected_army_key` ("own" / "other:<faction>") first when `selected_tile` is that hex; otherwise the order stands. The
-  renderer reads both from `MapView` and holds no copy, so a re-click redraws the order. Probes: `MapView.unit_fan_anchor`,
-  `unit_fan_order`, `unit_fans_beneath_bands`, `unit_front_mark_rect`, `deferred_caption_tiles`.
+  draws it deterministically). Out of supply: an amber dot inside the card's top-right (marching or arrived units only).
+- **THE DECK: everything on a hex that holds a unit is ONE deck of same-size cards at the hex centre, at every zoom**
+  (`UnitSymbolRenderer._draw_deck`). A hex draws a deck exactly when `has_deck(tile)` (a unit spec stands there); a camp on
+  it is a card of the deck, a camp with no unit draws its token and home-guard row as always.
+  - **The card.** A rounded rectangle (`CARD_WIDTH_SHARE` 0.96 x `CARD_HEIGHT_SHARE` 0.74 of the hex radius, corner 8% of the
+    width) on `HudStyle.PANEL_SOLID`, bordered in the item's faction colour (2.5% of the width, floor 1.5 px) over a soft
+    shadow (alpha 0.55). The brief's 0.41 x 0.33 was tuned up because today's symbol is 0.84 radii wide: the own symbol
+    is fitted inside (up to the card's width less padding, its height fitted into what the readiness bar leaves, so about 0.76
+    radii wide at near zoom), the sighted diamond fits by height, the camp is its stage art at 0.8 of the card height
+    (`BandMarkerRenderer.draw_camp_art`). The readiness bar (own, readiness colour; sighted, neutral) is inside along the bottom
+    at mid zoom and above; far zoom draws the frame alone.
+  - **The stack.** Top card centred; each further card up and right by 9% of the width, at most `DECK_MAX_BACK` (2) drawn,
+    darkened to 0.72; the deck is shifted down-left by half the total offset so it stays centred.
+  - **Order.** Ring order is the camp, my units, then the sighted ones. The top is the selected band's camp, else the first unit
+    of the lit army row's people (`selected_army_key` when `selected_tile` is that hex), else the first unit; the cards behind
+    follow in ring order from the top, wrapping (`deck_rotation`), so a re-click rotates the deck.
+  - **Badge.** More than one card: a dark disc with a light rim and the bold card count on the farthest card's top-right corner
+    (diameter 0.29 of the width, floor 16 px; at far zoom the floor makes it larger than the card).
+  - **One plate** above the farthest card's top edge describes the TOP card (`PlatedMark`): a unit's size mark, a camp's
+    home-guard shield and mark (none when the camp has no guard). No plate below `ICON_MIN_DETAIL_RADIUS`. The camp's own home-guard
+    row is not drawn when the camp is in a deck.
+  - **Names.** The camp's name pill (or the mid-zoom banner) hangs under the deck whatever is on top (`deck_drop` lowers its
+    anchor to the deck's foot); with no camp the top unit's caption hangs under the deck at near zoom; back cards print none.
+  - **Draw order.** `MapView._draw` calls `draw_primary_bands` (a deck hex draws no token there), the secondaries, then
+    `draw_units` (the decks), then `BandMarkerRenderer.draw_deck_overlays`: the camp's food dot, ⚠, follow badge, travel arrow,
+    anchor badge and nameplate go over its card. The heading arrows start at the deck's centre and the battle ring stays on
+    the hex centre. Probes: `MapView.unit_deck_info(tile)` (`count`, `back_cards`, `order`, `top`, `card_rects`, `badge`,
+    `plate`, `plate_kind`), `tile_has_deck`, `camp_on_tile`.
 - **Heading arrow.** An own unit points at its target (the chased army's tile, else the target band's, else
   home for a returning unit); an enemy points the way it came from. Headings come from tile differences.
 - **A garrisoned unit is not drawn** (`HudArmyVocab.is_garrisoned`), whatever its kind, in battle or not. A unit
   draws only out of garrison (marching, arrived, engaged, returning); a Squad sent out draws like any unit.
   Today the only garrison is a unit's band camp (status `home`); a city or barracks garrison is the same rule.
-- **The home guard is a plated row ABOVE its band's token** (`BandMarkerRenderer._draw_home_guard_badge`): a small
+- **The home guard is a plated row ABOVE its band's token** (`BandMarkerRenderer._draw_home_guard_badge`; only for a camp whose hex holds no unit: in a deck the deck's plate states it when the camp is on top): a small
   shield filled with the readiness of the own units at home on that camp (`ArmyTree.home_guard`: leaf units with that home
   band and status `home`; one standing no soldiers still counts while it WANTS some, so an emptied guard draws a CRITICAL shield, and a unit with neither wanted nor standing is no guard. `units_on_tile` keeps its own `warriors > 0` rule, so the tile panel does not list an emptied guard), no faction rim, then the size mark of the unit holding
   everything at home there (`common_ancestor`, the Armies row's rule; one Ten is `•••`, a Hundred whose two Tens are home is
@@ -101,9 +111,7 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
 - **One symbol per army and per recon party.** Our own marching and recon parties (`is_scout_party`) are not also
   drawn by `BandMarkerRenderer`. A foreign army or recon party never reaches it at all: the sim publishes it only as a
   sighted army, with no band row (`factions.md` -> the redacted row), so a foreign band token on a sighted army's hex is a
-  real camp and is drawn. At most one symbol is drawn per hex (the top unit,
-  `x N` fan above the tent when a band token holds the hex), and a unit's caption is dropped on a band-token hex so it
-  never meets the name pill.
+  real camp and is drawn (as a card of the hex's deck).
 - **Look.** Solid saturated people-colour fill, outline widths scaled with zoom (`OUTLINE_*` consts), a 1.5:1 friend
   frame (`NatoSymbolStyle.FRAME_ASPECT`).
 
