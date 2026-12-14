@@ -505,7 +505,9 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   `moraleWar`). Taking the camp adds `war.camp_taken_morale_shock` (0.3); each warrior lost defending it adds
   `war.warrior_lost_morale_shock` (0.02). No per-event reason string rides the wire; the client words `moraleCause` 7.
 - **Unit status fields.** `UnitState` carries `soldiersWant` (the want a Squad is asked for), `fallenLastBattle`,
-  `lastBattleTurn` (+ `hasBattle`, since turn 0 is a valid turn) and `breakPoint`. `UnitState.wounded` counts the
+  `lastBattleTurn` (+ `hasBattle`, since turn 0 is a valid turn), `strengthLastBattle` (the head count the unit's group
+  fielded, its `BattleGroup.start_count`, set by `record_last_battle` alone, so a refill or a want change never moves it;
+  the client's troop bar is that battle, not today's standing) and `breakPoint`. `UnitState.wounded` counts the
   unit's wounded warriors (see "Wounds").
 - Pinned by `tests/war.rs` (standoff, round log, occupation, shock, unit row), `tests/sighting.rs` (closing, follow) and
   `sim_ai` `an_army_standing_at_the_gates_is_answered_by_the_home_guard`.

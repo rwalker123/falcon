@@ -41,7 +41,7 @@ static func _unit(id: int, parent: int, kind: String, level: int, word: String, 
 		"status": "home", "target_band": 0, "target_name": "", "target_unit": 0, "x": 0, "y": 0,
 		"food_turns": 0, "in_supply": false,
 		"battle": 0, "morale": 1.0, "fatigue": 0.0, "routed": false,
-		"fallen_last_battle": 0, "last_battle_turn": 0, "has_battle": false, "break_point": 0.5, "wounded": 0,
+		"fallen_last_battle": 0, "strength_last_battle": 0, "last_battle_turn": 0, "has_battle": false, "break_point": 0.5, "wounded": 0,
 	}
 
 static func _root(warriors: int, requested: Array) -> Dictionary:

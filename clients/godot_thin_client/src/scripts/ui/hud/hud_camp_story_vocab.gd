@@ -9,6 +9,8 @@ extends RefCounted
 # ---- wire keys (`dict/battles.rs`) ----------------------------------------------------------------------------
 
 const UNIT_FALLEN_KEY := "fallen_last_battle"
+## The soldiers the unit fielded going into its last battle (0 before any battle).
+const UNIT_STRENGTH_KEY := "strength_last_battle"
 const UNIT_LAST_BATTLE_TURN_KEY := "last_battle_turn"
 const UNIT_HAS_BATTLE_KEY := "has_battle"
 const UNIT_BREAK_POINT_KEY := "break_point"
@@ -247,11 +249,16 @@ static func group_is_mine(group: Dictionary, camp_mine: bool, my_units: Dictiona
 			return my_units.has(int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0)))
 	return camp_mine
 
-## **THE BAR'S FULL LENGTH IS THE LAST BATTLE'S, NEVER TODAY'S WANT.** The wire carries no count of a unit's strength
-## going into its last battle (`LastBattle` is the turn and the fallen), so it is the soldiers on the row plus the
-## ones that fell: standing and fallen are the two terms the tooltip states. Changing a Squad's want moves neither.
+## **THE BAR'S FULL LENGTH IS THE LAST BATTLE'S** (`strength_last_battle`), never today's want and never today's
+## standing, so neither a changed want nor a refill moves it. Before any battle (0 on the wire) a unit in its first
+## fight has only the soldiers it has on the row.
 static func troop_full(unit: Dictionary) -> int:
-	return maxi(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)), 0) + maxi(int(unit.get(UNIT_FALLEN_KEY, 0)), 0)
+	var strength := int(unit.get(UNIT_STRENGTH_KEY, 0))
+	return strength if strength > 0 else maxi(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)), 0)
+
+## The soldiers of the last battle that came through it: its strength less the fallen (the bar's blue).
+static func troop_survived(unit: Dictionary) -> int:
+	return maxi(troop_full(unit) - maxi(int(unit.get(UNIT_FALLEN_KEY, 0)), 0), 0)
 
 ## The share of the bar (`troop_full`) that is standing, the share that fell in its last battle and the share wounded
 ## (still on the row, out of the fight): `[stand, fell, wounded]`, each 0..1. `[]` for a unit with nobody to show.
@@ -259,10 +266,10 @@ static func troop_shares(unit: Dictionary) -> Array:
 	var total := float(troop_full(unit))
 	if total <= 0.0:
 		return []
-	var on_row := maxf(float(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)), 0.0)
-	var wounded := clampf(float(unit.get(UNIT_WOUNDED_KEY, 0)), 0.0, on_row)
-	var fallen := maxf(float(unit.get(UNIT_FALLEN_KEY, 0)), 0.0)
-	return [(on_row - wounded) / total, fallen / total, wounded / total]
+	var survived := float(troop_survived(unit))
+	var wounded := clampf(float(unit.get(UNIT_WOUNDED_KEY, 0)), 0.0, survived)
+	var fallen := minf(maxf(float(unit.get(UNIT_FALLEN_KEY, 0)), 0.0), total)
+	return [(survived - wounded) / total, fallen / total, wounded / total]
 
 ## Where on the bar the unit breaks, as a share of the bar from the LEFT: the standing share left when its loss
 ## share reaches the break point.
@@ -308,8 +315,11 @@ static func troop_tip(unit: Dictionary) -> String:
 	var name := String(unit.get(HudArmyVocab.UNIT_NAME_KEY, ""))
 	var full := troop_full(unit)
 	var wounded := int(unit.get(UNIT_WOUNDED_KEY, 0))
-	var standing := maxi(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) - wounded, 0)
 	var fallen := int(unit.get(UNIT_FALLEN_KEY, 0))
+	var had_battle := bool(unit.get(UNIT_HAS_BATTLE_KEY, false))
+	# After a battle the two terms are that battle's own; before one they are what is on the row now.
+	var standing := troop_survived(unit) if had_battle \
+		else maxi(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) - wounded, 0)
 	var tip := TROOP_TIP_FORMAT % [name, full, standing, fallen] if bool(unit.get(UNIT_HAS_BATTLE_KEY, false)) \
 		else TROOP_TIP_NO_BATTLE_FORMAT % [name, standing, full]
 	if wounded > 0:

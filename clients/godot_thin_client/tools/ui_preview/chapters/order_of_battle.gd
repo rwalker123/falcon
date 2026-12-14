@@ -9,7 +9,7 @@ extends RefCounted
 ## the way the faction page builds it (`build_zone`) and hosted on a card here; the view opens through the one entry
 ## point, `open_view`.
 
-const EXPECTED_CHECKPOINTS := 72
+const EXPECTED_CHECKPOINTS := 73
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -148,9 +148,10 @@ func _soldiers_want(oob) -> void:
 	units = ArmyFx.two_level()
 	for unit in units:
 		if int(unit["id"]) == ArmyFx.HOME:
-			unit["warriors"] = 10
+			unit["warriors"] = 12
 			unit["soldiers_want"] = 28
 			unit["has_battle"] = true
+			unit["strength_last_battle"] = 14
 			unit["fallen_last_battle"] = 4
 			unit["last_battle_turn"] = 1
 	oob.close()
@@ -170,11 +171,24 @@ func _soldiers_want(oob) -> void:
 	box = view.find_child("Unit_%d" % ArmyFx.HOME, true, false)
 	bar = box.find_child("TroopBar", true, false)
 	h._assert_hud("oob soldiers: changing the want left the bar and its tooltip exactly as they were",
-		_text_of(view, "SoldiersCount") == "10 of 29" and bar.tooltip_text == tip_before
+		_text_of(view, "SoldiersCount") == "12 of 29" and bar.tooltip_text == tip_before
 		and [bar.stand, bar.fallen, bar.wounded] == shares_before)
 	var line := box.find_child("TroopStatusLine", true, false) as Label
 	h._assert_hud("oob soldiers: the clipped troop line carries its full text as the tooltip ('%s')" % line.text,
 		line != null and line.text != "" and line.tooltip_text == line.text)
+	# A refill: more soldiers on the row now, and the bar and its tooltip are still the battle's.
+	oob.close()
+	for unit in units:
+		if int(unit["id"]) == ArmyFx.HOME:
+			unit["warriors"] = 15
+	h._hud.update_army(units)
+	oob.open_view(ArmyFx.HOME)
+	await h._settle()
+	view = oob.view_node()
+	box = view.find_child("Unit_%d" % ArmyFx.HOME, true, false)
+	bar = box.find_child("TroopBar", true, false)
+	h._assert_hud("oob soldiers: a refill (12 to 15 on the row) leaves the bar and its tooltip exactly as they were",
+		bar.tooltip_text == tip_before and [bar.stand, bar.fallen, bar.wounded] == shares_before)
 	await h._save("oob_soldiers_fought")
 	oob.close()
 	h._hud.update_army([])

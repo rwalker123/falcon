@@ -101,6 +101,9 @@ pub struct UnitState {
     /// Warriors of the unit out of the fight while they heal. Appended last.
     #[serde(default)]
     pub wounded: u32,
+    /// Warriors the unit fielded going into its last battle, before casualties (`0` before any).
+    #[serde(default)]
+    pub strength_last_battle: u32,
 }
 
 /// **What the viewer's people has learned of unit sizes** and how far it is from the next.

@@ -229,6 +229,7 @@ pub(crate) fn unit_states(
                 fallen_last_battle: unit.last_battle.map_or(0, |last| last.fallen),
                 last_battle_turn: unit.last_battle.map_or(0, |last| last.turn),
                 has_battle: unit.last_battle.is_some(),
+                strength_last_battle: unit.last_battle.map_or(0, |last| last.strength),
                 break_point: orders.defence_share * battle.break_point_defence
                     + (1.0 - orders.defence_share) * battle.break_point_attack,
                 wounded: oob.soldiers_of(unit.id, &wounded),

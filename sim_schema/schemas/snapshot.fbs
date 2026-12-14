@@ -7344,6 +7344,8 @@ table UnitState {
   breakPoint:float = 0;
   // Warriors of this unit out of the fight while they heal. Appended last.
   wounded:uint = 0;
+  // Appended: warriors the unit fielded going into its last battle (before casualties).
+  strengthLastBattle:uint = 0;
 }
 
 // ONE ARMY OF ANOTHER PEOPLE THE VIEWER'S PEOPLE HAS SIGHTED (docs/plan_battles.md "Armies that meet

@@ -80,6 +80,7 @@ fn create_units<'a>(
                     hasBattle: unit.has_battle,
                     breakPoint: unit.break_point,
                     wounded: unit.wounded,
+                    strengthLastBattle: unit.strength_last_battle,
                 },
             )
         })
@@ -182,6 +183,7 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         has_battle: unit.hasBattle(),
         break_point: unit.breakPoint(),
         wounded: unit.wounded(),
+        strength_last_battle: unit.strengthLastBattle(),
     }
 }
 

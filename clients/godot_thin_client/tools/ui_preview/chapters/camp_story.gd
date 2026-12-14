@@ -237,7 +237,7 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 		and lines.has("Held the camp · 4 fell this turn"))
 	h._assert_hud("troops: a broken box carries the cross and no 'Routed' word beside the bar",
 		panel.find_children("RoutedMark", "", true, false).is_empty())
-	var fell := {"has_battle": true, "routed": true, "fallen_last_battle": 9, "soldiers_want": 12, "last_battle_turn": 2,
+	var fell := {"has_battle": true, "routed": true, "fallen_last_battle": 9, "strength_last_battle": 12, "soldiers_want": 12, "last_battle_turn": 2,
 		"warriors": 3, "status": "home"}
 	h._assert_hud("troops: a battle three turns back reads 'Broken · 9 fell on turn 2'",
 		HudCampStoryVocab.troop_status(fell, 5) == "Broken · 9 fell on turn 2")

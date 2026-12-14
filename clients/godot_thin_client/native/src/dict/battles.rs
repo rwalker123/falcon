@@ -218,6 +218,7 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("fallen_last_battle", i64::from(unit.fallenLastBattle()));
         let _ = dict.insert("last_battle_turn", unit.lastBattleTurn() as i64);
         let _ = dict.insert("has_battle", unit.hasBattle());
+        let _ = dict.insert("strength_last_battle", i64::from(unit.strengthLastBattle()));
         let _ = dict.insert("break_point", f64::from(unit.breakPoint()));
         // Warriors of this unit out of the fight while they heal: they still hold a place on the row.
         let _ = dict.insert("wounded", i64::from(unit.wounded()));

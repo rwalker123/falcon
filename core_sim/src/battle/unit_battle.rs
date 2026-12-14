@@ -650,6 +650,7 @@ pub(super) fn record_last_battle(tick: u64, battle: &Battle, oob: &mut OrderOfBa
         unit.last_battle = Some(crate::army::LastBattle {
             turn: tick,
             fallen: group.killed.round() as u32,
+            strength: group.start_count.round() as u32,
         });
     }
 }

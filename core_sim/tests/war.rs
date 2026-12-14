@@ -1834,6 +1834,56 @@ fn the_unit_row_reads_full_strength_the_last_battle_and_its_break_point() {
     assert!(row.break_point > 0.0 && row.break_point < 1.0);
 }
 
+/// **The unit row carries what the unit fielded going into its last battle** -- its group's head
+/// count before casualties -- and a later raise of the want does not move it.
+#[test]
+fn the_unit_row_reads_the_strength_it_fielded_and_a_raised_want_does_not_move_it() {
+    let mut rig = rig();
+    garrison(&mut rig, 60);
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    fight_at_the_camp(&mut rig);
+    for _ in 0..MAX_TURNS {
+        let tree = rig.app.world.resource::<OrderOfBattle>();
+        if tree.units[&rig.unit].last_battle.is_some() {
+            break;
+        }
+        run_turn(&mut rig.app);
+    }
+    let battle = unit_battle(&rig.app, rig.rival_id).expect("the battle is on the record");
+    let group = battle
+        .groups
+        .iter()
+        .find(|g| g.unit == Some(rig.unit))
+        .expect("the unit's group");
+    let fielded = group.start_count.round() as u32;
+    let fallen = group.killed.round() as u32;
+    assert_eq!(
+        fielded, DRAFTED,
+        "the Squad fielded every soldier it was sent with"
+    );
+    assert!(fallen > 0 && fallen <= fielded);
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
+    assert_eq!(row.strength_last_battle, fielded);
+    assert_eq!(row.fallen_last_battle, fallen);
+    // Raise the want and let a turn refill: the record is the battle's, not the want's.
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.unit)
+        .unwrap()
+        .warriors = DRAFTED + RAISED_WANT;
+    run_turn(&mut rig.app);
+    let later = frame(&mut rig.app);
+    let row = unit_row(&later, rig.unit);
+    assert_eq!(row.strength_last_battle, fielded);
+    assert_eq!(row.fallen_last_battle, fallen);
+}
+
+/// How far the want is raised after a battle in the strength-record test.
+const RAISED_WANT: u32 = 4;
+
 /// Militia the home band stands up for a war party, and how many of them go out.
 const MILITIA: u32 = 6;
 const PARTY: u32 = 4;
