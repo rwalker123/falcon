@@ -551,60 +551,29 @@ runs before `advance_labor_allocation`. `SpeciesDef.aggression` and `diet` remai
 - **Feed** - `CommandEventKind::{BattleStarted, BattleRound, BattleGroupBroke, BattleEnded, MilitiaShort}`
   (`battle_started`, `battle_round`, `battle_group_broke`, `battle_ended`, `militia_short`), all with a `band=`
   token. `BattleEnded` is the Alert-worthy one; `BattleRound` and `MilitiaShort` are Notable. `BattleRound`'s detail
-  is `killed= wounded= hidden_killed= pack_killed= forfeit= species=` (`killed` is the people lost, hidden
+  is `killed= wounded= hidden_killed= pack_killed= species=` (`killed` is the people lost, hidden
   included).
 - **Weapons wear per blow struck** (`strikes_landed`, `WearQuantum::Strike`), charged after the rounds on each
   struck item through `BandEquipment::wear_item`.
 - Tests: `core_sim/tests/battle_camp.rs`, the muster and round unit tests, and the two `fauna_config` rejection
   tests.
 
-#### Phase 3 — raids forfeit food + the raid legibility pair on the wire
+#### Phase 3 — the raid legibility pair on the wire
 
-**A casualty-causing raid now also forfeits food** (`docs/plan_predators.md` § "Phase 3"). The band's
-people were defending or fleeing, not gathering, so a raid that costs lives (`total_killed > 0`) also
-costs a fraction of **that turn's food income** — a real larder debit, capped at what the larder holds.
+**A raid costs lives and nothing else from the larder.** There is no food debit for a casualty-causing
+raid: the food identity is `larder_delta == foodIncome − foodConsumption − foodSpoiled − foodLeftBehind`
+(+ the transfer pair), see `campaign.md`.
 
-- **In `battle::resolve_battles`** each band's
-  `allocation.last_raid_forfeit` is **reset to `0.0` at the top of its iteration** (this system is its
-  only writer, so a band not attacked reads `0`). On a battle's **first turn** only (labor already ran that turn; later turns ran labor without the militia), if people were killed:
-  `income = Σ alloc.last_yields[i].actual` (this turn's income — `advance_labor_allocation` ran earlier
-  in the Population stage and already credited it), `forfeit = predators.raid_yield_forfeit_fraction ×
-  income`, debited via `cohort.stores.take(FOOD, forfeit)` (whose **return** — the actually-taken
-  amount — is recorded in `last_raid_forfeit`, so a thin larder forfeits only what it held and an idle
-  band with `income == 0` forfeits nothing). The forfeit rides the `BattleRound` feed line's
-  detail (` forfeit=<f>`).
-- **`predators.raid_yield_forfeit_fraction`** (`fauna_config.json` `predators` block, default **0.25**,
-  a playtest dial) — `#[serde(default)]` on `PredatorConfig`; `FaunaConfig::validate` rejects
-  not-finite or outside `[0, 1]` (`validate_rejects_an_out_of_range_raid_yield_forfeit_fraction`).
-- **`LaborAllocation.last_raid_forfeit: f32`** is a **derived, per-turn, NOT-persisted** field treated
-  exactly like `last_yields` (excluded from the manual `PartialEq`, absent from serde/rollback state,
-  defaults `0.0`).
-- **Two new `PopulationCohortState` wire fields** (append-only, after `fodderStore`), captured in
-  `snapshot/population.rs`:
-  - **`raidRadius:uint`** — echo of `fauna.predators.raid_radius`, surfaced per-cohort exactly like
-    `workRange` (a global lever the client needs per-band to check whether a visible aggressive predator
-    is within exact raid range).
-  - **`raidForfeit:float`** — `last_raid_forfeit`, a negative food-ledger line. It was minted in the
-    image of `penFeedUpkeep`, which has since been **retired**: a pen eats grass and hay, so no food
-    crosses from the people's larder to the animals and `raidForfeit` is the ledger's only third term.
-- **The ledger identity gains a term** (see `campaign.md`): the forfeit is a real larder debit in
-  neither `foodIncome` nor `foodConsumption`, so
-  `larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled` (+ the transfer pair),
-  pinned through a real battle turn by
-  `integration_tests/tests/raid_food_ledger.rs`. **`raidForfeit` is a PAST-turn stochastic debit, NOT a
-  recurring cost** — it is deliberately **absent** from the `turnsOfFood` forward-runway drain
-  (`larder_runway_turns`), which drains only by `consumption`.
-- Tests: `core_sim/tests/battle_camp.rs` carries the working-band-forfeits / idle-band-forfeits-nothing /
-  forfeit-capped-at-larder cases; the config rejection rides `fauna_config.rs`'s unit tests.
-- **Client half — LANDED (this PR).** The native reader (`native/src/dict/population.rs`) decodes
-  `raidRadius`/`raidForfeit` into the cohort dict; the client's extensible `KIND_STYLE` (then on `CommandFeedController`, now `HudEventVocab`)
-  table styles the threat/casualty feed events (`predator_raid` → ⚔ crimson, `hunt_danger` → ⚠ amber,
-  reusing the `HudStyle` palette so the accent matches the map-overlay hues); the Warrior card shows a
-  live **"⚠ Predator nearby — N on guard"** warning (a visible camp-threat predator within `raidRadius`
-  of the band); and the `raidForfeit` **"⚔ Lost to raids"** negative food-ledger line renders in the
-  Food ledger (then beside `penFeedUpkeep`, since retired). ui_preview fixtures `predator_feed` / `predator_band_raided` pin both. **NOTE — Phase 4
-  (`docs/plan_predators.md`) replaces this client-side `raidRadius` proximity check with a
-  visibility-gated, server-computed per-band alert.**
+- **`PopulationCohortState.raidRadius:uint`** is the echo of `fauna.predators.raid_radius`, surfaced
+  per-cohort exactly like `workRange` (a global lever the client needs per-band to check whether a visible
+  aggressive predator is within exact raid range). Captured in `snapshot/population.rs`.
+- **Client half.** The native reader (`native/src/dict/population.rs`) decodes `raidRadius` into the cohort
+  dict; the client's extensible `KIND_STYLE` (now on `HudEventVocab`) table styles the threat/casualty feed
+  events (`predator_raid` → ⚔ crimson, `hunt_danger` → ⚠ amber, reusing the `HudStyle` palette so the accent
+  matches the map-overlay hues); the Warrior card shows a live **"⚠ Predator nearby — N on guard"** warning (a
+  visible camp-threat predator within `raidRadius` of the band). ui_preview fixtures `predator_feed` /
+  `predator_band_raided` pin both. Phase 4 (`docs/plan_predators.md`) replaces this client-side `raidRadius`
+  proximity check with a visibility-gated, server-computed per-band alert.
 
 ---
 

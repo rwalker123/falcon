@@ -822,13 +822,6 @@ pub struct PredatorConfig {
     /// dial.
     #[serde(default = "default_raid_radius")]
     pub raid_radius: u32,
-    /// **The share of a band's food income a casualty-causing raid forfeits** (Predators Phase 3,
-    /// `docs/plan_predators.md`) — the band's people were defending or fleeing, not gathering, so a raid
-    /// that costs lives also costs a fraction of **that turn's** food income, debited from the larder
-    /// (capped at what it holds). `0.0` = a raid costs only people; `1.0` = it forfeits the whole turn's
-    /// income. Validated finite and in `[0, 1]`. A playtest dial.
-    #[serde(default = "default_raid_yield_forfeit_fraction")]
-    pub raid_yield_forfeit_fraction: f32,
 }
 
 impl Default for PredatorConfig {
@@ -840,7 +833,6 @@ impl Default for PredatorConfig {
             prey_sense_radius: DEFAULT_PREY_SENSE_RADIUS,
             pursuit_radius: default_pursuit_radius(),
             raid_radius: default_raid_radius(),
-            raid_yield_forfeit_fraction: default_raid_yield_forfeit_fraction(),
         }
     }
 }
@@ -873,11 +865,6 @@ fn default_pursuit_radius() -> u32 {
 /// [`PredatorConfig::raid_radius`].
 fn default_raid_radius() -> u32 {
     2
-}
-/// Default share of a band's food income a casualty-causing raid forfeits. See
-/// [`PredatorConfig::raid_yield_forfeit_fraction`].
-fn default_raid_yield_forfeit_fraction() -> f32 {
-    0.25
 }
 
 /// Hunt tuning: how a take converts to resources, the per-policy take multiples, and the pursuit
@@ -3213,10 +3200,6 @@ fn validate_predators(predators: &PredatorConfig) -> Result<(), FaunaConfigError
             value: predators.raid_radius.to_string(),
         });
     }
-    require_in_unit_range(
-        "predators.raid_yield_forfeit_fraction",
-        predators.raid_yield_forfeit_fraction,
-    )?;
     // Every per-biome probability finite in `[0, 1]`, iterated in stable key order for a deterministic
     // error message (the `species` loop convention).
     let mut per_biome: Vec<(&String, &f32)> = predators.per_biome.iter().collect();
@@ -4215,18 +4198,6 @@ mod tests {
     fn validate_rejects_a_zero_pursuit_radius() {
         let err = reject(|json| json["predators"]["pursuit_radius"] = (0).into());
         assert_rejects_field(err, "predators.pursuit_radius");
-    }
-
-    /// The raid yield-forfeit is a FRACTION of the band's food income (Predators Phase 3): a value
-    /// below 0 or above 1 is out of range (0 = a raid costs only people; 1 = the whole turn's income).
-    #[test]
-    fn validate_rejects_an_out_of_range_raid_yield_forfeit_fraction() {
-        for bad in [-0.01, 1.01] {
-            let err =
-                reject(|json| json["predators"]["raid_yield_forfeit_fraction"] = (bad).into());
-            assert_rejects_field(err, "predators.raid_yield_forfeit_fraction");
-        }
-        assert!(FaunaConfig::builtin().validate().is_ok());
     }
 
     #[test]

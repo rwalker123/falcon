@@ -1815,7 +1815,7 @@ pub struct PopulationCohort {
     /// turn's *opening* brackets — the real `stores` debit `advance_demographics` took, before the
     /// same turn's births/aging change the head-count). This — not a re-derived `food_demand` on the
     /// *post*-turn brackets — is the consumption term of the larder ledger identity
-    /// `larder_delta == food_income − food_consumption − raid_forfeit − spoiled − left_behind + received − sent`,
+    /// `larder_delta == food_income − food_consumption − spoiled − left_behind + received − sent`,
     /// so it holds by construction whether the band is fully fed or starving. Recomputed each turn
     /// by `simulate_population`; on the client wire as `PopulationCohortState.food_consumption`.
     pub last_food_consumption: f32,
@@ -1838,14 +1838,14 @@ pub struct PopulationCohort {
     /// right after the meal (which also resets it each turn), plus the transit rot of any caravan
     /// pack that landed home after a walk longer than its class keeps (`systems::labor`). One term,
     /// the ledger identity's `spoiled`:
-    /// `larder_delta == income − consumption − raid_forfeit − spoiled − left_behind + received − sent`. A rotten
+    /// `larder_delta == income − consumption − spoiled − left_behind + received − sent`. A rotten
     /// pack is credited as income when it lands and debited here the same turn, so income stays the
     /// one producer it always was. On the wire as `PopulationCohortState.foodSpoiled`.
     pub last_food_spoiled: f32,
     /// **The food this band's larder gave to its own storage pits this turn** (#709) - the dry food
     /// that entered the larder this turn and moved into an owned pit within reach
     /// (`fixed_store::deposit_into_stores`). The ledger identity's `into_store` term:
-    /// `larder_delta == income - consumption - raid_forfeit - spoiled - left_behind + received - sent
+    /// `larder_delta == income - consumption - spoiled - left_behind + received - sent
     /// - into_store + from_store`. Reset each turn by `fixed_store::draw_from_stores`; on the wire as
     /// `PopulationCohortState.foodIntoStore`.
     pub last_food_into_store: f32,
@@ -1875,14 +1875,14 @@ pub struct PopulationCohort {
     /// resets and this does not.** `systems::reset_transfer_ledger` clears the accumulator *after*
     /// the capture has read it, so a **recapture** — `snapshot::recapture_snapshot_in_place`, which
     /// re-runs the capture against live components after every dispatched command — would republish
-    /// the band with the counters already zeroed and blank the rows it had just shown. The four
-    /// sibling ledger terms (`food_income`, [`Self::last_food_consumption`], `raid_forfeit`) are
+    /// the band with the counters already zeroed and blank the rows it had just shown. The
+    /// sibling ledger terms (`food_income`, [`Self::last_food_consumption`]) are
     /// per-turn values re-read unchanged on a recapture, and this is what joins them in that.
     ///
     /// **It neither replaces the accumulator nor changes its window.** At the moment it is copied
     /// the accumulator holds *(command-time draws since the last turn capture) + (this turn's
     /// transfers)* — exactly the interval the ledger identity
-    /// `larder_delta == income − consumption − raid_forfeit − spoiled − left_behind + received − sent` measures —
+    /// `larder_delta == income − consumption − spoiled − left_behind + received − sent` measures —
     /// so the two readings cannot disagree on a turn frame. On the wire as
     /// `PopulationCohortState.transfer_{local,route}_{received,sent}_turn`, beside the accumulator's
     /// own summed `transfer_received` / `transfer_sent`.
@@ -4622,7 +4622,7 @@ pub struct SourceYield {
     /// **It is NOT food income.** `PopulationCohortState.food_income` stays `Σ actual` and must never
     /// include this — fodder credits the band's `FODDER` store and never touches the larder, so
     /// folding it in would break the larder identity
-    /// `larder_delta == food_income − food_consumption − raid_forfeit − spoiled − left_behind + received − sent`.
+    /// `larder_delta == food_income − food_consumption − spoiled − left_behind + received − sent`.
     ///
     /// **There is deliberately NO `realized_fodder` twin.** The plant web's forward projection is
     /// food-only (`forage::plant_food_only`) and fodder is paid by the plant web **alone**,
@@ -6545,37 +6545,17 @@ pub struct LaborAllocation {
     // is fed grass and hay now; **human food is not animal feed**, so there is no such debit to
     // report, and the identity it was minted to close loses its term:
     //
-    //   larder_delta == food_income − food_consumption − raid_forfeit
+    //   larder_delta == food_income − food_consumption
     //
     // pinned against a real turn by `core_sim/tests/fauna_husbandry.rs` and
     // `integration_tests/tests/pen_food_ledger.rs`.
-    /// **The food this band forfeited to a predator raid this turn** (Predators Phase 3) — the actual
-    /// `LocalStore::take` debit `advance_predator_raids` levies on a **casualty-causing** raid (the
-    /// band's people were defending or fleeing, not gathering, so they forfeit
-    /// `predators.raid_yield_forfeit_fraction` of that turn's food income, capped at the larder). `0.0`
-    /// on a band not raided this turn.
-    ///
-    /// Exported as `PopulationCohortState.raid_forfeit` — a negative food-ledger row. It is a **past**
-    /// larder debit (a stochastic event), so it extends only the reconciliation identity, NOT the
-    /// forward runway drain:
-    ///
-    /// ```text
-    /// larder_delta == food_income − food_consumption − raid_forfeit − spoiled − left_behind
-    /// ```
-    ///
-    /// (plus the transfer pair below; `spoiled` is [`PopulationCohort::last_food_spoiled`], #706,
-    /// and `left_behind` is [`Self::last_food_left_behind`], #732).
-    ///
-    /// Same treatment as `last_yields`: reset then re-levied each turn by `advance_predator_raids`,
-    /// and **excluded from equality** below.
-    pub last_raid_forfeit: f32,
     /// **THE FOOD THIS BAND LEFT BEHIND ON A LONG MOVE THIS WINDOW** (#732) — a band ordered farther
     /// than it can ferry sheds down to what its workers can carry as it departs
     /// (`crate::band_carry`), and what it drops is **lost**: it passes through neither income,
     /// consumption, rot nor a transfer. So it is its own term of the food identity:
     ///
     /// ```text
-    /// larder_delta == food_income − food_consumption − raid_forfeit − spoiled − left_behind
+    /// larder_delta == food_income − food_consumption − spoiled − left_behind
     ///                 + transfer_received − transfer_sent
     /// ```
     ///
@@ -6597,11 +6577,11 @@ pub struct LaborAllocation {
     ///
     /// Food that crosses between two larders passes through **neither** `food_income` (Σ per-source
     /// `actual`, which is what this band's own workers produced) nor `food_consumption` (what its
-    /// people ate) — exactly the situation [`Self::last_raid_forfeit`] was minted for. The identity is
+    /// people ate) — so it is its own term of the identity, which is
     /// therefore
     ///
     /// ```text
-    /// larder_delta == food_income − food_consumption − raid_forfeit − spoiled − left_behind
+    /// larder_delta == food_income − food_consumption − spoiled − left_behind
     ///                 + transfer_received − transfer_sent
     /// ```
     ///

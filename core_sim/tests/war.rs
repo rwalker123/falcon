@@ -18,8 +18,9 @@ use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandEquipment,
     BandId, EquipmentConfig, Expedition, ExpeditionMission, FactionId, LaborAllocation,
-    LaborAssignment, LaborTarget, PopulationCohort, ResidentBand, Scalar, SettleConfig,
-    SnapshotHistory, SourcePriority, Tile, TileRegistry, TribeRegistry, ViewerFaction, FOOD,
+    LaborAssignment, LaborTarget, LevyCeiling, PopulationCohort, ResidentBand, Scalar,
+    SettleConfig, SnapshotHistory, SourcePriority, Tile, TileRegistry, TribeRegistry,
+    ViewerFaction, FOOD,
 };
 use sim_schema::{UnitState, WorldSnapshot};
 
@@ -538,6 +539,128 @@ fn a_recalled_party_brings_survivors_and_weapons_home() {
     assert_eq!(unit.warriors, DRAFTED);
 }
 
+/// The levy plan the home band is dealt under, read the way the labor pass reads it.
+fn home_levy(rig: &Rig) -> f64 {
+    let world = &rig.app.world;
+    let own_leader = world
+        .get::<core_sim::BandLeadership>(rig.home)
+        .is_some_and(|leadership| leadership.leader.is_some());
+    let plan = core_sim::tribe_levy::levy_plan(
+        world.resource::<TribeRegistry>(),
+        &world.resource::<core_sim::LeadershipConfigHandle>().get(),
+        &world.resource::<core_sim::LadderConfigHandle>().get(),
+        rig.home_id,
+        own_leader,
+    )
+    .expect("the home band is in the tribe");
+    plan.share * plan.factor
+}
+
+/// Kill `n` of the home band's people through the casualty path a battle uses.
+fn kill_soldiers(rig: &mut Rig, n: u32) {
+    let died = rig
+        .app
+        .world
+        .get_mut::<PopulationCohort>(rig.home)
+        .unwrap()
+        .apply_combat_casualties(Scalar::from_f32(n as f32));
+    assert_eq!(
+        died.to_f32(),
+        n as f32,
+        "liveness: the dead were there to die"
+    );
+}
+
+/// The heads the levy ceiling lets the home band's Warrior row hold on the turn just run:
+/// `floor(share x factor x hands)` over the band's working-age people, at least one head and never
+/// more than the hands there are. The levy is dealt ahead of the band's own work rows.
+fn levy_cap(rig: &Rig) -> u32 {
+    let hands = working(&rig.app, rig.home);
+    (home_levy(rig) * f64::from(hands))
+        .floor()
+        .max(1.0)
+        .min(f64::from(hands)) as u32
+}
+
+/// The guard Squad's want and the standing soldiers the exported frame reports for it.
+fn guard_on_the_wire(rig: &mut Rig) -> (u32, u32) {
+    let frame = frame(&mut rig.app);
+    let row = unit_row(&frame, rig.unit);
+    (row.soldiers_want, row.warriors)
+}
+
+/// The rig after a turn, so the tribe pass has marked the guard's Warrior row as the tribe's levy
+/// (the row a test hand-builds starts unmarked) and the soldiers stand as they do in play.
+fn guard_in_service() -> Rig {
+    let mut rig = rig();
+    // Eight more hands than the opening pool, so the pool left after the guard is wiped out is
+    // still the opening one and covers the want.
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(rig.home)
+        .unwrap()
+        .working = Scalar::from_f32(HOME_WORKERS + DRAFTED as f32);
+    run_turn(&mut rig.app);
+    assert_eq!(
+        warrior_row(&rig.app, rig.home),
+        DRAFTED,
+        "liveness: it stands"
+    );
+    rig
+}
+
+#[test]
+fn a_guard_wiped_out_in_battle_fills_back_up_to_its_want() {
+    let mut rig = guard_in_service();
+    assert_eq!(guard_on_the_wire(&mut rig), (DRAFTED, DRAFTED));
+    let pool_before = working(&rig.app, rig.home);
+    kill_soldiers(&mut rig, DRAFTED);
+    assert_eq!(
+        working(&rig.app, rig.home),
+        pool_before - DRAFTED,
+        "the dead came out of the band's working-age pool"
+    );
+    // The loss does not touch the want.
+    assert_eq!(
+        rig.app.world.resource::<OrderOfBattle>().units[&rig.unit].warriors,
+        DRAFTED
+    );
+    run_turn(&mut rig.app);
+    assert!(
+        levy_cap(&rig) >= DRAFTED,
+        "liveness: the ceiling covers the want on this pool"
+    );
+    assert_eq!(warrior_row(&rig.app, rig.home), DRAFTED);
+    assert_eq!(guard_on_the_wire(&mut rig), (DRAFTED, DRAFTED));
+}
+
+#[test]
+fn a_guard_the_levy_ceiling_cannot_cover_refills_only_to_the_cap() {
+    let mut rig = guard_in_service();
+    kill_soldiers(&mut rig, DRAFTED);
+    // The tribe's chief tightens the levy to a quarter of the free hands.
+    let home_id = rig.home_id;
+    rig.app
+        .world
+        .resource_mut::<TribeRegistry>()
+        .tribe_of_mut(home_id)
+        .expect("the home band's tribe")
+        .levy = LevyCeiling::Low;
+    run_turn(&mut rig.app);
+    let cap = levy_cap(&rig);
+    let pool = working(&rig.app, rig.home);
+    let ceiling = home_levy(&rig);
+    assert!(cap >= 1, "liveness: the levy deals real heads");
+    assert!(cap < DRAFTED, "liveness: the ceiling binds, not the want");
+    let (want, standing) = guard_on_the_wire(&mut rig);
+    assert_eq!(want, DRAFTED, "the want is never lowered by a loss");
+    assert_eq!(
+        standing, cap,
+        "refilled to floor({ceiling} x {pool}) = {cap} and no further, the want is {DRAFTED}"
+    );
+    assert_eq!(warrior_row(&rig.app, rig.home), cap);
+}
+
 #[test]
 fn a_mid_march_party_survives_a_checkpoint() {
     let mut rig = rig();
@@ -652,7 +775,7 @@ fn garrison(rig: &mut Rig, n: u32) {
 /// free hands, so a Squad of `n` needs a cohort several times `n`.
 const GARRISON_DEPTH: u32 = 30;
 
-/// The soldiers of an armed garrison, each with a spear.
+/// The soldiers of an armed garrison, each with a spear: enough to break the unit.
 const GARRISON_ARMED: u32 = 150;
 
 /// Hands the rival's kin band takes off the garrison's cohort when the tribe is founded.
@@ -870,6 +993,207 @@ fn a_routed_unit_goes_home_with_its_survivors_and_worn_weapons() {
         }
     }
     panic!("the survivors never came home");
+}
+
+/// Send the guard Squad out against the rival and kill `n` of the soldiers it sent through the same
+/// casualty path a fight uses. Returns the party.
+fn send_and_kill(rig: &mut Rig, n: u32) -> Entity {
+    march(rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let first = far_from(&rig.app, tile_of(&rig.app, rig.home));
+    move_band(&mut rig.app, rig.rival, first);
+    let party = party_of(rig).expect("the party is out");
+    assert_eq!(
+        working(&rig.app, party),
+        DRAFTED,
+        "liveness: it set out whole"
+    );
+    let died = rig
+        .app
+        .world
+        .get_mut::<PopulationCohort>(party)
+        .unwrap()
+        .apply_combat_casualties(Scalar::from_f32(n as f32));
+    assert_eq!(
+        died.to_f32(),
+        n as f32,
+        "liveness: the dead were there to die"
+    );
+    party
+}
+
+#[test]
+fn a_party_that_loses_every_soldier_ends_where_it_stands_and_the_guard_refills() {
+    let mut rig = rig();
+    let party = send_and_kill(&mut rig, DRAFTED);
+    let clubs_before = clubs(&rig.app, rig.home);
+    run_turn(&mut rig.app);
+    // The same turn: the empty party is gone, its march is cleared and the Squad reads home.
+    assert!(
+        rig.app.world.get_entity(party).is_none(),
+        "the empty party was despawned"
+    );
+    assert!(unit_march(&rig.app, rig.unit).is_none(), "the march ended");
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
+    assert_eq!(row.status, "home", "the Squad is home the same turn");
+    assert_eq!(row.soldiers_want, DRAFTED, "the want is never lowered");
+    // The spears it carried went back on the home shelf, as the walk home would have returned them.
+    assert!(
+        clubs(&rig.app, rig.home) > clubs_before,
+        "the gear came home with the fold"
+    );
+    // The levy restaffs it from the home band's hands the next turn.
+    run_turn(&mut rig.app);
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
+    assert_eq!((row.soldiers_want, row.warriors), (DRAFTED, DRAFTED));
+    assert_eq!(warrior_row(&rig.app, rig.home), DRAFTED);
+}
+
+/// Every number a battle publishes about people is a whole number.
+fn assert_whole(value: f32, what: &str) {
+    assert_eq!(value, value.floor(), "{what} is a whole number: {value}");
+}
+
+/// **A battle kills and wounds whole soldiers** ("we don't deal with fractions of living things").
+/// A real unit battle is driven turn by turn, and after every turn the round log (each round's
+/// killed and wounded), every cohort's standing, the carries and the unit's warriors are checked
+/// whole; the party that walks home is a whole head count, so it is never left with a fraction.
+#[test]
+fn a_battle_kills_and_wounds_whole_soldiers() {
+    let mut rig = rig();
+    garrison(&mut rig, GARRISON_ARMED);
+    {
+        let config = EquipmentConfig::builtin();
+        let tier = config
+            .item(CLUB)
+            .expect("the spears item")
+            .default_tier()
+            .id
+            .clone();
+        rig.app
+            .world
+            .get_mut::<BandEquipment>(rig.rival)
+            .unwrap()
+            .stock(CLUB, GARRISON_ARMED, &tier, None);
+    }
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    fight_at_the_camp(&mut rig);
+    let mut rounds_checked = 0;
+    let mut lost = 0.0;
+    for _ in 0..MAX_TURNS {
+        let battle = unit_battle(&rig.app, rig.rival_id).expect("the battle is on the record");
+        for entry in &battle.round_log {
+            for group in &entry.groups {
+                assert_whole(group.standing, "a group's standing");
+                assert_whole(group.killed, "a round's killed");
+                assert_whole(group.wounded, "a round's wounded");
+                lost += group.killed + group.wounded;
+            }
+            rounds_checked += 1;
+        }
+        for group in &battle.groups {
+            assert_whole(group.killed, "a group's killed");
+            assert_whole(group.wounded, "a group's wounded");
+            assert_whole(group.start_count, "a group's start count");
+            assert!(
+                (0.0..1.0).contains(&group.killed_carry),
+                "the carry is under one soldier: {}",
+                group.killed_carry
+            );
+            for block in &group.contingents {
+                for cohort in &block.cohorts {
+                    assert_whole(cohort.standing, "a cohort's standing");
+                }
+            }
+        }
+        if phase(&rig, rig.unit) != MarchPhase::Engaged {
+            break;
+        }
+        run_turn(&mut rig.app);
+    }
+    assert!(
+        rounds_checked > 0 && lost > 0.0,
+        "liveness: blood was drawn"
+    );
+    if let Some(party) = party_of(&mut rig) {
+        let people = rig
+            .app
+            .world
+            .get::<PopulationCohort>(party)
+            .unwrap()
+            .working;
+        assert_whole(people.to_f32(), "the party's head count");
+        let unit = rig.app.world.resource::<OrderOfBattle>().units[&rig.unit].clone();
+        assert_whole(unit.sent as f32, "the unit's warriors");
+    }
+}
+
+#[test]
+fn a_party_with_a_survivor_is_still_away() {
+    let mut rig = rig();
+    let party = send_and_kill(&mut rig, DRAFTED - 1);
+    run_turn(&mut rig.app);
+    assert!(
+        rig.app.world.get_entity(party).is_some(),
+        "liveness: a survivor keeps the party"
+    );
+    assert!(unit_march(&rig.app, rig.unit).is_some());
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
+    assert_ne!(row.status, "home");
+    assert_eq!(row.soldiers_want, DRAFTED);
+    assert_eq!(
+        row.warriors, 1,
+        "the one survivor is the Squad's standing count"
+    );
+}
+
+/// Soldiers in the rival's garrison: enough to carry the attack to the player's camp and bleed it.
+const RAIDERS: u32 = 40;
+
+/// **A camp battle that kills the home band's people does not cut its guard's levy row.** The rival's
+/// Squad marches on the player's camp and the real fight kills people there; the pool shrinks, every
+/// row is dealt afresh from what is left (`staffing::staffable_pool`), so the settle trim
+/// (`staffing::settle_trim`, which gives levy heads first) has nothing to cut and the guard stays at
+/// its want turn after turn.
+#[test]
+fn a_camp_battle_at_home_leaves_the_guards_row_at_its_want() {
+    let mut rig = rig();
+    run_turn(&mut rig.app);
+    garrison(&mut rig, RAIDERS);
+    let raiders = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .values()
+        .find(|unit| unit.faction == RIVAL && unit.holds_soldiers())
+        .map(|unit| unit.id)
+        .expect("the rival's guard");
+    apply_unit_march(
+        &mut rig.app.world,
+        RIVAL,
+        raiders.0,
+        rig.home_id.0,
+        Some(FIELD_FOOD),
+    )
+    .expect("the rival marches on the player's camp");
+    let pool_before = working(&rig.app, rig.home);
+    let mut fought = false;
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        fought |= !rig.app.world.resource::<Battles>().by_id.is_empty();
+        assert_eq!(
+            warrior_row(&rig.app, rig.home),
+            DRAFTED,
+            "the guard's row stays at its want after every turn of the siege"
+        );
+        if fought && working(&rig.app, rig.home) < pool_before {
+            return;
+        }
+    }
+    panic!("liveness: the battle never cost the camp anyone");
 }
 
 #[test]
@@ -1344,65 +1668,6 @@ fn conquering_a_peoples_last_band_leaves_a_world_that_still_turns() {
     );
 }
 
-#[test]
-fn a_unit_battles_first_turn_forfeits_the_camps_income_as_a_pack_does() {
-    use bevy::ecs::system::RunSystemOnce;
-    let mut rig = rig();
-    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
-    garrison(&mut rig, 6);
-    // The party stands at the camp, and a battle opens this very turn.
-    let camp_tile = tile_of(&rig.app, rig.rival);
-    let party = party_of(&mut rig).expect("the party");
-    move_band(&mut rig.app, party, camp_tile);
-    let income = 40.0;
-    let larder = 500.0;
-    {
-        let mut cohort = rig
-            .app
-            .world
-            .get_mut::<PopulationCohort>(rig.rival)
-            .unwrap();
-        cohort.stores.reset_food("dry", Scalar::from_f32(larder));
-    }
-    rig.app
-        .world
-        .get_mut::<LaborAllocation>(rig.rival)
-        .unwrap()
-        .last_yields = vec![core_sim::SourceYield {
-        actual: income,
-        ..core_sim::SourceYield::ZERO
-    }];
-    // The march has arrived: `resolve_battles` opens the battle itself, this very turn.
-    rig.app
-        .world
-        .resource_mut::<OrderOfBattle>()
-        .units
-        .get_mut(&rig.unit)
-        .unwrap()
-        .march
-        .as_mut()
-        .unwrap()
-        .phase = MarchPhase::Arrived;
-    let before = working(&rig.app, rig.rival);
-    rig.app
-        .world
-        .run_system_once(core_sim::battle::resolve_battles);
-    assert!(working(&rig.app, rig.rival) < before, "fixture: casualties");
-    let expected = core_sim::FaunaConfigHandle::default()
-        .get()
-        .predators
-        .raid_yield_forfeit_fraction
-        * income;
-    let forfeit = rig
-        .app
-        .world
-        .get::<LaborAllocation>(rig.rival)
-        .unwrap()
-        .last_raid_forfeit;
-    assert!(forfeit > 0.0, "the forfeit was taken");
-    assert!((forfeit - expected).abs() < 1e-3, "{forfeit} vs {expected}");
-}
-
 // --- Camp under attack (docs/plan_battles.md "Camp under attack") ---------------------------------
 
 /// Hexes between two tiles on the shipped grid.
@@ -1588,6 +1853,58 @@ fn the_unit_row_reads_full_strength_the_last_battle_and_its_break_point() {
     assert_eq!(row.fallen_last_battle, killed);
     assert!(row.break_point > 0.0 && row.break_point < 1.0);
 }
+
+/// **The unit row carries what the unit fielded going into its last battle** -- its group's head
+/// count before casualties -- and a later raise of the want does not move it.
+#[test]
+fn the_unit_row_reads_the_strength_it_fielded_and_a_raised_want_does_not_move_it() {
+    let mut rig = rig();
+    garrison(&mut rig, 60);
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    fight_at_the_camp(&mut rig);
+    for _ in 0..MAX_TURNS {
+        let tree = rig.app.world.resource::<OrderOfBattle>();
+        if tree.units[&rig.unit].last_battle.is_some() {
+            break;
+        }
+        run_turn(&mut rig.app);
+    }
+    let battle = unit_battle(&rig.app, rig.rival_id).expect("the battle is on the record");
+    let group = battle
+        .groups
+        .iter()
+        .find(|g| g.unit == Some(rig.unit))
+        .expect("the unit's group");
+    let fielded = group.start_count.round() as u32;
+    let fallen = group.killed.round() as u32;
+    assert_eq!(
+        fielded, DRAFTED,
+        "the Squad fielded every soldier it was sent with"
+    );
+    // Whole soldiers go down, and a soldier that went down may have been wounded rather than
+    // killed, so it is the casualties together that must be non-zero.
+    assert!((group.killed + group.wounded) >= 1.0 && fallen <= fielded);
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
+    assert_eq!(row.strength_last_battle, fielded);
+    assert_eq!(row.fallen_last_battle, fallen);
+    // Raise the want and let a turn refill: the record is the battle's, not the want's.
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.unit)
+        .unwrap()
+        .warriors = DRAFTED + RAISED_WANT;
+    run_turn(&mut rig.app);
+    let later = frame(&mut rig.app);
+    let row = unit_row(&later, rig.unit);
+    assert_eq!(row.strength_last_battle, fielded);
+    assert_eq!(row.fallen_last_battle, fallen);
+}
+
+/// How far the want is raised after a battle in the strength-record test.
+const RAISED_WANT: u32 = 4;
 
 /// Militia the home band stands up for a war party, and how many of them go out.
 const MILITIA: u32 = 6;

@@ -39,8 +39,11 @@ var city_mode: bool = false
 var on_militia: Callable = Callable()
 ## `Callable(band)` — a band's `⚠ N short of weapons` was pressed (opens its militia equipment grid).
 var on_militia_alert: Callable = Callable()
-## The guard's own soldiers (`ArmyTree.guard_soldiers`), set by the controller from the army section.
-var guard_soldiers: int = 0
+## The guard unit (`ArmyTree.guard_unit`, `{}` in a sub-turn gap), the soldiers it is asked to hold and the unit its
+## link opens the order of battle on, all set by the controller from the army section.
+var guard: Dictionary = {}
+var guard_want: int = 0
+var guard_target: int = 0
 ## `Callable()` — the guard line's link: open the order of battle.
 var on_guard: Callable = Callable()
 ## `Callable(band, token: String)` — set a ward's focus.
@@ -395,23 +398,28 @@ func _build_levy_block() -> VBoxContainer:
 	block.add_child(_build_guard_line())
 	return block
 
-## `Kestrel Guard · 12 soldiers` with the link that opens the order of battle, beside the levy ceiling that sets how many
-## the tribe asks of its bands. `No guard yet.` while nobody is levied.
+## `Kestrel Guard · 12 soldiers` (`· 4 of 8 soldiers` while it wants more than stand) with the link that opens the order of
+## battle, beside the levy ceiling that sets how many the tribe asks of its bands. The guard always exists, 0 soldiers
+## included; with no guard unit in the army section (a sub-turn gap) there is no line at all.
 func _build_guard_line() -> HBoxContainer:
 	var line := HBoxContainer.new()
 	line.name = "GuardLine"
+	if guard.is_empty():
+		return line
 	line.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
-	var levied := guard_soldiers
-	var text := HudBattleVocab.GUARD_NONE_LINE
-	if levied > 0:
-		text = HudBattleVocab.GUARD_LINE_FORMAT % [tribe_name, ArmyTree.warriors_text(levied)]
+	var standing := int(guard.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
+	var guard_name := String(guard.get(HudArmyVocab.UNIT_NAME_KEY, ""))
+	var text := HudBattleVocab.GUARD_LINE_FORMAT % [guard_name, ArmyTree.warriors_text(standing)]
+	if guard_want > standing:
+		text = HudBattleVocab.GUARD_LINE_WANT_FORMAT % [guard_name, standing, guard_want]
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
 	label.add_theme_color_override("font_color", HudStyle.INK_DIM)
 	line.add_child(label)
-	if levied > 0 and on_guard.is_valid():
-		var link := HudWidgets.build_inline_link(HudBattleVocab.GUARD_LINE_LINK, HudStyle.INK, func() -> void: on_guard.call())
+	if on_guard.is_valid():
+		var link := HudWidgets.build_inline_link(HudBattleVocab.GUARD_LINE_LINK, HudStyle.INK,
+			func() -> void: on_guard.call(guard_target))
 		link.name = "GuardLink"
 		link.tooltip_text = HudBattleVocab.GUARD_LINE_TOOLTIP
 		line.add_child(link)

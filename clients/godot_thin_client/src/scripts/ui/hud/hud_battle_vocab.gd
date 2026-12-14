@@ -100,10 +100,10 @@ const WAR_PARTY_NODE_FOOD := "WarPartyFood"
 const WAR_PARTY_NODE_SEND := "WarPartySend"
 const WAR_PARTY_SPIN_WIDTH := 84.0
 const MILITIA_POPOVER_WIDTH := 360.0
-const GUARD_LINE_FORMAT := "%s Guard · %s"
+const GUARD_LINE_FORMAT := "%s · %s"
+const GUARD_LINE_WANT_FORMAT := "%s · %d of %d soldiers"
 const GUARD_LINE_LINK := "Order of battle →"
 const GUARD_LINE_TOOLTIP := "The guard's units, orders and equipment."
-const GUARD_NONE_LINE := "No guard yet."
 
 const PURSUE_LABEL_ON := "Pursue"
 const PURSUE_LABEL_OFF := "Let them go"

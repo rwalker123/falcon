@@ -196,13 +196,15 @@ fn enemy_of(pool: &[Candidate]) -> Enemy {
     }
 }
 
-/// The places a side has at the front against `enemy_standing` bodies of `enemy_body`.
+/// The places a side has at the front against `enemy_standing` bodies of `enemy_body`: whole
+/// fighters, the fraction of a place being no place at all.
 fn places(ctx: &RoundContext, enemy_standing: f32, enemy_body: &CombatStats) -> f32 {
-    enemy_standing.ceil()
+    (enemy_standing.ceil()
         * close_combat_cap(
             ctx.combat.close_combat_max,
             size_factor(enemy_body, ctx.combat),
-        )
+        ))
+    .floor()
 }
 
 /// **Place both sides' fighters for this round.** Called with `battle.rounds_fought` already
@@ -225,7 +227,7 @@ pub fn place(battle: &Battle, ctx: &RoundContext) -> Placement {
         let pool_standing: f32 = pool.iter().map(|c| c.standing).sum();
         let mut capacity = places(ctx, enemy.standing, &enemy_body);
         if side_surprised(battle, defends, round) {
-            capacity = capacity.min(ctx.battle.surprise_ready_share * pool_standing);
+            capacity = capacity.min((ctx.battle.surprise_ready_share * pool_standing).floor());
         }
         let enemy_capacity = places(ctx, pool_standing, &body);
         let enemy_front = enemy.standing.min(enemy_capacity);
@@ -270,7 +272,8 @@ pub fn place(battle: &Battle, ctx: &RoundContext) -> Placement {
             if left <= 0.0 {
                 break;
             }
-            let take = c.standing.min(left);
+            // Whole fighters only: a cohort is never split at a fraction.
+            let take = c.standing.floor().min(left);
             placement.engaged[c.group][c.block][c.cohort] = take;
             left -= take;
         }

@@ -1,11 +1,11 @@
 class_name OrderOfBattleRoot
 extends RefCounted
 
-## **THE PEOPLE'S BOX: March on… and Recall…** (`docs/plan_battles.md`, "Governments raise soldiers"). Marching is ordered
-## from the root of the order of battle, never from a unit: the root's pane holds the two buttons and each opens a
-## chooser, "Who marches?" / "Who comes home?", listing every Squad grouped by its army and then by the units above it.
+## **MARCH ON… AND RECALL…: THE "WHO GOES" CHOOSER** (`docs/plan_battles.md`, "Governments raise soldiers"). Marching is
+## ordered from the whole order of battle, never from a unit: the full view's top bar opens a chooser, "Who marches?" /
+## "Who comes home?", in the detail column, listing every Squad grouped by its army and then by the units above it.
 ## Ticking an army's or a unit's row ticks every Squad under it. All-`static`, stateless: the model comes in as
-## parameters and every act leaves as a Callable the panel handed in.
+## parameters and every act leaves as a Callable the caller handed in.
 
 ## The chooser rows for `mode`: `[{label, indent, ids, checked, off, squad}]`, depth first, armies in list order.
 ## `ids` is every Squad of that row that can act in this mode (to be home with soldiers to march; away to be recalled).
@@ -41,71 +41,12 @@ static func _walk(units: Array, unit: Dictionary, depth: int, mode: String, pick
 	for kid in ArmyTree.children_of(units, ArmyTree.id_of(unit)):
 		_walk(units, kid, depth + 1, mode, picked, rows)
 
-## The root's pane: its name, what it holds, and the two buttons with one line of why each is on or off.
-static func build_pane(units: Array, root: Dictionary, on_march: Callable, on_recall: Callable,
-		learning: Dictionary) -> VBoxContainer:
-	var column := VBoxContainer.new()
-	column.name = "RootPane"
-	column.add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
-	var soldiers := ArmyTree.warriors_text(int(root.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)))
-	var title := _label(String(root.get(HudArmyVocab.UNIT_NAME_KEY, "")), HudStyle.INK, HudArmyVocab.HEADER_NAME_FONT_SIZE)
-	title.name = "HeaderName"
-	column.add_child(title)
-	var sub := _label(HudArmyVocab.ROOT_PANE_SUB_FORMAT % soldiers, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
-	sub.name = "RootSub"
-	column.add_child(sub)
-	var learned := _learned_line(learning)
-	if learned != "":
-		var learned_label := _label(learned, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
-		learned_label.name = "LearnedLine"
-		column.add_child(learned_label)
-	var squads := ArmyTree.squads_under(units, ArmyTree.id_of(root))
-	var can_march := squads.any(func(squad: Dictionary) -> bool: return squad_can_act(squad, HudArmyVocab.CHOOSER_MODE_MARCH))
-	var away := ArmyTree.marching_squads(units)
-	column.add_child(_action("March", HudArmyVocab.ROOT_MARCH_TEXT,
-		HudArmyVocab.ROOT_MARCH_NOTE if can_march else HudArmyVocab.ROOT_MARCH_NONE_NOTE, not can_march, "primary", on_march))
-	var squad_word := ArmyTree.squad_word(units, "Squad")
-	column.add_child(_action("Recall", HudArmyVocab.ROOT_RECALL_TEXT,
-		(HudArmyVocab.ROOT_RECALL_FORMAT % ArmyTree.root_status(units, squad_word).trim_suffix(" marching"))
-		if not away.is_empty() else HudArmyVocab.ROOT_RECALL_NONE_NOTE, away.is_empty(), "ghost", on_recall))
-	return column
-
-## `Learned: Platoon · 2 battles to Company`, from `ArmyLearningState`; `""` before the first snapshot carries it.
-static func _learned_line(learning: Dictionary) -> String:
-	var word := String(learning.get("learned_word", ""))
-	if word == "":
-		return ""
-	var next_word := String(learning.get("next_word", ""))
-	var to_next := int(learning.get("battles_to_next", 0))
-	if next_word == "":
-		return HudArmyVocab.LEARNED_FORMAT % word
-	if to_next == 1:
-		return HudArmyVocab.LEARNED_NEXT_ONE_FORMAT % [word, next_word]
-	return HudArmyVocab.LEARNED_NEXT_FORMAT % [word, to_next, next_word]
-
 static func _label(text: String, ink: Color, font_size: int) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", ink)
 	return label
-
-static func _action(node: String, text: String, note: String, off: bool, variant: String, on_press: Callable) -> Control:
-	var box := VBoxContainer.new()
-	var button := Button.new()
-	button.name = node
-	button.text = text
-	button.disabled = off
-	button.focus_mode = Control.FOCUS_NONE
-	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	HudStyle.apply_button(button, variant)
-	button.pressed.connect(on_press)
-	box.add_child(button)
-	var hint := _label(note, HudStyle.INK_FAINT, HudArmyVocab.SMALL_FONT_SIZE)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(HudArmyVocab.DETAIL_WIDTH - HudArmyVocab.ROW_KEY_WIDTH, 0.0)
-	box.add_child(hint)
-	return box
 
 ## The chooser: a title, one checkbox row per army / unit / Squad, then (marching) the food and the button that arms
 ## the map pick, or (recalling) the go button, and cancel. **THE TARGET IS PICKED ON THE MAP**, not from a list: the

@@ -101,6 +101,9 @@ pub struct UnitState {
     /// Warriors of the unit out of the fight while they heal. Appended last.
     #[serde(default)]
     pub wounded: u32,
+    /// Warriors the unit fielded going into its last battle, before casualties (`0` before any).
+    #[serde(default)]
+    pub strength_last_battle: u32,
 }
 
 /// **What the viewer's people has learned of unit sizes** and how far it is from the next.
@@ -114,6 +117,15 @@ pub struct ArmyLearningState {
     pub battles_fought: u32,
     /// Battles until the next size (`0` at the top).
     pub battles_to_next: u32,
+    /// The largest size (a ladder index) a tribe's guard grows to. Appended last.
+    #[serde(default)]
+    pub guard_cap_tribe: u32,
+    /// The largest size (a ladder index) a city's guard grows to. Appended last.
+    #[serde(default)]
+    pub guard_cap_city: u32,
+    /// The viewer's people's naming ladder, every word in level order. Appended last.
+    #[serde(default)]
+    pub ladder: Vec<String>,
 }
 
 /// **One of the viewer's camps held by an enemy unit** awaiting its victory order.

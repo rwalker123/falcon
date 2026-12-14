@@ -1682,8 +1682,7 @@ pub enum CommandEventKind {
     /// **A pack reached a camp and a battle began** (`docs/plan_battles.md`). Detail carries the
     /// opening headcounts of the army, the militia and the pack.
     BattleStarted,
-    /// **One turn's rounds at a camp** - what the fight cost both sides, and the food a casualty-causing
-    /// first turn forfeited (` forfeit=<f>`). Notable.
+    /// **One turn's rounds at a camp** - what the fight cost both sides. Notable.
     BattleRound,
     /// **A group broke** - the warriors, the militia or the pack.
     BattleGroupBroke,

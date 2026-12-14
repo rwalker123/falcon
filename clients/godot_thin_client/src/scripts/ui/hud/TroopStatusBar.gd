@@ -7,7 +7,7 @@ extends RefCounted
 ## the standing ones. The counts ride the bar's tooltip. Pure view: every number comes off the unit's wire row (`HudCampStoryVocab.troop_*`).
 
 ## `null` for a unit with no full strength (the army root, a unit never mustered): nothing to say yet.
-static func build(unit: Dictionary) -> Control:
+static func build(unit: Dictionary, current_turn: int) -> Control:
 	var shares := HudCampStoryVocab.troop_shares(unit)
 	if shares.is_empty():
 		return null
@@ -38,7 +38,7 @@ static func build(unit: Dictionary) -> Control:
 	HudWidgets.set_label_tooltip(mark, HudCampStoryVocab.TROOP_BROKEN_TIP if broken else "")
 	row.add_child(mark)
 	column.add_child(row)
-	var words := HudCampStoryVocab.troop_status(unit)
+	var words := HudCampStoryVocab.troop_status(unit, current_turn)
 	if words != "":
 		var status := Label.new()
 		status.name = "TroopStatusLine"
@@ -48,6 +48,8 @@ static func build(unit: Dictionary) -> Control:
 		status.add_theme_font_size_override("font_size", HudCampStoryVocab.SMALL_FONT_SIZE)
 		status.add_theme_color_override("font_color", HudStyle.DANGER if broken else HudStyle.INK_DIM)
 		status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# The box is narrow and the ellipsis cuts the line, so the whole of it rides the tooltip.
+		status.tooltip_text = words
 		column.add_child(status)
 	return column
 

@@ -40,7 +40,7 @@ on which side with which weapon, calls the resolver once per round, and carries 
 `muster(&MusterInput) -> Muster` splits the army by the defence share, then draws weapons:
 
 - **The army arms before the militia.** Within the army the two stances draw in the slider's ratio when a weapon is
-  scarce (a pass gives every stance pointing at one weapon its share of the stock in proportion to its remaining demand).
+  scarce (every stance pointing at one weapon gets the whole units of the stock by largest remainder of its demand, `share_whole`; the stock is whole and no unit is lost to rounding, a stance left with less than a whole unit gets none).
 - **A stance takes the best weapon on hand for it** - highest declared `defense` on defence, highest `attack` on attack -
   among the weapons its wielder may hold (`Weapon::warrior` / `::militia`, priced by `EquipmentConfig::wield_profile`,
   per tier before per item); ties break by item then tier, so the answer never depends on list order. A warrior with
@@ -62,8 +62,19 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - While the defence holds and hidden people are in camp, `battle.stray_share` of the attackers' blows go at them (one
   more `resolve_fight`) and the fighters get the rest. A routed defence is not fought again: the outcome is `CampTaken`
   before any blow, and reaching the hidden is the success action's job.
-- Damage goes through each group's `DamageLedger` (whole bodies down, the rest carried), and the bodies come off the
-  blocks in proportion to the damage each took; the killed/wounded split is the resolver's.
+- **A battle kills and wounds whole soldiers** ("we don't deal with fractions of living things"). Damage goes through
+  each group's `DamageLedger`, which hands back only whole bodies and carries the fraction of a body's damage to the
+  next round; those whole bodies are shared over the group's cohorts by the damage each took, by largest remainder
+  (`apportion_whole`, which floors each cohort's room and hands out surplus only while a whole body is left, so a share is never a fraction and the shares never exceed the whole losses; each share capped at that cohort's `standing`; the surplus goes first to cohorts the blows struck,
+  then to the others while they have room, the rest dropped). The killed/wounded split of each round's whole losses is whole too: the resolver's killed share is applied
+  with its own carry, `BattleGroup::killed_carry`, so `killed = floor(lost x share + carry)` and the rest are wounded.
+  The hidden people the strays strike are the same, carried on `Battle::hidden_killed_carry` / `hidden_wounded_carry`, and
+  capped per turn: no more than the whole hidden people in camp (`Battle::hidden_lost_this_turn`, reset each `fight_turn`),
+  the trimmed excess dropped and never carried.
+  Leftover damage and carries are dropped when the battle ends: no one dies of it. Every group is built whole
+  (`muster` floors the army, militia and weapon counts and splits the army's defence share into two whole stances;
+  `pack_group` floors the pack's bodies), so `apply_combat_casualties`, the wounds, `group.killed` / `wounded`,
+  `report.losses`, the round log and `LastBattle` only ever see whole numbers.
 - A group breaks as one when its loss share reaches its stances' break points weighted by standing; a side routs when
   no group on it still fights; both routing in one round is `Spared`; an Army `Retreat` order is `CampTaken`.
 - A group that broke this round takes a pursuit round (`battle.pursuit_blow_share`, no blows back) from each opposing
@@ -76,8 +87,8 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - **A `Contingent` is a list of cohorts** `(standing, tiredness)`; `standing()` sums them. Cohorts of one block merge
   when their tiredness differs by less than `COHORT_MERGE_GAP`. Losses come off the engaged cohorts.
 - **The places at the front** are `close_combat_max x size_factor(enemy body)` per enemy body standing
-  (`combat::close_combat_cap`, the one statement of the ring `blows_reaching` also reads), filled from the side's whole
-  pool of cohorts. `front::place` ranks every cohort by one function: **strike hard** scores expected damage per round
+  (`combat::close_combat_cap`, the one statement of the ring `blows_reaching` also reads), floored to whole fighters
+  and filled from the side's whole pool of cohorts, each cohort's take floored too, so no cohort is ever split at a fraction. `front::place` ranks every cohort by one function: **strike hard** scores expected damage per round
   (`expected_damage_per_blow` with skill, tiredness, order and surprise applied through `front::effective`);
   **wear them down** multiplies that by the rounds the fighter lasts at the front (durability over the enemy's expected
   incoming damage per front body). Ties break by `(group, block, cohort)`. Each candidate is scored under its own group's
@@ -99,14 +110,14 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - **Surprise**: `battle::is_surprised(&WorldView, camp faction, attacker tiles)` is true when none of the attacker's tiles was
   `VisibilityState::Active` in the camp faction's map at the end of the previous turn (`Herd.previous_pos`, stamped at the top
   of `advance_herds`; a world with no ledger or faction map counts as surprised). `Battle.surprise { defence, attack }` is set
-  when a battle opens. In round 1 only (`SURPRISE_ROUND`) a surprised side engages at most `surprise_ready_share` of its pool,
+  when a battle opens. In round 1 only (`SURPRISE_ROUND`) a surprised side engages at most `surprise_ready_share` of its pool (floored to whole fighters),
   lands at `surprise_landing`, and a surprised camp's militia is absent until round 2.
 
 ## The live system (`battle/system.rs`)
 
 - `resolve_battles` replaces `advance_predator_raids` at its slot (Population stage, after
   `announce_bench_material_short`, before `advance_population_migration`). Per band in `BandId` order: reset
-  `last_raid_forfeit` and `militia_in_battle`; carry on the camp's unsettled battle, else open one against the first
+  `militia_in_battle`; carry on the camp's unsettled battle, else open one against the first
   herd (registry order) that is a carnivore with `aggression > 0` and a `body_mass`, holding at least one body, within
   `predators.raid_radius`. The opening muster uses the Warrior card's settings, `camp_weapons` and the army/militia
   split of `battle/muster.rs`; the pack is `herd.biomass / body_mass` bodies (a wolf group is one pack: `pack_size` 6, spawned at that size and capped there, `combat.md` -> Predator raids) at the species' `combat`, with
@@ -115,8 +126,7 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 - The seed is `map_seed ^ tick ^ hash(battle id)`; the engine mixes in round and call.
 - After `fight_turn`: pack deaths come off the herd's biomass, weapons wear per struck blow, people killed (army,
   militia and hidden) come off the cohort through `apply_combat_casualties` and credit belief where the band stands,
-  and on the battle's first turn a casualty-causing fight forfeits `raid_yield_forfeit_fraction` of the turn's income
-  (`combat.md` -> Phase 3). The ledger identity is unchanged.
+  and nothing is debited from the larder: a raid costs lives, not food.
 - `muster_carried_battles` runs before `advance_labor_allocation`: for a battle begun on an earlier turn it stamps the
   militia's standing head count on `LaborAllocation::militia_in_battle` (never saved, outside the equality), and the
   labor pass staffs from the pool less those hands, so the battle outranks the work. `resolve_battles` clears it.
@@ -265,8 +275,11 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   war_party), level, levelWord, name, leader, homeBand, hasHomeBand (Squads and guards that hold soldiers), warriors
   (soldiers actually standing, aggregated), soldiersWant (want, aggregated), tribe, hasTribe, government, ownOrders,
   ordersFrom, defenceShare, frontOrder, pursue, requested, status, targetBand, ... }`. `ArmyLearningState
-  { learnedLevel, learnedWord, nextWord, battlesFought, battlesToNext }` is the viewer's people's learning, a whole
-  section on the snapshot.
+  { learnedLevel, learnedWord, nextWord, battlesFought, battlesToNext, guardCapTribe, guardCapCity, ladder }` is
+  the viewer's people's learning, a whole section on the snapshot. The two caps are levels in the viewer's ladder,
+  filled from `ArmyConfig::guard_cap` (the function the guard's growth reads, so the screen and the sim cannot
+  disagree). `ladder` is every word of the viewer's naming ladder (`ArmyConfig::ladder_words`, the lookup
+  `level_word` uses), so the client can word a cap the people has not reached yet.
 - `battle::camp_muster` takes the camp Squad's effective orders (`OrderOfBattle::camp_unit`); a camp with no Squad
   (a band in no tribe, or a hand-built world with no tree) opens with the levers.
 
@@ -306,7 +319,7 @@ of another people as a detached party; the unit stays in the order of battle, ma
   phase `AwaitingOrders` and `march.phase = Arrived` (it stays out, eating); a party that had no food this turn loses
   `ceil(workers x war.starving_desertion_share)` soldiers, who go back into the home band's cohort as workers (the Squad's want is unchanged). A
   returning party is left to `advance_expeditions`' ordinary `Returning` arm and fold-back; the turn after it folds, a
-  unit whose party is gone has `march` cleared and `sent` zeroed (`settle_folded_units`): a Squad's survivors are workers again and the levy restaffs its row on the next turn; a war party is removed.
+  unit whose party is gone has `march` cleared and `sent` zeroed (`settle_folded_units`): a Squad's survivors are workers again and the levy restaffs its row on the next turn; a war party is removed. **A party with no one left ends where it stands** (`war::end_empty_parties`, after `resolve_battles`, before `advance_tribe_levy`): an Attack party whose cohort holds no one (its working bracket is 0; a party's head count is whole from the launch and a battle kills whole soldiers, so it reaches 0 exactly; wounded are inside that bracket) is folded through `fold_party_into_band` (gear back on the home shelf, worn as it is) and settled the same turn, so the Squad reads home at once and the levy restaffs it next turn instead of after an empty walk. Any survivor, wounded included, still walks home. Pinned by `tests/war.rs` `a_party_that_loses_every_soldier_ends_where_it_stands_and_the_guard_refills` / `a_party_with_a_survivor_is_still_away`; whole losses by `a_battle_kills_and_wounds_whole_soldiers`.
 - **`unit_recall <faction> <unit>`** (`apply_unit_recall`) turns an away unit's party `Returning` and marks the unit
   `Returning` (it is refused for a unit that is not away). `recall_expedition` on the party's own id has the same effect,
   and the unit reads `Returning` from the next turn.
@@ -342,7 +355,7 @@ stands and never re-reports it `Arrived`).
   the striking group.
 - **Losses.** A Unit group's killed come off its party cohort's `working` (`apply_combat_casualties`, belief credited
   at the party's tile) and the unit's `warriors` (wounded stay); its strikes wear its party's `BandEquipment`. The camp's
-  dead, hidden and wear are the camp's, as against a pack (a casualty-causing first turn forfeits `raid_yield_forfeit_fraction` of the camp's income exactly as against a pack; the pack pass leaves a unit-fought camp's `last_raid_forfeit` alone). A group whose unit is no
+  dead, hidden and wear are the camp's, as against a pack. A group whose unit is no
   longer `Engaged` leaves the field; a battle with no fighting Unit group left ends `CampHeld`.
 - **How it ends for a unit.** A unit whose group broke goes home (`Returning`) the turn it breaks. `CampHeld` or
   `Spared`: every unit still engaged goes home. `CampTaken`: each unbroken Unit group's unit becomes
@@ -369,7 +382,7 @@ open.
   pairs with the lowest-id unit of another people in reach. A unit in contact with a fighter of the other people joins its
   own people's side, in a battle opened this turn or one carried over; a unit of a third people has no side and fights
   no one. A unit is in at most one battle at a time.
-- **The groups.** Only `GroupKind::Unit` groups: no Army or Militia group, no camp income forfeit, no victory order. The
+- **The groups.** Only `GroupKind::Unit` groups: no Army or Militia group, no victory order. The
   people of the lowest-id unit is the attacking side (`Battle.attacker` names it); the other people's groups carry
   `BattleGroup::holds_side`, which `BattleGroup::defends()` (`kind.defends() || holds_side`) reads wherever the round
   engine asks which side a group is on. Every Unit group keeps its own unit's effective orders, home-band skill, party
@@ -502,7 +515,9 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   `moraleWar`). Taking the camp adds `war.camp_taken_morale_shock` (0.3); each warrior lost defending it adds
   `war.warrior_lost_morale_shock` (0.02). No per-event reason string rides the wire; the client words `moraleCause` 7.
 - **Unit status fields.** `UnitState` carries `soldiersWant` (the want a Squad is asked for), `fallenLastBattle`,
-  `lastBattleTurn` (+ `hasBattle`, since turn 0 is a valid turn) and `breakPoint`. `UnitState.wounded` counts the
+  `lastBattleTurn` (+ `hasBattle`, since turn 0 is a valid turn), `strengthLastBattle` (the head count the unit's group
+  fielded, its `BattleGroup.start_count`, set by `record_last_battle` alone, so a refill or a want change never moves it;
+  the client's troop bar is that battle, not today's standing) and `breakPoint`. `UnitState.wounded` counts the
   unit's wounded warriors (see "Wounds").
 - Pinned by `tests/war.rs` (standoff, round log, occupation, shock, unit row), `tests/sighting.rs` (closing, follow) and
   `sim_ai` `an_army_standing_at_the_gates_is_answered_by_the_home_guard`.
@@ -559,12 +574,6 @@ camp, desertion on no food, the recall, a checkpoint mid-march, the decoded fram
 A conquest flips the camp's band to the conqueror, so the conquered people is left with no band. The world keeps
 turning: the turn runs, snapshots for every viewer capture, the order of battle syncs (the bandless people's army
 root and units drop out) and nothing panics (`tests/war.rs`, `conquering_a_peoples_last_band_…`).
-
-### The first-turn forfeit of a unit battle
-
-A unit battle that settles on its first round still debits `last_raid_forfeit` and publishes it: the reset in
-`resolve_battles` skips any camp with a unit battle in the store, settled or not (a settled battle is pruned at
-the start of the next pass). The forfeit is `raid_yield_forfeit_fraction` of the turn's income, as against a pack.
 
 ## Species fields
 

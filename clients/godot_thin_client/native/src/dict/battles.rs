@@ -218,6 +218,7 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("fallen_last_battle", i64::from(unit.fallenLastBattle()));
         let _ = dict.insert("last_battle_turn", unit.lastBattleTurn() as i64);
         let _ = dict.insert("has_battle", unit.hasBattle());
+        let _ = dict.insert("strength_last_battle", i64::from(unit.strengthLastBattle()));
         let _ = dict.insert("break_point", f64::from(unit.breakPoint()));
         // Warriors of this unit out of the fight while they heal: they still hold a place on the row.
         let _ = dict.insert("wounded", i64::from(unit.wounded()));
@@ -226,7 +227,9 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
     array
 }
 
-/// `{learned_level, learned_word, next_word, battles_fought, battles_to_next}` -- what the viewer's people
+/// `{learned_level, learned_word, next_word, battles_fought, battles_to_next,
+/// guard_cap_tribe, guard_cap_city, ladder}` (caps are ladder indices; `ladder` is every
+/// word of the people's naming ladder, an Array of String, index = level) -- what the viewer's people
 /// has learned of unit sizes (`next_word` empty at the top of its ladder).
 pub(crate) fn army_learning_to_dict(learning: fb::ArmyLearning<'_>) -> VarDictionary {
     let mut dict = VarDictionary::new();
@@ -235,6 +238,13 @@ pub(crate) fn army_learning_to_dict(learning: fb::ArmyLearning<'_>) -> VarDictio
     let _ = dict.insert("next_word", learning.nextWord().unwrap_or_default());
     let _ = dict.insert("battles_fought", i64::from(learning.battlesFought()));
     let _ = dict.insert("battles_to_next", i64::from(learning.battlesToNext()));
+    let _ = dict.insert("guard_cap_tribe", i64::from(learning.guardCapTribe()));
+    let _ = dict.insert("guard_cap_city", i64::from(learning.guardCapCity()));
+    let ladder = learning
+        .ladder()
+        .map(crate::dict::strings_to_variant_array)
+        .unwrap_or_default();
+    let _ = dict.insert("ladder", &ladder);
     dict
 }
 

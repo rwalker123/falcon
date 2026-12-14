@@ -2913,13 +2913,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // the per-source `realized_yield` of the breakdown rows so its headline cannot disagree with the
     // rows it sits above (see `core_sim/CLAUDE.md`).
     let food_consumption = cohort.last_food_consumption;
-    // The food this band forfeited to a predator raid this turn (the real `LocalStore::take` debit
-    // `advance_predator_raids` levied on a casualty-causing raid). It is in NEITHER food term — a
-    // negative ledger row the client draws separately — and it is derived per-turn by
-    // `advance_predator_raids` (`0.0` on a band not raided this turn). It is the ledger's only
-    // remaining third term: the retired `pen_feed_upkeep` beside it priced a pen's feed in the food
-    // the *people* eat, which is not what an animal eats.
-    let raid_forfeit = allocation.map(|a| a.last_raid_forfeit).unwrap_or(0.0);
     // The honest larder runway — turns until the larder empties, INCOME INCLUDED (the wire calls it
     // `turns_of_food`; see `larder_runway_turns`). Consumption is the forward `demand` above (what
     // the people will want to eat), not `last_food_consumption`: `demand` is always resolvable,
@@ -2941,7 +2934,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // walk; the turns after are walked as before. A detached party's pack does not rot in this
     // slice, so it reads its pack whole.
     // **THE HAY LEDGER, in fodder units** — the pens' unmet feed against the Fields' harvest, both
-    // read off the allocation the way `raid_forfeit` is, and `0.0` for a band with no allocation at
+    // read off the allocation, and `0.0` for a band with no allocation at
     // all. A pen eats grass and hay and never the people's bread, so none of this touches a food
     // term: it is its own ledger beside its own store.
     //
@@ -3478,7 +3471,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         settlement_stage,
         food_income,
         food_consumption,
-        raid_forfeit,
         // Hunt and raid-forecast levers (global config, echoed onto every cohort — the outfit UI
         // reads them off the selected resident band).
         hunt_per_worker_provisions: expedition_levers.hunt_per_worker_provisions,
@@ -3506,7 +3498,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         fertility_reserve: cohort.last_fertility_factors.reserve.raw(),
         fertility_trend: cohort.last_fertility_factors.trend.raw(),
         // Predators Phase 3 — the raid legibility pair. `raid_radius` echoes the global lever
-        // (like `work_range`); `raid_forfeit` is this band's past-turn raid debit (set above).
+        // (like `work_range`);
         raid_radius,
         // The minimal TOE — the three kits' remaining condition and the three tiers they resolve to
         // (resolved above, off the band's own wear).
@@ -3560,8 +3552,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         expedition_cargo_food,
         expedition_cargo_fodder,
         expedition_cargo_materials,
-        // The food ledger's last two terms — read off the allocation like `raid_forfeit` beside
-        // them, and `0.0` for a band that has none. **These answer "what has
+        // The food ledger's last two terms — read off the allocation, and `0.0` for a band that has none. **These answer "what has
         // crossed since the last published frame"**, the window the ledger identity closes over, and
         // they are cleared right after this capture (`systems::reset_transfer_ledger`).
         transfer_received: allocation

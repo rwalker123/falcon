@@ -706,15 +706,6 @@ table PopulationCohortState {
   // the client can check whether a visible aggressive predator is within EXACT raid range of the band.
   // Append-only.
   raidRadius:uint = 0;
-  // Food the band FORFEITED to predator raids this turn (Predators Phase 3) — a negative food-ledger
-  // line. A casualty-causing raid costs the band a fraction of that
-  // turn's food income (the people were defending/fleeing, not gathering), debited from the larder and
-  // capped at what it held. Extends the ledger identity to
-  //   larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled − foodLeftBehind
-  //                   + transferReceived − transferSent            (see those fields below)
-  // It is a PAST-turn stochastic debit, NOT a recurring cost — do not add it to the turnsOfFood runway
-  // drain. Append-only.
-  raidForfeit:float = 0;
 
   // The band's durable identity, and the handle a client sends back in a command.
   //
@@ -970,14 +961,14 @@ table PopulationCohortState {
   //
   // The last two terms of the food-ledger identity, which now reads
   //
-  //   larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled − foodLeftBehind
+  //   larder_delta == foodIncome − foodConsumption − foodSpoiled − foodLeftBehind
   //                   + transferReceived − transferSent
   //
   // pinned against real turns by integration_tests/tests/transfer_food_ledger.rs.
   //
   // *** WHY THEY EXIST. *** Food moving from one band's larder to another passes through NEITHER
   // foodIncome (Sum of per-source actual — what THIS band's workers produced) nor foodConsumption
-  // (what its people ate) — exactly the hole raidForfeit was minted for.
+  // (what its people ate).
   // Before these fields a client watching two co-networked bands saw both larders move for no stated
   // reason every turn, because balance_supply_networks equalizes them and exported nothing.
   //
@@ -1069,8 +1060,8 @@ table PopulationCohortState {
   // every dispatched command (core_sim `snapshot::recapture_snapshot_in_place`), so a client's
   // latest frame is often a REFRESHED one rather than the turn's. The accumulating pair is cleared
   // straight after the turn capture reads it, so on a refreshed frame it reads 0 and blanks the row
-  // it had just shown; the three sibling terms — foodIncome, foodConsumption,
-  // raidForfeit — are per-turn values that re-read unchanged, which is why only these two flickered.
+  // it had just shown; the sibling terms — foodIncome, foodConsumption —
+  // are per-turn values that re-read unchanged, which is why only these two flickered.
   // This pair is per-turn state on the cohort, so a refresh republishes it intact.
   //
   // *** ON A TURN FRAME THEY AGREE. *** transferReceivedTurn == transferReceived at every turn
@@ -1388,7 +1379,7 @@ table PopulationCohortState {
   // eat before its keeping class's shelf life ran out, struck right after the meal) plus the transit
   // rot of any caravan pack that landed after a walk longer than its class keeps. A rotten pack is
   // credited in foodIncome when it lands and debited here the same turn, so it is ONE term of the
-  // larder ledger identity: larder_delta == foodIncome - foodConsumption - raidForfeit - foodSpoiled
+  // larder ledger identity: larder_delta == foodIncome - foodConsumption - foodSpoiled
   // - foodLeftBehind + transferReceived - transferSent. 0 on a turn nothing rotted.
   foodSpoiled:float = 0;
   // --- THE BAND'S STOOD-DOWN WORK PARTIES, STILL WALKING HOME (appended last, #706) -----------
@@ -1432,7 +1423,7 @@ table PopulationCohortState {
   // Material units a long move would leave behind.
   longMoveLeavesMaterials:float = 0;
   // THE FOOD THIS BAND LEFT BEHIND ON A LONG MOVE since the last turn frame - one term of the larder
-  // ledger identity: larder_delta == foodIncome - foodConsumption - raidForfeit - foodSpoiled
+  // ledger identity: larder_delta == foodIncome - foodConsumption - foodSpoiled
   // - foodLeftBehind + transferReceived - transferSent. A move is a command, so this accumulates
   // between captures on the transfer pair's snapshot window and is cleared after the turn capture.
   foodLeftBehind:float = 0;
@@ -1688,7 +1679,7 @@ table PopulationCohortState {
   moraleFreshWater:long = 0;
   // --- THE STORAGE PIT IS ITS BAND'S SECOND LARDER (appended last, #709) ---
   // The food ledger gains two terms:
-  //   larder_delta == foodIncome - foodConsumption - raidForfeit - foodSpoiled - foodLeftBehind
+  //   larder_delta == foodIncome - foodConsumption - foodSpoiled - foodLeftBehind
   //                   + transferReceived - transferSent - foodIntoStore + foodFromStore (- foodMiscounted, #712)
   // foodIntoStore - food this band's larder gave to its own stores this turn (the dry food that
   //                 entered the larder this turn and moved into an owned pit within reach).
@@ -1757,7 +1748,7 @@ table PopulationCohortState {
   tribeProposal:TribeProposalState;
   // --- THE MISCOUNT IS A FOOD-LEDGER TERM (appended last, #712) ---
   // The identity gains its last term:
-  //   larder_delta == foodIncome - foodConsumption - raidForfeit - foodSpoiled - foodLeftBehind
+  //   larder_delta == foodIncome - foodConsumption - foodSpoiled - foodLeftBehind
   //                   + transferReceived - transferSent - foodIntoStore + foodFromStore - foodMiscounted
   // foodMiscounted - food this band lost this turn because its people keep more granaries and routes
   //                  on the books than their management room holds: the extra a pooling shipment
@@ -7346,6 +7337,8 @@ table UnitState {
   breakPoint:float = 0;
   // Warriors of this unit out of the fight while they heal. Appended last.
   wounded:uint = 0;
+  // Appended: warriors the unit fielded going into its last battle (before casualties).
+  strengthLastBattle:uint = 0;
 }
 
 // ONE ARMY OF ANOTHER PEOPLE THE VIEWER'S PEOPLE HAS SIGHTED (docs/plan_battles.md "Armies that meet
@@ -7403,6 +7396,11 @@ table ArmyLearning {
   nextWord:string;
   battlesFought:uint = 0;
   battlesToNext:uint = 0;
+  // The largest size (a ladder index, like `learnedLevel`) a tribe's / a city's guard grows to.
+  guardCapTribe:uint = 0;
+  guardCapCity:uint = 0;
+  // The viewer's people's naming ladder, every word in level order (index = level).
+  ladder:[string];
 }
 
 table OccupationState {

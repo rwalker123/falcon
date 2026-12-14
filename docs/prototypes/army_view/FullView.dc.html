@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Order of battle, full screen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#efe3cd}a:hover{color:#fbf3e2}
+input[type=range]{accent-color:#efe3cd}
+</style>
+</helmet>
+<div style="width: 1440px; background: #e9e6e1; font-family: 'Open Sans', sans-serif; padding-top: 12px">
+  <div style="margin: 0 12px; padding: 10px 12px; border: 1px dashed #8a8a8a; border-radius: 8px; background: #f7f6f3; font: 12px system-ui, sans-serif; color: #333; display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+    <b>Prototype setup</b><span>— not part of the game.</span>
+    <sc-for list="{{scenarios}}" as="s" hint-placeholder-count="3">
+      <button style="{{s.style}}" onClick="{{s.pick}}">{{s.label}}</button>
+    </sc-for>
+    <span>Try: select a unit (its “+ New …” slot appears under it), ▾ to fold a branch, ⋯ to rename or move, the portrait for the leader.</span>
+  </div>
+
+  <div style="margin-top: 12px; height: 860px; background: #1a2629; position: relative; padding: 24px; box-sizing: border-box">
+    <div style="position: absolute; inset: 0; background: rgba(0,0,0,0.45)"></div>
+    <div style="position: relative; height: 100%; background: #221b15; border: 1px solid #46372a; border-radius: 6px; color: #f4ead7; display: flex; flex-direction: column; overflow: hidden">
+
+      <div style="display: flex; align-items: center; gap: 28px; padding: 12px 16px; border-bottom: 1px solid #46372a">
+        <div>
+          <div style="font-size: 11px; color: #8d7e68; letter-spacing: 0.04em">ORDER OF BATTLE</div>
+          <div style="font-size: 18px">{{peopleName}}</div>
+        </div>
+        <div><div style="font-size: 18px">{{total}}</div><div style="font-size: 11px; color: #8d7e68">soldiers</div></div>
+        <div><div style="font-size: 18px; color: {{awayColor}}">{{away}}</div><div style="font-size: 11px; color: #8d7e68">marching</div></div>
+        <div title="{{capNote}}"><div style="font-size: 18px">{{learned}}</div><div style="font-size: 11px; color: #8d7e68">{{learnedSub}}</div></div>
+        <div style="flex: 1"></div>
+        <sc-if value="{{hasProblems}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; align-items: center; gap: 4px; border: 1px solid #5c4320; border-radius: 4px; padding: 2px 4px">
+            <button style="{{probBtnCss}}" onClick="{{probPrev}}" aria-label="Previous problem">‹</button>
+            <button style="{{probBtnCss}}" onClick="{{probNext}}" title="Show the next Squad with a problem: opens its branch, selects it, centres it">⚠ {{probText}}</button>
+            <button style="{{probBtnCss}}" onClick="{{probNext}}" aria-label="Next problem">›</button>
+          </div>
+        </sc-if>
+        <button style="{{primaryCss}}" onClick="{{openMarch}}">March on…</button>
+        <button style="{{ghostCss}}" onClick="{{openRecall}}">Recall…</button>
+        <a href="Main.dc.html" title="Close (Esc or B)" style="font-size: 13px; text-decoration: none; background: #1d1812; border: 1px solid #46372a; border-radius: 4px; padding: 5px 10px; color: #f4ead7">Close <span style="color: #8d7e68">Esc</span></a>
+      </div>
+
+      <div style="flex: 1; display: flex; min-height: 0">
+        <div style="{{viewportStyle}}" onMouseDown="{{panStart}}" onMouseMove="{{panMove}}" onMouseUp="{{panEnd}}" onMouseLeave="{{panEnd}}" onWheel="{{wheel}}">
+          <div style="position: absolute; right: 12px; bottom: 12px; z-index: 3; display: flex; gap: 4px; align-items: center; background: #221b15; border: 1px solid #46372a; border-radius: 4px; padding: 4px">
+            <button style="{{tinyCss}}" onClick="{{zoomOut}}" aria-label="Zoom out" title="Zoom out (wheel)">−</button>
+            <span style="font-size: 11px; color: #bdab90; width: 38px; text-align: center">{{zoomText}}</span>
+            <button style="{{tinyCss}}" onClick="{{zoomIn}}" aria-label="Zoom in" title="Zoom in (wheel)">+</button>
+            <button style="{{tinyCss}}" onClick="{{fit}}" title="Fit the whole tree">Fit</button>
+            <button style="{{tinyCss}}" onClick="{{toSel}}" title="Centre on the selected unit">Selected</button>
+          </div>
+          <div style="position: absolute; left: 12px; bottom: 12px; z-index: 3; font-size: 11px; color: #8d7e68">Drag to pan · wheel to zoom</div>
+          <div style="{{chartStyle}}">
+            <sc-for list="{{lines}}" as="l" hint-placeholder-count="4">
+              <div style="{{l.style}}"></div>
+            </sc-for>
+            <sc-for list="{{boxes}}" as="b" hint-placeholder-count="4">
+              <div style="{{b.style}}" title="{{b.tip}}">
+                <sc-if value="{{b.real}}" hint-placeholder-val="{{ true }}">
+                  <button style="font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; width: 100%" onClick="{{b.pick}}">
+                    <span style="display: flex; align-items: center; gap: 6px">
+                      <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true" style="flex: none"><text x="13" y="7" text-anchor="middle" font-size="7" fill="#bdab90">{{b.mark}}</text><rect x="2" y="10" width="22" height="14" fill="none" stroke="#f4ead7" stroke-width="1.2"></rect><path d="M2 10 L24 24 M24 10 L2 24" stroke="#f4ead7" stroke-width="1"></path></svg>
+                      <span style="flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{b.name}}</span>
+                      <span style="{{b.disc}}">{{b.initials}}</span>
+                    </span>
+                    <span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #bdab90">{{b.soldiers}}<span style="{{b.dot}}"></span><span style="color: #e0a63c">{{b.warn}}</span></span>
+                  </button>
+                </sc-if>
+                <sc-if value="{{b.ghost}}" hint-placeholder-val="{{ false }}">
+                  <button style="{{b.ghostBtn}}" onClick="{{b.pick}}"><span style="font-size: 13px">{{b.name}}</span><span style="font-size: 11px; color: #8d7e68">{{b.reason}}</span></button>
+                </sc-if>
+                <sc-if value="{{b.canFold}}" hint-placeholder-val="{{ false }}">
+                  <button style="{{b.foldStyle}}" onClick="{{b.fold}}" aria-label="Fold or unfold this branch">{{b.foldText}}</button>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+
+        <div style="width: 380px; flex: none; border-left: 1px solid #46372a; padding: 14px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: auto">
+          <sc-if value="{{choosing}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <div style="font-size: 14px">{{chooserTitle}}</div>
+              <sc-for list="{{chooserRows}}" as="c" hint-placeholder-count="2">
+                <label style="font-size: 12px; display: flex; gap: 6px; align-items: center"><input type="checkbox" checked="{{c.on}}" onChange="{{c.toggle}}">{{c.label}}</label>
+              </sc-for>
+              <sc-if value="{{chooserEmpty}}" hint-placeholder-val="{{ false }}"><div style="font-size: 12px; color: #8d7e68">Nobody to choose.</div></sc-if>
+              <div style="display: flex; gap: 6px"><button style="{{primaryCss}}">{{chooserGo}}</button><button style="{{ghostCss}}" onClick="{{cancelChooser}}">Cancel</button></div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{showUnit}}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-direction: column; gap: 12px; position: relative">
+              <div style="display: flex; gap: 10px; align-items: center">
+                <button style="{{portraitCss}}" onClick="{{toggleLeader}}" title="{{u.leaderTip}}" aria-label="Leader">{{u.initials}}</button>
+                <div style="flex: 1; min-width: 0">
+                  <sc-if value="{{notRenaming}}" hint-placeholder-val="{{ true }}">
+                    <div style="font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{u.name}}</div>
+                  </sc-if>
+                  <sc-if value="{{renaming}}" hint-placeholder-val="{{ false }}">
+                    <div style="display: flex; gap: 6px"><input value="{{draft}}" onChange="{{onDraft}}" aria-label="Name" style="flex: 1; min-width: 0; font: inherit; font-size: 13px; background: #1b1611; color: #f4ead7; border: 1px solid #a08d6d; border-radius: 4px; padding: 4px 6px"><button style="{{primaryCss}}" onClick="{{saveRename}}">Save</button></div>
+                  </sc-if>
+                  <div style="font-size: 12px; color: #bdab90">{{u.kind}}</div>
+                </div>
+                <sc-if value="{{u.hasMenu}}" hint-placeholder-val="{{ true }}">
+                  <button style="{{ghostCss}}" onClick="{{toggleMenu}}" aria-label="More" title="Rename, move, disband">⋯</button>
+                </sc-if>
+              </div>
+
+              <sc-if value="{{menuOpen}}" hint-placeholder-val="{{ false }}">
+                <div style="position: absolute; right: 0; top: 44px; z-index: 2; width: 200px; background: #221b15; border: 1px solid #46372a; border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,0.5); display: flex; flex-direction: column; padding: 4px">
+                  <button style="{{menuItemCss}}" onClick="{{startRename}}">Rename</button>
+                  <sc-for list="{{u.moveTargets}}" as="m" hint-placeholder-count="1">
+                    <button style="{{menuItemCss}}" onClick="{{m.go}}">Move under {{m.name}}</button>
+                  </sc-for>
+                  <sc-if value="{{u.canDisband}}" hint-placeholder-val="{{ true }}"><button style="{{menuDangerCss}}" onClick="{{disband}}">Disband</button></sc-if>
+                </div>
+              </sc-if>
+
+              <sc-if value="{{leaderOpen}}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; gap: 10px; align-items: center; background: #1b1611; border: 1px solid #2f261d; border-radius: 4px; padding: 8px">
+                  <div style="width: 56px; height: 56px; border-radius: 50%; background: #3d3226; border: 1px solid #a08d6d; display: flex; align-items: center; justify-content: center; font-size: 18px">{{u.initials}}</div>
+                  <div><div style="font-size: 16px">{{u.leaderName}}</div><div style="font-size: 11px; color: #bdab90">{{u.leaderLine}}</div></div>
+                </div>
+              </sc-if>
+
+              <div style="display: flex; align-items: center; gap: 8px" title="Full-time soldiers: they never work, and their bands still feed them.">
+                <span style="font-size: 18px">{{u.soldiersN}}</span><span style="font-size: 12px; color: #bdab90">soldiers</span>
+                <sc-if value="{{u.isSquad}}" hint-placeholder-val="{{ true }}">
+                  <span style="display: flex; gap: 4px; margin-left: 8px"><button style="{{tinyCss}}" onClick="{{dec}}" title="Send one home to work" aria-label="Send one home">−</button><button style="{{tinyCss}}" onClick="{{inc}}" title="{{u.levyTip}}" aria-label="Levy one">+</button></span>
+                </sc-if>
+                <span style="flex: 1"></span>
+                <span style="font-size: 12px; color: {{u.statusColor}}">{{u.status}}</span>
+              </div>
+
+              <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+                <button style="{{tabOrdersCss}}" onClick="{{toOrders}}">Orders</button>
+                <button style="{{tabEquipCss}}" onClick="{{toEquip}}">Equipment <span style="color: #e0a63c">{{u.equipWarn}}</span></button>
+              </div>
+
+              <sc-if value="{{tabOrders}}" hint-placeholder-val="{{ true }}">
+                <div style="display: flex; flex-direction: column; gap: 10px">
+                  <div style="font-size: 12px; color: #bdab90">{{o.srcText}}</div>
+                  <div style="display: flex; align-items: center; gap: 8px; font-size: 12px"><span style="width: 84px; color: #bdab90">Stance</span><input type="range" min="0" max="100" step="10" value="{{o.stance}}" onChange="{{o.setStance}}" style="flex: 1"><span style="font-size: 12px; color: #bdab90; width: 78px; text-align: right">{{o.stanceText}}</span></div>
+                  <div style="display: flex; align-items: center; gap: 6px; font-size: 12px"><span style="width: 84px; color: #bdab90">Front line</span><button style="{{o.hardStyle}}" onClick="{{o.setHard}}">Strike hard</button><button style="{{o.wearStyle}}" onClick="{{o.setWear}}">Wear them down</button></div>
+                  <div style="display: flex; align-items: center; gap: 6px; font-size: 12px"><span style="width: 84px; color: #bdab90">If they break</span><button style="{{o.pursueStyle}}" onClick="{{o.setPursue}}">Pursue</button><button style="{{o.goStyle}}" onClick="{{o.setGo}}">Let them go</button></div>
+                  <sc-if value="{{o.canFollow}}" hint-placeholder-val="{{ false }}"><div><button style="{{ghostCss}}" onClick="{{o.follow}}">{{o.followText}}</button></div></sc-if>
+                </div>
+              </sc-if>
+
+              <sc-if value="{{tabEquip}}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; flex-direction: column; gap: 6px">
+                  <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 4px; font-size: 11px; color: #8d7e68"><span>ITEM</span><span>REQUESTED</span><span>HAS</span><span>SHORT</span></div>
+                  <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 4px; font-size: 13px; align-items: center" title="{{e.eqHint}}">
+                    <span>Spear</span>
+                    <span style="display: flex; gap: 4px; align-items: center">{{e.eqReq}}<sc-if value="{{e.eqEditable}}" hint-placeholder-val="{{ false }}"><button style="{{tinyCss}}" onClick="{{e.eqDown}}" aria-label="Ask for one fewer">−</button><button style="{{tinyCss}}" onClick="{{e.eqUp}}" aria-label="Ask for one more">+</button></sc-if></span>
+                    <span>{{e.eqHas}}</span><span style="color: {{e.eqShortColor}}">{{e.eqShort}}</span>
+                  </div>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+  <svg width="1090" height="586" viewBox="0 0 1090 586" preserveAspectRatio="none" style="position: absolute; left: 2px; top: 66px; width: 1090px; height: 586px; overflow: visible; fill: none; stroke: #8a8378; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M0 0 C36.8 36.8 78 70 116 106 C227.6 211.8 334.7 321.9 444 430 C479.5 465.1 515.3 500.1 551 535 C562.2 545.9 598.4 581.3 614 586 C621.9 588.4 635.3 583.2 643 582 C660.3 579.4 677.7 577.6 695 575 C777.4 562.8 842.5 540.7 901 480 C927 453.1 943.1 417.1 971 392 C979.6 384.2 989 376.4 999 370.3 C1013.5 361.3 1033.7 353.5 1044 339 C1057.7 319.6 1047.7 282 1051.3 260 C1054.7 238.7 1074.7 223.1 1090 210 C1074.6 188.4 1058.9 163.4 1053 137 C1050.2 124.8 1048.4 112.2 1046 100 C1042.6 82.7 1046 65.3 1030 53.3 C990.1 23 912.8 29 866 29 C839.6 29 813.4 29.1 787 30 C731.2 31.9 675.7 37.9 620 41 C601.7 42 583.3 44.6 565 43 C549.2 41.6 535.3 31.3 519 30 C470.2 26 419.8 32 371 32 C342.6 32 314.1 33.2 286 28 C258.7 23 231.5 14.7 204 11 C183.1 8.2 161.1 10 140 10 C118.6 10 100.6 16.9 80.8 23.8 C76.1 25.4 68.1 26 64 28.5 C57.9 32.3 50.9 42.6 48 49" vector-effect="non-scaling-stroke"></path></svg></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { key: 'thousand', sc: this.scenario('thousand'), sel: 'g1', tab: 'orders', chooser: null, picked: {}, renaming: false, draft: '', collapsed: {}, menu: null, leaderOpen: false, zoom: 1, panX: 0, panY: 0, needFit: true };
+    this.drag = null;
+  }
+  // The chart's window: the space left of the detail column (prototype geometry, not a game value).
+  viewSize() { return { w: 1010, h: 730, margin: 32, minZoom: 0.15, maxZoom: 2, step: 1.2 }; }
+  componentDidMount() { this.fitNow(); }
+  componentDidUpdate() {
+    if (this.state.needFit) this.fitNow();
+    else if (this.state.centre) { const id = this.state.centre; this.setState({ centre: null }); this.centreOn(id); }
+  }
+  // Squads with a problem, in tree order. Today: short of weapons. Later: out of supply, routed, no leader…
+  problems() { return this.units().filter((u) => u.size === 0 && this.shortOf(u.id) > 0); }
+  showProblem(step) {
+    const ps = this.problems();
+    if (!ps.length) return;
+    const i = ((this.state.probIdx == null ? -1 : this.state.probIdx) + step + ps.length) % ps.length;
+    const t = ps[i], open = { ...this.state.collapsed };
+    this.chain(t.id).forEach((c) => { open[c.id] = false; });
+    this.setState({ probIdx: i, collapsed: open, sel: t.id, tab: 'equip', chooser: null, menu: null, centre: t.id });
+  }
+  fitNow() {
+    const v = this.viewSize(), lay = this.layout();
+    const z = Math.max(v.minZoom, Math.min(1, (v.w - v.margin * 2) / lay.width, (v.h - v.margin * 2) / lay.height));
+    this.setState({ zoom: z, panX: (v.w - lay.width * z) / 2, panY: Math.max(v.margin, (v.h - lay.height * z) / 2), needFit: false });
+  }
+  zoomAt(factor, mx, my) {
+    const v = this.viewSize(), z = this.state.zoom;
+    const nz = Math.max(v.minZoom, Math.min(v.maxZoom, z * factor));
+    this.setState({ zoom: nz, panX: mx - (mx - this.state.panX) * (nz / z), panY: my - (my - this.state.panY) * (nz / z) });
+  }
+  centreOn(id) {
+    const v = this.viewSize(), lay = this.layout(), z = this.state.zoom;
+    const nd = lay.nodes.find((x) => x.n.unit && x.n.unit.id === id);
+    if (!nd) return;
+    this.setState({ panX: v.w / 2 - (nd.px + lay.W / 2) * z, panY: v.h / 2 - (nd.py + lay.H / 2) * z });
+  }
+  panVals() {
+    const v = this.viewSize();
+    return {
+      viewportStyle: 'flex: 1; min-width: 0; background: #1b1611; position: relative; overflow: hidden; cursor: ' + (this.drag ? 'grabbing' : 'grab'),
+      zoomText: Math.round(this.state.zoom * 100) + '%',
+      panStart: (e) => { this.drag = { x: e.clientX, y: e.clientY, px: this.state.panX, py: this.state.panY }; this.forceUpdate(); },
+      panMove: (e) => { if (!this.drag) return; this.setState({ panX: this.drag.px + e.clientX - this.drag.x, panY: this.drag.py + e.clientY - this.drag.y }); },
+      panEnd: () => { if (this.drag) { this.drag = null; this.forceUpdate(); } },
+      wheel: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.zoomAt(e.deltaY < 0 ? v.step : 1 / v.step, e.clientX - r.left, e.clientY - r.top); },
+      zoomIn: () => this.zoomAt(v.step, v.w / 2, v.h / 2),
+      zoomOut: () => this.zoomAt(1 / v.step, v.w / 2, v.h / 2),
+      fit: () => this.fitNow(),
+      toSel: () => this.centreOn(this.state.sel)
+    };
+  }
+  // ---- the shared order-of-battle model (same in both boards) ----
+  sizes() { return ['Squad', 'Hundred', 'Thousand', 'Host']; }
+  learnNames() { return ['Ten', 'Hundred', 'Thousand', 'Host']; }
+  capFor(kind) { return kind === 'nation' ? 3 : kind === 'city' ? 2 : 1; }
+  scenario(key) {
+    const o = () => ({ own: false, stance: 60, front: 'hard', brk: 'go' });
+    if (key === 'ten') return { kind: 'tribe', learned: 0, toNext: 3, units: [
+      { id: 'g1', name: 'Rushford Tribe Guard', parent: 'root', size: 0, guard: true, soldiers: 10, leader: 'Brisk Ammon', status: 'At home', home: 'Rushford', working: 31, spear: [10, 8], ...o(), own: true }
+    ] };
+    if (key === 'hundred') return { kind: 'tribe', learned: 1, toNext: 2, units: [
+      { id: 'g1', name: 'Rushford Tribe Guard', parent: 'root', size: 1, guard: true, leader: 'Brisk Ammon', ...o(), own: true },
+      { id: 's1', name: '1st Squad', parent: 'g1', size: 0, soldiers: 6, leader: '', status: 'At home', home: 'Rushford', working: 31, spear: [6, 6], ...o() },
+      { id: 's2', name: '2nd Squad', parent: 'g1', size: 0, soldiers: 6, leader: '', status: 'Marching · supplied', home: 'Millstone', working: 18, spear: [6, 4], ...o() }
+    ] };
+    if (key === 'nation') return this.nationScenario();
+    return { kind: 'city', learned: 2, toNext: 0, units: [
+      { id: 'g1', name: 'Rushford City Guard', parent: 'root', size: 2, guard: true, leader: 'Brisk Ammon', ...o(), own: true },
+      { id: 'h1', name: '1st Hundred', parent: 'g1', size: 1, leader: 'Oda Fen', ...o() },
+      { id: 'h2', name: '2nd Hundred', parent: 'g1', size: 1, leader: '', ...o() },
+      { id: 's1', name: '1st Squad', parent: 'h1', size: 0, soldiers: 8, leader: '', status: 'At home', home: 'Rushford', working: 31, spear: [8, 8], ...o() },
+      { id: 's2', name: '2nd Squad', parent: 'h1', size: 0, soldiers: 7, leader: '', status: 'At home', home: 'Millstone', working: 18, spear: [7, 5], ...o() },
+      { id: 's3', name: '3rd Squad', parent: 'h2', size: 0, soldiers: 9, leader: '', status: 'Marching · supplied', home: 'Rushford', working: 31, spear: [9, 9], ...o() }
+    ] };
+  }
+
+  // A big people for the "how does this scale" question: a national host plus four guards, ~35 Squads.
+  nationScenario() {
+    const units = [], o = () => ({ own: false, stance: 60, front: 'hard', brk: 'go' });
+    const bands = ['Rushford', 'Millstone', 'Fenwick', 'Oakhurst', 'Ashby'];
+    const ord = (n) => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+    let seq = 0;
+    const S = this.sizes();
+    const add = (name, size, parent, extra, shape) => {
+      const id = 'u' + (seq++);
+      if (size === 0) {
+        const n = 6 + (seq % 5), marching = !!(extra && extra.marchAll), short = seq % 9 === 0 ? 2 : 0;
+        units.push({ id, name, parent, size, soldiers: n, leader: '', status: marching ? 'Marching · supplied' : 'At home', home: bands[seq % bands.length], working: 20 + (seq % 9), spear: [n, n - short], ...o() });
+        return id;
+      }
+      units.push({ id, name, parent, size, leader: (extra && extra.leader) || '', guard: !!(extra && extra.guard), ...o(), own: !!(extra && extra.own) });
+      const count = shape[size - 1];
+      for (let i = 1; i <= count; i++) add(ord(i) + ' ' + S[size - 1], size - 1, id, { marchAll: !!(extra && (extra.marchAll || (extra.marchFirst && i === 1))) }, shape);
+      return id;
+    };
+    // national host: 2 Thousands x 3 Hundreds x 3 Squads; its 1st Thousand is out.
+    const host = add('National Host', 3, 'root', { leader: 'Hale Varo', own: true }, [3, 3, 2]);
+    units.filter((u) => u.parent === host).forEach((t, i) => { if (i === 0) units.filter((x) => this._under(units, x, t.id) && x.size === 0).forEach((x) => { x.status = 'Marching · supplied'; }); });
+    add('Rushford City Guard', 2, 'root', { leader: 'Brisk Ammon', guard: true, own: true, marchFirst: true }, [3, 2]);
+    add('Millstone City Guard', 2, 'root', { leader: 'Oda Fen', guard: true, own: true }, [3, 2]);
+    add('Fenwick Tribe Guard', 1, 'root', { guard: true, own: true }, [3]);
+    add('Oakhurst Tribe Guard', 1, 'root', { leader: 'Sel Marrow', guard: true, own: true }, [2]);
+    const collapsed = {};
+    units.filter((u) => u.size === 1 || (u.size === 2 && u.parent !== 'root')).forEach((u) => { collapsed[u.id] = true; });
+    return { kind: 'nation', learned: 3, toNext: 0, units, collapsed };
+  }
+  _under(units, x, id) { let p = x; while (p && p.parent !== 'root') { if (p.parent === id) return true; p = units.find((q) => q.id === p.parent); } return false; }
+  peopleName() { return 'The Rushford people'; }
+  units() { return this.state.sc.units; }
+  unit(id) { return this.units().find((u) => u.id === id); }
+  kids(id) { return this.units().filter((u) => u.parent === id); }
+  squadsUnder(id) {
+    const u = this.unit(id);
+    if (u && u.size === 0) return [u];
+    return this.kids(id).flatMap((k) => this.squadsUnder(k.id));
+  }
+  soldiersOf(id) { return this.squadsUnder(id).reduce((a, s) => a + s.soldiers, 0); }
+  marchingOf(id) { return this.squadsUnder(id).filter((s) => s.status !== 'At home').length; }
+  guardOf(u) { let x = u; while (x && !x.guard) x = this.unit(x.parent); return x; }
+  chain(id) {
+    const out = [];
+    let x = this.unit(id);
+    while (x) { out.unshift({ id: x.id, name: x.name }); x = this.unit(x.parent); }
+    out.unshift({ id: 'root', name: this.peopleName() });
+    return out;
+  }
+  learnedLine() {
+    const sc = this.state.sc, L = this.learnNames();
+    const one = sc.learned === 0 ? ' (one Squad per guard)' : '';
+    const next = sc.toNext > 0 && sc.learned + 1 < L.length ? ' · ' + sc.toNext + ' battles to ' + L[sc.learned + 1] : '';
+    return 'Learned: ' + L[sc.learned] + one + next;
+  }
+  statusOf(u) {
+    if (u.size === 0) return u.status;
+    const m = this.marchingOf(u.id);
+    return m === 0 ? 'At home' : m + (m === 1 ? ' Squad marching' : ' Squads marching');
+  }
+  subline(u) {
+    const S = this.sizes();
+    const lead = u.leader || 'No leader';
+    return (u.guard ? 'Guard · ' : '') + S[u.size] + ' · ' + lead;
+  }
+  plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  initials(name) { return name ? name.split(' ').map((p) => p[0]).join('') : ''; }
+  levelMark(size) { return ['•••', 'I', 'III', 'XX'][size]; }
+  shortOf(id) { return this.squadsUnder(id).reduce((a, s) => a + Math.max(0, s.spear[0] - s.spear[1]), 0); }
+  capNote() {
+    const L = this.learnNames();
+    return 'A tribe’s guard grows to a ' + L[this.capFor('tribe')] + '; a city’s to a ' + L[this.capFor('city')] + '.';
+  }
+  // #985: the ghost "+ New …" slot under the selected unit; greyed with the reason when it can't be made.
+  ghostFor(u) {
+    const sc = this.state.sc, S = this.sizes(), L = this.learnNames();
+    if (u.size > 0) return { label: '+ New ' + S[u.size - 1], reason: '', enabled: true };
+    if (u.guard) return { label: '+ New Squad', reason: 'Learn the ' + L[1] + ' first · ' + this.plural(sc.toNext, 'battle'), enabled: false,
+      tip: 'One Squad for now. After ' + this.plural(sc.toNext, 'more battle') + ' your people learn the ' + L[1] + ', and the guard can hold more Squads. ' + this.capNote() };
+    return null;
+  }
+  sizeNote(u) {
+    // #985: say why a guard has no "New Squad", and what a city adds — from the caps.
+    const sc = this.state.sc, S = this.sizes(), L = this.learnNames();
+    if (!u.guard) return '';
+    const cap = this.capFor(sc.kind);
+    const tribeCap = L[this.capFor('tribe')], cityCap = L[this.capFor('city')];
+    const caps = sc.kind === 'city'
+      ? 'A city’s guard grows to a ' + cityCap + '; a tribe’s to a ' + tribeCap + '.'
+      : 'A tribe’s guard grows to a ' + tribeCap + '; a city’s to a ' + cityCap + '.';
+    if (u.size === 0) {
+      const more = sc.toNext > 0 ? 'After ' + sc.toNext + ' more battles your people learn the ' + L[1] + ', and the guard can hold more Squads.' : '';
+      return 'One Squad for now. ' + more + ' ' + caps;
+    }
+    if (u.size >= cap) return 'The guard is a ' + S[u.size] + ', as large as a ' + sc.kind + '’s guard grows. ' + caps;
+    return caps;
+  }
+  moveTargets(u) {
+    if (u.guard) return [];
+    const g = this.guardOf(u);
+    return this.units().filter((p) => p.size === u.size + 1 && p.id !== u.parent && this.guardOf(p) === g);
+  }
+  mutate(id, patch) {
+    const sc = this.state.sc;
+    this.setState({ sc: { ...sc, units: sc.units.map((u) => (u.id === id ? { ...u, ...patch } : u)) } });
+  }
+  addBelow(u) {
+    const sc = this.state.sc, S = this.sizes();
+    const n = this.kids(u.id).length + 1;
+    const ord = n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : n + 'th';
+    const id = 'n' + Date.now();
+    const size = u.size - 1;
+    const nu = size === 0
+      ? { id, name: ord + ' ' + S[size], parent: u.id, size, soldiers: 0, leader: '', status: 'At home', home: 'Rushford', working: 31, spear: [0, 0], own: false, stance: 60, front: 'hard', brk: 'go' }
+      : { id, name: ord + ' ' + S[size], parent: u.id, size, leader: '', own: false, stance: 60, front: 'hard', brk: 'go' };
+    this.setState({ sc: { ...sc, units: [...sc.units, nu] }, sel: id, tab: 'orders' });
+  }
+  disband(u) {
+    const sc = this.state.sc;
+    const gone = new Set([u.id, ...this.units().filter((x) => this.chain(x.id).some((c) => c.id === u.id)).map((x) => x.id)]);
+    this.setState({ sc: { ...sc, units: sc.units.filter((x) => !gone.has(x.id)) }, sel: u.parent, tab: 'orders' });
+  }
+  ordersSource(u) {
+    if (u.own) return { text: 'Own orders', warn: false };
+    let p = this.unit(u.parent);
+    while (p && !p.own) p = this.unit(p.parent);
+    return { text: 'Follows ' + (p ? p.name : this.peopleName()) + '’s orders', warn: true };
+  }
+  ordersVals(u) {
+    const src = this.ordersSource(u);
+    const btn = (on) => (on ? this.css('primary') : this.css('ghost'));
+    const parent = this.unit(u.parent);
+    return {
+      srcText: src.text, srcColor: '#bdab90',
+      stance: u.stance, stanceText: u.stance + '% defence',
+      setStance: (e) => this.mutate(u.id, { stance: Number(e.target.value), own: true }),
+      hardStyle: btn(u.front === 'hard'), wearStyle: btn(u.front === 'wear'),
+      pursueStyle: btn(u.brk === 'pursue'), goStyle: btn(u.brk === 'go'),
+      setHard: () => this.mutate(u.id, { front: 'hard', own: true }),
+      setWear: () => this.mutate(u.id, { front: 'wear', own: true }),
+      setPursue: () => this.mutate(u.id, { brk: 'pursue', own: true }),
+      setGo: () => this.mutate(u.id, { brk: 'go', own: true }),
+      canFollow: u.own && !!parent, followText: 'Follow ' + (parent ? parent.name : '') + '’s orders instead',
+      follow: () => this.mutate(u.id, { own: false })
+    };
+  }
+  equipVals(u) {
+    const sq = this.squadsUnder(u.id);
+    const req = sq.reduce((a, s) => a + s.spear[0], 0), has = sq.reduce((a, s) => a + s.spear[1], 0);
+    const short = Math.max(0, req - has);
+    return {
+      eqReq: req, eqHas: has, eqShort: short, eqShortColor: short > 0 ? '#e0a63c' : '#bdab90',
+      eqEditable: u.size === 0,
+      eqHint: u.size === 0 ? 'Requested is what this unit asks for. What it lacks shows as Short.' : 'The total of the units below. Change a request on the unit that holds the weapons.',
+      eqUp: () => this.mutate(u.id, { spear: [u.spear[0] + 1, u.spear[1]] }),
+      eqDown: () => this.mutate(u.id, { spear: [Math.max(0, u.spear[0] - 1), u.spear[1]] })
+    };
+  }
+  css(kind) {
+    const base = 'font: inherit; font-size: 13px; border-radius: 4px; padding: 5px 10px; cursor: pointer; ';
+    if (kind === 'primary') return base + 'background: #3d3226; color: #fbf3e2; border: 1px solid #a08d6d;';
+    if (kind === 'armed') return base + 'background: #2a1a14; color: #f2cbbc; border: 1px solid #5c3a2e;';
+    return base + 'background: #1d1812; color: #f4ead7; border: 1px solid #46372a;';
+  }
+  chooser() {
+    const marching = this.state.chooser === 'recall';
+    const rows = this.units().filter((u) => u.size === 0 && (marching ? u.status !== 'At home' : u.status === 'At home' && u.soldiers > 0));
+    const picked = this.state.picked || {};
+    return {
+      choosing: !!this.state.chooser,
+      chooserTitle: marching ? 'Who comes home?' : 'Who marches?',
+      chooserGo: marching ? 'Recall them' : 'Pick the target on the map',
+      chooserRows: rows.map((u) => ({
+        label: u.name + ' · ' + this.plural(u.soldiers, 'soldier') + ' · ' + u.home,
+        on: !!picked[u.id],
+        toggle: () => this.setState({ picked: { ...picked, [u.id]: !picked[u.id] } })
+      })),
+      chooserEmpty: rows.length === 0,
+      cancelChooser: () => this.setState({ chooser: null, picked: {} }),
+      openMarch: () => this.setState({ chooser: 'march', picked: {}, menu: null }),
+      openRecall: () => this.setState({ chooser: 'recall', picked: {}, menu: null }),
+      marchNote: this.units().some((u) => u.size === 0 && u.status === 'At home' && u.soldiers > 0) ? 'Choose who goes, from any army, then the target.' : 'No Squad is at home with soldiers to send.',
+      recallNote: (() => { const m = this.units().filter((u) => u.size === 0 && u.status !== 'At home').length; return m === 0 ? 'Nobody is marching.' : m + ' marching.'; })()
+    };
+  }
+  scenarioVals() {
+    const mk = (key, label) => ({ label, pick: () => this.setState({ key, sc: this.scenario(key), sel: this.scenario(key).units[0].id, tab: 'orders', chooser: null, renaming: false, collapsed: this.scenario(key).collapsed || {}, menu: null, leaderOpen: false, needFit: true }),
+      style: 'font: 13px system-ui, sans-serif; padding: 6px 10px; border-radius: 6px; cursor: pointer; border: 1px solid #8a8a8a; ' + (this.state.key === key ? 'background: #333; color: #fff;' : 'background: #fff; color: #222;') });
+    return [mk('ten', 'Tribe · knows the Ten'), mk('hundred', 'Tribe · knows the Hundred'), mk('thousand', 'City · knows the Thousand'), mk('nation', 'Nation at war (big)')];
+  }
+
+  layout() {
+    // Tidy org chart: leaves take the next column, a parent centres over its children.
+    const W = 168, H = 58, GX = 14, GY = 34, sel = this.state.sel, coll = this.state.collapsed;
+    const nodes = [], lines = [];
+    let col = 0;
+    const visKids = (id) => {
+      if (coll[id]) return [];
+      const ks = this.kids(id).map((k) => ({ unit: k }));
+      const u = this.unit(id);
+      if (id === sel && u) { const g = this.ghostFor(u); if (g) ks.push({ ghost: g, parent: u }); }
+      return ks;
+    };
+    const place = (n, depth) => {
+      const id = n.unit ? n.unit.id : null;
+      const ks = id ? visKids(id) : [];
+      let x;
+      if (ks.length === 0) { x = col++; } else { const xs = ks.map((k) => place(k, depth + 1)); x = (xs[0] + xs[xs.length - 1]) / 2; }
+      const px = x * (W + GX), py = depth * (H + GY);
+      nodes.push({ n, px, py, kidsShown: ks.length, hidden: id && coll[id] ? this.kids(id).length : 0, hasKids: id ? this.kids(id).length > 0 : false });
+      if (ks.length) {
+        const kidNodes = nodes.slice(-ks.length - 0);
+        n._kids = ks;
+      }
+      n._px = px; n._py = py;
+      return x;
+    };
+    const roots = this.units().filter((u) => u.parent === 'root').map((u) => ({ unit: u }));
+    roots.forEach((r) => place(r, 0));
+    // connectors
+    const seg = (l, t, w, h) => ({ style: 'position: absolute; background: #46372a; left: ' + l + 'px; top: ' + t + 'px; width: ' + w + 'px; height: ' + h + 'px' });
+    const walk = (n) => {
+      if (!n._kids || !n._kids.length) return;
+      const cx = n._px + W / 2, by = n._py + H, mid = by + GY / 2;
+      lines.push(seg(cx, by, 1, GY / 2));
+      const xs = n._kids.map((k) => k._px + W / 2);
+      lines.push(seg(Math.min(...xs), mid, Math.max(...xs) - Math.min(...xs) + 1, 1));
+      n._kids.forEach((k) => { lines.push(seg(k._px + W / 2, mid, 1, GY / 2)); walk(k); });
+    };
+    roots.forEach(walk);
+    const width = Math.max(1, col) * (W + GX) - GX;
+    const height = Math.max(...nodes.map((x) => x.py)) + H + 14;
+    return { nodes, lines, W, H, width, height };
+  }
+  renderVals() {
+    const L = this.learnNames(), S = this.sizes(), sc = this.state.sc;
+    const lay = this.layout();
+    const boxes = lay.nodes.map((nd) => {
+      const pos = 'position: absolute; box-sizing: border-box; left: ' + nd.px + 'px; top: ' + nd.py + 'px; width: ' + lay.W + 'px; height: ' + lay.H + 'px; border-radius: 4px; ';
+      if (nd.n.ghost) {
+        const g = nd.n.ghost, p = nd.n.parent;
+        return { real: false, ghost: true, canFold: false, name: g.label, reason: g.reason, tip: g.tip || '', style: pos,
+          ghostBtn: 'font: inherit; width: 100%; height: 100%; border-radius: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: transparent; border: 1px dashed ' + (g.enabled ? '#a08d6d' : '#46372a') + '; color: ' + (g.enabled ? '#f4ead7' : '#8d7e68') + '; cursor: ' + (g.enabled ? 'pointer' : 'default'),
+          pick: () => g.enabled && this.addBelow(p) };
+      }
+      const u = nd.n.unit, selected = u.id === this.state.sel;
+      const marching = this.marchingOf(u.id) > 0, short = this.shortOf(u.id);
+      return {
+        real: true, ghost: false, name: u.name, mark: this.levelMark(u.size), initials: this.initials(u.leader),
+        tip: u.name + ' · ' + S[u.size] + (u.leader ? ' · led by ' + u.leader : ' · no leader'),
+        soldiers: this.plural(this.soldiersOf(u.id), 'soldier'),
+        dot: marching ? 'width: 7px; height: 7px; border-radius: 50%; background: #6f9fc4' : 'display: none',
+        warn: short > 0 ? '⚠' : '',
+        disc: 'flex: none; width: 20px; height: 20px; border-radius: 50%; font-size: 9px; display: flex; align-items: center; justify-content: center; ' + (u.leader ? 'background: #3d3226; border: 1px solid #a08d6d' : 'border: 1px dashed #46372a'),
+        style: pos + 'padding: 7px 8px; background: #221b15; border: ' + (selected ? '2px solid #efe3cd' : '1px solid #46372a') + ';',
+        pick: () => this.setState({ sel: u.id, chooser: null, renaming: false, menu: null, leaderOpen: false }),
+        canFold: nd.hasKids, foldText: nd.hidden ? '▸ ' + nd.hidden : '▾',
+        foldStyle: 'position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); font: inherit; font-size: 10px; line-height: 14px; padding: 0 5px; border-radius: 8px; background: #1d1812; color: #bdab90; border: 1px solid #46372a; cursor: pointer',
+        fold: () => this.setState({ collapsed: { ...this.state.collapsed, [u.id]: !this.state.collapsed[u.id] } })
+      };
+    });
+    const guards = this.units().filter((u) => u.parent === 'root');
+    const total = guards.reduce((a, g) => a + this.soldiersOf(g.id), 0);
+    const away = this.units().filter((u) => u.size === 0 && u.status !== 'At home').length;
+    const ch = this.chooser();
+    const sel = this.unit(this.state.sel);
+    const tab = this.state.tab;
+    const tabCss = (t) => this.css(tab === t ? 'primary' : 'ghost') + ' width: 100%;';
+    const st = sel ? this.statusOf(sel) : '';
+    const u = sel ? {
+      name: sel.name, kind: (sel.guard ? 'Guard · ' : '') + this.levelMark(sel.size) + ' ' + S[sel.size],
+      initials: this.initials(sel.leader), soldiersN: this.soldiersOf(sel.id),
+      isSquad: sel.size === 0, levyTip: 'Levy a worker from ' + sel.home + ' (' + sel.working + ' working)',
+      status: st, statusColor: st === 'At home' ? '#bdab90' : '#6f9fc4',
+      equipWarn: this.shortOf(sel.id) > 0 ? '⚠' : '',
+      leaderName: sel.leader || 'No leader', leaderLine: sel.leader ? 'Leads ' + sel.name : 'Leaders come from fighting',
+      leaderTip: sel.leader ? sel.leader : 'No leader: leaders come from fighting',
+      hasMenu: true, canDisband: !sel.guard && sel.parent !== 'root',
+      moveTargets: this.moveTargets(sel).map((p) => ({ name: p.name, go: () => { this.mutate(sel.id, { parent: p.id }); this.setState({ menu: null }); } }))
+    } : {};
+    const next = sc.toNext > 0 && sc.learned + 1 < L.length ? sc.toNext + ' battles to ' + L[sc.learned + 1] : 'learned';
+    const menuItem = 'font: inherit; font-size: 13px; text-align: left; background: none; border: 0; border-radius: 3px; padding: 6px 8px; cursor: pointer; ';
+    return {
+      scenarios: this.scenarioVals(), peopleName: this.peopleName(), total, away, awayColor: away ? '#6f9fc4' : '#f4ead7',
+      learned: L[sc.learned], learnedSub: next, capNote: this.capNote(),
+      boxes, lines: lay.lines,
+      chartStyle: 'position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: translate(' + this.state.panX + 'px, ' + this.state.panY + 'px) scale(' + this.state.zoom + '); width: ' + lay.width + 'px; height: ' + lay.height + 'px',
+      ...this.panVals(),
+      hasProblems: this.problems().length > 0,
+      probText: (() => { const n = this.problems().length, i = this.state.probIdx; return (i == null ? '' : (i % n + 1) + ' of ') + this.plural(n, 'Squad') + ' short'; })(),
+      probBtnCss: 'font: inherit; font-size: 12px; background: none; border: 0; color: #e0a63c; cursor: pointer; padding: 2px 4px',
+      probNext: () => this.showProblem(1), probPrev: () => this.showProblem(-1),
+      ...ch, showUnit: !!sel && !ch.choosing,
+      primaryCss: this.css('primary'), ghostCss: this.css('ghost'),
+      tinyCss: this.css('ghost') + ' padding: 0 7px; font-size: 13px;',
+      portraitCss: 'flex: none; width: 40px; height: 40px; border-radius: 50%; font: inherit; font-size: 13px; color: #fbf3e2; cursor: pointer; ' + (sel && sel.leader ? 'background: #3d3226; border: 1px solid #a08d6d' : 'background: none; border: 1px dashed #46372a'),
+      menuItemCss: menuItem + 'color: #f4ead7', menuDangerCss: menuItem + 'color: #f2cbbc',
+      u, o: sel ? this.ordersVals(sel) : {}, e: sel ? this.equipVals(sel) : {},
+      tabOrders: tab === 'orders', tabEquip: tab === 'equip',
+      tabOrdersCss: tabCss('orders'), tabEquipCss: tabCss('equip'),
+      toOrders: () => this.setState({ tab: 'orders' }), toEquip: () => this.setState({ tab: 'equip' }),
+      menuOpen: !!this.state.menu, toggleMenu: () => this.setState({ menu: this.state.menu ? null : 'open' }),
+      leaderOpen: this.state.leaderOpen, toggleLeader: () => this.setState({ leaderOpen: !this.state.leaderOpen }),
+      renaming: this.state.renaming, notRenaming: !this.state.renaming, draft: this.state.draft,
+      startRename: () => sel && this.setState({ renaming: true, draft: sel.name, menu: null }),
+      onDraft: (ev) => this.setState({ draft: ev.target.value }),
+      saveRename: () => { if (sel && this.state.draft.trim()) this.mutate(sel.id, { name: this.state.draft.trim() }); this.setState({ renaming: false }); },
+      disband: () => { if (sel) { this.disband(sel); this.setState({ menu: null }); } },
+      inc: () => sel && this.mutate(sel.id, { soldiers: sel.soldiers + 1, working: sel.working - 1 }),
+      dec: () => sel && sel.soldiers > 0 && this.mutate(sel.id, { soldiers: sel.soldiers - 1, working: sel.working + 1 })
+    };
+  }
+}
+</script>
+</body>
+</html>

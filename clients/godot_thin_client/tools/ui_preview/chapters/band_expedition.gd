@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 187
+const EXPECTED_CHECKPOINTS := 186
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
@@ -390,21 +390,18 @@ const BOOKS_FIXTURE_ROUTES := 3
 const BOOKS_FIXTURE_SHARE := 0.1
 const BOOKS_FIXTURE_MISCOUNTED := 4.0
 
-## Predators Phase 3 — a band UNDER an active raid, both legibility surfaces lit at once:
+## Predators Phase 3 — a band UNDER an active raid, with the loss rows lit:
 ##   • `raid_radius` 3 (the sim's echoed `predators.raid_radius`) + a VISIBLE camp-menacing predator
 ##     placed one tile off the band's [71,18] in the world-herd list (`_raiding_predator_herd_fixture`)
 ##     → the Warrior card's live crimson "⚠ Predator nearby — N on guard" alert.
-##   • `raid_forfeit` 1.20 (`PopulationCohortState.raidForfeit`, food lost to raids THIS turn) → the
-##     "⚔ Lost to raids −1.20" food-ledger row and a net dragged negative the turn the raid landed.
 ##   • `food_spoiled` 0.45 (`PopulationCohortState.foodSpoiled`, food that rotted THIS turn, #706) → the
-##     "Spoiled −0.45" row right under the raid row — the ledger's other loss term, lit beside it.
+##     "Spoiled −0.45" row in the food ledger.
 ##   • `food_left_behind` 0.80 (`PopulationCohortState.foodLeftBehind`, food a long move dropped, #732)
-##     → the "Left behind −0.80" row, the identity's newest loss term, lit beside the other two.
+##     → the "Left behind −0.80" row, lit beside Spoiled.
 ## Reuses entity 904, so `BAND_DISCLOSURE_FOOD` opens its ledger popover.
 func _raided_band_fixture() -> Dictionary:
 	var band := BandFx.band_fixture()
 	band["raid_radius"] = 3
-	band["raid_forfeit"] = 1.20
 	band["food_spoiled"] = 0.45
 	band["food_left_behind"] = 0.80
 	return band
@@ -564,7 +561,7 @@ func run(harness) -> void:
 	# reappears — or a headline that stops equalling the rows beneath it — is invisible in a PNG, and
 	# this is the fixture with a pen on it, so it is the one where a resurrected `🐄 Pen feed (animals)`
 	# row would show. Both halves are claimed: the ARITHMETIC identity
-	# `net == income − consumption − raid_forfeit − food_spoiled − food_miscounted − food_left_behind`, evaluated against the fixture's own numbers rather
+	# `net == income − consumption − food_spoiled − food_miscounted − food_left_behind`, evaluated against the fixture's own numbers rather
 	# than against a re-run of the code under test, and the ABSENCE of any animal-feed row from the
 	# breakdown the popover above just drew.
 	var pen_band := _pen_keeper_band_fixture()
@@ -800,9 +797,9 @@ func run(harness) -> void:
 	# `event_dock_bottom` / `event_dock_pinned_alert` at the end of this run.)
 
 	# State 1e — Predators Phase 3 band readout: the Warrior-card "⚠ Predator nearby — N on guard"
-	# crimson alert AND the "⚔ Lost to raids −1.20" ledger row, both lit at once. A threatening predator
+	# crimson alert beside the Spoiled / Left behind ledger rows. A threatening predator
 	# is placed within raid range in the world-herd list so the client-derived proximity check fires; the
-	# food breakdown popover is opened to show the forfeit row. The shared herd list is restored after.
+	# food breakdown popover is opened to show the ledger rows. The shared herd list is restored after.
 	h._set_world_herds([_raiding_predator_herd_fixture()])
 	var raided_band := _raided_band_fixture()
 	h._hud._band_labor._player_band = raided_band
@@ -811,15 +808,9 @@ func run(harness) -> void:
 	_click_disclosure(BAND_DISCLOSURE_FOOD)
 	await h._settle()
 	await h._save("predator_band_raided")
-	# The `Lost to raids` row's `⚔` is the symbols family's `raid` art; read back it is still the glyph.
-	var raid_popover: RichTextLabel = h._hud._disclosures._breakdown_popover_label
-	h._assert_hud("raid symbol — the `Lost to raids` row wears the `raid` art and reads back as `%s`"
-			% DetailFormat.FOOD_LABEL_RAID_FORFEIT,
-		raid_popover != null and Q.has_symbol_art(raid_popover, SymbolSprites.KEY_RAID)
-		and Readout.art_to_glyph(raid_popover.text).contains(DetailFormat.FOOD_LABEL_RAID_FORFEIT))
 	_click_disclosure(BAND_DISCLOSURE_FOOD)
-	# Both loss terms land in the ledger: the breakdown carries a Spoiled row, and the net drops by the
-	# rot as it does by the raid — the same band minus its spoilage reads exactly that much higher.
+	# The breakdown carries a Spoiled row, and the net drops by the rot — the same band minus its
+	# spoilage reads exactly that much higher.
 	var raided_breakdown: Array[String] = h._hud._disclosures.food_breakdown_lines(raided_band)
 	var spoiled_row_found := false
 	for line in raided_breakdown:
