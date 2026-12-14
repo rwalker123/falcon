@@ -477,6 +477,8 @@ var _hint_glyph: String = ""
 
 var _popover: PanelContainer = null
 var _catcher: Control = null
+## Returns the node the popover's catcher parents into (the HUD's popover layer); the orb itself when unset.
+var popover_host_provider: Callable = Callable()
 var _popover_open: bool = false
 
 
@@ -1092,7 +1094,7 @@ func _open_popover() -> void:
 	# it (a CHILD, not a sibling). A child renders + picks ABOVE its parent, so the popover's own
 	# buttons (STOP) consume their clicks and the popover PanelContainer consumes background
 	# clicks; only clicks in the catcher area OUTSIDE the popover reach `_on_catcher_input` →
-	# dismiss. The catcher is a `top_level` child of the orb — full-screen in the orb's own
+	# dismiss. The catcher is a `top_level` child of the HUD's popover layer (the orb when none is given) — full-screen in the orb's own
 	# CanvasLayer (so it sits at the HUD's z, not behind it) but escaping the orb's small rect.
 	# (Previously catcher + popover were SIBLING top_level children: ambiguous ordering let the
 	# catcher pick above the popover and swallow the Advance/Jump clicks — "Advance did nothing".)
@@ -1102,7 +1104,8 @@ func _open_popover() -> void:
 	_catcher.global_position = Vector2.ZERO
 	_catcher.size = get_viewport_rect().size
 	_catcher.gui_input.connect(_on_catcher_input)
-	add_child(_catcher)
+	var host: Node = popover_host_provider.call() if popover_host_provider.is_valid() else self
+	host.add_child(_catcher)
 
 	_popover = _build_popover()
 	_popover.resized.connect(_position_popover)

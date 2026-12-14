@@ -269,6 +269,8 @@ var _build_label: Label = null
 var _server_build: String = "?"
 
 @onready var layout_root: Control = $LayoutRoot
+## The top-most container transient popovers parent into (see `popover_layer`).
+var _popover_layer: Control = null
 ## **THE ROOM A FREE-FLOATING CARD MAY USE** — `LayoutRoot`'s rect pulled further off any surface
 ## that OVERLAYS an edge without reserving it (`set_overlay_inset`). It holds no children and draws
 ## nothing; it exists to BE a rect, so `AutoSizingPanel.room_bounds` goes on being one Control and a
@@ -674,6 +676,11 @@ func dismiss_opening_card() -> void:
 func opening_card() -> OpeningCardController:
     return _opening
 
+## The popover layer, raised to the last child so it draws and picks above everything the HUD added since.
+func popover_layer() -> Control:
+    move_child(_popover_layer, get_child_count() - 1)
+    return _popover_layer
+
 func _ready() -> void:
     # FIRST, before any controller is constructed: each is handed `self` as its host and reads
     # `compose_host()` / `work_inspector_host()` back off it lazily, and a null here would silently
@@ -711,6 +718,16 @@ func _ready() -> void:
     # relays each onto the signals Main connects to (the controller never emits a HudLayer signal).
     _stage = StageController.new()
     _stage.setup(self, floating_room, center_room)
+    # THE HUD'S ONE DRAW ORDER, back to front: map, stage, the docked chrome (`LayoutRoot`: docks, bars, the orb),
+    # then the popover layer. The stage sits BEHIND the chrome, so a docked panel wins any overlap and picking
+    # follows the draw order; transient popovers live in `popover_layer()`, above everything.
+    move_child(_stage.root(), layout_root.get_index())
+    _popover_layer = Control.new()
+    _popover_layer.name = "PopoverLayer"
+    _popover_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _popover_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    add_child(_popover_layer)
+    turn_orb.popover_host_provider = popover_layer
     # The stage's region follows the two rects it is the intersection of; a dock moving, the event bar and a window
     # resize all reach it through one of them (and through `_refit_floating_cards` for the writers that set them).
     floating_room.resized.connect(_stage.refit_room)

@@ -10,10 +10,11 @@ extends RefCounted
 ## `Main.escape_claimant`, the stage's step in the chain.
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 33
+const EXPECTED_CHECKPOINTS := 40
 
 const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 
 const FORK_BEAT := "sedentarization.soft_drift"
 const FORK_CHOICE := "yes_trail"
@@ -35,6 +36,7 @@ func run(harness) -> void:
 	await _answered_row(stage, orb)
 	await _reopened_with_the_answer(stage, orb)
 	await _escape(stage)
+	await _orb_popover_over_card(stage)
 	stage.reset()
 	h._hud.update_pending_forks([])
 	await h._settle()
@@ -163,3 +165,64 @@ func _escape(stage: StageController) -> void:
 	h._hud.stage_back()
 	await h._settle()
 	h._assert_hud("esc: the step closed the screen", not h._hud.is_stage_open())
+
+## The HUD's draw order, back to front: stage, docked chrome, popover layer. With Crafting on the stage, the orb's
+## popover is in the top layer and takes a click at a point the card also covers; a docked panel overlapping the
+## stage region wins picking over the card.
+func _orb_popover_over_card(stage: StageController) -> void:
+	stage.reset()
+	h._hud.update_band_alerts([_band()])
+	h._hud.open_crafting_panel(_band())
+	await h._settle()
+	var card: Control = h._hud.crafting_panel().panel()
+	var layer: Control = h._hud.popover_layer()
+	h._assert_hud("stage/order: the stage draws behind the docked chrome (stage %d, LayoutRoot %d)"
+			% [stage.root().get_index(), h._hud.layout_root.get_index()],
+		stage.root().get_index() < h._hud.layout_root.get_index())
+	h._assert_hud("stage/order: the popover layer is the HUD's last child",
+		layer.get_index() == h._hud.get_child_count() - 1)
+	h._hud.turn_orb.open_popover()
+	await h._settle()
+	var popover: Control = h._hud.turn_orb._popover
+	h._assert_hud("stage/orb popover: it lives in the popover layer, above the stage card",
+		popover != null and layer.is_ancestor_of(popover) and layer.get_index() > stage.root().get_index())
+	# Slide the popover onto the card, so the click target is a point both cover.
+	var card_rect := card.get_global_rect()
+	popover.global_position = card_rect.get_center() - popover.size * 0.5
+	await h._settle()
+	var button := _first_button(popover)
+	h._assert_hud("stage/orb popover: it has a button to press", button != null)
+	var centre := button.get_global_rect().get_center()
+	h._assert_hud("stage/orb popover: the button is over the card", card_rect.has_point(centre))
+	var viewport: Viewport = h.get_viewport()
+	InputProbe.hover(viewport, InputProbe.canvas_to_window(viewport, h.get_window(), centre))
+	await h.get_tree().process_frame
+	h._assert_hud("stage/orb popover: a pointer over the button picks the button, not the card (%s)"
+			% [viewport.gui_get_hovered_control()],
+		viewport.gui_get_hovered_control() == button)
+	await h._save("stage_orb_popover_over_card")
+	h._hud.turn_orb.toggle_popover()
+	await h._settle()
+	# A docked panel overlapping the stage region wins the pick: a STOP panel stands in for chrome under LayoutRoot.
+	var dock := Panel.new()
+	dock.mouse_filter = Control.MOUSE_FILTER_STOP
+	h._hud.layout_root.add_child(dock)
+	dock.global_position = card_rect.position + Vector2(8.0, 8.0)
+	dock.size = Vector2(40.0, 40.0)
+	await h._settle()
+	var spot := dock.get_global_rect().get_center()
+	InputProbe.hover(viewport, InputProbe.canvas_to_window(viewport, h.get_window(), spot))
+	await h.get_tree().process_frame
+	h._assert_hud("stage/order: a docked panel over the stage card wins the pick (%s)" % [viewport.gui_get_hovered_control()],
+		viewport.gui_get_hovered_control() == dock)
+	dock.queue_free()
+	await h._settle()
+
+func _first_button(node: Node) -> Button:
+	if node is Button:
+		return node as Button
+	for child in node.get_children():
+		var found := _first_button(child)
+		if found != null:
+			return found
+	return null

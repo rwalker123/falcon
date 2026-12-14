@@ -37,7 +37,10 @@ paths:
   nothing to review, and once mis-stretched to full height it pushed its own `Advance ▸` footer
   off-screen, trapping the player); with **entries** it toggles a **reasons popover** (built at
   runtime, `HudStyle.card_stylebox()`) — one row per entry (severity stripe + kind icon + label +
-  detail + right-aligned `Jump →`), highest-severity first, plus an `Advance ▸` footer. The orb
+  detail + right-aligned `Jump →`), highest-severity first, plus an `Advance ▸` footer. **The popover's
+  catcher and popover live in the HUD's popover layer** (`HudLayer.popover_layer()`, handed to the orb as
+  `popover_host_provider`), the top-most container above the stage and the docked chrome, so a stage card never
+  covers or takes its clicks; harness queries for popover content search that layer, not the orb. The orb
   knows nothing about producers; it renders a list of generic **Attention** dicts:
   `{kind, severity ("ready"|"info"|"warn"|"critical" → READY/SIGNAL/WARN/DANGER), label, detail, x, y}`
   — **`ready` is the BOTTOM rung and it means SATISFIED**, a standing requirement the player has

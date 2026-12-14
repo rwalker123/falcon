@@ -71,6 +71,10 @@ func setup(host: Node, floating_room: Control, center_room: Control) -> void:
 # ---- the region -----------------------------------------------------------------------------------------------------
 
 ## The room surfaces fit and centre themselves in: the stage rect with the strip taken off its top.
+## The stage's root node, so the HUD can place it in its draw order.
+func root() -> Control:
+	return _root
+
 func region() -> Control:
 	return _region
 
