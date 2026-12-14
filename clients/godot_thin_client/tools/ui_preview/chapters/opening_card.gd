@@ -18,7 +18,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 32
+const EXPECTED_CHECKPOINTS := 28
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
@@ -66,13 +66,10 @@ const DEFAULT_STALKING := 4
 const DEFAULT_GATHERING := 4
 const MATERIAL_HIDE := "hide"
 const DEFAULT_HIDE := 6
-## How far below the card the catcher click lands — inside the scrim, outside the card.
-const CATCHER_CLICK_BELOW_CARD := 40.0
 
 func run(harness) -> void:
 	h = harness
 	await _beats_after_window_in_one_frame()
-	await _catcher_click_hands_off()
 	await _escape_hands_off()
 	await _no_story_opens_outfitting()
 	await _late_story_raises_the_card()
@@ -132,30 +129,6 @@ func _beats_after_window_in_one_frame() -> void:
 	h._assert_hud("opening — a later splinter's window opens its own card, untouched by the hold",
 		not opening.is_open() and _loadout().is_expanded()
 		and _loadout().subject_band_id() == _band_id(SPLINTER_ENTITY))
-
-## Beats FIRST, window second, and the player clicks the scrim rather than the button.
-func _catcher_click_hands_off() -> void:
-	_new_world()
-	h._hud.ingest_command_events(_opening_events())
-	h._hud.update_band_alerts([_grant_band(true)])
-	await h._settle()
-	var opening := _opening()
-	h._assert_hud("opening/catcher — the card shows when the beats land BEFORE the window",
-		opening.is_open() and not _loadout().is_expanded())
-	var card_rect := opening.panel()._card.get_global_rect()
-	var viewport: Viewport = h.get_viewport()
-	var canvas_point := Vector2(card_rect.get_center().x,
-		minf(card_rect.end.y + CATCHER_CLICK_BELOW_CARD, viewport.get_visible_rect().size.y - 1.0))
-	h._assert_hud("opening/catcher — the click point is outside the card",
-		not card_rect.has_point(canvas_point))
-	var point := InputProbe.canvas_to_window(viewport, h.get_window(), canvas_point)
-	InputProbe.hover(viewport, point)
-	InputProbe.press_left(viewport, point)
-	InputProbe.release_left(viewport, point)
-	await h._settle()
-	h._assert_hud("opening/catcher — a click on the scrim closes the card", not opening.is_open())
-	h._assert_hud("opening/catcher — …and still opens the outfitting card, never dropping it",
-		_loadout().is_expanded() and _loadout().subject_band_id() == _band_id(GRANT_ENTITY))
 
 ## ESC, through `Main`'s own chain: the claimant first, then the action it routes to.
 func _escape_hands_off() -> void:

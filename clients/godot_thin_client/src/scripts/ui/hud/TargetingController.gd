@@ -144,6 +144,12 @@ var _pending_verb_pick: Dictionary = {}
 # when inactive. The sheet's party and kit ride its `commit`.
 var _pending_pick_quarry: Dictionary = {}
 var _targeting_banner: PanelContainer = null
+## The banner's gap below the top of the room it floats in (`LayoutRoot`'s top plus any overlay on that edge).
+const BANNER_TOP_MARGIN := 12.0
+## How far below `LayoutRoot`'s top the overlays on the top edge reach (the event bar), set by the HUD: the banner
+## starts under them instead of across them.
+var _banner_top_extra := 0.0
+var _banner_center: Control = null
 var _targeting_banner_label: RichTextLabel = null
 # The hex under the pointer, as MapView last reported it — what an armed pick's hover detail reads.
 var _hovered_tile_info: Dictionary = {}
@@ -189,7 +195,8 @@ func _ensure_targeting_banner() -> void:
 	center.anchor_right = 1.0
 	center.anchor_top = 0.0
 	center.anchor_bottom = 0.0
-	center.offset_top = 12.0
+	center.offset_top = BANNER_TOP_MARGIN + _banner_top_extra
+	_banner_center = center
 	# Anchored to the top edge with zero anchored height; grow downward so the
 	# container takes its child's (the banner's) height instead of a 0/negative
 	# rect that could clip it.
@@ -233,6 +240,12 @@ func _ensure_targeting_banner() -> void:
 
 	_targeting_banner = banner
 	_targeting_banner_label = label
+
+## Start the banner below the top-edge overlays (the event bar): `extra` is how far they reach under `LayoutRoot`'s top.
+func set_banner_top_extra(extra: float) -> void:
+	_banner_top_extra = maxf(extra, 0.0)
+	if _banner_center != null:
+		_banner_center.offset_top = BANNER_TOP_MARGIN + _banner_top_extra
 
 ## Recompute targeting state from the pending flows, update the banner, and notify listeners
 ## (HudLayer relays targeting_changed -> MapView). Call after any pending change.

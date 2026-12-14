@@ -261,6 +261,7 @@ pub(crate) fn pending_forks_to_array(
                     }
                 }
                 let _ = fork_dict.insert("gloss", &gloss);
+                let _ = fork_dict.insert("answered_choice", fork.answeredChoice().unwrap_or(""));
                 forks.push(&fork_dict.to_variant());
             }
         }

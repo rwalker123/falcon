@@ -253,6 +253,9 @@ pub struct BeatPendingForkState {
     /// other persisted number.
     #[serde(default)]
     pub gloss: Vec<BeatSignalValueState>,
+    /// The recorded answer awaiting turn resolution; empty when unanswered.
+    #[serde(default)]
+    pub answered: String,
 }
 
 /// Per-faction pending narrative forks, on the client stream (the `SedentarizationState` /
@@ -282,6 +285,10 @@ pub struct PendingForkState {
     pub choices: Vec<ForkChoiceState>,
     #[serde(default)]
     pub gloss: Vec<GlossEntryState>,
+    /// The choice id recorded for this fork and applied when the turn resolves; empty when
+    /// unanswered.
+    #[serde(default)]
+    pub answered_choice: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]

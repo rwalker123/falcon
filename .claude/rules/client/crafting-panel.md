@@ -565,6 +565,28 @@ rail and the main column, all of them GRANDchildren of the `ScrollContainer`, so
 child never leaves the tree and no layout pass ever observes empty content. The carry-across is what
 makes the guarantee a property of this panel rather than of that arrangement.
 
+## It is never wider than the room: the table stacks and its columns scale
+
+A stage surface is never wider than the stage, and this card obeys it: `refit` sets `target_width =
+min(PANEL_WIDTH, room.x)` and `max_width = room.x`, with no floor at the nominal. The content shrinks to
+the card instead of the card growing to the content (`_apply_layout`, `_nominal_table_width`):
+
+- **A room that holds the nominal two-zone table** (rail + ledger at the full column widths) lays out as before.
+  **A narrower room stacks the rail over the ledger** (`CraftingZones` is a `BoxContainer` whose `vertical` flips)
+  and **scales the ledger's Owned / Cost / Action columns** by `room / nominal`, never below
+  `COLUMN_MIN_SCALE`; the Item column never below `COMPACT_ITEM_MIN_WIDTH`. `_col_w` is the one place a column
+  width is read.
+- **Text that would set the card's minimum width wraps to `CELL_MAX_LINES` (2)** at a DEFINITE width
+  (`_clip_label`): the item name and subtitle at `_item_wrap_width`, the cost cell's yield line and the note under
+  Make at their column's width. Anything past two lines ends in an ellipsis with the full text as its tooltip
+  (`HudWidgets.set_label_tooltip`). **A wrapping label needs a width of its own** - with none it measures one
+  character wide and as tall as its text, and the whole table's height is wrong for the frame the fit reads it in.
+- **The layout is decided from the room, which can settle a frame after `render`**, so `refit` re-renders once when
+  the room changes the layout; a harness that stages the scroll offset after opening the panel in a changed room
+  settles one more frame.
+- Pinned by the `stage_narrow` chapter (`stage_narrow_crafting`): the card's rect lies inside the stage on both
+  edges, its body minimum is no wider than the stage, and the ledger still scrolls.
+
 ## Launching it: one entry on the panel's ACTION BAR, and it carries no subject
 
 A `register_action(ACTION_CRAFTING, LAUNCH_GLYPH, LAUNCH_TOOLTIP)` on `BandCityPanel`'s action
@@ -749,8 +771,8 @@ over four wire terms — `kit_needs[]` and `materials_free[]` on the cohort, `be
   kit those jobs could use, which read `6 hunters without traps` with no row using traps and `1 without
   hoes` beside a Sow that was four hoes short. Per item, need is `ceil(claimed) x workers_per_unit`
   (`CraftingPanel._kit_item_claim`; an item under `KIT_CLAIMED_MIN` is unclaimed). The row has three states:
-  - **no item claimed** - the reason is a quiet `Not in use` (`INK_FAINT`, never red, no `N without`) and
-    the Owned cell the faint `Not used` pill;
+  - **no item claimed** - the Owned cell is the faint `Not used` pill and there is NO note under Make: the pill
+    already says it, so a `Not in use` line is dropped exactly when the pill shows (never red, no `N without`);
   - **some item `short > 0`** - `<Item> N short` per short item (the item's own display name as a label,
     since names are mixed singular and plural and there is no pluraliser), joined by ` · `, with `, Q coming`
     where `queued - finished > 0` (units the queue still owes) and then `, F finished, arrives next turn`

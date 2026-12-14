@@ -269,6 +269,8 @@ var _build_label: Label = null
 var _server_build: String = "?"
 
 @onready var layout_root: Control = $LayoutRoot
+## The top-most container transient popovers parent into (see `popover_layer`).
+var _popover_layer: Control = null
 ## **THE ROOM A FREE-FLOATING CARD MAY USE** — `LayoutRoot`'s rect pulled further off any surface
 ## that OVERLAYS an edge without reserving it (`set_overlay_inset`). It holds no children and draws
 ## nothing; it exists to BE a rect, so `AutoSizingPanel.room_bounds` goes on being one Control and a
@@ -456,6 +458,9 @@ var _overlays: Dictionary = {}
 # fork panel all live in the controller now; `update_band_alerts` feeds its band half via
 # `set_band_attention`, and the five reflective methods are thin delegators below.
 var _turnorb: TurnOrbController = null
+## THE STAGE (`docs/plan_panel_stage.md`): the one place opened screens and the game's questions are shown. Built
+## before every controller that hands it a surface.
+var _stage: StageController = null
 # The drawer's COMPOSE half (HUD decomposition Phase 2c-2b): the compose-sheet lifecycle and node, the
 # drawer-action builders, the two compose builders and the compose-only forecast/gate/picker layer.
 # HudLayer keeps the drawer RENDER DISPATCH and calls in; the two methods Main reaches by name
@@ -644,6 +649,20 @@ func close_knowledge_detail() -> void:
     if _knowledge != null:
         _knowledge.close_detail()
 
+## Does the stage hold anything? `Main.escape_claimant` asks BY NAME (a `has_method` probe), so this stays a thin
+## delegator on the HUD node: a failed probe fails SILENTLY and Esc would fall through to the pause menu.
+func is_stage_open() -> bool:
+    return _stage != null and not _stage.is_empty()
+
+## ESC on the stage: one step of Back (`StageController.back`).
+func stage_back() -> void:
+    if _stage != null:
+        _stage.back()
+
+## The stage, for the harnesses' assertions.
+func stage() -> StageController:
+    return _stage
+
 ## Is the opening card up? `Main.escape_claimant` asks BY NAME (a `has_method` probe).
 func is_opening_card_open() -> bool:
     return _opening != null and _opening.is_open()
@@ -656,6 +675,11 @@ func dismiss_opening_card() -> void:
 ## The opening card's controller, for the harnesses' assertions.
 func opening_card() -> OpeningCardController:
     return _opening
+
+## The popover layer, raised to the last child so it draws and picks above everything the HUD added since.
+func popover_layer() -> Control:
+    move_child(_popover_layer, get_child_count() - 1)
+    return _popover_layer
 
 func _ready() -> void:
     # FIRST, before any controller is constructed: each is handed `self` as its host and reads
@@ -692,7 +716,26 @@ func _ready() -> void:
     # Turn orb / attention / fork — constructed AFTER _telling (it needs it), handed the HUD
     # CanvasLayer as the host it parents the fork panel into. It emits its OWN signals; HudLayer
     # relays each onto the signals Main connects to (the controller never emits a HudLayer signal).
+    _stage = StageController.new()
+    _stage.setup(self, floating_room, center_room)
+    # THE HUD'S ONE DRAW ORDER, back to front: map, stage, the docked chrome (`LayoutRoot`: docks, bars, the orb),
+    # then the popover layer. The stage sits BEHIND the chrome, so a docked panel wins any overlap and picking
+    # follows the draw order; transient popovers live in `popover_layer()`, above everything.
+    move_child(_stage.root(), layout_root.get_index())
+    _popover_layer = Control.new()
+    _popover_layer.name = "PopoverLayer"
+    _popover_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _popover_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    add_child(_popover_layer)
+    turn_orb.popover_host_provider = popover_layer
+    # The stage's region follows the two rects it is the intersection of; a dock moving, the event bar and a window
+    # resize all reach it through one of them (and through `_refit_floating_cards` for the writers that set them).
+    floating_room.resized.connect(_stage.refit_room)
+    center_room.resized.connect(_stage.refit_room)
     _turnorb = TurnOrbController.new(turn_orb, self, _telling, _note_sink)
+    _turnorb.set_stage(_stage)
+    _stage.changed.connect(_turnorb.on_stage_changed)
+    _stage.waiting_requested.connect(_turnorb.open_attention_list)
     _turnorb.answer_fork_requested.connect(func(payload: Dictionary) -> void: answer_fork_requested.emit(payload))
     _turnorb.proposal_action_requested.connect(func(payload: Dictionary) -> void: chief_proposal_requested.emit(payload))
     _narrator = NarratorController.new()
@@ -759,6 +802,10 @@ func _ready() -> void:
     _targeting = TargetingController.new(
         _band_labor, _drawercompose, _note_sink, self, _resolve_assign_band, _after_pending_change)
     _targeting.targeting_changed.connect(func(info: Dictionary) -> void: targeting_changed.emit(info))
+    # **WHILE A MAP PICK IS ARMED OR PRE-SELECTING THE STAGE STEPS ASIDE** (strip and surface): any non-empty targeting
+    # descriptor counts, the passive pre-select of an open Trade or Deny sheet included. It comes back as it was.
+    _targeting.targeting_changed.connect(func(info: Dictionary) -> void:
+        _stage.set_suspended(not info.is_empty()))
     _targeting.move_band_requested.connect(func(payload: Dictionary) -> void: move_band_requested.emit(payload))
     _targeting.send_expedition_requested.connect(
         func(payload: Dictionary) -> void: send_expedition_requested.emit(payload))
@@ -866,7 +913,7 @@ func _ready() -> void:
     # what the map and the HUD are drawn in and by what is drawn OVER them, neither of which the raw
     # viewport describes.
     _crafting = CraftingPanelController.new()
-    _crafting.setup(self, _band_labor, floating_room)
+    _crafting.setup(self, _band_labor, _stage)
     _crafting.bench_enqueue_requested.connect(
         func(payload: Dictionary) -> void: bench_enqueue_requested.emit(payload))
     _crafting.bench_order_count_requested.connect(
@@ -890,13 +937,13 @@ func _ready() -> void:
     _bandpanel.crafting_requested.connect(
         func(band: Dictionary) -> void: _crafting.toggle_for(band))
     _battles = BattleController.new()
-    _battles.setup(self, _band_labor, center_room, floating_room)
+    _battles.setup(self, _band_labor, _stage)
     _battles.battle_order_requested.connect(
         func(payload: Dictionary) -> void: battle_order_requested.emit(payload))
     _battles.battle_panel_closed.connect(
         func() -> void: battle_panel_closed.emit())
     _order_of_battle = OrderOfBattleController.new()
-    _order_of_battle.setup(self, center_room, floating_room)
+    _order_of_battle.setup(self, _stage)
     # **THE ORDER OF BATTLE IS THE FACTION PAGE'S ARMY ZONE** (mediated here: the two controllers never hold each
     # other): the page asks for a fresh panel on every render, and `open()` asks it to show that zone.
     _bandpanel.set_army_zone_provider(func() -> Control: return _order_of_battle.build_zone())
@@ -915,7 +962,7 @@ func _ready() -> void:
     # The camp-under-attack story: its answers ride the signals the Warrior card, the order of battle and the move
     # targeting already relay, so `Main` needs no new command path but the follow tail on `send_expedition`.
     _camp_story = CampStoryController.new()
-    _camp_story.setup(self, _band_labor, floating_room)
+    _camp_story.setup(self, _band_labor, _stage)
     _camp_story.send_expedition_requested.connect(
         func(payload: Dictionary) -> void: send_expedition_requested.emit(payload))
     _camp_story.unit_order_requested.connect(
@@ -923,11 +970,19 @@ func _ready() -> void:
     _camp_story.move_band_requested.connect(func(band: Dictionary) -> void: _targeting.begin_move_band(band))
     _camp_story.map_story_changed.connect(func(story: Dictionary) -> void: camp_story_map_changed.emit(story))
     _camp_story.end_turn_caption_changed.connect(func(text: String) -> void: _turnorb.set_battle_caption(text))
-    # A battle surface up HOLDS the narrative fork (mediated here: the controllers never hold each other).
-    _battles.battle_panel_layout_changed.connect(_sync_card_up)
-    _camp_story.busy_changed.connect(func(_busy: bool) -> void: _sync_card_up())
-    # The aftermath card and the battle panel both sit at the floating room's top: the aftermath wins.
-    _camp_story.aftermath_opened.connect(_battles.close_battle_panel)
+    # Changing a camp answer cancels the order it sent (mediated here: the controllers never hold each other): the
+    # recon party is recalled on the Band panel's own recall command, the move is cancelled by `cancel_order ... travel`,
+    # and the armed move pick comes down.
+    _camp_story.recall_expedition_requested.connect(
+        func(payload: Dictionary) -> void: recall_expedition_requested.emit(payload))
+    _camp_story.cancel_travel_requested.connect(func(band: Dictionary) -> void:
+        cancel_order_requested.emit(band, HudCampStoryVocab.CANCEL_SCOPE_TRAVEL)
+        # …and the client's optimistic pending move goes at once, so the map stops drawing its destination.
+        drop_pending_move({"pending_entity": int(band.get("entity", -1))}))
+    _camp_story.cancel_move_requested.connect(func() -> void: _targeting.cancel_active_targeting())
+    _camp_story.answers_changed.connect(func(rows: Array) -> void: _turnorb.set_camp_answered(rows))
+    _turnorb.answer_change_requested.connect(func(surface_id: String, subject: int) -> void:
+        _camp_story.change_answer(surface_id, subject))
     var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
     _battles.militia_setting_requested.connect(open_militia_band)
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
@@ -942,7 +997,7 @@ func _ready() -> void:
     # The knowledge screen, on the same room and the same launch idiom. It takes `_topbar` as well,
     # that cluster being where the player-faction filter over the intensification vector lives.
     _knowledge = KnowledgePanelController.new()
-    _knowledge.setup(self, _band_labor, _topbar, floating_room)
+    _knowledge.setup(self, _band_labor, _topbar, _stage)
     # **THE LAUNCHER CARRIES NO SUBJECT**, unlike the ⚒'s: what your people know is a FACTION fact and
     # no band owns it, so there is nothing for the relay to resolve.
     _bandpanel.knowledge_requested.connect(func() -> void: _knowledge.toggle())
@@ -956,7 +1011,7 @@ func _ready() -> void:
     # Its command signal relays onto HudLayer's like every other controller's, and its attention half
     # goes to the orb through the same `set_*_attention` seam the knowledge half uses.
     _loadout = StartingLoadoutController.new()
-    _loadout.setup(self, floating_room)
+    _loadout.setup(self, _stage)
     _loadout.set_starting_loadout_requested.connect(
         func(payload: Dictionary) -> void: set_starting_loadout_requested.emit(payload))
     _loadout.attention_changed.connect(
@@ -970,7 +1025,7 @@ func _ready() -> void:
     # The OPENING CARD takes the outfitting card's first auto-open of a world, says the Telling's
     # opening lines, and hands back to it. The loadout controller announces the hold; this one decides.
     _opening = OpeningCardController.new()
-    _opening.setup(self, _loadout)
+    _opening.setup(self, _loadout, _stage)
     _loadout.yield_opening_grant = true
     _loadout.opening_grant_held.connect(_opening.hold_opening_grant)
     _opening.narration_requested.connect(_narrator.speak.bind(HudNarratorVocab.SOURCE_OPENING))
@@ -1550,10 +1605,6 @@ func crafting_panel() -> CraftingPanelController:
 func update_battles(battles: Variant) -> void:
     _battles.update_battles(battles)
     _camp_story.update_battles(battles)
-
-## A camp-story card (the warning, the gates, the replay, the aftermath) or the battle panel is up: the narrative fork holds.
-func _sync_card_up() -> void:
-    _turnorb.set_card_up(_battles.is_battle_open() or _camp_story.is_busy())
 
 ## The snapshot's `army.occupations` (the viewer's camps an enemy unit holds). Reached BY NAME from `Main`.
 func update_occupations(list: Variant) -> void:
@@ -2210,12 +2261,9 @@ func set_overlay_inset(id: StringName, edge: int, size: float) -> void:
 ## **Re-FIT, never re-render.** The payload has not changed, and rebuilding the ledger to answer a
 ## question about geometry would throw away the player's scroll position.
 func _refit_floating_cards() -> void:
-    if _crafting != null:
-        _crafting.refit_room()
-    if _battles != null:
-        _battles.refit_room()
-    if _knowledge != null:
-        _knowledge.refit_room()
+    if _stage != null:
+        _stage.refit_room()
+    # The outfitting card's collapsed reopen pill is not on the stage; it re-places itself against the stage's region.
     if _loadout != null:
         _loadout.refit_room()
 
@@ -2236,6 +2284,9 @@ func _apply_room_rects() -> void:
         floating_room.offset_top = maxf(_inset_top, _overlay_top)
         floating_room.offset_right = -maxf(_inset_right, _overlay_right)
         floating_room.offset_bottom = -maxf(_inset_bottom, _overlay_bottom)
+    if _targeting != null and layout_root != null and floating_room != null:
+        # The targeting banner starts where the floating room does, i.e. below the event bar.
+        _targeting.set_banner_top_extra(floating_room.offset_top - layout_root.offset_top)
 
 ## The RIGHT dock's own bottom clearance, in pixels — how far above `ContentRow`'s bottom edge the
 ## right column's CARDS must stop. `Main` pushes it; `size <= 0` releases it.
@@ -2360,6 +2411,9 @@ func reset_world_state() -> void:
     _loadout.reset_world_state()
     # …and the opening card with it, so the new world's opening is said again.
     _opening.reset_world_state()
+    # Whatever the controllers left held or waiting on the stage belongs to the world that is gone.
+    _stage.reset()
+
 func show_tile_selection(tile_info: Dictionary) -> void:
     # A selection change invalidates the subject being composed (§15) — and a pending band verb's
     # sheet, unless the new tile is its band's. A targeting click never lands here: MapView hands it to

@@ -63,14 +63,16 @@ fn discover_site(app: &mut bevy::app::App, pos: UVec2) -> String {
     display
 }
 
-/// Answer the shipped fork the way `handle_answer_fork` does.
+/// Answer the shipped fork and apply it at once — the record `handle_answer_fork` makes, then the
+/// start-of-turn resolution, so a test can read the effect without running a turn.
 fn answer(app: &mut bevy::app::App, choice: &str) {
     let catalog = app.world.resource::<BeatCatalogHandle>().get();
     let tick = app.world.resource::<SimulationTick>().0;
     let mut ledger = app.world.resource_mut::<BeatLedger>();
     ledger
-        .answer_fork(&catalog, PLAYER, FORK_BEAT, choice, tick)
+        .answer_fork(&catalog, PLAYER, FORK_BEAT, choice)
         .expect("the fork is on the table");
+    ledger.resolve_answered_forks(&catalog, tick);
 }
 
 // --- threads and callbacks ------------------------------------------------------------------
