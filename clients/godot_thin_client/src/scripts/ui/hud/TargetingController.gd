@@ -29,8 +29,9 @@ extends RefCounted
 ##     (`grid_width` / `wrap_horizontal`) the wrap-aware hex distance reads.
 ##   • `_drawercompose` — the cluster's three `close_compose_sheet()` nudges (a targeting flow closes a
 ##     sheet floating over the map — §15).
-##   • `_note_sink` — where the two miss/refusal nudges the quarry pick posts go:
-##     `HudLayer.note_system_event`, i.e. the event dock's System channel. It was the retired feed.
+##   • **A REFUSED CLICK IS A HINT AT THE CURSOR, NEVER A FEED EVENT** (`show_pick_hint`): every armed pick
+##     (verb pick, quarry pick) answers a click on a non-target through that ONE path. The hint goes when the
+##     pick ends or the pointer moves to another hex.
 ##   • `_host` — the HUD CanvasLayer, so this `RefCounted` has a node to parent the banner into (a
 ##     `RefCounted` cannot `add_child`). The banner is parented into the host's `LayoutRoot` (NOT the
 ##     bare CanvasLayer) so it keeps insetting with the reserved-edge docks exactly as before.
@@ -99,6 +100,13 @@ const PICK_COMMIT_KEY := "commit"
 const PICK_HOVER_KEY := "hover"
 ## What a commit answers when the order went.
 const PICK_COMMITTED := ""
+## The refusal hint rides this far below-right of the pointer so it never sits under it.
+const PICK_HINT_CURSOR_OFFSET := Vector2(16.0, 20.0)
+const PICK_HINT_FONT_SIZE := 14
+## Above every HUD surface the pick can be armed over.
+const PICK_HINT_Z_INDEX := 100
+## Hovered-tile answer when the pointer is off the map.
+const NO_HINT_TILE := Vector2i(-1, -1)
 ## The target dictionary a commit is handed: the clicked tile (Scout), the tied band standing there
 ## (Trade), the herd the click resolved (Deny).
 const PICK_TILE_KEY := "tile"
@@ -126,7 +134,6 @@ const PRESELECT_MISSION_KEY := "mission"
 # --- Collaborators handed in by HudLayer (the SAME instances it holds) ---
 var _band_labor: HudBandLaborState = null
 var _drawercompose: DrawerComposeController = null
-var _note_sink: Callable
 # The HUD CanvasLayer, so this RefCounted has a node to parent the banner into.
 var _host: Node = null
 
@@ -143,6 +150,10 @@ var _pending_verb_pick: Dictionary = {}
 # Quarry-pick targeting: the pending HERD pick (Deny's), {band, commit, hover} while armed, {}
 # when inactive. The sheet's party and kit ride its `commit`.
 var _pending_pick_quarry: Dictionary = {}
+# The cursor hint a refused pick click shows (`show_pick_hint`) and the hex it was shown over.
+var _pick_hint: PanelContainer = null
+var _pick_hint_label: Label = null
+var _pick_hint_tile: Vector2i = Vector2i(-1, -1)
 var _targeting_banner: PanelContainer = null
 var _targeting_banner_label: RichTextLabel = null
 # The hex under the pointer, as MapView last reported it — what an armed pick's hover detail reads.
@@ -158,11 +169,10 @@ var _preselect: Dictionary = {}
 var _last_targeting_info: Dictionary = {}
 
 func _init(band_labor: HudBandLaborState,
-		drawercompose: DrawerComposeController, note_sink: Callable, host: Node,
+		drawercompose: DrawerComposeController, host: Node,
 		resolve_assign_band: Callable, after_pending_change: Callable) -> void:
 	_band_labor = band_labor
 	_drawercompose = drawercompose
-	_note_sink = note_sink
 	_host = host
 	_resolve_assign_band_fn = resolve_assign_band
 	_after_pending_change_fn = after_pending_change
@@ -195,8 +205,12 @@ func _ensure_targeting_banner() -> void:
 	# rect that could clip it.
 	center.grow_vertical = Control.GROW_DIRECTION_END
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var layout_root := _host.get_node_or_null(^"LayoutRoot")
-	layout_root.add_child(center)
+	# **THE BANNER SITS IN THE FLOATING ROOM** -- `LayoutRoot` pulled off every overlay (the event bar
+	# overlays the map without reserving), the rect every free-floating surface measures itself against.
+	var room := _host.get_node_or_null(^"FloatingRoom")
+	if room == null:
+		room = _host.get_node_or_null(^"LayoutRoot")
+	room.add_child(center)
 
 	var banner := PanelContainer.new()
 	banner.name = "TargetingBanner"
@@ -241,6 +255,7 @@ func _refresh_targeting() -> void:
 	var info := _current_targeting_info()
 	if info.is_empty() or bool(info.get(TARGETING_PASSIVE_KEY, false)):
 		_targeting_banner.visible = false
+		clear_pick_hint()
 	else:
 		_targeting_banner.visible = true
 		_targeting_banner_label.text = _targeting_banner_bbcode(info)
@@ -298,7 +313,55 @@ func banner_tooltip() -> String:
 ## its banner for it.
 func note_hover(tile_info: Dictionary) -> void:
 	_hovered_tile_info = tile_info
+	if _pick_hint != null and _pick_hint.visible and _hover_tile() != _pick_hint_tile:
+		clear_pick_hint()
 	_refresh_banner_text()
+
+func _hover_tile() -> Vector2i:
+	if _hovered_tile_info.is_empty():
+		return NO_HINT_TILE
+	return Vector2i(int(_hovered_tile_info.get("x", -1)), int(_hovered_tile_info.get("y", -1)))
+
+## **THE ONE REFUSAL PATH.** A click on something an armed pick cannot take shows `text` beside the cursor
+## and leaves the pick armed. It is not filed anywhere: no feed row, no dock event.
+func show_pick_hint(text: String) -> void:
+	_ensure_pick_hint()
+	_pick_hint_label.text = text
+	_pick_hint_tile = _hover_tile()
+	_pick_hint.visible = true
+	# Kept inside the window so a click at an edge never pushes the hint off screen.
+	var viewport := _host.get_viewport()
+	var at := viewport.get_mouse_position() + PICK_HINT_CURSOR_OFFSET
+	var room := viewport.get_visible_rect().size - _pick_hint.get_combined_minimum_size()
+	_pick_hint.position = Vector2(clampf(at.x, 0.0, maxf(room.x, 0.0)), clampf(at.y, 0.0, maxf(room.y, 0.0)))
+
+func clear_pick_hint() -> void:
+	if _pick_hint != null:
+		_pick_hint.visible = false
+
+## The hint as the player reads it; `""` when none is up. What the harnesses judge.
+func pick_hint_text() -> String:
+	if _pick_hint == null or not _pick_hint.visible:
+		return ""
+	return _pick_hint_label.text
+
+func _ensure_pick_hint() -> void:
+	if _pick_hint != null:
+		return
+	var hint := PanelContainer.new()
+	hint.name = "PickHint"
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.z_index = PICK_HINT_Z_INDEX
+	hint.add_theme_stylebox_override("panel", HudStyle.banner_stylebox())
+	hint.visible = false
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", PICK_HINT_FONT_SIZE)
+	label.add_theme_color_override("font_color", HudStyle.WARN)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.add_child(label)
+	_host.add_child(hint)
+	_pick_hint = hint
+	_pick_hint_label = label
 
 ## Re-ask the hover detail for the same hex — a forecast answer about it has landed.
 func refresh_hover() -> void:
@@ -668,19 +731,18 @@ func _try_verb_pick(tile_info: Dictionary) -> void:
 	if x < 0 or y < 0:
 		return
 	var target := {PICK_TILE_KEY: Vector2i(x, y)}
-	_commit_pick(_pending_verb_pick, target, _pick_note_title_for(
-		String(_pending_verb_pick.get(VERB_PICK_MISSION_KEY, ""))))
+	_commit_pick(_pending_verb_pick, target)
 
 ## **THE CLICK COMMITS.** Hands `target` to the armed pick's `commit`; an empty answer means the order
 ## went and the pick comes down (the commit's own `close_verb_form` has usually taken it already), and
-## a refusal is posted under `title` with the pick left armed — the invalid-click rule.
-func _commit_pick(pending: Dictionary, target: Dictionary, title: String) -> void:
+## a refusal is shown as the cursor hint with the pick left armed — the invalid-click rule.
+func _commit_pick(pending: Dictionary, target: Dictionary) -> void:
 	var commit: Callable = pending.get(PICK_COMMIT_KEY, Callable())
 	if not commit.is_valid():
 		return
 	var refusal := String(commit.call(target))
 	if refusal != PICK_COMMITTED:
-		_note_sink.call(title, refusal)
+		show_pick_hint(refusal)
 		return
 	disarm_verb_picks()
 
@@ -765,7 +827,7 @@ func _try_pick_quarry(tile_info: Dictionary) -> void:
 	if candidates.is_empty():
 		var herd := _huntable_herd_on_tile(tile_info)
 		if String(herd.get("id", "")).strip_edges() == "":
-			_note_sink.call(_pick_note_title(), HudComposeVocab.PREY_PICK_MISS)
+			show_pick_hint(HudComposeVocab.PREY_PICK_MISS)
 			return
 		# A herd whose tile the client cannot resolve is never a quarry (`is_expedition_quarry`);
 		# stay in targeting exactly like the miss above.
@@ -776,18 +838,6 @@ func _try_pick_quarry(tile_info: Dictionary) -> void:
 		choose_quarry(candidates[0] as Dictionary)
 		return
 	_open_quarry_chooser(candidates)
-
-## The event-dock title a quarry pick's refusal posts under — the denial verb's own name.
-func _pick_note_title() -> String:
-	return _pick_note_title_for(HudComposeVocab.COMPOSE_MISSION_DENY)
-
-func _pick_note_title_for(mission: String) -> String:
-	if HudArmyVocab.PICK_NOTE_TITLES.has(mission):
-		return String(HudArmyVocab.PICK_NOTE_TITLES[mission])
-	var verb := HudComposeVocab.verb_for_mission(mission)
-	if verb.is_empty():
-		return HudComposeVocab.PREY_PICK_NOTE_TITLE
-	return String(verb[HudComposeVocab.VERB_KEY_TOOLTIP])
 
 ## **THE ONE ADOPTION OF A QUARRY**, shared by the single-herd click and the chooser: the armed pick's
 ## `commit` is handed the herd. Answers false — committing nothing — for a herd this band cannot send a
@@ -800,7 +850,7 @@ func choose_quarry(herd: Dictionary) -> bool:
 	if fauna_id == "" or not is_expedition_quarry(band, herd):
 		return false
 	_close_quarry_chooser()
-	_commit_pick(_pending_pick_quarry, {PICK_HERD_KEY: herd}, _pick_note_title())
+	_commit_pick(_pending_pick_quarry, {PICK_HERD_KEY: herd})
 	return true
 
 ## The herd CHOOSER for a hex holding several eligible herds — a `PopupMenu` at the pointer, parented

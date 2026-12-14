@@ -8347,6 +8347,13 @@ const SYMBOL_RAIDER_TILE := Vector2i(9, 3)
 const SYMBOL_LAST_SEEN_TILE := Vector2i(13, 6)
 const SYMBOL_LAST_SEEN_AGO := 4
 const SYMBOL_FAN_COUNT := 4
+## An army still assembling in camp (#969): one of ours, one sighted. Each is drawn as its symbol, with no heading.
+const SYMBOL_ASSEMBLING_OWN_TILE := Vector2i(6, 9)
+const SYMBOL_ASSEMBLING_OWN_UNIT := 20
+const SYMBOL_ASSEMBLING_SIGHTED_TILE := Vector2i(2, 5)
+const SYMBOL_ASSEMBLING_SIGHTED_UNIT := 104
+const SYMBOL_ASSEMBLING_SIGHTED_FACTION := 1
+const SYMBOL_ASSEMBLING_SIZE := 12
 ## An own scouting party following the raider, and another people's scouts the viewer has sighted.
 const SYMBOL_OWN_SCOUT_TILE := Vector2i(6, 2)
 const SYMBOL_SEEN_SCOUT_TILE := Vector2i(13, 3)
@@ -8389,10 +8396,20 @@ func _symbol_army() -> Array:
 	units.append(cut_off)
 	for i in range(SYMBOL_FAN_COUNT):
 		units.append(_symbol_unit(10 + i, "Squad %d" % (i + 1), "unit", 1, SYMBOL_FAN_TILE, 5 + i, 0, "marching"))
+	var assembling := _symbol_unit(SYMBOL_ASSEMBLING_OWN_UNIT, "Raising company", "unit", 1,
+		SYMBOL_ASSEMBLING_OWN_TILE, SYMBOL_ASSEMBLING_SIZE, 1, HudArmyVocab.STATUS_ASSEMBLING)
+	assembling["target_band"] = SYMBOL_BAND_ID
+	units.append(assembling)
 	return units
 
 func _symbol_sighted() -> Array:
 	return [
+		{"unit": SYMBOL_ASSEMBLING_SIGHTED_UNIT, "faction": SYMBOL_ASSEMBLING_SIGHTED_FACTION, "unit_name": "Raising host",
+			"people_name": "Red Fen", "x": SYMBOL_ASSEMBLING_SIGHTED_TILE.x, "y": SYMBOL_ASSEMBLING_SIGHTED_TILE.y,
+			"size": SYMBOL_ASSEMBLING_SIZE, "first_seen_turn": SYMBOL_TURN, "level": 1, "level_word": "Company",
+			"status": HudArmyVocab.STATUS_ASSEMBLING, "prev_x": SYMBOL_ASSEMBLING_SIGHTED_TILE.x,
+			"prev_y": SYMBOL_ASSEMBLING_SIGHTED_TILE.y, "in_sight": true, "last_seen_turn": SYMBOL_TURN,
+			"kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY},
 		{"unit": 101, "faction": 1, "unit_name": "Raiders", "people_name": "Red Fen", "x": SYMBOL_RAIDER_TILE.x,
 			"y": SYMBOL_RAIDER_TILE.y, "size": 18, "first_seen_turn": 14, "level": 1, "level_word": "Company",
 			"status": "marching", "prev_x": SYMBOL_RAIDER_TILE.x - 1, "prev_y": SYMBOL_RAIDER_TILE.y,
@@ -8469,7 +8486,8 @@ func _unit_symbol_states() -> void:
 	var near_radius: float = _map.last_hex_radius
 	await _save("map_unit_symbols_near")
 	for crop in [["home", SYMBOL_HOME_TILE], ["stack", SYMBOL_STACK_TILE], ["raider", SYMBOL_RAIDER_TILE],
-			["scouts", SYMBOL_OWN_SCOUT_TILE], ["seen_scouts", SYMBOL_SEEN_SCOUT_TILE]]:
+			["scouts", SYMBOL_OWN_SCOUT_TILE], ["seen_scouts", SYMBOL_SEEN_SCOUT_TILE],
+			["assembling_own", SYMBOL_ASSEMBLING_OWN_TILE], ["assembling_sighted", SYMBOL_ASSEMBLING_SIGHTED_TILE]]:
 		await _save_crop_px("map_unit_symbols_%s" % crop[0],
 			_map._hex_center(crop[1].x, crop[1].y, _map.last_hex_radius, _map.last_origin), SYMBOL_CROP_HALF)
 	_center_symbols_on(SYMBOL_FAN_TILE)
@@ -8487,7 +8505,7 @@ func _unit_symbol_states() -> void:
 			other += 1
 	# Every unit but the army root (no tile) and the garrisoned home guard, plus the own scouting party.
 	_assert_map("unit symbols - every placed own unit and sighted army has a spec, the army root and the garrison none (%d own, %d other)" % [own, other],
-		own == _symbol_army().size() - 2 + 1 and other == 3)
+		own == _symbol_army().size() - 2 + 1 and other == 4)
 	var own_scouts := _symbol_spec(specs, -SYMBOL_OWN_SCOUT_BAND, UnitSymbolRenderer.SIDE_OWN)
 	_assert_map("unit symbols - an own scouting party is a reconnaissance team (Ø) following the raider",
 		String(own_scouts.get(UnitSymbolRenderer.SPEC_KIND, "")) == UnitSymbolRenderer.KIND_SCOUTS
@@ -8516,6 +8534,14 @@ func _unit_symbol_states() -> void:
 	var raider := _symbol_spec(specs, 101, UnitSymbolRenderer.SIDE_OTHER)
 	_assert_map("unit symbols - a sighted army in sight is solid and heads the way it was going",
 		bool(raider.get(UnitSymbolRenderer.SPEC_IN_SIGHT, false)) and bool(raider.get(UnitSymbolRenderer.SPEC_HEADING, false)))
+	var own_raising := _symbol_spec(specs, SYMBOL_ASSEMBLING_OWN_UNIT, UnitSymbolRenderer.SIDE_OWN)
+	_assert_map("unit symbols - an own assembling unit is drawn as its symbol and heads nowhere (even with a target band)",
+		not own_raising.is_empty()
+		and not own_raising.has(UnitSymbolRenderer.SPEC_TARGET_TILE))
+	var sighted_raising := _symbol_spec(specs, SYMBOL_ASSEMBLING_SIGHTED_UNIT, UnitSymbolRenderer.SIDE_OTHER)
+	_assert_map("unit symbols - a sighted assembling army is drawn as its symbol with no heading arrow",
+		not sighted_raising.is_empty() and not bool(sighted_raising.get(UnitSymbolRenderer.SPEC_HEADING, false))
+		and not sighted_raising.has(UnitSymbolRenderer.SPEC_TARGET_TILE))
 	var ghost := _symbol_spec(specs, 102, UnitSymbolRenderer.SIDE_OTHER)
 	_assert_map("unit symbols - a last-seen army is out of sight and %d turns old" % SYMBOL_LAST_SEEN_AGO,
 		not bool(ghost.get(UnitSymbolRenderer.SPEC_IN_SIGHT, true))

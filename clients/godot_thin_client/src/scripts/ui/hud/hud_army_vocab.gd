@@ -54,6 +54,8 @@ const STATUS_AWAITING_VICTORY := "awaiting_victory"
 const STATUS_RETURNING := "returning"
 ## A marching unit halted at the camp it marches on, a turn before the battle opens.
 const STATUS_AT_GATES := "at_gates"
+## A raised unit's first turn, spent in its own camp before it takes a step (#969). It has no heading.
+const STATUS_ASSEMBLING := "assembling"
 const ITEM_NAME_KEY := "item"
 const ITEM_REQUESTED_KEY := "requested"
 const ITEM_DEFAULT_KEY := "is_default"
@@ -137,6 +139,7 @@ const PAYLOAD_FOOD := "food"
 const COMMAND_DEFAULT_WORD := "default"
 const COMMAND_FOLLOW_WORD := "follow"
 const COMMAND_NAME_FORMAT := "name=%s"
+const COMMAND_UNIT_FORMAT := "unit=%d"
 const COMMAND_FOOD_FORMAT := "food=%d"
 
 const MESSAGE_NEW := "Unit made."
@@ -164,11 +167,15 @@ const PICK_COMMANDS := {PICK_MISSION_MARCH: PICK_COMMAND_MARCH, PICK_MISSION_RAI
 ## The banner's instruction, keyed by the banner's command.
 const PICK_INSTRUCTIONS := {
 	PICK_COMMAND_MARCH: "click a band or an army to march on",
-	PICK_COMMAND_RAID: "click a band to raid",
+	PICK_COMMAND_RAID: "click a band or an army",
 }
-const PICK_NOTE_TITLES := {PICK_MISSION_MARCH: "March on", PICK_MISSION_RAID: "War party"}
 const PICK_REFUSAL_MARCH := "No band or army your people has sighted stands there."
-const PICK_REFUSAL_RAID := "No band your people knows stands there."
+const PICK_REFUSAL_RAID := "No band or army your people knows stands there."
+const PAYLOAD_TARGET_UNIT := "target_unit"
+## The war-party count line and the reasons a form cannot start one.
+const WAR_PARTY_CAN_GO_FORMAT := "%d can go"
+const WAR_PARTY_NONE_CAN_GO := "No one can go: all workers are busy or already soldiers"
+const WAR_PARTY_HOVER_BAND_FORMAT := "the band at %s"
 const PICK_BUTTON_TEXT := "Pick the target on the map"
 const PICK_BUTTON_ARMED_TEXT := "Click the map..."
 const PICK_BUTTON_TOOLTIP := "Then click a band or an army on the map. Esc cancels."
@@ -273,6 +280,12 @@ const STATUS_ARRIVED_FORMAT := "Arrived at %s"
 const STATUS_ENGAGED_FORMAT := "Fighting at %s"
 const STATUS_AWAITING_FORMAT := "Took %s — your orders"
 const STATUS_RETURNING_TEXT := "Returning home"
+const STATUS_ASSEMBLING_TEXT := "Assembling in camp"
+const STATUS_TAG_ASSEMBLING := "Assembling"
+## A sighted enemy army still assembling: the camp is the band the player knows at its tile, else the hex.
+const RAISING_AT_FORMAT := "%s are raising an army at %s"
+const RAISING_AT_HEX_FORMAT := "(%d, %d)"
+const SIGHTED_CAMP_NAME_KEY := "camp_name"
 const STATUS_TAG_MARCHING := "Marching"
 const STATUS_TAG_ARRIVED := "Arrived"
 const STATUS_TAG_RETURNING := "Returning"
@@ -402,6 +415,8 @@ static func status_line(unit: Dictionary) -> String:
 			return STATUS_AT_GATES_FORMAT % target_label(unit)
 		STATUS_RETURNING:
 			return STATUS_RETURNING_TEXT
+		STATUS_ASSEMBLING:
+			return STATUS_ASSEMBLING_TEXT
 	return status
 
 ## The short word on a chart box: Marching / Arrived / Returning, else the raw status.
@@ -420,6 +435,8 @@ static func status_tag(unit: Dictionary) -> String:
 			return STATUS_TAG_AT_GATES
 		STATUS_RETURNING:
 			return STATUS_TAG_RETURNING
+		STATUS_ASSEMBLING:
+			return STATUS_TAG_ASSEMBLING
 	return status
 
 ## Whether the unit is in a battle (the wire's `battle`, 0 for none).
@@ -435,6 +452,21 @@ static func awaits_victory(unit: Dictionary) -> bool:
 static func can_recall(unit: Dictionary) -> bool:
 	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
 	return status == STATUS_MARCHING or status == STATUS_ARRIVED
+
+## Whether a sighted army is still assembling in its camp: it has no heading yet.
+static func is_assembling(army: Dictionary) -> bool:
+	return String(army.get(UNIT_STATUS_KEY, "")) == STATUS_ASSEMBLING
+
+## "<People> are raising an army at <camp>" for a sighted army that is assembling. `x` / `y` are the hex used
+## when the player knows no name for the camp (`camp_name` rides the army, resolved by the HUD).
+static func raising_line(army: Dictionary) -> String:
+	var people := String(army.get(SIGHTED_PEOPLE_KEY, "")).strip_edges()
+	if people == "":
+		people = SIGHTED_CARD_PEOPLE_FALLBACK
+	var camp := String(army.get(SIGHTED_CAMP_NAME_KEY, "")).strip_edges()
+	if camp == "":
+		camp = RAISING_AT_HEX_FORMAT % [int(army.get("x", 0)), int(army.get("y", 0))]
+	return RAISING_AT_FORMAT % [people, camp]
 
 static func food_text(turns: int) -> String:
 	return FOOD_TURNS_ONE if turns == 1 else FOOD_TURNS_FORMAT % turns
@@ -536,12 +568,14 @@ static func sighted_card_lines(army: Dictionary, turn: int = 0) -> Array[String]
 		else SIGHTED_CARD_WARRIORS_KEY
 	lines.append("%s: %d" % [count_key, int(army.get(SIGHTED_SIZE_KEY, 0))])
 	var status := String(army.get(UNIT_STATUS_KEY, ""))
-	if status != "":
+	if is_assembling(army):
+		lines.append("%s: %s" % [SIGHTED_CARD_STATUS_KEY, raising_line(army)])
+	elif status != "":
 		lines.append("%s: %s" % [SIGHTED_CARD_STATUS_KEY, status])
 	var here := Vector2i(int(army.get("x", 0)), int(army.get("y", 0)))
 	var prev_x := int(army.get("prev_x", -1))
 	var prev_y := int(army.get("prev_y", -1))
-	if prev_x >= 0 and prev_y >= 0 and Vector2i(prev_x, prev_y) != here:
+	if not is_assembling(army) and prev_x >= 0 and prev_y >= 0 and Vector2i(prev_x, prev_y) != here:
 		lines.append("%s: %s" % [SIGHTED_CARD_HEADING_KEY, ArmyTree.compass_word(Vector2i(prev_x, prev_y), here)])
 	if bool(army.get("in_sight", true)):
 		lines.append("%s: %s" % [SIGHTED_CARD_SEEN_KEY, SIGHTED_CARD_IN_SIGHT])

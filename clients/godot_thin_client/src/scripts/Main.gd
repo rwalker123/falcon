@@ -1141,7 +1141,10 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         _hud_invoke("update_sighted_armies", [snapshot["sighted_armies"]])
         if map_view != null and map_view.has_method("set_sighted_armies"):
             map_view.set_sighted_armies(snapshot["sighted_armies"])
-        _event_dock_invoke("set_sighted_armies", [snapshot["sighted_armies"]])
+        var dock_sighted: Variant = snapshot["sighted_armies"]
+        if hud != null and hud.has_method("sighted_with_camps") and dock_sighted is Array:
+            dock_sighted = hud.call("sighted_with_camps", dock_sighted)
+        _event_dock_invoke("set_sighted_armies", [dock_sighted])
     # The viewer's camps an enemy unit holds, awaiting its victory order (a whole-section replace).
     if snapshot.has("occupations") and SnapshotSections.changed(snapshot, "occupations"):
         _hud_invoke("update_occupations", [snapshot["occupations"]])
@@ -2798,8 +2801,8 @@ static func format_battle_order(payload: Dictionary) -> Dictionary:
     return {"line": line, "message": HudBattleVocab.BATTLE_ORDER_MESSAGE_FORMAT % [group.capitalize(), order]}
 
 ## **`unit_<verb> <faction> ...`** -- one order-of-battle command (`docs/plan_battles.md`, "The order of battle").
-## The payload's `verb` names it: `new` (`unit`, the parent), `war_party` (`band_id`, `warriors`, `target_band`, optional
-## `food`; spelled `war_party <f> <band> <count> <target> [food=<n>]`), `resize` (`unit`, `warriors`, 0 allowed),
+## The payload's `verb` names it: `new` (`unit`, the parent), `war_party` (`band_id`, `warriors`, `target_band` or `target_unit`, optional
+## `food`; spelled `war_party <f> <band> <count> <target_band>|unit=<enemy> [food=<n>]`), `resize` (`unit`, `warriors`, 0 allowed),
 ## `disband` (`unit`), `rename` (`unit`, `name`), `orders` (`unit` and `follow`, or any of `defence` / `front` /
 ## `pursue`), `request` (`unit`, `item`, and a `count` -- absent means back to the default) and `move`
 ## (`unit`, `parent`). Declines on an unknown verb, a missing id, or a setting the grammar does not know.
@@ -2814,9 +2817,14 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
         var band := int(payload.get(HudArmyVocab.PAYLOAD_BAND, HudConst.NO_BAND_ID))
         var people := int(payload.get(HudArmyVocab.PAYLOAD_WARRIORS, 0))
         var aim := int(payload.get(HudArmyVocab.PAYLOAD_TARGET, HudConst.NO_BAND_ID))
-        if band == HudConst.NO_BAND_ID or people <= 0 or aim == HudConst.NO_BAND_ID:
+        var aim_unit := int(payload.get(HudArmyVocab.PAYLOAD_TARGET_UNIT, HudArmyVocab.NO_UNIT))
+        # Exactly one target: a band, or a sighted army spelled `unit=<id>`.
+        var has_band := aim != HudConst.NO_BAND_ID
+        var has_unit := aim_unit != HudArmyVocab.NO_UNIT
+        if band == HudConst.NO_BAND_ID or people <= 0 or has_band == has_unit:
             return {}
-        var party_line := "war_party %d %d %d %d" % [faction, band, people, aim]
+        var party_line := "war_party %d %d %d %s" % [faction, band, people,
+            HudArmyVocab.COMMAND_UNIT_FORMAT % aim_unit if has_unit else str(aim)]
         if int(payload.get(HudArmyVocab.PAYLOAD_FOOD, 0)) > 0:
             party_line += " " + HudArmyVocab.COMMAND_FOOD_FORMAT % int(payload[HudArmyVocab.PAYLOAD_FOOD])
         return {"line": party_line, "message": HudArmyVocab.MESSAGE_WAR_PARTY}

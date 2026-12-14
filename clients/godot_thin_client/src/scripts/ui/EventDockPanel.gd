@@ -1642,6 +1642,8 @@ func _army_sighted_label(raw_label: String, detail: String) -> String:
 	var size_token := _detail_token(detail, "size")
 	var distance_token := _detail_token(detail, "distance")
 	var direction := _detail_token(detail, "direction")
+	if _detail_token(detail, "status") == HudArmyVocab.STATUS_ASSEMBLING:
+		return _assembling_label(raw_label, detail, unit_token)
 	if not unit_token.is_valid_int() or not size_token.is_valid_int() or not distance_token.is_valid_int():
 		return raw_label
 	var army_name := String((_sighted_units.get(int(unit_token), {}) as Dictionary).get(
@@ -1658,6 +1660,19 @@ func _army_sighted_label(raw_label: String, detail: String) -> String:
 	if near_name == "":
 		return HudEventVocab.ARMY_SIGHTED_LABEL_FAR_FORMAT % [army_name, int(size_token), where]
 	return HudEventVocab.ARMY_SIGHTED_LABEL_FORMAT % [near_name, army_name, int(size_token), where]
+
+## An army sighted while it is still assembling reads "<People> are raising an army at <camp>": the sighted
+## entry's people and camp name while it is in sight, else the sim's own sentence's people and the detail's hex.
+func _assembling_label(raw_label: String, detail: String, unit_token: String) -> String:
+	var army: Dictionary = (_sighted_units.get(int(unit_token), {}) as Dictionary).duplicate() \
+		if unit_token.is_valid_int() else {}
+	if String(army.get(HudArmyVocab.SIGHTED_PEOPLE_KEY, "")) == "":
+		var colon := raw_label.find(": ")
+		army[HudArmyVocab.SIGHTED_PEOPLE_KEY] = raw_label.substr(0, colon) if colon != -1 else ""
+	if not army.has("x"):
+		army["x"] = int(_detail_token(detail, "x"))
+		army["y"] = int(_detail_token(detail, "y"))
+	return HudArmyVocab.raising_line(army)
 
 ## The text of `detail` after `start` up to `stop` (a name that may hold spaces), or "".
 static func _detail_text_between(detail: String, start: String, stop: String) -> String:

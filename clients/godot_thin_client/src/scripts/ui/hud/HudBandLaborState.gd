@@ -124,6 +124,17 @@ func player_expeditions() -> Array:
 func set_sighted(list: Array) -> void:
 	_sighted = list
 
+func sighted() -> Array:
+	return _sighted
+
+## The name the player knows for the camp at `tile`: the foreign band standing there, `""` when none is known.
+func camp_name_at(tile: Vector2i) -> String:
+	for known_variant in known_foreign_bands():
+		var known: Dictionary = known_variant
+		if known.get("tile", Vector2i(-1, -1)) == tile:
+			return String(known.get("label", ""))
+	return ""
+
 ## The name of the sighted army (or enemy recon party) under `unit`, "" when it is not on the list.
 func sighted_army_name(unit: int) -> String:
 	for army in _sighted:

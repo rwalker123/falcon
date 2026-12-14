@@ -757,7 +757,7 @@ func _ready() -> void:
     _drawercompose.work_tab_requested.connect(
         func(band_entity: int) -> void: _bandpanel.show_work_tab(band_entity))
     _targeting = TargetingController.new(
-        _band_labor, _drawercompose, _note_sink, self, _resolve_assign_band, _after_pending_change)
+        _band_labor, _drawercompose, self, _resolve_assign_band, _after_pending_change)
     _targeting.targeting_changed.connect(func(info: Dictionary) -> void: targeting_changed.emit(info))
     _targeting.move_band_requested.connect(func(payload: Dictionary) -> void: move_band_requested.emit(payload))
     _targeting.send_expedition_requested.connect(
@@ -1581,12 +1581,25 @@ func update_army(units: Variant) -> void:
 ## `B`: show/hide the order of battle. Reached BY NAME from `Main`.
 ## The armies of other peoples this people has sighted: a whole-section replace.
 func update_sighted_armies(list: Variant) -> void:
+    if list is Array:
+        list = sighted_with_camps(list)
     _order_of_battle.update_sighted(list)
     _camp_story.update_sighted(list)
     if list is Array:
         _band_labor.set_sighted(list)
         _selectioncard.refresh_army(list)
         _selectioncard.refresh_rows()
+
+## The sighted set with each army's `camp_name` -- the band this people knows at its tile, `""` when none.
+## `Main` hands the same list to the event dock, so every surface names an assembling army's camp alike.
+func sighted_with_camps(list: Array) -> Array:
+    var out: Array = []
+    for army_variant in list:
+        var army: Dictionary = (army_variant as Dictionary).duplicate()
+        army[HudArmyVocab.SIGHTED_CAMP_NAME_KEY] = _band_labor.camp_name_at(
+            Vector2i(int(army.get("x", -1)), int(army.get("y", -1))))
+        out.append(army)
+    return out
 
 ## The event dock's `Attack` button: open the picker of units that can be sent at `enemy_unit`, the near
 ## unit (or, failing it, the near band's home guard) preselected.

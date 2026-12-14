@@ -413,9 +413,9 @@ func _origin_band() -> Dictionary:
 
 ## What stands at a clicked tile that a march can go after: a sighted army in sight, else a band this people knows.
 func _march_target_at(tile: Vector2i) -> Dictionary:
-	for army in _targetable():
-		if int((army as Dictionary).get("x", -1)) == tile.x and int((army as Dictionary).get("y", -1)) == tile.y:
-			return {"army": int((army as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))}
+	var army := ArmyTree.sighted_in_sight_at(_sighted, tile)
+	if not army.is_empty():
+		return {"army": int(army.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))}
 	for target in _targets_provider.call() if _targets_provider.is_valid() else []:
 		if (target as Dictionary).get("tile", Vector2i(-1, -1)) == tile:
 			return {"band": int((target as Dictionary).get("band_id", HudConst.NO_BAND_ID))}

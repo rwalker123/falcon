@@ -16,6 +16,10 @@ const WAR_PARTY_POPOVER_NAME := "WarPartyForm"
 static func militia_of(band: Dictionary) -> int:
 	return int(band.get(HudBattleVocab.MILITIA_KEY, 0))
 
+## The most a war party can take: the militia, held to the workers the band can spare (the cohort's own number).
+static func war_party_cap(band: Dictionary) -> int:
+	return mini(militia_of(band), int(band.get(HudBattleVocab.WAR_PARTY_MAX_KEY, 0)))
+
 static func working_age_of(band: Dictionary) -> int:
 	return int(band.get(HudBattleVocab.WORKING_AGE_KEY, 0))
 
@@ -109,14 +113,25 @@ static func open_war_party(host: Node, band: Dictionary, on_pick: Callable) -> P
 	count_row.add_child(_label(HudBattleVocab.WAR_PARTY_COUNT_KEY, HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE))
 	var spin := SpinBox.new()
 	spin.name = HudBattleVocab.WAR_PARTY_NODE_COUNT
+	var cap := war_party_cap(band)
 	spin.min_value = 1
-	spin.max_value = maxi(militia_of(band), 1)
+	spin.max_value = maxi(cap, 1)
 	spin.step = 1
-	spin.value = clampi(militia_of(band), 1, maxi(militia_of(band), 1))
+	spin.value = clampi(cap, 1, maxi(cap, 1))
+	spin.editable = cap > 0
 	spin.custom_minimum_size = Vector2(HudBattleVocab.WAR_PARTY_SPIN_WIDTH, 0.0)
 	HudStyle.apply_line_edit(spin.get_line_edit())
 	count_row.add_child(spin)
+	var can_go := _label(HudArmyVocab.WAR_PARTY_CAN_GO_FORMAT % cap if cap > 0 else HudArmyVocab.WAR_PARTY_NONE_CAN_GO,
+		HudStyle.INK_DIM if cap > 0 else HudStyle.WARN, HudBattleVocab.CARD_SMALL_FONT_SIZE)
+	can_go.name = HudBattleVocab.WAR_PARTY_NODE_CAN_GO
+	if cap > 0:
+		count_row.add_child(can_go)
 	column.add_child(count_row)
+	if cap <= 0:
+		can_go.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		can_go.custom_minimum_size = Vector2(HudBattleVocab.MILITIA_POPOVER_WIDTH, 0.0)
+		column.add_child(can_go)
 	var food_row := HBoxContainer.new()
 	food_row.add_child(_label(HudBattleVocab.WAR_PARTY_FOOD_KEY, HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE))
 	var food := LineEdit.new()
@@ -132,6 +147,7 @@ static func open_war_party(host: Node, band: Dictionary, on_pick: Callable) -> P
 	pick.text = HudArmyVocab.PICK_BUTTON_TEXT
 	pick.tooltip_text = HudArmyVocab.PICK_BUTTON_TOOLTIP
 	pick.focus_mode = Control.FOCUS_NONE
+	pick.disabled = cap <= 0
 	HudStyle.apply_button(pick, "primary")
 	pick.pressed.connect(func() -> void:
 		var turns := food.text.strip_edges()
