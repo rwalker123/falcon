@@ -775,8 +775,10 @@ fn garrison(rig: &mut Rig, n: u32) {
 /// free hands, so a Squad of `n` needs a cohort several times `n`.
 const GARRISON_DEPTH: u32 = 30;
 
-/// The soldiers of an armed garrison, each with a spear.
-const GARRISON_ARMED: u32 = 150;
+/// The soldiers of an armed garrison, each with a spear: enough to break the unit, few enough that
+/// whole soldiers of it survive to walk home (a bigger garrison leaves only a fraction of one, and a
+/// party with no whole soldier ends where it stands).
+const GARRISON_ARMED: u32 = 25;
 
 /// Hands the rival's kin band takes off the garrison's cohort when the tribe is founded.
 const GARRISON_KIN: u32 = 10;
@@ -960,6 +962,17 @@ fn a_routed_unit_goes_home_with_its_survivors_and_worn_weapons() {
     fight_at_the_camp(&mut rig);
     // Fight on until the unit breaks and turns for home.
     for _ in 0..MAX_TURNS {
+        eprintln!(
+            "DBG {:?} {:?}",
+            phase_dbg(&rig),
+            party_of(&mut rig).map(|p| rig
+                .app
+                .world
+                .get::<PopulationCohort>(p)
+                .unwrap()
+                .working
+                .to_f32())
+        );
         if phase(&rig, rig.unit) != MarchPhase::Engaged {
             break;
         }
@@ -1048,6 +1061,71 @@ fn a_party_that_loses_every_soldier_ends_where_it_stands_and_the_guard_refills()
     let row = unit_row(&wire, rig.unit);
     assert_eq!((row.soldiers_want, row.warriors), (DRAFTED, DRAFTED));
     assert_eq!(warrior_row(&rig.app, rig.home), DRAFTED);
+}
+
+/// The fraction of a soldier a battle leaves alive in the fractional-casualty test: under one whole
+/// person, so every whole-people reader sees nobody, yet more than float noise.
+const REMNANT: f32 = 0.4;
+
+#[test]
+fn a_party_left_with_only_a_fraction_of_a_soldier_ends_where_it_stands() {
+    let mut rig = rig();
+    let home_before = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.home)
+        .unwrap()
+        .working
+        .to_f32();
+    let party = send_and_kill(&mut rig, 0);
+    let killed = DRAFTED as f32 - REMNANT;
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(party)
+        .unwrap()
+        .apply_combat_casualties(Scalar::from_f32(killed));
+    let remnant = rig
+        .app
+        .world
+        .get::<PopulationCohort>(party)
+        .unwrap()
+        .working;
+    assert!(
+        remnant.to_f32() > 0.0 && working(&rig.app, party) == 0,
+        "liveness: a fraction survives but no whole soldier does"
+    );
+    let home_after_kill = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.home)
+        .unwrap()
+        .working
+        .to_f32();
+    run_turn(&mut rig.app);
+    assert!(
+        rig.app.world.get_entity(party).is_none(),
+        "the remnant party was despawned"
+    );
+    assert!(unit_march(&rig.app, rig.unit).is_none(), "the march ended");
+    let wire = frame(&mut rig.app);
+    assert_eq!(unit_row(&wire, rig.unit).status, "home");
+    let home_after = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.home)
+        .unwrap()
+        .working
+        .to_f32();
+    assert!(
+        home_after > home_after_kill,
+        "the fraction of a person went home ({home_before} -> {home_after_kill} -> {home_after})"
+    );
+    run_turn(&mut rig.app);
+    assert_eq!(
+        warrior_row(&rig.app, rig.home),
+        DRAFTED,
+        "the guard refills"
+    );
 }
 
 #[test]
@@ -2002,4 +2080,8 @@ fn a_war_party_goes_out_from_the_militia_and_is_removed_when_it_folds_home() {
         working_after > working_before - Scalar::from_u32(PARTY),
         "the survivors are workers again: {working_after:?} of {working_before:?}"
     );
+}
+
+fn phase_dbg(rig: &Rig) -> Option<MarchPhase> {
+    unit_march(&rig.app, rig.unit).map(|m| m.phase)
 }

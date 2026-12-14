@@ -210,7 +210,7 @@ The camp-under-attack story is one controller and four view scripts; the strings
 | `ui/hud/CampThreatCard.gd` | The warning (`MODE_WARNING`) and the gates (`MODE_GATES`) card: what we saw / don't know, the odds bar, the three buttons or four answer cards (node names `Title`, `Headline`, `OddsBar`, `ReadyMilitia`, `Scouts`, `MeanNoHarm`, `Choice_<id>`) |
 | `ui/hud/BattleReplayOverlay.gd` | The round-by-round replay (`REPLAY_ROUND_SECONDS` per round, click to skip), the verdict and `SeeCost`. A one-round battle still plays |
 | `ui/hud/CampAftermathCard.gd` | The dismissable *While the turn turned* card, and the static `build_occupied_banner` the band panel mounts first in its flank |
-| `ui/hud/TroopStatusBar.gd` | The order-of-battle unit bar: standing / amber wounded (`UnitState.wounded`, warriors still on the row who do not fight; `warriors - wounded` is standing) / fallen against `soldiers_want`, the break-point tick, the broken cross, the status line |
+| `ui/hud/TroopStatusBar.gd` | The order-of-battle unit bar, the unit's LAST BATTLE: its length is `strength_last_battle` (what the unit fielded going into it), split into survived (`strength − fallen`, less the wounded), amber wounded (`UnitState.wounded`, warriors still on the row who do not fight) and fallen; the break-point tick, the broken cross, the status line. A refill or a want change does not redraw it |
 | `ui/CampStoryRenderer.gd` | The map marks (see `map-markers.md`) |
 
 The occupied banner needs `Hud.update_occupations` (`army.occupations`, a whole-section replace, dispatched by `Main`). `follow_unit` rides `send_expedition` as `follow <enemy_unit>` after the kit token (`Main.format_send_expedition`); the sim refuses it unless that army is in sight.
