@@ -77,12 +77,12 @@ A unit given no order raids after a few turns.
 
 ## Armies on the map
 
-Units are drawn with military map symbols in their people's colour: a **rectangle** for yours, a **diamond** for another people's. The **X** inside marks foot fighters, the mark above is the unit's level, and the bar beneath is its strength. An arrow shows where a unit is heading.
+Units are drawn with military map symbols in their people's colour: a **rectangle** for yours, a **diamond** for another people's. The **X** inside marks foot fighters, the mark above is the unit's level (on a dark plate), and the bar beneath is how full it is (its soldiers against the soldiers it wants), in the same colours as the camp shield. No symbol carries a soldier count; the exact figures are on the tile panel and the order of battle. An arrow shows where a unit is heading.
 
 - A ring pulses round units in battle. A broken frame is a routed unit; an amber dot is a unit out of food.
-- An army is drawn as its symbol only, never also as a camp or band marker. A garrisoned unit is not drawn: a Squad at home and the militia are garrisoned until they leave. A unit appears as a symbol once it is out of garrison.
+- An army is drawn as its symbol only, never also as a camp or band marker. A garrisoned unit is not drawn: a Squad at home and the militia are garrisoned until they leave, and a shield above a camp is its guard at home: the mark beside it is the guard's size and the shield's colour is its readiness (green ready, yellow short of soldiers or weapons, red badly short or with no soldiers left, or a unit in the field out of supply). A unit appears as a symbol once it is out of garrison. A lone unit on a hex is just its symbol, with its readiness bar under it, its size mark above and its name below. Two or more things on one hex (your units, another people's army, your camp) show together as a deck of cards in the lower half of the hex, the one you have selected on top and a small number on the card's bottom-left corner saying how many cards there are (a camp's food dot sits on the top card's top-right corner); click the hex again to bring the next card to the front. The size mark above the deck describes the top card, and a camp's name stays under it.
 - An army that goes out of sight leaves a faded outline where it was last seen, for a few turns. It cannot be attacked until it is seen again.
-- **Click a hex** to list the units on it. Your unit opens the order of battle on that unit; another people's unit opens a card with what you know of it, and **Attack** while it is in sight.
+- **Click a hex** to list the armies on it, one line per people. A home guard with no soldiers left still shows on its camp's hex as its name and 0. Your army opens the order of battle on the unit it is named after; another people's army opens a card with what you know of it, and **Attack** while it is in sight. A unit marching out is part of your army, not a band.
 
 ## Rivals at war
 

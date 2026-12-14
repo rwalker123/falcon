@@ -71,7 +71,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
     (the only chip that takes one; the rest stay mouse-transparent). One value behind both forms.
     **THE CHIPS REPLACE THOSE ROWS, THEY DO NOT ACCOMPANY THEM** — see `_tile_terrain_lines`.
   - **`%SubjectList`** — the selectable list, with **the LAND as its first row**
-    (`_build_land_row`, no group header) above the `Bands (N)` / `Wildlife (N)` sub-groups. The
+    (`_build_land_row`, no group header) above the `Bands (N)` / `Armies (N)` / `Wildlife (N)` sub-groups. The
     land is the same KIND of thing they are — a subject on this hex you can put workers on. Its
     label is the BIOME name, its mark the tile's food-module icon (`FoodIcons.for_site`/`SiteSprites`,
     the same one the map marker draws) and NO SYMBOL where the tile carries no module, its dot the
@@ -89,7 +89,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
     answers `kind: "unit"` for as long as `selected_unit_id >= 0`, so without it the per-snapshot
     refresh restored the band and the tile branch was never reached.
     **The map click also REACHES the land, on any hex that has an occupant.** The select-then-cycle
-    ring is everything this list shows — bands, then herds, then the land last — so re-clicking a hex
+    ring is everything this list shows — bands, then armies, then herds, then the land last — so re-clicking a hex
     walks to the land row exactly as clicking it does, and MapView announces it with its own
     `land_selected` signal relayed through `Main` to **`Hud.show_land_selection`**, which records the
     choice tile through `SelectionCardController.select_land_subject` (the same pair the land ROW
@@ -1193,16 +1193,23 @@ answer `BUILD_STAFFED` fails exactly the sheet's note and the map's two unstaffe
 card claims stay green (a different seam); making `HudBandLaborState._unstaffed_build` always answer
 `IMPROVEMENT_NONE` fails exactly the card's row.
 
-## Units on the hex (#850)
+## Army rows on the hex (#850, #984)
 
-The roster lists the units on the selected hex beside bands and herds, under a `Units` header
-(`ArmyTree.units_on_tile`, reached through a provider `Hud` hands the card — it holds neither the army nor the
-order of battle). An own unit's row (home guard included) emits `army_unit_requested`; `Hud` opens the order of
-battle on it (`OrderOfBattleController.show_unit`: focused under its parent, the unit selected). Another
-people's row lights `HudSelectionState.SUBJECT_ARMY`: a read-only drawer card (`HudArmyVocab.sighted_card_lines`
-— army, people, level, warriors, status, heading, in sight or last seen N turns ago) with `Attack` while the
-army is in sight, which asks `Hud` for the attack picker. A hex with exactly one unit and no band selects that
-unit's row on arrival. Selecting a non-MapView subject also emits `roster_occupant_selected("land", …)`, or the
-next snapshot's `refresh_selection_payload` restores a stale band over the card; `_resolve_auto_selected_subject`
-leaves an army subject alone; the lit army follows each new `sighted_armies` list and falls back to the land when
-it leaves it.
+The roster lists **one army row per people** on the selected hex, after Bands and before Wildlife, under an `Armies (N)` header (N = peoples)
+(`ArmyTree.armies_on_tile`, reached through a provider `Hud` hands the card — it holds neither the army nor the order of
+battle). Mine reads `<name>` (the faction-colour square says it is mine): the lowest unit above all of my units there in the order-of-battle tree, or
+`N units` when that is the people's box; the count is total soldiers, the hover states unit count, soldiers and the shared
+status. The name is the row's elastic half: it clips with an ellipsis (`OVERRUN_TRIM_ELLIPSIS`, the meta label's idiom reversed, so the soldier count keeps its width) and the hover leads with the full name. Another people's reads `<people> army` with its sighted units' summed size, the hover stating unit count and in
+sight / last seen N turns ago. The row has no icon: no symbol reads as a leader, so the mark slot stays empty.
+Choosing mine lights `HudSelectionState.SUBJECT_ARMY` holding my row — a short card (`HudArmyVocab.own_card_lines`: Army, Soldiers, Units when more than one, Status when shared; no Attack) — and opens the order of battle on the row's unit (`army_unit_requested` →
+`OrderOfBattleController.show_unit`), from the map ring stop and the panel row alike; rows are lit by `ArmyTree.occupant_key` match on both sides. `refresh_army` leaves an own army alone; `refresh_own_army` (called from `Hud.update_army`) re-selects it while my units remain on its hex and falls back to the land when none do. Choosing another people's lights `SUBJECT_ARMY` too: a read-only
+drawer card for that people's FIRST sighted unit (`HudArmyVocab.sighted_card_lines`) with `Attack` while it is in sight.
+A hex with exactly one army row and no band selects it on arrival. A row click emits
+`roster_occupant_selected("army", ArmyTree.occupant_key(row))`, which re-anchors the map's select-then-cycle on the army
+and clears its band/herd ids, so the next snapshot's `refresh_selection_payload` cannot restore a stale band over the
+card. The map reaches the same rows through `army_selected` → `Hud.show_army_selection` → `apply_army_row` (the row
+click's HUD half, no echo back); `reapply_selection("tile")` keeps a lit army on its own hex; `_resolve_auto_selected_subject`
+leaves an army subject alone; the lit army follows each new `sighted_armies` list and falls back to the land when it
+leaves it. A unit that is an army's march party is not a band, so it is never in Bands (`map-renderers.md`).
+
+An **emptied home guard** (a garrisoned unit with `warriors` 0 and `soldiers_want` above 0, `ArmyTree.is_emptied_guard`) is still listed by `ArmyTree.units_on_tile`, so its hex shows an own army row reading the unit's name and a count of 0 (the long-name ellipsis rule is unchanged: the count stays whole); a unit with 0 soldiers and 0 wanted, and a unit out in the field with none left, is not listed. The map draws it as a red shield (`map-markers.md`).

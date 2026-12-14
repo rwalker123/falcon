@@ -18,7 +18,7 @@ paths:
 
 | Script | Purpose |
 |--------|---------|
-| `MapView.gd` | Terrain rendering, overlays, hex selection (select-then-cycle through a tile's whole SUBJECT ring — bands, herds, then the land — see Select-then-cycle below), navigation (WASD/QE/mouse), tile picking, and the coordinator for the **layered hex-marker system** (see Map markers below). Three cohesive subsystems are composed out into owned renderer helpers, each holding a `_view: MapView` back-ref and driven from MapView's `_ready`/`_draw` (all shared geometry/glyph/pill/fog primitives + the marker source arrays + selection state stay on MapView): the **2D minimap** (`ui/MinimapController.gd`, `_minimap`), the **primary band markers** (`ui/BandMarkerRenderer.gd`, `_band_markers`), and the **secondary markers** (`ui/SecondaryMarkerRenderer.gd`, `_secondary_markers`). A FOURTH helper owns the terrain rasters: the **terrain textures + Approach-B blend shader** (`ui/TerrainRenderer.gd`, `_terrain`), a FIFTH the **selected-band / selected-herd overlays** (`ui/BandOverlayRenderer.gd`, `_band_overlays`), a SIXTH the **map annotations** (`ui/AnnotationRenderer.gd`, `_annotations`) — crisis annotations, the Terrain-tab highlight, order routes and command targeting — and a SEVENTH the **exchange network** (`ui/ExchangeNetworkRenderer.gd`, `_exchange_network`), the `trade_network` map layer. Still on MapView on the terrain side: the CPU base pass `_draw_terrain_direct` (the frame's base loop, which branches between the helper's textured hex and MapView's solid `_tile_color` fill) and the whole `_cache_*` SubViewport (it caches the non-shader base render and 9 of its 11 invalidation sites are non-terrain). Still on MapView: the one `_draw_*` overlay family NOT yet extracted — the tile selection/hover outline (see the Step-4 report for why it was left). MapView keeps thin same-named pass-throughs for the annotation family's two reflectively-reached seams (`set_targeting`, `set_terrain_highlight`) |
+| `MapView.gd` | Terrain rendering, overlays, hex selection (select-then-cycle through a tile's whole SUBJECT ring — bands, armies, herds, then the land — see Select-then-cycle below), navigation (WASD/QE/mouse), tile picking, and the coordinator for the **layered hex-marker system** (see Map markers below). Three cohesive subsystems are composed out into owned renderer helpers, each holding a `_view: MapView` back-ref and driven from MapView's `_ready`/`_draw` (all shared geometry/glyph/pill/fog primitives + the marker source arrays + selection state stay on MapView): the **2D minimap** (`ui/MinimapController.gd`, `_minimap`), the **primary band markers** (`ui/BandMarkerRenderer.gd`, `_band_markers`), and the **secondary markers** (`ui/SecondaryMarkerRenderer.gd`, `_secondary_markers`). A FOURTH helper owns the terrain rasters: the **terrain textures + Approach-B blend shader** (`ui/TerrainRenderer.gd`, `_terrain`), a FIFTH the **selected-band / selected-herd overlays** (`ui/BandOverlayRenderer.gd`, `_band_overlays`), a SIXTH the **map annotations** (`ui/AnnotationRenderer.gd`, `_annotations`) — crisis annotations, the Terrain-tab highlight, order routes and command targeting — and a SEVENTH the **exchange network** (`ui/ExchangeNetworkRenderer.gd`, `_exchange_network`), the `trade_network` map layer. Still on MapView on the terrain side: the CPU base pass `_draw_terrain_direct` (the frame's base loop, which branches between the helper's textured hex and MapView's solid `_tile_color` fill) and the whole `_cache_*` SubViewport (it caches the non-shader base render and 9 of its 11 invalidation sites are non-terrain). Still on MapView: the one `_draw_*` overlay family NOT yet extracted — the tile selection/hover outline (see the Step-4 report for why it was left). MapView keeps thin same-named pass-throughs for the annotation family's two reflectively-reached seams (`set_targeting`, `set_terrain_highlight`) |
 | `ui/MinimapController.gd` | Owns MapView's 2D minimap: the `MinimapPanel` instance, its terrain/FoW image (rebuilt only on grid/data/FoW change), the viewport-indicator overlay and click-to-pan. Holds a `_view: MapView` back-ref; behaviour is identical to the old inlined minimap code |
 | `ui/BandMarkerRenderer.gd` | Owns MapView's PRIMARY player-band markers: the offset card-stack of settlement-stage tokens / expedition flag-discs, the faction nameplate banner (+ its reused StyleBoxFlat), the name PILL and its overlap cull, the food-days dot, the travel/task arrow, and the ×N over-cap count pill. `_view: MapView` back-ref; `draw_primary_bands()` called during MapView's `_draw`. `_name_pill_rects` measures a nameplate ONCE and three readers spend that measurement: the cull (`_label_rects`), the draw pass (`_label_grants`), and `name_pill_offset(tile)` — the same FOOTPRINT rect expressed relative to the token centre, which is what `BandSourceList` docks clear of (`map-markers.md`). Pixel-identical to the old inlined code (verified via `map_preview` byte-diff) |
 | `ui/SecondaryMarkerRenderer.gd` | Owns MapView's SECONDARY markers (herds / food sites / discovered sites / harvest+scout overlays) + the per-frame edge-slot assignment (`compute_slots`) and `+N` overflow chip. Owns only the per-frame slot maps; all draw commands + shared primitives + marker source arrays stay on MapView via the `_view` back-ref. Pixel-identical to the old inlined code (verified via `map_preview` byte-diff) |
@@ -44,17 +44,39 @@ The `entry.get("label", "")` this replaced read a key the wire has never sent, s
 ## Select-then-cycle — one hex, one ring of SUBJECTS
 
 Re-clicking the already-selected hex advances the selection through **everything the tile panel
-lists**: every band, every herd, and the LAND. `_selection_cycle_on_tile` **is** that ring —
-`_occupants_on_tile` (every `_units_on_tile` entry, then every `_herds_on_tile` entry, each tagged
-`{kind, data}` via `OCCUPANT_KEY_*` / `OCCUPANT_KIND_*`) with `LAND_CYCLE_ENTRY` appended. So a hex
-with one animal toggles herd ↔ land, a hex with one band and two herds runs band → herd A → herd B
-→ land → band, and no row of the panel is unreachable from the map.
+lists**: every band, every army (one stop per PEOPLE on the hex), every herd, and the LAND.
+`_selection_cycle_on_tile` **is** that ring — `_occupants_on_tile` (every `_units_on_tile` entry,
+then every `_armies_on_tile` entry, then every `_herds_on_tile` entry, each tagged `{kind, data}` via
+`OCCUPANT_KEY_*` / `OCCUPANT_KIND_*`) with `LAND_CYCLE_ENTRY` appended. So a hex with one animal
+toggles herd ↔ land, a hex with only a sighted army toggles army ↔ land, a hex with one band, one
+army and a herd runs band → army → herd → land → band, and no row of the panel is unreachable from
+the map.
 
-**Order: bands, then herds, then LAND last.** Bands-then-herds is the older half of the contract — a
+**An army is the fourth occupant kind (`OCCUPANT_KIND_ARMY`, equal to `HudSelectionState.SUBJECT_ARMY`), and
+there is ONE per people on the hex.** `_armies_on_tile` returns deep copies of
+`ArmyTree.armies_on_tile(army_units, sighted_armies, x, y)` — `units_on_tile` grouped: all my placed units there are one
+row (named after their lowest common ancestor in the order of battle, or `N units` when that is the people's box), and
+the sighted armies group by faction into one `<people> army` row with the summed size. The same static feeds the tile
+panel, so membership is one rule with no fog gate of its own. An army's identity is `ArmyTree.occupant_key(row)`:
+`"own"` or `"other:<faction>"`. MapView holds it as `selected_army_key`, mutually exclusive with `selected_unit_id` /
+`selected_herd_id` (all three empty = the land). The army stop emits `army_selected(row)` → `Main` →
+`Hud.show_army_selection` → `SelectionCardController.apply_army_row`, which does what a panel row click does: mine
+lights `SUBJECT_ARMY` with a short own card (`HudArmyVocab.own_card_lines`: Army, Soldiers, Units when more than one, Status when shared; no Attack) and opens the order of battle on the row's unit; another people's lights the read-only card for its first
+sighted unit. It does not echo `roster_occupant_selected` back; a panel row click emits it with the `army` kind so the
+ring re-anchors. `ui_preview`'s `tile_panel` chapter walks every selectable `_subject_row_descriptors` kind through an
+explicit table and fails on an unmapped kind.
+
+**A march party is not a band.** A population row with `is_expedition` and `expedition_mission == "attack"` (the party
+a Squad march or a militia war party becomes) is dropped at `_units_on_tile`, so the Bands roster, the ring and the
+band hit test all agree; its soldiers are counted once, in the army row. The map draws no
+band token or flag for it (`BandMarkerRenderer.draw_primary_bands` skips it); its unit symbol is the only mark, and clicking
+that hex selects the army row (or land), not an expedition card.
+
+**Order: bands, then armies, then herds, then LAND last.** Bands-first is the older half of the contract — a
 band still wins the first click on a shared hex — and putting the land at the END is what keeps the
 FIRST click on a fresh hex landing on the top occupant, which is also the HUD's own fresh-hex
-precedence (`SelectionCardController._resolve_auto_selected_subject`: first unit → first herd →
-land). Composing the occupant half out of the two existing helpers rather than re-matching
+precedence (`SelectionCardController._resolve_auto_selected_subject`: first unit → a lone army row →
+first herd → land). Composing the occupant half out of the two existing helpers rather than re-matching
 coordinates is what makes **both fog gates** (a foreign band under fog via `_unit_hidden_by_fog`, a
 herd on an unseen hex via `_is_tile_visible`) hold here by construction — which is also why
 `_occupants_on_tile` stays occupant-ONLY and the land joins one level up, in the function whose name

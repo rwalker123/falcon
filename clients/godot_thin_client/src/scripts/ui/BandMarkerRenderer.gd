@@ -24,6 +24,14 @@ var _ghost_label_rects: Dictionary = {}   # subject band id -> Rect2, the ghosts
 var _ghost_pill_box: StyleBoxFlat = null
 var _station_badge_geometry: Dictionary = {}   # Vector2i -> {center, radius, token_center}, the badge drawn this frame
 var _station_badge_tiles: Dictionary = {}   # Vector2i -> true, tiles whose host token wore the anchor badge this frame
+var _deferred_captions: Array = []   # band groups on a deck hex, whose overlays draw after the deck (`draw_deck_overlays`)
+var _deferred_badge_sources: Dictionary = {}
+var _groups_by_tile: Dictionary = {}   # Vector2i -> the band groups drawn this frame
+## "No placement given": a decoration helper called with this uses the token geometry it always did.
+const NO_OVERRIDE := Vector2(INF, INF)
+## Where each camp's food dot drew this frame, by tile: `{center, radius}` (harness probe: `food_dots`).
+var _food_dots: Dictionary = {}
+var _home_guard_badges: Dictionary = {}   # Vector2i -> {rect, mark, readiness, fill, has_plate, token_center, token_radius}, the home-guard shields drawn this frame
 # …and the same pass's FOOTPRINTS, expressed RELATIVE to the token centre they were measured from —
 # see `name_pill_offset`, the one consumer.
 var _label_offsets: Dictionary = {}   # Vector2i -> Rect2
@@ -37,6 +45,8 @@ func _init(view: MapView) -> void:
 ## the active band reads by brightness alone; selection is the hex-shape outline. Beyond
 ## _view.BAND_STACK_MAX_CARDS a `×N` count badge notes the hidden bands.
 func draw_primary_bands(radius: float, origin: Vector2) -> void:
+	_home_guard_badges.clear()
+	_food_dots.clear()
 	_station_badge_tiles.clear()
 	_station_badge_geometry.clear()
 	# A party stationed ON its host's drawn token is badged onto it, not drawn as a card
@@ -53,7 +63,7 @@ func draw_primary_bands(radius: float, origin: Vector2) -> void:
 	# parties draw no band token. A foreign army or recon party has no band row at all (the sim publishes it
 	# only as a sighted army), so every foreign row here is a real camp.
 	for unit in _view.units:
-		if UnitSymbolRenderer.is_scout_party(unit):
+		if UnitSymbolRenderer.is_scout_party(unit) or HudExpeditionVocab.is_army_march_party(unit):
 			continue
 		# Fog: a FOREIGN band on a hex you can't currently see isn't drawn (it used to render straight
 		# through the fog). Your OWN bands always draw — see `_view._unit_hidden_by_fog`.
@@ -74,11 +84,46 @@ func draw_primary_bands(radius: float, origin: Vector2) -> void:
 	# label of the band the player is looking at), while tokens keep snapshot order so no glyph
 	# changes what it stacks over. Resolving placement up front leaves the draw order below byte-for-
 	# byte what it was.
+	_groups_by_tile = by_tile
 	_reserve_name_pills(by_tile, order, radius, origin)
+	_deferred_captions.clear()
+	_deferred_badge_sources = badge_sources
 	for tile in order:
+		# A hex with a unit on it is drawn as a deck (`UnitSymbolRenderer`), the camp one of its cards: its token, anchor badge
+		# and decorations wait for `draw_deck_overlays`, which runs after the deck.
+		if _view.tile_has_deck(tile):
+			_deferred_captions.append(by_tile[tile])
+			continue
 		_draw_band_stack(by_tile[tile], radius, origin)
+		_draw_band_stack(by_tile[tile], radius, origin, StackPhase.CAPTIONS)
 		if badge_sources.has(tile):
 			_draw_station_badge_on_active(by_tile[tile], tile, radius, origin, badge_sources)
+
+## What a camp in a deck keeps of its token, drawn after the deck: the food dot, the ⚠, the follow badge and the travel arrow, the
+## station badge, and the nameplate under the deck (there is no home-guard row: the deck's plate states the guard).
+func draw_deck_overlays(radius: float, origin: Vector2) -> void:
+	for group in _deferred_captions:
+		_draw_band_stack(group, radius, origin, StackPhase.CAPTIONS)
+		var pos: Array = Array((group[0] as Dictionary).get("pos", []))
+		var tile := Vector2i(int(pos[0]), int(pos[1]))
+		if _deferred_badge_sources.has(tile):
+			_draw_station_badge_on_active(group, tile, radius, origin, _deferred_badge_sources)
+
+## Where each camp's food dot drew last frame, by tile: `{center, radius}`.
+func food_dots() -> Dictionary:
+	return _food_dots
+
+## The band whose camp is one card of the deck on `tile` (the selected band there, else the first), `{}` when none stands there.
+func camp_on_tile(tile: Vector2i) -> Dictionary:
+	if not _groups_by_tile.has(tile):
+		return {}
+	var group: Array = _groups_by_tile[tile]
+	return group[_active_index(group)]
+
+## The camp's art alone (its stage sprite or glyph), fitted into a `fit`-px box centred at `at` (a card's content).
+func draw_camp_art(unit: Dictionary, at: Vector2, fit: float, dim: bool) -> void:
+	var token_radius: float = fit / _view.BAND_STAGE_GLYPH_SIZE_FACTOR
+	_draw_band_token(unit, at, token_radius, dim)
 
 ## **REMEMBERED BANDS** — a ghost token for every people the viewer holds a tie to and cannot
 ## currently see (`MapView.remembered_bands`), at the tile it was last seen on. Same stage art a band
@@ -247,7 +292,8 @@ func _reserve_name_pills(by_tile: Dictionary, order: Array, radius: float, origi
 		if bool(active.get("is_expedition", false)):
 			continue
 		var center: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin)
-		var rects := _name_pill_rects(center, token_radius, String(active.get("id", "")), group.size())
+		var drop: float = _view.deck_drop(tile, radius, token_radius)
+		var rects := _name_pill_rects(center + Vector2(0.0, drop), token_radius, String(active.get("id", "")), group.size())
 		var footprint: Rect2 = rects[NAME_PILL_FOOTPRINT]
 		if footprint.size == Vector2.ZERO:
 			continue
@@ -289,7 +335,12 @@ func _active_index(group: Array) -> int:
 			return i
 	return 0
 
-func _draw_band_stack(group: Array, radius: float, origin: Vector2) -> void:
+## `_draw_band_stack`'s two halves. TOKEN is the card stack and what hangs on the token (food dot, ⚠, follow badge, task
+## arrow); CAPTIONS is what NAMES the camp (the home-guard row, the name pill or banner, the `×N` chip). On a hex that holds a
+## deck the token is the deck's camp card, so CAPTIONS also carries the decorations and omits the home-guard row.
+enum StackPhase { TOKEN, CAPTIONS }
+
+func _draw_band_stack(group: Array, radius: float, origin: Vector2, phase: int = StackPhase.TOKEN) -> void:
 	var count := group.size()
 	if count == 0:
 		return
@@ -301,6 +352,13 @@ func _draw_band_stack(group: Array, radius: float, origin: Vector2) -> void:
 	# else the first. _view.selected_unit_id already tracks the cycled/roster-picked band.
 	var active_idx := _active_index(group)
 	var token_radius := radius * _view.BAND_TOKEN_RADIUS_FACTOR
+	var active: Dictionary = group[active_idx]
+	if phase == StackPhase.CAPTIONS:
+		var in_deck: bool = _view.tile_has_deck(group_tile)
+		if in_deck:
+			_draw_band_decorations(active, center, token_radius, radius, origin, _view.unit_deck_info(group_tile))
+		_draw_band_captions(active, center, token_radius, count, radius, group_tile, in_deck)
+		return
 	# Back cards = every non-active band (decorative depth), active drawn last on top.
 	var back_bands: Array = []
 	for i in range(count):
@@ -313,13 +371,47 @@ func _draw_band_stack(group: Array, radius: float, origin: Vector2) -> void:
 		var offset := _view.BAND_STACK_CARD_STEP * radius * float(depth)
 		_draw_band_token(back_bands[j], center + offset, back_radius, true)
 	# Active top card at base position.
-	var active: Dictionary = group[active_idx]
 	_draw_band_token(active, center, token_radius, false)
-	# Nameplate under the active (primary) card only, LOD-gated: suppressed below the same threshold
-	# that hides secondary icons/chips. Returns its rect so the count pill can cap its right end.
-	# Expeditions carry their faction on the flag-disc ring, not a settlement nameplate, so they get
-	# neither form (and thus the nameplate-anchored count pill falls back to the offset).
+	_draw_band_decorations(active, center, token_radius, radius, origin)
+
+## Active band reads by brightness alone (full-color top card over darkened back cards); the hex selection outline still marks the
+## selected tile. Decorations on the active band only (expeditions show provisions in their drawer, not a dot).
+##
+## **IN A DECK THE DECORATIONS ATTACH TO THE DECK, NOT TO THE OLD TOKEN SPOT.** `deck` is `unit_deck_info(tile)`: the food dot is a
+## pip on the TOP card's top-right corner, the 👣 sits past it on the same diagonal, the ⚠ out along the up-left diagonal from the
+## top card's top-left corner, and the travel arrow starts from the deck's centre. The anchor badge sits on the top-left corner
+## (`_draw_station_badge_on_active`). A camp with no deck keeps every one where it was.
+func _draw_band_decorations(active: Dictionary, center: Vector2, token_radius: float, radius: float, origin: Vector2,
+		deck: Dictionary = {}) -> void:
+	var in_deck := not deck.is_empty()
+	var top_rect: Rect2 = (deck["card_rects"] as Array)[0] if in_deck else Rect2()
+	if HudConst.is_player_unit(active) and not bool(active.get("is_expedition", false)):
+		var pip := Vector2(top_rect.end.x, top_rect.position.y)
+		_draw_band_status(active, center, token_radius, pip if in_deck else NO_OVERRIDE)
+		# …and the ⚠ for ground that is killing them, in the one free corner of the token.
+		var lethal_at := NO_OVERRIDE
+		if in_deck:
+			lethal_at = top_rect.position + Vector2(-1.0, -1.0).normalized() \
+				* token_radius * _view.BAND_LETHAL_MARK_SIZE_FACTOR * (0.5 + _view.BAND_LETHAL_MARK_CLEARANCE_FACTOR)
+		_draw_band_lethal_mark(active, center, token_radius, radius, lethal_at)
+		# …and the 👣 for a band whose camp moves with a herd, past the food dot on the same diagonal.
+		var follow_at := NO_OVERRIDE
+		if in_deck:
+			var pip_radius: float = token_radius * _view.BAND_FOOD_DOT_RADIUS_FACTOR
+			var disc_radius: float = token_radius * _view.BAND_FOLLOW_BADGE_DISC_FACTOR
+			follow_at = pip + Vector2(1.0, -1.0).normalized() * (pip_radius + disc_radius)
+		_draw_band_follow_badge(active, center, token_radius, radius, follow_at)
+	_draw_band_task_arrow(active, deck["center"] if in_deck else center, radius, origin)
+
+## What NAMES a camp, drawn last (see `StackPhase`): the home-guard row above the token, then the nameplate under the
+## active (primary) card, LOD-gated (suppressed below the threshold that hides secondary icons/chips), then the `×N` chip
+## for bands past the visible cap. Expeditions carry their faction on the flag-disc ring, not a settlement nameplate, so
+## they get neither the row nor a plate (and the nameplate-anchored count pill falls back to the offset).
+func _draw_band_captions(active: Dictionary, center: Vector2, token_radius: float, count: int, radius: float,
+		group_tile: Vector2i, in_deck: bool = false) -> void:
 	var active_is_expedition := bool(active.get("is_expedition", false))
+	if HudConst.is_player_unit(active) and not active_is_expedition and not in_deck:
+		_draw_home_guard_badge(active, center, token_radius, radius, group_tile)
 	# ONE nameplate, two forms, chosen by zoom. Above `BAND_NAME_PILL_MIN_RADIUS` the fixed-size NAME
 	# PILL replaces the scaled faction bar at the same anchor (and only if the cull granted this tile
 	# a rect); between that and `ICON_MIN_DETAIL_RADIUS` the bar draws exactly as it always has; below
@@ -330,22 +422,13 @@ func _draw_band_stack(group: Array, radius: float, origin: Vector2) -> void:
 	var banner_rect := Rect2()
 	var has_nameplate := false
 	if show_banner:
-		banner_rect = _draw_band_banner(center, token_radius, _band_faction_color(active))
+		banner_rect = _draw_band_banner(center + Vector2(0.0, _view.deck_drop(group_tile, radius, token_radius)),
+			token_radius, _band_faction_color(active))
 		has_nameplate = true
 	elif granted != null:
 		banner_rect = _draw_band_name_pill(granted, String(active.get("id", "")),
 			_band_faction_color(active))
 		has_nameplate = true
-	# Active band reads by brightness alone now (full-color top card over darkened back cards);
-	# the hex selection outline still marks the selected tile. No per-token ring.
-	# Decorations on the active band only (expeditions show provisions in their drawer, not a dot).
-	if HudConst.is_player_unit(active) and not active_is_expedition:
-		_draw_band_status(active, center, token_radius)
-		# …and the ⚠ for ground that is killing them, in the one free corner of the token.
-		_draw_band_lethal_mark(active, center, token_radius, radius)
-		# …and the 👣 for a band whose camp moves with a herd, past the food dot on the same diagonal.
-		_draw_band_follow_badge(active, center, token_radius, radius)
-	_draw_band_task_arrow(active, center, radius, origin)
 	# Count badge for hidden bands beyond the visible cap (suppressed at far zoom). Folded onto
 	# the right end of the banner (nameplate-with-count look); falls back to the old bottom-right
 	# offset only if the banner is LOD-suppressed (which shares the same zoom gate, so in practice
@@ -640,7 +723,7 @@ func _draw_expedition_phase_marks(unit: Dictionary, center: Vector2, marker_radi
 ## constant for the measurement. The temperature OVERLAY still hatches that ground at any zoom, which
 ## is the map-scale answer to the same question.
 func _draw_band_lethal_mark(unit: Dictionary, center: Vector2, token_radius: float,
-		radius: float) -> void:
+		radius: float, mark_at: Vector2 = NO_OVERRIDE) -> void:
 	if radius < _view.BAND_LETHAL_MARK_MIN_RADIUS or not TileSurvivability.has_model():
 		return
 	var temperature: Variant = _view.tile_temperature.get(
@@ -652,6 +735,8 @@ func _draw_band_lethal_mark(unit: Dictionary, center: Vector2, token_radius: flo
 	# `BAND_LETHAL_MARK_CLEARANCE_FACTOR`.
 	var mark_center := center + Vector2(-1.0, -1.0).normalized() \
 		* (token_radius + float(size) * _view.BAND_LETHAL_MARK_CLEARANCE_FACTOR)
+	if mark_at != NO_OVERRIDE:
+		mark_center = mark_at
 	# The bundled `warn` art tinted DANGER (the symbols family is one white tone tinted in code); the
 	# glyph is the fallback when the art is missing.
 	var lethal_art := SymbolSprites.for_symbol(SymbolSprites.KEY_WARN)
@@ -667,12 +752,14 @@ func _draw_band_lethal_mark(unit: Dictionary, center: Vector2, token_radius: flo
 ## faction's colour. Gated on `ICON_MIN_DETAIL_RADIUS`; full alpha even on a ghost. Foreign hosts carry
 ## neither the player-only ⚠ nor any other upper-left decoration, so the corner is free.
 func _draw_station_badge(center: Vector2, token_radius: float, radius: float, tile: Vector2i,
-		rim_color: Color) -> void:
+		rim_color: Color, badge_at: Vector2 = NO_OVERRIDE) -> void:
 	if radius < _view.ICON_MIN_DETAIL_RADIUS:
 		return
 	_station_badge_tiles[tile] = true
 	var glyph_half := token_radius * _view.BAND_STAGE_GLYPH_SIZE_FACTOR * 0.5
 	var badge_center := center + Vector2(-1.0, -1.0) * glyph_half * _view.BAND_STATION_BADGE_OFFSET_FACTOR
+	if badge_at != NO_OVERRIDE:
+		badge_center = badge_at
 	var disc_radius: float = token_radius * _view.BAND_STATION_BADGE_DISC_FACTOR
 	_station_badge_geometry[tile] = {"center": badge_center, "radius": disc_radius, "token_center": center,
 		"token_radius": token_radius}
@@ -685,6 +772,33 @@ func _draw_station_badge(center: Vector2, token_radius: float, radius: float, ti
 		_view._draw_marker_sprite(badge_center, art, glyph_size)
 	else:
 		_view._draw_marker_glyph(badge_center, _view.EXPEDITION_STATION_GLYPH, glyph_size, HudStyle.PANEL_SOLID)
+
+## The home guard's row: the units at home on this band's camp (`ArmyTree.home_guard`) as a plated row centred ABOVE the token,
+## clear of its food dot, ⚠ and anchor badge: a shield filled with their readiness (`ArmyTree.readiness_color`) then the size
+## mark of the unit that holds everything at home there (`HudArmyVocab.LEVEL_MARKS`), on the name pill's plate
+## (`PlatedMark.draw_above`, the one drawing both renderers share). Own bands only: the client is handed no home-guard figures
+## for another people's camp. Drawn wherever the token is; below `ICON_MIN_DETAIL_RADIUS` it is the rimless shield alone.
+func _draw_home_guard_badge(unit: Dictionary, center: Vector2, token_radius: float, radius: float,
+		tile: Vector2i) -> void:
+	var guard := ArmyTree.home_guard(_view.army_units, int(unit.get("band_id", HudConst.NO_BAND_ID)))
+	if guard.is_empty():
+		return
+	var fill := ArmyTree.readiness_color(int(guard["readiness"]))
+	var mark := ArmyTree.level_mark(int(guard["level"]))
+	var bottom := Vector2(center.x, center.y - token_radius * _view.BAND_HOME_GUARD_ROW_CLEAR_FACTOR
+		- _view.BAND_HOME_GUARD_ROW_GAP)
+	var has_plate: bool = radius >= _view.ICON_MIN_DETAIL_RADIUS
+	var rect: Rect2
+	if has_plate:
+		rect = PlatedMark.draw_above(_view, bottom, mark, fill)
+	else:
+		rect = PlatedMark.draw_shield(_view, bottom - Vector2(0.0, PlatedMark.SHIELD_HALF_HEIGHT), fill)
+	_home_guard_badges[tile] = {"rect": rect, "mark": mark, "readiness": int(guard["readiness"]), "fill": fill,
+		"has_plate": has_plate, "token_center": center, "token_radius": token_radius}
+
+## Where the home-guard shield drew, per tile: `{rect, mark, readiness, fill, has_plate, token_center, token_radius}` (harness probe).
+func home_guard_badges() -> Dictionary:
+	return _home_guard_badges
 
 ## The badge on a LIVE host's stack: worn by the tile's active card, where the nameplate hangs. Only a
 ## party whose host is a live band standing in this very group badges here (a ghost host's badge is the
@@ -701,7 +815,10 @@ func _draw_station_badge_on_active(group: Array, tile: Vector2i, radius: float, 
 	if party_entity < 0:
 		return
 	var center: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin)
-	_draw_station_badge(center, radius * _view.BAND_TOKEN_RADIUS_FACTOR, radius, tile, _station_badge_color(party_entity))
+	var deck: Dictionary = _view.unit_deck_info(tile)
+	# On a deck the anchor badge rides the top card's top-left corner.
+	var badge_at := ((deck["card_rects"] as Array)[0] as Rect2).position if not deck.is_empty() else NO_OVERRIDE
+	_draw_station_badge(center, radius * _view.BAND_TOKEN_RADIUS_FACTOR, radius, tile, _station_badge_color(party_entity), badge_at)
 
 ## The badged party (entity) on `tile` whose destination host is `host_band`, or -1.
 func _badged_party_for(sources: Dictionary, tile: Vector2i, host_band: int) -> int:
@@ -733,10 +850,12 @@ func station_badge_tiles() -> Array:
 ## band's hunt rows moves its camp with a herd. Gated on the detail radius like the nameplate — below
 ## it the glyph is a smudge.
 func _draw_band_follow_badge(unit: Dictionary, center: Vector2, token_radius: float,
-		radius: float) -> void:
+		radius: float, badge_at: Vector2 = NO_OVERRIDE) -> void:
 	if radius < _view.ICON_MIN_DETAIL_RADIUS or not MapView.unit_follows_herd(unit):
 		return
 	var badge_center := center + Vector2(token_radius, -token_radius) * _view.BAND_FOLLOW_BADGE_OFFSET_FACTOR
+	if badge_at != NO_OVERRIDE:
+		badge_center = badge_at
 	var disc_radius: float = token_radius * _view.BAND_FOLLOW_BADGE_DISC_FACTOR
 	var glyph_size := int(maxf(_view.SECONDARY_ICON_MIN_SIZE, token_radius * _view.BAND_FOLLOW_BADGE_SIZE_FACTOR))
 	var art := HudSprites.for_mark(HudWorkVocab.FOLLOW_MARK)
@@ -757,10 +876,15 @@ func _draw_band_follow_badge(unit: Dictionary, center: Vector2, token_radius: fl
 
 ## One decoration on a player band marker: a food-runway dot (green/amber/red by
 ## the shared BandFoodStatus thresholds) up-and-right of the marker.
-func _draw_band_status(unit: Dictionary, center: Vector2, marker_radius: float) -> void:
+func _draw_band_status(unit: Dictionary, center: Vector2, marker_radius: float, dot_at: Vector2 = NO_OVERRIDE) -> void:
 	var turns: float = float(unit.get("turns_of_food", BandFoodStatus.UNLIMITED_TURNS))
 	var dot_color := BandFoodStatus.color_for_turns(turns)
 	var dot_radius: float = marker_radius * _view.BAND_FOOD_DOT_RADIUS_FACTOR
 	var dot_center := center + Vector2(marker_radius, -marker_radius) * _view.BAND_FOOD_DOT_OFFSET_FACTOR
+	if dot_at != NO_OVERRIDE:
+		dot_center = dot_at
+	var pos: Array = Array(unit.get("pos", []))
+	if pos.size() == 2:
+		_food_dots[Vector2i(int(pos[0]), int(pos[1]))] = {"center": dot_center, "radius": dot_radius}
 	_view.draw_circle(dot_center, dot_radius, dot_color)
 	_view.draw_arc(dot_center, dot_radius, 0, TAU, 10, Color(0, 0, 0, 0.5), 1.0)
