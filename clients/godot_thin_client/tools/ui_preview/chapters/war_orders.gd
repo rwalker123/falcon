@@ -8,7 +8,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main` builders: a payload can carry a
 ## perfectly good order and still be formatted into a line the server parses as something else.
 
-const EXPECTED_CHECKPOINTS := 64
+const EXPECTED_CHECKPOINTS := 65
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -106,8 +106,12 @@ func _order_of_battle() -> void:
 	await h._save("war_unit_in_battle")
 	oob.select_unit(ROUTED_UNIT)
 	await h._settle()
-	h._assert_hud("war: a broken unit wears the Routed mark",
+	h._assert_hud("war: a broken unit's detail header (no cross there) keeps the Routed mark",
 		panel.find_child("RoutedMark", true, false) != null)
+	var routed_box := panel.find_child("Unit_%d" % ROUTED_UNIT, true, false)
+	h._assert_hud("war: its box says Broken with the cross and drops the Routed word when it has a troop bar",
+		routed_box != null and (routed_box.find_child("TroopBar", true, false) == null
+		or routed_box.find_child("RoutedMark", true, false) == null))
 	var boxes := panel.find_children("BattleReadout", "", true, false)
 	h._assert_hud("war: every unit in a battle shows the readout on its box (and the header) - %d found" % boxes.size(),
 		boxes.size() >= 3)

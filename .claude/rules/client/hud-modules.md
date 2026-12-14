@@ -165,7 +165,9 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
   order.") and the readout consts. `UnitDetailView._build_victory_block` sends `unit_victory`; Recall
   shows only for marching/arrived units.
 - `UnitBattleReadout.build(unit)` is the morale bar, `Tired N%` and `Routed` mark shown on chart boxes
-  and the selected-unit header whenever `battle != 0`.
+  and the selected-unit header whenever `battle != 0`. A box that carries the troop bar drops the `Routed` word
+  (its ✕ and `Broken · …` line say it); the header, which has neither, keeps it. The troop line says when in words
+  (`HudCampStoryVocab.when_phrase`: this turn / last turn / on turn N) from `HudBandLaborState.current_turn()`.
 - `BattlePanel` knows ownership: `BattleController.update_army` hands it the player's unit ids; my camp
   makes army/militia mine, a unit group is mine iff its id is in my army. Unit groups are keyed
   `unit_<id>` in the panel and sent as `group="unit"` + `unit_id`

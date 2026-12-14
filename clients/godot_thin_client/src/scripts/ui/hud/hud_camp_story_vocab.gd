@@ -196,12 +196,16 @@ const TROOP_TIP_WOUNDED_FORMAT := " %d are wounded and out of the fight while th
 const TROOP_TIP_FORMAT := "%s started with %d. Blue still standing, red fallen in its last battle (%d standing, %d fallen). The white tick is where it breaks."
 const TROOP_TIP_NO_BATTLE_FORMAT := "%s: %d of %d standing. The white tick is where it breaks."
 const TROOP_LEGEND := ["■ standing", "■ fallen", "■ wounded", "| breaks here"]
-const TROOP_STATUS_BROKEN_ALL_FORMAT := "Broken · all %d fell T%d"
-const TROOP_STATUS_BROKEN_SOME_FORMAT := "Broken · %d fell T%d"
+const TROOP_STATUS_BROKEN_ALL_FORMAT := "Broken · all %d fell %s"
+const TROOP_STATUS_BROKEN_SOME_FORMAT := "Broken · %d fell %s"
 const TROOP_STATUS_HELD := "Held the camp"
 const TROOP_STATUS_GATES := "At the gates"
 const TROOP_STATUS_CAMP := "At the camp"
-const TROOP_STATUS_FELL_FORMAT := "%d fell T%d"
+const TROOP_STATUS_FELL_FORMAT := "%d fell %s"
+## WHEN a battle was, in words: the current turn, the one before, else its number.
+const TROOP_WHEN_THIS_TURN := "this turn"
+const TROOP_WHEN_LAST_TURN := "last turn"
+const TROOP_WHEN_ON_TURN_FORMAT := "on turn %d"
 
 # ---- the aftermath --------------------------------------------------------------------------------------------------
 
@@ -267,11 +271,20 @@ static func troop_tick(unit: Dictionary) -> float:
 static func troop_has_tick(unit: Dictionary) -> bool:
 	return float(unit.get(UNIT_BREAK_POINT_KEY, 0.0)) > 0.0
 
-## The status line for a unit's troop bar, in words (`""` when there is nothing to say yet).
-static func troop_status(unit: Dictionary) -> String:
+## When a battle on `battle_turn` was, seen from `current_turn`: `this turn`, `last turn`, else `on turn N`.
+static func when_phrase(battle_turn: int, current_turn: int) -> String:
+	if battle_turn == current_turn:
+		return TROOP_WHEN_THIS_TURN
+	if battle_turn == current_turn - 1:
+		return TROOP_WHEN_LAST_TURN
+	return TROOP_WHEN_ON_TURN_FORMAT % battle_turn
+
+## The status line for a unit's troop bar, in words (`""` when there is nothing to say yet). `current_turn` is the HUD's
+## turn (`HudBandLaborState.current_turn`), which the battle's turn is told against.
+static func troop_status(unit: Dictionary, current_turn: int) -> String:
 	var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
 	var fallen := int(unit.get(UNIT_FALLEN_KEY, 0))
-	var when := int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0))
+	var when := when_phrase(int(unit.get(UNIT_LAST_BATTLE_TURN_KEY, 0)), current_turn)
 	var had_battle := bool(unit.get(UNIT_HAS_BATTLE_KEY, false))
 	if bool(unit.get(HudArmyVocab.UNIT_ROUTED_KEY, false)):
 		var full := int(unit.get(UNIT_FULL_STRENGTH_KEY, 0))

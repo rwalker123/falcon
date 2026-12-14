@@ -53,6 +53,8 @@ var _targets: Array = []
 ## The band cohorts: a `Callable() -> Array` of the viewer's bands (`HudBandLaborState.player_bands`), and the slice
 ## each Squad's stepper tooltip reads, `{band_id: {name, working_age}}`, held to skip a no-op re-render.
 var _bands_provider: Callable = Callable()
+## The HUD's current turn (`HudBandLaborState.current_turn`): a `Callable() -> int`, which a box's battle line is told against.
+var _turn_provider: Callable = Callable()
 var _band_slices: Dictionary = {}
 ## The snapshot's `army_learning` (`{learned_word, next_word, battles_to_next, ...}`).
 var _learning: Dictionary = {}
@@ -198,6 +200,9 @@ func refresh_pick_state() -> void:
 
 func _pick_is_armed() -> bool:
 	return _pick_armed.is_valid() and bool(_pick_armed.call(HudArmyVocab.PICK_MISSION_MARCH))
+
+func set_turn_provider(provider: Callable) -> void:
+	_turn_provider = provider
 
 func set_bands_provider(provider: Callable) -> void:
 	_bands_provider = provider
@@ -643,7 +648,7 @@ func _model() -> Dictionary:
 	return {
 		"bands": _band_slices, "units": _units, "folds": _folds, "selected": _selected, "tab": _tab,
 		"item_names": _item_names, "chooser": chooser, "learning": _learning, "problem_index": _problem_index,
-		"menu_open": _menu_open, "renaming": _renaming, "draft": _draft, "leader_open": _leader_open,
+		"turn": int(_turn_provider.call()) if _turn_provider.is_valid() else 0, "menu_open": _menu_open, "renaming": _renaming, "draft": _draft, "leader_open": _leader_open,
 	}
 
 ## **A FRESH SUMMARY FOR THE FACTION PAGE'S ARMY ZONE.** The Band/City panel owns and frees its zones on every render,

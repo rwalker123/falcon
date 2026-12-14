@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 70
+const EXPECTED_CHECKPOINTS := 74
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -210,7 +210,14 @@ func _replays(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	var turn: int = h._hud._band_labor.current_turn()
 	h._hud.update_occupations(StoryFx.occupations(band_id, String(camp["name"]), turn + 2))
-	h._hud.update_army(StoryFx.units(band_id, 4, StoryFx.HOME_WARRIORS, 4, true, "home", 2))
+	var troop_units := StoryFx.units(band_id, 4, StoryFx.HOME_WARRIORS, 4, true, "home", 2)
+	# The broken Squad fought LAST turn and the home one THIS turn, so the frame shows both of those wordings.
+	for troop_unit in troop_units:
+		if int(troop_unit["id"]) == 4:
+			troop_unit["last_battle_turn"] = turn - 1
+		elif int(troop_unit["id"]) == StoryFx.HOME_UNIT_ID:
+			troop_unit["last_battle_turn"] = turn
+	h._hud.update_army(troop_units)
 	h._hud.battles().close_battle_panel()
 	h._hud.order_of_battle().open_view()
 	await h._settle()
@@ -222,6 +229,21 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	var shares := HudCampStoryVocab.troop_shares(home_unit)
 	h._assert_hud("troops: the bar carries a wounded segment (%s)" % str(shares), shares.size() == 3 and float(shares[2]) > 0.0)
 	h._assert_hud("troops: the tooltip says who is wounded", HudCampStoryVocab.troop_tip(home_unit).contains("2 are wounded"))
+	var lines: Array = []
+	for label in panel.find_children("TroopStatusLine", "Label", true, false):
+		lines.append((label as Label).text)
+	h._assert_hud("troops: the box lines read 'Broken · all N fell last turn' and 'Held the camp · 4 fell this turn' (%s)"
+		% str(lines), lines.has("Broken · all %d fell last turn" % StoryFx.HOME_WARRIORS)
+		and lines.has("Held the camp · 4 fell this turn"))
+	h._assert_hud("troops: a broken box carries the cross and no 'Routed' word beside the bar",
+		panel.find_children("RoutedMark", "", true, false).is_empty())
+	var fell := {"has_battle": true, "routed": true, "fallen_last_battle": 9, "soldiers_want": 12, "last_battle_turn": 2,
+		"warriors": 3, "status": "home"}
+	h._assert_hud("troops: a battle three turns back reads 'Broken · 9 fell on turn 2'",
+		HudCampStoryVocab.troop_status(fell, 5) == "Broken · 9 fell on turn 2")
+	h._assert_hud("troops: the same battle one turn back reads 'last turn', and on the turn itself 'this turn'",
+		HudCampStoryVocab.troop_status(fell, 3) == "Broken · 9 fell last turn"
+		and HudCampStoryVocab.troop_status(fell, 2) == "Broken · 9 fell this turn")
 	await h._save("camp_troop_status")
 	h._hud.order_of_battle().close()
 	h._assert_hud("occupied: the map flags the camp", story.map_story()["occupied"].size() == 1)

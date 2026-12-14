@@ -9,7 +9,7 @@ class_name UnitBattleReadout
 const NAME := "BattleReadout"
 
 ## The row for `unit`, or null when the unit is not in a battle.
-static func build(unit: Dictionary) -> Control:
+static func build(unit: Dictionary, show_routed: bool = true) -> Control:
 	if not HudArmyVocab.in_battle(unit):
 		return null
 	var row := UnitBattleReadout.new()
@@ -36,7 +36,7 @@ static func build(unit: Dictionary) -> Control:
 	tired.add_theme_color_override("font_color", HudStyle.INK_DIM)
 	HudWidgets.set_label_tooltip(tired, HudArmyVocab.READOUT_FATIGUE_TOOLTIP)
 	row.add_child(tired)
-	if routed:
+	if routed and show_routed:
 		var mark := Label.new()
 		mark.name = "RoutedMark"
 		mark.text = HudArmyVocab.READOUT_ROUTED_TEXT

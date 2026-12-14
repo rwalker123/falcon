@@ -8,7 +8,8 @@ extends RefCounted
 ## The box takes no input: the chart hit-tests clicks itself so a drag that starts on a box still pans.
 
 ## `unit` an `army` row; `selected` draws the 2px SIGNAL border; `marching` / `problem` say what is under it.
-static func build(unit: Dictionary, size: Vector2, selected: bool, marching: bool, problem: bool) -> PanelContainer:
+static func build(unit: Dictionary, size: Vector2, selected: bool, marching: bool, problem: bool,
+		current_turn: int) -> PanelContainer:
 	var id := ArmyTree.id_of(unit)
 	var box := PanelContainer.new()
 	box.name = HudArmyVocab.CHART_BOX_NODE_FORMAT % id
@@ -80,10 +81,11 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 		line.add_child(warn)
 	column.add_child(line)
 
-	var troops := TroopStatusBar.build(unit) if HudArmyVocab.shows_troops(unit) else null
+	var troops := TroopStatusBar.build(unit, current_turn) if HudArmyVocab.shows_troops(unit) else null
 	if troops != null:
 		column.add_child(troops)
-	var readout := UnitBattleReadout.build(unit)
+	# The cross and the `Broken` line already say it broke, so the readout drops its own `Routed` word here.
+	var readout := UnitBattleReadout.build(unit, troops == null)
 	if readout != null:
 		column.add_child(readout)
 	return box
