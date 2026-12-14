@@ -244,3 +244,22 @@ static func nation_learning() -> Dictionary:
 	return {"learned_level": 3, "learned_word": "Regiment", "next_word": "Division", "battles_fought": 9, "battles_to_next": 5,
 		"guard_cap_tribe": 2, "guard_cap_city": 3,
 		"ladder": LADDER}
+
+const GUARD_NAME := "Reedwater Guard"
+const GUARD_SQUAD := 3
+const GUARD_WANT := 8
+
+## A tribe's guard at 0 soldiers that wants `GUARD_WANT`: a Platoon-size guard over its one empty Squad (the sim refills
+## an empty guard with an empty Squad). The guard belongs to `tribe_id` so the tribe page finds it.
+static func guard_empty(tribe_id: int) -> Array:
+	var guard := _unit(BAND_UNIT, ROOT, KIND_GUARD, 1, "Platoon", GUARD_NAME, "", 0, true, BAND_UNIT, [])
+	guard["tribe"] = tribe_id
+	var squad := _unit(GUARD_SQUAD, BAND_UNIT, KIND_SQUAD, 0, "Squad", "1st Squad", "", 0, false, BAND_UNIT, [])
+	squad["soldiers_want"] = GUARD_WANT
+	return [_root(0, []), guard, squad]
+
+## A FRESH guard: still at Squad size, 0 soldiers and wanting none yet.
+static func guard_fresh(tribe_id: int) -> Array:
+	var guard := _unit(BAND_UNIT, ROOT, KIND_GUARD, 0, "Squad", GUARD_NAME, "", 0, true, BAND_UNIT, [])
+	guard["tribe"] = tribe_id
+	return [_root(0, []), guard]

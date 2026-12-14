@@ -27,7 +27,7 @@ func render(model: Dictionary) -> void:
 	_units = model.get("units", [])
 	HudWidgets.clear_children(self)
 	add_child(_plain_label(HudArmyVocab.PANEL_TITLE, HudStyle.INK_FAINT, HudArmyVocab.SMALL_FONT_SIZE))
-	if _units.is_empty():
+	if ArmyReport.armies(_units).is_empty():
 		var empty := _plain_label(HudArmyVocab.NO_ARMY_TEXT, HudStyle.INK_FAINT, HudArmyVocab.SMALL_FONT_SIZE)
 		empty.name = "NoArmy"
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -78,7 +78,7 @@ func _build_rows() -> Control:
 		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(name_label)
-		var soldiers := _plain_label(str(int(army.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))), HudStyle.INK_DIM,
+		var soldiers := _plain_label(ArmyTree.warriors_text(int(army.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))), HudStyle.INK_DIM,
 			HudArmyVocab.SMALL_FONT_SIZE)
 		soldiers.name = "ArmySoldiers"
 		soldiers.size_flags_vertical = Control.SIZE_SHRINK_CENTER

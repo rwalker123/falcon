@@ -9,7 +9,7 @@ extends RefCounted
 ## the way the faction page builds it (`build_zone`) and hosted on a card here; the view opens through the one entry
 ## point, `open_view`.
 
-const EXPECTED_CHECKPOINTS := 60
+const EXPECTED_CHECKPOINTS := 62
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -26,6 +26,7 @@ func run(harness) -> void:
 	h._hud.unit_order_requested.connect(func(payload: Dictionary) -> void: sent.append(payload))
 	var oob = h._hud.order_of_battle()
 	await _tribe_ten(oob)
+	await _guard_empty_tab(oob)
 	await _city(oob)
 	await _nation(oob)
 	_assert_command_lines()
@@ -90,6 +91,18 @@ func _tribe_ten(oob) -> void:
 	await h._save("oob_view_tribe_ten")
 	oob.close()
 	h._assert_hud("oob view: closing puts the view away", not oob.is_open())
+
+## A guard at 0 soldiers still has its row on the tab (and the "No army yet" state is for no army at all).
+func _guard_empty_tab(oob) -> void:
+	h._hud.update_army(ArmyFx.guard_empty(ArmyFx.TRIBE_ID))
+	h._hud.update_army_learning(ArmyFx.tribe_ten_learning())
+	var tab: OrderOfBattlePanel = await _tab("oob_tab_guard_empty")
+	var row := tab.find_child(HudArmyVocab.ARMY_ROW_NODE_FORMAT % ArmyFx.BAND_UNIT, true, false)
+	h._assert_hud("oob tab: a guard at 0 soldiers has its row, reading '0 soldiers'",
+		row != null and _text_of(row, "ArmySoldiers") == "0 soldiers" and tab.find_child("NoArmy", true, false) == null)
+	_drop_tab()
+	h._hud.update_army([])
+	await h._settle()
 
 func _city(oob) -> void:
 	h._hud.update_army(ArmyFx.city_hundreds())

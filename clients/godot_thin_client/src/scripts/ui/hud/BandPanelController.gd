@@ -70,7 +70,8 @@ signal tribe_command_requested(payload: Dictionary)
 # `render_faction` threads in, and this controller is the signal's only emitter.
 signal open_borders_requested(payload: Dictionary)
 # The tribe page's guard line was pressed: open the order of battle. Relayed to HudLayer's order-of-battle controller.
-signal order_of_battle_requested
+## The tribe page's guard link: the unit the order of battle opens on.
+signal order_of_battle_requested(unit_id: int)
 # The militia card's count stepper (`{ faction, band_id, militia }`, spelled by `Main.format_warrior_settings`) and its
 # war party form (`{ verb: war_party, faction, band_id, warriors, target_band, food? }`, spelled by
 # `Main.format_unit_order`): both relayed by HudLayer.
@@ -9625,11 +9626,14 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
         "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
         "band_id": int(band.get("band_id", HudConst.NO_BAND_ID)), "militia": militia})
     page.on_militia_alert = func(band: Dictionary) -> void: MilitiaCard.open_equipment(_host, band, _item_display_names)
-    page.on_guard = func() -> void: order_of_battle_requested.emit()
+    page.on_guard = func(unit_id: int) -> void: order_of_battle_requested.emit(unit_id)
     var government := HudArmyVocab.GUARD_GOVERNMENT_CITY if is_city else HudArmyVocab.GUARD_GOVERNMENT_TRIBE
     if _army_units_provider.is_valid():
-        page.guard_soldiers = ArmyTree.guard_soldiers(_army_units_provider.call(),
-            TribeRoster.tribe_id_of(first), government)
+        var army: Array = _army_units_provider.call()
+        page.guard = ArmyTree.guard_unit(army, TribeRoster.tribe_id_of(first), government)
+        if not page.guard.is_empty():
+            page.guard_want = ArmyTree.guard_want(army, page.guard)
+            page.guard_target = ArmyTree.guard_open_target(army, page.guard)
     page.build_rows = _build_tribe_band_rows
     page.branch_label = _tribe_branch_label
     page.rung_line = _tribe_rung_line

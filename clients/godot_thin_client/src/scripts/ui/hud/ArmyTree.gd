@@ -124,13 +124,33 @@ static func squads_of_band(units: Array, band_id: int) -> Array:
 ## `government` word), read off the army section -- never summed from the bands' `levied_soldiers`, which counts
 ## what the bands gave and not what the guard holds. 0 when that government has no guard yet.
 static func guard_soldiers(units: Array, government_id: int, government: String) -> int:
+	return int(guard_unit(units, government_id, government).get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
+
+## **THE GUARD UNIT** a government raised: `{}` only in a sub-turn gap, since the sim keeps one for every tribe and city
+## while it exists (it is never disbanded, and an empty one is refilled with an empty Squad).
+static func guard_unit(units: Array, government_id: int, government: String) -> Dictionary:
 	for unit_variant in units:
 		var unit: Dictionary = unit_variant
 		if kind_of(unit) == HudArmyVocab.KIND_GUARD and bool(unit.get(HudArmyVocab.UNIT_HAS_TRIBE_KEY, false)) \
 				and int(unit.get(HudArmyVocab.UNIT_TRIBE_KEY, -1)) == government_id \
 				and String(unit.get("government", "")) == government:
-			return int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
-	return 0
+			return unit
+	return {}
+
+## The soldiers a guard is asked to hold: the sum of its Squads' `soldiers_want`.
+static func guard_want(units: Array, guard: Dictionary) -> int:
+	var total := 0
+	for squad in squads_under(units, id_of(guard)):
+		total += int((squad as Dictionary).get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0))
+	return total
+
+## **WHERE THE GUARD LINK LANDS**: the guard's Squad when it is empty or holds exactly one (so the soldiers stepper is
+## right there), else the guard itself.
+static func guard_open_target(units: Array, guard: Dictionary) -> int:
+	var squads := squads_under(units, id_of(guard))
+	if squads.size() == 1 or (int(guard.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) == 0 and not squads.is_empty()):
+		return id_of(squads[0])
+	return id_of(guard)
 
 ## The soldiers standing at `band_id`'s camp: its Squads that are home.
 static func camp_soldiers(units: Array, band_id: int) -> int:

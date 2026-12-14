@@ -827,7 +827,7 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: warrior_settings_requested.emit(payload))
     _bandpanel.war_party_requested.connect(
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
-    _bandpanel.order_of_battle_requested.connect(func() -> void: _order_of_battle.open())
+    _bandpanel.order_of_battle_requested.connect(func(unit_id: int) -> void: _order_of_battle.open_view(unit_id))
     _bandpanel.diplomacy_command_requested.connect(
         func(payload: Dictionary) -> void: diplomacy_command_requested.emit(payload))
     # The work row's in-flight build chip joins the site sheet's `Stop building` on the ONE

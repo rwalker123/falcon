@@ -48,7 +48,12 @@ still short (`Not enough scouts: Greyfen's side sees only +1 of +2 tiles`, or `.
 are ignored. `scouting_stretch` is a fraction (the member's share of the edge), read as a float: an `int()` of it read
 every share below 1 as 0 and the line counted no scouts. A member's own Scout card states the tribe's range in tiles,
 not a head count, so lent heads do not change it. The levy ceiling is a
-four-way option picker. No morale, growth or other per-band vital. The Work zone: a Bands section, then Shared works.
+four-way option picker. Under it, `TribePage._build_guard_line` names the tribe's guard **whenever the guard
+unit exists** (`ArmyTree.guard_unit`), never on its soldier count: the sim gives every tribe a guard each turn
+and removes it only with the tribe, so a guard at 0 soldiers (new, or wiped out) is the normal case the line
+must serve. It reads `<guard name> · N soldiers`, or `N of M soldiers` while the guard wants more than stand
+(`ArmyTree.guard_want`), plus `Order of battle →`, which opens the full view on `ArmyTree.guard_open_target` (the
+guard's one Squad, so its soldier stepper is in front of the player). No guard unit (a sub-turn gap) draws no line. No morale, growth or other per-band vital. The Work zone: a Bands section, then Shared works.
 
 - A band line: a `DisclosureTriangle` fold, the underlined name (drills in), `N jobs · N for the tribe · N idle` (zero
   parts dropped; standing roles are not jobs; "for the tribe" is a ROW count), and the crew number over a three-way bar

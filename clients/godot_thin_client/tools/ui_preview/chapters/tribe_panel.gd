@@ -11,9 +11,10 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED THROUGH THE REAL EMITTERS** - a press on the control, the HUD signal it
 ## raises, and `Main.format_tribe_command` / `format_tribe_scout` / `format_chief_proposal` spelling it.
 
-const EXPECTED_CHECKPOINTS := 74
+const EXPECTED_CHECKPOINTS := 82
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const DoorQ := preload("res://tools/ui_preview/door_query.gd")
 const NodeQuery := preload("res://tools/ui_preview/node_query.gd")
 const LandReadouts := preload("res://tools/ui_preview/chapters/land_readouts.gd")
@@ -55,6 +56,43 @@ const TALL_EXTRA_ROWS := 6
 const CHIEF_NAME := "Orrin"
 ## A sim-minted name longer than the dock: the band line must clip it, not widen the panel.
 const LONG_BAND_NAME := "Greyfen-upon-the-Long-and-Winding-Reedwater-Marshes-of-the-North"
+
+## **A GUARD AT 0 SOLDIERS IS STILL A GUARD** (issue #981 playtest): the line and the link are always there, the link
+## opens the order of battle on the Squad (or the Squad-size guard itself), and "N of M" appears while it wants more.
+func _guard_empty() -> void:
+	var bandpanel = h._hud._bandpanel
+	var oob = h._hud.order_of_battle()
+	h._hud.update_army(ArmyFx.guard_empty(TRIBE_ID))
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	var line := _panel().find_child("GuardLine", true, false)
+	h._assert_hud("guard 0/8: the line reads 'Reedwater Guard · 0 of 8 soldiers' (got '%s')" % _labels_text(line),
+		_labels_text(line).contains("Reedwater Guard · 0 of 8 soldiers"))
+	await h._save("tribe_guard_empty")
+	var link := line.find_child("GuardLink", true, false) as Button
+	h._assert_hud("guard 0/8: the guard link is present", link != null)
+	if link != null:
+		link.pressed.emit()
+		await h._settle()
+		h._assert_hud("guard 0/8: the link opens the view with the guard's Squad selected",
+			oob.is_open() and oob.selected_id() == ArmyFx.GUARD_SQUAD)
+		oob.close()
+	h._hud.update_army(ArmyFx.guard_fresh(TRIBE_ID))
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	line = _panel().find_child("GuardLine", true, false)
+	h._assert_hud("fresh guard: the line reads 'Reedwater Guard · 0 soldiers' (got '%s')" % _labels_text(line),
+		_labels_text(line).contains("Reedwater Guard · 0 soldiers") and not _labels_text(line).contains("0 of"))
+	link = line.find_child("GuardLink", true, false) as Button
+	h._assert_hud("fresh guard: the link is present and opens on the guard itself (a Squad-size guard)", link != null)
+	if link != null:
+		link.pressed.emit()
+		await h._settle()
+		h._assert_hud("fresh guard: the view opens with the guard selected", oob.is_open() and oob.selected_id() == ArmyFx.BAND_UNIT)
+		oob.close()
+	h._hud.update_army([])
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
 
 func _member(spec: Dictionary, in_tribe: bool, short_stretch: bool) -> Dictionary:
 	var band := BandFx.band_fixture()
@@ -228,8 +266,9 @@ func run(harness) -> void:
 	h._assert_hud("the tribe page gives each member band a militia stepper row",
 		_panel().find_children("MilitiaRow", "HBoxContainer", true, false).size() == 3)
 	var guard_line := _panel().find_child("GuardLine", true, false)
-	h._assert_hud("the tribe page's levy block carries a guard line (nobody levied yet)",
-		guard_line != null and _labels_text(guard_line).contains(HudBattleVocab.GUARD_NONE_LINE))
+	h._assert_hud("the tribe page's levy block shows no guard line while the army section has no guard unit",
+		guard_line != null and _labels_text(guard_line) == "" and guard_line.find_child("GuardLink", true, false) == null)
+	await _guard_empty()
 
 	# ---- the sub-line and crew bar arithmetic -----------------------------------------------------------
 	var split := TribeRoster.crew_split(h._hud._band_labor, roster[1], TribeRoster.works(roster))
