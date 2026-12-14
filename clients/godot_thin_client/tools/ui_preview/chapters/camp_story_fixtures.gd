@@ -29,6 +29,10 @@ static func camp() -> Dictionary:
 	band["current_x"] = CAMP_X
 	band["current_y"] = CAMP_Y
 	band["working_age"] = CAMP_WORKERS + HOME_WARRIORS
+	# Every hand on a job (no idle worker), as a playtest scenario opens: recon may still take one (the sim's
+	# `spare_workers`, working hands less soldiers).
+	band["idle_workers"] = 0
+	band["spare_workers"] = CAMP_WORKERS
 	band["morale"] = 0.82
 	return band
 

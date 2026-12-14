@@ -4114,10 +4114,31 @@ fn handle_send_scout(
     // party lever is a *sampling* bound on the pre-launch estimate tables, never a rule about what
     // may be sent: you cannot detach workers you do not have, and you may detach all the ones you do.
     // The hands the player's own orders (and the walkers) leave; the sim-staffed rows give theirs up.
+    //
+    // **A recon party that follows an army is bounded like a war party**: by the workers to spare
+    // after the Warrior row (`war_party_limit`), so it may take a worker off a job. The next turn's
+    // `LaborAllocation::normalize` sheds the over-committed hand. Every other party keeps the
+    // hands the player's own orders leave.
+    if follow.is_some() {
+        let spare = core_sim::army::march::war_party_limit(&app.world, band.entity).spare;
+        let max_party = spare.min(band_working);
+        if party_workers < 1 || party_workers > max_party {
+            emit_command_failure(
+                app,
+                CommandEventKind::ExpeditionSent,
+                faction,
+                format!(
+                    "Recon party of {} workers invalid — {} has {} workers to spare for a recon party.",
+                    party_workers, band.label, max_party
+                ),
+            );
+            return;
+        }
+    }
     let max_party = band_workforce(app, band.entity)
         .partyable()
         .min(band_working);
-    if party_workers < 1 || party_workers > max_party {
+    if follow.is_none() && (party_workers < 1 || party_workers > max_party) {
         emit_command_failure(
             app,
             CommandEventKind::ExpeditionSent,
@@ -18404,6 +18425,260 @@ mod tests {
             "recalled, not removed"
         );
         assert_eq!(published_follow_unit(&mut app), 0, "recalled: cleared");
+    }
+
+    /// **A band whose every worker is on a need row** (a player-set row, so `partyable` is nothing)
+    /// with an enemy army sighted by its people. Returns `(band, army unit, workers)`.
+    fn band_all_on_a_need_row(
+        app: &mut bevy::prelude::App,
+        faction: FactionId,
+    ) -> (Entity, u64, u32) {
+        const ARMY: u64 = 4242;
+        let band = {
+            let mut query = app
+                .world
+                .query_filtered::<Entity, (With<PopulationCohort>, With<ResidentBand>)>();
+            query.iter(&app.world).next().expect("a resident band")
+        };
+        let herd_id = app
+            .world
+            .resource::<HerdRegistry>()
+            .herds
+            .first()
+            .expect("worldgen seeded a herd")
+            .id
+            .clone();
+        let pool = app.world.get::<PopulationCohort>(band).unwrap().work_pool();
+        {
+            let mut allocation = app.world.get_mut::<LaborAllocation>(band).unwrap();
+            allocation.set_assignment(
+                LaborTarget::Hunt {
+                    fauna_id: herd_id,
+                    floor: 0.5,
+                    move_with_herd: true,
+                },
+                pool,
+                pool,
+                None,
+            );
+            // A need row is held at zero by `set_assignment`; the turn's muster is what puts hands
+            // on it, so the fixture states that muster directly: every hand is on the row.
+            allocation
+                .assignments
+                .iter_mut()
+                .find(|row| row.is_need_row())
+                .expect("the need row exists at zero")
+                .workers = pool;
+        }
+        let tile = app
+            .world
+            .get::<Tile>(
+                app.world
+                    .get::<PopulationCohort>(band)
+                    .unwrap()
+                    .current_tile,
+            )
+            .unwrap()
+            .position;
+        let army = core_sim::army::sighting::SightedArmy {
+            kind: core_sim::army::sighting::SightKind::Army,
+            faction: FactionId(1),
+            name: "Raiders".to_string(),
+            people_name: "Strangers".to_string(),
+            tile: UVec2::new(tile.x + 3, tile.y),
+            size: 4,
+            first_seen_turn: 0,
+            level: 0,
+            level_word: String::new(),
+            status: String::new(),
+            prev_tile: tile,
+            in_sight: true,
+            last_seen_turn: 0,
+            toward_band: None,
+            toward_band_name: String::new(),
+            hexes_away: 0,
+            turns_to_reach: 0,
+        };
+        app.world
+            .resource_mut::<core_sim::army::sighting::SightedArmies>()
+            .by_people
+            .entry(faction)
+            .or_default()
+            .insert(core_sim::army::UnitId(ARMY), army);
+        (band, ARMY, pool)
+    }
+
+    fn published_band_row(app: &mut bevy::prelude::App, band_id: u64) -> (u32, u32) {
+        use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+        recapture_snapshot_in_place(&mut app.world);
+        let seat = app
+            .world
+            .resource::<SnapshotHistory>()
+            .primary_audience()
+            .expect("a snapshot was captured");
+        let bytes = app
+            .world
+            .resource_mut::<SnapshotHistory>()
+            .publish_full_frame_for(seat)
+            .expect("the seat has a frame");
+        let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
+        let section = envelope
+            .payload_as_snapshot()
+            .expect("a snapshot")
+            .population()
+            .and_then(|section| section.populations())
+            .expect("a population section");
+        let row = section
+            .iter()
+            .find(|cohort| cohort.bandId() == band_id)
+            .expect("the band's row");
+        (row.spareWorkers(), row.warPartyMax())
+    }
+
+    fn expedition_count(app: &mut bevy::prelude::App) -> usize {
+        let mut query = app.world.query_filtered::<Entity, With<Expedition>>();
+        query.iter(&app.world).count()
+    }
+
+    /// **A recon follow party takes a worker off a job**, bounded by the war party's workers to
+    /// spare; the next turn's shed trims the over-committed row and says so. The same band's plain
+    /// expedition is refused (every hand is on a player-set row), and a recon over the spare count
+    /// is refused naming it. `spareWorkers` is on the encoded frame.
+    #[test]
+    fn a_recon_follow_party_may_take_a_worker_off_a_job_and_the_shed_trims_the_row() {
+        let mut app = build_world_app();
+        app.world
+            .insert_resource(CommandSenderResource(unbounded::<CommandDelivery>().0));
+        let faction = FactionId(0);
+        let (band, army, pool) = band_all_on_a_need_row(&mut app, faction);
+        let band_id = app.world.get::<BandId>(band).expect("band id").0;
+        assert!(pool >= 2, "the fixture needs a band with hands to spare");
+        let workforce = band_workforce(&app, band);
+        assert_eq!(
+            workforce.partyable(),
+            0,
+            "every hand is on a player-set row"
+        );
+        assert_eq!(
+            published_band_row(&mut app, band_id).0,
+            pool,
+            "spareWorkers is the work pool less the Warrior row"
+        );
+
+        let target = app
+            .world
+            .get::<Tile>(
+                app.world
+                    .get::<PopulationCohort>(band)
+                    .unwrap()
+                    .current_tile,
+            )
+            .unwrap()
+            .position;
+        // A plain expedition has no hands to take.
+        handle_send_scout(
+            &mut app,
+            faction,
+            None,
+            1,
+            target.x + 3,
+            target.y,
+            None,
+            Vec::new(),
+            sim_runtime::StrangersKind::Keep,
+            None,
+        );
+        assert_eq!(
+            expedition_count(&mut app),
+            0,
+            "a plain party is still refused"
+        );
+
+        // A recon over the spare count is refused, naming it.
+        handle_send_scout(
+            &mut app,
+            faction,
+            None,
+            pool + 1,
+            target.x + 3,
+            target.y,
+            None,
+            Vec::new(),
+            sim_runtime::StrangersKind::Keep,
+            Some(army),
+        );
+        assert_eq!(
+            expedition_count(&mut app),
+            0,
+            "over the spare count is refused"
+        );
+        let refusal = app
+            .world
+            .resource::<CommandEventLog>()
+            .iter()
+            .filter(|entry| entry.kind == CommandEventKind::ExpeditionSent)
+            .last()
+            .expect("a refusal line")
+            .detail
+            .clone()
+            .unwrap_or_default();
+        assert!(
+            refusal.contains(&format!("{pool} workers to spare")),
+            "{refusal}"
+        );
+
+        // One worker goes, off the job.
+        handle_send_scout(
+            &mut app,
+            faction,
+            None,
+            1,
+            target.x + 3,
+            target.y,
+            None,
+            Vec::new(),
+            sim_runtime::StrangersKind::Keep,
+            Some(army),
+        );
+        assert_eq!(expedition_count(&mut app), 1, "the recon party went");
+        let party = {
+            let mut query = app.world.query_filtered::<Entity, With<Expedition>>();
+            query.iter(&app.world).next().unwrap()
+        };
+        assert!(
+            app.world
+                .get::<Expedition>(party)
+                .unwrap()
+                .scout_pack
+                .follow
+                .is_some(),
+            "it follows the army"
+        );
+
+        let events_before = app.world.resource::<CommandEventLog>().iter().count();
+        // The labor pass alone: the party is still out, so the band has one hand fewer than the
+        // row holds.
+        bevy_ecs::system::RunSystemOnce::run_system_once(
+            &mut app.world,
+            core_sim::advance_labor_allocation,
+        );
+        let available = app.world.get::<PopulationCohort>(band).unwrap().work_pool();
+        let committed = app
+            .world
+            .get::<LaborAllocation>(band)
+            .unwrap()
+            .assigned_total();
+        assert!(
+            committed <= available,
+            "the row was trimmed to the hands left: {committed} of {available}"
+        );
+        let fed = app
+            .world
+            .resource::<CommandEventLog>()
+            .iter()
+            .skip(events_before)
+            .any(|entry| entry.kind == CommandEventKind::Hunt);
+        assert!(fed, "the shed was announced on the hunt row's feed line");
     }
 
     #[test]

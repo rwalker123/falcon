@@ -3977,6 +3977,9 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         war_party_max: warrior_card.as_ref().map_or(0, |(alloc, _)| {
             crate::army::march::war_party_limit_of(alloc, cohort).max()
         }),
+        spare_workers: warrior_card.as_ref().map_or(0, |(alloc, _)| {
+            crate::army::march::war_party_limit_of(alloc, cohort).spare
+        }),
         culture_traits,
         culture_ancestor_pull,
         culture_drift_source_band: culture_drift.map_or(0, |pull| pull.source),

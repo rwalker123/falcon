@@ -309,7 +309,8 @@ of another people as a detached party; the unit stays in the order of battle, ma
   party can take: the lesser of the band's militia and its **workers to spare** (`work_pool` less the Warrior row). The
   count refusals read it and name the binding side ("Band 1 has 6 workers to spare; 10 cannot be sent."), and the
   snapshot publishes `.max()` as `PopulationCohortState.warPartyMax` (own bands only, appended last; native key
-  `war_party_max`), beside `militia`.
+  `war_party_max`), beside `militia`. `.spare` is published as
+  `PopulationCohortState.spareWorkers` (own bands only, appended last; native key `spare_workers`).
 - **A refused `war_party` files a row labelled "War party not sent"** (`WAR_PARTY_REFUSED_LABEL`, `handle_unit_order` in
   `bin/server.rs`), the reason as its detail, on the same `BattleRound` channel. Every other `unit_*` refusal keeps the
   channel's `"<kind> failed"` label (`command_failure_entry`); the label is composed in the sim, not the client.
@@ -499,6 +500,9 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   when the army is destroyed or walking home, is out of sight for `war.scout_follow_lose_turns` (2) turns, or the
   provisions no longer cover the walk home plus one turn (`workers x provision_upkeep_per_worker x (turns_home + 1)`).
   `recall_expedition` clears the follow too. State: `ScoutPack.follow` (`ScoutFollow { unit, lost_turns }`).
+  A recon follow party is bounded by the war party's workers to spare (`war_party_limit(..).spare`), not by
+  `partyable`, so it may take a worker off a job; the next turn's `LaborAllocation::normalize` sheds the over-committed
+  row through the shedding order and `announce_shed_crew` files the feed line. Every other expedition keeps `partyable`.
 - **Recon parties are seen and chased (`army/sighting.rs`, `battle/recon.rs`).** ONE function, `sighting::seen_from(kind,
   distance, war)`, answers who sees what for every observer (an away unit, a recon party, a camp): an army is seen within
   `war.unit_sight_tiles`; a recon party only within `unit_sight_tiles - war.scout_conceal_tiles` (opening 1). A recon

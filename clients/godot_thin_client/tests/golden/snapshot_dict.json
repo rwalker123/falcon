@@ -18911,6 +18911,7 @@
       "settlement_stage_id": "populations[0].settlement_stage.id",
       "settlement_stage_label": "populations[0].settlement_stage.label",
       "size": 115,
+      "spare_workers": 27,
       "spoil_ahead": [
         {
           "food": 68.089996,
@@ -23546,6 +23547,7 @@
       "settlement_stage_id": "populations[1].settlement_stage.id",
       "settlement_stage_label": "populations[1].settlement_stage.label",
       "size": 14,
+      "spare_workers": 120,
       "spoil_ahead": [
         {
           "food": 27.870001,
@@ -28288,6 +28290,7 @@
       "settlement_stage_id": "populations[2].settlement_stage.id",
       "settlement_stage_label": "populations[2].settlement_stage.label",
       "size": 157,
+      "spare_workers": 53,
       "spoil_ahead": [
         {
           "food": 70.010002,
@@ -32923,6 +32926,7 @@
       "settlement_stage_id": "populations[3].settlement_stage.id",
       "settlement_stage_label": "populations[3].settlement_stage.label",
       "size": 96,
+      "spare_workers": 138,
       "spoil_ahead": [
         {
           "food": 77.330002,

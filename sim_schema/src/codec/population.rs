@@ -1301,6 +1301,7 @@ fn create_populations<'a>(
                     unableToWork: cohort.unable_to_work,
                     expeditionFollowUnit: cohort.expedition_follow_unit,
                     warPartyMax: cohort.war_party_max,
+                    spareWorkers: cohort.spare_workers,
                 },
             )
         })
@@ -2023,6 +2024,7 @@ fn decode_population(
         unable_to_work: cohort.unableToWork(),
         expedition_follow_unit: cohort.expeditionFollowUnit(),
         war_party_max: cohort.warPartyMax(),
+        spare_workers: cohort.spareWorkers(),
         food_income: cohort.foodIncome(),
         food_consumption: cohort.foodConsumption(),
         hunt_per_worker_provisions: cohort.huntPerWorkerProvisions(),

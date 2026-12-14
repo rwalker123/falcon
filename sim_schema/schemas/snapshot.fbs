@@ -1842,6 +1842,9 @@ table PopulationCohortState {
   // The most a war party raised from this band can take this turn: min(militia, working-age workers to
   // spare after the Warrior row). Own resident bands only (0 elsewhere). Appended last.
   warPartyMax:uint = 0;
+  // Working-age workers not already soldiers (the Warrior row): the bound on a recon follow party and on a
+  // war party's head count. Own resident bands only (0 elsewhere). Appended last.
+  spareWorkers:uint = 0;
 }
 
 

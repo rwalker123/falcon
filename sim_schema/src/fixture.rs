@@ -767,6 +767,7 @@ fn seed_snapshot() -> WorldSnapshot {
         // each kind, so a dropped key shows.
         cohort.militia = 7;
         cohort.war_party_max = 5;
+        cohort.spare_workers = 6;
         cohort.levied_soldiers = 4;
         cohort.levy_government = "Kestrel tribe Guard".to_string();
         cohort.army_toe = rows();

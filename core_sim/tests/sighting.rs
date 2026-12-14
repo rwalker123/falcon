@@ -1683,6 +1683,7 @@ fn war_party_max_on_the_frame_is_the_lesser_of_the_militia_and_the_workers_to_sp
         .expect("the band's row");
     assert_eq!(row.militia, 10);
     assert_eq!(row.war_party_max, 6, "spare (6) is under the militia (10)");
+    assert_eq!(row.spare_workers, 6, "spareWorkers is the workers to spare");
     let over = war_party_at_unit(&mut rig.app, rig.home_id, 7, rig.rival_id.0, 0).unwrap_err();
     assert!(
         over.contains("6 workers to spare") && over.contains("7 cannot be sent"),

@@ -101,6 +101,8 @@ const WAR_PARTY_NODE_SEND := "WarPartySend"
 const WAR_PARTY_NODE_CAN_GO := "WarPartyCanGo"
 ## The cohort's own count of how many a war party can take this turn (militia and workers to spare).
 const WAR_PARTY_MAX_KEY := "war_party_max"
+## The band's working hands less its soldiers (`PopulationCohortState.spareWorkers`): what a recon party may take.
+const SPARE_WORKERS_KEY := "spare_workers"
 const WAR_PARTY_SPIN_WIDTH := 84.0
 const MILITIA_POPOVER_WIDTH := 360.0
 const GUARD_LINE_FORMAT := "%s Guard · %s"
