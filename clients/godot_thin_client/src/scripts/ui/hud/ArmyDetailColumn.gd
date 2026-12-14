@@ -52,7 +52,7 @@ func build(model: Dictionary) -> void:
 		add_child(_build_menu())
 	if bool(model.get("leader_open", false)):
 		add_child(_build_leader_card())
-	add_child(_build_soldiers_row())
+	add_child(_build_soldiers_block())
 	var tab := String(model.get("tab", HudArmyVocab.TAB_ORDERS))
 	add_child(_build_tabs(tab))
 	var body := UnitDetailView.new()
@@ -214,15 +214,33 @@ func _build_leader_card() -> Control:
 
 # ---- the soldiers row and the tabs ---------------------------------------------------------------------------------
 
-## `10 soldiers  − +` on a Squad (the count alone above it), the unit's status on the right.
+## The soldiers row, and under it the levy note while a Squad at home stands short of its want.
+func _build_soldiers_block() -> Control:
+	var block := VBoxContainer.new()
+	block.add_theme_constant_override("separation", 0)
+	block.add_child(_build_soldiers_row())
+	var standing := int(_unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
+	if ArmyTree.holds_soldiers(_unit) and standing < int(_unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0)) \
+			and not HudArmyVocab.is_away(_unit):
+		var note := _label(HudArmyVocab.SOLDIERS_LEVY_NOTE, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+		note.name = HudArmyVocab.SOLDIERS_LEVY_NOTE_NAME
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		block.add_child(note)
+	return block
+
+## `10 of 28 soldiers  − +` on a Squad (the count alone above it), the unit's status on the right.
 func _build_soldiers_row() -> Control:
 	var row := HBoxContainer.new()
 	row.name = HudArmyVocab.SOLDIERS_ROW_NAME
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.tooltip_text = HudArmyVocab.SOLDIERS_FULLTIME_NOTE
 	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
-	var count := _label(str(int(_unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))), HudStyle.INK,
-		HudArmyVocab.SOLDIERS_COUNT_FONT_SIZE)
+	var standing := int(_unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
+	var wanted := int(_unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, standing))
+	var count_text := str(standing)
+	if ArmyTree.holds_soldiers(_unit) and wanted != standing:
+		count_text = HudArmyVocab.SOLDIERS_COUNT_OF_FORMAT % [standing, wanted]
+	var count := _label(count_text, HudStyle.INK, HudArmyVocab.SOLDIERS_COUNT_FONT_SIZE)
 	count.name = HudArmyVocab.SOLDIERS_COUNT_NAME
 	count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(count)

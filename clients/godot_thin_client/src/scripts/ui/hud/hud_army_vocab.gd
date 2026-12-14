@@ -480,6 +480,11 @@ const SOLDIERS_ROW_NAME := "SoldiersRow"
 const SOLDIERS_COUNT_NAME := "SoldiersCount"
 const SOLDIERS_COUNT_FONT_SIZE := 18
 const SOLDIERS_CAPTION := "soldiers"
+## `10 of 28 soldiers`: standing of the want, where a Squad asks for more (or fewer) than stand.
+const SOLDIERS_OF_FORMAT := "%d of %d soldiers"
+const SOLDIERS_COUNT_OF_FORMAT := "%d of %d"
+const SOLDIERS_LEVY_NOTE := "More come from the bands each turn, as the levy allows."
+const SOLDIERS_LEVY_NOTE_NAME := "LevyNote"
 const SOLDIERS_LESS_NAME := "SoldiersLess"
 const SOLDIERS_MORE_NAME := "SoldiersMore"
 const SOLDIERS_LESS_TEXT := "−"

@@ -9,7 +9,7 @@ extends RefCounted
 ## the way the faction page builds it (`build_zone`) and hosted on a card here; the view opens through the one entry
 ## point, `open_view`.
 
-const EXPECTED_CHECKPOINTS := 62
+const EXPECTED_CHECKPOINTS := 72
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -28,6 +28,7 @@ func run(harness) -> void:
 	await _tribe_ten(oob)
 	await _guard_empty_tab(oob)
 	await _city(oob)
+	await _soldiers_want(oob)
 	await _nation(oob)
 	_assert_command_lines()
 	oob.close()
@@ -103,6 +104,86 @@ func _guard_empty_tab(oob) -> void:
 	_drop_tab()
 	h._hud.update_army([])
 	await h._settle()
+
+## A Squad's soldiers: `10 of 28` while it stands short of its want, `8` when equal; + moves the SHOWN want at once; and
+## the troop bar describes the last battle, so a changed want leaves it where it was.
+func _soldiers_want(oob) -> void:
+	var units := ArmyFx.two_level()
+	for unit in units:
+		if int(unit["id"]) == ArmyFx.HOME:
+			unit["warriors"] = 10
+			unit["soldiers_want"] = 28
+	h._hud.update_army(units)
+	h._hud.update_army_learning(ArmyFx.learning())
+	oob.open_view(ArmyFx.HOME)
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	h._assert_hud("oob soldiers: standing 10 of want 28 reads '10 of 28' beside 'soldiers' (got '%s')" % _text_of(view, "SoldiersCount"),
+		_text_of(view, "SoldiersCount") == "10 of 28" and _text_of_caption(view) == "soldiers")
+	h._assert_hud("oob soldiers: the levy line is shown under it",
+		_text_of(view, "LevyNote") == "More come from the bands each turn, as the levy allows.")
+	h._assert_hud("oob soldiers: the box says '10 of 28 soldiers' too",
+		_text_of(view.find_child("Unit_%d" % ArmyFx.HOME, true, false), "Warriors") == "10 of 28 soldiers")
+	await h._save("oob_soldiers_short")
+	(view.find_child("SoldiersMore", true, false) as Button).pressed.emit()
+	await h._settle()
+	h._assert_hud("oob soldiers: pressing + shows the new want at once ('10 of 29')",
+		_text_of(view, "SoldiersCount") == "10 of 29"
+		and _text_of(view.find_child("Unit_%d" % ArmyFx.HOME, true, false), "Warriors") == "10 of 29 soldiers")
+	units = ArmyFx.two_level()
+	for unit in units:
+		if int(unit["id"]) == ArmyFx.HOME:
+			unit["warriors"] = 8
+			unit["soldiers_want"] = 8
+	oob.close()
+	h._hud.update_army(units)
+	oob.open_view(ArmyFx.HOME)
+	await h._settle()
+	view = oob.view_node()
+	h._assert_hud("oob soldiers: standing 8 of want 8 reads '8' beside 'soldiers' with no levy line",
+		_text_of(view, "SoldiersCount") == "8" and _text_of_caption(view) == "soldiers"
+		and view.find_child("LevyNote", true, false) == null)
+
+	# A fought unit: the bar and its tooltip are the battle's, whatever the want becomes.
+	units = ArmyFx.two_level()
+	for unit in units:
+		if int(unit["id"]) == ArmyFx.HOME:
+			unit["warriors"] = 10
+			unit["soldiers_want"] = 28
+			unit["has_battle"] = true
+			unit["fallen_last_battle"] = 4
+			unit["last_battle_turn"] = 1
+	oob.close()
+	h._hud.update_army(units)
+	oob.open_view(ArmyFx.HOME)
+	await h._settle()
+	view = oob.view_node()
+	var box := view.find_child("Unit_%d" % ArmyFx.HOME, true, false)
+	var bar = box.find_child("TroopBar", true, false)
+	var tip_before: String = bar.tooltip_text
+	var shares_before := [bar.stand, bar.fallen, bar.wounded]
+	h._assert_hud("oob soldiers: the bar's tooltip says it started with 14 (10 standing + 4 fallen), not the want (got '%s')" % tip_before,
+		tip_before == "Ashfell Squad started with 14. Blue still standing, red fallen in its last battle (10 standing, 4 fallen). The white tick is where it breaks.")
+	(view.find_child("SoldiersMore", true, false) as Button).pressed.emit()
+	await h._settle()
+	view = oob.view_node()
+	box = view.find_child("Unit_%d" % ArmyFx.HOME, true, false)
+	bar = box.find_child("TroopBar", true, false)
+	h._assert_hud("oob soldiers: changing the want left the bar and its tooltip exactly as they were",
+		_text_of(view, "SoldiersCount") == "10 of 29" and bar.tooltip_text == tip_before
+		and [bar.stand, bar.fallen, bar.wounded] == shares_before)
+	var line := box.find_child("TroopStatusLine", true, false) as Label
+	h._assert_hud("oob soldiers: the clipped troop line carries its full text as the tooltip ('%s')" % line.text,
+		line != null and line.text != "" and line.tooltip_text == line.text)
+	await h._save("oob_soldiers_fought")
+	oob.close()
+	h._hud.update_army([])
+	await h._settle()
+
+func _text_of_caption(view: Node) -> String:
+	var count := view.find_child("SoldiersCount", true, false)
+	var row := count.get_parent()
+	return (row.get_child(1) as Label).text
 
 func _city(oob) -> void:
 	h._hud.update_army(ArmyFx.city_hundreds())

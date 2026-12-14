@@ -206,6 +206,14 @@ static func level_mark(level: int) -> String:
 	var marks: Array = HudArmyVocab.LEVEL_MARKS
 	return String(marks[clampi(level, 0, marks.size() - 1)])
 
+## `10 of 28 soldiers` on a Squad whose want differs from what stands, else `10 soldiers`.
+static func soldiers_text(unit: Dictionary) -> String:
+	var standing := int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
+	var want := int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, standing))
+	if holds_soldiers(unit) and want != standing:
+		return HudArmyVocab.SOLDIERS_OF_FORMAT % [standing, want]
+	return warriors_text(standing)
+
 static func warriors_text(count: int) -> String:
 	return HudArmyVocab.WARRIORS_ONE if count == 1 else HudArmyVocab.WARRIORS_FORMAT % count
 

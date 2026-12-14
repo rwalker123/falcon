@@ -367,7 +367,7 @@ func _get_tooltip(at_position: Vector2) -> String:
 			return String(_ghost_hit.get("tip", ""))
 		_:
 			var by_id := ArmyTree.index(_model.get("units", []))
-			return ArmyBox.tooltip(by_id.get(int(hit["id"]), {}))
+			return ArmyBox.tooltip(by_id.get(int(hit["id"]), {}), int(_model.get("turn", 0)))
 
 ## The connector lines, drawn under the boxes.
 class ChartLines extends Control:

@@ -48,6 +48,8 @@ static func build(unit: Dictionary, current_turn: int) -> Control:
 		status.add_theme_font_size_override("font_size", HudCampStoryVocab.SMALL_FONT_SIZE)
 		status.add_theme_color_override("font_color", HudStyle.DANGER if broken else HudStyle.INK_DIM)
 		status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# The box is narrow and the ellipsis cuts the line, so the whole of it rides the tooltip.
+		status.tooltip_text = words
 		column.add_child(status)
 	return column
 

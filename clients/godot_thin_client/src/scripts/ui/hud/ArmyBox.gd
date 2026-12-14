@@ -59,7 +59,7 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	line.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
 	var soldiers := Label.new()
 	soldiers.name = "Warriors"
-	soldiers.text = ArmyTree.warriors_text(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)))
+	soldiers.text = ArmyTree.soldiers_text(unit)
 	soldiers.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	soldiers.add_theme_font_size_override("font_size", HudArmyVocab.BOX_SOLDIERS_FONT_SIZE)
 	soldiers.add_theme_color_override("font_color", HudStyle.INK_DIM)
@@ -91,7 +91,15 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	return box
 
 ## The tooltip on a box: `name · size · led by <leader>` or `… · no leader`.
-static func tooltip(unit: Dictionary) -> String:
+static func tooltip(unit: Dictionary, current_turn: int) -> String:
+	var line := _tooltip_head(unit)
+	if HudArmyVocab.shows_troops(unit):
+		var troops := HudCampStoryVocab.troop_status(unit, current_turn)
+		if troops != "":
+			line += "\n" + troops
+	return line
+
+static func _tooltip_head(unit: Dictionary) -> String:
 	var leader := String(unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")).strip_edges()
 	var unit_name := String(unit.get(HudArmyVocab.UNIT_NAME_KEY, ""))
 	var word := String(unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, ""))

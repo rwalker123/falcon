@@ -55,6 +55,9 @@ var _targets: Array = []
 var _bands_provider: Callable = Callable()
 ## The HUD's current turn (`HudBandLaborState.current_turn`): a `Callable() -> int`, which a box's battle line is told against.
 var _turn_provider: Callable = Callable()
+## `{unit id: {want, turn}}`: a Squad's want as the player just set it, shown until a snapshot carries the same want (or
+## the turn moves on and the sim has had its say).
+var _pending_wants: Dictionary = {}
 var _band_slices: Dictionary = {}
 ## The snapshot's `army_learning` (`{learned_word, next_word, battles_to_next, ...}`).
 var _learning: Dictionary = {}
@@ -242,6 +245,7 @@ func update_army(list: Variant) -> void:
 	if list == _units:
 		return
 	_units = list
+	_settle_pending_wants()
 	_settle_view()
 	_render()
 
@@ -331,6 +335,7 @@ func escape() -> void:
 
 func close() -> void:
 	_view_open = false
+	_pending_wants.clear()
 	_chooser = {}
 	_reset_detail_state()
 	disarm_pick()
@@ -517,6 +522,9 @@ func _cancel_rename() -> void:
 
 ## A command from the detail column. Move and Disband put the menu away.
 func _on_detail_command(payload: Dictionary) -> void:
+	if String(payload.get(HudArmyVocab.VERB_KEY, "")) == HudArmyVocab.VERB_RESIZE:
+		_pending_wants[int(payload.get(HudArmyVocab.PAYLOAD_UNIT, 0))] = {
+			"want": int(payload.get(HudArmyVocab.PAYLOAD_WARRIORS, 0)), "turn": _turn_now()}
 	if [HudArmyVocab.VERB_MOVE, HudArmyVocab.VERB_DISBAND].has(String(payload.get(HudArmyVocab.VERB_KEY, ""))):
 		_menu_open = false
 	_relay(payload)
@@ -638,6 +646,33 @@ func _render() -> void:
 	# The march's target is a click on the MAP, so the view steps aside while the pick is armed.
 	_view.visible = not (not _chooser.is_empty() and _pick_is_armed())
 
+func _turn_now() -> int:
+	return int(_turn_provider.call()) if _turn_provider.is_valid() else 0
+
+## Drop a pending want once the snapshot carries it, or once the turn has moved past the press.
+func _settle_pending_wants() -> void:
+	var by_id := ArmyTree.index(_units)
+	for id in _pending_wants.keys():
+		var unit: Dictionary = by_id.get(id, {})
+		var pending: Dictionary = _pending_wants[id]
+		if unit.is_empty() or int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, -1)) == int(pending["want"]) \
+				or _turn_now() != int(pending["turn"]):
+			_pending_wants.erase(id)
+
+## The units with the player's own pending wants laid over them, so the chart and the column both show the press.
+func _shown_units() -> Array:
+	if _pending_wants.is_empty():
+		return _units
+	var out: Array = []
+	for unit_variant in _units:
+		var unit: Dictionary = unit_variant
+		var id := ArmyTree.id_of(unit)
+		if _pending_wants.has(id):
+			unit = unit.duplicate()
+			unit[HudArmyVocab.UNIT_SOLDIERS_WANT_KEY] = int(_pending_wants[id]["want"])
+		out.append(unit)
+	return out
+
 func _model() -> Dictionary:
 	if _targets_provider.is_valid():
 		_targets = _targets_provider.call()
@@ -646,7 +681,7 @@ func _model() -> Dictionary:
 	if not chooser.is_empty():
 		chooser["armed"] = _pick_is_armed()
 	return {
-		"bands": _band_slices, "units": _units, "folds": _folds, "selected": _selected, "tab": _tab,
+		"bands": _band_slices, "units": _shown_units(), "folds": _folds, "selected": _selected, "tab": _tab,
 		"item_names": _item_names, "chooser": chooser, "learning": _learning, "problem_index": _problem_index,
 		"turn": int(_turn_provider.call()) if _turn_provider.is_valid() else 0, "menu_open": _menu_open, "renaming": _renaming, "draft": _draft, "leader_open": _leader_open,
 	}
