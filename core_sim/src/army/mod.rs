@@ -129,6 +129,8 @@ pub struct LastBattle {
     pub turn: u64,
     /// Whole warriors killed over the battle.
     pub fallen: u32,
+    /// Whole warriors the group fielded going in (its `start_count`), before any casualties.
+    pub strength: u32,
 }
 
 /// Where an away unit is in its march. Mirrors the party's [`crate::ExpeditionPhase`].

@@ -470,23 +470,18 @@ basic.
   income/loss line showing yield forfeited to raids. Consumes only free-form snapshot fields.
   **Testable:** the player can *see* a predator, read the danger of a hunt, and watch warriors
   change the outcome — the loop is legible (the *ui_preview* harness verifies the HUD).
-  - **Sim half — LANDED.** Raids now **forfeit food**: a casualty-causing raid debits
-    `predators.raid_yield_forfeit_fraction` (default **0.25**) of the band's food income from the
-    larder (capped at what it holds), tracked on `LaborAllocation::last_raid_forfeit`
-    (`advance_predator_raids`, `systems/labor.rs`). Two new append-only `PopulationCohortState` wire
-    fields feed the client: **`raidRadius`** (echo of `predators.raid_radius`, so the client can flag a
-    visible aggressive predator that is in exact raid range) and **`raidForfeit`** (the negative
-    food-ledger line, the raid twin of `penFeedUpkeep`). The band food-ledger identity extends to
-    `larder_delta = foodIncome − foodConsumption − penFeedUpkeep − raidForfeit`
-    (`integration_tests/tests/raid_food_ledger.rs`); `raidForfeit` is a past-turn debit and does **not**
-    drain the forward `turnsOfFood` runway. See `.claude/rules/core_sim/combat.md` → "Phase 3".
-  - **Client half — LANDED (this PR).** The native reader decodes `raidRadius`/`raidForfeit` into the
-    cohort dict; `CommandFeedController`'s new extensible `KIND_STYLE` table styles the threat/casualty
+  - **Sim half — LANDED, then the food forfeit was RETIRED (#981).** Raids once **forfeited food**: a
+    casualty-causing raid debited `predators.raid_yield_forfeit_fraction` (0.25) of the band's food income
+    from the larder, published as `PopulationCohortState.raidForfeit` and a term of the food-ledger
+    identity. That lever, field, wire field and ledger term are gone: a raid costs lives and no food.
+    **`raidRadius`** (echo of `predators.raid_radius`, so the client can flag a visible aggressive predator
+    that is in exact raid range) stays. See `.claude/rules/core_sim/combat.md` → "Phase 3".
+  - **Client half — LANDED (this PR).** The native reader decodes `raidRadius` into the cohort dict; `CommandFeedController`'s new extensible `KIND_STYLE` table styles the threat/casualty
     feed events (`predator_raid` → ⚔ crimson, `hunt_danger` → ⚠ amber, reusing the `HudStyle` palette so
     the feed accent matches the map-overlay hues); the Warrior card shows a live **"⚠ Predator nearby —
-    N on guard"** warning (a visible camp-threat predator within `raidRadius` of the band); and the
-    `raidForfeit` **"⚔ Lost to raids"** negative food-ledger line renders beside `penFeedUpkeep`.
-    ui_preview fixtures `predator_feed` / `predator_band_raided` pin both.
+    N on guard"** warning (a visible camp-threat predator within `raidRadius` of the band). The
+    **"⚔ Lost to raids"** food-ledger line it once rendered went with the forfeit (#981).
+    ui_preview fixtures `predator_feed` / `predator_band_raided` pin the rest.
   - **Already shipped in Phase 0/1a (not re-done here):** the prey-sense view ring, the herd-drawer
     `Danger: Hunt · Threat` line + combat-component bars, and **both** map overlays (`hunt_danger` +
     `threat`, native-projected with selector + legend). Phase 3 covered only the genuinely-missing surface.
@@ -529,7 +524,7 @@ basic.
       ecology**, and overhunting the valley feeds you **and** draws the wolves to your door (the
       you-vs-wolves competition loop finally bites).
     - On a fired roll the **standard `resolve_fight` resolves** — Warriors cut the losses, and the
-      casualty + `raidForfeit` outcomes are unchanged (1b/3). Hunger/proximity set the *odds*; a starving
+      casualty outcome is unchanged (1b/3). Hunger/proximity set the *odds*; a starving
       wolf is more likely to come, not a better fighter.
 
   - **Steer-when-starving movement.** A **desperate** predator whose `pursue` finds no reachable prey

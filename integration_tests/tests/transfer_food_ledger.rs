@@ -3,7 +3,7 @@
 //! `PopulationCohortState`'s food ledger is documented, and pinned by two sibling files, as
 //!
 //! ```text
-//! larder_delta == foodIncome − foodConsumption − raidForfeit
+//! larder_delta == foodIncome − foodConsumption
 //! ```
 //!
 //! Every term on the right is about **this** band: what its own workers produced, what its own
@@ -26,7 +26,7 @@
 //! fact — *food that crossed between bands outside income and consumption* — and the identity is now
 //!
 //! ```text
-//! larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled − foodLeftBehind
+//! larder_delta == foodIncome − foodConsumption − foodSpoiled − foodLeftBehind
 //!                 + transferReceived − transferSent − foodIntoStore + foodFromStore - foodMiscounted
 //! ```
 //!
@@ -86,7 +86,6 @@ const FOREIGN_FACTION: core_sim::FactionId = core_sim::FactionId(9);
 struct Ledger {
     income: f32,
     consumption: f32,
-    raid_forfeit: f32,
     /// The food that rotted this turn (#706) — the identity's `spoiled` term.
     spoiled: f32,
     /// The food a long move left behind (#732) — the identity's `left_behind` term.
@@ -103,8 +102,7 @@ struct Ledger {
 impl Ledger {
     /// The identity's right-hand side, with the two new terms.
     fn expected_delta(&self) -> f32 {
-        self.income - self.consumption - self.raid_forfeit - self.spoiled - self.left_behind
-            + self.received
+        self.income - self.consumption - self.spoiled - self.left_behind + self.received
             - self.sent
             - self.into_store
             + self.from_store
@@ -114,7 +112,7 @@ impl Ledger {
     /// The right-hand side **as it read before the transfer terms existed** — what a client
     /// computing the documented identity would have got.
     fn pre_transfer_delta(&self) -> f32 {
-        self.income - self.consumption - self.raid_forfeit - self.spoiled - self.left_behind
+        self.income - self.consumption - self.spoiled - self.left_behind
     }
 }
 
@@ -133,7 +131,6 @@ fn ledger_of(app: &bevy::prelude::App, band: BandId) -> Ledger {
     Ledger {
         income: cohort.food_income,
         consumption: cohort.food_consumption,
-        raid_forfeit: cohort.raid_forfeit,
         spoiled: cohort.food_spoiled,
         left_behind: cohort.food_left_behind,
         received: cohort.transfer_received,

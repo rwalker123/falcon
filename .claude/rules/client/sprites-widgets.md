@@ -404,7 +404,7 @@ and assert the art itself where a host is a `TextureRect` (`Q.has_warn_art`).
 | `warn` | `⚠` | detail rows, work strip, source list, map plates, stop chip | tooltips, mid-sentence prose |
 | `flag` | `⚑` | foreign-rung mark on the selection card (`detail_bbcode` swap), turn-orb opening-loadout and kit-short rows, the loadout reopen pill (`Button` icon) | the scout map marker fallback (`MapView.EXPEDITION_GLYPH`), the Scout verb face and the party-row glyph (both art-first fallbacks) |
 | `craft` | `⚒` | the Materials & Crafting launcher (action registry sprite, tinted by `make_icon_button`), the panel title, the map source badge crew count, the source list crew cell, the overflow `+N ⚒` pill | tooltips |
-| `raid` | `⚔` | the larder's `Lost to raids` breakdown row (the `detail_bbcode` swap), the event dock `predator_raid` row | tooltips |
+| `raid` | `⚔` | the event dock `predator_raid` row | tooltips |
 | `star` | `★` | turn-orb tribe-proposal, city-join and leader-emerged rows, the ranch held-tier disc on the map | tooltips |
 | `urn` | `⚱` | the band detail Beliefs mark and the faction rollup's settling-belief mark, both `HudStyle.BELIEF` | the map's belief place keeps its own `belief/urn.png` and `ANCESTORS_GLYPH` as its fallback |
 

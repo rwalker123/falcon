@@ -90,7 +90,7 @@ LISTS ARE RETIRED" below. **Plus the investment rung**:
 > people eat"* — a question with a consumption clock. Nothing consumes the fodder store on that
 > clock, so a fodder timetable would answer a question nobody asks. **And `food_income` stays
 > `Σ actual` and must never include `fodder`**: that sum is one side of the pinned larder identity
-> `larder_delta == food_income − food_consumption − raid_forfeit − spoiled`, and fodder never touches the
+> `larder_delta == food_income − food_consumption − spoiled`, and fodder never touches the
 > larder.
 >
 > **THE PLANT SIDE'S FODDER COMPONENT IS `0.0` — a known gap, not a claim.** `forage_forecast` fills
@@ -1498,7 +1498,7 @@ and says nothing about priority.
   that is really part of the shipped **ordering** has to be a level beneath it instead.
 
 **It is intent, so it is inside `LaborAllocation`'s hand-written `PartialEq`** (it rides
-`assignments`), unlike `last_yields` and `last_raid_forfeit`, which are derived telemetry and are
+`assignments`), unlike `last_yields`, which is derived telemetry and is
 deliberately outside it. Two allocations differing only in a mark are two different orders, and a
 rollback record or a command no-op guard that could not tell them apart would report *nothing changed*
 on the one input the scarcity handlers read.

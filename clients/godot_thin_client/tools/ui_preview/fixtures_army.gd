@@ -41,7 +41,7 @@ static func _unit(id: int, parent: int, kind: String, level: int, word: String, 
 		"status": "home", "target_band": 0, "target_name": "", "target_unit": 0, "x": 0, "y": 0,
 		"food_turns": 0, "in_supply": false,
 		"battle": 0, "morale": 1.0, "fatigue": 0.0, "routed": false,
-		"fallen_last_battle": 0, "last_battle_turn": 0, "has_battle": false, "break_point": 0.5, "wounded": 0,
+		"fallen_last_battle": 0, "strength_last_battle": 0, "last_battle_turn": 0, "has_battle": false, "break_point": 0.5, "wounded": 0,
 	}
 
 static func _root(warriors: int, requested: Array) -> Dictionary:
@@ -76,7 +76,9 @@ static func march_targets() -> Array:
 
 ## The learned-size reading the chooser's root pane shows.
 static func learning() -> Dictionary:
-	return {"learned_level": 1, "learned_word": "Platoon", "next_word": "Company", "battles_fought": 1, "battles_to_next": 2}
+	return {"learned_level": 1, "learned_word": "Platoon", "next_word": "Company", "battles_fought": 1, "battles_to_next": 2,
+		"guard_cap_tribe": 1, "guard_cap_city": 2,
+		"ladder": LADDER}
 
 ## One guard whose Squads are: at home, marching, arrived out of supply, returning.
 static func marching() -> Array:
@@ -152,3 +154,112 @@ static func leaderless(units: Array, ids: Array) -> Array:
 			copy["leader"] = ""
 		out.append(copy)
 	return out
+
+## A tribe that has learned only the smallest size: its guard IS one Squad of ten (a guard at Squad size holds
+## soldiers itself), so its `+ New` slot is greyed until the Platoon is learned.
+static func tribe_ten() -> Array:
+	return [
+		_root(10, [_item(SPEARS, 10, 10, true)]),
+		_unit(BAND_UNIT, ROOT, KIND_GUARD, 0, "Squad", "Reed Guard", "Brisk Ammon", 10, true, BAND_UNIT,
+			[_item(SPEARS, 10, 10, true)]),
+	]
+
+static func tribe_ten_learning() -> Dictionary:
+	return {"learned_level": 0, "learned_word": "Squad", "next_word": "Platoon", "battles_fought": 1, "battles_to_next": 2,
+		"guard_cap_tribe": 1, "guard_cap_city": 2,
+		"ladder": LADDER}
+
+## The viewer's ladder as the wire carries it: every size word, index = level.
+const LADDER := ["Ten", "Hundred", "Thousand", "Ten-thousand"]
+
+const CITY_GUARD := 2
+const CITY_SECOND := 3
+const CITY_SQUAD_FIRST := 10
+
+## A city's order of battle: a Hundred-size City Guard of three Squads (one marching, one short of spears) and a
+## second army that is a lone Squad.
+static func city_hundreds() -> Array:
+	var units: Array = [
+		_root(46, [_item(SPEARS, 40, 30, true)]),
+		_unit(CITY_GUARD, ROOT, KIND_GUARD, 2, "Hundred", "City Guard", "Marshal Orla", 36, true, CITY_GUARD,
+			[_item(SPEARS, 30, 22, true)]),
+		_unit(CITY_SECOND, ROOT, KIND_GUARD, 0, "Squad", "Gate Watch", "Odo Fenn", 10, true, CITY_SECOND,
+			[_item(SPEARS, 8, 8, true)]),
+		_unit(CITY_SQUAD_FIRST, CITY_GUARD, KIND_SQUAD, 0, "Squad", "1st Squad", "Aldous Reeve", 12, false, CITY_GUARD,
+			[_item(SPEARS, 10, 10, true)]),
+		away(_unit(CITY_SQUAD_FIRST + 1, CITY_GUARD, KIND_SQUAD, 0, "Squad", "2nd Squad", "Perrin Moss", 12, false,
+			CITY_GUARD, [_item(SPEARS, 10, 10, true)]), "marching", 31, "Cinderford", 6),
+		_unit(CITY_SQUAD_FIRST + 2, CITY_GUARD, KIND_SQUAD, 0, "Squad", "3rd Squad", "Dessa Quill", 12, false, CITY_GUARD,
+			[_item(SPEARS, 10, 2, true)]),
+	]
+	for unit in units:
+		if unit["kind"] == KIND_GUARD:
+			unit["government"] = "city"
+	return units
+
+static func city_learning() -> Dictionary:
+	return {"learned_level": 2, "learned_word": "Hundred", "next_word": "Thousand", "battles_fought": 4, "battles_to_next": 3,
+		"guard_cap_tribe": 1, "guard_cap_city": 3,
+		"ladder": LADDER}
+
+const NATION_ARMIES := 5
+const NATION_PLATOON_SQUADS := [3, 2, 2]
+const NATION_ARMY_NAMES := ["Reed", "Ash", "Stone", "River", "Fen"]
+const NATION_ORDINALS := ["st", "nd", "rd"]
+## Every Nth Squad is short of spears / marching / arrived out of supply.
+const NATION_SHORT_EVERY := 6
+const NATION_MARCHING_EVERY := 5
+const NATION_ARRIVED_EVERY := 11
+
+## A nation-like tree: five armies, each a Company over three Platoons holding seven Squads (35 in all), some
+## marching, some short of spears.
+static func nation_large() -> Array:
+	var units: Array = [_root(350, [_item(SPEARS, 300, 250, true)])]
+	var next_id := 2
+	var squad_n := 0
+	for a in NATION_ARMIES:
+		var army_id := next_id
+		next_id += 1
+		units.append(_unit(army_id, ROOT, KIND_GUARD, 2, "Company", "%s Army" % NATION_ARMY_NAMES[a],
+			"General %d" % a, 70, true, army_id, [_item(SPEARS, 60, 50, true)]))
+		for p in NATION_PLATOON_SQUADS.size():
+			var platoon_id := next_id
+			next_id += 1
+			units.append(_unit(platoon_id, army_id, KIND_UNIT, 1, "Platoon", "%d%s Platoon" % [p + 1, NATION_ORDINALS[p]],
+				"Capt. %d" % platoon_id, 10 * NATION_PLATOON_SQUADS[p], false, army_id, [_item(SPEARS, 20, 18, true)]))
+			for s in NATION_PLATOON_SQUADS[p]:
+				squad_n += 1
+				var has := 3 if squad_n % NATION_SHORT_EVERY == 0 else 8
+				var squad := _unit(next_id, platoon_id, KIND_SQUAD, 0, "Squad", "Squad %d" % squad_n,
+					"Soldier %d" % squad_n, 10, false, army_id, [_item(SPEARS, 8, has, true)])
+				if squad_n % NATION_MARCHING_EVERY == 0:
+					squad = away(squad, "marching", 31, "Cinderford", 5)
+				elif squad_n % NATION_ARRIVED_EVERY == 0:
+					squad = away(squad, "arrived", 44, "", 0)
+				units.append(squad)
+				next_id += 1
+	return units
+
+static func nation_learning() -> Dictionary:
+	return {"learned_level": 3, "learned_word": "Regiment", "next_word": "Division", "battles_fought": 9, "battles_to_next": 5,
+		"guard_cap_tribe": 2, "guard_cap_city": 3,
+		"ladder": LADDER}
+
+const GUARD_NAME := "Reedwater Guard"
+const GUARD_SQUAD := 3
+const GUARD_WANT := 8
+
+## A tribe's guard at 0 soldiers that wants `GUARD_WANT`: a Platoon-size guard over its one empty Squad (the sim refills
+## an empty guard with an empty Squad). The guard belongs to `tribe_id` so the tribe page finds it.
+static func guard_empty(tribe_id: int) -> Array:
+	var guard := _unit(BAND_UNIT, ROOT, KIND_GUARD, 1, "Platoon", GUARD_NAME, "", 0, true, BAND_UNIT, [])
+	guard["tribe"] = tribe_id
+	var squad := _unit(GUARD_SQUAD, BAND_UNIT, KIND_SQUAD, 0, "Squad", "1st Squad", "", 0, false, BAND_UNIT, [])
+	squad["soldiers_want"] = GUARD_WANT
+	return [_root(0, []), guard, squad]
+
+## A FRESH guard: still at Squad size, 0 soldiers and wanting none yet.
+static func guard_fresh(tribe_id: int) -> Array:
+	var guard := _unit(BAND_UNIT, ROOT, KIND_GUARD, 0, "Squad", GUARD_NAME, "", 0, true, BAND_UNIT, [])
+	guard["tribe"] = tribe_id
+	return [_root(0, []), guard]

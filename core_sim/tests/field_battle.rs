@@ -198,7 +198,7 @@ fn frame_for(app: &mut App, viewer: FactionId) -> WorldSnapshot {
 }
 
 #[test]
-fn units_that_meet_mid_route_fight_in_the_open_and_forfeit_nothing() {
+fn units_that_meet_mid_route_fight_in_the_open() {
     let mut rig = rig(GAP_ADJACENT);
     send_both(&mut rig);
     run_turn(&mut rig.app);
@@ -217,16 +217,6 @@ fn units_that_meet_mid_route_fight_in_the_open_and_forfeit_nothing() {
     assert_eq!(battle.groups.len(), 2);
     assert_eq!(battle.groups[0].unit, Some(rig.big), "the lower id attacks");
     assert!(!battle.groups[0].holds_side && battle.groups[1].holds_side);
-    for band in [rig.home, rig.rival] {
-        assert_eq!(
-            rig.app
-                .world
-                .get::<LaborAllocation>(band)
-                .unwrap()
-                .last_raid_forfeit,
-            0.0
-        );
-    }
 }
 
 #[test]

@@ -5,7 +5,7 @@
 //! crosses from the people's larder to the animals and the identity carries no pen term:
 //!
 //! ```text
-//! larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled
+//! larder_delta == foodIncome − foodConsumption − foodSpoiled
 //! ```
 //!
 //! asserted against a **real turn** through the real systems and the real snapshot export, not a

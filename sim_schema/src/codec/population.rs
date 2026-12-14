@@ -1039,7 +1039,6 @@ fn create_populations<'a>(
                     fertilityTrend: cohort.fertility_trend,
                     // Predators Phase 3 — the raid legibility pair, appended after fodderStore.
                     raidRadius: cohort.raid_radius,
-                    raidForfeit: cohort.raid_forfeit,
                     // The TOE's resolved tiers. Kit condition rides `kitItemConditions` below — one
                     // row per item, so a config that adds an item needs no schema edit.
                     hunterAttack: cohort.hunter_attack,
@@ -2034,7 +2033,6 @@ fn decode_population(
         fertility_reserve: cohort.fertilityReserve(),
         fertility_trend: cohort.fertilityTrend(),
         raid_radius: cohort.raidRadius(),
-        raid_forfeit: cohort.raidForfeit(),
         kit_item_conditions: map_rows(cohort.kitItemConditions(), |condition| {
             KitItemConditionState {
                 item_id: text(condition.itemId()),

@@ -231,14 +231,11 @@ func _assembling() -> void:
 			units[i] = ArmyFx.away(units[i], HudArmyVocab.STATUS_ASSEMBLING, 0, "", 0)
 	h._hud.update_army(units)
 	var oob = h._hud.order_of_battle()
-	if not oob.is_open():
-		oob.open()
-	oob.focus_unit(ArmyFx.BAND_UNIT)
-	oob.select_unit(ASSEMBLING_UNIT)
+	oob.open_view(ASSEMBLING_UNIT)
 	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	await h._settle()
-	var panel: OrderOfBattlePanel = oob.panel()
-	var status := panel.find_child("StatusLine", true, false) as Label
+	var view: Control = oob.view_node()
+	var status := view.find_child("StatusLine", true, false) as Label if view != null else null
 	h._assert_hud("assembling: an own unit reads 'Assembling in camp' (got '%s')" % (status.text if status != null else "-"),
 		status != null and status.text == HudArmyVocab.STATUS_ASSEMBLING_TEXT)
 	h._assert_hud("assembling: its chart tag says Assembling",

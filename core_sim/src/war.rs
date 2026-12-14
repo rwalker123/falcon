@@ -859,6 +859,85 @@ fn return_to_band(world: &mut World, band: Entity, count: u32) {
     cohort.sync_size();
 }
 
+/// **A PARTY WITH NO ONE LEFT ENDS WHERE IT STANDS.** After the turn's battles, an away unit whose
+/// party cohort holds no one (its working bracket is 0: a battle kills and wounds whole soldiers
+/// and a party's head count is whole from the launch, so it reaches 0 exactly; the wounded are
+/// inside that bracket, so a party with wounded still has people and walks home) has nobody to
+/// walk home, so it is
+/// folded into its home band at once by the same seam the walk home ends in
+/// ([`crate::systems::fold_party_into_band`]: the gear goes back on the home shelf, worn as it is,
+/// and the pack, cargo and materials land in the home store) and the party is despawned; then
+/// [`settle_folded_units`] clears the unit's march and `sent`, so a Squad counts as home this turn
+/// and the tribe pass rewrites its levy row from its want. A party with survivors is untouched and
+/// still walks home.
+pub fn end_empty_parties(world: &mut World) {
+    let mut query = world.query::<(Entity, &Expedition, &PopulationCohort)>();
+    let mut empty: Vec<Entity> = Vec::new();
+    let mut live: BTreeMap<UnitId, ()> = BTreeMap::new();
+    for (entity, expedition, cohort) in query.iter(world) {
+        if let ExpeditionMission::Attack { unit, .. } = &expedition.mission {
+            if cohort.working <= Scalar::zero() {
+                empty.push(entity);
+            } else {
+                live.insert(*unit, ());
+            }
+        }
+    }
+    if empty.is_empty() {
+        return;
+    }
+    for entity in empty {
+        fold_empty_party(world, entity);
+    }
+    settle_folded_units(world, &live);
+}
+
+/// Hand an emptied party's gear, pack and cargo to its home band and despawn it.
+fn fold_empty_party(world: &mut World, party: Entity) {
+    let (Some(mut cohort), Some(mut expedition)) = (
+        world.get::<PopulationCohort>(party).cloned(),
+        world.get::<Expedition>(party).cloned(),
+    ) else {
+        return;
+    };
+    let mut party_gear = world.get::<crate::BandEquipment>(party).cloned();
+    let party_band = world.get::<BandId>(party).copied();
+    let home = expedition.home_band;
+    let mut exchange = std::mem::take(&mut expedition.exchange_return);
+    let mut unpaid = std::mem::take(&mut expedition.unpaid_return);
+    if let Some(mut home_cohort) = world.get::<PopulationCohort>(home).cloned() {
+        let mut home_gear = world.get::<crate::BandEquipment>(home).cloned();
+        let fold = crate::systems::fold_party_into_band(
+            &mut cohort,
+            &mut expedition.cargo,
+            &mut exchange,
+            &mut unpaid,
+            &mut home_cohort,
+            crate::systems::PartyGear {
+                party: party_gear.as_mut(),
+                home: home_gear.as_mut(),
+            },
+        );
+        if let Some(mut live) = world.get_mut::<PopulationCohort>(home) {
+            *live = home_cohort;
+        }
+        if let (Some(mut live), Some(gear)) =
+            (world.get_mut::<crate::BandEquipment>(home), home_gear)
+        {
+            *live = gear;
+        }
+        if let Some(mut allocation) = world.get_mut::<crate::LaborAllocation>(home) {
+            fold.book_home(
+                &mut allocation,
+                party_band,
+                expedition.cargo_counterparty(),
+                expedition.returning_cargo_cause(),
+            );
+        }
+    }
+    world.despawn(party);
+}
+
 /// A unit marked away whose party no longer exists has been folded home: its people are already in
 /// the band's cohort as workers (the levy restaffs a Squad's row from its want), so the mark clears;
 /// a war party is removed.

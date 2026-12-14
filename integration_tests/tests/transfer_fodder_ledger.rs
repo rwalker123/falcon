@@ -9,7 +9,7 @@
 //! ⛔ **THE HAY IS BOOKED ON ITS OWN LEDGER AND NOWHERE IN THE FOOD ONE.** The food identity
 //!
 //! ```text
-//! larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled − foodLeftBehind
+//! larder_delta == foodIncome − foodConsumption − foodSpoiled − foodLeftBehind
 //!                 + transferReceived − transferSent
 //! ```
 //!
@@ -79,7 +79,6 @@ struct Rows {
     hay_local_received: f32,
     food_income: f32,
     food_consumption: f32,
-    raid_forfeit: f32,
     /// `foodSpoiled` — the food that rotted this turn (#706), the identity's `spoiled` term.
     food_spoiled: f32,
     /// `foodLeftBehind` — the food a long move left behind (#732), the identity's `left_behind`.
@@ -97,11 +96,7 @@ struct Rows {
 impl Rows {
     /// The food identity's right-hand side. Hay appears nowhere in it, which is the point.
     fn food_delta(&self) -> f32 {
-        self.food_income
-            - self.food_consumption
-            - self.raid_forfeit
-            - self.food_spoiled
-            - self.food_left_behind
+        self.food_income - self.food_consumption - self.food_spoiled - self.food_left_behind
             + self.food_received
             - self.food_sent
             - self.food_into_store
@@ -137,7 +132,6 @@ fn rows_of(app: &bevy::prelude::App, band: BandId) -> Rows {
         hay_local_received: row.fodderTransferLocalReceivedTurn(),
         food_income: row.foodIncome(),
         food_consumption: row.foodConsumption(),
-        raid_forfeit: row.raidForfeit(),
         food_spoiled: row.foodSpoiled(),
         food_left_behind: row.foodLeftBehind(),
         food_received: row.transferReceived(),

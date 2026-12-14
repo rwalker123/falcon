@@ -511,7 +511,7 @@ party coming home, a band merging) can eat it. Engine: `core_sim/src/spoilage.rs
 - **Composition is conserved through every move**: a fission dowry divides the larder class by class
   on the worker share; supply pooling sends each sender's proportional mix and pays each receiver the
   proportional mix of what its network's senders gave (friction is a share of that pot, so it takes
-  every class alike); a party's launch larder, trade cargo, a delivery, a fold-back, a raid's forfeit
+  every class alike); a party's launch larder, trade cargo, a delivery, a fold-back
   and a provision cost all move a proportional mix.
 - **A detached party's pack carries its composition but does not rot in this slice.** The larder
   rot is `With<ResidentBand>`; the pack keeps its lots and ages and lands home in the band's larder,
@@ -655,7 +655,7 @@ each turn) plus any caravan pack's **transit rot** (`work-party.md` → "A pack 
 the wire as `PopulationCohortState.foodSpoiled`, appended last:
 
 ```text
-larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled − foodLeftBehind + transferReceived − transferSent
+larder_delta == foodIncome − foodConsumption − foodSpoiled − foodLeftBehind + transferReceived − transferSent
                 − foodIntoStore + foodFromStore − foodMiscounted
 ```
 
@@ -674,7 +674,7 @@ A `move_band` farther than the ferry reach sheds the band down to its carry
 consumption nor a transfer. `LaborAllocation::last_food_left_behind` holds it from the move command
 until the next turn frame — the `transferReceived` accumulation shape, cleared in
 `reset_transfer_ledger` — and it rides the wire as `PopulationCohortState.foodLeftBehind`. **There is
-no fodder twin**: the fodder ledger has no spoil or forfeit term, so dropped hay is simply gone.
+no fodder twin**: the fodder ledger has no spoil term, so dropped hay is simply gone.
 
 #### The runway reads the larder less what will rot uneaten
 
@@ -1375,7 +1375,7 @@ negligible-take floor that ends the loop). Reuses the shared model helpers (`reg
 (append-only). **The `actual` value and the ledger identity are unchanged — `realized` is a parallel
 steady value, never a replacement.** `PopulationCohortState.foodIncome` = Σ `actual` stays exactly as
 it is: it is the real arrivals and is load-bearing for the
-`larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled − foodLeftBehind + transferReceived −
+`larder_delta == foodIncome − foodConsumption − foodSpoiled − foodLeftBehind + transferReceived −
 transferSent − foodIntoStore + foodFromStore` ledger identity.
 
 > **`transferReceived` / `transferSent` are the food that CROSSED BETWEEN BANDS** —
@@ -1398,7 +1398,7 @@ transferSent − foodIntoStore + foodFromStore` ledger identity.
 > shipment landing, an expedition's launch draw and a party's pack coming home are one fact — *food
 > that crossed between bands outside income and consumption* — and minting a term per mechanism is
 > how a ledger acquires five fields that answer one question. **Two named magnitudes rather than one
-> signed net**, matching `raidForfeit`: a band that both sends and receives in
+> signed net**: a band that both sends and receives in
 > one turn is doing something, and a signed net would render that as nothing happening.
 >
 > **BUT THE PLAYER ASKS ONE QUESTION FINER THAN THAT — *what moved it*** (issue #548). The split is
@@ -1544,19 +1544,12 @@ transferSent − foodIntoStore + foodFromStore` ledger identity.
 > first published frame and touches nothing afterwards, and the shared fixture now publishes one
 > frame between its split and its forced larders so the counters it clears describe what happened.
 
-> **The ledger identity gained a term with Predators Phase 3 (`combat.md`).**
-> `PopulationCohortState.raidForfeit` (`LaborAllocation::last_raid_forfeit`) is the food a
-> casualty-causing predator raid forfeits — `predators.raid_yield_forfeit_fraction` of that turn's
-> income, a real `LocalStore::take` debit that lands in **neither** `foodIncome` nor `foodConsumption`.
-> The identity is `larder_delta == foodIncome − foodConsumption − raidForfeit − foodSpoiled` (the
-> transfer pair above is the next two terms; `foodSpoiled` is "Food spoils by keeping class" below), pinned through a real raid turn by
-> `integration_tests/tests/raid_food_ledger.rs`. **It is a PAST-turn stochastic debit, not a recurring
-> cost, so it does NOT enter the `turnsOfFood` forward-runway drain** (the runway drains only by
-> `consumption`; see the runway callout above).
->
-> **It once had a sibling: `penFeedUpkeep`, retired.** That was the food a band's pens drew from its
-> larder, the term `raidForfeit` was minted in the image of. Human food is not animal feed — a pen eats
-> grass and hay — so there is no such debit and the identity lost it.
+> **A raid costs people, not food.** The identity is
+> `larder_delta == foodIncome − foodConsumption − foodSpoiled − foodLeftBehind` (+ the transfer pair above;
+> `foodSpoiled` is "Food spoils by keeping class" below). There is no raid term: a battle at a camp takes
+> lives and never debits the larder, so nothing in a battle turn moves it. Human food is not animal feed
+> either: a pen eats grass and hay, so no pen term exists. **The runway** (`turnsOfFood`) drains only by
+> `consumption`; see the runway callout above.
 
 > **RETIRED: the band-level `PopulationCohortState.foodIncomeAverage` (= Σ `realized`).** The client
 > sums the Food line's income half **itself**, from the per-source `realizedYield` of the breakdown

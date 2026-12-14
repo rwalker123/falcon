@@ -417,18 +417,7 @@ pub fn resolve_battles(
         let Ok((_, _, mut cohort, mut alloc, mut band_equipment)) = bands.get_mut(entity) else {
             continue;
         };
-        // Both are this system's to reset: a band not attacked this turn reads zero forfeit, and the
-        // militia stamp lives for one labor pass.
-        // (A camp a marching unit fought this turn keeps the forfeit the unit pass levied.)
-        // Settled or not: a battle that ended on this turn's first round is still in the store (it is
-        // pruned at the start of the next pass) and its forfeit is this turn's to keep.
-        let fought_by_unit = battles.by_id.values().any(|b| {
-            b.site == super::BattleSite::Camp(band_id)
-                && matches!(b.attacker, Attacker::Unit { .. })
-        });
-        if !fought_by_unit {
-            alloc.last_raid_forfeit = 0.0;
-        }
+        // The militia stamp lives for one labor pass; this system resets it.
         alloc.militia_in_battle = 0;
         let Ok(camp_pos) = tiles.get(cohort.current_tile).map(|t| t.position) else {
             continue;
@@ -448,7 +437,6 @@ pub fn resolve_battles(
         if carried.is_some_and(|id| matches!(battles.by_id[&id].attacker, Attacker::Unit { .. })) {
             continue;
         }
-        let mut first_turn = false;
         let mut militia_short = 0.0;
         let battle_id = if let Some(id) = carried {
             id
@@ -459,7 +447,6 @@ pub fn resolve_battles(
                 alloc.skill.train_in_peace(&combat.battle);
                 continue;
             };
-            first_turn = true;
             let herd = &herds.herds[index];
             let weapons = band_equipment
                 .as_deref()
@@ -613,20 +600,6 @@ pub fn resolve_battles(
             }
         }
 
-        // A casualty-causing first turn also costs food: labor already ran, so the forfeit is a
-        // debit on the income it credited. Later turns ran labor without the militia.
-        let mut forfeit = 0.0;
-        if first_turn && totals.people_killed > 0.0 {
-            let income: f32 = alloc.last_yields.iter().map(|y| y.actual).sum();
-            forfeit = fauna.predators.raid_yield_forfeit_fraction * income;
-            let taken = cohort
-                .stores
-                .take_food_mix(scalar_from_f32(forfeit))
-                .total()
-                .to_f32();
-            alloc.last_raid_forfeit = taken;
-            forfeit = taken;
-        }
         let died = cohort.apply_combat_casualties(scalar_from_f32(totals.people_killed));
         cohort.apply_wounded(
             scalar_from_f32(totals.people_wounded),
@@ -643,7 +616,7 @@ pub fn resolve_battles(
             band_id,
             format!("{} lives lost at the camp", totals.people_killed.round() as u32),
             format!(
-                "band={} battle={} rounds={} killed={:.3} wounded={:.3} hidden_killed={:.3} pack_killed={:.3} forfeit={:.3} species={}",
+                "band={} battle={} rounds={} killed={:.3} wounded={:.3} hidden_killed={:.3} pack_killed={:.3} species={}",
                 band_id.0,
                 battle_id.0,
                 rounds,
@@ -651,7 +624,6 @@ pub fn resolve_battles(
                 totals.people_wounded,
                 totals.hidden_killed,
                 totals.pack_killed,
-                forfeit,
                 def.display_name
             ),
         ));

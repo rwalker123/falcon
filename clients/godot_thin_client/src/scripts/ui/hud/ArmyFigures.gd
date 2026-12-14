@@ -1,0 +1,41 @@
+class_name ArmyFigures
+extends RefCounted
+
+## **THE THREE FIGURES** the Army tab and the full view's top bar both open with (`docs/plan_battles.md`, "The panel"):
+## the total soldiers; how many Squads are marching (READY blue once any is); and what the people has learned of unit
+## size, as its word, with `3 battles to Thousand` under it (nothing "to next" at the top of the ladder) and the
+## cap sentence on hover. All-`static`: both surfaces call one builder so they cannot disagree about a count.
+
+static func build(units: Array, learning: Dictionary) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = HudArmyVocab.FIGURES_NAME
+	row.add_theme_constant_override("separation", HudArmyVocab.FIGURE_SEPARATION)
+	row.add_child(_figure(HudArmyVocab.FIGURE_SOLDIERS, str(ArmyReport.total_soldiers(units)),
+		HudArmyVocab.FIGURE_SOLDIERS_CAPTION, HudStyle.INK, ""))
+	var marching := ArmyReport.marching_count(units)
+	row.add_child(_figure(HudArmyVocab.FIGURE_MARCHING, str(marching), HudArmyVocab.FIGURE_MARCHING_CAPTION,
+		HudStyle.READY if marching > 0 else HudStyle.INK, ""))
+	row.add_child(_figure(HudArmyVocab.FIGURE_LEARNED, String(learning.get("learned_word", "")),
+		ArmyReport.learned_caption(learning), HudStyle.INK, ArmyReport.learned_tooltip(units, learning)))
+	return row
+
+static func _figure(key: String, value: String, caption: String, ink: Color, tip: String) -> Control:
+	var column := VBoxContainer.new()
+	column.name = HudArmyVocab.FIGURE_NODE_FORMAT % key
+	column.add_theme_constant_override("separation", 0)
+	var number := Label.new()
+	number.name = HudArmyVocab.FIGURE_VALUE_NODE_FORMAT % key
+	number.text = value
+	number.add_theme_font_size_override("font_size", HudArmyVocab.FIGURE_VALUE_FONT_SIZE)
+	number.add_theme_color_override("font_color", ink)
+	column.add_child(number)
+	var label := Label.new()
+	label.name = HudArmyVocab.FIGURE_CAPTION_NODE_FORMAT % key
+	label.text = caption
+	label.add_theme_font_size_override("font_size", HudArmyVocab.SMALL_FONT_SIZE)
+	label.add_theme_color_override("font_color", HudStyle.INK_FAINT)
+	column.add_child(label)
+	if tip != "":
+		column.mouse_filter = Control.MOUSE_FILTER_PASS
+		column.tooltip_text = tip
+	return column

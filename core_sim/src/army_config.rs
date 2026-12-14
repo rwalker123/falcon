@@ -116,6 +116,15 @@ impl ArmyConfig {
         self.ladders.get(id).map(Vec::as_slice)
     }
 
+    /// **Every word of ladder `id`** in level order (index = level), reading an unknown ladder as
+    /// the first one, as [`Self::level_word`] does.
+    pub fn ladder_words(&self, id: &str) -> Vec<String> {
+        self.ladder(id)
+            .or_else(|| self.ladders.values().next().map(Vec::as_slice))
+            .expect("validate guarantees at least one ladder")
+            .to_vec()
+    }
+
     /// **The highest level index on ladder `id`** (its last word's index), reading an unknown
     /// ladder as the first one, as [`Self::level_word`] does.
     pub fn top_level(&self, id: &str) -> u8 {

@@ -593,8 +593,10 @@ that, not a different model.
   leader marches and fights, and shows "No leader". **A band's chief leads its band's top unit** once
   the band has a chief. Every other leader comes from fighting (#956, "Where leaders come from"
   below). Clicking the portrait opens the leader; statistics and command effectiveness are #956.
-- **The chart shows one unit, its chain above and two levels below** — "one up, two down". The chain
-  is a clickable trail across the top; any box moves the view to it.
+- **The chart shows the whole tree, and any branch folds.** It lives in a full-screen view of its
+  own (#981), not a panel column: the tree only grows (a nation adds a host beside every guard, and
+  the unit ladder runs on up), and a column has no room for it. The view pans and zooms; a folded
+  box counts the units it hides. A large tree opens folded so its first look fits the screen.
 
 ### Orders are inherited
 
@@ -612,9 +614,28 @@ that, not a different model.
 
 ### The panel
 
-- **A header names the selected unit**: portrait, level mark, name, leader, fighters. The selected
-  box carries the same highlight, so the panel is never read as some other unit's.
-- **Tabs: Orders, Equipment, Leader.** Logistics is not a tab; it is the network (#955).
+Settled with Ray over the prototype canvas *Army view redesign (#981)*.
+
+- **Two surfaces: the Army tab reports, the full view commands.** The faction page's Army tab (and
+  the wide shell's Army zone) holds no controls: three figures (soldiers, marching, what is learned
+  and the battles to the next size), one row per army (never per Squad, so it grows with tribes and
+  cities, not with units), one amber line per army with a problem ("2 Squads short of spears"), and
+  the button that opens the full view. Every row and line opens the full view on what it names.
+- **The full view** (B, Esc closes): a top bar with the people, the same figures, a problem stepper
+  (‹ ⚠ 1 of 5 Squads short ›: each step unfolds the branch, selects the Squad, centres it and opens
+  its Equipment), March on… and Recall…; the chart on the left; a fixed detail column on the right,
+  beside the tree rather than under it, so nothing the player does in the detail moves the tree.
+- **A box says three things**: the unit's symbol and level mark, its name and leader disc (dashed
+  with no leader), and its soldiers, with a mark when it is marching or short.
+- **A new unit is made in the tree**: the selected unit shows a "+ New <size>" slot among its
+  children. When the people cannot make one yet the slot is greyed and says why ("Learn the Hundred
+  first · 3 battles"), with the cap sentence on hover.
+- **A header names the selected unit**: portrait, level mark, name, size, soldiers (a Squad's
+  − / + beside the count). The selected box carries the same highlight, so the panel is never read
+  as some other unit's. Clicking the portrait shows the leader. Rename, Move under and Disband are
+  housekeeping and sit behind the header's ⋯.
+- **Tabs: Orders, Equipment.** Logistics is not a tab; it is the network (#955). Inherited orders
+  read in plain ink: following a leader is normal, not a warning.
 - **Equipment is Requested / Has / Short** per item. Requested starts at what the fighters need —
   one weapon each, the best for each fighter's stance — and is editable; asking for more than the
   fighters is how a unit carries spares, and asking for fewer sends the rest in bare-handed. Larger
@@ -755,8 +776,9 @@ governments already use for work: nothing is borrowed.
   army (never inside it, since a unit only holds units of the size below), and can march
   anywhere, until the nation **releases** it back to its government. Before a nation exists, a guard is all the
   army a people has.
-- **The order of battle is one tree of units.** Its root is the people's box ("Corvasi"); the
-  root's children are its armies, as boxes side by side: the national army, once there is a
+- **The order of battle is one tree of units.** Its root is the people ("Corvasi"), named in the
+  full view's top bar rather than drawn as a box (#981); the root's children are its armies, as
+  boxes side by side: the national army, once there is a
   nation, and each government's guard, headed by the guard's name ("Rushford City Guard"). Each
   army's subtitle says which it is: "National army", "Guard" or "Guard, called up". There are no
   section headings, and no box for an army not yet formed. No government ever appears as a box;
@@ -778,8 +800,8 @@ governments already use for work: nothing is borrowed.
   army reaches them.
 - **On turn 1 there is only the band**, so its militia is all the fighting it has; guards and the
   national army become real as a tribe, a city or a nation forms.
-- **Marching is ordered from the root of the order of battle.** March on… and Recall… sit on
-  the people's box ("Corvasi") at the root, never on a unit; a chooser lists every Squad,
+- **Marching is ordered from the root of the order of battle.** March on… and Recall… sit in
+  the full view's top bar, for the whole people, never on a unit; a chooser lists every Squad,
   grouped by its army and unit, and the player ticks who goes. A guard not called up can only
   be sent within its government's lands.
 

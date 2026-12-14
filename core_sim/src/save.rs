@@ -197,8 +197,11 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 100 | Scouts and wounds (#850): `PopulationCohort` gained `wounds` (`WoundLedger`: wounded buckets by turns left, the unfit and unable-to-work counts and their fractional accrual), `SightedArmy` gained `kind` (army or recon party) `scouts_sighted` joined the event kinds and `MarchTarget` gained `Recon`; a version-99 blob lacks them |
 /// | 101 | Governments raise soldiers (#968): the order of battle is one tree under the people's box (`UnitKind` is `Root`, `Guard`, `Unit`, `Squad`, `WarParty`; `Band` and `Home` are gone), a `Unit` gained `level`, `band` (home band), `tribe`, `city` and `sent`, `OrderOfBattle` gained `learned` and `battles_fought` per faction, `LaborAllocation` gained `militia` (a count, replacing `MilitiaCall`), and the Warrior row is a levy row dealt from the tribe or city levy; a version-100 blob lacks them |
 /// | 102 | A fork answer is a setting until the turn resolves (#970): `PendingFork` gained `answered` (the recorded choice id, `None` until answered); a version-101 blob lacks it |
-/// | 103 | Armies assemble before they march (#969): `MarchPhase` gained `Assembling { since_turn }`, the phase a raised unit spends its first turn in at its own camp; a version-102 blob lacks it |
-pub const SAVE_FORMAT_VERSION: u32 = 103;
+/// | 103 | The army view (#981): `LastBattle` gained `strength` (the soldiers the unit fielded going into it); a version-102 blob lacks it |
+/// | 104 | Battles kill whole soldiers (#981): a battle group gained `killed_carry` and a battle gained `hidden_killed_carry` / `hidden_wounded_carry` / `hidden_lost_this_turn` (the fraction of a person's death carried to the next round); a version-103 blob lacks it |
+/// | 105 | The raid food forfeit is retired (#981): `LaborAllocation` lost `last_raid_forfeit`; a version-104 blob carries it |
+/// | 106 | Armies assemble before they march (#969): `MarchPhase` gained `Assembling { since_turn }`, the phase a raised unit spends its first turn in at its own camp; a version-105 blob lacks it |
+pub const SAVE_FORMAT_VERSION: u32 = 106;
 
 /// gzip level for the payload document.
 ///

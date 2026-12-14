@@ -21,7 +21,7 @@ the opening card's `move_to_front`); this spec replaces them with one rule.
 Kinds 2 and 3 go on the stage. **Stay off it:** compose sheets (anchored beside their card, modal,
 dismissed by an outside click), the battle replay (a full-screen moment you click to skip), the
 Band panel's work inspector (a non-modal companion of the dock), small `PopupPanel` popovers, the
-order of battle (a faction-page zone).
+order of battle (a full-screen view on its own layer).
 
 ## The stage
 

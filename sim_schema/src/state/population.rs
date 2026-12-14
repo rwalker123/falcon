@@ -1102,7 +1102,7 @@ pub struct PopulationCohortState {
     // so no such debit exists and the identity loses a term —
     //
     // ```text
-    // larder_delta == food_income − food_consumption − raid_forfeit
+    // larder_delta == food_income − food_consumption
     // ```
     //
     // pinned by `core_sim/tests/fauna_husbandry.rs` and `integration_tests/tests/pen_food_ledger.rs`.
@@ -1141,21 +1141,6 @@ pub struct PopulationCohortState {
     /// **exact** raid range of the band. Appended (append-only).
     #[serde(default)]
     pub raid_radius: u32,
-    /// Food the band **forfeited** to predator raids this turn (Predators Phase 3) — a negative
-    /// food-ledger line. A casualty-causing raid costs the band
-    /// `predators.raid_yield_forfeit_fraction` of that turn's food income (its people were defending
-    /// or fleeing, not gathering), debited from the larder and capped at what it held. It extends the
-    /// ledger identity to
-    ///
-    /// ```text
-    /// larder_delta == food_income − food_consumption − raid_forfeit − food_spoiled − food_left_behind
-    /// ```
-    ///
-    /// (pinned by `integration_tests/tests/raid_food_ledger.rs`). It is a **past-turn** stochastic
-    /// debit, NOT a recurring cost, so it is deliberately absent from the `turns_of_food` runway drain.
-    /// Derived per-turn by `advance_predator_raids`. Appended.
-    #[serde(default)]
-    pub raid_forfeit: f32,
     /// **Remaining condition on each item in the band's TOE**, one row per item the config carries
     /// (`docs/plan_hunt_through_combat.md` §4.8, `docs/plan_early_game_labor.md`). On
     /// `equipment.json`'s 0–100 scale; **`0` = dry**, at which point any role resolving through that
@@ -1382,13 +1367,12 @@ pub struct PopulationCohortState {
     /// With [`Self::transfer_sent`] it completes the food-ledger identity
     ///
     /// ```text
-    /// larder_delta == food_income − food_consumption − raid_forfeit − food_spoiled − food_left_behind
+    /// larder_delta == food_income − food_consumption − food_spoiled − food_left_behind
     ///                 + transfer_received − transfer_sent
     /// ```
     ///
     /// Food crossing between larders passes through neither `food_income` (what *this* band's
-    /// workers produced) nor `food_consumption` (what its people ate) — the same hole
-    /// `raid_forfeit` was minted for. **One pair for every producer**,
+    /// workers produced) nor `food_consumption` (what its people ate). **One pair for every producer**,
     /// because they are all one fact; **two magnitudes rather than a signed net**, because a band
     /// that both sends and receives in one turn is doing something.
     #[serde(default)]
@@ -1451,8 +1435,8 @@ pub struct PopulationCohortState {
     /// which is the window the ledger identity closes over. This one is per-turn state on the cohort
     /// and is not cleared, so it survives a **recapture** — the sim re-runs its capture against live
     /// components after every dispatched command, and on such a refreshed frame the accumulating
-    /// pair reads `0.0` while the three sibling terms (`food_income`, `food_consumption`,
-    /// `raid_forfeit`) re-read unchanged.
+    /// pair reads `0.0` while the sibling terms (`food_income`, `food_consumption`)
+    /// re-read unchanged.
     ///
     /// **On a turn frame the two agree** — the copy is taken immediately before that capture, off
     /// the same counter.

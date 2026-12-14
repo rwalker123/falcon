@@ -20,9 +20,9 @@ use core_sim::{
     HerdDensityMap, HerdRegistry, HerdTelemetry, LaborAllocation, LaborAssignment,
     LaborConfigHandle, LaborTarget, LadderConfigHandle, LocalStore, MapPresets, MapPresetsHandle,
     MoraleCause, PopulationCohort, ResidentBand, SimulationConfig, SimulationTick, SizeClass,
-    SnapshotOverlaysConfig, SnapshotOverlaysConfigHandle, SourcePriority, SourceYield,
-    StartLocation, StartProfileKnowledgeTags, StartProfileKnowledgeTagsHandle, TileRegistry,
-    WellbeingConfigHandle, FOOD,
+    SnapshotOverlaysConfig, SnapshotOverlaysConfigHandle, SourcePriority, StartLocation,
+    StartProfileKnowledgeTags, StartProfileKnowledgeTagsHandle, TileRegistry,
+    WellbeingConfigHandle,
 };
 
 /// The shipped carnivore — `Grey Wolf Pack` (`attack 3`, `aggression 0.6`), so its raid attack is
@@ -235,38 +235,6 @@ fn working_of(app: &App, band: Entity) -> f32 {
         .to_f32()
 }
 
-/// Give a band **this turn's food income** and a larder to draw it from. `advance_labor_allocation`
-/// normally credits `last_yields[i].actual` to the larder earlier in the Population stage; these
-/// isolated raid tests fake both so the raid path has a real income to forfeit and a real larder to
-/// debit. One `Forage` yield row of `income`, and `larder` provisions in the store.
-fn seed_income_and_larder(app: &mut App, band: Entity, income: f32, larder: f32) {
-    {
-        let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
-        cohort.stores.reset_food("dry", scalar_from_f32(larder));
-    }
-    let mut alloc = app.world.get_mut::<LaborAllocation>(band).unwrap();
-    alloc.last_yields = vec![SourceYield {
-        actual: income,
-        ..SourceYield::ZERO
-    }];
-}
-
-fn larder_of(app: &App, band: Entity) -> f32 {
-    app.world
-        .get::<PopulationCohort>(band)
-        .unwrap()
-        .stores
-        .get(FOOD)
-        .to_f32()
-}
-
-fn raid_forfeit_of(app: &App, band: Entity) -> f32 {
-    app.world
-        .get::<LaborAllocation>(band)
-        .unwrap()
-        .last_raid_forfeit
-}
-
 /// Whether a feed line of `kind` exists for faction 0.
 fn has_line(app: &App, kind: &str) -> bool {
     app.world
@@ -356,18 +324,48 @@ fn a_defended_camp_bleeds_and_the_pack_loses_biomass() {
 }
 
 #[test]
-fn clubs_in_the_warriors_hands_kill_wolves() {
+fn clubs_in_the_warriors_hands_hurt_wolves_by_whole_bodies() {
     let (mut app, pos, tile) = arena();
     seat(&mut app, "pred_wolf", WOLF, pos);
     let band = resident_band(&mut app, tile, 30, 8);
     arm_with_clubs(&mut app, band, 8);
     let before = herd_biomass(&app);
     app.world.run_system_once(resolve_battles);
+    // A battle kills and wounds whole wolves: the pack's losses are whole bodies, and only the
+    // killed ones come off the herd's biomass (a wounded wolf is still in the pack).
+    let battle = the_battle(&app);
+    let pack = battle
+        .group(core_sim::battle::GroupKind::Pack)
+        .expect("the pack is in the battle");
+    let hurt = pack.killed + pack.wounded;
+    assert!(hurt > 0.0, "the clubs hurt the pack: {hurt}");
+    assert_eq!(hurt, hurt.floor(), "and only whole wolves go down");
+    assert_eq!(pack.killed, pack.killed.floor(), "killed is whole");
     assert!(
-        herd_biomass(&app) < before,
-        "an armed army takes bodies off the herd: {before} -> {}",
+        herd_biomass(&app) <= before,
+        "the herd never gains from a fight: {before} -> {}",
         herd_biomass(&app)
     );
+}
+
+/// **A big camp against the shipped wolf loses whole people.** The wolf's real `body_mass` makes the
+/// front's places fractional before they are floored; the band's `working` stays a whole number.
+#[test]
+fn a_big_camp_against_the_shipped_wolf_keeps_its_working_whole() {
+    let (mut app, pos, tile) = arena();
+    seat(&mut app, "pred_wolf", WOLF, pos);
+    let band = resident_band(&mut app, tile, 45, 25);
+    arm_with_clubs(&mut app, band, 25);
+    let before = working_of(&app, band);
+    app.world.run_system_once(resolve_battles);
+    let after = working_of(&app, band);
+    assert_eq!(after, after.floor(), "working is whole: {after}");
+    assert!(after <= before);
+    let battle = the_battle(&app);
+    for group in &battle.groups {
+        assert_eq!(group.killed, group.killed.floor());
+        assert_eq!(group.wounded, group.wounded.floor());
+    }
 }
 
 /// **A raid's dead are buried where the band stands**, one dead-equivalent each.
@@ -423,45 +421,6 @@ fn a_distant_carnivore_never_attacks_a_camp() {
     resident_band(&mut app, tile, 30, 4);
     app.world.run_system_once(resolve_battles);
     assert!(app.world.resource::<Battles>().by_id.is_empty());
-}
-
-/// **The first turn of a casualty-causing battle forfeits a fraction of the turn's income.**
-#[test]
-fn a_battle_forfeits_a_fraction_of_a_working_bands_income() {
-    let (mut app, band, _) = a_bleeding_camp();
-    let income = 40.0;
-    let larder = 500.0;
-    seed_income_and_larder(&mut app, band, income, larder);
-    let before = working_of(&app, band);
-    app.world.run_system_once(resolve_battles);
-    assert!(working_of(&app, band) < before, "fixture: casualties");
-    let expected = core_sim::FaunaConfigHandle::default()
-        .get()
-        .predators
-        .raid_yield_forfeit_fraction
-        * income;
-    assert!((raid_forfeit_of(&app, band) - expected).abs() < 1e-3);
-    assert!((larder_of(&app, band) - (larder - expected)).abs() < 1e-3);
-}
-
-#[test]
-fn an_idle_camp_forfeits_no_food() {
-    let (mut app, band, _) = a_bleeding_camp();
-    let larder = 500.0;
-    seed_income_and_larder(&mut app, band, 0.0, larder);
-    app.world.run_system_once(resolve_battles);
-    assert_eq!(raid_forfeit_of(&app, band), 0.0);
-    assert!((larder_of(&app, band) - larder).abs() < 1e-3);
-}
-
-#[test]
-fn the_forfeit_is_capped_at_the_larder() {
-    let (mut app, band, _) = a_bleeding_camp();
-    let thin_larder = 2.0;
-    seed_income_and_larder(&mut app, band, 100.0, thin_larder);
-    app.world.run_system_once(resolve_battles);
-    assert!((raid_forfeit_of(&app, band) - thin_larder).abs() < 1e-3);
-    assert!(larder_of(&app, band) <= 1e-3);
 }
 
 /// **Weapons wear per blow struck**, and a camp nobody attacked pays nothing.
@@ -793,6 +752,7 @@ fn open_battle(app: &mut App, broken_militia: bool) {
         contingents: vec![Contingent::fresh(None, None, stance, 5.0, 1.0, 1.0)],
         killed: 0.0,
         wounded: 0.0,
+        killed_carry: 0.0,
         order: GroupOrder::default(),
         pursuit: Pursuit::default(),
         broken,

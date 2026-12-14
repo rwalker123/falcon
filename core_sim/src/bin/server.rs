@@ -26061,8 +26061,8 @@ mod tests {
 
         // The food identity over the launch and the cancel: nothing was produced, eaten or left to
         // rot, so the larder moved by exactly received − sent on the ledger — and both are zero
-        // net. No turn resolves inside this window, so the per-turn terms (income, consumption,
-        // raid forfeit and the `spoiled` rot, #706) are all absent from it: the cohort's
+        // net. No turn resolves inside this window, so the per-turn terms (income, consumption
+        // and the `spoiled` rot, #706) are all absent from it: the cohort's
         // `last_food_spoiled` still describes the fixture's last turn, not this command window.
         let ledger = &allocation.last_food_transfers;
         let larder_delta = band_food(&app, sender) - larder_before;
@@ -32653,7 +32653,6 @@ mod long_move_tests {
         food_left_behind: f32,
         food_income: f32,
         food_consumption: f32,
-        raid_forfeit: f32,
         food_spoiled: f32,
         transfer_received: f32,
         transfer_sent: f32,
@@ -32712,7 +32711,6 @@ mod long_move_tests {
             food_left_behind: row.foodLeftBehind(),
             food_income: row.foodIncome(),
             food_consumption: row.foodConsumption(),
-            raid_forfeit: row.raidForfeit(),
             food_spoiled: row.foodSpoiled(),
             transfer_received: row.transferReceived(),
             transfer_sent: row.transferSent(),
@@ -32859,13 +32857,10 @@ mod long_move_tests {
         core_sim::run_turn(&mut app);
         let turn = read_carry(&mut app, band_id);
         let larder_after = holdings(&app, band).0;
-        let identity = turn.food_income
-            - turn.food_consumption
-            - turn.raid_forfeit
-            - turn.food_spoiled
-            - turn.food_left_behind
-            + turn.transfer_received
-            - turn.transfer_sent;
+        let identity =
+            turn.food_income - turn.food_consumption - turn.food_spoiled - turn.food_left_behind
+                + turn.transfer_received
+                - turn.transfer_sent;
         assert!(
             ((larder_after - larder_before) - identity).abs() < IDENTITY_EPSILON,
             "larder moved {} and the ledger says {identity}: {turn:?}",

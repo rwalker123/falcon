@@ -220,12 +220,11 @@ whole payload to answer a boolean.
 `pending_reveal` key is to add the arrays. `0` is the honest reading for a resident band and for a
 party with nothing left to deliver.
 
-`population_to_dict` decodes two **Predators Phase 3** cohort keys (appended after `fodderStore` in
+`population_to_dict` decodes the **Predators Phase 3** cohort key (appended after `fodderStore` in
 the schema): `raid_radius` ← `cohort.raidRadius()` (a plain `uint` reach, `as i64` — like `work_range`,
 NOT a Scalar), the odd-r hex distance within which an aggressive carnivore herd raids this band's
-larder; and `raid_forfeit` ← `cohort.raidForfeit()` (`float`, `as f64`), the food this band lost to
-raids THIS turn — one of the ledger's two loss terms beyond consumption, `pen_feed_upkeep` having been
-retired (human food is not animal feed; see `band-readouts.md`). The other is `food_spoiled` ←
+larder. `pen_feed_upkeep` is off the wire (human food is not animal feed; see `band-readouts.md`).
+The ledger's loss terms beyond consumption include `food_spoiled` ←
 `cohort.foodSpoiled()` (`float`, `as f64`, #706, decoded beside `food_shortfall`): food that rotted
 this turn in the larder or in a caravan pack on the walk home, the "Spoiled" food-ledger row. Beside
 it, the band's stood-down-party walk home (#706): `homeward_workers` / `homeward_next_load_in` /
@@ -244,7 +243,7 @@ row also carries `fodder_rate_home` (`float`) and `materials_rate_home` (`materi
 by-products arriving home per turn, 0 / empty elsewhere; the forecast reply carries the same two
 (proto 11 / 12, via `query.rs`'s `material_payoffs_to_array`). Both are consumed client-side by the band panel:
 `raid_radius` derives the "Predator nearby" Warrior alert (the DANGER itself is derived on the client
-from visible-herd telemetry, never a wire flag), `raid_forfeit` is the "Lost to raids" food-ledger row.
+from visible-herd telemetry, never a wire flag).
 
 **THE BAND'S STANDING TOWARD ITS PEOPLE'S HEART, four cohort keys** (issue #284) — `cut_off`
 (`bool`), `heart_bond` (`f64`, 0..1, a lone heart reads 1.0), `heart_last_contact_turn` (`i64`, `-1` =

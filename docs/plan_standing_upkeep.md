@@ -1173,7 +1173,7 @@ invisible*. Tuning is therefore **last**, and after §4.10, which changes what t
    > proportional to demand within a tier.** Proportional needs no new ordering rule to invent and
    > cannot depend on vector position, which is the property that was missing. `last_pen_feed_upkeep`
    > still sums the real debits and the pinned identity
-   > `larder_delta == food_income − food_consumption − pen_feed_upkeep − raid_forfeit` still holds.
+   > `larder_delta == food_income − food_consumption − pen_feed_upkeep` still holds.
    >
    > **AND IT IS TWO PASSES, BECAUSE THE TWO STORES ARE NOT THE SAME KIND OF THING.** `settle_pen_hay`
    > runs **before** the assignment loop and `settle_pen_larder` **after** it; the corral arm bids its

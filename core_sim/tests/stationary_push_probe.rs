@@ -22,7 +22,7 @@
 //! owns what the outfitting window's committed default gives it and nothing more.
 //!
 //! **Every figure is read off the ENCODED snapshot** — the FlatBuffers envelope a client parses:
-//! `PopulationCohortState` (`size`, `foodIncome`, `foodConsumption`, `raidForfeit`, `turnsOfFood`,
+//! `PopulationCohortState` (`size`, `foodIncome`, `foodConsumption`, `turnsOfFood`,
 //! the `provisions` store) and its `laborAssignments` rows (`actualYield`, `realizedYield`,
 //! `sustainableYield`, `overdraws`), plus the source's own stock from `SubsistenceSection`
 //! (`foragePatches` / `herds`: `biomass` and `carryingCapacity`). Nothing is recomputed in-process.
@@ -479,7 +479,6 @@ struct TurnReading {
     population: u32,
     income: f32,
     consumption: f32,
-    raid_forfeit: f32,
     /// The food that rotted this turn (#706).
     spoiled: f32,
     larder: f32,
@@ -489,9 +488,9 @@ struct TurnReading {
 
 impl TurnReading {
     /// The published ledger's own identity: `larder_delta == foodIncome − foodConsumption −
-    /// raidForfeit − foodSpoiled`.
+    /// foodSpoiled`.
     fn net(&self) -> f32 {
-        self.income - self.consumption - self.raid_forfeit - self.spoiled
+        self.income - self.consumption - self.spoiled
     }
 }
 
@@ -762,7 +761,6 @@ fn run(
                 population: band.size(),
                 income: band.foodIncome(),
                 consumption: band.foodConsumption(),
-                raid_forfeit: band.raidForfeit(),
                 spoiled: band.foodSpoiled(),
                 larder: larder_of(band),
                 runway: band.turnsOfFood(),

@@ -593,7 +593,14 @@ var _right_column_bottom_clearance: float = 0.0
 ## it; a centred dialog drawn OVER it would take the clicks meant for that card and leave a modal sheet
 ## partly unreachable. So the sheet stays on top and a click on this dialog with a sheet open is a
 ## dismissal — exactly the trade already accepted for the Band/City panel itself.
-const WORK_INSPECTOR_LAYER_INDEX := EventDockPanel.LAYER_INDEX + 1
+## **THE ORDER OF BATTLE'S FULL VIEW** is a full-screen surface over the map and the docks (a modal with a dim
+## scrim), so it draws above the event bar. The attack picker is not on this layer: it is a stage work screen.
+const ARMY_VIEW_LAYER_INDEX := EventDockPanel.LAYER_INDEX + 1
+## The node the const names, created in `_ready` and handed to `OrderOfBattleController.setup`.
+const ARMY_VIEW_LAYER_NAME := &"ArmyViewLayer"
+var _army_view_layer: CanvasLayer = null
+
+const WORK_INSPECTOR_LAYER_INDEX := ARMY_VIEW_LAYER_INDEX + 1
 ## The node the const names, created in `_ready` (see `work_inspector_host`).
 const WORK_INSPECTOR_LAYER_NAME := &"WorkInspectorLayer"
 var _work_inspector_layer: CanvasLayer = null
@@ -686,6 +693,10 @@ func _ready() -> void:
     # `compose_host()` / `work_inspector_host()` back off it lazily, and a null here would silently
     # re-parent a sheet onto the HUD — the exact bug these layers exist to close, and one that shows
     # only when a bar is docked.
+    _army_view_layer = CanvasLayer.new()
+    _army_view_layer.name = ARMY_VIEW_LAYER_NAME
+    _army_view_layer.layer = ARMY_VIEW_LAYER_INDEX
+    add_child(_army_view_layer)
     _work_inspector_layer = CanvasLayer.new()
     _work_inspector_layer.name = WORK_INSPECTOR_LAYER_NAME
     _work_inspector_layer.layer = WORK_INSPECTOR_LAYER_INDEX
@@ -863,7 +874,7 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: warrior_settings_requested.emit(payload))
     _bandpanel.war_party_requested.connect(
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
-    _bandpanel.order_of_battle_requested.connect(func() -> void: _order_of_battle.open())
+    _bandpanel.order_of_battle_requested.connect(func(unit_id: int) -> void: _order_of_battle.open_view(unit_id))
     _bandpanel.diplomacy_command_requested.connect(
         func(payload: Dictionary) -> void: diplomacy_command_requested.emit(payload))
     # The work row's in-flight build chip joins the site sheet's `Stop building` on the ONE
@@ -943,13 +954,11 @@ func _ready() -> void:
     _battles.battle_panel_closed.connect(
         func() -> void: battle_panel_closed.emit())
     _order_of_battle = OrderOfBattleController.new()
-    _order_of_battle.setup(self, _stage)
-    # **THE ORDER OF BATTLE IS THE FACTION PAGE'S ARMY ZONE** (mediated here: the two controllers never hold each
-    # other): the page asks for a fresh panel on every render, and `open()` asks it to show that zone.
+    _order_of_battle.setup(self, _stage, _army_view_layer)
+    # **THE FACTION PAGE'S ARMY ZONE REPORTS; THE FULL VIEW COMMANDS** (mediated here: the two controllers never hold
+    # each other): the page asks for a fresh summary on every render, and its rows and button open the full view.
     _bandpanel.set_army_zone_provider(func() -> Control: return _order_of_battle.build_zone())
     _bandpanel.set_army_units_provider(func() -> Array: return _order_of_battle.units())
-    _order_of_battle.zone_requested.connect(func() -> void: _bandpanel.show_army_zone())
-    _order_of_battle.zone_released.connect(func() -> void: _bandpanel.release_army_zone())
     # March on… is picked on the map: the ONE verb pick (`targeting.md`), armed here and committed by the click.
     _order_of_battle.set_pick_hooks(
         func(mission: String, band: Dictionary, commit: Callable) -> void:
@@ -988,6 +997,7 @@ func _ready() -> void:
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
     # A Squad's stepper names the band it levies from, which the cohort rows know.
     _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())
+    _order_of_battle.set_turn_provider(func() -> int: return _band_labor.current_turn())
     _order_of_battle.unit_order_requested.connect(
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
     # An order line's `· short 3 hoes` clause OPENS the bench (never toggles it shut) on that band; the
@@ -1660,6 +1670,14 @@ func show_attack_picker(enemy_unit: int, near_unit: int, near_band: int) -> void
 
 func toggle_order_of_battle() -> void:
     _order_of_battle.toggle()
+
+## Is the order of battle's full view up? `Main.escape_claimant` asks BY NAME (a `has_method` probe that fails silently).
+func is_order_of_battle_open() -> bool:
+    return _order_of_battle != null and _order_of_battle.is_open()
+
+## …and put it away. ESC's handler for `ESC_ORDER_OF_BATTLE`.
+func close_order_of_battle() -> void:
+    _order_of_battle.escape()
 
 ## The order-of-battle cluster, for the harnesses' assertions.
 func order_of_battle() -> OrderOfBattleController:

@@ -48,7 +48,7 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 		"orders_from": 2, "defence_share": 0.6, "front_order": "strike_hard", "pursue": false, "requested": [],
 		"status": status, "target_band": 0, "target_name": "", "food_turns": 0, "in_supply": false,
 		"battle": 0, "morale": 1.0, "fatigue": 0.0, "routed": false,
-		"fallen_last_battle": fallen, "last_battle_turn": 4, "has_battle": has_battle,
+		"fallen_last_battle": fallen, "strength_last_battle": standing + fallen + 3, "last_battle_turn": 4, "has_battle": has_battle,
 		"break_point": 0.5, "wounded": wounded,
 	}
 	var drafted := home.duplicate()
@@ -59,6 +59,7 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 	drafted["warriors"] = 0
 	drafted["wounded"] = 0
 	drafted["fallen_last_battle"] = full
+	drafted["strength_last_battle"] = full
 	drafted["soldiers_want"] = full
 	drafted["has_battle"] = true
 	drafted["status"] = "home"
@@ -74,7 +75,15 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 	band_unit["name"] = "Saltmarch Platoon"
 	band_unit["has_battle"] = false
 	band_unit["wounded"] = 0
-	return [band_unit, home, drafted]
+	# The wire always carries the people's box (`root`) the guard hangs from; the chart draws the armies under it.
+	var root := band_unit.duplicate()
+	root["id"] = 1
+	root["parent"] = 0
+	root["kind"] = "root"
+	root["level"] = 0
+	root["level_word"] = ""
+	root["name"] = "The Reed people"
+	return [root, band_unit, home, drafted]
 
 ## One sighted army heading for `band_id`, `away` hexes off (0 away and `at_gates` = at the gates).
 static func sighted(band_id: int, away: int, at_gates: bool) -> Array:
