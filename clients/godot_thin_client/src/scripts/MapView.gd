@@ -719,20 +719,12 @@ const BAND_STATION_BADGE_RIM_WIDTH := 2.0
 const BAND_STATION_BADGE_OFFSET_FACTOR := 0.5
 const BAND_STATION_BADGE_DISC_FACTOR := 0.4   # disc radius, in token radii
 const BAND_STATION_BADGE_SIZE_FACTOR := 0.75   # art/glyph size, in token radii
-# The home-guard badge: a shield (readiness fill, size mark) on the token's LOWER-RIGHT shoulder (the anchor badge holds
-# the upper-left, the food dot and 👣 the upper-right). The centre rides the same share of the stage glyph's half-extent
-# as the anchor badge's, mirrored; the shield's half-width and its count's font are in token radii, with pixel floors
-# so it still reads as a shield at far zoom, where the mark is left off. The mark's font is `BAND_HOME_GUARD_BADGE_FONT_*`.
-const BAND_HOME_GUARD_BADGE_OFFSET_FACTOR := 0.5
-const BAND_HOME_GUARD_BADGE_HALF_WIDTH_FACTOR := 0.5
-const BAND_HOME_GUARD_BADGE_MIN_HALF_WIDTH := 3.0
-# Padding round the widest size mark inside the shield, in pixels.
-const BAND_HOME_GUARD_BADGE_TEXT_PAD := 4.0
-const BAND_HOME_GUARD_BADGE_FONT_FACTOR := 0.7
-const BAND_HOME_GUARD_BADGE_FONT_MIN := 9
-# The shield outline in half-widths about its centre: a flat top, straight sides and a point at the foot.
-const BAND_HOME_GUARD_SHIELD_OUTLINE := [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 0.15),
-	Vector2(0.0, 1.15), Vector2(-1.0, 0.15)]
+# The home-guard row (`PlatedMark`: a readiness shield and the guard's size mark on the band name pill's plate): centred above
+# the token, its bottom edge this many token radii above the token's centre -- clear of the food dot, whose top is at
+# `BAND_FOOD_DOT_OFFSET_FACTOR + BAND_FOOD_DOT_RADIUS_FACTOR` radii, and of the upper-left anchor badge -- plus a fixed
+# pixel gap.
+const BAND_HOME_GUARD_ROW_CLEAR_FACTOR := 1.25
+const BAND_HOME_GUARD_ROW_GAP := 3.0
 # The followed herd's dashed ring: radius in hex radii (just outside the harvest ring), the number of
 # dashes round it, and the share of each dash-and-gap period that is drawn.
 const HERD_FOLLOW_RING_FACTOR := 0.44
@@ -2971,9 +2963,7 @@ func _draw_pill_plate(center: Vector2, text_size: Vector2, pad_x: float, bg: Col
 
 ## One rounded-pill fill: the body rect plus its two round end caps, all in `color`.
 func _fill_pill(center: Vector2, half_w: float, half_h: float, color: Color) -> void:
-	draw_rect(Rect2(center.x - half_w, center.y - half_h, half_w * 2.0, half_h * 2.0), color)
-	draw_circle(Vector2(center.x - half_w, center.y), half_h, color)
-	draw_circle(Vector2(center.x + half_w, center.y), half_h, color)
+	PlatedMark.fill_pill(self, center, half_w, half_h, color)
 
 ## THE HALF-EXTENTS OF A PILL PLATE — the widest and tallest points of what `_draw_pill_plate`
 ## actually inks, for text already measured at the caller's font size.

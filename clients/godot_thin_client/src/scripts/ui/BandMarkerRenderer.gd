@@ -24,7 +24,7 @@ var _ghost_label_rects: Dictionary = {}   # subject band id -> Rect2, the ghosts
 var _ghost_pill_box: StyleBoxFlat = null
 var _station_badge_geometry: Dictionary = {}   # Vector2i -> {center, radius, token_center}, the badge drawn this frame
 var _station_badge_tiles: Dictionary = {}   # Vector2i -> true, tiles whose host token wore the anchor badge this frame
-var _home_guard_badges: Dictionary = {}   # Vector2i -> {center, mark, readiness, fill, half_width, shows_mark}, the home-guard shields drawn this frame
+var _home_guard_badges: Dictionary = {}   # Vector2i -> {rect, mark, readiness, fill, has_plate, token_center, token_radius}, the home-guard shields drawn this frame
 # …and the same pass's FOOTPRINTS, expressed RELATIVE to the token centre they were measured from —
 # see `name_pill_offset`, the one consumer.
 var _label_offsets: Dictionary = {}   # Vector2i -> Rect2
@@ -690,46 +690,30 @@ func _draw_station_badge(center: Vector2, token_radius: float, radius: float, ti
 	else:
 		_view._draw_marker_glyph(badge_center, _view.EXPEDITION_STATION_GLYPH, glyph_size, HudStyle.PANEL_SOLID)
 
-## The home guard's shield: the units at home on this band's camp (`ArmyTree.home_guard`) as a shield on the token's
-## lower-right shoulder. Its FILL is their readiness (`ArmyTree.readiness_color`) and its MARK is the size of the unit that
-## holds everything at home there (`HudArmyVocab.LEVEL_MARKS`, dark ink), the rim the band's faction colour like the anchor
-## badge's. The width is sized once for the widest mark, so the shield never changes width. Own bands only: the client is
-## handed no home-guard figures for another people's camp. Drawn wherever the token is; below `ICON_MIN_DETAIL_RADIUS` it is
-## the colour alone, since a mark would be a smudge.
+## The home guard's row: the units at home on this band's camp (`ArmyTree.home_guard`) as a plated row centred ABOVE the token,
+## clear of its food dot, ⚠ and anchor badge: a shield filled with their readiness (`ArmyTree.readiness_color`) then the size
+## mark of the unit that holds everything at home there (`HudArmyVocab.LEVEL_MARKS`), on the name pill's plate
+## (`PlatedMark.draw_above`, the one drawing both renderers share). Own bands only: the client is handed no home-guard figures
+## for another people's camp. Drawn wherever the token is; below `ICON_MIN_DETAIL_RADIUS` it is the rimless shield alone.
 func _draw_home_guard_badge(unit: Dictionary, center: Vector2, token_radius: float, radius: float,
 		tile: Vector2i) -> void:
 	var guard := ArmyTree.home_guard(_view.army_units, int(unit.get("band_id", HudConst.NO_BAND_ID)))
 	if guard.is_empty():
 		return
-	var glyph_half := token_radius * _view.BAND_STAGE_GLYPH_SIZE_FACTOR * 0.5
-	var badge_center := center + Vector2(1.0, 1.0) * glyph_half * _view.BAND_HOME_GUARD_BADGE_OFFSET_FACTOR
-	var half_height := maxf(token_radius * _view.BAND_HOME_GUARD_BADGE_HALF_WIDTH_FACTOR,
-		_view.BAND_HOME_GUARD_BADGE_MIN_HALF_WIDTH)
-	var shows_mark: bool = radius >= _view.ICON_MIN_DETAIL_RADIUS
-	var font_size := int(maxf(float(_view.BAND_HOME_GUARD_BADGE_FONT_MIN),
-		token_radius * _view.BAND_HOME_GUARD_BADGE_FONT_FACTOR))
-	var font: Font = ThemeDB.fallback_font
-	var half_width := half_height
-	if shows_mark and font != null:
-		var widest := ArmyTree.level_mark(HudArmyVocab.LEVEL_MARKS.size() - 1)
-		half_width = maxf(half_height, (font.get_string_size(widest, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-			+ _view.BAND_HOME_GUARD_BADGE_TEXT_PAD) * 0.5)
-	var points := PackedVector2Array()
-	for corner in _view.BAND_HOME_GUARD_SHIELD_OUTLINE:
-		points.append(badge_center + Vector2((corner as Vector2).x * half_width, (corner as Vector2).y * half_height))
 	var fill := ArmyTree.readiness_color(int(guard["readiness"]))
-	_view.draw_colored_polygon(points, fill)
-	points.append(points[0])
-	_view.draw_polyline(points, _band_faction_color(unit), _view.BAND_STATION_BADGE_RIM_WIDTH)
 	var mark := ArmyTree.level_mark(int(guard["level"]))
-	if shows_mark and font != null:
-		var text_size := font.get_string_size(mark, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-		_view.draw_string(font, badge_center + Vector2(-text_size.x * 0.5, float(font_size) * 0.3), mark,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UnitSymbolRenderer.OUTLINE_INK)
-	_home_guard_badges[tile] = {"center": badge_center, "mark": mark, "readiness": int(guard["readiness"]),
-		"fill": fill, "half_width": half_width, "shows_mark": shows_mark}
+	var bottom := Vector2(center.x, center.y - token_radius * _view.BAND_HOME_GUARD_ROW_CLEAR_FACTOR
+		- _view.BAND_HOME_GUARD_ROW_GAP)
+	var has_plate: bool = radius >= _view.ICON_MIN_DETAIL_RADIUS
+	var rect: Rect2
+	if has_plate:
+		rect = PlatedMark.draw_above(_view, bottom, mark, fill)
+	else:
+		rect = PlatedMark.draw_shield(_view, bottom - Vector2(0.0, PlatedMark.SHIELD_HALF_HEIGHT), fill)
+	_home_guard_badges[tile] = {"rect": rect, "mark": mark, "readiness": int(guard["readiness"]), "fill": fill,
+		"has_plate": has_plate, "token_center": center, "token_radius": token_radius}
 
-## Where the home-guard shield drew, per tile: `{center, mark, readiness, fill, half_width, shows_mark}` (harness probe).
+## Where the home-guard shield drew, per tile: `{rect, mark, readiness, fill, has_plate, token_center, token_radius}` (harness probe).
 func home_guard_badges() -> Dictionary:
 	return _home_guard_badges
 

@@ -8703,12 +8703,14 @@ const GUARD_TEN_A_ID := 31
 const GUARD_TEN_B_ID := 32
 const GUARD_UNIT_LEVEL_TEN := 0
 const GUARD_UNIT_LEVEL_HUNDRED := 1
+const GUARD_UNIT_LEVEL_XX := 3
 ## The three camps of the readiness frames, their bands and the field units beside them.
 const GUARD_BAND_IDS := [7, 8, 9]
 const GUARD_CAMP_TILES := [Vector2i(4, 6), Vector2i(8, 6), Vector2i(12, 6)]
 const GUARD_FIELD_TILES := [Vector2i(4, 3), Vector2i(8, 3), Vector2i(12, 3)]
 const GUARD_ENEMY_TILE := Vector2i(8, 9)
 const GUARD_ENEMY_UNIT := 150
+const GUARD_STATION_ENTITY := 950
 const GUARD_COUNT_PROBE_WARRIORS := [10, 55]
 
 ## A unit with a stated want, equipment and supply: the fields `ArmyTree.readiness` reads.
@@ -8761,7 +8763,7 @@ func _readiness_army(warriors: int = GUARD_WANT) -> Array:
 		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[1]))
 	army.append(_guard_unit(GUARD_TEN_B_ID, "squad", GUARD_HUNDRED_ID, GUARD_CAMP_TILES[1], 6, GUARD_WANT,
 		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[1]))
-	army.append(_guard_unit(33, "squad", 1, GUARD_CAMP_TILES[2], 3, GUARD_WANT, GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[2]))
+	army.append(_guard_unit(33, "unit", 1, GUARD_CAMP_TILES[2], 3, GUARD_WANT, GUARD_UNIT_LEVEL_XX, "home", GUARD_BAND_IDS[2]))
 	for i in range(3):
 		var field_warriors: int = [warriors, 7, 3][i]
 		army.append(_guard_unit(40 + i, "squad", 1, GUARD_FIELD_TILES[i], field_warriors, GUARD_WANT,
@@ -8776,6 +8778,7 @@ func _display_readiness_scenario(dims: Vector2i, warriors: int = GUARD_WANT) -> 
 		var band := _band_at(900 + i, GUARD_CAMP_TILES[i].x, GUARD_CAMP_TILES[i].y, STAGE_VILLAGE)
 		band["band_id"] = GUARD_BAND_IDS[i]
 		populations.append(band)
+	populations.append(_remembered_station_party(GUARD_STATION_ENTITY, GUARD_CAMP_TILES[0], GUARD_BAND_IDS[0], "stationed"))
 	snapshot["turn"] = SYMBOL_TURN
 	snapshot["grid"] = {"width": dims.x, "height": dims.y, "wrap_horizontal": false}
 	var terrain: Array = []
@@ -8811,7 +8814,7 @@ func _home_guard_badge_states() -> void:
 		GUARD_UNIT_LEVEL_TEN, "home", SYMBOL_BAND_ID)]
 	var home_badge: Dictionary = await _guard_badge(home_army, near)
 	_assert_map("home guard - a band with a home unit wears a shield (got %s)" % [home_badge.get("mark", "none")],
-		not home_badge.is_empty() and bool(home_badge.get("shows_mark", false)))
+		not home_badge.is_empty() and bool(home_badge.get("has_plate", false)))
 	_assert_map("home guard - and the home unit draws no unit symbol", _map.unit_symbol_specs().is_empty())
 	var sent: Array = [_guard_root(), _guard_unit(GUARD_FIELD_SQUAD_ID, "squad", 1, SYMBOL_SALLY_TILE, 7, GUARD_WANT,
 		GUARD_UNIT_LEVEL_TEN, "marching", SYMBOL_BAND_ID)]
@@ -8832,6 +8835,7 @@ func _home_guard_badge_states() -> void:
 	_display_readiness_scenario(near)
 	await _settle()
 	await _save("map_readiness_near")
+	await _assert_unit_mark_plate_and_bar_outline(GUARD_FIELD_TILES[0])
 	var badges: Dictionary = _map.home_guard_badges()
 	var marks: Array = []
 	var readiness: Array = []
@@ -8840,19 +8844,24 @@ func _home_guard_badge_states() -> void:
 		var badge: Dictionary = badges.get(GUARD_CAMP_TILES[i], {})
 		marks.append(badge.get("mark", ""))
 		readiness.append(badge.get("readiness", -2))
-		widths.append(badge.get("half_width", 0.0))
-	_assert_map("home guard - one Ten home states %s; a Hundred whose two Tens are home states %s (got %s)"
-		% [ArmyTree.level_mark(GUARD_UNIT_LEVEL_TEN), ArmyTree.level_mark(GUARD_UNIT_LEVEL_HUNDRED), marks],
+		widths.append((badge.get("rect", Rect2()) as Rect2).size.x)
+	_assert_map("home guard - one Ten home states %s; a Hundred whose two Tens are home %s; one XX unit home %s (got %s)"
+		% [ArmyTree.level_mark(GUARD_UNIT_LEVEL_TEN), ArmyTree.level_mark(GUARD_UNIT_LEVEL_HUNDRED),
+			ArmyTree.level_mark(GUARD_UNIT_LEVEL_XX), marks],
 		marks[0] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_TEN) and marks[1] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_HUNDRED)
-		and marks[2] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_TEN))
+		and marks[2] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_XX))
 	_assert_map("home guard - the shields fill green, yellow, red by readiness (got %s)" % [readiness],
 		readiness == [HudArmyVocab.READINESS_READY, HudArmyVocab.READINESS_SHORT, HudArmyVocab.READINESS_CRITICAL])
 	_assert_map("home guard - the fills are the HudStyle colours",
 		(badges[GUARD_CAMP_TILES[0]]["fill"] as Color) == HudStyle.HEALTHY
 		and (badges[GUARD_CAMP_TILES[1]]["fill"] as Color) == HudStyle.WARN
 		and (badges[GUARD_CAMP_TILES[2]]["fill"] as Color) == HudStyle.DANGER)
-	_assert_map("home guard - the shield is one width whatever its mark (got %s)" % [widths],
-		widths[0] == widths[1] and widths[1] == widths[2] and widths[0] > 0.0)
+	_assert_map("home guard - the plate hugs its mark: I < XX < XXXX < XXXXX, and ••• shorter than XXXXX",
+		_plate_width("I") < _plate_width("XX") and _plate_width("XX") < _plate_width("XXXX")
+		and _plate_width("XXXX") < _plate_width("XXXXX") and _plate_width("•••") < _plate_width("XXXXX"))
+	_assert_map("home guard - the three frame plates are not one width (got %s)" % [widths],
+		widths[0] != widths[2] and widths[0] > 0.0 and widths[2] > 0.0)
+	_assert_home_row_geometry(badges)
 	var specs: Array = _map.unit_symbol_specs()
 	var field: Array = []
 	for i in range(3):
@@ -8888,13 +8897,77 @@ func _home_guard_badge_states() -> void:
 	var far_badges: Dictionary = _map.home_guard_badges()
 	var far_ok := far_badges.size() == 3
 	for tile in far_badges.keys():
-		far_ok = far_ok and not bool(far_badges[tile].get("shows_mark", true))
-	_assert_map("home guard - at far zoom the shield is colour only", far_ok)
+		far_ok = far_ok and not bool(far_badges[tile].get("has_plate", true))
+	_assert_map("home guard - at far zoom there is no plate and no mark, only the rimless shield", far_ok)
 	await _save("map_readiness_far")
 	_display_readiness_scenario(SYMBOL_MID_GRID)
 	await _settle()
 	await _save("map_readiness_mid")
 
+
+func _plate_width(mark: String) -> float:
+	return PlatedMark.plate_rect(Vector2.ZERO, mark, true).size.x
+
+## The row sits ABOVE its token and clears the food dot, the anchor (station) badge and the name pill, asked as rect geometry.
+func _assert_home_row_geometry(badges: Dictionary) -> void:
+	var station: Dictionary = _map._band_markers.station_badge_geometry()
+	for i in range(3):
+		var tile: Vector2i = GUARD_CAMP_TILES[i]
+		var badge: Dictionary = badges.get(tile, {})
+		var rect: Rect2 = badge.get("rect", Rect2())
+		var center: Vector2 = badge.get("token_center", Vector2.ZERO)
+		var token_r: float = badge.get("token_radius", 0.0)
+		var token_top: float = center.y - token_r
+		_assert_map("home guard %d - the row sits above its token (bottom %.1f, token top %.1f)" % [i, rect.end.y, token_top],
+			rect.size != Vector2.ZERO and rect.end.y <= token_top)
+		_assert_map("home guard %d - the row is centred on the token" % i, absf(rect.get_center().x - center.x) < 0.5)
+		var dot_center: Vector2 = center + Vector2(token_r, -token_r) * MAP_VIEW.BAND_FOOD_DOT_OFFSET_FACTOR
+		var dot_r: float = token_r * MAP_VIEW.BAND_FOOD_DOT_RADIUS_FACTOR
+		var dot_box := Rect2(dot_center - Vector2(dot_r, dot_r), Vector2(dot_r, dot_r) * 2.0)
+		_assert_map("home guard %d - the row clears the food dot" % i, not rect.intersects(dot_box))
+		var pill: Rect2 = _map._band_markers.name_pill_offset(tile)
+		if pill.size != Vector2.ZERO:
+			_assert_map("home guard %d - the row clears the name pill" % i, not rect.intersects(Rect2(center + pill.position, pill.size)))
+		if station.has(tile):
+			var entry: Dictionary = station[tile]
+			var badge_r: float = entry["radius"]
+			var badge_box := Rect2((entry["center"] as Vector2) - Vector2(badge_r, badge_r), Vector2(badge_r, badge_r) * 2.0)
+			_assert_map("home guard %d - the row clears the station badge" % i, not rect.intersects(badge_box))
+	_assert_map("home guard - a stationed party's badge is on camp 0, so that clearance is asserted",
+		station.has(GUARD_CAMP_TILES[0]))
+
+## A unit symbol's mark has the plate (dark fill, the pill's own background) and its bar an outline, read off the pixels.
+func _assert_unit_mark_plate_and_bar_outline(tile: Vector2i) -> void:
+	var image: Image = await _capture()
+	if image == null:
+		return
+	var radius: float = _map.last_hex_radius
+	var at_variant: Variant = _map.unit_fan_anchor(tile)
+	if not at_variant is Vector2:
+		_fail("unit mark - no fan anchor for %s" % tile)
+		return
+	var at: Vector2 = at_variant
+	var px := float(image.get_width()) / maxf(get_viewport().get_visible_rect().size.x, 1.0)
+	var half: float = UnitSymbolRenderer._half(radius, 1.0)
+	var reach: float = UnitSymbolRenderer.style.frame_half_height(half, false)
+	var frame_top := at.y - reach
+	var bottom := Vector2(at.x, frame_top - UnitSymbolRenderer.LEVEL_GAP - half * UnitSymbolRenderer.SUPPLY_DOT_SHARE)
+	var plate := PlatedMark.plate_rect(bottom, ArmyTree.level_mark(GUARD_UNIT_LEVEL_TEN), false)
+	var sample := Vector2(plate.position.x + plate.size.y * 0.5, plate.get_center().y)
+	var plate_luma := image.get_pixelv(Vector2i(int(sample.x * px), int(sample.y * px))).get_luminance()
+	var ground_luma := image.get_pixelv(Vector2i(int((plate.position.x - 6.0) * px), int(sample.y * px))).get_luminance()
+	_assert_map("unit mark - the size mark above a unit symbol sits on a dark plate (%.2f against ground %.2f)" % [plate_luma, ground_luma],
+		plate_luma < ground_luma - 0.1 and plate_luma < 0.25)
+	var frame_bottom := at.y + reach
+	var bar_height := maxf(half * UnitSymbolRenderer.BAR_HEIGHT_SHARE, 2.0)
+	var bar_top: float = frame_bottom + UnitSymbolRenderer.BAR_GAP
+	var bar_mid_y: float = bar_top + bar_height * 0.5
+	var interior := image.get_pixelv(Vector2i(int(at.x * px), int(bar_mid_y * px))).get_luminance()
+	var edge := 1.0
+	for dy in range(-1, 2):
+		edge = minf(edge, image.get_pixelv(Vector2i(int(at.x * px), int(bar_top * px) + dy)).get_luminance())
+	_assert_map("strength bar - a thin dark outline rings the bar (edge %.2f against fill %.2f)" % [edge, interior],
+		edge < interior - 0.08)
 
 ## **THE GUARD AT HOME, THE SALLY, THE ENEMY AT THE GATES -- ONE SYMBOL EACH, THE CAMP'S TENT UNTOUCHED.** The home guard
 ## standing in camp draws nothing (the tent says so); out on the next hex it is a symbol; an enemy army standing at the

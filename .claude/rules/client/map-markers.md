@@ -427,6 +427,7 @@ glyph.)
 
 | Script | Purpose |
 |--------|---------|
+| `ui/PlatedMark.gd` | The one plated size mark (camp home-guard row and unit symbol marks): `plate_rect`, `draw_above`, `draw_shield`, `fill_pill`; the band name pill's plate with a `LINE_SOFT` border |
 | `ui/UnitSymbolRenderer.gd` | The map's unit symbols: `build_specs` (the pure model the harness asserts on), `draw_units` (grouping by hex, the battle ring, the fan; `beneath_bands` picks the pass before or after the band tokens), `draw_symbol` (one symbol, also the legend's path). Holds only the `UnitSymbolStyle` interface |
 | `ui/UnitSymbolStyle.gd`, `ui/NatoSymbolStyle.gd` | The symbol style interface (frame by affiliation, function icon, level mark, modifiers) and its one implementation, NATO / APP-6 |
 | `ui/UnitSymbolIcons.gd` | The data-driven function-icon and modifier tables, procedural drawers |
@@ -598,16 +599,26 @@ another subclass and touches neither the renderer nor the hex-click code.
 - **A garrisoned unit is not drawn** (`HudArmyVocab.is_garrisoned`), whatever its kind, in battle or not. A unit
   draws only out of garrison (marching, arrived, engaged, returning); a Squad sent out draws like any unit.
   Today the only garrison is a unit's band camp (status `home`); a city or barracks garrison is the same rule.
-- **The home guard is a shield on its band's token** (`BandMarkerRenderer._draw_home_guard_badge`) on the token's
-  LOWER-RIGHT shoulder, rim in the band's faction colour. The anchor badge holds the upper-left, the food dot and 👣 the
-  upper-right. Its FILL is the readiness of the own units at home on that camp (`ArmyTree.home_guard`: leaf units with that
-  home band and status `home`, the same units `units_on_tile` lists) and its MARK is the size of the unit holding everything at
-  home there (`common_ancestor`, the Armies row's rule; one Ten is `•••`, a Hundred whose two Tens are home is `I`), in dark
-  ink. The width is sized once for the widest mark so it never changes. It draws wherever the token does; below
-  `ICON_MIN_DETAIL_RADIUS` it is the fill alone. There is no home symbol (`KIND_HOME`, `HOME_ANCHOR`, `HOME_SCALE` are
-  gone): a unit sent out leaves the shield and is a field symbol, a unit back home rejoins it, from status alone. Own bands
-  only — another people's home-guard figures are not sent to the client, so a foreign token wears no shield. It is not a
-  selection stop (the tile panel's Armies row lists the unit). Probe: `MapView.home_guard_badges()`.
+- **The home guard is a plated row ABOVE its band's token** (`BandMarkerRenderer._draw_home_guard_badge`): a small
+  shield filled with the readiness of the own units at home on that camp (`ArmyTree.home_guard`: leaf units with that home
+  band and status `home`, the same units `units_on_tile` lists), no faction rim, then the size mark of the unit holding
+  everything at home there (`common_ancestor`, the Armies row's rule; one Ten is `•••`, a Hundred whose two Tens are home is
+  `I`). The row is centred on the token with its bottom `BAND_HOME_GUARD_ROW_CLEAR_FACTOR` (1.25) token radii above the
+  token's centre plus `BAND_HOME_GUARD_ROW_GAP`, which clears the food dot (upper right, top at 1.18 radii) and the anchor
+  badge (upper left, within the token's box); the name pill is below the token and the secondary slots are at the hex's
+  corners and flanks, so the row meets none of them. A band that follows a herd wears the 👣 badge far out on the upper-right
+  diagonal, which a long `XXXXX` plate can reach. Below `ICON_MIN_DETAIL_RADIUS` there is no plate and no mark: only the
+  rimless shield, so the colour fills it. There is no home symbol (`KIND_HOME`, `HOME_ANCHOR`, `HOME_SCALE` are gone): a unit
+  sent out leaves the row and is a field symbol, a unit back home rejoins it, from status alone. Own bands only — another
+  people's home-guard figures are not sent to the client. Not a selection stop (the tile panel's Armies row lists the
+  unit). Probe: `MapView.home_guard_badges()` (`rect`, `mark`, `readiness`, `fill`, `has_plate`).
+- **The plated mark is ONE helper, `PlatedMark`** (`ui/PlatedMark.gd`, `draw_above`), used by the camp row and by the size
+  mark above every unit symbol (own and sighted). The plate is the band name pill's: `MapView.MARKER_BADGE_BG` fill,
+  `MARKER_BADGE_FG` text at `MARKER_BADGE_FONT_SIZE`, `BAND_NAME_PILL_PAD_X` padding and `BAND_NAME_PILL_BORDER_WIDTH`,
+  with a faint `HudStyle.LINE_SOFT` border instead of the faction colour. Its width hugs the content (the shield, when
+  there is one, plus the mark). A unit's mark draws from mid zoom up, as before (not at far zoom, so it matches the camp
+  row), clear of the out-of-supply dot. Every strength bar has a `UnitSymbolRenderer.BAR_OUTLINE_WIDTH` dark outline
+  (`BAR_OUTLINE_INK`) so a full bar reads on any terrain.
 - **One symbol per army and per recon party.** Our own marching and recon parties (`is_scout_party`) are not also
   drawn by `BandMarkerRenderer`. A foreign army or recon party never reaches it at all: the sim publishes it only as a
   sighted army, with no band row (`factions.md` -> the redacted row), so a foreign band token on a sighted army's hex is a

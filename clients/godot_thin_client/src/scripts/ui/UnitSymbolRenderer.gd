@@ -131,6 +131,9 @@ const ICON_WIDTH_MIN := 1.5
 const BAR_BACK := Color(0.0, 0.0, 0.0, 0.55)
 const BAR_HEIGHT_SHARE := 0.22
 const BAR_GAP := 2.0
+## The outline round every strength bar, so a full bar reads on any terrain.
+const BAR_OUTLINE_WIDTH := 1.0
+const BAR_OUTLINE_INK := Color(0.03, 0.03, 0.05, 0.95)
 const SUPPLY_DOT_SHARE := 0.22
 const HEADING_LENGTH_SHARE := 1.1
 const HEADING_HEAD_SHARE := 0.4
@@ -140,7 +143,6 @@ const HEADING_INK := Color(0.95, 0.93, 0.85, 0.95)
 
 # ---- text ----------------------------------------------------------------------------------------------------
 
-const LEVEL_FONT_SIZE := 10
 const COUNT_FONT_SIZE := 11
 const NAME_FONT_SIZE := 10
 const MILITIA_FONT_SIZE := 10
@@ -565,8 +567,8 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 		var level := int(spec.get(SPEC_LEVEL, LEVEL_UNKNOWN))
 		if level != LEVEL_UNKNOWN:
 			var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
-			_text(canvas, mark, Vector2(at.x, frame_top - LEVEL_GAP),
-				LEVEL_FONT_SIZE, HORIZONTAL_ALIGNMENT_CENTER)
+			# The mark rides on the shared plate, clear of the out-of-supply dot that sits on the frame's top corner.
+			PlatedMark.draw_above(canvas, Vector2(at.x, frame_top - LEVEL_GAP - half * SUPPLY_DOT_SHARE), mark)
 		_draw_strength_bar(canvas, at, half, frame_bottom, float(spec.get(SPEC_STRENGTH, 1.0)),
 			ArmyTree.readiness_color(int(spec.get(SPEC_READINESS, NO_READINESS))), tint)
 		if bool(spec.get(SPEC_OUT_OF_SUPPLY, false)):
@@ -610,6 +612,8 @@ static func _draw_strength_bar(canvas: CanvasItem, at: Vector2, half: float, fra
 	var back := Rect2(at.x - half, frame_bottom + BAR_GAP, half * 2.0, height)
 	canvas.draw_rect(back, BAR_BACK * tint)
 	canvas.draw_rect(Rect2(back.position, Vector2(back.size.x * clampf(strength, 0.0, 1.0), height)), color * tint)
+	# A thin dark outline so a full bar reads on any terrain.
+	canvas.draw_rect(back, BAR_OUTLINE_INK * tint, false, BAR_OUTLINE_WIDTH)
 
 static func _draw_heading(canvas: CanvasItem, at: Vector2, half: float, direction: Vector2) -> void:
 	var start := at + direction * half * 1.2
