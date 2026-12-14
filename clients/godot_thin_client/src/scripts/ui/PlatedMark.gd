@@ -7,7 +7,7 @@ extends RefCounted
 ##
 ## The plate is the band NAME PILL's: the same dark fill (`MapView.MARKER_BADGE_BG`), the same text colour and size
 ## (`MARKER_BADGE_FG`, `MARKER_BADGE_FONT_SIZE`), the same padding and border width and the same rounded pill shape, with a
-## FAINT border in `HudStyle.LINE_SOFT` instead of the faction colour. Its width hugs its contents: a `•••` plate is short and
+## FAINT border in `HudStyle.INK_FAINT` instead of the faction colour. Its width hugs its contents: a `•••` plate is short and
 ## an `XXXXX` plate longer. The shield is a small fixed size, filled with the readiness colour and drawn without a rim.
 
 ## The shield's half-width and half-height in pixels, the gap between it and the mark, and its outline in half-extents about
@@ -45,7 +45,7 @@ static func draw_above(canvas: CanvasItem, anchor_bottom: Vector2, text: String,
 	var half_h := rect.size.y * 0.5
 	var half_w := rect.size.x * 0.5
 	# `half_h - border` / `half_w - border` is the body the fill covers; the border is the ring round it.
-	fill_pill(canvas, center, half_w - half_h, half_h, HudStyle.LINE_SOFT)
+	fill_pill(canvas, center, half_w - half_h, half_h, HudStyle.INK_FAINT)
 	fill_pill(canvas, center, half_w - half_h, half_h - border, MapView.MARKER_BADGE_BG)
 	var content_width := text_size.x + ((SHIELD_HALF_WIDTH * 2.0 + SHIELD_MARK_GAP) if shield is Color else 0.0)
 	var cursor := center.x - content_width * 0.5

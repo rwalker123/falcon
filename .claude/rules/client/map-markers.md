@@ -427,7 +427,7 @@ glyph.)
 
 | Script | Purpose |
 |--------|---------|
-| `ui/PlatedMark.gd` | The one plated size mark (camp home-guard row and unit symbol marks): `plate_rect`, `draw_above`, `draw_shield`, `fill_pill`; the band name pill's plate with a `LINE_SOFT` border |
+| `ui/PlatedMark.gd` | The one plated size mark (camp home-guard row and unit symbol marks): `plate_rect`, `draw_above`, `draw_shield`, `fill_pill`; the band name pill's plate with an `INK_FAINT` border |
 | `ui/UnitSymbolRenderer.gd` | The map's unit symbols: `build_specs` (the pure model the harness asserts on), `draw_units` (grouping by hex, the battle ring, the fan; `beneath_bands` picks the pass before or after the band tokens), `draw_symbol` (one symbol, also the legend's path). Holds only the `UnitSymbolStyle` interface |
 | `ui/UnitSymbolStyle.gd`, `ui/NatoSymbolStyle.gd` | The symbol style interface (frame by affiliation, function icon, level mark, modifiers) and its one implementation, NATO / APP-6 |
 | `ui/UnitSymbolIcons.gd` | The data-driven function-icon and modifier tables, procedural drawers |
@@ -615,7 +615,7 @@ another subclass and touches neither the renderer nor the hex-click code.
 - **The plated mark is ONE helper, `PlatedMark`** (`ui/PlatedMark.gd`, `draw_above`), used by the camp row and by the size
   mark above every unit symbol (own and sighted). The plate is the band name pill's: `MapView.MARKER_BADGE_BG` fill,
   `MARKER_BADGE_FG` text at `MARKER_BADGE_FONT_SIZE`, `BAND_NAME_PILL_PAD_X` padding and `BAND_NAME_PILL_BORDER_WIDTH`,
-  with a faint `HudStyle.LINE_SOFT` border instead of the faction colour. Its width hugs the content (the shield, when
+  with a faint `HudStyle.INK_FAINT` border instead of the faction colour. Its width hugs the content (the shield, when
   there is one, plus the mark). A unit's mark draws from mid zoom up, as before (not at far zoom, so it matches the camp
   row), clear of the out-of-supply dot. Every strength bar has a `UnitSymbolRenderer.BAR_OUTLINE_WIDTH` dark outline
   (`BAR_OUTLINE_INK`) so a full bar reads on any terrain.
