@@ -76,6 +76,13 @@ const LEVEL_SQUAD := 0
 
 ## Indexed by level, the last entry standing for every level past the end of the list.
 const LEVEL_MARKS := ["•••", "I", "III", "XX", "XXXX", "XXXXX"]
+## Readiness of a set of own units (`ArmyTree.readiness`): the colour of a field unit's bar and a camp shield's fill.
+const READINESS_READY := 0
+const READINESS_SHORT := 1
+const READINESS_CRITICAL := 2
+## A staffing or equipment ratio under this is CRITICAL rather than SHORT. A client-side lever: the Workbench's manifest
+## tunes sim config only, so it is a named constant here.
+const READINESS_CRITICAL_CUT := 0.5
 
 # ---- Command payloads (`unit_order_requested`, spelled by `Main.format_unit_order`) ------------------
 

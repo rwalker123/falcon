@@ -120,20 +120,90 @@ static func squads_of_band(units: Array, band_id: int) -> Array:
 			out.append(entry)
 	return out
 
-## The soldiers at home on `band_id`'s camp: the `warriors` of every unit with that home band whose status is home
-## (`HudArmyVocab.is_garrisoned`), the same units `units_on_tile` lists, so a unit sent out stops counting and one back
-## home counts again with no other rule. The band token's shield badge states this number.
-static func home_soldiers(units: Array, band_id: int) -> int:
-	var total := 0
+## The own units at home on `band_id`'s camp: non-root units holding soldiers (leaves of the tree: a unit's `warriors` sums
+## the units under it), with that home band, whose status is home
+## (`HudArmyVocab.is_garrisoned`) -- the same units `units_on_tile` lists there. A unit sent out leaves the set and one back
+## home joins it, from status alone.
+static func home_guard_units(units: Array, band_id: int) -> Array:
+	var out: Array = []
 	for unit_variant in units:
 		var unit: Dictionary = unit_variant
 		if is_root(unit) or not HudArmyVocab.is_garrisoned(unit):
 			continue
+		if int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0:
+			continue
 		if not bool(unit.get(HudArmyVocab.UNIT_HAS_HOME_BAND_KEY, false)) \
 				or int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, -1)) != band_id:
 			continue
-		total += maxi(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)), 0)
-	return total
+		# A unit that holds others states their soldiers summed, so only the units at the bottom of the tree count.
+		if not children_of(units, id_of(unit)).is_empty():
+			continue
+		out.append(unit)
+	return out
+
+## What a camp's shield states: `{level, readiness}` for the unit that holds everything at home there (the Armies row's
+## rule: `common_ancestor` over the home units) and the readiness of those units, or `{}` when none is at home. `level` is
+## that unit's size level (a mark from `HudArmyVocab.LEVEL_MARKS`); a common unit the tree does not know falls back to the
+## first home unit's level.
+static func home_guard(units: Array, band_id: int) -> Dictionary:
+	var home := home_guard_units(units, band_id)
+	if home.is_empty():
+		return {}
+	var ids: Array = []
+	for unit in home:
+		ids.append(id_of(unit))
+	var focus: Dictionary = index(units).get(common_ancestor(units, ids), home[0])
+	return {"level": int(focus.get(HudArmyVocab.UNIT_LEVEL_KEY, 0)), "readiness": readiness(home)}
+
+## **ONE READINESS RULE** over a set of own units: `HudArmyVocab.READINESS_READY`, `_SHORT` or `_CRITICAL`.
+## Staffing is the units' summed `warriors` over their summed `soldiers_want` (a want of 0 asks for nothing, so it is full,
+## never a division by zero); equipment is the summed `min(has, requested)` over the summed `requested` across their
+## equipment rows (no request is full); supply is every unit's `in_supply`. READY needs both ratios at 1 and every unit in
+## supply; CRITICAL is either ratio under `HudArmyVocab.READINESS_CRITICAL_CUT` or any unit out of supply; anything else is
+## SHORT.
+static func readiness(units: Array) -> int:
+	var warriors := 0
+	var want := 0
+	var requested := 0
+	var held := 0
+	var in_supply := true
+	for unit_variant in units:
+		var unit: Dictionary = unit_variant
+		warriors += int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
+		want += int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0))
+		if not bool(unit.get(HudArmyVocab.UNIT_IN_SUPPLY_KEY, true)):
+			in_supply = false
+		for row_variant in unit.get(HudArmyVocab.UNIT_REQUESTED_KEY, []):
+			var row: Dictionary = row_variant
+			var asked := int(row.get(HudArmyVocab.ITEM_REQUESTED_KEY, 0))
+			requested += asked
+			held += mini(int(row.get(HudArmyVocab.ITEM_HAS_KEY, 0)), asked)
+	var staffing := float(warriors) / float(want) if want > 0 else 1.0
+	var equipment := float(held) / float(requested) if requested > 0 else 1.0
+	var cut := HudArmyVocab.READINESS_CRITICAL_CUT
+	if not in_supply or staffing < cut or equipment < cut:
+		return HudArmyVocab.READINESS_CRITICAL
+	if staffing >= 1.0 and equipment >= 1.0:
+		return HudArmyVocab.READINESS_READY
+	return HudArmyVocab.READINESS_SHORT
+
+## A readiness's fill colour (`-1`, no readiness stated, is the neutral ink).
+static func readiness_color(level: int) -> Color:
+	match level:
+		HudArmyVocab.READINESS_READY:
+			return HudStyle.HEALTHY
+		HudArmyVocab.READINESS_SHORT:
+			return HudStyle.WARN
+		HudArmyVocab.READINESS_CRITICAL:
+			return HudStyle.DANGER
+	return HudStyle.INK_DIM
+
+## One own unit's strength-bar length: its warriors over the soldiers it wants, clamped to 0..1 (a want of 0 is full).
+static func staffing_share(unit: Dictionary) -> float:
+	var want := int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0))
+	if want <= 0:
+		return 1.0
+	return clampf(float(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))) / float(want), 0.0, 1.0)
 
 ## **THE GUARD'S OWN SOLDIERS**: the `warriors` of the guard unit a government raised (`tribe` / `city` by its
 ## `government` word), read off the army section -- never summed from the bands' `levied_soldiers`, which counts

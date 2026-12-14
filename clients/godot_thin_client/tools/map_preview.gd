@@ -8690,21 +8690,107 @@ func _center_far_stack(hex: Vector2i) -> void:
 	_center_symbols_on(hex)
 
 
-## **THE HOME GUARD IS A SHIELD ON ITS BAND'S TOKEN.** A unit at home draws no symbol; the band token wears a shield with
-## the soldiers at home, and it follows status: a unit sent out stops counting and becomes a field symbol.
+## **THE HOME GUARD IS A SHIELD ON ITS BAND'S TOKEN, AND EVERY SOLDIER MARK STATES SIZE AND READINESS.** A unit at home draws no
+## symbol; the band token wears a shield whose mark is the size of the unit holding everything at home and whose fill is those
+## units' readiness. A field symbol's bar is warriors over wanted, in the unit's readiness colour; no soldier count is drawn.
 const GUARD_HOME_SQUAD_ID := 21
-const GUARD_HOME_SQUAD_WARRIORS := 12
 const GUARD_FIELD_SQUAD_ID := 22
-const GUARD_FIELD_SQUAD_WARRIORS := 7
+const GUARD_WANT := 10
+const GUARD_ITEM := "spear"
+const GUARD_ITEM_REQUESTED := 5
+const GUARD_HUNDRED_ID := 30
+const GUARD_TEN_A_ID := 31
+const GUARD_TEN_B_ID := 32
+const GUARD_UNIT_LEVEL_TEN := 0
+const GUARD_UNIT_LEVEL_HUNDRED := 1
+## The three camps of the readiness frames, their bands and the field units beside them.
+const GUARD_BAND_IDS := [7, 8, 9]
+const GUARD_CAMP_TILES := [Vector2i(4, 6), Vector2i(8, 6), Vector2i(12, 6)]
+const GUARD_FIELD_TILES := [Vector2i(4, 3), Vector2i(8, 3), Vector2i(12, 3)]
+const GUARD_ENEMY_TILE := Vector2i(8, 9)
+const GUARD_ENEMY_UNIT := 150
+const GUARD_COUNT_PROBE_WARRIORS := [10, 55]
 
-func _guard_army(home_warriors: int, field_warriors: int) -> Array:
-	var units: Array = [_symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4)]
-	if home_warriors > 0:
-		units.append(_symbol_unit(GUARD_HOME_SQUAD_ID, "Home squad", "squad", 1, SYMBOL_HOME_TILE, home_warriors, 0, "home"))
-	if field_warriors > 0:
-		units.append(_symbol_unit(GUARD_FIELD_SQUAD_ID, "Field squad", "squad", 1, SYMBOL_SALLY_TILE, field_warriors, 0,
-			"marching"))
-	return units
+## A unit with a stated want, equipment and supply: the fields `ArmyTree.readiness` reads.
+func _guard_unit(id: int, kind: String, parent: int, tile: Vector2i, warriors: int, want: int, level: int,
+		status: String, home_band: int, in_supply: bool = true, has: int = GUARD_ITEM_REQUESTED) -> Dictionary:
+	var unit := _symbol_unit(id, "Unit %d" % id, kind, parent, tile, warriors, level, status)
+	unit["home_band"] = home_band
+	unit["soldiers_want"] = want
+	unit["in_supply"] = in_supply
+	unit["requested"] = [{"item": GUARD_ITEM, "requested": GUARD_ITEM_REQUESTED, "is_default": true, "has": has}]
+	return unit
+
+func _guard_root() -> Dictionary:
+	return _symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4)
+
+func _readiness_of(warriors: int, want: int, has: int = GUARD_ITEM_REQUESTED, in_supply: bool = true) -> int:
+	return ArmyTree.readiness([_guard_unit(50, "squad", 1, Vector2i.ZERO, warriors, want, 0, "home", 7, in_supply, has)])
+
+func _assert_readiness_rule() -> void:
+	var ready := HudArmyVocab.READINESS_READY
+	var short := HudArmyVocab.READINESS_SHORT
+	var critical := HudArmyVocab.READINESS_CRITICAL
+	_assert_map("readiness - staffed, armed and in supply is READY", _readiness_of(10, 10) == ready)
+	_assert_map("readiness - more soldiers than wanted is READY", _readiness_of(12, 10) == ready)
+	_assert_map("readiness - short of soldiers but above the cut is SHORT", _readiness_of(7, 10) == short)
+	_assert_map("readiness - short of soldiers below the cut is CRITICAL", _readiness_of(4, 10) == critical)
+	_assert_map("readiness - exactly the cut is SHORT, not CRITICAL",
+		_readiness_of(int(HudArmyVocab.READINESS_CRITICAL_CUT * GUARD_WANT), GUARD_WANT) == short)
+	_assert_map("readiness - out of supply is CRITICAL whatever the rest", _readiness_of(10, 10, GUARD_ITEM_REQUESTED, false) == critical)
+	_assert_map("readiness - short of weapons above the cut is SHORT", _readiness_of(10, 10, 3) == short)
+	_assert_map("readiness - short of weapons below the cut is CRITICAL", _readiness_of(10, 10, 2) == critical)
+	_assert_map("readiness - a weapon held beyond the request counts as the request", _readiness_of(10, 10, 9) == ready)
+	_assert_map("readiness - a want of 0 asks for nothing and is READY, with no division by zero", _readiness_of(0, 0) == ready)
+	var bare := _guard_unit(51, "squad", 1, Vector2i.ZERO, 10, 10, 0, "home", 7)
+	bare["requested"] = []
+	_assert_map("readiness - no equipment requested counts as full", ArmyTree.readiness([bare]) == ready)
+	var pair := [_guard_unit(52, "squad", 1, Vector2i.ZERO, 10, 10, 0, "home", 7),
+		_guard_unit(53, "squad", 1, Vector2i.ZERO, 5, 10, 0, "home", 7)]
+	_assert_map("readiness - a set pools its soldiers: 15 of 20 is SHORT", ArmyTree.readiness(pair) == short)
+
+## The three camps (ready, short, critical) with a field unit of each beside them and one enemy: the frames the colours are
+## judged on. Camp 0 holds one Ten at home, camp 1 a Hundred whose two Tens are home, camp 2 one Ten far under strength.
+func _readiness_army(warriors: int = GUARD_WANT) -> Array:
+	var army: Array = [_guard_root()]
+	army.append(_guard_unit(GUARD_HOME_SQUAD_ID, "squad", 1, GUARD_CAMP_TILES[0], warriors, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[0]))
+	army.append(_guard_unit(GUARD_HUNDRED_ID, "unit", 1, GUARD_CAMP_TILES[1], GUARD_WANT + 6, GUARD_WANT * 2,
+		GUARD_UNIT_LEVEL_HUNDRED, "home", GUARD_BAND_IDS[1]))
+	army.append(_guard_unit(GUARD_TEN_A_ID, "squad", GUARD_HUNDRED_ID, GUARD_CAMP_TILES[1], GUARD_WANT, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[1]))
+	army.append(_guard_unit(GUARD_TEN_B_ID, "squad", GUARD_HUNDRED_ID, GUARD_CAMP_TILES[1], 6, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[1]))
+	army.append(_guard_unit(33, "squad", 1, GUARD_CAMP_TILES[2], 3, GUARD_WANT, GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[2]))
+	for i in range(3):
+		var field_warriors: int = [warriors, 7, 3][i]
+		army.append(_guard_unit(40 + i, "squad", 1, GUARD_FIELD_TILES[i], field_warriors, GUARD_WANT,
+			GUARD_UNIT_LEVEL_TEN, "marching", GUARD_BAND_IDS[i]))
+	return army
+
+func _display_readiness_scenario(dims: Vector2i, warriors: int = GUARD_WANT) -> void:
+	var snapshot := _snapshot_stack(1)
+	var populations: Array = snapshot["populations"]
+	populations.clear()
+	for i in range(3):
+		var band := _band_at(900 + i, GUARD_CAMP_TILES[i].x, GUARD_CAMP_TILES[i].y, STAGE_VILLAGE)
+		band["band_id"] = GUARD_BAND_IDS[i]
+		populations.append(band)
+	snapshot["turn"] = SYMBOL_TURN
+	snapshot["grid"] = {"width": dims.x, "height": dims.y, "wrap_horizontal": false}
+	var terrain: Array = []
+	terrain.resize(dims.x * dims.y)
+	terrain.fill(TERRAIN_ID)
+	snapshot["overlays"] = {"terrain": terrain}
+	_display_snapshot(snapshot)
+	_map.set_army_units(_readiness_army(warriors))
+	_map.set_sighted_armies([{"unit": GUARD_ENEMY_UNIT, "faction": 1, "unit_name": "Raiders", "people_name": "Red Fen",
+		"x": GUARD_ENEMY_TILE.x, "y": GUARD_ENEMY_TILE.y, "size": 18, "first_seen_turn": SYMBOL_TURN - 1, "level": 1,
+		"level_word": "Company", "status": "marching", "prev_x": GUARD_ENEMY_TILE.x - 1, "prev_y": GUARD_ENEMY_TILE.y,
+		"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}])
+	_map.set_battle_rows([])
+	_map.selected_unit_id = -1
+	_center_symbols_on(GUARD_CAMP_TILES[1])
 
 func _guard_badge(army: Array, dims: Vector2i) -> Dictionary:
 	_display_camp_scenario(dims, army, [], false)
@@ -8718,44 +8804,96 @@ func _home_guard_badge_states() -> void:
 	_map.selected_unit_id = -1
 	_map.selected_army_key = ""
 	_map.selected_tile = Vector2i(-1, -1)
+	_assert_readiness_rule()
 	var near := Vector2i(GRID_W, GRID_H)
-	# A guard at home: a badge with its count, and no symbol for the unit.
-	var home_badge: Dictionary = await _guard_badge(_guard_army(GUARD_HOME_SQUAD_WARRIORS, 0), near)
-	_assert_map("home guard - a band with a home unit wears a shield stating its %d soldiers (got %s)"
-		% [GUARD_HOME_SQUAD_WARRIORS, home_badge.get("soldiers", "none")],
-		int(home_badge.get("soldiers", -1)) == GUARD_HOME_SQUAD_WARRIORS and bool(home_badge.get("shows_count", false)))
+	# One squad home / one marching: the shield and the symbol follow status alone.
+	var home_army: Array = [_guard_root(), _guard_unit(GUARD_HOME_SQUAD_ID, "squad", 1, SYMBOL_HOME_TILE, 12, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "home", SYMBOL_BAND_ID)]
+	var home_badge: Dictionary = await _guard_badge(home_army, near)
+	_assert_map("home guard - a band with a home unit wears a shield (got %s)" % [home_badge.get("mark", "none")],
+		not home_badge.is_empty() and bool(home_badge.get("shows_mark", false)))
 	_assert_map("home guard - and the home unit draws no unit symbol", _map.unit_symbol_specs().is_empty())
-	await _save("map_home_guard_near")
-	# The same unit sent out: no badge, a field symbol.
-	var sent: Dictionary = await _guard_badge(_guard_army(0, GUARD_FIELD_SQUAD_WARRIORS), near)
-	_assert_map("home guard - a band whose only unit is marching wears no shield", sent.is_empty())
+	var sent: Array = [_guard_root(), _guard_unit(GUARD_FIELD_SQUAD_ID, "squad", 1, SYMBOL_SALLY_TILE, 7, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "marching", SYMBOL_BAND_ID)]
+	_assert_map("home guard - a band whose only unit is marching wears no shield", (await _guard_badge(sent, near)).is_empty())
 	_assert_map("home guard - the marching unit draws a field symbol",
 		not _symbol_spec(_map.unit_symbol_specs(), GUARD_FIELD_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).is_empty())
-	# One home and one marching: the shield counts only the home one.
-	var split: Dictionary = await _guard_badge(
-		_guard_army(GUARD_HOME_SQUAD_WARRIORS, GUARD_FIELD_SQUAD_WARRIORS), near)
-	_assert_map("home guard - one squad home and one marching: the shield states only the %d at home (got %s)"
-		% [GUARD_HOME_SQUAD_WARRIORS, split.get("soldiers", "none")],
-		int(split.get("soldiers", -1)) == GUARD_HOME_SQUAD_WARRIORS)
-	_assert_map("home guard - and only the marching squad is a symbol",
-		_symbol_spec(_map.unit_symbol_specs(), GUARD_FIELD_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).size() > 0
+	var both: Array = home_army + [sent[1]]
+	var split: Dictionary = await _guard_badge(both, near)
+	_assert_map("home guard - one squad home, one marching: the shield stays and only the marching squad is a symbol",
+		not split.is_empty()
+		and not _symbol_spec(_map.unit_symbol_specs(), GUARD_FIELD_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).is_empty()
 		and _symbol_spec(_map.unit_symbol_specs(), GUARD_HOME_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).is_empty())
-	await _save("map_home_guard_split_near")
-	# Far zoom: the token draws, so the shield does, without the count.
-	var far: Dictionary = await _guard_badge(_guard_army(GUARD_HOME_SQUAD_WARRIORS, GUARD_FIELD_SQUAD_WARRIORS),
-		SYMBOL_FAR_GRID)
-	_assert_map("home guard - at far zoom the shield still rides the token (no count)",
-		not far.is_empty() and not bool(far.get("shows_count", true))
-		and int(far.get("soldiers", -1)) == GUARD_HOME_SQUAD_WARRIORS)
-	await _save("map_home_guard_far")
-	var mid: Dictionary = await _guard_badge(_guard_army(GUARD_HOME_SQUAD_WARRIORS, 0), SYMBOL_MID_GRID)
-	_assert_map("home guard - at mid zoom the shield shows its count", bool(mid.get("shows_count", false)))
-	await _save("map_home_guard_mid")
-	# A unit belonging to another band is not this band's guard.
-	var other_army: Array = _guard_army(GUARD_HOME_SQUAD_WARRIORS, 0)
-	(other_army[1] as Dictionary)["home_band"] = SYMBOL_BAND_ID + 1
-	var elsewhere: Dictionary = await _guard_badge(other_army, near)
-	_assert_map("home guard - a unit homed on another band is not this band's guard", elsewhere.is_empty())
+	var elsewhere_army: Array = home_army.duplicate(true)
+	(elsewhere_army[1] as Dictionary)["home_band"] = SYMBOL_BAND_ID + 1
+	_assert_map("home guard - a unit homed on another band is not this band's guard",
+		(await _guard_badge(elsewhere_army, near)).is_empty())
+	# The three-colour frames.
+	_display_readiness_scenario(near)
+	await _settle()
+	await _save("map_readiness_near")
+	var badges: Dictionary = _map.home_guard_badges()
+	var marks: Array = []
+	var readiness: Array = []
+	var widths: Array = []
+	for i in range(3):
+		var badge: Dictionary = badges.get(GUARD_CAMP_TILES[i], {})
+		marks.append(badge.get("mark", ""))
+		readiness.append(badge.get("readiness", -2))
+		widths.append(badge.get("half_width", 0.0))
+	_assert_map("home guard - one Ten home states %s; a Hundred whose two Tens are home states %s (got %s)"
+		% [ArmyTree.level_mark(GUARD_UNIT_LEVEL_TEN), ArmyTree.level_mark(GUARD_UNIT_LEVEL_HUNDRED), marks],
+		marks[0] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_TEN) and marks[1] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_HUNDRED)
+		and marks[2] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_TEN))
+	_assert_map("home guard - the shields fill green, yellow, red by readiness (got %s)" % [readiness],
+		readiness == [HudArmyVocab.READINESS_READY, HudArmyVocab.READINESS_SHORT, HudArmyVocab.READINESS_CRITICAL])
+	_assert_map("home guard - the fills are the HudStyle colours",
+		(badges[GUARD_CAMP_TILES[0]]["fill"] as Color) == HudStyle.HEALTHY
+		and (badges[GUARD_CAMP_TILES[1]]["fill"] as Color) == HudStyle.WARN
+		and (badges[GUARD_CAMP_TILES[2]]["fill"] as Color) == HudStyle.DANGER)
+	_assert_map("home guard - the shield is one width whatever its mark (got %s)" % [widths],
+		widths[0] == widths[1] and widths[1] == widths[2] and widths[0] > 0.0)
+	var specs: Array = _map.unit_symbol_specs()
+	var field: Array = []
+	for i in range(3):
+		field.append(_symbol_spec(specs, 40 + i, UnitSymbolRenderer.SIDE_OWN))
+	_assert_map("field symbols - readiness is green, yellow, red",
+		[int(field[0].get(UnitSymbolRenderer.SPEC_READINESS, -2)), int(field[1].get(UnitSymbolRenderer.SPEC_READINESS, -2)),
+			int(field[2].get(UnitSymbolRenderer.SPEC_READINESS, -2))]
+		== [HudArmyVocab.READINESS_READY, HudArmyVocab.READINESS_SHORT, HudArmyVocab.READINESS_CRITICAL])
+	_assert_map("field symbols - the bar is warriors over wanted (1.0, 0.7, 0.3)",
+		is_equal_approx(float(field[0].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 1.0)
+		and is_equal_approx(float(field[1].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 0.7)
+		and is_equal_approx(float(field[2].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 0.3))
+	var enemy := _symbol_spec(specs, GUARD_ENEMY_UNIT, UnitSymbolRenderer.SIDE_OTHER)
+	var neutral: Color = ArmyTree.readiness_color(int(enemy.get(UnitSymbolRenderer.SPEC_READINESS, UnitSymbolRenderer.NO_READINESS)))
+	_assert_map("enemy symbol - the bar states no readiness and is the neutral ink, none of the readiness colours",
+		not enemy.is_empty() and int(enemy.get(UnitSymbolRenderer.SPEC_READINESS, UnitSymbolRenderer.NO_READINESS)) == UnitSymbolRenderer.NO_READINESS
+		and neutral == HudStyle.INK_DIM
+		and not [HudStyle.HEALTHY, HudStyle.WARN, HudStyle.DANGER].has(neutral))
+	# No soldier count anywhere: the staffed units at 10 and at 55 soldiers (a want of 10) render the SAME pixels, the bars and
+	# marks being clamped by want and not by headcount.
+	var counts: Array = []
+	for warriors in GUARD_COUNT_PROBE_WARRIORS:
+		_display_readiness_scenario(near, int(warriors))
+		_map.set_sighted_armies([])
+		await _settle()
+		var image: Image = await _capture()
+		counts.append(image.get_data() if image != null else PackedByteArray())
+	_assert_map("no soldier count - symbols and shields render the same at %s soldiers each" % [GUARD_COUNT_PROBE_WARRIORS],
+		counts.size() == 2 and counts[0].size() > 0 and counts[0] == counts[1])
+	# Far zoom: colour only.
+	_display_readiness_scenario(SYMBOL_FAR_GRID)
+	await _settle()
+	var far_badges: Dictionary = _map.home_guard_badges()
+	var far_ok := far_badges.size() == 3
+	for tile in far_badges.keys():
+		far_ok = far_ok and not bool(far_badges[tile].get("shows_mark", true))
+	_assert_map("home guard - at far zoom the shield is colour only", far_ok)
+	await _save("map_readiness_far")
+	_display_readiness_scenario(SYMBOL_MID_GRID)
+	await _settle()
+	await _save("map_readiness_mid")
 
 
 ## **THE GUARD AT HOME, THE SALLY, THE ENEMY AT THE GATES -- ONE SYMBOL EACH, THE CAMP'S TENT UNTOUCHED.** The home guard

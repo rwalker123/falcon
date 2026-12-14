@@ -569,9 +569,18 @@ another subclass and touches neither the renderer nor the hex-click code.
   (`MapView.faction_color`). Broken edges mean routed, dashed edges and a faded fill mean last seen.
 - **LOD** by hex radius, the existing thresholds: far (below `ICON_MIN_DETAIL_RADIUS`) frame and strength bar
   only; mid adds the function icon, modifiers and level mark; near (`BAND_NAME_PILL_MIN_RADIUS`) adds the
-  warrior count and the name, or "N turns ago" on a last-seen army.
-- **Strength bar** is warriors against the most this client has seen that unit field (a per-unit peak kept in
-  the renderer, cleared on world reset) — the wire carries no establishment.
+  name, or "N turns ago" on a last-seen army. **No soldier count is drawn on the map**: every soldier mark states a SIZE
+  (the level mark, `HudArmyVocab.LEVEL_MARKS`) and a READINESS colour; exact figures are in the tile panel, the drawer card and
+  the order of battle. The fan's `×N` pill counts units.
+- **Strength bar.** MY unit's bar is `warriors / soldiers_want` clamped to 0..1 (`ArmyTree.staffing_share`; a want of 0 is
+  full), filled in `ArmyTree.readiness([unit])`'s colour (`HudStyle.HEALTHY` / `WARN` / `DANGER`). A SIGHTED army's bar
+  is warriors against the most this client has seen it field (a per-unit peak kept in the renderer, cleared on world
+  reset), in the neutral `HudStyle.INK_DIM`, because its wants and weapons are not known (`SPEC_READINESS` absent).
+- **One readiness rule** (`ArmyTree.readiness(units)`, consts in `HudArmyVocab`): staffing = summed `warriors` / summed
+  `soldiers_want` (want 0 is full); equipment = summed `min(has, requested)` / summed `requested` over the units' `requested`
+  rows (none is full); supply = every unit's `in_supply`. READY: both ratios at 1 and in supply. CRITICAL: a ratio under
+  `HudArmyVocab.READINESS_CRITICAL_CUT` (0.5) or any unit out of supply. Else SHORT. The cut is a client constant, not a
+  Workbench lever: the Workbench manifest tunes sim config only.
 - **States.** Engaged: a pulsing ring on the hex (`0.5 + 0.5 sin` midpoint idiom, so a frozen harness clock
   draws it deterministically). Out of supply: an amber dot (marching or arrived units only). Several units on a
   hex fan like the band stack with `×N` past three, anchored in the hex's secondary slot (below)
@@ -589,14 +598,16 @@ another subclass and touches neither the renderer nor the hex-click code.
 - **A garrisoned unit is not drawn** (`HudArmyVocab.is_garrisoned`), whatever its kind, in battle or not. A unit
   draws only out of garrison (marching, arrived, engaged, returning); a Squad sent out draws like any unit.
   Today the only garrison is a unit's band camp (status `home`); a city or barracks garrison is the same rule.
-- **The home guard is a shield on its band's token** (`BandMarkerRenderer._draw_home_guard_badge`): a shield with the
-  soldiers at home (`ArmyTree.home_soldiers(army_units, band_id)` — own units with that home band and status `home`) on the
-  token's LOWER-RIGHT shoulder, rim in the band's faction colour. The anchor badge holds the upper-left, the food dot and
-  👣 the upper-right. It draws wherever the token does; below `ICON_MIN_DETAIL_RADIUS` it is the shield alone (a digit is
-  a smudge). There is no home symbol (`KIND_HOME`, `HOME_ANCHOR`, `HOME_SCALE` are gone): a unit sent out leaves the count
-  and is a field symbol, a unit back home counts again, from status alone. Own bands only — another people's home-guard
-  figures are not sent to the client, so a foreign token wears no shield. It is not a selection stop (the tile panel's
-  Armies row lists the unit). Probe: `MapView.home_guard_badges()`.
+- **The home guard is a shield on its band's token** (`BandMarkerRenderer._draw_home_guard_badge`) on the token's
+  LOWER-RIGHT shoulder, rim in the band's faction colour. The anchor badge holds the upper-left, the food dot and 👣 the
+  upper-right. Its FILL is the readiness of the own units at home on that camp (`ArmyTree.home_guard`: leaf units with that
+  home band and status `home`, the same units `units_on_tile` lists) and its MARK is the size of the unit holding everything at
+  home there (`common_ancestor`, the Armies row's rule; one Ten is `•••`, a Hundred whose two Tens are home is `I`), in dark
+  ink. The width is sized once for the widest mark so it never changes. It draws wherever the token does; below
+  `ICON_MIN_DETAIL_RADIUS` it is the fill alone. There is no home symbol (`KIND_HOME`, `HOME_ANCHOR`, `HOME_SCALE` are
+  gone): a unit sent out leaves the shield and is a field symbol, a unit back home rejoins it, from status alone. Own bands
+  only — another people's home-guard figures are not sent to the client, so a foreign token wears no shield. It is not a
+  selection stop (the tile panel's Armies row lists the unit). Probe: `MapView.home_guard_badges()`.
 - **One symbol per army and per recon party.** Our own marching and recon parties (`is_scout_party`) are not also
   drawn by `BandMarkerRenderer`. A foreign army or recon party never reaches it at all: the sim publishes it only as a
   sighted army, with no band row (`factions.md` -> the redacted row), so a foreign band token on a sighted army's hex is a

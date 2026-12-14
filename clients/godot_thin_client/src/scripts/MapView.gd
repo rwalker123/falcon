@@ -719,13 +719,15 @@ const BAND_STATION_BADGE_RIM_WIDTH := 2.0
 const BAND_STATION_BADGE_OFFSET_FACTOR := 0.5
 const BAND_STATION_BADGE_DISC_FACTOR := 0.4   # disc radius, in token radii
 const BAND_STATION_BADGE_SIZE_FACTOR := 0.75   # art/glyph size, in token radii
-# The home-guard badge: a shield with the soldier count on the token's LOWER-RIGHT shoulder (the anchor badge holds
+# The home-guard badge: a shield (readiness fill, size mark) on the token's LOWER-RIGHT shoulder (the anchor badge holds
 # the upper-left, the food dot and 👣 the upper-right). The centre rides the same share of the stage glyph's half-extent
 # as the anchor badge's, mirrored; the shield's half-width and its count's font are in token radii, with pixel floors
-# so it still reads as a shield at far zoom, where the count is left off.
+# so it still reads as a shield at far zoom, where the mark is left off. The mark's font is `BAND_HOME_GUARD_BADGE_FONT_*`.
 const BAND_HOME_GUARD_BADGE_OFFSET_FACTOR := 0.5
 const BAND_HOME_GUARD_BADGE_HALF_WIDTH_FACTOR := 0.5
 const BAND_HOME_GUARD_BADGE_MIN_HALF_WIDTH := 3.0
+# Padding round the widest size mark inside the shield, in pixels.
+const BAND_HOME_GUARD_BADGE_TEXT_PAD := 4.0
 const BAND_HOME_GUARD_BADGE_FONT_FACTOR := 0.7
 const BAND_HOME_GUARD_BADGE_FONT_MIN := 9
 # The shield outline in half-widths about its centre: a flat top, straight sides and a point at the foot.

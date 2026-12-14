@@ -7,11 +7,14 @@ extends RefCounted
 ## One symbol per unit the viewer can place on a hex: a RECTANGLE frame for my people's unit, a DIAMOND for
 ## another people's, filled in that people's own faction colour (the colour the band nameplates use). Inside
 ## the frame, the unit's function icon (`UnitSymbolIcons`, a data table; infantry's X today); above it the
-## unit's level mark (the order of battle's own `•••`, I, III, XX...); below it a STRENGTH bar; beside it, near
-## in, the warrior count; and a heading arrow toward where the unit is going.
+## unit's level mark (the order of battle's own `•••`, I, III, XX...); below it a STRENGTH bar; and a heading arrow
+## toward where the unit is going. No soldier count is drawn: exact figures are in the tile panel, the card and the
+## order of battle.
 ##
-## **THE STRENGTH BAR IS WARRIORS AGAINST THE MOST THIS CLIENT HAS SEEN THE UNIT FIELD** (`_peak`), because the
-## wire states a unit's warriors but not its authorised strength; a unit that has taken casualties shows a
+## **MY UNIT'S BAR IS ITS WARRIORS OVER THE SOLDIERS IT WANTS, IN ITS READINESS COLOUR** (`ArmyTree.staffing_share`,
+## `ArmyTree.readiness`: green ready, yellow short, red critical). **A SIGHTED ARMY'S BAR** is its size against the most this
+## client has seen it field (`_peak`), in a neutral ink, because its wants and weapons are not known; a unit that has taken
+## casualties shows a
 ## shortening bar. Morale reads on the order of battle and the battle panel, where it means something: out of
 ## a battle it is always full.
 ##
@@ -20,7 +23,7 @@ extends RefCounted
 ## coloured frame only; mid = the icon and the level mark; near = the count and the name.
 ##
 ## **UNIT SYMBOLS ARE SOLDIERS IN THE FIELD.** A unit at home draws no symbol: its band's token wears them as a shield badge
-## with the soldier count (`BandMarkerRenderer`, `ArmyTree.home_soldiers`).
+## whose mark is the guard's size and whose fill is its readiness (`BandMarkerRenderer`, `ArmyTree.home_guard`).
 ##
 ## **A GARRISONED UNIT IS NOT DRAWN** (`HudArmyVocab.is_garrisoned`), whatever its kind and wherever it is
 ## garrisoned. A unit draws only while it is out of garrison: marching, arrived, engaged or returning.
@@ -54,6 +57,9 @@ const SPEC_SCALE := "scale"
 const SPEC_BAND := "band"
 ## Set at draw time on a symbol that shares a hex with a band token: the token's name pill names the hex, so no caption.
 const SPEC_QUIET := "quiet"
+## An own unit's `ArmyTree.readiness`; absent (or `NO_READINESS`) on a symbol that states none, whose bar is neutral.
+const SPEC_READINESS := "readiness"
+const NO_READINESS := -1
 
 const SIDE_OWN := "own"
 const SIDE_OTHER := "other"
@@ -125,8 +131,6 @@ const ICON_WIDTH_MIN := 1.5
 const BAR_BACK := Color(0.0, 0.0, 0.0, 0.55)
 const BAR_HEIGHT_SHARE := 0.22
 const BAR_GAP := 2.0
-const BAR_FULL := Color(0.45, 0.78, 0.45, 1.0)
-const BAR_THIN_BELOW := 0.5
 const SUPPLY_DOT_SHARE := 0.22
 const HEADING_LENGTH_SHARE := 1.1
 const HEADING_HEAD_SHARE := 0.4
@@ -218,7 +222,6 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 		if warriors <= 0:
 			continue
 		var id := int(unit.get(HudArmyVocab.UNIT_ID_KEY, 0))
-		peak[id] = maxi(int(peak.get(id, 0)), warriors)
 		var tile := Vector2i(int(unit.get("x", 0)), int(unit.get("y", 0)))
 		var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
 		var band := int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, 0))
@@ -234,7 +237,8 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 			SPEC_LEVEL: int(unit.get(HudArmyVocab.UNIT_LEVEL_KEY, 0)),
 			SPEC_NAME: String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")),
 			SPEC_WARRIORS: warriors,
-			SPEC_STRENGTH: clampf(float(warriors) / float(maxi(int(peak[id]), 1)), 0.0, 1.0),
+			SPEC_STRENGTH: ArmyTree.staffing_share(unit),
+			SPEC_READINESS: ArmyTree.readiness([unit]),
 			SPEC_COMMAND: not ArmyTree.children_of(army, id).is_empty(),
 			SPEC_BROKEN: bool(unit.get("routed", false)),
 			SPEC_ENGAGED: int(unit.get(HudArmyVocab.UNIT_BATTLE_KEY, 0)) != 0,
@@ -563,13 +567,10 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 			var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
 			_text(canvas, mark, Vector2(at.x, frame_top - LEVEL_GAP),
 				LEVEL_FONT_SIZE, HORIZONTAL_ALIGNMENT_CENTER)
-		_draw_strength_bar(canvas, at, half, frame_bottom, float(spec.get(SPEC_STRENGTH, 1.0)), tint)
+		_draw_strength_bar(canvas, at, half, frame_bottom, float(spec.get(SPEC_STRENGTH, 1.0)),
+			ArmyTree.readiness_color(int(spec.get(SPEC_READINESS, NO_READINESS))), tint)
 		if bool(spec.get(SPEC_OUT_OF_SUPPLY, false)):
 			canvas.draw_circle(Vector2(at.x + half, frame_top), half * SUPPLY_DOT_SHARE, HudStyle.WARN)
-	if lod >= LOD_NEAR:
-		_text(canvas, str(int(spec.get(SPEC_WARRIORS, 0))),
-			Vector2(at.x + half + LEVEL_GAP, at.y + COUNT_FONT_SIZE * 0.35), COUNT_FONT_SIZE,
-			HORIZONTAL_ALIGNMENT_LEFT)
 	if lod >= LOD_NEAR:
 		var caption := String(spec.get(SPEC_NAME, ""))
 		if not in_sight:
@@ -604,11 +605,10 @@ static func _draw_edges(canvas: CanvasItem, points: PackedVector2Array, color: C
 					canvas.draw_line(a.lerp(b, step * d), a.lerp(b, step * (d + 1)), color, width)
 
 static func _draw_strength_bar(canvas: CanvasItem, at: Vector2, half: float, frame_bottom: float,
-		strength: float, tint: Color) -> void:
+		strength: float, color: Color, tint: Color) -> void:
 	var height := maxf(half * BAR_HEIGHT_SHARE, 2.0)
 	var back := Rect2(at.x - half, frame_bottom + BAR_GAP, half * 2.0, height)
 	canvas.draw_rect(back, BAR_BACK * tint)
-	var color := BAR_FULL if strength >= BAR_THIN_BELOW else HudStyle.WARN
 	canvas.draw_rect(Rect2(back.position, Vector2(back.size.x * clampf(strength, 0.0, 1.0), height)), color * tint)
 
 static func _draw_heading(canvas: CanvasItem, at: Vector2, half: float, direction: Vector2) -> void:
