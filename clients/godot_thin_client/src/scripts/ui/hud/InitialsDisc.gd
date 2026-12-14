@@ -19,13 +19,19 @@ const RIM_WIDTH := 1.0
 const DISC_POINTS := 40
 const FONT_RATIO := 0.4
 const PORTRAIT_FRAME_WIDTH := 1.0
+## A dashed ring is this many dashes (each as long as its gap), each cut into this many arc points.
+const DASH_COUNT := 10
+const DASH_ARC_POINTS := 6
 
+## A leaderless disc is a DASHED ring (the order-of-battle box and header) rather than a plain filled disc.
+var _dashed_when_empty: bool = false
 var _leader: String = ""
 var _initials: String = "?"
 var _portrait: Texture2D = null
 
-static func make(leader_name: String, side: float) -> InitialsDisc:
+static func make(leader_name: String, side: float, dashed_when_empty: bool = false) -> InitialsDisc:
 	var disc := InitialsDisc.new()
+	disc._dashed_when_empty = dashed_when_empty
 	disc._leader = leader_name
 	disc._initials = ArmyTree.initials(leader_name)
 	disc._portrait = portrait_for(leader_name)
@@ -78,7 +84,13 @@ func _draw() -> void:
 		return
 	var radius := side * 0.5 - RIM_WIDTH
 	if _leader.strip_edges() == "":
-		# No leader: a plain empty disc, not the initials of an empty name.
+		# No leader: an empty disc, not the initials of an empty name.
+		if _dashed_when_empty:
+			var step := TAU / float(DASH_COUNT * 2)
+			for dash in range(DASH_COUNT):
+				draw_arc(centre, radius, step * float(dash * 2), step * float(dash * 2 + 1), DASH_ARC_POINTS,
+					HudStyle.INK_FAINT, RIM_WIDTH, true)
+			return
 		draw_circle(centre, radius, HudStyle.LINE_SOFT)
 		draw_arc(centre, radius, 0.0, TAU, DISC_POINTS, HudStyle.INK_FAINT, RIM_WIDTH, true)
 		return

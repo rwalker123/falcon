@@ -1,41 +1,48 @@
 class_name OrderOfBattleController
 extends RefCounted
 
-## **THE ORDER OF BATTLE CLUSTER** (`docs/plan_battles.md`, "The order of battle") -- the controller half
-## of `OrderOfBattlePanel`: it holds the `army` section the server sent, the VIEW state (which unit the
-## chart is centred on, which is selected, the tab, the draft form) and turns the panel's intents into
-## `unit_order_requested` payloads. `HudLayer` holds one as `_order_of_battle`, keeps thin delegators for the
-## entry points `Main` reaches by name, and RELAYS the one signal so `Main` can spell the command.
+## **THE ORDER OF BATTLE CLUSTER** (`docs/plan_battles.md`, "The order of battle" and "The panel") -- the controller for
+## its TWO surfaces. It holds the `army` section the server sent, the VIEW state of the full screen view (which unit is
+## selected, the tab, which branches are folded, where the problem stepper is, the open menu / rename / leader card, the
+## "Who marches?" chooser) and turns the surfaces' intents into `unit_order_requested` payloads. `HudLayer` holds one as
+## `_order_of_battle`, keeps thin delegators for the entry points `Main` reaches by name, and RELAYS the one signal so
+## `Main` can spell the command.
 ##
-## **THE PANEL LIVES ON THE FACTION PAGE** (issue #968): it is the content of the page's `army` zone, not a floating
-## card. `BandPanelController` asks `build_zone()` for a fresh panel on every faction-page render (the Band/City
-## panel owns and frees its zones), and `open()` asks the page to show that zone (`zone_requested`). A state change
-## re-renders the CURRENT panel in place, so a click never rebuilds the page.
+## **TWO SURFACES, ONE ENTRY POINT** (issue #981). The faction page's Army zone is a REPORT (`OrderOfBattlePanel`: three
+## figures, a row per army, a line per army with a problem, a button) and the FULL VIEW (`OrderOfBattleView`) is where
+## every command lives. **`open_view(unit_id, problems_of)` is the one way in**: B, the tab's button, its rows and its
+## problem lines, the tribe page's guard link and a click on one of the player's own units on a hex all call it.
 ##
-## **THE PANEL IS REBUILT ONLY WHEN THE LIST MOVED.** The server re-sends the whole `army` section on
-## change, and a rebuild would drop the text typed into the draft or rename field, so an identical list
-## is ignored (`Array ==` is a deep compare).
+## **THE VIEW IS REBUILT ONLY WHEN THE LIST MOVED.** The server re-sends the whole `army` section on change, and a
+## rebuild would drop the text typed into the rename field, so an identical list is ignored (`Array ==` is a deep
+## compare); the draft is kept here besides, so a render never loses it.
 
 ## One `HudArmyVocab.VERB_*` command: `{ verb, faction, ...fields }`, spelled by `Main.format_unit_order`.
 signal unit_order_requested(payload: Dictionary)
-## `open()` was called (the B key, the tribe page's guard link): the faction page should show its army zone.
-signal zone_requested
-## `close()` was called: the faction page may leave its army zone (the narrow shell goes back to Work).
-signal zone_released
 
 var _host: Node = null
 var _room_bounds: Control = null
 var _overlay_room: Control = null
+## The `CanvasLayer` the full view (and the attack picker, above it) lives on: `HudLayer.ARMY_VIEW_LAYER_INDEX`.
+var _view_host: Node = null
 var _panel: OrderOfBattlePanel = null
+var _view: OrderOfBattleView = null
 var _units: Array = []
-## The player asked for the zone (`open()`) and has not put it away (`close()`). The zone itself lives and dies with
-## the faction page's render; this is the player's intent.
-var _wanted: bool = false
 var _item_names: Dictionary = {}
-var _focus: int = HudArmyVocab.NO_UNIT
+## The view's state. It lives only while the view is open and is fresh at each open.
+var _view_open: bool = false
 var _selected: int = HudArmyVocab.NO_UNIT
 var _tab: String = HudArmyVocab.TAB_ORDERS
-var _view: String = HudArmyVocab.VIEW_DETAIL
+## `{unit id: true}` for each folded unit.
+var _folds: Dictionary = {}
+## Where the problem stepper stands: `-1` before the first step, else an index into `ArmyReport.problem_squads`.
+var _problem_index: int = -1
+var _menu_open: bool = false
+var _renaming: bool = false
+var _draft: String = ""
+var _leader_open: bool = false
+## A unit the chart should centre on once it has rendered (a step, a row, a click on a hex).
+var _centre_request: int = HudArmyVocab.NO_UNIT
 ## The "Who marches?" / "Who comes home?" chooser: `{}` when shut, else `{mode, picked, target, food}`.
 var _chooser: Dictionary = {}
 ## The bands of other peoples this people knows: a `Callable() -> Array` of `[{band_id, label, tile}]`, set by the
@@ -44,7 +51,7 @@ var _chooser: Dictionary = {}
 var _targets_provider: Callable = Callable()
 var _targets: Array = []
 ## The band cohorts: a `Callable() -> Array` of the viewer's bands (`HudBandLaborState.player_bands`), and the slice
-## each Squad's stepper note reads, `{band_id: {name, working_age}}`, held to skip a no-op re-render.
+## each Squad's stepper tooltip reads, `{band_id: {name, working_age}}`, held to skip a no-op re-render.
 var _bands_provider: Callable = Callable()
 var _band_slices: Dictionary = {}
 ## The snapshot's `army_learning` (`{learned_word, next_word, battles_to_next, ...}`).
@@ -62,10 +69,11 @@ var _pick_arm: Callable = Callable()
 var _pick_armed: Callable = Callable()
 var _pick_disarm: Callable = Callable()
 
-func setup(host: Node, room_bounds: Control = null, overlay_room: Control = null) -> void:
+func setup(host: Node, room_bounds: Control = null, overlay_room: Control = null, view_host: Node = null) -> void:
 	_host = host
 	_room_bounds = room_bounds
 	_overlay_room = overlay_room
+	_view_host = view_host if view_host != null else host
 
 func set_targets_provider(provider: Callable) -> void:
 	_targets_provider = provider
@@ -78,8 +86,8 @@ func refresh_targets() -> void:
 	if latest != _targets:
 		_render()
 
-## The sighted set: re-render the chart's pickers, and keep the attack picker honest (an army that left
-## sight closes it, since the sim would refuse the order).
+## The sighted set: keep the attack picker honest (an army that left sight closes it, since the sim would refuse the
+## order).
 func update_sighted(list: Variant) -> void:
 	if not (list is Array) or list == _sighted:
 		return
@@ -95,11 +103,9 @@ func update_sighted(list: Variant) -> void:
 func units_at(x: int, y: int) -> Array:
 	return ArmyTree.units_on_tile(_units, _sighted, x, y)
 
-## Open the chart on `unit_id`: focused under its parent (so the box is on screen), the unit selected.
+## A click on one of the player's own units on a hex: the full view with that unit selected and centred.
 func show_unit(unit_id: int) -> void:
-	open()
-	focus_unit(ArmyTree.focus_target(_units, unit_id))
-	select_unit(unit_id)
+	open_view(unit_id)
 
 ## The armies that can be TARGETED: in sight now. A last-seen entry is drawn on the map and shown on its card but
 ## never offered as a target (the server refuses `unit_attack` on it, `not_sighted`).
@@ -146,7 +152,9 @@ func _render_picker() -> void:
 		_picker = AttackPickerPanel.new()
 		_picker.room_bounds = _room_bounds
 		_picker.overlay_room = _overlay_room
-		_host.add_child(_picker)
+		# On the full view's layer, which is above the view itself (`_ensure_view` keeps the view the layer's first
+		# child), so the picker is usable whether or not the order of battle is open.
+		_view_host.add_child(_picker)
 		_picker.closed.connect(close_attack_picker)
 		_picker.attack_confirmed.connect(_on_attack_confirmed)
 	var candidates := ArmyTree.attack_candidates(_units)
@@ -182,10 +190,14 @@ func set_pick_hooks(arm: Callable, armed: Callable, disarm: Callable) -> void:
 	_pick_armed = armed
 	_pick_disarm = disarm
 
-## The pick was armed or taken down (a click, Esc, another verb): the chooser's button says which.
+## The pick was armed or taken down (a click, Esc, another verb): the view steps aside while it is armed, since the
+## target is a click on the MAP, and comes back with the chooser when it is not.
 func refresh_pick_state() -> void:
 	if not _chooser.is_empty():
 		_render()
+
+func _pick_is_armed() -> bool:
+	return _pick_armed.is_valid() and bool(_pick_armed.call(HudArmyVocab.PICK_MISSION_MARCH))
 
 func set_bands_provider(provider: Callable) -> void:
 	_bands_provider = provider
@@ -235,52 +247,107 @@ func update_learning(learning: Variant) -> void:
 	_learning = learning
 	_render()
 
-## Keep the chart on units that still exist; fall back to the root when one is gone.
+## Keep the view on units that still exist: a gone unit's fold is dropped and a gone selection falls back to the first
+## army.
 func _settle_view() -> void:
 	var by_id := ArmyTree.index(_units)
-	var root := ArmyTree.root_id(_units)
-	if not by_id.has(_focus):
-		_focus = root
+	for id in _folds.keys():
+		if not by_id.has(id):
+			_folds.erase(id)
 	if not by_id.has(_selected):
-		_selected = _focus
+		_selected = _first_army()
+		_renaming = false
+		_menu_open = false
+	if _problem_index >= ArmyReport.problem_squads(_units).size():
+		_problem_index = -1
 	if _units.is_empty():
 		_chooser = {}
 
+func _first_army() -> int:
+	var armies := ArmyReport.armies(_units)
+	return ArmyTree.id_of(armies[0]) if not armies.is_empty() else HudArmyVocab.NO_UNIT
+
 # ---- opening and closing -------------------------------------------------------------------------------
 
-## The guard link, a tribe page or the hotkey. Opens on the people's box (the root), on the faction page's army zone.
-func open() -> void:
-	_wanted = true
-	_settle_view()
-	zone_requested.emit()
+## **THE ONE WAY IN.** Open the full view. `unit_id` selects that unit, unfolds the branches above it and centres the
+## chart on it; `problems_of` (an army's id) starts the problem stepper at that army's first problem Squad. With neither,
+## the view opens at Fit on what was last selected (else the first army). Opening an open view moves it the same way.
+func open_view(unit_id: int = HudArmyVocab.NO_UNIT, problems_of: int = HudArmyVocab.NO_UNIT) -> void:
+	var was_open := is_open()
+	_ensure_view()
+	_view_open = true
+	if not was_open:
+		_folds = ArmyReport.default_folds(_units, ArmyReport.leaf_capacity(_chart_width()))
+		_problem_index = -1
+		_tab = HudArmyVocab.TAB_ORDERS
+		_view.chart().request_fit()
+		# A selection the default folds hide would show a detail column for a box nobody can see.
+		if _is_folded_away(_selected):
+			_selected = _first_army()
+	_chooser = {}
+	_reset_detail_state()
+	var by_id := ArmyTree.index(_units)
+	if problems_of != HudArmyVocab.NO_UNIT:
+		var problems := ArmyReport.problem_squads(_units)
+		var under := ArmyTree.descendants(_units, problems_of)
+		under[problems_of] = true
+		for index in range(problems.size()):
+			if under.has(ArmyTree.id_of(problems[index])):
+				_go_to_problem(problems, index)
+				return
+	if by_id.has(unit_id):
+		_reveal(unit_id)
+		_selected = unit_id
+		_centre_request = unit_id
+	elif not by_id.has(_selected):
+		_selected = _first_army()
 	_render()
 
-## The B key: opens the zone on the faction page, or puts it away when it is already up.
+## The guard link on the tribe page, or the tab's button: the view on whatever was last selected.
+func open() -> void:
+	open_view()
+
+## The B key: opens the full view, or puts it away when it is already up.
 func toggle() -> void:
 	if is_open():
 		close()
 	else:
-		open()
+		open_view()
+
+## Esc: puts away what is open INSIDE the view first (a rename in progress, the chooser), and closes the view only when
+## nothing is. `Main.escape_claimant` is the one place Esc is spelled; it reaches this through the HUD.
+func escape() -> void:
+	if _renaming:
+		_cancel_rename()
+	elif not _chooser.is_empty():
+		_close_chooser()
+	else:
+		close()
 
 func close() -> void:
-	_wanted = false
+	_view_open = false
 	_chooser = {}
+	_reset_detail_state()
 	disarm_pick()
-	zone_released.emit()
+	if _view != null and is_instance_valid(_view):
+		_view.queue_free()
+	_view = null
 
-## True while the faction page holds the zone and it is on screen.
+## True while the full view is up.
 func is_open() -> bool:
-	return _wanted and _panel != null and is_instance_valid(_panel) and _panel.is_open()
+	return _view_open and _view != null and is_instance_valid(_view) and not _view.is_queued_for_deletion()
 
+## The Army tab's summary panel (the faction page's army zone), when the page has built one.
 func panel() -> OrderOfBattlePanel:
 	return _panel
+
+## The full view node, for the harnesses' assertions (null while it is closed).
+func view_node() -> OrderOfBattleView:
+	return _view if is_open() else null
 
 ## The army section's units, as last received.
 func units() -> Array:
 	return _units
-
-func focus_id() -> int:
-	return _focus
 
 func selected_id() -> int:
 	return _selected
@@ -288,41 +355,92 @@ func selected_id() -> int:
 func current_tab() -> String:
 	return _tab
 
+func folds() -> Dictionary:
+	return _folds
+
+func problem_index() -> int:
+	return _problem_index
+
+func is_renaming() -> bool:
+	return _renaming
+
+func chooser() -> Dictionary:
+	return _chooser
+
 func reset_world_state() -> void:
 	_sighted = []
 	close_attack_picker()
+	close()
 	_units = []
-	_focus = HudArmyVocab.NO_UNIT
 	_selected = HudArmyVocab.NO_UNIT
 	_tab = HudArmyVocab.TAB_ORDERS
-	_chooser = {}
+	_folds = {}
+	_problem_index = -1
 	_learning = {}
-	_wanted = false
-	disarm_pick()
 
-# ---- view state, driven by the panel's intents -----------------------------------------------------------
-
-func select_unit(unit_id: int) -> void:
-	if unit_id == _selected or not ArmyTree.index(_units).has(unit_id):
+func _ensure_view() -> void:
+	if _view != null and is_instance_valid(_view) and not _view.is_queued_for_deletion():
 		return
-	_selected = unit_id
-	_chooser = {}
-	_render()
+	_view = OrderOfBattleView.new()
+	_view.unit_pressed.connect(select_unit)
+	_view.fold_toggled.connect(toggle_fold)
+	_view.ghost_pressed.connect(_on_ghost_pressed)
+	_view.tab_requested.connect(select_tab)
+	_view.command_requested.connect(_on_detail_command)
+	_view.problem_step_requested.connect(step_problem)
+	_view.march_requested.connect(func() -> void: _open_chooser(HudArmyVocab.CHOOSER_MODE_MARCH))
+	_view.recall_requested.connect(func() -> void: _open_chooser(HudArmyVocab.CHOOSER_MODE_RECALL))
+	_view.close_requested.connect(close)
+	_view.menu_toggled.connect(_toggle_menu)
+	_view.rename_started.connect(_start_rename)
+	_view.rename_saved.connect(_save_rename)
+	_view.rename_cancelled.connect(_cancel_rename)
+	_view.draft_edited.connect(func(text: String) -> void: _draft = text)
+	_view.leader_toggled.connect(_toggle_leader)
+	_view.chooser_toggled.connect(_on_chooser_toggled)
+	_view.chooser_pick_requested.connect(_on_chooser_pick)
+	_view.chooser_food_edited.connect(_on_chooser_food)
+	_view.chooser_confirmed.connect(_on_chooser_confirmed)
+	_view.chooser_cancelled.connect(_close_chooser)
+	_view_host.add_child(_view)
+	# The first child of its layer: the attack picker (added to the same layer) must stay above it.
+	_view_host.move_child(_view, 0)
 
-func focus_unit(unit_id: int) -> void:
+## The width the chart has at 100% -- the viewport less the view's margins and the detail column -- so the folds a view
+## opens with can be worked out before the first layout pass.
+func _chart_width() -> float:
+	var viewport := _host.get_viewport() if _host != null else null
+	var width := viewport.get_visible_rect().size.x if viewport != null else 0.0
+	return width - float(HudArmyVocab.VIEW_MARGIN) * 2.0 - HudArmyVocab.DETAIL_COLUMN_WIDTH
+
+# ---- view state, driven by the view's intents -------------------------------------------------------------
+
+func _reset_detail_state() -> void:
+	_menu_open = false
+	_renaming = false
+	_draft = ""
+	_leader_open = false
+
+## Whether a fold above `unit_id` hides its box.
+func _is_folded_away(unit_id: int) -> bool:
+	for ancestor in ArmyTree.chain_above(ArmyTree.index(_units), unit_id):
+		if _folds.has(ArmyTree.id_of(ancestor)):
+			return true
+	return false
+
+## Unfold every branch above `unit_id`, so its box is drawn.
+func _reveal(unit_id: int) -> void:
+	for ancestor in ArmyTree.chain_above(ArmyTree.index(_units), unit_id):
+		_folds.erase(ArmyTree.id_of(ancestor))
+
+## A box press: select only.
+func select_unit(unit_id: int) -> void:
 	if not ArmyTree.index(_units).has(unit_id):
 		return
-	_focus = unit_id
 	_selected = unit_id
 	_chooser = {}
+	_reset_detail_state()
 	_render()
-
-## A box press: in Overview it opens that unit in Detail; in Detail it only selects.
-func _on_select(unit_id: int) -> void:
-	if _view == HudArmyVocab.VIEW_OVERVIEW:
-		_on_overview_pressed(unit_id)
-	else:
-		select_unit(unit_id)
 
 func select_tab(tab: String) -> void:
 	if not HudArmyVocab.TABS.has(tab):
@@ -330,31 +448,74 @@ func select_tab(tab: String) -> void:
 	_tab = tab
 	_render()
 
-func _show_leader(unit_id: int) -> void:
-	if ArmyTree.index(_units).has(unit_id):
-		_selected = unit_id
-	_tab = HudArmyVocab.TAB_LEADER
-	_chooser = {}
-	_render()
-
-func set_view(view: String) -> void:
-	if not HudArmyVocab.VIEWS.has(view) or view == _view:
+func toggle_fold(unit_id: int) -> void:
+	if not ArmyTree.index(_units).has(unit_id):
 		return
-	_view = view
+	if _folds.has(unit_id):
+		_folds.erase(unit_id)
+	else:
+		_folds[unit_id] = true
 	_render()
 
-## A box in the Overview was pressed: show that unit in Detail.
-func _on_overview_pressed(unit_id: int) -> void:
-	_view = HudArmyVocab.VIEW_DETAIL
-	focus_unit(ArmyTree.focus_target(_units, unit_id))
-	select_unit(unit_id)
+## `+ New <size>`: the unit is made under `parent_id` (the selected unit) and the snapshot carries it back.
+func _on_ghost_pressed(parent_id: int) -> void:
+	_relay({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_NEW, HudArmyVocab.PAYLOAD_UNIT: parent_id})
+
+## One step of the problem stepper (`+1` next, `-1` previous), in tree order: unfold the branch above the Squad, select
+## it, centre the chart on it and show its Equipment.
+func step_problem(delta: int) -> void:
+	var problems := ArmyReport.problem_squads(_units)
+	if problems.is_empty():
+		return
+	var count := problems.size()
+	var next := (0 if delta > 0 else count - 1) if _problem_index < 0 else posmod(_problem_index + delta, count)
+	_go_to_problem(problems, next)
+
+func _go_to_problem(problems: Array, index: int) -> void:
+	_problem_index = index
+	var id := ArmyTree.id_of(problems[index])
+	_reveal(id)
+	_selected = id
+	_tab = HudArmyVocab.TAB_EQUIPMENT
+	_chooser = {}
+	_reset_detail_state()
+	_centre_request = id
 	_render()
 
-func view() -> String:
-	return _view
+func _toggle_menu() -> void:
+	_menu_open = not _menu_open
+	_render()
 
-func chooser() -> Dictionary:
-	return _chooser
+func _toggle_leader() -> void:
+	_leader_open = not _leader_open
+	_render()
+
+func _start_rename() -> void:
+	var unit: Dictionary = ArmyTree.index(_units).get(_selected, {})
+	_renaming = true
+	_menu_open = false
+	_draft = String(unit.get(HudArmyVocab.UNIT_NAME_KEY, ""))
+	_render()
+
+func _save_rename(unit_name: String) -> void:
+	_renaming = false
+	_draft = ""
+	if unit_name != "":
+		_relay({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_RENAME, HudArmyVocab.PAYLOAD_UNIT: _selected,
+			HudArmyVocab.PAYLOAD_NAME: unit_name})
+	_render()
+
+func _cancel_rename() -> void:
+	_renaming = false
+	_draft = ""
+	_render()
+
+## A command from the detail column. Move and Disband put the menu away.
+func _on_detail_command(payload: Dictionary) -> void:
+	if [HudArmyVocab.VERB_MOVE, HudArmyVocab.VERB_DISBAND].has(String(payload.get(HudArmyVocab.VERB_KEY, ""))):
+		_menu_open = false
+	_relay(payload)
+	_render()
 
 # ---- March on… / Recall… ----------------------------------------------------------------------------------
 
@@ -364,6 +525,7 @@ func _open_chooser(mode: String) -> void:
 		if OrderOfBattleRoot.squad_can_act(squad, mode):
 			picked[ArmyTree.id_of(squad)] = true
 	_chooser = {"mode": mode, "picked": picked, "food": ""}
+	_reset_detail_state()
 	_render()
 
 func _on_chooser_toggled(ids: Array, on: bool) -> void:
@@ -393,7 +555,7 @@ func disarm_pick() -> void:
 func _on_chooser_pick() -> void:
 	if _chooser.is_empty() or Dictionary(_chooser.get("picked", {})).is_empty() or not _pick_arm.is_valid():
 		return
-	if _pick_armed.is_valid() and bool(_pick_armed.call(HudArmyVocab.PICK_MISSION_MARCH)):
+	if _pick_is_armed():
 		disarm_pick()
 		_render()
 		return
@@ -450,7 +612,7 @@ func _on_chooser_confirmed() -> void:
 	_chooser = {}
 	_render()
 
-## A command from the panel: stamp the faction and hand it on. The unit list is not edited here -- the
+## A command from the surfaces: stamp the faction and hand it on. The unit list is not edited here -- the
 ## next `army` section carries the result.
 func _relay(payload: Dictionary) -> void:
 	var stamped := payload.duplicate()
@@ -460,9 +622,16 @@ func _relay(payload: Dictionary) -> void:
 # ---- rendering -------------------------------------------------------------------------------------------
 
 func _render() -> void:
-	if _panel == null or not is_instance_valid(_panel) or _panel.is_queued_for_deletion():
+	if _panel != null and is_instance_valid(_panel) and not _panel.is_queued_for_deletion():
+		_panel.render({"units": _units, "learning": _learning, "item_names": _item_names})
+	if not is_open():
 		return
-	_panel.render(_model())
+	_view.render(_model())
+	if _centre_request != HudArmyVocab.NO_UNIT:
+		_view.chart().request_centre(_centre_request)
+		_centre_request = HudArmyVocab.NO_UNIT
+	# The march's target is a click on the MAP, so the view steps aside while the pick is armed.
+	_view.visible = not (not _chooser.is_empty() and _pick_is_armed())
 
 func _model() -> Dictionary:
 	if _targets_provider.is_valid():
@@ -470,30 +639,17 @@ func _model() -> Dictionary:
 	_band_slices = _slices_now()
 	var chooser := _chooser.duplicate()
 	if not chooser.is_empty():
-		chooser["armed"] = _pick_armed.is_valid() and bool(_pick_armed.call(HudArmyVocab.PICK_MISSION_MARCH))
+		chooser["armed"] = _pick_is_armed()
 	return {
-		"bands": _band_slices,
-		"sighted": _targetable(),
-		"units": _units, "focus": _focus, "selected": _selected, "tab": _tab,
-		"item_names": _item_names, "view": _view, "chooser": chooser, "learning": _learning,
+		"bands": _band_slices, "units": _units, "folds": _folds, "selected": _selected, "tab": _tab,
+		"item_names": _item_names, "chooser": chooser, "learning": _learning, "problem_index": _problem_index,
+		"menu_open": _menu_open, "renaming": _renaming, "draft": _draft, "leader_open": _leader_open,
 	}
 
-## **A FRESH PANEL FOR THE FACTION PAGE'S ARMY ZONE.** The Band/City panel owns and frees its zones on every render,
+## **A FRESH SUMMARY FOR THE FACTION PAGE'S ARMY ZONE.** The Band/City panel owns and frees its zones on every render,
 ## so each call builds a new one and the controller keeps the latest; the old one is freed with its zone.
 func build_zone() -> OrderOfBattlePanel:
 	_panel = OrderOfBattlePanel.new()
-	_panel.select_requested.connect(_on_select)
-	_panel.focus_requested.connect(focus_unit)
-	_panel.tab_requested.connect(select_tab)
-	_panel.leader_requested.connect(_show_leader)
-	_panel.command_requested.connect(_relay)
-	_panel.view_requested.connect(set_view)
-	_panel.march_requested.connect(func() -> void: _open_chooser(HudArmyVocab.CHOOSER_MODE_MARCH))
-	_panel.recall_requested.connect(func() -> void: _open_chooser(HudArmyVocab.CHOOSER_MODE_RECALL))
-	_panel.chooser_toggled.connect(_on_chooser_toggled)
-	_panel.chooser_pick_requested.connect(_on_chooser_pick)
-	_panel.chooser_food_edited.connect(_on_chooser_food)
-	_panel.chooser_confirmed.connect(_on_chooser_confirmed)
-	_panel.chooser_cancelled.connect(_close_chooser)
-	_panel.render(_model())
+	_panel.open_requested.connect(open_view)
+	_panel.render({"units": _units, "learning": _learning, "item_names": _item_names})
 	return _panel

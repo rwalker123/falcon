@@ -1,0 +1,103 @@
+class_name ArmyBox
+extends RefCounted
+
+## **ONE UNIT'S BOX ON THE ORG CHART** (`docs/plan_battles.md`, "The panel"): all-`static`, a fixed size from the vocab.
+## Line 1 is the unit's symbol with its level mark, its name (ellipsis) and a small leader disc (the portrait, or a
+## dashed ring with no leader); line 2 is `N soldiers`, a READY dot when anything in it is marching and an amber ⚠ when
+## anything in it has a problem. A unit IN A BATTLE keeps today's troop bar and morale / tired readout as extra lines.
+## The box takes no input: the chart hit-tests clicks itself so a drag that starts on a box still pans.
+
+## `unit` an `army` row; `selected` draws the 2px SIGNAL border; `marching` / `problem` say what is under it.
+static func build(unit: Dictionary, size: Vector2, selected: bool, marching: bool, problem: bool) -> PanelContainer:
+	var id := ArmyTree.id_of(unit)
+	var box := PanelContainer.new()
+	box.name = HudArmyVocab.CHART_BOX_NODE_FORMAT % id
+	box.custom_minimum_size = size
+	box.size = size
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := HudStyle.card_stylebox()
+	style.bg_color = HudStyle.PANEL_SOLID
+	style.border_color = HudStyle.SIGNAL if selected else HudStyle.LINE
+	style.set_border_width_all(HudArmyVocab.BOX_BORDER_PICKED if selected else HudArmyVocab.BOX_BORDER_NORMAL)
+	style.set_corner_radius_all(HudArmyVocab.BOX_CORNER_RADIUS)
+	style.content_margin_left = HudArmyVocab.BOX_PADDING_H
+	style.content_margin_right = HudArmyVocab.BOX_PADDING_H
+	style.content_margin_top = HudArmyVocab.BOX_PADDING_V
+	style.content_margin_bottom = HudArmyVocab.BOX_PADDING_V
+	box.add_theme_stylebox_override("panel", style)
+
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", HudArmyVocab.BOX_ROW_GAP)
+	box.add_child(column)
+
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	head.add_child(ArmySymbol.make(unit))
+	var name_label := Label.new()
+	name_label.name = "UnitName"
+	name_label.text = String(unit.get(HudArmyVocab.UNIT_NAME_KEY, ""))
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_label.add_theme_font_size_override("font_size", HudArmyVocab.BOX_NAME_FONT_SIZE)
+	name_label.add_theme_color_override("font_color", HudStyle.INK)
+	head.add_child(name_label)
+	var disc := InitialsDisc.make(String(unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")), HudArmyVocab.BOX_DISC_SIZE, true)
+	disc.name = "Portrait"
+	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(disc)
+	column.add_child(head)
+
+	var line := HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	var soldiers := Label.new()
+	soldiers.name = "Warriors"
+	soldiers.text = ArmyTree.warriors_text(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)))
+	soldiers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	soldiers.add_theme_font_size_override("font_size", HudArmyVocab.BOX_SOLDIERS_FONT_SIZE)
+	soldiers.add_theme_color_override("font_color", HudStyle.INK_DIM)
+	line.add_child(soldiers)
+	if marching:
+		var dot := Dot.new()
+		dot.name = "MarchingDot"
+		dot.custom_minimum_size = Vector2(HudArmyVocab.BOX_DOT_SIZE, HudArmyVocab.BOX_DOT_SIZE)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(dot)
+	if problem:
+		var warn := Label.new()
+		warn.name = "ProblemMark"
+		warn.text = HudArmyVocab.BOX_WARN_TEXT
+		warn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		warn.add_theme_font_size_override("font_size", HudArmyVocab.BOX_SOLDIERS_FONT_SIZE)
+		warn.add_theme_color_override("font_color", HudStyle.WARN)
+		line.add_child(warn)
+	column.add_child(line)
+
+	var troops := TroopStatusBar.build(unit) if HudArmyVocab.shows_troops(unit) else null
+	if troops != null:
+		column.add_child(troops)
+	var readout := UnitBattleReadout.build(unit)
+	if readout != null:
+		column.add_child(readout)
+	return box
+
+## The tooltip on a box: `name · size · led by <leader>` or `… · no leader`.
+static func tooltip(unit: Dictionary) -> String:
+	var leader := String(unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")).strip_edges()
+	var unit_name := String(unit.get(HudArmyVocab.UNIT_NAME_KEY, ""))
+	var word := String(unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, ""))
+	if leader == "":
+		return HudArmyVocab.BOX_TIP_NO_LEADER_FORMAT % [unit_name, word]
+	return HudArmyVocab.BOX_TIP_LEADER_FORMAT % [unit_name, word, leader]
+
+## The READY dot: a unit with anything marching.
+class Dot extends Control:
+	func _draw() -> void:
+		draw_circle(size * 0.5, minf(size.x, size.y) * 0.5, HudStyle.READY)

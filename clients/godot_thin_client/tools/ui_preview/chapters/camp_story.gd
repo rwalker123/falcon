@@ -212,13 +212,13 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	h._hud.update_occupations(StoryFx.occupations(band_id, String(camp["name"]), turn + 2))
 	h._hud.update_army(StoryFx.units(band_id, 4, StoryFx.HOME_WARRIORS, 4, true, "home", 2))
 	h._hud.battles().close_battle_panel()
-	h._hud.order_of_battle().open()
+	h._hud.order_of_battle().open_view()
 	await h._settle()
-	var panel = h._hud.order_of_battle().panel()
+	var panel = h._hud.order_of_battle().view_node()
 	h._assert_hud("troops: the order of battle shows a status bar per unit",
 		panel != null and panel.find_children("TroopBar", "", true, false).size() >= 1)
 	h._assert_hud("troops: a broken unit shows its cross", panel.find_children("BrokenMark", "", true, false).size() >= 1)
-	var home_unit: Dictionary = StoryFx.units(band_id, 4, StoryFx.HOME_WARRIORS, 4, true, "home", 2)[1]
+	var home_unit: Dictionary = StoryFx.units(band_id, 4, StoryFx.HOME_WARRIORS, 4, true, "home", 2)[2]
 	var shares := HudCampStoryVocab.troop_shares(home_unit)
 	h._assert_hud("troops: the bar carries a wounded segment (%s)" % str(shares), shares.size() == 3 and float(shares[2]) > 0.0)
 	h._assert_hud("troops: the tooltip says who is wounded", HudCampStoryVocab.troop_tip(home_unit).contains("2 are wounded"))

@@ -263,5 +263,32 @@ pub(crate) fn learning_state(
         } else {
             config.battles_per_size - fought % config.battles_per_size
         },
+        guard_cap_tribe: u32::from(config.guard_cap(ladder, false)),
+        guard_cap_city: u32::from(config.guard_cap(ladder, true)),
+        ladder: config.ladder_words(ladder),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn learning_carries_the_configured_guard_caps() {
+        let config = ArmyConfig::default();
+        let oob = OrderOfBattle::default();
+        let learning = learning_state(&oob, FactionId(0), &config);
+        let ladder = oob.ladders.get(&FactionId(0)).map_or("", String::as_str);
+        assert_eq!(
+            learning.guard_cap_tribe,
+            u32::from(config.guard_cap(ladder, false))
+        );
+        assert_eq!(
+            learning.guard_cap_city,
+            u32::from(config.guard_cap(ladder, true))
+        );
+        assert!(learning.guard_cap_city >= learning.guard_cap_tribe);
+        assert_eq!(learning.ladder, config.ladder_words(ladder));
+        assert_eq!(learning.ladder[0], learning.learned_word);
     }
 }

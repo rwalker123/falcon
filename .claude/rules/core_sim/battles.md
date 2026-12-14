@@ -265,8 +265,11 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   war_party), level, levelWord, name, leader, homeBand, hasHomeBand (Squads and guards that hold soldiers), warriors
   (soldiers actually standing, aggregated), soldiersWant (want, aggregated), tribe, hasTribe, government, ownOrders,
   ordersFrom, defenceShare, frontOrder, pursue, requested, status, targetBand, ... }`. `ArmyLearningState
-  { learnedLevel, learnedWord, nextWord, battlesFought, battlesToNext }` is the viewer's people's learning, a whole
-  section on the snapshot.
+  { learnedLevel, learnedWord, nextWord, battlesFought, battlesToNext, guardCapTribe, guardCapCity, ladder }` is
+  the viewer's people's learning, a whole section on the snapshot. The two caps are levels in the viewer's ladder,
+  filled from `ArmyConfig::guard_cap` (the function the guard's growth reads, so the screen and the sim cannot
+  disagree). `ladder` is every word of the viewer's naming ladder (`ArmyConfig::ladder_words`, the lookup
+  `level_word` uses), so the client can word a cap the people has not reached yet.
 - `battle::camp_muster` takes the camp Squad's effective orders (`OrderOfBattle::camp_unit`); a camp with no Squad
   (a band in no tribe, or a hand-built world with no tree) opens with the levers.
 

@@ -59,13 +59,10 @@ func _war_units() -> Array:
 func _order_of_battle() -> void:
 	var oob = h._hud.order_of_battle()
 	h._hud.update_army(_war_units())
-	if not oob.is_open():
-		oob.open()
-	oob.focus_unit(ArmyFx.BAND_UNIT)
-	oob.select_unit(WINNING_UNIT)
+	oob.open_view(WINNING_UNIT)
 	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	await h._settle()
-	var panel: OrderOfBattlePanel = oob.panel()
+	var panel: OrderOfBattleView = oob.view_node()
 	h._assert_hud("war: a unit holding the field reads 'Took <target> - your orders'",
 		_text_of(panel, "StatusLine") == "Took Cinderford — your orders")
 	for order in HudArmyVocab.VICTORY_ORDERS:
@@ -307,37 +304,34 @@ func _open_feed() -> void:
 	await h._settle()
 
 ## **No leader**: units start leaderless (the wire's empty leader name); only a band's top unit is led by its
-## chief. The box and the header say so, the Leader tab explains it, and the portrait is a plain placeholder
-## disc, not a war-leader portrait and not the initials of an empty name.
+## chief. The box's disc is a dashed ring, the header's portrait says so on hover and the leader card it opens
+## explains where leaders come from.
 func _no_leader() -> void:
 	var oob = h._hud.order_of_battle()
 	h._hud.update_army(ArmyFx.leaderless(ArmyFx.two_level(), [ArmyFx.HOME]))
-	if not oob.is_open():
-		oob.open()
-	oob.focus_unit(ArmyFx.BAND_UNIT)
-	oob.select_unit(ArmyFx.HOME)
+	oob.open_view(ArmyFx.HOME)
 	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	await h._settle()
-	var panel: OrderOfBattlePanel = oob.panel()
-	var box := panel.find_child("Unit_%d" % ArmyFx.HOME, true, false)
-	h._assert_hud("leader: a leaderless unit's chip says 'No leader'",
-		box != null and _label_with(box, "%s · %s" % ["Squad", HudArmyVocab.NO_LEADER_TEXT]) != null)
-	var header := panel.find_child("DetailHeader", true, false)
-	h._assert_hud("leader: its header says 'No leader'",
-		header != null and _label_containing(header, HudArmyVocab.NO_LEADER_TEXT) != null)
+	var panel: OrderOfBattleView = oob.view_node()
+	var chart: ArmyChart = panel.chart()
+	var no_leader_tip := String(chart._get_tooltip(chart.box_screen_rect(ArmyFx.HOME).get_center()))
+	h._assert_hud("leader: a leaderless unit's box tooltip says 'no leader'", no_leader_tip.ends_with("no leader"))
 	var header_disc := panel.find_child("HeaderPortrait", true, false) as InitialsDisc
-	h._assert_hud("leader: the header disc is the plain placeholder (no portrait)",
-		header_disc != null and not header_disc.has_portrait() and header_disc.tooltip_text == HudArmyVocab.NO_LEADER_TEXT)
+	h._assert_hud("leader: the header disc is the plain placeholder (no portrait) and says why on hover",
+		header_disc != null and not header_disc.has_portrait()
+		and header_disc.tooltip_text == HudArmyVocab.LEADER_PORTRAIT_NO_LEADER_TOOLTIP)
+	h._assert_hud("leader: the leader card is shut until the portrait is pressed",
+		panel.find_child(HudArmyVocab.LEADER_CARD_NAME, true, false) == null)
 	await h._save("oob_no_leader_orders")
-	oob.select_tab(HudArmyVocab.TAB_LEADER)
+	header_disc.pressed.emit()
 	await h._settle()
-	h._assert_hud("leader: the Leader tab says where leaders come from",
-		_text_of(panel, "NoLeader") == HudArmyVocab.LEADER_TAB_NONE)
-	await h._save("oob_no_leader_tab")
+	h._assert_hud("leader: the leader card says where leaders come from",
+		_text_of(panel, "NoLeader") == HudArmyVocab.LEADER_CARD_NO_LEADER)
+	await h._save("oob_no_leader_card")
 	oob.select_unit(ArmyFx.BAND_UNIT)
 	await h._settle()
 	h._assert_hud("leader: a led unit still shows its leader and a portrait",
-		panel.find_child("NoLeader", true, false) == null and panel.find_child("LeaderBlock", true, false) != null)
+		panel.find_child("NoLeader", true, false) == null)
 	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	oob.close()
 	h._hud.update_army([])

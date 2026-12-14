@@ -721,9 +721,10 @@ func _faction_discoveries() -> Array:
 func set_army_zone_provider(provider: Callable) -> void:
     _army_zone_provider = provider
 
-## **THE ORDER OF BATTLE'S ZONE OF THE FACTION PAGE** (issue #968): the faction page's `army` zone, in a scroll of
-## its own (`_build_army_zone_scroll`), so a box shorter than the chart reaches the rest by scrolling. A people
-## with no army yet reads the zone's one line, which the panel renders itself.
+## **THE ORDER OF BATTLE'S ZONE OF THE FACTION PAGE** (issues #968, #981): the faction page's `army` zone, a REPORT
+## (three figures, a row per army, a line per army with a problem, the button into the full view), in a scroll of its
+## own (`_build_army_zone_scroll`), so a box shorter than the report reaches the rest by scrolling. A people with no
+## army yet reads the zone's one line, which the panel renders itself.
 func _faction_army_zone_column() -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
     if not _army_zone_provider.is_valid():
@@ -746,8 +747,8 @@ func _build_army_zone_scroll() -> ScrollContainer:
     scroll.name = HudWorkVocab.ARMY_ZONE_SCROLL_NAME
     scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    # No zone scrolls sideways: every view wraps or scales to the zone's width (the Overview chart scales, or becomes an
-    # indented outline), so the one sanctioned scroll runs vertically only.
+    # No zone scrolls sideways: the Army tab is a report that wraps to the zone's width (rows ellipsise, problem lines
+    # wrap), so the one sanctioned scroll runs vertically only.
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
     scroll.custom_minimum_size = Vector2(0.0, _zone_box().y)
@@ -762,21 +763,6 @@ func _sync_army_zone_scroll() -> void:
     var box := _zone_box().y
     if not is_equal_approx(_army_zone_scroll.custom_minimum_size.y, box):
         _army_zone_scroll.custom_minimum_size.y = box
-
-## Show the faction page on its army zone: the B key and the tribe page's guard link land here. The narrow shell
-## switches to the Army tab; the wide shell draws every zone, so there it is simply on screen.
-func show_army_zone() -> void:
-    if _panel == null or _band_labor.player_bands().is_empty():
-        return
-    render_faction()
-    _panel.set_active_tab(BandCityPanel.ZONE_ARMY)
-
-## The order of battle was put away: the narrow shell leaves the Army tab for Work (the wide shell draws every zone, so
-## there is nothing to leave).
-func release_army_zone() -> void:
-    if _panel != null and _panel_is_faction and not _panel.is_wide_shell() \
-            and _panel.shows_zone(BandCityPanel.ZONE_ARMY):
-        _panel.set_active_tab(BandCityPanel.ZONE_WORK)
 
 ## The FACTION page's band zone: every block of `FactionRollup.build_band_zone`, inside the band
 ## page's own sanctioned scroll (`_build_band_zone_scroll`) so a box shorter than the content reaches

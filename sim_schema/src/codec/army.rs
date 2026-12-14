@@ -1,6 +1,6 @@
 //! Army-section FlatBuffers serialization - the order of battle of the viewer's own army.
 
-use crate::codec::{map_rows, map_rows_if_present, text, FbBuilder};
+use crate::codec::{decode_strings, map_rows, map_rows_if_present, text, FbBuilder};
 use crate::state::army::{
     ArmyLearningState, OccupationState, SightedArmyState, UnitItemState, UnitState,
 };
@@ -191,6 +191,12 @@ fn create_learning<'a>(
 ) -> WIPOffset<fb::ArmyLearning<'a>> {
     let learned_word = builder.create_string(&learning.learned_word);
     let next_word = builder.create_string(&learning.next_word);
+    let ladder_words: Vec<_> = learning
+        .ladder
+        .iter()
+        .map(|word| builder.create_string(word))
+        .collect();
+    let ladder = builder.create_vector(&ladder_words);
     fb::ArmyLearning::create(
         builder,
         &fb::ArmyLearningArgs {
@@ -199,6 +205,9 @@ fn create_learning<'a>(
             nextWord: Some(next_word),
             battlesFought: learning.battles_fought,
             battlesToNext: learning.battles_to_next,
+            guardCapTribe: learning.guard_cap_tribe,
+            guardCapCity: learning.guard_cap_city,
+            ladder: Some(ladder),
         },
     )
 }
@@ -210,6 +219,9 @@ fn decode_learning(learning: fb::ArmyLearning<'_>) -> ArmyLearningState {
         next_word: text(learning.nextWord()),
         battles_fought: learning.battlesFought(),
         battles_to_next: learning.battlesToNext(),
+        guard_cap_tribe: learning.guardCapTribe(),
+        guard_cap_city: learning.guardCapCity(),
+        ladder: decode_strings(learning.ladder()),
     }
 }
 

@@ -3418,8 +3418,11 @@ func _send_runtime_command(line: String, message: String,
 ##       it. `verb_form_open` is the trailing parameter and defaults false, so a caller that predates
 ##       the sheet asks the chain it always asked;
 ##   (4) the Band panel's WORK INSPECTOR dialog closes;
-##   (5) an open KNOWLEDGE READING closes;
-##   (6) otherwise the pause menu opens.
+##   (5) the ORDER OF BATTLE's full view closes (issue #981) -- a full-screen modal, so it answers ESC ahead of the
+##       pause menu, behind every working surface that can be open above it (a march's map pick, the verb sheet, the
+##       work inspector, a compose sheet) and ahead of the knowledge reading, which it covers;
+##   (6) an open KNOWLEDGE READING closes;
+##   (7) otherwise the pause menu opens.
 ## Extracted as a pure static so the ORDER can be asserted without standing up the whole app scene
 ## (ui_preview drives it with the real HUD's own `is_compose_sheet_open` / `is_targeting_active`).
 ##
@@ -3447,12 +3450,13 @@ const ESC_COMPOSE_SHEET := "compose_sheet"
 const ESC_TARGETING := "targeting"
 const ESC_VERB_FORM := "verb_form"
 const ESC_WORK_INSPECTOR := "work_inspector"
+const ESC_ORDER_OF_BATTLE := "order_of_battle"
 const ESC_KNOWLEDGE_DETAIL := "knowledge_detail"
 const ESC_PAUSE := "pause"
 
 static func escape_claimant(pause_open: bool, compose_open: bool, targeting: bool,
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
-        opening_card_open: bool = false) -> String:
+        opening_card_open: bool = false, order_of_battle_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if opening_card_open:
@@ -3465,6 +3469,8 @@ static func escape_claimant(pause_open: bool, compose_open: bool, targeting: boo
         return ESC_VERB_FORM
     if work_inspector_open:
         return ESC_WORK_INSPECTOR
+    if order_of_battle_open:
+        return ESC_ORDER_OF_BATTLE
     if knowledge_detail_open:
         return ESC_KNOWLEDGE_DETAIL
     return ESC_PAUSE
@@ -3483,7 +3489,8 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_work_inspector_open") and bool(hud.call("is_work_inspector_open")),
             hud != null and hud.has_method("is_knowledge_detail_open") and bool(hud.call("is_knowledge_detail_open")),
             hud != null and hud.has_method("is_verb_form_open") and bool(hud.call("is_verb_form_open")),
-            hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")))
+            hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")),
+            hud != null and hud.has_method("is_order_of_battle_open") and bool(hud.call("is_order_of_battle_open")))
         match claimant:
             ESC_RESUME:
                 # A nested menu surface (the Manuals reader) closes first; the menu itself only
@@ -3505,6 +3512,9 @@ func _unhandled_input(event: InputEvent) -> void:
                 get_viewport().set_input_as_handled()
             ESC_WORK_INSPECTOR:
                 hud.call("close_work_inspector")
+                get_viewport().set_input_as_handled()
+            ESC_ORDER_OF_BATTLE:
+                hud.call("close_order_of_battle")
                 get_viewport().set_input_as_handled()
             ESC_KNOWLEDGE_DETAIL:
                 hud.call("close_knowledge_detail")

@@ -271,9 +271,9 @@ shown build can never go stale.
 | `` ` `` | Hide/show the Workbench, the designer surface (**hidden by default**) — see `.claude/rules/client/workbench.md` |
 | `V` | Show/hide the Victory panel (**hidden by default**, persisted) |
 | `R` | Show/hide the **event dock** (the notification bar; **shown by default**, persisted) |
-| `B` | Show/hide the **order of battle**, the Army zone of the faction page (see `.claude/rules/client/hud-modules.md`) |
+| `B` | Open/close the full-screen **order of battle** (see `.claude/rules/client/hud-modules.md`) |
 | Double-click herd | Quick-assign the player band's idle workers to hunt it (Sustain) |
-| `Esc` | Cancel an armed Workbench tile pick, else hand the game-start opening card off to the outfitting card, else close the compose sheet, else cancel targeting, else close a band verb's sheet, else close the Band panel's work inspector, else close the knowledge screen's open reading, else open/close the pause menu (`Main.escape_claimant`) |
+| `Esc` | Cancel an armed Workbench tile pick, else hand the game-start opening card off to the outfitting card, else close the compose sheet, else cancel targeting, else close a band verb's sheet, else close the Band panel's work inspector, else close the order of battle (a rename or an open chooser first), else close the knowledge screen's open reading, else open/close the pause menu (`Main.escape_claimant`) |
 
 **EVERY KEY ABOVE IS INERT WHILE SOMETHING ELSE OWNS THE KEYBOARD** — while a `LineEdit`/`TextEdit`
 holds focus, or while the pause menu is open. `Esc` is the exception, since it is how the player gets

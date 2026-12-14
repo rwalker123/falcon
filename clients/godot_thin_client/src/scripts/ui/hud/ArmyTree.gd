@@ -189,12 +189,6 @@ static func level_mark(level: int) -> String:
 static func warriors_text(count: int) -> String:
 	return HudArmyVocab.WARRIORS_ONE if count == 1 else HudArmyVocab.WARRIORS_FORMAT % count
 
-## The short form of a size word for the overview's small boxes.
-static func abbreviation(word: String) -> String:
-	if HudArmyVocab.LEVEL_ABBREVIATIONS.has(word):
-		return String(HudArmyVocab.LEVEL_ABBREVIATIONS[word])
-	return word.substr(0, HudArmyVocab.ABBREVIATION_FALLBACK_CHARS)
-
 ## Two-letter initials from a name: the first letters of its first two words.
 static func initials(name: String) -> String:
 	var out := ""

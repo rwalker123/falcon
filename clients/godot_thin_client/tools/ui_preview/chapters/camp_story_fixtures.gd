@@ -70,7 +70,15 @@ static func units(band_id: int, standing: int, full: int, fallen: int, has_battl
 	band_unit["name"] = "Saltmarch Platoon"
 	band_unit["has_battle"] = false
 	band_unit["wounded"] = 0
-	return [band_unit, home, drafted]
+	# The wire always carries the people's box (`root`) the guard hangs from; the chart draws the armies under it.
+	var root := band_unit.duplicate()
+	root["id"] = 1
+	root["parent"] = 0
+	root["kind"] = "root"
+	root["level"] = 0
+	root["level_word"] = ""
+	root["name"] = "The Reed people"
+	return [root, band_unit, home, drafted]
 
 ## One sighted army heading for `band_id`, `away` hexes off (0 away and `at_gates` = at the gates).
 static func sighted(band_id: int, away: int, at_gates: bool) -> Array:

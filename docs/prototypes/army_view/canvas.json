@@ -1,0 +1,36 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-13T22:03:54Z"
+ },
+ "title": "Army view redesign (#981)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 460,
+   "h": 680,
+   "title": "1 \u00b7 Army tab (faction page)",
+   "is_interactive": true
+  },
+  "FullView.dc.html": {
+   "x": 540,
+   "y": 0,
+   "w": 1440,
+   "h": 940,
+   "title": "2 \u00b7 Order of battle, full screen (B)",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "FullView.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}

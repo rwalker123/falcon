@@ -7401,6 +7401,11 @@ table ArmyLearning {
   nextWord:string;
   battlesFought:uint = 0;
   battlesToNext:uint = 0;
+  // The largest size (a ladder index, like `learnedLevel`) a tribe's / a city's guard grows to.
+  guardCapTribe:uint = 0;
+  guardCapCity:uint = 0;
+  // The viewer's people's naming ladder, every word in level order (index = level).
+  ladder:[string];
 }
 
 table OccupationState {

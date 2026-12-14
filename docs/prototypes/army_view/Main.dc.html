@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Army tab</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#efe3cd}a:hover{color:#fbf3e2}
+.row:hover{background:#2b2419}
+</style>
+</helmet>
+<div style="width: 460px; background: #e9e6e1; padding-bottom: 16px; font-family: 'Open Sans', sans-serif">
+  <div style="margin: 12px; padding: 10px 12px; border: 1px dashed #8a8a8a; border-radius: 8px; background: #f7f6f3; font: 12px system-ui, sans-serif; color: #333; display: flex; flex-direction: column; gap: 8px">
+    <div><b>Prototype setup</b> — not part of the game. Pick what your people know:</div>
+    <div style="display: flex; gap: 6px; flex-wrap: wrap">
+      <sc-for list="{{scenarios}}" as="s" hint-placeholder-count="3">
+        <button style="{{s.style}}" onClick="{{s.pick}}">{{s.label}}</button>
+      </sc-for>
+    </div>
+    <div>The tab only reports. Click a row or the button to open the full view (board 2).</div>
+  </div>
+
+  <div style="width: 416px; margin: 0 auto; background: #221b15; border: 1px solid #46372a; border-radius: 6px; padding: 10px; box-sizing: border-box; color: #f4ead7; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: baseline; gap: 8px">
+      <div style="font-size: 14px">Your people</div>
+      <div style="font-size: 11px; color: #8d7e68">1 tribe · 2 bands</div>
+    </div>
+    <div style="display: flex; gap: 12px; font-size: 11px; color: #8d7e68; border-bottom: 1px solid #2f261d; padding-bottom: 6px">
+      <span>Faction</span><span>Work</span><span>Parties</span><span style="color: #f4ead7; border-bottom: 1px solid #efe3cd">Army</span>
+    </div>
+
+    <div style="display: flex; gap: 18px">
+      <div><div style="font-size: 18px">{{total}}</div><div style="font-size: 11px; color: #8d7e68">soldiers</div></div>
+      <div><div style="font-size: 18px; color: {{awayColor}}">{{away}}</div><div style="font-size: 11px; color: #8d7e68">marching</div></div>
+      <div title="{{capNote}}"><div style="font-size: 18px">{{learned}}</div><div style="font-size: 11px; color: #8d7e68">{{learnedSub}}</div></div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; border-top: 1px solid #2f261d">
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+        <a class="row" href="FullView.dc.html" style="{{r.style}}">
+          <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" style="flex: none"><text x="13" y="7" text-anchor="middle" font-size="7" fill="#bdab90">{{r.mark}}</text><rect x="2" y="10" width="22" height="14" fill="none" stroke="#f4ead7" stroke-width="1.2"></rect><path d="M2 10 L24 24 M24 10 L2 24" stroke="#f4ead7" stroke-width="1"></path></svg>
+          <span style="flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span>
+          <span style="font-size: 12px; color: #bdab90">{{r.soldiers}}</span>
+          <span style="font-size: 11px; width: 96px; text-align: right; color: {{r.statusColor}}">{{r.status}}</span>
+        </a>
+      </sc-for>
+    </div>
+
+    <sc-for list="{{warnings}}" as="w" hint-placeholder-count="1">
+      <a href="FullView.dc.html" title="Open the order of battle at these Squads" style="font-size: 12px; color: #e0a63c; text-decoration: none">⚠ {{w}} ›</a>
+    </sc-for>
+
+    <a href="FullView.dc.html" title="Open the order of battle (B)" style="align-self: flex-start; font-size: 13px; text-decoration: none; background: #3d3226; border: 1px solid #a08d6d; border-radius: 4px; padding: 6px 12px; color: #fbf3e2">Order of battle ⤢ <span style="color: #bdab90">B</span></a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":460,"height":680}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { key: 'thousand', sc: this.scenario('thousand'), sel: 'g1' };
+  }
+  // ---- the shared order-of-battle model (same in both boards) ----
+  sizes() { return ['Squad', 'Hundred', 'Thousand', 'Host']; }
+  learnNames() { return ['Ten', 'Hundred', 'Thousand', 'Host']; }
+  capFor(kind) { return kind === 'nation' ? 3 : kind === 'city' ? 2 : 1; }
+  scenario(key) {
+    const o = () => ({ own: false, stance: 60, front: 'hard', brk: 'go' });
+    if (key === 'ten') return { kind: 'tribe', learned: 0, toNext: 3, units: [
+      { id: 'g1', name: 'Rushford Tribe Guard', parent: 'root', size: 0, guard: true, soldiers: 10, leader: 'Brisk Ammon', status: 'At home', home: 'Rushford', working: 31, spear: [10, 8], ...o(), own: true }
+    ] };
+    if (key === 'hundred') return { kind: 'tribe', learned: 1, toNext: 2, units: [
+      { id: 'g1', name: 'Rushford Tribe Guard', parent: 'root', size: 1, guard: true, leader: 'Brisk Ammon', ...o(), own: true },
+      { id: 's1', name: '1st Squad', parent: 'g1', size: 0, soldiers: 6, leader: '', status: 'At home', home: 'Rushford', working: 31, spear: [6, 6], ...o() },
+      { id: 's2', name: '2nd Squad', parent: 'g1', size: 0, soldiers: 6, leader: '', status: 'Marching · supplied', home: 'Millstone', working: 18, spear: [6, 4], ...o() }
+    ] };
+    if (key === 'nation') return this.nationScenario();
+    return { kind: 'city', learned: 2, toNext: 0, units: [
+      { id: 'g1', name: 'Rushford City Guard', parent: 'root', size: 2, guard: true, leader: 'Brisk Ammon', ...o(), own: true },
+      { id: 'h1', name: '1st Hundred', parent: 'g1', size: 1, leader: 'Oda Fen', ...o() },
+      { id: 'h2', name: '2nd Hundred', parent: 'g1', size: 1, leader: '', ...o() },
+      { id: 's1', name: '1st Squad', parent: 'h1', size: 0, soldiers: 8, leader: '', status: 'At home', home: 'Rushford', working: 31, spear: [8, 8], ...o() },
+      { id: 's2', name: '2nd Squad', parent: 'h1', size: 0, soldiers: 7, leader: '', status: 'At home', home: 'Millstone', working: 18, spear: [7, 5], ...o() },
+      { id: 's3', name: '3rd Squad', parent: 'h2', size: 0, soldiers: 9, leader: '', status: 'Marching · supplied', home: 'Rushford', working: 31, spear: [9, 9], ...o() }
+    ] };
+  }
+
+  // A big people for the "how does this scale" question: a national host plus four guards, ~35 Squads.
+  nationScenario() {
+    const units = [], o = () => ({ own: false, stance: 60, front: 'hard', brk: 'go' });
+    const bands = ['Rushford', 'Millstone', 'Fenwick', 'Oakhurst', 'Ashby'];
+    const ord = (n) => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+    let seq = 0;
+    const S = this.sizes();
+    const add = (name, size, parent, extra, shape) => {
+      const id = 'u' + (seq++);
+      if (size === 0) {
+        const n = 6 + (seq % 5), marching = !!(extra && extra.marchAll), short = seq % 9 === 0 ? 2 : 0;
+        units.push({ id, name, parent, size, soldiers: n, leader: '', status: marching ? 'Marching · supplied' : 'At home', home: bands[seq % bands.length], working: 20 + (seq % 9), spear: [n, n - short], ...o() });
+        return id;
+      }
+      units.push({ id, name, parent, size, leader: (extra && extra.leader) || '', guard: !!(extra && extra.guard), ...o(), own: !!(extra && extra.own) });
+      const count = shape[size - 1];
+      for (let i = 1; i <= count; i++) add(ord(i) + ' ' + S[size - 1], size - 1, id, { marchAll: !!(extra && (extra.marchAll || (extra.marchFirst && i === 1))) }, shape);
+      return id;
+    };
+    // national host: 2 Thousands x 3 Hundreds x 3 Squads; its 1st Thousand is out.
+    const host = add('National Host', 3, 'root', { leader: 'Hale Varo', own: true }, [3, 3, 2]);
+    units.filter((u) => u.parent === host).forEach((t, i) => { if (i === 0) units.filter((x) => this._under(units, x, t.id) && x.size === 0).forEach((x) => { x.status = 'Marching · supplied'; }); });
+    add('Rushford City Guard', 2, 'root', { leader: 'Brisk Ammon', guard: true, own: true, marchFirst: true }, [3, 2]);
+    add('Millstone City Guard', 2, 'root', { leader: 'Oda Fen', guard: true, own: true }, [3, 2]);
+    add('Fenwick Tribe Guard', 1, 'root', { guard: true, own: true }, [3]);
+    add('Oakhurst Tribe Guard', 1, 'root', { leader: 'Sel Marrow', guard: true, own: true }, [2]);
+    const collapsed = {};
+    units.filter((u) => u.size === 1 || (u.size === 2 && u.parent !== 'root')).forEach((u) => { collapsed[u.id] = true; });
+    return { kind: 'nation', learned: 3, toNext: 0, units, collapsed };
+  }
+  _under(units, x, id) { let p = x; while (p && p.parent !== 'root') { if (p.parent === id) return true; p = units.find((q) => q.id === p.parent); } return false; }
+  peopleName() { return 'The Rushford people'; }
+  units() { return this.state.sc.units; }
+  unit(id) { return this.units().find((u) => u.id === id); }
+  kids(id) { return this.units().filter((u) => u.parent === id); }
+  squadsUnder(id) {
+    const u = this.unit(id);
+    if (u && u.size === 0) return [u];
+    return this.kids(id).flatMap((k) => this.squadsUnder(k.id));
+  }
+  soldiersOf(id) { return this.squadsUnder(id).reduce((a, s) => a + s.soldiers, 0); }
+  marchingOf(id) { return this.squadsUnder(id).filter((s) => s.status !== 'At home').length; }
+  guardOf(u) { let x = u; while (x && !x.guard) x = this.unit(x.parent); return x; }
+  chain(id) {
+    const out = [];
+    let x = this.unit(id);
+    while (x) { out.unshift({ id: x.id, name: x.name }); x = this.unit(x.parent); }
+    out.unshift({ id: 'root', name: this.peopleName() });
+    return out;
+  }
+  learnedLine() {
+    const sc = this.state.sc, L = this.learnNames();
+    const one = sc.learned === 0 ? ' (one Squad per guard)' : '';
+    const next = sc.toNext > 0 && sc.learned + 1 < L.length ? ' · ' + sc.toNext + ' battles to ' + L[sc.learned + 1] : '';
+    return 'Learned: ' + L[sc.learned] + one + next;
+  }
+  statusOf(u) {
+    if (u.size === 0) return u.status;
+    const m = this.marchingOf(u.id);
+    return m === 0 ? 'At home' : m + (m === 1 ? ' Squad marching' : ' Squads marching');
+  }
+  subline(u) {
+    const S = this.sizes();
+    const lead = u.leader || 'No leader';
+    return (u.guard ? 'Guard · ' : '') + S[u.size] + ' · ' + lead;
+  }
+  plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  initials(name) { return name ? name.split(' ').map((p) => p[0]).join('') : ''; }
+  levelMark(size) { return ['•••', 'I', 'III', 'XX'][size]; }
+  shortOf(id) { return this.squadsUnder(id).reduce((a, s) => a + Math.max(0, s.spear[0] - s.spear[1]), 0); }
+  capNote() {
+    const L = this.learnNames();
+    return 'A tribe’s guard grows to a ' + L[this.capFor('tribe')] + '; a city’s to a ' + L[this.capFor('city')] + '.';
+  }
+  // #985: the ghost "+ New …" slot under the selected unit; greyed with the reason when it can't be made.
+  ghostFor(u) {
+    const sc = this.state.sc, S = this.sizes(), L = this.learnNames();
+    if (u.size > 0) return { label: '+ New ' + S[u.size - 1], reason: '', enabled: true };
+    if (u.guard) return { label: '+ New Squad', reason: 'Learn the ' + L[1] + ' first · ' + this.plural(sc.toNext, 'battle'), enabled: false,
+      tip: 'One Squad for now. After ' + this.plural(sc.toNext, 'more battle') + ' your people learn the ' + L[1] + ', and the guard can hold more Squads. ' + this.capNote() };
+    return null;
+  }
+  sizeNote(u) {
+    // #985: say why a guard has no "New Squad", and what a city adds — from the caps.
+    const sc = this.state.sc, S = this.sizes(), L = this.learnNames();
+    if (!u.guard) return '';
+    const cap = this.capFor(sc.kind);
+    const tribeCap = L[this.capFor('tribe')], cityCap = L[this.capFor('city')];
+    const caps = sc.kind === 'city'
+      ? 'A city’s guard grows to a ' + cityCap + '; a tribe’s to a ' + tribeCap + '.'
+      : 'A tribe’s guard grows to a ' + tribeCap + '; a city’s to a ' + cityCap + '.';
+    if (u.size === 0) {
+      const more = sc.toNext > 0 ? 'After ' + sc.toNext + ' more battles your people learn the ' + L[1] + ', and the guard can hold more Squads.' : '';
+      return 'One Squad for now. ' + more + ' ' + caps;
+    }
+    if (u.size >= cap) return 'The guard is a ' + S[u.size] + ', as large as a ' + sc.kind + '’s guard grows. ' + caps;
+    return caps;
+  }
+  moveTargets(u) {
+    if (u.guard) return [];
+    const g = this.guardOf(u);
+    return this.units().filter((p) => p.size === u.size + 1 && p.id !== u.parent && this.guardOf(p) === g);
+  }
+  mutate(id, patch) {
+    const sc = this.state.sc;
+    this.setState({ sc: { ...sc, units: sc.units.map((u) => (u.id === id ? { ...u, ...patch } : u)) } });
+  }
+  addBelow(u) {
+    const sc = this.state.sc, S = this.sizes();
+    const n = this.kids(u.id).length + 1;
+    const ord = n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : n + 'th';
+    const id = 'n' + Date.now();
+    const size = u.size - 1;
+    const nu = size === 0
+      ? { id, name: ord + ' ' + S[size], parent: u.id, size, soldiers: 0, leader: '', status: 'At home', home: 'Rushford', working: 31, spear: [0, 0], own: false, stance: 60, front: 'hard', brk: 'go' }
+      : { id, name: ord + ' ' + S[size], parent: u.id, size, leader: '', own: false, stance: 60, front: 'hard', brk: 'go' };
+    this.setState({ sc: { ...sc, units: [...sc.units, nu] }, sel: id, tab: 'orders' });
+  }
+  disband(u) {
+    const sc = this.state.sc;
+    const gone = new Set([u.id, ...this.units().filter((x) => this.chain(x.id).some((c) => c.id === u.id)).map((x) => x.id)]);
+    this.setState({ sc: { ...sc, units: sc.units.filter((x) => !gone.has(x.id)) }, sel: u.parent, tab: 'orders' });
+  }
+  ordersSource(u) {
+    if (u.own) return { text: 'Own orders', warn: false };
+    let p = this.unit(u.parent);
+    while (p && !p.own) p = this.unit(p.parent);
+    return { text: 'Follows ' + (p ? p.name : this.peopleName()) + '’s orders', warn: true };
+  }
+  ordersVals(u) {
+    const src = this.ordersSource(u);
+    const btn = (on) => (on ? this.css('primary') : this.css('ghost'));
+    const parent = this.unit(u.parent);
+    return {
+      srcText: src.text, srcColor: '#bdab90',
+      stance: u.stance, stanceText: u.stance + '% defence',
+      setStance: (e) => this.mutate(u.id, { stance: Number(e.target.value), own: true }),
+      hardStyle: btn(u.front === 'hard'), wearStyle: btn(u.front === 'wear'),
+      pursueStyle: btn(u.brk === 'pursue'), goStyle: btn(u.brk === 'go'),
+      setHard: () => this.mutate(u.id, { front: 'hard', own: true }),
+      setWear: () => this.mutate(u.id, { front: 'wear', own: true }),
+      setPursue: () => this.mutate(u.id, { brk: 'pursue', own: true }),
+      setGo: () => this.mutate(u.id, { brk: 'go', own: true }),
+      canFollow: u.own && !!parent, followText: 'Follow ' + (parent ? parent.name : '') + '’s orders instead',
+      follow: () => this.mutate(u.id, { own: false })
+    };
+  }
+  equipVals(u) {
+    const sq = this.squadsUnder(u.id);
+    const req = sq.reduce((a, s) => a + s.spear[0], 0), has = sq.reduce((a, s) => a + s.spear[1], 0);
+    const short = Math.max(0, req - has);
+    return {
+      eqReq: req, eqHas: has, eqShort: short, eqShortColor: short > 0 ? '#e0a63c' : '#bdab90',
+      eqEditable: u.size === 0,
+      eqHint: u.size === 0 ? 'Requested is what this unit asks for. What it lacks shows as Short.' : 'The total of the units below. Change a request on the unit that holds the weapons.',
+      eqUp: () => this.mutate(u.id, { spear: [u.spear[0] + 1, u.spear[1]] }),
+      eqDown: () => this.mutate(u.id, { spear: [Math.max(0, u.spear[0] - 1), u.spear[1]] })
+    };
+  }
+  css(kind) {
+    const base = 'font: inherit; font-size: 13px; border-radius: 4px; padding: 5px 10px; cursor: pointer; ';
+    if (kind === 'primary') return base + 'background: #3d3226; color: #fbf3e2; border: 1px solid #a08d6d;';
+    if (kind === 'armed') return base + 'background: #2a1a14; color: #f2cbbc; border: 1px solid #5c3a2e;';
+    return base + 'background: #1d1812; color: #f4ead7; border: 1px solid #46372a;';
+  }
+  chooser() {
+    const marching = this.state.chooser === 'recall';
+    const rows = this.units().filter((u) => u.size === 0 && (marching ? u.status !== 'At home' : u.status === 'At home' && u.soldiers > 0));
+    const picked = this.state.picked || {};
+    return {
+      choosing: !!this.state.chooser,
+      chooserTitle: marching ? 'Who comes home?' : 'Who marches?',
+      chooserGo: marching ? 'Recall them' : 'Pick the target on the map',
+      chooserRows: rows.map((u) => ({
+        label: u.name + ' · ' + this.plural(u.soldiers, 'soldier') + ' · ' + u.home,
+        on: !!picked[u.id],
+        toggle: () => this.setState({ picked: { ...picked, [u.id]: !picked[u.id] } })
+      })),
+      chooserEmpty: rows.length === 0,
+      cancelChooser: () => this.setState({ chooser: null, picked: {} }),
+      openMarch: () => this.setState({ chooser: 'march', picked: {}, menu: null }),
+      openRecall: () => this.setState({ chooser: 'recall', picked: {}, menu: null }),
+      marchNote: this.units().some((u) => u.size === 0 && u.status === 'At home' && u.soldiers > 0) ? 'Choose who goes, from any army, then the target.' : 'No Squad is at home with soldiers to send.',
+      recallNote: (() => { const m = this.units().filter((u) => u.size === 0 && u.status !== 'At home').length; return m === 0 ? 'Nobody is marching.' : m + ' marching.'; })()
+    };
+  }
+  scenarioVals() {
+    const mk = (key, label) => ({ label, pick: () => this.setState({ key, sc: this.scenario(key), sel: this.scenario(key).units[0].id, tab: 'orders', chooser: null, renaming: false, collapsed: this.scenario(key).collapsed || {}, menu: null, leaderOpen: false, needFit: true }),
+      style: 'font: 13px system-ui, sans-serif; padding: 6px 10px; border-radius: 6px; cursor: pointer; border: 1px solid #8a8a8a; ' + (this.state.key === key ? 'background: #333; color: #fff;' : 'background: #fff; color: #222;') });
+    return [mk('ten', 'Tribe · knows the Ten'), mk('hundred', 'Tribe · knows the Hundred'), mk('thousand', 'City · knows the Thousand'), mk('nation', 'Nation at war (big)')];
+  }
+
+  renderVals() {
+    const L = this.learnNames(), sc = this.state.sc;
+    const guards = this.units().filter((u) => u.parent === 'root');
+    const total = guards.reduce((a, g) => a + this.soldiersOf(g.id), 0);
+    const away = this.units().filter((u) => u.size === 0 && u.status !== 'At home');
+    const rowStyle = (indent) => 'display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px ' + (4 + indent * 18) + 'px; border-bottom: 1px solid #2f261d; text-decoration: none; color: #f4ead7';
+    const row = (u, indent) => {
+      const st = this.statusOf(u);
+      return { name: u.name, mark: this.levelMark(u.size), soldiers: this.soldiersOf(u.id), status: st, statusColor: st === 'At home' ? '#8d7e68' : '#6f9fc4', style: rowStyle(indent) };
+    };
+    // One row per army, never per Squad: the list grows with tribes and cities, not with units.
+    const rows = guards.map((g) => row(g, 0));
+    // Problems roll up to one line per army.
+    const warnings = guards.map((g) => {
+      const shortSquads = this.squadsUnder(g.id).filter((s) => s.spear[0] > s.spear[1]).length;
+      return shortSquads ? g.name + ': ' + this.plural(shortSquads, 'Squad') + ' short of spears' : '';
+    }).filter((w) => w);
+    const next = sc.toNext > 0 && sc.learned + 1 < L.length ? sc.toNext + ' battles to ' + L[sc.learned + 1] : 'learned';
+    return {
+      scenarios: this.scenarioVals(), total, away: away.length, awayColor: away.length ? '#6f9fc4' : '#f4ead7',
+      learned: L[sc.learned], learnedSub: next, capNote: this.capNote(), rows, warnings
+    };
+  }
+}
+</script>
+</body>
+</html>

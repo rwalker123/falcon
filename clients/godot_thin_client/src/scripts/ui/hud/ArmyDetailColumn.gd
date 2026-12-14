@@ -1,0 +1,288 @@
+class_name ArmyDetailColumn
+extends VBoxContainer
+
+## **THE FULL VIEW'S DETAIL COLUMN** (`docs/plan_battles.md`, "The panel"): the selected unit's header, soldiers
+## row and Orders / Equipment tabs (`UnitDetailView` is the tab body), or -- while March on… / Recall… is open -- the
+## "Who marches?" / "Who comes home?" chooser IN PLACE of the unit until Go or Cancel. It sits BESIDE the chart, at a
+## fixed width, so nothing done here moves the tree. Built fresh for every model; it holds no state: each control
+## emits an intent and `OrderOfBattleController` answers with a new model.
+##
+## The header is the portrait (a button: it toggles a small leader card under the header), the name, `Guard · III
+## Platoon`, and a `⋯` menu holding Rename (the name turns into a field, Enter saves, Esc cancels), one `Move under
+## <unit>` per legal parent and Disband (the armed colour; never on a top-level army).
+
+signal tab_requested(tab: String)
+signal command_requested(payload: Dictionary)
+signal menu_toggled
+signal rename_started
+signal rename_saved(unit_name: String)
+signal rename_cancelled
+signal draft_edited(text: String)
+signal leader_toggled
+signal chooser_toggled(ids: Array, on: bool)
+signal chooser_pick_requested
+signal chooser_food_edited(text: String)
+signal chooser_confirmed
+signal chooser_cancelled
+
+var _units: Array = []
+var _unit: Dictionary = {}
+var _model: Dictionary = {}
+
+## `model`: `units`, `unit`, `tab`, `item_names`, `bands`, `chooser`, `menu_open`, `renaming`, `draft`, `leader_open`.
+func build(model: Dictionary) -> void:
+	_model = model
+	_units = model.get("units", [])
+	_unit = model.get("unit", {})
+	name = HudArmyVocab.DETAIL_COLUMN_NAME
+	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
+	var chooser: Dictionary = model.get("chooser", {})
+	if not chooser.is_empty():
+		add_child(OrderOfBattleRoot.build_chooser(_units, chooser,
+			func(ids: Array, on: bool) -> void: chooser_toggled.emit(ids, on),
+			func() -> void: chooser_pick_requested.emit(),
+			func(text: String) -> void: chooser_food_edited.emit(text),
+			func() -> void: chooser_confirmed.emit(),
+			func() -> void: chooser_cancelled.emit()))
+		return
+	if _unit.is_empty():
+		return
+	add_child(_build_header())
+	if bool(model.get("menu_open", false)):
+		add_child(_build_menu())
+	if bool(model.get("leader_open", false)):
+		add_child(_build_leader_card())
+	add_child(_build_soldiers_row())
+	var tab := String(model.get("tab", HudArmyVocab.TAB_ORDERS))
+	add_child(_build_tabs(tab))
+	var body := UnitDetailView.new()
+	body.build({"units": _units, "unit": _unit, "tab": tab, "item_names": model.get("item_names", {})})
+	body.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
+	add_child(body)
+
+func _id() -> int:
+	return ArmyTree.id_of(_unit)
+
+func _label(text: String, ink: Color, font_size: int) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", ink)
+	return label
+
+func _button(node_name: String, text: String, variant: String, tip: String = "") -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.tooltip_text = tip
+	button.focus_mode = Control.FOCUS_NONE
+	HudStyle.apply_button(button, variant)
+	return button
+
+## `Guard · III Platoon`, or `I Hundred` for a unit that is not a guard.
+func subline() -> String:
+	var mark := ArmyTree.level_mark(int(_unit.get(HudArmyVocab.UNIT_LEVEL_KEY, 0)))
+	var word := String(_unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, ""))
+	if ArmyTree.kind_of(_unit) == HudArmyVocab.KIND_GUARD:
+		return HudArmyVocab.DETAIL_SUBLINE_GUARD_FORMAT % [mark, word]
+	return HudArmyVocab.DETAIL_SUBLINE_FORMAT % [mark, word]
+
+# ---- the header ------------------------------------------------------------------------------------------------
+
+func _build_header() -> Control:
+	var row := HBoxContainer.new()
+	row.name = HudArmyVocab.DETAIL_HEADER_NAME
+	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION + HudArmyVocab.ROW_SEPARATION)
+	var leader := String(_unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")).strip_edges()
+	var portrait := InitialsDisc.make(leader, HudArmyVocab.DETAIL_PORTRAIT_SIZE, true)
+	portrait.name = HudArmyVocab.DETAIL_PORTRAIT_NAME
+	portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	portrait.tooltip_text = leader if leader != "" else HudArmyVocab.LEADER_PORTRAIT_NO_LEADER_TOOLTIP
+	portrait.pressed.connect(func() -> void: leader_toggled.emit())
+	row.add_child(portrait)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if bool(_model.get("renaming", false)):
+		column.add_child(_build_rename_row())
+	else:
+		var title := _label(String(_unit.get(HudArmyVocab.UNIT_NAME_KEY, "")), HudStyle.INK,
+			HudArmyVocab.DETAIL_NAME_FONT_SIZE)
+		title.name = HudArmyVocab.DETAIL_NAME_NAME
+		title.clip_text = true
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		column.add_child(title)
+	var sub := _label(subline(), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	sub.name = HudArmyVocab.DETAIL_SUB_NAME
+	column.add_child(sub)
+	var readout := UnitBattleReadout.build(_unit)
+	if readout != null:
+		column.add_child(readout)
+	row.add_child(column)
+	var menu := _button(HudArmyVocab.MENU_BUTTON_NAME, HudArmyVocab.MENU_BUTTON_TEXT, "ghost",
+		HudArmyVocab.MENU_BUTTON_TOOLTIP)
+	menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	menu.pressed.connect(func() -> void: menu_toggled.emit())
+	row.add_child(menu)
+	return row
+
+## The name turned into a field with Save: Enter saves, Esc cancels.
+func _build_rename_row() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	var field := LineEdit.new()
+	field.name = HudArmyVocab.RENAME_FIELD_NAME
+	field.text = String(_model.get("draft", _unit.get(HudArmyVocab.UNIT_NAME_KEY, "")))
+	field.placeholder_text = HudArmyVocab.MANAGE_NAME_PLACEHOLDER
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.custom_minimum_size = Vector2(HudArmyVocab.DRAFT_NAME_WIDTH, 0.0)
+	HudStyle.apply_line_edit(field)
+	field.text_changed.connect(func(text: String) -> void: draft_edited.emit(text))
+	field.text_submitted.connect(func(text: String) -> void: rename_saved.emit(text.strip_edges()))
+	row.add_child(field)
+	var save := _button(HudArmyVocab.RENAME_SAVE_NAME, HudArmyVocab.RENAME_SAVE_TEXT, "primary")
+	save.pressed.connect(func() -> void: rename_saved.emit(field.text.strip_edges()))
+	row.add_child(save)
+	field.call_deferred("grab_focus")
+	return row
+
+func _build_menu() -> Control:
+	var panel := PanelContainer.new()
+	panel.name = HudArmyVocab.MENU_NAME
+	var style := HudStyle.popup_panel_stylebox()
+	style.set_content_margin_all(HudArmyVocab.MENU_PADDING)
+	panel.add_theme_stylebox_override("panel", style)
+	var column := VBoxContainer.new()
+	panel.add_child(column)
+	var rename := _menu_item(HudArmyVocab.MENU_RENAME_NODE, HudArmyVocab.MENU_RENAME_TEXT, "ghost")
+	rename.pressed.connect(func() -> void: rename_started.emit())
+	column.add_child(rename)
+	var movable := [HudArmyVocab.KIND_SQUAD, HudArmyVocab.KIND_UNIT].has(ArmyTree.kind_of(_unit))
+	for candidate in ArmyTree.legal_parents(_units, _unit) if movable else []:
+		var parent_id := ArmyTree.id_of(candidate)
+		var item := _menu_item(HudArmyVocab.MENU_MOVE_NODE_FORMAT % parent_id,
+			HudArmyVocab.MENU_MOVE_FORMAT % String((candidate as Dictionary).get(HudArmyVocab.UNIT_NAME_KEY, "")), "ghost")
+		item.pressed.connect(func() -> void: command_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_MOVE,
+			HudArmyVocab.PAYLOAD_UNIT: _id(), HudArmyVocab.PAYLOAD_PARENT: parent_id}))
+		column.add_child(item)
+	if ArmyTree.can_disband(_units, _unit):
+		var disband := _menu_item(HudArmyVocab.MENU_DISBAND_NODE, HudArmyVocab.MANAGE_DISBAND_TEXT, "armed")
+		disband.tooltip_text = HudArmyVocab.MANAGE_DISBAND_TOOLTIP
+		disband.pressed.connect(func() -> void: command_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_DISBAND,
+			HudArmyVocab.PAYLOAD_UNIT: _id()}))
+		column.add_child(disband)
+	return panel
+
+func _menu_item(node_name: String, text: String, variant: String) -> Button:
+	var item := _button(node_name, text, variant)
+	item.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	return item
+
+## The leader card: the big portrait, the name and `Leads <unit>`, or `No leader — leaders come from fighting`.
+func _build_leader_card() -> Control:
+	var panel := PanelContainer.new()
+	panel.name = HudArmyVocab.LEADER_CARD_NAME
+	var style := HudStyle.card_stylebox()
+	style.bg_color = HudStyle.GROUND_2
+	style.set_content_margin_all(HudArmyVocab.LEADER_CARD_PADDING)
+	panel.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudArmyVocab.COLUMN_SEPARATION)
+	panel.add_child(row)
+	var leader := String(_unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")).strip_edges()
+	var disc := InitialsDisc.make(leader, HudArmyVocab.LEADER_DISC_SIZE, true)
+	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(disc)
+	var column := VBoxContainer.new()
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if leader == "":
+		var none := _label(HudArmyVocab.LEADER_CARD_NO_LEADER, HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE)
+		none.name = "NoLeader"
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(none)
+	else:
+		var leader_name := _label(leader, HudStyle.INK, HudArmyVocab.LEADER_NAME_FONT_SIZE)
+		leader_name.name = "LeaderName"
+		column.add_child(leader_name)
+		var leads := _label(HudArmyVocab.LEADER_LEADS_FORMAT % String(_unit.get(HudArmyVocab.UNIT_NAME_KEY, "")),
+			HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE)
+		leads.name = "LeaderLeads"
+		column.add_child(leads)
+	row.add_child(column)
+	return panel
+
+# ---- the soldiers row and the tabs ---------------------------------------------------------------------------------
+
+## `10 soldiers  − +` on a Squad (the count alone above it), the unit's status on the right.
+func _build_soldiers_row() -> Control:
+	var row := HBoxContainer.new()
+	row.name = HudArmyVocab.SOLDIERS_ROW_NAME
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.tooltip_text = HudArmyVocab.SOLDIERS_FULLTIME_NOTE
+	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	var count := _label(str(int(_unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))), HudStyle.INK,
+		HudArmyVocab.SOLDIERS_COUNT_FONT_SIZE)
+	count.name = HudArmyVocab.SOLDIERS_COUNT_NAME
+	count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(count)
+	var caption := _label(HudArmyVocab.SOLDIERS_CAPTION, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(caption)
+	if ArmyTree.holds_soldiers(_unit):
+		row.add_child(_build_stepper())
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+	var status := _label(ArmyReport.status_text(_units, _unit), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	status.name = HudArmyVocab.STATUS_NAME
+	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if HudArmyVocab.is_away(_unit):
+		status.add_theme_color_override("font_color", HudStyle.WARN if ArmyReport.is_out_of_supply(_unit) else HudStyle.READY)
+		HudWidgets.set_label_tooltip(status, HudArmyVocab.status_line(_unit))
+	row.add_child(status)
+	return row
+
+## The Squad's want: − sends one home to work, + levies a worker from its home band. One command per press.
+func _build_stepper() -> Control:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	var want := int(_unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0))
+	var away := HudArmyVocab.is_away(_unit)
+	var band: Dictionary = (_model.get("bands", {}) as Dictionary).get(ArmyTree.band_of(ArmyTree.index(_units), _id()), {})
+	var working := int(band.get("working_age", 0))
+	var less := _button(HudArmyVocab.SOLDIERS_LESS_NAME, HudArmyVocab.SOLDIERS_LESS_TEXT, "ghost",
+		HudArmyVocab.AWAY_REASON if away else HudArmyVocab.SOLDIERS_LESS_TOOLTIP)
+	less.disabled = away or want <= 0
+	less.pressed.connect(func() -> void: _resize(want - 1))
+	box.add_child(less)
+	var more_tip := HudArmyVocab.AWAY_REASON if away else (HudArmyVocab.SOLDIERS_LEVY_FORMAT % [String(band.get("name", "")), working]
+		if not band.is_empty() else HudArmyVocab.SOLDIERS_LEVY_NO_BAND)
+	var more := _button(HudArmyVocab.SOLDIERS_MORE_NAME, HudArmyVocab.SOLDIERS_MORE_TEXT, "ghost", more_tip)
+	more.disabled = away or working <= 0
+	more.pressed.connect(func() -> void: _resize(want + 1))
+	box.add_child(more)
+	return box
+
+func _resize(wanted: int) -> void:
+	command_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_RESIZE, HudArmyVocab.PAYLOAD_UNIT: _id(),
+		HudArmyVocab.PAYLOAD_WARRIORS: maxi(wanted, 0)})
+
+func _build_tabs(current: String) -> Control:
+	var row := HBoxContainer.new()
+	row.name = "UnitTabs"
+	row.add_theme_constant_override("separation", HudArmyVocab.TAB_SEPARATION)
+	var short := false
+	for squad in ArmyTree.squads_under(_units, _id()):
+		short = short or ArmyReport.is_short(squad)
+	for tab in HudArmyVocab.TABS:
+		var which: String = tab
+		var text := String(HudArmyVocab.TAB_LABELS[which])
+		if which == HudArmyVocab.TAB_EQUIPMENT and short:
+			text += HudArmyVocab.EQUIP_TAB_WARN_TEXT
+		var button := _button("Tab_" + which, text, "primary" if which == current else "ghost")
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(func() -> void: tab_requested.emit(which))
+		row.add_child(button)
+	return row
