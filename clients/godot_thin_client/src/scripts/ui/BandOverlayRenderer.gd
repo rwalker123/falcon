@@ -137,6 +137,9 @@ const BADGE_CREW_GLYPH := HudSelectionVocab.SOURCE_CREW_MARK
 # "Corral" and "this is a Pen" — so a bare verb glyph on a marker would say the opposite of the truth.
 const BADGE_READY_CHEVRON := "⌃"
 const BADGE_OFFSET_FACTOR := 0.42        # of hex radius, below the slot centre
+## A slot whose offset's |y| (hex radii) is at most this is a FLANK slot: its tag sits beside the icon, outward, not under it.
+const BADGE_FLANK_MAX_Y := 0.2
+const BADGE_FLANK_GAP := 2.0             # px between a flank icon and its tag
 const BADGE_FONT_SIZE_FACTOR := 0.26     # of hex radius
 const BADGE_FONT_SIZE_MIN := 9
 const BADGE_FONT_SIZE_MAX := 14
@@ -314,6 +317,9 @@ var _labor_pending: Dictionary = {}
 ## the marker glyphs, rings and pending overlays drawn after this pass. Each also carries the ONE
 ## resolution of its source's build state — see `_queue_source_badge`.
 var _deferred_source_badges: Array[Dictionary] = []
+## The crew plates' screen rects as last drawn (`_draw_source_badge`), kept after the frame for a probe that asks whether
+## anything else on the hex overlaps one -- a draw call renders into a canvas and a harness cannot read a rect back.
+var _source_badge_rects: Array[Rect2] = []
 ## Per-tile roll-up of the worked sources the marker cap HID this frame: `Vector2i → {worked, ready,
 ## warn}`. A cap that hides state silently reads as "nothing here", which is the very failure this
 ## feature exists to fix at a different scale — so the `+N` chip reports what it is covering.
@@ -481,6 +487,7 @@ func _working_row(tile: Vector2i, material: String) -> Dictionary:
 ## `slot_of == -1`) has nothing to ring, and the outline is what still says work happens here.
 func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 	_deferred_source_badges.clear()
+	_source_badge_rects.clear()
 	_hidden_source_state.clear()
 	# CREW IS AGGREGATED PER SOURCE, NOT PER BAND — two bands can work one patch, and two badges on one
 	# marker would be a lie about a single number. Keyed by the source's own slot key, the same identity
@@ -858,8 +865,15 @@ func _draw_source_badge(entry: Dictionary) -> void:
 			+ (art_side if crew_art != null else 0.0), art_run.y)
 	var pad := font_size * BADGE_PAD_FACTOR
 	var center: Vector2 = entry["center"] + Vector2(0.0, radius * BADGE_OFFSET_FACTOR)
+	# A FLANK slot's tag goes BESIDE its icon, on the side away from the hex centre: under a flank icon it hangs into the band the
+	# camp's name pill occupies and touches it. Above the icon is taken by the upper slot's icon, so outward is the side with room.
+	var slot_offset: Vector2 = _view.SECONDARY_SLOT_OFFSETS[int(entry["slot"])]
+	if absf(slot_offset.y) <= BADGE_FLANK_MAX_Y:
+		var icon := float(_view.secondary_icon_size(radius))
+		center = entry["center"] + Vector2(signf(slot_offset.x) * (icon * 0.5 + BADGE_FLANK_GAP + run.x * 0.5 + pad), 0.0)
 	var box := Rect2(center - Vector2(run.x * 0.5 + pad, run.y * 0.5 + pad * 0.5),
 		Vector2(run.x + pad * 2.0, run.y + pad))
+	_source_badge_rects.append(box)
 	_view.draw_rect(box, BADGE_BG, true)
 	# THE BORDER carries the rung state, so the plate reads at a glance without the eye having to
 	# resolve a small glyph: SIGNAL cyan when a rung is on OFFER, SIGNAL_DEEP while one is UNDER WAY,
@@ -1883,6 +1897,10 @@ func _draw_build_arc(entry: Dictionary) -> void:
 	_view.draw_arc(entry.get("center", Vector2.ZERO), radius * WORKED_RING_FACTOR,
 		RING_ARC_START_ANGLE, RING_ARC_START_ANGLE + progress * TAU, WORKED_RING_SEGMENTS,
 		arc_color, WORKED_RING_WIDTH_SELECTED if selected else WORKED_RING_WIDTH_OTHER)
+
+## The crew plates drawn last frame, as screen rects.
+func source_badge_rects() -> Array[Rect2]:
+	return _source_badge_rects
 
 ## Render (and drain) the deferred SOURCE-BADGE batch — the `⚒N` plate under each worked marker, and
 ## the BUILD ARC on the ring above it. Called LAST in `_draw` — after the markers, rings, links,

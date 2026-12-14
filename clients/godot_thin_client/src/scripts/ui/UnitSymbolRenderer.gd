@@ -7,21 +7,23 @@ extends RefCounted
 ## One symbol per unit the viewer can place on a hex: a RECTANGLE frame for my people's unit, a DIAMOND for
 ## another people's, filled in that people's own faction colour (the colour the band nameplates use). Inside
 ## the frame, the unit's function icon (`UnitSymbolIcons`, a data table; infantry's X today); above it the
-## unit's level mark (the order of battle's own `•••`, I, III, XX...); below it a STRENGTH bar; beside it, near
-## in, the warrior count; and a heading arrow toward where the unit is going.
+## unit's level mark (the order of battle's own `•••`, I, III, XX...); below it a STRENGTH bar; and a heading arrow
+## toward where the unit is going. No soldier count is drawn: exact figures are in the tile panel, the card and the
+## order of battle.
 ##
-## **THE STRENGTH BAR IS WARRIORS AGAINST THE MOST THIS CLIENT HAS SEEN THE UNIT FIELD** (`_peak`), because the
-## wire states a unit's warriors but not its authorised strength; a unit that has taken casualties shows a
+## **MY UNIT'S BAR IS ITS WARRIORS OVER THE SOLDIERS IT WANTS, IN ITS READINESS COLOUR** (`ArmyTree.staffing_share`,
+## `ArmyTree.readiness`: green ready, yellow short, red critical). **A SIGHTED ARMY'S BAR** is its size against the most this
+## client has seen it field (`_peak`), in a neutral ink, because its wants and weapons are not known; a unit that has taken
+## casualties shows a
 ## shortening bar. Morale reads on the order of battle and the battle panel, where it means something: out of
 ## a battle it is always full.
 ##
 ## States: engaged -> the hex's units sit inside a pulsing ring; routed -> a broken frame; out of supply -> an
-## amber dot; several units on one hex fan like the band stack, with `x N` past three. Zoom LOD: far = the
-## coloured frame only; mid = the icon and the level mark; near = the count and the name.
+## amber dot; everything on one hex (units and a camp) is one DECK of cards with a count badge. Zoom LOD: far = the
+## coloured frame only; mid = the icon and the level mark; near = the name.
 ##
-## **THE HOME GUARD** is drawn at two thirds size at the lower left of its camp token, so it never covers the
-## camp icon, with its level mark and count from mid zoom, and a small `M` once the camp's militia is called up
-## in a battle at that camp. A sally is a separate Drafted unit and draws full size.
+## **UNIT SYMBOLS ARE SOLDIERS IN THE FIELD.** A unit at home draws no symbol: its band's token wears them as a shield badge
+## whose mark is the guard's size and whose fill is its readiness (`BandMarkerRenderer`, `ArmyTree.home_guard`).
 ##
 ## **A GARRISONED UNIT IS NOT DRAWN** (`HudArmyVocab.is_garrisoned`), whatever its kind and wherever it is
 ## garrisoned. A unit draws only while it is out of garrison: marching, arrived, engaged or returning.
@@ -53,15 +55,20 @@ const SPEC_HEADING := "heading"
 const SPEC_MILITIA := "militia"
 const SPEC_SCALE := "scale"
 const SPEC_BAND := "band"
-## Set at draw time on a symbol that shares a hex with a band token: the token's name pill names the hex, so no caption.
-const SPEC_QUIET := "quiet"
+## An own scout party's map entity: the re-click ring selects it as a unit, and it then leads its hex's deck.
+const SPEC_ENTITY := "entity"
+## Set by the deck on the spec it hands `draw_symbol`: the frame and icon only, because the card draws the bar, the plate,
+## the caption and the heading itself.
+const SPEC_DECK := "deck"
+## An own unit's `ArmyTree.readiness`; absent (or `NO_READINESS`) on a symbol that states none, whose bar is neutral.
+const SPEC_READINESS := "readiness"
+const NO_READINESS := -1
 
 const SIDE_OWN := "own"
 const SIDE_OTHER := "other"
 
-## The spec kinds: a normal unit, the home guard (small, at the camp token's lower left), a sighted army.
+## The spec kinds: a normal unit, a sighted army.
 const KIND_UNIT := "unit"
-const KIND_HOME := "home"
 
 ## A level the wire does not state (a sighted army) draws no level mark.
 const LEVEL_UNKNOWN := -1
@@ -93,19 +100,53 @@ const LOD_NEAR := 2
 ## The frame's half width, as a share of the hex radius, and its floor in pixels (a far-zoom hex is tiny).
 const FRAME_HALF_SHARE := 0.42
 const FRAME_HALF_MIN := 3.0
-## Where the first symbol sits against the hex centre when a band token holds the middle, and the fan step.
-## (above the token, so the frame and its strength bar clear the token and its name pill below it)
-const ANCHOR_WITH_BAND := Vector2(-0.40, -0.66)
-const ANCHOR_ALONE := Vector2.ZERO
-const FAN_STEP := Vector2(-0.12, -0.10)
-const FAN_MAX_CARDS := 3
-const FAN_BEHIND_TINT := Color(0.62, 0.62, 0.62, 1.0)
-## The home guard's size against a full symbol, and where it sits against its camp's symbol (clear of the
-## frame's left edge).
-const HOME_SCALE := 0.6
-const HOME_ANCHOR := Vector2(-0.64, 0.0)
-## The count pill's offset from the fan's top symbol, in frame half widths.
-const COUNT_PILL_OFFSET := Vector2(1.5, -1.1)
+## **THE DECK** (everything on a hex that holds a unit draws as ONE deck of same-size cards at the hex centre). A card is a
+## rounded rectangle on the dark panel fill with a border in its faction colour and a soft shadow; sizes are shares of the hex radius.
+## The unit symbol inside is `CARD_SYMBOL_FIT` of the room the card leaves it (today's symbol at near zoom is 0.84 radii wide; the
+## card gives it up to 0.84 and the height fits it), the readiness bar rides inside along the bottom.
+const CARD_WIDTH_SHARE := 0.60
+const CARD_HEIGHT_SHARE := 0.46
+const CARD_CORNER_SHARE := 0.08
+const CARD_BORDER_SHARE := 0.025
+const CARD_BORDER_MIN := 1.5
+const CARD_SHADOW_ALPHA := 0.55
+const CARD_SHADOW_OFFSET_SHARE := 0.04
+## Inner padding as a share of the card height; the bar's height as a share of it; the bar's side inset in paddings.
+const CARD_PAD_SHARE := 0.08
+const CARD_BAR_HEIGHT_SHARE := 0.11
+const CARD_BAR_INSET_PADS := 1.5
+## The camp's art fills this share of the card height.
+const CARD_ART_SHARE := 0.8
+## Each further card is offset up and right by this share of the card width; at most `DECK_MAX_BACK` of them draw, darkened.
+const CARD_BACK_STEP_SHARE := 0.16
+const DECK_MAX_BACK := 2
+## **WHERE UNITS STAND.** A deck and a lone unit's symbol share one anchor: the hex centre dropped by this share of the radius,
+## into the empty lower half (the corner secondaries and their work tags own the upper half). The camp's name pill hangs under it.
+const DECK_DROP_SHARE := 0.10
+## A lone unit (no camp, nobody else on its hex) is drawn as the plain symbol, no card: its frame's half width as a share of the
+## radius (the symbol is 0.60 radii wide, a card's width), floored by `FRAME_HALF_MIN`.
+const LONE_HALF_SHARE := 0.30
+const CARD_BACK_TINT := Color(0.72, 0.72, 0.72, 1.0)
+## The count badge: a dark disc with a light rim on the FRONT card's bottom-left corner (the one corner no back card covers, and clear of the corner secondaries, the food dot and the work tag).
+const BADGE_DIAMETER_SHARE := 0.30
+## At detail zoom (radius >= `ICON_MIN_DETAIL_RADIUS`) the disc never drops below this, so the count stays legible.
+const BADGE_DIAMETER_MIN := 16.0
+## Below detail zoom the disc scales with the card instead -- floored here so it stays a visible dot, and capped at the
+## card's height so it is never bigger than the card it counts.
+const BADGE_FAR_DIAMETER_MIN := 5.0
+## The count is printed only when the disc is at least this wide; a narrower one is a plain dot.
+const BADGE_TEXT_MIN_DIAMETER := 11.0
+const BADGE_RIM_WIDTH := 1.5
+const BADGE_TEXT_SHARE := 0.62
+const BADGE_EMBOLDEN := 0.8
+## The plate above the deck sits this far over the farthest card's top edge; a caption under it this far below.
+const PLATE_GAP := 3.0
+const CAPTION_GAP := 2.0
+## The deck item kinds and the probes' key for the camp.
+const DECK_CAMP_KEY := "camp"
+const DECK_PLATE_NONE := "none"
+const DECK_PLATE_MARK := "mark"
+const DECK_PLATE_GUARD := "guard"
 
 # ---- inks ----------------------------------------------------------------------------------------------------
 
@@ -130,8 +171,9 @@ const ICON_WIDTH_MIN := 1.5
 const BAR_BACK := Color(0.0, 0.0, 0.0, 0.55)
 const BAR_HEIGHT_SHARE := 0.22
 const BAR_GAP := 2.0
-const BAR_FULL := Color(0.45, 0.78, 0.45, 1.0)
-const BAR_THIN_BELOW := 0.5
+## The outline round every strength bar, so a full bar reads on any terrain.
+const BAR_OUTLINE_WIDTH := 1.0
+const BAR_OUTLINE_INK := Color(0.03, 0.03, 0.05, 0.95)
 const SUPPLY_DOT_SHARE := 0.22
 const HEADING_LENGTH_SHARE := 1.1
 const HEADING_HEAD_SHARE := 0.4
@@ -141,11 +183,8 @@ const HEADING_INK := Color(0.95, 0.93, 0.85, 0.95)
 
 # ---- text ----------------------------------------------------------------------------------------------------
 
-const LEVEL_FONT_SIZE := 10
-const COUNT_FONT_SIZE := 11
 const NAME_FONT_SIZE := 10
 const MILITIA_FONT_SIZE := 10
-const MILITIA_TEXT := "M"
 const LEVEL_GAP := 3.0
 const TEXT_INK := Color(0.96, 0.94, 0.88, 1.0)
 const TEXT_SHADOW := Color(0.0, 0.0, 0.0, 0.7)
@@ -173,6 +212,13 @@ var _view: MapView = null
 var _peak: Dictionary = {}
 var _specs: Array = []
 var _engaged_tiles: Dictionary = {}
+## The tiles holding a unit this frame (each draws as a deck), and what each deck last drew (harness probe: `deck_info`).
+var _spec_tiles: Dictionary = {}
+var _decks: Dictionary = {}
+## What each lone unit's symbol last drew, by tile (harness probe: `lone_info`).
+var _lones: Dictionary = {}
+var _card_box: StyleBoxFlat = StyleBoxFlat.new()
+var _badge_font: FontVariation = null
 
 func _init(view: MapView) -> void:
 	_view = view
@@ -220,7 +266,6 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 		if warriors <= 0:
 			continue
 		var id := int(unit.get(HudArmyVocab.UNIT_ID_KEY, 0))
-		peak[id] = maxi(int(peak.get(id, 0)), warriors)
 		var tile := Vector2i(int(unit.get("x", 0)), int(unit.get("y", 0)))
 		var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
 		var band := int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, 0))
@@ -236,7 +281,8 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 			SPEC_LEVEL: int(unit.get(HudArmyVocab.UNIT_LEVEL_KEY, 0)),
 			SPEC_NAME: String(unit.get(HudArmyVocab.UNIT_NAME_KEY, "")),
 			SPEC_WARRIORS: warriors,
-			SPEC_STRENGTH: clampf(float(warriors) / float(maxi(int(peak[id]), 1)), 0.0, 1.0),
+			SPEC_STRENGTH: ArmyTree.staffing_share(unit),
+			SPEC_READINESS: ArmyTree.readiness([unit]),
 			SPEC_COMMAND: not ArmyTree.children_of(army, id).is_empty(),
 			SPEC_BROKEN: bool(unit.get("routed", false)),
 			SPEC_ENGAGED: int(unit.get(HudArmyVocab.UNIT_BATTLE_KEY, 0)) != 0,
@@ -298,6 +344,7 @@ static func _party_spec(party: Dictionary, sighted_tiles: Dictionary) -> Diction
 		SPEC_WARRIORS: int(party.get("size", 0)), SPEC_STRENGTH: 1.0, SPEC_COMMAND: false, SPEC_BROKEN: false,
 		SPEC_ENGAGED: false, SPEC_OUT_OF_SUPPLY: false, SPEC_IN_SIGHT: true, SPEC_TURNS_AGO: 0,
 		SPEC_MILITIA: false, SPEC_SCALE: 1.0, SPEC_BAND: int(party.get("band_id", 0)),
+		SPEC_ENTITY: int(party.get("entity", -1)),
 	}
 	var followed: Vector2i = sighted_tiles.get(int(party.get(PARTY_FOLLOW_KEY, 0)), Vector2i(-1, -1))
 	if followed.x >= 0 and followed != tile:
@@ -315,6 +362,10 @@ func _scout_parties() -> Array:
 ## Whether a `units` entry is the viewer's own scouting party -- drawn as a unit symbol, never also as a flag disc.
 static func is_scout_party(unit: Dictionary) -> bool:
 	if not bool(unit.get("is_expedition", false)) or not HudConst.is_player_unit(unit):
+		return false
+	# An army's march party is the ARMY (its unit symbol is drawn from the army section), not a scouting party: read as
+	# one it drew a second, recon-marked symbol (`Ø`) whose count was the party row's own `size`.
+	if HudExpeditionVocab.is_army_march_party(unit):
 		return false
 	var mission := String(unit.get("expedition_mission", ""))
 	return not (mission == MapView.EXPEDITION_DENY_MISSION or mission == MapView.EXPEDITION_TRADE_MISSION \
@@ -357,29 +408,56 @@ static func _militia_called(battles: Array, band: int) -> bool:
 
 # ---- the draw pass -------------------------------------------------------------------------------------------
 
-func draw_units(radius: float, origin: Vector2) -> void:
-	var band_tiles := _band_tiles()
-	_specs = build_specs(_view.army_units, _view.sighted_armies, _view.battle_rows, band_tiles, _peak, _view._current_turn,
-		_scout_parties())
+## Build this frame's specs and answer the tiles that hold a deck (`{Vector2i: true}`). Called ahead of the band pass, which
+## asks `has_deck`; `draw_units` draws what this built.
+func prepare() -> Dictionary:
 	_engaged_tiles.clear()
+	_decks.clear()
+	_lones.clear()
+	_specs = build_specs(_view.army_units, _view.sighted_armies, _view.battle_rows, _band_tiles(), _peak,
+		_view._current_turn, _scout_parties())
+	_spec_tiles.clear()
+	for spec in _specs:
+		_spec_tiles[spec[SPEC_TILE]] = int(_spec_tiles.get(spec[SPEC_TILE], 0)) + 1
+	return _spec_tiles
+
+## Whether `tile` draws as a deck: it holds two or more items, the units and the camp together. A lone unit is its plain symbol
+## and a lone camp is its token; neither is a card. Valid once the band pass has grouped this frame's camps.
+func has_deck(tile: Vector2i) -> bool:
+	var units := int(_spec_tiles.get(tile, 0))
+	if units == 0:
+		return false
+	return units >= 2 or not _view.camp_on_tile(tile).is_empty()
+
+## Where a deck or a lone symbol stands on a hex whose centre is `center`.
+static func anchor_of(center: Vector2, radius: float) -> Vector2:
+	return center + Vector2(0.0, radius * DECK_DROP_SHARE)
+
+## How far below the hex centre a deck of `count` cards reaches (the shadow included): where a camp's name pill hangs.
+static func deck_bottom_extent(radius: float, count: int) -> float:
+	var width := radius * CARD_WIDTH_SHARE
+	var behind := mini(count - 1, DECK_MAX_BACK)
+	var foot := width * CARD_SHADOW_OFFSET_SHARE
+	if count > 1:
+		# The count badge sits on the front card's bottom-left corner, so it hangs half its diameter below the card.
+		foot = maxf(foot, badge_diameter(width, radius * CARD_HEIGHT_SHARE, radius) * 0.5)
+	return radius * DECK_DROP_SHARE + radius * CARD_HEIGHT_SHARE * 0.5 + width * CARD_BACK_STEP_SHARE * float(behind) * 0.5 + foot
+
+## How much lower than a bare token's foot the deck's foot is on `tile` (0 when it draws no deck): the camp's pill drops by it.
+func deck_drop(tile: Vector2i, radius: float, token_radius: float) -> float:
+	if not has_deck(tile):
+		return 0.0
+	var count := 1
+	for spec in _specs:
+		if spec[SPEC_TILE] == tile:
+			count += 1
+	return maxf(deck_bottom_extent(radius, count) - token_radius, 0.0)
+
+## Draw every deck, once, over the band tokens and the secondary markers.
+func draw_units(radius: float, origin: Vector2) -> void:
 	if _specs.is_empty():
 		return
 	var lod := lod_for_radius(radius)
-	# Tiles whose band token draws in the middle (a foreign token under a sighted army is suppressed: see
-	# `sighted_symbol_tiles`), whose pill names the hex, so a unit's own caption there is dropped.
-	var occupied: Dictionary = {}
-	var sighted_tiles := sighted_symbol_tiles(_view.sighted_armies)
-	for unit in _view.units:
-		var pos: Array = Array(unit.get("pos", []))
-		if pos.size() != 2 or is_scout_party(unit):
-			continue
-		var unit_tile := Vector2i(int(pos[0]), int(pos[1]))
-		if HudConst.is_player_unit(unit) or (not sighted_tiles.has(unit_tile) and not _view._unit_hidden_by_fog(unit)):
-			occupied[unit_tile] = true
-	for tie in _view.remembered_bands():
-		var ghost_tile := Vector2i(int(tie.get("last_seen_x", 0)), int(tie.get("last_seen_y", 0)))
-		if not sighted_tiles.has(ghost_tile):
-			occupied[ghost_tile] = true
 	var by_tile: Dictionary = {}
 	var order: Array = []
 	for spec in _specs:
@@ -396,42 +474,227 @@ func draw_units(radius: float, origin: Vector2) -> void:
 				_engaged_tiles[tile] = true
 		if _engaged_tiles.has(tile):
 			_draw_ring(center, radius)
-		var fan: Array = []
-		for spec in group:
-			if String(spec[SPEC_KIND]) == KIND_HOME:
-				_draw_one(spec, center + HOME_ANCHOR * radius, radius, origin, lod, false, occupied.has(tile))
-			else:
-				fan.append(spec)
-		_draw_fan(fan, center, radius, origin, lod, occupied.has(tile))
+		if has_deck(tile):
+			_draw_deck(group, anchor_of(center, radius), tile, radius, origin, lod)
+		else:
+			_draw_lone(group[0], anchor_of(center, radius), tile, radius, origin, lod)
 
-func _draw_fan(fan: Array, center: Vector2, radius: float, origin: Vector2, lod: int, has_band: bool) -> void:
-	if fan.is_empty():
-		return
-	var anchor := center + (ANCHOR_WITH_BAND if has_band else ANCHOR_ALONE) * radius
-	var shown := mini(fan.size(), FAN_MAX_CARDS)
+## A hex with exactly one unit and no camp: that unit's plain symbol (frame, readiness bar under it, size plate above, caption
+## below) at the deck anchor, with its heading arrow from the symbol's centre.
+func _draw_lone(spec: Dictionary, at: Vector2, tile: Vector2i, radius: float, origin: Vector2, lod: int) -> void:
+	var half := maxf(radius * LONE_HALF_SHARE, FRAME_HALF_MIN) * float(spec[SPEC_SCALE])
+	var plain := spec.duplicate()
+	plain.erase(SPEC_DECK)
+	draw_symbol(_view, plain, at, half, lod)
+	_draw_deck_heading(spec, at, radius, origin)
+	var level := int(spec.get(SPEC_LEVEL, LEVEL_UNKNOWN))
+	var info := {"center": at, "half": half, "plate": Rect2(), "bar": Rect2(), "caption": "", "spec_id": int(spec[SPEC_ID])}
+	if lod >= LOD_MID and level != LEVEL_UNKNOWN:
+		var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
+		info["plate"] = PlatedMark.plate_rect(Vector2(at.x, mark_bottom(spec, at, half)), mark, false)
+	if lod >= LOD_MID:
+		var frame_bottom := at.y + style.frame_half_height(half, String(spec[SPEC_SIDE]) == SIDE_OTHER)
+		info["bar"] = Rect2(at.x - half, frame_bottom + BAR_GAP, half * 2.0, maxf(half * BAR_HEIGHT_SHARE, 2.0))
+	if lod >= LOD_NEAR:
+		var caption := String(spec.get(SPEC_NAME, ""))
+		if not bool(spec.get(SPEC_IN_SIGHT, true)):
+			var ago := int(spec.get(SPEC_TURNS_AGO, 0))
+			caption = TURNS_AGO_ONE if ago == 1 else TURNS_AGO_FORMAT % ago
+		info["caption"] = caption
+	_lones[tile] = info
+
+## What a lone unit's symbol last drew on `tile`: `{center, half, plate, bar, caption, spec_id}`; `{}` when `tile` drew none.
+func lone_info(tile: Vector2i) -> Dictionary:
+	return _lones.get(tile, {})
+
+## The deck's items in ring order: the camp (when a band's camp stands here), then my units, then the sighted ones.
+func _deck_items(specs: Array, camp: Dictionary) -> Array:
+	var items: Array = []
+	if not camp.is_empty():
+		items.append({"kind": DECK_CAMP_KEY, "camp": camp, "key": DECK_CAMP_KEY})
+	for side in [SIDE_OWN, SIDE_OTHER]:
+		for spec in specs:
+			if String(spec[SPEC_SIDE]) == side:
+				items.append({"kind": KIND_UNIT, "spec": spec,
+					"key": "%s:%s:%d" % [side, str(spec.get(SPEC_FACTION, 0)), int(spec[SPEC_ID])]})
+	return items
+
+## The index in `items` of the card that leads: the selected band's camp or the selected own scout party, else the first unit of the lit army row's people
+## (when that row is on this hex), else the first unit (or the camp when no unit is here).
+func _deck_top_index(items: Array, tile: Vector2i) -> int:
+	var armed := front_army_key(tile)
+	for i in range(items.size()):
+		var item: Dictionary = items[i]
+		if item["kind"] == DECK_CAMP_KEY:
+			if int((item["camp"] as Dictionary).get("entity", -1)) == _view.selected_unit_id:
+				return i
+		elif _view.selected_unit_id >= 0 and int((item["spec"] as Dictionary).get(SPEC_ENTITY, -1)) == _view.selected_unit_id:
+			return i
+		elif armed != "" and spec_army_key(item["spec"]) == armed:
+			return i
+	for i in range(items.size()):
+		if (items[i] as Dictionary)["kind"] == KIND_UNIT:
+			return i
+	return 0
+
+## `items` as a rotation that starts at `top`: the top card, then the ones after it in ring order, wrapping.
+static func deck_rotation(items: Array, top: int) -> Array:
+	var out: Array = []
+	for step in range(items.size()):
+		out.append(items[(top + step) % items.size()])
+	return out
+
+func _draw_deck(specs: Array, center: Vector2, tile: Vector2i, radius: float, origin: Vector2, lod: int) -> void:
+	var camp: Dictionary = _view.camp_on_tile(tile)
+	var items := _deck_items(specs, camp)
+	var order := deck_rotation(items, _deck_top_index(items, tile))
+	var shown := mini(order.size(), 1 + DECK_MAX_BACK)
+	var width := radius * CARD_WIDTH_SHARE
+	var height := radius * CARD_HEIGHT_SHARE
+	var step := width * CARD_BACK_STEP_SHARE
+	var behind := shown - 1
+	# The whole deck is shifted down-left by half the total offset, so it stays centred on the hex.
+	var top_center := center + Vector2(-step * behind * 0.5, step * behind * 0.5)
+	var card_centers: Array = []
+	for i in range(shown):
+		card_centers.append(top_center + Vector2(step, -step) * float(i))
 	for i in range(shown - 1, -1, -1):
-		var top := i == 0
-		_draw_one(fan[i], anchor + FAN_STEP * radius * float(i), radius, origin, lod, not top, has_band)
-	if fan.size() > FAN_MAX_CARDS and lod != LOD_FAR:
-		var half := _half(radius, 1.0)
-		_view._draw_count_pill(anchor + COUNT_PILL_OFFSET * half, "×%d" % fan.size())
+		_draw_card(order[i], card_centers[i], width, height, lod, i > 0, radius)
+	var farthest: Vector2 = card_centers[shown - 1]
+	var info := {"count": items.size(), "shown": shown, "back_cards": behind, "center": center,
+		"order": order.map(func(item): return item["key"]), "top": (order[0] as Dictionary)["key"],
+		"card_rects": card_centers.map(func(c): return Rect2(c - Vector2(width, height) * 0.5, Vector2(width, height))),
+		"badge": Rect2(), "plate": Rect2(), "plate_kind": DECK_PLATE_NONE, "plate_text": ""}
+	for i in range(mini(shown, 1 + DECK_MAX_BACK)):
+		var item: Dictionary = order[i]
+		if item["kind"] == KIND_UNIT:
+			_draw_deck_heading(item["spec"], center, radius, origin)
+	var top: Dictionary = order[0]
+	if lod >= LOD_MID:
+		var plate_bottom := Vector2(center.x, (farthest.y - height * 0.5) - PLATE_GAP)
+		if top["kind"] == KIND_UNIT:
+			var spec: Dictionary = top["spec"]
+			var level := int(spec.get(SPEC_LEVEL, LEVEL_UNKNOWN))
+			if level != LEVEL_UNKNOWN:
+				var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
+				info["plate"] = PlatedMark.draw_above(_view, plate_bottom, mark)
+				info["plate_kind"] = DECK_PLATE_MARK
+				info["plate_text"] = mark
+		else:
+			var guard: Dictionary = _view.camp_home_guard(camp)
+			if not guard.is_empty():
+				var mark := ArmyTree.level_mark(int(guard["level"]))
+				info["plate"] = PlatedMark.draw_above(_view, plate_bottom, mark, ArmyTree.readiness_color(int(guard["readiness"])))
+				info["plate_kind"] = DECK_PLATE_GUARD
+				info["plate_text"] = mark
+		# With no camp the top unit's caption hangs under the deck, as a unit's caption always did.
+		if lod >= LOD_NEAR and camp.is_empty() and top["kind"] == KIND_UNIT:
+			var spec: Dictionary = top["spec"]
+			var caption := String(spec.get(SPEC_NAME, ""))
+			if not bool(spec.get(SPEC_IN_SIGHT, true)):
+				var ago := int(spec.get(SPEC_TURNS_AGO, 0))
+				caption = TURNS_AGO_ONE if ago == 1 else TURNS_AGO_FORMAT % ago
+			if caption != "":
+				_text(_view, caption, Vector2(top_center.x, top_center.y + height * 0.5 + CAPTION_GAP + NAME_FONT_SIZE),
+					NAME_FONT_SIZE, HORIZONTAL_ALIGNMENT_CENTER)
+	if items.size() > 1:
+		info["badge"] = _draw_badge(Vector2(top_center.x - width * 0.5, top_center.y + height * 0.5), width, height, items.size(), radius)
+	_decks[tile] = info
 
-func _draw_one(spec: Dictionary, at: Vector2, radius: float, origin: Vector2, lod: int, behind: bool,
-		on_band_hex: bool = false) -> void:
-	var heading := Vector2.ZERO
-	if spec.has(SPEC_TARGET_TILE):
-		var target: Vector2i = spec[SPEC_TARGET_TILE]
-		var from: Vector2i = spec[SPEC_TILE]
-		var delta: Vector2 = _view._hex_center_wrapped(target.x, target.y, radius, origin) \
-			- _view._hex_center_wrapped(from.x, from.y, radius, origin)
-		if delta.length() > 0.0:
-			heading = delta.normalized()
-	var draw_spec := spec.duplicate()
-	draw_spec[SPEC_HEADING] = heading
-	if on_band_hex:
-		draw_spec[SPEC_QUIET] = true
-	var tint := FAN_BEHIND_TINT if behind else Color.WHITE
-	draw_symbol(_view, draw_spec, at, _half(radius, float(spec[SPEC_SCALE])), lod, tint)
+## One card of the deck: shadow, dark body, faction-colour border, then its contents. A card behind the top one is darkened.
+func _draw_card(item: Dictionary, at: Vector2, width: float, height: float, lod: int, behind: bool, radius: float) -> void:
+	var tint := CARD_BACK_TINT if behind else Color.WHITE
+	var rect := Rect2(at - Vector2(width, height) * 0.5, Vector2(width, height))
+	var faction: Variant = ((item["camp"] as Dictionary).get("faction", "")) if item["kind"] == DECK_CAMP_KEY \
+		else (item["spec"] as Dictionary).get(SPEC_FACTION, 0)
+	var border_color := MapView.faction_color(faction, MapView.BAND_FACTION_FALLBACK_COLOR)
+	var corner := int(ceilf(width * CARD_CORNER_SHARE))
+	var border := maxf(width * CARD_BORDER_SHARE, CARD_BORDER_MIN)
+	_card_box.anti_aliasing = true
+	_card_box.set_corner_radius_all(corner)
+	_card_box.set_border_width_all(0)
+	_card_box.bg_color = Color(0.0, 0.0, 0.0, CARD_SHADOW_ALPHA)
+	_view.draw_style_box(_card_box, Rect2(rect.position + Vector2(0.0, width * CARD_SHADOW_OFFSET_SHARE), rect.size))
+	_card_box.bg_color = HudStyle.PANEL_SOLID * tint
+	_card_box.set_border_width_all(int(ceilf(border)))
+	_card_box.border_color = border_color * tint
+	_view.draw_style_box(_card_box, rect)
+	var pad := height * CARD_PAD_SHARE
+	if item["kind"] == DECK_CAMP_KEY:
+		_view.draw_camp_art(item["camp"], at, height * CARD_ART_SHARE, behind)
+		return
+	var spec: Dictionary = (item["spec"] as Dictionary).duplicate()
+	spec[SPEC_DECK] = true
+	var other := String(spec[SPEC_SIDE]) == SIDE_OTHER
+	var reach_per_half := style.frame_half_height(1.0, other)
+	var bar_height := maxf(height * CARD_BAR_HEIGHT_SHARE, 2.0)
+	var with_bar := lod >= LOD_MID
+	var room_height := height - pad * 2.0 - ((bar_height + pad * 0.5) if with_bar else 0.0)
+	var half := minf(width * 0.5 - pad, room_height * 0.5 / reach_per_half)
+	var symbol_at := Vector2(at.x, rect.position.y + pad + room_height * 0.5)
+	draw_symbol(_view, spec, symbol_at, half, lod, tint)
+	if with_bar:
+		var inset := pad * CARD_BAR_INSET_PADS
+		var back := Rect2(rect.position.x + inset, rect.end.y - pad - bar_height, width - inset * 2.0, bar_height)
+		_view.draw_rect(back, BAR_BACK * tint)
+		var fill := ArmyTree.readiness_color(int(spec.get(SPEC_READINESS, NO_READINESS)))
+		_view.draw_rect(Rect2(back.position, Vector2(back.size.x * clampf(float(spec.get(SPEC_STRENGTH, 1.0)), 0.0, 1.0), bar_height)),
+			fill * tint)
+		_view.draw_rect(back, BAR_OUTLINE_INK * tint, false, BAR_OUTLINE_WIDTH)
+		if bool(spec.get(SPEC_OUT_OF_SUPPLY, false)):
+			_view.draw_circle(Vector2(rect.end.x - pad, rect.position.y + pad), height * SUPPLY_DOT_SHARE * 0.5, HudStyle.WARN)
+
+## The heading arrow of an own or sighted unit, from the deck's centre toward where it is going.
+func _draw_deck_heading(spec: Dictionary, center: Vector2, radius: float, origin: Vector2) -> void:
+	if not spec.has(SPEC_TARGET_TILE):
+		return
+	var target: Vector2i = spec[SPEC_TARGET_TILE]
+	var from: Vector2i = spec[SPEC_TILE]
+	var delta: Vector2 = _view._hex_center_wrapped(target.x, target.y, radius, origin) \
+		- _view._hex_center_wrapped(from.x, from.y, radius, origin)
+	if delta.length() > 0.0:
+		_draw_heading(_view, center, _half(radius, float(spec[SPEC_SCALE])), delta.normalized())
+
+## The badge disc's diameter: at detail zoom `BADGE_DIAMETER_SHARE` of the card width, never under `BADGE_DIAMETER_MIN`; below it
+## the same share floored at `BADGE_FAR_DIAMETER_MIN` and capped at the card's height, so it scales down with the card.
+static func badge_diameter(card_width: float, card_height: float, radius: float) -> float:
+	var diameter := card_width * BADGE_DIAMETER_SHARE
+	if radius >= MapView.ICON_MIN_DETAIL_RADIUS:
+		return maxf(diameter, BADGE_DIAMETER_MIN)
+	return minf(maxf(diameter, BADGE_FAR_DIAMETER_MIN), card_height)
+
+## The count badge: a dark disc with a light rim and the card count in bold, centred on `corner`. Returns its rect.
+func _draw_badge(corner: Vector2, card_width: float, card_height: float, count: int, radius: float) -> Rect2:
+	var diameter := badge_diameter(card_width, card_height, radius)
+	_view.draw_circle(corner, diameter * 0.5, MapView.MARKER_BADGE_BG)
+	_view.draw_arc(corner, diameter * 0.5, 0.0, TAU, RING_ARC_POINTS, MapView.MARKER_BADGE_FG, BADGE_RIM_WIDTH)
+	if _badge_font == null and ThemeDB.fallback_font != null:
+		_badge_font = FontVariation.new()
+		_badge_font.base_font = ThemeDB.fallback_font
+		_badge_font.variation_embolden = BADGE_EMBOLDEN
+	if _badge_font != null and diameter >= BADGE_TEXT_MIN_DIAMETER:
+		var size := int(diameter * BADGE_TEXT_SHARE)
+		var text := str(count)
+		var text_size := _badge_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
+		_view.draw_string(_badge_font, Vector2(corner.x - text_size.x * 0.5, corner.y + text_size.y * 0.32), text,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, size, MapView.MARKER_BADGE_FG)
+	return Rect2(corner - Vector2(diameter, diameter) * 0.5, Vector2(diameter, diameter))
+
+## What `tile`'s deck last drew: `{count, shown, back_cards, center, order, top, card_rects, badge, plate, plate_kind, plate_text}`.
+func deck_info(tile: Vector2i) -> Dictionary:
+	return _decks.get(tile, {})
+
+## The people whose cards lead the deck on `tile`: the army row MapView has lit there ("own" / "other:<faction>"), or ""
+## when the lit subject is anything else or sits on another hex. Read from MapView; nothing is held here.
+func front_army_key(tile: Vector2i) -> String:
+	if _view.selected_army_key == "" or _view.selected_tile != tile:
+		return ""
+	return _view.selected_army_key
+
+static func spec_army_key(spec: Dictionary) -> String:
+	if String(spec[SPEC_SIDE]) == SIDE_OWN:
+		return HudArmyVocab.OWN_ARMY_KEY
+	return HudArmyVocab.OTHER_ARMY_KEY_PREFIX + str(int(spec.get(SPEC_FACTION, 0)))
 
 static func _half(radius: float, scale: float) -> float:
 	return maxf(radius * FRAME_HALF_SHARE, FRAME_HALF_MIN) * scale
@@ -490,38 +753,33 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 		for modifier in modifiers:
 			style.draw_modifier(canvas, String(modifier), box, frame, ICON_INK, icon_width, other)
 		var level := int(spec.get(SPEC_LEVEL, LEVEL_UNKNOWN))
-		if level != LEVEL_UNKNOWN:
+		if level != LEVEL_UNKNOWN and not bool(spec.get(SPEC_DECK, false)):
 			var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
-			_text(canvas, mark, Vector2(at.x, frame_top - LEVEL_GAP),
-				LEVEL_FONT_SIZE, HORIZONTAL_ALIGNMENT_CENTER)
-		_draw_strength_bar(canvas, at, half, frame_bottom, float(spec.get(SPEC_STRENGTH, 1.0)), tint)
-		if bool(spec.get(SPEC_OUT_OF_SUPPLY, false)):
-			canvas.draw_circle(Vector2(at.x + half, frame_top), half * SUPPLY_DOT_SHARE, HudStyle.WARN)
-	var is_home := String(spec.get(SPEC_KIND, "")) == KIND_HOME
-	var militia := bool(spec.get(SPEC_MILITIA, false))
-	if is_home and lod >= LOD_MID:
-		# The camp token holds the hex's middle and its right, so the guard's count and the militia mark go to the
-		# symbol's LEFT, reading "M 12" right-aligned against the frame.
-		var left_text := ("%s %d" % [MILITIA_TEXT, int(spec.get(SPEC_WARRIORS, 0))]) if militia \
-			else str(int(spec.get(SPEC_WARRIORS, 0)))
-		_text(canvas, left_text, Vector2(at.x - half - LEVEL_GAP, at.y + COUNT_FONT_SIZE * 0.35),
-			COUNT_FONT_SIZE, HORIZONTAL_ALIGNMENT_RIGHT, HudStyle.WARN if militia else TEXT_INK)
-	elif lod >= LOD_NEAR:
-		_text(canvas, str(int(spec.get(SPEC_WARRIORS, 0))),
-			Vector2(at.x + half + LEVEL_GAP, at.y + COUNT_FONT_SIZE * 0.35), COUNT_FONT_SIZE,
-			HORIZONTAL_ALIGNMENT_LEFT)
-	if lod >= LOD_NEAR:
+			# The mark rides on the shared plate, clear of the out-of-supply dot that sits on the frame's top corner.
+			PlatedMark.draw_above(canvas, Vector2(at.x, mark_bottom(spec, at, half)), mark)
+		if not bool(spec.get(SPEC_DECK, false)):
+			_draw_strength_bar(canvas, at, half, frame_bottom, float(spec.get(SPEC_STRENGTH, 1.0)),
+				ArmyTree.readiness_color(int(spec.get(SPEC_READINESS, NO_READINESS))), tint)
+			if bool(spec.get(SPEC_OUT_OF_SUPPLY, false)):
+				canvas.draw_circle(Vector2(at.x + half, frame_top), half * SUPPLY_DOT_SHARE, HudStyle.WARN)
+	if lod >= LOD_NEAR and not bool(spec.get(SPEC_DECK, false)):
 		var caption := String(spec.get(SPEC_NAME, ""))
 		if not in_sight:
 			var ago := int(spec.get(SPEC_TURNS_AGO, 0))
 			caption = (TURNS_AGO_ONE if ago == 1 else TURNS_AGO_FORMAT % ago)
-		if caption != "" and not bool(spec.get(SPEC_QUIET, false)):
+		if caption != "":
 			var bar := half * BAR_HEIGHT_SHARE
 			_text(canvas, caption, Vector2(at.x, frame_bottom + BAR_GAP + bar + NAME_FONT_SIZE),
 				NAME_FONT_SIZE, HORIZONTAL_ALIGNMENT_CENTER)
 	var heading: Variant = spec.get(SPEC_HEADING, Vector2.ZERO)
-	if heading is Vector2 and (heading as Vector2) != Vector2.ZERO:
+	if not bool(spec.get(SPEC_DECK, false)) and heading is Vector2 and (heading as Vector2) != Vector2.ZERO:
 		_draw_heading(canvas, at, half, heading as Vector2)
+
+## The y the size mark's plate sits on (its bottom edge): above the frame and the out-of-supply dot on its corner.
+static func mark_bottom(spec: Dictionary, at: Vector2, half: float) -> float:
+	var other := String(spec.get(SPEC_SIDE, SIDE_OWN)) == SIDE_OTHER
+	var frame_top := at.y - style.frame_half_height(half, other)
+	return frame_top - LEVEL_GAP - half * SUPPLY_DOT_SHARE
 
 const EDGES_SOLID := 0
 const EDGES_BROKEN := 1
@@ -544,12 +802,13 @@ static func _draw_edges(canvas: CanvasItem, points: PackedVector2Array, color: C
 					canvas.draw_line(a.lerp(b, step * d), a.lerp(b, step * (d + 1)), color, width)
 
 static func _draw_strength_bar(canvas: CanvasItem, at: Vector2, half: float, frame_bottom: float,
-		strength: float, tint: Color) -> void:
+		strength: float, color: Color, tint: Color) -> void:
 	var height := maxf(half * BAR_HEIGHT_SHARE, 2.0)
 	var back := Rect2(at.x - half, frame_bottom + BAR_GAP, half * 2.0, height)
 	canvas.draw_rect(back, BAR_BACK * tint)
-	var color := BAR_FULL if strength >= BAR_THIN_BELOW else HudStyle.WARN
 	canvas.draw_rect(Rect2(back.position, Vector2(back.size.x * clampf(strength, 0.0, 1.0), height)), color * tint)
+	# A thin dark outline so a full bar reads on any terrain.
+	canvas.draw_rect(back, BAR_OUTLINE_INK * tint, false, BAR_OUTLINE_WIDTH)
 
 static func _draw_heading(canvas: CanvasItem, at: Vector2, half: float, direction: Vector2) -> void:
 	var start := at + direction * half * 1.2
