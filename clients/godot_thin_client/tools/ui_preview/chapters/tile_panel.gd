@@ -1079,7 +1079,7 @@ func _run_army_cycle() -> void:
 					sibling_sum += int(unit["warriors"])
 			h._assert_hud("army cycle: two own units under one parent make ONE row named after that parent, soldiers summed (got %s, %d)" % [own_army["name"], own_army["warriors"]],
 				army_rows.size() == 2 and own_army["count"] == 2 \
-				and own_army["name"] == HudArmyVocab.OWN_ARMY_ROW_FORMAT % "Reed Guard" and own_army["warriors"] == sibling_sum)
+				and own_army["name"] == "Reed Guard" and own_army["warriors"] == sibling_sum)
 			h._assert_hud("army cycle: two sighted units of one people make ONE row with the summed size (got %s, %d)" % [other_army["name"], other_army["warriors"]],
 				other_army["count"] == 2 and other_army["name"] == HudArmyVocab.OTHER_ARMY_ROW_FORMAT % "Riverfolk" \
 				and other_army["warriors"] == ARMY_CYCLE_SIGHTED_SIZE + ARMY_CYCLE_SIGHTED_SECOND_SIZE)
@@ -1097,7 +1097,9 @@ func _run_army_cycle() -> void:
 					first_army_at = k
 			h._assert_hud("army cycle: an Armies header counts the army rows (peoples) and the army rows follow it",
 				header_at >= 0 and int(descriptors[header_at]["count"]) == army_rows.size() and first_army_at == header_at + 1)
+			await _assert_long_army_name_keeps_count(h, own_army)
 			await h._save("tile_panel_army_rows")
+			_clear_long_army_row(h)
 			# The sighted army stop: the HUD lights it, and it survives the next snapshot's replay.
 			h._assert_hud("army cycle: the sighted army stop lights SUBJECT_ARMY with that army in the HUD",
 				h._hud._selection._selected_subject == HudSelectionState.SUBJECT_ARMY \
@@ -1174,7 +1176,7 @@ func _run_army_cycle() -> void:
 	m.set_army_units(_army_cycle_units(true))
 	var wide_rows: Array = m._armies_on_tile(CYCLE_TILE.x, CYCLE_TILE.y)
 	h._assert_hud("army cycle: a unit from another branch makes the row fall back to the root, read '3 units' (got %s)" % str(wide_rows[0]["name"]),
-		wide_rows[0]["name"] == HudArmyVocab.OWN_ARMY_ROW_FORMAT % (HudArmyVocab.OWN_ARMY_MANY_UNITS_FORMAT % 3) \
+		wide_rows[0]["name"] == HudArmyVocab.OWN_ARMY_MANY_UNITS_FORMAT % 3 \
 		and wide_rows[0]["id"] == ArmyFx.ROOT)
 	h._hud.order_of_battle().close()
 	m.tile_selected.disconnect(h._hud.show_tile_selection)
@@ -2186,3 +2188,42 @@ func run(harness) -> void:
 			and int(nearest_info.get("nearest_unit_id", -1)) == NEAREST_BAND_ENTITY)
 	nearest_map.queue_free()
 	await h.get_tree().process_frame
+
+
+## A unit name far longer than the row: the name ends in an ellipsis, the soldier count stays whole inside the row's rect, and
+## the hover reads the full name. The row sits in the live subject list, at the panel's own width.
+const LONG_ARMY_NAME := "The Third Reed Brigade of the Great Riverfolk Confederacy Standing Guard"
+const LONG_ARMY_SOLDIERS := 123
+const LONG_ARMY_ROW_META := "long_army_row"
+
+func _assert_long_army_name_keeps_count(h, own_army: Dictionary) -> void:
+	var list: VBoxContainer = h._hud._selectioncard._subject_list
+	var row_data := own_army.duplicate()
+	row_data["name"] = LONG_ARMY_NAME
+	row_data["warriors"] = LONG_ARMY_SOLDIERS
+	var button: Button = h._hud._selectioncard._build_army_row(row_data, false)
+	button.set_meta(LONG_ARMY_ROW_META, true)
+	list.add_child(button)
+	await h._settle()
+	var count_label: Label = null
+	var name_label: Label = null
+	for child in (button.get_child(0) as Control).get_children():
+		if child is Label and (child as Label).text == LONG_ARMY_NAME:
+			name_label = child
+		elif child is Label and (child as Label).text == str(LONG_ARMY_SOLDIERS):
+			count_label = child
+	var rect := button.get_global_rect()
+	h._assert_hud("army row: a long unit name leaves the soldier count visible and whole inside the row (count %s, row %s)"
+		% [count_label.get_global_rect() if count_label != null else "none", rect],
+		count_label != null and count_label.is_visible_in_tree() and count_label.text == str(LONG_ARMY_SOLDIERS)
+		and rect.encloses(count_label.get_global_rect())
+		and count_label.get_global_rect().size.x >= count_label.get_minimum_size().x - 0.5)
+	h._assert_hud("army row: the long name is the part that is cut (ellipsis on the name, the full name on the hover)",
+		name_label != null and name_label.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
+		and name_label.get_global_rect().end.x <= count_label.get_global_rect().position.x + 0.5
+		and button.tooltip_text.begins_with(LONG_ARMY_NAME))
+
+func _clear_long_army_row(h) -> void:
+	for child in (h._hud._selectioncard._subject_list as VBoxContainer).get_children():
+		if child.has_meta(LONG_ARMY_ROW_META):
+			child.queue_free()

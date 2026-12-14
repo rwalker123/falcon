@@ -8529,6 +8529,8 @@ func _unit_symbol_states() -> void:
 	await _camp_story_marks_state()
 	await _unit_symbol_shared_hex_state()
 	await _unit_symbol_far_stack_state()
+	await _unit_symbol_centre_states()
+	await _city_guard_state()
 	await _home_guard_badge_states()
 	await _unit_symbol_legend_state()
 
@@ -8582,16 +8584,18 @@ func _unit_symbol_shared_hex_state() -> void:
 	_map._fit_map_to_view()
 	await _settle()
 	await _save("map_unit_symbols_shared_hex")
-	var fan_slot: int = _map.secondary_slot_of(_map.secondary_army_key(hex.x, hex.y))
 	var herd_slot: int = _map.secondary_slot_of(_map.secondary_herd_key(SHARED_HERD_ID))
 	var wood_slot: int = _map.secondary_slot_of(_map.secondary_working_key(hex.x, hex.y, WORKING_MATERIAL_WOOD))
-	_assert_map("shared hex - the unit's symbol claims a secondary slot (got %d)" % fan_slot, fan_slot >= 0)
 	_assert_map("shared hex - the herd (slot %d) and the working (slot %d) each hold a slot of their own"
-		% [herd_slot, wood_slot], herd_slot >= 0 and wood_slot >= 0)
-	_assert_map("shared hex - the symbol's slot (%d) differs from the herd's (%d) and the working's (%d)"
-		% [fan_slot, herd_slot, wood_slot], fan_slot != herd_slot and fan_slot != wood_slot and herd_slot != wood_slot)
-	_assert_map("shared hex - the symbol claims its slot BEFORE the herd and the working",
-		fan_slot < herd_slot and fan_slot < wood_slot)
+		% [herd_slot, wood_slot], herd_slot >= 0 and wood_slot >= 0 and herd_slot != wood_slot)
+	_assert_map("shared hex - the herd takes slot 0 and the working slot 1: the unit claims none (%d, %d)"
+		% [herd_slot, wood_slot], herd_slot == 0 and wood_slot == 1)
+	_assert_no_army_slot("shared hex")
+	var centre: Vector2 = _map._hex_center_wrapped(hex.x, hex.y, _map.last_hex_radius, _map.last_origin)
+	var anchor: Variant = _map.unit_fan_anchor(hex)
+	_assert_map("shared hex - the unit stands at the hex centre at near zoom (r %.1f)" % _map.last_hex_radius,
+		anchor is Vector2 and (anchor as Vector2).distance_to(centre) < 0.5
+		and _map.last_hex_radius >= MapView.ICON_MIN_DETAIL_RADIUS)
 	var specs: Array = _map.unit_symbol_specs()
 	var own := _symbol_spec(specs, SHARED_UNIT_ID, UnitSymbolRenderer.SIDE_OWN)
 	_assert_map("shared hex - the unit draws as an army symbol at %d soldiers" % SHARED_UNIT_WARRIORS,
@@ -8609,9 +8613,16 @@ func _unit_symbol_shared_hex_state() -> void:
 		_map.band_label_tiles().has(hex))
 
 
-## **FAR ZOOM -- THE UNIT STACK SITS AT THE HEX CENTRE, WITH THE BAND TOKEN.** Below slot zoom the fan takes no slot; it
-## stacks where the band token draws and goes over it, unless that band is the selected subject on the hex. Within a fan
-## the lit army row's people lead.
+## No secondary slot belongs to an army: no slot key names one, whatever the zoom.
+func _assert_no_army_slot(label: String) -> void:
+	var keys: Array = (_map._secondary_markers._secondary_slot_lookup as Dictionary).keys()
+	var army_keys := keys.filter(func(key): return String(key).begins_with("army"))
+	_assert_map("%s - no secondary slot is claimed by an army (%d slot keys, %d army)" % [label, keys.size(), army_keys.size()],
+		army_keys.is_empty())
+
+## **THE UNIT STACK SITS AT THE HEX CENTRE AT EVERY ZOOM, WITH THE BAND TOKEN.** The fan takes no slot; it stacks where the
+## band token draws and goes over it, unless that band is the selected subject on the hex. Within a fan the lit army row's
+## people lead.
 const FAR_STACK_SIGHTED_UNIT := 104
 const FAR_STACK_SIGHTED_FACTION := 1
 const FAR_STACK_SIGHTED_SIZE := 14
@@ -8684,6 +8695,163 @@ func _unit_symbol_far_stack_state() -> void:
 		_map.unit_fan_order(hex) == default_order)
 	_map.selected_army_key = ""
 	_map.selected_tile = Vector2i(-1, -1)
+
+## **THE STACK AT THE HEX CENTRE AT NEAR ZOOM, WITH THE CAMP'S CAPTIONS OVER IT.** A camp with my marching Ten on its hex: the
+## Ten stands at the centre over the tent, the camp's name pill and home-guard row draw after it, and the Ten's size plate rides
+## above the row. A lone enemy and an own-and-enemy stack stand at the centre of a plain hex.
+const CENTRE_ENEMY_UNIT := 106
+const CENTRE_ENEMY_FACTION := 1
+const CENTRE_ENEMY_OFFSET := Vector2i(3, 0)
+const CENTRE_LONE_OFFSET := Vector2i(-3, 1)
+const CENTRE_STACK_OFFSET := Vector2i(-2, -3)
+const CENTRE_SECOND_BAND_ID := 8
+const CENTRE_MARCH_UNIT_ID := 24
+const CENTRE_STACK_OWN_UNIT_ID := 25
+const CENTRE_STACK_ENEMY_UNIT := 107
+const CENTRE_MARCH_WARRIORS := 6
+const CENTRE_GUARD_WARRIORS := 10
+
+func _centre_sighted(unit: int, tile: Vector2i) -> Dictionary:
+	return {"unit": unit, "faction": CENTRE_ENEMY_FACTION, "unit_name": "Raiders", "people_name": "Rookhollow",
+		"x": tile.x, "y": tile.y, "size": FAR_STACK_SIGHTED_SIZE, "first_seen_turn": SYMBOL_TURN - 1, "level": 1,
+		"level_word": "Company", "status": "marching", "prev_x": tile.x - 1, "prev_y": tile.y, "in_sight": true,
+		"last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}
+
+func _assert_centre_anchor(label: String, tile: Vector2i) -> void:
+	var radius: float = _map.last_hex_radius
+	var centre: Vector2 = _map._hex_center_wrapped(tile.x, tile.y, radius, _map.last_origin)
+	var anchor: Variant = _map.unit_fan_anchor(tile)
+	_assert_map("%s - the units stand at the hex centre (anchor %s, centre %s, r %.1f)" % [label, anchor, centre, radius],
+		anchor is Vector2 and (anchor as Vector2).distance_to(centre) < 0.5)
+
+func _unit_symbol_centre_states() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.set_labor_pending({})
+	_map.set_faction_knowledge({})
+	_map.selected_herd_id = ""
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var hex: Vector2i = _work_grid_center(GRID_W, GRID_H) + WORKING_WORKED_OFFSET
+	var lone: Vector2i = hex + CENTRE_LONE_OFFSET
+	var stack: Vector2i = hex + CENTRE_STACK_OFFSET
+	var enemy_tile: Vector2i = hex + CENTRE_ENEMY_OFFSET
+	var snap := _snapshot_shared_hex()
+	(snap["populations"][0] as Dictionary)["band_id"] = SYMBOL_BAND_ID
+	_display_snapshot(snap)
+	var home := _guard_unit(GUARD_HOME_SQUAD_ID, "squad", 1, hex, CENTRE_GUARD_WARRIORS, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "home", SYMBOL_BAND_ID)
+	var march := _guard_unit(CENTRE_MARCH_UNIT_ID, "squad", 1, hex, CENTRE_MARCH_WARRIORS, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "marching", SYMBOL_BAND_ID)
+	march["target_unit"] = CENTRE_ENEMY_UNIT
+	var stack_own := _guard_unit(CENTRE_STACK_OWN_UNIT_ID, "squad", 1, stack, CENTRE_MARCH_WARRIORS, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "marching", SYMBOL_BAND_ID)
+	_map.set_army_units([_guard_root(), home, march, stack_own])
+	_map.set_sighted_armies([_centre_sighted(CENTRE_ENEMY_UNIT, enemy_tile), _centre_sighted(CENTRE_STACK_ENEMY_UNIT, stack),
+		_centre_sighted(CENTRE_STACK_ENEMY_UNIT + 1, lone)])
+	_map.set_battle_rows([])
+	_map.selected_unit_id = -1
+	_map._fit_map_to_view()
+	await _settle()
+	_assert_map("centre - premise: near zoom (r %.1f)" % _map.last_hex_radius,
+		_map.last_hex_radius >= MapView.BAND_NAME_PILL_MIN_RADIUS)
+	_assert_centre_anchor("centre camp", hex)
+	_assert_centre_anchor("centre lone enemy", lone)
+	_assert_centre_anchor("centre own and enemy stack", stack)
+	_assert_no_army_slot("centre")
+	_assert_map("centre camp - by default the units draw over the band", not _map.unit_fans_beneath_bands().has(hex))
+	_assert_map("centre camp - the camp's captions are drawn after the stack that covers its token",
+		_map.deferred_caption_tiles().has(hex))
+	var march_spec := _symbol_spec(_map.unit_symbol_specs(), CENTRE_MARCH_UNIT_ID, UnitSymbolRenderer.SIDE_OWN)
+	_assert_map("centre camp - the marching Ten's heading arrow points at the chased army, drawn from the centre",
+		march_spec.get(UnitSymbolRenderer.SPEC_TARGET_TILE, Vector2i(-1, -1)) == enemy_tile)
+	var badge: Dictionary = (_map.home_guard_badges() as Dictionary).get(hex, {})
+	var row: Rect2 = badge.get("rect", Rect2())
+	var plate: Rect2 = _map.unit_front_mark_rect(hex)
+	_assert_map("centre camp - the home guard row and the Ten's size plate both draw (%s, %s)" % [row, plate],
+		row.size != Vector2.ZERO and plate.size != Vector2.ZERO)
+	_assert_map("centre camp - the Ten's plate rides above the home-guard row, clear of it (plate %s, row %s)" % [plate, row],
+		not plate.intersects(row) and plate.end.y <= row.position.y)
+	var pill: Rect2 = _map._band_markers.name_pill_offset(hex)
+	var token_centre: Vector2 = badge.get("token_center", Vector2.ZERO)
+	_assert_map("centre camp - the camp's name pill is granted and the row clears it",
+		pill.size != Vector2.ZERO and not row.intersects(Rect2(token_centre + pill.position, pill.size)))
+	_center_symbols_on(hex)
+	await _settle()
+	await _save("map_centre_camp_unit")
+	_map.selected_unit_id = int((_map.units[0] as Dictionary).get("entity", -1))
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("centre camp - with the band selected its token goes over the units, at near zoom too",
+		_map.unit_fans_beneath_bands().has(hex) and not _map.deferred_caption_tiles().has(hex))
+	_assert_centre_anchor("centre camp, band selected", hex)
+	await _save("map_centre_camp_band_selected")
+	_map.selected_unit_id = -1
+	await _save("map_centre_lone_enemy")
+	_assert_map("centre lone enemy - one card, no band on the hex", _map.unit_fan_order(lone).size() == 1
+		and not (_map.band_label_tiles() as Array).has(lone))
+	await _save("map_centre_own_and_enemy")
+	_assert_map("centre stack - own and enemy cards share the hex, my people's leading (%s)" % [_map.unit_fan_order(stack)],
+		_map.unit_fan_order(stack).size() == 2 and _map.unit_fan_order(stack)[0] == HudArmyVocab.OWN_ARMY_KEY)
+
+## **A CITY'S GUARD, AS THE WIRE SHAPES IT: a Hundred (no home band) of two Tens, one homed at each ward.** Both camps wear a
+## shield at near zoom, a battle at one camp changing neither (the Ten's status stays `home`).
+const CITY_GUARD_ID := 60
+const CITY_RUSHFORD_BAND_ID := 7
+const CITY_MILLSTONE_BAND_ID := 8
+const CITY_RUSHFORD_SQUAD := 61
+const CITY_MILLSTONE_SQUAD := 62
+const CITY_RUSHFORD_SOLDIERS := 10
+const CITY_MILLSTONE_SOLDIERS := 6
+const CITY_MILLSTONE_OFFSET := Vector2i(3, 2)
+
+func _city_guard_army() -> Array:
+	var guard := _guard_unit(CITY_GUARD_ID, "guard", 1, Vector2i.ZERO, CITY_RUSHFORD_SOLDIERS + CITY_MILLSTONE_SOLDIERS,
+		CITY_RUSHFORD_SOLDIERS + CITY_MILLSTONE_SOLDIERS, GUARD_UNIT_LEVEL_HUNDRED, "home", 0)
+	guard["has_home_band"] = false
+	var rushford := _guard_unit(CITY_RUSHFORD_SQUAD, "squad", CITY_GUARD_ID, Vector2i.ZERO, CITY_RUSHFORD_SOLDIERS,
+		CITY_RUSHFORD_SOLDIERS, GUARD_UNIT_LEVEL_TEN, "home", CITY_RUSHFORD_BAND_ID)
+	var millstone := _guard_unit(CITY_MILLSTONE_SQUAD, "squad", CITY_GUARD_ID, Vector2i.ZERO, CITY_MILLSTONE_SOLDIERS,
+		CITY_MILLSTONE_SOLDIERS, GUARD_UNIT_LEVEL_TEN, "home", CITY_MILLSTONE_BAND_ID)
+	return [_guard_root(), guard, rushford, millstone]
+
+func _city_guard_state() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.selected_unit_id = -1
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var rushford_tile: Vector2i = _work_grid_center(GRID_W, GRID_H) + WORKING_WORKED_OFFSET
+	var millstone_tile: Vector2i = rushford_tile + CITY_MILLSTONE_OFFSET
+	var snap := _snapshot_shared_hex()
+	(snap["populations"][0] as Dictionary)["band_id"] = CITY_RUSHFORD_BAND_ID
+	var millstone := _band_at(SHARED_BAND_ENTITY + 7, millstone_tile.x, millstone_tile.y, STAGE_VILLAGE)
+	millstone["id"] = "Millstone"
+	millstone["band_id"] = CITY_MILLSTONE_BAND_ID
+	(snap["populations"] as Array).append(millstone)
+	_display_snapshot(snap)
+	_map.set_army_units(_city_guard_army())
+	_map.set_sighted_armies([])
+	_map.set_battle_rows([])
+	_map._fit_map_to_view()
+	await _settle()
+	var badges: Dictionary = _map.home_guard_badges()
+	_assert_map("city guard - Rushford's camp wears its home-guard row (the wire's Squad homed at band %d)" % CITY_RUSHFORD_BAND_ID,
+		badges.has(rushford_tile))
+	_assert_map("city guard - Millstone's camp wears its home-guard row (the wire's Squad homed at band %d)" % CITY_MILLSTONE_BAND_ID,
+		badges.has(millstone_tile))
+	var fight := _city_guard_army()
+	(fight[3] as Dictionary)["battle"] = 1
+	_map.set_army_units(fight)
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("city guard - a battle at Millstone, its Ten still at home, leaves its row up",
+		(_map.home_guard_badges() as Dictionary).has(millstone_tile))
+	_center_symbols_on(millstone_tile)
+	await _settle()
+	await _save("map_city_guard_rows")
 
 ## Crop the camera onto the stack so the far-zoom hex is readable in the saved frame.
 func _center_far_stack(hex: Vector2i) -> void:

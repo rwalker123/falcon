@@ -2274,8 +2274,8 @@ func _draw() -> void:
 	# across, never held, so neither renderer depends on the other.
 	_secondary_markers.set_worked_workings(_band_overlays.compute_worked_workings())
 	_secondary_markers.set_belief_places(_band_overlays.compute_belief_places())
-	# The unit-symbol fans claim their slots first among the secondaries (specs are built here, drawn below).
-	_secondary_markers.set_army_tiles(_unit_symbols.prepare())
+	# The unit symbols' specs are built here and drawn below; they stand at the hex centre and claim no slot.
+	_unit_symbols.prepare()
 	_secondary_markers.compute_slots()
 
 	# Every player band's worked sources — a ring on each source's OWN marker, bold for the selected
@@ -2310,7 +2310,7 @@ func _draw() -> void:
 	# The exchange network sits under the band markers, so its lines run INTO a token rather than
 	# across it (and is drawn only while its map-layer toggle is on — see the renderer).
 	_exchange_network.draw_network(radius, origin)
-	# Below slot zoom the unit stack shares the band token's centre: a stack under the selected band's hex goes down first.
+	# The unit stack shares the band token's centre: a stack under the selected band's hex goes down first.
 	_unit_symbols.draw_units(radius, origin, true)
 	_band_markers.draw_primary_bands(radius, origin)
 	_band_markers.draw_remembered_bands(radius, origin)
@@ -2336,6 +2336,8 @@ func _draw() -> void:
 	# The unit symbols sit above the band tokens AND every secondary marker (they hold their own slot, and nothing a
 	# secondary draws may cover a fan): the fighting units of every people in sight.
 	_unit_symbols.draw_units(radius, origin, false)
+	# …and the names of the camps those stacks cover (the name pill, the home-guard row) go over them.
+	_band_markers.draw_deferred_captions(radius, origin)
 	_camp_story_marks.draw_marks(radius, origin)
 
 	_annotations.draw_routes(radius, origin)
@@ -5930,11 +5932,22 @@ func unit_fan_anchor(tile: Vector2i) -> Variant:
 func unit_fan_order(tile: Vector2i) -> Array:
 	return _unit_symbols.fan_order(tile) if _unit_symbols != null else []
 
+func home_guard_row_rect(tile: Vector2i, center: Vector2, radius: float) -> Rect2:
+	return _band_markers.home_guard_row_rect(tile, center, radius)
+
+## Whether a unit stack is drawn over `tile`'s band token (the band renderer defers that camp's captions past it).
+func unit_stack_over_band(tile: Vector2i, radius: float) -> bool:
+	return _unit_symbols != null and _unit_symbols.stack_over_band(tile, radius)
+
+func unit_front_mark_rect(tile: Vector2i) -> Rect2:
+	return _unit_symbols.front_mark_rect(tile) if _unit_symbols != null else Rect2()
+
+## Tiles whose camp captions (name pill, home-guard row) drew after the unit stack (harness probe).
+func deferred_caption_tiles() -> Array:
+	return _band_markers.deferred_caption_tiles()
+
 func unit_fans_beneath_bands() -> Array:
 	return _unit_symbols.beneath_band_tiles() if _unit_symbols != null else []
-
-func secondary_army_key(x: int, y: int) -> String:
-	return _secondary_markers.army_key(x, y)
 
 func secondary_slot_center(tile_center: Vector2, slot: int, radius: float) -> Vector2:
 	return _secondary_markers.slot_center(tile_center, slot, radius)

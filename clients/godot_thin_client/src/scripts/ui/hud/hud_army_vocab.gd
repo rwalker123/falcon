@@ -515,9 +515,8 @@ const COMPASS_WORDS := ["east", "south-east", "south", "south-west", "west", "no
 ## The roster group header over the army rows (one per people on the hex).
 const ARMIES_HEADER := "Armies"
 const UNIT_ROW_META_FORMAT := "%d"
-## One army row per people on a hex. Mine reads `Your army · <name>`, `<name>` being the lowest unit above all of
-## my units there (or `N units` when that is the people's box); another people's reads `<people> army`.
-const OWN_ARMY_ROW_FORMAT := "Your army · %s"
+## One army row per people on a hex. Mine reads `<name>`, the lowest unit above all of my units there (or `N units` when that is
+## the people's box), under the faction-colour square that already says it is mine; another people's reads `<people> army`.
 const OWN_ARMY_MANY_UNITS_FORMAT := "%d units"
 const OTHER_ARMY_ROW_FORMAT := "%s army"
 const ARMY_TOOLTIP_UNITS_ONE := "1 unit"
@@ -563,7 +562,9 @@ static func own_card_lines(row: Dictionary) -> Array[String]:
 ## one, or (another people's) whether they are in sight or when they were last seen.
 static func army_row_tooltip(row: Dictionary, turn: int = 0) -> String:
 	var count := int(row.get("count", 0))
-	var parts: Array[String] = [ARMY_TOOLTIP_UNITS_ONE if count == 1 else ARMY_TOOLTIP_UNITS_FORMAT % count,
+	# The row's name leads: a long one is cut short with an ellipsis on the row, and the hover states it in full.
+	var parts: Array[String] = [String(row.get("name", "")),
+		ARMY_TOOLTIP_UNITS_ONE if count == 1 else ARMY_TOOLTIP_UNITS_FORMAT % count,
 		ARMY_TOOLTIP_SOLDIERS_FORMAT % int(row.get("warriors", 0))]
 	if String(row.get("side", "")) == SIDE_OWN:
 		var status := String(row.get("status", ""))

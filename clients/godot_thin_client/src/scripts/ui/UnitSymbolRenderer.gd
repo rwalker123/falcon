@@ -57,6 +57,11 @@ const SPEC_SCALE := "scale"
 const SPEC_BAND := "band"
 ## Set at draw time on a symbol that shares a hex with a band token: the token's name pill names the hex, so no caption.
 const SPEC_QUIET := "quiet"
+## The lowest y the size mark's plate may reach (its bottom edge): set on a hex whose camp wears a home-guard row, so the mark
+## rides ABOVE that row instead of sharing its place. Absent = no limit.
+const SPEC_MARK_CEILING := "mark_ceiling"
+## The pixel gap between a unit's size plate and the home-guard row it clears.
+const MARK_ROW_GAP := 2.0
 ## An own unit's `ArmyTree.readiness`; absent (or `NO_READINESS`) on a symbol that states none, whose bar is neutral.
 const SPEC_READINESS := "readiness"
 const NO_READINESS := -1
@@ -175,6 +180,8 @@ var _engaged_tiles: Dictionary = {}
 ## Where each hex's fan was last anchored, and the hexes whose fan was drawn beneath a band token (the probes read both).
 var _fan_anchors: Dictionary = {}
 var _beneath_band_tiles: Array = []
+var _front_marks: Dictionary = {}   # tile -> the front card's size plate rect, as last drawn (harness probe)
+var _spec_tiles: Dictionary = {}   # the tiles holding a unit stack this frame
 var _fan_orders: Dictionary = {}
 
 func _init(view: MapView) -> void:
@@ -364,8 +371,8 @@ static func _militia_called(battles: Array, band: int) -> bool:
 
 # ---- the draw pass -------------------------------------------------------------------------------------------
 
-## Build this frame's specs and answer the tiles whose symbol FAN needs a slot (`{Vector2i: true}`): every tile with a
-## non-home symbol. Called ahead of the slot pass so the fan can claim its slot; `draw_units` draws what this built.
+## Build this frame's specs and answer the tiles that hold a symbol fan (`{Vector2i: true}`). Called ahead of the band pass,
+## which asks `stack_over_band`; `draw_units` draws what this built.
 func prepare() -> Dictionary:
 	_engaged_tiles.clear()
 	_fan_anchors.clear()
@@ -373,10 +380,11 @@ func prepare() -> Dictionary:
 	_beneath_band_tiles.clear()
 	_specs = build_specs(_view.army_units, _view.sighted_armies, _view.battle_rows, _band_tiles(), _peak,
 		_view._current_turn, _scout_parties())
-	var tiles: Dictionary = {}
+	_spec_tiles.clear()
+	_front_marks.clear()
 	for spec in _specs:
-		tiles[spec[SPEC_TILE]] = true
-	return tiles
+		_spec_tiles[spec[SPEC_TILE]] = true
+	return _spec_tiles
 
 ## `beneath_bands` picks the pass: true draws only the hexes where the selected band token stays on top (before the
 ## band tokens are drawn), false draws every other hex (after them), so the two passes together draw each hex once.
@@ -429,21 +437,23 @@ func _draw_fan(fan: Array, center: Vector2, tile: Vector2i, radius: float, origi
 	var anchor := fan_anchor_for(center, tile, radius)
 	_fan_anchors[tile] = anchor
 	_fan_orders[tile] = fan.map(func(spec): return spec_army_key(spec))
+	# A camp's home-guard row sits where a unit's size plate would, so the plate clears it (see `SPEC_MARK_CEILING`).
+	var row_top := INF
+	if has_band:
+		var row: Rect2 = _view.home_guard_row_rect(tile, center, radius)
+		if row.size != Vector2.ZERO:
+			row_top = row.position.y - MARK_ROW_GAP
 	var shown := mini(fan.size(), FAN_MAX_CARDS)
 	for i in range(shown - 1, -1, -1):
 		var top := i == 0
-		_draw_one(fan[i], anchor + FAN_STEP * radius * float(i), radius, origin, lod, not top, has_band)
+		_draw_one(fan[i], anchor + FAN_STEP * radius * float(i), radius, origin, lod, not top, has_band, row_top)
 	if fan.size() > FAN_MAX_CARDS and lod != LOD_FAR:
 		var half := _half(radius, 1.0)
 		_view._draw_count_pill(anchor + COUNT_PILL_OFFSET * half, "×%d" % fan.size())
 
-## Where a hex's fan is anchored: its secondary slot at slot zoom, the hex centre below it (the slot pass is off there)
-## and wherever the hex holds no slot.
-func fan_anchor_for(center: Vector2, tile: Vector2i, radius: float) -> Vector2:
-	if radius < _view.ICON_MIN_DETAIL_RADIUS:
-		return center
-	var slot: int = _view.secondary_slot_of(_view.secondary_army_key(tile.x, tile.y))
-	return _view.secondary_slot_center(center, slot, radius) if slot >= 0 else center
+## Where a hex's fan is anchored: the hex centre at every zoom. A unit claims no secondary slot.
+func fan_anchor_for(center: Vector2, _tile: Vector2i, _radius: float) -> Vector2:
+	return center
 
 ## The people whose cards lead the fan on `tile`: the army row MapView has lit there ("own" / "other:<faction>"), or ""
 ## when the lit subject is anything else or sits on another hex. Read from MapView; nothing is held here.
@@ -468,10 +478,10 @@ static func fan_front_first(fan: Array, key: String) -> Array:
 		(front if spec_army_key(spec) == key else rest).append(spec)
 	return front + rest
 
-## True when the band token on `tile` is drawn over the units: the hex is below slot zoom (the stack and the token share
-## the centre) and the band MapView has selected stands on it. Everything else draws the units over the token.
-func band_on_top(tile: Vector2i, radius: float) -> bool:
-	if radius >= _view.ICON_MIN_DETAIL_RADIUS or _view.selected_unit_id < 0:
+## True when the band token on `tile` is drawn over the units: the band MapView has selected stands on it. Everything else
+## draws the units over the token, at every zoom (the stack and the token share the hex centre).
+func band_on_top(tile: Vector2i, _radius: float) -> bool:
+	if _view.selected_unit_id < 0:
 		return false
 	for unit in _view.units:
 		if int(unit.get("entity", -1)) != _view.selected_unit_id:
@@ -479,6 +489,14 @@ func band_on_top(tile: Vector2i, radius: float) -> bool:
 		var pos: Array = Array(unit.get("pos", []))
 		return pos.size() == 2 and Vector2i(int(pos[0]), int(pos[1])) == tile
 	return false
+
+## True when `tile` holds a unit stack that draws over the hex's band token (a unit there and the selected band not on it).
+func stack_over_band(tile: Vector2i, radius: float) -> bool:
+	return _spec_tiles.has(tile) and not band_on_top(tile, radius)
+
+## The size plate of `tile`'s front card, as last drawn (`Rect2()` when none drew).
+func front_mark_rect(tile: Vector2i) -> Rect2:
+	return _front_marks.get(tile, Rect2())
 
 func fan_anchor(tile: Vector2i) -> Variant:
 	return _fan_anchors.get(tile, null)
@@ -491,7 +509,7 @@ func beneath_band_tiles() -> Array:
 	return _beneath_band_tiles.duplicate()
 
 func _draw_one(spec: Dictionary, at: Vector2, radius: float, origin: Vector2, lod: int, behind: bool,
-		on_band_hex: bool = false) -> void:
+		on_band_hex: bool = false, mark_ceiling: float = INF) -> void:
 	var heading := Vector2.ZERO
 	if spec.has(SPEC_TARGET_TILE):
 		var target: Vector2i = spec[SPEC_TARGET_TILE]
@@ -502,10 +520,16 @@ func _draw_one(spec: Dictionary, at: Vector2, radius: float, origin: Vector2, lo
 			heading = delta.normalized()
 	var draw_spec := spec.duplicate()
 	draw_spec[SPEC_HEADING] = heading
-	if on_band_hex:
+	# Only the front card of a fan carries a caption: a card behind it would print its name over the front one's.
+	if on_band_hex or behind:
 		draw_spec[SPEC_QUIET] = true
+	if mark_ceiling < INF:
+		draw_spec[SPEC_MARK_CEILING] = mark_ceiling
 	var tint := FAN_BEHIND_TINT if behind else Color.WHITE
-	draw_symbol(_view, draw_spec, at, _half(radius, float(spec[SPEC_SCALE])), lod, tint)
+	var half := _half(radius, float(spec[SPEC_SCALE]))
+	draw_symbol(_view, draw_spec, at, half, lod, tint)
+	if not behind and lod >= LOD_MID:
+		_front_marks[spec[SPEC_TILE]] = mark_rect(draw_spec, at, half)
 
 static func _half(radius: float, scale: float) -> float:
 	return maxf(radius * FRAME_HALF_SHARE, FRAME_HALF_MIN) * scale
@@ -567,7 +591,7 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 		if level != LEVEL_UNKNOWN:
 			var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
 			# The mark rides on the shared plate, clear of the out-of-supply dot that sits on the frame's top corner.
-			PlatedMark.draw_above(canvas, Vector2(at.x, frame_top - LEVEL_GAP - half * SUPPLY_DOT_SHARE), mark)
+			PlatedMark.draw_above(canvas, Vector2(at.x, mark_bottom(spec, at, half)), mark)
 		_draw_strength_bar(canvas, at, half, frame_bottom, float(spec.get(SPEC_STRENGTH, 1.0)),
 			ArmyTree.readiness_color(int(spec.get(SPEC_READINESS, NO_READINESS))), tint)
 		if bool(spec.get(SPEC_OUT_OF_SUPPLY, false)):
@@ -584,6 +608,22 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 	var heading: Variant = spec.get(SPEC_HEADING, Vector2.ZERO)
 	if heading is Vector2 and (heading as Vector2) != Vector2.ZERO:
 		_draw_heading(canvas, at, half, heading as Vector2)
+
+## The y the size mark's plate sits on (its bottom edge): above the frame and the out-of-supply dot on its corner, and no lower
+## than the spec's `SPEC_MARK_CEILING`.
+static func mark_bottom(spec: Dictionary, at: Vector2, half: float) -> float:
+	var other := String(spec.get(SPEC_SIDE, SIDE_OWN)) == SIDE_OTHER
+	var frame_top := at.y - style.frame_half_height(half, other)
+	var bottom := frame_top - LEVEL_GAP - half * SUPPLY_DOT_SHARE
+	return minf(bottom, float(spec.get(SPEC_MARK_CEILING, bottom)))
+
+## The inked rect of the size plate a spec draws at `at` (`Rect2()` when it draws none).
+static func mark_rect(spec: Dictionary, at: Vector2, half: float) -> Rect2:
+	var level := int(spec.get(SPEC_LEVEL, LEVEL_UNKNOWN))
+	if level == LEVEL_UNKNOWN:
+		return Rect2()
+	var mark := TEAM_MARK_TEXT if level == LEVEL_TEAM else style.level_text(level)
+	return PlatedMark.plate_rect(Vector2(at.x, mark_bottom(spec, at, half)), mark, false)
 
 const EDGES_SOLID := 0
 const EDGES_BROKEN := 1

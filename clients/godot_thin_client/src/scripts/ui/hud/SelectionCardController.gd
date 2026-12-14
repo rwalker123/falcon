@@ -701,13 +701,29 @@ func _build_army_row(row_data: Dictionary, lit: bool) -> Button:
 	var row := _make_roster_row(lit, dot)
 	# No leader glyph: the symbol set has none that reads as one, so the mark slot stays empty (it holds the column).
 	row.add_child(_row_icon(null, "", lit))
-	var title := String(row_data["name"])
-	row.add_child(_roster_name_label(title, lit))
-	row.add_child(_roster_meta_label(HudArmyVocab.UNIT_ROW_META_FORMAT % int(row_data["warriors"])))
+	row.add_child(_army_name_label(String(row_data["name"]), lit))
+	row.add_child(_army_count_label(HudArmyVocab.UNIT_ROW_META_FORMAT % int(row_data["warriors"])))
 	button.add_child(row)
 	var captured: Dictionary = row_data
 	button.pressed.connect(func() -> void: _on_army_row_pressed(captured))
 	return button
+
+## An army row's name is the ELASTIC half (the reverse of the band rows, whose count gives way): it takes the slack, clips
+## and ends in an ellipsis when the row is short, and the full name rides the row's tooltip. The soldier count keeps its width.
+func _army_name_label(text: String, selected: bool) -> Label:
+	var label := _roster_name_label(text, selected)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return label
+
+## The soldier count, at its full width and at the row's right end whatever the name takes.
+func _army_count_label(text: String) -> Label:
+	var label := _roster_meta_label(text)
+	label.size_flags_horizontal = Control.SIZE_SHRINK_END
+	label.clip_text = false
+	label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	return label
 
 func _roster_group_header(title: String, count: int) -> Label:
 	var label := Label.new()

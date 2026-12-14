@@ -1197,9 +1197,9 @@ card claims stay green (a different seam); making `HudBandLaborState._unstaffed_
 
 The roster lists **one army row per people** on the selected hex, after Bands and before Wildlife, under an `Armies (N)` header (N = peoples)
 (`ArmyTree.armies_on_tile`, reached through a provider `Hud` hands the card — it holds neither the army nor the order of
-battle). Mine reads `Your army · <name>`: the lowest unit above all of my units there in the order-of-battle tree, or
+battle). Mine reads `<name>` (the faction-colour square says it is mine): the lowest unit above all of my units there in the order-of-battle tree, or
 `N units` when that is the people's box; the count is total soldiers, the hover states unit count, soldiers and the shared
-status. Another people's reads `<people> army` with its sighted units' summed size, the hover stating unit count and in
+status. The name is the row's elastic half: it clips with an ellipsis (`OVERRUN_TRIM_ELLIPSIS`, the meta label's idiom reversed, so the soldier count keeps its width) and the hover leads with the full name. Another people's reads `<people> army` with its sighted units' summed size, the hover stating unit count and in
 sight / last seen N turns ago. The row has no icon: no symbol reads as a leader, so the mark slot stays empty.
 Choosing mine lights `HudSelectionState.SUBJECT_ARMY` holding my row — a short card (`HudArmyVocab.own_card_lines`: Army, Soldiers, Units when more than one, Status when shared; no Attack) — and opens the order of battle on the row's unit (`army_unit_requested` →
 `OrderOfBattleController.show_unit`), from the map ring stop and the panel row alike; rows are lit by `ArmyTree.occupant_key` match on both sides. `refresh_army` leaves an own army alone; `refresh_own_army` (called from `Hud.update_army`) re-selects it while my units remain on its hex and falls back to the land when none do. Choosing another people's lights `SUBJECT_ARMY` too: a read-only
