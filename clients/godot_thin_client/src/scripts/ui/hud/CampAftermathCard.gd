@@ -11,12 +11,27 @@ const M_HEAD := "head"
 const M_COLOR := "color"
 const M_LINES := "lines"
 
+## The width of the stage's region (`0.0` = not told): the card is never wider than the stage and its text wraps to it.
+var _room_width := 0.0
+var _model: Dictionary = {}
+
+func set_room_width(width: float) -> void:
+	if is_equal_approx(width, _room_width):
+		return
+	_room_width = width
+	if not _model.is_empty():
+		render(_model)
+
+func _width() -> float:
+	return minf(HudCampStoryVocab.AFTERMATH_WIDTH, _room_width) if _room_width > 0.0 else HudCampStoryVocab.AFTERMATH_WIDTH
+
 func render(model: Dictionary) -> void:
+	_model = model
 	for child in get_children():
 		child.queue_free()
 		remove_child(child)
 	name = "CampAftermathCard"
-	custom_minimum_size = Vector2(HudCampStoryVocab.AFTERMATH_WIDTH, 0.0)
+	custom_minimum_size = Vector2(_width(), 0.0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var ink: Color = model.get(M_COLOR, HudStyle.INK) as Color
 	var box := HudStyle.card_stylebox()
@@ -50,7 +65,7 @@ func _label(text: String, font_size: int, ink: Color, node_name: String, wrap: b
 	label.add_theme_color_override("font_color", ink)
 	if wrap:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.custom_minimum_size = Vector2(HudCampStoryVocab.AFTERMATH_WIDTH - 2.0 * HudCampStoryVocab.CARD_PADDING, 0.0)
+		label.custom_minimum_size = Vector2(_width() - 2.0 * HudCampStoryVocab.CARD_PADDING, 0.0)
 	return label
 
 ## The band panel's red banner over an occupied camp: who holds it, and a countdown to the turn they decide.

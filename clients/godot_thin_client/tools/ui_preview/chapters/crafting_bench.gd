@@ -395,12 +395,12 @@ func _push_band_dock(panel: BandCityPanel, edge: int, size: float) -> void:
 	MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
 		MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel))
 
-## The card's own room: `FloatingRoom` with this panel's clearance applied, i.e. the rect
+## The card's own room: the STAGE's region (`FloatingRoom` ∩ the centre room, below the strip) with this panel's clearance applied, i.e. the rect
 ## `CraftingPanel._room()` answers. Restated from the HUD's node rather than read off the panel, so
 ## the claims below are made against the room the HUD published and not against the panel's opinion
 ## of it.
 func _card_room() -> Rect2:
-	return h._hud.floating_room.get_global_rect().grow(-HudCraftingVocab.VIEWPORT_MARGIN)
+	return h._hud.stage().region().get_global_rect().grow(-HudCraftingVocab.VIEWPORT_MARGIN)
 
 ## **THE DOCK STATES' BAND: AN IDLE BENCH.** These states stage whether the LEDGER fits a room of a given
 ## height (the collapsed dock's must fit, the open ones must outgrow it), so the bench above it is held
@@ -490,9 +490,9 @@ func _band_dock_states() -> void:
 	await h._settle()
 	# A collapsed panel cannot pay for the HUD's exemption, so this configuration comes back through
 	# the RESERVED registry — which is what makes it the state that exercises the other half of the
-	# fix. It is also the room growing far enough for the whole ledger to fit, hence `false` for the
-	# overflow: the card is its content's height here, not the room's.
-	_assert_card_fits_the_band_dock(panel, "collapsed BOTTOM", false, false)
+	# fix. The room grows a long way, but the stage's strip keeps its own rows off the top of it, so the
+	# whole ledger only just outgrows what is left: hence `true` for the overflow, and the fill claim bites.
+	_assert_card_fits_the_band_dock(panel, "collapsed BOTTOM", false, true)
 	h._assert_hud("crafting — collapsing the panel under an open card GIVES the card the room (%.0f → %.0f)"
 			% [open_card_height, _crafting_card_rect().size.y],
 		_crafting_card_rect().size.y > open_card_height)
@@ -640,6 +640,10 @@ func _rerender_state() -> void:
 	h._hud.set_reserved_inset(RESERVER_BOTTOM, SIDE_BOTTOM, RESERVED_BOTTOM_HEIGHT)
 	h._hud.update_band_alerts([_crafting_band()])
 	h._hud.open_crafting_panel(_crafting_band())
+	await h._settle()
+	# The room this reservation leaves is narrower than the table's nominal width, so the panel lays itself out
+	# again once it sees the room settle (stacked rail, scaled columns): one more frame before the scroll offset
+	# can be staged.
 	await h._settle()
 	await _assert_the_re_render_keeps_the_players_place()
 
@@ -3783,19 +3787,15 @@ func _assert_the_kits_group_reads(panel: CraftingPanel) -> void:
 				_effective_alpha(_label_with_text(panel, "Ranging kit"))],
 		is_equal_approx(_effective_alpha(_label_with_text(panel, "Tillage kit")), 1.0)
 			and is_equal_approx(_effective_alpha(_label_with_text(panel, "Ranging kit")), 1.0))
-	# Wayfinding: nobody has the gear -> the pill.
-	h._assert_hud("crafting/kits — a kit nothing claims is quiet: Not used / Not in use, no `without` (%s / %s)"
-			% [_owned_of(panel, KIT_WAYFINDING),
-				_text_of(_by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_WAYFINDING))],
+	# Wayfinding: nobody has the gear -> the pill, and NO `Not in use` note repeating it under Make.
+	h._assert_hud("crafting/kits — a kit nothing claims says Not used once: the pill, no note under Make (%s)"
+			% [_owned_of(panel, KIT_WAYFINDING)],
 		_owned_of(panel, KIT_WAYFINDING) == "Not used"
-			and _text_of(_by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_WAYFINDING)) == "Not in use"
-			and (_by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_WAYFINDING) as Label).get_theme_color(
-				"font_color") == HudStyle.INK_FAINT)
-	# Ranging: nobody on the job -> Not used, and a faint No-<noun>-yet.
-	h._assert_hud("crafting/kits — …and so is one nobody's job uses (%s / %s)"
-			% [_owned_of(panel, KIT_RANGING), _text_of(_by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_RANGING))],
+			and _by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_WAYFINDING) == null)
+	# Ranging: nobody on the job -> the same single statement.
+	h._assert_hud("crafting/kits — …and so is one nobody's job uses (%s)" % [_owned_of(panel, KIT_RANGING)],
 		_owned_of(panel, KIT_RANGING) == "Not used"
-			and _text_of(_by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_RANGING)) == "Not in use")
+			and _by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_RANGING) == null)
 
 func _assert_the_picker_opens_on_one_kit(panel: CraftingPanel) -> void:
 	var picker := _by_meta(panel, HudCraftingVocab.KIT_PICKER_META, KIT_STALKING)

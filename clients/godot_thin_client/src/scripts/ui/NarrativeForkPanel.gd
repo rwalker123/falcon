@@ -8,14 +8,14 @@ class_name NarrativeForkPanel
 ## choices sit under it as equals, and the sampled signals behind the question are available —
 ## collapsed — as the standing proof that the voice never lies.
 ##
-## The modal skeleton — the full-screen dismiss catcher, the dim scrim, the nested `AutoSizingPanel`
+## The skeleton — the nested `AutoSizingPanel`
 ## card and its fit — is `ProseOverlay`'s, shared with `OpeningCardPanel`; this file is what a FORK
 ## puts on that card.
 
 ## The player picked an answer. Payload keys: { beat_id, choice_id }. Hud adds the faction and
 ## re-emits `answer_fork_requested`; Main formats `answer_fork <faction> <beat> <choice>`.
 signal answer_selected(payload: Dictionary)
-## The panel closed without an answer (catcher click / ✕). The fork is still pending — the orb
+## The panel closed without an answer (✕ / the stage's Back). The fork is still pending — the orb
 ## keeps its row and the end-turn gate keeps holding.
 signal dismissed
 ## The fork's narration, in the active register, for the spoken narrator — fired when the fork opens and
@@ -217,6 +217,8 @@ func _build_choices() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", CHOICE_SEPARATION)
 	var beat_id := String(_fork.get("beat_id", ""))
+	# `answered_choice` is "" until the player answers; the sim holds the fork (and this key) until the turn resolves.
+	var answered := String(_fork.get("answered_choice", ""))
 	var choices_variant: Variant = _fork.get("choices", [])
 	if not (choices_variant is Array):
 		return box
@@ -236,6 +238,9 @@ func _build_choices() -> Control:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.add_theme_font_size_override("font_size", CHOICE_FONT_SIZE)
 		HudStyle.apply_button(button, "ghost" if is_defer else "primary")
+		# A reopened, already-answered fork outlines the answer on record; picking another replaces it.
+		if answered != "" and choice_id == answered:
+			HudStyle.outline_button(button, HudStyle.HEALTHY)
 		button.pressed.connect(_on_choice_pressed.bind(beat_id, choice_id))
 		box.add_child(button)
 	return box

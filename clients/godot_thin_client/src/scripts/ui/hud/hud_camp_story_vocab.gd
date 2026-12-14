@@ -130,6 +130,11 @@ const CHOICE_HOLD := "hold"
 const CHOICE_SALLY := "sally"
 const CHOICE_MOVE := "move"
 const CHOICES := [CHOICE_HOLD, CHOICE_SALLY, CHOICE_MOVE]
+## The warning card's two answers (`CHOICES` are the gates'): the recon party, and "they mean no harm".
+const CHOICE_RECON := "recon"
+const CHOICE_IGNORE := "ignore"
+## The `cancel_order` scope that cancels a band's move order, sent when the answer "Move the band away" is changed.
+const CANCEL_SCOPE_TRAVEL := "travel"
 const CHOICE_TITLES := {
 	CHOICE_HOLD: "Hold the camp",
 	CHOICE_SALLY: "Send the Squad out", CHOICE_MOVE: "Move the band away",
@@ -219,9 +224,8 @@ const OCCUPIED_DECIDES_ONE := "decides next turn"
 const OCCUPIED_DECIDES_NOW := "decides now"
 const FLAG_MARK_TEXT := "occupied"
 
-# ---- the fire question's chip -------------------------------------------------------------------------------------
+# ---- the battle caption's chip -------------------------------------------------------------------------------------
 
-const FORK_HELD_CHIP := "A question at the fire waits · asked when you end the turn"
 const CHIP_FONT_SIZE := 12
 const CHIP_Z := 50
 const CHIP_RADIUS := 16
@@ -229,8 +233,6 @@ const CHIP_PAD_X := 12
 const CHIP_PAD_Y := 6
 const CHIP_MARGIN_RIGHT := 20.0
 const CHIP_MARGIN_BOTTOM := 440.0
-## The battle caption chip stacks this far above the fork chip.
-const CHIP_STACK_STEP := 36.0
 
 # ---- pure helpers -------------------------------------------------------------------------------------------------
 

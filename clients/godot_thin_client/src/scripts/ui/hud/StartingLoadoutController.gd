@@ -113,10 +113,10 @@ signal opening_grant_held(band_id: int)
 # --- Collaborators handed in by HudLayer (the SAME instances it holds) ---
 ## The HUD CanvasLayer, so this `RefCounted` has a node to parent the panel into.
 var _host: Node = null
-## **THE ROOM THE CARD IS BOUNDED BY — the HUD's floating room, NOT the window.** Handed down rather
-## than looked up, because a `RefCounted` reaching into its host's scene tree is the coupling the
-## controller pattern exists to avoid.
-var _room_bounds: Control = null
+## **THE STAGE the expanded card is shown on.** The card is a stage surface; the collapsed reopen pill is not (it
+## is a small persistent affordance), so `_pill()` takes the node back off the stage and leaves it in `_host`,
+## still measured against the stage's region.
+var _stage: StageController = null
 
 var _panel: StartingLoadoutPanel = null
 
@@ -257,9 +257,9 @@ const CARRY_UNBOUNDED := 1 << 30
 const REVERT_KITS := "revert_kits"
 const REVERT_MATERIALS := "revert_materials"
 
-func setup(host: Node, room_bounds: Control = null) -> void:
+func setup(host: Node, stage: StageController) -> void:
 	_host = host
-	_room_bounds = room_bounds
+	_stage = stage
 
 # ---- ingest -----------------------------------------------------------------
 
@@ -611,7 +611,7 @@ func _settle_subject() -> void:
 			# Rendered and put at its pill — the dismissed state, which every later snapshot already
 			# knows how to keep — so the window is on screen and reachable even before the hand-off.
 			_open_card()
-			_panel.collapse()
+			_pill()
 			opening_grant_held.emit(pending)
 		else:
 			_open_card()
@@ -624,7 +624,7 @@ func _settle_subject() -> void:
 	else:
 		# Dismissed, and a window is still open: keep the reopen pill live and the picks intact.
 		_ensure_panel()
-		_panel.collapse()
+		_pill()
 	_push_attention()
 
 ## The world's FIRST auto-open, when it is a GRANT and the opening hand-off is wired. Every later
@@ -678,7 +678,7 @@ func is_take() -> bool:
 func collapse() -> void:
 	if _bands.is_empty() or _panel == null or not is_instance_valid(_panel):
 		return
-	_panel.collapse()
+	_pill()
 
 ## **A BAND VERB OPENED — put the card away the way its own Done/✕ does** (`_on_dismissed` →
 ## `collapse`), so the verb's sheet is not covered. Only the EXPANDED card yields: a card already at its
@@ -690,8 +690,10 @@ func collapse_for_verb() -> void:
 
 ## The whole surface goes. Every window has shut, or the world was rebuilt.
 func close() -> void:
+	_stage.withdraw(HudStageVocab.ID_LOADOUT)
 	if _panel != null and is_instance_valid(_panel):
 		_panel.close()
+		_return_to_host()
 
 ## A world rebuild: everything about the previous world's outfitting is gone, picks included.
 func reset_world_state() -> void:
@@ -1388,13 +1390,30 @@ func _push_attention() -> void:
 
 func _open_card() -> void:
 	_ensure_panel()
+	_stage.show_work(HudStageVocab.ID_LOADOUT, _panel, HudStageVocab.TITLE_LOADOUT, _pill)
 	render()
+
+## The card away, the reopen pill left. A card held on the stage leaves through it (which runs this again as its
+## closer); the pill itself lives in `_host`, not on the stage.
+func _pill() -> void:
+	if _stage.is_open(HudStageVocab.ID_LOADOUT):
+		_stage.close(HudStageVocab.ID_LOADOUT)
+		return
+	if _panel == null or not is_instance_valid(_panel):
+		return
+	_panel.collapse()
+	_return_to_host()
+
+func _return_to_host() -> void:
+	if _panel.get_parent() != _host:
+		_panel.reparent(_host, false)
+	_panel.room_bounds = _stage.region()
 
 func _ensure_panel() -> void:
 	if _panel != null and is_instance_valid(_panel):
 		return
 	_panel = StartingLoadoutPanel.new()
-	_panel.room_bounds = _room_bounds
+	_panel.room_bounds = _stage.region()
 	_host.add_child(_panel)
 	_panel.dismissed.connect(_on_dismissed)
 	_panel.reopened.connect(_on_reopened)

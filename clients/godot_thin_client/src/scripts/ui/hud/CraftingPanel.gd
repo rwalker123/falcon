@@ -143,6 +143,12 @@ var _body: VBoxContainer = null
 ## since the tribe has no bench and no rail of its own.
 var _rail_host: Control = null
 var _seam: Control = null
+var _zones: BoxContainer = null
+## The layout the current room asks for: the rail stacked over the ledger, and the ledger columns' scale.
+var _stacked := false
+var _col_scale := 1.0
+## The width the Item column's text may take: the column's minimum when stacked, else what the room leaves it.
+var _item_wrap_width := HudCraftingVocab.COLUMN_ITEM_MIN_WIDTH
 var _header: HBoxContainer = null
 var _rail: VBoxContainer = null
 var _main: VBoxContainer = null
@@ -267,7 +273,8 @@ func _ready() -> void:
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_body)
 
-	var zones := HBoxContainer.new()
+	var zones := BoxContainer.new()
+	_zones = zones
 	zones.name = "CraftingZones"
 	zones.add_theme_constant_override("separation", 0)
 	zones.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -307,6 +314,7 @@ func render(payload: Dictionary) -> void:
 	# rebuild being skipped, because every turn tick genuinely changes the payload (the bench's
 	# progress, an item's life) and a skip would do nothing on the frames that actually shake.
 	_pending_scroll = _scroll.scroll_vertical if visible and _scroll != null else SCROLL_UNSET
+	_apply_layout(_room().size.x)
 	HudWidgets.clear_children(_header)
 	HudWidgets.clear_children(_rail)
 	HudWidgets.clear_children(_main)
@@ -383,8 +391,14 @@ func refit() -> void:
 	if not visible or _body == null:
 		return
 	var room := _room()
+	if _apply_layout(room.size.x) and not _payload.is_empty():
+		render(_payload)
+		return
 	var chrome := HudStyle.card_stylebox().get_minimum_size()
-	max_width = maxf(room.size.x, target_width)
+	# **A STAGE SURFACE IS NEVER WIDER THAN THE STAGE**: the nominal width yields to a narrower room, and the ceiling is
+	# the room itself (no floor at the nominal), so the content has to shrink to it rather than push the card out.
+	target_width = minf(HudCraftingVocab.PANEL_WIDTH, room.size.x)
+	max_width = room.size.x
 	fit_width(_body.get_combined_minimum_size().x, chrome.x + _scroll_gutter())
 	# **THE HEIGHT FIT'S CEILING IS THE WHOLE ROOM, AND THE CARD DOES NOT MOVE TO BE MEASURED.**
 	# `centred_in_room` is how the base class is told so: this card is centred by `_place()` below, so
@@ -1185,8 +1199,8 @@ func _build_column_heads() -> Control:
 	var row := _ledger_row_container()
 	var heads := [HudCraftingVocab.LEDGER_COLUMN_ITEM, HudCraftingVocab.LEDGER_COLUMN_OWNED,
 		HudCraftingVocab.LEDGER_COLUMN_COST, HudCraftingVocab.LEDGER_COLUMN_ACTION]
-	var widths := [0.0, HudCraftingVocab.COLUMN_OWNED_WIDTH, HudCraftingVocab.COLUMN_COST_WIDTH,
-		HudCraftingVocab.COLUMN_ACTION_WIDTH]
+	var widths := [0.0, _col_w(HudCraftingVocab.COLUMN_OWNED_WIDTH), _col_w(HudCraftingVocab.COLUMN_COST_WIDTH),
+		_col_w(HudCraftingVocab.COLUMN_ACTION_WIDTH)]
 	for i in range(heads.size()):
 		var label := Label.new()
 		label.text = String(heads[i]).to_upper()
@@ -1266,10 +1280,10 @@ func _build_ledger_row(ledger_row: Dictionary, batches_by_item: Dictionary,
 		for info_cell: Control in [owned, cost_cell]:
 			_dim_shrug(info_cell)
 	row.add_child(_column_cell(item_cell, 0.0, true))
-	row.add_child(_column_cell(owned, HudCraftingVocab.COLUMN_OWNED_WIDTH, false))
-	row.add_child(_column_cell(cost_cell, HudCraftingVocab.COLUMN_COST_WIDTH, false))
+	row.add_child(_column_cell(owned, _col_w(HudCraftingVocab.COLUMN_OWNED_WIDTH), false))
+	row.add_child(_column_cell(cost_cell, _col_w(HudCraftingVocab.COLUMN_COST_WIDTH), false))
 	row.add_child(_column_cell(_build_action_cell(ledger_row, shrug),
-		HudCraftingVocab.COLUMN_ACTION_WIDTH, false))
+		_col_w(HudCraftingVocab.COLUMN_ACTION_WIDTH), false))
 	return row
 
 ## Fade one piece of a shrug row's INFORMATION — the one place `DIMMED_ROW_ALPHA` is applied, so the
@@ -1316,6 +1330,7 @@ func _build_item_cell(ledger_row: Dictionary, payload: Dictionary, shrug: bool) 
 	name_label.text = String(offer.get(HudCraftingVocab.OFFER_DISPLAY_NAME_KEY, ""))
 	name_label.add_theme_font_size_override("font_size", HudCraftingVocab.ITEM_NAME_FONT_SIZE)
 	name_label.add_theme_color_override("font_color", HudStyle.INK)
+	_clip_label(name_label, _item_wrap_width)
 	if shrug:
 		_dim_shrug(name_label)
 	column.add_child(name_label)
@@ -1330,6 +1345,7 @@ func _build_item_cell(ledger_row: Dictionary, payload: Dictionary, shrug: bool) 
 		role_label.add_theme_font_size_override("font_size", HudCraftingVocab.ITEM_ROLE_FONT_SIZE)
 		role_label.add_theme_color_override("font_color", HudStyle.INK_FAINT)
 		HudWidgets.set_label_tooltip(role_label, String(_tool_benefit(offer, payload).get("tooltip", "")))
+		_clip_label(role_label, _item_wrap_width)
 		if shrug:
 			_dim_shrug(role_label)
 		column.add_child(role_label)
@@ -1699,6 +1715,7 @@ func _build_cost_cell(offer: Dictionary, payload: Dictionary) -> Control:
 			String(yielded.get(HudCraftingVocab.RECIPE_OUTPUT_MATERIAL_ID_KEY, ""))]
 		made.add_theme_font_size_override("font_size", HudCraftingVocab.COST_FONT_SIZE)
 		made.add_theme_color_override("font_color", HudStyle.INK_FAINT)
+		_clip_label(made, _col_w(HudCraftingVocab.COLUMN_COST_WIDTH))
 		cell.add_child(made)
 	return cell
 
@@ -1746,7 +1763,8 @@ func _build_action_cell(ledger_row: Dictionary, shrug: bool) -> Control:
 			String(offer.get(HudCraftingVocab.OFFER_SEVERITY_KEY, "")),
 			HudCraftingVocab.REASON_COLOR_QUIET))
 		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		why.custom_minimum_size = Vector2(HudCraftingVocab.COLUMN_ACTION_WIDTH, 0.0)
+		why.custom_minimum_size = Vector2(_col_w(HudCraftingVocab.COLUMN_ACTION_WIDTH), 0.0)
+		_clip_label(why, _col_w(HudCraftingVocab.COLUMN_ACTION_WIDTH))
 		if shrug:
 			_dim_shrug(why)
 		column.add_child(why)
@@ -2472,12 +2490,14 @@ func _build_kit_row(need: Dictionary, rows: Dictionary, band: Dictionary) -> Con
 		HudCraftingVocab.KIT_ROLE_ITEM_SEPARATOR.join(names), noun]
 	role_label.add_theme_font_size_override("font_size", HudCraftingVocab.ITEM_ROLE_FONT_SIZE)
 	role_label.add_theme_color_override("font_color", HudStyle.INK_FAINT)
+	_clip_label(role_label, _item_wrap_width)
 	item_cell.add_child(role_label)
 
 	# --- the owned cell: `e of P` and a chip, or the pill that says nobody has it
 	var owned := HBoxContainer.new()
 	owned.add_theme_constant_override("separation", HudCraftingVocab.ROW_SEPARATION)
 	owned.set_meta(HudCraftingVocab.KIT_OWNED_META, kit_id)
+	var owned_says_not_used := people_equipped <= 0 and not (in_use and people_total > 0)
 	if people_equipped > 0:
 		var count_label := Label.new()
 		count_label.text = HudCraftingVocab.KIT_OWNED_FORMAT % [people_equipped, people_total]
@@ -2502,6 +2522,7 @@ func _build_kit_row(need: Dictionary, rows: Dictionary, band: Dictionary) -> Con
 	each.text = HudCraftingVocab.KIT_COST_EACH
 	each.add_theme_font_size_override("font_size", HudCraftingVocab.KIT_EACH_FONT_SIZE)
 	each.add_theme_color_override("font_color", HudStyle.INK_FAINT)
+	_clip_label(each, _col_w(HudCraftingVocab.COLUMN_COST_WIDTH))
 	cost.add_child(each)
 
 	# --- the action cell: Make, and the reason beneath it
@@ -2521,9 +2542,14 @@ func _build_kit_row(need: Dictionary, rows: Dictionary, band: Dictionary) -> Con
 	why.add_theme_font_size_override("font_size", HudCraftingVocab.REASON_FONT_SIZE)
 	why.add_theme_color_override("font_color", reason_ink)
 	why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	why.custom_minimum_size = Vector2(HudCraftingVocab.COLUMN_ACTION_WIDTH, 0.0)
+	why.custom_minimum_size = Vector2(_col_w(HudCraftingVocab.COLUMN_ACTION_WIDTH), 0.0)
 	why.set_meta(HudCraftingVocab.KIT_REASON_META, kit_id)
-	action.add_child(why)
+	_clip_label(why, _col_w(HudCraftingVocab.COLUMN_ACTION_WIDTH))
+	# The Owned cell's `Not used` pill already says it, so the same fact is not repeated under Make.
+	if not (owned_says_not_used and reason == HudCraftingVocab.KIT_REASON_NOT_IN_USE):
+		action.add_child(why)
+	else:
+		why.free()
 
 	# **THE DIM FALLS ON THE ROW'S INFORMATION, NEVER ITS CONTROLS** — the shrug's own rule: a faded Make
 	# reads as a disabled one.
@@ -2531,9 +2557,9 @@ func _build_kit_row(need: Dictionary, rows: Dictionary, band: Dictionary) -> Con
 	var row := _ledger_row_container()
 	row.set_meta(HudCraftingVocab.KIT_ROW_META, kit_id)
 	row.add_child(_column_cell(item_cell, 0.0, true))
-	row.add_child(_column_cell(owned, HudCraftingVocab.COLUMN_OWNED_WIDTH, false))
-	row.add_child(_column_cell(cost, HudCraftingVocab.COLUMN_COST_WIDTH, false))
-	row.add_child(_column_cell(action, HudCraftingVocab.COLUMN_ACTION_WIDTH, false))
+	row.add_child(_column_cell(owned, _col_w(HudCraftingVocab.COLUMN_OWNED_WIDTH), false))
+	row.add_child(_column_cell(cost, _col_w(HudCraftingVocab.COLUMN_COST_WIDTH), false))
+	row.add_child(_column_cell(action, _col_w(HudCraftingVocab.COLUMN_ACTION_WIDTH), false))
 	return row
 
 ## **ONE KIT'S REBUILD COST** — each item at the recipe the sim suggests for it, the per-pass inputs
@@ -3792,12 +3818,73 @@ func _column_cell(content: Control, width: float, expand: bool) -> Control:
 	host.add_theme_constant_override("margin_bottom", HudCraftingVocab.LEDGER_ROW_PADDING_V)
 	if expand:
 		host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		host.custom_minimum_size = Vector2(HudCraftingVocab.COLUMN_ITEM_MIN_WIDTH, 0.0)
+		host.custom_minimum_size = Vector2(maxf(HudCraftingVocab.COMPACT_ITEM_MIN_WIDTH,
+			_col_w(HudCraftingVocab.COLUMN_ITEM_MIN_WIDTH)), 0.0)
 	else:
 		host.size_flags_horizontal = Control.SIZE_FILL
 		host.custom_minimum_size = Vector2(width, 0.0)
 	host.add_child(content)
 	return host
+
+## One ledger column's width at the current scale (1.0 when the room holds the nominal table).
+func _col_w(nominal: float) -> float:
+	return floorf(nominal * _col_scale)
+
+## The width of the two-zone table at its nominal columns: rail + seam + padded ledger, plus the card's
+## own chrome and scrollbar gutter. A room at least this wide lays the table out as it always was.
+func _nominal_table_width() -> float:
+	var columns := HudCraftingVocab.COLUMN_ITEM_MIN_WIDTH + HudCraftingVocab.COLUMN_OWNED_WIDTH \
+		+ HudCraftingVocab.COLUMN_COST_WIDTH + HudCraftingVocab.COLUMN_ACTION_WIDTH \
+		+ 3.0 * HudCraftingVocab.COLUMN_SEPARATION
+	var rail := HudCraftingVocab.RAIL_WIDTH + 2.0 * HudCraftingVocab.RAIL_PADDING_H
+	var main := columns + 2.0 * HudCraftingVocab.MAIN_PADDING_H
+	return rail + HudCraftingVocab.COLUMN_SEPARATOR_THICKNESS + main \
+		+ HudStyle.card_stylebox().get_minimum_size().x + _scroll_gutter()
+
+## Pick the layout for `room_width`: side by side at nominal widths when it holds them, else the rail
+## stacked over the ledger with the columns scaled to fit. Returns true when the choice changed.
+func _apply_layout(room_width: float) -> bool:
+	var stacked := room_width < _nominal_table_width()
+	var scale := 1.0
+	if stacked:
+		var columns := HudCraftingVocab.COLUMN_ITEM_MIN_WIDTH + HudCraftingVocab.COLUMN_OWNED_WIDTH \
+			+ HudCraftingVocab.COLUMN_COST_WIDTH + HudCraftingVocab.COLUMN_ACTION_WIDTH
+		var avail := room_width - HudStyle.card_stylebox().get_minimum_size().x - _scroll_gutter() \
+			- 2.0 * HudCraftingVocab.MAIN_PADDING_H - 3.0 * HudCraftingVocab.COLUMN_SEPARATION
+		scale = clampf(avail / columns, HudCraftingVocab.COLUMN_MIN_SCALE, 1.0)
+	var item_width := maxf(HudCraftingVocab.COMPACT_ITEM_MIN_WIDTH,
+		floorf(HudCraftingVocab.COLUMN_ITEM_MIN_WIDTH * scale))
+	if not stacked:
+		var rail := HudCraftingVocab.RAIL_WIDTH + 2.0 * HudCraftingVocab.RAIL_PADDING_H \
+			+ HudCraftingVocab.COLUMN_SEPARATOR_THICKNESS
+		item_width = room_width - HudStyle.card_stylebox().get_minimum_size().x - _scroll_gutter() - rail \
+			- 2.0 * HudCraftingVocab.MAIN_PADDING_H - 3.0 * HudCraftingVocab.COLUMN_SEPARATION \
+			- HudCraftingVocab.COLUMN_OWNED_WIDTH - HudCraftingVocab.COLUMN_COST_WIDTH \
+			- HudCraftingVocab.COLUMN_ACTION_WIDTH
+	var changed := stacked != _stacked or not is_equal_approx(scale, _col_scale) \
+		or not is_equal_approx(item_width, _item_wrap_width)
+	_stacked = stacked
+	_col_scale = scale
+	_item_wrap_width = item_width
+	if _zones != null:
+		_zones.vertical = stacked
+		_rail.custom_minimum_size = Vector2(0.0 if stacked else HudCraftingVocab.RAIL_WIDTH, 0.0)
+		_seam.custom_minimum_size = Vector2(0.0, HudCraftingVocab.COLUMN_SEPARATOR_THICKNESS) if stacked \
+			else Vector2(HudCraftingVocab.COLUMN_SEPARATOR_THICKNESS, 0.0)
+	return changed
+
+## Wrap a label that is wider than `width` to `CELL_MAX_LINES` at that DEFINITE width (a wrapping label with no
+## width of its own measures one character wide and tall), ending in an ellipsis past them with the full text as its tooltip.
+func _clip_label(label: Label, width: float) -> void:
+	var wraps := label.autowrap_mode != TextServer.AUTOWRAP_OFF
+	if not wraps and label.get_combined_minimum_size().x <= width:
+		return
+	label.custom_minimum_size.x = width
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.max_lines_visible = HudCraftingVocab.CELL_MAX_LINES
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if label.tooltip_text == "":
+		HudWidgets.set_label_tooltip(label, label.text)
 
 func _wrap_padded(content: Control, padding_h: int, padding_v: int) -> MarginContainer:
 	var host := MarginContainer.new()

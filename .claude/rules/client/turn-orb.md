@@ -37,7 +37,10 @@ paths:
   nothing to review, and once mis-stretched to full height it pushed its own `Advance ▸` footer
   off-screen, trapping the player); with **entries** it toggles a **reasons popover** (built at
   runtime, `HudStyle.card_stylebox()`) — one row per entry (severity stripe + kind icon + label +
-  detail + right-aligned `Jump →`), highest-severity first, plus an `Advance ▸` footer. The orb
+  detail + right-aligned `Jump →`), highest-severity first, plus an `Advance ▸` footer. **The popover's
+  catcher and popover live in the HUD's popover layer** (`HudLayer.popover_layer()`, handed to the orb as
+  `popover_host_provider`), the top-most container above the stage and the docked chrome, so a stage card never
+  covers or takes its clicks; harness queries for popover content search that layer, not the orb. The orb
   knows nothing about producers; it renders a list of generic **Attention** dicts:
   `{kind, severity ("ready"|"info"|"warn"|"critical" → READY/SIGNAL/WARN/DANGER), label, detail, x, y}`
   — **`ready` is the BOTTOM rung and it means SATISFIED**, a standing requirement the player has
@@ -664,10 +667,12 @@ alone. Harness: `turn_orb.gd::_land_shortfall_state` (`chief_land_warning` besid
 say no is to move the band). The press reports `action: join`, and `Main.format_chief_proposal` spells it
 `city_join <faction> <band>`. Frame `city_orb_join_offer` (`chapters/city_panel.gd`).
 
-## A fork waits behind a battle surface
+## Questions wait on the stage; answered ones stay as a row
 
-While the battle panel is open (`Hud` mediates `BattleController.battle_panel_layout_changed` into `TurnOrbController.set_card_up`), a pending narrative fork is HELD: not auto-opened, its attention row non-blocking, and a chip (`HudCampStoryVocab.FORK_HELD_CHIP`, under the orb) says it waits. End Turn goes through `TurnOrb.advance_interceptor` (face click and the popover Advance): with a held fork it opens the fork panel instead of advancing, and answering it emits `advance_requested`. Asserted in `ui_preview/chapters/camp_story.gd`.
+A pending question (`TurnOrbController` asks the stage for the fork; `CampStoryController` for the camp cards) takes the stage when it is empty and otherwise WAITS: an orb row and a count in the strip's `N waiting for you` pill. The fork keeps its `decision` row; the camp warning and At the gates raise generic `waiting:<surface id>` rows (`HudAttentionVocab.waiting_kind`), whose `Open` button brings the surface forward. An unanswered fork still blocks End Turn; a waiting camp card does not. There is no held-fork chip, no `set_card_up` and no advance interceptor: End Turn is the orb's ordinary advance.
+
+**An answered row** is a green check, the title, `You chose: <answer>` and `Change ▸`. It has no section heading, is not counted in the badge, does not block, and is cleared when the turn changes. `TurnOrb.set_answered(rows)` draws it and `answer_change_requested(kind, subject)` is its button. Two kinds: `answered_decision` (the fork, from a pending fork whose wire key `answered_choice` is not empty; answering no longer removes the fork, the sim keeps it until the turn resolves) and `answered_camp:<surface id>` (`TurnOrbController.set_camp_answered`, fed by `CampStoryController.answers_changed`). `Change` reopens the card on the stage with the answer on record outlined (`HudStyle.outline_button`); a changed fork answer sends `answer_fork` again.
 
 ## The battle caption (#850)
 
-While a camp has an army at its gates the orb carries a caption chip, `End turn · battle at <camp>` (`TurnOrbController.set_battle_caption`, fed by `CampStoryController.end_turn_caption_changed`). The orb is not a text button, so the caption is a chip beside it. The narrative fork holds (`set_card_up`) while the battle panel or any camp-story card is up: the warning, the gates card, the replay or the aftermath (`CampStoryController.is_busy()`, which counts the threat card, visible whatever it says). The held fork opens at End Turn. When the aftermath card opens, `Hud` closes the battle panel (`CampStoryController.aftermath_opened` into `BattleController.close_battle_panel`): the two share the top of the floating room, and the aftermath says what the battle panel would.
+While a camp has an army at its gates the orb carries a caption chip, `End turn · battle at <camp>` (`TurnOrbController.set_battle_caption`, fed by `CampStoryController.end_turn_caption_changed`). The orb is not a text button, so the caption is a chip beside it. The aftermath card takes the stage when its "See what it cost" is clicked, over an open battle panel, which stays one Back behind it.

@@ -30,8 +30,14 @@ const M_SCOUTS_FREE := "scouts_free"
 const M_IGNORED := "ignored"
 const M_CHOICE := "choice"
 const M_CHOICE_SUBS := "choice_subs"
+## The answer on record (a reopened card): that button is outlined and every button is live so another can replace it.
+const M_ANSWER := "answer"
 
 var _mode := MODE_WARNING
+## The width of the stage's region (`0.0` = not told): a stage surface is never wider than the stage, so the card's
+## nominal width yields to it and its wrapped text follows.
+var _room_width := 0.0
+var _model: Dictionary = {}
 var _title_label: Label = null
 var _pulse := 0.0
 
@@ -49,15 +55,28 @@ func _process(delta: float) -> void:
 func mode() -> String:
 	return _mode
 
+## The stage tells the card how much width it has; the card re-renders at that width when it changed.
+func set_room_width(width: float) -> void:
+	if is_equal_approx(width, _room_width):
+		return
+	_room_width = width
+	if not _model.is_empty():
+		render(_model)
+
+## The card's width: its nominal one, or the stage's when that is narrower.
+func _width() -> float:
+	var nominal := HudCampStoryVocab.GATES_CARD_WIDTH if _mode == MODE_GATES else HudCampStoryVocab.WARNING_CARD_WIDTH
+	return minf(nominal, _room_width) if _room_width > 0.0 else nominal
+
 func render(model: Dictionary) -> void:
+	_model = model
 	_mode = String(model.get(M_MODE, MODE_WARNING))
 	for child in get_children():
 		child.queue_free()
 		remove_child(child)
 	name = "CampThreatCard_" + _mode
 	var gates := _mode == MODE_GATES
-	var width := HudCampStoryVocab.GATES_CARD_WIDTH if gates else HudCampStoryVocab.WARNING_CARD_WIDTH
-	custom_minimum_size = Vector2(width, 0.0)
+	custom_minimum_size = Vector2(_width(), 0.0)
 	var box := HudStyle.card_stylebox()
 	box.bg_color = HudStyle.PANEL_SOLID
 	box.border_color = HudStyle.DANGER if gates else HudStyle.WARN
@@ -73,7 +92,7 @@ func render(model: Dictionary) -> void:
 		HudCampStoryVocab.TITLE_FONT_SIZE, HudStyle.DANGER if gates else HudStyle.WARN, "Title")
 	column.add_child(_title_label)
 	column.add_child(_label(String(model.get(M_HEADLINE, "")), HudCampStoryVocab.HEADLINE_FONT_SIZE, HudStyle.INK,
-		"Headline"))
+		"Headline", true))
 	if gates:
 		column.add_child(_label(String(model.get(M_SUB, "")), HudCampStoryVocab.BODY_FONT_SIZE, HudStyle.INK_DIM, "Sub",
 			true))
@@ -97,7 +116,10 @@ func _hint(model: Dictionary) -> String:
 		return HudCampStoryVocab.HINT_SCOUTS
 	return HudCampStoryVocab.HINT_DEFAULT
 
-func _label(text: String, font_size: int, ink: Color, node_name: String, wrap: bool = false) -> Label:
+## `wrap_width` is the width a wrapped label asks for (`0.0` = the card's whole inner width); a label in a column asks for
+## the column's, or the row's minimum would be the sum of full-width labels.
+func _label(text: String, font_size: int, ink: Color, node_name: String, wrap: bool = false,
+		wrap_width: float = 0.0) -> Label:
 	var label := Label.new()
 	label.name = node_name
 	label.text = text
@@ -105,7 +127,8 @@ func _label(text: String, font_size: int, ink: Color, node_name: String, wrap: b
 	label.add_theme_color_override("font_color", ink)
 	if wrap:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.custom_minimum_size = Vector2(HudCampStoryVocab.WARNING_CARD_WIDTH - 2.0 * HudCampStoryVocab.CARD_PADDING, 0.0)
+		label.custom_minimum_size = Vector2(
+			wrap_width if wrap_width > 0.0 else _width() - 2.0 * HudCampStoryVocab.CARD_PADDING, 0.0)
 	return label
 
 ## "WHAT WE SAW" and "WHAT WE DON'T KNOW", side by side.
@@ -117,10 +140,11 @@ func _build_two_columns(model: Dictionary) -> Control:
 		var col := VBoxContainer.new()
 		col.name = String(part[2])
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.custom_minimum_size = Vector2((HudCampStoryVocab.WARNING_CARD_WIDTH - 3.0 * HudCampStoryVocab.CARD_PADDING)
+		col.custom_minimum_size = Vector2((_width() - 3.0 * HudCampStoryVocab.CARD_PADDING)
 			* 0.5, 0.0)
 		col.add_child(_label(String(part[0]), HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM, "Heading"))
-		col.add_child(_label(String(part[1]), HudCampStoryVocab.BODY_FONT_SIZE, HudStyle.INK, "Body", true))
+		col.add_child(_label(String(part[1]), HudCampStoryVocab.BODY_FONT_SIZE, HudStyle.INK, "Body", true,
+			col.custom_minimum_size.x))
 		row.add_child(col)
 	return row
 
@@ -151,13 +175,18 @@ func _build_buttons(model: Dictionary) -> Control:
 	var scouts_free := bool(model.get(M_SCOUTS_FREE, true))
 	var scouts := _button("Scouts", HudCampStoryVocab.SCOUTS_DONE if scouts_done else HudCampStoryVocab.SCOUTS_TEXT,
 		"ghost", HudCampStoryVocab.SCOUTS_TOOLTIP if scouts_free else HudCampStoryVocab.SCOUTS_NONE_FREE)
-	scouts.disabled = scouts_done or not scouts_free
+	var answer := String(model.get(M_ANSWER, ""))
+	scouts.disabled = (scouts_done or not scouts_free) and answer == ""
+	if answer == HudCampStoryVocab.CHOICE_RECON:
+		HudStyle.outline_button(scouts, HudStyle.HEALTHY)
 	scouts.pressed.connect(func() -> void: scouts_requested.emit())
 	row.add_child(scouts)
 	var ignored := bool(model.get(M_IGNORED, false))
 	var ignore := _button("MeanNoHarm", HudCampStoryVocab.MEAN_NO_HARM_DONE if ignored
 		else HudCampStoryVocab.MEAN_NO_HARM_TEXT, "ghost", HudCampStoryVocab.MEAN_NO_HARM_TOOLTIP)
-	ignore.disabled = ignored
+	ignore.disabled = ignored and answer == ""
+	if answer == HudCampStoryVocab.CHOICE_IGNORE:
+		HudStyle.outline_button(ignore, HudStyle.HEALTHY)
 	ignore.pressed.connect(func() -> void: ignore_requested.emit())
 	row.add_child(ignore)
 	return row
@@ -180,6 +209,7 @@ func _build_choices(model: Dictionary) -> Control:
 	grid.add_theme_constant_override("h_separation", HudCampStoryVocab.CARD_SEPARATION)
 	grid.add_theme_constant_override("v_separation", HudCampStoryVocab.CARD_SEPARATION)
 	var picked := String(model.get(M_CHOICE, HudCampStoryVocab.CHOICE_HOLD))
+	var answer := String(model.get(M_ANSWER, ""))
 	var subs: Dictionary = model.get(M_CHOICE_SUBS, {})
 	for choice in HudCampStoryVocab.CHOICES:
 		var card := Button.new()
@@ -189,6 +219,8 @@ func _build_choices(model: Dictionary) -> Control:
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.CHOICE_MIN_HEIGHT)
 		HudStyle.apply_button(card, "primary" if choice == picked else "ghost")
+		if choice == answer:
+			HudStyle.outline_button(card, HudStyle.HEALTHY)
 		var inner := VBoxContainer.new()
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -201,7 +233,7 @@ func _build_choices(model: Dictionary) -> Control:
 		inner.add_child(title)
 		var sub := _label(String(subs.get(choice, "")), HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM,
 			"ChoiceSub", true)
-		sub.custom_minimum_size = Vector2((HudCampStoryVocab.GATES_CARD_WIDTH - 3.0 * HudCampStoryVocab.CARD_PADDING)
+		sub.custom_minimum_size = Vector2((_width() - 3.0 * HudCampStoryVocab.CARD_PADDING)
 			* 0.5 - 2.0 * HudCampStoryVocab.CARD_SEPARATION, 0.0)
 		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.add_child(sub)

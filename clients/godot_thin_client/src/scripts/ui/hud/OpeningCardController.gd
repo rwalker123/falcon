@@ -47,6 +47,7 @@ signal narration_stopped
 # --- Collaborators handed in by HudLayer ---
 var _host: Node = null
 var _loadout: StartingLoadoutController = null
+var _stage: StageController = null
 var _panel: OpeningCardPanel = null
 
 # --- One world's opening ---
@@ -64,9 +65,10 @@ var _shown: bool = false
 ## A `_resolve` is already queued for the end of this frame.
 var _resolve_queued: bool = false
 
-func setup(host: Node, loadout: StartingLoadoutController) -> void:
+func setup(host: Node, loadout: StartingLoadoutController, stage: StageController) -> void:
 	_host = host
 	_loadout = loadout
+	_stage = stage
 
 # ---- ingest -----------------------------------------------------------------
 
@@ -110,6 +112,7 @@ func reset_world_state() -> void:
 	_held_band = HudConst.NO_BAND_ID
 	_released_without_story = false
 	_shown = false
+	_stage.withdraw(HudStageVocab.ID_OPENING)
 	if _panel != null and is_instance_valid(_panel):
 		_panel.close()
 	narration_stopped.emit()
@@ -155,6 +158,11 @@ func _resolve() -> void:
 	_shown = true
 	_loadout.collapse()
 	_ensure_panel()
+	# The opening is the game speaking: on a busy stage it waits its turn. Not parkable -- every way off it hands off
+	# to the outfitting card, so the stage's "not now" is the same hand-off as its button.
+	_stage.ask(HudStageVocab.ID_OPENING, _panel, HudStageVocab.TITLE_OPENING, _present, _panel.dismiss, false)
+
+func _present() -> void:
 	_panel.show_lines(_story)
 	narration_requested.emit(PackedStringArray(_story))
 
@@ -169,4 +177,5 @@ func _ensure_panel() -> void:
 ## The hand-off does NOT stop the voice: the opening lines keep playing while the player picks kits.
 ## Only a newer `speak` or a world reset (`reset_world_state`) cuts them off.
 func _on_handed_off() -> void:
+	_stage.withdraw(HudStageVocab.ID_OPENING)
 	_loadout.open_band(_held_band)
