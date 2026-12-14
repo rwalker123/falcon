@@ -93,8 +93,10 @@ func refit_room() -> void:
 		return
 	var rect := stage_rect()
 	_strip.position = rect.position
-	_strip.size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
+	# The minimum FIRST: a Control's size is clamped to its current minimum, so a stage that narrowed would
+	# keep the strip at the old, wider minimum if the size were assigned before it.
 	_strip.custom_minimum_size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
+	_strip.size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
 	var top := HudStageVocab.STRIP_HEIGHT + HudStageVocab.STRIP_GAP
 	_region.position = rect.position + Vector2(0.0, top)
 	_region.size = Vector2(rect.size.x, maxf(rect.size.y - top, 0.0))
@@ -106,6 +108,9 @@ func _refit(entry: Dictionary) -> void:
 	var node: Control = entry["node"]
 	if node == null or not is_instance_valid(node):
 		return
+	# A surface that wraps to the room is told how wide it is (a card of fixed-width labels re-renders to it).
+	if node.has_method("set_room_width"):
+		node.call("set_room_width", _region.size.x)
 	if node.has_method("refit"):
 		node.call("refit")
 	else:

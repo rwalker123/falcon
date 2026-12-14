@@ -641,6 +641,10 @@ func _rerender_state() -> void:
 	h._hud.update_band_alerts([_crafting_band()])
 	h._hud.open_crafting_panel(_crafting_band())
 	await h._settle()
+	# The room this reservation leaves is narrower than the table's nominal width, so the panel lays itself out
+	# again once it sees the room settle (stacked rail, scaled columns): one more frame before the scroll offset
+	# can be staged.
+	await h._settle()
 	await _assert_the_re_render_keeps_the_players_place()
 
 	h._hud.close_crafting_panel()
@@ -3783,19 +3787,15 @@ func _assert_the_kits_group_reads(panel: CraftingPanel) -> void:
 				_effective_alpha(_label_with_text(panel, "Ranging kit"))],
 		is_equal_approx(_effective_alpha(_label_with_text(panel, "Tillage kit")), 1.0)
 			and is_equal_approx(_effective_alpha(_label_with_text(panel, "Ranging kit")), 1.0))
-	# Wayfinding: nobody has the gear -> the pill.
-	h._assert_hud("crafting/kits — a kit nothing claims is quiet: Not used / Not in use, no `without` (%s / %s)"
-			% [_owned_of(panel, KIT_WAYFINDING),
-				_text_of(_by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_WAYFINDING))],
+	# Wayfinding: nobody has the gear -> the pill, and NO `Not in use` note repeating it under Make.
+	h._assert_hud("crafting/kits — a kit nothing claims says Not used once: the pill, no note under Make (%s)"
+			% [_owned_of(panel, KIT_WAYFINDING)],
 		_owned_of(panel, KIT_WAYFINDING) == "Not used"
-			and _text_of(_by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_WAYFINDING)) == "Not in use"
-			and (_by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_WAYFINDING) as Label).get_theme_color(
-				"font_color") == HudStyle.INK_FAINT)
-	# Ranging: nobody on the job -> Not used, and a faint No-<noun>-yet.
-	h._assert_hud("crafting/kits — …and so is one nobody's job uses (%s / %s)"
-			% [_owned_of(panel, KIT_RANGING), _text_of(_by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_RANGING))],
+			and _by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_WAYFINDING) == null)
+	# Ranging: nobody on the job -> the same single statement.
+	h._assert_hud("crafting/kits — …and so is one nobody's job uses (%s)" % [_owned_of(panel, KIT_RANGING)],
 		_owned_of(panel, KIT_RANGING) == "Not used"
-			and _text_of(_by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_RANGING)) == "Not in use")
+			and _by_meta(panel, HudCraftingVocab.KIT_REASON_META, KIT_RANGING) == null)
 
 func _assert_the_picker_opens_on_one_kit(panel: CraftingPanel) -> void:
 	var picker := _by_meta(panel, HudCraftingVocab.KIT_PICKER_META, KIT_STALKING)

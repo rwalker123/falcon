@@ -10,7 +10,7 @@ extends RefCounted
 ## `Main.escape_claimant`, the stage's step in the chain.
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 31
+const EXPECTED_CHECKPOINTS := 33
 
 const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -62,6 +62,8 @@ func _two_surfaces(stage: StageController) -> void:
 		banner != null and stage.strip().get_global_rect().position.y >= banner.get_global_rect().end.y)
 	h._assert_hud("stage: only the showing screen is drawn",
 		h._hud.knowledge_panel().panel().is_visible_in_tree() and not h._hud.crafting_panel().panel().is_visible_in_tree())
+	var narrow_chapter := preload("res://tools/ui_preview/chapters/stage_narrow.gd")
+	narrow_chapter.assert_strip_and_clear(h, "two surfaces", h._hud.knowledge_panel().panel())
 	await h._save("stage_two_surfaces")
 
 ## A question arrives while screens are open: it stays off the stage, raises the badge and an orb row.

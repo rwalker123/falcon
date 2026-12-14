@@ -134,6 +134,11 @@ func _fit_card() -> void:
 	if _card == null or _body == null:
 		return
 	var card_style := HudStyle.card_stylebox()
+	# Never wider than the stage: the nominal width yields to a narrower room, and the text wraps to it.
+	var room := _card.available_room(CARD_ROOM_MARGIN)
+	_card.target_width = minf(CARD_WIDTH, room.size.x)
+	_card.max_width = room.size.x
+	_card.fit_width(0.0, 0.0)
 	var chrome := card_style.content_margin_top + card_style.content_margin_bottom + CARD_EXTRA_PADDING
 	_card.fit_to_content(_body.get_combined_minimum_size().y, chrome, _scroll)
 	_place()

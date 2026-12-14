@@ -31,6 +31,8 @@ var stack_below: Control = null
 var overlay_room: Control = null
 ## A STAGE surface sits centred in the stage's region, vertically as well as across; a card stacked under a sibling
 ## (the order of battle) keeps its top-aligned placement.
+## The width the card is built at; `refit` lowers `target_width` under it when the stage is narrower.
+var _nominal_width := 0.0
 var centre_vertically: bool = false
 
 func _bounds_rect() -> Rect2:
@@ -49,6 +51,7 @@ static func _opaque_stylebox() -> StyleBoxFlat:
 func configure(node_name: String, title_text: String, width: float, placement_x: float) -> void:
 	name = node_name
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_nominal_width = width
 	target_width = width
 	min_height = HudBattleVocab.CARD_MIN_HEIGHT
 	bottom_margin = HudBattleVocab.CARD_MARGIN
@@ -161,7 +164,9 @@ func refit() -> void:
 	var room := available_room(HudBattleVocab.CARD_MARGIN)
 	var chrome := HudStyle.card_stylebox().get_minimum_size()
 	var pad_extra := Vector2(HudBattleVocab.CARD_BODY_PADDING * 2.0, HudBattleVocab.CARD_BODY_PADDING * 2.0)
-	max_width = maxf(room.size.x, target_width)
+	# Never wider than the stage: the nominal width yields to a narrower room.
+	target_width = minf(_nominal_width, room.size.x)
+	max_width = room.size.x
 	fit_width(_body.get_combined_minimum_size().x + pad_extra.x,
 		chrome.x + _scroll.get_v_scroll_bar().get_combined_minimum_size().x)
 	# The top first: a card stacked under a sibling has only the room BELOW it, and its body scrolls
