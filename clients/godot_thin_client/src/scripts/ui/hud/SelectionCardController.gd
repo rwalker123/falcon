@@ -333,21 +333,38 @@ func _select_army_row(row: Dictionary) -> void:
 func apply_army_row(row: Dictionary) -> void:
 	_selection.note_choice_tile(_selected_tile_coords())
 	if String(row["side"]) == HudArmyVocab.SIDE_OWN:
-		# My army has no card of its own: the land is the lit subject and the order of battle opens on the unit
-		# the row is named after.
-		select_land_subject()
+		# My army row is the lit subject (a short card, no Attack) and the order of battle opens on the unit the row
+		# is named after. Lighting it replaces any band/herd subject, so no stale card stays up.
+		_selection.select_army(row.duplicate(true))
 		emit_signal("army_unit_requested", row)
 		return
 	_selection.select_army((row["unit"] as Dictionary).duplicate(true))
 
 ## A new `sighted_armies` list: the lit army follows it, or the card falls back to the land when it left the list.
 func refresh_army(sighted: Array) -> void:
-	if not _selection.has_army():
+	# My own army row is not in the sighted list; `refresh_own_army` follows it.
+	if not _selection.has_army() or _is_own_army(_selection.army()):
 		return
 	var id := int(_selection.army().get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
 	for army in sighted:
 		if int((army as Dictionary).get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == id:
 			_selection.select_army((army as Dictionary).duplicate(true))
+			emit_signal("subject_changed")
+			return
+	select_land_subject()
+	emit_signal("subject_changed")
+
+func _is_own_army(army: Dictionary) -> bool:
+	return String(army.get("side", "")) == HudArmyVocab.SIDE_OWN
+
+## A new `army` section: the lit own army row follows the units now on its hex, and the card falls back to the land
+## when none of my units stand there any more.
+func refresh_own_army() -> void:
+	if not _selection.has_army() or not _is_own_army(_selection.army()):
+		return
+	for row in armies_here():
+		if String((row as Dictionary)["side"]) == HudArmyVocab.SIDE_OWN:
+			_selection.select_army((row as Dictionary).duplicate(true))
 			emit_signal("subject_changed")
 			return
 	select_land_subject()
@@ -444,8 +461,8 @@ func _subject_row_descriptors() -> Array:
 		rows.append({"key": ["header", "armies"], "kind": "header", "title": HudArmyVocab.ARMIES_HEADER,
 			"count": armies.size()})
 	for army_row in armies:
-		var lit: bool = _selection.has_army() and String(army_row["side"]) == HudArmyVocab.SIDE_OTHER \
-			and int(_selection.army().get(HudArmyVocab.SIGHTED_FACTION_KEY, -1)) == int(army_row["faction"])
+		var lit: bool = _selection.has_army() \
+			and ArmyTree.occupant_key(_selection.army()) == ArmyTree.occupant_key(army_row)
 		rows.append({"key": ["army", army_row["key"], army_row["id"], lit, army_row["name"],
 			army_row["warriors"], army_row["count"]], "kind": "army", "data": army_row, "lit": lit})
 	if not _selection.roster_herds().is_empty():

@@ -1201,8 +1201,8 @@ battle). Mine reads `Your army · <name>`: the lowest unit above all of my units
 `N units` when that is the people's box; the count is total soldiers, the hover states unit count, soldiers and the shared
 status. Another people's reads `<people> army` with its sighted units' summed size, the hover stating unit count and in
 sight / last seen N turns ago. The row has no icon: no symbol reads as a leader, so the mark slot stays empty.
-Choosing mine lights the land and opens the order of battle on the row's unit (`army_unit_requested` →
-`OrderOfBattleController.show_unit`); choosing another people's lights `HudSelectionState.SUBJECT_ARMY`: a read-only
+Choosing mine lights `HudSelectionState.SUBJECT_ARMY` holding my row — a short card (`HudArmyVocab.own_card_lines`: Army, Soldiers, Units when more than one, Status when shared; no Attack) — and opens the order of battle on the row's unit (`army_unit_requested` →
+`OrderOfBattleController.show_unit`), from the map ring stop and the panel row alike; rows are lit by `ArmyTree.occupant_key` match on both sides. `refresh_army` leaves an own army alone; `refresh_own_army` (called from `Hud.update_army`) re-selects it while my units remain on its hex and falls back to the land when none do. Choosing another people's lights `SUBJECT_ARMY` too: a read-only
 drawer card for that people's FIRST sighted unit (`HudArmyVocab.sighted_card_lines`) with `Attack` while it is in sight.
 A hex with exactly one army row and no band selects it on arrival. A row click emits
 `roster_occupant_selected("army", ArmyTree.occupant_key(row))`, which re-anchors the map's select-then-cycle on the army

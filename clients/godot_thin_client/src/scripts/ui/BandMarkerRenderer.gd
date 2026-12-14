@@ -53,7 +53,7 @@ func draw_primary_bands(radius: float, origin: Vector2) -> void:
 	# parties draw no band token. A foreign army or recon party has no band row at all (the sim publishes it
 	# only as a sighted army), so every foreign row here is a real camp.
 	for unit in _view.units:
-		if UnitSymbolRenderer.is_scout_party(unit):
+		if UnitSymbolRenderer.is_scout_party(unit) or HudExpeditionVocab.is_army_march_party(unit):
 			continue
 		# Fog: a FOREIGN band on a hex you can't currently see isn't drawn (it used to render straight
 		# through the fog). Your OWN bands always draw — see `_view._unit_hidden_by_fog`.

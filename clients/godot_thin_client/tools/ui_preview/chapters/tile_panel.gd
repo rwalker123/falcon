@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 143
+const EXPECTED_CHECKPOINTS := 144
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -1005,6 +1005,16 @@ func _army_cycle_row_identity(descriptor: Dictionary) -> String:
 			return "herd:%s" % String((descriptor["data"] as Dictionary).get("id", ""))
 	return ""
 
+## True when the HUD's subject is MY army row and the panel lights that row.
+func _own_army_lit(harness) -> bool:
+	var sel = harness._hud._selection
+	if sel._selected_subject != HudSelectionState.SUBJECT_ARMY or String(sel.army().get("side", "")) != HudArmyVocab.SIDE_OWN:
+		return false
+	for d in harness._hud._selectioncard._subject_row_descriptors():
+		if String(d["kind"]) == "army" and String(d["data"]["side"]) == HudArmyVocab.SIDE_OWN:
+			return bool(d["lit"])
+	return false
+
 func _army_cycle_snapshot() -> Dictionary:
 	var snap := _cycle_map_snapshot()
 	# ONE herd: the smallest hex that has a band, an own unit, a sighted army and a herd.
@@ -1124,16 +1134,14 @@ func _run_army_cycle() -> void:
 		unmapped.is_empty())
 	h._assert_hud("army cycle: re-clicking visits every row the panel lists (UNREACHED: %s)" % str(unreached),
 		unreached.is_empty() and visited.size() == ring.size())
-	# The map's own-unit stop lights the LAND (no stale band card), and stays land across a snapshot.
-	m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)   # from the band to the own unit
+	# The map's own-army stop lights the OWN ARMY ROW (SUBJECT_ARMY, side own), and stays lit across a snapshot.
+	m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)   # from the band to the own army
 	await h._settle()
 	var own_payload: Dictionary = m.refresh_selection_payload()
 	h._hud.reapply_selection(String(own_payload.get("kind", "none")), own_payload.get("data", {}))
 	await h._settle()
-	var own_sel = h._hud._selection
-	h._assert_hud("army cycle: the map's own-unit stop lights the LAND with nothing else lit, across a snapshot round trip",
-		_army_cycle_selected_identity(m) == expected[1] and own_sel._selected_subject == HudSelectionState.SUBJECT_LAND \
-		and own_sel._selected_unit.is_empty() and own_sel._selected_herd.is_empty() and own_sel._selected_army.is_empty())
+	h._assert_hud("army cycle: the map's own-army stop lights SUBJECT_ARMY (side own) with its row lit, across a snapshot round trip",
+		_army_cycle_selected_identity(m) == expected[1] and _own_army_lit(h))
 	# A panel UNITS-row click re-anchors the ring: pick the own unit's row, re-click, land on the next member.
 	var own_row: Dictionary = {}
 	for row in h._hud._selectioncard.armies_here():
@@ -1142,6 +1150,11 @@ func _run_army_cycle() -> void:
 	h._hud._selectioncard._on_army_row_pressed(own_row)
 	h._assert_hud("army cycle: a UNITS row click re-anchors the map on that army",
 		m.selected_army_key == own_key)
+	var row_payload: Dictionary = m.refresh_selection_payload()
+	h._hud.reapply_selection(String(row_payload.get("kind", "none")), row_payload.get("data", {}))
+	await h._settle()
+	h._assert_hud("army cycle: the own army row click lights SUBJECT_ARMY (side own), its row lit, across a snapshot round trip",
+		_own_army_lit(h))
 	m.handle_hex_click(CYCLE_TILE.x, CYCLE_TILE.y, MOUSE_BUTTON_LEFT)
 	h._assert_hud("army cycle: re-clicking after the own-unit row lands on the NEXT ring member",
 		_army_cycle_selected_identity(m) == expected[2])

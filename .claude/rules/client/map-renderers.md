@@ -61,7 +61,7 @@ panel, so membership is one rule with no fog gate of its own. An army's identity
 `"own"` or `"other:<faction>"`. MapView holds it as `selected_army_key`, mutually exclusive with `selected_unit_id` /
 `selected_herd_id` (all three empty = the land). The army stop emits `army_selected(row)` → `Main` →
 `Hud.show_army_selection` → `SelectionCardController.apply_army_row`, which does what a panel row click does: mine
-lights the land and opens the order of battle on the row's unit; another people's lights the read-only card for its first
+lights `SUBJECT_ARMY` with a short own card (`HudArmyVocab.own_card_lines`: Army, Soldiers, Units when more than one, Status when shared; no Attack) and opens the order of battle on the row's unit; another people's lights the read-only card for its first
 sighted unit. It does not echo `roster_occupant_selected` back; a panel row click emits it with the `army` kind so the
 ring re-anchors. `ui_preview`'s `tile_panel` chapter walks every selectable `_subject_row_descriptors` kind through an
 explicit table and fails on an unmapped kind.

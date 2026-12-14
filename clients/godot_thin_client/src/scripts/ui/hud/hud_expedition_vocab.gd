@@ -36,6 +36,13 @@ const EXPEDITION_MISSION_STATION := "station"
 ## carrying this mission is kept out of every band list.
 const EXPEDITION_MISSION_ATTACK := "attack"
 
+## Whether a population row (`units` entry) is an army's march party. THE ONE PREDICATE: the band list, the
+## re-click ring, the band token and the scout-party symbol all ask it, so none of them can disagree about whether
+## the party is a band. The unit symbol is its only mark on the map.
+static func is_army_march_party(unit: Dictionary) -> bool:
+	return bool(unit.get("is_expedition", false)) \
+		and String(unit.get("expedition_mission", "")) == EXPEDITION_MISSION_ATTACK
+
 ## **AN ENVOY** (early diplomacy C2): a party with no cargo that walks a treaty proposal to another people's
 ## band and posts it on arrival. It carries `envoy_terms` on its cohort row.
 const EXPEDITION_MISSION_ENVOY := "envoy"

@@ -8527,7 +8527,85 @@ func _unit_symbol_states() -> void:
 		UnitSymbolRenderer.style.function_keys().size() == 26 and UnitSymbolRenderer.style.modifier_keys().size() == 7)
 	await _unit_symbol_camp_states()
 	await _camp_story_marks_state()
+	await _unit_symbol_shared_hex_state()
 	await _unit_symbol_legend_state()
+
+## **ONE HEX, EVERY OCCUPANT -- A CITY BAND, AN OWN UNIT, A HERD AND A WOOD WORKING.** The unit symbol's fan is an
+## occupant of the hex's secondary slot system (it claims a slot ahead of herds, food and workings), so on a crowded
+## hex it must sit in a slot of its own and the herd and the working in theirs. A marching party (an `attack`
+## expedition) is the army's own march, drawn as the symbol and never as a band token or a recon symbol.
+const SHARED_HEX := Vector2i(8, 6)
+const SHARED_BAND_ENTITY := 31
+const SHARED_UNIT_ID := 5
+const SHARED_UNIT_WARRIORS := 6
+const SHARED_HERD_ID := "game_deer_shared"
+const SHARED_MARCH_TILE := Vector2i(12, 9)
+const SHARED_MARCH_ENTITY := 32
+const SHARED_MARCH_SIZE := 6
+
+func _snapshot_shared_hex() -> Dictionary:
+	var snap := _snapshot_workings(GRID_W, GRID_H, [WORKING_MATERIAL_WOOD])
+	var band: Dictionary = snap["populations"][0]
+	var worked: Vector2i = _work_grid_center(GRID_W, GRID_H) + WORKING_WORKED_OFFSET
+	band["current_x"] = worked.x
+	band["current_y"] = worked.y
+	band["id"] = "Rushford"
+	(band["labor_assignments"] as Array)[0]["target_x"] = worked.x
+	(band["labor_assignments"] as Array)[0]["target_y"] = worked.y
+	(band as Dictionary).merge(_with_stage(band, STAGE_VILLAGE), true)
+	snap["herds"] = [RUNG_FX.stamp_herd({"id": SHARED_HERD_ID, "label": "Red Deer", "x": worked.x, "y": worked.y,
+		"biomass": 800.0, "huntable": true})]
+	var march := _expedition(SHARED_MARCH_ENTITY, SHARED_MARCH_TILE.x, SHARED_MARCH_TILE.y, "outbound")
+	march["id"] = "2nd Ten"
+	march["size"] = SHARED_MARCH_SIZE
+	march["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_ATTACK
+	(snap["populations"] as Array).append(march)
+	return snap
+
+func _unit_symbol_shared_hex_state() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.set_labor_pending({})
+	_map.set_faction_knowledge({})
+	_map.selected_herd_id = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var hex: Vector2i = _work_grid_center(GRID_W, GRID_H) + WORKING_WORKED_OFFSET
+	_display_snapshot(_snapshot_shared_hex())
+	var unit := _symbol_unit(SHARED_UNIT_ID, "2nd Ten", "unit", 0, hex, SHARED_UNIT_WARRIORS, 1, "marching")
+	_map.set_army_units([_symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4), unit])
+	_map.set_sighted_armies([])
+	_map.set_battle_rows([])
+	_map.selected_unit_id = -1
+	_map._fit_map_to_view()
+	await _settle()
+	await _save("map_unit_symbols_shared_hex")
+	var fan_slot: int = _map.secondary_slot_of(_map.secondary_army_key(hex.x, hex.y))
+	var herd_slot: int = _map.secondary_slot_of(_map.secondary_herd_key(SHARED_HERD_ID))
+	var wood_slot: int = _map.secondary_slot_of(_map.secondary_working_key(hex.x, hex.y, WORKING_MATERIAL_WOOD))
+	_assert_map("shared hex - the unit's symbol claims a secondary slot (got %d)" % fan_slot, fan_slot >= 0)
+	_assert_map("shared hex - the herd (slot %d) and the working (slot %d) each hold a slot of their own"
+		% [herd_slot, wood_slot], herd_slot >= 0 and wood_slot >= 0)
+	_assert_map("shared hex - the symbol's slot (%d) differs from the herd's (%d) and the working's (%d)"
+		% [fan_slot, herd_slot, wood_slot], fan_slot != herd_slot and fan_slot != wood_slot and herd_slot != wood_slot)
+	_assert_map("shared hex - the symbol claims its slot BEFORE the herd and the working",
+		fan_slot < herd_slot and fan_slot < wood_slot)
+	var specs: Array = _map.unit_symbol_specs()
+	var own := _symbol_spec(specs, SHARED_UNIT_ID, UnitSymbolRenderer.SIDE_OWN)
+	_assert_map("shared hex - the unit draws as an army symbol at %d soldiers" % SHARED_UNIT_WARRIORS,
+		not own.is_empty() and int(own.get(UnitSymbolRenderer.SPEC_WARRIORS, -1)) == SHARED_UNIT_WARRIORS)
+	var recon_specs := 0
+	for spec in specs:
+		if int(spec.get(UnitSymbolRenderer.SPEC_LEVEL, 0)) == UnitSymbolRenderer.LEVEL_TEAM:
+			recon_specs += 1
+	_assert_map("shared hex - an attack march party draws no recon (team-mark) symbol (%d)" % recon_specs,
+		recon_specs == 0)
+	_assert_map("shared hex - an attack march party is not a unit on its hex and draws no band token",
+		_map._units_on_tile(SHARED_MARCH_TILE.x, SHARED_MARCH_TILE.y).is_empty()
+		and not _map.band_label_tiles().has(SHARED_MARCH_TILE))
+	_assert_map("shared hex - the city band keeps its token on the same hex",
+		_map.band_label_tiles().has(hex))
+
 
 ## **THE GUARD AT HOME, THE SALLY, THE ENEMY AT THE GATES -- ONE SYMBOL EACH, THE CAMP'S TENT UNTOUCHED.** The home guard
 ## standing in camp draws nothing (the tent says so); out on the next hex it is a symbol; an enemy army standing at the

@@ -45,11 +45,19 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
 - **SECONDARY — herds / food sites / wondrous sites / worked WORKINGS** ring the hex in **fixed edge
   slots**
   (`SECONDARY_SLOT_OFFSETS`, near the hex corners), computed once per frame in
-  `_compute_secondary_slots` by category priority **sacred → wonder → food → herd → working** (sequential fill,
+  `_compute_secondary_slots` by category priority **sacred → army → wonder → food → herd → working** (sequential fill,
   so icons never jump frame-to-frame). Cap `SECONDARY_VISIBLE_CAP` (3) visible icons; extras
   collapse into a `+N` overflow chip (`_draw_secondary_overflow`). Glyphs drop the old dark
   backing disc for a 1px drop shadow (`_draw_marker_glyph`). Herd migration arrow is thinner
   and only drawn on the hovered/selected herd tile. The `×N`/`+N` pills share `_draw_count_pill`.
+- **A unit symbol's fan is an occupant of that same slot system** (`SecondaryMarkerRenderer.army_key(x, y)`,
+  `"army:x,y"`, one per hex): `UnitSymbolRenderer.prepare()` builds the frame's specs and returns the hexes with a
+  non-home fan, `MapView` hands them to `set_army_tiles` ahead of `compute_slots`, and `_draw_fan` anchors at
+  `slot_center` of the fan's slot, so it never lands on a herd, food site or working. The urn keeps slot 0 (it draws
+  at every zoom); armies come right after it. Below `ICON_MIN_DETAIL_RADIUS` no slot exists and the fan takes
+  `FAR_ZOOM_SLOT`. There are no fixed anchors. `MapView._draw` paints the unit symbols and `CampStoryRenderer` after
+  `draw_scout_markers`, so no secondary marker paints over a fan; the heading arrows are drawn from the symbol's
+  position and follow it, the battle ring stays on the hex centre (`CampStoryRenderer` holds no unit anchor).
   The **working** category is the fourth and last — see "A WORKING gets a marker only where a crew is
   on it" below.
 - **Selected + hovered hex outline** (`_draw_tile_selection_highlight`, reusing `_outline_hex`):
@@ -599,4 +607,4 @@ mortar, maintenance, cbrn, aviation_fixed, missile, signal, transportation and s
 
 `CampStoryRenderer` (owned by `MapView`, drawn after the unit symbols) draws from the story controller's `map_story()` pushed through `Hud.camp_story_map_changed` to `Main` to `MapView.set_camp_story`: a **dashed reach ring** (`REACH_RING_HEXES`) round a camp an army closes on with an arrow from the army, the occupier's **flag** over an occupied camp, and a **battlefield mark** that fades over `BATTLEFIELD_MARK_TURNS`. The story is replaced whole.
 
-**Scout parties are NATO symbols too.** `UnitSymbolRenderer.build_specs` takes the viewer's own scouting expeditions (an expedition on none of the named missions) as `KIND_SCOUTS` specs: the `reconnaissance` icon, the APP-6 team mark `Ø` in the level slot (`LEVEL_TEAM`), a heading arrow to the army it follows (`expedition_follow_unit`), caption `Recon` when following and `Scout` otherwise. Another people's sighted scouts (sighted `kind` = `scouts`) are a diamond in their colour captioned `their recon`; a scouts entry never raises a camp warning. `kind` (`SightedArmyState.kind`, "army" or "scouts"; a scouts entry has `levelWord` "recon", status "following" and a synthetic unit key near 2^62 + band id) and `expedition_follow_unit` (`PopulationCohortState.expeditionFollowUnit`, the followed army's key in the same key space as `SightedArmyState.unit`) are decoded by `dict/battles.rs` / `dict/population.rs`. A scouts entry is targetable like an army (`OrderOfBattleController._targetable`) and its picker option and card read hands, not warriors. A following own party reads "Recon (following <army>)" in `DetailFormat.party_mission_label`, naming the army through `HudBandLaborState.sighted_army_name`.
+**Scout parties are NATO symbols too.** `UnitSymbolRenderer.build_specs` takes the viewer's own scouting expeditions (an expedition on none of the named missions; an `attack` march party is never one — `HudExpeditionVocab.is_army_march_party` is the one predicate, shared with `MapView._units_on_tile` and `BandMarkerRenderer.draw_primary_bands`, so a march party draws neither a recon symbol nor a band token, only its army's symbol) as `KIND_SCOUTS` specs: the `reconnaissance` icon, the APP-6 team mark `Ø` in the level slot (`LEVEL_TEAM`), a heading arrow to the army it follows (`expedition_follow_unit`), caption `Recon` when following and `Scout` otherwise. Another people's sighted scouts (sighted `kind` = `scouts`) are a diamond in their colour captioned `their recon`; a scouts entry never raises a camp warning. `kind` (`SightedArmyState.kind`, "army" or "scouts"; a scouts entry has `levelWord` "recon", status "following" and a synthetic unit key near 2^62 + band id) and `expedition_follow_unit` (`PopulationCohortState.expeditionFollowUnit`, the followed army's key in the same key space as `SightedArmyState.unit`) are decoded by `dict/battles.rs` / `dict/population.rs`. A scouts entry is targetable like an army (`OrderOfBattleController._targetable`) and its picker option and card read hands, not warriors. A following own party reads "Recon (following <army>)" in `DetailFormat.party_mission_label`, naming the army through `HudBandLaborState.sighted_army_name`.

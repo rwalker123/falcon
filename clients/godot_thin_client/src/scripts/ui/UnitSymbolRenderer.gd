@@ -93,10 +93,11 @@ const LOD_NEAR := 2
 ## The frame's half width, as a share of the hex radius, and its floor in pixels (a far-zoom hex is tiny).
 const FRAME_HALF_SHARE := 0.42
 const FRAME_HALF_MIN := 3.0
-## Where the first symbol sits against the hex centre when a band token holds the middle, and the fan step.
-## (above the token, so the frame and its strength bar clear the token and its name pill below it)
-const ANCHOR_WITH_BAND := Vector2(-0.40, -0.66)
-const ANCHOR_ALONE := Vector2.ZERO
+## The fan sits in the hex's SECONDARY SLOT system (`SecondaryMarkerRenderer.compute_slots`): it claims a slot ahead of
+## every herd, food site, wonder and working (the panel's order), so a herd is never drawn on it. Where there is no slot
+## to ask (far zoom suppresses the slot pass), it takes this one (upper right; the sacred-ground urn holds slot 0).
+const FAR_ZOOM_SLOT := 1
+## The fan step.
 const FAN_STEP := Vector2(-0.12, -0.10)
 const FAN_MAX_CARDS := 3
 const FAN_BEHIND_TINT := Color(0.62, 0.62, 0.62, 1.0)
@@ -316,6 +317,10 @@ func _scout_parties() -> Array:
 static func is_scout_party(unit: Dictionary) -> bool:
 	if not bool(unit.get("is_expedition", false)) or not HudConst.is_player_unit(unit):
 		return false
+	# An army's march party is the ARMY (its unit symbol is drawn from the army section), not a scouting party: read as
+	# one it drew a second, recon-marked symbol (`Ø`) whose count was the party row's own `size`.
+	if HudExpeditionVocab.is_army_march_party(unit):
+		return false
 	var mission := String(unit.get("expedition_mission", ""))
 	return not (mission == MapView.EXPEDITION_DENY_MISSION or mission == MapView.EXPEDITION_TRADE_MISSION \
 		or mission == MapView.EXPEDITION_STATION_MISSION or mission == MapView.EXPEDITION_ENVOY_MISSION)
@@ -357,10 +362,18 @@ static func _militia_called(battles: Array, band: int) -> bool:
 
 # ---- the draw pass -------------------------------------------------------------------------------------------
 
+## Build this frame's specs and answer the tiles whose symbol FAN needs a slot (`{Vector2i: true}`): every tile with a
+## non-home symbol. Called ahead of the slot pass so the fan can claim its slot; `draw_units` draws what this built.
+func prepare() -> Dictionary:
+	_specs = build_specs(_view.army_units, _view.sighted_armies, _view.battle_rows, _band_tiles(), _peak,
+		_view._current_turn, _scout_parties())
+	var tiles: Dictionary = {}
+	for spec in _specs:
+		if String(spec[SPEC_KIND]) != KIND_HOME:
+			tiles[spec[SPEC_TILE]] = true
+	return tiles
+
 func draw_units(radius: float, origin: Vector2) -> void:
-	var band_tiles := _band_tiles()
-	_specs = build_specs(_view.army_units, _view.sighted_armies, _view.battle_rows, band_tiles, _peak, _view._current_turn,
-		_scout_parties())
 	_engaged_tiles.clear()
 	if _specs.is_empty():
 		return
@@ -371,7 +384,7 @@ func draw_units(radius: float, origin: Vector2) -> void:
 	var sighted_tiles := sighted_symbol_tiles(_view.sighted_armies)
 	for unit in _view.units:
 		var pos: Array = Array(unit.get("pos", []))
-		if pos.size() != 2 or is_scout_party(unit):
+		if pos.size() != 2 or is_scout_party(unit) or HudExpeditionVocab.is_army_march_party(unit):
 			continue
 		var unit_tile := Vector2i(int(pos[0]), int(pos[1]))
 		if HudConst.is_player_unit(unit) or (not sighted_tiles.has(unit_tile) and not _view._unit_hidden_by_fog(unit)):
@@ -402,12 +415,14 @@ func draw_units(radius: float, origin: Vector2) -> void:
 				_draw_one(spec, center + HOME_ANCHOR * radius, radius, origin, lod, false, occupied.has(tile))
 			else:
 				fan.append(spec)
-		_draw_fan(fan, center, radius, origin, lod, occupied.has(tile))
+		_draw_fan(fan, center, tile, radius, origin, lod, occupied.has(tile))
 
-func _draw_fan(fan: Array, center: Vector2, radius: float, origin: Vector2, lod: int, has_band: bool) -> void:
+func _draw_fan(fan: Array, center: Vector2, tile: Vector2i, radius: float, origin: Vector2, lod: int,
+		has_band: bool) -> void:
 	if fan.is_empty():
 		return
-	var anchor := center + (ANCHOR_WITH_BAND if has_band else ANCHOR_ALONE) * radius
+	var slot: int = _view.secondary_slot_of(_view.secondary_army_key(tile.x, tile.y))
+	var anchor: Vector2 = _view.secondary_slot_center(center, slot if slot >= 0 else FAR_ZOOM_SLOT, radius)
 	var shown := mini(fan.size(), FAN_MAX_CARDS)
 	for i in range(shown - 1, -1, -1):
 		var top := i == 0

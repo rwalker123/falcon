@@ -17,6 +17,8 @@ var _view: MapView = null
 var _secondary_slot_lookup: Dictionary = {}
 var _secondary_overflow: Dictionary = {}
 var _belief_places: Dictionary = {}
+## The tiles whose unit-symbol FAN holds a slot this frame, pushed in ahead of `compute_slots` (`set_army_tiles`).
+var _army_tiles: Dictionary = {}
 
 ## The WORKED workings this frame, pushed in by `MapView._draw` — see `set_worked_workings`.
 ##   key (`working_key`) -> {"tile": Vector2i, "material": String, "crew": int}
@@ -56,6 +58,11 @@ func compute_slots() -> void:
 	# whatever the visibility.
 	for btile in _belief_places:
 		_append_secondary(per_tile, btile, belief_key(btile.x, btile.y))
+	# ARMIES ARE THE NEXT CATEGORY (the tile panel's order: bands, armies, herds): the unit-symbol fan claims its slot
+	# ahead of every wonder, food site, herd and working, so an army is never the marker pushed into the `+N` chip and a
+	# herd never lands on it. One fan, one key, per tile.
+	for atile in _army_tiles:
+		_append_secondary(per_tile, atile, army_key(atile.x, atile.y))
 	for wsite in _view.discovered_sites:
 		var wx := int((wsite as Dictionary).get("x", -1))
 		var wy := int((wsite as Dictionary).get("y", -1))
@@ -141,6 +148,15 @@ static func _wonder_renders(wsite: Dictionary) -> bool:
 func _wonder_key(wsite: Dictionary) -> String:
 	var fallback := "%d,%d" % [int(wsite.get("x", -1)), int(wsite.get("y", -1))]
 	return "wonder:%s" % String(wsite.get("site_id", fallback))
+
+## The unit-symbol FAN's slot key: one per tile, however many units stand there.
+func army_key(x: int, y: int) -> String:
+	return "army:%d,%d" % [x, y]
+
+## The tiles whose unit-symbol fan needs a slot (`UnitSymbolRenderer.prepare`), pushed in ahead of `compute_slots` —
+## the `set_belief_places` hand-off, since renderers do not hold each other.
+func set_army_tiles(tiles: Dictionary) -> void:
+	_army_tiles = tiles if tiles is Dictionary else {}
 
 func food_key(x: int, y: int) -> String:
 	return "food:%d,%d" % [x, y]

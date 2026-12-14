@@ -311,7 +311,7 @@ static func common_ancestor(units: Array, ids: Array) -> int:
 ## ONE ROW PER PEOPLE on a hex — the tile panel's army rows and the map's re-click stops, so membership is one rule
 ## (`units_on_tile`, grouped). Mine first, then the other peoples in the order they were sighted.
 ##
-## Mine: `{side, key, id, name, warriors, count, status, leader, units}` — `id` is the common ancestor's unit id (what
+## Mine: `{side, key, id, name, label, warriors, count, status, leader, units}` — `id` is the common ancestor's unit id (what
 ## the order of battle opens on), `name` reads `Your army · <that unit's name>` or, when the ancestor is the people's
 ## box, `Your army · N units`. `status` is the status word every unit shares, else "".
 ## Another people's: `{side, key, id, faction, name, warriors, count, unit, sighted}` — `unit` is the FIRST sighted
@@ -345,7 +345,7 @@ static func armies_on_tile(units: Array, sighted: Array, x: int, y: int) -> Arra
 		if focus.is_empty() or is_root(focus):
 			label = HudArmyVocab.OWN_ARMY_MANY_UNITS_FORMAT % own_rows.size()
 		rows.append({"side": HudArmyVocab.SIDE_OWN, "key": HudArmyVocab.OWN_ARMY_KEY, "id": focus_id,
-			"name": HudArmyVocab.OWN_ARMY_ROW_FORMAT % label, "warriors": soldiers, "count": own_rows.size(),
+			"name": HudArmyVocab.OWN_ARMY_ROW_FORMAT % label, "label": label, "warriors": soldiers, "count": own_rows.size(),
 			"status": status, "leader": String(focus.get(HudArmyVocab.UNIT_LEADER_KEY, "")), "units": own_rows})
 	for faction in faction_order:
 		var group: Array = by_faction[faction]

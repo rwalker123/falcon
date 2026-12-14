@@ -538,6 +538,20 @@ const SIGHTED_CARD_ATTACK_TEXT := "Attack"
 const SIGHTED_CARD_ATTACK_TOOLTIP := "Choose which unit goes after this army."
 const SIGHTED_CARD_PEOPLE_FALLBACK := "Another people"
 
+const OWN_CARD_UNITS_KEY := "Units"
+
+## The short card for MY army row: `Army` (the unit it is named after, or `N units`), `Soldiers`, `Units` when more than
+## one stands there, `Status` when every unit shares one. No Attack: it is mine.
+static func own_card_lines(row: Dictionary) -> Array[String]:
+	var lines: Array[String] = ["%s: %s" % [SIGHTED_CARD_NAME_KEY, String(row.get("label", ""))],
+		"%s: %d" % [SIGHTED_CARD_WARRIORS_KEY, int(row.get("warriors", 0))]]
+	if int(row.get("count", 0)) > 1:
+		lines.append("%s: %d" % [OWN_CARD_UNITS_KEY, int(row["count"])])
+	var status := String(row.get("status", ""))
+	if status != "":
+		lines.append("%s: %s" % [SIGHTED_CARD_STATUS_KEY, status.replace(ARMY_TOOLTIP_STATUS_UNDERSCORE, ARMY_TOOLTIP_STATUS_SPACE)])
+	return lines
+
 ## An `ArmyTree.armies_on_tile` row's hover: the unit count and soldiers, then (mine) the status when every unit shares
 ## one, or (another people's) whether they are in sight or when they were last seen.
 static func army_row_tooltip(row: Dictionary, turn: int = 0) -> String:

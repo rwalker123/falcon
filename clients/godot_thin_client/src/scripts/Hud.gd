@@ -1576,6 +1576,7 @@ func update_army(units: Variant) -> void:
     _order_of_battle.update_army(units)
     _battles.update_army(units)
     _camp_story.update_army(units)
+    _selectioncard.refresh_own_army()
     _selectioncard.refresh_rows()
 
 ## `B`: show/hide the order of battle. Reached BY NAME from `Main`.

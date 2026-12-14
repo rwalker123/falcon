@@ -202,6 +202,13 @@ func _render_army_drawer() -> void:
         _herd_assign_controls.visible = false
     var army := _selection.army()
     _occupant_detail.visible = true
+    if String(army.get("side", "")) == HudArmyVocab.SIDE_OWN:
+        # MY army: a short card, no Attack.
+        _occupant_detail.text = DetailFormat.detail_bbcode(HudArmyVocab.own_card_lines(army))
+        if _allocation_panel != null:
+            HudWidgets.clear_children(_allocation_panel)
+            _allocation_panel.visible = false
+        return
     _occupant_detail.text = DetailFormat.detail_bbcode(HudArmyVocab.sighted_card_lines(army, _band_labor.current_turn()))
     if _allocation_panel == null:
         return

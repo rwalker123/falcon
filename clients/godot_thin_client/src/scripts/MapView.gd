@@ -2268,6 +2268,8 @@ func _draw() -> void:
 	# across, never held, so neither renderer depends on the other.
 	_secondary_markers.set_worked_workings(_band_overlays.compute_worked_workings())
 	_secondary_markers.set_belief_places(_band_overlays.compute_belief_places())
+	# The unit-symbol fans claim their slots first among the secondaries (specs are built here, drawn below).
+	_secondary_markers.set_army_tiles(_unit_symbols.prepare())
 	_secondary_markers.compute_slots()
 
 	# Every player band's worked sources — a ring on each source's OWN marker, bold for the selected
@@ -2304,9 +2306,6 @@ func _draw() -> void:
 	_exchange_network.draw_network(radius, origin)
 	_band_markers.draw_primary_bands(radius, origin)
 	_band_markers.draw_remembered_bands(radius, origin)
-	# The unit symbols sit with the band tokens, above them: the fighting units of every people in sight.
-	_unit_symbols.draw_units(radius, origin)
-	_camp_story_marks.draw_marks(radius, origin)
 
 	# (Slots were computed above, before the worked-source marks that dock to them.)
 	_secondary_markers.set_followed_herds(followed_herd_ids())
@@ -2325,6 +2324,11 @@ func _draw() -> void:
 
 	_secondary_markers.draw_harvest_markers(radius, origin)
 	_secondary_markers.draw_scout_markers(radius, origin)
+
+	# The unit symbols sit above the band tokens AND every secondary marker (they hold their own slot, and nothing a
+	# secondary draws may cover a fan): the fighting units of every people in sight.
+	_unit_symbols.draw_units(radius, origin)
+	_camp_story_marks.draw_marks(radius, origin)
 
 	_annotations.draw_routes(radius, origin)
 
@@ -4072,8 +4076,7 @@ func _units_on_tile(col: int, row: int) -> Array:
 			continue
 		# An army's march party is the ARMY, not a band: the army row states its soldiers, so listing it here too
 		# would count them twice (Bands roster, re-click ring and band hit test all read this chokepoint).
-		if bool(unit.get("is_expedition", false)) \
-				and String(unit.get("expedition_mission", "")) == HudExpeditionVocab.EXPEDITION_MISSION_ATTACK:
+		if HudExpeditionVocab.is_army_march_party(unit):
 			continue
 		var position: Array = Array(unit.get("pos", []))
 		if position.size() != 2:
@@ -5911,6 +5914,9 @@ func band_label_tiles() -> Array:
 
 func secondary_slot_of(key: String) -> int:
 	return _secondary_markers.slot_of(key)
+
+func secondary_army_key(x: int, y: int) -> String:
+	return _secondary_markers.army_key(x, y)
 
 func secondary_slot_center(tile_center: Vector2, slot: int, radius: float) -> Vector2:
 	return _secondary_markers.slot_center(tile_center, slot, radius)
