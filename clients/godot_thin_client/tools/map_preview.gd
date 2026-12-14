@@ -8530,6 +8530,7 @@ func _unit_symbol_states() -> void:
 	await _unit_symbol_shared_hex_state()
 	await _unit_symbol_far_stack_state()
 	await _unit_symbol_centre_states()
+	await _unit_symbol_mixed_hex_states()
 	await _city_guard_state()
 	await _home_guard_badge_states()
 	await _unit_symbol_legend_state()
@@ -8957,6 +8958,90 @@ func _unit_symbol_centre_states() -> void:
 	_assert_map("deck - two units on one hex with no camp are a deck of 2 and no lone symbol (%s)" % [_deck_names(own_lone)],
 		_map.tile_has_deck(own_lone) and int((_map.unit_deck_info(own_lone) as Dictionary).get("count", 0)) == 2
 		and (_map.lone_unit_info(own_lone) as Dictionary).is_empty())
+
+## **NO HEX EVER SHOWS TWO FREE SYMBOLS** (Ray's report: an own scout party and a sighted enemy overlapping on one hex). Every
+## symbol a hex draws for a unit -- own units, sighted armies, own scout parties -- is a card of that hex's deck; one alone is the
+## plain symbol. Four hexes: (a) an own scout party + a sighted enemy, (b) sighted units of two factions, (c) two own non-scout
+## units, (d) a scout party alone.
+const MIXED_SCOUT_BAND := 61
+const MIXED_OFFSET_A := Vector2i(-4, 2)
+const MIXED_OFFSET_B := Vector2i(-2, 3)
+const MIXED_OFFSET_C := Vector2i(0, 3)
+const MIXED_OFFSET_D := Vector2i(2, 3)
+const MIXED_UNIT_BASE := 70
+
+func _mixed_scout(band: int, tile: Vector2i) -> Dictionary:
+	var party := _expedition(band, tile.x, tile.y, "outbound")
+	party["band_id"] = band
+	return party
+
+func _unit_symbol_mixed_hex_states() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.set_labor_pending({})
+	_map.set_faction_knowledge({})
+	_map.selected_herd_id = ""
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var base: Vector2i = _work_grid_center(GRID_W, GRID_H) + WORKING_WORKED_OFFSET
+	var tile_a: Vector2i = base + MIXED_OFFSET_A
+	var tile_b: Vector2i = base + MIXED_OFFSET_B
+	var tile_c: Vector2i = base + MIXED_OFFSET_C
+	var tile_d: Vector2i = base + MIXED_OFFSET_D
+	var snap := _snapshot_shared_hex()
+	(snap["populations"][0] as Dictionary)["band_id"] = SYMBOL_BAND_ID
+	(snap["populations"] as Array).append(_mixed_scout(MIXED_SCOUT_BAND, tile_a))
+	(snap["populations"] as Array).append(_mixed_scout(MIXED_SCOUT_BAND + 1, tile_d))
+	_display_snapshot(snap)
+	var own: Array = [_guard_root()]
+	for i in range(2):
+		own.append(_guard_unit(MIXED_UNIT_BASE + i, "squad", 1, tile_c, CENTRE_MARCH_WARRIORS, GUARD_WANT, GUARD_UNIT_LEVEL_TEN,
+			"marching", SYMBOL_BAND_ID))
+	_map.set_army_units(own)
+	var enemy_a := _centre_sighted(CENTRE_ENEMY_UNIT, tile_a)
+	var enemy_b1 := _centre_sighted(CENTRE_ENEMY_UNIT + 1, tile_b)
+	var enemy_b2 := _centre_sighted(CENTRE_ENEMY_UNIT + 2, tile_b)
+	enemy_b2["faction"] = CENTRE_ENEMY_FACTION + 1
+	_map.set_sighted_armies([enemy_a, enemy_b1, enemy_b2])
+	_map.set_battle_rows([])
+	_map.selected_unit_id = -1
+	_map._fit_map_to_view()
+	await _settle()
+	var specs: Array = _map.unit_symbol_specs()
+	for entry in [["a (scout + sighted enemy)", tile_a, 2], ["b (two peoples' sighted units)", tile_b, 2], ["c (two own units)", tile_c, 2]]:
+		var tile: Vector2i = entry[1]
+		var info: Dictionary = _map.unit_deck_info(tile)
+		var here := specs.filter(func(spec): return spec[UnitSymbolRenderer.SPEC_TILE] == tile)
+		_assert_map("mixed hex %s - %d symbols are ONE deck of %d cards, never free symbols (specs %d, deck %s, lone %s)"
+			% [entry[0], here.size(), entry[2], here.size(), _deck_names(tile), not (_map.lone_unit_info(tile) as Dictionary).is_empty()],
+			here.size() == entry[2] and _map.tile_has_deck(tile) and int(info.get("count", 0)) == entry[2]
+			and (info["badge"] as Rect2).size != Vector2.ZERO and (_map.lone_unit_info(tile) as Dictionary).is_empty())
+	_assert_lone_unit("mixed hex d (a scout party alone)", tile_d)
+	var order_a: Array = _deck_names(tile_a)
+	_assert_map("mixed hex a - the scout party (own) leads the ring ahead of the sighted enemy (%s)" % [order_a],
+		order_a.size() == 2 and String(order_a[0]).begins_with("own") and String(order_a[1]).begins_with("other"))
+	# The scout party is a stop in the re-click ring (a unit occupant), so selecting it puts its card on top of an own unit's.
+	_map.set_army_units(own + [_guard_unit(MIXED_UNIT_BASE + 5, "squad", 1, tile_a, CENTRE_MARCH_WARRIORS, GUARD_WANT,
+		GUARD_UNIT_LEVEL_TEN, "marching", SYMBOL_BAND_ID)])
+	_map.queue_redraw()
+	await _settle()
+	var unselected: Array = _deck_names(tile_a)
+	_map.selected_unit_id = MIXED_SCOUT_BAND
+	_map.queue_redraw()
+	await _settle()
+	var selected: Array = _deck_names(tile_a)
+	_assert_map("mixed hex a - an own unit leads by default (%s); selecting the scout party puts its card on top (%s)" % [unselected, selected],
+		String(unselected[0]) == "own%d" % (MIXED_UNIT_BASE + 5) and String(selected[0]) == "own-%d" % MIXED_SCOUT_BAND)
+	_map.selected_unit_id = -1
+	_map.set_army_units(own)
+	_map.queue_redraw()
+	await _settle()
+	_deck_probe_line("mixed_a", tile_a)
+	_deck_probe_line("mixed_b", tile_b)
+	_deck_probe_line("mixed_c", tile_c)
+	_lone_probe_line("mixed_d", tile_d)
+	await _save("map_deck_mixed")
 
 ## **A CITY'S GUARD, AS THE WIRE SHAPES IT: a Hundred (no home band) of two Tens, one homed at each ward.** Both camps wear a
 ## shield at near zoom, a battle at one camp changing neither (the Ten's status stays `home`). A camp with no unit on its hex is

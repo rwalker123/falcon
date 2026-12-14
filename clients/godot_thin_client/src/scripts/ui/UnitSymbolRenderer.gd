@@ -55,6 +55,8 @@ const SPEC_HEADING := "heading"
 const SPEC_MILITIA := "militia"
 const SPEC_SCALE := "scale"
 const SPEC_BAND := "band"
+## An own scout party's map entity: the re-click ring selects it as a unit, and it then leads its hex's deck.
+const SPEC_ENTITY := "entity"
 ## Set by the deck on the spec it hands `draw_symbol`: the frame and icon only, because the card draws the bar, the plate,
 ## the caption and the heading itself.
 const SPEC_DECK := "deck"
@@ -342,6 +344,7 @@ static func _party_spec(party: Dictionary, sighted_tiles: Dictionary) -> Diction
 		SPEC_WARRIORS: int(party.get("size", 0)), SPEC_STRENGTH: 1.0, SPEC_COMMAND: false, SPEC_BROKEN: false,
 		SPEC_ENGAGED: false, SPEC_OUT_OF_SUPPLY: false, SPEC_IN_SIGHT: true, SPEC_TURNS_AGO: 0,
 		SPEC_MILITIA: false, SPEC_SCALE: 1.0, SPEC_BAND: int(party.get("band_id", 0)),
+		SPEC_ENTITY: int(party.get("entity", -1)),
 	}
 	var followed: Vector2i = sighted_tiles.get(int(party.get(PARTY_FOLLOW_KEY, 0)), Vector2i(-1, -1))
 	if followed.x >= 0 and followed != tile:
@@ -516,7 +519,7 @@ func _deck_items(specs: Array, camp: Dictionary) -> Array:
 					"key": "%s:%s:%d" % [side, str(spec.get(SPEC_FACTION, 0)), int(spec[SPEC_ID])]})
 	return items
 
-## The index in `items` of the card that leads: the selected band's camp, else the first unit of the lit army row's people
+## The index in `items` of the card that leads: the selected band's camp or the selected own scout party, else the first unit of the lit army row's people
 ## (when that row is on this hex), else the first unit (or the camp when no unit is here).
 func _deck_top_index(items: Array, tile: Vector2i) -> int:
 	var armed := front_army_key(tile)
@@ -525,6 +528,8 @@ func _deck_top_index(items: Array, tile: Vector2i) -> int:
 		if item["kind"] == DECK_CAMP_KEY:
 			if int((item["camp"] as Dictionary).get("entity", -1)) == _view.selected_unit_id:
 				return i
+		elif _view.selected_unit_id >= 0 and int((item["spec"] as Dictionary).get(SPEC_ENTITY, -1)) == _view.selected_unit_id:
+			return i
 		elif armed != "" and spec_army_key(item["spec"]) == armed:
 			return i
 	for i in range(items.size()):

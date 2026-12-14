@@ -593,7 +593,8 @@ another subclass and touches neither the renderer nor the hex-click code.
     inside along the bottom at mid zoom and above; far zoom draws the frame alone.
   - **The stack.** Top card centred; each further card up and right by 16% of the width (`CARD_BACK_STEP_SHARE`; at 9% a 2-card deck read as a thick border), at most `DECK_MAX_BACK` (2) drawn,
     darkened to 0.72; the deck is shifted down-left by half the total offset so it stays centred.
-  - **Order.** Ring order is the camp, my units, then the sighted ones. The top is the selected band's camp, else the first unit
+  - **Every symbol a unit draws on a hex is a card of its deck**: own army units, sighted armies (any people, scouts included) and the viewer's own scout parties (`SPEC_KIND` `scouts`, drawn from `_scout_parties`) all come out of `build_specs` and are grouped per tile, so a hex never shows two free symbols; only a single spec with no camp is the plain symbol. Own scout parties follow the own army units in ring order. A scout party is a unit stop in the re-click ring (`_units_on_tile` lists it), so selecting it (`selected_unit_id` equal to the spec's `SPEC_ENTITY`) puts its card on top. The plate on a scout party's card is the team mark `Ø`.
+  - **Order.** Ring order is the camp, my units, then the sighted ones. The top is the selected band's camp or scout party, else the first unit
     of the lit army row's people (`selected_army_key` when `selected_tile` is that hex), else the first unit; the cards behind
     follow in ring order from the top, wrapping (`deck_rotation`), so a re-click rotates the deck.
   - **Badge.** More than one card: a dark disc with a light rim and the bold card count on the FRONT card's bottom-left corner
