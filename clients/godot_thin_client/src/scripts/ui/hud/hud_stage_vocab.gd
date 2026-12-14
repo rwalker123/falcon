@@ -59,5 +59,3 @@ const ANSWERED_CHECK := "✓"
 const ANSWERED_DETAIL_FORMAT := "You chose: %s"
 const ANSWERED_CHANGE := "Change ▸"
 
-## The id the targeting banner publishes its depth under in the HUD's overlay registry (`Hud.set_overlay_inset`).
-const TARGETING_BANNER_OVERLAY := &"targeting_banner"

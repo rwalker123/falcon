@@ -37,6 +37,7 @@ func run(harness) -> void:
 	h = harness
 	var stage: StageController = h._hud.stage()
 	stage.reset()
+	h._hud._targeting.cancel_active_targeting()
 	h._hud.update_pending_forks([])
 	h._hud.update_battles([])
 	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, NARROW_LEFT_RESERVE, false)

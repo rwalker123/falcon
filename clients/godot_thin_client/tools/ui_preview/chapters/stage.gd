@@ -10,10 +10,12 @@ extends RefCounted
 ## `Main.escape_claimant`, the stage's step in the chain.
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 40
+const EXPECTED_CHECKPOINTS := 70
 
 const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
+const EVENT_DOCK_OVERLAY := &"stage_probe_event_dock"
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 
 const FORK_BEAT := "sedentarization.soft_drift"
@@ -28,6 +30,8 @@ func run(harness) -> void:
 	var orb: TurnOrbController = h._hud.turn_orb_controller()
 	# The walk before this one may have left screens or a fork behind: the chapter starts from an empty stage.
 	stage.reset()
+	# A pick an earlier chapter left armed hides the stage; this walk starts with none.
+	h._hud._targeting.cancel_active_targeting()
 	h._hud.update_pending_forks([])
 	await h._settle()
 	await _two_surfaces(stage)
@@ -37,6 +41,7 @@ func run(harness) -> void:
 	await _reopened_with_the_answer(stage, orb)
 	await _escape(stage)
 	await _orb_popover_over_card(stage)
+	await _hidden_during_pick(stage)
 	stage.reset()
 	h._hud.update_pending_forks([])
 	await h._settle()
@@ -56,12 +61,6 @@ func _two_surfaces(stage: StageController) -> void:
 		stage.history_ids() == [HudStageVocab.ID_CRAFTING, HudStageVocab.ID_KNOWLEDGE]
 		and stage.showing_id() == HudStageVocab.ID_KNOWLEDGE)
 	h._assert_hud("stage: the strip is up", stage.strip() != null and stage.strip().visible)
-	# The move-targeting banner an earlier chapter left armed overlays the top of the map: the stage dodges it.
-	var banner := h._hud.find_child("TargetingBanner", true, false) as Control
-	h._assert_hud("stage: the targeting banner is up for the dodge check", banner != null and banner.is_visible_in_tree())
-	h._assert_hud("stage: the strip starts below the banner (strip top %.0f, banner bottom %.0f)"
-			% [stage.strip().get_global_rect().position.y, banner.get_global_rect().end.y if banner != null else -1.0],
-		banner != null and stage.strip().get_global_rect().position.y >= banner.get_global_rect().end.y)
 	h._assert_hud("stage: only the showing screen is drawn",
 		h._hud.knowledge_panel().panel().is_visible_in_tree() and not h._hud.crafting_panel().panel().is_visible_in_tree())
 	var narrow_chapter := preload("res://tools/ui_preview/chapters/stage_narrow.gd")
@@ -226,3 +225,129 @@ func _first_button(node: Node) -> Button:
 		if found != null:
 			return found
 	return null
+
+## The event bar, docked TOP, as a real node, with its overlay published so the floating room (and the targeting banner)
+## start below it. Returns it; the caller frees it with `_release_event_bar`.
+func _event_bar() -> EventDockPanel:
+	var bar: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
+	h.add_child(bar)
+	await h.get_tree().process_frame
+	bar.occupancy_changed.connect(
+		func(edge: int, extent: float) -> void: h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, edge, extent))
+	bar.set_dock(SIDE_TOP)
+	bar.set_recent_count(1)
+	bar.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
+	for channel in HudEventVocab.CHANNEL_ORDER:
+		bar.set_channel_enabled(String(channel), true)
+	bar.set_perpendicular_insets(h._hud.left_column_width(), h._hud.right_column_width())
+	bar.set_edge_offset(0.0)
+	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), bar.occupied_extent())
+	await h._settle()
+	return bar
+
+func _release_event_bar(bar: EventDockPanel) -> void:
+	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), 0.0)
+	bar.queue_free()
+
+## While a map pick is on the stage steps aside (strip and surface) and comes back as it was; the targeting banner
+## sits below the event bar; a question that arrives mid-pick waits.
+func _hidden_during_pick(stage: StageController) -> void:
+	stage.reset()
+	h._hud.update_pending_forks([])
+	h._hud.update_band_alerts([_band()])
+	h._hud.open_crafting_panel(_band())
+	h._hud.open_knowledge_panel()
+	var bar := await _event_bar()
+	var held := stage.history_ids()
+	var showing := stage.showing_id()
+	var knowledge: Control = h._hud.knowledge_panel().panel()
+	h._assert_hud("stage/pick: precondition: both screens held, Knowledge showing (%s)" % [held],
+		held == [HudStageVocab.ID_CRAFTING, HudStageVocab.ID_KNOWLEDGE] and showing == HudStageVocab.ID_KNOWLEDGE
+		and knowledge.is_visible_in_tree() and stage.strip().is_visible_in_tree())
+	h._hud._targeting.begin_pick_quarry(_band())
+	await h._settle()
+	h._assert_hud("stage/pick: an armed denial pick hides the strip and the surface",
+		stage.is_suspended() and not stage.strip().is_visible_in_tree() and not knowledge.is_visible_in_tree())
+	var banner := h._hud.find_child("TargetingBanner", true, false) as Control
+	h._assert_hud("stage/pick: the banner is up", banner != null and banner.is_visible_in_tree())
+	h._assert_hud("stage/pick: the banner sits below the event bar (banner top %.0f, bar bottom %.0f)"
+			% [banner.get_global_rect().position.y, bar.occupied_extent()],
+		banner.get_global_rect().position.y >= bar.occupied_extent() - 0.5)
+	h._hud.update_pending_forks(DocksLegend.new()._pending_forks_fixture())
+	await h._settle()
+	h._assert_hud("stage/pick: a question arriving mid-pick waits (%s)" % [stage.waiting()],
+		not stage.waiting().is_empty() and stage.history_ids() == held)
+	await h._save("stage_hidden_during_pick")
+	h._assert_hud("stage/pick: Esc cancels the pick first",
+		MAIN_SCRIPT.escape_claimant(false, false, true, false, false, false, false, true) == MAIN_SCRIPT.ESC_TARGETING)
+	h._hud._targeting.cancel_active_targeting()
+	await h._settle()
+	h._assert_hud("stage/pick: cancelling brings the stage back as it was (%s, showing %s)"
+			% [stage.history_ids(), stage.showing_id()],
+		not stage.is_suspended() and stage.history_ids() == held and stage.showing_id() == showing
+		and knowledge.is_visible_in_tree() and stage.strip().is_visible_in_tree())
+	await h._save("stage_restored_after_pick")
+	h._assert_hud("stage/pick: a second Esc steps Back on the stage",
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, true) == MAIN_SCRIPT.ESC_STAGE_BACK)
+	h._hud.stage_back()
+	await h._settle()
+	h._assert_hud("stage/pick: …and Back lands on Crafting", stage.showing_id() == HudStageVocab.ID_CRAFTING)
+	h._hud.update_pending_forks([])
+
+	# The Trade verb has no armed pick: an open sheet runs the passive pre-select, and the stage steps aside for that too.
+	stage.reset()
+	h._hud.open_crafting_panel(_band())
+	await h._settle()
+	h._hud._targeting.set_preselect(_band(), HudComposeVocab.VERB_TRADE, Callable())
+	await h._settle()
+	h._assert_hud("stage/pick: a passive Trade pre-select hides the stage",
+		h._hud._targeting.is_preselect_on() and stage.is_suspended()
+		and not h._hud.crafting_panel().panel().is_visible_in_tree())
+	await h._save("stage_hidden_during_trade_pick")
+	h._hud._targeting.clear_preselect()
+	await h._settle()
+	h._assert_hud("stage/pick: closing the sheet restores it, same tab",
+		not stage.is_suspended() and stage.showing_id() == HudStageVocab.ID_CRAFTING
+		and h._hud.crafting_panel().panel().is_visible_in_tree())
+	await _every_arming_entry_point(stage, bar)
+	_release_event_bar(bar)
+	stage.reset()
+	await h._settle()
+
+## Every way to arm a map pick hides the stage while armed, brings it back on cancel, and shows its banner below the
+## event bar. Frames only for Move and Scout.
+func _every_arming_entry_point(stage: StageController, bar: EventDockPanel) -> void:
+	var band := _band()
+	var no_commit := func(_target: Dictionary) -> String: return ""
+	var entries := [
+		{"name": "move band", "frame": "stage_hidden_during_move_pick",
+			"arm": func() -> void: h._hud._targeting.begin_move_band(band)},
+		{"name": "scout tile", "frame": "stage_hidden_during_scout_pick",
+			"arm": func() -> void: h._hud._targeting.begin_verb_pick(band, HudComposeVocab.COMPOSE_MISSION_SCOUT, no_commit)},
+		{"name": "deny quarry", "frame": "",
+			"arm": func() -> void: h._hud._targeting.begin_pick_quarry(band)},
+		{"name": "march", "frame": "",
+			"arm": func() -> void: h._hud._targeting.begin_verb_pick(band, HudArmyVocab.PICK_MISSION_MARCH, no_commit)},
+		{"name": "war party", "frame": "",
+			"arm": func() -> void: h._hud._targeting.begin_verb_pick(band, HudArmyVocab.PICK_MISSION_RAID, no_commit)},
+	]
+	for entry in entries:
+		stage.reset()
+		h._hud.open_crafting_panel(band)
+		await h._settle()
+		var card: Control = h._hud.crafting_panel().panel()
+		(entry["arm"] as Callable).call()
+		await h._settle()
+		var what := String(entry["name"])
+		h._assert_hud("stage/arm %s: the stage hides on arm" % what,
+			stage.is_suspended() and not stage.strip().is_visible_in_tree() and not card.is_visible_in_tree())
+		var banner := h._hud.find_child("TargetingBanner", true, false) as Control
+		h._assert_hud("stage/arm %s: its banner is below the event bar" % what,
+			banner != null and banner.is_visible_in_tree()
+			and banner.get_global_rect().position.y >= bar.occupied_extent() - 0.5)
+		if String(entry["frame"]) != "":
+			await h._save(String(entry["frame"]))
+		h._hud._targeting.cancel_active_targeting()
+		await h._settle()
+		h._assert_hud("stage/arm %s: cancel restores it on the same screen" % what,
+			not stage.is_suspended() and stage.showing_id() == HudStageVocab.ID_CRAFTING and card.is_visible_in_tree())

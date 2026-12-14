@@ -802,9 +802,10 @@ func _ready() -> void:
     _targeting = TargetingController.new(
         _band_labor, _drawercompose, _note_sink, self, _resolve_assign_band, _after_pending_change)
     _targeting.targeting_changed.connect(func(info: Dictionary) -> void: targeting_changed.emit(info))
-    # The banner overlays the top of the map without reserving it, so it is an overlay the free-floating room dodges.
-    _targeting.banner_depth_changed.connect(func(depth: float) -> void:
-        set_overlay_inset(HudStageVocab.TARGETING_BANNER_OVERLAY, SIDE_TOP, depth))
+    # **WHILE A MAP PICK IS ARMED OR PRE-SELECTING THE STAGE STEPS ASIDE** (strip and surface): any non-empty targeting
+    # descriptor counts, the passive pre-select of an open Trade or Deny sheet included. It comes back as it was.
+    _targeting.targeting_changed.connect(func(info: Dictionary) -> void:
+        _stage.set_suspended(not info.is_empty()))
     _targeting.move_band_requested.connect(func(payload: Dictionary) -> void: move_band_requested.emit(payload))
     _targeting.send_expedition_requested.connect(
         func(payload: Dictionary) -> void: send_expedition_requested.emit(payload))
@@ -2281,6 +2282,9 @@ func _apply_room_rects() -> void:
         floating_room.offset_top = maxf(_inset_top, _overlay_top)
         floating_room.offset_right = -maxf(_inset_right, _overlay_right)
         floating_room.offset_bottom = -maxf(_inset_bottom, _overlay_bottom)
+    if _targeting != null and layout_root != null and floating_room != null:
+        # The targeting banner starts where the floating room does, i.e. below the event bar.
+        _targeting.set_banner_top_extra(floating_room.offset_top - layout_root.offset_top)
 
 ## The RIGHT dock's own bottom clearance, in pixels — how far above `ContentRow`'s bottom edge the
 ## right column's CARDS must stop. `Main` pushes it; `size <= 0` releases it.

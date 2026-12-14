@@ -144,12 +144,12 @@ var _pending_verb_pick: Dictionary = {}
 # when inactive. The sheet's party and kit ride its `commit`.
 var _pending_pick_quarry: Dictionary = {}
 var _targeting_banner: PanelContainer = null
-## The banner's absolute depth from the screen's top edge while it is shown, `0.0` while hidden: what the HUD publishes
-## to its overlay registry so the stage (and every free-floating card) opens BELOW it.
-signal banner_depth_changed(depth: float)
-## A clear gap kept between the banner's bottom edge and the room that starts under it.
-const BANNER_CLEARANCE := 8.0
-var _banner_depth := 0.0
+## The banner's gap below the top of the room it floats in (`LayoutRoot`'s top plus any overlay on that edge).
+const BANNER_TOP_MARGIN := 12.0
+## How far below `LayoutRoot`'s top the overlays on the top edge reach (the event bar), set by the HUD: the banner
+## starts under them instead of across them.
+var _banner_top_extra := 0.0
+var _banner_center: Control = null
 var _targeting_banner_label: RichTextLabel = null
 # The hex under the pointer, as MapView last reported it — what an armed pick's hover detail reads.
 var _hovered_tile_info: Dictionary = {}
@@ -195,7 +195,8 @@ func _ensure_targeting_banner() -> void:
 	center.anchor_right = 1.0
 	center.anchor_top = 0.0
 	center.anchor_bottom = 0.0
-	center.offset_top = 12.0
+	center.offset_top = BANNER_TOP_MARGIN + _banner_top_extra
+	_banner_center = center
 	# Anchored to the top edge with zero anchored height; grow downward so the
 	# container takes its child's (the banner's) height instead of a 0/negative
 	# rect that could clip it.
@@ -239,19 +240,12 @@ func _ensure_targeting_banner() -> void:
 
 	_targeting_banner = banner
 	_targeting_banner_label = label
-	# The banner's height is known only after layout, and its text re-sizes it: publish on both.
-	banner.resized.connect(_publish_banner_depth)
-	banner.visibility_changed.connect(_publish_banner_depth)
 
-## Publish how far down from the screen's top edge the banner covers (`0.0` hidden), once per change.
-func _publish_banner_depth() -> void:
-	var depth := 0.0
-	if _targeting_banner != null and _targeting_banner.visible:
-		depth = _targeting_banner.get_global_rect().end.y + BANNER_CLEARANCE
-	if is_equal_approx(depth, _banner_depth):
-		return
-	_banner_depth = depth
-	banner_depth_changed.emit(depth)
+## Start the banner below the top-edge overlays (the event bar): `extra` is how far they reach under `LayoutRoot`'s top.
+func set_banner_top_extra(extra: float) -> void:
+	_banner_top_extra = maxf(extra, 0.0)
+	if _banner_center != null:
+		_banner_center.offset_top = BANNER_TOP_MARGIN + _banner_top_extra
 
 ## Recompute targeting state from the pending flows, update the banner, and notify listeners
 ## (HudLayer relays targeting_changed -> MapView). Call after any pending change.
@@ -264,7 +258,6 @@ func _refresh_targeting() -> void:
 		_targeting_banner.visible = true
 		_targeting_banner_label.text = _targeting_banner_bbcode(info)
 		_targeting_banner.tooltip_text = _hover_tooltip()
-		_publish_banner_depth.call_deferred()
 	_last_targeting_info = info
 	targeting_changed.emit(info)
 

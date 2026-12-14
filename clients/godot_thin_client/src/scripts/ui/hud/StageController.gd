@@ -38,6 +38,9 @@ var _showing: int = -1
 ## Questions waiting for the stage: `queued` auto-take it when it empties, `parked` were sent back with "not now"
 ## and only a click on their row or the badge brings them.
 var _queued: Array[Dictionary] = []
+## True while a map pick is on (armed or the passive pre-select): the whole stage is hidden, the history untouched, and
+## a question that arrives waits instead of taking the stage.
+var _suspended := false
 var _parked: Array[Dictionary] = []
 
 func setup(host: Node, floating_room: Control, center_room: Control) -> void:
@@ -71,6 +74,23 @@ func setup(host: Node, floating_room: Control, center_room: Control) -> void:
 # ---- the region -----------------------------------------------------------------------------------------------------
 
 ## The room surfaces fit and centre themselves in: the stage rect with the strip taken off its top.
+## Step the stage aside for a map pick (`true`) and bring it back as it was (`false`). Nothing is closed or re-ordered;
+## a question that queued meanwhile takes an EMPTY stage on resume, as it would have had it arrived a moment later.
+func set_suspended(suspended: bool) -> void:
+	if suspended == _suspended or _root == null:
+		return
+	_suspended = suspended
+	_root.visible = not suspended
+	if suspended:
+		return
+	if _history.is_empty() and not _queued.is_empty():
+		_enter(_queued.pop_front())
+	else:
+		refit_room()
+
+func is_suspended() -> bool:
+	return _suspended
+
 ## The stage's root node, so the HUD can place it in its draw order.
 func root() -> Control:
 	return _root
@@ -208,7 +228,7 @@ func ask(id: String, node: Control, title: String, present: Callable, closer: Ca
 		_queued[queued_at] = entry
 		_hold_out_of_view(entry)
 		return false
-	if _history.is_empty():
+	if _history.is_empty() and not _suspended:
 		_enter(entry)
 		return true
 	_queued.append(entry)
