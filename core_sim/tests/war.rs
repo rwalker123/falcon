@@ -18,8 +18,9 @@ use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandEquipment,
     BandId, EquipmentConfig, Expedition, ExpeditionMission, FactionId, LaborAllocation,
-    LaborAssignment, LaborTarget, PopulationCohort, ResidentBand, Scalar, SettleConfig,
-    SnapshotHistory, SourcePriority, Tile, TileRegistry, TribeRegistry, ViewerFaction, FOOD,
+    LaborAssignment, LaborTarget, LevyCeiling, PopulationCohort, ResidentBand, Scalar,
+    SettleConfig, SnapshotHistory, SourcePriority, Tile, TileRegistry, TribeRegistry,
+    ViewerFaction, FOOD,
 };
 use sim_schema::{UnitState, WorldSnapshot};
 
@@ -536,6 +537,128 @@ fn a_recalled_party_brings_survivors_and_weapons_home() {
     );
     let unit = rig.app.world.resource::<OrderOfBattle>().units[&rig.unit].clone();
     assert_eq!(unit.warriors, DRAFTED);
+}
+
+/// The levy plan the home band is dealt under, read the way the labor pass reads it.
+fn home_levy(rig: &Rig) -> f64 {
+    let world = &rig.app.world;
+    let own_leader = world
+        .get::<core_sim::BandLeadership>(rig.home)
+        .is_some_and(|leadership| leadership.leader.is_some());
+    let plan = core_sim::tribe_levy::levy_plan(
+        world.resource::<TribeRegistry>(),
+        &world.resource::<core_sim::LeadershipConfigHandle>().get(),
+        &world.resource::<core_sim::LadderConfigHandle>().get(),
+        rig.home_id,
+        own_leader,
+    )
+    .expect("the home band is in the tribe");
+    plan.share * plan.factor
+}
+
+/// Kill `n` of the home band's people through the casualty path a battle uses.
+fn kill_soldiers(rig: &mut Rig, n: u32) {
+    let died = rig
+        .app
+        .world
+        .get_mut::<PopulationCohort>(rig.home)
+        .unwrap()
+        .apply_combat_casualties(Scalar::from_f32(n as f32));
+    assert_eq!(
+        died.to_f32(),
+        n as f32,
+        "liveness: the dead were there to die"
+    );
+}
+
+/// The heads the levy ceiling lets the home band's Warrior row hold on the turn just run:
+/// `floor(share x factor x hands)` over the band's working-age people, at least one head and never
+/// more than the hands there are. The levy is dealt ahead of the band's own work rows.
+fn levy_cap(rig: &Rig) -> u32 {
+    let hands = working(&rig.app, rig.home);
+    (home_levy(rig) * f64::from(hands))
+        .floor()
+        .max(1.0)
+        .min(f64::from(hands)) as u32
+}
+
+/// The guard Squad's want and the standing soldiers the exported frame reports for it.
+fn guard_on_the_wire(rig: &mut Rig) -> (u32, u32) {
+    let frame = frame(&mut rig.app);
+    let row = unit_row(&frame, rig.unit);
+    (row.soldiers_want, row.warriors)
+}
+
+/// The rig after a turn, so the tribe pass has marked the guard's Warrior row as the tribe's levy
+/// (the row a test hand-builds starts unmarked) and the soldiers stand as they do in play.
+fn guard_in_service() -> Rig {
+    let mut rig = rig();
+    // Eight more hands than the opening pool, so the pool left after the guard is wiped out is
+    // still the opening one and covers the want.
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(rig.home)
+        .unwrap()
+        .working = Scalar::from_f32(HOME_WORKERS + DRAFTED as f32);
+    run_turn(&mut rig.app);
+    assert_eq!(
+        warrior_row(&rig.app, rig.home),
+        DRAFTED,
+        "liveness: it stands"
+    );
+    rig
+}
+
+#[test]
+fn a_guard_wiped_out_in_battle_fills_back_up_to_its_want() {
+    let mut rig = guard_in_service();
+    assert_eq!(guard_on_the_wire(&mut rig), (DRAFTED, DRAFTED));
+    let pool_before = working(&rig.app, rig.home);
+    kill_soldiers(&mut rig, DRAFTED);
+    assert_eq!(
+        working(&rig.app, rig.home),
+        pool_before - DRAFTED,
+        "the dead came out of the band's working-age pool"
+    );
+    // The loss does not touch the want.
+    assert_eq!(
+        rig.app.world.resource::<OrderOfBattle>().units[&rig.unit].warriors,
+        DRAFTED
+    );
+    run_turn(&mut rig.app);
+    assert!(
+        levy_cap(&rig) >= DRAFTED,
+        "liveness: the ceiling covers the want on this pool"
+    );
+    assert_eq!(warrior_row(&rig.app, rig.home), DRAFTED);
+    assert_eq!(guard_on_the_wire(&mut rig), (DRAFTED, DRAFTED));
+}
+
+#[test]
+fn a_guard_the_levy_ceiling_cannot_cover_refills_only_to_the_cap() {
+    let mut rig = guard_in_service();
+    kill_soldiers(&mut rig, DRAFTED);
+    // The tribe's chief tightens the levy to a quarter of the free hands.
+    let home_id = rig.home_id;
+    rig.app
+        .world
+        .resource_mut::<TribeRegistry>()
+        .tribe_of_mut(home_id)
+        .expect("the home band's tribe")
+        .levy = LevyCeiling::Low;
+    run_turn(&mut rig.app);
+    let cap = levy_cap(&rig);
+    let pool = working(&rig.app, rig.home);
+    let ceiling = home_levy(&rig);
+    assert!(cap >= 1, "liveness: the levy deals real heads");
+    assert!(cap < DRAFTED, "liveness: the ceiling binds, not the want");
+    let (want, standing) = guard_on_the_wire(&mut rig);
+    assert_eq!(want, DRAFTED, "the want is never lowered by a loss");
+    assert_eq!(
+        standing, cap,
+        "refilled to floor({ceiling} x {pool}) = {cap} and no further, the want is {DRAFTED}"
+    );
+    assert_eq!(warrior_row(&rig.app, rig.home), cap);
 }
 
 #[test]
