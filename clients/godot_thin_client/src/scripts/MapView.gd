@@ -719,6 +719,18 @@ const BAND_STATION_BADGE_RIM_WIDTH := 2.0
 const BAND_STATION_BADGE_OFFSET_FACTOR := 0.5
 const BAND_STATION_BADGE_DISC_FACTOR := 0.4   # disc radius, in token radii
 const BAND_STATION_BADGE_SIZE_FACTOR := 0.75   # art/glyph size, in token radii
+# The home-guard badge: a shield with the soldier count on the token's LOWER-RIGHT shoulder (the anchor badge holds
+# the upper-left, the food dot and 👣 the upper-right). The centre rides the same share of the stage glyph's half-extent
+# as the anchor badge's, mirrored; the shield's half-width and its count's font are in token radii, with pixel floors
+# so it still reads as a shield at far zoom, where the count is left off.
+const BAND_HOME_GUARD_BADGE_OFFSET_FACTOR := 0.5
+const BAND_HOME_GUARD_BADGE_HALF_WIDTH_FACTOR := 0.5
+const BAND_HOME_GUARD_BADGE_MIN_HALF_WIDTH := 3.0
+const BAND_HOME_GUARD_BADGE_FONT_FACTOR := 0.7
+const BAND_HOME_GUARD_BADGE_FONT_MIN := 9
+# The shield outline in half-widths about its centre: a flat top, straight sides and a point at the foot.
+const BAND_HOME_GUARD_SHIELD_OUTLINE := [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 0.15),
+	Vector2(0.0, 1.15), Vector2(-1.0, 0.15)]
 # The followed herd's dashed ring: radius in hex radii (just outside the harvest ring), the number of
 # dashes round it, and the share of each dash-and-gap period that is drawn.
 const HERD_FOLLOW_RING_FACTOR := 0.44
@@ -2304,6 +2316,8 @@ func _draw() -> void:
 	# The exchange network sits under the band markers, so its lines run INTO a token rather than
 	# across it (and is drawn only while its map-layer toggle is on — see the renderer).
 	_exchange_network.draw_network(radius, origin)
+	# Below slot zoom the unit stack shares the band token's centre: a stack under the selected band's hex goes down first.
+	_unit_symbols.draw_units(radius, origin, true)
 	_band_markers.draw_primary_bands(radius, origin)
 	_band_markers.draw_remembered_bands(radius, origin)
 
@@ -2327,7 +2341,7 @@ func _draw() -> void:
 
 	# The unit symbols sit above the band tokens AND every secondary marker (they hold their own slot, and nothing a
 	# secondary draws may cover a fan): the fighting units of every people in sight.
-	_unit_symbols.draw_units(radius, origin)
+	_unit_symbols.draw_units(radius, origin, false)
 	_camp_story_marks.draw_marks(radius, origin)
 
 	_annotations.draw_routes(radius, origin)
@@ -5914,6 +5928,18 @@ func band_label_tiles() -> Array:
 
 func secondary_slot_of(key: String) -> int:
 	return _secondary_markers.slot_of(key)
+
+func home_guard_badges() -> Dictionary:
+	return _band_markers.home_guard_badges()
+
+func unit_fan_anchor(tile: Vector2i) -> Variant:
+	return _unit_symbols.fan_anchor(tile) if _unit_symbols != null else null
+
+func unit_fan_order(tile: Vector2i) -> Array:
+	return _unit_symbols.fan_order(tile) if _unit_symbols != null else []
+
+func unit_fans_beneath_bands() -> Array:
+	return _unit_symbols.beneath_band_tiles() if _unit_symbols != null else []
 
 func secondary_army_key(x: int, y: int) -> String:
 	return _secondary_markers.army_key(x, y)

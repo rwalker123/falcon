@@ -19,9 +19,8 @@ extends RefCounted
 ## amber dot; several units on one hex fan like the band stack, with `x N` past three. Zoom LOD: far = the
 ## coloured frame only; mid = the icon and the level mark; near = the count and the name.
 ##
-## **THE HOME GUARD** is drawn at two thirds size at the lower left of its camp token, so it never covers the
-## camp icon, with its level mark and count from mid zoom, and a small `M` once the camp's militia is called up
-## in a battle at that camp. A sally is a separate Drafted unit and draws full size.
+## **UNIT SYMBOLS ARE SOLDIERS IN THE FIELD.** A unit at home draws no symbol: its band's token wears them as a shield badge
+## with the soldier count (`BandMarkerRenderer`, `ArmyTree.home_soldiers`).
 ##
 ## **A GARRISONED UNIT IS NOT DRAWN** (`HudArmyVocab.is_garrisoned`), whatever its kind and wherever it is
 ## garrisoned. A unit draws only while it is out of garrison: marching, arrived, engaged or returning.
@@ -59,9 +58,8 @@ const SPEC_QUIET := "quiet"
 const SIDE_OWN := "own"
 const SIDE_OTHER := "other"
 
-## The spec kinds: a normal unit, the home guard (small, at the camp token's lower left), a sighted army.
+## The spec kinds: a normal unit, a sighted army.
 const KIND_UNIT := "unit"
-const KIND_HOME := "home"
 
 ## A level the wire does not state (a sighted army) draws no level mark.
 const LEVEL_UNKNOWN := -1
@@ -94,17 +92,13 @@ const LOD_NEAR := 2
 const FRAME_HALF_SHARE := 0.42
 const FRAME_HALF_MIN := 3.0
 ## The fan sits in the hex's SECONDARY SLOT system (`SecondaryMarkerRenderer.compute_slots`): it claims a slot ahead of
-## every herd, food site, wonder and working (the panel's order), so a herd is never drawn on it. Where there is no slot
-## to ask (far zoom suppresses the slot pass), it takes this one (upper right; the sacred-ground urn holds slot 0).
-const FAR_ZOOM_SLOT := 1
+## every herd, food site, wonder and working (the panel's order), so a herd is never drawn on it. Below
+## `MapView.ICON_MIN_DETAIL_RADIUS` the slot pass returns early and the fan stacks at the hex centre, where the band
+## token draws; it is drawn over the token unless the selected band is on that hex (`band_on_top`).
 ## The fan step.
 const FAN_STEP := Vector2(-0.12, -0.10)
 const FAN_MAX_CARDS := 3
 const FAN_BEHIND_TINT := Color(0.62, 0.62, 0.62, 1.0)
-## The home guard's size against a full symbol, and where it sits against its camp's symbol (clear of the
-## frame's left edge).
-const HOME_SCALE := 0.6
-const HOME_ANCHOR := Vector2(-0.64, 0.0)
 ## The count pill's offset from the fan's top symbol, in frame half widths.
 const COUNT_PILL_OFFSET := Vector2(1.5, -1.1)
 
@@ -146,7 +140,6 @@ const LEVEL_FONT_SIZE := 10
 const COUNT_FONT_SIZE := 11
 const NAME_FONT_SIZE := 10
 const MILITIA_FONT_SIZE := 10
-const MILITIA_TEXT := "M"
 const LEVEL_GAP := 3.0
 const TEXT_INK := Color(0.96, 0.94, 0.88, 1.0)
 const TEXT_SHADOW := Color(0.0, 0.0, 0.0, 0.7)
@@ -174,6 +167,10 @@ var _view: MapView = null
 var _peak: Dictionary = {}
 var _specs: Array = []
 var _engaged_tiles: Dictionary = {}
+## Where each hex's fan was last anchored, and the hexes whose fan was drawn beneath a band token (the probes read both).
+var _fan_anchors: Dictionary = {}
+var _beneath_band_tiles: Array = []
+var _fan_orders: Dictionary = {}
 
 func _init(view: MapView) -> void:
 	_view = view
@@ -365,16 +362,20 @@ static func _militia_called(battles: Array, band: int) -> bool:
 ## Build this frame's specs and answer the tiles whose symbol FAN needs a slot (`{Vector2i: true}`): every tile with a
 ## non-home symbol. Called ahead of the slot pass so the fan can claim its slot; `draw_units` draws what this built.
 func prepare() -> Dictionary:
+	_engaged_tiles.clear()
+	_fan_anchors.clear()
+	_fan_orders.clear()
+	_beneath_band_tiles.clear()
 	_specs = build_specs(_view.army_units, _view.sighted_armies, _view.battle_rows, _band_tiles(), _peak,
 		_view._current_turn, _scout_parties())
 	var tiles: Dictionary = {}
 	for spec in _specs:
-		if String(spec[SPEC_KIND]) != KIND_HOME:
-			tiles[spec[SPEC_TILE]] = true
+		tiles[spec[SPEC_TILE]] = true
 	return tiles
 
-func draw_units(radius: float, origin: Vector2) -> void:
-	_engaged_tiles.clear()
+## `beneath_bands` picks the pass: true draws only the hexes where the selected band token stays on top (before the
+## band tokens are drawn), false draws every other hex (after them), so the two passes together draw each hex once.
+func draw_units(radius: float, origin: Vector2, beneath_bands: bool = false) -> void:
 	if _specs.is_empty():
 		return
 	var lod := lod_for_radius(radius)
@@ -402,6 +403,10 @@ func draw_units(radius: float, origin: Vector2) -> void:
 			order.append(tile)
 		by_tile[tile].append(spec)
 	for tile in order:
+		if band_on_top(tile, radius) != beneath_bands:
+			continue
+		if beneath_bands:
+			_beneath_band_tiles.append(tile)
 		var group: Array = by_tile[tile]
 		var center: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin)
 		for spec in group:
@@ -409,20 +414,16 @@ func draw_units(radius: float, origin: Vector2) -> void:
 				_engaged_tiles[tile] = true
 		if _engaged_tiles.has(tile):
 			_draw_ring(center, radius)
-		var fan: Array = []
-		for spec in group:
-			if String(spec[SPEC_KIND]) == KIND_HOME:
-				_draw_one(spec, center + HOME_ANCHOR * radius, radius, origin, lod, false, occupied.has(tile))
-			else:
-				fan.append(spec)
-		_draw_fan(fan, center, tile, radius, origin, lod, occupied.has(tile))
+		_draw_fan(group, center, tile, radius, origin, lod, occupied.has(tile))
 
 func _draw_fan(fan: Array, center: Vector2, tile: Vector2i, radius: float, origin: Vector2, lod: int,
 		has_band: bool) -> void:
 	if fan.is_empty():
 		return
-	var slot: int = _view.secondary_slot_of(_view.secondary_army_key(tile.x, tile.y))
-	var anchor: Vector2 = _view.secondary_slot_center(center, slot if slot >= 0 else FAR_ZOOM_SLOT, radius)
+	fan = fan_front_first(fan, front_army_key(tile))
+	var anchor := fan_anchor_for(center, tile, radius)
+	_fan_anchors[tile] = anchor
+	_fan_orders[tile] = fan.map(func(spec): return spec_army_key(spec))
 	var shown := mini(fan.size(), FAN_MAX_CARDS)
 	for i in range(shown - 1, -1, -1):
 		var top := i == 0
@@ -430,6 +431,59 @@ func _draw_fan(fan: Array, center: Vector2, tile: Vector2i, radius: float, origi
 	if fan.size() > FAN_MAX_CARDS and lod != LOD_FAR:
 		var half := _half(radius, 1.0)
 		_view._draw_count_pill(anchor + COUNT_PILL_OFFSET * half, "×%d" % fan.size())
+
+## Where a hex's fan is anchored: its secondary slot at slot zoom, the hex centre below it (the slot pass is off there)
+## and wherever the hex holds no slot.
+func fan_anchor_for(center: Vector2, tile: Vector2i, radius: float) -> Vector2:
+	if radius < _view.ICON_MIN_DETAIL_RADIUS:
+		return center
+	var slot: int = _view.secondary_slot_of(_view.secondary_army_key(tile.x, tile.y))
+	return _view.secondary_slot_center(center, slot, radius) if slot >= 0 else center
+
+## The people whose cards lead the fan on `tile`: the army row MapView has lit there ("own" / "other:<faction>"), or ""
+## when the lit subject is anything else or sits on another hex. Read from MapView; nothing is held here.
+func front_army_key(tile: Vector2i) -> String:
+	if _view.selected_army_key == "" or _view.selected_tile != tile:
+		return ""
+	return _view.selected_army_key
+
+static func spec_army_key(spec: Dictionary) -> String:
+	if String(spec[SPEC_SIDE]) == SIDE_OWN:
+		return HudArmyVocab.OWN_ARMY_KEY
+	return HudArmyVocab.OTHER_ARMY_KEY_PREFIX + str(int(spec.get(SPEC_FACTION, 0)))
+
+## `fan` with the cards of the people `key` names moved to the front, each group keeping its order; `fan` as it is when
+## `key` is empty or matches nothing.
+static func fan_front_first(fan: Array, key: String) -> Array:
+	if key == "":
+		return fan
+	var front: Array = []
+	var rest: Array = []
+	for spec in fan:
+		(front if spec_army_key(spec) == key else rest).append(spec)
+	return front + rest
+
+## True when the band token on `tile` is drawn over the units: the hex is below slot zoom (the stack and the token share
+## the centre) and the band MapView has selected stands on it. Everything else draws the units over the token.
+func band_on_top(tile: Vector2i, radius: float) -> bool:
+	if radius >= _view.ICON_MIN_DETAIL_RADIUS or _view.selected_unit_id < 0:
+		return false
+	for unit in _view.units:
+		if int(unit.get("entity", -1)) != _view.selected_unit_id:
+			continue
+		var pos: Array = Array(unit.get("pos", []))
+		return pos.size() == 2 and Vector2i(int(pos[0]), int(pos[1])) == tile
+	return false
+
+func fan_anchor(tile: Vector2i) -> Variant:
+	return _fan_anchors.get(tile, null)
+
+## The people keys of a hex's fan, front card first, as last drawn.
+func fan_order(tile: Vector2i) -> Array:
+	return Array(_fan_orders.get(tile, []))
+
+func beneath_band_tiles() -> Array:
+	return _beneath_band_tiles.duplicate()
 
 func _draw_one(spec: Dictionary, at: Vector2, radius: float, origin: Vector2, lod: int, behind: bool,
 		on_band_hex: bool = false) -> void:
@@ -512,16 +566,7 @@ static func draw_symbol(canvas: CanvasItem, spec: Dictionary, at: Vector2, half:
 		_draw_strength_bar(canvas, at, half, frame_bottom, float(spec.get(SPEC_STRENGTH, 1.0)), tint)
 		if bool(spec.get(SPEC_OUT_OF_SUPPLY, false)):
 			canvas.draw_circle(Vector2(at.x + half, frame_top), half * SUPPLY_DOT_SHARE, HudStyle.WARN)
-	var is_home := String(spec.get(SPEC_KIND, "")) == KIND_HOME
-	var militia := bool(spec.get(SPEC_MILITIA, false))
-	if is_home and lod >= LOD_MID:
-		# The camp token holds the hex's middle and its right, so the guard's count and the militia mark go to the
-		# symbol's LEFT, reading "M 12" right-aligned against the frame.
-		var left_text := ("%s %d" % [MILITIA_TEXT, int(spec.get(SPEC_WARRIORS, 0))]) if militia \
-			else str(int(spec.get(SPEC_WARRIORS, 0)))
-		_text(canvas, left_text, Vector2(at.x - half - LEVEL_GAP, at.y + COUNT_FONT_SIZE * 0.35),
-			COUNT_FONT_SIZE, HORIZONTAL_ALIGNMENT_RIGHT, HudStyle.WARN if militia else TEXT_INK)
-	elif lod >= LOD_NEAR:
+	if lod >= LOD_NEAR:
 		_text(canvas, str(int(spec.get(SPEC_WARRIORS, 0))),
 			Vector2(at.x + half + LEVEL_GAP, at.y + COUNT_FONT_SIZE * 0.35), COUNT_FONT_SIZE,
 			HORIZONTAL_ALIGNMENT_LEFT)

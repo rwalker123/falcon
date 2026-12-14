@@ -8528,6 +8528,8 @@ func _unit_symbol_states() -> void:
 	await _unit_symbol_camp_states()
 	await _camp_story_marks_state()
 	await _unit_symbol_shared_hex_state()
+	await _unit_symbol_far_stack_state()
+	await _home_guard_badge_states()
 	await _unit_symbol_legend_state()
 
 ## **ONE HEX, EVERY OCCUPANT -- A CITY BAND, AN OWN UNIT, A HERD AND A WOOD WORKING.** The unit symbol's fan is an
@@ -8543,10 +8545,10 @@ const SHARED_MARCH_TILE := Vector2i(12, 9)
 const SHARED_MARCH_ENTITY := 32
 const SHARED_MARCH_SIZE := 6
 
-func _snapshot_shared_hex() -> Dictionary:
-	var snap := _snapshot_workings(GRID_W, GRID_H, [WORKING_MATERIAL_WOOD])
+func _snapshot_shared_hex(w: int = GRID_W, h: int = GRID_H) -> Dictionary:
+	var snap := _snapshot_workings(w, h, [WORKING_MATERIAL_WOOD])
 	var band: Dictionary = snap["populations"][0]
-	var worked: Vector2i = _work_grid_center(GRID_W, GRID_H) + WORKING_WORKED_OFFSET
+	var worked: Vector2i = _work_grid_center(w, h) + WORKING_WORKED_OFFSET
 	band["current_x"] = worked.x
 	band["current_y"] = worked.y
 	band["id"] = "Rushford"
@@ -8605,6 +8607,155 @@ func _unit_symbol_shared_hex_state() -> void:
 		and not _map.band_label_tiles().has(SHARED_MARCH_TILE))
 	_assert_map("shared hex - the city band keeps its token on the same hex",
 		_map.band_label_tiles().has(hex))
+
+
+## **FAR ZOOM -- THE UNIT STACK SITS AT THE HEX CENTRE, WITH THE BAND TOKEN.** Below slot zoom the fan takes no slot; it
+## stacks where the band token draws and goes over it, unless that band is the selected subject on the hex. Within a fan
+## the lit army row's people lead.
+const FAR_STACK_SIGHTED_UNIT := 104
+const FAR_STACK_SIGHTED_FACTION := 1
+const FAR_STACK_SIGHTED_SIZE := 14
+
+func _far_stack_sighted(hex: Vector2i) -> Array:
+	return [{"unit": FAR_STACK_SIGHTED_UNIT, "faction": FAR_STACK_SIGHTED_FACTION, "unit_name": "Raiders",
+		"people_name": "Red Fen", "x": hex.x, "y": hex.y, "size": FAR_STACK_SIGHTED_SIZE, "first_seen_turn": SYMBOL_TURN - 1,
+		"level": 1, "level_word": "Company", "status": "marching", "prev_x": hex.x - 1, "prev_y": hex.y,
+		"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}]
+
+func _unit_symbol_far_stack_state() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.set_labor_pending({})
+	_map.set_faction_knowledge({})
+	_map.selected_herd_id = ""
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var hex: Vector2i = _work_grid_center(WORKING_FAR_GRID_W, WORKING_FAR_GRID_H) + WORKING_WORKED_OFFSET
+	_display_snapshot(_snapshot_shared_hex(WORKING_FAR_GRID_W, WORKING_FAR_GRID_H))
+	var unit := _symbol_unit(SHARED_UNIT_ID, "2nd Ten", "unit", 0, hex, SHARED_UNIT_WARRIORS, 1, "marching")
+	_map.set_army_units([_symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4), unit])
+	_map.set_sighted_armies(_far_stack_sighted(hex))
+	_map.set_battle_rows([])
+	_map.selected_unit_id = -1
+	_map._fit_map_to_view()
+	await _settle()
+	var radius: float = _map.last_hex_radius
+	_assert_map("far stack - premise: the grid fits at r %.1f, under the slot zoom (%.1f)"
+		% [radius, MapView.ICON_MIN_DETAIL_RADIUS], radius < MapView.ICON_MIN_DETAIL_RADIUS)
+	var centre: Vector2 = _map._hex_center_wrapped(hex.x, hex.y, radius, _map.last_origin)
+	var anchor: Variant = _map.unit_fan_anchor(hex)
+	_assert_map("far stack - the unit fan is anchored at the hex centre, where the band token draws",
+		anchor is Vector2 and (anchor as Vector2).distance_to(centre) < 0.5)
+	_assert_map("far stack - by default the units draw over the band (no fan beneath the token)",
+		not _map.unit_fans_beneath_bands().has(hex))
+	_center_far_stack(hex)
+	await _settle()
+	await _save("map_unit_symbols_far_stack")
+	_map.selected_unit_id = BAND_ENTITY
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("far stack - with the band selected, its token goes over the units (the fan is drawn beneath it)",
+		_map.unit_fans_beneath_bands().has(hex))
+	await _save("map_unit_symbols_far_stack_band_selected")
+	_map.selected_unit_id = -1
+	var default_order: Array = _map.unit_fan_order(hex)
+	_assert_map("far stack - default fan order: my people's card leads (%s)" % [default_order],
+		default_order.size() == 2 and default_order[0] == HudArmyVocab.OWN_ARMY_KEY)
+	_map.selected_tile = hex
+	_map.selected_army_key = HudArmyVocab.OTHER_ARMY_KEY_PREFIX + str(FAR_STACK_SIGHTED_FACTION)
+	_map.queue_redraw()
+	await _settle()
+	var other_order: Array = _map.unit_fan_order(hex)
+	_assert_map("far stack - with the other people's army row lit, its card leads (%s)" % [other_order],
+		other_order.size() == 2 and other_order[0] == _map.selected_army_key)
+	await _save("map_unit_symbols_far_stack_other_lit")
+	_map.selected_army_key = HudArmyVocab.OWN_ARMY_KEY
+	_map.queue_redraw()
+	await _settle()
+	var own_order: Array = _map.unit_fan_order(hex)
+	_assert_map("far stack - with my army row lit, my card leads (%s)" % [own_order],
+		own_order.size() == 2 and own_order[0] == HudArmyVocab.OWN_ARMY_KEY)
+	_map.selected_army_key = HudArmyVocab.OTHER_ARMY_KEY_PREFIX + str(FAR_STACK_SIGHTED_FACTION)
+	_map.selected_tile = hex + Vector2i(1, 0)
+	_map.queue_redraw()
+	await _settle()
+	_assert_map("far stack - an army lit on another hex does not reorder this fan (%s)" % [_map.unit_fan_order(hex)],
+		_map.unit_fan_order(hex) == default_order)
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+
+## Crop the camera onto the stack so the far-zoom hex is readable in the saved frame.
+func _center_far_stack(hex: Vector2i) -> void:
+	_center_symbols_on(hex)
+
+
+## **THE HOME GUARD IS A SHIELD ON ITS BAND'S TOKEN.** A unit at home draws no symbol; the band token wears a shield with
+## the soldiers at home, and it follows status: a unit sent out stops counting and becomes a field symbol.
+const GUARD_HOME_SQUAD_ID := 21
+const GUARD_HOME_SQUAD_WARRIORS := 12
+const GUARD_FIELD_SQUAD_ID := 22
+const GUARD_FIELD_SQUAD_WARRIORS := 7
+
+func _guard_army(home_warriors: int, field_warriors: int) -> Array:
+	var units: Array = [_symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4)]
+	if home_warriors > 0:
+		units.append(_symbol_unit(GUARD_HOME_SQUAD_ID, "Home squad", "squad", 1, SYMBOL_HOME_TILE, home_warriors, 0, "home"))
+	if field_warriors > 0:
+		units.append(_symbol_unit(GUARD_FIELD_SQUAD_ID, "Field squad", "squad", 1, SYMBOL_SALLY_TILE, field_warriors, 0,
+			"marching"))
+	return units
+
+func _guard_badge(army: Array, dims: Vector2i) -> Dictionary:
+	_display_camp_scenario(dims, army, [], false)
+	await _settle()
+	return (_map.home_guard_badges() as Dictionary).get(SYMBOL_HOME_TILE, {})
+
+func _home_guard_badge_states() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.selected_unit_id = -1
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var near := Vector2i(GRID_W, GRID_H)
+	# A guard at home: a badge with its count, and no symbol for the unit.
+	var home_badge: Dictionary = await _guard_badge(_guard_army(GUARD_HOME_SQUAD_WARRIORS, 0), near)
+	_assert_map("home guard - a band with a home unit wears a shield stating its %d soldiers (got %s)"
+		% [GUARD_HOME_SQUAD_WARRIORS, home_badge.get("soldiers", "none")],
+		int(home_badge.get("soldiers", -1)) == GUARD_HOME_SQUAD_WARRIORS and bool(home_badge.get("shows_count", false)))
+	_assert_map("home guard - and the home unit draws no unit symbol", _map.unit_symbol_specs().is_empty())
+	await _save("map_home_guard_near")
+	# The same unit sent out: no badge, a field symbol.
+	var sent: Dictionary = await _guard_badge(_guard_army(0, GUARD_FIELD_SQUAD_WARRIORS), near)
+	_assert_map("home guard - a band whose only unit is marching wears no shield", sent.is_empty())
+	_assert_map("home guard - the marching unit draws a field symbol",
+		not _symbol_spec(_map.unit_symbol_specs(), GUARD_FIELD_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).is_empty())
+	# One home and one marching: the shield counts only the home one.
+	var split: Dictionary = await _guard_badge(
+		_guard_army(GUARD_HOME_SQUAD_WARRIORS, GUARD_FIELD_SQUAD_WARRIORS), near)
+	_assert_map("home guard - one squad home and one marching: the shield states only the %d at home (got %s)"
+		% [GUARD_HOME_SQUAD_WARRIORS, split.get("soldiers", "none")],
+		int(split.get("soldiers", -1)) == GUARD_HOME_SQUAD_WARRIORS)
+	_assert_map("home guard - and only the marching squad is a symbol",
+		_symbol_spec(_map.unit_symbol_specs(), GUARD_FIELD_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).size() > 0
+		and _symbol_spec(_map.unit_symbol_specs(), GUARD_HOME_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).is_empty())
+	await _save("map_home_guard_split_near")
+	# Far zoom: the token draws, so the shield does, without the count.
+	var far: Dictionary = await _guard_badge(_guard_army(GUARD_HOME_SQUAD_WARRIORS, GUARD_FIELD_SQUAD_WARRIORS),
+		SYMBOL_FAR_GRID)
+	_assert_map("home guard - at far zoom the shield still rides the token (no count)",
+		not far.is_empty() and not bool(far.get("shows_count", true))
+		and int(far.get("soldiers", -1)) == GUARD_HOME_SQUAD_WARRIORS)
+	await _save("map_home_guard_far")
+	var mid: Dictionary = await _guard_badge(_guard_army(GUARD_HOME_SQUAD_WARRIORS, 0), SYMBOL_MID_GRID)
+	_assert_map("home guard - at mid zoom the shield shows its count", bool(mid.get("shows_count", false)))
+	await _save("map_home_guard_mid")
+	# A unit belonging to another band is not this band's guard.
+	var other_army: Array = _guard_army(GUARD_HOME_SQUAD_WARRIORS, 0)
+	(other_army[1] as Dictionary)["home_band"] = SYMBOL_BAND_ID + 1
+	var elsewhere: Dictionary = await _guard_badge(other_army, near)
+	_assert_map("home guard - a unit homed on another band is not this band's guard", elsewhere.is_empty())
 
 
 ## **THE GUARD AT HOME, THE SALLY, THE ENEMY AT THE GATES -- ONE SYMBOL EACH, THE CAMP'S TENT UNTOUCHED.** The home guard

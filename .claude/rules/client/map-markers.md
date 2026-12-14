@@ -52,10 +52,10 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
   and only drawn on the hovered/selected herd tile. The `×N`/`+N` pills share `_draw_count_pill`.
 - **A unit symbol's fan is an occupant of that same slot system** (`SecondaryMarkerRenderer.army_key(x, y)`,
   `"army:x,y"`, one per hex): `UnitSymbolRenderer.prepare()` builds the frame's specs and returns the hexes with a
-  non-home fan, `MapView` hands them to `set_army_tiles` ahead of `compute_slots`, and `_draw_fan` anchors at
+  fan, `MapView` hands them to `set_army_tiles` ahead of `compute_slots`, and `_draw_fan` anchors at
   `slot_center` of the fan's slot, so it never lands on a herd, food site or working. The urn keeps slot 0 (it draws
-  at every zoom); armies come right after it. Below `ICON_MIN_DETAIL_RADIUS` no slot exists and the fan takes
-  `FAR_ZOOM_SLOT`. There are no fixed anchors. `MapView._draw` paints the unit symbols and `CampStoryRenderer` after
+  at every zoom); armies come right after it. Below `ICON_MIN_DETAIL_RADIUS` no slot exists and the fan stacks at the hex
+  centre (see "Far zoom" below). There are no fixed anchors. `MapView._draw` paints the unit symbols and `CampStoryRenderer` after
   `draw_scout_markers`, so no secondary marker paints over a fan; the heading arrows are drawn from the symbol's
   position and follow it, the battle ring stays on the hex centre (`CampStoryRenderer` holds no unit anchor).
   The **working** category is the fourth and last — see "A WORKING gets a marker only where a crew is
@@ -427,7 +427,7 @@ glyph.)
 
 | Script | Purpose |
 |--------|---------|
-| `ui/UnitSymbolRenderer.gd` | The map's unit symbols: `build_specs` (the pure model the harness asserts on), `draw_units` (grouping by hex, the battle ring, the home guard, the fan), `draw_symbol` (one symbol, also the legend's path). Holds only the `UnitSymbolStyle` interface |
+| `ui/UnitSymbolRenderer.gd` | The map's unit symbols: `build_specs` (the pure model the harness asserts on), `draw_units` (grouping by hex, the battle ring, the fan; `beneath_bands` picks the pass before or after the band tokens), `draw_symbol` (one symbol, also the legend's path). Holds only the `UnitSymbolStyle` interface |
 | `ui/UnitSymbolStyle.gd`, `ui/NatoSymbolStyle.gd` | The symbol style interface (frame by affiliation, function icon, level mark, modifiers) and its one implementation, NATO / APP-6 |
 | `ui/UnitSymbolIcons.gd` | The data-driven function-icon and modifier tables, procedural drawers |
 | `ui/ExpeditionSprites.gd` | Bundled art for the expedition map marker, keyed by mission id (`HudExpeditionVocab.EXPEDITION_MISSION_*`). `for_mission(mission) -> Texture2D`, `null` for hunt or an unknown mission, which is the renderer's cue to draw the glyph. The family's row is in `sprites-widgets.md` |
@@ -574,12 +574,29 @@ another subclass and touches neither the renderer nor the hex-click code.
   the renderer, cleared on world reset) — the wire carries no establishment.
 - **States.** Engaged: a pulsing ring on the hex (`0.5 + 0.5 sin` midpoint idiom, so a frozen harness clock
   draws it deterministically). Out of supply: an amber dot (marching or arrived units only). Several units on a
-  hex fan like the band stack with `×N` past three, anchored upper-left when a band token holds the hex.
+  hex fan like the band stack with `×N` past three, anchored in the hex's secondary slot (below)
+  and, below slot zoom, at the hex centre where the band token draws.
+- **Far zoom: the stack is at the centre and the selection decides what is on top.** Below `ICON_MIN_DETAIL_RADIUS`
+  (`compute_slots` returns early) `fan_anchor_for` answers the hex centre. `MapView._draw` calls `draw_units(…, true)`
+  BEFORE `draw_primary_bands` for the hexes where `band_on_top` is true (zoom below slot zoom and `selected_unit_id` is a
+  band standing on that hex), so that token covers the stack, and `draw_units(…, false)` after the secondaries for every
+  other hex, so the units cover the token by default. Within a fan at any zoom, `fan_front_first` puts the people named by
+  `selected_army_key` ("own" / "other:<faction>") first when `selected_tile` is that hex; otherwise the order stands. The
+  renderer reads both from `MapView` and holds no copy, so a re-click redraws the order. Probes: `MapView.unit_fan_anchor`,
+  `unit_fan_order`, `unit_fans_beneath_bands`.
 - **Heading arrow.** An own unit points at its target (the chased army's tile, else the target band's, else
   home for a returning unit); an enemy points the way it came from. Headings come from tile differences.
 - **A garrisoned unit is not drawn** (`HudArmyVocab.is_garrisoned`), whatever its kind, in battle or not. A unit
   draws only out of garrison (marching, arrived, engaged, returning); a Squad sent out draws like any unit.
   Today the only garrison is a unit's band camp (status `home`); a city or barracks garrison is the same rule.
+- **The home guard is a shield on its band's token** (`BandMarkerRenderer._draw_home_guard_badge`): a shield with the
+  soldiers at home (`ArmyTree.home_soldiers(army_units, band_id)` — own units with that home band and status `home`) on the
+  token's LOWER-RIGHT shoulder, rim in the band's faction colour. The anchor badge holds the upper-left, the food dot and
+  👣 the upper-right. It draws wherever the token does; below `ICON_MIN_DETAIL_RADIUS` it is the shield alone (a digit is
+  a smudge). There is no home symbol (`KIND_HOME`, `HOME_ANCHOR`, `HOME_SCALE` are gone): a unit sent out leaves the count
+  and is a field symbol, a unit back home counts again, from status alone. Own bands only — another people's home-guard
+  figures are not sent to the client, so a foreign token wears no shield. It is not a selection stop (the tile panel's
+  Armies row lists the unit). Probe: `MapView.home_guard_badges()`.
 - **One symbol per army and per recon party.** Our own marching and recon parties (`is_scout_party`) are not also
   drawn by `BandMarkerRenderer`. A foreign army or recon party never reaches it at all: the sim publishes it only as a
   sighted army, with no band row (`factions.md` -> the redacted row), so a foreign band token on a sighted army's hex is a

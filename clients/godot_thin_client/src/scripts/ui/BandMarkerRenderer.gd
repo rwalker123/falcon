@@ -24,6 +24,7 @@ var _ghost_label_rects: Dictionary = {}   # subject band id -> Rect2, the ghosts
 var _ghost_pill_box: StyleBoxFlat = null
 var _station_badge_geometry: Dictionary = {}   # Vector2i -> {center, radius, token_center}, the badge drawn this frame
 var _station_badge_tiles: Dictionary = {}   # Vector2i -> true, tiles whose host token wore the anchor badge this frame
+var _home_guard_badges: Dictionary = {}   # Vector2i -> {center, soldiers, half_width, shows_count}, the home-guard shields drawn this frame
 # …and the same pass's FOOTPRINTS, expressed RELATIVE to the token centre they were measured from —
 # see `name_pill_offset`, the one consumer.
 var _label_offsets: Dictionary = {}   # Vector2i -> Rect2
@@ -37,6 +38,7 @@ func _init(view: MapView) -> void:
 ## the active band reads by brightness alone; selection is the hex-shape outline. Beyond
 ## _view.BAND_STACK_MAX_CARDS a `×N` count badge notes the hidden bands.
 func draw_primary_bands(radius: float, origin: Vector2) -> void:
+	_home_guard_badges.clear()
 	_station_badge_tiles.clear()
 	_station_badge_geometry.clear()
 	# A party stationed ON its host's drawn token is badged onto it, not drawn as a card
@@ -315,6 +317,8 @@ func _draw_band_stack(group: Array, radius: float, origin: Vector2) -> void:
 	# Active top card at base position.
 	var active: Dictionary = group[active_idx]
 	_draw_band_token(active, center, token_radius, false)
+	if HudConst.is_player_unit(active) and not bool(active.get("is_expedition", false)):
+		_draw_home_guard_badge(active, center, token_radius, radius, group_tile)
 	# Nameplate under the active (primary) card only, LOD-gated: suppressed below the same threshold
 	# that hides secondary icons/chips. Returns its rect so the count pill can cap its right end.
 	# Expeditions carry their faction on the flag-disc ring, not a settlement nameplate, so they get
@@ -685,6 +689,39 @@ func _draw_station_badge(center: Vector2, token_radius: float, radius: float, ti
 		_view._draw_marker_sprite(badge_center, art, glyph_size)
 	else:
 		_view._draw_marker_glyph(badge_center, _view.EXPEDITION_STATION_GLYPH, glyph_size, HudStyle.PANEL_SOLID)
+
+## The home guard's shield: the soldiers at home on this band's camp (`ArmyTree.home_soldiers`) as a shield with their
+## count on the token's lower-right shoulder, tinted by the band's faction like the anchor badge's rim. Own bands only:
+## the client is handed no home-guard figure for another people's camp. Drawn wherever the token is; below
+## `ICON_MIN_DETAIL_RADIUS` it is the shield alone, since a digit would be a smudge.
+func _draw_home_guard_badge(unit: Dictionary, center: Vector2, token_radius: float, radius: float,
+		tile: Vector2i) -> void:
+	var soldiers := ArmyTree.home_soldiers(_view.army_units, int(unit.get("band_id", HudConst.NO_BAND_ID)))
+	if soldiers <= 0:
+		return
+	var glyph_half := token_radius * _view.BAND_STAGE_GLYPH_SIZE_FACTOR * 0.5
+	var badge_center := center + Vector2(1.0, 1.0) * glyph_half * _view.BAND_HOME_GUARD_BADGE_OFFSET_FACTOR
+	var half_width := maxf(token_radius * _view.BAND_HOME_GUARD_BADGE_HALF_WIDTH_FACTOR,
+		_view.BAND_HOME_GUARD_BADGE_MIN_HALF_WIDTH)
+	var points := PackedVector2Array()
+	for corner in _view.BAND_HOME_GUARD_SHIELD_OUTLINE:
+		points.append(badge_center + (corner as Vector2) * half_width)
+	var rim := _band_faction_color(unit)
+	_view.draw_colored_polygon(points, Color(HudStyle.PANEL_SOLID, 0.95))
+	points.append(points[0])
+	_view.draw_polyline(points, rim, _view.BAND_STATION_BADGE_RIM_WIDTH)
+	var shows_count: bool = radius >= _view.ICON_MIN_DETAIL_RADIUS
+	if shows_count:
+		var font_size := int(maxf(float(_view.BAND_HOME_GUARD_BADGE_FONT_MIN),
+			token_radius * _view.BAND_HOME_GUARD_BADGE_FONT_FACTOR))
+		UnitSymbolRenderer._text(_view, str(soldiers), badge_center + Vector2(0.0, float(font_size) * 0.3),
+			font_size, HORIZONTAL_ALIGNMENT_CENTER)
+	_home_guard_badges[tile] = {"center": badge_center, "soldiers": soldiers, "half_width": half_width,
+		"shows_count": shows_count}
+
+## Where the home-guard shield drew, per tile: `{center, soldiers, half_width, shows_count}` (harness probe).
+func home_guard_badges() -> Dictionary:
+	return _home_guard_badges
 
 ## The badge on a LIVE host's stack: worn by the tile's active card, where the nameplate hangs. Only a
 ## party whose host is a live band standing in this very group badges here (a ghost host's badge is the

@@ -120,6 +120,21 @@ static func squads_of_band(units: Array, band_id: int) -> Array:
 			out.append(entry)
 	return out
 
+## The soldiers at home on `band_id`'s camp: the `warriors` of every unit with that home band whose status is home
+## (`HudArmyVocab.is_garrisoned`), the same units `units_on_tile` lists, so a unit sent out stops counting and one back
+## home counts again with no other rule. The band token's shield badge states this number.
+static func home_soldiers(units: Array, band_id: int) -> int:
+	var total := 0
+	for unit_variant in units:
+		var unit: Dictionary = unit_variant
+		if is_root(unit) or not HudArmyVocab.is_garrisoned(unit):
+			continue
+		if not bool(unit.get(HudArmyVocab.UNIT_HAS_HOME_BAND_KEY, false)) \
+				or int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, -1)) != band_id:
+			continue
+		total += maxi(int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)), 0)
+	return total
+
 ## **THE GUARD'S OWN SOLDIERS**: the `warriors` of the guard unit a government raised (`tribe` / `city` by its
 ## `government` word), read off the army section -- never summed from the bands' `levied_soldiers`, which counts
 ## what the bands gave and not what the guard holds. 0 when that government has no guard yet.
