@@ -8367,7 +8367,7 @@ func _symbol_unit(id: int, name: String, kind: String, parent: int, tile: Vector
 		level: int, status: String = "home") -> Dictionary:
 	return {"id": id, "name": name, "kind": kind, "parent": parent, "x": tile.x, "y": tile.y,
 		"warriors": warriors, "level": level, "status": status, "home_band": SYMBOL_BAND_ID, "has_home_band": true,
-		"battle": 0, "in_supply": true, "target_band": 0, "target_unit": 0}
+		"battle": 0, "in_supply": status != "home", "target_band": 0, "target_unit": 0}
 
 func _symbol_army() -> Array:
 	var units: Array = []
@@ -8715,19 +8715,21 @@ const GUARD_COUNT_PROBE_WARRIORS := [10, 55]
 
 ## A unit with a stated want, equipment and supply: the fields `ArmyTree.readiness` reads.
 func _guard_unit(id: int, kind: String, parent: int, tile: Vector2i, warriors: int, want: int, level: int,
-		status: String, home_band: int, in_supply: bool = true, has: int = GUARD_ITEM_REQUESTED) -> Dictionary:
+		status: String, home_band: int, in_supply: Variant = null, has: int = GUARD_ITEM_REQUESTED) -> Dictionary:
 	var unit := _symbol_unit(id, "Unit %d" % id, kind, parent, tile, warriors, level, status)
 	unit["home_band"] = home_band
 	unit["soldiers_want"] = want
-	unit["in_supply"] = in_supply
+	# As the wire sends it: the sim states supply only for a unit on a march, so a unit at home is `in_supply` false.
+	unit["in_supply"] = in_supply if in_supply != null else HudArmyVocab.is_away(unit)
 	unit["requested"] = [{"item": GUARD_ITEM, "requested": GUARD_ITEM_REQUESTED, "is_default": true, "has": has}]
 	return unit
 
 func _guard_root() -> Dictionary:
 	return _symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4)
 
-func _readiness_of(warriors: int, want: int, has: int = GUARD_ITEM_REQUESTED, in_supply: bool = true) -> int:
-	return ArmyTree.readiness([_guard_unit(50, "squad", 1, Vector2i.ZERO, warriors, want, 0, "home", 7, in_supply, has)])
+func _readiness_of(warriors: int, want: int, has: int = GUARD_ITEM_REQUESTED, in_supply: Variant = null,
+		status: String = "home") -> int:
+	return ArmyTree.readiness([_guard_unit(50, "squad", 1, Vector2i.ZERO, warriors, want, 0, status, 7, in_supply, has)])
 
 func _assert_readiness_rule() -> void:
 	var ready := HudArmyVocab.READINESS_READY
@@ -8739,7 +8741,11 @@ func _assert_readiness_rule() -> void:
 	_assert_map("readiness - short of soldiers below the cut is CRITICAL", _readiness_of(4, 10) == critical)
 	_assert_map("readiness - exactly the cut is SHORT, not CRITICAL",
 		_readiness_of(int(HudArmyVocab.READINESS_CRITICAL_CUT * GUARD_WANT), GUARD_WANT) == short)
-	_assert_map("readiness - out of supply is CRITICAL whatever the rest", _readiness_of(10, 10, GUARD_ITEM_REQUESTED, false) == critical)
+	_assert_map("readiness - a staffed, armed home guard the wire sends with in_supply false is READY",
+		not bool(_guard_unit(50, "squad", 1, Vector2i.ZERO, 10, 10, 0, "home", 7)["in_supply"]) and _readiness_of(10, 10) == ready)
+	_assert_map("readiness - an away unit out of supply is CRITICAL whatever the rest",
+		_readiness_of(10, 10, GUARD_ITEM_REQUESTED, false, "marching") == critical)
+	_assert_map("readiness - an away unit in supply is READY", _readiness_of(10, 10, GUARD_ITEM_REQUESTED, true, "marching") == ready)
 	_assert_map("readiness - short of weapons above the cut is SHORT", _readiness_of(10, 10, 3) == short)
 	_assert_map("readiness - short of weapons below the cut is CRITICAL", _readiness_of(10, 10, 2) == critical)
 	_assert_map("readiness - a weapon held beyond the request counts as the request", _readiness_of(10, 10, 9) == ready)

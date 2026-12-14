@@ -580,7 +580,7 @@ another subclass and touches neither the renderer nor the hex-click code.
 - **One readiness rule** (`ArmyTree.readiness(units)`, consts in `HudArmyVocab`): staffing = summed `warriors` / summed
   `soldiers_want` (want 0 is full); equipment = summed `min(has, requested)` / summed `requested` over the units' `requested`
   rows (none is full); supply = every unit's `in_supply`. READY: both ratios at 1 and in supply. CRITICAL: a ratio under
-  `HudArmyVocab.READINESS_CRITICAL_CUT` (0.5) or any unit out of supply. Else SHORT. The cut is a client constant, not a
+  `HudArmyVocab.READINESS_CRITICAL_CUT` (0.5) or any AWAY unit out of supply (a unit at home arrives with `in_supply` false: the sim states supply only for a march). Else SHORT. The cut is a client constant, not a
   Workbench lever: the Workbench manifest tunes sim config only.
 - **States.** Engaged: a pulsing ring on the hex (`0.5 + 0.5 sin` midpoint idiom, so a frozen harness clock
   draws it deterministically). Out of supply: an amber dot (marching or arrived units only). Several units on a

@@ -20,7 +20,7 @@ extends RefCounted
 ##
 ## States: engaged -> the hex's units sit inside a pulsing ring; routed -> a broken frame; out of supply -> an
 ## amber dot; several units on one hex fan like the band stack, with `x N` past three. Zoom LOD: far = the
-## coloured frame only; mid = the icon and the level mark; near = the count and the name.
+## coloured frame only; mid = the icon and the level mark; near = the name.
 ##
 ## **UNIT SYMBOLS ARE SOLDIERS IN THE FIELD.** A unit at home draws no symbol: its band's token wears them as a shield badge
 ## whose mark is the guard's size and whose fill is its readiness (`BandMarkerRenderer`, `ArmyTree.home_guard`).
@@ -143,7 +143,6 @@ const HEADING_INK := Color(0.95, 0.93, 0.85, 0.95)
 
 # ---- text ----------------------------------------------------------------------------------------------------
 
-const COUNT_FONT_SIZE := 11
 const NAME_FONT_SIZE := 10
 const MILITIA_FONT_SIZE := 10
 const LEVEL_GAP := 3.0

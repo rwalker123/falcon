@@ -158,9 +158,10 @@ static func home_guard(units: Array, band_id: int) -> Dictionary:
 ## **ONE READINESS RULE** over a set of own units: `HudArmyVocab.READINESS_READY`, `_SHORT` or `_CRITICAL`.
 ## Staffing is the units' summed `warriors` over their summed `soldiers_want` (a want of 0 asks for nothing, so it is full,
 ## never a division by zero); equipment is the summed `min(has, requested)` over the summed `requested` across their
-## equipment rows (no request is full); supply is every unit's `in_supply`. READY needs both ratios at 1 and every unit in
-## supply; CRITICAL is either ratio under `HudArmyVocab.READINESS_CRITICAL_CUT` or any unit out of supply; anything else is
-## SHORT.
+## equipment rows (no request is full); supply is the `in_supply` of every unit that is AWAY (`HudArmyVocab.is_away`): the sim
+## states supply only for a unit on a march, so a unit at home arrives with `in_supply` false and eats from its band. READY
+## needs both ratios at 1 and every away unit in supply; CRITICAL is either ratio under `HudArmyVocab.READINESS_CRITICAL_CUT`
+## or any away unit out of supply; anything else is SHORT.
 static func readiness(units: Array) -> int:
 	var warriors := 0
 	var want := 0
@@ -171,7 +172,7 @@ static func readiness(units: Array) -> int:
 		var unit: Dictionary = unit_variant
 		warriors += int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
 		want += int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0))
-		if not bool(unit.get(HudArmyVocab.UNIT_IN_SUPPLY_KEY, true)):
+		if HudArmyVocab.is_away(unit) and not bool(unit.get(HudArmyVocab.UNIT_IN_SUPPLY_KEY, true)):
 			in_supply = false
 		for row_variant in unit.get(HudArmyVocab.UNIT_REQUESTED_KEY, []):
 			var row: Dictionary = row_variant

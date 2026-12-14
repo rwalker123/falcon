@@ -1409,12 +1409,13 @@ func _on_map_unit_selected(unit: Dictionary) -> void:
 func _on_map_herd_selected(herd: Dictionary) -> void:
     _hud_invoke("show_herd_selection", [herd])
 
-## The select-then-cycle click reached the LAND stop of an occupied hex. Distinct from
-## `selection_cleared` (an empty hex) because the HUD must record it as a DELIBERATE choice —
-## otherwise its fresh-hex auto-pick puts the first band straight back.
+## The select-then-cycle click reached an ARMY stop of the hex: the HUD lights that people's army row.
 func _on_map_army_selected(row: Dictionary) -> void:
     _hud_invoke("show_army_selection", [row])
 
+## The select-then-cycle click reached the LAND stop of an occupied hex. Distinct from
+## `selection_cleared` (an empty hex) because the HUD must record it as a DELIBERATE choice —
+## otherwise its fresh-hex auto-pick puts the first band straight back.
 func _on_map_land_selected() -> void:
     _hud_invoke("show_land_selection")
 
