@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Ask local Ollama models to play the AI orchestrator over recorded digests, and tabulate the plans.
+"""Ask local Ollama models to play the AI's goal layer over recorded digests, and tabulate the plans.
 
 The feasibility probe for an LLM orchestrator (docs/plan_ai_opponents.md §5, docs/plan_ai_driver.md
 §3, §9). Its input is the directory `sim_ai llm-digest` writes:
 
     <dir>/digests/t<tick>_<profile>.txt   one situation report per (tick, profile)
-    <dir>/index.json                      what each digest is, and the constant-stance fallback plan
+    <dir>/index.json                      what each digest is, and the rules' fallback plan
     <dir>/schema.json                     the LlmPlan JSON schema (passed to Ollama as `format`)
     <dir>/system_prompt.txt               the orchestrator's system prompt
 
@@ -44,8 +44,8 @@ DEFAULT_TEMPERATURE = 0.2
 DEFAULT_SEED = 7
 DEFAULT_NUM_CTX = 8192
 DEFAULT_TIMEOUT_SECONDS = 300
-# A worker-share difference this large between two profiles' plans counts as "a different plan".
-SHARE_DIVERGENCE = 0.1
+# An army-size difference this large between two profiles' plans counts as "a different plan".
+ARMY_DIVERGENCE = 2
 NANOS_PER_SECOND = 1e9
 CONNECT_ATTEMPTS = 3
 CONNECT_RETRY_SECONDS = 1.0
@@ -126,30 +126,20 @@ def seconds(reply, key):
     return None if value is None else value / NANOS_PER_SECOND
 
 
-def top_stance(plan):
-    """The stance a reply scores highest (the live orchestrator adds the commitment margin)."""
-    scores = plan["stance_scores"]
-    return max(scores, key=scores.get)
-
-
 def short_plan(plan):
     if not plan:
         return "—"
-    goals = plan["food_goals"]
-    scores = " ".join(f"{name[0]}{value:.1f}" for name, value in plan["stance_scores"].items())
+    goals = plan["goals"]
+    attack = f"attack band {plan['attack_band']}" if plan["attack_band"] else "no attack"
     return (
-        f"**{top_stance(plan)}** ({scores}) · food {plan['food']['worker_share']:.2f}/"
-        f"land {plan['land']['worker_share']:.2f} · prio {plan['food']['priority']:.1f}/"
-        f"{plan['land']['priority']:.1f} · runway {goals['runway_turns']:.0f}t · "
+        f"**{attack}** · army {plan['army_wanted']} · runway {goals['runway_turns']:.0f}t · "
         f"net +{goals['net_income_per_turn']:.1f} · {goals['ground_rung']}"
     )
 
 
 def short_fallback(fallback):
     return (
-        f"**{fallback['stance']}** · food {fallback['food_share']:.2f}/"
-        f"land {fallback['land_share']:.2f} · prio {fallback['food_priority']:.1f}/"
-        f"{fallback['land_priority']:.1f} · runway {fallback['runway_goal']:.0f}t · "
+        f"**{fallback['stance']}** · runway {fallback['runway_goal']:.0f}t · "
         f"net +{fallback['net_income_goal']:.1f} · {fallback['ground_rung']}"
     )
 
@@ -162,8 +152,8 @@ def cell(rows):
         return f"✗ unparsed ({first['wall_seconds']:.1f}s)"
     plan = verdict["plan"]
     flags = " ⚠ " + "; ".join(verdict["violations"]) if verdict["violations"] else ""
-    stances = {top_stance(r["check"]["plan"]) for r in rows if r["check"].get("parsed")}
-    repeat_note = f" (repeats: {'/'.join(sorted(stances))})" if len(rows) > 1 else ""
+    attacks = {str(r["check"]["plan"]["attack_band"]) for r in rows if r["check"].get("parsed")}
+    repeat_note = f" (repeat attack bands: {'/'.join(sorted(attacks))})" if len(rows) > 1 else ""
     reason = plan["reason"].replace("|", "/")
     return f"{short_plan(plan)}{flags}{repeat_note}<br>*{reason}* ({first['wall_seconds']:.1f}s)"
 
@@ -182,9 +172,9 @@ def divergence(rows_by_key, model, ticks, profiles):
         total += 1
         first = plans[0]
         if any(
-            top_stance(p) != top_stance(first)
-            or abs(p["food"]["worker_share"] - first["food"]["worker_share"]) >= SHARE_DIVERGENCE
-            or p["food_goals"]["ground_rung"] != first["food_goals"]["ground_rung"]
+            (p["attack_band"] != 0) != (first["attack_band"] != 0)
+            or abs(p["army_wanted"] - first["army_wanted"]) >= ARMY_DIVERGENCE
+            or p["goals"]["ground_rung"] != first["goals"]["ground_rung"]
             for p in plans[1:]
         ):
             differ += 1
@@ -278,7 +268,7 @@ def main():
     scratch.unlink(missing_ok=True)
 
     # table.md — one row per (tick, profile), one column per model, plus the fallback.
-    lines = ["| situation | tick | profile | alarms | fallback (constant stance) | " + " | ".join(models) + " |",
+    lines = ["| situation | tick | profile | alarms | fallback (rules) | " + " | ".join(models) + " |",
              "|---|---|---|---|---|" + "---|" * len(models)]
     for entry in index:
         alarms = ", ".join(a if isinstance(a, str) else a.get("kind", str(a)) for a in entry.get("alarms", [])) or "—"

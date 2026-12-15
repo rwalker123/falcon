@@ -1,25 +1,32 @@
-//! **`LlmOrchestrator`** — a local model sets the stance scores, the two budgets and the food
-//! goals (`docs/plan_ai_driver.md` §3, §9; `docs/plan_ai_opponents.md` §5). It implements
+//! **`LlmOrchestrator`** — a local model is the people's goal layer: it judges whether to plan an
+//! attack and on whom, how large an army to keep, and the food goals that serve its purposes
+//! (`docs/plan_ai_driver.md` §3, §9; `docs/plan_ai_opponents.md` §4, §5). It implements
 //! [`Orchestrator`], so nothing below the plan changes when the model does.
 //!
-//! It wraps a [`RulesOrchestrator`], which supplies everything the model does not: the plan a failed
-//! or late reply falls back to, the alarm shift, the base a model's numbers are written over, and
-//! the outfit resolution (**always delegated unchanged** — the model never sees a loadout).
+//! It wraps a [`RulesOrchestrator`], which keeps every fact the model does not decide: the primary
+//! stances and the triggers (the threat is read by the rules; the planned attack is the model's
+//! intention, its lifecycle the rules'), the worker budgets and priorities, the alarm shift, the
+//! plan a failed or late reply falls back to, and the outfit resolution (**always delegated
+//! unchanged** — the model never sees a loadout).
 //!
 //! **When it asks**: on the first `plan` after a start or a rewind; every `goal_cadence_turns`
 //! after the last ask; and on a *rising edge* — an alarm kind this tick that the previous `plan`
-//! call did not carry. A persistent alarm is not a reason to ask: it re-plans the plan in force
-//! with the alarm shift (`llm_alarm`), as `RulesOrchestrator` treats its own base plan.
+//! call did not carry, or the threat trigger newly holding. A persistent alarm is not a reason to
+//! ask: it re-plans the plan in force with the alarm shift (`llm_alarm`). A trigger that starts or
+//! clears *between* asks (a planned attack made or dropped, a threat gone quiet) re-plans the plan
+//! in force with the model's choices over the new stances, so the people returns home when the
+//! trigger clears.
 //!
 //! **How it asks**: a worker thread owns the HTTP call; `plan` sends the ask and waits
 //! `tuning.llm.reply_wait_seconds`. A reply in time is evaluated and adopted. Otherwise the
 //! rules' plan is adopted (`llm_fallback`) and the ask stays pending: a later `plan` collects the
 //! reply when it lands and adopts it then (`late`), or drops it if a newer ask superseded it.
 //!
-//! **A model's numbers are clamped, never trusted**: every value to its range, the two shares
-//! renormalised to sum to one, and the stance changes only past the profile's `commitment`
-//! margin. `--llm-replay` feeds the very same evaluation from a previous run's `llm` records, so
-//! a deterministic world replays the run exactly with no network.
+//! **A model's word is validated, never trusted**: `attack_band` must be a target the people may
+//! attack, `army_wanted` is held to what its bands can raise, and the food goals are clamped to
+//! their ranges; each change is recorded on the `llm` row. `--llm-replay` feeds the very same
+//! evaluation from a previous run's `llm` records, so a deterministic world replays the run
+//! exactly with no network.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -31,23 +38,19 @@ use serde_json::{json, Value};
 use tracing::{info, warn};
 
 use super::llm::{
-    band_reports, default_llm_stance, digest, llm_plan_schema_text, parse_reply, LlmPlan,
-    LlmStance, PlanShown, StanceScores, INCOME_GOAL_MAX, INCOME_GOAL_MIN, PRIORITY_MAX,
-    PRIORITY_MIN, REASON_MAX_CHARS, RUNWAY_GOAL_MAX, RUNWAY_GOAL_MIN, SHARE_MAX, SHARE_MIN,
-    STANCE_SCORE_MAX, STANCE_SCORE_MIN, SYSTEM_PROMPT,
+    band_reports, digest, llm_plan_schema_text, parse_reply, LlmPlan, PlanShown, INCOME_GOAL_MAX,
+    INCOME_GOAL_MIN, REASON_MAX_CHARS, RUNWAY_GOAL_MAX, RUNWAY_GOAL_MIN, SYSTEM_PROMPT,
 };
-use super::rules::RulesOrchestrator;
+use super::rules::{ModelChoice, RulesOrchestrator};
 use super::{
-    Alarm, FoodGoals, Goals, Orchestrator, Outfit, Plan, SOURCE_LLM, SOURCE_LLM_ALARM,
-    SOURCE_LLM_FALLBACK,
+    Alarm, FoodGoals, Orchestrator, Outfit, Plan, SOURCE_LLM, SOURCE_LLM_ALARM,
+    SOURCE_LLM_FALLBACK, STANCE_TOKEN_JOINER,
 };
 use crate::bench::measures::{read_jsonl, MeasureError};
 use crate::board::Entry;
-use crate::instruments::decisions::{
-    DecisionRecord, LlmRecord, StanceScoresRecord, DECISIONS_FILE,
-};
+use crate::instruments::decisions::{DecisionRecord, LlmRecord, DECISIONS_FILE};
 use crate::profile::{AiProfile, LlmTuning};
-use crate::specialists::{SPECIALIST_FOOD, SPECIALIST_LAND};
+use crate::specialists::targeting::Targeting;
 use crate::view::{SeatMemory, SeatView};
 use sim_runtime::{BandLoadoutWindowState, PopulationCohortState};
 
@@ -71,8 +74,6 @@ const REASON_PREFIX: &str = "llm: ";
 const CHAT_PATH: &str = "/api/chat";
 /// The name of the worker thread.
 const WORKER_THREAD_NAME: &str = "llm-orchestrator";
-/// Two shares whose sum is within this of one were not renormalised in any way worth recording.
-const SHARE_SUM_EPSILON: f32 = 1e-4;
 
 // =================================================================================================
 // The worker: one thread, one HTTP call at a time
@@ -385,14 +386,17 @@ enum Answer {
 // Evaluating a reply
 // =================================================================================================
 
-/// A reply that parsed, clamped, and written over the profile's base plan.
+/// A reply that parsed, was validated, and was written over the rules' plan.
 struct Evaluated {
     /// The plan with no alarm shift.
     plan: Plan,
-    scores: StanceScores,
+    /// What the model chose, as the plan holds it.
+    choice: ModelChoice,
+    /// The planned attack in force after the model's word (`0` for none).
+    attack_band: u64,
+    /// The army the plan's war goals want (`0` with none).
+    army_wanted: u32,
     clamped: Vec<String>,
-    /// The model's stance after the commitment margin.
-    stance: LlmStance,
 }
 
 /// `value` clamped to `min..=max`, naming it in `clamped` when it moved. A non-finite value is
@@ -409,160 +413,49 @@ fn clamp_value(name: &str, value: f32, min: f32, max: f32, clamped: &mut Vec<Str
     bounded
 }
 
-/// The stance a model's scores move the seat to, from the stance `current` in force: the best
-/// score wins (a tie keeps `current`), but only when it beats `current`'s by `commitment` — the
-/// profile's switch margin (`plan_ai_driver.md` §3).
-pub fn stance_with_margin(scores: &StanceScores, current: LlmStance, commitment: f32) -> LlmStance {
-    let mut best = current;
-    for candidate in [LlmStance::Expand, LlmStance::Consolidate, LlmStance::Seek] {
-        if scores.of(candidate) > scores.of(best) {
-            best = candidate;
-        }
-    }
-    if scores.of(best) >= scores.of(current) + commitment {
-        best
-    } else {
-        current
-    }
-}
-
-/// The plan a `reply` makes over `base` (the profile's plan, no alarm shift), the stance chosen
-/// with the commitment margin from `current`. Returns the plan, the clamped scores, what was
-/// clamped and the model's stance after the margin.
-fn plan_from_reply(
+/// The model's food goals and army from `reply`, clamped: the goals to their ranges, the army to
+/// the most the people's bands can raise (`capacity`).
+fn choice_from_reply(
     reply: &LlmPlan,
-    mut base: Plan,
-    current: LlmStance,
-    commitment: f32,
-) -> (Plan, StanceScores, Vec<String>, LlmStance) {
-    let mut clamped = Vec::new();
-    let scores = StanceScores {
-        expand: clamp_value(
-            "stance_scores.expand",
-            reply.stance_scores.expand,
-            STANCE_SCORE_MIN,
-            STANCE_SCORE_MAX,
-            &mut clamped,
-        ),
-        consolidate: clamp_value(
-            "stance_scores.consolidate",
-            reply.stance_scores.consolidate,
-            STANCE_SCORE_MIN,
-            STANCE_SCORE_MAX,
-            &mut clamped,
-        ),
-        seek: clamp_value(
-            "stance_scores.seek",
-            reply.stance_scores.seek,
-            STANCE_SCORE_MIN,
-            STANCE_SCORE_MAX,
-            &mut clamped,
-        ),
-    };
-    let food_share = clamp_value(
-        "food.worker_share",
-        reply.food.worker_share,
-        SHARE_MIN,
-        SHARE_MAX,
-        &mut clamped,
-    );
-    let land_share = clamp_value(
-        "land.worker_share",
-        reply.land.worker_share,
-        SHARE_MIN,
-        SHARE_MAX,
-        &mut clamped,
-    );
-    let food_priority = clamp_value(
-        "food.priority",
-        reply.food.priority,
-        PRIORITY_MIN,
-        PRIORITY_MAX,
-        &mut clamped,
-    );
-    let land_priority = clamp_value(
-        "land.priority",
-        reply.land.priority,
-        PRIORITY_MIN,
-        PRIORITY_MAX,
-        &mut clamped,
-    );
+    capacity: u32,
+    clamped: &mut Vec<String>,
+) -> (ModelChoice, String) {
     let income = clamp_value(
-        "food_goals.net_income_per_turn",
-        reply.food_goals.net_income_per_turn,
+        "goals.net_income_per_turn",
+        reply.goals.net_income_per_turn,
         INCOME_GOAL_MIN,
         INCOME_GOAL_MAX,
-        &mut clamped,
+        clamped,
     );
     let runway = clamp_value(
-        "food_goals.runway_turns",
-        reply.food_goals.runway_turns,
+        "goals.runway_turns",
+        reply.goals.runway_turns,
         RUNWAY_GOAL_MIN,
         RUNWAY_GOAL_MAX,
-        &mut clamped,
+        clamped,
     );
-
-    let food_funded = base.budgets.contains_key(SPECIALIST_FOOD);
-    let land_funded = base.budgets.contains_key(SPECIALIST_LAND);
-    // A specialist off the roster has no budget to set; the other takes the whole share. Both
-    // shares zero leaves the base plan's own split.
-    let shares = match (food_funded, land_funded) {
-        (true, true) => {
-            let sum = food_share + land_share;
-            if sum > 0.0 {
-                if (sum - SHARE_MAX).abs() > SHARE_SUM_EPSILON {
-                    clamped.push(format!("worker shares {sum} renormalised to {SHARE_MAX}"));
-                }
-                Some((food_share / sum, land_share / sum))
-            } else {
-                None
-            }
-        }
-        (true, false) => Some((SHARE_MAX, SHARE_MIN)),
-        (false, true) => Some((SHARE_MIN, SHARE_MAX)),
-        (false, false) => None,
-    };
-    if let Some((food, land)) = shares {
-        for (id, share) in [(SPECIALIST_FOOD, food), (SPECIALIST_LAND, land)] {
-            if let Some(budget) = base.budgets.get_mut(id) {
-                budget.worker_share = share;
-            }
-        }
+    let army_wanted = reply.army_wanted.min(capacity);
+    if army_wanted != reply.army_wanted {
+        clamped.push(format!(
+            "army_wanted {} -> {army_wanted}: no more can be raised",
+            reply.army_wanted
+        ));
     }
-    for (id, priority) in [
-        (SPECIALIST_FOOD, food_priority),
-        (SPECIALIST_LAND, land_priority),
-    ] {
-        if base.priorities.contains_key(id) {
-            base.priorities.insert(id, priority);
-        }
-    }
-    if food_funded {
-        base.goals.insert(
-            SPECIALIST_FOOD,
-            Goals::Food(FoodGoals {
-                net_income_per_turn: income,
-                runway_turns: runway,
-                ground_rung: reply.food_goals.ground_rung,
-            }),
-        );
-    }
-    let stance = stance_with_margin(&scores, current, commitment);
     let said: String = reply.reason.chars().take(REASON_MAX_CHARS).collect();
     if said.chars().count() < reply.reason.chars().count() {
         clamped.push(format!("reason cut to {REASON_MAX_CHARS} characters"));
     }
-    base.reason = format!("{REASON_PREFIX}{said}");
-    base.source = SOURCE_LLM;
-    (base, scores, clamped, stance)
-}
-
-fn scores_record(scores: &StanceScores) -> StanceScoresRecord {
-    StanceScoresRecord {
-        expand: scores.expand,
-        consolidate: scores.consolidate,
-        seek: scores.seek,
-    }
+    (
+        ModelChoice {
+            army_wanted,
+            food: FoodGoals {
+                net_income_per_turn: income,
+                runway_turns: runway,
+                ground_rung: reply.goals.ground_rung,
+            },
+        },
+        said,
+    )
 }
 
 // =================================================================================================
@@ -578,11 +471,15 @@ pub struct LlmOrchestrator {
     source: Source,
     /// The plan in force *before* any alarm shift — what a re-plan on an alarm starts from.
     base: Option<Plan>,
-    /// The model's stance in force (`expand` / `consolidate` / `seek`, its own scoring model —
-    /// distinct from the plan's `stances`, the rules' purposes).
-    stance_held: Option<LlmStance>,
-    /// The turn the stance in force was taken up — what the model is shown beside it.
+    /// What the model chose in the plan in force, `None` when the rules' own plan is (a fallback):
+    /// what a re-plan on a trigger shift writes over the new stances.
+    held: Option<ModelChoice>,
+    /// The stances in force (their token) and the turn they were taken up — what the model is
+    /// shown beside them.
+    stance_held: Option<String>,
     stance_since: Option<u64>,
+    /// Whether the threat trigger held at the previous `plan` call, for the rising edge.
+    previous_threat: bool,
     last_ask_tick: Option<u64>,
     /// The alarm kinds the previous `plan` call carried, for the rising edge.
     previous_alarms: BTreeSet<&'static str>,
@@ -626,15 +523,17 @@ impl LlmOrchestrator {
         source: Source,
     ) -> Self {
         Self {
-            constant,
+            constant: constant.with_model_attacks(),
             faction,
             profile_id: profile_id.to_owned(),
             model: tuning.model.clone(),
             reply_wait: Duration::from_secs_f32(tuning.reply_wait_seconds),
             source,
             base: None,
+            held: None,
             stance_held: None,
             stance_since: None,
+            previous_threat: false,
             last_ask_tick: None,
             previous_alarms: BTreeSet::new(),
             pending: None,
@@ -642,12 +541,6 @@ impl LlmOrchestrator {
             next_id: 0,
             records: Vec::new(),
         }
-    }
-
-    /// The stance in force: the model's last, or the profile's default before any plan.
-    fn stance_in_force(&self, profile: &AiProfile) -> LlmStance {
-        self.stance_held
-            .unwrap_or_else(|| default_llm_stance(profile))
     }
 
     fn record_base(&self, tick: u64, outcome: &str, prompt: String) -> LlmRecord {
@@ -660,35 +553,55 @@ impl LlmOrchestrator {
             error: None,
             prompt,
             raw: None,
-            stance_scores: None,
+            attack_band: None,
+            army_wanted: None,
             stance: None,
             clamped: Vec::new(),
             reason: String::new(),
         }
     }
 
-    /// Parse and evaluate `raw`; `Err` is a `parse: …` error.
-    fn evaluate(&self, raw: &str, profile: &AiProfile, tick: u64) -> Result<Evaluated, String> {
+    /// Parse and evaluate `raw` against the frame; `Err` is a `parse: …` error. A reply that
+    /// parses sets, keeps or drops the planned attack (the only effect on the rules' state).
+    fn evaluate(
+        &mut self,
+        raw: &str,
+        view: &SeatView,
+        profile: &AiProfile,
+        tick: u64,
+    ) -> Result<Evaluated, String> {
         let reply =
             parse_reply(raw).map_err(|err| format!("{ERROR_PARSE}{ERROR_SEPARATOR}{err}"))?;
-        let base = self.constant.base_standing_plan(profile, tick);
-        let (plan, scores, clamped, stance) = plan_from_reply(
-            &reply,
-            base,
-            self.stance_in_force(profile),
-            profile.commitment,
+        let mut clamped = Vec::new();
+        self.constant
+            .choose_attack(view, profile, tick, reply.attack_band, &mut clamped);
+        let targeting = Targeting::new(
+            self.faction,
+            self.constant.military_state(profile, tick).targeting.levers,
+            profile.modifiers.fight_odds,
         );
+        let (choice, said) =
+            choice_from_reply(&reply, targeting.total_capacity(view), &mut clamped);
+        let mut plan = self.constant.plan_with(profile, tick, Some(&choice));
+        plan.reason = format!("{REASON_PREFIX}{said}");
+        plan.source = SOURCE_LLM;
+        let attack_band = self
+            .constant
+            .military_state(profile, tick)
+            .attack
+            .map_or(0, |attack| attack.band);
+        let army_wanted = plan.war_goals().map_or(0, |war| war.army_wanted);
         Ok(Evaluated {
             plan,
-            scores,
+            choice,
+            attack_band,
+            army_wanted,
             clamped,
-            stance,
         })
     }
 
     /// The rules' plan, adopted because `why` kept the model's from arriving. **It keeps the
-    /// stance in force**: a model that switched stance through the commitment margin is not
-    /// switched back by a missed reply, which would be churn the margin exists to prevent.
+    /// active stances the rules compute and the planned attack already in force.**
     fn fallback_base(&self, profile: &AiProfile, tick: u64, why: &str) -> Plan {
         let mut plan = self.constant.base_standing_plan(profile, tick);
         plan.reason = format!("llm fallback ({why}): {}", plan.reason);
@@ -696,13 +609,21 @@ impl LlmOrchestrator {
         plan
     }
 
-    /// Adopt `plan` as the plan in force, with `alarms` answered by the budget shift. Returns the
-    /// plan to hand the brain.
-    fn adopt(&mut self, plan: Plan, stance: LlmStance, alarms: &[Alarm]) -> Plan {
-        if self.base.is_none() || self.stance_held != Some(stance) {
+    /// Note the stances `plan` holds: the turn they were taken up moves when the token does.
+    fn note_stances(&mut self, plan: &Plan) {
+        let token = plan.stance_token();
+        if self.stance_held.as_deref() != Some(token.as_str()) {
             self.stance_since = Some(plan.since_turn);
+            self.stance_held = Some(token);
         }
-        self.stance_held = Some(stance);
+    }
+
+    /// Adopt `plan` as the plan in force, with `alarms` answered by the budget shift, holding what
+    /// the model `choice`d in it (`None` for the rules' own plan). Returns the plan to hand the
+    /// brain.
+    fn adopt(&mut self, plan: Plan, choice: Option<ModelChoice>, alarms: &[Alarm]) -> Plan {
+        self.note_stances(&plan);
+        self.held = choice;
         self.base = Some(plan.clone());
         self.shifted(plan, alarms)
     }
@@ -713,6 +634,23 @@ impl LlmOrchestrator {
             plan.source = SOURCE_LLM_ALARM;
         }
         plan
+    }
+
+    /// **The plan in force re-made over what the triggers call for now**, when a trigger started
+    /// or cleared since it was made: the same choices, the new stances and war. `None` when the
+    /// plan in force still fits.
+    fn replanned_for_triggers(&self, profile: &AiProfile, tick: u64) -> Option<Plan> {
+        let base = self.base.as_ref()?;
+        if !self
+            .constant
+            .differs_from(base, profile, tick, self.held.as_ref())
+        {
+            return None;
+        }
+        let mut plan = self.constant.plan_with(profile, tick, self.held.as_ref());
+        plan.reason = base.reason.clone();
+        plan.source = base.source;
+        Some(plan)
     }
 
     fn superseded(&mut self, reply: Reply) {
@@ -733,6 +671,7 @@ impl LlmOrchestrator {
     fn on_late(
         &mut self,
         reply: Reply,
+        view: &SeatView,
         profile: &AiProfile,
         tick: u64,
         alarms: &[Alarm],
@@ -757,7 +696,7 @@ impl LlmOrchestrator {
             }
         };
         record.raw = Some(raw.clone());
-        match self.evaluate(&raw, profile, tick) {
+        match self.evaluate(&raw, view, profile, tick) {
             Err(error) => {
                 record.error = Some(error);
                 self.records.push(DecisionRecord::Llm(record));
@@ -766,12 +705,13 @@ impl LlmOrchestrator {
             Ok(evaluated) => {
                 record.outcome = OUTCOME_LATE.to_owned();
                 record.adopted_tick = Some(tick);
-                record.stance_scores = Some(scores_record(&evaluated.scores));
-                record.stance = Some(evaluated.stance.as_str().to_owned());
+                record.attack_band = Some(evaluated.attack_band);
+                record.army_wanted = Some(evaluated.army_wanted);
+                record.stance = Some(evaluated.plan.stance_token());
                 record.clamped = evaluated.clamped;
                 record.reason = evaluated.plan.reason.clone();
                 self.records.push(DecisionRecord::Llm(record));
-                Some(self.adopt(evaluated.plan, evaluated.stance, alarms))
+                Some(self.adopt(evaluated.plan, Some(evaluated.choice), alarms))
             }
         }
     }
@@ -786,15 +726,16 @@ impl LlmOrchestrator {
         tick: u64,
     ) -> Plan {
         let bands = band_reports(view, memory, self.faction, profile);
-        // Only the stance in force is shown, never the numbers: shown the whole plan, a model
-        // copies it, and the stance is the one part of the plan a model should weigh keeping.
-        let shown = match (&self.base, self.stance_since) {
-            (Some(_), Some(since)) => PlanShown::Stance {
-                stance: self.stance_in_force(profile),
+        // Only the stances in force are shown, never the numbers: shown the whole plan, a model
+        // copies it.
+        let shown = match (&self.base, &self.stance_held, self.stance_since) {
+            (Some(_), Some(token), Some(since)) => PlanShown::Stance {
+                stances: token.replace(STANCE_TOKEN_JOINER, " and "),
                 since,
             },
             _ => PlanShown::Nothing,
         };
+        let military = self.constant.military_state(profile, tick);
         let prompt = digest(
             view,
             self.faction,
@@ -803,6 +744,7 @@ impl LlmOrchestrator {
             shown,
             alarms,
             &bands,
+            &military,
         );
         self.last_ask_tick = Some(tick);
         self.next_id += 1;
@@ -830,7 +772,7 @@ impl LlmOrchestrator {
 
         let mut record = self.record_base(tick, OUTCOME_FALLBACK, prompt);
         record.adopted_tick = Some(tick);
-        let mut stance = self.stance_in_force(profile);
+        let mut choice = None;
         let plan = match answer {
             Answer::Reply(reply) => {
                 self.pending = None;
@@ -839,14 +781,15 @@ impl LlmOrchestrator {
                 match reply.raw {
                     Ok(raw) => {
                         record.raw = Some(raw.clone());
-                        match self.evaluate(&raw, profile, tick) {
+                        match self.evaluate(&raw, view, profile, tick) {
                             Ok(evaluated) => {
                                 record.outcome = OUTCOME_ADOPTED.to_owned();
-                                record.stance_scores = Some(scores_record(&evaluated.scores));
-                                record.stance = Some(evaluated.stance.as_str().to_owned());
+                                record.attack_band = Some(evaluated.attack_band);
+                                record.army_wanted = Some(evaluated.army_wanted);
+                                record.stance = Some(evaluated.plan.stance_token());
                                 record.clamped = evaluated.clamped;
                                 record.reason = evaluated.plan.reason.clone();
-                                stance = evaluated.stance;
+                                choice = Some(evaluated.choice);
                                 evaluated.plan
                             }
                             Err(error) => self.failed(&mut record, error, profile, tick),
@@ -873,7 +816,7 @@ impl LlmOrchestrator {
             }
         };
         self.records.push(DecisionRecord::Llm(record));
-        self.adopt(plan, stance, alarms)
+        self.adopt(plan, choice, alarms)
     }
 
     /// Fill `record` for a failed ask and return the rules' plan to adopt instead.
@@ -887,7 +830,7 @@ impl LlmOrchestrator {
         let plan = self.fallback_base(profile, tick, &error);
         record.error = Some(error);
         record.reason = plan.reason.clone();
-        record.stance = Some(self.stance_in_force(profile).as_str().to_owned());
+        record.stance = Some(plan.stance_token());
         plan
     }
 }
@@ -906,6 +849,9 @@ impl Orchestrator for LlmOrchestrator {
             alarms.iter().map(|alarm| alarm.kind.as_str()).collect();
         let rising = kinds.difference(&self.previous_alarms).next().is_some();
         self.previous_alarms = kinds;
+        let threat = self.constant.threat_holds(tick);
+        let threat_rising = threat && !self.previous_threat;
+        self.previous_threat = threat;
 
         let mut adopted = None;
         let ready = match &mut self.source {
@@ -913,7 +859,7 @@ impl Orchestrator for LlmOrchestrator {
             Source::Replay(replay) => replay.ready(tick),
         };
         for reply in ready {
-            if let Some(plan) = self.on_late(reply, profile, tick, alarms) {
+            if let Some(plan) = self.on_late(reply, view, profile, tick, alarms) {
                 adopted = Some(plan);
             }
         }
@@ -922,9 +868,18 @@ impl Orchestrator for LlmOrchestrator {
             || self.last_ask_tick.is_none_or(|asked| {
                 tick.saturating_sub(asked) >= self.constant.goal_cadence_turns()
             })
-            || rising;
+            || rising
+            || threat_rising;
         if due {
             return Some(self.ask(view, memory, profile, alarms, tick));
+        }
+        if adopted.is_none() {
+            // A trigger that started or cleared since the plan in force was made.
+            if let Some(plan) = self.replanned_for_triggers(profile, tick) {
+                self.note_stances(&plan);
+                self.base = Some(plan.clone());
+                adopted = Some(self.shifted(plan, alarms));
+            }
         }
         if adopted.is_none() && !alarms.is_empty() {
             // A persistent alarm: the plan in force, answered again from its unshifted base.
@@ -937,6 +892,8 @@ impl Orchestrator for LlmOrchestrator {
 
     fn forget_after(&mut self, tick: u64) {
         self.base = None;
+        self.held = None;
+        self.previous_threat = false;
         self.stance_held = None;
         self.stance_since = None;
         self.constant.forget_after(tick);
@@ -973,9 +930,11 @@ pub fn replay_file(seat_dir: &Path) -> std::path::PathBuf {
 mod tests {
     use super::*;
     use crate::orchestrator::AlarmKind;
+    use crate::orchestrator::{WarAim, WarGoals};
     use crate::profile::{builtin_tuning, AiProfiles};
-    use crate::specialists::SpecialistId;
-    use sim_runtime::WorldSnapshot;
+    use crate::specialists::{SpecialistId, SPECIALIST_FOOD, SPECIALIST_LAND};
+    use crate::view::VISIBILITY_ACTIVE;
+    use sim_runtime::{SightedArmyState, UnitState, WorldSnapshot};
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1025,21 +984,114 @@ mod tests {
         }
     }
 
-    /// A reply text: scores, shares and the rest as given.
-    fn reply_text(scores: [f32; 3], food_share: f32, land_share: f32) -> String {
+    /// A reply text: the attack, the army and the food goals as given.
+    fn reply_text(attack_band: u64, army_wanted: u32) -> String {
         json!({
-            "stance_scores": {"expand": scores[0], "consolidate": scores[1], "seek": scores[2]},
-            "food": {"worker_share": food_share, "priority": 1.5},
-            "land": {"worker_share": land_share, "priority": 0.5},
-            "food_goals": {"net_income_per_turn": 2.0, "runway_turns": 15.0, "ground_rung": "tended"},
+            "attack_band": attack_band,
+            "army_wanted": army_wanted,
+            "goals": {"net_income_per_turn": 2.0, "runway_turns": 15.0, "ground_rung": "tended"},
             "reason": "Food first.",
         })
         .to_string()
     }
 
-    /// A model that likes consolidate (the forager's default stance) a little.
+    /// A model with no war on its mind.
     fn calm_reply() -> String {
-        reply_text([0.2, 0.7, 0.1], 0.6, 0.4)
+        reply_text(0, 0)
+    }
+
+    const OWN_BAND: u64 = 10;
+    const RIVAL: u32 = 5;
+    const RIVAL_BAND: u64 = 50;
+    const RIVAL_PEOPLE: u32 = 20;
+    const RASTER: u32 = 40;
+    /// What one own band can raise.
+    const CAPACITY: u32 = 10;
+
+    fn rover() -> AiProfile {
+        AiProfiles::builtin().profile("rover").unwrap().clone()
+    }
+
+    /// One own band, one rival band three tiles away, everything in sight.
+    fn war_view(tick: u64) -> SeatView {
+        let mut snapshot = WorldSnapshot::default();
+        snapshot.header.tick = tick;
+        snapshot.visibility_raster.width = RASTER;
+        snapshot.visibility_raster.height = RASTER;
+        snapshot.visibility_raster.samples = vec![VISIBILITY_ACTIVE; (RASTER * RASTER) as usize];
+        snapshot.populations = vec![
+            PopulationCohortState {
+                band_id: OWN_BAND,
+                faction: FACTION,
+                size: 40,
+                war_party_max: CAPACITY,
+                ..Default::default()
+            },
+            PopulationCohortState {
+                band_id: RIVAL_BAND,
+                faction: RIVAL,
+                current_x: 3,
+                size: RIVAL_PEOPLE,
+                ..Default::default()
+            },
+        ];
+        SeatView {
+            snapshot,
+            last_acted_tick: None,
+        }
+    }
+
+    fn without_rival(mut view: SeatView) -> SeatView {
+        view.snapshot.populations.truncate(1);
+        view
+    }
+
+    fn with_army_near(mut view: SeatView, warriors: u32) -> SeatView {
+        view.snapshot.sighted_armies = vec![SightedArmyState {
+            unit: 77,
+            faction: RIVAL,
+            size: warriors,
+            x: 2,
+            in_sight: true,
+            ..Default::default()
+        }];
+        view
+    }
+
+    fn with_unit_away(mut view: SeatView) -> SeatView {
+        view.snapshot.army = vec![UnitState {
+            id: 5,
+            kind: "war_party".to_owned(),
+            warriors: 4,
+            status: "marching".to_owned(),
+            has_home_band: true,
+            home_band: OWN_BAND,
+            ..Default::default()
+        }];
+        view
+    }
+
+    fn rover_orchestrator(records: Vec<LlmRecord>) -> LlmOrchestrator {
+        LlmOrchestrator::with_source(
+            constant(),
+            FACTION,
+            "rover",
+            &tuning(),
+            Source::Replay(Replay::new(records)),
+        )
+    }
+
+    fn plan_in(
+        orchestrator: &mut LlmOrchestrator,
+        view: &SeatView,
+        profile: &AiProfile,
+        alarms: &[Alarm],
+    ) -> Option<Plan> {
+        orchestrator.plan(view, &SeatMemory::default(), profile, alarms)
+    }
+
+    fn war_of(plan: &Plan) -> Option<WarGoals> {
+        plan.war_goals()
     }
 
     fn recorded(tick: u64, raw: &str) -> LlmRecord {
@@ -1052,7 +1104,8 @@ mod tests {
             error: None,
             prompt: String::new(),
             raw: Some(raw.to_owned()),
-            stance_scores: None,
+            attack_band: None,
+            army_wanted: None,
             stance: None,
             clamped: Vec::new(),
             reason: String::new(),
@@ -1089,113 +1142,233 @@ mod tests {
     }
 
     #[test]
-    fn values_are_clamped_and_the_shares_renormalised() {
-        let profile = forager();
-        let mut wild = parsed(&reply_text([1.4, -0.2, 0.3], 1.5, 0.5));
-        wild.food.priority = 9.0;
-        wild.food_goals.runway_turns = 0.0;
-        wild.food_goals.net_income_per_turn = 99.0;
-        let base = constant().base_standing_plan(&profile, 3);
-        let (plan, scores, clamped, _) = plan_from_reply(&wild, base, LlmStance::Consolidate, 0.0);
-        assert_eq!(scores.expand, STANCE_SCORE_MAX);
-        assert_eq!(scores.consolidate, STANCE_SCORE_MIN);
-        // 1.5 -> 1.0 then 1.0 : 0.5 renormalised.
-        let food = plan.worker_share(SPECIALIST_FOOD);
-        let land = plan.worker_share(SPECIALIST_LAND);
-        assert!((food - 2.0 / 3.0).abs() < 1e-6 && (food + land - 1.0).abs() < 1e-6);
-        assert_eq!(plan.priority(SPECIALIST_FOOD), PRIORITY_MAX);
-        let goals = plan.food_goals().unwrap();
+    fn values_are_clamped_and_the_army_is_held_to_what_can_be_raised() {
+        let profile = rover();
+        let mut orchestrator = rover_orchestrator(Vec::new());
+        let view = war_view(3);
+        let mut wild = parsed(&reply_text(0, 99));
+        wild.goals.runway_turns = 0.0;
+        wild.goals.net_income_per_turn = 99.0;
+        let raw = serde_json::to_string(&wild).unwrap();
+        // A threat is in force, so an army is wanted at all.
+        let view = with_army_near(view, 2);
+        orchestrator.constant.sense(&view, &profile, 3);
+        let evaluated = orchestrator.evaluate(&raw, &view, &profile, 3).unwrap();
+        let goals = evaluated.plan.food_goals().unwrap();
         assert_eq!(goals.runway_turns, RUNWAY_GOAL_MIN);
         assert_eq!(goals.net_income_per_turn, INCOME_GOAL_MAX);
-        let said = clamped.join("\n");
+        assert_eq!(evaluated.army_wanted, CAPACITY);
+        let said = evaluated.clamped.join("\n");
         for name in [
-            "stance_scores.expand",
-            "stance_scores.consolidate",
-            "food.worker_share",
-            "food.priority",
             "runway_turns",
             "net_income_per_turn",
-            "renormalised",
+            "army_wanted 99 -> 10",
         ] {
             assert!(said.contains(name), "{name} missing from {said}");
         }
-        // Both shares zero: the base plan's split stands.
-        let zero = parsed(&reply_text([0.1, 0.8, 0.1], 0.0, 0.0));
-        let base = constant().base_standing_plan(&profile, 3);
-        let kept = base.worker_share(SPECIALIST_FOOD);
-        let (plan, _, _, _) = plan_from_reply(&zero, base, LlmStance::Consolidate, 0.0);
-        assert_eq!(plan.worker_share(SPECIALIST_FOOD), kept);
     }
 
     #[test]
-    fn a_specialist_off_the_roster_leaves_the_other_the_whole_share() {
-        let profile = forager();
-        let solo = RulesOrchestrator::new(FACTION, &[SPECIALIST_LAND], CADENCE, builtin_tuning());
-        let reply = parsed(&reply_text([0.1, 0.8, 0.1], 0.9, 0.1));
-        let (plan, _, _, _) = plan_from_reply(
-            &reply,
-            solo.base_standing_plan(&profile, 1),
-            LlmStance::Consolidate,
-            0.0,
-        );
-        assert_eq!(plan.worker_share(SPECIALIST_LAND), 1.0);
-        assert!(plan.food_goals().is_none(), "Food is off the roster");
-    }
-
-    #[test]
-    fn the_stance_switches_only_past_the_commitment_margin() {
-        let scores = StanceScores {
-            expand: 0.8,
-            consolidate: 0.5,
-            seek: 0.1,
-        };
-        // 0.8 beats 0.5 by 0.3: a margin of 0.2 switches, 0.4 holds.
-        assert_eq!(
-            stance_with_margin(&scores, LlmStance::Consolidate, 0.2),
-            LlmStance::Expand
-        );
-        assert_eq!(
-            stance_with_margin(&scores, LlmStance::Consolidate, 0.4),
-            LlmStance::Consolidate
-        );
-        // A tie keeps the current stance, margin or none.
-        let tied = StanceScores {
-            expand: 0.5,
-            consolidate: 0.5,
-            seek: 0.0,
-        };
-        assert_eq!(
-            stance_with_margin(&tied, LlmStance::Consolidate, 0.0),
-            LlmStance::Consolidate
-        );
-        assert_eq!(
-            stance_with_margin(&tied, LlmStance::Expand, 0.0),
-            LlmStance::Expand
-        );
-    }
-
-    #[test]
-    fn before_any_plan_the_profiles_default_is_the_stance_in_force() {
-        // The forager is a consolidator. Expand outscoring it by less than its commitment holds.
-        let profile = forager();
-        assert!(profile.commitment > 0.0);
-        let margin = profile.commitment;
-        let just_under = 0.5 + margin * 0.5;
-        let mut orchestrator = replaying(vec![recorded(
-            1,
-            &reply_text([just_under, 0.5, 0.0], 0.5, 0.5),
-        )]);
-        let plan = plan_at(&mut orchestrator, 1, &[]).unwrap();
-        assert_eq!(orchestrator.stance_held, Some(LlmStance::Consolidate));
+    fn a_planned_attack_is_the_models_choice_and_the_plan_goes_military_over_it() {
+        let profile = rover();
+        let view = war_view(1);
+        let mut orchestrator = rover_orchestrator(vec![recorded(1, &reply_text(RIVAL_BAND, 0))]);
+        let plan = plan_in(&mut orchestrator, &view, &profile, &[]).unwrap();
         assert_eq!(plan.source, SOURCE_LLM);
-        assert!(plan.reason.starts_with(REASON_PREFIX));
-        let over = 0.5 + margin * 2.0;
-        let mut orchestrator = replaying(vec![recorded(
-            1,
-            &reply_text([over.min(1.0), 0.5 - margin, 0.0], 0.5, 0.5),
-        )]);
-        plan_at(&mut orchestrator, 1, &[]).unwrap();
-        assert_eq!(orchestrator.stance_held, Some(LlmStance::Expand));
+        assert_eq!(plan.stance_token(), "growth+military");
+        assert_eq!(
+            war_of(&plan),
+            Some(WarGoals {
+                aim: WarAim::Attack { band: RIVAL_BAND },
+                // The model said 0: the floor of an attack stands.
+                army_wanted: builtin_tuning().war().min_warriors_to_raid,
+            })
+        );
+        let record = &llm_records(&mut orchestrator)[0];
+        assert_eq!(record.attack_band, Some(RIVAL_BAND));
+        assert_eq!(record.stance.as_deref(), Some("growth+military"));
+        assert!(plan
+            .triggers
+            .iter()
+            .any(|t| t.starts_with("planned attack")));
+    }
+
+    #[test]
+    fn the_models_army_is_used_over_an_attack_and_never_under_the_floor() {
+        let profile = rover();
+        let floor = builtin_tuning().war().min_warriors_to_raid;
+        let view = war_view(1);
+        let mut one = rover_orchestrator(vec![recorded(1, &reply_text(RIVAL_BAND, CAPACITY))]);
+        let plan = plan_in(&mut one, &view, &profile, &[]).unwrap();
+        assert_eq!(war_of(&plan).unwrap().army_wanted, CAPACITY);
+        // The model's 1 is under the floor of any war.
+        let mut two = rover_orchestrator(vec![recorded(1, &reply_text(RIVAL_BAND, 1))]);
+        let plan = plan_in(&mut two, &view, &profile, &[]).unwrap();
+        assert_eq!(war_of(&plan).unwrap().army_wanted, floor);
+    }
+
+    #[test]
+    fn a_threat_is_defended_against_whatever_the_model_says() {
+        let profile = rover();
+        let view = with_army_near(without_rival(war_view(1)), 4);
+        let mut orchestrator = rover_orchestrator(vec![recorded(1, &calm_reply())]);
+        let plan = plan_in(&mut orchestrator, &view, &profile, &[]).unwrap();
+        let expected = Targeting::new(
+            FACTION,
+            builtin_tuning().war(),
+            profile.modifiers.fight_odds,
+        )
+        .army_wanted_against_warriors(4);
+        assert_eq!(
+            war_of(&plan),
+            Some(WarGoals {
+                aim: WarAim::Defend,
+                army_wanted: expected
+            })
+        );
+        assert_eq!(plan.stance_token(), "growth+military");
+    }
+
+    #[test]
+    fn an_attack_the_people_may_not_make_is_zero_and_recorded() {
+        // Not a target in reach.
+        let profile = rover();
+        let view = war_view(1);
+        let mut orchestrator = rover_orchestrator(vec![recorded(1, &reply_text(999, 6))]);
+        let plan = plan_in(&mut orchestrator, &view, &profile, &[]).unwrap();
+        assert!(war_of(&plan).is_none());
+        let record = &llm_records(&mut orchestrator)[0];
+        assert_eq!(record.attack_band, Some(0));
+        assert!(record
+            .clamped
+            .join("\n")
+            .contains("attack_band 999 -> 0: not a target"));
+        // A people that does not raid.
+        let forager = forager();
+        let mut orchestrator = replaying(vec![recorded(1, &reply_text(RIVAL_BAND, 6))]);
+        let plan = plan_in(&mut orchestrator, &view, &forager, &[]).unwrap();
+        assert!(war_of(&plan).is_none());
+        assert!(llm_records(&mut orchestrator)[0]
+            .clamped
+            .join("\n")
+            .contains("does not raid"));
+    }
+
+    #[test]
+    fn an_attack_is_ignored_while_the_rest_timer_runs() {
+        let profile = rover();
+        let rest = AiProfiles::builtin().tuning.attack_rest_turns;
+        let mut orchestrator = rover_orchestrator(vec![
+            recorded(1, &reply_text(RIVAL_BAND, 0)),
+            recorded(1 + CADENCE, &reply_text(RIVAL_BAND, 0)),
+        ]);
+        plan_in(&mut orchestrator, &war_view(1), &profile, &[]).unwrap();
+        // The target leaves: the attack is dropped at tick 2 and the rest begins.
+        let gone = without_rival(war_view(2));
+        let replanned = plan_in(&mut orchestrator, &gone, &profile, &[]).unwrap();
+        assert!(war_of(&replanned).is_none());
+        assert_eq!(
+            replanned.stance_token(),
+            "growth",
+            "the people returns home"
+        );
+        // The rival is back at the next ask, still inside the rest.
+        assert!(u64::from(rest) > CADENCE - 1);
+        let plan = plan_in(&mut orchestrator, &war_view(1 + CADENCE), &profile, &[]).unwrap();
+        assert!(war_of(&plan).is_none());
+        let records = llm_records(&mut orchestrator);
+        assert!(
+            records[1].clamped.join("\n").contains("resting"),
+            "{:?}",
+            records[1].clamped
+        );
+    }
+
+    #[test]
+    fn the_attack_in_force_is_kept_while_a_unit_is_away_on_it() {
+        let profile = rover();
+        let mut orchestrator = rover_orchestrator(vec![
+            recorded(1, &reply_text(RIVAL_BAND, 0)),
+            recorded(1 + CADENCE, &reply_text(0, 0)),
+        ]);
+        plan_in(&mut orchestrator, &war_view(1), &profile, &[]).unwrap();
+        // A unit goes: the attack is launched. At the next ask the model changes its mind.
+        let away = with_unit_away(war_view(2));
+        assert!(plan_in(&mut orchestrator, &away, &profile, &[]).is_none());
+        let away = with_unit_away(war_view(1 + CADENCE));
+        let plan = plan_in(&mut orchestrator, &away, &profile, &[]).unwrap();
+        assert_eq!(
+            war_of(&plan).map(|war| war.aim),
+            Some(WarAim::Attack { band: RIVAL_BAND })
+        );
+        assert!(llm_records(&mut orchestrator)[1]
+            .clamped
+            .join("\n")
+            .contains("a unit is away"));
+    }
+
+    #[test]
+    fn a_trigger_that_clears_between_asks_sends_the_people_home() {
+        let profile = rover();
+        let clear = AiProfiles::builtin().tuning.threat_clear_turns;
+        let mut orchestrator = rover_orchestrator(vec![recorded(1, &calm_reply())]);
+        let threat = with_army_near(without_rival(war_view(1)), 4);
+        let first = plan_in(&mut orchestrator, &threat, &profile, &[]).unwrap();
+        assert_eq!(first.stance_token(), "growth+military");
+        // Quiet turns, then the threat clears: re-planned with no ask.
+        let quiet = clear as u64;
+        for tick in 2..1 + quiet {
+            assert!(
+                plan_in(
+                    &mut orchestrator,
+                    &without_rival(war_view(tick)),
+                    &profile,
+                    &[]
+                )
+                .is_none(),
+                "tick {tick}"
+            );
+        }
+        let home = plan_in(
+            &mut orchestrator,
+            &without_rival(war_view(1 + quiet)),
+            &profile,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(home.stance_token(), "growth");
+        assert!(war_of(&home).is_none());
+        assert_eq!(home.source, SOURCE_LLM, "the model's choices stand");
+        assert_eq!(llm_records(&mut orchestrator).len(), 1, "nothing was asked");
+    }
+
+    #[test]
+    fn the_threat_rising_asks_the_model() {
+        let profile = rover();
+        let mut orchestrator =
+            rover_orchestrator(vec![recorded(1, &calm_reply()), recorded(3, &calm_reply())]);
+        plan_in(
+            &mut orchestrator,
+            &without_rival(war_view(1)),
+            &profile,
+            &[],
+        )
+        .unwrap();
+        assert!(plan_in(
+            &mut orchestrator,
+            &without_rival(war_view(2)),
+            &profile,
+            &[]
+        )
+        .is_none());
+        let threat = with_army_near(without_rival(war_view(3)), 4);
+        let plan = plan_in(&mut orchestrator, &threat, &profile, &[]).unwrap();
+        assert_eq!(plan.stance_token(), "growth+military");
+        let asked: Vec<u64> = llm_records(&mut orchestrator)
+            .iter()
+            .map(|r| r.tick)
+            .collect();
+        assert_eq!(asked, vec![1, 3]);
     }
 
     #[test]
@@ -1273,10 +1446,10 @@ mod tests {
         assert_eq!(records[0].raw.as_deref(), Some("not json"));
     }
 
-    /// The first ask shows no plan; every later ask shows the stance in force and the turn it
-    /// was taken up, and never the plan's numbers.
+    /// The first ask shows no plan; every later ask shows the stances in force and the turn they
+    /// were taken up, and never the plan's numbers.
     #[test]
-    fn later_asks_show_the_stance_in_force_and_not_the_numbers() {
+    fn later_asks_show_the_stances_in_force_and_not_the_numbers() {
         let mut orchestrator = replaying(vec![
             recorded(1, &calm_reply()),
             recorded(1 + CADENCE, &calm_reply()),
@@ -1289,44 +1462,46 @@ mod tests {
             .collect();
         assert!(prompts[0].contains(super::super::llm::NO_PLAN_YET));
         assert!(
-            prompts[1].contains("Stance in force: consolidate, held since turn 1."),
+            prompts[1].contains("Stances in force: growth, held since turn 1."),
             "{}",
             prompts[1]
         );
+        assert!(prompts[1].contains("STANCES IN FORCE") && prompts[1].contains("MILITARY"));
         assert!(!prompts[1].contains("worker_share"));
     }
 
-    /// A missed reply plays the rules' budgets and goals but not their stance: a stance the
-    /// model moved through the commitment margin stays.
+    /// A missed reply plays the rules' plan over the stances the rules compute and the attack
+    /// already in force.
     #[test]
-    fn a_fallback_keeps_the_stance_the_model_switched_to() {
-        let profile = forager();
-        let over = (0.5 + profile.commitment * 2.0).min(1.0);
-        let mut orchestrator = replaying(vec![
-            recorded(
-                1,
-                &reply_text([over, 0.5 - profile.commitment, 0.0], 0.5, 0.5),
-            ),
+    fn a_fallback_keeps_the_stances_and_the_attack_in_force() {
+        let profile = rover();
+        let mut orchestrator = rover_orchestrator(vec![
+            recorded(1, &reply_text(RIVAL_BAND, 0)),
             recorded(1 + CADENCE, "not json"),
         ]);
-        plan_at(&mut orchestrator, 1, &[]).unwrap();
-        assert_eq!(orchestrator.stance_held, Some(LlmStance::Expand));
-        let fallback = plan_at(&mut orchestrator, 1 + CADENCE, &[]).unwrap();
+        plan_in(&mut orchestrator, &war_view(1), &profile, &[]).unwrap();
+        let fallback = plan_in(&mut orchestrator, &war_view(1 + CADENCE), &profile, &[]).unwrap();
         assert_eq!(fallback.source, SOURCE_LLM_FALLBACK);
-        assert_eq!(orchestrator.stance_held, Some(LlmStance::Expand));
+        assert_eq!(fallback.stance_token(), "growth+military");
+        assert_eq!(
+            war_of(&fallback).map(|war| war.aim),
+            Some(WarAim::Attack { band: RIVAL_BAND })
+        );
+        assert_eq!(orchestrator.stance_held.as_deref(), Some("growth+military"));
     }
 
     #[test]
     fn replay_gives_the_same_plan_for_the_same_raw_and_a_miss_for_no_record() {
-        let raw = reply_text([0.1, 0.8, 0.1], 0.3, 0.7);
-        let mut one = replaying(vec![recorded(1, &raw)]);
-        let mut two = replaying(vec![recorded(1, &raw)]);
+        let raw = reply_text(RIVAL_BAND, CAPACITY);
+        let profile = rover();
+        let mut one = rover_orchestrator(vec![recorded(1, &raw)]);
+        let mut two = rover_orchestrator(vec![recorded(1, &raw)]);
         let (a, b) = (
-            plan_at(&mut one, 1, &[]).unwrap(),
-            plan_at(&mut two, 1, &[]).unwrap(),
+            plan_in(&mut one, &war_view(1), &profile, &[]).unwrap(),
+            plan_in(&mut two, &war_view(1), &profile, &[]).unwrap(),
         );
         assert_eq!(a, b);
-        assert!((a.worker_share(SPECIALIST_FOOD) - 0.3).abs() < 1e-6);
+        assert_eq!(war_of(&a).unwrap().army_wanted, CAPACITY);
         let mut missing = replaying(Vec::new());
         let plan = plan_at(&mut missing, 1, &[]).unwrap();
         assert_eq!(plan.source, SOURCE_LLM_FALLBACK);
@@ -1378,6 +1553,7 @@ mod tests {
             plan.priority(SPECIALIST_FOOD),
             plan.priority(SPECIALIST_LAND)
         );
+        assert_eq!(plan.stance_token(), "growth");
     }
 
     /// A one-thread HTTP server on an ephemeral port answering the n-th request after

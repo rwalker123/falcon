@@ -46,6 +46,23 @@ pub struct Target {
     pub army_wanted: u32,
 }
 
+/// One foreign band within reach of the seat's own bands, whatever the army a fight with it wants:
+/// what a model is shown to choose a target from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Candidate {
+    pub band: u64,
+    /// The band's faction.
+    pub faction: u32,
+    /// Its people.
+    pub size: u32,
+    /// Hex steps from the nearest own band.
+    pub distance: u32,
+    /// The warriors a fight with it wants.
+    pub army_wanted: u32,
+    /// Whether some own band can raise that army ([`Targeting::best_from_own`] finds it).
+    pub raisable: bool,
+}
+
 /// The levers a targeting reading needs: the war levers and the people's `fight_odds`.
 #[derive(Debug, Clone, Copy)]
 pub struct Targeting {
@@ -138,6 +155,48 @@ impl Targeting {
                     .then(a.distance.cmp(&b.distance))
                     .then(a.band.cmp(&b.band))
             })
+    }
+
+    /// **Every band a model could be offered as a target**: foreign, not an expedition, met,
+    /// with people, within reach of some own resident band — raisable against or not — in band-id
+    /// order.
+    pub fn candidates(&self, view: &SeatView) -> Vec<Candidate> {
+        let grid = view.grid();
+        let reach = self.levers.reach_tiles;
+        let mut found: Vec<Candidate> = view
+            .snapshot
+            .populations
+            .iter()
+            .filter(|cohort| {
+                cohort.faction != self.faction
+                    && !cohort.is_expedition
+                    && cohort.size > 0
+                    && self.met(view, cohort)
+            })
+            .filter_map(|cohort| {
+                let distance = view
+                    .own_bands(self.faction)
+                    .map(|own| grid.distance(band_tile(own), band_tile(cohort)))
+                    .min()?;
+                (distance <= reach).then(|| Candidate {
+                    band: cohort.band_id,
+                    faction: cohort.faction,
+                    size: cohort.size,
+                    distance,
+                    army_wanted: self.army_wanted(cohort.size),
+                    raisable: self.best_from_own(view, Some(cohort.band_id)).is_some(),
+                })
+            })
+            .collect();
+        found.sort_by_key(|candidate| candidate.band);
+        found
+    }
+
+    /// The most warriors the seat's own bands could field between them: Σ [`Self::capacity`].
+    pub fn total_capacity(&self, view: &SeatView) -> u32 {
+        view.own_bands(self.faction)
+            .map(|band| self.capacity(view, band))
+            .sum()
     }
 
     /// **The most an own band can field**: its published `warPartyMax`, or the warriors of a Squad

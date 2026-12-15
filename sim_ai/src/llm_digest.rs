@@ -26,6 +26,7 @@ use crate::orchestrator::llm::{
     band_reports, digest, fallback_plan, llm_plan_schema_text, parse_reply, BandReport, LlmPlan,
     PlanShown, SYSTEM_PROMPT,
 };
+use crate::orchestrator::rules::RulesOrchestrator;
 use crate::orchestrator::{Alarm, Plan};
 use crate::profile::{AiProfile, AiProfiles, ProfileError, DEFAULT_DIFFICULTY};
 use crate::specialists::food::Food;
@@ -49,7 +50,7 @@ const INTENT_SEPARATOR: char = ':';
 const RULES_SPLIT: &str = "split";
 const RULES_HOLD: &str = "hold";
 const PLAN_REASON_STANDING: &str =
-    "standing plan: the personality's default (the rules' primary stances)";
+    "standing plan: the people's purposes and what the triggers in force call for";
 const PLAN_REASON_SHIFTED_SUFFIX: &str = "; budget shifted toward food for the food alarm";
 const DIGESTS_DIR: &str = "digests";
 const SCHEMA_FILE: &str = "schema.json";
@@ -369,13 +370,13 @@ pub fn run_digest(args: DigestArgs) -> Result<(), DigestError> {
         for (slot, (id, profile)) in chosen.iter().enumerate() {
             let reading = &facts[tick][slot];
             let alarms: Vec<Alarm> = food_alarm(view, args.seat, profile).into_iter().collect();
-            let plan = fallback_plan(
-                profile,
-                &enabled,
-                *tick,
-                &alarms,
-                profiles.tuning.alarm_budget_shift,
-            );
+            // One frame is all the offline report has: the threat is read off it, no attack is
+            // planned (that is the model's judgement, or the played seat's own history).
+            let mut rules = RulesOrchestrator::new(args.seat, &enabled, 0, &profiles.tuning)
+                .with_model_attacks();
+            rules.sense(view, profile, *tick);
+            let plan = fallback_plan(&rules, profile, *tick, &alarms);
+            let military = rules.military_state(profile, *tick);
             let mut reason = PLAN_REASON_STANDING.to_owned();
             if !alarms.is_empty() {
                 reason.push_str(PLAN_REASON_SHIFTED_SUFFIX);
@@ -392,6 +393,7 @@ pub fn run_digest(args: DigestArgs) -> Result<(), DigestError> {
                 },
                 &alarms,
                 &reading.bands,
+                &military,
             );
             let file = format!("t{tick}_{id}.txt");
             let path = digests.join(&file);
@@ -509,7 +511,7 @@ mod tests {
         let bad = check_text("nope");
         assert!(!bad.parsed && !bad.error.is_empty() && bad.plan.is_none());
         let good = check_text(
-            r#"{"stance_scores":{"expand":0.7,"consolidate":0.4,"seek":0.1},"food":{"worker_share":0.5,"priority":1},"land":{"worker_share":0.5,"priority":1},"food_goals":{"net_income_per_turn":1,"runway_turns":10,"ground_rung":"tended"},"reason":"Spread out."}"#,
+            r#"{"attack_band":0,"army_wanted":0,"goals":{"net_income_per_turn":1,"runway_turns":10,"ground_rung":"tended"},"reason":"Spread out."}"#,
         );
         assert!(good.parsed && good.violations.is_empty());
     }

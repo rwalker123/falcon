@@ -65,13 +65,11 @@ impl Threat {
     }
 }
 
-/// **The strongest threat in this frame**, if there is one: the sighted army with the most
-/// warriors that stands within `reach_tiles` of an own resident band or at its gates (ties: the
-/// nearer, then the lower unit id), else an own camp under attack by a foreign unit.
-pub fn read_threat(view: &SeatView, faction: u32, reach_tiles: u32) -> Option<Threat> {
+/// **Every foreign army that threatens the seat in this frame**: sighted (in sight, size above
+/// zero, not a `scouts` party) within `reach_tiles` of an own resident band or at its gates.
+pub fn sighted_threats(view: &SeatView, faction: u32, reach_tiles: u32) -> Vec<Threat> {
     let grid = view.grid();
-    let near = view
-        .snapshot
+    view.snapshot
         .sighted_armies
         .iter()
         .filter(|army| {
@@ -103,6 +101,15 @@ pub fn read_threat(view: &SeatView, faction: u32, reach_tiles: u32) -> Option<Th
                 },
             })
         })
+        .collect()
+}
+
+/// **The strongest threat in this frame**, if there is one: the sighted army with the most
+/// warriors that stands within `reach_tiles` of an own resident band or at its gates (ties: the
+/// nearer, then the lower unit id), else an own camp under attack by a foreign unit.
+pub fn read_threat(view: &SeatView, faction: u32, reach_tiles: u32) -> Option<Threat> {
+    let near = sighted_threats(view, faction, reach_tiles)
+        .into_iter()
         .min_by(|a, b| {
             let distance = |threat: &Threat| match threat.evidence {
                 ThreatEvidence::Near { distance } => distance,
@@ -117,7 +124,7 @@ pub fn read_threat(view: &SeatView, faction: u32, reach_tiles: u32) -> Option<Th
 }
 
 /// An own camp under attack by a foreign unit: the frame's `battles` are the viewer's camps'.
-fn attacked_camp(view: &SeatView, faction: u32) -> Option<Threat> {
+pub fn attacked_camp(view: &SeatView, faction: u32) -> Option<Threat> {
     view.snapshot
         .battles
         .iter()

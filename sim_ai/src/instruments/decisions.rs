@@ -132,21 +132,16 @@ pub struct LlmRecord {
     pub prompt: String,
     /// The reply text, when one arrived.
     pub raw: Option<String>,
-    /// The scores as clamped, when the reply parsed.
-    pub stance_scores: Option<StanceScoresRecord>,
-    /// The stance the plan adopted (after the commitment margin), when a model plan was adopted.
+    /// The planned attack's band as adopted (`0` for none), when the reply parsed.
+    pub attack_band: Option<u64>,
+    /// The army the model asked for as adopted (clamped to what the bands can raise), when the
+    /// reply parsed.
+    pub army_wanted: Option<u32>,
+    /// The stances in force the plan adopted (their `+` token), when a plan was adopted.
     pub stance: Option<String>,
     /// Every value that was outside its range and was clamped.
     pub clamped: Vec<String>,
     pub reason: String,
-}
-
-/// A model's three stance scores, as the log carries them.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct StanceScoresRecord {
-    pub expand: f32,
-    pub consolidate: f32,
-    pub seek: f32,
 }
 
 /// One `ready` submission. Written by the turn loop, not a brain, because the loop is what
@@ -362,13 +357,10 @@ mod tests {
                 error: None,
                 prompt: "TURN 12".into(),
                 raw: Some("{}".into()),
-                stance_scores: Some(StanceScoresRecord {
-                    expand: 0.1,
-                    consolidate: 0.8,
-                    seek: 0.2,
-                }),
-                stance: Some("consolidate".into()),
-                clamped: vec!["food.priority 3 -> 2".into()],
+                attack_band: Some(12),
+                army_wanted: Some(6),
+                stance: Some("growth+military".into()),
+                clamped: vec!["goals.runway_turns 60 -> 40".into()],
                 reason: "llm: food first".into(),
             }),
         ]

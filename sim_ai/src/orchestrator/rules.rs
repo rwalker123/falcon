@@ -35,14 +35,15 @@ use std::collections::BTreeMap;
 
 use sim_runtime::{BandLoadoutWindowState, OpeningMaterialDefaultState, PopulationCohortState};
 
-use super::triggers::{read_threat, AttackState, ThreatState};
+use super::llm::NO_ATTACK;
+use super::triggers::{read_threat, AttackState, PlannedAttack, ThreatState};
 use super::{
     Alarm, Budget, FoodGoals, Goals, Orchestrator, Outfit, Plan, Stance, WarAim, WarGoals,
     SOURCE_RULES,
 };
 use crate::board::{Entry, Grant, Resource, BARE_KIT_ID};
 use crate::profile::{AiProfile, FoodPurpose, Purposes, Tuning, WarTuning};
-use crate::specialists::targeting::Targeting;
+use crate::specialists::targeting::{any_unit_away, Targeting};
 use crate::specialists::war::SPECIALIST_WAR;
 use crate::specialists::{SpecialistId, SPECIALIST_FOOD, SPECIALIST_LAND};
 use crate::view::{SeatMemory, SeatView};
@@ -124,8 +125,31 @@ struct Situation {
     war: Option<WarGoals>,
 }
 
+/// **What a goal layer that is not the rules chooses** and the rules write into the plan: the
+/// army the people wants under arms, and the food goals that serve its purposes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ModelChoice {
+    pub army_wanted: u32,
+    pub food: FoodGoals,
+}
+
+/// **The military picture at one tick**, as the LLM digest tells it: the stances in force, the
+/// triggers behind any shift, the planned attack in force and the rest timer.
+#[derive(Debug, Clone)]
+pub struct MilitaryState {
+    pub stances: Vec<Stance>,
+    pub triggers: Vec<String>,
+    pub attack: Option<PlannedAttack>,
+    /// Turns until the people may plan another attack, while the rest timer runs.
+    pub rest_left: Option<u64>,
+    pub targeting: Targeting,
+}
+
 pub struct RulesOrchestrator {
     faction: u32,
+    /// Whether a model, not the rules, chooses the planned attack's target (`--orchestrator llm`):
+    /// the rules then never plan one themselves but keep its lifecycle.
+    model_attacks: bool,
     /// The specialists the plan funds.
     enabled: Vec<SpecialistId>,
     goal_cadence_turns: u64,
@@ -148,6 +172,7 @@ impl RulesOrchestrator {
     ) -> Self {
         Self {
             faction,
+            model_attacks: false,
             enabled: enabled.to_vec(),
             goal_cadence_turns,
             alarm_budget_shift: tuning.alarm_budget_shift,
@@ -161,9 +186,10 @@ impl RulesOrchestrator {
         }
     }
 
-    /// The same orchestrator with another alarm shift (the probe's fallback names its own).
-    pub fn with_alarm_budget_shift(mut self, shift: f32) -> Self {
-        self.alarm_budget_shift = shift;
+    /// The same orchestrator with the planned attack's target left to a model: the rules never
+    /// plan an attack, but the one a model sets lives and ends by the rules' lifecycle.
+    pub(crate) fn with_model_attacks(mut self) -> Self {
+        self.model_attacks = true;
         self
     }
 
@@ -179,7 +205,8 @@ impl RulesOrchestrator {
         let seen = read_threat(view, self.faction, self.war.reach_tiles);
         self.threat.observe(tick, seen);
         let targeting = self.targeting(profile);
-        let may_plan = profile.behaviors.will_raid && profile.modifiers.expansionist;
+        let may_plan =
+            !self.model_attacks && profile.behaviors.will_raid && profile.modifiers.expansionist;
         self.attack
             .step(view, &targeting, tick, may_plan, self.attack_rest_turns);
     }
@@ -188,9 +215,118 @@ impl RulesOrchestrator {
         Targeting::new(self.faction, self.war, profile.modifiers.fight_odds)
     }
 
+    /// Whether the threat trigger holds at `tick`.
+    pub(crate) fn threat_holds(&self, tick: u64) -> bool {
+        self.threat.holding(tick, self.threat_clear_turns).is_some()
+    }
+
+    /// Whether what the circumstances call for at `tick` (with a model's `choice` over it) differs
+    /// from `plan` in the stances or the war goals: a trigger started or cleared.
+    pub(crate) fn differs_from(
+        &self,
+        plan: &Plan,
+        profile: &AiProfile,
+        tick: u64,
+        model: Option<&ModelChoice>,
+    ) -> bool {
+        let now = self.situation(profile, tick, model);
+        plan.stances != now.stances || plan.war_goals() != now.war
+    }
+
+    /// **The military picture at `tick`**: what the LLM digest tells of the stances in force, the
+    /// triggers, the planned attack and the rest timer.
+    pub(crate) fn military_state(&self, profile: &AiProfile, tick: u64) -> MilitaryState {
+        let situation = self.situation(profile, tick, None);
+        let attack = self.attack.attack.clone();
+        let rest_left = match (&attack, self.attack.last_end) {
+            (None, Some(end)) => {
+                let over = end + u64::from(self.attack_rest_turns);
+                (over > tick).then(|| over - tick)
+            }
+            _ => None,
+        };
+        MilitaryState {
+            stances: situation.stances,
+            triggers: situation.triggers,
+            attack,
+            rest_left,
+            targeting: self.targeting(profile),
+        }
+    }
+
+    /// **The people's planned attack as a model chose it** (`band`, `0` for none): validated
+    /// against what the rules know, with every change of the model's word noted in `clamped`.
+    /// The attack's lifecycle stays the rules': it holds while its target qualifies or a unit is
+    /// away, is made once all are home again, and is dropped when its target no longer qualifies.
+    ///
+    /// - a band the people cannot attack (it will not raid, the band is not a target in reach, or
+    ///   no band of its own can raise the army a fight with it wants) is `0`;
+    /// - a new attack while the rest timer runs is `0`;
+    /// - the attack in force while a unit is away on it is kept, whatever the model says;
+    /// - otherwise the model's word sets, switches or drops the attack.
+    pub(crate) fn choose_attack(
+        &mut self,
+        view: &SeatView,
+        profile: &AiProfile,
+        tick: u64,
+        band: u64,
+        clamped: &mut Vec<String>,
+    ) {
+        let targeting = self.targeting(profile);
+        let away = any_unit_away(view);
+        let in_force = self.attack.attack.as_ref().map(|attack| attack.band);
+        let engaged = away || self.attack.attack.as_ref().is_some_and(|a| a.launched);
+        let mut band = band;
+        if band != NO_ATTACK && in_force != Some(band) {
+            if !profile.behaviors.will_raid {
+                clamped.push(format!(
+                    "attack_band {band} -> 0: this people does not raid"
+                ));
+                band = 0;
+            } else if !targeting.candidates(view).iter().any(|c| c.band == band) {
+                clamped.push(format!("attack_band {band} -> 0: not a target in reach"));
+                band = 0;
+            } else if targeting.best_from_own(view, Some(band)).is_none() {
+                clamped.push(format!(
+                    "attack_band {band} -> 0: no band of yours can raise the army it wants"
+                ));
+                band = 0;
+            } else if in_force.is_none() && self.military_state(profile, tick).rest_left.is_some() {
+                clamped.push(format!(
+                    "attack_band {band} -> 0: the people is resting from its last attack"
+                ));
+                band = 0;
+            }
+        }
+        match (in_force, band) {
+            (Some(held), wanted) if wanted == held => {}
+            (Some(held), wanted) if engaged => {
+                clamped.push(format!(
+                    "attack_band {wanted} -> {held}: a unit is away on that attack"
+                ));
+            }
+            (Some(_), NO_ATTACK) => {
+                self.attack.attack = None;
+                self.attack.last_end = Some(tick);
+            }
+            (Some(_), wanted) | (None, wanted) if wanted != NO_ATTACK => {
+                if let Some((_, target)) = targeting.best_from_own(view, Some(wanted)) {
+                    self.attack.attack = Some(PlannedAttack {
+                        band: wanted,
+                        size: target.size,
+                        army_wanted: target.army_wanted,
+                        since_tick: tick,
+                        launched: away,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// **What the circumstances call for at `tick`**: the profile's primary stances plus Military
     /// while a trigger holds, the triggers in force, and the war goals they set.
-    fn situation(&self, profile: &AiProfile, tick: u64) -> Situation {
+    fn situation(&self, profile: &AiProfile, tick: u64, model: Option<&ModelChoice>) -> Situation {
         let threat = self.threat.holding(tick, self.threat_clear_turns);
         let attack = self.attack.attack.as_ref();
         let mut stances = profile.stances.clone();
@@ -205,8 +341,21 @@ impl RulesOrchestrator {
         let targeting = self.targeting(profile);
         let against_threat =
             threat.map(|threat| targeting.army_wanted_against_warriors(threat.warriors));
-        let against_target = attack.map(|attack| attack.army_wanted);
-        let army_wanted = against_threat.into_iter().chain(against_target).max();
+        let army_wanted = match model {
+            None => {
+                let against_target = attack.map(|attack| attack.army_wanted);
+                against_threat.into_iter().chain(against_target).max()
+            }
+            // The model's army, never under the floor of a war, and never talked out of defence.
+            Some(choice) => (threat.is_some() || attack.is_some()).then(|| {
+                let wanted = if choice.army_wanted == 0 {
+                    against_threat.unwrap_or(0)
+                } else {
+                    choice.army_wanted
+                };
+                wanted.max(self.war.min_warriors_to_raid)
+            }),
+        };
         let war = army_wanted.map(|army_wanted| WarGoals {
             aim: attack.map_or(WarAim::Defend, |attack| WarAim::Attack {
                 band: attack.band,
@@ -240,7 +389,18 @@ impl RulesOrchestrator {
     /// The plan the circumstances call for at `tick` with no alarm answered — what every plan this
     /// crate adopts starts from (the model's fills in over it).
     pub(crate) fn base_standing_plan(&self, profile: &AiProfile, tick: u64) -> Plan {
-        let situation = self.situation(profile, tick);
+        self.plan_with(profile, tick, None)
+    }
+
+    /// The plan the circumstances call for at `tick`, with a model's `choice` of army and food
+    /// goals written over the rules' where it is given.
+    pub(crate) fn plan_with(
+        &self,
+        profile: &AiProfile,
+        tick: u64,
+        model: Option<&ModelChoice>,
+    ) -> Plan {
+        let situation = self.situation(profile, tick, model);
         let spenders: Vec<SpecialistId> = WORKER_SPENDERS
             .into_iter()
             .filter(|specialist| self.enabled.contains(specialist))
@@ -268,10 +428,11 @@ impl RulesOrchestrator {
         );
         let mut goals = BTreeMap::new();
         if self.enabled.contains(&SPECIALIST_FOOD) {
-            goals.insert(
-                SPECIALIST_FOOD,
-                Goals::Food(self.food_goals(profile, &situation.stances)),
+            let food = model.map_or_else(
+                || self.food_goals(profile, &situation.stances),
+                |choice| choice.food,
             );
+            goals.insert(SPECIALIST_FOOD, Goals::Food(food));
         }
         if let Some(war) = situation.war {
             goals.insert(SPECIALIST_WAR, Goals::War(war));
@@ -368,7 +529,7 @@ impl Orchestrator for RulesOrchestrator {
         // A trigger that started or cleared: what the rules would write now differs from the plan
         // in force in the stances or the war it calls for.
         let shifted = self.current.as_ref().is_some_and(|plan| {
-            let now = self.situation(profile, tick);
+            let now = self.situation(profile, tick, None);
             plan.stances != now.stances || plan.war_goals() != now.war
         });
         if !due && !shifted && alarms.is_empty() {

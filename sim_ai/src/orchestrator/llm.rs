@@ -12,87 +12,29 @@ use schemars::schema::RootSchema;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::rules::RulesOrchestrator;
+use super::rules::{MilitaryState, RulesOrchestrator};
+use super::triggers::{attacked_camp, sighted_threats};
 use super::{Alarm, GroundRung, Plan, Stance};
 use crate::geometry::Tile;
 use crate::instruments::scoreboard::{ScoreRow, DEATH_CAUSE_HUNGER, NOT_FOOD_LIMITED_TURNS};
-use crate::profile::{builtin_tuning, AiProfile};
+use crate::profile::AiProfile;
 use crate::specialists::food::{
     cluster_take_sustained, Food, NoSplit, ParentOutlook, SplitOption, ROLE_FORAGE, ROLE_HUNT,
 };
-use crate::specialists::{SpecialistId, SPECIALIST_FOOD, SPECIALIST_LAND};
+use crate::specialists::targeting::{is_sendable, STATUS_HOME};
+use crate::specialists::{SPECIALIST_FOOD, SPECIALIST_LAND};
 use crate::view::{band_tile, SeatMemory, SeatView, VISIBILITY_ACTIVE, VISIBILITY_DISCOVERED};
 
-/// The faction the probe's rules plan is made for: it reads no frame, so any id will do.
-const PROBE_FACTION: u32 = 0;
-
-/// A worker share is a fraction of the people's working-age hands.
-pub const SHARE_MIN: f32 = 0.0;
-pub const SHARE_MAX: f32 = 1.0;
-/// How far the two shares may stray from summing to one before the reply is called inconsistent.
-pub const SHARE_SUM_TOLERANCE: f32 = 0.05;
-/// A priority is a weight on a specialist's proposals; the shipped profiles' weights top out under 1.
-pub const PRIORITY_MIN: f32 = 0.0;
-pub const PRIORITY_MAX: f32 = 2.0;
 /// The food-income goal, per turn, net of what the people eat.
 pub const INCOME_GOAL_MIN: f32 = 0.0;
 pub const INCOME_GOAL_MAX: f32 = 5.0;
 /// The runway goal, in turns of food in the smallest larder.
 pub const RUNWAY_GOAL_MIN: f32 = 1.0;
 pub const RUNWAY_GOAL_MAX: f32 = 40.0;
-/// A stance score is how well a stance fits the people and the situation, 0 to 1.
-pub const STANCE_SCORE_MIN: f32 = 0.0;
-pub const STANCE_SCORE_MAX: f32 = 1.0;
 /// The longest reason the schema admits, in characters.
 pub const REASON_MAX_CHARS: usize = 240;
-
-/// Commitment at or above this is "slow to change course"; at or above [`COMMITMENT_STEADY`], steady.
-const COMMITMENT_STUBBORN: f32 = 0.6;
-const COMMITMENT_STEADY: f32 = 0.3;
-
-/// **The model's own stance vocabulary** (`expand` / `consolidate` / `seek`): the three the probe
-/// asked a model to score. It is not the plan's `stances` (the rules' purposes: growth, military,
-/// trade, faith); the live orchestrator tracks it beside the plan and logs it on its `llm` rows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LlmStance {
-    Expand,
-    Consolidate,
-    Seek,
-}
-
-impl LlmStance {
-    /// The token the `llm` record carries.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            LlmStance::Expand => "expand",
-            LlmStance::Consolidate => "consolidate",
-            LlmStance::Seek => "seek",
-        }
-    }
-}
-
-/// The model's stance before it has chosen one: an expansionist people starts from `expand`, any
-/// other from `consolidate`.
-pub fn default_llm_stance(profile: &AiProfile) -> LlmStance {
-    if profile.modifiers.expansionist {
-        LlmStance::Expand
-    } else {
-        LlmStance::Consolidate
-    }
-}
-
-/// What one specialist is given.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SpecialistBudget {
-    /// Share of the people's working-age hands this specialist may reassign per turn, 0 to 1.
-    /// food.worker_share + land.worker_share should sum to 1.
-    #[schemars(range(min = 0.0, max = 1.0))]
-    pub worker_share: f32,
-    /// How much this specialist's proposals weigh against the other's, 0 to 2 (1 is neutral).
-    #[schemars(range(min = 0.0, max = 2.0))]
-    pub priority: f32,
-}
+/// `attack_band` in the reply when the people plans no attack.
+pub const NO_ATTACK: u64 = 0;
 
 /// What the Food specialist is working toward.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -110,46 +52,18 @@ pub struct LlmFoodGoals {
     pub ground_rung: GroundRung,
 }
 
-/// How well each stance fits the people and the situation now.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct StanceScores {
-    /// Claim land and spread out: 0 (does not fit) to 1 (fits well).
-    #[schemars(range(min = 0.0, max = 1.0))]
-    pub expand: f32,
-    /// Secure food and improve ground in place: 0 to 1.
-    #[schemars(range(min = 0.0, max = 1.0))]
-    pub consolidate: f32,
-    /// Look for contact and new ground: 0 to 1.
-    #[schemars(range(min = 0.0, max = 1.0))]
-    pub seek: f32,
-}
-
-impl StanceScores {
-    /// The score of `stance`.
-    pub fn of(&self, stance: LlmStance) -> f32 {
-        match stance {
-            LlmStance::Expand => self.expand,
-            LlmStance::Consolidate => self.consolidate,
-            LlmStance::Seek => self.seek,
-        }
-    }
-}
-
-/// **The model's whole reply**: the plan for the next few turns. Fields are in decision order —
-/// the numbers come before the justification.
+/// **The model's whole reply**: the goal layer's judgement for the next few turns. Fields are in
+/// decision order — the numbers come before the justification.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LlmPlan {
-    /// How well each stance (expand, consolidate, seek) fits the people and the situation now.
-    pub stance_scores: StanceScores,
-    /// The Food specialist's budget: assigns workers to forage and hunt, splits bands, climbs the
-    /// ground ladder.
-    pub food: SpecialistBudget,
-    /// The Land specialist's budget: moves bands to better ground, scouts, splits large bands.
-    pub land: SpecialistBudget,
-    /// What Food is working toward.
-    pub food_goals: LlmFoodGoals,
+    /// The band id from the report's TARGETS list the people plans to attack, or 0 for no attack.
+    pub attack_band: u64,
+    /// The warriors the people wants under arms for what it intends (an attack, a defence, or
+    /// both); 0 for none. The people cannot keep more than its bands can raise.
+    pub army_wanted: u32,
+    /// What the people's food is working toward.
+    pub goals: LlmFoodGoals,
     /// One short sentence naming the deciding fact.
     #[schemars(length(max = 240))]
     pub reason: String,
@@ -158,7 +72,7 @@ pub struct LlmPlan {
 impl LlmPlan {
     /// Every way this reply is outside what the schema promised, in words a person can read.
     /// Empty when the plan is acceptable. (A grammar-constrained decoder keeps types right but not
-    /// always ranges, and nothing constrains the two shares to sum to one.)
+    /// always ranges.)
     pub fn violations(&self) -> Vec<String> {
         let mut found = Vec::new();
         let mut check = |name: &str, value: f32, min: f32, max: f32| {
@@ -168,55 +82,18 @@ impl LlmPlan {
                 found.push(format!("{name} {value} is outside {min}..={max}"));
             }
         };
-        for (name, value) in [
-            ("stance_scores.expand", self.stance_scores.expand),
-            ("stance_scores.consolidate", self.stance_scores.consolidate),
-            ("stance_scores.seek", self.stance_scores.seek),
-        ] {
-            check(name, value, STANCE_SCORE_MIN, STANCE_SCORE_MAX);
-        }
         check(
-            "food.worker_share",
-            self.food.worker_share,
-            SHARE_MIN,
-            SHARE_MAX,
-        );
-        check(
-            "land.worker_share",
-            self.land.worker_share,
-            SHARE_MIN,
-            SHARE_MAX,
-        );
-        check(
-            "food.priority",
-            self.food.priority,
-            PRIORITY_MIN,
-            PRIORITY_MAX,
-        );
-        check(
-            "land.priority",
-            self.land.priority,
-            PRIORITY_MIN,
-            PRIORITY_MAX,
-        );
-        check(
-            "food_goals.net_income_per_turn",
-            self.food_goals.net_income_per_turn,
+            "goals.net_income_per_turn",
+            self.goals.net_income_per_turn,
             INCOME_GOAL_MIN,
             INCOME_GOAL_MAX,
         );
         check(
-            "food_goals.runway_turns",
-            self.food_goals.runway_turns,
+            "goals.runway_turns",
+            self.goals.runway_turns,
             RUNWAY_GOAL_MIN,
             RUNWAY_GOAL_MAX,
         );
-        let sum = self.food.worker_share + self.land.worker_share;
-        if sum.is_finite() && (sum - SHARE_MAX).abs() > SHARE_SUM_TOLERANCE {
-            found.push(format!(
-                "food.worker_share + land.worker_share is {sum}, not 1 within {SHARE_SUM_TOLERANCE}"
-            ));
-        }
         if self.reason.trim().is_empty() {
             found.push("reason is empty".to_owned());
         }
@@ -266,91 +143,99 @@ pub fn llm_plan_schema_text() -> String {
 pub const NO_PLAN_YET: &str = "Not shown: choose the plan this situation calls for.";
 
 /// What a digest shows of the plan in force. A model shown the whole plan copies it (the probe:
-/// every model, every tick), so the live orchestrator shows only the stance and how long it has
-/// held — the one thing the commitment margin is meant to keep stable — and never the numbers.
-#[derive(Debug, Clone, Copy)]
+/// every model, every tick), so the live orchestrator shows only the stances in force and how long
+/// they have held, and never the plan's numbers.
+#[derive(Debug, Clone)]
 pub enum PlanShown<'a> {
     /// Nothing: [`NO_PLAN_YET`].
     Nothing,
-    /// The stance in force and the turn it was taken up.
-    Stance { stance: LlmStance, since: u64 },
+    /// The stances in force (their token) and the turn they were taken up.
+    Stance { stances: String, since: u64 },
     /// The whole plan and its reason.
     Whole(&'a Plan, &'a str),
 }
 
 /// The system prompt, for a model of about eight billion parameters.
 pub const SYSTEM_PROMPT: &str = "\
-You are the strategy layer of one people in a turn-based survival and strategy game.
-Every few turns you read a situation report and set the plan. You never give unit orders.
-Two specialists carry out your plan, each within the budget and priority you give it:
-- Food assigns workers to forage and hunt, splits bands to new ground, and works the people's plant ground up from wild to tended to field.
-- Land moves bands to better ground, scouts when the people are blind to what is around them, and splits large bands when the stance is expand.
-The plan fields:
-- stance_scores: for each stance, how well it fits your people and the situation now, from 0 (does not fit) to 1 (fits well). expand = claim land and spread out; consolidate = secure food and improve ground in place; seek = look for contact and new ground. The stance in force changes only when another scores clearly higher.
-- food and land: worker_share is the share of working-age hands that specialist may reassign per turn (the two should sum to 1); priority is how much its proposals weigh (1 is neutral).
-- food_goals: the net food income per turn to aim for, the turns of food to hold in the smallest larder, and the plant-ground stage to climb toward (wild, tended or field).
+You are the goal layer of one people in a turn-based survival and strategy game.
+Every few turns you read a situation report and give your judgement. You never give unit orders.
+The rules carry out what you decide and keep the facts: which stances are in force, the triggers, the worker budgets and priorities. Your judgement is:
+- attack_band: whether to plan an attack, and on whom. Give a band id from the TARGETS list, or 0 for no attack. Only a band marked as one your bands can raise an army against can be attacked. A people that does not raid has no targets. Attack when it serves your purpose and the odds are good; do not attack for its own sake.
+- army_wanted: how many warriors to keep under arms for what you intend (an attack, a defence against the threats listed, or both); 0 for none. An army costs food and hands. A threat in force is always defended against, whatever you say.
+- goals: the food goals that serve your purposes. Food is the goal itself only for a people whose purpose is growth. For any other people, food is a constraint: enough to feed the people and the army with the reserve in hand, not the most it could make. net_income_per_turn is the surplus to aim for, runway_turns the turns of food to hold in the smallest larder, ground_rung the plant-ground stage to climb toward (wild, tended or field).
 - reason: one short sentence naming the deciding fact.
-Play in character: the report says who your people are, and their personality should shape the plan.
+Play in character: the report says who your people are and what they are for.
 React to alarms: a food alarm means a band is close to running out of food.
-Keep the plan stable unless the situation has changed; switching stance has a cost.
+Keep your judgement steady unless the situation has changed.
 Use only what the report says. Do not invent mechanics.
 Answer with only JSON matching the schema.";
 
-/// The plan `RulesOrchestrator` would adopt at `tick` for `profile` over `enabled`, with `alarms`
-/// answered by a budget shift of `alarm_budget_shift` — what a model's plan is compared against.
-/// It has no frame to read triggers off, so it is the primary stances' plan.
+/// The plan the rules would adopt at `tick` for `profile`, with `alarms` answered by the rules'
+/// alarm shift — what a model's plan is compared against. `rules` has read the frame's triggers
+/// ([`RulesOrchestrator::sense`]) so the stances in force are the ones the frame calls for.
 pub fn fallback_plan(
+    rules: &RulesOrchestrator,
     profile: &AiProfile,
-    enabled: &[SpecialistId],
     tick: u64,
     alarms: &[Alarm],
-    alarm_budget_shift: f32,
 ) -> Plan {
-    RulesOrchestrator::new(PROBE_FACTION, enabled, 0, builtin_tuning())
-        .with_alarm_budget_shift(alarm_budget_shift)
-        .standing_plan(profile, tick, alarms)
+    rules.standing_plan(profile, tick, alarms)
 }
 
-fn commitment_phrase(commitment: f32) -> &'static str {
-    if commitment >= COMMITMENT_STUBBORN {
-        "slow to change course once you have chosen one"
-    } else if commitment >= COMMITMENT_STEADY {
-        "willing to change course when the evidence is clear"
-    } else {
-        "quick to change course when things shift"
-    }
-}
-
-fn rung_phrase(rung: GroundRung) -> &'static str {
-    match rung {
-        GroundRung::Wild => "gathering from wild ground is enough",
-        GroundRung::Tended => "to tend and cultivate your plant ground",
-        GroundRung::Field => "to sow fields",
+/// What each primary stance is for and what food is to it: `docs/plan_ai_opponents.md` §4's table.
+fn purpose_text(stance: Stance) -> (&'static str, &'static str) {
+    match stance {
+        Stance::Growth => (
+            "More people, better ground, a larder that grows",
+            "The goal: maximise the surplus and the population it feeds",
+        ),
+        Stance::Military => (
+            "An army able to do what its military goals require",
+            "A constraint: enough for the general population plus the army it wants, not the most it could make",
+        ),
+        Stance::Trade => (
+            "Goods others want, and the exchanges that move them",
+            "A constraint, plus a good to trade",
+        ),
+        Stance::Faith => (
+            "The faith system's own ends, once it exists",
+            "A constraint",
+        ),
     }
 }
 
 /// **Who you are**, as prose generated from the profile — no profile has hand-written text.
 pub fn personality_prose(profile: &AiProfile) -> Vec<String> {
-    let purposes = profile
+    let mut lines: Vec<String> = profile
         .stances
         .iter()
-        .map(|stance| match stance {
-            Stance::Growth => "to grow: more people, better ground, a larder that grows",
-            Stance::Military => "to fight: an army able to do what your war aims require",
-            Stance::Trade => "to trade: goods others want and the exchanges that move them",
-            Stance::Faith => "to keep your faith",
+        .map(|stance| {
+            let (purpose, food) = purpose_text(*stance);
+            format!(
+                "Your purpose is {}. {purpose}. Food, to you: {}.",
+                stance.as_str(),
+                lowercase_first(food)
+            )
         })
-        .collect::<Vec<_>>()
-        .join("; ");
-    let instinct = format!(
-        "Your people exist {purposes}. {}",
-        if profile.modifiers.expansionist {
-            "You take new ground for that purpose."
-        } else {
-            "You hold what you have for that purpose."
-        }
-    );
-    let behaviors = format!(
+        .collect();
+    lines.push(if profile.modifiers.expansionist {
+        "You are expansionist: you claim new ground, split large bands to settle it, plan attacks \
+         on other peoples, and conquer a people you defeat."
+            .to_owned()
+    } else {
+        "You hold what you have: you do not seek new ground or plan attacks, and you raid rather \
+         than conquer a people you defeat."
+            .to_owned()
+    });
+    lines.push(format!(
+        "You keep {} turns of food in reserve.",
+        round1(profile.modifiers.reserve_turns)
+    ));
+    lines.push(format!(
+        "You want to be {}x stronger than an enemy before you fight it.",
+        round1(profile.modifiers.fight_odds)
+    ));
+    lines.push(format!(
         "You {} raid other peoples and {} trade with them.",
         if profile.behaviors.will_raid {
             "will"
@@ -362,23 +247,21 @@ pub fn personality_prose(profile: &AiProfile) -> Vec<String> {
         } else {
             "will not"
         },
-    );
-    let temperament = format!("You are {}.", commitment_phrase(profile.commitment));
-    let purpose =
-        builtin_tuning()
-            .purposes
-            .of(profile.stances.first().copied().unwrap_or(Stance::Growth));
-    let goals = format!(
-        "You want {} turns of food in your smallest larder, a food surplus of {} per turn, and {}.",
-        round1(profile.modifiers.reserve_turns),
-        round1(purpose.net_income_per_turn),
-        rung_phrase(purpose.ground_rung),
-    );
-    let alarmed = format!(
+    ));
+    lines.push(format!(
         "You become alarmed when any band has less than {} turns of food.",
         round1(profile.food.runway_floor_turns)
-    );
-    vec![instinct, behaviors, temperament, goals, alarmed]
+    ));
+    lines
+}
+
+/// `text` with its first letter lowercased (a table cell read mid-sentence).
+fn lowercase_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_lowercase().chain(chars).collect(),
+        None => String::new(),
+    }
 }
 
 fn round1(value: f32) -> String {
@@ -523,6 +406,146 @@ pub fn band_reports(
         .collect()
 }
 
+/// The stance token as words: `growth+military` -> `growth and military`.
+fn stance_words(stances: &[Stance]) -> String {
+    stances
+        .iter()
+        .map(|stance| stance.as_str())
+        .collect::<Vec<_>>()
+        .join(" and ")
+}
+
+/// The STANCES IN FORCE section: the stances, and the triggers behind any shift.
+fn stance_lines(profile: &AiProfile, military: &MilitaryState) -> Vec<String> {
+    let mut lines = vec![format!(
+        "Stances in force: {}.",
+        stance_words(&military.stances)
+    )];
+    if military.triggers.is_empty() {
+        lines.push(format!(
+            "No trigger holds: the people is at its primary stance{} ({}).",
+            if profile.stances.len() == 1 { "" } else { "s" },
+            stance_words(&profile.stances)
+        ));
+    } else {
+        lines.push("Triggers in force:".to_owned());
+        lines.extend(
+            military
+                .triggers
+                .iter()
+                .map(|trigger| format!("  {trigger}")),
+        );
+    }
+    lines
+}
+
+/// The MILITARY section: threats, targets, the people's own force, the planned attack.
+fn military_lines(
+    view: &SeatView,
+    faction: u32,
+    profile: &AiProfile,
+    military: &MilitaryState,
+) -> Vec<String> {
+    let targeting = &military.targeting;
+    let mut lines = Vec::new();
+
+    let mut threats = sighted_threats(view, faction, targeting.levers.reach_tiles);
+    threats.sort_by_key(|threat| threat.unit);
+    lines.push("Threats:".to_owned());
+    let camp = attacked_camp(view, faction);
+    if threats.is_empty() && camp.is_none() {
+        lines.push("  none in sight.".to_owned());
+    }
+    lines.extend(
+        threats
+            .iter()
+            .chain(camp.iter())
+            .map(|threat| format!("  {}", threat.describe())),
+    );
+
+    if !profile.behaviors.will_raid {
+        lines.push("Targets: this people does not raid.".to_owned());
+    } else {
+        lines.push("Targets (peoples you have met, in reach):".to_owned());
+        let capacity = targeting.total_capacity(view);
+        let candidates = targeting.candidates(view);
+        if candidates.is_empty() {
+            lines.push("  none met and in reach.".to_owned());
+        }
+        for candidate in &candidates {
+            lines.push(format!(
+                "  band {}: {} people (faction {}), {} tiles away, a fight wants {} warriors; {}.",
+                candidate.band,
+                candidate.size,
+                candidate.faction,
+                candidate.distance,
+                candidate.army_wanted,
+                if candidate.raisable {
+                    "one of your bands can raise that"
+                } else {
+                    "beyond what any of your bands can raise"
+                }
+            ));
+        }
+        lines.push(format!(
+            "  Your bands can field {capacity} warriors between them."
+        ));
+    }
+
+    lines.push("Your force:".to_owned());
+    for band in view.own_bands(faction) {
+        lines.push(format!(
+            "  Band {}: militia {}, war party up to {}.",
+            band.band_id, band.militia, band.war_party_max
+        ));
+    }
+    let away: Vec<_> = view
+        .snapshot
+        .army
+        .iter()
+        .filter(|unit| is_sendable(unit) && unit.status != STATUS_HOME)
+        .collect();
+    if away.is_empty() {
+        lines.push("  No unit is away.".to_owned());
+    }
+    for unit in away {
+        lines.push(format!(
+            "  Away: {} {}, {} warriors, {}{}.",
+            unit.kind,
+            unit.id,
+            unit.warriors,
+            unit.status,
+            if unit.target_band != 0 {
+                format!(", on band {}", unit.target_band)
+            } else if unit.target_unit != 0 {
+                format!(", on army {}", unit.target_unit)
+            } else {
+                String::new()
+            }
+        ));
+    }
+
+    match &military.attack {
+        Some(attack) => lines.push(format!(
+            "Planned attack in force: band {} (since turn {}, {}).",
+            attack.band,
+            attack.since_tick,
+            if attack.launched {
+                "launched"
+            } else {
+                "not yet launched"
+            }
+        )),
+        None => lines.push("Planned attack: none.".to_owned()),
+    }
+    if let Some(left) = military.rest_left {
+        lines.push(format!(
+            "The people is resting from its last attack for {left} more turns: it cannot plan another."
+        ));
+    }
+    lines
+}
+
 /// **The situation report** a model reads: plain text, deterministic, units stated. `plan` is the
 /// plan in force and its reason; `None` reports that there is none yet ([`NO_PLAN_YET`]), so a
 /// model's first plan is its own rather than a copy of the one it was shown.
@@ -535,6 +558,7 @@ pub fn digest(
     plan: PlanShown<'_>,
     alarms: &[Alarm],
     bands: &[BandReport],
+    military: &MilitaryState,
 ) -> String {
     let snapshot = &view.snapshot;
     let row = ScoreRow::from_snapshot(snapshot, faction);
@@ -544,6 +568,13 @@ pub fn digest(
     out.push(String::new());
     out.push(format!("WHO YOU ARE ({profile_id})"));
     out.extend(personality_prose(profile));
+
+    out.push(String::new());
+    out.push("STANCES IN FORCE".to_owned());
+    out.extend(stance_lines(profile, military));
+    out.push(String::new());
+    out.push("MILITARY".to_owned());
+    out.extend(military_lines(view, faction, profile, military));
 
     // Need, never what was eaten: a band short at meal time eats less than it needs. Summed over
     // the same cohorts the scoreboard's stock and income are.
@@ -693,10 +724,9 @@ pub fn digest(
             out.push(NO_PLAN_YET.to_owned());
             return out.join("\n") + "\n";
         }
-        PlanShown::Stance { stance, since } => {
+        PlanShown::Stance { stances, since } => {
             out.push(format!(
-                "Stance in force: {}, held since turn {since}. The rest of the plan is not shown: choose what this situation calls for.",
-                stance.as_str()
+                "Stances in force: {stances}, held since turn {since}. The rest of the plan is not shown: choose what this situation calls for."
             ));
             return out.join("\n") + "\n";
         }
@@ -718,6 +748,16 @@ pub fn digest(
             goals.ground_rung.as_str(),
         ));
     }
+    if let Some(war) = plan.war_goals() {
+        out.push(format!(
+            "War goals: {} with an army of {} warriors.",
+            match war.aim {
+                crate::orchestrator::WarAim::Attack { band } => format!("attack band {band}"),
+                crate::orchestrator::WarAim::Defend => "defend".to_owned(),
+            },
+            war.army_wanted
+        ));
+    }
     out.push(format!("Adopted on turn {}.", plan.since_turn));
     out.push(format!("Because: {plan_reason}"));
     out.join("\n") + "\n"
@@ -735,20 +775,9 @@ mod tests {
 
     fn good_plan() -> LlmPlan {
         LlmPlan {
-            stance_scores: StanceScores {
-                expand: 0.2,
-                consolidate: 0.8,
-                seek: 0.1,
-            },
-            food: SpecialistBudget {
-                worker_share: 0.7,
-                priority: 1.0,
-            },
-            land: SpecialistBudget {
-                worker_share: 0.3,
-                priority: 0.8,
-            },
-            food_goals: LlmFoodGoals {
+            attack_band: 50,
+            army_wanted: 6,
+            goals: LlmFoodGoals {
                 net_income_per_turn: 1.0,
                 runway_turns: 12.0,
                 ground_rung: GroundRung::Field,
@@ -781,19 +810,8 @@ mod tests {
             .map(|v| v.as_str().unwrap())
             .collect();
         required.sort_unstable();
-        assert_eq!(
-            required,
-            ["food", "food_goals", "land", "reason", "stance_scores"]
-        );
-        assert_eq!(
-            schema["properties"]["stance_scores"]["additionalProperties"],
-            false
-        );
-        assert_eq!(schema["properties"]["food"]["additionalProperties"], false);
-        assert_eq!(
-            schema["properties"]["food"]["properties"]["priority"]["maximum"],
-            PRIORITY_MAX
-        );
+        assert_eq!(required, ["army_wanted", "attack_band", "goals", "reason"]);
+        assert_eq!(schema["properties"]["goals"]["additionalProperties"], false);
         assert_eq!(
             schema["properties"]["reason"]["maxLength"],
             REASON_MAX_CHARS
@@ -811,21 +829,7 @@ mod tests {
                 node["maximum"].as_f64().unwrap() as f32,
             )
         };
-        assert_eq!(
-            bounds(&properties["food"]["properties"]["worker_share"]),
-            (SHARE_MIN, SHARE_MAX)
-        );
-        for stance in ["expand", "consolidate", "seek"] {
-            assert_eq!(
-                bounds(&properties["stance_scores"]["properties"][stance]),
-                (STANCE_SCORE_MIN, STANCE_SCORE_MAX)
-            );
-        }
-        assert_eq!(
-            bounds(&properties["land"]["properties"]["priority"]),
-            (PRIORITY_MIN, PRIORITY_MAX)
-        );
-        let goals = &properties["food_goals"]["properties"];
+        let goals = &properties["goals"]["properties"];
         assert_eq!(
             bounds(&goals["net_income_per_turn"]),
             (INCOME_GOAL_MIN, INCOME_GOAL_MAX)
@@ -840,9 +844,9 @@ mod tests {
     fn the_schema_text_keeps_the_plans_field_order() {
         let text = llm_plan_schema_text();
         let at = |key: &str| text.find(&format!("\"{key}\": {{")).unwrap();
-        assert!(at("stance_scores") < at("food"));
-        assert!(at("food_goals") < at("reason"));
-        assert!(text.find("\"reason\": {").unwrap() > text.find("\"land\": {").unwrap());
+        assert!(at("attack_band") < at("army_wanted"));
+        assert!(at("army_wanted") < at("goals"));
+        assert!(at("goals") < at("reason"));
     }
 
     #[test]
@@ -864,30 +868,16 @@ mod tests {
     #[test]
     fn every_out_of_range_value_is_named() {
         let mut plan = good_plan();
-        plan.food.worker_share = 1.5;
-        plan.land.priority = f32::NAN;
-        plan.food_goals.runway_turns = 0.5;
-        plan.food_goals.net_income_per_turn = 9.0;
-        plan.stance_scores.seek = 1.5;
+        plan.goals.runway_turns = 0.5;
+        plan.goals.net_income_per_turn = f32::NAN;
         plan.reason = String::new();
         let found = plan.violations().join("\n");
-        for needle in [
-            "stance_scores.seek",
-            "food.worker_share",
-            "land.priority",
-            "runway_turns",
-            "net_income_per_turn",
-            "not 1 within",
-            "reason is empty",
-        ] {
+        for needle in ["runway_turns", "net_income_per_turn", "reason is empty"] {
             assert!(found.contains(needle), "{needle} missing from {found}");
         }
         let mut long = good_plan();
         long.reason = "x".repeat(REASON_MAX_CHARS + 1);
         assert_eq!(long.violations().len(), 1);
-        let mut skewed = good_plan();
-        skewed.land.worker_share = 0.6;
-        assert_eq!(skewed.violations().len(), 1);
     }
 
     #[test]
@@ -940,13 +930,11 @@ mod tests {
             .profiles
             .iter()
             .map(|(id, profile)| {
-                let plan = fallback_plan(
-                    profile,
-                    &enabled,
-                    view.tick(),
-                    &alarms,
-                    profiles.tuning.alarm_budget_shift,
-                );
+                let mut rules = RulesOrchestrator::new(FACTION, &enabled, 0, &profiles.tuning)
+                    .with_model_attacks();
+                rules.sense(&view, profile, view.tick());
+                let plan = fallback_plan(&rules, profile, view.tick(), &alarms);
+                let military = rules.military_state(profile, view.tick());
                 let bands = band_reports(&view, &SeatMemory::default(), FACTION, profile);
                 digest(
                     &view,
@@ -956,6 +944,7 @@ mod tests {
                     PlanShown::Whole(&plan, "standing plan"),
                     &alarms,
                     &bands,
+                    &military,
                 )
             })
             .collect();
@@ -963,6 +952,13 @@ mod tests {
             for header in [
                 "TURN ",
                 "WHO YOU ARE",
+                "STANCES IN FORCE",
+                "No trigger holds",
+                "MILITARY",
+                "Threats:",
+                "Targets",
+                "Your force:",
+                "Planned attack: none.",
                 "FOOD",
                 "BANDS",
                 "  Ground here: the food sites in reach sustain",
@@ -984,6 +980,7 @@ mod tests {
         // With no plan in force the section says so and names no stance, so the model's first
         // plan cannot be a copy of one it was shown.
         let (id, profile) = profiles.profiles.iter().next().expect("a shipped profile");
+        let rules = RulesOrchestrator::new(FACTION, &enabled, 0, &profiles.tuning);
         let first = digest(
             &view,
             FACTION,
@@ -992,6 +989,7 @@ mod tests {
             PlanShown::Nothing,
             &alarms,
             &[],
+            &rules.military_state(profile, view.tick()),
         );
         let section = first
             .split("CURRENT PLAN")
@@ -1032,13 +1030,14 @@ mod tests {
         let profiles = AiProfiles::builtin();
         let profile = &profiles.profiles["forager"];
         let enabled = [SPECIALIST_FOOD, SPECIALIST_LAND];
-        let calm = fallback_plan(profile, &enabled, 3, &[], 0.25);
+        let rules = RulesOrchestrator::new(FACTION, &enabled, 0, &profiles.tuning);
+        let calm = fallback_plan(&rules, profile, 3, &[]);
         let alarm = Alarm {
             specialist: SPECIALIST_FOOD,
             kind: AlarmKind::FoodShort,
             since_tick: 3,
         };
-        let shifted = fallback_plan(profile, &enabled, 3, &[alarm], 0.25);
+        let shifted = fallback_plan(&rules, profile, 3, &[alarm]);
         assert_eq!(calm.stances, vec![Stance::Growth]);
         assert!(shifted.worker_share(SPECIALIST_FOOD) > calm.worker_share(SPECIALIST_FOOD));
     }

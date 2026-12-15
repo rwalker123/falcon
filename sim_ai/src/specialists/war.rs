@@ -21,7 +21,8 @@
 //!
 //! **A target** is the shared reading in [`super::targeting`]: a foreign band the people has met,
 //! visible, in reach, and weaker (the army a fight with it wants fits what the band can field).
-//! The score is `plan.priority(war) x gain`, `gain` in `0..=1` like the other specialists'.
+//! The score is `gain`, in `0..=1` like the other specialists' (the arbiter applies the plan's
+//! priority for War; War does not).
 //! Ties go to the nearer band, then the lower band id.
 //!
 //! **No claims**: a raise and a march move no worker off a row and set no row, band move or split,
@@ -131,7 +132,7 @@ impl War {
     }
 
     /// The `unit_attack` bid for `unit` on its best sighted army, if there is one.
-    fn attack(&self, view: &SeatView, plan: &Plan, unit: &UnitState) -> Option<Proposal> {
+    fn attack(&self, view: &SeatView, unit: &UnitState) -> Option<Proposal> {
         let (enemy, gain, distance) = self.best_army(view, unit)?;
         Some(self.proposal(
             WHAT_ATTACK,
@@ -141,7 +142,7 @@ impl War {
                 unit: unit.id,
                 enemy_unit: enemy.unit,
             }),
-            plan.priority(SPECIALIST_WAR) * gain,
+            gain,
             format!(
                 "attack {} ({}, {} warriors, {distance} tiles out) with {} warriors",
                 enemy.unit_name, enemy.people_name, enemy.size, unit.warriors
@@ -231,13 +232,7 @@ impl War {
     /// **The march of a ready Squad on the planned band** (`Attack` only): the home Squads holding
     /// at least the minimum, each weighed against the named band from its own band's camp with its
     /// own warriors as the force; the best one is marched.
-    fn march_squad(
-        &self,
-        view: &SeatView,
-        plan: &Plan,
-        sendable: &[&UnitState],
-        band: u64,
-    ) -> Option<Proposal> {
+    fn march_squad(&self, view: &SeatView, sendable: &[&UnitState], band: u64) -> Option<Proposal> {
         sendable
             .iter()
             .filter(|unit| {
@@ -263,7 +258,7 @@ impl War {
                         target_band: target.band,
                         food_turns: None,
                     }),
-                    plan.priority(SPECIALIST_WAR) * target.gain,
+                    target.gain,
                     format!(
                         "march {} warriors on band {} ({} people, {} tiles out)",
                         unit.warriors, target.band, target.size, target.distance
@@ -324,13 +319,13 @@ impl Specialist for War {
                         && u.battle == 0
                         && !Self::keeps_chase(view, u))
             })
-            .filter_map(|u| self.attack(view, plan, u))
+            .filter_map(|u| self.attack(view, u))
             .max_by(|a, b| a.score.total_cmp(&b.score));
         if !at_war {
             match goals.aim {
                 WarAim::Attack { band } => {
                     // The better of a march on the planned band and an attack on an army.
-                    if let Some(march) = self.march_squad(view, plan, &sendable, band) {
+                    if let Some(march) = self.march_squad(view, &sendable, band) {
                         if attack.as_ref().is_some_and(|a| a.score >= march.score) {
                             proposals.extend(attack.take());
                         } else {
@@ -338,12 +333,12 @@ impl Specialist for War {
                             attack = None;
                         }
                     } else if attack.is_none() {
-                        proposals.extend(self.raise_for_war(view, plan, goals));
+                        proposals.extend(self.raise_for_war(view, goals));
                     }
                 }
                 WarAim::Defend => {
                     if attack.is_none() {
-                        proposals.extend(self.raise_for_war(view, plan, goals));
+                        proposals.extend(self.raise_for_war(view, goals));
                     }
                 }
             }
@@ -366,8 +361,7 @@ impl War {
     /// - A band in a tribe is levied by its guard: a home Squad whose want is under `army_wanted`
     ///   is asked for it (`unit_resize`); the levy fills it over the next turns and the Squad is
     ///   then marched (or sent at an army).
-    fn raise_for_war(&self, view: &SeatView, plan: &Plan, goals: WarGoals) -> Option<Proposal> {
-        let priority = plan.priority(SPECIALIST_WAR);
+    fn raise_for_war(&self, view: &SeatView, goals: WarGoals) -> Option<Proposal> {
         let min = self.levers().min_warriors_to_raid;
         // What the aim picks for a force of `party` warriors standing at `from`: the target, its
         // gain, its distance and the reason's tail.
@@ -436,7 +430,7 @@ impl War {
                     target_unit,
                     food_turns: None,
                 }),
-                priority * gain,
+                gain,
                 format!("raise a war party of {party} from band {band}'s militia {reason}"),
             ));
         }
@@ -465,7 +459,7 @@ impl War {
                         unit: squad.id,
                         warriors: want,
                     }),
-                    priority * gain,
+                    gain,
                     format!(
                         "ask the levy for {want} soldiers in {} {reason}",
                         squad.name

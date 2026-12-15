@@ -1168,8 +1168,8 @@ in `DISABLEABLE_SPECIALISTS`, like `Dealings`); every intent is `war:raid:<what>
 `march` / `attack` / `victory` / `recall`), so the arbiter's `will_raid` gate forbids the lot for a
 profile that does not raid. It is built with the profile's `modifiers` (`expansionist`, `fight_odds`)
 and the war tuning, and reads only the seat's own `army` section (`UnitState`), `sighted_armies` and
-the foreign resident bands in `populations`. The score is `plan.priority(war) × gain` (`0..=1`; the
-arbiter applies the priority again, which is harmless at the 0 / 1 the rules plan writes).
+the foreign resident bands in `populations`. The score is `gain` (`0..=1`); the arbiter applies the
+plan's priority for War (step 2), so War does not.
 
 **The plan decides whether there is a war.** `Plan::war_goals()` is `None` unless the rules
 orchestrator has a trigger in force; with none, `War` starts **nothing new**: no raise, no march, no
@@ -1505,7 +1505,7 @@ expansionist, raids, will not trade), `garrison` (military, holds what it has, r
 | `modifiers.expansionist` | `Land`, `War`, `RulesOrchestrator` | *room* splits a large band only for an expansionist people; a won fight is `conquer`ed, else `raid`ed; only an expansionist raiding people plans an attack |
 | `modifiers.reserve_turns` (`> 0`) | `RulesOrchestrator` → `Food` | the runway target `Food` scores toward under every stance — the goal, where `food.runway_floor_turns` is the alarm — and the reserve *make room for the build* holds while it pauses a row |
 | `modifiers.fight_odds` (`>= 1`) | `War`, `RulesOrchestrator` | the strength ratio wanted before an attack: a force is sized to the opposing warriors (or a band's people ÷ `war_people_per_warrior`) times this; low is bold, high is cautious |
-| `commitment` | arbiter step 3, `LlmOrchestrator` | `score *= 1 + commitment` on an intent chosen last turn; and the margin a model's stance score must beat the stance in force by to switch it (`RulesOrchestrator` moves only with its triggers) |
+| `commitment` | arbiter step 3 | `score *= 1 + commitment` on an intent chosen last turn (no other consumer: the LLM orchestrator no longer has a stance to hold) |
 | `food.runway_floor_turns` | `Food` | the `food_short` alarm and *runway* |
 | `food.dead_row_turns` | `SeatMemory`, `Food` | the window a patch is judged over; a herd's is its kill cadence (`ceil(body_food / likely)` off the sim's curve) |
 | `food.poor_yield_fraction` | `Food` | the share of its forecast a row must realize over its window not to be dead |
@@ -2073,29 +2073,47 @@ orchestrator ("The live `LlmOrchestrator`", below) reuses: the reply type, the s
 the digest. The probe tools themselves (`llm-digest`, `llm-check`, the Python runner) are on no
 decision path.
 
-- **The reply type** is `LlmPlan { stance_scores, food, land, food_goals, reason }`, where:
-  - `stance_scores` is `StanceScores { expand, consolidate, seek }`, each `STANCE_SCORE_MIN..=MAX`
-    (0..1): how well that stance fits the people and the situation now. The model scores the
-    stances; the stance in force changes only through the commitment margin (below), so the prompt
-    says the stance changes only when another scores clearly higher and states no number;
-  - `food` and `land` are `SpecialistBudget { worker_share, priority }`;
-  - `food_goals` is `LlmFoodGoals { net_income_per_turn, runway_turns, ground_rung }`.
+- **The reply type** is `LlmPlan { attack_band, army_wanted, goals, reason }` (`deny_unknown_fields`):
+  - `attack_band` is a band id from the digest's `Targets` list, or `0` (`NO_ATTACK`) for no
+    attack;
+  - `army_wanted` is the warriors the people wants under arms for what it intends (an attack, a
+    defence, or both), `0` for none;
+  - `goals` is `LlmFoodGoals { net_income_per_turn, runway_turns, ground_rung }`;
+  - `reason` is one short sentence.
 
-  There is no per-band split-or-hold choice in the reply: the probe found a 9B model's splits
-  followed personality, not the situation, so split-or-hold stays with the rules.
-  Every struct is `deny_unknown_fields`.
+  The model is the people's goal layer and decides only what is judgement: whether to attack and
+  whom, how large an army, and the food goals that serve its purposes. **The reply has no stance,
+  no worker budget and no priority**: the stances and the threat trigger are the rules' facts, the
+  budgets are the rules' equal shares, and the priorities are the rules' fixed ones (Food and Land
+  1, War 1 while Military is active) — a model-set priority would only fight War's 0/1. There is
+  no per-band split-or-hold choice either: the probe found a 9B model's splits followed
+  personality, not the situation, so split-or-hold stays with the rules.
   `llm_plan_schema_text()` is the JSON schema handed to the model as Ollama's `format`. It is
-  inlined (no `$ref`) and keeps the field order, `stance_scores` first and `reason` last, so a
+  inlined (no `$ref`) and keeps the field order, `attack_band` first and `reason` last, so a
   constrained decoder writes the numbers before the justification. That order is why `schemars`
   carries `preserve_order`. `llm_plan_schema()` sorts the keys and is test-only.
-- **The ranges are named constants** (`STANCE_SCORE_*`, `SHARE_*`, `PRIORITY_*`, `INCOME_GOAL_*`,
-  `RUNWAY_GOAL_*`, `REASON_MAX_CHARS`). The `#[schemars(range)]` literals are pinned to them by a
-  test. `LlmPlan::violations` lists every value out of range, plus shares that do not sum to `1 ±
-  SHARE_SUM_TOLERANCE`.
-- **The digest** (`digest`) is the one-page report the model reads. The `BANDS` block is context
-  for the model, not something it answers. It contains:
+- **The ranges are named constants** (`INCOME_GOAL_*`, `RUNWAY_GOAL_*`, `REASON_MAX_CHARS`). The
+  `#[schemars(range)]` literals are pinned to them by a test. `LlmPlan::violations` lists every
+  value out of range. `attack_band` and `army_wanted` have no schema range: the orchestrator
+  validates them against the frame ("The live `LlmOrchestrator`", below).
+- **The digest** (`digest`, taking a `MilitaryState` from `RulesOrchestrator::military_state`) is
+  the one-page report the model reads. The `BANDS` block is context for the model, not something
+  it answers. It contains:
   - the profile as prose (`personality_prose`, generated from the keys, never written per
-    profile);
+    profile): each primary stance's purpose and what food is to it (the wording is
+    `plan_ai_opponents.md` §4's table), whether the people is expansionist and what that means,
+    its reserve in turns, how many times stronger than an enemy it wants to be before it fights
+    (`fight_odds`), whether it will raid and trade, and its alarm floor;
+  - `STANCES IN FORCE`: the stances, then each trigger in force as `Plan.triggers` words it, or
+    *"No trigger holds: the people is at its primary stance(s)"*;
+  - `MILITARY`: **Threats** (each foreign army in sight within reach, via
+    `triggers::sighted_threats`, plus an own camp under attack), **Targets** (each band
+    `Targeting::candidates` offers: id, faction, people, distance from the nearest own band, the
+    warriors a fight wants, and whether one of the people's bands can raise that; *"This people does
+    not raid"* and no list when `will_raid` is false; the total the bands can field),
+    **Your force** (per own band its militia and `warPartyMax`, and every own unit away with kind,
+    warriors, status and target), the **planned attack in force** (or none) and the **rest timer**
+    while it runs;
   - the food book (from `food_need`, not `food_consumption`);
   - a `BANDS` block for each resident band (`band_reports`). It gives the band's book, then
     `Ground here` (the sustained take of the food sites in reach, from `cluster_take_sustained`,
@@ -2105,9 +2123,14 @@ decision path.
     and with it;
   - people, land and knowledge;
   - the alarms since the last plan;
-  - the plan in force, as `PlanShown` says: `Whole(plan, reason)`, `Stance { stance, since }`
-    (*"Stance in force: expand, held since turn 12. The rest of the plan is not shown …"*), or
-    `Nothing` (`NO_PLAN_YET`, *"Not shown: choose the plan this situation calls for."*).
+  - the plan in force, as `PlanShown` says: `Whole(plan, reason)` (also its war goals),
+    `Stance { stances, since }` (*"Stances in force: growth and military, held since turn 12. The
+    rest of the plan is not shown …"*), or `Nothing` (`NO_PLAN_YET`, *"Not shown: choose the plan
+    this situation calls for."*).
+  - **`SYSTEM_PROMPT`** says the model is the people's goal layer: it judges whether to attack and
+    on whom, how large an army to keep, and the food goals; food is the goal only for a growth
+    people, otherwise enough to feed the people and the army with the reserve in hand; a threat is
+    defended against whatever it says.
 - **`Food::split_option`** is *split to feed*'s site search without its need gate. It returns a
   `SplitOption { target, distance, crew, far, child_net_per_turn, child_trough, parent_before,
   parent_after, horizon }` or a `NoSplit`
@@ -2121,14 +2144,15 @@ decision path.
   28 its rules split to feed. The option answers
   "could this band split, and where", not "would the rule fire". A fed band can therefore have
   an option the rule never takes.
-- **`fallback_plan`** is what `RulesOrchestrator` would adopt (with no frame to read triggers off,
-  the primary stances' plan). Both read
-  `RulesOrchestrator::standing_plan`, the base plan with the latest alarm's budget shift, so a
-  model's plan can be compared to the fallback's.
+- **`fallback_plan(rules, profile, tick, alarms)`** is what `RulesOrchestrator` would adopt:
+  `standing_plan`, the base plan with the latest alarm's budget shift, over the stances the
+  frame `rules` has `sense`d calls for. A model's plan can be compared to it.
 - **`sim_ai llm-digest --record <SIM_RECORD_DIR> --seat <f> [--profiles a,b] [--ticks auto|N,…]
   --out <dir>`** replays a recorded seat through `import_record::replay_record` and writes
   `digests/t<tick>_<profile>.txt`, `schema.json`, `system_prompt.txt` and `index.json` (each
-  digest with its fallback plan and alarms).
+  digest with its fallback plan and alarms). The military picture is read off that one frame: a
+  threat in it shows, but no attack is ever in force (the model's judgement, or the played seat's
+  history, neither of which a single frame holds).
   - Each listed profile reads the same frames, so the profiles are compared on one situation.
   - `auto` picks ticks 2, the middle tick, the last tick, and the first tick from 3 on where
     any profile's `food_short` alarm fires. That alarm is `Food::alarm`, the specialist's own
@@ -2159,7 +2183,7 @@ decision path.
   --models a,b`, where `--dir` repeats and each directory is a situation. For every model ×
   digest it sends `/api/chat` with `stream: false`, temperature 0.2, a fixed seed and `think`
   from `--think` (default `false`). It writes `runs/<stamp>/results.jsonl`, `table.md` (plans
-  side by side, with the fallback and each band's choice beside the rules') and `summary.md`. The
+  side by side, with the rules' fallback and each band's choice beside the rules') and `summary.md`. The
   summary gives parse rate, range violations, latency against `DECIDE_BUDGET` and profile
   divergence. Where the reports carry bands, it adds splits chosen per split option by profile,
   agreement with the rules, and splits chosen where none was possible.
@@ -2171,26 +2195,37 @@ decision path.
 ## The live `LlmOrchestrator` (`orchestrator/llm_live.rs`)
 
 `--orchestrator llm` swaps `RulesOrchestrator` for a local model behind the same `Orchestrator`
-trait (`plan_ai_driver.md` §3, §9; `plan_ai_opponents.md` §5). It wraps a `RulesOrchestrator`, which
-supplies the fallback plan, the alarm shift, the base plan a model's numbers are written over,
-and `outfit` — **outfit is always delegated unchanged**; the model never sees a loadout.
+trait (`plan_ai_driver.md` §3, §9; `plan_ai_opponents.md` §4, §5). The model is the people's goal
+layer; it wraps a `RulesOrchestrator` (built `with_model_attacks`), which keeps the facts: the
+**primary stances**, the **threat trigger** (`sense`, as under `rules`), the worker budgets and
+priorities, the alarm shift, the fallback plan, and `outfit` — **outfit is always delegated
+unchanged**; the model never sees a loadout.
 
+- **What is the model's, what is the rules'.** The **planned attack is the model's intention**:
+  under `llm` the rules never plan one (`with_model_attacks` turns the `may_plan` branch of
+  `AttackState::step` off), but its lifecycle — launched, made, dropped, the rest timer — is still
+  the rules' `AttackState`. **Active stances** are the primary stances plus `Military` while the
+  threat holds or the model's planned attack holds, so the people returns home when the trigger
+  clears. **War goals** are built as the rules build them (Attack if a planned attack holds, else
+  Defend if the threat holds, else none) with the model's `army_wanted`. **Food goals** start
+  from the rules' purposes for the stances in force and are replaced by the model's `goals` after
+  clamping. **Budgets** are the rules' equal shares; the alarm shift is as under `rules`.
 - **When it asks.** (a) No plan yet — the first tick, and the first after `forget_after`; (b)
   `tick − last_ask_tick ≥ goal_cadence_turns`; (c) a **rising edge**: an alarm kind in this
-  tick's alarms that the previous `plan` call did not carry. Never on a persistent alarm — the
-  bench raises 13–62 alarm records per 60-turn seed. On a tick with alarms and no ask the plan in
-  force is re-answered from its *unshifted* base with `RulesOrchestrator`'s alarm shift
-  (`shift_for_alarms`, source `llm_alarm`), so `orchestrator.alarm_latency_turns` reads as it does
-  for the constant orchestrator. With no alarm and no ask nothing changes; the next cadence plan
-  reverts a shifted one.
-- **What it shows.** The digest of the band's frame with `band_reports`, and of the plan in
-  force **only the stance and the turn it was taken up** (`PlanShown::Stance`; the first ask,
-  `Nothing`). Shown the whole plan, every model in the probe copied it, so the numbers are never
-  shown. Showing the stance does not make it stick: on the rover's eight bench seeds
-  `orchestrator.stance_switches_per_100_turns` summed to 53 with nothing shown and 90 with the
-  stance shown, about one switch every nine turns per seed. The switches follow the situation:
-  a food deficit scores Consolidate 0.9 against Expand 0.3, a surplus the reverse. The
-  commitment margin (0.4) holds close calls (0.85 against 0.9), not swings that large.
+  tick's alarms that the previous `plan` call did not carry, or **the threat trigger newly
+  holding**. Never on a persistent alarm — the bench raises 13–62 alarm records per 60-turn seed.
+  On a tick with alarms and no ask the plan in force is re-answered from its *unshifted* base with
+  `RulesOrchestrator`'s alarm shift (`shift_for_alarms`, source `llm_alarm`), so
+  `orchestrator.alarm_latency_turns` reads as it does for the rules orchestrator. **A trigger that
+  starts or clears between asks** (an attack made or dropped, a threat gone quiet) re-plans the
+  plan in force with the model's held choices over the new stances and war goals
+  (`replanned_for_triggers`, no ask, the plan's source unchanged); a fallback plan holds no model
+  choice, so its re-plan is the rules' own. With no alarm, no ask and no trigger shift nothing
+  changes.
+- **What it shows.** The digest of the band's frame with `band_reports` and the military picture
+  (`military_state`), and of the plan in force **only the stances in force and the turn they were
+  taken up** (`PlanShown::Stance`; the first ask, `Nothing`). Shown the whole plan, every model in
+  the probe copied it, so the plan's numbers are never shown.
 - **How it asks.** One worker thread per orchestrator, spawned on the first ask, fed an `Ask {
   id, tick, system, user }` over an mpsc channel and answering `Reply { id, tick, raw, latency }`.
   The request is `POST {endpoint}/api/chat` with `model`, the system prompt and the digest as
@@ -2207,26 +2242,34 @@ and `outfit` — **outfit is always delegated unchanged**; the model never sees 
   reply for an ask a newer one superseded is recorded (`superseded`) and dropped. A reply that
   parses badly, or an HTTP failure, adopts the fallback at the ask tick; the same failure on a
   late reply changes nothing.
-- **Evaluating a reply** (`plan_from_reply`, shared by every source). It starts from
-  `RulesOrchestrator::base_standing_plan` (the rules' plan with no alarm shift), so whatever the
-  model does not set comes from the profile; then every value is **clamped** to its range
-  (`clamped` on the record lists what moved), the two shares clamped to 0..1 and **renormalised to
-  sum to 1** (both zero keeps the base plan's split; a specialist off the roster leaves the other
-  the whole share); then priorities, the Food goals (only when Food is on the roster) and the
-  reason (`"llm: <reason>"`) are set. The alarm shift is applied after, to whatever plan is
-  adopted.
-- **The stance has a commitment margin** (`stance_with_margin`, `profile.commitment`): current is
-  the model's own stance in force (`LlmStance`: `expand` / `consolidate` / `seek`, tracked beside the
-  plan, whose `stances` are the rules' purposes; `expand` for an expansionist profile and
-  `consolidate` otherwise before any plan, held through a fallback);
-  the candidate is the best score, ties keeping current; the candidate is adopted only when its
-  score ≥ current's + `commitment`. The forager's and rover's `commitment` is the same lever the
-  arbiter's step 3 reads.
+- **Evaluating a reply** (`LlmOrchestrator::evaluate`, shared by every source). The reply is
+  parsed (a parse failure touches nothing), then `RulesOrchestrator::choose_attack` validates the
+  model's `attack_band` against the frame, then `choice_from_reply` clamps the rest, then
+  `plan_with` writes the plan over the rules' (`ModelChoice { army_wanted, food }`). Every change
+  of the model's word is a line in `clamped` on the `llm` row:
+  - `attack_band` is `0` when the profile has `will_raid == false`, when the band is not in
+    `Targeting::candidates` (foreign, met, in reach, with people), or when no own band can raise
+    the army a fight with it wants (`best_from_own` finds nothing — the rules would drop the attack
+    the next turn);
+  - a **new** attack while the rest timer runs is `0`;
+  - **keep the first**: while a unit is away on the attack in force (or it has been launched), a
+    different `attack_band` — including `0` — changes nothing. With no unit away, a different band
+    switches the attack and `0` drops it (starting the rest timer);
+  - `army_wanted` is clamped to `Σ Targeting::capacity` over the own bands; the plan's war army is
+    then the model's, except that it is **never under `war_min_warriors_to_raid`** (a war's floor,
+    attack or defence) and, when the threat holds and the model said `0`, it is the rules' defend
+    size — the model cannot talk the people out of defending itself;
+  - the goals are clamped to `INCOME_GOAL_*` / `RUNWAY_GOAL_*` and the reason cut to
+    `REASON_MAX_CHARS`; the reason is prefixed `"llm: "`. The alarm shift is applied after, to
+    whatever plan is adopted.
+- **A fallback** (no reply in time, a bad parse, an HTTP failure, a replay miss) adopts the rules'
+  plan over the stances the rules compute and **the planned attack already in force**; the model's
+  held choices are dropped until the next reply.
 - **The records.** `decisions.jsonl` `kind: llm` (`LlmRecord`): `tick` (the ask's), `adopted_tick`,
   `model`, `outcome` (`adopted` | `late` | `fallback` | `superseded` | `replay_miss`),
   `latency_seconds`, `error` (`timeout:` / `http:` / `parse:` / `replay:` prefix), `prompt` (the
-  digest, verbatim), `raw`, `stance_scores` (as clamped), `stance` (the one adopted), `clamped`,
-  `reason`. A timeout writes its `fallback` at the ask tick and the late reply writes its own
+  digest, verbatim), `raw`, `attack_band` and `army_wanted` (as adopted, after validation; the reply itself is in
+  `raw`), `stance` (the stances in force of the adopted plan, `+`-joined), `clamped`, `reason`. A timeout writes its `fallback` at the ask tick and the late reply writes its own
   `late` row later. The orchestrator hands them over through `Orchestrator::drain_records`
   (empty by default), which `Composite::plan_for` drains into the sink after every `plan`.
 - **Replay** (`--llm-replay <decisions.jsonl>`; bench `--llm-replay <previous --out dir>`, each
@@ -2237,8 +2280,9 @@ and `outfit` — **outfit is always delegated unchanged**; the model never sees 
   `plan` with tick ≥ its `adopted_tick`; no row at T is a `replay_miss` fallback. The evaluation
   path is the live one — only the reply source differs — so a deterministic world replays the run's
   plans exactly. A rewind that reuses a tick (a new epoch) finds the first row at that tick.
-- **`forget_after`** drops the plan in force, the pending ask, the previous-alarms set and
-  `last_ask_tick`, so the next `plan` asks.
+- **`forget_after`** drops the plan in force, the model's held choices, the pending ask, the
+  previous-alarms and previous-threat flags, `last_ask_tick` and the rules' trigger state, so the
+  next `plan` asks.
 - **Config** is `tuning.llm` in `ai_profiles.json` (`LlmTuning`, validated): `endpoint`
   (`http://localhost:11434`), `model` (`qwen3.5:9b`), `temperature` (0.2), `seed` (7), `num_ctx`
   (8192), `keep_alive` (`30m`), `reply_wait_seconds` (20, must be positive and under
@@ -2258,7 +2302,8 @@ and `outfit` — **outfit is always delegated unchanged**; the model never sees 
 - **Measures** (reported, not ratcheted; `null` when the seat wrote no `llm` rows):
   `orchestrator.llm.asks` (asks made — `late` and `superseded` rows are second words on an earlier
   ask), `.adopted`, `.late`, `.fallbacks`, `.replay_misses`, `.latency_mean_seconds`,
-  `.latency_max_seconds`, `.stance_switches` (changes of stance between consecutive `plan` rows).
+  `.latency_max_seconds`, `.stance_switches` (changes of the stance token between consecutive
+  `llm` rows).
 
 ## The script format (`ScriptedBrain`)
 
