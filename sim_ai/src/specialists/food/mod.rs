@@ -858,6 +858,8 @@ pub(crate) mod tests {
             priorities: std::collections::BTreeMap::from([(SPECIALIST_FOOD, 1.0)]),
             goals: std::collections::BTreeMap::from([(SPECIALIST_FOOD, Goals::Food(goals()))]),
             since_turn: TICK,
+            reason: String::new(),
+            source: crate::orchestrator::SOURCE_CONSTANT,
         }
     }
 

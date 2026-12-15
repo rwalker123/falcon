@@ -1,8 +1,8 @@
 //! **The LLM orchestrator probe** — the Rust half of a feasibility harness for a small local model
 //! acting as the strategy layer (`docs/plan_ai_opponents.md` §5, `docs/plan_ai_driver.md` §3, §9).
 //!
-//! Nothing here is wired into the brain or the turn loop. It holds what a runner needs and a
-//! model cannot be trusted to supply: the [`SYSTEM_PROMPT`], the reply type [`LlmPlan`] and the
+//! The live orchestrator (`llm_live.rs`) and the offline runner share this file's pieces. It holds
+//! what a runner needs and a model cannot be trusted to supply: the [`SYSTEM_PROMPT`], the reply type [`LlmPlan`] and the
 //! JSON schema it derives ([`llm_plan_schema_text`]), a reply checker ([`parse_reply`] +
 //! [`LlmPlan::violations`]), a text [`digest`] of a seat's situation, and [`fallback_plan`] — the
 //! plan `ConstantStance` would have adopted, to compare the model's against.
@@ -39,8 +39,9 @@ pub const INCOME_GOAL_MAX: f32 = 5.0;
 /// The runway goal, in turns of food in the smallest larder.
 pub const RUNWAY_GOAL_MIN: f32 = 1.0;
 pub const RUNWAY_GOAL_MAX: f32 = 40.0;
-/// The most band entries a reply may carry (the schema's `maxItems`; a seat rarely holds more).
-pub const MAX_BANDS: usize = 16;
+/// A stance score is how well a stance fits the people and the situation, 0 to 1.
+pub const STANCE_SCORE_MIN: f32 = 0.0;
+pub const STANCE_SCORE_MAX: f32 = 1.0;
 /// The longest reason the schema admits, in characters.
 pub const REASON_MAX_CHARS: usize = 240;
 
@@ -51,17 +52,6 @@ const WEIGHT_SOMEWHAT: f32 = 0.15;
 /// Commitment at or above this is "slow to change course"; at or above [`COMMITMENT_STEADY`], steady.
 const COMMITMENT_STUBBORN: f32 = 0.6;
 const COMMITMENT_STEADY: f32 = 0.3;
-
-/// What the people mean to do with the ground and its neighbours.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum LlmStance {
-    // expand: claim land and spread. consolidate: secure food, improve ground in place.
-    // seek: look for contact and new ground.
-    Expand,
-    Consolidate,
-    Seek,
-}
 
 /// What one specialist is given.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -92,24 +82,30 @@ pub struct LlmFoodGoals {
     pub ground_rung: GroundRung,
 }
 
-/// What to do with one band this turn.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SplitChoice {
-    // split: send the workers the report names to found a new band. hold: keep the band together.
-    Split,
-    Hold,
+/// How well each stance fits the people and the situation now.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StanceScores {
+    /// Claim land and spread out: 0 (does not fit) to 1 (fits well).
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub expand: f32,
+    /// Secure food and improve ground in place: 0 to 1.
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub consolidate: f32,
+    /// Look for contact and new ground: 0 to 1.
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub seek: f32,
 }
 
-/// One band's decision.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct BandChoice {
-    /// The band's number, as listed under BANDS in the report.
-    pub band: u64,
-    /// split sends the workers the report names to found a new band at the site it names; hold
-    /// keeps the band together. Only choose split where the report says a split is possible.
-    pub choice: SplitChoice,
+impl StanceScores {
+    /// The score of `stance`.
+    pub fn of(&self, stance: Stance) -> f32 {
+        match stance {
+            Stance::Expand => self.expand,
+            Stance::Consolidate => self.consolidate,
+            Stance::Seek => self.seek,
+        }
+    }
 }
 
 /// **The model's whole reply**: the plan for the next few turns. Fields are in decision order —
@@ -117,9 +113,8 @@ pub struct BandChoice {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LlmPlan {
-    /// The overall posture: expand (claim land and spread), consolidate (secure food and improve
-    /// ground in place) or seek (look for contact and new ground).
-    pub stance: LlmStance,
+    /// How well each stance (expand, consolidate, seek) fits the people and the situation now.
+    pub stance_scores: StanceScores,
     /// The Food specialist's budget: assigns workers to forage and hunt, splits bands, climbs the
     /// ground ladder.
     pub food: SpecialistBudget,
@@ -127,9 +122,6 @@ pub struct LlmPlan {
     pub land: SpecialistBudget,
     /// What Food is working toward.
     pub food_goals: LlmFoodGoals,
-    /// One entry per band listed under BANDS in the report: split or hold.
-    #[schemars(length(max = 16))]
-    pub bands: Vec<BandChoice>,
     /// One short sentence naming the deciding fact.
     #[schemars(length(max = 240))]
     pub reason: String,
@@ -148,6 +140,13 @@ impl LlmPlan {
                 found.push(format!("{name} {value} is outside {min}..={max}"));
             }
         };
+        for (name, value) in [
+            ("stance_scores.expand", self.stance_scores.expand),
+            ("stance_scores.consolidate", self.stance_scores.consolidate),
+            ("stance_scores.seek", self.stance_scores.seek),
+        ] {
+            check(name, value, STANCE_SCORE_MIN, STANCE_SCORE_MAX);
+        }
         check(
             "food.worker_share",
             self.food.worker_share,
@@ -193,49 +192,11 @@ impl LlmPlan {
         if self.reason.trim().is_empty() {
             found.push("reason is empty".to_owned());
         }
-        if self.bands.len() > MAX_BANDS {
-            found.push(format!(
-                "bands has {} entries, over {MAX_BANDS}",
-                self.bands.len()
-            ));
-        }
         let length = self.reason.chars().count();
         if length > REASON_MAX_CHARS {
             found.push(format!(
                 "reason is {length} characters, over {REASON_MAX_CHARS}"
             ));
-        }
-        found
-    }
-}
-
-impl LlmPlan {
-    /// The ways the band choices disagree with the report: `bands` is `(band id, a split was
-    /// possible)` for every band the report listed. Unknown, missing and repeated bands, and a
-    /// split chosen where the report said it could not be done.
-    pub fn band_violations(&self, bands: &[(u64, bool)]) -> Vec<String> {
-        let mut found = Vec::new();
-        let mut seen: Vec<u64> = Vec::new();
-        for entry in &self.bands {
-            let Some((_, possible)) = bands.iter().find(|(id, _)| *id == entry.band) else {
-                found.push(format!("band {} is not in the report", entry.band));
-                continue;
-            };
-            if seen.contains(&entry.band) {
-                found.push(format!("band {} is listed twice", entry.band));
-            }
-            seen.push(entry.band);
-            if entry.choice == SplitChoice::Split && !possible {
-                found.push(format!(
-                    "band {} chose split but the report says a split is not possible",
-                    entry.band
-                ));
-            }
-        }
-        for (id, _) in bands {
-            if !seen.contains(id) {
-                found.push(format!("band {id} is missing from the reply"));
-            }
         }
         found
     }
@@ -273,8 +234,8 @@ pub fn llm_plan_schema_text() -> String {
     serde_json::to_string_pretty(&plan_root_schema()).expect("a schema serialises")
 }
 
-/// The CURRENT PLAN section of a digest written with no plan in force.
-pub const NO_PLAN_YET: &str = "None yet: this is your people's first plan.";
+/// The CURRENT PLAN section of a digest written with no plan shown.
+pub const NO_PLAN_YET: &str = "Not shown: choose the plan this situation calls for.";
 
 /// The system prompt, for a model of about eight billion parameters.
 pub const SYSTEM_PROMPT: &str = "\
@@ -284,10 +245,9 @@ Two specialists carry out your plan, each within the budget and priority you giv
 - Food assigns workers to forage and hunt, splits bands to new ground, and works the people's plant ground up from wild to tended to field.
 - Land moves bands to better ground, scouts when the people are blind to what is around them, and splits large bands when the stance is expand.
 The plan fields:
-- stance: expand = claim land and spread out; consolidate = secure food and improve ground in place; seek = look for contact and new ground.
+- stance_scores: for each stance, how well it fits your people and the situation now, from 0 (does not fit) to 1 (fits well). expand = claim land and spread out; consolidate = secure food and improve ground in place; seek = look for contact and new ground. The stance in force changes only when another scores clearly higher.
 - food and land: worker_share is the share of working-age hands that specialist may reassign per turn (the two should sum to 1); priority is how much its proposals weigh (1 is neutral).
 - food_goals: the net food income per turn to aim for, the turns of food to hold in the smallest larder, and the plant-ground stage to climb toward (wild, tended or field).
-- bands: one entry per band listed under BANDS, split or hold. Split sends the workers the report names to found a new band at the site it names; choose it only where the report says a split is possible. Splitting spreads the people over more ground and claims land, but the new band starts small and the parent loses those hands. Holding keeps the hands together. Let the personality shape it.
 - reason: one short sentence naming the deciding fact.
 Play in character: the report says who your people are, and their personality should shape the plan.
 React to alarms: a food alarm means a band is close to running out of food.
@@ -575,7 +535,7 @@ pub fn digest(
     ));
     let own: Vec<_> = view.own_bands(faction).collect();
     out.push(String::new());
-    out.push("BANDS (reply with one split-or-hold entry for each)".to_owned());
+    out.push("BANDS".to_owned());
     for band in &own {
         let rows_of = |kind: &str| {
             band.labor_assignments
@@ -732,7 +692,11 @@ mod tests {
 
     fn good_plan() -> LlmPlan {
         LlmPlan {
-            stance: LlmStance::Consolidate,
+            stance_scores: StanceScores {
+                expand: 0.2,
+                consolidate: 0.8,
+                seek: 0.1,
+            },
             food: SpecialistBudget {
                 worker_share: 0.7,
                 priority: 1.0,
@@ -746,41 +710,8 @@ mod tests {
                 runway_turns: 12.0,
                 ground_rung: GroundRung::Field,
             },
-            bands: vec![
-                BandChoice {
-                    band: 2,
-                    choice: SplitChoice::Hold,
-                },
-                BandChoice {
-                    band: 4,
-                    choice: SplitChoice::Split,
-                },
-            ],
             reason: "Runway is short.".to_owned(),
         }
-    }
-
-    #[test]
-    fn band_choices_are_checked_against_the_report() {
-        let plan = good_plan();
-        assert!(plan.band_violations(&[(2, false), (4, true)]).is_empty());
-        let found = plan
-            .band_violations(&[(2, true), (4, false), (7, true)])
-            .join("\n");
-        assert!(found.contains("band 4 chose split"), "{found}");
-        assert!(found.contains("band 7 is missing"), "{found}");
-        let mut odd = good_plan();
-        odd.bands.push(BandChoice {
-            band: 2,
-            choice: SplitChoice::Hold,
-        });
-        odd.bands.push(BandChoice {
-            band: 9,
-            choice: SplitChoice::Hold,
-        });
-        let found = odd.band_violations(&[(2, true), (4, true)]).join("\n");
-        assert!(found.contains("band 2 is listed twice"), "{found}");
-        assert!(found.contains("band 9 is not in the report"), "{found}");
     }
 
     fn contains_ref(value: &serde_json::Value) -> bool {
@@ -809,11 +740,10 @@ mod tests {
         required.sort_unstable();
         assert_eq!(
             required,
-            ["bands", "food", "food_goals", "land", "reason", "stance"]
+            ["food", "food_goals", "land", "reason", "stance_scores"]
         );
-        assert_eq!(schema["properties"]["bands"]["maxItems"], MAX_BANDS);
         assert_eq!(
-            schema["properties"]["bands"]["items"]["additionalProperties"],
+            schema["properties"]["stance_scores"]["additionalProperties"],
             false
         );
         assert_eq!(schema["properties"]["food"]["additionalProperties"], false);
@@ -842,6 +772,12 @@ mod tests {
             bounds(&properties["food"]["properties"]["worker_share"]),
             (SHARE_MIN, SHARE_MAX)
         );
+        for stance in ["expand", "consolidate", "seek"] {
+            assert_eq!(
+                bounds(&properties["stance_scores"]["properties"][stance]),
+                (STANCE_SCORE_MIN, STANCE_SCORE_MAX)
+            );
+        }
         assert_eq!(
             bounds(&properties["land"]["properties"]["priority"]),
             (PRIORITY_MIN, PRIORITY_MAX)
@@ -861,7 +797,7 @@ mod tests {
     fn the_schema_text_keeps_the_plans_field_order() {
         let text = llm_plan_schema_text();
         let at = |key: &str| text.find(&format!("\"{key}\": {{")).unwrap();
-        assert!(at("stance") < at("food"));
+        assert!(at("stance_scores") < at("food"));
         assert!(at("food_goals") < at("reason"));
         assert!(text.find("\"reason\": {").unwrap() > text.find("\"land\": {").unwrap());
     }
@@ -889,9 +825,11 @@ mod tests {
         plan.land.priority = f32::NAN;
         plan.food_goals.runway_turns = 0.5;
         plan.food_goals.net_income_per_turn = 9.0;
+        plan.stance_scores.seek = 1.5;
         plan.reason = String::new();
         let found = plan.violations().join("\n");
         for needle in [
+            "stance_scores.seek",
             "food.worker_share",
             "land.priority",
             "runway_turns",

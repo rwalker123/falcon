@@ -17,15 +17,17 @@
 
 pub mod constant;
 pub mod llm;
+pub mod llm_live;
 
 use std::collections::BTreeMap;
 
+use clap::ValueEnum;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sim_runtime::{BandLoadoutWindowState, PopulationCohortState};
 
 use crate::board::{Entry, Grant, Resource};
-use crate::instruments::decisions::GoalsRecord;
+use crate::instruments::decisions::{DecisionRecord, GoalsRecord};
 use crate::profile::{AiProfile, FoodGoalLevers};
 use crate::specialists::{SpecialistId, SPECIALIST_FOOD};
 use crate::view::{SeatMemory, SeatView};
@@ -48,6 +50,48 @@ pub struct Outfit {
     pub materials: Vec<(String, u32)>,
     pub grants: Vec<(Resource, Grant)>,
 }
+
+/// **Which orchestrator plays a utility seat** (`--orchestrator`, the bench seat spec's `+<name>`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum OrchestratorKind {
+    /// `ConstantStance`: the archetype's stance, the profile's weights as budgets.
+    Constant,
+    /// `ConstantStance` with equal worker shares over the funded specialists — the ablation
+    /// against which a model's budgets are read (`plan_ai_driver.md` §9).
+    Uniform,
+    /// `LlmOrchestrator`: a local model sets the stance scores, budgets and goals.
+    Llm,
+}
+
+impl OrchestratorKind {
+    /// The token `--orchestrator` and the seat spec share.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OrchestratorKind::Constant => "constant",
+            OrchestratorKind::Uniform => "uniform",
+            OrchestratorKind::Llm => "llm",
+        }
+    }
+
+    /// Parse the token [`Self::as_str`] writes.
+    pub fn parse(token: &str) -> Option<Self> {
+        [Self::Constant, Self::Uniform, Self::Llm]
+            .into_iter()
+            .find(|kind| kind.as_str() == token)
+    }
+}
+
+/// Where a plan came from, as the plan record's `source` carries it.
+pub const SOURCE_CONSTANT: &str = "constant";
+pub const SOURCE_UNIFORM: &str = "uniform";
+/// A model's plan.
+pub const SOURCE_LLM: &str = "llm";
+/// A model's plan with the alarm shift applied.
+pub const SOURCE_LLM_ALARM: &str = "llm_alarm";
+/// The rules' plan, adopted because the model failed or did not answer in time.
+pub const SOURCE_LLM_FALLBACK: &str = "llm_fallback";
+/// The plan of a brain with no orchestrator.
+pub const SOURCE_PASS_THROUGH: &str = "pass_through";
 
 /// The v1 stance set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,6 +189,11 @@ pub struct Plan {
     pub goals: BTreeMap<SpecialistId, Goals>,
     /// The tick this plan was adopted — hysteresis is measurable.
     pub since_turn: u64,
+    /// Why this plan, in a sentence: the archetype's plan and any alarm shift, or the model's own
+    /// reason. What the plan record and the viewer show.
+    pub reason: String,
+    /// Where it came from: one of the `SOURCE_*` tokens.
+    pub source: &'static str,
 }
 
 impl Plan {
@@ -158,6 +207,8 @@ impl Plan {
             priorities: BTreeMap::new(),
             goals: BTreeMap::new(),
             since_turn: tick,
+            reason: String::new(),
+            source: SOURCE_PASS_THROUGH,
         }
     }
 
@@ -262,6 +313,12 @@ pub trait Orchestrator {
     /// every consideration returns `None` and the seat plays nothing at all until the old world's
     /// cadence would have come round.
     fn forget_after(&mut self, _tick: u64) {}
+
+    /// The records this orchestrator wants in the decision log beyond its plans (the live model's
+    /// `llm` rows), handed over once; the composite drains them after every `plan`.
+    fn drain_records(&mut self) -> Vec<DecisionRecord> {
+        Vec::new()
+    }
 
     /// Resolve `band`'s open outfitting `window` against the `demands` posted for it (module
     /// docs): what to send, and what each demand was granted.

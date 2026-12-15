@@ -43,6 +43,24 @@
     "_comment_war_people_per_warrior": "HOW MANY OF A RIVAL BAND'S PEOPLE one warrior of the party is judged to out-match: a band is weaker when its visible population is at most party x this, and the plunder gain rises with its size toward that line. Opening value; a playtest lever.",
     "war_people_per_warrior": 5.0,
     "_comment_war_army_odds": "THE ODDS REQUIRED TO SEND A UNIT AT A SIGHTED ENEMY ARMY: own warriors must be at least this many times the army's warriors (army strength is warriors, not people). Opening value; a playtest lever.",
-    "war_army_odds": 1.5
+    "war_army_odds": 1.5,
+    "llm": {
+      "_comment_endpoint": "THE MODEL SERVER the live LLM orchestrator asks (`--orchestrator llm`): an Ollama-compatible base URL; /api/chat is appended. `--llm-endpoint` overrides it for one run.",
+      "endpoint": "http://localhost:11434",
+      "_comment_model": "THE MODEL TAG the request names. qwen3.5:9b answered in about 6 s and always parsed in the feasibility probe. `--llm-model` overrides it for one run.",
+      "model": "qwen3.5:9b",
+      "_comment_temperature": "Sampling temperature. Low: a plan should follow the situation, not the dice.",
+      "temperature": 0.2,
+      "_comment_seed": "The sampling seed sent with every request, so one prompt gives one reply on one model.",
+      "seed": 7,
+      "_comment_num_ctx": "The context window requested, in tokens. The digest is under 90 lines; 8192 holds it with the schema and the reply.",
+      "num_ctx": 8192,
+      "_comment_keep_alive": "How long the server keeps the model loaded after a request, so turns do not pay a cold load.",
+      "keep_alive": "30m",
+      "_comment_reply_wait_seconds": "HOW LONG ONE TURN WAITS for the model before it plays the rules' plan and lets the reply land later. Must stay under the turn loop's decide budget (30 s); the validator refuses a value at or above it.",
+      "reply_wait_seconds": 20,
+      "_comment_request_timeout_seconds": "How long the worker thread waits on one HTTP request before giving it up; a reply later than reply_wait_seconds but inside this is adopted a turn or more late.",
+      "request_timeout_seconds": 120
+    }
   }
 }

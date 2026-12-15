@@ -314,6 +314,9 @@ pub fn join(
             DecisionRecord::Demand(demand) => turn_at(&mut turns, demand.tick).demands.push(demand),
             // The income-search rows are the test instrument's; the page does not draw them.
             DecisionRecord::IncomeSearch(_) => {}
+            // The model's asks are read off `decisions.jsonl`; the page shows the plan they made,
+            // with its source and reason.
+            DecisionRecord::Llm(_) => {}
         }
     }
     if let Some(first) = turns.values_mut().next() {
@@ -342,6 +345,8 @@ pub fn resolve_in_force(turns: &mut [Turn]) {
                 budgets: record.budgets.clone(),
                 priorities: record.priorities.clone(),
                 goals: record.goals.clone(),
+                source: record.source.clone(),
+                reason: record.reason.clone(),
             });
         } else if let Some(observed) = turn.observation.as_ref().and_then(|o| o.plan.as_ref()) {
             plan = Some(observed.clone());
@@ -475,6 +480,8 @@ mod tests {
                         ground_rung: "field".to_owned(),
                     },
                 )]),
+                source: "constant".to_owned(),
+                reason: "the consolidate archetype's plan".to_owned(),
             }),
             a_decision(TICKS[0], Outcome::Accepted),
             DecisionRecord::Ready(ReadyRecord { tick: TICKS[0] }),

@@ -40,7 +40,7 @@ link-backed and unasked answerers), `view.rs` (`SeatView`,
 compare · check · baselines), `viewer/` (`mod.rs` the join and the page writer, `page.html` the
 template), `import_record.rs` (a server run record → a seat log directory; `replay_record` is the
 frame-replay chain it and `llm-digest` share), `orchestrator/llm.rs` and `llm_digest.rs` (the LLM
-orchestrator probe, below).
+orchestrator probe, below), `orchestrator/llm_live.rs` (the live `LlmOrchestrator`).
 
 ## The wire sequence (`link.rs`)
 
@@ -105,7 +105,7 @@ memory's rows, then the crew-take questions of the tick, then the land reading),
 `decide` runs with an rng seeded from `(seed, faction, tick)`, its commands go out on the link, and
 `Orders { faction_id, Ready }` follows — **always**, even when `decide` returned nothing. A mid-turn
 recapture arrives with the same tick and is never acted on twice. `decide` runs on the main thread
-under `DECIDE_BUDGET` (30 s, well under the server's 120 s `seat_turn_timeout_seconds`); an overrun
+under `DECIDE_BUDGET` (30 s, `profile.rs`, well under the server's 120 s `seat_turn_timeout_seconds`); an overrun
 is a warning and `ready` is submitted regardless. The questions are outside that budget and
 bounded on their own: at most `CREW_TAKE_ASKS_PER_TICK` (8) per tick (plus, on a tick a band's
 outfitting window is open, up to `OUTFIT_CREW_TAKE_ASKS` (32) hypothetical-kit asks), each waited for up to
@@ -122,7 +122,8 @@ seed from the faction.
 `--brain pass|scripted|utility`; `--script <path>`; `--profile <id>` (default the file's first
 entry); `--difficulty <id>` (default `normal`); `--profiles <path>` (a file replacing the embedded
 one whole — missing or broken fails the process, never falls back); `--disable <specialist>`
-(repeatable, the ablations); `--seed <u64>`; `--turns <n>`; `--log-dir <path>` (opens the three
+(repeatable, the ablations); `--orchestrator constant|uniform|llm` with `--llm-endpoint`,
+`--llm-model`, `--llm-replay <decisions.jsonl>` ("The live `LlmOrchestrator`"); `--seed <u64>`; `--turns <n>`; `--log-dir <path>` (opens the three
 instruments below; absent, the process plays unmeasured). A first word of `bench` selects the
 harness, `viewer` the run viewer, `import-record` the record importer, and `llm-digest` /
 `llm-check` the LLM probe's two tools; `play` is accepted and
@@ -197,7 +198,10 @@ moves `tuning.alarm_budget_shift` of worker share to the alarming specialist, ta
 pro rata, and the next cadence plan reverts it — the goals never move with an alarm. The `plan`
 record and the observation's `plan` carry `goals: { <specialist>: { net_income_per_turn,
 runway_turns, ground_rung } }` (flat, one shape for every specialist), and the viewer's orchestrator
-table renders it as `net +1.0/turn · runway 12t · toward field`. The stance never moves, so `orchestrator.stance_switches_per_100_turns` is 0 by
+table renders it as `net +1.0/turn · runway 12t · toward field`. Every plan carries a `source`
+(`constant`) and a `reason` (`the consolidate archetype's plan`, plus `; food_short moved 0.25 of
+the budget to food` when an alarm shifted it); `ConstantStance::uniform()` is the same plan with
+equal worker shares (source `uniform`, `--orchestrator uniform`). The stance never moves, so `orchestrator.stance_switches_per_100_turns` is 0 by
 construction and the ratchet pins it there.
 
 **Budgets are a share of the seat's working-age pool per turn**, charged by the arbiter as
@@ -1428,7 +1432,7 @@ and `rover` (expand). Each key has one consumer:
 | `weights.food_security`, `weights.land_claim` | `ConstantStance` | budget share (normalised) and priority (raw) of `Food` / `Land`; each specialist also scales its own scores by its weight |
 | `weights.contact_seeking` | none yet | kept in the schema for `Contact` |
 | `weights.war_appetite` | `War` | `0..=1`; multiplies the plunder gain of a war proposal. Funds no budget share (`will_raid` stays the gate). Shipped `forager` 0.0 (and `will_raid` false), `rover` 0.5 (`will_raid` true) — opening values, playtest levers |
-| `commitment` | arbiter step 3 | `score *= 1 + commitment` on an intent chosen last turn (the orchestrator's switch margin has no switching stance to apply to in v1) |
+| `commitment` | arbiter step 3, `LlmOrchestrator` | `score *= 1 + commitment` on an intent chosen last turn; and the margin a model's stance score must beat the stance in force by to switch it (`ConstantStance` never switches) |
 | `food.runway_floor_turns` | `Food` | the `food_short` alarm and *runway* |
 | `food.dead_row_turns` | `SeatMemory`, `Food` | the window a patch is judged over; a herd's is its kill cadence (`ceil(body_food / likely)` off the sim's curve) |
 | `food.poor_yield_fraction` | `Food` | the share of its forecast a row must realize over its window not to be dead |
@@ -1469,6 +1473,9 @@ and `rover` (expand). Each key has one consumer:
 | `war_party_share` | `War` | the share of a lone band's militia raised into one war party, `max(1, round(militia x share))`, capped at the band's `war_party_max` (shipped **0.6**) |
 | `war_conquer_appetite` | `War` | the `war_appetite` at or above which a won fight is conquered, not raided (shipped **0.8**, above both profiles) |
 | `war_people_per_warrior` | `War` | how many of a rival band's people one party warrior out-matches: a band is weaker when its visible `size <= party x this` (shipped **5**) |
+| `llm.endpoint`, `llm.model`, `llm.temperature`, `llm.seed`, `llm.num_ctx`, `llm.keep_alive` | `LlmOrchestrator` | the model server and the request's sampling options (shipped `http://localhost:11434`, `qwen3.5:9b`, 0.2, 7, 8192, `30m`) |
+| `llm.reply_wait_seconds` | `LlmOrchestrator` | how long one `decide` waits for the model before playing the rules' plan; shipped **20**; validated positive and under `DECIDE_BUDGET` (30 s) |
+| `llm.request_timeout_seconds` | `LlmOrchestrator` | how long the worker waits on one HTTP request; shipped **120**; a reply after `reply_wait_seconds` and inside this is adopted late |
 | `war_army_odds` | `War` | own warriors must be at least this many times a sighted army's warriors before a unit is sent at it (army strength is warriors, not people; shipped **1.5**, an opening value) |
 
 `StartProfileOverrides::ai_profile_overrides` and the `late_forager_tribe` block that carried
@@ -1508,7 +1515,7 @@ reads every death as zero. The cause vocabulary (`hunger` / `cold` / `heat` / `a
 **`decisions.jsonl`** — tagged by `kind`: `decision` (`tick`, `specialist`, `intent`, `score_raw`,
 `score_final`, `outcome: accepted | rejected` with `rejected_by: <arbiter step>` on a rejection,
 `reason`, `commands`, `commands_text`), `plan` (`tick`, `stance`, `since_tick`, `budgets`,
-`priorities`), `alarm` (`tick`, `specialist`, `alarm`), `ready` (`tick`), `link` (`tick`,
+`priorities`, `goals`, `source`, `reason`), `llm` (the model's asks, "The live `LlmOrchestrator`"), `alarm` (`tick`, `specialist`, `alarm`), `ready` (`tick`), `link` (`tick`,
 `event: command_reconnect | stream_reopen`), and `demand` (`tick`, `requester`, `band`,
 `resource`, `amount`, `state`, `granted`, `reason` — the board's transitions, above), and
 `income_search` (`tick`, `band`, `fired`, `ended`, `gate` — below). Only `decision`, `income_search`,
@@ -1585,10 +1592,12 @@ the executable; `--config` to the embedded shipped config; seat `0` and a repeat
 refused. An operator's `RUST_LOG` is passed through to the
 seats (default `info`).
 
-**The seat spec** is `<faction>=<brain>[:<script|profile>][@<difficulty>][~<specialist>]*`: the
-token after `:` is a script for `scripted` and a profile for `utility`; `@` names a difficulty and
-each `~` a specialist left off the roster, both `utility` only. `1=pass`, `2=scripted:orders.txt`,
-`1=utility:forager`, `1=utility:rover@hard~land~food`.
+**The seat spec** is `<faction>=<brain>[:<script|profile>][@<difficulty>][~<specialist>]*[+<orchestrator>]`:
+the token after `:` is a script for `scripted` and a profile for `utility`; `@` names a difficulty,
+each `~` a specialist left off the roster and a trailing `+` the orchestrator (`constant` |
+`uniform` | `llm`), all `utility` only. `1=pass`, `2=scripted:orders.txt`, `1=utility:forager`,
+`1=utility:rover@hard~land~food`, `1=utility:forager@hard+llm`. `--llm-endpoint`, `--llm-model`
+and `--llm-replay <previous out dir>` are passed to the `+llm` seats only.
 
 Per seed, under `<out>/<seed>/`: the scratch `simulation_config.json` (the shipped one with
 `map_seed` pinned, and the four port keys rewritten to a probed free base from 46000 up — the same
@@ -1642,6 +1651,7 @@ resolve on the rivals' `ready` alone (`SeatTurnGate` → `TurnWait::Resolve`).
 | whole seat | every `ScoreRow` scalar at the last row; `knowledge.intensification.<id>`, `knowledge.craft.<id>`, `victory.<mode>`; `deaths.<cause>` for **every** cause (0 when none, so two runs always carry the same keys); `hunger_deaths_total` and `commands_failed_total` over the run |
 | per specialist (`specialist.<name>.`) | `accepted`, `rejected.<rejected_by>`, `acceptance_rate`, `liveness` (1.0 iff accepted > 0 in **every** window of `LIVENESS_WINDOW_TURNS` = 10 over the run's tick span; the utility seat's test gate is the weaker, seat-level one in "The `income_search` row" below), `intent_churn` (mean distinct accepted intents per window); and `intent.<specialist>:<kind>`, the share of every accepted decision under each intent class |
 | orchestrator | `orchestrator.stance_switches_per_100_turns`, `orchestrator.alarm_latency_turns` (mean ticks from an `alarm` to the next `plan` whose budgets differ from the one in force) — `null` on a seat whose brain writes no `plan`/`alarm` records (Pass, Scripted) |
+| the LLM orchestrator | `orchestrator.llm.asks`, `.adopted`, `.late`, `.fallbacks`, `.replay_misses`, `.latency_mean_seconds`, `.latency_max_seconds`, `.stance_switches`; `null` on a seat with no `llm` rows; reported, not ratcheted |
 | the demand board | `board.posted`, `board.expired`, `board.declined`, `board.fulfilment_rate`, `board.latency_turns`, `board.<requester>.fulfilment_rate` (the board section above); reported, not ratcheted |
 | the ground at the start | `ground.sustained_take_at_start` (what the start band's sites give per turn at the Best floor's regrowth from the tile it stands on — `food::cluster_take_sustained`, the cluster dealt with each site capped at its sustained regrowth and its `sustained_hands`), `ground.best_cluster_in_horizon` (the best such reading over the discovered, walkable tiles within `land.horizon_tiles`), `ground.consumption_at_start` (the first row's `food_consumption`); off the **first `observations.jsonl` record** (`GroundObservation` on every band observation), read there and not off the scoreboard row because the reading needs the seat's memory and the profile's horizon; `None` on a seat with no observation log; reported, not ratcheted — the world sets them, and they are what the default seeds are chosen by |
 | the land reading at the start | off the **observation at tick 2** (`GROUND_CAPTURE_TICK` — the earliest at or after it carrying a `ground` block; tick 1's herds read a bare band, since the outfit lands after the tick-1 command) (`GroundRecord`, the utility brain's): `ground.people` (the largest band's size), `ground.people_fed_wild_stay` / `_local` / `_far` / `_visible` (the people its wild ground feeds under each covering), `ground.people_fed_tended_local` / `ground.people_fed_field_local` (the near-ring ground farmed), `ground.planned_bands_local`, `ground.move_target_distance` (0 = none), `ground.people_fed_wild_local_patches` / `ground.people_fed_wild_visible_patches` (the herds struck out); and the labels `ground.start_kind` and `ground.start_kind_patches` (`stay` / `split_local` / `split_far` / `move_all` / `short`), carried in `report.json`'s `labels: {seed: {seat: {name: word}}}` and printed as table rows, since a measure is a number; reported, not ratcheted; absent on a seat whose brain carries no levers |
@@ -1988,27 +1998,32 @@ the roster's other ids. The record of the last `KEPT_RUNS` sessions is kept.
 
 ## The LLM orchestrator probe (`orchestrator/llm.rs`, `llm_digest.rs`, `scripts/llm_orchestrator_probe.py`)
 
-A feasibility harness for `plan_ai_opponents.md` §5's goal-layer LLM. **Nothing in it is on a
-decision path**: the brain, the bench and the turn loop never call it.
+A feasibility harness for `plan_ai_opponents.md` §5's goal-layer LLM, and the pieces the live
+orchestrator ("The live `LlmOrchestrator`", below) reuses: the reply type, the schema, the prompt,
+the digest. The probe tools themselves (`llm-digest`, `llm-check`, the Python runner) are on no
+decision path.
 
-- **The reply type** is `LlmPlan { stance, food, land, food_goals, bands, reason }`, where:
+- **The reply type** is `LlmPlan { stance_scores, food, land, food_goals, reason }`, where:
+  - `stance_scores` is `StanceScores { expand, consolidate, seek }`, each `STANCE_SCORE_MIN..=MAX`
+    (0..1): how well that stance fits the people and the situation now. The model scores the
+    stances; the stance in force changes only through the commitment margin (below), so the prompt
+    says the stance changes only when another scores clearly higher and states no number;
   - `food` and `land` are `SpecialistBudget { worker_share, priority }`;
-  - `food_goals` is `LlmFoodGoals { net_income_per_turn, runway_turns, ground_rung }`;
-  - `bands` is one `BandChoice { band, choice: split | hold }` per band the report lists, at most
-    `MAX_BANDS`.
+  - `food_goals` is `LlmFoodGoals { net_income_per_turn, runway_turns, ground_rung }`.
 
+  There is no per-band split-or-hold choice in the reply: the probe found a 9B model's splits
+  followed personality, not the situation, so split-or-hold stays with the rules.
   Every struct is `deny_unknown_fields`.
   `llm_plan_schema_text()` is the JSON schema handed to the model as Ollama's `format`. It is
-  inlined (no `$ref`) and keeps the field order, stance first and `reason` last, so a constrained
-  decoder writes the numbers before the justification. That order is why `schemars` carries
-  `preserve_order`. `llm_plan_schema()` sorts the keys and is test-only.
-- **The ranges are named constants** (`SHARE_*`, `PRIORITY_*`, `INCOME_GOAL_*`, `RUNWAY_GOAL_*`,
-  `REASON_MAX_CHARS`). The `#[schemars(range)]` literals are pinned to them by a test.
-  `LlmPlan::violations` lists every value out of range, plus shares that do not sum to `1 ±
-  SHARE_SUM_TOLERANCE`. `band_violations` checks `bands` against the report's own list. It
-  reports a band that is unknown, missing or given twice, and a split chosen where the report
-  said none was possible.
-- **The digest** (`digest`) is the one-page report the model reads. It contains:
+  inlined (no `$ref`) and keeps the field order, `stance_scores` first and `reason` last, so a
+  constrained decoder writes the numbers before the justification. That order is why `schemars`
+  carries `preserve_order`. `llm_plan_schema()` sorts the keys and is test-only.
+- **The ranges are named constants** (`STANCE_SCORE_*`, `SHARE_*`, `PRIORITY_*`, `INCOME_GOAL_*`,
+  `RUNWAY_GOAL_*`, `REASON_MAX_CHARS`). The `#[schemars(range)]` literals are pinned to them by a
+  test. `LlmPlan::violations` lists every value out of range, plus shares that do not sum to `1 ±
+  SHARE_SUM_TOLERANCE`.
+- **The digest** (`digest`) is the one-page report the model reads. The `BANDS` block is context
+  for the model, not something it answers. It contains:
   - the profile as prose (`personality_prose`, generated from the keys, never written per
     profile);
   - the food book (from `food_need`, not `food_consumption`);
@@ -2020,7 +2035,8 @@ decision path**: the brain, the bench and the turn loop never call it.
     and with it;
   - people, land and knowledge;
   - the alarms since the last plan;
-  - the plan in force with its reason.
+  - the plan in force with its reason, or `NO_PLAN_YET` (*"Not shown: choose the plan this
+    situation calls for."*) when none is shown.
 - **`Food::split_option`** is *split to feed*'s site search without its need gate. It returns a
   `SplitOption { target, distance, crew, far, child_net_per_turn, child_trough, parent_before,
   parent_after, horizon }` or a `NoSplit`
@@ -2062,9 +2078,9 @@ decision path**: the brain, the bench and the turn loop never call it.
     split_possible, rules}]`, with `rules` filled for the played profile only.
   - `--no-current-plan` writes each report with `NO_PLAN_YET` as its plan section. A model shown
     the fallback plan, under a prompt that asks it to keep the plan stable, copies that plan, so
-    the plan it would choose on its own is read from a report with none in force.
-- **`sim_ai llm-check <file> [--bands <band:possible,…>]`** parses one model reply through the
-  Rust type, and with `--bands` adds `band_violations`. It prints `{parsed,
+    the plan it would choose on its own is read from a report with none in force. The live
+    orchestrator always asks this way.
+- **`sim_ai llm-check <file>`** parses one model reply through the Rust type. It prints `{parsed,
   error, violations, plan}` and always exits 0, so the runner does not re-implement the parse.
 - **The runner** is `scripts/llm_orchestrator_probe.py`. It needs only the Python standard
   library and an Ollama on `localhost:11434`. It is called as `--dir <llm-digest out>…
@@ -2079,6 +2095,91 @@ decision path**: the brain, the bench and the turn loop never call it.
   - A seed's frames come from `SIM_RECORD_DIR=<dir> sim_ai bench --seeds <one seed> …`. Use one
     record directory per seed, because each bench seed is a new server whose world epoch starts
     again.
+
+## The live `LlmOrchestrator` (`orchestrator/llm_live.rs`)
+
+`--orchestrator llm` swaps `ConstantStance` for a local model behind the same `Orchestrator`
+trait (`plan_ai_driver.md` §3, §9; `plan_ai_opponents.md` §5). It wraps a `ConstantStance`, which
+supplies the fallback plan, the alarm shift, the base plan a model's numbers are written over,
+and `outfit` — **outfit is always delegated unchanged**; the model never sees a loadout.
+
+- **When it asks.** (a) No plan yet — the first tick, and the first after `forget_after`; (b)
+  `tick − last_ask_tick ≥ goal_cadence_turns`; (c) a **rising edge**: an alarm kind in this
+  tick's alarms that the previous `plan` call did not carry. Never on a persistent alarm — the
+  bench raises 13–62 alarm records per 60-turn seed. On a tick with alarms and no ask the plan in
+  force is re-answered from its *unshifted* base with `ConstantStance`'s alarm shift
+  (`shift_for_alarms`, source `llm_alarm`), so `orchestrator.alarm_latency_turns` reads as it does
+  for the constant orchestrator. With no alarm and no ask nothing changes; the next cadence plan
+  reverts a shifted one.
+- **How it asks.** One worker thread per orchestrator, spawned on the first ask, fed an `Ask {
+  id, tick, system, user }` over an mpsc channel and answering `Reply { id, tick, raw, latency }`.
+  The request is `POST {endpoint}/api/chat` with `model`, the system prompt and the digest as
+  messages, `format` the schema value, `stream: false`, `think: false`, `keep_alive` and
+  `options { temperature, seed, num_ctx }`; `message.content` is the raw plan. The client is
+  `ureq` 3 (`default-features = false, features = ["json"]` — plain http to localhost, no TLS
+  backend; the proxy environment is ignored). `plan` sends the ask and waits
+  `tuning.llm.reply_wait_seconds`, which the profile validator holds under `DECIDE_BUDGET` (now
+  in `profile.rs`, `main.rs` imports it).
+- **A reply in time** is evaluated and adopted (`llm`, record outcome `adopted`). **No reply in
+  time** adopts the rules' plan (`llm_fallback`, reason naming the timeout, outcome `fallback`) and
+  the ask stays pending. On every later `plan` the worker's channel is drained: a reply for the
+  pending ask is evaluated and adopted then (outcome `late`, `adopted_tick` the tick it landed); a
+  reply for an ask a newer one superseded is recorded (`superseded`) and dropped. A reply that
+  parses badly, or an HTTP failure, adopts the fallback at the ask tick; the same failure on a
+  late reply changes nothing.
+- **Evaluating a reply** (`plan_from_reply`, shared by every source). It starts from
+  `ConstantStance::base_standing_plan` (the profile's plan with no alarm shift), so whatever the
+  model does not set comes from the profile; then every value is **clamped** to its range
+  (`clamped` on the record lists what moved), the two shares clamped to 0..1 and **renormalised to
+  sum to 1** (both zero keeps the base plan's split; a specialist off the roster leaves the other
+  the whole share); then priorities, the Food goals (only when Food is on the roster) and the
+  reason (`"llm: <reason>"`) are set. The alarm shift is applied after, to whatever plan is
+  adopted.
+- **The stance has a commitment margin** (`stance_with_margin`, `profile.commitment`): current is
+  the stance of the plan in force (the archetype's before any plan, the rules' after a fallback);
+  the candidate is the best score, ties keeping current; the candidate is adopted only when its
+  score ≥ current's + `commitment`. The forager's and rover's `commitment` is the same lever the
+  arbiter's step 3 reads.
+- **The records.** `decisions.jsonl` `kind: llm` (`LlmRecord`): `tick` (the ask's), `adopted_tick`,
+  `model`, `outcome` (`adopted` | `late` | `fallback` | `superseded` | `replay_miss`),
+  `latency_seconds`, `error` (`timeout:` / `http:` / `parse:` / `replay:` prefix), `prompt` (the
+  digest, verbatim), `raw`, `stance_scores` (as clamped), `stance` (the one adopted), `clamped`,
+  `reason`. A timeout writes its `fallback` at the ask tick and the late reply writes its own
+  `late` row later. The orchestrator hands them over through `Orchestrator::drain_records`
+  (empty by default), which `Composite::plan_for` drains into the sink after every `plan`.
+- **Replay** (`--llm-replay <decisions.jsonl>`; bench `--llm-replay <previous --out dir>`, each
+  `+llm` seat reading `<dir>/<seed>/seat_<f>/decisions.jsonl`; refused when it is the run's own
+  `--out`). No network: at an ask at tick T the recorded `llm` rows asked at T answer it. A row
+  with a `raw` is evaluated again now (an `adopted` row and a parse failure both reproduce); a
+  timeout row falls back now and, when a `late` row for T follows, adopts its `raw` at the first
+  `plan` with tick ≥ its `adopted_tick`; no row at T is a `replay_miss` fallback. The evaluation
+  path is the live one — only the reply source differs — so a deterministic world replays the run's
+  plans exactly. A rewind that reuses a tick (a new epoch) finds the first row at that tick.
+- **`forget_after`** drops the plan in force, the pending ask, the previous-alarms set and
+  `last_ask_tick`, so the next `plan` asks.
+- **Config** is `tuning.llm` in `ai_profiles.json` (`LlmTuning`, validated): `endpoint`
+  (`http://localhost:11434`), `model` (`qwen3.5:9b`), `temperature` (0.2), `seed` (7), `num_ctx`
+  (8192), `keep_alive` (`30m`), `reply_wait_seconds` (20, must be positive and under
+  `DECIDE_BUDGET`'s 30), `request_timeout_seconds` (120). The player's `--llm-endpoint` and
+  `--llm-model` replace the first two for one run, as do the bench's, which pass them (and
+  `--llm-replay`) only to seats whose spec is `+llm`.
+- **Choosing it.** The player's `--orchestrator constant|uniform|llm` (default `constant`); the
+  bench seat spec's trailing `+<orchestrator>` (`1=utility:forager@hard+llm`, after any `~`
+  ablations; utility only, refused on `pass` / `scripted`; a `+` that names no orchestrator stays
+  in the text, so a script path may hold one). The spec text is the report's key, so a `+llm`
+  seat's measures are separate from the constant seat's.
+- **`uniform`** is `ConstantStance::uniform()`: equal worker shares over the funded specialists,
+  priorities, goals, stance and alarm shift the constant stance's own, source `uniform` — the
+  ablation against which a model's budgets are read (`plan_ai_driver.md` §9).
+- **Plan source and reason.** `Plan { reason, source }` and `PlanRecord { source, reason }` (and
+  the observation's `PlanInForce`) carry where a plan came from — `constant`, `uniform`, `llm`,
+  `llm_alarm` (a model's plan with the alarm shift), `llm_fallback` — and a sentence on why:
+  `ConstantStance`'s is `"the consolidate archetype's plan"` plus `"; food_short moved 0.25 of the
+  budget to food"` when shifted. The viewer's Orchestrator panel shows both beside the stance.
+- **Measures** (reported, not ratcheted; `null` when the seat wrote no `llm` rows):
+  `orchestrator.llm.asks` (asks made — `late` and `superseded` rows are second words on an earlier
+  ask), `.adopted`, `.late`, `.fallbacks`, `.replay_misses`, `.latency_mean_seconds`,
+  `.latency_max_seconds`, `.stance_switches` (changes of stance between consecutive `plan` rows).
 
 ## The script format (`ScriptedBrain`)
 

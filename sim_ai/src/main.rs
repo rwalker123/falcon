@@ -44,7 +44,7 @@ use rand::SeedableRng;
 use sim_runtime::{CommandPayload, OrdersDirective};
 use tracing::{error, info, warn};
 
-use brain::{Brain, PassBrain, ScriptedBrain, UtilityBrain};
+use brain::{Brain, OrchestratorOptions, PassBrain, ScriptedBrain, UtilityBrain};
 use instruments::decisions::{
     DecisionRecord, DecisionSink, LinkEventKind, LinkRecord, NullSink, ReadyRecord,
 };
@@ -53,7 +53,8 @@ use instruments::scoreboard::ScoreRow;
 use instruments::Instruments;
 use link::{Endpoints, Link, LinkEvent};
 use oracle::LinkOracle;
-use profile::{AiProfiles, DEFAULT_DIFFICULTY};
+use orchestrator::OrchestratorKind;
+use profile::{AiProfiles, DECIDE_BUDGET, DEFAULT_DIFFICULTY};
 use view::{FrameOutcome, Perception};
 
 /// The launcher's contract: the handshake file it writes for every child. Contract twin of
@@ -64,10 +65,6 @@ const PORTS_KEY_HOST: &str = "host";
 const PORTS_KEY_COMMAND: &str = "command";
 const PORTS_KEY_STREAM: &str = "snapshot_flat";
 
-/// How long one `decide` may take. Well inside the server's `seat_turn_timeout_seconds` (120 s):
-/// a brain that blocks loses flavour, not the turn — the loop submits `ready` after it regardless
-/// and says so.
-const DECIDE_BUDGET: Duration = Duration::from_secs(30);
 /// How long the loop waits for a socket event before checking its own bookkeeping.
 const EVENT_POLL: Duration = Duration::from_millis(250);
 /// The one seed value meaning "derive from the faction", so two rivals with no seed differ.
@@ -137,6 +134,20 @@ struct Args {
     /// A profiles file replacing the embedded one whole; missing or broken fails the process.
     #[arg(long)]
     profiles: Option<PathBuf>,
+    /// Who plans for a utility seat: the rules (`constant`), the rules with equal worker shares
+    /// (`uniform`), or a local model (`llm`, `data/ai_profiles.json` → `tuning.llm`).
+    #[arg(long, value_enum, default_value_t = OrchestratorKind::Constant)]
+    orchestrator: OrchestratorKind,
+    /// The model server's base URL, replacing `tuning.llm.endpoint` (`--orchestrator llm`).
+    #[arg(long)]
+    llm_endpoint: Option<String>,
+    /// The model tag, replacing `tuning.llm.model` (`--orchestrator llm`).
+    #[arg(long)]
+    llm_model: Option<String>,
+    /// Answer the model's asks from a previous seat's `decisions.jsonl` — no network, the same
+    /// plans (`--orchestrator llm`).
+    #[arg(long, requires = "orchestrator")]
+    llm_replay: Option<PathBuf>,
     /// A specialist left off the utility brain's roster (repeatable) — the ablations.
     #[arg(long)]
     disable: Vec<String>,
@@ -240,12 +251,19 @@ fn build_brain(args: &Args) -> Result<Box<dyn Brain>, RunError> {
                 .profile
                 .clone()
                 .unwrap_or_else(|| profiles.default_profile_id().to_owned());
-            Box::new(UtilityBrain::build(
+            let options = OrchestratorOptions {
+                kind: args.orchestrator,
+                llm_endpoint: args.llm_endpoint.clone(),
+                llm_model: args.llm_model.clone(),
+                llm_replay: args.llm_replay.clone(),
+            };
+            Box::new(UtilityBrain::build_with(
                 faction,
                 &profiles,
                 &profile_id,
                 &args.difficulty,
                 &args.disable,
+                &options,
             )?)
         }
     })

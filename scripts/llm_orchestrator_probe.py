@@ -110,11 +110,9 @@ def unload(host, model):
         print(f"  (unload of {model} failed: {err})", file=sys.stderr)
 
 
-def check(sim_ai, text, scratch, bands=None):
+def check(sim_ai, text, scratch):
     scratch.write_text(text)
     command = [sim_ai, "llm-check", str(scratch)]
-    if bands:
-        command += ["--bands", ",".join(f"{b['band']}:{int(bool(b['split_possible']))}" for b in bands)]
     out = subprocess.run(command, capture_output=True, text=True, check=False)
     try:
         return json.loads(out.stdout.strip().splitlines()[-1])
@@ -128,12 +126,19 @@ def seconds(reply, key):
     return None if value is None else value / NANOS_PER_SECOND
 
 
+def top_stance(plan):
+    """The stance a reply scores highest (the live orchestrator adds the commitment margin)."""
+    scores = plan["stance_scores"]
+    return max(scores, key=scores.get)
+
+
 def short_plan(plan):
     if not plan:
         return "—"
     goals = plan["food_goals"]
+    scores = " ".join(f"{name[0]}{value:.1f}" for name, value in plan["stance_scores"].items())
     return (
-        f"**{plan['stance']}** · food {plan['food']['worker_share']:.2f}/"
+        f"**{top_stance(plan)}** ({scores}) · food {plan['food']['worker_share']:.2f}/"
         f"land {plan['land']['worker_share']:.2f} · prio {plan['food']['priority']:.1f}/"
         f"{plan['land']['priority']:.1f} · runway {goals['runway_turns']:.0f}t · "
         f"net +{goals['net_income_per_turn']:.1f} · {goals['ground_rung']}"
@@ -157,49 +162,10 @@ def cell(rows):
         return f"✗ unparsed ({first['wall_seconds']:.1f}s)"
     plan = verdict["plan"]
     flags = " ⚠ " + "; ".join(verdict["violations"]) if verdict["violations"] else ""
-    stances = {r["check"]["plan"]["stance"] for r in rows if r["check"].get("parsed")}
+    stances = {top_stance(r["check"]["plan"]) for r in rows if r["check"].get("parsed")}
     repeat_note = f" (repeats: {'/'.join(sorted(stances))})" if len(rows) > 1 else ""
     reason = plan["reason"].replace("|", "/")
-    return f"{short_plan(plan)}{band_note(first)}{flags}{repeat_note}<br>*{reason}* ({first['wall_seconds']:.1f}s)"
-
-
-def band_note(row):
-    """The model's split/hold per band, with the rules' answer beside it where the seat log gave one."""
-    plan = row["check"].get("plan") or {}
-    chosen = {c["band"]: c["choice"] for c in plan.get("bands", [])}
-    if not row.get("bands"):
-        return ""
-    parts = []
-    for band in row["bands"]:
-        mine = chosen.get(band["band"], "—")
-        rules = band.get("rules")
-        possible = "" if band["split_possible"] else " (no option)"
-        parts.append(f"b{band['band']} {mine}" + (f" [rules {rules}]" if rules else "") + possible)
-    return "<br>" + " · ".join(parts)
-
-
-def split_summary(rows):
-    """Per model: how often it splits (by profile), and its agreement with the rules where they acted."""
-    by_profile, agree, total, impossible = {}, 0, 0, 0
-    for row in rows:
-        plan = row["check"].get("plan")
-        if not plan or not row.get("bands"):
-            continue
-        chosen = {c["band"]: c["choice"] for c in plan.get("bands", [])}
-        for band in row["bands"]:
-            choice = chosen.get(band["band"])
-            if choice is None:
-                continue
-            if band["split_possible"]:
-                splits, options = by_profile.get(row["profile"], (0, 0))
-                by_profile[row["profile"]] = (splits + (choice == "split"), options + 1)
-            elif choice == "split":
-                impossible += 1
-            if band.get("rules"):
-                total += 1
-                agree += choice == band["rules"]
-    rates = ", ".join(f"{p} {s}/{o}" for p, (s, o) in sorted(by_profile.items()))
-    return rates or "—", f"{agree}/{total}" if total else "—", impossible
+    return f"{short_plan(plan)}{flags}{repeat_note}<br>*{reason}* ({first['wall_seconds']:.1f}s)"
 
 
 def divergence(rows_by_key, model, ticks, profiles):
@@ -216,7 +182,7 @@ def divergence(rows_by_key, model, ticks, profiles):
         total += 1
         first = plans[0]
         if any(
-            p["stance"] != first["stance"]
+            top_stance(p) != top_stance(first)
             or abs(p["food"]["worker_share"] - first["food"]["worker_share"]) >= SHARE_DIVERGENCE
             or p["food_goals"]["ground_rung"] != first["food_goals"]["ground_rung"]
             for p in plans[1:]
@@ -277,7 +243,7 @@ def main():
                         error = None
                     except Exception as err:  # noqa: BLE001 - a failed call is a result
                         wall, reply, content, error = 0.0, {}, "", str(err)
-                    verdict = check(args.sim_ai, content, scratch, entry.get("bands")) if not error else {
+                    verdict = check(args.sim_ai, content, scratch) if not error else {
                         "parsed": False, "error": error, "violations": [], "plan": None}
                     row = {
                         "model": model,
@@ -297,7 +263,6 @@ def main():
                         "check": verdict,
                         "fallback": entry["fallback"],
                         "alarms": entry.get("alarms", []),
-                        "bands": entry.get("bands"),
                     }
                     results.write(json.dumps(row) + "\n")
                     results.flush()
@@ -341,13 +306,6 @@ def main():
             f"{sum(1 for w in warm if w > DECIDE_BUDGET_SECONDS)} | "
             f"{fmt(statistics.mean(tokens) if tokens else None)} | {differ}/{total} |"
         )
-    if any(entry.get("bands") for entry in index):
-        summary += ["", "| model | splits chosen / split options, by profile | agrees with the rules | split where none possible |",
-                    "|---|---|---|---|"]
-        for model in models:
-            rows = [r for rows in rows_by_key.values() for r in rows if r["model"] == model]
-            rates, agreement, impossible = split_summary(rows)
-            summary.append(f"| {model} | {rates} | {agreement} | {impossible} |")
     (run_dir / "summary.md").write_text("\n".join(summary) + "\n")
     print(f"\nwrote {run_dir}/results.jsonl, table.md, summary.md\n")
     print("\n".join(summary))

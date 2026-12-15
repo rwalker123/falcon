@@ -69,6 +69,9 @@ pub struct PlanInForce {
     /// existed still reads.
     #[serde(default)]
     pub goals: BTreeMap<String, GoalsRecord>,
+    /// Where the plan came from (`orchestrator::SOURCE_*`) and why.
+    pub source: String,
+    pub reason: String,
 }
 
 /// An alarm raised since the plan in force, which the next plan weighs.
@@ -502,6 +505,8 @@ impl Observation {
                 budgets: plan.budgets_record(),
                 priorities: plan.priorities_record(),
                 goals: plan.goals_record(),
+                source: plan.source.to_owned(),
+                reason: plan.reason.clone(),
             }),
             alarms: lens
                 .alarms
@@ -751,6 +756,8 @@ mod tests {
                 }),
             )]),
             since_turn: EARLIER_TICK,
+            reason: String::new(),
+            source: crate::orchestrator::SOURCE_CONSTANT,
         }
     }
 

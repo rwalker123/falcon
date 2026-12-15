@@ -225,6 +225,11 @@ impl AiProfile {
     }
 }
 
+/// How long one `decide` may take. Well inside the server's `seat_turn_timeout_seconds` (120 s):
+/// a brain that blocks loses flavour, not the turn — the loop submits `ready` after it regardless
+/// and says so. Lives here because `tuning.llm.reply_wait_seconds` is validated against it.
+pub const DECIDE_BUDGET: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// How well a seat follows through (`plan_ai_opponents.md` §6): three levers on one brain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -292,6 +297,48 @@ pub struct Tuning {
     /// Consumed by `War`: the ratio of own warriors to a sighted army's warriors needed to send a
     /// unit at it (`enemy x this <= own`).
     pub war_army_odds: f32,
+    /// Consumed by the live LLM orchestrator (`orchestrator/llm_live.rs`): which model server to
+    /// ask and how.
+    pub llm: LlmTuning,
+}
+
+/// **The model server's levers** (`tuning.llm`), read by `LlmOrchestrator` and nothing else.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LlmTuning {
+    #[serde(default, rename = "_comment_endpoint", skip_serializing)]
+    _comment_endpoint: Option<String>,
+    /// The base URL of an Ollama-compatible server; `/api/chat` is appended.
+    pub endpoint: String,
+    #[serde(default, rename = "_comment_model", skip_serializing)]
+    _comment_model: Option<String>,
+    /// The model tag the request names.
+    pub model: String,
+    #[serde(default, rename = "_comment_temperature", skip_serializing)]
+    _comment_temperature: Option<String>,
+    /// Sampling temperature; `>= 0`.
+    pub temperature: f32,
+    #[serde(default, rename = "_comment_seed", skip_serializing)]
+    _comment_seed: Option<String>,
+    /// The sampling seed sent with every request.
+    pub seed: u64,
+    #[serde(default, rename = "_comment_num_ctx", skip_serializing)]
+    _comment_num_ctx: Option<String>,
+    /// The context window requested, in tokens; `> 0`.
+    pub num_ctx: u32,
+    #[serde(default, rename = "_comment_keep_alive", skip_serializing)]
+    _comment_keep_alive: Option<String>,
+    /// How long the server keeps the model loaded after a request (`"30m"`).
+    pub keep_alive: String,
+    #[serde(default, rename = "_comment_reply_wait_seconds", skip_serializing)]
+    _comment_reply_wait_seconds: Option<String>,
+    /// How long one `decide` waits for the reply before playing the rules' plan; `> 0` and under
+    /// [`DECIDE_BUDGET`].
+    pub reply_wait_seconds: f32,
+    #[serde(default, rename = "_comment_request_timeout_seconds", skip_serializing)]
+    _comment_request_timeout_seconds: Option<String>,
+    /// How long the worker thread waits on one request before giving it up; `> 0`.
+    pub request_timeout_seconds: f32,
 }
 
 impl Tuning {
@@ -549,6 +596,35 @@ impl AiProfiles {
                 "tuning.alarm_budget_shift = {shift} is not a share"
             ));
         }
+        let llm = &self.tuning.llm;
+        let budget = DECIDE_BUDGET.as_secs_f32();
+        if !llm.reply_wait_seconds.is_finite()
+            || llm.reply_wait_seconds <= 0.0
+            || llm.reply_wait_seconds >= budget
+        {
+            return invalid(format!(
+                "tuning.llm.reply_wait_seconds = {} must be positive and under the decide budget of {budget} s",
+                llm.reply_wait_seconds
+            ));
+        }
+        if !llm.request_timeout_seconds.is_finite() || llm.request_timeout_seconds <= 0.0 {
+            return invalid(format!(
+                "tuning.llm.request_timeout_seconds = {} is not positive",
+                llm.request_timeout_seconds
+            ));
+        }
+        if !llm.temperature.is_finite() || llm.temperature < 0.0 {
+            return invalid(format!(
+                "tuning.llm.temperature = {} is not a non-negative number",
+                llm.temperature
+            ));
+        }
+        if llm.num_ctx == 0 {
+            return invalid("tuning.llm.num_ctx is 0".to_owned());
+        }
+        if llm.endpoint.trim().is_empty() || llm.model.trim().is_empty() {
+            return invalid("tuning.llm.endpoint and tuning.llm.model must be named".to_owned());
+        }
         Ok(())
     }
 }
@@ -578,6 +654,29 @@ mod tests {
         if let Err(errors) = outcome {
             panic!("ai_profiles.json does not match its schema: {errors:?}");
         }
+    }
+
+    #[test]
+    fn the_llm_levers_are_validated() {
+        let wait = DECIDE_BUDGET.as_secs_f32();
+        for (key, value) in [
+            ("reply_wait_seconds", serde_json::json!(wait)),
+            ("reply_wait_seconds", serde_json::json!(0.0)),
+            ("request_timeout_seconds", serde_json::json!(-1.0)),
+            ("temperature", serde_json::json!(-0.5)),
+            ("num_ctx", serde_json::json!(0)),
+            ("model", serde_json::json!(" ")),
+        ] {
+            let mut document: serde_json::Value = serde_json::from_str(BUILTIN_PROFILES).unwrap();
+            document["tuning"]["llm"][key] = value;
+            let err = AiProfiles::parse(&document.to_string(), "<test>").unwrap_err();
+            assert!(
+                matches!(err, ProfileError::Invalid(ref detail) if detail.contains(key) || key == "model"),
+                "{key}: {err}"
+            );
+        }
+        let shipped = &AiProfiles::builtin().tuning.llm;
+        assert!(shipped.reply_wait_seconds < wait);
     }
 
     #[test]

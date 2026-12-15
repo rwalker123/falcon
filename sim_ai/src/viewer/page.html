@@ -552,7 +552,9 @@ tr.band-row.focus td { background: color-mix(in srgb, var(--focus) 18%, transpar
     if (!plan) {
       html += "<p class=\"empty\">No orchestrator: this run adopted no plan.</p>";
     } else {
-      html += "<dl><dt>stance</dt><dd>" + esc(plan.stance) + " <span class=\"muted\">since tick " + plan.since_tick + "</span></dd></dl>";
+      html += "<dl><dt>stance</dt><dd>" + esc(plan.stance) + " <span class=\"muted\">since tick " + plan.since_tick + "</span></dd>" +
+        "<dt>source</dt><dd>" + esc(plan.source || "—") + "</dd>" +
+        "<dt>reason</dt><dd>" + esc(plan.reason || "—") + "</dd></dl>";
       var names = {};
       Object.keys(plan.budgets || {}).forEach(function (k) { names[k] = true; });
       Object.keys(plan.priorities || {}).forEach(function (k) { names[k] = true; });
@@ -575,7 +577,7 @@ tr.band-row.focus td { background: color-mix(in srgb, var(--focus) 18%, transpar
     }
     html += "<h3>This tick</h3>";
     var events = [];
-    if (turn.plan) events.push("re-planned: " + turn.plan.stance + ", budgets " + mapText(turn.plan.budgets) + ", priorities " + mapText(turn.plan.priorities) + ", goals " + goalsMapText(turn.plan.goals));
+    if (turn.plan) events.push("re-planned (" + turn.plan.source + "): " + turn.plan.stance + " — " + turn.plan.reason + ", budgets " + mapText(turn.plan.budgets) + ", priorities " + mapText(turn.plan.priorities) + ", goals " + goalsMapText(turn.plan.goals));
     (turn.alarms || []).forEach(function (a) { events.push("alarm raised: " + a.specialist + ":" + a.alarm); });
     (turn.link_events || []).forEach(function (l) { events.push("link: " + l.event); });
     if (!events.length) html += "<p class=\"empty\">no re-plan, no alarm</p>";

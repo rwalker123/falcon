@@ -20,12 +20,15 @@ use crate::board::{
     DEMAND_STATE_DECLINED, DEMAND_STATE_EXPIRED, DEMAND_STATE_FULFILLED, DEMAND_STATE_POSTED,
 };
 use crate::instruments::decisions::{
-    DecisionRecord, DemandRecord, LinkEventKind, Outcome, DECISIONS_FILE,
+    DecisionRecord, DemandRecord, LinkEventKind, LlmRecord, Outcome, PlanRecord, DECISIONS_FILE,
 };
 use crate::instruments::observations::{
     GroundRecord, Observation, ObservationRecord, OBSERVATIONS_FILE,
 };
 use crate::instruments::scoreboard::{ScoreRow, DEATH_CAUSES, DEATH_CAUSE_HUNGER, SCOREBOARD_FILE};
+use crate::orchestrator::llm_live::{
+    OUTCOME_ADOPTED, OUTCOME_FALLBACK, OUTCOME_LATE, OUTCOME_REPLAY_MISS, OUTCOME_SUPERSEDED,
+};
 use crate::specialists::food::{INTENT_SPLIT, INTENT_UPGRADE};
 use crate::specialists::{intent_key, INTENT_SEPARATOR, SPECIALIST_FOOD};
 
@@ -132,6 +135,16 @@ pub const M_INTENT_CHURN: &str = "intent_churn";
 // --- orchestrator --------------------------------------------------------------------------------
 pub const M_STANCE_SWITCHES: &str = "orchestrator.stance_switches_per_100_turns";
 pub const M_ALARM_LATENCY: &str = "orchestrator.alarm_latency_turns";
+/// The live LLM orchestrator's rows (`orchestrator.llm.*`), `null` on a seat that wrote no `llm`
+/// record. Reported, not ratcheted.
+pub const M_LLM_ASKS: &str = "orchestrator.llm.asks";
+pub const M_LLM_ADOPTED: &str = "orchestrator.llm.adopted";
+pub const M_LLM_LATE: &str = "orchestrator.llm.late";
+pub const M_LLM_FALLBACKS: &str = "orchestrator.llm.fallbacks";
+pub const M_LLM_REPLAY_MISSES: &str = "orchestrator.llm.replay_misses";
+pub const M_LLM_LATENCY_MEAN: &str = "orchestrator.llm.latency_mean_seconds";
+pub const M_LLM_LATENCY_MAX: &str = "orchestrator.llm.latency_max_seconds";
+pub const M_LLM_STANCE_SWITCHES: &str = "orchestrator.llm.stance_switches";
 // --- link ----------------------------------------------------------------------------------------
 pub const M_TURNS_OBSERVED: &str = "link.turns_observed";
 pub const M_TURNS_LOST: &str = "link.turns_lost_to_timeout";
@@ -607,6 +620,51 @@ fn orchestrator(rows: &[ScoreRow], records: &[DecisionRecord], measures: &mut Me
         Some(latencies.iter().sum::<f64>() / latencies.len() as f64)
     };
     measures.insert(M_ALARM_LATENCY.to_owned(), latency);
+    llm(&plans, records, measures);
+}
+
+/// The `orchestrator.llm.*` rows: what the model was asked, and how often its answer was used.
+/// `asks` counts the asks made (an ask's first record: every outcome but `late` and
+/// `superseded`, which are second words on an earlier ask); a stance switch is read off the
+/// `plan` records as everywhere else.
+fn llm(plans: &[&PlanRecord], records: &[DecisionRecord], measures: &mut Measures) {
+    let rows: Vec<&LlmRecord> = records
+        .iter()
+        .filter_map(|record| match record {
+            DecisionRecord::Llm(llm) => Some(llm),
+            _ => None,
+        })
+        .collect();
+    let counted = |outcome: &str| rows.iter().filter(|row| row.outcome == outcome).count() as f64;
+    let live = (!rows.is_empty()).then_some(());
+    let some = |value: f64| live.map(|()| value);
+    let asks = rows
+        .iter()
+        .filter(|row| row.outcome != OUTCOME_LATE && row.outcome != OUTCOME_SUPERSEDED)
+        .count() as f64;
+    measures.insert(M_LLM_ASKS.to_owned(), some(asks));
+    measures.insert(M_LLM_ADOPTED.to_owned(), some(counted(OUTCOME_ADOPTED)));
+    measures.insert(M_LLM_LATE.to_owned(), some(counted(OUTCOME_LATE)));
+    measures.insert(M_LLM_FALLBACKS.to_owned(), some(counted(OUTCOME_FALLBACK)));
+    measures.insert(
+        M_LLM_REPLAY_MISSES.to_owned(),
+        some(counted(OUTCOME_REPLAY_MISS)),
+    );
+    let latencies: Vec<f64> = rows
+        .iter()
+        .filter_map(|row| row.latency_seconds.map(f64::from))
+        .collect();
+    let mean = (!latencies.is_empty())
+        .then(|| latencies.iter().sum::<f64>() / latencies.len() as f64)
+        .and_then(some);
+    let max = latencies.iter().copied().reduce(f64::max).and_then(some);
+    measures.insert(M_LLM_LATENCY_MEAN.to_owned(), mean);
+    measures.insert(M_LLM_LATENCY_MAX.to_owned(), max);
+    let switches = plans
+        .windows(2)
+        .filter(|pair| pair[0].stance != pair[1].stance)
+        .count() as f64;
+    measures.insert(M_LLM_STANCE_SWITCHES.to_owned(), some(switches));
 }
 
 /// `fulfilled / (fulfilled + expired)`, or nothing when neither happened.
@@ -1120,6 +1178,8 @@ mod tests {
                 budgets: BTreeMap::from([(FOOD.to_owned(), food_budget)]),
                 priorities: BTreeMap::new(),
                 goals: BTreeMap::new(),
+                source: "constant".to_owned(),
+                reason: String::new(),
             })
         };
         records.push(plan(FIRST_TICK, "settle", 1.0));
@@ -1137,6 +1197,50 @@ mod tests {
             STANCE_SWITCH_PER_TURNS / turns
         );
         assert_eq!(value(&measures, M_ALARM_LATENCY), 3.0);
+    }
+
+    fn llm_row(tick: u64, outcome: &str, latency: Option<f32>) -> DecisionRecord {
+        DecisionRecord::Llm(LlmRecord {
+            tick,
+            adopted_tick: Some(tick),
+            model: "m".to_owned(),
+            outcome: outcome.to_owned(),
+            latency_seconds: latency,
+            error: None,
+            prompt: String::new(),
+            raw: None,
+            stance_scores: None,
+            stance: None,
+            clamped: Vec::new(),
+            reason: String::new(),
+        })
+    }
+
+    #[test]
+    fn the_llm_rows_count_asks_outcomes_and_latency_and_are_null_without_records() {
+        let (rows, mut records) = a_run();
+        let measures = compute(&rows, &records, &[]);
+        assert_eq!(measures.get(M_LLM_ASKS), Some(&None));
+        assert_eq!(measures.get(M_LLM_LATENCY_MEAN), Some(&None));
+        records.extend([
+            llm_row(1, OUTCOME_ADOPTED, Some(4.0)),
+            llm_row(5, OUTCOME_FALLBACK, None),
+            llm_row(5, OUTCOME_LATE, Some(8.0)),
+            llm_row(9, OUTCOME_REPLAY_MISS, None),
+        ]);
+        let measures = compute(&rows, &records, &[]);
+        assert_eq!(
+            value(&measures, M_LLM_ASKS),
+            3.0,
+            "a late row is not an ask"
+        );
+        assert_eq!(value(&measures, M_LLM_ADOPTED), 1.0);
+        assert_eq!(value(&measures, M_LLM_LATE), 1.0);
+        assert_eq!(value(&measures, M_LLM_FALLBACKS), 1.0);
+        assert_eq!(value(&measures, M_LLM_REPLAY_MISSES), 1.0);
+        assert_eq!(value(&measures, M_LLM_LATENCY_MEAN), 6.0);
+        assert_eq!(value(&measures, M_LLM_LATENCY_MAX), 8.0);
+        assert_eq!(value(&measures, M_LLM_STANCE_SWITCHES), 0.0);
     }
 
     #[test]

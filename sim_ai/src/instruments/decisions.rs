@@ -82,6 +82,12 @@ pub struct PlanRecord {
     /// written before goals existed still reads, or `read_jsonl` fails the whole run.
     #[serde(default)]
     pub goals: BTreeMap<String, GoalsRecord>,
+    /// Where the plan came from: `constant`, `uniform`, `llm`, `llm_alarm` (a model's plan with the
+    /// alarm shift applied) or `llm_fallback` (the rules' plan, because the model failed or was
+    /// late).
+    pub source: String,
+    /// Why this plan, in a sentence.
+    pub reason: String,
 }
 
 /// An alarm a specialist raised (§4).
@@ -90,6 +96,41 @@ pub struct AlarmRecord {
     pub tick: u64,
     pub specialist: String,
     pub alarm: String,
+}
+
+/// **One ask of the model and what became of it** (`kind: llm`, `docs/plan_ai_driver.md` §3).
+/// `tick` is the tick the ask was made; `adopted_tick` the tick its plan was adopted (a late reply's
+/// is later than `tick`; `None` when the reply changed nothing). Enough to replay the run with no
+/// network: the `prompt` and the `raw` reply are verbatim.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LlmRecord {
+    pub tick: u64,
+    pub adopted_tick: Option<u64>,
+    pub model: String,
+    /// `adopted` | `late` | `fallback` | `superseded` | `replay_miss` (`llm_live::OUTCOME_*`).
+    pub outcome: String,
+    pub latency_seconds: Option<f32>,
+    /// `timeout: …`, `http: …` or `parse: …`.
+    pub error: Option<String>,
+    /// The situation report the model read.
+    pub prompt: String,
+    /// The reply text, when one arrived.
+    pub raw: Option<String>,
+    /// The scores as clamped, when the reply parsed.
+    pub stance_scores: Option<StanceScoresRecord>,
+    /// The stance the plan adopted (after the commitment margin), when a model plan was adopted.
+    pub stance: Option<String>,
+    /// Every value that was outside its range and was clamped.
+    pub clamped: Vec<String>,
+    pub reason: String,
+}
+
+/// A model's three stance scores, as the log carries them.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct StanceScoresRecord {
+    pub expand: f32,
+    pub consolidate: f32,
+    pub seek: f32,
 }
 
 /// One `ready` submission. Written by the turn loop, not a brain, because the loop is what
@@ -172,6 +213,7 @@ pub enum DecisionRecord {
     Link(LinkRecord),
     Demand(DemandRecord),
     IncomeSearch(IncomeSearchRecord),
+    Llm(LlmRecord),
 }
 
 /// Where a brain's records go. The loop hands one to `decide`; a brain that has nothing to record
@@ -246,6 +288,8 @@ mod tests {
                         ground_rung: "field".to_owned(),
                     },
                 )]),
+                source: "llm".into(),
+                reason: "llm: food first".into(),
             }),
             DecisionRecord::Alarm(AlarmRecord {
                 tick: A_TICK,
@@ -273,6 +317,24 @@ mod tests {
                 fired: true,
                 ended: SEARCH_BLOCKED.into(),
                 gate: Some("room_wanted".into()),
+            }),
+            DecisionRecord::Llm(LlmRecord {
+                tick: A_TICK,
+                adopted_tick: Some(A_TICK + 2),
+                model: "qwen3.5:9b".into(),
+                outcome: "late".into(),
+                latency_seconds: Some(21.5),
+                error: None,
+                prompt: "TURN 12".into(),
+                raw: Some("{}".into()),
+                stance_scores: Some(StanceScoresRecord {
+                    expand: 0.1,
+                    consolidate: 0.8,
+                    seek: 0.2,
+                }),
+                stance: Some("consolidate".into()),
+                clamped: vec!["food.priority 3 -> 2".into()],
+                reason: "llm: food first".into(),
             }),
         ]
     }
@@ -325,7 +387,8 @@ mod tests {
     #[test]
     fn a_plan_line_without_goals_parses_with_none_and_goals_are_flat() {
         let line = r#"{"kind":"plan","tick":7,"stance":"consolidate","since_tick":7,
-            "budgets":{"food":0.75},"priorities":{"food":0.9}}"#;
+            "budgets":{"food":0.75},"priorities":{"food":0.9},
+            "source":"constant","reason":"the consolidate archetype's plan"}"#;
         let record: DecisionRecord = serde_json::from_str(line).expect("parses without goals");
         match record {
             DecisionRecord::Plan(plan) => assert!(plan.goals.is_empty()),

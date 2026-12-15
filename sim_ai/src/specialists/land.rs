@@ -477,6 +477,8 @@ mod tests {
             priorities: BTreeMap::from([(SPECIALIST_LAND, 1.0)]),
             goals: BTreeMap::new(),
             since_turn: TICK,
+            reason: String::new(),
+            source: crate::orchestrator::SOURCE_CONSTANT,
         }
     }
 

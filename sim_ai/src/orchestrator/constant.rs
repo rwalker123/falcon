@@ -29,7 +29,10 @@ use std::collections::BTreeMap;
 
 use sim_runtime::{BandLoadoutWindowState, OpeningMaterialDefaultState, PopulationCohortState};
 
-use super::{Alarm, Budget, FoodGoals, Goals, Orchestrator, Outfit, Plan, Stance};
+use super::{
+    Alarm, Budget, FoodGoals, Goals, Orchestrator, Outfit, Plan, Stance, SOURCE_CONSTANT,
+    SOURCE_UNIFORM,
+};
 use crate::board::{Entry, Grant, Resource, BARE_KIT_ID};
 use crate::profile::{AiProfile, WEIGHT_TO_SPECIALIST};
 use crate::specialists::{SpecialistId, SPECIALIST_FOOD};
@@ -100,6 +103,9 @@ pub struct ConstantStance {
     enabled: Vec<SpecialistId>,
     goal_cadence_turns: u64,
     alarm_budget_shift: f32,
+    /// Equal worker shares over the funded specialists instead of the profile's weights
+    /// ([`ConstantStance::uniform`]).
+    uniform: bool,
     current: Option<Plan>,
 }
 
@@ -109,7 +115,30 @@ impl ConstantStance {
             enabled: enabled.to_vec(),
             goal_cadence_turns,
             alarm_budget_shift,
+            uniform: false,
             current: None,
+        }
+    }
+
+    /// **The uniform mode**: every funded specialist gets the same worker share; priorities,
+    /// goals, stance and the alarm shift are the constant stance's own. The ablation a model's
+    /// budgets are read against (`plan_ai_driver.md` §9).
+    pub fn uniform(mut self) -> Self {
+        self.uniform = true;
+        self
+    }
+
+    /// Turns a plan stands before it is re-made.
+    pub(crate) fn goal_cadence_turns(&self) -> u64 {
+        self.goal_cadence_turns
+    }
+
+    /// The source token of the plans this orchestrator adopts.
+    fn source(&self) -> &'static str {
+        if self.uniform {
+            SOURCE_UNIFORM
+        } else {
+            SOURCE_CONSTANT
         }
     }
 
@@ -128,7 +157,7 @@ impl ConstantStance {
         let budgets = raw
             .iter()
             .map(|(specialist, weight)| {
-                let share = if total > 0.0 {
+                let share = if total > 0.0 && !self.uniform {
                     weight / total
                 } else {
                     1.0 / count
@@ -153,13 +182,45 @@ impl ConstantStance {
             })
             .into_iter()
             .collect();
+        let reason = if self.uniform {
+            format!(
+                "the {} archetype's plan with equal worker shares",
+                stance.as_str()
+            )
+        } else {
+            format!("the {} archetype's plan", stance.as_str())
+        };
         Plan {
             stance,
             budgets,
             priorities,
             goals,
             since_turn: tick,
+            reason,
+            source: self.source(),
         }
+    }
+
+    /// The archetype's plan at `tick` with no alarm answered — what every plan this crate adopts
+    /// starts from (the model's fills in over it).
+    pub(crate) fn base_standing_plan(&self, profile: &AiProfile, tick: u64) -> Plan {
+        self.base_plan(profile, profile.archetype.stance(), tick)
+    }
+
+    /// Answer `alarms` on `plan`: the most recent alarm's specialist is handed the budget shift,
+    /// and the reason says so. Returns whether the plan moved.
+    pub(crate) fn shift_for_alarms(&self, plan: &mut Plan, alarms: &[Alarm]) -> bool {
+        let Some(alarm) = alarms.last() else {
+            return false;
+        };
+        Self::shift_toward(plan, alarm.specialist, self.alarm_budget_shift);
+        plan.reason.push_str(&format!(
+            "; {} moved {} of the budget to {}",
+            alarm.kind.as_str(),
+            self.alarm_budget_shift,
+            alarm.specialist
+        ));
+        true
     }
 
     /// **The plan this orchestrator adopts at `tick`**: the archetype's stance over the profile's
@@ -167,10 +228,8 @@ impl ConstantStance {
     /// cadence later the base plan is back). `plan` adopts exactly this; the LLM probe
     /// (`llm::fallback_plan`) reads it as the plan to compare a model's against.
     pub(crate) fn standing_plan(&self, profile: &AiProfile, tick: u64, alarms: &[Alarm]) -> Plan {
-        let mut plan = self.base_plan(profile, profile.archetype.stance(), tick);
-        if let Some(alarm) = alarms.last() {
-            Self::shift_toward(&mut plan, alarm.specialist, self.alarm_budget_shift);
-        }
+        let mut plan = self.base_standing_plan(profile, tick);
+        self.shift_for_alarms(&mut plan, alarms);
         plan
     }
 

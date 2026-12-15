@@ -101,9 +101,6 @@ pub struct DigestArgs {
 pub struct CheckArgs {
     /// A file holding the model's `message.content`.
     pub reply_file: PathBuf,
-    /// The bands the report listed, `<band>:<1|0>` comma separated (1 = a split was possible).
-    #[arg(long, value_delimiter = ',')]
-    pub bands: Vec<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -122,8 +119,6 @@ pub enum DigestError {
     BadTicks(String),
     #[error(transparent)]
     Log(#[from] MeasureError),
-    #[error("--bands: {0:?} is not `<band>:<1|0>`")]
-    BadBands(String),
     #[error("--ticks split needs --seat-log and --played-profile")]
     SplitNeedsSeatLog,
     #[error("--played-profile {0:?} is not among the profiles requested")]
@@ -241,22 +236,6 @@ fn sample_evenly(items: &[u64], n: usize) -> Vec<u64> {
     }
     (0..n)
         .map(|i| items[i * (items.len() - 1) / (n - 1).max(1)])
-        .collect()
-}
-
-fn parse_bands(items: &[String]) -> Result<Vec<(u64, bool)>, DigestError> {
-    items
-        .iter()
-        .map(|item| {
-            let bad = || DigestError::BadBands(item.clone());
-            let (band, flag) = item.split_once(':').ok_or_else(bad)?;
-            let possible = match flag.trim() {
-                "1" => true,
-                "0" => false,
-                _ => return Err(bad()),
-            };
-            Ok((band.trim().parse().map_err(|_| bad())?, possible))
-        })
         .collect()
 }
 
@@ -461,20 +440,12 @@ struct CheckReport {
     plan: Option<LlmPlan>,
 }
 
-fn check_text(text: &str, bands: &[(u64, bool)]) -> CheckReport {
+fn check_text(text: &str) -> CheckReport {
     match parse_reply(text) {
         Ok(plan) => CheckReport {
             parsed: true,
             error: String::new(),
-            violations: plan
-                .violations()
-                .into_iter()
-                .chain(if bands.is_empty() {
-                    Vec::new()
-                } else {
-                    plan.band_violations(bands)
-                })
-                .collect(),
+            violations: plan.violations(),
             plan: Some(plan),
         },
         Err(err) => CheckReport {
@@ -488,9 +459,8 @@ fn check_text(text: &str, bands: &[(u64, bool)]) -> CheckReport {
 
 /// A reporter: exits 0 whatever the reply holds. An unreadable file is reported as unparsed.
 pub fn run_check(args: CheckArgs) -> Result<(), DigestError> {
-    let bands = parse_bands(&args.bands)?;
     let report = match fs::read_to_string(&args.reply_file) {
-        Ok(text) => check_text(&text, &bands),
+        Ok(text) => check_text(&text),
         Err(err) => CheckReport {
             parsed: false,
             error: format!("cannot read {}: {err}", args.reply_file.display()),
@@ -526,15 +496,6 @@ mod tests {
     }
 
     #[test]
-    fn bands_parse_or_are_named() {
-        assert_eq!(
-            parse_bands(&["2:1".to_owned(), "4:0".to_owned()]).unwrap(),
-            vec![(2, true), (4, false)]
-        );
-        assert!(parse_bands(&["2".to_owned()]).is_err());
-    }
-
-    #[test]
     fn ticks_parse_or_name_the_bad_list() {
         assert_eq!(parse_ticks("2, 9").unwrap(), vec![2, 9]);
         assert!(parse_ticks("2,x").is_err());
@@ -542,11 +503,10 @@ mod tests {
 
     #[test]
     fn the_checker_reports_a_parse_failure_and_a_clean_plan() {
-        let bad = check_text("nope", &[]);
+        let bad = check_text("nope");
         assert!(!bad.parsed && !bad.error.is_empty() && bad.plan.is_none());
         let good = check_text(
-            r#"{"stance":"expand","food":{"worker_share":0.5,"priority":1},"land":{"worker_share":0.5,"priority":1},"food_goals":{"net_income_per_turn":1,"runway_turns":10,"ground_rung":"tended"},"bands":[{"band":2,"choice":"hold"}],"reason":"Spread out."}"#,
-            &[(2, true)],
+            r#"{"stance_scores":{"expand":0.7,"consolidate":0.4,"seek":0.1},"food":{"worker_share":0.5,"priority":1},"land":{"worker_share":0.5,"priority":1},"food_goals":{"net_income_per_turn":1,"runway_turns":10,"ground_rung":"tended"},"reason":"Spread out."}"#,
         );
         assert!(good.parsed && good.violations.is_empty());
     }
