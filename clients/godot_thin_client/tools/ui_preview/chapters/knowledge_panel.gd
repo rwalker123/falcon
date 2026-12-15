@@ -213,8 +213,10 @@ func _unit_size_frames() -> void:
 		String(hundred[HudKnowledgeVocab.NODE_NOTE]).begins_with("A guard can grow to a Hundred and hold more than one Ten.")
 		and String(hundred[HudKnowledgeVocab.NODE_NOTE]).contains("A tribe's guard grows to a Ten"))
 	var thousand := _node_of(sizes, "unit_size_3")
-	h._assert_hud("unit sizes — a size beyond the city cap says so",
-		String(thousand[HudKnowledgeVocab.NODE_NOTE]).begins_with(HudKnowledgeVocab.UNIT_SIZE_NOTE_BEYOND_CAP))
+	h._assert_hud("unit sizes — a size beyond the city cap names itself and the size below (%s)"
+			% str(thousand[HudKnowledgeVocab.NODE_NOTE]),
+		String(thousand[HudKnowledgeVocab.NODE_NOTE]).begins_with(
+			HudKnowledgeVocab.UNIT_SIZE_NOTE_BEYOND_CAP_FORMAT % ["Thousand", "Hundred"]))
 	h._assert_hud("unit sizes — practise says fighting and names no battle count",
 		String(hundred[HudKnowledgeVocab.NODE_PRACTISE]) == HudKnowledgeVocab.UNIT_SIZE_PRACTISE_NOTE)
 

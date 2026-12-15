@@ -148,7 +148,10 @@ const UNIT_SIZE_KEY_FORMAT := "unit_size_%d"
 ## The reading's three sentences, every size word taken off the people's own ladder.
 const UNIT_SIZE_NOTE_SMALLEST_FORMAT := "Your people's smallest unit. Every guard starts as one %s."
 const UNIT_SIZE_NOTE_GROWN_FORMAT := "A guard can grow to a %s and hold more than one %s."
-const UNIT_SIZE_NOTE_BEYOND_CAP := "Bigger than a city's guard grows."
+## A size above every guard's cap: what it holds (its own words, so no two sizes read alike), and
+## that it is bigger than a city's guard grows. "More than one" sidesteps pluralising a ladder word
+## (`Corps`).
+const UNIT_SIZE_NOTE_BEYOND_CAP_FORMAT := "A %s holds more than one %s, bigger than a city's guard grows."
 ## Names no battle count: `battles_per_size` is an opening value, and later sizes are expected to ask
 ## for more than battles. The progress is a percent, like every other knowledge.
 const UNIT_SIZE_PRACTISE_NOTE := "Your people learn it by fighting battles."

@@ -224,7 +224,7 @@ static func unit_size_nodes(model: Dictionary) -> Array[Dictionary]:
 		elif level <= city_cap:
 			note = HudKnowledgeVocab.UNIT_SIZE_NOTE_GROWN_FORMAT % [word, String(ladder[level - 1])]
 		else:
-			note = HudKnowledgeVocab.UNIT_SIZE_NOTE_BEYOND_CAP
+			note = HudKnowledgeVocab.UNIT_SIZE_NOTE_BEYOND_CAP_FORMAT % [word, String(ladder[level - 1])]
 		if cap != "":
 			note = "%s %s" % [note, cap]
 		nodes.append({
