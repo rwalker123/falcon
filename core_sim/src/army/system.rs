@@ -703,7 +703,9 @@ mod tests {
         );
         let squad = the_squad(&oob);
         oob.units.get_mut(&squad).unwrap().station_walk = Some(StationWalk {
+            from: BandId(2),
             to: BandId(3),
+            since_turn: 0,
             arrives_turn: 3,
         });
         sync_with(
@@ -762,7 +764,9 @@ mod tests {
         sync_with(&mut oob, &bands, &[tribe(1, &[1, 2, 3], None)], &plan);
         let squad = the_squad(&oob);
         oob.units.get_mut(&squad).unwrap().station_walk = Some(StationWalk {
+            from: BandId(2),
             to: BandId(3),
+            since_turn: 0,
             arrives_turn: 9,
         });
         sync_with(&mut oob, &bands, &[tribe(1, &[1, 2], None)], &plan);

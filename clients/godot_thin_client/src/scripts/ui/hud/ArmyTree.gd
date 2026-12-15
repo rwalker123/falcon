@@ -110,18 +110,26 @@ static func squads_under(units: Array, id: int) -> Array:
 			out.append(unit)
 	return out
 
-## The Squad-like unit at home on `band_id` (the camp's soldiers), or `{}`.
+## The Squad-like units STANDING at `band_id`'s camp (#983): `station_band` is that band and the unit is not walking to a
+## new station. The station, never the home band: a unit stationed at another band defends THAT camp, and one walking
+## defends none.
 static func squads_of_band(units: Array, band_id: int) -> Array:
 	var out: Array = []
 	for unit in units:
 		var entry: Dictionary = unit
-		if holds_soldiers(entry) and bool(entry.get(HudArmyVocab.UNIT_HAS_HOME_BAND_KEY, false)) \
-				and int(entry.get(HudArmyVocab.UNIT_HOME_BAND_KEY, -1)) == band_id:
+		if holds_soldiers(entry) and stands_at(entry, band_id):
 			out.append(entry)
 	return out
 
+## Whether `unit` stands at `band_id`'s camp: stationed there and not walking away from it or to another station.
+static func stands_at(unit: Dictionary, band_id: int) -> bool:
+	return bool(unit.get(HudArmyVocab.UNIT_HAS_STATION_KEY, false)) \
+		and int(unit.get(HudArmyVocab.UNIT_WALK_TURNS_KEY, 0)) <= 0 \
+		and int(unit.get(HudArmyVocab.UNIT_STATION_BAND_KEY, -1)) == band_id
+
 ## The own units at home on `band_id`'s camp: non-root units holding soldiers (leaves of the tree: a unit's `warriors` sums
-## the units under it), with that home band, whose status is home
+## the units under it), STATIONED at that band and not walking (`stands_at`; #983 -- a unit stationed elsewhere is on that
+## band's shield, a walking one on none), whose status is home
 ## (`HudArmyVocab.is_garrisoned`) -- the same units `units_on_tile` lists there. A unit sent out leaves the set and one back
 ## home joins it, from status alone.
 static func home_guard_units(units: Array, band_id: int) -> Array:
@@ -135,8 +143,7 @@ static func home_guard_units(units: Array, band_id: int) -> Array:
 		if int(unit.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0)) <= 0 \
 				and int(unit.get(HudArmyVocab.UNIT_SOLDIERS_WANT_KEY, 0)) <= 0:
 			continue
-		if not bool(unit.get(HudArmyVocab.UNIT_HAS_HOME_BAND_KEY, false)) \
-				or int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, -1)) != band_id:
+		if not stands_at(unit, band_id):
 			continue
 		# A unit that holds others states their soldiers summed, so only the units at the bottom of the tree count.
 		if not children_of(units, id_of(unit)).is_empty():
@@ -444,7 +451,8 @@ static func common_ancestor(units: Array, ids: Array) -> int:
 ## box, `N units`. `status` is the status word every unit shares, else "".
 ## Another people's: `{side, key, id, faction, name, warriors, count, unit, sighted}` — `unit` is the FIRST sighted
 ## army's dictionary (the read-only card's subject), `sighted` all of them, `warriors` their summed size.
-static func armies_on_tile(units: Array, sighted: Array, x: int, y: int) -> Array:
+## `band_labels` (`{band_id: String}`) names the band a walking unit is bound for in my row's `status`.
+static func armies_on_tile(units: Array, sighted: Array, x: int, y: int, band_labels: Dictionary = {}) -> Array:
 	var rows: Array = []
 	var own_rows: Array = []
 	var by_faction: Dictionary = {}
@@ -467,6 +475,12 @@ static func armies_on_tile(units: Array, sighted: Array, x: int, y: int) -> Arra
 			soldiers += int(row["warriors"])
 			if String(row["status"]) != status:
 				status = ""
+		var walking_lines: Array = []
+		for row in own_rows:
+			if ArmyStation.is_walking(row["unit"]):
+				walking_lines.append(ArmyStation.walking_short(row["unit"], band_labels))
+		if not walking_lines.is_empty():
+			status = HudArmyVocab.STATION_WALKING_JOIN.join(walking_lines)
 		var focus_id := common_ancestor(units, ids)
 		var focus: Dictionary = index(units).get(focus_id, {})
 		var label := String(focus.get(HudArmyVocab.UNIT_NAME_KEY, ""))

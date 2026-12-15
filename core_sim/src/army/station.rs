@@ -47,6 +47,33 @@ impl StationPlan {
         }
     }
 
+    /// **Where a walking unit has got to**: `min(distance, (tick - since_turn) x pace)` hexes along
+    /// the route from the walk's `from` camp toward the `to` camp's CURRENT tile, stepped by
+    /// [`crate::systems::step_toward`], the step a band's own move takes. At or past its arrival
+    /// turn it stands on the `to` camp's tile. `None` when the `to` camp's tile is unknown.
+    pub fn walk_position(&self, walk: &StationWalk) -> Option<UVec2> {
+        let to = *self.tiles.get(&walk.to)?;
+        if self.tick >= walk.arrives_turn {
+            return Some(to);
+        }
+        let from = self.tiles.get(&walk.from).copied().unwrap_or(to);
+        let distance =
+            crate::grid_utils::hex_distance_wrapped(from, to, self.grid_width, self.wrap);
+        let covered = self
+            .tick
+            .saturating_sub(walk.since_turn)
+            .saturating_mul(u64::from(self.tiles_per_turn))
+            .min(u64::from(distance));
+        let hexes = u32::try_from(covered).unwrap_or(distance);
+        Some(crate::systems::step_toward(
+            from,
+            to,
+            hexes,
+            self.grid_width,
+            self.wrap,
+        ))
+    }
+
     /// Read the plan off a bare world.
     pub fn of_world(world: &mut World) -> Self {
         let cohorts: Vec<(BandId, Entity)> = world
@@ -148,10 +175,62 @@ impl OrderOfBattle {
                 unit.station = (best != home).then_some(best);
             } else {
                 unit.station_walk = Some(StationWalk {
+                    from,
                     to: best,
+                    since_turn: plan.tick,
                     arrives_turn: plan.tick + u64::from(turns),
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PACE: u32 = 1;
+    const GRID_WIDTH: u32 = 40;
+    const DISTANCE: u32 = 3;
+    const START_TURN: u64 = 5;
+    const FROM: BandId = BandId(1);
+    const TO: BandId = BandId(2);
+
+    fn plan_at(tick: u64, to_tile: UVec2) -> StationPlan {
+        StationPlan {
+            tick,
+            tiles: BTreeMap::from([(FROM, UVec2::new(10, 10)), (TO, to_tile)]),
+            grid_width: GRID_WIDTH,
+            wrap: false,
+            tiles_per_turn: PACE,
+        }
+    }
+
+    fn walk() -> StationWalk {
+        StationWalk {
+            from: FROM,
+            to: TO,
+            since_turn: START_TURN,
+            arrives_turn: START_TURN + u64::from(DISTANCE),
+        }
+    }
+
+    #[test]
+    fn a_three_tile_walk_reads_one_and_two_hexes_along_then_the_station() {
+        let to = UVec2::new(10 + DISTANCE, 10);
+        let at = |tick| plan_at(tick, to).walk_position(&walk()).unwrap();
+        assert_eq!(at(START_TURN), UVec2::new(10, 10), "not yet set out");
+        assert_eq!(at(START_TURN + 1), UVec2::new(11, 10));
+        assert_eq!(at(START_TURN + 2), UVec2::new(12, 10));
+        assert_eq!(at(START_TURN + 3), to, "arrival is the station's tile");
+    }
+
+    #[test]
+    fn a_walk_aims_at_the_station_camps_current_tile() {
+        let moved = UVec2::new(10, 10 + DISTANCE);
+        let at = plan_at(START_TURN + 1, moved)
+            .walk_position(&walk())
+            .unwrap();
+        assert_eq!(at, UVec2::new(10, 11));
     }
 }

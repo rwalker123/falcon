@@ -206,8 +206,12 @@ pub(crate) fn unit_states(
                 .holds_soldiers()
                 .then(|| unit.station_or_home())
                 .flatten();
+            let walking_at = unit
+                .station_walk
+                .and_then(|walk| station_plan.walk_position(&walk));
             let at = away_at
                 .get(&unit.id)
+                .or(walking_at.as_ref())
                 .or_else(|| station.and_then(|band| camp_at.get(&band)))
                 .or_else(|| unit.band.and_then(|band| camp_at.get(&band)))
                 .copied()

@@ -10,7 +10,7 @@ extends RefCounted
 ## Fixtures are shaped as the native decoder shapes them (`station_band`, `has_station`, `walking_to`, `walk_turns_left`,
 ## `station_walks`, and the cohort's `militia`).
 
-const EXPECTED_CHECKPOINTS := 25
+const EXPECTED_CHECKPOINTS := 26
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -144,6 +144,9 @@ func _detail(oob) -> void:
 	h._assert_hud("stations: and its amber line names the band and the turns (got '%s')" % line,
 		line == "Walking to Duskmere · arrives in 1 turn. It defends no band on the way.")
 	await h._save("stations_detail_walking")
+	var tile_rows: Array = oob.armies_at(0, 0)
+	h._assert_hud("stations: the tile card's row for a hex holding a walker names where it is bound (got '%s')" % [tile_rows[0].get("status", "") if not tile_rows.is_empty() else "none"],
+		not tile_rows.is_empty() and String(tile_rows[0].get("status", "")) == "Walking to Duskmere · 1 turn")
 	h._assert_hud("stations: the people's box and a war party are never offered the command",
 		not ArmyStation.offers_station(oob.units(), oob.units()[0])
 		and not ArmyStation.offers_station(oob.units(), {"id": 99, "kind": "war_party"}))

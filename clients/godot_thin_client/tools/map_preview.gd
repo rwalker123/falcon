@@ -8374,6 +8374,7 @@ func _symbol_unit(id: int, name: String, kind: String, parent: int, tile: Vector
 		level: int, status: String = "home") -> Dictionary:
 	return {"id": id, "name": name, "kind": kind, "parent": parent, "x": tile.x, "y": tile.y,
 		"warriors": warriors, "level": level, "status": status, "home_band": SYMBOL_BAND_ID, "has_home_band": true,
+		"station_band": SYMBOL_BAND_ID, "has_station": true, "walking_to": 0, "walk_turns_left": 0,
 		"battle": 0, "in_supply": status != "home", "target_band": 0, "target_unit": 0}
 
 func _symbol_army() -> Array:
@@ -8558,6 +8559,7 @@ func _unit_symbol_states() -> void:
 	await _unit_symbol_centre_states()
 	await _unit_symbol_mixed_hex_states()
 	await _city_guard_state()
+	await _station_walk_state()
 	await _home_guard_badge_states()
 	await _unit_symbol_legend_state()
 
@@ -9091,6 +9093,64 @@ func _city_guard_army() -> Array:
 		CITY_MILLSTONE_SOLDIERS, GUARD_UNIT_LEVEL_TEN, "home", CITY_MILLSTONE_BAND_ID)
 	return [_guard_root(), guard, rushford, millstone]
 
+## **A UNIT WALKING TO A NEW STATION IS A UNIT IN THE FIELD, AND THE SHIELD FOLLOWS THE STATION** (#983). Rushford's Ten is
+## sent to stand at Millstone: while it walks it draws as a symbol on the tile it has reached, heading for Millstone's camp,
+## and it is on neither camp's shield; once it arrives it is Millstone's shield and Rushford's is gone.
+func _station_walk_state() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	await _settle()
+	_map.set_fow_enabled(false)
+	_map.selected_unit_id = -1
+	_map.selected_army_key = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	var rushford_tile: Vector2i = _work_grid_center(GRID_W, GRID_H) + WORKING_WORKED_OFFSET
+	var millstone_tile: Vector2i = rushford_tile + CITY_MILLSTONE_OFFSET
+	var halfway: Vector2i = rushford_tile + Vector2i(1, 1)
+	var snap := _snapshot_shared_hex()
+	(snap["populations"][0] as Dictionary)["band_id"] = CITY_RUSHFORD_BAND_ID
+	var millstone := _band_at(SHARED_BAND_ENTITY + 7, millstone_tile.x, millstone_tile.y, STAGE_VILLAGE)
+	millstone["id"] = "Millstone"
+	millstone["band_id"] = CITY_MILLSTONE_BAND_ID
+	(snap["populations"] as Array).append(millstone)
+	_display_snapshot(snap)
+	_map.set_sighted_armies([])
+	_map.set_battle_rows([])
+	_map._fit_map_to_view()
+	var walking := _city_guard_army()
+	var walker: Dictionary = walking[2]
+	walker["x"] = halfway.x
+	walker["y"] = halfway.y
+	walker["station_band"] = CITY_RUSHFORD_BAND_ID
+	walker["walking_to"] = CITY_MILLSTONE_BAND_ID
+	walker["walk_turns_left"] = 2
+	(walking[3] as Dictionary)["x"] = millstone_tile.x
+	(walking[3] as Dictionary)["y"] = millstone_tile.y
+	_map.set_army_units(walking)
+	_map.queue_redraw()
+	await _settle()
+	var spec := _symbol_spec(_map.unit_symbol_specs(), CITY_RUSHFORD_SQUAD, UnitSymbolRenderer.SIDE_OWN)
+	_assert_map("station walk - a unit walking to a new station draws as a symbol on the tile it has reached (%s)" % [spec.get(UnitSymbolRenderer.SPEC_TILE, "none")],
+		not spec.is_empty() and spec[UnitSymbolRenderer.SPEC_TILE] == halfway)
+	_assert_map("station walk - its heading arrow points at the station band's tile",
+		spec.get(UnitSymbolRenderer.SPEC_TARGET_TILE, Vector2i(-1, -1)) == millstone_tile)
+	_assert_map("station walk - the Ten standing at Millstone is garrisoned: no symbol",
+		_symbol_spec(_map.unit_symbol_specs(), CITY_MILLSTONE_SQUAD, UnitSymbolRenderer.SIDE_OWN).is_empty())
+	var badges: Dictionary = _map.home_guard_badges()
+	_assert_map("station walk - a walking unit is on no camp's shield: Rushford has none, Millstone keeps its own Ten's",
+		not badges.has(rushford_tile) and badges.has(millstone_tile))
+	await _save("map_station_walk")
+	var arrived := _city_guard_army()
+	(arrived[2] as Dictionary)["station_band"] = CITY_MILLSTONE_BAND_ID
+	(arrived[2] as Dictionary)["x"] = millstone_tile.x
+	(arrived[2] as Dictionary)["y"] = millstone_tile.y
+	_map.set_army_units(arrived)
+	_map.queue_redraw()
+	await _settle()
+	badges = _map.home_guard_badges()
+	_assert_map("station walk - arrived: the shield sits on the station band (Millstone), not the home band (Rushford)",
+		badges.has(millstone_tile) and not badges.has(rushford_tile)
+		and _symbol_spec(_map.unit_symbol_specs(), CITY_RUSHFORD_SQUAD, UnitSymbolRenderer.SIDE_OWN).is_empty())
+
 func _city_guard_state() -> void:
 	await _set_canvas(DEFAULT_CANVAS_SIZE)
 	await _settle()
@@ -9178,6 +9238,9 @@ func _guard_unit(id: int, kind: String, parent: int, tile: Vector2i, warriors: i
 		status: String, home_band: int, in_supply: Variant = null, has: int = GUARD_ITEM_REQUESTED) -> Dictionary:
 	var unit := _symbol_unit(id, "Unit %d" % id, kind, parent, tile, warriors, level, status)
 	unit["home_band"] = home_band
+	# A unit stands at its home band until stationed elsewhere (#983); one with no home band is a container, standing nowhere.
+	unit["station_band"] = home_band
+	unit["has_station"] = home_band != 0
 	unit["soldiers_want"] = want
 	# As the wire sends it: the sim states supply only for a unit on a march, so a unit at home is `in_supply` false.
 	unit["in_supply"] = in_supply if in_supply != null else HudArmyVocab.is_away(unit)
@@ -9294,9 +9357,15 @@ func _home_guard_badge_states() -> void:
 		and not _symbol_spec(_map.unit_symbol_specs(), GUARD_FIELD_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).is_empty()
 		and _symbol_spec(_map.unit_symbol_specs(), GUARD_HOME_SQUAD_ID, UnitSymbolRenderer.SIDE_OWN).is_empty())
 	var elsewhere_army: Array = home_army.duplicate(true)
-	(elsewhere_army[1] as Dictionary)["home_band"] = SYMBOL_BAND_ID + 1
-	_assert_map("home guard - a unit homed on another band is not this band's guard",
+	# THE SHIELD FOLLOWS THE STATION, NOT THE HOME BAND (#983): homed here but stationed at another band, the unit is that
+	# band's guard; homed at another band but stationed here, it is this band's.
+	(elsewhere_army[1] as Dictionary)["station_band"] = SYMBOL_BAND_ID + 1
+	_assert_map("home guard - a unit stationed at another band is not this band's guard, whatever its home",
 		(await _guard_badge(elsewhere_army, near)).is_empty())
+	var stationed_here: Array = home_army.duplicate(true)
+	(stationed_here[1] as Dictionary)["home_band"] = SYMBOL_BAND_ID + 1
+	_assert_map("home guard - a unit homed at another band but stationed here is this band's guard",
+		not (await _guard_badge(stationed_here, near)).is_empty())
 	# The three-colour frames.
 	_display_readiness_scenario(near)
 	await _settle()

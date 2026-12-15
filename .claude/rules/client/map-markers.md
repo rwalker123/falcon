@@ -622,10 +622,14 @@ another subclass and touches neither the renderer nor the hex-click code.
   home for a returning unit); an enemy points the way it came from. Headings come from tile differences.
 - **A garrisoned unit is not drawn** (`HudArmyVocab.is_garrisoned`), whatever its kind, in battle or not. A unit
   draws only out of garrison (marching, arrived, engaged, returning); a Squad sent out draws like any unit.
+  **A unit walking to a new station is the exception** (`walk_turns_left > 0`, `ArmyStation.is_walking`): it
+  draws as a symbol at its x/y (the sim sends the tile it has reached) with its heading arrow toward the
+  `walking_to` band's tile (`UnitSymbolRenderer._own_target_tile`), and its tile-card row reads "Walking to <band> ·
+  N turns" (`ArmyTree.armies_on_tile`). On arrival it is garrisoned again and stops drawing.
   Today the only garrison is a unit's band camp (status `home`); a city or barracks garrison is the same rule.
 - **The home guard is a plated row ABOVE its band's token** (`BandMarkerRenderer._draw_home_guard_badge`; only for a camp whose hex holds no unit: in a deck the deck's plate states it when the camp is on top): a small
-  shield filled with the readiness of the own units at home on that camp (`ArmyTree.home_guard`: leaf units with that home
-  band and status `home`; one standing no soldiers still counts while it WANTS some, so an emptied guard draws a CRITICAL shield, and a unit with neither wanted nor standing is no guard. `units_on_tile` keeps it too (`ArmyTree.is_emptied_guard`), so the tile panel lists it as its name and 0), no faction rim, then the size mark of the unit holding
+  shield filled with the readiness of the own units standing at that camp (`ArmyTree.home_guard`: leaf units whose
+  station is that band and which are not walking, `ArmyTree.stands_at`, whatever their home band; status `home`; one standing no soldiers still counts while it WANTS some, so an emptied guard draws a CRITICAL shield, and a unit with neither wanted nor standing is no guard. `units_on_tile` keeps it too (`ArmyTree.is_emptied_guard`), so the tile panel lists it as its name and 0), no faction rim, then the size mark of the unit holding
   everything at home there (`common_ancestor`, the Armies row's rule; one Ten is `•••`, a Hundred whose two Tens are home is
   `I`). The row is centred on the token with its bottom `BAND_HOME_GUARD_ROW_CLEAR_FACTOR` (1.25) token radii above the
   token's centre plus `BAND_HOME_GUARD_ROW_GAP`, which clears the food dot (upper right, top at 1.18 radii) and the anchor

@@ -131,10 +131,14 @@ pub struct Unit {
     pub station_walk: Option<StationWalk>,
 }
 
-/// **A unit on its way to a new station**: the band it is walking to and the turn it arrives.
+/// **A unit on its way to a new station**: the band whose camp it set out from, the band it is
+/// walking to, the turn it set out and the turn it arrives. Where it has got to on the map is
+/// [`StationPlan::walk_position`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StationWalk {
+    pub from: BandId,
     pub to: BandId,
+    pub since_turn: u64,
     pub arrives_turn: u64,
 }
 

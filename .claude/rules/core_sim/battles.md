@@ -239,12 +239,15 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   want (`squad_actuals`). `home_squads(band)` is the Squads that band pays for (the levy row and `squad_actuals` read
   it); `stationed_squads(band)` is the Squads standing in that band's camp (`Unit::stands_at`), which the camp musters.
 - **A station is where a Squad stands; its home is who pays.** `Unit.station: Option<BandId>` is the member band of the
-  guard's tribe whose camp the Squad defends (`None` = its home band); `Unit.station_walk: Option<StationWalk { to,
-  arrives_turn }>` is a walk under way. `Unit::stands_at()` is `None` while walking or away, else `station.or(band)`, so
+  guard's tribe whose camp the Squad defends (`None` = its home band); `Unit.station_walk: Option<StationWalk { from, to,
+  since_turn, arrives_turn }>` is a walk under way. `Unit::stands_at()` is `None` while walking or away, else `station.or(band)`, so
   a walking unit defends no camp. `unit_station` times a walk with `army::station_walk_turns(from, to, grid_width, wrap,
   tiles_per_turn)` (`work_party::walk_turns` of the hex distance at `band_move_tiles_per_turn`, `0` = there at once); the
   sync (`OrderOfBattle::advance_stations`) lands a walk when `arrives_turn <= tick`, and a unit whose station or walk
-  target left the tribe (or no longer exists) walks to the tribe's `best_home`. `unit_new` gives a new Squad the station
+  target left the tribe (or no longer exists) walks to the tribe's `best_home`.
+  A walking unit has a place on the map: `StationPlan::walk_position` is `min(distance, (tick - since_turn) x pace)`
+  hexes along `systems::step_toward` (a band's own step) from the `from` camp toward the `to` camp's current tile, and
+  `UnitState.x/y` reads it while `station_walk` is set; at arrival it is the station camp's tile. `unit_new` gives a new Squad the station
   of the first soldier-holding sibling, and `grow_guard` moves the guard's station and walk onto the new `1st Squad`.
 - **Learning.** `OrderOfBattle.learned[faction]` is the biggest unit size the people has learned (a ladder index) and
   `battles_fought[faction]` the battles it has fought in. `register_battle(faction, config)` (called by

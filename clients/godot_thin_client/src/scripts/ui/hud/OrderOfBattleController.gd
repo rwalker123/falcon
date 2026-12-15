@@ -106,7 +106,11 @@ func update_sighted(list: Variant) -> void:
 
 ## One army row per people on one hex (`ArmyTree.armies_on_tile`): the tile panel's rows and the map's re-click stops.
 func armies_at(x: int, y: int) -> Array:
-	return ArmyTree.armies_on_tile(_units, _sighted, x, y)
+	var labels: Dictionary = {}
+	var slices := _slices_now()
+	for band_id in slices:
+		labels[band_id] = String((slices[band_id] as Dictionary).get("label", ""))
+	return ArmyTree.armies_on_tile(_units, _sighted, x, y, labels)
 
 ## The units on one hex (`ArmyTree.units_on_tile`): my own placed units and the sighted armies of other peoples.
 func units_at(x: int, y: int) -> Array:

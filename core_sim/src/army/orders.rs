@@ -589,7 +589,9 @@ pub fn apply_unit_station(
             squad.station_walk = None;
         } else {
             squad.station_walk = Some(super::StationWalk {
+                from,
                 to: target,
+                since_turn: plan.tick,
                 arrives_turn: plan.tick + u64::from(turns),
             });
         }

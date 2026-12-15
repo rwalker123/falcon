@@ -201,8 +201,9 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 104 | Battles kill whole soldiers (#981): a battle group gained `killed_carry` and a battle gained `hidden_killed_carry` / `hidden_wounded_carry` / `hidden_lost_this_turn` (the fraction of a person's death carried to the next round); a version-103 blob lacks it |
 /// | 105 | The raid food forfeit is retired (#981): `LaborAllocation` lost `last_raid_forfeit`; a version-104 blob carries it |
 /// | 106 | Armies assemble before they march (#969): `MarchPhase` gained `Assembling { since_turn }`, the phase a raised unit spends its first turn in at its own camp; a version-105 blob lacks it |
+/// | 108 | A walking Squad has a place on the map (#983): `StationWalk` gained `from` (the camp it set out from) and `since_turn`; a version-107 blob lacks them |
 /// | 107 | A guard's Squads stand at any member band of their government (#983): `Unit` gained `station` (the band it stands at, `None` at home) and `station_walk` (the walk under way); a version-106 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 107;
+pub const SAVE_FORMAT_VERSION: u32 = 108;
 
 /// gzip level for the payload document.
 ///

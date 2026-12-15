@@ -88,6 +88,12 @@ static func walking_line(units: Array, id: int, bands: Dictionary) -> String:
 			turns_text(int(leaf.get(HudArmyVocab.UNIT_WALK_TURNS_KEY, 0)))]
 	return HudArmyVocab.STATION_WALK_MANY_FORMAT % units_text(walking.size())
 
+## `Walking to Millstone · 2 turns` for one walking leaf, the band named from `labels` (`{band_id: String}`), else `Band <id>`.
+static func walking_short(leaf: Dictionary, labels: Dictionary) -> String:
+	var dest := destination(leaf)
+	return HudArmyVocab.STATION_WALKING_SHORT_FORMAT % [String(labels.get(dest, HudArmyVocab.TARGET_FALLBACK_FORMAT % dest)),
+		turns_text(int(leaf.get(HudArmyVocab.UNIT_WALK_TURNS_KEY, 0)))]
+
 ## How many of the guard's leaves are walking to a new station, for the tribe page and the view's top bar.
 static func walking_count(units: Array, id: int) -> int:
 	var count := 0
