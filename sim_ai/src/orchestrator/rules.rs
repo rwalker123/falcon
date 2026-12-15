@@ -1,18 +1,24 @@
-//! **`ConstantStance`** — the v1 orchestrator (`docs/plan_ai_driver.md` §3).
+//! **`RulesOrchestrator`** — the standing orchestrator (`docs/plan_ai_driver.md` §3,
+//! `docs/plan_ai_opponents.md` §4).
 //!
-//! The stance is the archetype's. The budgets are the profile's weights normalised over the
-//! enabled specialists; the priorities are the same weights un-normalised. An alarm is answered by
-//! moving `tuning.alarm_budget_shift` of worker share to the alarming specialist, taken from the
-//! others in proportion to what they hold, for **one cadence** — the next cadence plan reverts it.
-//! That is enough to prove the plan channel and the alarm channel are both live.
+//! **The stances** are the profile's primary set plus `Military` while a trigger holds
+//! ([`super::triggers`]: a threat, a planned attack). **The budgets** are equal worker shares over
+//! the worker-spending specialists on the roster (`Food`, `Land`); `Dealings` and `War` spend no
+//! workers and get none. **The priorities** are `Food` and `Land` at 1, `War` at 1 while Military
+//! is active and 0 otherwise. **The goals**: `Food`'s are the active stances' purposes
+//! (`tuning.purposes`) over the profile's `modifiers.reserve_turns`; `War`'s are the war the
+//! triggers call for — an attack on the planned band or a defence against the strongest threat —
+//! and the army it wants, absent when nothing does. An alarm is answered by moving
+//! `tuning.alarm_budget_shift` of worker share to the alarming specialist, taken from the others
+//! in proportion to what they hold, for **one cadence** — the next cadence plan reverts it.
 //!
-//! It re-plans when `tick − since_turn ≥ goal_cadence_turns`, or when an alarm arrived since the
-//! last plan. The stance never changes, so its switch count is zero by construction — the bench
-//! pins it there.
+//! It re-plans when `tick − since_turn ≥ goal_cadence_turns`, when an alarm arrived since the last
+//! plan, **or on the turn a trigger starts or clears** (the active stances or the war goals the
+//! rules would now write differ from the plan in force). Its stance therefore moves only with the
+//! triggers: `orchestrator.stance_switches_per_100_turns` counts trigger shifts.
 //!
-//! **The v1 outfit resolution** ([`Orchestrator::outfit`]): the kit demands ranked by
-//! `priority × the profile weight of the requester's domain` (`food` → `food_security`, `land` →
-//! `land_claim`, ties by requester id), walked granting `min(asked, what the carry left can
+//! **The outfit resolution** ([`Orchestrator::outfit`]): the kit demands ranked by
+//! `priority`, ties by requester id, walked granting `min(asked, what the carry left can
 //! hold)` — **one carry budget** (`loadoutWindow.carryCapacity`), a kit weighing its items ×
 //! `openingLoadout.itemCarryWeight` and a material unit `materialCarryWeight`, the exact load the
 //! sim refuses an order on — and on a splinter's take, also capped by the parent's supply of
@@ -29,13 +35,16 @@ use std::collections::BTreeMap;
 
 use sim_runtime::{BandLoadoutWindowState, OpeningMaterialDefaultState, PopulationCohortState};
 
+use super::triggers::{read_threat, AttackState, ThreatState};
 use super::{
-    Alarm, Budget, FoodGoals, Goals, Orchestrator, Outfit, Plan, Stance, SOURCE_CONSTANT,
-    SOURCE_UNIFORM,
+    Alarm, Budget, FoodGoals, Goals, Orchestrator, Outfit, Plan, Stance, WarAim, WarGoals,
+    SOURCE_RULES,
 };
 use crate::board::{Entry, Grant, Resource, BARE_KIT_ID};
-use crate::profile::{AiProfile, WEIGHT_TO_SPECIALIST};
-use crate::specialists::{SpecialistId, SPECIALIST_FOOD};
+use crate::profile::{AiProfile, FoodPurpose, Purposes, Tuning, WarTuning};
+use crate::specialists::targeting::Targeting;
+use crate::specialists::war::SPECIALIST_WAR;
+use crate::specialists::{SpecialistId, SPECIALIST_FOOD, SPECIALIST_LAND};
 use crate::view::{SeatMemory, SeatView};
 
 /// A grant window: `parent_band_id` is `0` — *"`0` — a GRANT window. The picks mint gear, capped
@@ -98,33 +107,63 @@ fn coalesce(lines: &mut Vec<(String, u32)>, id: &str, units: u32) {
     }
 }
 
-pub struct ConstantStance {
-    /// The specialists the plan funds, in the order the weights name them.
+/// The priority of a specialist the plan funds at face value.
+const PRIORITY_ON: f32 = 1.0;
+/// The priority of `War` while Military is not active: nothing new is started under it.
+const PRIORITY_OFF: f32 = 0.0;
+/// The worker-spending specialists, in the order the budgets name them: `Dealings` and `War` spend
+/// no workers and get no budget.
+const WORKER_SPENDERS: [SpecialistId; 2] = [SPECIALIST_FOOD, SPECIALIST_LAND];
+
+/// **What the circumstances call for at one tick**: the active stances, the triggers behind any
+/// shift, and the war goals.
+#[derive(Debug, Clone, PartialEq)]
+struct Situation {
+    stances: Vec<Stance>,
+    triggers: Vec<String>,
+    war: Option<WarGoals>,
+}
+
+pub struct RulesOrchestrator {
+    faction: u32,
+    /// The specialists the plan funds.
     enabled: Vec<SpecialistId>,
     goal_cadence_turns: u64,
     alarm_budget_shift: f32,
-    /// Equal worker shares over the funded specialists instead of the profile's weights
-    /// ([`ConstantStance::uniform`]).
-    uniform: bool,
+    threat_clear_turns: u32,
+    attack_rest_turns: u32,
+    purposes: Purposes,
+    war: WarTuning,
+    threat: ThreatState,
+    attack: AttackState,
     current: Option<Plan>,
 }
 
-impl ConstantStance {
-    pub fn new(enabled: &[SpecialistId], goal_cadence_turns: u64, alarm_budget_shift: f32) -> Self {
+impl RulesOrchestrator {
+    pub fn new(
+        faction: u32,
+        enabled: &[SpecialistId],
+        goal_cadence_turns: u64,
+        tuning: &Tuning,
+    ) -> Self {
         Self {
+            faction,
             enabled: enabled.to_vec(),
             goal_cadence_turns,
-            alarm_budget_shift,
-            uniform: false,
+            alarm_budget_shift: tuning.alarm_budget_shift,
+            threat_clear_turns: tuning.threat_clear_turns,
+            attack_rest_turns: tuning.attack_rest_turns,
+            purposes: tuning.purposes,
+            war: tuning.war(),
+            threat: ThreatState::default(),
+            attack: AttackState::default(),
             current: None,
         }
     }
 
-    /// **The uniform mode**: every funded specialist gets the same worker share; priorities,
-    /// goals, stance and the alarm shift are the constant stance's own. The ablation a model's
-    /// budgets are read against (`plan_ai_driver.md` §9).
-    pub fn uniform(mut self) -> Self {
-        self.uniform = true;
+    /// The same orchestrator with another alarm shift (the probe's fallback names its own).
+    pub fn with_alarm_budget_shift(mut self, shift: f32) -> Self {
+        self.alarm_budget_shift = shift;
         self
     }
 
@@ -133,35 +172,83 @@ impl ConstantStance {
         self.goal_cadence_turns
     }
 
-    /// The source token of the plans this orchestrator adopts.
-    fn source(&self) -> &'static str {
-        if self.uniform {
-            SOURCE_UNIFORM
-        } else {
-            SOURCE_CONSTANT
+    /// **Read the frame's triggers into the orchestrator's memory** — once per turn, before a plan
+    /// is asked for: the threat seen now refreshes the threat's clock; the planned attack takes
+    /// its next step.
+    pub(crate) fn sense(&mut self, view: &SeatView, profile: &AiProfile, tick: u64) {
+        let seen = read_threat(view, self.faction, self.war.reach_tiles);
+        self.threat.observe(tick, seen);
+        let targeting = self.targeting(profile);
+        let may_plan = profile.behaviors.will_raid && profile.modifiers.expansionist;
+        self.attack
+            .step(view, &targeting, tick, may_plan, self.attack_rest_turns);
+    }
+
+    fn targeting(&self, profile: &AiProfile) -> Targeting {
+        Targeting::new(self.faction, self.war, profile.modifiers.fight_odds)
+    }
+
+    /// **What the circumstances call for at `tick`**: the profile's primary stances plus Military
+    /// while a trigger holds, the triggers in force, and the war goals they set.
+    fn situation(&self, profile: &AiProfile, tick: u64) -> Situation {
+        let threat = self.threat.holding(tick, self.threat_clear_turns);
+        let attack = self.attack.attack.as_ref();
+        let mut stances = profile.stances.clone();
+        if threat.is_some() || attack.is_some() {
+            stances.push(Stance::Military);
+        }
+        stances.sort();
+        stances.dedup();
+        let mut triggers = Vec::new();
+        triggers.extend(threat.map(|threat| threat.describe()));
+        triggers.extend(attack.map(|attack| attack.describe()));
+        let targeting = self.targeting(profile);
+        let against_threat =
+            threat.map(|threat| targeting.army_wanted_against_warriors(threat.warriors));
+        let against_target = attack.map(|attack| attack.army_wanted);
+        let army_wanted = against_threat.into_iter().chain(against_target).max();
+        let war = army_wanted.map(|army_wanted| WarGoals {
+            aim: attack.map_or(WarAim::Defend, |attack| WarAim::Attack {
+                band: attack.band,
+            }),
+            army_wanted,
+        });
+        Situation {
+            stances,
+            triggers,
+            war,
         }
     }
 
-    /// The profile's weights, over the enabled specialists: normalised as budgets, raw as
-    /// priorities. A profile whose enabled weights sum to zero funds everything equally. `Food`,
-    /// when enabled, is handed the profile's goals; they never move with an alarm in v1 — the
-    /// budget shift is the alarm's answer.
-    fn base_plan(&self, profile: &AiProfile, stance: Stance, tick: u64) -> Plan {
-        let raw: Vec<(SpecialistId, f32)> = WEIGHT_TO_SPECIALIST
-            .iter()
-            .filter(|(_, specialist)| self.enabled.contains(specialist))
-            .map(|(key, specialist)| (*specialist, profile.weight(key)))
+    /// **`Food`'s goals under `stances`**: under Growth, growth's purpose; otherwise the largest
+    /// net income and the highest rung over the active stances' purposes. The runway is always the
+    /// profile's reserve.
+    fn food_goals(&self, profile: &AiProfile, stances: &[Stance]) -> FoodGoals {
+        let purpose = if stances.contains(&Stance::Growth) {
+            self.purposes.of(Stance::Growth)
+        } else {
+            let mut held = stances.iter().map(|stance| self.purposes.of(*stance));
+            let first = held.next().expect("a plan holds at least one stance");
+            held.fold(first, |best, purpose| FoodPurpose {
+                net_income_per_turn: best.net_income_per_turn.max(purpose.net_income_per_turn),
+                ground_rung: best.ground_rung.max(purpose.ground_rung),
+            })
+        };
+        FoodGoals::from_purpose(&purpose, profile.modifiers.reserve_turns)
+    }
+
+    /// The plan the circumstances call for at `tick` with no alarm answered — what every plan this
+    /// crate adopts starts from (the model's fills in over it).
+    pub(crate) fn base_standing_plan(&self, profile: &AiProfile, tick: u64) -> Plan {
+        let situation = self.situation(profile, tick);
+        let spenders: Vec<SpecialistId> = WORKER_SPENDERS
+            .into_iter()
+            .filter(|specialist| self.enabled.contains(specialist))
             .collect();
-        let total: f32 = raw.iter().map(|(_, weight)| weight).sum();
-        let count = raw.len() as f32;
-        let budgets = raw
+        let share = 1.0 / spenders.len() as f32;
+        let budgets = spenders
             .iter()
-            .map(|(specialist, weight)| {
-                let share = if total > 0.0 && !self.uniform {
-                    weight / total
-                } else {
-                    1.0 / count
-                };
+            .map(|specialist| {
                 (
                     *specialist,
                     Budget {
@@ -170,41 +257,50 @@ impl ConstantStance {
                 )
             })
             .collect();
-        let priorities = raw.into_iter().collect::<BTreeMap<_, _>>();
-        let goals = self
-            .enabled
-            .contains(&SPECIALIST_FOOD)
-            .then(|| {
-                (
-                    SPECIALIST_FOOD,
-                    Goals::Food(FoodGoals::from_levers(&profile.goals)),
-                )
-            })
-            .into_iter()
+        let mut priorities: BTreeMap<SpecialistId, f32> = spenders
+            .iter()
+            .map(|specialist| (*specialist, PRIORITY_ON))
             .collect();
-        let reason = if self.uniform {
-            format!(
-                "the {} archetype's plan with equal worker shares",
-                stance.as_str()
-            )
-        } else {
-            format!("the {} archetype's plan", stance.as_str())
-        };
+        let military = situation.stances.contains(&Stance::Military);
+        priorities.insert(
+            SPECIALIST_WAR,
+            if military { PRIORITY_ON } else { PRIORITY_OFF },
+        );
+        let mut goals = BTreeMap::new();
+        if self.enabled.contains(&SPECIALIST_FOOD) {
+            goals.insert(
+                SPECIALIST_FOOD,
+                Goals::Food(self.food_goals(profile, &situation.stances)),
+            );
+        }
+        if let Some(war) = situation.war {
+            goals.insert(SPECIALIST_WAR, Goals::War(war));
+        }
+        let primary = profile
+            .stances
+            .iter()
+            .map(|stance| stance.as_str())
+            .collect::<Vec<_>>()
+            .join(super::STANCE_TOKEN_JOINER);
+        let mut reason = format!("{primary} people");
+        if military && !profile.stances.contains(&Stance::Military) {
+            reason.push_str(&format!(
+                "; military while {}",
+                situation.triggers.join("; ")
+            ));
+        } else if !situation.triggers.is_empty() {
+            reason.push_str(&format!("; {}", situation.triggers.join("; ")));
+        }
         Plan {
-            stance,
+            stances: situation.stances,
+            triggers: situation.triggers,
             budgets,
             priorities,
             goals,
             since_turn: tick,
             reason,
-            source: self.source(),
+            source: SOURCE_RULES,
         }
-    }
-
-    /// The archetype's plan at `tick` with no alarm answered — what every plan this crate adopts
-    /// starts from (the model's fills in over it).
-    pub(crate) fn base_standing_plan(&self, profile: &AiProfile, tick: u64) -> Plan {
-        self.base_plan(profile, profile.archetype.stance(), tick)
     }
 
     /// Answer `alarms` on `plan`: the most recent alarm's specialist is handed the budget shift,
@@ -223,10 +319,10 @@ impl ConstantStance {
         true
     }
 
-    /// **The plan this orchestrator adopts at `tick`**: the archetype's stance over the profile's
-    /// base plan, with the most recent alarm's specialist handed the budget shift (it wins; one
-    /// cadence later the base plan is back). `plan` adopts exactly this; the LLM probe
-    /// (`llm::fallback_plan`) reads it as the plan to compare a model's against.
+    /// **The plan this orchestrator adopts at `tick`**: the circumstances' plan, with the most
+    /// recent alarm's specialist handed the budget shift (it wins; one cadence later the base plan
+    /// is back). `plan` adopts exactly this; the LLM probe (`llm::fallback_plan`) reads it as the
+    /// plan to compare a model's against.
     pub(crate) fn standing_plan(&self, profile: &AiProfile, tick: u64, alarms: &[Alarm]) -> Plan {
         let mut plan = self.base_standing_plan(profile, tick);
         self.shift_for_alarms(&mut plan, alarms);
@@ -255,7 +351,7 @@ impl ConstantStance {
     }
 }
 
-impl Orchestrator for ConstantStance {
+impl Orchestrator for RulesOrchestrator {
     fn plan(
         &mut self,
         view: &SeatView,
@@ -264,11 +360,18 @@ impl Orchestrator for ConstantStance {
         alarms: &[Alarm],
     ) -> Option<Plan> {
         let tick = view.snapshot.header.tick;
+        self.sense(view, profile, tick);
         let due = match &self.current {
             None => true,
             Some(plan) => tick.saturating_sub(plan.since_turn) >= self.goal_cadence_turns,
         };
-        if !due && alarms.is_empty() {
+        // A trigger that started or cleared: what the rules would write now differs from the plan
+        // in force in the stances or the war it calls for.
+        let shifted = self.current.as_ref().is_some_and(|plan| {
+            let now = self.situation(profile, tick);
+            plan.stances != now.stances || plan.war_goals() != now.war
+        });
+        if !due && !shifted && alarms.is_empty() {
             return None;
         }
         let plan = self.standing_plan(profile, tick, alarms);
@@ -277,7 +380,8 @@ impl Orchestrator for ConstantStance {
     }
 
     /// Drop a plan the new epoch is earlier than, so the very next `plan` is due at the new tick
-    /// rather than waiting out a `since_turn` from a world that no longer exists.
+    /// rather than waiting out a `since_turn` from a world that no longer exists; and the trigger
+    /// state stamped after `tick` with it.
     fn forget_after(&mut self, tick: u64) {
         if self
             .current
@@ -286,28 +390,24 @@ impl Orchestrator for ConstantStance {
         {
             self.current = None;
         }
+        self.threat.forget_after(tick);
+        self.attack.forget_after(tick);
     }
 
     fn outfit(
         &mut self,
         view: &SeatView,
-        profile: &AiProfile,
+        _profile: &AiProfile,
         band: &PopulationCohortState,
         window: &BandLoadoutWindowState,
         demands: &[&Entry],
     ) -> Outfit {
-        // The weight of a requester's domain: the inverse of `WEIGHT_TO_SPECIALIST`.
-        let weight_of = |requester: SpecialistId| {
-            WEIGHT_TO_SPECIALIST
-                .iter()
-                .find(|(_, specialist)| *specialist == requester)
-                .map_or(0.0, |(key, _)| profile.weight(key))
-        };
-        let rank = |entry: &Entry| entry.demand.priority * weight_of(entry.demand.requester);
         let mut order: Vec<usize> = (0..demands.len()).collect();
         order.sort_by(|&a, &b| {
-            rank(demands[b])
-                .total_cmp(&rank(demands[a]))
+            demands[b]
+                .demand
+                .priority
+                .total_cmp(&demands[a].demand.priority)
                 .then_with(|| demands[a].demand.requester.cmp(demands[b].demand.requester))
         });
         let is_take = window.parent_band_id != GRANT_WINDOW;
@@ -462,13 +562,15 @@ impl Orchestrator for ConstantStance {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::instruments::decisions::GoalsRecord;
     use crate::orchestrator::AlarmKind;
-    use crate::profile::{AiProfiles, DEFAULT_DIFFICULTY};
+    use crate::profile::{builtin_tuning, AiProfiles, DEFAULT_DIFFICULTY};
     use crate::specialists::{SPECIALIST_FOOD, SPECIALIST_LAND};
     use crate::view::SeatMemory;
     use sim_runtime::WorldSnapshot;
 
     const SHIFT: f32 = 0.25;
+    const FACTION: u32 = 2;
 
     fn view_at(tick: u64) -> SeatView {
         let mut snapshot = WorldSnapshot::default();
@@ -481,6 +583,10 @@ mod tests {
 
     fn forager() -> AiProfile {
         AiProfiles::builtin().profile("forager").unwrap().clone()
+    }
+
+    fn rules(enabled: &[SpecialistId]) -> RulesOrchestrator {
+        RulesOrchestrator::new(FACTION, enabled, cadence(), builtin_tuning())
     }
 
     fn cadence() -> u64 {
@@ -523,8 +629,7 @@ mod tests {
     /// own proportions (17 : 8 over the 19 units left of 30 is 12 : 6, floored).
     #[test]
     fn outfit_grants_in_priority_order_and_pre_fills_material_on_a_grant_window() {
-        let mut orchestrator =
-            ConstantStance::new(&[SPECIALIST_FOOD, SPECIALIST_LAND], cadence(), SHIFT);
+        let mut orchestrator = rules(&[SPECIALIST_FOOD, SPECIALIST_LAND]);
         let mut view = a_view();
         view.snapshot.opening_loadout.material_defaults = vec![
             OpeningMaterialDefaultState {
@@ -537,8 +642,7 @@ mod tests {
             },
         ];
         let band = &view.snapshot.populations[0];
-        // Land's scout kit at 0.5 × 0.3 ranks under Food's baskets at 1.0 × 0.9 and its spears at
-        // 0.8 × 0.9; a carry of 10 (each fixture kit weighs one item) covers 8 baskets and 2 of
+        // Land's scout kit at priority 0.5 ranks under Food's baskets at 1.0 and its spears at 0.8; a carry of 10 (each fixture kit weighs one item) covers 8 baskets and 2 of
         // the 3 spears, and no scout kit (the fixture roster does not carry one either).
         let entries = [
             entry(
@@ -649,7 +753,7 @@ mod tests {
     /// smaller than what is left goes whole.
     #[test]
     fn outfit_fills_the_carry_the_demands_leave_with_the_pre_fill() {
-        let mut orchestrator = ConstantStance::new(&[SPECIALIST_FOOD], cadence(), SHIFT);
+        let mut orchestrator = rules(&[SPECIALIST_FOOD]);
         let mut view = a_view();
         let default = |id: &str, units: u32| OpeningMaterialDefaultState {
             material_id: id.to_owned(),
@@ -700,7 +804,7 @@ mod tests {
     /// pre-fill.
     #[test]
     fn outfit_caps_a_splinters_take_at_the_parents_supply_of_every_item() {
-        let mut orchestrator = ConstantStance::new(&[SPECIALIST_FOOD], cadence(), SHIFT);
+        let mut orchestrator = rules(&[SPECIALIST_FOOD]);
         let mut view = a_view();
         for kit in &mut view.snapshot.kits {
             if kit.id == HUNT_KIT {
@@ -774,47 +878,98 @@ mod tests {
     }
 
     #[test]
-    fn budgets_normalise_over_the_enabled_specialists_and_priorities_stay_raw() {
-        let mut orchestrator =
-            ConstantStance::new(&[SPECIALIST_FOOD, SPECIALIST_LAND], cadence(), SHIFT);
+    fn budgets_are_equal_shares_over_the_worker_spenders_and_priorities_are_one() {
+        let mut orchestrator = rules(&[SPECIALIST_FOOD, SPECIALIST_LAND]);
         let profile = forager();
         let memory = SeatMemory::default();
         let plan = orchestrator
             .plan(&view_at(1), &memory, &profile, &[])
             .expect("the first call plans");
-        assert_eq!(plan.stance, Stance::Consolidate);
-        let total: f32 = plan.budgets.values().map(|b| b.worker_share).sum();
-        assert!((total - 1.0).abs() < 1e-6, "shares sum to one: {total}");
-        assert!(plan.worker_share(SPECIALIST_FOOD) > plan.worker_share(SPECIALIST_LAND));
+        assert_eq!(plan.stances, vec![Stance::Growth]);
+        assert_eq!(plan.stance_token(), "growth");
+        assert!(plan.triggers.is_empty());
+        assert_eq!(plan.worker_share(SPECIALIST_FOOD), 0.5);
+        assert_eq!(plan.worker_share(SPECIALIST_LAND), 0.5);
         assert_eq!(
-            plan.priority(SPECIALIST_FOOD),
-            profile.weight("food_security")
+            plan.worker_share(SPECIALIST_WAR),
+            0.0,
+            "War spends no workers"
         );
+        assert_eq!(plan.priority(SPECIALIST_FOOD), 1.0);
+        assert_eq!(plan.priority(SPECIALIST_LAND), 1.0);
+        assert_eq!(plan.priority(SPECIALIST_WAR), 0.0, "no Military, no war");
+        assert_eq!(plan.war_goals(), None);
         assert_eq!(plan.since_turn, 1);
+        assert_eq!(plan.source, SOURCE_RULES);
+        assert_eq!(plan.reason, "growth people");
         // Only Food enabled: it holds the whole budget.
-        let mut solo = ConstantStance::new(&[SPECIALIST_FOOD], cadence(), SHIFT);
+        let mut solo = rules(&[SPECIALIST_FOOD]);
         let plan = solo.plan(&view_at(1), &memory, &profile, &[]).unwrap();
         assert_eq!(plan.worker_share(SPECIALIST_FOOD), 1.0);
         assert_eq!(plan.worker_share(SPECIALIST_LAND), 0.0);
     }
 
     #[test]
-    fn food_is_handed_the_profiles_goals_and_a_plan_without_food_carries_none() {
-        let profile = forager();
+    fn food_goals_are_the_active_purposes_over_the_profiles_reserve() {
         let memory = SeatMemory::default();
-        let mut orchestrator =
-            ConstantStance::new(&[SPECIALIST_FOOD, SPECIALIST_LAND], cadence(), SHIFT);
+        let tuning = builtin_tuning();
+        let profiles = AiProfiles::builtin();
+        let ask = |id: &str| {
+            let profile = profiles.profile(id).unwrap();
+            rules(&[SPECIALIST_FOOD, SPECIALIST_LAND])
+                .plan(&view_at(1), &memory, profile, &[])
+                .unwrap()
+                .food_goals()
+                .expect("Food is funded")
+        };
+        let forager = ask("forager");
+        let growth = tuning.purposes.growth;
+        assert_eq!(forager.net_income_per_turn, growth.net_income_per_turn);
+        assert_eq!(forager.ground_rung, growth.ground_rung);
+        assert_eq!(
+            forager.runway_turns,
+            profiles.profile("forager").unwrap().modifiers.reserve_turns
+        );
+        let warband = ask("warband");
+        assert_eq!(
+            warband.net_income_per_turn, tuning.purposes.military.net_income_per_turn,
+            "a military people holds only the food its purpose needs"
+        );
+        assert_eq!(warband.ground_rung, tuning.purposes.military.ground_rung);
+        assert_eq!(
+            warband.runway_turns,
+            profiles.profile("warband").unwrap().modifiers.reserve_turns
+        );
+        // Two primary stances without Growth take the largest income and the highest rung.
+        let mut both = profiles.profile("warband").unwrap().clone();
+        both.stances = vec![Stance::Military, Stance::Trade];
+        let plan = rules(&[SPECIALIST_FOOD])
+            .plan(&view_at(1), &memory, &both, &[])
+            .unwrap();
+        let goals = plan.food_goals().unwrap();
+        assert_eq!(
+            goals.net_income_per_turn,
+            tuning
+                .purposes
+                .military
+                .net_income_per_turn
+                .max(tuning.purposes.trade.net_income_per_turn)
+        );
+        assert_eq!(
+            goals.ground_rung,
+            tuning
+                .purposes
+                .military
+                .ground_rung
+                .max(tuning.purposes.trade.ground_rung)
+        );
+        // A plan without Food carries no goals; an alarm shifts budget, never the goals.
+        let profile = forager_profile();
+        let mut orchestrator = rules(&[SPECIALIST_FOOD, SPECIALIST_LAND]);
         let plan = orchestrator
             .plan(&view_at(1), &memory, &profile, &[])
             .unwrap();
-        let goals = plan.food_goals().expect("Food is funded, so it has goals");
-        assert_eq!(goals.net_income_per_turn, profile.goals.net_income_per_turn);
-        assert_eq!(goals.runway_turns, profile.goals.runway_turns);
-        assert_eq!(goals.ground_rung, profile.goals.ground_rung);
-        let record = plan.goals_record();
-        assert_eq!(record.len(), 1, "Land has no goals in v1: {record:?}");
-        assert_eq!(record[SPECIALIST_FOOD].ground_rung, "field");
-        // An alarm shifts budget, never the goals.
+        let goals = plan.food_goals().unwrap();
         let alarm = Alarm {
             specialist: SPECIALIST_LAND,
             kind: AlarmKind::LandShort,
@@ -824,17 +979,25 @@ mod tests {
             .plan(&view_at(2), &memory, &profile, &[alarm])
             .unwrap();
         assert_eq!(shifted.food_goals(), Some(goals));
-        // Food off the roster: no goals for it.
-        let mut land_only = ConstantStance::new(&[SPECIALIST_LAND], cadence(), SHIFT);
+        let record = plan.goals_record();
+        assert_eq!(record.len(), 1, "no war, no Land goals: {record:?}");
+        let mut land_only = orchestrator_for_land();
         let plan = land_only.plan(&view_at(1), &memory, &profile, &[]).unwrap();
         assert_eq!(plan.food_goals(), None);
         assert_eq!(Plan::pass_through(1).food_goals(), None);
     }
 
+    fn forager_profile() -> AiProfile {
+        forager()
+    }
+
+    fn orchestrator_for_land() -> RulesOrchestrator {
+        rules(&[SPECIALIST_LAND])
+    }
+
     #[test]
     fn it_replans_on_its_cadence_and_not_before() {
-        let mut orchestrator =
-            ConstantStance::new(&[SPECIALIST_FOOD, SPECIALIST_LAND], cadence(), SHIFT);
+        let mut orchestrator = rules(&[SPECIALIST_FOOD, SPECIALIST_LAND]);
         let profile = forager();
         let memory = SeatMemory::default();
         assert!(orchestrator
@@ -851,8 +1014,7 @@ mod tests {
 
     #[test]
     fn an_alarm_shifts_budget_to_the_alarming_specialist_and_the_next_cadence_reverts_it() {
-        let mut orchestrator =
-            ConstantStance::new(&[SPECIALIST_FOOD, SPECIALIST_LAND], cadence(), SHIFT);
+        let mut orchestrator = rules(&[SPECIALIST_FOOD, SPECIALIST_LAND]);
         let profile = forager();
         let memory = SeatMemory::default();
         let base = orchestrator
@@ -876,10 +1038,237 @@ mod tests {
             (total - 1.0).abs() < 1e-6,
             "the shift is a transfer, not a grant"
         );
-        assert_eq!(shifted.stance, base.stance, "the stance never moves");
+        assert_eq!(
+            shifted.stances, base.stances,
+            "an alarm never moves the stance"
+        );
         let reverted = orchestrator
             .plan(&view_at(2 + cadence()), &memory, &profile, &[])
             .expect("the cadence came round");
         assert_eq!(reverted.budgets, base.budgets);
+    }
+
+    // ---- the triggers -------------------------------------------------------------------------
+
+    use crate::view::VISIBILITY_ACTIVE;
+    use sim_runtime::{PopulationCohortState, SightedArmyState, UnitState};
+
+    const OWN_BAND: u64 = 10;
+    const RIVAL_BAND: u64 = 50;
+    const RASTER: u32 = 40;
+
+    /// A world with one own band (able to field 10) and one rival band 3 tiles out.
+    fn world(tick: u64) -> SeatView {
+        let mut view = view_at(tick);
+        let snapshot = &mut view.snapshot;
+        snapshot.visibility_raster.width = RASTER;
+        snapshot.visibility_raster.height = RASTER;
+        snapshot.visibility_raster.samples = vec![VISIBILITY_ACTIVE; (RASTER * RASTER) as usize];
+        snapshot.populations = vec![
+            PopulationCohortState {
+                band_id: OWN_BAND,
+                faction: FACTION,
+                size: 40,
+                war_party_max: 10,
+                ..Default::default()
+            },
+            PopulationCohortState {
+                band_id: RIVAL_BAND,
+                faction: 5,
+                current_x: 3,
+                size: 20,
+                ..Default::default()
+            },
+        ];
+        view
+    }
+
+    fn raiding(id: &str) -> AiProfile {
+        AiProfiles::builtin().profile(id).unwrap().clone()
+    }
+
+    fn army_at(view: &mut SeatView, warriors: u32, x: u32) {
+        view.snapshot.sighted_armies = vec![SightedArmyState {
+            unit: 41,
+            faction: 5,
+            size: warriors,
+            x,
+            in_sight: true,
+            ..Default::default()
+        }];
+    }
+
+    /// **A threat shifts a growth people to Military, sizes the defence to the strongest army, and
+    /// clears after the quiet turns** — each shift a re-plan on its own turn, off the cadence.
+    #[test]
+    fn a_threat_shifts_the_stance_to_military_and_clears_after_the_quiet_turns() {
+        let memory = SeatMemory::default();
+        let mut orchestrator = rules(&[SPECIALIST_FOOD, SPECIALIST_LAND]);
+        let profile = forager(); // never raids: only the threat can shift it
+        let calm = orchestrator
+            .plan(&world(1), &memory, &profile, &[])
+            .unwrap();
+        assert_eq!(calm.stances, vec![Stance::Growth]);
+        let mut threatened = world(2);
+        army_at(&mut threatened, 6, 4);
+        let plan = orchestrator
+            .plan(&threatened, &memory, &profile, &[])
+            .expect("a threat re-plans on the turn it starts");
+        assert_eq!(plan.stance_token(), "growth+military");
+        assert_eq!(plan.priority(SPECIALIST_WAR), 1.0);
+        let wanted = (6.0 * profile.modifiers.fight_odds).ceil() as u32;
+        assert_eq!(
+            plan.war_goals(),
+            Some(WarGoals {
+                aim: WarAim::Defend,
+                army_wanted: wanted
+            })
+        );
+        assert_eq!(plan.triggers.len(), 1);
+        assert!(plan.triggers[0].starts_with("threat: army 41 (6 warriors) 4 hexes"));
+        assert!(plan
+            .reason
+            .starts_with("growth people; military while threat:"));
+        // Growth is still active, so the food goals are growth's.
+        assert_eq!(
+            plan.food_goals().unwrap().net_income_per_turn,
+            builtin_tuning().purposes.growth.net_income_per_turn
+        );
+        // The army leaves: the trigger holds through the quiet turns, then clears — off cadence.
+        let clear = u64::from(builtin_tuning().threat_clear_turns);
+        assert!(clear < cadence(), "the clear is off the cadence");
+        assert!(orchestrator
+            .plan(&world(2 + clear - 1), &memory, &profile, &[])
+            .is_none());
+        let back = orchestrator
+            .plan(&world(2 + clear), &memory, &profile, &[])
+            .expect("the trigger cleared");
+        assert_eq!(back.stances, vec![Stance::Growth]);
+        assert!(back.triggers.is_empty() && back.war_goals().is_none());
+        assert_eq!(back.priority(SPECIALIST_WAR), 0.0);
+    }
+
+    #[test]
+    fn a_rewound_world_forgets_the_threat() {
+        let memory = SeatMemory::default();
+        let mut orchestrator = rules(&[SPECIALIST_FOOD]);
+        let profile = forager();
+        let mut threatened = world(30);
+        army_at(&mut threatened, 6, 4);
+        assert!(orchestrator
+            .plan(&threatened, &memory, &profile, &[])
+            .unwrap()
+            .stances
+            .contains(&Stance::Military));
+        orchestrator.forget_after(1);
+        let plan = orchestrator
+            .plan(&world(1), &memory, &profile, &[])
+            .unwrap();
+        assert_eq!(plan.stances, vec![Stance::Growth]);
+    }
+
+    /// **An expansionist raiding people plans an attack on the target `War` would pick**, holds the
+    /// plan while the target stands, ends it when a unit has gone and come home, and rests.
+    #[test]
+    fn an_expansionist_raider_plans_an_attack_makes_it_and_rests() {
+        let memory = SeatMemory::default();
+        let mut orchestrator = rules(&[SPECIALIST_FOOD, SPECIALIST_LAND]);
+        let profile = raiding("rover");
+        let plan = orchestrator
+            .plan(&world(1), &memory, &profile, &[])
+            .unwrap();
+        assert_eq!(plan.stance_token(), "growth+military");
+        assert_eq!(plan.triggers, vec!["planned attack: band 50 (size 20)"]);
+        let goals = plan.war_goals().expect("an attack is a war goal");
+        assert_eq!(goals.aim, WarAim::Attack { band: RIVAL_BAND });
+        let people_per_warrior = builtin_tuning().war_people_per_warrior;
+        assert_eq!(
+            goals.army_wanted,
+            ((20.0 / people_per_warrior * profile.modifiers.fight_odds).ceil() as u32)
+                .max(builtin_tuning().war_min_warriors_to_raid)
+        );
+        let record = plan.goals_record();
+        assert!(matches!(
+            &record[SPECIALIST_WAR],
+            GoalsRecord::War { aim, target_band: Some(RIVAL_BAND), .. } if aim == "attack"
+        ));
+        // A unit goes (no re-plan: nothing about the stances or the goals changed) ...
+        let mut away = world(2);
+        away.snapshot.army = vec![UnitState {
+            id: 1,
+            kind: "war_party".to_owned(),
+            status: "marching".to_owned(),
+            ..Default::default()
+        }];
+        assert!(orchestrator.plan(&away, &memory, &profile, &[]).is_none());
+        // ... and comes home: the attack is made, the rover shifts back off Military.
+        let home = orchestrator
+            .plan(&world(3), &memory, &profile, &[])
+            .expect("the attack ended");
+        assert_eq!(home.stances, vec![Stance::Growth]);
+        assert_eq!(home.war_goals(), None);
+        // The rest: no new attack until attack_rest_turns have passed.
+        let rest = u64::from(builtin_tuning().attack_rest_turns);
+        assert!(orchestrator
+            .plan(&world(3 + rest - 1), &memory, &profile, &[])
+            .is_none_or(|plan| plan.war_goals().is_none()));
+        let again = orchestrator
+            .plan(&world(3 + rest), &memory, &profile, &[])
+            .expect("rested: the next attack is planned");
+        assert!(again.war_goals().is_some());
+    }
+
+    /// A people that will not raid, or does not expand, never plans an attack however weak the
+    /// neighbour; and a military people with no trigger holds no war goals.
+    #[test]
+    fn only_an_expansionist_raiding_people_plans_an_attack() {
+        let memory = SeatMemory::default();
+        for id in ["forager", "garrison", "trader"] {
+            let profile = raiding(id);
+            let plan = rules(&[SPECIALIST_FOOD])
+                .plan(&world(1), &memory, &profile, &[])
+                .unwrap();
+            assert_eq!(plan.war_goals(), None, "{id}");
+            assert!(plan.triggers.is_empty(), "{id}");
+        }
+        let warband = raiding("warband");
+        assert!(rules(&[SPECIALIST_FOOD])
+            .plan(&world(1), &memory, &warband, &[])
+            .unwrap()
+            .war_goals()
+            .is_some());
+        // A military people's War is already on its priority; with no trigger it holds no goals.
+        let calm = {
+            let mut view = world(1);
+            view.snapshot.populations.pop();
+            view
+        };
+        let plan = rules(&[SPECIALIST_FOOD])
+            .plan(&calm, &memory, &warband, &[])
+            .unwrap();
+        assert_eq!(plan.stances, vec![Stance::Military]);
+        assert_eq!(plan.priority(SPECIALIST_WAR), 1.0);
+        assert_eq!(plan.war_goals(), None);
+    }
+
+    /// When both an attack and a threat hold, the aim is the attack and the army the larger.
+    #[test]
+    fn an_attack_and_a_threat_together_aim_at_the_attack_and_want_the_larger_army() {
+        let memory = SeatMemory::default();
+        let profile = raiding("warband");
+        let mut view = world(1);
+        let giants = 30;
+        army_at(&mut view, giants, 4);
+        let plan = rules(&[SPECIALIST_FOOD])
+            .plan(&view, &memory, &profile, &[])
+            .unwrap();
+        let goals = plan.war_goals().unwrap();
+        assert_eq!(goals.aim, WarAim::Attack { band: RIVAL_BAND });
+        assert_eq!(
+            goals.army_wanted,
+            (giants as f32 * profile.modifiers.fight_odds).ceil() as u32
+        );
+        assert_eq!(plan.triggers.len(), 2);
+        assert_eq!(plan.stances, vec![Stance::Military], "already primary");
     }
 }

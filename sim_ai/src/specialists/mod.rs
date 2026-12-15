@@ -14,6 +14,7 @@ pub mod dealings;
 pub mod food;
 pub mod land;
 pub mod scripted;
+pub mod targeting;
 pub mod war;
 
 use std::fmt::Display;

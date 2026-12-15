@@ -344,6 +344,7 @@ pub fn resolve_in_force(turns: &mut [Turn]) {
                 since_tick: record.since_tick,
                 budgets: record.budgets.clone(),
                 priorities: record.priorities.clone(),
+                triggers: record.triggers.clone(),
                 goals: record.goals.clone(),
                 source: record.source.clone(),
                 reason: record.reason.clone(),
@@ -468,20 +469,21 @@ mod tests {
             }),
             DecisionRecord::Plan(PlanRecord {
                 tick: TICKS[0],
-                stance: "consolidate".into(),
+                stance: "growth+military".into(),
                 since_tick: TICKS[0],
                 budgets: BTreeMap::from([("food".to_owned(), 1.0)]),
                 priorities: BTreeMap::new(),
+                triggers: vec!["threat: army 41 (6 warriors) 3 hexes from band 2".to_owned()],
                 goals: BTreeMap::from([(
                     "food".to_owned(),
-                    GoalsRecord {
+                    GoalsRecord::Food {
                         net_income_per_turn: 1.0,
                         runway_turns: 12.0,
                         ground_rung: "field".to_owned(),
                     },
                 )]),
-                source: "constant".to_owned(),
-                reason: "the consolidate archetype's plan".to_owned(),
+                source: "rules".to_owned(),
+                reason: "growth people; military while threat: army 41".to_owned(),
             }),
             a_decision(TICKS[0], Outcome::Accepted),
             DecisionRecord::Ready(ReadyRecord { tick: TICKS[0] }),
@@ -551,7 +553,11 @@ mod tests {
             .plan_in_force
             .as_ref()
             .expect("resolved to the record");
-        assert_eq!(in_force.stance, "consolidate");
+        assert_eq!(in_force.stance, "growth+military");
+        assert_eq!(
+            in_force.triggers,
+            vec!["threat: army 41 (6 warriors) 3 hexes from band 2"]
+        );
         assert_eq!(in_force.since_tick, TICKS[0]);
         assert_eq!(in_force.budgets.get("food"), Some(&1.0));
         let second = &turns[1];

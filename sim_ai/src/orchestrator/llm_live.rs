@@ -2,14 +2,14 @@
 //! goals (`docs/plan_ai_driver.md` §3, §9; `docs/plan_ai_opponents.md` §5). It implements
 //! [`Orchestrator`], so nothing below the plan changes when the model does.
 //!
-//! It wraps a [`ConstantStance`], which supplies everything the model does not: the plan a failed
+//! It wraps a [`RulesOrchestrator`], which supplies everything the model does not: the plan a failed
 //! or late reply falls back to, the alarm shift, the base a model's numbers are written over, and
 //! the outfit resolution (**always delegated unchanged** — the model never sees a loadout).
 //!
 //! **When it asks**: on the first `plan` after a start or a rewind; every `goal_cadence_turns`
 //! after the last ask; and on a *rising edge* — an alarm kind this tick that the previous `plan`
 //! call did not carry. A persistent alarm is not a reason to ask: it re-plans the plan in force
-//! with the alarm shift (`llm_alarm`), as `ConstantStance` treats its own base plan.
+//! with the alarm shift (`llm_alarm`), as `RulesOrchestrator` treats its own base plan.
 //!
 //! **How it asks**: a worker thread owns the HTTP call; `plan` sends the ask and waits
 //! `tuning.llm.reply_wait_seconds`. A reply in time is evaluated and adopted. Otherwise the
@@ -30,15 +30,15 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use tracing::{info, warn};
 
-use super::constant::ConstantStance;
 use super::llm::{
-    band_reports, digest, llm_plan_schema_text, parse_reply, LlmPlan, PlanShown, StanceScores,
-    INCOME_GOAL_MAX, INCOME_GOAL_MIN, PRIORITY_MAX, PRIORITY_MIN, REASON_MAX_CHARS,
-    RUNWAY_GOAL_MAX, RUNWAY_GOAL_MIN, SHARE_MAX, SHARE_MIN, STANCE_SCORE_MAX, STANCE_SCORE_MIN,
-    SYSTEM_PROMPT,
+    band_reports, default_llm_stance, digest, llm_plan_schema_text, parse_reply, LlmPlan,
+    LlmStance, PlanShown, StanceScores, INCOME_GOAL_MAX, INCOME_GOAL_MIN, PRIORITY_MAX,
+    PRIORITY_MIN, REASON_MAX_CHARS, RUNWAY_GOAL_MAX, RUNWAY_GOAL_MIN, SHARE_MAX, SHARE_MIN,
+    STANCE_SCORE_MAX, STANCE_SCORE_MIN, SYSTEM_PROMPT,
 };
+use super::rules::RulesOrchestrator;
 use super::{
-    Alarm, FoodGoals, Goals, Orchestrator, Outfit, Plan, Stance, SOURCE_LLM, SOURCE_LLM_ALARM,
+    Alarm, FoodGoals, Goals, Orchestrator, Outfit, Plan, SOURCE_LLM, SOURCE_LLM_ALARM,
     SOURCE_LLM_FALLBACK,
 };
 use crate::bench::measures::{read_jsonl, MeasureError};
@@ -391,6 +391,8 @@ struct Evaluated {
     plan: Plan,
     scores: StanceScores,
     clamped: Vec<String>,
+    /// The model's stance after the commitment margin.
+    stance: LlmStance,
 }
 
 /// `value` clamped to `min..=max`, naming it in `clamped` when it moved. A non-finite value is
@@ -410,9 +412,9 @@ fn clamp_value(name: &str, value: f32, min: f32, max: f32, clamped: &mut Vec<Str
 /// The stance a model's scores move the seat to, from the stance `current` in force: the best
 /// score wins (a tie keeps `current`), but only when it beats `current`'s by `commitment` — the
 /// profile's switch margin (`plan_ai_driver.md` §3).
-pub fn stance_with_margin(scores: &StanceScores, current: Stance, commitment: f32) -> Stance {
+pub fn stance_with_margin(scores: &StanceScores, current: LlmStance, commitment: f32) -> LlmStance {
     let mut best = current;
-    for candidate in [Stance::Expand, Stance::Consolidate, Stance::Seek] {
+    for candidate in [LlmStance::Expand, LlmStance::Consolidate, LlmStance::Seek] {
         if scores.of(candidate) > scores.of(best) {
             best = candidate;
         }
@@ -425,14 +427,14 @@ pub fn stance_with_margin(scores: &StanceScores, current: Stance, commitment: f3
 }
 
 /// The plan a `reply` makes over `base` (the profile's plan, no alarm shift), the stance chosen
-/// with the commitment margin from `current`. Returns the plan, the clamped scores and what was
-/// clamped.
+/// with the commitment margin from `current`. Returns the plan, the clamped scores, what was
+/// clamped and the model's stance after the margin.
 fn plan_from_reply(
     reply: &LlmPlan,
     mut base: Plan,
-    current: Stance,
+    current: LlmStance,
     commitment: f32,
-) -> (Plan, StanceScores, Vec<String>) {
+) -> (Plan, StanceScores, Vec<String>, LlmStance) {
     let mut clamped = Vec::new();
     let scores = StanceScores {
         expand: clamp_value(
@@ -545,14 +547,14 @@ fn plan_from_reply(
             }),
         );
     }
-    base.stance = stance_with_margin(&scores, current, commitment);
+    let stance = stance_with_margin(&scores, current, commitment);
     let said: String = reply.reason.chars().take(REASON_MAX_CHARS).collect();
     if said.chars().count() < reply.reason.chars().count() {
         clamped.push(format!("reason cut to {REASON_MAX_CHARS} characters"));
     }
     base.reason = format!("{REASON_PREFIX}{said}");
     base.source = SOURCE_LLM;
-    (base, scores, clamped)
+    (base, scores, clamped, stance)
 }
 
 fn scores_record(scores: &StanceScores) -> StanceScoresRecord {
@@ -568,7 +570,7 @@ fn scores_record(scores: &StanceScores) -> StanceScoresRecord {
 // =================================================================================================
 
 pub struct LlmOrchestrator {
-    constant: ConstantStance,
+    constant: RulesOrchestrator,
     faction: u32,
     profile_id: String,
     model: String,
@@ -576,6 +578,9 @@ pub struct LlmOrchestrator {
     source: Source,
     /// The plan in force *before* any alarm shift — what a re-plan on an alarm starts from.
     base: Option<Plan>,
+    /// The model's stance in force (`expand` / `consolidate` / `seek`, its own scoring model —
+    /// distinct from the plan's `stances`, the rules' purposes).
+    stance_held: Option<LlmStance>,
     /// The turn the stance in force was taken up — what the model is shown beside it.
     stance_since: Option<u64>,
     last_ask_tick: Option<u64>,
@@ -593,7 +598,7 @@ impl LlmOrchestrator {
     /// An orchestrator asking the model at `tuning.endpoint`, or — with `replay` — answering from
     /// a previous run's `decisions.jsonl` with no network.
     pub fn new(
-        constant: ConstantStance,
+        constant: RulesOrchestrator,
         faction: u32,
         profile_id: &str,
         tuning: &LlmTuning,
@@ -614,7 +619,7 @@ impl LlmOrchestrator {
     }
 
     fn with_source(
-        constant: ConstantStance,
+        constant: RulesOrchestrator,
         faction: u32,
         profile_id: &str,
         tuning: &LlmTuning,
@@ -628,6 +633,7 @@ impl LlmOrchestrator {
             reply_wait: Duration::from_secs_f32(tuning.reply_wait_seconds),
             source,
             base: None,
+            stance_held: None,
             stance_since: None,
             last_ask_tick: None,
             previous_alarms: BTreeSet::new(),
@@ -638,11 +644,10 @@ impl LlmOrchestrator {
         }
     }
 
-    /// The stance in force: the plan's, or the archetype's before any plan.
-    fn stance_in_force(&self, profile: &AiProfile) -> Stance {
-        self.base
-            .as_ref()
-            .map_or_else(|| profile.archetype.stance(), |plan| plan.stance)
+    /// The stance in force: the model's last, or the profile's default before any plan.
+    fn stance_in_force(&self, profile: &AiProfile) -> LlmStance {
+        self.stance_held
+            .unwrap_or_else(|| default_llm_stance(profile))
     }
 
     fn record_base(&self, tick: u64, outcome: &str, prompt: String) -> LlmRecord {
@@ -667,7 +672,7 @@ impl LlmOrchestrator {
         let reply =
             parse_reply(raw).map_err(|err| format!("{ERROR_PARSE}{ERROR_SEPARATOR}{err}"))?;
         let base = self.constant.base_standing_plan(profile, tick);
-        let (plan, scores, clamped) = plan_from_reply(
+        let (plan, scores, clamped, stance) = plan_from_reply(
             &reply,
             base,
             self.stance_in_force(profile),
@@ -677,6 +682,7 @@ impl LlmOrchestrator {
             plan,
             scores,
             clamped,
+            stance,
         })
     }
 
@@ -685,7 +691,6 @@ impl LlmOrchestrator {
     /// switched back by a missed reply, which would be churn the margin exists to prevent.
     fn fallback_base(&self, profile: &AiProfile, tick: u64, why: &str) -> Plan {
         let mut plan = self.constant.base_standing_plan(profile, tick);
-        plan.stance = self.stance_in_force(profile);
         plan.reason = format!("llm fallback ({why}): {}", plan.reason);
         plan.source = SOURCE_LLM_FALLBACK;
         plan
@@ -693,14 +698,11 @@ impl LlmOrchestrator {
 
     /// Adopt `plan` as the plan in force, with `alarms` answered by the budget shift. Returns the
     /// plan to hand the brain.
-    fn adopt(&mut self, plan: Plan, alarms: &[Alarm]) -> Plan {
-        if self
-            .base
-            .as_ref()
-            .is_none_or(|held| held.stance != plan.stance)
-        {
+    fn adopt(&mut self, plan: Plan, stance: LlmStance, alarms: &[Alarm]) -> Plan {
+        if self.base.is_none() || self.stance_held != Some(stance) {
             self.stance_since = Some(plan.since_turn);
         }
+        self.stance_held = Some(stance);
         self.base = Some(plan.clone());
         self.shifted(plan, alarms)
     }
@@ -765,11 +767,11 @@ impl LlmOrchestrator {
                 record.outcome = OUTCOME_LATE.to_owned();
                 record.adopted_tick = Some(tick);
                 record.stance_scores = Some(scores_record(&evaluated.scores));
-                record.stance = Some(evaluated.plan.stance.as_str().to_owned());
+                record.stance = Some(evaluated.stance.as_str().to_owned());
                 record.clamped = evaluated.clamped;
                 record.reason = evaluated.plan.reason.clone();
                 self.records.push(DecisionRecord::Llm(record));
-                Some(self.adopt(evaluated.plan, alarms))
+                Some(self.adopt(evaluated.plan, evaluated.stance, alarms))
             }
         }
     }
@@ -787,8 +789,8 @@ impl LlmOrchestrator {
         // Only the stance in force is shown, never the numbers: shown the whole plan, a model
         // copies it, and the stance is the one part of the plan a model should weigh keeping.
         let shown = match (&self.base, self.stance_since) {
-            (Some(held), Some(since)) => PlanShown::Stance {
-                stance: held.stance,
+            (Some(_), Some(since)) => PlanShown::Stance {
+                stance: self.stance_in_force(profile),
                 since,
             },
             _ => PlanShown::Nothing,
@@ -828,6 +830,7 @@ impl LlmOrchestrator {
 
         let mut record = self.record_base(tick, OUTCOME_FALLBACK, prompt);
         record.adopted_tick = Some(tick);
+        let mut stance = self.stance_in_force(profile);
         let plan = match answer {
             Answer::Reply(reply) => {
                 self.pending = None;
@@ -840,9 +843,10 @@ impl LlmOrchestrator {
                             Ok(evaluated) => {
                                 record.outcome = OUTCOME_ADOPTED.to_owned();
                                 record.stance_scores = Some(scores_record(&evaluated.scores));
-                                record.stance = Some(evaluated.plan.stance.as_str().to_owned());
+                                record.stance = Some(evaluated.stance.as_str().to_owned());
                                 record.clamped = evaluated.clamped;
                                 record.reason = evaluated.plan.reason.clone();
+                                stance = evaluated.stance;
                                 evaluated.plan
                             }
                             Err(error) => self.failed(&mut record, error, profile, tick),
@@ -869,7 +873,7 @@ impl LlmOrchestrator {
             }
         };
         self.records.push(DecisionRecord::Llm(record));
-        self.adopt(plan, alarms)
+        self.adopt(plan, stance, alarms)
     }
 
     /// Fill `record` for a failed ask and return the rules' plan to adopt instead.
@@ -883,7 +887,7 @@ impl LlmOrchestrator {
         let plan = self.fallback_base(profile, tick, &error);
         record.error = Some(error);
         record.reason = plan.reason.clone();
-        record.stance = Some(plan.stance.as_str().to_owned());
+        record.stance = Some(self.stance_in_force(profile).as_str().to_owned());
         plan
     }
 }
@@ -897,6 +901,7 @@ impl Orchestrator for LlmOrchestrator {
         alarms: &[Alarm],
     ) -> Option<Plan> {
         let tick = view.tick();
+        self.constant.sense(view, profile, tick);
         let kinds: BTreeSet<&'static str> =
             alarms.iter().map(|alarm| alarm.kind.as_str()).collect();
         let rising = kinds.difference(&self.previous_alarms).next().is_some();
@@ -930,9 +935,11 @@ impl Orchestrator for LlmOrchestrator {
         adopted
     }
 
-    fn forget_after(&mut self, _tick: u64) {
+    fn forget_after(&mut self, tick: u64) {
         self.base = None;
+        self.stance_held = None;
         self.stance_since = None;
+        self.constant.forget_after(tick);
         self.pending = None;
         self.last_ask_tick = None;
         self.previous_alarms.clear();
@@ -966,7 +973,7 @@ pub fn replay_file(seat_dir: &Path) -> std::path::PathBuf {
 mod tests {
     use super::*;
     use crate::orchestrator::AlarmKind;
-    use crate::profile::AiProfiles;
+    use crate::profile::{builtin_tuning, AiProfiles};
     use crate::specialists::SpecialistId;
     use sim_runtime::WorldSnapshot;
     use std::io::{Read, Write};
@@ -977,7 +984,6 @@ mod tests {
     const FACTION: u32 = 1;
     const ROSTER: [SpecialistId; 2] = [SPECIALIST_FOOD, SPECIALIST_LAND];
     const CADENCE: u64 = 8;
-    const SHIFT: f32 = 0.25;
     /// A reply wait short enough that a test waits on it without noticing.
     const TEST_WAIT_SECONDS: f32 = 0.05;
     /// A server delay that outlasts [`TEST_WAIT_SECONDS`] by a margin.
@@ -1004,8 +1010,8 @@ mod tests {
         tuning
     }
 
-    fn constant() -> ConstantStance {
-        ConstantStance::new(&ROSTER, CADENCE, SHIFT)
+    fn constant() -> RulesOrchestrator {
+        RulesOrchestrator::new(FACTION, &ROSTER, CADENCE, builtin_tuning())
     }
 
     fn alarm(kind: AlarmKind, tick: u64) -> Alarm {
@@ -1031,7 +1037,7 @@ mod tests {
         .to_string()
     }
 
-    /// A model that likes consolidate (the forager's archetype) a little.
+    /// A model that likes consolidate (the forager's default stance) a little.
     fn calm_reply() -> String {
         reply_text([0.2, 0.7, 0.1], 0.6, 0.4)
     }
@@ -1090,7 +1096,7 @@ mod tests {
         wild.food_goals.runway_turns = 0.0;
         wild.food_goals.net_income_per_turn = 99.0;
         let base = constant().base_standing_plan(&profile, 3);
-        let (plan, scores, clamped) = plan_from_reply(&wild, base, Stance::Consolidate, 0.0);
+        let (plan, scores, clamped, _) = plan_from_reply(&wild, base, LlmStance::Consolidate, 0.0);
         assert_eq!(scores.expand, STANCE_SCORE_MAX);
         assert_eq!(scores.consolidate, STANCE_SCORE_MIN);
         // 1.5 -> 1.0 then 1.0 : 0.5 renormalised.
@@ -1117,19 +1123,19 @@ mod tests {
         let zero = parsed(&reply_text([0.1, 0.8, 0.1], 0.0, 0.0));
         let base = constant().base_standing_plan(&profile, 3);
         let kept = base.worker_share(SPECIALIST_FOOD);
-        let (plan, _, _) = plan_from_reply(&zero, base, Stance::Consolidate, 0.0);
+        let (plan, _, _, _) = plan_from_reply(&zero, base, LlmStance::Consolidate, 0.0);
         assert_eq!(plan.worker_share(SPECIALIST_FOOD), kept);
     }
 
     #[test]
     fn a_specialist_off_the_roster_leaves_the_other_the_whole_share() {
         let profile = forager();
-        let solo = ConstantStance::new(&[SPECIALIST_LAND], CADENCE, SHIFT);
+        let solo = RulesOrchestrator::new(FACTION, &[SPECIALIST_LAND], CADENCE, builtin_tuning());
         let reply = parsed(&reply_text([0.1, 0.8, 0.1], 0.9, 0.1));
-        let (plan, _, _) = plan_from_reply(
+        let (plan, _, _, _) = plan_from_reply(
             &reply,
             solo.base_standing_plan(&profile, 1),
-            Stance::Consolidate,
+            LlmStance::Consolidate,
             0.0,
         );
         assert_eq!(plan.worker_share(SPECIALIST_LAND), 1.0);
@@ -1145,12 +1151,12 @@ mod tests {
         };
         // 0.8 beats 0.5 by 0.3: a margin of 0.2 switches, 0.4 holds.
         assert_eq!(
-            stance_with_margin(&scores, Stance::Consolidate, 0.2),
-            Stance::Expand
+            stance_with_margin(&scores, LlmStance::Consolidate, 0.2),
+            LlmStance::Expand
         );
         assert_eq!(
-            stance_with_margin(&scores, Stance::Consolidate, 0.4),
-            Stance::Consolidate
+            stance_with_margin(&scores, LlmStance::Consolidate, 0.4),
+            LlmStance::Consolidate
         );
         // A tie keeps the current stance, margin or none.
         let tied = StanceScores {
@@ -1159,17 +1165,17 @@ mod tests {
             seek: 0.0,
         };
         assert_eq!(
-            stance_with_margin(&tied, Stance::Consolidate, 0.0),
-            Stance::Consolidate
+            stance_with_margin(&tied, LlmStance::Consolidate, 0.0),
+            LlmStance::Consolidate
         );
         assert_eq!(
-            stance_with_margin(&tied, Stance::Expand, 0.0),
-            Stance::Expand
+            stance_with_margin(&tied, LlmStance::Expand, 0.0),
+            LlmStance::Expand
         );
     }
 
     #[test]
-    fn before_any_plan_the_archetype_is_the_stance_in_force() {
+    fn before_any_plan_the_profiles_default_is_the_stance_in_force() {
         // The forager is a consolidator. Expand outscoring it by less than its commitment holds.
         let profile = forager();
         assert!(profile.commitment > 0.0);
@@ -1180,7 +1186,7 @@ mod tests {
             &reply_text([just_under, 0.5, 0.0], 0.5, 0.5),
         )]);
         let plan = plan_at(&mut orchestrator, 1, &[]).unwrap();
-        assert_eq!(plan.stance, Stance::Consolidate);
+        assert_eq!(orchestrator.stance_held, Some(LlmStance::Consolidate));
         assert_eq!(plan.source, SOURCE_LLM);
         assert!(plan.reason.starts_with(REASON_PREFIX));
         let over = 0.5 + margin * 2.0;
@@ -1188,10 +1194,8 @@ mod tests {
             1,
             &reply_text([over.min(1.0), 0.5 - margin, 0.0], 0.5, 0.5),
         )]);
-        assert_eq!(
-            plan_at(&mut orchestrator, 1, &[]).unwrap().stance,
-            Stance::Expand
-        );
+        plan_at(&mut orchestrator, 1, &[]).unwrap();
+        assert_eq!(orchestrator.stance_held, Some(LlmStance::Expand));
     }
 
     #[test]
@@ -1305,13 +1309,11 @@ mod tests {
             ),
             recorded(1 + CADENCE, "not json"),
         ]);
-        assert_eq!(
-            plan_at(&mut orchestrator, 1, &[]).unwrap().stance,
-            Stance::Expand
-        );
+        plan_at(&mut orchestrator, 1, &[]).unwrap();
+        assert_eq!(orchestrator.stance_held, Some(LlmStance::Expand));
         let fallback = plan_at(&mut orchestrator, 1 + CADENCE, &[]).unwrap();
         assert_eq!(fallback.source, SOURCE_LLM_FALLBACK);
-        assert_eq!(fallback.stance, Stance::Expand);
+        assert_eq!(orchestrator.stance_held, Some(LlmStance::Expand));
     }
 
     #[test]
@@ -1365,23 +1367,16 @@ mod tests {
     }
 
     #[test]
-    fn the_uniform_mode_funds_every_specialist_equally() {
-        let uniform = constant().uniform();
-        let plan = uniform.base_standing_plan(&forager(), 1);
+    fn the_base_plan_funds_the_worker_spenders_equally_under_the_rules_source() {
+        let plan = constant().base_standing_plan(&forager(), 1);
         assert_eq!(
             plan.worker_share(SPECIALIST_FOOD),
             plan.worker_share(SPECIALIST_LAND)
         );
-        assert_eq!(plan.source, super::super::SOURCE_UNIFORM);
-        let weighted = constant().base_standing_plan(&forager(), 1);
-        assert_ne!(
-            weighted.worker_share(SPECIALIST_FOOD),
-            weighted.worker_share(SPECIALIST_LAND),
-            "the forager's weights are unequal"
-        );
+        assert_eq!(plan.source, super::super::SOURCE_RULES);
         assert_eq!(
-            plan.priorities, weighted.priorities,
-            "priorities are the profile's"
+            plan.priority(SPECIALIST_FOOD),
+            plan.priority(SPECIALIST_LAND)
         );
     }
 

@@ -1177,8 +1177,9 @@ mod tests {
                 since_tick: tick,
                 budgets: BTreeMap::from([(FOOD.to_owned(), food_budget)]),
                 priorities: BTreeMap::new(),
+                triggers: Vec::new(),
                 goals: BTreeMap::new(),
-                source: "constant".to_owned(),
+                source: "rules".to_owned(),
                 reason: String::new(),
             })
         };

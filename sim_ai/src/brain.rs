@@ -9,7 +9,7 @@
 //! |---|---|---|---|
 //! | [`PassBrain`] | none | none | emits only `ready` — the **control** |
 //! | [`ScriptedBrain`] | none | `Scripted` | pass-through — the **fixture** |
-//! | [`UtilityBrain`] | `ConstantStance` | `Food`, `Land` | the six steps — the opponent |
+//! | [`UtilityBrain`] | `RulesOrchestrator` | `Food`, `Land` | the six steps — the opponent |
 
 use std::path::{Path, PathBuf};
 
@@ -28,8 +28,8 @@ use crate::instruments::decisions::{
 };
 use crate::instruments::scoreboard::{COMMAND_FAILED_LABEL_SUFFIX, EVENT_TICK_LAG};
 use crate::oracle::{CrewTakeOracle, Unasked};
-use crate::orchestrator::constant::ConstantStance;
 use crate::orchestrator::llm_live::LlmOrchestrator;
+use crate::orchestrator::rules::RulesOrchestrator;
 use crate::orchestrator::{
     Alarm, Orchestrator, OrchestratorKind, Plan, INTENT_OUTFIT, ORCHESTRATOR_ID,
 };
@@ -289,10 +289,11 @@ impl Composite {
             if let Some(plan) = planned {
                 sink.record(DecisionRecord::Plan(PlanRecord {
                     tick,
-                    stance: plan.stance.as_str().to_owned(),
+                    stance: plan.stance_token(),
                     since_tick: plan.since_turn,
                     budgets: plan.budgets_record(),
                     priorities: plan.priorities_record(),
+                    triggers: plan.triggers.clone(),
                     goals: plan.goals_record(),
                     source: plan.source.to_owned(),
                     reason: plan.reason.clone(),
@@ -537,7 +538,7 @@ pub struct OrchestratorOptions {
 impl Default for OrchestratorOptions {
     fn default() -> Self {
         Self {
-            kind: OrchestratorKind::Constant,
+            kind: OrchestratorKind::Rules,
             llm_endpoint: None,
             llm_model: None,
             llm_replay: None,
@@ -545,13 +546,12 @@ impl Default for OrchestratorOptions {
     }
 }
 
-/// The opponent: `ConstantStance` (or its uniform or LLM variants), `Food`, `Land`, the six-step
-/// arbiter.
+/// The opponent: `RulesOrchestrator` (or the LLM one), `Food`, `Land`, `War`, the six-step arbiter.
 pub struct UtilityBrain;
 
 impl UtilityBrain {
     /// The composite for `profile_id` at `difficulty_id`, minus the `disabled` specialists, under
-    /// the constant orchestrator.
+    /// the rules orchestrator.
     #[cfg(test)]
     pub fn build(
         faction: u32,
@@ -590,37 +590,33 @@ impl UtilityBrain {
         let enabled = |id: SpecialistId| !disabled.iter().any(|name| name == id);
         let mut specialists: Vec<Box<dyn Specialist>> = Vec::new();
         if enabled(SPECIALIST_FOOD) {
-            specialists.push(Box::new(Food::new(
-                faction,
-                profile.food,
-                profile.weight(crate::profile::WEIGHT_FOOD_SECURITY),
-            )));
+            specialists.push(Box::new(Food::new(faction, profile.food)));
         }
         if enabled(SPECIALIST_LAND) {
             specialists.push(Box::new(Land::new(
                 faction,
                 profile.land,
-                profile.weight(crate::profile::WEIGHT_LAND_CLAIM),
+                profile.modifiers.expansionist,
             )));
         }
         // A duty, always on: the seat answers every dealing addressed to its people.
         specialists.push(Box::new(Dealings::new(faction, profile.dealings)));
-        // The appetite for war: always on, gated by `will_raid` at the arbiter and zeroed by the
-        // profile's `war_appetite`.
+        // The war: always on, gated by `will_raid` at the arbiter and started only by the plan's
+        // war goals.
         specialists.push(Box::new(War::new(
             faction,
-            profile.weight(crate::profile::WEIGHT_WAR_APPETITE),
+            profile.modifiers,
             profiles.tuning.war(),
         )));
         let roster: Vec<SpecialistId> = specialists.iter().map(|s| s.id()).collect();
-        let constant = ConstantStance::new(
+        let rules = RulesOrchestrator::new(
+            faction,
             &roster,
             difficulty.goal_cadence_turns,
-            profiles.tuning.alarm_budget_shift,
+            &profiles.tuning,
         );
         let orchestrator: Box<dyn Orchestrator> = match options.kind {
-            OrchestratorKind::Constant => Box::new(constant),
-            OrchestratorKind::Uniform => Box::new(constant.uniform()),
+            OrchestratorKind::Rules => Box::new(rules),
             OrchestratorKind::Llm => {
                 let mut tuning = profiles.tuning.llm.clone();
                 if let Some(endpoint) = &options.llm_endpoint {
@@ -631,7 +627,7 @@ impl UtilityBrain {
                 }
                 Box::new(
                     LlmOrchestrator::new(
-                        constant,
+                        rules,
                         faction,
                         profile_id,
                         &tuning,

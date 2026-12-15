@@ -29,8 +29,8 @@
 //!   clears.
 //!
 //! **The goal gap is the score.** Every rule projects the band's book under its change and scores
-//! the progress that projection makes toward the plan's goals ([`ledger::goal_progress`]), times
-//! this specialist's weight — so the arbiter ranks by goal gap closed, and a rule that needs a goal
+//! the progress that projection makes toward the plan's goals ([`ledger::goal_progress`]) — the
+//! arbiter then weighs it by the plan's priority, so it ranks by goal gap closed, and a rule that needs a goal
 //! and is handed none (the pass-through plan) proposes nothing.
 //!
 //! **Sources are ranked by the crew's expected take, not the per-worker rate** ([`sources`]). A
@@ -103,17 +103,11 @@ pub const INTENT_ROOM: &str = "room";
 pub struct Food {
     faction: u32,
     floors: FoodFloors,
-    /// The profile's `food_security` weight: this specialist's scores are scaled by it.
-    weight: f32,
 }
 
 impl Food {
-    pub fn new(faction: u32, floors: FoodFloors, weight: f32) -> Self {
-        Self {
-            faction,
-            floors,
-            weight,
-        }
+    pub fn new(faction: u32, floors: FoodFloors) -> Self {
+        Self { faction, floors }
     }
 
     /// Whether `band`'s row on `key` is **dead**: its window has run and it realized under
@@ -842,13 +836,21 @@ pub(crate) mod tests {
 
     /// The forager's goals, as the fixture plans carry them.
     pub fn goals() -> FoodGoals {
-        FoodGoals::from_levers(&AiProfiles::builtin().profile("forager").unwrap().goals)
+        FoodGoals::from_purpose(
+            &crate::profile::builtin_tuning().purposes.growth,
+            AiProfiles::builtin()
+                .profile("forager")
+                .unwrap()
+                .modifiers
+                .reserve_turns,
+        )
     }
 
     /// A plan funding Food at `share` of the pool, priority 1, with the forager's goals.
     pub fn plan_with_food_share(share: f32) -> Plan {
         Plan {
-            stance: crate::orchestrator::Stance::Consolidate,
+            stances: vec![crate::orchestrator::Stance::Growth],
+            triggers: Vec::new(),
             budgets: std::collections::BTreeMap::from([(
                 SPECIALIST_FOOD,
                 crate::orchestrator::Budget {
@@ -859,7 +861,7 @@ pub(crate) mod tests {
             goals: std::collections::BTreeMap::from([(SPECIALIST_FOOD, Goals::Food(goals()))]),
             since_turn: TICK,
             reason: String::new(),
-            source: crate::orchestrator::SOURCE_CONSTANT,
+            source: crate::orchestrator::SOURCE_RULES,
         }
     }
 
@@ -878,7 +880,7 @@ pub(crate) mod tests {
 
     pub fn food() -> Food {
         let profile = AiProfiles::builtin().profile("forager").unwrap().clone();
-        Food::new(FACTION, profile.food, profile.weight("food_security"))
+        Food::new(FACTION, profile.food)
     }
 
     pub fn own_band(view: &SeatView) -> &PopulationCohortState {

@@ -2,7 +2,7 @@
 //! the orchestrator (`orchestrator/llm.rs`). Neither is on any decision path.
 //!
 //! `llm-digest` replays a recorded seat ([`crate::import_record::replay_record`]) and, for chosen
-//! ticks × profiles, writes the situation report a model would read, plus the plan `ConstantStance`
+//! ticks × profiles, writes the situation report a model would read, plus the plan `RulesOrchestrator`
 //! would have adopted so a runner can compare the model's with it. `llm-check` parses a model's
 //! reply with the Rust type, so the parse is never re-implemented in the runner.
 //!
@@ -27,9 +27,7 @@ use crate::orchestrator::llm::{
     PlanShown, SYSTEM_PROMPT,
 };
 use crate::orchestrator::{Alarm, Plan};
-use crate::profile::{
-    AiProfile, AiProfiles, ProfileError, DEFAULT_DIFFICULTY, WEIGHT_FOOD_SECURITY,
-};
+use crate::profile::{AiProfile, AiProfiles, ProfileError, DEFAULT_DIFFICULTY};
 use crate::specialists::food::Food;
 use crate::specialists::{SpecialistId, SPECIALIST_FOOD, SPECIALIST_LAND};
 use crate::view::{SeatMemory, SeatView};
@@ -50,7 +48,8 @@ const SPLIT_INTENT_KIND: &str = "split";
 const INTENT_SEPARATOR: char = ':';
 const RULES_SPLIT: &str = "split";
 const RULES_HOLD: &str = "hold";
-const PLAN_REASON_STANDING: &str = "standing plan: the personality's default (constant stance)";
+const PLAN_REASON_STANDING: &str =
+    "standing plan: the personality's default (the rules' primary stances)";
 const PLAN_REASON_SHIFTED_SUFFIX: &str = "; budget shifted toward food for the food alarm";
 const DIGESTS_DIR: &str = "digests";
 const SCHEMA_FILE: &str = "schema.json";
@@ -151,7 +150,7 @@ impl FallbackRow {
     fn of(plan: &Plan) -> Self {
         let goals = plan.food_goals();
         Self {
-            stance: plan.stance.as_str().to_owned(),
+            stance: plan.stance_token(),
             food_share: plan.worker_share(SPECIALIST_FOOD),
             land_share: plan.worker_share(SPECIALIST_LAND),
             food_priority: plan.priority(SPECIALIST_FOOD),
@@ -184,7 +183,7 @@ struct IndexRow {
 
 /// The `Food` specialist's alarm rule, run on `view` for `profile` (`Food::alarm`).
 fn food_alarm(view: &SeatView, seat: u32, profile: &AiProfile) -> Option<Alarm> {
-    Food::new(seat, profile.food, profile.weight(WEIGHT_FOOD_SECURITY)).alarm(view)
+    Food::new(seat, profile.food).alarm(view)
 }
 
 /// **The ticks `auto` picks**: the early tick, the middle tick, the last tick, and the first tick

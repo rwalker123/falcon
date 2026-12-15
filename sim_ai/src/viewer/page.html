@@ -534,8 +534,10 @@ tr.band-row.focus td { background: color-mix(in srgb, var(--focus) 18%, transpar
     if (!m) return "—";
     return Object.keys(m).map(function (k) { return k + " " + num(m[k]); }).join(", ") || "—";
   }
-  // A specialist's goals (`GoalsRecord`): `net +1.0/turn · runway 12t · toward field`.
+  // A specialist's goals (`GoalsRecord`): `net +1.0/turn · runway 12t · toward field` for Food,
+  // `attack band 12 · army 6` / `defend · army 9` for War.
   function goalsText(g) {
+    if (g.aim) return g.aim + (g.target_band != null ? " band " + g.target_band : "") + " · army " + g.army_wanted;
     var net = g.net_income_per_turn;
     return "net " + (net >= 0 ? "+" : "") + num(net, 1) + "/turn · runway " + num(g.runway_turns, 0) + "t · toward " + g.ground_rung;
   }
@@ -552,7 +554,9 @@ tr.band-row.focus td { background: color-mix(in srgb, var(--focus) 18%, transpar
     if (!plan) {
       html += "<p class=\"empty\">No orchestrator: this run adopted no plan.</p>";
     } else {
+      var triggers = plan.triggers || [];
       html += "<dl><dt>stance</dt><dd>" + esc(plan.stance) + " <span class=\"muted\">since tick " + plan.since_tick + "</span></dd>" +
+        "<dt>triggers</dt><dd>" + (triggers.length ? triggers.map(function (t) { return esc(t); }).join("<br>") : "<span class=\"muted\">none — primary stances</span>") + "</dd>" +
         "<dt>source</dt><dd>" + esc(plan.source || "—") + "</dd>" +
         "<dt>reason</dt><dd>" + esc(plan.reason || "—") + "</dd></dl>";
       var names = {};
@@ -577,7 +581,7 @@ tr.band-row.focus td { background: color-mix(in srgb, var(--focus) 18%, transpar
     }
     html += "<h3>This tick</h3>";
     var events = [];
-    if (turn.plan) events.push("re-planned (" + turn.plan.source + "): " + turn.plan.stance + " — " + turn.plan.reason + ", budgets " + mapText(turn.plan.budgets) + ", priorities " + mapText(turn.plan.priorities) + ", goals " + goalsMapText(turn.plan.goals));
+    if (turn.plan) events.push("re-planned (" + turn.plan.source + "): " + turn.plan.stance + (turn.plan.triggers && turn.plan.triggers.length ? " [" + turn.plan.triggers.join("; ") + "]" : "") + " — " + turn.plan.reason + ", budgets " + mapText(turn.plan.budgets) + ", priorities " + mapText(turn.plan.priorities) + ", goals " + goalsMapText(turn.plan.goals));
     (turn.alarms || []).forEach(function (a) { events.push("alarm raised: " + a.specialist + ":" + a.alarm); });
     (turn.link_events || []).forEach(function (l) { events.push("link: " + l.event); });
     if (!events.length) html += "<p class=\"empty\">no re-plan, no alarm</p>";

@@ -1,7 +1,7 @@
 //! **The eight `Food` rules** (`docs/plan_ai_driver.md` §4, the rule table). Each is a method on
 //! [`Food`] taking the view, the plan, the memory and one band, and answering at most one
 //! proposal whose `reason` is `"<rule>: <subject> [ledger: …]"`. Every score is
-//! [`goal_progress`] × the specialist's weight; a rule handed no goals proposes nothing. Rules
+//! [`goal_progress`] (the arbiter applies the plan's priority); a rule handed no goals proposes nothing. Rules
 //! 2–5 also answer the change they priced (`*_change`), so the last rule can project the plan in
 //! force — the book plus everything proposed this turn.
 //!
@@ -1141,7 +1141,7 @@ impl Food {
             cost: Cost::claimed(candidate.hands, band.band_id, &candidate.commands),
             commands: candidate.commands,
             intent: intent_key(SPECIALIST_FOOD, INTENT_ASSIGN, band.band_id),
-            score: progress * self.weight,
+            score: progress,
             reason: format!(
                 "{REASON_NEGATIVE_INCOME}: {} [{}]",
                 candidate.subject,
@@ -1304,7 +1304,7 @@ impl Food {
             cost: Cost::claimed(drawn.hands, band.band_id, &commands),
             commands,
             intent: intent_key(SPECIALIST_FOOD, INTENT_FEED_MOVE, band.band_id),
-            score: progress * self.weight,
+            score: progress,
             reason: format!(
                 "{REASON_FEED_MOVE}: {} hands onto {} before it falls out of range from {},{} [{}]",
                 drawn.hands,
@@ -1399,7 +1399,7 @@ impl Food {
             cost: Cost::claimed(0, band.band_id, &commands),
             commands,
             intent: intent_key(SPECIALIST_FOOD, INTENT_SPLIT, band.band_id),
-            score: goal_progress(&goals, &after, &after_split) * self.weight,
+            score: goal_progress(&goals, &after, &after_split),
             reason: format!(
                 "{REASON_SPLIT_TO_FEED}: {crew} toward {},{} taking {:.1}/turn from t{travel} [{}]",
                 target.x,
@@ -1696,7 +1696,7 @@ impl Food {
             cost: Cost::claimed(0, band.band_id, &commands),
             commands,
             intent: intent_key(SPECIALIST_FOOD, INTENT_SETTLE, band.band_id),
-            score: goal_progress(&goals, &before, &after) * self.weight,
+            score: goal_progress(&goals, &before, &after),
             reason: format!(
                 "{REASON_SPLIT_TO_FEED}: settle toward {},{} in t{travel} [{}]",
                 birth.target.x,
@@ -1815,7 +1815,7 @@ impl Food {
             cost: Cost::claimed(drawn.hands, band.band_id, &commands),
             commands,
             intent: intent_key(SPECIALIST_FOOD, INTENT_HUNT, band.band_id),
-            score: goal_progress(&goals, &after, &projection) * self.weight,
+            score: goal_progress(&goals, &after, &projection),
             reason: format!(
                 "{REASON_SPARE_HANDS}: {} hands onto {} [{}]",
                 drawn.hands,
@@ -2132,7 +2132,7 @@ impl Food {
                     cost: Cost::claimed(hands, band.band_id, &commands),
                     commands,
                     intent: intent_key(SPECIALIST_FOOD, INTENT_UPGRADE, band.band_id),
-                    score: progress * self.weight,
+                    score: progress,
                     reason: format!(
                         "{REASON_UPGRADE}: {verb} {},{} ({}) with {builders} builders, payoff turn {payoff_turn} [{}]",
                         tile.x,
@@ -2819,7 +2819,7 @@ impl Food {
                 cost: Cost::claimed(want, band.band_id, &commands),
                 commands,
                 intent: intent_key(SPECIALIST_FOOD, INTENT_HOLD, band.band_id),
-                score: progress * self.weight,
+                score: progress,
                 reason: format!(
                     "{REASON_HOLD_GROUND}: {want} hands keeping {} [{}]",
                     subjects.join(", "),
@@ -2957,7 +2957,7 @@ impl Food {
                             cost: Cost::claimed(0, band.band_id, &commands),
                             commands,
                             intent: intent_key(SPECIALIST_FOOD, INTENT_DRAWDOWN, band.band_id),
-                            score: goal_progress(&goals, &before, &after) * self.weight,
+                            score: goal_progress(&goals, &before, &after),
                             reason: format!(
                                 "{REASON_FLOOR_RESTORE}: {} [{}]",
                                 SourceKey::Patch(*tile).describe(),
@@ -3018,7 +3018,7 @@ impl Food {
                     cost: Cost::claimed(0, band.band_id, &commands),
                     commands,
                     intent: intent_key(SPECIALIST_FOOD, INTENT_DRAWDOWN, band.band_id),
-                    score: progress * self.weight,
+                    score: progress,
                     reason: format!(
                         "{REASON_DRAW_DOWN}: {} to floor {floor:.1}, {spent} [{}]",
                         SourceKey::Patch(tile).describe(),
@@ -3134,7 +3134,7 @@ impl Food {
             cost: Cost::claimed(0, band.band_id, &commands),
             commands,
             intent: intent_key(SPECIALIST_FOOD, INTENT_ROOM, band.band_id),
-            score: MAKE_ROOM_SCORE * self.weight,
+            score: MAKE_ROOM_SCORE,
             reason,
             memo: None,
             standing: true,
@@ -3933,7 +3933,7 @@ mod tests {
     #[test]
     fn an_open_window_posts_the_hoe_estimate_beside_the_kits_and_the_craft_is_declined() {
         use crate::board::{DemandState, Entry, Grant};
-        use crate::orchestrator::constant::{ConstantStance, DECLINED_NO_CRAFTER};
+        use crate::orchestrator::rules::{RulesOrchestrator, DECLINED_NO_CRAFTER};
         use crate::orchestrator::Orchestrator;
         let mut view = a_band_at_its_window(5.0);
         view.snapshot.opening_loadout.pickable_materials =
@@ -3979,7 +3979,12 @@ mod tests {
             .collect();
         let borrowed: Vec<&Entry> = entries.iter().collect();
         let profile = AiProfiles::builtin().profile("forager").unwrap().clone();
-        let mut orchestrator = ConstantStance::new(&[SPECIALIST_FOOD], 1, 0.0);
+        let mut orchestrator = RulesOrchestrator::new(
+            FACTION,
+            &[SPECIALIST_FOOD],
+            1,
+            crate::profile::builtin_tuning(),
+        );
         let window = view.snapshot.populations[0].loadout_window.clone().unwrap();
         let outfit = orchestrator.outfit(&view, &profile, own_band(&view), &window, &borrowed);
         assert_eq!(
@@ -7348,7 +7353,7 @@ impl Food {
             cost: Cost::claimed(0, band.band_id, &commands),
             commands,
             intent: intent_key(SPECIALIST_FOOD, INTENT_STORAGE, band.band_id),
-            score: STORAGE_BUILD_SCORE * self.weight,
+            score: STORAGE_BUILD_SCORE,
             reason: format!(
                 "storage: {} would save {:.2} {} a turn (threshold {:.2})",
                 save.rung, save.food_saved, save.keeping, band.storage_build_min_saved
@@ -7398,7 +7403,7 @@ impl Food {
             cost: Cost::claimed(0, band.band_id, &commands),
             commands,
             intent: intent_key(SPECIALIST_FOOD, INTENT_PROPOSAL, band.band_id),
-            score: STORAGE_BUILD_SCORE * self.weight,
+            score: STORAGE_BUILD_SCORE,
             reason: format!(
                 "proposal: {} ({} {:.2} food a turn)",
                 proposal.build_key,

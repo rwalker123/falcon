@@ -5,25 +5,26 @@
 //! what a runner needs and a model cannot be trusted to supply: the [`SYSTEM_PROMPT`], the reply type [`LlmPlan`] and the
 //! JSON schema it derives ([`llm_plan_schema_text`]), a reply checker ([`parse_reply`] +
 //! [`LlmPlan::violations`]), a text [`digest`] of a seat's situation, and [`fallback_plan`] — the
-//! plan `ConstantStance` would have adopted, to compare the model's against.
+//! plan `RulesOrchestrator` would have adopted, to compare the model's against.
 
 use schemars::gen::SchemaSettings;
 use schemars::schema::RootSchema;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::constant::ConstantStance;
+use super::rules::RulesOrchestrator;
 use super::{Alarm, GroundRung, Plan, Stance};
 use crate::geometry::Tile;
 use crate::instruments::scoreboard::{ScoreRow, DEATH_CAUSE_HUNGER, NOT_FOOD_LIMITED_TURNS};
-use crate::profile::{
-    AiProfile, WEIGHT_CONTACT_SEEKING, WEIGHT_FOOD_SECURITY, WEIGHT_LAND_CLAIM, WEIGHT_WAR_APPETITE,
-};
+use crate::profile::{builtin_tuning, AiProfile};
 use crate::specialists::food::{
     cluster_take_sustained, Food, NoSplit, ParentOutlook, SplitOption, ROLE_FORAGE, ROLE_HUNT,
 };
 use crate::specialists::{SpecialistId, SPECIALIST_FOOD, SPECIALIST_LAND};
 use crate::view::{band_tile, SeatMemory, SeatView, VISIBILITY_ACTIVE, VISIBILITY_DISCOVERED};
+
+/// The faction the probe's rules plan is made for: it reads no frame, so any id will do.
+const PROBE_FACTION: u32 = 0;
 
 /// A worker share is a fraction of the people's working-age hands.
 pub const SHARE_MIN: f32 = 0.0;
@@ -45,13 +46,40 @@ pub const STANCE_SCORE_MAX: f32 = 1.0;
 /// The longest reason the schema admits, in characters.
 pub const REASON_MAX_CHARS: usize = 240;
 
-/// The word a weight at or above this is spoken of as ("above all", then down the ladder).
-const WEIGHT_ABOVE_ALL: f32 = 0.75;
-const WEIGHT_STRONGLY: f32 = 0.4;
-const WEIGHT_SOMEWHAT: f32 = 0.15;
 /// Commitment at or above this is "slow to change course"; at or above [`COMMITMENT_STEADY`], steady.
 const COMMITMENT_STUBBORN: f32 = 0.6;
 const COMMITMENT_STEADY: f32 = 0.3;
+
+/// **The model's own stance vocabulary** (`expand` / `consolidate` / `seek`): the three the probe
+/// asked a model to score. It is not the plan's `stances` (the rules' purposes: growth, military,
+/// trade, faith); the live orchestrator tracks it beside the plan and logs it on its `llm` rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LlmStance {
+    Expand,
+    Consolidate,
+    Seek,
+}
+
+impl LlmStance {
+    /// The token the `llm` record carries.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LlmStance::Expand => "expand",
+            LlmStance::Consolidate => "consolidate",
+            LlmStance::Seek => "seek",
+        }
+    }
+}
+
+/// The model's stance before it has chosen one: an expansionist people starts from `expand`, any
+/// other from `consolidate`.
+pub fn default_llm_stance(profile: &AiProfile) -> LlmStance {
+    if profile.modifiers.expansionist {
+        LlmStance::Expand
+    } else {
+        LlmStance::Consolidate
+    }
+}
 
 /// What one specialist is given.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -99,11 +127,11 @@ pub struct StanceScores {
 
 impl StanceScores {
     /// The score of `stance`.
-    pub fn of(&self, stance: Stance) -> f32 {
+    pub fn of(&self, stance: LlmStance) -> f32 {
         match stance {
-            Stance::Expand => self.expand,
-            Stance::Consolidate => self.consolidate,
-            Stance::Seek => self.seek,
+            LlmStance::Expand => self.expand,
+            LlmStance::Consolidate => self.consolidate,
+            LlmStance::Seek => self.seek,
         }
     }
 }
@@ -245,7 +273,7 @@ pub enum PlanShown<'a> {
     /// Nothing: [`NO_PLAN_YET`].
     Nothing,
     /// The stance in force and the turn it was taken up.
-    Stance { stance: Stance, since: u64 },
+    Stance { stance: LlmStance, since: u64 },
     /// The whole plan and its reason.
     Whole(&'a Plan, &'a str),
 }
@@ -268,8 +296,9 @@ Keep the plan stable unless the situation has changed; switching stance has a co
 Use only what the report says. Do not invent mechanics.
 Answer with only JSON matching the schema.";
 
-/// The plan `ConstantStance` would adopt at `tick` for `profile` over `enabled`, with `alarms`
+/// The plan `RulesOrchestrator` would adopt at `tick` for `profile` over `enabled`, with `alarms`
 /// answered by a budget shift of `alarm_budget_shift` — what a model's plan is compared against.
+/// It has no frame to read triggers off, so it is the primary stances' plan.
 pub fn fallback_plan(
     profile: &AiProfile,
     enabled: &[SpecialistId],
@@ -277,20 +306,9 @@ pub fn fallback_plan(
     alarms: &[Alarm],
     alarm_budget_shift: f32,
 ) -> Plan {
-    ConstantStance::new(enabled, 0, alarm_budget_shift).standing_plan(profile, tick, alarms)
-}
-
-/// A weight, as the word a person would use.
-fn weight_word(weight: f32) -> &'static str {
-    if weight >= WEIGHT_ABOVE_ALL {
-        "above all"
-    } else if weight >= WEIGHT_STRONGLY {
-        "strongly"
-    } else if weight >= WEIGHT_SOMEWHAT {
-        "somewhat"
-    } else {
-        "not at all"
-    }
+    RulesOrchestrator::new(PROBE_FACTION, enabled, 0, builtin_tuning())
+        .with_alarm_budget_shift(alarm_budget_shift)
+        .standing_plan(profile, tick, alarms)
 }
 
 fn commitment_phrase(commitment: f32) -> &'static str {
@@ -313,13 +331,25 @@ fn rung_phrase(rung: GroundRung) -> &'static str {
 
 /// **Who you are**, as prose generated from the profile — no profile has hand-written text.
 pub fn personality_prose(profile: &AiProfile) -> Vec<String> {
-    let archetype = match profile.archetype.stance() {
-        Stance::Expand => "Your people's instinct is to spread out and claim land.",
-        Stance::Consolidate => {
-            "Your people's instinct is to hold what they have, secure food and improve the ground in place."
+    let purposes = profile
+        .stances
+        .iter()
+        .map(|stance| match stance {
+            Stance::Growth => "to grow: more people, better ground, a larder that grows",
+            Stance::Military => "to fight: an army able to do what your war aims require",
+            Stance::Trade => "to trade: goods others want and the exchanges that move them",
+            Stance::Faith => "to keep your faith",
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    let instinct = format!(
+        "Your people exist {purposes}. {}",
+        if profile.modifiers.expansionist {
+            "You take new ground for that purpose."
+        } else {
+            "You hold what you have for that purpose."
         }
-        Stance::Seek => "Your people's instinct is to look for new ground and for other peoples.",
-    };
+    );
     let behaviors = format!(
         "You {} raid other peoples and {} trade with them.",
         if profile.behaviors.will_raid {
@@ -333,32 +363,22 @@ pub fn personality_prose(profile: &AiProfile) -> Vec<String> {
             "will not"
         },
     );
-    let wants = format!(
-        "You care {} about food security, {} about claiming land, {} about meeting other peoples, {} about war.",
-        weight_word(profile.weight(WEIGHT_FOOD_SECURITY)),
-        weight_word(profile.weight(WEIGHT_LAND_CLAIM)),
-        weight_word(profile.weight(WEIGHT_CONTACT_SEEKING)),
-        weight_word(profile.weight(WEIGHT_WAR_APPETITE)),
-    );
     let temperament = format!("You are {}.", commitment_phrase(profile.commitment));
+    let purpose =
+        builtin_tuning()
+            .purposes
+            .of(profile.stances.first().copied().unwrap_or(Stance::Growth));
     let goals = format!(
         "You want {} turns of food in your smallest larder, a food surplus of {} per turn, and {}.",
-        round1(profile.goals.runway_turns),
-        round1(profile.goals.net_income_per_turn),
-        rung_phrase(profile.goals.ground_rung),
+        round1(profile.modifiers.reserve_turns),
+        round1(purpose.net_income_per_turn),
+        rung_phrase(purpose.ground_rung),
     );
     let alarmed = format!(
         "You become alarmed when any band has less than {} turns of food.",
         round1(profile.food.runway_floor_turns)
     );
-    vec![
-        archetype.to_owned(),
-        behaviors,
-        wants,
-        temperament,
-        goals,
-        alarmed,
-    ]
+    vec![instinct, behaviors, temperament, goals, alarmed]
 }
 
 fn round1(value: f32) -> String {
@@ -486,7 +506,7 @@ pub fn band_reports(
     faction: u32,
     profile: &AiProfile,
 ) -> Vec<BandReport> {
-    let food = Food::new(faction, profile.food, profile.weight(WEIGHT_FOOD_SECURITY));
+    let food = Food::new(faction, profile.food);
     view.own_bands(faction)
         .map(|band| BandReport {
             band: band.band_id,
@@ -682,7 +702,7 @@ pub fn digest(
         }
         PlanShown::Whole(plan, reason) => (plan, reason),
     };
-    out.push(format!("Stance {}.", plan.stance.as_str()));
+    out.push(format!("Stance {}.", plan.stance_token()));
     for (name, id) in [("Food", SPECIALIST_FOOD), ("Land", SPECIALIST_LAND)] {
         out.push(format!(
             "{name}: worker_share {}, priority {}.",
@@ -878,8 +898,12 @@ mod tests {
             .values()
             .map(|profile| personality_prose(profile).join("\n"))
             .collect();
-        assert_eq!(prose.len(), 2);
-        assert_ne!(prose[0], prose[1]);
+        let distinct: std::collections::BTreeSet<&String> = prose.iter().collect();
+        assert_eq!(
+            distinct.len(),
+            profiles.profiles.len(),
+            "every people reads differently"
+        );
     }
 
     fn fixture_view() -> SeatView {
@@ -1004,7 +1028,7 @@ mod tests {
     }
 
     #[test]
-    fn the_fallback_plan_is_the_constant_stances_and_shifts_for_an_alarm() {
+    fn the_fallback_plan_is_the_rules_primary_stances_and_shifts_for_an_alarm() {
         let profiles = AiProfiles::builtin();
         let profile = &profiles.profiles["forager"];
         let enabled = [SPECIALIST_FOOD, SPECIALIST_LAND];
@@ -1015,7 +1039,7 @@ mod tests {
             since_tick: 3,
         };
         let shifted = fallback_plan(profile, &enabled, 3, &[alarm], 0.25);
-        assert_eq!(calm.stance, Stance::Consolidate);
+        assert_eq!(calm.stances, vec![Stance::Growth]);
         assert!(shifted.worker_share(SPECIALIST_FOOD) > calm.worker_share(SPECIALIST_FOOD));
     }
 }

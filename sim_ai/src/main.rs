@@ -134,9 +134,9 @@ struct Args {
     /// A profiles file replacing the embedded one whole; missing or broken fails the process.
     #[arg(long)]
     profiles: Option<PathBuf>,
-    /// Who plans for a utility seat: the rules (`constant`), the rules with equal worker shares
-    /// (`uniform`), or a local model (`llm`, `data/ai_profiles.json` → `tuning.llm`).
-    #[arg(long, value_enum, default_value_t = OrchestratorKind::Constant)]
+    /// Who plans for a utility seat: the rules (`rules`, the default) or a local model (`llm`,
+    /// `data/ai_profiles.json` → `tuning.llm`).
+    #[arg(long, value_enum, default_value_t = OrchestratorKind::Rules)]
     orchestrator: OrchestratorKind,
     /// The model server's base URL, replacing `tuning.llm.endpoint` (`--orchestrator llm`).
     #[arg(long)]

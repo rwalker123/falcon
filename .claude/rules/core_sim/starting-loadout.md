@@ -384,7 +384,7 @@ about what the band already holds.
 applied, clamped rows arrive on that band's `loadoutWindow.kits` — pinned by
 `starting_loadout::a_band_is_created_already_holding_its_default_outfit`, which sends no command at
 all. The campaign-wide `materialDefaults` is a STATEMENT, not a second grant: its one reader is the AI
-seat's grant-window material pre-fill (`sim_ai`'s `ConstantStance::prefill_over`), and no client
+seat's grant-window material pre-fill (`sim_ai`'s `RulesOrchestrator`'s `prefill_over`), and no client
 seeds from it.
 
 ## On the wire

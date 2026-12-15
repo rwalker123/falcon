@@ -239,7 +239,7 @@ const SEAT_SPEC_USAGE: &str =
 /// `1=pass`, `2=scripted:orders.txt`, `1=utility:forager`, `1=utility:rover@hard~land`,
 /// `1=utility:forager@hard+llm`. The token after `:` is a script for `scripted` and a profile for
 /// `utility`; `@` names a difficulty, each `~` a specialist left off the roster, and a trailing
-/// `+` the orchestrator (`constant` | `uniform` | `llm`) — all `utility` only.
+/// `+` the orchestrator (`rules` | `llm`) — all `utility` only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeatSpec {
     pub faction: u32,
@@ -248,7 +248,7 @@ pub struct SeatSpec {
     pub profile: Option<String>,
     pub difficulty: Option<String>,
     pub disabled: Vec<String>,
-    /// Who plans: `constant` unless a trailing `+<orchestrator>` says otherwise.
+    /// Who plans: `rules` unless a trailing `+<orchestrator>` says otherwise.
     pub orchestrator: OrchestratorKind,
     /// The spec as given, the key the report and baselines carry.
     text: String,
@@ -326,7 +326,7 @@ impl FromStr for SeatSpec {
             profile,
             difficulty,
             disabled,
-            orchestrator: orchestrator.unwrap_or(OrchestratorKind::Constant),
+            orchestrator: orchestrator.unwrap_or(OrchestratorKind::Rules),
             text: text.to_owned(),
         })
     }
@@ -1022,13 +1022,13 @@ mod tests {
         assert_eq!(live.orchestrator, OrchestratorKind::Llm);
         assert_eq!(live.profile.as_deref(), Some("forager"));
         assert_eq!(live.difficulty.as_deref(), Some("hard"));
-        let both: SeatSpec = "1=utility@hard~land+uniform"
+        let both: SeatSpec = "1=utility@hard~land+rules"
             .parse()
             .expect("with an ablation");
-        assert_eq!(both.orchestrator, OrchestratorKind::Uniform);
+        assert_eq!(both.orchestrator, OrchestratorKind::Rules);
         assert_eq!(both.disabled, vec!["land"]);
-        assert_eq!(utility.orchestrator, OrchestratorKind::Constant);
-        for refused in ["1=pass+llm", "2=scripted:orders.txt+uniform"] {
+        assert_eq!(utility.orchestrator, OrchestratorKind::Rules);
+        for refused in ["1=pass+llm", "2=scripted:orders.txt+rules"] {
             assert!(refused.parse::<SeatSpec>().is_err(), "{refused}");
         }
         let path: SeatSpec = "2=scripted:a+b.txt"

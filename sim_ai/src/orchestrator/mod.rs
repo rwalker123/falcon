@@ -1,12 +1,12 @@
 //! **The orchestrator** — personality becomes a plan (`docs/plan_ai_driver.md` §3).
 //!
 //! It reads the view, the profile, the alarms raised since it last ran and its own memory, and
-//! produces a [`Plan`]: a stance, a budget per specialist in the units specialists spend, and a
-//! priority per specialist. It never emits a command and never sees a proposal. Personality enters
-//! the AI here and only here — a specialist reads *its* budget and priority, never the profile's
-//! weights.
+//! produces a [`Plan`]: the active stances, a budget per specialist in the units specialists
+//! spend, a priority per specialist, and goals. It never emits a command and never sees a
+//! proposal. Personality enters the AI here and only here — a specialist reads *its* budget,
+//! priority and goals, never the profile's stances.
 //!
-//! v1 is [`constant::ConstantStance`]; a `UtilityOrchestrator` or an LLM one produces the same
+//! The standing orchestrator is [`rules::RulesOrchestrator`]; an LLM one produces the same
 //! `Plan`, so nothing below the plan changes when the orchestrator does.
 //!
 //! **It also resolves the demand board** (`plan_ai_driver.md` §4, *"The board's first customer
@@ -15,9 +15,10 @@
 //! by its goals and personality — and the composite emits the `set_starting_loadout`. It still
 //! never emits a command: it resolves, the composite sends.
 
-pub mod constant;
 pub mod llm;
 pub mod llm_live;
+pub mod rules;
+pub mod triggers;
 
 use std::collections::BTreeMap;
 
@@ -28,7 +29,8 @@ use sim_runtime::{BandLoadoutWindowState, PopulationCohortState};
 
 use crate::board::{Entry, Grant, Resource};
 use crate::instruments::decisions::{DecisionRecord, GoalsRecord};
-use crate::profile::{AiProfile, FoodGoalLevers};
+use crate::profile::{AiProfile, FoodPurpose};
+use crate::specialists::war::SPECIALIST_WAR;
 use crate::specialists::{SpecialistId, SPECIALIST_FOOD};
 use crate::view::{SeatMemory, SeatView};
 
@@ -54,11 +56,9 @@ pub struct Outfit {
 /// **Which orchestrator plays a utility seat** (`--orchestrator`, the bench seat spec's `+<name>`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum OrchestratorKind {
-    /// `ConstantStance`: the archetype's stance, the profile's weights as budgets.
-    Constant,
-    /// `ConstantStance` with equal worker shares over the funded specialists — the ablation
-    /// against which a model's budgets are read (`plan_ai_driver.md` §9).
-    Uniform,
+    /// `RulesOrchestrator`: the profile's primary stances, shifted by the threat and
+    /// planned-attack triggers, equal worker shares over the funded specialists.
+    Rules,
     /// `LlmOrchestrator`: a local model sets the stance scores, budgets and goals.
     Llm,
 }
@@ -67,23 +67,21 @@ impl OrchestratorKind {
     /// The token `--orchestrator` and the seat spec share.
     pub fn as_str(self) -> &'static str {
         match self {
-            OrchestratorKind::Constant => "constant",
-            OrchestratorKind::Uniform => "uniform",
+            OrchestratorKind::Rules => "rules",
             OrchestratorKind::Llm => "llm",
         }
     }
 
     /// Parse the token [`Self::as_str`] writes.
     pub fn parse(token: &str) -> Option<Self> {
-        [Self::Constant, Self::Uniform, Self::Llm]
+        [Self::Rules, Self::Llm]
             .into_iter()
             .find(|kind| kind.as_str() == token)
     }
 }
 
 /// Where a plan came from, as the plan record's `source` carries it.
-pub const SOURCE_CONSTANT: &str = "constant";
-pub const SOURCE_UNIFORM: &str = "uniform";
+pub const SOURCE_RULES: &str = "rules";
 /// A model's plan.
 pub const SOURCE_LLM: &str = "llm";
 /// A model's plan with the alarm shift applied.
@@ -93,24 +91,34 @@ pub const SOURCE_LLM_FALLBACK: &str = "llm_fallback";
 /// The plan of a brain with no orchestrator.
 pub const SOURCE_PASS_THROUGH: &str = "pass_through";
 
-/// The v1 stance set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// **A purpose** (`docs/plan_ai_opponents.md` §4): what a people is for. A profile names its
+/// primary ones; a trigger can add `Military`. Ordered canonically (`growth`, `military`, `trade`,
+/// `faith`) — the order a plan lists the active set in.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
 pub enum Stance {
-    Expand,
-    Consolidate,
-    Seek,
+    Growth,
+    Military,
+    Trade,
+    Faith,
 }
 
 impl Stance {
-    /// The token the plan record carries.
+    /// The token the plan record carries and the profile file spells.
     pub fn as_str(self) -> &'static str {
         match self {
-            Stance::Expand => "expand",
-            Stance::Consolidate => "consolidate",
-            Stance::Seek => "seek",
+            Stance::Growth => "growth",
+            Stance::Military => "military",
+            Stance::Trade => "trade",
+            Stance::Faith => "faith",
         }
     }
 }
+
+/// What joins the stances of a plan into the one token records carry (`growth+military`).
+pub const STANCE_TOKEN_JOINER: &str = "+";
 
 /// What a specialist may spend this turn. **v1 unit: a share of the seat's working-age
 /// population** — moves and labor rows are arbitrated by conflict (`Cost::claimed`), not budgeted.
@@ -155,18 +163,18 @@ pub struct FoodGoals {
 }
 
 impl FoodGoals {
-    /// The profile's levers, as the goals the plan carries.
-    pub fn from_levers(levers: &FoodGoalLevers) -> Self {
+    /// The goals a stance's purpose sets, over the profile's reserve.
+    pub fn from_purpose(purpose: &FoodPurpose, runway_turns: f32) -> Self {
         Self {
-            net_income_per_turn: levers.net_income_per_turn,
-            runway_turns: levers.runway_turns,
-            ground_rung: levers.ground_rung,
+            net_income_per_turn: purpose.net_income_per_turn,
+            runway_turns,
+            ground_rung: purpose.ground_rung,
         }
     }
 
     /// The goals as the plan record carries them.
     pub fn record(&self) -> GoalsRecord {
-        GoalsRecord {
+        GoalsRecord::Food {
             net_income_per_turn: self.net_income_per_turn,
             runway_turns: self.runway_turns,
             ground_rung: self.ground_rung.as_str().to_owned(),
@@ -174,22 +182,67 @@ impl FoodGoals {
     }
 }
 
-/// A specialist's goals. `Land` gets none in v1; the enum is the extension point.
+/// **What the war is for** (`War`'s goal): the aim and the force it needs. Absent from a plan
+/// when nothing calls for a war.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WarGoals {
+    pub aim: WarAim,
+    /// The warriors the aim needs: an attack sizes against the target, a defence against the
+    /// strongest threat. At least `war_min_warriors_to_raid`.
+    pub army_wanted: u32,
+}
+
+/// The aim of a war.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WarAim {
+    /// Take the camp of this rival band.
+    Attack { band: u64 },
+    /// Meet the armies that threaten: no band is attacked.
+    Defend,
+}
+
+impl WarGoals {
+    /// The goals as the plan record carries them.
+    pub fn record(&self) -> GoalsRecord {
+        let (aim, target_band) = match self.aim {
+            WarAim::Attack { band } => (WAR_AIM_ATTACK, Some(band)),
+            WarAim::Defend => (WAR_AIM_DEFEND, None),
+        };
+        GoalsRecord::War {
+            aim: aim.to_owned(),
+            target_band,
+            army_wanted: self.army_wanted,
+        }
+    }
+}
+
+/// The record tokens of a [`WarAim`].
+pub const WAR_AIM_ATTACK: &str = "attack";
+pub const WAR_AIM_DEFEND: &str = "defend";
+
+/// A specialist's goals. `Land` gets none; the enum is the extension point.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Goals {
     Food(FoodGoals),
+    War(WarGoals),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plan {
-    pub stance: Stance,
+    /// The **active** stances — the profile's primary set plus any a trigger calls for — in
+    /// canonical order, no duplicates. Empty for a pass-through plan.
+    pub stances: Vec<Stance>,
+    /// The triggers in force, each as a sentence naming its evidence (`threat: army 41 (6
+    /// warriors) 3 hexes from band 2`, `planned attack: band 12 (size 18)`). Empty when the
+    /// people holds only its primary stances.
+    pub triggers: Vec<String>,
     pub budgets: BTreeMap<SpecialistId, Budget>,
     pub priorities: BTreeMap<SpecialistId, f32>,
     /// The targets each specialist scores progress toward.
     pub goals: BTreeMap<SpecialistId, Goals>,
     /// The tick this plan was adopted — hysteresis is measurable.
     pub since_turn: u64,
-    /// Why this plan, in a sentence: the archetype's plan and any alarm shift, or the model's own
+    /// Why this plan, in a sentence: the stances, any trigger shift and any alarm shift, or the model's own
     /// reason. What the plan record and the viewer show.
     pub reason: String,
     /// Where it came from: one of the `SOURCE_*` tokens.
@@ -202,7 +255,8 @@ impl Plan {
     /// serves has no `Food` specialist.
     pub fn pass_through(tick: u64) -> Self {
         Self {
-            stance: Stance::Consolidate,
+            stances: Vec::new(),
+            triggers: Vec::new(),
             budgets: BTreeMap::new(),
             priorities: BTreeMap::new(),
             goals: BTreeMap::new(),
@@ -212,12 +266,31 @@ impl Plan {
         }
     }
 
+    /// The stances as the one token records carry (`growth+military`); empty for a pass-through
+    /// plan.
+    pub fn stance_token(&self) -> String {
+        self.stances
+            .iter()
+            .map(|stance| stance.as_str())
+            .collect::<Vec<_>>()
+            .join(STANCE_TOKEN_JOINER)
+    }
+
     /// `Food`'s goals, or `None` when the plan does not fund it — a rule that needs a goal and
     /// gets none proposes nothing.
     pub fn food_goals(&self) -> Option<FoodGoals> {
-        self.goals
-            .get(SPECIALIST_FOOD)
-            .map(|Goals::Food(goals)| *goals)
+        match self.goals.get(SPECIALIST_FOOD) {
+            Some(Goals::Food(goals)) => Some(*goals),
+            _ => None,
+        }
+    }
+
+    /// `War`'s goals, or `None` when nothing calls for a war: `War` starts no new one.
+    pub fn war_goals(&self) -> Option<WarGoals> {
+        match self.goals.get(SPECIALIST_WAR) {
+            Some(Goals::War(goals)) => Some(*goals),
+            _ => None,
+        }
     }
 
     /// The goals as the plan record carries them.
@@ -227,6 +300,7 @@ impl Plan {
             .map(|(id, goals)| {
                 let record = match goals {
                     Goals::Food(food) => food.record(),
+                    Goals::War(war) => war.record(),
                 };
                 ((*id).to_owned(), record)
             })
