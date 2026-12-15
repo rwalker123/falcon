@@ -190,7 +190,9 @@ const NO_ARMY_TEXT := "No army yet. A tribe raises your first full-time soldiers
 
 const WARRIORS_FORMAT := "%d soldiers"
 const WARRIORS_ONE := "1 soldier"
+## A unit's home status names its home band (`at_home_text`); a unit with no home band keeps the bare words.
 const AT_HOME_TEXT := "At home"
+const AT_BAND_FORMAT := "At %s"
 const ALL_HOME_TEXT := "All at home"
 const MARCHING_ONE_FORMAT := "1 %s marching"
 const MARCHING_MANY_FORMAT := "%d %ss marching"
@@ -528,10 +530,17 @@ static func target_label(unit: Dictionary) -> String:
 	var named := String(unit.get(UNIT_TARGET_NAME_KEY, "")).strip_edges()
 	return named if named != "" else TARGET_FALLBACK_FORMAT % int(unit.get(UNIT_TARGET_BAND_KEY, 0))
 
-## "Marching on X" / "Arrived at X" / "Returning home"; an unknown status is its raw word.
-static func status_line(unit: Dictionary) -> String:
+## `At <home band>`, or `At home` for a unit with no home band to name (the army root, a band not in the roster).
+static func at_home_text(home_name: String = "") -> String:
+	return AT_BAND_FORMAT % home_name if home_name != "" else AT_HOME_TEXT
+
+## "Marching on X" / "Arrived at X" / "Returning home"; a unit at home reads `At <home_name>`; an unknown status is its
+## raw word.
+static func status_line(unit: Dictionary, home_name: String = "") -> String:
 	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
 	match status:
+		STATUS_HOME, "":
+			return at_home_text(home_name)
 		STATUS_MARCHING:
 			if int(unit.get(UNIT_TARGET_UNIT_KEY, 0)) != 0:
 				return STATUS_CHASING_FORMAT % target_label(unit)
@@ -550,10 +559,12 @@ static func status_line(unit: Dictionary) -> String:
 			return STATUS_ASSEMBLING_TEXT
 	return status
 
-## The short word on a chart box: Marching / Arrived / Returning, else the raw status.
-static func status_tag(unit: Dictionary) -> String:
+## The short word on a chart box: Marching / Arrived / Returning, `At <home_name>` at home, else the raw status.
+static func status_tag(unit: Dictionary, home_name: String = "") -> String:
 	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
 	match status:
+		STATUS_HOME, "":
+			return at_home_text(home_name)
 		STATUS_MARCHING:
 			return STATUS_TAG_MARCHING
 		STATUS_ARRIVED:

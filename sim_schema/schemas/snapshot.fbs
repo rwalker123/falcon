@@ -7380,6 +7380,19 @@ table SightedArmyState {
   // Appended: what was sighted, "army" or "scouts" (a recon party following an army; `size` is then its
   // working hands and `levelWord` reads "recon").
   kind:string;
+  // Appended: when each of the viewer's own units that `unit_attack` would take against this army right
+  // now would be on it. Filled only for an army at the gates (`status` "at_gates") of one of the
+  // viewer's camps; empty otherwise.
+  relief:[ReliefEta];
+}
+
+// WHEN ONE OF THE VIEWER'S OWN UNITS REACHES AN ARMY AT THE GATES IF `unit_attack` IS SENT THIS TURN.
+// `arrivesInTurns` is the turn (counted from the next one, 1 = next turn) on which the unit is in
+// battle with that army; `inTime` is true when that is before the camp battle opens.
+table ReliefEta {
+  unit:ulong = 0;
+  arrivesInTurns:uint = 0;
+  inTime:bool = false;
 }
 
 table ArmySection {

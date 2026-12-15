@@ -248,7 +248,7 @@ pub(crate) fn army_learning_to_dict(learning: fb::ArmyLearning<'_>) -> VarDictio
     dict
 }
 
-/// `[{unit, faction, unit_name, people_name, x, y, size, first_seen_turn}]` -- the other peoples' armies the
+/// `[{unit, faction, unit_name, people_name, x, y, size, first_seen_turn, ..., relief: [{unit, arrives_in_turns, in_time}]}]` -- the other peoples' armies the
 /// viewer's people has sighted ("Sighting is a decision"), a whole-section replace on both paths.
 pub(crate) fn sighted_to_array(
     list: Vector<'_, ForwardsUOffset<fb::SightedArmyState<'_>>>,
@@ -281,6 +281,17 @@ pub(crate) fn sighted_to_array(
         let _ = dict.insert("turns_to_reach", i64::from(army.turnsToReach()));
         // What was sighted: "army" or "scouts" (an enemy recon party following an army).
         let _ = dict.insert("kind", army.kind().unwrap_or_default());
+        // When each of the viewer's units a `unit_attack` would send arrives; only for an army at one of the
+        // viewer's camps' gates, empty otherwise.
+        let mut relief = VarArray::new();
+        for eta in army.relief().into_iter().flatten() {
+            let mut row = VarDictionary::new();
+            let _ = row.insert("unit", eta.unit() as i64);
+            let _ = row.insert("arrives_in_turns", i64::from(eta.arrivesInTurns()));
+            let _ = row.insert("in_time", eta.inTime());
+            relief.push(&row.to_variant());
+        }
+        let _ = dict.insert("relief", &relief);
         array.push(&dict.to_variant());
     }
     array

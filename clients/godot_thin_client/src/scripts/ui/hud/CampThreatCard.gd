@@ -5,15 +5,25 @@ extends PanelContainer
 ##
 ## `MODE_WARNING` is the pinned alert for a sighted army heading for a camp: what we saw, what we do not know, the
 ## odds if it comes to a fight, and three buttons (ready the militia, send scouts to follow, "they mean no harm").
-## `MODE_GATES` is the standoff: the army has stopped at the gates, it attacks next turn, and four answer cards
-## (hold, call up the militia, send the guard out, move the band away) move the odds bar as the player picks.
+## `MODE_GATES` is the standoff: the army has stopped at the gates, it attacks next turn, and the answers
+## on offer (hold, send out the force the band has at home, move the band away): a pick lights a card and moves the odds
+## bar, and Confirm sends it. A ✕ in the header sends the question back to the turn orb unanswered.
 ##
 ## A view over a model Dictionary (`render`): it holds no game state and emits one signal per press, which
 ## `CampStoryController` turns into the commands. Colours are `HudStyle`'s; the words are `HudCampStoryVocab`'s.
 
 signal scouts_requested
 signal ignore_requested
-signal choice_picked(choice: String)
+## A gates answer box was clicked: it is only SELECTED (the controller holds the pick and re-renders).
+signal choice_selected(choice: String)
+## Confirm was pressed with `choice` selected: the answer is sent.
+signal choice_confirmed(choice: String)
+## The card's ✕: the stage's "‹ Not now" for this question.
+signal not_now_requested
+## A row of the call-for-help list was ticked or unticked: `ids` are the relief units it stands for.
+signal help_toggled(ids: Array, on: bool)
+## The link to the player's own force: the order of battle opens on this unit.
+signal own_force_requested(unit_id: int)
 
 const MODE_WARNING := "warning"
 const MODE_GATES := "gates"
@@ -30,6 +40,15 @@ const M_SCOUTS_FREE := "scouts_free"
 const M_IGNORED := "ignored"
 const M_CHOICE := "choice"
 const M_CHOICE_SUBS := "choice_subs"
+## The answers offered (ids, in order) and each one's title; the send-out title names the force it sends.
+const M_CHOICES := "choices"
+const M_CHOICE_TITLES := "choice_titles"
+## The call-for-help tick list (`HudCampStoryVocab.help_rows`), shown while that answer is selected, and whether Confirm
+## may send what is selected (a help call needs a tick).
+const M_HELP_ROWS := "help_rows"
+const M_CAN_CONFIRM := "can_confirm"
+## The unit the "Your force" link opens (`0` = the band has no units, no link).
+const M_FORCE_UNIT := "force_unit"
 ## The answer on record (a reopened card): that button is outlined and every button is live so another can replace it.
 const M_ANSWER := "answer"
 
@@ -90,13 +109,30 @@ func render(model: Dictionary) -> void:
 	add_child(column)
 	_title_label = _label(HudCampStoryVocab.GATES_TITLE if gates else HudCampStoryVocab.WARNING_TITLE,
 		HudCampStoryVocab.TITLE_FONT_SIZE, HudStyle.DANGER if gates else HudStyle.WARN, "Title")
-	column.add_child(_title_label)
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var header := HBoxContainer.new()
+	header.name = "Header"
+	header.add_child(_title_label)
+	var not_now := Button.new()
+	not_now.name = "NotNow"
+	not_now.text = HudCampStoryVocab.NOT_NOW_GLYPH
+	not_now.tooltip_text = HudCampStoryVocab.NOT_NOW_TOOLTIP
+	not_now.flat = true
+	not_now.focus_mode = Control.FOCUS_NONE
+	not_now.add_theme_font_size_override("font_size", HudCampStoryVocab.BODY_FONT_SIZE)
+	not_now.add_theme_color_override("font_color", HudStyle.INK_DIM)
+	not_now.pressed.connect(func() -> void: not_now_requested.emit())
+	header.add_child(not_now)
+	column.add_child(header)
 	column.add_child(_label(String(model.get(M_HEADLINE, "")), HudCampStoryVocab.HEADLINE_FONT_SIZE, HudStyle.INK,
 		"Headline", true))
 	if gates:
 		column.add_child(_label(String(model.get(M_SUB, "")), HudCampStoryVocab.BODY_FONT_SIZE, HudStyle.INK_DIM, "Sub",
 			true))
 		column.add_child(_build_choices(model))
+		if String(model.get(M_CHOICE, "")) == HudCampStoryVocab.CHOICE_HELP:
+			column.add_child(_build_help_list(model))
+		column.add_child(_build_confirm_row(model))
 		column.add_child(_label(HudCampStoryVocab.GATES_ODDS_TITLE, HudCampStoryVocab.SMALL_FONT_SIZE,
 			HudStyle.INK_DIM, "OddsTitle"))
 	else:
@@ -201,17 +237,18 @@ func _button(node_name: String, text: String, variant: String, tip: String) -> B
 	HudStyle.apply_button(button, variant)
 	return button
 
-## The four answers as a 2x2 grid of cards; the picked one is lit.
+## The answers offered as a grid of cards (two across); the selected one is lit, the one on record is outlined.
 func _build_choices(model: Dictionary) -> Control:
 	var grid := GridContainer.new()
 	grid.name = "Choices"
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", HudCampStoryVocab.CARD_SEPARATION)
 	grid.add_theme_constant_override("v_separation", HudCampStoryVocab.CARD_SEPARATION)
-	var picked := String(model.get(M_CHOICE, HudCampStoryVocab.CHOICE_HOLD))
+	var picked := String(model.get(M_CHOICE, ""))
 	var answer := String(model.get(M_ANSWER, ""))
 	var subs: Dictionary = model.get(M_CHOICE_SUBS, {})
-	for choice in HudCampStoryVocab.CHOICES:
+	var titles: Dictionary = model.get(M_CHOICE_TITLES, HudCampStoryVocab.CHOICE_TITLES)
+	for choice in model.get(M_CHOICES, HudCampStoryVocab.CHOICES):
 		var card := Button.new()
 		card.name = "Choice_" + String(choice)
 		card.focus_mode = Control.FOCUS_NONE
@@ -227,8 +264,8 @@ func _build_choices(model: Dictionary) -> Control:
 		inner.offset_left = HudCampStoryVocab.CARD_SEPARATION
 		inner.offset_right = -HudCampStoryVocab.CARD_SEPARATION
 		inner.offset_top = HudCampStoryVocab.CARD_SEPARATION * 0.5
-		var title := _label(String(HudCampStoryVocab.CHOICE_TITLES[choice]), HudCampStoryVocab.BODY_FONT_SIZE + 1,
-			HudStyle.INK, "ChoiceTitle")
+		var title := _label(String(titles.get(choice, HudCampStoryVocab.CHOICE_TITLES[choice])),
+			HudCampStoryVocab.BODY_FONT_SIZE + 1, HudStyle.INK, "ChoiceTitle")
 		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.add_child(title)
 		var sub := _label(String(subs.get(choice, "")), HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM,
@@ -239,9 +276,62 @@ func _build_choices(model: Dictionary) -> Control:
 		inner.add_child(sub)
 		card.add_child(inner)
 		var chosen: String = choice
-		card.pressed.connect(func() -> void: choice_picked.emit(chosen))
+		card.pressed.connect(func() -> void: choice_selected.emit(chosen))
 		grid.add_child(card)
 	return grid
+
+## The tick list under the grid: the forces that can be called, as the March chooser's tree.
+func _build_help_list(model: Dictionary) -> Control:
+	var column := VBoxContainer.new()
+	column.name = HudCampStoryVocab.HELP_LIST_NAME
+	for row_variant in model.get(M_HELP_ROWS, []):
+		var row: Dictionary = row_variant
+		var ids: Array = row["ids"]
+		var box := CheckBox.new()
+		box.name = HudCampStoryVocab.HELP_ROW_NAME_FORMAT % int(row["unit"])
+		box.text = String(row["label"])
+		box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.custom_minimum_size = Vector2(_width() - 2.0 * HudCampStoryVocab.CARD_PADDING - float(row["indent"]), 0.0)
+		box.set_pressed_no_signal(bool(row["checked"]))
+		box.focus_mode = Control.FOCUS_NONE
+		box.add_theme_font_size_override("font_size", HudCampStoryVocab.SMALL_FONT_SIZE)
+		var margin := MarginContainer.new()
+		margin.add_theme_constant_override("margin_left", int(row["indent"]))
+		margin.add_child(box)
+		box.toggled.connect(func(on: bool) -> void: help_toggled.emit(ids, on))
+		column.add_child(margin)
+	return column
+
+## Under the grid: the link to the player's own force (when the band has units) and Confirm, which stays off until an
+## answer is selected.
+func _build_confirm_row(model: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.name = "ConfirmRow"
+	row.add_theme_constant_override("separation", HudCampStoryVocab.CARD_SEPARATION)
+	var force_unit := int(model.get(M_FORCE_UNIT, 0))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if force_unit != 0:
+		var link := Button.new()
+		link.name = "OwnForce"
+		link.text = HudCampStoryVocab.OWN_FORCE_LINK
+		link.tooltip_text = HudCampStoryVocab.OWN_FORCE_TOOLTIP
+		link.flat = true
+		link.focus_mode = Control.FOCUS_NONE
+		link.add_theme_font_size_override("font_size", HudCampStoryVocab.BODY_FONT_SIZE)
+		link.add_theme_color_override("font_color", HudStyle.SIGNAL)
+		link.pressed.connect(func() -> void: own_force_requested.emit(force_unit))
+		row.add_child(link)
+	row.add_child(spacer)
+	var picked := String(model.get(M_CHOICE, ""))
+	var can_confirm := picked != "" and bool(model.get(M_CAN_CONFIRM, true))
+	var confirm := _button("Confirm", HudCampStoryVocab.CONFIRM_TEXT, "primary",
+		HudCampStoryVocab.CONFIRM_TOOLTIP if can_confirm else (HudCampStoryVocab.CONFIRM_NEEDS_PICK_TOOLTIP
+			if picked == "" else HudCampStoryVocab.CONFIRM_NEEDS_TICK_TOOLTIP))
+	confirm.disabled = not can_confirm
+	confirm.pressed.connect(func() -> void: choice_confirmed.emit(picked))
+	row.add_child(confirm)
+	return row
 
 ## Two flexes side by side: the viewer's blue, then theirs in red.
 class OddsBar extends Control:

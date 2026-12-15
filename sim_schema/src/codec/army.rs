@@ -2,7 +2,7 @@
 
 use crate::codec::{decode_strings, map_rows, map_rows_if_present, text, FbBuilder};
 use crate::state::army::{
-    ArmyLearningState, OccupationState, SightedArmyState, UnitItemState, UnitState,
+    ArmyLearningState, OccupationState, ReliefEta, SightedArmyState, UnitItemState, UnitState,
 };
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -281,6 +281,21 @@ fn create_sighted<'a>(
             let status = builder.create_string(&army.status);
             let toward_name = builder.create_string(&army.toward_band_name);
             let kind = builder.create_string(&army.kind);
+            let relief_rows: Vec<_> = army
+                .relief
+                .iter()
+                .map(|eta| {
+                    fb::ReliefEta::create(
+                        builder,
+                        &fb::ReliefEtaArgs {
+                            unit: eta.unit,
+                            arrivesInTurns: eta.arrives_in_turns,
+                            inTime: eta.in_time,
+                        },
+                    )
+                })
+                .collect();
+            let relief = builder.create_vector(&relief_rows);
             fb::SightedArmyState::create(
                 builder,
                 &fb::SightedArmyStateArgs {
@@ -304,6 +319,7 @@ fn create_sighted<'a>(
                     hexesAway: army.hexes_away,
                     turnsToReach: army.turns_to_reach,
                     kind: Some(kind),
+                    relief: Some(relief),
                 },
             )
         })
@@ -333,6 +349,11 @@ fn decode_sighted(army: fb::SightedArmyState<'_>) -> SightedArmyState {
         hexes_away: army.hexesAway(),
         turns_to_reach: army.turnsToReach(),
         kind: text(army.kind()),
+        relief: map_rows(army.relief(), |eta| ReliefEta {
+            unit: eta.unit(),
+            arrives_in_turns: eta.arrivesInTurns(),
+            in_time: eta.inTime(),
+        }),
     }
 }
 

@@ -400,6 +400,16 @@ fn target_position(world: &mut World, party: &Party) -> Option<UVec2> {
     }
 }
 
+/// The tile of the camp `party` defends: the camp besieged by the army it chases, when that camp
+/// is of the party's own people.
+fn defended_camp_tile(world: &mut World, party: &Party) -> Option<UVec2> {
+    let band = world
+        .resource::<OrderOfBattle>()
+        .camp_besieged_by_target_of(party.unit)?;
+    let (faction, pos) = target_band(world, band)?;
+    (faction == party.faction).then_some(pos)
+}
+
 /// The target band's faction and current tile, among resident bands.
 fn target_band(world: &mut World, target: BandId) -> Option<(FactionId, UVec2)> {
     let mut query = world.query_filtered::<(&BandId, &PopulationCohort), With<ResidentBand>>();
@@ -646,6 +656,11 @@ fn step_party(
         send_home(world, party.unit);
         return None;
     };
+
+    // **A chaser of an army at the gates of its own camp goes to that camp** and waits there, held
+    // for the army: the camp battle opens with it on the defending side. Anywhere else it chases
+    // the army's tile.
+    let target_pos = defended_camp_tile(world, party).unwrap_or(target_pos);
 
     let cur_tile = world
         .get::<PopulationCohort>(party.entity)

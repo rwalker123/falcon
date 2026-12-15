@@ -194,4 +194,20 @@ pub struct SightedArmyState {
     /// What was sighted: `"army"` or `"scouts"` (a recon party).
     #[serde(default)]
     pub kind: String,
+    /// When each of the viewer's own units that `unit_attack` would take against this army would be
+    /// on it (see `ReliefEta`). Only for an army at the gates of one of the viewer's camps. Appended.
+    #[serde(default)]
+    pub relief: Vec<ReliefEta>,
+}
+
+/// **When one of the viewer's own units reaches an army at the gates**, if `unit_attack` is sent
+/// this turn. Published by the sim: the client never works the walk out.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct ReliefEta {
+    /// The viewer's unit.
+    pub unit: u64,
+    /// Turns from now (1 = the next turn) until the unit is in a battle with the army.
+    pub arrives_in_turns: u32,
+    /// Whether that is before the camp battle opens.
+    pub in_time: bool,
 }

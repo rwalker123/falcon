@@ -409,7 +409,7 @@ pub fn apply_unit_attack(
     let found = own_unit(world, faction, unit)?;
     let sighted = resolve_army_target(world, faction, enemy_unit, VERB)?;
     let target = sighted.target;
-    if !(found.holds_soldiers() || found.kind == UnitKind::WarParty) {
+    if !found.can_be_sent_at_army() {
         return Err(refused(
             kind(),
             format!("{VERB}: only a Squad or a war party can be sent."),
@@ -442,16 +442,7 @@ fn retarget(
     verb: &str,
 ) -> Result<UnitApplied, CommandRefusal> {
     let phase = found.march.as_ref().map(|march| march.phase);
-    if !matches!(
-        phase,
-        Some(
-            MarchPhase::Marching
-                | MarchPhase::Assembling { .. }
-                | MarchPhase::Arrived
-                | MarchPhase::AtGates { .. }
-                | MarchPhase::Returning
-        )
-    ) {
+    if !phase.is_some_and(MarchPhase::can_be_retargeted) {
         return Err(refused(
             kind(),
             format!("{verb}: that unit is fighting or waiting on a victory order; it cannot be retargeted now."),

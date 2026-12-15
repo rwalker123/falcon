@@ -452,7 +452,7 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   army), a `unit_attack` is judged against it before any turn runs, and `first_seen_turn` is a fact nothing rebuilds.
 - **The event is edge-triggered.** `CommandEventKind::ArmySighted` (`"army_sighted"`, appended) files one line to P the turn
   an enemy unit enters its set, and again after it leaves and re-enters. Label: `<people>: <unit> sighted at (x, y), N
-  warriors; D hexes <compass> of <own unit>`. Detail tokens: `unit= faction= x= y= size= kind= status=<unit status word> near_unit=<id> | near_band=<id>
+  soldiers; D hexes <compass> of <own unit>`. Detail tokens: `unit= faction= x= y= size= kind= status=<unit status word> near_unit=<id> | near_band=<id>
   near_name= distance= direction=`. The "near" part names P's nearest own away unit, else its nearest own band.
 - **`unit_attack <faction> <unit> <enemy_unit>`** (`UnitOrderAction::Attack`, `UnitOrderCommand` field 109, action
   `"attack"`, `target_unit = 14`; `apply_unit_attack`) is refused with `own_unit` when the enemy is the sender's own, and
@@ -468,11 +468,20 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   unsettled battle, or the camp battle at the camp the target waits at. In the open it takes the side opposite the
   target's; at a camp of the chaser's **own** people it joins the **defending** side as its own Unit group
   (`holds_side`, `Engaged`, orderable by its owner through `battle_order ... unit=`), a relief; at any other camp
-  it keeps its distance. A target waiting at one of the chaser's own camps with no battle open yet is left for the
-  camp pass to open that turn, and the chaser joins the next. Otherwise (halted anywhere, or `AwaitingVictory`) a
+  it keeps its distance. A target waiting at one of the chaser's own camps with no battle open yet (a chaser not already
+  on its way to that camp) is left for the camp pass to open that turn, and the chaser joins the next. Otherwise (halted anywhere, or `AwaitingVictory`) a
   field battle opens with the chaser attacking; the target resumes its march toward its own target when it ends.
   A relieving group that stands at the end of the camp battle resumes the chase, one that broke goes home. The
   refusal to retarget a unit that is itself fighting or awaiting a victory order stands.
+  **A chaser of an army at the gates of its own people's camp goes to defend that camp**
+  (`OrderOfBattle::camp_besieged_by_target_of`; the army is `AtGates`, or `Arrived` with no battle yet). `advance_war`
+  walks it to the camp's tile (halting within `war.assault_radius`, `Arrived`) instead of the army's, and the field
+  pass does not count it a roamer, so it opens no battle in the open. When the camp battle opens
+  (`battle/unit_battle.rs`), every such unit `Arrived` at the camp joins the opening on the defending side as its own
+  Unit group (`holds_side`, `Engaged`), from the first round; one that arrives after joins under way by the contact
+  rule above. If the army leaves the gates first (halted for a victory order, sent home, retargeted) the unit chases
+  its tile as any chaser. A unit whose home band **is** the besieged camp is exempt: sent at the army it is the camp's
+  sortie and fights it in the open. A chase of an army that is not at the gates of the chaser's own camp is unchanged.
 - **Last seen.** An enemy army that is still away but out of sight stays in the set with `in_sight` false at its last
   known tile, size, level and status for `war.last_seen_fade_turns` turns (`combat_config.json` -> `war`, opening **5**;
   kept while `tick - last_seen_turn <= fade`, `0` keeps none), then drops. It is **not a target**: `SightedArmies::get`
@@ -488,7 +497,24 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   army's name for an army target.
   `UnitState.x` / `y` (appended last) is the hex the unit stands on: its party's tile while away, its band's camp tile
   at home, `0, 0` for the army root (no band); viewer-scoped like the rest of the army section.
-- Pinned by `tests/sighting.rs`.
+- **Relief** (`army/relief.rs`, `SightedArmyState.relief: [ReliefEta { unit, arrivesInTurns, inTime }]`, appended last;
+  `unit` is a `ulong` like every unit id). Filled in capture, so the delta carries it wherever `sighted_armies` goes,
+  and only for an in-sight army whose status is `at_gates` at one of the **viewer's** camps; empty otherwise. One
+  entry per viewer unit `Unit::can_take_attack_order` accepts (the one rule `apply_unit_attack` is judged by:
+  `can_be_sent_at_army`, `MarchPhase::can_be_retargeted`, and for a unit at home a band and soldiers to send), in
+  unit-id order, **except the besieged camp's own units** (home band = that camp): they are the camp's sortie, not
+  relief. The client never works the walk out: the stride is `hexes_this_turn`.
+  - `reach()` replays `advance_war` for a unit sent now: a unit at home spends `war::ASSEMBLING_TURNS` in camp (an
+    assembling unit the rest of its assembling turn, any other away unit none), then each turn strides by
+    `hexes_this_turn(&[Mover::People], ..)`, capped at `war.assault_radius`, toward the besieged **camp** while the camp
+    battle has not yet opened, and toward the army's tile once it has. The army becomes `Arrived`, and the battle pass
+    opens the camp battle, on the first turn whose tick reaches `since_turn + war.standoff_turns` (turn `opens`).
+  - A unit within `war.assault_radius` of the camp by turn `opens` is **in the camp battle from its opening round**:
+    `inTime` true, `arrivesInTurns` the turn it is in place at the camp (it waits there `Arrived` if early). Otherwise
+    it chases the army's tile and joins the battle under way on the first turn it is within `war.contact_radius` of
+    it: `inTime` false, `arrivesInTurns` that turn. A unit that never gets there has no entry.
+- Pinned by `tests/sighting.rs` (the relief tests play the published turns against the real sim: in place by the opening,
+  late, target leaves the gates, the besieged camp's sortie).
 
 ### Camp under attack (`war.rs`, `army/sighting.rs`, `battle/unit_battle.rs`)
 
@@ -499,6 +525,8 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   attacker's are told once, `army_at_gates` (Alert; the client adds the kind to its rung table). The home camp is not
   re-read: the standoff is exactly where the sim_ai seat's Squads answer a weaker army (`at_gates` is a sighted
   status like `marching`) and the militia call is read when the battle opens.
+  Units of the camp's own people that were sent at the army (`unit_attack`) from another camp wait at the besieged camp
+  and stand with it from the opening round (see "A chase"; `SightedArmyState.relief` publishes when each is in place).
 - **The closing warning.** A sighted army that moved this sweep and got nearer one of the viewer's camps is `army_closing`
   (Alert), not `army_sighted` (Notable); the kind carries the difference because the client rung is per kind. Detail adds
   `toward_band`, `toward_band_name`, `hexes_away`, `turns_to_reach`; `SightedArmyState` gained `towardBand`,

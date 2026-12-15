@@ -69,11 +69,11 @@ static func learned_tooltip(units: Array, learning: Dictionary) -> String:
 
 # ---- one army's row ----------------------------------------------------------------------------------------
 
-## A unit's status in a row: `At home`, `Marching · supplied` for a Squad out, or `2 Squads marching` for a unit over them.
-static func status_text(units: Array, unit: Dictionary) -> String:
+## A unit's status in a row: `At <home band>`, `Marching · supplied` for a Squad out, or `2 Squads marching` for a unit over them.
+static func status_text(units: Array, unit: Dictionary, bands: Dictionary = {}) -> String:
 	if ArmyTree.holds_soldiers(unit):
 		if not HudArmyVocab.is_away(unit):
-			return HudArmyVocab.AT_HOME_TEXT
+			return HudArmyVocab.at_home_text(ArmyTree.home_name(units, unit, bands))
 		return HudArmyVocab.TAG_FORMAT % [HudArmyVocab.status_tag(unit),
 			HudArmyVocab.SUPPLY_TAG_IN if bool(unit.get(HudArmyVocab.UNIT_IN_SUPPLY_KEY, false)) else HudArmyVocab.SUPPLY_TAG_OUT]
 	var away := 0
@@ -81,7 +81,7 @@ static func status_text(units: Array, unit: Dictionary) -> String:
 		if HudArmyVocab.is_away(squad):
 			away += 1
 	if away == 0:
-		return HudArmyVocab.AT_HOME_TEXT
+		return HudArmyVocab.at_home_text(ArmyTree.home_name(units, unit, bands))
 	var word := squad_word(units)
 	return HudArmyVocab.MARCHING_ONE_FORMAT % word if away == 1 else HudArmyVocab.MARCHING_MANY_FORMAT % [away, word]
 

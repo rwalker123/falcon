@@ -33904,6 +33904,28 @@
       "people_name": "sighted_armies[0].people_name",
       "prev_x": 32,
       "prev_y": 21,
+      "relief": [
+        {
+          "arrives_in_turns": 130,
+          "in_time": true,
+          "unit": 83
+        },
+        {
+          "arrives_in_turns": 51,
+          "in_time": false,
+          "unit": 26
+        },
+        {
+          "arrives_in_turns": 148,
+          "in_time": false,
+          "unit": 73
+        },
+        {
+          "arrives_in_turns": 5,
+          "in_time": false,
+          "unit": 56
+        }
+      ],
       "size": 21,
       "status": "sighted_armies[0].status",
       "toward_band": 45,
@@ -33926,6 +33948,28 @@
       "people_name": "sighted_armies[1].people_name",
       "prev_x": 157,
       "prev_y": 168,
+      "relief": [
+        {
+          "arrives_in_turns": 31,
+          "in_time": true,
+          "unit": 70
+        },
+        {
+          "arrives_in_turns": 78,
+          "in_time": false,
+          "unit": 151
+        },
+        {
+          "arrives_in_turns": 185,
+          "in_time": false,
+          "unit": 164
+        },
+        {
+          "arrives_in_turns": 160,
+          "in_time": false,
+          "unit": 125
+        }
+      ],
       "size": 104,
       "status": "sighted_armies[1].status",
       "toward_band": 42,
@@ -33948,6 +33992,28 @@
       "people_name": "sighted_armies[2].people_name",
       "prev_x": 98,
       "prev_y": 87,
+      "relief": [
+        {
+          "arrives_in_turns": 176,
+          "in_time": true,
+          "unit": 125
+        },
+        {
+          "arrives_in_turns": 1,
+          "in_time": false,
+          "unit": 156
+        },
+        {
+          "arrives_in_turns": 46,
+          "in_time": false,
+          "unit": 79
+        },
+        {
+          "arrives_in_turns": 71,
+          "in_time": false,
+          "unit": 182
+        }
+      ],
       "size": 115,
       "status": "sighted_armies[2].status",
       "toward_band": 111,
@@ -33970,6 +34036,28 @@
       "people_name": "sighted_armies[3].people_name",
       "prev_x": 175,
       "prev_y": 186,
+      "relief": [
+        {
+          "arrives_in_turns": 45,
+          "in_time": true,
+          "unit": 144
+        },
+        {
+          "arrives_in_turns": 92,
+          "in_time": false,
+          "unit": 65
+        },
+        {
+          "arrives_in_turns": 35,
+          "in_time": false,
+          "unit": 18
+        },
+        {
+          "arrives_in_turns": 130,
+          "in_time": false,
+          "unit": 123
+        }
+      ],
       "size": 166,
       "status": "sighted_armies[3].status",
       "toward_band": 140,

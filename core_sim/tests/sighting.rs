@@ -1692,3 +1692,333 @@ fn war_party_max_on_the_frame_is_the_lesser_of_the_militia_and_the_workers_to_sp
     war_party_at_unit(&mut rig.app, rig.home_id, 6, rig.rival_id.0, 0)
         .expect("a party of exactly war_party_max goes out");
 }
+
+// --- Relief: when each of the viewer's own units reaches an army at the gates ---------------------
+
+/// Turns the rival's army waits at the gates in the relief tests.
+const RELIEF_STANDOFF: u32 = 5;
+/// Tiles east of the player's home camp where its second camp (the one besieged) stands, and tiles
+/// east of that camp the army halts (the standoff radius).
+const BESIEGED_TILES: u32 = 2;
+const GATES_TILES: u32 = 1;
+/// Soldiers in each war party sent in the relief tests, and the militia the home band is set to.
+const RELIEF_PARTY: u32 = 3;
+const RELIEF_MILITIA: u32 = 9;
+/// Soldiers of the rival army and of the home Squad that relieves the besieged camp, so the camp
+/// battle is still under way when the late units arrive.
+const SIEGE_BODIES: u32 = 200;
+const SIEGE_DEFENDERS: u32 = 150;
+/// Tiles east of the besieged camp each war party stands on, "already marching": one gets to the
+/// camp before the battle opens, one on the turn it opens, one after.
+const RELIEF_NEAR: u32 = 4;
+const RELIEF_EDGE: u32 = 5;
+const RELIEF_FAR: u32 = 9;
+
+/// The player's second camp (the kin band the tribe split off).
+fn kin_band(rig: &mut Rig) -> (Entity, BandId) {
+    let home_id = rig.home_id;
+    let mut query = rig
+        .app
+        .world
+        .query_filtered::<(Entity, &BandId, &PopulationCohort), With<ResidentBand>>();
+    let (entity, id, _) = query
+        .iter(&rig.app.world)
+        .find(|(_, id, cohort)| cohort.faction == PLAYER && **id != home_id)
+        .expect("the tribe's second camp");
+    (entity, *id)
+}
+
+/// The rival's army halted at the gates of the player's second camp, with the standoff lengthened
+/// and the sides made large. Returns the rig and that camp.
+fn army_at_the_gates() -> (Rig, Entity, BandId) {
+    let mut rig = rig();
+    let mut cfg = (*rig
+        .app
+        .world
+        .resource::<core_sim::CombatConfigHandle>()
+        .get())
+    .clone();
+    cfg.war.standoff_turns = RELIEF_STANDOFF;
+    // One round a turn and a break point no loss share reaches while anyone stands: a camp battle
+    // between large sides stays under way for the turns the late units take to arrive.
+    cfg.battle.rounds_per_turn = 1;
+    cfg.battle.break_point_defence = 1.0;
+    cfg.battle.break_point_attack = 1.0;
+    rig.app
+        .world
+        .insert_resource(core_sim::CombatConfigHandle::new(std::sync::Arc::new(cfg)));
+    let (kin, kin_id) = kin_band(&mut rig);
+    let home_camp = position_of(&rig.app, rig.home);
+    put_east(&mut rig.app, kin, home_camp, BESIEGED_TILES);
+    {
+        let mut cohort = rig.app.world.get_mut::<PopulationCohort>(kin).unwrap();
+        cohort.working = Scalar::from_f32(2.0 * SIEGE_BODIES as f32);
+        cohort.sync_size();
+    }
+    {
+        let mut cohort = rig
+            .app
+            .world
+            .get_mut::<PopulationCohort>(rig.rival)
+            .unwrap();
+        cohort.working = Scalar::from_f32(2.0 * SIEGE_BODIES as f32);
+        cohort.sync_size();
+    }
+    {
+        let mut cohort = rig.app.world.get_mut::<PopulationCohort>(rig.home).unwrap();
+        cohort.working = Scalar::from_f32(2.0 * SIEGE_BODIES as f32);
+        cohort.sync_size();
+    }
+    common::army_rig::raise_squad(&mut rig.app.world, RIVAL, SIEGE_BODIES);
+    rig.mine = common::army_rig::raise_squad(&mut rig.app.world, PLAYER, SIEGE_DEFENDERS);
+    apply_unit_march(&mut rig.app.world, RIVAL, rig.theirs.0, kin_id.0, None)
+        .expect("the rival unit marches on the second camp");
+    begin_march(&mut rig.app, rig.theirs);
+    let kin_at = position_of(&rig.app, kin);
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    put_east(&mut rig.app, theirs, kin_at, GATES_TILES);
+    run_turn(&mut rig.app);
+    let phase = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&rig.theirs)
+        .and_then(|u| u.march.as_ref())
+        .map(|m| m.phase);
+    assert!(
+        matches!(phase, Some(MarchPhase::AtGates { .. })),
+        "liveness: the army stands at the gates, {phase:?}"
+    );
+    sight(&mut rig.app);
+    (rig, kin, kin_id)
+}
+
+/// The relief the player's frame publishes against the rival's army.
+fn published_relief(rig: &mut Rig) -> Vec<sim_schema::ReliefEta> {
+    let enemy = rig.theirs.0;
+    frame_for(&mut rig.app, PLAYER)
+        .sighted_armies
+        .into_iter()
+        .find(|a| a.unit == enemy)
+        .expect("the army is sighted")
+        .relief
+}
+
+/// A war party of `band`, made at the army and stood `tiles` east of `camp`, already on the road.
+fn party_marching_at(rig: &mut Rig, band: BandId, camp: Entity, tiles: u32) -> UnitId {
+    let unit = war_party_at_unit(&mut rig.app, band, RELIEF_PARTY, 0, rig.theirs.0)
+        .expect("a war party is sent");
+    begin_march(&mut rig.app, unit);
+    let at = position_of(&rig.app, camp);
+    let party = find_party(&mut rig.app.world, unit).expect("a party");
+    put_east(&mut rig.app, party, at, tiles);
+    unit
+}
+
+/// What a played turn showed of a unit: the turn it was first in a battle, where, and on which
+/// side.
+type Joined = std::collections::BTreeMap<UnitId, (u32, BattleSite, bool)>;
+
+/// The published relief, the staged units (the Squad at home first), and what happened to the sent
+/// ones.
+type ReliefPlay = (Vec<sim_schema::ReliefEta>, Vec<UnitId>, Joined, Rig);
+
+/// Rig the Squad of the home camp and a war party of it already on the road at each of `distances`
+/// tiles east of the besieged camp, publish the relief, send the units `pick` takes at the army and
+/// play `turns` turns. A war party is made at the army, so it chases from the moment it exists: a
+/// test that needs one not to move early leaves it out of `distances`.
+fn play_relief(
+    distances: &[u32],
+    pick: impl Fn(&[UnitId]) -> Vec<UnitId>,
+    turns: u32,
+) -> ReliefPlay {
+    let (mut rig, kin, _) = army_at_the_gates();
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(rig.home)
+        .unwrap()
+        .militia = RELIEF_MILITIA;
+    let mut units = vec![rig.mine];
+    for tiles in distances {
+        let home_id = rig.home_id;
+        units.push(party_marching_at(&mut rig, home_id, kin, *tiles));
+    }
+    sight(&mut rig.app);
+    let relief = published_relief(&mut rig);
+    let mut ids: Vec<u64> = units.iter().map(|u| u.0).collect();
+    ids.sort_unstable();
+    assert_eq!(
+        relief.iter().map(|r| r.unit).collect::<Vec<_>>(),
+        ids,
+        "one entry per unit unit_attack would take"
+    );
+    let sent = pick(&units);
+    for unit in &sent {
+        attack(&mut rig.app, *unit, rig.theirs).expect("the unit is sent");
+    }
+    let mut joined = Joined::new();
+    for turn in 1..=turns {
+        run_turn(&mut rig.app);
+        for unit in &sent {
+            if let Some((battle, holds_side)) = group_of(&rig.app, *unit) {
+                joined
+                    .entry(*unit)
+                    .or_insert((turn, battle.site, holds_side));
+            }
+        }
+    }
+    (relief, units, joined, rig)
+}
+
+fn eta_of(relief: &[sim_schema::ReliefEta], unit: UnitId) -> sim_schema::ReliefEta {
+    *relief.iter().find(|r| r.unit == unit.0).unwrap()
+}
+
+/// **A unit that gets to the besieged camp by the turn the battle opens is in the camp battle from
+/// its opening round**, on the defending side, on the turn the frame said it was in place: a Squad
+/// of the tribe's other camp (it assembles first) and war parties already on the road.
+#[test]
+fn a_relief_in_place_by_the_opening_is_in_the_camp_battle_from_round_one() {
+    let (relief, units, joined, rig) = play_relief(
+        &[RELIEF_NEAR, RELIEF_EDGE],
+        |u| u.to_vec(),
+        RELIEF_STANDOFF + 1,
+    );
+    let opened = joined.values().map(|(turn, ..)| *turn).min().unwrap();
+    let battle_turns: Vec<u32> = units.iter().map(|u| joined[u].0).collect();
+    for unit in &units {
+        let planned = eta_of(&relief, *unit);
+        assert!(planned.in_time, "{relief:?}");
+        assert!(
+            planned.arrives_in_turns <= opened,
+            "{relief:?} opened {opened}"
+        );
+        let (turn, site, holds_side) = joined[unit];
+        assert_eq!(
+            turn, opened,
+            "every one is in from the first round {battle_turns:?}"
+        );
+        assert!(matches!(site, BattleSite::Camp(_)), "{site:?}");
+        assert!(holds_side, "it stands with the camp");
+        assert!(!rig.app.world.resource::<Battles>().by_id.is_empty());
+    }
+    let battle = group_of(&rig.app, units[0]).unwrap().0;
+    assert_eq!(
+        battle.rounds_fought, 2,
+        "liveness: the battle has fought on past its first round"
+    );
+    assert!(
+        battle.groups.iter().any(|g| g.kind == GroupKind::Militia),
+        "the camp's militia stands in it"
+    );
+    assert!(
+        eta_of(&relief, units[1]).arrives_in_turns > eta_of(&relief, units[0]).arrives_in_turns,
+        "liveness: they arrive on different turns, {relief:?}"
+    );
+}
+
+/// **A unit that is late joins the camp battle under way**, on the published turn.
+#[test]
+fn a_late_relief_joins_the_camp_battle_in_progress_on_the_published_turn() {
+    let (relief, units, joined, _) = play_relief(&[RELIEF_FAR], |u| u.to_vec(), 12);
+    let late = units[1];
+    let planned = eta_of(&relief, late);
+    assert!(!planned.in_time, "{relief:?}");
+    assert!(
+        eta_of(&relief, units[0]).in_time,
+        "liveness: one is in time"
+    );
+    let (turn, site, holds_side) = joined.get(&late).copied().expect("it joined a battle");
+    assert_eq!(turn, planned.arrives_in_turns, "{relief:?}");
+    assert!(matches!(site, BattleSite::Camp(_)), "{site:?}");
+    assert!(holds_side);
+    assert!(turn > RELIEF_STANDOFF, "after the battle opened");
+}
+
+/// **A unit that sets out for the camp and finds the army gone from the gates chases it** as any
+/// chaser does: here the army is halted waiting on a victory order, so it fights in the open.
+#[test]
+fn a_relief_whose_target_leaves_the_gates_resumes_the_chase() {
+    let (mut rig, kin, _) = army_at_the_gates();
+    let home_id = rig.home_id;
+    let unit = party_marching_at(&mut rig, home_id, kin, RELIEF_NEAR);
+    run_turn(&mut rig.app);
+    assert!(
+        group_of(&rig.app, unit).is_none(),
+        "liveness: not fighting yet"
+    );
+    let theirs = find_party(&mut rig.app.world, rig.theirs).unwrap();
+    let since_turn = rig.app.world.resource::<SimulationTick>().0;
+    hold_party(
+        &mut rig.app,
+        rig.theirs,
+        theirs,
+        MarchPhase::AwaitingVictory { since_turn },
+    );
+    let mut fought = None;
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if let Some(found) = group_of(&rig.app, unit) {
+            fought = Some(found.0);
+            break;
+        }
+    }
+    let battle = fought.expect("the relief fights the army it chased");
+    assert!(
+        matches!(battle.site, BattleSite::Field { .. }),
+        "{:?}",
+        battle.site
+    );
+}
+
+/// **The besieged camp's own unit is the camp's sortie**: sent at the army it marches out and fights
+/// it in the open, and the frame does not list it as relief.
+#[test]
+fn a_sortie_from_the_besieged_camp_fights_the_army_in_the_open() {
+    let (mut rig, kin, kin_id) = army_at_the_gates();
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(kin)
+        .unwrap()
+        .militia = RELIEF_MILITIA;
+    let sortie = party_marching_at(&mut rig, kin_id, kin, RELIEF_NEAR);
+    sight(&mut rig.app);
+    let relief = published_relief(&mut rig);
+    assert!(
+        relief.iter().all(|r| r.unit != sortie.0),
+        "the camp's own unit is not relief: {relief:?}"
+    );
+    assert!(
+        relief.iter().any(|r| r.unit == rig.mine.0),
+        "liveness: another camp's unit is"
+    );
+    let mut fought = None;
+    for _ in 0..RELIEF_STANDOFF {
+        run_turn(&mut rig.app);
+        if let Some(found) = group_of(&rig.app, sortie) {
+            fought = Some(found.0);
+            break;
+        }
+    }
+    let battle = fought.expect("the sortie fights the army");
+    assert!(
+        matches!(battle.site, BattleSite::Field { .. }),
+        "{:?}",
+        battle.site
+    );
+}
+
+/// Only an army at the gates carries relief: the same army arrived at the camp publishes none.
+#[test]
+fn an_army_that_is_not_at_the_gates_publishes_no_relief() {
+    let (mut rig, ..) = army_at_the_gates();
+    assert!(
+        !published_relief(&mut rig).is_empty(),
+        "liveness: it publishes at the gates"
+    );
+    let theirs = find_party(&mut rig.app.world, rig.theirs).unwrap();
+    hold_party(&mut rig.app, rig.theirs, theirs, MarchPhase::Engaged);
+    sight(&mut rig.app);
+    assert!(published_relief(&mut rig).is_empty());
+}

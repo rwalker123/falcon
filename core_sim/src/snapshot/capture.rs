@@ -4587,10 +4587,88 @@ pub fn capture_snapshot(
                 )
             })
             .unwrap_or_default();
+        // **THE VIEWER'S OWN CAMPS AND AWAY UNITS**, read once for the army section and for the relief
+        // times a sighted army carries.
+        let own_bands: std::collections::BTreeMap<BandId, crate::snapshot::army::OwnBand> =
+            populations
+                .iter()
+                .filter(|(_, cohort, _, _, expedition, band_id, ..)| {
+                    cohort.faction == viewer && expedition.is_none() && band_id.is_some()
+                })
+                .filter_map(
+                    |(_, cohort, allocation, _, _, band_id, band_name, band_equipment, ..)| {
+                        let allocation = allocation?;
+                        Some((
+                            *band_id?,
+                            crate::snapshot::army::OwnBand {
+                                at: tile_positions
+                                    .get(&cohort.current_tile.to_bits())
+                                    .copied()
+                                    .unwrap_or_default(),
+                                name: band_name.map_or_else(String::new, |n| n.0.clone()),
+                                wounded: crate::wounds::whole_people(
+                                    cohort.wounds.wounded_warriors(),
+                                ),
+                                warriors: allocation
+                                    .workers_on(&crate::components::LaborTarget::Warrior),
+                                stock: band_equipment
+                                    .map(|wear| {
+                                        crate::army::requested::stock_by_item(
+                                            &crate::battle::camp_weapons(
+                                                &equipment_config,
+                                                wear,
+                                                allocation,
+                                            ),
+                                        )
+                                    })
+                                    .unwrap_or_default(),
+                            },
+                        ))
+                    },
+                )
+                .collect();
+        let away_at: std::collections::BTreeMap<crate::army::UnitId, UVec2> = populations
+            .iter()
+            .filter(|(_, cohort, ..)| cohort.faction == viewer)
+            .filter_map(|(_, cohort, _, _, expedition, ..)| {
+                let crate::components::ExpeditionMission::Attack { unit, .. } =
+                    &expedition?.mission
+                else {
+                    return None;
+                };
+                let at = tile_positions.get(&cohort.current_tile.to_bits())?;
+                Some((*unit, *at))
+            })
+            .collect();
         // **THE ARMIES THE VIEWER SIGHTS** - the viewer's own people's set only.
         let sighted_states: Vec<SightedArmyState> = sighted_armies
             .as_deref()
             .map(|set| {
+                let home_soldiers = order_of_battle.as_deref().map(|oob| {
+                    let soldiers: std::collections::BTreeMap<BandId, u32> = own_bands
+                        .iter()
+                        .map(|(id, band)| (*id, band.warriors))
+                        .collect();
+                    oob.squad_actuals(&soldiers)
+                });
+                let camps: std::collections::BTreeMap<BandId, UVec2> =
+                    own_bands.iter().map(|(id, band)| (*id, band.at)).collect();
+                let relief_inputs = order_of_battle.as_deref().zip(home_soldiers.as_ref()).map(
+                    |(oob, home_soldiers)| crate::army::relief::ReliefInputs {
+                        oob,
+                        viewer,
+                        camps: &camps,
+                        home_soldiers,
+                        away_at: &away_at,
+                        war: &combat_config.war,
+                        tuning: crate::movement::MovementTuning::from_labor(&labor_config),
+                        grid: crate::movement::MovementGrid {
+                            width: tile_registry.width,
+                            wrap: config.map_topology.wrap_horizontal,
+                        },
+                        tick: tick.0,
+                    },
+                );
                 set.of_people(viewer)
                     .map(|(unit, army)| SightedArmyState {
                         unit: unit.0,
@@ -4613,6 +4691,13 @@ pub fn capture_snapshot(
                         hexes_away: army.hexes_away,
                         turns_to_reach: army.turns_to_reach,
                         kind: army.kind.as_str().to_string(),
+                        relief: relief_inputs
+                            .as_ref()
+                            .filter(|_| {
+                                army.in_sight && army.kind == crate::army::sighting::SightKind::Army
+                            })
+                            .map(|inputs| crate::army::relief::relief_for(inputs, *unit, army.tile))
+                            .unwrap_or_default(),
                     })
                     .collect()
             })
@@ -4621,54 +4706,6 @@ pub fn capture_snapshot(
         let army_states = order_of_battle
             .as_deref()
             .map(|oob| {
-                let own_bands: std::collections::BTreeMap<BandId, crate::snapshot::army::OwnBand> =
-                    populations
-                        .iter()
-                        .filter(|(_, cohort, _, _, expedition, band_id, ..)| {
-                            cohort.faction == viewer && expedition.is_none() && band_id.is_some()
-                        })
-                        .filter_map(
-                            |(
-                                _,
-                                cohort,
-                                allocation,
-                                _,
-                                _,
-                                band_id,
-                                band_name,
-                                band_equipment,
-                                ..,
-                            )| {
-                                let allocation = allocation?;
-                                Some((
-                                    *band_id?,
-                                    crate::snapshot::army::OwnBand {
-                                        at: tile_positions
-                                            .get(&cohort.current_tile.to_bits())
-                                            .copied()
-                                            .unwrap_or_default(),
-                                        name: band_name.map_or_else(String::new, |n| n.0.clone()),
-                                        wounded: crate::wounds::whole_people(
-                                            cohort.wounds.wounded_warriors(),
-                                        ),
-                                        warriors: allocation
-                                            .workers_on(&crate::components::LaborTarget::Warrior),
-                                        stock: band_equipment
-                                            .map(|wear| {
-                                                crate::army::requested::stock_by_item(
-                                                    &crate::battle::camp_weapons(
-                                                        &equipment_config,
-                                                        wear,
-                                                        allocation,
-                                                    ),
-                                                )
-                                            })
-                                            .unwrap_or_default(),
-                                    },
-                                ))
-                            },
-                        )
-                        .collect();
                 let army_cfg = army_config
                     .as_deref()
                     .map(|handle| handle.get())
@@ -4702,19 +4739,6 @@ pub fn capture_snapshot(
                                 weapons,
                             ),
                         ))
-                    })
-                    .collect();
-                let away_at: std::collections::BTreeMap<crate::army::UnitId, UVec2> = populations
-                    .iter()
-                    .filter(|(_, cohort, ..)| cohort.faction == viewer)
-                    .filter_map(|(_, cohort, _, _, expedition, ..)| {
-                        let crate::components::ExpeditionMission::Attack { unit, .. } =
-                            &expedition?.mission
-                        else {
-                            return None;
-                        };
-                        let at = tile_positions.get(&cohort.current_tile.to_bits())?;
-                        Some((*unit, *at))
                     })
                     .collect();
                 let away_wounded: std::collections::BTreeMap<crate::army::UnitId, u32> =

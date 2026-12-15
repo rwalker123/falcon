@@ -38,6 +38,8 @@ func build(model: Dictionary) -> void:
 	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
 	var chooser: Dictionary = model.get("chooser", {})
 	if not chooser.is_empty():
+		chooser = chooser.duplicate()
+		chooser["bands"] = model.get("bands", {})
 		add_child(OrderOfBattleRoot.build_chooser(_units, chooser,
 			func(ids: Array, on: bool) -> void: chooser_toggled.emit(ids, on),
 			func() -> void: chooser_pick_requested.emit(),
@@ -253,7 +255,7 @@ func _build_soldiers_row() -> Control:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spacer)
-	var status := _label(ArmyReport.status_text(_units, _unit), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	var status := _label(ArmyReport.status_text(_units, _unit, _model.get("bands", {})), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
 	status.name = HudArmyVocab.STATUS_NAME
 	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if HudArmyVocab.is_away(_unit):

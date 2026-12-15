@@ -12,6 +12,7 @@ class_name OrderOfBattlePanel
 signal open_requested(unit_id: int, problems_of: int)
 
 var _units: Array = []
+var _bands: Dictionary = {}
 
 func _ready() -> void:
 	name = HudArmyVocab.ZONE_CONTENT_NAME
@@ -25,6 +26,7 @@ func is_open() -> bool:
 ## `model`: `units`, `learning`, `item_names`.
 func render(model: Dictionary) -> void:
 	_units = model.get("units", [])
+	_bands = model.get("bands", {})
 	HudWidgets.clear_children(self)
 	add_child(_plain_label(HudArmyVocab.PANEL_TITLE, HudStyle.INK_FAINT, HudArmyVocab.SMALL_FONT_SIZE))
 	if ArmyReport.armies(_units).is_empty():
@@ -85,7 +87,7 @@ func _build_rows() -> Control:
 		soldiers.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_child(soldiers)
 		var away := ArmyReport.is_marching(_units, id)
-		var status := _plain_label(ArmyReport.status_text(_units, army), HudStyle.READY if away else HudStyle.INK_FAINT,
+		var status := _plain_label(ArmyReport.status_text(_units, army, _bands), HudStyle.READY if away else HudStyle.INK_FAINT,
 			HudArmyVocab.SMALL_FONT_SIZE)
 		status.name = "ArmyStatus"
 		status.custom_minimum_size = Vector2(HudArmyVocab.ARMY_ROW_STATUS_WIDTH, 0.0)

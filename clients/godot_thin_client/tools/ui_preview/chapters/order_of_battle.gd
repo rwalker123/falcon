@@ -9,7 +9,7 @@ extends RefCounted
 ## the way the faction page builds it (`build_zone`) and hosted on a card here; the view opens through the one entry
 ## point, `open_view`.
 
-const EXPECTED_CHECKPOINTS := 73
+const EXPECTED_CHECKPOINTS := 79
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -30,6 +30,7 @@ func run(harness) -> void:
 	await _city(oob)
 	await _soldiers_want(oob)
 	await _nation(oob)
+	await _at_home_names_the_band(oob)
 	_assert_command_lines()
 	oob.close()
 	h._hud.update_army([])
@@ -321,6 +322,46 @@ func _nation(oob) -> void:
 	await h._save("oob_view_nation_fit")
 	h._assert_hud("oob view: Fit leaves the whole tree in view at or under 100%", chart.zoom() <= 1.0)
 	oob.close()
+
+const HOME_BAND_NAME := "Rushford"
+
+## A unit at home reads `At <its band>` everywhere its status shows; a unit with no home band keeps `At home`.
+func _at_home_names_the_band(oob) -> void:
+	var units: Array = ArmyFx.marching()
+	var squad: Dictionary = {}
+	var idle: Array = ArmyFx.tribe_ten()
+	for unit in units:
+		if int(unit["id"]) == ArmyFx.HOME:
+			squad = unit
+	var bands := {ArmyFx.BAND_ID: {"name": HOME_BAND_NAME}}
+	var at_band := "At %s" % HOME_BAND_NAME
+	h._assert_hud("at home: a home Squad's row status reads 'At <its band>' (%s)" % ArmyReport.status_text(units, squad, bands),
+		ArmyReport.status_text(units, squad, bands) == at_band)
+	h._assert_hud("at home: its status line and tag read the same",
+		HudArmyVocab.status_line(squad, HOME_BAND_NAME) == at_band and HudArmyVocab.status_tag(squad, HOME_BAND_NAME) == at_band)
+	h._assert_hud("at home: a band the roster does not hold, and the army root (no home band), keep 'At home'",
+		ArmyReport.status_text(units, squad, {}) == HudArmyVocab.AT_HOME_TEXT
+		and ArmyReport.status_text(idle, idle[0], bands) == HudArmyVocab.AT_HOME_TEXT
+		and HudArmyVocab.status_line(squad) == HudArmyVocab.AT_HOME_TEXT)
+	var rows: Array = OrderOfBattleRoot.chooser_rows(units, HudArmyVocab.CHOOSER_MODE_MARCH, {}, bands)
+	var named := false
+	for row in rows:
+		named = named or (bool(row["squad"]) and String(row["label"]).contains(at_band))
+	h._assert_hud("at home: the March chooser rows read 'At <band>'", named)
+	var provider: Callable = oob._bands_provider
+	oob.set_bands_provider(func() -> Array: return [{"band_id": ArmyFx.BAND_ID, "name": HOME_BAND_NAME,
+		"faction": HudConst.PLAYER_FACTION_ID}])
+	h._hud.update_army(units)
+	oob.refresh_bands()
+	oob.open_view(ArmyFx.HOME)
+	await h._settle()
+	var status := oob.view_node().find_child(HudArmyVocab.STATUS_NAME, true, false) as Label
+	h._assert_hud("at home: the detail column's status reads 'At <its band>' (%s)" % (status.text if status != null else "none"),
+		status != null and status.text == at_band)
+	await h._save("oob_view_at_band")
+	oob.close()
+	oob.set_bands_provider(provider)
+	oob.refresh_bands()
 
 func _assert_command_lines() -> void:
 	var f := func(p: Dictionary) -> String: return String(MAIN_SCRIPT.format_unit_order(p).get("line", ""))

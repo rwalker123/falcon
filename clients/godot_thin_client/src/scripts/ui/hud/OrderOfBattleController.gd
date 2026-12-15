@@ -642,7 +642,7 @@ func _relay(payload: Dictionary) -> void:
 
 func _render() -> void:
 	if _panel != null and is_instance_valid(_panel) and not _panel.is_queued_for_deletion():
-		_panel.render({"units": _units, "learning": _learning, "item_names": _item_names})
+		_panel.render({"units": _units, "learning": _learning, "item_names": _item_names, "bands": _band_slices})
 	if not is_open():
 		return
 	_view.render(_model())
@@ -697,5 +697,5 @@ func _model() -> Dictionary:
 func build_zone() -> OrderOfBattlePanel:
 	_panel = OrderOfBattlePanel.new()
 	_panel.open_requested.connect(open_view)
-	_panel.render({"units": _units, "learning": _learning, "item_names": _item_names})
+	_panel.render({"units": _units, "learning": _learning, "item_names": _item_names, "bands": _band_slices})
 	return _panel
