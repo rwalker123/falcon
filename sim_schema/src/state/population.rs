@@ -2150,6 +2150,10 @@ pub struct PopulationCohortState {
     /// Working-age workers not already soldiers: the bound on a recon follow party. Appended last.
     #[serde(default)]
     pub spare_workers: u32,
+    /// The fighting soldiers standing in this band's camp, wherever their home band is (own
+    /// resident bands only). Appended last.
+    #[serde(default)]
+    pub stationed_soldiers: u32,
 }
 
 /// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).

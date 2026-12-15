@@ -2,7 +2,8 @@
 
 use crate::codec::{decode_strings, map_rows, map_rows_if_present, text, FbBuilder};
 use crate::state::army::{
-    ArmyLearningState, OccupationState, SightedArmyState, UnitItemState, UnitState,
+    ArmyLearningState, OccupationState, SightedArmyState, StationWalkState, UnitItemState,
+    UnitState,
 };
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -81,6 +82,10 @@ fn create_units<'a>(
                     breakPoint: unit.break_point,
                     wounded: unit.wounded,
                     strengthLastBattle: unit.strength_last_battle,
+                    stationBand: unit.station_band,
+                    walkingTo: unit.walking_to,
+                    walkTurnsLeft: unit.walk_turns_left,
+                    hasStation: unit.has_station,
                 },
             )
         })
@@ -96,6 +101,7 @@ pub(crate) fn serialize_army_section<'a>(
     let sighted = create_sighted(builder, &snapshot.sighted_armies);
     let occupations = create_occupations(builder, &snapshot.occupations);
     let learning = create_learning(builder, &snapshot.army_learning);
+    let station_walks = create_station_walks(builder, &snapshot.station_walks);
     fb::ArmySection::create(
         builder,
         &fb::ArmySectionArgs {
@@ -103,6 +109,7 @@ pub(crate) fn serialize_army_section<'a>(
             sighted: Some(sighted),
             occupations: Some(occupations),
             learning: Some(learning),
+            stationWalks: Some(station_walks),
         },
     )
 }
@@ -128,6 +135,10 @@ pub(crate) fn serialize_army_section_delta<'a>(
         .army_learning
         .as_ref()
         .map(|learning| create_learning(builder, learning));
+    let station_walks = delta
+        .station_walks
+        .as_ref()
+        .map(|rows| create_station_walks(builder, rows));
     fb::ArmySection::create(
         builder,
         &fb::ArmySectionArgs {
@@ -135,8 +146,17 @@ pub(crate) fn serialize_army_section_delta<'a>(
             sighted,
             occupations,
             learning,
+            stationWalks: station_walks,
         },
     )
+}
+
+fn decode_station_walk(row: fb::StationWalkState<'_>) -> StationWalkState {
+    StationWalkState {
+        from_band: row.fromBand(),
+        to_band: row.toBand(),
+        turns: row.turns(),
+    }
 }
 
 fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
@@ -184,6 +204,10 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         break_point: unit.breakPoint(),
         wounded: unit.wounded(),
         strength_last_battle: unit.strengthLastBattle(),
+        station_band: unit.stationBand(),
+        walking_to: unit.walkingTo(),
+        walk_turns_left: unit.walkTurnsLeft(),
+        has_station: unit.hasStation(),
     }
 }
 
@@ -225,6 +249,26 @@ fn decode_learning(learning: fb::ArmyLearning<'_>) -> ArmyLearningState {
         guard_cap_city: learning.guardCapCity(),
         ladder: decode_strings(learning.ladder()),
     }
+}
+
+fn create_station_walks<'a>(
+    builder: &mut FbBuilder<'a>,
+    rows: &[StationWalkState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::StationWalkState<'a>>>> {
+    let offsets: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            fb::StationWalkState::create(
+                builder,
+                &fb::StationWalkStateArgs {
+                    fromBand: row.from_band,
+                    toBand: row.to_band,
+                    turns: row.turns,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
 }
 
 fn create_occupations<'a>(
@@ -341,6 +385,7 @@ pub(crate) fn decode_army_section(section: fb::ArmySection<'_>, snapshot: &mut W
     snapshot.sighted_armies = map_rows(section.sighted(), decode_sighted);
     snapshot.occupations = map_rows(section.occupations(), decode_occupation);
     snapshot.army_learning = section.learning().map(decode_learning).unwrap_or_default();
+    snapshot.station_walks = map_rows(section.stationWalks(), decode_station_walk);
 }
 
 pub(crate) fn decode_army_section_delta(section: fb::ArmySection<'_>, delta: &mut WorldDelta) {
@@ -349,4 +394,5 @@ pub(crate) fn decode_army_section_delta(section: fb::ArmySection<'_>, delta: &mu
     delta.sighted_armies = map_rows_if_present(section.sighted(), decode_sighted);
     delta.occupations = map_rows_if_present(section.occupations(), decode_occupation);
     delta.army_learning = section.learning().map(decode_learning);
+    delta.station_walks = map_rows_if_present(section.stationWalks(), decode_station_walk);
 }

@@ -1554,6 +1554,9 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// what the Warrior card's stance, front line and pursuit read. `None` (a party, a fixture) reads
     /// the opening levers.
     pub(crate) camp_orders: Option<crate::army::UnitOrders>,
+    /// **The soldiers standing in the band's camp and the weapons they carry**
+    /// (`battle::garrison`), the army the Warrior card previews. `None` reads the band's own.
+    pub(crate) garrison: Option<crate::battle::garrison::Force>,
     /// **The government word of the guard that levies this band** (`""` in no tribe).
     pub(crate) levy_government: String,
     /// **The band's spoilage forecast and the storage it could hold** (`band_spoilage`).
@@ -2172,6 +2175,7 @@ pub(crate) fn apply_order_limits(
 pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationCohortState {
     let PopulationStateInputs {
         camp_orders,
+        garrison,
         levy_government,
         spoilage,
         chief_proposals,
@@ -2480,8 +2484,12 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // **What the army strikes with**: the best attack any weapon on the camp's shelf gives a warrior
     // (`wield` block, per tier), the bare hand's `person` attack when it holds none. The Warrior row
     // has no kit; the muster arms the army from the shelf.
-    let warrior_attack = allocation
-        .map(|alloc| crate::battle::camp_weapons(kit_levers.config, &kit, alloc))
+    let warrior_attack = garrison
+        .as_ref()
+        .map(|force| force.weapons.clone())
+        .or_else(|| {
+            allocation.map(|alloc| crate::battle::camp_weapons(kit_levers.config, &kit, alloc))
+        })
         .unwrap_or_default()
         .iter()
         .filter_map(|weapon| weapon.warrior)
@@ -2501,7 +2509,11 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 cohort,
                 alloc,
                 camp_orders,
-                Some(&kit),
+                garrison
+                    .as_ref()
+                    .map_or(crate::battle::CampKit::Own(Some(&kit)), |force| {
+                        crate::battle::CampKit::Garrison(force)
+                    }),
             )),
         )),
         _ => None,
@@ -3918,6 +3930,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .as_ref()
             .map_or(sim_schema::WARD_FOCUS_NONE, |c| c.focus),
         militia: warrior_card.as_ref().map_or(0, |(alloc, _)| alloc.militia),
+        stationed_soldiers: garrison.as_ref().map_or(0, |force| force.warriors as u32),
         levied_soldiers: warrior_card.as_ref().map_or(0, |(alloc, _)| {
             alloc.workers_on(&crate::components::LaborTarget::Warrior)
         }),
@@ -4511,6 +4524,7 @@ mod tests {
     ) -> PopulationCohortState {
         population_state(PopulationStateInputs {
             camp_orders: None,
+            garrison: None,
             levy_government: String::new(),
             chief_proposals: Vec::new(),
             spoilage: Default::default(),

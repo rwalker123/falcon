@@ -1640,6 +1640,11 @@ func update_army(units: Variant) -> void:
     _selectioncard.refresh_own_army()
     _selectioncard.refresh_rows()
 
+## The snapshot's `army.station_walks`: the turns between a guard's member bands (a whole-section replace).
+## Reached BY NAME from `Main`.
+func update_station_walks(list: Variant) -> void:
+    _order_of_battle.update_station_walks(list)
+
 ## `B`: show/hide the order of battle. Reached BY NAME from `Main`.
 ## The armies of other peoples this people has sighted: a whole-section replace.
 func update_sighted_armies(list: Variant) -> void:

@@ -24,6 +24,8 @@ signal chooser_pick_requested
 signal chooser_food_edited(text: String)
 signal chooser_confirmed
 signal chooser_cancelled
+signal station_requested
+signal station_band_picked(band_id: int)
 
 var _units: Array = []
 var _unit: Dictionary = {}
@@ -37,6 +39,12 @@ func build(model: Dictionary) -> void:
 	name = HudArmyVocab.DETAIL_COLUMN_NAME
 	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
 	var chooser: Dictionary = model.get("chooser", {})
+	if String(chooser.get("mode", "")) == HudArmyVocab.CHOOSER_MODE_STATION:
+		add_child(ArmyStationChooser.build(_units, chooser, model.get("bands", {}), model.get("station_walks", []),
+			func(band_id: int) -> void: station_band_picked.emit(band_id),
+			func() -> void: chooser_confirmed.emit(),
+			func() -> void: chooser_cancelled.emit()))
+		return
 	if not chooser.is_empty():
 		add_child(OrderOfBattleRoot.build_chooser(_units, chooser,
 			func(ids: Array, on: bool) -> void: chooser_toggled.emit(ids, on),
@@ -53,6 +61,8 @@ func build(model: Dictionary) -> void:
 	if bool(model.get("leader_open", false)):
 		add_child(_build_leader_card())
 	add_child(_build_soldiers_block())
+	if ArmyStation.offers_station(_units, _unit):
+		add_child(_build_station_block())
 	var tab := String(model.get("tab", HudArmyVocab.TAB_ORDERS))
 	add_child(_build_tabs(tab))
 	var body := UnitDetailView.new()
@@ -286,6 +296,44 @@ func _build_stepper() -> Control:
 func _resize(wanted: int) -> void:
 	command_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_RESIZE, HudArmyVocab.PAYLOAD_UNIT: _id(),
 		HudArmyVocab.PAYLOAD_WARRIORS: maxi(wanted, 0)})
+
+## **STATIONED AT** (issue #983): where the unit (or the units under it) stand, the Station… button, and an amber line
+## while anything walks to a new station.
+func _build_station_block() -> Control:
+	var bands: Dictionary = _model.get("bands", {})
+	var frame := PanelContainer.new()
+	frame.name = HudArmyVocab.STATION_ROW_NAME
+	var style := HudStyle.card_stylebox()
+	style.bg_color = HudStyle.GROUND_2
+	style.set_content_margin_all(HudArmyVocab.LEADER_CARD_PADDING)
+	frame.add_theme_stylebox_override("panel", style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	frame.add_child(column)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION + HudArmyVocab.ROW_SEPARATION)
+	column.add_child(row)
+	var key := _label(HudArmyVocab.STATION_KEY_TEXT, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(key)
+	var at := _label(ArmyStation.detail_where(_units, _id(), bands), HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE)
+	at.name = HudArmyVocab.STATION_AT_NAME
+	at.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	at.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	at.clip_text = true
+	at.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	row.add_child(at)
+	var button := _button(HudArmyVocab.STATION_BUTTON_NAME, HudArmyVocab.STATION_BUTTON_TEXT, "primary",
+		HudArmyVocab.STATION_BUTTON_TOOLTIP)
+	button.pressed.connect(func() -> void: station_requested.emit())
+	row.add_child(button)
+	var walking := ArmyStation.walking_line(_units, _id(), bands)
+	if walking != "":
+		var line := _label(walking, HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
+		line.name = HudArmyVocab.STATION_WALK_LINE_NAME
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(line)
+	return frame
 
 func _build_tabs(current: String) -> Control:
 	var row := HBoxContainer.new()

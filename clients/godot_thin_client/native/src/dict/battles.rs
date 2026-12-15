@@ -222,6 +222,12 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("break_point", f64::from(unit.breakPoint()));
         // Warriors of this unit out of the fight while they heal: they still hold a place on the row.
         let _ = dict.insert("wounded", i64::from(unit.wounded()));
+        // Where a Squad stands (`has_station`; band id 0 is real), the band it is walking to (0 = not walking) and
+        // the turns left. A container leaves all three 0: the client folds its leaves.
+        let _ = dict.insert("station_band", unit.stationBand() as i64);
+        let _ = dict.insert("has_station", unit.hasStation());
+        let _ = dict.insert("walking_to", unit.walkingTo() as i64);
+        let _ = dict.insert("walk_turns_left", i64::from(unit.walkTurnsLeft()));
         array.push(&dict.to_variant());
     }
     array
@@ -281,6 +287,21 @@ pub(crate) fn sighted_to_array(
         let _ = dict.insert("turns_to_reach", i64::from(army.turnsToReach()));
         // What was sighted: "army" or "scouts" (an enemy recon party following an army).
         let _ = dict.insert("kind", army.kind().unwrap_or_default());
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// `[{from_band, to_band, turns}]` -- the turns a Squad takes to walk between two member bands of a guard's tribe.
+pub(crate) fn station_walks_to_array(
+    list: Vector<'_, ForwardsUOffset<fb::StationWalkState<'_>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for row in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("from_band", row.fromBand() as i64);
+        let _ = dict.insert("to_band", row.toBand() as i64);
+        let _ = dict.insert("turns", i64::from(row.turns()));
         array.push(&dict.to_variant());
     }
     array

@@ -14,8 +14,8 @@ use super::muster::{muster, Bare, MusterInput};
 use super::round::{fight_turn, rest_overnight, Bodies, RoundContext};
 use super::surprise::{is_surprised, WorldView};
 use super::system::{
-    battle_seed, camp_muster, camp_weapons, end_battle, line, weapons_on_hand, BattleConfigs, Camp,
-    CampParts, TurnTotals,
+    battle_seed, camp_muster, end_battle, garrison_of, line, settle_camp, weapons_on_hand,
+    BattleConfigs, Camp, CampParts, Settle, TurnTotals,
 };
 use super::{
     Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, GroupOrder,
@@ -119,11 +119,12 @@ pub(super) fn resolve_unit_battles(
     for (camp_id, camp_entity) in camps {
         // ---- Opening ----
         if battles.at_camp(camp_id).is_none() {
-            let Ok((_, _, cohort, alloc, camp_gear)) = bands.get_mut(camp_entity) else {
+            let force = garrison_of(camp_id, Some(&*oob), bands, &equipment);
+            let Ok((_, _, cohort, alloc, _)) = bands.get_mut(camp_entity) else {
                 continue;
             };
             let camp_faction = cohort.faction;
-            let camp = Camp::of(&cohort, &alloc);
+            let camp = Camp::of(&cohort, &alloc).garrisoned(&force);
             if camp.working <= 0.0 {
                 continue;
             }
@@ -151,10 +152,7 @@ pub(super) fn resolve_unit_battles(
                 .map(|(id, _)| *id)
                 .collect();
 
-            let weapons = camp_gear
-                .as_deref()
-                .map(|wear| camp_weapons(&equipment, wear, &alloc))
-                .unwrap_or_default();
+            let weapons = force.weapons.clone();
             let mustered = camp_muster(
                 &camp,
                 &alloc,
@@ -352,6 +350,7 @@ fn fight_camp(
             None => group.broken = true,
         }
     }
+    let force = garrison_of(camp_id, Some(&*oob), bands, equipment);
     let (camp_faction, camp_pos, camp) = {
         let Ok((_, _, cohort, alloc, _)) = bands.get_mut(camp_entity) else {
             return;
@@ -359,7 +358,11 @@ fn fight_camp(
         let Ok(pos) = tiles.get(cohort.current_tile).map(|t| t.position) else {
             return;
         };
-        (cohort.faction, pos, Camp::of(&cohort, &alloc))
+        (
+            cohort.faction,
+            pos,
+            Camp::of(&cohort, &alloc).garrisoned(&force),
+        )
     };
     let attackers_fighting = battle
         .groups
@@ -416,7 +419,7 @@ fn fight_camp(
     // The camp side: skill in, the rounds, casualties and weapon wear.
     let reports;
     {
-        let Ok((_, _, mut cohort, mut alloc, mut camp_gear)) = bands.get_mut(camp_entity) else {
+        let Ok((_, _, _, mut alloc, _)) = bands.get_mut(camp_entity) else {
             return;
         };
         alloc.skill.settle_headcount(camp.warriors);
@@ -436,24 +439,6 @@ fn fight_camp(
             }
         }
         let totals = TurnTotals::of(&reports);
-        if let Some(wear) = camp_gear.as_mut() {
-            for tally in reports
-                .iter()
-                .flat_map(|report| &report.strikes)
-                .filter(|t| t.group != GroupKind::Unit)
-            {
-                if let Some(item) = tally.weapon.as_deref() {
-                    wear.wear_item(equipment, item, WearQuantum::Strike, tally.strikes);
-                }
-            }
-        }
-        let died = cohort.apply_combat_casualties(scalar_from_f32(totals.people_killed));
-        cohort.apply_wounded(
-            scalar_from_f32(totals.people_wounded),
-            scalar_from_f32(totals.army_wounded),
-            crate::wounds::wound_clock(combat.war.wound_heal_turns),
-        );
-        belief.credit_deaths(camp_pos, died.to_f32(), belief_cfg);
         // Warriors lost at the camp shake the band (`war.warrior_lost_morale_shock` each).
         let warriors_lost: f32 = reports
             .iter()
@@ -461,8 +446,24 @@ fn fight_camp(
             .filter(|loss| loss.kind == GroupKind::Army)
             .map(|loss| loss.killed)
             .sum();
-        cohort.pending_war_shock +=
-            scalar_from_f32(warriors_lost * combat.war.warrior_lost_morale_shock);
+        if let Ok((_, _, mut cohort, _, _)) = bands.get_mut(camp_entity) {
+            cohort.pending_war_shock +=
+                scalar_from_f32(warriors_lost * combat.war.warrior_lost_morale_shock);
+        }
+        settle_camp(
+            bands,
+            camp_id,
+            &force,
+            &reports,
+            &totals,
+            &Settle {
+                equipment,
+                belief: belief_cfg,
+                wound_turns: combat.war.wound_heal_turns,
+                camp_pos,
+            },
+            belief,
+        );
         event_log.push(line(
             tick,
             CommandEventKind::BattleRound,

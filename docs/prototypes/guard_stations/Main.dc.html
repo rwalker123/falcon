@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tribe page with guard stations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece3d2}a:hover{color:#fff}
+.g button{font-family:'Fira Sans',sans-serif;cursor:pointer}
+.lk{background:none;border:0;padding:0;color:#ece3d2;font-size:11px;font-weight:500}
+.lk:hover{color:#fff}
+.nm{background:none;border:0;border-bottom:1px solid #7a6c59;padding:0 0 1px;color:#ece3d2;font-size:13px}
+.sb{width:20px;height:20px;border:1px solid #46372a;border-radius:5px;background:#1d1812;color:#b2a690;font-size:12px;line-height:14px;padding:0}
+.ib{width:38px;height:38px;border:1px solid #3a2f25;border-radius:7px;background:#1d1812;color:#d8cdb9;font-size:15px;padding:0}
+.zh{display:flex;justify-content:space-between;color:#7a6c59;font-size:10px;letter-spacing:.6px}
+.opt{font-family:system-ui,sans-serif;font-size:13px;padding:6px 10px;border:1px solid #c9c4bb;border-radius:6px;background:#fff;color:#222;cursor:pointer}
+.on{background:#1f2937;color:#fff;border-color:#1f2937}
+</style>
+</helmet>
+<div style="width:1500px;height:1160px;background:#0f1417;display:flex;gap:40px;padding:24px;box-sizing:border-box;font-family:'Fira Sans',sans-serif">
+
+<div class="g" style="position:relative;width:{{cardW}};height:{{cardH}};flex-shrink:0;background:#221b15;border:1px solid #3a2f25;border-radius:10px;padding:10px 12px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <div style="color:#ece3d2;font-size:18px">❖</div>
+    <div style="flex-grow:1;min-width:0">
+      <div style="color:#ece3d2;font-size:16px;font-weight:500">{{title}}</div>
+      <div style="color:#7a6c59;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{subtitle}}</div>
+    </div>
+    <button class="ib" aria-label="Previous">◀</button>
+    <div style="color:#7a6c59;font-size:11px">2 / 2</div>
+    <button class="ib" aria-label="Next">▶</button>
+    <div style="display:flex;gap:8px">
+      <button class="ib" aria-label="Move">→</button><button class="ib" aria-label="Flag">⚑</button><button class="ib" aria-label="Danger">☠</button><button class="ib" aria-label="Stores">▣</button><button class="ib" aria-label="Home">⌂</button><button class="ib" aria-label="Crafting">⚒</button><button class="ib" aria-label="Up">▲</button>
+    </div>
+  </div>
+  <sc-if value="{{side}}" hint-placeholder-val="{{ true }}">
+  <div style="display:flex;gap:14px">
+    <button onClick="{{showTribe}}" style="background:none;border:0;padding:0 0 4px;color:{{tribeTabInk}};border-bottom:2px solid {{tribeTabLine}};font-size:13px">Tribe</button>
+    <button onClick="{{showWork}}" style="background:none;border:0;padding:0 0 4px;color:{{workTabInk}};border-bottom:2px solid {{workTabLine}};font-size:13px">Work</button>
+  </div>
+  </sc-if>
+
+  <div style="{{bodyStyle}}">
+  <sc-if value="{{showTribeZone}}" hint-placeholder-val="{{ true }}">
+  <div style="{{tribeZoneStyle}}">
+    <div style="{{vitalsStyle}}">
+    <div style="color:#a8b56c;font-size:15px"><span style="color:#ece3d2">Food</span> 312  (14 turns) · +2.40 /turn</div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div class="zh"><span>PEOPLE</span><span>450</span></div>
+      <div style="display:flex;height:8px;gap:2px"><div style="flex-grow:150;background:#d9b37a"></div><div style="flex-grow:176;background:#bdab90"></div><div style="flex-grow:66;background:#e0a63c"></div><div style="flex-grow:58;background:#8f9ba3"></div></div>
+      <div style="color:#b2a690;font-size:10px">■ 150   ■ ⚒ 176   ■ Idle 66   ■ 58   <span style="color:#7a6c59">{{bandsChip}}</span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div class="zh"><span>SCOUTING RANGE</span><span></span></div>
+      <div style="display:flex;align-items:center;gap:12px"><button class="ib" aria-label="Less">−</button><span style="color:#ece3d2;font-size:15px">+2 tiles</span><button class="ib" aria-label="More">+</button></div>
+      <div style="color:#b2a690;font-size:10px">7 scouts out, all +2 tiles watched</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div class="zh"><span>GUARD</span><span></span></div>
+      <div style="display:flex;flex-direction:column;gap:6px;border:1px solid #46372a;border-radius:7px;background:#1d1812;padding:8px 10px 9px" title="The tribe's full-time soldiers, levied from every band.">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="color:#ece3d2;font-size:13px;font-weight:500;flex-grow:1;min-width:0">{{guardName}}</span>
+          <a href="Station.dc.html" title="The guard's units: where each is stationed, its orders and equipment." style="text-decoration:none;border:1px solid #46372a;border-radius:6px;background:#221b15;color:#ece3d2;font-size:11px;padding:4px 8px;white-space:nowrap">Order of battle →</a>
+        </div>
+        <div style="display:flex;justify-content:space-between;gap:8px;color:#b2a690;font-size:11px"><span>{{guardSoldiersLine}}</span><span style="color:{{guardWhereInk}}">{{guardWhereLine}}</span></div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <label for="levy" style="color:#b2a690;font-size:11px">Levy</label>
+          <select id="levy" onChange="{{pickLevy}}" title="How many soldiers the tribe asks of its bands." style="flex-grow:1;height:30px;border:1px solid #3a2f25;border-radius:6px;background:#221b15;color:#ece3d2;font-family:'Fira Sans',sans-serif;font-size:13px;padding:0 8px">
+            <sc-for list="{{levyOpts}}" as="o" hint-placeholder-count="4"><option value="{{o.key}}" selected="{{o.sel}}">{{o.label}}</option></sc-for>
+          </select>
+        </div>
+        <div style="color:#b2a690;font-size:11px">{{levyLine}}</div>
+      </div>
+    </div>
+    </div>
+
+    <div style="{{defenceStyle}}">
+      <div class="zh"><span>DEFENCE</span><span>{{campCount}}</span></div>
+      <div style="display:flex;gap:12px;color:#b2a690;font-size:11px;flex-wrap:wrap">
+        <span><span style="color:#ece3d2">■</span> soldiers</span><span><span style="color:#bdab90">■</span> militia</span><span><span style="color:#e0a63c">■</span> militia without weapons</span>
+      </div>
+      <div style="{{gridStyle}}">
+      <sc-for list="{{camps}}" as="c" hint-placeholder-count="3">
+        <div style="display:flex;flex-direction:column;gap:3px;border:1px solid #3a2f25;border-radius:7px;background:#1d1812;padding:6px 8px 7px" title="{{c.tip}}">
+          <button class="nm" style="align-self:flex-start" onClick="{{c.open}}">{{c.name}}</button>
+          <sc-if value="{{c.hasGuard}}" hint-placeholder-val="{{ true }}"><div style="color:#ece3d2;font-size:11px">{{c.guardText}}</div></sc-if>
+          <sc-if value="{{c.noGuard}}" hint-placeholder-val="{{ false }}"><div style="color:#e0a63c;font-size:11px">{{c.guardText}}</div></sc-if>
+          <div style="color:#b2a690;font-size:11px">{{c.militiaText}}</div>
+          <div style="display:flex;height:6px;gap:1px;background:#15110d">
+            <div style="width:{{c.wGuard}};background:#ece3d2"></div>
+            <div style="width:{{c.wArmed}};background:#bdab90"></div>
+            <div style="width:{{c.wBare}};background:#e0a63c"></div>
+          </div>
+          <sc-if value="{{c.stepperHere}}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;align-items:center;gap:4px;font-size:11px;color:#b2a690">
+              <span>Militia</span>
+              <button class="sb" onClick="{{c.dec}}" aria-label="Fewer militia">−</button>
+              <span style="color:#ece3d2;width:16px;text-align:center">{{c.militia}}</span>
+              <button class="sb" onClick="{{c.inc}}" aria-label="More militia">+</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{c.isShort}}" hint-placeholder-val="{{ false }}"><button class="lk" onClick="{{c.openKit}}" style="color:#e0a63c;align-self:flex-start;text-align:left">⚠ {{c.short}} short of weapons</button></sc-if>
+        </div>
+      </sc-for>
+      </div>
+    </div>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{bottom}}" hint-placeholder-val="{{ false }}"><div style="width:1px;background:#2f261d;flex-shrink:0"></div></sc-if>
+
+  <sc-if value="{{showWorkZone}}" hint-placeholder-val="{{ false }}">
+  <div style="{{workZoneStyle}}">
+    <div style="display:flex;flex-direction:column;gap:12px;flex-shrink:0">
+    <div class="zh"><span>{{bandsHead}}</span><span>{{bandCount}}</span></div>
+    <div style="{{bandsGridStyle}}">
+    <sc-for list="{{camps}}" as="c" hint-placeholder-count="3">
+      <div style="{{c.boxStyle}}" title="{{c.crewTip}}">
+        <div style="display:flex;align-items:center;gap:6px">
+          <button class="ib" onClick="{{c.fold}}" style="width:20px;height:20px;font-size:9px;border-radius:10px;flex-shrink:0" aria-label="Open or close the band's jobs">{{c.foldGlyph}}</button>
+          <button class="nm" onClick="{{c.open}}" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{c.name}}</button>
+          <span style="margin-left:auto;color:#ece3d2;font-size:11px">{{c.crew}}</span>
+        </div>
+        <div style="color:#b2a690;font-size:11px">{{c.sub}}</div>
+        <div style="display:flex;height:6px;gap:1px"><div style="flex-grow:{{c.home}};background:#bdab90"></div><div style="flex-grow:{{c.forTribe}};background:#f3ead8"></div><div style="flex-grow:{{c.idle}};background:#e0a63c"></div></div>
+        <sc-if value="{{c.stepperInWork}}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;align-items:center;gap:4px;font-size:11px;color:#b2a690"><span>Militia</span><button class="sb" onClick="{{c.dec}}" aria-label="Fewer militia">−</button><span style="color:#ece3d2;width:16px;text-align:center">{{c.militia}}</span><button class="sb" onClick="{{c.inc}}" aria-label="More militia">+</button></div>
+          <sc-if value="{{c.isShort}}" hint-placeholder-val="{{ false }}"><button class="lk" onClick="{{c.openKit}}" style="color:#e0a63c;align-self:flex-start;text-align:left">⚠ {{c.short}} short of weapons</button></sc-if>
+        </sc-if>
+        <sc-if value="{{c.isOpen}}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid #2f261d;padding-top:6px">
+            <sc-for list="{{jobRows}}" as="r" hint-placeholder-count="3">
+              <div style="display:flex;justify-content:space-between;gap:6px"><div style="display:flex;flex-direction:column"><span style="color:#ece3d2;font-size:12px">{{r.name}}</span><span style="color:#7a6c59;font-size:10px">{{r.note}}</span></div><span style="color:#b2a690;font-size:11px">{{r.crew}}</span></div>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+    </sc-for>
+    </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px;flex-shrink:0;width:{{worksW}}">
+    <div class="zh"><span>SHARED WORKS</span><span>1</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div style="display:flex;flex-direction:column;gap:2px"><span style="color:#ece3d2;font-size:13px">Road (14, 9)</span><span style="color:#b2a690;font-size:11px">Dirt road</span><span style="color:#b2a690;font-size:11px">handed to Millstone · 4 workers</span></div>
+      <button class="ib" style="width:66px;color:#d0704f;font-size:13px">✕ Stop</button>
+    </div>
+    </div>
+  </div>
+  </sc-if>
+  </div>
+</div>
+
+<div style="width:300px;flex-shrink:0;font-family:system-ui,sans-serif;background:#f4f1ea;border-radius:8px;padding:18px;box-sizing:border-box;align-self:flex-start;display:flex;flex-direction:column;gap:14px;color:#222">
+  <div style="font-size:11px;letter-spacing:1px;color:#6b6457">PROTOTYPE SETUP — NOT PART OF THE GAME</div>
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <div style="font-size:13px;font-weight:600">Where the panel is docked</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{docks}}" as="s" hint-placeholder-count="2"><button class="opt {{s.cls}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for></div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <div style="font-size:13px;font-weight:600">Bands in the tribe</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{counts}}" as="s" hint-placeholder-count="2"><button class="opt {{s.cls}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for></div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <div style="font-size:13px;font-weight:600">The guard's units</div>
+    <sc-for list="{{unitModes}}" as="s" hint-placeholder-count="2"><button class="opt {{s.cls}}" onClick="{{s.pick}}" style="text-align:left">{{s.label}}</button></sc-for>
+    <button class="opt" onClick="{{advance}}" style="text-align:left">End turn (units walk one turn)</button>
+  </div>
+  <div style="font-size:13px;line-height:1.45;color:#3d3a33">Stationing lives in the order of battle: press <b>Order of battle →</b> in the Guard box, select a unit, press <b>Station…</b> and pick the band (board 2). Here, the Guard box says where the guard stands, and each Defence box shows the soldiers stationed there and any unit on the way. <b>End turn</b> walks them.</div>
+  <div style="font-size:12px;line-height:1.4;color:#6b6457;border-top:1px solid #d9d3c7;padding-top:10px">Last click: {{lastClick}}</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1500,"height":1160}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { scen: 'home', place: 'defence', tab: 'tribe', last: 'nothing yet', mil: [8, 6, 6, 4, 5, 3], dock: 'side', four: true, open: [], levy: 'normal', umode: 'one',
+      units: [{ name: 'Rushford Spears', soldiers: 10, at: 0, to: null, turns: 0 }] };
+  }
+  renderVals() {
+    const s = this.state;
+    const set = (patch) => this.setState(patch);
+    const city = s.scen === 'city';
+    const side = s.dock === 'side';
+    const base = [
+      { name: 'Rushford', weapons: 20, crew: 176, cap: 40, sub: '17 jobs · 1 for the tribe · 12 idle', home: 150, forTribe: 14, idle: 12 },
+      { name: 'Millstone', weapons: 10, crew: 140, cap: 32, sub: '9 jobs · 2 for the tribe · 30 idle', home: 90, forTribe: 20, idle: 30 },
+      { name: 'Duskmere', weapons: 4, crew: 134, cap: 30, sub: '8 jobs · 24 idle', home: 110, forTribe: 0, idle: 24 },
+      { name: 'Ashby', weapons: 6, crew: 61, cap: 14, sub: '5 jobs · 9 idle', home: 52, forTribe: 0, idle: 9 },
+      { name: 'Fernhollow', weapons: 5, crew: 72, cap: 16, sub: '6 jobs · 11 idle', home: 61, forTribe: 0, idle: 11 },
+      { name: 'Coldbrook', weapons: 2, crew: 48, cap: 11, sub: '4 jobs · 7 idle', home: 41, forTribe: 0, idle: 7 },
+    ].slice(0, s.four ? 6 : 3);
+    const want = { none: 0, low: 5, normal: 10, high: 16 }[s.levy];
+    const standing = Math.min(want, s.scen === 'filling' ? 4 : 10);
+    const away = s.scen === 'away';
+    const guardName = city ? 'Reedwater city Guard' : 'Rushford tribe Guard';
+    const soldiers = standing < want ? standing + ' of ' + want + ' soldiers' : want + ' soldiers';
+    const where = away ? 'marching to Ashfell' : (city ? 'at Rushford ward' : 'at Rushford');
+    const nm = (i) => city ? base[i].name + ' ward' : base[i].name;
+    const walk = (a, b) => 1 + (Math.abs(a - b) % 3);
+    const raw = base.map((b, i) => {
+      const militia = s.mil[i];
+      const g = s.units.filter((u) => u.at === i && u.to === null).reduce((t, u) => t + u.soldiers, 0);
+      const coming = s.units.filter((u) => u.to === i);
+      return { b, i, militia, g, coming, short: Math.max(0, militia - b.weapons) };
+    });
+    const max = Math.max(...raw.map((r) => r.g + r.militia), 1);
+    const pct = (n) => (100 * n / max).toFixed(1) + '%';
+    const camps = raw.map(({ b, i, militia, g, coming, short }) => {
+      const name = city ? b.name + ' ward' : b.name;
+      const bump = (d) => () => { const m = s.mil.slice(); m[i] = Math.max(0, Math.min(b.cap, m[i] + d)); set({ mil: m }); };
+      return {
+        name, sub: b.sub, crew: b.crew, militia, short,
+        home: b.home, forTribe: b.forTribe, idle: b.idle,
+        crewTip: b.home + ' at home · ' + b.forTribe + ' for the tribe · ' + b.idle + ' idle',
+        isOpen: s.open.includes(i), foldGlyph: s.open.includes(i) ? '▼' : '▶',
+        fold: () => set({ open: s.open.includes(i) ? s.open.filter((x) => x !== i) : s.open.concat([i]) }),
+        boxStyle: 'display:flex;flex-direction:column;gap:4px;border:1px solid #3a2f25;border-radius:7px;background:#1d1812;padding:6px 8px 7px;min-width:0'
+          + (s.open.includes(i) ? (side ? ';grid-column:1 / -1' : ';grid-row:span 2;grid-column:span 2') : ''),
+        isShort: short > 0, hasGuard: g > 0, noGuard: g === 0,
+        guardText: g > 0 ? g + ' soldiers' : (coming.length ? coming[0].name + ' on the way · ' + coming[0].turns + (coming[0].turns === 1 ? ' turn' : ' turns') : 'no soldiers'),
+        militiaText: short > 0 ? (militia - short) + ' of ' + militia + ' militia armed' : militia + ' militia',
+        wGuard: pct(g), wArmed: pct(militia - short), wBare: pct(short),
+        tip: g > 0 ? name + ' is held by ' + g + ' soldiers of the guard and ' + militia + ' militia.'
+                   : name + ' has no soldiers. Its ' + militia + ' militia defend it alone.',
+        stepperHere: s.place === 'defence', stepperInWork: s.place === 'work',
+        dec: bump(-1), inc: bump(1),
+        open: () => set({ last: 'opens ' + name + "'s own panel (drill-in)." }),
+        openKit: () => set({ last: 'opens ' + name + "'s militia equipment popover." }),
+      };
+    });
+    const opts = (list, key) => list.map(([k, l]) => ({ label: l, cls: s[key] === k ? 'on' : '', pick: () => set({ [key]: k }) }));
+    const n = base.length;
+    return {
+      side, bottom: !side,
+      cardW: side ? '440px' : '1112px',
+      cardH: side ? '1080px' : '418px',
+      tribeZoneStyle: side
+        ? 'width:100%;display:flex;flex-direction:column;gap:16px'
+        : 'flex-shrink:0;display:flex;flex-direction:row;gap:16px',
+      bodyStyle: side
+        ? 'display:flex;flex-direction:column;gap:12px;min-height:0;flex-grow:1;overflow-y:auto;padding-right:4px'
+        : 'display:flex;flex-direction:row;gap:16px;min-height:0;flex-grow:1;overflow-x:auto;overflow-y:hidden;padding-bottom:8px',
+      workZoneStyle: side ? 'display:flex;flex-direction:column;gap:16px' : 'flex-shrink:0;display:flex;flex-direction:row;gap:16px',
+      bandsGridStyle: side ? 'display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px' : 'display:grid;grid-auto-flow:column dense;grid-template-rows:repeat(2,auto);grid-auto-columns:150px;gap:8px',
+      jobRows: [{ name: 'Harvest (4, 7)', note: 'Wild · +0.07 /turn', crew: '3' }, { name: 'Hunt Wild Boar', note: 'Wild · +1.30 /turn', crew: '4' }, { name: 'Hunt Wild Sheep', note: 'Wild · +0.88 /turn', crew: '5' }],
+      worksW: side ? '100%' : '300px',
+      vitalsStyle: side ? 'display:flex;flex-direction:column;gap:16px' : 'width:380px;flex-shrink:0;display:flex;flex-direction:column;gap:16px',
+      defenceStyle: side ? 'display:flex;flex-direction:column;gap:8px' : 'flex-shrink:0;display:flex;flex-direction:column;gap:6px',
+      gridStyle: side
+        ? 'display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px'
+        : 'display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:140px;gap:8px',
+      showTribeZone: !side || s.tab === 'tribe',
+      showWorkZone: !side || s.tab === 'work',
+      title: city ? 'Reedwater' : 'Rushford tribe',
+      subtitle: city ? 'City · ' + n + ' wards · Mayor Tamsin' : 'Tribe · ' + n + ' bands  gathering place (13, 9)',
+      bandsChip: n + (city ? ' wards' : ' bands'),
+      bandsHead: city ? 'WARDS' : 'BANDS', bandCount: n,
+      levyLine: s.units.reduce((t, u) => t + u.soldiers, 0) + ' of 176 workers serve in the guard',
+      guardSoldiersLine: s.units.reduce((t, u) => t + u.soldiers, 0) + ' soldiers' + (s.units.length > 1 ? ' in ' + s.units.length + ' units' : ''),
+      guardWhereLine: (() => { const w = s.units.filter((u) => u.to !== null).length; const at = [...new Set(s.units.map((u) => u.at))];
+        return w ? w + (w === 1 ? ' unit' : ' units') + ' walking to a new station' : (at.length === 1 ? 'at ' + nm(at[0]) : 'at ' + at.length + (city ? ' wards' : ' bands')); })(),
+      guardWhereInk: s.units.some((u) => u.to !== null) ? '#e0a63c' : '#b2a690',
+      unitModes: [['one', '1 unit (today)'], ['three', '3 units, one walking to Duskmere (later)']].map(([k, l]) => ({ label: l, cls: s.umode === k ? 'on' : '', pick: () => set({ umode: k, units: k === 'one'
+        ? [{ name: 'Rushford Spears', soldiers: 10, at: 0, to: null, turns: 0 }]
+        : [{ name: 'Rushford Spears', soldiers: 10, at: 0, to: null, turns: 0 }, { name: 'Second Spears', soldiers: 8, at: 0, to: null, turns: 0 }, { name: 'Third Spears', soldiers: 8, at: 1, to: 2, turns: 2 }] }) })),
+      advance: () => set({ last: 'turn ended.', units: s.units.map((u) => u.to === null ? u : (u.turns <= 1 ? { ...u, at: u.to, to: null, turns: 0 } : { ...u, turns: u.turns - 1 })) }),
+      guardName, guardSoldiers: soldiers, guardWhere: where, whereInk: away ? '#e0a63c' : '#b2a690',
+      levyOpts: [['none', 'None'], ['low', 'Low'], ['normal', 'Normal'], ['high', 'High']].map(([k, l]) => ({ key: k, label: l, sel: s.levy === k })),
+      pickLevy: (e) => set({ levy: e.target.value }),
+      campCount: n + (city ? ' wards' : ' camps'),
+      guardLine: guardName + ' · ' + soldiers + ' · ' + where,
+      camps,
+      tribeTabInk: s.tab === 'tribe' ? '#ece3d2' : '#7a6c59', tribeTabLine: s.tab === 'tribe' ? '#ece3d2' : 'transparent',
+      workTabInk: s.tab === 'work' ? '#ece3d2' : '#7a6c59', workTabLine: s.tab === 'work' ? '#ece3d2' : 'transparent',
+      showTribe: () => set({ tab: 'tribe' }), showWork: () => set({ tab: 'work' }),
+      openOob: () => set({ last: "opens the order of battle with the guard selected." }),
+      docks: opts([['side', 'Left / right'], ['bottom', 'Bottom']], 'dock'),
+      counts: opts([[false, '3 bands'], [true, '6 bands']], 'four'),
+      scenarios: opts([['home', 'Guard at Rushford'], ['away', 'Guard marching away'], ['filling', 'Guard still filling (4 of 10)'], ['city', 'City page']], 'scen'),
+      placements: opts([['defence', 'In the Defence boxes (moved off the band boxes)'], ['work', 'On the tribe page band boxes (as today)']], 'place'),
+      lastClick: s.last,
+
+    };
+  }
+}
+</script>
+</body>
+</html>

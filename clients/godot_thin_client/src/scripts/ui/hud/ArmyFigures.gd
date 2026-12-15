@@ -6,7 +6,8 @@ extends RefCounted
 ## size, as its word, with `3 battles to Thousand` under it (nothing "to next" at the top of the ladder) and the
 ## cap sentence on hover. All-`static`: both surfaces call one builder so they cannot disagree about a count.
 
-static func build(units: Array, learning: Dictionary) -> HBoxContainer:
+## `with_walking` adds the full view's fourth figure, the units walking to a new station (#983), amber while any does.
+static func build(units: Array, learning: Dictionary, with_walking: bool = false) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.name = HudArmyVocab.FIGURES_NAME
 	row.add_theme_constant_override("separation", HudArmyVocab.FIGURE_SEPARATION)
@@ -15,6 +16,10 @@ static func build(units: Array, learning: Dictionary) -> HBoxContainer:
 	var marching := ArmyReport.marching_count(units)
 	row.add_child(_figure(HudArmyVocab.FIGURE_MARCHING, str(marching), HudArmyVocab.FIGURE_MARCHING_CAPTION,
 		HudStyle.READY if marching > 0 else HudStyle.INK, ""))
+	if with_walking:
+		var walking := ArmyStation.walking_count(units, ArmyTree.root_id(units))
+		row.add_child(_figure(HudArmyVocab.FIGURE_WALKING, str(walking), HudArmyVocab.FIGURE_WALKING_CAPTION,
+			HudStyle.WARN if walking > 0 else HudStyle.INK, ""))
 	row.add_child(_figure(HudArmyVocab.FIGURE_LEARNED, String(learning.get("learned_word", "")),
 		ArmyReport.learned_caption(learning), HudStyle.INK, ArmyReport.learned_tooltip(units, learning)))
 	return row

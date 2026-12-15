@@ -11,7 +11,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED THROUGH THE REAL EMITTERS** - a press on the control, the HUD signal it
 ## raises, and `Main.format_tribe_command` / `format_tribe_scout` / `format_chief_proposal` spelling it.
 
-const EXPECTED_CHECKPOINTS := 100
+const EXPECTED_CHECKPOINTS := 103
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
@@ -115,6 +115,7 @@ func _stationed_units(away: bool) -> Array:
 	squad["soldiers_want"] = GREYFEN_STATIONED
 	squad["home_band"] = GREYFEN["band_id"]
 	squad["has_home_band"] = true
+	squad["station_band"] = GREYFEN["band_id"]
 	if away:
 		squad["status"] = "marching"
 		squad["target_name"] = "Ashfell"
@@ -171,6 +172,7 @@ func _boxes() -> void:
 			member[HudBattleVocab.MILITIA_KEY] = GREYFEN_MILITIA
 			member[HudBattleVocab.MILITIA_SHORT_KEY] = float(GREYFEN_SHORT)
 			member[HudBattleVocab.WORKING_AGE_KEY] = GREYFEN_HANDS
+			member[HudBattleVocab.STATIONED_SOLDIERS_KEY] = GREYFEN_STATIONED
 		elif member_id == int(SALTMARCH["band_id"]):
 			member[HudBattleVocab.MILITIA_KEY] = SALTMARCH_MILITIA
 			member[HudBattleVocab.WORKING_AGE_KEY] = GREYFEN_HANDS
@@ -202,6 +204,11 @@ func _boxes() -> void:
 		guard_text.contains("6 soldiers") and guard_text.contains("at Greyfen") and guard_text.contains("Order of battle"))
 	await h._save("tribe_boxes_stationed")
 
+	# The Squad is away, so no soldiers stand at Greyfen (the cohort's `stationed_soldiers` is 0).
+	var away_roster := armed_roster.duplicate(true)
+	for member in away_roster:
+		member[HudBattleVocab.STATIONED_SOLDIERS_KEY] = 0
+	h._hud.update_band_alerts(away_roster)
 	h._hud.update_army(_stationed_units(true))
 	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
@@ -214,6 +221,8 @@ func _boxes() -> void:
 	h._assert_hud("…and the Guard box says where it is: `Marching on Ashfell` (%s)" % guard_text,
 		guard_text.contains("Marching on Ashfell") and not guard_text.contains("at Greyfen"))
 	await h._save("tribe_boxes_away")
+
+	await _walking_boxes(armed_roster)
 
 	# A side dock: three to a row, and an opened band alone in its row.
 	h._hud.update_army(_stationed_units(false))
@@ -260,6 +269,52 @@ func _boxes() -> void:
 	h._hud.update_band_alerts(_roster())
 	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
+
+const PINEWOLD_STATIONED := 4
+const WALKER_UNIT := 40
+const WALKER_NAME := "2nd Squad"
+const WALKER_TURNS := 2
+
+## **A UNIT WALKING TO A NEW STATION** (#983): a guard of two Squads, 6 soldiers standing at Greyfen and 4 walking from
+## Pinewold to Saltmarch. The Guard box counts both and says where they stand, with an amber line for the walker; the
+## destination's Defence box says which unit is on the way in place of `no soldiers`, and Pinewold, left behind, stands
+## empty.
+func _walking_boxes(armed_roster: Array) -> void:
+	var bandpanel = h._hud._bandpanel
+	var units := _stationed_units(false)
+	var walker := (units[2] as Dictionary).duplicate(true)
+	walker["id"] = WALKER_UNIT
+	walker["name"] = WALKER_NAME
+	walker["warriors"] = PINEWOLD_STATIONED
+	walker["soldiers_want"] = PINEWOLD_STATIONED
+	walker["home_band"] = PINEWOLD["band_id"]
+	walker["station_band"] = PINEWOLD["band_id"]
+	walker["walking_to"] = SALTMARCH["band_id"]
+	walker["walk_turns_left"] = WALKER_TURNS
+	units.append(walker)
+	(units[1] as Dictionary)["warriors"] = GREYFEN_STATIONED + PINEWOLD_STATIONED
+	var roster := armed_roster.duplicate(true)
+	for member in roster:
+		if int(member["band_id"]) != int(GREYFEN["band_id"]):
+			member[HudBattleVocab.STATIONED_SOLDIERS_KEY] = 0
+	h._hud.update_band_alerts(roster)
+	h._hud.update_army(units)
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	await h._settle()
+	var guard_text := _labels_text(_panel().find_child(HudTribeVocab.GUARD_BOX_NODE, true, false))
+	h._assert_hud("walking: the Guard box reads `10 soldiers in 2 units` and `at 2 bands` (%s)" % guard_text,
+		guard_text.contains("10 soldiers in 2 units") and guard_text.contains("at 2 bands"))
+	var walking := _panel().find_child(HudTribeVocab.GUARD_WALKING_NODE, true, false) as Label
+	h._assert_hud("walking: an amber line says one unit walks to a new station (%s)" % [walking.text if walking != null else "none"],
+		walking != null and walking.text == "1 unit walking to a new station")
+	var texts: Array[String] = []
+	for label in _collect_meta(_panel(), HudTribeVocab.DEFENCE_SOLDIERS_META):
+		texts.append(String((label as Node).get_meta(HudTribeVocab.DEFENCE_SOLDIERS_META)))
+	h._assert_hud("walking: Saltmarch names the unit on the way, Greyfen holds 6, Pinewold stands empty (%s)" % str(texts),
+		texts == ["no soldiers", "6 soldiers", "2nd Squad on the way · 2 turns"])
+	await h._save("tribe_boxes_walking")
+	h._hud.update_band_alerts(armed_roster)
 
 ## Every box piece under `root` (`HudWidgets.BOX_PIECE_META`), in tree order, as `[{kind, style}]`.
 func _box_pieces(root: Node) -> Array:

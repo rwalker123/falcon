@@ -44,6 +44,7 @@ pub const UNIT_ACTION_RENAME: &str = "rename";
 pub const UNIT_ACTION_ORDERS: &str = "orders";
 pub const UNIT_ACTION_REQUEST: &str = "request";
 pub const UNIT_ACTION_MOVE: &str = "move";
+pub const UNIT_ACTION_STATION: &str = "station";
 pub const UNIT_ACTION_MARCH: &str = "march";
 pub const UNIT_ACTION_ATTACK: &str = "attack";
 pub const UNIT_ACTION_RECALL: &str = "recall";
@@ -88,6 +89,9 @@ pub enum UnitOrderAction {
     },
     /// Move a unit under a parent one size up in the same guard.
     Move { unit: u64, parent: u64 },
+    /// **Station a unit at a member band of its guard's tribe** (`unit_station`): every soldier-holding
+    /// unit at or under `unit` walks to `band`'s camp and defends it.
+    Station { unit: u64, band: u64 },
     /// **Send a drafted unit at a rival band's camp** (`target_band` is the band's id, which the
     /// sender's people must have met); `food_turns` overrides the march's supply.
     March {
@@ -2790,6 +2794,11 @@ impl CommandEnvelope {
                         cmd.unit = *unit;
                         cmd.parent = *parent;
                     }
+                    UnitOrderAction::Station { unit, band } => {
+                        cmd.action = UNIT_ACTION_STATION.to_string();
+                        cmd.unit = *unit;
+                        cmd.band_id = *band;
+                    }
                     UnitOrderAction::March {
                         unit,
                         target_band,
@@ -3743,6 +3752,10 @@ impl CommandEnvelope {
                     UNIT_ACTION_MOVE => UnitOrderAction::Move {
                         unit: cmd.unit,
                         parent: cmd.parent,
+                    },
+                    UNIT_ACTION_STATION => UnitOrderAction::Station {
+                        unit: cmd.unit,
+                        band: cmd.band_id,
                     },
                     UNIT_ACTION_MARCH => UnitOrderAction::March {
                         unit: cmd.unit,
@@ -5514,6 +5527,10 @@ mod tests {
             CommandPayload::UnitOrder {
                 faction_id: 1,
                 action: UnitOrderAction::Move { unit: 4, parent: 2 },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Station { unit: 4, band: 3 },
             },
             CommandPayload::BattleOrder {
                 faction_id: 1,

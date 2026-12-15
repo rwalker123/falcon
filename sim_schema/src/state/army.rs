@@ -104,6 +104,28 @@ pub struct UnitState {
     /// Warriors the unit fielded going into its last battle, before casualties (`0` before any).
     #[serde(default)]
     pub strength_last_battle: u32,
+    /// The band the unit's soldiers stand at (`has_station`). Appended last.
+    #[serde(default)]
+    pub station_band: u64,
+    /// The band the unit is walking to (`0` = not walking). Appended last.
+    #[serde(default)]
+    pub walking_to: u64,
+    /// Turns until the walk ends (`0` = not walking). Appended last.
+    #[serde(default)]
+    pub walk_turns_left: u32,
+    /// Whether `station_band` is set (band id `0` is real). Appended last.
+    #[serde(default)]
+    pub has_station: bool,
+}
+
+/// **One walk between two member bands of a tribe**: the turns a unit takes to go from `from_band`
+/// to `to_band`. Viewer-scoped; rides `ArmySection`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StationWalkState {
+    pub from_band: u64,
+    pub to_band: u64,
+    /// `0` = the unit arrives at once.
+    pub turns: u32,
 }
 
 /// **What the viewer's people has learned of unit sizes** and how far it is from the next.

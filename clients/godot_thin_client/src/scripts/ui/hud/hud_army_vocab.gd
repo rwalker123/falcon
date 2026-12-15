@@ -104,8 +104,10 @@ const VERB_RECALL := "recall"
 const VERB_VICTORY := "victory"
 ## `unit_attack <faction> <unit> <enemy_unit>`: send a unit at a SIGHTED army (a chase, not a march on a band).
 const VERB_ATTACK := "attack"
+## `unit_station <faction> <unit> <band>`: a unit (any size) goes to stand at a member band of its guard's tribe.
+const VERB_STATION := "station"
 const VERBS := [VERB_NEW, VERB_WAR_PARTY, VERB_RESIZE, VERB_DISBAND, VERB_RENAME, VERB_ORDERS, VERB_REQUEST, VERB_MOVE,
-	VERB_MARCH, VERB_RECALL, VERB_VICTORY, VERB_ATTACK]
+	VERB_MARCH, VERB_RECALL, VERB_VICTORY, VERB_ATTACK, VERB_STATION]
 
 ## The four victory orders, in the order the buttons are drawn; the word is the command's own.
 const VICTORY_RAID := "raid"
@@ -159,6 +161,7 @@ const MESSAGE_MOVE := "Unit moved."
 const MESSAGE_MARCH := "March ordered."
 const MESSAGE_RECALL := "Recall ordered."
 const MESSAGE_ATTACK := "Attack ordered."
+const MESSAGE_STATION := "Station ordered."
 const MESSAGE_VICTORY_FORMAT := "%s ordered."
 
 # ---- Words ---------------------------------------------------------------------------------------------
@@ -287,7 +290,64 @@ const CHOOSER_CANCEL := "Cancel"
 const CHOOSER_INDENT := 22
 const CHOOSER_MODE_MARCH := "march"
 const CHOOSER_MODE_RECALL := "recall"
+const CHOOSER_MODE_STATION := "station"
 const MARCHING_STATUS_TEXT := "Marching"
+
+# ---- Stationing (`ArmyStation`, issue #983) ----------------------------------------------------------------
+# The unit dictionary's station keys, from the native `unit_to_dict`.
+const UNIT_STATION_BAND_KEY := "station_band"
+const UNIT_HAS_STATION_KEY := "has_station"
+const UNIT_WALKING_TO_KEY := "walking_to"
+const UNIT_WALK_TURNS_KEY := "walk_turns_left"
+## `army.station_walks` rows: `{from_band, to_band, turns}`.
+const WALK_FROM_KEY := "from_band"
+const WALK_TO_KEY := "to_band"
+const WALK_TURNS_KEY := "turns"
+## No band named (the chooser's pick before one is made).
+const NO_STATION_PICK := -1
+## A box's line under the soldiers: `at Ashby`, amber `→ Ashby` while it walks, `3 bands` for a container spread out.
+const WHERE_AT_FORMAT := "at %s"
+const WHERE_WALKING_FORMAT := "→ %s"
+const WHERE_BANDS_FORMAT := "%d bands"
+const WHERE_NAME := "Where"
+## The detail column's row and its button.
+const STATION_ROW_NAME := "StationRow"
+const STATION_AT_NAME := "StationAt"
+const STATION_KEY_TEXT := "Stationed at"
+const STATION_BUTTON_NAME := "StationButton"
+const STATION_BUTTON_TEXT := "Station…"
+const STATION_BUTTON_TOOLTIP := "Choose the band this unit defends. It walks there and defends no band on the way."
+const STATION_WALK_ONE_FORMAT := "Walking to %s · arrives in %s. It defends no band on the way."
+const STATION_WALK_MANY_FORMAT := "%s under it walking to a new station."
+const STATION_UNIT_ONE := "1 unit"
+const STATION_UNIT_MANY_FORMAT := "%d units"
+const STATION_WALK_LINE_NAME := "StationWalking"
+const TURN_ONE := "1 turn"
+const TURN_MANY_FORMAT := "%d turns"
+## The chooser.
+const STATION_TITLE_FORMAT := "Where does %s stand?"
+const STATION_SUB := "It walks there and defends no band on the way."
+const STATION_ROW_NODE_FORMAT := "StationBand_%d"
+const STATION_HELD_FORMAT := "%s · %s"
+const STATION_MILITIA_FORMAT := "%d militia"
+const STATION_WALK_FORMAT := "%d turns' walk"
+const STATION_WALK_ONE := "1 turn's walk"
+const STATION_WALK_NONE := "no walk"
+const STATION_HERE := "stationed here"
+const STATION_BARE_FORMAT := "%s keeps only its %d militia."
+const STATION_GO_NAME := "StationGo"
+const STATION_GO_NONE := "Pick a band"
+const STATION_GO_FORMAT := "Station %s at %s"
+const STATION_RADIO_ON := "◉"
+const STATION_RADIO_OFF := "○"
+const STATION_RADIO_WIDTH := 14.0
+const STATION_ROW_PADDING_H := 10
+const STATION_ROW_PADDING_V := 6
+const STATION_ROW_FONT_SIZE := 13
+## The guard box on the tribe page.
+const GUARD_IN_UNITS_FORMAT := " in %d units"
+const GUARD_WALKING_ONE := "1 unit walking to a new station"
+const GUARD_WALKING_MANY_FORMAT := "%d units walking to a new station"
 
 # ---- The in-battle readout (`UnitBattleReadout`) ---------------------------------------------------------
 
@@ -314,6 +374,8 @@ const FIGURES_NAME := "ArmyFigures"
 const FIGURE_SOLDIERS := "soldiers"
 const FIGURE_MARCHING := "marching"
 const FIGURE_LEARNED := "learned"
+const FIGURE_WALKING := "walking"
+const FIGURE_WALKING_CAPTION := "walking to a new station"
 const FIGURE_NODE_FORMAT := "Figure_%s"
 const FIGURE_VALUE_NODE_FORMAT := "FigureValue_%s"
 const FIGURE_CAPTION_NODE_FORMAT := "FigureCaption_%s"

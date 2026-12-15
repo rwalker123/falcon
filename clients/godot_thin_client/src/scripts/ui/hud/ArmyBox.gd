@@ -4,12 +4,14 @@ extends RefCounted
 ## **ONE UNIT'S BOX ON THE ORG CHART** (`docs/plan_battles.md`, "The panel"): all-`static`, a fixed size from the vocab.
 ## Line 1 is the unit's symbol with its level mark, its name (ellipsis) and a small leader disc (the portrait, or a
 ## dashed ring with no leader); line 2 is `N soldiers`, a READY dot when anything in it is marching and an amber ⚠ when
-## anything in it has a problem. A unit IN A BATTLE keeps today's troop bar and morale / tired readout as extra lines.
+## anything in it has a problem, then (right-aligned) where it stands: `at <band>`, amber `→ <band>` while it walks,
+## `<n> bands` for a container spread over several (`ArmyStation.where_of`). A unit IN A BATTLE keeps today's troop bar and morale / tired readout as extra lines.
 ## The box takes no input: the chart hit-tests clicks itself so a drag that starts on a box still pans.
 
-## `unit` an `army` row; `selected` draws the 2px SIGNAL border; `marching` / `problem` say what is under it.
+## `unit` an `army` row; `selected` draws the 2px SIGNAL border; `marching` / `problem` say what is under it; `where` is
+## `ArmyStation.where_of`'s answer (`{text, walking}`).
 static func build(unit: Dictionary, size: Vector2, selected: bool, marching: bool, problem: bool,
-		current_turn: int) -> PanelContainer:
+		current_turn: int, where: Dictionary = {}) -> PanelContainer:
 	var id := ArmyTree.id_of(unit)
 	var box := PanelContainer.new()
 	box.name = HudArmyVocab.CHART_BOX_NODE_FORMAT % id
@@ -79,6 +81,18 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 		warn.add_theme_font_size_override("font_size", HudArmyVocab.BOX_SOLDIERS_FONT_SIZE)
 		warn.add_theme_color_override("font_color", HudStyle.WARN)
 		line.add_child(warn)
+	if String(where.get("text", "")) != "":
+		var at := Label.new()
+		at.name = HudArmyVocab.WHERE_NAME
+		at.text = String(where["text"])
+		at.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		at.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		at.clip_text = true
+		at.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		at.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		at.add_theme_font_size_override("font_size", HudArmyVocab.SMALL_FONT_SIZE)
+		at.add_theme_color_override("font_color", HudStyle.WARN if bool(where.get("walking", false)) else HudStyle.INK_DIM)
+		line.add_child(at)
 	column.add_child(line)
 
 	var troops := TroopStatusBar.build(unit, current_turn) if HudArmyVocab.shows_troops(unit) else null

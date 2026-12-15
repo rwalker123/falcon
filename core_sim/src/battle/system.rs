@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 
+use super::garrison::{deployment, force_at, Force, Homes};
 use super::muster::{muster, pack_group, Bare, Muster, MusterInput, Weapon};
 use super::round::{fight_turn, rest_overnight, Bodies, RoundContext, RoundReport};
 use super::surprise::{is_surprised, WorldView};
@@ -152,6 +153,8 @@ pub(super) struct TurnTotals {
     pub(super) people_wounded: f32,
     /// Of `people_wounded`, the warriors of the army group.
     pub(super) army_wounded: f32,
+    /// Of `people_killed`, the warriors of the army group.
+    pub(super) army_killed: f32,
     pub(super) pack_killed: f32,
     pub(super) hidden_killed: f32,
 }
@@ -167,6 +170,7 @@ impl TurnTotals {
                         totals.people_wounded += loss.wounded;
                         if loss.kind == GroupKind::Army {
                             totals.army_wounded += loss.wounded;
+                            totals.army_killed += loss.killed;
                         }
                     }
                     GroupKind::Pack => totals.pack_killed += loss.killed,
@@ -194,7 +198,10 @@ pub(super) type CampParts = (
 /// The people a camp can field right now.
 pub(super) struct Camp {
     pub(super) working: f32,
+    /// The fighting soldiers standing in the camp: the camp band's own, until a garrison is set.
     pub(super) warriors: f32,
+    /// The camp band's own fighting warriors, wherever they stand: they are not workers in camp.
+    own_row: f32,
     /// Workers away in posted work parties — not in camp.
     posted: f32,
 }
@@ -203,9 +210,11 @@ impl Camp {
     pub(super) fn of(cohort: &PopulationCohort, allocation: &LaborAllocation) -> Self {
         // Who can fight: the wounded and the unfit are out, through the cohort's one fighting pool.
         let working = cohort.fight_pool_scalar().to_f32();
+        let own_row = cohort.fighting_warriors(allocation.workers_on(&LaborTarget::Warrior));
         Self {
             working,
-            warriors: cohort.fighting_warriors(allocation.workers_on(&LaborTarget::Warrior)),
+            warriors: own_row,
+            own_row,
             posted: allocation
                 .assignments
                 .iter()
@@ -215,8 +224,14 @@ impl Camp {
         }
     }
 
+    /// This camp with the soldiers standing in it (`garrison::force_at`) as its army.
+    pub(super) fn garrisoned(mut self, force: &Force) -> Self {
+        self.warriors = force.warriors;
+        self
+    }
+
     pub(super) fn in_camp(&self) -> f32 {
-        (self.working - self.warriors - self.posted).max(0.0)
+        (self.working - self.own_row - self.posted).max(0.0)
     }
 }
 
@@ -245,6 +260,13 @@ pub(super) fn camp_muster(
     })
 }
 
+/// **Where a preview's army and weapons come from**: the band's own shelf, or the garrison the
+/// order of battle stations in the camp (`garrison::force_at`).
+pub enum CampKit<'a> {
+    Own(Option<&'a BandEquipment>),
+    Garrison(&'a Force),
+}
+
 /// **What the camp would field if the pack came now** - the Warrior card's readout. Armed from the
 /// camp's own weapons ([`camp_weapons`]), so it is what [`resolve_battles`] would muster.
 pub fn camp_preview(
@@ -254,13 +276,19 @@ pub fn camp_preview(
     cohort: &PopulationCohort,
     allocation: &LaborAllocation,
     orders: UnitOrders,
-    wear: Option<&BandEquipment>,
+    kit: CampKit<'_>,
 ) -> Muster {
-    let weapons = wear
-        .map(|wear| camp_weapons(equipment, wear, allocation))
-        .unwrap_or_default();
+    let camp = Camp::of(cohort, allocation);
+    let (weapons, camp) = match kit {
+        CampKit::Garrison(force) => (force.weapons.clone(), camp.garrisoned(force)),
+        CampKit::Own(wear) => (
+            wear.map(|wear| camp_weapons(equipment, wear, allocation))
+                .unwrap_or_default(),
+            camp,
+        ),
+    };
     camp_muster(
-        &Camp::of(cohort, allocation),
+        &camp,
         allocation,
         orders,
         &weapons,
@@ -270,6 +298,106 @@ pub fn camp_preview(
         },
         battle,
     )
+}
+
+/// **The force a camp fields**, read off every band's Warrior row and shelf and the order of
+/// battle's stations (`garrison::force_at`). The one answer the muster, the carried rounds and the
+/// Warrior card's preview share.
+pub(super) fn garrison_of(
+    camp: BandId,
+    oob: Option<&OrderOfBattle>,
+    bands: &Query<CampParts, With<ResidentBand>>,
+    equipment: &EquipmentConfig,
+) -> Force {
+    let mut homes = Homes::default();
+    for (_, id, cohort, alloc, _) in bands.iter() {
+        let row = alloc.workers_on(&LaborTarget::Warrior);
+        homes.push(*id, row, cohort.fighting_warriors(row));
+    }
+    let deployed = deployment(oob, &homes);
+    let weapons_of = |band: BandId| -> Vec<Weapon> {
+        bands
+            .iter()
+            .find(|(_, id, ..)| **id == band)
+            .and_then(|(_, _, _, alloc, gear)| {
+                gear.map(|gear| camp_weapons(equipment, gear, alloc))
+            })
+            .unwrap_or_default()
+    };
+    force_at(camp, &deployed, &weapons_of)
+}
+
+/// What [`settle_camp`] needs besides the battle.
+pub(super) struct Settle<'a> {
+    pub(super) equipment: &'a EquipmentConfig,
+    pub(super) belief: &'a crate::belief_config::BeliefConfig,
+    pub(super) wound_turns: u32,
+    pub(super) camp_pos: UVec2,
+}
+
+/// **Put a turn's losses and wear where they belong.** The army's dead and wounded are whole people
+/// shared over the homes that fielded it (`Force::split_losses`) and come off those cohorts; the
+/// camp's militia and hidden people come off the camp's own. Weapon wear lands on the shelf each
+/// item was drawn from. Every death credits belief at the camp.
+pub(super) fn settle_camp(
+    bands: &mut Query<CampParts, With<ResidentBand>>,
+    camp: BandId,
+    force: &Force,
+    reports: &[RoundReport],
+    totals: &TurnTotals,
+    settle: &Settle,
+    belief: &mut BeliefRegistry,
+) {
+    let (_, _, foreign) = force.split_losses(
+        camp,
+        totals.army_killed.round() as u32,
+        totals.army_wounded.round() as u32,
+    );
+    let foreign_killed: f32 = foreign.iter().map(|(_, killed, _)| *killed as f32).sum();
+    let foreign_wounded: f32 = foreign.iter().map(|(_, _, wounded)| *wounded as f32).sum();
+    let mut wear: BTreeMap<(BandId, String), f32> = BTreeMap::new();
+    for tally in reports
+        .iter()
+        .flat_map(|report| &report.strikes)
+        .filter(|tally| tally.group != GroupKind::Unit)
+    {
+        let Some(item) = tally.weapon.as_deref() else {
+            continue;
+        };
+        for (source, strikes) in force.wear_shares(camp, item, tally.strikes) {
+            *wear.entry((source, item.to_string())).or_default() += strikes;
+        }
+    }
+    let clock = crate::wounds::wound_clock(settle.wound_turns);
+    for (_, id, mut cohort, _, gear) in bands.iter_mut() {
+        let own = *id == camp;
+        let share = foreign.iter().find(|(home, _, _)| home == id);
+        if let Some(mut gear) = gear {
+            for ((source, item), strikes) in &wear {
+                if source == id {
+                    gear.wear_item(settle.equipment, item, WearQuantum::Strike, *strikes);
+                }
+            }
+        }
+        let (killed, wounded, army_wounded) = if own {
+            (
+                totals.people_killed - foreign_killed,
+                totals.people_wounded - foreign_wounded,
+                totals.army_wounded - foreign_wounded,
+            )
+        } else if let Some((_, killed, wounded)) = share {
+            (*killed as f32, *wounded as f32, *wounded as f32)
+        } else {
+            continue;
+        };
+        let died = cohort.apply_combat_casualties(scalar_from_f32(killed));
+        cohort.apply_wounded(
+            scalar_from_f32(wounded),
+            scalar_from_f32(army_wounded),
+            clock,
+        );
+        belief.credit_deaths(settle.camp_pos, died.to_f32(), settle.belief);
+    }
 }
 
 /// The feed line for one band, with the band id on it.
@@ -414,7 +542,9 @@ pub fn resolve_battles(
     order.sort();
 
     for (band_id, entity) in order {
-        let Ok((_, _, mut cohort, mut alloc, mut band_equipment)) = bands.get_mut(entity) else {
+        // **The soldiers standing in this camp**, wherever their home band is.
+        let force = garrison_of(band_id, army.as_deref(), &bands, &equipment);
+        let Ok((_, _, cohort, mut alloc, _)) = bands.get_mut(entity) else {
             continue;
         };
         // The militia stamp lives for one labor pass; this system resets it.
@@ -423,7 +553,7 @@ pub fn resolve_battles(
             continue;
         };
         let faction = cohort.faction;
-        let camp = Camp::of(&cohort, &alloc);
+        let camp = Camp::of(&cohort, &alloc).garrisoned(&force);
         if camp.working <= 0.0 {
             continue;
         }
@@ -448,10 +578,7 @@ pub fn resolve_battles(
                 continue;
             };
             let herd = &herds.herds[index];
-            let weapons = band_equipment
-                .as_deref()
-                .map(|wear| camp_weapons(&equipment, wear, &alloc))
-                .unwrap_or_default();
+            let weapons = force.weapons.clone();
             // The orders the army group opens with are the band's Home unit's effective set.
             let mustered = camp_muster(
                 &camp,
@@ -591,22 +718,21 @@ pub fn resolve_battles(
         let herd = &mut herds.herds[herd_index];
         herd.biomass = (herd.biomass - totals.pack_killed * def.body_mass).max(0.0);
 
-        // Weapons wear per blow struck.
-        if let Some(wear) = band_equipment.as_mut() {
-            for tally in reports.iter().flat_map(|report| &report.strikes) {
-                if let Some(item) = tally.weapon.as_deref() {
-                    wear.wear_item(&equipment, item, WearQuantum::Strike, tally.strikes);
-                }
-            }
-        }
-
-        let died = cohort.apply_combat_casualties(scalar_from_f32(totals.people_killed));
-        cohort.apply_wounded(
-            scalar_from_f32(totals.people_wounded),
-            scalar_from_f32(totals.army_wounded),
-            crate::wounds::wound_clock(combat.war.wound_heal_turns),
+        // The dead, the wounded and the wear go to the shelves and cohorts that fielded the army.
+        settle_camp(
+            &mut bands,
+            band_id,
+            &force,
+            &reports,
+            &totals,
+            &Settle {
+                equipment: &equipment,
+                belief: &belief_cfg,
+                wound_turns: combat.war.wound_heal_turns,
+                camp_pos,
+            },
+            &mut belief,
         );
-        belief.credit_deaths(camp_pos, died.to_f32(), &belief_cfg);
 
         let rounds = reports.len();
         event_log.push(line(

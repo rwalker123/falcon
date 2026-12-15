@@ -768,6 +768,7 @@ fn seed_snapshot() -> WorldSnapshot {
         cohort.militia = 7;
         cohort.war_party_max = 5;
         cohort.spare_workers = 6;
+        cohort.stationed_soldiers = 3;
         cohort.levied_soldiers = 4;
         cohort.levy_government = "Kestrel tribe Guard".to_string();
         cohort.army_toe = rows();
@@ -1135,6 +1136,7 @@ fn seed_snapshot() -> WorldSnapshot {
     }
     s.sighted_armies = rows();
     s.occupations = rows();
+    s.station_walks = rows();
     // The viewer's naming ladder, a repeated string field the guard cannot exercise empty.
     s.army_learning.ladder = vec![String::new(); 2];
 

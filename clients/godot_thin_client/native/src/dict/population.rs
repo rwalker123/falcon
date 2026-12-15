@@ -2439,6 +2439,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     let _ = dict.insert("war_party_max", i64::from(cohort.warPartyMax()));
     // Workers not already soldiers: the bound on a recon follow party.
     let _ = dict.insert("spare_workers", i64::from(cohort.spareWorkers()));
+    // Fighting soldiers standing in this band's camp, whatever their home band.
+    let _ = dict.insert("stationed_soldiers", i64::from(cohort.stationedSoldiers()));
     let _ = dict.insert("levied_soldiers", i64::from(cohort.leviedSoldiers()));
     let _ = dict.insert(
         "levy_government",

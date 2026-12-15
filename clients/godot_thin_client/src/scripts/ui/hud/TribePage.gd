@@ -514,19 +514,21 @@ func _guard_units() -> Array:
 	out.append_array(ArmyTree.squads_under(army_units, ArmyTree.id_of(guard)))
 	return out
 
-## `{where: String, away: bool}`: the guard's whereabouts. Away reads its status line; otherwise `at <home band>` when the
-## Squad's home band is one of the members, else nothing.
+## `{where: String, away: bool}`: the guard's whereabouts. A unit away reads its status line (amber); otherwise where its
+## soldiers STAND (`ArmyStation.where_of`, issue #983): `at <band or ward>` or `at <n> bands`, nothing when none is stationed.
 func _guard_whereabouts() -> Dictionary:
-	var units := _guard_units()
-	for unit in units:
+	for unit in _guard_units():
 		if HudArmyVocab.is_away(unit) and ArmyTree.holds_soldiers(unit):
 			return {"where": HudArmyVocab.status_line(unit), "away": true}
-	for unit in units:
-		if bool((unit as Dictionary).get(HudArmyVocab.UNIT_HAS_HOME_BAND_KEY, false)):
-			var home := _band_by_id(int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, -1)))
-			if not home.is_empty():
-				return {"where": HudBattleVocab.GUARD_AT_FORMAT % _word_for(home), "away": false}
-	return {"where": "", "away": false}
+	if guard.is_empty():
+		return {"where": "", "away": false}
+	var labels: Dictionary = {}
+	for band in members:
+		labels[int(band.get("band_id", -1))] = {"label": _word_for(band)}
+	var id := ArmyTree.id_of(guard)
+	var detail := ArmyStation.detail_where(army_units, id, labels)
+	# One unit walking reads `→ <band>` on a chart box; here the amber line below says so, and this stays where it stands.
+	return {"where": HudBattleVocab.GUARD_AT_FORMAT % detail if detail != "" else "", "away": false}
 
 ## **THE GUARD BOX**: the tribe's (or city's) full-time soldiers, where they stand, and the levy that raises them.
 func _build_guard_blocks() -> Array[Control]:
@@ -566,6 +568,9 @@ func _build_guard_blocks() -> Array[Control]:
 		var count_text := ArmyTree.warriors_text(standing)
 		if guard_want > standing:
 			count_text = HudBattleVocab.GUARD_SOLDIERS_WANT_FORMAT % [standing, guard_want]
+		var unit_count := ArmyTree.squads_under(army_units, ArmyTree.id_of(guard)).size()
+		if unit_count > 1:
+			count_text += HudArmyVocab.GUARD_IN_UNITS_FORMAT % unit_count
 		var where := _guard_whereabouts()
 		var count := _sub_label(count_text, HudStyle.INK)
 		count.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -578,6 +583,12 @@ func _build_guard_blocks() -> Array[Control]:
 			tail.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			stand.add_child(tail)
 		column.add_child(stand)
+		var walking := ArmyStation.walking_count(army_units, ArmyTree.id_of(guard))
+		if walking > 0:
+			var walking_line := _sub_label(HudArmyVocab.GUARD_WALKING_ONE if walking == 1
+				else HudArmyVocab.GUARD_WALKING_MANY_FORMAT % walking, HudStyle.WARN)
+			walking_line.name = HudTribeVocab.GUARD_WALKING_NODE
+			column.add_child(walking_line)
 	column.add_child(_build_levy_row())
 	var workers := 0
 	for band in members:
@@ -631,8 +642,7 @@ func _build_defence_blocks() -> Array[Control]:
 	var box_w := box_width(zone_w, columns)
 	var scale_total := 0
 	for band in members:
-		scale_total = maxi(scale_total, ArmyTree.camp_soldiers(army_units, int(band.get("band_id", -1)))
-			+ MilitiaCard.militia_of(band))
+		scale_total = maxi(scale_total, _stationed_in(band) + MilitiaCard.militia_of(band))
 	var entries: Array = []
 	for band in members:
 		entries.append({"box": _build_defence_box(band, box_w, scale_total), "full": false})
@@ -660,9 +670,25 @@ func _build_defence_key() -> HFlowContainer:
 		key.add_child(chip)
 	return key
 
+## The fighting soldiers standing in the band's camp, whatever their home band (the cohort's `stationed_soldiers`).
+func _stationed_in(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.STATIONED_SOLDIERS_KEY, 0))
+
+## The unit walking to `band_id` that arrives first, or `{}`.
+func _nearest_walker_to(band_id: int) -> Dictionary:
+	var best: Dictionary = {}
+	for unit_variant in army_units:
+		var unit: Dictionary = unit_variant
+		if not ArmyTree.holds_soldiers(unit) or not ArmyStation.is_walking(unit) \
+				or int(unit.get(HudArmyVocab.UNIT_WALKING_TO_KEY, -1)) != band_id:
+			continue
+		if best.is_empty() or int(unit.get(HudArmyVocab.UNIT_WALK_TURNS_KEY, 0)) < int(best.get(HudArmyVocab.UNIT_WALK_TURNS_KEY, 0)):
+			best = unit
+	return best
+
 func _build_defence_box(band: Dictionary, box_w: float, scale_total: int) -> PanelContainer:
 	var band_id := int(band.get("band_id", -1))
-	var soldiers := ArmyTree.camp_soldiers(army_units, band_id)
+	var soldiers := _stationed_in(band)
 	var militia := MilitiaCard.militia_of(band)
 	var unarmed := mini(MilitiaCard.short_of(band), militia)
 	var made := _make_box(HudTribeVocab.DEFENCE_BOX_META, band_id)
@@ -684,6 +710,11 @@ func _build_defence_box(band: Dictionary, box_w: float, scale_total: int) -> Pan
 			if HudArmyVocab.is_away(squad):
 				soldier_text = HudBattleVocab.DEFENCE_GUARD_AWAY
 				break
+		# A unit walking here says so in place of `no soldiers`.
+		var coming := _nearest_walker_to(band_id)
+		if not coming.is_empty():
+			soldier_text = HudBattleVocab.DEFENCE_ON_THE_WAY_FORMAT % [String(coming.get(HudArmyVocab.UNIT_NAME_KEY, "")),
+				ArmyStation.turns_text(int(coming.get(HudArmyVocab.UNIT_WALK_TURNS_KEY, 0)))]
 	var soldier_label := _sub_label(soldier_text, soldier_color)
 	soldier_label.set_meta(HudTribeVocab.DEFENCE_SOLDIERS_META, soldier_text)
 	column.add_child(soldier_label)

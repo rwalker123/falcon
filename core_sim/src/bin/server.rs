@@ -7405,6 +7405,9 @@ fn handle_unit_order(
         UnitOrderAction::Move { unit, parent } => {
             unit_orders::apply_unit_move(world, faction, *unit, *parent)
         }
+        UnitOrderAction::Station { unit, band } => {
+            unit_orders::apply_unit_station(world, faction, *unit, *band)
+        }
         UnitOrderAction::March {
             unit,
             target_band,

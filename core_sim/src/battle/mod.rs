@@ -12,6 +12,7 @@
 
 pub mod field;
 pub mod front;
+pub mod garrison;
 pub mod muster;
 pub mod orders;
 mod recon;
@@ -30,7 +31,7 @@ pub use skill::{BandSkill, SkillTier};
 pub use surprise::{is_surprised, WorldView};
 pub use system::{
     camp_preview, camp_weapons, muster_carried_battles, pack_pursuit, resolve_battles,
-    BattleConfigs,
+    BattleConfigs, CampKit,
 };
 
 use crate::army::UnitId;

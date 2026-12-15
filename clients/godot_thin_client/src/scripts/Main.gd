@@ -1150,6 +1150,9 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
     # The viewer's camps an enemy unit holds, awaiting its victory order (a whole-section replace).
     if snapshot.has("occupations") and SnapshotSections.changed(snapshot, "occupations"):
         _hud_invoke("update_occupations", [snapshot["occupations"]])
+    # The turns a unit takes between a guard's member bands (a whole-section replace).
+    if snapshot.has("station_walks") and SnapshotSections.changed(snapshot, "station_walks"):
+        _hud_invoke("update_station_walks", [snapshot["station_walks"]])
     if snapshot.has("grid"):
         _hud_invoke("set_grid_dimensions", [snapshot["grid"]])
     if snapshot.has("food_modules") and SnapshotSections.changed(snapshot, "food_modules"):
@@ -2813,7 +2816,7 @@ static func format_battle_order(payload: Dictionary) -> Dictionary:
 ## `food`; spelled `war_party <f> <band> <count> <target_band>|unit=<enemy> [food=<n>]`), `resize` (`unit`, `warriors`, 0 allowed),
 ## `disband` (`unit`), `rename` (`unit`, `name`), `orders` (`unit` and `follow`, or any of `defence` / `front` /
 ## `pursue`), `request` (`unit`, `item`, and a `count` -- absent means back to the default) and `move`
-## (`unit`, `parent`). Declines on an unknown verb, a missing id, or a setting the grammar does not know.
+## (`unit`, `parent`) and `station` (`unit`, `band_id`). Declines on an unknown verb, a missing id, or a setting the grammar does not know.
 static func format_unit_order(payload: Dictionary) -> Dictionary:
     var verb := String(payload.get(HudArmyVocab.VERB_KEY, ""))
     if not HudArmyVocab.VERBS.has(verb):
@@ -2855,6 +2858,11 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
             return {"line": "%s %d" % [base, enemy], "message": HudArmyVocab.MESSAGE_ATTACK}
         HudArmyVocab.VERB_RECALL:
             return {"line": base, "message": HudArmyVocab.MESSAGE_RECALL}
+        HudArmyVocab.VERB_STATION:
+            # Band id 0 is a real band, so the key's presence is the test, not a sentinel value.
+            if not payload.has(HudArmyVocab.PAYLOAD_BAND):
+                return {}
+            return {"line": "%s %d" % [base, int(payload[HudArmyVocab.PAYLOAD_BAND])], "message": HudArmyVocab.MESSAGE_STATION}
         HudArmyVocab.VERB_VICTORY:
             var victory := String(payload.get(HudArmyVocab.PAYLOAD_VICTORY, "")).strip_edges().to_lower()
             if not HudArmyVocab.VICTORY_ORDERS.has(victory):
