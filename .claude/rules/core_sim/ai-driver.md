@@ -38,7 +38,9 @@ link-backed and unasked answerers), `view.rs` (`SeatView`,
 `observations.rs`, the `Instruments` writer trio), `bench/` (`mod.rs` the harness,
 `measures.rs` the logs → measures, `ratchet.rs` report ·
 compare · check · baselines), `viewer/` (`mod.rs` the join and the page writer, `page.html` the
-template), `import_record.rs` (a server run record → a seat log directory).
+template), `import_record.rs` (a server run record → a seat log directory; `replay_record` is the
+frame-replay chain it and `llm-digest` share), `orchestrator/llm.rs` and `llm_digest.rs` (the LLM
+orchestrator probe, below).
 
 ## The wire sequence (`link.rs`)
 
@@ -122,7 +124,8 @@ entry); `--difficulty <id>` (default `normal`); `--profiles <path>` (a file repl
 one whole — missing or broken fails the process, never falls back); `--disable <specialist>`
 (repeatable, the ablations); `--seed <u64>`; `--turns <n>`; `--log-dir <path>` (opens the three
 instruments below; absent, the process plays unmeasured). A first word of `bench` selects the
-harness, `viewer` the run viewer and `import-record` the record importer; `play` is accepted and
+harness, `viewer` the run viewer, `import-record` the record importer, and `llm-digest` /
+`llm-check` the LLM probe's two tools; `play` is accepted and
 stripped; anything else is the player, so the launcher's `sim_ai --ports-file … --faction N` is
 unchanged.
 
@@ -1982,6 +1985,55 @@ supervisor started it, and all of them again at exit (`launcher.md` → the run 
 `<sim_ai>` is the packaged binary the launcher itself spawned rivals with and `<run dir>` is
 absolute, so a line pastes as printed. `--seat 0` is the human (`HUMAN_FACTION_ID`); the rivals are
 the roster's other ids. The record of the last `KEPT_RUNS` sessions is kept.
+
+## The LLM orchestrator probe (`orchestrator/llm.rs`, `llm_digest.rs`, `scripts/llm_orchestrator_probe.py`)
+
+A feasibility harness for `plan_ai_opponents.md` §5's goal-layer LLM. **Nothing in it is on a
+decision path**: the brain, the bench and the turn loop never call it.
+
+- **The reply type** is `LlmPlan { stance, food, land, food_goals, reason }`, where `food` and
+  `land` are `SpecialistBudget { worker_share, priority }` and `food_goals` is `LlmFoodGoals
+  { net_income_per_turn, runway_turns, ground_rung }`. Every struct is `deny_unknown_fields`.
+  `llm_plan_schema_text()` is the JSON schema handed to the model as Ollama's `format`. It is
+  inlined (no `$ref`) and keeps the field order, stance first and `reason` last, so a constrained
+  decoder writes the numbers before the justification. That order is why `schemars` carries
+  `preserve_order`. `llm_plan_schema()` sorts the keys and is test-only.
+- **The ranges are named constants** (`SHARE_*`, `PRIORITY_*`, `INCOME_GOAL_*`, `RUNWAY_GOAL_*`,
+  `REASON_MAX_CHARS`). The `#[schemars(range)]` literals are pinned to them by a test.
+  `LlmPlan::violations` lists every value out of range, plus shares that do not sum to `1 ±
+  SHARE_SUM_TOLERANCE`.
+- **The digest** (`digest`) is the one-page report the model reads. It contains:
+  - the profile as prose (`personality_prose`, generated from the keys, never written per
+    profile);
+  - the food book (from `food_need`, not `food_consumption`) and one line per resident band;
+  - people, land and knowledge;
+  - the alarms since the last plan;
+  - the plan in force with its reason.
+- **`fallback_plan`** is what `ConstantStance` would adopt. Both read
+  `ConstantStance::standing_plan`, the base plan with the latest alarm's budget shift, so a
+  model's plan can be compared to the fallback's.
+- **`sim_ai llm-digest --record <SIM_RECORD_DIR> --seat <f> [--profiles a,b] [--ticks auto|N,…]
+  --out <dir>`** replays a recorded seat through `import_record::replay_record` and writes
+  `digests/t<tick>_<profile>.txt`, `schema.json`, `system_prompt.txt` and `index.json` (each
+  digest with its fallback plan and alarms).
+  - Each listed profile reads the same frames, so the profiles are compared on one situation.
+  - `auto` picks ticks 2, the middle tick, the last tick, and the first tick from 3 on where
+    any profile's `food_short` alarm fires. That alarm is `Food::alarm`, the specialist's own
+    rule.
+  - `land_short` is not derived offline.
+- **`sim_ai llm-check <file>`** parses one model reply through the Rust type. It prints `{parsed,
+  error, violations, plan}` and always exits 0, so the runner does not re-implement the parse.
+- **The runner** is `scripts/llm_orchestrator_probe.py`. It needs only the Python standard
+  library and an Ollama on `localhost:11434`. It is called as `--dir <llm-digest out>…
+  --models a,b`, where `--dir` repeats and each directory is a situation. For every model ×
+  digest it sends `/api/chat` with `stream: false`, `think: false`, temperature 0.2 and a fixed
+  seed. It writes `runs/<stamp>/results.jsonl`, `table.md` (plans side by side, with the
+  fallback) and `summary.md` (parse rate, range violations, latency against `DECIDE_BUDGET`,
+  profile divergence).
+  - Models run one at a time and each is unloaded after its batch.
+  - A seed's frames come from `SIM_RECORD_DIR=<dir> sim_ai bench --seeds <one seed> …`. Use one
+    record directory per seed, because each bench seed is a new server whose world epoch starts
+    again.
 
 ## The script format (`ScriptedBrain`)
 

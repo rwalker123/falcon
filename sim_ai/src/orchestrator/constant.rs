@@ -162,6 +162,18 @@ impl ConstantStance {
         }
     }
 
+    /// **The plan this orchestrator adopts at `tick`**: the archetype's stance over the profile's
+    /// base plan, with the most recent alarm's specialist handed the budget shift (it wins; one
+    /// cadence later the base plan is back). `plan` adopts exactly this; the LLM probe
+    /// (`llm::fallback_plan`) reads it as the plan to compare a model's against.
+    pub(crate) fn standing_plan(&self, profile: &AiProfile, tick: u64, alarms: &[Alarm]) -> Plan {
+        let mut plan = self.base_plan(profile, profile.archetype.stance(), tick);
+        if let Some(alarm) = alarms.last() {
+            Self::shift_toward(&mut plan, alarm.specialist, self.alarm_budget_shift);
+        }
+        plan
+    }
+
     /// Move `alarm_budget_shift` of share to `to`, from the others in proportion to their holding.
     fn shift_toward(plan: &mut Plan, to: SpecialistId, shift: f32) {
         let others: f32 = plan
@@ -200,11 +212,7 @@ impl Orchestrator for ConstantStance {
         if !due && alarms.is_empty() {
             return None;
         }
-        let mut plan = self.base_plan(profile, profile.archetype.stance(), tick);
-        // The most recent alarm wins the shift; one cadence later the base plan is back.
-        if let Some(alarm) = alarms.last() {
-            Self::shift_toward(&mut plan, alarm.specialist, self.alarm_budget_shift);
-        }
+        let plan = self.standing_plan(profile, tick, alarms);
         self.current = Some(plan.clone());
         Some(plan)
     }

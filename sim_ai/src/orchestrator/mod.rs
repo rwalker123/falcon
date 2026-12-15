@@ -16,6 +16,7 @@
 //! never emits a command: it resolves, the composite sends.
 
 pub mod constant;
+pub mod llm;
 
 use std::collections::BTreeMap;
 

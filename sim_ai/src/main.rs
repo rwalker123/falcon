@@ -24,6 +24,7 @@ mod ground;
 mod import_record;
 mod instruments;
 mod link;
+mod llm_digest;
 mod oracle;
 mod orchestrator;
 mod orders;
@@ -78,6 +79,10 @@ const BENCH_SUBCOMMAND: &str = "bench";
 const VIEWER_SUBCOMMAND: &str = "viewer";
 /// The first argument that turns a server record into a seat log directory (`import_record`).
 const IMPORT_RECORD_SUBCOMMAND: &str = "import-record";
+/// The first argument that writes situation digests for the LLM orchestrator probe (`llm_digest`).
+const LLM_DIGEST_SUBCOMMAND: &str = "llm-digest";
+/// The first argument that checks a model's reply file (`llm_digest`).
+const LLM_CHECK_SUBCOMMAND: &str = "llm-check";
 /// The player's own subcommand name, accepted so `sim_ai play …` reads as the pair of `bench`.
 const PLAY_SUBCOMMAND: &str = "play";
 
@@ -190,6 +195,16 @@ fn main() {
         Some(IMPORT_RECORD_SUBCOMMAND) => {
             argv.remove(1);
             import_record::run(import_record::ImportArgs::parse_from(argv))
+                .map_err(|err| err.to_string())
+        }
+        Some(LLM_DIGEST_SUBCOMMAND) => {
+            argv.remove(1);
+            llm_digest::run_digest(llm_digest::DigestArgs::parse_from(argv))
+                .map_err(|err| err.to_string())
+        }
+        Some(LLM_CHECK_SUBCOMMAND) => {
+            argv.remove(1);
+            llm_digest::run_check(llm_digest::CheckArgs::parse_from(argv))
                 .map_err(|err| err.to_string())
         }
         first => {

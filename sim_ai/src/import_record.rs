@@ -254,59 +254,11 @@ pub fn import(record_dir: &Path, seat: u32, out: &Path) -> Result<ImportSummary,
         Vec::new()
     };
 
-    // Replay the chain. A tick's row is captured off the view the moment a frame of another tick
-    // arrives (the last frame of the tick has been applied by then), and once more at the end.
-    let mut view: Option<SeatView> = None;
     let mut per_tick: BTreeMap<u64, (ScoreRow, Observation)> = BTreeMap::new();
-    let mut frames_dropped = 0;
     let lens = BrainLens::default();
-    for (seq, path) in frames {
-        let bytes = fs::read(&path).map_err(|source| io_at(&path, source))?;
-        let payload = match decode_frame_flatbuffer(&bytes) {
-            Ok(payload) => payload,
-            Err(err) => {
-                warn!(frame_seq = seq, %err, "frame dropped: undecodable");
-                frames_dropped += 1;
-                continue;
-            }
-        };
-        let incoming_tick = match &payload {
-            FramePayload::Snapshot(snapshot) => snapshot.header.tick,
-            FramePayload::Delta(delta) => delta.header.tick,
-        };
-        if let Some(held) = view.as_ref() {
-            if held.tick() != incoming_tick {
-                capture_tick(&mut per_tick, held, seat, &lens);
-            }
-        }
-        match payload {
-            FramePayload::Snapshot(snapshot) => {
-                view = Some(SeatView {
-                    snapshot,
-                    last_acted_tick: None,
-                });
-            }
-            FramePayload::Delta(delta) => {
-                let Some(held) = view.as_mut() else {
-                    warn!(
-                        frame_seq = seq,
-                        "frame dropped: a delta before any full frame"
-                    );
-                    frames_dropped += 1;
-                    continue;
-                };
-                if let Err(err) = held.snapshot.apply_delta(&delta) {
-                    warn!(frame_seq = seq, %err, "frame dropped: the chain is broken until the next full frame");
-                    frames_dropped += 1;
-                    view = None;
-                    continue;
-                }
-            }
-        }
-    }
-    if let Some(held) = view.as_ref() {
-        capture_tick(&mut per_tick, held, seat, &lens);
-    }
+    let frames_dropped = replay_views(frames, |view| {
+        capture_tick(&mut per_tick, view, seat, &lens);
+    })?;
 
     let mut instruments = Instruments::open(out).map_err(|source| io_at(out, source))?;
     for (row, observation) in per_tick.values() {
@@ -335,6 +287,76 @@ pub fn import(record_dir: &Path, seat: u32, out: &Path) -> Result<ImportSummary,
         ready,
         frames_dropped,
     })
+}
+
+/// **Replay one world's chain** through the same `decode_frame_flatbuffer` + `apply_delta` chain a
+/// live seat uses, calling `on_tick` with the view as it stands at the **end** of each tick (the
+/// module doc: a tick's state is its last frame) — when a frame of another tick arrives, and once
+/// more at the end. Returns how many frames could not be applied.
+fn replay_views(
+    frames: Vec<(u64, PathBuf)>,
+    mut on_tick: impl FnMut(&SeatView),
+) -> Result<usize, ImportError> {
+    let mut view: Option<SeatView> = None;
+    let mut frames_dropped = 0;
+    for (seq, path) in frames {
+        let bytes = fs::read(&path).map_err(|source| io_at(&path, source))?;
+        let payload = match decode_frame_flatbuffer(&bytes) {
+            Ok(payload) => payload,
+            Err(err) => {
+                warn!(frame_seq = seq, %err, "frame dropped: undecodable");
+                frames_dropped += 1;
+                continue;
+            }
+        };
+        let incoming_tick = match &payload {
+            FramePayload::Snapshot(snapshot) => snapshot.header.tick,
+            FramePayload::Delta(delta) => delta.header.tick,
+        };
+        if let Some(held) = view.as_ref() {
+            if held.tick() != incoming_tick {
+                on_tick(held);
+            }
+        }
+        match payload {
+            FramePayload::Snapshot(snapshot) => {
+                view = Some(SeatView {
+                    snapshot,
+                    last_acted_tick: None,
+                });
+            }
+            FramePayload::Delta(delta) => {
+                let Some(held) = view.as_mut() else {
+                    warn!(
+                        frame_seq = seq,
+                        "frame dropped: a delta before any full frame"
+                    );
+                    frames_dropped += 1;
+                    continue;
+                };
+                if let Err(err) = held.snapshot.apply_delta(&delta) {
+                    warn!(frame_seq = seq, %err, "frame dropped: the chain is broken until the next full frame");
+                    frames_dropped += 1;
+                    view = None;
+                    continue;
+                }
+            }
+        }
+    }
+    if let Some(held) = view.as_ref() {
+        on_tick(held);
+    }
+    Ok(frames_dropped)
+}
+
+/// Replay `seat`'s latest world in `record_dir`, `on_tick` called with the view at the end of each
+/// tick ([`replay_views`]). Returns the frames dropped.
+pub fn replay_record(
+    record_dir: &Path,
+    seat: u32,
+    on_tick: impl FnMut(&SeatView),
+) -> Result<usize, ImportError> {
+    replay_views(frame_files(record_dir, seat)?, on_tick)
 }
 
 /// The tick's row and observation off `view`, replacing an earlier capture of the same tick.
