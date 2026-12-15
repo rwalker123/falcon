@@ -1168,6 +1168,23 @@ mod tests {
         }
     }
 
+    /// A "break even" reply of 0 is held at the floor: `Food` normalises its income gap by the
+    /// goal, and a goal of 0 scored every rule NaN (the war scenario's warband, t1).
+    #[test]
+    fn a_zero_income_goal_is_held_above_zero() {
+        let profile = rover();
+        let mut orchestrator = rover_orchestrator(Vec::new());
+        let view = war_view(3);
+        let mut reply = parsed(&reply_text(0, 0));
+        reply.goals.net_income_per_turn = 0.0;
+        let raw = serde_json::to_string(&reply).unwrap();
+        orchestrator.constant.sense(&view, &profile, 3);
+        let evaluated = orchestrator.evaluate(&raw, &view, &profile, 3).unwrap();
+        let goals = evaluated.plan.food_goals().unwrap();
+        assert_eq!(goals.net_income_per_turn, INCOME_GOAL_MIN);
+        assert!(goals.net_income_per_turn > 0.0);
+    }
+
     #[test]
     fn a_planned_attack_is_the_models_choice_and_the_plan_goes_military_over_it() {
         let profile = rover();

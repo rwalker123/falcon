@@ -25,8 +25,11 @@ use crate::specialists::targeting::{is_sendable, STATUS_HOME};
 use crate::specialists::{SPECIALIST_FOOD, SPECIALIST_LAND};
 use crate::view::{band_tile, SeatMemory, SeatView, VISIBILITY_ACTIVE, VISIBILITY_DISCOVERED};
 
-/// The food-income goal, per turn, net of what the people eat.
-pub const INCOME_GOAL_MIN: f32 = 0.0;
+/// The food-income goal, per turn, net of what the people eat. ⛔ **The floor is above zero**:
+/// `Food` scores every rule by the gap to the goal NORMALISED BY THE GOAL (`ledger::goal_progress`),
+/// so a goal of 0 makes every score NaN, written as `null` in the decision log (the bench then
+/// refuses the log). A military people's "just break even" was the first reply to ask for 0.
+pub const INCOME_GOAL_MIN: f32 = 0.1;
 pub const INCOME_GOAL_MAX: f32 = 5.0;
 /// The runway goal, in turns of food in the smallest larder.
 pub const RUNWAY_GOAL_MIN: f32 = 1.0;
@@ -40,9 +43,9 @@ pub const NO_ATTACK: u64 = 0;
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LlmFoodGoals {
-    /// Target food income minus food eaten, per turn, over all bands together, 0 to 5.
-    /// Above 0 builds a stock instead of merely breaking even.
-    #[schemars(range(min = 0.0, max = 5.0))]
+    /// Target food income minus food eaten, per turn, over all bands together, 0.1 to 5.
+    /// Near 0.1 is barely more than breaking even; higher builds a stock.
+    #[schemars(range(min = 0.1, max = 5.0))]
     pub net_income_per_turn: f32,
     /// Target turns of food in the band with the least, 1 to 40.
     #[schemars(range(min = 1.0, max = 40.0))]

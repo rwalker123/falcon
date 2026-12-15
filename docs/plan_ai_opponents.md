@@ -218,17 +218,24 @@ knowing it exists. An illustration:
 }
 ```
 
-### What exists to build on
+### What is built (PR #999)
 
-- **Growth** is essentially what the AI plays today: the shipped `forager`.
-- **Military** has a `War` specialist that raises, marches and attacks, gated by `will_raid` and
-  scaled by `war_appetite`. Nothing yet ties its size to food or to the goal layer's intentions.
-- **Trade** has a `Dealings` specialist that answers every dealing addressed to its people. It never
-  makes an offer.
-- **Faith** has no system in the simulation.
-- **Expansion** has today's `Land` specialist, which ranks ground by food. As a modifier it needs
-  rules about territory for each stance: which ground a growth, military or trading people claims,
-  and how it holds it.
+- **The profile** names its primary `stances` and its `modifiers` (`expansionist`,
+  `reserve_turns`, `fight_odds`) beside `behaviors` and `commitment`. Five ship: `forager` (growth),
+  `rover` (growth, expansionist, raids), `warband` (military, expansionist), `garrison` (military,
+  holds), `trader` (trade).
+- **The rules orchestrator** (`RulesOrchestrator`) adds Military while a threat or a planned attack
+  holds, and drops it when the trigger clears. A threat clears after `tuning.threat_clear_turns`
+  quiet turns. The rules plan an attack only for an expansionist people that raids, and rest
+  `tuning.attack_rest_turns` after one is made or dropped.
+- **Food's goals come from the active purposes** (`tuning.purposes`), with the profile's reserve as
+  the runway goal. Budgets are equal shares over `Food` and `Land`.
+- **`War` acts only on the plan's war goals**: an aim (attack a named band, or defend) and the army
+  that aim needs. An expansionist people conquers a camp it wins; one that holds, raids it.
+- **The LLM goal layer** chooses the planned attack and the army size; the threat and the return
+  home stay with the rules.
+- **Not built:** Trade's own specialist (`Dealings` still only answers), Faith (no system),
+  territory rules for an expansionist growth or trading people beyond `Land`'s split.
 
 ### ⛔ Flavors alone produce noise, not character
 
