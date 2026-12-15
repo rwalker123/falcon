@@ -4,13 +4,22 @@ There is no research queue. Your people learn by **doing**.
 
 ## What your people know
 
-Open **▲ What your people know** from a band's action bar. Each piece of knowledge is **known**, **learning**, or **not begun**. Selecting one shows:
+Open **▲ What your people know** from a band's action bar. The screen has a list of tabs down the left, the picked tab in the middle, and a reading panel on the right. It stays the same size however you move around it.
 
-- **What it lets you do**
-- **How it is learned**
-- **Where, now** — where your people are using it
+**Pills.** Across the top, three pills count what your people **know**, what they are **learning**, and what is **ready to use**. Press one to see all of those across every area, grouped by area, closest to finished first. Press it again, or **✕ Clear**, or any tab, to go back. A pill with nothing behind it is dimmed.
 
-The screen also points out knowledge your people have but are not using.
+**Now.** The first tab, and the one the screen opens on. It shows what was **learned this turn**, what is **coming along** (closest to finished first), and what is **ready to use**.
+
+**One tab for each area** — Food, Making, Works, Reach, Lore, War and so on. Each tab says what the area is about, then shows its knowledge in rows. A known thing is a solid amber circle; something being learned has a ring that fills as your people practise it, with its percent under the name; something not begun is a dashed circle. Where one thing leads to the next, a line joins them and turns amber once the first is known. A small **NEW** badge marks what was learned this turn, and a **◇** marks what is ready to use. Ready to use now covers felling and coppicing, quarrying, granaries, monuments and working a field away from water, not only the food and road knowledge. Where picture marks exist they sit inside the circles and beside the tab names. The tab shows how much of the area your people know, and a dot or **◇** when anything in it is new or ready.
+
+**The reading.** Pick any knowledge to read it on the right:
+
+- **What it lets your people do**
+- **Learned by** — a checklist of what your people do to learn it, with how far along each part is
+- **Pace** — how many turns it should take at the current pace, and how many bands are doing the work now. If nobody is doing the work, it says it is paused, and what to do to keep learning it
+- **In use** — what your people are using it on, or, if nothing is using it yet, what to do to start
+
+Reading is all you do here: nothing on this screen spends anything or gives an order.
 
 ## Learning by practice
 

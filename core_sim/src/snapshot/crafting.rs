@@ -1686,9 +1686,11 @@ pub(crate) fn recipe_catalogue(
 pub(crate) fn craft_knowledge_states(
     materials: &MaterialsConfig,
     discovery: &DiscoveryProgressLedger,
-    threshold: f32,
+    knowledge: &crate::intensification::LadderKnowledge,
+    practice: &crate::knowledge_practice::KnowledgePracticeThisTurn,
     viewer: FactionId,
 ) -> Vec<CraftKnowledgeState> {
+    let threshold = knowledge.completion_threshold;
     crate::crafting::crafts_declared_by(materials)
         .into_iter()
         .filter_map(|craft| {
@@ -1700,9 +1702,45 @@ pub(crate) fn craft_knowledge_states(
                 known: knows(discovery, viewer, id, threshold),
                 progress: discovery.get_progress(viewer, id).to_f32(),
                 completion_threshold: threshold,
+                items_to_learn: items_to_learn(
+                    knowledge,
+                    craft,
+                    discovery.get_progress(viewer, id),
+                ),
+                practitioners: practice.practitioners(viewer, id),
             })
         })
         .collect()
+}
+
+/// **HOW MANY MORE FINISHED BENCH ITEMS UNTIL `craft` IS KNOWN**, from `progress`.
+///
+/// Counted by repeating the bench's own credit — the per-item lesson through
+/// [`crate::intensification::LadderKnowledge::ledger_credit`], added in the ledger's fixed-point `Scalar` and clamped as
+/// `DiscoveryProgressLedger::add_progress` clamps — until the bar [`knows`] tests is reached, so the
+/// number is the count of completions that actually finish the craft, never a float division that
+/// rounds the other way on a boundary. `0` when already known, or for a craft the ladder does not
+/// price (unreachable: `validate` prices every craft).
+pub(crate) fn items_to_learn(
+    knowledge: &crate::intensification::LadderKnowledge,
+    craft: &str,
+    progress: crate::scalar::Scalar,
+) -> u32 {
+    let bar = scalar_from_f32(knowledge.completion_threshold);
+    let Some(credit) = knowledge.ledger_credit(craft, knowledge.craft_lesson_per_item) else {
+        return 0;
+    };
+    let step = scalar_from_f32(credit);
+    if step <= scalar_zero() {
+        return 0;
+    }
+    let mut now = progress;
+    let mut items = 0;
+    while now < bar {
+        now = (now + step).clamp(scalar_zero(), crate::scalar::Scalar::one());
+        items += 1;
+    }
+    items
 }
 
 #[cfg(test)]

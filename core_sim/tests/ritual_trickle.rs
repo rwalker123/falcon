@@ -52,6 +52,8 @@ fn world() -> (App, Entity) {
     app.world.insert_resource(BeliefRegistry::default());
     app.world
         .insert_resource(DiscoveryProgressLedger::default());
+    app.world
+        .insert_resource(core_sim::knowledge_practice::KnowledgePracticeThisTurn::default());
     (app, band)
 }
 

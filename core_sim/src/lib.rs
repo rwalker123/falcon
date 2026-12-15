@@ -79,6 +79,7 @@ pub mod keep_on_hand;
 pub mod knowledge_contact;
 mod knowledge_contact_config;
 mod knowledge_ledger;
+pub mod knowledge_practice;
 pub mod labor_commands;
 mod labor_config;
 pub mod ladder_ids;
@@ -1194,6 +1195,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(tile_improvement::TileImprovementRegistry::default())
         .insert_resource(routes::RouteTrafficLog::default())
         .insert_resource(connections::ContactsThisTurn::default())
+        .insert_resource(knowledge_practice::KnowledgePracticeThisTurn::default())
         .insert_resource(visibility::ViewerFaction::default())
         .insert_resource(turn_pipeline_handle)
         .insert_resource(turn_pipeline_metadata)
@@ -1305,6 +1307,12 @@ pub fn build_headless_app() -> App {
         .add_systems(
             Update,
             systems::deliver_bench_output.before(TurnStage::Influence),
+        )
+        // **The practice record opens empty**, ahead of every system that fills it, so the capture
+        // sees exactly the turn just resolved (`knowledge_practice`).
+        .add_systems(
+            Update,
+            knowledge_practice::clear_practice_record.before(TurnStage::Influence),
         )
         // **Each ledger opens this turn's wear slot** - the window the "coming up" craft suggestions
         // read their rate off (#778). After the delivery only because both write `BandEquipment`.

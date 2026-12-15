@@ -4156,6 +4156,16 @@ table LadderKnowledgeState {
 table LadderKnowledgeProgress {
   knowledgeId:string;
   progress:float = 0;
+  // --- THE PRACTICE PACE (appended last) --------------------------------------------------------
+  // The ledger progress (0..1 units, the same unit as `progress`) that PRACTICE credited this
+  // people toward the knowledge during the turn just resolved. Practice only: contact lessons ride
+  // `ContactLessonState.credit` and are NOT in it. 0 when nobody practiced it last turn. The
+  // knowledge screen's Pace line reads turns-to-learn as (1 - progress) / practicePerTurn.
+  practicePerTurn:float = 0;
+  // How many distinct bands' practice produced `practicePerTurn` last turn. Credit with no band in
+  // hand (a people-level practice such as keeping books) adds to the pace and to no band, so this
+  // can be 0 while `practicePerTurn` is positive. The knowledge screen's "N bands doing it now".
+  practitioners:uint = 0;
 }
 
 // Per-faction intensification-ladder knowledge: the faction's progress on each of the ladder's
@@ -5833,6 +5843,14 @@ table CraftKnowledgeState {
   known:bool;
   progress:float;
   completionThreshold:float;  // what `progress` has to reach; a scale, so the client draws no bar of its own
+  // How many MORE items finished at a bench, each paying the craft's per-item lesson, until the craft is
+  // known: ceil((completionThreshold - progress) / per-item ledger credit), the per-item credit being
+  // the ladder's `craft_lesson_per_item` through the same practice-to-ledger divisor the bench charges.
+  // 0 when `known`. The knowledge screen's "N items to learn". Appended last (append-only).
+  itemsToLearn:uint = 0;
+  // How many distinct bands' benches finished an item of this craft last turn (the practice record's
+  // band count for the craft). 0 when none did. Appended last (append-only).
+  practitioners:uint = 0;
 }
 
 // ONE RUNG OF ANY BRANCH, AS THE CONFIG DECLARES IT - the ladder's CATALOG, once per world and
