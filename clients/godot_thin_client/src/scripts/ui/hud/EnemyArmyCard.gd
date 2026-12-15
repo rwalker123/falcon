@@ -127,7 +127,7 @@ func _header(army: Dictionary, turn: int) -> Control:
 	row.name = "Header"
 	row.add_theme_constant_override("separation", SECTION_GAP)
 	var symbol := SymbolBox.new()
-	symbol.spec = UnitSymbolRenderer.sighted_spec(army, turn, HudArmyVocab.sighted_high(army))
+	symbol.spec = UnitSymbolRenderer.sighted_spec(army, turn, HudArmyVocab.sighted_low(army))
 	symbol.custom_minimum_size = Vector2(SYMBOL_BOX_WIDTH, symbol.total_height())
 	row.add_child(symbol)
 	var names := VBoxContainer.new()

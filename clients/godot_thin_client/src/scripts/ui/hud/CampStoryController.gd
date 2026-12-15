@@ -406,8 +406,11 @@ func _recon_band(army: Dictionary) -> Dictionary:
 	var best_distance := -1
 	for variant in _bands():
 		var candidate: Dictionary = variant
-		var distance := maxi(absi(int(candidate.get("current_x", 0)) - int(army.get("x", 0))),
-			absi(int(candidate.get("current_y", 0)) - int(army.get("y", 0))))
+		var distance := SourceForecast.hex_distance_wrapped(int(candidate.get("current_x", 0)),
+			int(candidate.get("current_y", 0)), int(army.get("x", 0)), int(army.get("y", 0)),
+			_band_labor.grid_width(), _band_labor.wrap_horizontal())
+		if distance == SourceForecast.HEX_DISTANCE_UNKNOWN:
+			continue
 		if best_distance < 0 or distance < best_distance:
 			best_distance = distance
 			best = candidate

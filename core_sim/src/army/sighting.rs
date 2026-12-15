@@ -198,14 +198,19 @@ pub fn range_draw(map_seed: u64, people: FactionId, unit: UnitId) -> f32 {
     (mixed >> (u64::BITS - DRAW_BITS)) as f32 / (1u64 << DRAW_BITS) as f32
 }
 
+/// The least a range's low end may read for an army that holds anyone.
+const MIN_PUBLISHED_LOW: u32 = 1;
+
 /// **The count range a people publishes of an army of `size`**: `w = round(size x spread x (1 -
 /// certainty))` on each side, the true count placed inside by `draw` (`[0, 1)`). At certainty 1 it
-/// is `(size, size)`; `low <= size <= high` always.
+/// is `(size, size)`; `low <= size <= high` always, and a real army (`size >= 1`) is never published
+/// as holding none: `low` is floored at `MIN_PUBLISHED_LOW`.
 pub fn count_range(size: u32, certainty: f32, spread: f32, draw: f32) -> (u32, u32) {
     let half = (size as f32 * spread * (1.0 - certainty.clamp(0.0, 1.0))).round() as u32;
     let width = half * 2;
     let below = (width as f32 * draw).round() as u32;
-    let low = size.saturating_sub(below.min(width));
+    let floor = size.min(MIN_PUBLISHED_LOW);
+    let low = size.saturating_sub(below.min(width)).max(floor);
     let high = (low + width).max(size);
     (low, high)
 }
@@ -771,6 +776,20 @@ mod tests {
             }
             assert_eq!(count_range(size, 1.0, 0.5, 0.7), (size, size));
         }
+    }
+
+    #[test]
+    fn a_real_army_is_never_published_as_none() {
+        for size in [1u32, 2] {
+            for draw_step in 0..20u32 {
+                let (low, high) = count_range(size, 0.0, 0.5, draw_step as f32 / 20.0);
+                assert!(
+                    low >= 1 && low <= size && size <= high,
+                    "{size}: {low}..{high}"
+                );
+            }
+        }
+        assert_eq!(count_range(0, 0.0, 0.5, 0.9), (0, 0));
     }
 
     #[test]

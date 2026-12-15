@@ -500,8 +500,8 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   - *Each in-sight sweep*: `d` = the nearest eye's wrapped hex distance (any camp, away unit or recon party), at least 1;
     `certainty = min(1, certainty + intel_gain_per_turn x intel_gain_falloff^(d-1))`; the range is `w = round(size x
     intel_count_spread x (1 - certainty))` on each side, placed by `sighting::range_draw(map_seed, viewer, unit)` (a
-    seeded splitmix of the three, never turn-dependent) via `sighting::count_range`, so `low <= size <= high` and
-    `low == high == size` at certainty 1. Weapons refresh when `d <= intel_weapons_tiles`, wounded when `d <=
+    seeded splitmix of the three, never turn-dependent) via `sighting::count_range`, so `low <= size <= high`, `low` is floored at 1 for any army
+    that holds someone (never "0–N"), and `low == high == size` at certainty 1. Weapons refresh when `d <= intel_weapons_tiles`, wounded when `d <=
     intel_wounded_tiles`, otherwise the last read stands. `followed_turns` counts sweeps on which a recon party of the
     viewer's has `scout_pack.follow.unit == enemy` with the army in sight; it is never reset. Stance, front and pursuit
     are read on a followed sweep once `followed_turns` reaches `intel_stance_follow_turns` / `intel_front_follow_turns` /

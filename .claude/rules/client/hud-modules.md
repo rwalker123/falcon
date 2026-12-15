@@ -178,7 +178,8 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
 ## Sighted armies and `unit_attack` (#850, "Sighting is a decision")
 
 - **Wire.** `ArmySection.sighted` decodes to the snapshot key `sighted_armies`
-  (`[{unit, faction, unit_name, people_name, x, y, size, first_seen_turn}]`, a whole-section replace on both the
+  (`[{unit, faction, unit_name, people_name, x, y, size_low, size_high, certainty, first_seen_turn, ...}]`, no `size`: the
+  true count is never on the wire, see `selection-card.md` -> the enemy-army card for the full key list; a whole-section replace on both the
   snapshot and delta paths; absent on a delta means unchanged) and `UnitState.targetUnit` to `target_unit`
   (the chased army, 0 for a band). `Main` hands the section to `Hud.update_sighted_armies` and the event dock.
 - **One verb.** `Main.format_unit_order` spells `HudArmyVocab.VERB_ATTACK` as `unit_attack <f> <unit>

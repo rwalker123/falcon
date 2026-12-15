@@ -656,7 +656,7 @@ const SIGHTED_FRONT_KEY := "front_order"
 const SIGHTED_HAS_PURSUE_KEY := "has_pursue"
 const SIGHTED_PURSUE_KEY := "pursue"
 const SIGHTED_LAST_SEEN_KEY := "last_seen_turn"
-## One option in the March / Send-out pickers: "Riverfolk Spears · Riverfolk · 12 warriors".
+## One option in the March / Send-out pickers: "Riverfolk Spears · Riverfolk · 11–13 soldiers" (the range, never a true count).
 ## A sighted entry's `kind` of an enemy recon party (its count is working hands, not warriors).
 const SIGHTED_KIND_KEY := "kind"
 const SIGHTED_KIND_SCOUTS := "scouts"

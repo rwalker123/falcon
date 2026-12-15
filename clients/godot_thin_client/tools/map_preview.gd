@@ -9340,6 +9340,9 @@ func _home_guard_badge_states() -> void:
 		is_equal_approx(float(field[0].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 1.0)
 		and is_equal_approx(float(field[1].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 0.7)
 		and is_equal_approx(float(field[2].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 0.3))
+	_assert_map("sighted symbol - a range narrowing %d-%d to %d-%d is no loss: the bar stays full" % [
+			NARROWING_LOW, NARROWING_HIGH_FIRST, NARROWING_LOW, NARROWING_LOW],
+		_narrowing_bar_stays_full())
 	var enemy := _symbol_spec(specs, GUARD_ENEMY_UNIT, UnitSymbolRenderer.SIDE_OTHER)
 	var neutral: Color = ArmyTree.readiness_color(int(enemy.get(UnitSymbolRenderer.SPEC_READINESS, UnitSymbolRenderer.NO_READINESS)))
 	_assert_map("enemy symbol - the bar states no readiness and is the neutral ink, none of the readiness colours",
@@ -9542,3 +9545,22 @@ func _unit_symbol_legend_state() -> void:
 	layer.queue_free()
 	await _settle()
 const SYMBOL_LEGEND_LAYER := 100
+
+## An army first sighted as LOW..HIGH and later known to be LOW..LOW lost no one: through `build_specs`' persistent peak the
+## bar reads full both frames, and drops only when the low bound does.
+const NARROWING_LOW := 20
+const NARROWING_HIGH_FIRST := 36
+const NARROWING_LOST_LOW := 10
+const NARROWING_UNIT := 7001
+
+func _narrowing_bar_stays_full() -> bool:
+	var peak: Dictionary = {}
+	var strengths: Array = []
+	for range_pair in [[NARROWING_LOW, NARROWING_HIGH_FIRST], [NARROWING_LOW, NARROWING_LOW],
+			[NARROWING_LOST_LOW, NARROWING_LOST_LOW]]:
+		var sight := {"unit": NARROWING_UNIT, "x": 1, "y": 1, "faction": 1, "size_low": range_pair[0],
+			"size_high": range_pair[1], "level": 1}
+		var specs := UnitSymbolRenderer.build_specs([], [sight], [], {}, peak, SYMBOL_TURN)
+		strengths.append(float(specs[0].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)))
+	return is_equal_approx(strengths[0], 1.0) and is_equal_approx(strengths[1], 1.0) \
+		and is_equal_approx(strengths[2], float(NARROWING_LOST_LOW) / float(NARROWING_LOW))

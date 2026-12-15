@@ -301,17 +301,19 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 	for sight_variant in sighted:
 		var sight: Dictionary = sight_variant
 		var id := int(sight.get("unit", 0))
-		peak[id] = maxi(int(peak.get(id, 0)), HudArmyVocab.sighted_high(sight))
+		peak[id] = maxi(int(peak.get(id, 0)), HudArmyVocab.sighted_low(sight))
 		specs.append(sighted_spec(sight, turn, int(peak[id])))
 	for party_variant in parties:
 		specs.append(_party_spec(party_variant, sighted_tiles))
 	return specs
 
 ## One sighted army's symbol spec (the map's, and the enemy-army card's header): their colour, the diamond, the level
-## mark. `peak` is the biggest size seen of it, the strength bar's denominator.
+## mark. `peak` is the biggest LOW bound seen of it, the strength bar's denominator: the low bound only drops when
+## soldiers are lost, whereas the high bound narrows toward the truth as certainty rises (not a loss).
 static func sighted_spec(sight: Dictionary, turn: int, peak: int) -> Dictionary:
 	var id := int(sight.get("unit", 0))
 	var size := HudArmyVocab.sighted_high(sight)
+	var floor_size := HudArmyVocab.sighted_low(sight)
 	var tile := Vector2i(int(sight.get("x", 0)), int(sight.get("y", 0)))
 	var scouts := String(sight.get(SIGHTED_KIND_KEY, "")) == SIGHTED_KIND_SCOUTS
 	var spec := {
@@ -323,7 +325,7 @@ static func sighted_spec(sight: Dictionary, turn: int, peak: int) -> Dictionary:
 		SPEC_LEVEL: LEVEL_TEAM if scouts else int(sight.get("level", LEVEL_UNKNOWN)),
 		SPEC_NAME: CAPTION_THEIR_RECON if scouts else String(sight.get("unit_name", "")),
 		SPEC_WARRIORS: size,
-		SPEC_STRENGTH: clampf(float(size) / float(maxi(peak, 1)), 0.0, 1.0),
+		SPEC_STRENGTH: clampf(float(floor_size) / float(maxi(peak, 1)), 0.0, 1.0),
 		SPEC_COMMAND: false, SPEC_BROKEN: false, SPEC_ENGAGED: false, SPEC_OUT_OF_SUPPLY: false,
 		SPEC_IN_SIGHT: bool(sight.get("in_sight", true)),
 		SPEC_TURNS_AGO: ArmyTree.turns_ago(sight, turn),
