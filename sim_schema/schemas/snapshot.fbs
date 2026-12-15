@@ -7407,6 +7407,8 @@ table ArmyLearning {
   guardCapCity:uint = 0;
   // The viewer's people's naming ladder, every word in level order (index = level).
   ladder:[string];
+  // How many battles your people fight to learn each next size (`army_config.json` -> `battles_per_size`).
+  battlesPerSize:uint = 0;
 }
 
 table OccupationState {

@@ -592,8 +592,7 @@ func _build_node_chip(node: Dictionary, filter: StringName, selected: String) ->
 	# **THE BLOCK METER IS DROPPED FROM THE CHIP — it does not fit one.** It survives in the reading's
 	# state line, which is why `METER_CELLS` is still live; the chip states the percent alone.
 	if state == HudKnowledgeVocab.NODE_STATE_LEARNING:
-		face.add_child(_chip_label(HudKnowledgeVocab.CHIP_PERCENT_FORMAT
-			% HudFormat.progress_percent(float(node[HudKnowledgeVocab.NODE_PROGRESS])),
+		face.add_child(_chip_label(HudKnowledgeVocab.progress_text(node),
 			HudStyle.WARN, HudKnowledgeVocab.NODE_VALUE_FONT_SIZE))
 
 	# **THE UNSPENT STATE HAS TO BE LEGIBLE WITHOUT A CLICK**, and the clause row it used to ride on
@@ -747,7 +746,7 @@ func _detail_state_line(node: Dictionary) -> Control:
 		text = HudKnowledgeVocab.LEARNING_VALUE_FORMAT % [
 			HudFormat.meter_bar(progress * HudConst.PROGRESS_PERCENT_SCALE,
 				HudKnowledgeVocab.METER_CELLS),
-			HudFormat.progress_percent(progress)]
+			HudKnowledgeVocab.progress_text(node)]
 	var state_caption := _caption(text, HudStyle.INK_DIM, HudKnowledgeVocab.DETAIL_BODY_FONT_SIZE)
 	var contact := HudKnowledgeVocab.contact_line(node)
 	if contact == "":
@@ -791,12 +790,17 @@ func _detail_sections(node: Dictionary) -> Control:
 		row.add_child(_detail_section(HudKnowledgeVocab.DETAIL_NEEDS_HEAD,
 			HudKnowledgeVocab.DETAIL_NEEDS_NOT_BEGUN \
 			if state == HudKnowledgeVocab.NODE_STATE_NOT_BEGUN \
-			else HudKnowledgeVocab.DETAIL_NEEDS_LEARNING_FORMAT % HudFormat.progress_percent(
-				float(node[HudKnowledgeVocab.NODE_PROGRESS]))))
+			else _needs_learning_text(node)))
 
 	row.add_child(_detail_section(HudKnowledgeVocab.DETAIL_HEAD_PRACTISE,
 		String(node.get(HudKnowledgeVocab.NODE_PRACTISE, ""))))
 	return row
+
+## The "needs" line of a node being learned: a percent of the way, or the node's own words.
+func _needs_learning_text(node: Dictionary) -> String:
+	if String(node.get(HudKnowledgeVocab.NODE_PROGRESS_TEXT, "")) != "":
+		return HudKnowledgeVocab.DETAIL_NEEDS_LEARNING_TEXT_FORMAT % HudKnowledgeVocab.progress_text(node)
+	return HudKnowledgeVocab.DETAIL_NEEDS_LEARNING_FORMAT % HudKnowledgeVocab.progress_text(node)
 
 func _detail_section(kicker: String, body: String) -> Control:
 	var column := VBoxContainer.new()

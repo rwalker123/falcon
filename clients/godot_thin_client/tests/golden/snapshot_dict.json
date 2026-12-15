@@ -263,6 +263,7 @@
   ],
   "army_learning": {
     "battles_fought": 93,
+    "battles_per_size": 151,
     "battles_to_next": 91,
     "guard_cap_city": 180,
     "guard_cap_tribe": 97,

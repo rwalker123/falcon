@@ -210,6 +210,7 @@ fn create_learning<'a>(
             guardCapTribe: learning.guard_cap_tribe,
             guardCapCity: learning.guard_cap_city,
             ladder: Some(ladder),
+            battlesPerSize: learning.battles_per_size,
         },
     )
 }
@@ -224,6 +225,7 @@ fn decode_learning(learning: fb::ArmyLearning<'_>) -> ArmyLearningState {
         guard_cap_tribe: learning.guardCapTribe(),
         guard_cap_city: learning.guardCapCity(),
         ladder: decode_strings(learning.ladder()),
+        battles_per_size: learning.battlesPerSize(),
     }
 }
 

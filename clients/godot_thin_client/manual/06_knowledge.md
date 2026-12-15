@@ -25,6 +25,12 @@ Knowledge grows from the work that needs it. For example:
 
 Herd lore, travois, drives, storage, ritual, messengers, woodcraft, quarrying and selective breeding are learned the same way. Crafts are learned by finishing things at the bench.
 
+## Unit sizes: learned by fighting
+
+Under **War**, the **Unit sizes** row shows your people's names for army sizes, smallest first. A people counting in tens has Ten, Hundred, Thousand; others have their own words. Your people start knowing the smallest. Every 3 battles your people fight in teaches them the next one. The next size shows how far along you are, for example **1 of 3 battles**.
+
+A guard can grow only to a size your people know, and holds several of the size below it. A tribe's and a city's guard each stop at a size of their own; the reading says which. Sizes cannot be researched. Only fighting teaches them.
+
 ## Learning from others
 
 Peoples in touch with each other learn from each other. Watching is slow, trade is faster, and a road between you is fastest. People who move from one people to another bring what they know.

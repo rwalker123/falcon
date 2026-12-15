@@ -117,6 +117,169 @@ func run(harness) -> void:
 	_assert_the_fold_rule()
 	await _area_frames()
 	await _contact_lesson_frames()
+	await _assert_a_section_arriving_late_on_a_transition_turn_is_learned()
+	await _unit_size_frames()
+
+# ---- a section arriving after the diff rolled, on a TRANSITION turn -----------
+
+const TURN_LATE_SECTION_SEED := 50
+const TURN_LATE_SECTION := 51
+
+## **THE SIM RESOLVES DISCOVERIES AT THE TURN BOUNDARY, BUT `Main` DISPATCHES THE SECTIONS ONE BY ONE.**
+## The intensification section rolls the diff on the new turn before the crafting catalogues arrive,
+## so a craft finished at that boundary shows up AFTER the roll, on the same turn. It is still this
+## turn's news: staged as seed turn, then a new turn whose ladder refresh rolls first (craft still
+## unknown) and whose catalogue lands second with the craft known.
+func _assert_a_section_arriving_late_on_a_transition_turn_is_learned() -> void:
+	var controller: KnowledgePanelController = h._hud.knowledge_panel()
+	h._hud.update_crafting_catalogues([], [], [], [])
+	controller.reset_world_state()
+	var before := [_craft(CRAFT_TANNING, "Tanning", false, 0.0)]
+	var after := [_craft(CRAFT_TANNING, "Tanning", true, CRAFT_THRESHOLD)]
+	h._hud.update_overlay(TURN_LATE_SECTION_SEED, {})
+	h._hud.update_intensification([_wire_tracks({})])
+	h._hud.update_crafting_catalogues([], [], _recipes(), before)
+	await h._settle()
+	h._hud.update_overlay(TURN_LATE_SECTION, {})
+	h._hud.update_intensification([_wire_tracks({"cultivation": PROGRESS_KNOWN})])
+	await h._settle()
+	h._hud.update_crafting_catalogues([], [], _recipes(), after)
+	await h._settle()
+	h._assert_hud("knowledge late-section — a craft that becomes known in a section arriving AFTER the roll, on a new turn, is new this turn (%s)"
+			% str(controller.learned_this_turn().keys()),
+		controller.learned_this_turn().has(CRAFT_TANNING)
+		and controller.learned_this_turn().has("cultivation"))
+	var tanning := _node_in(controller.nodes(), CRAFT_TANNING)
+	h._assert_hud("knowledge late-section — …and its roster node carries the flag",
+		bool(tanning.get(HudKnowledgeVocab.NODE_NEW, false)))
+	# A second snapshot in the same turn keeps it.
+	h._hud.update_crafting_catalogues([], [], _recipes(), after)
+	await h._settle()
+	h._assert_hud("knowledge late-section — …and a re-render in the same turn keeps it",
+		controller.learned_this_turn().has(CRAFT_TANNING))
+	h._hud.update_crafting_catalogues([], [], [], [])
+	controller.reset_world_state()
+
+# ---- the unit sizes under War (#986) ----------------------------------------
+
+## Turns for the unit-size diff walk. Their own pair so the walk is independent of the ones above.
+const TURN_SIZES_FIRST := 60
+const TURN_SIZES_SECOND := 61
+## The width the HUD renders at, which an 8-word chain must not push the card past.
+const SIZES_ROOM := Vector2(1920, 1080)
+
+func _unit_size_frames() -> void:
+	var controller: KnowledgePanelController = h._hud.knowledge_panel()
+	controller.reset_world_state()
+	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster())
+	h._hud.update_ladder_areas(KnowledgeFx.ladder_areas())
+	h._hud.update_army_learning({})
+	h._hud.update_overlay(TURN_SIZES_FIRST, {})
+	h._hud.update_intensification([_wire_tracks({})])
+	await h._settle()
+	h._assert_hud("unit sizes — an empty army_learning builds no domain",
+		_domain_by_key(controller.domains(), HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES).is_empty())
+
+	# (a) decimal ladder: the first sight of Squad and Ten known must not be "new".
+	h._hud.update_army_learning(KnowledgeFx.decimal_army_learning())
+	await h._settle()
+	var sizes := _domain_by_key(controller.domains(), HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES)
+	h._assert_hud("unit sizes — the domain is built", not sizes.is_empty())
+	h._assert_hud("unit sizes — it sits under War (%s)" % str(sizes.get(HudKnowledgeVocab.DOMAIN_AREA, "")),
+		sizes.get(HudKnowledgeVocab.DOMAIN_AREA, &"") == &"war"
+		and HudKnowledgeVocab.area_label(&"war") == "War")
+	h._assert_hud("unit sizes — a chain, not a fan",
+		sizes.get(HudKnowledgeVocab.DOMAIN_SHAPE, "") == HudKnowledgeVocab.DOMAIN_SHAPE_LADDER)
+	var labels: Array[String] = []
+	for node in sizes.get(HudKnowledgeVocab.DOMAIN_NODES, []):
+		labels.append(String(node[HudKnowledgeVocab.NODE_LABEL]))
+	h._assert_hud("unit sizes — labels are the ladder's own words (%s)" % str(labels),
+		labels == ["Squad", "Ten", "Hundred", "Thousand"])
+	var states := {}
+	for node in sizes.get(HudKnowledgeVocab.DOMAIN_NODES, []):
+		states[String(node[HudKnowledgeVocab.NODE_LABEL])] = String(node[HudKnowledgeVocab.NODE_STATE])
+		h._assert_hud("unit sizes — %s is never unspent or unspent-testable" % node[HudKnowledgeVocab.NODE_LABEL],
+			not bool(node[HudKnowledgeVocab.NODE_UNSPENT])
+			and not bool(node[HudKnowledgeVocab.NODE_UNSPENT_TESTABLE]))
+	h._assert_hud("unit sizes — Squad and Ten known, Hundred learning, Thousand not begun (%s)" % str(states),
+		states == {"Squad": "known", "Ten": "known", "Hundred": "learning", "Thousand": "not_begun"})
+	var hundred := _node_of(sizes, "unit_size_2")
+	h._assert_hud("unit sizes — Hundred reads 1 of 3 battles (%s)" % str(hundred.get(HudKnowledgeVocab.NODE_PROGRESS_TEXT, "")),
+		String(hundred.get(HudKnowledgeVocab.NODE_PROGRESS_TEXT, "")) == "1 of 3 battles"
+		and is_equal_approx(float(hundred[HudKnowledgeVocab.NODE_PROGRESS]), 1.0 / 3.0))
+	h._assert_hud("unit sizes — the first sight of known sizes (level 0 included) is not new (%s)"
+			% str(controller.learned_this_turn().keys()),
+		controller.learned_this_turn().is_empty())
+	h._assert_hud("unit sizes — the note names the cap off the ladder (%s)" % str(hundred[HudKnowledgeVocab.NODE_NOTE]),
+		String(hundred[HudKnowledgeVocab.NODE_NOTE]).begins_with("A guard can grow to a Hundred and hold more than one Ten.")
+		and String(hundred[HudKnowledgeVocab.NODE_NOTE]).contains("A tribe's guard grows to a Ten"))
+	var thousand := _node_of(sizes, "unit_size_3")
+	h._assert_hud("unit sizes — a size beyond the city cap says so",
+		String(thousand[HudKnowledgeVocab.NODE_NOTE]).begins_with(HudKnowledgeVocab.UNIT_SIZE_NOTE_BEYOND_CAP))
+	h._assert_hud("unit sizes — practise names the per-size battles",
+		String(hundred[HudKnowledgeVocab.NODE_PRACTISE]).contains("every 3 battles"))
+
+	# A later turn: Hundred is learned. army_learning is dispatched AFTER the section that rolls the diff.
+	h._hud.update_overlay(TURN_SIZES_SECOND, {})
+	h._hud.update_intensification([_wire_tracks({})])
+	h._hud.update_army_learning(KnowledgeFx.decimal_army_learning(2, 3))
+	await h._settle()
+	h._assert_hud("unit sizes — a size learned on a rolled turn is announced, and only it (%s)"
+			% str(controller.learned_this_turn().keys()),
+		controller.learned_this_turn().size() == 1 and controller.learned_this_turn().has("unit_size_2"))
+
+	h._hud.open_knowledge_panel()
+	await h._settle()
+	var heading := _rendered_heading(&"war")
+	h._assert_hud("unit sizes — the War heading is drawn", heading != null)
+	var chip := _rendered_chip("unit_size_3")
+	h._assert_hud("unit sizes — the learning chip states battles, not a percent",
+		chip != null and _chip_text(chip).contains("0 of 3 battles")
+		and not _chip_text(chip).contains("%"))
+	await h._save("knowledge_panel_unit_sizes")
+
+	# (b) the 8-word modern ladder, level 0: words come off the ladder, and the card keeps its width.
+	controller.reset_world_state()
+	h._hud.update_army_learning(KnowledgeFx.modern_army_learning())
+	h._hud.open_knowledge_panel()
+	await h._settle()
+	var modern := _domain_by_key(controller.domains(), HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES)
+	var modern_labels: Array[String] = []
+	for node in modern.get(HudKnowledgeVocab.DOMAIN_NODES, []):
+		modern_labels.append(String(node[HudKnowledgeVocab.NODE_LABEL]))
+	h._assert_hud("unit sizes — a modern people reads Platoon and never Hundred (%s)" % str(modern_labels),
+		modern_labels.has("Platoon") and not modern_labels.has("Hundred") and modern_labels.size() == 8)
+	var level_zero := _node_of(modern, "unit_size_0")
+	h._assert_hud("unit sizes — level 0 is known and not new on first sight",
+		level_zero[HudKnowledgeVocab.NODE_STATE] == HudKnowledgeVocab.NODE_STATE_KNOWN
+		and not bool(level_zero[HudKnowledgeVocab.NODE_NEW]))
+	var panel: KnowledgePanel = controller.panel()
+	await h._save("knowledge_panel_unit_sizes_modern")
+	var scroll := _scroll_of(panel)
+	var card := panel.card().size
+	var last_chip := _rendered_chip("unit_size_7")
+	print("UNIT-SIZES-MEASURE card=%s panel=%s viewport=%s last_chip_right=%s scroll_h_max=%s"
+		% [str(card), str(panel.size), str(h.get_viewport().get_visible_rect().size),
+			str(last_chip.get_global_rect().end.x) if last_chip != null else "none",
+			str(scroll.get_h_scroll_bar().max_value) if scroll != null else "none"])
+	h._assert_hud("unit sizes — the 8-word chain does not push the card past the room (%s)" % str(card),
+		card.x <= SIZES_ROOM.x)
+	await _press_node("unit_size_3")
+	h._assert_hud("unit sizes — opening a Platoon reading does not move the card (%s -> %s)"
+			% [str(card), str(panel.card().size)],
+		panel.card().size.is_equal_approx(card))
+	await h._save("knowledge_panel_unit_sizes_reading")
+	await _press_node("unit_size_3")
+	h._hud.close_knowledge_panel()
+	h._hud.update_army_learning({})
+	controller.reset_world_state()
+	await h._settle()
+
+func _chip_text(chip: Control) -> String:
+	var parts: Array[String] = []
+	for label in chip.find_children("*", "Label", true, false):
+		parts.append((label as Label).text)
+	return " ".join(parts)
 
 # ---- learning by contact (#531) ---------------------------------------------
 
@@ -646,6 +809,11 @@ func _assert_new_this_turn() -> void:
 ## The LAYOUT, which is the one thing a picture is the right witness for: the ladder rows with the
 ## rails between their chips, a craft fan with none, the filter pills, and the inline reading.
 func _knowledge_frames() -> void:
+	# **A FRESH SEED, so the walk's own staging is not announced.** `_assert_new_this_turn` leaves the
+	# diff on a TRANSITION turn, where a section arriving later (the mixed tracks and crafts pushed
+	# below) is still that turn's news; these frames stage a state, not a discovery, so they start from
+	# a seed turn, which folds whatever arrives on it.
+	h._hud.knowledge_panel().reset_world_state()
 	h._hud.update_band_alerts([_band([_hunt_assignment("worked")])])
 	h._hud.update_forage_patches([_patch(6, 6, true, false)])
 	h._set_world_herds([_herd("worked", RungFx.DOMESTICATION_COMPLETE, true)])

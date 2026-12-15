@@ -185,6 +185,17 @@ an explicit `UNSEEN_TURN` sentinel rather than by an empty dictionary.
 > catalogues actually take. That generalises: any future section that lands after the seeding pass
 > gets the same treatment for free.
 
+**HOW THE CURRENT TURN WAS ENTERED DECIDES WHAT A LATER SECTION MEANS** (`_diff_turn_seeded`). On a
+SEED turn (the first observation of a world, possibly a load whose sections arrive one by one) a key
+that becomes known later on the same turn is a section arriving, and folds into the baseline. On a
+TRANSITION turn it is a discovery: the sim resolves discoveries at the boundary and `Main`
+dispatches the sections one by one in the same frame, so the ladder and intensification sections
+roll the diff first and the crafting catalogues and `army_learning` land after it. A key seen
+before the pass, known now and absent from the turn's baseline joins `_learned_this_turn` and the
+baseline; a first-seen key still folds silently. That is the single detector for every section,
+including the unit sizes, whose `army_learning` is stored by `set_army_learning` and rolled by the
+HUD's `_refresh_knowledge_readouts` like any other.
+
 **A second snapshot inside one turn must not re-arm it.** The server re-captures after every command,
 and the baseline is the TURN's rather than the frame's — but a key seen for the FIRST time in such a
 snapshot still joins the baseline, or it reports as new on the next tick.
@@ -257,10 +268,11 @@ Herds: `herding`, `penning`, `selective_breeding`. **Roads: `roadbuilding`, `pav
 publishes — which is **six domain rows**, the last two arriving with the wood-and-stone branches
 (`extraction-workings.md`) and needing no client edit at all, not even a label: `forestry` and
 `extraction` are absent from `DOMAIN_BRANCH_LABELS` and take `domain_label`'s capitalized fallback.
-**War and Telling have no ladder branch, so they have no row** — a row appears the turn its
-first branch teaches something, which is precisely how Roads got one with no client edit beyond its
-label. An empty row is worse than a missing one: it teaches the player that a whole area of the game
-is closed to them when in truth it does not exist yet.
+**Telling has no ladder branch, so it has no row** — a row appears the turn its first branch
+teaches something, which is precisely how Roads got one with no client edit beyond its label. An
+empty row is worse than a missing one: it teaches the player that a whole area of the game is closed
+to them when in truth it does not exist yet. **War has one row, and it is not a ladder branch:
+Unit sizes**, the second client-built domain (below), built from the snapshot's `army_learning`.
 
 ### THE ROWS ARE GATHERED UNDER SUBJECT AREAS, AND THE AREA COMES OFF THE CONFIG
 
@@ -296,6 +308,17 @@ shipped once.
 It is not a ladder branch, so no row of the config's `branches` table describes it and there is
 nothing on the wire to read. One constant for the one domain this client itself constructs is not the
 branch→area table above: it names a domain, not a branch.
+
+**UNIT SIZES IS THE SECOND CLIENT-BUILT DOMAIN** (`HudKnowledgeVocab.UNIT_SIZES_AREA`, `war`; built
+by `KnowledgeRoster.unit_size_nodes` from `MODEL_ARMY_LEARNING`, the dictionary the order of battle
+reads). It is a LADDER (a chain, smallest size first), one node per word of the people's own
+`ladder`, key `unit_size_<level>`. **Every label is the faction's own word**, never a typed
+"Ten/Hundred/Squad": a modern-ladder people reads Platoon, and the turn orb's `<label> learned` row
+comes off the same label. Level 0 and below the learned level are known; the next size is learning,
+its progress `(battles_per_size - battles_to_next) / battles_per_size`, stated in words
+(`NODE_PROGRESS_TEXT`, `1 of 3 battles`) instead of a percent. A size is learned by fighting, so it
+is never unspent-testable, stands under no verb and is never taught by contact; an absent or empty
+`army_learning` builds no domain. The Army tab's learned figure is a link that opens this screen.
 
 ### FOLDING IS NOT HIDING, AND THAT IS WHY THE DEFAULTS ARE WHAT THEY ARE
 
@@ -838,8 +861,10 @@ later frame of the baseline's own turn is a SECTION ARRIVING, and the fold is ov
 frame of its own turn.
 
 **The craft row takes the identical path** and is the case the narrow fold was written for —
-`update_crafting_catalogues` lands after `update_intensification` on the same turn. Widening the fold
-subsumes it; both are guarded, as siblings, in `ui_preview`'s `knowledge_panel` chapter.
+`update_crafting_catalogues` lands after `update_intensification` on the same turn. On a seed turn
+the widened fold subsumes it; on a transition turn the same arrival is announced (see the rule
+above). Both are guarded, as siblings, in `ui_preview`'s `knowledge_panel` chapter
+(`_assert_a_section_arriving_late_on_a_transition_turn_is_learned`).
 
 ### Verify
 

@@ -54,6 +54,8 @@ const DOMAIN_KEY_HERDS := &"animal"
 const DOMAIN_KEY_ROUTES := &"route"
 const DOMAIN_KEY_ROAM := &"roam"
 const DOMAIN_KEY_CRAFT := &"craft"
+## The second client-built domain: the people's unit sizes (see `UNIT_SIZES_AREA`).
+const DOMAIN_KEY_UNIT_SIZES := &"unit_sizes"
 
 const DOMAIN_SHAPE_LADDER := "ladder"
 const DOMAIN_SHAPE_FAN := "fan"
@@ -133,6 +135,25 @@ const AREA_FALLBACK_LABEL := "Other"
 ## thing that would put a config-driven branch's heading back in this file.
 const CRAFT_FAN_AREA := &"making"
 
+## ⛔ **THE UNIT SIZES' AREA — the SECOND domain the client itself constructs, for the craft fan's
+## reason.** Unit sizes are not a ladder branch: they are learned by fighting, and arrive on the
+## `army_learning` section rather than the roster, so no row of the config's `branches` table names
+## their area. The config's `areas` list already ends in `war`, so the heading's place in the order
+## comes off the wire; this constant only says which heading the client-built row belongs under.
+const UNIT_SIZES_AREA := &"war"
+const DOMAIN_UNIT_SIZES_LABEL := "Unit sizes"
+## Node key of the size at ladder index `i`. Stable across ladders (the LABEL is the people's own
+## word), and clear of every ladder and craft key.
+const UNIT_SIZE_KEY_FORMAT := "unit_size_%d"
+## The reading's three sentences, every size word taken off the people's own ladder.
+const UNIT_SIZE_NOTE_SMALLEST_FORMAT := "Your people's smallest unit. Every guard starts as one %s."
+const UNIT_SIZE_NOTE_GROWN_FORMAT := "A guard can grow to a %s and hold more than one %s."
+const UNIT_SIZE_NOTE_BEYOND_CAP := "No guard grows this big yet."
+const UNIT_SIZE_PRACTISE_FORMAT := "Learned by fighting, not researched: every %d battles your people fight in teaches the next size."
+## A learning size's progress, in place of a percent: battles fought toward the next of the whole.
+const UNIT_SIZE_PROGRESS_FORMAT := "%d of %d battles"
+## `NODE_PROGRESS_TEXT`'s absence means the usual whole percent.
+
 ## What an area this file has no word for reads as — the wire's own token, capitalized, exactly as
 ## `domain_label` answers for an unlisted branch. **FALLBACK 2, and it is load-bearing for the same
 ## reason**: the screen is built from the config, so a heading must never depend on a client table
@@ -168,6 +189,9 @@ const NODE_STATE := "state"
 ## no scale of its own — a meter whose denominator was guessed would disagree with the sim's own
 ## reading of the same track.
 const NODE_PROGRESS := "progress"
+## Optional: the words a learning node's progress reads as INSTEAD of a percent (a unit size is
+## learned in whole battles, so `1 of 3 battles` says more than `33%`). Absent means the percent.
+const NODE_PROGRESS_TEXT := "progress_text"
 ## Is this knowledge KNOWN with nothing using it — see `KnowledgeRoster`.
 const NODE_UNSPENT := "unspent"
 ## **Can "unspent" even be ASKED of this node?** `false` for a knowledge that unlocks nothing, which
@@ -218,9 +242,16 @@ const NODE_VALUE_NOT_BEGUN := "Not begun"
 ## The `learning` state line — `HudFormat.meter_bar` plus the whole percent. **THE METER SURVIVES THE
 ## CHIP'S LOSS HERE**: a block meter does not fit a chip (the chip states the percent alone), and
 ## this is where a player still sees how far along the bar really is.
-const LEARNING_VALUE_FORMAT := "%s %d%%"
+const LEARNING_VALUE_FORMAT := "%s %s"
 ## The percent ON A CHIP, which carries no meter beside it.
 const CHIP_PERCENT_FORMAT := "%d%%"
+
+## The progress a learning node states: its own words, or the whole percent.
+static func progress_text(node: Dictionary) -> String:
+	var words := String(node.get(NODE_PROGRESS_TEXT, ""))
+	if words != "":
+		return words
+	return CHIP_PERCENT_FORMAT % HudFormat.progress_percent(float(node.get(NODE_PROGRESS, 0.0)))
 
 ## The meter beside a learning node's percent, in `HudFormat.meter_bar` cells. It reads
 ## `FactionReadouts.KNOWLEDGE_METER_CELLS` rather than declaring a second one: this panel and the
@@ -397,7 +428,9 @@ const DETAIL_WHERE_UNLOCKLESS := "It works wherever the thing it changes happens
 ## A node that is not known yet has no "where" at all, and saying "0 sources" about one would read as
 ## a shortfall rather than as a thing not yet learned.
 const DETAIL_NEEDS_HEAD := "Not learned yet"
-const DETAIL_NEEDS_LEARNING_FORMAT := "Learned %d%% of the way."
+const DETAIL_NEEDS_LEARNING_FORMAT := "Learned %s of the way."
+## The same line for a node whose progress is stated in words (`NODE_PROGRESS_TEXT`).
+const DETAIL_NEEDS_LEARNING_TEXT_FORMAT := "Learned: %s."
 const DETAIL_NEEDS_NOT_BEGUN := "Your people have not started on this."
 
 # ---- how each knowledge is LEARNED (authored client vocabulary) -----------------------------
