@@ -304,17 +304,17 @@ capitalized token, exactly as `domain_label` answers for an unlisted branch. A k
 because a config edit was incomplete is the worst failure this screen has, and it is one it has
 shipped once.
 
-**THE CRAFT FAN IS THE ONE DOMAIN THE CLIENT PLACES** (`HudKnowledgeVocab.CRAFT_FAN_AREA`, `making`).
-It is not a ladder branch, so no row of the config's `branches` table describes it and there is
-nothing on the wire to read. One constant for the one domain this client itself constructs is not the
-branch→area table above: it names a domain, not a branch.
+**THE CLIENT PLACES ONLY THE DOMAINS IT BUILDS ITSELF: the craft fan and unit sizes.** The craft fan
+(`HudKnowledgeVocab.CRAFT_FAN_AREA`, `making`) is not a ladder branch, so no row of the config's
+`branches` table describes it and there is nothing on the wire to read. One constant per domain this
+client itself constructs is not the branch→area table above: it names a domain, not a branch.
 
 **UNIT SIZES IS THE SECOND CLIENT-BUILT DOMAIN** (`HudKnowledgeVocab.UNIT_SIZES_AREA`, `war`; built
 by `KnowledgeRoster.unit_size_nodes` from `MODEL_ARMY_LEARNING`, the dictionary the order of battle
 reads). It is a LADDER (a chain, smallest size first), one node per word of the people's own
 `ladder`, key `unit_size_<level>`. **Every label is the faction's own word**, never a typed
 "Ten/Hundred/Squad": a modern-ladder people reads Platoon, and the turn orb's `<label> learned` row
-comes off the same label. Level 0 and below the learned level are known; the next size is learning,
+comes off the same label. Every level up to and including the learned level is known; the next size is learning,
 its progress `(battles_per_size - battles_to_next) / battles_per_size`, shown as a percent like every
 other knowledge. **No copy names the battle count**: `battles_per_size` is an opening value, and Ray
 expects the bigger sizes to ask for more than battles (a Thousand needing the people's first leader,

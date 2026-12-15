@@ -103,8 +103,8 @@ static func domain_label(branch: StringName) -> String:
 # the roster row (`ROSTER_AREA`), off `intensification_ladder.json`'s `branches` table, for exactly
 # the reason the node lists stopped being declared here: a hard-coded branch→area table is the
 # retired `LADDER_DOMAINS` bug one level up, where the first branch somebody adds without editing
-# the client falls out of the screen. What is below is COPY, plus one constant for the single domain
-# the client itself constructs.
+# the client falls out of the screen. What is below is COPY, plus one constant per domain the
+# client itself constructs (the craft fan, unit sizes).
 
 ## ⛔ **WHAT A PLAYER CALLS EACH SUBJECT AREA.** The wire says `food` / `making` / `works`, which is
 ## the config's vocabulary; these are the words in each heading. **A LABEL TABLE AND NOTHING ELSE** —
@@ -127,10 +127,10 @@ const AREA_KEY_NONE := &""
 ## …and the word that bucket wears. Not a wire token, so it has no entry in `AREA_LABELS`.
 const AREA_FALLBACK_LABEL := "Other"
 
-## ⛔ **THE CRAFT FAN'S AREA — the ONE area this client names, and it is not the `LADDER_DOMAINS` bug
-## returning.** A craft is not a ladder branch, so no row of the config's `branches` table names its
+## ⛔ **THE CRAFT FAN'S AREA — one of the two areas this client names (with `UNIT_SIZES_AREA`), and it
+## is not the `LADDER_DOMAINS` bug returning.** A craft is not a ladder branch, so no row of the config's `branches` table names its
 ## area and there is nothing on the wire to read. §5's own table puts craft under Making. **It is a
-## single constant for the one domain the CLIENT ITSELF CONSTRUCTS** (`DOMAIN_KEY_CRAFT`, built off
+## single constant for a domain the CLIENT ITSELF CONSTRUCTS** (`DOMAIN_KEY_CRAFT`, built off
 ## the `craft_knowledge` vector rather than off the roster) — not a branch→area table, which is the
 ## thing that would put a config-driven branch's heading back in this file.
 const CRAFT_FAN_AREA := &"making"

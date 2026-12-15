@@ -166,7 +166,7 @@ static func build_domains(model: Dictionary) -> Array[Dictionary]:
 			HudKnowledgeVocab.DOMAIN_KEY: HudKnowledgeVocab.DOMAIN_KEY_CRAFT,
 			HudKnowledgeVocab.DOMAIN_LABEL: HudKnowledgeVocab.DOMAIN_CRAFT_LABEL,
 			HudKnowledgeVocab.DOMAIN_SHAPE: HudKnowledgeVocab.DOMAIN_SHAPE_FAN,
-			# **THE ONE DOMAIN WHOSE AREA THE CLIENT NAMES**, because the craft fan is not a ladder
+			# **A DOMAIN WHOSE AREA THE CLIENT NAMES** (unit sizes is the other), because the craft fan is not a ladder
 			# branch: no row of the config's `branches` table describes it, so there is nothing on the
 			# wire to read. See `HudKnowledgeVocab.CRAFT_FAN_AREA` for why one constant for one
 			# client-built domain is not the branch→area table that would be the old bug.
