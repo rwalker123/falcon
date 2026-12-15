@@ -268,6 +268,24 @@ func _build_tabs(areas: Array, nodes: Array, tab: StringName, pill: StringName) 
 			float(known) / float(maxi(total, 1)), bool(sum["has_new"]), bool(sum["has_ready"]),
 			live and tab == key))
 
+## The tab's small mark, left of its name: dim, amber on the open tab. `null` when its art is not made yet.
+func _tab_icon(key: StringName, on: bool) -> TextureRect:
+	var mark := HudKnowledgeVocab.NOW_MARK if key == HudKnowledgeVocab.TAB_NOW \
+		else String(HudKnowledgeVocab.AREA_MARKS.get(key, ""))
+	var art := HudSprites.for_mark_optional(mark)
+	if art == null:
+		return null
+	var icon := TextureRect.new()
+	icon.texture = art
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(HudKnowledgeVocab.TAB_ICON_SIZE, HudKnowledgeVocab.TAB_ICON_SIZE)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.modulate = HudKnowledgeVocab.ink_amber() if on else HudStyle.INK_DIM
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.set_meta("tab_icon", mark)
+	return icon
+
 func _tab_row(key: StringName, label: String, count_text: String, fill: float,
 		has_new: bool, has_ready: bool, on: bool) -> Control:
 	var tab := PanelContainer.new()
@@ -292,6 +310,9 @@ func _tab_row(key: StringName, label: String, count_text: String, fill: float,
 	top.add_theme_constant_override("separation", 6)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(top)
+	var icon := _tab_icon(key, on)
+	if icon != null:
+		top.add_child(icon)
 	top.add_child(_label(label, HudKnowledgeVocab.TAB_NAME_FONT_SIZE, HudStyle.INK))
 	if has_new:
 		var dot := Panel.new()

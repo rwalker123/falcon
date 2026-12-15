@@ -966,6 +966,24 @@ func set_tile_beliefs(beliefs_variant: Variant) -> void:
 	_tile_belief = beliefs_variant
 	changed.emit(&"tile_beliefs")
 
+## The per-tile terrain-tag masks (`MapView.terrain_tags_overlay`, row-major, `width` per row), for the
+## knowledge screen's Worked Land test. A tile off the grid or an empty overlay has no tags.
+var _terrain_tags: PackedInt32Array = PackedInt32Array()
+var _terrain_tags_width: int = 0
+
+func set_terrain_tags(tags: PackedInt32Array, width: int) -> void:
+	_terrain_tags = tags
+	_terrain_tags_width = width
+	changed.emit(&"terrain_tags")
+
+func tile_has_fresh_water(x: int, y: int) -> bool:
+	if _terrain_tags_width <= 0 or x < 0 or y < 0 or x >= _terrain_tags_width:
+		return false
+	var index := y * _terrain_tags_width + x
+	if index >= _terrain_tags.size():
+		return false
+	return (int(_terrain_tags[index]) & HudKnowledgeVocab.TERRAIN_TAG_FRESHWATER) != 0
+
 func tile_belief_at(x: int, y: int) -> float:
 	return float(_tile_belief.get(Vector2i(x, y), 0.0))
 

@@ -487,6 +487,83 @@ const READY_HINTS := {
 	"ritual": "Raise a monument where bands have met.",
 }
 
+# ---- ART: which mark stands for which knowledge and area --------------------------------------------
+
+## Knowledge id -> `assets/icons/hud/<mark_id>.png`. Resolved by `HudSprites.for_mark_optional`: a mark
+## whose PNG is not made yet draws the first letter instead, with no warning. `worked_land`,
+## `selective_breeding`, `granary`, `writing`, `travois` and `roadbuilding` are marks waiting on art.
+## Paving reuses `road` (drawn as paving slabs).
+const KNOWLEDGE_MARKS := {
+	"cultivation": "cultivate",
+	"seed_selection": "sow",
+	"worked_land": "worked_land",
+	"herding": "tame",
+	"penning": "corral",
+	"selective_breeding": "selective_breeding",
+	"storage": "storage_pit",
+	"granaries": "granary",
+	"woodcraft": "fell",
+	"conservationism": "coppice",
+	"quarrying": "quarry",
+	"ritual": "monument",
+	"messengers": "envoy",
+	"herd_lore": "follow",
+	"travois": "travois",
+	"drives": "pursue",
+	"writing": "writing",
+	"roadbuilding": "roadbuilding",
+	"paving": "road",
+	"tanning": "hide",
+	"weaving": "fibre",
+	"bone_working": "bone",
+	"knapping": "stone",
+}
+## Every unit size of the War area shares one mark.
+const UNIT_SIZE_MARK := "warrior"
+## Area key -> mark; the Now tab's own.
+const AREA_MARKS := {
+	&"food": "food",
+	&"works": "road",
+	&"war": "warrior",
+	&"making": "area_making",
+	&"reach": "area_reach",
+	&"lore": "area_lore",
+}
+const NOW_MARK := "knowledge_now"
+## The art's share of a token's diameter, and a tab icon's edge.
+const TOKEN_ART_FRACTION := 0.55
+const TAB_ICON_SIZE := 18.0
+
+## The mark a node would draw: `""` for a node with no art named (a craft, a knowledge the config adds).
+static func mark_for_node(node: Dictionary) -> String:
+	if StringName(node.get(NODE_DOMAIN, &"")) == DOMAIN_KEY_UNIT_SIZES:
+		return UNIT_SIZE_MARK
+	return String(KNOWLEDGE_MARKS.get(String(node.get(NODE_KEY, "")), ""))
+
+## The art for a node, `null` when none is named or the PNG is not made yet.
+static func art_for_node(node: Dictionary) -> Texture2D:
+	return HudSprites.for_mark_optional(mark_for_node(node))
+
+## ⛔ **THE KNOWLEDGES WHOSE IN-USE TEST IS A CAPABILITY, NOT A RUNG** — the only two the catalog cannot
+## answer by "a source of the faction's stands on the step it unlocked":
+## - `worked_land` unlocks no verb: it relaxes a site rule (`site_relaxations`), so it is used when a field
+##   the faction owns stands on ground WITHOUT fresh water (`CAPABILITY_DRY_FIELDS`);
+## - `granaries` is counted off the faction's own books (`books_granaries`, `CAPABILITY_BOOKS_GRANARIES`), the
+##   number the sim already publishes for it.
+## Every other knowledge asks the catalog (`KnowledgeRoster.ladder_in_use_count`).
+const KNOWLEDGE_WORKED_LAND := "worked_land"
+const KNOWLEDGE_GRANARIES := "granaries"
+const CAPABILITY_DRY_FIELDS := "dry_fields"
+const CAPABILITY_BOOKS_GRANARIES := "books_granaries"
+const CAPABILITY_TESTS := {
+	KNOWLEDGE_WORKED_LAND: CAPABILITY_DRY_FIELDS,
+	KNOWLEDGE_GRANARIES: CAPABILITY_BOOKS_GRANARIES,
+}
+## The sedentarization row's key for the granary count.
+const BOOKS_GRANARIES_KEY := "books_granaries"
+## `TileState.terrain_tags` bit 1: Freshwater (`MapView.TERRAIN_TAG_KEYS`).
+const TERRAIN_TAG_FRESHWATER := 1 << 1
+
 ## What a knowledge is USED ON, for *Used on 3 of your patches.* — keyed by id. A knowledge with no
 ## entry states no count.
 const IN_USE_NOUNS := {

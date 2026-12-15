@@ -82,7 +82,11 @@ func _draw() -> void:
 			glyph_ink = HudStyle.INK
 		_:
 			_draw_dashed_outline(centre, radius - HudKnowledgeVocab.TOKEN_OUTLINE_WIDTH * 0.5)
-	_draw_glyph(centre, glyph_ink)
+	var art := HudKnowledgeVocab.art_for_node(_node)
+	if art != null:
+		_draw_art(art, centre, glyph_ink)
+	else:
+		_draw_glyph(centre, glyph_ink)
 	if _selected:
 		draw_arc(centre, radius + HudKnowledgeVocab.TOKEN_SELECTION_GAP, 0.0, TAU,
 			HudKnowledgeVocab.TOKEN_ARC_POINTS, HudKnowledgeVocab.ink_new(),
@@ -102,6 +106,12 @@ func _draw_dashed_outline(centre: Vector2, ring_radius: float) -> void:
 		var start := step * float(dash)
 		draw_arc(centre, ring_radius, start, start + step, HudKnowledgeVocab.TOKEN_ARC_POINTS / 8,
 			HudStyle.INK_FAINT, HudKnowledgeVocab.TOKEN_OUTLINE_WIDTH, true)
+
+## The knowledge's own mark, centred at `TOKEN_ART_FRACTION` of the diameter and tinted with the ink the
+## letter would take, so it reads on amber (known), on the dark fill (learning) and on nothing (not begun).
+func _draw_art(art: Texture2D, centre: Vector2, ink: Color) -> void:
+	var edge := _diameter * HudKnowledgeVocab.TOKEN_ART_FRACTION
+	draw_texture_rect(art, Rect2(centre - Vector2(edge, edge) * 0.5, Vector2(edge, edge)), false, ink)
 
 func _draw_glyph(centre: Vector2, ink: Color) -> void:
 	var label := String(_node.get(HudKnowledgeVocab.NODE_LABEL, ""))

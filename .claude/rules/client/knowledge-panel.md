@@ -76,6 +76,10 @@ the thing, where a latch would go quiet forever after one use.
   reading unspent for the whole time it is being built.
 - **A knowledge that unlocks nothing cannot be unspent at all.** A capability such as `selective_breeding`
   changes what a pen does rather than unlocking a step, so there is no source that could stand on it.
+  **The exception is `worked_land`**, a site RELAXATION rather than a step: it unlocks no verb, but it lifts the
+  fresh-water requirement on a field, so it has a capability test (`HudKnowledgeVocab.CAPABILITY_TESTS`) -- in
+  use when a field the faction owns stands on a tile WITHOUT fresh water (terrain-tag bit 1), count = those
+  fields. `selective_breeding` stays untestable: nothing observable on the client stands on it.
 - **Only a KNOWN node can be unspent.** A track at 40% has nothing standing on it either, and counting
   that would put every unlearned thing in the launcher's nudge.
 
@@ -94,38 +98,48 @@ and "allowed" there the same question.
 and a route rung missing from it would read as a knowledge unlocking nothing at all; that is why
 `grade` / `pave` are catalog rungs beside the four food-web verbs.
 
-### Which sources count as the faction's — THREE webs, three answers, and the wire forces each
+### Which sources count as the faction's — SIX webs, and one capability test per knowledge the catalog cannot answer
 
-**A forage patch carries `owner` / `has_owner`, so an ownership scan of every patch is attributable**
-— the same test `AttentionController._under_kept_rung_attention` makes, and the reason it can run
-outside the band loop. **A herd carries no owner field client-side at all**, so the only way to say
-"ours" is through a band's own HUNT ASSIGNMENTS, which is exactly why `_starving_pen_attention` and
-`_under_kept_herd_attention` walk assignments instead of `world_herds()`.
+Patches, herds and roads are as before (patch: `owner`; herd: through a band's hunt assignments; road: the
+keeper band on the row, read through `rung`). Three more:
 
-**A ROAD IS THE THIRD SHAPE, and the only one where ownership is a BAND.** A road tile carries its
-keeper on the row (`has_keeper` / `keeper_band_id`) and has no labor row at all, so
-`_kept_roads` joins that id against the player's own band roster — the bool read first, because `0` is
-a real `BandId`. A road nobody keeps is not ours whatever rung it holds: the whole free floor has no
-keeper, and a worn trail on the doorstep is not evidence anybody learned Roadbuilding.
+**A DEPOSIT carries no owner, so it is attributed as a herd is: through the player's own bands' labor.**
+`_worked_deposits` takes each player band's `extract` assignment (`target_x/target_y/material`), joins it on
+`(tile, material)` to the LIVE `deposits` row (`HudBandLaborState.find_deposit`), de-duplicated on that pair,
+and the row's `rung` is compared at-or-above the verb's rung through the catalog
+(`catalog_rung_at_or_above`). Woodcraft (Fell) and Conservationism (Coppice) share the forestry branch, so one
+felled working counts for the first and not the second; Quarrying is the extraction branch. A deposit nobody
+of ours works is not ours however far it has been raised.
 
-The road rows reach the HUD through `HudLayer.update_road_network` → `HudBandLaborState.set_roads`, the
-road twin of `update_forage_patches`, and `MapView` keeps its own per-tile index for the map draw and
-the tile card (those are per-hex questions; this one is a whole-list question).
+**A TILE IMPROVEMENT (the monument) is attributed the same way, through `tile` assignments.**
+`_crewed_tile_improvements` joins a player band's `tile` assignment (`target_x/target_y/branch`) to the live
+`tile_improvements` row (`tile_improvement_at`); the row publishes its standing as `current_rung`. There is no
+owner on the row; the crew is the attribution, so a monument nobody of ours crews reads as not in use.
 
-**A route verb's rung is read through a DIFFERENT FIELD NAME, and that is the one asymmetry.** A patch
-and a herd publish their standing as `current_rung`; a road publishes its as `rung`. So
-`_roads_standing_on` makes `improvement_is_done`'s own comparison — `HudRouteVocab.catalog_rung_at_or_above(standing, the
-rung this verb builds)` — rather than a second rule, which keeps *"is anything using this"* one
-question on three webs.
+**GRANARIES is the faction's own books**: `books_granaries` on the sedentarization row the model already
+carries. The count is that number.
 
-`KnowledgePanelController` resolves all three and hands the arrays to the roster, so the derivation
-stays pure. The live herd dict is the authority, never the assignment's launch-time copy: herds
-migrate.
+`KnowledgeRoster.ladder_in_use_count` handles the catalog-answerable kinds (`_kind_is_countable` now admits
+deposit and tile); `capability_in_use_count` answers `worked_land` (the controller's `_dry_fields`, which needs
+the map's terrain tags -- `Main` forwards `terrain_tags_overlay` through `update_tile_terrain_tags`) and
+`granaries`. `unspent_testable` comes out of the same derivation for all of them: a capability test marks the
+node testable, so there is no hard-coded override list beyond `CAPABILITY_TESTS` itself.
 
-**The consequence worth knowing: a PEN whose keepers were all reassigned drops out of the animal
-scan**, so Penning can read unspent while the fence still stands. That is the present-tense reading
-doing its job — nobody is working it — and it is the same blindness every other herd-scoped producer
-in this HUD has.
+**The consequence worth knowing: a PEN, or a working, whose keepers were all reassigned drops out of its scan**,
+so its knowledge can read ready-to-use while the structure stands. That is the present-tense reading doing its
+job, and the same blindness every other labor-scoped producer in this HUD has.
+
+### ART: marks for tokens and tabs, used only when the PNG exists
+
+`HudKnowledgeVocab.KNOWLEDGE_MARKS` (knowledge id -> mark id), `AREA_MARKS` (area key -> mark id), `NOW_MARK` and
+`UNIT_SIZE_MARK` name the art. `HudSprites.for_mark_optional(mark_id)` returns the texture when
+`assets/icons/hud/<mark_id>.png` exists and `null` otherwise, with NO warning (`for_mark` is the shipped-table
+contract and warns on a missing file). A token with art draws it centred at `TOKEN_ART_FRACTION` of its
+diameter, tinted with the letter's ink for the state (dark on amber, `INK` on the learning fill, faint when not
+begun); without it, the first letter as before. A tab shows a small icon left of its name (dim, amber when
+open) or none. Marks waiting on art when this shipped: `worked_land`, `selective_breeding`, `granary`,
+`writing`, `travois`, `roadbuilding`, `area_making`, `area_reach`, `area_lore`, `knowledge_now`; dropping the
+PNG in is the whole change.
 
 ## TABS AND PILLS — the count and the list are ONE predicate
 
@@ -562,7 +576,7 @@ states, the unknown channel, the rate, and the line on the open reading); the fr
 | Script | Purpose |
 |--------|---------|
 | `ui/hud/KnowledgePanel.gd` | The fixed-size card (`AutoSizingPanel`): header with the three pills, the tab column, the middle (Now sections, an area tab's domain rows, or a pill's grouped list) and the reading. Signals `closed`, `node_selected`, `pill_selected`, `pill_cleared`, `tab_selected`; payload keys `PAYLOAD_AREAS/SELECTED/TAB/PILL` |
-| `ui/hud/KnowledgeToken.gd` | The self-drawing token (`class_name KnowledgeToken`): known / learning ring / not begun dashed, selection ring, `◇` and `NEW` marks |
+| `ui/hud/KnowledgeToken.gd` | The self-drawing token (`class_name KnowledgeToken`): known / learning ring / not begun dashed, the mark art (else the letter), selection ring, `◇` and `NEW` marks |
 | `ui/hud/KnowledgeRoster.gd` | All-`static` derivation: `build_domains`, `group_areas`, `matches` / `count_matching` / `now_sections` / `pill_groups` / `area_summary`, the unspent derivation, requirements, hints and Pace inputs |
 | `ui/hud/KnowledgePanelController.gd` | Owns `_tab` / `_pill` / `_selected`, the turn diff, the model, `open_on_filter`, `close_detail` |
 | `ui/hud/hud_knowledge_vocab.gd` | Vocab leaf: copy, geometry, metas, palette functions and the composed lines `pace_line` / `contact_text` / `row_line` / `in_use_line` / `state_line` |

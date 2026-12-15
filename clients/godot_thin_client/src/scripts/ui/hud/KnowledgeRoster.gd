@@ -90,7 +90,8 @@ static func _rung_row_of_verb(verb: String, catalog: Array) -> Dictionary:
 ## untestable rather than as *nothing is using it*.
 static func _kind_is_countable(kind: String) -> bool:
 	return kind == HudRouteVocab.SOURCE_KIND_PATCH or kind == HudRouteVocab.SOURCE_KIND_HERD \
-		or kind == HudRouteVocab.SOURCE_KIND_ROAD
+		or kind == HudRouteVocab.SOURCE_KIND_ROAD or kind == HudRouteVocab.SOURCE_KIND_DEPOSIT \
+		or kind == HudRouteVocab.SOURCE_KIND_TILE
 
 ## **THE WHOLE ROSTER: every domain that has nodes, each holding its nodes in order.**
 ##
@@ -494,6 +495,12 @@ const MODEL_HERDS := "herds"
 ## assignments the way a herd's is, and rather than through an `owner` field the way a patch's is —
 ## a third answer to *"is this ours"*, forced by a third wire shape.
 const MODEL_ROADS := "roads"
+## The live `deposits` rows the faction's bands WORK (an `extract` assignment on the row's tile and
+## material), the tile improvements its bands CREW (a `tile` assignment on the row's tile and branch), and
+## the faction's owned fields standing on ground with no fresh water. Resolved by the controller.
+const MODEL_DEPOSITS := "deposits"
+const MODEL_TILE_IMPROVEMENTS := "tile_improvements"
+const MODEL_DRY_FIELDS := "dry_fields"
 ## The world's recipe book (`SubsistenceSection.recipes`), for the craft half's "made of it" join.
 const MODEL_RECIPES := "recipes"
 ## `{item_id: count}` and `{material_id: amount}`, summed over the player's bands.
@@ -548,6 +555,12 @@ static func _ladder_node(entry: Dictionary, domain: StringName, model: Dictionar
 	var testable := is_step and unlocks != SourceForecast.IMPROVEMENT_NONE \
 		and _kind_is_countable(HudRouteVocab.source_kind_of_verb(catalog, unlocks))
 	var in_use := ladder_in_use_count(unlocks, model) if testable else 0
+	# A CAPABILITY test (see `HudKnowledgeVocab.CAPABILITY_TESTS`) replaces the catalog's answer for the
+	# two knowledges it cannot give one for, and makes them askable.
+	var capability := String(HudKnowledgeVocab.CAPABILITY_TESTS.get(track, ""))
+	if capability != "":
+		testable = true
+		in_use = capability_in_use_count(capability, model)
 	# The player-facing name is the SIM's (`display_name`), so no client surface authors a second
 	# spelling of a discovery. The raw id is the honest fallback for a row that carried none.
 	var label := String(entry.get(HudKnowledgeVocab.ROSTER_DISPLAY_NAME, "")).strip_edges()
@@ -782,6 +795,13 @@ static func ladder_in_use_count(improvement: String, model: Dictionary) -> int:
 	var kind := String(row.get(HudRouteVocab.RUNG_CATALOG_SOURCE_KIND, ""))
 	if kind == HudRouteVocab.SOURCE_KIND_ROAD:
 		return _roads_standing_on(HudRouteVocab.catalog_rung_key(row), model, catalog)
+	# The deposit and tile webs compare a row's `rung` to the verb's rung through the catalog, exactly as
+	# the road web does: at-or-above, never a flag.
+	if kind == HudRouteVocab.SOURCE_KIND_DEPOSIT:
+		return _rows_standing_on(model.get(MODEL_DEPOSITS, []), HudRouteVocab.catalog_rung_key(row), catalog)
+	if kind == HudRouteVocab.SOURCE_KIND_TILE:
+		return _rows_standing_on(model.get(MODEL_TILE_IMPROVEMENTS, []), HudRouteVocab.catalog_rung_key(row),
+			catalog, HudTileVocab.ROW_CURRENT_RUNG)
 	var pool: Array = []
 	if kind == HudRouteVocab.SOURCE_KIND_PATCH:
 		pool = model.get(MODEL_PATCHES, [])
@@ -813,6 +833,31 @@ static func _roads_standing_on(target: String, model: Dictionary, catalog: Array
 				HudRouteVocab.rung_of(road_variant as Dictionary), target):
 			found += 1
 	return found
+
+## How many of the already-attributed `rows` (deposits a band works, tile improvements a band crews) stand
+## at-or-above the catalog rung `target`. `rung_field` is the field the row publishes its standing under.
+static func _rows_standing_on(rows: Array, target: String, catalog: Array,
+		rung_field: String = "rung") -> int:
+	if target == "":
+		return 0
+	var found := 0
+	for row_variant in rows:
+		if not (row_variant is Dictionary):
+			continue
+		var standing := String((row_variant as Dictionary).get(rung_field, "")).strip_edges()
+		if HudRouteVocab.catalog_rung_at_or_above(catalog, standing, target):
+			found += 1
+	return found
+
+## The count a CAPABILITY test (`HudKnowledgeVocab.CAPABILITY_TESTS`) states.
+static func capability_in_use_count(capability: String, model: Dictionary) -> int:
+	match capability:
+		HudKnowledgeVocab.CAPABILITY_DRY_FIELDS:
+			return (model.get(MODEL_DRY_FIELDS, []) as Array).size()
+		HudKnowledgeVocab.CAPABILITY_BOOKS_GRANARIES:
+			return int((model.get(MODEL_SEDENTARIZATION, {}) as Dictionary).get(
+				HudKnowledgeVocab.BOOKS_GRANARIES_KEY, 0))
+	return 0
 
 ## **IS ANYTHING THE FACTION HOLDS, OR IS MAKING, MADE OF THIS CRAFT?**
 ##

@@ -322,6 +322,9 @@ func model() -> Dictionary:
 		KnowledgeRoster.MODEL_PATCHES: _owned_patches(),
 		KnowledgeRoster.MODEL_HERDS: _worked_herds(bands),
 		KnowledgeRoster.MODEL_ROADS: _kept_roads(bands),
+		KnowledgeRoster.MODEL_DEPOSITS: _worked_deposits(bands),
+		KnowledgeRoster.MODEL_TILE_IMPROVEMENTS: _crewed_tile_improvements(bands),
+		KnowledgeRoster.MODEL_DRY_FIELDS: _dry_fields(),
 		KnowledgeRoster.MODEL_RECIPES: _recipes,
 		KnowledgeRoster.MODEL_OWNED_ITEMS: _owned_items(bands),
 		KnowledgeRoster.MODEL_OWNED_MATERIALS: _owned_materials(bands),
@@ -517,6 +520,77 @@ func _kept_roads(bands: Array) -> Array:
 		if ours.has(HudRouteVocab.keeper_band_id_of(road)):
 			kept.append(road)
 	return kept
+
+## **THE DEPOSITS THE FACTION'S OWN BANDS WORK.** A deposit row carries no owner, so — as with a herd — the
+## band's own labor is the attribution: an `extract` assignment names a tile and a material, which is the
+## working's identity, and that pair is joined to the LIVE `deposits` row. De-duplicated on the pair, since two
+## bands may cut one working.
+func _worked_deposits(bands: Array) -> Array:
+	var worked: Array = []
+	var seen := {}
+	if _band_labor == null:
+		return worked
+	for band_variant in bands:
+		if not (band_variant is Dictionary):
+			continue
+		for assignment_variant in HudBandLaborState.labor_assignments_of(band_variant as Dictionary):
+			if not (assignment_variant is Dictionary):
+				continue
+			var assignment: Dictionary = assignment_variant
+			if String(assignment.get("kind", "")).to_lower() != HudConst.LABOR_KIND_EXTRACT:
+				continue
+			var x := int(assignment.get("target_x", -1))
+			var y := int(assignment.get("target_y", -1))
+			var material := String(assignment.get("material", ""))
+			var key := "%d,%d:%s" % [x, y, material]
+			if seen.has(key):
+				continue
+			var deposit := _band_labor.find_deposit(x, y, material)
+			if deposit.is_empty():
+				continue
+			seen[key] = true
+			worked.append(deposit)
+	return worked
+
+## **THE TILE IMPROVEMENTS THE FACTION'S BANDS CREW** (a monument, a storage pit): the `tile` assignment names
+## a tile and a branch, joined to the live `tile_improvements` row. Only a row that has a standing
+## improvement joins (a crew on bare ground has no row), de-duplicated on the pair.
+func _crewed_tile_improvements(bands: Array) -> Array:
+	var crewed: Array = []
+	var seen := {}
+	if _band_labor == null:
+		return crewed
+	for band_variant in bands:
+		if not (band_variant is Dictionary):
+			continue
+		for assignment_variant in _band_labor.tile_assignments_of(band_variant as Dictionary):
+			var assignment: Dictionary = assignment_variant
+			var x := int(assignment.get("target_x", -1))
+			var y := int(assignment.get("target_y", -1))
+			var branch := String(assignment.get("branch", ""))
+			var key := "%d,%d:%s" % [x, y, branch]
+			if seen.has(key):
+				continue
+			var row := _band_labor.tile_improvement_at(x, y, branch)
+			if row.is_empty():
+				continue
+			seen[key] = true
+			crewed.append(row)
+	return crewed
+
+## The faction's owned FIELDS (a patch standing at-or-above `sow`) on ground with no fresh water — what
+## Worked Land is used on.
+func _dry_fields() -> Array:
+	var dry: Array = []
+	if _band_labor == null:
+		return dry
+	for patch in _owned_patches():
+		if not SourceForecast.improvement_is_done(patch, HudComposeVocab.BARE_FORECAST_PREFIX,
+				SourceForecast.IMPROVEMENT_SOW):
+			continue
+		if not _band_labor.tile_has_fresh_water(int(patch.get("x", -1)), int(patch.get("y", -1))):
+			dry.append(patch)
+	return dry
 
 ## The faction's OWN forage patches. **Ownership is the patch's own `owner` field**, which is what
 ## makes an assignment-free scan attributable and what stops this counting a rival's tended ground.

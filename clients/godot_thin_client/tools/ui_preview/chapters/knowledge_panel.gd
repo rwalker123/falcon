@@ -119,12 +119,14 @@ func run(harness) -> void:
 	_assert_the_roster_builds_the_rows()
 	_assert_ladder_usage()
 	_assert_craft_usage()
+	_assert_six_more_webs()
 	_assert_pill_counts_are_the_lists()
 	_assert_now_sections()
 	_assert_pace_lines()
 	_assert_copy_coverage()
 	_assert_the_areas_gather_the_domains()
 	await _assert_source_ownership()
+	await _assert_six_more_sources()
 	await _assert_new_this_turn()
 	await _knowledge_frames()
 	await _assert_interaction()
@@ -464,6 +466,7 @@ func _knowledge_frames() -> void:
 		and _find_meta(_panel(), HudKnowledgeVocab.SECTION_META, String(HudKnowledgeVocab.FILTER_READY)) != null)
 	_assert_pace_row_unclipped("seed_selection", HudKnowledgeVocab.FILTER_LEARNING)
 	await _frame("knowledge_now_mid")
+	_assert_art_marks()
 
 	# Every AREA tab, in the roster's order.
 	for area_key in _area_keys(controller.areas()):
@@ -1021,6 +1024,208 @@ func _assert_craft_usage() -> void:
 	_assert_craft_unspent("Tanning (an AWL is not made of hide)", CRAFT_TANNING, holds_awl, true)
 
 # ---- the filter counts ------------------------------------------------------
+
+# ---- ART: a mark with a PNG is drawn, a mark without one falls back with no warning ------------------
+
+func _mark_png_exists(mark: String) -> bool:
+	return mark != "" and ResourceLoader.exists(HudSprites.SPRITE_DIR + mark + ".png")
+
+## Every named mark resolves to a texture exactly when its PNG exists (the optional resolver never
+## warns: the run's log is grepped for `no texture at` by the caller). At least one existing mark (so the
+## drawn path is exercised) and at least one waiting on art (so the fallback is) must be in the table.
+func _assert_art_marks() -> void:
+	var drawn := 0
+	var waiting := 0
+	for knowledge in HudKnowledgeVocab.KNOWLEDGE_MARKS:
+		var mark := String(HudKnowledgeVocab.KNOWLEDGE_MARKS[knowledge])
+		var node := {HudKnowledgeVocab.NODE_KEY: knowledge}
+		var has_art := HudKnowledgeVocab.art_for_node(node) != null
+		h._assert_hud("knowledge art — %s (%s) draws art iff its PNG exists" % [knowledge, mark],
+			has_art == _mark_png_exists(mark))
+		if has_art:
+			drawn += 1
+		else:
+			waiting += 1
+	h._assert_hud("knowledge art — some marks drawn (%d) and some waiting on art (%d)" % [drawn, waiting],
+		drawn > 0 and waiting > 0)
+	h._assert_hud("knowledge art — a unit size takes the warrior mark",
+		HudKnowledgeVocab.mark_for_node({HudKnowledgeVocab.NODE_DOMAIN: HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES})
+			== HudKnowledgeVocab.UNIT_SIZE_MARK)
+	h._assert_hud("knowledge art — an unnamed knowledge has no mark and no texture",
+		HudKnowledgeVocab.art_for_node({HudKnowledgeVocab.NODE_KEY: "no_such_knowledge"}) == null)
+	# The tabs: an icon sits left of the name exactly when its PNG exists.
+	var tabs := {HudKnowledgeVocab.TAB_NOW: HudKnowledgeVocab.NOW_MARK}
+	for area in HudKnowledgeVocab.AREA_MARKS:
+		tabs[area] = HudKnowledgeVocab.AREA_MARKS[area]
+	for key in tabs:
+		var tab := _find_meta(_panel(), HudKnowledgeVocab.TAB_META, String(key))
+		if tab == null:
+			continue
+		var icon := _find_icon(tab)
+		h._assert_hud("knowledge art — the %s tab shows its icon iff `%s.png` exists" % [key, tabs[key]],
+			(icon != null) == _mark_png_exists(String(tabs[key])))
+		if icon != null:
+			h._assert_hud("knowledge art — the %s tab icon carries a texture" % key, icon.texture != null)
+
+func _find_icon(root: Node) -> TextureRect:
+	if root is TextureRect and root.has_meta("tab_icon"):
+		return root as TextureRect
+	for child in root.get_children():
+		var found := _find_icon(child)
+		if found != null:
+			return found
+	return null
+
+# ---- the six knowledges that were never askable: deposits, the monument, the books, dry fields ----
+
+## One staged deposit row: the live row a working's `(tile, material)` pair is joined to.
+func _deposit(x: int, y: int, material: String, rung: String) -> Dictionary:
+	return {"tile_x": x, "tile_y": y, "material": material, "rung": rung}
+
+## One staged `tile_improvements` row.
+func _tile_row(x: int, y: int, branch: String, rung: String) -> Dictionary:
+	return {"tile_x": x, "tile_y": y, "branch": branch, "current_rung": rung}
+
+## A model over the COMPLETE roster and the catalog that carries the deposit and tile branches, with every
+## knowledge known, so only what the faction's sources stand on decides the verdict.
+func _six_model() -> Dictionary:
+	var model := _model(_complete_tracks(), [], [])
+	model[KnowledgeRoster.MODEL_LADDER_ROSTER] = KnowledgeFx.ladder_roster_complete()
+	return model
+
+## One knowledge's verdict AND count off a model: it is askable, it is in use with `count` (or ready when
+## `count` is 0), and the Ready-to-use list carries it exactly when it is ready.
+func _assert_in_use_count(label: String, model: Dictionary, track: String, count: int) -> void:
+	var node := _roster_node(model, track)
+	h._assert_hud("knowledge six — %s is askable (unspent_testable)" % label,
+		bool(node.get(HudKnowledgeVocab.NODE_UNSPENT_TESTABLE, false)))
+	h._assert_hud("knowledge six — %s: %s (count %d, wanted %d)"
+			% [label, "ready to use" if count == 0 else "in use",
+				int(node.get(HudKnowledgeVocab.NODE_IN_USE_COUNT, -1)), count],
+		int(node.get(HudKnowledgeVocab.NODE_IN_USE_COUNT, -1)) == count
+			and bool(node.get(HudKnowledgeVocab.NODE_UNSPENT, false)) == (count == 0))
+	var nodes := KnowledgeRoster.flatten(KnowledgeRoster.build_domains(model))
+	var ready_keys: Array[String] = []
+	for ready in KnowledgeRoster.matching(nodes, HudKnowledgeVocab.FILTER_READY):
+		ready_keys.append(String(ready[HudKnowledgeVocab.NODE_KEY]))
+	h._assert_hud("knowledge six — %s %s the Ready-to-use list" % [label, "is on" if count == 0 else "is not on"],
+		ready_keys.has(track) == (count == 0))
+	if count > 0:
+		h._assert_hud("knowledge six — %s reads `%s`" % [label, HudKnowledgeVocab.in_use_line(node)],
+			HudKnowledgeVocab.in_use_line(node).begins_with(
+				HudKnowledgeVocab.IN_USE_FORMAT % [count, HudKnowledgeVocab.IN_USE_NOUNS[track]]))
+	else:
+		h._assert_hud("knowledge six — %s says what to do" % label,
+			HudKnowledgeVocab.in_use_line(node).contains(String(HudKnowledgeVocab.READY_HINTS[track])))
+
+func _assert_six_more_webs() -> void:
+	var model := _six_model()
+	# Woodcraft (Fell) and Conservationism (Coppice) share the forestry branch, so ONE felled working
+	# stands on Fell and below Coppice: at-or-above is what separates them.
+	var felled := model.duplicate()
+	felled[KnowledgeRoster.MODEL_DEPOSITS] = [_deposit(3, 3, "wood", KnowledgeFx.RUNG_FELLING)]
+	_assert_in_use_count("Woodcraft (a felled working)", felled, "woodcraft", 1)
+	_assert_in_use_count("Conservationism (a felled working is BELOW coppice)", felled, "conservationism", 0)
+	var coppiced := model.duplicate()
+	coppiced[KnowledgeRoster.MODEL_DEPOSITS] = [_deposit(3, 3, "wood", KnowledgeFx.RUNG_COPPICE),
+		_deposit(4, 3, "wood", KnowledgeFx.RUNG_FELLING)]
+	_assert_in_use_count("Conservationism (one coppiced working of two)", coppiced, "conservationism", 1)
+	_assert_in_use_count("Woodcraft (a coppice stands ABOVE fell: both count)", coppiced, "woodcraft", 2)
+	var deadfall := model.duplicate()
+	deadfall[KnowledgeRoster.MODEL_DEPOSITS] = [_deposit(3, 3, "wood", KnowledgeFx.RUNG_DEADFALL)]
+	_assert_in_use_count("Woodcraft (deadfall is below fell)", deadfall, "woodcraft", 0)
+	# Quarrying is the EXTRACTION branch: a forestry working never satisfies it.
+	var quarried := model.duplicate()
+	quarried[KnowledgeRoster.MODEL_DEPOSITS] = [_deposit(5, 5, "stone", KnowledgeFx.RUNG_QUARRY),
+		_deposit(6, 5, "stone", KnowledgeFx.RUNG_QUARRY)]
+	_assert_in_use_count("Quarrying (two quarried workings)", quarried, "quarrying", 2)
+	_assert_in_use_count("Woodcraft (a quarry is another branch)", quarried, "woodcraft", 0)
+	var gathered := model.duplicate()
+	gathered[KnowledgeRoster.MODEL_DEPOSITS] = [_deposit(5, 5, "stone", KnowledgeFx.RUNG_GATHERING)]
+	_assert_in_use_count("Quarrying (surface gathering is below the quarry)", gathered, "quarrying", 0)
+	# The monument is a TILE branch, read off `tile_improvements`.
+	var raised := model.duplicate()
+	raised[KnowledgeRoster.MODEL_TILE_IMPROVEMENTS] = [
+		_tile_row(7, 7, KnowledgeFx.BRANCH_BELIEF, KnowledgeFx.RUNG_MONUMENT)]
+	_assert_in_use_count("Ritual (a monument stands)", raised, "ritual", 1)
+	var ground := model.duplicate()
+	ground[KnowledgeRoster.MODEL_TILE_IMPROVEMENTS] = [
+		_tile_row(7, 7, KnowledgeFx.BRANCH_BELIEF, KnowledgeFx.RUNG_GATHERING_GROUND)]
+	_assert_in_use_count("Ritual (a gathering ground is below the monument)", ground, "ritual", 0)
+	# Granaries is the faction's own books.
+	var booked := model.duplicate()
+	booked[KnowledgeRoster.MODEL_SEDENTARIZATION] = {HudKnowledgeVocab.BOOKS_GRANARIES_KEY: 3}
+	_assert_in_use_count("Granaries (three on the books)", booked, "granaries", 3)
+	var unbooked := model.duplicate()
+	unbooked[KnowledgeRoster.MODEL_SEDENTARIZATION] = {HudKnowledgeVocab.BOOKS_GRANARIES_KEY: 0}
+	_assert_in_use_count("Granaries (none on the books)", unbooked, "granaries", 0)
+	# Worked Land is the capability test: fields on ground with no fresh water.
+	var dry := model.duplicate()
+	dry[KnowledgeRoster.MODEL_DRY_FIELDS] = [_patch(8, 8, false, true), _patch(9, 8, false, true)]
+	_assert_in_use_count("Worked Land (two dry fields)", dry, "worked_land", 2)
+	_assert_in_use_count("Worked Land (no dry field)", model, "worked_land", 0)
+
+## The CONTROLLER's own resolution of the new attributions, through real band labor: a deposit is ours
+## only when a band of ours works its `(tile, material)`; a monument only when a band crews it; a field
+## counts for Worked Land only on a tile with no fresh water.
+func _assert_six_more_sources() -> void:
+	var controller: KnowledgePanelController = h._hud.knowledge_panel()
+	controller.reset_world_state()
+	h._hud.update_ladder_knowledge(KnowledgeFx.ladder_roster_complete())
+	h._hud.update_ladder_rungs(KnowledgeFx.ladder_rungs())
+	h._hud.update_intensification([_wire_tracks(_complete_tracks())])
+	h._hud.update_deposits([_deposit(3, 3, "wood", KnowledgeFx.RUNG_FELLING),
+		_deposit(5, 5, "stone", KnowledgeFx.RUNG_QUARRY)])
+	h._hud.update_tile_improvements([_tile_row(7, 7, KnowledgeFx.BRANCH_BELIEF, KnowledgeFx.RUNG_MONUMENT)])
+	# Nobody works any of it: a standing deposit nobody of ours works is not evidence of anything.
+	h._hud.update_band_alerts([_band([])])
+	await h._settle()
+	_assert_controller_unspent("Woodcraft (a deposit no band of ours works)", "woodcraft", controller, true)
+	_assert_controller_unspent("Quarrying (a deposit no band of ours works)", "quarrying", controller, true)
+	_assert_controller_unspent("Ritual (a monument no band crews)", "ritual", controller, true)
+	h._hud.update_band_alerts([_band([
+		{"kind": HudConst.LABOR_KIND_EXTRACT, "target_x": 3, "target_y": 3, "material": "wood", "workers": 2},
+		{"kind": HudConst.LABOR_KIND_EXTRACT, "target_x": 5, "target_y": 5, "material": "stone", "workers": 2},
+		{"kind": HudConst.LABOR_KIND_TILE, "target_x": 7, "target_y": 7, "branch": KnowledgeFx.BRANCH_BELIEF,
+			"workers": 1},
+	])])
+	await h._settle()
+	_assert_controller_unspent("Woodcraft (the band cuts the working)", "woodcraft", controller, false)
+	_assert_controller_unspent("Quarrying (the band quarries it)", "quarrying", controller, false)
+	_assert_controller_unspent("Ritual (the band crews the monument)", "ritual", controller, false)
+	# The MATERIAL is half the working's identity: a band cutting WOOD on a tile does not work its stone.
+	h._hud.update_band_alerts([_band([
+		{"kind": HudConst.LABOR_KIND_EXTRACT, "target_x": 5, "target_y": 5, "material": "wood", "workers": 2}])])
+	await h._settle()
+	_assert_controller_unspent("Quarrying (the band's crew is on a different material)", "quarrying",
+		controller, true)
+	# Worked Land: an owned field on dry ground, then beside fresh water.
+	h._hud.update_forage_patches([_patch(8, 8, false, true)])
+	var dry_tags := PackedInt32Array()
+	dry_tags.resize(WORLD_TILES)
+	h._hud.update_tile_terrain_tags(dry_tags, WORLD_WIDTH)
+	await h._settle()
+	_assert_controller_unspent("Worked Land (a field on dry ground)", "worked_land", controller, false)
+	var watered := PackedInt32Array()
+	watered.resize(WORLD_TILES)
+	watered[8 * WORLD_WIDTH + 8] = HudKnowledgeVocab.TERRAIN_TAG_FRESHWATER
+	h._hud.update_tile_terrain_tags(watered, WORLD_WIDTH)
+	await h._settle()
+	_assert_controller_unspent("Worked Land (the same field beside fresh water)", "worked_land", controller, true)
+	h._hud.update_deposits([])
+	h._hud.update_tile_improvements([])
+	h._hud.update_forage_patches([])
+	h._hud.update_band_alerts([_band([])])
+	controller.reset_world_state()
+	await h._settle()
+
+## Every knowledge of the COMPLETE roster at full progress (the default roster omits ritual and granaries).
+func _complete_tracks() -> Dictionary:
+	return KnowledgeFx.tracks_all_at(PROGRESS_KNOWN, KnowledgeFx.ladder_roster_complete())
+
+## The staged terrain grid the Worked Land test reads: width and tile count.
+const WORLD_WIDTH := 10
+const WORLD_TILES := 100
 
 ## **A RIVAL'S GROUND AND A HERD NOBODY WORKS ARE NOT THE FACTION'S**, asked of the CONTROLLER, which
 ## is where the two resolutions live — and they are different resolutions, forced by the wire: a patch

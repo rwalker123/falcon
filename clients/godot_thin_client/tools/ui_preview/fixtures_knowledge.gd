@@ -85,6 +85,15 @@ const KNOWLEDGE_PAVING := "paving"
 const KNOWLEDGE_WOODCRAFT := "woodcraft"
 const KNOWLEDGE_CONSERVATIONISM := "conservationism"
 const KNOWLEDGE_QUARRYING := "quarrying"
+## The rung keys the deposit and tile fixtures stand on.
+const BRANCH_BELIEF := "belief"
+const RUNG_DEADFALL := "forestry:deadfall"
+const RUNG_FELLING := "forestry:felling"
+const RUNG_COPPICE := "forestry:coppice"
+const RUNG_GATHERING := "extraction:gathering"
+const RUNG_QUARRY := "extraction:quarry"
+const RUNG_GATHERING_GROUND := "belief:gathering_ground"
+const RUNG_MONUMENT := "belief:monument"
 
 ## **THE ROSTER THE SIM PUBLISHES FOR THE SHIPPED LADDER**, in the rungs' own declaration order.
 ##
@@ -159,6 +168,19 @@ static func ladder_rungs() -> Array:
 		_rung("route:trail", BRANCH_ROUTE, 1, "", "", "road"),
 		_rung("route:dirt_road", BRANCH_ROUTE, 2, "grade", KNOWLEDGE_ROADBUILDING, "road"),
 		_rung("route:paved_road", BRANCH_ROUTE, 3, "pave", KNOWLEDGE_PAVING, "road"),
+		# The deposit branches (felling and quarrying) and the tile branches (monument), keyed
+		# `branch:rung` as the shipped catalog keys them. `camp_stores` is a BAND branch, which is not a
+		# countable web, so it sits ahead of the storage pit exactly as it does in the shipped catalog.
+		_rung(RUNG_DEADFALL, BRANCH_FORESTRY, 1, "", "", "deposit"),
+		_rung(RUNG_FELLING, BRANCH_FORESTRY, 2, "fell", KNOWLEDGE_WOODCRAFT, "deposit"),
+		_rung(RUNG_COPPICE, BRANCH_FORESTRY, 3, "coppice", KNOWLEDGE_CONSERVATIONISM, "deposit"),
+		_rung(RUNG_GATHERING, BRANCH_EXTRACTION, 1, "", "", "deposit"),
+		_rung(RUNG_QUARRY, BRANCH_EXTRACTION, 2, "quarry", KNOWLEDGE_QUARRYING, "deposit"),
+		_rung("camp_stores:drying_rack", "camp_stores", 2, "rack", KNOWLEDGE_STORAGE, "band"),
+		_rung("food_stores:storage_pit", "food_stores", 2, "dig", KNOWLEDGE_STORAGE, "tile"),
+		_rung("food_stores:granary", "food_stores", 3, "store", KNOWLEDGE_GRANARIES, "tile"),
+		_rung(RUNG_GATHERING_GROUND, BRANCH_BELIEF, 1, "", "", "tile"),
+		_rung(RUNG_MONUMENT, BRANCH_BELIEF, 2, "raise", KNOWLEDGE_RITUAL, "tile"),
 	]
 
 static func _rung(key: String, branch: String, order: int, verb: String, unlock: String,
@@ -242,9 +264,9 @@ static func practice_entry(per_turn: float, practitioners: int) -> Dictionary:
 
 ## Every track on the roster at one value — the "knows everything" / "knows nothing" fixture, taken
 ## over the roster rather than over a list here so it grows with the ladder.
-static func tracks_all_at(progress: float) -> Dictionary:
+static func tracks_all_at(progress: float, roster: Array = []) -> Dictionary:
 	var tracks := {}
-	for track in ladder_track_ids():
+	for track in ladder_track_ids(roster):
 		tracks[track] = progress
 	return tracks
 
