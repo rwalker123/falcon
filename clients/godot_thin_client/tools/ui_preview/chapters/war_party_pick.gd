@@ -250,17 +250,23 @@ func _assembling() -> void:
 	h._hud.show_tile_selection(_tile(CAMP_TILE))
 	await h._settle()
 	var card := _card_text()
-	h._assert_hud("assembling: the army card says '<People> are raising an army at <camp>' (got '%s')" % card,
-		card.contains("Riverfolk are raising an army at %s" % CAMP_NAME) and not card.contains("Heading"))
+	h._assert_hud("assembling: the army card says 'Raising an army' at the camp (got '%s')" % card,
+		card.contains("Riverfolk") and card.contains(HudArmyVocab.ENEMY_STATUS_RAISING)
+		and card.contains("at %s" % CAMP_NAME) and not card.contains("heading"))
 	await h._save("assembling_sighted_army")
 	h._hud.show_tile_selection(_tile(Vector2i(24, 11)))
 	await h._settle()
 	card = _card_text()
 	h._assert_hud("assembling: with no known band the card names the hex (got '%s')" % card,
-		card.contains("Marshfolk are raising an army at (24, 11)"))
+		card.contains("Marshfolk") and card.contains(HudArmyVocab.ENEMY_STATUS_RAISING) and card.contains("at (24, 11)"))
 	h._hud._band_labor.set_foreign_bands([])
 	await h._settle()
 
 func _card_text() -> String:
-	var label := h._hud.find_child("OccupantDetail", true, false) as RichTextLabel
-	return label.get_parsed_text() if label != null else ""
+	var card: Node = h._hud.find_child("EnemyArmyCard", true, false)
+	if card == null or not (card as Control).is_visible_in_tree():
+		return ""
+	var parts: Array[String] = []
+	for node in card.find_children("*", "Label", true, false):
+		parts.append((node as Label).text)
+	return " | ".join(parts)

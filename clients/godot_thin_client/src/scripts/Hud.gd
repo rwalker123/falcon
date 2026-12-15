@@ -1097,6 +1097,7 @@ func _ready() -> void:
     # The sighted-army card's `Attack` opens the same picker the event dock's does.
     _drawer.army_attack_requested.connect(
         func(enemy: int) -> void: _order_of_battle.open_attack_picker(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
+    _drawer.set_camp_story(_camp_story)
     _load_ui_balance_config()
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,

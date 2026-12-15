@@ -1203,19 +1203,32 @@ status. The name is the row's elastic half: it clips with an ellipsis (`OVERRUN_
 sight / last seen N turns ago. The row has no icon: no symbol reads as a leader, so the mark slot stays empty.
 Choosing mine lights `HudSelectionState.SUBJECT_ARMY` holding my row — a short card (`HudArmyVocab.own_card_lines`: Army, Soldiers, Units when more than one, Status when shared; no Attack) — and opens the order of battle on the row's unit (`army_unit_requested` →
 `OrderOfBattleController.show_unit`), from the map ring stop and the panel row alike; rows are lit by `ArmyTree.occupant_key` match on both sides. `refresh_army` leaves an own army alone; `refresh_own_army` (called from `Hud.update_army`) re-selects it while my units remain on its hex and falls back to the land when none do. Choosing another people's lights `SUBJECT_ARMY` too: a read-only
-drawer card for that people's FIRST sighted unit (`HudArmyVocab.sighted_card_lines`) with `Attack` while it is in sight.
-**THE ENEMY-ARMY CARD SHOWS WHAT SCOUTING HAS LEARNED** (`docs/plan_battles.md` → "Decided: what a sighting tells (#971)"), and it is the ONE card
-reached three ways: the tile card's army row, the warning card's and the At-the-gates card's *See their army ›* link (`CampThreatCard.see_army_requested` →
-`CampStoryController.see_army_requested` → `Hud.show_sighted_army`, which asks the map to select the army's hex, then `SelectionCardController.show_sighted_army`
-lights the card; `CampStoryController` finds the sighted entry first, so a unit gone from the list emits nothing and the card, rebuilt each refresh, drops the
-link). The wire has no `size`: the count is `size_low`..`size_high`, shown by `HudArmyVocab.range_text` as `N` when equal else `L–H` (en dash); numeric uses
-(odds, symbol peaks, the army row's `warriors`) read `size_high`, and `ArmyTree` rows carry `warriors_low` beside it. `sighted_card_lines` top to bottom: name,
-people, level, count, status, heading, `Closing` (turns from the camp, in sight only), `Seen` (`Last seen turn T` out of sight), then — armies only, never recon —
-one `Weapon:` row per weapon (`Name ×count`) or the muted `Weapons: get closer to see them.`, `Wounded:` or its muted unknown line, and the orders
-(`Stance` as `N% defence`, `Front line`, `If they break` — the player's own unit-orders words) each only when its `has_*` flag is set. What is still unknown
-reads `Send recon to follow them to learn their orders.`, or `Followed N turns` once `followed_turns > 0`. A fact read before the current turn carries
-`(seen turn T)` (`with_seen_turn`). Muted lines are those ending in a full stop or lacking a `: `, which is how `DetailFormat._split_kv` tells sentences from rows.
-The certainty bar is a five-cell `HudFormat.meter_bar` on the count row itself (`Soldiers  11–13 ▰▰▰▱▱`), so it shows on a last-seen card too; the row's hover is `SIGHTED_CARD_CERTAINTY_TOOLTIP`, wired through `DetailFormat.Context.row_tooltips`. The wounded value is the bare count (`2`, `2 (seen turn 40)`). Chapter: `ui_preview/chapters/enemy_army_card.gd`.
+drawer card for that people's FIRST sighted unit, the enemy-army card below.
+**THE ENEMY-ARMY CARD IS A DESIGNED SCOUTING REPORT** (`ui/hud/EnemyArmyCard.gd`; `docs/plan_battles.md` → "Decided: what a sighting tells (#971)"), not text
+rows, and it is the ONE card reached three ways: the tile card's army row, and the warning and At-the-gates cards' *See their army ›* link
+(`CampThreatCard.see_army_requested` → `CampStoryController.see_army_requested` → `Hud.show_sighted_army`, which asks the map to select the army's hex, then
+`SelectionCardController.show_sighted_army` lights the card; the controller finds the sighted entry first, so a unit gone from the list emits nothing and the
+rebuilt card drops the link). `SubjectDrawerController._render_army_drawer` hides `%OccupantDetail` and the allocation panel for another people's army and
+mounts the card (built once, sitting right under `%OccupantDetail` in `%SubjectBody`); my own army row keeps the text card. The wire has no `size`: the count is
+`size_low`..`size_high`, shown by `HudArmyVocab.range_text` as `N` when equal else `L–H` (en dash); numeric uses (odds, symbol peaks, the row's `warriors`) read
+`size_high`, and `ArmyTree` rows carry `warriors_low` beside it. Top to bottom: **header** (their symbol, drawn by `UnitSymbolRenderer.draw_symbol` off
+`UnitSymbolRenderer.sighted_spec`, the name, `<people> · <level word>`, and an eye with `round(certainty × 5)` pips whose tooltip is
+`SIGHTED_CARD_CERTAINTY_TOOLTIP`); **status band** (`HudArmyVocab.enemy_status` → `{tone, text, detail}`: raising / marching on a camp with turns away /
+marching with a heading / at a camp's gates / in battle / going home / last seen turn T · N turns ago); **soldiers** (the count big, "our best guess" or
+"exact count", and a bar of solid `0..low`, striped `low..high`, scaled to `max(high, ours) × 1.15`, with a blue tick for OUR soldiers at the camp it closes on
+or stands at the gates of — `CampStoryController.camp_view`, the same `_home_warriors` the gates card's "You: N soldiers" starts from, and no tick when it is
+neither closing nor at the gates; a recon entry reads `hands`); **WEAPONS and WOUNDED tiles** (an `HFlowContainer`, so they stack when the drawer is narrower than
+two tiles; a fact read before the current turn adds `· turn T` to its header; unknown shows two hexes and "Get closer" / "Right beside them", never a distance,
+because the levers are not on the wire; weapon glyphs are drawn per item id since no item art exists); **THEIR ORDERS** (armies only: "Followed N turns" or "Follow
+them with recon", a three-dot track filled per known order, then Stance as a split bar plus `N% defence`, Front line as the own-orders front word, Pursuit as the
+own-orders pursue word; unknown is a dim `?` over the plain label); **buttons**, which are NOT in the scrolling body: `EnemyArmyCard.actions`
+(`EnemyArmyActions`) is mounted in `CardContent` directly under `%SubjectScroll`, so they never fall below the fold, and the drawer's height cap
+subtracts their height (`SubjectDrawerController._pinned_actions_height`) (Attack, in sight only; *Send recon* — `CampStoryController.send_recon`, the
+exact `send_expedition ... follow` the warning card sends, recording the warning's answer only when the army is closing — or *Recall recon* when one of our
+parties has `expedition_follow_unit` on this army, `recall_recon` being the warning card's Change undo; none of either for a recon entry or out of sight). An army
+out of sight is the same card faded (`FADED_MODULATE`) with no button row. With all three blocks known the card is taller than the drawer's cap, so the body
+scrolls above the pinned buttons. Chapter:
+`ui_preview/chapters/enemy_army_card.gd` (far, close, followed, at the gates, last seen).
 A hex with exactly one army row and no band selects it on arrival. A row click emits
 `roster_occupant_selected("army", ArmyTree.occupant_key(row))`, which re-anchors the map's select-then-cycle on the army
 and clears its band/herd ids, so the next snapshot's `refresh_selection_payload` cannot restore a stale band over the

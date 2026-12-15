@@ -382,6 +382,71 @@ func _show_threat(id: String, model: Dictionary) -> void:
 	if held:
 		_stage.refit_surface(id)
 
+# ---- the enemy-army card's camp and recon (the same sources the warning and gates cards read) ----------------------
+
+## Our camp this army closes on or stands at the gates of, with our soldiers there -- the figure the At the gates card's
+## "You: N soldiers" starts from: `{name, soldiers}`, `{}` when it is neither closing on one of our camps nor at its gates.
+func camp_view(army: Dictionary) -> Dictionary:
+	var closing := String(army.get(HudCampStoryVocab.SIGHTED_TOWARD_NAME_KEY, "")) != ""
+	var at_gates := String(army.get("status", "")) == HudArmyVocab.STATUS_AT_GATES
+	if not closing and not at_gates:
+		return {}
+	var band := HudCampStoryVocab.camp_near(army, _bands())
+	if band.is_empty():
+		return {}
+	return {HudArmyVocab.ENEMY_RECON_NAME_KEY: HudFormat.band_name(band),
+		HudArmyVocab.ENEMY_RECON_SOLDIERS_KEY: _home_warriors(band)}
+
+## The camp that would send recon after this army: the one it closes on, else the one it stands near, else the nearest.
+func _recon_band(army: Dictionary) -> Dictionary:
+	var band := HudCampStoryVocab.camp_near(army, _bands())
+	if not band.is_empty():
+		return band
+	var best: Dictionary = {}
+	var best_distance := -1
+	for variant in _bands():
+		var candidate: Dictionary = variant
+		var distance := maxi(absi(int(candidate.get("current_x", 0)) - int(army.get("x", 0))),
+			absi(int(candidate.get("current_y", 0)) - int(army.get("y", 0))))
+		if best_distance < 0 or distance < best_distance:
+			best_distance = distance
+			best = candidate
+	return best
+
+## Whether a hand is free at the camp that would send recon.
+func recon_free(army: Dictionary) -> bool:
+	var band := _recon_band(army)
+	return not band.is_empty() and _spare_of(band) > 0
+
+## "Send recon" on the enemy-army card: exactly what the warning card's button issues. The answer is recorded only when
+## the army is closing on a camp (the warning card's own subject).
+func send_recon(army: Dictionary) -> void:
+	var band := _recon_band(army)
+	var unit := int(army.get("unit", 0))
+	if band.is_empty() or _spare_of(band) <= 0 or unit == 0:
+		return
+	var closing := String(army.get(HudCampStoryVocab.SIGHTED_TOWARD_NAME_KEY, "")) != ""
+	if closing:
+		_undo_warning(_previous_choice(HudStageVocab.ID_CAMP_WARNING, unit), unit)
+	_scouted[unit] = true
+	send_expedition_requested.emit({
+		"faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
+		"band_id": int(band.get("band_id", 0)),
+		"party_workers": HudConst.WORKER_STEP,
+		"x": int(army.get("x", 0)), "y": int(army.get("y", 0)),
+		"follow_unit": unit,
+	})
+	if closing:
+		_record_answer(HudStageVocab.ID_CAMP_WARNING, unit, HudCampStoryVocab.CHOICE_RECON, HudCampStoryVocab.SCOUTS_TEXT)
+
+## "Recall recon" on the enemy-army card: the warning card's Change undo, which recalls every party following the army.
+func recall_recon(unit: int) -> void:
+	_undo_warning(HudCampStoryVocab.CHOICE_RECON, unit)
+	if _previous_choice(HudStageVocab.ID_CAMP_WARNING, unit) == HudCampStoryVocab.CHOICE_RECON:
+		_answers.erase("%s:%d" % [HudStageVocab.ID_CAMP_WARNING, unit])
+		_emit_answers()
+	refresh()
+
 func _on_see_army(unit: int) -> void:
 	var army := _find_army(unit)
 	if not army.is_empty():

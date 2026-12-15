@@ -599,10 +599,14 @@ static func raising_line(army: Dictionary) -> String:
 	var people := String(army.get(SIGHTED_PEOPLE_KEY, "")).strip_edges()
 	if people == "":
 		people = SIGHTED_CARD_PEOPLE_FALLBACK
+	return RAISING_AT_FORMAT % [people, raising_place(army)]
+
+## Where a sighted army is assembling: the camp the player knows there, else the hex.
+static func raising_place(army: Dictionary) -> String:
 	var camp := String(army.get(SIGHTED_CAMP_NAME_KEY, "")).strip_edges()
 	if camp == "":
 		camp = RAISING_AT_HEX_FORMAT % [int(army.get("x", 0)), int(army.get("y", 0))]
-	return RAISING_AT_FORMAT % [people, camp]
+	return camp
 
 static func food_text(turns: int) -> String:
 	return FOOD_TURNS_ONE if turns == 1 else FOOD_TURNS_FORMAT % turns
@@ -692,39 +696,17 @@ const ARMY_TOOLTIP_STATUS_SPACE := " "
 const OWN_ARMY_KEY := "own"
 const OTHER_ARMY_KEY_PREFIX := "other:"
 const UNIT_ROW_HOME_TOOLTIP := "Open this unit in the order of battle."
-const SIGHTED_CARD_PEOPLE_KEY := "People"
-const SIGHTED_CARD_LEVEL_KEY := "Level"
 const SIGHTED_CARD_WARRIORS_KEY := "Soldiers"
 const SIGHTED_CARD_STATUS_KEY := "Status"
-const SIGHTED_CARD_HEADING_KEY := "Heading"
-const SIGHTED_CARD_SEEN_KEY := "Seen"
 const SIGHTED_CARD_NAME_KEY := "Army"
 const SIGHTED_CARD_IN_SIGHT := "In sight now"
 const SIGHTED_CARD_LAST_SEEN_FORMAT := "Last seen %d turns ago"
 const SIGHTED_CARD_LAST_SEEN_ONE := "Last seen 1 turn ago"
-const SIGHTED_CARD_LAST_SEEN_TURN_FORMAT := "Last seen turn %d"
-const SIGHTED_CARD_CLOSING_KEY := "Closing"
-const SIGHTED_CARD_CLOSING_FORMAT := "%d turns from %s"
-const SIGHTED_CARD_CLOSING_NEXT_FORMAT := "next turn at %s"
-const SIGHTED_CARD_WEAPON_KEY := "Weapon"
-const SIGHTED_CARD_WEAPON_FORMAT := "%s ×%d"
-const SIGHTED_CARD_WEAPONS_UNKNOWN := "Weapons: get closer to see them."
-const SIGHTED_CARD_WOUNDED_KEY := "Wounded"
-const SIGHTED_CARD_WOUNDED_FORMAT := "%d"
-const SIGHTED_CARD_WOUNDED_UNKNOWN := "Wounded: only seen from right beside them."
-const SIGHTED_CARD_SEEN_TURN_FORMAT := "%s (seen turn %d)"
-const SIGHTED_CARD_ORDERS_UNKNOWN := "Send recon to follow them to learn their orders."
-const SIGHTED_CARD_FOLLOWED_ONE := "Followed 1 turn"
-const SIGHTED_CARD_FOLLOWED_FORMAT := "Followed %d turns"
 const SIGHTED_CARD_CERTAINTY_TOOLTIP := "How well we know them. It grows each turn they are in sight, faster from nearer."
-## The certainty bar beside the count: `certainty` (0..1) scaled to the 0..100 `HudFormat.meter_bar` takes, over this many cells.
-const SIGHTED_CARD_CERTAINTY_SCALE := 100.0
-const SIGHTED_CARD_CERTAINTY_CELLS := 5
 const SIGHTED_SEE_ARMY_TEXT := "See their army ›"
 const SIGHTED_SEE_ARMY_TOOLTIP := "Open the card for that army."
 const SIGHTED_RANGE_FORMAT := "%d–%d"
 const SIGHTED_CARD_ATTACK_TEXT := "Attack"
-const SIGHTED_CARD_ATTACK_TOOLTIP := "Choose which unit goes after this army."
 const SIGHTED_CARD_PEOPLE_FALLBACK := "Another people"
 
 const OWN_CARD_UNITS_KEY := "Units"
@@ -774,11 +756,6 @@ static func sighted_low(army: Dictionary) -> int:
 static func sighted_high(army: Dictionary) -> int:
 	return int(army.get(SIGHTED_SIZE_HIGH_KEY, 0))
 
-## The count row's key: Hands for an enemy recon party, Soldiers for an army.
-static func sighted_count_key(army: Dictionary) -> String:
-	return SIGHTED_CARD_HANDS_KEY if String(army.get(SIGHTED_KIND_KEY, "")) == SIGHTED_KIND_SCOUTS \
-		else SIGHTED_CARD_WARRIORS_KEY
-
 static func sighted_count_text(army: Dictionary) -> String:
 	return range_text(sighted_low(army), sighted_high(army))
 
@@ -786,77 +763,89 @@ static func sighted_count_text(army: Dictionary) -> String:
 static func row_count_text(row: Dictionary) -> String:
 	return range_text(int(row.get("warriors_low", row.get("warriors", 0))), int(row.get("warriors", 0)))
 
-## "<text> (seen turn T)" when the fact was last read before the current turn, else the text alone.
-static func with_seen_turn(text: String, seen_turn: int, turn: int) -> String:
-	return text if seen_turn >= turn else SIGHTED_CARD_SEEN_TURN_FORMAT % [text, seen_turn]
+# ---- The enemy-army card (`EnemyArmyCard`, the scouting report) ---------------------------------------------------
 
-## The read-only card's `Key: value` lines for a sighted army (the drawer renders them with the shared formatter).
-static func sighted_card_lines(army: Dictionary, turn: int = 0) -> Array[String]:
-	var lines: Array[String] = []
-	lines.append("%s: %s" % [SIGHTED_CARD_NAME_KEY, String(army.get(SIGHTED_NAME_KEY, ""))])
-	var people := String(army.get(SIGHTED_PEOPLE_KEY, "")).strip_edges()
-	lines.append("%s: %s" % [SIGHTED_CARD_PEOPLE_KEY, people if people != "" else SIGHTED_CARD_PEOPLE_FALLBACK])
-	var level_word := String(army.get(UNIT_LEVEL_WORD_KEY, ""))
-	if level_word != "":
-		lines.append("%s: %s" % [SIGHTED_CARD_LEVEL_KEY, level_word])
-	var scouts := String(army.get(SIGHTED_KIND_KEY, "")) == SIGHTED_KIND_SCOUTS
-	lines.append("%s: %s %s" % [sighted_count_key(army), sighted_count_text(army), HudFormat.meter_bar(
-		float(army.get(SIGHTED_CERTAINTY_KEY, 0.0)) * SIGHTED_CARD_CERTAINTY_SCALE, SIGHTED_CARD_CERTAINTY_CELLS)])
+const SIGHTED_CARD_ATTACK_TOOLTIP := "Choose which unit goes after this army."
+const ENEMY_TONE_NEUTRAL := "neutral"
+const ENEMY_TONE_AMBER := "amber"
+const ENEMY_TONE_DANGER := "danger"
+const ENEMY_TONE_GREY := "grey"
+const ENEMY_STATUS_RAISING := "Raising an army"
+const ENEMY_STATUS_RAISING_AT_FORMAT := "at %s"
+const ENEMY_STATUS_MARCHING_ON_FORMAT := "Marching on %s"
+const ENEMY_STATUS_MARCHING := "Marching"
+const ENEMY_STATUS_AWAY_ONE := "1 turn away"
+const ENEMY_STATUS_AWAY_FORMAT := "%d turns away"
+const ENEMY_STATUS_HEADING_FORMAT := "heading %s"
+const ENEMY_STATUS_GATES_FORMAT := "At %s's gates"
+const ENEMY_STATUS_GATES_GENERIC := "At the gates"
+const ENEMY_STATUS_GATES_DETAIL := "attack next turn"
+const ENEMY_STATUS_BATTLE := "In battle"
+const ENEMY_STATUS_HOME := "Going home"
+const ENEMY_STATUS_LAST_SEEN := "Last seen"
+const ENEMY_STATUS_LAST_SEEN_FORMAT := "turn %d · %s"
+const ENEMY_AGO_ONE := "1 turn ago"
+const ENEMY_AGO_FORMAT := "%d turns ago"
+const ENEMY_COUNT_GUESS := "our best guess"
+const ENEMY_COUNT_EXACT := "exact count"
+const ENEMY_COUNT_UNIT_SOLDIERS := "soldiers"
+const ENEMY_COUNT_UNIT_HANDS := "hands"
+const ENEMY_CAMP_TICK_FORMAT := "%s %d"
+const ENEMY_COUNT_TOOLTIP := "Solid: soldiers we are sure of. Striped: as many more as there could be."
+const ENEMY_COUNT_TOOLTIP_CAMP_FORMAT := " Blue: your soldiers at %s."
+const ENEMY_TILE_WEAPONS := "Weapons"
+const ENEMY_TILE_WOUNDED := "Wounded"
+const ENEMY_TILE_TURN_FORMAT := "· turn %d"
+const ENEMY_WEAPONS_UNKNOWN := "Get closer"
+const ENEMY_WEAPONS_NONE := "Bare hands"
+const ENEMY_WEAPON_COUNT_FORMAT := "×%d"
+const ENEMY_WOUNDED_UNKNOWN := "Right beside them"
+const ENEMY_WOUNDED_NOTE := "out of the fight"
+const ENEMY_WOUNDED_NONE := "none hurt"
+const ENEMY_ORDERS_HEADER := "THEIR ORDERS"
+const ENEMY_ORDERS_FOLLOWED_ONE := "Followed 1 turn"
+const ENEMY_ORDERS_FOLLOWED_FORMAT := "Followed %d turns"
+const ENEMY_ORDERS_FOLLOW_PROMPT := "Follow them with recon"
+const ENEMY_ORDERS_STANCE_LABEL := "Stance"
+const ENEMY_ORDERS_FRONT_LABEL := "Front line"
+const ENEMY_ORDERS_PURSUE_LABEL := "Pursuit"
+const ENEMY_ORDERS_UNKNOWN_MARK := "?"
+const ENEMY_STANCE_TOOLTIP_FORMAT := "%d%% hold back to defend, the rest attack"
+const ENEMY_BUTTON_RECON := "Send recon"
+const ENEMY_BUTTON_RECALL := "Recall recon"
+const ENEMY_BUTTON_RECON_TOOLTIP := "A recon party follows the army and keeps it in sight. It also learns their orders."
+const ENEMY_BUTTON_RECALL_TOOLTIP := "Bring the recon party home."
+const ENEMY_BUTTON_RECON_NONE_FREE := "No one free to send as recon."
+const ENEMY_RECON_BAND_KEY := "band"
+const ENEMY_RECON_NAME_KEY := "name"
+const ENEMY_RECON_SOLDIERS_KEY := "soldiers"
+
+## What an enemy army is doing, told for the card's status band: `{tone, text, detail}`. `camp_name` is the camp of
+## ours it is closing on or standing at the gates of ("" when neither).
+static func enemy_status(army: Dictionary, turn: int, camp_name: String) -> Dictionary:
+	if not bool(army.get("in_sight", true)):
+		var ago := ArmyTree.turns_ago(army, turn)
+		return {"tone": ENEMY_TONE_GREY, "text": ENEMY_STATUS_LAST_SEEN, "detail": ENEMY_STATUS_LAST_SEEN_FORMAT % [
+			int(army.get(SIGHTED_LAST_SEEN_KEY, 0)), ENEMY_AGO_ONE if ago == 1 else ENEMY_AGO_FORMAT % ago]}
 	var status := String(army.get(UNIT_STATUS_KEY, ""))
 	if is_assembling(army):
-		lines.append("%s: %s" % [SIGHTED_CARD_STATUS_KEY, raising_line(army)])
-	elif status != "":
-		lines.append("%s: %s" % [SIGHTED_CARD_STATUS_KEY, status])
-	var here := Vector2i(int(army.get("x", 0)), int(army.get("y", 0)))
-	var prev_x := int(army.get("prev_x", -1))
-	var prev_y := int(army.get("prev_y", -1))
-	if not is_assembling(army) and prev_x >= 0 and prev_y >= 0 and Vector2i(prev_x, prev_y) != here:
-		lines.append("%s: %s" % [SIGHTED_CARD_HEADING_KEY, ArmyTree.compass_word(Vector2i(prev_x, prev_y), here)])
-	var in_sight := bool(army.get("in_sight", true))
-	var camp := String(army.get("toward_band_name", ""))
-	if in_sight and camp != "":
+		return {"tone": ENEMY_TONE_NEUTRAL, "text": ENEMY_STATUS_RAISING,
+			"detail": ENEMY_STATUS_RAISING_AT_FORMAT % raising_place(army)}
+	if status == STATUS_AT_GATES:
+		return {"tone": ENEMY_TONE_DANGER, "text": ENEMY_STATUS_GATES_FORMAT % camp_name if camp_name != "" \
+			else ENEMY_STATUS_GATES_GENERIC, "detail": ENEMY_STATUS_GATES_DETAIL}
+	if status == STATUS_ENGAGED:
+		return {"tone": ENEMY_TONE_DANGER, "text": ENEMY_STATUS_BATTLE, "detail": ""}
+	if status == STATUS_RETURNING:
+		return {"tone": ENEMY_TONE_NEUTRAL, "text": ENEMY_STATUS_HOME, "detail": ""}
+	var toward := String(army.get("toward_band_name", ""))
+	if toward != "":
 		var reach := int(army.get("turns_to_reach", 0))
-		lines.append("%s: %s" % [SIGHTED_CARD_CLOSING_KEY, SIGHTED_CARD_CLOSING_NEXT_FORMAT % camp if reach <= 1 \
-			else SIGHTED_CARD_CLOSING_FORMAT % [reach, camp]])
-	if in_sight:
-		lines.append("%s: %s" % [SIGHTED_CARD_SEEN_KEY, SIGHTED_CARD_IN_SIGHT])
-	else:
-		lines.append("%s: %s" % [SIGHTED_CARD_SEEN_KEY,
-			SIGHTED_CARD_LAST_SEEN_TURN_FORMAT % int(army.get(SIGHTED_LAST_SEEN_KEY, 0))])
-	if scouts:
-		return lines
-	if bool(army.get(SIGHTED_HAS_WEAPONS_KEY, false)):
-		var weapons_turn := int(army.get(SIGHTED_WEAPONS_SEEN_KEY, turn))
-		for weapon in army.get(SIGHTED_WEAPONS_KEY, []):
-			lines.append("%s: %s" % [SIGHTED_CARD_WEAPON_KEY, with_seen_turn(SIGHTED_CARD_WEAPON_FORMAT % [
-				String((weapon as Dictionary).get("name", "")), int((weapon as Dictionary).get("count", 0))],
-				weapons_turn, turn)])
-	else:
-		lines.append(SIGHTED_CARD_WEAPONS_UNKNOWN)
-	if bool(army.get(SIGHTED_HAS_WOUNDED_KEY, false)):
-		lines.append("%s: %s" % [SIGHTED_CARD_WOUNDED_KEY, with_seen_turn(
-			SIGHTED_CARD_WOUNDED_FORMAT % int(army.get(SIGHTED_WOUNDED_KEY, 0)),
-			int(army.get(SIGHTED_WOUNDED_SEEN_KEY, turn)), turn)])
-	else:
-		lines.append(SIGHTED_CARD_WOUNDED_UNKNOWN)
-	var unknown := false
-	if bool(army.get(SIGHTED_HAS_STANCE_KEY, false)):
-		lines.append("%s: %s" % [ORDERS_STANCE_KEY, ORDERS_STANCE_FORMAT % roundi(
-			float(army.get(SIGHTED_DEFENCE_KEY, 0.0)) * DEFENCE_PERCENT_SCALE)])
-	else:
-		unknown = true
-	if bool(army.get(SIGHTED_HAS_FRONT_KEY, false)):
-		var front := String(army.get(SIGHTED_FRONT_KEY, ""))
-		lines.append("%s: %s" % [ORDERS_FRONT_KEY, String(HudBattleVocab.FRONT_LABELS.get(front, front))])
-	else:
-		unknown = true
-	if bool(army.get(SIGHTED_HAS_PURSUE_KEY, false)):
-		lines.append("%s: %s" % [ORDERS_PURSUE_KEY,
-			ORDERS_PURSUE_ON if bool(army.get(SIGHTED_PURSUE_KEY, false)) else ORDERS_PURSUE_OFF])
-	else:
-		unknown = true
-	if unknown:
-		var followed := int(army.get(SIGHTED_FOLLOWED_KEY, 0))
-		lines.append(SIGHTED_CARD_ORDERS_UNKNOWN if followed <= 0 else \
-			(SIGHTED_CARD_FOLLOWED_ONE if followed == 1 else SIGHTED_CARD_FOLLOWED_FORMAT % followed))
-	return lines
+		return {"tone": ENEMY_TONE_AMBER, "text": ENEMY_STATUS_MARCHING_ON_FORMAT % toward,
+			"detail": ENEMY_STATUS_AWAY_ONE if reach <= 1 else ENEMY_STATUS_AWAY_FORMAT % reach}
+	var here := Vector2i(int(army.get("x", 0)), int(army.get("y", 0)))
+	var prev := Vector2i(int(army.get("prev_x", -1)), int(army.get("prev_y", -1)))
+	var heading := ""
+	if prev.x >= 0 and prev.y >= 0 and prev != here:
+		heading = ENEMY_STATUS_HEADING_FORMAT % ArmyTree.compass_word(prev, here)
+	return {"tone": ENEMY_TONE_AMBER, "text": ENEMY_STATUS_MARCHING, "detail": heading}

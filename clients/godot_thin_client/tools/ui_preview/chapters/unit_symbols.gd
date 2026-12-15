@@ -78,14 +78,13 @@ func run(harness) -> void:
 	await h._settle()
 	h._assert_hud("unit hex: a last-seen army offers no Attack", _find_button(h._hud, "ArmyAttackButton") == null
 		or not _find_button(h._hud, "ArmyAttackButton").is_visible_in_tree())
-	var lines := HudArmyVocab.sighted_card_lines(_sighted()[1], TURN)
-	var last_seen := HudArmyVocab.SIGHTED_CARD_LAST_SEEN_TURN_FORMAT % (TURN - GHOST_AGO)
-	h._assert_hud("unit hex: the card says '%s'" % last_seen,
-		lines.has("%s: %s" % [HudArmyVocab.SIGHTED_CARD_SEEN_KEY, last_seen]))
+	var ghost_status := HudArmyVocab.enemy_status(_sighted()[1], TURN, "")
+	h._assert_hud("unit hex: the card says last seen turn %d, %d turns ago" % [TURN - GHOST_AGO, GHOST_AGO],
+		String(ghost_status["text"]) == HudArmyVocab.ENEMY_STATUS_LAST_SEEN
+		and String(ghost_status["detail"]) == "turn %d · %d turns ago" % [TURN - GHOST_AGO, GHOST_AGO])
 	await h._save("unit_hex_last_seen")
-	var heading := HudArmyVocab.sighted_card_lines(_sighted()[0], TURN)
-	h._assert_hud("unit hex: a moving army's card names its heading",
-		heading.has("%s: east" % HudArmyVocab.SIGHTED_CARD_HEADING_KEY))
+	var heading := HudArmyVocab.enemy_status(_sighted()[0], TURN, "")
+	h._assert_hud("unit hex: a moving army's card names its heading", String(heading["detail"]) == "heading east")
 	h._assert_hud("unit hex: the compass reads screen octants",
 		ArmyTree.compass_word(Vector2i(0, 0), Vector2i(0, -1)) == "north"
 		and ArmyTree.compass_word(Vector2i(0, 0), Vector2i(1, 1)) == "south-east")
