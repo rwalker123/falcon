@@ -114,7 +114,7 @@ fn create_contact_lessons<'a>(
     let offsets: Vec<_> = lessons
         .iter()
         .map(|lesson| {
-            let knowledge_id = builder.create_string(&lesson.knowledge_id);
+            let knowledge_id = builder.shared_string(&lesson.knowledge_id);
             fb::ContactLessonState::create(
                 builder,
                 &fb::ContactLessonStateArgs {
@@ -148,10 +148,10 @@ fn create_discovered_sites<'a>(
     for state in states {
         let mut site_offsets = Vec::with_capacity(state.sites.len());
         for site in &state.sites {
-            let site_id = builder.create_string(site.site_id.as_str());
-            let category = builder.create_string(site.category.as_str());
-            let display_name = builder.create_string(site.display_name.as_str());
-            let glyph = builder.create_string(site.glyph.as_str());
+            let site_id = builder.shared_string(site.site_id.as_str());
+            let category = builder.shared_string(site.category.as_str());
+            let display_name = builder.shared_string(site.display_name.as_str());
+            let glyph = builder.shared_string(site.glyph.as_str());
             let site_offset = fb::DiscoveredSite::create(
                 builder,
                 &fb::DiscoveredSiteArgs {
@@ -243,11 +243,11 @@ fn create_great_discovery_definition_requirements<'a>(
             let name = entry
                 .name
                 .as_ref()
-                .map(|value| builder.create_string(value.as_str()));
+                .map(|value| builder.shared_string(value.as_str()));
             let summary = entry
                 .summary
                 .as_ref()
-                .map(|value| builder.create_string(value.as_str()));
+                .map(|value| builder.shared_string(value.as_str()));
             fb::GreatDiscoveryRequirementDefinition::create(
                 builder,
                 &fb::GreatDiscoveryRequirementDefinitionArgs {
@@ -270,21 +270,21 @@ fn create_great_discovery_definitions<'a>(
     let offsets: Vec<_> = entries
         .iter()
         .map(|entry| {
-            let name = builder.create_string(entry.name.as_str());
+            let name = builder.shared_string(entry.name.as_str());
             let tier = entry
                 .tier
                 .as_ref()
-                .map(|value| builder.create_string(value.as_str()));
+                .map(|value| builder.shared_string(value.as_str()));
             let summary = entry
                 .summary
                 .as_ref()
-                .map(|value| builder.create_string(value.as_str()));
+                .map(|value| builder.shared_string(value.as_str()));
             let tags = if entry.tags.is_empty() {
                 None
             } else {
                 let mut tag_offsets = Vec::with_capacity(entry.tags.len());
                 for tag in &entry.tags {
-                    tag_offsets.push(builder.create_string(tag.as_str()));
+                    tag_offsets.push(builder.shared_string(tag.as_str()));
                 }
                 Some(builder.create_vector(&tag_offsets))
             };
@@ -293,18 +293,18 @@ fn create_great_discovery_definitions<'a>(
             } else {
                 let mut effect_offsets = Vec::with_capacity(entry.effects_summary.len());
                 for line in &entry.effects_summary {
-                    effect_offsets.push(builder.create_string(line.as_str()));
+                    effect_offsets.push(builder.shared_string(line.as_str()));
                 }
                 Some(builder.create_vector(&effect_offsets))
             };
             let observation_notes = entry
                 .observation_notes
                 .as_ref()
-                .map(|value| builder.create_string(value.as_str()));
+                .map(|value| builder.shared_string(value.as_str()));
             let leak_profile = entry
                 .leak_profile
                 .as_ref()
-                .map(|value| builder.create_string(value.as_str()));
+                .map(|value| builder.shared_string(value.as_str()));
             let requirements =
                 create_great_discovery_definition_requirements(builder, &entry.requirements);
 
@@ -455,7 +455,7 @@ fn create_knowledge_modifiers<'a>(
             let note = entry
                 .note_handle
                 .as_ref()
-                .map(|note| builder.create_string(note.as_str()));
+                .map(|note| builder.shared_string(note.as_str()));
             fb::KnowledgeModifierBreakdownState::create(
                 builder,
                 &fb::KnowledgeModifierBreakdownStateArgs {
@@ -480,7 +480,7 @@ fn create_knowledge_timeline<'a>(
             let note = event
                 .note_handle
                 .as_ref()
-                .map(|note| builder.create_string(note.as_str()));
+                .map(|note| builder.shared_string(note.as_str()));
             fb::KnowledgeTimelineEventState::create(
                 builder,
                 &fb::KnowledgeTimelineEventStateArgs {
