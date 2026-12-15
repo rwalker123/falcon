@@ -359,6 +359,8 @@ const ATTENTION_AWAITING_DETAIL_FORMAT := "%s · %s"
 const ATTENTION_TILE_FORMAT := "(%d, %d)"
 
 # Why a band is losing population — appended to the losing_population alert label.
+## **A FIGHT AT THE CAMP IS THE MOST SPECIFIC REASON** (#975), checked first: `6 fell at the gates (T2)`. Its Jump opens the battle panel.
+const DECLINE_REASON_BATTLE_FORMAT := "%d fell at the gates (%s)"
 const DECLINE_REASON_STARVING := "starving"
 ## The starving row's detail when the band came SHORT of its meal — the shortfall is what is killing
 ## people, so it is named ahead of any runway figure, with the remedy.

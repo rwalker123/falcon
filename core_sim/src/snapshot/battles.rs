@@ -378,6 +378,9 @@ pub(crate) struct WarriorCard {
     pub armed_short: f32,
     /// Of [`Self::armed_short`], the workers the call asked for that no weapon could arm.
     pub militia_short: f32,
+    /// The workers the militia call would bring in now: the muster's own called count, so the card
+    /// and a battle cannot disagree.
+    pub militia_called: f32,
 }
 
 impl WarriorCard {
@@ -397,6 +400,7 @@ impl WarriorCard {
             armed_count: armed(&muster.army) + armed(&muster.militia),
             armed_short: bare_army.max(0.0) + muster.militia_short,
             militia_short: muster.militia_short,
+            militia_called: muster.militia_called,
         }
     }
 }

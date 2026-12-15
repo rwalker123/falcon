@@ -72,6 +72,7 @@ const RUNG_FX := preload("res://tools/ui_preview/fixtures_rung.gd")
 const TRADE_TAB_STATES := preload("res://tools/band_panel_trade_tab.gd")
 ## The Family limit row and the split sheet's FAMILY LIMIT block (issue #691), in their own file.
 const FAMILY_LIMIT_STATES := preload("res://tools/band_panel_family_limit.gd")
+const MILITIA_LOSS_STATES := preload("res://tools/band_panel_militia_loss.gd")
 const SCROLL_CARRY_STATES := preload("res://tools/band_panel_scroll_carry.gd")
 ## The band orders group on the Work tab (#860), in its own file.
 const BAND_ORDERS_STATES := preload("res://tools/band_panel_orders.gd")
@@ -2591,6 +2592,8 @@ func _ready() -> void:
 	# The breeding ceiling's Band-tab row and split-sheet block (issue #691), appended last.
 	await FAMILY_LIMIT_STATES.new().run(self)
 	await BAND_ORDERS_STATES.new().run(self)
+	# What a camp fight cost the militia, the PEOPLE block and the orb (#975), appended last.
+	await MILITIA_LOSS_STATES.new().run(self)
 
 	# The two rosters under the Work tab's ROADWORK and GROUNDWORK sections, drawn on the Work tab.
 	_panel.set_active_tab(&"work")

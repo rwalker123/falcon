@@ -16308,6 +16308,7 @@
       "generation": 178,
       "grievance": 0.000154,
       "has_belief_anchor": false,
+      "has_last_battle": true,
       "heart_bond": 1.43,
       "heart_last_contact_turn": 78,
       "held_stores": [
@@ -16380,8 +16381,8 @@
       "idle_mustered": 70,
       "idle_workers": 54,
       "independence_grievance_threshold": 59.740002,
-      "is_expedition": true,
-      "is_traveling": false,
+      "is_expedition": false,
+      "is_traveling": true,
       "kit_id": "populations[0].kit_id",
       "kit_item_conditions": [
         {
@@ -18628,6 +18629,13 @@
           "workers_needed": 166
         }
       ],
+      "last_battle_heal_turn": 82,
+      "last_battle_id": 199,
+      "last_battle_killed": 83,
+      "last_battle_militia_killed": 97,
+      "last_battle_militia_wounded": 162,
+      "last_battle_turn": 57,
+      "last_battle_wounded": 56,
       "last_emigrated": 197,
       "last_immigrated": 170,
       "leader_kind": 74,
@@ -18858,6 +18866,7 @@
         }
       ],
       "militia": 177,
+      "militia_can_answer": 105,
       "militia_short": 55.889999,
       "militia_skill": 68.410004,
       "militia_skill_tier": "raw",
@@ -21029,6 +21038,7 @@
       "generation": 195,
       "grievance": 0.000053,
       "has_belief_anchor": false,
+      "has_last_battle": true,
       "heart_bond": 22.93,
       "heart_last_contact_turn": 101,
       "held_stores": [
@@ -21101,8 +21111,8 @@
       "idle_mustered": 69,
       "idle_workers": 151,
       "independence_grievance_threshold": 24.59,
-      "is_expedition": true,
-      "is_traveling": false,
+      "is_expedition": false,
+      "is_traveling": true,
       "kit_id": "populations[1].kit_id",
       "kit_item_conditions": [
         {
@@ -23349,6 +23359,13 @@
           "workers_needed": 5
         }
       ],
+      "last_battle_heal_turn": 97,
+      "last_battle_id": 74,
+      "last_battle_killed": 86,
+      "last_battle_militia_killed": 20,
+      "last_battle_militia_wounded": 145,
+      "last_battle_turn": 44,
+      "last_battle_wounded": 63,
       "last_emigrated": 24,
       "last_immigrated": 49,
       "leader_kind": 81,
@@ -23493,6 +23510,7 @@
         }
       ],
       "militia": 70,
+      "militia_can_answer": 172,
       "militia_short": 32.049999,
       "militia_skill": 83.43,
       "militia_skill_tier": "raw",
@@ -25685,6 +25703,7 @@
       "generation": 72,
       "grievance": 0.00018,
       "has_belief_anchor": true,
+      "has_last_battle": false,
       "heart_bond": 70.870003,
       "heart_last_contact_turn": 24,
       "held_stores": [
@@ -25758,7 +25777,7 @@
       "idle_workers": 68,
       "independence_grievance_threshold": 50.919998,
       "is_expedition": false,
-      "is_traveling": false,
+      "is_traveling": true,
       "kit_id": "populations[2].kit_id",
       "kit_item_conditions": [
         {
@@ -28005,6 +28024,13 @@
           "workers_needed": 40
         }
       ],
+      "last_battle_heal_turn": 92,
+      "last_battle_id": 169,
+      "last_battle_killed": 129,
+      "last_battle_militia_killed": 59,
+      "last_battle_militia_wounded": 184,
+      "last_battle_turn": 43,
+      "last_battle_wounded": 18,
       "last_emigrated": 111,
       "last_immigrated": 128,
       "leader_kind": 200,
@@ -28235,6 +28261,7 @@
         }
       ],
       "militia": 31,
+      "militia_can_answer": 3,
       "militia_short": 57.619999,
       "militia_skill": 109.279999,
       "militia_skill_tier": "raw",
@@ -30406,6 +30433,7 @@
       "generation": 137,
       "grievance": 0.000047,
       "has_belief_anchor": false,
+      "has_last_battle": true,
       "heart_bond": 95.129997,
       "heart_last_contact_turn": 191,
       "held_stores": [
@@ -30479,7 +30507,7 @@
       "idle_workers": 61,
       "independence_grievance_threshold": 50.02,
       "is_expedition": true,
-      "is_traveling": true,
+      "is_traveling": false,
       "kit_id": "populations[3].kit_id",
       "kit_item_conditions": [
         {
@@ -32726,6 +32754,13 @@
           "workers_needed": 31
         }
       ],
+      "last_battle_heal_turn": 91,
+      "last_battle_id": 92,
+      "last_battle_killed": 116,
+      "last_battle_militia_killed": 38,
+      "last_battle_militia_wounded": 71,
+      "last_battle_turn": 142,
+      "last_battle_wounded": 129,
       "last_emigrated": 82,
       "last_immigrated": 135,
       "leader_kind": 199,
@@ -32870,6 +32905,7 @@
         }
       ],
       "militia": 164,
+      "militia_can_answer": 94,
       "militia_short": 48.41,
       "militia_skill": 33.32,
       "militia_skill_tier": "raw",

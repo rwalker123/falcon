@@ -317,6 +317,11 @@ func reopen(id: int) -> bool:
 	_stage.bring_forward(HudStageVocab.battle_surface(id))
 	return true
 
+## **THE ONE RULE FOR "THIS TURN"** (#975): whether battle `id` is still held -- a settled battle until the turn changes, an ongoing one
+## while it lasts. The Militia card's loss line, the PEOPLE block's line and the orb's reason all show while this is true.
+func holds(id: int) -> bool:
+	return _battles.has(id)
+
 func is_battle_open() -> bool:
 	var panel := battle_panel()
 	return panel != null and panel.is_open()

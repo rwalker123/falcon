@@ -2439,6 +2439,27 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     let _ = dict.insert("war_party_max", i64::from(cohort.warPartyMax()));
     // Workers not already soldiers: the bound on a recon follow party.
     let _ = dict.insert("spare_workers", i64::from(cohort.spareWorkers()));
+    // The band's last camp battle (#975): `has_last_battle` false = none fought. `last_battle_killed` /
+    // `_wounded` are the camp side's whole count, `last_battle_militia_*` the militia group's alone;
+    // `militia_can_answer` is the militia the muster would call now.
+    let _ = dict.insert("has_last_battle", cohort.hasLastBattle());
+    let _ = dict.insert("last_battle_id", i64::from(cohort.lastBattleId()));
+    let _ = dict.insert("last_battle_turn", i64::from(cohort.lastBattleTurn()));
+    let _ = dict.insert("last_battle_killed", i64::from(cohort.lastBattleKilled()));
+    let _ = dict.insert("last_battle_wounded", i64::from(cohort.lastBattleWounded()));
+    let _ = dict.insert(
+        "last_battle_militia_killed",
+        i64::from(cohort.lastBattleMilitiaKilled()),
+    );
+    let _ = dict.insert(
+        "last_battle_militia_wounded",
+        i64::from(cohort.lastBattleMilitiaWounded()),
+    );
+    let _ = dict.insert(
+        "last_battle_heal_turn",
+        i64::from(cohort.lastBattleHealTurn()),
+    );
+    let _ = dict.insert("militia_can_answer", i64::from(cohort.militiaCanAnswer()));
     let _ = dict.insert("levied_soldiers", i64::from(cohort.leviedSoldiers()));
     let _ = dict.insert(
         "levy_government",

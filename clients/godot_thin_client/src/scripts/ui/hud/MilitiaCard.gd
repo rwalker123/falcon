@@ -26,6 +26,97 @@ static func working_age_of(band: Dictionary) -> int:
 static func short_of(band: Dictionary) -> int:
 	return roundi(float(band.get(HudBattleVocab.MILITIA_SHORT_KEY, 0.0)))
 
+# ---- The last fight: its loss line, the shortfall and their words (#975) --------------------------------------------
+
+static func has_last_battle(band: Dictionary) -> bool:
+	return bool(band.get(HudBattleVocab.HAS_LAST_BATTLE_KEY, false))
+
+static func last_battle_id(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.LAST_BATTLE_ID_KEY, 0))
+
+static func last_battle_turn(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.LAST_BATTLE_TURN_KEY, 0))
+
+## The camp side's whole count of dead (the battle panel's "yours" cost line), and of wounded.
+static func last_battle_killed(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.LAST_BATTLE_KILLED_KEY, 0))
+
+static func last_battle_militia_killed(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.LAST_BATTLE_MILITIA_KILLED_KEY, 0))
+
+static func last_battle_militia_wounded(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.LAST_BATTLE_MILITIA_WOUNDED_KEY, 0))
+
+static func last_battle_heal_turn(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.LAST_BATTLE_HEAL_TURN_KEY, 0))
+
+static func can_answer_of(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.MILITIA_CAN_ANSWER_KEY, 0))
+
+## Whether fewer of the militia can answer than the card's setting.
+static func is_short_to_answer(band: Dictionary) -> bool:
+	return can_answer_of(band) < militia_of(band)
+
+## The militia's loss in the last fight as parts (`6 fell at the gates (T2)`, `6 workers took their place` only while the
+## setting can still be met, `1 wounded, back in 3 turns`), each dropped when it is nothing.
+static func loss_parts(band: Dictionary, current_turn: int) -> Array:
+	var parts: Array = []
+	var killed := last_battle_militia_killed(band)
+	if killed > 0:
+		parts.append(HudBattleVocab.LOSS_FELL_FORMAT % [killed, HudBattleVocab.turn_stamp(last_battle_turn(band))])
+		if not is_short_to_answer(band):
+			parts.append(HudBattleVocab.LOSS_REPLACED_ONE if killed == 1 else HudBattleVocab.LOSS_REPLACED_FORMAT % killed)
+	var wounded := last_battle_militia_wounded(band)
+	if wounded > 0:
+		var back := last_battle_heal_turn(band) - current_turn
+		if back > 1:
+			parts.append(HudBattleVocab.LOSS_WOUNDED_BACK_FORMAT % [wounded, back])
+		elif back == 1:
+			parts.append(HudBattleVocab.LOSS_WOUNDED_BACK_ONE_FORMAT % wounded)
+		else:
+			parts.append(HudBattleVocab.LOSS_WOUNDED_FORMAT % wounded)
+	return parts
+
+## The loss line shown under the stepper while the battle is held, `""` when there is nothing to say.
+static func loss_line(band: Dictionary, current_turn: int) -> String:
+	return HudBattleVocab.LOSS_PART_SEPARATOR.join(loss_parts(band, current_turn))
+
+## The card's tooltip once the turn has moved on: `Last fight: 6 fell at the gates (T2) · 1 wounded`, `""` when nothing was lost.
+static func last_fight_tooltip(band: Dictionary) -> String:
+	if not has_last_battle(band):
+		return ""
+	var parts: Array = []
+	var killed := last_battle_militia_killed(band)
+	if killed > 0:
+		parts.append(HudBattleVocab.LOSS_FELL_FORMAT % [killed, HudBattleVocab.turn_stamp(last_battle_turn(band))])
+	var wounded := last_battle_militia_wounded(band)
+	if wounded > 0:
+		parts.append(HudBattleVocab.LOSS_WOUNDED_FORMAT % wounded)
+	if parts.is_empty():
+		return ""
+	return HudBattleVocab.LOSS_TOOLTIP_FORMAT % HudBattleVocab.LOSS_PART_SEPARATOR.join(parts)
+
+## `10 set · 8 can answer`.
+static func shortfall_text(band: Dictionary) -> String:
+	return HudBattleVocab.SHORTFALL_FORMAT % [militia_of(band), can_answer_of(band)]
+
+## Why fewer can answer, from what is on the wire (`warriors` is the Warrior row, read by the caller); only the causes that are not 0 are named.
+static func shortfall_tooltip(band: Dictionary, away_on_parties: int, warriors: int) -> String:
+	var causes: Array = []
+	var wounded := int(band.get(HudWorkVocab.BAND_WOUNDED_KEY, 0))
+	var unfit := int(band.get(HudWorkVocab.BAND_UNFIT_KEY, 0))
+	if wounded > 0:
+		causes.append(HudBattleVocab.SHORTFALL_CAUSE_WOUNDED_FORMAT % wounded)
+	if unfit > 0:
+		causes.append(HudBattleVocab.SHORTFALL_CAUSE_UNFIT_FORMAT % unfit)
+	if away_on_parties > 0:
+		causes.append(HudBattleVocab.SHORTFALL_CAUSE_AWAY_FORMAT % away_on_parties)
+	if warriors > 0:
+		causes.append(HudBattleVocab.SHORTFALL_CAUSE_WARRIORS_FORMAT % warriors)
+	var why := HudBattleVocab.SHORTFALL_CAUSE_SEPARATOR.join(causes) if not causes.is_empty() \
+		else HudBattleVocab.SHORTFALL_TOOLTIP_FALLBACK
+	return HudBattleVocab.SHORTFALL_TOOLTIP_FORMAT % why
+
 ## `3 of Rushford's people serve as soldiers, levied by Kestrel Tribe.`, or `""` for a band nobody levies from.
 static func levied_text(band: Dictionary) -> String:
 	var levied := int(band.get(HudBattleVocab.LEVIED_SOLDIERS_KEY, 0))

@@ -29,8 +29,8 @@ use serde::{Deserialize, Serialize};
 pub use skill::{BandSkill, SkillTier};
 pub use surprise::{is_surprised, WorldView};
 pub use system::{
-    camp_preview, camp_weapons, muster_carried_battles, pack_pursuit, resolve_battles,
-    BattleConfigs,
+    camp_preview, camp_weapons, muster_carried_battles, pack_pursuit, record_last_camp_battle,
+    resolve_battles, BattleConfigs,
 };
 
 use crate::army::UnitId;

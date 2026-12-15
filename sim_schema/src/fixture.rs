@@ -768,6 +768,15 @@ fn seed_snapshot() -> WorldSnapshot {
         cohort.militia = 7;
         cohort.war_party_max = 5;
         cohort.spare_workers = 6;
+        cohort.has_last_battle = true;
+        cohort.last_battle_id = 3;
+        cohort.last_battle_turn = 12;
+        cohort.last_battle_killed = 6;
+        cohort.last_battle_wounded = 4;
+        cohort.last_battle_militia_killed = 2;
+        cohort.last_battle_militia_wounded = 1;
+        cohort.last_battle_heal_turn = 16;
+        cohort.militia_can_answer = 5;
         cohort.levied_soldiers = 4;
         cohort.levy_government = "Kestrel tribe Guard".to_string();
         cohort.army_toe = rows();

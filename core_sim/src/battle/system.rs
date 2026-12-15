@@ -23,9 +23,10 @@ use super::{Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, Gro
 use crate::army::{OrderOfBattle, UnitOrders};
 use crate::belief::BeliefRegistry;
 use crate::belief_config::BeliefConfigHandle;
-use crate::combat_config::CombatConfigHandle;
+use crate::combat_config::{CombatConfigHandle, WarConfig};
 use crate::components::{
-    BandEquipment, BandId, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand, Tile,
+    BandEquipment, BandId, LaborAllocation, LaborTarget, LastCampBattle, PopulationCohort,
+    ResidentBand, Tile,
 };
 use crate::creatures_config::CreaturesConfigHandle;
 use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob, WearQuantum};
@@ -212,6 +213,49 @@ pub(super) fn round_tally(killed: f32, wounded: f32, theirs: (f32, f32)) -> Stri
     )
 }
 
+/// **Record the camp's last battle on its cohort** (#975), after a turn's casualties are applied. The
+/// figures are read off the battle's own cumulative ledgers (Army and Militia groups plus the hidden
+/// people), so the same battle id accumulates across rounds and turns by construction and a new id
+/// replaces the record. `wounded_now` says whether this turn wounded anyone, which is what moves the
+/// heal turn.
+pub fn record_last_camp_battle(
+    cohort: &mut PopulationCohort,
+    battle: &Battle,
+    tick: u64,
+    wounded_now: bool,
+    war: &WarConfig,
+) {
+    let mut record = LastCampBattle {
+        battle: battle.id.0,
+        turn: tick,
+        killed: battle.hidden_killed.round() as u32,
+        wounded: battle.hidden_wounded.round() as u32,
+        militia_killed: 0,
+        militia_wounded: 0,
+        heal_turn: tick,
+    };
+    for group in &battle.groups {
+        match group.kind {
+            GroupKind::Army | GroupKind::Militia => {
+                record.killed += group.killed.round() as u32;
+                record.wounded += group.wounded.round() as u32;
+                if group.kind == GroupKind::Militia {
+                    record.militia_killed += group.killed.round() as u32;
+                    record.militia_wounded += group.wounded.round() as u32;
+                }
+            }
+            GroupKind::Pack | GroupKind::Unit => {}
+        }
+    }
+    let healed_at = tick + u64::from(crate::wounds::wound_clock(war.wound_heal_turns));
+    record.heal_turn = match cohort.last_camp_battle {
+        Some(before) if before.battle == record.battle && !wounded_now => before.heal_turn,
+        _ if wounded_now => healed_at,
+        _ => tick,
+    };
+    cohort.last_camp_battle = Some(record);
+}
+
 /// What the battle system reads and writes of one band.
 pub(super) type CampParts = (
     Entity,
@@ -343,7 +387,7 @@ type PartyIds = (Entity, &'static BandId);
 /// **The peoples that fought a battle**: the camp's owner, and a marching unit's people. A pack
 /// has no people, so a battle against one credits the camp's alone.
 fn fighting_factions(
-    battle: &super::Battle,
+    battle: &Battle,
     army: &OrderOfBattle,
     bands: &Query<CampParts, With<ResidentBand>>,
 ) -> std::collections::BTreeSet<crate::FactionId> {
@@ -637,6 +681,13 @@ pub fn resolve_battles(
             crate::wounds::wound_clock(combat.war.wound_heal_turns),
         );
         belief.credit_deaths(camp_pos, died.to_f32(), &belief_cfg);
+        record_last_camp_battle(
+            &mut cohort,
+            battle,
+            tick,
+            totals.people_wounded > 0.0,
+            &combat.war,
+        );
 
         let rounds = reports.len();
         event_log.push(line(

@@ -214,6 +214,7 @@ fn resident_band(app: &mut App, tile: Entity, working: u32, warriors: u32) -> En
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
                 pending_war_shock: Default::default(),
+                last_camp_battle: None,
                 wounds: Default::default(),
                 last_leadership: Default::default(),
             },
@@ -911,4 +912,117 @@ fn a_battle_order_is_refused_without_a_battle_or_a_legal_order() {
     )
     .expect_err("a broken group");
     assert!(broken.to_string().contains("broken"));
+}
+
+/// **The band's last camp battle accumulates under one battle id and a new id replaces it** (#975).
+/// The record is read off the battle's cumulative ledgers, so a second turn of the same battle can
+/// only add to it, and a different battle starts again from its own ledgers.
+#[test]
+fn the_last_camp_battle_accumulates_across_turns_and_a_new_battle_replaces_it() {
+    use core_sim::battle::{muster::pack_group, record_last_camp_battle, GroupKind};
+    let (mut app, _pos, tile) = arena();
+    let band = resident_band(&mut app, tile, 30, 0);
+    let war = core_sim::CombatConfig::builtin().war.clone();
+    let group = |kind: GroupKind, killed: f32, wounded: f32| {
+        let mut g = pack_group(4.0, core_sim::CombatStats::default());
+        g.kind = kind;
+        g.killed = killed;
+        g.wounded = wounded;
+        g
+    };
+    let first = {
+        let mut battles = app.world.resource_mut::<Battles>();
+        let id = battles.begin(
+            core_sim::BandId(1),
+            "pred_wolf".to_string(),
+            2,
+            vec![
+                group(GroupKind::Army, 2.0, 1.0),
+                group(GroupKind::Militia, 1.0, 2.0),
+            ],
+        );
+        battles.by_id.get_mut(&id).unwrap().hidden_killed = 3.0;
+        id
+    };
+    let record = |app: &mut App, tick: u64, wounded_now: bool| {
+        let battle = app.world.resource::<Battles>().by_id[&first].clone();
+        let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
+        record_last_camp_battle(&mut cohort, &battle, tick, wounded_now, &war);
+        cohort.last_camp_battle.expect("the record is written")
+    };
+    let t2 = record(&mut app, 2, true);
+    assert_eq!((t2.killed, t2.wounded), (2 + 1 + 3, 1 + 2));
+    assert_eq!((t2.militia_killed, t2.militia_wounded), (1, 2));
+    assert_eq!(t2.turn, 2);
+    assert_eq!(
+        t2.heal_turn,
+        2 + u64::from(core_sim::wounds::wound_clock(war.wound_heal_turns))
+    );
+
+    // A second turn of the same battle: its ledgers grew, nobody new was hurt, the heal turn holds.
+    app.world
+        .resource_mut::<Battles>()
+        .by_id
+        .get_mut(&first)
+        .unwrap()
+        .groups[0]
+        .killed = 5.0;
+    let t3 = record(&mut app, 3, false);
+    assert_eq!(t3.battle, t2.battle);
+    assert_eq!((t3.killed, t3.wounded), (5 + 1 + 3, 3));
+    assert_eq!(t3.turn, 3);
+    assert_eq!(
+        t3.heal_turn, t2.heal_turn,
+        "no new wounds, the clock stands"
+    );
+
+    // A different battle replaces the record whole.
+    let second = app.world.resource_mut::<Battles>().begin(
+        core_sim::BandId(1),
+        "pred_wolf".to_string(),
+        9,
+        vec![group(GroupKind::Army, 1.0, 0.0)],
+    );
+    let battle = app.world.resource::<Battles>().by_id[&second].clone();
+    let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
+    record_last_camp_battle(&mut cohort, &battle, 9, false, &war);
+    let t9 = cohort.last_camp_battle.unwrap();
+    assert_eq!(t9.battle, second.0);
+    assert_ne!(t9.battle, t2.battle);
+    assert_eq!((t9.killed, t9.wounded, t9.militia_killed), (1, 0, 0));
+}
+
+/// **A camp battle leaves its count on the cohort, equal to the battle's own ledgers** (#975).
+#[test]
+fn a_camp_battle_records_the_one_count_on_the_cohort() {
+    use core_sim::battle::GroupKind::{Army, Militia};
+    let (mut app, band, _) = a_bleeding_camp();
+    app.world.run_system_once(resolve_battles);
+    let battle = the_battle(&app);
+    let sum = |kinds: &[core_sim::battle::GroupKind],
+               f: fn(&core_sim::battle::BattleGroup) -> f32| {
+        battle
+            .groups
+            .iter()
+            .filter(|g| kinds.contains(&g.kind))
+            .map(f)
+            .sum::<f32>()
+    };
+    let record = app
+        .world
+        .get::<PopulationCohort>(band)
+        .unwrap()
+        .last_camp_battle
+        .expect("the camp fought");
+    assert_eq!(record.battle, battle.id.0);
+    assert_eq!(
+        record.killed,
+        (sum(&[Army, Militia], |g| g.killed) + battle.hidden_killed).round() as u32
+    );
+    assert_eq!(
+        record.wounded,
+        (sum(&[Army, Militia], |g| g.wounded) + battle.hidden_wounded).round() as u32
+    );
+    assert_eq!(record.militia_killed, sum(&[Militia], |g| g.killed) as u32);
+    assert!(record.killed + record.wounded > 0, "the camp bled");
 }

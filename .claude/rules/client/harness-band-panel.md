@@ -2552,3 +2552,13 @@ branch in `BAND_BRANCHES` (today `camp_stores`):
 
 `branch=` is the only `branch=` address the client emits: `work_priority` and `stop_labor` have no
 control that names a band improvement, so neither is driven in that form.
+
+
+## `band_panel_militia_loss.gd` - what a camp fight cost (issue #975)
+
+A satellite of `band_panel_preview`, appended after `band_panel_orders`. One fixture, the Rushford fight of turn 2 (setting 10,
+8 can answer, 6 militia fell, 1 wounded back in 3 turns, the camp's whole loss 7). It asserts by text: the Militia card's loss line with and
+without `took their place`, the amber `10 set · 8 can answer` and its non-zero causes, the PEOPLE line, the orb's detail (battle reason ahead of
+low morale) and that the orb's Jump and the card's link each open the battle panel through `reopen`; after the turn changes, no line and no PEOPLE row, the
+card's tooltip carries `Last fight: ...` and the orb falls back to low morale. Frames: `band_panel_militia_loss_short`, `band_panel_militia_loss_folded`.
+The orb's shrink is read against the previous snapshot, so the harness hands `build_band_attention` an entry smaller than any pushed size.

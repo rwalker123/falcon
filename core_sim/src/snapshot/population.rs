@@ -2506,6 +2506,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         )),
         _ => None,
     };
+    // **THE LAST CAMP BATTLE** rides the same own-resident-band gate as the card.
+    let own_battle = warrior_card.as_ref().and(cohort.last_camp_battle);
     // **WHAT EVERY OFFERED KIT WOULD GRANT THIS BAND, at its live wear** — the picker's real
     // numbers, resolved here so the client never steps a tier down for itself.
     //
@@ -3971,6 +3973,17 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         spare_workers: warrior_card.as_ref().map_or(0, |(alloc, _)| {
             crate::army::march::war_party_limit_of(alloc, cohort).spare
         }),
+        has_last_battle: own_battle.is_some(),
+        last_battle_id: own_battle.map_or(0, |b| wire_u32(b.battle)),
+        last_battle_turn: own_battle.map_or(0, |b| wire_u32(b.turn)),
+        last_battle_killed: own_battle.map_or(0, |b| b.killed),
+        last_battle_wounded: own_battle.map_or(0, |b| b.wounded),
+        last_battle_militia_killed: own_battle.map_or(0, |b| b.militia_killed),
+        last_battle_militia_wounded: own_battle.map_or(0, |b| b.militia_wounded),
+        last_battle_heal_turn: own_battle.map_or(0, |b| wire_u32(b.heal_turn)),
+        militia_can_answer: warrior_card
+            .as_ref()
+            .map_or(0, |(_, card)| card.militia_called as u32),
         culture_traits,
         culture_ancestor_pull,
         culture_drift_source_band: culture_drift.map_or(0, |pull| pull.source),
@@ -3978,6 +3991,11 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         culture_drift_delta: culture_drift.map_or(0.0, |pull| pull.delta.to_f32()),
         culture_break_away_risk,
     }
+}
+
+/// A tick on the wire's `uint` (saturating: a game does not run 4 billion turns).
+fn wire_u32(value: u64) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
 }
 
 /// **One crossing as the wire carries it** — the codes off the enums' own `wire_code`, a material's
@@ -4479,6 +4497,7 @@ mod tests {
             predators_kept_off: 0,
             last_cohesion: Default::default(),
             pending_war_shock: Default::default(),
+            last_camp_battle: None,
             wounds: Default::default(),
             last_leadership: Default::default(),
         }

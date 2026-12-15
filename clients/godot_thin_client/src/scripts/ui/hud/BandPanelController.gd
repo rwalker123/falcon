@@ -72,6 +72,8 @@ signal open_borders_requested(payload: Dictionary)
 # The tribe page's guard line was pressed: open the order of battle. Relayed to HudLayer's order-of-battle controller.
 ## The tribe page's guard link: the unit the order of battle opens on.
 signal order_of_battle_requested(unit_id: int)
+## A fight's link was pressed (the Militia card's loss line): open that battle's panel. `HudLayer` relays it to `BattleController.reopen`.
+signal battle_requested(battle_id: int)
 # The militia card's count stepper (`{ faction, band_id, militia }`, spelled by `Main.format_warrior_settings`) and its
 # war party form (`{ verb: war_party, faction, band_id, warriors, target_band, food? }`, spelled by
 # `Main.format_unit_order`): both relayed by HudLayer.
@@ -179,6 +181,8 @@ signal knowledge_requested
 signal band_verb_opened(mission: String)
 
 # --- Collaborators handed in by HudLayer (the SAME instances it holds) ---
+# `Callable(battle_id) -> bool`: whether that battle is still held (`BattleController.holds`), handed in by `HudLayer`. Unset = nothing is held.
+var _battle_holds := Callable()
 var _band_labor: HudBandLaborState = null
 # The party compose's quarry + autofill one-shots live on the shared compose state.
 var _compose: ComposeState = null
@@ -1524,6 +1528,9 @@ func _build_people_block(band: Dictionary) -> VBoxContainer:
     var wounds := _build_wounds_row(band)
     if wounds != null:
         block.add_child(wounds)
+    var battle_loss := _build_battle_loss_row(band)
+    if battle_loss != null:
+        block.add_child(battle_loss)
     if idle > 0:
         block.add_child(HudWidgets.build_idle_card(HudWorkVocab.IDLE_CARD_NUMBER_FORMAT % idle,
             HudWorkVocab.IDLE_CARD_REASON_BAND))
@@ -1563,6 +1570,28 @@ func _build_heart_rows(band: Dictionary) -> VBoxContainer:
         rows.add_child(_heart_row_label(HudWorkVocab.HEART_BOND_FORMAT % meter
             + HudWorkVocab.HEART_SEGMENT_SEPARATOR + seen, HudStyle.INK_DIM, tooltip))
     return rows
+
+## Whether the band's last camp battle is still this turn's: it has one and `BattleController` still holds it.
+func _last_battle_held(band: Dictionary) -> bool:
+    return MilitiaCard.has_last_battle(band) and _battle_holds.is_valid() \
+        and bool(_battle_holds.call(MilitiaCard.last_battle_id(band)))
+
+func set_battle_holds_provider(provider: Callable) -> void:
+    _battle_holds = provider
+
+## **THE CAMP'S LOSS IN WORK** (#975): ONE amber line under the PEOPLE key while the battle is held, the band's whole count of dead
+## (the battle panel's "yours" cost line) -- fewer hands at work that turn. Null when nothing fell or the turn has moved on.
+func _build_battle_loss_row(band: Dictionary) -> Label:
+    var killed := MilitiaCard.last_battle_killed(band)
+    if killed <= 0 or not _last_battle_held(band):
+        return null
+    var stamp := HudBattleVocab.turn_stamp(MilitiaCard.last_battle_turn(band))
+    var band_name := HudFormat.band_name(band)
+    var text := HudBattleVocab.PEOPLE_LOSS_ONE_FORMAT % [band_name, stamp] if killed == 1 \
+        else HudBattleVocab.PEOPLE_LOSS_FORMAT % [killed, band_name, stamp]
+    var row := _heart_row_label(text, HudStyle.WARN, HudBattleVocab.PEOPLE_LOSS_TOOLTIP)
+    row.name = HudBattleVocab.PEOPLE_LOSS_NODE
+    return row
 
 ## **THE BAND'S WOUNDED** (`docs/plan_battles.md`, "Scouts and wounds"): ONE amber line under the PEOPLE key, the
 ## wire's three counts with a short phrase each. Null when all three are 0 (nothing to say).
@@ -1945,6 +1974,12 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
     card.size_flags_vertical = Control.SIZE_FILL
     card.add_theme_stylebox_override("panel", HudStyle.role_card_stylebox())
     card.tooltip_text = HudBattleVocab.MILITIA_COUNT_TOOLTIP
+    var held := _last_battle_held(band)
+    var loss_text := MilitiaCard.loss_line(band, _band_labor.current_turn()) if held else ""
+    if loss_text == "":
+        var last_fight := MilitiaCard.last_fight_tooltip(band)
+        if last_fight != "":
+            card.tooltip_text += "\n" + last_fight
     var col := VBoxContainer.new()
     col.add_theme_constant_override("separation", HudWorkVocab.ROLE_CARD_SEPARATION)
     card.add_child(col)
@@ -1961,11 +1996,32 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
     stepper.name = "MilitiaStepper"
     stepper.alignment = BoxContainer.ALIGNMENT_CENTER
     stepper.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    HudWidgets.add_stepper_controls(stepper, count, count < cap,
+    var count_label := HudWidgets.add_stepper_controls(stepper, count, count < cap,
         func(n: int) -> void:
             militia_requested.emit({"faction": faction, "band_id": band_id, "militia": clampi(n, 0, cap)}),
         false, {}, HudWorkVocab.STEPPER_NO_IDLE_REASON)
+    if MilitiaCard.is_short_to_answer(band):
+        count_label.name = HudBattleVocab.SHORTFALL_NODE
+        count_label.text = MilitiaCard.shortfall_text(band)
+        count_label.add_theme_color_override("font_color", HudStyle.WARN)
+        HudWidgets.set_label_tooltip(count_label,
+            MilitiaCard.shortfall_tooltip(band, _band_labor.band_party_workers(band),
+                int(_band_labor.effective_role_workers(band, HudConst.LABOR_KIND_WARRIOR)["workers"])))
     col.add_child(stepper)
+    if loss_text != "":
+        var loss := Button.new()
+        loss.name = HudBattleVocab.LOSS_LINK_NODE
+        loss.text = loss_text
+        loss.tooltip_text = HudBattleVocab.LOSS_LINK_TOOLTIP
+        loss.focus_mode = Control.FOCUS_NONE
+        loss.alignment = HORIZONTAL_ALIGNMENT_LEFT
+        loss.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        loss.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        loss.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+        HudStyle.apply_link_button(loss, HudStyle.WARN)
+        var battle_id := MilitiaCard.last_battle_id(band)
+        loss.pressed.connect(func() -> void: battle_requested.emit(battle_id))
+        col.add_child(loss)
     var short := MilitiaCard.short_of(band)
     if short > 0:
         var alert := Button.new()

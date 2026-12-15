@@ -632,6 +632,19 @@ composes the label, and its N is the line's `killed=`. There is **one line per (
 Unit groups (no `unit=` token); a camp's `theirs_*` is every attacker, an attacking people's `theirs_*` is the camp's
 total, and in a field battle each people's `theirs_*` is the other peoples' sum.
 
+**The band keeps its last camp battle** (#975). `PopulationCohort::last_camp_battle: Option<LastCampBattle>` (saved,
+`SAVE_FORMAT_VERSION` 108) is written by `battle::record_last_camp_battle` in `resolve_battles` and in the camp side of
+`resolve_unit_battles`, after the turn's casualties: `{ battle, turn, killed, wounded, militia_killed, militia_wounded,
+heal_turn }`. `killed` / `wounded` are the same count as above (Army + Militia groups' ledgers plus `hidden_*`),
+read off the battle's cumulative ledgers, so one battle id accumulates across rounds and turns and a new id replaces the
+record; `turn` is the tick of the latest round (the feed's turn); `heal_turn` is that tick plus `wound_clock` from the latest
+turn that wounded anyone. Field battles never write it. It rides `PopulationCohortState` for own resident bands
+(`hasLastBattle`, `lastBattleId`, `lastBattleTurn`, `lastBattleKilled`, `lastBattleWounded`, `lastBattleMilitiaKilled`,
+`lastBattleMilitiaWounded`, `lastBattleHealTurn`, appended last) so the figure outlives the settled battle's one frame.
+`militiaCanAnswer` (appended last) is `Muster::militia_called` off the same `camp_preview` the Warrior card reads - the
+card's militia clamped to the workers in camp (wounded, unfit, warriors and posted-party workers out) - recomputed every
+frame. Pinned by `tests/battle_camp.rs` and `tests/battle_wire.rs`.
+
 ## Species fields
 
 `SpeciesDef.speed` (hexes a turn; `0` = never gives chase) is required positive for a **carnivore** with

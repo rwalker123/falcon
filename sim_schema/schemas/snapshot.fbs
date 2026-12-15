@@ -1836,6 +1836,20 @@ table PopulationCohortState {
   // Working-age workers not already soldiers (the Warrior row): the bound on a recon follow party and on a
   // war party's head count. Own resident bands only (0 elsewhere). Appended last.
   spareWorkers:uint = 0;
+  // The band's last camp battle (#975), own resident bands only; `hasLastBattle` false = none fought.
+  // `lastBattleKilled` / `lastBattleWounded` are the camp side's whole count (army + militia + the hidden
+  // people), `lastBattleMilitia*` the militia group's alone, `lastBattleTurn` the tick of its latest round
+  // and `lastBattleHealTurn` the turn its wounded are back. `militiaCanAnswer` is the militia the camp
+  // would call to a battle now (the muster's own called count). Appended last.
+  hasLastBattle:bool = false;
+  lastBattleId:uint = 0;
+  lastBattleTurn:uint = 0;
+  lastBattleKilled:uint = 0;
+  lastBattleWounded:uint = 0;
+  lastBattleMilitiaKilled:uint = 0;
+  lastBattleMilitiaWounded:uint = 0;
+  lastBattleHealTurn:uint = 0;
+  militiaCanAnswer:uint = 0;
 }
 
 

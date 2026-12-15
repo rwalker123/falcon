@@ -1787,6 +1787,26 @@ impl TransferLedger {
     }
 }
 
+/// **What the band's last camp battle cost it** (`PopulationCohort::last_camp_battle`): the camp
+/// side's whole count - the Army and Militia groups' ledgers plus the hidden people the strays reached -
+/// the same figure the battle panel's "yours" line shows. The same battle id accumulates across rounds
+/// and turns; a new id replaces the record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastCampBattle {
+    /// The battle's id (`BattleId.0`, never 0).
+    pub battle: u64,
+    /// The simulation tick of its latest round (the turn the event feed labels).
+    pub turn: u64,
+    /// The camp side's dead and wounded over the battle, whole.
+    pub killed: u32,
+    pub wounded: u32,
+    /// Of those, the Militia group's alone.
+    pub militia_killed: u32,
+    pub militia_wounded: u32,
+    /// The turn this battle's latest wounded are back at work (`wound_clock` from the latest wounding).
+    pub heal_turn: u64,
+}
+
 /// Population representation bound to a home tile.
 #[derive(Component, Debug, Clone, Serialize, Deserialize)]
 pub struct PopulationCohort {
@@ -1944,6 +1964,10 @@ pub struct PopulationCohort {
     /// (`war.camp_taken_morale_shock`) and per warrior lost (`war.warrior_lost_morale_shock`), spent by
     /// `simulate_population` as the `war` morale contribution on its next pass and then zeroed.
     pub pending_war_shock: Scalar,
+    /// **The band's last camp battle and what it cost** (#975): `None` until a battle has been fought
+    /// at this camp. Written by the battle systems every turn a round is fought, so the band page
+    /// still says "6 fell at the gates (T2)" once the settled battle has left the wire.
+    pub last_camp_battle: Option<LastCampBattle>,
     /// **The band's wounded and what wounds left behind** (`crate::wounds`): the wounded by turns
     /// to heal, and the people who can never fight or never work again. Wounded people stay in the
     /// working bracket (they eat); the pools staffing, labor and the muster read are

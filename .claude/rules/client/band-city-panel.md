@@ -2673,6 +2673,19 @@ tribe (`war_party_requested`, spelled `war_party <f> <band> <count> <target> [fo
 stance, front, break choice, army count or Order of battle link on it; the link lives on the tribe page's
 guard line. Strings and tokens are `hud_battle_vocab.gd`.
 
+**The Militia card says what the last fight cost** (#975). The cohort's `has_last_battle` / `last_battle_*` / `militia_can_answer`
+keys are read by `MilitiaCard`'s static readers. **"This turn" is ONE rule: `BattleController.holds(id)`** (a settled battle
+until the turn changes, an ongoing one while it lasts); `HudLayer` hands it to `BandPanelController.set_battle_holds_provider`
+and to `AttentionController.set_battle_hooks`. While held, the card shows a link button under the stepper
+(`MilitiaLossLink`, `MilitiaCard.loss_line`): `6 fell at the gates (T2) · 6 workers took their place · 1 wounded, back in 3 turns`,
+built from the MILITIA group's figures; `took their place` only when `militia_can_answer >= militia`, `back in N` = `last_battle_heal_turn`
+less the current turn, every 0 part dropped. The press emits `BandPanelController.battle_requested(id)`, which `HudLayer` relays to
+`BattleController.reopen`. `T<n>` is `HudBattleVocab.turn_stamp(last_battle_turn)`, the event feed's stamp (`TURN_STAMP_FORMAT`; the tick
+is the turn). Once the battle is not held, the line goes and the card's tooltip gains `Last fight: ...`. **When `militia_can_answer < militia`
+the stepper's number reads `10 set · 8 can answer`** (`MilitiaShortfall`, amber); its tooltip names only the non-zero causes among `wounded`,
+`unfit_to_fight`, `band_party_workers` and the Warrior row (`effective_role_workers`, passed into `MilitiaCard.shortfall_tooltip`). The PEOPLE block gets an amber
+`BattleLossRow` beside the wounds row while held: `−7 workers: fell at Rushford (T2)` from `last_battle_killed`, the band's whole count.
+
 **The battle panel's per-group detail line** (`BattlePanel._build_detail_row`, node `Detail_<kind>`) sits
 under each group's row: its skill tier word (`SkillWord_<kind>`, none on the pack), a thin tiredness bar
 (`Tired_<kind>`, amber past `BATTLE_TIRED_WARN_SHARE`, the tooltip states the percent) and, on the army and

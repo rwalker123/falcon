@@ -24,6 +24,19 @@ const MILITIA_SHORT_KEY := "militia_short"
 const ARMY_SKILL_TIER_KEY := "army_skill_tier"
 const MILITIA_SKILL_TIER_KEY := "militia_skill_tier"
 
+## **THE BAND'S LAST CAMP BATTLE** (#975): whether it fought one, which, the sim tick of its latest round, the camp side's whole
+## count of dead and wounded (groups plus the hidden people -- the battle panel's "yours" cost line), the militia group's alone,
+## the turn the wounded are back, and the militia the muster would call if the camp were attacked now.
+const HAS_LAST_BATTLE_KEY := "has_last_battle"
+const LAST_BATTLE_ID_KEY := "last_battle_id"
+const LAST_BATTLE_TURN_KEY := "last_battle_turn"
+const LAST_BATTLE_KILLED_KEY := "last_battle_killed"
+const LAST_BATTLE_WOUNDED_KEY := "last_battle_wounded"
+const LAST_BATTLE_MILITIA_KILLED_KEY := "last_battle_militia_killed"
+const LAST_BATTLE_MILITIA_WOUNDED_KEY := "last_battle_militia_wounded"
+const LAST_BATTLE_HEAL_TURN_KEY := "last_battle_heal_turn"
+const MILITIA_CAN_ANSWER_KEY := "militia_can_answer"
+
 # ---- The wire: the `battles` section (`dict/battles.rs`) -------------------------------------------
 
 const BATTLES_KEY := "battles"
@@ -88,6 +101,42 @@ const MILITIA_LEVIED_FORMAT := "%d of %s's people serve as soldiers, levied by %
 const MILITIA_LEVIED_ONE_FORMAT := "1 of %s's people serves as a soldier, levied by %s."
 const MILITIA_LEVY_UNNAMED := "the tribe"
 const MILITIA_EQUIPMENT_TITLE := "MILITIA EQUIPMENT"
+
+# ---- The Militia card's loss line, shortfall and tooltips (#975) ------------------------------------------------
+
+## `6 fell at the gates (T2)` -- the dead and the turn stamp (`turn_stamp`).
+const LOSS_FELL_FORMAT := "%d fell at the gates (%s)"
+## `6 workers took their place` -- only said when the setting can still be met; the one-worker form reads on its own.
+const LOSS_REPLACED_FORMAT := "%d workers took their place"
+const LOSS_REPLACED_ONE := "1 worker took their place"
+## `1 wounded, back in 3 turns`; a wound that heals this turn or has no date reads `1 wounded`.
+const LOSS_WOUNDED_FORMAT := "%d wounded"
+const LOSS_WOUNDED_BACK_FORMAT := "%d wounded, back in %d turns"
+const LOSS_WOUNDED_BACK_ONE_FORMAT := "%d wounded, back in 1 turn"
+const LOSS_PART_SEPARATOR := " · "
+const LOSS_LINK_NODE := "MilitiaLossLink"
+const LOSS_LINK_TOOLTIP := "Open the fight in the battle panel."
+## The card's tooltip once the turn has moved on: the line folds into it.
+const LOSS_TOOLTIP_FORMAT := "Last fight: %s"
+## The count when fewer can answer than are set: `10 set · 8 can answer`, amber.
+const SHORTFALL_FORMAT := "%d set · %d can answer"
+const SHORTFALL_NODE := "MilitiaShortfall"
+const SHORTFALL_TOOLTIP_FORMAT := "Not every worker set can answer the call: %s."
+const SHORTFALL_TOOLTIP_FALLBACK := "fewer working people in camp than the setting"
+const SHORTFALL_CAUSE_WOUNDED_FORMAT := "%d wounded"
+const SHORTFALL_CAUSE_UNFIT_FORMAT := "%d unfit to fight"
+const SHORTFALL_CAUSE_AWAY_FORMAT := "%d away on parties"
+const SHORTFALL_CAUSE_WARRIORS_FORMAT := "%d serving as warriors"
+const SHORTFALL_CAUSE_SEPARATOR := ", "
+## The PEOPLE block's line while the battle is held: `−6 workers: fell at Rushford (T2)`.
+const PEOPLE_LOSS_FORMAT := "−%d workers: fell at %s (%s)"
+const PEOPLE_LOSS_ONE_FORMAT := "−1 worker: fell at %s (%s)"
+const PEOPLE_LOSS_NODE := "BattleLossRow"
+const PEOPLE_LOSS_TOOLTIP := "The camp's whole loss in its last fight. The dead were workers, so there are fewer hands at work."
+
+## The turn stamp the event feed uses for a tick (`T2`): `last_battle_turn` is that tick.
+static func turn_stamp(tick: int) -> String:
+	return HudEventVocab.TURN_STAMP_FORMAT % tick
 const WAR_PARTY_BUTTON := "War party…"
 const WAR_PARTY_TOOLTIP := "Send some of the militia to raid another people's band. They do no work while away."
 const WAR_PARTY_TITLE := "WAR PARTY"

@@ -1093,6 +1093,12 @@ func _ready() -> void:
         # The Deny pick's hover banner prices the herd under the pointer through the same seam.
         _targeting.refresh_hover())
     _turnorb.focus_requested.connect(_attention.on_turn_orb_focus)
+    # The fight's cost on the orb and the Militia card reads ONE rule for "this turn": whether the battle controller still holds
+    # the battle. The orb's Jump opens its panel through the same `reopen`.
+    _attention.set_battle_hooks(func(id: int) -> bool: return _battles.holds(id),
+        func(id: int) -> bool: return _battles.reopen(id))
+    _bandpanel.set_battle_holds_provider(func(id: int) -> bool: return _battles.holds(id))
+    _bandpanel.battle_requested.connect(func(id: int) -> void: _battles.reopen(id))
     # The selection drawer's render dispatch. Constructed AFTER `_bandpanel` + `_drawercompose` (it
     # dispatches into both) and handed the SAME selection/labor models, the sibling controllers, the
     # HUD CanvasLayer as the host its fit awaits a frame through (a RefCounted has no `get_tree()`), the

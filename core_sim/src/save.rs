@@ -202,7 +202,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 105 | The raid food forfeit is retired (#981): `LaborAllocation` lost `last_raid_forfeit`; a version-104 blob carries it |
 /// | 106 | Armies assemble before they march (#969): `MarchPhase` gained `Assembling { since_turn }`, the phase a raised unit spends its first turn in at its own camp; a version-105 blob lacks it |
 /// | 107 | One battle count (#974): a battle gained `hidden_killed` / `hidden_wounded` (the camp's hidden people lost over its life, whole) and each round-log row the same, cumulative; a version-106 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 107;
+/// | 108 | Last camp battle (#975): `PopulationCohort` gained `last_camp_battle` (`LastCampBattle`: the battle id, its latest turn, the camp side's dead and wounded, the militia's, the heal turn); a version-107 blob lacks it |
+pub const SAVE_FORMAT_VERSION: u32 = 108;
 
 /// gzip level for the payload document.
 ///

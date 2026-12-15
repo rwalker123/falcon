@@ -2150,6 +2150,26 @@ pub struct PopulationCohortState {
     /// Working-age workers not already soldiers: the bound on a recon follow party. Appended last.
     #[serde(default)]
     pub spare_workers: u32,
+    /// The band's last camp battle (#975); `false` until one was fought. Appended last.
+    #[serde(default)]
+    pub has_last_battle: bool,
+    #[serde(default)]
+    pub last_battle_id: u32,
+    #[serde(default)]
+    pub last_battle_turn: u32,
+    #[serde(default)]
+    pub last_battle_killed: u32,
+    #[serde(default)]
+    pub last_battle_wounded: u32,
+    #[serde(default)]
+    pub last_battle_militia_killed: u32,
+    #[serde(default)]
+    pub last_battle_militia_wounded: u32,
+    #[serde(default)]
+    pub last_battle_heal_turn: u32,
+    /// The militia the camp would call to a battle now. Appended last.
+    #[serde(default)]
+    pub militia_can_answer: u32,
 }
 
 /// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).

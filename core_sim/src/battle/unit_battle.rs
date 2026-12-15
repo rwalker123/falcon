@@ -455,6 +455,13 @@ fn fight_camp(
             crate::wounds::wound_clock(combat.war.wound_heal_turns),
         );
         belief.credit_deaths(camp_pos, died.to_f32(), belief_cfg);
+        super::record_last_camp_battle(
+            &mut cohort,
+            battle,
+            tick,
+            totals.people_wounded > 0.0,
+            &combat.war,
+        );
         // Warriors lost at the camp shake the band (`war.warrior_lost_morale_shock` each).
         let warriors_lost: f32 = reports
             .iter()
