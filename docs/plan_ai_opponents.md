@@ -131,8 +131,12 @@ pressing it:
 | **Trade / commerce** | Goods others want, and the exchanges that move them | A constraint, plus a good to trade |
 | **Faith** | (the faith system's own ends, once it exists) | A constraint |
 
-A people's character is the **combination**. Militaristic can be **expansionist** or **not
-expansionist**: one military people takes ground, another holds what it has and fights to defend it.
+A people's character is the **combination** of its primary stances.
+
+**Expansion is a modifier, not a stance.** Any stance can be expansionist or not. An expansionist
+military people takes ground by force. A non-expansionist one holds what it has and fights to defend
+it. An expansionist growth people claims new ground to feed more people. An expansionist trading
+people reaches for new partners and routes.
 
 ### Stances shift with circumstances, and go back when the trigger clears
 
@@ -172,17 +176,34 @@ The Stellaris split below still holds, with new contents:
 - **Archetype** — the primary stance(s), a small named set. Discrete.
 - **Behaviors** — booleans that gate whole action classes. *Will* it raid? *Will* it trade?
   Unchanged.
-- **Modifiers** — numeric weights on evaluation *within* a purpose. How large a reserve. How readily
-  it fights. Continuous.
+- **Modifiers** — values that shape choices *within* a purpose. Kept to the few that change a
+  decision the AI actually makes:
+
+| Modifier | What it decides | Applies to |
+|---|---|---|
+| `expansionist` | Whether the people takes new ground for its purpose, or holds what it has | Every stance |
+| `reserve_turns` | How many turns of need the larder keeps in hand. Under Growth it is a floor beneath the surplus; under every other stance it is the whole of the food goal | Every stance |
+| `fight_odds` | The strength ratio it wants before it attacks. Low is bold, high is cautious | Military, and any stance shifted to Military |
+| `commitment` | The margin a new stance must win by before it replaces the one in force (the hysteresis below) | Every stance |
+
+**Army size is not a modifier.** It follows the goal layer's intentions (above), so a profile never
+names a number of soldiers. **Trade and Faith carry no modifiers yet**: `Dealings` makes no offers and
+there is no faith system, so a number for them would steer nothing. Each gets its modifiers when the
+system it steers exists.
+
+`reserve_turns`, `fight_odds` and `commitment` replace values the profile already carries
+(`goals.runway_turns`, `weights.war_appetite`, `commitment`). The `weights` block goes: its
+`food_security` and `land_claim` are the two routes to food this section retires.
 
 As a config file, `ai_profiles.json`, belonging to `sim_ai`, because the simulation has no business
-knowing it exists. An illustration of the shape only (the modifier keys are open, below):
+knowing it exists. An illustration:
 
 ```json
 {
   "warband": {
-    "stances": ["military", "expansion"],
+    "stances": ["military"],
     "behaviors": { "will_raid": true, "will_trade": false },
+    "modifiers": { "expansionist": true, "reserve_turns": 6, "fight_odds": 1.2 },
     "commitment": 0.7
   }
 }
@@ -196,8 +217,9 @@ knowing it exists. An illustration of the shape only (the modifier keys are open
 - **Trade** has a `Dealings` specialist that answers every dealing addressed to its people. It never
   makes an offer.
 - **Faith** has no system in the simulation.
-- **Expansion** is today's `Land` specialist, which ranks ground by food. As a purpose it needs rules
-  about territory: claiming and holding ground.
+- **Expansion** has today's `Land` specialist, which ranks ground by food. As a modifier it needs
+  rules about territory for each stance: which ground a growth, military or trading people claims,
+  and how it holds it.
 
 ### ⛔ Flavors alone produce noise, not character
 
@@ -222,12 +244,10 @@ randomness, then blames the weights, which are innocent.
 
 ### Open questions
 
-- **What counts as a trigger**, and who reads it? The obvious first one is a threat: a foreign army in
-  sight, or a band attacked. Whether others exist (famine, a trade partner lost) is undecided.
-- **Is Expansion a stance of its own, or a modifier on the others?** The table treats it as a stance
-  that combines with Military. Growth could be expansionist too.
-- **The modifiers.** Which numbers a profile carries within each purpose (the reserve, the readiness
-  to fight) is not yet decided.
+- **Which circumstances are triggers** that shift a stance? The recommended start is one: a threat,
+  meaning a foreign army within reach or a band attacked. It shifts the people to Military and clears
+  after a run of quiet turns (a lever). Famine is not a trigger: hunger is `Food`'s alarm under every
+  stance already, and making it a stance would turn every people into Growth whenever it is hungry.
 - **Faith** waits on a faith system in the simulation.
 
 ## 5. The LLM

@@ -148,7 +148,7 @@ lasts until the payoff (§4, the projection ledger), and that judgement needs th
 against.
 
 > **Superseded in design:** `plan_ai_opponents.md` §4 replaces the stance set below. Stances are a
-> people's *purposes* (Growth, Military, Trade, Faith, with Expansion combining with them), and
+> people's *purposes* (Growth, Military, Trade, Faith, any of them expansionist or not), and
 > food's goals are derived from them. A shifted stance returns to the profile's primary stance(s)
 > when its trigger clears. The v1 set and `ConstantStance` below are what is built today.
 
