@@ -360,6 +360,39 @@ struct SplitSite {
     net: f32,
     /// The site's settled income for the crew — what the reason quotes.
     income: f32,
+    /// The lowest the child's projected stock falls over the horizon.
+    trough: f32,
+}
+
+/// **The site search's answer**, [`Food::split_option`]: where a split would send a child and
+/// what it would be. Read by *split to feed* and by the LLM probe's digest.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SplitOption {
+    pub target: Tile,
+    pub distance: u32,
+    /// The child's crew, in working-age hands.
+    pub crew: u32,
+    /// Beyond `split_search_tiles` — the far ring.
+    pub far: bool,
+    /// The child's projected net income per turn once the site's series settles.
+    pub child_net_per_turn: f32,
+    /// The lowest the child's projected stock falls over the horizon.
+    pub child_trough: f32,
+}
+
+/// **Why no split can be offered**, in the order the search checks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum NoSplit {
+    /// The parent cannot spare the sim's founding crew and keep its own floor.
+    BelowFoundingFloors { working_age: u32, needed: u32 },
+    /// A split of this band is already waiting for its child.
+    SplitPending,
+    /// The sim refused a split of this band at this size or larger.
+    RefusedAtThisSize,
+    /// The band is itself a child still walking to its site, or on the road.
+    WalkingChild,
+    /// No discovered, workable, free site within `reach_tiles` would feed a child on its own.
+    NoFeasibleSite { reach_tiles: u32 },
 }
 
 /// **The keeping a band already owes and the hands already paying it** ([`Food::keeping_owed`]),
@@ -1312,6 +1345,75 @@ impl Food {
         if self.room_wanted(view, plan, band) {
             return None;
         }
+        let cap = self.split_gates(memory, band).ok()?;
+        let book = Self::book(band);
+        let horizon = self.floors.projection_horizon_turns;
+        let after = project(&book, carried, horizon);
+        if after.net_after >= 0.0 && after.runway_at_end >= goals.runway_turns {
+            return None;
+        }
+        let site = self.split_site(view, memory, band, cap).ok()?;
+        let crew = site.crew;
+        let travel = site.distance.div_ceil(BAND_MOVE_TILES_PER_TURN);
+        // The hands leave the parent's rows, lowest-paying first (its idle ones cost nothing).
+        let mut rows = Self::rows_ascending(memory, band, ROLE_HUNT);
+        rows.extend(Self::rows_ascending(memory, band, ROLE_FORAGE));
+        rows.sort_by(|a, b| {
+            Self::row_rate(memory, band, a).total_cmp(&Self::row_rate(memory, band, b))
+        });
+        let drawn = self.draw(
+            view,
+            memory,
+            band,
+            &Self::surplus_rows(memory, band),
+            &rows,
+            &[],
+            crew,
+            band.idle_workers,
+        );
+        // What the parent keeps: the rows drawn are lost, the mouths that leave are gained.
+        let change = Reassignment {
+            income_lost: drawn.income_lost,
+            income_gained: Self::crew_share(band, crew) * band.food_need,
+            payoff_turn: 0,
+        };
+        let after_split = project_all(&book, &[*carried, change], horizon);
+        let target = site.tile;
+        let commands = vec![CommandPayload::SplitBand {
+            faction_id: self.faction,
+            band_id: Some(band.band_id),
+            workers: crew,
+        }];
+        let proposal = Proposal {
+            cost: Cost::claimed(0, band.band_id, &commands),
+            commands,
+            intent: intent_key(SPECIALIST_FOOD, INTENT_SPLIT, band.band_id),
+            score: goal_progress(&goals, &after, &after_split) * self.weight,
+            reason: format!(
+                "{REASON_SPLIT_TO_FEED}: {crew} toward {},{} taking {:.1}/turn from t{travel} [{}]",
+                target.x,
+                target.y,
+                site.income,
+                ledger_note(&after_split)
+            ),
+            memo: Some(Memo::Split {
+                band: band.band_id,
+                target,
+                workers: crew,
+            }),
+            standing: false,
+        };
+        Some((proposal, change))
+    }
+
+    /// **The memory gates of *split to feed***: the most the parent may give up (`working_age −
+    /// founding_parent_min_workers`), or why it may give up nothing — below the sim's founding
+    /// floors, a split pending, one refused at this size, a child still walking.
+    fn split_gates(
+        &self,
+        memory: &SeatMemory,
+        band: &PopulationCohortState,
+    ) -> Result<u32, NoSplit> {
         // The most the parent may give up.
         let cap = band
             .working_age
@@ -1323,20 +1425,32 @@ impl Food {
         // Not a child still walking to the site it was split toward: its book on the road reads
         // no income at all, which is the walk, not ground that cannot feed it — the same
         // reading that keeps *negative income* off it.
-        if band.is_traveling
-            || memory.pending_split(band.band_id).is_some()
-            || memory.born_by_split(band.band_id).is_some()
-            || refused_at_this_size
-            || cap < band.founding_min_workers
-        {
-            return None;
+        if band.is_traveling || memory.born_by_split(band.band_id).is_some() {
+            Err(NoSplit::WalkingChild)
+        } else if memory.pending_split(band.band_id).is_some() {
+            Err(NoSplit::SplitPending)
+        } else if refused_at_this_size {
+            Err(NoSplit::RefusedAtThisSize)
+        } else if cap < band.founding_min_workers {
+            Err(NoSplit::BelowFoundingFloors {
+                working_age: band.working_age,
+                needed: band.founding_min_workers + band.founding_parent_min_workers,
+            })
+        } else {
+            Ok(cap)
         }
-        let book = Self::book(band);
+    }
+
+    /// **The site search of *split to feed***: the best feasible site for a child of at most `cap`
+    /// hands, near ring before far, the child's projected net ranking within a ring.
+    fn split_site(
+        &self,
+        view: &SeatView,
+        memory: &SeatMemory,
+        band: &PopulationCohortState,
+        cap: u32,
+    ) -> Result<SplitSite, NoSplit> {
         let horizon = self.floors.projection_horizon_turns;
-        let after = project(&book, carried, horizon);
-        if after.net_after >= 0.0 && after.runway_at_end >= goals.runway_turns {
-            return None;
-        }
         let grid = view.grid();
         let here = band_tile(band);
         // **A site is one child's.** The crew is sized to the site's sustained hands, so a site
@@ -1405,6 +1519,7 @@ impl Food {
                     crew,
                     net: projection.net_after,
                     income,
+                    trough: projection.trough.0,
                 })
             })
             .collect();
@@ -1414,58 +1529,30 @@ impl Food {
                 .then_with(|| b.net.total_cmp(&a.net))
                 .then_with(|| a.distance.cmp(&b.distance))
         });
-        let site = sites.into_iter().next()?;
-        let crew = site.crew;
-        let travel = site.distance.div_ceil(BAND_MOVE_TILES_PER_TURN);
-        // The hands leave the parent's rows, lowest-paying first (its idle ones cost nothing).
-        let mut rows = Self::rows_ascending(memory, band, ROLE_HUNT);
-        rows.extend(Self::rows_ascending(memory, band, ROLE_FORAGE));
-        rows.sort_by(|a, b| {
-            Self::row_rate(memory, band, a).total_cmp(&Self::row_rate(memory, band, b))
-        });
-        let drawn = self.draw(
-            view,
-            memory,
-            band,
-            &Self::surplus_rows(memory, band),
-            &rows,
-            &[],
-            crew,
-            band.idle_workers,
-        );
-        // What the parent keeps: the rows drawn are lost, the mouths that leave are gained.
-        let change = Reassignment {
-            income_lost: drawn.income_lost,
-            income_gained: Self::crew_share(band, crew) * band.food_need,
-            payoff_turn: 0,
-        };
-        let after_split = project_all(&book, &[*carried, change], horizon);
-        let target = site.tile;
-        let commands = vec![CommandPayload::SplitBand {
-            faction_id: self.faction,
-            band_id: Some(band.band_id),
-            workers: crew,
-        }];
-        let proposal = Proposal {
-            cost: Cost::claimed(0, band.band_id, &commands),
-            commands,
-            intent: intent_key(SPECIALIST_FOOD, INTENT_SPLIT, band.band_id),
-            score: goal_progress(&goals, &after, &after_split) * self.weight,
-            reason: format!(
-                "{REASON_SPLIT_TO_FEED}: {crew} toward {},{} taking {:.1}/turn from t{travel} [{}]",
-                target.x,
-                target.y,
-                site.income,
-                ledger_note(&after_split)
-            ),
-            memo: Some(Memo::Split {
-                band: band.band_id,
-                target,
-                workers: crew,
-            }),
-            standing: false,
-        };
-        Some((proposal, change))
+        sites.into_iter().next().ok_or(NoSplit::NoFeasibleSite {
+            reach_tiles: self.floors.split_reach_tiles,
+        })
+    }
+
+    /// **Where a split of `band` would send a child, and what it would be** — the memory gates and
+    /// the site search of rule 3 without its need test (the rule fires only on a band the
+    /// ledger says is short; this answers whether a split is *possible*). Probe-facing.
+    pub(crate) fn split_option(
+        &self,
+        view: &SeatView,
+        memory: &SeatMemory,
+        band: &PopulationCohortState,
+    ) -> Result<SplitOption, NoSplit> {
+        let cap = self.split_gates(memory, band)?;
+        let site = self.split_site(view, memory, band, cap)?;
+        Ok(SplitOption {
+            target: site.tile,
+            distance: site.distance,
+            crew: site.crew,
+            far: site.far,
+            child_net_per_turn: site.net,
+            child_trough: site.trough,
+        })
     }
 
     /// The share of `band` a child of `crew` working-age hands is: what it takes of the larder

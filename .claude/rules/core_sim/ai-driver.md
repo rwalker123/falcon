@@ -1991,9 +1991,13 @@ the roster's other ids. The record of the last `KEPT_RUNS` sessions is kept.
 A feasibility harness for `plan_ai_opponents.md` §5's goal-layer LLM. **Nothing in it is on a
 decision path**: the brain, the bench and the turn loop never call it.
 
-- **The reply type** is `LlmPlan { stance, food, land, food_goals, reason }`, where `food` and
-  `land` are `SpecialistBudget { worker_share, priority }` and `food_goals` is `LlmFoodGoals
-  { net_income_per_turn, runway_turns, ground_rung }`. Every struct is `deny_unknown_fields`.
+- **The reply type** is `LlmPlan { stance, food, land, food_goals, bands, reason }`, where:
+  - `food` and `land` are `SpecialistBudget { worker_share, priority }`;
+  - `food_goals` is `LlmFoodGoals { net_income_per_turn, runway_turns, ground_rung }`;
+  - `bands` is one `BandChoice { band, choice: split | hold }` per band the report lists, at most
+    `MAX_BANDS`.
+
+  Every struct is `deny_unknown_fields`.
   `llm_plan_schema_text()` is the JSON schema handed to the model as Ollama's `format`. It is
   inlined (no `$ref`) and keeps the field order, stance first and `reason` last, so a constrained
   decoder writes the numbers before the justification. That order is why `schemars` carries
@@ -2001,14 +2005,27 @@ decision path**: the brain, the bench and the turn loop never call it.
 - **The ranges are named constants** (`SHARE_*`, `PRIORITY_*`, `INCOME_GOAL_*`, `RUNWAY_GOAL_*`,
   `REASON_MAX_CHARS`). The `#[schemars(range)]` literals are pinned to them by a test.
   `LlmPlan::violations` lists every value out of range, plus shares that do not sum to `1 ±
-  SHARE_SUM_TOLERANCE`.
+  SHARE_SUM_TOLERANCE`. `band_violations` checks `bands` against the report's own list. It
+  reports a band that is unknown, missing or given twice, and a split chosen where the report
+  said none was possible.
 - **The digest** (`digest`) is the one-page report the model reads. It contains:
   - the profile as prose (`personality_prose`, generated from the keys, never written per
     profile);
-  - the food book (from `food_need`, not `food_consumption`) and one line per resident band;
+  - the food book (from `food_need`, not `food_consumption`);
+  - a `BANDS` block for each resident band (`band_reports`). It gives the band's book, then
+    `Ground here` (the sustained take of the food sites in reach, from `cluster_take_sustained`,
+    patches only), then `Split`. The `Split` line is the option `Food::split_option` finds, or
+    the `NoSplit` reason in words;
   - people, land and knowledge;
   - the alarms since the last plan;
   - the plan in force with its reason.
+- **`Food::split_option`** is *split to feed*'s site search without its need gate. It returns a
+  `SplitOption { target, distance, crew, far, child_net_per_turn, child_trough }` or a `NoSplit`
+  (`BelowFoundingFloors`, `SplitPending`, `RefusedAtThisSize`, `WalkingChild`,
+  `NoFeasibleSite`). The rule itself calls `split_gates`, then its need gate, then `split_site`,
+  so the extraction changed nothing; the bench `--check` passed unchanged. The option answers
+  "could this band split, and where", not "would the rule fire". A fed band can therefore have
+  an option the rule never takes.
 - **`fallback_plan`** is what `ConstantStance` would adopt. Both read
   `ConstantStance::standing_plan`, the base plan with the latest alarm's budget shift, so a
   model's plan can be compared to the fallback's.
@@ -2021,18 +2038,35 @@ decision path**: the brain, the bench and the turn loop never call it.
     any profile's `food_short` alarm fires. That alarm is `Food::alarm`, the specialist's own
     rule.
   - `land_short` is not derived offline.
+  - **The view is each tick's first frame** (`TickPoint::First`), the frame a live seat acts on.
+    `import` reads `TickPoint::Last`, the world after the tick's commands. Read at the last
+    frame, a rule's split at T showed the band already smaller and "not possible".
+  - **The offline memory** is one `SeatMemory` per profile, built as `UtilityBrain` builds it
+    and fed `observe` plus `refresh_crew_takes` with the `Unasked` oracle each tick. Herds
+    therefore have no crew-take curve and are not food sources, so the food figures cover
+    patches only. The memory never learns the seat's accepted intents, so it holds no pending
+    split. On the tick after a band's split, the offline option names the first site again,
+    where the live rule had moved on to a second one.
+  - `--ticks split --seat-log <seat log dir> --played-profile <id>` picks every tick at which the
+    played seat's rules split a band (accepted `food:split:<band>` / `land:split:<band>` in its
+    `decisions.jsonl`). It adds up to `SPLIT_HOLD_SAMPLE` evenly spread ticks where a band had a
+    split option and the rules held. Each `index.json` entry carries `bands: [{band,
+    split_possible, rules}]`, with `rules` filled for the played profile only.
   - `--no-current-plan` writes each report with `NO_PLAN_YET` as its plan section. A model shown
     the fallback plan, under a prompt that asks it to keep the plan stable, copies that plan, so
     the plan it would choose on its own is read from a report with none in force.
-- **`sim_ai llm-check <file>`** parses one model reply through the Rust type. It prints `{parsed,
+- **`sim_ai llm-check <file> [--bands <band:possible,…>]`** parses one model reply through the
+  Rust type, and with `--bands` adds `band_violations`. It prints `{parsed,
   error, violations, plan}` and always exits 0, so the runner does not re-implement the parse.
 - **The runner** is `scripts/llm_orchestrator_probe.py`. It needs only the Python standard
   library and an Ollama on `localhost:11434`. It is called as `--dir <llm-digest out>…
   --models a,b`, where `--dir` repeats and each directory is a situation. For every model ×
-  digest it sends `/api/chat` with `stream: false`, `think: false`, temperature 0.2 and a fixed
-  seed. It writes `runs/<stamp>/results.jsonl`, `table.md` (plans side by side, with the
-  fallback) and `summary.md` (parse rate, range violations, latency against `DECIDE_BUDGET`,
-  profile divergence).
+  digest it sends `/api/chat` with `stream: false`, temperature 0.2, a fixed seed and `think`
+  from `--think` (default `false`). It writes `runs/<stamp>/results.jsonl`, `table.md` (plans
+  side by side, with the fallback and each band's choice beside the rules') and `summary.md`. The
+  summary gives parse rate, range violations, latency against `DECIDE_BUDGET` and profile
+  divergence. Where the reports carry bands, it adds splits chosen per split option by profile,
+  agreement with the rules, and splits chosen where none was possible.
   - Models run one at a time and each is unloaded after its batch.
   - A seed's frames come from `SIM_RECORD_DIR=<dir> sim_ai bench --seeds <one seed> …`. Use one
     record directory per seed, because each bench seed is a new server whose world epoch starts

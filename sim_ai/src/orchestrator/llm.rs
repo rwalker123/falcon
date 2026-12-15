@@ -14,13 +14,16 @@ use serde::{Deserialize, Serialize};
 
 use super::constant::ConstantStance;
 use super::{Alarm, GroundRung, Plan, Stance};
+use crate::geometry::Tile;
 use crate::instruments::scoreboard::{ScoreRow, DEATH_CAUSE_HUNGER, NOT_FOOD_LIMITED_TURNS};
 use crate::profile::{
     AiProfile, WEIGHT_CONTACT_SEEKING, WEIGHT_FOOD_SECURITY, WEIGHT_LAND_CLAIM, WEIGHT_WAR_APPETITE,
 };
-use crate::specialists::food::{ROLE_FORAGE, ROLE_HUNT};
+use crate::specialists::food::{
+    cluster_take_sustained, Food, NoSplit, SplitOption, ROLE_FORAGE, ROLE_HUNT,
+};
 use crate::specialists::{SpecialistId, SPECIALIST_FOOD, SPECIALIST_LAND};
-use crate::view::{SeatView, VISIBILITY_ACTIVE, VISIBILITY_DISCOVERED};
+use crate::view::{band_tile, SeatMemory, SeatView, VISIBILITY_ACTIVE, VISIBILITY_DISCOVERED};
 
 /// A worker share is a fraction of the people's working-age hands.
 pub const SHARE_MIN: f32 = 0.0;
@@ -36,6 +39,8 @@ pub const INCOME_GOAL_MAX: f32 = 5.0;
 /// The runway goal, in turns of food in the smallest larder.
 pub const RUNWAY_GOAL_MIN: f32 = 1.0;
 pub const RUNWAY_GOAL_MAX: f32 = 40.0;
+/// The most band entries a reply may carry (the schema's `maxItems`; a seat rarely holds more).
+pub const MAX_BANDS: usize = 16;
 /// The longest reason the schema admits, in characters.
 pub const REASON_MAX_CHARS: usize = 240;
 
@@ -87,6 +92,26 @@ pub struct LlmFoodGoals {
     pub ground_rung: GroundRung,
 }
 
+/// What to do with one band this turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SplitChoice {
+    // split: send the workers the report names to found a new band. hold: keep the band together.
+    Split,
+    Hold,
+}
+
+/// One band's decision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BandChoice {
+    /// The band's number, as listed under BANDS in the report.
+    pub band: u64,
+    /// split sends the workers the report names to found a new band at the site it names; hold
+    /// keeps the band together. Only choose split where the report says a split is possible.
+    pub choice: SplitChoice,
+}
+
 /// **The model's whole reply**: the plan for the next few turns. Fields are in decision order —
 /// the numbers come before the justification.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -102,6 +127,9 @@ pub struct LlmPlan {
     pub land: SpecialistBudget,
     /// What Food is working toward.
     pub food_goals: LlmFoodGoals,
+    /// One entry per band listed under BANDS in the report: split or hold.
+    #[schemars(length(max = 16))]
+    pub bands: Vec<BandChoice>,
     /// One short sentence naming the deciding fact.
     #[schemars(length(max = 240))]
     pub reason: String,
@@ -165,11 +193,49 @@ impl LlmPlan {
         if self.reason.trim().is_empty() {
             found.push("reason is empty".to_owned());
         }
+        if self.bands.len() > MAX_BANDS {
+            found.push(format!(
+                "bands has {} entries, over {MAX_BANDS}",
+                self.bands.len()
+            ));
+        }
         let length = self.reason.chars().count();
         if length > REASON_MAX_CHARS {
             found.push(format!(
                 "reason is {length} characters, over {REASON_MAX_CHARS}"
             ));
+        }
+        found
+    }
+}
+
+impl LlmPlan {
+    /// The ways the band choices disagree with the report: `bands` is `(band id, a split was
+    /// possible)` for every band the report listed. Unknown, missing and repeated bands, and a
+    /// split chosen where the report said it could not be done.
+    pub fn band_violations(&self, bands: &[(u64, bool)]) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut seen: Vec<u64> = Vec::new();
+        for entry in &self.bands {
+            let Some((_, possible)) = bands.iter().find(|(id, _)| *id == entry.band) else {
+                found.push(format!("band {} is not in the report", entry.band));
+                continue;
+            };
+            if seen.contains(&entry.band) {
+                found.push(format!("band {} is listed twice", entry.band));
+            }
+            seen.push(entry.band);
+            if entry.choice == SplitChoice::Split && !possible {
+                found.push(format!(
+                    "band {} chose split but the report says a split is not possible",
+                    entry.band
+                ));
+            }
+        }
+        for (id, _) in bands {
+            if !seen.contains(id) {
+                found.push(format!("band {id} is missing from the reply"));
+            }
         }
         found
     }
@@ -221,6 +287,7 @@ The plan fields:
 - stance: expand = claim land and spread out; consolidate = secure food and improve ground in place; seek = look for contact and new ground.
 - food and land: worker_share is the share of working-age hands that specialist may reassign per turn (the two should sum to 1); priority is how much its proposals weigh (1 is neutral).
 - food_goals: the net food income per turn to aim for, the turns of food to hold in the smallest larder, and the plant-ground stage to climb toward (wild, tended or field).
+- bands: one entry per band listed under BANDS, split or hold. Split sends the workers the report names to found a new band at the site it names; choose it only where the report says a split is possible. Splitting spreads the people over more ground and claims land, but the new band starts small and the parent loses those hands. Holding keeps the hands together. Let the personality shape it.
 - reason: one short sentence naming the deciding fact.
 Play in character: the report says who your people are, and their personality should shape the plan.
 React to alarms: a food alarm means a band is close to running out of food.
@@ -337,6 +404,106 @@ fn runway_text(turns: f32) -> String {
     }
 }
 
+/// What one resident band could do about a split, in the report's own terms.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SplitReport {
+    Possible {
+        crew: u32,
+        x: u32,
+        y: u32,
+        distance: u32,
+        far: bool,
+        net_per_turn: f32,
+    },
+    /// Why not, in words.
+    Not(String),
+}
+
+/// What the report says of one resident band beyond its food line: the ground it stands on and
+/// whether it could split. **Read offline**: the memory behind it knows nothing the frames do not
+/// (no accepted intents, so no pending splits), and holds no crew-take curve for any herd, so
+/// herds are not sources here — the figures are patches-only on food sites.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BandReport {
+    pub band: u64,
+    /// What the food sites in reach sustain per turn for the band's workers, patches only.
+    pub ground_take: f32,
+    pub split: SplitReport,
+}
+
+impl BandReport {
+    pub fn split_possible(&self) -> bool {
+        matches!(self.split, SplitReport::Possible { .. })
+    }
+}
+
+fn split_words(why: NoSplit) -> String {
+    match why {
+        NoSplit::BelowFoundingFloors {
+            working_age,
+            needed,
+        } => format!(
+            "only {working_age} working-age hands; a split needs {needed} between the new band and the one that stays"
+        ),
+        NoSplit::SplitPending => {
+            "a split from this band is already waiting for its new band".to_owned()
+        }
+        NoSplit::RefusedAtThisSize => {
+            "a split of this band was refused at this size; it must grow first".to_owned()
+        }
+        NoSplit::WalkingChild => "the band is on the road to its site".to_owned(),
+        NoSplit::NoFeasibleSite { reach_tiles } => {
+            format!("no free site within {reach_tiles} tiles would feed a new band on its own")
+        }
+    }
+}
+
+fn split_report(option: Result<SplitOption, NoSplit>) -> SplitReport {
+    match option {
+        Ok(SplitOption {
+            target: Tile { x, y },
+            distance,
+            crew,
+            far,
+            child_net_per_turn,
+            ..
+        }) => SplitReport::Possible {
+            crew,
+            x,
+            y,
+            distance,
+            far,
+            net_per_turn: child_net_per_turn,
+        },
+        Err(why) => SplitReport::Not(split_words(why)),
+    }
+}
+
+/// **The BANDS reading**, one [`BandReport`] per own resident band, off `view` and the seat's
+/// `memory` (built as the utility brain builds it for `profile`).
+pub fn band_reports(
+    view: &SeatView,
+    memory: &SeatMemory,
+    faction: u32,
+    profile: &AiProfile,
+) -> Vec<BandReport> {
+    let food = Food::new(faction, profile.food, profile.weight(WEIGHT_FOOD_SECURITY));
+    view.own_bands(faction)
+        .map(|band| BandReport {
+            band: band.band_id,
+            ground_take: cluster_take_sustained(
+                view,
+                memory,
+                band,
+                band_tile(band),
+                band.working_age,
+            )
+            .total,
+            split: split_report(food.split_option(view, memory, band)),
+        })
+        .collect()
+}
+
 /// **The situation report** a model reads: plain text, deterministic, units stated. `plan` is the
 /// plan in force and its reason; `None` reports that there is none yet ([`NO_PLAN_YET`]), so a
 /// model's first plan is its own rather than a copy of the one it was shown.
@@ -348,6 +515,7 @@ pub fn digest(
     profile: &AiProfile,
     plan: Option<(&Plan, &str)>,
     alarms: &[Alarm],
+    bands: &[BandReport],
 ) -> String {
     let snapshot = &view.snapshot;
     let row = ScoreRow::from_snapshot(snapshot, faction);
@@ -380,6 +548,8 @@ pub fn digest(
         runway_text(row.runway_turns)
     ));
     let own: Vec<_> = view.own_bands(faction).collect();
+    out.push(String::new());
+    out.push("BANDS (reply with one split-or-hold entry for each)".to_owned());
     for band in &own {
         let rows_of = |kind: &str| {
             band.labor_assignments
@@ -388,7 +558,7 @@ pub fn digest(
                 .count()
         };
         out.push(format!(
-            "Band {}: {} people, {} working-age, {} idle, runway {}, income {}/turn, need {}/turn{}, {} forage rows, {} hunt rows.",
+            "Band {}: {} people, {} working-age, {} idle, runway {}, income {}/turn vs need {}/turn{}, {} forage rows, {} hunt rows.",
             band.band_id,
             band.size,
             band.working_age,
@@ -400,6 +570,29 @@ pub fn digest(
             rows_of(ROLE_FORAGE),
             rows_of(ROLE_HUNT),
         ));
+        let Some(report) = bands.iter().find(|report| report.band == band.band_id) else {
+            continue;
+        };
+        out.push(format!(
+            "  Ground here: the food sites in reach sustain {}/turn for its workers.",
+            round1(report.ground_take)
+        ));
+        out.push(match &report.split {
+            SplitReport::Possible {
+                crew,
+                x,
+                y,
+                distance,
+                far,
+                net_per_turn,
+            } => format!(
+                "  Split: could send {crew} workers to found a band at {x},{y} ({distance} tiles, {} ring); the site would give them {}{}/turn net.",
+                if *far { "far" } else { "near" },
+                if *net_per_turn >= 0.0 { "+" } else { "" },
+                round1(*net_per_turn),
+            ),
+            SplitReport::Not(why) => format!("  Split: not possible: {why}."),
+        });
     }
 
     out.push(String::new());
@@ -516,8 +709,41 @@ mod tests {
                 runway_turns: 12.0,
                 ground_rung: GroundRung::Field,
             },
+            bands: vec![
+                BandChoice {
+                    band: 2,
+                    choice: SplitChoice::Hold,
+                },
+                BandChoice {
+                    band: 4,
+                    choice: SplitChoice::Split,
+                },
+            ],
             reason: "Runway is short.".to_owned(),
         }
+    }
+
+    #[test]
+    fn band_choices_are_checked_against_the_report() {
+        let plan = good_plan();
+        assert!(plan.band_violations(&[(2, false), (4, true)]).is_empty());
+        let found = plan
+            .band_violations(&[(2, true), (4, false), (7, true)])
+            .join("\n");
+        assert!(found.contains("band 4 chose split"), "{found}");
+        assert!(found.contains("band 7 is missing"), "{found}");
+        let mut odd = good_plan();
+        odd.bands.push(BandChoice {
+            band: 2,
+            choice: SplitChoice::Hold,
+        });
+        odd.bands.push(BandChoice {
+            band: 9,
+            choice: SplitChoice::Hold,
+        });
+        let found = odd.band_violations(&[(2, true), (4, true)]).join("\n");
+        assert!(found.contains("band 2 is listed twice"), "{found}");
+        assert!(found.contains("band 9 is not in the report"), "{found}");
     }
 
     fn contains_ref(value: &serde_json::Value) -> bool {
@@ -544,7 +770,15 @@ mod tests {
             .map(|v| v.as_str().unwrap())
             .collect();
         required.sort_unstable();
-        assert_eq!(required, ["food", "food_goals", "land", "reason", "stance"]);
+        assert_eq!(
+            required,
+            ["bands", "food", "food_goals", "land", "reason", "stance"]
+        );
+        assert_eq!(schema["properties"]["bands"]["maxItems"], MAX_BANDS);
+        assert_eq!(
+            schema["properties"]["bands"]["items"]["additionalProperties"],
+            false
+        );
         assert_eq!(schema["properties"]["food"]["additionalProperties"], false);
         assert_eq!(
             schema["properties"]["food"]["properties"]["priority"]["maximum"],
@@ -691,6 +925,7 @@ mod tests {
                     &alarms,
                     profiles.tuning.alarm_budget_shift,
                 );
+                let bands = band_reports(&view, &SeatMemory::default(), FACTION, profile);
                 digest(
                     &view,
                     FACTION,
@@ -698,6 +933,7 @@ mod tests {
                     profile,
                     Some((&plan, "standing plan")),
                     &alarms,
+                    &bands,
                 )
             })
             .collect();
@@ -706,6 +942,9 @@ mod tests {
                 "TURN ",
                 "WHO YOU ARE",
                 "FOOD",
+                "BANDS",
+                "  Ground here: the food sites in reach sustain",
+                "  Split: ",
                 "PEOPLE",
                 "LAND",
                 "KNOWLEDGE",
@@ -715,7 +954,7 @@ mod tests {
                 assert!(text.contains(header), "{header} missing:\n{text}");
             }
             assert!(text.contains("food_short (since turn 7)"));
-            assert!(text.lines().count() <= 70, "{text}");
+            assert!(text.lines().count() <= 90, "{text}");
         }
         assert_ne!(texts[0], texts[1]);
         println!("{}", texts[0]);
@@ -723,7 +962,7 @@ mod tests {
         // With no plan in force the section says so and names no stance, so the model's first
         // plan cannot be a copy of one it was shown.
         let (id, profile) = profiles.profiles.iter().next().expect("a shipped profile");
-        let first = digest(&view, FACTION, id, profile, None, &alarms);
+        let first = digest(&view, FACTION, id, profile, None, &alarms, &[]);
         let section = first
             .split("CURRENT PLAN")
             .nth(1)

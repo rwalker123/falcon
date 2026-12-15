@@ -256,7 +256,7 @@ pub fn import(record_dir: &Path, seat: u32, out: &Path) -> Result<ImportSummary,
 
     let mut per_tick: BTreeMap<u64, (ScoreRow, Observation)> = BTreeMap::new();
     let lens = BrainLens::default();
-    let frames_dropped = replay_views(frames, |view| {
+    let frames_dropped = replay_views(frames, TickPoint::Last, |view| {
         capture_tick(&mut per_tick, view, seat, &lens);
     })?;
 
@@ -289,15 +289,30 @@ pub fn import(record_dir: &Path, seat: u32, out: &Path) -> Result<ImportSummary,
     })
 }
 
+/// **Which frame of a tick a replay reports.** A tick can have several frames (a mid-tick recapture
+/// follows a world-mutating command).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TickPoint {
+    /// The view right after the tick's **first** frame is applied — what a live seat's turn loop
+    /// acts on (it acts when a frame's tick is one it has not acted on).
+    First,
+    /// The view after the tick's **last** frame: the world with the tick's commands applied. What
+    /// `import` reads.
+    Last,
+}
+
 /// **Replay one world's chain** through the same `decode_frame_flatbuffer` + `apply_delta` chain a
-/// live seat uses, calling `on_tick` with the view as it stands at the **end** of each tick (the
-/// module doc: a tick's state is its last frame) — when a frame of another tick arrives, and once
-/// more at the end. Returns how many frames could not be applied.
+/// live seat uses, calling `on_tick` once per tick with the view at `point`: for
+/// [`TickPoint::Last`] the view at the **end** of the tick (the module doc: a tick's state is its
+/// last frame) — when a frame of another tick arrives, and once more at the end; for
+/// [`TickPoint::First`] right after the tick's first frame lands. Returns how many frames could not be applied.
 fn replay_views(
     frames: Vec<(u64, PathBuf)>,
+    point: TickPoint,
     mut on_tick: impl FnMut(&SeatView),
 ) -> Result<usize, ImportError> {
     let mut view: Option<SeatView> = None;
+    let mut reported: Option<u64> = None;
     let mut frames_dropped = 0;
     for (seq, path) in frames {
         let bytes = fs::read(&path).map_err(|source| io_at(&path, source))?;
@@ -313,9 +328,11 @@ fn replay_views(
             FramePayload::Snapshot(snapshot) => snapshot.header.tick,
             FramePayload::Delta(delta) => delta.header.tick,
         };
-        if let Some(held) = view.as_ref() {
-            if held.tick() != incoming_tick {
-                on_tick(held);
+        if point == TickPoint::Last {
+            if let Some(held) = view.as_ref() {
+                if held.tick() != incoming_tick {
+                    on_tick(held);
+                }
             }
         }
         match payload {
@@ -342,21 +359,30 @@ fn replay_views(
                 }
             }
         }
+        if point == TickPoint::First && reported != Some(incoming_tick) {
+            if let Some(held) = view.as_ref() {
+                on_tick(held);
+                reported = Some(incoming_tick);
+            }
+        }
     }
-    if let Some(held) = view.as_ref() {
-        on_tick(held);
+    if point == TickPoint::Last {
+        if let Some(held) = view.as_ref() {
+            on_tick(held);
+        }
     }
     Ok(frames_dropped)
 }
 
-/// Replay `seat`'s latest world in `record_dir`, `on_tick` called with the view at the end of each
-/// tick ([`replay_views`]). Returns the frames dropped.
+/// Replay `seat`'s latest world in `record_dir`, `on_tick` called with the view at `point` of each
+/// tick ([`replay_views`]; `point` picks which frame). Returns the frames dropped.
 pub fn replay_record(
     record_dir: &Path,
     seat: u32,
+    point: TickPoint,
     on_tick: impl FnMut(&SeatView),
 ) -> Result<usize, ImportError> {
-    replay_views(frame_files(record_dir, seat)?, on_tick)
+    replay_views(frame_files(record_dir, seat)?, point, on_tick)
 }
 
 /// The tick's row and observation off `view`, replacing an earlier capture of the same tick.
@@ -568,6 +594,43 @@ mod tests {
         let summary = import(&record, SEAT, &dir.join("seat_1")).expect("imports");
         assert_eq!(summary.frames_dropped, 1);
         assert_eq!(summary.ticks, 1, "three frames of one tick are one row");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn first_and_last_differ_when_a_tick_has_a_mid_tick_recapture() {
+        let dir = scratch("points");
+        let record = dir.join("record");
+        write_frame(&record, SEAT, FULL_SEQ, &full_frame(FIRST_TICK));
+        // The recapture: same tick, one frame later.
+        write_frame(
+            &record,
+            SEAT,
+            FULL_SEQ + 1,
+            &delta_frame(FULL_SEQ, FIRST_TICK),
+        );
+        write_frame(
+            &record,
+            SEAT,
+            FULL_SEQ + 2,
+            &delta_frame(FULL_SEQ + 1, FIRST_TICK + 1),
+        );
+        let seen = |point| {
+            let mut seen = Vec::new();
+            replay_record(&record, SEAT, point, |view| {
+                seen.push((view.tick(), view.snapshot.header.frame_seq));
+            })
+            .expect("replays");
+            seen
+        };
+        assert_eq!(
+            seen(TickPoint::First),
+            vec![(FIRST_TICK, FULL_SEQ), (FIRST_TICK + 1, FULL_SEQ + 2)]
+        );
+        assert_eq!(
+            seen(TickPoint::Last),
+            vec![(FIRST_TICK, FULL_SEQ + 1), (FIRST_TICK + 1, FULL_SEQ + 2)]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
