@@ -1948,3 +1948,169 @@ fn the_wire_carries_the_range_and_never_the_true_size() {
     assert!(told.iter().all(|d| !d.contains(" size=")), "{told:?}");
     assert!(told.iter().any(|d| d.contains("size_low=")), "{told:?}");
 }
+
+// --- A chase that loses its quarry resumes the march it turned aside from -------------------------
+
+/// Tiles east of the player's camp the rival's camp is staged, past the halt distance.
+const CAMP_TILES: u32 = 12;
+
+fn march_of(app: &App, unit: UnitId) -> Option<core_sim::army::UnitMarch> {
+    app.world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&unit)
+        .and_then(|u| u.march.clone())
+}
+
+/// The player's unit marching on the rival camp, then turned at a rival recon party standing beside
+/// the player's camp. Returns the rig and the recon party.
+fn turned_aside() -> (Rig, Entity) {
+    let mut rig = rig();
+    let camp = position_of(&rig.app, rig.home);
+    let rival_at = east_of(&rig.app, camp, CAMP_TILES);
+    put(&mut rig.app, rig.rival, rival_at);
+    apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
+        .expect("the player unit marches at the rival camp");
+    begin_march(&mut rig.app, rig.mine);
+    let (scout, id) = rival_recon(&mut rig, 1);
+    sight(&mut rig.app);
+    attack(
+        &mut rig.app,
+        rig.mine,
+        core_sim::army::sighting::recon_key(id),
+    )
+    .expect("turned aside");
+    begin_march(&mut rig.app, rig.mine);
+    (rig, scout)
+}
+
+fn scatter(rig: &mut Rig, scout: Entity) {
+    rig.app
+        .world
+        .get_mut::<Expedition>(scout)
+        .unwrap()
+        .scout_pack
+        .follow = None;
+}
+
+#[test]
+fn a_chaser_whose_recon_party_scatters_marches_on_to_the_camp_it_left() {
+    let (mut rig, scout) = turned_aside();
+    let march = march_of(&rig.app, rig.mine).unwrap();
+    assert!(matches!(march.target, MarchTarget::Recon { .. }));
+    assert_eq!(
+        march.resume.as_ref().map(|r| r.0),
+        Some(MarchTarget::Band(rig.rival_id))
+    );
+    scatter(&mut rig, scout);
+    let party = find_party(&mut rig.app.world, rig.mine).unwrap();
+    let before = position_of(&rig.app, party);
+    run_turn(&mut rig.app);
+    let march = march_of(&rig.app, rig.mine).expect("still away");
+    assert_eq!(march.phase, MarchPhase::Marching);
+    assert_eq!(march.target, MarchTarget::Band(rig.rival_id));
+    assert!(march.resume.is_none());
+    let party = find_party(&mut rig.app.world, rig.mine).unwrap();
+    assert_ne!(position_of(&rig.app, party), before, "stepped this turn");
+    let expedition = rig.app.world.get::<Expedition>(party).unwrap();
+    assert!(matches!(
+        &expedition.mission,
+        core_sim::ExpeditionMission::Attack {
+            target: MarchTarget::Band(_),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_chaser_goes_home_when_the_camp_it_left_is_its_own_now() {
+    let (mut rig, scout) = turned_aside();
+    scatter(&mut rig, scout);
+    // The camp was conquered: it belongs to the marching people.
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(rig.rival)
+        .unwrap()
+        .faction = PLAYER;
+    run_turn(&mut rig.app);
+    let phase = march_of(&rig.app, rig.mine).map(|m| m.phase);
+    assert!(phase == Some(MarchPhase::Returning) || phase.is_none());
+}
+
+#[test]
+fn a_chaser_launched_at_an_army_has_nothing_to_resume() {
+    let mut rig = staged_chase();
+    assert!(march_of(&rig.app, rig.mine).unwrap().resume.is_none());
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    rig.app.world.despawn(theirs);
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.theirs)
+        .unwrap()
+        .march = None;
+    run_turn(&mut rig.app);
+    let phase = march_of(&rig.app, rig.mine).map(|m| m.phase);
+    assert!(phase == Some(MarchPhase::Returning) || phase.is_none());
+}
+
+#[test]
+fn a_recall_sends_the_chaser_home_and_forgets_the_camp() {
+    let (mut rig, _) = turned_aside();
+    core_sim::army::march::apply_unit_recall(&mut rig.app.world, PLAYER, rig.mine.0)
+        .expect("recalled");
+    let march = march_of(&rig.app, rig.mine).unwrap();
+    assert_eq!(march.phase, MarchPhase::Returning);
+    assert!(march.resume.is_none());
+}
+
+#[test]
+fn the_remembered_camp_survives_a_checkpoint_and_a_save() {
+    let (mut rig, _) = turned_aside();
+    let checkpoint = capture_sim_state(&rig.app.world);
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.mine)
+        .unwrap()
+        .march = None;
+    restore_sim_state(&mut rig.app.world, &checkpoint);
+    let want = Some((
+        MarchTarget::Band(rig.rival_id),
+        march_of(&rig.app, rig.mine).unwrap().resume.unwrap().1,
+    ));
+    assert_eq!(march_of(&rig.app, rig.mine).unwrap().resume, want);
+    let blob = core_sim::save::encode_save(&rig.app.world).expect("encodes");
+    let (_, payload) = core_sim::save::decode_save(&blob).expect("decodes");
+    let saved = payload.sim.order_of_battle.units.get(&rig.mine).unwrap();
+    assert_eq!(saved.march.as_ref().unwrap().resume, want);
+}
+
+#[test]
+fn a_recalled_unit_sent_at_an_army_has_no_camp_to_resume() {
+    let mut rig = rig();
+    let camp = position_of(&rig.app, rig.home);
+    let rival_at = east_of(&rig.app, camp, CAMP_TILES);
+    put(&mut rig.app, rig.rival, rival_at);
+    apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
+        .expect("the player unit marches at the rival camp");
+    begin_march(&mut rig.app, rig.mine);
+    core_sim::army::march::apply_unit_recall(&mut rig.app.world, PLAYER, rig.mine.0)
+        .expect("recalled");
+    let (scout, id) = rival_recon(&mut rig, 1);
+    sight(&mut rig.app);
+    attack(
+        &mut rig.app,
+        rig.mine,
+        core_sim::army::sighting::recon_key(id),
+    )
+    .expect("a returning unit can be turned at a recon party");
+    let march = march_of(&rig.app, rig.mine).unwrap();
+    assert!(march.resume.is_none(), "a unit sent home remembers no camp");
+    scatter(&mut rig, scout);
+    run_turn(&mut rig.app);
+    let phase = march_of(&rig.app, rig.mine).map(|m| m.phase);
+    assert!(phase == Some(MarchPhase::Returning) || phase.is_none());
+}
