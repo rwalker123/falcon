@@ -578,11 +578,12 @@ func _crewed_tile_improvements(bands: Array) -> Array:
 			crewed.append(row)
 	return crewed
 
-## The faction's owned FIELDS (a patch standing at-or-above `sow`) on ground with no fresh water — what
-## Worked Land is used on.
+## The faction's owned FIELDS (a patch standing at-or-above `sow`) on ground with no fresh water (the sim's
+## `tile_is_fresh_watered`: own tile, a river edge, or a neighbour) — what Worked Land is used on.
 func _dry_fields() -> Array:
 	var dry: Array = []
-	if _band_labor == null:
+	# No terrain tags ingested yet = water is UNKNOWN, not absent: count nothing rather than every field.
+	if _band_labor == null or not _band_labor.has_terrain_tags():
 		return dry
 	for patch in _owned_patches():
 		if not SourceForecast.improvement_is_done(patch, HudComposeVocab.BARE_FORECAST_PREFIX,

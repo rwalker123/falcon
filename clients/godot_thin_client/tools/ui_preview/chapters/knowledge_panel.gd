@@ -1219,6 +1219,27 @@ func _assert_six_more_sources() -> void:
 	h._hud.update_tile_terrain_tags(watered, WORLD_WIDTH)
 	await h._settle()
 	_assert_controller_unspent("Worked Land (the same field beside fresh water)", "worked_land", controller, true)
+	# The sim's `tile_is_fresh_watered` is THREE tests: own tile, a river on any edge, a FRESHWATER neighbour.
+	# Each is asserted as a pair against the isolated dry field, which counts.
+	var neighbour_water := PackedInt32Array()
+	neighbour_water.resize(WORLD_TILES)
+	neighbour_water[9 * WORLD_WIDTH + 7] = HudKnowledgeVocab.TERRAIN_TAG_FRESHWATER  # (8,8)'s SW neighbour
+	h._hud.update_tile_terrain_tags(neighbour_water, WORLD_WIDTH)
+	await h._settle()
+	_assert_controller_unspent("Worked Land (a dry field with a FRESHWATER neighbour is watered)",
+		"worked_land", controller, true)
+	h._hud.update_tile_terrain_tags(dry_tags, WORLD_WIDTH, {Vector2i(8, 8): 1})
+	await h._settle()
+	_assert_controller_unspent("Worked Land (a dry field with a river on one edge is watered)",
+		"worked_land", controller, true)
+	h._hud.update_tile_terrain_tags(dry_tags, WORLD_WIDTH, {Vector2i(2, 2): 1})
+	await h._settle()
+	_assert_controller_unspent("Worked Land (an isolated dry field, a river elsewhere, DOES count)",
+		"worked_land", controller, false)
+	h._hud.update_tile_terrain_tags(PackedInt32Array(), 0)
+	await h._settle()
+	_assert_controller_unspent("Worked Land (no terrain tags ingested yet: unknown, counts nothing)",
+		"worked_land", controller, true)
 	h._hud.update_deposits([])
 	h._hud.update_tile_improvements([])
 	h._hud.update_forage_patches([])

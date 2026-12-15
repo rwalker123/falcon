@@ -120,9 +120,14 @@ owner on the row; the crew is the attribution, so a monument nobody of ours crew
 carries. The count is that number.
 
 `KnowledgeRoster.ladder_in_use_count` handles the catalog-answerable kinds (`_kind_is_countable` now admits
-deposit and tile); `capability_in_use_count` answers `worked_land` (the controller's `_dry_fields`, which needs
-the map's terrain tags -- `Main` forwards `terrain_tags_overlay` through `update_tile_terrain_tags`) and
-`granaries`. `unspent_testable` comes out of the same derivation for all of them: a capability test marks the
+deposit and tile); `capability_in_use_count` answers `worked_land` (the controller's `_dry_fields`) and
+`granaries`. **`_dry_fields` counts an owned field (a patch at-or-above `sow`) only on ground that is NOT
+fresh-watered, by the sim's own `forage::tile_is_fresh_watered`:** the tile's own FRESHWATER bit, OR a
+river on any of its edges, OR a FRESHWATER neighbour hex. `HudBandLaborState.tile_has_fresh_water`
+mirrors all three; `Main` forwards `terrain_tags_overlay`, `grid_width` and `tile_river_edges` through
+`update_tile_terrain_tags`, and the neighbour walk uses the odd-r table and the grid's horizontal wrap
+from `set_grid`. **Before the overlay is ingested** (`has_terrain_tags()` false) water is unknown, so
+`_dry_fields` returns nothing -- Worked Land is not "in use" -- rather than counting every field dry. `unspent_testable` comes out of the same derivation for all of them: a capability test marks the
 node testable, so there is no hard-coded override list beyond `CAPABILITY_TESTS` itself.
 
 **The consequence worth knowing: a PEN, or a working, whose keepers were all reassigned drops out of its scan**,
@@ -286,8 +291,9 @@ branch: Unit sizes**, the second client-built domain (below), built from the sna
 
 `docs/plan_knowledge_rows.md` §5. **Domains grow without limit; areas do not** — an area answers
 *"what part of the game is this"*, and that list is short and stable, which is the whole reason there
-is a level above the branch: it bounds the thing that grows. Today's six domains render as **three**
-tabs (Food · Making · Works; War appears with `army_learning`), because an area with no domains is never drawn — the same rule as
+is a level above the branch: it bounds the thing that grows. The roster renders
+**five** area tabs (Food · Making · Works · Reach · Lore; War appears with `army_learning`), after the Now
+tab, because an area with no domains is never drawn — the same rule as
 the empty domain row, one level up.
 
 ⛔ **WHICH AREA A BRANCH IS IN IS THE CONFIG'S ANSWER.** `intensification_ladder.json` grew a
@@ -357,8 +363,8 @@ rows, tabs and the area `✕ Clear`-free rows therefore follow `BandCityPanel._m
 `pressed(key)`: **known** a solid amber disc with a dark glyph; **learning** a dark disc with a faint track
 ring and an amber arc from 12 o'clock to the progress; **not begun** a dashed outline with a dim glyph; a
 blue ring when selected; and, when `marks` is on, a teal `◇` corner when the node is ready to use and a blue
-`NEW` badge when it was learned this turn. **There is no per-knowledge art**: the glyph is the
-knowledge's first letter. A list row hosts a smaller token with `mouse_filter = IGNORE`, so the row is
+`NEW` badge when it was learned this turn. The glyph is the knowledge's `hud/` mark when its PNG
+exists, else its first letter (see "ART: marks for tokens and tabs"). A list row hosts a smaller token with `mouse_filter = IGNORE`, so the row is
 the hit target.
 
 **Colour mapping (`HudKnowledgeVocab.ink_*`, read at call time so a themed palette applies):** amber =

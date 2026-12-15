@@ -1564,8 +1564,8 @@ func update_tile_beliefs(beliefs_variant: Variant) -> void:
 
 ## The per-tile terrain tags the map ingested (`MapView.terrain_tags_overlay`) and the grid width, for the
 ## knowledge screen's Worked Land test (a field on ground with no fresh water).
-func update_tile_terrain_tags(tags: PackedInt32Array, width: int) -> void:
-    _band_labor.set_terrain_tags(tags, width)
+func update_tile_terrain_tags(tags: PackedInt32Array, width: int, river_edges: Dictionary = {}) -> void:
+    _band_labor.set_terrain_tags(tags, width, river_edges)
 
 func update_food_modules(modules_variant: Variant) -> void:
     _band_labor.set_food_modules(modules_variant)
