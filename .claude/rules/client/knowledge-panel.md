@@ -137,9 +137,8 @@ job, and the same blindness every other labor-scoped producer in this HUD has.
 contract and warns on a missing file). A token with art draws it centred at `TOKEN_ART_FRACTION` of its
 diameter, tinted with the letter's ink for the state (dark on amber, `INK` on the learning fill, faint when not
 begun); without it, the first letter as before. A tab shows a small icon left of its name (dim, amber when
-open) or none. Dropping a PNG in is the whole change. `area_making` and `area_reach` have no PNG (their
-prompts and why the first renders failed are in `assets/icons/icon_prompts.txt`), so the Making and Reach
-tabs draw no icon.
+open) or none. Dropping a PNG in is the whole change; every mark in the three tables has one, and
+`assets/icons/icon_prompts.txt` records each pick and each rejected render.
 
 **The fallback is asserted on a mark that has no PNG by construction** (`ART_ABSENT_MARK` in
 `chapters/knowledge_panel.gd`), never on a knowledge that merely has no art yet: that claim was written as
