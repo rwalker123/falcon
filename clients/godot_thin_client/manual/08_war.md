@@ -118,5 +118,6 @@ A recon party that is caught by an army fights briefly and breaks early; its wou
 - **National army.** A nation's army above the guards, with **Call up** and **Release**. *Not built.* (#858)
 - **Choosing defenders** when a battle starts. *Not built.* (#876)
 - **Consequences.** Attacking breaks treaties and costs goodwill with the people you attack and those who hear of it. *Not built.* (#954)
+- **Charges test nerve.** When fighters charge, the side they charge must hold its nerve before any blows: a braced line with long weapons stops the charge, and a surprised or flanked one breaks and is chased down. *Not built:* a charge is an ordinary exchange of blows. (#1016)
 - **Combined arms.** Different kinds of fighters that work together. *Not built.* (#501)
 - **Walls, fortifications and sieges.** *Not built.* (#694)
