@@ -126,6 +126,8 @@ pub struct ArmyLearningState {
     /// The viewer's people's naming ladder, every word in level order. Appended last.
     #[serde(default)]
     pub ladder: Vec<String>,
+    /// Battles your people fight to learn each next size (`army_config.json` `battles_per_size`).
+    pub battles_per_size: u32,
 }
 
 /// **One of the viewer's camps held by an enemy unit** awaiting its victory order.

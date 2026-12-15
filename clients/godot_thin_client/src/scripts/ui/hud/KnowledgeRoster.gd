@@ -166,14 +166,84 @@ static func build_domains(model: Dictionary) -> Array[Dictionary]:
 			HudKnowledgeVocab.DOMAIN_KEY: HudKnowledgeVocab.DOMAIN_KEY_CRAFT,
 			HudKnowledgeVocab.DOMAIN_LABEL: HudKnowledgeVocab.DOMAIN_CRAFT_LABEL,
 			HudKnowledgeVocab.DOMAIN_SHAPE: HudKnowledgeVocab.DOMAIN_SHAPE_FAN,
-			# **THE ONE DOMAIN WHOSE AREA THE CLIENT NAMES**, because the craft fan is not a ladder
+			# **A DOMAIN WHOSE AREA THE CLIENT NAMES** (unit sizes is the other), because the craft fan is not a ladder
 			# branch: no row of the config's `branches` table describes it, so there is nothing on the
 			# wire to read. See `HudKnowledgeVocab.CRAFT_FAN_AREA` for why one constant for one
 			# client-built domain is not the branch→area table that would be the old bug.
 			HudKnowledgeVocab.DOMAIN_AREA: HudKnowledgeVocab.CRAFT_FAN_AREA,
 			HudKnowledgeVocab.DOMAIN_NODES: crafts,
 		})
+	var sizes := unit_size_nodes(model)
+	if not sizes.is_empty():
+		# **THE SECOND CLIENT-BUILT DOMAIN** (`HudKnowledgeVocab.UNIT_SIZES_AREA`): a chain, bottom
+		# size first, because each size is learned after the one below it.
+		domains.append({
+			HudKnowledgeVocab.DOMAIN_KEY: HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES,
+			HudKnowledgeVocab.DOMAIN_LABEL: HudKnowledgeVocab.DOMAIN_UNIT_SIZES_LABEL,
+			HudKnowledgeVocab.DOMAIN_SHAPE: HudKnowledgeVocab.DOMAIN_SHAPE_LADDER,
+			HudKnowledgeVocab.DOMAIN_AREA: HudKnowledgeVocab.UNIT_SIZES_AREA,
+			HudKnowledgeVocab.DOMAIN_NODES: sizes,
+		})
 	return domains
+
+## **THE UNIT SIZES, one node per word of the people's OWN ladder** (`army_learning.ladder`, index =
+## level). No word is typed here: a modern-ladder people reads `Platoon` where a decimal one reads
+## `Ten`. Empty (no domain, never an empty row) when the section is absent or carries no ladder.
+##
+## A size is learned by fighting, so it is never unspent-testable and nothing "stands on" it.
+static func unit_size_nodes(model: Dictionary) -> Array[Dictionary]:
+	var nodes: Array[Dictionary] = []
+	var learning_variant: Variant = model.get(MODEL_ARMY_LEARNING, {})
+	if not (learning_variant is Dictionary):
+		return nodes
+	var learning: Dictionary = learning_variant
+	var ladder: Array = learning.get("ladder", [])
+	if ladder.is_empty():
+		return nodes
+	var learned_level := int(learning.get("learned_level", 0))
+	var next_word := String(learning.get("next_word", ""))
+	var per_size := int(learning.get("battles_per_size", 0))
+	var to_next := int(learning.get("battles_to_next", 0))
+	var city_cap := int(learning.get("guard_cap_city", -1))
+	var cap := ArmyReport.cap_sentence([], learning)
+	for level in ladder.size():
+		var word := String(ladder[level])
+		var state := HudKnowledgeVocab.NODE_STATE_NOT_BEGUN
+		var progress := 0.0
+		if level <= learned_level:
+			state = HudKnowledgeVocab.NODE_STATE_KNOWN
+			progress = 1.0
+		elif level == learned_level + 1 and next_word != "":
+			state = HudKnowledgeVocab.NODE_STATE_LEARNING
+			if per_size > 0:
+				var fought := clampi(per_size - to_next, 0, per_size)
+				progress = float(fought) / float(per_size)
+		var note := ""
+		if level == 0:
+			note = HudKnowledgeVocab.UNIT_SIZE_NOTE_SMALLEST_FORMAT % word
+		elif level <= city_cap:
+			note = HudKnowledgeVocab.UNIT_SIZE_NOTE_GROWN_FORMAT % [word, String(ladder[level - 1])]
+		else:
+			note = HudKnowledgeVocab.UNIT_SIZE_NOTE_BEYOND_CAP_FORMAT % [word, String(ladder[level - 1])]
+		if cap != "":
+			note = "%s %s" % [note, cap]
+		nodes.append({
+			HudKnowledgeVocab.NODE_KEY: HudKnowledgeVocab.UNIT_SIZE_KEY_FORMAT % level,
+			HudKnowledgeVocab.NODE_LABEL: word,
+			HudKnowledgeVocab.NODE_DOMAIN: HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES,
+			HudKnowledgeVocab.NODE_STATE: state,
+			HudKnowledgeVocab.NODE_PROGRESS: progress,
+			HudKnowledgeVocab.NODE_UNLOCKS: SourceForecast.IMPROVEMENT_NONE,
+			HudKnowledgeVocab.NODE_IN_USE_COUNT: 0,
+			HudKnowledgeVocab.NODE_UNSPENT_TESTABLE: false,
+			HudKnowledgeVocab.NODE_UNSPENT: false,
+			HudKnowledgeVocab.NODE_NOTE: note,
+			HudKnowledgeVocab.NODE_PRACTISE: HudKnowledgeVocab.UNIT_SIZE_PRACTISE_NOTE,
+			HudKnowledgeVocab.NODE_NEW: _is_new(HudKnowledgeVocab.UNIT_SIZE_KEY_FORMAT % level, state, model),
+			# Sizes are learned by fighting, never taught by contact.
+			HudKnowledgeVocab.NODE_CONTACT_LESSON: {},
+		})
+	return nodes
 
 ## Ladder order within one row: by the teaching rung's `order`, and a CAPABILITY after a STEP that
 ## shares it. The second term is what puts a capability at the end of a chain rather than beside
@@ -408,6 +478,9 @@ const MODEL_CONTACT_LESSONS := "contact_lessons"
 ## The player faction's sedentarization entry (`FactionReadouts.faction_sedentarization`), read only for
 ## `writing`'s `Where, now` (its books reading). Absent or `{}` leaves the generic sentence.
 const MODEL_SEDENTARIZATION := "sedentarization"
+## The snapshot's `army_learning` (`{ladder, learned_level, next_word, battles_per_size, ...}`), the
+## whole of the Unit sizes domain. Absent or `{}` builds no domain.
+const MODEL_ARMY_LEARNING := "army_learning"
 
 # ---- the two node builders -----------------------------------------------------------------------
 

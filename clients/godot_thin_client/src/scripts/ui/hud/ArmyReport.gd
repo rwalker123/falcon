@@ -63,9 +63,10 @@ static func cap_sentence(_units: Array, learning: Dictionary) -> String:
 	return HudArmyVocab.CAP_JOIN.join(parts) + HudArmyVocab.CAP_END
 
 ## The learned figure's tooltip.
-static func learned_tooltip(units: Array, learning: Dictionary) -> String:
+static func learned_tooltip(units: Array, learning: Dictionary, linked: bool = false) -> String:
 	var cap := cap_sentence(units, learning)
-	return HudArmyVocab.LEARNED_TOOLTIP if cap == "" else "%s %s" % [HudArmyVocab.LEARNED_TOOLTIP, cap]
+	var tip := HudArmyVocab.LEARNED_TOOLTIP if cap == "" else "%s %s" % [HudArmyVocab.LEARNED_TOOLTIP, cap]
+	return tip + HudArmyVocab.LEARNED_LINK_TOOLTIP if linked else tip
 
 # ---- one army's row ----------------------------------------------------------------------------------------
 

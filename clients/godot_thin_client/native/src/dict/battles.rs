@@ -227,10 +227,11 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
     array
 }
 
-/// `{learned_level, learned_word, next_word, battles_fought, battles_to_next,
+/// `{learned_level, learned_word, next_word, battles_fought, battles_to_next, battles_per_size,
 /// guard_cap_tribe, guard_cap_city, ladder}` (caps are ladder indices; `ladder` is every
 /// word of the people's naming ladder, an Array of String, index = level) -- what the viewer's people
-/// has learned of unit sizes (`next_word` empty at the top of its ladder).
+/// has learned of unit sizes (`next_word` empty at the top of its ladder; `battles_per_size` is the
+/// battles each size takes to learn).
 pub(crate) fn army_learning_to_dict(learning: fb::ArmyLearning<'_>) -> VarDictionary {
     let mut dict = VarDictionary::new();
     let _ = dict.insert("learned_level", i64::from(learning.learnedLevel()));
@@ -238,6 +239,7 @@ pub(crate) fn army_learning_to_dict(learning: fb::ArmyLearning<'_>) -> VarDictio
     let _ = dict.insert("next_word", learning.nextWord().unwrap_or_default());
     let _ = dict.insert("battles_fought", i64::from(learning.battlesFought()));
     let _ = dict.insert("battles_to_next", i64::from(learning.battlesToNext()));
+    let _ = dict.insert("battles_per_size", i64::from(learning.battlesPerSize()));
     let _ = dict.insert("guard_cap_tribe", i64::from(learning.guardCapTribe()));
     let _ = dict.insert("guard_cap_city", i64::from(learning.guardCapCity()));
     let ladder = learning

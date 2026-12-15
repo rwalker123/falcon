@@ -957,6 +957,8 @@ func _ready() -> void:
     _order_of_battle.setup(self, _stage, _army_view_layer)
     # **THE FACTION PAGE'S ARMY ZONE REPORTS; THE FULL VIEW COMMANDS** (mediated here: the two controllers never hold
     # each other): the page asks for a fresh summary on every render, and its rows and button open the full view.
+    # The Army tab's learned figure opens the knowledge screen, where every size reads under War.
+    _order_of_battle.knowledge_requested.connect(func() -> void: _knowledge.open())
     _bandpanel.set_army_zone_provider(func() -> Control: return _order_of_battle.build_zone())
     _bandpanel.set_army_units_provider(func() -> Array: return _order_of_battle.units())
     # March on… is picked on the map: the ONE verb pick (`targeting.md`), armed here and committed by the click.
@@ -1632,6 +1634,10 @@ func battles() -> BattleController:
 ## The snapshot's `army` section (the viewer's own order of battle). Reached BY NAME from `Main`.
 func update_army_learning(learning: Variant) -> void:
     _order_of_battle.update_learning(learning)
+    # The knowledge screen's Unit sizes domain is built off the same section.
+    if _knowledge != null:
+        _knowledge.set_army_learning(learning)
+        _refresh_knowledge_readouts()
 
 func update_army(units: Variant) -> void:
     _order_of_battle.update_army(units)

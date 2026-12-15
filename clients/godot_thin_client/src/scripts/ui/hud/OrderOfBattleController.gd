@@ -20,6 +20,9 @@ extends RefCounted
 ## One `HudArmyVocab.VERB_*` command: `{ verb, faction, ...fields }`, spelled by `Main.format_unit_order`.
 signal unit_order_requested(payload: Dictionary)
 
+## The Army tab's learned figure was pressed: the HUD opens the knowledge screen.
+signal knowledge_requested
+
 var _host: Node = null
 var _stage: StageController = null
 ## The `CanvasLayer` the full view lives on: `HudLayer.ARMY_VIEW_LAYER_INDEX`.
@@ -697,5 +700,6 @@ func _model() -> Dictionary:
 func build_zone() -> OrderOfBattlePanel:
 	_panel = OrderOfBattlePanel.new()
 	_panel.open_requested.connect(open_view)
+	_panel.knowledge_requested.connect(func() -> void: knowledge_requested.emit())
 	_panel.render({"units": _units, "learning": _learning, "item_names": _item_names})
 	return _panel

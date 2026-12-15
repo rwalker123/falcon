@@ -248,3 +248,36 @@ static func _row(id: String, display: String, branch: String, order: int, is_ste
 		KEY_IS_STEP: is_step,
 		KEY_AREA: area,
 	}
+
+# ---- the unit sizes (`army_learning`, issue #986) -----------------------------------------------
+
+## The decimal ladder's words, in level order (`learned_level` indexes this).
+const DECIMAL_LADDER := ["Squad", "Ten", "Hundred", "Thousand"]
+## A modern people's 8-word ladder: the longest one a chain has to hold.
+const MODERN_LADDER := ["Fireteam", "Squad", "Section", "Platoon", "Company", "Battalion", "Regiment",
+	"Brigade"]
+const BATTLES_PER_SIZE := 3
+
+## One `army_learning` dictionary in the native decoder's shape.
+static func army_learning(ladder: Array, learned_level: int, battles_to_next: int, cap_tribe: int,
+		cap_city: int) -> Dictionary:
+	var top := learned_level >= ladder.size() - 1
+	return {
+		"learned_level": learned_level,
+		"learned_word": String(ladder[learned_level]),
+		"next_word": "" if top else String(ladder[learned_level + 1]),
+		"battles_fought": learned_level * BATTLES_PER_SIZE + (BATTLES_PER_SIZE - battles_to_next),
+		"battles_to_next": 0 if top else battles_to_next,
+		"battles_per_size": BATTLES_PER_SIZE,
+		"guard_cap_tribe": cap_tribe,
+		"guard_cap_city": cap_city,
+		"ladder": ladder.duplicate(),
+	}
+
+## Decimal ladder, `Squad` and `Ten` known, `Hundred` one battle in (2 to go of 3).
+static func decimal_army_learning(learned_level: int = 1, battles_to_next: int = 2) -> Dictionary:
+	return army_learning(DECIMAL_LADDER, learned_level, battles_to_next, 1, 2)
+
+## Modern ladder, nothing learned beyond the smallest size.
+static func modern_army_learning() -> Dictionary:
+	return army_learning(MODERN_LADDER, 0, BATTLES_PER_SIZE, 3, 5)

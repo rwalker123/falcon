@@ -786,17 +786,23 @@ func _detail_sections(node: Dictionary) -> Control:
 	# a shortfall rather than as a thing not yet learned — so the kicker itself changes.
 	var state := String(node[HudKnowledgeVocab.NODE_STATE])
 	if state == HudKnowledgeVocab.NODE_STATE_KNOWN:
-		row.add_child(_detail_section(HudKnowledgeVocab.DETAIL_HEAD_WHERE, _where_text(node)))
-	else:
-		row.add_child(_detail_section(HudKnowledgeVocab.DETAIL_NEEDS_HEAD,
-			HudKnowledgeVocab.DETAIL_NEEDS_NOT_BEGUN \
-			if state == HudKnowledgeVocab.NODE_STATE_NOT_BEGUN \
-			else HudKnowledgeVocab.DETAIL_NEEDS_LEARNING_FORMAT % HudFormat.progress_percent(
-				float(node[HudKnowledgeVocab.NODE_PROGRESS]))))
+		# A knowledge with no place to point at (`_where_text` → `""`) gets no column at all.
+		var where := _where_text(node)
+		if where != "":
+			row.add_child(_detail_section(HudKnowledgeVocab.DETAIL_HEAD_WHERE, where))
+	elif state == HudKnowledgeVocab.NODE_STATE_LEARNING:
+		# A node not begun draws no middle column: the state line above already says "Not begun", and
+		# how to begin is the third column's answer.
+		row.add_child(_detail_section(HudKnowledgeVocab.DETAIL_NEEDS_HEAD, _needs_learning_text(node)))
 
 	row.add_child(_detail_section(HudKnowledgeVocab.DETAIL_HEAD_PRACTISE,
 		String(node.get(HudKnowledgeVocab.NODE_PRACTISE, ""))))
 	return row
+
+## The "needs" line of a node being learned: the whole percent, as on its chip.
+func _needs_learning_text(node: Dictionary) -> String:
+	return HudKnowledgeVocab.DETAIL_NEEDS_LEARNING_FORMAT % HudFormat.progress_percent(
+		float(node[HudKnowledgeVocab.NODE_PROGRESS]))
 
 func _detail_section(kicker: String, body: String) -> Control:
 	var column := VBoxContainer.new()
@@ -817,14 +823,14 @@ func _detail_stylebox(open: bool) -> StyleBoxFlat:
 		sb.content_margin_left = HudKnowledgeVocab.DETAIL_BAR_GUTTER
 	return sb
 
-## What `Where, now` says. Three shapes, and the third exists because a knowledge that unlocks
-## nothing has no source to stand on it.
+## What `Where, now` says, or `""` for a knowledge with no place to point at (it unlocks nothing a
+## source uses), whose reading then drops the column.
 func _where_text(node: Dictionary) -> String:
 	var override := String(node.get(HudKnowledgeVocab.NODE_WHERE_OVERRIDE, ""))
 	if override != "":
 		return override
 	if not bool(node.get(HudKnowledgeVocab.NODE_UNSPENT_TESTABLE, false)):
-		return HudKnowledgeVocab.DETAIL_WHERE_UNLOCKLESS
+		return ""
 	var in_use := int(node.get(HudKnowledgeVocab.NODE_IN_USE_COUNT, 0))
 	if String(node.get(HudKnowledgeVocab.NODE_DOMAIN, "")) == HudKnowledgeVocab.DOMAIN_KEY_CRAFT:
 		return HudKnowledgeVocab.DETAIL_WHERE_CRAFT_IN_USE if in_use > 0 \

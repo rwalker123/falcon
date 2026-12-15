@@ -326,6 +326,8 @@ const FIGURE_VALUE_FONT_SIZE := 18
 const FIGURE_SEPARATION := 18
 ## What the learned figure's tooltip says, and the cap sentence's two halves (read off the guards the wire carries).
 const LEARNED_TOOLTIP := "The biggest unit size your people have learned."
+## Appended to it when the figure is a link (the Army tab).
+const LEARNED_LINK_TOOLTIP := " Click to see every size under War in What your people know."
 const CAP_FIRST_FORMAT := "A %s's guard grows to a %s"
 const CAP_NEXT_FORMAT := "a %s's to a %s"
 const CAP_JOIN := "; "

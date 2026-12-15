@@ -103,6 +103,14 @@ var _learned_this_turn: Dictionary = {}
 ## out of a later snapshot has still been seen, and meeting it again is not learning it.
 var _seen_keys: Dictionary = {}
 
+## The snapshot's `army_learning`, the whole of the Unit sizes domain. Replaced by each snapshot that
+## carries it; cleared on a world boundary.
+var _army_learning: Dictionary = {}
+
+## How the current `_diff_turn` was ENTERED: `true` by the seed (the first observation of a world, which
+## may be a load whose sections arrive one by one), `false` by a turn transition.
+var _diff_turn_seeded: bool = false
+
 func setup(host: Node, band_labor: HudBandLaborState, topbar: FactionReadouts,
 		stage: StageController) -> void:
 	_host = host
@@ -123,6 +131,17 @@ func set_catalogues(recipes: Variant, craft_knowledge: Variant) -> void:
 		_recipes = recipes
 	if craft_knowledge is Array:
 		_craft_knowledge = craft_knowledge
+	if is_open():
+		render()
+
+## The `army_learning` section, forwarded from `HudLayer.update_army_learning` (the order of battle
+## reads the same dictionary). A non-Dictionary is ignored: a delta carries a section only when it changed.
+## It only stores and renders: `HudLayer._refresh_knowledge_readouts` drives the diff roll, which is
+## the one detector of what was learned this turn.
+func set_army_learning(learning: Variant) -> void:
+	if not (learning is Dictionary):
+		return
+	_army_learning = learning
 	if is_open():
 		render()
 
@@ -265,9 +284,11 @@ func reset_world_state() -> void:
 	# wearing the previous one's folds.
 	_hand_folds.clear()
 	_diff_turn = UNSEEN_TURN
+	_diff_turn_seeded = false
 	_known_at_turn_start.clear()
 	_learned_this_turn.clear()
 	_seen_keys.clear()
+	_army_learning = {}
 
 ## **THE LAUNCHER'S PIP.** How many discoveries the faction has earned and nothing is using. Derived
 ## fresh, never latched — see `open()`.
@@ -329,6 +350,7 @@ func model() -> Dictionary:
 		KnowledgeRoster.MODEL_AREA_ORDER: _topbar.ladder_areas() if _topbar != null else [],
 		KnowledgeRoster.MODEL_CONTACT_LESSONS: _topbar.contact_lessons() if _topbar != null else [],
 		KnowledgeRoster.MODEL_SEDENTARIZATION: _topbar.faction_sedentarization() if _topbar != null else {},
+		KnowledgeRoster.MODEL_ARMY_LEARNING: _army_learning,
 	}
 
 ## The panel node, for the harnesses. `null` until the screen has been opened once.
@@ -426,30 +448,35 @@ func _update_learned_this_turn() -> void:
 		_known_at_turn_start = known_now
 		_learned_this_turn = {}
 		_diff_turn = turn
+		_diff_turn_seeded = true
 		return
 	if turn == _diff_turn:
-		# A second snapshot inside one turn (an optimistic reconcile, a re-render) must not wipe what
-		# the turn has already taught — the baseline is the TURN's, not the frame's. `_learned_this_turn`
-		# is deliberately left standing, so an announcement survives every later frame of its own turn.
+		# **THE RULE: A SEED TURN FOLDS; A TRANSITION TURN STILL ANNOUNCES.** A second pass inside one
+		# turn (an optimistic reconcile, a re-render) must not wipe what the turn has taught, so
+		# `_learned_this_turn` is never cleared on this path.
 		#
-		# **BUT ANYTHING THAT BECOMES KNOWN WHILE THE TURN NUMBER HAS NOT MOVED IS A SECTION
-		# ARRIVING, NEVER A DISCOVERY**, so it has to reach the baseline. A discovery is resolved by
-		# the sim at a turn boundary and the frame reporting it carries the NEW turn number — it goes
-		# through the transition branch below and is announced there. Nothing the client does can make
-		# a track become known without the turn advancing.
+		# **ENTERED BY THE SEED, anything that becomes known while the turn number has not moved is a
+		# SECTION ARRIVING, never a discovery**, so every known key is folded into the baseline. That
+		# fold is over EVERY known key, and restricting it to keys seen for the FIRST time is what
+		# shipped the "learned" storm after a load: `Main._apply_snapshot` dispatches the ladder's
+		# ROSTER (a per-world constant, line ~752) before the faction's PROGRESS row (~759), and both
+		# refresh the readouts, so on the first frame of a loaded world the diff rolled once against a
+		# model that declared all seven knowledges and carried progress for none. The progress row
+		# landed a moment later on the SAME turn, but by then those keys were no longer first-seen,
+		# the fold skipped them, and the next tick announced "Cultivation learned", "Seed Selection
+		# learned" and "Herding learned" for tracks finished forty turns ago. A new game hides it: its
+		# tracks are all 0.0, so the empty baseline is the truth. Reported from play against
+		# `thirdsave.shdw` (turn 71).
 		#
-		# **THIS FOLD IS OVER EVERY KNOWN KEY, and restricting it to keys seen for the FIRST time is
-		# what shipped the "learned" storm after a load.** `Main._apply_snapshot` dispatches the
-		# ladder's ROSTER (a per-world constant, line ~752) before the faction's PROGRESS row
-		# (~759), and both refresh the readouts — so on the first frame of a loaded world the diff
-		# rolled once against a model that declared all seven knowledges and carried progress for
-		# none, seeding `_seen_keys` with the roster and `_known_at_turn_start` with nothing. The
-		# progress row landed a moment later on the SAME turn, but by then those keys were no longer
-		# first-seen, the fold skipped them, and the next tick announced "Cultivation learned",
-		# "Seed Selection learned" and "Herding learned" for tracks finished forty turns before the
-		# save. A new game hides it completely: its tracks are all 0.0, so the empty baseline is the
-		# truth. Reported from play against `thirdsave.shdw` (turn 71).
+		# **ENTERED BY A TRANSITION, a later section is still THIS turn's news.** The sim resolves
+		# discoveries at the boundary and `Main` dispatches the sections one by one within the one
+		# frame: the ladder and intensification sections roll the diff first, and the crafting
+		# catalogues and `army_learning` land after it, on the same turn. A key seen BEFORE this pass,
+		# known now and absent from the turn's baseline, is therefore a discovery: it joins
+		# `_learned_this_turn` and the baseline. A key seen for the first time still folds silently.
 		for key in known_now:
+			if not _diff_turn_seeded and not first_seen.has(key) and not _known_at_turn_start.has(key):
+				_learned_this_turn[key] = true
 			_known_at_turn_start[key] = true
 		return
 	var fresh := {}
@@ -464,6 +491,7 @@ func _update_learned_this_turn() -> void:
 	_learned_this_turn = fresh
 	_known_at_turn_start = known_now
 	_diff_turn = turn
+	_diff_turn_seeded = false
 
 ## The model WITHOUT the turn diff — what `_known_keys` builds its roster from. It exists to break the
 ## cycle: `model()` carries `_learned_this_turn`, which is what this pass is computing.
@@ -484,6 +512,8 @@ func _diff_model() -> Dictionary:
 		# ONE world — even though the diff walks nodes and never groups them. Grouping changes no
 		# node's state, so it can take no part in what finished this turn.
 		KnowledgeRoster.MODEL_AREA_ORDER: _topbar.ladder_areas() if _topbar != null else [],
+		# The unit sizes are nodes of this roster, so the diff must walk them too.
+		KnowledgeRoster.MODEL_ARMY_LEARNING: _army_learning,
 	}
 
 # ---- resolving the faction's sources ----------------------------------------
