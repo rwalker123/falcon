@@ -7241,6 +7241,7 @@ func _kit_breakdown_line(popover: String, label: String) -> String:
 func _warrior_card_states() -> void:
 	var band: Dictionary = _arrivals_starving_band_fixture().duplicate(true)
 	band[HudBattleVocab.MILITIA_KEY] = 4
+	band[HudBattleVocab.WAR_PARTY_MAX_KEY] = 3
 	band[HudBattleVocab.WORKING_AGE_KEY] = 9
 	band[HudBattleVocab.MILITIA_SHORT_KEY] = 3.0
 	band[HudBattleVocab.MILITIA_SKILL_TIER_KEY] = HudBattleVocab.SKILL_RAW

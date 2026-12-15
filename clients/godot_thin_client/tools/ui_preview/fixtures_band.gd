@@ -87,6 +87,7 @@ static func band_fixture() -> Dictionary:
 		# The Warrior card's settings as a NEW band opens with them (`combat_config.json` `battle`:
 		# `opening_defence_share` 0.8; the militia call and the pursuit switch default to None / Pursue).
 		HudBattleVocab.MILITIA_KEY: 0,
+		HudBattleVocab.WAR_PARTY_MAX_KEY: 0,
 		# Good food state: a long larder runway (≥ warn) + positive net (0.94 − 0.68 = +0.26) → the
 		# Food line reads "… · +0.26 /turn" and the category breakdown is collapsed (clickable open).
 		"turns_of_food": 22.0,

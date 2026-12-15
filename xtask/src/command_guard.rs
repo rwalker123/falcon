@@ -879,6 +879,7 @@ mod tests {
     fn war_party_names_its_band_and_the_other_unit_verbs_are_explicitly_not_band_addressed() {
         assert_eq!(handle_of("war_party 0 71204 6 9"), "named 71204");
         assert_eq!(handle_of("war_party 0 71204 6 9 food=4"), "named 71204");
+        assert_eq!(handle_of("war_party 0 71204 6 unit=9"), "named 71204");
         for line in [
             "unit_new 0 4",
             "unit_resize 0 4 9",

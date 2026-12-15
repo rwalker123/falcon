@@ -2143,6 +2143,13 @@ pub struct PopulationCohortState {
     /// The army a recon party is following (0 = not following). Appended last.
     #[serde(default)]
     pub expedition_follow_unit: u64,
+    /// The most a war party from this band can take this turn: `min(militia, workers to spare)`.
+    /// Appended last.
+    #[serde(default)]
+    pub war_party_max: u32,
+    /// Working-age workers not already soldiers: the bound on a recon follow party. Appended last.
+    #[serde(default)]
+    pub spare_workers: u32,
 }
 
 /// **A settlement's progress toward its NEXT stage** (`snapshot.fbs`'s `SettlementProgressState`).

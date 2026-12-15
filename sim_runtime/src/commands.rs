@@ -56,12 +56,14 @@ pub const UNIT_ACTION_VICTORY: &str = "victory";
 pub enum UnitOrderAction {
     /// Make an empty unit one size below `parent`, inside its guard.
     New { parent: u64 },
-    /// **Raise a war party** of `count` people from a band's militia, sent at `target_band`
-    /// (`food_turns` overrides the march's supply). Temporary: it is removed when it folds home.
+    /// **Raise a war party** of `count` people from a band's militia, sent at `target_band` or at
+    /// the sighted army `target_unit` (exactly one is non-zero; `food_turns` overrides the march's
+    /// supply). Temporary: it is removed when it folds home.
     WarParty {
         band_id: u64,
         count: u32,
         target_band: u64,
+        target_unit: u64,
         food_turns: Option<u32>,
     },
     /// Set a Squad's want: the soldiers the levy is asked for.
@@ -2739,12 +2741,14 @@ impl CommandEnvelope {
                         band_id,
                         count,
                         target_band,
+                        target_unit,
                         food_turns,
                     } => {
                         cmd.action = UNIT_ACTION_WAR_PARTY.to_string();
                         cmd.band_id = *band_id;
                         cmd.warriors = *count;
                         cmd.target_band = *target_band;
+                        cmd.target_unit = *target_unit;
                         cmd.count = *food_turns;
                     }
                     UnitOrderAction::Resize { unit, warriors } => {
@@ -3712,6 +3716,7 @@ impl CommandEnvelope {
                         band_id: cmd.band_id,
                         count: cmd.warriors,
                         target_band: cmd.target_band,
+                        target_unit: cmd.target_unit,
                         food_turns: cmd.count,
                     },
                     UNIT_ACTION_RESIZE => UnitOrderAction::Resize {
@@ -5438,7 +5443,18 @@ mod tests {
                     band_id: 7,
                     count: 5,
                     target_band: 9,
+                    target_unit: 0,
                     food_turns: Some(4),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::WarParty {
+                    band_id: 7,
+                    count: 5,
+                    target_band: 0,
+                    target_unit: 17,
+                    food_turns: None,
                 },
             },
             CommandPayload::UnitOrder {

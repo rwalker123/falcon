@@ -2007,26 +2007,45 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
         col.add_child(party)
     return card
 
-## **A WAR PARTY'S TARGET IS PICKED ON THE MAP**: arms the one verb pick under the raid mission, and the click on a band
-## this people knows sends `war_party`. A click on nothing posts the refusal and leaves the pick armed.
+## **A WAR PARTY'S TARGET IS PICKED ON THE MAP**: arms the one verb pick under the raid mission. The click on a
+## sighted army (in sight now, `ArmyTree.sighted_in_sight_at`, the same hit test March on... uses) sends the `unit=`
+## form; the click on a band this people knows sends the band form. A click on neither shows the refusal hint at the
+## cursor and leaves the pick armed. Hovering either states what the click would send it at.
 func _arm_war_party_pick(band: Dictionary, people: int, food: int) -> void:
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     var faction := int(band.get("faction", HudConst.PLAYER_FACTION_ID))
     _targeting.begin_verb_pick(band, HudArmyVocab.PICK_MISSION_RAID,
         func(target: Dictionary) -> String:
             var tile: Vector2i = target.get(TargetingController.PICK_TILE_KEY, Vector2i(-1, -1))
-            for known_variant in _band_labor.known_foreign_bands():
-                var known: Dictionary = known_variant
-                if known.get("tile", Vector2i(-1, -1)) != tile:
-                    continue
-                var payload := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_WAR_PARTY, "faction": faction,
-                    HudArmyVocab.PAYLOAD_BAND: band_id, HudArmyVocab.PAYLOAD_WARRIORS: people,
-                    HudArmyVocab.PAYLOAD_TARGET: int(known.get("band_id", HudConst.NO_BAND_ID))}
-                if food > 0:
-                    payload[HudArmyVocab.PAYLOAD_FOOD] = food
-                war_party_requested.emit(payload)
-                return TargetingController.PICK_COMMITTED
-            return HudArmyVocab.PICK_REFUSAL_RAID)
+            var aim := _war_party_target_at(tile)
+            if aim.is_empty():
+                return HudArmyVocab.PICK_REFUSAL_RAID
+            var payload := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_WAR_PARTY, "faction": faction,
+                HudArmyVocab.PAYLOAD_BAND: band_id, HudArmyVocab.PAYLOAD_WARRIORS: people}
+            if aim.has("army"):
+                payload[HudArmyVocab.PAYLOAD_TARGET_UNIT] = int(aim["army"])
+            else:
+                payload[HudArmyVocab.PAYLOAD_TARGET] = int(aim["band"])
+            if food > 0:
+                payload[HudArmyVocab.PAYLOAD_FOOD] = food
+            war_party_requested.emit(payload)
+            return TargetingController.PICK_COMMITTED,
+        func(tile_info: Dictionary) -> String:
+            var aim := _war_party_target_at(Vector2i(int(tile_info.get("x", -1)), int(tile_info.get("y", -1))))
+            return String(aim.get("label", "")))
+
+## What a war party can be sent at on `tile`: a sighted army in sight (`{army, label}`), else a band this people
+## knows (`{band, label}`), else `{}`.
+func _war_party_target_at(tile: Vector2i) -> Dictionary:
+    var army := ArmyTree.sighted_in_sight_at(_band_labor.sighted(), tile)
+    if not army.is_empty():
+        return {"army": int(army.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)),
+            "label": String(army.get(HudArmyVocab.SIGHTED_NAME_KEY, ""))}
+    for known_variant in _band_labor.known_foreign_bands():
+        var known: Dictionary = known_variant
+        if known.get("tile", Vector2i(-1, -1)) == tile:
+            return {"band": int(known.get("band_id", HudConst.NO_BAND_ID)), "label": String(known.get("label", ""))}
+    return {}
 
 func _skill_word(tier: String) -> String:
     return String(HudBattleVocab.SKILL_LABELS.get(tier, tier.capitalize()))

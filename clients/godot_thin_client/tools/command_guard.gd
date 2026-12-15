@@ -754,6 +754,21 @@ func _drive_warrior_verbs() -> void:
 	_record("unit_attack", attack, MAIN_SCRIPT.format_unit_order(attack))
 	if not MAIN_SCRIPT.format_unit_order({"faction": 0, "verb": HudArmyVocab.VERB_ATTACK, "unit": 5}).is_empty():
 		_fail("unit_attack: a line was built with no army to attack")
+	# `war_party <f> <band> <count> <target_band>` and `... unit=<enemy_unit>`: exactly one target.
+	var party_band := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_WAR_PARTY,
+		HudArmyVocab.PAYLOAD_BAND: BAND_ID, HudArmyVocab.PAYLOAD_WARRIORS: 3, HudArmyVocab.PAYLOAD_TARGET: 31}
+	_record("war_party", party_band, MAIN_SCRIPT.format_unit_order(party_band))
+	var party_army := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_WAR_PARTY,
+		HudArmyVocab.PAYLOAD_BAND: BAND_ID, HudArmyVocab.PAYLOAD_WARRIORS: 3,
+		HudArmyVocab.PAYLOAD_TARGET_UNIT: 900, HudArmyVocab.PAYLOAD_FOOD: 4}
+	_record("war_party", party_army, MAIN_SCRIPT.format_unit_order(party_army))
+	var party_both := party_army.duplicate()
+	party_both[HudArmyVocab.PAYLOAD_TARGET] = 31
+	var party_neither := party_band.duplicate()
+	party_neither.erase(HudArmyVocab.PAYLOAD_TARGET)
+	for refused_party in [party_both, party_neither]:
+		if not MAIN_SCRIPT.format_unit_order(refused_party).is_empty():
+			_fail("war_party: a line was built without exactly one target: %s" % refused_party)
 	var no_line := [
 		MAIN_SCRIPT.format_warrior_settings(base),
 		MAIN_SCRIPT.format_warrior_settings({"band_id": BAND_ID, "militia": -1}),
@@ -1558,6 +1573,8 @@ const EXPECTED_KINDS := {
 	"battle_order": 6,
 	# The sighted-army chase.
 	"unit_attack": 1,
+	# The war party at a band, then at a sighted army (`unit=`).
+	"war_party": 2,
 }
 
 func _assert_every_command_emitted() -> void:

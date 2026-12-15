@@ -349,7 +349,7 @@ static func can_attack(_units: Array, unit: Dictionary) -> bool:
 		return false
 	var status := String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, HudArmyVocab.STATUS_HOME))
 	return [HudArmyVocab.STATUS_HOME, HudArmyVocab.STATUS_MARCHING, HudArmyVocab.STATUS_ARRIVED,
-		HudArmyVocab.STATUS_RETURNING].has(status)
+		HudArmyVocab.STATUS_RETURNING, HudArmyVocab.STATUS_ASSEMBLING].has(status)
 
 ## Every unit of `units` that `can_attack`, in the list's order.
 static func attack_candidates(units: Array) -> Array:
@@ -369,6 +369,16 @@ static func is_emptied_guard(unit: Dictionary) -> bool:
 ## The units on one hex, for the selection card's roster: my own placed units (never the people's box, which has no
 ## hex) and the sighted armies of other peoples. Each row is `{side, id, name, warriors, level_word, status,
 ## unit}` where `unit` is the source dictionary. The same rule the map's symbols draw by.
+## The sighted army IN SIGHT NOW standing on `tile`, `{}` for none. A last-seen ghost is never a target (the server
+## refuses it, `not_sighted`). The ONE hit test behind every map pick that can take an army: March on... and
+## the war party.
+static func sighted_in_sight_at(sighted: Array, tile: Vector2i) -> Dictionary:
+	for army_variant in sighted:
+		var army: Dictionary = army_variant
+		if bool(army.get("in_sight", true)) and int(army.get("x", -1)) == tile.x and int(army.get("y", -1)) == tile.y:
+			return army
+	return {}
+
 static func units_on_tile(units: Array, sighted: Array, x: int, y: int) -> Array:
 	var rows: Array = []
 	for unit_variant in units:

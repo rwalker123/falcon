@@ -322,7 +322,9 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 		}
 		var prev_x := int(sight.get("prev_x", -1))
 		var prev_y := int(sight.get("prev_y", -1))
-		if prev_x >= 0 and prev_y >= 0 and Vector2i(prev_x, prev_y) != tile:
+		# An assembling army stands in its camp: it has no heading, so no arrow.
+		if not HudArmyVocab.is_assembling(sight) and prev_x >= 0 and prev_y >= 0 \
+				and Vector2i(prev_x, prev_y) != tile:
 			# An enemy heads the way it came from: its previous tile is behind it, the next one is ahead.
 			spec[SPEC_TARGET_TILE] = tile + (tile - Vector2i(prev_x, prev_y))
 			spec[SPEC_HEADING] = true

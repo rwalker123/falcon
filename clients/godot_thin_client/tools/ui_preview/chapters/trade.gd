@@ -326,9 +326,9 @@ func run(harness) -> void:
 	# **A CLICK ON ANY KNOWN BAND CHOOSES IT — no refusal path is left.** The parked-only band is now
 	# visible where it stands (a foreign population row), and the stranger has no tie anywhere.
 	capture_map.set_targeting(h._hud._targeting._current_targeting_info())
-	var notes: Array = []
-	var real_sink: Callable = h._hud._targeting._note_sink
-	h._hud._targeting._note_sink = func(title: String, text: String) -> void: notes.append([title, text])
+	# A refused click is a hint at the cursor now (`TargetingController.show_pick_hint`); "posting nothing"
+	# is asserted against it through `no_hint`.
+	var no_hint := func() -> bool: return h._hud._targeting.pick_hint_text() == ""
 	h._hud._band_labor.set_foreign_bands([_parked_unit(), _stranger_unit(), _live_away_unit()])
 	h._hud._targeting.refresh_live_targets()
 	capture_map.set_targeting(h._hud._targeting._current_targeting_info())
@@ -338,9 +338,9 @@ func run(harness) -> void:
 	h._hud.notify_targeting_click(_tile_info_with_units(PARKED_STANDS_AT, [_parked_unit()]))
 	await h._settle()
 	var parked_visible_to := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META)
-	h._assert_hud("…and the click sets To = %s, posting nothing (%s)" % [PARKED_DISPLAY_NAME, str(notes)],
+	h._assert_hud("…and the click sets To = %s, posting nothing (%s)" % [PARKED_DISPLAY_NAME, h._hud._targeting.pick_hint_text()],
 		parked_visible_to != null and _collect_text(parked_visible_to).contains(PARKED_DISPLAY_NAME)
-			and notes.is_empty())
+			and no_hint.call())
 	var parked_clear := Q.find_meta_node(_parties_zone(), HudWidgets.FIELD_CLEAR_META) as Button
 	if parked_clear != null:
 		parked_clear.emit_signal("pressed")
@@ -350,8 +350,8 @@ func run(harness) -> void:
 	h._hud.notify_targeting_click(_tile_info_with_units(STRANGER_TILE, [_stranger_unit()]))
 	await h._settle()
 	var stranger_to := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META)
-	h._assert_hud("…and the click sets To = %s, posting nothing (%s)" % [STRANGER_DISPLAY_NAME, str(notes)],
-		stranger_to != null and _collect_text(stranger_to).contains(STRANGER_DISPLAY_NAME) and notes.is_empty())
+	h._assert_hud("…and the click sets To = %s, posting nothing (%s)" % [STRANGER_DISPLAY_NAME, h._hud._targeting.pick_hint_text()],
+		stranger_to != null and _collect_text(stranger_to).contains(STRANGER_DISPLAY_NAME) and no_hint.call())
 	var stranger_clear := Q.find_meta_node(_parties_zone(), HudWidgets.FIELD_CLEAR_META) as Button
 	if stranger_clear != null:
 		stranger_clear.emit_signal("pressed")
@@ -362,13 +362,13 @@ func run(harness) -> void:
 		not capture_map.targeting_click_captures(SHIPPER_TILE.x, SHIPPER_TILE.y))
 	h._hud.notify_targeting_click(_tile_info_with_units(SHIPPER_TILE, [_shipper_unit()]))
 	await h._settle()
-	h._assert_hud("…and a click on it posts nothing", notes.is_empty())
+	h._assert_hud("…and a click on it posts nothing", no_hint.call())
 	capture_map.units.append(_party_unit())
 	h._assert_hud("a hex holding only the sender's own party is NOT captured",
 		not capture_map.targeting_click_captures(PARTY_TILE.x, PARTY_TILE.y))
 	h._hud.notify_targeting_click(_tile_info_with_units(PARTY_TILE, [_party_unit()]))
 	await h._settle()
-	h._assert_hud("…and a click on it posts nothing (%s)" % str(notes), notes.is_empty())
+	h._assert_hud("…and a click on it posts nothing (%s)" % h._hud._targeting.pick_hint_text(), no_hint.call())
 	# A LIVE tie whose band no longer stands where the tie last saw it: clicked where it stands now, it
 	# is CHOSEN, not refused as lost touch.
 	var live_ties := _connections()
@@ -380,14 +380,13 @@ func run(harness) -> void:
 	h._hud.notify_targeting_click(_tile_info_with_units(LIVE_AWAY_TILE, [_live_away_unit()]))
 	await h._settle()
 	var away_row := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META)
-	h._assert_hud("a LIVE-tie band clicked where it stands (not its filed hex) sets the destination and posts no note (%s)" % str(notes),
-		away_row != null and _collect_text(away_row).contains(LIVE_AWAY_DISPLAY_NAME) and notes.is_empty())
+	h._assert_hud("a LIVE-tie band clicked where it stands (not its filed hex) sets the destination and posts no note (%s)" % h._hud._targeting.pick_hint_text(),
+		away_row != null and _collect_text(away_row).contains(LIVE_AWAY_DISPLAY_NAME) and no_hint.call())
 	var away_clear := Q.find_meta_node(_parties_zone(), HudWidgets.FIELD_CLEAR_META) as Button
 	if away_clear != null:
 		away_clear.emit_signal("pressed")
 	h._hud.update_connections(_connections())
 	await h._settle()
-	h._hud._targeting._note_sink = real_sink
 	h._assert_hud("(c) a live-tie band's hex is captured",
 		capture_map.targeting_click_captures(NEIGHBOUR_LAST_SEEN.x, NEIGHBOUR_LAST_SEEN.y))
 	h._hud.notify_targeting_click(_tile_info_with_units(NEIGHBOUR_LAST_SEEN, [_neighbour_unit()]))

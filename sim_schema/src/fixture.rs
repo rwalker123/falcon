@@ -766,6 +766,8 @@ fn seed_snapshot() -> WorldSnapshot {
         // The Warrior card (docs/plan_battles.md): scalars away from their defaults and a toe row of
         // each kind, so a dropped key shows.
         cohort.militia = 7;
+        cohort.war_party_max = 5;
+        cohort.spare_workers = 6;
         cohort.levied_soldiers = 4;
         cohort.levy_government = "Kestrel tribe Guard".to_string();
         cohort.army_toe = rows();

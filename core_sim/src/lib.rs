@@ -1599,7 +1599,10 @@ pub fn build_headless_app() -> App {
                 // `BandTravel` insert/remove to this system** — it reads the component the same turn.
                 // **Scouts shadowing an army are aimed first**, off what their people last saw.
                 war::follow_armies.after(systems::follow_hunted_herds),
-                systems::advance_band_movement.after(war::follow_armies),
+                // **A unit sent home is aimed at its home band before the walk**, so it steps home
+                // the turn after the fight rather than the turn after that.
+                war::aim_returning_parties.after(war::follow_armies),
+                systems::advance_band_movement.after(war::aim_returning_parties),
                 // Expedition per-turn logic (observe into the pending-reveal buffer, comm-range
                 // flush-to-Discovered, return-retarget, arrival/fold-back). Runs right after
                 // movement so it reads the party's fresh position, and before the Visibility stage's

@@ -1328,11 +1328,8 @@ const COMPOSE_FIELD_POLICY := "Policy"
 ## The PREY is the hunt form's FIRST question: the herd sets the useful party size, the per-policy
 ## take and the trip length, so every field below it is unanswerable until it is picked.
 ##
-## The quarry pick's miss note — a map click that named no huntable herd. Posted under the denial
-## verb's own name (`TargetingController._pick_note_title`); `PREY_PICK_NOTE_TITLE` is the title for a
-## pick whose mission names no verb. The one mission that picks a herd (denial) has no reach rule to
-## teach.
-const PREY_PICK_NOTE_TITLE := "Pick prey"
+## The quarry pick's refusal hint -- a map click that named no huntable herd, shown at the cursor
+## (`TargetingController.show_pick_hint`).
 const PREY_PICK_MISS := "No huntable herd there — click on a herd."
 
 const COMPOSE_OF_IDLE_FORMAT := "of %d idle"

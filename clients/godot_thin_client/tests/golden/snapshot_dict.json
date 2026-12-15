@@ -18920,6 +18920,7 @@
       "settlement_stage_id": "populations[0].settlement_stage.id",
       "settlement_stage_label": "populations[0].settlement_stage.label",
       "size": 115,
+      "spare_workers": 27,
       "spoil_ahead": [
         {
           "food": 68.089996,
@@ -19263,6 +19264,7 @@
       "unable_to_work": 161,
       "unfit_to_fight": 65,
       "upkeep_fund_mode": "populations[0].upkeep_fund_mode",
+      "war_party_max": 158,
       "ward_focus": 15,
       "warrior_attack": 62.459999,
       "watched_radius": 123,
@@ -23553,6 +23555,7 @@
       "settlement_stage_id": "populations[1].settlement_stage.id",
       "settlement_stage_label": "populations[1].settlement_stage.label",
       "size": 14,
+      "spare_workers": 120,
       "spoil_ahead": [
         {
           "food": 27.870001,
@@ -23896,6 +23899,7 @@
       "unable_to_work": 12,
       "unfit_to_fight": 156,
       "upkeep_fund_mode": "populations[1].upkeep_fund_mode",
+      "war_party_max": 65,
       "ward_focus": 126,
       "warrior_attack": 96.199997,
       "watched_radius": 114,
@@ -28293,6 +28297,7 @@
       "settlement_stage_id": "populations[2].settlement_stage.id",
       "settlement_stage_label": "populations[2].settlement_stage.label",
       "size": 157,
+      "spare_workers": 53,
       "spoil_ahead": [
         {
           "food": 70.010002,
@@ -28636,6 +28641,7 @@
       "unable_to_work": 47,
       "unfit_to_fight": 135,
       "upkeep_fund_mode": "populations[2].upkeep_fund_mode",
+      "war_party_max": 24,
       "ward_focus": 173,
       "warrior_attack": 62.490002,
       "watched_radius": 153,
@@ -32926,6 +32932,7 @@
       "settlement_stage_id": "populations[3].settlement_stage.id",
       "settlement_stage_label": "populations[3].settlement_stage.label",
       "size": 96,
+      "spare_workers": 138,
       "spoil_ahead": [
         {
           "food": 77.330002,
@@ -33269,6 +33276,7 @@
       "unable_to_work": 42,
       "unfit_to_fight": 194,
       "upkeep_fund_mode": "populations[3].upkeep_fund_mode",
+      "war_party_max": 147,
       "ward_focus": 148,
       "warrior_attack": 34.470001,
       "watched_radius": 56,

@@ -103,6 +103,9 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 	var scouts_button := card.find_child("Scouts", true, false) as Button
 	h._assert_hud("warning: the follow button says recon (%s)" % (scouts_button.text if scouts_button != null else "none"),
 		scouts_button != null and scouts_button.text == "Send recon to follow them")
+	h._assert_hud("warning: recon is offered with every hand on a job (idle %d, spare %d)"
+		% [h._hud._band_labor.effective_idle(camp), int(camp.get("spare_workers", 0))],
+		scouts_button != null and not scouts_button.disabled and h._hud._band_labor.effective_idle(camp) == 0)
 	var recon := StoryFx.recon_party(band_id)
 	var party_name := HudFormat.band_name(recon)
 	h._assert_hud("warning: a party following an army is named Recon in rows (%s)" % party_name,

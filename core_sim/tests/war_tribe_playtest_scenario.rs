@@ -27,8 +27,8 @@ const FILE_PATH: &str = concat!(
 const TEST_PORT_BASE: u16 = 45900;
 const HUMAN_BANDS: usize = 3;
 const RIVAL_BANDS: usize = 2;
-/// The most ticks the rival's Squad may take to march and open a battle.
-const MAX_TICKS_TO_BATTLE: u64 = 8;
+/// The most ticks the rival's Squad may take to assemble, march (at the band walking pace) and open a battle.
+const MAX_TICKS_TO_BATTLE: u64 = 12;
 /// The corrals the file holds: an aurochs and a boar pen for each of the three bands (6) and the rival's five.
 const PEN_COUNT: usize = 11;
 /// The turns whose published frame is checked for the economy and the guard.

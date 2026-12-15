@@ -4050,3 +4050,13 @@ full view: `oob_view_tribe_ten` (the greyed ghost slot), `oob_view_city` (the en
 `hud-modules.md`'s order-of-battle row; the pick commit sends `unit_march` / `unit_attack` per ticked Squad by
 equality. `sighting.gd` drives the same pick for an army and for a last-seen band. `band_panel_preview`'s faction
 states expect four zones and the `Army` tab. Judge every run by exit status.
+
+## `chapters/war_party_pick.gd` — the war party's form and pick, and `assembling` (#976, #969)
+
+Appended LAST in `CHAPTERS`; `EXPECTED_CHECKPOINTS` 31. Frames: `war_party_form` (militia 10, `war_party_max` 6 -> max
+6, `6 can go`), `war_party_form_none` (Start disabled, the reason line), `war_party_banner_below_strip` (a real
+top-docked `EventDockPanel` publishing its overlay inset; the banner's top is asserted at or below the strip's bottom),
+`war_party_pick_refusal_hint` (the hint at a pointer parked with `Viewport.warp_mouse`), `assembling_own_unit`,
+`assembling_sighted_army`. The pick is armed through `BandPanelController._arm_war_party_pick` and committed by
+`notify_targeting_click`; the sent lines are asserted by equality. The hint's absence from the feed is asserted off the
+HUD's `system_note_requested`. `command_guard` records the two `war_party` spellings through the real server parser.

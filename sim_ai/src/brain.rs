@@ -640,6 +640,7 @@ mod tests {
             .filter(|band| band.band_id == own.band_id)
             .for_each(|band| {
                 band.militia = 10;
+                band.war_party_max = 10;
                 band.tribe_id = 0;
             });
         let profiles = AiProfiles::builtin();

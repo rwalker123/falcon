@@ -38,8 +38,10 @@ const DRAFTED: u32 = 8;
 const HOME_WORKERS: f32 = 30.0;
 /// Workers the rival band is founded with.
 const RIVAL_WORKERS: u32 = 5;
-/// How far the rival camp is moved from the home camp once the march is launched.
-const FAR_TILES: u32 = 12;
+/// How far the rival camp is moved from the home camp once the march is launched. At the band
+/// walking pace (1 hex a turn) the walk must fit the food the unit can carry (12 turns for
+/// `DRAFTED` warriors), with the assembling turn and the standoff beside it.
+const FAR_TILES: u32 = 6;
 /// Spears the band holds, one per drafted warrior and a few over.
 const CLUBS: u32 = 12;
 /// The weapon the default request asks for (the best item warriors may wield).
@@ -396,7 +398,11 @@ fn a_launch_moves_people_row_weapons_and_food_out_of_the_band() {
     );
 
     let march_state = unit_march(&rig.app, rig.unit).expect("the unit is away");
-    assert_eq!(march_state.phase, MarchPhase::Marching);
+    assert!(
+        matches!(march_state.phase, MarchPhase::Assembling { .. }),
+        "a launched unit assembles in camp first: {:?}",
+        march_state.phase
+    );
     assert_eq!(
         march_state.target,
         core_sim::army::MarchTarget::Band(rig.rival_id)
@@ -435,12 +441,20 @@ fn a_launch_moves_people_row_weapons_and_food_out_of_the_band() {
 #[test]
 fn a_party_walks_to_a_band_that_moved_and_halts_within_the_radius() {
     let mut rig = rig();
-    march(&mut rig, None).expect("the unit marches");
+    // Food for the whole walk: the camp moves farther off after the launch sized its food, and a party that
+    // starves to no one ends where it stands.
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
     let start = tile_of(&rig.app, rig.home);
     let first = far_from(&rig.app, start);
     move_band(&mut rig.app, rig.rival, first);
 
     let party = party_of(&mut rig).unwrap();
+    run_turn(&mut rig.app);
+    assert_eq!(
+        tile_of(&rig.app, party),
+        start,
+        "the first turn is spent assembling in camp"
+    );
     run_turn(&mut rig.app);
     let after_one = tile_of(&rig.app, party);
     assert_ne!(after_one, start, "liveness: the party stepped");
@@ -457,10 +471,15 @@ fn a_party_walks_to_a_band_that_moved_and_halts_within_the_radius() {
     }
     assert!(arrived, "the party reaches the camp");
     let party = party_of(&mut rig).expect("an arrived party stays out");
-    assert_eq!(tile_of(&rig.app, party), second);
-    // It halts: another turn leaves it where it is, still Arrived.
+    // It stands at the camp's gates (`war.standoff_radius` from it), where it halted.
+    let halted = tile_of(&rig.app, party);
+    assert_eq!(
+        hexes(&rig.app, halted, second),
+        war_levers(&rig.app).standoff_radius
+    );
+    // It halts: another turn leaves it where it is, still holding.
     run_turn(&mut rig.app);
-    assert_eq!(tile_of(&rig.app, party), second);
+    assert_eq!(tile_of(&rig.app, party), halted);
     assert!(unit_march(&rig.app, rig.unit).is_some_and(|m| m.phase.is_holding()));
 }
 
@@ -487,7 +506,7 @@ fn a_party_with_no_food_loses_warriors_that_go_home() {
     assert_eq!(warrior_row(&rig.app, rig.home), row_before);
     let wire = frame(&mut rig.app);
     let row = unit_row(&wire, rig.unit);
-    assert_eq!(row.status, "marching");
+    assert_eq!(row.status, "assembling");
     assert!(!row.in_supply, "an unfed unit reads out of supply");
 }
 
@@ -707,6 +726,17 @@ fn the_wire_carries_the_march() {
     move_band(&mut rig.app, rig.rival, first);
     let wire = frame(&mut rig.app);
     let row = unit_row(&wire, rig.unit);
+    assert_eq!(row.status, "assembling");
+    run_turn(&mut rig.app);
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
+    assert_eq!(
+        row.status, "assembling",
+        "a turn in camp before it sets out"
+    );
+    run_turn(&mut rig.app);
+    let wire = frame(&mut rig.app);
+    let row = unit_row(&wire, rig.unit);
     assert_eq!(row.status, "marching");
     assert_eq!(row.target_band, rig.rival_id.0);
     assert!(row.in_supply);
@@ -716,16 +746,39 @@ fn the_wire_carries_the_march() {
         row.food_turns
     );
 
-    // Arrival is on the wire too.
+    // Arrival is on the wire too: the rival camp has no defenders, so the arrival's battle is lost
+    // at once and the unit waits for the victory order.
+    let mut status = String::new();
     for _ in 0..MAX_TURNS {
         run_turn(&mut rig.app);
-        if unit_march(&rig.app, rig.unit).is_some_and(|m| reached(m.phase)) {
+        let wire = frame(&mut rig.app);
+        status = unit_row(&wire, rig.unit).status.clone();
+        if status == "awaiting_victory" {
             break;
         }
     }
-    // The rival camp has no defenders, so the arrival's battle is lost at once and the unit waits.
+    assert_eq!(status, "awaiting_victory");
+}
+
+/// A default-fed march carries the walk there and back, the assembling turn and the margin.
+#[test]
+fn a_default_fed_march_carries_the_walk_the_assembling_turn_and_the_margin() {
+    const NEAR_TILES: u32 = 4;
+    let mut rig = rig();
+    let home = tile_of(&rig.app, rig.home);
+    let width = rig.app.world.resource::<TileRegistry>().width;
+    let near = UVec2::new((home.x + NEAR_TILES) % width, home.y);
+    move_band(&mut rig.app, rig.rival, near);
+    march(&mut rig, None).expect("the unit marches on the default food");
+    let walk = (hexes(&rig.app, home, near) / STRIDE) as f32;
+    let margin = war_levers(&rig.app).food_margin_turns;
     let wire = frame(&mut rig.app);
-    assert_eq!(unit_row(&wire, rig.unit).status, "awaiting_victory");
+    let carried = unit_row(&wire, rig.unit).food_turns;
+    let expected = 2.0 * walk + core_sim::war::ASSEMBLING_TURNS as f32 + margin;
+    assert!(
+        (carried - expected).abs() < 0.01,
+        "carried {carried} turns, wanted {expected}"
+    );
 }
 
 #[test]
@@ -747,8 +800,10 @@ fn the_supply_seam_reads_turns_of_food() {
 /// Turns of food the unit is sent with: the camp is moved after the launch, so the default (a walk
 /// of no distance) would starve it on the way.
 const FIELD_FOOD: u32 = 40;
-/// Hexes a march covers in a turn (`battle.people_on_foot_speed`).
-const STRIDE: u32 = 3;
+/// Hexes a march covers in a turn: `labor_config.json` -> `band_move_tiles_per_turn`, the one pace
+/// people on foot walk (`movement::MovementTuning::from_labor`); `the_march_walks_the_band_pace`
+/// holds this constant to the lever.
+const STRIDE: u32 = 1;
 
 /// The people at the rival camp: a two-band tribe whose guard Squad is `n` bare-handed soldiers.
 fn garrison(rig: &mut Rig, n: u32) {
@@ -820,6 +875,7 @@ fn second_unit(rig: &mut Rig) -> UnitId {
         rig.home_id.0,
         2,
         rig.rival_id.0,
+        0,
         Some(FIELD_FOOD),
     )
     .expect("the second unit goes out")
@@ -993,6 +1049,76 @@ fn a_routed_unit_goes_home_with_its_survivors_and_worn_weapons() {
         }
     }
     panic!("the survivors never came home");
+}
+
+/// The hex distance from the unit's party to its home band's camp, and the frame's status word.
+fn party_distance_home(rig: &mut Rig) -> Option<u32> {
+    let party = party_of(rig)?;
+    let tile = rig.app.world.get::<PopulationCohort>(party)?.current_tile;
+    let at = rig.app.world.get::<Tile>(tile)?.position;
+    let home = tile_of(&rig.app, rig.home);
+    Some(hexes(&rig.app, at, home))
+}
+
+/// Run turns until the unit reads `returning` on the wire; the distance home at that frame.
+fn until_sent_home(rig: &mut Rig) -> u32 {
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        let frame = frame(&mut rig.app);
+        if unit_row(&frame, rig.unit).status == "returning" {
+            return party_distance_home(rig).expect("the party is out");
+        }
+    }
+    panic!("the unit was never sent home");
+}
+
+/// A party sent home by a fight steps toward its home band on the very next turn, and keeps
+/// stepping until it folds (#977).
+fn assert_walks_home_at_once(rig: &mut Rig, at_fight: u32) {
+    let mut last = at_fight;
+    let mut folded = false;
+    for step in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        match party_distance_home(rig) {
+            Some(distance) => {
+                assert!(
+                    distance < last,
+                    "turn {step} after the fight the party is at {distance} hexes, was {last}"
+                );
+                last = distance;
+            }
+            None => {
+                folded = true;
+                break;
+            }
+        }
+    }
+    assert!(folded, "the party never folded home");
+}
+
+#[test]
+fn a_party_whose_camp_battle_broke_it_walks_home_on_the_next_turn() {
+    let mut rig = rig();
+    garrison(&mut rig, GARRISON_ARMED);
+    {
+        let config = EquipmentConfig::builtin();
+        let tier = config
+            .item(CLUB)
+            .expect("the spears item")
+            .default_tier()
+            .id
+            .clone();
+        rig.app
+            .world
+            .get_mut::<BandEquipment>(rig.rival)
+            .unwrap()
+            .stock(CLUB, GARRISON_ARMED, &tier, None);
+    }
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    fight_at_the_camp(&mut rig);
+    let at_fight = until_sent_home(&mut rig);
+    assert!(at_fight > 0);
+    assert_walks_home_at_once(&mut rig, at_fight);
 }
 
 /// Send the guard Squad out against the rival and kill `n` of the soldiers it sent through the same
@@ -1936,6 +2062,7 @@ fn a_war_party_goes_out_from_the_militia_and_is_removed_when_it_folds_home() {
             rig.home_id.0,
             MILITIA + 1,
             rig.rival_id.0,
+            0,
             Some(FIELD_FOOD)
         )
         .is_err(),
@@ -1948,6 +2075,7 @@ fn a_war_party_goes_out_from_the_militia_and_is_removed_when_it_folds_home() {
             rig.home_id.0,
             0,
             rig.rival_id.0,
+            0,
             None
         )
         .is_err(),
@@ -1968,6 +2096,7 @@ fn a_war_party_goes_out_from_the_militia_and_is_removed_when_it_folds_home() {
         rig.home_id.0,
         PARTY,
         rig.rival_id.0,
+        0,
         Some(FIELD_FOOD),
     )
     .expect("the war party goes out")
@@ -2023,5 +2152,68 @@ fn a_war_party_goes_out_from_the_militia_and_is_removed_when_it_folds_home() {
     assert!(
         working_after > working_before - Scalar::from_u32(PARTY),
         "the survivors are workers again: {working_after:?} of {working_before:?}"
+    );
+}
+
+// --- The pace a march walks (#969) -----------------------------------------------------------------
+
+/// Set people on foot's pace through the one lever, as a designer would.
+fn set_band_pace(app: &mut App, tiles_per_turn: u32) {
+    let mut labor = (*app.world.resource::<core_sim::LaborConfigHandle>().get()).clone();
+    labor.band_move_tiles_per_turn = tiles_per_turn;
+    app.world
+        .resource_mut::<core_sim::LaborConfigHandle>()
+        .replace(std::sync::Arc::new(labor));
+}
+
+/// Hexes a freshly launched unit stands from its camp after its assembling turn and its first step.
+fn hexes_out_after_first_step(pace: u32) -> u32 {
+    let mut rig = rig();
+    set_band_pace(&mut rig.app, pace);
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let home = tile_of(&rig.app, rig.home);
+    let far = far_from(&rig.app, home);
+    move_band(&mut rig.app, rig.rival, far);
+    let party = party_of(&mut rig).unwrap();
+    run_turn(&mut rig.app);
+    assert_eq!(tile_of(&rig.app, party), home, "assembling: not yet out");
+    run_turn(&mut rig.app);
+    hexes(&rig.app, home, tile_of(&rig.app, party))
+}
+
+#[test]
+fn the_march_walks_the_band_pace() {
+    let shipped = {
+        let app = build_test_app();
+        app.world
+            .resource::<core_sim::LaborConfigHandle>()
+            .get()
+            .band_move_tiles_per_turn
+    };
+    assert_eq!(STRIDE, shipped, "the helper constant is the lever");
+    // Liveness: the lever moves the march.
+    assert_eq!(hexes_out_after_first_step(1), 1);
+    assert_eq!(hexes_out_after_first_step(2), 2);
+}
+
+#[test]
+fn an_assembling_unit_that_is_recalled_folds_straight_back() {
+    let mut rig = rig();
+    march(&mut rig, None).expect("the unit marches");
+    run_turn(&mut rig.app);
+    assert!(matches!(
+        phase(&rig, rig.unit),
+        MarchPhase::Assembling { .. }
+    ));
+    apply_unit_recall(&mut rig.app.world, PLAYER, rig.unit.0).expect("an assembling unit recalls");
+    run_turn(&mut rig.app);
+    assert!(
+        party_of(&mut rig).is_none(),
+        "it is at home: it folds at once"
+    );
+    run_turn(&mut rig.app);
+    assert!(
+        unit_march(&rig.app, rig.unit).is_none(),
+        "the unit reads home again"
     );
 }

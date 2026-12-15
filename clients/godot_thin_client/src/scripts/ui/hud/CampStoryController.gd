@@ -320,7 +320,7 @@ func _warning_model(army: Dictionary, band: Dictionary) -> Dictionary:
 		CampThreatCard.M_ODDS: odds,
 		CampThreatCard.M_THEM_TEXT: HudCampStoryVocab.ODDS_THEM_FORMAT % size,
 		CampThreatCard.M_SCOUTS_DONE: _scouted.has(unit),
-		CampThreatCard.M_SCOUTS_FREE: _idle_of(band) > 0,
+		CampThreatCard.M_SCOUTS_FREE: _spare_of(band) > 0,
 		CampThreatCard.M_IGNORED: _ignored.has(unit),
 	}
 
@@ -349,8 +349,11 @@ func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 		CampThreatCard.M_THEM_TEXT: HudCampStoryVocab.ODDS_THEM_FORMAT % size,
 	}
 
-func _idle_of(band: Dictionary) -> int:
-	return _band_labor.effective_idle(band) if _band_labor != null else 0
+## The hands a recon party may take: the sim's `spare_workers` (working hands less soldiers, `war_party_limit(..).spare`),
+## the bound `send_expedition ... follow` launches against. A worker on a job counts: the sim takes the hand off the least
+## useful row next turn, as for a war party.
+func _spare_of(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.SPARE_WORKERS_KEY, 0))
 
 func _show_threat(id: String, model: Dictionary) -> void:
 	if _host == null:
@@ -398,7 +401,7 @@ func _on_scouts() -> void:
 	if previous == HudCampStoryVocab.CHOICE_RECON:
 		_settle_answer(HudStageVocab.ID_CAMP_WARNING)
 		return
-	if _idle_of(band) <= 0:
+	if _spare_of(band) <= 0:
 		return
 	_undo_warning(previous, unit)
 	_scouted[unit] = true

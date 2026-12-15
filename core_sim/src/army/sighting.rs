@@ -216,6 +216,7 @@ pub fn advance_sightings(
     tick: Res<SimulationTick>,
     config: Res<SimulationConfig>,
     combat: Res<CombatConfigHandle>,
+    labor: Res<crate::labor_config::LaborConfigHandle>,
     army_config: Res<ArmyConfigHandle>,
     visibility: Res<VisibilityLedger>,
     registry: Res<FactionRegistry>,
@@ -233,7 +234,7 @@ pub fn advance_sightings(
     tiles: Query<&Tile>,
 ) {
     let (width, wrap) = (config.grid_size.x, config.map_topology.wrap_horizontal);
-    let tuning = combat.get().battle.movement_tuning();
+    let tuning = crate::movement::MovementTuning::from_labor(&labor.get());
     let grid = MovementGrid { width, wrap };
     let combat_cfg = combat.get();
     let war = &combat_cfg.war;
@@ -412,8 +413,8 @@ pub fn advance_sightings(
                 .flatten();
             if let Some((id, name, _, pos)) = closing {
                 let away = hex_distance_wrapped(army.tile, *pos, width, wrap);
-                let stride =
-                    hexes_this_turn(Mover::People, army.tile, *pos, tuning, grid).max(MIN_STRIDE);
+                let stride = hexes_this_turn(&[Mover::People], army.tile, *pos, tuning, grid)
+                    .max(MIN_STRIDE);
                 army.toward_band = Some(*id);
                 army.toward_band_name = name.clone();
                 army.hexes_away = away;
@@ -476,13 +477,14 @@ fn sighting_event(
         if scouts { "people" } else { "warriors" }
     );
     let mut detail = format!(
-        "unit={} faction={} x={} y={} size={} kind={}",
+        "unit={} faction={} x={} y={} size={} kind={} status={}",
         unit.0,
         army.faction.0,
         army.tile.x,
         army.tile.y,
         army.size,
-        army.kind.as_str()
+        army.kind.as_str(),
+        army.status
     );
     let nearest = near_unit
         .map(|(id, name, pos)| (format!("unit={}", id.0), name, pos))

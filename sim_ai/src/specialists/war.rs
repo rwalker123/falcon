@@ -56,8 +56,9 @@ const WHAT_VICTORY: &str = "victory";
 const WHAT_RECALL: &str = "recall";
 const WHAT_ATTACK: &str = "attack";
 /// `UnitState::status` words of an away unit that may still be sent at an army (not fighting, not
-/// waiting on a victory order).
-const STATUSES_RETARGETABLE: [&str; 3] = ["marching", "arrived", "returning"];
+/// waiting on a victory order). An `assembling` unit is away (it stands in its own camp for its first
+/// turn) and is retargeted in place without restarting the assembly.
+const STATUSES_RETARGETABLE: [&str; 4] = ["assembling", "marching", "arrived", "returning"];
 /// A duty is weighed at face value; the score only orders the log.
 const DUTY_SCORE: f32 = 1.0;
 
@@ -67,6 +68,13 @@ struct Target {
     distance: u32,
     gain: f32,
     size: u32,
+}
+
+/// What a raised war party is aimed at: a band, or a sighted army (by unit id).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum WarTarget {
+    Band(u64),
+    Army(u64),
 }
 
 pub struct War {
@@ -109,22 +117,30 @@ impl War {
         unit: &UnitState,
     ) -> Option<(&'a SightedArmyState, f32, u32)> {
         // The unit's own hex: the party's while away, the camp's at home.
-        let from = Tile::new(unit.x, unit.y);
+        self.best_army_for(view, Tile::new(unit.x, unit.y), unit.warriors)
+    }
+
+    /// [`Self::best_army`] for any would-be force: `own` warriors standing at `from`.
+    fn best_army_for<'a>(
+        &self,
+        view: &'a SeatView,
+        from: Tile,
+        own: u32,
+    ) -> Option<(&'a SightedArmyState, f32, u32)> {
         let grid = view.grid();
         let reach = self.levers.reach_tiles;
         view.snapshot
             .sighted_armies
             .iter()
             .filter(|enemy| enemy.in_sight && enemy.size > 0)
-            .filter(|enemy| enemy.size as f32 * self.levers.army_odds <= unit.warriors as f32)
+            .filter(|enemy| enemy.size as f32 * self.levers.army_odds <= own as f32)
             .filter_map(|enemy| {
                 let distance = grid.distance(from, Tile::new(enemy.x, enemy.y));
                 if distance > reach {
                     return None;
                 }
                 let nearness = 1.0 - distance as f32 / (reach as f32 + 1.0);
-                let gain =
-                    enemy.size as f32 * self.levers.army_odds / unit.warriors as f32 * nearness;
+                let gain = enemy.size as f32 * self.levers.army_odds / own as f32 * nearness;
                 Some((enemy, gain, distance))
             })
             .min_by(|a, b| {
@@ -362,28 +378,65 @@ impl War {
     /// **Raise the people for a war**, when nobody is ready to march and no army is to be attacked:
     ///
     /// - A band in **no tribe** has no guard to levy: the best such band with a militia of at least
-    ///   `war_min_warriors_to_raid` raises a `war_party` of `round(militia x war_party_share)`.
+    ///   `war_min_warriors_to_raid` raises a `war_party` of `round(militia x war_party_share)`, never more than its `war_party_max`.
     /// - A band in a tribe is levied by its guard: a home Squad whose want is under the minimum is
     ///   asked for it (`unit_resize`); the levy fills it over the next turns and the Squad is then
     ///   marched.
     fn raise_for_war(&self, view: &SeatView, army: &[UnitState]) -> Option<Proposal> {
         let party_for =
             |militia: u32| ((militia as f32 * self.levers.party_share).round() as u32).max(1);
+        // Per band: the higher-scoring of its best band target and its best sighted army, weighed
+        // with the would-be party as "own warriors". Then the best band overall.
         let best = view
             .own_bands(self.faction)
-            .filter(|band| band.tribe_id == 0 && band.militia >= self.levers.min_warriors_to_raid)
+            .filter(|band| {
+                band.tribe_id == 0
+                    && band.militia >= self.levers.min_warriors_to_raid
+                    && band.war_party_max >= self.levers.min_warriors_to_raid
+            })
             .filter_map(|band| {
-                let party = party_for(band.militia);
-                let target = self.best_target(view, band_tile(band), party)?;
-                Some((band.band_id, party, target))
+                // Never ask for more than can go: the sim refuses a count above `war_party_max`.
+                let party = party_for(band.militia).min(band.war_party_max);
+                let from = band_tile(band);
+                let on_band = self.best_target(view, from, party).map(|target| {
+                    let reason = format!(
+                        "against band {} ({} people, {} tiles out)",
+                        target.band, target.size, target.distance
+                    );
+                    (
+                        WarTarget::Band(target.band),
+                        target.gain,
+                        target.distance,
+                        reason,
+                    )
+                });
+                let on_army = self
+                    .best_army_for(view, from, party)
+                    .map(|(enemy, gain, d)| {
+                        let reason = format!(
+                            "against army {} ({}, {} warriors, {d} tiles out)",
+                            enemy.unit_name, enemy.people_name, enemy.size
+                        );
+                        (WarTarget::Army(enemy.unit), gain, d, reason)
+                    });
+                // A band wins a tie: it is the older, cheaper target.
+                let pick = match (on_band, on_army) {
+                    (Some(b), Some(a)) => Some(if a.1 > b.1 { a } else { b }),
+                    (b, a) => b.or(a),
+                }?;
+                Some((band.band_id, party, pick))
             })
             .max_by(|a, b| {
-                a.2.gain
-                    .total_cmp(&b.2.gain)
-                    .then(b.2.distance.cmp(&a.2.distance))
+                a.2 .1
+                    .total_cmp(&b.2 .1)
+                    .then(b.2 .2.cmp(&a.2 .2))
                     .then(b.0.cmp(&a.0))
             });
-        if let Some((band, party, target)) = best {
+        if let Some((band, party, (target, gain, _, reason))) = best {
+            let (target_band, target_unit) = match target {
+                WarTarget::Band(id) => (id, 0),
+                WarTarget::Army(id) => (0, id),
+            };
             return Some(self.proposal(
                 WHAT_RAISE,
                 band,
@@ -391,14 +444,12 @@ impl War {
                 self.unit_order(UnitOrderAction::WarParty {
                     band_id: band,
                     count: party,
-                    target_band: target.band,
+                    target_band,
+                    target_unit,
                     food_turns: None,
                 }),
-                self.appetite * target.gain,
-                format!(
-                    "raise a war party of {party} from band {band}'s militia against band {} ({} people, {} tiles out)",
-                    target.band, target.size, target.distance
-                ),
+                self.appetite * gain,
+                format!("raise a war party of {party} from band {band}'s militia {reason}"),
             ));
         }
         let want = self.levers.min_warriors_to_raid;
@@ -498,6 +549,8 @@ mod tests {
     fn view_militia(militia: u32, rival_size: u32, rival_x: u32) -> SeatView {
         let mut v = view(Vec::new(), rival_size, rival_x);
         v.snapshot.populations[0].militia = militia;
+        // Realistic: every militia member can go unless a test says workers are short.
+        v.snapshot.populations[0].war_party_max = militia;
         v
     }
 
@@ -545,6 +598,7 @@ mod tests {
         squad.soldiers_want = 0;
         let mut v = view(vec![squad], 20, 3);
         v.snapshot.populations[0].militia = HOME_WARRIORS;
+        v.snapshot.populations[0].war_party_max = HOME_WARRIORS;
         v.snapshot.populations[0].tribe_id = 9;
         let proposals = propose(0.5, &v);
         let [ask] = &proposals[..] else {
@@ -788,6 +842,13 @@ mod tests {
         // Its target left the sighted set: free to choose again.
         let lost = propose(0.5, &view_with_army(army(99, STATUS_MARCHING), armies()));
         assert_eq!(attack_of(&lost), Some((2, 78)));
+        // An assembling unit is away: it is retargeted in place, never recalled or re-raised.
+        let assembling = propose(0.5, &view_with_army(army(0, "assembling"), armies()));
+        assert_eq!(attack_of(&assembling), Some((2, 78)));
+        assert!(
+            !assembling.iter().any(|p| p.intent.contains(WHAT_RECALL)),
+            "an assembling unit is not recalled"
+        );
         // A unit in battle, or awaiting a victory order, is not sent.
         for status in ["engaged", STATUS_AWAITING_VICTORY] {
             let proposals = propose(0.5, &view_with_army(army(0, status), armies()));
@@ -863,5 +924,84 @@ mod tests {
         let rover = profiles.profile("rover").unwrap();
         assert!(rover.behaviors.will_raid);
         assert!(rover.weight(crate::profile::WEIGHT_WAR_APPETITE) < levers().conquer_appetite);
+    }
+
+    /// **A band in no tribe raises its war party at a sighted army** as well as at a band, and takes
+    /// the higher-scoring of the two: the army weighed exactly as `best_army` weighs it, with the
+    /// would-be party as its own warriors.
+    #[test]
+    fn a_lone_band_raises_its_war_party_at_a_sighted_army_when_that_outscores_the_band() {
+        let party = ((HOME_WARRIORS as f32 * levers().party_share).round() as u32).max(1);
+        // An army right at the odds, near; the only band is too big to match.
+        let army_size = (party as f32 / levers().army_odds).floor() as u32;
+        let mut v = view_militia(HOME_WARRIORS, 4000, 3);
+        v.snapshot.sighted_armies = vec![sighted(77, army_size, 2)];
+        let proposals = propose(0.5, &v);
+        let [raise] = &proposals[..] else {
+            panic!("liveness: one raise: {proposals:?}")
+        };
+        assert!(matches!(
+            action(raise),
+            UnitOrderAction::WarParty {
+                band_id: OWN_BAND,
+                target_band: 0,
+                target_unit: 77,
+                ..
+            }
+        ));
+        assert!(raise.reason.contains("army 77"), "{}", raise.reason);
+        assert_eq!(raise.intent, "war:raid:raise:10");
+
+        // An army that is out of sight (last seen) is not a target.
+        v.snapshot.sighted_armies[0].in_sight = false;
+        assert!(propose(0.5, &v).is_empty());
+        // One that outmatches the party is not either.
+        v.snapshot.sighted_armies = vec![sighted(77, party * 4, 2)];
+        assert!(propose(0.5, &v).is_empty());
+
+        // With a band in reach too, the higher score wins: the weak, near band beats a far army.
+        let mut both = view_militia(HOME_WARRIORS, 20, 1);
+        both.snapshot.sighted_armies = vec![sighted(77, army_size, levers().reach_tiles)];
+        let proposals = propose(0.5, &both);
+        let [raise] = &proposals[..] else {
+            panic!("liveness: one raise: {proposals:?}")
+        };
+        assert!(
+            matches!(
+                action(raise),
+                UnitOrderAction::WarParty {
+                    target_band: RIVAL_BAND,
+                    target_unit: 0,
+                    ..
+                }
+            ),
+            "{}",
+            raise.reason
+        );
+    }
+
+    /// **The AI never asks for more than can go**: workers to spare under the militia's share cap the
+    /// party at `war_party_max`, and a band that can send fewer than the minimum raises nothing.
+    #[test]
+    fn a_war_party_is_never_larger_than_war_party_max() {
+        let share = ((HOME_WARRIORS as f32 * levers().party_share).round() as u32).max(1);
+        let spare = levers().min_warriors_to_raid;
+        assert!(
+            spare < share,
+            "liveness: spare is under the militia's share"
+        );
+        let mut v = view_militia(HOME_WARRIORS, 20, 3);
+        v.snapshot.populations[0].war_party_max = spare;
+        let proposals = propose(0.5, &v);
+        let [raise] = &proposals[..] else {
+            panic!("liveness: one raise: {proposals:?}")
+        };
+        assert!(
+            matches!(action(raise), UnitOrderAction::WarParty { count, .. } if *count == spare),
+            "{:?}",
+            action(raise)
+        );
+        v.snapshot.populations[0].war_party_max = spare - 1;
+        assert!(propose(0.5, &v).is_empty(), "under the minimum: nothing");
     }
 }

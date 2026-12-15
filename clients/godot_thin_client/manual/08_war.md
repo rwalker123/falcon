@@ -7,7 +7,7 @@ Your people defend themselves against predator packs and against other peoples, 
 - **A band has no soldiers of its own, only its militia.** The militia is workers who take up weapons when the camp is attacked. Set how many with the **Militia** count on the band panel; the rest keep working. A militiaman who has no weapon stays out of the fight, and **⚠ N short of weapons** says how many; press it to see what the militia carries.
 - **Governments raise soldiers.** A tribe's leader (and, later, a city's Mayor) levies soldiers from its bands up to the **Levy** setting on the tribe page. They are full-time: they never work, and their bands still feed them. The band panel says how many it has had levied (*3 of Ashfell's people serve as soldiers, levied by Kestrel Tribe*), and the tribe page shows its **Guard** beside the levy and a militia stepper for each band.
 - **The guard** is the soldiers a government keeps. Every tribe has one from the day it forms, starting with no soldiers. Under the levy, the tribe page shows it (*Kestrel tribe Guard · 0 of 8 soldiers*) with **Order of battle →**, which opens it with its Squad selected: set how many soldiers it should have there. Soldiers lost in battle are replaced from the bands on the next turn, as far as the levy and the bands' workers allow; a Squad that loses everyone it sent counts as home at once, and its survivors (if any) walk home first. It stands in the order of battle as one army.
-- **War party.** A band in no tribe can send some of its militia out as a **War party…**: pick how many and how many turns of food, then click the target band on the map. They fight as one unit and come home when recalled.
+- **War party.** A band in no tribe can send some of its militia out as a **War party…**: pick how many and how many turns of food, then click a band or a sighted army on the map. The form says how many can go (*6 can go*): only workers who are not already soldiers. They fight as one unit and come home when recalled. If an order can't be carried out, the feed says *War party not sent* and why.
 - **Weapons** are clubs and spears made at the bench. Each fighter takes the best weapon for its stance.
 
 ## The order of battle
@@ -30,6 +30,10 @@ The **Army** tab of your people's page (a fourth column beside Work and Parties 
 
 In the order of battle choose **March on…**, tick who goes, press **Pick target** and click a band your people has met (or a sighted army) on the map. The soldiers take their weapons and food for the trip out of their bands. They follow the band if it moves, lose soldiers each turn they go hungry, and can be called back with **Recall…**.
 
+- **They assemble first.** Soldiers sent out spend their first turn gathering in their own camp (*Assembling in camp*) and set out the turn after. Anyone who can see that camp sees the army gathering a turn before it leaves.
+- **They walk at a band's pace**, one hex a turn, the same as a band on the move.
+- **After a battle**, those sent home start walking back the next turn.
+
 When they arrive, they fight the camp's army and militia.
 
 ## Battles
@@ -45,7 +49,7 @@ A battle is fought over several rounds inside a turn, and can last several turns
 You get two warnings, and you answer on each.
 
 - **The standoff.** An army that turns toward one of your camps shows a **dashed ring** round the camp and an arrow from the army. A panel opens: *Army sighted, heading your way*. It lists **what we saw** (how many, how far, when they reach you) and **what we don't know**: whether they mean to attack or are only passing by. If they stop at the gates, they mean it.
-- **The warning's two buttons.** **Send recon to follow them** sends a recon party after the army, to keep it in sight past your camp's view. **They mean no harm** stops the warnings about that army for the session; if they do attack, the camp is caught unready and the first round is theirs.
+- **The warning's two buttons.** **Send recon to follow them** sends a recon party after the army, to keep it in sight past your camp's view. It can take a worker who is on a job; that job loses a hand the next turn. **They mean no harm** stops the warnings about that army for the session; if they do attack, the camp is caught unready and the first round is theirs.
 - **At the gates.** When the army stops at your camp, the panel turns red: *<People>'s <unit> is at <camp>'s gates. They attack next turn.* You have this turn to answer: **Hold**, **Send the Squad out** (your Squads at home at that camp go; Squads away stay on their march), or **Move the band away**. The militia answers on its own. The odds bar shows how each answer changes the fight. The end-turn button reads *End turn · battle at <camp>* until it is settled.
 - **Cards wait, and answers can change.** If something else is open, the warning or the gates card waits in the turn orb's list instead of covering it. Once you answer, the card leaves and the orb shows *You chose: <answer>* with **Change**. Changing the answer cancels the order the first one sent: Squads you sent out are called back, recon is called back, a move is cancelled, and *They mean no harm* is lifted. The answer is final when you end the turn.
 
@@ -75,7 +79,7 @@ A unit given no order raids after a few turns.
 ## Armies that meet on the way
 
 - **Armies cannot pass through each other.** When units of two peoples on the move come next to each other, they fight a **battle in the open**: no camp, no militia, just the units. The loser goes home; the winner marches on.
-- **Sighting an army.** When another people's army comes into sight, the event dock says so, for example *2nd Squad sights the Riverfolk Spears (12 warriors), 3 hexes east*. **Attack** lets you choose a Squad to send at it; **Keep going** leaves your units to their orders. An army counts as sighted when your people can see its tile, or when it is within 2 hexes of one of your units in the field.
+- **Sighting an army.** When another people's army comes into sight, the event dock says so, for example *2nd Squad sights the Riverfolk Spears (12 warriors), 3 hexes east*. **Attack** lets you choose a Squad to send at it; **Keep going** leaves your units to their orders. An army counts as sighted when your people can see its tile, or when it is within 2 hexes of one of your units in the field. An army still gathering in its camp counts too: the dock reads *<People> are raising an army at <camp>*.
 - A unit sent at an army reads *Chasing the …* and fights it on contact. If the army is attacking one of your camps, the unit joins the defence.
 - **March on…** lists sighted armies beside bands.
 
@@ -90,7 +94,7 @@ Units are drawn with military map symbols in their people's colour: a **rectangl
 
 ## Rivals at war
 
-Some rivals raid. A rival with a big enough militia raises a war party (in a tribe, it marches its Squad once the Squad has its soldiers), goes after a weaker band it has met, and raids after a win. It also attacks a weaker army it sights, and sends its Squad out against one at its gates.
+Some rivals raid. A rival with a big enough militia raises a war party (in a tribe, it marches its Squad once the Squad has its soldiers), goes after a weaker band it has met, and raids after a win. It also attacks a weaker army it sights (a band in no tribe sends its war party at it), and sends its Squad out against one at its gates.
 
 ## Wounds
 

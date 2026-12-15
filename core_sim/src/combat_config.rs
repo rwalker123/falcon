@@ -230,9 +230,6 @@ pub struct BattleConfig {
     /// The army's opening defence share — what a Warrior card starts at before the player moves the
     /// slider. In `[0, 1]`.
     pub opening_defence_share: f32,
-    /// Hexes a turn for people on foot (`crate::movement`): the opening value of the one number a
-    /// pursuit compares a beast's `speed` against. Finite and `> 0`.
-    pub people_on_foot_speed: f32,
     /// Tiredness a fighter at the front gains each round, before its species' `tire_rate`. In
     /// `[0, 1]`.
     pub tiredness_per_round: f32,
@@ -265,15 +262,7 @@ pub struct BattleConfig {
     /// The landing multiplier a surprised side fights round 1 at. In `(0, 1]`.
     pub surprise_landing: f32,
 }
-
 impl BattleConfig {
-    /// The levers `crate::movement` reads.
-    pub fn movement_tuning(&self) -> crate::movement::MovementTuning {
-        crate::movement::MovementTuning {
-            people_on_foot: self.people_on_foot_speed,
-        }
-    }
-
     fn validate(&self) -> Result<(), CombatConfigError> {
         if self.rounds_per_turn == 0 {
             return Err(CombatConfigError::Invalid {
@@ -301,7 +290,6 @@ impl BattleConfig {
             self.opening_defence_share,
             true,
         )?;
-        require_positive_finite("battle.people_on_foot_speed", self.people_on_foot_speed)?;
         require_unit_range("battle.tiredness_per_round", self.tiredness_per_round, true)?;
         require_unit_range("battle.tiredness_floor", self.tiredness_floor, false)?;
         require_unit_range("battle.recovery_waiting", self.recovery_waiting, true)?;
@@ -717,14 +705,13 @@ mod tests {
         assert_eq!(battle.break_point_attack, 0.2);
         assert_eq!(battle.militia_opening_share, 0.3);
         assert_eq!(battle.opening_defence_share, 0.8);
-        assert_eq!(battle.people_on_foot_speed, 3.0);
     }
 
     /// Every battle lever is validated and rejected at the edit, by name.
     #[test]
     fn validate_rejects_each_out_of_range_battle_lever() {
         type Poke = fn(&mut BattleConfig);
-        let cases: [(&str, Poke); 23] = [
+        let cases: [(&str, Poke); 22] = [
             ("battle.rounds_per_turn", |b| b.rounds_per_turn = 0),
             ("battle.regroup_blow_share", |b| b.regroup_blow_share = 1.5),
             ("battle.stray_share", |b| b.stray_share = -0.1),
@@ -738,9 +725,6 @@ mod tests {
             }),
             ("battle.opening_defence_share", |b| {
                 b.opening_defence_share = 1.01
-            }),
-            ("battle.people_on_foot_speed", |b| {
-                b.people_on_foot_speed = 0.0
             }),
             ("battle.tiredness_per_round", |b| {
                 b.tiredness_per_round = -0.1
