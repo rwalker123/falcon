@@ -87,8 +87,8 @@ battle runs and go back to it afterwards.
 ### Each fighter takes a stance; the army's slider sets the split
 
 - **A stance belongs to each fighter: defence or attack.** Every fighter strikes with their weapon's
-  `attack` and guards with its `defense`, whatever their stance. A defender who is charged kills the
-  attacker who comes at them.
+  `attack` and guards with its `defense`, whatever their stance. A charge is met with nerve before
+  blows — see "Decided: a charge is a test of nerve".
 - **Today the stance picks the weapon.** Each fighter takes the best weapon on hand for their stance —
   the highest `defense` for a defender, the highest `attack` for an attacker — among the weapons they
   can wield; with nothing better on hand, they take whatever is available. "Best" reads the weapons'
@@ -906,6 +906,8 @@ against `defense`. The sources are under "What history says about breaking".
 - **A charge is any first contact.** The round a unit first comes at an enemy unit, it charges it:
   attackers reaching a camp, or a unit under *Advance* or *Flank* closing in. Anyone can charge, foot
   included; what differs is how hard the charge hits and how well it is met.
+- **The charge is the battle layer's, not `resolve_fight`'s.** Breaks are decided by the battle
+  layer, so hunts keep their yields. A predator attack on a camp is a battle, so a pack charges too.
 - **The charged unit tests its nerve before anyone strikes.** It breaks with chance
   `shock ÷ (shock + steadiness)`, rolled on the battle's seed. The shape is the blow's roll: equal
   values break half the time, and doubling both changes nothing.
@@ -914,7 +916,8 @@ against `defense`. The sources are under "What history says about breaking".
   beast states its own on its combat block. A group's shock is its chargers' values weighted by
   headcount, as its break point is.
 - **Steadiness is the charged unit's.** It is built from:
-  - **its stance**: a group on defence is braced;
+  - **its stance**: a fighter on defence is braced, and a group's bracing is its fighters' weighted
+    by headcount, as its break point is;
   - **its weapons' `brace`**, a stated value that may be stated against a kind of charger, as any
     counter is ("Counters live on the weapon"): a pike braces hard against mounted chargers and less
     against foot;
@@ -927,6 +930,9 @@ against `defense`. The sources are under "What history says about breaking".
 - **A charge that breaks its target becomes a pursuit.** The unit breaks on the spot, for the short
   time a surprised unit is gone, and the chargers pursue under their own pursuit setting. The losses
   come in the pursuit, not at the charge.
+- **A charge break counts as any break toward a rout.** A side still routs only when every group on
+  its front has broken: in the brawl, an army that fails the test while the militia holds is not a
+  rout, and the camp stands.
 - **The loss-share break stays.** A unit that held the charge can still break later from its losses.
 - **Two units closing on each other in the same round both charge**, and each tests against the
   other's shock.
