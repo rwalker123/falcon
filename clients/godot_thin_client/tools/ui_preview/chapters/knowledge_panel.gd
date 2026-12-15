@@ -2840,7 +2840,7 @@ func _writing_reading() -> void:
 		[_books_entry(WRITING_KEPT_EMPTY, 0.0), HudBooksVocab.WHERE_EMPTY, "empty"],
 		[_books_entry(WRITING_KEPT_WITHIN, 0.0),
 			"Your books hold 7 granaries and routes; your people can keep track of 9, so nothing goes missing.", "within"],
-		[{}, HudKnowledgeVocab.DETAIL_WHERE_UNLOCKLESS, "fallback"],
+		[{}, "", "fallback"],
 		[_books_entry(WRITING_KEPT_OVER, WRITING_SHARE_OVER),
 			"Your books hold 12 granaries and routes; your people can keep track of 9, so 6% of the food going through them goes missing.", "over"],
 	]
@@ -2851,8 +2851,12 @@ func _writing_reading() -> void:
 		var closed_card: Vector2 = h._hud.knowledge_panel().panel().card().size
 		await _press_node(KnowledgeFx.KNOWLEDGE_WRITING)
 		var panel: KnowledgePanel = h._hud.knowledge_panel().panel()
-		h._assert_hud("knowledge writing (%s) — Where, now reads `%s`" % [case[2], case[1]],
-			NodeQuery.has_label_containing(panel, String(case[1])))
+		if String(case[1]) == "":
+			h._assert_hud("knowledge writing (%s) — with nothing to point at, the reading has no Where, now column" % case[2],
+				not NodeQuery.has_label_containing(panel, HudKnowledgeVocab.DETAIL_HEAD_WHERE.to_upper()))
+		else:
+			h._assert_hud("knowledge writing (%s) — Where, now reads `%s`" % [case[2], case[1]],
+				NodeQuery.has_label_containing(panel, String(case[1])))
 		h._assert_hud("knowledge writing (%s) — the unlock column is filled" % case[2],
 			NodeQuery.has_label_containing(panel,
 				String(FactionReadouts.KNOWLEDGE_UNLOCK_NOTES[KnowledgeFx.KNOWLEDGE_WRITING])))

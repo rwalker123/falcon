@@ -521,7 +521,15 @@ do* rather than after the practice note.
   unlocks a verb across the whole map, so there is no one hex for `focus_on_tile` to land on, which is
   why the knowledge rows are non-locating. **A node not yet learned has no "where" at all**, so the
   kicker itself changes to `DETAIL_NEEDS_HEAD`: "0 sources" would read as a shortfall rather than as a
-  thing not yet learned.
+  thing not yet learned. **A known knowledge with no place to point at gets no column** — the roaming
+  skills, selective breeding, unit sizes, and `writing` with no books row: `_where_text` answers `""`
+  and the reading draws two columns. **A node not begun has no middle column either**: the state line
+  already says *Not begun*, and how to begin is the third column's answer. It used to fill the slot with a sentence saying there was nowhere
+  to look, which Ray could not parse.
+
+**The reading's copy says what is, in the player's words** (Ray, on #986's PR): no negatives about how
+a thing is NOT done ("not researched"), no "stands on it" (the ladder's internal picture; the player
+word is *use*), and an empty case leads with what the player can do (`Ready to use …`).
 - **How it is learned** — `HudKnowledgeVocab.PRACTISE_NOTES`, which is the half that existed NOWHERE
   in the client. The rule lived only in a Rust doc comment on `intensification_ladder.json`
   (`_comment_earns_knowledge`, one per rung) and a player was never told any of it, which is most of
@@ -942,7 +950,7 @@ numbers from the wire (`books_kept` / `books_room` / `books_miscount_share`, per
 this turn: no granaries, and no routes carried goods.`; kept <= room -> `Your books hold 7 granaries and
 routes; your people can keep track of 9, so nothing goes missing.`; kept > room -> `... so 6% of the food
 going through them goes missing.` With no sedentarization row or no `books_kept` key the override is `""`
-and the generic `DETAIL_WHERE_UNLOCKLESS` shows. The Books line's tooltip loss sentence follows the same
+and the reading drops the `Where, now` column. The Books line's tooltip loss sentence follows the same
 current-state split (the published share is THIS turn's miscount, 0 within room): within room `Your people can
 keep track of 9, so nothing goes missing.`; over `... keep track of 9, and 6% of the food going through them is
 going missing.` No other knowledge has an override. The

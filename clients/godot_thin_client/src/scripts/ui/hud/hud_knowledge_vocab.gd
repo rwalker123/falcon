@@ -148,8 +148,8 @@ const UNIT_SIZE_KEY_FORMAT := "unit_size_%d"
 ## The reading's three sentences, every size word taken off the people's own ladder.
 const UNIT_SIZE_NOTE_SMALLEST_FORMAT := "Your people's smallest unit. Every guard starts as one %s."
 const UNIT_SIZE_NOTE_GROWN_FORMAT := "A guard can grow to a %s and hold more than one %s."
-const UNIT_SIZE_NOTE_BEYOND_CAP := "No guard grows this big yet."
-const UNIT_SIZE_PRACTISE_FORMAT := "Learned by fighting, not researched: every %d battles your people fight in teaches the next size."
+const UNIT_SIZE_NOTE_BEYOND_CAP := "Bigger than a city's guard grows."
+const UNIT_SIZE_PRACTISE_FORMAT := "Your people learn it by fighting: every %d battles they fight teaches them the next size."
 ## A learning size's progress, in place of a percent: battles fought toward the next of the whole.
 const UNIT_SIZE_PROGRESS_FORMAT := "%d of %d battles"
 ## `NODE_PROGRESS_TEXT`'s absence means the usual whole percent.
@@ -415,23 +415,22 @@ const DETAIL_HEAD_UNLOCKS := "What it lets you do"
 const DETAIL_HEAD_PRACTISE := "How it is learned"
 const DETAIL_HEAD_WHERE := "Where, now"
 
-## The `Where, now` lines for a KNOWN ladder track — how many of the faction's own sources stand on
-## what it unlocked, and, when none do, how many could.
-const DETAIL_WHERE_IN_USE_FORMAT := "%d of your sources stand on it."
-const DETAIL_WHERE_IN_USE_ONE := "1 of your sources stands on it."
-const DETAIL_WHERE_UNSPENT_NONE := "None of your sources use it yet."
-const DETAIL_WHERE_CRAFT_IN_USE := "Your people are holding or making things that are made of it."
-const DETAIL_WHERE_CRAFT_UNSPENT := "Nothing your people hold or are making is made of it."
-## What `Where, now` says about a knowledge that unlocks nothing to stand on. It is not an absence —
-## the knowledge is working — so the line states the effect rather than a count of zero.
-const DETAIL_WHERE_UNLOCKLESS := "It works wherever the thing it changes happens; there is nothing to stand on it."
+## The `Where, now` lines for a KNOWN ladder track — how many of the faction's own sources use what
+## it unlocked. **The player's words are "use" and "source"**: "stands on" is the ladder's internal
+## picture and never reaches the screen. The empty case leads with what the player can do.
+const DETAIL_WHERE_IN_USE_FORMAT := "%d of your sources use it."
+const DETAIL_WHERE_IN_USE_ONE := "1 of your sources uses it."
+const DETAIL_WHERE_UNSPENT_NONE := "Ready to use on any of your sources."
+const DETAIL_WHERE_CRAFT_IN_USE := "Your people have things made of it, or are making them."
+const DETAIL_WHERE_CRAFT_UNSPENT := "Ready to use: make something of it at the bench."
+## ⛔ **A KNOWLEDGE WITH NO PLACE TO POINT AT GETS NO `Where, now` COLUMN** — the roaming skills,
+## selective breeding, unit sizes. It used to carry a sentence saying there was nowhere to look, which
+## told the player nothing; the reading drops the column instead (`KnowledgePanel._where_text` → `""`).
 ## A node that is not known yet has no "where" at all, and saying "0 sources" about one would read as
 ## a shortfall rather than as a thing not yet learned.
 const DETAIL_NEEDS_HEAD := "Not learned yet"
-const DETAIL_NEEDS_LEARNING_FORMAT := "Learned %s of the way."
-## The same line for a node whose progress is stated in words (`NODE_PROGRESS_TEXT`).
-const DETAIL_NEEDS_LEARNING_TEXT_FORMAT := "Learned: %s."
-const DETAIL_NEEDS_NOT_BEGUN := "Your people have not started on this."
+## `%s` is `progress_text` — a percent, or the node's own words ("1 of 3 battles").
+const DETAIL_NEEDS_LEARNING_FORMAT := "So far: %s."
 
 # ---- how each knowledge is LEARNED (authored client vocabulary) -----------------------------
 ## **THE HALF THAT EXISTED NOWHERE IN THE CLIENT.** The rule lived only in a Rust doc comment on
@@ -467,11 +466,11 @@ const PRACTISE_NOTES := {
 	"roadbuilding": "Your people learn it from a trail their own traffic keeps wearing in.",
 	"paving": "Your people learn it by keeping a dirt road in good repair.",
 	# **THE ROAMING SKILLS** (#799) — standalone knowledges, no rung teaches them.
-	"herd_lore": "Learned walking with a migrating herd.",
-	"travois": "Learned from goods left behind on long moves.",
+	"herd_lore": "Learned by walking with a migrating herd.",
+	"travois": "Learned on long moves that make your people leave goods behind.",
 	"drives": "Learned from camp kills on a herd you follow.",
 	# Storage (#707, #708) — taught by keeping food, fastest when it rots; not by a rung.
-	"storage": "Learned by keeping food your people don't eat right away, and fastest when it rots.",
+	"storage": "Learned by keeping food in store, and fastest when it rots.",
 	# Ritual (#692) — taught by gatherings, two bands meeting with no live tie between them, and
 	# slowly by a band living near its dead (the ancestor tie, `belief.md`).
 	"ritual": "Learned each time your bands meet a band they had no tie to, and slowly by living near your dead.",
