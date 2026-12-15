@@ -145,6 +145,15 @@ growth people arms up when a neighbour threatens it. **When the trigger goes awa
 primary stance(s).** The shift is a response, not a new character. So a people's stance over a game
 reads as its personality interrupted by events, never as a drift into a different people.
 
+**Two circumstances are triggers**, and both shift the people to Military:
+- **A threat**: a foreign army within reach, or one of its bands attacked. It clears after a run of
+  quiet turns (a lever).
+- **A planned attack**: the goal layer has decided to attack someone. The army that attack needs is
+  raised ahead of it. The trigger clears when the attack is made or dropped.
+
+**Famine is not a trigger.** Hunger is `Food`'s alarm under every stance already. Making it a stance
+would turn every people into Growth whenever it went hungry.
+
 This is the orchestrator's real decision. A goal layer (utility or LLM, §5) reads the situation each
 re-plan and answers two questions:
 - **Which stances are active now:** the primary set, plus any the circumstances call for.
@@ -244,10 +253,6 @@ randomness, then blames the weights, which are innocent.
 
 ### Open questions
 
-- **Which circumstances are triggers** that shift a stance? The recommended start is one: a threat,
-  meaning a foreign army within reach or a band attacked. It shifts the people to Military and clears
-  after a run of quiet turns (a lever). Famine is not a trigger: hunger is `Food`'s alarm under every
-  stance already, and making it a stance would turn every people into Growth whenever it is hungry.
 - **Faith** waits on a faith system in the simulation.
 
 ## 5. The LLM
