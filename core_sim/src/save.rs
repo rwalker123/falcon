@@ -202,7 +202,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 105 | The raid food forfeit is retired (#981): `LaborAllocation` lost `last_raid_forfeit`; a version-104 blob carries it |
 /// | 106 | Armies assemble before they march (#969): `MarchPhase` gained `Assembling { since_turn }`, the phase a raised unit spends its first turn in at its own camp; a version-105 blob lacks it |
 /// | 107 | What a sighting tells (#971): `SightedArmy` gained `certainty`, the published count range, the weapons / wounded read and when, `followed_turns` and the orders a following recon party learned; a version-106 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 107;
+/// | 108 | A chase resumes the march (#1005): `UnitMarch` gained `resume`, the camp (and its name) a unit turned aside from to chase an army or a recon party; a version-107 blob lacks it |
+pub const SAVE_FORMAT_VERSION: u32 = 108;
 
 /// gzip level for the payload document.
 ///

@@ -484,6 +484,13 @@ fn retarget(
         .get_mut(&found.id)
         .and_then(|unit| unit.march.as_mut())
     {
+        // Turned aside from a camp to chase: the camp is remembered. A chase turned on another chase
+        // keeps what it remembered; a new camp order replaces the old one.
+        march.resume = match (march.target, target) {
+            (_, MarchTarget::Band(_)) => None,
+            (MarchTarget::Band(_), _) => Some((march.target, march.target_name.clone())),
+            _ => march.resume.take(),
+        };
         march.target = target;
         march.target_name = target_name.to_string();
         if !assembling {
@@ -711,6 +718,7 @@ pub(crate) fn launch_party(
             target,
             target_name: target_name.clone(),
             phase: MarchPhase::Assembling { since_turn: tick },
+            resume: None,
         });
     }
     let need = party_need_per_turn(warriors as f32, expedition_cfg.provision_upkeep_per_worker);
@@ -756,6 +764,14 @@ pub fn apply_unit_recall(
 
 /// Turn a unit's party for home, and mark the unit returning.
 pub fn send_home(world: &mut World, unit: UnitId) {
+    if let Some(march) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&unit)
+        .and_then(|u| u.march.as_mut())
+    {
+        march.resume = None;
+    }
     if let Some(party) = find_party(world, unit) {
         if let Some(mut expedition) = world.get_mut::<Expedition>(party) {
             expedition.phase = ExpeditionPhase::Returning;

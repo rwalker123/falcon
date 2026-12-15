@@ -66,6 +66,7 @@ fn movement_tuning(world: &World) -> crate::movement::MovementTuning {
 }
 
 /// One away unit's party, read once per turn.
+#[derive(Clone, Copy)]
 struct Party {
     entity: Entity,
     unit: UnitId,
@@ -400,6 +401,45 @@ fn target_position(world: &mut World, party: &Party) -> Option<UVec2> {
     }
 }
 
+/// **A chase whose target is gone takes its camp back**: a unit that turned aside from a camp
+/// (`UnitMarch::resume`) marches on to it when it is still an enemy's, and steps this same turn.
+/// Returns the camp target and its tile; `None` (the unit goes home) when it remembered no camp or
+/// the camp is gone or now the marching people's own.
+fn resume_march(world: &mut World, party: &Party) -> Option<(MarchTarget, UVec2)> {
+    let (target, name) = world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&party.unit)
+        .and_then(|unit| unit.march.as_ref())
+        .and_then(|march| march.resume.clone())?;
+    let resumed = Party { target, ..*party };
+    let pos = target_position(world, &resumed)?;
+    if let Some(march) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&party.unit)
+        .and_then(|unit| unit.march.as_mut())
+    {
+        march.target = target;
+        march.target_name = name.clone();
+        march.resume = None;
+        march.phase = MarchPhase::Marching;
+    }
+    if let Some(mut expedition) = world.get_mut::<Expedition>(party.entity) {
+        if let ExpeditionMission::Attack {
+            target: mission_target,
+            target_name: mission_name,
+            ..
+        } = &mut expedition.mission
+        {
+            *mission_target = target;
+            *mission_name = name;
+        }
+        expedition.phase = ExpeditionPhase::Outbound;
+    }
+    Some((target, pos))
+}
+
 /// The target band's faction and current tile, among resident bands.
 fn target_band(world: &mut World, target: BandId) -> Option<(FactionId, UVec2)> {
     let mut query = world.query_filtered::<(&BandId, &PopulationCohort), With<ResidentBand>>();
@@ -642,9 +682,19 @@ fn step_party(
     }
 
     // Where is the target now, and is it still an enemy?
-    let Some(target_pos) = target_position(world, party) else {
-        send_home(world, party.unit);
-        return None;
+    let resumed;
+    let (party, target_pos) = match target_position(world, party) {
+        Some(pos) => (party, pos),
+        None => match resume_march(world, party) {
+            Some((target, pos)) => {
+                resumed = Party { target, ..*party };
+                (&resumed, pos)
+            }
+            None => {
+                send_home(world, party.unit);
+                return None;
+            }
+        },
     };
 
     let cur_tile = world
