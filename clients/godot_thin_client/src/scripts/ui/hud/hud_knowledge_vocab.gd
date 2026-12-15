@@ -149,10 +149,9 @@ const UNIT_SIZE_KEY_FORMAT := "unit_size_%d"
 const UNIT_SIZE_NOTE_SMALLEST_FORMAT := "Your people's smallest unit. Every guard starts as one %s."
 const UNIT_SIZE_NOTE_GROWN_FORMAT := "A guard can grow to a %s and hold more than one %s."
 const UNIT_SIZE_NOTE_BEYOND_CAP := "Bigger than a city's guard grows."
-const UNIT_SIZE_PRACTISE_FORMAT := "Your people learn it by fighting: every %d battles they fight teaches them the next size."
-## A learning size's progress, in place of a percent: battles fought toward the next of the whole.
-const UNIT_SIZE_PROGRESS_FORMAT := "%d of %d battles"
-## `NODE_PROGRESS_TEXT`'s absence means the usual whole percent.
+## Names no battle count: `battles_per_size` is an opening value, and later sizes are expected to ask
+## for more than battles. The progress is a percent, like every other knowledge.
+const UNIT_SIZE_PRACTISE_NOTE := "Your people learn it by fighting battles."
 
 ## What an area this file has no word for reads as — the wire's own token, capitalized, exactly as
 ## `domain_label` answers for an unlisted branch. **FALLBACK 2, and it is load-bearing for the same
@@ -189,9 +188,6 @@ const NODE_STATE := "state"
 ## no scale of its own — a meter whose denominator was guessed would disagree with the sim's own
 ## reading of the same track.
 const NODE_PROGRESS := "progress"
-## Optional: the words a learning node's progress reads as INSTEAD of a percent (a unit size is
-## learned in whole battles, so `1 of 3 battles` says more than `33%`). Absent means the percent.
-const NODE_PROGRESS_TEXT := "progress_text"
 ## Is this knowledge KNOWN with nothing using it — see `KnowledgeRoster`.
 const NODE_UNSPENT := "unspent"
 ## **Can "unspent" even be ASKED of this node?** `false` for a knowledge that unlocks nothing, which
@@ -242,16 +238,9 @@ const NODE_VALUE_NOT_BEGUN := "Not begun"
 ## The `learning` state line — `HudFormat.meter_bar` plus the whole percent. **THE METER SURVIVES THE
 ## CHIP'S LOSS HERE**: a block meter does not fit a chip (the chip states the percent alone), and
 ## this is where a player still sees how far along the bar really is.
-const LEARNING_VALUE_FORMAT := "%s %s"
+const LEARNING_VALUE_FORMAT := "%s %d%%"
 ## The percent ON A CHIP, which carries no meter beside it.
 const CHIP_PERCENT_FORMAT := "%d%%"
-
-## The progress a learning node states: its own words, or the whole percent.
-static func progress_text(node: Dictionary) -> String:
-	var words := String(node.get(NODE_PROGRESS_TEXT, ""))
-	if words != "":
-		return words
-	return CHIP_PERCENT_FORMAT % HudFormat.progress_percent(float(node.get(NODE_PROGRESS, 0.0)))
 
 ## The meter beside a learning node's percent, in `HudFormat.meter_bar` cells. It reads
 ## `FactionReadouts.KNOWLEDGE_METER_CELLS` rather than declaring a second one: this panel and the
@@ -429,8 +418,7 @@ const DETAIL_WHERE_CRAFT_UNSPENT := "Ready to use: make something of it at the b
 ## A node that is not known yet has no "where" at all, and saying "0 sources" about one would read as
 ## a shortfall rather than as a thing not yet learned.
 const DETAIL_NEEDS_HEAD := "Not learned yet"
-## `%s` is `progress_text` — a percent, or the node's own words ("1 of 3 battles").
-const DETAIL_NEEDS_LEARNING_FORMAT := "So far: %s."
+const DETAIL_NEEDS_LEARNING_FORMAT := "So far: %d%%."
 
 # ---- how each knowledge is LEARNED (authored client vocabulary) -----------------------------
 ## **THE HALF THAT EXISTED NOWHERE IN THE CLIENT.** The rule lived only in a Rust doc comment on

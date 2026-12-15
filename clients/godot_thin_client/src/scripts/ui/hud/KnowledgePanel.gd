@@ -592,7 +592,8 @@ func _build_node_chip(node: Dictionary, filter: StringName, selected: String) ->
 	# **THE BLOCK METER IS DROPPED FROM THE CHIP — it does not fit one.** It survives in the reading's
 	# state line, which is why `METER_CELLS` is still live; the chip states the percent alone.
 	if state == HudKnowledgeVocab.NODE_STATE_LEARNING:
-		face.add_child(_chip_label(HudKnowledgeVocab.progress_text(node),
+		face.add_child(_chip_label(HudKnowledgeVocab.CHIP_PERCENT_FORMAT
+			% HudFormat.progress_percent(float(node[HudKnowledgeVocab.NODE_PROGRESS])),
 			HudStyle.WARN, HudKnowledgeVocab.NODE_VALUE_FONT_SIZE))
 
 	# **THE UNSPENT STATE HAS TO BE LEGIBLE WITHOUT A CLICK**, and the clause row it used to ride on
@@ -746,7 +747,7 @@ func _detail_state_line(node: Dictionary) -> Control:
 		text = HudKnowledgeVocab.LEARNING_VALUE_FORMAT % [
 			HudFormat.meter_bar(progress * HudConst.PROGRESS_PERCENT_SCALE,
 				HudKnowledgeVocab.METER_CELLS),
-			HudKnowledgeVocab.progress_text(node)]
+			HudFormat.progress_percent(progress)]
 	var state_caption := _caption(text, HudStyle.INK_DIM, HudKnowledgeVocab.DETAIL_BODY_FONT_SIZE)
 	var contact := HudKnowledgeVocab.contact_line(node)
 	if contact == "":
@@ -798,9 +799,10 @@ func _detail_sections(node: Dictionary) -> Control:
 		String(node.get(HudKnowledgeVocab.NODE_PRACTISE, ""))))
 	return row
 
-## The "needs" line of a node being learned: a percent of the way, or the node's own words.
+## The "needs" line of a node being learned: the whole percent, as on its chip.
 func _needs_learning_text(node: Dictionary) -> String:
-	return HudKnowledgeVocab.DETAIL_NEEDS_LEARNING_FORMAT % HudKnowledgeVocab.progress_text(node)
+	return HudKnowledgeVocab.DETAIL_NEEDS_LEARNING_FORMAT % HudFormat.progress_percent(
+		float(node[HudKnowledgeVocab.NODE_PROGRESS]))
 
 func _detail_section(kicker: String, body: String) -> Control:
 	var column := VBoxContainer.new()

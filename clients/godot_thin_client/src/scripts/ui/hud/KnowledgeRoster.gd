@@ -210,7 +210,6 @@ static func unit_size_nodes(model: Dictionary) -> Array[Dictionary]:
 		var word := String(ladder[level])
 		var state := HudKnowledgeVocab.NODE_STATE_NOT_BEGUN
 		var progress := 0.0
-		var progress_text := ""
 		if level <= learned_level:
 			state = HudKnowledgeVocab.NODE_STATE_KNOWN
 			progress = 1.0
@@ -219,7 +218,6 @@ static func unit_size_nodes(model: Dictionary) -> Array[Dictionary]:
 			if per_size > 0:
 				var fought := clampi(per_size - to_next, 0, per_size)
 				progress = float(fought) / float(per_size)
-				progress_text = HudKnowledgeVocab.UNIT_SIZE_PROGRESS_FORMAT % [fought, per_size]
 		var note := ""
 		if level == 0:
 			note = HudKnowledgeVocab.UNIT_SIZE_NOTE_SMALLEST_FORMAT % word
@@ -235,13 +233,12 @@ static func unit_size_nodes(model: Dictionary) -> Array[Dictionary]:
 			HudKnowledgeVocab.NODE_DOMAIN: HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES,
 			HudKnowledgeVocab.NODE_STATE: state,
 			HudKnowledgeVocab.NODE_PROGRESS: progress,
-			HudKnowledgeVocab.NODE_PROGRESS_TEXT: progress_text,
 			HudKnowledgeVocab.NODE_UNLOCKS: SourceForecast.IMPROVEMENT_NONE,
 			HudKnowledgeVocab.NODE_IN_USE_COUNT: 0,
 			HudKnowledgeVocab.NODE_UNSPENT_TESTABLE: false,
 			HudKnowledgeVocab.NODE_UNSPENT: false,
 			HudKnowledgeVocab.NODE_NOTE: note,
-			HudKnowledgeVocab.NODE_PRACTISE: HudKnowledgeVocab.UNIT_SIZE_PRACTISE_FORMAT % per_size,
+			HudKnowledgeVocab.NODE_PRACTISE: HudKnowledgeVocab.UNIT_SIZE_PRACTISE_NOTE,
 			HudKnowledgeVocab.NODE_NEW: _is_new(HudKnowledgeVocab.UNIT_SIZE_KEY_FORMAT % level, state, model),
 			# Sizes are learned by fighting, never taught by contact.
 			HudKnowledgeVocab.NODE_CONTACT_LESSON: {},

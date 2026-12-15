@@ -315,8 +315,10 @@ reads). It is a LADDER (a chain, smallest size first), one node per word of the 
 `ladder`, key `unit_size_<level>`. **Every label is the faction's own word**, never a typed
 "Ten/Hundred/Squad": a modern-ladder people reads Platoon, and the turn orb's `<label> learned` row
 comes off the same label. Level 0 and below the learned level are known; the next size is learning,
-its progress `(battles_per_size - battles_to_next) / battles_per_size`, stated in words
-(`NODE_PROGRESS_TEXT`, `1 of 3 battles`) instead of a percent. A size is learned by fighting, so it
+its progress `(battles_per_size - battles_to_next) / battles_per_size`, shown as a percent like every
+other knowledge. **No copy names the battle count**: `battles_per_size` is an opening value, and Ray
+expects the bigger sizes to ask for more than battles (a Thousand needing the people's first leader,
+for one), so the reading says only *by fighting battles*. A size is learned by fighting, so it
 is never unspent-testable, stands under no verb and is never taught by contact; an absent or empty
 `army_learning` builds no domain. The Army tab's learned figure is a link that opens this screen.
 

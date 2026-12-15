@@ -27,9 +27,9 @@ Herd lore, travois, drives, storage, ritual, messengers, woodcraft, quarrying an
 
 ## Unit sizes: learned by fighting
 
-Under **War**, the **Unit sizes** row shows your people's names for army sizes, smallest first. A people counting in tens has Ten, Hundred, Thousand; others have their own words. Your people start knowing the smallest. Every 3 battles your people fight in teaches them the next one. The next size shows how far along you are, for example **1 of 3 battles**.
+Under **War**, the **Unit sizes** row shows your people's names for army sizes, smallest first. A people counting in tens has Ten, Hundred, Thousand; others have their own words. Your people start knowing the smallest, and learn each bigger one by fighting battles. The next size shows how far along you are, as a percent like any other knowledge.
 
-A guard can grow only to a size your people know, and holds several of the size below it. A tribe's and a city's guard each stop at a size of their own; the reading says which. Sizes cannot be researched. Only fighting teaches them.
+A guard can grow only to a size your people know, and holds several of the size below it. A tribe's and a city's guard each stop at a size of their own; the reading says which.
 
 ## Learning from others
 

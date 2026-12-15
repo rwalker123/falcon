@@ -204,9 +204,8 @@ func _unit_size_frames() -> void:
 	h._assert_hud("unit sizes — Squad and Ten known, Hundred learning, Thousand not begun (%s)" % str(states),
 		states == {"Squad": "known", "Ten": "known", "Hundred": "learning", "Thousand": "not_begun"})
 	var hundred := _node_of(sizes, "unit_size_2")
-	h._assert_hud("unit sizes — Hundred reads 1 of 3 battles (%s)" % str(hundred.get(HudKnowledgeVocab.NODE_PROGRESS_TEXT, "")),
-		String(hundred.get(HudKnowledgeVocab.NODE_PROGRESS_TEXT, "")) == "1 of 3 battles"
-		and is_equal_approx(float(hundred[HudKnowledgeVocab.NODE_PROGRESS]), 1.0 / 3.0))
+	h._assert_hud("unit sizes — Hundred is a third learned (%s)" % str(hundred[HudKnowledgeVocab.NODE_PROGRESS]),
+		is_equal_approx(float(hundred[HudKnowledgeVocab.NODE_PROGRESS]), 1.0 / 3.0))
 	h._assert_hud("unit sizes — the first sight of known sizes (level 0 included) is not new (%s)"
 			% str(controller.learned_this_turn().keys()),
 		controller.learned_this_turn().is_empty())
@@ -216,8 +215,8 @@ func _unit_size_frames() -> void:
 	var thousand := _node_of(sizes, "unit_size_3")
 	h._assert_hud("unit sizes — a size beyond the city cap says so",
 		String(thousand[HudKnowledgeVocab.NODE_NOTE]).begins_with(HudKnowledgeVocab.UNIT_SIZE_NOTE_BEYOND_CAP))
-	h._assert_hud("unit sizes — practise names the per-size battles",
-		String(hundred[HudKnowledgeVocab.NODE_PRACTISE]).contains("every 3 battles"))
+	h._assert_hud("unit sizes — practise says fighting and names no battle count",
+		String(hundred[HudKnowledgeVocab.NODE_PRACTISE]) == HudKnowledgeVocab.UNIT_SIZE_PRACTISE_NOTE)
 
 	# A later turn: Hundred is learned. army_learning is dispatched AFTER the section that rolls the diff.
 	h._hud.update_overlay(TURN_SIZES_SECOND, {})
@@ -233,9 +232,8 @@ func _unit_size_frames() -> void:
 	var heading := _rendered_heading(&"war")
 	h._assert_hud("unit sizes — the War heading is drawn", heading != null)
 	var chip := _rendered_chip("unit_size_3")
-	h._assert_hud("unit sizes — the learning chip states battles, not a percent",
-		chip != null and _chip_text(chip).contains("0 of 3 battles")
-		and not _chip_text(chip).contains("%"))
+	h._assert_hud("unit sizes — the learning chip states a percent, like every knowledge",
+		chip != null and _chip_text(chip).contains("0%"))
 	await h._save("knowledge_panel_unit_sizes")
 
 	# (b) the 8-word modern ladder, level 0: words come off the ladder, and the card keeps its width.
