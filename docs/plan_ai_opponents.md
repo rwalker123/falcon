@@ -104,49 +104,131 @@ It is not a compromise, it is the convergent answer:
 **Recommended: the two-layer shape, with the goal layer initially a constant stance.** A utility
 layer under a fixed stance is a working opponent and commits nothing about the goal layer's design.
 
-## 4. Personality — the model, and the failure
+## 4. Personality — what a people wants, and the failure
 
-Stellaris's shipped model separates three things that get conflated, and it is worth copying nearly
-verbatim:
+### ⛔ A personality is a purpose, not a route to food
 
-- **Archetype** — the goal it pursues. A small named set. Discrete.
-- **Behaviors** — booleans. *Will* it raid? *Will* it trade? Gates whole action classes.
-- **Modifiers** — numeric weights on evaluation. Continuous. Where "warlike 0.8" lives.
+**The first build got this wrong**, and the bench showed it. Its archetypes (`expand`, `consolidate`,
+`seek`) say where a people moves. Its weights (`food_security`, `land_claim`) are two routes to one
+end: the `Land` specialist ranks ground by the food it would yield, and its alarm fires when the
+ground cannot feed the band. So every profile wanted the same thing, more food, and differed only in
+how it walked there. On the eight bench seeds the shipped weights, an even 50/50 budget split and a
+model's own budgets all ended within noise of each other (PR #999). Moving budget between two routes
+to food is not character.
 
-As a config file, `ai_profiles.json`, loaded the way the other `core_sim/src/data` config is — except
-it belongs to `sim_ai`, because the simulation has no business knowing it exists:
+**A personality is what a people is *for*.** Food is the purpose of one personality. For every other
+personality it is a means, and it is sized to serve that purpose.
+
+### The stances are purposes
+
+A profile names one or more **primary stances**. These are the purposes it holds when nothing is
+pressing it:
+
+| Stance | What it wants | What food is to it |
+|---|---|---|
+| **Growth** | More people, better ground, a larder that grows | The goal: maximise the surplus and the population it feeds |
+| **Military** | An army able to do what its military goals require | A constraint: enough for the general population *plus* the army it wants, not the most it could make |
+| **Trade / commerce** | Goods others want, and the exchanges that move them | A constraint, plus a good to trade |
+| **Faith** | (the faith system's own ends, once it exists) | A constraint |
+
+A people's character is the **combination**. Militaristic can be **expansionist** or **not
+expansionist**: one military people takes ground, another holds what it has and fights to defend it.
+
+### Stances shift with circumstances, and go back when the trigger clears
+
+**A people can take up a stance its personality does not hold when circumstances call for it.** A
+growth people arms up when a neighbour threatens it. **When the trigger goes away, it returns to its
+primary stance(s).** The shift is a response, not a new character. So a people's stance over a game
+reads as its personality interrupted by events, never as a drift into a different people.
+
+This is the orchestrator's real decision. A goal layer (utility or LLM, §5) reads the situation each
+re-plan and answers two questions:
+- **Which stances are active now:** the primary set, plus any the circumstances call for.
+- **Whether the trigger behind a shifted stance still holds.** If it does not, the stance is dropped
+  and the primary set comes back.
+
+### Army size follows the military's goals
+
+**A military people's army is sized by what it intends to do with it**, not by a personality
+number. The goal layer decides whom to attack and what to defend against. The army it wants is what
+those decisions need. The food it wants is then what feeds that army and the general population.
+
+So for a military people the chain runs **intentions → army → food**. For a growth people it runs
+**food → people**. The same `Food` specialist serves both, scored against different targets.
+
+### How this lands in the AI (`docs/plan_ai_driver.md`)
+
+Structurally nothing changes. The orchestrator still turns personality into a `Plan`. The specialists
+still propose. The arbiter still disposes.
+
+What changes is what the plan says:
+- **The stance names the active purposes**, not a direction of travel.
+- **`Food`'s goals are derived from the purposes.** Under Growth they are a surplus to maximise.
+  Under Military they are the need of the population plus the wanted army, with a reserve.
+- **The budgets split between food and the purpose's own specialist:** `War` for Military,
+  `Dealings` for Trade. They no longer split between two routes to food.
+
+The Stellaris split below still holds, with new contents:
+- **Archetype** — the primary stance(s), a small named set. Discrete.
+- **Behaviors** — booleans that gate whole action classes. *Will* it raid? *Will* it trade?
+  Unchanged.
+- **Modifiers** — numeric weights on evaluation *within* a purpose. How large a reserve. How readily
+  it fights. Continuous.
+
+As a config file, `ai_profiles.json`, belonging to `sim_ai`, because the simulation has no business
+knowing it exists. An illustration of the shape only (the modifier keys are open, below):
 
 ```json
 {
-  "raider": {
-    "archetype": "expand",
+  "warband": {
+    "stances": ["military", "expansion"],
     "behaviors": { "will_raid": true, "will_trade": false },
-    "weights": { "food_security": 0.4, "land_claim": 0.9, "contact_seeking": 0.2 },
     "commitment": 0.7
   }
 }
 ```
 
-Widening this is how "many vectors" happens: a new weight is a new key, and no seat, socket or
-simulation code changes.
+### What exists to build on
+
+- **Growth** is essentially what the AI plays today: the shipped `forager`.
+- **Military** has a `War` specialist that raises, marches and attacks, gated by `will_raid` and
+  scaled by `war_appetite`. Nothing yet ties its size to food or to the goal layer's intentions.
+- **Trade** has a `Dealings` specialist that answers every dealing addressed to its people. It never
+  makes an offer.
+- **Faith** has no system in the simulation.
+- **Expansion** is today's `Land` specialist, which ranks ground by food. As a purpose it needs rules
+  about territory: claiming and holding ground.
 
 ### ⛔ Flavors alone produce noise, not character
 
 Civ V's modders scrapped most of the flavor system because it "largely left AI decision-making up to
 chance", and flavors "were generally not good at creating long-term planning or predictive behavior
-models". Their fix was **hysteresis** — weight the current decision by what the AI has already been
+models". Their fix was **hysteresis**: weight the current decision by what the AI has already been
 doing, so a civ that has been fighting keeps leaning toward fighting.
 
-That is the `commitment` term above, and it is not optional. A pure weighted sum re-decides from
-scratch every turn, so a small change in the world flips its choice, and a player reads that as
-randomness rather than personality — then blames the weights, which are innocent. **Personality is
-expressed over time, not per turn.** The term goes in v1 or the whole vector system reads as noise.
+Here that is the `commitment` margin on a stance shift, **and the return to the primary stances**. A
+shifted stance holds while its trigger holds, so a people does not flip on every small change in the
+world. It also always comes home, so a people reads as itself. **Personality is expressed over time,
+not per turn.** A pure weighted sum re-decides from scratch every turn, and a player reads that as
+randomness, then blames the weights, which are innocent.
 
 ### Where this sits on the existing pillars
 
-Scoring against genuinely scarce, unequal land is the opponent-side expression of *scarcity drives
-the real decision*. Weights that shape choices — rather than a script that repaints outcomes toward a
-target — is *emergent, not quota* applied to a rival.
+- **Scarcity drives the real decision.** Scoring against genuinely scarce, unequal land is the
+  opponent-side expression of it. A military people's "enough food" is the same scarcity, spent on a
+  different purpose.
+- **Emergent, not quota.** Weights that shape choices, rather than a script that repaints outcomes
+  toward a target, apply it to a rival.
+
+### Open questions
+
+- **What counts as a trigger**, and who reads it? The obvious first one is a threat: a foreign army in
+  sight, or a band attacked. Whether others exist (famine, a trade partner lost) is undecided.
+- **Is Expansion a stance of its own, or a modifier on the others?** The table treats it as a stance
+  that combines with Military. Growth could be expansionist too.
+- **The modifiers.** Which numbers a profile carries within each purpose (the reserve, the readiness
+  to fight) is not yet decided.
+- **Faith** waits on a faith system in the simulation.
 
 ## 5. The LLM
 
