@@ -359,8 +359,9 @@ const ATTENTION_AWAITING_DETAIL_FORMAT := "%s · %s"
 const ATTENTION_TILE_FORMAT := "(%d, %d)"
 
 # Why a band is losing population — appended to the losing_population alert label.
-## **A FIGHT AT THE CAMP IS THE MOST SPECIFIC REASON** (#975), checked first: `6 fell at the gates (T2)`. Its Jump opens the battle panel.
-const DECLINE_REASON_BATTLE_FORMAT := "%d fell at the gates (%s)"
+## **A FIGHT AT THE CAMP IS THE MOST SPECIFIC REASON** (#975), checked first: `7 of Rushford's people fell (T2)`, the band's whole loss, worded apart from
+## the Militia card's `6 fell at the gates` (the militia's share) so two counts never read as one. Its Jump opens the battle panel.
+const DECLINE_REASON_BATTLE_FORMAT := "%d of %s's people fell (%s)"
 const DECLINE_REASON_STARVING := "starving"
 ## The starving row's detail when the band came SHORT of its meal — the shortfall is what is killing
 ## people, so it is named ahead of any runway figure, with the remedy.

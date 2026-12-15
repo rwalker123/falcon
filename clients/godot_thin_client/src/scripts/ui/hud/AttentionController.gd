@@ -1289,7 +1289,7 @@ func _decline_reason(turns: float, morale: float, morale_cause: int, last_emigra
     if battle != 0 and MilitiaCard.last_battle_killed(band) > 0:
         _battle_jumps[Vector2i(x, y)] = battle
         return HudAttentionVocab.DECLINE_REASON_BATTLE_FORMAT % [MilitiaCard.last_battle_killed(band),
-            HudBattleVocab.turn_stamp(MilitiaCard.last_battle_turn(band))]
+            HudFormat.band_name(band), HudBattleVocab.turn_stamp(MilitiaCard.last_battle_turn(band))]
     if short_of_food:
         return HudAttentionVocab.DECLINE_REASON_STARVING
     if BandFoodStatus.is_limited(turns) and turns < BandFoodStatus.critical_turns():

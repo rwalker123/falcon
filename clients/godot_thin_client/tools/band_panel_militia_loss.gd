@@ -141,9 +141,9 @@ func run(harness) -> void:
 	await h._save("band_panel_militia_loss_short")
 
 	# ---- 3. The orb: the battle reason is asked first, and its Jump opens the battle panel -----------------------
-	h._assert_band_panel("orb: the detail reads '7 fell at the gates (T2)', ahead of the band's low morale (got %s)"
+	h._assert_band_panel("orb: the detail reads '7 of <band>'s people fell (T2)', ahead of the band's low morale (got %s)"
 			% _orb_detail(orb_band),
-		_orb_detail(orb_band) == "7 fell at the gates (T2)")
+		_orb_detail(orb_band) == "7 of %s's people fell (T2)" % HudFormat.band_name(orb_band))
 	var alerts: Array = []
 	var focus := func(x: int, y: int) -> void: alerts.append(Vector2i(x, y))
 	hud.alert_focus_requested.connect(focus)
