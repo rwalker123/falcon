@@ -1645,7 +1645,7 @@ the record derives nothing the client would have to (`labor-ui.md` → "THE ⚠ 
 
 `sim_ai bench [--seeds <u64,…>] [--turns <n>] [--map-size tiny|small|standard|large|huge]
 --seats <spec> … --out <dir> [--server <path>] [--config <path>] [--compare <other-out-dir>]
-[--check <baselines.json>] [--write-baselines <path>]`.
+[--check <baselines.json>] [--write-baselines <path>] [--scenario <path>]`.
 `--seeds` defaults to **`54,18,22,59,50,20,3,37`** (`DEFAULT_SEEDS`; `BASELINE_SEEDS` is the
 same list as numbers, and a unit test holds the two to each other): eight Standard starts chosen
 off the land reading's `ground.start_kind` at tick 2 in the sixty-seed sweep of this build ("The
@@ -1668,6 +1668,16 @@ each `~` a specialist left off the roster and a trailing `+` the orchestrator (`
 `llm`), all `utility` only. `1=pass`, `2=scripted:orders.txt`, `1=utility:forager`,
 `1=utility:rover@hard~land~food`, `1=utility:forager@hard+llm`. `--llm-endpoint`, `--llm-model`
 and `--llm-replay <previous out dir>` are passed to the `+llm` seats only.
+
+**`--scenario <path>`** loads a scenario file (`core_sim/scenarios/*.json`) in place of
+`new_game` (`UnseatedConnection::load_scenario`, answered by the server's `ScenarioOp` reply; a
+refusal fails the seed with the reply), and skips the capacity question: the world, its seed and
+its peoples are the file's, so `--seeds` only names the output directories and `--map-size` is
+not read. The seats play the factions the file seats; seat 0 is still held until they claim. It
+is how a war is benched, since on the menu's worlds the majors start `min_separation` (20) apart
+and `war_reach_tiles` is 8, so no Standard seed makes contact in 60 turns: `--scenario
+core_sim/scenarios/war_playtest.json --seeds 1 --seats 1=utility:rover@hard` puts a rover 4
+hexes from a passive camp.
 
 Per seed, under `<out>/<seed>/`: the scratch `simulation_config.json` (the shipped one with
 `map_seed` pinned, and the four port keys rewritten to a probed free base from 46000 up — the same

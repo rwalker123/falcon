@@ -384,6 +384,11 @@ pub struct BenchArgs {
     /// `<seed>/seat_<f>/decisions.jsonl` instead of the network.
     #[arg(long)]
     pub llm_replay: Option<PathBuf>,
+    /// A scenario file to load instead of `new_game` (`core_sim/scenarios/*.json`): its world,
+    /// seed and peoples are the scenario's, so `--seeds` only names the output directories and
+    /// `--map-size` is not read. The seats play the factions the scenario seats.
+    #[arg(long)]
+    pub scenario: Option<PathBuf>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -665,6 +670,32 @@ fn run_seed(
         };
         let mut builder = UnseatedConnection::connect(endpoints.command)
             .map_err(|err| world_build(err.to_string()))?;
+        if let Some(scenario) = &args.scenario {
+            let path = fs::canonicalize(scenario).map_err(|source| io_at(scenario, source))?;
+            match builder
+                .load_scenario(path.display().to_string(), WORLD_BUILD_TIMEOUT)
+                .map_err(|err| world_build(err.to_string()))?
+            {
+                QueryReply::ScenarioOp(reply) if reply.ok => {}
+                other => {
+                    return Err(world_build(format!(
+                        "the scenario load was answered with {other:?}"
+                    )))
+                }
+            }
+            builder
+                .sync(WORLD_BUILD_TIMEOUT)
+                .map_err(|err| world_build(err.to_string()))?;
+            return run_seats(
+                seed,
+                args,
+                &endpoints,
+                &ports_path,
+                seed_dir,
+                &server_log,
+                server,
+            );
+        }
         let (width, height) = args.map_size.dimensions();
         let capacity = builder
             .ask(
@@ -716,7 +747,30 @@ fn run_seed(
             .and_then(|()| builder.sync(WORLD_BUILD_TIMEOUT))
             .map_err(|err| world_build(err.to_string()))?;
     }
+    run_seats(
+        seed,
+        args,
+        &endpoints,
+        &ports_path,
+        seed_dir,
+        &server_log,
+        server,
+    )
+}
 
+/// Seat the rivals on the built world and wait for every one to play its turns.
+fn run_seats(
+    seed: u64,
+    args: &BenchArgs,
+    endpoints: &Endpoints,
+    ports_path: &Path,
+    seed_dir: &Path,
+    server_log: &Path,
+    server: Process,
+) -> Result<(), BenchError> {
+    let endpoints = *endpoints;
+    let ports_path = ports_path.to_path_buf();
+    let server_log = server_log.to_path_buf();
     // Hold the human seat until every rival has claimed (module docs).
     let human_seat = Link::connect(endpoints, HUMAN_SEAT)?;
     let mut seats = Vec::with_capacity(args.seats.len());
