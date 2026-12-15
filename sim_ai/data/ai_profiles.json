@@ -67,6 +67,8 @@
     "threat_clear_turns": 5,
     "_comment_attack_rest_turns": "TURNS after a planned attack is made or dropped before the rules plan another. Opening value; a playtest lever.",
     "attack_rest_turns": 10,
+    "_comment_craft_skip_after_turns": "CONSECUTIVE TURNS an auto-craft order short of materials may wait at the head of a band's bench before the seat sends bench_auto_skip and moves on to the next suggestion. Opening value; a playtest lever.",
+    "craft_skip_after_turns": 3,
     "_comment_purposes": "WHAT FOOD IS FOR under each stance: net_income_per_turn is the surplus target (growth maximises it, the others hold only what their purpose needs) and ground_rung the plant rung climbed toward. Under Growth the plan uses growth's row; with Growth inactive it takes the largest net income and highest rung over the active stances. The runway target is the profile's modifiers.reserve_turns. Opening values; playtest levers.",
     "purposes": {
       "growth": { "net_income_per_turn": 1.0, "ground_rung": "field" },

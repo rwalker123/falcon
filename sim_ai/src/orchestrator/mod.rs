@@ -29,7 +29,7 @@ use sim_runtime::{BandLoadoutWindowState, PopulationCohortState};
 
 use crate::board::{Entry, Grant, Resource};
 use crate::instruments::decisions::{DecisionRecord, GoalsRecord};
-use crate::profile::{AiProfile, FoodPurpose};
+use crate::profile::{AiProfile, FoodPurpose, MIN_FIGHT_ODDS};
 use crate::specialists::war::SPECIALIST_WAR;
 use crate::specialists::{SpecialistId, SPECIALIST_FOOD};
 use crate::view::{SeatMemory, SeatView};
@@ -182,14 +182,85 @@ impl FoodGoals {
     }
 }
 
-/// **What the war is for** (`War`'s goal): the aim and the force it needs. Absent from a plan
-/// when nothing calls for a war.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// **What the war is for** (`War`'s goal): the aim, the force it needs, and how it is fought.
+/// Absent from a plan when nothing calls for a war.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WarGoals {
     pub aim: WarAim,
     /// The warriors the aim needs: an attack sizes against the target, a defence against the
     /// strongest threat. At least `war_min_warriors_to_raid`.
     pub army_wanted: u32,
+    /// The order a winning unit takes at a fallen camp.
+    pub after_win: VictoryOrder,
+    /// Whether sighted armies are attacked at all (`false`: hold against them).
+    pub engage_armies: bool,
+    /// The odds own warriors must have over a sighted army before it is attacked: the army's
+    /// warriors times this must fit in the unit's. Read only while `engage_armies`.
+    pub army_odds: f32,
+}
+
+/// The order a winning unit takes at a fallen camp (`unit_victory`; `withdraw` is not offered).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Hash, PartialOrd, Ord,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum VictoryOrder {
+    /// Take goods and captives.
+    Raid,
+    /// Raid, then burn the stores and wreck the fields and herds.
+    Raze,
+    /// Take the camp and its people as your own.
+    Conquer,
+}
+
+impl VictoryOrder {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            VictoryOrder::Raid => "raid",
+            VictoryOrder::Raze => "raze",
+            VictoryOrder::Conquer => "conquer",
+        }
+    }
+
+    /// The rules' order for a people: an expansionist one conquers, any other raids.
+    pub fn default_for(expansionist: bool) -> Self {
+        if expansionist {
+            VictoryOrder::Conquer
+        } else {
+            VictoryOrder::Raid
+        }
+    }
+}
+
+/// How a model says armies are met: not at all, at the profile's odds, or at an even fight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Engage {
+    /// Attack no army.
+    Hold,
+    /// Attack an army only at the profile's `fight_odds`.
+    Cautious,
+    /// Attack an army at an even fight or better (`MIN_FIGHT_ODDS`).
+    Bold,
+}
+
+impl Engage {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Engage::Hold => "hold",
+            Engage::Cautious => "cautious",
+            Engage::Bold => "bold",
+        }
+    }
+
+    /// `(engage_armies, army_odds)` for a people whose own odds are `fight_odds`.
+    pub fn odds(self, fight_odds: f32) -> (bool, f32) {
+        match self {
+            Engage::Hold => (false, fight_odds),
+            Engage::Cautious => (true, fight_odds),
+            Engage::Bold => (true, MIN_FIGHT_ODDS),
+        }
+    }
 }
 
 /// The aim of a war.
@@ -202,6 +273,19 @@ pub enum WarAim {
 }
 
 impl WarGoals {
+    /// The goals the rules write for a people with these `modifiers`: its default order after a
+    /// win, armies met at its own odds.
+    #[cfg(test)]
+    pub fn of_people(aim: WarAim, army_wanted: u32, modifiers: &crate::profile::Modifiers) -> Self {
+        Self {
+            aim,
+            army_wanted,
+            after_win: VictoryOrder::default_for(modifiers.expansionist),
+            engage_armies: true,
+            army_odds: modifiers.fight_odds,
+        }
+    }
+
     /// The goals as the plan record carries them.
     pub fn record(&self) -> GoalsRecord {
         let (aim, target_band) = match self.aim {
@@ -212,6 +296,9 @@ impl WarGoals {
             aim: aim.to_owned(),
             target_band,
             army_wanted: self.army_wanted,
+            after_win: self.after_win.as_str().to_owned(),
+            engage_armies: self.engage_armies,
+            army_odds: self.army_odds,
         }
     }
 }

@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use super::rules::{MilitaryState, RulesOrchestrator};
 use super::triggers::{attacked_camp, sighted_threats};
-use super::{Alarm, GroundRung, Plan, Stance};
+use super::{Alarm, Engage, GroundRung, Plan, Stance, VictoryOrder};
 use crate::geometry::Tile;
 use crate::instruments::scoreboard::{ScoreRow, DEATH_CAUSE_HUNGER, NOT_FOOD_LIMITED_TURNS};
 use crate::profile::AiProfile;
@@ -65,6 +65,11 @@ pub struct LlmPlan {
     /// The warriors the people wants under arms for what it intends (an attack, a defence, or
     /// both); 0 for none. The people cannot keep more than its bands can raise.
     pub army_wanted: u32,
+    /// The order a winning unit takes at a fallen camp: raid, raze or conquer.
+    pub after_win: VictoryOrder,
+    /// How armies in sight are met: hold (attack none), cautious (only at your usual odds) or
+    /// bold (at an even fight or better).
+    pub engage: Engage,
     /// What the people's food is working toward.
     pub goals: LlmFoodGoals,
     /// One short sentence naming the deciding fact.
@@ -165,6 +170,8 @@ Every few turns you read a situation report and give your judgement. You never g
 The rules carry out what you decide and keep the facts: which stances are in force, the triggers, the worker budgets and priorities. Your judgement is:
 - attack_band: whether to plan an attack, and on whom. Give a band id from the TARGETS list, or 0 for no attack. Only a band marked as one your bands can raise an army against can be attacked. A people that does not raid has no targets. Attack when it serves your purpose and the odds are good; do not attack for its own sake.
 - army_wanted: how many warriors to keep under arms for what you intend (an attack, a defence against the threats listed, or both); 0 for none. An army costs food and hands. A threat in force is always defended against, whatever you say.
+- after_win: the order a winning force takes at a fallen camp: raid, raze or conquer (the report says what each does).
+- engage: how armies in sight are met: hold (attack none), cautious (only at your usual odds), bold (at an even fight or better).
 - goals: the food goals that serve your purposes. Food is the goal itself only for a people whose purpose is growth. For any other people, food is a constraint: enough to feed the people and the army with the reserve in hand, not the most it could make. net_income_per_turn is the surplus to aim for, runway_turns the turns of food to hold in the smallest larder, ground_rung the plant-ground stage to climb toward (wild, tended or field).
 - reason: one short sentence naming the deciding fact.
 Play in character: the report says who your people are and what they are for.
@@ -528,6 +535,11 @@ fn military_lines(
         ));
     }
 
+    lines.push("After a win you may order: raid (take goods and captives); raze (raid, then burn stores and wreck fields and herds); conquer (take the camp and its people as your own).".to_owned());
+    lines.push(format!(
+        "Armies in sight may be met: hold (attack none); cautious (attack only an army you outnumber {}x); bold (attack an army at an even fight or better).",
+        round1(profile.modifiers.fight_odds)
+    ));
     match &military.attack {
         Some(attack) => lines.push(format!(
             "Planned attack in force: band {} (since turn {}, {}).",
@@ -753,12 +765,18 @@ pub fn digest(
     }
     if let Some(war) = plan.war_goals() {
         out.push(format!(
-            "War goals: {} with an army of {} warriors.",
+            "War goals: {} with an army of {} warriors, {} after a win, armies {}.",
             match war.aim {
                 crate::orchestrator::WarAim::Attack { band } => format!("attack band {band}"),
                 crate::orchestrator::WarAim::Defend => "defend".to_owned(),
             },
-            war.army_wanted
+            war.army_wanted,
+            war.after_win.as_str(),
+            if war.engage_armies {
+                "engaged"
+            } else {
+                "held against"
+            }
         ));
     }
     out.push(format!("Adopted on turn {}.", plan.since_turn));
@@ -785,6 +803,8 @@ mod tests {
                 runway_turns: 12.0,
                 ground_rung: GroundRung::Field,
             },
+            after_win: VictoryOrder::Raid,
+            engage: Engage::Cautious,
             reason: "Runway is short.".to_owned(),
         }
     }
@@ -813,7 +833,17 @@ mod tests {
             .map(|v| v.as_str().unwrap())
             .collect();
         required.sort_unstable();
-        assert_eq!(required, ["army_wanted", "attack_band", "goals", "reason"]);
+        assert_eq!(
+            required,
+            [
+                "after_win",
+                "army_wanted",
+                "attack_band",
+                "engage",
+                "goals",
+                "reason"
+            ]
+        );
         assert_eq!(schema["properties"]["goals"]["additionalProperties"], false);
         assert_eq!(
             schema["properties"]["reason"]["maxLength"],
@@ -848,7 +878,9 @@ mod tests {
         let text = llm_plan_schema_text();
         let at = |key: &str| text.find(&format!("\"{key}\": {{")).unwrap();
         assert!(at("attack_band") < at("army_wanted"));
-        assert!(at("army_wanted") < at("goals"));
+        assert!(at("army_wanted") < at("after_win"));
+        assert!(at("after_win") < at("engage"));
+        assert!(at("engage") < at("goals"));
         assert!(at("goals") < at("reason"));
     }
 

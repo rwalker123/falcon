@@ -35,6 +35,7 @@ use crate::orchestrator::{
 };
 use crate::orders::release_chief_rows;
 use crate::profile::{AiProfile, AiProfiles, Difficulty, ProfileError, Tuning};
+use crate::specialists::craft::Craft;
 use crate::specialists::dealings::Dealings;
 use crate::specialists::food::Food;
 use crate::specialists::land::Land;
@@ -601,6 +602,12 @@ impl UtilityBrain {
         }
         // A duty, always on: the seat answers every dealing addressed to its people.
         specialists.push(Box::new(Dealings::new(faction, profile.dealings)));
+        // A duty, always on: each band's bench auto-craft follows its food.
+        specialists.push(Box::new(Craft::new(
+            faction,
+            profile.food.runway_floor_turns,
+            profiles.tuning.craft_skip_after_turns,
+        )));
         // The war: always on, gated by `will_raid` at the arbiter and started only by the plan's
         // war goals.
         specialists.push(Box::new(War::new(
@@ -818,6 +825,7 @@ mod tests {
                 SPECIALIST_FOOD,
                 SPECIALIST_LAND,
                 SPECIALIST_DEALINGS,
+                crate::specialists::SPECIALIST_CRAFT,
                 crate::specialists::war::SPECIALIST_WAR
             ]
         );
@@ -864,6 +872,7 @@ mod tests {
             vec![
                 SPECIALIST_FOOD,
                 SPECIALIST_DEALINGS,
+                crate::specialists::SPECIALIST_CRAFT,
                 crate::specialists::war::SPECIALIST_WAR
             ],
             "the dealings duty is never ablated"

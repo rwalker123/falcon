@@ -38,8 +38,8 @@ use sim_runtime::{BandLoadoutWindowState, OpeningMaterialDefaultState, Populatio
 use super::llm::NO_ATTACK;
 use super::triggers::{read_threat, AttackState, PlannedAttack, ThreatState};
 use super::{
-    Alarm, Budget, FoodGoals, Goals, Orchestrator, Outfit, Plan, Stance, WarAim, WarGoals,
-    SOURCE_RULES,
+    Alarm, Budget, Engage, FoodGoals, Goals, Orchestrator, Outfit, Plan, Stance, VictoryOrder,
+    WarAim, WarGoals, SOURCE_RULES,
 };
 use crate::board::{Entry, Grant, Resource, BARE_KIT_ID};
 use crate::profile::{AiProfile, FoodPurpose, Purposes, Tuning, WarTuning};
@@ -55,6 +55,9 @@ const GRANT_WINDOW: u64 = 0;
 
 /// **Why a grant fell short**, as the board records it.
 pub const DECLINED_NO_CRAFTER: &str = "no crafter yet";
+/// A craft demand on a band whose bench has auto-craft on: `Craft` runs the bench, so the ask is
+/// recorded and left to it.
+pub const DECLINED_AUTO_CRAFT: &str = "auto-craft decides";
 pub const DECLINED_BARE_KIT: &str = "the bare kit is never a line";
 pub const DECLINED_UNKNOWN_KIT: &str = "not on the kit roster";
 pub const DECLINED_CARRY: &str = "carry spent";
@@ -129,8 +132,24 @@ struct Situation {
 /// army the people wants under arms, and the food goals that serve its purposes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ModelChoice {
-    pub army_wanted: u32,
-    pub food: FoodGoals,
+    /// The army the model wants; `None` leaves the rules' sizing.
+    pub army_wanted: Option<u32>,
+    pub after_win: VictoryOrder,
+    pub engage: Engage,
+    /// The model's food goals; `None` leaves the rules' purposes.
+    pub food: Option<FoodGoals>,
+}
+
+impl ModelChoice {
+    /// The choice a fallback keeps: how a war is fought stays, the army and the food goals are the
+    /// rules' again.
+    pub(crate) fn style_only(self) -> Self {
+        Self {
+            army_wanted: None,
+            food: None,
+            ..self
+        }
+    }
 }
 
 /// **The military picture at one tick**, as the LLM digest tells it: the stances in force, the
@@ -341,26 +360,39 @@ impl RulesOrchestrator {
         let targeting = self.targeting(profile);
         let against_threat =
             threat.map(|threat| targeting.army_wanted_against_warriors(threat.warriors));
-        let army_wanted = match model {
+        let army_wanted = match model.and_then(|choice| choice.army_wanted) {
             None => {
                 let against_target = attack.map(|attack| attack.army_wanted);
                 against_threat.into_iter().chain(against_target).max()
             }
             // The model's army, never under the floor of a war, and never talked out of defence.
-            Some(choice) => (threat.is_some() || attack.is_some()).then(|| {
-                let wanted = if choice.army_wanted == 0 {
+            Some(asked) => (threat.is_some() || attack.is_some()).then(|| {
+                let wanted = if asked == 0 {
                     against_threat.unwrap_or(0)
                 } else {
-                    choice.army_wanted
+                    asked
                 };
                 wanted.max(self.war.min_warriors_to_raid)
             }),
         };
+        // The rules fight armies at the profile's odds and take the order a people's character
+        // calls for; a model's choice replaces both.
+        let (after_win, engage) = model.map_or(
+            (
+                VictoryOrder::default_for(profile.modifiers.expansionist),
+                Engage::Cautious,
+            ),
+            |choice| (choice.after_win, choice.engage),
+        );
+        let (engage_armies, army_odds) = engage.odds(profile.modifiers.fight_odds);
         let war = army_wanted.map(|army_wanted| WarGoals {
             aim: attack.map_or(WarAim::Defend, |attack| WarAim::Attack {
                 band: attack.band,
             }),
             army_wanted,
+            after_win,
+            engage_armies,
+            army_odds,
         });
         Situation {
             stances,
@@ -428,10 +460,9 @@ impl RulesOrchestrator {
         );
         let mut goals = BTreeMap::new();
         if self.enabled.contains(&SPECIALIST_FOOD) {
-            let food = model.map_or_else(
-                || self.food_goals(profile, &situation.stances),
-                |choice| choice.food,
-            );
+            let food = model
+                .and_then(|choice| choice.food)
+                .unwrap_or_else(|| self.food_goals(profile, &situation.stances));
             goals.insert(SPECIALIST_FOOD, Goals::Food(food));
         }
         if let Some(war) = situation.war {
@@ -692,10 +723,14 @@ impl Orchestrator for RulesOrchestrator {
                     carry_left -= granted as f32 * material_weight;
                     coalesce(&mut materials, id, granted);
                 }
-                // Nothing runs a bench for the seat: the ask and its timing are recorded, and
-                // that is all this slice does with it.
+                // The ask and its timing are recorded and nothing is crafted for it: a band whose
+                // bench has auto-craft on leaves the choice to it; any other has no crafter.
                 Resource::Craft { .. } => {
-                    grants[index].1 = Grant::declined(DECLINED_NO_CRAFTER);
+                    grants[index].1 = Grant::declined(if band.bench.auto {
+                        DECLINED_AUTO_CRAFT
+                    } else {
+                        DECLINED_NO_CRAFTER
+                    });
                 }
             }
         }
@@ -905,6 +940,12 @@ mod tests {
             Grant::declined(DECLINED_NO_CRAFTER),
             "a craft is recorded and declined; nothing crafts"
         );
+        // The same ask on a band whose bench runs itself is left to auto-craft.
+        let mut auto_band = band.clone();
+        auto_band.bench.auto = true;
+        let outfit =
+            orchestrator.outfit(&view, &forager(), &auto_band, &grant_window(20.0), &demands);
+        assert_eq!(outfit.grants[2].1, Grant::declined(DECLINED_AUTO_CRAFT));
     }
 
     /// **Demands first, the pre-fill over what is left.** Six bone asked of a carry of thirty with a
@@ -1281,10 +1322,11 @@ mod tests {
         let wanted = (6.0 * profile.modifiers.fight_odds).ceil() as u32;
         assert_eq!(
             plan.war_goals(),
-            Some(WarGoals {
-                aim: WarAim::Defend,
-                army_wanted: wanted
-            })
+            Some(WarGoals::of_people(
+                WarAim::Defend,
+                wanted,
+                &profile.modifiers
+            ))
         );
         assert_eq!(plan.triggers.len(), 1);
         assert!(plan.triggers[0].starts_with("threat: army 41 (6 warriors) 4 hexes"));

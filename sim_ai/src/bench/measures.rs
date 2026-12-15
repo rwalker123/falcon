@@ -1212,6 +1212,8 @@ mod tests {
             raw: None,
             attack_band: None,
             army_wanted: None,
+            after_win: None,
+            engage: None,
             stance: None,
             clamped: Vec::new(),
             reason: String::new(),

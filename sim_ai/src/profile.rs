@@ -286,6 +286,11 @@ pub struct Tuning {
     /// Consumed by `RulesOrchestrator`: turns after a planned attack is made or dropped before
     /// the rules plan another.
     pub attack_rest_turns: u32,
+    #[serde(default, rename = "_comment_craft_skip_after_turns", skip_serializing)]
+    _comment_craft_skip_after_turns: Option<String>,
+    /// Consumed by `Craft`: consecutive turns an auto-craft order short of materials may wait at
+    /// the head of a bench before the seat skips it (`bench_auto_skip`); `> 0`.
+    pub craft_skip_after_turns: u32,
     #[serde(default, rename = "_comment_purposes", skip_serializing)]
     _comment_purposes: Option<String>,
     /// Consumed by `RulesOrchestrator`: the food goals of each stance.
@@ -594,6 +599,9 @@ impl AiProfiles {
                     stance.as_str()
                 ));
             }
+        }
+        if self.tuning.craft_skip_after_turns == 0 {
+            return invalid("tuning.craft_skip_after_turns must be at least 1".to_owned());
         }
         let llm = &self.tuning.llm;
         let budget = DECIDE_BUDGET.as_secs_f32();

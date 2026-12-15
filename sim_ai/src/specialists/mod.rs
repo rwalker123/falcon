@@ -10,6 +10,7 @@
 //! turn", and its middle token is the *class* the behaviour gate reads (`raid`, `trade`). The
 //! scripted fixture's intent is the bare `script`, exactly as slice 3 wrote it.
 
+pub mod craft;
 pub mod dealings;
 pub mod food;
 pub mod land;
@@ -46,6 +47,8 @@ pub const SPECIALIST_SCRIPTED: SpecialistId = "scripted";
 /// and so is not in [`DISABLEABLE_SPECIALISTS`]: an AI that did not answer would leave a party
 /// standing in its camp until silence refused.
 pub const SPECIALIST_DEALINGS: SpecialistId = "dealings";
+/// The seat's bench auto-craft switch. Always on, like [`SPECIALIST_DEALINGS`].
+pub const SPECIALIST_CRAFT: SpecialistId = "craft";
 /// Every specialist a `--disable` may name.
 pub const DISABLEABLE_SPECIALISTS: [SpecialistId; 2] = [SPECIALIST_FOOD, SPECIALIST_LAND];
 

@@ -32,7 +32,7 @@ hold · reconnect · resync, the seated `ask`, plus the unseated world-builder c
 link-backed and unasked answerers), `view.rs` (`SeatView`,
 `SeatMemory`, `Perception`), `geometry.rs` (the odd-r hex distance, restated), `profile.rs`
 (`AiProfile`, `Difficulty`, the file), `orchestrator/` (`Plan`, `RulesOrchestrator`, `triggers`), `specialists/`
-(the trait, `Food`, `Land`, `Dealings`, `War`, `targeting`, `Scripted`), `arbiter.rs` (the six steps), `brain.rs` (`Brain`,
+(the trait, `Food`, `Land`, `Dealings`, `Craft`, `War`, `targeting`, `Scripted`), `arbiter.rs` (the six steps), `brain.rs` (`Brain`,
 `PassBrain`, and the `Composite` the scripted and utility brains are configurations of),
 `board.rs` (the demand board), `orders.rs` (the release of a chief-run row before a hand command), `instruments/` (`scoreboard.rs`, `decisions.rs`,
 `observations.rs`, the `Instruments` writer trio), `bench/` (`mod.rs` the harness,
@@ -154,7 +154,7 @@ was handed, not what it did.
 |---|---|---|---|
 | `PassBrain` | — | — | emits nothing (a unit struct, not a composite) |
 | `ScriptedBrain` | none (`Plan::pass_through`) | `Scripted` | `Arbiter::PassThrough` — every proposal accepted in order, raw = final |
-| `UtilityBrain` | `RulesOrchestrator` | `Food`, `Land` (minus `--disable`), `Dealings` (always) | `Arbiter::Weighing` — the six steps |
+| `UtilityBrain` | `RulesOrchestrator` | `Food`, `Land` (minus `--disable`), `Dealings`, `Craft`, `War` (always) | `Arbiter::Weighing` — the six steps |
 
 **`observe`, then `decide`.** `Brain::observe` folds the frame in ahead of the observation
 record: `memory.observe` (sightings, arrivals, what every worked row realized) and **the land
@@ -199,9 +199,11 @@ workers and get none. **Priorities**: `Food` 1.0, `Land` 1.0, `War` 1.0 while Mi
 and 0.0 otherwise, `Dealings` unlisted (1.0). **Food goals**: `runway_turns` is always the
 profile's `modifiers.reserve_turns`; under Growth the net income and ground rung are
 `tuning.purposes.growth`'s, otherwise the largest net income and the highest rung over the active
-stances' `tuning.purposes` rows. **War goals** (`Goals::War(WarGoals { aim, army_wanted })`, under
+stances' `tuning.purposes` rows. **War goals** (`Goals::War(WarGoals { aim, army_wanted, after_win, engage_armies, army_odds })`, under
 the `war` key) are present only while a trigger holds: `Attack { band }` while a planned attack
-holds, else `Defend`, with `army_wanted` the larger of the two when both hold. **Re-plans** when
+holds, else `Defend`, with `army_wanted` the larger of the two when both hold; `after_win` is `conquer`
+for an expansionist people else `raid` (`VictoryOrder::default_for`), and the rules fight armies at
+`modifiers.fight_odds` (`engage_armies` true, `army_odds = fight_odds`). **Re-plans** when
 `tick − since_turn ≥ goal_cadence_turns`, when an alarm arrived since the last plan, or on the
 turn a trigger starts or clears (the stances or war goals the rules would now write differ from the
 plan in force); an alarm moves `tuning.alarm_budget_shift` of worker share to the alarming
@@ -233,8 +235,8 @@ The `plan` record and the observation's `plan` carry `stance` (the token), `trig
 sentences: `threat: army 41 (6 warriors) 3 hexes from band 2`, `planned attack: band 12 (size
 18)`), and `goals: { <specialist>: … }` — an untagged `GoalsRecord`: a `Food` row is
 `{ net_income_per_turn, runway_turns, ground_rung }`, a `War` row `{ aim: "attack" | "defend",
-target_band?, army_wanted }`. The viewer's orchestrator panel shows the triggers beside the stance
-and renders goals as `net +1.0/turn · runway 12t · toward field` / `attack band 12 · army 6`. Every
+target_band?, army_wanted, after_win, engage_armies, army_odds }`. The viewer's orchestrator panel shows the triggers beside the stance
+and renders goals as `net +1.0/turn · runway 12t · toward field` / `attack band 12 · army 6 · after a win: raid · armies at 1.25x`. Every
 plan carries a `source` (`rules`). Because the stance moves only with the triggers,
 `orchestrator.stance_switches_per_100_turns` counts trigger shifts: 0 for a people that is never
 threatened and never plans an attack.
@@ -320,7 +322,7 @@ gave them**, the record's `reason` naming the trim when the grant is under the a
 { reason }`** (a grant of zero — nothing was sent, so nothing can fulfil it — with the
 orchestrator's reason: `carry spent`, `not on the pick list`,
 `parent cannot supply`, `not on the kit roster`, `the bare kit is never a line`, or `no crafter
-yet` for every craft; terminal, and the requester does not re-post within the frame — the window
+yet` for a craft on a band whose bench has no auto-craft (`auto-craft decides` where it is on); terminal, and the requester does not re-post within the frame — the window
 is one frame, and its next turn's rules read what the band holds); `fulfilled { granted }`
 (`Board::settle`, at the top of `decide` after `observe`, when the frame carries the grant);
 `expired` (a `planned` entry the frame after its window still does not carry — the sim refused
@@ -490,8 +492,9 @@ below); the server's config is the authority, and
 JSON by `include_str!` of `recipes.json`, `materials.json`, `intensification_ladder.json` and
 `equipment.json` (a file include, not a crate link — the `SHIPPED_CONFIG` rule), so a retune of
 any key fails that test rather than silently mis-sizing the estimate. The orchestrator fulfils the bone and fibre it can from the window's material budget
-(the pre-fill fills what they leave, below) and **declines the craft `no crafter yet`**: nothing
-runs a bench for the seat, so the log carries the ask and its timing and nothing crafts. On the eight Standard bench seeds at t1 every band posts `bone 2, fibre 6,
+(the pre-fill fills what they leave, below) and **declines the craft** — `auto-craft decides` when the band's bench has auto-craft on (`Craft` runs
+the bench, below), `no crafter yet` otherwise — so the log carries the ask and its timing and nothing
+is crafted for it. On the eight Standard bench seeds at t1 every band posts `bone 2, fibre 6,
 craft:hoes ×6` — two hoed keepers on the richest climbable patch plus the founding four.
 **`Land` posts** (`Land::outfit_demands`) `wayfinding` ×
 `ceil(land.scout_range / the kit's published vantage tier)` (the roster's `scout_vantage_range` for `wayfinding`, one tile where it is unlisted) for a band with an open window that is blind (fewer than
@@ -534,7 +537,7 @@ no worker budget and gives no band an order, the two things the steps ration (`a
 log's `commands_text` and a human seat's imported `set_starting_loadout` read the same way.
 
 **Measures** (`board.*`, reported and **not ratcheted** — the ratchet takes the board on once it
-has a second customer): `board.posted`, `board.expired`, `board.declined` (every hoe craft today),
+has a second customer): `board.posted`, `board.expired`, `board.declined` (every hoe craft today, with either reason),
 `board.fulfilment_rate` (`fulfilled / (fulfilled + expired)`, `null` with neither; a declined
 demand is outside it), `board.latency_turns` (mean ticks from a demand's `posted` record to its
 `fulfilled` one), and `board.<requester>.fulfilment_rate`. **The viewer**:
@@ -822,7 +825,9 @@ fired and what the ledger said. The rules, in `propose` order:
   until the band has grown. (With the shipped floors `4` / `6`, ten working-age split 4, nine
   split nothing, seventeen split the site's sustained crew.)
 - **spare hands into hunts** (`food:hunt:<band>`) — projected net after rule 1 is at
-  `goals.net_income_per_turn` or within `food.near_positive_fraction` of it, and a live huntable
+  `goals.net_income_per_turn` or within `food.near_positive_fraction` of it, **or** is at least zero
+  while the band holds its reserve (`Food::holds_the_reserve`: food in hand, whatever the goal; the
+  net each candidate must then keep is break-even rather than the goal), and a live huntable
   herd is in reach: the most hands off the **forage rows** — their surplus first, then the
   lowest-paying (never the idle hands — those are rule 1's, and a hunt drawn from them competed
   with the assignment for the same rows) — whose leaving keeps the projected net at the
@@ -1174,7 +1179,8 @@ plan's priority for War (step 2), so War does not.
 **The plan decides whether there is a war.** `Plan::war_goals()` is `None` unless the rules
 orchestrator has a trigger in force; with none, `War` starts **nothing new**: no raise, no march, no
 attack on an army. Its standing follow-ups are always proposed: **after a win** (`awaiting_victory`)
-`unit_victory conquer` when `modifiers.expansionist`, else `raid`; **a marching unit whose
+`unit_victory` with the plan's `after_win` (`raid`, `raze` or `conquer`; with no war goals in force, the
+profile's default: `conquer` when `modifiers.expansionist`, else `raid`); **a marching unit whose
 `in_supply` is false is recalled**. Both are standing bills.
 
 - **One war at a time.** With any sendable unit away (a Squad with a home band, or a war party;
@@ -1196,9 +1202,11 @@ attack on an army. Its standing follow-ups are always proposed: **after a win** 
   away and supplied (`in_supply`), not in a battle (`battle == 0`) and not `engaged` /
   `awaiting_victory` (an away unit, `assembling` included, is retargeted in place and does not
   restart its assembly). **A unit already chasing an army (`UnitState.target_unit`) keeps it while
-  that army is still in the sighted set.** An army qualifies when `size × fight_odds <= unit warriors`
+  that army is still in the sighted set.** An army qualifies when `size × army_odds <= unit warriors` (`army_odds` is the plan's `WarGoals`
+  value — the profile's `fight_odds` under the rules, the model's engagement under the LLM; with
+  `engage_armies` false no army is attacked or raised against; a band target keeps `fight_odds`)
   and it stands within `war_reach_tiles` of the unit's own hex (`UnitState.x`/`y`: the party's while
-  away, the band's camp at home). `gain = size × fight_odds / own warriors × (1 - distance / (reach +
+  away, the band's camp at home). `gain = size × army_odds / own warriors × (1 - distance / (reach +
   1))`. One attack a turn (the best unit/army pair); a Squad at home that also has a band to march on
   gets the higher-scoring of the march and the attack. An army at the gates is answered the same way,
   by a home Squad; there is no sally.
@@ -1221,6 +1229,27 @@ attack on an army. Its standing follow-ups are always proposed: **after a win** 
   `tests/war_playtest_scenario.rs` drives the same seat over real sockets.
 - Opening values for every lever are playtest levers; the bench seat (`forager`) never raids, so the
   ratchet does not move on war until a threat reaches it.
+
+### `Craft` (`specialists/craft.rs`)
+
+The bench runs itself through the engine's per-band auto-craft verbs (`bench_auto <f> <b> on|off`,
+`bench_auto_skip <f> <b>`; `render_command_line` renders both and a round-trip test parses them
+back). Always on like `Dealings` (`UtilityBrain::build` pushes it after the optional two; not in
+`DISABLEABLE_SPECIALISTS`), every proposal `standing` with an empty `Cost`; intents `craft:auto:<band>`
+and `craft:skip:<band>`. Per own resident band each turn, off the band's published `bench`:
+
+- **Auto-craft follows the food.** `bench.auto` is switched **off** while the band is short of food
+  and **on** while it is fed. Short is the one predicate `Food` and the `FoodShort` alarm use
+  (`specialists::food::short_of_food`: `turns_of_food < food.runway_floor_turns`). A toggle matching
+  the bench's current state is never sent.
+- **A stuck order is skipped.** The head order is `auto`, blocked `danger` (short of an input,
+  `BenchOrderState::blocked_severity`) and no order on the bench is being worked. After
+  `tuning.craft_skip_after_turns` consecutive turns of that, `bench_auto_skip` is sent and the streak
+  restarts. The streak is kept per band **keyed by tick**: a turn extends it only when the previous
+  sighting was the tick before, so a rewind or a gap can never read as a continuation.
+
+The hoe estimate's craft demand stays on the board and is declined `auto-craft decides` where the
+band's bench has auto-craft on, `no crafter yet` otherwise; nothing else on the board changed.
 
 ### `Dealings` (`specialists/dealings.rs`)
 
@@ -1540,6 +1569,7 @@ expansionist, raids, will not trade), `garrison` (military, holds what it has, r
 |---|---|---|
 | `alarm_budget_shift` | `RulesOrchestrator` | worker share moved to an alarming specialist for one cadence |
 | `hunt_search_beyond_work_range` | `SeatMemory::hunt_reach` | **the seat's hunting search radius** in hex steps beyond a band's `work_range` (shipped **3**): a herd inside `work_range + this` is one the seat asks crew-take curves for, ranks as a hunt source, prices a hunting kit against, and keeps a hunt row on when the band moves. The seat's own horizon, not a sim rule — the sim has no hunt-only reach (a work party follows its herd anywhere). `SeatMemory::default` reads the shipped value, so a memory built without a profile searches as a seat does |
+| `craft_skip_after_turns` | `Craft` | consecutive turns an auto-craft order short of materials may wait at the head of a bench before `bench_auto_skip` is sent (shipped **3**, an opening value; `> 0`) |
 | `war_min_warriors_to_raid` | `War`, `RulesOrchestrator` | the fewest soldiers a raid starts from and the floor of every `army_wanted`: a lone band's militia must hold this many to raise a war party, a home Squad this many to be marched (shipped **4**, an opening value) |
 | `war_reach_tiles` | `War` | the furthest a target band may stand, in hex steps; the gain falls linearly to zero at it (shipped **8**) |
 | `war_people_per_warrior` | `War`, `RulesOrchestrator` | how many of a rival band's people one warrior out-matches: the army a fight with a band wants is `ceil(size / this × fight_odds)` (shipped **5**) |
@@ -2085,11 +2115,16 @@ orchestrator ("The live `LlmOrchestrator`", below) reuses: the reply type, the s
 the digest. The probe tools themselves (`llm-digest`, `llm-check`, the Python runner) are on no
 decision path.
 
-- **The reply type** is `LlmPlan { attack_band, army_wanted, goals, reason }` (`deny_unknown_fields`):
+- **The reply type** is `LlmPlan { attack_band, army_wanted, after_win, engage, goals, reason }` (`deny_unknown_fields`):
   - `attack_band` is a band id from the digest's `Targets` list, or `0` (`NO_ATTACK`) for no
     attack;
   - `army_wanted` is the warriors the people wants under arms for what it intends (an attack, a
     defence, or both), `0` for none;
+  - `after_win` is `raid` (take goods and captives), `raze` (raid, then burn stores and wreck fields
+    and herds) or `conquer` (take the camp and its people as your own); `withdraw` is not offered;
+  - `engage` is `hold` (attack no army), `cautious` (attack an army only at the profile's
+    `fight_odds`) or `bold` (at an even fight, `MIN_FIGHT_ODDS` = 1.0). It becomes
+    `WarGoals { engage_armies, army_odds }` (`Engage::odds`); no infinity reaches a record;
   - `goals` is `LlmFoodGoals { net_income_per_turn, runway_turns, ground_rung }`;
   - `reason` is one short sentence.
 
@@ -2257,7 +2292,7 @@ unchanged**; the model never sees a loadout.
 - **Evaluating a reply** (`LlmOrchestrator::evaluate`, shared by every source). The reply is
   parsed (a parse failure touches nothing), then `RulesOrchestrator::choose_attack` validates the
   model's `attack_band` against the frame, then `choice_from_reply` clamps the rest, then
-  `plan_with` writes the plan over the rules' (`ModelChoice { army_wanted, food }`). Every change
+  `plan_with` writes the plan over the rules' (`ModelChoice { army_wanted, after_win, engage, food }`). Every change
   of the model's word is a line in `clamped` on the `llm` row:
   - `attack_band` is `0` when the profile has `will_raid == false`, when the band is not in
     `Targeting::candidates` (foreign, met, in reach, with people), or when no own band can raise
@@ -2276,11 +2311,12 @@ unchanged**; the model never sees a loadout.
     whatever plan is adopted.
 - **A fallback** (no reply in time, a bad parse, an HTTP failure, a replay miss) adopts the rules'
   plan over the stances the rules compute and **the planned attack already in force**; the model's
-  held choices are dropped until the next reply.
+  army and food choices are dropped until the next reply, but **the last adopted `after_win` and
+  `engage` are kept** (`ModelChoice::style_only`; with none adopted, the rules' own).
 - **The records.** `decisions.jsonl` `kind: llm` (`LlmRecord`): `tick` (the ask's), `adopted_tick`,
   `model`, `outcome` (`adopted` | `late` | `fallback` | `superseded` | `replay_miss`),
   `latency_seconds`, `error` (`timeout:` / `http:` / `parse:` / `replay:` prefix), `prompt` (the
-  digest, verbatim), `raw`, `attack_band` and `army_wanted` (as adopted, after validation; the reply itself is in
+  digest, verbatim), `raw`, `attack_band`, `army_wanted`, `after_win` and `engage` (as adopted, after validation; the reply itself is in
   `raw`), `stance` (the stances in force of the adopted plan, `+`-joined), `clamped`, `reason`. A timeout writes its `fallback` at the ask tick and the late reply writes its own
   `late` row later. The orchestrator hands them over through `Orchestrator::drain_records`
   (empty by default), which `Composite::plan_for` drains into the sink after every `plan`.

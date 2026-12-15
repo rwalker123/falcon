@@ -79,6 +79,12 @@ pub enum GoalsRecord {
         target_band: Option<u64>,
         /// The warriors the aim needs.
         army_wanted: u32,
+        /// The order a winning unit takes: `raid`, `raze` or `conquer`.
+        after_win: String,
+        /// Whether sighted armies are attacked (`false`: hold against them).
+        engage_armies: bool,
+        /// The odds over an army wanted before it is attacked.
+        army_odds: f32,
     },
 }
 
@@ -137,6 +143,10 @@ pub struct LlmRecord {
     /// The army the model asked for as adopted (clamped to what the bands can raise), when the
     /// reply parsed.
     pub army_wanted: Option<u32>,
+    /// The order after a win the model chose (`raid` / `raze` / `conquer`), when the reply parsed.
+    pub after_win: Option<String>,
+    /// How the model meets armies (`hold` / `cautious` / `bold`), when the reply parsed.
+    pub engage: Option<String>,
     /// The stances in force the plan adopted (their `+` token), when a plan was adopted.
     pub stance: Option<String>,
     /// Every value that was outside its range and was clamped.
@@ -307,6 +317,9 @@ mod tests {
                             aim: "attack".to_owned(),
                             target_band: Some(12),
                             army_wanted: 6,
+                            after_win: "conquer".to_owned(),
+                            engage_armies: true,
+                            army_odds: 1.25,
                         },
                     ),
                     (
@@ -315,6 +328,9 @@ mod tests {
                             aim: "defend".to_owned(),
                             target_band: None,
                             army_wanted: 9,
+                            after_win: "raze".to_owned(),
+                            engage_armies: false,
+                            army_odds: 1.0,
                         },
                     ),
                 ]),
@@ -359,6 +375,8 @@ mod tests {
                 raw: Some("{}".into()),
                 attack_band: Some(12),
                 army_wanted: Some(6),
+                after_win: Some("raze".into()),
+                engage: Some("bold".into()),
                 stance: Some("growth+military".into()),
                 clamped: vec!["goals.runway_turns 60 -> 40".into()],
                 reason: "llm: food first".into(),

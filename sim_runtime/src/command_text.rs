@@ -3869,6 +3869,18 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             faction,
             other_faction,
         } => format!("end_treaty {faction} {other_faction}"),
+        CommandPayload::BenchAuto {
+            faction_id,
+            band_id,
+            enabled,
+        } => format!(
+            "bench_auto {faction_id} {band_id} {}",
+            if *enabled { "on" } else { "off" }
+        ),
+        CommandPayload::BenchAutoSkip {
+            faction_id,
+            band_id,
+        } => format!("bench_auto_skip {faction_id} {band_id}"),
         other => format!("{other:?}"),
     }
 }
@@ -5414,6 +5426,34 @@ mod tests {
             parse_command_line("set_accept_own_gifts 0 on now"),
             Err(CommandParseError::UnexpectedArgument(_))
         ));
+    }
+
+    /// **The bench's auto-craft verbs render in the grammar and parse back.**
+    #[test]
+    fn a_rendered_bench_auto_verb_parses_back_to_itself() {
+        for payload in [
+            CommandPayload::BenchAuto {
+                faction_id: 2,
+                band_id: 7,
+                enabled: true,
+            },
+            CommandPayload::BenchAuto {
+                faction_id: 2,
+                band_id: 7,
+                enabled: false,
+            },
+            CommandPayload::BenchAutoSkip {
+                faction_id: 2,
+                band_id: 7,
+            },
+        ] {
+            let line = render_command_line(&payload);
+            assert_eq!(
+                parse_command_line(&line).ok().as_ref(),
+                Some(&payload),
+                "{line}"
+            );
+        }
     }
 
     /// **A rendered answer parses back to itself** — the decision log's `commands_text` for an AI's

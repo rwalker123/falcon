@@ -447,12 +447,14 @@ fn choice_from_reply(
     }
     (
         ModelChoice {
-            army_wanted,
-            food: FoodGoals {
+            army_wanted: Some(army_wanted),
+            after_win: reply.after_win,
+            engage: reply.engage,
+            food: Some(FoodGoals {
                 net_income_per_turn: income,
                 runway_turns: runway,
                 ground_rung: reply.goals.ground_rung,
-            },
+            }),
         },
         said,
     )
@@ -555,6 +557,8 @@ impl LlmOrchestrator {
             raw: None,
             attack_band: None,
             army_wanted: None,
+            after_win: None,
+            engage: None,
             stance: None,
             clamped: Vec::new(),
             reason: String::new(),
@@ -603,7 +607,8 @@ impl LlmOrchestrator {
     /// The rules' plan, adopted because `why` kept the model's from arriving. **It keeps the
     /// active stances the rules compute and the planned attack already in force.**
     fn fallback_base(&self, profile: &AiProfile, tick: u64, why: &str) -> Plan {
-        let mut plan = self.constant.base_standing_plan(profile, tick);
+        let style = self.held.map(ModelChoice::style_only);
+        let mut plan = self.constant.plan_with(profile, tick, style.as_ref());
         plan.reason = format!("llm fallback ({why}): {}", plan.reason);
         plan.source = SOURCE_LLM_FALLBACK;
         plan
@@ -707,6 +712,8 @@ impl LlmOrchestrator {
                 record.adopted_tick = Some(tick);
                 record.attack_band = Some(evaluated.attack_band);
                 record.army_wanted = Some(evaluated.army_wanted);
+                record.after_win = Some(evaluated.choice.after_win.as_str().to_owned());
+                record.engage = Some(evaluated.choice.engage.as_str().to_owned());
                 record.stance = Some(evaluated.plan.stance_token());
                 record.clamped = evaluated.clamped;
                 record.reason = evaluated.plan.reason.clone();
@@ -786,6 +793,9 @@ impl LlmOrchestrator {
                                 record.outcome = OUTCOME_ADOPTED.to_owned();
                                 record.attack_band = Some(evaluated.attack_band);
                                 record.army_wanted = Some(evaluated.army_wanted);
+                                record.after_win =
+                                    Some(evaluated.choice.after_win.as_str().to_owned());
+                                record.engage = Some(evaluated.choice.engage.as_str().to_owned());
                                 record.stance = Some(evaluated.plan.stance_token());
                                 record.clamped = evaluated.clamped;
                                 record.reason = evaluated.plan.reason.clone();
@@ -816,6 +826,8 @@ impl LlmOrchestrator {
             }
         };
         self.records.push(DecisionRecord::Llm(record));
+        // A fallback keeps how the model last said a war is fought.
+        let choice = choice.or_else(|| self.held.map(ModelChoice::style_only));
         self.adopt(plan, choice, alarms)
     }
 
@@ -930,7 +942,7 @@ pub fn replay_file(seat_dir: &Path) -> std::path::PathBuf {
 mod tests {
     use super::*;
     use crate::orchestrator::AlarmKind;
-    use crate::orchestrator::{WarAim, WarGoals};
+    use crate::orchestrator::{Engage, VictoryOrder, WarAim, WarGoals};
     use crate::profile::{builtin_tuning, AiProfiles};
     use crate::specialists::{SpecialistId, SPECIALIST_FOOD, SPECIALIST_LAND};
     use crate::view::VISIBILITY_ACTIVE;
@@ -989,6 +1001,8 @@ mod tests {
         json!({
             "attack_band": attack_band,
             "army_wanted": army_wanted,
+            "after_win": "raid",
+            "engage": "cautious",
             "goals": {"net_income_per_turn": 2.0, "runway_turns": 15.0, "ground_rung": "tended"},
             "reason": "Food first.",
         })
@@ -1107,6 +1121,8 @@ mod tests {
             raw: Some(raw.to_owned()),
             attack_band: None,
             army_wanted: None,
+            after_win: None,
+            engage: None,
             stance: None,
             clamped: Vec::new(),
             reason: String::new(),
@@ -1197,9 +1213,12 @@ mod tests {
         assert_eq!(
             war_of(&plan),
             Some(WarGoals {
-                aim: WarAim::Attack { band: RIVAL_BAND },
                 // The model said 0: the floor of an attack stands.
                 army_wanted: builtin_tuning().war().min_warriors_to_raid,
+                after_win: VictoryOrder::Raid,
+                engage_armies: true,
+                army_odds: profile.modifiers.fight_odds,
+                aim: WarAim::Attack { band: RIVAL_BAND },
             })
         );
         let record = &llm_records(&mut orchestrator)[0];
@@ -1240,8 +1259,11 @@ mod tests {
         assert_eq!(
             war_of(&plan),
             Some(WarGoals {
+                army_wanted: expected,
+                after_win: VictoryOrder::Raid,
+                engage_armies: true,
+                army_odds: profile.modifiers.fight_odds,
                 aim: WarAim::Defend,
-                army_wanted: expected
             })
         );
         assert_eq!(plan.stance_token(), "growth+military");
@@ -1506,6 +1528,36 @@ mod tests {
             Some(WarAim::Attack { band: RIVAL_BAND })
         );
         assert_eq!(orchestrator.stance_held.as_deref(), Some("growth+military"));
+    }
+
+    #[test]
+    fn the_models_order_after_a_win_and_engagement_reach_the_war_goals_and_survive_a_fallback() {
+        let profile = rover();
+        let said = json!({
+            "attack_band": RIVAL_BAND,
+            "army_wanted": CAPACITY,
+            "after_win": "raze",
+            "engage": "hold",
+            "goals": {"net_income_per_turn": 2.0, "runway_turns": 15.0, "ground_rung": "tended"},
+            "reason": "Burn them.",
+        })
+        .to_string();
+        let mut orchestrator =
+            rover_orchestrator(vec![recorded(1, &said), recorded(1 + CADENCE, "not json")]);
+        let plan = plan_in(&mut orchestrator, &war_view(1), &profile, &[]).unwrap();
+        let war = war_of(&plan).unwrap();
+        assert_eq!(war.after_win, VictoryOrder::Raze);
+        assert!(!war.engage_armies);
+        let record = &llm_records(&mut orchestrator)[0];
+        assert_eq!(record.after_win.as_deref(), Some("raze"));
+        assert_eq!(record.engage.as_deref(), Some(Engage::Hold.as_str()));
+        // A missed reply: the rules' army and food goals, the model's way of fighting.
+        let fallback = plan_in(&mut orchestrator, &war_view(1 + CADENCE), &profile, &[]).unwrap();
+        assert_eq!(fallback.source, SOURCE_LLM_FALLBACK);
+        let war = war_of(&fallback).unwrap();
+        assert_eq!(war.after_win, VictoryOrder::Raze);
+        assert!(!war.engage_armies);
+        assert_ne!(war.army_wanted, CAPACITY, "the army is the rules' again");
     }
 
     #[test]

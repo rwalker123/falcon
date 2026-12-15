@@ -511,7 +511,7 @@ mod tests {
         let bad = check_text("nope");
         assert!(!bad.parsed && !bad.error.is_empty() && bad.plan.is_none());
         let good = check_text(
-            r#"{"attack_band":0,"army_wanted":0,"goals":{"net_income_per_turn":1,"runway_turns":10,"ground_rung":"tended"},"reason":"Spread out."}"#,
+            r#"{"attack_band":0,"army_wanted":0,"after_win":"raid","engage":"cautious","goals":{"net_income_per_turn":1,"runway_turns":10,"ground_rung":"tended"},"reason":"Spread out."}"#,
         );
         assert!(good.parsed && good.violations.is_empty());
     }

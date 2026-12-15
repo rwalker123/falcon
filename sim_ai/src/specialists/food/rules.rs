@@ -1728,7 +1728,9 @@ impl Food {
     }
 
     /// **Rule 4 — spare hands into hunts.** Projected net income (after rule 1's change) at the
-    /// goal or within `near_positive_fraction` of it, and a live huntable herd in reach: the
+    /// goal or within `near_positive_fraction` of it — **or** at or above zero with the band
+    /// holding its reserve ([`Food::holds_the_reserve`]), where the net the hunt must keep is zero
+    /// rather than the goal — and a live huntable herd in reach: the
     /// surplus — the most hands whose leaving the lowest-paying forage rows keeps the projected net
     /// at or above the goal, the herd's take counted — goes onto that herd, which is what opens
     /// penning. The projection must survive. Idle hands are not surplus; they are rule 1's.
@@ -1755,9 +1757,14 @@ impl Food {
         let horizon = self.floors.projection_horizon_turns;
         let after = project(&book, carried, horizon);
         let goal = goals.net_income_per_turn;
-        if after.net_after < goal * (1.0 - self.floors.near_positive_fraction) {
+        // Near the income goal, or — a band short of a high goal but fed — in credit with its
+        // reserve held: the net it must keep is then break-even, not the goal.
+        let near_goal = after.net_after >= goal * (1.0 - self.floors.near_positive_fraction);
+        let fed = after.net_after >= 0.0 && self.holds_the_reserve(band, &goals, carried);
+        if !near_goal && !fed {
             return None;
         }
+        let net_to_keep = if near_goal { goal } else { 0.0 };
         let sources = self.reachable_sources(view, memory, band);
         let herds: Vec<&Source> = sources
             .iter()
@@ -1795,7 +1802,7 @@ impl Food {
                 income_gained: herd.marginal(Self::workers_on(band, &herd.key), hands),
                 payoff_turn: 0,
             };
-            if after.net_after - change.income_lost + change.income_gained < goal {
+            if after.net_after - change.income_lost + change.income_gained < net_to_keep {
                 continue;
             }
             let projection = project_all(&book, &[*carried, change], horizon);
@@ -6916,6 +6923,51 @@ mod tests {
             .is_none());
     }
 
+    /// **A band under a high income goal but holding its reserve still hunts.** Net +0.8 is
+    /// under Growth's goal of 1.0 (past the near-positive fraction), so the old gate shut the rule;
+    /// with a deep larder and a steady income the reserve holds and the spare hand goes to the
+    /// herd, kept at break-even. Without the larder the rule stays shut.
+    #[test]
+    fn a_band_under_a_high_goal_but_holding_its_reserve_hunts() {
+        let held = |stock: f32| {
+            let mut view = a_fed_band(0.8);
+            let band = &mut view.snapshot.populations[0];
+            band.stores = vec![CohortStoreState {
+                item: FOOD_CARGO_KEY.to_owned(),
+                quantity: (stock * FIXED_POINT_SCALE as f32) as i64,
+            }];
+            // This turn's income is in credit, but the rows' steady income runs a little under
+            // the need: the deep larder is what holds the reserve, and the herd's take is eaten.
+            let steady = band.food_need - 0.5;
+            for (index, row) in band.labor_assignments.iter_mut().enumerate() {
+                row.realized_yield = if index == 0 { steady } else { 0.0 };
+            }
+            view
+        };
+        let plan = plan_with_food_share(1.0);
+        let rich = held(10_000.0);
+        let proposal = food()
+            .spare_hands_into_hunts(
+                &rich,
+                &plan,
+                &memory_forecasting(&rich),
+                own_band(&rich),
+                &Reassignment::NONE,
+            )
+            .expect("net 0.8 under a goal of 1.0, reserve held");
+        assert_eq!(proposal.intent, "food:hunt:7001");
+        let bare = held(0.0);
+        assert!(food()
+            .spare_hands_into_hunts(
+                &bare,
+                &plan,
+                &memory_forecasting(&bare),
+                own_band(&bare),
+                &Reassignment::NONE,
+            )
+            .is_none());
+    }
+
     // ---- rule 5: upgrade the ground ------------------------------------------------------------
 
     fn knowledge(view: &mut SeatView, cultivation: f32, seed_selection: f32) {
@@ -7309,7 +7361,7 @@ impl Food {
     /// **IS THE BAND SHORT OF FOOD?** The signal the `FoodShort` alarm already reads: the band's runway is
     /// below the profile's `food.runway_floor_turns`. A band short of food builds no storage.
     fn short_of_food(&self, band: &PopulationCohortState) -> bool {
-        band.turns_of_food < self.floors.runway_floor_turns
+        super::short_of_food(band, self.floors.runway_floor_turns)
     }
 
     /// **ORDER THE STORAGE THAT SAVES THE FOOD THE BAND SPOILS** (`food:storage:<band>`). A band with no

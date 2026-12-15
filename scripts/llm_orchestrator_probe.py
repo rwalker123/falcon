@@ -132,7 +132,8 @@ def short_plan(plan):
     goals = plan["goals"]
     attack = f"attack band {plan['attack_band']}" if plan["attack_band"] else "no attack"
     return (
-        f"**{attack}** · army {plan['army_wanted']} · runway {goals['runway_turns']:.0f}t · "
+        f"**{attack}** · army {plan['army_wanted']} · "
+        f"{plan.get('after_win', '?')} after a win · {plan.get('engage', '?')} vs armies · runway {goals['runway_turns']:.0f}t · "
         f"net +{goals['net_income_per_turn']:.1f} · {goals['ground_rung']}"
     )
 
@@ -174,6 +175,8 @@ def divergence(rows_by_key, model, ticks, profiles):
         if any(
             (p["attack_band"] != 0) != (first["attack_band"] != 0)
             or abs(p["army_wanted"] - first["army_wanted"]) >= ARMY_DIVERGENCE
+            or p.get("after_win") != first.get("after_win")
+            or p.get("engage") != first.get("engage")
             or p["goals"]["ground_rung"] != first["goals"]["ground_rung"]
             for p in plans[1:]
         ):

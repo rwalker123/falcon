@@ -535,9 +535,9 @@ tr.band-row.focus td { background: color-mix(in srgb, var(--focus) 18%, transpar
     return Object.keys(m).map(function (k) { return k + " " + num(m[k]); }).join(", ") || "—";
   }
   // A specialist's goals (`GoalsRecord`): `net +1.0/turn · runway 12t · toward field` for Food,
-  // `attack band 12 · army 6` / `defend · army 9` for War.
+  // `attack band 12 · army 6 · after a win: raid · armies at 1.5x` for War.
   function goalsText(g) {
-    if (g.aim) return g.aim + (g.target_band != null ? " band " + g.target_band : "") + " · army " + g.army_wanted;
+    if (g.aim) return g.aim + (g.target_band != null ? " band " + g.target_band : "") + " · army " + g.army_wanted + " · after a win: " + g.after_win + " · " + (g.engage_armies ? "armies at " + g.army_odds + "x" : "hold against armies");
     var net = g.net_income_per_turn;
     return "net " + (net >= 0 ? "+" : "") + num(net, 1) + "/turn · runway " + num(g.runway_turns, 0) + "t · toward " + g.ground_rung;
   }

@@ -37,7 +37,7 @@ use super::targeting::{
 use super::{intent_key, Cost, Proposal, Proposals, Specialist, SpecialistId, INTENT_CLASS_RAID};
 use crate::geometry::Tile;
 use crate::ground::GroundReadings;
-use crate::orchestrator::{Plan, WarAim, WarGoals};
+use crate::orchestrator::{Plan, VictoryOrder, WarAim, WarGoals};
 use crate::profile::{Modifiers, WarTuning};
 use crate::view::{band_tile, SeatMemory, SeatView};
 
@@ -48,8 +48,6 @@ pub const SPECIALIST_WAR: SpecialistId = "war";
 const STATUS_MARCHING: &str = "marching";
 const STATUS_AWAITING_VICTORY: &str = "awaiting_victory";
 /// The victory orders sent (`unit_victory`).
-const VICTORY_RAID: &str = "raid";
-const VICTORY_CONQUER: &str = "conquer";
 /// The `<what>` tokens of an intent key; the class token is [`INTENT_CLASS_RAID`].
 const WHAT_RAISE: &str = "raise";
 const WHAT_MARCH: &str = "march";
@@ -97,9 +95,10 @@ impl War {
         &self,
         view: &'a SeatView,
         unit: &UnitState,
+        odds: f32,
     ) -> Option<(&'a SightedArmyState, f32, u32)> {
         // The unit's own hex: the party's while away, the camp's at home.
-        self.best_army_for(view, Tile::new(unit.x, unit.y), unit.warriors)
+        self.best_army_for(view, Tile::new(unit.x, unit.y), unit.warriors, odds)
     }
 
     /// [`Self::best_army`] for any would-be force: `own` warriors standing at `from`.
@@ -108,10 +107,10 @@ impl War {
         view: &'a SeatView,
         from: Tile,
         own: u32,
+        odds: f32,
     ) -> Option<(&'a SightedArmyState, f32, u32)> {
         let grid = view.grid();
         let reach = self.levers().reach_tiles;
-        let odds = self.modifiers.fight_odds;
         view.snapshot
             .sighted_armies
             .iter()
@@ -134,8 +133,8 @@ impl War {
     }
 
     /// The `unit_attack` bid for `unit` on its best sighted army, if there is one.
-    fn attack(&self, view: &SeatView, unit: &UnitState) -> Option<Proposal> {
-        let (enemy, gain, distance) = self.best_army(view, unit)?;
+    fn attack(&self, view: &SeatView, unit: &UnitState, odds: f32) -> Option<Proposal> {
+        let (enemy, gain, distance) = self.best_army(view, unit, odds)?;
         Some(self.proposal(
             WHAT_ATTACK,
             enemy.unit,
@@ -199,14 +198,17 @@ impl War {
 
     /// What a unit that is away is owed this turn: the victory order, or a recall. Always
     /// proposed, whatever the plan says.
-    fn follow_up(&self, unit: &UnitState) -> Option<Proposal> {
+    fn follow_up(&self, plan: &Plan, unit: &UnitState) -> Option<Proposal> {
         match unit.status.as_str() {
             STATUS_AWAITING_VICTORY => {
-                let order = if self.modifiers.expansionist {
-                    VICTORY_CONQUER
-                } else {
-                    VICTORY_RAID
-                };
+                // The plan's order after a win; with no war in force, the profile's default.
+                let order = plan
+                    .war_goals()
+                    .map_or_else(
+                        || VictoryOrder::default_for(self.modifiers.expansionist),
+                        |goals| goals.after_win,
+                    )
+                    .as_str();
                 Some(self.proposal(
                     WHAT_VICTORY,
                     unit.id,
@@ -301,7 +303,7 @@ impl Specialist for War {
             sendable
                 .iter()
                 .filter(|u| u.status != STATUS_HOME)
-                .filter_map(|u| self.follow_up(u)),
+                .filter_map(|u| self.follow_up(plan, u)),
         );
         // **No war goals, no new war**: only the standing follow-ups above.
         let Some(goals) = plan.war_goals() else {
@@ -311,6 +313,8 @@ impl Specialist for War {
             };
         };
         let at_war = sendable.iter().any(|u| u.status != STATUS_HOME);
+        // The odds the plan wants over an army before it is attacked; `None` holds against armies.
+        let army_odds = goals.engage_armies.then_some(goals.army_odds);
         // **A sighted army is weighed as a band is**, under either aim. A unit chasing an army
         // still in the sighted set keeps it; any other unit at home, or away (supplied, not
         // fighting), may be sent at the best army in reach. One attack a turn: the best of them.
@@ -324,7 +328,7 @@ impl Specialist for War {
                         && u.battle == 0
                         && !Self::keeps_chase(view, u))
             })
-            .filter_map(|u| self.attack(view, u))
+            .filter_map(|u| self.attack(view, u, army_odds?))
             .max_by(|a, b| a.score.total_cmp(&b.score));
         if !at_war {
             match goals.aim {
@@ -389,7 +393,8 @@ impl War {
                         })
                 }
                 WarAim::Defend => self
-                    .best_army_for(view, from, party)
+                    .best_army_for(view, from, party, goals.army_odds)
+                    .filter(|_| goals.engage_armies)
                     .map(|(enemy, gain, d)| {
                         let reason = format!(
                             "against army {} ({}, {} warriors, {d} tiles out)",
@@ -570,17 +575,19 @@ mod tests {
     }
 
     fn attack_band(band: u64, army_wanted: u32) -> Plan {
-        plan_of(Some(WarGoals {
-            aim: WarAim::Attack { band },
+        plan_of(Some(WarGoals::of_people(
+            WarAim::Attack { band },
             army_wanted,
-        }))
+            &modifiers(),
+        )))
     }
 
     fn defend(army_wanted: u32) -> Plan {
-        plan_of(Some(WarGoals {
-            aim: WarAim::Defend,
+        plan_of(Some(WarGoals::of_people(
+            WarAim::Defend,
             army_wanted,
-        }))
+            &modifiers(),
+        )))
     }
 
     fn propose_as(modifiers: Modifiers, plan: &Plan, view: &SeatView) -> Vec<Proposal> {
@@ -841,6 +848,55 @@ mod tests {
             action(&conquer[0]),
             UnitOrderAction::Victory { order, .. } if order == "conquer"
         ));
+    }
+
+    /// **The plan names the order after a win**; with no war in force, the profile's default.
+    #[test]
+    fn the_order_after_a_win_is_the_plans() {
+        let won = || vec![unit(2, KIND_SQUAD, 6, STATUS_AWAITING_VICTORY)];
+        let mut goals = WarGoals::of_people(WarAim::Defend, wanted(0), &modifiers());
+        for order in [
+            VictoryOrder::Raid,
+            VictoryOrder::Raze,
+            VictoryOrder::Conquer,
+        ] {
+            goals.after_win = order;
+            let proposals = propose(&plan_of(Some(goals)), &view(won(), 20, 3));
+            assert!(
+                matches!(
+                    action(&proposals[0]),
+                    UnitOrderAction::Victory { order: sent, .. } if sent == order.as_str()
+                ),
+                "{order:?}"
+            );
+        }
+    }
+
+    /// **The plan's odds decide which armies are attacked**: hold attacks none, bold takes an even
+    /// fight the profile's own odds would decline.
+    #[test]
+    fn the_plans_engagement_sets_the_odds_over_an_army() {
+        let own = 12;
+        let drafted = || vec![unit(2, KIND_SQUAD, own, STATUS_HOME)];
+        // Stronger than the profile's odds allow, but not than an even fight.
+        let even = vec![sighted(77, own, 3)];
+        let mut goals = WarGoals::of_people(WarAim::Defend, wanted(0), &modifiers());
+        let cautious = propose(
+            &plan_of(Some(goals)),
+            &view_with_army(drafted(), even.clone()),
+        );
+        assert_eq!(attack_of(&cautious), None, "{cautious:?}");
+        goals.army_odds = crate::profile::MIN_FIGHT_ODDS;
+        let bold = propose(
+            &plan_of(Some(goals)),
+            &view_with_army(drafted(), even.clone()),
+        );
+        assert_eq!(attack_of(&bold), Some((2, 77)), "{bold:?}");
+        // Hold: a weak army in reach is left alone.
+        goals.engage_armies = false;
+        let weak = vec![sighted(77, 1, 3)];
+        let held = propose(&plan_of(Some(goals)), &view_with_army(drafted(), weak));
+        assert_eq!(attack_of(&held), None, "{held:?}");
     }
 
     #[test]
