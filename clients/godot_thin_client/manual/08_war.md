@@ -106,7 +106,7 @@ When the 3 turns are up most of the wounded return to work and to the ranks. Abo
 
 **On screen.** Under the people bar the band panel shows one amber line, *N wounded · N unfit to fight · N unable to work*, and hides it when all three are 0. In the order of battle a unit's troop bar shows its wounded soldiers as an amber stretch between those still standing and those who fell; hover the bar for the count.
 
-A recon party that is caught by an army fights briefly and breaks early; its wounded come home with it and heal on the same clock.
+A recon party that is caught by an army fights briefly and breaks early; its wounded come home with it and heal on the same clock. An army that turned aside from a march to chase recon (or another army) goes back to marching on the camp it was sent at once the chase is over, unless that camp is gone; it goes home only if it was beaten.
 
 ## Coming later
 

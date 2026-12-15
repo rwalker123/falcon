@@ -293,9 +293,9 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
 Design: `docs/plan_battles.md` -> "Sending a unit, and what it carries". A Squad or a war party is sent against a band
 of another people as a detached party; the unit stays in the order of battle, marked away.
 
-- **An away unit is `Unit.march: Option<UnitMarch { target, target_name, phase }>`** (`target` is a `MarchTarget`: `Band(BandId)`
+- **An away unit is `Unit.march: Option<UnitMarch { target, target_name, phase, resume }>`** (`target` is a `MarchTarget`: `Band(BandId)`
   for `unit_march`, `Army { faction, unit }` for `unit_attack`, see "Sighting is a decision"; `MarchPhase`: `Assembling { since_turn }`, `Marching`,
-  `Arrived`, `Returning`, and the later `AtGates`, `Engaged`, `AwaitingVictory`, `Meeting`; saved). `Unit::is_away` reads it. An away Squad keeps its want and holds its party's heads in `Unit.sent`
+  `Arrived`, `Returning`, and the later `AtGates`, `Engaged`, `AwaitingVictory`, `Meeting`; saved; `resume` is the `(Band target, name)` a unit was marching on when `unit_attack` turned it aside at an army or recon party, see "A chase" — `SAVE_FORMAT_VERSION` 108). `Unit::is_away` reads it. An away Squad keeps its want and holds its party's heads in `Unit.sent`
   (the levy row is short those heads, so the Squad's home actual is 0 while it is out). An away unit is refused
   `unit_resize`, `unit_disband`, `unit_move` and `unit_request` ("that unit is away; recall it first.").
 - **`unit_march <faction> <unit> <target_band> [food=<turns>]`** (`apply_unit_march`) is refused when the unit is not
@@ -463,7 +463,15 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   refused. There is no sally: the camp's soldiers are its Squads, which are sent as Squads.
 - **A chase.** `MarchTarget::Army` is walked toward the enemy party's **current** tile every turn (the band-target step,
   halt and `send_home`); contact opens the field battle as for any two armies. If the target party is gone the chaser
-  turns home.
+  turns home — unless it was turned aside from a camp.
+  **A chase resumes the march it turned aside from** (`UnitMarch.resume`, `war::resume_march`). `retarget` (an away unit
+  turned by `unit_attack`) saves the camp (`Band` target and name) when a unit that is not `Returning` switches from a `Band` to an `Army`/`Recon`
+  target; Army/Recon to Army/Recon keeps what was saved; any retarget onto a `Band`, `unit_recall` and `send_home` clear it;
+  a unit launched from home at its quarry, or retargeted while `Returning`, has nothing saved. Contact on a resume turn is judged against the camp's halt (the gates), not the chase's. When the quarry is gone (scattered recon party, army home or
+  destroyed) `step_party` takes the saved camp back if it is still another people's (the same check as any march target):
+  march target and party mission return to the camp, phase `Marching`, and the unit steps toward it that same turn. A camp
+  that is gone or now the marching people's own sends the chaser home as before; a chaser whose own group broke always goes
+  home. The rule is the same for every people.
   **A chaser fights its target whatever the target's phase** (`chase_contacts`, `battle/field.rs`): in contact with it
   (`war.contact_radius`; a chaser that walked onto the army halts `Arrived` and still counts), it joins the target's
   unsettled battle, or the camp battle at the camp the target waits at. In the open it takes the side opposite the
@@ -550,8 +558,8 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   `SightedArmy.kind = Scouts`, `size` its working hands, `level_word` "recon", name `<band> recon`; it is never "closing".
   Entering sight tells the viewer **`scouts_sighted`** (`CommandEventKind::ScoutsSighted`, Notable, label `... recon
   sighted ..., N people`, detail `unit=<key> ... kind=scouts`). `unit_attack <unit> <key>` takes it: the march target is
-  `MarchTarget::Recon { faction, party }`, walked to the party's current tile (a party that has gone home is "gone", so the
-  chaser turns home). Contact within `war.contact_radius` runs one turn of rounds on a transient two-group `Battle`
+  `MarchTarget::Recon { faction, party }`, walked to the party's current tile (a party that has gone home is "gone", so a
+  chaser with no camp to resume turns home; one turned aside from a camp marches on to it, see "A chase"). Contact within `war.contact_radius` runs one turn of rounds on a transient two-group `Battle`
   (`battle::recon::resolve_recon_skirmishes`: the unit's own muster against the party's bare hands with
   `break_point = war.scout_break_share`, opening 0.15); both cohorts take deaths and wounds, a broken party turns home with
   its follow cleared, and a broken chaser goes home. Both peoples get a `battle_ended`-kind line (`recon=1`).
