@@ -38,7 +38,8 @@ static func pip_row(state: Dictionary, color: Color) -> VitalsIssueGraph:
 	g.mode = Mode.PIPS
 	g.pips = state
 	g.gauge_color = color
-	var drawn := mini(int(state.get(HudVitalsVocab.KEY_TOTAL, 0)), HudVitalsVocab.PIP_MAX_DRAWN)
+	var counts := _drawn_counts(state)
+	var drawn: int = counts[0] + counts[1]
 	g.custom_minimum_size = Vector2(drawn * (HudVitalsVocab.PIP_PX + HudVitalsVocab.PIP_GAP), HudVitalsVocab.PIP_PX)
 	g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -97,14 +98,28 @@ func _draw_gauge() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(gauge_color, HudVitalsVocab.GAUGE_TRACK_ALPHA))
 	draw_rect(Rect2(0.0, 0.0, size.x * clampf(gauge_share, 0.0, 1.0), size.y), gauge_color)
 
+## `[in_room_drawn, over_drawn]` for a pip state. Within `PIP_MAX_DRAWN` it is the true split; past it both
+## halves scale together, and any over pip at all still draws at least `PIP_MIN_OVER_DRAWN`.
+static func _drawn_counts(state: Dictionary) -> Array:
+	var over := int(state.get(HudVitalsVocab.KEY_OVER, 0))
+	var room := maxi(int(state.get(HudVitalsVocab.KEY_TOTAL, 0)) - over, 0)
+	if room + over <= HudVitalsVocab.PIP_MAX_DRAWN:
+		return [room, over]
+	var scale := float(HudVitalsVocab.PIP_MAX_DRAWN) / float(room + over)
+	var over_drawn := 0
+	if over > 0:
+		over_drawn = maxi(roundi(over * scale), HudVitalsVocab.PIP_MIN_OVER_DRAWN)
+	return [HudVitalsVocab.PIP_MAX_DRAWN - over_drawn, over_drawn]
+
 func _draw_pips() -> void:
-	var total := mini(int(pips.get(HudVitalsVocab.KEY_TOTAL, 0)), HudVitalsVocab.PIP_MAX_DRAWN)
-	var filled := int(pips.get(HudVitalsVocab.KEY_FILLED, 0))
+	var counts := _drawn_counts(pips)
+	var filled := mini(int(pips.get(HudVitalsVocab.KEY_FILLED, 0)), int(counts[0]))
 	var step := HudVitalsVocab.PIP_PX + HudVitalsVocab.PIP_GAP
-	for i in range(total):
+	for i in range(counts[0] + counts[1]):
 		var rect := Rect2(i * step, 0.0, HudVitalsVocab.PIP_PX, HudVitalsVocab.PIP_PX)
-		if i < filled:
+		if i >= counts[0]:
+			draw_rect(rect, HudStyle.DANGER)
+		elif i < filled:
 			draw_rect(rect, gauge_color)
 		else:
-			# Over-room pips are the warn-toned ones.
-			draw_rect(rect, HudStyle.WARN if int(pips.get(HudVitalsVocab.KEY_OVER, 0)) > 0 else Color(gauge_color, HudVitalsVocab.GAUGE_TRACK_ALPHA))
+			draw_rect(rect, Color(gauge_color, HudVitalsVocab.GAUGE_TRACK_ALPHA))

@@ -657,9 +657,11 @@ func _refresh_popover_text() -> void:
     var lines := _lines_for(_breakdown_popover_key)
     var issues := _issues_for(_breakdown_popover_key)
     _rebuild_cards(issues)
-    # Cards want the wider column; a bare breakdown keeps its own width.
-    _breakdown_popover_label.custom_minimum_size = Vector2(
-        HudVitalsVocab.CARD_WIDTH if not issues.is_empty() else BREAKDOWN_POPOVER_WIDTH, 0.0)
+    # Cards want the wider column; a bare breakdown keeps its own width. The width rides on the COLUMN (cards
+    # + breakdown), not the label: a cards-only popover hides the label, and the column would shrink with it.
+    _breakdown_popover_label.custom_minimum_size = Vector2(BREAKDOWN_POPOVER_WIDTH, 0.0)
+    var column := _breakdown_cards_box.get_parent() as Control
+    column.custom_minimum_size = Vector2(HudVitalsVocab.CARD_WIDTH if not issues.is_empty() else 0.0, 0.0)
     _breakdown_popover_label.visible = not lines.is_empty()
     _breakdown_popover_label.text = DetailFormat.detail_bbcode(lines)
     # A RichTextLabel has no per-line tooltip, so the Beliefs popover explains what grows sacred ground on the

@@ -59,10 +59,10 @@ The vitals label is `AUTOWRAP_WORD`. **A merged line that does not fit WRAPS, an
 row the merge saved** — a fix that measures as no fix, with nothing failing: a wrapped line still sits
 inside the zone rect, so the bounds assertion passes and the frame is silently one row taller. So:
 
-- **the morale CAUSE clause is dropped at SHORT.** `— harsh terrain (Karst Cavern Mouth)` is the
-  longest run this row can carry; with it the merged line measures 500px in a 380px column and the
-  zone goes 22px over. The trend GLYPH stays, so the row still says morale is falling, and the cause is
-  recoverable from the popover this row's own caret opens.
+- **the morale row carries no cause clause in any tier** (#1008). The trend GLYPH stays, so the row
+  still says morale is falling; the cause is the issue card the row's mark and caret open (see "THE
+  VITALS ROWS CARRY MARKS, NOT SENTENCES"). With the clause, the merged line measured 500px in a 380px
+  column and the zone went 22px over.
 - **Growth drops its `of normal` anchor at SHORT** (`DetailFormat.GROWTH_VALUE_SHORT_FORMAT`). The
   anchor is what makes a standalone `150%` legible; beside a `%` morale reading on the same line the
   bare percentage is unambiguous, and the disclosure restates the factors in full.
@@ -560,9 +560,10 @@ which is a property of the tier and not of the merge.
   `native/src/lib.rs` `population_to_dict` as `morale_delta` (raw Scalar/1e6, signed) / `morale_cause`
   (int; `0=None,1=Terrain,2=Cold,3=Unrest,4=Culture`), flowed into the MapView unit marker): "low morale" named the
   symptom, not the cause — the morale drivers live server-side and were discarded each turn until the
-  cohort started exporting the per-turn trend + dominant negative driver. `Hud._band_morale_line` appends
-  a trend arrow (`▼` falling / `▲` rising / none when `|morale_delta| < MORALE_TREND_EPSILON`) and, when
-  falling, the plain-language cause via `_morale_cause_label` — `Terrain`→"harsh terrain" / `Cold`→"harsh
+  cohort started exporting the per-turn trend + dominant negative driver. `BandDetailLines._band_morale_line` appends
+  a trend arrow (`▼` falling / `▲` rising / none when `|morale_delta| < MORALE_TREND_EPSILON`); the row
+  carries no cause text (#1008). When falling, the plain-language cause is the title of the Morale
+  issue card (`VitalsIssues.morale_issues`), read through `DetailFormat.morale_cause_label` — `Terrain`→"harsh terrain" / `Cold`→"harsh
   climate" **only when the tile the BAND stands on rates Harsh or Hostile** (`TileHabitability`, the tile card's
   own authority; `DetailFormat.rating_is_harsh`), else the plain "terrain" / "climate" — the sim drains a little
   morale on almost every terrain, so a Hospitable/Fair/unknown-rating tile never reads "harsh". The rating
@@ -572,12 +573,11 @@ which is a property of the tier and not of the merge.
   resolve it per band. Wording below ("harsh terrain") is the Harsh/Hostile form (the server penalty fires on hot **or** cold deviation, so not literally "cold"),
   `Unrest`→"unrest", `Cohesion`→"too many to hold together" (`DetailFormat.MORALE_CAUSE_COHESION` / `MORALE_CAUSE_LABEL_COHESION`: the band's head-count exceeds its cohesion ceiling), `Culture`→"far from its sacred ground" (`DetailFormat.MORALE_CAUSE_CULTURE` /
   `MORALE_CAUSE_LABEL_CULTURE`: the band stands beyond walking reach of the belief place it remembers).
-  Every surface that names a cause — this headline, the faction morale rollup, the turn orb's
+  Every surface that names a cause — the Morale issue card, the faction morale rollup, the turn orb's
   `AttentionController._decline_reason` — reads it through the one `DetailFormat.morale_cause_label`.
-  `Terrain` appends the band's `_selected_tile_info.terrain_label` in parens
-  (`Morale: 22% ▼ — harsh terrain (Karst Cavern Mouth)`) — the "it's the hex you're on" payload. A
-  band that has not ticked yet reports `morale_delta 0 / cause None` and the row degrades to a bare
-  percentage. **That is not a rollback case** — the checkpoint clones `PopulationCohort` whole, so a
+  `Terrain` appends the band's terrain label in parens (`harsh terrain (Karst Cavern Mouth)`) — the
+  "it's the hex you're on" payload. A band that has not ticked yet reports `morale_delta 0 / cause
+  None`: the row is a bare percentage and carries no mark. **That is not a rollback case** — the checkpoint clones `PopulationCohort` whole, so a
   restored band keeps its delta and cause; the sentinel answers for a cohort no turn has resolved.
 - **Civilization Wellbeing — productivity, itemized morale, recovery** (see
   `docs/plan_civ_wellbeing.md`; snapshot `PopulationCohortState.outputMultiplier` /
@@ -610,11 +610,11 @@ which is a property of the tier and not of the merge.
     contributions above `BandFoodStatus.morale_breakdown_epsilon()` (config `morale.breakdown_epsilon`
     = `0.002`) list, in the order settling, terrain, climate, unrest, culture, fresh water, cohesion. `morale_fresh_water`
     (`moraleFreshWater`; the band's tile on or beside fresh water) lists as `fresh water`
-    (`BandDetailLines.MORALE_CONTRIB_LABEL_FRESH_WATER`), never negative and never a morale cause. Labels: `settling`, `terrain (<terrain_label>)` / `climate`, each prefixed `harsh` on Harsh/Hostile ground (matches the headline cause
+    (`BandDetailLines.MORALE_CONTRIB_LABEL_FRESH_WATER`), never negative and never a morale cause. Labels: `settling`, `terrain (<terrain_label>)` / `climate`, each prefixed `harsh` on Harsh/Hostile ground (matches the issue card's cause
     treatment), `unrest`/`culture` by sign, and the culture term `morale_culture` as
     `close to its sacred ground` (positive, `BandDetailLines.MORALE_CONTRIB_LABEL_ANCESTORS_NEAR`) / `far
     from its sacred ground` (negative, `DetailFormat.MORALE_CAUSE_LABEL_CULTURE`). No coordinates and no hop
-    counts are on screen (the Beliefs panel's [show ▸] finds the place); the morale HEADLINE's cause is the
+    counts are on screen (the Beliefs panel's [show ▸] finds the place); the Morale issue card's cause is the
     same `far from its sacred ground`.
     **The kin relay** (`belief_relay_hops`, off `PopulationCohortState.beliefRelayHops`): a band with
     an anchor and `1 ≤ hops ≤ 254` is tied to its belief place through kin, and the row says so —

@@ -6,7 +6,7 @@ class_name VitalsIssues
 ## band fields and the helpers that already judge them (`DetailFormat.*_is_concerning`, `BandFoodStatus`,
 ## `HudStorageVocab`, `HudBooksVocab`) and derives nothing new.
 ##
-## An issue is `{tone, title, figure, mark_tip, bar, factors, pips, chips, actions}` (keys in
+## An issue is `{tone, title, figure, count, bar, factors, pips, chips, actions}` (keys in
 ## `HudVitalsVocab`); `VitalsIssueCard` draws it. All-static, stateless.
 
 # ---- tone helpers ----------------------------------------------------------------------------------
@@ -45,7 +45,10 @@ static func worst_tone(issues: Array) -> String:
 static func mark_of(issues: Array) -> Dictionary:
 	if issues.is_empty():
 		return {}
-	return mark(worst_tone(issues), issues.size(), issues.size() > 1)
+	var count := 0
+	for issue in issues:
+		count += int((issue as Dictionary).get(HudVitalsVocab.KEY_COUNT, HudVitalsVocab.ISSUE_DEFAULT_COUNT))
+	return mark(worst_tone(issues), count, count > 1)
 
 static func mark(tone: String, count: int, show_count: bool) -> Dictionary:
 	return {HudVitalsVocab.MARK_TONE: tone, HudVitalsVocab.MARK_COUNT: count,
@@ -66,7 +69,7 @@ static func mark_bbcode(mark_state: Dictionary) -> String:
 # ---- builders ---------------------------------------------------------------------------------------
 static func _issue(tone: String, title: String, figure: String) -> Dictionary:
 	return {HudVitalsVocab.KEY_TONE: tone, HudVitalsVocab.KEY_TITLE: title, HudVitalsVocab.KEY_FIGURE: figure,
-		HudVitalsVocab.KEY_MARK_TIP: title + " " + figure,
+		HudVitalsVocab.KEY_COUNT: HudVitalsVocab.ISSUE_DEFAULT_COUNT,
 		HudVitalsVocab.KEY_BAR: [], HudVitalsVocab.KEY_FACTORS: [], HudVitalsVocab.KEY_PIPS: {},
 		HudVitalsVocab.KEY_CHIPS: [], HudVitalsVocab.KEY_ACTIONS: []}
 
@@ -240,8 +243,11 @@ static func beliefs_issues(band: Dictionary) -> Array:
 			continue
 		issues.append(_pressure_issue(row, phase))
 	if hidden > 0 and not issues.is_empty():
-		(issues[issues.size() - 1][HudVitalsVocab.KEY_CHIPS] as Array).append(
+		var last: Dictionary = issues[issues.size() - 1]
+		(last[HudVitalsVocab.KEY_CHIPS] as Array).append(
 			_chip(HudDisclosureVocab.CULTURE_PRESSURE_MORE_FORMAT % hidden, HudStyle.INK_DIM))
+		# The mark counts every pull, the hidden ones too: the last card stands for itself plus the rest.
+		last[HudVitalsVocab.KEY_COUNT] = int(last[HudVitalsVocab.KEY_COUNT]) + hidden
 	return issues
 
 static func _pressure_issue(row: Dictionary, phase: int) -> Dictionary:

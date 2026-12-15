@@ -15677,6 +15677,14 @@ func _assert_beliefs_compact_clause() -> void:
 	pressed["culture_pressures"] = phase_one
 	_assert_band_panel("culture pressure compact: phase 1 is an INFO issue",
 		VitalsIssues.worst_tone(VitalsIssues.beliefs_issues(pressed)) == HudVitalsVocab.TONE_INFO)
+	var five_pulls: Array = []
+	for pull_faction in range(5):
+		five_pulls.append({"faction": 11 + pull_faction, "pressure": 1.8, "phase": 1, "close": true, "turns_to_next": 4})
+	pressed["culture_pressures"] = five_pulls
+	var five_issues := VitalsIssues.beliefs_issues(pressed)
+	_assert_band_panel("culture pressure: the Beliefs mark counts every pull, hidden ones too (3 cards, count 5)",
+		five_issues.size() == HudDisclosureVocab.CULTURE_PRESSURE_MAX_LINES
+		and int(VitalsIssues.mark_of(five_issues).get("count", 0)) == five_pulls.size())
 	FactionNames.reset()
 	_assert_band_panel("beliefs compact: a band with NO pull adds nothing to the line",
 		not untied_joined.contains(BandOverlayRenderer.ANCESTORS_GLYPH)

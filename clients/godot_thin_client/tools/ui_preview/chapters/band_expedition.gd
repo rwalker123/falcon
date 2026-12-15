@@ -2056,15 +2056,17 @@ func _culture_pressure_states() -> void:
 	h._hud.show_unit_selection(band)
 	await h._settle()
 	# #1008: the pressure is NO line under the Beliefs row; the row wears its worst-tone mark (a pulsing
-	# danger one, count 3) and the popover opens on one card per pulling people.
+	# danger one, count 5: 3 cards + 2 hidden) and the popover opens on one card per pulling people.
 	var plain := _flat(String(h._hud.occupant_detail.get_parsed_text()))
 	h._assert_hud("culture pressure: no pressure sentence is printed under the Beliefs row",
 		not plain.contains("Pulled by") and not plain.contains("Wants to join") and not plain.contains("forced to join"))
 	h._assert_hud("...the Beliefs row wears the worst tone's (danger) mark with its count",
-		String(h._hud.occupant_detail.text).contains("[color=#%s]3[/color]" % HudStyle.DANGER_HEX))
+		String(h._hud.occupant_detail.text).contains("[color=#%s]%d[/color]" % [HudStyle.DANGER_HEX, PRESSURE_ROWS.size()]))
 	_click_disclosure(PRESSURE_BELIEFS_KEY % PRESSURE_BAND_ENTITY)
 	await h._settle()
 	await h._save("band_culture_pressure")
+	h._assert_hud("culture pressure: the cards-only popover stays at least CARD_WIDTH wide",
+		h._hud._disclosures._breakdown_popover.size.x >= int(HudVitalsVocab.CARD_WIDTH))
 	var cards := _popover_cards()
 	var tones: Array = cards.map(func(c): return String(c.get_meta("vitals_issue_tone")))
 	h._assert_hud("culture pressure: three cards, tones info / warn / danger (got %s)" % str(tones),

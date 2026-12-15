@@ -16,7 +16,7 @@ const TONE_RANK := {TONE_INFO: 0, TONE_WARN: 1, TONE_DANGER: 2}
 const KEY_TONE := "tone"
 const KEY_TITLE := "title"
 const KEY_FIGURE := "figure"
-const KEY_MARK_TIP := "mark_tip"
+const KEY_COUNT := "count"
 const KEY_BAR := "bar"
 const KEY_FACTORS := "factors"
 const KEY_PIPS := "pips"
@@ -112,6 +112,10 @@ const PIP_PX := 8.0
 const PIP_GAP := 2.0
 ## Pips drawn at most (a big books count must not run the card off the popover).
 const PIP_MAX_DRAWN := 24
+## An over-room pip is drawn at least this many times whenever any are over, however the row is scaled.
+const PIP_MIN_OVER_DRAWN := 1
+## How many marks one issue stands for when it does not say (a card is one issue).
+const ISSUE_DEFAULT_COUNT := 1
 const CHIP_DOT_PX := 6.0
 const CHIP_RADIUS := 9
 ## A muted green for the "eaten" share: the HEALTHY ink darkened by this much.
