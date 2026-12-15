@@ -20,7 +20,7 @@ use crate::profile::{
     AiProfile, WEIGHT_CONTACT_SEEKING, WEIGHT_FOOD_SECURITY, WEIGHT_LAND_CLAIM, WEIGHT_WAR_APPETITE,
 };
 use crate::specialists::food::{
-    cluster_take_sustained, Food, NoSplit, SplitOption, ROLE_FORAGE, ROLE_HUNT,
+    cluster_take_sustained, Food, NoSplit, ParentOutlook, SplitOption, ROLE_FORAGE, ROLE_HUNT,
 };
 use crate::specialists::{SpecialistId, SPECIALIST_FOOD, SPECIALIST_LAND};
 use crate::view::{band_tile, SeatMemory, SeatView, VISIBILITY_ACTIVE, VISIBILITY_DISCOVERED};
@@ -396,6 +396,22 @@ fn round2(value: f32) -> String {
     format!("{value:.2}")
 }
 
+/// How long a band's food lasts over `horizon` turns, in words.
+fn outlook_text(outlook: &ParentOutlook, horizon: u32) -> String {
+    match outlook.runs_out_at {
+        Some(turn) => format!("its food runs out in {turn} turns"),
+        None => format!(
+            "its food lasts the next {horizon} turns (runway then {})",
+            runway_text(outlook.runway_at_end)
+        ),
+    }
+}
+
+/// A figure with its sign: `+0.4`, `-1.2`.
+fn signed1(value: f32) -> String {
+    format!("{}{}", if value >= 0.0 { "+" } else { "" }, round1(value))
+}
+
 fn runway_text(turns: f32) -> String {
     if turns >= NOT_FOOD_LIMITED_TURNS {
         "not food-limited".to_owned()
@@ -414,6 +430,10 @@ pub enum SplitReport {
         distance: u32,
         far: bool,
         net_per_turn: f32,
+        /// The band that stays, without and with the split, over `horizon` turns.
+        parent_before: ParentOutlook,
+        parent_after: ParentOutlook,
+        horizon: u32,
     },
     /// Why not, in words.
     Not(String),
@@ -466,6 +486,9 @@ fn split_report(option: Result<SplitOption, NoSplit>) -> SplitReport {
             crew,
             far,
             child_net_per_turn,
+            parent_before,
+            parent_after,
+            horizon,
             ..
         }) => SplitReport::Possible {
             crew,
@@ -474,6 +497,9 @@ fn split_report(option: Result<SplitOption, NoSplit>) -> SplitReport {
             distance,
             far,
             net_per_turn: child_net_per_turn,
+            parent_before,
+            parent_after,
+            horizon,
         },
         Err(why) => SplitReport::Not(split_words(why)),
     }
@@ -577,7 +603,7 @@ pub fn digest(
             "  Ground here: the food sites in reach sustain {}/turn for its workers.",
             round1(report.ground_take)
         ));
-        out.push(match &report.split {
+        match &report.split {
             SplitReport::Possible {
                 crew,
                 x,
@@ -585,14 +611,25 @@ pub fn digest(
                 distance,
                 far,
                 net_per_turn,
-            } => format!(
-                "  Split: could send {crew} workers to found a band at {x},{y} ({distance} tiles, {} ring); the site would give them {}{}/turn net.",
-                if *far { "far" } else { "near" },
-                if *net_per_turn >= 0.0 { "+" } else { "" },
-                round1(*net_per_turn),
-            ),
-            SplitReport::Not(why) => format!("  Split: not possible: {why}."),
-        });
+                parent_before,
+                parent_after,
+                horizon,
+            } => {
+                out.push(format!(
+                    "  Split: could send {crew} workers to found a band at {x},{y} ({distance} tiles, {} ring); the site would give them {}/turn net.",
+                    if *far { "far" } else { "near" },
+                    signed1(*net_per_turn),
+                ));
+                out.push(format!(
+                    "  The band that stays: without the split, net {}/turn and {}; with the split, net {}/turn and {}.",
+                    signed1(parent_before.net_per_turn),
+                    outlook_text(parent_before, *horizon),
+                    signed1(parent_after.net_per_turn),
+                    outlook_text(parent_after, *horizon),
+                ));
+            }
+            SplitReport::Not(why) => out.push(format!("  Split: not possible: {why}.")),
+        }
     }
 
     out.push(String::new());
@@ -968,6 +1005,33 @@ mod tests {
             .nth(1)
             .expect("the plan section");
         assert_eq!(section.trim(), NO_PLAN_YET);
+    }
+
+    /// The band that stays is told as when its food runs out, never as a negative stock or
+    /// runway a model would have to read past.
+    #[test]
+    fn the_outlook_says_when_food_runs_out() {
+        const HORIZON: u32 = 40;
+        const RUNS_OUT_AT: u32 = 33;
+        const RUNWAY: f32 = 12.4;
+        let short = ParentOutlook {
+            net_per_turn: -1.1,
+            runs_out_at: Some(RUNS_OUT_AT),
+            runway_at_end: -5.0,
+        };
+        assert_eq!(
+            outlook_text(&short, HORIZON),
+            "its food runs out in 33 turns"
+        );
+        let fed = ParentOutlook {
+            net_per_turn: -0.2,
+            runs_out_at: None,
+            runway_at_end: RUNWAY,
+        };
+        assert_eq!(
+            outlook_text(&fed, HORIZON),
+            "its food lasts the next 40 turns (runway then 12.4 turns)"
+        );
     }
 
     #[test]

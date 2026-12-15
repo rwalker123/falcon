@@ -2015,15 +2015,23 @@ decision path**: the brain, the bench and the turn loop never call it.
   - a `BANDS` block for each resident band (`band_reports`). It gives the band's book, then
     `Ground here` (the sustained take of the food sites in reach, from `cluster_take_sustained`,
     patches only), then `Split`. The `Split` line is the option `Food::split_option` finds, or
-    the `NoSplit` reason in words;
+    the `NoSplit` reason in words. A possible split adds a line for **the band that stays**: its
+    net income and when its food runs out (or its runway at the horizon's end), without the split
+    and with it;
   - people, land and knowledge;
   - the alarms since the last plan;
   - the plan in force with its reason.
 - **`Food::split_option`** is *split to feed*'s site search without its need gate. It returns a
-  `SplitOption { target, distance, crew, far, child_net_per_turn, child_trough }` or a `NoSplit`
+  `SplitOption { target, distance, crew, far, child_net_per_turn, child_trough, parent_before,
+  parent_after, horizon }` or a `NoSplit`
   (`BelowFoundingFloors`, `SplitPending`, `RefusedAtThisSize`, `WalkingChild`,
   `NoFeasibleSite`). The rule itself calls `split_gates`, then its need gate, then `split_site`,
-  so the extraction changed nothing; the bench `--check` passed unchanged. The option answers
+  so the extraction changed nothing; the bench `--check` passed unchanged. `parent_before` /
+  `parent_after` are `ParentOutlook { net_per_turn, runs_out_at, runway_at_end }`, the band's
+  book projected with no change and with `split_parent_change`, the change the rule itself
+  scores (the rows the crew leaves lost, its mouths gone). A model shown only the child's side
+  read a split as expansion and never as relief: the forager held on every band, including the
+  28 its rules split to feed. The option answers
   "could this band split, and where", not "would the rule fire". A fed band can therefore have
   an option the rule never takes.
 - **`fallback_plan`** is what `ConstantStance` would adopt. Both read

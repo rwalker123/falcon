@@ -378,6 +378,38 @@ pub(crate) struct SplitOption {
     pub child_net_per_turn: f32,
     /// The lowest the child's projected stock falls over the horizon.
     pub child_trough: f32,
+    /// The band that stays, projected over the horizon as it stands, before the split.
+    pub parent_before: ParentOutlook,
+    /// The band that stays, projected with the split: the rows the crew leaves lost, its
+    /// mouths gone with it — the change *split to feed* scores.
+    pub parent_after: ParentOutlook,
+    /// The turns both outlooks are projected over (`food.projection_horizon_turns`).
+    pub horizon: u32,
+}
+
+/// The band that stays, as the ledger projects it: what [`SplitOption`] compares.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ParentOutlook {
+    pub net_per_turn: f32,
+    /// The first projected turn (1-based) whose stock is at or below zero; `None` when the
+    /// stock lasts the horizon.
+    pub runs_out_at: Option<u32>,
+    /// The runway at the horizon's end (`Projection::runway_at_end`).
+    pub runway_at_end: f32,
+}
+
+impl ParentOutlook {
+    fn of(projection: &Projection) -> Self {
+        Self {
+            net_per_turn: projection.net_after,
+            runs_out_at: projection
+                .stock
+                .iter()
+                .position(|stock| *stock <= 0.0)
+                .map(|turn| turn as u32 + 1),
+            runway_at_end: projection.runway_at_end,
+        }
+    }
 }
 
 /// **Why no split can be offered**, in the order the search checks.
@@ -1355,28 +1387,7 @@ impl Food {
         let site = self.split_site(view, memory, band, cap).ok()?;
         let crew = site.crew;
         let travel = site.distance.div_ceil(BAND_MOVE_TILES_PER_TURN);
-        // The hands leave the parent's rows, lowest-paying first (its idle ones cost nothing).
-        let mut rows = Self::rows_ascending(memory, band, ROLE_HUNT);
-        rows.extend(Self::rows_ascending(memory, band, ROLE_FORAGE));
-        rows.sort_by(|a, b| {
-            Self::row_rate(memory, band, a).total_cmp(&Self::row_rate(memory, band, b))
-        });
-        let drawn = self.draw(
-            view,
-            memory,
-            band,
-            &Self::surplus_rows(memory, band),
-            &rows,
-            &[],
-            crew,
-            band.idle_workers,
-        );
-        // What the parent keeps: the rows drawn are lost, the mouths that leave are gained.
-        let change = Reassignment {
-            income_lost: drawn.income_lost,
-            income_gained: Self::crew_share(band, crew) * band.food_need,
-            payoff_turn: 0,
-        };
+        let change = self.split_parent_change(view, memory, band, crew);
         let after_split = project_all(&book, &[*carried, change], horizon);
         let target = site.tile;
         let commands = vec![CommandPayload::SplitBand {
@@ -1404,6 +1415,38 @@ impl Food {
             standing: false,
         };
         Some((proposal, change))
+    }
+
+    /// **What a split of `crew` hands does to the band that stays**: the hands leave its rows,
+    /// lowest-paying first (its idle ones cost nothing), so the rows drawn are lost; the mouths
+    /// that leave with them are gained. The child's take is the child's.
+    fn split_parent_change(
+        &self,
+        view: &SeatView,
+        memory: &SeatMemory,
+        band: &PopulationCohortState,
+        crew: u32,
+    ) -> Reassignment {
+        let mut rows = Self::rows_ascending(memory, band, ROLE_HUNT);
+        rows.extend(Self::rows_ascending(memory, band, ROLE_FORAGE));
+        rows.sort_by(|a, b| {
+            Self::row_rate(memory, band, a).total_cmp(&Self::row_rate(memory, band, b))
+        });
+        let drawn = self.draw(
+            view,
+            memory,
+            band,
+            &Self::surplus_rows(memory, band),
+            &rows,
+            &[],
+            crew,
+            band.idle_workers,
+        );
+        Reassignment {
+            income_lost: drawn.income_lost,
+            income_gained: Self::crew_share(band, crew) * band.food_need,
+            payoff_turn: 0,
+        }
     }
 
     /// **The memory gates of *split to feed***: the most the parent may give up (`working_age −
@@ -1545,7 +1588,13 @@ impl Food {
     ) -> Result<SplitOption, NoSplit> {
         let cap = self.split_gates(memory, band)?;
         let site = self.split_site(view, memory, band, cap)?;
+        let horizon = self.floors.projection_horizon_turns;
+        let book = Self::book(band);
+        let change = self.split_parent_change(view, memory, band, site.crew);
         Ok(SplitOption {
+            parent_before: ParentOutlook::of(&project_all(&book, &[], horizon)),
+            parent_after: ParentOutlook::of(&project(&book, &change, horizon)),
+            horizon,
             target: site.tile,
             distance: site.distance,
             crew: site.crew,

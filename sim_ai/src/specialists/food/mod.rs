@@ -52,7 +52,7 @@ pub mod ledger;
 mod rules;
 mod sources;
 
-pub(crate) use rules::{Climb, NoSplit, SplitOption, HOE_BUILD_WORK_PER_WORKER};
+pub(crate) use rules::{Climb, NoSplit, ParentOutlook, SplitOption, HOE_BUILD_WORK_PER_WORKER};
 
 use sim_runtime::{
     CommandPayload, HerdTelemetryState, LaborAssignmentState, PopulationCohortState,
