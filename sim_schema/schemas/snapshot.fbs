@@ -7259,6 +7259,16 @@ table BattleState {
   // life: the dead and the wounded no group's ledger carries. 0 on a field battle. Appended last.
   hiddenKilled:float = 0;
   hiddenWounded:float = 0;
+  // BOTH SIDES NAMED, for an onlooker: a battle also reaches a people with no part in it when its site tile is in
+  // that people's sight. The camp band's people (valid when `hasCampFaction`, false for a field battle) and the camp
+  // band's name. Appended last.
+  campFaction:uint = 0;
+  hasCampFaction:bool = false;
+  campName:string;
+  // The camp band's tile (valid for a camp battle, 0 for a field battle, whose hex is `fieldX`/`fieldY`), so an
+  // onlooker who does not know the band can still place the battle. Appended last.
+  campX:uint = 0;
+  campY:uint = 0;
 }
 
 // One round of the turn: its number and every group's ledger after it, in `groups` order.

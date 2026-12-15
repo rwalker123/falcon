@@ -368,7 +368,50 @@ fn a_field_battle_survives_a_checkpoint_and_reaches_both_peoples() {
         );
     }
     let third = frame_for(&mut rig.app, THIRD);
-    assert!(third.battles.is_empty(), "a third people never sees it");
+    assert!(
+        third.battles.is_empty(),
+        "a third people that cannot see it gets nothing"
+    );
+}
+
+/// **An onlooker gets a battle in the open (#988)** exactly when the field hex is `Active` on its map;
+/// the frame names the fight as a field battle with no camp side.
+#[test]
+fn a_third_people_that_can_see_the_field_receives_the_battle() {
+    let mut rig = rig(GAP_ADJACENT);
+    send_both(&mut rig);
+    run_turn(&mut rig.app);
+    let BattleSite::Field { tile } = field_battles(&rig.app)[0].site else {
+        unreachable!()
+    };
+    assert!(frame_for(&mut rig.app, THIRD).battles.is_empty());
+
+    // A hex beside the field is not the field.
+    let (width, height) = {
+        let registry = rig.app.world.resource::<TileRegistry>();
+        (registry.width, registry.height)
+    };
+    let beside = UVec2::new((tile.x + 2) % width, tile.y);
+    rig.app
+        .world
+        .resource_mut::<core_sim::VisibilityLedger>()
+        .ensure_faction(THIRD, width, height)
+        .mark_active(beside.x, beside.y, 0);
+    assert!(frame_for(&mut rig.app, THIRD).battles.is_empty());
+
+    rig.app
+        .world
+        .resource_mut::<core_sim::VisibilityLedger>()
+        .ensure_faction(THIRD, width, height)
+        .mark_active(tile.x, tile.y, 0);
+    let frame = frame_for(&mut rig.app, THIRD);
+    let state = frame.battles.first().expect("the lit field's battle");
+    assert_eq!(state.site_kind, "field");
+    assert_eq!((state.field_x, state.field_y), (tile.x, tile.y));
+    assert!(!state.has_camp_faction && state.camp_name.is_empty());
+    assert_eq!((state.camp_x, state.camp_y), (0, 0));
+    let factions: Vec<u32> = state.groups.iter().map(|g| g.unit_faction).collect();
+    assert_eq!(factions, vec![PLAYER.0, RIVAL.0], "both sides are named");
 }
 
 /// Camps this far apart would have the parties walk through each other in one turn (3 hexes each).

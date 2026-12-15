@@ -9512,13 +9512,13 @@ func _unit_symbol_camp_states() -> void:
 	_display_camp_scenario(Vector2i(GRID_W, GRID_H), _symbol_home_army("home", SYMBOL_HOME_TILE), [], false)
 
 ## **THE CAMP-UNDER-ATTACK MARKS** (`CampStoryRenderer`): a dashed reach ring round the camp an army closes on and an
-## arrow from the army, the occupier's flag over an occupied camp, and a battlefield mark that fades over its turns.
-const STORY_FIELD_TURNS_LEFT := 2
+## arrow from the army, the occupier's flag over an occupied camp, and a battle mark (crossed swords, constant size).
+const STORY_FIELD_BATTLE_ID := 2
 func _camp_story_marks_state() -> void:
 	_map.set_camp_story({
 		"closing": [{"from": SYMBOL_RAIDER_TILE, "to": SYMBOL_HOME_TILE}],
 		"occupied": [SYMBOL_STAFF_TILE],
-		"battlefields": [{"tile": SYMBOL_ENGAGED_TILE, "turns_left": STORY_FIELD_TURNS_LEFT}],
+		"battlefields": [{"id": STORY_FIELD_BATTLE_ID, "tile": SYMBOL_ENGAGED_TILE}],
 	})
 	_center_symbols_on(SYMBOL_HOME_TILE)
 	await _settle()

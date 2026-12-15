@@ -36,6 +36,10 @@ signal battle_panel_layout_changed
 signal militia_setting_requested(band_id: int)
 ## The orb's way-back rows changed: `[{kind, label, detail, panel_subject, reopen}]`.
 signal battle_rows_changed(rows: Array)
+## The battlefield marks changed: `[{id, tile}]`, one per held battle whose hex is known. The map draws them and the click
+## cycle and the tile card list them -- ONE list, the held battles, so the mark, the orb row and the panel's
+## reachability cannot disagree.
+signal battle_marks_changed(marks: Array)
 
 const NO_BATTLE := 0
 ## The answered-row key that makes the orb word the row "Open ▸" and show its detail as it is.
@@ -60,6 +64,7 @@ var _replayed: Dictionary = {}
 var _focus_id: int = NO_BATTLE
 var _turn := 0
 var _last_rows: Array = []
+var _last_marks: Array = []
 ## The viewer's own units (the army section), so a unit group is told mine from theirs and named.
 var _units: Array = []
 ## `Callable(band_id) -> {before, after}` (or `{}`): the camp's morale across the turn, from the camp story.
@@ -118,8 +123,8 @@ func _take(id: int, battle: Dictionary) -> void:
 	var had := _battles.has(id)
 	var fresh: bool = String(_keys.get(id, "")) != key
 	if had and fresh:
-		var sides := _sides(_battles[id])
-		_prior[id] = HudCampStoryVocab.losses(_battles[id], bool(sides["camp_mine"]), _my_units())
+		var view := _view(_battles[id])
+		_prior[id] = HudCampStoryVocab.losses(_battles[id], bool(view["camp_mine"]), view["units"])
 	_battles[id] = battle
 	if not fresh:
 		if _stage.is_open(HudStageVocab.battle_surface(id)):
@@ -131,7 +136,10 @@ func _take(id: int, battle: Dictionary) -> void:
 	# A new battle is always asked; a later frame only when something happened in it.
 	if not had or not log.is_empty() or _is_settled(battle):
 		_closed.erase(id)
-		_present(id)
+		# An onlooker's battle is held (its mark, its orb row, a click on its hex) but never asked: other peoples' fights
+		# in sight would otherwise take the stage every turn.
+		if not bool(_view(battle)["onlooker"]):
+			_present(id)
 
 func _is_settled(battle: Dictionary) -> bool:
 	return String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING)) \
@@ -152,7 +160,9 @@ func _present(id: int) -> void:
 		_render(id)
 
 func _title_of(id: int) -> String:
-	var sides := _sides(_battles.get(id, {}))
+	var sides := _view(_battles.get(id, {}))
+	if bool(sides["onlooker"]):
+		return HudCampStoryVocab.ONLOOKER_TITLE_FORMAT % [sides["people_camp"], sides["people_attacker"]]
 	var camp_name := String(sides["camp_name"])
 	return HudStageVocab.TITLE_BATTLE_FORMAT % camp_name if camp_name != "" else HudStageVocab.TITLE_BATTLE_FIELD
 
@@ -161,19 +171,22 @@ func _render(id: int) -> void:
 		return
 	var battle: Dictionary = _battles[id]
 	var key := String(_keys.get(id, ""))
-	var sides := _sides(battle)
+	var sides := _view(battle)
 	var camp := int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, HudConst.NO_BAND_ID))
 	var log: Array = battle.get(HudCampStoryVocab.BATTLE_ROUND_LOG_KEY, [])
 	var replay := not _replayed.has(key) and not log.is_empty()
 	_replayed[key] = true
 	var morale: Dictionary = {}
-	if bool(sides["camp_mine"]) and _morale_provider.is_valid():
+	if bool(sides["camp_mine"]) and not bool(sides["onlooker"]) and _morale_provider.is_valid():
 		morale = _morale_provider.call(camp)
 	(_panels[id] as BattlePanel).render({
 		BattlePanel.PAYLOAD_BATTLE: battle,
 		BattlePanel.PAYLOAD_CAMP_NAME: String(sides["camp_name"]),
 		BattlePanel.PAYLOAD_CAMP_MINE: bool(sides["camp_mine"]),
-		BattlePanel.PAYLOAD_MY_UNITS: _my_units(),
+		BattlePanel.PAYLOAD_MY_UNITS: sides["units"],
+		BattlePanel.PAYLOAD_ONLOOKER: bool(sides["onlooker"]),
+		BattlePanel.PAYLOAD_PEOPLE_CAMP: String(sides["people_camp"]),
+		BattlePanel.PAYLOAD_PEOPLE_ATTACKER: String(sides["people_attacker"]),
 		BattlePanel.PAYLOAD_MILITIA: int(sides["militia"]),
 		BattlePanel.PAYLOAD_CAMP_ID: camp,
 		BattlePanel.PAYLOAD_REPLAY: replay,
@@ -183,14 +196,86 @@ func _render(id: int) -> void:
 	})
 	battle_panel_layout_changed.emit()
 
-## The camp's name (`""` in the open), whether it is the viewer's, and the militia it has set.
-func _sides(battle: Dictionary) -> Dictionary:
-	if _is_field(battle):
-		return {"camp_name": "", "camp_mine": false, "militia": 0}
+## **THE VIEWER'S SIDE OF A BATTLE**: the camp's name (`""` in the open), whether the camp is the viewer's, the militia it has
+## set, whether the viewer is an ONLOOKER (neither the camp, a unit group nor the attacker is the viewer's) and the unit ids
+## the one count reads as the "you" slot (`units`). For an onlooker the camp's side is that slot, and the two peoples are
+## named. A battle the viewer is in reads exactly as before.
+func _view(battle: Dictionary) -> Dictionary:
+	var field := _is_field(battle)
 	var camp := int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, HudConst.NO_BAND_ID))
-	var band := _band_by_id(camp)
-	return {"camp_name": _camp_name(camp), "camp_mine": not band.is_empty(),
-		"militia": int(band.get(HudBattleVocab.MILITIA_KEY, 0))}
+	var band := {} if field else _band_by_id(camp)
+	var mine := _my_units()
+	var out := {"camp_name": "" if field else _camp_name(camp, battle), "camp_mine": not band.is_empty(),
+		"militia": int(band.get(HudBattleVocab.MILITIA_KEY, 0)), "onlooker": false, "units": mine,
+		"people_camp": "", "people_attacker": ""}
+	if battle.is_empty() or not _is_onlooker(battle, band, mine):
+		return out
+	out["onlooker"] = true
+	out["camp_mine"] = not field
+	out["units"] = _camp_side_units(battle, field)
+	out["people_camp"] = _people_of_camp_side(battle, field, String(out["camp_name"]))
+	out["people_attacker"] = _people_of_attacker(battle)
+	return out
+
+## Neither side is the viewer's: not its camp, not a unit group of it, not its attacker.
+func _is_onlooker(battle: Dictionary, band: Dictionary, mine: Dictionary) -> bool:
+	if not band.is_empty():
+		return false
+	if mine.has(int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))):
+		return false
+	if bool(battle.get(HudBattleVocab.BATTLE_HAS_ATTACKER_FACTION_KEY, false)) \
+			and int(battle.get(HudBattleVocab.BATTLE_ATTACKER_FACTION_KEY, -1)) == HudConst.PLAYER_FACTION_ID:
+		return false
+	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
+		var group: Dictionary = group_variant
+		if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) == HudBattleVocab.GROUP_UNIT \
+				and mine.has(int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0))):
+			return false
+	return true
+
+## Whether a unit group stands on the camp's side of an onlooker's battle: its people is the camp's, or in the open it is
+## not the attacker's (by people when the wire names one, else by the attacking unit).
+func _on_camp_side(battle: Dictionary, group: Dictionary, field: bool) -> bool:
+	var faction := int(group.get(HudBattleVocab.GROUP_UNIT_FACTION_KEY, -1))
+	if not field:
+		return bool(battle.get(HudBattleVocab.BATTLE_HAS_CAMP_FACTION_KEY, false)) \
+			and faction == int(battle.get(HudBattleVocab.BATTLE_CAMP_FACTION_KEY, -1))
+	if bool(battle.get(HudBattleVocab.BATTLE_HAS_ATTACKER_FACTION_KEY, false)):
+		return faction != int(battle.get(HudBattleVocab.BATTLE_ATTACKER_FACTION_KEY, -1))
+	return int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0)) != int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
+
+func _camp_side_units(battle: Dictionary, field: bool) -> Dictionary:
+	var out: Dictionary = {}
+	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
+		var group: Dictionary = group_variant
+		if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) == HudBattleVocab.GROUP_UNIT \
+				and _on_camp_side(battle, group, field):
+			out[int(group.get(HudBattleVocab.GROUP_UNIT_ID_KEY, 0))] = String(group.get(HudBattleVocab.GROUP_UNIT_NAME_KEY, ""))
+	return out
+
+## The people of the camp's side: the camp band's people at a camp (its name when the wire does not name the people), in the
+## open the people of the side's units.
+func _people_of_camp_side(battle: Dictionary, field: bool, camp_name: String) -> String:
+	if not field:
+		if bool(battle.get(HudBattleVocab.BATTLE_HAS_CAMP_FACTION_KEY, false)):
+			return FactionMark.faction_name(int(battle.get(HudBattleVocab.BATTLE_CAMP_FACTION_KEY, 0)))
+		return camp_name if camp_name != "" else HudCampStoryVocab.ONLOOKER_PEOPLE_FALLBACK
+	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
+		var group: Dictionary = group_variant
+		if String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) == HudBattleVocab.GROUP_UNIT \
+				and _on_camp_side(battle, group, true) and group.has(HudBattleVocab.GROUP_UNIT_FACTION_KEY):
+			return FactionMark.faction_name(int(group[HudBattleVocab.GROUP_UNIT_FACTION_KEY]))
+	return HudCampStoryVocab.ONLOOKER_PEOPLE_FALLBACK
+
+## The attacker's people; a pack (no people) is named for what it is.
+func _people_of_attacker(battle: Dictionary) -> String:
+	if bool(battle.get(HudBattleVocab.BATTLE_HAS_ATTACKER_FACTION_KEY, false)):
+		return FactionMark.faction_name(int(battle.get(HudBattleVocab.BATTLE_ATTACKER_FACTION_KEY, 0)))
+	var named := String(battle.get(HudBattleVocab.BATTLE_ATTACKER_NAME_KEY, ""))
+	if named != "":
+		return named
+	var kind := String(battle.get(HudBattleVocab.BATTLE_ATTACKER_KEY, "")).capitalize()
+	return kind if kind != "" else HudCampStoryVocab.ONLOOKER_PEOPLE_FALLBACK
 
 ## The player's close, or the loss of the battle: the panel goes and the same state is not asked again. `id` defaults to the
 ## battle the panel last showed.
@@ -248,6 +333,40 @@ func panel_for(id: int) -> BattlePanel:
 func battle_ids() -> Array:
 	return _battles.keys()
 
+# ---- the battlefield: where each held battle is --------------------------------------------------------------------
+
+## The hex of a battle, `(-1, -1)` when it is not known: the open's own tile, an onlooker's camp battle's wired camp hex,
+## else the viewer's own camp band's.
+func battle_tile(battle: Dictionary) -> Vector2i:
+	if _is_field(battle):
+		return Vector2i(int(battle.get(HudBattleVocab.BATTLE_FIELD_X_KEY, -1)), int(battle.get(HudBattleVocab.BATTLE_FIELD_Y_KEY, -1)))
+	if bool(battle.get(HudBattleVocab.BATTLE_HAS_CAMP_FACTION_KEY, false)):
+		return Vector2i(int(battle.get(HudBattleVocab.BATTLE_CAMP_X_KEY, -1)), int(battle.get(HudBattleVocab.BATTLE_CAMP_Y_KEY, -1)))
+	var band := _band_by_id(int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, HudConst.NO_BAND_ID)))
+	if not band.is_empty():
+		return Vector2i(int(band.get("current_x", -1)), int(band.get("current_y", -1)))
+	return Vector2i(-1, -1)
+
+## `[{id, tile}]`, id order: every held battle whose hex is known. **THE ONE LIST** the map's mark, the click cycle and the tile
+## card's "Battle this turn" rows all read.
+func battle_marks() -> Array:
+	var marks: Array = []
+	var ids := _battles.keys()
+	ids.sort()
+	for id in ids:
+		var tile := battle_tile(_battles[id])
+		if tile.x >= 0 and tile.y >= 0:
+			marks.append({"id": int(id), "tile": tile})
+	return marks
+
+## The held battles on `tile`, `[{id, title}]` in id order.
+func battles_on_tile(tile: Vector2i) -> Array:
+	var rows: Array = []
+	for mark in battle_marks():
+		if (mark as Dictionary)["tile"] == tile:
+			rows.append({"id": int((mark as Dictionary)["id"]), "title": _title_of(int((mark as Dictionary)["id"]))})
+	return rows
+
 func _ensure_panel(id: int) -> BattlePanel:
 	var held: BattlePanel = _panels.get(id)
 	if held != null and is_instance_valid(held):
@@ -295,9 +414,11 @@ func _emit_rows() -> void:
 		if _stage.is_open(surface) or _stage.is_waiting(surface):
 			continue
 		var battle: Dictionary = _battles[id]
-		var sides := _sides(battle)
-		var verdict := HudCampStoryVocab.verdict(battle, String(sides["camp_name"]), bool(sides["camp_mine"]),
-			int(sides["militia"]), _my_units())
+		var sides := _view(battle)
+		var verdict := HudCampStoryVocab.onlooker_verdict(battle, String(sides["camp_name"]), String(sides["people_camp"]),
+			String(sides["people_attacker"]), sides["units"]) if bool(sides["onlooker"]) \
+			else HudCampStoryVocab.verdict(battle, String(sides["camp_name"]), bool(sides["camp_mine"]),
+				int(sides["militia"]), sides["units"])
 		rows.append({
 			"kind": HudAttentionVocab.answered_camp_kind(HudStageVocab.ID_BATTLE),
 			"label": _title_of(int(id)),
@@ -305,6 +426,10 @@ func _emit_rows() -> void:
 			HudAttentionVocab.ATTENTION_PANEL_SUBJECT: int(id),
 			ROW_REOPEN_KEY: true,
 		})
+	var marks := battle_marks()
+	if marks != _last_marks:
+		_last_marks = marks
+		battle_marks_changed.emit(marks)
 	if rows == _last_rows:
 		return
 	_last_rows = rows
@@ -322,7 +447,7 @@ func _my_units() -> Dictionary:
 
 ## The camp's name: the viewer's own band by name, else the band an own unit marched on (the unit
 ## records the name it was sent against), else the roster's name for a band the people knows.
-func _camp_name(camp: int) -> String:
+func _camp_name(camp: int, battle: Dictionary = {}) -> String:
 	if _band_labor != null:
 		var label := _band_labor.host_label_for_id(camp)
 		if label != "":
@@ -332,7 +457,8 @@ func _camp_name(camp: int) -> String:
 		if int(unit.get(HudArmyVocab.UNIT_TARGET_BAND_KEY, HudConst.NO_BAND_ID)) == camp \
 				and String(unit.get(HudArmyVocab.UNIT_TARGET_NAME_KEY, "")) != "":
 			return String(unit[HudArmyVocab.UNIT_TARGET_NAME_KEY])
-	return HudBattleVocab.BATTLE_CAMP_FALLBACK_FORMAT % camp
+	var wired := String(battle.get(HudBattleVocab.BATTLE_CAMP_NAME_KEY, ""))
+	return wired if wired != "" else HudBattleVocab.BATTLE_CAMP_FALLBACK_FORMAT % camp
 
 func _on_order_requested(id: int, group: String, order: String) -> void:
 	var payload := _command_payload(id, group)
@@ -375,6 +501,8 @@ func _command_payload(id: int, group: String) -> Dictionary:
 	if not _battles.has(id):
 		return {}
 	var battle: Dictionary = _battles[id]
+	if bool(_view(battle)["onlooker"]):
+		return {}
 	var camp := int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, HudConst.NO_BAND_ID))
 	if _is_field(battle):
 		# No camp: the verb still names a band that exists, so it names the ordered unit's own band.

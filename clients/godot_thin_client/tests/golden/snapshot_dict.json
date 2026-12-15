@@ -288,6 +288,10 @@
       "attacker_name": "battles[0].attacker_name",
       "attacker_unit": 187,
       "camp": 78,
+      "camp_faction": 3,
+      "camp_name": "battles[0].camp_name",
+      "camp_x": 35,
+      "camp_y": 46,
       "field_x": 68,
       "field_y": 57,
       "groups": [
@@ -517,6 +521,7 @@
         }
       ],
       "has_attacker_faction": true,
+      "has_camp_faction": false,
       "hidden_killed": 95.919998,
       "hidden_wounded": 104.970001,
       "id": 102,
@@ -652,7 +657,7 @@
       "species": "battles[0].species",
       "started_turn": 158,
       "surprised_attack": false,
-      "surprised_defence": false
+      "surprised_defence": true
     },
     {
       "attacker": "battles[1].attacker",
@@ -661,6 +666,10 @@
       "attacker_name": "battles[1].attacker_name",
       "attacker_unit": 100,
       "camp": 155,
+      "camp_faction": 26,
+      "camp_name": "battles[1].camp_name",
+      "camp_x": 118,
+      "camp_y": 107,
       "field_x": 151,
       "field_y": 162,
       "groups": [
@@ -890,6 +899,7 @@
         }
       ],
       "has_attacker_faction": false,
+      "has_camp_faction": true,
       "hidden_killed": 70.32,
       "hidden_wounded": 71.510002,
       "id": 155,
@@ -1025,7 +1035,7 @@
       "species": "battles[1].species",
       "started_turn": 127,
       "surprised_attack": true,
-      "surprised_defence": true
+      "surprised_defence": false
     },
     {
       "attacker": "battles[2].attacker",
@@ -1034,6 +1044,10 @@
       "attacker_name": "battles[2].attacker_name",
       "attacker_unit": 157,
       "camp": 36,
+      "camp_faction": 133,
+      "camp_name": "battles[2].camp_name",
+      "camp_x": 53,
+      "camp_y": 64,
       "field_x": 82,
       "field_y": 71,
       "groups": [
@@ -1263,6 +1277,7 @@
         }
       ],
       "has_attacker_faction": false,
+      "has_camp_faction": true,
       "hidden_killed": 27.49,
       "hidden_wounded": 90.440002,
       "id": 160,
@@ -1397,8 +1412,8 @@
       "site_kind": "battles[2].site_kind",
       "species": "battles[2].species",
       "started_turn": 188,
-      "surprised_attack": true,
-      "surprised_defence": false
+      "surprised_attack": false,
+      "surprised_defence": true
     },
     {
       "attacker": "battles[3].attacker",
@@ -1407,6 +1422,10 @@
       "attacker_name": "battles[3].attacker_name",
       "attacker_unit": 102,
       "camp": 25,
+      "camp_faction": 108,
+      "camp_name": "battles[3].camp_name",
+      "camp_x": 192,
+      "camp_y": 181,
       "field_x": 157,
       "field_y": 168,
       "groups": [
@@ -1636,6 +1655,7 @@
         }
       ],
       "has_attacker_faction": false,
+      "has_camp_faction": true,
       "hidden_killed": 57.700001,
       "hidden_wounded": 58.029999,
       "id": 45,
@@ -1770,8 +1790,8 @@
       "site_kind": "battles[3].site_kind",
       "species": "battles[3].species",
       "started_turn": 101,
-      "surprised_attack": true,
-      "surprised_defence": false
+      "surprised_attack": false,
+      "surprised_defence": true
     }
   ],
   "campaign_label": {

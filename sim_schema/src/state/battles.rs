@@ -125,6 +125,19 @@ pub struct BattleState {
     /// The camp's hidden people wounded over the battle's life.
     #[serde(default)]
     pub hidden_wounded: f32,
+    /// The camp band's people (meaningful when `has_camp_faction`; a field battle has none).
+    #[serde(default)]
+    pub camp_faction: u32,
+    #[serde(default)]
+    pub has_camp_faction: bool,
+    /// The camp band's name (empty for a field battle).
+    #[serde(default)]
+    pub camp_name: String,
+    /// The camp band's tile (`0, 0` for a field battle, whose hex is `field_x` / `field_y`).
+    #[serde(default)]
+    pub camp_x: u32,
+    #[serde(default)]
+    pub camp_y: u32,
 }
 
 /// **One round of a turn**: its number and every group's ledger after it, in `groups` order.

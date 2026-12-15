@@ -47,6 +47,24 @@ fn decoded_frame(app: &mut App) -> WorldSnapshot {
     sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("the frame decodes")
 }
 
+/// The frame `viewer` would receive now.
+fn frame_for(app: &mut App, viewer: FactionId) -> WorldSnapshot {
+    app.world.insert_resource(core_sim::ViewerFaction(viewer));
+    decoded_frame(app)
+}
+
+/// Light `tile` for `viewer`: `Active` on that people's map.
+fn light(app: &mut App, viewer: FactionId, tile: UVec2) {
+    let (width, height) = {
+        let registry = app.world.resource::<core_sim::TileRegistry>();
+        (registry.width, registry.height)
+    };
+    app.world
+        .resource_mut::<core_sim::VisibilityLedger>()
+        .ensure_faction(viewer, width, height)
+        .mark_active(tile.x, tile.y, 0);
+}
+
 fn player_band(frame: &WorldSnapshot) -> &PopulationCohortState {
     frame
         .populations
@@ -200,6 +218,56 @@ fn a_battle_at_the_viewers_camp_reaches_the_decoded_frame() {
         "army break point {} outside {low}..={high}",
         army.break_point
     );
+}
+
+/// **An onlooker gets the battle (#988).** A people with no part in a camp battle receives it exactly
+/// when the camp's tile is `Active` on its map, named on both sides; the participants' reach is unchanged.
+#[test]
+fn a_people_that_can_see_a_camp_battle_receives_it_and_one_that_cannot_does_not() {
+    const ONLOOKER: FactionId = FactionId(7);
+    let (mut app, band_id) = camp_with_a_pack();
+    run_turn(&mut app);
+    let frame = decoded_frame(&mut app);
+    let own = frame.battles.first().expect("the camp's own battle");
+    assert_eq!(own.camp, band_id, "the participant's reach is unchanged");
+    assert!(own.has_camp_faction && own.camp_faction == PLAYER);
+    assert!(!own.camp_name.is_empty(), "the camp is named");
+    let camp = {
+        let band = player_band(&frame);
+        UVec2::new(band.current_x, band.current_y)
+    };
+
+    let blind = frame_for(&mut app, ONLOOKER);
+    assert!(blind.battles.is_empty(), "no sight of the camp, no battle");
+
+    light(&mut app, ONLOOKER, camp);
+    let seen = frame_for(&mut app, ONLOOKER);
+    assert_eq!(
+        seen.battles.len(),
+        1,
+        "the lit camp's battle is on the wire"
+    );
+    let battle = &seen.battles[0];
+    assert_eq!(battle.camp, band_id);
+    assert!(battle.has_camp_faction && battle.camp_faction == PLAYER);
+    assert_eq!(battle.camp_name, own.camp_name);
+    assert_eq!(
+        (battle.camp_x, battle.camp_y),
+        (camp.x, camp.y),
+        "the camp's tile rides so an onlooker can place it"
+    );
+    assert!(!battle.groups.is_empty(), "the groups ride with it");
+
+    // Sight of some other tile is not sight of the camp.
+    let (mut other, _) = camp_with_a_pack();
+    run_turn(&mut other);
+    let elsewhere = {
+        let frame = decoded_frame(&mut other);
+        let band = player_band(&frame);
+        UVec2::new(band.current_x + 5, band.current_y)
+    };
+    light(&mut other, ONLOOKER, elsewhere);
+    assert!(frame_for(&mut other, ONLOOKER).battles.is_empty());
 }
 
 /// **The cohort row carries the Warrior card as a battle would muster it.**

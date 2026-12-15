@@ -89,7 +89,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
     answers `kind: "unit"` for as long as `selected_unit_id >= 0`, so without it the per-snapshot
     refresh restored the band and the tile branch was never reached.
     **The map click also REACHES the land, on any hex that has an occupant.** The select-then-cycle
-    ring is everything this list shows — bands, then armies, then herds, then the land last — so re-clicking a hex
+    ring is everything this list shows — bands, then armies, then battles, then herds, then the land last — so re-clicking a hex
     walks to the land row exactly as clicking it does, and MapView announces it with its own
     `land_selected` signal relayed through `Main` to **`Hud.show_land_selection`**, which records the
     choice tile through `SelectionCardController.select_land_subject` (the same pair the land ROW

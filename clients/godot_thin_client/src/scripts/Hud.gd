@@ -770,6 +770,8 @@ func _ready() -> void:
     _selectioncard.subject_changed.connect(_on_selection_subject_changed)
     # The units on a hex are the order of battle's to name: the card asks, it never holds the army.
     _selectioncard.set_units_provider(func(x: int, y: int) -> Array: return _order_of_battle.armies_at(x, y))
+    _selectioncard.set_battles_provider(func(x: int, y: int) -> Array: return _battles.battles_on_tile(Vector2i(x, y)))
+    _selectioncard.battle_requested.connect(func(id: int) -> void: _battles.reopen(id))
     _selectioncard.army_unit_requested.connect(
         func(row: Dictionary) -> void: _order_of_battle.show_unit(int(row["id"])))
     _selectioncard.roster_occupant_selected.connect(func(kind: String, id: Variant) -> void: roster_occupant_selected.emit(kind, id))
@@ -980,6 +982,9 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
     _camp_story.move_band_requested.connect(func(band: Dictionary) -> void: _targeting.begin_move_band(band))
     _camp_story.map_story_changed.connect(func(story: Dictionary) -> void: camp_story_map_changed.emit(story))
+    # The battlefield marks are the battle controller's held battles (one list for the mark, the orb row and the panel).
+    _camp_story.set_battlefield_provider(func() -> Array: return _battles.battle_marks())
+    _battles.battle_marks_changed.connect(func(_marks: Array) -> void: _camp_story.republish_map())
     _camp_story.end_turn_caption_changed.connect(func(text: String) -> void: _turnorb.set_battle_caption(text))
     # Changing a camp answer cancels the order it sent (mediated here: the controllers never hold each other): the
     # recon party is recalled on the Band panel's own recall command, the move is cancelled by `cancel_order ... travel`,
@@ -2454,20 +2459,22 @@ func reset_world_state() -> void:
     # Whatever the controllers left held or waiting on the stage belongs to the world that is gone.
     _stage.reset()
 
-## **THE BATTLEFIELD MARK IS A WAY BACK** (`.claude/rules/client/hud-modules.md` -> "One battle panel"): a map click on a
-## hex that carries a battle's mark brings that battle's panel back, verdict showing. The ONE click path is the selection
-## entry points below (`MapView` -> `Main` -> `show_*_selection`); `reapply_selection` never reaches here, so a refresh
-## does not reopen what the player put away.
-func _reopen_battle_at(tile_info: Variant) -> void:
-    if not (tile_info is Dictionary) or not (tile_info as Dictionary).has("x"):
-        return
-    var info: Dictionary = tile_info
-    var id := _camp_story.battle_at(Vector2i(int(info.get("x", -1)), int(info.get("y", -1))))
-    if id != BattleController.NO_BATTLE:
-        _battles.reopen(id)
+## **A BATTLE IS A STOP OF THE HEX'S CLICK CYCLE** (`.claude/rules/client/hud-modules.md` -> "One battle panel"): the map's
+## select-then-cycle reached the battle `id` on the selected hex (or its "Battle this turn" row was pressed). The land card
+## stays, the battle row is lit and the battle's panel comes back to the stage with its verdict showing -- it never replays.
+## `reapply_selection` never reaches here, so a refresh does not reopen what the player put away.
+func show_battle_selection(id: int) -> void:
+    close_compose_sheet()
+    _bandpanel.note_selection_occupant({})
+    var row := {"id": id, "title": ""}
+    for held in _selectioncard.battles_here():
+        if int((held as Dictionary)["id"]) == id:
+            row = held
+    _selectioncard.apply_battle_row(row)
+    _battles.reopen(id)
+    _on_selection_subject_changed()
 
 func show_tile_selection(tile_info: Dictionary) -> void:
-    _reopen_battle_at(tile_info)
     # A selection change invalidates the subject being composed (§15) — and a pending band verb's
     # sheet, unless the new tile is its band's. A targeting click never lands here: MapView hands it to
     # `notify_targeting_click` instead of selecting.
@@ -2477,7 +2484,6 @@ func show_tile_selection(tile_info: Dictionary) -> void:
     _render_selection_panel(_selection.tile_info(), {}, {})
 
 func show_unit_selection(unit_data: Dictionary) -> void:
-    _reopen_battle_at(unit_data.get("tile_info", {}))
     # A selection change invalidates the subject being composed (§15).
     close_compose_sheet()
     var tile_info: Dictionary = {}
@@ -2496,7 +2502,6 @@ func show_unit_selection(unit_data: Dictionary) -> void:
     _render_selection_panel(tile_info, _selection.unit(), {}, true)
 
 func show_herd_selection(herd_data: Dictionary) -> void:
-    _reopen_battle_at(herd_data.get("tile_info", {}))
     # A selection change invalidates the subject being composed (§15).
     close_compose_sheet()
     var tile_info: Dictionary = {}
@@ -2573,7 +2578,7 @@ func reapply_selection(kind: String, data: Dictionary) -> void:
             _render_selection_panel(_selection.tile_info(), {}, _selection.herd())
         "tile":
             var fresh_tile: Dictionary = data.duplicate(true) if data is Dictionary else {}
-            if _selection.has_army() and _same_tile(fresh_tile, _selection.tile_info()):
+            if (_selection.has_army() or _lit_battle_held()) and _same_tile(fresh_tile, _selection.tile_info()):
                 # A lit sighted army is neither a band nor a herd, so MapView answers `tile` for it. `select_tile`
                 # would clear it every snapshot; keep it on its own hex (`refresh_army` retires it if it left
                 # the sighted list).
@@ -2596,6 +2601,15 @@ func reapply_selection(kind: String, data: Dictionary) -> void:
                 _hide_selection_card()
             else:
                 _render_selection_panel(_selection.tile_info(), {}, {})
+
+## Whether the lit battle row is still a battle held on the selected hex (the turn that held it may have ended).
+func _lit_battle_held() -> bool:
+    if not _selection.has_battle():
+        return false
+    for held in _selectioncard.battles_here():
+        if int((held as Dictionary)["id"]) == int(_selection.battle().get("id", 0)):
+            return true
+    return false
 
 ## Do two tile_info dictionaries name the same hex?
 func _same_tile(a: Dictionary, b: Dictionary) -> bool:

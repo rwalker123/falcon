@@ -195,3 +195,77 @@ static func field_battle(attacker_mine: bool, outcome: String = HudBattleVocab.O
 		HudBattleVocab.BATTLE_SURPRISED_DEFENCE_KEY: false,
 		HudBattleVocab.BATTLE_SURPRISED_ATTACK_KEY: false,
 	}
+
+# ---- an ONLOOKER's battles: two other peoples fight where the viewer can see, neither side its own ----------------
+
+const ONLOOKER_BATTLE_ID := 21
+const ONLOOKER_SECOND_BATTLE_ID := 22
+const ONLOOKER_CAMP_BATTLE_ID := 23
+const ONLOOKER_CAMP_BAND := 55
+const ONLOOKER_CAMP_NAME := "Eastmarch"
+const ONLOOKER_CAMP_FACTION := 3
+## The unmet people's camp hex, on the wire (`camp_x` / `camp_y`); no band of the viewer's stands there.
+const ONLOOKER_CAMP_X := 7
+const ONLOOKER_CAMP_Y := 9
+const ONLOOKER_ATTACKER_FACTION := 4
+const ONLOOKER_CAMP_UNIT := 930
+const ONLOOKER_ATTACKER_UNIT := 931
+const ONLOOKER_CAMP_PEOPLE := "Ashfolk"
+const ONLOOKER_ATTACKER_PEOPLE := "Reedwalkers"
+
+static func _onlooker_unit(unit_id: int, faction: int, name: String, start: float, standing: float, killed: float,
+		wounded: float) -> Dictionary:
+	var group := _unit_group(unit_id, start, standing, killed, wounded, false, HudBattleVocab.ORDER_HOLD, false)
+	group[HudBattleVocab.GROUP_UNIT_NAME_KEY] = name
+	group[HudBattleVocab.GROUP_UNIT_FACTION_KEY] = faction
+	return group
+
+## **A battle in the open between two OTHER peoples** (`camp` 0, both groups are units, neither the viewer's), on hex `(x, y)`.
+static func onlooker_field_battle(x: int, y: int, id: int = ONLOOKER_BATTLE_ID,
+		outcome: String = HudBattleVocab.OUTCOME_ONGOING) -> Dictionary:
+	var camp_side := _onlooker_unit(ONLOOKER_CAMP_UNIT, ONLOOKER_CAMP_FACTION, "Ashfolk Spears", 9.0, 6.0, 2.0, 1.0)
+	var attackers := _onlooker_unit(ONLOOKER_ATTACKER_UNIT, ONLOOKER_ATTACKER_FACTION, "Reed Raiders", 11.0, 7.0, 3.0, 1.0)
+	return {
+		HudBattleVocab.BATTLE_ID_KEY: id,
+		HudBattleVocab.BATTLE_CAMP_KEY: 0,
+		HudBattleVocab.BATTLE_SITE_KEY: HudBattleVocab.SITE_FIELD,
+		HudBattleVocab.BATTLE_FIELD_X_KEY: x,
+		HudBattleVocab.BATTLE_FIELD_Y_KEY: y,
+		HudBattleVocab.BATTLE_ATTACKER_KEY: "unit-%d" % ONLOOKER_ATTACKER_UNIT,
+		HudBattleVocab.BATTLE_ATTACKER_KIND_KEY: HudBattleVocab.ATTACKER_KIND_UNIT,
+		HudBattleVocab.BATTLE_ATTACKER_FACTION_KEY: ONLOOKER_ATTACKER_FACTION,
+		HudBattleVocab.BATTLE_HAS_ATTACKER_FACTION_KEY: true,
+		HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY: ONLOOKER_ATTACKER_UNIT,
+		HudBattleVocab.BATTLE_ATTACKER_NAME_KEY: "Reed Raiders",
+		HudBattleVocab.BATTLE_HAS_CAMP_FACTION_KEY: false,
+		HudBattleVocab.BATTLE_CAMP_FACTION_KEY: 0,
+		HudBattleVocab.BATTLE_CAMP_NAME_KEY: "",
+		HudBattleVocab.BATTLE_CAMP_X_KEY: 0,
+		HudBattleVocab.BATTLE_CAMP_Y_KEY: 0,
+		HudBattleVocab.BATTLE_ROUNDS_KEY: 2,
+		HudBattleVocab.BATTLE_OUTCOME_KEY: outcome,
+		HudBattleVocab.BATTLE_GROUPS_KEY: [camp_side, attackers],
+		HudBattleVocab.BATTLE_SURPRISED_DEFENCE_KEY: false,
+		HudBattleVocab.BATTLE_SURPRISED_ATTACK_KEY: false,
+	}
+
+## **A camp of another people attacked by a third's unit**: the camp band is not the viewer's, the wire names its people and
+## the band (`camp_faction`, `camp_name`).
+static func onlooker_camp_battle(outcome: String = HudBattleVocab.OUTCOME_ONGOING) -> Dictionary:
+	var army := _group(HudBattleVocab.GROUP_ARMY, 8.0, 6.0, 1.0, 1.0, false, HudBattleVocab.ORDER_HOLD, true)
+	army[HudBattleVocab.GROUP_BREAK_POINT_KEY] = ARMY_BREAK_POINT
+	var militia := _group(HudBattleVocab.GROUP_MILITIA, 6.0, 4.0, 2.0, 0.0, false, HudBattleVocab.ORDER_HOLD, false)
+	militia[HudBattleVocab.GROUP_BREAK_POINT_KEY] = MILITIA_BREAK_POINT
+	var attackers := _onlooker_unit(ONLOOKER_ATTACKER_UNIT, ONLOOKER_ATTACKER_FACTION, "Reed Raiders", 11.0, 7.0, 3.0, 1.0)
+	var out := onlooker_field_battle(0, 0, ONLOOKER_CAMP_BATTLE_ID, outcome)
+	out.erase(HudBattleVocab.BATTLE_SITE_KEY)
+	out.erase(HudBattleVocab.BATTLE_FIELD_X_KEY)
+	out.erase(HudBattleVocab.BATTLE_FIELD_Y_KEY)
+	out[HudBattleVocab.BATTLE_CAMP_KEY] = ONLOOKER_CAMP_BAND
+	out[HudBattleVocab.BATTLE_HAS_CAMP_FACTION_KEY] = true
+	out[HudBattleVocab.BATTLE_CAMP_FACTION_KEY] = ONLOOKER_CAMP_FACTION
+	out[HudBattleVocab.BATTLE_CAMP_NAME_KEY] = ONLOOKER_CAMP_NAME
+	out[HudBattleVocab.BATTLE_CAMP_X_KEY] = ONLOOKER_CAMP_X
+	out[HudBattleVocab.BATTLE_CAMP_Y_KEY] = ONLOOKER_CAMP_Y
+	out[HudBattleVocab.BATTLE_GROUPS_KEY] = [army, militia, attackers]
+	return out

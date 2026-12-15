@@ -46,8 +46,6 @@ const BAND_MORALE_WAR_KEY := "morale_war"
 
 # ---- the numbers ------------------------------------------------------------------------------------------------
 
-## A battle's mark stays on the hex this many turns after the fight.
-const BATTLEFIELD_MARK_TURNS := 3
 ## How long the replay holds each round before the next, in seconds.
 const REPLAY_ROUND_SECONDS := 1.0
 const REPLAY_FIGURE_SIZE := Vector2(16.0, 22.0)
@@ -83,9 +81,20 @@ const ARROW_WIDTH := 3.0
 const ARROW_HEAD := 12.0
 const ARROW_GAP_HEXES := 0.7
 const FLAG_HEIGHT := 1.0
-const BATTLEFIELD_RING_RADIUS_SHARE := 0.62
-const BATTLEFIELD_RING_WIDTH := 3.0
-const BATTLEFIELD_MARK_ALPHA := 0.55
+## **THE BATTLE MARK** (crossed swords on a disc), in SCREEN pixels, so it is the same size at every zoom: the map zooms
+## by recomputing the hex radius, so a constant here is a constant on screen. Its CENTRE sits `BATTLE_MARK_OFFSET_SHARE`
+## of a hex radius toward the hex's upper right, clear of the unit deck at the hex centre.
+const BATTLE_MARK_RADIUS_PX := 22.0
+const BATTLE_MARK_OFFSET_SHARE := 0.55
+const BATTLE_MARK_RING_WIDTH := 3.0
+## The blades run corner to corner of a square this share of the disc's radius, and each has a crossguard this wide.
+const BATTLE_MARK_BLADE_SHARE := 0.62
+const BATTLE_MARK_BLADE_WIDTH := 4.0
+const BATTLE_MARK_GUARD_SHARE := 0.28
+const BATTLE_MARK_GUARD_WIDTH := 2.5
+const BATTLE_MARK_DISC_ALPHA := 0.92
+## A fallen figure in the replay is drawn at this opacity.
+const REPLAY_FALLEN_ALPHA := 0.55
 const TROOP_BAR_HEIGHT := 12.0
 const TROOP_TICK_WIDTH := 2.0
 const TROOP_TICK_OVERSHOOT := 2.0
@@ -226,6 +235,14 @@ const LOSS_WOUNDED_FORMAT := "%d wounded"
 const LOSS_SEPARATOR := ", "
 const COST_YOURS_FORMAT := "Yours: %s"
 const COST_THEIRS_FORMAT := "Theirs: %s"
+## An ONLOOKER's panel names each side by its people instead of Yours / Theirs: "<People>: 6 dead, 1 wounded".
+const PEOPLE_SIDE_SUFFIX := ": %s"
+const ONLOOKER_TITLE_FORMAT := "Battle: %s and %s"
+const ONLOOKER_HELD := "%s HELD"
+const ONLOOKER_FELL := "%s HAS FALLEN"
+const ONLOOKER_PREVAILED := "%s PREVAILED"
+const ONLOOKER_WHY_FORMAT := "%s: %d fighting. %s: %d fighting."
+const ONLOOKER_PEOPLE_FALLBACK := "Unknown people"
 const COST_NOBODY := "nobody fell"
 const COST_MORALE_FORMAT := "Morale %d%% → %d%%."
 const COST_TITLE := "WHAT IT COST"
@@ -507,6 +524,40 @@ static func cost_line(side_format: String, dead: int, wounded: int) -> String:
 	var words := loss_words(dead, wounded)
 	return side_format % (words if words != "" else COST_NOBODY)
 
+## The format of a side named by its people (an onlooker's cost lines and replay log): "<People>: %s".
+static func people_format(people: String) -> String:
+	return people.replace("%", "%%") + PEOPLE_SIDE_SUFFIX
+
+## **THE ONLOOKER'S VERDICT** -- a battle the viewer has no part in, said of the two peoples rather than of "you". The
+## sides are the camp's people (`you_*` of the tally) against the attacker's. `{head, color, why, outcome, won}` like `verdict`.
+static func onlooker_verdict(battle: Dictionary, camp_name: String, people_camp: String, people_attacker: String,
+		camp_side_units: Dictionary) -> Dictionary:
+	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
+	var camp_side := 0
+	var other_side := 0
+	var is_camp := camp_name != ""
+	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
+		var group: Dictionary = group_variant
+		var start := roundi(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)))
+		if group_is_mine(group, is_camp, camp_side_units):
+			camp_side += start
+		else:
+			other_side += start
+	var head := VERDICT_PENDING
+	var why := ONLOOKER_WHY_FORMAT % [people_camp, camp_side, people_attacker, other_side]
+	var ink := HudStyle.WARN
+	if outcome == HudBattleVocab.OUTCOME_SPARED:
+		head = VERDICT_SPARED
+	elif outcome == HudBattleVocab.OUTCOME_CAMP_HELD:
+		head = (ONLOOKER_HELD % camp_name.to_upper()) if is_camp else (ONLOOKER_PREVAILED % people_camp.to_upper())
+	elif outcome == HudBattleVocab.OUTCOME_CAMP_TAKEN:
+		head = (ONLOOKER_FELL % camp_name.to_upper()) if is_camp else (ONLOOKER_PREVAILED % people_attacker.to_upper())
+	if outcome != HudBattleVocab.OUTCOME_ONGOING:
+		ink = HudStyle.INK
+	else:
+		why += WHY_CONTINUES
+	return {"head": head, "color": ink, "why": why.strip_edges(), "outcome": outcome, "won": false}
+
 ## The replay's frames, one per round of this turn's `round_log`, each `{round, you_standing, you_start, them_standing,
 ## them_start, you_broke, them_broke, you_dead, you_wounded, them_dead, them_wounded}`. The round log's groups follow the
 ## battle's `groups` order, so the side of each is read off the battle's groups. **The per-round losses are DELTAS of the
@@ -576,14 +627,15 @@ static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Diction
 	return frames
 
 ## The one-line log of a replay frame: each side that lost anyone, dead and wounded apart.
-static func frame_log(frame: Dictionary) -> String:
+static func frame_log(frame: Dictionary, yours_format: String = COST_YOURS_FORMAT,
+		theirs_format: String = COST_THEIRS_FORMAT) -> String:
 	var parts: Array = []
 	var yours := loss_words(int(frame["you_dead"]), int(frame["you_wounded"]))
 	var theirs := loss_words(int(frame["them_dead"]), int(frame["them_wounded"]))
 	if yours != "":
-		parts.append(COST_YOURS_FORMAT % yours)
+		parts.append(yours_format % yours)
 	if theirs != "":
-		parts.append(COST_THEIRS_FORMAT % theirs)
+		parts.append(theirs_format % theirs)
 	var text := (REPLAY_LOG_SIDES_SEPARATOR.join(parts) + REPLAY_LOG_END) if not parts.is_empty() else REPLAY_LOG_NONE
 	if bool(frame["you_broke"]):
 		text += REPLAY_LOG_YOU_BREAK

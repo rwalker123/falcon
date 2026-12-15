@@ -311,8 +311,10 @@ func _replays(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 	battles.close_battle_panel(id)
 	await h._settle()
 	var tile := Vector2i(StoryFx.CAMP_X, StoryFx.CAMP_Y)
-	h._assert_hud("way back: the battlefield mark names the battle", story.battle_at(tile) == id)
-	h._hud._reopen_battle_at({"x": tile.x, "y": tile.y})
+	var held_here: Array = battles.battles_on_tile(tile)
+	h._assert_hud("way back: the battlefield mark names the battle", held_here.size() == 1 and int(held_here[0]["id"]) == id
+		and story.map_story()["battlefields"] == [{"id": id, "tile": tile}])
+	h._hud.show_battle_selection(id)
 	await h._settle()
 	h._assert_hud("way back: a click on the battlefield mark reopens it, verdict showing",
 		stage.is_showing(surface) and one.is_replay_done())

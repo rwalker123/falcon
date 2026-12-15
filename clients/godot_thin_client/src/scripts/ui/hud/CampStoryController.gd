@@ -4,8 +4,8 @@ extends RefCounted
 ## **THE CAMP-UNDER-ATTACK STORY** (`docs/plan_battles.md`, "Camp under attack"): the controller that turns the snapshot's
 ## sighted armies, order of battle, battles and occupations into the surfaces the player answers on -- the warning and the
 ## gates -- and the map's reach ring, arrow, flag and battlefield mark. **The battle itself is `BattleController`'s one panel**
-## (replay, verdict, cost, live rows); this controller only keeps the battlefield marks, answers `battle_at` for the map
-## click that reopens it, and says how the camp's morale moved (`morale_move`).
+## (replay, verdict, cost, live rows); this controller only publishes the map's marks (the battlefields are `BattleController`'s held battles, read through
+## `set_battlefield_provider`) and says how the camp's morale moved (`morale_move`).
 ##
 ## Built on the `BattleController` idiom: `HudLayer` holds one as `_camp_story`, hands it the shared
 ## `HudBandLaborState` by reference, a HOST `Node` and the floating room, keeps thin delegators for the entry points
@@ -66,8 +66,9 @@ var _sallied: Dictionary = {}
 var _morale_now: Dictionary = {}
 var _morale_prev: Dictionary = {}
 var _morale_turn := -1
-## Battle hexes marked for `BATTLEFIELD_MARK_TURNS`: `{battle id: {tile, turn}}`.
-var _battlefields: Dictionary = {}
+## `Callable() -> [{id, tile}]`: the battlefield marks, read from `BattleController`'s held battles -- the controller keeps
+## no record of its own, so the mark, the orb row and the panel's reachability are one rule.
+var _battlefield_provider := Callable()
 
 var _threat_card: CampThreatCard = null
 var _caption := ""
@@ -112,7 +113,6 @@ func set_turn(turn: int) -> void:
 		_sallied.clear()
 		_emit_answers()
 	_turn = turn
-	_expire_battlefields()
 	refresh()
 
 ## The band roster changed: note each camp's morale once per turn, so the aftermath can say where it was.
@@ -131,8 +131,6 @@ func update_battles(list: Variant) -> void:
 	if not (list is Array):
 		return
 	_battles = list
-	for variant in _battles:
-		_mark_battlefield(variant)
 	_emit_map()
 
 # ---- the threat cards ---------------------------------------------------------------------------------------------
@@ -533,44 +531,12 @@ func morale_move(band_id: int) -> Dictionary:
 			BattlePanel.MORALE_AFTER_KEY: float(_morale_now[band_id])}
 	return {}
 
-## The battle whose mark is on `tile`, the newest when two overlap; `0` (`BattleController.NO_BATTLE`) when none.
-func battle_at(tile: Vector2i) -> int:
-	var best := 0
-	var best_turn := -1
-	for id in _battlefields:
-		var entry: Dictionary = _battlefields[id]
-		if entry["tile"] == tile and int(entry["turn"]) > best_turn:
-			best = int(id)
-			best_turn = int(entry["turn"])
-	return best
-
-func _is_field(battle: Dictionary) -> bool:
-	return String(battle.get(HudBattleVocab.BATTLE_SITE_KEY, "")) == HudBattleVocab.SITE_FIELD
+func set_battlefield_provider(provider: Callable) -> void:
+	_battlefield_provider = provider
 
 # ---- the map ---------------------------------------------------------------------------------------------------------
 
-func _mark_battlefield(battle: Dictionary) -> void:
-	var id := int(battle.get(HudBattleVocab.BATTLE_ID_KEY, 0))
-	if _battlefields.has(id):
-		_battlefields[id]["turn"] = _turn
-		return
-	var tile := Vector2i(-1, -1)
-	if _is_field(battle):
-		tile = Vector2i(int(battle.get(HudBattleVocab.BATTLE_FIELD_X_KEY, 0)),
-			int(battle.get(HudBattleVocab.BATTLE_FIELD_Y_KEY, 0)))
-	else:
-		var band := _band_by_id(int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, 0)))
-		if not band.is_empty():
-			tile = Vector2i(int(band.get("current_x", -1)), int(band.get("current_y", -1)))
-	if tile.x >= 0:
-		_battlefields[id] = {"tile": tile, "turn": _turn}
-
-func _expire_battlefields() -> void:
-	for id in _battlefields.keys():
-		if _turn - int(_battlefields[id]["turn"]) > HudCampStoryVocab.BATTLEFIELD_MARK_TURNS:
-			_battlefields.erase(id)
-
-## What the map draws: `{closing: [{from, to}], gates: [{from, to}], occupied: [tile], battlefields: [tile]}`.
+## What the map draws: `{closing: [{from, to}], gates: [{from, to}], occupied: [tile], battlefields: [{id, tile}]}`.
 func map_story() -> Dictionary:
 	var closing: Array = []
 	for army in HudCampStoryVocab.closing_armies(_sighted, _ignored):
@@ -584,12 +550,12 @@ func map_story() -> Dictionary:
 		var band := _band_by_id(int((variant as Dictionary).get(HudCampStoryVocab.OCCUPATION_BAND_KEY, 0)))
 		if not band.is_empty():
 			occupied.append(Vector2i(int(band.get("current_x", 0)), int(band.get("current_y", 0))))
-	var fields: Array = []
-	for id in _battlefields:
-		var entry: Dictionary = _battlefields[id]
-		fields.append({"tile": entry["tile"],
-			"turns_left": HudCampStoryVocab.BATTLEFIELD_MARK_TURNS - (_turn - int(entry["turn"]))})
+	var fields: Array = _battlefield_provider.call() if _battlefield_provider.is_valid() else []
 	return {"closing": closing, "occupied": occupied, "battlefields": fields}
+
+## Re-publish the map's marks: the held battles changed.
+func republish_map() -> void:
+	_emit_map()
 
 func _emit_map() -> void:
 	map_story_changed.emit(map_story())
@@ -607,7 +573,6 @@ func reset_world_state() -> void:
 	_morale_now.clear()
 	_morale_prev.clear()
 	_morale_turn = -1
-	_battlefields.clear()
 	_answers.clear()
 	_reopened.clear()
 	_sallied.clear()

@@ -171,6 +171,13 @@ const BATTLE_HAS_ATTACKER_FACTION_KEY := "has_attacker_faction"
 const BATTLE_ATTACKER_UNIT_KEY := "attacker_unit"
 const BATTLE_ATTACKER_NAME_KEY := "attacker_name"
 ## Where a battle is fought: "camp" or "field" (a battle in the open: camp 0, no army/militia groups).
+## An onlooker's two names: the camp band's people (valid when `has_camp_faction`) and the camp band's name.
+const BATTLE_CAMP_FACTION_KEY := "camp_faction"
+const BATTLE_HAS_CAMP_FACTION_KEY := "has_camp_faction"
+const BATTLE_CAMP_NAME_KEY := "camp_name"
+## The camp's hex, valid when `has_camp_faction`.
+const BATTLE_CAMP_X_KEY := "camp_x"
+const BATTLE_CAMP_Y_KEY := "camp_y"
 const BATTLE_SITE_KEY := "site_kind"
 const BATTLE_FIELD_X_KEY := "field_x"
 const BATTLE_FIELD_Y_KEY := "field_y"

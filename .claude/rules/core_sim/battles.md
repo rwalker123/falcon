@@ -154,13 +154,26 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
 ## The wire (`snapshot/battles.rs`, `sim_schema/src/{state,codec}/battles.rs`)
 
 - `BattlesSection { battles: [BattleState] }` rides `WorldSnapshot.battles` / `WorldDelta.battles` (`None` = unchanged,
-  else the whole list). **Viewer-scoped**: only battles at the viewer's own bands' camps, in id order. A settled
+  else the whole list). **Viewer-scoped**: the battles the viewer's people is in or can see (below), in id order. A settled
   battle is pruned at the start of the next `resolve_battles`, so it is on the wire for exactly one frame, `outcome`
   non-empty (`camp_held` / `camp_taken` / `spared`; empty while fought).
-- **A battle reaches every people in it.** The camp's people, the attacking unit's people (`Attacker::Unit.faction`) and any
-  people with a `Unit` group in it (read off `group.unit` through the order of battle) get it; a third people never
-  does. `BattleViewer` (`snapshot/battles.rs`) carries the viewer's faction, own bands, the order of battle and the
+- **A battle reaches every people in it, and every people that can see it.** The camp's people, the attacking unit's
+  people (`Attacker::Unit.faction`) and any people with a `Unit` group in it (read off `group.unit` through the order
+  of battle) get it (`participates`). **An onlooker gets it too** (#988): a people with no part in it receives the
+  whole `BattleState` (groups, round log, losses) when the battle's site tile is `Active` on its visibility map at
+  capture, the camp band's tile for a camp battle and the field hex for a field battle, through the one seam the
+  herd list and the sighted set ask (`VisibilityLedger::is_visible`, short-circuited by `fog_enabled`, so fog off
+  shows every battle). A map that does not hold the tile `Active` (or no map at all) gets nothing. A recon skirmish is
+  never in `Battles` and is out of it. `BattleViewer` (`snapshot/battles.rs`) carries the viewer's faction, own
+  bands, `camps` (every camp band's people, name and tile, `CampInfo`), the `visible` test, the order of battle and the
   attacking units' resolved names (`attacker_names`, built over every band's name, so a rival unit's name resolves).
+  Pinned by `tests/battle_wire.rs` (a camp battle: lit tile receives, dark tile and other tile do not, participants
+  unchanged) and `tests/field_battle.rs` (a field hex).
+- **Both sides are named.** `BattleState` appends `campFaction` + `hasCampFaction` (the camp band's people; false for
+  a field battle, because faction 0 is a real people) and `campName` (the camp band's name, empty for a field battle),
+  so an onlooker who does not know the band still has a title; `campX` / `campY` (appended last) are the camp band's
+  tile, `0, 0` for a field battle (whose hex is `fieldX` / `fieldY`), so the same onlooker can place it. The attacking side is `attackerFaction` /
+  `attackerName` and each Unit group's `unitFaction`.
 - `BattleState` also carries `attackerKind` (`"pack"` / `"unit"`), `attackerFaction` (valid when `hasAttackerFaction`,
   because faction 0 is a real people), `attackerUnit` (0 = none) and `attackerName` (the unit's resolved name, or the
   pack's species display); `attacker` and `species` keep their meaning (herd id or `unit-<id>`; species display).
@@ -433,7 +446,7 @@ open.
   else in the field battle the unit fights in (`<band>` must still be a band that exists).
 - **The wire.** `BattleGroupState` appends `unitName` (the unit's resolved name) and `unitFaction` (its people's id), empty / 0 for an army or
   militia group. `BattleState` appends `siteKind` (`"camp"` / `"field"`), `fieldX`, `fieldY`; `camp` reads `0` for a field
-  battle. A field battle's peoples are read off its Unit groups' units, so it reaches both and no third. Saved
+  battle. A field battle's participants are read off its Unit groups' units; an onlooker whose map holds the field hex `Active` also gets it. Saved
   (`SAVE_FORMAT_VERSION` 96: `Battle.site`, `BattleGroup.holds_side`, `MarchPhase::Meeting`).
 
 ### Sighting is a decision (`army/sighting.rs`)
@@ -540,16 +553,6 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   people (non-combatants a stray reached), whole, which no group's ledger holds; the true camp dead of a battle is the
   army and militia groups' `killed` plus `hiddenKilled`.
 
-### The one count (`BattleRound` feed lines)
-
-Every `BattleRound` line is worded from the **receiving people's** side and carries
-`killed=<n> wounded=<n> theirs_killed=<n> theirs_wounded=<n>`: that people's dead and wounded this turn (the camp's
-include the hidden people lost) and the other side's, whole integers. A camp line also has `band= battle= rounds=` (a
-pack's adds `species=`); a march's line at a camp adds the same, and a field line has `battle= field=<x>,<y> rounds=`. A
-pack line's `theirs_*` are the pack's bodies; a unit battle's camp line sums every attacking people's groups. The sim
-composes the label, and its N is the line's `killed=`. There is **one line per (people, battle)**, summing that people's
-Unit groups (no `unit=` token); a camp's `theirs_*` is every attacker, an attacking people's `theirs_*` is the camp's
-total, and in a field battle each people's `theirs_*` is the other peoples' sum.
 - **Occupations.** `ArmySection.occupations: [OccupationState { band, bandName, faction, unit, unitName, peopleName,
   sinceTurn, decideByTurn }]`, one per unit `AwaitingVictory`, `decideByTurn = sinceTurn + war.victory_order_wait_turns`; shown
   to the occupier's and the occupied people, absent once the order is given.
@@ -617,6 +620,17 @@ camp, desertion on no food, the recall, a checkpoint mid-march, the decoded fram
 A conquest flips the camp's band to the conqueror, so the conquered people is left with no band. The world keeps
 turning: the turn runs, snapshots for every viewer capture, the order of battle syncs (the bandless people's army
 root and units drop out) and nothing panics (`tests/war.rs`, `conquering_a_peoples_last_band_…`).
+
+### The one count (`BattleRound` feed lines)
+
+Every `BattleRound` line is worded from the **receiving people's** side and carries
+`killed=<n> wounded=<n> theirs_killed=<n> theirs_wounded=<n>`: that people's dead and wounded this turn (the camp's
+include the hidden people lost) and the other side's, whole integers. A camp line also has `band= battle= rounds=` (a
+pack's adds `species=`); a march's line at a camp adds the same, and a field line has `battle= field=<x>,<y> rounds=`. A
+pack line's `theirs_*` are the pack's bodies; a unit battle's camp line sums every attacking people's groups. The sim
+composes the label, and its N is the line's `killed=`. There is **one line per (people, battle)**, summing that people's
+Unit groups (no `unit=` token); a camp's `theirs_*` is every attacker, an attacking people's `theirs_*` is the camp's
+total, and in a field battle each people's `theirs_*` is the other peoples' sum.
 
 ## Species fields
 

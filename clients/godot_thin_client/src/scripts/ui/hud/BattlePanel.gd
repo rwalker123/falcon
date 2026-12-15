@@ -41,12 +41,21 @@ const PAYLOAD_CAMP_ID := "camp_id"
 const PAYLOAD_REPLAY := "replay"
 const PAYLOAD_REPLAY_KEY := "replay_key"
 const PAYLOAD_PRIOR := "prior"
+## An ONLOOKER's battle (neither side the viewer's): the panel has no controls, and each side is named by its people.
+## `PAYLOAD_CAMP_MINE` then says whether the battle is at a camp (the camp's side is the "you" slot of the one count) and
+## `PAYLOAD_MY_UNITS` holds the unit ids of that slot's side.
+const PAYLOAD_ONLOOKER := "onlooker"
+const PAYLOAD_PEOPLE_CAMP := "people_camp"
+const PAYLOAD_PEOPLE_ATTACKER := "people_attacker"
 const PAYLOAD_MORALE := "morale"
 const MORALE_BEFORE_KEY := "before"
 const MORALE_AFTER_KEY := "after"
 
 var _payload: Dictionary = {}
 var _camp_mine := true
+var _onlooker := false
+var _people_camp := ""
+var _people_attacker := ""
 var _my_units: Dictionary = {}
 var _attacker_name := ""
 var _attacker_unit := 0
@@ -104,7 +113,11 @@ func render(payload: Dictionary) -> void:
 	_attacker_unit = int(battle.get(HudBattleVocab.BATTLE_ATTACKER_UNIT_KEY, 0))
 	_field = String(battle.get(HudBattleVocab.BATTLE_SITE_KEY, "")) == HudBattleVocab.SITE_FIELD
 	_camp_name = String(payload.get(PAYLOAD_CAMP_NAME, ""))
-	set_title(_title_for(battle, String(payload.get(PAYLOAD_CAMP_NAME, ""))))
+	_onlooker = bool(payload.get(PAYLOAD_ONLOOKER, false))
+	_people_camp = String(payload.get(PAYLOAD_PEOPLE_CAMP, ""))
+	_people_attacker = String(payload.get(PAYLOAD_PEOPLE_ATTACKER, ""))
+	set_title(HudCampStoryVocab.ONLOOKER_TITLE_FORMAT % [_people_camp, _people_attacker] if _onlooker \
+		else _title_for(battle, String(payload.get(PAYLOAD_CAMP_NAME, ""))))
 	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
 	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
 	var live := outcome == HudBattleVocab.OUTCOME_ONGOING
@@ -132,7 +145,7 @@ func render(payload: Dictionary) -> void:
 			block.add_child(_build_row(group, live))
 			block.add_child(_build_detail_row(group, live))
 			rows.add_child(block)
-		if _camp_mine and not _field and not _has_group(groups, HudBattleVocab.GROUP_MILITIA):
+		if _camp_mine and not _onlooker and not _field and not _has_group(groups, HudBattleVocab.GROUP_MILITIA):
 			rows.add_child(_build_stayed_home_row())
 		_after_box.add_child(rows)
 	_show_frame(_anim_index)
@@ -166,6 +179,9 @@ func _build_replay(battle: Dictionary) -> Control:
 	box.add_child(sides)
 	var you_name := _camp_name if _camp_mine and _camp_name != "" else HudCampStoryVocab.REPLAY_YOU_FALLBACK
 	var them_name := _attacker_name if _camp_mine and _attacker_name != "" else HudCampStoryVocab.REPLAY_THEM_FALLBACK
+	if _onlooker:
+		you_name = _people_camp
+		them_name = _people_attacker
 	sides.add_child(_build_side(you_name, true))
 	_round_label = _plain_label(HudCampStoryVocab.REPLAY_VS, HudCampStoryVocab.REPLAY_ROUND_FONT_SIZE, HudStyle.WARN, "Round")
 	_round_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -262,7 +278,7 @@ func _show_frame(index: int) -> void:
 	_anim_index = clampi(index, 0, _frames.size() - 1)
 	var frame: Dictionary = _frames[_anim_index]
 	_round_label.text = HudCampStoryVocab.REPLAY_ROUND_FORMAT % int(frame["round"])
-	_log_label.text = HudCampStoryVocab.frame_log(frame)
+	_log_label.text = HudCampStoryVocab.frame_log(frame, _side_format(true), _side_format(false))
 	_you_figures.set_counts(int(frame["you_standing"]), int(frame["you_start"]))
 	_them_figures.set_counts(int(frame["them_standing"]), int(frame["them_start"]))
 	var you_pct := HudCampStoryVocab.holding_percent(int(frame["you_standing"]), int(frame["you_start"]))
@@ -284,7 +300,9 @@ func show_frame(index: int) -> void:
 func _build_verdict(battle: Dictionary, live: bool) -> Control:
 	var box := VBoxContainer.new()
 	box.name = "Verdict"
-	var verdict := HudCampStoryVocab.verdict(battle, "" if _field else _camp_name, _camp_mine, _militia, _my_units)
+	var verdict := HudCampStoryVocab.onlooker_verdict(battle, "" if _field else _camp_name, _people_camp,
+		_people_attacker, _my_units) if _onlooker \
+		else HudCampStoryVocab.verdict(battle, "" if _field else _camp_name, _camp_mine, _militia, _my_units)
 	var head := _plain_label(String(verdict["head"]), HudCampStoryVocab.REPLAY_VERDICT_FONT_SIZE,
 		verdict["color"] as Color, "OngoingLine" if live else "OutcomeLine")
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -301,10 +319,10 @@ func _build_cost(battle: Dictionary, morale: Dictionary) -> Control:
 	var box := VBoxContainer.new()
 	box.name = "Cost"
 	var tally := HudCampStoryVocab.losses(battle, _camp_mine, _my_units)
-	var yours := _plain_label(HudCampStoryVocab.cost_line(HudCampStoryVocab.COST_YOURS_FORMAT,
+	var yours := _plain_label(HudCampStoryVocab.cost_line(_side_format(true),
 		int(tally[HudCampStoryVocab.LOSS_YOURS_DEAD]), int(tally[HudCampStoryVocab.LOSS_YOURS_WOUNDED])),
 		HudBattleVocab.CARD_ROW_FONT_SIZE, HudStyle.VOICE_INK, "CostYours")
-	var theirs := _plain_label(HudCampStoryVocab.cost_line(HudCampStoryVocab.COST_THEIRS_FORMAT,
+	var theirs := _plain_label(HudCampStoryVocab.cost_line(_side_format(false),
 		int(tally[HudCampStoryVocab.LOSS_THEIRS_DEAD]), int(tally[HudCampStoryVocab.LOSS_THEIRS_WOUNDED])),
 		HudBattleVocab.CARD_ROW_FONT_SIZE, HudStyle.DANGER, "CostTheirs")
 	box.add_child(yours)
@@ -315,6 +333,16 @@ func _build_cost(battle: Dictionary, morale: Dictionary) -> Control:
 			roundi(float(morale[MORALE_AFTER_KEY]) * HudCampStoryVocab.GATES_STATUS_PERCENT)],
 			HudBattleVocab.CARD_SMALL_FONT_SIZE, HudStyle.INK_DIM, "CostMorale"))
 	return box
+
+## The format of one side's cost line and log entry: "Yours: %s" / "Theirs: %s", or the people's name for an onlooker.
+func _side_format(yours: bool) -> String:
+	if _onlooker:
+		return HudCampStoryVocab.people_format(_people_camp if yours else _people_attacker)
+	return HudCampStoryVocab.COST_YOURS_FORMAT if yours else HudCampStoryVocab.COST_THEIRS_FORMAT
+
+## Whether the viewer may order this group: an onlooker never can, whatever side the group is on.
+func _controls(group: Dictionary) -> bool:
+	return not _onlooker and _mine(group)
 
 func _has_group(groups: Array, kind: String) -> bool:
 	for group in groups:
@@ -504,7 +532,7 @@ func _build_row(group: Dictionary, live: bool) -> Control:
 		broken_tip, HudStyle.DANGER if ours else HudStyle.HEALTHY, broken_tip != ""))
 	row.add_child(_build_pursue_slot(group, kind, live and not broken and not down))
 
-	if live and ours and _orders_for(group).size() > 0:
+	if live and ours and not _onlooker and _orders_for(group).size() > 0:
 		row.add_child(_build_orders(kind, _orders_for(group), String(group.get(HudBattleVocab.GROUP_ORDER_KEY,
 			HudBattleVocab.ORDER_HOLD)), not (broken or down)))
 	return row
@@ -542,7 +570,7 @@ func _build_detail_row(group: Dictionary, live: bool) -> Control:
 	bar.tooltip_text = HudBattleVocab.BATTLE_TIRED_TOOLTIP_FORMAT % roundi(
 		tired * HudBattleVocab.BATTLE_TIRED_PERCENT_SCALE)
 	row.add_child(bar)
-	if live and _mine(group) and _orders_for(group).size() > 0:
+	if live and _controls(group) and _orders_for(group).size() > 0:
 		var broken := bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false))
 		var down := float(group.get(HudBattleVocab.GROUP_STANDING_KEY, 0.0)) <= 0.0
 		row.add_child(_build_fronts(kind, String(group.get(HudBattleVocab.GROUP_FRONT_KEY,
@@ -622,7 +650,7 @@ func _mark_slot(mark_id: String, glyph: String, tip: String, ink: Color, shown: 
 
 func _build_pursue_slot(group: Dictionary, kind: String, can_set: bool) -> Control:
 	var on := bool(group.get(HudBattleVocab.GROUP_PURSUE_KEY, false))
-	if not _mine(group):
+	if not _controls(group):
 		var fixed := _mark_slot(HudBattleVocab.BATTLE_MARK_PURSUE, HudBattleVocab.BATTLE_MARK_PURSUE_GLYPH,
 			HudBattleVocab.BATTLE_PURSUE_TOOLTIP_FIXED, HudStyle.INK_DIM, on)
 		return fixed
@@ -735,7 +763,7 @@ class FigureRow extends Control:
 			var origin := Vector2(x, float(line) * (fig.y + HudCampStoryVocab.REPLAY_FIGURE_GAP))
 			var tint := ink if i < alive else ink.darkened(HudCampStoryVocab.REPLAY_FALLEN_DARKEN)
 			if i >= alive:
-				tint.a = HudCampStoryVocab.BATTLEFIELD_MARK_ALPHA
+				tint.a = HudCampStoryVocab.REPLAY_FALLEN_ALPHA
 			draw_circle(origin + Vector2(fig.x * 0.5, fig.x * 0.3), fig.x * 0.25, tint)
 			draw_rect(Rect2(origin + Vector2(fig.x * 0.2, fig.x * 0.65), Vector2(fig.x * 0.6, fig.y - fig.x * 0.65)), tint)
 

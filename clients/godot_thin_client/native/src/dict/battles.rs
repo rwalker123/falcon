@@ -150,6 +150,13 @@ pub(crate) fn battles_to_array(list: Vector<'_, ForwardsUOffset<fb::BattleState<
         // The camp's non-combatants lost over the whole battle (0 in the open).
         let _ = dict.insert("hidden_killed", f64::from(battle.hiddenKilled()));
         let _ = dict.insert("hidden_wounded", f64::from(battle.hiddenWounded()));
+        // An onlooker's view of a camp battle: the camp band's people (valid when `has_camp_faction`), its
+        // name and its hex. A field battle, or the viewer's own camp, reads false / "" / 0,0.
+        let _ = dict.insert("camp_faction", i64::from(battle.campFaction()));
+        let _ = dict.insert("has_camp_faction", battle.hasCampFaction());
+        let _ = dict.insert("camp_name", battle.campName().unwrap_or_default());
+        let _ = dict.insert("camp_x", i64::from(battle.campX()));
+        let _ = dict.insert("camp_y", i64::from(battle.campY()));
         array.push(&dict.to_variant());
     }
     array

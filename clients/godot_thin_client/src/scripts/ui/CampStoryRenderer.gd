@@ -3,9 +3,9 @@ extends RefCounted
 
 ## **THE CAMP-UNDER-ATTACK MARKS ON THE MAP** (`docs/plan_battles.md`, "Camp under attack"), in the marker family
 ## (`.claude/rules/client/map-markers.md`): a dashed REACH RING round a camp an army is closing on and an ARROW from
-## the army toward it, the occupier's FLAG over an occupied camp, and a BATTLEFIELD mark on a hex where a battle was
-## fought, for `HudCampStoryVocab.BATTLEFIELD_MARK_TURNS` turns. MapView owns one and calls `draw_marks` after the unit
-## symbols. The model is the story controller's `map_story()` (`{closing, occupied, battlefields}`), pushed whole.
+## the army toward it, the occupier's FLAG over an occupied camp, and a BATTLE mark (crossed swords, constant screen size) on
+## every hex holding a battle this turn. MapView owns one and calls `draw_marks` after the unit
+## symbols. The model is the story controller's `map_story()` (`{closing, occupied, battlefields: [{id, tile}]}`), pushed whole.
 
 var _view: MapView
 var _story: Dictionary = {}
@@ -26,17 +26,13 @@ func draw_marks(radius: float, origin: Vector2) -> void:
 	if _story.is_empty():
 		return
 	var step := sqrt(3.0) * radius
+	var marked: Dictionary = {}
 	for variant in _story.get("battlefields", []):
-		var entry: Dictionary = variant
-		var tile: Vector2i = entry["tile"]
-		var center: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin)
-		var fade := clampf(float(entry["turns_left"]) / float(HudCampStoryVocab.BATTLEFIELD_MARK_TURNS + 1), 0.0, 1.0)
-		var ink := Color(HudStyle.DANGER, HudCampStoryVocab.BATTLEFIELD_MARK_ALPHA * fade)
-		_view.draw_arc(center, radius * HudCampStoryVocab.BATTLEFIELD_RING_RADIUS_SHARE, 0.0, TAU, 32, ink,
-			HudCampStoryVocab.BATTLEFIELD_RING_WIDTH)
-		var arm := radius * HudCampStoryVocab.BATTLEFIELD_RING_RADIUS_SHARE * 0.5
-		_view.draw_line(center + Vector2(-arm, -arm), center + Vector2(arm, arm), ink, HudCampStoryVocab.BATTLEFIELD_RING_WIDTH)
-		_view.draw_line(center + Vector2(-arm, arm), center + Vector2(arm, -arm), ink, HudCampStoryVocab.BATTLEFIELD_RING_WIDTH)
+		var tile: Vector2i = (variant as Dictionary)["tile"]
+		if marked.has(tile):
+			continue
+		marked[tile] = true
+		_draw_battle_mark(battle_mark_geometry(_view._hex_center_wrapped(tile.x, tile.y, radius, origin), radius))
 	for variant in _story.get("closing", []):
 		var entry: Dictionary = variant
 		var from_tile: Vector2i = entry["from"]
@@ -48,6 +44,28 @@ func draw_marks(radius: float, origin: Vector2) -> void:
 	for tile_variant in _story.get("occupied", []):
 		var tile: Vector2i = tile_variant
 		_draw_flag(_view._hex_center_wrapped(tile.x, tile.y, radius, origin), radius)
+
+## Where the battle mark sits and how big it is: `{center, radius}` in screen pixels. The radius is a constant, so the mark
+## is the same size at every zoom; only its anchor follows the hex.
+static func battle_mark_geometry(hex_center: Vector2, hex_radius: float) -> Dictionary:
+	return {"center": hex_center + Vector2(1.0, -1.0) * hex_radius * HudCampStoryVocab.BATTLE_MARK_OFFSET_SHARE,
+		"radius": HudCampStoryVocab.BATTLE_MARK_RADIUS_PX}
+
+## **THE BATTLE MARK**: crossed swords on a dark disc ringed in danger red, drawn whole at full strength (no tint, no fade).
+func _draw_battle_mark(geometry: Dictionary) -> void:
+	var center: Vector2 = geometry["center"]
+	var size: float = geometry["radius"]
+	_view.draw_circle(center, size, Color(HudStyle.GROUND, HudCampStoryVocab.BATTLE_MARK_DISC_ALPHA))
+	_view.draw_arc(center, size, 0.0, TAU, 32, HudStyle.DANGER, HudCampStoryVocab.BATTLE_MARK_RING_WIDTH)
+	var reach := size * HudCampStoryVocab.BATTLE_MARK_BLADE_SHARE
+	var guard := size * HudCampStoryVocab.BATTLE_MARK_GUARD_SHARE
+	for slant in [-1.0, 1.0]:
+		var blade := Vector2(reach, reach * slant)
+		_view.draw_line(center - blade, center + blade, HudStyle.INK, HudCampStoryVocab.BATTLE_MARK_BLADE_WIDTH)
+		# The crossguard sits across each blade a third of the way from its hilt.
+		var guard_at := center - blade * (1.0 / 3.0)
+		var across := Vector2(blade.y, -blade.x).normalized() * guard
+		_view.draw_line(guard_at - across, guard_at + across, HudStyle.WARN, HudCampStoryVocab.BATTLE_MARK_GUARD_WIDTH)
 
 func _draw_dashed_ring(center: Vector2, ring_radius: float, ink: Color) -> void:
 	var dashes := maxi(int(TAU * ring_radius / (HudCampStoryVocab.REACH_RING_DASH * 2.0)), 8)
