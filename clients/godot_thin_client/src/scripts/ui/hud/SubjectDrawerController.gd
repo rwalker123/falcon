@@ -209,7 +209,12 @@ func _render_army_drawer() -> void:
             HudWidgets.clear_children(_allocation_panel)
             _allocation_panel.visible = false
         return
-    _occupant_detail.text = DetailFormat.detail_bbcode(HudArmyVocab.sighted_card_lines(army, _band_labor.current_turn()))
+    # The certainty bar rides the count row; the row's hover is the meter's sentence.
+    var ctx := DetailFormat.Context.new()
+    ctx.row_tooltips[HudArmyVocab.sighted_count_key(army)] = HudArmyVocab.SIGHTED_CARD_CERTAINTY_TOOLTIP
+    _occupant_detail.text = DetailFormat.detail_bbcode(
+        HudArmyVocab.sighted_card_lines(army, _band_labor.current_turn()), ctx)
+    DetailFormat.wire_row_hovers(_occupant_detail, ctx)
     if _allocation_panel == null:
         return
     HudWidgets.clear_children(_allocation_panel)

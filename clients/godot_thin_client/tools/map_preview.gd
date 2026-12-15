@@ -8406,22 +8406,22 @@ func _symbol_sighted() -> Array:
 	return [
 		{"unit": SYMBOL_ASSEMBLING_SIGHTED_UNIT, "faction": SYMBOL_ASSEMBLING_SIGHTED_FACTION, "unit_name": "Raising host",
 			"people_name": "Red Fen", "x": SYMBOL_ASSEMBLING_SIGHTED_TILE.x, "y": SYMBOL_ASSEMBLING_SIGHTED_TILE.y,
-			"size": SYMBOL_ASSEMBLING_SIZE, "first_seen_turn": SYMBOL_TURN, "level": 1, "level_word": "Company",
+			"size_low": SYMBOL_ASSEMBLING_SIZE, "size_high": SYMBOL_ASSEMBLING_SIZE, "first_seen_turn": SYMBOL_TURN, "level": 1, "level_word": "Company",
 			"status": HudArmyVocab.STATUS_ASSEMBLING, "prev_x": SYMBOL_ASSEMBLING_SIGHTED_TILE.x,
 			"prev_y": SYMBOL_ASSEMBLING_SIGHTED_TILE.y, "in_sight": true, "last_seen_turn": SYMBOL_TURN,
 			"kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY},
 		{"unit": 101, "faction": 1, "unit_name": "Raiders", "people_name": "Red Fen", "x": SYMBOL_RAIDER_TILE.x,
-			"y": SYMBOL_RAIDER_TILE.y, "size": 18, "first_seen_turn": 14, "level": 1, "level_word": "Company",
+			"y": SYMBOL_RAIDER_TILE.y, "size_low": 18, "size_high": 18, "first_seen_turn": 14, "level": 1, "level_word": "Company",
 			"status": "marching", "prev_x": SYMBOL_RAIDER_TILE.x - 1, "prev_y": SYMBOL_RAIDER_TILE.y,
 			"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY},
 		{"unit": 102, "faction": 2, "unit_name": "Stone Ward", "people_name": "Cairn", "x": SYMBOL_LAST_SEEN_TILE.x,
-			"y": SYMBOL_LAST_SEEN_TILE.y, "size": 25, "first_seen_turn": 8, "level": 2, "level_word": "Host",
+			"y": SYMBOL_LAST_SEEN_TILE.y, "size_low": 25, "size_high": 25, "first_seen_turn": 8, "level": 2, "level_word": "Host",
 			"status": "arrived", "prev_x": SYMBOL_LAST_SEEN_TILE.x, "prev_y": SYMBOL_LAST_SEEN_TILE.y,
 			"in_sight": false, "last_seen_turn": SYMBOL_TURN - SYMBOL_LAST_SEEN_AGO,
 			"kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY},
 		{"unit": SYMBOL_SEEN_SCOUT_UNIT, "faction": SYMBOL_SEEN_SCOUT_FACTION, "unit_name": "Cairn Scouts",
 			"people_name": "Cairn", "x": SYMBOL_SEEN_SCOUT_TILE.x, "y": SYMBOL_SEEN_SCOUT_TILE.y,
-			"size": SYMBOL_SCOUT_SIZE, "first_seen_turn": 18, "level": 0, "level_word": "recon",
+			"size_low": SYMBOL_SCOUT_SIZE, "size_high": SYMBOL_SCOUT_SIZE, "first_seen_turn": 18, "level": 0, "level_word": "recon",
 			"status": "following", "prev_x": SYMBOL_SEEN_SCOUT_TILE.x, "prev_y": SYMBOL_SEEN_SCOUT_TILE.y,
 			"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_SCOUTS},
 	]
@@ -8746,7 +8746,7 @@ const FAR_STACK_SIGHTED_SIZE := 14
 
 func _far_stack_sighted(hex: Vector2i) -> Array:
 	return [{"unit": FAR_STACK_SIGHTED_UNIT, "faction": FAR_STACK_SIGHTED_FACTION, "unit_name": "Raiders",
-		"people_name": "Red Fen", "x": hex.x, "y": hex.y, "size": FAR_STACK_SIGHTED_SIZE, "first_seen_turn": SYMBOL_TURN - 1,
+		"people_name": "Red Fen", "x": hex.x, "y": hex.y, "size_low": FAR_STACK_SIGHTED_SIZE, "size_high": FAR_STACK_SIGHTED_SIZE, "first_seen_turn": SYMBOL_TURN - 1,
 		"level": 1, "level_word": "Company", "status": "marching", "prev_x": hex.x - 1, "prev_y": hex.y,
 		"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}]
 
@@ -8827,7 +8827,7 @@ const CENTRE_OWN_LONE_ID := 28
 
 func _centre_sighted(unit: int, tile: Vector2i) -> Dictionary:
 	return {"unit": unit, "faction": CENTRE_ENEMY_FACTION, "unit_name": "Raiders", "people_name": "Rookhollow",
-		"x": tile.x, "y": tile.y, "size": FAR_STACK_SIGHTED_SIZE, "first_seen_turn": SYMBOL_TURN - 1, "level": 1,
+		"x": tile.x, "y": tile.y, "size_low": FAR_STACK_SIGHTED_SIZE, "size_high": FAR_STACK_SIGHTED_SIZE, "first_seen_turn": SYMBOL_TURN - 1, "level": 1,
 		"level_word": "Company", "status": "marching", "prev_x": tile.x - 1, "prev_y": tile.y, "in_sight": true,
 		"last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}
 
@@ -9254,7 +9254,7 @@ func _display_readiness_scenario(dims: Vector2i, warriors: int = GUARD_WANT) -> 
 	_display_snapshot(snapshot)
 	_map.set_army_units(_readiness_army(warriors))
 	_map.set_sighted_armies([{"unit": GUARD_ENEMY_UNIT, "faction": 1, "unit_name": "Raiders", "people_name": "Red Fen",
-		"x": GUARD_ENEMY_TILE.x, "y": GUARD_ENEMY_TILE.y, "size": 18, "first_seen_turn": SYMBOL_TURN - 1, "level": 1,
+		"x": GUARD_ENEMY_TILE.x, "y": GUARD_ENEMY_TILE.y, "size_low": 18, "size_high": 18, "first_seen_turn": SYMBOL_TURN - 1, "level": 1,
 		"level_word": "Company", "status": "marching", "prev_x": GUARD_ENEMY_TILE.x - 1, "prev_y": GUARD_ENEMY_TILE.y,
 		"in_sight": true, "last_seen_turn": SYMBOL_TURN, "kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}])
 	_map.set_battle_rows([])
@@ -9442,7 +9442,7 @@ const SYMBOL_GATES_SIZE := 14
 
 func _symbol_gates_sighted() -> Array:
 	return [{"unit": SYMBOL_GATES_UNIT, "faction": SYMBOL_GATES_FACTION, "unit_name": "1st Ten", "people_name": "Rookhollow",
-		"x": SYMBOL_GATES_TILE.x, "y": SYMBOL_GATES_TILE.y, "size": SYMBOL_GATES_SIZE, "first_seen_turn": SYMBOL_TURN - 1,
+		"x": SYMBOL_GATES_TILE.x, "y": SYMBOL_GATES_TILE.y, "size_low": SYMBOL_GATES_SIZE, "size_high": SYMBOL_GATES_SIZE, "first_seen_turn": SYMBOL_TURN - 1,
 		"level": 1, "level_word": "Company", "status": HudArmyVocab.STATUS_AT_GATES, "prev_x": SYMBOL_GATES_TILE.x + 1,
 		"prev_y": SYMBOL_GATES_TILE.y, "in_sight": true, "last_seen_turn": SYMBOL_TURN,
 		"kind": UnitSymbolRenderer.SIGHTED_KIND_ARMY}]

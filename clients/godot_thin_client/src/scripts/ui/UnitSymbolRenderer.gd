@@ -301,7 +301,7 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 	for sight_variant in sighted:
 		var sight: Dictionary = sight_variant
 		var id := int(sight.get("unit", 0))
-		var size := int(sight.get("size", 0))
+		var size := HudArmyVocab.sighted_high(sight)
 		peak[id] = maxi(int(peak.get(id, 0)), size)
 		var tile := Vector2i(int(sight.get("x", 0)), int(sight.get("y", 0)))
 		var scouts := String(sight.get(SIGHTED_KIND_KEY, "")) == SIGHTED_KIND_SCOUTS

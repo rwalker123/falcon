@@ -397,7 +397,10 @@ fn the_event_fires_once_on_entry_and_again_after_leaving_and_re_entering() {
     assert_eq!(told.len(), 1, "once on entry, not every turn: {told:?}");
     let line = &told[0];
     assert!(line.contains(&format!("unit={}", rig.theirs.0)), "{line}");
-    assert!(line.contains("size=8"), "the visible size: {line}");
+    assert!(
+        line.contains("size_low=") && line.contains("size_high=") && !line.contains(" size="),
+        "the visible range, never the true count: {line}"
+    );
     assert!(
         line.contains(&format!("near_unit={}", rig.mine.0)),
         "names the player's nearest own away unit: {line}"
@@ -747,7 +750,7 @@ fn the_frame_carries_the_sighted_list_only_to_the_sighting_people() {
         .find(|row| row.unit == rig.theirs.0)
         .expect("the player's frame lists the sighted army");
     assert_eq!(row.faction, RIVAL.0);
-    assert_eq!(row.size, DRAFTED);
+    assert!(row.size_low <= DRAFTED && DRAFTED <= row.size_high);
     assert!(!row.unit_name.is_empty() && !row.people_name.is_empty());
     let camp = position_of(&rig.app, rig.home);
     assert_eq!((row.x, row.y), (camp.x, camp.y));
@@ -1429,7 +1432,7 @@ fn a_seen_recon_party_is_told_once_and_is_on_the_wire() {
         .find(|row| row.unit == key)
         .expect("listed");
     assert_eq!(row.kind, "scouts");
-    assert!(row.size > 0);
+    assert!(row.size_high > 0);
 }
 
 #[test]
@@ -1691,4 +1694,257 @@ fn war_party_max_on_the_frame_is_the_lesser_of_the_militia_and_the_workers_to_sp
     );
     war_party_at_unit(&mut rig.app, rig.home_id, 6, rig.rival_id.0, 0)
         .expect("a party of exactly war_party_max goes out");
+}
+
+// ---------------------------------------------------------------------------
+// What a sighting tells (#971)
+// ---------------------------------------------------------------------------
+
+/// The rival's party staged `distance` hexes east of the player's far away unit (the one eye),
+/// with the sight lever raised to cover it.
+fn stage_at(distance: u32) -> (Rig, Entity) {
+    let mut rig = rival_out();
+    let mine = own_unit_out_far(&mut rig);
+    let there = position_of(&rig.app, mine);
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let at = east_of(&rig.app, there, distance);
+    put(&mut rig.app, theirs, at);
+    let mut config = (*core_sim::CombatConfigHandle::default().get()).clone();
+    config.war.unit_sight_tiles = config.war.unit_sight_tiles.max(distance);
+    rig.app
+        .world
+        .insert_resource(core_sim::CombatConfigHandle::new(std::sync::Arc::new(
+            config,
+        )));
+    (rig, theirs)
+}
+
+fn sweep(app: &mut App) {
+    next_turn(app);
+    sight(app);
+}
+
+fn width_of(army: &core_sim::army::sighting::SightedArmy) -> u32 {
+    army.size_high - army.size_low
+}
+
+#[test]
+fn the_count_range_narrows_each_turn_in_sight_and_is_exact_at_full_certainty() {
+    let (mut rig, _) = stage_at(1);
+    let mut widths = Vec::new();
+    for _ in 0..6 {
+        sweep(&mut rig.app);
+        let army = entry(&rig.app, rig.theirs).expect("sighted");
+        assert!(
+            army.size_low <= army.size && army.size <= army.size_high,
+            "the true size {} is inside {}..{}",
+            army.size,
+            army.size_low,
+            army.size_high
+        );
+        widths.push((width_of(&army), army.certainty));
+    }
+    assert!(
+        widths
+            .windows(2)
+            .all(|w| w[1].0 <= w[0].0 && w[1].1 > w[0].1 - 1e-6),
+        "never widens as certainty builds: {widths:?}"
+    );
+    assert!(widths[0].0 > 0, "liveness: the first look is a real range");
+    let last = entry(&rig.app, rig.theirs).unwrap();
+    assert_eq!(last.certainty, 1.0);
+    assert_eq!((last.size_low, last.size_high), (last.size, last.size));
+}
+
+#[test]
+fn the_range_does_not_flicker_between_turns_at_a_given_certainty() {
+    let (mut rig, _) = stage_at(1);
+    sweep(&mut rig.app);
+    let first = entry(&rig.app, rig.theirs).unwrap();
+    // Same certainty again (lever off for gain): rebuild with no gain and compare.
+    let mut config = (*core_sim::CombatConfigHandle::default().get()).clone();
+    config.war.intel_gain_per_turn = 0.0;
+    rig.app
+        .world
+        .insert_resource(core_sim::CombatConfigHandle::new(std::sync::Arc::new(
+            config,
+        )));
+    sweep(&mut rig.app);
+    let second = entry(&rig.app, rig.theirs).unwrap();
+    assert_eq!(first.certainty, second.certainty);
+    assert_eq!(
+        (first.size_low, first.size_high),
+        (second.size_low, second.size_high)
+    );
+}
+
+#[test]
+fn a_nearer_eye_gains_certainty_faster() {
+    let (mut near, _) = stage_at(1);
+    let (mut far, _) = stage_at(2);
+    sweep(&mut near.app);
+    sweep(&mut far.app);
+    let near_certainty = entry(&near.app, near.theirs).unwrap().certainty;
+    let far_certainty = entry(&far.app, far.theirs).unwrap().certainty;
+    assert!(far_certainty > 0.0, "liveness: a farther eye still learns");
+    assert!(near_certainty > far_certainty);
+}
+
+#[test]
+fn weapons_are_read_from_two_hexes_and_not_from_three() {
+    let war = core_sim::CombatConfigHandle::default().get().war.clone();
+    assert_eq!((war.intel_weapons_tiles, war.intel_wounded_tiles), (2, 1));
+    let (mut two, _) = stage_at(2);
+    sweep(&mut two.app);
+    let army = entry(&two.app, two.theirs).unwrap();
+    assert!(army.weapons_seen_turn.is_some());
+    assert!(
+        !army.weapons.is_empty(),
+        "liveness: the party carries weapons"
+    );
+    let (mut three, _) = stage_at(3);
+    sweep(&mut three.app);
+    let army = entry(&three.app, three.theirs).expect("in sight at 3 under the raised lever");
+    assert!(army.weapons_seen_turn.is_none());
+    assert!(army.weapons.is_empty());
+}
+
+#[test]
+fn the_wounded_are_read_from_one_hex_only() {
+    let wound = |rig: &mut Rig, party: Entity| {
+        rig.app
+            .world
+            .get_mut::<PopulationCohort>(party)
+            .unwrap()
+            .wounds
+            .add(Scalar::from_u32(2), Scalar::from_u32(2), 3);
+    };
+    let (mut one, party) = stage_at(1);
+    wound(&mut one, party);
+    sweep(&mut one.app);
+    let army = entry(&one.app, one.theirs).unwrap();
+    assert_eq!(army.wounded, 2);
+    assert!(army.wounded_seen_turn.is_some());
+    let (mut two, party) = stage_at(2);
+    wound(&mut two, party);
+    sweep(&mut two.app);
+    let army = entry(&two.app, two.theirs).unwrap();
+    assert_eq!(army.wounded, 0);
+    assert!(army.wounded_seen_turn.is_none());
+}
+
+#[test]
+fn orders_appear_only_after_the_follow_turns_of_a_recon_party() {
+    let war = core_sim::CombatConfigHandle::default().get().war.clone();
+    let mut rig = rival_out();
+    let camp = position_of(&rig.app, rig.home);
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("a party");
+    let army_at = east_of(&rig.app, camp, FAR_TILES);
+    put(&mut rig.app, theirs, army_at);
+    let scout_at = east_of(&rig.app, camp, FAR_TILES - 2);
+    let target = rig.theirs;
+    spawn_follower(&mut rig, scout_at, target);
+    let battle = core_sim::CombatConfigHandle::default().get().battle.clone();
+    let truth = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .effective_orders(rig.theirs, &battle)
+        .0;
+    let mut seen = Vec::new();
+    for _ in 0..war.intel_pursuit_follow_turns + 1 {
+        sweep(&mut rig.app);
+        let army = entry(&rig.app, rig.theirs).expect("sighted");
+        seen.push((
+            army.followed_turns,
+            army.stance.is_some(),
+            army.front.is_some(),
+            army.pursue.is_some(),
+        ));
+        if army.stance.is_some() {
+            assert_eq!(army.stance, Some(truth.defence_share));
+        }
+    }
+    for (turns, stance, front, pursue) in seen {
+        assert_eq!(
+            stance,
+            turns >= war.intel_stance_follow_turns,
+            "stance at {turns}"
+        );
+        assert_eq!(
+            front,
+            turns >= war.intel_front_follow_turns,
+            "front at {turns}"
+        );
+        assert_eq!(
+            pursue,
+            turns >= war.intel_pursuit_follow_turns,
+            "pursuit at {turns}"
+        );
+    }
+}
+
+#[test]
+fn orders_are_never_learned_without_a_following_recon_party() {
+    let (mut rig, _) = stage_at(1);
+    for _ in 0..6 {
+        sweep(&mut rig.app);
+    }
+    let army = entry(&rig.app, rig.theirs).unwrap();
+    assert_eq!(army.followed_turns, 0);
+    assert!(army.stance.is_none() && army.front.is_none() && army.pursue.is_none());
+    assert!(army.orders_seen_turn.is_none());
+}
+
+#[test]
+fn a_last_seen_entry_keeps_its_facts_and_their_turns_frozen() {
+    let (mut rig, theirs) = stage_at(1);
+    for _ in 0..2 {
+        sweep(&mut rig.app);
+    }
+    let seen = entry(&rig.app, rig.theirs).unwrap();
+    assert!(seen.weapons_seen_turn.is_some() && seen.wounded_seen_turn.is_some());
+    let camp = position_of(&rig.app, rig.home);
+    let away = east_of(&rig.app, camp, FAR_TILES * 2);
+    put(&mut rig.app, theirs, away);
+    for _ in 0..2 {
+        sweep(&mut rig.app);
+        let last = entry(&rig.app, rig.theirs).expect("kept last seen");
+        assert!(!last.in_sight);
+        assert_eq!(last.certainty, seen.certainty);
+        assert_eq!(
+            (last.size_low, last.size_high),
+            (seen.size_low, seen.size_high)
+        );
+        assert_eq!(last.weapons, seen.weapons);
+        assert_eq!(last.weapons_seen_turn, seen.weapons_seen_turn);
+        assert_eq!(last.wounded_seen_turn, seen.wounded_seen_turn);
+    }
+}
+
+#[test]
+fn the_wire_carries_the_range_and_never_the_true_size() {
+    let (mut rig, _) = stage_at(2);
+    sweep(&mut rig.app);
+    let army = entry(&rig.app, rig.theirs).unwrap();
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row = frame
+        .sighted_armies
+        .iter()
+        .find(|row| row.unit == rig.theirs.0)
+        .expect("listed");
+    assert_eq!(
+        (row.size_low, row.size_high),
+        (army.size_low, army.size_high)
+    );
+    assert!(row.size_high > row.size_low, "liveness: an unsure range");
+    assert!(row.size_low <= army.size && army.size <= row.size_high);
+    assert_eq!(row.certainty, army.certainty);
+    assert!(row.has_weapons && !row.weapons.is_empty());
+    assert!(!row.weapons[0].name.is_empty());
+    assert!(!row.has_wounded && !row.has_stance && !row.has_front && !row.has_pursue);
+    // The feed line must not leak the count either: it reads the range.
+    let told = sightings_told(&rig.app, PLAYER);
+    assert!(told.iter().all(|d| !d.contains(" size=")), "{told:?}");
+    assert!(told.iter().any(|d| d.contains("size_low=")), "{told:?}");
 }

@@ -136,6 +136,24 @@ pub struct WarConfig {
     pub conquest_grievance: f32,
     /// Share of a march's warriors that desert each turn it has no food. In `[0, 1]`.
     pub starving_desertion_share: f32,
+    /// Certainty a people gains of an enemy army per turn it is in sight at distance 1 (`army::sighting`).
+    /// In `[0, 1]`.
+    pub intel_gain_per_turn: f32,
+    /// Each hex of distance beyond 1 multiplies the certainty gain by this. In `[0, 1]`.
+    pub intel_gain_falloff: f32,
+    /// Share of an army's size the published count range spans on each side at certainty 0.
+    /// Finite, `>= 0`.
+    pub intel_count_spread: f32,
+    /// Hexes within which the nearest eye reads an army's weapons.
+    pub intel_weapons_tiles: u32,
+    /// Hexes within which the nearest eye reads an army's wounded.
+    pub intel_wounded_tiles: u32,
+    /// Sweeps a recon party must have followed an army before its stance is known.
+    pub intel_stance_follow_turns: u32,
+    /// Sweeps a recon party must have followed an army before its front order is known.
+    pub intel_front_follow_turns: u32,
+    /// Sweeps a recon party must have followed an army before its pursuit is known.
+    pub intel_pursuit_follow_turns: u32,
 }
 
 impl WarConfig {
@@ -193,6 +211,9 @@ impl WarConfig {
             true,
         )?;
         require_non_negative_finite("war.captives_per_warrior", self.captives_per_warrior)?;
+        require_unit_range("war.intel_gain_per_turn", self.intel_gain_per_turn, true)?;
+        require_unit_range("war.intel_gain_falloff", self.intel_gain_falloff, true)?;
+        require_non_negative_finite("war.intel_count_spread", self.intel_count_spread)?;
         require_unit_range("war.raze_burn_share", self.raze_burn_share, true)?;
         require_unit_range("war.conquest_grievance", self.conquest_grievance, true)?;
         require_unit_range(

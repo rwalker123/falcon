@@ -156,8 +156,6 @@ pub struct SightedArmyState {
     pub people_name: String,
     pub x: u32,
     pub y: u32,
-    /// Its warriors, as the viewer sees them.
-    pub size: u32,
     /// The turn it entered the viewer's sighting.
     pub first_seen_turn: u64,
     /// The unit's level index (as `UnitState.level`). Appended.
@@ -194,4 +192,58 @@ pub struct SightedArmyState {
     /// What was sighted: `"army"` or `"scouts"` (a recon party).
     #[serde(default)]
     pub kind: String,
+    /// The count range the viewer's people publishes of its size (the true count lies inside; equal
+    /// at full certainty). The exact size is never on the wire.
+    #[serde(default)]
+    pub size_low: u32,
+    #[serde(default)]
+    pub size_high: u32,
+    /// How well the viewer's people knows it, `0..=1`.
+    #[serde(default)]
+    pub certainty: f32,
+    /// The weapons last read (valid when `has_weapons`) and the turn they were read.
+    #[serde(default)]
+    pub weapons: Vec<SightedWeaponState>,
+    #[serde(default)]
+    pub has_weapons: bool,
+    #[serde(default)]
+    pub weapons_seen_turn: u64,
+    /// Its wounded last read (valid when `has_wounded`) and the turn.
+    #[serde(default)]
+    pub wounded: u32,
+    #[serde(default)]
+    pub has_wounded: bool,
+    #[serde(default)]
+    pub wounded_seen_turn: u64,
+    /// Sweeps a recon party of the viewer's has followed it.
+    #[serde(default)]
+    pub followed_turns: u32,
+    /// Its stance (defence share), valid when `has_stance`.
+    #[serde(default)]
+    pub has_stance: bool,
+    #[serde(default)]
+    pub defence_share: f32,
+    /// Its front order word (as `UnitState.front_order`), valid when `has_front`.
+    #[serde(default)]
+    pub has_front: bool,
+    #[serde(default)]
+    pub front_order: String,
+    /// Whether it pursues a broken group, valid when `has_pursue`.
+    #[serde(default)]
+    pub has_pursue: bool,
+    #[serde(default)]
+    pub pursue: bool,
+    /// The turn its orders were last read.
+    #[serde(default)]
+    pub orders_seen_turn: u64,
+}
+
+/// **One weapon item a sighted army was read to hold.**
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct SightedWeaponState {
+    /// The equipment item id.
+    pub item: String,
+    /// Its display name.
+    pub name: String,
+    pub count: u32,
 }

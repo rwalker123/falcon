@@ -34,11 +34,11 @@ func _units() -> Array:
 func _sighted() -> Array:
 	return [
 		{"unit": ENEMY_UNIT, "faction": 2, "unit_name": "Riverfolk Spears", "people_name": "Riverfolk",
-			"x": ENEMY_TILE.x, "y": ENEMY_TILE.y, "size": 12, "first_seen_turn": TURN - 3, "level": 1,
+			"x": ENEMY_TILE.x, "y": ENEMY_TILE.y, "size_low": 12, "size_high": 12, "first_seen_turn": TURN - 3, "level": 1,
 			"level_word": "Platoon", "status": "marching", "prev_x": ENEMY_TILE.x - 1, "prev_y": ENEMY_TILE.y,
 			"in_sight": true, "last_seen_turn": TURN},
 		{"unit": GHOST_UNIT, "faction": 2, "unit_name": "Reed Scouts", "people_name": "Riverfolk",
-			"x": GHOST_TILE.x, "y": GHOST_TILE.y, "size": 4, "first_seen_turn": TURN - 9, "level": 0,
+			"x": GHOST_TILE.x, "y": GHOST_TILE.y, "size_low": 4, "size_high": 4, "first_seen_turn": TURN - 9, "level": 0,
 			"level_word": "Squad", "status": "arrived", "prev_x": GHOST_TILE.x, "prev_y": GHOST_TILE.y,
 			"in_sight": false, "last_seen_turn": TURN - GHOST_AGO},
 	]
@@ -79,8 +79,9 @@ func run(harness) -> void:
 	h._assert_hud("unit hex: a last-seen army offers no Attack", _find_button(h._hud, "ArmyAttackButton") == null
 		or not _find_button(h._hud, "ArmyAttackButton").is_visible_in_tree())
 	var lines := HudArmyVocab.sighted_card_lines(_sighted()[1], TURN)
-	h._assert_hud("unit hex: the card says '%s'" % (HudArmyVocab.SIGHTED_CARD_LAST_SEEN_FORMAT % GHOST_AGO),
-		lines.has("%s: %s" % [HudArmyVocab.SIGHTED_CARD_SEEN_KEY, HudArmyVocab.SIGHTED_CARD_LAST_SEEN_FORMAT % GHOST_AGO]))
+	var last_seen := HudArmyVocab.SIGHTED_CARD_LAST_SEEN_TURN_FORMAT % (TURN - GHOST_AGO)
+	h._assert_hud("unit hex: the card says '%s'" % last_seen,
+		lines.has("%s: %s" % [HudArmyVocab.SIGHTED_CARD_SEEN_KEY, last_seen]))
 	await h._save("unit_hex_last_seen")
 	var heading := HudArmyVocab.sighted_card_lines(_sighted()[0], TURN)
 	h._assert_hud("unit hex: a moving army's card names its heading",

@@ -401,7 +401,7 @@ static func units_on_tile(units: Array, sighted: Array, x: int, y: int) -> Array
 			continue
 		rows.append({"side": HudArmyVocab.SIDE_OTHER, "id": int(sight.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)),
 			"name": String(sight.get(HudArmyVocab.SIGHTED_NAME_KEY, "")),
-			"warriors": int(sight.get(HudArmyVocab.SIGHTED_SIZE_KEY, 0)),
+			"warriors": HudArmyVocab.sighted_high(sight), "warriors_low": HudArmyVocab.sighted_low(sight),
 			"level_word": String(sight.get("level_word", "")), "status": "", "unit": sight})
 	return rows
 
@@ -481,13 +481,15 @@ static func armies_on_tile(units: Array, sighted: Array, x: int, y: int) -> Arra
 		if people == "":
 			people = HudArmyVocab.SIGHTED_CARD_PEOPLE_FALLBACK
 		var total := 0
+		var total_low := 0
 		var sights: Array = []
 		for row in group:
 			total += int(row["warriors"])
+			total_low += int(row["warriors_low"])
 			sights.append(row["unit"])
 		rows.append({"side": HudArmyVocab.SIDE_OTHER, "key": HudArmyVocab.OTHER_ARMY_KEY_PREFIX + str(faction),
 			"faction": faction, "id": int((group[0] as Dictionary)["id"]),
-			"name": HudArmyVocab.OTHER_ARMY_ROW_FORMAT % people, "warriors": total, "count": group.size(),
+			"name": HudArmyVocab.OTHER_ARMY_ROW_FORMAT % people, "warriors": total, "warriors_low": total_low, "count": group.size(),
 			"unit": (group[0] as Dictionary)["unit"], "sighted": sights})
 	return rows
 

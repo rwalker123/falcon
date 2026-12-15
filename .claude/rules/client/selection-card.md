@@ -1204,6 +1204,18 @@ sight / last seen N turns ago. The row has no icon: no symbol reads as a leader,
 Choosing mine lights `HudSelectionState.SUBJECT_ARMY` holding my row — a short card (`HudArmyVocab.own_card_lines`: Army, Soldiers, Units when more than one, Status when shared; no Attack) — and opens the order of battle on the row's unit (`army_unit_requested` →
 `OrderOfBattleController.show_unit`), from the map ring stop and the panel row alike; rows are lit by `ArmyTree.occupant_key` match on both sides. `refresh_army` leaves an own army alone; `refresh_own_army` (called from `Hud.update_army`) re-selects it while my units remain on its hex and falls back to the land when none do. Choosing another people's lights `SUBJECT_ARMY` too: a read-only
 drawer card for that people's FIRST sighted unit (`HudArmyVocab.sighted_card_lines`) with `Attack` while it is in sight.
+**THE ENEMY-ARMY CARD SHOWS WHAT SCOUTING HAS LEARNED** (`docs/plan_battles.md` → "Decided: what a sighting tells (#971)"), and it is the ONE card
+reached three ways: the tile card's army row, the warning card's and the At-the-gates card's *See their army ›* link (`CampThreatCard.see_army_requested` →
+`CampStoryController.see_army_requested` → `Hud.show_sighted_army`, which asks the map to select the army's hex, then `SelectionCardController.show_sighted_army`
+lights the card; `CampStoryController` finds the sighted entry first, so a unit gone from the list emits nothing and the card, rebuilt each refresh, drops the
+link). The wire has no `size`: the count is `size_low`..`size_high`, shown by `HudArmyVocab.range_text` as `N` when equal else `L–H` (en dash); numeric uses
+(odds, symbol peaks, the army row's `warriors`) read `size_high`, and `ArmyTree` rows carry `warriors_low` beside it. `sighted_card_lines` top to bottom: name,
+people, level, count, status, heading, `Closing` (turns from the camp, in sight only), `Seen` (`Last seen turn T` out of sight), then — armies only, never recon —
+one `Weapon:` row per weapon (`Name ×count`) or the muted `Weapons: get closer to see them.`, `Wounded:` or its muted unknown line, and the orders
+(`Stance` as `N% defence`, `Front line`, `If they break` — the player's own unit-orders words) each only when its `has_*` flag is set. What is still unknown
+reads `Send recon to follow them to learn their orders.`, or `Followed N turns` once `followed_turns > 0`. A fact read before the current turn carries
+`(seen turn T)` (`with_seen_turn`). Muted lines are those ending in a full stop or lacking a `: `, which is how `DetailFormat._split_kv` tells sentences from rows.
+The certainty bar is a five-cell `HudFormat.meter_bar` on the count row itself (`Soldiers  11–13 ▰▰▰▱▱`), so it shows on a last-seen card too; the row's hover is `SIGHTED_CARD_CERTAINTY_TOOLTIP`, wired through `DetailFormat.Context.row_tooltips`. The wounded value is the bare count (`2`, `2 (seen turn 40)`). Chapter: `ui_preview/chapters/enemy_army_card.gd`.
 A hex with exactly one army row and no band selects it on arrival. A row click emits
 `roster_occupant_selected("army", ArmyTree.occupant_key(row))`, which re-anchors the map's select-then-cycle on the army
 and clears its band/herd ids, so the next snapshot's `refresh_selection_payload` cannot restore a stale band over the

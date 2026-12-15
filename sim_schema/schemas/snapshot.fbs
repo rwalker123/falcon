@@ -7348,8 +7348,16 @@ table UnitState {
 }
 
 // ONE ARMY OF ANOTHER PEOPLE THE VIEWER'S PEOPLE HAS SIGHTED (docs/plan_battles.md "Armies that meet
-// on the way"). VIEWER-SCOPED: the viewer's own people's sighted set only. `size` is the unit's
-// warriors; `firstSeenTurn` is the turn it entered sight.
+// on the way"; "Decided: what a sighting tells"). VIEWER-SCOPED: the viewer's own people's sighted set
+// only. The unit's exact size is never published: `sizeLow`..`sizeHigh` is the range the viewer's
+// people has narrowed it to. `firstSeenTurn` is the turn it entered sight.
+// A WEAPON ONE SIGHTED ARMY WAS READ TO HOLD (item id, display name, units).
+table SightedWeaponState {
+  item:string;
+  name:string;
+  count:uint = 0;
+}
+
 table SightedArmyState {
   unit:ulong = 0;
   faction:uint = 0;
@@ -7357,7 +7365,6 @@ table SightedArmyState {
   peopleName:string;
   x:uint = 0;
   y:uint = 0;
-  size:uint = 0;
   firstSeenTurn:ulong = 0;
   // Appended: the unit's level index and its people's naming-ladder word for it (as `UnitState`
   // carries); its status word (`UnitState.status`: marching / arrived / engaged / returning /
@@ -7377,9 +7384,31 @@ table SightedArmyState {
   towardBandName:string;
   hexesAway:uint = 0;
   turnsToReach:uint = 0;
-  // Appended: what was sighted, "army" or "scouts" (a recon party following an army; `size` is then its
-  // working hands and `levelWord` reads "recon").
+  // Appended: what was sighted, "army" or "scouts" (a recon party following an army; its size range is
+  // then its working hands and `levelWord` reads "recon").
   kind:string;
+  // Appended: what the viewer's people knows. The count range (the true count lies inside; equal at
+  // certainty 1), the certainty (0..1), the weapons last read (valid when `hasWeapons`) and the turn,
+  // the wounded last read (valid when `hasWounded`) and the turn, the sweeps a recon party of the
+  // viewer's has followed it, and the orders read off a following recon party (stance as the defence
+  // share, front order as `UnitState.frontOrder` words, pursuit) with the turn they were read.
+  sizeLow:uint = 0;
+  sizeHigh:uint = 0;
+  certainty:float = 0;
+  weapons:[SightedWeaponState];
+  hasWeapons:bool = false;
+  weaponsSeenTurn:ulong = 0;
+  wounded:uint = 0;
+  hasWounded:bool = false;
+  woundedSeenTurn:ulong = 0;
+  followedTurns:uint = 0;
+  hasStance:bool = false;
+  defenceShare:float = 0;
+  hasFront:bool = false;
+  frontOrder:string;
+  hasPursue:bool = false;
+  pursue:bool = false;
+  ordersSeenTurn:ulong = 0;
 }
 
 table ArmySection {

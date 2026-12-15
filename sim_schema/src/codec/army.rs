@@ -2,7 +2,8 @@
 
 use crate::codec::{decode_strings, map_rows, map_rows_if_present, text, FbBuilder};
 use crate::state::army::{
-    ArmyLearningState, OccupationState, SightedArmyState, UnitItemState, UnitState,
+    ArmyLearningState, OccupationState, SightedArmyState, SightedWeaponState, UnitItemState,
+    UnitState,
 };
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -281,6 +282,24 @@ fn create_sighted<'a>(
             let status = builder.create_string(&army.status);
             let toward_name = builder.create_string(&army.toward_band_name);
             let kind = builder.create_string(&army.kind);
+            let front_order = builder.create_string(&army.front_order);
+            let weapon_offsets: Vec<_> = army
+                .weapons
+                .iter()
+                .map(|weapon| {
+                    let item = builder.create_string(&weapon.item);
+                    let name = builder.create_string(&weapon.name);
+                    fb::SightedWeaponState::create(
+                        builder,
+                        &fb::SightedWeaponStateArgs {
+                            item: Some(item),
+                            name: Some(name),
+                            count: weapon.count,
+                        },
+                    )
+                })
+                .collect();
+            let weapons = builder.create_vector(&weapon_offsets);
             fb::SightedArmyState::create(
                 builder,
                 &fb::SightedArmyStateArgs {
@@ -290,7 +309,6 @@ fn create_sighted<'a>(
                     peopleName: Some(people_name),
                     x: army.x,
                     y: army.y,
-                    size: army.size,
                     firstSeenTurn: army.first_seen_turn,
                     level: army.level,
                     levelWord: Some(level_word),
@@ -304,6 +322,23 @@ fn create_sighted<'a>(
                     hexesAway: army.hexes_away,
                     turnsToReach: army.turns_to_reach,
                     kind: Some(kind),
+                    sizeLow: army.size_low,
+                    sizeHigh: army.size_high,
+                    certainty: army.certainty,
+                    weapons: Some(weapons),
+                    hasWeapons: army.has_weapons,
+                    weaponsSeenTurn: army.weapons_seen_turn,
+                    wounded: army.wounded,
+                    hasWounded: army.has_wounded,
+                    woundedSeenTurn: army.wounded_seen_turn,
+                    followedTurns: army.followed_turns,
+                    hasStance: army.has_stance,
+                    defenceShare: army.defence_share,
+                    hasFront: army.has_front,
+                    frontOrder: Some(front_order),
+                    hasPursue: army.has_pursue,
+                    pursue: army.pursue,
+                    ordersSeenTurn: army.orders_seen_turn,
                 },
             )
         })
@@ -319,7 +354,6 @@ fn decode_sighted(army: fb::SightedArmyState<'_>) -> SightedArmyState {
         people_name: text(army.peopleName()),
         x: army.x(),
         y: army.y(),
-        size: army.size(),
         first_seen_turn: army.firstSeenTurn(),
         level: army.level(),
         level_word: text(army.levelWord()),
@@ -333,6 +367,27 @@ fn decode_sighted(army: fb::SightedArmyState<'_>) -> SightedArmyState {
         hexes_away: army.hexesAway(),
         turns_to_reach: army.turnsToReach(),
         kind: text(army.kind()),
+        size_low: army.sizeLow(),
+        size_high: army.sizeHigh(),
+        certainty: army.certainty(),
+        weapons: map_rows(army.weapons(), |weapon| SightedWeaponState {
+            item: text(weapon.item()),
+            name: text(weapon.name()),
+            count: weapon.count(),
+        }),
+        has_weapons: army.hasWeapons(),
+        weapons_seen_turn: army.weaponsSeenTurn(),
+        wounded: army.wounded(),
+        has_wounded: army.hasWounded(),
+        wounded_seen_turn: army.woundedSeenTurn(),
+        followed_turns: army.followedTurns(),
+        has_stance: army.hasStance(),
+        defence_share: army.defenceShare(),
+        has_front: army.hasFront(),
+        front_order: text(army.frontOrder()),
+        has_pursue: army.hasPursue(),
+        pursue: army.pursue(),
+        orders_seen_turn: army.ordersSeenTurn(),
     }
 }
 

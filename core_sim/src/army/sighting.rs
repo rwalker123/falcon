@@ -15,12 +15,17 @@ use serde::{Deserialize, Serialize};
 
 use super::{OrderOfBattle, UnitId};
 use crate::army_config::ArmyConfigHandle;
+use crate::battle::system::weapons_on_hand;
+use crate::battle::FrontOrder;
 use crate::combat_config::CombatConfigHandle;
 use crate::components::{
-    BandId, BandName, Expedition, ExpeditionMission, PopulationCohort, ResidentBand, Tile,
+    BandEquipment, BandId, BandName, Expedition, ExpeditionMission, PopulationCohort, ResidentBand,
+    Tile,
 };
+use crate::equipment_config::EquipmentConfigHandle;
 use crate::faction_names::FactionNames;
 use crate::grid_utils::hex_distance_wrapped;
+use crate::hashing::splitmix64;
 use crate::movement::{hexes_this_turn, MovementGrid, Mover};
 use crate::orders::{FactionId, FactionRegistry};
 use crate::resources::{
@@ -146,6 +151,68 @@ pub struct SightedArmy {
     pub hexes_away: u32,
     /// Turns the army needs to reach that camp at its march pace (`0` when not closing).
     pub turns_to_reach: u32,
+    /// **What the viewing people has learned of it** (`0..=1`). Kept across a last-seen gap while the
+    /// entry survives; a dropped entry starts again at 0. Nothing is learned while out of sight.
+    #[serde(default)]
+    pub certainty: f32,
+    /// The published count range, recomputed on each in-sight sweep and frozen while last seen. The
+    /// true `size` stays server-side: only this range reaches the wire.
+    #[serde(default)]
+    pub size_low: u32,
+    #[serde(default)]
+    pub size_high: u32,
+    /// The party's weapon units on hand per item id, as last read (nearest eye within
+    /// `war.intel_weapons_tiles`), and the turn it was read.
+    #[serde(default)]
+    pub weapons: Vec<(String, u32)>,
+    #[serde(default)]
+    pub weapons_seen_turn: Option<u64>,
+    /// The party's wounded, as last read (nearest eye within `war.intel_wounded_tiles`), and when.
+    #[serde(default)]
+    pub wounded: u32,
+    #[serde(default)]
+    pub wounded_seen_turn: Option<u64>,
+    /// Sweeps on which one of the viewer's recon parties followed this unit while it was in sight.
+    /// Never reset: what is learned stays.
+    #[serde(default)]
+    pub followed_turns: u32,
+    /// The unit's effective orders as last read off a following recon party, and when. Army entries
+    /// only; each is revealed once `followed_turns` reaches its `war.intel_*_follow_turns`.
+    #[serde(default)]
+    pub stance: Option<f32>,
+    #[serde(default)]
+    pub front: Option<FrontOrder>,
+    #[serde(default)]
+    pub pursue: Option<bool>,
+    #[serde(default)]
+    pub orders_seen_turn: Option<u64>,
+}
+
+/// The seeded draw that places an enemy's true count inside its published range: a pure function of
+/// `(map_seed, viewing people, enemy unit)`, so it is rollback-stable and never moves turn to turn.
+/// In `[0, 1)`.
+pub fn range_draw(map_seed: u64, people: FactionId, unit: UnitId) -> f32 {
+    /// Bits of the draw kept: an `f32` mantissa's worth, so the quotient is exact and below 1.
+    const DRAW_BITS: u32 = 24;
+    let mixed = splitmix64(splitmix64(map_seed ^ u64::from(people.0)) ^ unit.0);
+    (mixed >> (u64::BITS - DRAW_BITS)) as f32 / (1u64 << DRAW_BITS) as f32
+}
+
+/// **The count range a people publishes of an army of `size`**: `w = round(size x spread x (1 -
+/// certainty))` on each side, the true count placed inside by `draw` (`[0, 1)`). At certainty 1 it
+/// is `(size, size)`; `low <= size <= high` always.
+pub fn count_range(size: u32, certainty: f32, spread: f32, draw: f32) -> (u32, u32) {
+    let half = (size as f32 * spread * (1.0 - certainty.clamp(0.0, 1.0))).round() as u32;
+    let width = half * 2;
+    let below = (width as f32 * draw).round() as u32;
+    let low = size.saturating_sub(below.min(width));
+    let high = (low + width).max(size);
+    (low, high)
+}
+
+/// The certainty an eye `distance` hexes away adds in one sweep.
+pub fn certainty_gain(distance: u32, war: &crate::combat_config::WarConfig) -> f32 {
+    war.intel_gain_per_turn * war.intel_gain_falloff.powi(distance.max(1) as i32 - 1)
 }
 
 /// **What each people has sighted of other peoples' armies**, as of the last Visibility stage.
@@ -175,6 +242,15 @@ impl SightedArmies {
     }
 }
 
+/// What the sweep reads of a party: its expedition, cohort, ids and gear.
+type PartyRow = (
+    &'static Expedition,
+    &'static PopulationCohort,
+    Option<&'static BandId>,
+    Option<&'static BandName>,
+    Option<&'static BandEquipment>,
+);
+
 /// An away unit as the sweep reads it.
 struct Away {
     kind: SightKind,
@@ -182,6 +258,12 @@ struct Away {
     faction: FactionId,
     pos: UVec2,
     size: u32,
+    /// The weapon units per item the party holds.
+    weapons: Vec<(String, u32)>,
+    /// Its wounded.
+    wounded: u32,
+    /// The unit a recon party is following, `None` for an army.
+    follows: Option<UnitId>,
 }
 
 /// The compass word for the direction from `from` to `to` on the odd-r hex grid (row 0 is north).
@@ -222,14 +304,10 @@ pub fn advance_sightings(
     registry: Res<FactionRegistry>,
     faction_names: Option<Res<FactionNames>>,
     oob: Res<OrderOfBattle>,
+    equipment: Res<EquipmentConfigHandle>,
     mut sighted: ResMut<SightedArmies>,
     mut events: ResMut<CommandEventLog>,
-    parties: Query<(
-        &Expedition,
-        &PopulationCohort,
-        Option<&BandId>,
-        Option<&BandName>,
-    )>,
+    parties: Query<PartyRow>,
     bands: Query<(&BandId, &BandName, &PopulationCohort), With<ResidentBand>>,
     tiles: Query<&Tile>,
 ) {
@@ -239,10 +317,21 @@ pub fn advance_sightings(
     let combat_cfg = combat.get();
     let war = &combat_cfg.war;
     let fade = u64::from(war.last_seen_fade_turns);
+    let equipment = equipment.get();
+    let party_weapons = |gear: Option<&BandEquipment>| -> Vec<(String, u32)> {
+        let mut by_item: BTreeMap<String, u32> = BTreeMap::new();
+        for weapon in gear
+            .map(|wear| weapons_on_hand(&equipment, wear, &BTreeMap::new()))
+            .unwrap_or_default()
+        {
+            *by_item.entry(weapon.item).or_default() += weapon.count.round() as u32;
+        }
+        by_item.into_iter().filter(|(_, n)| *n > 0).collect()
+    };
 
     let mut aways: Vec<Away> = parties
         .iter()
-        .filter_map(|(expedition, cohort, ..)| {
+        .filter_map(|(expedition, cohort, _, _, gear)| {
             let ExpeditionMission::Attack { unit, .. } = &expedition.mission else {
                 return None;
             };
@@ -254,6 +343,9 @@ pub fn advance_sightings(
                 faction: cohort.faction,
                 pos,
                 size,
+                weapons: party_weapons(gear),
+                wounded: cohort.wounds.wounded_warriors().to_u32(),
+                follows: None,
             })
         })
         .collect();
@@ -262,7 +354,7 @@ pub fn advance_sightings(
     let mut recon: Vec<(Away, String)> = parties
         .iter()
         .filter(|(expedition, ..)| expedition.scout_pack.follow.is_some())
-        .filter_map(|(_, cohort, id, name)| {
+        .filter_map(|(expedition, cohort, id, name, gear)| {
             let pos = tiles.get(cohort.current_tile).ok()?.position;
             Some((
                 Away {
@@ -271,6 +363,9 @@ pub fn advance_sightings(
                     faction: cohort.faction,
                     pos,
                     size: cohort.work_pool(),
+                    weapons: party_weapons(gear),
+                    wounded: cohort.wounds.wounded().to_u32(),
+                    follows: expedition.scout_pack.follow.as_ref().map(|f| f.unit),
                 },
                 name.map(|n| n.0.clone()).unwrap_or_default(),
             ))
@@ -353,6 +448,26 @@ pub fn advance_sightings(
                 .filter(|p| p.in_sight)
                 .map_or(tick.0, |p| p.first_seen_turn);
             let scouts = enemy.kind == SightKind::Scouts;
+            let eye = observers
+                .iter()
+                .map(|pos| hex_distance_wrapped(*pos, enemy.pos, width, wrap))
+                .min();
+            let mut intel = learn(
+                previous,
+                enemy,
+                people,
+                eye,
+                &Learning {
+                    tick: tick.0,
+                    war,
+                    map_seed: config.map_seed,
+                    oob: &oob,
+                    battle: &combat_cfg.battle,
+                    followed: recon
+                        .iter()
+                        .any(|(a, _)| a.faction == people && a.follows == Some(enemy.unit)),
+                },
+            );
             let mut army = SightedArmy {
                 kind: enemy.kind,
                 faction: enemy.faction,
@@ -395,6 +510,18 @@ pub fn advance_sightings(
                 toward_band_name: String::new(),
                 hexes_away: 0,
                 turns_to_reach: 0,
+                certainty: intel.certainty,
+                size_low: intel.size_low,
+                size_high: intel.size_high,
+                weapons: std::mem::take(&mut intel.weapons),
+                weapons_seen_turn: intel.weapons_seen_turn,
+                wounded: intel.wounded,
+                wounded_seen_turn: intel.wounded_seen_turn,
+                followed_turns: intel.followed_turns,
+                stance: intel.stance,
+                front: intel.front,
+                pursue: intel.pursue,
+                orders_seen_turn: intel.orders_seen_turn,
             };
             // Closing on a camp of this people: it moved this sweep and got nearer that camp.
             let closing = (army.prev_tile != army.tile && !scouts)
@@ -440,6 +567,104 @@ pub fn advance_sightings(
         .collect();
 }
 
+/// What the sweep reads to update one entry's knowledge.
+struct Learning<'a> {
+    tick: u64,
+    war: &'a crate::combat_config::WarConfig,
+    map_seed: u64,
+    oob: &'a OrderOfBattle,
+    battle: &'a crate::combat_config::BattleConfig,
+    /// One of the viewing people's recon parties follows this unit.
+    followed: bool,
+}
+
+/// **What a people knows of one sighted enemy after this in-sight sweep**: the previous entry's
+/// facts (when it survives) refreshed by what the nearest eye (`eye` hexes away) can read.
+fn learn(
+    previous: Option<&SightedArmy>,
+    enemy: &Away,
+    people: FactionId,
+    eye: Option<u32>,
+    cx: &Learning<'_>,
+) -> SightedArmy {
+    let war = cx.war;
+    let mut known = previous.cloned().unwrap_or_else(|| SightedArmy {
+        kind: enemy.kind,
+        faction: enemy.faction,
+        name: String::new(),
+        people_name: String::new(),
+        tile: enemy.pos,
+        size: enemy.size,
+        first_seen_turn: cx.tick,
+        level: 0,
+        level_word: String::new(),
+        status: String::new(),
+        prev_tile: enemy.pos,
+        in_sight: true,
+        last_seen_turn: cx.tick,
+        toward_band: None,
+        toward_band_name: String::new(),
+        hexes_away: 0,
+        turns_to_reach: 0,
+        certainty: 0.0,
+        size_low: 0,
+        size_high: 0,
+        weapons: Vec::new(),
+        weapons_seen_turn: None,
+        wounded: 0,
+        wounded_seen_turn: None,
+        followed_turns: 0,
+        stance: None,
+        front: None,
+        pursue: None,
+        orders_seen_turn: None,
+    });
+    if let Some(distance) = eye {
+        known.certainty = (known.certainty + certainty_gain(distance, war)).min(1.0);
+        if distance <= war.intel_weapons_tiles {
+            known.weapons = enemy.weapons.clone();
+            known.weapons_seen_turn = Some(cx.tick);
+        }
+        if distance <= war.intel_wounded_tiles {
+            known.wounded = enemy.wounded;
+            known.wounded_seen_turn = Some(cx.tick);
+        }
+    }
+    let draw = range_draw(cx.map_seed, people, enemy.unit);
+    (known.size_low, known.size_high) =
+        count_range(enemy.size, known.certainty, war.intel_count_spread, draw);
+    if cx.followed && enemy.kind == SightKind::Army {
+        known.followed_turns += 1;
+        let (orders, _) = cx.oob.effective_orders(enemy.unit, cx.battle);
+        let mut read = false;
+        if known.followed_turns >= war.intel_stance_follow_turns {
+            known.stance = Some(orders.defence_share);
+            read = true;
+        }
+        if known.followed_turns >= war.intel_front_follow_turns {
+            known.front = Some(orders.front);
+            read = true;
+        }
+        if known.followed_turns >= war.intel_pursuit_follow_turns {
+            known.pursue = Some(orders.pursue == crate::battle::Pursuit::Pursue);
+            read = true;
+        }
+        if read {
+            known.orders_seen_turn = Some(cx.tick);
+        }
+    }
+    known
+}
+
+/// The label's count: `N` when the range is a point, else `L-H` (an en dash).
+fn count_label(army: &SightedArmy) -> String {
+    if army.size_low == army.size_high {
+        army.size_low.to_string()
+    } else {
+        format!("{}\u{2013}{}", army.size_low, army.size_high)
+    }
+}
+
 /// The feed line for one army coming into `people`'s sight: who and where, how many, and how far
 /// and which way from the people's nearest own unit (else its nearest band).
 #[allow(clippy::too_many_arguments)]
@@ -473,16 +698,17 @@ fn sighting_event(
         army.name,
         army.tile.x,
         army.tile.y,
-        army.size,
+        count_label(army),
         if scouts { "people" } else { "warriors" }
     );
     let mut detail = format!(
-        "unit={} faction={} x={} y={} size={} kind={} status={}",
+        "unit={} faction={} x={} y={} size_low={} size_high={} kind={} status={}",
         unit.0,
         army.faction.0,
         army.tile.x,
         army.tile.y,
-        army.size,
+        army.size_low,
+        army.size_high,
         army.kind.as_str(),
         army.status
     );
@@ -530,6 +756,29 @@ mod tests {
         assert_eq!(compass_word(from, UVec2::new(6, 10), 40, false), "west");
         assert_eq!(compass_word(from, UVec2::new(10, 4), 40, false), "north");
         assert_eq!(compass_word(from, UVec2::new(10, 16), 40, false), "south");
+    }
+
+    #[test]
+    fn a_range_holds_the_true_size_and_is_exact_at_full_certainty() {
+        for size in [0u32, 1, 5, 8, 40] {
+            for step in 0..=10u32 {
+                let certainty = step as f32 / 10.0;
+                for draw_step in 0..20u32 {
+                    let draw = draw_step as f32 / 20.0;
+                    let (low, high) = count_range(size, certainty, 0.5, draw);
+                    assert!(low <= size && size <= high, "{size} in {low}..{high}");
+                }
+            }
+            assert_eq!(count_range(size, 1.0, 0.5, 0.7), (size, size));
+        }
+    }
+
+    #[test]
+    fn the_draw_is_a_stable_unit_fraction() {
+        let draw = range_draw(7, FactionId(1), UnitId(3));
+        assert!((0.0..1.0).contains(&draw));
+        assert_eq!(draw, range_draw(7, FactionId(1), UnitId(3)));
+        assert_ne!(draw, range_draw(7, FactionId(2), UnitId(3)));
     }
 
     #[test]

@@ -37,6 +37,8 @@ signal answers_changed(rows: Array)
 signal end_turn_caption_changed(text: String)
 ## The map's reach rings, arrows, flags and battlefield marks changed.
 signal map_story_changed(story: Dictionary)
+## "See their army ›" on either card: the sighted entry whose enemy-army card the HUD opens.
+signal see_army_requested(army: Dictionary)
 
 var _host: Node = null
 var _band_labor: HudBandLaborState = null
@@ -306,7 +308,8 @@ func _warning_model(army: Dictionary, band: Dictionary) -> Dictionary:
 	var away := int(army.get(HudCampStoryVocab.SIGHTED_HEXES_AWAY_KEY, 0))
 	var turns := int(army.get(HudCampStoryVocab.SIGHTED_TURNS_TO_REACH_KEY, 0))
 	var unit_name := String(army.get("unit_name", ""))
-	var size := int(army.get("size", 0))
+	var size := HudArmyVocab.sighted_high(army)
+	var size_text := HudArmyVocab.sighted_count_text(army)
 	var reach := HudCampStoryVocab.SAW_REACH_NEXT if turns <= 1 \
 		else HudCampStoryVocab.SAW_REACH_FORMAT % turns
 	var unit := int(army.get("unit", 0))
@@ -316,9 +319,10 @@ func _warning_model(army: Dictionary, band: Dictionary) -> Dictionary:
 		CampThreatCard.M_MODE: CampThreatCard.MODE_WARNING,
 		CampThreatCard.M_HEADLINE: (HudCampStoryVocab.WARNING_HEADLINE_FORMAT % [_with_people(army, unit_name), away, camp])
 			if away > 1 else (HudCampStoryVocab.WARNING_HEADLINE_ADJACENT_FORMAT % [_with_people(army, unit_name), camp]),
-		CampThreatCard.M_SAW: HudCampStoryVocab.SAW_FORMAT % [size, camp, reach],
+		CampThreatCard.M_SAW: HudCampStoryVocab.SAW_FORMAT % [size_text, camp, reach],
 		CampThreatCard.M_ODDS: odds,
-		CampThreatCard.M_THEM_TEXT: HudCampStoryVocab.ODDS_THEM_FORMAT % size,
+		CampThreatCard.M_THEM_TEXT: HudCampStoryVocab.ODDS_THEM_FORMAT % size_text,
+		CampThreatCard.M_ARMY_UNIT: unit,
 		CampThreatCard.M_SCOUTS_DONE: _scouted.has(unit),
 		CampThreatCard.M_SCOUTS_FREE: _spare_of(band) > 0,
 		CampThreatCard.M_IGNORED: _ignored.has(unit),
@@ -330,7 +334,8 @@ func _with_people(army: Dictionary, unit_name: String) -> String:
 func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 	var band_id := int(band.get("band_id", 0))
 	var choice := String(_choices.get(band_id, HudCampStoryVocab.CHOICE_HOLD))
-	var size := int(army.get("size", 0))
+	var size := HudArmyVocab.sighted_high(army)
+	var size_text := HudArmyVocab.sighted_count_text(army)
 	var warriors := _home_warriors(band)
 	var effective := choice
 	var subs: Dictionary = HudCampStoryVocab.CHOICE_SUBS.duplicate()
@@ -346,7 +351,8 @@ func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 		CampThreatCard.M_CHOICE: effective,
 		CampThreatCard.M_CHOICE_SUBS: subs,
 		CampThreatCard.M_ODDS: HudCampStoryVocab.odds(effective, warriors, _workers(band), size, _militia_of(band)),
-		CampThreatCard.M_THEM_TEXT: HudCampStoryVocab.ODDS_THEM_FORMAT % size,
+		CampThreatCard.M_THEM_TEXT: HudCampStoryVocab.ODDS_THEM_FORMAT % size_text,
+		CampThreatCard.M_ARMY_UNIT: int(army.get("unit", 0)),
 	}
 
 ## The hands a recon party may take: the sim's `spare_workers` (working hands less soldiers, `war_party_limit(..).spare`),
@@ -363,6 +369,7 @@ func _show_threat(id: String, model: Dictionary) -> void:
 		_threat_card.scouts_requested.connect(_on_scouts)
 		_threat_card.ignore_requested.connect(_on_ignore)
 		_threat_card.choice_picked.connect(_on_choice)
+		_threat_card.see_army_requested.connect(_on_see_army)
 		_host.add_child(_threat_card)
 	_threat_card.render(model)
 	_threat_card.visible = true
@@ -374,6 +381,11 @@ func _show_threat(id: String, model: Dictionary) -> void:
 	_stage.ask(id, _threat_card, title, _nothing, _nothing)
 	if held:
 		_stage.refit_surface(id)
+
+func _on_see_army(unit: int) -> void:
+	var army := _find_army(unit)
+	if not army.is_empty():
+		see_army_requested.emit(army)
 
 func threat_card() -> CampThreatCard:
 	return _threat_card if _threat_card != null and is_instance_valid(_threat_card) and _threat_card.visible else null

@@ -634,15 +634,32 @@ const SIGHTED_UNIT_KEY := "unit"
 const SIGHTED_FACTION_KEY := "faction"
 const SIGHTED_NAME_KEY := "unit_name"
 const SIGHTED_PEOPLE_KEY := "people_name"
-const SIGHTED_SIZE_KEY := "size"
+## The count of a sighted army is a range that narrows with certainty (`size_low` .. `size_high`, equal when known).
+const SIGHTED_SIZE_LOW_KEY := "size_low"
+const SIGHTED_SIZE_HIGH_KEY := "size_high"
+const SIGHTED_CERTAINTY_KEY := "certainty"
+const SIGHTED_WEAPONS_KEY := "weapons"
+const SIGHTED_HAS_WEAPONS_KEY := "has_weapons"
+const SIGHTED_WEAPONS_SEEN_KEY := "weapons_seen_turn"
+const SIGHTED_WOUNDED_KEY := "wounded"
+const SIGHTED_HAS_WOUNDED_KEY := "has_wounded"
+const SIGHTED_WOUNDED_SEEN_KEY := "wounded_seen_turn"
+const SIGHTED_FOLLOWED_KEY := "followed_turns"
+const SIGHTED_HAS_STANCE_KEY := "has_stance"
+const SIGHTED_DEFENCE_KEY := "defence_share"
+const SIGHTED_HAS_FRONT_KEY := "has_front"
+const SIGHTED_FRONT_KEY := "front_order"
+const SIGHTED_HAS_PURSUE_KEY := "has_pursue"
+const SIGHTED_PURSUE_KEY := "pursue"
+const SIGHTED_LAST_SEEN_KEY := "last_seen_turn"
 ## One option in the March / Send-out pickers: "Riverfolk Spears · Riverfolk · 12 warriors".
-## A sighted entry's `kind` of an enemy recon party (its `size` is working hands, not warriors).
+## A sighted entry's `kind` of an enemy recon party (its count is working hands, not warriors).
 const SIGHTED_KIND_KEY := "kind"
 const SIGHTED_KIND_SCOUTS := "scouts"
 const SIGHTED_CARD_HANDS_KEY := "Hands"
 ## The attack picker card (opened from an army-sighted row's Attack button).
 const ATTACK_TITLE := "SEND AGAINST AN ARMY"
-const ATTACK_HEADING_FORMAT := "%s (%d soldiers)"
+const ATTACK_HEADING_FORMAT := "%s (%s soldiers)"
 const ATTACK_HEADING_UNKNOWN := "That army"
 const ATTACK_UNIT_FORMAT := "%s · %d soldiers"
 const ATTACK_CONFIRM := "Attack"
@@ -667,7 +684,7 @@ const OWN_ARMY_MANY_UNITS_FORMAT := "%d units"
 const OTHER_ARMY_ROW_FORMAT := "%s army"
 const ARMY_TOOLTIP_UNITS_ONE := "1 unit"
 const ARMY_TOOLTIP_UNITS_FORMAT := "%d units"
-const ARMY_TOOLTIP_SOLDIERS_FORMAT := "%d soldiers"
+const ARMY_TOOLTIP_SOLDIERS_FORMAT := "%s soldiers"
 const ARMY_TOOLTIP_JOIN := " · "
 const ARMY_TOOLTIP_STATUS_UNDERSCORE := "_"
 const ARMY_TOOLTIP_STATUS_SPACE := " "
@@ -685,6 +702,27 @@ const SIGHTED_CARD_NAME_KEY := "Army"
 const SIGHTED_CARD_IN_SIGHT := "In sight now"
 const SIGHTED_CARD_LAST_SEEN_FORMAT := "Last seen %d turns ago"
 const SIGHTED_CARD_LAST_SEEN_ONE := "Last seen 1 turn ago"
+const SIGHTED_CARD_LAST_SEEN_TURN_FORMAT := "Last seen turn %d"
+const SIGHTED_CARD_CLOSING_KEY := "Closing"
+const SIGHTED_CARD_CLOSING_FORMAT := "%d turns from %s"
+const SIGHTED_CARD_CLOSING_NEXT_FORMAT := "next turn at %s"
+const SIGHTED_CARD_WEAPON_KEY := "Weapon"
+const SIGHTED_CARD_WEAPON_FORMAT := "%s ×%d"
+const SIGHTED_CARD_WEAPONS_UNKNOWN := "Weapons: get closer to see them."
+const SIGHTED_CARD_WOUNDED_KEY := "Wounded"
+const SIGHTED_CARD_WOUNDED_FORMAT := "%d"
+const SIGHTED_CARD_WOUNDED_UNKNOWN := "Wounded: only seen from right beside them."
+const SIGHTED_CARD_SEEN_TURN_FORMAT := "%s (seen turn %d)"
+const SIGHTED_CARD_ORDERS_UNKNOWN := "Send recon to follow them to learn their orders."
+const SIGHTED_CARD_FOLLOWED_ONE := "Followed 1 turn"
+const SIGHTED_CARD_FOLLOWED_FORMAT := "Followed %d turns"
+const SIGHTED_CARD_CERTAINTY_TOOLTIP := "How well we know them. It grows each turn they are in sight, faster from nearer."
+## The certainty bar beside the count: `certainty` (0..1) scaled to the 0..100 `HudFormat.meter_bar` takes, over this many cells.
+const SIGHTED_CARD_CERTAINTY_SCALE := 100.0
+const SIGHTED_CARD_CERTAINTY_CELLS := 5
+const SIGHTED_SEE_ARMY_TEXT := "See their army ›"
+const SIGHTED_SEE_ARMY_TOOLTIP := "Open the card for that army."
+const SIGHTED_RANGE_FORMAT := "%d–%d"
 const SIGHTED_CARD_ATTACK_TEXT := "Attack"
 const SIGHTED_CARD_ATTACK_TOOLTIP := "Choose which unit goes after this army."
 const SIGHTED_CARD_PEOPLE_FALLBACK := "Another people"
@@ -710,7 +748,7 @@ static func army_row_tooltip(row: Dictionary, turn: int = 0) -> String:
 	# The row's name leads: a long one is cut short with an ellipsis on the row, and the hover states it in full.
 	var parts: Array[String] = [String(row.get("name", "")),
 		ARMY_TOOLTIP_UNITS_ONE if count == 1 else ARMY_TOOLTIP_UNITS_FORMAT % count,
-		ARMY_TOOLTIP_SOLDIERS_FORMAT % int(row.get("warriors", 0))]
+		ARMY_TOOLTIP_SOLDIERS_FORMAT % row_count_text(row)]
 	if String(row.get("side", "")) == SIDE_OWN:
 		var status := String(row.get("status", ""))
 		if status != "":
@@ -725,6 +763,33 @@ static func army_row_tooltip(row: Dictionary, turn: int = 0) -> String:
 			parts.append(SIGHTED_CARD_LAST_SEEN_ONE if oldest == 1 else SIGHTED_CARD_LAST_SEEN_FORMAT % oldest)
 	return ARMY_TOOLTIP_JOIN.join(parts)
 
+## A count that may be a range: `N` when low == high, else `L–H` (en dash).
+static func range_text(low: int, high: int) -> String:
+	return str(high) if low >= high else SIGHTED_RANGE_FORMAT % [low, high]
+
+static func sighted_low(army: Dictionary) -> int:
+	return int(army.get(SIGHTED_SIZE_LOW_KEY, 0))
+
+## The top of the range: the number any odds or size-ordered logic works from (the worst case we must plan for).
+static func sighted_high(army: Dictionary) -> int:
+	return int(army.get(SIGHTED_SIZE_HIGH_KEY, 0))
+
+## The count row's key: Hands for an enemy recon party, Soldiers for an army.
+static func sighted_count_key(army: Dictionary) -> String:
+	return SIGHTED_CARD_HANDS_KEY if String(army.get(SIGHTED_KIND_KEY, "")) == SIGHTED_KIND_SCOUTS \
+		else SIGHTED_CARD_WARRIORS_KEY
+
+static func sighted_count_text(army: Dictionary) -> String:
+	return range_text(sighted_low(army), sighted_high(army))
+
+## An `armies_on_tile` row's count text: a range for another people's row (`warriors_low`..`warriors`), else the figure.
+static func row_count_text(row: Dictionary) -> String:
+	return range_text(int(row.get("warriors_low", row.get("warriors", 0))), int(row.get("warriors", 0)))
+
+## "<text> (seen turn T)" when the fact was last read before the current turn, else the text alone.
+static func with_seen_turn(text: String, seen_turn: int, turn: int) -> String:
+	return text if seen_turn >= turn else SIGHTED_CARD_SEEN_TURN_FORMAT % [text, seen_turn]
+
 ## The read-only card's `Key: value` lines for a sighted army (the drawer renders them with the shared formatter).
 static func sighted_card_lines(army: Dictionary, turn: int = 0) -> Array[String]:
 	var lines: Array[String] = []
@@ -734,9 +799,9 @@ static func sighted_card_lines(army: Dictionary, turn: int = 0) -> Array[String]
 	var level_word := String(army.get(UNIT_LEVEL_WORD_KEY, ""))
 	if level_word != "":
 		lines.append("%s: %s" % [SIGHTED_CARD_LEVEL_KEY, level_word])
-	var count_key := SIGHTED_CARD_HANDS_KEY if String(army.get(SIGHTED_KIND_KEY, "")) == SIGHTED_KIND_SCOUTS \
-		else SIGHTED_CARD_WARRIORS_KEY
-	lines.append("%s: %d" % [count_key, int(army.get(SIGHTED_SIZE_KEY, 0))])
+	var scouts := String(army.get(SIGHTED_KIND_KEY, "")) == SIGHTED_KIND_SCOUTS
+	lines.append("%s: %s %s" % [sighted_count_key(army), sighted_count_text(army), HudFormat.meter_bar(
+		float(army.get(SIGHTED_CERTAINTY_KEY, 0.0)) * SIGHTED_CARD_CERTAINTY_SCALE, SIGHTED_CARD_CERTAINTY_CELLS)])
 	var status := String(army.get(UNIT_STATUS_KEY, ""))
 	if is_assembling(army):
 		lines.append("%s: %s" % [SIGHTED_CARD_STATUS_KEY, raising_line(army)])
@@ -747,10 +812,51 @@ static func sighted_card_lines(army: Dictionary, turn: int = 0) -> Array[String]
 	var prev_y := int(army.get("prev_y", -1))
 	if not is_assembling(army) and prev_x >= 0 and prev_y >= 0 and Vector2i(prev_x, prev_y) != here:
 		lines.append("%s: %s" % [SIGHTED_CARD_HEADING_KEY, ArmyTree.compass_word(Vector2i(prev_x, prev_y), here)])
-	if bool(army.get("in_sight", true)):
+	var in_sight := bool(army.get("in_sight", true))
+	var camp := String(army.get("toward_band_name", ""))
+	if in_sight and camp != "":
+		var reach := int(army.get("turns_to_reach", 0))
+		lines.append("%s: %s" % [SIGHTED_CARD_CLOSING_KEY, SIGHTED_CARD_CLOSING_NEXT_FORMAT % camp if reach <= 1 \
+			else SIGHTED_CARD_CLOSING_FORMAT % [reach, camp]])
+	if in_sight:
 		lines.append("%s: %s" % [SIGHTED_CARD_SEEN_KEY, SIGHTED_CARD_IN_SIGHT])
 	else:
-		var ago := ArmyTree.turns_ago(army, turn)
 		lines.append("%s: %s" % [SIGHTED_CARD_SEEN_KEY,
-			SIGHTED_CARD_LAST_SEEN_ONE if ago == 1 else SIGHTED_CARD_LAST_SEEN_FORMAT % ago])
+			SIGHTED_CARD_LAST_SEEN_TURN_FORMAT % int(army.get(SIGHTED_LAST_SEEN_KEY, 0))])
+	if scouts:
+		return lines
+	if bool(army.get(SIGHTED_HAS_WEAPONS_KEY, false)):
+		var weapons_turn := int(army.get(SIGHTED_WEAPONS_SEEN_KEY, turn))
+		for weapon in army.get(SIGHTED_WEAPONS_KEY, []):
+			lines.append("%s: %s" % [SIGHTED_CARD_WEAPON_KEY, with_seen_turn(SIGHTED_CARD_WEAPON_FORMAT % [
+				String((weapon as Dictionary).get("name", "")), int((weapon as Dictionary).get("count", 0))],
+				weapons_turn, turn)])
+	else:
+		lines.append(SIGHTED_CARD_WEAPONS_UNKNOWN)
+	if bool(army.get(SIGHTED_HAS_WOUNDED_KEY, false)):
+		lines.append("%s: %s" % [SIGHTED_CARD_WOUNDED_KEY, with_seen_turn(
+			SIGHTED_CARD_WOUNDED_FORMAT % int(army.get(SIGHTED_WOUNDED_KEY, 0)),
+			int(army.get(SIGHTED_WOUNDED_SEEN_KEY, turn)), turn)])
+	else:
+		lines.append(SIGHTED_CARD_WOUNDED_UNKNOWN)
+	var unknown := false
+	if bool(army.get(SIGHTED_HAS_STANCE_KEY, false)):
+		lines.append("%s: %s" % [ORDERS_STANCE_KEY, ORDERS_STANCE_FORMAT % roundi(
+			float(army.get(SIGHTED_DEFENCE_KEY, 0.0)) * DEFENCE_PERCENT_SCALE)])
+	else:
+		unknown = true
+	if bool(army.get(SIGHTED_HAS_FRONT_KEY, false)):
+		var front := String(army.get(SIGHTED_FRONT_KEY, ""))
+		lines.append("%s: %s" % [ORDERS_FRONT_KEY, String(HudBattleVocab.FRONT_LABELS.get(front, front))])
+	else:
+		unknown = true
+	if bool(army.get(SIGHTED_HAS_PURSUE_KEY, false)):
+		lines.append("%s: %s" % [ORDERS_PURSUE_KEY,
+			ORDERS_PURSUE_ON if bool(army.get(SIGHTED_PURSUE_KEY, false)) else ORDERS_PURSUE_OFF])
+	else:
+		unknown = true
+	if unknown:
+		var followed := int(army.get(SIGHTED_FOLLOWED_KEY, 0))
+		lines.append(SIGHTED_CARD_ORDERS_UNKNOWN if followed <= 0 else \
+			(SIGHTED_CARD_FOLLOWED_ONE if followed == 1 else SIGHTED_CARD_FOLLOWED_FORMAT % followed))
 	return lines
