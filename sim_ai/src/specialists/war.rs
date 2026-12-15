@@ -497,7 +497,7 @@ mod tests {
         AiProfiles::builtin().tuning.war()
     }
 
-    /// The shipped rover's modifiers: expansionist, `fight_odds` 1.5.
+    /// The shipped rover's modifiers: expansionist, `fight_odds` 1.25.
     fn modifiers() -> Modifiers {
         AiProfiles::builtin().profile("rover").unwrap().modifiers
     }
