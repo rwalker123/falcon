@@ -14,6 +14,8 @@ extends PanelContainer
 signal scouts_requested
 signal ignore_requested
 signal choice_picked(choice: String)
+## The "See their army ›" link: the sighted unit whose enemy-army card to open.
+signal see_army_requested(unit: int)
 
 const MODE_WARNING := "warning"
 const MODE_GATES := "gates"
@@ -25,6 +27,8 @@ const M_SAW := "saw"
 const M_SUB := "sub"
 const M_ODDS := "odds"
 const M_THEM_TEXT := "them_text"
+## The sighted unit the card is about (the link opens its card); absent or 0 hides the link.
+const M_ARMY_UNIT := "army_unit"
 const M_SCOUTS_DONE := "scouts_done"
 const M_SCOUTS_FREE := "scouts_free"
 const M_IGNORED := "ignored"
@@ -93,6 +97,9 @@ func render(model: Dictionary) -> void:
 	column.add_child(_title_label)
 	column.add_child(_label(String(model.get(M_HEADLINE, "")), HudCampStoryVocab.HEADLINE_FONT_SIZE, HudStyle.INK,
 		"Headline", true))
+	var army_unit := int(model.get(M_ARMY_UNIT, 0))
+	if army_unit > 0:
+		column.add_child(_build_see_army(army_unit))
 	if gates:
 		column.add_child(_label(String(model.get(M_SUB, "")), HudCampStoryVocab.BODY_FONT_SIZE, HudStyle.INK_DIM, "Sub",
 			true))
@@ -108,6 +115,16 @@ func render(model: Dictionary) -> void:
 		column.add_child(_build_buttons(model))
 		column.add_child(_label(_hint(model), HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM, "Hint", true))
 	set_process(gates)
+
+## The link under the headline, aligned left: opens the enemy-army card for the unit.
+func _build_see_army(unit: int) -> Control:
+	var link := HudWidgets.build_inline_link(HudArmyVocab.SIGHTED_SEE_ARMY_TEXT, HudStyle.VOICE_INK,
+		func() -> void: see_army_requested.emit(unit))
+	link.name = "SeeArmyLink"
+	link.tooltip_text = HudArmyVocab.SIGHTED_SEE_ARMY_TOOLTIP
+	link.add_theme_font_size_override("font_size", HudCampStoryVocab.BODY_FONT_SIZE)
+	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	return link
 
 func _hint(model: Dictionary) -> String:
 	if bool(model.get(M_IGNORED, false)):

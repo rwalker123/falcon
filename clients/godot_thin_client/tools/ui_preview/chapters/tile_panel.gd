@@ -968,15 +968,15 @@ func _army_cycle_units(with_other_branch: bool = false) -> Array:
 func _army_cycle_sighted() -> Array:
 	return [
 		{"unit": ARMY_CYCLE_SIGHTED_UNIT, "faction": ARMY_CYCLE_SIGHTED_FACTION, "unit_name": "Riverfolk Spears",
-			"people_name": "Riverfolk", "x": CYCLE_TILE.x, "y": CYCLE_TILE.y, "size": ARMY_CYCLE_SIGHTED_SIZE,
+			"people_name": "Riverfolk", "x": CYCLE_TILE.x, "y": CYCLE_TILE.y, "size_low": ARMY_CYCLE_SIGHTED_SIZE, "size_high": ARMY_CYCLE_SIGHTED_SIZE,
 			"first_seen_turn": ARMY_CYCLE_TURN - 3, "level": 0, "level_word": "Squad", "status": "marching",
 			"prev_x": CYCLE_TILE.x - 1, "prev_y": CYCLE_TILE.y, "in_sight": true, "last_seen_turn": ARMY_CYCLE_TURN},
 		{"unit": ARMY_CYCLE_SIGHTED_SECOND, "faction": ARMY_CYCLE_SIGHTED_FACTION, "unit_name": "Riverfolk Archers", "people_name": "Riverfolk",
-			"x": CYCLE_TILE.x, "y": CYCLE_TILE.y, "size": ARMY_CYCLE_SIGHTED_SECOND_SIZE, "first_seen_turn": ARMY_CYCLE_TURN - 3, "level": 1,
+			"x": CYCLE_TILE.x, "y": CYCLE_TILE.y, "size_low": ARMY_CYCLE_SIGHTED_SECOND_SIZE, "size_high": ARMY_CYCLE_SIGHTED_SECOND_SIZE, "first_seen_turn": ARMY_CYCLE_TURN - 3, "level": 1,
 			"level_word": "Platoon", "status": "marching", "prev_x": CYCLE_TILE.x - 1, "prev_y": CYCLE_TILE.y,
 			"in_sight": true, "last_seen_turn": ARMY_CYCLE_TURN},
 		{"unit": ARMY_ONLY_SIGHTED_UNIT, "faction": ARMY_CYCLE_SIGHTED_FACTION, "unit_name": "Reed Scouts", "people_name": "Riverfolk",
-			"x": ARMY_ONLY_TILE.x, "y": ARMY_ONLY_TILE.y, "size": 4, "first_seen_turn": ARMY_CYCLE_TURN - 9, "level": 0,
+			"x": ARMY_ONLY_TILE.x, "y": ARMY_ONLY_TILE.y, "size_low": 4, "size_high": 4, "first_seen_turn": ARMY_CYCLE_TURN - 9, "level": 0,
 			"level_word": "Squad", "status": "arrived", "prev_x": ARMY_ONLY_TILE.x, "prev_y": ARMY_ONLY_TILE.y,
 			"in_sight": true, "last_seen_turn": ARMY_CYCLE_TURN},
 	]

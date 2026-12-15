@@ -1134,6 +1134,9 @@ fn seed_snapshot() -> WorldSnapshot {
         unit.requested = rows();
     }
     s.sighted_armies = rows();
+    for army in &mut s.sighted_armies {
+        army.weapons = rows();
+    }
     s.occupations = rows();
     // The viewer's naming ladder, a repeated string field the guard cannot exercise empty.
     s.army_learning.ladder = vec![String::new(); 2];

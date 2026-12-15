@@ -64,6 +64,7 @@ var _expeditions: Array = []
 var _orders: Array = []
 var _moves: Array = []
 var _map_stories: Array = []
+var _seen_armies: Array = []
 
 func _story() -> void:
 	var camp: Dictionary = StoryFx.camp()
@@ -76,6 +77,7 @@ func _story() -> void:
 	story.unit_order_requested.connect(func(p: Dictionary) -> void: _orders.append(p))
 	story.move_band_requested.connect(func(b: Dictionary) -> void: _moves.append(b))
 	story.map_story_changed.connect(func(s: Dictionary) -> void: _map_stories.append(s))
+	story.see_army_requested.connect(func(a: Dictionary) -> void: _seen_armies.append(int(a.get("unit", 0))))
 	h._hud.update_band_alerts([camp])
 	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
 	await _warning(story, camp, band_id)
@@ -125,6 +127,7 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 		HudFormat.band_name({"name": "Saltmarch", "is_expedition": true, "expedition_mission": "scout"}).contains("Scout"))
 	h._assert_hud("warning: the map has a reach ring and an arrow for it", story.map_story()["closing"].size() == 1)
 	await h._save("camp_warning")
+	_assert_see_army_link(card, "warning")
 	h._hud.update_pending_forks([])
 	h._assert_hud("warning: there is no Ready the militia button", card.find_child("ReadyMilitia", true, false) == null)
 	(card.find_child("Scouts", true, false) as Button).pressed.emit()
@@ -143,6 +146,17 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 	h._assert_hud("warning: they mean no harm waves the army off", story.threat_card() == null
 		and story.map_story()["closing"].is_empty())
 
+## "See their army ›" is on the card and asks for the army's own card; with the army gone from the sighted list the
+## card is not rendered at all, so there is no dead link.
+func _assert_see_army_link(card: CampThreatCard, mode: String) -> void:
+	var link := card.find_child("SeeArmyLink", true, false) as Button
+	h._assert_hud("%s: the card links to their army (%s)" % [mode, link.text if link != null else "none"],
+		link != null and link.text == HudArmyVocab.SIGHTED_SEE_ARMY_TEXT)
+	_seen_armies.clear()
+	if link != null:
+		link.pressed.emit()
+	h._assert_hud("%s: the link asks for that army's card" % mode, _seen_armies == [StoryFx.ENEMY_UNIT])
+
 func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 1, true))
 	await h._settle()
@@ -159,6 +173,7 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	for choice in HudCampStoryVocab.CHOICES:
 		h._assert_hud("gates: answer card %s" % choice, card.find_child("Choice_%s" % choice, true, false) != null)
 	await h._save("camp_gates")
+	_assert_see_army_link(card, "gates")
 	(card.find_child("Choice_%s" % HudCampStoryVocab.CHOICE_SALLY, true, false) as Button).pressed.emit()
 	h._assert_hud("gates: sending the guard out sends unit_attack (%s)" % [_orders],
 		_orders.size() == 1 and int(_orders[0].get(HudArmyVocab.PAYLOAD_ENEMY, 0)) == StoryFx.ENEMY_UNIT)

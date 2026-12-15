@@ -979,6 +979,7 @@ func _ready() -> void:
     _camp_story.unit_order_requested.connect(
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
     _camp_story.move_band_requested.connect(func(band: Dictionary) -> void: _targeting.begin_move_band(band))
+    _camp_story.see_army_requested.connect(show_sighted_army)
     _camp_story.map_story_changed.connect(func(story: Dictionary) -> void: camp_story_map_changed.emit(story))
     _camp_story.end_turn_caption_changed.connect(func(text: String) -> void: _turnorb.set_battle_caption(text))
     # Changing a camp answer cancels the order it sent (mediated here: the controllers never hold each other): the
@@ -1098,6 +1099,7 @@ func _ready() -> void:
     # The sighted-army card's `Attack` opens the same picker the event dock's does.
     _drawer.army_attack_requested.connect(
         func(enemy: int) -> void: _order_of_battle.open_attack_picker(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
+    _drawer.set_camp_story(_camp_story)
     _load_ui_balance_config()
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
@@ -2510,6 +2512,14 @@ func show_herd_selection(herd_data: Dictionary) -> void:
 func show_army_selection(row: Dictionary) -> void:
     _bandpanel.note_selection_occupant({})
     _selectioncard.apply_army_row(row)
+    _on_selection_subject_changed()
+
+## **"SEE THEIR ARMY ›"** on the warning and at-the-gates cards: put the map's selection on the army's hex, then light
+## the SAME read-only enemy-army card the tile card's army row opens.
+func show_sighted_army(army: Dictionary) -> void:
+    alert_focus_requested.emit(int(army.get("x", 0)), int(army.get("y", 0)))
+    _bandpanel.note_selection_occupant({})
+    _selectioncard.show_sighted_army(army)
     _on_selection_subject_changed()
 
 ## The map's select-then-cycle reached the LAND stop of an occupied hex — the third map→HUD

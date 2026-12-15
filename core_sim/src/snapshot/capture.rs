@@ -4603,7 +4603,6 @@ pub fn capture_snapshot(
                         people_name: army.people_name.clone(),
                         x: army.tile.x,
                         y: army.tile.y,
-                        size: army.size,
                         first_seen_turn: army.first_seen_turn,
                         level: army.level,
                         level_word: army.level_word.clone(),
@@ -4617,6 +4616,34 @@ pub fn capture_snapshot(
                         hexes_away: army.hexes_away,
                         turns_to_reach: army.turns_to_reach,
                         kind: army.kind.as_str().to_string(),
+                        size_low: army.size_low,
+                        size_high: army.size_high,
+                        certainty: army.certainty,
+                        weapons: army
+                            .weapons
+                            .iter()
+                            .map(|(item, count)| sim_runtime::SightedWeaponState {
+                                item: item.clone(),
+                                name: equipment_config.item_display_name(item).to_string(),
+                                count: *count,
+                            })
+                            .collect(),
+                        has_weapons: army.weapons_seen_turn.is_some(),
+                        weapons_seen_turn: army.weapons_seen_turn.unwrap_or_default(),
+                        wounded: army.wounded,
+                        has_wounded: army.wounded_seen_turn.is_some(),
+                        wounded_seen_turn: army.wounded_seen_turn.unwrap_or_default(),
+                        followed_turns: army.followed_turns,
+                        has_stance: army.stance.is_some(),
+                        defence_share: army.stance.unwrap_or_default(),
+                        has_front: army.front.is_some(),
+                        front_order: army
+                            .front
+                            .map(|front| crate::battle::orders::front_word(front).to_string())
+                            .unwrap_or_default(),
+                        has_pursue: army.pursue.is_some(),
+                        pursue: army.pursue.unwrap_or_default(),
+                        orders_seen_turn: army.orders_seen_turn.unwrap_or_default(),
                     })
                     .collect()
             })

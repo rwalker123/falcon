@@ -184,7 +184,7 @@ func _render_picker() -> void:
 	var heading := HudArmyVocab.ATTACK_HEADING_UNKNOWN
 	if not army.is_empty():
 		heading = HudArmyVocab.ATTACK_HEADING_FORMAT % [String(army.get(HudArmyVocab.SIGHTED_NAME_KEY, "")),
-			int(army.get(HudArmyVocab.SIGHTED_SIZE_KEY, 0))]
+			HudArmyVocab.sighted_count_text(army)]
 	_picker.render({
 		AttackPickerPanel.PAYLOAD_ENEMY: _picker_enemy,
 		AttackPickerPanel.PAYLOAD_HEADING: heading,

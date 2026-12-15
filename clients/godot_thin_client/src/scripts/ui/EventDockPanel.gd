@@ -1634,17 +1634,18 @@ func _row_label(event: Dictionary) -> String:
 	return camp_label if camp_label != raw_label else label
 
 ## **AN ARMY-SIGHTED LABEL IS COMPOSED HERE**, in on-screen words ("2nd Squad sights the Riverfolk Spears
-## (12 warriors), 3 hexes east"), off the detail tokens `unit= size= near_name= distance= direction=`. The
+## (12 warriors), 3 hexes east"), off the detail tokens `unit= size_low= size_high= near_name= distance= direction=`. The
 ## army's name is the sighted section's while it is in sight, else recovered from the sim's own sentence
 ## (`<people>: <unit> sighted at (x, y), ...`). A row missing the tokens keeps the sim's label.
 func _army_sighted_label(raw_label: String, detail: String) -> String:
 	var unit_token := _detail_token(detail, "unit")
-	var size_token := _detail_token(detail, "size")
+	var low_token := _detail_token(detail, "size_low")
+	var high_token := _detail_token(detail, "size_high")
 	var distance_token := _detail_token(detail, "distance")
 	var direction := _detail_token(detail, "direction")
 	if _detail_token(detail, "status") == HudArmyVocab.STATUS_ASSEMBLING:
 		return _assembling_label(raw_label, detail, unit_token)
-	if not unit_token.is_valid_int() or not size_token.is_valid_int() or not distance_token.is_valid_int():
+	if not unit_token.is_valid_int() or not low_token.is_valid_int() or not high_token.is_valid_int() or not distance_token.is_valid_int():
 		return raw_label
 	var army_name := String((_sighted_units.get(int(unit_token), {}) as Dictionary).get(
 		HudArmyVocab.SIGHTED_NAME_KEY, ""))
@@ -1653,13 +1654,14 @@ func _army_sighted_label(raw_label: String, detail: String) -> String:
 		army_name = head[0].substr(head[0].find(": ") + 2) if head.size() > 0 and head[0].find(": ") != -1 else ""
 	if army_name == "":
 		return raw_label
+	var count_text := HudArmyVocab.range_text(int(low_token), int(high_token))
 	var distance := int(distance_token)
 	var where: String = (HudEventVocab.ARMY_SIGHTED_DISTANCE_ONE % direction) if distance == 1 \
 		else (HudEventVocab.ARMY_SIGHTED_DISTANCE_MANY % [distance, direction])
 	var near_name := _detail_text_between(detail, "near_name=", " distance=")
 	if near_name == "":
-		return HudEventVocab.ARMY_SIGHTED_LABEL_FAR_FORMAT % [army_name, int(size_token), where]
-	return HudEventVocab.ARMY_SIGHTED_LABEL_FORMAT % [near_name, army_name, int(size_token), where]
+		return HudEventVocab.ARMY_SIGHTED_LABEL_FAR_FORMAT % [army_name, count_text, where]
+	return HudEventVocab.ARMY_SIGHTED_LABEL_FORMAT % [near_name, army_name, count_text, where]
 
 ## An army sighted while it is still assembling reads "<People> are raising an army at <camp>": the sighted
 ## entry's people and camp name while it is in sight, else the sim's own sentence's people and the detail's hex.
