@@ -72,18 +72,13 @@ var _panel: KnowledgePanel = null
 var _open: bool = false
 
 ## VIEW state, and it is deliberately not snapshot state: which node the player is reading and which
-## filter they set survive a turn tick, exactly as the crafting ledger's fold state does.
+## tab or pill they set survive a turn tick, exactly as the crafting ledger's fold state does.
 var _selected: String = ""
-var _filter: StringName = HudKnowledgeVocab.FILTER_ALL
-## **WHICH AREAS THE PLAYER HAS FOLDED OR UNFOLDED BY HAND** — `{area_key: bool}`, `true` a fold and
-## `false` an unfold. **An area ABSENT from here is the filter's to decide**, and that third state is
-## the whole mechanism: it is what makes a hand-made fold outlive a filter change while the filter
-## goes on folding and unfolding everything the player has not touched (`KnowledgeRoster.folded_areas`).
-##
-## ⛔ **FOLD STATE DIES WITH THE SCREEN AND IS NEVER PERSISTED** (`docs/plan_knowledge_rows.md` §6).
-## This screen has no persisted UI state and does not need to invent any — so `close()` clears it,
-## and a reopened screen starts from the plan's own default: everything open.
-var _hand_folds: Dictionary = {}
+## The left list's pick: `TAB_NOW`, or an area's own key. **The screen opens on Now.**
+var _tab: StringName = HudKnowledgeVocab.TAB_NOW
+## The header pill that is on, `PILL_NONE` when none is. While one is on it REPLACES the middle with
+## its list across every area; clearing it or picking any tab returns to the tab.
+var _pill: StringName = HudKnowledgeVocab.PILL_NONE
 
 # --- The craft catalogues, forwarded from the same `Main` call the crafting panel is fed by ---
 var _recipes: Array = []
@@ -187,24 +182,21 @@ func _present() -> void:
 ## The selection is deliberately left alone: a filter is a question about the list, not about the node
 ## being read, and throwing a reading away to answer it would lose the one thing the pane is for.
 ##
-## ⛔ **IT FORCES OPEN, AND ROUTING IT THROUGH THE TOGGLE WOULD BE A BUG** (`docs/plan_knowledge_rows.md`
-## §4). Now that selection toggles, an external open that went through `_on_node_selected` would
-## CLOSE the row in the one case where the player already had that exact knowledge open — which is
-## the one case where the orb's row appears to do nothing. `_open = true` and the key untouched is
-## the whole contract. **It takes no key parameter**, because the orb hands over a FILTER and nothing
-## else today.
+## ⛔ **IT FORCES OPEN, AND ROUTING IT THROUGH THE TOGGLE WOULD BE A BUG.** Now that selection toggles,
+## an external open that went through `_on_node_selected` would CLOSE the row in the one case where the
+## player already had that exact knowledge open — which is the one case where the orb's row appears to
+## do nothing. `_open = true` and the key untouched is the whole contract.
 ##
-## ⛔ **AND IT DROPS THE HAND FOLDS, WHICH IS WHAT MAKES THE ROW REACHABLE AT ALL.** A hand entry
-## beats the filter (`KnowledgeRoster.folded_areas`), so a fold the player left standing outlives the
-## hand-over and swallows the very discovery the orb's row named: fold **Food** by hand, leave the
-## screen open, tick a turn, press *Penning learned* — the filter moves to `new`, Food renders FOLDED
-## because the hand entry wins, and Penning's chip is not drawn at all. `close()` already clears them,
-## so the defect bites only while the screen is open, which is exactly the case this entry point was
-## built for. **An external hand-over is a RE-PRESENTATION of the screen**, so it starts from §5's own
-## default — everything open — precisely as a freshly opened screen does.
+## **THE ORB HANDS OVER A FILTER, AND THIS MAPS IT TO A VIEW**: `FILTER_NEW` (the freshly-learned row)
+## opens the Now tab, where *Learned this turn* is the first section; `FILTER_READY` opens the
+## Ready-to-use pill; `FILTER_KNOWN` and `FILTER_LEARNING` open their pills. A hand-over is a
+## RE-PRESENTATION of the screen, so it starts from a clean view either way.
 func open_on_filter(filter: StringName) -> void:
-	_filter = filter
-	_hand_folds.clear()
+	if filter == HudKnowledgeVocab.FILTER_NEW:
+		_tab = HudKnowledgeVocab.TAB_NOW
+		_pill = HudKnowledgeVocab.PILL_NONE
+	else:
+		_pill = filter
 	_open = true
 	_present()
 	render()
@@ -214,9 +206,6 @@ func close() -> void:
 		_stage.close(HudStageVocab.ID_KNOWLEDGE)
 		return
 	_open = false
-	# **THE FOLDS GO WITH THE SCREEN.** §6: no persisted UI state — a reopened screen starts from
-	# everything open, which is the default a new player has to meet.
-	_hand_folds.clear()
 	if _panel != null and is_instance_valid(_panel):
 		_panel.dismiss()
 
@@ -235,40 +224,32 @@ func refresh_snapshot() -> void:
 		render()
 
 ## Rebuild the panel against the live model.
+##
+## **THE VIEW IS NORMALISED AGAINST THE LIVE ROSTER HERE, so no seam can forget it**: a tab whose area
+## has left the roster falls back to Now, and a pill whose count has dropped to nothing is turned off
+## (a pill with nothing in it is not clickable, so a view of it would be a list of nothing).
 func render() -> void:
 	if not _open or _band_labor == null:
 		return
 	_ensure_panel()
 	var grouped := areas()
-	var folded := KnowledgeRoster.folded_areas(grouped, _filter, _hand_folds)
-	# ⛔ **A FOLDED AREA CLOSES THE READING IT HOLDS.** The toggle already says only one reading is
-	# ever open; an open reading sitting under a folded heading is the screen lying about where it
-	# came from — the row it belongs to is not on screen to point at. ONE rule, applied here rather
-	# than at each of the three seams that can fold an area (the caret, a filter press, a snapshot
-	# that changes what a filter matches), so no seam can forget it.
-	if _selection_is_folded(grouped, folded):
-		_selected = ""
+	var roster := KnowledgeRoster.flatten_areas(grouped)
+	if _tab != HudKnowledgeVocab.TAB_NOW and not _has_area(grouped, _tab):
+		_tab = HudKnowledgeVocab.TAB_NOW
+	if _pill != HudKnowledgeVocab.PILL_NONE and KnowledgeRoster.count_matching(roster, _pill) == 0:
+		_pill = HudKnowledgeVocab.PILL_NONE
 	_panel.render({
 		KnowledgePanel.PAYLOAD_AREAS: grouped,
-		KnowledgePanel.PAYLOAD_FOLDED: folded,
 		KnowledgePanel.PAYLOAD_SELECTED: _selected,
-		KnowledgePanel.PAYLOAD_FILTER: _filter,
+		KnowledgePanel.PAYLOAD_TAB: _tab,
+		KnowledgePanel.PAYLOAD_PILL: _pill,
 	})
 
-## Is the open reading's node inside an area that renders FOLDED? `false` with nothing selected,
-## which is the answer that leaves `render()`'s one rule inert on the ordinary path.
-func _selection_is_folded(grouped: Array, folded: Dictionary) -> bool:
-	if _selected == "":
-		return false
+func _has_area(grouped: Array, key: StringName) -> bool:
 	for area_variant in grouped:
-		if not (area_variant is Dictionary):
-			continue
-		var area: Dictionary = area_variant
-		if not folded.has(StringName(String(area.get(HudKnowledgeVocab.AREA_KEY, "")))):
-			continue
-		for node in KnowledgeRoster.area_nodes(area):
-			if String(node.get(HudKnowledgeVocab.NODE_KEY, "")) == _selected:
-				return true
+		if area_variant is Dictionary and StringName(String((area_variant as Dictionary).get(
+				HudKnowledgeVocab.AREA_KEY, ""))) == key:
+			return true
 	return false
 
 ## WORLD BOUNDARY (`HudLayer.reset_world_state`). The screen closes and the turn diff is dropped: a
@@ -278,11 +259,8 @@ func _selection_is_folded(grouped: Array, folded: Dictionary) -> bool:
 func reset_world_state() -> void:
 	close()
 	_selected = ""
-	_filter = HudKnowledgeVocab.FILTER_ALL
-	# …and the hand folds with them. `close()` above already drops them; this is stated beside the
-	# other two pieces of view state so a future `close()` that kept them cannot leave a new world
-	# wearing the previous one's folds.
-	_hand_folds.clear()
+	_tab = HudKnowledgeVocab.TAB_NOW
+	_pill = HudKnowledgeVocab.PILL_NONE
 	_diff_turn = UNSEEN_TURN
 	_diff_turn_seeded = false
 	_known_at_turn_start.clear()
@@ -303,7 +281,7 @@ func unspent_count() -> int:
 ## of the faction's patches, herds, kit and bench for one answer. Same expression either way, so the
 ## two entry points cannot drift.
 static func unspent_count_of(roster: Array) -> int:
-	return KnowledgeRoster.count_matching(roster, HudKnowledgeVocab.FILTER_UNUSED)
+	return KnowledgeRoster.count_matching(roster, HudKnowledgeVocab.FILTER_READY)
 
 ## **THE FLATTENED ROSTER — ONE DERIVATION, THREE READERS.** The rows draw it, the launcher's pip
 ## counts it, and the orb's knowledge producer is built off it
@@ -338,6 +316,8 @@ func model() -> Dictionary:
 		KnowledgeRoster.MODEL_LADDER_RUNGS: _topbar.ladder_rungs() if _topbar != null else [],
 		KnowledgeRoster.MODEL_TRACKS: _topbar.faction_tracks(HudConst.PLAYER_FACTION_ID) \
 			if _topbar != null else {},
+		KnowledgeRoster.MODEL_PRACTICE: _topbar.faction_practice(HudConst.PLAYER_FACTION_ID) \
+			if _topbar != null else {},
 		KnowledgeRoster.MODEL_CRAFT_KNOWLEDGE: _player_craft_knowledge(),
 		KnowledgeRoster.MODEL_PATCHES: _owned_patches(),
 		KnowledgeRoster.MODEL_HERDS: _worked_herds(bands),
@@ -370,9 +350,9 @@ func _ensure_panel() -> void:
 	_host.add_child(_panel)
 	_panel.closed.connect(close)
 	_panel.node_selected.connect(_on_node_selected)
-	_panel.filter_selected.connect(_on_filter_selected)
-	_panel.detail_closed.connect(_on_detail_closed)
-	_panel.area_fold_toggled.connect(_on_area_fold_toggled)
+	_panel.pill_selected.connect(_on_pill_selected)
+	_panel.pill_cleared.connect(_on_pill_cleared)
+	_panel.tab_selected.connect(_on_tab_selected)
 
 ## **SELECTION IS A TOGGLE, AND IT NEEDS NO NEW STATE** (`docs/plan_knowledge_rows.md` §4).
 ## `PAYLOAD_SELECTED` is a knowledge key whose EMPTY STRING already means *nothing is selected* — the
@@ -385,12 +365,6 @@ func _ensure_panel() -> void:
 ## directions from the middle of the screen on every click.
 func _on_node_selected(key: String) -> void:
 	_selected = "" if key == _selected else key
-	render()
-
-## The reading's own `✕`, and `Main`'s ESC path through `HudLayer.close_knowledge_detail`. **Not the
-## toggle** — this says *close whatever is open*, so it cannot accidentally OPEN one.
-func _on_detail_closed() -> void:
-	_selected = ""
 	render()
 
 ## Close the open reading, answering whether there WAS one. `false` is what lets `Main`'s ESC chain
@@ -408,18 +382,20 @@ func close_detail() -> bool:
 func is_detail_open() -> bool:
 	return is_open() and _selected != ""
 
-func _on_filter_selected(key: StringName) -> void:
-	_filter = key
+## **A PILL WAS PRESSED**: pressing the one that is on turns it off, which returns to the tab.
+func _on_pill_selected(key: StringName) -> void:
+	_pill = HudKnowledgeVocab.PILL_NONE if _pill == key else key
 	render()
 
-## **A HEADING'S CARET WAS PRESSED.** The hand entry is set to the NEGATION of the area's CURRENT
-## EFFECTIVE fold, never of whatever `_hand_folds` happens to hold — which is what makes the first
-## press on an area the FILTER folded unfold it, rather than recording a redundant "fold" and leaving
-## the heading shut. Once an entry exists it wins over the filter until the screen closes, which is
-## the *"a hand-made fold outlives a filter change"* rule (`docs/plan_knowledge_rows.md` §5).
-func _on_area_fold_toggled(key: StringName) -> void:
-	var grouped := areas()
-	_hand_folds[key] = not KnowledgeRoster.folded_areas(grouped, _filter, _hand_folds).has(key)
+## The pill view's own ✕ Clear.
+func _on_pill_cleared() -> void:
+	_pill = HudKnowledgeVocab.PILL_NONE
+	render()
+
+## **A TAB WAS PICKED**, which also ends any pill view — picking a tab always shows that tab.
+func _on_tab_selected(key: StringName) -> void:
+	_tab = key
+	_pill = HudKnowledgeVocab.PILL_NONE
 	render()
 
 # ---- the turn diff ----------------------------------------------------------

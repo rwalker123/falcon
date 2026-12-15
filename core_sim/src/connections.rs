@@ -697,6 +697,7 @@ pub fn advance_connections(
     mut event_log: ResMut<CommandEventLog>,
     ladder: Res<LadderConfigHandle>,
     mut discovery: ResMut<DiscoveryProgressLedger>,
+    mut practice: ResMut<crate::knowledge_practice::KnowledgePracticeThisTurn>,
 ) {
     let cfg = config.get();
     let turn = tick.0;
@@ -809,9 +810,21 @@ pub fn advance_connections(
             belief.credit_gathering(place.position, &belief_cfg);
             // **A gathering teaches ritual to the people of EACH band in the pair** - and a pair of
             // one people pays it once, not twice (`belief::credit_ritual_lesson`).
-            credit_ritual_lesson(&ladder.knowledge, low.faction, &mut discovery);
+            credit_ritual_lesson(
+                &ladder.knowledge,
+                low.faction,
+                low.band,
+                &mut discovery,
+                &mut practice,
+            );
             if high.faction != low.faction {
-                credit_ritual_lesson(&ladder.knowledge, high.faction, &mut discovery);
+                credit_ritual_lesson(
+                    &ladder.knowledge,
+                    high.faction,
+                    high.band,
+                    &mut discovery,
+                    &mut practice,
+                );
             }
             for (own, other) in [(&low, &high), (&high, &low)] {
                 // One line per people: a pair of one people is told once, from its lower band.

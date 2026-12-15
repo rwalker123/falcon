@@ -2755,3 +2755,126 @@ fn with_nothing_makeable_a_row_keeps_the_last_started_recipe_else_the_first() {
         "a choice on record is kept when nothing can be made"
     );
 }
+
+/// One craft's published knowledge row, off the ENCODED frame: `(known, itemsToLearn, practitioners)`.
+fn craft_row_on_the_wire(app: &mut App, craft: &str) -> (bool, u32, u32) {
+    use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+
+    recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let envelope =
+        fb::root_as_envelope(bytes.as_ref()).expect("the snapshot encodes to a valid envelope");
+    let row = envelope
+        .payload_as_snapshot()
+        .expect("the envelope carries a snapshot")
+        .subsistence()
+        .and_then(|section| section.craftKnowledge())
+        .expect("a craft-knowledge row per craft")
+        .iter()
+        .find(|row| row.craftId() == Some(craft))
+        .expect("the craft is published");
+    (row.known(), row.itemsToLearn(), row.practitioners())
+}
+
+/// **`itemsToLearn` IS THE NUMBER OF BENCH COMPLETIONS THAT ACTUALLY FINISH THE CRAFT**, and the
+/// craft row names the bench's band as a practitioner the turn it delivers.
+///
+/// Driven through the real bench: a crew large enough to finish items, material restocked every
+/// turn, the practice record cleared at each turn's top as the schedule does. The completions are
+/// counted off the ledger itself (each pays exactly the per-item credit), the wire's countdown is
+/// checked on every turn along the way, and the total must equal what the wire promised at the
+/// start. The liveness half: the craft really does become known, and then the row reads `0`.
+#[test]
+fn items_to_learn_counts_the_bench_completions_that_finish_the_craft() {
+    use core_sim::knowledge_practice::{clear_practice_record, KnowledgePracticeThisTurn};
+    /// A bound far past the shipped five items, so a stuck bench fails instead of hanging.
+    const TURNS_ENOUGH: u32 = 400;
+    /// A crew that finishes an item every turn or two, so no turn overshoots the ledger's ceiling.
+    const BIG_CREW: u32 = 4;
+
+    let (mut app, band) = world();
+    let (faction, craft) = {
+        let recipes = app.world.resource::<RecipesConfigHandle>().get();
+        (
+            app.world.get::<PopulationCohort>(band).unwrap().faction,
+            recipes
+                .recipe(SLED_RECIPE)
+                .expect("the shipped book carries the sled")
+                .craft
+                .clone(),
+        )
+    };
+    let id = core_sim::crafting::craft_discovery_id(&craft).expect("a shipped craft");
+    let (per_item, threshold) = {
+        let ladder = app.world.resource::<LadderConfigHandle>().get();
+        (
+            ladder
+                .knowledge
+                .ledger_credit(&craft, ladder.knowledge.craft_lesson_per_item)
+                .expect("every craft is priced"),
+            ladder.knowledge.completion_threshold,
+        )
+    };
+    let progress = |app: &App| {
+        app.world
+            .resource::<DiscoveryProgressLedger>()
+            .get_progress(faction, id)
+    };
+
+    let (known, promised, _) = craft_row_on_the_wire(&mut app, &craft);
+    assert!(!known && promised > 0, "fixture: the craft starts unknown");
+
+    set_bench(&mut app, band, BIG_CREW);
+    let mut completed = 0_u32;
+    let mut saw_practitioner = false;
+    for _ in 0..TURNS_ENOUGH {
+        if progress(&app) >= scalar_from_f32(threshold) {
+            break;
+        }
+        app.world.run_system_once(clear_practice_record);
+        stock_a_sleds_worth_of_material(&mut app, band);
+        let before = progress(&app);
+        app.world.run_system_once(advance_crafting);
+        let gained = (progress(&app) - before).to_f32();
+        let items = (gained / per_item).round() as u32;
+        completed += items;
+
+        let record = app.world.resource::<KnowledgePracticeThisTurn>();
+        // The record holds what was credited; the ledger clamps at 1.0, so only the turn that
+        // crosses the top can read the ledger as less than the record.
+        let crossed = progress(&app) >= scalar_from_f32(threshold);
+        assert!(
+            (record.credit(faction, id) - gained).abs() < SCALAR_TOLERANCE
+                || (crossed && record.credit(faction, id) > gained),
+            "the record holds what the bench credited this turn: {} vs {gained}",
+            record.credit(faction, id)
+        );
+        let (known, left, practitioners) = craft_row_on_the_wire(&mut app, &craft);
+        assert_eq!(
+            practitioners,
+            u32::from(items > 0),
+            "the bench's band, once"
+        );
+        saw_practitioner |= practitioners == 1;
+        if !known {
+            assert_eq!(
+                left,
+                promised - completed,
+                "the countdown falls by one per finished item"
+            );
+        }
+    }
+    assert!(saw_practitioner, "liveness: some turn finished an item");
+    assert_eq!(
+        completed, promised,
+        "the completions that finished the craft are the number the wire promised"
+    );
+    let (known, left, _) = craft_row_on_the_wire(&mut app, &craft);
+    assert!(known && left == 0, "known reads 0 items to learn");
+}

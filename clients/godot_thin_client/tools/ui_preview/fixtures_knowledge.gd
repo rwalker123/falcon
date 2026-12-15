@@ -224,11 +224,21 @@ static func label_for(knowledge: String) -> String:
 ## as a `{knowledge_id: 0..1}` map. It is SPARSE IN VALUE and never in membership on the real wire; a
 ## fixture may pass a partial map, and an absent knowledge reads `0.0`, which is exactly what an
 ## untouched track does.
-static func progress_row(faction: int, tracks: Dictionary) -> Dictionary:
+static func progress_row(faction: int, tracks: Dictionary, practice: Dictionary = {}) -> Dictionary:
 	var knowledges := {}
 	for track in tracks:
 		knowledges[String(track)] = float(tracks[track])
-	return {"faction": faction, "knowledges": knowledges}
+	var row := {"faction": faction, "knowledges": knowledges}
+	if not practice.is_empty():
+		row[HudKnowledgeVocab.PRACTICE_ROW_KEY] = practice
+	return row
+
+## One knowledge's practice entry: the learning rate a turn and the bands doing the work now.
+static func practice_entry(per_turn: float, practitioners: int) -> Dictionary:
+	return {
+		HudKnowledgeVocab.PRACTICE_PER_TURN_KEY: per_turn,
+		HudKnowledgeVocab.PRACTITIONERS_KEY: practitioners,
+	}
 
 ## Every track on the roster at one value — the "knows everything" / "knows nothing" fixture, taken
 ## over the roster rather than over a list here so it grows with the ladder.
