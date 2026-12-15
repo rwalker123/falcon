@@ -7255,12 +7255,19 @@ table BattleState {
   // THIS TURN'S ROUNDS, one row per round fought this turn (empty on a battle that fought none), for
   // the client's replay. Appended last.
   roundLog:[BattleRoundState];
+  // THE CAMP'S HIDDEN PEOPLE (non-combatants a stray blow reached), whole, cumulative over the battle's
+  // life: the dead and the wounded no group's ledger carries. 0 on a field battle. Appended last.
+  hiddenKilled:float = 0;
+  hiddenWounded:float = 0;
 }
 
 // One round of the turn: its number and every group's ledger after it, in `groups` order.
 table BattleRoundState {
   round:uint = 0;
   groups:[BattleRoundGroupState];
+  // The battle's hidden dead and wounded, cumulative after this round (as each group's ledger is). Appended last.
+  hiddenKilled:float = 0;
+  hiddenWounded:float = 0;
 }
 
 table BattleRoundGroupState {

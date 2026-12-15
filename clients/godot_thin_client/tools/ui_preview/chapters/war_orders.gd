@@ -276,6 +276,7 @@ func _battle_in_the_open() -> void:
 		_text_of(panel, "OutcomeLine").find("amp") == -1 and panel._title_label.text.find("CAMP") == -1)
 	battles.close_battle_panel()
 	h._hud.update_battles([])
+	battles.reset_world_state()
 	await h._settle()
 	await _open_feed()
 

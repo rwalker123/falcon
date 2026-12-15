@@ -60,9 +60,12 @@ const KIND_BATTLE_GROUP_BROKE := "battle_group_broke"
 const KIND_BATTLE_ENDED := "battle_ended"
 ## The kinds whose detail is the engine's own numbers; rendered by `EventDockPanel.battle_detail_phrase`.
 const BATTLE_KINDS := [KIND_BATTLE_STARTED, KIND_BATTLE_ROUND, KIND_BATTLE_GROUP_BROKE, KIND_BATTLE_ENDED]
-const BATTLE_YOURS_FELL_FORMAT := "%d of yours fell"
-const BATTLE_THEIRS_FELL_FORMAT := "%d of theirs"
-const BATTLE_THEIRS_ONLY_FORMAT := "%d of theirs fell"
+## One side's losses on a battle row: "6 of yours dead, 1 wounded" (dead first; a side with no losses says nothing).
+const BATTLE_YOURS_DEAD_FORMAT := "%d of yours dead"
+const BATTLE_YOURS_WOUNDED_FORMAT := "%d of yours wounded"
+const BATTLE_THEIRS_DEAD_FORMAT := "%d of theirs dead"
+const BATTLE_THEIRS_WOUNDED_FORMAT := "%d of theirs wounded"
+const BATTLE_WOUNDED_TAIL_FORMAT := ", %d wounded"
 const BATTLE_WOUNDED_FORMAT := "%d wounded"
 ## Detail keys that count people. The sim writes them as fractional scalars
 ## (`wounded=0.572`); a notification owes the player whole people, so the dock
@@ -1054,3 +1057,10 @@ const CARET_UP := "▴"
 const CARET_DOWN := "▾"
 const DOCK_TOP_GLYPH := "▲"
 const DOCK_BOTTOM_GLYPH := "▼"
+
+## One side's losses as a battle row words them, `""` when the side lost nobody: "6 of yours dead, 1 wounded" (dead and
+## wounded apart), "1 of yours wounded" when nobody died. `dead_format` / `wounded_format` name the side.
+static func battle_side_phrase(dead_format: String, wounded_format: String, dead: int, wounded: int) -> String:
+	if dead > 0:
+		return (dead_format % dead) + ((BATTLE_WOUNDED_TAIL_FORMAT % wounded) if wounded > 0 else "")
+	return wounded_format % wounded if wounded > 0 else ""

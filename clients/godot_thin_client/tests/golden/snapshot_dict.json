@@ -517,6 +517,8 @@
         }
       ],
       "has_attacker_faction": true,
+      "hidden_killed": 95.919998,
+      "hidden_wounded": 104.970001,
       "id": 102,
       "outcome": "battles[0].outcome",
       "round_log": [
@@ -547,6 +549,8 @@
               "wounded": 75.849998
             }
           ],
+          "hidden_killed": 72.580002,
+          "hidden_wounded": 26.35,
           "round": 8
         },
         {
@@ -576,6 +580,8 @@
               "wounded": 60.23
             }
           ],
+          "hidden_killed": 73.209999,
+          "hidden_wounded": 3.54,
           "round": 19
         },
         {
@@ -605,6 +611,8 @@
               "wounded": 70.550003
             }
           ],
+          "hidden_killed": 37.860001,
+          "hidden_wounded": 26.17,
           "round": 198
         },
         {
@@ -634,6 +642,8 @@
               "wounded": 89.400002
             }
           ],
+          "hidden_killed": 73.730003,
+          "hidden_wounded": 1.71,
           "round": 161
         }
       ],
@@ -880,6 +890,8 @@
         }
       ],
       "has_attacker_faction": false,
+      "hidden_killed": 70.32,
+      "hidden_wounded": 71.510002,
       "id": 155,
       "outcome": "battles[1].outcome",
       "round_log": [
@@ -910,6 +922,8 @@
               "wounded": 16.23
             }
           ],
+          "hidden_killed": 18.67,
+          "hidden_wounded": 68.860001,
           "round": 81
         },
         {
@@ -939,6 +953,8 @@
               "wounded": 76.120003
             }
           ],
+          "hidden_killed": 14.65,
+          "hidden_wounded": 105.639999,
           "round": 142
         },
         {
@@ -968,6 +984,8 @@
               "wounded": 19.719999
             }
           ],
+          "hidden_killed": 108.019997,
+          "hidden_wounded": 87.790001,
           "round": 139
         },
         {
@@ -997,6 +1015,8 @@
               "wounded": 65.480003
             }
           ],
+          "hidden_killed": 104.150002,
+          "hidden_wounded": 27.1,
           "round": 24
         }
       ],
@@ -1243,6 +1263,8 @@
         }
       ],
       "has_attacker_faction": false,
+      "hidden_killed": 27.49,
+      "hidden_wounded": 90.440002,
       "id": 160,
       "outcome": "battles[2].outcome",
       "round_log": [
@@ -1273,6 +1295,8 @@
               "wounded": 103.370003
             }
           ],
+          "hidden_killed": 98.559998,
+          "hidden_wounded": 105.650002,
           "round": 86
         },
         {
@@ -1302,6 +1326,8 @@
               "wounded": 92.260002
             }
           ],
+          "hidden_killed": 72.540001,
+          "hidden_wounded": 7.61,
           "round": 137
         },
         {
@@ -1331,6 +1357,8 @@
               "wounded": 6.53
             }
           ],
+          "hidden_killed": 90.199997,
+          "hidden_wounded": 61.150002,
           "round": 200
         },
         {
@@ -1360,6 +1388,8 @@
               "wounded": 81.629997
             }
           ],
+          "hidden_killed": 91.989998,
+          "hidden_wounded": 66.32,
           "round": 139
         }
       ],
@@ -1606,6 +1636,8 @@
         }
       ],
       "has_attacker_faction": false,
+      "hidden_killed": 57.700001,
+      "hidden_wounded": 58.029999,
       "id": 45,
       "outcome": "battles[3].outcome",
       "round_log": [
@@ -1636,6 +1668,8 @@
               "wounded": 107.279999
             }
           ],
+          "hidden_killed": 22.790001,
+          "hidden_wounded": 71.169998,
           "round": 15
         },
         {
@@ -1665,6 +1699,8 @@
               "wounded": 63.189999
             }
           ],
+          "hidden_killed": 57.470001,
+          "hidden_wounded": 74.339996,
           "round": 156
         },
         {
@@ -1694,6 +1730,8 @@
               "wounded": 29.5
             }
           ],
+          "hidden_killed": 10.94,
+          "hidden_wounded": 6.73,
           "round": 189
         },
         {
@@ -1723,6 +1761,8 @@
               "wounded": 2.76
             }
           ],
+          "hidden_killed": 98.629997,
+          "hidden_wounded": 91.080002,
           "round": 2
         }
       ],

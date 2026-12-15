@@ -1239,7 +1239,10 @@ func _answered_row(row: Dictionary) -> Control:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.clip_text = true
 	var detail := Label.new()
-	detail.text = HudStageVocab.ANSWERED_DETAIL_FORMAT % String(row.get("detail", ""))
+	# A way-back row (a battle put away) shows what it was, not a choice the player made.
+	var reopens := bool(row.get("reopen", false))
+	detail.text = String(row.get("detail", "")) if reopens \
+		else HudStageVocab.ANSWERED_DETAIL_FORMAT % String(row.get("detail", ""))
 	detail.add_theme_color_override("font_color", HudStyle.INK_FAINT)
 	detail.add_theme_font_size_override("font_size", ROW_DETAIL_FONT_SIZE)
 	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1248,7 +1251,7 @@ func _answered_row(row: Dictionary) -> Control:
 	text_box.add_child(detail)
 	line.add_child(text_box)
 	var change := Label.new()
-	change.text = HudStageVocab.ANSWERED_CHANGE
+	change.text = HudStageVocab.REOPEN_LABEL if reopens else HudStageVocab.ANSWERED_CHANGE
 	change.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	change.add_theme_color_override("font_color", HudStyle.SIGNAL)
 	change.mouse_filter = Control.MOUSE_FILTER_IGNORE

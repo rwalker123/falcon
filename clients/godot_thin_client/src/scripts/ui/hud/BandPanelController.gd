@@ -1063,7 +1063,7 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
     # THE OCCUPIED BANNER comes first in the flank: an enemy unit holds this camp and decides its fate on a clock.
     var occupation := _occupation_of(band)
     if not occupation.is_empty():
-        blocks.append({"control": CampAftermathCard.build_occupied_banner(occupation, _band_labor.current_turn()),
+        blocks.append({"control": OccupiedBanner.build_banner(occupation, _band_labor.current_turn()),
             "column": BAND_COLUMN_LARDER})
     if leader != null:
         blocks.append({"control": leader, "column": BAND_COLUMN_LARDER})

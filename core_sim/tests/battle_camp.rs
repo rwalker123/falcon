@@ -309,6 +309,67 @@ fn an_undefended_camp_is_taken_and_its_hidden_people_are_spared() {
     );
 }
 
+/// The integer value of `key=` in a `battle_round` line's detail.
+fn token(detail: &str, key: &str) -> u32 {
+    detail
+        .split_whitespace()
+        .find_map(|t| t.strip_prefix(&format!("{key}=")))
+        .unwrap_or_else(|| panic!("{key}= in {detail}"))
+        .parse()
+        .unwrap_or_else(|_| panic!("{key}= is a whole number in {detail}"))
+}
+
+/// **One count (#974).** The camp's `battle_round` line states its own dead (the groups' plus the
+/// hidden people the strays reached) and wounded, and the pack's, as whole numbers that equal the
+/// battle's ledgers; the wire carries the hidden people's loss.
+#[test]
+fn the_camp_round_line_and_the_battle_ledger_state_one_count() {
+    let (mut app, band, _) = a_bleeding_camp();
+    let _ = band;
+    app.world.run_system_once(resolve_battles);
+    let battle = the_battle(&app);
+    let detail = app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .find(|e| e.kind.as_str() == "battle_round")
+        .and_then(|e| e.detail.clone())
+        .expect("the camp's round line");
+    let ledger = |kinds: &[core_sim::battle::GroupKind],
+                  f: fn(&core_sim::battle::BattleGroup) -> f32| {
+        battle
+            .groups
+            .iter()
+            .filter(|g| kinds.contains(&g.kind))
+            .map(f)
+            .sum::<f32>()
+    };
+    use core_sim::battle::GroupKind::{Army, Militia, Pack};
+    let own_killed = ledger(&[Army, Militia], |g| g.killed) + battle.hidden_killed;
+    let own_wounded = ledger(&[Army, Militia], |g| g.wounded) + battle.hidden_wounded;
+    assert_eq!(
+        token(&detail, "killed"),
+        own_killed.round() as u32,
+        "{detail}"
+    );
+    assert_eq!(
+        token(&detail, "wounded"),
+        own_wounded.round() as u32,
+        "{detail}"
+    );
+    assert_eq!(
+        token(&detail, "theirs_killed"),
+        ledger(&[Pack], |g| g.killed).round() as u32,
+        "{detail}"
+    );
+    assert!(detail.contains("theirs_wounded="), "{detail}");
+    let last = battle.round_log.last().expect("rounds were logged");
+    assert_eq!(
+        (last.hidden_killed, last.hidden_wounded),
+        (battle.hidden_killed, battle.hidden_wounded)
+    );
+}
+
 /// **A defended camp bleeds, and the pack's dead come off its herd's biomass** (#851).
 #[test]
 fn a_defended_camp_bleeds_and_the_pack_loses_biomass() {

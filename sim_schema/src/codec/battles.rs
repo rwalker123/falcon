@@ -136,6 +136,8 @@ fn create_round_log<'a>(
                 &fb::BattleRoundStateArgs {
                     round: round.round,
                     groups: Some(groups),
+                    hiddenKilled: round.hidden_killed,
+                    hiddenWounded: round.hidden_wounded,
                 },
             )
         })
@@ -154,6 +156,8 @@ fn decode_round(round: fb::BattleRoundState<'_>) -> BattleRoundState {
                 broken: group.broken(),
             }
         }),
+        hidden_killed: round.hiddenKilled(),
+        hidden_wounded: round.hiddenWounded(),
     }
 }
 
@@ -194,6 +198,8 @@ fn create_battles<'a>(
                     fieldX: battle.field_x,
                     fieldY: battle.field_y,
                     roundLog: Some(round_log),
+                    hiddenKilled: battle.hidden_killed,
+                    hiddenWounded: battle.hidden_wounded,
                 },
             )
         })
@@ -281,6 +287,8 @@ fn decode_battle(battle: fb::BattleState<'_>) -> BattleState {
         field_x: battle.fieldX(),
         field_y: battle.fieldY(),
         round_log: map_rows(battle.roundLog(), decode_round),
+        hidden_killed: battle.hiddenKilled(),
+        hidden_wounded: battle.hiddenWounded(),
     }
 }
 

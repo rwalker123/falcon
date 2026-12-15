@@ -713,6 +713,8 @@ fn stray_blows(
             battle.hidden_lost_this_turn += killed + wounded;
             report.hidden_killed += killed;
             report.hidden_wounded += wounded;
+            battle.hidden_killed += killed;
+            battle.hidden_wounded += wounded;
         } else if let Some(from) = origin(&row.kind) {
             tally.record(from, &row, strays.received);
         }
@@ -864,6 +866,8 @@ pub fn fight_turn(battle: &mut Battle, ctx: &RoundContext) -> Vec<RoundReport> {
                     broken: group.broken,
                 })
                 .collect(),
+            hidden_killed: battle.hidden_killed,
+            hidden_wounded: battle.hidden_wounded,
         });
     }
     reports
@@ -1559,11 +1563,24 @@ mod tests {
         ]);
         let ctx = context(&combat, &cfg, WOLF_SPEED, FEW_HIDDEN);
         let mut total = 0.0;
-        for r in fight_turn(&mut b, &ctx) {
+        let reports = fight_turn(&mut b, &ctx);
+        // The battle's own tally and its last round-log row are the sum of the rounds' hidden losses.
+        let killed: f32 = reports.iter().map(|r| r.hidden_killed).sum();
+        let wounded: f32 = reports.iter().map(|r| r.hidden_wounded).sum();
+        assert_eq!((b.hidden_killed, b.hidden_wounded), (killed, wounded));
+        let last = b.round_log.last().expect("rounds were logged");
+        assert_eq!((last.hidden_killed, last.hidden_wounded), (killed, wounded));
+        assert!(b
+            .round_log
+            .windows(2)
+            .all(|w| w[0].hidden_killed <= w[1].hidden_killed
+                && w[0].hidden_wounded <= w[1].hidden_wounded));
+        for r in reports {
             total += r.hidden_killed + r.hidden_wounded;
             assert!((0.0..1.0).contains(&b.hidden_killed_carry));
             assert!((0.0..1.0).contains(&b.hidden_wounded_carry));
         }
+        assert!(total > 0.0, "the strays reached the hidden");
         assert!(total <= FEW_HIDDEN, "no more fall than hide: {total}");
         assert_eq!(total, total.floor());
     }

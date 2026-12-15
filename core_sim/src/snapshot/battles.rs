@@ -285,8 +285,12 @@ fn battle_state(
                         broken: group.broken,
                     })
                     .collect(),
+                hidden_killed: round.hidden_killed,
+                hidden_wounded: round.hidden_wounded,
             })
             .collect(),
+        hidden_killed: battle.hidden_killed,
+        hidden_wounded: battle.hidden_wounded,
     }
 }
 

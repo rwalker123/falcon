@@ -91,6 +91,8 @@ var _fork_panel: NarrativeForkPanel = null
 var _stage: StageController = null
 ## The camp story's answered rows, handed in whole (`set_camp_answered`); cleared by that controller on a turn change.
 var _camp_answered: Array = []
+## The battle panels the player has put away, as way-back rows (`BattleController.battle_rows_changed`): "Open ▸".
+var _battle_rows: Array = []
 ## The beat the stage is (or will be) showing the fork panel for.
 var _stage_beat: String = ""
 var _voice_medium_id: String = TellingPanel.MEDIUM_ORAL
@@ -149,6 +151,13 @@ func open_attention_list() -> void:
 
 ## The stage's held/waiting set changed: the waiting rows follow it.
 func on_stage_changed() -> void:
+	_push_attention()
+
+## The battle panels' way-back rows (`{label, detail, kind, panel_subject, reopen}`).
+func set_battle_rows(rows: Array) -> void:
+	if _battle_rows == rows:
+		return
+	_battle_rows = rows
 	_push_attention()
 
 ## The camp story's answered rows (the same `{label, detail, kind, panel_subject}` shape the fork's are).
@@ -393,6 +402,7 @@ func _answered_rows() -> Array:
 			"detail": _choice_label(fork, String(fork.get("answered_choice", "")), register),
 		})
 	rows.append_array(_camp_answered)
+	rows.append_array(_battle_rows)
 	return rows
 
 ## The words of the choice `choice_id` on `fork`, in the player's register.

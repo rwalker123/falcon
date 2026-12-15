@@ -75,7 +75,9 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   with its own carry, `BattleGroup::killed_carry`, so `killed = floor(lost x share + carry)` and the rest are wounded.
   The hidden people the strays strike are the same, carried on `Battle::hidden_killed_carry` / `hidden_wounded_carry`, and
   capped per turn: no more than the whole hidden people in camp (`Battle::hidden_lost_this_turn`, reset each `fight_turn`),
-  the trimmed excess dropped and never carried.
+  the trimmed excess dropped and never carried. Each whole hidden loss is also added to the battle's own cumulative
+  `Battle::hidden_killed` / `hidden_wounded` (saved, `SAVE_FORMAT_VERSION` 107), the only place the camp's hidden dead
+  live once the turn's report is gone; a field battle and a recon skirmish read 0.
   Leftover damage and carries are dropped when the battle ends: no one dies of it. Every group is built whole
   (`muster` floors the army, militia and weapon counts and splits the army's defence share into two whole stances;
   `pack_group` floors the pack's bodies), so `apply_combat_casualties`, the wounds, `group.killed` / `wounded`,
@@ -425,8 +427,8 @@ open.
   still unbroken resumes: `Marching` toward its own target (`Outbound`), or `Returning` if it was returning; a broken
   group's unit goes home. The winner's `march.target` is untouched, so it reaches and fights its target camp later.
 - **Feed.** Reuses `BattleStarted`, `BattleRound`, `BattleGroupBroke` and `BattleEnded`, one line to each people in the
-  battle, with no band: the detail is `battle=<id> field=<x>,<y> units=<ids>` (`killed=` / `index=` / `outcome=` /
-  `rounds=` on the others).
+  battle, with no band: the detail is `battle=<id> field=<x>,<y> units=<ids>` (`index=` / `outcome=` / `rounds=` on the
+  others). Its `BattleRound` line is one per people, see "The one count" below.
 - **`battle_order <faction> <band> unit=<id> ...`** finds the unit's group in the camp's battle at `<band>` if it has one,
   else in the field battle the unit fights in (`<band>` must still be a band that exists).
 - **The wire.** `BattleGroupState` appends `unitName` (the unit's resolved name) and `unitFaction` (its people's id), empty / 0 for an army or
@@ -531,7 +533,23 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   `UnitState.targetUnit` publishes the key for a recon chase. The sim_ai War specialist needs no new rule: a sighted
   recon party is a `sighted_armies` row like any other (reach and odds apply, war appetite gates the bid).
 - **The round log.** `BattleState.roundLog: [BattleRoundState { round, groups: [BattleRoundGroupState { standing, killed,
-  wounded, broken }] }]`, one entry per round fought, groups in `BattleState.groups` order (`Battle.round_log`).
+  wounded, broken }], hiddenKilled, hiddenWounded }]`, one entry per round fought, groups in `BattleState.groups` order
+  (`Battle.round_log`). Every figure is **cumulative after the round**: the group `killed` / `wounded` are the group's
+  whole-battle ledger, and the row's `hiddenKilled` / `hiddenWounded` are `Battle.hidden_killed` / `hidden_wounded` at
+  that point. `BattleState.hiddenKilled` / `hiddenWounded` (appended last) carry the battle's total of the camp's hidden
+  people (non-combatants a stray reached), whole, which no group's ledger holds; the true camp dead of a battle is the
+  army and militia groups' `killed` plus `hiddenKilled`.
+
+### The one count (`BattleRound` feed lines)
+
+Every `BattleRound` line is worded from the **receiving people's** side and carries
+`killed=<n> wounded=<n> theirs_killed=<n> theirs_wounded=<n>`: that people's dead and wounded this turn (the camp's
+include the hidden people lost) and the other side's, whole integers. A camp line also has `band= battle= rounds=` (a
+pack's adds `species=`); a march's line at a camp adds the same, and a field line has `battle= field=<x>,<y> rounds=`. A
+pack line's `theirs_*` are the pack's bodies; a unit battle's camp line sums every attacking people's groups. The sim
+composes the label, and its N is the line's `killed=`. There is **one line per (people, battle)**, summing that people's
+Unit groups (no `unit=` token); a camp's `theirs_*` is every attacker, an attacking people's `theirs_*` is the camp's
+total, and in a field battle each people's `theirs_*` is the other peoples' sum.
 - **Occupations.** `ArmySection.occupations: [OccupationState { band, bandName, faction, unit, unitName, peopleName,
   sinceTurn, decideByTurn }]`, one per unit `AwaitingVictory`, `decideByTurn = sinceTurn + war.victory_order_wait_turns`; shown
   to the occupier's and the occupied people, absent once the order is given.

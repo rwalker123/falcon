@@ -3,11 +3,11 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 83
+const EXPECTED_CHECKPOINTS := 100
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
-const ROUND_DETAIL := "band=3 battle=7 rounds=1 killed=4.000 wounded=0.597 pack_killed=2.000"
+const ROUND_DETAIL := "band=3 battle=7 rounds=1 killed=6 wounded=1 theirs_killed=4 theirs_wounded=1"
 const BROKE_DETAIL := "battle=7 group=army index=0"
 const ENDED_DETAIL := "band=3 battle=7 outcome=CampTaken rounds=2"
 const FORK_BEAT := "sedentarization.soft_drift"
@@ -30,9 +30,13 @@ func run(harness) -> void:
 func _assert_event_phrases() -> void:
 	var round_text := EventDockPanel.detail_phrase(ROUND_DETAIL, HudEventVocab.KIND_BATTLE_ROUND)
 	h._assert_hud("a battle round reads in words (%s)" % round_text,
-		round_text.contains("4 of yours fell") and round_text.contains("2 of theirs"))
+		round_text == "6 of yours dead, 1 wounded · 4 of theirs dead, 1 wounded")
 	h._assert_hud("a battle round shows no engine fields",
-		not (round_text.contains("0.597") or round_text.contains("hidden") or round_text.contains("Index")))
+		not (round_text.contains("0.597") or round_text.contains("hidden") or round_text.contains("Index")
+		or round_text.contains("killed")))
+	var one_sided := EventDockPanel.detail_phrase("killed=0 wounded=0 theirs_killed=2 theirs_wounded=0",
+		HudEventVocab.KIND_BATTLE_ROUND)
+	h._assert_hud("a side that lost nobody says nothing (%s)" % one_sided, one_sided == "2 of theirs dead")
 	var broke_text := EventDockPanel.detail_phrase(BROKE_DETAIL, HudEventVocab.KIND_BATTLE_GROUP_BROKE)
 	h._assert_hud("a group-broke row shows no index", not broke_text.contains("index") and not broke_text.contains("0"))
 	var ended_text := EventDockPanel.detail_phrase(ENDED_DETAIL, HudEventVocab.KIND_BATTLE_ENDED)
@@ -188,42 +192,159 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	await h._settle()
 	h._assert_hud("gates: the caption clears once the army is gone", story.end_turn_caption() == "")
 
+const FIELD_NAMES := ["Order_", "Pursue_", "Front_"]
+
+## Every live control the panel could carry: an order button, a pursue mark, a front pick.
+func _live_controls(panel: Control) -> Array:
+	var out: Array = []
+	for prefix in FIELD_NAMES:
+		out.append_array(panel.find_children(prefix + "*", "Button", true, false))
+	return out
+
+## The `battle_round` feed detail the sim would write for `tally`, from the receiving people's point of view.
+func _feed_detail(tally: Dictionary) -> String:
+	return "band=3 battle=7 rounds=1 killed=%d wounded=%d theirs_killed=%d theirs_wounded=%d" % [
+		tally[HudCampStoryVocab.LOSS_YOURS_DEAD], tally[HudCampStoryVocab.LOSS_YOURS_WOUNDED],
+		tally[HudCampStoryVocab.LOSS_THEIRS_DEAD], tally[HudCampStoryVocab.LOSS_THEIRS_WOUNDED]]
+
+## **ONE COUNT, ONE PANEL**: the replay's per-round deltas sum to the cost lines, which are the feed's numbers.
+func _assert_one_count(label: String, panel: BattlePanel, battle: Dictionary) -> void:
+	var tally := HudCampStoryVocab.losses(battle, true, {})
+	var sum := HudCampStoryVocab.zero_losses()
+	for frame in panel.replay_frames():
+		sum[HudCampStoryVocab.LOSS_YOURS_DEAD] += int(frame["you_dead"])
+		sum[HudCampStoryVocab.LOSS_YOURS_WOUNDED] += int(frame["you_wounded"])
+		sum[HudCampStoryVocab.LOSS_THEIRS_DEAD] += int(frame["them_dead"])
+		sum[HudCampStoryVocab.LOSS_THEIRS_WOUNDED] += int(frame["them_wounded"])
+	h._assert_hud("%s: the replay's rounds sum to the cost (%s vs %s)" % [label, sum, tally], sum == tally)
+	var yours := panel.find_child("CostYours", true, false) as Label
+	var theirs := panel.find_child("CostTheirs", true, false) as Label
+	var want_yours := HudCampStoryVocab.cost_line(HudCampStoryVocab.COST_YOURS_FORMAT,
+		int(tally[HudCampStoryVocab.LOSS_YOURS_DEAD]), int(tally[HudCampStoryVocab.LOSS_YOURS_WOUNDED]))
+	var want_theirs := HudCampStoryVocab.cost_line(HudCampStoryVocab.COST_THEIRS_FORMAT,
+		int(tally[HudCampStoryVocab.LOSS_THEIRS_DEAD]), int(tally[HudCampStoryVocab.LOSS_THEIRS_WOUNDED]))
+	h._assert_hud("%s: the cost lines read the same tally (%s / %s)" % [label, yours.text if yours else "none",
+		theirs.text if theirs else "none"], yours != null and yours.text == want_yours
+		and theirs != null and theirs.text == want_theirs)
+	var phrase := EventDockPanel.detail_phrase(_feed_detail(tally), HudEventVocab.KIND_BATTLE_ROUND)
+	var feed_yours := HudEventVocab.battle_side_phrase(HudEventVocab.BATTLE_YOURS_DEAD_FORMAT,
+		HudEventVocab.BATTLE_YOURS_WOUNDED_FORMAT, int(tally[HudCampStoryVocab.LOSS_YOURS_DEAD]),
+		int(tally[HudCampStoryVocab.LOSS_YOURS_WOUNDED]))
+	var feed_theirs := HudEventVocab.battle_side_phrase(HudEventVocab.BATTLE_THEIRS_DEAD_FORMAT,
+		HudEventVocab.BATTLE_THEIRS_WOUNDED_FORMAT, int(tally[HudCampStoryVocab.LOSS_THEIRS_DEAD]),
+		int(tally[HudCampStoryVocab.LOSS_THEIRS_WOUNDED]))
+	var feed_parts: Array = []
+	for part in [feed_yours, feed_theirs]:
+		if part != "":
+			feed_parts.append(part)
+	h._assert_hud("%s: the feed reads the same numbers (%s)" % [label, phrase],
+		phrase == HudEventVocab.DETAIL_PHRASE_SEPARATOR.join(feed_parts)
+		and phrase.contains("%d of yours dead" % int(tally[HudCampStoryVocab.LOSS_YOURS_DEAD]))
+		and phrase.contains("%d of theirs dead" % int(tally[HudCampStoryVocab.LOSS_THEIRS_DEAD])))
+
+## No Label shows a decimal figure or the word "strength": every number the panel speaks is a whole person.
+func _assert_no_raw_numbers(label: String, panel: Control) -> void:
+	var decimal := RegEx.create_from_string("\\d\\.\\d")
+	var bad: Array = []
+	for node in panel.find_children("*", "Label", true, false):
+		var text := (node as Label).text
+		if decimal.search(text) != null or text.to_lower().contains("strength"):
+			bad.append(text)
+	h._assert_hud("%s: no label shows a decimal or 'strength' (%s)" % [label, bad], bad.is_empty())
+
 func _replays(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
-	h._hud.update_battles([StoryFx.battle(band_id, HudBattleVocab.OUTCOME_CAMP_TAKEN, StoryFx.ROUND_COUNT)])
+	var battles: BattleController = h._hud.battles()
+	var stage: StageController = h._hud.stage()
+	var orb: TurnOrbController = h._hud.turn_orb_controller()
+	battles.reset_world_state()
+	# The gates' Move answer left its map pick armed, which steps the stage aside: it comes down before a battle asks.
+	h._hud._targeting.cancel_active_targeting()
 	await h._settle()
-	var overlay := story.replay_overlay()
-	h._assert_hud("replay: the overlay plays", overlay != null)
-	h._assert_hud("replay: a story card is up while it plays", story.is_busy())
-	overlay.show_frame(1)
+	var battle := StoryFx.battle(band_id, HudBattleVocab.OUTCOME_CAMP_TAKEN, StoryFx.ROUND_COUNT)
+	var id := int(battle[HudBattleVocab.BATTLE_ID_KEY])
+	var surface := HudStageVocab.battle_surface(id)
+	h._hud.update_battles([battle])
+	await h._settle()
+	var panel := battles.panel_for(id)
+	h._assert_hud("battle: one panel opens for the fight, on the stage", panel != null and stage.is_showing(surface))
+	h._assert_hud("battle: it is the only battle surface (%s)" % [stage.history_ids()],
+		stage.history_ids() == [surface] and h._hud.find_children("CampAftermathCard", "", true, false).is_empty()
+		and h._hud.find_children("BattleReplayOverlay", "", true, false).is_empty())
+	h._assert_hud("battle: the replay plays first", not panel.is_replay_done())
+	panel.show_frame(1)
 	await h._settle()
 	await h._save("camp_replay_round2")
-	overlay.skip()
+	panel.skip_replay()
 	await h._settle()
-	h._assert_hud("replay: a skip finishes it", overlay.is_done())
-	await h._save("camp_replay_verdict")
-	var cost := overlay.find_child("SeeCost", true, false) as Button
-	h._assert_hud("replay: See what it cost is offered", cost != null and cost.visible)
-	cost.pressed.emit()
+	h._assert_hud("battle: a click skips to the verdict", panel.is_replay_done())
+	h._assert_hud("battle: a settled battle shows no controls", _live_controls(panel).is_empty())
+	_assert_one_count("battle", panel, battle)
+	_assert_no_raw_numbers("battle", panel)
+	await h._save("camp_battle_verdict")
+	# **A one-round fight** (the Rushford case): yours 7 dead (6 fighters + 1 hidden) and 1 wounded, theirs 4 and 1.
+	var rushford := StoryFx.battle(band_id, HudBattleVocab.OUTCOME_CAMP_HELD, StoryFx.SOLE_ROUND)
+	battles.reset_world_state()
+	h._hud.update_battles([rushford])
 	await h._settle()
-	h._assert_hud("replay: See what it cost closes it and opens the aftermath",
-		story.replay_overlay() == null and story.aftermath_card() != null)
-	h._assert_hud("replay: the aftermath is shown over the battle panel, which stays one Back behind it",
-		h._hud.stage().showing_id() == HudStageVocab.ID_AFTERMATH)
-	h._assert_hud("replay: the aftermath is on the stage", h._hud.stage().is_showing(HudStageVocab.ID_AFTERMATH))
-	await h._save("camp_aftermath")
-	(story.aftermath_card().find_child("Dismiss", true, false) as Button).pressed.emit()
+	var one := battles.panel_for(id)
+	h._assert_hud("rushford: a one-round battle still plays", one != null and not one.is_replay_done())
+	one.skip_replay()
 	await h._settle()
-	h._assert_hud("replay: the aftermath dismisses", story.aftermath_card() == null)
-	h._hud.update_battles([StoryFx.battle(band_id, HudBattleVocab.OUTCOME_CAMP_HELD, StoryFx.SOLE_ROUND)])
-	await h._settle()
-	var one := story.replay_overlay()
-	h._assert_hud("replay: a one-round battle still plays", one != null and not one.is_done())
-	one.skip()
-	await h._settle()
+	var tally := HudCampStoryVocab.losses(rushford, true, {})
+	h._assert_hud("rushford: yours 7 dead 1 wounded, theirs 4 dead 1 wounded (%s)" % [tally],
+		tally == {HudCampStoryVocab.LOSS_YOURS_DEAD: 7, HudCampStoryVocab.LOSS_YOURS_WOUNDED: 1,
+			HudCampStoryVocab.LOSS_THEIRS_DEAD: 4, HudCampStoryVocab.LOSS_THEIRS_WOUNDED: 1})
+	_assert_one_count("rushford", one, rushford)
+	_assert_no_raw_numbers("rushford", one)
+	h._assert_hud("rushford: a settled battle shows no controls and no live panel is open behind it",
+		_live_controls(one).is_empty() and stage.history_ids() == [surface])
 	await h._save("camp_replay_one_round")
-	one.cost_requested.emit()
+	# **THE WAY BACK**: put away, it is an orb row for the turn, and it comes back with its verdict (no replay).
+	battles.close_battle_panel(id)
 	await h._settle()
-	(story.aftermath_card().find_child("Dismiss", true, false) as Button).pressed.emit()
+	h._assert_hud("way back: closing leaves the stage and posts an orb row (%d)" % orb._battle_rows.size(),
+		not stage.is_open(surface) and orb._battle_rows.size() == 1)
+	orb._on_answer_change_requested(HudAttentionVocab.answered_camp_kind(HudStageVocab.ID_BATTLE), id)
+	await h._settle()
+	h._assert_hud("way back: the orb row reopens it, verdict showing, no replay",
+		stage.is_showing(surface) and one.is_replay_done() and one.replay_frame_index() == one.replay_frames().size() - 1)
+	battles.close_battle_panel(id)
+	await h._settle()
+	var tile := Vector2i(StoryFx.CAMP_X, StoryFx.CAMP_Y)
+	h._assert_hud("way back: the battlefield mark names the battle", story.battle_at(tile) == id)
+	h._hud._reopen_battle_at({"x": tile.x, "y": tile.y})
+	await h._settle()
+	h._assert_hud("way back: a click on the battlefield mark reopens it, verdict showing",
+		stage.is_showing(surface) and one.is_replay_done())
+	battles.close_battle_panel(id)
+	# **UNSETTLED**: the live rows show, and a battle that goes on replays each turn's rounds in the SAME panel.
+	var whole := StoryFx.battle(band_id, HudBattleVocab.OUTCOME_ONGOING, StoryFx.ROUND_COUNT)
+	var going := StoryFx.at_round(whole, 1)
+	battles.reset_world_state()
+	h._hud.update_battles([going])
+	await h._settle()
+	var live := battles.panel_for(id)
+	live.skip_replay()
+	await h._settle()
+	h._assert_hud("unsettled: the order buttons show (%d)" % _live_controls(live).size(),
+		live.find_child("Order_army_hold", true, false) != null)
+	_assert_no_raw_numbers("unsettled", live)
+	await h._save("camp_battle_unsettled")
+	var next := StoryFx.later_turn(whole, 1)
+	h._hud.update_battles([next])
+	await h._settle()
+	h._assert_hud("multi-turn: the same panel replays the new rounds", battles.panel_for(id) == live
+		and not live.is_replay_done())
+	var prior := HudCampStoryVocab.losses(going, true, {})
+	var dead := 0
+	for frame in live.replay_frames():
+		dead += int(frame["you_dead"])
+	h._assert_hud("multi-turn: the new rounds start from the earlier tally (%d + %d)" % [prior[HudCampStoryVocab.LOSS_YOURS_DEAD], dead],
+		prior[HudCampStoryVocab.LOSS_YOURS_DEAD] + dead
+		== HudCampStoryVocab.losses(next, true, {})[HudCampStoryVocab.LOSS_YOURS_DEAD])
+	live.skip_replay()
+	battles.close_battle_panel(id)
+	battles.reset_world_state()
 	await h._settle()
 
 func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> void:

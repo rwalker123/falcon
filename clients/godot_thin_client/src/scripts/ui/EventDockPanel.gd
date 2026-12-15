@@ -662,7 +662,7 @@ func _resolve_style(kind: String, detail: String, rung: String) -> Dictionary:
 ## `bracket`/`cause` on `died`, whose label already says "An elder died of cold in Band 1" — is
 ## contradicted by `DETAIL_VALUE_LABELS`, which names exactly those values, so the trailing column
 ## restates them compactly on purpose. Add the parameter when a rule needs it, not before.
-## A battle row's detail in plain words ("4 of yours fell · 2 of theirs"), never the engine's own fields
+## A battle row's detail in plain words ("6 of yours dead, 1 wounded · 4 of theirs dead"), never the engine's own fields
 ## (`wounded=0.597`, `hidden_killed=`, `index=`, `outcome=CampTaken`): numbers are whole people, a side that lost
 ## nobody says nothing, and the group / index / outcome tokens are join keys the label already speaks for.
 static func battle_detail_phrase(kind: String, detail: String) -> String:
@@ -673,16 +673,18 @@ static func battle_detail_phrase(kind: String, detail: String) -> String:
 			values[token.substr(0, split)] = token.substr(split + 1)
 	var parts: Array[String] = []
 	if kind == HudEventVocab.KIND_BATTLE_ROUND:
-		var yours := roundi(float(values.get("killed", "0")))
-		var theirs := roundi(float(values.get("pack_killed", "0")))
-		var wounded := roundi(float(values.get("wounded", "0")))
-		if yours > 0:
-			parts.append(HudEventVocab.BATTLE_YOURS_FELL_FORMAT % yours)
-		if theirs > 0:
-			parts.append(HudEventVocab.BATTLE_THEIRS_FELL_FORMAT % theirs if yours > 0 \
-				else HudEventVocab.BATTLE_THEIRS_ONLY_FORMAT % theirs)
-		if wounded > 0:
-			parts.append(HudEventVocab.BATTLE_WOUNDED_FORMAT % wounded)
+		# The sim's tokens are whole people from the RECEIVING people's point of view: `killed` / `wounded` are the
+		# receiving people's, `theirs_*` the other side's. The same integers the battle panel's cost lines show.
+		var yours := HudEventVocab.battle_side_phrase(HudEventVocab.BATTLE_YOURS_DEAD_FORMAT,
+			HudEventVocab.BATTLE_YOURS_WOUNDED_FORMAT, roundi(float(values.get("killed", "0"))),
+			roundi(float(values.get("wounded", "0"))))
+		var theirs := HudEventVocab.battle_side_phrase(HudEventVocab.BATTLE_THEIRS_DEAD_FORMAT,
+			HudEventVocab.BATTLE_THEIRS_WOUNDED_FORMAT, roundi(float(values.get("theirs_killed", "0"))),
+			roundi(float(values.get("theirs_wounded", "0"))))
+		if yours != "":
+			parts.append(yours)
+		if theirs != "":
+			parts.append(theirs)
 	elif kind == HudEventVocab.KIND_BATTLE_ENDED:
 		var rounds := int(String(values.get("rounds", "0")))
 		if rounds > 0:

@@ -219,6 +219,49 @@ fn units_that_meet_mid_route_fight_in_the_open() {
     assert!(!battle.groups[0].holds_side && battle.groups[1].holds_side);
 }
 
+/// **One count in the open (#974).** Each people gets one `battle_round` line carrying its own dead
+/// and wounded and the other side's, whole; one side's `theirs_*` is the other's own figures, and
+/// the lines add up to the battle's group ledgers. A field battle has no hidden people.
+#[test]
+fn a_field_battle_states_one_count_for_each_people() {
+    use core_sim::CommandEventLog;
+    let mut rig = rig(GAP_ADJACENT);
+    send_both(&mut rig);
+    run_turn(&mut rig.app);
+    let battle = field_battles(&rig.app).remove(0);
+    assert_eq!((battle.hidden_killed, battle.hidden_wounded), (0.0, 0.0));
+    let token = |detail: &str, key: &str| -> u32 {
+        detail
+            .split_whitespace()
+            .find_map(|t| t.strip_prefix(&format!("{key}=")))
+            .unwrap_or_else(|| panic!("{key}= in {detail}"))
+            .parse()
+            .unwrap_or_else(|_| panic!("{key}= is whole in {detail}"))
+    };
+    let lines: Vec<(FactionId, String)> = rig
+        .app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|e| e.kind.as_str() == "battle_round" && e.tick == battle.started_turn)
+        .map(|e| (e.faction, e.detail.clone().unwrap_or_default()))
+        .collect();
+    let of = |people: FactionId| -> &String {
+        &lines
+            .iter()
+            .find(|(f, _)| *f == people)
+            .unwrap_or_else(|| panic!("a line for {people:?}: {lines:?}"))
+            .1
+    };
+    let (mine, theirs) = (of(PLAYER), of(RIVAL));
+    assert_eq!(token(mine, "killed"), token(theirs, "theirs_killed"));
+    assert_eq!(token(mine, "wounded"), token(theirs, "theirs_wounded"));
+    assert_eq!(token(theirs, "killed"), token(mine, "theirs_killed"));
+    assert_eq!(token(theirs, "wounded"), token(mine, "theirs_wounded"));
+    let ledger: u32 = battle.groups.iter().map(|g| g.killed).sum::<f32>().round() as u32;
+    assert_eq!(token(mine, "killed") + token(theirs, "killed"), ledger);
+}
+
 #[test]
 fn two_hexes_apart_is_not_contact() {
     let mut rig = rig(GAP_TWO_APART);

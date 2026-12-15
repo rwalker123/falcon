@@ -109,6 +109,9 @@ fn round_log_to_array(
         }
         let mut dict = VarDictionary::new();
         let _ = dict.insert("round", i64::from(round.round()));
+        // The camp's hidden dead and wounded, cumulative after this round (as each group's ledger is).
+        let _ = dict.insert("hidden_killed", f64::from(round.hiddenKilled()));
+        let _ = dict.insert("hidden_wounded", f64::from(round.hiddenWounded()));
         let _ = dict.insert("groups", &groups);
         array.push(&dict.to_variant());
     }
@@ -144,6 +147,9 @@ pub(crate) fn battles_to_array(list: Vector<'_, ForwardsUOffset<fb::BattleState<
         // This turn's rounds for the replay: `[{round, groups: [{standing, killed, wounded, broken}]}]`, the
         // groups in the same order as `groups`.
         let _ = dict.insert("round_log", &round_log_to_array(battle.roundLog()));
+        // The camp's non-combatants lost over the whole battle (0 in the open).
+        let _ = dict.insert("hidden_killed", f64::from(battle.hiddenKilled()));
+        let _ = dict.insert("hidden_wounded", f64::from(battle.hiddenWounded()));
         array.push(&dict.to_variant());
     }
     array

@@ -1,17 +1,24 @@
 extends BattleCard
 class_name BattlePanel
 
-## **THE BATTLE PANEL** (`docs/plan_battles.md`, "The battle panel lists the formation, not the TOE"):
-## the brawl at one camp. A header names the attacker, one row per group holding a position, and ONE
-## summary line. It renders the sim's `BattleState` and derives nothing but the two loss totals.
+## **THE ONE BATTLE PANEL** (`docs/plan_battles.md`, `.claude/rules/client/hud-modules.md` -> "One battle panel"): the
+## whole of one fight in one stage question. TOP: the replay of this turn's rounds (two sides of figures dropping, a
+## holding bar each, one log line a round) and, when it has played, the verdict. UNDER IT: what the battle cost, one line
+## a side, dead and wounded apart. LAST, and only while the fight is unsettled: one row per group holding a position, with
+## its order buttons.
 ##
-## **A ROW IS GRAPHICS, NOT WORDS.** Who (Army / Militia / the pack), where (Front), a strength bar
-## split standing / wounded / dead with a tick where the group breaks, a broken mark and a pursue
-## mark (both icons with hover tooltips), and the group's one order for the next turn. Counts live in
-## the bar's tooltip; stances and weapons live behind the side's TOE link, never as rows here.
+## **THE COUNTS ARE `HudCampStoryVocab`'s, ONE SET.** The cost lines read `losses`, the replay's per-round log reads
+## the deltas of the same ledgers (`replay_frames`), so the rounds sum to the cost and neither is a second opinion.
+## **A SETTLED BATTLE HAS NO CONTROLS, and nothing opens behind it:** its rows are not built. The controller holds the
+## last state because the server sends the result for one frame only.
 ##
-## **A SETTLED BATTLE HIDES ITS ORDERS** and shows its outcome in the header instead; the controller
-## holds the last state because the server sends the result for one frame only.
+## **A ROW IS GRAPHICS, NOT WORDS.** Who (Army / Militia / the pack), where (Front), a strength bar split standing /
+## wounded / dead with a tick where the group breaks, a broken mark and a pursue mark (both icons with hover tooltips),
+## and the group's one order for the next turn. Counts live in the bar's tooltip; stances and weapons live behind the
+## side's TOE link, never as rows here. No raw engine figure is ever drawn: every number is a whole person.
+##
+## **THE REPLAY KEEPS ITS PLACE ACROSS RE-RENDERS** (`_anim_key`): a re-render of the same battle state (a new army list, an
+## order press) resumes where the replay was and never replays; only a payload that says `replay` for a NEW key starts one.
 
 signal order_requested(group: String, order: String)
 signal pursue_requested(group: String, on: bool)
@@ -29,6 +36,14 @@ const PAYLOAD_MY_UNITS := "my_units"
 ## line and the empty militia row's link.
 const PAYLOAD_MILITIA := "militia"
 const PAYLOAD_CAMP_ID := "camp_id"
+## Whether this state of the battle has not been replayed yet, the key naming the state (`<id>:<rounds>`), the tally before
+## this turn's first round (a battle begun in an earlier turn) and the camp's morale `{before, after}` when it moved.
+const PAYLOAD_REPLAY := "replay"
+const PAYLOAD_REPLAY_KEY := "replay_key"
+const PAYLOAD_PRIOR := "prior"
+const PAYLOAD_MORALE := "morale"
+const MORALE_BEFORE_KEY := "before"
+const MORALE_AFTER_KEY := "after"
 
 var _payload: Dictionary = {}
 var _camp_mine := true
@@ -39,10 +54,44 @@ var _field := false
 var _camp_name := ""
 var _militia := 0
 var _camp_id := 0
+var _frames: Array = []
+var _anim_key := ""
+var _anim_index := -1
+var _anim_done := true
+var _clock := 0.0
+var _round_label: Label = null
+var _log_label: Label = null
+var _you_figures: FigureRow = null
+var _them_figures: FigureRow = null
+var _you_hold: HoldBar = null
+var _them_hold: HoldBar = null
+var _you_hold_label: Label = null
+var _them_hold_label: Label = null
+var _after_box: VBoxContainer = null
+var _skip_hint: Label = null
 
 func _ready() -> void:
 	configure("BattlePanel", HudBattleVocab.BATTLE_TITLE, HudBattleVocab.BATTLE_WIDTH,
 		HudBattleVocab.BATTLE_PLACEMENT_X)
+	set_process(false)
+
+func _process(delta: float) -> void:
+	# A replay waiting behind another question (hidden in the stage) does not play out unseen.
+	if _anim_done or not is_visible_in_tree():
+		return
+	_clock += delta
+	if _clock >= HudCampStoryVocab.REPLAY_ROUND_SECONDS:
+		_clock = 0.0
+		_step_replay()
+
+func is_replay_done() -> bool:
+	return _anim_done
+
+func replay_frame_index() -> int:
+	return _anim_index
+
+func replay_frames() -> Array:
+	return _frames
 
 func render(payload: Dictionary) -> void:
 	_payload = payload
@@ -58,25 +107,214 @@ func render(payload: Dictionary) -> void:
 	set_title(_title_for(battle, String(payload.get(PAYLOAD_CAMP_NAME, ""))))
 	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
 	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
+	var live := outcome == HudBattleVocab.OUTCOME_ONGOING
+	_frames = HudCampStoryVocab.replay_frames(battle, _camp_mine, _my_units, payload.get(PAYLOAD_PRIOR, {}))
+	_settle_replay_state(String(payload.get(PAYLOAD_REPLAY_KEY, "")), bool(payload.get(PAYLOAD_REPLAY, false)))
 	var body := fresh_body()
-	body.add_child(_build_header(battle, groups, outcome))
-	var rows := VBoxContainer.new()
-	rows.name = "BattleRows"
-	rows.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ROW_SEPARATION)
-	for group_variant in groups:
-		var group: Dictionary = group_variant
-		var live := outcome == HudBattleVocab.OUTCOME_ONGOING
-		var block := VBoxContainer.new()
-		block.name = "Group_" + HudBattleVocab.group_key(group)
-		block.add_theme_constant_override("separation", HudBattleVocab.BATTLE_DETAIL_SEPARATION)
-		block.add_child(_build_row(group, live))
-		block.add_child(_build_detail_row(group, live))
-		rows.add_child(block)
-	if _camp_mine and not _field and not _has_group(groups, HudBattleVocab.GROUP_MILITIA):
-		rows.add_child(_build_stayed_home_row())
-	body.add_child(rows)
-	body.add_child(_build_summary(battle, groups))
+	body.add_child(_build_header(battle, groups))
+	body.add_child(_build_replay(battle))
+	_after_box = VBoxContainer.new()
+	_after_box.name = "AfterReplay"
+	_after_box.add_theme_constant_override("separation", HudBattleVocab.CARD_SECTION_SEPARATION)
+	_after_box.visible = _anim_done
+	body.add_child(_after_box)
+	_after_box.add_child(_build_verdict(battle, live))
+	_after_box.add_child(_build_cost(battle, payload.get(PAYLOAD_MORALE, {})))
+	if live:
+		var rows := VBoxContainer.new()
+		rows.name = "BattleRows"
+		rows.add_theme_constant_override("separation", HudBattleVocab.BATTLE_ROW_SEPARATION)
+		for group_variant in groups:
+			var group: Dictionary = group_variant
+			var block := VBoxContainer.new()
+			block.name = "Group_" + HudBattleVocab.group_key(group)
+			block.add_theme_constant_override("separation", HudBattleVocab.BATTLE_DETAIL_SEPARATION)
+			block.add_child(_build_row(group, live))
+			block.add_child(_build_detail_row(group, live))
+			rows.add_child(block)
+		if _camp_mine and not _field and not _has_group(groups, HudBattleVocab.GROUP_MILITIA):
+			rows.add_child(_build_stayed_home_row())
+		_after_box.add_child(rows)
+	_show_frame(_anim_index)
+	set_process(not _anim_done)
 	present()
+
+# ---- the replay -------------------------------------------------------------------------------
+
+## Decide where the replay stands for this render: the same key resumes; a new key starts a replay when asked to (and
+## there are rounds to play), else shows the end state directly -- which is what a reopen is.
+func _settle_replay_state(key: String, replay: bool) -> void:
+	if key != "" and key == _anim_key:
+		_anim_index = clampi(_anim_index, 0, maxi(_frames.size() - 1, 0))
+		return
+	_anim_key = key
+	_clock = 0.0
+	var plays := replay and _frames.size() > 0
+	_anim_index = 0 if plays else maxi(_frames.size() - 1, 0)
+	_anim_done = not plays
+
+func _build_replay(battle: Dictionary) -> Control:
+	var box := VBoxContainer.new()
+	box.name = "Replay"
+	box.mouse_filter = Control.MOUSE_FILTER_STOP
+	box.add_theme_constant_override("separation", HudCampStoryVocab.CARD_SEPARATION)
+	box.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			skip_replay())
+	var sides := HBoxContainer.new()
+	sides.add_theme_constant_override("separation", HudCampStoryVocab.CARD_PADDING)
+	box.add_child(sides)
+	var you_name := _camp_name if _camp_mine and _camp_name != "" else HudCampStoryVocab.REPLAY_YOU_FALLBACK
+	var them_name := _attacker_name if _camp_mine and _attacker_name != "" else HudCampStoryVocab.REPLAY_THEM_FALLBACK
+	sides.add_child(_build_side(you_name, true))
+	_round_label = _plain_label(HudCampStoryVocab.REPLAY_VS, HudCampStoryVocab.REPLAY_ROUND_FONT_SIZE, HudStyle.WARN, "Round")
+	_round_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_round_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sides.add_child(_round_label)
+	sides.add_child(_build_side(them_name, false))
+	_log_label = _plain_label("", HudCampStoryVocab.BODY_FONT_SIZE, HudStyle.INK_DIM, "Log")
+	_log_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_log_label.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.REPLAY_FIGURE_SIZE.y)
+	box.add_child(_log_label)
+	_skip_hint = _plain_label(HudCampStoryVocab.REPLAY_SKIP_HINT, HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_FAINT,
+		"SkipHint")
+	_skip_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_skip_hint.visible = not _anim_done
+	box.add_child(_skip_hint)
+	return box
+
+func _plain_label(text: String, font_size: int, ink: Color, node_name: String, wrap: bool = false) -> Label:
+	var label := Label.new()
+	label.name = node_name
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", ink)
+	if wrap:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
+func _build_side(side_name: String, yours: bool) -> Control:
+	var column := VBoxContainer.new()
+	column.name = "You" if yours else "Them"
+	column.custom_minimum_size = Vector2(HudCampStoryVocab.REPLAY_SIDE_WIDTH, 0.0)
+	var ink := HudStyle.VOICE_INK if yours else HudStyle.DANGER
+	var name_label := _plain_label(side_name, HudCampStoryVocab.REPLAY_NAME_FONT_SIZE, ink, "SideName")
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if yours else HORIZONTAL_ALIGNMENT_RIGHT
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	column.add_child(name_label)
+	var figures := FigureRow.new()
+	figures.name = "Figures"
+	figures.ink = ink
+	figures.right_aligned = not yours
+	figures.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	figures.custom_minimum_size = Vector2(HudCampStoryVocab.REPLAY_SIDE_WIDTH,
+		HudCampStoryVocab.REPLAY_FIGURE_SIZE.y * 2.0 + HudCampStoryVocab.REPLAY_FIGURE_GAP)
+	column.add_child(figures)
+	var hold := HoldBar.new()
+	hold.name = "Hold"
+	hold.ink = ink
+	hold.right_aligned = not yours
+	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hold.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.REPLAY_HOLD_BAR_HEIGHT)
+	column.add_child(hold)
+	var hold_label := _plain_label("", HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM, "HoldLabel")
+	hold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if yours else HORIZONTAL_ALIGNMENT_RIGHT
+	column.add_child(hold_label)
+	if yours:
+		_you_figures = figures
+		_you_hold = hold
+		_you_hold_label = hold_label
+	else:
+		_them_figures = figures
+		_them_hold = hold
+		_them_hold_label = hold_label
+	return column
+
+func _step_replay() -> void:
+	if _anim_index + 1 < _frames.size():
+		_show_frame(_anim_index + 1)
+	else:
+		_finish_replay()
+
+## Jump to the last round and the verdict (a click on the replay).
+func skip_replay() -> void:
+	if _anim_done:
+		return
+	_show_frame(_frames.size() - 1)
+	_finish_replay()
+
+func _finish_replay() -> void:
+	if _anim_done:
+		return
+	_anim_done = true
+	set_process(false)
+	if _after_box != null:
+		_after_box.visible = true
+	if _skip_hint != null:
+		_skip_hint.visible = false
+	refit()
+
+## Show round `index` of the replay (0-based): the figures, the holding bars and the log line.
+func _show_frame(index: int) -> void:
+	if _frames.is_empty() or _round_label == null:
+		return
+	_anim_index = clampi(index, 0, _frames.size() - 1)
+	var frame: Dictionary = _frames[_anim_index]
+	_round_label.text = HudCampStoryVocab.REPLAY_ROUND_FORMAT % int(frame["round"])
+	_log_label.text = HudCampStoryVocab.frame_log(frame)
+	_you_figures.set_counts(int(frame["you_standing"]), int(frame["you_start"]))
+	_them_figures.set_counts(int(frame["them_standing"]), int(frame["them_start"]))
+	var you_pct := HudCampStoryVocab.holding_percent(int(frame["you_standing"]), int(frame["you_start"]))
+	var them_pct := HudCampStoryVocab.holding_percent(int(frame["them_standing"]), int(frame["them_start"]))
+	_you_hold.share = float(you_pct) / HudCampStoryVocab.GATES_STATUS_PERCENT
+	_them_hold.share = float(them_pct) / HudCampStoryVocab.GATES_STATUS_PERCENT
+	_you_hold.queue_redraw()
+	_them_hold.queue_redraw()
+	_you_hold_label.text = HudCampStoryVocab.REPLAY_HOLDING_FORMAT % you_pct
+	_them_hold_label.text = HudCampStoryVocab.REPLAY_HOLDING_FORMAT % them_pct
+
+## Harness hook: show round `index` without the clock.
+func show_frame(index: int) -> void:
+	_show_frame(index)
+
+# ---- the verdict and the cost -------------------------------------------------------------------
+
+## The verdict, which says who holds the camp (and so is not repeated anywhere else), and ONE line on why.
+func _build_verdict(battle: Dictionary, live: bool) -> Control:
+	var box := VBoxContainer.new()
+	box.name = "Verdict"
+	var verdict := HudCampStoryVocab.verdict(battle, "" if _field else _camp_name, _camp_mine, _militia, _my_units)
+	var head := _plain_label(String(verdict["head"]), HudCampStoryVocab.REPLAY_VERDICT_FONT_SIZE,
+		verdict["color"] as Color, "OngoingLine" if live else "OutcomeLine")
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(head)
+	var why := _plain_label(String(verdict["why"]), HudBattleVocab.CARD_SMALL_FONT_SIZE, HudStyle.INK_DIM, "VerdictWhy", true)
+	why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	why.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_WIDTH - HudBattleVocab.BATTLE_ROW_LABEL_WIDTH, 0.0)
+	box.add_child(why)
+	return box
+
+## What the battle cost, so far: one line a side, from the one count (`HudCampStoryVocab.losses`); a morale line only when
+## morale moved.
+func _build_cost(battle: Dictionary, morale: Dictionary) -> Control:
+	var box := VBoxContainer.new()
+	box.name = "Cost"
+	var tally := HudCampStoryVocab.losses(battle, _camp_mine, _my_units)
+	var yours := _plain_label(HudCampStoryVocab.cost_line(HudCampStoryVocab.COST_YOURS_FORMAT,
+		int(tally[HudCampStoryVocab.LOSS_YOURS_DEAD]), int(tally[HudCampStoryVocab.LOSS_YOURS_WOUNDED])),
+		HudBattleVocab.CARD_ROW_FONT_SIZE, HudStyle.VOICE_INK, "CostYours")
+	var theirs := _plain_label(HudCampStoryVocab.cost_line(HudCampStoryVocab.COST_THEIRS_FORMAT,
+		int(tally[HudCampStoryVocab.LOSS_THEIRS_DEAD]), int(tally[HudCampStoryVocab.LOSS_THEIRS_WOUNDED])),
+		HudBattleVocab.CARD_ROW_FONT_SIZE, HudStyle.DANGER, "CostTheirs")
+	box.add_child(yours)
+	box.add_child(theirs)
+	if morale is Dictionary and not (morale as Dictionary).is_empty():
+		box.add_child(_plain_label(HudCampStoryVocab.COST_MORALE_FORMAT % [
+			roundi(float(morale[MORALE_BEFORE_KEY]) * HudCampStoryVocab.GATES_STATUS_PERCENT),
+			roundi(float(morale[MORALE_AFTER_KEY]) * HudCampStoryVocab.GATES_STATUS_PERCENT)],
+			HudBattleVocab.CARD_SMALL_FONT_SIZE, HudStyle.INK_DIM, "CostMorale"))
+	return box
 
 func _has_group(groups: Array, kind: String) -> bool:
 	for group in groups:
@@ -157,27 +395,22 @@ func _group_label(group: Dictionary) -> String:
 
 # ---- header -----------------------------------------------------------------
 
-func _build_header(battle: Dictionary, groups: Array, outcome: String) -> Control:
+func _build_header(battle: Dictionary, groups: Array) -> Control:
 	var box := VBoxContainer.new()
 	box.name = "BattleHeader"
 	var attacker := String(battle.get(HudBattleVocab.BATTLE_ATTACKER_KEY, "")).capitalize()
 	if _attacker_name != "":
 		attacker = _attacker_name
 	var count := 0.0
-	var strength := 0.0
 	for group_variant in groups:
 		var group: Dictionary = group_variant
 		var attacking_kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
 		if attacking_kind != HudBattleVocab.GROUP_PACK and attacking_kind != HudBattleVocab.GROUP_UNIT:
 			continue
 		count += float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0))
-		for block in group.get("contingents", []):
-			strength += float((block as Dictionary).get("standing", 0.0)) \
-				* float((block as Dictionary).get("attack", 0.0))
 	var line := Label.new()
 	line.name = "AttackerLine"
-	line.text = HudBattleVocab.BATTLE_HEADER_FORMAT % [attacker, roundi(count),
-		String.num(strength, HudBattleVocab.BATTLE_STRENGTH_DECIMALS)]
+	line.text = HudBattleVocab.BATTLE_HEADER_FORMAT % [attacker, roundi(count)]
 	line.add_theme_font_size_override("font_size", HudBattleVocab.CARD_ROW_FONT_SIZE)
 	line.add_theme_color_override("font_color", HudStyle.INK)
 	var top := HBoxContainer.new()
@@ -190,23 +423,6 @@ func _build_header(battle: Dictionary, groups: Array, outcome: String) -> Contro
 		top.add_child(_surprise_tag("CaughtUnreadyTag", HudBattleVocab.BATTLE_TAG_CAUGHT_UNREADY,
 			HudBattleVocab.BATTLE_TAG_CAUGHT_UNREADY_TOOLTIP))
 	box.add_child(top)
-	if outcome != HudBattleVocab.OUTCOME_ONGOING:
-		var result := Label.new()
-		result.name = "OutcomeLine"
-		var verdict := HudCampStoryVocab.verdict(battle, "" if _field else _camp_name, _camp_mine, _militia,
-			_my_units)
-		result.text = String(verdict["head"])
-		result.add_theme_font_size_override("font_size", HudBattleVocab.CARD_TITLE_FONT_SIZE)
-		result.add_theme_color_override("font_color", verdict["color"] as Color)
-		box.add_child(result)
-		var why := Label.new()
-		why.name = "VerdictWhy"
-		why.text = String(verdict["why"])
-		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		why.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_WIDTH - HudBattleVocab.BATTLE_ROW_LABEL_WIDTH, 0.0)
-		why.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
-		why.add_theme_color_override("font_color", HudStyle.INK_DIM)
-		box.add_child(why)
 	return box
 
 ## In the open `camp_taken` reads "the attacking side prevailed" and `camp_held` "the other side held";
@@ -453,28 +669,6 @@ func _build_orders(kind: String, orders: Array, current: String, enabled: bool) 
 		box.add_child(button)
 	return box
 
-# ---- summary ----------------------------------------------------------------
-
-## ONE line: rounds fought and the killed on each side. Whole bodies, summed off the groups the sim sent.
-func _build_summary(battle: Dictionary, groups: Array) -> Control:
-	var ours := 0.0
-	var theirs := 0.0
-	for group_variant in groups:
-		var group: Dictionary = group_variant
-		var killed := float(group.get(HudBattleVocab.GROUP_KILLED_KEY, 0.0))
-		if _mine(group):
-			ours += killed
-		else:
-			theirs += killed
-	var rounds := int(battle.get(HudBattleVocab.BATTLE_ROUNDS_KEY, 0))
-	var label := Label.new()
-	label.name = "SummaryLine"
-	label.text = (HudBattleVocab.BATTLE_SUMMARY_ONE_ROUND % [roundi(ours), roundi(theirs)]) if rounds == 1 \
-		else (HudBattleVocab.BATTLE_SUMMARY_FORMAT % [rounds, roundi(ours), roundi(theirs)])
-	label.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
-	label.add_theme_color_override("font_color", HudStyle.INK_DIM)
-	return label
-
 ## The strength bar: standing, then wounded, then dead, each a share of the group's STARTING count,
 ## with an optional white tick where the group breaks.
 class BattleBar extends Control:
@@ -510,3 +704,57 @@ class TirednessBar extends Control:
 	func _draw() -> void:
 		draw_rect(Rect2(0.0, 0.0, size.x, size.y), HudStyle.LINE_SOFT)
 		draw_rect(Rect2(0.0, 0.0, clampf(share, 0.0, 1.0) * size.x, size.y), ink)
+
+
+## One figure per fighter (capped), the fallen drawn dim after the standing.
+class FigureRow extends Control:
+	var ink := Color.WHITE
+	var right_aligned := false
+	var standing := 0
+	var start := 0
+
+	func set_counts(now: int, full: int) -> void:
+		standing = now
+		start = full
+		queue_redraw()
+
+	func _draw() -> void:
+		if start <= 0:
+			return
+		var shown := mini(start, HudCampStoryVocab.REPLAY_FIGURE_CAP)
+		var alive := roundi(float(shown) * float(standing) / float(start))
+		var fig := HudCampStoryVocab.REPLAY_FIGURE_SIZE
+		var step := fig.x + HudCampStoryVocab.REPLAY_FIGURE_GAP
+		var per_row := maxi(int(size.x / step), 1)
+		for i in range(shown):
+			var column := i % per_row
+			var line := i / per_row
+			var x := float(column) * step
+			if right_aligned:
+				x = size.x - fig.x - float(column) * step
+			var origin := Vector2(x, float(line) * (fig.y + HudCampStoryVocab.REPLAY_FIGURE_GAP))
+			var tint := ink if i < alive else ink.darkened(HudCampStoryVocab.REPLAY_FALLEN_DARKEN)
+			if i >= alive:
+				tint.a = HudCampStoryVocab.BATTLEFIELD_MARK_ALPHA
+			draw_circle(origin + Vector2(fig.x * 0.5, fig.x * 0.3), fig.x * 0.25, tint)
+			draw_rect(Rect2(origin + Vector2(fig.x * 0.2, fig.x * 0.65), Vector2(fig.x * 0.6, fig.y - fig.x * 0.65)), tint)
+
+## A rounded track with the holding share filled from the near edge.
+class HoldBar extends Control:
+	var ink := Color.WHITE
+	var right_aligned := false
+	var share := 1.0
+
+	func _draw() -> void:
+		var track := StyleBoxFlat.new()
+		track.bg_color = HudStyle.LINE_SOFT
+		track.set_corner_radius_all(HudCampStoryVocab.BAR_RADIUS)
+		draw_style_box(track, Rect2(Vector2.ZERO, size))
+		var width := clampf(share, HudCampStoryVocab.REPLAY_HOLD_BAR_MIN_SHARE, 1.0) * size.x
+		if width <= 0.0:
+			return
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = ink
+		fill.set_corner_radius_all(HudCampStoryVocab.BAR_RADIUS)
+		var x := size.x - width if right_aligned else 0.0
+		draw_style_box(fill, Rect2(x, 0.0, width, size.y))

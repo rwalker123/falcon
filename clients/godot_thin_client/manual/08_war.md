@@ -55,9 +55,14 @@ You get two warnings, and you answer on each.
 
 **Recon.** A scouting party that follows an army is called **Recon**; ordinary scouting stays *Scout*. Its name reads *Recon*, and the band panel's mission line says *Recon (following the army's name)*. Scouts and recon are drawn on the map with the reconnaissance symbol and the team mark (Ø): a rectangle for yours, a diamond in their colour for another people's scouts you have seen. Seeing their recon posts a *Recon sighted* note in the event dock; like an army it can be attacked while it is in sight.
 
-## The battle replay
+## The battle panel
 
-When a battle is fought, it plays back round by round, about a second each: figures drop away, the holding bars shorten, and a line says what happened. Click to skip. Then the verdict: *<Camp> has fallen*, *<Camp> held*, *Beaten in the open* or *You won the field*, with one line on why. **See what it cost** closes it and opens the *While the turn turned* card, which you dismiss.
+Every fight has **one panel**, and it opens by itself.
+
+- **The replay.** At the top the battle plays back round by round, about a second each: figures drop away, the holding bars shorten, and a line says what happened, who fell and who was hurt. Click to skip. Then the verdict: *<Camp> has fallen*, *<Camp> held*, *Beaten in the open* or *You won the field*, with one line on why.
+- **What it cost.** Under the replay, one line for each side: *Yours: 7 dead, 1 wounded. Theirs: 4 dead, 1 wounded.* Dead and wounded are always counted apart, and your dead include the camp's people who were not fighting. If your camp's morale moved, a line says so. The event dock's battle rows say the same numbers.
+- **While the fight goes on.** Only a fight that is not over shows its controls: a row for each group holding a position, with its bar, its orders (Hold, Regroup, Retreat), its front and the pursue mark. A fight that ended this turn shows none, because there is nothing left to order. A fight that lasts several turns replays that turn's rounds in the same panel each turn.
+- **Getting it back.** Close the panel and the fight stays in the turn orb as a row you can press to open it again, and its mark on the map opens it too, until the turn ends. Opening it again shows the verdict straight away. Fights that end together queue, one panel each.
 
 A battle leaves a mark on its hex for three turns.
 

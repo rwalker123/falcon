@@ -953,6 +953,8 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: battle_order_requested.emit(payload))
     _battles.battle_panel_closed.connect(
         func() -> void: battle_panel_closed.emit())
+    # The panels put away are way-back rows in the turn orb (mediated here: the controllers never hold each other).
+    _battles.battle_rows_changed.connect(func(rows: Array) -> void: _turnorb.set_battle_rows(rows))
     _order_of_battle = OrderOfBattleController.new()
     _order_of_battle.setup(self, _stage, _army_view_layer)
     # **THE FACTION PAGE'S ARMY ZONE REPORTS; THE FULL VIEW COMMANDS** (mediated here: the two controllers never hold
@@ -990,8 +992,13 @@ func _ready() -> void:
         drop_pending_move({"pending_entity": int(band.get("entity", -1))}))
     _camp_story.cancel_move_requested.connect(func() -> void: _targeting.cancel_active_targeting())
     _camp_story.answers_changed.connect(func(rows: Array) -> void: _turnorb.set_camp_answered(rows))
+    # The camp's morale across the turn is the battle panel's cost-line morale; the camp story is who noted it.
+    _battles.set_morale_provider(func(band_id: int) -> Dictionary: return _camp_story.morale_move(band_id))
     _turnorb.answer_change_requested.connect(func(surface_id: String, subject: int) -> void:
-        _camp_story.change_answer(surface_id, subject))
+        if surface_id == HudStageVocab.ID_BATTLE:
+            _battles.reopen(subject)
+        else:
+            _camp_story.change_answer(surface_id, subject))
     var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
     _battles.militia_setting_requested.connect(open_militia_band)
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
@@ -1231,6 +1238,7 @@ func update_overlay(turn: int, metrics: Dictionary) -> void:
     _band_labor.set_turn(turn)
     _turnorb.set_turn(turn)
     _camp_story.set_turn(turn)
+    _battles.set_turn(turn)
     # **THE SNAPSHOT BOUNDARY the outfitting card needs.** `Main` calls this first in every snapshot,
     # before populations and command_events, so the card can tell a refusal read in the SAME snapshot
     # as a newer published state (no line) from one read later (a line).
@@ -2446,7 +2454,20 @@ func reset_world_state() -> void:
     # Whatever the controllers left held or waiting on the stage belongs to the world that is gone.
     _stage.reset()
 
+## **THE BATTLEFIELD MARK IS A WAY BACK** (`.claude/rules/client/hud-modules.md` -> "One battle panel"): a map click on a
+## hex that carries a battle's mark brings that battle's panel back, verdict showing. The ONE click path is the selection
+## entry points below (`MapView` -> `Main` -> `show_*_selection`); `reapply_selection` never reaches here, so a refresh
+## does not reopen what the player put away.
+func _reopen_battle_at(tile_info: Variant) -> void:
+    if not (tile_info is Dictionary) or not (tile_info as Dictionary).has("x"):
+        return
+    var info: Dictionary = tile_info
+    var id := _camp_story.battle_at(Vector2i(int(info.get("x", -1)), int(info.get("y", -1))))
+    if id != BattleController.NO_BATTLE:
+        _battles.reopen(id)
+
 func show_tile_selection(tile_info: Dictionary) -> void:
+    _reopen_battle_at(tile_info)
     # A selection change invalidates the subject being composed (§15) — and a pending band verb's
     # sheet, unless the new tile is its band's. A targeting click never lands here: MapView hands it to
     # `notify_targeting_click` instead of selecting.
@@ -2456,6 +2477,7 @@ func show_tile_selection(tile_info: Dictionary) -> void:
     _render_selection_panel(_selection.tile_info(), {}, {})
 
 func show_unit_selection(unit_data: Dictionary) -> void:
+    _reopen_battle_at(unit_data.get("tile_info", {}))
     # A selection change invalidates the subject being composed (§15).
     close_compose_sheet()
     var tile_info: Dictionary = {}
@@ -2474,6 +2496,7 @@ func show_unit_selection(unit_data: Dictionary) -> void:
     _render_selection_panel(tile_info, _selection.unit(), {}, true)
 
 func show_herd_selection(herd_data: Dictionary) -> void:
+    _reopen_battle_at(herd_data.get("tile_info", {}))
     # A selection change invalidates the subject being composed (§15).
     close_compose_sheet()
     var tile_info: Dictionary = {}

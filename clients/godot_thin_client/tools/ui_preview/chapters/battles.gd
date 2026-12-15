@@ -6,7 +6,7 @@ extends RefCounted
 ## The Warrior card lives on the Band panel, so its frames and the real-input checks are
 ## `band_panel_preview`'s; this chapter judges what the HUD itself hosts.
 
-const EXPECTED_CHECKPOINTS := 37
+const EXPECTED_CHECKPOINTS := 38
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
@@ -169,9 +169,13 @@ func _settled(camp: int) -> void:
 		or not (panel.find_child("Order_army_hold", true, false) as Button).visible
 		or (panel.find_child("Order_army_hold", true, false) as Button).disabled)
 	await h._save("battle_settled")
+	h._assert_hud("settled: the panel carries its cost, one line a side",
+		panel.find_child("CostYours", true, false) != null and panel.find_child("CostTheirs", true, false) != null)
 	battles.close_battle_panel()
 	await h._settle()
 	h._assert_hud("settled: closing the panel closes it", not battles.is_battle_open())
+	# A settled battle is kept for its mark's turns: the harness starts the next chapter from a clean world.
+	battles.reset_world_state()
 
 func _label_with(root: Node, text: String) -> Label:
 	if root is Label and (root as Label).text == text:

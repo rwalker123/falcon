@@ -153,7 +153,10 @@ pub(super) struct TurnTotals {
     /// Of `people_wounded`, the warriors of the army group.
     pub(super) army_wounded: f32,
     pub(super) pack_killed: f32,
-    pub(super) hidden_killed: f32,
+    pub(super) pack_wounded: f32,
+    /// The marching units' dead and wounded this turn, across every attacking people.
+    pub(super) unit_killed: f32,
+    pub(super) unit_wounded: f32,
 }
 
 impl TurnTotals {
@@ -169,17 +172,44 @@ impl TurnTotals {
                             totals.army_wounded += loss.wounded;
                         }
                     }
-                    GroupKind::Pack => totals.pack_killed += loss.killed,
+                    GroupKind::Pack => {
+                        totals.pack_killed += loss.killed;
+                        totals.pack_wounded += loss.wounded;
+                    }
                     // A marching unit's dead come off its own party, not the camp.
-                    GroupKind::Unit => {}
+                    GroupKind::Unit => {
+                        totals.unit_killed += loss.killed;
+                        totals.unit_wounded += loss.wounded;
+                    }
                 }
             }
             totals.people_killed += report.hidden_killed;
             totals.people_wounded += report.hidden_wounded;
-            totals.hidden_killed += report.hidden_killed;
         }
         totals
     }
+
+    /// The other side's dead and wounded this turn, as the camp reads them: the pack's bodies or
+    /// the marching units' soldiers.
+    pub(super) fn theirs(&self) -> (f32, f32) {
+        (
+            self.pack_killed + self.unit_killed,
+            self.pack_wounded + self.unit_wounded,
+        )
+    }
+}
+
+/// The `killed= wounded= theirs_killed= theirs_wounded=` tokens every `BattleRound` line carries,
+/// from the receiving people's point of view: its own dead and wounded this turn, then the other
+/// side's. Whole people, written as integers.
+pub(super) fn round_tally(killed: f32, wounded: f32, theirs: (f32, f32)) -> String {
+    format!(
+        "killed={} wounded={} theirs_killed={} theirs_wounded={}",
+        killed.round() as u32,
+        wounded.round() as u32,
+        theirs.0.round() as u32,
+        theirs.1.round() as u32
+    )
 }
 
 /// What the battle system reads and writes of one band.
@@ -614,16 +644,16 @@ pub fn resolve_battles(
             CommandEventKind::BattleRound,
             faction,
             band_id,
-            format!("{} lives lost at the camp", totals.people_killed.round() as u32),
             format!(
-                "band={} battle={} rounds={} killed={:.3} wounded={:.3} hidden_killed={:.3} pack_killed={:.3} species={}",
+                "{} lives lost at the camp",
+                totals.people_killed.round() as u32
+            ),
+            format!(
+                "band={} battle={} rounds={} {} species={}",
                 band_id.0,
                 battle_id.0,
                 rounds,
-                totals.people_killed,
-                totals.people_wounded,
-                totals.hidden_killed,
-                totals.pack_killed,
+                round_tally(totals.people_killed, totals.people_wounded, totals.theirs()),
                 def.display_name
             ),
         ));

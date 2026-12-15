@@ -25,6 +25,15 @@ const SIGHTED_TURNS_TO_REACH_KEY := "turns_to_reach"
 const BATTLE_ROUND_LOG_KEY := "round_log"
 const ROUND_NUMBER_KEY := "round"
 const ROUND_GROUPS_KEY := "groups"
+## The camp's non-combatants (the people who are not in any group) lost in the battle, whole numbers, cumulative: on the
+## battle and, as of that round, on each `round_log` entry. They are the CAMP side's, and 0 in a battle in the open.
+const BATTLE_HIDDEN_KILLED_KEY := "hidden_killed"
+const BATTLE_HIDDEN_WOUNDED_KEY := "hidden_wounded"
+## The keys of a side-by-side loss tally (`losses`).
+const LOSS_YOURS_DEAD := "yours_dead"
+const LOSS_YOURS_WOUNDED := "yours_wounded"
+const LOSS_THEIRS_DEAD := "theirs_dead"
+const LOSS_THEIRS_WOUNDED := "theirs_wounded"
 const OCCUPATION_BAND_KEY := "band"
 const OCCUPATION_BAND_NAME_KEY := "band_name"
 const OCCUPATION_UNIT_NAME_KEY := "unit_name"
@@ -43,10 +52,8 @@ const BATTLEFIELD_MARK_TURNS := 3
 const REPLAY_ROUND_SECONDS := 1.0
 const REPLAY_FIGURE_SIZE := Vector2(16.0, 22.0)
 const REPLAY_FIGURE_GAP := 4
-const REPLAY_CARD_WIDTH := 720.0
-const REPLAY_SIDE_WIDTH := 260.0
-const REPLAY_SCRIM_ALPHA := 0.72
-const REPLAY_VERDICT_FONT_SIZE := 34
+const REPLAY_SIDE_WIDTH := 250.0
+const REPLAY_VERDICT_FONT_SIZE := 28
 const REPLAY_ROUND_FONT_SIZE := 28
 const REPLAY_NAME_FONT_SIZE := 14
 const REPLAY_HOLD_BAR_HEIGHT := 10.0
@@ -84,7 +91,7 @@ const TROOP_TICK_WIDTH := 2.0
 const TROOP_TICK_OVERSHOOT := 2.0
 const TROOP_BAR_MIN_WIDTH := 90.0
 const TROOP_BAR_CAP_SHARE := 1.0
-const AFTERMATH_WIDTH := 560.0
+const OCCUPIED_WIDTH := 560.0
 const OCCUPIED_BAR_HEIGHT := 6.0
 const OCCUPIED_BAND_BG_ALPHA := 0.22
 ## An army this many tiles from a camp (or fewer) counts as standing at its gates.
@@ -156,15 +163,13 @@ const REPLAY_TITLE_FIELD := "BATTLE IN THE OPEN"
 const REPLAY_VS := "vs"
 const REPLAY_ROUND_FORMAT := "Round %d"
 const REPLAY_HOLDING_FORMAT := "holding %d%%"
-const REPLAY_SEE_COST := "See what it cost"
 const REPLAY_SKIP_HINT := "click to skip"
 const REPLAY_YOU_FALLBACK := "Your side"
 const REPLAY_THEM_FALLBACK := "Their side"
 const REPLAY_LOG_FORMAT := "Round %d: %s"
-const REPLAY_LOG_BOTH := "%d of yours and %d of theirs fall."
-const REPLAY_LOG_YOURS := "%d of yours fall."
-const REPLAY_LOG_THEIRS := "%d of theirs fall."
-const REPLAY_LOG_NONE := "Neither side loses a fighter."
+const REPLAY_LOG_SIDES_SEPARATOR := " · "
+const REPLAY_LOG_END := "."
+const REPLAY_LOG_NONE := "Nobody falls."
 const REPLAY_LOG_YOU_BREAK := " Your line breaks."
 const REPLAY_LOG_THEY_BREAK := " Theirs breaks."
 
@@ -213,15 +218,19 @@ const TROOP_WHEN_THIS_TURN := "this turn"
 const TROOP_WHEN_LAST_TURN := "last turn"
 const TROOP_WHEN_ON_TURN_FORMAT := "on turn %d"
 
-# ---- the aftermath --------------------------------------------------------------------------------------------------
+# ---- the cost (under the replay, in the one battle panel) ---------------------------------------------------------
 
-const AFTERMATH_TITLE := "WHILE THE TURN TURNED"
-const AFTERMATH_DISMISS := "Got it"
-const AFTERMATH_COST_FORMAT := "%d of yours fell; %d of theirs."
-const AFTERMATH_COST_NONE := "Nobody on either side fell."
-const AFTERMATH_TAKEN_FORMAT := "%s holds the camp and will raid, burn or take it."
-const AFTERMATH_HELD_FORMAT := "%s is falling back."
-const AFTERMATH_MORALE_FORMAT := "Morale %d%% → %d%%."
+## One side's losses in words: "6 dead, 1 wounded". Dead and wounded are always apart, never summed.
+const LOSS_DEAD_FORMAT := "%d dead"
+const LOSS_WOUNDED_FORMAT := "%d wounded"
+const LOSS_SEPARATOR := ", "
+const COST_YOURS_FORMAT := "Yours: %s"
+const COST_THEIRS_FORMAT := "Theirs: %s"
+const COST_NOBODY := "nobody fell"
+const COST_MORALE_FORMAT := "Morale %d%% → %d%%."
+const COST_TITLE := "WHAT IT COST"
+
+# ---- the occupied banner -----------------------------------------------------------------------------------------
 const OCCUPIED_TITLE := "OCCUPIED"
 const OCCUPIED_TEXT_FORMAT := "%s holds the camp. They will raid, burn or take it."
 const OCCUPIED_DECIDES_FORMAT := "decides in %d turns"
@@ -450,24 +459,61 @@ static func _viewer_prevailed(battle: Dictionary, my_units: Dictionary, attacker
 				attacker = id
 	return my_units.has(attacker) == attackers_prevailed
 
-## What the battle cost each side, by the groups' own ledgers: `{yours, theirs}` (whole bodies).
-static func cost(battle: Dictionary, camp_mine: bool, my_units: Dictionary) -> Dictionary:
-	var yours := 0.0
-	var theirs := 0.0
+## **THE ONE COUNT OF WHAT A BATTLE COST** (`.claude/rules/client/hud-modules.md`, "One battle panel"): `{yours_dead,
+## yours_wounded, theirs_dead, theirs_wounded}`, whole people, from the groups' own `killed` / `wounded` ledgers plus the
+## battle's `hidden_killed` / `hidden_wounded` (the camp's non-combatants) on the CAMP's side. Each ledger is rounded ONCE,
+## here, and everything shown -- the cost lines, the replay's per-round deltas, the feed -- is a sum or difference of these
+## integers, so the three can never disagree.
+static func losses(battle: Dictionary, camp_mine: bool, my_units: Dictionary) -> Dictionary:
+	var flags: Array = []
+	var groups: Array = []
 	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
 		var group: Dictionary = group_variant
-		var killed := float(group.get(HudBattleVocab.GROUP_KILLED_KEY, 0.0))
-		if group_is_mine(group, camp_mine, my_units):
-			yours += killed
-		else:
-			theirs += killed
-	return {"yours": roundi(yours), "theirs": roundi(theirs)}
+		flags.append(group_is_mine(group, camp_mine, my_units))
+		groups.append(group)
+	return _tally(groups, flags, battle, camp_mine)
 
-## The replay's frames, one per round of this turn's `round_log`, each
-## `{round, you_standing, you_start, them_standing, them_start, you_broke, them_broke, you_fell, them_fell}`.
-## The round log's groups follow the battle's `groups` order, so the side of each is read off the battle's groups.
-## A battle with no log yet still plays ONE frame, built from the groups' totals.
-static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Dictionary) -> Array:
+## The same tally over one set of group ledgers (`groups`, parallel to `mine_flags`) and the hidden figures read off
+## `hidden_source` (the battle, or one round-log entry).
+static func _tally(groups: Array, mine_flags: Array, hidden_source: Dictionary, camp_mine: bool) -> Dictionary:
+	var out := zero_losses()
+	for index in range(groups.size()):
+		var group: Dictionary = groups[index]
+		var mine: bool = mine_flags[index] if index < mine_flags.size() else true
+		var dead := roundi(float(group.get(HudBattleVocab.GROUP_KILLED_KEY, 0.0)))
+		var hurt := roundi(float(group.get(HudBattleVocab.GROUP_WOUNDED_KEY, 0.0)))
+		out[LOSS_YOURS_DEAD if mine else LOSS_THEIRS_DEAD] += dead
+		out[LOSS_YOURS_WOUNDED if mine else LOSS_THEIRS_WOUNDED] += hurt
+	out[LOSS_YOURS_DEAD if camp_mine else LOSS_THEIRS_DEAD] += \
+		roundi(float(hidden_source.get(BATTLE_HIDDEN_KILLED_KEY, 0.0)))
+	out[LOSS_YOURS_WOUNDED if camp_mine else LOSS_THEIRS_WOUNDED] += \
+		roundi(float(hidden_source.get(BATTLE_HIDDEN_WOUNDED_KEY, 0.0)))
+	return out
+
+static func zero_losses() -> Dictionary:
+	return {LOSS_YOURS_DEAD: 0, LOSS_YOURS_WOUNDED: 0, LOSS_THEIRS_DEAD: 0, LOSS_THEIRS_WOUNDED: 0}
+
+## One side's losses in words, `""` when nobody fell: "6 dead, 1 wounded", "6 dead", "1 wounded".
+static func loss_words(dead: int, wounded: int) -> String:
+	var parts: Array = []
+	if dead > 0:
+		parts.append(LOSS_DEAD_FORMAT % dead)
+	if wounded > 0:
+		parts.append(LOSS_WOUNDED_FORMAT % wounded)
+	return LOSS_SEPARATOR.join(parts)
+
+## The cost line for a side, `side_format` one of `COST_YOURS_FORMAT` / `COST_THEIRS_FORMAT`.
+static func cost_line(side_format: String, dead: int, wounded: int) -> String:
+	var words := loss_words(dead, wounded)
+	return side_format % (words if words != "" else COST_NOBODY)
+
+## The replay's frames, one per round of this turn's `round_log`, each `{round, you_standing, you_start, them_standing,
+## them_start, you_broke, them_broke, you_dead, you_wounded, them_dead, them_wounded}`. The round log's groups follow the
+## battle's `groups` order, so the side of each is read off the battle's groups. **The per-round losses are DELTAS of the
+## same cumulative ledgers `losses` reads** (group `killed` / `wounded` plus the round's hidden figures), never of what is
+## standing, so the rounds sum to the cost: `prior` is the tally before this turn's first round (a battle that began
+## in an earlier turn), zero otherwise. A battle with no log yet still plays ONE frame, built from the groups' totals.
+static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Dictionary, prior: Dictionary = {}) -> Array:
 	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
 	var mine_flags: Array = []
 	var you_start := 0
@@ -488,13 +534,16 @@ static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Diction
 		for group_variant in groups:
 			var group: Dictionary = group_variant
 			ledger.append({"standing": float(group.get(HudBattleVocab.GROUP_STANDING_KEY, 0.0)),
+				HudBattleVocab.GROUP_KILLED_KEY: float(group.get(HudBattleVocab.GROUP_KILLED_KEY, 0.0)),
+				HudBattleVocab.GROUP_WOUNDED_KEY: float(group.get(HudBattleVocab.GROUP_WOUNDED_KEY, 0.0)),
 				"broken": bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false))})
-		rows.append({ROUND_NUMBER_KEY: 1, ROUND_GROUPS_KEY: ledger})
+		rows.append({ROUND_NUMBER_KEY: 1, ROUND_GROUPS_KEY: ledger,
+			BATTLE_HIDDEN_KILLED_KEY: battle.get(BATTLE_HIDDEN_KILLED_KEY, 0.0),
+			BATTLE_HIDDEN_WOUNDED_KEY: battle.get(BATTLE_HIDDEN_WOUNDED_KEY, 0.0)})
 	else:
 		rows = log
 	var frames: Array = []
-	var prev_you := you_start
-	var prev_them := them_start
+	var before: Dictionary = prior if not prior.is_empty() else zero_losses()
 	for entry_variant in rows:
 		var entry: Dictionary = entry_variant
 		var you_now := 0
@@ -502,7 +551,8 @@ static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Diction
 		var you_broke := false
 		var them_broke := false
 		var index := 0
-		for group_variant in entry.get(ROUND_GROUPS_KEY, []):
+		var round_groups: Array = entry.get(ROUND_GROUPS_KEY, [])
+		for group_variant in round_groups:
 			var group: Dictionary = group_variant
 			var stand := roundi(float(group.get(HudBattleVocab.GROUP_STANDING_KEY, 0.0)))
 			var broke := bool(group.get(HudBattleVocab.GROUP_BROKEN_KEY, false))
@@ -514,25 +564,27 @@ static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Diction
 				them_now += stand
 				them_broke = them_broke or broke
 			index += 1
+		var now := _tally(round_groups, mine_flags, entry, camp_mine)
 		frames.append({"round": int(entry.get(ROUND_NUMBER_KEY, frames.size() + 1)), "you_standing": you_now,
 			"you_start": you_start, "them_standing": them_now, "them_start": them_start,
 			"you_broke": you_broke, "them_broke": them_broke,
-			"you_fell": maxi(prev_you - you_now, 0), "them_fell": maxi(prev_them - them_now, 0)})
-		prev_you = you_now
-		prev_them = them_now
+			"you_dead": maxi(int(now[LOSS_YOURS_DEAD]) - int(before[LOSS_YOURS_DEAD]), 0),
+			"you_wounded": maxi(int(now[LOSS_YOURS_WOUNDED]) - int(before[LOSS_YOURS_WOUNDED]), 0),
+			"them_dead": maxi(int(now[LOSS_THEIRS_DEAD]) - int(before[LOSS_THEIRS_DEAD]), 0),
+			"them_wounded": maxi(int(now[LOSS_THEIRS_WOUNDED]) - int(before[LOSS_THEIRS_WOUNDED]), 0)})
+		before = now
 	return frames
 
-## The one-line log of a replay frame.
+## The one-line log of a replay frame: each side that lost anyone, dead and wounded apart.
 static func frame_log(frame: Dictionary) -> String:
-	var yours := int(frame["you_fell"])
-	var theirs := int(frame["them_fell"])
-	var text := REPLAY_LOG_NONE
-	if yours > 0 and theirs > 0:
-		text = REPLAY_LOG_BOTH % [yours, theirs]
-	elif yours > 0:
-		text = REPLAY_LOG_YOURS % yours
-	elif theirs > 0:
-		text = REPLAY_LOG_THEIRS % theirs
+	var parts: Array = []
+	var yours := loss_words(int(frame["you_dead"]), int(frame["you_wounded"]))
+	var theirs := loss_words(int(frame["them_dead"]), int(frame["them_wounded"]))
+	if yours != "":
+		parts.append(COST_YOURS_FORMAT % yours)
+	if theirs != "":
+		parts.append(COST_THEIRS_FORMAT % theirs)
+	var text := (REPLAY_LOG_SIDES_SEPARATOR.join(parts) + REPLAY_LOG_END) if not parts.is_empty() else REPLAY_LOG_NONE
 	if bool(frame["you_broke"]):
 		text += REPLAY_LOG_YOU_BREAK
 	if bool(frame["them_broke"]):
