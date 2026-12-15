@@ -181,7 +181,6 @@ const PAYLOAD_TARGET_UNIT := "target_unit"
 ## The war-party count line and the reasons a form cannot start one.
 const WAR_PARTY_CAN_GO_FORMAT := "%d can go"
 const WAR_PARTY_NONE_CAN_GO := "No one can go: all workers are busy or already soldiers"
-const WAR_PARTY_HOVER_BAND_FORMAT := "the band at %s"
 const PICK_BUTTON_TEXT := "Pick the target on the map"
 const PICK_BUTTON_ARMED_TEXT := "Click the map..."
 const PICK_BUTTON_TOOLTIP := "Then click a band or an army on the map. Esc cancels."

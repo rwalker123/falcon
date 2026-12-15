@@ -575,8 +575,10 @@ pub(crate) fn launch_party(
     } else {
         (distance as f32 / pace as f32).ceil()
     };
+    // The default is the walk there and back, the turn spent assembling in camp (the party eats in
+    // every phase), and the configured margin on top, so the margin is what is left on arrival home.
     let wanted_turns = food_turns.map_or_else(
-        || 2.0 * walk_turns + battle.war.food_margin_turns,
+        || 2.0 * walk_turns + crate::war::ASSEMBLING_TURNS as f32 + battle.war.food_margin_turns,
         |turns| turns as f32,
     );
     let warriors = heads;

@@ -376,7 +376,7 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "war_party",
         aliases: &[],
-        summary: "RAISE A WAR PARTY: `<count>` people from a band's militia (its workers, not its levied soldiers) are sent at a rival band's camp with `food=<turns>` of food (default: the walk there and back plus a margin). The party is a temporary unit under your people's box; it is removed when it folds home and the survivors go back to work. The target must be a band your people has met, of another people.",
+        summary: "RAISE A WAR PARTY: `<count>` people from a band's militia (its workers, not its levied soldiers) are sent at a rival band's camp or a sighted enemy army with `food=<turns>` of food (default: the walk there and back, the turn assembling, plus a margin). The party is a temporary unit under your people's box; it is removed when it folds home and the survivors go back to work. The target must be a band your people has met, of another people, or an army your people has sighted (`unit=<enemy_unit_id>`, the same sighting as `unit_attack`).",
         usage: "war_party <faction_id> <band_id> <count> <target_band_id | unit=<enemy_unit_id>> [food=<turns>]",
     },
     CommandVerbHelp {

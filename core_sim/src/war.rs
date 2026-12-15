@@ -54,7 +54,7 @@ fn halt_at(war: &crate::combat_config::WarConfig, target: &MarchTarget) -> (u32,
 /// Raised between turns N-1 and N, it is still on its camp's tile at the end of turn N and one
 /// stride out at the end of turn N+1; the camp's people get that turn to see it. Counted in the
 /// resource's own ticks, which lag a resolving turn by one.
-const ASSEMBLING_TURNS: u64 = 1;
+pub const ASSEMBLING_TURNS: u64 = 1;
 
 /// **The pace people on foot walk**, read once from the labor config (`band_move_tiles_per_turn`).
 fn movement_tuning(world: &World) -> crate::movement::MovementTuning {

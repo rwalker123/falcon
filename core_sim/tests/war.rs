@@ -760,6 +760,27 @@ fn the_wire_carries_the_march() {
     assert_eq!(status, "awaiting_victory");
 }
 
+/// A default-fed march carries the walk there and back, the assembling turn and the margin.
+#[test]
+fn a_default_fed_march_carries_the_walk_the_assembling_turn_and_the_margin() {
+    const NEAR_TILES: u32 = 4;
+    let mut rig = rig();
+    let home = tile_of(&rig.app, rig.home);
+    let width = rig.app.world.resource::<TileRegistry>().width;
+    let near = UVec2::new((home.x + NEAR_TILES) % width, home.y);
+    move_band(&mut rig.app, rig.rival, near);
+    march(&mut rig, None).expect("the unit marches on the default food");
+    let walk = (hexes(&rig.app, home, near) / STRIDE) as f32;
+    let margin = war_levers(&rig.app).food_margin_turns;
+    let wire = frame(&mut rig.app);
+    let carried = unit_row(&wire, rig.unit).food_turns;
+    let expected = 2.0 * walk + core_sim::war::ASSEMBLING_TURNS as f32 + margin;
+    assert!(
+        (carried - expected).abs() < 0.01,
+        "carried {carried} turns, wanted {expected}"
+    );
+}
+
 #[test]
 fn the_supply_seam_reads_turns_of_food() {
     let supply = unit_supply(12.0, 3.0, 7);

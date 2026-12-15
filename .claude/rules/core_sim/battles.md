@@ -304,7 +304,7 @@ of another people as a detached party; the unit stays in the order of battle, ma
   refusal is passed. `launch_party` then (1) takes the soldiers out of the band's cohort and its levy row, (2) takes
   the unit's requested weapons per item through `BandEquipment::issue_item_to`, freshest first, a short stock staying
   short, (3) takes food by `LocalStore::take_food_mix` up to the **one carry**, the wanted turns being the `food=`
-  override or `2 x ceil(distance / pace) + war.food_margin_turns` (the `pace` is `hexes_this_turn(&[Mover::People], ..)`, the band walking pace), and (4) spawns the party
+  override or `2 x ceil(distance / pace) + war::ASSEMBLING_TURNS + war.food_margin_turns` (the walk there and back, the assembling turn in camp, then the margin; the `pace` is `hexes_this_turn(&[Mover::People], ..)`, the band walking pace), and (4) spawns the party
   (`ExpeditionMission::Attack { target, unit, target_name }`) **on its home camp's tile, `ExpeditionPhase::AwaitingOrders`, with `march.phase = Assembling { since_turn: tick }`**: nothing moves it (`advance_war`, `advance_expeditions` and `advance_band_movement` all leave it), and it eats as an away party does. `find_party(world, unit)` finds a unit's party by that mission.
 - **`war_party <faction> <band> <count> <target_band | unit=<enemy_unit>> [food=<turns>]`** (`apply_war_party`,
   `UnitOrderAction::WarParty { band_id, count, target_band, target_unit, food_turns }`) is the militia's way to war:
