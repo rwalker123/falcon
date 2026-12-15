@@ -332,12 +332,10 @@ const CAP_JOIN := "; "
 ## The two governments' cap keys on `army_learning`, in the order the sentence names them.
 const CAP_GOVERNMENTS := [{"key": "guard_cap_tribe", "name": "tribe"}, {"key": "guard_cap_city", "name": "city"}]
 const CAP_END := "."
-const ARMY_ROWS_NAME := "ArmyRows"
 const ARMY_ROW_NODE_FORMAT := "ArmyRow_%d"
 const ARMY_ROW_TOOLTIP_FORMAT := "Open the order of battle on %s."
 const ARMY_ROW_PADDING := 4
 const ARMY_ROW_STATUS_WIDTH := 96.0
-const PROBLEM_LINES_NAME := "ArmyProblems"
 const PROBLEM_LINE_NODE_FORMAT := "ArmyProblem_%d"
 const PROBLEM_LINK_FORMAT := "⚠ %s ›"
 const PROBLEM_LINK_TOOLTIP_FORMAT := "Open the order of battle at these %ss."

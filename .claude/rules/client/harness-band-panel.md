@@ -479,8 +479,7 @@ frames exist to catch. Every sheet assertion reads `_sheet_root()`, the selectio
 host.) (The
 only `ERROR:` lines in a clean log are Godot's own shutdown RID-leak noise, which is why the status
 is the verdict and an `ERROR:` count is not.) (The two tallies are no longer equal, and that is not
-a miscount: `_assert_scroll_only_where_sanctioned` and `_assert_band_columns_ignore_content` each
-emit several `PASS` lines under one `assert OK` heading.) (Count the `PASS` tally as `: PASS`, not a
+a miscount: `_assert_scroll_only_where_sanctioned` emits several `PASS` lines under one `assert OK` heading.) (Count the `PASS` tally as `: PASS`, not a
 bare `PASS`: one `assert OK` line contains the word in its own text — `4 rung marks are hoverable
 (tooltip + PASS)` — so a bare grep answers one too many. One earlier record read
 **112** where a measurement of the same build reads **111** — one high by exactly that miscount.) Both
@@ -496,11 +495,9 @@ stopped measuring anything) and PRINTS its extent.
 
 **`band_panel_vitals_worst_case`** is the state that pins it — one band carrying EVERY optional
 vitals row at once in the height-capped TOP dock, which no fixture had ever staged, run through the
-bounds assertion, `_assert_zone_content_fits` and the new **`_assert_merged_food_row_fits`** (the
-SHORT tier's merged `Food … · 128.4 fodder` line measured against the column it must not wrap in —
-353px of 380). Beside them **`_report_zone_content_extent` PRINTS each zone's content extent against
-its box** rather than asserting: it reads 299 of a 300px box, and a near-miss and a comfortable fit
-are the same green line otherwise. The rows, the merge and the flank widths are specified in
+bounds assertion and `_assert_zone_content_fits`. Beside them **`_report_zone_content_extent` PRINTS
+each zone's content extent against its box** rather than asserting: a near-miss and a comfortable fit
+are the same green line otherwise. The rows and the flank widths are specified in
 `band-city-panel.md` / `band-readouts.md`.
 
 **Its fixture carries the band's whole FODDER LEDGER, not just the stock.** The Fodder row grew the Food
@@ -509,9 +506,7 @@ distance the LONGEST optional vitals row a band can hold — so a worst case see
 alone stopped being a worst case the moment the row grew, and `WORST_CASE_FODDER_NEED` /
 `_INCOME` / `WORST_CASE_TURNS_OF_FODDER` follow the same longest-form rule every other constant in
 that block does. The need deliberately outruns the income, so the frame is the WARN state as well as
-the widest one: at this tier the row is MERGED, so what it renders is ` · 128.4 fodder` in amber. **The
-tally did not move** (805 `PASS`, no frame count change) — the merged clause is the same width it
-was, which is the check that the widening did not reach the SHORT tier's measured column.
+the widest one: the row renders ` · 128.4 fodder` in amber on the Food line.
 
 > ⛔ **THE PER-SOURCE CARRY AXIS IS DELETED, AND THIS BLOCK RECORDED ITS ARRIVAL** (issue #543). It
 > read: *"the PER-SOURCE CARRY AXIS contributes SEVEN `PASS` to `ui_preview` … two of the seven are
@@ -744,9 +739,9 @@ the cross-axis size fails **exactly the two** card-fits-strip claims, one per or
 **exactly the two** gate claims. **The pairing is what makes the first of those two-sided**: a
 one-sided "they share a line" passes on a rail that lost the glyph.
 
-**`_assert_band_columns` compares the RAW strip again** (360 / 335 against the two consts), which is
-itself a registry claim: a horizontal dock mounts its actions on the subject row, so a bar leaking a
-row there fails those two before any mount assertion runs.
+**The strip height is a registry claim too**: a horizontal dock mounts its actions on the subject row, so a
+bar leaking a row there moves the strip (`PANEL_HEIGHT_WIDE`, 418) before any mount assertion runs.
+
 
 **(1) COUNT FRAMES FROM A RUN INTO AN EMPTIED `ui_preview_out/`.** It is gitignored and never
 cleaned, so PNGs written by an experiment that was measured, rejected and REVERTED sat on disk and
@@ -812,12 +807,10 @@ dock's own ~344, so it has 1216, picks the WIDE shell, and `_assert_work_zone_re
 there and passes — the extra `assert OK`.
 
 **`_assert_card_clears_hud_columns` had to learn to RE-RENDER, and that is a real repair rather than
-a repoint**: it clears the bounds to check its own negative control, but the card's width is built
-from a column count the CONTROLLER declares, and `_affordable_work_columns` caps that count against
-the BOUNDED span — so the "unbound" card came back with the count granted under the bounds (one
-column, 1190px, centred) and cleared both columns, correctly refusing to prove anything. It
-re-renders on each side of the bound change now, which is what re-grants the count against the full
-strip; its right-hand region is the RIGHT DOCK rather than the retired readouts, that dock being
+a repoint**: it clears the bounds to check its own negative control, and the card's width is the whole
+BOUNDED span — so the "unbound" card came back at the width it had under the bounds and cleared both
+columns, correctly refusing to prove anything. It re-renders on each side of the bound change now, which
+re-sizes the card against the full strip; its right-hand region is the RIGHT DOCK rather than the retired readouts, that dock being
 what a top-docked card now shares a vertical band with. `ui_preview` needed four repoints of its own
 for the same reason and they are recorded in its row. A follow-up pass in the same PR took the
 page's rows to the `band` zone's VITALS size on Ray's eye (see `band-city-panel.md` → "THE TYPE
@@ -945,19 +938,6 @@ so the client never derives it from rows.
 send (arming the pick), clicks the herd, and parses the emitted line with the REAL server parser, which
 is the only thing that can assert the four-token grammar. **Each mission's send wears its OWN meta** —
 the missions emit different signals with non-interchangeable payloads.
-
-### The band zone's TIERS, and why the two tier probes run LAST
-
-`_assert_growth_row_not_merged` runs at TALL and at COMPACT, and both probes **resize the canvas and
-re-dock**. Run mid-file they flipped `band_panel_arrivals_top` out of its 300px `Zone_band` into a
-265px `NarrowZoneHost` and overflowed it — a panel left in another shell silently re-renders every
-state after it in the wrong one. They are therefore the last thing before `_finish()`, where there is
-nothing left to perturb, and they re-push the worst-case band and select the `band` tab explicitly
-(the narrow shell renders ONE zone, and the run above leaves whichever tab its last state selected).
-
-`_report_zone_content_extent` now names the TIER beside the band zone's extent, on both hosts the zone
-can render into. An extent quoted without it is a number whose content nobody can reconstruct: the
-SHORT tier renders three fewer rows than the TALL one.
 
 ### The KIT PICKER's two states (`docs/plan_denial_raid.md`)
 
@@ -1194,16 +1174,21 @@ in `band_panel_build_crew_road`; source-level crews come from `tools/ui_preview/
 - **The SET is the claim.** A chip that always warned passes the hover claims alone, and one that never
   warned passes the staffed one; the staffed, empty and tool-short sources ride one frame.
 
-### The sanctioned-scroll guard
+### The one-scroll guard
 
-`_assert_scroll_only_where_sanctioned` asserts the work zone's scroll exists exactly where it is
-sanctioned: the sections list when the zone is mounted on a band page, and the road roster's list
-(`ROSTER_EXPANDED_SCROLL_NAME`) when that expansion holds the zone, never otherwise.
+`_assert_scroll_only_where_sanctioned` asserts the page rule (`band-city-panel.md` → "One page, one scroll"):
+exactly ONE `ScrollContainer` is visible in the panel — the page's own (`_wide_scroll` on the bottom dock,
+`_narrow_scroll` on a side dock) — and it scrolls only along its dock's long axis (horizontal-only on the
+bottom dock, vertical-only on the side). A stray scroller anywhere is named by path in the failure. On the
+wide shell `_assert_flow_fits_strip` adds two claims: no `FlowColumns` block is taller than the strip
+(`tallest_block()` against `strip_height`), and each zone's slot is exactly as wide as its flow's minimum
+(a slot wider than its columns is a column of empty card), so the page's scrolled width is at least the sum of
+its zones' column widths.
 
-⛔ **EACH OF ITS CLAIMS IS MADE ONLY WHERE ITS ZONE IS MOUNTED.** The narrow shell parents only the
-ACTIVE tab's zone (`_reparent_zones` detaches the rest), so a zone can be in `_zones` and nowhere the
-walk could find it; asking this guard from a narrow-shell WORK-tab state would otherwise report a
-parties list that had "lost" a scroll it was merely detached from.
+⛔ **Each claim is made only where the page is on screen.** A hidden panel has no page to scroll and the
+guard says so and returns, and the narrow shell parents only the ACTIVE tab's zone, so a flow that is in
+`_flows` but not in the tree is skipped rather than asserted over.
+
 
 > **A CLICK FREES THE LIST, NOT ONLY THE ROWS.** A row captured before a click that rebuilds the zone
 > is a freed object, and `Control.is_ancestor_of` on a freed instance **raises** — which ends the
@@ -1694,28 +1679,6 @@ nothing. LEFT at 1080/900/768/720 and BOTTOM at 1920×1080, 1600×900, 1440×900
 left to walk and each configuration measures ONE card. `DIALOG_PROBE_PICKERS` is a ⛔ RETIRED comment
 in the harness for the same reason.)
 
-**AND THE MATRIX IS NOW THE HOME OF THE BOARD-LAYOUT CLAIM TOO** (`_probe_work_board_layout`), which
-is a reuse rather than a new walk: the rows-per-column preference is decided against a dock's
-AFFORDANCE, and this is already the one place that enumerates docks and viewports. Per configuration
-it walks `BOARD_LAYOUT_PROBE_COUNTS` (3, 4, 6, 8, 12 — the preference exactly, the 5 + 1 board it
-exists to rebalance, the two counts either side, and one past every affordable column) at two queue
-depths, and asserts the page still SHOWS every source the height-derived layout would have and takes
-no more pages to do it. See `band-city-panel.md` → "THE COLUMN BREAKS AT THREE ROWS BY PREFERENCE".
-- **BOTH BOARD DEPTHS, because what stands above the board decides how tall a column can be.** At the
-  fullest staged depth the preference has nothing to shorten and the probe would have reported "no
-  change" everywhere while proving nothing, so the same dock is walked with nothing above the board as
-  well. Walking both is what makes it a probe of the RULE rather than of one fixture's depth.
-- **It asserts `min(page, count)`, never `page`.** Slots a band cannot fill are not worth protecting,
-  and a raw-page assertion would forbid the change's whole purpose — a six-source band would have to
-  keep a 10-slot 2 × 5 page with four slots empty and go on drawing 5 + 1. The two readings coincide
-  wherever the page binds, which is wherever a source could actually be lost.
-- **THE SWEEP DECLARES, so it hands the card back.** `_work_board_capacity` is not a pure reader — it
-  calls `set_work_columns`, which resizes the card — so the probe re-renders at the end to restore the
-  count the REAL band declares. Without it every configuration after the first is measured against a
-  card sized for twelve synthetic sources.
-- **Paired with liveness**, the rule this whole section runs on: a board that draws no rows satisfies
-  every inequality above, so the live board's own row count is asserted non-zero beside them.
-
 **THE FIXTURE IS THE FULLEST BAND IN THIS FILE, and that is the choice the matrix stands on.** It runs
 on `_declared_build_band_fixture(4)` with `_declared_build_patches(4)` — a board of four declared builds
 with their crews, the state the four pixels of spare were measured in. On the reference band the same walk reports 400–700px of spare on every row and asserts nothing about the
@@ -1734,7 +1697,7 @@ one of them is an ABSENCE claim and an absence claim passes on a surface that wa
 | claim | its liveness half |
 |---|---|
 | no inspector strip is left anywhere inside the panel | the card is up, and really draws its head, its links row and its close `✕` |
-| `_work_board_capacity` answers identically for all four pickers | the rendered row count does not move either, and is non-zero |
+| the work zone's block heights are identical for all four pickers | the rendered row count does not move either, and is non-zero |
 | the card's layer holds no dismiss catcher | the card is `MOUSE_FILTER_STOP` over a board that really drew rows |
 | the card does not intersect `BandCityPanel.card_rect()` | its centre is the viewport's, and its rect has area |
 | tabbing away from Work takes the card down | it was up on the Work tab first |
@@ -1751,9 +1714,8 @@ the question live, both up at once. No comparison of two rects could establish i
 they happen not to overlap, and a price card opening behind the surface that spawned it is exactly the
 kind of thing that ships.
 
-**Sabotage-verified by restoring the retired terms** (`_work_board_capacity`'s `inspector_h`,
-`WORK_ZONE_GAP_COUNT` 3): 2 failures, and the informative one is
-`the board's capacity does not move for ANY picker … (rows [2, 1, 1, 1], drawn [1, 1, 1, 1])`. The
+**Sabotage-verified by restoring the retired inspector term** into the zone's budget: 2 failures, and the
+informative one is `the board's capacity does not move for ANY picker … (rows [2, 1, 1, 1], drawn [1, 1, 1, 1])`. The
 matrix's own printout shows the same thing as a measurement — LEFT 1440×720 drops from 3 board rows to
 2 the moment a picker opens.
 
@@ -2235,8 +2197,8 @@ full tier inside a scroll that overflows. The claims a frame cannot make: which 
 the badge rule (the dealings badge, so none with nothing waiting), the three sections in order, the
 relay's first hop, the friction row, the 1190 threshold with no Trade flank, the wide section carrying
 the merged sections with the treaty proposal in the Peoples section and no Dealings section under
-Parties, and `_assert_scroll_only_where_sanctioned` across both shells (`SANCTIONED_SCROLLS` pairs
-`TradeZoneController.TAB_SCROLL_NAME` with `ZONE_TRADE`, claimed IFF the tab is mounted). The frames are listed in
+Parties, and `_assert_scroll_only_where_sanctioned` across both shells (the page's one scroll, and no scroll inside the
+tab). The frames are listed in
 `band-city-panel.md` → "The Trade tab".
 
 ## `band_panel_workings_overstaffed` measures the GEARED cap (issue #663)
@@ -2284,7 +2246,7 @@ keeps in full, a Tended Patch its crew keeps SHORT, and the reference hunt row. 
 fund-mode worst case), the pool-card mark / TOE / idle / pending sets and their fixtures, the
 declare-time keeping claims, the keeper-tools remedy fork, the workings-roster head and its idle and
 unseen cases, the Gathering filter state (`band_panel_rung_ready_filter`), the chips claims on the
-empty work zone, and the board-capacity probes (`_probe_work_board_layout`). The workings roster claims
+empty work zone. The workings roster claims
 were re-aimed at the GROUNDWORK section: every row now carries its own crew stepper, and
 `_assert_groundwork_site_crew_lines` reads each row's rung line (no head count) and its pill line. A
 block's HEAD is found through `_block_head`: the Work tab's section head on the collapsed path, the
@@ -2380,31 +2342,29 @@ same line through the real parser (`_drive_assign_labor_kits`) and asserts the t
 ## `band_panel_scroll_carry.gd` - a scrolled list survives a turn without a flash
 
 A satellite of `band_panel_preview`, appended after every other state so no frame moves. PNG-less, and
-about what the player SEES rather than the variable (`band-city-panel.md` → "A SCROLL REBUILT PER
-SNAPSHOT KEEPS THE PLAYER'S PLACE"). For each of the Work sections (34-source fixture), the Band zone
-(480px canvas, the only one short enough to overflow), the Parties list (24 parties), the Peoples roster
-(40 ties) and the Trade tab (40 history rows) it scrolls the list partway down, crops the viewport to the
-scroll's rect, pushes the SAME roster through `update_band_alerts` (what a turn does), and for each of
-the first three drawn frames (`await RenderingServer.frame_post_draw`) requires a NEW scroll node, a
-row at the same global y, an equal `scroll_vertical` and byte-identical pixels. **Preconditions** keep it
-honest: at least 120px of range and an offset of at least 60px, else it would pass on an unscrolled
-list. **Sabotage-verified**: restoring the old `await process_frame` then setting the value fails only
-drawn frame 1 of every list (15 failures, e.g. `scroll_vertical is the player's (1003 then, 0 now)`) and
-passes frames 2 and 3 — which is the flash.
+about what the player SEES rather than the variable (`band-city-panel.md` → "One page, one scroll"). The
+panel owns ONE page scroll (`PageScroll`) with ONE carried offset per page, so the cases are per page and
+per dock rather than per list: the Work sections (34-source fixture), the Band zone, the Parties list (24
+parties), the Peoples roster (40 ties) and the Trade tab (40 history rows) each scroll the PAGE partway down
+on a side dock, plus a bottom-dock case that scrolls the page horizontally. Each case crops the viewport to
+the scroll's rect, pushes the SAME roster through `update_band_alerts` (what a turn does), and for each of
+the first three drawn frames (`await RenderingServer.frame_post_draw`) requires a NEW scroll node, a row at
+the same global position, an equal offset (`scroll_vertical`, or `scroll_horizontal` on the bottom dock) and
+byte-identical pixels. **Preconditions** keep it honest: at least 120px of range and an offset of at least
+60px, else it would pass on an unscrolled page. **Sabotage-verified**: restoring the old
+`await process_frame` then setting the value fails drawn frame 1 of every case and passes frames 2 and 3 —
+which is the flash.
 
-**The page-change half** (`_page_change`, through the real cycler): each list is scrolled on the first
-band, then a second band, the first again, and the faction page are visited, and the list must read
-`scroll_vertical` 0 on each. **Every "starts at the top" has a precondition**: the destination list's
-scroll range must exceed the offset just left behind, or a carried offset could not show. So the second
-band owns its own long list (24 parties, 40 history rows, 40 roads) and the Band zone runs on a 420px
-canvas, because the faction page's Band zone is shorter than a band's. The expanded road roster is
-covered the same way. **The cycler reaches a band through the tile's occupant roster**, which a real
-snapshot refreshes and the harness does not, so `_sync_selection_roster` puts the pushed bands into it;
-without that, cycling back to the first band drew the stale 4-row tile-selection copy instead of the 34
-rows just pushed. The faction page does not draw the Work, roster, Parties, Peoples or Trade lists, so
-the faction claim there is the RETURN trip (faction page to the first band), plus the Band zone, which
-the page does draw. **Sabotage-verified**: not dropping the outgoing Work nodes on a subject change
-fails the Work list and the roster.
+**The page-change half** (`_page_change`, through the real cycler): the page is scrolled on the first band,
+then a second band, the first again, and the faction page are visited, and the page must read offset 0 on
+each. **Every "starts at the top" has a precondition**: the destination page's scroll range must exceed the
+offset just left behind, or a carried offset could not show. So the second band owns its own long lists (24
+parties, 40 history rows, 40 roads). **The cycler reaches a band through the tile's occupant roster**, which
+a real snapshot refreshes and the harness does not, so `_sync_selection_roster` puts the pushed bands into
+it. The faction page does not draw the Work, roster, Parties, Peoples or Trade lists, so the faction claim
+there is the RETURN trip (faction page to the first band). **Sabotage-verified**: not zeroing the offset
+on a page-key change fails the page-change cases.
+
 
 **Tribe scout card** (`_assert_tribe_scout_card` in `band_panel_preview.gd`, frame
 `band_panel_scout_tribe`): a band in a tribe reads the tribe's range as a read-only `+N tiles · set by the
@@ -2527,8 +2487,7 @@ the greyed `+` at `scouting_range_max` and `-` at 0, the three status lines verb
 and the pending overlay (range overlaid, crew left at the wire's). The frames `band_panel_scout_none`,
 `band_panel_scout_reached` and `band_panel_scout_short` render the card in each state. The fixtures'
 scout row carries `scouting_range` / `scouting_reach` / `kitted_staffed` / `bare_staffed` and the cohort
-`scouting_range_max`. `BAND_FLANK_BALANCE_FLOOR` is 0.60: the Scout card lost its third hint line, which
-took the shorter flank column to 0.61. `command_guard`'s role sweep still drives `scout` as one number on
+`scouting_range_max`. `command_guard`'s role sweep still drives `scout` as one number on
 the shared grammar.
 
 ## `band_panel_orders.gd` -- the Work tab orders group (#860)

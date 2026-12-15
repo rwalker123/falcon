@@ -105,13 +105,6 @@ const ROW_META := &"connections_roster_row"
 const BLOCK_NAME := "ConnectionsRoster"
 const ROWS_NAME := "ConnectionsRosterRows"
 
-## The node name of the Peoples tab's scrolling list — one of the Band/City panel's SANCTIONED
-## `ScrollContainer`s, under `BandCityPanel.ZONE_PEOPLES`. The name is how `band_panel_preview` tells a
-## sanctioned scroll from a stray.
-const LIST_NAME := "PeoplesList"
-## The scrollbar gutter between that scroll and the rows box.
-const GUTTER_NAME := "PeoplesListGutter"
-
 # ---- STATION PEOPLE (issue #774) -----------------------------------------------------------------
 # The inline link on a live tie's row, and the words on the row of a band this one has people posted
 # with. The compose sheet it opens is `BandPanelController._fill_station_compose_sheet`.

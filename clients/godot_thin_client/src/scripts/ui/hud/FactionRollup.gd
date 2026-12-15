@@ -122,6 +122,7 @@ static func build_band_zone(labor: HudBandLaborState, disclosures: DisclosureCon
         sedentarization: Dictionary, mobility: Dictionary, sites: Array, policy: Dictionary,
         on_open_borders: Callable) -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
+    col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
     var bands := labor.player_bands()
     col.add_child(_build_vitals_label(bands, disclosures, labor))
     var people := _build_people_block(labor, bands)
@@ -135,7 +136,7 @@ static func build_band_zone(labor: HudBandLaborState, disclosures: DisclosureCon
         col.add_child(borders)
     var discoveries := _build_discoveries_block(sites)
     if discoveries != null:
-        col.add_child(discoveries)
+        HudWidgets.flatten_into(col, discoveries)
     return col
 
 ## THE FACTION'S VITALS — the band page's own rows, one scale up, through the band page's own
@@ -622,7 +623,8 @@ static func _trend_glyph(delta: float) -> String:
 static func build_work_zone(labor: HudBandLaborState, attention: Array,
         open_owner: int, on_toggle: Callable, on_jump: Callable) -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
-    col.add_child(_build_bands_block(labor, attention, open_owner, on_toggle, on_jump))
+    col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
+    HudWidgets.flatten_into(col, _build_bands_block(labor, attention, open_owner, on_toggle, on_jump))
     return col
 
 ## Group an attention array by the entity each entry is ABOUT. Entries with no owner (the
@@ -664,6 +666,7 @@ static func worst_severity(entries: Array) -> String:
 static func build_parties_zone(labor: HudBandLaborState, herd_label_for_id: Callable, attention: Array,
         open_owner: int, on_toggle: Callable, on_jump: Callable) -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
+    col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
     # A shipment is the Trade tab's, end to end: it is not a row here and not in this zone's counts.
     var parties := labor.faction_zone_parties()
     var by_owner := group_attention(attention)
@@ -678,7 +681,7 @@ static func build_parties_zone(labor: HudBandLaborState, herd_label_for_id: Call
         null, HudStyle.WARN if flagged > 0 else HudStyle.INK_DIM))
     if parties.is_empty():
         block.add_child(HudWidgets.alloc_hint_label(HudWorkVocab.FACTION_PARTIES_EMPTY))
-        col.add_child(block)
+        HudWidgets.flatten_into(col, block)
         return col
     # The party's HOME BAND is the "where is it" a summary row can honestly carry: a party's own tile
     # changes every turn and means nothing without the map, while the band it left is what the player
@@ -690,7 +693,7 @@ static func build_parties_zone(labor: HudBandLaborState, herd_label_for_id: Call
     # what the name says. Binding one entity to both made a link reading a band's name select the
     # expedition — the row named one subject and delivered another.
     var names := _band_names_by_entity(labor)
-    var shown: int = mini(parties.size(), HudWorkVocab.FACTION_LIST_ROWS_MAX)
+    var shown: int = parties.size()
     for i in range(shown):
         var party: Dictionary = parties[i]
         var entity := int(party.get("entity", -1))
@@ -703,8 +706,7 @@ static func build_parties_zone(labor: HudBandLaborState, herd_label_for_id: Call
             on_toggle, on_jump, HudWidgets.build_mission_mark(String(party.get("expedition_mission", "")))))
         if entity == open_owner:
             block.add_child(_summary_detail(_party_detail_lines(party), alerts))
-    _append_more_row(block, parties.size() - shown)
-    col.add_child(block)
+    HudWidgets.flatten_into(col, block)
     return col
 
 ## A party's expanded detail — its mission, what it is carrying and how long it has been out. Read off
@@ -984,13 +986,12 @@ static func _build_discoveries_block(sites: Array) -> VBoxContainer:
     var block := HudWidgets.make_zone_block()
     block.add_child(HudWidgets.zone_head(HudWorkVocab.FACTION_HEADER_DISCOVERIES,
         str(sites.size()), null, HudStyle.SIGNAL))
-    var shown: int = mini(order.size(), HudWorkVocab.FACTION_LIST_ROWS_MAX)
+    var shown: int = order.size()
     for i in range(shown):
         var key: String = order[i]
         block.add_child(_stat_row(String(names[key]),
             HudWorkVocab.FACTION_DISCOVERY_COUNT_FORMAT % int(counts[key]), HudStyle.INK_DIM,
             _discovery_tooltip(String(categories[key]), found_at[key])))
-    _append_more_row(block, order.size() - shown)
     return block
 
 ## A DISCOVERIES row's hover: the category's line (none for a category this build has no line for), then
@@ -1018,7 +1019,7 @@ static func _build_bands_block(labor: HudBandLaborState, attention: Array, open_
     block.add_child(HudWidgets.zone_head(HudWorkVocab.ZONE_HEADER_WORK,
         HudWorkVocab.FACTION_FLAGGED_FORMAT % [flagged, bands.size()] if flagged > 0 else str(bands.size()),
         null, HudStyle.WARN if flagged > 0 else HudStyle.INK_DIM))
-    var shown: int = mini(bands.size(), HudWorkVocab.FACTION_LIST_ROWS_MAX)
+    var shown: int = bands.size()
     for i in range(shown):
         var band: Dictionary = bands[i]
         var entity := int(band.get("entity", -1))
@@ -1028,7 +1029,6 @@ static func _build_bands_block(labor: HudBandLaborState, attention: Array, open_
             null, _band_idle_label(labor.people_idle(band))))
         if entity == open_owner:
             block.add_child(_summary_detail(_work_detail_lines(labor, band), alerts))
-    _append_more_row(block, bands.size() - shown)
     # The faction's own alerts — a patch is owned by the FACTION, so an unworked rung has no band whose
     # row it could sit on. Its own row rather than dropped: it is a real call to act, and the turn orb
     # already raises it, so a Work tab that silently omitted it would disagree with the orb.
@@ -1150,14 +1150,6 @@ static func _bands_chip(count: int) -> Control:
     chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     return chip
-
-## **NO SILENT CAPS.** Both lists on this page are bounded (the zones clip and neither list pages), so
-## what the bound drops is STATED. A truncated list with nothing under it reads as the whole roster,
-## which is the one way a rollup can lie about a total it is printing directly above.
-static func _append_more_row(block: VBoxContainer, remaining: int) -> void:
-    if remaining <= 0:
-        return
-    block.add_child(HudWidgets.alloc_hint_label(HudWorkVocab.FACTION_LIST_MORE_FORMAT % remaining))
 
 ## Entity → display name, for the parties zone's "which band did this party leave" column. Resolved
 ## through `HudFormat.band_name` like every other surface, so a party's home band reads by the SAME

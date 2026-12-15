@@ -77,7 +77,7 @@ func _tribe_ten(oob) -> void:
 		and _figure(tab, HudArmyVocab.FIGURE_LEARNED) == "Squad")
 	h._assert_hud("oob tab: one row for the one army, and no problem lines",
 		tab.find_child(HudArmyVocab.ARMY_ROW_NODE_FORMAT % ArmyFx.BAND_UNIT, true, false) != null
-		and tab.find_child(HudArmyVocab.PROBLEM_LINES_NAME, true, false) == null)
+		and tab.find_children("ArmyProblem_*", "RichTextLabel", true, false).is_empty())
 	h._assert_hud("oob tab: the view is not open", not oob.is_open())
 	(tab.find_child(HudArmyVocab.OPEN_VIEW_NAME, true, false) as Button).pressed.emit()
 	_drop_tab()

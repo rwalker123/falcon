@@ -30,8 +30,6 @@ var build_rows: Callable = Callable()
 ## `Callable(branch) -> String`, `Callable(x, y, branch, target_rung) -> String`.
 var branch_label: Callable = Callable()
 var rung_line: Callable = Callable()
-## `Callable() -> ScrollContainer` (or null) — the sanctioned scroll host for a zone's stack.
-var make_scroll: Callable = Callable()
 ## **CITY MODE** (#865): the page is a city's, `tribe_id` carries the city id, the Bands section is the Wards list (each
 ## row with its focus selector) and the Tribe zone opens on the failing line while the city is short.
 var city_mode: bool = false
@@ -44,8 +42,17 @@ var on_militia_alert: Callable = Callable()
 var guard: Dictionary = {}
 var guard_want: int = 0
 var guard_target: int = 0
-## `Callable()` — the guard line's link: open the order of battle.
+## `Callable(unit_id)` — the Guard box's link: open the order of battle on that unit.
 var on_guard: Callable = Callable()
+## The army section's units (`Hud.army_units`), for the guard's whereabouts and each camp's stationed soldiers.
+var army_units: Array = []
+## The width of the Tribe zone and of the Work zone, as the panel reports them (0 until it has settled, which reads as
+## the side dock's zone). The box grids take their column count from it.
+## **THE BOTTOM DOCK FLOWS BLOCKS COLUMN-MAJOR, SO A BOX MAY BE SPLIT**; the side dock never splits anything. True on the
+## wide shell: an opened band's rows and the chief's orders card are then loose blocks drawn as pieces of their box.
+var split_blocks: bool = false
+var band_zone_width: float = 0.0
+var work_zone_width: float = 0.0
 ## `Callable(band, token: String)` — set a ward's focus.
 var on_focus: Callable = Callable()
 
@@ -178,30 +185,29 @@ static func _settlement_note(text: String) -> Label:
 
 # ---- the band zone -----------------------------------------------------------------------------------
 
+## **THE TRIBE ZONE, AS BLOCKS.** The returned column's top-level children are the zone's blocks, in order; the panel flows
+## them (bottom dock) or stacks them in the page's one scroll (side dock). A head carries keep-with-next so it is never
+## left at the foot of a column, and a list is never one block: each box row is its own child.
 func build_band_zone() -> VBoxContainer:
 	var col := HudWidgets.make_zone_column()
 	col.set_meta(HudTribeVocab.CITY_PAGE_META if city_mode else HudTribeVocab.TRIBE_PAGE_META, tribe_id)
-	var stack := col
-	var scroll: Variant = make_scroll.call(HudTribeVocab.BAND_SCROLL_NAME) if make_scroll.is_valid() else null
-	if scroll is ScrollContainer:
-		col.add_child(scroll)
-		stack = HudWidgets.make_zone_column()
-		stack.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		(scroll as ScrollContainer).add_child(stack)
 	if city_mode:
 		var failing := _build_failing_line()
 		if failing != null:
-			stack.add_child(failing)
+			col.add_child(failing)
 	var toward := build_settlement_block(
 		TribeRoster.address_band(members).get(HudTribeVocab.KEY_SETTLEMENT_PROGRESS, {}))
 	if toward != null:
-		stack.add_child(toward)
-	stack.add_child(_build_food_label())
+		col.add_child(toward)
+	col.add_child(_build_food_label())
 	var people := _build_people_block()
 	if people != null:
-		stack.add_child(people)
-	stack.add_child(_build_scout_block())
-	stack.add_child(_build_levy_block())
+		col.add_child(people)
+	col.add_child(_build_scout_block())
+	for block in _build_guard_blocks():
+		col.add_child(block)
+	for block in _build_defence_blocks():
+		col.add_child(block)
 	return col
 
 ## `Failing: short of a granary · 14 turns left`, amber, while the city's decay clock runs; `null` otherwise.
@@ -378,10 +384,219 @@ static func _scout_row(band: Dictionary) -> Dictionary:
 			return row_variant
 	return {}
 
-## The levy ceiling, a four-way option picker.
-func _build_levy_block() -> VBoxContainer:
-	var block := HudWidgets.make_zone_block()
-	block.add_child(HudWidgets.zone_head(HudTribeVocab.LEVY_HEAD, ""))
+# ---- the box grid (shared by Defence and Bands) --------------------------------------------------------
+
+## How many boxes a row of `zone_width` holds: `floor((zone + sep) / (BOX_MIN_WIDTH + sep))`, never under one.
+static func box_columns(zone_width: float) -> int:
+	var sep := float(HudTribeVocab.BOX_SEPARATION)
+	return maxi(1, int(floor((zone_width + sep) / (HudTribeVocab.BOX_MIN_WIDTH + sep))))
+
+## The width one box takes when `columns` share `zone_width`.
+static func box_width(zone_width: float, columns: int) -> float:
+	return (zone_width - float(HudTribeVocab.BOX_SEPARATION) * float(columns - 1)) / float(columns)
+
+## **THE ONE BOX GRID.** `entries` is `[{"box": Control, "full": bool}]` in order. Boxes flow `box_columns(zone_width)` to a
+## row, each taking an equal share; a short row is padded with empty spacers so every box in a section is one width. A
+## `full` entry (an opened band) flushes the row it would join and sits alone in a row of its own. Each row carries
+## `BOX_ROW_META` = the number of boxes in it.
+static func build_box_rows(entries: Array, zone_width: float) -> Array[HBoxContainer]:
+	var columns := box_columns(zone_width)
+	var grid: Array[HBoxContainer] = []
+	var pending: Array = []
+	for entry_variant in entries:
+		var entry: Dictionary = entry_variant
+		if bool(entry["full"]):
+			_flush_box_row(grid, pending, columns)
+			pending = []
+			_flush_box_row(grid, [entry["box"]], 1)
+			continue
+		pending.append(entry["box"])
+		if pending.size() == columns:
+			_flush_box_row(grid, pending, columns)
+			pending = []
+	_flush_box_row(grid, pending, columns)
+	return grid
+
+static func _flush_box_row(grid: Array[HBoxContainer], boxes: Array, columns: int) -> void:
+	if boxes.is_empty():
+		return
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", HudTribeVocab.BOX_SEPARATION)
+	row.set_meta(HudTribeVocab.BOX_ROW_META, boxes.size())
+	row.set_meta(HudTribeVocab.BOX_GRID_META, columns)
+	for box in boxes:
+		(box as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(box as Control)
+	for _i in range(columns - boxes.size()):
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(spacer)
+	grid.append(row)
+
+## One box: the bordered card every box in this page shares, and the column its rows stack in. `[box, column]`.
+static func _make_box(meta_key: String, meta_value: Variant) -> Array:
+	var box := PanelContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_stylebox_override("panel", HudStyle.role_card_stylebox())
+	box.set_meta(meta_key, meta_value)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", HudTribeVocab.BOX_ROW_SEPARATION)
+	box.add_child(column)
+	return [box, column]
+
+static func _sub_label(text: String, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
+	label.add_theme_color_override("font_color", color)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return label
+
+## What a box's content is wide, inside the border and padding, for a box `box_w` wide.
+static func _box_inner_width(box_w: float) -> float:
+	return box_w - 2.0 * float(HudStyle.ROLE_CARD_PADDING) - HudTribeVocab.BOX_INNER_SLACK
+
+func _zone_width_of(reported: float) -> float:
+	return reported if reported > 0.0 else HudTribeVocab.FALLBACK_ZONE_WIDTH
+
+func _word_for(band: Dictionary) -> String:
+	var band_name := String(name_of.call(band))
+	return HudTribeVocab.WARD_NAME_FORMAT % band_name if city_mode else band_name
+
+## The band's underlined name as the line draws it - a link that drills in. It is clipped to `avail` pixels (the room its
+## box leaves it), so a name never widens the box or the stack.
+func _name_link(band: Dictionary, avail: float, meta_key: String = HudTribeVocab.NAME_LINK_META) -> Button:
+	var band_name := _word_for(band)
+	var shown := clipped_name(band_name)
+	var link := HudWidgets.build_inline_link(shown, HudStyle.INK, func() -> void: on_open_band.call(band))
+	link.add_theme_font_size_override("font_size", HudTribeVocab.BAND_LINE_FONT_SIZE)
+	link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	link.clip_text = true
+	link.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var text_w := ThemeDB.fallback_font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		HudTribeVocab.BAND_LINE_FONT_SIZE).x + HudTribeVocab.NAME_LINK_SLACK
+	link.custom_minimum_size.x = minf(text_w, maxf(avail, 0.0))
+	link.tooltip_text = HudTribeVocab.OPEN_BAND_TIP % band_name
+	link.set_meta(meta_key, band_name)
+	var underline := StyleBoxFlat.new()
+	underline.draw_center = false
+	underline.border_width_bottom = HudTribeVocab.NAME_UNDERLINE_WIDTH
+	underline.border_color = HudStyle.INK_FAINT
+	underline.content_margin_left = 0.0
+	underline.content_margin_right = 0.0
+	underline.content_margin_top = 0.0
+	underline.content_margin_bottom = HudTribeVocab.NAME_UNDERLINE_GAP
+	link.add_theme_stylebox_override("normal", underline)
+	return link
+
+# ---- the GUARD box -------------------------------------------------------------------------------------
+
+func _band_by_id(band_id: int) -> Dictionary:
+	for band in members:
+		if int((band as Dictionary).get("band_id", -1)) == band_id:
+			return band
+	return {}
+
+## The units that stand for the guard's Squad: the unit its link opens on, then the guard itself, then every Squad under it.
+func _guard_units() -> Array:
+	var out: Array = []
+	if guard.is_empty():
+		return out
+	for unit in army_units:
+		if ArmyTree.id_of(unit) == guard_target:
+			out.append(unit)
+	out.append(guard)
+	out.append_array(ArmyTree.squads_under(army_units, ArmyTree.id_of(guard)))
+	return out
+
+## `{where: String, away: bool}`: the guard's whereabouts. Away reads its status line; otherwise `at <home band>` when the
+## Squad's home band is one of the members, else nothing.
+func _guard_whereabouts() -> Dictionary:
+	var units := _guard_units()
+	for unit in units:
+		if HudArmyVocab.is_away(unit) and ArmyTree.holds_soldiers(unit):
+			return {"where": HudArmyVocab.status_line(unit), "away": true}
+	for unit in units:
+		if bool((unit as Dictionary).get(HudArmyVocab.UNIT_HAS_HOME_BAND_KEY, false)):
+			var home := _band_by_id(int(unit.get(HudArmyVocab.UNIT_HOME_BAND_KEY, -1)))
+			if not home.is_empty():
+				return {"where": HudBattleVocab.GUARD_AT_FORMAT % _word_for(home), "away": false}
+	return {"where": "", "away": false}
+
+## **THE GUARD BOX**: the tribe's (or city's) full-time soldiers, where they stand, and the levy that raises them.
+func _build_guard_blocks() -> Array[Control]:
+	var guard_head := HudWidgets.zone_head(HudBattleVocab.GUARD_HEAD, "")
+	FlowColumns.keep_with_next(guard_head)
+	var made := _make_box(HudTribeVocab.GUARD_BOX_META, tribe_id)
+	var box: PanelContainer = made[0]
+	var column: VBoxContainer = made[1]
+	box.name = HudTribeVocab.GUARD_BOX_NODE
+	box.tooltip_text = HudBattleVocab.GUARD_BOX_TIP_CITY if city_mode else HudBattleVocab.GUARD_BOX_TIP_TRIBE
+	var standing := int(guard.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
+	if not guard.is_empty():
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
+		var title := Label.new()
+		title.text = String(guard.get(HudArmyVocab.UNIT_NAME_KEY, ""))
+		title.add_theme_font_size_override("font_size", HudTribeVocab.BAND_LINE_FONT_SIZE)
+		title.add_theme_color_override("font_color", HudStyle.INK)
+		title.clip_text = true
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(title)
+		if on_guard.is_valid():
+			var link := Button.new()
+			link.name = HudTribeVocab.GUARD_LINK_NODE
+			link.text = HudBattleVocab.GUARD_LINE_LINK
+			link.tooltip_text = HudBattleVocab.GUARD_LINE_TOOLTIP
+			link.focus_mode = Control.FOCUS_NONE
+			link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			link.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
+			HudStyle.apply_button(link, "ghost")
+			link.pressed.connect(func() -> void: on_guard.call(guard_target))
+			head.add_child(link)
+		column.add_child(head)
+		var stand := HFlowContainer.new()
+		stand.add_theme_constant_override("h_separation", 0)
+		var count_text := ArmyTree.warriors_text(standing)
+		if guard_want > standing:
+			count_text = HudBattleVocab.GUARD_SOLDIERS_WANT_FORMAT % [standing, guard_want]
+		var where := _guard_whereabouts()
+		var count := _sub_label(count_text, HudStyle.INK)
+		count.autowrap_mode = TextServer.AUTOWRAP_OFF
+		count.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		stand.add_child(count)
+		if String(where["where"]) != "":
+			var tail := _sub_label(HudBattleVocab.GUARD_WHERE_SEPARATOR + String(where["where"]),
+				HudStyle.WARN if bool(where["away"]) else HudStyle.INK_DIM)
+			tail.autowrap_mode = TextServer.AUTOWRAP_OFF
+			tail.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			stand.add_child(tail)
+		column.add_child(stand)
+	column.add_child(_build_levy_row())
+	var workers := 0
+	for band in members:
+		workers += MilitiaCard.working_age_of(band)
+	column.add_child(_sub_label(
+		HudBattleVocab.GUARD_SERVE_ONE_FORMAT % workers if standing == 1
+			else HudBattleVocab.GUARD_SERVE_FORMAT % [standing, workers], HudStyle.INK_DIM))
+	var out: Array[Control] = [guard_head, box]
+	return out
+
+## `Levy  [Normal v]`: the levy ceiling, a four-way option picker, beside its key.
+func _build_levy_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
+	var key := Label.new()
+	key.text = HudTribeVocab.LEVY_HEAD
+	key.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
+	key.add_theme_color_override("font_color", HudStyle.INK_DIM)
+	row.add_child(key)
 	var ceiling := TribeRoster.levy_ceiling(members)
 	var entries: Array = []
 	var selected := HudWidgets.NO_ENTRY_SELECTED
@@ -394,157 +609,253 @@ func _build_levy_block() -> VBoxContainer:
 	var face := String(HudTribeVocab.LEVY_LEVELS[selected]["label"]) if selected >= 0 else ""
 	var picker := HudWidgets.build_option_picker(entries, selected, face, HudTribeVocab.LEVY_TOOLTIP)
 	picker.set_meta(HudTribeVocab.LEVY_PICKER_META, ceiling)
-	block.add_child(picker)
-	block.add_child(_build_guard_line())
-	return block
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(picker)
+	return row
 
-## `Kestrel Guard · 12 soldiers` (`· 4 of 8 soldiers` while it wants more than stand) with the link that opens the order of
-## battle, beside the levy ceiling that sets how many the tribe asks of its bands. The guard always exists, 0 soldiers
-## included; with no guard unit in the army section (a sub-turn gap) there is no line at all.
-func _build_guard_line() -> HBoxContainer:
-	var line := HBoxContainer.new()
-	line.name = "GuardLine"
-	if guard.is_empty():
-		return line
-	line.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
-	var standing := int(guard.get(HudArmyVocab.UNIT_WARRIORS_KEY, 0))
-	var guard_name := String(guard.get(HudArmyVocab.UNIT_NAME_KEY, ""))
-	var text := HudBattleVocab.GUARD_LINE_FORMAT % [guard_name, ArmyTree.warriors_text(standing)]
-	if guard_want > standing:
-		text = HudBattleVocab.GUARD_LINE_WANT_FORMAT % [guard_name, standing, guard_want]
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
-	label.add_theme_color_override("font_color", HudStyle.INK_DIM)
-	line.add_child(label)
-	if on_guard.is_valid():
-		var link := HudWidgets.build_inline_link(HudBattleVocab.GUARD_LINE_LINK, HudStyle.INK,
-			func() -> void: on_guard.call(guard_target))
-		link.name = "GuardLink"
-		link.tooltip_text = HudBattleVocab.GUARD_LINE_TOOLTIP
-		line.add_child(link)
-	return line
+# ---- the DEFENCE block ---------------------------------------------------------------------------------
 
-## A member band's militia: `Militia  − 2 +` and, when its weapons fall short, the amber alert that opens its grid.
+## **THE DEFENCE BLOCK**: one box per member camp - who holds it (the guard's soldiers stationed there, the militia the
+## band answers with) - and the militia stepper that used to ride the band line.
+func _build_defence_blocks() -> Array[Control]:
+	var count := members.size()
+	var readout := (HudBattleVocab.DEFENCE_WARDS_ONE if count == 1 else HudBattleVocab.DEFENCE_WARDS_FORMAT % count) \
+		if city_mode else (HudBattleVocab.DEFENCE_CAMPS_ONE if count == 1 else HudBattleVocab.DEFENCE_CAMPS_FORMAT % count)
+	var head := HudWidgets.zone_head(HudBattleVocab.DEFENCE_HEAD, readout)
+	FlowColumns.keep_with_next(head)
+	var key := _build_defence_key()
+	FlowColumns.keep_with_next(key)
+	var out: Array[Control] = [head, key]
+	var zone_w := _zone_width_of(band_zone_width)
+	var columns := box_columns(zone_w)
+	var box_w := box_width(zone_w, columns)
+	var scale_total := 0
+	for band in members:
+		scale_total = maxi(scale_total, ArmyTree.camp_soldiers(army_units, int(band.get("band_id", -1)))
+			+ MilitiaCard.militia_of(band))
+	var entries: Array = []
+	for band in members:
+		entries.append({"box": _build_defence_box(band, box_w, scale_total), "full": false})
+	for row in build_box_rows(entries, zone_w):
+		out.append(row)
+	return out
+
+func _build_defence_key() -> HFlowContainer:
+	var key := HFlowContainer.new()
+	key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	key.add_theme_constant_override("h_separation", HudTribeVocab.DEFENCE_KEY_GAP)
+	for part in [[HudBattleVocab.DEFENCE_KEY_SOLDIERS, HudStyle.INK], [HudBattleVocab.DEFENCE_KEY_MILITIA, HudStyle.INK_DIM],
+			[HudBattleVocab.DEFENCE_KEY_UNARMED, HudStyle.WARN]]:
+		var chip := HBoxContainer.new()
+		chip.add_theme_constant_override("separation", HudTribeVocab.DEFENCE_KEY_SEPARATION)
+		var swatch := ColorRect.new()
+		swatch.color = part[1]
+		swatch.custom_minimum_size = HudTribeVocab.DEFENCE_KEY_SWATCH
+		swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(swatch)
+		var word := _sub_label(String(part[0]), HudStyle.INK_DIM)
+		word.autowrap_mode = TextServer.AUTOWRAP_OFF
+		chip.add_child(word)
+		key.add_child(chip)
+	return key
+
+func _build_defence_box(band: Dictionary, box_w: float, scale_total: int) -> PanelContainer:
+	var band_id := int(band.get("band_id", -1))
+	var soldiers := ArmyTree.camp_soldiers(army_units, band_id)
+	var militia := MilitiaCard.militia_of(band)
+	var unarmed := mini(MilitiaCard.short_of(band), militia)
+	var made := _make_box(HudTribeVocab.DEFENCE_BOX_META, band_id)
+	var box: PanelContainer = made[0]
+	var column: VBoxContainer = made[1]
+	var band_name := _word_for(band)
+	box.tooltip_text = HudBattleVocab.DEFENCE_TIP_HELD_FORMAT % [band_name, soldiers, militia] if soldiers > 0 \
+		else HudBattleVocab.DEFENCE_TIP_ALONE_FORMAT % [band_name, militia]
+	var name_row := HBoxContainer.new()
+	name_row.add_child(_name_link(band, _box_inner_width(box_w), HudTribeVocab.DEFENCE_NAME_META))
+	column.add_child(name_row)
+	# Soldiers stationed here; else say whether the guard is out or there is none.
+	var soldier_text := ArmyTree.warriors_text(soldiers)
+	var soldier_color := HudStyle.INK
+	if soldiers <= 0:
+		soldier_color = HudStyle.WARN
+		soldier_text = HudBattleVocab.DEFENCE_NO_SOLDIERS
+		for squad in ArmyTree.squads_of_band(army_units, band_id):
+			if HudArmyVocab.is_away(squad):
+				soldier_text = HudBattleVocab.DEFENCE_GUARD_AWAY
+				break
+	var soldier_label := _sub_label(soldier_text, soldier_color)
+	soldier_label.set_meta(HudTribeVocab.DEFENCE_SOLDIERS_META, soldier_text)
+	column.add_child(soldier_label)
+	column.add_child(_sub_label(HudBattleVocab.DEFENCE_MILITIA_ARMED_FORMAT % [militia - unarmed, militia] if unarmed > 0
+		else HudBattleVocab.DEFENCE_MILITIA_FORMAT % militia, HudStyle.INK_DIM))
+	column.add_child(_build_defence_bar(soldiers, militia - unarmed, unarmed, scale_total))
+	if on_militia.is_valid():
+		column.add_child(_build_militia_row(band))
+	if unarmed > 0 and on_militia_alert.is_valid():
+		column.add_child(_build_militia_alert(band, unarmed))
+	return box
+
+## The thin bar: soldiers, armed militia, unarmed militia, then the empty remainder, all on the scale of the largest camp.
+func _build_defence_bar(soldiers: int, armed: int, unarmed: int, scale_total: int) -> HBoxContainer:
+	var bar := HBoxContainer.new()
+	bar.custom_minimum_size = Vector2(0.0, HudWidgets.COMPOSITION_BAR_HEIGHT)
+	bar.add_theme_constant_override("separation", 0)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.set_meta(HudTribeVocab.DEFENCE_BAR_META, {"soldiers": soldiers, "armed": armed, "unarmed": unarmed,
+		"scale": scale_total})
+	var remainder := scale_total - soldiers - armed - unarmed
+	for part in [[soldiers, HudStyle.INK], [armed, HudStyle.INK_DIM], [unarmed, HudStyle.WARN],
+			[remainder if scale_total > 0 else 1, HudStyle.LINE_SOFT]]:
+		if int(part[0]) <= 0:
+			continue
+		var cell := ColorRect.new()
+		cell.color = part[1]
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.size_flags_stretch_ratio = float(part[0])
+		cell.custom_minimum_size = Vector2(0.0, HudWidgets.COMPOSITION_BAR_HEIGHT)
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_child(cell)
+	return bar
+
+## A member band's militia stepper (`− 2 +`). It carries no key word of its own: the `N militia` line above it names the
+## count, and a key beside three buttons is wider than the narrowest box.
 func _build_militia_row(band: Dictionary) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.name = "MilitiaRow"
+	row.name = HudTribeVocab.MILITIA_ROW_NODE
 	row.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
-	var key := Label.new()
-	key.text = HudBattleVocab.MILITIA_CARD_TITLE
-	key.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
-	key.add_theme_color_override("font_color", HudStyle.INK_DIM)
-	row.add_child(key)
 	var count := MilitiaCard.militia_of(band)
 	var cap := MilitiaCard.working_age_of(band)
-	HudWidgets.add_stepper_controls(row, count, count < cap,
+	var value := HudWidgets.add_stepper_controls(row, count, count < cap,
 		func(n: int) -> void: on_militia.call(band, clampi(n, 0, cap)), true, {}, HudWorkVocab.STEPPER_NO_IDLE_REASON)
-	var short := MilitiaCard.short_of(band)
-	if short > 0:
-		var alert := Button.new()
-		alert.name = "MilitiaShortAlert"
-		alert.text = HudBattleVocab.MILITIA_SHORT_FORMAT % short
-		alert.tooltip_text = HudBattleVocab.MILITIA_SHORT_TOOLTIP
-		alert.focus_mode = Control.FOCUS_NONE
-		alert.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
-		HudStyle.apply_link_button(alert, HudStyle.WARN)
-		alert.pressed.connect(func() -> void: on_militia_alert.call(band))
-		row.add_child(alert)
+	HudWidgets.set_label_tooltip(value, HudBattleVocab.MILITIA_COUNT_TOOLTIP)
 	return row
+
+## `⚠ 3 short of weapons`, amber, opening the band's militia equipment grid.
+func _build_militia_alert(band: Dictionary, short: int) -> Button:
+	var alert := Button.new()
+	alert.name = HudTribeVocab.MILITIA_ALERT_NODE
+	alert.text = HudBattleVocab.MILITIA_SHORT_FORMAT % short
+	alert.tooltip_text = HudBattleVocab.MILITIA_SHORT_TOOLTIP
+	alert.focus_mode = Control.FOCUS_NONE
+	alert.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	alert.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	alert.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	alert.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
+	HudStyle.apply_link_button(alert, HudStyle.WARN)
+	alert.pressed.connect(func() -> void: on_militia_alert.call(band))
+	return alert
 
 # ---- the work zone -----------------------------------------------------------------------------------
 
+## **THE WORK ZONE, AS BLOCKS**: the Bands head, one block per box row (an opened band is its own row, its rows following it
+## one block each), then the Shared works head and a block per work.
 func build_work_zone() -> VBoxContainer:
 	var col := HudWidgets.make_zone_column()
 	col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
-	var stack := col
-	var scroll: Variant = make_scroll.call(HudTribeVocab.WORK_SCROLL_NAME) if make_scroll.is_valid() else null
-	if scroll is ScrollContainer:
-		col.add_child(scroll)
-		stack = HudWidgets.make_zone_column()
-		stack.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
-		stack.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		(scroll as ScrollContainer).add_child(stack)
-	stack.add_child(_build_bands_section())
-	stack.add_child(_build_works_section())
+	for block in _build_bands_blocks():
+		col.add_child(block)
+	for block in _build_works_blocks():
+		col.add_child(block)
 	return col
 
 func _fold_key(band: Dictionary) -> String:
 	var prefix := HudTribeVocab.CITY_FOLD_KEY_PREFIX if city_mode else ""
 	return "%s%d:%d" % [prefix, tribe_id, int(band.get("band_id", -1))]
 
-func _build_bands_section() -> VBoxContainer:
-	var block := HudWidgets.make_zone_block()
-	block.add_child(HudWidgets.zone_head(HudTribeVocab.WARDS_HEAD if city_mode else HudTribeVocab.BANDS_HEAD,
-		str(members.size())))
+func _build_bands_blocks() -> Array[Control]:
+	var head := HudWidgets.zone_head(HudTribeVocab.WARDS_HEAD if city_mode else HudTribeVocab.BANDS_HEAD,
+		str(members.size()))
+	FlowColumns.keep_with_next(head)
+	var out: Array[Control] = [head]
+	var zone_w := _zone_width_of(work_zone_width)
+	var box_w := box_width(zone_w, box_columns(zone_w))
+	# Boxes are batched into rows; an opened band flushes the batch and is a row of its own, its rows after it.
+	var pending: Array = []
 	for band in members:
-		block.add_child(_build_band_line(band))
-		if open_folds.has(_fold_key(band)):
-			var rows := MarginContainer.new()
-			rows.add_theme_constant_override("margin_left", HudTribeVocab.BAND_ROWS_INDENT)
-			rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			if build_rows.is_valid():
-				var body: Variant = build_rows.call(band)
-				if body is Control:
-					rows.add_child(body as Control)
-			block.add_child(rows)
-	return block
+		var is_open := open_folds.has(_fold_key(band))
+		if not is_open:
+			pending.append({"box": _build_band_box(band, box_w, false), "full": false})
+			continue
+		for row in build_box_rows(pending, zone_w):
+			out.append(row)
+		pending = []
+		out.append_array(_open_band_blocks(band, zone_w))
+	for row in build_box_rows(pending, zone_w):
+		out.append(row)
+	return out
 
-## One collapsed line: the fold, the band's underlined name (which drills in), the sub-line, and the crew.
-func _build_band_line(band: Dictionary) -> HBoxContainer:
+## **AN OPENED BAND: ITS BOX WITH ITS ROWS.** The side dock never splits a block, so the rows sit inside the box's own
+## column, under the crew bar, and the box keeps its whole outline. The bottom dock flows blocks column-major, so the rows
+## are loose blocks and the box is drawn as a run of pieces (`HudWidgets.box_pieces`): every piece wears the box's side
+## borders, the first the top border, the last the bottom border, so a box that runs past a column's end reads as the same
+## box continuing in the next.
+func _open_band_blocks(band: Dictionary, zone_w: float) -> Array[Control]:
+	var box := _build_band_box(band, zone_w, true)
+	var rows: Array[Control] = []
+	if build_rows.is_valid():
+		var body: Variant = build_rows.call(band)
+		if body is Control:
+			if not split_blocks:
+				(box.get_child(0) as VBoxContainer).add_child(body as Control)
+			else:
+				for item in (body as Control).get_children():
+					(body as Control).remove_child(item)
+					rows.append(item as Control)
+	var out: Array[Control] = []
+	if not split_blocks:
+		out.append_array(build_box_rows([{"box": box, "full": true}], zone_w))
+		return out
+	var pieces: Array[Control] = [box]
+	pieces.append_array(rows)
+	pieces = HudWidgets.box_pieces(pieces, HudStyle.role_card_stylebox(), true)
+	var head_row := build_box_rows([{"box": pieces[0], "full": true}], zone_w)[0]
+	if pieces.size() > 1:
+		FlowColumns.keep_with_next(head_row)
+	out.append(head_row)
+	out.append_array(pieces.slice(1))
+	return out
+
+## One band as a box: the fold, the underlined name (which drills in) and the crew number; the sub-line; and the crew bar
+## across the box. An opened band takes a row of its own and its rows render under the bar.
+func _build_band_box(band: Dictionary, box_w: float, is_open: bool) -> PanelContainer:
 	var split := TribeRoster.crew_split(labor, band, TribeRoster.works(members))
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
-	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.set_meta(HudTribeVocab.BAND_LINE_META, int(band.get("band_id", -1)))
+	var made := _make_box(HudTribeVocab.BAND_LINE_META, int(band.get("band_id", -1)))
+	var box: PanelContainer = made[0]
+	var column: VBoxContainer = made[1]
 	var key := _fold_key(band)
-	var is_open := open_folds.has(key)
-	line.add_child(build_fold_button(is_open,
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
+	head.add_child(build_fold_button(is_open,
 		HudTribeVocab.FOLD_CLOSED_TIP if is_open else HudTribeVocab.FOLD_OPEN_TIP, func() -> void:
 			if open_folds.has(key):
 				open_folds.erase(key)
 			else:
 				open_folds[key] = true
 			on_changed.call()))
-	var text := VBoxContainer.new()
-	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text.add_theme_constant_override("separation", 0)
-	var band_name := String(name_of.call(band))
-	if city_mode:
-		band_name = HudTribeVocab.WARD_NAME_FORMAT % band_name
-	var link := HudWidgets.build_inline_link(clipped_name(band_name), HudStyle.INK,
-		func() -> void: on_open_band.call(band))
-	link.add_theme_font_size_override("font_size", HudTribeVocab.BAND_LINE_FONT_SIZE)
-	link.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	link.tooltip_text = HudTribeVocab.OPEN_BAND_TIP % band_name
-	link.set_meta(HudTribeVocab.NAME_LINK_META, band_name)
-	var underline := StyleBoxFlat.new()
-	underline.draw_center = false
-	underline.border_width_bottom = HudTribeVocab.NAME_UNDERLINE_WIDTH
-	underline.border_color = HudStyle.INK_FAINT
-	underline.content_margin_left = 0.0
-	underline.content_margin_right = 0.0
-	underline.content_margin_top = 0.0
-	underline.content_margin_bottom = HudTribeVocab.NAME_UNDERLINE_GAP
-	link.add_theme_stylebox_override("normal", underline)
-	text.add_child(link)
-	var sub := Label.new()
+	var crew_total := int(split["home"]) + int(split["tribe"]) + int(split["idle"])
+	# The header is the fold and the name alone, so the name gets every pixel the fold leaves it.
+	var avail := _box_inner_width(box_w) - HudTribeVocab.FOLD_BUTTON_WIDTH - float(HudTribeVocab.BAND_LINE_SEPARATION)
+	head.add_child(_name_link(band, avail))
+	column.add_child(head)
 	var sub_text := sub_line(split, city_mode)
-	sub.text = sub_text
-	sub.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
-	sub.add_theme_color_override("font_color", HudStyle.INK_DIM)
-	sub.clip_text = true
-	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var sub := _sub_label(sub_text, HudStyle.INK_DIM)
 	sub.set_meta(HudTribeVocab.SUB_LINE_META, sub_text)
-	text.add_child(sub)
-	if on_militia.is_valid():
-		text.add_child(_build_militia_row(band))
+	column.add_child(sub)
 	if city_mode:
-		text.add_child(_build_focus_row(band))
-	line.add_child(text)
-	line.add_child(_build_crew(band_name, split))
-	return line
+		column.add_child(_build_focus_row(band))
+	var crew_row := HBoxContainer.new()
+	crew_row.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
+	var crew_bar := _build_crew_bar(_word_for(band), split)
+	crew_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	crew_row.add_child(crew_bar)
+	var number := HudWidgets.build_crew_number(crew_total)
+	number.custom_minimum_size.x = 0.0
+	number.size_flags_horizontal = Control.SIZE_SHRINK_END
+	number.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
+	crew_row.add_child(number)
+	column.add_child(crew_row)
+	return box
 
 ## A ward's focus selector: `Focus  [None v]`, one of the five tokens `city_focus` takes.
 func _build_focus_row(band: Dictionary) -> HBoxContainer:
@@ -590,20 +901,13 @@ static func sub_line(split: Dictionary, city: bool = false) -> String:
 		parts.append(HudTribeVocab.IDLE_FORMAT % int(split["idle"]))
 	return HudTribeVocab.SUB_LINE_SEPARATOR.join(parts) if not parts.is_empty() else HudTribeVocab.NO_JOBS_LINE
 
-## The crew number over the three-way crew bar: at home | for the tribe | idle.
-func _build_crew(band_name: String, split: Dictionary) -> VBoxContainer:
+## The three-way crew bar across the box: at home | for the tribe | idle.
+func _build_crew_bar(band_name: String, split: Dictionary) -> HBoxContainer:
 	var home := int(split["home"])
 	var tribe := int(split["tribe"])
 	var idle := int(split["idle"])
 	var sentence := (HudTribeVocab.CITY_CREW_TIP_FORMAT if city_mode else HudTribeVocab.CREW_TIP_FORMAT) \
 		% [band_name, home, tribe, idle]
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 0)
-	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var number := HudWidgets.build_crew_number(home + tribe + idle)
-	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	number.size_flags_horizontal = Control.SIZE_SHRINK_END
-	column.add_child(number)
 	var segments: Array = []
 	if home > 0:
 		segments.append({"count": home, "color": HudStyle.INK_DIM, "tooltip": sentence})
@@ -614,12 +918,10 @@ func _build_crew(band_name: String, split: Dictionary) -> VBoxContainer:
 	if segments.is_empty():
 		segments.append({"count": 1, "color": HudStyle.LINE, "tooltip": sentence})
 	var bar := HudWidgets.build_composition_bar(segments)
-	bar.custom_minimum_size.x = HudTribeVocab.CREW_BAR_WIDTH
-	bar.size_flags_horizontal = Control.SIZE_SHRINK_END
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.tooltip_text = sentence
 	bar.set_meta(HudTribeVocab.CREW_BAR_META, sentence)
-	column.add_child(bar)
-	return column
+	return bar
 
 ## The fold button the Work zone's section chevrons use: a drawn triangle laid over a flat button.
 static func build_fold_button(expanded: bool, tooltip: String, on_press: Callable) -> Button:
@@ -640,18 +942,20 @@ static func build_fold_button(expanded: bool, tooltip: String, on_press: Callabl
 	button.pressed.connect(func() -> void: on_press.call())
 	return button
 
-func _build_works_section() -> VBoxContainer:
-	var block := HudWidgets.make_zone_block()
+func _build_works_blocks() -> Array[Control]:
 	var shared := TribeRoster.works(members)
-	block.add_child(HudWidgets.zone_head(HudTribeVocab.WORKS_HEAD, str(shared.size()) if not shared.is_empty() else ""))
+	var head := HudWidgets.zone_head(HudTribeVocab.WORKS_HEAD, str(shared.size()) if not shared.is_empty() else "")
+	var out: Array[Control] = [head]
 	if shared.is_empty():
-		block.add_child(HudWidgets.alloc_hint_label(HudTribeVocab.NO_WORKS_LINE))
-		return block
+		out.append(HudWidgets.alloc_hint_label(HudTribeVocab.NO_WORKS_LINE))
+		FlowColumns.keep_with_next(head)
+		return out
+	FlowColumns.keep_with_next(head)
 	var names := TribeRoster.names_by_band_id(members, name_of)
 	for work_variant in shared:
 		if work_variant is Dictionary:
-			block.add_child(_build_work_row(work_variant, names))
-	return block
+			out.append(_build_work_row(work_variant, names))
+	return out
 
 ## "handed to Greyfen" / "handed to Greyfen, then Pinewold", named off `bands` (nearest first).
 static func handed_to(work: Dictionary, names: Dictionary) -> String:

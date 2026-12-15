@@ -11,7 +11,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED THROUGH THE REAL EMITTERS** - a press on the control, the HUD signal it
 ## raises, and `Main.format_tribe_command` / `format_tribe_scout` / `format_chief_proposal` spelling it.
 
-const EXPECTED_CHECKPOINTS := 82
+const EXPECTED_CHECKPOINTS := 100
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
@@ -65,9 +65,9 @@ func _guard_empty() -> void:
 	h._hud.update_army(ArmyFx.guard_empty(TRIBE_ID))
 	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
-	var line := _panel().find_child("GuardLine", true, false)
-	h._assert_hud("guard 0/8: the line reads 'Reedwater Guard · 0 of 8 soldiers' (got '%s')" % _labels_text(line),
-		_labels_text(line).contains("Reedwater Guard · 0 of 8 soldiers"))
+	var line := _panel().find_child(HudTribeVocab.GUARD_BOX_NODE, true, false)
+	h._assert_hud("guard 0/8: the Guard box names 'Reedwater Guard' and reads '0 of 8 soldiers' (got '%s')" % _labels_text(line),
+		_labels_text(line).contains("Reedwater Guard") and _labels_text(line).contains("0 of 8 soldiers"))
 	await h._save("tribe_guard_empty")
 	var link := line.find_child("GuardLink", true, false) as Button
 	h._assert_hud("guard 0/8: the guard link is present", link != null)
@@ -80,9 +80,10 @@ func _guard_empty() -> void:
 	h._hud.update_army(ArmyFx.guard_fresh(TRIBE_ID))
 	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
-	line = _panel().find_child("GuardLine", true, false)
-	h._assert_hud("fresh guard: the line reads 'Reedwater Guard · 0 soldiers' (got '%s')" % _labels_text(line),
-		_labels_text(line).contains("Reedwater Guard · 0 soldiers") and not _labels_text(line).contains("0 of"))
+	line = _panel().find_child(HudTribeVocab.GUARD_BOX_NODE, true, false)
+	h._assert_hud("fresh guard: the Guard box reads 'Reedwater Guard' and '0 soldiers' (got '%s')" % _labels_text(line),
+		_labels_text(line).contains("Reedwater Guard") and _labels_text(line).contains("0 soldiers")
+			and not _labels_text(line).contains("0 of 8"))
 	link = line.find_child("GuardLink", true, false) as Button
 	h._assert_hud("fresh guard: the link is present and opens on the guard itself (a Squad-size guard)", link != null)
 	if link != null:
@@ -93,6 +94,202 @@ func _guard_empty() -> void:
 	h._hud.update_army([])
 	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
+
+## **THE GUARD, DEFENCE AND BANDS BOXES** (#980): the Guard box with its Levy picker and link; one Defence box per
+## member carrying the militia stepper; the Bands boxes with no militia row; the box grid's columns (2 on the bottom dock's
+## Tribe zone, 3 on a side dock) and an opened band sitting alone in its row.
+const GREYFEN_STATIONED := 6
+const GREYFEN_MILITIA := 8
+const GREYFEN_SHORT := 3
+const SALTMARCH_MILITIA := 4
+const BOTTOM_COLUMNS := 2
+const SIDE_COLUMNS := 3
+## A band box's own column before any rows: the head, the sub-line and the crew row.
+const OPEN_BOX_BARE_CHILDREN := 3
+
+## The army section for the page: a guard over one Squad stationed at Greyfen (`home_band` 12), home or marching.
+func _stationed_units(away: bool) -> Array:
+	var units := ArmyFx.guard_empty(TRIBE_ID)
+	var squad: Dictionary = units[2]
+	squad["warriors"] = GREYFEN_STATIONED
+	squad["soldiers_want"] = GREYFEN_STATIONED
+	squad["home_band"] = GREYFEN["band_id"]
+	squad["has_home_band"] = true
+	if away:
+		squad["status"] = "marching"
+		squad["target_name"] = "Ashfell"
+		squad["target_band"] = ASHFELL["band_id"]
+	(units[1] as Dictionary)["warriors"] = GREYFEN_STATIONED
+	return units
+
+func _grid_columns(root: Node, which: int) -> int:
+	var grids := _collect_meta(root, HudTribeVocab.BOX_GRID_META)
+	return int((grids[which] as Node).get_meta(HudTribeVocab.BOX_GRID_META)) if grids.size() > which else -1
+
+func _boxes() -> void:
+	var bandpanel = h._hud._bandpanel
+	var panel := _panel()
+	h._hud.update_army([])
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	await h._settle()
+	var guard_box := _panel().find_child(HudTribeVocab.GUARD_BOX_NODE, true, false)
+	h._assert_hud("no guard unit: the Guard box is drawn with the Levy picker and no order-of-battle link",
+		guard_box != null and guard_box.find_child(HudTribeVocab.GUARD_LINK_NODE, true, false) == null
+			and _collect_meta(guard_box, HudTribeVocab.LEVY_PICKER_META).size() == 1
+			and _labels_text(guard_box).contains("0 of") and _labels_text(guard_box).contains("workers serve in the guard"))
+	var defence := _collect_meta(_panel(), HudTribeVocab.DEFENCE_BOX_META)
+	h._assert_hud("one Defence box per member band (%d)" % defence.size(), defence.size() == 3)
+	var none_text := 0
+	var steppers := 0
+	for box in defence:
+		if _labels_text(box).contains("no soldiers"):
+			none_text += 1
+		if (box as Node).find_child(HudTribeVocab.MILITIA_ROW_NODE, true, false) != null:
+			steppers += 1
+	h._assert_hud("with no guard stationed each Defence box says `no soldiers` and carries the militia stepper (%d, %d)"
+		% [none_text, steppers], none_text == 3 and steppers == 3)
+	var band_boxes := _collect_meta(_panel(), HudTribeVocab.BAND_LINE_META)
+	var band_steppers := 0
+	for box in band_boxes:
+		band_steppers += _collect_named(box, HudTribeVocab.MILITIA_ROW_NODE).size()
+	h._assert_hud("a band's box carries no militia row (%d boxes, %d rows)" % [band_boxes.size(), band_steppers],
+		band_boxes.size() == 3 and band_steppers == 0)
+	h._assert_hud("the bottom dock's Tribe zone flows %d boxes to a row (%d)" % [BOTTOM_COLUMNS, _grid_columns(_panel(), 0)],
+		_grid_columns(_panel(), 0) == BOTTOM_COLUMNS)
+	var rows := _collect_meta((_collect_meta(_panel(), HudTribeVocab.TRIBE_PAGE_META)[0] as Node), HudTribeVocab.BOX_ROW_META)
+	var widths_ok := true
+	for row in rows:
+		widths_ok = widths_ok and (row as Control).size.x <= panel.zone_size(BandCityPanel.ZONE_BAND).x + 0.5
+	h._assert_hud("no box row is wider than its zone (%s vs %.0f)" % [str(rows.map(func(r): return (r as Control).size.x)), panel.zone_size(BandCityPanel.ZONE_BAND).x], widths_ok)
+	await h._save("tribe_boxes_bottom")
+
+	var armed_roster := _roster()
+	for member in armed_roster:
+		var member_id := int(member["band_id"])
+		if member_id == int(GREYFEN["band_id"]):
+			member[HudBattleVocab.MILITIA_KEY] = GREYFEN_MILITIA
+			member[HudBattleVocab.MILITIA_SHORT_KEY] = float(GREYFEN_SHORT)
+			member[HudBattleVocab.WORKING_AGE_KEY] = GREYFEN_HANDS
+		elif member_id == int(SALTMARCH["band_id"]):
+			member[HudBattleVocab.MILITIA_KEY] = SALTMARCH_MILITIA
+			member[HudBattleVocab.WORKING_AGE_KEY] = GREYFEN_HANDS
+	h._hud.update_band_alerts(armed_roster)
+	h._hud.update_army(_stationed_units(false))
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	var greyfen_box: Node = null
+	for box in _collect_meta(_panel(), HudTribeVocab.DEFENCE_BOX_META):
+		if int((box as Node).get_meta(HudTribeVocab.DEFENCE_BOX_META)) == int(GREYFEN["band_id"]):
+			greyfen_box = box
+	var greyfen_text := _labels_text(greyfen_box)
+	h._assert_hud("a camp short of weapons says `5 of 8 militia armed` and carries the amber alert (%s)" % greyfen_text,
+		greyfen_box != null and greyfen_text.contains("%d of %d militia armed" % [GREYFEN_MILITIA - GREYFEN_SHORT, GREYFEN_MILITIA])
+			and greyfen_box.find_child(HudTribeVocab.MILITIA_ALERT_NODE, true, false) != null)
+	var greyfen_bar := _collect_meta(greyfen_box, HudTribeVocab.DEFENCE_BAR_META)
+	var bar_facts: Dictionary = (greyfen_bar[0] as Node).get_meta(HudTribeVocab.DEFENCE_BAR_META) if not greyfen_bar.is_empty() else {}
+	h._assert_hud("the bar splits soldiers, armed and unarmed militia on the largest camp's scale (%s)" % str(bar_facts),
+		bar_facts == {"soldiers": GREYFEN_STATIONED, "armed": GREYFEN_MILITIA - GREYFEN_SHORT, "unarmed": GREYFEN_SHORT,
+			"scale": GREYFEN_STATIONED + GREYFEN_MILITIA})
+	var stationed := _collect_meta(_panel(), HudTribeVocab.DEFENCE_SOLDIERS_META)
+	var texts: Array[String] = []
+	for label in stationed:
+		texts.append(String((label as Node).get_meta(HudTribeVocab.DEFENCE_SOLDIERS_META)))
+	h._assert_hud("Greyfen holds the stationed Squad: `6 soldiers`, the other camps `no soldiers` (%s)" % str(texts),
+		texts == ["no soldiers", "6 soldiers", "no soldiers"])
+	var guard_text := _labels_text(_panel().find_child(HudTribeVocab.GUARD_BOX_NODE, true, false))
+	h._assert_hud("the Guard box reads `6 soldiers` and `at Greyfen` (%s)" % guard_text,
+		guard_text.contains("6 soldiers") and guard_text.contains("at Greyfen") and guard_text.contains("Order of battle"))
+	await h._save("tribe_boxes_stationed")
+
+	h._hud.update_army(_stationed_units(true))
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	texts.clear()
+	for label in _collect_meta(_panel(), HudTribeVocab.DEFENCE_SOLDIERS_META):
+		texts.append(String((label as Node).get_meta(HudTribeVocab.DEFENCE_SOLDIERS_META)))
+	h._assert_hud("with the Squad marching Greyfen reads `guard away` (%s)" % str(texts),
+		texts == ["no soldiers", "guard away", "no soldiers"])
+	guard_text = _labels_text(_panel().find_child(HudTribeVocab.GUARD_BOX_NODE, true, false))
+	h._assert_hud("…and the Guard box says where it is: `Marching on Ashfell` (%s)" % guard_text,
+		guard_text.contains("Marching on Ashfell") and not guard_text.contains("at Greyfen"))
+	await h._save("tribe_boxes_away")
+
+	# A side dock: three to a row, and an opened band alone in its row.
+	h._hud.update_army(_stationed_units(false))
+	panel.set_dock(SIDE_RIGHT)
+	panel.set_active_tab(BandCityPanel.ZONE_BAND)
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	await h._settle()
+	h._assert_hud("a side dock's Tribe zone flows %d boxes to a row (%d)" % [SIDE_COLUMNS, _grid_columns(_panel(), 0)],
+		_grid_columns(_panel(), 0) == SIDE_COLUMNS)
+	await h._save("tribe_boxes_side")
+	panel.set_active_tab(BandCityPanel.ZONE_WORK)
+	bandpanel._tribe_open_folds["%d:%d" % [TRIBE_ID, int(PINEWOLD["band_id"])]] = true
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	await h._settle()
+	var open_rows: Array[int] = []
+	for row in _collect_meta(_panel(), HudTribeVocab.BOX_ROW_META):
+		open_rows.append(int((row as Node).get_meta(HudTribeVocab.BOX_ROW_META)))
+	h._assert_hud("an opened band sits alone in its row of the Bands grid, the other two share the next (%s)" % str(open_rows),
+		open_rows == [1, 2])
+	var clipped_names: Array[String] = []
+	for link in _collect_meta(_panel(), HudTribeVocab.NAME_LINK_META):
+		var shown := (link as Button).text
+		var text_w := ThemeDB.fallback_font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			HudTribeVocab.BAND_LINE_FONT_SIZE).x
+		if shown != String(link.get_meta(HudTribeVocab.NAME_LINK_META)) or (link as Button).size.x < text_w:
+			clipped_names.append(shown)
+	h._assert_hud("every band box shows its whole name on the side dock, none clipped (%s)" % str(clipped_names),
+		clipped_names.is_empty() and not _collect_meta(_panel(), HudTribeVocab.NAME_LINK_META).is_empty())
+	var open_box: Node = null
+	for box in _collect_meta(_panel(), HudTribeVocab.BAND_LINE_META):
+		if int((box as Node).get_meta(HudTribeVocab.BAND_LINE_META)) == int(PINEWOLD["band_id"]):
+			open_box = box
+	h._assert_hud("side dock: an opened band's rows are INSIDE its box (box column holds %d children) and nothing is split into pieces"
+			% [(open_box.get_child(0).get_child_count() if open_box != null else -1)],
+		open_box != null and open_box.get_child(0).get_child_count() > OPEN_BOX_BARE_CHILDREN
+			and _box_pieces(_panel()).is_empty())
+	await h._save("tribe_boxes_side_open")
+	bandpanel._tribe_open_folds.clear()
+	panel.set_active_tab(BandCityPanel.ZONE_BAND)
+	panel.set_dock(SIDE_BOTTOM)
+	h._hud.update_army([])
+	h._hud.update_band_alerts(_roster())
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+
+## Every box piece under `root` (`HudWidgets.BOX_PIECE_META`), in tree order, as `[{kind, style}]`.
+func _box_pieces(root: Node) -> Array:
+	var out: Array = []
+	for node in _collect_meta(root, String(HudWidgets.BOX_PIECE_META)):
+		out.append({"kind": String((node as Node).get_meta(HudWidgets.BOX_PIECE_META)),
+			"style": (node as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat})
+	return out
+
+## A run of pieces reads as one box: every piece has both side borders, the first the top border and not the bottom, the
+## last the bottom and not the top, and the ones between neither.
+func _pieces_read_as_one_box(pieces: Array) -> bool:
+	if pieces.size() < 2:
+		return false
+	for i in range(pieces.size()):
+		var style: StyleBoxFlat = pieces[i]["style"]
+		var first := i == 0
+		var last := i == pieces.size() - 1
+		if style.border_width_left <= 0 or style.border_width_right <= 0:
+			return false
+		if (style.border_width_top > 0) != first or (style.border_width_bottom > 0) != last:
+			return false
+	return true
+
+func _collect_named(root: Node, node_name: String, out: Array = []) -> Array:
+	if root.name == node_name:
+		out.append(root)
+	for child in root.get_children():
+		_collect_named(child, node_name, out)
+	return out
 
 func _member(spec: Dictionary, in_tribe: bool, short_stretch: bool) -> Dictionary:
 	var band := BandFx.band_fixture()
@@ -263,11 +460,7 @@ func run(harness) -> void:
 		_collect_meta(_panel(), HudTribeVocab.BAND_LINE_META).size() == 3
 			and _collect_meta(_panel(), HudTribeVocab.SUB_LINE_META).size() == 3)
 	await h._save("tribe_page")
-	h._assert_hud("the tribe page gives each member band a militia stepper row",
-		_panel().find_children("MilitiaRow", "HBoxContainer", true, false).size() == 3)
-	var guard_line := _panel().find_child("GuardLine", true, false)
-	h._assert_hud("the tribe page's levy block shows no guard line while the army section has no guard unit",
-		guard_line != null and _labels_text(guard_line) == "" and guard_line.find_child("GuardLink", true, false) == null)
+	await _boxes()
 	await _guard_empty()
 
 	# ---- the sub-line and crew bar arithmetic -----------------------------------------------------------
@@ -295,6 +488,12 @@ func run(harness) -> void:
 	var opened := _labels_text(_panel())
 	h._assert_hud("an opened line shows the band's rows as the Band panel builds them (Agriculture section)",
 		opened.contains("Agriculture") or opened.contains("AGRICULTURE"))
+	var band_pieces := _box_pieces(_panel())
+	h._assert_hud("bottom dock: an opened band's box continues as pieces - side borders on all, top on the first, bottom on the last (%s)"
+			% str(band_pieces.map(func(p): return p["kind"])),
+		_pieces_read_as_one_box(band_pieces))
+	h._assert_hud("bottom dock: the box's first piece is the band's bar and the rows follow as separate blocks (%d pieces)" % band_pieces.size(),
+		band_pieces.size() > 1 and String(band_pieces[0]["kind"]) == HudWidgets.BOX_PIECE_FIRST)
 	await h._save("tribe_page_band_open")
 
 	# ---- shared works --------------------------------------------------------------------------------
@@ -668,40 +867,39 @@ func run(harness) -> void:
 		bandpanel.render_tribe(TRIBE_ID)
 		await h._settle()
 		await h._settle()
-		var opened_scroll := panel.find_child(HudTribeVocab.WORK_SCROLL_NAME, true, false) as ScrollContainer
-		var stack_width := (opened_scroll.get_child(0) as Control).get_combined_minimum_size().x \
-			if opened_scroll != null and opened_scroll.get_child_count() > 0 else -1.0
-		# The ZONE's width, not the scroll's own: a scroll pushed wider by its content is itself wider than its zone
-		# (the zone host clips), which is the right-edge overflow this guards.
-		var zone_host_node := opened_scroll.get_parent().get_parent() as Control if opened_scroll != null else null
-		var zone_width := zone_host_node.size.x if zone_host_node != null else 0.0
-		var scroll_width := opened_scroll.size.x if opened_scroll != null else 0.0
-		h._assert_hud("dock %d: opening every band keeps the Work zone's content within the zone's width (content min %.0f, scroll %.0f, zone %.0f)"
-				% [edge, stack_width, scroll_width, zone_width],
-			opened_scroll != null and stack_width <= zone_width + 0.5 and scroll_width <= zone_width + 0.5)
+		var page := _page_scroll(panel)
+		var vertical_dock: bool = edge != SIDE_BOTTOM
+		var page_content := page.get_child(0) as Control
+		var stack_width := page_content.get_combined_minimum_size().x
+		h._assert_hud("dock %d: the page has ONE scroll, %s only (h %d, v %d)" % [edge,
+				"vertical" if vertical_dock else "horizontal", page.horizontal_scroll_mode, page.vertical_scroll_mode],
+			page != null and (page.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED
+				and page.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED if vertical_dock
+				else page.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED
+				and page.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED))
 		h._assert_hud("dock %d: opening every band does not widen the panel (%.0f folded, %.0f opened)"
 				% [edge, folded_width, panel.card_rect().size.x],
 			panel.card_rect().size.x <= folded_width + 0.5)
-		var work_scroll := panel.find_child(HudTribeVocab.WORK_SCROLL_NAME, true, false) as ScrollContainer
+		if vertical_dock:
+			h._assert_hud("dock %d: the stack is no wider than the page's viewport (content min %.0f, scroll %.0f)"
+					% [edge, stack_width, page.size.x], stack_width <= page.size.x + 0.5)
 		var card_rect := panel.card_rect()
-		var scroll_rect := work_scroll.get_global_rect() if work_scroll != null else Rect2()
-		var content_height := (work_scroll.get_child(0) as Control).get_combined_minimum_size().y \
-			if work_scroll != null and work_scroll.get_child_count() > 0 else 0.0
-		h._assert_hud("dock %d: the Work zone's content sits in a vertical scroll (%s)" % [edge, str(work_scroll != null)],
-			work_scroll != null and work_scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED)
+		var scroll_rect := page.get_global_rect()
 		h._assert_hud("dock %d: the scroll lies inside the panel's card (scroll %s, card %s)"
 				% [edge, str(scroll_rect), str(card_rect)],
-			work_scroll != null and scroll_rect.position.y >= card_rect.position.y - 1.0
-				and scroll_rect.end.y <= card_rect.end.y + 1.0)
-		var zone_host := work_scroll.get_parent().get_parent() as Control if work_scroll != null else null
-		h._assert_hud("dock %d: the scroll declares no height of its own and lies inside its zone host (min %.0f, scroll %s, host %s)"
-				% [edge, work_scroll.custom_minimum_size.y if work_scroll != null else -1.0, str(scroll_rect),
-					str(zone_host.get_global_rect()) if zone_host != null else "none"],
-			work_scroll != null and zone_host != null and is_zero_approx(work_scroll.custom_minimum_size.y)
-				and scroll_rect.end.y <= zone_host.get_global_rect().end.y + 1.0)
-		h._assert_hud("dock %d: the opened bands are taller than the scroll, so it scrolls (%.0f > %.0f)"
-				% [edge, content_height, scroll_rect.size.y],
-			work_scroll != null and content_height > scroll_rect.size.y)
+			scroll_rect.position.y >= card_rect.position.y - 1.0 and scroll_rect.end.y <= card_rect.end.y + 1.0)
+		var overflow := page_content.get_combined_minimum_size().y - page.size.y if vertical_dock \
+			else page_content.get_combined_minimum_size().x - page.size.x
+		h._assert_hud("dock %d: the opened bands are longer than the page, so it scrolls (%.0f over)" % [edge, overflow],
+			overflow > 0.0)
+		if not vertical_dock:
+			var tallest := 0.0
+			var strip := 0.0
+			for flow in panel._flows.values():
+				tallest = maxf(tallest, (flow as FlowColumns).tallest_block())
+				strip = (flow as FlowColumns).strip_height
+			h._assert_hud("dock %d: no block is taller than the strip, so nothing is clipped (%.0f vs %.0f)" % [edge, tallest, strip],
+				tallest <= strip + 0.5)
 		if edge != SIDE_BOTTOM:
 			await h._save("tribe_page_tall_dock_%s" % ("left" if edge == SIDE_LEFT else "right"))
 	bandpanel._tribe_open_folds.clear()
@@ -864,13 +1062,17 @@ func _rushford_data() -> Dictionary:
 	var parsed: Variant = JSON.parse_string(file.get_as_text()) if file != null else null
 	return _intify(parsed) as Dictionary if parsed is Dictionary else {}
 
+## The shown page's ONE scroll: the wide shell's horizontal one on a bottom dock, the narrow shell's vertical one otherwise.
+func _page_scroll(panel: BandCityPanel) -> ScrollContainer:
+	return panel._wide_scroll if panel._wide_scroll.visible else panel._narrow_scroll
+
 func _zone_fit_report(panel: BandCityPanel) -> Dictionary:
-	var scroll := panel.find_child(HudTribeVocab.WORK_SCROLL_NAME, true, false) as ScrollContainer
-	var host := scroll.get_parent().get_parent() as Control if scroll != null else null
+	var scroll := _page_scroll(panel)
+	var host := scroll.get_parent() as Control
 	return {
-		"stack": (scroll.get_child(0) as Control).get_combined_minimum_size().x if scroll != null and scroll.get_child_count() > 0 else -1.0,
-		"scroll": scroll.size.x if scroll != null else -1.0,
-		"zone": host.size.x if host != null else -1.0,
+		"stack": (scroll.get_child(0) as Control).get_combined_minimum_size().x,
+		"scroll": scroll.size.x,
+		"zone": host.size.x,
 		"card": panel.card_rect().size.x,
 	}
 
@@ -914,6 +1116,25 @@ func _rushford_walk(panel: BandCityPanel, bandpanel, roster: Array) -> void:
 	await h._settle()
 	var orders_open := _zone_fit_report(panel)
 	await h._save("tribe_rushford_orders_opened")
+	var cards := _collect_meta(_panel(), String(HudOrdersVocab.ORDER_GROUP_META))
+	h._assert_hud("side dock: the chief's orders card is whole, outlined, with its order rows inside it (%d card)" % cards.size(),
+		cards.size() == 1 and _box_pieces(_panel()).is_empty()
+			and ((cards[0] as Node).get_child(0) as PanelContainer).get_child(0).get_child_count() > OPEN_BOX_BARE_CHILDREN)
+	panel.set_dock(SIDE_BOTTOM)
+	bandpanel.render_tribe(RUSHFORD_TRIBE_ID)
+	await h._settle()
+	await h._settle()
+	var card_pieces: Array = []
+	for piece in _box_pieces(_panel()):
+		if (piece["style"] as StyleBoxFlat).bg_color == HudStyle.READOUT_BG:
+			card_pieces.append(piece)
+	h._assert_hud("bottom dock: the orders card splits into pieces that wear the card's side borders, top on the first, bottom on the last (%d pieces)"
+		% card_pieces.size(), _pieces_read_as_one_box(card_pieces))
+	await h._save("tribe_rushford_orders_bottom")
+	panel.set_dock(SIDE_LEFT)
+	bandpanel.render_tribe(RUSHFORD_TRIBE_ID)
+	await h._settle()
+	await h._settle()
 	h._assert_hud("Rushford with every order opened stays within the Work zone's width (content min %.0f, scroll %.0f, zone %.0f)"
 			% [orders_open["stack"], orders_open["scroll"], orders_open["zone"]],
 		float(orders_open["stack"]) <= float(orders_open["zone"]) + 0.5
@@ -942,14 +1163,14 @@ func _rushford_walk(panel: BandCityPanel, bandpanel, roster: Array) -> void:
 	for edge in [SIDE_LEFT, SIDE_RIGHT]:
 		await _assert_same_inset(panel, bandpanel, bands, edge)
 	panel.set_dock(SIDE_LEFT)
-	var tall_scroll := panel.find_child(HudTribeVocab.WORK_SCROLL_NAME, true, false) as ScrollContainer
+	var tall_scroll := _page_scroll(panel)
 	tall_scroll.scroll_vertical = 100000
 	await h._settle()
 	bandpanel._tribe_open_folds.clear()
 	bandpanel.render_tribe(RUSHFORD_TRIBE_ID)
 	await h._settle()
 	await h._settle()
-	var after := panel.find_child(HudTribeVocab.WORK_SCROLL_NAME, true, false) as ScrollContainer
+	var after := _page_scroll(panel)
 	h._assert_hud("folding the bands again, after scrolling to the bottom, leaves no scrollbar and a zero offset (offset %d)"
 			% after.scroll_vertical,
 		after.scroll_vertical == 0 and not after.get_v_scroll_bar().visible)

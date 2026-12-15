@@ -199,8 +199,8 @@ func run(harness) -> void:
 		_carets_open() == [false, false, false, false] and not _has("↳ Also"))
 
 	# The foot of the same tab: the summary, the legend, Also coming in and Yours.
-	var scroll = h._hud._bandpanel._work_sections_scroll
-	if scroll != null:
+	var scroll: ScrollContainer = h._panel._narrow_scroll
+	if scroll != null and scroll.is_visible_in_tree():
 		scroll.scroll_vertical = 100000
 		await h._settle()
 		await h._save("band_orders_work_all_foot")

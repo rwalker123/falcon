@@ -10,7 +10,7 @@ extends RefCounted
 ## `city_failing_turns`, `city_short_of`, `ward_focus`, `city_join_*`). Commands are asserted through the real
 ## emitters and `Main.format_tribe_command` / `format_chief_proposal`.
 
-const EXPECTED_CHECKPOINTS := 36
+const EXPECTED_CHECKPOINTS := 37
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const NodeQuery := preload("res://tools/ui_preview/node_query.gd")
@@ -163,6 +163,15 @@ func run(harness) -> void:
 			and (pickers[1] as OptionButton).item_count == 5)
 	h._assert_hud("the city page's People legend counts wards, and no `tribe` word is on it",
 		wards_text.contains("3 wards") and not wards_text.contains("3 bands") and not wards_text.contains("tribe"))
+	var city_guard := _panel().find_child(HudTribeVocab.GUARD_BOX_NODE, true, false)
+	var city_defence := _collect_meta(_panel(), HudTribeVocab.DEFENCE_BOX_META)
+	h._assert_hud("the city page has a Guard box in city words and one Defence box per ward, each named `<name> ward`",
+		city_guard != null and city_guard.tooltip_text == HudBattleVocab.GUARD_BOX_TIP_CITY
+			and city_defence.size() == 3 and wards_text.contains("3 wards")
+			and _collect_meta(_panel(), HudTribeVocab.DEFENCE_NAME_META).size() == 3
+			and String((_collect_meta(_panel(), HudTribeVocab.DEFENCE_NAME_META)[0] as Node).get_meta(
+				HudTribeVocab.DEFENCE_NAME_META)).ends_with(" ward")
+			and _collect_meta(_panel(), HudTribeVocab.LEVY_PICKER_META).size() == 1)
 	await h._save("city_page")
 
 	# ---- the focus selector sends city_focus ----------------------------------------------------------

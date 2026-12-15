@@ -7,8 +7,7 @@ class_name WorkInspectorDialog
 ##
 ## **WHY IT LEFT THE ZONE.** The work zone had FOUR pixels of spare on a 1920 bottom dock with a row
 ## selected (392 drawn into a 396px box). Every expansion overflowed it: the shipped priority picker
-## asked 444, item 12c's kits picker 436 — and `_work_board_capacity` is floored at `maxi(1, …)`, so
-## the board could give back 4px of `int()` truncation and ZERO rows. Two small bottom docks
+## asked 444, item 12c's kits picker 436. Two small bottom docks
 ## (1152×720, 1024×768) already overflowed with nothing expanded at all. **A window cannot change a
 ## zone's height**, which is the argument `BandPanelController._open_rung_track` already makes for a
 ## smaller piece of content in the same zone; the inspector is the piece it was never applied to.

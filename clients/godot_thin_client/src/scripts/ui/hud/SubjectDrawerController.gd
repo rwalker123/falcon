@@ -1286,7 +1286,7 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
         # controller (`BandPanelController.launched_party_denial_view` — one seam, one request-id
         # stream). It answers `{}` for anything else, which renders no row at all.
         lines = _banddetail.unit_summary_lines(
-            _selection.unit(), _selectioncard.selected_terrain_label(), ctx, false, true,
+            _selection.unit(), _selectioncard.selected_terrain_label(), ctx, true,
             _bandpanel.launched_party_denial_view(_selection.unit()),
             _band_labor.terrain_rating_at(int(_selection.unit().get("current_x", -1)),
                 int(_selection.unit().get("current_y", -1))) if _band_labor != null else "")
