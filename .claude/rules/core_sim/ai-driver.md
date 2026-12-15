@@ -2021,6 +2021,9 @@ decision path**: the brain, the bench and the turn loop never call it.
     any profile's `food_short` alarm fires. That alarm is `Food::alarm`, the specialist's own
     rule.
   - `land_short` is not derived offline.
+  - `--no-current-plan` writes each report with `NO_PLAN_YET` as its plan section. A model shown
+    the fallback plan, under a prompt that asks it to keep the plan stable, copies that plan, so
+    the plan it would choose on its own is read from a report with none in force.
 - **`sim_ai llm-check <file>`** parses one model reply through the Rust type. It prints `{parsed,
   error, violations, plan}` and always exits 0, so the runner does not re-implement the parse.
 - **The runner** is `scripts/llm_orchestrator_probe.py`. It needs only the Python standard

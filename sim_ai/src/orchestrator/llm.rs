@@ -207,6 +207,9 @@ pub fn llm_plan_schema_text() -> String {
     serde_json::to_string_pretty(&plan_root_schema()).expect("a schema serialises")
 }
 
+/// The CURRENT PLAN section of a digest written with no plan in force.
+pub const NO_PLAN_YET: &str = "None yet: this is your people's first plan.";
+
 /// The system prompt, for a model of about eight billion parameters.
 pub const SYSTEM_PROMPT: &str = "\
 You are the strategy layer of one people in a turn-based survival and strategy game.
@@ -334,15 +337,16 @@ fn runway_text(turns: f32) -> String {
     }
 }
 
-/// **The situation report** a model reads: plain text, deterministic, units stated.
+/// **The situation report** a model reads: plain text, deterministic, units stated. `plan` is the
+/// plan in force and its reason; `None` reports that there is none yet ([`NO_PLAN_YET`]), so a
+/// model's first plan is its own rather than a copy of the one it was shown.
 #[allow(clippy::too_many_arguments)]
 pub fn digest(
     view: &SeatView,
     faction: u32,
     profile_id: &str,
     profile: &AiProfile,
-    plan: &Plan,
-    plan_reason: &str,
+    plan: Option<(&Plan, &str)>,
     alarms: &[Alarm],
 ) -> String {
     let snapshot = &view.snapshot;
@@ -461,6 +465,10 @@ pub fn digest(
 
     out.push(String::new());
     out.push("CURRENT PLAN".to_owned());
+    let Some((plan, plan_reason)) = plan else {
+        out.push(NO_PLAN_YET.to_owned());
+        return out.join("\n") + "\n";
+    };
     out.push(format!("Stance {}.", plan.stance.as_str()));
     for (name, id) in [("Food", SPECIALIST_FOOD), ("Land", SPECIALIST_LAND)] {
         out.push(format!(
@@ -683,7 +691,14 @@ mod tests {
                     &alarms,
                     profiles.tuning.alarm_budget_shift,
                 );
-                digest(&view, FACTION, id, profile, &plan, "standing plan", &alarms)
+                digest(
+                    &view,
+                    FACTION,
+                    id,
+                    profile,
+                    Some((&plan, "standing plan")),
+                    &alarms,
+                )
             })
             .collect();
         for text in &texts {
@@ -704,6 +719,16 @@ mod tests {
         }
         assert_ne!(texts[0], texts[1]);
         println!("{}", texts[0]);
+
+        // With no plan in force the section says so and names no stance, so the model's first
+        // plan cannot be a copy of one it was shown.
+        let (id, profile) = profiles.profiles.iter().next().expect("a shipped profile");
+        let first = digest(&view, FACTION, id, profile, None, &alarms);
+        let section = first
+            .split("CURRENT PLAN")
+            .nth(1)
+            .expect("the plan section");
+        assert_eq!(section.trim(), NO_PLAN_YET);
     }
 
     #[test]

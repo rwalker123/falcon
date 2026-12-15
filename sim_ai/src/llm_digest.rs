@@ -65,6 +65,10 @@ pub struct DigestArgs {
     /// A profiles file replacing the embedded one whole, as the player's `--profiles`.
     #[arg(long)]
     pub profiles_file: Option<PathBuf>,
+    /// Write every digest with no plan in force (`NO_PLAN_YET`), so the model plans from the
+    /// situation and the personality alone rather than being shown the fallback's plan.
+    #[arg(long)]
+    pub no_current_plan: bool,
 }
 
 #[derive(Parser, Debug)]
@@ -248,7 +252,14 @@ pub fn run_digest(args: DigestArgs) -> Result<(), DigestError> {
             if !alarms.is_empty() {
                 reason.push_str(PLAN_REASON_SHIFTED_SUFFIX);
             }
-            let text = digest(view, args.seat, id, profile, &plan, &reason, &alarms);
+            let text = digest(
+                view,
+                args.seat,
+                id,
+                profile,
+                (!args.no_current_plan).then_some((&plan, reason.as_str())),
+                &alarms,
+            );
             let file = format!("t{tick}_{id}.txt");
             let path = digests.join(&file);
             fs::write(&path, text).map_err(|e| io_at(&path, e))?;
