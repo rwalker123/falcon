@@ -250,7 +250,7 @@ pub(crate) fn army_learning_to_dict(learning: fb::ArmyLearning<'_>) -> VarDictio
     dict
 }
 
-/// `[{unit, faction, unit_name, people_name, x, y, size, first_seen_turn}]` -- the other peoples' armies the
+/// `[{unit, faction, unit_name, people_name, x, y, size_low, size_high, certainty, weapons.., first_seen_turn}]` -- the other peoples' armies the
 /// viewer's people has sighted ("Sighting is a decision"), a whole-section replace on both paths.
 pub(crate) fn sighted_to_array(
     list: Vector<'_, ForwardsUOffset<fb::SightedArmyState<'_>>>,
@@ -264,7 +264,6 @@ pub(crate) fn sighted_to_array(
         let _ = dict.insert("people_name", army.peopleName().unwrap_or_default());
         let _ = dict.insert("x", i64::from(army.x()));
         let _ = dict.insert("y", i64::from(army.y()));
-        let _ = dict.insert("size", i64::from(army.size()));
         let _ = dict.insert("first_seen_turn", army.firstSeenTurn() as i64);
         let _ = dict.insert("level", i64::from(army.level()));
         let _ = dict.insert("level_word", army.levelWord().unwrap_or_default());
@@ -283,6 +282,40 @@ pub(crate) fn sighted_to_array(
         let _ = dict.insert("turns_to_reach", i64::from(army.turnsToReach()));
         // What was sighted: "army" or "scouts" (an enemy recon party following an army).
         let _ = dict.insert("kind", army.kind().unwrap_or_default());
+        // What scouting has learned ("What a sighting tells"): the count range, the certainty, and each
+        // fact with its own has-flag and the turn it was last read.
+        let _ = dict.insert("size_low", i64::from(army.sizeLow()));
+        let _ = dict.insert("size_high", i64::from(army.sizeHigh()));
+        let _ = dict.insert("certainty", f64::from(army.certainty()));
+        let _ = dict.insert("weapons", &sighted_weapons_to_array(army.weapons()));
+        let _ = dict.insert("has_weapons", army.hasWeapons());
+        let _ = dict.insert("weapons_seen_turn", army.weaponsSeenTurn() as i64);
+        let _ = dict.insert("wounded", i64::from(army.wounded()));
+        let _ = dict.insert("has_wounded", army.hasWounded());
+        let _ = dict.insert("wounded_seen_turn", army.woundedSeenTurn() as i64);
+        let _ = dict.insert("followed_turns", i64::from(army.followedTurns()));
+        let _ = dict.insert("has_stance", army.hasStance());
+        let _ = dict.insert("defence_share", f64::from(army.defenceShare()));
+        let _ = dict.insert("has_front", army.hasFront());
+        let _ = dict.insert("front_order", army.frontOrder().unwrap_or_default());
+        let _ = dict.insert("has_pursue", army.hasPursue());
+        let _ = dict.insert("pursue", army.pursue());
+        let _ = dict.insert("orders_seen_turn", army.ordersSeenTurn() as i64);
+        array.push(&dict.to_variant());
+    }
+    array
+}
+
+/// `[{item, name, count}]` -- the weapons a sighted army was read carrying.
+fn sighted_weapons_to_array(
+    list: Option<Vector<'_, ForwardsUOffset<fb::SightedWeaponState<'_>>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for weapon in list.into_iter().flatten() {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("item", weapon.item().unwrap_or_default());
+        let _ = dict.insert("name", weapon.name().unwrap_or_default());
+        let _ = dict.insert("count", i64::from(weapon.count()));
         array.push(&dict.to_variant());
     }
     array

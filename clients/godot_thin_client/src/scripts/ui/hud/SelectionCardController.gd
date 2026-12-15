@@ -340,6 +340,15 @@ func apply_army_row(row: Dictionary) -> void:
 		return
 	_selection.select_army((row["unit"] as Dictionary).duplicate(true))
 
+## **THE ENEMY-ARMY CARD, OPENED FROM A LINK** (the warning / at-the-gates cards' "See their army ›"): lights the read-only
+## army card on this sighted entry and tells the map, exactly as the tile card's army row does. The caller has already
+## put the selection on the army's hex.
+func show_sighted_army(army: Dictionary) -> void:
+	_selection.note_choice_tile(_selected_tile_coords())
+	_selection.select_army(army.duplicate(true))
+	emit_signal("roster_occupant_selected", HudSelectionState.SUBJECT_ARMY, ArmyTree.occupant_key(army))
+	emit_signal("subject_changed")
+
 ## A new `sighted_armies` list: the lit army follows it, or the card falls back to the land when it left the list.
 func refresh_army(sighted: Array) -> void:
 	# My own army row is not in the sighted list; `refresh_own_army` follows it.
@@ -464,7 +473,7 @@ func _subject_row_descriptors() -> Array:
 		var lit: bool = _selection.has_army() \
 			and ArmyTree.occupant_key(_selection.army()) == ArmyTree.occupant_key(army_row)
 		rows.append({"key": ["army", army_row["key"], army_row["id"], lit, army_row["name"],
-			army_row["warriors"], army_row["count"]], "kind": "army", "data": army_row, "lit": lit})
+			HudArmyVocab.row_count_text(army_row), army_row["count"]], "kind": "army", "data": army_row, "lit": lit})
 	if not _selection.roster_herds().is_empty():
 		rows.append({"key": ["header", "wildlife"], "kind": "header",
 			"title": "Wildlife", "count": _selection.roster_herds().size()})
@@ -702,7 +711,7 @@ func _build_army_row(row_data: Dictionary, lit: bool) -> Button:
 	# No leader glyph: the symbol set has none that reads as one, so the mark slot stays empty (it holds the column).
 	row.add_child(_row_icon(null, "", lit))
 	row.add_child(_army_name_label(String(row_data["name"]), lit))
-	row.add_child(_army_count_label(HudArmyVocab.UNIT_ROW_META_FORMAT % int(row_data["warriors"])))
+	row.add_child(_army_count_label(HudArmyVocab.row_count_text(row_data)))
 	button.add_child(row)
 	var captured: Dictionary = row_data
 	button.pressed.connect(func() -> void: _on_army_row_pressed(captured))

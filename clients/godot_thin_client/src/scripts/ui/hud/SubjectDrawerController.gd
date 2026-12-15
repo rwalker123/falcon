@@ -77,6 +77,8 @@ var _left_dock_scroll: ScrollContainer = null
 
 # --- Owned state (moved off HudLayer, all drawer-only) ---
 # One drawer fit in flight at a time — see `fit_subject_drawer`.
+var _enemy_card: EnemyArmyCard = null
+var _camp_story: CampStoryController = null
 var _subject_fit_pending: bool = false
 # A request that arrived while a fit was in flight, and whether any of them FORCED — folded into the
 # in-flight pass's measurement, its force kept.
@@ -154,6 +156,9 @@ func render_subject_drawer(from_selection: bool = false) -> void:
     # hides `%AllocationPanel`, and the sheet may hold a focused cargo field (see
     # `BandPanelController.detach_verb_form`).
     _bandpanel.detach_verb_form()
+    if _enemy_card != null and is_instance_valid(_enemy_card):
+        _enemy_card.visible = false
+        _enemy_card.actions.visible = false
     if _selection.subject() == HudSelectionState.SUBJECT_LAND:
         _render_land_drawer()
     elif _selection.subject() == HudSelectionState.SUBJECT_ARMY:
@@ -190,8 +195,7 @@ func on_forecast_answered(subject: String) -> void:
     if shown == subject:
         render_subject_drawer()
 
-## **THE SIGHTED-ARMY CARD** -- read-only: the army's name, people, warriors, heading and when it was seen, with
-## `Attack` while it is in sight. The button asks the HUD (`army_attack_requested`) to open the attack picker;
+## **THE SIGHTED-ARMY CARD** -- read-only: the `EnemyArmyCard` scouting report, with `Attack` while it is in sight. The button asks the HUD (`army_attack_requested`) to open the attack picker;
 ## this controller holds neither the order of battle nor the picker.
 func _render_army_drawer() -> void:
     if _occupant_detail == null:
@@ -209,22 +213,48 @@ func _render_army_drawer() -> void:
             HudWidgets.clear_children(_allocation_panel)
             _allocation_panel.visible = false
         return
-    _occupant_detail.text = DetailFormat.detail_bbcode(HudArmyVocab.sighted_card_lines(army, _band_labor.current_turn()))
-    if _allocation_panel == null:
-        return
-    HudWidgets.clear_children(_allocation_panel)
-    _allocation_panel.visible = bool(army.get("in_sight", true))
-    if not _allocation_panel.visible:
-        return
-    var attack := Button.new()
-    attack.name = "ArmyAttackButton"
-    attack.text = HudArmyVocab.SIGHTED_CARD_ATTACK_TEXT
-    attack.tooltip_text = HudArmyVocab.SIGHTED_CARD_ATTACK_TOOLTIP
-    attack.focus_mode = Control.FOCUS_NONE
-    HudStyle.apply_button(attack, "armed")
-    var enemy := int(army.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
-    attack.pressed.connect(func() -> void: army_attack_requested.emit(enemy))
-    _allocation_panel.add_child(attack)
+    # ANOTHER PEOPLE'S ARMY is the designed scouting-report card, not text rows.
+    _occupant_detail.visible = false
+    if _allocation_panel != null:
+        HudWidgets.clear_children(_allocation_panel)
+        _allocation_panel.visible = false
+    var card := _ensure_enemy_card()
+    var unit := int(army.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0))
+    var camp: Dictionary = _camp_story.camp_view(army) if _camp_story != null else {}
+    var following := false
+    for party_variant in _band_labor.player_expeditions():
+        if int((party_variant as Dictionary).get(HudExpeditionVocab.PARTY_FOLLOW_KEY, 0)) == unit and unit != 0:
+            following = true
+    var recon := {EnemyArmyCard.RECON_FOLLOWING_KEY: following,
+        EnemyArmyCard.RECON_FREE_KEY: _camp_story != null and _camp_story.recon_free(army)}
+    card.render(army, _band_labor.current_turn(), camp, recon)
+    card.visible = true
+    # The action row's height moves the room the body may take, and the body's own height may not have changed.
+    _subject_fit_last_height = -1.0
+
+## The one enemy-army card, built on first use and kept in the drawer body right under the occupant text.
+func _ensure_enemy_card() -> EnemyArmyCard:
+    if _enemy_card == null or not is_instance_valid(_enemy_card):
+        _enemy_card = EnemyArmyCard.new()
+        _enemy_card.attack_requested.connect(func(enemy: int) -> void: army_attack_requested.emit(enemy))
+        _enemy_card.recon_requested.connect(func(enemy: int) -> void:
+            var army := _selection.army()
+            if _camp_story != null and int(army.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == enemy:
+                _camp_story.send_recon(army))
+        _enemy_card.recall_requested.connect(func(enemy: int) -> void:
+            if _camp_story != null:
+                _camp_story.recall_recon(enemy))
+        _subject_body.add_child(_enemy_card)
+        _subject_body.move_child(_enemy_card, _occupant_detail.get_index() + 1)
+        # PINNED under the scrolling body (a sibling of the scroll, not inside it): Attack is never below the fold.
+        var card_content := _subject_scroll.get_parent()
+        card_content.add_child(_enemy_card.actions)
+        card_content.move_child(_enemy_card.actions, _subject_scroll.get_index() + 1)
+    return _enemy_card
+
+## The camp story the enemy-army card asks for our camp's soldiers and for the recon verbs (injected by `Hud`).
+func set_camp_story(camp_story: CampStoryController) -> void:
+    _camp_story = camp_story
 
 ## The LAND drawer: the terrain rows + the "Assign foragers" compose block (the land's only action).
 ## On a hex the player cannot see it also carries the unknown-contents statement — see below.
@@ -520,8 +550,17 @@ func fit_subject_drawer(force: bool = false) -> void:
         content_height,
         _left_dock_scroll,
         HudSelectionVocab.SUBJECT_DRAWER_MIN_HEIGHT,
-        HudSelectionVocab.SUBJECT_DRAWER_BOTTOM_MARGIN,
+        HudSelectionVocab.SUBJECT_DRAWER_BOTTOM_MARGIN + _pinned_actions_height(),
     )
+
+## The room the pinned enemy-card action row takes under the scroll (its height plus the card's row separation), 0 when
+## it is hidden: the scroll's cap is the dock's room less this, so the row is never pushed out of the dock.
+func _pinned_actions_height() -> float:
+    if _enemy_card == null or not is_instance_valid(_enemy_card) or not _enemy_card.actions.visible:
+        return 0.0
+    var card_content := _subject_scroll.get_parent() as Control
+    return _enemy_card.actions.get_combined_minimum_size().y \
+        + float(card_content.get_theme_constant("separation"))
 
 # ---- The land-drawer content producer -------------------------------------------------------
 

@@ -33894,90 +33894,238 @@
   "server_build": "header.server_build",
   "sighted_armies": [
     {
+      "certainty": 95.32,
+      "defence_share": 91.970001,
       "faction": 164,
       "first_seen_turn": 154,
+      "followed_turns": 199,
+      "front_order": "sighted_armies[0].front_order",
+      "has_front": true,
+      "has_pursue": false,
+      "has_stance": false,
+      "has_weapons": true,
+      "has_wounded": false,
       "hexes_away": 130,
       "in_sight": true,
       "kind": "sighted_armies[0].kind",
       "last_seen_turn": 34,
       "level": 166,
       "level_word": "sighted_armies[0].level_word",
+      "orders_seen_turn": 161,
       "people_name": "sighted_armies[0].people_name",
       "prev_x": 32,
       "prev_y": 21,
-      "size": 21,
+      "pursue": false,
+      "size_high": 146,
+      "size_low": 150,
       "status": "sighted_armies[0].status",
       "toward_band": 45,
       "toward_band_name": "sighted_armies[0].toward_band_name",
       "turns_to_reach": 70,
       "unit": 136,
       "unit_name": "sighted_armies[0].unit_name",
+      "weapons": [
+        {
+          "count": 26,
+          "item": "sighted_armies[0].weapons[0].item",
+          "name": "sighted_armies[0].weapons[0].name"
+        },
+        {
+          "count": 137,
+          "item": "sighted_armies[0].weapons[1].item",
+          "name": "sighted_armies[0].weapons[1].name"
+        },
+        {
+          "count": 32,
+          "item": "sighted_armies[0].weapons[2].item",
+          "name": "sighted_armies[0].weapons[2].name"
+        },
+        {
+          "count": 15,
+          "item": "sighted_armies[0].weapons[3].item",
+          "name": "sighted_armies[0].weapons[3].name"
+        }
+      ],
+      "weapons_seen_turn": 11,
+      "wounded": 138,
+      "wounded_seen_turn": 74,
       "x": 96,
       "y": 85
     },
     {
+      "certainty": 77.099998,
+      "defence_share": 35.18,
       "faction": 19,
       "first_seen_turn": 137,
+      "followed_turns": 14,
+      "front_order": "sighted_armies[1].front_order",
+      "has_front": false,
+      "has_pursue": true,
+      "has_stance": true,
+      "has_weapons": false,
+      "has_wounded": false,
       "hexes_away": 147,
-      "in_sight": false,
+      "in_sight": true,
       "kind": "sighted_armies[1].kind",
       "last_seen_turn": 143,
       "level": 181,
       "level_word": "sighted_armies[1].level_word",
+      "orders_seen_turn": 24,
       "people_name": "sighted_armies[1].people_name",
       "prev_x": 157,
       "prev_y": 168,
-      "size": 104,
+      "pursue": false,
+      "size_high": 5,
+      "size_low": 91,
       "status": "sighted_armies[1].status",
       "toward_band": 42,
       "toward_band_name": "sighted_armies[1].toward_band_name",
       "turns_to_reach": 143,
       "unit": 25,
       "unit_name": "sighted_armies[1].unit_name",
+      "weapons": [
+        {
+          "count": 79,
+          "item": "sighted_armies[1].weapons[0].item",
+          "name": "sighted_armies[1].weapons[0].name"
+        },
+        {
+          "count": 144,
+          "item": "sighted_armies[1].weapons[1].item",
+          "name": "sighted_armies[1].weapons[1].name"
+        },
+        {
+          "count": 137,
+          "item": "sighted_armies[1].weapons[2].item",
+          "name": "sighted_armies[1].weapons[2].name"
+        },
+        {
+          "count": 122,
+          "item": "sighted_armies[1].weapons[3].item",
+          "name": "sighted_armies[1].weapons[3].name"
+        }
+      ],
+      "weapons_seen_turn": 48,
+      "wounded": 41,
+      "wounded_seen_turn": 173,
       "x": 91,
       "y": 102
     },
     {
+      "certainty": 49.610001,
+      "defence_share": 65.339996,
       "faction": 30,
       "first_seen_turn": 152,
+      "followed_turns": 77,
+      "front_order": "sighted_armies[2].front_order",
+      "has_front": false,
+      "has_pursue": true,
+      "has_stance": false,
+      "has_weapons": true,
+      "has_wounded": true,
       "hexes_away": 76,
       "in_sight": false,
       "kind": "sighted_armies[2].kind",
       "last_seen_turn": 52,
       "level": 140,
       "level_word": "sighted_armies[2].level_word",
+      "orders_seen_turn": 95,
       "people_name": "sighted_armies[2].people_name",
       "prev_x": 98,
       "prev_y": 87,
-      "size": 115,
+      "pursue": false,
+      "size_high": 68,
+      "size_low": 40,
       "status": "sighted_armies[2].status",
       "toward_band": 111,
       "toward_band_name": "sighted_armies[2].toward_band_name",
       "turns_to_reach": 132,
       "unit": 106,
       "unit_name": "sighted_armies[2].unit_name",
+      "weapons": [
+        {
+          "count": 36,
+          "item": "sighted_armies[2].weapons[0].item",
+          "name": "sighted_armies[2].weapons[0].name"
+        },
+        {
+          "count": 155,
+          "item": "sighted_armies[2].weapons[1].item",
+          "name": "sighted_armies[2].weapons[1].name"
+        },
+        {
+          "count": 94,
+          "item": "sighted_armies[2].weapons[2].item",
+          "name": "sighted_armies[2].weapons[2].name"
+        },
+        {
+          "count": 69,
+          "item": "sighted_armies[2].weapons[3].item",
+          "name": "sighted_armies[2].weapons[3].name"
+        }
+      ],
+      "weapons_seen_turn": 85,
+      "wounded": 104,
+      "wounded_seen_turn": 152,
       "x": 42,
       "y": 31
     },
     {
+      "certainty": 29.459999,
+      "defence_share": 38.459999,
       "faction": 13,
       "first_seen_turn": 135,
+      "followed_turns": 76,
+      "front_order": "sighted_armies[3].front_order",
+      "has_front": false,
+      "has_pursue": true,
+      "has_stance": false,
+      "has_weapons": true,
+      "has_wounded": false,
       "hexes_away": 45,
-      "in_sight": false,
+      "in_sight": true,
       "kind": "sighted_armies[3].kind",
       "last_seen_turn": 33,
       "level": 99,
       "level_word": "sighted_armies[3].level_word",
+      "orders_seen_turn": 118,
       "people_name": "sighted_armies[3].people_name",
       "prev_x": 175,
       "prev_y": 186,
-      "size": 166,
+      "pursue": true,
+      "size_high": 103,
+      "size_low": 109,
       "status": "sighted_armies[3].status",
       "toward_band": 140,
       "toward_band_name": "sighted_armies[3].toward_band_name",
       "turns_to_reach": 125,
       "unit": 99,
       "unit_name": "sighted_armies[3].unit_name",
+      "weapons": [
+        {
+          "count": 65,
+          "item": "sighted_armies[3].weapons[0].item",
+          "name": "sighted_armies[3].weapons[0].name"
+        },
+        {
+          "count": 138,
+          "item": "sighted_armies[3].weapons[1].item",
+          "name": "sighted_armies[3].weapons[1].name"
+        },
+        {
+          "count": 7,
+          "item": "sighted_armies[3].weapons[2].item",
+          "name": "sighted_armies[3].weapons[2].name"
+        },
+        {
+          "count": 112,
+          "item": "sighted_armies[3].weapons[3].item",
+          "name": "sighted_armies[3].weapons[3].name"
+        }
+      ],
+      "weapons_seen_turn": 194,
+      "wounded": 15,
+      "wounded_seen_turn": 75,
       "x": 181,
       "y": 192
     }

@@ -33,16 +33,16 @@ var _sent_units: Array = []
 func _sighted() -> Array:
 	return [
 		{"unit": SPEARS_UNIT, "faction": SPEARS_FACTION, "unit_name": "Riverfolk Spears",
-			"people_name": "Riverfolk", "x": 14, "y": 9, "size": SPEARS_SIZE, "first_seen_turn": ROW_TURN, "in_sight": true},
+			"people_name": "Riverfolk", "x": 14, "y": 9, "size_low": SPEARS_SIZE, "size_high": SPEARS_SIZE, "first_seen_turn": ROW_TURN, "in_sight": true},
 		{"unit": LONE_UNIT, "faction": SPEARS_FACTION, "unit_name": "Reed Scout", "people_name": "Riverfolk",
-			"x": 20, "y": 3, "size": LONE_SIZE, "first_seen_turn": ROW_TURN, "in_sight": true},
+			"x": 20, "y": 3, "size_low": LONE_SIZE, "size_high": LONE_SIZE, "first_seen_turn": ROW_TURN, "in_sight": true},
 	]
 
 func _row() -> Dictionary:
 	return {"tick": ROW_TURN, "kind": "army_sighted", "faction": 0, "seq": ROW_SEQ,
 		"label": "Riverfolk: Riverfolk Spears sighted at (14, 9), 12 warriors; 3 hexes east of 2nd Squad",
-		"detail": "unit=%d faction=%d x=14 y=9 size=%d near_unit=%d near_name=2nd Squad distance=3 direction=east"
-			% [SPEARS_UNIT, SPEARS_FACTION, SPEARS_SIZE, NEAR_UNIT]}
+		"detail": "unit=%d faction=%d x=14 y=9 size_low=%d size_high=%d near_unit=%d near_name=2nd Squad distance=3 direction=east"
+			% [SPEARS_UNIT, SPEARS_FACTION, SPEARS_SIZE, SPEARS_SIZE, NEAR_UNIT]}
 
 func run(harness) -> void:
 	h = harness
@@ -170,7 +170,7 @@ func _march_picker() -> void:
 ## refuses `unit_attack` on it (`not_sighted`), so no list or button may offer it.
 func _last_seen_not_offered() -> void:
 	var ghost := {"unit": GHOST_ARMY, "faction": SPEARS_FACTION, "unit_name": GHOST_NAME, "people_name": "Riverfolk",
-		"x": 3, "y": 3, "size": 9, "first_seen_turn": ROW_TURN - 6, "in_sight": false, "last_seen_turn": ROW_TURN - 2}
+		"x": 3, "y": 3, "size_low": 9, "size_high": 9, "first_seen_turn": ROW_TURN - 6, "in_sight": false, "last_seen_turn": ROW_TURN - 2}
 	var list := _sighted()
 	list.append(ghost)
 	h._hud.update_sighted_armies(list)
@@ -196,7 +196,7 @@ func _last_seen_not_offered() -> void:
 	dock.set_sighted_armies(list)
 	var row := _row()
 	row["seq"] = ROW_SEQ + 1
-	row["detail"] = "unit=%d faction=%d x=3 y=3 size=9 near_unit=%d near_name=2nd Squad distance=3 direction=east" \
+	row["detail"] = "unit=%d faction=%d x=3 y=3 size_low=9 size_high=9 near_unit=%d near_name=2nd Squad distance=3 direction=east" \
 		% [GHOST_ARMY, SPEARS_FACTION, NEAR_UNIT]
 	dock.ingest_events([row])
 	await h._settle()
