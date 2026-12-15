@@ -19,6 +19,8 @@ const PLATOON_A := 7
 const PLATOON_B := 8
 const SQUAD_FIRST := 10
 const SQUADS := 6
+## A fixture soldier is worth this much Strength (a spear-armed soldier against a bare-handed person).
+const STRENGTH_PER_SOLDIER := 3
 const SPEARS := "spear"
 const CLUBS := "club"
 const KIND_SQUAD := "squad"
@@ -42,6 +44,8 @@ static func _unit(id: int, parent: int, kind: String, level: int, word: String, 
 		"food_turns": 0, "in_supply": false,
 		"battle": 0, "morale": 1.0, "fatigue": 0.0, "routed": false,
 		"fallen_last_battle": 0, "strength_last_battle": 0, "last_battle_turn": 0, "has_battle": false, "break_point": 0.5, "wounded": 0,
+		# Strength (soldiers on the roll, weapon-weighted) and Readiness, as `army_to_array` writes them (#1003).
+		"strength": warriors * STRENGTH_PER_SOLDIER, "readiness": 1.0, "readiness_word": "fresh", "near_breaking": false,
 	}
 
 static func _root(warriors: int, requested: Array) -> Dictionary:
@@ -55,6 +59,16 @@ static func away(unit: Dictionary, status: String, target_band: int, target_name
 	out["target_name"] = target_name
 	out["food_turns"] = food_turns
 	out["in_supply"] = food_turns > 0
+	return out
+
+## `unit` with its Readiness stated: the share, its word, the wounded on its row, its tiredness and whether it is near breaking.
+static func readied(unit: Dictionary, readiness: float, word: String, wounded: int, fatigue: float, near_breaking: bool) -> Dictionary:
+	var out := unit.duplicate()
+	out["readiness"] = readiness
+	out["readiness_word"] = word
+	out["wounded"] = wounded
+	out["fatigue"] = fatigue
+	out["near_breaking"] = near_breaking
 	return out
 
 ## `unit` in a battle: the battle id, its group's morale, mean fatigue and whether the group broke
@@ -74,11 +88,24 @@ static func march_targets() -> Array:
 	return [{"band_id": 31, "label": "Cinderford", "tile": CINDERFORD_TILE},
 		{"band_id": 44, "label": "Band near (12, 9)", "tile": Vector2i(12, 9)}]
 
+## The sim levers `army_learning` publishes (opening values of `war.intel_weapons_tiles` / `intel_wounded_tiles` /
+## `readiness_fresh_at` / `readiness_worn_at`).
+const INTEL_WEAPONS_TILES := 2
+const INTEL_WOUNDED_TILES := 1
+const READINESS_FRESH_AT := 0.8
+const READINESS_WORN_AT := 0.5
+
+static func levers() -> Dictionary:
+	return {"intel_weapons_tiles": INTEL_WEAPONS_TILES, "intel_wounded_tiles": INTEL_WOUNDED_TILES,
+		"readiness_fresh_at": READINESS_FRESH_AT, "readiness_worn_at": READINESS_WORN_AT}
+
 ## The learned-size reading the chooser's root pane shows.
 static func learning() -> Dictionary:
-	return {"learned_level": 1, "learned_word": "Platoon", "next_word": "Company", "battles_fought": 1, "battles_to_next": 2,
+	var reading := {"learned_level": 1, "learned_word": "Platoon", "next_word": "Company", "battles_fought": 1, "battles_to_next": 2,
 		"guard_cap_tribe": 1, "guard_cap_city": 2,
 		"ladder": LADDER}
+	reading.merge(levers())
+	return reading
 
 ## One guard whose Squads are: at home, marching, arrived out of supply, returning.
 static func marching() -> Array:
@@ -165,9 +192,11 @@ static func tribe_ten() -> Array:
 	]
 
 static func tribe_ten_learning() -> Dictionary:
-	return {"learned_level": 0, "learned_word": "Squad", "next_word": "Platoon", "battles_fought": 1, "battles_to_next": 2,
+	var reading := {"learned_level": 0, "learned_word": "Squad", "next_word": "Platoon", "battles_fought": 1, "battles_to_next": 2,
 		"guard_cap_tribe": 1, "guard_cap_city": 2,
 		"ladder": LADDER}
+	reading.merge(levers())
+	return reading
 
 ## The viewer's ladder as the wire carries it: every size word, index = level.
 const LADDER := ["Ten", "Hundred", "Thousand", "Ten-thousand"]
@@ -198,9 +227,11 @@ static func city_hundreds() -> Array:
 	return units
 
 static func city_learning() -> Dictionary:
-	return {"learned_level": 2, "learned_word": "Hundred", "next_word": "Thousand", "battles_fought": 4, "battles_to_next": 3,
+	var reading := {"learned_level": 2, "learned_word": "Hundred", "next_word": "Thousand", "battles_fought": 4, "battles_to_next": 3,
 		"guard_cap_tribe": 1, "guard_cap_city": 3,
 		"ladder": LADDER}
+	reading.merge(levers())
+	return reading
 
 const NATION_ARMIES := 5
 const NATION_PLATOON_SQUADS := [3, 2, 2]
@@ -241,9 +272,11 @@ static func nation_large() -> Array:
 	return units
 
 static func nation_learning() -> Dictionary:
-	return {"learned_level": 3, "learned_word": "Regiment", "next_word": "Division", "battles_fought": 9, "battles_to_next": 5,
+	var reading := {"learned_level": 3, "learned_word": "Regiment", "next_word": "Division", "battles_fought": 9, "battles_to_next": 5,
 		"guard_cap_tribe": 2, "guard_cap_city": 3,
 		"ladder": LADDER}
+	reading.merge(levers())
+	return reading
 
 const GUARD_NAME := "Reedwater Guard"
 const GUARD_SQUAD := 3

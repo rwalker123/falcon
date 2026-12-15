@@ -78,13 +78,24 @@ const LEVEL_SQUAD := 0
 
 ## Indexed by level, the last entry standing for every level past the end of the list.
 const LEVEL_MARKS := ["•••", "I", "III", "XX", "XXXX", "XXXXX"]
-## Readiness of a set of own units (`ArmyTree.readiness`): the colour of a field unit's bar and a camp shield's fill.
-const READINESS_READY := 0
-const READINESS_SHORT := 1
-const READINESS_CRITICAL := 2
-## A staffing or equipment ratio under this is CRITICAL rather than SHORT. A client-side lever: the Workbench's manifest
-## tunes sim config only, so it is a named constant here.
-const READINESS_CRITICAL_CUT := 0.5
+## **READINESS TIERS** (`docs/plan_battles.md`, "Decided: Strength, Readiness and the force card (#1003)"): the word an army's
+## Readiness reads as, and the colour of a field unit's bar and a camp shield's fill. The sim names the tier of one unit
+## (`readiness_word`); a set of units (a camp's home guard, a force) is the Strength-weighted mean of their Readiness, which
+## has no word on the wire, so the tier cuts come from the `army_learning` section (`readiness_fresh_at` / `readiness_worn_at`,
+## the sim's own `war.*` levers), held below by `apply_learning`.
+const READINESS_FRESH := 0
+const READINESS_WORN := 1
+const READINESS_BATTERED := 2
+## The sim's levers as `army_learning` publishes them; set by `apply_learning`, 0 until the first snapshot lands.
+static var readiness_fresh_at := 0.0
+static var readiness_worn_at := 0.0
+static var intel_weapons_tiles := 0
+
+## Takes the lever values off the snapshot's `army_learning` dictionary (every key is required: the sim always sends them).
+static func apply_learning(learning: Dictionary) -> void:
+	readiness_fresh_at = float(learning["readiness_fresh_at"])
+	readiness_worn_at = float(learning["readiness_worn_at"])
+	intel_weapons_tiles = int(learning["intel_weapons_tiles"])
 
 # ---- Command payloads (`unit_order_requested`, spelled by `Main.format_unit_order`) ------------------
 
@@ -793,17 +804,22 @@ const ENEMY_COUNT_EXACT := "exact count"
 const ENEMY_COUNT_UNIT_SOLDIERS := "soldiers"
 const ENEMY_COUNT_UNIT_HANDS := "hands"
 const ENEMY_CAMP_TICK_FORMAT := "%s %d"
-const ENEMY_COUNT_TOOLTIP := "Solid: soldiers we are sure of. Striped: as many more as there could be."
-const ENEMY_COUNT_TOOLTIP_CAMP_FORMAT := " Blue: your soldiers at %s."
-const ENEMY_TILE_WEAPONS := "Weapons"
-const ENEMY_TILE_WOUNDED := "Wounded"
+## The bar's one tooltip sentence: what the solid, striped and blue parts are.
+const ENEMY_STRENGTH_TOOLTIP := "Solid is the strength we are sure of and striped is as much more as there could be."
+const ENEMY_STRENGTH_TOOLTIP_CAMP_FORMAT := "Solid is the strength we are sure of, striped is as much more as there could be, and blue is %s's own."
+const ENEMY_STRENGTH_UNIT := "strength"
+const ENEMY_STRENGTH_UNKNOWN := "Not enough to judge"
+## `Get within N hexes to see their arms`: N is `intel_weapons_tiles` from `army_learning` (`HudArmyVocab.intel_weapons_tiles`).
+const ENEMY_STRENGTH_HINT_FORMAT := "Get within %d hexes to see their arms"
+const ENEMY_SOLDIERS_FORMAT := "%s soldiers"
+const ENEMY_SOLDIERS_ONE := "1 soldier"
+const ENEMY_SOLDIERS_ARMS_FORMAT := "%s · %s"
+const ENEMY_ARMS_MOSTLY_FORMAT := "mostly %s"
+const ENEMY_ARMS_SOME_FORMAT := "some %s"
+const ENEMY_ARMS_JOIN := ", "
+## How many of the seen weapons the soldiers line names, commonest first.
+const ENEMY_ARMS_NAMED := 2
 const ENEMY_TILE_TURN_FORMAT := "· turn %d"
-const ENEMY_WEAPONS_UNKNOWN := "Get closer"
-const ENEMY_WEAPONS_NONE := "Bare hands"
-const ENEMY_WEAPON_COUNT_FORMAT := "×%d"
-const ENEMY_WOUNDED_UNKNOWN := "Right beside them"
-const ENEMY_WOUNDED_NOTE := "out of the fight"
-const ENEMY_WOUNDED_NONE := "none hurt"
 const ENEMY_ORDERS_HEADER := "THEIR ORDERS"
 const ENEMY_ORDERS_FOLLOWED_ONE := "Followed 1 turn"
 const ENEMY_ORDERS_FOLLOWED_FORMAT := "Followed %d turns"
@@ -820,7 +836,7 @@ const ENEMY_BUTTON_RECALL_TOOLTIP := "Bring the recon party home."
 const ENEMY_BUTTON_RECON_NONE_FREE := "No one free to send as recon."
 const ENEMY_RECON_BAND_KEY := "band"
 const ENEMY_RECON_NAME_KEY := "name"
-const ENEMY_RECON_SOLDIERS_KEY := "soldiers"
+const ENEMY_RECON_STRENGTH_KEY := "strength"
 
 ## What an enemy army is doing, told for the card's status band: `{tone, text, detail}`. `camp_name` is the camp of
 ## ours it is closing on or standing at the gates of ("" when neither).
@@ -851,3 +867,151 @@ static func enemy_status(army: Dictionary, turn: int, camp_name: String) -> Dict
 	if prev.x >= 0 and prev.y >= 0 and prev != here:
 		heading = ENEMY_STATUS_HEADING_FORMAT % ArmyTree.compass_word(prev, here)
 	return {"tone": ENEMY_TONE_AMBER, "text": ENEMY_STATUS_MARCHING, "detail": heading}
+
+
+# ---- Strength and Readiness (#1003) -----------------------------------------------------------------------------
+## "Strength" only ever means the fighting power of `docs/plan_battles.md` ("Decided: Strength, Readiness and the force card"):
+## soldiers times what they fight with, the same figure for our units, a camp and an enemy.
+
+const UNIT_STRENGTH_ON_ROLL_KEY := "strength"
+const UNIT_READINESS_KEY := "readiness"
+const UNIT_READINESS_WORD_KEY := "readiness_word"
+const UNIT_NEAR_BREAKING_KEY := "near_breaking"
+const UNIT_WOUNDED_ON_ROW_KEY := "wounded"
+const BAND_CAMP_STRENGTH_KEY := "camp_strength"
+## The home Squads' Strength alone, without the militia (what a sally takes into the open).
+const BAND_GUARD_STRENGTH_KEY := "guard_strength"
+const SIGHTED_HAS_STRENGTH_KEY := "has_strength"
+const SIGHTED_STRENGTH_LOW_KEY := "strength_low"
+const SIGHTED_STRENGTH_HIGH_KEY := "strength_high"
+const SIGHTED_HAS_READINESS_KEY := "has_readiness"
+const SIGHTED_READINESS_KEY := "readiness"
+const SIGHTED_READINESS_WORD_KEY := "readiness_word"
+const SIGHTED_FATIGUE_KEY := "fatigue"
+const SIGHTED_MADE_OUT_KEY := "made_out"
+const SIGHTED_CHAIN_KEY := "chain"
+const CHAIN_UNIT_KEY := "unit"
+const CHAIN_NAME_KEY := "name"
+const CHAIN_LEVEL_KEY := "level"
+
+## The gauge: `READINESS_STEPS` pips, `round(readiness * steps)` lit.
+const READINESS_STEPS := 10
+const READINESS_TITLE := "READINESS"
+const READINESS_WORDS := ["Fresh", "Worn", "Battered"]
+const READINESS_WORD_TIERS := {"fresh": READINESS_FRESH, "worn": READINESS_WORN, "battered": READINESS_BATTERED}
+const READINESS_UNKNOWN_WORD := "Unknown"
+const READINESS_UNKNOWN_HINT := "Get right beside them to see how fit they are."
+const READINESS_GAUGE_TOOLTIP := "The share of its strength this army could field today."
+const READINESS_CHIP_WOUNDED_FORMAT := "%d wounded"
+const READINESS_CHIP_TIRED := "Tired"
+const READINESS_CHIP_HUNGRY := "Hungry"
+const READINESS_CHIP_NEAR_BREAKING := "Near breaking"
+const READINESS_CHIP_WOUNDED_TIP := "Out of the fight while they heal."
+const READINESS_CHIP_TIRED_TIP := "Tiredness takes a share off how hard they hit."
+const READINESS_CHIP_HUNGRY_TIP := "Away from supply with no food left: its soldiers are deserting. This does not move the gauge."
+const READINESS_CHIP_NEAR_BREAKING_TIP := "Morale is under half: one more blow could break it. This does not move the gauge."
+const STRENGTH_BESIDE_FORMAT := "· %s strength"
+const STRENGTH_NAME := "UnitStrength"
+const READINESS_NAME := "UnitReadiness"
+const STRENGTH_TOOLTIP := "Soldiers times what they fight with: how hard this unit hits once it is whole."
+
+## The force card (`ForceCard`).
+const FORCE_TITLE_FORMAT := "%s army"
+const FORCE_SUBTITLE_FORMAT := "%s · %d units seen"
+const FORCE_UNKNOWN_ROW_TITLE := "Can't make them out"
+const FORCE_UNKNOWN_ROW_TOOLTIP := "Not seen well enough yet to tell what they are or who leads them."
+const FORCE_MIN_UNITS := 2
+
+## A number grouped in thousands: 1300 -> "1,300".
+static func grouped(count: int) -> String:
+	var digits := str(absi(count))
+	var out := ""
+	var place := 0
+	for i in range(digits.length() - 1, -1, -1):
+		if place > 0 and place % 3 == 0:
+			out = "," + out
+		out = digits[i] + out
+		place += 1
+	return ("-" if count < 0 else "") + out
+
+## `850–1,300` or `1,300` when the range has closed.
+static func grouped_range(low: int, high: int) -> String:
+	return grouped(high) if low >= high else "%s–%s" % [grouped(low), grouped(high)]
+
+## The tier of a Readiness share (`READINESS_FRESH` / `_WORN` / `_BATTERED`).
+static func readiness_tier(readiness: float) -> int:
+	if readiness >= readiness_fresh_at:
+		return READINESS_FRESH
+	if readiness >= readiness_worn_at:
+		return READINESS_WORN
+	return READINESS_BATTERED
+
+## The tier a wire word names; `-1` for a word that is not one of the three.
+static func readiness_tier_of_word(word: String) -> int:
+	return int(READINESS_WORD_TIERS.get(word.to_lower(), -1))
+
+## An own unit's tier: its wire word, else its number.
+static func unit_readiness_tier(unit: Dictionary) -> int:
+	var tier := readiness_tier_of_word(String(unit.get(UNIT_READINESS_WORD_KEY, "")))
+	return tier if tier >= 0 else readiness_tier(float(unit.get(UNIT_READINESS_KEY, 1.0)))
+
+## The lit pips of a Readiness share.
+static func readiness_lit(readiness: float) -> int:
+	return roundi(clampf(readiness, 0.0, 1.0) * READINESS_STEPS)
+
+## The Strength-weighted mean Readiness of the `entries` whose `has_key` is true (`""` = all of them), weighted by
+## `weight_key` (a missing or zero weight counts as 1 so a lone unit still answers). `{known, value}`.
+static func weighted_readiness(entries: Array, readiness_key: String, has_key: String, weight_key: String) -> Dictionary:
+	var total := 0.0
+	var sum := 0.0
+	for variant in entries:
+		var entry: Dictionary = variant
+		if has_key != "" and not bool(entry.get(has_key, false)):
+			continue
+		var weight := maxf(float(entry.get(weight_key, 0)), 1.0)
+		total += weight
+		sum += weight * float(entry.get(readiness_key, 0.0))
+	if total <= 0.0:
+		return {"known": false, "value": 0.0}
+	return {"known": true, "value": sum / total}
+
+## `mostly spears, some bows` / `spears, bows` / `""` for the seen weapons (`[{item, name, count}]`).
+static func arms_text(weapons: Array) -> String:
+	var sorted: Array = weapons.duplicate()
+	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("count", 0)) > int(b.get("count", 0)))
+	var total := 0
+	for weapon in sorted:
+		total += int((weapon as Dictionary).get("count", 0))
+	if sorted.is_empty() or total <= 0:
+		return ""
+	var names: Array = []
+	for i in range(mini(sorted.size(), ENEMY_ARMS_NAMED)):
+		names.append(_plural_lower(String((sorted[i] as Dictionary).get("name", ""))))
+	var first := int((sorted[0] as Dictionary).get("count", 0))
+	if first * 2 > total:
+		var parts: Array = [ENEMY_ARMS_MOSTLY_FORMAT % names[0]]
+		if names.size() > 1:
+			parts.append(ENEMY_ARMS_SOME_FORMAT % names[1])
+		return ENEMY_ARMS_JOIN.join(parts)
+	return ENEMY_ARMS_JOIN.join(names)
+
+static func _plural_lower(item_name: String) -> String:
+	var word := item_name.to_lower()
+	return word if word.ends_with("s") else word + "s"
+
+## `850–1,300 soldiers · mostly spears, some bows` for a sighted army (the arms part drops when no weapons are known).
+static func soldiers_line(army: Dictionary) -> String:
+	var low := sighted_low(army)
+	var high := sighted_high(army)
+	var count := ENEMY_SOLDIERS_ONE if high == 1 and low >= high else ENEMY_SOLDIERS_FORMAT % grouped_range(low, high)
+	var arms := arms_text(army.get(SIGHTED_WEAPONS_KEY, [])) if bool(army.get(SIGHTED_HAS_WEAPONS_KEY, false)) else ""
+	return count if arms == "" else ENEMY_SOLDIERS_ARMS_FORMAT % [count, arms]
+
+## The reason chips of a Readiness block: `[{text, tip, warn}]`. `wounded` and `tired` are the reasons the gauge fell.
+static func readiness_chips(wounded: int, tired: bool) -> Array:
+	var chips: Array = []
+	if wounded > 0:
+		chips.append({"text": READINESS_CHIP_WOUNDED_FORMAT % wounded, "tip": READINESS_CHIP_WOUNDED_TIP, "warn": false})
+	if tired:
+		chips.append({"text": READINESS_CHIP_TIRED, "tip": READINESS_CHIP_TIRED_TIP, "warn": false})
+	return chips

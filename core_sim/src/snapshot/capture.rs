@@ -3324,6 +3324,7 @@ pub fn capture_snapshot(
             // second axis the one wayfinding item lifts.
             equipped_expedition_sight_range: expedition_cfg.observe_sight_range as f32,
             battle: &combat_config.battle,
+            tuning: combat_config.tuning(),
         };
         // **The crafting readout's config half, resolved ONCE for the capture.** `craftOffers` is
         // bands × recipes, and everything that is a function of the recipe alone — its group, its bench
@@ -4549,6 +4550,9 @@ pub fn capture_snapshot(
                         own_bands: &own_bands,
                         oob: order_of_battle.as_deref(),
                         unit_names: &unit_names,
+                        person: creatures.get().person(),
+                        tuning: &combat_config.tuning(),
+                        fauna: Some(&fauna_config),
                     },
                     &combat_config.battle,
                 )
@@ -4615,13 +4619,37 @@ pub fn capture_snapshot(
                         size_low: army.size_low,
                         size_high: army.size_high,
                         certainty: army.certainty,
-                        weapons: army
-                            .weapons
+                        weapons: {
+                            let mut by_item: std::collections::BTreeMap<&str, u32> =
+                                std::collections::BTreeMap::new();
+                            for held in &army.weapons {
+                                *by_item.entry(held.item.as_str()).or_default() += held.count;
+                            }
+                            by_item
+                                .into_iter()
+                                .map(|(item, count)| sim_runtime::SightedWeaponState {
+                                    item: item.to_string(),
+                                    name: equipment_config.item_display_name(item).to_string(),
+                                    count,
+                                })
+                                .collect()
+                        },
+                        has_strength: army.weapons_seen_turn.is_some(),
+                        strength_low: army.strength_low,
+                        strength_high: army.strength_high,
+                        has_readiness: army.wounded_seen_turn.is_some(),
+                        readiness: army.readiness,
+                        readiness_word: army.readiness_word.clone(),
+                        fatigue: army.fatigue,
+                        made_out: army.made_out,
+                        chain: army
+                            .chain
                             .iter()
-                            .map(|(item, count)| sim_runtime::SightedWeaponState {
-                                item: item.clone(),
-                                name: equipment_config.item_display_name(item).to_string(),
-                                count: *count,
+                            .map(|leader| sim_runtime::SightedLeaderState {
+                                unit: leader.unit.0,
+                                name: leader.name.clone(),
+                                level: leader.level,
+                                level_word: leader.level_word.clone(),
                             })
                             .collect(),
                         has_weapons: army.weapons_seen_turn.is_some(),
@@ -4688,6 +4716,15 @@ pub fn capture_snapshot(
                                                         wear,
                                                         allocation,
                                                     ),
+                                                )
+                                            })
+                                            .unwrap_or_default(),
+                                        weapons: band_equipment
+                                            .map(|wear| {
+                                                crate::battle::camp_weapons(
+                                                    &equipment_config,
+                                                    wear,
+                                                    allocation,
                                                 )
                                             })
                                             .unwrap_or_default(),
@@ -4760,6 +4797,34 @@ pub fn capture_snapshot(
                             ))
                         })
                         .collect();
+                // **Each away unit's weapons**: everything its party's own pack holds.
+                let away_weapons: std::collections::BTreeMap<
+                    crate::army::UnitId,
+                    Vec<crate::battle::muster::Weapon>,
+                > = populations
+                    .iter()
+                    .filter(|(_, cohort, ..)| cohort.faction == viewer)
+                    .filter_map(|(_, _, _, _, expedition, _, _, gear, ..)| {
+                        let crate::components::ExpeditionMission::Attack { unit, .. } =
+                            &expedition?.mission
+                        else {
+                            return None;
+                        };
+                        Some((
+                            *unit,
+                            gear.map(|gear| {
+                                crate::battle::system::weapons_on_hand(
+                                    &equipment_config,
+                                    gear,
+                                    &std::collections::BTreeMap::new(),
+                                )
+                            })
+                            .unwrap_or_default(),
+                        ))
+                    })
+                    .collect();
+                let army_person = creatures.get().person();
+                let army_tuning = combat_config.tuning();
                 let in_battle = battles
                     .as_deref()
                     .map(|battles| {
@@ -4782,6 +4847,10 @@ pub fn capture_snapshot(
                         in_battle: &in_battle,
                         away_at: &away_at,
                         away_wounded: &away_wounded,
+                        away_weapons: &away_weapons,
+                        person: &army_person,
+                        tuning: &army_tuning,
+                        war: &combat_config.war,
                     },
                 )
             })
@@ -4794,7 +4863,7 @@ pub fn capture_snapshot(
                     .as_deref()
                     .map(|handle| handle.get())
                     .unwrap_or_default();
-                crate::snapshot::army::learning_state(oob, viewer, &army_cfg)
+                crate::snapshot::army::learning_state(oob, viewer, &army_cfg, &combat_config.war)
             })
             .unwrap_or_default();
         // **THE VIEWER'S PEOPLE'S TRADE HISTORY**, oldest first — another people's trades are theirs to

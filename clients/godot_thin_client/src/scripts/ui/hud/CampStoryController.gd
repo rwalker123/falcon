@@ -297,31 +297,38 @@ func _sync_surface(id: String, subject: int, model: Dictionary) -> String:
 func _militia_of(band: Dictionary) -> int:
 	return int(band.get(HudBattleVocab.MILITIA_KEY, 0))
 
+## The band's Strength as the sim states it (`camp_strength`: home guard plus the militia it would call).
+func _camp_strength(band: Dictionary) -> int:
+	return int(band.get(HudArmyVocab.BAND_CAMP_STRENGTH_KEY, 0))
+
+## The home Squads' Strength alone, without the militia (`guard_strength`): what a sally takes out.
+func _guard_strength(band: Dictionary) -> int:
+	return int(band[HudArmyVocab.BAND_GUARD_STRENGTH_KEY])
+
+## The Strength range of the enemy force `army` belongs to: the sum over its units on the hex, known only when every one is.
+func _them_strength(army: Dictionary) -> Dictionary:
+	return ArmyTree.force_strength(ArmyTree.force_members(_sighted, army))
+
 func _home_warriors(band: Dictionary) -> int:
 	return ArmyTree.camp_soldiers(_units, int(band.get("band_id", 0)))
-
-func _workers(band: Dictionary) -> int:
-	return maxi(int(band.get(HudCampStoryVocab.BAND_WORKING_AGE_KEY, 0)) - _home_warriors(band), 0)
 
 func _warning_model(army: Dictionary, band: Dictionary) -> Dictionary:
 	var camp := String(army.get(HudCampStoryVocab.SIGHTED_TOWARD_NAME_KEY, ""))
 	var away := int(army.get(HudCampStoryVocab.SIGHTED_HEXES_AWAY_KEY, 0))
 	var turns := int(army.get(HudCampStoryVocab.SIGHTED_TURNS_TO_REACH_KEY, 0))
 	var unit_name := String(army.get("unit_name", ""))
-	var size := HudArmyVocab.sighted_high(army)
 	var size_text := HudArmyVocab.sighted_count_text(army)
 	var reach := HudCampStoryVocab.SAW_REACH_NEXT if turns <= 1 \
 		else HudCampStoryVocab.SAW_REACH_FORMAT % turns
 	var unit := int(army.get("unit", 0))
-	var odds := HudCampStoryVocab.odds(HudCampStoryVocab.CHOICE_HOLD, _home_warriors(band), _workers(band), size,
-		_militia_of(band))
+	var odds := HudCampStoryVocab.odds(HudCampStoryVocab.CHOICE_HOLD, _camp_strength(band), _guard_strength(band), _them_strength(army))
 	return {
 		CampThreatCard.M_MODE: CampThreatCard.MODE_WARNING,
 		CampThreatCard.M_HEADLINE: (HudCampStoryVocab.WARNING_HEADLINE_FORMAT % [_with_people(army, unit_name), away, camp])
 			if away > 1 else (HudCampStoryVocab.WARNING_HEADLINE_ADJACENT_FORMAT % [_with_people(army, unit_name), camp]),
 		CampThreatCard.M_SAW: HudCampStoryVocab.SAW_FORMAT % [size_text, camp, reach],
 		CampThreatCard.M_ODDS: odds,
-		CampThreatCard.M_THEM_TEXT: HudCampStoryVocab.ODDS_THEM_FORMAT % size_text,
+		CampThreatCard.M_THEM_TEXT: String(odds["them_text"]),
 		CampThreatCard.M_ARMY_UNIT: unit,
 		CampThreatCard.M_SCOUTS_DONE: _scouted.has(unit),
 		CampThreatCard.M_SCOUTS_FREE: _spare_of(band) > 0,
@@ -334,10 +341,9 @@ func _with_people(army: Dictionary, unit_name: String) -> String:
 func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 	var band_id := int(band.get("band_id", 0))
 	var choice := String(_choices.get(band_id, HudCampStoryVocab.CHOICE_HOLD))
-	var size := HudArmyVocab.sighted_high(army)
-	var size_text := HudArmyVocab.sighted_count_text(army)
 	var warriors := _home_warriors(band)
 	var effective := choice
+	var odds := HudCampStoryVocab.odds(effective, _camp_strength(band), _guard_strength(band), _them_strength(army))
 	var subs: Dictionary = HudCampStoryVocab.CHOICE_SUBS.duplicate()
 	subs[HudCampStoryVocab.CHOICE_HOLD] = String(subs[HudCampStoryVocab.CHOICE_HOLD]) % warriors
 	return {
@@ -350,8 +356,8 @@ func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 			else HudCampStoryVocab.GATES_SUB,
 		CampThreatCard.M_CHOICE: effective,
 		CampThreatCard.M_CHOICE_SUBS: subs,
-		CampThreatCard.M_ODDS: HudCampStoryVocab.odds(effective, warriors, _workers(band), size, _militia_of(band)),
-		CampThreatCard.M_THEM_TEXT: HudCampStoryVocab.ODDS_THEM_FORMAT % size_text,
+		CampThreatCard.M_ODDS: odds,
+		CampThreatCard.M_THEM_TEXT: String(odds["them_text"]),
 		CampThreatCard.M_ARMY_UNIT: int(army.get("unit", 0)),
 	}
 
@@ -395,7 +401,7 @@ func camp_view(army: Dictionary) -> Dictionary:
 	if band.is_empty():
 		return {}
 	return {HudArmyVocab.ENEMY_RECON_NAME_KEY: HudFormat.band_name(band),
-		HudArmyVocab.ENEMY_RECON_SOLDIERS_KEY: _home_warriors(band)}
+		HudArmyVocab.ENEMY_RECON_STRENGTH_KEY: int(band.get(HudArmyVocab.BAND_CAMP_STRENGTH_KEY, 0))}
 
 ## The camp that would send recon after this army: the one it closes on, else the one it stands near, else the nearest.
 func _recon_band(army: Dictionary) -> Dictionary:

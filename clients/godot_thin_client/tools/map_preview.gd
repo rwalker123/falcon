@@ -729,6 +729,7 @@ const WATCHDOG_PROGRESS_METHOD := "note_progress"
 var _watchdog: Node = null
 
 func _ready() -> void:
+	HudArmyVocab.apply_learning(ArmyFx.levers())
 	# ⛔ **THE RUN OWNS THE POINTER** — a pixel harness must open a REAL window, and a
 	# real window receives the human's mouse. See `tools/harness_window.gd`.
 	HarnessWindow.seal_from_real_mouse(get_window())
@@ -7487,6 +7488,7 @@ func _source_list_states() -> void:
 # ---- THE EXCHANGE NETWORK (issue #624) -----------------------------------------------------------
 ## `ui_preview`'s band fixtures, for `transfer_crossing` — the one crossing-row shape both harnesses
 ## stage, so a fixture here cannot drift from the decoder's.
+const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const EXCHANGE_BAND_FX := preload("res://tools/ui_preview/fixtures_band.gd")
 ## Three of the player's camps pooling in one network, plus another people's camp a shipment reaches.
 ## GIVER pays into the pool, TAKER draws from it, EVEN moves less than the readout can state.
@@ -9129,12 +9131,14 @@ func _city_guard_state() -> void:
 		(_map.home_guard_badges() as Dictionary).has(millstone_tile))
 	var emptied := _city_guard_army()
 	(emptied[3] as Dictionary)["warriors"] = 0
+	(emptied[3] as Dictionary)["readiness"] = 0.0
+	(emptied[3] as Dictionary)["strength"] = 0
 	_map.set_army_units(emptied)
 	_map.queue_redraw()
 	await _settle()
 	var empty_badge: Dictionary = (_map.home_guard_badges() as Dictionary).get(millstone_tile, {})
-	_assert_map("city guard - an emptied Ten at home (0 standing, 6 wanted) still draws a row, CRITICAL (%s)" % [empty_badge.get("readiness", "none")],
-		not empty_badge.is_empty() and int(empty_badge["readiness"]) == HudArmyVocab.READINESS_CRITICAL)
+	_assert_map("city guard - an emptied Ten at home (0 standing, 6 wanted) still draws a row, Battered (%s)" % [empty_badge.get("readiness", "none")],
+		not empty_badge.is_empty() and int(empty_badge["readiness"]) == HudArmyVocab.READINESS_BATTERED)
 	var unasked := _city_guard_army()
 	(unasked[3] as Dictionary)["warriors"] = 0
 	(unasked[3] as Dictionary)["soldiers_want"] = 0
@@ -9182,50 +9186,53 @@ func _guard_unit(id: int, kind: String, parent: int, tile: Vector2i, warriors: i
 	# As the wire sends it: the sim states supply only for a unit on a march, so a unit at home is `in_supply` false.
 	unit["in_supply"] = in_supply if in_supply != null else HudArmyVocab.is_away(unit)
 	unit["requested"] = [{"item": GUARD_ITEM, "requested": GUARD_ITEM_REQUESTED, "is_default": true, "has": has}]
+	# What the sim states (#1003): Strength is the soldiers on the roll here, and Readiness the share of them standing.
+	var standing := clampf(float(warriors) / float(want), 0.0, 1.0) if want > 0 else 1.0
+	unit["strength"] = warriors
+	unit["readiness"] = standing
+	unit["readiness_word"] = _readiness_word(standing)
 	return unit
+
+func _readiness_word(share: float) -> String:
+	return String(HudArmyVocab.READINESS_WORDS[HudArmyVocab.readiness_tier(share)]).to_lower()
 
 func _guard_root() -> Dictionary:
 	return _symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 120, 4)
 
-func _readiness_of(warriors: int, want: int, has: int = GUARD_ITEM_REQUESTED, in_supply: Variant = null,
-		status: String = "home") -> int:
-	return ArmyTree.readiness([_guard_unit(50, "squad", 1, Vector2i.ZERO, warriors, want, 0, status, 7, in_supply, has)])
+func _readiness_unit(readiness: float, strength: int) -> Dictionary:
+	var unit := _guard_unit(50, "squad", 1, Vector2i.ZERO, strength, strength, 0, "home", 7)
+	unit["readiness"] = readiness
+	unit["readiness_word"] = _readiness_word(readiness)
+	return unit
 
 func _assert_readiness_rule() -> void:
-	var ready := HudArmyVocab.READINESS_READY
-	var short := HudArmyVocab.READINESS_SHORT
-	var critical := HudArmyVocab.READINESS_CRITICAL
-	_assert_map("readiness - staffed, armed and in supply is READY", _readiness_of(10, 10) == ready)
-	_assert_map("readiness - more soldiers than wanted is READY", _readiness_of(12, 10) == ready)
-	_assert_map("readiness - short of soldiers but above the cut is SHORT", _readiness_of(7, 10) == short)
-	_assert_map("readiness - short of soldiers below the cut is CRITICAL", _readiness_of(4, 10) == critical)
-	_assert_map("readiness - exactly the cut is SHORT, not CRITICAL",
-		_readiness_of(int(HudArmyVocab.READINESS_CRITICAL_CUT * GUARD_WANT), GUARD_WANT) == short)
-	_assert_map("readiness - a staffed, armed home guard the wire sends with in_supply false is READY",
-		not bool(_guard_unit(50, "squad", 1, Vector2i.ZERO, 10, 10, 0, "home", 7)["in_supply"]) and _readiness_of(10, 10) == ready)
-	_assert_map("readiness - an away unit out of supply is CRITICAL whatever the rest",
-		_readiness_of(10, 10, GUARD_ITEM_REQUESTED, false, "marching") == critical)
-	_assert_map("readiness - an away unit in supply is READY", _readiness_of(10, 10, GUARD_ITEM_REQUESTED, true, "marching") == ready)
-	_assert_map("readiness - short of weapons above the cut is SHORT", _readiness_of(10, 10, 3) == short)
-	_assert_map("readiness - short of weapons below the cut is CRITICAL", _readiness_of(10, 10, 2) == critical)
-	_assert_map("readiness - a weapon held beyond the request counts as the request", _readiness_of(10, 10, 9) == ready)
-	_assert_map("readiness - a want of 0 asks for nothing and is READY, with no division by zero", _readiness_of(0, 0) == ready)
-	var bare := _guard_unit(51, "squad", 1, Vector2i.ZERO, 10, 10, 0, "home", 7)
-	bare["requested"] = []
-	_assert_map("readiness - no equipment requested counts as full", ArmyTree.readiness([bare]) == ready)
-	var pair := [_guard_unit(52, "squad", 1, Vector2i.ZERO, 10, 10, 0, "home", 7),
-		_guard_unit(53, "squad", 1, Vector2i.ZERO, 5, 10, 0, "home", 7)]
-	_assert_map("readiness - a set pools its soldiers: 15 of 20 is SHORT", ArmyTree.readiness(pair) == short)
+	var fresh := HudArmyVocab.READINESS_FRESH
+	var worn := HudArmyVocab.READINESS_WORN
+	var battered := HudArmyVocab.READINESS_BATTERED
+	_assert_map("readiness - a unit at or above the fresh cut is Fresh", ArmyTree.readiness_tier([_readiness_unit(1.0, 10)]) == fresh
+		and ArmyTree.readiness_tier([_readiness_unit(HudArmyVocab.readiness_fresh_at, 10)]) == fresh)
+	_assert_map("readiness - between the cuts is Worn", ArmyTree.readiness_tier([_readiness_unit(0.6, 10)]) == worn
+		and ArmyTree.readiness_tier([_readiness_unit(HudArmyVocab.readiness_worn_at, 10)]) == worn)
+	_assert_map("readiness - under the worn cut is Battered", ArmyTree.readiness_tier([_readiness_unit(0.3, 10)]) == battered)
+	_assert_map("readiness - a set weighs by Strength: a big fresh unit outweighs a small battered one",
+		ArmyTree.readiness_tier([_readiness_unit(1.0, 90), _readiness_unit(0.0, 10)]) == fresh)
+	_assert_map("readiness - and the other way round the battered one carries it",
+		ArmyTree.readiness_tier([_readiness_unit(1.0, 10), _readiness_unit(0.0, 90)]) == battered)
+	var warned := _readiness_unit(0.6, 10)
+	warned["near_breaking"] = true
+	warned["in_supply"] = false
+	_assert_map("readiness - the warning flags (Near breaking, out of supply) do not move the tier",
+		ArmyTree.readiness_tier([warned]) == worn)
 
 ## The three camps (ready, short, critical) with a field unit of each beside them and one enemy: the frames the colours are
-## judged on. Camp 0 holds one Ten at home, camp 1 a Hundred whose two Tens are home, camp 2 one Ten far under strength.
+## judged on. Camp 0 holds one Ten at home, camp 1 a Hundred whose two Tens are home at half and six tenths fit (Worn), camp 2 one Ten far under strength.
 func _readiness_army(warriors: int = GUARD_WANT) -> Array:
 	var army: Array = [_guard_root()]
 	army.append(_guard_unit(GUARD_HOME_SQUAD_ID, "squad", 1, GUARD_CAMP_TILES[0], warriors, GUARD_WANT,
 		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[0]))
 	army.append(_guard_unit(GUARD_HUNDRED_ID, "unit", 1, GUARD_CAMP_TILES[1], GUARD_WANT + 6, GUARD_WANT * 2,
 		GUARD_UNIT_LEVEL_HUNDRED, "home", GUARD_BAND_IDS[1]))
-	army.append(_guard_unit(GUARD_TEN_A_ID, "squad", GUARD_HUNDRED_ID, GUARD_CAMP_TILES[1], GUARD_WANT, GUARD_WANT,
+	army.append(_guard_unit(GUARD_TEN_A_ID, "squad", GUARD_HUNDRED_ID, GUARD_CAMP_TILES[1], GUARD_WANT / 2, GUARD_WANT,
 		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[1]))
 	army.append(_guard_unit(GUARD_TEN_B_ID, "squad", GUARD_HUNDRED_ID, GUARD_CAMP_TILES[1], 6, GUARD_WANT,
 		GUARD_UNIT_LEVEL_TEN, "home", GUARD_BAND_IDS[1]))
@@ -9317,7 +9324,7 @@ func _home_guard_badge_states() -> void:
 		marks[0] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_TEN) and marks[1] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_HUNDRED)
 		and marks[2] == ArmyTree.level_mark(GUARD_UNIT_LEVEL_XX))
 	_assert_map("home guard - the shields fill green, yellow, red by readiness (got %s)" % [readiness],
-		readiness == [HudArmyVocab.READINESS_READY, HudArmyVocab.READINESS_SHORT, HudArmyVocab.READINESS_CRITICAL])
+		readiness == [HudArmyVocab.READINESS_FRESH, HudArmyVocab.READINESS_WORN, HudArmyVocab.READINESS_BATTERED])
 	_assert_map("home guard - the fills are the HudStyle colours",
 		(badges[GUARD_CAMP_TILES[0]]["fill"] as Color) == HudStyle.HEALTHY
 		and (badges[GUARD_CAMP_TILES[1]]["fill"] as Color) == HudStyle.WARN
@@ -9335,7 +9342,7 @@ func _home_guard_badge_states() -> void:
 	_assert_map("field symbols - readiness is green, yellow, red",
 		[int(field[0].get(UnitSymbolRenderer.SPEC_READINESS, -2)), int(field[1].get(UnitSymbolRenderer.SPEC_READINESS, -2)),
 			int(field[2].get(UnitSymbolRenderer.SPEC_READINESS, -2))]
-		== [HudArmyVocab.READINESS_READY, HudArmyVocab.READINESS_SHORT, HudArmyVocab.READINESS_CRITICAL])
+		== [HudArmyVocab.READINESS_FRESH, HudArmyVocab.READINESS_WORN, HudArmyVocab.READINESS_BATTERED])
 	_assert_map("field symbols - the bar is warriors over wanted (1.0, 0.7, 0.3)",
 		is_equal_approx(float(field[0].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 1.0)
 		and is_equal_approx(float(field[1].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)), 0.7)

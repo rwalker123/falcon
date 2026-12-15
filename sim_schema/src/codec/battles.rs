@@ -101,6 +101,7 @@ fn create_groups<'a>(
                     unitId: group.unit_id,
                     unitName: Some(unit_name),
                     unitFaction: group.unit_faction,
+                    strength: group.strength,
                 },
             )
         })
@@ -248,6 +249,7 @@ fn decode_group(group: fb::BattleGroupState<'_>) -> BattleGroupState {
         unit_id: group.unitId(),
         unit_name: text(group.unitName()),
         unit_faction: group.unitFaction(),
+        strength: group.strength(),
         contingents: map_rows(group.contingents(), |c| BattleContingentState {
             weapon: text(c.weapon()),
             tier: text(c.tier()),

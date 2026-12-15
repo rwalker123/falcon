@@ -272,6 +272,10 @@ static func army_learning(ladder: Array, learned_level: int, battles_to_next: in
 		"guard_cap_tribe": cap_tribe,
 		"guard_cap_city": cap_city,
 		"ladder": ladder.duplicate(),
+		"intel_weapons_tiles": 2,
+		"intel_wounded_tiles": 1,
+		"readiness_fresh_at": 0.8,
+		"readiness_worn_at": 0.5,
 	}
 
 ## Decimal ladder, `Squad` and `Ten` known, `Hundred` one battle in (2 to go of 3).

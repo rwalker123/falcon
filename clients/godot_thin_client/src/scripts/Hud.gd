@@ -1635,6 +1635,8 @@ func battles() -> BattleController:
 
 ## The snapshot's `army` section (the viewer's own order of battle). Reached BY NAME from `Main`.
 func update_army_learning(learning: Variant) -> void:
+    if learning is Dictionary and not (learning as Dictionary).is_empty():
+        HudArmyVocab.apply_learning(learning)
     _order_of_battle.update_learning(learning)
     # The knowledge screen's Unit sizes domain is built off the same section.
     if _knowledge != null:

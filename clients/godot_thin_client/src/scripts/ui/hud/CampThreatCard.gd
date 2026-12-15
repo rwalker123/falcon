@@ -172,7 +172,12 @@ func _build_odds(model: Dictionary) -> Control:
 	var bar := OddsBar.new()
 	bar.name = "OddsBar"
 	bar.you = float(odds.get("you", 1.0))
-	bar.them = float(odds.get("them", 1.0))
+	bar.them_known = bool(odds.get("them_known", false))
+	bar.them_low = float(odds.get("them_low", 0.0))
+	bar.them_high = float(odds.get("them_high", 0.0))
+	bar.tooltip_text = HudCampStoryVocab.ODDS_BAR_TOOLTIP if bar.them_known \
+		else HudCampStoryVocab.ODDS_BAR_UNKNOWN_TOOLTIP % HudArmyVocab.intel_weapons_tiles
+	bar.mouse_filter = Control.MOUSE_FILTER_PASS
 	bar.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.BAR_HEIGHT)
 	column.add_child(bar)
 	var captions := HBoxContainer.new()
@@ -260,17 +265,26 @@ func _build_choices(model: Dictionary) -> Control:
 		grid.add_child(card)
 	return grid
 
-## Two flexes side by side: the viewer's blue, then theirs in red.
+## Two parts side by side on one Strength scale: the viewer's blue, then theirs in red, solid to their low end and striped to
+## their high end. With their Strength unknown, ours takes half the bar and theirs is a `?`.
 class OddsBar extends Control:
+	const STRIPE_STEP := 5.0
+	const STRIPE_WIDTH := 1.2
+	## Their part's empty ground is their red, darkened by this.
+	const TRACK_DARKEN := 0.62
+	const MARK_BASELINE_INSET := 2.0
 	var you := 1.0
-	var them := 1.0
+	var them_known := false
+	var them_low := 0.0
+	var them_high := 0.0
 
 	func _draw() -> void:
-		var total := maxf(you + them, HudCampStoryVocab.ODDS_MIN)
-		var you_w := size.x * maxf(you, HudCampStoryVocab.ODDS_MIN) / total
+		var mine := maxf(you, HudCampStoryVocab.ODDS_MIN)
+		var total := mine + (them_high if them_known else mine)
+		var you_w := size.x * mine / maxf(total, HudCampStoryVocab.ODDS_MIN)
 		var round_box := StyleBoxFlat.new()
 		round_box.set_corner_radius_all(HudCampStoryVocab.BAR_RADIUS)
-		round_box.bg_color = HudStyle.DANGER
+		round_box.bg_color = HudStyle.LINE_SOFT if not them_known else HudStyle.DANGER.darkened(TRACK_DARKEN)
 		draw_style_box(round_box, Rect2(Vector2.ZERO, size))
 		if you > HudCampStoryVocab.ODDS_MIN:
 			var blue := StyleBoxFlat.new()
@@ -278,3 +292,16 @@ class OddsBar extends Control:
 			blue.corner_radius_top_left = HudCampStoryVocab.BAR_RADIUS
 			blue.corner_radius_bottom_left = HudCampStoryVocab.BAR_RADIUS
 			draw_style_box(blue, Rect2(0.0, 0.0, you_w, size.y))
+		if not them_known:
+			var font := get_theme_default_font()
+			var mark := HudCampStoryVocab.ODDS_UNKNOWN_MARK
+			var width := font.get_string_size(mark, HORIZONTAL_ALIGNMENT_LEFT, -1, HudCampStoryVocab.ODDS_UNKNOWN_FONT).x
+			draw_string(font, Vector2(you_w + (size.x - you_w - width) * 0.5, size.y - MARK_BASELINE_INSET), mark,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, HudCampStoryVocab.ODDS_UNKNOWN_FONT, HudStyle.INK_DIM)
+			return
+		var low_w := size.x * them_low / maxf(total, HudCampStoryVocab.ODDS_MIN)
+		draw_rect(Rect2(you_w, 0.0, low_w, size.y), HudStyle.DANGER)
+		var x := you_w + low_w + STRIPE_STEP * 0.5
+		while x < size.x:
+			draw_line(Vector2(x, 0.0), Vector2(x, size.y), HudStyle.DANGER, STRIPE_WIDTH)
+			x += STRIPE_STEP

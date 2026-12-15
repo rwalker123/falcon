@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 83
+const EXPECTED_CHECKPOINTS := 87
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -127,6 +127,29 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 		HudFormat.band_name({"name": "Saltmarch", "is_expedition": true, "expedition_mission": "scout"}).contains("Scout"))
 	h._assert_hud("warning: the map has a reach ring and an arrow for it", story.map_story()["closing"].size() == 1)
 	await h._save("camp_warning")
+	var odds_bar = card.find_child("OddsBar", true, false)
+	h._assert_hud("warning: the odds compare Strength, theirs a range (%s / %s)" % [
+			(card.find_child("YouText", true, false) as Label).text, (card.find_child("ThemText", true, false) as Label).text],
+		odds_bar.you == float(StoryFx.CAMP_STRENGTH) and odds_bar.them_known
+		and odds_bar.them_low == float(StoryFx.ENEMY_STRENGTH_LOW) and odds_bar.them_high == float(StoryFx.ENEMY_STRENGTH_HIGH)
+		and (card.find_child("YouText", true, false) as Label).text == "You: %d strength" % StoryFx.CAMP_STRENGTH
+		and (card.find_child("ThemText", true, false) as Label).text == "Them: %d–%d strength" % [
+			StoryFx.ENEMY_STRENGTH_LOW, StoryFx.ENEMY_STRENGTH_HIGH])
+	# Their Strength unread: ours is drawn and theirs is a `?`.
+	var unseen_arms := StoryFx.sighted(band_id, 3, false)
+	(unseen_arms[0] as Dictionary)["has_strength"] = false
+	h._hud.update_sighted_armies(unseen_arms)
+	await h._settle()
+	card = story.threat_card()
+	odds_bar = card.find_child("OddsBar", true, false)
+	h._assert_hud("warning: their unread Strength is a ? with the not-enough-to-judge tooltip, ours still drawn",
+		not odds_bar.them_known and odds_bar.you == float(StoryFx.CAMP_STRENGTH)
+		and (card.find_child("ThemText", true, false) as Label).text == HudCampStoryVocab.ODDS_THEM_UNKNOWN
+		and odds_bar.tooltip_text.contains("not enough to judge"))
+	await h._save("camp_warning_odds_unknown")
+	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 3, false))
+	await h._settle()
+	card = story.threat_card()
 	_assert_see_army_link(card, "warning")
 	h._hud.update_pending_forks([])
 	h._assert_hud("warning: there is no Ready the militia button", card.find_child("ReadyMilitia", true, false) == null)
@@ -179,6 +202,12 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 		_orders.size() == 1 and int(_orders[0].get(HudArmyVocab.PAYLOAD_ENEMY, 0)) == StoryFx.ENEMY_UNIT)
 	await h._settle()
 	await h._save("camp_gates_sally")
+	var sally := HudCampStoryVocab.odds(HudCampStoryVocab.CHOICE_SALLY, StoryFx.CAMP_STRENGTH, StoryFx.GUARD_STRENGTH, {})
+	var hold := HudCampStoryVocab.odds(HudCampStoryVocab.CHOICE_HOLD, StoryFx.CAMP_STRENGTH, StoryFx.GUARD_STRENGTH, {})
+	h._assert_hud("gates: a sally's odds use guard_strength (%d), hold's use camp_strength (%d)" % [
+			StoryFx.GUARD_STRENGTH, StoryFx.CAMP_STRENGTH],
+		sally["you"] == float(StoryFx.GUARD_STRENGTH) and hold["you"] == float(StoryFx.CAMP_STRENGTH)
+		and String(sally["you_text"]).contains(str(StoryFx.GUARD_STRENGTH)))
 	# A band with one Squad home and one already marching: the sally sends only the home one.
 	var roster := StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home")
 	var marching: Dictionary = (roster[1] as Dictionary).duplicate()

@@ -1136,6 +1136,7 @@ fn seed_snapshot() -> WorldSnapshot {
     s.sighted_armies = rows();
     for army in &mut s.sighted_armies {
         army.weapons = rows();
+        army.chain = rows();
     }
     s.occupations = rows();
     // The viewer's naming ladder, a repeated string field the guard cannot exercise empty.

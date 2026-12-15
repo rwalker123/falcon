@@ -1214,6 +1214,9 @@ pub(crate) struct BandKitLevers<'a> {
     pub(crate) equipped_expedition_sight_range: f32,
     /// `combat_config.json` -> `battle` - the levers the Warrior card's muster readout is priced at.
     pub(crate) battle: &'a crate::combat_config::BattleConfig,
+    /// The combat tuning a soldier's worth is priced at (`CombatConfig::tuning`) - the Strength the
+    /// Warrior card's camp reading is read through.
+    pub(crate) tuning: crate::combat::CombatTuning,
 }
 
 /// **The two configs an assigned hunt row's useful-crew cap needs beyond the band's own gear** —
@@ -2506,6 +2509,35 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         )),
         _ => None,
     };
+    // **THE CAMP'S STRENGTH**: read from the same inputs the card's preview is.
+    let camp_strength = allocation
+        .filter(|_| expedition.is_none())
+        .map_or(0, |alloc| {
+            crate::battle::camp_strength_of(
+                kit_levers.config,
+                kit_levers.battle,
+                kit_levers.person_intrinsic,
+                &kit_levers.tuning,
+                cohort,
+                alloc,
+                camp_orders,
+                Some(&kit),
+            )
+            .round() as u32
+        });
+    // **THE HOME GUARD'S STRENGTH** - the same function and inputs, the militia left at home.
+    let guard_strength = allocation
+        .filter(|_| expedition.is_none())
+        .map_or(0, |alloc| {
+            crate::battle::guard_strength_of(
+                kit_levers.config,
+                kit_levers.person_intrinsic,
+                &kit_levers.tuning,
+                alloc,
+                Some(&kit),
+            )
+            .round() as u32
+        });
     // **WHAT EVERY OFFERED KIT WOULD GRANT THIS BAND, at its live wear** — the picker's real
     // numbers, resolved here so the client never steps a tier down for itself.
     //
@@ -3968,6 +4000,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         war_party_max: warrior_card.as_ref().map_or(0, |(alloc, _)| {
             crate::army::march::war_party_limit_of(alloc, cohort).max()
         }),
+        camp_strength,
+        guard_strength,
         spare_workers: warrior_card.as_ref().map_or(0, |(alloc, _)| {
             crate::army::march::war_party_limit_of(alloc, cohort).spare
         }),
@@ -4406,6 +4440,7 @@ mod tests {
                 .range_past_local_max,
             equipped_expedition_sight_range: crate::expedition_config::ExpeditionConfig::builtin()
                 .observe_sight_range as f32,
+            tuning: combat.tuning(),
         }
     }
 
