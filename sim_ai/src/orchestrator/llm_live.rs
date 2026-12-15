@@ -32,7 +32,7 @@ use tracing::{info, warn};
 
 use super::constant::ConstantStance;
 use super::llm::{
-    band_reports, digest, llm_plan_schema_text, parse_reply, LlmPlan, StanceScores,
+    band_reports, digest, llm_plan_schema_text, parse_reply, LlmPlan, PlanShown, StanceScores,
     INCOME_GOAL_MAX, INCOME_GOAL_MIN, PRIORITY_MAX, PRIORITY_MIN, REASON_MAX_CHARS,
     RUNWAY_GOAL_MAX, RUNWAY_GOAL_MIN, SHARE_MAX, SHARE_MIN, STANCE_SCORE_MAX, STANCE_SCORE_MIN,
     SYSTEM_PROMPT,
@@ -576,6 +576,8 @@ pub struct LlmOrchestrator {
     source: Source,
     /// The plan in force *before* any alarm shift — what a re-plan on an alarm starts from.
     base: Option<Plan>,
+    /// The turn the stance in force was taken up — what the model is shown beside it.
+    stance_since: Option<u64>,
     last_ask_tick: Option<u64>,
     /// The alarm kinds the previous `plan` call carried, for the rising edge.
     previous_alarms: BTreeSet<&'static str>,
@@ -626,6 +628,7 @@ impl LlmOrchestrator {
             reply_wait: Duration::from_secs_f32(tuning.reply_wait_seconds),
             source,
             base: None,
+            stance_since: None,
             last_ask_tick: None,
             previous_alarms: BTreeSet::new(),
             pending: None,
@@ -691,6 +694,13 @@ impl LlmOrchestrator {
     /// Adopt `plan` as the plan in force, with `alarms` answered by the budget shift. Returns the
     /// plan to hand the brain.
     fn adopt(&mut self, plan: Plan, alarms: &[Alarm]) -> Plan {
+        if self
+            .base
+            .as_ref()
+            .is_none_or(|held| held.stance != plan.stance)
+        {
+            self.stance_since = Some(plan.since_turn);
+        }
         self.base = Some(plan.clone());
         self.shifted(plan, alarms)
     }
@@ -774,12 +784,21 @@ impl LlmOrchestrator {
         tick: u64,
     ) -> Plan {
         let bands = band_reports(view, memory, self.faction, profile);
+        // Only the stance in force is shown, never the numbers: shown the whole plan, a model
+        // copies it, and the stance is the one part of the plan a model should weigh keeping.
+        let shown = match (&self.base, self.stance_since) {
+            (Some(held), Some(since)) => PlanShown::Stance {
+                stance: held.stance,
+                since,
+            },
+            _ => PlanShown::Nothing,
+        };
         let prompt = digest(
             view,
             self.faction,
             &self.profile_id,
             profile,
-            None,
+            shown,
             alarms,
             &bands,
         );
@@ -913,6 +932,7 @@ impl Orchestrator for LlmOrchestrator {
 
     fn forget_after(&mut self, _tick: u64) {
         self.base = None;
+        self.stance_since = None;
         self.pending = None;
         self.last_ask_tick = None;
         self.previous_alarms.clear();
@@ -1247,6 +1267,29 @@ mod tests {
             .unwrap()
             .starts_with(ERROR_PARSE));
         assert_eq!(records[0].raw.as_deref(), Some("not json"));
+    }
+
+    /// The first ask shows no plan; every later ask shows the stance in force and the turn it
+    /// was taken up, and never the plan's numbers.
+    #[test]
+    fn later_asks_show_the_stance_in_force_and_not_the_numbers() {
+        let mut orchestrator = replaying(vec![
+            recorded(1, &calm_reply()),
+            recorded(1 + CADENCE, &calm_reply()),
+        ]);
+        plan_at(&mut orchestrator, 1, &[]).unwrap();
+        plan_at(&mut orchestrator, 1 + CADENCE, &[]).unwrap();
+        let prompts: Vec<String> = llm_records(&mut orchestrator)
+            .into_iter()
+            .map(|r| r.prompt)
+            .collect();
+        assert!(prompts[0].contains(super::super::llm::NO_PLAN_YET));
+        assert!(
+            prompts[1].contains("Stance in force: consolidate, held since turn 1."),
+            "{}",
+            prompts[1]
+        );
+        assert!(!prompts[1].contains("worker_share"));
     }
 
     /// A missed reply plays the rules' budgets and goals but not their stance: a stance the

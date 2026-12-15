@@ -2035,8 +2035,9 @@ decision path.
     and with it;
   - people, land and knowledge;
   - the alarms since the last plan;
-  - the plan in force with its reason, or `NO_PLAN_YET` (*"Not shown: choose the plan this
-    situation calls for."*) when none is shown.
+  - the plan in force, as `PlanShown` says: `Whole(plan, reason)`, `Stance { stance, since }`
+    (*"Stance in force: expand, held since turn 12. The rest of the plan is not shown …"*), or
+    `Nothing` (`NO_PLAN_YET`, *"Not shown: choose the plan this situation calls for."*).
 - **`Food::split_option`** is *split to feed*'s site search without its need gate. It returns a
   `SplitOption { target, distance, crew, far, child_net_per_turn, child_trough, parent_before,
   parent_after, horizon }` or a `NoSplit`
@@ -2111,6 +2112,14 @@ and `outfit` — **outfit is always delegated unchanged**; the model never sees 
   (`shift_for_alarms`, source `llm_alarm`), so `orchestrator.alarm_latency_turns` reads as it does
   for the constant orchestrator. With no alarm and no ask nothing changes; the next cadence plan
   reverts a shifted one.
+- **What it shows.** The digest of the band's frame with `band_reports`, and of the plan in
+  force **only the stance and the turn it was taken up** (`PlanShown::Stance`; the first ask,
+  `Nothing`). Shown the whole plan, every model in the probe copied it, so the numbers are never
+  shown. Showing the stance does not make it stick: on the rover's eight bench seeds
+  `orchestrator.stance_switches_per_100_turns` summed to 53 with nothing shown and 90 with the
+  stance shown, about one switch every nine turns per seed. The switches follow the situation:
+  a food deficit scores Consolidate 0.9 against Expand 0.3, a surplus the reverse. The
+  commitment margin (0.4) holds close calls (0.85 against 0.9), not swings that large.
 - **How it asks.** One worker thread per orchestrator, spawned on the first ask, fed an `Ask {
   id, tick, system, user }` over an mpsc channel and answering `Reply { id, tick, raw, latency }`.
   The request is `POST {endpoint}/api/chat` with `model`, the system prompt and the digest as

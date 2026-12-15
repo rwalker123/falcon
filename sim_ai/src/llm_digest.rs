@@ -24,7 +24,7 @@ use crate::instruments::decisions::{DecisionRecord, Outcome, DECISIONS_FILE};
 use crate::oracle::Unasked;
 use crate::orchestrator::llm::{
     band_reports, digest, fallback_plan, llm_plan_schema_text, parse_reply, BandReport, LlmPlan,
-    SYSTEM_PROMPT,
+    PlanShown, SYSTEM_PROMPT,
 };
 use crate::orchestrator::{Alarm, Plan};
 use crate::profile::{
@@ -386,7 +386,11 @@ pub fn run_digest(args: DigestArgs) -> Result<(), DigestError> {
                 args.seat,
                 id,
                 profile,
-                (!args.no_current_plan).then_some((&plan, reason.as_str())),
+                if args.no_current_plan {
+                    PlanShown::Nothing
+                } else {
+                    PlanShown::Whole(&plan, reason.as_str())
+                },
                 &alarms,
                 &reading.bands,
             );

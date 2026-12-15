@@ -237,6 +237,19 @@ pub fn llm_plan_schema_text() -> String {
 /// The CURRENT PLAN section of a digest written with no plan shown.
 pub const NO_PLAN_YET: &str = "Not shown: choose the plan this situation calls for.";
 
+/// What a digest shows of the plan in force. A model shown the whole plan copies it (the probe:
+/// every model, every tick), so the live orchestrator shows only the stance and how long it has
+/// held — the one thing the commitment margin is meant to keep stable — and never the numbers.
+#[derive(Debug, Clone, Copy)]
+pub enum PlanShown<'a> {
+    /// Nothing: [`NO_PLAN_YET`].
+    Nothing,
+    /// The stance in force and the turn it was taken up.
+    Stance { stance: Stance, since: u64 },
+    /// The whole plan and its reason.
+    Whole(&'a Plan, &'a str),
+}
+
 /// The system prompt, for a model of about eight billion parameters.
 pub const SYSTEM_PROMPT: &str = "\
 You are the strategy layer of one people in a turn-based survival and strategy game.
@@ -499,7 +512,7 @@ pub fn digest(
     faction: u32,
     profile_id: &str,
     profile: &AiProfile,
-    plan: Option<(&Plan, &str)>,
+    plan: PlanShown<'_>,
     alarms: &[Alarm],
     bands: &[BandReport],
 ) -> String {
@@ -655,9 +668,19 @@ pub fn digest(
 
     out.push(String::new());
     out.push("CURRENT PLAN".to_owned());
-    let Some((plan, plan_reason)) = plan else {
-        out.push(NO_PLAN_YET.to_owned());
-        return out.join("\n") + "\n";
+    let (plan, plan_reason) = match plan {
+        PlanShown::Nothing => {
+            out.push(NO_PLAN_YET.to_owned());
+            return out.join("\n") + "\n";
+        }
+        PlanShown::Stance { stance, since } => {
+            out.push(format!(
+                "Stance in force: {}, held since turn {since}. The rest of the plan is not shown: choose what this situation calls for.",
+                stance.as_str()
+            ));
+            return out.join("\n") + "\n";
+        }
+        PlanShown::Whole(plan, reason) => (plan, reason),
     };
     out.push(format!("Stance {}.", plan.stance.as_str()));
     for (name, id) in [("Food", SPECIALIST_FOOD), ("Land", SPECIALIST_LAND)] {
@@ -906,7 +929,7 @@ mod tests {
                     FACTION,
                     id,
                     profile,
-                    Some((&plan, "standing plan")),
+                    PlanShown::Whole(&plan, "standing plan"),
                     &alarms,
                     &bands,
                 )
@@ -937,7 +960,15 @@ mod tests {
         // With no plan in force the section says so and names no stance, so the model's first
         // plan cannot be a copy of one it was shown.
         let (id, profile) = profiles.profiles.iter().next().expect("a shipped profile");
-        let first = digest(&view, FACTION, id, profile, None, &alarms, &[]);
+        let first = digest(
+            &view,
+            FACTION,
+            id,
+            profile,
+            PlanShown::Nothing,
+            &alarms,
+            &[],
+        );
         let section = first
             .split("CURRENT PLAN")
             .nth(1)
