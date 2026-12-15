@@ -1027,12 +1027,16 @@ func _assert_craft_usage() -> void:
 
 # ---- ART: a mark with a PNG is drawn, a mark without one falls back with no warning ------------------
 
+## A mark id no PNG will ever be shipped under: the art-less fallback is asserted on it, never on a
+## knowledge that merely has no art YET (that claim fails the day the art lands).
+const ART_ABSENT_MARK := "knowledge_mark_with_no_art"
+
 func _mark_png_exists(mark: String) -> bool:
 	return mark != "" and ResourceLoader.exists(HudSprites.SPRITE_DIR + mark + ".png")
 
 ## Every named mark resolves to a texture exactly when its PNG exists (the optional resolver never
 ## warns: the run's log is grepped for `no texture at` by the caller). At least one existing mark (so the
-## drawn path is exercised) and at least one waiting on art (so the fallback is) must be in the table.
+## drawn path is exercised) must be in the table; the fallback is asked of `ART_ABSENT_MARK`.
 func _assert_art_marks() -> void:
 	var drawn := 0
 	var waiting := 0
@@ -1046,8 +1050,11 @@ func _assert_art_marks() -> void:
 			drawn += 1
 		else:
 			waiting += 1
-	h._assert_hud("knowledge art — some marks drawn (%d) and some waiting on art (%d)" % [drawn, waiting],
-		drawn > 0 and waiting > 0)
+	# Every knowledge may carry art (the shipped set did, once the last PNG landed), so the fallback is
+	# asked of a mark that has no PNG by construction rather than of whichever one is still un-drawn.
+	h._assert_hud("knowledge art — some marks drawn (%d; %d waiting on art)" % [drawn, waiting], drawn > 0)
+	h._assert_hud("knowledge art — a mark with no PNG resolves to no texture, so the token keeps its letter",
+		HudSprites.for_mark_optional(ART_ABSENT_MARK) == null and not _mark_png_exists(ART_ABSENT_MARK))
 	h._assert_hud("knowledge art — a unit size takes the warrior mark",
 		HudKnowledgeVocab.mark_for_node({HudKnowledgeVocab.NODE_DOMAIN: HudKnowledgeVocab.DOMAIN_KEY_UNIT_SIZES})
 			== HudKnowledgeVocab.UNIT_SIZE_MARK)
