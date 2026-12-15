@@ -488,7 +488,10 @@ fn retarget(
         // keeps what it remembered; a new camp order replaces the old one.
         march.resume = match (march.target, target) {
             (_, MarchTarget::Band(_)) => None,
-            (MarchTarget::Band(_), _) => Some((march.target, march.target_name.clone())),
+            // A unit already turned for home has no march to resume.
+            (MarchTarget::Band(_), _) if march.phase != MarchPhase::Returning => {
+                Some((march.target, march.target_name.clone()))
+            }
             _ => march.resume.take(),
         };
         march.target = target;

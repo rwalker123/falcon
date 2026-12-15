@@ -2087,3 +2087,30 @@ fn the_remembered_camp_survives_a_checkpoint_and_a_save() {
     let saved = payload.sim.order_of_battle.units.get(&rig.mine).unwrap();
     assert_eq!(saved.march.as_ref().unwrap().resume, want);
 }
+
+#[test]
+fn a_recalled_unit_sent_at_an_army_has_no_camp_to_resume() {
+    let mut rig = rig();
+    let camp = position_of(&rig.app, rig.home);
+    let rival_at = east_of(&rig.app, camp, CAMP_TILES);
+    put(&mut rig.app, rig.rival, rival_at);
+    apply_unit_march(&mut rig.app.world, PLAYER, rig.mine.0, rig.rival_id.0, None)
+        .expect("the player unit marches at the rival camp");
+    begin_march(&mut rig.app, rig.mine);
+    core_sim::army::march::apply_unit_recall(&mut rig.app.world, PLAYER, rig.mine.0)
+        .expect("recalled");
+    let (scout, id) = rival_recon(&mut rig, 1);
+    sight(&mut rig.app);
+    attack(
+        &mut rig.app,
+        rig.mine,
+        core_sim::army::sighting::recon_key(id),
+    )
+    .expect("a returning unit can be turned at a recon party");
+    let march = march_of(&rig.app, rig.mine).unwrap();
+    assert!(march.resume.is_none(), "a unit sent home remembers no camp");
+    scatter(&mut rig, scout);
+    run_turn(&mut rig.app);
+    let phase = march_of(&rig.app, rig.mine).map(|m| m.phase);
+    assert!(phase == Some(MarchPhase::Returning) || phase.is_none());
+}

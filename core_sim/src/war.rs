@@ -315,7 +315,7 @@ pub fn advance_war(world: &mut World) {
         wrap: sim.map_topology.wrap_horizontal,
     };
 
-    let parties: Vec<Party> = {
+    let mut parties: Vec<Party> = {
         let mut query = world.query::<(Entity, &Expedition, &PopulationCohort)>();
         let mut found: Vec<Party> = query
             .iter(world)
@@ -338,7 +338,7 @@ pub fn advance_war(world: &mut World) {
     let tuning = movement_tuning(world);
     let mut live: BTreeMap<UnitId, ()> = BTreeMap::new();
     let mut steps: Vec<Step> = Vec::new();
-    for party in &parties {
+    for party in &mut parties {
         live.insert(party.unit, ());
         steps.extend(step_party(
             world,
@@ -349,6 +349,15 @@ pub fn advance_war(world: &mut World) {
             upkeep,
             &keeping.keeping,
         ));
+        // A chase that took its camp back this turn marches on that target: contact is judged on it.
+        if let Some(march) = world
+            .resource::<OrderOfBattle>()
+            .units
+            .get(&party.unit)
+            .and_then(|u| u.march.as_ref())
+        {
+            party.target = march.target;
+        }
     }
     // A returning party was walked by `advance_band_movement` before this system ran.
     if let Some(moves) = world.get_resource::<PartyMoves>() {

@@ -465,9 +465,9 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   halt and `send_home`); contact opens the field battle as for any two armies. If the target party is gone the chaser
   turns home — unless it was turned aside from a camp.
   **A chase resumes the march it turned aside from** (`UnitMarch.resume`, `war::resume_march`). `retarget` (an away unit
-  turned by `unit_attack`) saves the camp (`Band` target and name) when it switches from a `Band` to an `Army`/`Recon`
+  turned by `unit_attack`) saves the camp (`Band` target and name) when a unit that is not `Returning` switches from a `Band` to an `Army`/`Recon`
   target; Army/Recon to Army/Recon keeps what was saved; any retarget onto a `Band`, `unit_recall` and `send_home` clear it;
-  a unit launched from home at its quarry has nothing saved. When the quarry is gone (scattered recon party, army home or
+  a unit launched from home at its quarry, or retargeted while `Returning`, has nothing saved. Contact on a resume turn is judged against the camp's halt (the gates), not the chase's. When the quarry is gone (scattered recon party, army home or
   destroyed) `step_party` takes the saved camp back if it is still another people's (the same check as any march target):
   march target and party mission return to the camp, phase `Marching`, and the unit steps toward it that same turn. A camp
   that is gone or now the marching people's own sends the chaser home as before; a chaser whose own group broke always goes
