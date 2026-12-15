@@ -410,6 +410,7 @@ pub fn rot_band_larders(
     demographics: Res<DemographicsConfigHandle>,
     ladder: Res<LadderConfigHandle>,
     mut ledger: ResMut<DiscoveryProgressLedger>,
+    mut record: ResMut<crate::knowledge_practice::KnowledgePracticeThisTurn>,
     improvements: Option<Res<TileImprovementRegistry>>,
     supply: Option<Res<SupplyNetworkConfigHandle>>,
     tile_registry: Option<Res<TileRegistry>>,
@@ -462,6 +463,12 @@ pub fn rot_band_larders(
                     cohort.faction,
                     STORAGE_DISCOVERY_ID,
                     scalar_from_f32(credit),
+                );
+                record.record_practice(
+                    cohort.faction,
+                    band_id.copied(),
+                    STORAGE_DISCOVERY_ID,
+                    credit,
                 );
             }
         }

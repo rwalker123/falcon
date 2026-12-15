@@ -2253,6 +2253,16 @@ pub struct LadderKnowledgeProgress {
     pub knowledge_id: String,
     #[serde(default)]
     pub progress: f32,
+    /// Ledger progress (same `0..1` unit as [`Self::progress`]) that **practice** credited this people
+    /// toward the knowledge during the turn just resolved. Contact lessons are NOT in it (they ride
+    /// `ContactLessonState.credit`). `0` when nobody practiced it. Turns to learn at this pace is
+    /// `(1 - progress) / practice_per_turn`.
+    #[serde(default)]
+    pub practice_per_turn: f32,
+    /// How many distinct bands' practice produced [`Self::practice_per_turn`]. People-level practice
+    /// (keeping books) adds to the pace and to no band, so this can be `0` beside a positive pace.
+    #[serde(default)]
+    pub practitioners: u32,
 }
 
 /// Per-faction intensification-ladder knowledge: the faction's progress on each of the ladder's
@@ -2732,6 +2742,13 @@ pub struct CraftKnowledgeState {
     pub progress: f32,
     /// What [`Self::progress`] has to reach. Published so the client draws no scale of its own.
     pub completion_threshold: f32,
+    /// How many MORE finished bench items, each paying the craft's per-item lesson, until the craft is
+    /// known: `ceil((completion_threshold - progress) / per-item ledger credit)`. `0` when known.
+    #[serde(default)]
+    pub items_to_learn: u32,
+    /// How many distinct bands' benches finished an item of this craft last turn. `0` when none did.
+    #[serde(default)]
+    pub practitioners: u32,
 }
 
 /// `TileState::graze_ecology_phase` — the biome carries no pasture at all (water, ice, bare rock).

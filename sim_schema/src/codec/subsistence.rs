@@ -416,6 +416,8 @@ fn create_craft_knowledge<'a>(
                 known: state.known,
                 progress: state.progress,
                 completionThreshold: state.completion_threshold,
+                itemsToLearn: state.items_to_learn,
+                practitioners: state.practitioners,
             },
         ));
     }
@@ -1115,6 +1117,8 @@ fn create_intensification_knowledge<'a>(
                 &fb::LadderKnowledgeProgressArgs {
                     knowledgeId: Some(knowledge_id),
                     progress: knowledge.progress,
+                    practicePerTurn: knowledge.practice_per_turn,
+                    practitioners: knowledge.practitioners,
                 },
             ));
         }
@@ -1630,6 +1634,8 @@ fn decode_craft_knowledge(state: fb::CraftKnowledgeState<'_>) -> CraftKnowledgeS
         known: state.known(),
         progress: state.progress(),
         completion_threshold: state.completionThreshold(),
+        items_to_learn: state.itemsToLearn(),
+        practitioners: state.practitioners(),
     }
 }
 
@@ -1890,6 +1896,8 @@ fn decode_intensification_knowledge(
         knowledges: map_rows(state.knowledges(), |knowledge| LadderKnowledgeProgress {
             knowledge_id: text(knowledge.knowledgeId()),
             progress: knowledge.progress(),
+            practice_per_turn: knowledge.practicePerTurn(),
+            practitioners: knowledge.practitioners(),
         }),
     }
 }

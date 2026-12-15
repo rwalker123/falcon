@@ -85,6 +85,15 @@ const KNOWLEDGE_PAVING := "paving"
 const KNOWLEDGE_WOODCRAFT := "woodcraft"
 const KNOWLEDGE_CONSERVATIONISM := "conservationism"
 const KNOWLEDGE_QUARRYING := "quarrying"
+## The rung keys the deposit and tile fixtures stand on.
+const BRANCH_BELIEF := "belief"
+const RUNG_DEADFALL := "forestry:deadfall"
+const RUNG_FELLING := "forestry:felling"
+const RUNG_COPPICE := "forestry:coppice"
+const RUNG_GATHERING := "extraction:gathering"
+const RUNG_QUARRY := "extraction:quarry"
+const RUNG_GATHERING_GROUND := "belief:gathering_ground"
+const RUNG_MONUMENT := "belief:monument"
 
 ## **THE ROSTER THE SIM PUBLISHES FOR THE SHIPPED LADDER**, in the rungs' own declaration order.
 ##
@@ -159,6 +168,19 @@ static func ladder_rungs() -> Array:
 		_rung("route:trail", BRANCH_ROUTE, 1, "", "", "road"),
 		_rung("route:dirt_road", BRANCH_ROUTE, 2, "grade", KNOWLEDGE_ROADBUILDING, "road"),
 		_rung("route:paved_road", BRANCH_ROUTE, 3, "pave", KNOWLEDGE_PAVING, "road"),
+		# The deposit branches (felling and quarrying) and the tile branches (monument), keyed
+		# `branch:rung` as the shipped catalog keys them. `camp_stores` is a BAND branch, which is not a
+		# countable web, so it sits ahead of the storage pit exactly as it does in the shipped catalog.
+		_rung(RUNG_DEADFALL, BRANCH_FORESTRY, 1, "", "", "deposit"),
+		_rung(RUNG_FELLING, BRANCH_FORESTRY, 2, "fell", KNOWLEDGE_WOODCRAFT, "deposit"),
+		_rung(RUNG_COPPICE, BRANCH_FORESTRY, 3, "coppice", KNOWLEDGE_CONSERVATIONISM, "deposit"),
+		_rung(RUNG_GATHERING, BRANCH_EXTRACTION, 1, "", "", "deposit"),
+		_rung(RUNG_QUARRY, BRANCH_EXTRACTION, 2, "quarry", KNOWLEDGE_QUARRYING, "deposit"),
+		_rung("camp_stores:drying_rack", "camp_stores", 2, "rack", KNOWLEDGE_STORAGE, "band"),
+		_rung("food_stores:storage_pit", "food_stores", 2, "dig", KNOWLEDGE_STORAGE, "tile"),
+		_rung("food_stores:granary", "food_stores", 3, "store", KNOWLEDGE_GRANARIES, "tile"),
+		_rung(RUNG_GATHERING_GROUND, BRANCH_BELIEF, 1, "", "", "tile"),
+		_rung(RUNG_MONUMENT, BRANCH_BELIEF, 2, "raise", KNOWLEDGE_RITUAL, "tile"),
 	]
 
 static func _rung(key: String, branch: String, order: int, verb: String, unlock: String,
@@ -224,17 +246,27 @@ static func label_for(knowledge: String) -> String:
 ## as a `{knowledge_id: 0..1}` map. It is SPARSE IN VALUE and never in membership on the real wire; a
 ## fixture may pass a partial map, and an absent knowledge reads `0.0`, which is exactly what an
 ## untouched track does.
-static func progress_row(faction: int, tracks: Dictionary) -> Dictionary:
+static func progress_row(faction: int, tracks: Dictionary, practice: Dictionary = {}) -> Dictionary:
 	var knowledges := {}
 	for track in tracks:
 		knowledges[String(track)] = float(tracks[track])
-	return {"faction": faction, "knowledges": knowledges}
+	var row := {"faction": faction, "knowledges": knowledges}
+	if not practice.is_empty():
+		row[HudKnowledgeVocab.PRACTICE_ROW_KEY] = practice
+	return row
+
+## One knowledge's practice entry: the learning rate a turn and the bands doing the work now.
+static func practice_entry(per_turn: float, practitioners: int) -> Dictionary:
+	return {
+		HudKnowledgeVocab.PRACTICE_PER_TURN_KEY: per_turn,
+		HudKnowledgeVocab.PRACTITIONERS_KEY: practitioners,
+	}
 
 ## Every track on the roster at one value — the "knows everything" / "knows nothing" fixture, taken
 ## over the roster rather than over a list here so it grows with the ladder.
-static func tracks_all_at(progress: float) -> Dictionary:
+static func tracks_all_at(progress: float, roster: Array = []) -> Dictionary:
 	var tracks := {}
-	for track in ladder_track_ids():
+	for track in ladder_track_ids(roster):
 		tracks[track] = progress
 	return tracks
 
@@ -248,3 +280,36 @@ static func _row(id: String, display: String, branch: String, order: int, is_ste
 		KEY_IS_STEP: is_step,
 		KEY_AREA: area,
 	}
+
+# ---- the unit sizes (`army_learning`, issue #986) -----------------------------------------------
+
+## The decimal ladder's words, in level order (`learned_level` indexes this).
+const DECIMAL_LADDER := ["Squad", "Ten", "Hundred", "Thousand"]
+## A modern people's 8-word ladder: the longest one a chain has to hold.
+const MODERN_LADDER := ["Fireteam", "Squad", "Section", "Platoon", "Company", "Battalion", "Regiment",
+	"Brigade"]
+const BATTLES_PER_SIZE := 3
+
+## One `army_learning` dictionary in the native decoder's shape.
+static func army_learning(ladder: Array, learned_level: int, battles_to_next: int, cap_tribe: int,
+		cap_city: int) -> Dictionary:
+	var top := learned_level >= ladder.size() - 1
+	return {
+		"learned_level": learned_level,
+		"learned_word": String(ladder[learned_level]),
+		"next_word": "" if top else String(ladder[learned_level + 1]),
+		"battles_fought": learned_level * BATTLES_PER_SIZE + (BATTLES_PER_SIZE - battles_to_next),
+		"battles_to_next": 0 if top else battles_to_next,
+		"battles_per_size": BATTLES_PER_SIZE,
+		"guard_cap_tribe": cap_tribe,
+		"guard_cap_city": cap_city,
+		"ladder": ladder.duplicate(),
+	}
+
+## Decimal ladder, `Squad` and `Ten` known, `Hundred` one battle in (2 to go of 3).
+static func decimal_army_learning(learned_level: int = 1, battles_to_next: int = 2) -> Dictionary:
+	return army_learning(DECIMAL_LADDER, learned_level, battles_to_next, 1, 2)
+
+## Modern ladder, nothing learned beyond the smallest size.
+static func modern_army_learning() -> Dictionary:
+	return army_learning(MODERN_LADDER, 0, BATTLES_PER_SIZE, 3, 5)

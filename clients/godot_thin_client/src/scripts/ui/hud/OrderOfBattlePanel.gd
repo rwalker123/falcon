@@ -11,6 +11,9 @@ class_name OrderOfBattlePanel
 ## Open the full view: `unit_id` selects (and centres) that army; `problems_of` steps that army's problems.
 signal open_requested(unit_id: int, problems_of: int)
 
+## The learned figure was pressed: show the knowledge screen's Unit sizes.
+signal knowledge_requested
+
 var _units: Array = []
 
 func _ready() -> void:
@@ -33,7 +36,8 @@ func render(model: Dictionary) -> void:
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add_child(empty)
 		return
-	add_child(ArmyFigures.build(_units, model.get("learning", {})))
+	add_child(ArmyFigures.build(_units, model.get("learning", {}),
+		func() -> void: knowledge_requested.emit()))
 	add_child(_build_rows())
 	var lines := ArmyReport.problem_lines(_units, model.get("item_names", {}))
 	if not lines.is_empty():

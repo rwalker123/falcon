@@ -1006,6 +1006,7 @@ pub fn advance_ward_focus(
     mut registry: ResMut<CityRegistry>,
     mut belief: ResMut<BeliefRegistry>,
     mut discovery: ResMut<DiscoveryProgressLedger>,
+    mut practice: ResMut<crate::knowledge_practice::KnowledgePracticeThisTurn>,
     mut bands: Query<
         (
             &BandId,
@@ -1019,6 +1020,8 @@ pub fn advance_ward_focus(
     let config = config.get();
     let mut rites: Vec<(BandId, UVec2, f32)> = Vec::new();
     let mut teachers: BTreeMap<FactionId, u32> = BTreeMap::new();
+    // The wards with hands on teaching, per people: the bands the teaching boost is practice OF.
+    let mut teaching_wards: BTreeMap<FactionId, Vec<BandId>> = BTreeMap::new();
     for (band, cohort, mut allocation, bench) in bands.iter_mut() {
         let focus = registry
             .city_of(*band)
@@ -1049,6 +1052,12 @@ pub fn advance_ward_focus(
             }
             WardFocus::Learning => {
                 *teachers.entry(cohort.faction).or_default() += idle;
+                if idle > 0 {
+                    teaching_wards
+                        .entry(cohort.faction)
+                        .or_default()
+                        .push(*band);
+                }
             }
             WardFocus::None | WardFocus::Food | WardFocus::Crafts => {}
         }
@@ -1092,6 +1101,12 @@ pub fn advance_ward_focus(
                 let boost = rise * config.teaching_share_per_teacher as f32 * heads as f32;
                 if rise > 0.0 && boost > 0.0 {
                     discovery.add_progress(faction, lesson, crate::scalar::scalar_from_f32(boost));
+                    // The wards' teaching is the people's practice: each teaching ward is a
+                    // practitioner of what its teachers sped up.
+                    practice.record_practice(faction, None, lesson, boost);
+                    for ward in teaching_wards.get(&faction).into_iter().flatten() {
+                        practice.join_practice(faction, *ward, lesson);
+                    }
                 }
             }
             marks.insert(lesson, discovery.get_progress(faction, lesson));

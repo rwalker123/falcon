@@ -1252,7 +1252,8 @@ mod tests {
         view.snapshot.sighted_armies = vec![SightedArmyState {
             unit: 41,
             faction: 5,
-            size: warriors,
+            size_low: warriors,
+            size_high: warriors,
             x,
             in_sight: true,
             ..Default::default()

@@ -2390,6 +2390,7 @@ func _ready() -> void:
 	_assert_zone_content_fits()
 	_report_zone_content_extent("band_panel_faction")
 	_assert_faction_page()
+	await _assert_faction_marks()
 	await _assert_faction_idle_card()
 	# **THE BAND ZONE'S SETTLING AND DISCOVERIES BLOCKS**, which came here when the Know tab was
 	# deleted. Asserted on the `band` tab because the narrow shell parents ONLY the active tab's zone
@@ -8927,6 +8928,58 @@ const FACTION_SECOND_BAND_BILL_NEED := 0.10
 const FACTION_SECOND_BAND_BILL_INCOME := 0.02
 const FACTION_SECOND_BAND_BILL_STORE := 0.20
 
+## **THE FACTION PAGE'S MARKS** (#1008): a frame of the page with its marks, each row's tone read off the
+## rendered BBCode (warn art tinted WARN, danger art tinted DANGER and pulsing), the count always shown, and
+## the mark a SIBLING url run whose click opens the SAME drill-down popover the label does.
+func _assert_faction_marks() -> void:
+	await _settle()
+	await _save("band_panel_faction_marks")
+	var tint := func(tone: String) -> String:
+		return "color=#%s]%s" % [VitalsIssues.tone_color(tone).to_html(true),
+			SymbolSprites.SPRITE_PATHS[SymbolSprites.KEY_WARN]]
+	var food_meta := HudDisclosureVocab.BREAKDOWN_TOGGLE_META_PREFIX \
+		+ DetailFormat.breakdown_key(HudDisclosureVocab.BREAKDOWN_KIND_FOOD, {})
+	var label := _find_meta_label(_panel, food_meta)
+	if label == null:
+		_fail("faction marks: no vitals label offers the Food drill-down")
+		return
+	var raw: String = label.text
+	var food_row := raw.substr(raw.find("Food"))
+	_assert_band_panel("faction marks: Food's mark is the DANGER-tinted warn art",
+		food_row.contains(tint.call(HudVitalsVocab.TONE_DANGER)))
+	_assert_band_panel("faction marks: the count is small and in the tone's ink, then a real gap before the value",
+		food_row.contains("[font_size=%d][color=#%s]" % [HudVitalsVocab.MARK_COUNT_FONT_SIZE, HudStyle.DANGER_HEX])
+		and food_row.contains(DetailFormat.MARK_GAP_FILL.repeat(HudVitalsVocab.MARK_TRAILING_GAP_SPACES)))
+	for marked in [HudDisclosureVocab.BREAKDOWN_KIND_FOOD, HudDisclosureVocab.BREAKDOWN_KIND_FODDER,
+			HudDisclosureVocab.BREAKDOWN_KIND_UPKEEP, HudDisclosureVocab.BREAKDOWN_KIND_MORALE,
+			HudDisclosureVocab.BREAKDOWN_KIND_GROWTH]:
+		var run_at := raw.find("[url=%s%s]" % [HudDisclosureVocab.BREAKDOWN_TOGGLE_META_PREFIX,
+			DetailFormat.breakdown_key(marked, {})])
+		if run_at < 0:
+			continue
+		# Structural: a marked key cell ends `…[/font_size][/url]<gap>`, never a digit touching the value cell.
+		var cell_end := raw.find("[/cell]", run_at)
+		var key_cell := raw.substr(run_at, cell_end - run_at)
+		_assert_band_panel("faction marks: %s's key cell ends with the gap, not a bare count" % marked,
+			not key_cell.contains("[/font_size][/url]") or key_cell.ends_with(
+				DetailFormat.MARK_GAP_FILL.repeat(HudVitalsVocab.MARK_TRAILING_GAP_SPACES)))
+	_assert_band_panel("faction marks: ...a SIBLING url run carries the toggle meta after the label's own",
+		raw.contains("[/url] [url=%s]" % food_meta))
+	var morale_meta := HudDisclosureVocab.BREAKDOWN_TOGGLE_META_PREFIX \
+		+ DetailFormat.breakdown_key(HudDisclosureVocab.BREAKDOWN_KIND_MORALE, {})
+	var morale_at := raw.find("[url=%s]" % morale_meta)
+	_assert_band_panel("faction marks: a WARN row (Morale) wears the WARN-tinted art, unpulsed",
+		morale_at >= 0 and raw.substr(morale_at, 400).contains(tint.call(HudVitalsVocab.TONE_WARN)))
+	label.meta_clicked.emit(food_meta)
+	await _settle()
+	_assert_band_panel("faction marks: a click on the mark's run opens the drill-down popover",
+		_hud._disclosures._breakdown_popover != null and _hud._disclosures._breakdown_popover.visible)
+	# The host re-rendered behind the click (the caret flips), so the label that took it is gone.
+	var again := _find_meta_label(_panel, food_meta)
+	if again != null:
+		again.meta_clicked.emit(food_meta)
+	await _settle()
+
 ## The faction page's rendered claims: the total really is the faction's, the header names the right
 ## thing, and the two affordances a band's header carries are correctly OFF.
 func _assert_faction_page() -> void:
@@ -8975,8 +9028,13 @@ func _assert_faction_page() -> void:
 	# **AN AGGREGATE WHERE ONE IS MEANINGFUL, AN ALERT WHERE IT IS NOT.** The roster's second band is
 	# below the critical runway, so Food must carry the alert clause — and must NOT carry a faction
 	# runway, which is the figure that would have hidden it behind two healthy bands.
-	_assert_band_panel("faction page: Food alerts on the starving band",
-		vitals.contains(HudWorkVocab.FACTION_ALERT_GLYPH))
+	# #1008: the alert is a severity MARK after the label (count always shown), never a
+	# `⚠ N bands` clause on the value.
+	_assert_band_panel("faction page: Food wears a DANGER mark with its band count on the starving band",
+		vitals.contains(HudWorkVocab.FACTION_ALERT_GLYPH) and vitals.contains("[font_size=%d]" % HudVitalsVocab.MARK_COUNT_FONT_SIZE)
+		and vitals.contains("[font_size=%d]" % HudVitalsVocab.MARK_COUNT_FONT_SIZE))
+	_assert_band_panel("faction page: ...and no `N bands` clause is left on any value",
+		not vitals.contains(" band") )
 	# The runway renders as a PARENTHETICAL (`78 (19 turns)`), and no faction row carries a parenthetical
 	# of any kind — so the absence of `(` is the test. Matching on the unit word itself does not work:
 	# `FOOD_RUNWAY_UNIT` is "turn", which is a substring of the `/turn` every rate on this row ends in.
@@ -15597,23 +15655,36 @@ func _assert_beliefs_compact_clause() -> void:
 	_assert_band_panel("beliefs compact: ...and the Beliefs hover names who is pulling",
 		String(drift_ctx.row_tooltips.get(HudDisclosureVocab.DETAIL_ROW_BELIEFS, "")).contains(
 			HudDisclosureVocab.BELIEFS_DRIFT_UNKNOWN_BAND))
-	# CULTURE PRESSURE (#820) in the SHORT tier: phase 2/3 wear an amber clause on the Morale line; 0/1 add none.
+	# CULTURE PRESSURE (#820) in the SHORT tier, after #1008: NO clause on the Morale line. The Beliefs row does not
+	# exist here, so its issues ride the MORALE mark (one merged list) and its popover's cards.
 	FactionNames.update([{"faction": 11, "name": "Ashfolk"}, {"faction": 12, "name": "Reedwalkers"}])
 	var pressed := _vitals_worst_case_band_fixture()
 	pressed["culture_pressures"] = [
 		{"faction": 12, "pressure": 3.1, "phase": 3, "close": true, "turns_to_next": 0},
 		{"faction": 11, "pressure": 1.8, "phase": 2, "close": true, "turns_to_next": 4}]
-	var pressed_joined := "\n".join(_hud._banddetail.unit_summary_lines(
-		pressed, "", DetailFormat.Context.new(), true))
-	var forced_clause := "[color=#%s]%s %s[/color]" % [HudStyle.WARN_HEX,
-		SymbolSprites.swap_glyph_hex(HudSelectionVocab.RUNG_HAZARD_GLYPH, HudStyle.WARN_HEX),
-		HudDisclosureVocab.CULTURE_PRESSURE_COMPACT_FORCED_FORMAT % "Reedwalkers"]
-	_assert_band_panel("culture pressure compact: the strongest phase>=2 row wears one amber clause",
-		pressed_joined.contains(forced_clause) and not pressed_joined.contains("Ashfolk"))
-	pressed["culture_pressures"] = [{"faction": 11, "pressure": 1.8, "phase": 1, "close": true, "turns_to_next": 4}]
-	_assert_band_panel("culture pressure compact: phase 1 adds nothing",
-		not "\n".join(_hud._banddetail.unit_summary_lines(
-			pressed, "", DetailFormat.Context.new(), true)).contains("Ashfolk"))
+	var pressed_ctx := DetailFormat.Context.new()
+	var pressed_joined := "\n".join(_hud._banddetail.unit_summary_lines(pressed, "", pressed_ctx, true))
+	_assert_band_panel("culture pressure compact: no pressure sentence or clause is on the Morale line",
+		not pressed_joined.contains("forced to join") and not pressed_joined.contains("Wants to join")
+		and not pressed_joined.contains("Ashfolk") and not pressed_joined.contains("Reedwalkers"))
+	var pressed_mark: Dictionary = pressed_ctx.row_marks.get(HudDisclosureVocab.DETAIL_ROW_MORALE, {})
+	_assert_band_panel("culture pressure compact: ...the Morale row wears the worst tone (danger) with both issues counted",
+		String(pressed_mark.get("tone", "")) == HudVitalsVocab.TONE_DANGER and int(pressed_mark.get("count", 0)) >= 2
+		and bool(pressed_mark.get("show_count", false)))
+	_assert_band_panel("culture pressure compact: ...and no Beliefs row mark exists in this tier",
+		not pressed_ctx.row_marks.has(HudDisclosureVocab.DETAIL_ROW_BELIEFS))
+	var phase_one := [{"faction": 11, "pressure": 1.8, "phase": 1, "close": true, "turns_to_next": 4}]
+	pressed["culture_pressures"] = phase_one
+	_assert_band_panel("culture pressure compact: phase 1 is an INFO issue",
+		VitalsIssues.worst_tone(VitalsIssues.beliefs_issues(pressed)) == HudVitalsVocab.TONE_INFO)
+	var five_pulls: Array = []
+	for pull_faction in range(5):
+		five_pulls.append({"faction": 11 + pull_faction, "pressure": 1.8, "phase": 1, "close": true, "turns_to_next": 4})
+	pressed["culture_pressures"] = five_pulls
+	var five_issues := VitalsIssues.beliefs_issues(pressed)
+	_assert_band_panel("culture pressure: the Beliefs mark counts every pull, hidden ones too (3 cards, count 5)",
+		five_issues.size() == HudDisclosureVocab.CULTURE_PRESSURE_MAX_LINES
+		and int(VitalsIssues.mark_of(five_issues).get("count", 0)) == five_pulls.size())
 	FactionNames.reset()
 	_assert_band_panel("beliefs compact: a band with NO pull adds nothing to the line",
 		not untied_joined.contains(BandOverlayRenderer.ANCESTORS_GLYPH)
@@ -15731,8 +15802,10 @@ func _all_text_under(node: Node) -> String:
 	return out
 
 func _assert_hand_to_mouth_band() -> void:
-	var starving_line := DetailFormat.FOOD_STARVING_LINE_FORMAT % SourceForecast.format_magnitude(
-		HAND_TO_MOUTH_SHORTFALL)
+	# #1008: the old starving SENTENCE is gone from the vitals; the Food row wears a DANGER mark and its issue
+	# card says `Went hungry` / `short X`.
+	const OLD_STARVING_SENTENCE := "people are starving"
+	var short_figure := HudVitalsVocab.FIGURE_SHORT_FORMAT % SourceForecast.format_magnitude(HAND_TO_MOUTH_SHORTFALL)
 	for fed in [false, true]:
 		var tag := "fed control" if fed else "hand-to-mouth"
 		var band := _hand_to_mouth_band_fixture(fed)
@@ -15747,11 +15820,22 @@ func _assert_hand_to_mouth_band() -> void:
 		# The rate is income − NEED, on both: +0.60, never the retired income − eaten (+1.00).
 		var rate := SourceForecast.format_yield(HAND_TO_MOUTH_INCOME - HAND_TO_MOUTH_NEED)
 		_assert_band_panel("%s: the Food rate is income − NEED (%s)" % [tag, rate], text.contains(rate))
+		var food_ctx := DetailFormat.Context.new()
+		_hud._banddetail.unit_summary_lines(band, "", food_ctx)
+		var food_mark: Dictionary = food_ctx.row_marks.get(HudDisclosureVocab.DETAIL_ROW_FOOD, {})
+		var food_cards := VitalsIssues.food_issues(band, [], {})
+		_assert_band_panel("%s: the starving sentence is absent from the vitals" % tag,
+			not text.contains(OLD_STARVING_SENTENCE) and not text.contains(short_figure))
 		if fed:
-			_assert_band_panel("fed control: no starving line", not text.contains(DetailFormat.FOOD_STARVING_LEAD))
+			_assert_band_panel("fed control: no Food mark and no issue card", food_mark.is_empty() and food_cards.is_empty())
 		else:
-			_assert_band_panel("hand-to-mouth: the band says it came short, with the remedy (%s)" % starving_line,
-				text.contains(starving_line))
+			_assert_band_panel("hand-to-mouth: the Food row wears a DANGER mark (%s)" % str(food_mark),
+				String(food_mark.get("tone", "")) == HudVitalsVocab.TONE_DANGER)
+			_assert_band_panel("hand-to-mouth: ...whose card reads `Went hungry` / `%s` with the hands action" % short_figure,
+				not food_cards.is_empty()
+				and String(food_cards[0].get("title", "")) == HudVitalsVocab.TITLE_WENT_HUNGRY
+				and String(food_cards[0].get("figure", "")) == short_figure
+				and String(food_cards[0]["actions"][0]["action"]) == String(HudVitalsVocab.ACTION_WORK_TAB))
 		# The chart eats first: a larder below one meal marks the very next turn.
 		var chart := _find_chart(zone) if zone != null else null
 		if fed:

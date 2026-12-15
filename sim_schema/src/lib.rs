@@ -681,10 +681,12 @@ mod tests {
                     LadderKnowledgeProgress {
                         knowledge_id: "penning".to_string(),
                         progress: PENNING_PROGRESS,
+                        ..Default::default()
                     },
                     LadderKnowledgeProgress {
                         knowledge_id: "storage".to_string(),
                         progress: STORAGE_PROGRESS,
+                        ..Default::default()
                     },
                 ],
             }],

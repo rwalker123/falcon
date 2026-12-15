@@ -185,6 +185,7 @@ pub fn credit_writing_progress(
     faction: FactionId,
     practice: f32,
     ledger: &mut DiscoveryProgressLedger,
+    record: &mut crate::knowledge_practice::KnowledgePracticeThisTurn,
 ) {
     if practice <= 0.0 {
         return;
@@ -193,6 +194,8 @@ pub fn credit_writing_progress(
         return;
     };
     ledger.add_progress(faction, WRITING_DISCOVERY_ID, scalar_from_f32(amount));
+    // The books are the PEOPLE's, not one band's, so no band is named.
+    record.record_practice(faction, None, WRITING_DISCOVERY_ID, amount);
 }
 
 /// **KEEPING BOOKS TEACHES WRITING** - once per people per turn, after the deposits (Population
@@ -202,6 +205,7 @@ pub fn credit_writing_practice(
     books: Res<FactionBooks>,
     ladder: Res<LadderConfigHandle>,
     mut discovery: ResMut<DiscoveryProgressLedger>,
+    mut record: ResMut<crate::knowledge_practice::KnowledgePracticeThisTurn>,
 ) {
     let ladder = ladder.get();
     for faction in books.factions().collect::<Vec<_>>() {
@@ -210,7 +214,13 @@ pub fn credit_writing_practice(
             &books.reading(faction),
             books.granaries_with_traffic(faction),
         );
-        credit_writing_progress(&ladder.knowledge, faction, practice, &mut discovery);
+        credit_writing_progress(
+            &ladder.knowledge,
+            faction,
+            practice,
+            &mut discovery,
+            &mut record,
+        );
     }
 }
 

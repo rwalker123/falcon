@@ -24,8 +24,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 use crate::belief_config::{BeliefConfig, BeliefConfigHandle};
-use crate::components::{PopulationCohort, ResidentBand};
+use crate::components::{BandId, PopulationCohort, ResidentBand};
 use crate::intensification::{LadderConfigHandle, LadderKnowledge};
+use crate::knowledge_practice::KnowledgePracticeThisTurn;
 use crate::orders::FactionId;
 use crate::resources::DiscoveryProgressLedger;
 use crate::scalar::scalar_from_f32;
@@ -201,13 +202,17 @@ pub fn advance_improvement_belief(
 pub fn credit_ritual_lesson(
     knowledge: &LadderKnowledge,
     faction: FactionId,
+    band: BandId,
     ledger: &mut DiscoveryProgressLedger,
+    record: &mut KnowledgePracticeThisTurn,
 ) {
     credit_ritual_practice(
         knowledge,
         faction,
+        Some(band),
         knowledge.ritual_lesson_per_gathering,
         ledger,
+        record,
     );
 }
 
@@ -218,8 +223,10 @@ pub fn credit_ritual_lesson(
 pub fn credit_ritual_practice(
     knowledge: &LadderKnowledge,
     faction: FactionId,
+    band: Option<BandId>,
     practice: f32,
     ledger: &mut DiscoveryProgressLedger,
+    record: &mut KnowledgePracticeThisTurn,
 ) {
     if practice <= 0.0 {
         return;
@@ -228,6 +235,7 @@ pub fn credit_ritual_practice(
         return;
     };
     ledger.add_progress(faction, RITUAL_DISCOVERY_ID, scalar_from_f32(amount));
+    record.record_practice(faction, band, RITUAL_DISCOVERY_ID, amount);
 }
 
 /// **LIVING NEAR YOUR DEAD TEACHES RITUAL, SLOWLY** - each turn, every people is credited
@@ -243,11 +251,12 @@ pub fn credit_ritual_practice(
 /// clamps, exactly as a further gathering's credit does. `BTreeMap` by faction keeps the credit
 /// order fixed.
 pub fn advance_ritual_trickle(
-    bands: Query<&PopulationCohort, With<ResidentBand>>,
+    bands: Query<(&PopulationCohort, Option<&BandId>), With<ResidentBand>>,
     belief: Res<BeliefRegistry>,
     wellbeing: Res<WellbeingConfigHandle>,
     ladder: Res<LadderConfigHandle>,
     mut discovery: ResMut<DiscoveryProgressLedger>,
+    mut record: ResMut<KnowledgePracticeThisTurn>,
 ) {
     let knowledge = &ladder.get().knowledge;
     let per_turn = knowledge.ritual_lesson_per_turn_at_full_tie;
@@ -255,18 +264,30 @@ pub fn advance_ritual_trickle(
         return;
     }
     let culture = &wellbeing.get().culture;
-    let mut strongest: BTreeMap<FactionId, f32> = BTreeMap::new();
-    for cohort in bands.iter() {
+    // The band whose tie sets the people's credit is the one practicing (MAX, never the sum).
+    let mut strongest: BTreeMap<FactionId, (f32, Option<BandId>)> = BTreeMap::new();
+    for (cohort, band_id) in bands.iter() {
         let hops = crate::belief_relay::hops_from_wire(
             cohort.belief_anchor,
             cohort.last_belief_relay_hops,
         );
         let tie = culture.ancestor_tie(cohort.belief_anchor.map(|anchor| belief.get(anchor)), hops);
-        let entry = strongest.entry(cohort.faction).or_insert(tie);
-        *entry = entry.max(tie);
+        let entry = strongest
+            .entry(cohort.faction)
+            .or_insert((tie, band_id.copied()));
+        if tie > entry.0 {
+            *entry = (tie, band_id.copied());
+        }
     }
-    for (faction, tie) in strongest {
-        credit_ritual_practice(knowledge, faction, per_turn * tie, &mut discovery);
+    for (faction, (tie, band)) in strongest {
+        credit_ritual_practice(
+            knowledge,
+            faction,
+            band,
+            per_turn * tie,
+            &mut discovery,
+            &mut record,
+        );
     }
 }
 

@@ -966,6 +966,69 @@ func set_tile_beliefs(beliefs_variant: Variant) -> void:
 	_tile_belief = beliefs_variant
 	changed.emit(&"tile_beliefs")
 
+## The per-tile terrain-tag masks (`MapView.terrain_tags_overlay`, row-major, `width` per row), the
+## per-tile river-edge masks (`MapView.tile_river_edges`, keyed by `Vector2i`) and the grid's horizontal
+## wrap, for the knowledge screen's Worked Land test. A tile off the grid has no tags.
+var _terrain_tags: PackedInt32Array = PackedInt32Array()
+var _terrain_tags_width: int = 0
+var _river_edges: Dictionary = {}
+
+## odd-r neighbour offsets by row parity -- the sim's `grid_utils::HEX_NEIGHBOR_OFFSETS` (same table as
+## `TerrainRenderer.ROAD_NEIGHBOR_OFFSETS_*`).
+const HEX_NEIGHBOR_OFFSETS_EVEN_ROW: Array[Vector2i] = [
+	Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 1),
+	Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1),
+]
+const HEX_NEIGHBOR_OFFSETS_ODD_ROW: Array[Vector2i] = [
+	Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1),
+	Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, -1),
+]
+
+func set_terrain_tags(tags: PackedInt32Array, width: int, river_edges: Dictionary = {}) -> void:
+	_terrain_tags = tags
+	_terrain_tags_width = width
+	_river_edges = river_edges
+	changed.emit(&"terrain_tags")
+
+## True once the terrain-tag overlay has been ingested. Before that every tile reads "no fresh water",
+## which is UNKNOWN, not dry -- callers must not act on it.
+func has_terrain_tags() -> bool:
+	return _terrain_tags_width > 0 and not _terrain_tags.is_empty()
+
+## One tile's own FRESHWATER bit; off-grid is false.
+func _own_tile_freshwater(x: int, y: int) -> bool:
+	if _terrain_tags_width <= 0 or x < 0 or y < 0 or x >= _terrain_tags_width:
+		return false
+	var index := y * _terrain_tags_width + x
+	if index >= _terrain_tags.size():
+		return false
+	return (int(_terrain_tags[index]) & HudKnowledgeVocab.TERRAIN_TAG_FRESHWATER) != 0
+
+## **Mirrors the sim's `forage::tile_is_fresh_watered`**: the tile's own FRESHWATER bit, OR a river on
+## any of its edges, OR a FRESHWATER neighbour hex (odd-r, wrapping horizontally per `set_grid`).
+func tile_has_fresh_water(x: int, y: int) -> bool:
+	if _own_tile_freshwater(x, y):
+		return true
+	if int(_river_edges.get(Vector2i(x, y), 0)) != 0:
+		return true
+	if _terrain_tags_width <= 0:
+		return false
+	var height := _terrain_tags.size() / _terrain_tags_width
+	var offsets: Array[Vector2i] = HEX_NEIGHBOR_OFFSETS_ODD_ROW if (y & 1) == 1 \
+			else HEX_NEIGHBOR_OFFSETS_EVEN_ROW
+	for off in offsets:
+		var ny := y + off.y
+		if ny < 0 or ny >= height:
+			continue
+		var nx := x + off.x
+		if _wrap_horizontal:
+			nx = posmod(nx, _terrain_tags_width)
+		elif nx < 0 or nx >= _terrain_tags_width:
+			continue
+		if _own_tile_freshwater(nx, ny):
+			return true
+	return false
+
 func tile_belief_at(x: int, y: int) -> float:
 	return float(_tile_belief.get(Vector2i(x, y), 0.0))
 

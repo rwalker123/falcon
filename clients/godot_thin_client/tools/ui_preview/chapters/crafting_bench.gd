@@ -4247,46 +4247,116 @@ func _spoil_text(band: Dictionary) -> String:
 	await h._settle()
 	return String(h._hud.occupant_detail.get_parsed_text())
 
-## The warning and the Food line read the same terms: the surplus form never sits beside a non-positive net.
-func _assert_surplus_agrees(label: String, band: Dictionary, text: String) -> void:
-	h._assert_hud("%s: the Food line's net is positive beside the surplus form" % label,
-		DetailFormat.band_net_food(band) > 0.0 and text.contains("grows more than it eats")
-			and text.contains("+%.2f /turn" % DetailFormat.band_net_food(band)))
+const STORAGE_Q := preload("res://tools/ui_preview/node_query.gd")
+
+## The Spoiling issue (#1008) the Food row's mark and card carry for `band`, `{}` when none.
+func _spoil_issue(band: Dictionary) -> Dictionary:
+	for issue in VitalsIssues.food_issues(band, _ladder_fixture(), {}):
+		if String(issue["title"]) == HudVitalsVocab.TITLE_SPOILING:
+			return issue
+	return {}
+
+func _action_labels(issue: Dictionary) -> Array:
+	return (issue.get("actions", []) as Array).map(func(a): return String(a["label"]))
+
+func _chip_texts(issue: Dictionary) -> Array:
+	return (issue.get("chips", []) as Array).map(func(c): return String(c["text"]))
+
+## Open the Food popover on `band` (the drawer's own disclosure run), returning the cards' plain text.
+func _open_food_cards(band: Dictionary) -> String:
+	var key := DetailFormat.breakdown_key(HudDisclosureVocab.BREAKDOWN_KIND_FOOD, band)
+	var meta := HudDisclosureVocab.BREAKDOWN_TOGGLE_META_PREFIX + key
+	var run_label := STORAGE_Q.find_url_label(h._hud, meta)
+	h._assert_hud("the Food label's run is followed by a SIBLING url run (the mark) with the same toggle meta",
+		run_label != null and run_label.text.contains("[/url] [url=%s]" % meta)
+		and run_label.text.contains(SymbolSprites.SPRITE_PATHS[SymbolSprites.KEY_INFO]) == (
+			VitalsIssues.worst_tone(VitalsIssues.food_issues(band, _ladder_fixture(), {})) == HudVitalsVocab.TONE_INFO))
+	var clicked := STORAGE_Q.click_disclosure(h._hud, key)
+	h._assert_hud("the Food row offers its popover (%s)" % key, clicked)
+	await h._settle()
+	return STORAGE_Q.cards_text(h._hud)
+
+func _close_food_popover(band: Dictionary) -> void:
+	STORAGE_Q.click_disclosure(h._hud, DetailFormat.breakdown_key(HudDisclosureVocab.BREAKDOWN_KIND_FOOD, band))
+
+## The sentences are gone from the vitals (#1008) and the row is ONE line: no spoil text under Food.
+func _assert_no_spoil_sentence(label: String, text: String) -> void:
+	h._assert_hud("%s: no spoilage sentence is printed under the Food row" % label,
+		not text.contains("spoils uneaten") and not text.contains("will spoil") and not text.contains("grows more than it eats")
+			and not text.contains("Move people") and not text.contains("Lower "))
 
 func _spoil_surplus_states(base: Dictionary) -> void:
 	var open_store := _storage_band(STORAGE_WOOD_SHORT_ON_HAND, false)
 	var chief_band := _surplus_band(open_store, SURPLUS_INCOME, true)
 	var chief_text := await _spoil_text(chief_band)
+	_assert_no_spoil_sentence("surplus chief", chief_text)
+	var chief_issue := _spoil_issue(chief_band)
+	h._assert_hud("surplus (income above need) spoilage is INFO, the net beside it positive",
+		chief_issue.get("tone", "") == HudVitalsVocab.TONE_INFO and DetailFormat.band_net_food(chief_band) > 0.0)
+	h._assert_hud("surplus + chief-owned food + an open store: the rack's saving is the primary action, then `Lower food target ›`",
+		_action_labels(chief_issue) == ["Drying rack · saves 0.4 ›", HudVitalsVocab.ACTION_LOWER_FOOD_TARGET]
+		and chief_issue["actions"][0]["primary"] == true
+		and String(chief_issue["actions"][0]["action"]) == String(HudVitalsVocab.ACTION_WORK_TAB_GROUNDWORK))
+	h._assert_hud("...and a chip per keeping class (meat, greens)",
+		_chip_texts(chief_issue) == ["meat 0.5", "greens 0.2"])
+	var chief_cards := await _open_food_cards(chief_band)
 	await h._save("storage_spoil_surplus_chief")
-	h._assert_hud("surplus + chief-owned food + an open store: the store is one more option",
-		chief_text.contains("will spoil — Ashfell grows more than it eats")
-			and chief_text.contains("Lower Zeke's food target, move people to other work, or build a drying rack (saves 0.4 a turn)."))
-	_assert_surplus_agrees("chief", chief_band, chief_text)
+	h._assert_hud("...the open Food popover shows the Spoiling card with its legend and the buttons",
+		chief_cards.contains("Spoiling") and chief_cards.contains("0.7 a turn") and chief_cards.contains("Rots")
+		and chief_cards.contains("Lower food target ›") and chief_cards.contains("Drying rack · saves 0.4 ›"))
+	h._assert_hud("...rendered as an INFO card", STORAGE_Q.popover_cards(h._hud).size() >= 1
+		and String(STORAGE_Q.popover_cards(h._hud)[0].get_meta("vitals_issue_tone")) == HudVitalsVocab.TONE_INFO)
+	_close_food_popover(chief_band)
 	var bare_band := _surplus_band(base, SURPLUS_INCOME, true)
 	var bare_text := await _spoil_text(bare_band)
+	var bare_issue := _spoil_issue(bare_band)
 	await h._save("storage_spoil_surplus_chief_nostore")
-	h._assert_hud("surplus + chief-owned food, store already being built: no store option",
-		bare_text.contains("Lower Zeke's food target, or move people to other work.") and not bare_text.contains("build a"))
-	_assert_surplus_agrees("chief, no store", bare_band, bare_text)
+	h._assert_hud("surplus + chief-owned food, store already being built: the `being built` chip, no saves action",
+		_chip_texts(bare_issue).any(func(c): return String(c).ends_with("being built"))
+		and _action_labels(bare_issue) == [HudVitalsVocab.ACTION_LOWER_FOOD_TARGET])
+	_assert_no_spoil_sentence("chief, no store", bare_text)
 	var council_text := await _spoil_text(_surplus_band(base, SURPLUS_INCOME, true, HudFormat.LEADER_KIND_ELDER_COUNCIL))
 	await h._save("storage_spoil_surplus_council")
-	h._assert_hud("surplus + elders' council: the elders' food target",
-		council_text.contains("Lower the elders' food target, or move people to other work."))
+	_assert_no_spoil_sentence("elders' council", council_text)
 	var player_band := _surplus_band(open_store, SURPLUS_INCOME, false)
 	var player_text := await _spoil_text(player_band)
+	var player_issue := _spoil_issue(player_band)
 	await h._save("storage_spoil_surplus_player")
-	h._assert_hud("surplus + player-owned food + an open store",
-		player_text.contains("grows more than it eats")
-			and player_text.contains("Move people from food to other work, or build a drying rack (saves 0.4 a turn).")
-			and not player_text.contains("Lower"))
-	_assert_surplus_agrees("player", player_band, player_text)
+	h._assert_hud("surplus + player-owned food + an open store: `Fewer on food ›`, never `Lower food target ›`",
+		_action_labels(player_issue) == ["Drying rack · saves 0.4 ›", HudVitalsVocab.ACTION_FEWER_ON_FOOD])
+	_assert_no_spoil_sentence("player", player_text)
 	var lumpy_band := _surplus_band(base, LUMPY_INCOME, true)
 	var lumpy_text := await _spoil_text(lumpy_band)
+	var lumpy_issue := _spoil_issue(lumpy_band)
 	await h._save("storage_spoil_lumpy")
-	h._assert_hud("income not above need keeps the single old line, beside a non-positive net",
-		DetailFormat.band_net_food(lumpy_band) <= 0.0
-			and lumpy_text.contains("food a turn spoils uneaten") and not lumpy_text.contains("grows more than it eats")
-			and not lumpy_text.contains("Move people") and not lumpy_text.contains("Lower"))
+	h._assert_hud("income not above need: spoilage is WARN, beside a non-positive net, with no food-order action",
+		DetailFormat.band_net_food(lumpy_band) <= 0.0 and lumpy_issue.get("tone", "") == HudVitalsVocab.TONE_WARN
+		and not _action_labels(lumpy_issue).has(HudVitalsVocab.ACTION_LOWER_FOOD_TARGET)
+		and not _action_labels(lumpy_issue).has(HudVitalsVocab.ACTION_FEWER_ON_FOOD))
+	_assert_no_spoil_sentence("lumpy", lumpy_text)
+	# A lesson not yet learned reads the `needs Storage` chip.
+	var unlearned := _surplus_band(open_store, LUMPY_INCOME, true)
+	for row in unlearned["storage_saves"]:
+		row["lesson_known"] = false
+	h._assert_hud("an unlearned store reads the `needs Storage` chip and offers no saves action",
+		_chip_texts(_spoil_issue(unlearned)).has(HudVitalsVocab.CHIP_NEEDS_STORAGE)
+		and not _action_labels(_spoil_issue(unlearned)).any(func(a): return String(a).contains("saves")))
+	# Starving AND spoiling: two cards, the danger one first.
+	var both := _surplus_band(open_store, SURPLUS_INCOME, true)
+	both["food_shortfall"] = STORAGE_STARVING_SHORTFALL
+	both["food_consumption"] = SURPLUS_NEED - STORAGE_STARVING_SHORTFALL
+	var both_text := await _spoil_text(both)
+	var both_cards := await _open_food_cards(both)
+	await h._save("storage_spoil_starving")
+	var both_tones: Array = STORAGE_Q.popover_cards(h._hud).map(func(c): return String(c.get_meta("vitals_issue_tone")))
+	h._assert_hud("starving + spoiling: a danger `Went hungry` card first, then the info `Spoiling` card (got %s)" % str(both_tones),
+		both_tones == [HudVitalsVocab.TONE_DANGER, HudVitalsVocab.TONE_INFO]
+		and both_cards.contains(HudVitalsVocab.TITLE_WENT_HUNGRY) and both_cards.contains(HudVitalsVocab.ACTION_MORE_HANDS))
+	_assert_no_spoil_sentence("starving + spoiling", both_text)
+	h._assert_hud("...and the old starving sentence is gone", not both_text.contains("people are starving"))
+	_close_food_popover(both)
+
+const STORAGE_STARVING_SHORTFALL := 2.0
 
 func _storage_states() -> void:
 	h._hud.update_ladder_rungs(_ladder_fixture())

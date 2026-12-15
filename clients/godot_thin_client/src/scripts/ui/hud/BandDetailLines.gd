@@ -400,6 +400,9 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
     # …and the standing bill's runway, for exactly the same reason: a band that owes no goods emits no
     # `Upkeep:` row, and last render's tint would colour a row that is not there — or the next band's.
     context.material_turns = NAN
+    # …and the severity marks (#1008), rebuilt per render for the same reason: a stale mark would hang a
+    # concern on a row of the next band.
+    context.row_marks = {}
     # Food, like Morale below, is our OWN bands' business only. A rival's cohort carries no
     # `turns_of_food`/`stores` on the wire, so rendering the row for one printed a FABRICATED
     # `Food 0 (∞)` in healthy green — the UI claiming we'd counted a larder we cannot see. A foreign
@@ -407,37 +410,23 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
     # how many (its roster row's size).
     if HudConst.is_player_unit(unit_data):
         lines.append(_band_food_line(unit_data, context, compact))
-        # The band came short of its meal: said on its own line, in DANGER, with the remedy — the
-        # rate beside the larder is income against NEED now, but a band can beat its need on average
-        # and still go hungry every turn when the meal is eaten before the take lands.
-        if HudConst.is_player_unit(unit_data):
-            var starving := DetailFormat.food_starving_line(unit_data)
-            if starving != "":
-                lines.append(starving)
-        # Food the larder will lose uneaten, amber beside the food number, with the store that fixes it.
-        # The per-class breakdown is the row's hover (`HudStorageVocab.SPOIL_HOVER_KEY`).
+        # **THE ROW'S TROUBLES ARE ISSUES, NOT SENTENCES** (#1008): a band that came short of its meal, food
+        # the larder will lose uneaten and books past their room each become an issue on the Food row's
+        # mark and a card in its popover (`VitalsIssues.food_issues`). The row itself stays one line.
         var catalog: Array = _ladder_rungs_fn.call() if _ladder_rungs_fn.is_valid() else []
-        var spoil := HudStorageVocab.spoil_lines(unit_data, catalog)
-        if not spoil.is_empty():
-            for spoil_line in spoil:
-                lines.append(String(spoil_line))
-            context.row_tooltips[HudStorageVocab.SPOIL_HOVER_KEY] = HudStorageVocab.spoil_tooltip(unit_data)
-        # Category-aggregated food breakdown under Food: a click-to-open disclosure. `_band_food_line`
-        # set `_food_flow_present` (a PRIVATE handshake between the two — the formatter never reads
-        # it); `DisclosureController.register` stashes the rows for the popover and records the row so
-        # the formatter draws the caret + clickable meta. The rows are NEVER appended here — inline
-        # growth is what clipped the zone.
         # The books (#712): the people's granaries + routes against their room, the cause behind the
         # `Lost to miscount` row. Faction-wide, so read off the faction entry, not the band.
         var books: Dictionary = _faction_books_fn.call() if _faction_books_fn.is_valid() else {}
         var books_tip := HudBooksVocab.tooltip(books)
-        context.books_over_room = HudBooksVocab.is_over_room(books)
-        if HudBooksVocab.has_books(books):
-            lines.append(HudBooksVocab.line(books))
-            context.row_tooltips[HudBooksVocab.BOOKS_HOVER_KEY] = books_tip
-        if _food_flow_present:
+        var food_issues := VitalsIssues.food_issues(unit_data, catalog, books)
+        _mark_row(context, HudDisclosureVocab.DETAIL_ROW_FOOD, food_issues)
+        if _food_flow_present or not food_issues.is_empty():
+            var food_lines := _disclosures.food_breakdown_lines(unit_data)
+            # The books reading is a plain breakdown row at the bottom (#1008), not a sentence.
+            if HudBooksVocab.has_books(books):
+                food_lines.append(HudBooksVocab.row(books))
             _disclosures.register(HudDisclosureVocab.DETAIL_ROW_FOOD, HudDisclosureVocab.BREAKDOWN_KIND_FOOD, unit_data,
-                _disclosures.food_breakdown_lines(unit_data))
+                food_lines, food_issues)
             _disclosures.set_popover_tooltip(HudDisclosureVocab.BREAKDOWN_KIND_FOOD, unit_data,
                 books_tip if DetailFormat.band_food_miscounted(unit_data) >= SourceForecast.FOOD_FLOW_MIN else "")
         # The band's fodder (hay) larder, beneath its food larder — **on every one of our bands**,
@@ -452,6 +441,8 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
         if not compact:
             if DetailFormat.band_has_fodder_economy(unit_data):
                 lines.append(_band_fodder_line(unit_data, context))
+                var fodder_issues := VitalsIssues.fodder_issues(unit_data)
+                _mark_row(context, HudDisclosureVocab.DETAIL_ROW_FODDER, fodder_issues)
                 # …and its two flows in the SAME click-to-open popover Food uses, registered rather
                 # than appended for the identical reason: inline growth in a fixed-height zone is what
                 # clipped the Band panel once already. A larder with neither flow above the floor
@@ -459,7 +450,7 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
                 # never promises rows that are not there.
                 _disclosures.register(HudDisclosureVocab.DETAIL_ROW_FODDER,
                     HudDisclosureVocab.BREAKDOWN_KIND_FODDER, unit_data,
-                    _disclosures.fodder_breakdown_lines(unit_data))
+                    _disclosures.fodder_breakdown_lines(unit_data), fodder_issues)
             else:
                 # **NO DISCLOSURE IS REGISTERED HERE**, deliberately: there is no flow to put behind a
                 # caret, so the row renders as a plain dim key with no clickable run at all. It does
@@ -490,9 +481,11 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
         # payload, and a caret must never promise rows that are not there.
         if DetailFormat.band_has_material_upkeep(unit_data):
             lines.append(_band_material_upkeep_line(unit_data, context))
+            var upkeep_issues := VitalsIssues.upkeep_issues(unit_data)
+            _mark_row(context, HudDisclosureVocab.DETAIL_ROW_UPKEEP, upkeep_issues)
             _disclosures.register(HudDisclosureVocab.DETAIL_ROW_UPKEEP,
                 HudDisclosureVocab.BREAKDOWN_KIND_UPKEEP, unit_data,
-                _disclosures.material_upkeep_breakdown_lines(unit_data))
+                _disclosures.material_upkeep_breakdown_lines(unit_data), upkeep_issues)
     # Morale is our own bands' business only (a non-player band's morale isn't ours
     # to see); morale drives productivity + migration (a harsh tile erodes it until
     # people begin leaving), while deaths stay starvation/cold-driven.
@@ -502,7 +495,14 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
         # run, which does not exist until `register` has recorded its caret state. So the morale line
         # is held rather than appended, both disclosures are registered, and only then does the tier
         # decide whether this is one line or two.
-        var morale_line := _band_morale_line(unit_data, terrain_label, context, compact, terrain_rating)
+        var morale_line := _band_morale_line(unit_data, context)
+        # **THE BELIEFS ISSUES RIDE THE MORALE MARK IN THE `compact` TIER**, where the Beliefs row does not
+        # exist (#1008): one merged issue list, one mark, one popover.
+        var morale_issues := VitalsIssues.morale_issues(unit_data, terrain_label, terrain_rating)
+        var beliefs_issues := VitalsIssues.beliefs_issues(unit_data)
+        if compact:
+            morale_issues = morale_issues + beliefs_issues
+        _mark_row(context, HudDisclosureVocab.DETAIL_ROW_MORALE, morale_issues)
         # **NO `Output:` ROW.** Productivity ties visibly to morale, but the multiplier's CONSEQUENCE
         # is the work board: every rate the WORK zone shows is already scaled by it. So it renders as
         # an item of that zone's head (`BandPanelController._build_work_head`), under the same
@@ -511,7 +511,7 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
         # Only offered when there's actually a breakdown to show (a contribution above the epsilon, or
         # the concerning recovery line) — `register` declines an empty payload.
         _disclosures.register(HudDisclosureVocab.DETAIL_ROW_MORALE, HudDisclosureVocab.BREAKDOWN_KIND_MORALE, unit_data,
-            _morale_breakdown_lines(unit_data, terrain_label, terrain_rating))
+            _morale_breakdown_lines(unit_data, terrain_label, terrain_rating), morale_issues)
         # Growth: the birth path's parallel of the morale cluster above — a headline row plus the
         # SAME click-to-open disclosure, itemizing the three named fertility factors. The player
         # could already see both the inputs (Food, larder) and the effect (the People bar); this is
@@ -520,8 +520,10 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
         # be the very "no data read as famine" mistake the sim guards against on its own side.
         var growth_line := _band_growth_line(unit_data, context)
         if growth_line != "":
+            var growth_issues := VitalsIssues.growth_issues(unit_data)
+            _mark_row(context, HudDisclosureVocab.DETAIL_ROW_GROWTH, growth_issues)
             _disclosures.register(HudDisclosureVocab.DETAIL_ROW_GROWTH, HudDisclosureVocab.BREAKDOWN_KIND_GROWTH,
-                unit_data, _fertility_breakdown_lines(unit_data))
+                unit_data, _fertility_breakdown_lines(unit_data), growth_issues)
         # THE TIER DECIDES: two rows, or one line carrying both. `compact` is the SHORT band-zone
         # tier — see `BAND_MORALE_GROWTH_CLAUSE_FORMAT` for why this pair and why a merge rather than
         # a drop. A band with no published growth reading merges nothing and keeps its bare Morale
@@ -531,7 +533,6 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
             # ancestors pull wears the violet mark as a clause on this line, and the line's hover
             # carries the full sentence. With no pull it adds nothing.
             morale_line += _band_beliefs_compact_clause(unit_data, context)
-            morale_line += _culture_pressure_compact_clause(unit_data)
         if compact and growth_line != "":
             lines.append(morale_line + _band_growth_clause(unit_data, context))
         else:
@@ -541,9 +542,10 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
                 var beliefs_line := _band_beliefs_line(unit_data, context)
                 if beliefs_line != "":
                     lines.append(beliefs_line)
+                    _mark_row(context, HudDisclosureVocab.DETAIL_ROW_BELIEFS, beliefs_issues)
                     _disclosures.register(HudDisclosureVocab.DETAIL_ROW_BELIEFS,
-                        HudDisclosureVocab.BREAKDOWN_KIND_BELIEFS, unit_data, _beliefs_place_lines(unit_data))
-                    lines.append_array(_culture_pressure_lines(unit_data))
+                        HudDisclosureVocab.BREAKDOWN_KIND_BELIEFS, unit_data, _beliefs_place_lines(unit_data),
+                        beliefs_issues)
             if growth_line != "":
                 lines.append(growth_line)
     if with_position:
@@ -922,41 +924,31 @@ func _band_food_line(unit_data: Dictionary, ctx: DetailFormat.Context, merge_fod
 ## `Zone_band` overflow the entry budget was measured against retires with them: no row here grows
 ## per item any more.
 
-## Selection-panel band morale row: "Morale: 41% ▼ — harsh terrain (Karst Cavern Mouth)".
+## Selection-panel band morale row: "Morale: 41% ▼" (the cause is the mark's card).
 ## Morale, its per-turn trend, and the dominant cause come from the snapshot cohort dict
 ## (decoded in `native/src/lib.rs population_to_dict`). A falling trend appends the named
 ## cause; Terrain names the band's tile (the "it's the hex you're on" payload — `terrain_label`,
 ## already stripped by the caller). A rehydrated save reports delta 0 / cause None for one turn, so
 ## the row degrades to a bare percentage.
 ## Stashes morale on the render context so `DetailFormat.detail_bbcode` tints the value.
-func _band_morale_line(unit_data: Dictionary, terrain_label: String, ctx: DetailFormat.Context,
-        compact: bool = false, terrain_rating: String = "") -> String:
+func _band_morale_line(unit_data: Dictionary, ctx: DetailFormat.Context) -> String:
     var morale: float = float(unit_data.get("morale", 1.0))
     ctx.morale = morale
     var text := "Morale: %d%%" % int(round(morale * 100.0))
     var delta: float = float(unit_data.get("morale_delta", 0.0))
+    # The trend glyph stays; the CAUSE is the severity mark's issue card (`VitalsIssues.morale_issues`),
+    # never a clause on the row.
     if delta <= -DetailFormat.MORALE_TREND_EPSILON:
         text += " %s" % MORALE_TREND_FALLING_GLYPH
-        # Name the cause only when morale is actually concerning — a healthy band
-        # drifting slowly (nearly every tile bleeds a little today) shouldn't be
-        # branded "harsh climate/terrain". Below the warn threshold, spell it out.
-        #
-        # **NOT IN THE `compact` TIER, where the Growth clause shares this line.** The cause is the
-        # longest run this row can carry (`harsh terrain (Karst Cavern Mouth)`), the label is
-        # `AUTOWRAP_WORD`, and a merged line that wraps costs back the very row the merge bought — a
-        # fix that measures as no fix, with nothing failing. The trend GLYPH stays, so the row still
-        # says morale is falling; the cause is recoverable from the disclosure popover this row's
-        # caret opens, which is what makes it the clause that yields rather than the merge.
-        if morale < BandFoodStatus.warn_morale() and not compact:
-            var cause := int(unit_data.get("morale_cause", DetailFormat.MORALE_CAUSE_NONE))
-            var cause_label := DetailFormat.morale_cause_label(cause, terrain_rating)
-            if cause_label != "":
-                if cause == DetailFormat.MORALE_CAUSE_TERRAIN and terrain_label != "":
-                    cause_label = "%s (%s)" % [cause_label, terrain_label]
-                text += " — %s" % cause_label
     elif delta >= DetailFormat.MORALE_TREND_EPSILON:
         text += " %s" % MORALE_TREND_RISING_GLYPH
     return text
+
+## Record a row's severity mark on the render context from its issues (none, no mark).
+func _mark_row(ctx: DetailFormat.Context, row_key: String, issues: Array) -> void:
+    var row_mark := VitalsIssues.mark_of(issues)
+    if not row_mark.is_empty():
+        ctx.row_marks[row_key] = row_mark
 
 ## The band's belief reading: `{terms, pulling, pull_sentence}`, or `{}` when it publishes no culture
 ## layer (no row, never a fabricated zero). `terms` is `devout · traditional`; `pulling` is
@@ -1160,77 +1152,6 @@ func _place_holder_name(holders: Array) -> String:
     if holders.size() > 2:
         return HudDisclosureVocab.BELIEFS_STRONGER_OTHERS_FORMAT % [holder_name, holders.size() - 1]
     return holder_name
-
-## The culture-pressure lines under the Beliefs row (#820): one per pulling people with phase >= 1, at
-## most `CULTURE_PRESSURE_MAX_LINES`, then `+N more`. Text only; the copy lives in the disclosure vocab.
-## `[]` when nothing pulls the band (a foreign band's list is always empty).
-func _culture_pressure_lines(unit_data: Dictionary) -> Array[String]:
-    var out: Array[String] = []
-    var shown := 0
-    var hidden := 0
-    for raw in Array(unit_data.get(HudDisclosureVocab.CULTURE_PRESSURE_KEY, [])):
-        var row: Dictionary = raw
-        if int(row.get("phase", 0)) < HudDisclosureVocab.CULTURE_PRESSURE_PHASE_PULLED:
-            continue
-        if shown >= HudDisclosureVocab.CULTURE_PRESSURE_MAX_LINES:
-            hidden += 1
-            continue
-        shown += 1
-        out.append(_culture_pressure_sentence(row))
-    if hidden > 0:
-        out.append(HudDisclosureVocab.CULTURE_PRESSURE_MORE_FORMAT % hidden)
-    return out
-
-## One pressure row as one sentence saying what happens next. Phases 2 and 3 lead with the hazard mark
-## (the renderer's amber rule); phase 1 is an unmarked line, which the renderer draws in the muted ink.
-static func _culture_pressure_sentence(row: Dictionary) -> String:
-    var people := FactionMark.faction_name(int(row.get("faction", HudConst.NO_FACTION_ID)))
-    var factor := HudDisclosureVocab.CULTURE_PRESSURE_FACTOR_FORMAT % float(row.get("pressure", 0.0))
-    var phase := int(row.get("phase", 0))
-    var turns := int(row.get("turns_to_next", 0))
-    var clock := _culture_pressure_turns(turns)
-    var text := ""
-    if phase >= HudDisclosureVocab.CULTURE_PRESSURE_PHASE_FORCED:
-        text = HudDisclosureVocab.CULTURE_PRESSURE_FORCED_FORMAT % [people, factor]
-    elif phase == HudDisclosureVocab.CULTURE_PRESSURE_PHASE_ASKED:
-        text = HudDisclosureVocab.CULTURE_PRESSURE_ASKED_FORMAT % [people, factor]
-        if turns > 0:
-            text += HudDisclosureVocab.CULTURE_PRESSURE_ASKED_CLOCK_SUFFIX % clock
-        else:
-            text += HudDisclosureVocab.CULTURE_PRESSURE_SENTENCE_END
-    elif not bool(row.get("close", false)):
-        text = HudDisclosureVocab.CULTURE_PRESSURE_FAR_FORMAT % [people, factor]
-    elif turns > 0:
-        text = HudDisclosureVocab.CULTURE_PRESSURE_CLOSE_CLOCK_FORMAT % [people, factor, clock]
-    else:
-        text = HudDisclosureVocab.CULTURE_PRESSURE_CLOSE_WEAK_FORMAT % [people, factor]
-    if phase >= HudDisclosureVocab.CULTURE_PRESSURE_PHASE_ASKED:
-        return HudSelectionVocab.RUNG_HAZARD_GLYPH + " " + text
-    return text
-
-## The `compact` tier's culture-pressure clause (#820): the Beliefs row (and so the lines under it) is
-## absent in the short tier, and a warning must not vanish there. The SIGNALS are phases >= asked; the sim
-## sorts strongest first, so the first such row is the one shown. Amber, hazard mark first, one short
-## phrase. `""` when no row has reached the asked phase.
-func _culture_pressure_compact_clause(unit_data: Dictionary) -> String:
-    for raw in Array(unit_data.get(HudDisclosureVocab.CULTURE_PRESSURE_KEY, [])):
-        var row: Dictionary = raw
-        var phase := int(row.get("phase", 0))
-        if phase < HudDisclosureVocab.CULTURE_PRESSURE_PHASE_ASKED:
-            continue
-        var people := FactionMark.faction_name(int(row.get("faction", HudConst.NO_FACTION_ID)))
-        var format := HudDisclosureVocab.CULTURE_PRESSURE_COMPACT_FORCED_FORMAT \
-            if phase >= HudDisclosureVocab.CULTURE_PRESSURE_PHASE_FORCED \
-            else HudDisclosureVocab.CULTURE_PRESSURE_COMPACT_ASKED_FORMAT
-        return BELIEFS_TERM_SEPARATOR + "[color=#%s]%s %s[/color]" % [
-            HudStyle.WARN_HEX, SymbolSprites.swap_glyph_hex(HudSelectionVocab.RUNG_HAZARD_GLYPH,
-                HudStyle.WARN_HEX), format % people]
-    return ""
-
-static func _culture_pressure_turns(turns: int) -> String:
-    if turns == 1:
-        return HudDisclosureVocab.CULTURE_PRESSURE_TURNS_ONE
-    return HudDisclosureVocab.CULTURE_PRESSURE_TURNS_FORMAT % turns
 
 ## The contact-drift reading for the Beliefs row: `{sentence}` (the hover's drift half), or `{}` when no
 ## FOREIGN band pulls this band or the pull would print as zero (`BELIEFS_DRIFT_DECIMALS`).

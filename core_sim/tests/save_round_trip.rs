@@ -817,6 +817,29 @@ fn a_bands_parked_bench_output_survives_the_round_trip() {
     assert_eq!(seen, marked, "every band that parked a batch came back");
 }
 
+/// **THE PRACTICE RECORD IS CHECKPOINT STATE.** A loaded world is captured before it runs a turn, so
+/// a record the save dropped would publish a pace of zero on every load - the knowledge screen's
+/// Pace line flickering to nothing, with every test that runs a turn first still green.
+#[test]
+fn the_practice_record_survives_the_round_trip() {
+    use core_sim::knowledge_practice::KnowledgePracticeThisTurn;
+    const PEOPLE: core_sim::FactionId = core_sim::FactionId(0);
+    const DISCOVERY: u32 = 4242;
+    const CREDIT: f32 = 0.125;
+
+    let mut original = spawn_world();
+    {
+        let mut record = original.world.resource_mut::<KnowledgePracticeThisTurn>();
+        record.record_practice(PEOPLE, Some(core_sim::BandId(7)), DISCOVERY, CREDIT);
+        record.record_practice(PEOPLE, Some(core_sim::BandId(9)), DISCOVERY, CREDIT);
+    }
+    let blob = encode_save(&original.world).expect("the world encodes");
+    let (loaded, _) = load_save(&blob).expect("the save loads");
+    let record = loaded.world.resource::<KnowledgePracticeThisTurn>();
+    assert_eq!(record.credit(PEOPLE, DISCOVERY), CREDIT * 2.0);
+    assert_eq!(record.practitioners(PEOPLE, DISCOVERY), 2);
+}
+
 /// ⛔ **A LOADED WORLD AWAITS THE ROSTER IN THE SAVE, not the one the boot profile named.**
 ///
 /// `load_save` builds its app with `build_headless_app`, whose `TurnQueue` is seeded from whatever

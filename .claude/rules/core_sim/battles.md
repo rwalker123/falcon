@@ -280,7 +280,7 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   war_party), level, levelWord, name, leader, homeBand, hasHomeBand (Squads and guards that hold soldiers), warriors
   (soldiers actually standing, aggregated), soldiersWant (want, aggregated), tribe, hasTribe, government, ownOrders,
   ordersFrom, defenceShare, frontOrder, pursue, requested, status, targetBand, ... }`. `ArmyLearningState
-  { learnedLevel, learnedWord, nextWord, battlesFought, battlesToNext, guardCapTribe, guardCapCity, ladder }` is
+  { learnedLevel, learnedWord, nextWord, battlesFought, battlesToNext, guardCapTribe, guardCapCity, ladder, battlesPerSize }` is
   the viewer's people's learning, a whole section on the snapshot. The two caps are levels in the viewer's ladder,
   filled from `ArmyConfig::guard_cap` (the function the guard's growth reads, so the screen and the sim cannot
   disagree). `ladder` is every word of the viewer's naming ladder (`ArmyConfig::ladder_words`, the lookup
@@ -293,9 +293,9 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
 Design: `docs/plan_battles.md` -> "Sending a unit, and what it carries". A Squad or a war party is sent against a band
 of another people as a detached party; the unit stays in the order of battle, marked away.
 
-- **An away unit is `Unit.march: Option<UnitMarch { target, target_name, phase }>`** (`target` is a `MarchTarget`: `Band(BandId)`
+- **An away unit is `Unit.march: Option<UnitMarch { target, target_name, phase, resume }>`** (`target` is a `MarchTarget`: `Band(BandId)`
   for `unit_march`, `Army { faction, unit }` for `unit_attack`, see "Sighting is a decision"; `MarchPhase`: `Assembling { since_turn }`, `Marching`,
-  `Arrived`, `Returning`, and the later `AtGates`, `Engaged`, `AwaitingVictory`, `Meeting`; saved). `Unit::is_away` reads it. An away Squad keeps its want and holds its party's heads in `Unit.sent`
+  `Arrived`, `Returning`, and the later `AtGates`, `Engaged`, `AwaitingVictory`, `Meeting`; saved; `resume` is the `(Band target, name)` a unit was marching on when `unit_attack` turned it aside at an army or recon party, see "A chase" — `SAVE_FORMAT_VERSION` 108). `Unit::is_away` reads it. An away Squad keeps its want and holds its party's heads in `Unit.sent`
   (the levy row is short those heads, so the Squad's home actual is 0 while it is out). An away unit is refused
   `unit_resize`, `unit_disband`, `unit_move` and `unit_request` ("that unit is away; recall it first.").
 - **`unit_march <faction> <unit> <target_band> [food=<turns>]`** (`apply_unit_march`) is refused when the unit is not
@@ -445,14 +445,15 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   within `war.unit_sight_tiles` hexes (`combat_config.json` -> `war`, opening **2**) of any of P's own away units.
   A marching unit's sight is only that radius: `calculate_visibility` still skips `Expedition` parties, so a march
   never lights P's map.
-- **`SightedArmies` is saved state**, not derived (`SimState::sighted_armies`, `SAVE_FORMAT_VERSION` 98,
+- **`SightedArmies` is saved state**, not derived (`SimState::sighted_armies`, `SAVE_FORMAT_VERSION` 98 (107 with what a sighting tells),
   classified in `sim_state_coverage`): per people, enemy `UnitId` -> `SightedArmy { faction, name, people_name, tile,
-  size, first_seen_turn, level, level_word, status, prev_tile, in_sight, last_seen_turn }`, plus `positions` (every away
+  size, first_seen_turn, level, level_word, status, prev_tile, in_sight, last_seen_turn, ...what the people knows
+  (below) }`, plus `positions` (every away
   unit's tile at the last sweep, which `prev_tile` reads). Saved because the edge trigger reads last turn's set (a load must not re-announce every
   army), a `unit_attack` is judged against it before any turn runs, and `first_seen_turn` is a fact nothing rebuilds.
 - **The event is edge-triggered.** `CommandEventKind::ArmySighted` (`"army_sighted"`, appended) files one line to P the turn
   an enemy unit enters its set, and again after it leaves and re-enters. Label: `<people>: <unit> sighted at (x, y), N
-  warriors; D hexes <compass> of <own unit>`. Detail tokens: `unit= faction= x= y= size= kind= status=<unit status word> near_unit=<id> | near_band=<id>
+  warriors; D hexes <compass> of <own unit>`, where the count is `N` only when the published range is a point, else `L–H` (an en dash). Detail tokens: `unit= faction= x= y= size_low= size_high= kind= status=<unit status word> near_unit=<id> | near_band=<id>
   near_name= distance= direction=`. The "near" part names P's nearest own away unit, else its nearest own band.
 - **`unit_attack <faction> <unit> <enemy_unit>`** (`UnitOrderAction::Attack`, `UnitOrderCommand` field 109, action
   `"attack"`, `target_unit = 14`; `apply_unit_attack`) is refused with `own_unit` when the enemy is the sender's own, and
@@ -462,7 +463,15 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   refused. There is no sally: the camp's soldiers are its Squads, which are sent as Squads.
 - **A chase.** `MarchTarget::Army` is walked toward the enemy party's **current** tile every turn (the band-target step,
   halt and `send_home`); contact opens the field battle as for any two armies. If the target party is gone the chaser
-  turns home.
+  turns home — unless it was turned aside from a camp.
+  **A chase resumes the march it turned aside from** (`UnitMarch.resume`, `war::resume_march`). `retarget` (an away unit
+  turned by `unit_attack`) saves the camp (`Band` target and name) when a unit that is not `Returning` switches from a `Band` to an `Army`/`Recon`
+  target; Army/Recon to Army/Recon keeps what was saved; any retarget onto a `Band`, `unit_recall` and `send_home` clear it;
+  a unit launched from home at its quarry, or retargeted while `Returning`, has nothing saved. Contact on a resume turn is judged against the camp's halt (the gates), not the chase's. When the quarry is gone (scattered recon party, army home or
+  destroyed) `step_party` takes the saved camp back if it is still another people's (the same check as any march target):
+  march target and party mission return to the camp, phase `Marching`, and the unit steps toward it that same turn. A camp
+  that is gone or now the marching people's own sends the chaser home as before; a chaser whose own group broke always goes
+  home. The rule is the same for every people.
   **A chaser fights its target whatever the target's phase** (`chase_contacts`, `battle/field.rs`): in contact with it
   (`war.contact_radius`; a chaser that walked onto the army halts `Arrived` and still counts), it joins the target's
   unsettled battle, or the camp battle at the camp the target waits at. In the open it takes the side opposite the
@@ -480,7 +489,7 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   The `army_sighted` event fires whenever an army enters sight from not-in-sight (never sighted, or last seen), and
   `first_seen_turn` restarts then. An army that is destroyed or folds home (no longer an away unit) is dropped at once.
   `prev_tile` is where the unit stood at the previous sweep (itself when new), for the client's heading arrow.
-- **The wire.** `ArmySection.sighted: [SightedArmyState { unit, faction, unitName, peopleName, x, y, size, firstSeenTurn,
+- **The wire.** `ArmySection.sighted: [SightedArmyState { unit, faction, unitName, peopleName, x, y, firstSeenTurn,
   level, levelWord, status, prevX, prevY, inSight, lastSeenTurn }]` (the last seven appended; `level`/`levelWord`/`status`
   are the words `UnitState` carries)
   (`WorldSnapshot.sighted_armies` / `WorldDelta.sighted_armies`, whole-section replace, **viewer-scoped** to the viewer's own
@@ -488,6 +497,32 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   army's name for an army target.
   `UnitState.x` / `y` (appended last) is the hex the unit stands on: its party's tile while away, its band's camp tile
   at home, `0, 0` for the army root (no band); viewer-scoped like the rest of the army section.
+- **What a sighting tells** (`docs/plan_battles.md` -> "Decided: what a sighting tells (#971)"). The sim tracks, per
+  viewing people and per entry (armies and recon parties), only what that people has learned, and publishes only
+  that; the true `size` stays server-side and is on no wire field.
+  - *State on `SightedArmy`* (saved, `SAVE_FORMAT_VERSION` 107): `certainty` (0..=1, kept across a last-seen gap while
+    the entry survives, `0` again once it drops), `size_low` / `size_high`, `weapons` (item id -> units, from
+    `weapons_on_hand` over the party's `BandEquipment`) + `weapons_seen_turn`, `wounded` (the party cohort's
+    `WoundLedger`) + `wounded_seen_turn`, `followed_turns`, and for armies only `stance` (effective `defence_share`),
+    `front`, `pursue` + `orders_seen_turn` (read off `OrderOfBattle::effective_orders`).
+  - *Each in-sight sweep*: `d` = the nearest eye's wrapped hex distance (any camp, away unit or recon party), at least 1;
+    `certainty = min(1, certainty + intel_gain_per_turn x intel_gain_falloff^(d-1))`; the range is `w = round(size x
+    intel_count_spread x (1 - certainty))` on each side, placed by `sighting::range_draw(map_seed, viewer, unit)` (a
+    seeded splitmix of the three, never turn-dependent) via `sighting::count_range`, so `low <= size <= high`, `low` is floored at 1 for any army
+    that holds someone (never "0–N"), and `low == high == size` at certainty 1. Weapons refresh when `d <= intel_weapons_tiles`, wounded when `d <=
+    intel_wounded_tiles`, otherwise the last read stands. `followed_turns` counts sweeps on which a recon party of the
+    viewer's has `scout_pack.follow.unit == enemy` with the army in sight; it is never reset. Stance, front and pursuit
+    are read on a followed sweep once `followed_turns` reaches `intel_stance_follow_turns` / `intel_front_follow_turns` /
+    `intel_pursuit_follow_turns`, else kept. A last-seen entry is cloned unchanged, so nothing is learned out of sight.
+  - *Wire*: `SightedArmyState` drops `size` and appends `sizeLow`, `sizeHigh`, `certainty`, `weapons:
+    [SightedWeaponState { item, name, count }]` (`name` from `EquipmentConfig::item_display_name`), `hasWeapons`,
+    `weaponsSeenTurn`, `wounded`, `hasWounded`, `woundedSeenTurn`, `followedTurns`, `hasStance`, `defenceShare`,
+    `hasFront`, `frontOrder` (the `front_word` words), `hasPursue`, `pursue`, `ordersSeenTurn`. The `has*` bits are the
+    seen-turn `Option`s (turn 0 is a real turn). Viewer-scoped as before.
+  - *Levers* (`combat_config.json` -> `war`, validated in `from_json_str`; opening values to playtest):
+    `intel_gain_per_turn` 0.25 and `intel_gain_falloff` 0.6 (both in `[0, 1]`), `intel_count_spread` 0.5 (finite, `>= 0`),
+    `intel_weapons_tiles` 2, `intel_wounded_tiles` 1, `intel_stance_follow_turns` 1, `intel_front_follow_turns` 2,
+    `intel_pursuit_follow_turns` 3. The sim_ai War specialist judges an army by the midpoint of `sizeLow` / `sizeHigh`.
 - Pinned by `tests/sighting.rs`.
 
 ### Camp under attack (`war.rs`, `army/sighting.rs`, `battle/unit_battle.rs`)
@@ -523,8 +558,8 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   `SightedArmy.kind = Scouts`, `size` its working hands, `level_word` "recon", name `<band> recon`; it is never "closing".
   Entering sight tells the viewer **`scouts_sighted`** (`CommandEventKind::ScoutsSighted`, Notable, label `... recon
   sighted ..., N people`, detail `unit=<key> ... kind=scouts`). `unit_attack <unit> <key>` takes it: the march target is
-  `MarchTarget::Recon { faction, party }`, walked to the party's current tile (a party that has gone home is "gone", so the
-  chaser turns home). Contact within `war.contact_radius` runs one turn of rounds on a transient two-group `Battle`
+  `MarchTarget::Recon { faction, party }`, walked to the party's current tile (a party that has gone home is "gone", so a
+  chaser with no camp to resume turns home; one turned aside from a camp marches on to it, see "A chase"). Contact within `war.contact_radius` runs one turn of rounds on a transient two-group `Battle`
   (`battle::recon::resolve_recon_skirmishes`: the unit's own muster against the party's bare hands with
   `break_point = war.scout_break_share`, opening 0.15); both cohorts take deaths and wounds, a broken party turns home with
   its follow cleared, and a broken chaser goes home. Both peoples get a `battle_ended`-kind line (`recon=1`).

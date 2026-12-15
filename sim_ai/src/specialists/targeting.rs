@@ -236,6 +236,12 @@ impl Targeting {
     }
 }
 
+/// **The warriors an enemy army is judged to hold**: the midpoint of the range the sighting
+/// publishes, the same estimate a player reads (the exact size never reaches a seat).
+pub fn estimated_size(enemy: &sim_runtime::SightedArmyState) -> u32 {
+    (enemy.size_low + enemy.size_high) / 2
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

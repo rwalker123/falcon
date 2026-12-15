@@ -867,6 +867,29 @@ work that needs organising, a war leader from fighting.
   work and fighting for `war.wound_heal_turns`, still eating; then `war.wound_disability_share` can never fight and
   `war.wound_invalid_share` of those can never work. A unit's strength counts only those who can fight.
 
+## Decided: what a sighting tells (#971)
+
+A people knows of an enemy army only what it has seen, and the sim publishes only that, per viewer, like fog of war.
+The client never holds more than the player has earned.
+
+- **Certainty builds by watching.** Each turn an army is in sight, the viewer's certainty of it (0 to 1) grows, and
+  grows faster the nearer its nearest eye stands: `war.intel_gain_per_turn x war.intel_gain_falloff ^ (distance - 1)`.
+  Every eye counts: a camp, a marching force, a recon party. So a recon party following an army learns more the longer
+  it follows.
+- **The count is a range that narrows.** Its width is `round(size x war.intel_count_spread x (1 - certainty))` on each
+  side, placed by a stable seeded draw so the true count is somewhere inside it but not always the middle. At full
+  certainty it is the exact count. The range never flickers from turn to turn.
+- **Some facts need distance, not just time.** The weapons are read from within `war.intel_weapons_tiles` hexes, and
+  the wounded from within `war.intel_wounded_tiles`. A recon party stands 2 hexes off, so it reads weapons; wounded
+  need 1 hex, which a camp gets when an army stands at its gates.
+- **Orders need following.** A recon party of the viewer following the army learns its stance after
+  `war.intel_stance_follow_turns` turns of following, its front order after `war.intel_front_follow_turns`, and its
+  pursuit after `war.intel_pursuit_follow_turns`. Formations join this list when they exist.
+- **What was learned is kept, with its turn.** Each fact carries the turn it was last seen. Out of sight, the army is
+  last seen at that turn, and the card shows what was known then. Nothing is learned while an army is out of sight.
+- **One card shows it.** *See their army ›* on the warning and *At the gates* cards, and the army's row on the tile
+  card, open the same enemy-army card.
+
 ## Open questions
 
 These are feel, and are tried in the prototypes rather than settled on paper.

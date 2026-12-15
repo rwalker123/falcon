@@ -243,3 +243,49 @@ static func turn_orb_popover_rows(orb: Node) -> Array:
 			})
 			break
 	return rows
+
+# ---- the vitals issue cards (#1008) -------------------------------------------------------------
+
+## The RichTextLabel under `root` whose BBCode carries a `[url=<meta>]` run, or null.
+static func find_url_label(root: Node, meta: String) -> RichTextLabel:
+	if root is RichTextLabel and (root as RichTextLabel).text.contains("[url=%s]" % meta):
+		return root as RichTextLabel
+	for child in root.get_children():
+		var found := find_url_label(child, meta)
+		if found != null:
+			return found
+	return null
+
+## Click a vitals row's disclosure the way the engine does (`meta_clicked` with the run's own meta). A
+## second call on the same key dismisses it. False when no label offers the meta.
+static func click_disclosure(hud: Node, key: String) -> bool:
+	var meta := HudDisclosureVocab.BREAKDOWN_TOGGLE_META_PREFIX + key
+	var label := find_url_label(hud, meta)
+	if label == null:
+		return false
+	label.meta_clicked.emit(meta)
+	return true
+
+## The open popover's issue cards (each carries `vitals_issue_tone`), in order.
+static func popover_cards(hud: Node) -> Array:
+	var box = hud._disclosures._breakdown_cards_box
+	if box == null:
+		return []
+	return box.get_children().filter(func(c): return c.has_meta("vitals_issue_tone"))
+
+## Every Label / Button text under `node`, one per line.
+static func texts_under(node: Node) -> String:
+	var out := ""
+	if node is Label:
+		out += (node as Label).text + "\n"
+	elif node is Button:
+		out += (node as Button).text + "\n"
+	for child in node.get_children():
+		out += texts_under(child)
+	return out
+
+static func cards_text(hud: Node) -> String:
+	var out := ""
+	for card in popover_cards(hud):
+		out += texts_under(card)
+	return out

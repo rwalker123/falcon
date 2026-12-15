@@ -1190,7 +1190,9 @@ attack on an army. Its standing follow-ups are always proposed: **after a win** 
   one, sized as above (`war_party ... unit=<enemy>`, `target_unit` set), and a tribe's Squad is
   levied to `army_wanted`.
 - **A sighted army** may be attacked under either aim (`war:raid:attack:<enemy unit>`, `unit_attack`),
-  read off `snapshot.sighted_armies`. Candidates are sendable units with warriors: one at home, or
+  read off `snapshot.sighted_armies` (the seat's people's sightings: unit, faction, x, y and the size
+  range `sizeLow..sizeHigh` — the exact size never reaches a seat, so `size` below is the midpoint,
+  `targeting::estimated_size`, the same estimate a player reads). Candidates are sendable units with warriors: one at home, or
   away and supplied (`in_supply`), not in a battle (`battle == 0`) and not `engaged` /
   `awaiting_victory` (an away unit, `assembling` included, is retargeted in place and does not
   restart its assembly). **A unit already chasing an army (`UnitState.target_unit`) keeps it while

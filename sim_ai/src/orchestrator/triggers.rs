@@ -13,7 +13,7 @@
 //!   either ending starts the `tuning.attack_rest_turns` rest.
 
 use crate::geometry::Tile;
-use crate::specialists::targeting::{any_unit_away, Targeting};
+use crate::specialists::targeting::{any_unit_away, estimated_size, Targeting};
 use crate::view::{band_tile, SeatView};
 
 /// `SightedArmyState::status` of an army standing at a camp's gates (`army/mod.rs`).
@@ -73,7 +73,10 @@ pub fn sighted_threats(view: &SeatView, faction: u32, reach_tiles: u32) -> Vec<T
         .sighted_armies
         .iter()
         .filter(|army| {
-            army.in_sight && army.size > 0 && army.faction != faction && army.kind != KIND_SCOUTS
+            army.in_sight
+                && estimated_size(army) > 0
+                && army.faction != faction
+                && army.kind != KIND_SCOUTS
         })
         .filter_map(|army| {
             let at = Tile::new(army.x, army.y);
@@ -92,7 +95,7 @@ pub fn sighted_threats(view: &SeatView, faction: u32, reach_tiles: u32) -> Vec<T
             };
             Some(Threat {
                 unit: army.unit,
-                warriors: army.size,
+                warriors: estimated_size(army),
                 band,
                 evidence: if gates {
                     ThreatEvidence::AtGates
@@ -139,7 +142,7 @@ pub fn attacked_camp(view: &SeatView, faction: u32) -> Option<Threat> {
                 .sighted_armies
                 .iter()
                 .find(|army| army.unit == battle.attacker_unit)
-                .map_or(0, |army| army.size);
+                .map_or(0, estimated_size);
             Threat {
                 unit: battle.attacker_unit,
                 warriors,
@@ -325,7 +328,8 @@ mod tests {
         SightedArmyState {
             unit,
             faction: RIVAL,
-            size,
+            size_low: size,
+            size_high: size,
             x,
             in_sight: true,
             ..Default::default()
