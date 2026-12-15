@@ -1,7 +1,7 @@
 class_name HudStorageVocab
 
 ## **THE BAND'S SPOILAGE AND THE STORES THAT WOULD SAVE IT** — the wire keys, the words and the
-## readings behind the band panel's amber food-side line.
+## readings behind the Food row's spoilage issue card (`VitalsIssues`).
 ##
 ## **EVERY NUMBER IS THE SIM'S** (`spoil_ahead` / `storage_saves` on an own band's cohort dict):
 ## food a turn of each keeping class projected to spoil uneaten, and per store the band does not hold
@@ -35,32 +35,7 @@ const KEEPING_WORDS := {
 	"fresh_plant": "greens",
 	"dry": "grain",
 }
-## The line's lead: the shared hazard mark, so the amber is the one every warning in this client wears.
-const SPOIL_LINE_LEAD := "⚠ "
-const SPOIL_PHRASE := "food a turn spoils uneaten"
-const SPOIL_LINE_FORMAT := SPOIL_LINE_LEAD + "%s " + SPOIL_PHRASE
-## **THE SURPLUS FORM**: the band brings in more food than it eats (`food_income > food_need`), so the rot has
-## a cause the line says (`<band> grows more than it eats`) and a second, dimmer line says what to do. The storage
-## clause moves to the fix line as one more option (`or build a drying rack (saves 0.4 a turn)`) when a store
-## would save food and its lesson is known and no build is already declared.
-## "Income" is the STEADY one (`DetailFormat.band_food_income`), the term the Food line's net is made of.
-const SPOIL_SURPLUS_PHRASE := "food a turn will spoil"
-const SPOIL_SURPLUS_LINE_FORMAT := SPOIL_LINE_LEAD + "%s " + SPOIL_SURPLUS_PHRASE + " — %s grows more than it eats"
-const SPOIL_FIX_CHIEF_FORMAT := "Lower %s food target, or move people to other work."
-const SPOIL_FIX_PLAYER := "Move people from food to other work."
-const SPOIL_FIX_CHIEF_STORE_FORMAT := "Lower %s food target, move people to other work, or build a %s (saves %s a turn)."
-const SPOIL_FIX_PLAYER_STORE_FORMAT := "Move people from food to other work, or build a %s (saves %s a turn)."
 const FOOD_NEED_KEY := "food_need"
-const SPOIL_FIX_JOIN := " · "
-const SPOIL_FIX_SAVES_FORMAT := "a %s would save %s"
-const SPOIL_FIX_DECLARED_FORMAT := "%s being built"
-const SPOIL_FIX_NEEDS_LESSON := "needs Storage"
-const SPOIL_TOOLTIP_LEAD := "Food a turn projected to spoil uneaten in the larder:"
-const SPOIL_TOOLTIP_ROW_FORMAT := "%s %s"
-const SPOIL_TOOLTIP_ROW_JOIN := "\n"
-## The detail label's hover key for that line (`DetailFormat.Context.row_tooltips`).
-const SPOIL_HOVER_KEY := "Spoilage"
-
 ## Decimals a food rate is said to (the client's one food-rate resolution).
 const FOOD_DECIMALS := 1
 ## Below this a published figure is rounding noise, not a spoil to name.
@@ -96,34 +71,6 @@ static func rung_name(catalog: Array, rung_id: String) -> String:
 			return (name if name != "" else key.replace("_", " ")).to_lower()
 	return key.replace("_", " ")
 
-## The band panel's spoilage sentences: `[line]` (the shipped single line) or `[cause line, what-to-do line]` when
-## the band brings in more than it needs. `[]` when nothing spoils.
-static func spoil_lines(band: Dictionary, catalog: Array) -> Array:
-	var total := spoil_total(band)
-	if total < FOOD_EPSILON:
-		return []
-	if DetailFormat.band_food_income(band) <= float(band.get(FOOD_NEED_KEY, 0.0)):
-		return [spoil_line(band, catalog)]
-	return [SPOIL_SURPLUS_LINE_FORMAT % [format_food(total), HudFormat.band_name(band)], spoil_fix_line(band, catalog)]
-
-## What to do about a surplus: the chief's food target when the chief owns the food order, else the player's own crews.
-static func spoil_fix_line(band: Dictionary, catalog: Array) -> String:
-	var chief := HudOrdersVocab.is_chief_owned(HudOrdersVocab.order_of(band, HudOrdersVocab.KIND_FOOD))
-	var possessive := ""
-	if chief:
-		possessive = HudOrdersVocab.COUNCIL_POSSESSIVE_LOWER if HudOrdersVocab.is_council(band) \
-			else "%s's" % HudOrdersVocab.who(band)
-	var best := best_save_row(band)
-	# A store is only offered while it is a thing to start: a declared build is already under way and an
-	# unlearned one cannot be built.
-	if best.is_empty() or bool(best.get(DECLARED_KEY, false)) or not bool(best.get(LESSON_KNOWN_KEY, false)):
-		return SPOIL_FIX_CHIEF_FORMAT % possessive if chief else SPOIL_FIX_PLAYER
-	var store := rung_name(catalog, String(best.get(RUNG_KEY, "")))
-	var saved := saves_text(band, best)
-	if chief:
-		return SPOIL_FIX_CHIEF_STORE_FORMAT % [possessive, store, saved]
-	return SPOIL_FIX_PLAYER_STORE_FORMAT % [store, saved]
-
 ## The best `storage_saves` row (a declared build outranks an open one, then the larger saving), `{}` for none.
 static func best_save_row(band: Dictionary) -> Dictionary:
 	var best := {}
@@ -154,41 +101,6 @@ static func saves_text(band: Dictionary, best: Dictionary) -> String:
 	if parts.size() <= 1:
 		return format_food(float(best.get(FOOD_SAVED_KEY, 0.0)))
 	return SAVES_CLASS_JOIN.join(parts)
-
-## The band panel's spoilage sentence, or `""` when nothing spoils. The fix clause names the best
-## saving row: a declared build reads `<rung> being built`, an unlearned one `needs Storage`, else what
-## it would save.
-static func spoil_line(band: Dictionary, catalog: Array) -> String:
-	var total := spoil_total(band)
-	if total < FOOD_EPSILON:
-		return ""
-	var line := SPOIL_LINE_FORMAT % format_food(total)
-	var best := best_save_row(band)
-	if best.is_empty():
-		return line
-	var name := rung_name(catalog, String(best.get(RUNG_KEY, "")))
-	if bool(best.get(DECLARED_KEY, false)):
-		return line + SPOIL_FIX_JOIN + SPOIL_FIX_DECLARED_FORMAT % name
-	if not bool(best.get(LESSON_KNOWN_KEY, false)):
-		return line + SPOIL_FIX_JOIN + SPOIL_FIX_NEEDS_LESSON
-	return line + SPOIL_FIX_JOIN + SPOIL_FIX_SAVES_FORMAT % [
-		name, saves_text(band, best)]
-
-## The hover: the per-class breakdown in the food words the panel already uses.
-static func spoil_tooltip(band: Dictionary) -> String:
-	var rows: PackedStringArray = []
-	for row_variant in band.get(SPOIL_AHEAD_KEY, []):
-		if not (row_variant is Dictionary):
-			continue
-		var row: Dictionary = row_variant
-		var food := float(row.get(FOOD_KEY, 0.0))
-		if food < FOOD_EPSILON:
-			continue
-		rows.append(SPOIL_TOOLTIP_ROW_FORMAT % [keeping_word(String(row.get(KEEPING_KEY, ""))),
-			format_food(food)])
-	if rows.is_empty():
-		return ""
-	return SPOIL_TOOLTIP_LEAD + SPOIL_TOOLTIP_ROW_JOIN + SPOIL_TOOLTIP_ROW_JOIN.join(rows)
 
 # ---- the Work tab's store rows (GROUNDWORK: the drying rack, the storage pit) ---------------------
 ## A store's three states, said on the row's subline.

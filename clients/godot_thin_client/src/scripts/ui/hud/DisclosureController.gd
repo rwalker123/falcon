@@ -43,6 +43,10 @@ const NO_OPEN_KEY := ""
 ## A `show ▸` meta carries x, y and the holder band's entity.
 const BELIEFS_SHOW_META_FIELDS := 3
 
+## An issue card's action button was pressed (#1008): `action` is a `HudVitalsVocab.ACTION_*` id and
+## `band_entity` the band whose popover held the card. `HudLayer` relays it to the owner of the act.
+signal issue_action_requested(action: StringName, band_entity: int)
+
 ## The node the lazily-built popover is parented into (a `RefCounted` cannot parent).
 var _popover_host: Node = null
 ## Re-render whichever hosts can be showing a disclosure caret, so it flips with the popover. Injected
@@ -57,6 +61,9 @@ var _disclosure_state: Dictionary = {}
 ## `_disclosure_state`: that one is per-render and per-host, and the other host's render must not be
 ## able to empty the payload behind an open popover.
 var _breakdown_payloads: Dictionary = {}
+## The issue cards each disclosure opens with, keyed like the payload → Array of issue Dictionaries
+## (`VitalsIssues`). Same lifetime reasoning as `_breakdown_payloads`.
+var _issue_payloads: Dictionary = {}
 ## The disclosure key whose popover is currently up, `NO_OPEN_KEY` = none. It is what "open" means
 ## now, so it is also what flips the row's caret.
 ## Whole-card hover per breakdown key (see `set_popover_tooltip`).
@@ -65,6 +72,8 @@ var _breakdown_popover_key: String = NO_OPEN_KEY
 ## The one popover both hosts share, built lazily on the first disclosure click.
 var _breakdown_popover: PopupPanel = null
 var _breakdown_popover_label: RichTextLabel = null
+## The card column above the breakdown label (rebuilt by `_refresh_popover_text`).
+var _breakdown_cards_box: VBoxContainer = null
 ## Where a FACTION drill-down row's band link goes. A Callable rather than a typed collaborator
 ## because the thing it reaches — "make this band the panel's subject" — belongs to the band panel's
 ## controller, which this one must not depend on (it is wired by whoever owns both).
@@ -102,11 +111,14 @@ func clear_rows() -> void:
 ## whether the affordance is offered at all — a row with nothing to show gets no caret. Shared by both
 ## disclosure rows and by BOTH hosts (the panel's vitals label and the Occupants-card drawer), which
 ## is the point: one click behaviour, no `is_panel` fork.
-func register(row_label: String, kind: String, band: Dictionary, lines: Array[String]) -> bool:
-    if lines.is_empty():
+func register(row_label: String, kind: String, band: Dictionary, lines: Array[String],
+        issues: Array = []) -> bool:
+    # A row with issues but no breakdown rows still opens: the cards ARE its content.
+    if lines.is_empty() and issues.is_empty():
         return false
     var key := DetailFormat.breakdown_key(kind, band)
     _breakdown_payloads[key] = lines
+    _issue_payloads[key] = issues
     var concerning := _is_concerning(kind, band)
     _disclosure_state[row_label] = {"key": key, "open": _breakdown_popover_key == key, "concerning": concerning}
     # A live popover restates the numbers it was opened on, so a snapshot refreshes it in place.
@@ -133,12 +145,16 @@ func set_belief_show(show: Callable) -> void:
 ## The KEY is the ordinary `breakdown_key` on an EMPTY band, i.e. entity `-1` — collision-free against
 ## every real band (entities are non-negative), so a faction row and a band row of the same kind can
 ## never share a payload slot.
-func register_faction(row_label: String, kind: String, lines: Array[String], concerning: bool) -> bool:
+func register_faction(row_label: String, kind: String, lines: Array[String], concerning: bool,
+        mark: Dictionary = {}) -> bool:
     if lines.is_empty():
         return false
     var key := DetailFormat.breakdown_key(kind, {})
     _breakdown_payloads[key] = lines
-    _disclosure_state[row_label] = {"key": key, "open": _breakdown_popover_key == key, "concerning": concerning}
+    _issue_payloads[key] = []
+    # The faction page's severity mark rides the state (it has no render context of its own).
+    _disclosure_state[row_label] = {"key": key, "open": _breakdown_popover_key == key, "concerning": concerning,
+        "mark": mark}
     if _breakdown_popover_key == key:
         _refresh_popover_text()
     return true
@@ -199,7 +215,7 @@ func food_breakdown_lines(band: Dictionary) -> Array[String]:
     # **CONSUMED IS WHAT WAS EATEN, and it stays the larder identity's term.** The meal is eaten
     # before the turn's take lands, so a hand-to-mouth band eats `min(need, larder)` — less than it
     # needed. The gap is its own ▼ row naming the NEED (`Went hungry — needed 3.60`), so the rows
-    # still sum to the headline (income − need), and the starving sentence rides under it. A fed band
+    # still sum to the headline (income − need); the issue card says what to do. A fed band
     # ate exactly its need and shows `Consumed` alone, as before.
     var eaten := float(band.get("food_consumption", 0.0))
     if eaten >= SourceForecast.FOOD_FLOW_MIN:
@@ -208,7 +224,6 @@ func food_breakdown_lines(band: Dictionary) -> Array[String]:
         lines.append(DetailFormat.food_breakdown_row(-DetailFormat.band_food_shortfall(band),
             DetailFormat.FOOD_LABEL_WENT_HUNGRY_FORMAT % SourceForecast.format_magnitude(
                 DetailFormat.band_food_need(band))))
-        lines.append(DetailFormat.MORALE_BREAKDOWN_INDENT + DetailFormat.food_starving_line(band))
     # The spoilage debit (#706): food that rotted this turn — larder food past its shelf life plus
     # caravan packs that spoiled on the walk home. Another loss with its own story (eat or store it
     # sooner, haul it shorter), so its own row, shown only on a turn something rotted (0 → omitted).
@@ -548,8 +563,7 @@ func _on_meta_clicked(meta: Variant, anchor: Control) -> void:
 ## captured BEFORE the hosts re-render, because that render frees the very label we are anchoring to
 ## (the panel builds a fresh vitals label each time).
 func _open_popover(key: String, anchor: Control) -> void:
-    var lines := _lines_for(key)
-    if lines.is_empty():
+    if _lines_for(key).is_empty() and _issues_for(key).is_empty():
         return
     var anchor_rect := _anchor_rect(anchor)
     _breakdown_popover_key = key
@@ -571,6 +585,11 @@ func _on_popover_hidden() -> void:
         return
     _breakdown_popover_key = NO_OPEN_KEY
     _notify_hosts()
+
+## The issue cards a disclosure key's popover opens with — stashed by `register`.
+func _issues_for(key: String) -> Array:
+    var stored: Variant = _issue_payloads.get(key, [])
+    return stored if stored is Array else []
 
 ## The rows a disclosure key's popover shows — stashed by `register`, never recomputed.
 func _lines_for(key: String) -> Array[String]:
@@ -603,6 +622,12 @@ func _ensure_popover() -> PopupPanel:
     for side in POPOVER_MARGIN_SIDES:
         margin.add_theme_constant_override("margin_%s" % side, BREAKDOWN_POPOVER_PADDING)
     popover.add_child(margin)
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", HudVitalsVocab.CARDS_SPACING)
+    margin.add_child(column)
+    var cards := VBoxContainer.new()
+    cards.add_theme_constant_override("separation", HudVitalsVocab.CARDS_SPACING)
+    column.add_child(cards)
     var label := RichTextLabel.new()
     label.bbcode_enabled = true
     label.fit_content = true
@@ -614,11 +639,12 @@ func _ensure_popover() -> PopupPanel:
     # faction rows are LINKS TO BANDS, so it needs one; it binds ITSELF as the anchor like every other
     # wired label, which is inert for the jump branch and correct if a breakdown ever grows a caret.
     label.meta_clicked.connect(_on_meta_clicked.bind(label))
-    margin.add_child(label)
+    column.add_child(label)
     popover.popup_hide.connect(_on_popover_hidden)
     _popover_host.add_child(popover)
     _breakdown_popover = popover
     _breakdown_popover_label = label
+    _breakdown_cards_box = cards
     return popover
 
 ## Restate the open popover from the current payload — the breakdown CONTENT is unchanged from the
@@ -628,12 +654,39 @@ func _ensure_popover() -> PopupPanel:
 func _refresh_popover_text() -> void:
     if _breakdown_popover_label == null or not is_instance_valid(_breakdown_popover_label):
         return
-    _breakdown_popover_label.text = DetailFormat.detail_bbcode(_lines_for(_breakdown_popover_key))
+    var lines := _lines_for(_breakdown_popover_key)
+    var issues := _issues_for(_breakdown_popover_key)
+    _rebuild_cards(issues)
+    # Cards want the wider column; a bare breakdown keeps its own width.
+    _breakdown_popover_label.custom_minimum_size = Vector2(
+        HudVitalsVocab.CARD_WIDTH if not issues.is_empty() else BREAKDOWN_POPOVER_WIDTH, 0.0)
+    _breakdown_popover_label.visible = not lines.is_empty()
+    _breakdown_popover_label.text = DetailFormat.detail_bbcode(lines)
     # A RichTextLabel has no per-line tooltip, so the Beliefs popover explains what grows sacred ground on the
     # whole card's hover.
     _breakdown_popover_label.tooltip_text = HudDisclosureVocab.BELIEFS_PLACE_TOOLTIP \
         if _breakdown_popover_key.begins_with(HudDisclosureVocab.BREAKDOWN_KIND_BELIEFS + ":") else \
         String(_popover_tooltips.get(_breakdown_popover_key, ""))
+
+## Rebuild the issue cards above the breakdown, and resize the popover to its content.
+func _rebuild_cards(issues: Array) -> void:
+    if _breakdown_cards_box == null or not is_instance_valid(_breakdown_cards_box):
+        return
+    for child in _breakdown_cards_box.get_children():
+        _breakdown_cards_box.remove_child(child)
+        child.queue_free()
+    for issue in issues:
+        _breakdown_cards_box.add_child(VitalsIssueCard.build(issue as Dictionary, _on_issue_action))
+    _breakdown_cards_box.visible = not issues.is_empty()
+    if _breakdown_popover != null and _breakdown_popover.visible:
+        _breakdown_popover.size = Vector2i.ZERO
+        _breakdown_popover.size = _breakdown_popover.get_contents_minimum_size()
+
+## A card button: close the popover first (the act may move the panel's subject), then say it.
+func _on_issue_action(action: StringName) -> void:
+    var entity := int(_breakdown_popover_key.get_slice(":", 1))
+    _close_popover()
+    issue_action_requested.emit(action, entity)
 
 ## Give the breakdown popover of one disclosure a whole-card hover (the books explanation on the Food
 ## ledger, #712). Keyed like the payload; call it beside `register`, which restates a live popover.
