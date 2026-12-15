@@ -94,7 +94,9 @@ Units are drawn with military map symbols in their people's colour: a **rectangl
 
 ## Rivals at war
 
-Some rivals raid. A rival with a big enough militia raises a war party (in a tribe, it marches its Squad once the Squad has its soldiers), goes after a weaker band it has met, and raids after a win. It also attacks a weaker army it sights (a band in no tribe sends its war party at it), and sends its Squad out against one at its gates.
+Some rivals raid. A rival that raids and wants more ground picks a weaker band nearby that it has met, raises the war party that attack needs (in a tribe, it marches its Squad once the Squad has its soldiers), and after a win conquers the camp. A rival that holds its ground does not go looking for a fight.
+
+Any rival turns to war when an army comes within reach or its camp is attacked: it attacks a weaker army it sights and sends its Squad out against one at its gates. Once the danger has passed, or its own attack is over, it goes back to its usual ways.
 
 ## Wounds
 
