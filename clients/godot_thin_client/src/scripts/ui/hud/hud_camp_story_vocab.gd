@@ -236,8 +236,8 @@ const CHIP_Z := 50
 const CHIP_RADIUS := 16
 const CHIP_PAD_X := 12
 const CHIP_PAD_Y := 6
-const CHIP_MARGIN_RIGHT := 20.0
-const CHIP_MARGIN_BOTTOM := 440.0
+## Gap between the battle caption chip's right edge and the orb disc's left edge.
+const CHIP_ORB_GAP := 12.0
 
 # ---- pure helpers -------------------------------------------------------------------------------------------------
 

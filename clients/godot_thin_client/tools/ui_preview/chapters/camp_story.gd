@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 83
+const EXPECTED_CHECKPOINTS := 84
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -152,6 +152,12 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 		story.end_turn_caption().begins_with("End turn · battle at"))
 	h._assert_hud("gates: the orb's battle caption chip is shown",
 		h._hud.turn_orb_controller().battle_caption() != null and h._hud.turn_orb_controller().battle_caption().visible)
+	var chip: Control = h._hud.turn_orb_controller().battle_caption()
+	var orb_rect: Rect2 = h._hud.turn_orb.orb_rect()
+	var chip_rect: Rect2 = chip.get_global_rect() if chip != null else Rect2()
+	h._assert_hud("gates: the caption chip sits left of the orb, touching its gap (%s vs %s)" % [chip_rect, orb_rect],
+		chip != null and absf(orb_rect.position.x - chip_rect.end.x - HudCampStoryVocab.CHIP_ORB_GAP) < 1.0
+		and absf(chip_rect.get_center().y - orb_rect.get_center().y) < 1.0)
 	h._assert_hud("gates: a story card is up", story.is_busy())
 	var headline := card.find_child("Headline", true, false) as Label
 	h._assert_hud("gates: headline says they attack next turn",
