@@ -13,7 +13,7 @@ fn create_connections<'a>(
     let offsets: Vec<_> = connections
         .iter()
         .map(|connection| {
-            let subject_name = builder.create_string(&connection.subject_name);
+            let subject_name = builder.shared_string(&connection.subject_name);
             fb::ConnectionState::create(
                 builder,
                 &fb::ConnectionStateArgs {

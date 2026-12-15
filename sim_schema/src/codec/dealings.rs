@@ -16,14 +16,14 @@ pub(crate) fn create_goods<'a>(
         .materials
         .iter()
         .map(|batch| {
-            let material_id = builder.create_string(&batch.material_id);
-            let variety_name = builder.create_string(&batch.variety_name);
+            let material_id = builder.shared_string(&batch.material_id);
+            let variety_name = builder.shared_string(&batch.variety_name);
             let readings: Vec<_> = batch
                 .readings
                 .iter()
                 .map(|reading| {
-                    let axis = builder.create_string(&reading.axis);
-                    let band_name = builder.create_string(&reading.band_name);
+                    let axis = builder.shared_string(&reading.axis);
+                    let band_name = builder.shared_string(&reading.band_name);
                     fb::CharacteristicReading::create(
                         builder,
                         &fb::CharacteristicReadingArgs {
@@ -64,12 +64,12 @@ fn create_dealings<'a>(
     let offsets: Vec<_> = dealings
         .iter()
         .map(|dealing| {
-            let kind = builder.create_string(&dealing.kind);
+            let kind = builder.shared_string(&dealing.kind);
             let goods_sent = create_goods(builder, &dealing.goods_sent);
             let goods_asked = create_goods(builder, &dealing.goods_asked);
             let treaty = create_terms(builder, &dealing.treaty);
-            let carrier = builder.create_string(&dealing.carrier);
-            let terms = builder.create_string(&dealing.terms);
+            let carrier = builder.shared_string(&dealing.carrier);
+            let terms = builder.shared_string(&dealing.terms);
             fb::DealingState::create(
                 builder,
                 &fb::DealingStateArgs {

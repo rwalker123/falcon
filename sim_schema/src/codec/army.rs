@@ -20,7 +20,7 @@ fn create_units<'a>(
                 .requested
                 .iter()
                 .map(|row| {
-                    let item = builder.create_string(&row.item);
+                    let item = builder.shared_string(&row.item);
                     fb::UnitItemState::create(
                         builder,
                         &fb::UnitItemStateArgs {
@@ -33,14 +33,14 @@ fn create_units<'a>(
                 })
                 .collect();
             let requested = builder.create_vector(&rows);
-            let kind = builder.create_string(&unit.kind);
-            let level_word = builder.create_string(&unit.level_word);
-            let name = builder.create_string(&unit.name);
-            let leader = builder.create_string(&unit.leader);
-            let government = builder.create_string(&unit.government);
-            let front_order = builder.create_string(&unit.front_order);
-            let status = builder.create_string(&unit.status);
-            let target_name = builder.create_string(&unit.target_name);
+            let kind = builder.shared_string(&unit.kind);
+            let level_word = builder.shared_string(&unit.level_word);
+            let name = builder.shared_string(&unit.name);
+            let leader = builder.shared_string(&unit.leader);
+            let government = builder.shared_string(&unit.government);
+            let front_order = builder.shared_string(&unit.front_order);
+            let status = builder.shared_string(&unit.status);
+            let target_name = builder.shared_string(&unit.target_name);
             fb::UnitState::create(
                 builder,
                 &fb::UnitStateArgs {
@@ -192,12 +192,12 @@ fn create_learning<'a>(
     builder: &mut FbBuilder<'a>,
     learning: &ArmyLearningState,
 ) -> WIPOffset<fb::ArmyLearning<'a>> {
-    let learned_word = builder.create_string(&learning.learned_word);
-    let next_word = builder.create_string(&learning.next_word);
+    let learned_word = builder.shared_string(&learning.learned_word);
+    let next_word = builder.shared_string(&learning.next_word);
     let ladder_words: Vec<_> = learning
         .ladder
         .iter()
-        .map(|word| builder.create_string(word))
+        .map(|word| builder.shared_string(word))
         .collect();
     let ladder = builder.create_vector(&ladder_words);
     fb::ArmyLearning::create(
@@ -237,9 +237,9 @@ fn create_occupations<'a>(
     let offsets: Vec<_> = rows
         .iter()
         .map(|row| {
-            let band_name = builder.create_string(&row.band_name);
-            let unit_name = builder.create_string(&row.unit_name);
-            let people_name = builder.create_string(&row.people_name);
+            let band_name = builder.shared_string(&row.band_name);
+            let unit_name = builder.shared_string(&row.unit_name);
+            let people_name = builder.shared_string(&row.people_name);
             fb::OccupationState::create(
                 builder,
                 &fb::OccupationStateArgs {
@@ -278,19 +278,19 @@ fn create_sighted<'a>(
     let offsets: Vec<_> = sighted
         .iter()
         .map(|army| {
-            let unit_name = builder.create_string(&army.unit_name);
-            let people_name = builder.create_string(&army.people_name);
-            let level_word = builder.create_string(&army.level_word);
-            let status = builder.create_string(&army.status);
-            let toward_name = builder.create_string(&army.toward_band_name);
-            let kind = builder.create_string(&army.kind);
-            let front_order = builder.create_string(&army.front_order);
+            let unit_name = builder.shared_string(&army.unit_name);
+            let people_name = builder.shared_string(&army.people_name);
+            let level_word = builder.shared_string(&army.level_word);
+            let status = builder.shared_string(&army.status);
+            let toward_name = builder.shared_string(&army.toward_band_name);
+            let kind = builder.shared_string(&army.kind);
+            let front_order = builder.shared_string(&army.front_order);
             let weapon_offsets: Vec<_> = army
                 .weapons
                 .iter()
                 .map(|weapon| {
-                    let item = builder.create_string(&weapon.item);
-                    let name = builder.create_string(&weapon.name);
+                    let item = builder.shared_string(&weapon.item);
+                    let name = builder.shared_string(&weapon.name);
                     fb::SightedWeaponState::create(
                         builder,
                         &fb::SightedWeaponStateArgs {

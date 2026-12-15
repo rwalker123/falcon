@@ -180,6 +180,11 @@ stream it loses (`SnapshotLoader.enable_stream` is called once, and `poll_stream
 timeout is generous rather than snug — a client polling the socket on every rendered frame has no
 legitimate multi-second pause, so the timeout is sized to catch only a wedged process.
 
+**A full frame is the write most likely to hit it** — the one sent on join, resync, load or rollback,
+whose size grows with map area. `core_sim/tests/snapshot_frame_size.rs` holds the `war_city_playtest`
+(80×52) full frame under a byte ceiling, measured 2.56 MB once the encoder wrote each string once per
+frame (3.53 MB before, #1015; `sim_schema/README.md` → "Each string is written once per frame").
+
 ## The frame queue is bounded, and `broadcast` never blocks
 
 `SnapshotServer::deliver` is called from the **publisher thread**, which must never block on the

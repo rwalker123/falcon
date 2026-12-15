@@ -26,7 +26,7 @@ pub(crate) fn create_upkeep_toe<'a>(
     let rows: Vec<_> = lines
         .iter()
         .map(|line| {
-            let item_id = builder.create_string(&line.item_id);
+            let item_id = builder.shared_string(&line.item_id);
             fb::KitToeLine::create(
                 builder,
                 &fb::KitToeLineArgs {
@@ -52,8 +52,8 @@ pub(crate) fn create_build_toe<'a>(
     let rows: Vec<_> = lines
         .iter()
         .map(|line| {
-            let pool = builder.create_string(&line.pool);
-            let item_id = builder.create_string(&line.item_id);
+            let pool = builder.shared_string(&line.pool);
+            let item_id = builder.shared_string(&line.item_id);
             fb::PoolToeLine::create(
                 builder,
                 &fb::PoolToeLineArgs {
@@ -105,12 +105,12 @@ pub(crate) fn serialize_subsistence_section<'a>(
     let ladder_areas = create_ladder_areas(builder, &snapshot.ladder_areas);
     let food_modules = create_food_modules(builder, &snapshot.food_modules);
     let kits = create_kits(builder, &snapshot.kits);
-    let default_hunt_kit_id = builder.create_string(&snapshot.default_hunt_kit_id);
-    let default_forage_kit_id = builder.create_string(&snapshot.default_forage_kit_id);
-    let default_scout_kit_id = builder.create_string(&snapshot.default_scout_kit_id);
-    let default_expedition_kit_id = builder.create_string(&snapshot.default_expedition_kit_id);
-    let default_extract_kit_id = builder.create_string(&snapshot.default_extract_kit_id);
-    let equipment_config_json = builder.create_string(&snapshot.equipment_config_json);
+    let default_hunt_kit_id = builder.shared_string(&snapshot.default_hunt_kit_id);
+    let default_forage_kit_id = builder.shared_string(&snapshot.default_forage_kit_id);
+    let default_scout_kit_id = builder.shared_string(&snapshot.default_scout_kit_id);
+    let default_expedition_kit_id = builder.shared_string(&snapshot.default_expedition_kit_id);
+    let default_extract_kit_id = builder.shared_string(&snapshot.default_extract_kit_id);
+    let equipment_config_json = builder.shared_string(&snapshot.equipment_config_json);
     // The crafting catalogues — TYPED, not a second `equipmentConfigJson`: that blob has no gameplay
     // consumer, and a gameplay readout gets a field of its own rather than reaching into a string.
     let materials = create_materials(builder, &snapshot.materials);
@@ -191,27 +191,27 @@ pub(crate) fn serialize_subsistence_section_delta<'a>(
     let default_hunt_kit_id = delta
         .default_hunt_kit_id
         .as_ref()
-        .map(|id| builder.create_string(id));
+        .map(|id| builder.shared_string(id));
     let default_forage_kit_id = delta
         .default_forage_kit_id
         .as_ref()
-        .map(|id| builder.create_string(id));
+        .map(|id| builder.shared_string(id));
     let default_scout_kit_id = delta
         .default_scout_kit_id
         .as_ref()
-        .map(|id| builder.create_string(id));
+        .map(|id| builder.shared_string(id));
     let default_expedition_kit_id = delta
         .default_expedition_kit_id
         .as_ref()
-        .map(|id| builder.create_string(id));
+        .map(|id| builder.shared_string(id));
     let default_extract_kit_id = delta
         .default_extract_kit_id
         .as_ref()
-        .map(|id| builder.create_string(id));
+        .map(|id| builder.shared_string(id));
     let equipment_config_json = delta
         .equipment_config_json
         .as_ref()
-        .map(|json| builder.create_string(json));
+        .map(|json| builder.shared_string(json));
     let materials = delta
         .materials
         .as_ref()
@@ -281,15 +281,15 @@ fn create_materials<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::MaterialDefState<'a>>>> {
     let mut entries = Vec::with_capacity(states.len());
     for state in states {
-        let id = builder.create_string(&state.id);
-        let craft = builder.create_string(&state.craft);
+        let id = builder.shared_string(&state.id);
+        let craft = builder.shared_string(&state.craft);
         let axes: Vec<_> = state
             .axes
             .iter()
-            .map(|axis| builder.create_string(axis))
+            .map(|axis| builder.shared_string(axis))
             .collect();
         let axes = builder.create_vector(&axes);
-        let tool_item_id = builder.create_string(&state.tool_item_id);
+        let tool_item_id = builder.shared_string(&state.tool_item_id);
         entries.push(fb::MaterialDefState::create(
             builder,
             &fb::MaterialDefStateArgs {
@@ -314,7 +314,7 @@ fn create_characteristic_bands<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::CharacteristicBandState<'a>>>> {
     let mut entries = Vec::with_capacity(states.len());
     for state in states {
-        let name = builder.create_string(&state.name);
+        let name = builder.shared_string(&state.name);
         entries.push(fb::CharacteristicBandState::create(
             builder,
             &fb::CharacteristicBandStateArgs {
@@ -334,23 +334,23 @@ fn create_recipes<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::RecipeDefState<'a>>>> {
     let mut entries = Vec::with_capacity(states.len());
     for state in states {
-        let id = builder.create_string(&state.id);
-        let display_name = builder.create_string(&state.display_name);
-        let craft = builder.create_string(&state.craft);
-        let group = builder.create_string(&state.group);
-        let label = builder.create_string(&state.label);
+        let id = builder.shared_string(&state.id);
+        let display_name = builder.shared_string(&state.display_name);
+        let craft = builder.shared_string(&state.craft);
+        let group = builder.shared_string(&state.group);
+        let label = builder.shared_string(&state.label);
         let requires_knowledge: Vec<_> = state
             .requires_knowledge
             .iter()
-            .map(|craft| builder.create_string(craft))
+            .map(|craft| builder.shared_string(craft))
             .collect();
         let requires_knowledge = builder.create_vector(&requires_knowledge);
         let inputs: Vec<_> = state
             .inputs
             .iter()
             .map(|input| {
-                let material_id = builder.create_string(&input.material_id);
-                let reads_axis = builder.create_string(&input.reads_axis);
+                let material_id = builder.shared_string(&input.material_id);
+                let reads_axis = builder.shared_string(&input.reads_axis);
                 fb::RecipeInputState::create(
                     builder,
                     &fb::RecipeInputStateArgs {
@@ -366,8 +366,8 @@ fn create_recipes<'a>(
             .outputs
             .iter()
             .map(|output| {
-                let equipment_id = builder.create_string(&output.equipment_id);
-                let material_id = builder.create_string(&output.material_id);
+                let equipment_id = builder.shared_string(&output.equipment_id);
+                let material_id = builder.shared_string(&output.material_id);
                 fb::RecipeOutputState::create(
                     builder,
                     &fb::RecipeOutputStateArgs {
@@ -405,8 +405,8 @@ fn create_craft_knowledge<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::CraftKnowledgeState<'a>>>> {
     let mut entries = Vec::with_capacity(states.len());
     for state in states {
-        let craft_id = builder.create_string(&state.craft_id);
-        let display_name = builder.create_string(&state.display_name);
+        let craft_id = builder.shared_string(&state.craft_id);
+        let display_name = builder.shared_string(&state.display_name);
         entries.push(fb::CraftKnowledgeState::create(
             builder,
             &fb::CraftKnowledgeStateArgs {
@@ -433,12 +433,12 @@ fn create_kits<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::KitOption<'a>>>> {
     let mut entries = Vec::with_capacity(states.len());
     for state in states {
-        let id = builder.create_string(&state.id);
-        let display_name = builder.create_string(&state.display_name);
+        let id = builder.shared_string(&state.id);
+        let display_name = builder.shared_string(&state.display_name);
         let jobs: Vec<_> = state
             .jobs
             .iter()
-            .map(|job| builder.create_string(job))
+            .map(|job| builder.shared_string(job))
             .collect();
         let jobs = builder.create_vector(&jobs);
         // The kit's `uses` list, in config order — see `KitOptionState::item_ids` for why the tiers
@@ -446,14 +446,14 @@ fn create_kits<'a>(
         let item_ids: Vec<_> = state
             .item_ids
             .iter()
-            .map(|item| builder.create_string(item))
+            .map(|item| builder.shared_string(item))
             .collect();
         let item_ids = builder.create_vector(&item_ids);
         // Which web this kit's build gear serves — `""` for a kit carrying none, which is most of
         // the roster.
-        let build_work_branch = builder.create_string(&state.build_work_branch);
+        let build_work_branch = builder.shared_string(&state.build_work_branch);
         // Which rung of that web — `""` for a tool bound to none, i.e. all of them.
-        let build_work_rung = builder.create_string(&state.build_work_rung);
+        let build_work_rung = builder.shared_string(&state.build_work_rung);
         entries.push(fb::KitOption::create(
             builder,
             &fb::KitOptionArgs {
@@ -541,27 +541,27 @@ fn create_herds<'a>(
         // **Built before the parent table opens**, the ordinary FlatBuffers rule.
         let material_per_biomass = create_material_payoffs(builder, &herd.material_per_biomass);
         let per_worker_material = create_material_payoffs(builder, &herd.per_worker_material);
-        let id = builder.create_string(herd.id.as_str());
-        let label = builder.create_string(herd.label.as_str());
-        let species = builder.create_string(herd.species.as_str());
-        let size_class = builder.create_string(herd.size_class.as_str());
-        let ecology_phase = builder.create_string(herd.ecology_phase.as_str());
-        let husbandry_ceiling = builder.create_string(herd.husbandry_ceiling.as_str());
+        let id = builder.shared_string(herd.id.as_str());
+        let label = builder.shared_string(herd.label.as_str());
+        let species = builder.shared_string(herd.species.as_str());
+        let size_class = builder.shared_string(herd.size_class.as_str());
+        let ecology_phase = builder.shared_string(herd.ecology_phase.as_str());
+        let husbandry_ceiling = builder.shared_string(herd.husbandry_ceiling.as_str());
         // THE KIT THIS QUARRY WANTS — always written, even when it names the hunt job's default: a
         // consumer comparing its player's selection against an absent string would read every herd
         // as a mismatch.
-        let default_kit_id = builder.create_string(herd.default_kit_id.as_str());
+        let default_kit_id = builder.shared_string(herd.default_kit_id.as_str());
         // **Always written, `""` included** — the empty string is *"this herd is not a blocked
         // build"*, which is a statement, and an absent field would make a reader guess.
-        let build_blocked_reason = builder.create_string(herd.build_blocked_reason.as_str());
+        let build_blocked_reason = builder.shared_string(herd.build_blocked_reason.as_str());
         // **THE DESTINATION AND THE LEGS** — always written for the string (`""` is *"not queued"*,
         // a statement), and the legs **absent when empty** on this table's repeated-field convention:
         // *"this source has nothing left to climb"* and *"this source is not queued"* both read as no
         // list, which is what the destination string beside it disambiguates.
-        let build_destination_rung = builder.create_string(herd.build_destination_rung.as_str());
+        let build_destination_rung = builder.shared_string(herd.build_destination_rung.as_str());
         // **WHERE THE HERD IS**, beside where it is going. Always written: every herd stands on a
         // rung, so unlike the destination there is no "not queued" reading to encode.
-        let current_rung = builder.create_string(herd.current_rung.as_str());
+        let current_rung = builder.shared_string(herd.current_rung.as_str());
         let build_legs = if herd.build_legs.is_empty() {
             None
         } else {
@@ -569,7 +569,7 @@ fn create_herds<'a>(
                 .build_legs
                 .iter()
                 .map(|leg| {
-                    let rung = builder.create_string(leg.rung.as_str());
+                    let rung = builder.shared_string(leg.rung.as_str());
                     fb::BuildLegState::create(
                         builder,
                         &fb::BuildLegStateArgs {
@@ -601,9 +601,9 @@ fn create_herds<'a>(
         let upkeep_toe = create_upkeep_toe(builder, &herd.upkeep_toe);
         let build_toe = create_build_toe(builder, &herd.build_toe);
         let rung_quotes = create_rung_quotes(builder, &herd.rung_quotes);
-        let size_tier = builder.create_string(herd.size_tier.as_str());
-        let predator_eaten_by = builder.create_string(&herd.predator_eaten_by);
-        let keeping = builder.create_string(&herd.keeping);
+        let size_tier = builder.shared_string(herd.size_tier.as_str());
+        let predator_eaten_by = builder.shared_string(&herd.predator_eaten_by);
+        let keeping = builder.shared_string(&herd.keeping);
         let entry = fb::HerdTelemetryState::create(
             builder,
             &fb::HerdTelemetryStateArgs {
@@ -766,16 +766,16 @@ fn create_forage_patches<'a>(
         // **Built before the parent table opens**, the ordinary FlatBuffers rule.
         let material_per_biomass = create_material_payoffs(builder, &patch.material_per_biomass);
         let per_worker_material = create_material_payoffs(builder, &patch.per_worker_material);
-        let ecology_phase = builder.create_string(patch.ecology_phase.as_str());
+        let ecology_phase = builder.shared_string(patch.ecology_phase.as_str());
         // Always written, `""` included — see the herd twin.
-        let build_blocked_reason = builder.create_string(patch.build_blocked_reason.as_str());
+        let build_blocked_reason = builder.shared_string(patch.build_blocked_reason.as_str());
         // **THE DESTINATION AND THE LEGS** — always written for the string (`""` is *"not queued"*,
         // a statement), and the legs **absent when empty** on this table's repeated-field convention:
         // *"this source has nothing left to climb"* and *"this source is not queued"* both read as no
         // list, which is what the destination string beside it disambiguates.
-        let build_destination_rung = builder.create_string(patch.build_destination_rung.as_str());
+        let build_destination_rung = builder.shared_string(patch.build_destination_rung.as_str());
         // **WHERE THE PATCH IS**, beside where it is going — see the herd twin.
-        let current_rung = builder.create_string(patch.current_rung.as_str());
+        let current_rung = builder.shared_string(patch.current_rung.as_str());
         let rung_quotes = create_rung_quotes(builder, &patch.rung_quotes);
         let build_legs = if patch.build_legs.is_empty() {
             None
@@ -784,7 +784,7 @@ fn create_forage_patches<'a>(
                 .build_legs
                 .iter()
                 .map(|leg| {
-                    let rung = builder.create_string(leg.rung.as_str());
+                    let rung = builder.shared_string(leg.rung.as_str());
                     fb::BuildLegState::create(
                         builder,
                         &fb::BuildLegStateArgs {
@@ -838,8 +838,8 @@ fn create_forage_patches<'a>(
             Some(builder.create_vector(&entries))
         };
         // The committed crop (S1) — both empty when the patch is the wild mixed basket.
-        let committed_species = builder.create_string(patch.committed_species.as_str());
-        let committed_display_name = builder.create_string(patch.committed_display_name.as_str());
+        let committed_species = builder.shared_string(patch.committed_species.as_str());
+        let committed_display_name = builder.shared_string(patch.committed_display_name.as_str());
         // Absent rather than a vector of zeros — see the herd twin.
         let regrowth_samples = if patch.regrowth_samples.is_empty() {
             None
@@ -960,7 +960,7 @@ fn create_rung_share_quotes<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::RungShareQuoteState<'a>>>> {
     let mut entries = Vec::with_capacity(quotes.len());
     for quote in quotes {
-        let rung_key = builder.create_string(quote.rung_key.as_str());
+        let rung_key = builder.shared_string(quote.rung_key.as_str());
         let material_payoff = create_material_payoffs(builder, &quote.material_payoff);
         let entry = fb::RungShareQuoteState::create(
             builder,
@@ -1000,9 +1000,9 @@ fn create_flora_shares<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::FloraShareInfo<'a>>>> {
     let mut entries = Vec::with_capacity(shares.len());
     for share in shares {
-        let species = builder.create_string(share.species.as_str());
-        let display_name = builder.create_string(share.display_name.as_str());
-        let role = builder.create_string(share.role.as_str());
+        let species = builder.shared_string(share.species.as_str());
+        let display_name = builder.shared_string(share.display_name.as_str());
+        let role = builder.shared_string(share.role.as_str());
         // **Built before the parent table opens**, the ordinary FlatBuffers rule: a nested vector
         // cannot be written while `FloraShareInfo` is under construction.
         let rung_quotes = create_rung_share_quotes(builder, &share.rung_quotes);
@@ -1033,13 +1033,13 @@ fn create_rung_quotes<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::RungQuoteState<'a>>>> {
     let mut entries = Vec::with_capacity(quotes.len());
     for quote in quotes {
-        let rung_key = builder.create_string(quote.rung_key.as_str());
+        let rung_key = builder.shared_string(quote.rung_key.as_str());
         let build_material_cost = create_material_payoffs(builder, &quote.build_material_cost);
         let upkeep_material_demand =
             create_material_payoffs(builder, &quote.upkeep_material_demand);
         let material_payoff = create_material_payoffs(builder, &quote.material_payoff);
-        let site_refusal = builder.create_string(quote.site_refusal.as_str());
-        let needs_lesson = builder.create_string(quote.needs_lesson.as_str());
+        let site_refusal = builder.shared_string(quote.site_refusal.as_str());
+        let needs_lesson = builder.shared_string(quote.needs_lesson.as_str());
         let entry = fb::RungQuoteState::create(
             builder,
             &fb::RungQuoteStateArgs {
@@ -1090,7 +1090,7 @@ pub(crate) fn create_material_payoffs<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::MaterialPayoff<'a>>>> {
     let mut entries = Vec::with_capacity(payoffs.len());
     for payoff in payoffs {
-        let material_id = builder.create_string(payoff.material_id.as_str());
+        let material_id = builder.shared_string(payoff.material_id.as_str());
         let entry = fb::MaterialPayoff::create(
             builder,
             &fb::MaterialPayoffArgs {
@@ -1111,7 +1111,7 @@ fn create_intensification_knowledge<'a>(
     for state in states {
         let mut rows = Vec::with_capacity(state.knowledges.len());
         for knowledge in &state.knowledges {
-            let knowledge_id = builder.create_string(&knowledge.knowledge_id);
+            let knowledge_id = builder.shared_string(&knowledge.knowledge_id);
             rows.push(fb::LadderKnowledgeProgress::create(
                 builder,
                 &fb::LadderKnowledgeProgressArgs {
@@ -1143,10 +1143,10 @@ fn create_ladder_knowledge<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::LadderKnowledgeState<'a>>>> {
     let mut entries = Vec::with_capacity(states.len());
     for state in states {
-        let knowledge_id = builder.create_string(&state.knowledge_id);
-        let display_name = builder.create_string(&state.display_name);
-        let branch = builder.create_string(&state.branch);
-        let area = builder.create_string(&state.area);
+        let knowledge_id = builder.shared_string(&state.knowledge_id);
+        let display_name = builder.shared_string(&state.display_name);
+        let branch = builder.shared_string(&state.branch);
+        let area = builder.shared_string(&state.area);
         entries.push(fb::LadderKnowledgeState::create(
             builder,
             &fb::LadderKnowledgeStateArgs {
@@ -1173,7 +1173,7 @@ fn create_ladder_areas<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<&'a str>>> {
     let entries: Vec<_> = areas
         .iter()
-        .map(|area| builder.create_string(area))
+        .map(|area| builder.shared_string(area))
         .collect();
     builder.create_vector(&entries)
 }
@@ -1209,31 +1209,31 @@ fn create_ladder_rungs<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::LadderRungState<'a>>>> {
     let mut entries = Vec::with_capacity(states.len());
     for state in states {
-        let rung_key = builder.create_string(&state.rung_key);
+        let rung_key = builder.shared_string(&state.rung_key);
         // Which ladder the row is on - the field a reader groups the one vector by.
-        let branch = builder.create_string(&state.branch);
-        let display_name = builder.create_string(&state.display_name);
-        let label = builder.create_string(&state.label);
-        let label_fallback = builder.create_string(&state.label_fallback);
-        let verb = builder.create_string(&state.verb);
-        let source_kind = builder.create_string(&state.source_kind);
+        let branch = builder.shared_string(&state.branch);
+        let display_name = builder.shared_string(&state.display_name);
+        let label = builder.shared_string(&state.label);
+        let label_fallback = builder.shared_string(&state.label_fallback);
+        let verb = builder.shared_string(&state.verb);
+        let source_kind = builder.shared_string(&state.source_kind);
         let trait_offsets: Vec<_> = state
             .traits
             .iter()
-            .map(|name| builder.create_string(name))
+            .map(|name| builder.shared_string(name))
             .collect();
         let traits = builder.create_vector(&trait_offsets);
-        let unlock_knowledge = builder.create_string(&state.unlock_knowledge);
-        let earns_knowledge = builder.create_string(&state.earns_knowledge);
-        let requires_rung = builder.create_string(&state.requires_rung);
+        let unlock_knowledge = builder.shared_string(&state.unlock_knowledge);
+        let earns_knowledge = builder.shared_string(&state.earns_knowledge);
+        let requires_rung = builder.shared_string(&state.requires_rung);
         // The noun the pile beside it is counted in - `""` for a rung that eats nothing.
-        let build_material_id = builder.create_string(&state.build_material_id);
+        let build_material_id = builder.shared_string(&state.build_material_id);
         let site_rule = create_site_rule(builder, &state.site_rule);
         let relaxation_rows: Vec<_> = state
             .site_relaxations
             .iter()
             .map(|relaxation| {
-                let knowledge = builder.create_string(&relaxation.knowledge);
+                let knowledge = builder.shared_string(&relaxation.knowledge);
                 let rule = create_site_rule(builder, &relaxation.rule);
                 fb::SiteRelaxationState::create(
                     builder,
@@ -1249,10 +1249,10 @@ fn create_ladder_rungs<'a>(
             .size_tiers
             .iter()
             .map(|tier| {
-                let id = builder.create_string(&tier.id);
-                let label = builder.create_string(&tier.label);
-                let label_fallback = builder.create_string(&tier.label_fallback);
-                let earns_knowledge = builder.create_string(&tier.earns_knowledge);
+                let id = builder.shared_string(&tier.id);
+                let label = builder.shared_string(&tier.label);
+                let label_fallback = builder.shared_string(&tier.label_fallback);
+                let earns_knowledge = builder.shared_string(&tier.earns_knowledge);
                 fb::SizeTierState::create(
                     builder,
                     &fb::SizeTierStateArgs {
@@ -1271,7 +1271,7 @@ fn create_ladder_rungs<'a>(
             .knowledge_gains
             .iter()
             .map(|gain| {
-                let knowledge = builder.create_string(&gain.knowledge);
+                let knowledge = builder.shared_string(&gain.knowledge);
                 fb::KnowledgeGainState::create(
                     builder,
                     &fb::KnowledgeGainStateArgs {
@@ -1333,10 +1333,10 @@ fn create_ladder_branches<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::LadderBranchState<'a>>>> {
     let mut entries = Vec::with_capacity(states.len());
     for state in states {
-        let branch = builder.create_string(&state.branch);
-        let area = builder.create_string(&state.area);
-        let source_kind = builder.create_string(&state.source_kind);
-        let label = builder.create_string(&state.label);
+        let branch = builder.shared_string(&state.branch);
+        let area = builder.shared_string(&state.area);
+        let source_kind = builder.shared_string(&state.source_kind);
+        let label = builder.shared_string(&state.label);
         entries.push(fb::LadderBranchState::create(
             builder,
             &fb::LadderBranchStateArgs {
@@ -1356,8 +1356,8 @@ fn create_food_modules<'a>(
 ) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::FoodModuleState<'a>>>> {
     let mut entries = Vec::with_capacity(modules.len());
     for module in modules {
-        let module_label = builder.create_string(module.module.as_str());
-        let kind_label = builder.create_string(module.kind.as_str());
+        let module_label = builder.shared_string(module.module.as_str());
+        let kind_label = builder.shared_string(module.kind.as_str());
         let entry = fb::FoodModuleState::create(
             builder,
             &fb::FoodModuleStateArgs {
@@ -1390,13 +1390,13 @@ fn create_deposits<'a>(
         .iter()
         .map(|deposit| {
             // **Built before the parent table opens**, the ordinary FlatBuffers rule.
-            let material = builder.create_string(&deposit.material);
-            let branch = builder.create_string(&deposit.branch);
-            let rung = builder.create_string(&deposit.rung);
+            let material = builder.shared_string(&deposit.material);
+            let branch = builder.shared_string(&deposit.branch);
+            let rung = builder.shared_string(&deposit.rung);
             // Always written, `""` included: *"not blocked"* is a statement about this turn, not an
             // absent field.
-            let build_blocked_reason = builder.create_string(&deposit.build_blocked_reason);
-            let default_kit_id = builder.create_string(&deposit.default_kit_id);
+            let build_blocked_reason = builder.shared_string(&deposit.build_blocked_reason);
+            let default_kit_id = builder.shared_string(&deposit.default_kit_id);
             let offered_kit_ids = create_ladder_areas(builder, &deposit.offered_kit_ids);
             // **Absent, not empty, where the sim published no curve** — `regrowthSamples`' own rule
             // one table over: an empty vector is *"no curve was sent"* and a client blanks its chart

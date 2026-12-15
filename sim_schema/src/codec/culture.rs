@@ -129,7 +129,7 @@ fn create_sentiment_axis<'a>(
         .drivers
         .iter()
         .map(|driver| {
-            let label = builder.create_string(driver.label.as_str());
+            let label = builder.shared_string(driver.label.as_str());
             fb::SentimentDriverState::create(
                 builder,
                 &fb::SentimentDriverStateArgs {
@@ -161,7 +161,7 @@ fn create_influencers<'a>(
     let offsets: Vec<_> = influencers
         .iter()
         .map(|inf| {
-            let name = builder.create_string(inf.name.as_str());
+            let name = builder.shared_string(inf.name.as_str());
             let audience_vec = builder.create_vector(&inf.audience_generations);
             let resonance_vec =
                 create_influencer_culture_resonance(builder, &inf.culture_resonance);
