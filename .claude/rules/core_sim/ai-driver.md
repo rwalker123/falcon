@@ -2028,6 +2028,11 @@ on an unseated connection, synchronised by a `ListSaves` behind it), `run_script
 `ai_process.rs`), and `Link` — claim · greet · resync · full frame, the shipped client's own
 handshake. Each test holds its own port block (45300, 45400, 45500) so the servers cannot collide.
 
+`Link` reads its snapshot stream on a dedicated thread (`spawn_frame_reader`) that hands frames
+to `next_frame` over a channel, so a test that pauses between reads is never dropped by the
+server's write timeout (`snapshot-socket.md`). The reader socket has no read timeout; the
+deadline is the consumer's `recv_timeout(RESPONSE_TIMEOUT)`.
+
 `a_utility_sim_ai_outfits_its_band_on_the_first_turn` (`ai_seat_scenario.rs`, port block
 45500) is the §11 row 7 bar — *one demand round-trips posted → planned → fulfilled*: the
 built `sim_ai --brain utility --profile forager --difficulty hard` (argmax, so the run is the
