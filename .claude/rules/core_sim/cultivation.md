@@ -15,7 +15,7 @@ paths:
 
 **A patch has ONE number: `ForagePatch::ladder_position`, how far up the plant branch it has been
 worked, in cumulative work units** (`docs/plan_standing_upkeep.md` §2.8). `plant:tended` runs `0 → 50`
-and `plant:farm` `50 → 125`, each rung's span being its own `build.work_cost`.
+and `plant:farm` `50 → 140`, each rung's span being its own `build.work_cost`.
 `cultivation_progress`, `field_progress` and their four stamped companions (`*_cost`,
 `*_retain_bar`) are **gone**; prose below that names them is describing the retired shape, and the
 seam it points at is `forage::patch_rung_work_done` — the position read into a rung's own span
@@ -39,8 +39,8 @@ completed Field once published `0.99999994` and a finished Field's card read *"F
   turn by turn. See `flora.md` → "THE MIX INTERPOLATES TOO" for why the earlier *"a half-weeded basket
   is not a blend of two baskets"* ruling was overturned, and for the take-selection repair that rides
   the commitment.
-- **A DECLARATION NAMES A DESTINATION, so `sow` on untended ground costs the WHOLE BRANCH — 125 work
-  units, not 75.** It lays two legs (`plant:tended`, then `plant:farm`), passes through Cultivated on
+- **A DECLARATION NAMES A DESTINATION, so `sow` on untended ground costs the WHOLE BRANCH — 140 work
+  units, not 90.** It lays two legs (`plant:tended`, then `plant:farm`), passes through Cultivated on
   the way — announced on Cultivate's own channel — and stays declared until it arrives.
   The same order on ground that is already tended is **one** leg owing 75, and on a patch 30 units
   into its Cultivate it owes **20** on that leg: a previous improvement is a receipt, not a discount.
@@ -396,8 +396,8 @@ the exact twin, one `ladder_position` beside a stamped `standing`; the checkpoin
     on the shipped demands, and at the seam by
     `forage::tests::a_half_staffed_keeping_is_half_short_on_the_meter_it_is_raising`.
   - **The bleed is in absolute WORK UNITS** — the rung's `upkeep.meter_decay.per_turn`, `0.5` on
-    `plant:tended` and `0.75` on `plant:farm`. Both are **the pacing-neutral inversion of the
-    retired `0.01 × work_cost`** and were held there through the demand retune, so a wholly
+    `plant:tended` and `0.9` on `plant:farm`. Both are **the inversion of the retired
+    `0.01 × work_cost`**, held there through the demand retune and moved with the Field's cost, so a wholly
     unmaintained improvement decays at exactly the rate it always did (~100 bleeding turns to lapse
     fully); they are *not* a considered spread. Pinned as arithmetic by
     `forage::tests::the_plant_rot_rates_are_exactly_what_the_retired_decay_fraction_bled`. **A meter
@@ -419,6 +419,8 @@ the exact twin, one `ladder_position` beside a stamped `standing`; the checkpoin
     once the Field is wholly gone. *"Cultivation cannot move while the Field has progress"* is a
     property of the number rather than an ordering `advance_cultivation` has to get right, and the
     state below is unrepresentable rather than merely forbidden.
+    The one `f32` hazard in that arithmetic — a rot that does not divide the span landing a hair
+    under the tended top — is closed by the boundary snap (`intensification.md` → "ONE POSITION ON THE LADDER").
     > **The state this makes unreachable.** Bleeding two independent meters together knocked a
     > *completed* tended patch to `0.99` during a gap in the Sow work; once the crew returned, the
     > running `Sow` marked the patch worked every turn, so rung 2 could neither decay further nor
@@ -618,7 +620,7 @@ the exact twin, one `ladder_position` beside a stamped `standing`; the checkpoin
   (`1.0 − Σ(protected)`), not by a gain, so there is no gain left to tune. Plus the
   **Rung 1b earned-knowledge** levers `knowledge_progress_per_turn` (0.05 — faction Cultivation earned
   per gathered turn *at the food peak*, ~20 turns to know; the floor scales it; since split into the
-  ladder's `learn_rate` 1.0 over a `lesson_costs` entry of 20, which is the same number) and
+  ladder's `learn_rate` 1.0 over a `lesson_costs` entry (cultivation: 40, so ~40 turns)) and
   `knowledge_completion_threshold` (1.0 = the ledger's completion value). The early-claim `claim_threshold` is **removed**. The build dials'
   invariants (`0 < work_cost`, `0 < upkeep.work_per_turn` and `0 < upkeep.meter_decay.per_turn`
   **when present**
@@ -843,10 +845,10 @@ herd has one appetite).
 - **Feral if abandoned — one rule for the whole plant web, and rung 3 goes FIRST.**
   `advance_cultivation` bleeds **one** meter per untended turn, the highest rung that still has
   progress on it, each at its own rung's `upkeep.meter_decay.per_turn` and past its own
-  `upkeep.grace_turns` (`plant:farm`: `work_cost` **75**, upkeep demand **0.85**/turn per
+  `upkeep.grace_turns` (`plant:farm`: `work_cost` **90**, upkeep demand **0.85**/turn per
   **tender-load** (was 4.0; just above the tended rung's 0.7, the validated per-rung rule, and under one keeper-equivalent so a Field breaks even for one worker too), rot
   **0.75**/turn held to **0.75** of its cost, grace **1** — a standing crop is the most perishable
-  thing on the ladder and wants hands every turn; the 75-unit cost is 25 turns at three hands, sowing
+  thing on the ladder and wants hands every turn; the 90-unit cost is 30 turns at three hands, sowing
   *placing* a source rather than tidying one).
   So an abandoned Field stays a Field for **27** turns, then reverts to a **wild** gather patch and
   lapses to zero over ~100 turns in all, and

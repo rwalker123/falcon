@@ -1714,6 +1714,51 @@ pub fn rung_span<F: Fn(&RungDef) -> Option<f32>>(
     (base, NO_RUNG_WIDTH)
 }
 
+/// **HOW MANY ULPs OF A RUNG BOUNDARY A POSITION MAY SIT FROM IT AND STILL BE THE BOUNDARY.**
+///
+/// A position is one `f32` that accruals add to and decays subtract from, a turn at a time, so by
+/// the time a long bleed reaches a rung's top it carries the round-off of every step: one step
+/// errs by at most half an ULP of the running value, and a Field's whole lapse is ~100 steps of
+/// which a few dozen land near the top. Measured on the shipped ladder, a 50-turn bleed through a
+/// 45-unit Field landed 7 ULPs of its 50-unit boundary short. **16 ULPs** clears that twice over
+/// and is still tiny: at the dearest shipped boundary (about 140 units) it is under
+/// `2.7e-4` of a work unit, against a smallest REAL per-turn change ten times that — see
+/// `SMALLEST_REAL_BLEED_FRACTION` (the tests' name for it).
+pub const BOUNDARY_ROUND_OFF_ULPS: f32 = 16.0;
+
+/// **SNAP A POSITION ONTO A RUNG BOUNDARY IT IS WITHIN `f32` ROUND-OFF OF** — the one seam both
+/// webs' position mutators (`ForagePatch`, `Herd`, `WorkingSource`) pass a candidate through before
+/// deriving the standing.
+///
+/// A rung is held at `position >= base + width` ([`RungStanding::at`]), so a Field rotted back down
+/// to the tended top by arithmetic that does not divide the span evenly can land a hair UNDER it and
+/// flip `is_cultivated()` / the herd's held rung (firing a spurious loss) or a hair OVER it and
+/// leave a stray sliver of the rung above. Within [`BOUNDARY_ROUND_OFF_ULPS`] of a boundary
+/// (`boundary × f32::EPSILON × ULPs`, so the window scales with the value round-off scales with) the
+/// position is returned AS the boundary, accumulated exactly as [`RungStanding::at`] accumulates it
+/// so the two agree to the bit. Anywhere else it is returned unchanged, and never below
+/// [`RUNG_UNSTARTED`]. `cost_at` is the source's own price list, as in [`RungStanding::at`].
+pub fn snap_to_rung_boundary<F: Fn(&RungDef) -> Option<f32>>(
+    ladder: &LadderConfig,
+    branch: impl Into<BranchId>,
+    position: f32,
+    cost_at: F,
+) -> f32 {
+    let position = position.max(RUNG_UNSTARTED);
+    let mut boundary = RUNG_UNSTARTED;
+    for rung in ladder.rungs_of(branch.into()).into_iter().skip(1) {
+        let width = cost_at(rung).unwrap_or(NO_RUNG_WIDTH);
+        if width <= NO_RUNG_WIDTH {
+            continue;
+        }
+        boundary += width;
+        if (position - boundary).abs() <= boundary * f32::EPSILON * BOUNDARY_ROUND_OFF_ULPS {
+            return boundary;
+        }
+    }
+    position
+}
+
 /// **WHAT A SOURCE'S `rung` METER READS, IN WORK UNITS — A *PUBLICATION* OF THE STANDING, NEVER A
 /// SECOND READING OF IT.** `span` is that rung's `(base, width)` on **this source's own** price list
 /// ([`rung_span`]), `position` the source's cumulative work.
@@ -7806,7 +7851,7 @@ mod tests {
         gear_per_worker: f32,
     ) -> RaisedBuild {
         /// A build that has not finished by here is a fixture fault, not a slow build: the slowest
-        /// arm above is a lone bare-handed builder on the dearest shipped rung, which is 75 turns.
+        /// arm above is a lone bare-handed builder on the dearest shipped rung, which is 90 turns.
         const A_RUN_LONGER_THAN_ANY_SHIPPED_BUILD: u32 = 10_000;
         let supply = rung.build_accrual(rung.verb_id(), true, pool, gear_per_worker);
         assert!(
@@ -9407,15 +9452,17 @@ mod tests {
         assert_rejects(err, "knowledge");
     }
 
-    /// The shipped pace: ~20 turns of stewardship per lesson, **and every priced lesson is on it**.
-    /// A cost keyed by knowledge could spread them apart silently, so the sweep is over the whole map
-    /// rather than over one exemplar.
+    /// The shipped pace: every priced lesson takes a whole number of practice turns, and **each
+    /// step up a knowledge row takes twice the practice of the step before it** (#556: 40 / 80 /
+    /// 160 turns). A cost keyed by knowledge could drift apart silently, so the sweep is over the
+    /// whole map rather than over one exemplar.
     #[test]
-    fn the_builtin_ladder_is_learned_at_one_shared_pace() {
-        /// The turns of practice a shipped lesson takes at the food peak — this slice's pacing
-        /// proof, since `learn_rate / lesson_cost` reproduces the retired `progress_per_turn` of
-        /// `0.05` exactly.
-        const SHIPPED_LESSON_TURNS: f32 = 20.0;
+    fn the_builtin_ladder_is_learned_at_one_spread_pace() {
+        /// The turns of practice the first knowledge of a row takes (the #556 spread); the second
+        /// and third are `ROW_STEP_MULTIPLIER` times the one before.
+        const FIRST_LESSON_TURNS: f32 = 40.0;
+        /// How much longer each step up a knowledge-screen row takes than the one before.
+        const ROW_STEP_MULTIPLIER: f32 = 2.0;
         let ladder = LadderConfig::builtin();
         let knowledge = &ladder.knowledge;
         assert!(knowledge.learn_rate > 0.0);
@@ -9424,23 +9471,38 @@ mod tests {
             !knowledge.lesson_costs.is_empty(),
             "the ladder prices lessons"
         );
+        let turns_for = |name: &str| {
+            let cost = knowledge.lesson_costs[name];
+            knowledge.completion_threshold / (knowledge.learn_rate / cost)
+        };
         for (name, cost) in &knowledge.lesson_costs {
             let turns = knowledge.completion_threshold / (knowledge.learn_rate / cost);
+            let steps = (turns / FIRST_LESSON_TURNS).log2() / ROW_STEP_MULTIPLIER.log2();
             assert!(
-                (turns - SHIPPED_LESSON_TURNS).abs() < 1e-3,
-                "{name} should take ~{SHIPPED_LESSON_TURNS} turns of practice, got {turns}"
+                turns >= FIRST_LESSON_TURNS - 1e-3 && (steps - steps.round()).abs() < 1e-3,
+                "{name} should take {FIRST_LESSON_TURNS} turns doubled per row step, got {turns}"
             );
         }
+        // The relation, on one exemplar row: each step up costs twice the one before.
+        assert!(
+            (turns_for("seed_selection") - ROW_STEP_MULTIPLIER * turns_for("cultivation")).abs()
+                < 1e-3
+        );
+        assert!(
+            (turns_for("worked_land") - ROW_STEP_MULTIPLIER * turns_for("seed_selection")).abs()
+                < 1e-3
+        );
     }
 
-    /// **A craft is 5 items, and it reads off the SAME cost a turn-worked lesson does** — the two are
-    /// one currency charged on two quanta (`docs/plan_unit_costed_work.md` §4), which is what stops
-    /// the bench and the ladder drifting apart.
+    /// **A craft costs the same number of items as the shipped lesson cost implies, and it reads
+    /// off the SAME cost a turn-worked lesson does** — the two are one currency charged on two
+    /// quanta (`docs/plan_unit_costed_work.md` §4), which is what stops the bench and the ladder
+    /// drifting apart.
     #[test]
-    fn a_craft_is_learned_in_five_items_at_the_shared_lesson_cost() {
-        /// The items a shipped craft takes — unchanged by the currency move (`0.2` of a normalized
-        /// threshold and `4.0 / 20` are the same five).
-        const SHIPPED_CRAFT_ITEMS: f32 = 5.0;
+    fn a_craft_is_learned_in_ten_items_at_the_shared_lesson_cost() {
+        /// The items a shipped craft takes: a first-in-row lesson costs 40 (the #556 spread), and
+        /// `craft_lesson_per_item` is 4.0, so 40 / 4.
+        const SHIPPED_CRAFT_ITEMS: f32 = 10.0;
         let ladder = LadderConfig::builtin();
         let knowledge = &ladder.knowledge;
         for craft in crate::crafting::CRAFTS_WITH_A_DISCOVERY {
@@ -9608,6 +9670,9 @@ mod tests {
         /// The turns every shipped rung's reference crew takes at the food peak — the pacing this
         /// slice is neutral against.
         const REFERENCE_BUILD_TURNS: u32 = 25;
+        /// The Field's reference-crew build after the #556 spread raised its `work_cost` 75 → 90
+        /// (90 / 3 workers); every other rung stays on `REFERENCE_BUILD_TURNS`.
+        const FIELD_BUILD_TURNS: u32 = 30;
         // **EVERY reference crew is a FIXTURE now, not a config reading.** No rung declares a crew
         // — the player states a build's staffing (`docs/plan_standing_upkeep.md` §2.2) — so this
         // test names the staffings the shipped `work_cost`s were priced against. `pastoral` takes 2
@@ -9628,6 +9693,11 @@ mod tests {
             (shipped::animal_pen(), PEN_REFERENCE_CREW),
         ] {
             let rung = ladder.rung(key);
+            let expected_turns = if key == shipped::plant_farm() {
+                FIELD_BUILD_TURNS
+            } else {
+                REFERENCE_BUILD_TURNS
+            };
             // **THE REFERENCE CREW IS THE REFERENCE CREW AGAIN** (`docs/plan_standing_upkeep.md`
             // §4.6a): the maintenance rate is not a tax on building, so the staffing that banks the
             // reference `crew` worker-turns of progress is exactly `crew` hands. It briefly had to be
@@ -9646,9 +9716,60 @@ mod tests {
                     RUNG_UNSTARTED,
                     accrual,
                 ),
-                Some(REFERENCE_BUILD_TURNS),
-                "{key:?}: the food peak preserves the shipped {REFERENCE_BUILD_TURNS}-turn build \
+                Some(expected_turns),
+                "{key:?}: the food peak preserves the shipped {expected_turns}-turn build \
                  at its reference crew of {crew}"
+            );
+        }
+    }
+
+    /// **THE SMALLEST SHORTFALL (as a fraction of an improvement's demand) WORTH CALLING A BLEED** —
+    /// the rot a turn is `shortfall_fraction × meter_decay.per_turn`, so with the smallest shipped
+    /// `per_turn` (`0.5`) a 1% shortfall costs `0.005` of a work unit a turn: an order of magnitude
+    /// above [`BOUNDARY_ROUND_OFF_ULPS`] at any shipped boundary, which is what lets the snap never
+    /// swallow a real loss. A test pins that ratio against the shipped ladder.
+    const SMALLEST_REAL_BLEED_FRACTION: f32 = 0.01;
+
+    /// **THE BOUNDARY SNAP: A POSITION WITHIN ROUND-OFF OF A RUNG'S TOP IS THAT TOP, AND A REAL
+    /// BLEED IS NOT.** Both directions land on the boundary, a position one real bleed away does not
+    /// move, and the tolerance sits an order of magnitude below the smallest real per-turn change on
+    /// every shipped boundary — so it can never swallow a loss.
+    #[test]
+    fn a_position_within_round_off_of_a_boundary_snaps_onto_it_and_a_real_bleed_does_not() {
+        let ladder = LadderConfig::builtin();
+        let branch = ladder.branch_of_kind(SourceKind::Patch);
+        let cost_at = |def: &RungDef| def.build_cost(RUNG_COST_UNSCALED);
+        let tended_top = rung_span(&ladder, ladder.rung(shipped::plant_tended()), &cost_at).1;
+        let window = tended_top * f32::EPSILON * BOUNDARY_ROUND_OFF_ULPS;
+        let snap = |position: f32| snap_to_rung_boundary(&ladder, branch, position, cost_at);
+        // A hair under and a hair over (half the window each) both become the boundary itself.
+        assert_eq!(snap(tended_top - window / 2.0), tended_top);
+        assert_eq!(snap(tended_top + window / 2.0), tended_top);
+        assert_eq!(snap(tended_top), tended_top);
+        // One real bleed away is left alone, in both directions.
+        let smallest_rot = ladder
+            .rungs_of(branch)
+            .into_iter()
+            .filter_map(|rung| {
+                rung.upkeep
+                    .as_ref()
+                    .and_then(|u| u.meter_decay.map(|d| d.per_turn))
+            })
+            .fold(f32::MAX, f32::min);
+        let real_bleed = smallest_rot * SMALLEST_REAL_BLEED_FRACTION;
+        assert_eq!(snap(tended_top - real_bleed), tended_top - real_bleed);
+        assert_eq!(snap(tended_top + real_bleed), tended_top + real_bleed);
+        // Never below the start of the ladder.
+        assert_eq!(snap(-1.0), RUNG_UNSTARTED);
+        // The tolerance is an order of magnitude under the smallest real bleed at EVERY boundary.
+        const ORDERS_BELOW: f32 = 10.0;
+        let mut boundary = RUNG_UNSTARTED;
+        for rung in ladder.rungs_of(branch).into_iter().skip(1) {
+            boundary += cost_at(rung).unwrap_or(NO_RUNG_WIDTH);
+            assert!(
+                boundary * f32::EPSILON * BOUNDARY_ROUND_OFF_ULPS * ORDERS_BELOW <= real_bleed,
+                "{:?}: the snap window must stay far below a real bleed ({real_bleed})",
+                rung.rung_id()
             );
         }
     }

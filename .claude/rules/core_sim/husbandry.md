@@ -1864,7 +1864,7 @@ units**, complete at its stored `corral_cost`; the pen under construction), `cor
   the earned-knowledge levers `knowledge_progress_per_turn` (0.05) / `knowledge_completion_threshold`
   (1.0) moved to that file's ladder-level **`knowledge`** block at the same values, `labor_config`
   having duplicated them verbatim; the rate has since split into `learn_rate` 1.0 over a per-knowledge
-  `lesson_costs` entry of 20, which is the same 0.05 (see "The Intensification Ladder").
+  `lesson_costs` entry (40 for the first knowledge of a row; see "The Intensification Ladder").
   `claim_threshold` is **deleted** with the `domesticate` early-claim it gated (slice 3a — it let the
   player skip the investment). The retired flat rates
   `provisions_per_biomass` (0.01) / `corral_provisions_per_biomass` (0.012) and `fauna::corral_provisions`

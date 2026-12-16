@@ -189,7 +189,7 @@ const DEFAULT_CULTIVATION_CAPACITY_PER_TENDER: f32 = 195.0;
 /// `0.375` of `AlluvialPlain`'s realized basket (`tests/field_reference_basket.rs`), a Cultivate weeds
 /// it to `0.375 × 1.5 = 0.5625`, and a Field leg always begins from the weeded mix — so the shipped
 /// `plant:farm` price is **provably pacing-neutral there**. An anchor rather than a bare penalty is
-/// what keeps the ladder's declared cost meaning what it says: a penalty would make 75 work units the
+/// what keeps the ladder's declared cost meaning what it says: a penalty would make 90 work units the
 /// cheapest case and inflate the whole plant branch.
 const DEFAULT_CULTIVATION_FIELD_REFERENCE_CROP_SHARE: f32 = 0.5625;
 
@@ -956,7 +956,7 @@ fn validate_plant_ladder_payoffs(forage: &ForageLaborConfig) -> Result<(), Labor
     }
     // **⛔ A RUNG MAY NEVER PAY LESS PER UNIT THAN THE RUNG BENEATH IT.** The Field's conversion gain
     // is the term rung 3 was missing entirely — it converted at the identity while the tended patch
-    // below it converted at 2.0 — so a player who paid 75 work units to sow a tended patch got
+    // below it converted at 2.0 — so a player who paid 90 work units to sow a tended patch got
     // **half** the food per unit of biomass out of it. Reported from play at 2.00/turn dropping to
     // 1.33/turn on the same tile with the same crew.
     //

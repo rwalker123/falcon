@@ -160,8 +160,8 @@ const BARE_HAND_CRAFT_RATE: f32 = 0.5;
 /// The crafter crew the estimate is timed for: one hand at the bench.
 const HOE_CRAFT_CREW: u32 = 1;
 /// What the cultivation lesson costs in practice units (`intensification_ladder.json` →
-/// `knowledge.lesson_costs.cultivation`, `20`). Pinned by `config_pins`.
-const CULTIVATION_LESSON_COST: f32 = 20.0;
+/// `knowledge.lesson_costs.cultivation`, `40`). Pinned by `config_pins`.
+const CULTIVATION_LESSON_COST: f32 = 40.0;
 /// What one worked turn of one source is worth in practice units
 /// (`intensification_ladder.json` → `knowledge.learn_rate`, `1.0`) — charged once per source
 /// per turn, so the shape's patch sites each teach it. Pinned by `config_pins`.
@@ -3866,8 +3866,9 @@ mod tests {
             Some(&no_climb),
         );
         assert_eq!(demands.len(), 2, "{demands:?}");
-        // The timing: with one worked patch the lesson takes 20 turns, and one hoe (no keepers,
-        // a founding crew of 1) is 5 bench turns — the crafter starts at t+15.
+        // The timing: with one worked patch the lesson takes `CULTIVATION_LESSON_COST /
+        // LADDER_LEARN_RATE` turns (40 after the #556 spread), and one hoe (no keepers, a founding
+        // crew of 1) is 5 bench turns — the crafter starts that many turns before the lesson lands.
         let mut one = a_band_at_its_window(5.0);
         one.snapshot.populations[0].founding_min_workers = 1;
         let sites = vec![patch_site(NEAR_PATCH, 3.0, 3, 8.0, 0)];
@@ -3884,11 +3885,15 @@ mod tests {
             .find(|d| matches!(d.resource, Resource::Craft { .. }))
             .expect("a craft demand");
         assert_eq!(craft.amount, 1);
+        /// One hoe's bench turns at the bare-hand rate: `HOE_RECIPE_WORK (5)` over a crew of one at
+        /// `CRAFT_PROGRESS_PER_WORKER_TURN × BARE_HAND_CRAFT_RATE`, as the comment above counts it.
+        const HOE_BENCH_TURNS: u64 = 5;
+        let lesson_turns = (CULTIVATION_LESSON_COST / LADDER_LEARN_RATE) as u64;
         assert_eq!(
             craft.resource,
             Resource::Craft {
                 item: "hoes".to_owned(),
-                start_tick: TICK + 20 - 5,
+                start_tick: TICK + lesson_turns - HOE_BENCH_TURNS,
             }
         );
     }

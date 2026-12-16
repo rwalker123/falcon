@@ -988,7 +988,14 @@ impl Herd {
     /// position moves, because taming is monotone-up — neglect sheds *animals*, not tameness.
     pub fn set_ladder_position(&mut self, position: f32, ladder: &LadderConfig) {
         let was = self.standing.held;
-        self.ladder_position = position.max(RUNG_UNSTARTED);
+        // **Snapped onto a rung boundary it is within `f32` round-off of**, on this herd's own
+        // prices — the same seam the plant twin uses.
+        self.ladder_position = crate::intensification::snap_to_rung_boundary(
+            ladder,
+            ladder.branch_of_kind(SourceKind::Herd),
+            position,
+            |rung| self.rung_price(rung),
+        );
         self.standing = self.standing_at(self.ladder_position, ladder);
         // **A FINISHED RUNG STARTS WITH ITS FULL GRACE** ([`crate::intensification::rung_rose`]) —
         // a Tame or a pen completed by keepers short of the bill does not shed on the next turn.
@@ -1000,18 +1007,22 @@ impl Herd {
     /// [`RungStanding::at`] with **this herd's own prices** — the species' taming multiplier on the
     /// pastoral rung, [`RUNG_COST_UNSCALED`] on the pen (a fence is a fence, whatever it holds).
     fn standing_at(&self, position: f32, ladder: &LadderConfig) -> RungStanding {
-        let multiplier = self.taming_cost_multiplier;
         RungStanding::at(
             ladder,
             ladder.branch_of_kind(SourceKind::Herd),
             position,
-            |rung| {
-                rung.build_cost(match rung.cost_scale {
-                    CostScale::SpeciesTaming => multiplier,
-                    _ => RUNG_COST_UNSCALED,
-                })
-            },
+            |rung| self.rung_price(rung),
         )
+    }
+
+    /// **THIS HERD'S PRICE FOR `rung`** — the one resolver [`Self::standing_at`] and the boundary
+    /// snap in [`Self::set_ladder_position`] both read, so they can never disagree about where a
+    /// boundary is.
+    fn rung_price(&self, rung: &RungDef) -> Option<f32> {
+        rung.build_cost(match rung.cost_scale {
+            CostScale::SpeciesTaming => self.taming_cost_multiplier,
+            _ => RUNG_COST_UNSCALED,
+        })
     }
 
     /// **WHAT THIS HERD'S `rung` METER READS**, in work units — the position read into that rung's
@@ -15536,6 +15547,20 @@ mod tests {
             "PRECONDITION: the sweep must contain prices where `fl(base + width) − base` is not \
              `width`, or it cannot tell the defect from the fix"
         );
+    }
+
+    /// **THE SAME BOUNDARY SNAP APPLIES TO A HERD**: a position that round-off leaves a hair under
+    /// the pastoral rung's top keeps the tamed rung, exactly as the plant twin keeps its tended one.
+    #[test]
+    fn a_herd_a_hair_under_the_pastoral_top_keeps_the_tamed_rung() {
+        let ladder = LadderConfig::builtin();
+        let (mut herd, _, _) = herd_at(WHOLLY_TAMED);
+        let (base, width) = herd.rung_span(shipped::animal_pastoral(), &ladder);
+        let top = base + width;
+        let hair = top * f32::EPSILON * crate::intensification::BOUNDARY_ROUND_OFF_ULPS / 2.0;
+        herd.set_ladder_position(top - hair, &ladder);
+        assert_eq!(herd.ladder_position, top, "snapped onto the boundary");
+        assert!(herd.is_domesticated(), "and so still tamed");
     }
 
     /// **THE PEN STILL SNAPS, and `partial_credit: on_completion` is what does it** — half a fence is

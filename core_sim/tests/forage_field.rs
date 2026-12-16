@@ -352,7 +352,7 @@ fn default_sowable_species(app: &App, coord: UVec2) -> Option<String> {
     )
 }
 
-/// **THE FIELD RUNG'S SPAN ON THIS GROUND**, in work units, and **NOT** the ladder's declared 75.
+/// **THE FIELD RUNG'S SPAN ON THIS GROUND**, in work units, and **NOT** the ladder's declared 90.
 ///
 /// A Sow is priced by how much of the tile the chosen crop still has to replace
 /// (`docs/plan_standing_upkeep.md` §4.15), so `plant_rung_span(PlantField, ..)` is the *reference*
@@ -735,7 +735,7 @@ fn unmaintained_field_turns_before_loss(app: &App, coord: UVec2) -> u32 {
 
 /// **The crew a BUILD fixture staffs, and it is deliberately NOT [`FORAGE_WORKERS`].** 5000 is
 /// chosen so a *take* is ceiling-bound rather than labor-bound; it became a **build-pacing** number
-/// only when the crew stopped being capped, and at that head count a 75-unit Sow finishes in a
+/// only when the crew stopped being capped, and at that head count a 90-unit Sow finishes in a
 /// single turn — leaving no part-sown ground for a decay, a grace or a completion test to stand on.
 /// The rung's own `crew_needed` is the staffing the shipped cost was priced against
 /// (`docs/plan_unit_costed_work.md` §3). The one-turn over-crewed build is real and pinned on
@@ -759,10 +759,10 @@ fn sow_crew(app: &App, _coord: UVec2) -> u32 {
 }
 
 /// **The hands on the patch's own ROW while a Sow runs** - the keeping the rung owes plus the net
-/// supply the 75-unit cost was priced against. The builders are separate from these: they are the
+/// supply the 90-unit cost was priced against. The builders are separate from these: they are the
 /// band's idle hands, capped by the rung's `max_builders` ([`sow_crew`]).
 fn sow_row_hands(app: &App, coord: UVec2) -> u32 {
-    /// The net supply the `plant:farm` rung's 75-unit `work_cost` was priced against — the
+    /// The net supply the `plant:farm` rung's 90-unit `work_cost` was priced against — the
     /// staffing this file's paces are all quoted at.
     const NET_WORKER_TURNS: u32 = 1;
     // **Plus the rung's maintenance rate**, which the *keeping* pool owes while the meter is being
@@ -804,8 +804,8 @@ fn field_cost(app: &App) -> f32 {
 /// **THE WORK IS THE WHOLE BRANCH, not the Field rung's own span** (`docs/plan_standing_upkeep.md`
 /// §2.8, rule 1). A patch has one position, so there is no way to put work on the Field without the
 /// tended rung beneath it being whole: a `sow` ordered on untended ground clears first, at
-/// Cultivate's price and with Cultivate's tool. A bare-ground Sow is therefore `50 + 75` work units,
-/// and a fixture that ran only the Field's own 75 would measure a **tended patch** and report it as
+/// Cultivate's price and with Cultivate's tool. A bare-ground Sow is therefore `50 + 90` work units,
+/// and a fixture that ran only the Field's own 90 would measure a **tended patch** and report it as
 /// a failed Sow.
 fn turns_to_sow(app: &App, coord: UVec2) -> u32 {
     let ladder = app.world.resource::<LadderConfigHandle>().get();
@@ -927,7 +927,7 @@ fn sowing_bare_hospitable_ground_creates_a_patch_and_builds_a_field() {
     }
 
     // **A QUEUE ENTRY NAMES A DESTINATION, so `sow` on untouched ground lays TWO LEGS** — `0 → 50`
-    // tended, then `50 → 125` field (`docs/plan_standing_upkeep.md` §2.8). The player's order is
+    // tended, then `50 → 140` field (`docs/plan_standing_upkeep.md` §2.8). The player's order is
     // *take this land to Field*; the entry climbs everything between here and there and stays at the
     // head until it arrives.
     let ladder = core_sim::LadderConfig::builtin();
@@ -957,7 +957,7 @@ fn sowing_bare_hospitable_ground_creates_a_patch_and_builds_a_field() {
     assert_eq!(legs[0].0, "plant:tended", "…and it clears first: {legs:?}");
     assert_eq!(legs[1].0, "plant:farm", "…then sows: {legs:?}");
     // **The legs sum to what is LEFT of the climb**, so the whole order is that plus what the first
-    // turn above already banked — 125 work units on the shipped ladder, never the Field's own 75.
+    // turn above already banked — 140 work units on the shipped ladder, never the Field's own 90.
     let banked = app
         .world
         .resource::<ForageRegistry>()
@@ -2129,7 +2129,7 @@ fn an_abandoned_field_goes_feral_and_fully_lapses() {
     // re-introduced step drops this to `bare_tended` and fails by the whole span.
     let lost_bill = billed_at(&app, landed);
     /// How much of the step from tended to Field crossing the boundary may cost. One turn's rot
-    /// (`0.75`) against the Field's 75-unit span is 1%, so the bound is loose enough to survive a rot
+    /// (`0.9`) against the Field's 90-unit span is 1%, so the bound is loose enough to survive a rot
     /// retune and tight enough that a step — which gives up the whole difference — fails outright.
     const A_ROUNDING_OF_THE_STEP: f32 = 0.05;
     assert!(
@@ -2141,9 +2141,9 @@ fn an_abandoned_field_goes_feral_and_fully_lapses() {
     // **Left alone it bleeds all the way to nothing, and ownership lapses with it — and "nothing" is
     // now the WHOLE BRANCH.** The source has one position, so it has to fall through the tended
     // rung's span as well as the Field's before the ground is unstarted; running only the Field's own
-    // 75 units leaves it standing on tended ground with an owner, which is correct and is not the end
+    // 90 units leaves it standing on tended ground with an owner, which is correct and is not the end
     // state this asserts.
-    // **The rot rate CHANGES as the position falls between the rungs** — `plant:farm` bleeds `0.75`
+    // **The rot rate CHANGES as the position falls between the rungs** — `plant:farm` bleeds `0.9`
     // and `plant:tended` `0.5` — so there is no single divisor that predicts the span. Run it until
     // the ground is unstarted, under a bound generous enough for the slower rate and tight enough to
     // catch a decay that has stopped.

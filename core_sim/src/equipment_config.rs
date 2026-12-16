@@ -618,7 +618,7 @@ pub enum WearQuantum {
     /// therefore what a use *is* — the same treatment the two biomass quanta give a take.
     ///
     /// **A BIGGER JOB EATS MORE GEAR, with no per-improvement authoring** — the meter's increment is
-    /// in **work units** (`docs/plan_unit_costed_work.md` §6.3), so a 75-unit Sow burns 1.5× what a
+    /// in **work units** (`docs/plan_unit_costed_work.md` §6.3), so a 90-unit Sow burns 1.8× what a
     /// 50-unit Cultivate does and a Steppe Runner's 250-unit `Tame` burns 5× a rabbit's. The gear's
     /// cost tracks the **size of the job** rather than a species' *rate*, which is the
     /// species-dependence `equipment.md` rejects; a crew building at a shallow floor banks less work

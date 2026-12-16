@@ -96,7 +96,7 @@ the deposit capacity - and `unlock_knowledge: ritual`.
 
 **Ritual is learned by gatherings.** `advance_connections` pays `knowledge.ritual_lesson_per_gathering`
 (**4.0**, `intensification_ladder.json`) practice toward the `ritual` lesson (`lesson_costs.ritual`
-**20.0**, so five gatherings) to the people of EACH band in the gathering pair - a pair of one people
+**40.0**, so ten gatherings) to the people of EACH band in the gathering pair - a pair of one people
 pays it once - through `LadderKnowledge::ledger_credit`, the seam the crafts' per-item lesson and the
 rot-taught `storage` use (`belief::credit_ritual_lesson`; discovery id **2024**,
 `start_profile_knowledge_tags.json`). `ritual` is filed on the knowledge screen under the standalone
@@ -118,7 +118,7 @@ ten dead at the anchor with the band on it (tie 0.5) pays 0.2 practice a turn (1
 proportional to tie, unreached and anchorless pay nothing, max not sum, lever 0).
 
 **Messengers is ritual's sibling**: the same standalone branch `rites` / area `lore`, the same
-`ledger_credit` seam and `lesson_costs` entry (`messengers` **20**, discovery id **2025**,
+`ledger_credit` seam and `lesson_costs` entry (`messengers` **80**, discovery id **2025**,
 `messengers::MESSENGERS_DISCOVERY_ID`), learned by keeping far kin in touch and by deliveries between
 kin rather than by gatherings or the dead. It gates nothing here; what it unlocks (a longer kin
 relay, a slower tie drain, a wider free pooling reach) is `connections.md` -> "Messengers".

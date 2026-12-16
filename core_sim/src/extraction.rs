@@ -433,7 +433,13 @@ impl DepositSource {
         branch: impl Into<BranchId>,
     ) {
         let was = self.standing.held;
-        self.ladder_position = position.max(RUNG_UNSTARTED);
+        let branch = branch.into();
+        self.ladder_position =
+            crate::intensification::snap_to_rung_boundary(ladder, branch, position, |rung| {
+                rung.build
+                    .as_ref()
+                    .map(|build| build.work_cost * DEPOSIT_RUNG_PRICE)
+            });
         self.standing = deposit_standing(self.ladder_position, ladder, branch);
         // **A FINISHED RUNG STARTS WITH ITS FULL GRACE** ([`crate::intensification::rung_rose`]).
         if crate::intensification::rung_rose(ladder, was, self.standing.held) {

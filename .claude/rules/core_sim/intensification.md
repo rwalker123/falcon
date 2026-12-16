@@ -78,9 +78,9 @@ cannot be scale-sensitive, and gear cost was size-blind because every build tota
   crew-**BLIND** — a `Tame` took 25 turns whether two hands or twenty worked the herd. Every build is
   crew-scaled now, and the crew is **the player's own number** on the verb rather than a reading of
   the herd's keepers, so animal pacing is a staffing decision like the plant web's. The wild→pen
-  climb is **knowledge-paced**: the two ~20-turn lessons dominate the two build legs.
+  climb is **knowledge-paced**: the two lessons (40 and 80 turns) dominate the two build legs.
 - **The plant web is PACING-NEUTRAL at the reference crew**, which is this slice's own proof:
-  `50 / crew 2 = 25` turns for a Cultivate and `75 / crew 3 = 25` for a Sow, exactly as before. The
+  `50 / crew 2 = 25` turns for a Cultivate and `90 / crew 3 = 30` for a Sow, so the Sow is the longer build. The
   animal costs (50, 75) are a **reference-crew choice** — 2 keepers and 3 — rather than a derivation,
   because those rungs had no crew to multiply by.
 - **THE GEAR LANDS ON THE JOB, NOT ON THE CREW** (`docs/plan_unit_costed_work.md` §6). A tool takes
@@ -689,7 +689,7 @@ first *rate*** (`docs/plan_standing_upkeep.md`).
 > **`shortfall` used to BE the decay**, so raising a demand made the improvement rot faster in exact
 > proportion and neither number could move. Splitting them is what let the plant demands become whole
 > numbers a player can staff exactly (`2` and `4`) while the rot rates stayed precisely where they
-> were (`0.5` and `0.75`) — provably pacing-neutral on the decay axis
+> were (`0.5` and `0.75`, the Field's since `0.9` with its 90-unit cost) — provably pacing-neutral on the decay axis
 > (`forage::tests::the_plant_rot_rates_are_exactly_what_the_retired_decay_fraction_bled`).
 >
 > **`meter_decay` is NULL on both animal rungs, and that is not an omission**: an under-kept flock
@@ -848,7 +848,7 @@ first *rate*** (`docs/plan_standing_upkeep.md`).
 > not) — which is what the two sentinels mean.
 >
 > **That is not a nicety: on the shipped ladder ZERO BUILDERS IS WHERE THE TWO STATES LIVE.** Both
-> plant rot rates (`0.5`, `0.75`) are **below one worker-turn**, so a *staffed* plant build always
+> plant rot rates (`0.5`, `0.9`) are **below one worker-turn**, so a *staffed* plant build always
 > out-runs its own rot; and neither animal rung declares a `meter_decay` at all, so nothing eats an
 > animal build. Under the old boundary the pair was unreachable in ordinary play, and the only way to
 > exercise them was a fixture rung with an invented `meter_decay` — a fixture bent until the
@@ -1462,8 +1462,8 @@ pure comparison, but **there is now exactly one value any caller passes**: the l
 accrues against.
 
 **The dials are the ladder's** (`knowledge.learn_rate` **1.0** / per-knowledge `lesson_costs`
-**20** / `completion_threshold` **1.0** → ~20 turns per lesson; `1.0 / 20` is the retired
-`progress_per_turn` of `0.05` exactly, which is the inversion's own pacing proof). They **moved here
+**40 / 80 / 160** by position in the knowledge-screen row / `completion_threshold` **1.0** → 40, 80 or
+160 turns per lesson, each step up a row twice the practice of the one before). They **moved here
 from the two identical per-web copies** (`labor_config`'s `forage.cultivation`, `fauna_config`'s
 `husbandry`) once the earn path became one seam: a number that paces *both* webs belongs to the
 ladder, exactly like the build dials. `LadderConfig::validate` states each bound **once** for both
@@ -1498,7 +1498,7 @@ ever open since the ledger clamps to `1.0`).
 > **All sixteen are 20.** The spread — rung-3's `seed_selection`/`penning` dearer — is a later config-only slice.
 
 **A fourth dial sits beside them, and it is a sibling rather than a reading**:
-`craft_lesson_per_item` (**4.0** practice units, so `20 / 4` → 5 items per craft) paces the **crafts**
+`craft_lesson_per_item` (**4.0** practice units, so `40 / 4` → 10 items per craft) paces the **crafts**
 (`crafting.md`), which are earned per *item completed at a bench* rather than per turn worked. It is
 here for the same reason the others are — every knowledge pace in the game is tuned in one file — and
 it is a separate number because there is no floor to scale it by and no turn to charge it on. **It
@@ -1510,10 +1510,10 @@ nothing in this file earns them, and `discovery_id_for` reaches them only by del
 by a config — and, since this slice, is still **priced** by one.
 
 **The pacing consequence — measured** (`fauna_husbandry::the_full_wild_to_pen_climb_is_paced_by_practising_each_rung`,
-Wild Boar, on that fixture's herd): a pen is **Herding** (20) → `Tame` (21, with **Penning learned
-during it**) → `Corral` (17) = **58 turns**. The Penning lesson **overlaps** the Tame instead of
-following it: run serially (Penning only once the Tame is finished) the same fixture is 78 turns, a
-lesson's ~20 turns longer. Penning is still ~20 turns of practice and still gates `Corral`; what
+Wild Boar, on that fixture's herd): a pen is **Herding** (40) → `Tame` (21, with **Penning learned
+during it**) → Penning's remaining 60 → `Corral` (17) = **138 turns**. The Penning lesson (80)
+**overlaps** the Tame instead of following it: run serially (Penning only once the Tame is finished)
+the same fixture is 158 turns, the Tame's 21 turns longer. Penning is still a full lesson of practice and still gates `Corral`; what
 moved is when its clock starts. **Intended** — one knowledge per transition, and you cannot skip a
 rung you have not practised, but the practice of rung N+1 begins as soon as work is banked on it.
 
@@ -1530,7 +1530,7 @@ rung you have not practised, but the practice of rung N+1 begins as soon as work
 ### ONE POSITION ON THE LADDER — `RungStanding` is the sole producer of "where is this source"
 
 **A source's place on its branch is one number, in cumulative work units** (`docs/plan_standing_upkeep.md`
-§2.8/§4.10): `plant:tended` runs 0 → 50 and `plant:farm` 50 → 125, each rung's span being its own
+§2.8/§4.10): `plant:tended` runs 0 → 50 and `plant:farm` 50 → 140, each rung's span being its own
 `build.work_cost`. `intensification::RungStanding::at(ladder, branch, position)` resolves it by walking
 the coded climb (the branch root then `LadderConfig::above_id`, which
 `the_coded_climb_matches_the_shipped_ladders_own_order` pins against the records' own `order`) and
@@ -1549,6 +1549,18 @@ it, `0.0..=1.0`).
 - **⛔ NO CALL SITE MAY RE-DERIVE A STANDING FROM A METER.** Two seams answering one question is the
   shape that has already produced three "the two disagree" defects in this arc; the resolution has one
   home so it can have one answer.
+- **THE POSITION IS SNAPPED ONTO A RUNG BOUNDARY IT IS WITHIN `f32` ROUND-OFF OF.** The position is one
+  `f32` that accruals add to and decays subtract from, and a rot that does not divide a span evenly
+  (any partial keeping makes the bleed `shortfall_fraction × per_turn`) leaves the last step a few ULPs
+  under the rung it was rotting back to; `RungStanding::at` holds a rung at `position >= boundary`, so
+  that would flip `is_cultivated()` / the herd's held rung and announce a loss. Every position mutator
+  (`ForagePatch`, `Herd`, `WorkingSource::set_ladder_position`) passes the candidate through
+  `intensification::snap_to_rung_boundary(ladder, branch, position, cost_at)` first, with the source's
+  own `cost_at` resolver (a Sow's per-patch multiplier, a species' taming multiplier). The window is
+  `boundary × f32::EPSILON × BOUNDARY_ROUND_OFF_ULPS` (**16** ULPs; a 50-turn bleed through a Field was
+  measured 7 ULPs short), in both directions, never below `RUNG_UNSTARTED`. The guard against swallowing
+  a real loss is a test: the window is at least 10× below `SMALLEST_REAL_BLEED_FRACTION` (1%) of the
+  smallest shipped `meter_decay.per_turn` at every plant boundary.
 - **A full rung is never reported as `credit == 1.0`** — the walk moves it into `held` and starts the
   next one at `NO_RUNG_CREDIT`. That is what makes *"a rung is offered only when the one below is at
   100%"* a statement about `held` rather than a float comparison somebody has to get right.
@@ -1732,9 +1744,9 @@ because the verb→rung map is total and exhaustive and a stored copy could only
 
 | where the source stands | `sow` costs | legs |
 |---|---|---|
-| untouched ground | **125** | `plant:tended` 50, then `plant:farm` 75 |
-| already tended | **75** | `plant:farm` 75 |
-| 30 units into a Cultivate | **95** | `plant:tended` **20**, then `plant:farm` 75 |
+| untouched ground | **140** | `plant:tended` 50, then `plant:farm` 90 |
+| already tended | **90** | `plant:farm` 90 |
+| 30 units into a Cultivate | **110** | `plant:tended` **20**, then `plant:farm` 90 |
 
 That third row is the property the shape exists for: **a previous improvement is a receipt, not a
 discount.** The player is never asked to buy work already paid for, and never handed work they have
@@ -1812,7 +1824,7 @@ being raised **or one above it** is the job; with no usable declaration the mete
 a rung **below** it is dead. `ForagePatch::accrue_toward` caps at the **declared** rung's top, so the
 two agree by construction.
 
-> #### ⛔ A BARE-GROUND `sow` NOW COSTS THE WHOLE BRANCH — 125 work units, not 75
+> #### ⛔ A BARE-GROUND `sow` NOW COSTS THE WHOLE BRANCH — 140 work units, not 90
 >
 > There is no position at which the Field carries work and the tended rung beneath it does not, so a
 > `sow` on untended ground climbs the tended range on the way up. **Rule 1's outcome holds**: a

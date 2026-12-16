@@ -46,8 +46,16 @@ const PILE_EPSILON: f32 = 1.0e-2;
 const QUIET_TURNS: u64 = 20;
 const ESTABLISHED_AGE: u32 = 5;
 const FIRST_TURN: u64 = 5;
-/// The gatherings that teach ritual at the shipped costs (`ritual_lesson_per_gathering` 4 / cost 20).
-const GATHERINGS_TO_LEARN: usize = 5;
+/// The gatherings that teach ritual at the shipped costs, read off the ladder rather than restated:
+/// `lesson_costs.ritual` over `ritual_lesson_per_gathering` (40 / 4 = 10 after the #556 spread).
+fn gatherings_to_learn() -> usize {
+    let ladder = core_sim::LadderConfig::builtin();
+    let cost = ladder
+        .knowledge
+        .lesson_cost("ritual")
+        .expect("ritual is priced");
+    (cost / ladder.knowledge.ritual_lesson_per_gathering).ceil() as usize
+}
 /// Turns the payoff is read over.
 const PAYOFF_TURNS: usize = 7;
 const TOLERANCE: f32 = 1.0e-4;
@@ -492,13 +500,14 @@ fn knows_ritual(app: &App, faction: FactionId) -> bool {
     )
 }
 
-/// **FIVE GATHERINGS TEACH RITUAL TO BOTH PEOPLES; FOUR DO NOT.**
+/// **THE SHIPPED NUMBER OF GATHERINGS TEACHES RITUAL TO BOTH PEOPLES; ONE FEWER DOES NOT.**
 #[test]
-fn five_gatherings_teach_ritual_and_four_do_not() {
+fn enough_gatherings_teach_ritual_and_one_fewer_does_not() {
     let mut app = two_faction_world();
     let (a, b) = pair(&mut app);
     let mut turn = FIRST_TURN;
-    for held in 1..=GATHERINGS_TO_LEARN {
+    let to_learn = gatherings_to_learn();
+    for held in 1..=to_learn {
         assert!(
             !knows_ritual(&app, HOME) && !knows_ritual(&app, RIVAL),
             "{} gatherings in, ritual is not yet learned",
@@ -506,7 +515,7 @@ fn five_gatherings_teach_ritual_and_four_do_not() {
         );
         gather(&mut app, turn, &a, &b);
         turn += QUIET_TURNS + 1;
-        if held < GATHERINGS_TO_LEARN {
+        if held < to_learn {
             assert!(
                 !knows_ritual(&app, HOME) && !knows_ritual(&app, RIVAL),
                 "{held} gatherings are not enough"
@@ -515,7 +524,7 @@ fn five_gatherings_teach_ritual_and_four_do_not() {
     }
     assert!(
         knows_ritual(&app, HOME),
-        "five gatherings teach the first people"
+        "the shipped number of gatherings teaches the first people"
     );
     assert!(knows_ritual(&app, RIVAL), "and the second");
 }

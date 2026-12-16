@@ -4561,7 +4561,7 @@ fn a_meter_at_zero_needs_the_player_to_declare_again() {
     );
     // **A DECLARATION MAY NAME A RUNG ABOVE THE ONE IN FLIGHT** (`docs/plan_standing_upkeep.md`
     // §2.8). With one position there is no way to put work on the Field without the tended rung
-    // beneath it being whole, so a `sow` on wild ground is a **125-unit** job that climbs the tended
+    // beneath it being whole, so a `sow` on wild ground is a **140-unit** job that climbs the tended
     // range on the way — but the verb stays the player's, because `Sow` is the create-from-nothing
     // rung and deriving `Cultivate` here would dead-end it: Cultivate's gate wants a standing crop
     // and bare ground has none.
