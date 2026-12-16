@@ -1184,16 +1184,12 @@ func work_rows_on_tile(tile: Vector2i, radius: float, origin: Vector2) -> Array[
 		var all_rows := compute_source_rows(radius, origin, unit)
 		if all_rows.is_empty():
 			continue
-		var hexes := {}
-		for row in all_rows:
-			hexes[row["tile"]] = true
 		for row in all_rows:
 			if row["tile"] != tile:
 				continue
 			var tagged: Dictionary = row.duplicate()
 			tagged[WorkOverlayModel.ROW_BAND_NAME] = HudFormat.band_name(unit)
 			tagged[WorkOverlayModel.ROW_BAND_SELECTED] = int(unit.get("entity", -1)) == _view.selected_unit_id
-			tagged[WorkOverlayModel.ROW_BAND_HEXES] = hexes.size()
 			tagged[WorkOverlayModel.ROW_BAND_STAGE] = String(HudFormat.settlement_stage_view(unit)["id"])
 			out.append(tagged)
 	return out
@@ -1587,7 +1583,7 @@ func _work_facts(key: String, tile: Vector2i, hex: Vector2, job: String, ring_ki
 ## material's name.
 func _target_name(job: String, tile: Vector2i, source: Dictionary, material: String) -> String:
 	if job == SourceForecast.LABOR_KIND_HUNT:
-		return String(source.get("label", source.get("species", ""))).strip_edges()
+		return SourceForecast.herd_display_name(source).strip_edges()
 	if job == SourceForecast.LABOR_KIND_FORAGE:
 		var module_entry: Dictionary = _view._food_module_entry_at(tile.x, tile.y)
 		return String(_view._food_module_label(String(module_entry.get("module", "")))).strip_edges()

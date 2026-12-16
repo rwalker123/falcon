@@ -8,7 +8,7 @@ extends RefCounted
 ## the game draws. Whether `MapView` BUILDS those rows from a live band is `map_preview`'s question
 ## (`map_work_trails_busy`); this chapter is what the card SAYS and how it looks.
 
-const EXPECTED_CHECKPOINTS := 24
+const EXPECTED_CHECKPOINTS := 25
 
 const V := preload("res://src/scripts/ui/hud/hud_hex_card_vocab.gd")
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
@@ -22,6 +22,7 @@ const FOOD_MODULE := "savanna_grassland"
 const FOOD_LABEL := "Savanna grassland"
 const WOOD_MATERIAL := "wood"
 const STONE_MATERIAL := "stone"
+const FLINT_MATERIAL := "flint"
 
 var h
 
@@ -56,13 +57,16 @@ func _land() -> void:
 	var info := _base("Grassland", {
 		"visibility_state": "active", "temperature": 14.0, "river_edges": 6,
 		"food_module": FOOD_MODULE, "food_module_label": FOOD_LABEL,
-		"patch_carrying_capacity": 400.0, "patch_biomass": 310.0,
+		"patch_carrying_capacity": 400.0, "patch_biomass": 310.0, "patch_is_cultivated": true,
 	})
 	await _show(info, "hex_card_land")
 	var text: String = h._hud.hex_card_text()
 	h._assert_hud("hex card land: header, the food module tag, the river tag and the stock %",
 		text.contains("Grassland") and text.contains(FOOD_LABEL) and text.contains(V.TAG_RIVER)
-		and text.contains("78%"))
+		and not text.contains("78%") and _rows_of(h._hud.hex_card.model(), V.ROW_KIND_PATCH)[0][V.ROW_FIGURE] == ""
+		and _rows_of(h._hud.hex_card.model(), V.ROW_KIND_PATCH)[0][V.ROW_TIP] == "Grown back to 78% of what it can hold")
+	h._assert_hud("hex card land: a cultivated patch wears its rung icon on the name line",
+		_rows_of(h._hud.hex_card.model(), V.ROW_KIND_PATCH)[0][V.ROW_NAME_ICON] is Texture2D)
 	h._assert_hud("hex card land: the coordinates sit in the header, right of the title, with width",
 		text.contains("41, 17") and _coords_label_width() > 0.0)
 	h._assert_hud("hex card land: the card never takes the pointer",
@@ -94,9 +98,9 @@ func _herd() -> void:
 		# Stamped through the shared fixture so each herd carries the shipped `rung_quotes`, the enclosed
 		# rung reached on the penned one -- the field `RungQuotes.is_enclosed` reads.
 		"herds": RungFx.stamp_herds([
-			{"id": "herd_red_deer_00", "label": "Red deer", "species": "red_deer", "biomass": 420.0,
+			{"id": "herd_red_deer_00", "label": "Red Deer (herd_red_deer_00)", "species": "Red Deer", "biomass": 420.0,
 				"body_mass": 60.0, "carrying_capacity": 600.0},
-			{"id": "herd_aurochs_00", "label": "Aurochs", "species": "aurochs", "biomass": 900.0,
+			{"id": "herd_aurochs_00", "label": "Aurochs (herd_aurochs_00)", "species": "Aurochs", "biomass": 900.0,
 				"body_mass": 600.0, "carrying_capacity": 1200.0, "corralled": true},
 		]),
 	})
@@ -104,12 +108,13 @@ func _herd() -> void:
 	var model: Dictionary = h._hud.hex_card.model()
 	var herd_rows := _rows_of(model, V.ROW_KIND_HERD)
 	h._assert_hud("hex card herd: one row per herd, head count over the carrying figure, with a bar",
-		herd_rows.size() == 2 and String(herd_rows[0][V.ROW_FIGURE]) == "7 / 10"
-		and float(herd_rows[0][V.ROW_BAR]) > 0.0)
-	h._assert_hud("hex card herd: wild on the first row's second line",
-		String(herd_rows[0][V.ROW_SUB]) == V.HERD_WILD)
-	h._assert_hud("hex card herd: the penned herd reads `penned`, the wild one `wild`",
-		herd_rows.size() == 2 and String(herd_rows[1][V.ROW_SUB]) == V.HERD_PENNED)
+		herd_rows.size() == 2 and String(herd_rows[0][V.ROW_FIGURE]) == "7 head"
+		and String(herd_rows[0][V.ROW_TIP]) == "7 of the 10 the land holds" and float(herd_rows[0][V.ROW_BAR]) > 0.0)
+	h._assert_hud("hex card herd: no `wild` / `penned` words -- the penned herd wears the pen icon on its name line, the wild one none",
+		herd_rows.size() == 2 and herd_rows[0][V.ROW_NAME_ICON] == null and herd_rows[1][V.ROW_NAME_ICON] is Texture2D
+		and not h._hud.hex_card_text().contains("penned") and not h._hud.hex_card_text().contains("wild"))
+	h._assert_hud("hex card herd: no raw id in any name",
+		not h._hud.hex_card_text().contains("("))
 	h._assert_hud("hex card herd: no old count lines", not h._hud.hex_card_text().contains("Herds:"))
 
 ## One worked hex: a forage patch and a hunt, the build on the patch, a stalled/over-staffed state. The
@@ -125,7 +130,7 @@ func _worked(selected: bool) -> void:
 	var model: Dictionary = h._hud.hex_card.model()
 	var work := _rows_of(model, V.ROW_KIND_WORK)
 	h._assert_hud("hex card work (selected=%s): three work rows with workers/wanted and a bar" % selected,
-		work.size() == 3 and String(work[0][V.ROW_FIGURE]) == "6/8" and float(work[0][V.ROW_BAR]) > 0.0)
+		work.size() == 3 and String(work[0][V.ROW_FIGURE]) == "6 of 8 harvesters" and float(work[0][V.ROW_BAR]) > 0.0)
 	h._assert_hud("hex card work (selected=%s): the attention state is on the row, in its colour" % selected,
 		String(work[1][V.ROW_STATE]) != "" and work[1][V.ROW_STATE_COLOR] == WorkTrailsLayer.mark_color(WorkOverlayModel.MARK_WARN))
 	h._assert_hud("hex card work (selected=%s): the build says N%% built in both cases" % selected,
@@ -138,13 +143,15 @@ func _worked(selected: bool) -> void:
 		(rates != "") == selected)
 	h._assert_hud("hex card work (selected=%s): every row carries the empty action slot" % selected,
 		work[0].has(V.ROW_ACTION) and (work[0][V.ROW_ACTION] as Dictionary).is_empty())
-	h._assert_hud("hex card work (selected=%s): the band tag counts its hexes" % selected,
-		h._hud.hex_card_text().contains("%s · 3 hexes" % BAND_NAME))
+	h._assert_hud("hex card work (selected=%s): the band tag is the name alone, no hex count; crew nouns are named" % selected,
+		h._hud.hex_card_text().contains(BAND_NAME) and not h._hud.hex_card_text().contains("hexes")
+		and String(work[1][V.ROW_FIGURE]) == "5 of 5 hunters" and String(work[2][V.ROW_FIGURE]).ends_with("builders")
+		and not String(work[0][V.ROW_FIGURE]).contains("/"))
 
 func _work_rows(selected: bool) -> Array:
 	var base := {
 		WorkOverlayModel.ROW_BAND_NAME: BAND_NAME, WorkOverlayModel.ROW_BAND_SELECTED: selected,
-		WorkOverlayModel.ROW_BAND_HEXES: 3, WorkOverlayModel.ROW_BAND_STAGE: "camp",
+		WorkOverlayModel.ROW_BAND_STAGE: "camp",
 	}
 	var forage := base.duplicate()
 	forage.merge({
@@ -177,15 +184,17 @@ func _workings() -> void:
 		"deposits": [
 			{"x": 41, "y": 17, "material": WOOD_MATERIAL, "stock": 412.0, "capacity": 600.0, "regrowth_rate": 0.04},
 			{"x": 41, "y": 17, "material": STONE_MATERIAL, "stock": 1900.0, "capacity": 2200.0, "regrowth_rate": 0.0},
+			{"x": 41, "y": 17, "material": FLINT_MATERIAL, "stock": 300.0, "capacity": 300.0, "regrowth_rate": 0.03},
 		],
 	})
 	await _show(info, "hex_card_workings")
 	var workings := _rows_of(h._hud.hex_card.model(), V.ROW_KIND_WORKING)
-	h._assert_hud("hex card workings: stock of capacity and a bar on each material",
-		workings.size() == 2 and String(workings[0][V.ROW_FIGURE]) == "412 of 600"
-		and float(workings[1][V.ROW_BAR]) > 0.8)
-	h._assert_hud("hex card workings: wood grows back, stone does not",
-		String(workings[0][V.ROW_SUB]) == V.RENEWS and String(workings[1][V.ROW_SUB]) == V.NOT_RENEWS)
+	h._assert_hud("hex card workings: each says what is left in its material, with a bar",
+		workings.size() == 3 and String(workings[0][V.ROW_FIGURE]) == "412 wood left"
+		and String(workings[1][V.ROW_FIGURE]) == "1900 stone left" and float(workings[1][V.ROW_BAR]) > 0.8)
+	h._assert_hud("hex card workings: wood below capacity states its regrowth rate, stone and wood at capacity state none, nothing says `grow back`",
+		String(workings[0][V.ROW_SUB]).begins_with("+") and String(workings[0][V.ROW_SUB]).ends_with("a turn")
+		and String(workings[1][V.ROW_SUB]) == "" and String(workings[2][V.ROW_SUB]) == "" and not h._hud.hex_card_text().contains("grow back"))
 
 func _discovered() -> void:
 	var tie := {"subject_band_id": 77, "subject_name": "Goosefen", "strength": 0.2,

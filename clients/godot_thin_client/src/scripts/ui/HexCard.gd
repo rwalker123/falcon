@@ -24,6 +24,7 @@ const TAG_PAD_V := 1
 const TAG_RADIUS := 9
 const TAG_ICON_SIZE := 14
 const ROW_ICON_SIZE := 18
+const NAME_ICON_SIZE := 14
 const BAR_HEIGHT := 4.0
 const BAR_TRACK_ALPHA := 0.22
 const FIGURE_MIN_WIDTH := 44.0
@@ -175,8 +176,20 @@ func _row(row: Dictionary) -> Control:
 	if icon != null:
 		line.add_child(icon)
 	var name_label := _label(String(row[V.ROW_NAME]), BODY_FONT_SIZE, HudStyle.INK)
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(name_label)
+	var name_icon := _icon(row.get(V.ROW_NAME_ICON), "", NAME_ICON_SIZE, BODY_FONT_SIZE)
+	if name_icon != null:
+		# The rung icon sits right after the name; a spacer takes the slack so the figure stays right. The name
+		# keeps its natural width (a clipping Label would report none).
+		name_label.clip_text = false
+		name_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		line.add_child(name_icon)
+		var spacer := Control.new()
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(spacer)
+	else:
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var figure := String(row.get(V.ROW_FIGURE, ""))
 	if figure != "":
 		var figure_label := _label(figure, BODY_FONT_SIZE, HudStyle.INK)

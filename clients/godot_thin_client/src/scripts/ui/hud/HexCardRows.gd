@@ -27,7 +27,7 @@ static func build(info: Dictionary, band_labor: HudBandLaborState) -> Dictionary
 	_herd_rows(info, rows)
 	_patch_row(info, rows)
 	_working_rows(info, rows)
-	_work_rows(work_rows, rows)
+	_work_rows(info, work_rows, rows)
 	return model
 
 # ---- tags --------------------------------------------------------------------------------------------
@@ -51,9 +51,7 @@ static func _tags(info: Dictionary, work_rows: Array) -> Array:
 		if band_name == "" or seen_bands.has(band_name):
 			continue
 		seen_bands[band_name] = true
-		var hexes := int(row.get(WorkOverlayModel.ROW_BAND_HEXES, 1))
-		var text: String = V.TAG_BAND_ONE_HEX_FORMAT % band_name if hexes <= 1 else V.TAG_BAND_FORMAT % [band_name, hexes]
-		tags.append(_tag(text, StageSprites.for_stage(String(row.get(WorkOverlayModel.ROW_BAND_STAGE, ""))), "", HudStyle.INK))
+		tags.append(_tag(band_name, StageSprites.for_stage(String(row.get(WorkOverlayModel.ROW_BAND_STAGE, ""))), "", HudStyle.INK))
 	return tags
 
 static func _tag(text: String, icon: Variant, glyph: String, color: Color) -> Dictionary:
@@ -67,6 +65,7 @@ static func _row(kind: String, icon: Variant, glyph: String, name: String) -> Di
 		V.ROW_STATE: "", V.ROW_STATE_COLOR: HudStyle.INK_DIM, V.ROW_FIGURE: "",
 		V.ROW_BAR: V.NO_BAR, V.ROW_BAR_COLOR: HudStyle.INK_DIM,
 		V.ROW_SUB: "", V.ROW_SUB_FULL: "", V.ROW_SUB_COLOR: HudStyle.INK_DIM,
+		V.ROW_NAME_ICON: null, V.ROW_TIP: "",
 		V.ROW_ACTION: {},
 	}
 
@@ -95,20 +94,23 @@ static func _herd_rows(info: Dictionary, rows: Array) -> void:
 	for herd in info.get("herds", []):
 		var face := SecondaryMarkerRenderer.face_for_herd(herd)
 		var row := _row(V.ROW_KIND_HERD, face.get("sprite"), String(face.get("glyph", "")),
-			String(herd.get("label", herd.get("species", ""))))
+			SourceForecast.herd_display_name(herd))
 		var biomass := float(herd.get("biomass", 0.0))
 		var body_mass := float(herd.get("body_mass", 0.0))
 		var capacity := float(herd.get("carrying_capacity", 0.0))
 		var heads := SourceForecast.animal_count(biomass, body_mass)
 		if heads != SourceForecast.ANIMAL_COUNT_NONE:
 			row[V.ROW_FIGURE] = V.HERD_HEADS_FORMAT % heads
-			if capacity > 0.0:
-				var ceiling := SourceForecast.animal_count(capacity, body_mass)
-				row[V.ROW_FIGURE] = V.HERD_HEADS_OF_FORMAT % [heads, ceiling]
+			var ceiling := SourceForecast.animal_count(capacity, body_mass)
+			if capacity > 0.0 and ceiling != SourceForecast.ANIMAL_COUNT_NONE:
+				row[V.ROW_TIP] = V.HERD_TIP_FORMAT % [heads, ceiling]
 		if capacity > 0.0:
 			row[V.ROW_BAR] = clampf(biomass / capacity, 0.0, 1.0)
 			row[V.ROW_BAR_COLOR] = HudStyle.HEALTHY
-		_set_sub(row, V.HERD_PENNED if RungQuotes.is_enclosed(herd) else V.HERD_WILD)
+		# Penned is the rung's icon on the name line, never a word.
+		var enclosed := RungQuotes.enclosed_verb(herd)
+		if enclosed != "" and RungQuotes.is_enclosed(herd):
+			row[V.ROW_NAME_ICON] = HudSprites.for_policy(enclosed)
 		rows.append(row)
 
 static func _patch_row(info: Dictionary, rows: Array) -> void:
@@ -121,7 +123,14 @@ static func _patch_row(info: Dictionary, rows: Array) -> void:
 	var row := _row(V.ROW_KIND_PATCH, face.get("sprite"), String(face.get("glyph", "")),
 		name if name != "" and name != "None" else V.PATCH_NAME_FALLBACK)
 	var fraction := clampf(float(info.get("patch_biomass", 0.0)) / capacity, 0.0, 1.0)
-	row[V.ROW_FIGURE] = V.PERCENT_FORMAT % int(round(fraction * 100.0))
+	row[V.ROW_TIP] = V.PATCH_TIP_FORMAT % int(round(fraction * 100.0))
+	var rung_verb := ""
+	if bool(info.get("patch_is_field", false)):
+		rung_verb = SourceForecast.IMPROVEMENT_SOW
+	elif bool(info.get("patch_is_cultivated", false)):
+		rung_verb = SourceForecast.IMPROVEMENT_CULTIVATE
+	if rung_verb != "":
+		row[V.ROW_NAME_ICON] = HudSprites.for_policy(rung_verb)
 	row[V.ROW_BAR] = fraction
 	row[V.ROW_BAR_COLOR] = HudStyle.HEALTHY
 	rows.append(row)
@@ -132,14 +141,47 @@ static func _working_rows(info: Dictionary, rows: Array) -> void:
 		var face := SecondaryMarkerRenderer.face_for_material(material)
 		var row := _row(V.ROW_KIND_WORKING, face.get("sprite"), String(face.get("glyph", "")), material.capitalize())
 		var capacity := HudDepositVocab.capacity_of(deposit)
-		row[V.ROW_FIGURE] = V.STOCK_OF_FORMAT % [int(round(HudDepositVocab.stock_of(deposit))), int(round(capacity))]
+		var stock := HudDepositVocab.stock_of(deposit)
+		row[V.ROW_FIGURE] = V.WORKING_LEFT_FORMAT % [int(round(stock)), material.to_lower()]
 		if capacity > 0.0:
-			row[V.ROW_BAR] = clampf(HudDepositVocab.stock_of(deposit) / capacity, 0.0, 1.0)
+			row[V.ROW_BAR] = clampf(stock / capacity, 0.0, 1.0)
 			row[V.ROW_BAR_COLOR] = HudStyle.work_material_color(material)
-		_set_sub(row, V.RENEWS if HudDepositVocab.renews(deposit) else V.NOT_RENEWS)
+			row[V.ROW_TIP] = V.WORKING_TIP_FORMAT % [int(round(stock)), int(round(capacity))]
+		var regrowth := _regrowth_per_turn(deposit)
+		if regrowth >= V.REGROWTH_MIN:
+			_set_sub(row, V.REGROWTH_FORMAT % String.num(regrowth, V.REGROWTH_DECIMALS))
 		rows.append(row)
 
-static func _work_rows(work_rows: Array, rows: Array) -> void:
+## What a renewing deposit regrows next turn: the sim's own sampled curve at the current stock where the
+## wire carries one (`regrowth_samples`), else the logistic from the published rate. 0 at capacity and
+## for a deposit that does not renew.
+static func _regrowth_per_turn(deposit: Dictionary) -> float:
+	var capacity := HudDepositVocab.capacity_of(deposit)
+	if not HudDepositVocab.renews(deposit) or capacity <= 0.0:
+		return 0.0
+	var stock := HudDepositVocab.stock_of(deposit)
+	var fraction := clampf(stock / capacity, 0.0, 1.0)
+	var samples := HudDepositVocab.regrowth_samples_of(deposit)
+	if SourceForecast.has_growth_curve(samples):
+		return maxf(SourceForecast.regrowth_at(samples, fraction), 0.0)
+	return maxf(HudDepositVocab.regrowth_rate_of(deposit) * stock * (1.0 - fraction), 0.0)
+
+## The crew noun this HUD already uses for the job: hunters, harvesters, the branch's foresters or diggers
+## (the sim's own renews fork picks the branch), builders for a build.
+static func _crew_noun(job: String, material: String, building: bool, info: Dictionary) -> String:
+	if building:
+		return V.CREW_NOUN_BUILD
+	if job == SourceForecast.LABOR_KIND_HUNT:
+		return HudComposeVocab.HUNT_CREW_LABEL.to_lower()
+	if job == SourceForecast.LABOR_KIND_FORAGE:
+		return HudComposeVocab.HARVEST_CREW_LABEL.to_lower()
+	for deposit in info.get("deposits", []):
+		if HudDepositVocab.material_of(deposit) == material:
+			var branch := HudDepositVocab.BRANCH_FORESTRY if HudDepositVocab.renews(deposit) else HudDepositVocab.BRANCH_EXTRACTION
+			return HudDepositVocab.crew_noun(branch).to_lower()
+	return V.CREW_NOUN_FALLBACK
+
+static func _work_rows(info: Dictionary, work_rows: Array, rows: Array) -> void:
 	var bands := {}
 	for work in work_rows:
 		bands[String(work.get(WorkOverlayModel.ROW_BAND_NAME, ""))] = true
@@ -159,7 +201,11 @@ static func _work_rows(work_rows: Array, rows: Array) -> void:
 		var row := _row(V.ROW_KIND_WORK, work.get("sprite"), String(work.get("glyph", "")), name)
 		var workers := int(work.get(WorkOverlayModel.ROW_WORKERS, 0))
 		var wanted := maxi(int(work.get(WorkOverlayModel.ROW_WANTED, workers)), workers)
-		row[V.ROW_FIGURE] = V.WORKERS_OF_FORMAT % [workers, wanted]
+		var noun := _crew_noun(job, String(work.get(WorkOverlayModel.ROW_RING_KIND, "")), building, info)
+		if building:
+			workers = int(work.get(WorkOverlayModel.ROW_BUILD_CREW, workers))
+			wanted = maxi(int(work.get(WorkOverlayModel.ROW_BUILD_WANTED, wanted)), workers)
+		row[V.ROW_FIGURE] = V.CREW_OF_FORMAT % [workers, wanted, noun]
 		row[V.ROW_BAR] = clampf(float(workers) / float(maxi(wanted, 1)), 0.0, 1.0)
 		row[V.ROW_BAR_COLOR] = WorkOverlayModel.job_color(work)
 		var mark := int(work.get(WorkOverlayModel.ROW_MARK, WorkOverlayModel.MARK_NONE))

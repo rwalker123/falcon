@@ -30,6 +30,10 @@ const ROW_SUB_FULL := "sub_full"
 const ROW_SUB_COLOR := "sub_color"
 const ROW_ACTION := "action"
 const ROW_KIND := "kind"
+## A small icon drawn right after the name (the rung art of an enclosed herd or a cultivated patch).
+const ROW_NAME_ICON := "name_icon"
+## What hovering the row says, for #1031 (the card itself takes no pointer, so nothing draws it yet).
+const ROW_TIP := "tip"
 
 ## A row with no bar.
 const NO_BAR := -1.0
@@ -52,18 +56,20 @@ const TAG_LAST_SEEN := "last seen"
 const TAG_WATER := "water"
 const TAG_RIVER := "river"
 const TAG_TEMPERATURE_FORMAT := "%d°"
-const TAG_BAND_FORMAT := "%s · %d hexes"
-const TAG_BAND_ONE_HEX_FORMAT := "%s · 1 hex"
-const HERD_WILD := "wild"
-const HERD_PENNED := "penned"
-const HERD_HEADS_FORMAT := "%d"
-const HERD_HEADS_OF_FORMAT := "%d / %d"
 const PATCH_NAME_FALLBACK := "Forage"
-const PERCENT_FORMAT := "%d%%"
-const STOCK_OF_FORMAT := "%d of %d"
-const RENEWS := "grows back"
-const NOT_RENEWS := "does not grow back"
-const WORKERS_OF_FORMAT := "%d/%d"
+## Every figure states its unit. A herd is counted in head; a work row says how many of its crew.
+const HERD_HEADS_FORMAT := "%d head"
+const HERD_TIP_FORMAT := "%d of the %d the land holds"
+const PATCH_TIP_FORMAT := "Grown back to %d%% of what it can hold"
+const WORKING_LEFT_FORMAT := "%d %s left"
+const WORKING_TIP_FORMAT := "%d of the %d the seam holds"
+## A renewing deposit below capacity states what it regrows each turn, in the dim second line.
+const REGROWTH_FORMAT := "+%s a turn"
+const REGROWTH_DECIMALS := 1
+const REGROWTH_MIN := 0.05
+const CREW_OF_FORMAT := "%d of %d %s"
+const CREW_NOUN_BUILD := "builders"
+const CREW_NOUN_FALLBACK := "workers"
 const BUILT_FORMAT := "%d%% built"
 const NAME_WITH_BAND_FORMAT := "%s · %s"
 const JOB_NAME_FORMAT := "%s %s"

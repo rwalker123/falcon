@@ -29,7 +29,6 @@ const ROW_BUILD_NAME := "build_name"
 ## The hex card's per-band tags on a work row (`BandOverlayRenderer.work_rows_on_tile`).
 const ROW_BAND_NAME := "band_name"
 const ROW_BAND_SELECTED := "band_selected"
-const ROW_BAND_HEXES := "band_hexes"
 const ROW_BAND_STAGE := "band_stage"
 
 ## Account row keys.
