@@ -1411,12 +1411,29 @@ func run(harness) -> void:
 	var flash_door_meta: String = DoorQ.meta_for(h._hud, HudFloraVocab.FORAGING_KEY)
 	var flash_chip_before = _chip_text(h._hud.tile_chips, 1)          # the habitability chip
 	var flash_summary_before := _forage_summary_text()
+	# (the summary read above hovers the door; its deferred hover-clear lands a frame later and must not count)
+	await h._settle()
+	var flash_drawer = h._hud._drawer
+	var flash_writes_before: int = flash_drawer.land_markup_writes()
+	var flash_scroll_height_before: float = flash_drawer._subject_scroll.custom_minimum_size.y
+	var flash_inline_before: bool = flash_drawer._marks_inline
 	# A SECOND snapshot of the SAME tile with different numbers (habitability rating, patch biomass,
 	# forage worker count + rate), replayed the way Main replays MapView's payload every turn.
 	h._hud._band_labor._player_band = _no_flash_band_fixture(5, 1.40)
 	h._hud.reapply_selection("tile", _no_flash_tile_fixture(0.06, 61.0))
 	await h._settle()
 	await h._save("tile_panel_no_flash")
+	# The vanish-and-redraw on End Turn was the land markup written TWICE per restate (the three-column table, then
+	# the inline re-render a frame later, a different height the drawer then re-fitted). One write at most, the shape
+	# unchanged, and the drawer's height untouched.
+	h._assert_hud("same-tile restate writes the land markup at most once (%d writes)"
+			% (flash_drawer.land_markup_writes() - flash_writes_before),
+		flash_drawer.land_markup_writes() - flash_writes_before <= 1)
+	h._assert_hud("…keeps the mark shape it had (inline %s -> %s)" % [str(flash_inline_before), str(flash_drawer._marks_inline)],
+		flash_drawer._marks_inline == flash_inline_before)
+	h._assert_hud("…and never changes the drawer's height (%s -> %s)" % [str(flash_scroll_height_before),
+			str(flash_drawer._subject_scroll.custom_minimum_size.y)],
+		is_equal_approx(flash_drawer._subject_scroll.custom_minimum_size.y, flash_scroll_height_before))
 	h._assert_hud("same-tile restate REUSES the chip nodes (no teardown)",
 		_child_instance_ids(h._hud.tile_chips) == flash_chip_ids and not flash_chip_ids.is_empty())
 	h._assert_hud("same-tile restate REUSES the roster-row nodes (no teardown)",
@@ -1732,10 +1749,10 @@ func run(harness) -> void:
 	# clause, every line of the summary on the row's hover -- crew count, rate, the overstaff note.
 	var standing_text := String(h._hud.tile_detail.text)
 	var standing_hover: String = DoorQ.hover_text(h._hud, HudFloraVocab.FORAGING_KEY)
-	h._assert_hud("the Foraging row carries the hex's crew after the full-ink figure, and the over-take warning in WARN ink (%s | %s)"
-			% [DoorQ.mark_tint(h._hud, HudFloraVocab.FORAGING_KEY), DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY)],
+	h._assert_hud("the Foraging row carries the hex's crew left of its pill, and the over-take warning in WARN ink (%s | %s)"
+			% [DoorQ.mark_pill_path(h._hud, HudFloraVocab.FORAGING_KEY), DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY)],
 		DoorQ.mark_text(h._hud, HudFloraVocab.FORAGING_KEY) == "4" + HudSelectionVocab.DOOR_WARN_SUFFIX
-			and DoorQ.mark_tint(h._hud, HudFloraVocab.FORAGING_KEY) == HudStyle.INK_HEX + "ff"
+			and DoorQ.mark_state(h._hud, HudFloraVocab.FORAGING_KEY).get("crewed", false) == true
 			and DoorQ.warn_mark_in_warn_ink(h._hud, HudFloraVocab.FORAGING_KEY))
 	DoorQ.assert_marks(h, "tile_panel_standing", [HudFloraVocab.FORAGING_KEY])
 	h._assert_hud("…its hover opens with the summary: crew and rate (%s)" % standing_hover,

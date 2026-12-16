@@ -1287,10 +1287,10 @@ func run(harness) -> void:
 		h._hud._selection.tile_info(), crew_ctx)
 	await h._save("workings_tile_crews")
 	DoorQ.assert_marks(h, "workings_tile_crews", ["Wood", "Stone"])
-	h._assert_hud("the wood row states its own crew after the full-ink figure (%s | %s)"
-			% [DoorQ.mark_text(h._hud, "Wood"), DoorQ.mark_tint(h._hud, "Wood")],
+	h._assert_hud("the wood row states its own crew left of its pill (%s | %s)"
+			% [DoorQ.mark_text(h._hud, "Wood"), DoorQ.mark_pill_path(h._hud, "Wood")],
 		DoorQ.mark_text(h._hud, "Wood") == str(CARD_WOOD_CUTTERS)
-			and DoorQ.mark_tint(h._hud, "Wood") == HudStyle.INK_HEX + "ff")
+			and DoorQ.mark_state(h._hud, "Wood").get("crewed", false) == true)
 	h._assert_hud("…and the rock states a DIFFERENT one on the same hex (%s)" % DoorQ.mark_text(h._hud, "Stone"),
 		DoorQ.mark_text(h._hud, "Stone") == str(CARD_STONE_CUTTERS))
 	# **THE DISTINCTNESS, STATED AS A NEGATIVE TOO**: the two counts differ, so neither row can wear the other's.
@@ -1342,11 +1342,11 @@ func run(harness) -> void:
 	await h._settle()
 	var untouched_lines: Array[String] = h._hud._drawer._tile_terrain_lines(
 		h._hud._selection.tile_info())
-	h._assert_hud("untouched ground shows the dim figure and no crew count (%s | %s)"
+	h._assert_hud("untouched ground shows the empty pill and no crew count (%s | %s)"
 			% [DoorQ.mark_text(h._hud, "Wood"), DoorQ.mark_text(h._hud, "Stone")],
 		DoorQ.mark_text(h._hud, "Wood") == "" and DoorQ.mark_text(h._hud, "Stone") == ""
-			and DoorQ.mark_tint(h._hud, "Wood") != HudStyle.INK_HEX + "ff"
-			and DoorQ.mark_tint(h._hud, "Stone") != HudStyle.INK_HEX + "ff")
+			and DoorQ.mark_state(h._hud, "Wood").get("crewed", true) == false
+			and DoorQ.mark_state(h._hud, "Stone").get("crewed", true) == false)
 
 	# **THE HEX IS HANDED BACK BARE**, so a chapter appended after this one starts where every other
 	# one does. **An empty `deposits` array means the GROUND HOLDS NOTHING** — not *nobody has worked

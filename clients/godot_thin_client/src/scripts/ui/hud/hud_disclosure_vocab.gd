@@ -128,6 +128,11 @@ const DOOR_MARK_OPAQUE_ALPHA_HEX := "ff"
 ## count on the figure's line (a plain space let `2` wrap away from the figure it counts).
 const DOOR_MARK_COUNT_FORMAT := "\u00a0%d"
 const DOOR_MARK_NBSP := "\u00a0"
+## ⛔ **A DOOR'S MARK IS A PILL IMAGE** (`DoorChipArt`): the count as plain text just left of it, then the rounded pill (the
+## worker figure and a `›` chevron drawn into it). `DOOR_PILL_IMG_FORMAT` is its `[img=WxH]path[/img]` run;
+## `DOOR_MARK_INLINE_GAP` is the space between a value and its mark in the inline fallback (never flush).
+const DOOR_PILL_IMG_FORMAT := "[img=%dx%d]%s[/img]"
+const DOOR_MARK_INLINE_GAP := "\u00a0 "
 ## The pad's remainder (under one NBSP) is filled with NBSPs at this font size, which are a fraction of a pixel
 ## wide each: every no-break, so the tail never splits, and the figures land within about a pixel of one x.
 const DOOR_FINE_PAD_FONT_SIZE := 3

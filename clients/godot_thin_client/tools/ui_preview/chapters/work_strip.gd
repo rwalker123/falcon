@@ -54,6 +54,7 @@ func run(harness) -> void:
 	await _far_party_foraging_line()
 	await _late_data_foraging_count()
 	await _mark_column_never_clipped()
+	await _door_chip_widths()
 	h._hud._rungcard.dismiss()
 	h._hud._drawercompose.close_compose_sheet()
 	h._hud._compose.reset_forage_source()
@@ -326,10 +327,11 @@ func _find_meta(node: Node, meta: StringName) -> Node:
 ## The card is a Foraging row with 1 harvester + 10 builders under two deposit rows with long values, rendered (a) in a
 ## drawer capped short so it scrolls (label 302 wide, content measured 312 before the post-render correction) and (b) at
 ## canvas-stretch scales above 1. Each asserts the label's laid-out content fits and the count is in the parsed text.
-const CLIP_DRAWER_CAP_HEIGHT := 100.0
+const CLIP_DRAWER_CAP_HEIGHT := 60.0
 const CLIP_STRETCH_BASES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(960, 540)]
 const CLIP_BUILDERS := 10
 const CLIP_WIDTH_SLACK := 0.5
+const CLIP_CAP_PASSES := 3
 
 func _clip_card() -> Dictionary:
 	var workings = load("res://tools/ui_preview/chapters/workings.gd").new()
@@ -362,8 +364,9 @@ func _assert_mark_column(tag: String) -> void:
 			forage_line = line
 	h._assert_hud("%s: the table fits its label (content %s <= %s)" % [tag, str(detail.get_content_width()), str(detail.size.x)],
 		float(detail.get_content_width()) <= detail.size.x + CLIP_WIDTH_SLACK)
+	# The door's chevron trails the count: the count is the last figure before it.
 	h._assert_hud("%s: the Foraging count %s is in the rendered text (got `%s`)" % [tag, want, forage_line],
-		forage_line.strip_edges().ends_with(want))
+		forage_line.replace("\u00a0", " ").strip_edges().ends_with(want))
 
 func _mark_column_never_clipped() -> void:
 	h._hud._compose.reset_forage_source()
@@ -371,8 +374,12 @@ func _mark_column_never_clipped() -> void:
 	h._show_tile(tile)
 	await h._settle()
 	var scroll: ScrollContainer = h._hud._drawer._subject_scroll
-	scroll.custom_minimum_size.y = CLIP_DRAWER_CAP_HEIGHT
+	# Let the drawer's own height fit land first: it runs a frame behind the render and would overwrite the cap.
 	await h._settle()
+	# The inline re-check lands a frame or two later and re-fits the drawer, so the cap is re-applied until it holds.
+	for _pass in range(CLIP_CAP_PASSES):
+		scroll.custom_minimum_size.y = CLIP_DRAWER_CAP_HEIGHT
+		await h._settle()
 	await h._settle()
 	h._assert_hud("the clip case really scrolls (vbar %s, label %s wide)" % [str(scroll.get_v_scroll_bar().visible), str(h._hud.tile_detail.size.x)],
 		scroll.get_v_scroll_bar().visible)
@@ -394,6 +401,72 @@ func _mark_column_never_clipped() -> void:
 		_assert_mark_column("stretch %s" % str(stretch_base))
 		await h._save("work_strip_mark_column_%d" % stretch_base.x)
 	window.content_scale_size = base
+	h._hud.update_deposits([])
+	h._hud.update_forage_patches([])
+	await h._settle()
+
+## THE DOOR CHIP FITS AT REAL DOCK WIDTHS (the three-column table, no inline fallback). The card the player reported:
+## Wood / Stone deposit doors and a crewed Foraging door, rendered with the left dock at each (width, canvas base) of
+## `CHIP_COMBOS` -- the reported ~420px card among them -- asserting the column shape holds and fits its label. The
+## last combo is narrow enough that the shape may legitimately fall back; it must still fit.
+const CHIP_COMBOS: Array = [[460.0, Vector2i(0, 0)], [380.0, Vector2i(0, 0)], [460.0, Vector2i(1280, 720)],
+	[380.0, Vector2i(1280, 720)], [420.0, Vector2i(960, 540)], [330.0, Vector2i(960, 540)]]
+## A label narrower than this may legitimately fall back to the inline shape: the fixture's long raw deposit values
+## (`extraction:gathering`) alone need more room than that.
+const CHIP_COLUMN_MIN_LABEL := 360.0
+## The most the mark column may end short of the label's right edge (the scratch measure leaves 3-4px).
+const CHIP_FLUSH_SLACK := 6.0
+
+func _door_chip_widths() -> void:
+	h._hud._compose.reset_forage_source()
+	var dock: Control = h._hud.left_dock_region
+	var base_width: float = dock.custom_minimum_size.x
+	var tile := _clip_card()
+	var window: Window = h._hud.get_window()
+	var base_scale: Vector2i = window.content_scale_size
+	var drawer = h._hud._drawer
+	for index in range(CHIP_COMBOS.size()):
+		var width: float = CHIP_COMBOS[index][0]
+		var scale_base: Vector2i = CHIP_COMBOS[index][1]
+		window.content_scale_size = base_scale if scale_base == Vector2i.ZERO else scale_base
+		await h._settle()
+		dock.custom_minimum_size.x = width
+		h._show_tile(tile)
+		await h._settle()
+		await h._settle()
+		var detail: RichTextLabel = h._hud.tile_detail
+		var tag := "chip card, dock %s at scale %s (label %s, content %s)" % [str(width),
+			str(drawer._land_ctx.fill_scale), str(detail.size.x), str(detail.get_content_width())]
+		if detail.size.x >= CHIP_COLUMN_MIN_LABEL:
+			h._assert_hud("%s: the table fits its label" % tag,
+				float(detail.get_content_width()) <= detail.size.x + CLIP_WIDTH_SLACK)
+			h._assert_hud("%s: the column shape holds (no inline fallback)" % tag, not drawer._marks_inline)
+			h._assert_hud("%s: the pills end flush with the label (%s px short, at most %s)" % [tag,
+					str(detail.size.x - float(detail.get_content_width())), str(CHIP_FLUSH_SLACK)],
+				detail.size.x - float(detail.get_content_width()) <= CHIP_FLUSH_SLACK)
+		await h._save("door_chip_%d_%d" % [int(width), index])
+	window.content_scale_size = base_scale
+	# The inline fallback, forced: a no-break space sits between the value and the mark, and the mark still ends in its pill.
+	dock.custom_minimum_size.x = CHIP_COMBOS[0][0]
+	h._show_tile(tile)
+	await h._settle()
+	await h._settle()
+	drawer._marks_inline = true
+	drawer._marks_inline_width = h._hud.tile_detail.size.x
+	drawer._apply_land_markup()
+	await h._settle()
+	var markup: String = h._hud.tile_detail.text
+	var marks := markup.count(DoorChipArt.PATH_PREFIX)
+	var gap: String = HudDisclosureVocab.DOOR_MARK_INLINE_GAP
+	var spaced := markup.count(gap + "[img=") + markup.count(gap + "[color=")
+	h._assert_hud("inline fallback: every mark is preceded by a no-break gap, never flush against its value (%d gaps, %d pills)" % [spaced, marks],
+		marks > 0 and spaced >= marks)
+	h._assert_hud("inline fallback: the door still ends in its pill",
+		markup.contains(DoorChipArt.PATH_PREFIX))
+	await h._save("door_chip_inline")
+	drawer._marks_inline = false
+	drawer._apply_land_markup()
+	dock.custom_minimum_size.x = base_width
 	h._hud.update_deposits([])
 	h._hud.update_forage_patches([])
 	await h._settle()

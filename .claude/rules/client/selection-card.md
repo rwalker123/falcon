@@ -44,6 +44,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
 |--------|---------|
 | `ui/hud/SelectionCardController.gd` | `RefCounted` controller (HUD decomposition Phase 2b, `docs/plan_hud_decomposition.md`) owning the selection card's **IDENTITY/LIST half** — the tile-card header, the pinned condition-**chip** strip, and the whole **roster / subject list** (LAND row + Bands/Wildlife sub-groups), plus the roster-row clicks and the fresh-hex auto-select. The state-isolated half (zero drawer coupling, zero shared compose/band-tint state), so it split off ahead of the drawer (Phase 2c-2b then took the drawer's COMPOSE half into `DrawerComposeController`; HudLayer keeps the drawer's RENDER DISPATCH). Hud holds it as `_selectioncard`, constructed in `_ready` after `_turnorb`, handed the three card nodes (`tile_panel`/`tile_chips`/`subject_list`) + the SAME `_selection`/`_band_labor` model instances (BY REFERENCE) and NOTHING ELSE — the one injected Callable it used to take (`_alloc_hint_label`) went away when that factory moved to the all-`static` `HudWidgets`, which it now calls directly; it reads the forage/hunt worker counts straight off `_band_labor.workers_for_forage`/`workers_for_hunt` (those readers moved onto the labor model). **THE IS-THIS-MINE TEST IS ONE STATIC ON `HudConst`, AND IT FAILS CLOSED.** `HudConst.is_player_unit(unit)` is a `class_name` static every host calls directly — no preload, no injection, no `Callable` through a constructor, which was the objection the six private `_is_player_unit` copies were justified by. A row that carries NO `faction` key defaults to `HudConst.NO_FACTION_ID` and is therefore NOT the player's; defaulting it to `PLAYER_FACTION_ID` made an unattributed row the player's own and exempted it from every foreign-disclosure gate. Owns the moved Phase-2a diff caches `_tile_chip_slots` / `_subject_row_keys`, so the in-place chip/row updaters travel with it and a same-tile restate still patches nodes rather than tearing them down (`tile_panel_no_flash`). **The render seam:** `HudLayer._render_selection_panel` stays the ORCHESTRATOR — it resets the band-tint scalars, calls `_selectioncard.render(tile_info)` (roster + tile-card + chips + auto-select + list), then `_drawer.render_subject_drawer()` (`SubjectDrawerController`, Phase 2c-3). **The row-click seam:** a roster/land click mutates `_selection` and emits the controller's OWN `subject_changed` → `HudLayer._on_selection_subject_changed` (close compose sheet → re-render), plus `roster_occupant_selected(kind, id)` **RELAYED** onto `HudLayer.roster_occupant_selected` → Main (the TurnOrbController pattern); the auto-pick emits only the relayed `roster_occupant_selected` (it runs mid-render). Publics HudLayer's band/labor navigation calls back into: `render`, `select_roster_occupant`, **`select_land_subject`** (the `note_choice_tile` + `select_land` pair BOTH ways of choosing the land go through — the land row here, and the map's select-then-cycle land stop via `Hud.show_land_selection`; it emits nothing, each caller announcing its own), `find_roster_unit`/`find_roster_herd`, `tile_contents_unseen`. Behaviour identical to the old inlined selection-card code |
 | `ui/hud/SubjectDrawerController.gd` | `RefCounted` controller (HUD decomposition Phase 2c-3, `docs/plan_hud_decomposition.md`) owning the selection card's **DRAWER RENDER DISPATCH** — the last piece of the selection card to leave `Hud.gd`, after `SelectionCardController` (identity/list) and `DrawerComposeController` (compose). It holds the **one-drawer dispatch** (`render_subject_drawer` → `_render_land_drawer` vs `_render_occupant_drawer` → `_render_unknown_contents_note`), the **land-drawer content producer** (`_tile_terrain_lines` + its `_graze_stock_lines` / `_stock_value` leaves), the **`%AllocationPanel` occupant branches** (`_build_allocation_panel` — the no-dock fallback stacking `BandPanelController`'s three BAND zone builders (a band declares three zones; the faction page's fourth is `FactionRollup`'s and never reaches this host) — plus `_build_expedition_panel` / `_build_band_verb_actions` / `_make_band_verb_row`), the **pending band verb's sheet mount** (`_mount_verb_form`, over `BandPanelController.build_verb_form`), and the **height-capping fit path** (`fit_subject_drawer`). It owns the drawer's RENDER diff state (`_tile_detail_lines_cache` + the fit-flight/last-height guards). Hud holds it as `_drawer`, constructed in `_ready` after `_bandpanel` (it dispatches into `_bandpanel` and `_drawercompose`). **THE BAND VERBS ARE THE BAND PANEL'S** — the drawer's verb row is built from `HudComposeVocab.BAND_VERBS` and calls `BandPanelController.verb_enabled` / `dispatch_verb`; the EXPEDITION panel's own Move stays a typed `.connect()` to `TargetingController.begin_move_band`. **THE IS-THIS-MINE TEST IS ONE STATIC ON `HudConst`, AND IT FAILS CLOSED.** `HudConst.is_player_unit(unit)` is a `class_name` static every host calls directly — no preload, no injection, no `Callable` through a constructor, which was the objection the six private `_is_player_unit` copies were justified by. A row that carries NO `faction` key defaults to `HudConst.NO_FACTION_ID` and is therefore NOT the player's; defaulting it to `PLAYER_FACTION_ID` made an unattributed row the player's own and exempted it from every foreign-disclosure gate. Collaborators: the SAME `_selection` / `_band_labor` model instances BY REFERENCE, `_selectioncard` (`tile_contents_unseen` + `selected_terrain_label`), `_drawercompose` (`refresh_compose_sheet` / `build_herd_drawer_actions` / the land rows' `open_door` / `open_door_meta` / `tile_branch_models`), `_bandpanel` (`has_panel` / `render_band` / the three zone builders / `confirm_recall_expedition`), `_banddetail` (`unit_summary_lines`), and the HUD CanvasLayer as the **host** its fit awaits a frame through (a `RefCounted` has no `get_tree()`). **The drawer scene nodes it writes stay `@onready` on HudLayer and are passed in** (`tile_detail` / `occupant_detail` / `allocation_panel` / `herd_assign_controls` / `subject_body` / `subject_scroll` + read-only `left_dock_scroll`) — a `%Name` node loses `unique_name_in_owner` if reparented. **THE FIT PATH IS THE HIGH-RISK PIECE:** `fit_subject_drawer` `await`s `_host.get_tree().process_frame` and is wired to `subject_body.minimum_size_changed` + `viewport.size_changed.bind(true)` (the force-past-the-gate flag) in HudLayer's `_ready`, plus `_refit_left_dock`'s forced refit — all repointed here. **The two calling-in seams STAY on HudLayer:** `_render_selection_panel` (reflectively-reached coordinator core) and `_refresh_disclosure_hosts` (the two-host fan-out — it also renders the band panel) both call `_drawer.render_subject_drawer()`. Word tables/formats/thresholds stay on `HudLayer` and are read back as `HudLayer.X`. Behaviour identical to the old inlined drawer-dispatch code |
+| `ui/hud/DoorChipArt.gd` | All-static builder of the door pill: a runtime rounded-rect `ImageTexture` per (kind, state, colours) with the `workers` figure and a `›` chevron, registered under `res://.door_chip/` and shown through `[img]` (see "THE DOOR'S MARK IS A PILL") |
 - **The selection card — ONE card, ONE list, ONE drawer** (`Hud.gd`,
   `docs/plan_tile_panel_layout.md`; this SUPERSEDES the earlier split Tile + Occupants
   cards). A populated hex used to ask the left dock for ~1450px of content — two inline,
@@ -210,22 +211,31 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
         `DrawerComposeController.open_door_meta` reads the compose sheet's `ComposeState` kind +
         subject (or the road card's open state + index), and `door_selection_changed` fires from
         `refresh_drawer_actions` / the road card's `popup_hide` only when that answer moved.
-      - **THE WORKERS MARK IS THE DOOR'S TRAILING GLYPH, AND THE ONLY ONE.** Every door row ends in the
-        `workers` figure (`HudSprites`, `assets/icons/hud/workers.png`) as an inline
-        `[img=16x16 color=#RRGGBBAA]` (`DetailFormat.door_mark`, sizes and format in `HudDisclosureVocab.DOOR_MARK_*`).
-        A crewed door wears the figure in `INK`, then the count in `INK` (joined to the figure by a non-breaking space
-        so it cannot wrap away), then ` ⚠` in `WARN` where the standing summary warns; an uncrewed door wears the
-        figure alone in `INK_DIM` (the dim figure is the *nobody is on this* read, and replaced the deposit rows' stated
-        `⚒0`; `INK_FAINT` was tried first and the owner's complaint was that the glyph was not obvious). A readout
-        row wears no mark, **except one that states a crew above zero** (a refused tile branch with a crew standing
-        on it): full-`INK` figure and count, outside any url, so no fact is dropped. The crew rides
+      - **THE DOOR'S MARK IS A PILL, AND THE ONLY ONE.** Every door row ends in a rounded, button-like PILL IMAGE
+        (`DoorChipArt`, all-static): a capsule with a 1px border and an optional fill, the `workers` figure (alpha only,
+        painted in the state's ink) on the left and an anti-aliased `›` chevron on the right, drawn at 2x and shown as
+        `[img=32x18]` (`DoorChipArt.PILL_*`, run format `HudDisclosureVocab.DOOR_PILL_IMG_FORMAT`). **A `[cell border=…]`
+        chip was built first and rejected on sight**: the borders of stacked rows merge into a grid, a wrapped row
+        stretches its box to two lines, and the corners are square. Textures are cached by (kind, state, colours) so a
+        palette change makes new ones, and registered under `res://.door_chip/<kind>_<state>_<colours>.png` with
+        `take_over_path` (kept referenced in `_textures`: the resource cache holds the path only weakly, and a freed texture
+        makes `[img]` print "Resource file not found"). The state is in the path, which is what `door_query.mark_state`
+        reads. **States**: an uncrewed door rests as a faint `INK_FAINT` outline, no fill, `INK_DIM` marks; a crewed one has
+        a `SIGNAL_DEEP` border over a faint `SIGNAL` wash with `INK` marks; hovered and open doors brighten the border and
+        marks to `SIGNAL` over `DOOR_HOVER_WASH_HEX` / `DOOR_SELECTED_WASH_HEX`. **The crew count is plain text just LEFT of
+        the pill** (`11 [pill]`, a no-break space between), in `INK` (`SIGNAL` while lit), then `⚠` in `WARN` before the
+        pill; an uncrewed door has no count. The mark cell is a plain `[cell]` (the row wash spans all three cells); the
+        pill is an inline image on the cell's FIRST line, so a wrapped value never stretches it. A readout row wears no
+        pill, **except one that states a crew above zero** (a refused tile branch with a crew standing on it): the plain
+        `INK` figure and count, outside any url, since a pill means *click to open* and only doors wear it. The crew rides
         `Context.door_crews` (`{line index: {crew, warn}}`), filled by the producer beside `door_metas`; it is never
-        appended to the value text, so the Work tab's roster value (`deposit_row_value`) is unchanged. A door's
-        mark is inside its `[url]` run, so it is part of the clickable row.
+        appended to the value text, so the Work tab's roster value (`deposit_row_value`) is unchanged. A door's mark is
+        inside its `[url]` run, so it is part of the clickable row.
       - **THE MARK IS A THIRD COLUMN, SO EVERY FIGURE SITS ON ONE x.** The land card renders as `[table=3]`
-        (key | value | mark) whenever `Context.fill_width` is set. The mark cell holds the figure, then the count, then a
-        no-break filler topping every row's count up to the card's WIDEST (`FILL_COUNT_TOKEN`), so the column is one
-        width and the figures share its left edge whatever each count: measured 0px apart within a table, and an
+        (key | value | mark) whenever `Context.fill_width` is set. The mark cell holds a no-break filler topping every
+        row's count (and its `⚠`) up to the card's WIDEST (`FILL_COUNT_TOKEN`), then the count, then the pill, so the
+        column is one width (`mark_col_width`: widest count + the pill's width) and every pill shares its left edge
+        whatever each count: an
         uncrewed figure lines up with a crewed one. The wash spans all three cells. **Only the WIDEST marked value of
         each table is padded** (`_fill_door_values`, to the label's inner width less the mark column and
         `FILL_SAFETY_MARGIN`); every other value rides the column the widest sets, so a padding error cannot
@@ -235,16 +245,35 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
         NBSPs at `DOOR_FINE_PAD_FONT_SIZE` (fractions of a pixel, no-break). **Across two tables the figures can still
         differ by ~2px** (each table's widest value is measured separately). A value too long for its row wraps in
         the value column and the figure stays in the mark column.
-        **The column is CHECKED AFTER THE RENDER, and the scale is the stretch's.** The pad is an estimate and the table has a
+        ⛔ **THE PILLS END FLUSH WITH THE LABEL BECAUSE THE PAD IS MEASURED.** The estimated pad ends the column 9-19px short at
+        one stretch scale and wraps a value at another (glyph advances under the label's hinting). `SubjectDrawerController.
+        _flush_markup` lays each `[table=` of the markup out in an unseen, unwrapped scratch `RichTextLabel` wearing the real
+        label's fonts, reads its true width, and folds `label width - FLUSH_MARGIN_PX - measured` into the pad
+        (`Context.fill_correction`) before the one write: no extra frame, no second write. A width of 0 (nothing laid out)
+        or one more than `FLUSH_MAX_CORRECTION_PX` from the target (a table the REAL label wraps, which an unwrapped scratch
+        cannot describe) leaves the estimate alone. Measured ends 3-4px short of the label (was 9-19).
+        **The column is also CHECKED AFTER THE RENDER, and the scale is the stretch's.** The table has a
         minimum width of its own, so `SubjectDrawerController._verify_mark_column` reads the label's laid-out
-        `get_content_width()` one frame after the markup is written (read at once it answers the previous width) and, if it
-        exceeds the label's width, re-renders ONCE with every mark inline after its value (`fill_width` 0: a two-column
-        table that wraps instead of clipping the count). That choice holds until the lines are recomposed, never per width,
-        because the two shapes differ in height and a card toggling with the scrollbar would flip forever; `_apply_land_markup`
-        is re-entrancy guarded. `Context.fill_scale` is `viewport.get_final_transform() * label.get_global_transform_with_canvas()`:
+        `get_content_width()` after the markup is written and, if it exceeds the label's width, re-renders ONCE with every
+        mark inline after its value (`fill_width` 0: a two-column table that wraps instead of clipping the count). The wait
+        restarts whenever a markup is written meanwhile (`_markup_serial`: the scrollbar appearing re-renders at a narrower
+        width, and a reading taken against the old width reported an overflow that was never there), and a content width of 0
+        is an unlaid-out label, not an overflow. In the inline shape `DOOR_MARK_INLINE_GAP` (a no-break space then a plain one,
+        so the mark can wrap to the next line rather than force an overflow) separates the value from its mark, never flush.
+        ⛔ **THE SHAPE DECISION SURVIVES A RESTATE.** The lines recompose on every snapshot, and resetting the choice there
+        made every End Turn render the three-column table, find a frame later that it overflowed, and re-render inline (a
+        different height the drawer then re-fitted): the card visibly vanished and redrew. `_marks_inline` is now keyed on
+        the tile AND the digit-stripped shape of its rows (`_land_tile_key`, so a number changing never re-decides it and a
+        row appearing does) and on the label width it was decided at (`_marks_inline_width`); it is re-decided only for
+        that or a width that moved by more than a scrollbar's own (`_scrollbar_width`, so the bar appearing cannot flip the
+        shape back and forth). `_apply_land_markup` is re-entrancy guarded. `Context.fill_scale` is
+        `viewport.get_final_transform() * label.get_global_transform_with_canvas()`:
         the label's canvas transform alone is always 1.0, and the stretch scale (a fullscreen window) is what the device-pixel
         hinting depends on. Guarded by `chapters/work_strip.gd` `_mark_column_never_clipped` (a scrolling drawer and stretch
-        scales above 1: content width fits the label and the Foraging count is in the parsed text).
+        scales above 1: content width fits the label and the Foraging count is in the parsed text), `_door_chip_widths`
+        (the reported ~420px card and wider hold the column shape and end within `CHIP_FLUSH_SLACK` of the label; the forced
+        inline fallback carries its gap) and `chapters/tile_panel.gd`'s `tile_panel_no_flash` (a same-tile restate writes the
+        land markup at most once and moves neither the shape nor the drawer's height).
       - **THE STANDING SUMMARY IS THE ROW'S**: the crew on that mark (every player band summed,
         pending-aware; the deposit rows' `HudDepositVocab.crew_mark`), the `⚠` of an over-take beside it, and on the row's HOVER
         the summary's text line, its `note`, its `muted_note` and its tooltip, in that order, after any

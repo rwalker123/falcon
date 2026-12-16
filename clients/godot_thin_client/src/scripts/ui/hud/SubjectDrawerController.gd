@@ -107,11 +107,28 @@ var _writing_markup: bool = false
 var _markup_writes: int = 0
 ## The padded three-column table overflowed the label, so this card's marks ride inline (see `_apply_land_markup`).
 var _marks_inline: bool = false
+## The label width and tile the inline choice was made at: it stands for a same-width, same-tile restate (every turn)
+## and is re-decided when the tile changes or the width moves by more than a scrollbar.
+var _marks_inline_width: float = 0.0
+var _marks_inline_tile: String = ""
+## Bumped by every markup write, so `_verify_mark_column` can tell a reading of a stale layout from a settled one.
+var _markup_serial: int = 0
 ## True while `_apply_land_markup` runs: the label's own `resized` and hover signals must not re-enter it.
 var _applying_land_markup: bool = false
 var _mark_check_pending: bool = false
 ## Content wider than the label by less than this is sub-pixel layout noise, not a clipped column.
 const FILL_OVERFLOW_TOLERANCE := 0.5
+## How far short of the label's right edge the mark column may end, and the measured error below which no correction is made.
+const DIGITS_PATTERN := "[0-9]"
+const TABLE_OPEN := "[table="
+const TABLE_CLOSE := "[/table]"
+const FLUSH_MARGIN_PX := 1.0
+const FLUSH_TOLERANCE_PX := 0.5
+## The largest pad correction trusted: the estimate is a few pixels off, never dozens (a bigger gap is a wrapping table).
+const FLUSH_MAX_CORRECTION_PX := 40.0
+## The scratch label sits this far off to the left, out of the way of the card.
+const FLUSH_OFFSCREEN_PX := 4000.0
+var _measure: RichTextLabel = null
 var _subject_fit_last_height: float = NAN
 
 ## The sighted-army card's `Attack`: the HUD opens the attack picker for this army.
@@ -329,7 +346,14 @@ func _render_land_drawer() -> void:
     _tile_detail.visible = not lines.is_empty()
     _land_lines = lines
     _land_ctx = ctx
-    _marks_inline = false
+    # ⛔ **THE SHAPE DECISION SURVIVES A RESTATE.** The lines recompose every snapshot; throwing the inline choice away
+    # here made every End Turn render the three-column table, notice a frame later it overflowed, and re-render inline
+    # (a different height, so the drawer re-fitted): the card visibly vanished and redrew. It is re-decided only on a
+    # different tile (here) or a different width (`_apply_land_markup_guarded`).
+    var tile_key := _land_tile_key()
+    if tile_key != _marks_inline_tile:
+        _marks_inline = false
+        _marks_inline_tile = tile_key
     # A hovered door that this render no longer carries is not hovered.
     if not ctx.door_metas.values().has(_hovered_door):
         _hovered_door = ""
@@ -379,12 +403,16 @@ func _apply_land_markup_guarded() -> void:
     _land_ctx.fill_scale = (_tile_detail.get_viewport().get_final_transform() \
         * _tile_detail.get_global_transform_with_canvas()).get_scale().x
     var measured_width := _land_ctx.fill_width
+    # The decision was taken at one label width: a width that moved by more than the scrollbar's own (a dock resize,
+    # not the bar appearing, which would flip the shape back and forth forever) is a new question.
+    if _marks_inline and absf(measured_width - _marks_inline_width) > _scrollbar_width():
+        _marks_inline = false
     if _marks_inline:
         _land_ctx.fill_width = 0.0
     _land_ctx.hovered_door = _hovered_door
     _land_ctx.selected_door = _drawercompose.open_door_meta()
     _land_ctx.door_tooltips.clear()
-    _write_land_markup(DetailFormat.detail_bbcode(_land_lines, _land_ctx))
+    _write_land_markup(_flush_markup())
     # ⛔ **THE MARK COLUMN IS CHECKED AFTER THE RENDER**, one frame later (see `_verify_mark_column`).
     if _land_ctx.fill_width > 0.0 and not _marks_inline:
         _verify_mark_column()
@@ -398,6 +426,69 @@ func _apply_land_markup_guarded() -> void:
     if _hovered_door != "":
         _tile_detail.tooltip_text = String(_land_ctx.door_tooltips.get(_hovered_door, ""))
 
+## ⛔ **THE PILLS END FLUSH WITH THE LABEL, BECAUSE THE PAD IS MEASURED, NOT ESTIMATED.** The pad that pushes the mark
+## column to the right edge is computed from glyph advances, which the label's hinting makes wrong by a few pixels in a
+## scale-dependent direction (9-19px short at one stretch, wrapping a value at another). So the markup is laid out once in
+## an unseen scratch label (no wrap, same fonts), its true table width is read, and the difference to the label's width
+## (less `FLUSH_MARGIN_PX`) is folded into the pad (`Context.fill_correction`) before the markup is written. One write,
+## no extra frame. A table that cannot fit even unpadded is the inline fallback, decided here at once.
+func _flush_markup() -> String:
+    _land_ctx.fill_correction = 0.0
+    var markup := DetailFormat.detail_bbcode(_land_lines, _land_ctx)
+    if _land_ctx.fill_width <= 0.0:
+        return markup
+    var scratch := _measure_label()
+    if scratch == null:
+        return markup
+    var target := _land_ctx.fill_width - FLUSH_MARGIN_PX
+    var width := _tables_width(scratch, markup)
+    scratch.text = ""
+    # A width of 0 is a scratch label that has not laid the markup out: nothing was measured, so nothing is corrected.
+    # A width far from the target is a table the real label WRAPS (it shrinks cells; the unwrapped scratch cannot), which
+    # no pad correction describes, so the estimate stands and `_verify_mark_column` still has the last word.
+    if width <= 0.0 or absf(width - target) <= FLUSH_TOLERANCE_PX or absf(width - target) > FLUSH_MAX_CORRECTION_PX:
+        return markup
+    _land_ctx.fill_correction = target - width
+    return DetailFormat.detail_bbcode(_land_lines, _land_ctx)
+
+## The widest TABLE in `markup`, laid out unwrapped in `scratch`. Only tables are measured: a prose line is not a column and
+## the real label wraps it, while the unwrapped scratch would report it at full length.
+func _tables_width(scratch: RichTextLabel, markup: String) -> float:
+    var widest := 0.0
+    var at := markup.find(TABLE_OPEN)
+    while at >= 0:
+        var end := markup.find(TABLE_CLOSE, at)
+        if end < 0:
+            break
+        end += TABLE_CLOSE.length()
+        scratch.text = markup.substr(at, end - at)
+        var width := float(scratch.get_content_width())
+        if width <= 0.0:
+            return 0.0
+        widest = maxf(widest, width)
+        at = markup.find(TABLE_OPEN, end)
+    return widest
+
+## The scratch label `_flush_markup` measures with: invisible, unwrapped, sized to its content, wearing the real label's fonts.
+func _measure_label() -> RichTextLabel:
+    if _tile_detail == null:
+        return null
+    if _measure != null and is_instance_valid(_measure):
+        return _measure
+    _measure = RichTextLabel.new()
+    _measure.bbcode_enabled = true
+    _measure.fit_content = true
+    _measure.autowrap_mode = TextServer.AUTOWRAP_OFF
+    _measure.scroll_active = false
+    _measure.modulate.a = 0.0
+    _measure.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _measure.position = Vector2(-FLUSH_OFFSCREEN_PX, 0.0)
+    _measure.add_theme_font_override("normal_font", _tile_detail.get_theme_font("normal_font"))
+    _measure.add_theme_font_size_override("normal_font_size", _tile_detail.get_theme_font_size("normal_font_size"))
+    _measure.add_theme_constant_override("table_h_separation", _tile_detail.get_theme_constant("table_h_separation"))
+    _tile_detail.add_child(_measure)
+    return _measure
+
 ## ⛔ **THE MARK COLUMN IS NEVER CLIPPED.** The padded three-column table is an estimate with a minimum width of its
 ## own, so the label's laid-out content width is the truth: a table wider than the label clips its last column, which
 ## is the crew count. The label only lays out at its new width after the frame's resort (read at once it answers the
@@ -409,20 +500,42 @@ func _verify_mark_column() -> void:
     if _mark_check_pending or _host == null:
         return
     _mark_check_pending = true
-    await _host.get_tree().process_frame
-    await RenderingServer.frame_pre_draw
+    # A reading is only the truth of a settled layout: a markup written (a resize re-render when the scrollbar
+    # appears) while this waits restarts the wait, so the content is never read against a label of another width.
+    var serial := -1
+    while serial != _markup_serial:
+        serial = _markup_serial
+        await _host.get_tree().process_frame
+        await RenderingServer.frame_pre_draw
     _mark_check_pending = false
     if _tile_detail == null or _land_ctx == null or _marks_inline or _land_ctx.fill_width <= 0.0:
         return
-    if _tile_detail.get_content_width() - _tile_detail.size.x > FILL_OVERFLOW_TOLERANCE:
+    var content := _tile_detail.get_content_width()
+    # Content 0 is a label that has not laid out yet (hidden, or one pixel wide mid-reflow), not an overflow.
+    if content > 0 and content - _tile_detail.size.x > FILL_OVERFLOW_TOLERANCE:
         _marks_inline = true
+        _marks_inline_width = _tile_detail.size.x
         _apply_land_markup()
+
+## The tile the land card shows, for keying the shape decision.
+func _land_tile_key() -> String:
+    var info := _selection.tile_info()
+    # The tile and the SHAPE of its rows: numbers change every turn and must not re-decide the column, a row that
+    # appears or reads differently must.
+    var digits := RegEx.create_from_string(DIGITS_PATTERN)
+    return "%s,%s:%d" % [str(info.get("x", "")), str(info.get("y", "")),
+        digits.sub("\n".join(_land_lines), "", true).hash()]
+
+## The width a vertical scrollbar takes from the label when the drawer starts to scroll.
+func _scrollbar_width() -> float:
+    return _subject_scroll.get_v_scroll_bar().get_combined_minimum_size().x if _subject_scroll != null else 0.0
 
 func _write_land_markup(markup: String) -> void:
     if markup == _tile_detail_lines_cache:
         return
     _writing_markup = true
     _markup_writes += 1
+    _markup_serial += 1
     _tile_detail.text = markup
     _writing_markup = false
     _tile_detail_lines_cache = markup

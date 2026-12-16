@@ -26,6 +26,8 @@ The selected tile's card is titled with its coordinates. Across its top are cond
 
 Below that is a list of what is here — the land, bands and wildlife — and a drawer with details for whichever one you have selected.
 
+In the land's details, a row you can put people to work on (Foraging, Wood, Stone, a road, Food stores) ends in a small rounded button with a worker and a **›**. The number beside it is how many people work there now; an outlined button with no number means nobody does. Click the row to choose who works it.
+
 ## Fog of war
 
 Every tile is **unexplored**, **discovered** (you remember what was there), or **visible** right now. Your bands, scouts, parties and the places you work let you see.
