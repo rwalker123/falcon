@@ -351,8 +351,8 @@ var _faction_reveal_pending: bool = false
 ## The band name `_build_site_crew_line` leads line two with while the By work list builds its rows (`""` = no tag).
 var _site_row_band_tag: String = ""
 
-## No row expanded. Not `AttentionController.OWNER_NONE` (-1), which is a REAL row on this page — the
-## faction's own land alerts — so the two sentinels must differ or opening that row is indistinguishable
+## No row expanded. Not `AttentionController.OWNER_NONE` (-1), which the Parties zone keys a row on when
+## a party's home band is unknown, so the two sentinels must differ or opening that row is indistinguishable
 ## from opening none.
 ## **THE FLOOR SLOT OF A DENIAL QUERY'S KEY, and it is a placeholder rather than an order.** A denial
 ## raid carries no floor — the mission is to push the herd past recovery and walk away, so there is
@@ -8899,11 +8899,25 @@ func _faction_needs_rows(attention: Array) -> Array:
             tail = "%s:%s" % [SourceForecast.LABOR_KIND_HUNT, String(entry["herd_id"])]
         elif String(entry.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_RUNG:
             tail = "%s:%d,%d" % [SourceForecast.LABOR_KIND_FORAGE, int(entry.get("x", -1)), int(entry.get("y", -1))]
+            # A patch belongs to the faction, so its entry carries no owner: the band that works it stands in for the jump.
+            if band.is_empty():
+                band = _band_working_patch(int(entry.get("x", -1)), int(entry.get("y", -1)))
+                entity = int(band.get("entity", entity))
         rows.append({"severity": String(entry.get("severity", "")), "label": String(entry.get("label", "")),
             "band_name": TribeRoster.band_label(band) if not band.is_empty() else HudFactionWorkVocab.LAND_BAND_LABEL,
             "plain_name": HudFormat.band_name(band) if not band.is_empty() else HudFactionWorkVocab.LAND_BAND_LABEL,
-            "entity": entity, "tail": tail})
+            "entity": entity, "tail": tail, "jumpable": not band.is_empty()})
     return rows
+
+## The first player band, in roster order, with a forage assignment on the patch at (x, y); `{}` when nobody works it.
+func _band_working_patch(x: int, y: int) -> Dictionary:
+    for band_variant in _band_labor.player_bands():
+        for assignment_variant in HudBandLaborState.labor_assignments_of(band_variant):
+            var assignment: Dictionary = assignment_variant
+            if String(assignment.get("kind", "")) == SourceForecast.LABOR_KIND_FORAGE \
+                    and int(assignment.get("target_x", -1)) == x and int(assignment.get("target_y", -1)) == y:
+                return band_variant
+    return {}
 
 ## **EVERY BUILD IN FLIGHT, AS THE WORK BOARDS ALREADY DRAW IT**: each band's rows are built by the band tab's own producers and the
 ## build chips (the strips' `WORK_STRIP_META`, kind building / stalled) are read off them, so the verb, the progress and the crew

@@ -1297,7 +1297,10 @@ this page easier than cycling band by band, so the Work zone is LIVE, top to bot
   `HudBandLaborState` (`people_split`, `builders_of`); a key under it; and `Food ±x.xx /turn · N sources`, the sum of
   `DetailFormat.band_net_food`, red when negative.
 - **NEEDS YOU**: one row per entry of the SAME `AttentionController.build_band_attention` array the turn orb reads
-  (the faction's ownerless entries included; the old separate land-alerts row is gone). Collapsible, omitted when empty.
+  (the old separate land-alerts row is gone). An ownerless entry (the under-kept-rung producer: a patch belongs to the
+  faction, not a band) resolves to the first player band with a forage assignment on its tile
+  (`_band_working_patch`) and jumps like an owned one; where nobody works the patch the row is plain text, no `›` and
+  no tooltip. Collapsible, omitted when empty.
 - **BUILDING NOW**: every build in flight, read off the work boards' own build chips (the strips' `WORK_STRIP_META`,
   ladder kind building / stalled) by building each band's rows with the band tab's producers and freeing them, so verb,
   progress and crew are the chip's. Stalled first, then furthest along. Collapsible, omitted when empty.

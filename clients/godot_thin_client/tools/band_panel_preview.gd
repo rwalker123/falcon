@@ -8545,6 +8545,8 @@ const HIER_SHARED_WORK_AT := Vector2i(20, 9)
 const HIER_SHARED_WORKERS := 5
 ## The ward whose crewed build the Building now click jumps to (a crewed build is index < SCALE_FIRST_STALLED_BUILD).
 const HIER_PICK_WARD := 3
+## A tile no band in the fixture works, for the ownerless land alert that has nowhere to jump.
+const SCALE_UNWORKED_TILE := 199
 
 func _hierarchy_roster() -> Array:
 	var roster := _faction_scale_roster().slice(0, HIER_WARDS + HIER_TRIBE_BANDS + HIER_LONE)
@@ -8657,6 +8659,50 @@ func _assert_faction_hierarchy() -> void:
 			HudTribeVocab.WARD_NAME_FORMAT.replace("%s", "") + HudFactionWorkVocab.BAND_JUMP_FORMAT.replace("%s", ""))
 	_assert_band_panel("hierarchy: NEEDS YOU links a ward bare when the label names it and as `<ward> ward ›` when not (%s)"
 		% str(link_pairs), bare_ok and named_ok)
+	# AN OWNERLESS LAND ALERT: on a patch a ward works it jumps to that ward like an owned entry; on a patch nobody works
+	# it is plain text with no link, no tooltip and no click.
+	var worked_x := int(HudBandLaborState.labor_assignments_of(bands[HIER_PICK_WARD])[0]["target_x"])
+	var worked_y := int(HudBandLaborState.labor_assignments_of(bands[HIER_PICK_WARD])[0]["target_y"])
+	var land_attention: Array = []
+	for at in [Vector2i(worked_x, worked_y), Vector2i(SCALE_UNWORKED_TILE, SCALE_UNWORKED_TILE)]:
+		land_attention.append({"owner": AttentionController.OWNER_NONE, "severity": "warn", "label": "Berries under-kept",
+			"kind": HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_RUNG, "x": at.x, "y": at.y})
+	var land_rows: Array = _hud._bandpanel._faction_needs_rows(land_attention)
+	_assert_band_panel("hierarchy: an ownerless entry on a worked patch resolves to its band and jumps; on an unworked one it does not (%s)"
+		% str(land_rows), land_rows.size() == 2 and bool(land_rows[0]["jumpable"])
+		and int(land_rows[0]["entity"]) == int(bands[HIER_PICK_WARD]["entity"]) and not bool(land_rows[1]["jumpable"]))
+	var land_nodes := FactionWorkView.build_needs_blocks(land_rows, false, func() -> void: pass, _hud._bandpanel._faction_pick)
+	var land_texts: Array[String] = []
+	for node in land_nodes:
+		if node.has_meta(HudFactionWorkVocab.NEEDS_ROW_META):
+			land_texts.append(" | ".join(_label_texts_under(node)))
+	var worked_row: Control = null
+	var plain_row: Control = null
+	for node in land_nodes:
+		if node.has_meta(HudFactionWorkVocab.NEEDS_ROW_META):
+			if int(node.get_meta(HudFactionWorkVocab.NEEDS_ROW_META)) == 0:
+				worked_row = node
+			else:
+				plain_row = node
+	_assert_band_panel("hierarchy: the worked-patch row links `%s ›` and the unworked one has no link, tooltip or click (%s)"
+		% [TribeRoster.band_label(bands[HIER_PICK_WARD]), str(land_texts)],
+		worked_row != null and plain_row != null and _label_texts_under(worked_row).back() == HudFactionWorkVocab.BAND_JUMP_FORMAT % TribeRoster.band_label(bands[HIER_PICK_WARD])
+		and plain_row.tooltip_text == "" and plain_row.mouse_filter == Control.MOUSE_FILTER_IGNORE
+		and not _label_texts_under(plain_row).has(HudFactionWorkVocab.BAND_JUMP_BARE)
+		and _label_texts_under(plain_row).size() == 2)
+	for node in land_nodes:
+		node.free()
+	var picked_fold_before := folds.size()
+	_hud._bandpanel._faction_pick(land_rows[0])
+	_assert_band_panel("hierarchy: picking the worked-patch row opens the ward's chain and lights `<band_id>|forage:x,y`",
+		folds.size() > picked_fold_before and folds.has(TribePage.fold_chain(bands[HIER_PICK_WARD])[1])
+		and _hud._bandpanel._faction_highlight_key == "%d|forage:%d,%d" % [int(bands[HIER_PICK_WARD]["band_id"]), worked_x, worked_y])
+	folds.erase(TribePage.fold_chain(bands[HIER_PICK_WARD])[0])
+	folds.erase(TribePage.fold_chain(bands[HIER_PICK_WARD])[1])
+	_hud._bandpanel._faction_highlight_key = ""
+	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
+	_hud._bandpanel.rerender()
+	await _settle()
 	# OPEN THE CITY: the city page's own Work content.
 	var city_key := TribePage.group_fold_key({TribeRoster.SUBJECT_KIND: TribeRoster.SUBJECT_CITY, TribeRoster.UNIT_ID: HIER_CITY_ID})
 	folds[city_key] = true

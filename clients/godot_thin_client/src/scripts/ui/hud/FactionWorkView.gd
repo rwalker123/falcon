@@ -74,7 +74,7 @@ static func section_head(title: String, count: int, collapsed: bool, on_fold: Ca
 		FlowColumns.keep_with_next(head)
 	return head
 
-## **NEEDS YOU**: `rows` is `[{severity, label, band_name, plain_name, entity, tail}]`, one per attention entry. `[]` when none.
+## **NEEDS YOU**: `rows` is `[{severity, label, band_name, plain_name, entity, tail, jumpable}]`, one per attention entry. `[]` when none.
 static func build_needs_blocks(rows: Array, collapsed: bool, on_fold: Callable, on_pick: Callable) -> Array[Control]:
 	var out: Array[Control] = []
 	if rows.is_empty():
@@ -85,8 +85,11 @@ static func build_needs_blocks(rows: Array, collapsed: bool, on_fold: Callable, 
 		return out
 	for i in range(rows.size()):
 		var data: Dictionary = rows[i]
+		# An entry no band can be resolved for (a land alert on a patch nobody works) has nowhere to jump to: plain text.
+		var jumpable := bool(data["jumpable"])
 		var row := _clickable_row(HudFactionWorkVocab.NEEDS_ROW_META, i,
-			HudFactionWorkVocab.NEEDS_ROW_TIP_FORMAT % String(data["band_name"]), func() -> void: on_pick.call(data))
+			HudFactionWorkVocab.NEEDS_ROW_TIP_FORMAT % String(data["band_name"]), func() -> void: on_pick.call(data)) \
+			if jumpable else _plain_row(HudFactionWorkVocab.NEEDS_ROW_META, i)
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", HudFactionWorkVocab.ROW_SEPARATION)
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -99,9 +102,10 @@ static func build_needs_blocks(rows: Array, collapsed: bool, on_fold: Callable, 
 		line.add_child(_text(String(data["label"]), HudFactionWorkVocab.ROW_FONT_SIZE, HudStyle.INK, true))
 		var names_band: bool = String(data["label"]).contains(String(data["band_name"])) \
 			or String(data["label"]).contains(String(data["plain_name"]))
-		line.add_child(_text(HudFactionWorkVocab.BAND_JUMP_BARE if names_band
-			else HudFactionWorkVocab.BAND_JUMP_FORMAT % String(data["band_name"]),
-			HudFactionWorkVocab.ROW_FONT_SIZE, HudStyle.READY, false))
+		if jumpable:
+			line.add_child(_text(HudFactionWorkVocab.BAND_JUMP_BARE if names_band
+				else HudFactionWorkVocab.BAND_JUMP_FORMAT % String(data["band_name"]),
+				HudFactionWorkVocab.ROW_FONT_SIZE, HudStyle.READY, false))
 		row.add_child(line)
 		out.append(row)
 	return out
@@ -171,6 +175,14 @@ static func _text(text: String, size: int, ink: Color, expand: bool) -> Label:
 	return label
 
 ## One whole-row click target in the work rows' own surface (`HudStyle.work_row_stylebox`).
+static func _plain_row(meta: StringName, index: int) -> PanelContainer:
+	var row := PanelContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_stylebox_override("panel", HudStyle.work_row_stylebox(false))
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.set_meta(meta, index)
+	return row
+
 static func _clickable_row(meta: StringName, index: int, tip: String, on_press: Callable) -> PanelContainer:
 	var row := PanelContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
