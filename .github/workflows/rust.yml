@@ -18,8 +18,14 @@ on:
 
 # A newer push to a PR supersedes its in-flight run. Runs on `main` each get their own group
 # (keyed by run id), so a merge's run is never cancelled by the next merge.
+#
+# The PR group carries the DRAFT STATE as well as the number. review-pr pushes its fixes and
+# marks the PR ready seconds apart; the push's run was triggered while the PR was a draft and
+# skips every job. Keyed by number alone, that empty run could queue after the real
+# `ready_for_review` run and cancel it, leaving a ready PR with no CI. A draft run and a ready
+# run now never share a group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.draft) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

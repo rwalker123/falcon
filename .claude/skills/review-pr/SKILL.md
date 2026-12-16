@@ -170,6 +170,12 @@ verification result). The orchestrator does **not** re-run these checks itself.
 If a fix is architectural / cross-cutting and doesn't fit a scoped agent spec,
 handle it inline — but that should be the exception.
 
+**Step 4 ends with the push.** Once every agent has returned green, commit the approved
+fixes as one commit on the PR's branch and push it (the repo's normal commit rules apply —
+stage by explicit path). It goes here, before Step 5, because 5b replies "Fixed in latest
+push": a commit the pre-commit hook rejects must not leave threads resolved for fixes that
+never reached GitHub. If the commit or push fails, stop — skip Steps 5 and 6 and report it.
+
 ## Step 5: GitHub side-effects (orchestrator)
 
 These are small `gh` calls; keep them in the orchestrator so mutations stay under
@@ -227,24 +233,21 @@ gh api repos/:owner/:repo/pulls/comments/{COMMENT_ID}/reactions -f content=eyes
 gh api repos/:owner/:repo/issues/comments/{COMMENT_ID}/reactions -f content=eyes
 ```
 
-## Step 6: Push the fixes, then mark the PR ready (orchestrator)
+## Step 6: Mark the PR ready (orchestrator)
 
 PRs open as drafts and CI skips drafts (CLAUDE.md → PR Expectations), so this step is what
-starts CI. Order matters: **push first, then mark ready** — the push lands while the PR is
-still a draft and builds nothing, and `ready` starts one full run on the commit that already
-carries the fixes.
-
-1. Commit the approved fixes as one commit on the PR's branch and push it (the repo's normal
-   commit rules apply — stage by explicit path).
-2. Mark the PR ready, if it is still a draft:
+starts CI. It comes **after** Step 4's push: the push lands while the PR is still a draft
+and builds nothing, and `ready` starts one full run on the commit that already carries the
+fixes.
 
 ```bash
 [ "$(gh pr view {PR_NUMBER} --json isDraft --jq .isDraft)" = "true" ] && gh pr ready {PR_NUMBER}
 ```
 
 - **Nothing to fix, or every fix declined** → no commit; mark ready straight away.
-- **The run stopped on a problem** (a fix agent failed, a question is open for the user) →
-  leave the PR a draft. Marking ready is the signal that the review is finished.
+- **The run stopped on a problem** (a fix agent failed, the commit or push failed, a
+  question is open for the user) → leave the PR a draft. Marking ready is the signal that
+  the review is finished.
 
 ## Important notes
 
