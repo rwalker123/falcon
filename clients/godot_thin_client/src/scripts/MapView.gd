@@ -602,7 +602,7 @@ const FOW_DISCOVERED_HIDDEN_KEYS := [
 	# THE NEGLECT GRACE. Live patch state by construction — it counts the turns of upkeep SHORTFALL —
 	# and redacting it is what keeps a remembered tile from counting down a lapse it has no way to
 	# observe.
-	"patch_has_neglect_grace", "patch_neglect_grace_remaining",
+	"patch_has_neglect_grace", "patch_neglect_grace_remaining", "patch_upkeep_neglected",
 	"units", "herds", "unit_count", "herd_count",
 	"harvest_tasks", "harvest_active", "scout_tasks", "scout_active",
 ]
@@ -3996,6 +3996,8 @@ func _tile_info_at(col: int, row: int) -> Dictionary:
 		# rest of the payload.
 		info["patch_has_neglect_grace"] = bool(patch.get("has_neglect_grace", false))
 		info["patch_neglect_grace_remaining"] = int(patch.get("neglect_grace_remaining", 0))
+		# The sim's own "this shortfall advances the countdown" verdict — the under-kept alert's gate.
+		info["patch_upkeep_neglected"] = bool(patch.get("upkeep_neglected", false))
 		# **THE SITE CREW'S KEEPING** (`docs/plan_site_crews.md` §2.2) — the hands of this site's own
 		# crew the sim spent keeping it, and whether their keeping tools came up short. The compose
 		# sheet and the work row read them under the same forecast keys the band's labor rows carry.

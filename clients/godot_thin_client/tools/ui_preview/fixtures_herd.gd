@@ -619,6 +619,7 @@ static func domesticated_herd_fixture() -> Dictionary:
 	fixture["upkeep_demand"] = ANIMAL_PEN_UPKEEP_DEMAND
 	fixture["upkeep_supplied"] = ANIMAL_PEN_UPKEEP_SUPPLIED
 	fixture["upkeep_shortfall"] = ANIMAL_PEN_UPKEEP_DEMAND - ANIMAL_PEN_UPKEEP_SUPPLIED
+	fixture["upkeep_neglected"] = true
 	# `ceil(2 / 1)` — two keepers meet the whole bill, against the one that is on it.
 	fixture["upkeep_workers_needed"] = 2
 	# The `animal:pen` rung's own `upkeep.grace_turns` (6), counted down by four turns of shortfall —

@@ -454,6 +454,10 @@ the exact twin, one `ladder_position` beside a stamped `standing`; the checkpoin
     decay pass and the wire are byte-identical across that change. `hasNeglectGrace =
     false` = a wild patch with nothing at risk, which is most of them — read the bool first, as with
     `owner`/`hasOwner`.
+  - **`ForagePatchState.upkeepNeglected`** is `forage::patch_is_neglected_now`, the one function
+    `advance_cultivation` asks (`keeping_is_short` over the work and material bill) and the wire
+    publishes, so the counter and the flag cannot drift. A client alert gates on it, not on
+    `upkeepShortfall`.
   - **Stage-ordering** is unchanged: Logistics runs *before* Population, so the `upkeep_supplied`
     this pass reads was written by the labor arm **last** turn (a deliberate one-turn-lag
     carry-across-turns signal, exactly as the flag it replaced was; it is cleared here and re-stamped

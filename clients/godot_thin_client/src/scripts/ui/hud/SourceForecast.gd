@@ -1093,6 +1093,7 @@ const FORECAST_UPKEEP_CREW_KEY := "upkeep_workers_needed"
 # *nothing at stake*, which is the same number and the opposite news — read the flag first.
 const FORECAST_NEGLECT_GRACE_FLAG_KEY := "has_neglect_grace"
 const FORECAST_NEGLECT_GRACE_KEY := "neglect_grace_remaining"
+const FORECAST_UPKEEP_NEGLECTED_KEY := "upkeep_neglected"
 # **WHAT THIS SOURCE'S AT-RISK METER IS LOSING PER TURN, RIGHT NOW**, in work units — the ONE term
 # that can still stop a build finishing (`docs/plan_standing_upkeep.md` §2.4).
 #
@@ -4611,6 +4612,7 @@ static func upkeep_state(src: Dictionary, prefix: String) -> Dictionary:
             NO_UPKEEP_CREW),
         "at_risk": bool(src.get(prefix + FORECAST_NEGLECT_GRACE_FLAG_KEY, false)),
         "grace": maxi(int(src.get(prefix + FORECAST_NEGLECT_GRACE_KEY, 0)), 0),
+        "neglected": bool(src.get(prefix + FORECAST_UPKEEP_NEGLECTED_KEY, false)),
     }
 
 ## Does this source cost anything to hold? The one test every upkeep readout gates on, so a rung that
@@ -4781,12 +4783,14 @@ static func keepers_wanted(src: Dictionary, prefix: String) -> int:
 ## It does not need to — the player does the same thing either way — and the source's own card still
 ## says which, on the rung row that carries the meter.
 ##
-## The positive demand stays beside the shortfall because a rung declaring no upkeep can be short of
-## nothing. Reads the same shortfall the `At risk:` row does, so a source warning here always has that
-## row beside it explaining what it costs and how long is left.
+## **THE GATE IS THE SIM'S OWN VERDICT** (`upkeepNeglected`) — the very predicate that advances the
+## neglect countdown (a herd's shortfall must leave a WHOLE animal uncontained) — so this warning and
+## its "sheds in N turns" can never disagree. A client threshold on `upkeepShortfall` did, and raised
+## "Crew short 0.0 work" over a shortfall the countdown never moved on.
 static func is_under_kept(src: Dictionary, prefix: String) -> bool:
     var state := upkeep_state(src, prefix)
-    return int(state.get("crew", NO_UPKEEP_CREW)) > NO_UPKEEP_CREW and upkeep_is_short(state)
+    return int(state.get("crew", NO_UPKEEP_CREW)) > NO_UPKEEP_CREW \
+        and bool(state.get("neglected", false))
 
 ## RETIRED — **`is_unbuilt_and_unpaid(src, prefix, kind)`**, *"a rung still going up whose builders are
 ## not paying the rate"*. See `is_under_kept` above: one pool owes an at-risk meter at every fullness,

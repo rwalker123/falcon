@@ -1069,7 +1069,8 @@ func _under_kept_rung_attention() -> Array:
 ## its subjects and the bill lost its `a turn`. The label above already names the source.
 static func _under_kept_detail(shortfall: float, clause: String) -> String:
     return HudAttentionVocab.ATTENTION_UNDER_KEPT_DETAIL_FORMAT % [
-        DetailFormat.format_work_units(shortfall), clause]
+        DetailFormat.format_trimmed(shortfall,
+            HudAttentionVocab.ATTENTION_UNDER_KEPT_SHORTFALL_DECIMALS), clause]
 
 ## Turn-orb items for the MANAGED herds one band keeps whose keeping the band's HUSBANDRY pool did not
 ## cover (Producer 7) — the animal half of "you built this and then walked away".

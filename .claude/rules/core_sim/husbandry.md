@@ -665,6 +665,14 @@ there is any pen progress, `animal:pastoral` for any other managed herd.
   the counter (`0` = shedding now), published through the same `herd_keeping_rung` seam the shed gates
   on, so the wire cannot count down against a rung the sim is not applying. See the plant twin in
   `cultivation.md`.
+- **`HerdTelemetryState.upkeepNeglected` IS THE COUNTER'S OWN VERDICT.** `fauna::herd_is_neglected_now`
+  is `herd_is_neglected(uncontained_overage(..))`, the predicate `advance_husbandry` bumps
+  `neglect_turns` on, so a herd short by under one whole animal reads `false` even though
+  `upkeepShortfall` is non-zero. A client alert gates on this bool (with `hasNeglectGrace` read
+  first), never on `upkeepShortfall`, which is a second authority that disagrees below the
+  whole-animal gate. It is read at snapshot time from the bill the labor arm stamped for the NEXT
+  Logistics pass, the same reading `upkeepShortfall` and the countdown take. Pinned by
+  `upkeep_neglected_is_the_predicate_the_counter_advances_on`.
 - **`decay_fraction_per_turn` IS GONE FROM THE LADDER ENTIRELY**, and the animal branch is why it was
   ever suspect: the neglect-escape arc made `domestication_progress` monotone-up, so the `0.01` on
   `animal:pastoral` (and the `0.0` on `animal:pen`) described a tameness-bleed the sim does not have

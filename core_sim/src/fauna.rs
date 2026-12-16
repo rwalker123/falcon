@@ -6382,6 +6382,16 @@ fn herd_is_neglected(overage_last_turn: Option<f32>) -> bool {
     overage_last_turn.is_some()
 }
 
+/// **Does the sim's neglect counter tick on this herd's keeping as it stands right now?** — the wire's
+/// `upkeepNeglected`. It is [`herd_is_neglected`] over [`uncontained_overage`], the exact pair
+/// [`advance_husbandry`] feeds `Herd::neglect_turns`, so the published flag and the counter are one
+/// predicate. At snapshot time `upkeep_supplied` / `upkeep_demanded` hold the bill the labor arm has
+/// just stamped for the *next* Logistics pass (the same reading the published `upkeepShortfall` takes),
+/// so this says whether that pass will advance the counter.
+pub fn herd_is_neglected_now(herd: &Herd, fauna: &FaunaConfig, ladder: &LadderConfig) -> bool {
+    herd_is_neglected(uncontained_overage(herd, fauna, ladder))
+}
+
 fn uncontained_overage(herd: &Herd, fauna: &FaunaConfig, ladder: &LadderConfig) -> Option<f32> {
     let body_mass = herd.body_mass;
     if body_mass <= 0.0 || herd.biomass <= 0.0 {

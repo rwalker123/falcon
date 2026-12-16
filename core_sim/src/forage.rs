@@ -3631,6 +3631,24 @@ pub fn patch_meter_rot(
     })
 }
 
+/// **Does the sim's neglect counter tick on this patch's keeping as it stands right now?** — the
+/// wire's `upkeepNeglected`. It is the `short` test [`advance_cultivation`] feeds
+/// `ForagePatch::neglect_turns` (any unmet work, or any unmet material), lifted into one function so
+/// the published flag and the counter cannot disagree.
+pub fn patch_is_neglected_now(
+    patch: &ForagePatch,
+    ladder: &LadderConfig,
+    tile_capacity: f32,
+    forage: &ForageLaborConfig,
+) -> bool {
+    crate::intensification::keeping_is_short(
+        patch_keeping_basis(patch, ladder, tile_capacity, forage),
+        patch.upkeep_supplied,
+        &patch_material_keeping_basis(patch, ladder, tile_capacity, forage),
+        &patch.upkeep_materials_supplied,
+    )
+}
+
 /// **WHAT WENT UNMET THIS TURN**, in work units — [`patch_upkeep_demand`] less what the meter's own
 /// crew supplied, floored at zero. Exactly what [`RungDef::upkeep_decay`] bleeds off the at-risk meter once
 /// the shortfall has outlasted that rung's grace.
@@ -3762,12 +3780,8 @@ pub fn advance_cultivation(
             &material_demand,
             &patch.upkeep_materials_supplied,
         );
-        let short = crate::intensification::keeping_is_short(
-            demand,
-            patch.upkeep_supplied,
-            &material_demand,
-            &patch.upkeep_materials_supplied,
-        );
+        // **The one predicate the wire's `upkeepNeglected` reads too.**
+        let short = patch_is_neglected_now(patch, &ladder, tile_capacity, forage);
         drop(material_demand);
         if !short {
             // The demand was met (or there was none to meet). Forgive whatever neglect had
