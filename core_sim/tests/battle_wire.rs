@@ -102,21 +102,21 @@ fn camp_with_a_pack() -> (App, u64) {
     ledger.stock(CLUB_ITEM, CLUBS, &clubs_tier, None);
     app.world.entity_mut(entity).insert(ledger);
     raise_squad(&mut app.world, FactionId(PLAYER), WARRIORS);
-    app.world
-        .resource_mut::<HerdRegistry>()
-        .herds
-        .push(Herd::new(
-            "pred_wolf".to_string(),
-            WOLF.to_string(),
-            SizeClass::Small,
-            vec![camp],
-            PACK_BIOMASS,
-            PACK_BIOMASS,
-            0.0,
-            0.15,
-            30.0,
-            shipped::root_standing(shipped::animal()),
-        ));
+    // The pack has set off for this camp and stands on its tile: the only pack that opens a battle.
+    let mut pack = Herd::new(
+        "pred_wolf".to_string(),
+        WOLF.to_string(),
+        SizeClass::Small,
+        vec![camp],
+        PACK_BIOMASS,
+        PACK_BIOMASS,
+        0.0,
+        0.15,
+        30.0,
+        shipped::root_standing(shipped::animal()),
+    );
+    pack.raid_target = Some(BandId(band_id));
+    app.world.resource_mut::<HerdRegistry>().herds.push(pack);
     (app, band_id)
 }
 

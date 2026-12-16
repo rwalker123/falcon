@@ -1721,8 +1721,8 @@ pub fn build_headless_app() -> App {
                     .after(staffing::settle_chief_sources)
                     .before(systems::advance_labor_allocation),
                 // Battles resolve right after labor so warrior counts and band positions are
-                // current: a carnivore with `aggression > 0` within `predators.raid_radius` of a
-                // camp opens a battle, or a carried-over one is fought on (`battle::system`).
+                // current: a carnivore with `aggression > 0` that has set off for a camp and
+                // stands on its tile opens a battle, or a carried-over one is fought on (`battle::system`).
                 battle::resolve_battles.after(systems::announce_bench_material_short),
                 // Wellbeing migration runs after demographics + this turn's yield payouts so
                 // morale/discontent are current and productivity has already been applied at each

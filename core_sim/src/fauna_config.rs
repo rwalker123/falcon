@@ -815,13 +815,6 @@ pub struct PredatorConfig {
     /// playtest rather than enforced. A playtest dial.
     #[serde(default = "default_pursuit_radius")]
     pub pursuit_radius: u32,
-    /// **The raid trigger reach** (Predators Phase 1b, `docs/plan_predators.md`) — how close (odd-r hex
-    /// distance) a carnivore must be to a band to raid its camp (`battle::resolve_battles`). Its
-    /// **own** lever: a raid is the pack reaching the camp, distinct from — and deliberately **tighter
-    /// than** — the `prey_sense_radius` disk the pack senses game across. Validated `>= 1`. A playtest
-    /// dial.
-    #[serde(default = "default_raid_radius")]
-    pub raid_radius: u32,
     /// **The proximity weight of the raid roll** (Predators Phase 4) — `w_p` in
     /// `P = clamp(w_p·proximity + w_h·hunger + w_x·proximity·hunger, 0, 1)`: the chance a fed pack
     /// standing right next to a camp sets off for it. Validated finite, `[0, 1]`. A playtest dial.
@@ -846,7 +839,6 @@ impl Default for PredatorConfig {
             predation_escapement_fraction: DEFAULT_PREDATION_ESCAPEMENT_FRACTION,
             prey_sense_radius: DEFAULT_PREY_SENSE_RADIUS,
             pursuit_radius: default_pursuit_radius(),
-            raid_radius: default_raid_radius(),
             raid_proximity_weight: default_raid_proximity_weight(),
             raid_hunger_weight: default_raid_hunger_weight(),
             raid_interaction_weight: default_raid_interaction_weight(),
@@ -877,11 +869,6 @@ const DEFAULT_PREY_SENSE_RADIUS: u32 = 3;
 /// [`PredatorConfig::pursuit_radius`].
 fn default_pursuit_radius() -> u32 {
     8
-}
-/// Default raid trigger reach (tighter than the prey-sensing disk). See
-/// [`PredatorConfig::raid_radius`].
-fn default_raid_radius() -> u32 {
-    2
 }
 /// Default raid-roll proximity weight. See [`PredatorConfig::raid_proximity_weight`].
 fn default_raid_proximity_weight() -> f32 {
@@ -3220,15 +3207,6 @@ fn validate_predators(predators: &PredatorConfig) -> Result<(), FaunaConfigError
             value: predators.pursuit_radius.to_string(),
         });
     }
-    if predators.raid_radius < 1 {
-        return Err(FaunaConfigError::Invalid {
-            field: "predators.raid_radius",
-            constraint: "be at least 1 (a 0-radius raid can never reach any band, so the trigger \
-                         never fires)"
-                .to_string(),
-            value: predators.raid_radius.to_string(),
-        });
-    }
     require_in_unit_range(
         "predators.raid_proximity_weight",
         predators.raid_proximity_weight,
@@ -4223,13 +4201,6 @@ mod tests {
 
     /// The graze table must be **total** over every `TerrainType`. A missing row would silently read as
     /// zero graze — an invisible dead zone in the pasture layer that nothing would ever explain.
-    /// A `raid_radius` of 0 means a raid can never reach any band — the whole trigger is inert.
-    #[test]
-    fn validate_rejects_a_zero_raid_radius() {
-        let err = reject(|json| json["predators"]["raid_radius"] = (0).into());
-        assert_rejects_field(err, "predators.raid_radius");
-    }
-
     /// Each raid-roll weight is a probability share: finite and within `[0, 1]`.
     #[test]
     fn validate_rejects_out_of_range_raid_weights() {

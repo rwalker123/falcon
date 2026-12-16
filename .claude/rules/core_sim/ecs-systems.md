@@ -164,7 +164,7 @@ Per-faction visibility tracking with three states: `Unexplored` (never seen), `D
 #### ⛔ SIGHT IS MEASURED IN HEX STEPS — `hex_distance_wrapped`, like every other radius
 
 `for_each_visible_tile_in_range` compares `hex_distance_wrapped(center, tile) <= effective_range`,
-the same metric `band_work_range`, the supply reach and `raid_radius` use. It used to compare
+the same metric `band_work_range` and the supply reach use. It used to compare
 `dx² + dy²` against `range²` over odd-r **offset** coordinates, and offset Euclidean **always
 understates** true hex distance on the diagonals — so every vision source saw further diagonally
 than its configured range.

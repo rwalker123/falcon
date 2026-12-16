@@ -405,12 +405,16 @@ field today; a future tamed wolf→dog would keep its rung's `drift_to_owner`).
     validated finite in `[0, 1]`. A fed adjacent pack fires at 10% a turn, a starving one at the edge of
     `pursuit_radius` at 30%, a starving adjacent one at 100%.
   - **Walking in.** In the `Pursue` dispatch a pack with a `raid_target` whose band exists steps toward that camp
-    through `advance_herd_roam` (attractor = the camp tile, the species' own `dwell_turns` cadence) and is
-    **exempt from the watched ring**: no push-out, no refused step. A pack with `hunger > 0`, no target and no
+    through `fauna::march_on_camp`: `fauna::map_steps_this_turn` steps (the one seam for a pack's map pace, one
+    today; not the in-battle `movement::hexes_this_turn`) toward the camp tile, **every turn** (a pack that has set
+    off does not wait out its `dwell_turns`), stopping on the camp, whose tile is always a legal step (a camp on
+    barren ground does not turn the pack away). It is **exempt from the watched ring**: no push-out, no
+    refused step. A pack attacks by moving onto the camp's tile: a pack two hexes out is beside the camp after
+    one turn and fights the turn it moves in; `predators.raid_radius` is retired. A pack with `hunger > 0`, no target and no
     prey it will chase (none in `pursuit_radius`, or all inside a ring) takes the nearest camp (every resident
     band's tile; the nearest wins) as its attractor instead of roaming, and still obeys the ring. A fed pack
-    and a hungry one that has prey are byte-identical to before. A pack that stands within `raid_radius` of its
-    target is met by the battle (`battles.md`); the target clears when that battle ends.
+    and a hungry one that has prey are byte-identical to before. A pack that stands on its
+    target's tile is met by the battle (`battles.md`); the target clears when that battle ends.
   - **Awareness.** `army::pack_sighting::SightedPacks` (saved, `SimState::sighted_packs`, per people: herd id ->
     `{ species, tile, first_seen_turn, closing_band }`) is rebuilt each Visibility stage by
     `advance_pack_sightings`, after `advance_sightings`: a wild carnivore with `aggression > 0` is sighted when its

@@ -1028,7 +1028,7 @@ fn for_each_visible_tile_in_range(
     // outside-the-box crowded tiles go through it, so there is a single notion of "can see".
     let mut try_tile = |x: u32, y: u32| {
         // **Sight is measured in HEX STEPS**, the same metric every other radius in the sim
-        // uses (`band_work_range`, supply reach, `raid_radius`). Euclidean distance over odd-r
+        // uses (`band_work_range`, supply reach). Euclidean distance over odd-r
         // *offset* coordinates — what this used to compute — is not the hex metric at all, and
         // it disagreed with it in **both directions**:
         //

@@ -285,16 +285,14 @@ pub(super) fn line(
 }
 
 /// **Open a battle** at `camp` against the first pack that has reached it: a carnivore whose species
-/// `aggression > 0` that has **set off for this band** (`Herd::raid_target`), within
-/// `predators.raid_radius` ("close enough to fight"). A pack that has not set off never opens one.
-#[allow(clippy::too_many_arguments)]
+/// `aggression > 0` that has **set off for this band** (`Herd::raid_target`) and **stands on the camp's
+/// tile**: a pack attacks by moving onto it, so reach is its movement and nothing else. A pack that has
+/// not set off never opens one, even standing on the camp.
 fn find_attacker<'a>(
     herds: &'a HerdRegistry,
     fauna: &'a crate::fauna_config::FaunaConfig,
     band: BandId,
     camp: UVec2,
-    width: u32,
-    wrap: bool,
 ) -> Option<(usize, &'a SpeciesDef)> {
     herds.herds.iter().enumerate().find_map(|(index, herd)| {
         let def = fauna.species_by_display(&herd.species)?;
@@ -303,8 +301,7 @@ fn find_attacker<'a>(
             && def.aggression > 0.0
             && def.body_mass > 0.0
             && herd.biomass >= def.body_mass.min(f32::MAX)
-            && crate::grid_utils::hex_distance_wrapped(herd.current_pos, camp, width, wrap)
-                <= fauna.predators.raid_radius;
+            && herd.current_pos == camp;
         reaches.then_some((index, def))
     })
 }
@@ -444,9 +441,7 @@ pub fn resolve_battles(
         let battle_id = if let Some(id) = carried {
             id
         } else {
-            let Some((index, def)) =
-                find_attacker(&herds, &fauna, band_id, camp_pos, grid.width, grid.wrap)
-            else {
+            let Some((index, def)) = find_attacker(&herds, &fauna, band_id, camp_pos) else {
                 // **The army trains in peace**: a turn with no battle at the camp.
                 alloc.skill.train_in_peace(&combat.battle);
                 continue;
@@ -668,8 +663,7 @@ pub fn resolve_battles(
                 &mut event_log,
             );
             // Whichever side won, the pack is done at this camp: a sniff-and-leave pack goes away and
-            // a routed one runs off. It is driven out past `raid_radius`, so it cannot open another
-            // battle next turn.
+            // a routed one runs off. It takes its ordinary map move away from the camp this turn.
             let herd = &mut herds.herds[herd_index];
             // The raid is over: the pack may roll again from the next turn.
             herd.raid_target = None;
@@ -679,7 +673,6 @@ pub fn resolve_battles(
                 def,
                 band_id,
                 camp_pos,
-                fauna.predators.raid_radius,
                 &tile_registry,
                 &tiles,
                 graze,

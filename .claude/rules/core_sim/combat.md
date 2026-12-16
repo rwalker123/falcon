@@ -515,14 +515,14 @@ one-turn prey-position lag, and config.
 ### Predator raids (Phase 1b) — the raid trigger + the Warrior goes live
 
 **A carnivore with `aggression > 0` that has set off for a resident band (`Herd::raid_target`, `fauna.md` ->
-"Emergent raids") and stands within `predators.raid_radius` of it attacks its camp, and the camp answers with a
+"Emergent raids") and has moved onto its camp's tile attacks it, and the camp answers with a
 battle** (`battles.md`). The raid's single-representative fight, its fixed exposed
 populace (`predators.raid_exposure`, deleted) and the Warrior row's kit are gone: `battle::resolve_battles`
 (`battle/system.rs`) replaces `advance_predator_raids` at its slot in the Population stage (after
 `announce_bench_material_short`, before `advance_population_migration`), and `battle::muster_carried_battles`
 runs before `advance_labor_allocation`. `SpeciesDef.aggression` and `diet` remain the gate: carnivore,
-`aggression > 0`, `raid_target == Some(this band)`, within `raid_radius` (odd-r `hex_distance_wrapped`), no new
-draw: the roll that sent the pack is `fauna::roll_predator_raids`. A pack that has not set off never opens a battle,
+`aggression > 0`, `raid_target == Some(this band)`, standing on the camp's tile (`predators.raid_radius` is
+retired; reach is the pack's movement), no new draw: the roll that sent the pack is `fauna::roll_predator_raids`. A pack that has not set off never opens a battle,
 however close it stands.
 
 - **A predator group IS a pack, and a pack is `pack_size` bodies.** `SpeciesDef::pack_size` (wolf `6`, an opening
@@ -549,8 +549,7 @@ however close it stands.
   ground a band's scouts watch (`reach_tiles + scouting_reach`; `fauna.md` -> "A band's watched ring pushes a wild
   carnivore off"). A pack that has set off for the camp is exempt from the ring and walks in
   (`tests/watched_ground.rs::a_ring_keeps_off_a_pack_that_has_not_set_off_but_a_set_off_pack_walks_through_it`).
-- **Config** - `predators.raid_radius` (`2`, a playtest dial; validated `>= 1`) now means only "close enough to
-  fight"; the roll's three weights are in `fauna.md`.
+- **Config** - the roll's three weights are in `fauna.md`; there is no raid reach lever.
   `predators.raid_exposure` is deleted.
 - **Feed** - `CommandEventKind::{BattleStarted, BattleRound, BattleGroupBroke, BattleEnded, MilitiaShort}`
   (`battle_started`, `battle_round`, `battle_group_broke`, `battle_ended`, `militia_short`), all with a `band=`

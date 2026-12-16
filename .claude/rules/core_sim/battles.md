@@ -124,8 +124,9 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   `announce_bench_material_short`, before `advance_population_migration`). Per band in `BandId` order: reset
   `militia_in_battle`; carry on the camp's unsettled battle, else open one against the first
   herd (registry order) that is a carnivore with `aggression > 0` and a `body_mass`, holding at least one body, that
-  has **set off for this band** (`Herd::raid_target == Some(band)`) and stands within `predators.raid_radius`
-  ("close enough to fight"). A pack that has not set off never opens a battle. The opening muster uses the Warrior card's settings, `camp_weapons` and the army/militia
+  has **set off for this band** (`Herd::raid_target == Some(band)`) and **stands on the camp's
+  tile**: a pack attacks by moving onto it, so reach is its movement and nothing else (`predators.raid_radius` is
+  retired). A pack that has not set off never opens a battle, even standing on the camp. The opening muster uses the Warrior card's settings, `camp_weapons` and the army/militia
   split of `battle/muster.rs`; the pack is `herd.biomass / body_mass` bodies (a wolf group is one pack: `pack_size` 6, spawned at that size and capped there, `combat.md` -> Predator raids) at the species' `combat`, with
   `pack_pursuit(species.battle_success)` as its pursuit. A carried battle whose herd has left the registry ends
   `CampHeld`.
@@ -145,8 +146,9 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   every weapon's `wield` block.
 - **A pack that ends a battle leaves.** After `end_battle`, `fauna::drive_pack_off` walks the herd away from the camp
   with the watched ring's own step (`step_out_of_watch`, `fauna.md` -> "A band's watched ring pushes a wild carnivore
-  off"), clearing its dwell, until it stands beyond `predators.raid_radius`. This covers a won battle
-  (`SniffAndLeave`), a routed pack and a spared camp, so a pack in range does not open a fresh battle every turn. A pack
+  off"), clearing its dwell, for `fauna::map_steps_this_turn` steps (its ordinary map move, one today) the same turn.
+  This covers a won battle (`SniffAndLeave`), a routed pack and a spared camp; the pack is off the camp's tile and
+  has no target, so no fresh battle opens until it wins a new roll and walks in again. A pack
   with no step that increases its distance (cornered) stays where it is. **The pack's `raid_target` is cleared
   where `drive_pack_off` is called**, so it rolls again from the next turn (`fauna.md` -> "Emergent raids").
 - Feed kinds and their detail: `combat.md` -> Predator raids.

@@ -265,6 +265,72 @@ fn a_set_off_pack_walks_to_its_camp() {
     assert!(best < 6, "it closed on the camp: {best}");
 }
 
+/// A set-off wolf (with a deer beside it so it is not dispersed) `hops` hexes from the camp.
+fn set_off_wolf(hops: u32, set_off: bool) -> (App, BandId, UVec2) {
+    let (mut app, _, band, camp) = arena();
+    let spot = if hops == 0 {
+        camp
+    } else {
+        land_at(&mut app, camp, hops)[0]
+    };
+    seat(&mut app, "wolf", WOLF, spot, 120.0);
+    seat(&mut app, "deer", DEER, spot, 1200.0);
+    app.world
+        .resource_mut::<HerdRegistry>()
+        .herds
+        .iter_mut()
+        .filter(|herd| herd.id == "wolf")
+        .for_each(|herd| herd.raid_target = set_off.then_some(band));
+    (app, band, camp)
+}
+
+/// One turn's worth of the two systems that decide a raid: the herds move, then the battles open.
+fn raid_turn(app: &mut App) {
+    app.world.run_system_once(advance_herds);
+    app.world.run_system_once(core_sim::battle::resolve_battles);
+}
+
+fn battles(app: &App) -> usize {
+    app.world
+        .resource::<core_sim::battle::Battles>()
+        .by_id
+        .len()
+}
+
+/// **A set-off pack 2 hexes out is adjacent after one turn and fights on the next, not before**: its
+/// reach is its movement, one hex a turn.
+#[test]
+fn a_set_off_pack_two_hexes_out_is_beside_the_camp_then_fights_next_turn() {
+    let (mut app, _, camp) = set_off_wolf(2, true);
+    raid_turn(&mut app);
+    assert_eq!(distance(&app, herd(&app, "wolf").current_pos, camp), 1);
+    assert_eq!(battles(&app), 0, "beside the camp is not at the camp");
+    raid_turn(&mut app);
+    assert_eq!(
+        battles(&app),
+        1,
+        "it moved onto the camp and fought the turn it arrived"
+    );
+}
+
+/// **A pack that has not set off opens no battle even standing on the camp.**
+#[test]
+fn a_pack_that_has_not_set_off_opens_no_battle_standing_on_the_camp() {
+    let (mut app, _, _) = set_off_wolf(0, false);
+    raid_turn(&mut app);
+    assert_eq!(battles(&app), 0);
+}
+
+/// **After a battle the pack stands one move from the camp with no target.**
+#[test]
+fn after_a_battle_the_pack_stands_one_move_away_with_no_target() {
+    let (mut app, _, camp) = set_off_wolf(0, true);
+    raid_turn(&mut app);
+    let wolf = herd(&app, "wolf");
+    assert_eq!(wolf.raid_target, None);
+    assert_eq!(distance(&app, wolf.current_pos, camp), 1);
+}
+
 // --- awareness -----------------------------------------------------------------------------------
 
 fn kinds(app: &App, kind: &str) -> usize {

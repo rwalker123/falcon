@@ -3374,20 +3374,18 @@ pub fn advance_herds(
                         .map(|(_, tile)| *tile)
                 });
                 let movement = if let Some(camp) = set_off_camp {
-                    advance_herd_roam(
+                    march_on_camp(
                         herd,
                         def,
-                        Some(&[camp][..]),
+                        camp,
                         &tile_registry,
                         &tiles,
                         graze,
-                        roads,
-                        &mut rng,
                         width,
                         height,
                         wrap,
-                        None,
-                    )
+                    );
+                    None
                 } else if let Some(ring) = watched.covering(herd.current_pos, width, wrap) {
                     step_out_of_watch(
                         herd,
@@ -5068,17 +5066,78 @@ fn relocate_toward_resource(
 /// No pack was kept off: the readout's zero.
 pub const NO_PACKS_KEPT_OFF: u32 = 0;
 
-/// **A pack that ended a battle goes away**: it takes [`step_out_of_watch`]'s step (the one the watched
-/// ring pushes a wild carnivore by) until it stands farther than `min_distance` from `camp`, or no step
-/// increases the distance. The species' dwell cadence is skipped - a pack leaving a camp does not wait
-/// out its dwell - and restarted after the last step, as a roam step restarts it.
+/// **How many map steps a herd takes on a move turn** - the one seam for a pack's map pace. Every
+/// species takes one today; a faster species changes this body and nothing that asks. The set-off walk
+/// ([`march_on_camp`]) and the drive-off ([`drive_pack_off`]) both ask it. Not the in-battle speed
+/// (`movement::hexes_this_turn`).
+pub fn map_steps_this_turn(_def: Option<&SpeciesDef>) -> u32 {
+    MAP_STEPS_PER_MOVE_TURN
+}
+
+/// The map steps every species takes on a move turn today.
+const MAP_STEPS_PER_MOVE_TURN: u32 = 1;
+
+/// **A set-off pack walks to its target camp**: [`map_steps_this_turn`] steps toward `camp`, stopping on
+/// its tile. It is committed, so the species' dwell cadence is skipped (a pack that has set off does not
+/// graze on the way), it is exempt from the watched ring, and the camp's own tile is always a legal step
+/// (the pack is coming to attack it, whatever the tile grazes). Standing on the camp it stays.
+#[allow(clippy::too_many_arguments)]
+fn march_on_camp(
+    herd: &mut Herd,
+    def: Option<&SpeciesDef>,
+    camp: UVec2,
+    registry: &TileRegistry,
+    tiles: &Query<&Tile>,
+    graze: &GrazeRegistry,
+    width: u32,
+    height: u32,
+    wrap: bool,
+) {
+    herd.next_pos = None;
+    herd.dwell_remaining = 0;
+    for _ in 0..map_steps_this_turn(def) {
+        let current = hex_distance_wrapped(herd.current_pos, camp, width, wrap);
+        if current == 0 {
+            return;
+        }
+        let mut steps = acceptable_steps(
+            herd.current_pos,
+            registry,
+            tiles,
+            graze,
+            width,
+            height,
+            wrap,
+        );
+        if current == 1
+            && is_land_tile(camp, registry, tiles)
+            && !steps.iter().any(|(pos, _)| *pos == camp)
+        {
+            steps.push((camp, tile_graze_capacity(graze, camp)));
+        }
+        let best = steps
+            .into_iter()
+            .map(|(pos, cap)| (hex_distance_wrapped(pos, camp, width, wrap), cap, pos))
+            .filter(|(distance, _, _)| *distance < current)
+            .min_by(|a, b| resource_step_order(*a, *b));
+        match best {
+            Some((_, _, pos)) => herd.current_pos = pos,
+            None => return,
+        }
+    }
+}
+
+/// **A pack that ended a battle goes away**: it takes its ordinary map move
+/// ([`map_steps_this_turn`] steps) away from `camp`, each [`step_out_of_watch`]'s step (the one the
+/// watched ring pushes a wild carnivore by), stopping early when no step increases the distance. The
+/// species' dwell cadence is skipped - a pack leaving a camp does not wait out its dwell - and restarted
+/// after the last step, as a roam step restarts it.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn drive_pack_off(
     herd: &mut Herd,
     def: Option<&SpeciesDef>,
     band: BandId,
     camp: UVec2,
-    min_distance: u32,
     registry: &TileRegistry,
     tiles: &Query<&Tile>,
     graze: &GrazeRegistry,
@@ -5089,10 +5148,10 @@ pub(crate) fn drive_pack_off(
     let ring = WatchedRing {
         band,
         camp,
-        radius: min_distance,
+        radius: crate::visibility_systems::NO_WATCHED_RADIUS,
     };
     let mut changed_by: Option<BandId> = None;
-    while hex_distance_wrapped(herd.current_pos, camp, width, wrap) <= min_distance {
+    for _ in 0..map_steps_this_turn(def) {
         herd.dwell_remaining = 0;
         let before = herd.current_pos;
         step_out_of_watch(
