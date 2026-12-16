@@ -1782,7 +1782,8 @@ eight were picked to span `stay` / `split_local` / `split_far` / `short`; the si
 (the work party, site crews, spoilage) moved the tick-2 ground reading, and the set now covers
 no `split_local` start at all. **Regenerate the entry in the PR that moves it, with the numbers
 in the PR body**. The CI job `ai-bench` (`.github/workflows/rust.yml`) runs `--check` with the
-shipped seats on every PR and every push to main, release-built on Linux; before it existed the
+shipped seats on every non-draft PR and every push to main, release-built on Linux (a
+markdown-only change skips it, and a draft PR runs it when marked ready); before it existed the
 ratchet was on-demand, and a PR that skipped the rewrite left the next one to inherit violations
 it did not cause — the entry drifted across #734 to #764, and again at #824.
 
