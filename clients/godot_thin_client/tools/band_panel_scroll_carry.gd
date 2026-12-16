@@ -29,6 +29,9 @@ const TIE_COUNT := 40
 const TIE_ENTITY_BASE := 1300
 const HISTORY_ROWS := 40
 const BAND_ZONE_PAGE_CANVAS := Vector2i(1500, 310)
+## The band's own Band zone page, a shade shorter than the canvas it was authored on (the Militia card's controls went to the
+## Scouting card's sizes and took ~10px out of the zone), so its range stays above `MIN_SCROLL_RANGE`.
+const BAND_PAGE_CANVAS := Vector2i(1500, 290)
 const NARROW_CANVAS := Vector2i(1500, 900)
 const SHORT_CANVAS := Vector2i(1500, 480)
 const BAND_ENTITY := 904
@@ -60,6 +63,7 @@ func run(harness) -> void:
 	var band_roster := [h._arrivals_band_fixture()]
 	h._push_bands(band_roster)
 	h._panel.set_active_tab(&"band")
+	h._pin_canvas(BAND_PAGE_CANVAS)
 	await _carry("Band zone", HudWorkVocab.BAND_ZONE_SCROLL_NAME, band_roster)
 	# The faction page's Band zone is shorter than a band's, so a still shorter canvas keeps its range
 	# above the carried offset.

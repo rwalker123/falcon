@@ -2032,6 +2032,8 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
         party.disabled = count <= 0
         party.focus_mode = Control.FOCUS_NONE
         HudStyle.apply_button(party, "ghost")
+        # The Scouting card's kit picker's size: the shared compact stepper font and padding.
+        HudWidgets.compact(party, HudWorkVocab.WORK_STEPPER_FONT_SIZE, HudWorkVocab.WORK_STEPPER_PADDING_V)
         party.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
         party.pressed.connect(func() -> void:
             MilitiaCard.open_war_party(_host, band,
@@ -2083,8 +2085,10 @@ func _build_militia_number(count: int, cap: int, send: Callable) -> LineEdit:
     field.custom_minimum_size = Vector2(HudWorkVocab.MILITIA_NUMBER_WIDTH, 0.0)
     field.max_length = HudWorkVocab.MILITIA_NUMBER_MAX_DIGITS
     field.select_all_on_focus = true
-    field.add_theme_font_size_override("font_size", HudWorkVocab.MILITIA_NUMBER_FONT_SIZE)
+    # The Scouting stepper's value is a plain Label at the theme's size; this field wears the same size and ink (and, through
+    # `apply_line_edit`, the buttons' own vertical padding) so the two stepper rows are one height.
     HudStyle.apply_line_edit(field)
+    field.add_theme_color_override("font_color", HudStyle.INK if count > 0 else HudStyle.INK_FAINT)
     # The last value this field sent, so Enter (which commits, then releases focus, which commits again) sends once.
     var sent := [count]
     var commit := func() -> void:

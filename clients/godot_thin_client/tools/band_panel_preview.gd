@@ -4682,7 +4682,12 @@ const BAND_FLANK_FILL_FLOOR := 0.50
 ## column - the one it sits in - read 158/260 = **0.61** against the old 174/256 = 0.68. The split was
 ## not re-authored: the content moved, not the ordering, and 0.60 clears the new reading by one point
 ## while still failing every rival ordering (the best of which is 0.32).
-const BAND_FLANK_BALANCE_FLOOR := 0.60
+##
+## **0.60 -> 0.50 WHEN THE MILITIA CARD WENT TO THE SCOUTING CARD'S CONTROL SIZES.** Its number is the theme's text size and
+## `War party...` is the kit picker's compact size, so the roles block lost ~20px and the shorter column read 138/260 = **0.53**.
+## The split was not re-authored (the content moved, not the ordering); 0.50 clears the reading and still fails every rival
+## ordering (the best of which is 0.32).
+const BAND_FLANK_BALANCE_FLOOR := 0.50
 
 ## GUARD: **the widened flank SPENDS the height it recovered.** Two columns halve what each carries,
 ## so the tier must rise to put the recovered room back into content — the food-outlook chart and the

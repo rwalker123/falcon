@@ -112,20 +112,28 @@ const BATTLE_STATE_WATCHING := "watching"
 const BATTLE_STATE_PRECEDENCE := [BATTLE_STATE_FIGHTING, BATTLE_STATE_FALLEN, BATTLE_STATE_HELD, BATTLE_STATE_WATCHING]
 ## A fighting mark's clock: one full pulse every this many seconds.
 const BATTLE_PULSE_PERIOD := 1.4
-## The double line sits this many px inside the hex's corners; the inner one is the thinner and fainter.
-const BATTLE_OUTLINE_OUTER_INSET := 4.0
-const BATTLE_OUTLINE_INNER_INSET := 11.0
+## The double line sits inside the hex's edge, CLEAR OF THE SELECTION RING: the white stroke of a selected hex
+## (`MapView.SELECTED_HEX_OUTLINE_WIDTH`, mirrored here because a vocab leaf cannot read MapView) is centred ON the edge, so the
+## outer line starts one gap past its inner side. Insets are measured along the hex's corner radius, an edge being
+## `HEX_EDGE_PER_CORNER` of it away from the centre per unit of inset. The inner line keeps its spacing from the outer.
+const BATTLE_SELECTION_RING_WIDTH := 3.0
+const BATTLE_OUTLINE_SELECTION_GAP := 1.5
+const HEX_EDGE_PER_CORNER := 0.8660254
 const BATTLE_OUTLINE_OUTER_WIDTH := 4.0
 const BATTLE_OUTLINE_INNER_WIDTH := 2.5
+const BATTLE_OUTLINE_LINE_SPACING := 7.0
+const BATTLE_OUTLINE_OUTER_INSET := (BATTLE_SELECTION_RING_WIDTH + BATTLE_OUTLINE_OUTER_WIDTH) * 0.5 / HEX_EDGE_PER_CORNER \
+	+ BATTLE_OUTLINE_SELECTION_GAP / HEX_EDGE_PER_CORNER
+const BATTLE_OUTLINE_INNER_INSET := BATTLE_OUTLINE_OUTER_INSET + BATTLE_OUTLINE_LINE_SPACING
 const BATTLE_OUTLINE_INNER_ALPHA := 0.7
 ## A fighting line's stroke alpha swings between these.
 const BATTLE_OUTLINE_PULSE_MIN := 0.35
 const BATTLE_OUTLINE_PULSE_MAX := 1.0
 const BATTLE_DASH_LENGTH := 9.0
 ## The swords' alpha at NEAR zoom (icons shown) and at FAR zoom (icons dropped), still and while a fight pulses.
-const BATTLE_SWORD_ALPHA_NEAR := 0.3
-const BATTLE_SWORD_PULSE_NEAR_MIN := 0.22
-const BATTLE_SWORD_PULSE_NEAR_MAX := 0.45
+const BATTLE_SWORD_ALPHA_NEAR := 0.55
+const BATTLE_SWORD_PULSE_NEAR_MIN := 0.4
+const BATTLE_SWORD_PULSE_NEAR_MAX := 0.7
 const BATTLE_SWORD_ALPHA_FAR := 0.85
 const BATTLE_SWORD_PULSE_FAR_MIN := 0.6
 const BATTLE_SWORD_PULSE_FAR_MAX := 0.95
@@ -141,6 +149,8 @@ const BATTLE_REGION_PULSE_MAX := 0.9
 ## A fallen mark's red is the danger ink darkened by this much.
 const BATTLE_FALLEN_DARKEN := 0.25
 ## The sword is drawn in a design space of this hex radius (a blade, a guard, a grip and a pommel), then scaled to the hex.
+## The dark edge round each sword, in SCREEN px, so the coloured blade reads on busy terrain (NEAR and FAR only).
+const BATTLE_SWORD_EDGE_PX := 1.5
 const BATTLE_SWORD_DESIGN_RADIUS := 72.0
 const BATTLE_SWORD_ANGLE := PI * 0.25
 const BATTLE_SWORD_BLADE := [Vector2(0.0, -54.0), Vector2(6.0, -45.0), Vector2(6.0, 16.0), Vector2(-6.0, 16.0), Vector2(-6.0, -45.0)]

@@ -157,12 +157,26 @@ func _draw_outline(centre: Vector2, radius: float, inset: float, width: float, i
 		return
 	_view.draw_polyline(corners, ink, width, true)
 
-## Two swords rotated plus and minus 45 degrees, each a blade, guard, grip and pommel, scaled to the hex.
+## Two swords rotated plus and minus 45 degrees, each a blade, guard, grip and pommel, scaled to the hex. Each is drawn first in the
+## dark ground ink, filled and stroked `BATTLE_SWORD_EDGE_PX` (screen px) wide, at the sword's own alpha, so the coloured sword
+## over it keeps an edge on any terrain.
 func _draw_swords(centre: Vector2, radius: float, ink: Color) -> void:
 	var scale := radius / HudCampStoryVocab.BATTLE_SWORD_DESIGN_RADIUS
+	var edge := Color(HudStyle.GROUND, ink.a)
+	var stroke := 2.0 * HudCampStoryVocab.BATTLE_SWORD_EDGE_PX / scale
+	var blade := PackedVector2Array(HudCampStoryVocab.BATTLE_SWORD_BLADE)
+	var closed_blade := blade.duplicate()
+	closed_blade.append(blade[0])
 	for angle in [HudCampStoryVocab.BATTLE_SWORD_ANGLE, -HudCampStoryVocab.BATTLE_SWORD_ANGLE]:
 		_view.draw_set_transform(centre, float(angle), Vector2(scale, scale))
-		_view.draw_colored_polygon(PackedVector2Array(HudCampStoryVocab.BATTLE_SWORD_BLADE), ink)
+		_view.draw_colored_polygon(blade, edge)
+		_view.draw_polyline(closed_blade, edge, stroke, true)
+		for rect in [HudCampStoryVocab.BATTLE_SWORD_GUARD, HudCampStoryVocab.BATTLE_SWORD_GRIP]:
+			_view.draw_rect(rect, edge)
+			_view.draw_rect(rect, edge, false, stroke)
+		_view.draw_circle(HudCampStoryVocab.BATTLE_SWORD_POMMEL_CENTRE,
+			HudCampStoryVocab.BATTLE_SWORD_POMMEL_RADIUS + stroke * 0.5, edge)
+		_view.draw_colored_polygon(blade, ink)
 		_view.draw_rect(HudCampStoryVocab.BATTLE_SWORD_GUARD, ink)
 		_view.draw_rect(HudCampStoryVocab.BATTLE_SWORD_GRIP, ink)
 		_view.draw_circle(HudCampStoryVocab.BATTLE_SWORD_POMMEL_CENTRE, HudCampStoryVocab.BATTLE_SWORD_POMMEL_RADIUS, ink)

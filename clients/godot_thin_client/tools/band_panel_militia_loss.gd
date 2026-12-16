@@ -132,6 +132,34 @@ func run(harness) -> void:
 	h._assert_band_panel("chip: 'workers took their place' is gone from the card",
 		not _chip_texts(chip).any(func(t: String) -> bool: return t.contains("took their place")))
 
+	# The Militia card's controls are the Scouting card's size: the number reads at the Scouting value's font, the stepper rows are
+	# one height, and `War party...` is the kit picker's height and text size.
+	var scout_value: Control = null
+	var kit_picker: Control = null
+	for node in h._panel.find_children("*", "", true, false):
+		if scout_value == null and node.has_meta(HudWorkVocab.SCOUT_RANGE_VALUE_META):
+			scout_value = node
+		if kit_picker == null and node.has_meta(KitRoster.KIT_PICKER_META):
+			kit_picker = node
+	var party := _card().find_child("WarPartyButton", true, false) as Button
+	if scout_value != null:
+		var scout_row := scout_value.get_parent() as Control
+		var militia_row := _card().find_child("MilitiaStepper", true, false) as Control
+		h._assert_band_panel("size: the Militia stepper row is as tall as the Scouting one (%.0f vs %.0f)"
+				% [militia_row.size.y, scout_row.size.y], is_equal_approx(militia_row.size.y, scout_row.size.y))
+		h._assert_band_panel("size: the number's text is the Scouting value's size (%d vs %d)"
+				% [field.get_theme_font_size("font_size"), scout_value.get_theme_font_size("font_size")],
+			field.get_theme_font_size("font_size") == scout_value.get_theme_font_size("font_size"))
+	else:
+		h._fail("band_panel_militia_loss - no Scouting card to size the Militia card against")
+	if kit_picker != null and party != null:
+		h._assert_band_panel("size: War party... is the kit picker's height and text size (%.0f/%d vs %.0f/%d)"
+				% [party.size.y, party.get_theme_font_size("font_size"), kit_picker.size.y, kit_picker.get_theme_font_size("font_size")],
+			is_equal_approx(party.size.y, kit_picker.size.y)
+			and party.get_theme_font_size("font_size") == kit_picker.get_theme_font_size("font_size"))
+	else:
+		h._fail("band_panel_militia_loss - no kit picker or War party button to compare")
+
 	# ---- 2. Typing a number commits on Enter, clamped to the cap, through the same signal the buttons use --------------
 	var sent: Array = []
 	var capture := func(payload: Dictionary) -> void: sent.append(payload)
