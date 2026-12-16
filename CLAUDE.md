@@ -66,6 +66,10 @@ The backlog lives in **GitHub Issues + the Falcon Backlog project**:
   must touch `manual/` or say `Player manual: no change — <why>` in its body, and a PR that closes an
   issue still listed under a chapter's `## Coming later` (or in `13_whats_coming.md`) must move that
   feature into the chapter body.
+- When a PR **adds a command verb or snapshot data**, say what the rival AI does with it: one
+  `AI: uses it — <how>` / `AI: no change — <why>` / `AI: #<issue>` line in the PR body. **CI
+  enforces this** (`scripts/check_ai_coverage.sh`); what to weigh is in
+  `.claude/rules/core_sim/ai-coverage.md`.
 - A newly **designed but unbuilt** system a player would notice gets a to-do line under `## Coming later`
   in the chapter it will belong to — `**Name.** What it will be. *Not built.* (#issue)` — so the manual
   always shows what is coming. Bigger systems with no chapter yet go in `13_whats_coming.md`.
@@ -152,6 +156,7 @@ human owns the merge. Violating the rules below has cost real work.
 ## PR Expectations for Agents
 - Mention in summaries which document(s) were touched and why
 - Update the player manual or declare `Player manual: no change — <why>` in the PR body (CI checks it)
+- A PR adding a command verb or snapshot data carries an `AI: …` line in its body (CI checks it)
 - Verify narrative additions remain consistent with implementation notes
 - When modifying subsystem code, check whether the **rule file that owns the arc** needs
   updating — see "The hub files are not where rationale goes"
