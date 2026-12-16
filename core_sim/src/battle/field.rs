@@ -141,6 +141,16 @@ fn open_field_battles(
     let (width, wrap) = (pass.grid.width, pass.grid.wrap);
     let near = |a: UVec2, b: UVec2| hex_distance_wrapped(a, b, width, wrap) <= radius;
     let mut free = roamers(oob, party_of, parties, tiles);
+    // A chaser of an army at the gates of its own people's camp is on its way to defend that camp
+    // (`war::advance_war`): it is no roamer, and the camp battle takes it in on the defending side.
+    let camp_owner: BTreeMap<BandId, FactionId> = bands
+        .iter()
+        .map(|(_, id, cohort, ..)| (*id, cohort.faction))
+        .collect();
+    free.retain(|r| {
+        !oob.camp_besieged_by_target_of(r.unit)
+            .is_some_and(|band| camp_owner.get(&band) == Some(&r.faction))
+    });
     let tile_of: BTreeMap<UnitId, UVec2> = free.iter().map(|r| (r.unit, r.tile)).collect();
     let position = |unit: UnitId| tile_of.get(&unit).copied();
 
@@ -433,7 +443,7 @@ fn meet(
 }
 
 /// A feed line to every people with a unit in `units`.
-fn announce(
+pub(super) fn announce(
     tick: u64,
     event_log: &mut CommandEventLog,
     oob: &OrderOfBattle,

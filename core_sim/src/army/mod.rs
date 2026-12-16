@@ -191,6 +191,19 @@ impl MarchPhase {
         )
     }
 
+    /// Whether an away unit in this phase may be pointed at a new target (`unit_attack`'s retarget):
+    /// every phase but a fight or the wait on a victory order.
+    pub fn can_be_retargeted(self) -> bool {
+        matches!(
+            self,
+            MarchPhase::Marching
+                | MarchPhase::Assembling { .. }
+                | MarchPhase::Arrived
+                | MarchPhase::AtGates { .. }
+                | MarchPhase::Returning
+        )
+    }
+
     /// The wire word of the unit's status while away.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -269,6 +282,12 @@ impl Unit {
         self.level == 0 && matches!(self.kind, UnitKind::Squad | UnitKind::Guard)
     }
 
+    /// **Whether this kind of unit can be sent at an army** (`unit_attack`): a unit that holds
+    /// soldiers itself, or a war party.
+    pub fn can_be_sent_at_army(&self) -> bool {
+        self.holds_soldiers() || self.kind == UnitKind::WarParty
+    }
+
     /// **The band whose camp this unit defends right now**: its station, else its home band; `None`
     /// while it walks to a new station or is away.
     pub fn stands_at(&self) -> Option<BandId> {
@@ -299,6 +318,31 @@ pub struct OrderOfBattle {
 }
 
 impl OrderOfBattle {
+    /// **The camp an enemy army stands at the gates of**: the band its march targets while it is
+    /// `AtGates`, or `Arrived` with no battle opened yet (the battle pass opens it the turn it
+    /// arrives). `None` for any other army.
+    pub fn camp_besieged_by(&self, enemy: UnitId) -> Option<BandId> {
+        let march = self.units.get(&enemy)?.march.as_ref()?;
+        matches!(
+            march.phase,
+            MarchPhase::AtGates { .. } | MarchPhase::Arrived
+        )
+        .then(|| march.target.band())
+        .flatten()
+    }
+
+    /// **The camp a chaser goes to defend**: the camp besieged by the army it chases
+    /// ([`Self::camp_besieged_by`]). A unit that stands at that camp (its station, else
+    /// its home band: [`Unit::station_or_home`]) is exempt: it is the garrison, and sent at the army
+    /// it sorties and fights it in the open. The caller checks the camp is of the chaser's own
+    /// people.
+    pub fn camp_besieged_by_target_of(&self, chaser: UnitId) -> Option<BandId> {
+        let unit = self.units.get(&chaser)?;
+        let enemy = unit.march.as_ref()?.target.army_unit()?;
+        self.camp_besieged_by(enemy)
+            .filter(|camp| unit.station_or_home() != Some(*camp))
+    }
+
     /// Hand out the next unit id.
     pub fn mint(&mut self) -> UnitId {
         let id = self.next_id.max(FIRST_UNIT_ID);

@@ -130,7 +130,8 @@ const ATTENTION_TURN_PLURAL_SUFFIX := "s"
 
 ## The Telling (docs/plan_the_telling.md): a narrative fork awaiting the player's answer.
 ##
-## CRITICAL and, uniquely, `blocking` — it is the one producer that holds the end-turn. That is a
+## CRITICAL and `blocking` — it holds the end-turn, as do the camp-gates rows (`TurnOrbController._gates_blocking_attention`,
+## an army at a camp's gates awaiting an answer); no other producer does. That is a
 ## deliberate asymmetry with every other row: a starving band is a loss you can choose to accept,
 ## but a fork is the game asking who your people ARE, and letting it scroll past unanswered is the
 ## one outcome the arc cannot afford. The out is not "ignore it" but the DEFER choice, which the

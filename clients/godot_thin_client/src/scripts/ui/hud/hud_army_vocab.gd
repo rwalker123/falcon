@@ -208,7 +208,9 @@ const NO_ARMY_TEXT := "No army yet. A tribe raises your first full-time soldiers
 
 const WARRIORS_FORMAT := "%d soldiers"
 const WARRIORS_ONE := "1 soldier"
+## A unit's home status names its home band (`at_home_text`); a unit with no home band keeps the bare words.
 const AT_HOME_TEXT := "At home"
+const AT_BAND_FORMAT := "At %s"
 const ALL_HOME_TEXT := "All at home"
 const MARCHING_ONE_FORMAT := "1 %s marching"
 const MARCHING_MANY_FORMAT := "%d %ss marching"
@@ -364,6 +366,50 @@ const STATION_RADIO_WIDTH := 14.0
 const STATION_ROW_PADDING_H := 10
 const STATION_ROW_PADDING_V := 6
 const STATION_ROW_FONT_SIZE := 13
+## HELP MODE: the order of battle opened from a threat card's "Call for help →" for one camp. The request dict's keys (what
+## `CampStoryController.help_requested` emits and `OrderOfBattleController.open_help` takes), the banner, and the selected
+## unit's arrival line and one-press Station button.
+const HELP_BAND_KEY := "band_id"
+const HELP_CAMP_KEY := "camp"
+const HELP_ARMY_KEY := "army"
+const HELP_TURNS_KEY := "turns"
+const HELP_BANNER_NAME := "HelpBanner"
+const HELP_BANNER_TEXT_NAME := "HelpBannerText"
+const HELP_LEAVE_NAME := "HelpLeave"
+const HELP_LEAVE_TEXT := "✕"
+const HELP_LEAVE_TOOLTIP := "Stop choosing who stands at this camp."
+const HELP_BANNER_FORMAT := "Call for help · %s"
+const HELP_BANNER_PADDING_H := 14
+const HELP_BANNER_PADDING_V := 6
+## The banner's one button, acting on the unit selected in the chart. Text only, in the header buttons' own size: it is
+## FILLED, which is what makes it the loudest thing on the view. Green when the unit gets there before the army, amber
+## after, a muted green once answered, grey when it cannot go.
+const HELP_ANSWER_NAME := "HelpAnswer"
+const HELP_ANSWER_TEXT := "Answer call for help"
+const HELP_ANSWERED_TEXT := "Answered ✓"
+## The answered fill is the green darkened by this; the greyed fill is the panel ground lightened by this.
+const HELP_ANSWERED_DARKEN := 0.45
+const HELP_DISABLED_LIGHTEN := 0.18
+## The line under the button: the turns the selected leaves need, `3 turns` or `2–5 turns`.
+const HELP_RANGE_NAME := "HelpRange"
+const HELP_RANGE_FORMAT := "%d–%d turns"
+## The small badge on every chart box in help mode: its turns, or a ✓ for a unit already standing at the camp.
+const HELP_BADGE_NAME := "HelpBadge"
+const HELP_BADGE_TEXT_NAME := "HelpBadgeText"
+const HELP_BADGE_STANDS_TEXT := "✓"
+const HELP_BADGE_FONT_SIZE := 11
+const HELP_BADGE_PADDING_H := 5
+const HELP_BADGE_PADDING_V := 0
+const HELP_BADGE_RADIUS := 4
+const HELP_BADGE_STANDS_FORMAT := "Stands at %s"
+const HELP_ROW_SEPARATION := 8
+const HELP_ARRIVES_BEFORE_FORMAT := "Reaches %s in %s, before them"
+const HELP_ARRIVES_AFTER_FORMAT := "Reaches %s in %s, after them"
+const HELP_STANDS_FORMAT := "Stands at %s"
+const HELP_WALKING_FORMAT := "Walking to %s"
+const HELP_NOT_MEMBER_FORMAT := "%s is not one of this guard's camps"
+const HELP_PICK_TOOLTIP := "Select a unit in the chart first."
+const HELP_CAMP_FALLBACK := "the camp"
 ## The guard box on the tribe page.
 const GUARD_IN_UNITS_FORMAT := " in %d units"
 const GUARD_WALKING_ONE := "1 unit walking to a new station"
@@ -443,6 +489,11 @@ const VIEW_NAME := "OrderOfBattleView"
 const VIEW_CARD_NAME := "ViewCard"
 const VIEW_SCRIM_ALPHA := 0.55
 const VIEW_MARGIN := 24
+## The widest the order of battle's card gets, in logical px (a playtest lever). Beyond it the card stays this wide and
+## centred with the map either side; below it nothing changes. 1600 holds the widest chart a tribe's order of battle draws
+## (about ten boxes) with room to spare, so it only trims windows wider than 1648 (a 1920 window shows 1600, a 2576 one is no
+## longer stretched).
+const VIEW_MAX_WIDTH := 1600.0
 const VIEW_CORNER_RADIUS := 6
 const VIEW_TOPBAR_NAME := "TopBar"
 const VIEW_TOPBAR_SEPARATION := 28
@@ -610,10 +661,17 @@ static func target_label(unit: Dictionary) -> String:
 	var named := String(unit.get(UNIT_TARGET_NAME_KEY, "")).strip_edges()
 	return named if named != "" else TARGET_FALLBACK_FORMAT % int(unit.get(UNIT_TARGET_BAND_KEY, 0))
 
-## "Marching on X" / "Arrived at X" / "Returning home"; an unknown status is its raw word.
-static func status_line(unit: Dictionary) -> String:
+## `At <home band>`, or `At home` for a unit with no home band to name (the army root, a band not in the roster).
+static func at_home_text(home_name: String = "") -> String:
+	return AT_BAND_FORMAT % home_name if home_name != "" else AT_HOME_TEXT
+
+## "Marching on X" / "Arrived at X" / "Returning home"; a unit at home reads `At <home_name>`; an unknown status is its
+## raw word.
+static func status_line(unit: Dictionary, home_name: String = "") -> String:
 	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
 	match status:
+		STATUS_HOME, "":
+			return at_home_text(home_name)
 		STATUS_MARCHING:
 			if int(unit.get(UNIT_TARGET_UNIT_KEY, 0)) != 0:
 				return STATUS_CHASING_FORMAT % target_label(unit)
@@ -632,10 +690,12 @@ static func status_line(unit: Dictionary) -> String:
 			return STATUS_ASSEMBLING_TEXT
 	return status
 
-## The short word on a chart box: Marching / Arrived / Returning, else the raw status.
-static func status_tag(unit: Dictionary) -> String:
+## The short word on a chart box: Marching / Arrived / Returning, `At <home_name>` at home, else the raw status.
+static func status_tag(unit: Dictionary, home_name: String = "") -> String:
 	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
 	match status:
+		STATUS_HOME, "":
+			return at_home_text(home_name)
 		STATUS_MARCHING:
 			return STATUS_TAG_MARCHING
 		STATUS_ARRIVED:

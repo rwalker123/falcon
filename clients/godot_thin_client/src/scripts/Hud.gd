@@ -993,6 +993,10 @@ func _ready() -> void:
         drop_pending_move({"pending_entity": int(band.get("entity", -1))}))
     _camp_story.cancel_move_requested.connect(func() -> void: _targeting.cancel_active_targeting())
     _camp_story.answers_changed.connect(func(rows: Array) -> void: _turnorb.set_camp_answered(rows))
+    _turnorb.gates_focus_requested.connect(func(band_id: int) -> void: _camp_story.focus_gates(band_id))
+    _camp_story.unanswered_gates_changed.connect(func(rows: Array) -> void: _turnorb.set_gates_attention(rows))
+    _camp_story.own_force_requested.connect(func(unit_id: int) -> void: _order_of_battle.open_view(unit_id))
+    _camp_story.help_requested.connect(func(request: Dictionary) -> void: _order_of_battle.open_help(request))
     _turnorb.answer_change_requested.connect(func(surface_id: String, subject: int) -> void:
         _camp_story.change_answer(surface_id, subject))
     var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
@@ -2480,6 +2484,7 @@ func show_tile_selection(tile_info: Dictionary) -> void:
     _bandpanel.note_selection_tile(tile_info)
     _selection.select_tile(tile_info.duplicate(true) if tile_info is Dictionary else {})
     _render_selection_panel(_selection.tile_info(), {}, {})
+    _open_gates_card_at(_selection.tile_info())
 
 func show_unit_selection(unit_data: Dictionary) -> void:
     # A selection change invalidates the subject being composed (§15).
@@ -2498,6 +2503,7 @@ func show_unit_selection(unit_data: Dictionary) -> void:
     # a roster pick relayed from the map, the cycler's own hop through `_select_band_on_map` — so a
     # player band chosen here becomes the Band/City panel's subject even if the faction page is up.
     _render_selection_panel(tile_info, _selection.unit(), {}, true)
+    _open_gates_card_at(tile_info)
 
 func show_herd_selection(herd_data: Dictionary) -> void:
     # A selection change invalidates the subject being composed (§15).
@@ -2526,6 +2532,11 @@ func show_army_selection(row: Dictionary) -> void:
     _bandpanel.note_selection_occupant({})
     _selectioncard.apply_army_row(row)
     _on_selection_subject_changed()
+    _open_gates_card_at(_selection.tile_info())
+
+## Clicking the camp under threat, or the army at its gates, brings that camp's gates card forward.
+func _open_gates_card_at(tile_info: Dictionary) -> void:
+    _camp_story.open_gates_at(int(tile_info.get("x", -1)), int(tile_info.get("y", -1)))
 
 ## **"SEE THEIR ARMY ›"** on the warning and at-the-gates cards: put the map's selection on the army's hex, then light
 ## the SAME read-only enemy-army card the tile card's army row opens.
