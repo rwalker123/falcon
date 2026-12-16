@@ -71,9 +71,12 @@ client's.
 
 `.github/workflows/release.yml` runs **only when started by hand** — it does not run
 on merge, because a ~27-minute macOS run per merge cost runner time for builds nobody
-played. Start it with **Actions ▸ Desktop Playtest Release ▸ Run workflow**, or
-`gh workflow run release.yml` (add `--ref <branch>` to build a branch other than
-`main`). It builds **both** packages on a single `macos-latest` runner —
+played. Start it from a terminal with `scripts/release_build.sh` (add `--ref <branch>` to
+build a branch other than `main`): it starts the run, waits for it, and prints the release
+link and zip names, or the failed step's log, exiting non-zero on failure. It refuses a
+branch that is not pushed or has local commits GitHub lacks, since the runner builds what
+is on GitHub. **Actions ▸ Desktop Playtest Release ▸ Run workflow** starts the same run
+from the browser. Starting a build cancels one already running. It builds **both** packages on a single `macos-latest` runner —
 Windows via the cross-compile `build_windows.sh`, macOS via the native
 `build_macos.sh` (Godot's macOS editor exports both clients from one templates
 install) — then **deletes and recreates** a single pre-release tagged `latest` with
