@@ -288,19 +288,6 @@ impl Unit {
         self.holds_soldiers() || self.kind == UnitKind::WarParty
     }
 
-    /// **The one rule `unit_attack` judges a unit by**, before it looks at the target: it is a kind
-    /// that can be sent, and either away in a phase that can be retargeted or at home with a band
-    /// and `home_soldiers` soldiers to send (`home_soldiers` is read only for a unit at home).
-    pub fn can_take_attack_order(&self, home_soldiers: u32) -> bool {
-        if !self.can_be_sent_at_army() {
-            return false;
-        }
-        match &self.march {
-            Some(march) => march.phase.can_be_retargeted(),
-            None => self.band.is_some() && home_soldiers > 0,
-        }
-    }
-
     /// **The band whose camp this unit defends right now**: its station, else its home band; `None`
     /// while it walks to a new station or is away.
     pub fn stands_at(&self) -> Option<BandId> {

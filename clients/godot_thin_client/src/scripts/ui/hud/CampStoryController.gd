@@ -348,8 +348,10 @@ func _find_army(unit: int) -> Dictionary:
 func _prune_answers() -> void:
 	var changed := false
 	var gates_bands: Dictionary = {}
+	var gates_armies: Dictionary = {}
 	for entry in gates_list():
 		gates_bands[int((entry["band"] as Dictionary).get("band_id", 0))] = true
+		gates_armies[int((entry["army"] as Dictionary).get("unit", 0))] = true
 	# A pick belongs to a camp that has an army at its gates; with the army gone it is spent.
 	for band_id in _choices.keys():
 		if not gates_bands.has(band_id):
@@ -362,13 +364,19 @@ func _prune_answers() -> void:
 			else _warning_answer_spent(answer)
 		if gone:
 			if surface == HudStageVocab.ID_CAMP_WARNING:
-				# Asked again: the army is no longer waved off, and no recon is held for it.
-				_ignored.erase(subject)
+				# Asked again: the army is no longer waved off, and no recon is held for it. An army that has reached the
+				# gates keeps its waved-off mark, which the gates card reads (`GATES_SUB_IGNORED`); it is lifted below once
+				# the army is no longer at the gates.
+				if not gates_armies.has(subject):
+					_ignored.erase(subject)
 				_scouted.erase(subject)
 			_answers.erase(key)
 			if int(_reopened.get(surface, -1)) == subject:
 				_reopened.erase(surface)
 			changed = true
+	for unit in _ignored.keys():
+		if not gates_armies.has(unit) and _answer_for(HudStageVocab.ID_CAMP_WARNING, int(unit)).is_empty():
+			_ignored.erase(unit)
 	if changed:
 		_emit_answers()
 
@@ -464,7 +472,10 @@ func _with_people(army: Dictionary, unit_name: String) -> String:
 func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 	var band_id := int(band.get("band_id", 0))
 	var senders := _home_squads(band_id)
-	var offered := HudCampStoryVocab.choices_offered(not senders.is_empty())
+	# The answer on record stays on offer: units already sent are away, so no home Squad is left to qualify, but Change ▸
+	# must still show Send-out (naming the units that were sent) and select it.
+	var sent: Array = _sallied_units(band_id)
+	var offered := HudCampStoryVocab.choices_offered(not senders.is_empty() or not sent.is_empty())
 	var picked := String(_choices.get(band_id, ""))
 	if not offered.has(picked):
 		picked = ""
@@ -475,7 +486,7 @@ func _gates_model(army: Dictionary, band: Dictionary) -> Dictionary:
 	var subs: Dictionary = HudCampStoryVocab.CHOICE_SUBS.duplicate()
 	subs[HudCampStoryVocab.CHOICE_HOLD] = HudCampStoryVocab.hold_sub(warriors, workers, _militia_of(band))
 	var titles: Dictionary = HudCampStoryVocab.CHOICE_TITLES.duplicate()
-	titles[HudCampStoryVocab.CHOICE_SALLY] = HudCampStoryVocab.sally_title(_names_of(senders))
+	titles[HudCampStoryVocab.CHOICE_SALLY] = HudCampStoryVocab.sally_title(_names_of(senders if sent.is_empty() else sent))
 	var own := ArmyTree.squads_of_band(_units, band_id)
 	return {
 		CampThreatCard.M_MODE: CampThreatCard.MODE_GATES,
@@ -504,6 +515,15 @@ func _help_offered() -> bool:
 ## Whether a unit of the player's is already walking to this camp, read off the unit rows.
 func _help_answered(band: Dictionary) -> bool:
 	return ArmyStation.walking_to_band(_units, int(band.get("band_id", 0)))
+
+## The units a confirmed Send-out sent from this camp, as rows (the ids `_sallied` holds), those the roster still has.
+func _sallied_units(band_id: int) -> Array:
+	var by_id := ArmyTree.index(_units)
+	var out: Array = []
+	for unit_id in _sallied.get(band_id, []):
+		if by_id.has(int(unit_id)):
+			out.append(by_id[int(unit_id)])
+	return out
 
 ## The band's units at home that can attack: what the send-out answer sends.
 func _home_squads(band_id: int) -> Array:

@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 150
+const EXPECTED_CHECKPOINTS := 152
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -92,6 +92,7 @@ func _story() -> void:
 	await _aftermath(story, camp, band_id)
 	await _two_armies(story, camp, band_id)
 	await _move_undo(story, camp, band_id)
+	await _review_fixes(story, camp, band_id)
 	story.reset_world_state()
 	h._hud.update_band_alerts([StoryFx.camp()])
 	h._hud.update_army([])
@@ -483,9 +484,9 @@ func _warning_answers_stand(story: CampStoryController, camp: Dictionary, band_i
 	story._on_ignore()
 	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 1, true))
 	await h._settle()
-	h._assert_hud("standing: at the gates the warning's answer is gone",
+	h._assert_hud("standing: at the gates the warning's answer is gone, the wave-off kept for the gates card to read",
 		story._answer_for(HudStageVocab.ID_CAMP_WARNING, StoryFx.ENEMY_UNIT).is_empty()
-		and not story._ignored.has(StoryFx.ENEMY_UNIT))
+		and story._ignored.has(StoryFx.ENEMY_UNIT))
 	h._hud.update_sighted_armies([])
 	story.reset_world_state()
 	h._hud.update_band_alerts([camp])
@@ -746,6 +747,44 @@ func _two_armies(story: CampStoryController, camp: Dictionary, band_id: int) -> 
 	await h._settle()
 
 ## Changing a Move answer cancels the travel order only when a move was actually ordered.
+## Two answers that read back wrong: a waved-off army that reaches the gates still shows the "You took them for friends"
+## line on the gates card, and Change on a confirmed Send-out reopens with Send-out offered and selected though its units
+## are now away.
+func _review_fixes(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
+	story.reset_world_state()
+	h._hud.update_band_alerts([camp])
+	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
+	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 3, false))
+	await h._settle()
+	story._on_ignore()
+	await h._settle()
+	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 1, true))
+	await h._settle()
+	h._hud.stage().bring_forward(HudStageVocab.ID_CAMP_GATES)
+	await h._settle()
+	var sub := story.threat_card().find_child("Sub", true, false) as Label
+	h._assert_hud("ignored: a waved-off army at the gates shows '%s' (got '%s')" % [HudCampStoryVocab.GATES_SUB_IGNORED, sub.text if sub != null else "none"],
+		sub != null and sub.text == HudCampStoryVocab.GATES_SUB_IGNORED)
+	story.reset_world_state()
+	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
+	h._hud.update_sighted_armies(StoryFx.sighted(band_id, 1, true))
+	await h._settle()
+	story._on_choice(HudCampStoryVocab.CHOICE_SALLY)
+	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "marching"))
+	await h._settle()
+	story.change_answer(HudStageVocab.ID_CAMP_GATES, band_id)
+	await h._settle()
+	var card := story.threat_card()
+	var sally := card.find_child("Choice_%s" % HudCampStoryVocab.CHOICE_SALLY, true, false) as Button
+	h._assert_hud("change: after Send-out, Change reopens with Send-out still offered and selected (title '%s')" % (
+			(sally.find_child("ChoiceTitle", true, false) as Label).text if sally != null else "none"),
+		sally != null and String(card._model.get(CampThreatCard.M_CHOICE, "")) == HudCampStoryVocab.CHOICE_SALLY
+		and (sally.find_child("ChoiceTitle", true, false) as Label).text == "Send out Ashfell Squad")
+	story.reset_world_state()
+	h._hud.update_sighted_armies([])
+	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))
+	await h._settle()
+
 func _move_undo(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	story.reset_world_state()
 	h._hud.update_army(StoryFx.units(band_id, StoryFx.HOME_WARRIORS, StoryFx.HOME_WARRIORS, 0, false, "home"))

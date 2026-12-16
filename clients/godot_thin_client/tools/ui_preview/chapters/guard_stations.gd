@@ -10,7 +10,7 @@ extends RefCounted
 ## Fixtures are shaped as the native decoder shapes them (`station_band`, `has_station`, `walking_to`, `walk_turns_left`,
 ## `station_walks`, and the cohort's `militia`).
 
-const EXPECTED_CHECKPOINTS := 65
+const EXPECTED_CHECKPOINTS := 67
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -52,6 +52,7 @@ func run(harness) -> void:
 	await _detail(oob)
 	await _chooser(oob)
 	await _help_mode(oob)
+	_at_names_the_station(oob)
 	oob.close()
 	h._hud.update_army([])
 	h._hud.update_station_walks([])
@@ -401,3 +402,20 @@ func _help_mode(oob) -> void:
 	# The card's link reads Call for help ✓ once a unit of ours walks to the camp (read off the unit rows).
 	h._assert_hud("help mode: a unit walking to Duskmere answers a call there, not at Millstone",
 		ArmyStation.walking_to_band(oob.units(), DUSKMERE) and not ArmyStation.walking_to_band(oob.units(), MILLSTONE))
+
+## `At <band>` names where a unit STANDS (its station), as its chart box does, not the band it is based at.
+func _at_names_the_station(oob) -> void:
+	var units: Array = oob.units()
+	var bands: Dictionary = {}
+	for spec in BANDS:
+		bands[int(spec["band_id"])] = {"name": spec["name"]}
+	var by_id := ArmyTree.index(units)
+	var squad: Dictionary = (by_id[SQUAD_ONE] as Dictionary).duplicate()
+	squad["home_band"] = RUSHFORD
+	squad["station_band"] = MILLSTONE
+	squad["has_station"] = true
+	h._assert_hud("stations: a unit based at Rushford but stationed at Millstone reads `At Millstone` (got '%s')" % ArmyTree.home_name(units, squad, bands),
+		ArmyTree.home_name(units, squad, bands) == "Millstone")
+	squad["has_station"] = false
+	h._assert_hud("stations: with no station it reads its home band (got '%s')" % ArmyTree.home_name(units, squad, bands),
+		ArmyTree.home_name(units, squad, bands) == "Rushford")
