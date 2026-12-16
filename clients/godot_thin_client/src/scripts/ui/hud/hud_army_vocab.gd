@@ -90,12 +90,16 @@ const READINESS_BATTERED := 2
 static var readiness_fresh_at := 0.0
 static var readiness_worn_at := 0.0
 static var intel_weapons_tiles := 0
+static var intel_wounded_tiles := 0
+static var near_breaking_morale := 0.0
 
 ## Takes the lever values off the snapshot's `army_learning` dictionary (every key is required: the sim always sends them).
 static func apply_learning(learning: Dictionary) -> void:
 	readiness_fresh_at = float(learning["readiness_fresh_at"])
 	readiness_worn_at = float(learning["readiness_worn_at"])
 	intel_weapons_tiles = int(learning["intel_weapons_tiles"])
+	intel_wounded_tiles = int(learning["intel_wounded_tiles"])
+	near_breaking_morale = float(learning["near_breaking_morale"])
 
 # ---- Command payloads (`unit_order_requested`, spelled by `Main.format_unit_order`) ------------------
 
@@ -900,7 +904,9 @@ const READINESS_TITLE := "READINESS"
 const READINESS_WORDS := ["Fresh", "Worn", "Battered"]
 const READINESS_WORD_TIERS := {"fresh": READINESS_FRESH, "worn": READINESS_WORN, "battered": READINESS_BATTERED}
 const READINESS_UNKNOWN_WORD := "Unknown"
-const READINESS_UNKNOWN_HINT := "Get right beside them to see how fit they are."
+## `Get within N hexes to see how fit they are`: N is `intel_wounded_tiles` from `army_learning`; at 1 it is "right beside them".
+const READINESS_UNKNOWN_HINT_ADJACENT := "Get right beside them to see how fit they are."
+const READINESS_UNKNOWN_HINT_FORMAT := "Get within %d hexes to see how fit they are."
 const READINESS_GAUGE_TOOLTIP := "The share of its strength this army could field today."
 const READINESS_CHIP_WOUNDED_FORMAT := "%d wounded"
 const READINESS_CHIP_TIRED := "Tired"
@@ -909,7 +915,8 @@ const READINESS_CHIP_NEAR_BREAKING := "Near breaking"
 const READINESS_CHIP_WOUNDED_TIP := "Out of the fight while they heal."
 const READINESS_CHIP_TIRED_TIP := "Tiredness takes a share off how hard they hit."
 const READINESS_CHIP_HUNGRY_TIP := "Away from supply with no food left: its soldiers are deserting. This does not move the gauge."
-const READINESS_CHIP_NEAR_BREAKING_TIP := "Morale is under half: one more blow could break it. This does not move the gauge."
+## `%d` is `near_breaking_morale` from `army_learning`, as a percent.
+const READINESS_CHIP_NEAR_BREAKING_TIP_FORMAT := "Morale is under %d%%: one more blow could break it. This does not move the gauge."
 const STRENGTH_BESIDE_FORMAT := "· %s strength"
 const STRENGTH_NAME := "UnitStrength"
 const READINESS_NAME := "UnitReadiness"
@@ -937,6 +944,16 @@ static func grouped(count: int) -> String:
 ## `850–1,300` or `1,300` when the range has closed.
 static func grouped_range(low: int, high: int) -> String:
 	return grouped(high) if low >= high else "%s–%s" % [grouped(low), grouped(high)]
+
+## The sentence saying how close to get to read an army's Readiness (`intel_wounded_tiles` hexes).
+static func readiness_unknown_hint() -> String:
+	if intel_wounded_tiles <= 1:
+		return READINESS_UNKNOWN_HINT_ADJACENT
+	return READINESS_UNKNOWN_HINT_FORMAT % intel_wounded_tiles
+
+## The Near breaking chip's tooltip, with the sim's morale line (`near_breaking_morale`) as a percent.
+static func near_breaking_tip() -> String:
+	return READINESS_CHIP_NEAR_BREAKING_TIP_FORMAT % roundi(near_breaking_morale * DEFENCE_PERCENT_SCALE)
 
 ## The tier of a Readiness share (`READINESS_FRESH` / `_WORN` / `_BATTERED`).
 static func readiness_tier(readiness: float) -> int:

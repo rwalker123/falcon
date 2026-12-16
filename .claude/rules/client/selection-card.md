@@ -1248,7 +1248,7 @@ the units' ranges, shown only when every unit has one (else the same "Not enough
 `strength_high` over the units that have one, the chips summing their wounded. The rows are `ArmyTree.force_rows`: each made-out
 unit's `chain` (nearest leader first) is walked top-down into a tree, a leader is a non-clickable header row and a unit sits one
 step under its nearest leader, largest first; units not made out fold into ONE dashed "Can't make them out" row carrying their summed
-range or "Not enough to judge". A unit row's small bar is solid to `strength_low` and faint to `strength_high` on one scale for the
+range or "Not enough to judge". A unit row is one line: the level mark, the name, the small bar with its range, then one small mark per order learned of that unit (`OrderMarks`: the stance split bar, the front-line glyph, the pursuit glyph -- the single card's own `StanceBar` / `GlyphBox`, each tooltipped with the single card's sentence; an order not learned draws nothing; the slot is a fixed width on every row so the bar and range columns align). The bar is solid to `strength_low` and faint to `strength_high` on one scale for the
 card; a unit with no Strength shows its soldiers range and an empty bar. Attack and Send recon act on the force's largest unit (`ArmyTree.force_target`: highest `strength_high` among those with a Strength read, else highest `size_high`).
 A hex with exactly one army row and no band selects it on arrival. A row click emits
 `roster_occupant_selected("army", ArmyTree.occupant_key(row))`, which re-anchors the map's select-then-cycle on the army

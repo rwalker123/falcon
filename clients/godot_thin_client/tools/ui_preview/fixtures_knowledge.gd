@@ -276,6 +276,7 @@ static func army_learning(ladder: Array, learned_level: int, battles_to_next: in
 		"intel_wounded_tiles": 1,
 		"readiness_fresh_at": 0.8,
 		"readiness_worn_at": 0.5,
+		"near_breaking_morale": 0.5,
 	}
 
 ## Decimal ladder, `Squad` and `Ten` known, `Hundred` one battle in (2 to go of 3).

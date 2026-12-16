@@ -237,7 +237,7 @@ func _build_readiness() -> Control:
 		warnings.append({"text": HudArmyVocab.READINESS_CHIP_HUNGRY, "tip": HudArmyVocab.READINESS_CHIP_HUNGRY_TIP})
 	if bool(_unit.get(HudArmyVocab.UNIT_NEAR_BREAKING_KEY, false)):
 		warnings.append({"text": HudArmyVocab.READINESS_CHIP_NEAR_BREAKING,
-			"tip": HudArmyVocab.READINESS_CHIP_NEAR_BREAKING_TIP})
+			"tip": HudArmyVocab.near_breaking_tip()})
 	var block := ReadinessBlock.build({
 		"known": true,
 		"readiness": float(_unit.get(HudArmyVocab.UNIT_READINESS_KEY, 1.0)),

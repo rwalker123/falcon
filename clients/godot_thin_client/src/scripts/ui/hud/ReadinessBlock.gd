@@ -71,7 +71,7 @@ static func build(model: Dictionary) -> Control:
 	row.add_child(_label(word, WORD_FONT, tier_color(tier) if known else HudStyle.INK_FAINT, "Word"))
 	column.add_child(row)
 	if not known:
-		var hint := _label(String(model.get("hint", HudArmyVocab.READINESS_UNKNOWN_HINT)), HINT_FONT, HudStyle.INK_FAINT,
+		var hint := _label(String(model.get("hint", HudArmyVocab.readiness_unknown_hint())), HINT_FONT, HudStyle.INK_FAINT,
 			"Hint")
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.custom_minimum_size.x = GAUGE_SIZE.x

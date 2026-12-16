@@ -258,6 +258,10 @@ pub(crate) fn army_learning_to_dict(learning: fb::ArmyLearning<'_>) -> VarDictio
     );
     let _ = dict.insert("readiness_fresh_at", f64::from(learning.readinessFreshAt()));
     let _ = dict.insert("readiness_worn_at", f64::from(learning.readinessWornAt()));
+    let _ = dict.insert(
+        "near_breaking_morale",
+        f64::from(learning.nearBreakingMorale()),
+    );
     let ladder = learning
         .ladder()
         .map(crate::dict::strings_to_variant_array)

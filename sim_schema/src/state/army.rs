@@ -152,6 +152,9 @@ pub struct ArmyLearningState {
     /// Readiness at and above which a force reads "worn" (`war.readiness_worn_at`). Appended last.
     #[serde(default)]
     pub readiness_worn_at: f32,
+    /// Morale under which a unit in a battle is flagged near breaking (`war.near_breaking_morale`). Appended last.
+    #[serde(default)]
+    pub near_breaking_morale: f32,
 }
 
 /// **One of the viewer's camps held by an enemy unit** awaiting its victory order.

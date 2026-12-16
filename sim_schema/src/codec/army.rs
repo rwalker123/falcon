@@ -225,6 +225,7 @@ fn create_learning<'a>(
             intelWoundedTiles: learning.intel_wounded_tiles,
             readinessFreshAt: learning.readiness_fresh_at,
             readinessWornAt: learning.readiness_worn_at,
+            nearBreakingMorale: learning.near_breaking_morale,
         },
     )
 }
@@ -244,6 +245,7 @@ fn decode_learning(learning: fb::ArmyLearning<'_>) -> ArmyLearningState {
         intel_wounded_tiles: learning.intelWoundedTiles(),
         readiness_fresh_at: learning.readinessFreshAt(),
         readiness_worn_at: learning.readinessWornAt(),
+        near_breaking_morale: learning.nearBreakingMorale(),
     }
 }
 

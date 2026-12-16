@@ -2152,6 +2152,7 @@ fn the_learning_section_publishes_the_war_levers_the_client_words_a_force_with()
     assert_eq!(learning.intel_wounded_tiles, war.intel_wounded_tiles);
     assert_eq!(learning.readiness_fresh_at, war.readiness_fresh_at);
     assert_eq!(learning.readiness_worn_at, war.readiness_worn_at);
+    assert_eq!(learning.near_breaking_morale, war.near_breaking_morale);
     assert!(learning.readiness_fresh_at > 0.0, "liveness: the cuts ride");
 }
 

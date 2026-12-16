@@ -94,10 +94,12 @@ const INTEL_WEAPONS_TILES := 2
 const INTEL_WOUNDED_TILES := 1
 const READINESS_FRESH_AT := 0.8
 const READINESS_WORN_AT := 0.5
+const NEAR_BREAKING_MORALE := 0.5
 
 static func levers() -> Dictionary:
 	return {"intel_weapons_tiles": INTEL_WEAPONS_TILES, "intel_wounded_tiles": INTEL_WOUNDED_TILES,
-		"readiness_fresh_at": READINESS_FRESH_AT, "readiness_worn_at": READINESS_WORN_AT}
+		"readiness_fresh_at": READINESS_FRESH_AT, "readiness_worn_at": READINESS_WORN_AT,
+		"near_breaking_morale": NEAR_BREAKING_MORALE}
 
 ## The learned-size reading the chooser's root pane shows.
 static func learning() -> Dictionary:

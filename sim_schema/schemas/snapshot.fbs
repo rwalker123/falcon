@@ -7480,6 +7480,8 @@ table ArmyLearning {
   intelWoundedTiles:uint = 0;
   readinessFreshAt:float = 0;
   readinessWornAt:float = 0;
+  // Morale under which a unit in a battle is flagged near breaking (`war.near_breaking_morale`). Appended last.
+  nearBreakingMorale:float = 0;
 }
 
 table OccupationState {

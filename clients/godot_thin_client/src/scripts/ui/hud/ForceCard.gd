@@ -44,6 +44,12 @@ const DASH := 5.0
 const DASH_GAP := 3.0
 const DASH_WIDTH := 1.2
 const UNKNOWN_PAD := 7
+## A learned-order mark on a unit row: the glyph square, the stance bar, and the gap between marks.
+const ORDER_MARK_SIZE := 14.0
+const ORDER_STANCE_BAR := Vector2(18.0, 6.0)
+const ORDER_MARK_GAP := 3
+## Every unit row reserves this slot for all three marks, so the bar and range columns line up whether or not a row has any.
+const ORDER_SLOT_WIDTH := ORDER_STANCE_BAR.x + 2.0 * ORDER_MARK_SIZE + 2.0 * ORDER_MARK_GAP
 
 ## `render`'s `camp` / `recon` arguments are the single card's (`EnemyArmyCard.RECON_*_KEY`).
 var actions := HBoxContainer.new()
@@ -267,8 +273,49 @@ func _unit_row(row: Dictionary, scale_max: float) -> Control:
 	range_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	range_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(range_label)
+	line.add_child(_order_marks(army))
 	button.add_child(line)
 	return button
+
+## One small mark per order learned of this unit -- stance (the split bar), front line and pursuit (the single card's glyphs),
+## each with the single card's own tooltip sentence. An order not learned shows nothing. The slot is always `ORDER_SLOT_WIDTH` wide.
+func _order_marks(army: Dictionary) -> Control:
+	var marks := HBoxContainer.new()
+	marks.name = "OrderMarks"
+	marks.add_theme_constant_override("separation", ORDER_MARK_GAP)
+	marks.custom_minimum_size = Vector2(ORDER_SLOT_WIDTH, 0.0)
+	marks.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if bool(army.get(HudArmyVocab.SIGHTED_HAS_STANCE_KEY, false)):
+		var share := clampf(float(army.get(HudArmyVocab.SIGHTED_DEFENCE_KEY, 0.0)), 0.0, 1.0)
+		var bar := EnemyArmyCard.StanceBar.new()
+		bar.name = "StanceMark"
+		bar.share = share
+		bar.custom_minimum_size = ORDER_STANCE_BAR
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.tooltip_text = HudArmyVocab.ENEMY_STANCE_TOOLTIP_FORMAT % roundi(share * HudArmyVocab.DEFENCE_PERCENT_SCALE)
+		bar.mouse_filter = Control.MOUSE_FILTER_PASS
+		marks.add_child(bar)
+	if bool(army.get(HudArmyVocab.SIGHTED_HAS_FRONT_KEY, false)):
+		var front_key := String(army.get(HudArmyVocab.SIGHTED_FRONT_KEY, ""))
+		marks.add_child(_glyph("FrontMark", EnemyArmyCard.GlyphBox.WEAR_DOWN if front_key == HudBattleVocab.FRONT_WEAR_DOWN
+			else EnemyArmyCard.GlyphBox.STRIKE_HARD, String(HudBattleVocab.FRONT_LABELS.get(front_key, front_key))))
+	if bool(army.get(HudArmyVocab.SIGHTED_HAS_PURSUE_KEY, false)):
+		var chase := bool(army.get(HudArmyVocab.SIGHTED_PURSUE_KEY, false))
+		marks.add_child(_glyph("PursuitMark", EnemyArmyCard.GlyphBox.PURSUE if chase else EnemyArmyCard.GlyphBox.LET_GO,
+			HudArmyVocab.ORDERS_PURSUE_ON if chase else HudArmyVocab.ORDERS_PURSUE_OFF))
+	return marks
+
+func _glyph(node_name: String, kind: String, tip: String) -> Control:
+	var glyph := EnemyArmyCard.GlyphBox.new()
+	glyph.name = node_name
+	glyph.kind = kind
+	glyph.ink = HudStyle.INK
+	glyph.custom_minimum_size = Vector2(ORDER_MARK_SIZE, ORDER_MARK_SIZE)
+	glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	glyph.tooltip_text = tip
+	glyph.mouse_filter = Control.MOUSE_FILTER_PASS
+	return glyph
 
 ## The units not made out, folded into one dashed row: their summed Strength range, or "Not enough to judge" when any lacks one.
 func _unknown_row(armies: Array) -> Control:

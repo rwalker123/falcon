@@ -373,6 +373,7 @@ pub(crate) fn learning_state(
         intel_wounded_tiles: war.intel_wounded_tiles,
         readiness_fresh_at: war.readiness_fresh_at,
         readiness_worn_at: war.readiness_worn_at,
+        near_breaking_morale: war.near_breaking_morale,
     }
 }
 

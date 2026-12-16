@@ -35,6 +35,9 @@ const FORCE_FIRST_UNIT := 910
 const FORCE_WOUNDED := 5
 const FORCE_LEVEL_HOST := 4
 const FORCE_LEVEL_COMPANY := 2
+## The force fixture's units with learned orders: all three on one, only the stance on the other.
+const FORCE_ORDERS_UNIT_INDEX := 1
+const FORCE_ORDERS_PARTIAL_INDEX := 3
 const FOLLOWED_DEFENCE := 0.4
 const WEAPON_SEEN_AGO := 3
 const WOUNDED_SEEN_AGO := 1
@@ -109,7 +112,7 @@ func run(harness) -> void:
 		and _text("StrengthHint") == "Get within 2 hexes to see their arms" and _node("StrengthBar") == null
 		and _text("SoldiersLine") == "%d–%d soldiers" % [FAR_LOW, FAR_HIGH]
 		and _text("StatusText") == HudArmyVocab.ENEMY_STATUS_MARCHING
-		and _text("Word") == HudArmyVocab.READINESS_UNKNOWN_WORD and _text("Hint") == HudArmyVocab.READINESS_UNKNOWN_HINT
+		and _text("Word") == HudArmyVocab.READINESS_UNKNOWN_WORD and _text("Hint") == HudArmyVocab.readiness_unknown_hint()
 		and _node("Certainty").lit == 1 and _action("ArmyReconButton").text == HudArmyVocab.ENEMY_BUTTON_RECON)
 
 	# 2. Close and closing on our camp: weapons and wounded read, our soldiers as the blue tick.
@@ -201,7 +204,7 @@ func run(harness) -> void:
 	h._assert_hud("enemy card readiness unknown: the Strength shows, the weapons are listed (none over half), Readiness reads Unknown",
 		_text("StrengthRange") == "%d–%d" % [CLOSE_STRENGTH_LOW, CLOSE_STRENGTH_HIGH]
 		and _text("SoldiersLine") == "%d–%d soldiers · spears, bows" % [CLOSE_LOW, CLOSE_HIGH]
-		and _text("Word") == HudArmyVocab.READINESS_UNKNOWN_WORD and _text("Hint") == HudArmyVocab.READINESS_UNKNOWN_HINT
+		and _text("Word") == HudArmyVocab.READINESS_UNKNOWN_WORD and _text("Hint") == HudArmyVocab.readiness_unknown_hint()
 		and _node("Chips") == null)
 
 	# 7. A hex holding seven of their units: the force card, in a two-level chain with a can't-make-out row.
@@ -232,6 +235,16 @@ func run(harness) -> void:
 		_fnode("Leader_%d" % FORCE_HOST) != null and _fnode("Leader_%d" % FORCE_RED) != null
 		and _indent_of("Leader_%d" % FORCE_RED) > _indent_of("Leader_%d" % FORCE_HOST)
 		and _indent_of("Unit_%d" % (FORCE_FIRST_UNIT)) > _indent_of("Leader_%d" % FORCE_RED))
+	var orders_row := _fnode("Unit_%d" % (FORCE_FIRST_UNIT + FORCE_ORDERS_UNIT_INDEX))
+	var partial_row := _fnode("Unit_%d" % (FORCE_FIRST_UNIT + FORCE_ORDERS_PARTIAL_INDEX))
+	h._assert_hud("force card: a unit row carries one mark per learned order (stance, front, pursuit) with the single card's tooltips; unlearned orders show nothing",
+		orders_row != null and orders_row.find_child("StanceMark", true, false) != null
+		and (orders_row.find_child("FrontMark", true, false) as Control).tooltip_text == String(HudBattleVocab.FRONT_LABELS[HudBattleVocab.FRONT_WEAR_DOWN])
+		and (orders_row.find_child("PursuitMark", true, false) as Control).tooltip_text == HudArmyVocab.ORDERS_PURSUE_ON
+		and partial_row.find_child("StanceMark", true, false) != null and partial_row.find_child("FrontMark", true, false) == null
+		and partial_row.find_child("PursuitMark", true, false) == null
+		and _fnode("Unit_%d" % FORCE_FIRST_UNIT).find_child("OrderMarks", true, false).get_child_count() == 0
+		and _fnode("Unit_%d" % FORCE_FIRST_UNIT).find_child("UnitBar", true, false).global_position.x == orders_row.find_child("UnitBar", true, false).global_position.x)
 	h._assert_hud("force card: the units not made out fold into one dashed row saying not enough to judge",
 		_fnode("CantMakeOut") != null and _ftext("UnknownTitle") == HudArmyVocab.FORCE_UNKNOWN_ROW_TITLE
 		and _ftext("UnknownRange") == HudArmyVocab.ENEMY_STRENGTH_UNKNOWN)
@@ -304,6 +317,16 @@ func _force(tile: Vector2i, all_known: bool) -> Array:
 		if float(spec[4]) > 0.0:
 			_readiness(army, float(spec[4]), "fresh" if float(spec[4]) >= 0.8 else ("worn" if float(spec[4]) >= 0.5 else "battered"),
 				FORCE_WOUNDED if i == 0 else 0, float(spec[6]) > 0.0, TURN)
+		if i == FORCE_ORDERS_UNIT_INDEX:
+			army["has_stance"] = true
+			army["defence_share"] = 0.6
+			army["has_front"] = true
+			army["front_order"] = HudBattleVocab.FRONT_WEAR_DOWN
+			army["has_pursue"] = true
+			army["pursue"] = true
+		elif i == FORCE_ORDERS_PARTIAL_INDEX:
+			army["has_stance"] = true
+			army["defence_share"] = 0.3
 		out.append(army)
 	return out
 

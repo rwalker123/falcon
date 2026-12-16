@@ -555,8 +555,9 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   `campStrength` with the militia left at home: the home Squads' warriors on the roll armed best-first from `camp_weapons`
   through `battle::guard_strength_of` (the same `camp_strength` function and inputs).
 - **The levers a force's word is read with** ride `ArmyLearningState` (`intelWeaponsTiles`, `intelWoundedTiles`,
-  `readinessFreshAt`, `readinessWornAt`, read from `war`; native `intel_weapons_tiles`, `intel_wounded_tiles`,
-  `readiness_fresh_at`, `readiness_worn_at`), so the client never restates a cut.
+  `readinessFreshAt`, `readinessWornAt`, `nearBreakingMorale`, read from `war`; native `intel_weapons_tiles`,
+  `intel_wounded_tiles`, `readiness_fresh_at`, `readiness_worn_at`, `near_breaking_morale`), so the client never
+  restates a cut.
 - **Battle Strength.** `BattleGroupState.strength` (native `strength`) is the group's standing soldiers' worth: each
   contingent's standing at its mustered `attack` / `defense`, on the people's `person` body or, for a pack, the species'
   `combat` profile (`strength::blocks_strength`, worth measured against the bare person like every other); skill is not
