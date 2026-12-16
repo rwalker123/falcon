@@ -1,0 +1,105 @@
+# Branding Generation Prompts: "Out of the Cradle"
+#
+# The branding twin of assets/icons/icon_prompts.txt, assets/portraits/portrait_prompts.txt and
+# assets/terrain/texture_prompts.txt. These prompts generate the game's own identity art: the
+# APP ICON and the TITLE-SCREEN BACKGROUND behind the landing menu.
+#
+# THE NAME. The game is "Out of the Cradle" (the codename was Shadow-Scale). It comes from
+# Konstantin Tsiolkovsky's line, written 1911–12: "A planet is the cradle of the mind, but one
+# cannot live in the cradle forever." The game runs from a band of ~30 foragers leaving its home
+# hearth to a civilization leaving the planet, and both pictures hold BOTH ends of that arc: an
+# Earth-bound beginning reaching toward one star.
+#
+# THE CONCEPTS these prompts paint were drawn first as sketches on a design canvas (icon concept
+# #2, "Hand to the star", and the "Title screen" board):
+#   https://claude.ai/artifact/4Et3Rm3fGwHVwKjdoKYjXn
+# The sketches settle composition and palette; the generated art replaces them.
+#
+# THE SHARED PALETTE, carried by both pictures so they read as one identity:
+#   night indigo  #0B0F1E – #18203B   (sky, icon ground)
+#   ochre         #D98E3A              (the hand, the fire, the accent)
+#   bone          #EDE3CF              (the star, starlight)
+#   dawn amber    #E7A35A              (the horizon glow)
+#
+# THE STYLE matches the rest of the game's art: painterly, muted, earthy, not photoreal, not a
+# flat vector, no text anywhere in the image. The title and menu are drawn by the game over
+# the background, never painted into it.
+#
+# These are written for gpt-image-2 (the tool the portraits used), which takes no negative
+# prompt, so every exclusion that matters is in the prompt itself. For a tool that does take
+# one, each section gives a negative prompt.
+
+# ============================================================================
+# app_icon  ->  assets/branding/app_icon.png  (1024x1024)
+# ============================================================================
+#
+# THE SUBJECT: a cave-wall hand stencil reaching up toward a single star. The handprint is
+# humanity's oldest signature ("we were here"); the star is the last frontier. The hand
+# REACHES, it does not touch: keep a clear gap between the fingertips and the star.
+#
+# DRAW IT AS A REAL STENCIL. Ancient hand stencils were made by blowing pigment AROUND a hand
+# pressed to the rock, leaving a soft spray halo with the hand as a crisp negative shape. That
+# is what makes the icon look made by people rather than like a clip-art palm. (The sketch drew
+# a filled palm with stroke fingers; that was the concept, not the drawing.)
+#
+# HOW IT IS SHOWN, which is what the prompt has to serve:
+#   - FULL-BLEED AND OPAQUE. Operating systems mask the square themselves (macOS rounds it,
+#     Windows and Linux show it square), so the image fills the whole square with no frame,
+#     no rounded corners and no transparency. No magenta key, no icon_key.py step.
+#   - JUDGE IT AT 32px AND 16px, NOT AT 1024. Taskbars and file lists show it tiny. The hand's
+#     outline and the star must survive; rock grain and spray speckle become noise. Downscale
+#     candidates side by side before choosing, as for the other icon families.
+#   - ONE HAND, LEFT OR RIGHT, FINGERS SPREAD and pointing up and slightly toward the star, the
+#     thumb clearly separate. Five digits, proportioned like a real adult hand.
+#
+# AFTER GENERATING:
+#   1. Crop square, the hand roughly centred and a little low, the star in the upper right
+#      with margin from the edge (macOS rounding eats the corners).
+#   2. Save 1024x1024 PNG as assets/branding/app_icon.png.
+#   3. Wiring is separate work: project.godot `config/icon` (today res://assets/icon.svg) and the
+#      export presets' macOS/Windows icons.
+
+app_icon: A prehistoric cave-wall hand stencil, one human hand with fingers spread, pointing upward and slightly to the right, rendered as a crisp clean hand-shaped silhouette of bare dark rock surrounded by a soft halo of sprayed ochre pigment (#D98E3A), exactly like ancient hand stencils made by blowing pigment around a hand pressed to stone. Above and to the upper right of the fingertips, separated by a clear gap of empty space, a single small bright four-pointed star in warm bone-white (#EDE3CF) with a faint soft glow, the hand reaching toward it but not touching. The rock surface is a deep night-indigo stone (#171B2E to #232A45) with subtle fine grain and gentle cool highlights, lit softly as if by distant firelight from below. Simple bold composition: the hand fills about half the frame, centred slightly low, the star in the upper right with comfortable margin from the edges. Painterly, muted, earthy, hand-made texture, not photorealistic, not a 3D render, not a flat vector logo. Full-bleed square image filling the entire frame edge to edge, no frame, no border, no rounded corners, no vignette, no text, no letters, no watermark. Five fingers with natural adult proportions and a clearly separate thumb. Square 1:1, must read clearly as a hand and a star when shrunk to a tiny app icon.
+
+# Negative prompt (Leonardo.ai / Stable Diffusion):
+#   text, letters, watermark, signature, frame, border, rounded corners, badge, app-icon bezel,
+#   vignette, multiple hands, extra fingers, missing fingers, arm, wrist jewellery, person, face,
+#   moon, planet, many stars, galaxy, constellation lines, photorealistic, 3d render, glossy,
+#   flat vector, neon, oversaturated
+
+# ============================================================================
+# splash_background  ->  assets/branding/splash_background.png  (2560x1440)
+# ============================================================================
+#
+# THE SUBJECT: night falling over a ridge at the edge of the known world. A band's small
+# campfire burns on the near ground with a few people sitting around it, seen as silhouettes.
+# Sparks rise from the fire, and above them a faint trail of light climbs across the sky to
+# ONE bright star in the upper right: the same star as the icon. The fire is the cradle; the
+# star is where the game ends.
+#
+# HOW IT IS SHOWN, which is what the prompt has to serve:
+#   - THE LEFT ~40% IS THE MENU'S. The landing menu (title, New Game, Map Selection, Load Game,
+#     Options, Manuals, Exit to Desktop) sits over the left side, so that area must be calm,
+#     dark and low in detail: open night sky above, dark ground below, nothing that competes
+#     with text. The fire, the people and the star all sit in the RIGHT 60%.
+#   - THE BOTTOM-RIGHT CORNER CARRIES THE QUOTE. Tsiolkovsky's line is drawn there in small
+#     italic text, over the dark foreground ground, so keep that corner dark and quiet too.
+#   - IT IS STRETCHED TO EVERY WINDOW SIZE, letterboxed or cropped at the edges. Keep the fire
+#     and the star well inside the frame so a crop of a few percent loses nothing.
+#   - NO TEXT IN THE IMAGE. The title and menu are the game's own, so they stay editable and
+#     translatable.
+#
+# AFTER GENERATING:
+#   1. Generate at the widest landscape size the tool offers (1536x1024 on gpt-image-2), crop to
+#      16:9, upscale to 2560x1440.
+#   2. Save as assets/branding/splash_background.png.
+#   3. Wiring is separate work: the landing screen paints this behind the menu, and the menu
+#      text may need a darker left-edge veil if the image is brighter than planned.
+
+splash_background: A wide cinematic painterly landscape at nightfall seen from a low ridge in a wild prehistoric world. The sky shades from deep night indigo (#080B17) at the top through dusky violet to a warm amber dawn glow (#E7A35A) along a distant horizon of layered blue mountain silhouettes. A faint soft band of the Milky Way crosses the upper right sky, with scattered small stars. In the right half of the image, on the dark near ground, a small campfire burns with a warm ochre glow (#F4A64A) that lights the ground around it, and three or four people sit and stand around the fire as simple dark silhouettes wrapped in hide cloaks, small in the frame. Glowing sparks rise from the fire, and above them a faint dotted trail of light curves gracefully up and to the right across the sky, ending at one single bright four-pointed star (#FFF3DC) high in the upper right corner with a soft glow, brighter than every other star. The left 40 percent of the image is calm and dark with very little detail: open night sky above and deep shadowed ground below, leaving clear quiet space for text to be placed over it later. The bottom right corner is dark foreground ground. Muted earthy palette of indigo, ochre, umber and bone white, painterly brushwork, atmospheric, hopeful and quiet, not horror, not ominous, not photorealistic, not a 3D render. No text, no letters, no title, no logo, no watermark, no frame, no border. Wide 16:9 landscape composition.
+
+# Negative prompt (Leonardo.ai / Stable Diffusion):
+#   text, letters, title, logo, watermark, signature, frame, border, ui elements, buttons,
+#   moon, planets, spaceship, rocket, city, buildings, modern objects, metal, horror, monsters,
+#   skulls, blood, fog, mist wall, detailed faces, crowd, bright left side, busy left side,
+#   photorealistic, 3d render, neon, oversaturated, lens flare
