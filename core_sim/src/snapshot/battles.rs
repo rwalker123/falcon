@@ -98,9 +98,24 @@ pub(crate) fn attacker_names(
         .collect()
 }
 
-/// **Who a battle is published to**: the camp's people, and every people with a unit in it. The
-/// peoples are read off the groups' units through the order of battle, and the attacker's own.
-fn reaches(
+/// **Who a battle is published to**: the camp's people, every people with a unit in it, and any
+/// people whose map shows the battle's site tile `Active` (an onlooker). The participating peoples
+/// are read off the groups' units through the order of battle, and the attacker's own.
+fn reaches(battle: &Battle, viewer: &BattleViewer<'_>) -> bool {
+    let (faction, own_bands, oob) = (viewer.faction, viewer.own_bands, viewer.oob);
+    if participates(battle, faction, own_bands, oob) {
+        return true;
+    }
+    // An onlooker: a people with no part in the battle sees it when its site tile is in sight.
+    let site = match battle.site {
+        BattleSite::Camp(camp) => viewer.camps.get(&camp).and_then(|info| info.tile),
+        BattleSite::Field { tile } => Some(tile),
+    };
+    site.is_some_and(|tile| (viewer.visible)(tile))
+}
+
+/// Whether the viewer's people has a part in the battle: its camp, its attacking unit or a unit group.
+fn participates(
     battle: &Battle,
     viewer: FactionId,
     own_bands: &BTreeSet<BandId>,
@@ -239,8 +254,8 @@ fn battle_state(
     viewer: &BattleViewer<'_>,
     config: &BattleConfig,
 ) -> BattleState {
-    let unit_names = viewer.unit_names;
-    let oob = viewer.oob;
+    let (unit_names, oob) = (viewer.unit_names, viewer.oob);
+    let camp = battle.site.camp().and_then(|band| viewer.camps.get(&band));
     let species = herds
         .and_then(|registry| {
             registry
@@ -309,9 +324,26 @@ fn battle_state(
                         broken: group.broken,
                     })
                     .collect(),
+                hidden_killed: round.hidden_killed,
+                hidden_wounded: round.hidden_wounded,
             })
             .collect(),
+        hidden_killed: battle.hidden_killed,
+        hidden_wounded: battle.hidden_wounded,
+        camp_faction: camp.map_or(0, |info| info.faction.0),
+        has_camp_faction: camp.is_some(),
+        camp_name: camp.map(|info| info.name.clone()).unwrap_or_default(),
+        camp_x: camp.and_then(|info| info.tile).map_or(0, |tile| tile.x),
+        camp_y: camp.and_then(|info| info.tile).map_or(0, |tile| tile.y),
     }
+}
+
+/// What the section needs of a camp band to name the camp side of a battle and place it.
+#[derive(Debug, Clone)]
+pub(crate) struct CampInfo {
+    pub faction: FactionId,
+    pub name: String,
+    pub tile: Option<UVec2>,
 }
 
 /// The viewer's side of the section: who is looking, which bands are theirs, and the order of battle
@@ -319,6 +351,10 @@ fn battle_state(
 pub(crate) struct BattleViewer<'a> {
     pub faction: FactionId,
     pub own_bands: &'a BTreeSet<BandId>,
+    /// Every camp band's people, name and tile, whichever people it belongs to.
+    pub camps: &'a BTreeMap<BandId, CampInfo>,
+    /// Whether the viewer's map shows a tile `Active` (`fog_enabled` off sees everything).
+    pub visible: &'a dyn Fn(UVec2) -> bool,
     pub oob: Option<&'a OrderOfBattle>,
     pub unit_names: &'a BTreeMap<UnitId, String>,
     /// The bare-handed `person` row: the body of a people's group and the yardstick of every worth.
@@ -328,8 +364,8 @@ pub(crate) struct BattleViewer<'a> {
     pub fauna: Option<&'a FaunaConfig>,
 }
 
-/// **The battles at the viewer's own camps, and those their units fight in**, in id order. A battle
-/// reaches the camp's people and every people with a unit group in it; a third people never sees it.
+/// **The battles the viewer is in or can see**, in id order. A battle reaches the camp's people, every
+/// people with a unit group in it, and any other people whose map shows its site tile `Active`.
 pub(crate) fn battle_states(
     battles: &Battles,
     herds: Option<&HerdRegistry>,
@@ -339,7 +375,7 @@ pub(crate) fn battle_states(
     battles
         .by_id
         .values()
-        .filter(|battle| reaches(battle, viewer.faction, viewer.own_bands, viewer.oob))
+        .filter(|battle| reaches(battle, viewer))
         .map(|battle| battle_state(battle, herds, viewer, config))
         .collect()
 }
@@ -370,6 +406,9 @@ pub(crate) struct WarriorCard {
     pub armed_short: f32,
     /// Of [`Self::armed_short`], the workers the call asked for that no weapon could arm.
     pub militia_short: f32,
+    /// The workers the militia call would bring in now: the muster's own called count, so the card
+    /// and a battle cannot disagree.
+    pub militia_called: f32,
 }
 
 impl WarriorCard {
@@ -389,6 +428,7 @@ impl WarriorCard {
             armed_count: armed(&muster.army) + armed(&muster.militia),
             armed_short: bare_army.max(0.0) + muster.militia_short,
             militia_short: muster.militia_short,
+            militia_called: muster.militia_called,
         }
     }
 }
@@ -443,10 +483,24 @@ mod tests {
         );
         let own: BTreeSet<BandId> = [BandId(1)].into_iter().collect();
         let names = BTreeMap::new();
+        let mut camps = BTreeMap::new();
+        for band in [BandId(1), BandId(2)] {
+            camps.insert(
+                band,
+                CampInfo {
+                    faction: FactionId(band.0 as u32 - 1),
+                    name: format!("Camp {}", band.0),
+                    tile: Some(UVec2::new(band.0 as u32, 0)),
+                },
+            );
+        }
+        let blind = |_: UVec2| false;
         let tuning = crate::combat_config::CombatConfig::builtin().tuning();
         let viewer = BattleViewer {
             faction: FactionId(0),
             own_bands: &own,
+            camps: &camps,
+            visible: &blind,
             oob: None,
             unit_names: &names,
             person: CombatStats::default(),
@@ -466,6 +520,9 @@ mod tests {
         assert_eq!(states[0].groups[0].kind, "army");
         assert!(states[0].groups[0].pursue);
         assert_eq!(states[0].groups[0].contingents[0].weapon, "club");
+        assert!(states[0].has_camp_faction && states[0].camp_faction == 0);
+        assert_eq!(states[0].camp_name, "Camp 1");
+        assert_eq!((states[0].camp_x, states[0].camp_y), (1, 0));
 
         let nobody = BTreeSet::new();
         let viewer = BattleViewer {
@@ -479,6 +536,21 @@ mod tests {
             &crate::combat_config::CombatConfig::builtin().battle
         )
         .is_empty());
+
+        // An onlooker whose sight holds a camp's tile gets that camp's battle and no other.
+        let sees_camp_two = |tile: UVec2| tile == UVec2::new(2, 0);
+        let viewer = BattleViewer {
+            visible: &sees_camp_two,
+            ..viewer
+        };
+        let seen = battle_states(
+            &battles,
+            None,
+            &viewer,
+            &crate::combat_config::CombatConfig::builtin().battle,
+        );
+        assert_eq!(seen.len(), 1);
+        assert_eq!((seen[0].camp, seen[0].camp_faction), (2, 1));
     }
 
     /// The card's armed and short counts come off the same muster a battle would field.

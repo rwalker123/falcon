@@ -576,6 +576,7 @@ fn spawn_camp(world: &mut World, at: UVec2, faction: FactionId) {
             predators_kept_off: 0,
             last_cohesion: Default::default(),
             pending_war_shock: Default::default(),
+            last_camp_battle: None,
             wounds: Default::default(),
             last_leadership: Default::default(),
         },

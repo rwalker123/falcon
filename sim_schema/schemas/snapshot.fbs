@@ -1844,6 +1844,20 @@ table PopulationCohortState {
   // Appended: the fighting soldiers STANDING in this band's camp, wherever their home band is (own
   // resident bands only). The levy (`leviedSoldiers`) stays the home band's.
   stationedSoldiers:uint = 0;
+  // The band's last camp battle (#975), own resident bands only; `hasLastBattle` false = none fought.
+  // `lastBattleKilled` / `lastBattleWounded` are the camp side's whole count (army + militia + the hidden
+  // people), `lastBattleMilitia*` the militia group's alone, `lastBattleTurn` the tick of its latest round
+  // and `lastBattleHealTurn` the turn its wounded are back. `militiaCanAnswer` is the militia the camp
+  // would call to a battle now (the muster's own called count). Appended last.
+  hasLastBattle:bool = false;
+  lastBattleId:uint = 0;
+  lastBattleTurn:uint = 0;
+  lastBattleKilled:uint = 0;
+  lastBattleWounded:uint = 0;
+  lastBattleMilitiaKilled:uint = 0;
+  lastBattleMilitiaWounded:uint = 0;
+  lastBattleHealTurn:uint = 0;
+  militiaCanAnswer:uint = 0;
 }
 
 
@@ -7284,12 +7298,29 @@ table BattleState {
   // THIS TURN'S ROUNDS, one row per round fought this turn (empty on a battle that fought none), for
   // the client's replay. Appended last.
   roundLog:[BattleRoundState];
+  // THE CAMP'S HIDDEN PEOPLE (non-combatants a stray blow reached), whole, cumulative over the battle's
+  // life: the dead and the wounded no group's ledger carries. 0 on a field battle. Appended last.
+  hiddenKilled:float = 0;
+  hiddenWounded:float = 0;
+  // BOTH SIDES NAMED, for an onlooker: a battle also reaches a people with no part in it when its site tile is in
+  // that people's sight. The camp band's people (valid when `hasCampFaction`, false for a field battle) and the camp
+  // band's name. Appended last.
+  campFaction:uint = 0;
+  hasCampFaction:bool = false;
+  campName:string;
+  // The camp band's tile (valid for a camp battle, 0 for a field battle, whose hex is `fieldX`/`fieldY`), so an
+  // onlooker who does not know the band can still place the battle. Appended last.
+  campX:uint = 0;
+  campY:uint = 0;
 }
 
 // One round of the turn: its number and every group's ledger after it, in `groups` order.
 table BattleRoundState {
   round:uint = 0;
   groups:[BattleRoundGroupState];
+  // The battle's hidden dead and wounded, cumulative after this round (as each group's ledger is). Appended last.
+  hiddenKilled:float = 0;
+  hiddenWounded:float = 0;
 }
 
 table BattleRoundGroupState {

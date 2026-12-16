@@ -548,6 +548,8 @@ fn fight_field(
             .map_or(0.0, |(_, _, _, alloc, _)| alloc.skill.army);
     }
     let reports = fight_turn(battle, &ctx);
+    // One line per people, summing its groups: (killed, wounded) by people.
+    let mut losses: BTreeMap<FactionId, (f32, f32)> = BTreeMap::new();
     for ((index, unit, party), home) in fielded.iter().zip(&homes) {
         if let Some((_, _, _, mut alloc, _)) = home.and_then(|h| bands.get_mut(h).ok()) {
             alloc.skill.army = battle.groups[*index].skill;
@@ -579,17 +581,34 @@ fn fight_field(
             }
         }
         if let Some(people) = oob.units.get(unit).map(|u| u.faction) {
-            event_log.push(attacker_line(
-                tick,
-                CommandEventKind::BattleRound,
-                people,
-                format!("{} of the march fell in the open", killed.round() as u32),
-                format!(
-                    "battle={} field={},{} unit={} killed={:.3}",
-                    battle_id.0, site.x, site.y, unit.0, killed
-                ),
-            ));
+            let entry = losses.entry(people).or_default();
+            entry.0 += killed;
+            entry.1 += hurt;
         }
+    }
+    // Each people's other side is every other people's groups (a meeting has two).
+    let total: (f32, f32) = losses
+        .values()
+        .fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+    for (people, (killed, wounded)) in &losses {
+        event_log.push(attacker_line(
+            tick,
+            CommandEventKind::BattleRound,
+            *people,
+            format!("{} of the march fell in the open", killed.round() as u32),
+            format!(
+                "battle={} field={},{} rounds={} {}",
+                battle_id.0,
+                site.x,
+                site.y,
+                reports.len(),
+                super::system::round_tally(
+                    *killed,
+                    *wounded,
+                    (total.0 - killed, total.1 - wounded)
+                )
+            ),
+        ));
     }
     let peoples: BTreeSet<FactionId> = battle
         .groups

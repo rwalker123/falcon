@@ -137,6 +137,8 @@ fn create_round_log<'a>(
                 &fb::BattleRoundStateArgs {
                     round: round.round,
                     groups: Some(groups),
+                    hiddenKilled: round.hidden_killed,
+                    hiddenWounded: round.hidden_wounded,
                 },
             )
         })
@@ -155,6 +157,8 @@ fn decode_round(round: fb::BattleRoundState<'_>) -> BattleRoundState {
                 broken: group.broken(),
             }
         }),
+        hidden_killed: round.hiddenKilled(),
+        hidden_wounded: round.hiddenWounded(),
     }
 }
 
@@ -173,6 +177,7 @@ fn create_battles<'a>(
             let attacker_name = builder.shared_string(&battle.attacker_name);
             let site_kind = builder.shared_string(&battle.site_kind);
             let round_log = create_round_log(builder, &battle.round_log);
+            let camp_name = builder.create_string(&battle.camp_name);
             fb::BattleState::create(
                 builder,
                 &fb::BattleStateArgs {
@@ -195,6 +200,13 @@ fn create_battles<'a>(
                     fieldX: battle.field_x,
                     fieldY: battle.field_y,
                     roundLog: Some(round_log),
+                    hiddenKilled: battle.hidden_killed,
+                    hiddenWounded: battle.hidden_wounded,
+                    campFaction: battle.camp_faction,
+                    hasCampFaction: battle.has_camp_faction,
+                    campName: Some(camp_name),
+                    campX: battle.camp_x,
+                    campY: battle.camp_y,
                 },
             )
         })
@@ -283,6 +295,13 @@ fn decode_battle(battle: fb::BattleState<'_>) -> BattleState {
         field_x: battle.fieldX(),
         field_y: battle.fieldY(),
         round_log: map_rows(battle.roundLog(), decode_round),
+        hidden_killed: battle.hiddenKilled(),
+        hidden_wounded: battle.hiddenWounded(),
+        camp_faction: battle.campFaction(),
+        has_camp_faction: battle.hasCampFaction(),
+        camp_name: text(battle.campName()),
+        camp_x: battle.campX(),
+        camp_y: battle.campY(),
     }
 }
 

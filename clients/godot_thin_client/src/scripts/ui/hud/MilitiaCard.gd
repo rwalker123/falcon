@@ -6,9 +6,10 @@ extends RefCounted
 ## built from the band's cohort row and every act it offers is a Callable the caller handed in, so this file reads
 ## state and emits nothing.
 ##
-## The card is a count stepper, the amber `⚠ N short of weapons` alert (pressing it opens the militia's equipment
-## grid), one line saying what its tribe or city levies from the band, and -- for a band in no tribe -- `War party…`,
-## which sends some of the militia out on a raid.
+## The card is a title row (`Militia` and an ⓘ holding the description), a stepper whose number is the setting ALONE (and can
+## be typed), a bar under it -- who can answer, then an amber hatched share who cannot -- the fight chip while the battle is held,
+## the amber `⚠ N short of weapons` alert (pressing it opens the militia's equipment grid), one line saying what its tribe or
+## city levies from the band, and -- for a band in no tribe -- `War party…`, which sends some of the militia out on a raid.
 
 const POPOVER_NAME := "MilitiaEquipment"
 const WAR_PARTY_POPOVER_NAME := "WarPartyForm"
@@ -25,6 +26,106 @@ static func working_age_of(band: Dictionary) -> int:
 
 static func short_of(band: Dictionary) -> int:
 	return roundi(float(band.get(HudBattleVocab.MILITIA_SHORT_KEY, 0.0)))
+
+# ---- The last fight: its loss line, the shortfall and their words (#975) --------------------------------------------
+
+static func has_last_battle(band: Dictionary) -> bool:
+	return bool(band.get(HudBattleVocab.HAS_LAST_BATTLE_KEY, false))
+
+static func last_battle_id(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.LAST_BATTLE_ID_KEY, 0))
+
+static func last_battle_turn(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.LAST_BATTLE_TURN_KEY, 0))
+
+## The camp side's whole count of dead (the battle panel's "yours" cost line), and of wounded.
+static func last_battle_killed(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.LAST_BATTLE_KILLED_KEY, 0))
+
+static func last_battle_militia_killed(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.LAST_BATTLE_MILITIA_KILLED_KEY, 0))
+
+static func last_battle_militia_wounded(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.LAST_BATTLE_MILITIA_WOUNDED_KEY, 0))
+
+static func last_battle_heal_turn(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.LAST_BATTLE_HEAL_TURN_KEY, 0))
+
+static func can_answer_of(band: Dictionary) -> int:
+	return int(band.get(HudBattleVocab.MILITIA_CAN_ANSWER_KEY, 0))
+
+## Whether fewer of the militia can answer than the card's setting.
+static func is_short_to_answer(band: Dictionary) -> bool:
+	return can_answer_of(band) < militia_of(band)
+
+## The militia's own loss in the last fight in words, zero parts dropped: `12 dead, 8 wounded`, `""` when nobody was lost.
+static func fight_loss_words(band: Dictionary) -> String:
+	return HudCampStoryVocab.loss_words(last_battle_militia_killed(band), last_battle_militia_wounded(band))
+
+## The fight chip's parts, in order, zero parts dropped, each `{text, ink}`: the turn stamp (`T5`), the dead (`12 dead`), the
+## wounded (`8 wounded`, amber).
+static func fight_chip_parts(band: Dictionary) -> Array:
+	var parts: Array = [{"text": HudBattleVocab.turn_stamp(last_battle_turn(band)), "ink": HudStyle.INK_DIM}]
+	var killed := last_battle_militia_killed(band)
+	if killed > 0:
+		parts.append({"text": HudCampStoryVocab.LOSS_DEAD_FORMAT % killed, "ink": HudStyle.INK})
+	var wounded := last_battle_militia_wounded(band)
+	if wounded > 0:
+		parts.append({"text": HudCampStoryVocab.LOSS_WOUNDED_FORMAT % wounded, "ink": HudStyle.WARN})
+	return parts
+
+## The chip's whole sentence: `Fight at the gates, turn 5: 12 dead, 8 wounded (back in 3 turns). Open the battle.`
+static func fight_chip_tooltip(band: Dictionary, current_turn: int) -> String:
+	var words := fight_loss_words(band)
+	var back := ""
+	if last_battle_militia_wounded(band) > 0:
+		var turns := last_battle_heal_turn(band) - current_turn
+		if turns > 1:
+			back = HudBattleVocab.FIGHT_CHIP_BACK_FORMAT % turns
+		elif turns == 1:
+			back = HudBattleVocab.FIGHT_CHIP_BACK_ONE
+	var losses := (HudBattleVocab.FIGHT_CHIP_TIP_LOSSES_FORMAT % [words, back]) if words != "" else ""
+	return HudBattleVocab.FIGHT_CHIP_TIP_FORMAT % [last_battle_turn(band), losses]
+
+## The ⓘ's tooltip: the card's description, and -- from the turn after a fight (`chip_shown` false) -- `Last fight (T5): 12 dead,
+## 8 wounded.` (militia figures, zero parts dropped; nothing when nobody was lost).
+static func info_tooltip(band: Dictionary, chip_shown: bool) -> String:
+	var tip := HudBattleVocab.MILITIA_CARD_HINT
+	var words := fight_loss_words(band)
+	if has_last_battle(band) and not chip_shown and words != "":
+		tip += HudBattleVocab.MILITIA_LAST_FIGHT_FORMAT % [HudBattleVocab.turn_stamp(last_battle_turn(band)), words]
+	return tip
+
+## The answer bar's shares of the setting: `[can answer, cannot]`, each 0..1 (both 0 for a setting of nothing).
+static func answer_shares(band: Dictionary) -> Array:
+	var set := militia_of(band)
+	if set <= 0:
+		return [0.0, 0.0]
+	var ready := clampi(can_answer_of(band), 0, set)
+	return [float(ready) / float(set), float(set - ready) / float(set)]
+
+## The bar's tooltip: why fewer can answer (`shortfall_tooltip`), or `All 70 can answer.`
+static func answer_tooltip(band: Dictionary, away_on_parties: int, warriors: int) -> String:
+	if is_short_to_answer(band):
+		return shortfall_tooltip(band, away_on_parties, warriors)
+	return HudBattleVocab.MILITIA_ALL_ANSWER_FORMAT % militia_of(band) if militia_of(band) > 0 else ""
+
+## Why fewer can answer, from what is on the wire (`warriors` is the Warrior row, read by the caller); only the causes that are not 0 are named.
+static func shortfall_tooltip(band: Dictionary, away_on_parties: int, warriors: int) -> String:
+	var causes: Array = []
+	var wounded := int(band.get(HudWorkVocab.BAND_WOUNDED_KEY, 0))
+	var unfit := int(band.get(HudWorkVocab.BAND_UNFIT_KEY, 0))
+	if wounded > 0:
+		causes.append(HudBattleVocab.SHORTFALL_CAUSE_WOUNDED_FORMAT % wounded)
+	if unfit > 0:
+		causes.append(HudBattleVocab.SHORTFALL_CAUSE_UNFIT_FORMAT % unfit)
+	if away_on_parties > 0:
+		causes.append(HudBattleVocab.SHORTFALL_CAUSE_AWAY_FORMAT % away_on_parties)
+	if warriors > 0:
+		causes.append(HudBattleVocab.SHORTFALL_CAUSE_WARRIORS_FORMAT % warriors)
+	var why := HudBattleVocab.SHORTFALL_CAUSE_SEPARATOR.join(causes) if not causes.is_empty() \
+		else HudBattleVocab.SHORTFALL_TOOLTIP_FALLBACK
+	return HudBattleVocab.SHORTFALL_TOOLTIP_FORMAT % why
 
 ## `3 of Rushford's people serve as soldiers, levied by Kestrel Tribe.`, or `""` for a band nobody levies from.
 static func levied_text(band: Dictionary) -> String:
@@ -168,3 +269,55 @@ static func open_war_party(host: Node, band: Dictionary, on_pick: Callable) -> P
 	host.add_child(popup)
 	popup.popup_centered()
 	return popup
+
+
+## The answer bar: the share who can answer in ink, then the share who cannot as amber HATCHING (diagonal stripes drawn here, no
+## texture), on a track. Any size of militia is one bar.
+class AnswerBar extends Control:
+	const HEIGHT := 8.0
+	const RADIUS := 3
+	const STRIPE_PERIOD := 6.0
+	const STRIPE_WIDTH := 3.0
+	## The hatching's gap is the amber darkened by this much.
+	const GAP_DARKEN := 0.6
+	var ready_share := 0.0
+	var short_share := 0.0
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(0.0, HEIGHT)
+
+	func _draw() -> void:
+		var track := StyleBoxFlat.new()
+		track.bg_color = HudStyle.LINE_SOFT
+		track.set_corner_radius_all(RADIUS)
+		draw_style_box(track, Rect2(Vector2.ZERO, size))
+		var ready_width := clampf(ready_share, 0.0, 1.0) * size.x
+		var short_width := clampf(short_share, 0.0, 1.0 - clampf(ready_share, 0.0, 1.0)) * size.x
+		if ready_width > 0.0:
+			draw_rect(Rect2(0.0, 0.0, ready_width, size.y), HudStyle.INK)
+		if short_width <= 0.0:
+			return
+		var area := Rect2(ready_width, 0.0, short_width, size.y)
+		draw_rect(area, HudStyle.WARN.darkened(GAP_DARKEN))
+		var clip := PackedVector2Array([area.position, Vector2(area.end.x, area.position.y), area.end,
+			Vector2(area.position.x, area.end.y)])
+		var x := area.position.x - size.y
+		while x < area.end.x:
+			var stripe := PackedVector2Array([Vector2(x, area.end.y), Vector2(x + STRIPE_WIDTH, area.end.y),
+				Vector2(x + STRIPE_WIDTH + size.y, area.position.y), Vector2(x + size.y, area.position.y)])
+			for piece in Geometry2D.intersect_polygons(stripe, clip):
+				draw_colored_polygon(piece, HudStyle.WARN)
+			x += STRIPE_PERIOD
+
+
+## The fight chip's glyph: two crossed strokes in danger red.
+class CrossedSwordsGlyph extends Control:
+	const EDGE := 14.0
+	const INSET := 2.0
+	const STROKE := 2.0
+	func _init() -> void:
+		custom_minimum_size = Vector2(EDGE, EDGE)
+
+	func _draw() -> void:
+		draw_line(Vector2(INSET, INSET), Vector2(EDGE - INSET, EDGE - INSET), HudStyle.DANGER, STROKE, true)
+		draw_line(Vector2(EDGE - INSET, INSET), Vector2(INSET, EDGE - INSET), HudStyle.DANGER, STROKE, true)

@@ -110,6 +110,9 @@ fn round_log_to_array(
         }
         let mut dict = VarDictionary::new();
         let _ = dict.insert("round", i64::from(round.round()));
+        // The camp's hidden dead and wounded, cumulative after this round (as each group's ledger is).
+        let _ = dict.insert("hidden_killed", f64::from(round.hiddenKilled()));
+        let _ = dict.insert("hidden_wounded", f64::from(round.hiddenWounded()));
         let _ = dict.insert("groups", &groups);
         array.push(&dict.to_variant());
     }
@@ -145,6 +148,18 @@ pub(crate) fn battles_to_array(list: Vector<'_, ForwardsUOffset<fb::BattleState<
         // This turn's rounds for the replay: `[{round, groups: [{standing, killed, wounded, broken}]}]`, the
         // groups in the same order as `groups`.
         let _ = dict.insert("round_log", &round_log_to_array(battle.roundLog()));
+        // The camp's non-combatants lost over the whole battle (0 in the open).
+        let _ = dict.insert("hidden_killed", f64::from(battle.hiddenKilled()));
+        let _ = dict.insert("hidden_wounded", f64::from(battle.hiddenWounded()));
+        // The camp the battle is fought at: its band's people (valid when `has_camp_faction`), its name and its
+        // hex. The sim sets all of these for EVERY camp battle (`has_camp_faction = camp.is_some()`), the viewer's
+        // own camp included, so `has_camp_faction` is not an onlooker test: a field battle reads false / "" / 0,0,
+        // and whether the viewer is an onlooker comes from comparing `camp_faction` with the viewer's own.
+        let _ = dict.insert("camp_faction", i64::from(battle.campFaction()));
+        let _ = dict.insert("has_camp_faction", battle.hasCampFaction());
+        let _ = dict.insert("camp_name", battle.campName().unwrap_or_default());
+        let _ = dict.insert("camp_x", i64::from(battle.campX()));
+        let _ = dict.insert("camp_y", i64::from(battle.campY()));
         array.push(&dict.to_variant());
     }
     array

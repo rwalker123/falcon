@@ -15,8 +15,8 @@ use super::round::{fight_turn, rest_overnight, Bodies, RoundContext};
 use super::surprise::{is_surprised, WorldView};
 use super::system::{
     army_skill_mix, battle_seed, camp_muster, credit_army_skill, end_battle, garrison_of, line,
-    scaled_skill_change, settle_camp, weapons_on_hand, BattleConfigs, Camp, CampParts, Settle,
-    TurnTotals,
+    record_last_camp_battle, round_tally, scaled_skill_change, settle_camp, weapons_on_hand,
+    BattleConfigs, Camp, CampParts, Settle, TurnTotals,
 };
 use super::{
     Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, GroupOrder,
@@ -504,6 +504,7 @@ fn fight_camp(
     // The camp side: skill in, the rounds, casualties and weapon wear.
     let army_before = army_skill_mix(bands, camp_id, &force);
     let reports;
+    let camp_totals;
     {
         let Ok((_, _, _, mut alloc, _)) = bands.get_mut(camp_entity) else {
             return;
@@ -557,6 +558,16 @@ fn fight_camp(
             },
             belief,
         );
+        // Record the camp's last battle on its own cohort (#975), after the casualties settle.
+        if let Ok((_, _, mut cohort, _, _)) = bands.get_mut(camp_entity) {
+            record_last_camp_battle(
+                &mut cohort,
+                battle,
+                tick,
+                totals.people_wounded > 0.0,
+                &combat.war,
+            );
+        }
         event_log.push(line(
             tick,
             CommandEventKind::BattleRound,
@@ -567,17 +578,18 @@ fn fight_camp(
                 totals.people_killed.round() as u32
             ),
             format!(
-                "band={} battle={} rounds={} killed={:.3} wounded={:.3} hidden_killed={:.3}",
+                "band={} battle={} rounds={} {}",
                 camp_id.0,
                 battle_id.0,
                 reports.len(),
-                totals.people_killed,
-                totals.people_wounded,
-                totals.hidden_killed,
+                round_tally(totals.people_killed, totals.people_wounded, totals.theirs()),
             ),
         ));
+        camp_totals = totals;
     }
     // Skill out, and each unit group's dead and worn weapons come off its own party.
+    // One line per attacking people, summing its groups: (killed, wounded) by people.
+    let mut march_losses: BTreeMap<FactionId, (f32, f32)> = BTreeMap::new();
     for ((f, home), before) in fielded.iter().zip(&homes).zip(&unit_before) {
         // Only the party fought: its band's skill moves by the party's share of the band's army.
         if let Ok((_, _, cohort, mut alloc, _)) = bands.get_mut(*home) {
@@ -626,14 +638,26 @@ fn fight_camp(
             }
         }
         let own_people = oob.units.get(&f.unit).map_or(people, |u| u.faction);
+        let entry = march_losses.entry(own_people).or_default();
+        entry.0 += killed;
+        entry.1 += hurt;
+    }
+    for (own_people, (killed, wounded)) in march_losses {
         event_log.push(attacker_line(
             tick,
             CommandEventKind::BattleRound,
             own_people,
             format!("{} of the march fell at the camp", killed.round() as u32),
             format!(
-                "band={} battle={} unit={} killed={:.3}",
-                camp_id.0, battle_id.0, f.unit.0, killed
+                "band={} battle={} rounds={} {}",
+                camp_id.0,
+                battle_id.0,
+                reports.len(),
+                round_tally(
+                    killed,
+                    wounded,
+                    (camp_totals.people_killed, camp_totals.people_wounded)
+                )
             ),
         ));
     }

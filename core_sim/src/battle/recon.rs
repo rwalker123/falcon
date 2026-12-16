@@ -126,6 +126,8 @@ pub(super) fn resolve_recon_skirmishes(
             round_log: Vec::new(),
             hidden_killed_carry: 0.0,
             hidden_wounded_carry: 0.0,
+            hidden_killed: 0.0,
+            hidden_wounded: 0.0,
             hidden_lost_this_turn: 0.0,
         };
         let ctx = RoundContext {

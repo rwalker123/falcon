@@ -47,6 +47,24 @@ fn decoded_frame(app: &mut App) -> WorldSnapshot {
     sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("the frame decodes")
 }
 
+/// The frame `viewer` would receive now.
+fn frame_for(app: &mut App, viewer: FactionId) -> WorldSnapshot {
+    app.world.insert_resource(core_sim::ViewerFaction(viewer));
+    decoded_frame(app)
+}
+
+/// Light `tile` for `viewer`: `Active` on that people's map.
+fn light(app: &mut App, viewer: FactionId, tile: UVec2) {
+    let (width, height) = {
+        let registry = app.world.resource::<core_sim::TileRegistry>();
+        (registry.width, registry.height)
+    };
+    app.world
+        .resource_mut::<core_sim::VisibilityLedger>()
+        .ensure_faction(viewer, width, height)
+        .mark_active(tile.x, tile.y, 0);
+}
+
 fn player_band(frame: &WorldSnapshot) -> &PopulationCohortState {
     frame
         .populations
@@ -217,6 +235,56 @@ fn a_battle_at_the_viewers_camp_reaches_the_decoded_frame() {
     );
 }
 
+/// **An onlooker gets the battle (#988).** A people with no part in a camp battle receives it exactly
+/// when the camp's tile is `Active` on its map, named on both sides; the participants' reach is unchanged.
+#[test]
+fn a_people_that_can_see_a_camp_battle_receives_it_and_one_that_cannot_does_not() {
+    const ONLOOKER: FactionId = FactionId(7);
+    let (mut app, band_id) = camp_with_a_pack();
+    run_turn(&mut app);
+    let frame = decoded_frame(&mut app);
+    let own = frame.battles.first().expect("the camp's own battle");
+    assert_eq!(own.camp, band_id, "the participant's reach is unchanged");
+    assert!(own.has_camp_faction && own.camp_faction == PLAYER);
+    assert!(!own.camp_name.is_empty(), "the camp is named");
+    let camp = {
+        let band = player_band(&frame);
+        UVec2::new(band.current_x, band.current_y)
+    };
+
+    let blind = frame_for(&mut app, ONLOOKER);
+    assert!(blind.battles.is_empty(), "no sight of the camp, no battle");
+
+    light(&mut app, ONLOOKER, camp);
+    let seen = frame_for(&mut app, ONLOOKER);
+    assert_eq!(
+        seen.battles.len(),
+        1,
+        "the lit camp's battle is on the wire"
+    );
+    let battle = &seen.battles[0];
+    assert_eq!(battle.camp, band_id);
+    assert!(battle.has_camp_faction && battle.camp_faction == PLAYER);
+    assert_eq!(battle.camp_name, own.camp_name);
+    assert_eq!(
+        (battle.camp_x, battle.camp_y),
+        (camp.x, camp.y),
+        "the camp's tile rides so an onlooker can place it"
+    );
+    assert!(!battle.groups.is_empty(), "the groups ride with it");
+
+    // Sight of some other tile is not sight of the camp.
+    let (mut other, _) = camp_with_a_pack();
+    run_turn(&mut other);
+    let elsewhere = {
+        let frame = decoded_frame(&mut other);
+        let band = player_band(&frame);
+        UVec2::new(band.current_x + 5, band.current_y)
+    };
+    light(&mut other, ONLOOKER, elsewhere);
+    assert!(frame_for(&mut other, ONLOOKER).battles.is_empty());
+}
+
 /// **The cohort row carries the Warrior card as a battle would muster it.**
 #[test]
 fn the_cohort_row_carries_the_warrior_cards_numbers() {
@@ -342,4 +410,131 @@ fn the_front_order_skill_tiredness_and_surprise_reach_the_decoded_frame() {
         band.army_skill > 0.0,
         "the band keeps what the battle taught"
     );
+}
+
+/// **The cohort row carries the band's last camp battle, the very count the battle panel shows, and
+/// what the militia could answer with** (#975).
+#[test]
+fn the_cohort_row_carries_the_last_camp_battle_and_the_militia_that_can_answer() {
+    let (mut app, _band_id) = camp_with_a_pack();
+    assert!(
+        !player_band(&decoded_frame(&mut app)).has_last_battle,
+        "no battle fought yet"
+    );
+    run_turn(&mut app);
+    let frame = decoded_frame(&mut app);
+    let battle = &frame.battles[0];
+    let band = player_band(&frame);
+    let ledger = |kind: &str, f: fn(&sim_schema::BattleGroupState) -> f32| -> f32 {
+        battle.groups.iter().filter(|g| g.kind == kind).map(f).sum()
+    };
+    assert!(band.has_last_battle);
+    assert_eq!(u64::from(band.last_battle_id), battle.id);
+    assert!(u64::from(band.last_battle_turn) >= battle.started_turn);
+    assert_eq!(
+        band.last_battle_killed,
+        (ledger("army", |g| g.killed) + ledger("militia", |g| g.killed) + battle.hidden_killed)
+            .round() as u32
+    );
+    assert_eq!(
+        band.last_battle_wounded,
+        (ledger("army", |g| g.wounded) + ledger("militia", |g| g.wounded) + battle.hidden_wounded)
+            .round() as u32
+    );
+    assert_eq!(
+        band.last_battle_militia_killed,
+        ledger("militia", |g| g.killed).round() as u32
+    );
+}
+
+/// **`militiaCanAnswer` is the muster's own called count**: the card's militia less whoever the
+/// wounds took out of the fighting pool, and the number a battle would call.
+#[test]
+fn militia_can_answer_drops_with_the_wounded_and_is_what_the_muster_calls() {
+    let (mut app, band_id) = camp_with_a_pack();
+    core_sim::battle::orders::apply_warrior_settings(
+        &mut app.world,
+        FactionId(PLAYER),
+        band_id,
+        None,
+        Some(MILITIA_ALL),
+        None,
+        None,
+    )
+    .expect("the card is set");
+    let before = player_band(&decoded_frame(&mut app)).militia_can_answer;
+    assert!(
+        before > 0 && before < MILITIA_ALL,
+        "bounded by the workers in camp, not the setting: {before}"
+    );
+    const WOUNDED: u32 = 50;
+    let entity = {
+        let mut query = app.world.query::<(Entity, &BandId)>();
+        query
+            .iter(&app.world)
+            .find(|(_, id)| id.0 == band_id)
+            .map(|(entity, _)| entity)
+            .expect("the band entity")
+    };
+    app.world
+        .get_mut::<PopulationCohort>(entity)
+        .unwrap()
+        .apply_wounded(
+            Scalar::from_f32(WOUNDED as f32),
+            Scalar::from_f32(0.0),
+            core_sim::wounds::wound_clock(3),
+        );
+    let frame = decoded_frame(&mut app);
+    let band = player_band(&frame);
+    assert_eq!(band.militia_can_answer, before - WOUNDED);
+    assert_eq!(band.militia, MILITIA_ALL, "the card's setting is untouched");
+    // The same call the muster makes: what a battle would field of the militia.
+    let called = band.militia_short + band.militia_toe.iter().map(|r| r.count).sum::<f32>();
+    assert_eq!(called, band.militia_can_answer as f32);
+}
+
+/// **The last camp battle rides the checkpoint and the save** (#975).
+#[test]
+fn the_last_camp_battle_round_trips_the_checkpoint_and_the_save() {
+    use core_sim::save::{decode_save, encode_save};
+    use core_sim::sim_state::{capture_sim_state, restore_sim_state};
+    let (mut app, band_id) = camp_with_a_pack();
+    run_turn(&mut app);
+    let entity = {
+        let mut query = app.world.query::<(Entity, &BandId)>();
+        query
+            .iter(&app.world)
+            .find(|(_, id)| id.0 == band_id)
+            .map(|(entity, _)| entity)
+            .expect("the band entity")
+    };
+    let record = app
+        .world
+        .get::<PopulationCohort>(entity)
+        .unwrap()
+        .last_camp_battle
+        .expect("the camp fought");
+    let checkpoint = capture_sim_state(&app.world);
+    app.world
+        .get_mut::<PopulationCohort>(entity)
+        .unwrap()
+        .last_camp_battle = None;
+    restore_sim_state(&mut app.world, &checkpoint);
+    let restored = app
+        .world
+        .query::<(&BandId, &PopulationCohort)>()
+        .iter(&app.world)
+        .find(|(id, _)| id.0 == band_id)
+        .map(|(_, cohort)| cohort.last_camp_battle)
+        .expect("the band is restored");
+    assert_eq!(restored, Some(record));
+    let blob = encode_save(&app.world).expect("the world encodes");
+    let (_, payload) = decode_save(&blob).expect("the save decodes");
+    let saved = payload
+        .sim
+        .bands
+        .iter()
+        .find(|b| b.id.0 == band_id)
+        .expect("the band is saved");
+    assert_eq!(saved.cohort.last_camp_battle, Some(record));
 }

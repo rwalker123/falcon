@@ -2,14 +2,16 @@ class_name CampStoryController
 extends RefCounted
 
 ## **THE CAMP-UNDER-ATTACK STORY** (`docs/plan_battles.md`, "Camp under attack"): the controller that turns the snapshot's
-## sighted armies, order of battle, battles and occupations into the surfaces the player answers on -- the warning, the
-## gates, the battle replay and the aftermath -- and the map's reach ring, arrow, flag and battlefield mark.
+## sighted armies, order of battle, battles and occupations into the surfaces the player answers on -- the warning and the
+## gates -- and the map's reach ring, arrow, flag and battlefield mark. **The battle itself is `BattleController`'s one panel**
+## (replay, verdict, cost, live rows); this controller only publishes the map's marks (the battlefields are `BattleController`'s held battles, read through
+## `set_battlefield_provider`) and says how the camp's morale moved (`morale_move`).
 ##
 ## Built on the `BattleController` idiom: `HudLayer` holds one as `_camp_story`, hands it the shared
 ## `HudBandLaborState` by reference, a HOST `Node` and the floating room, keeps thin delegators for the entry points
 ## `Main` reaches by name, and RELAYS this controller's signals onto its own so `Main` can spell the commands. It owns
 ## no game state: everything it shows is read off the sections it is handed, and the only things it remembers are the
-## viewer's own session choices (armies waved off, the answer picked at the gates, which fights were already replayed).
+## viewer's own session choices (armies waved off, the answer picked at the gates).
 ##
 ## **WHAT EACH ANSWER SENDS**: the militia answers by the count the band set, so there is no militia answer;
 ## send the Squad out is the existing `unit_attack` for the camp's Squads; follow is `send_expedition ... follow <unit>`;
@@ -76,26 +78,18 @@ var _answers: Dictionary = {}
 ## The surface being CHANGED -> the subject (army unit id for the warning, band id for the gates) its card is reopened
 ## for. One card is on the stage at a time; which army it shows is this, else the nearest army with no answer.
 var _reopened: Dictionary = {}
-## Battles whose replay waits for the one playing, and aftermaths waiting for the card on the stage.
-var _replay_queue: Array = []
-var _aftermath_queue: Array = []
-var _replay_active := false
 ## The Squads sent out at each camp's gates this turn, `{band id: [unit id]}` -- what "send the Squad out" is recalled by.
 var _sallied: Dictionary = {}
-## Replays already played (`<battle id>:<rounds>`), so a re-sent frame does not replay.
-var _replayed: Dictionary = {}
-## `{band id: morale}` before and after the turn changed, for the aftermath's morale line.
+## `{band id: morale}` before and after the turn changed, for the battle panel's morale line.
 var _morale_now: Dictionary = {}
 var _morale_prev: Dictionary = {}
 var _morale_turn := -1
-## Battle hexes marked for `BATTLEFIELD_MARK_TURNS`: `{battle id: {tile, turn}}`.
-var _battlefields: Dictionary = {}
+## `Callable() -> [{id, tile}]`: the battlefield marks, read from `BattleController`'s held battles -- the controller keeps
+## no record of its own, so the mark, the orb row and the panel's reachability are one rule.
+var _battlefield_provider := Callable()
 
 var _threat_card: CampThreatCard = null
-var _replay: BattleReplayOverlay = null
-var _aftermath: CampAftermathCard = null
 var _caption := ""
-var _pending_aftermath: Dictionary = {}
 
 func setup(host: Node, band_labor: HudBandLaborState, stage: StageController) -> void:
 	_host = host
@@ -141,7 +135,6 @@ func set_turn(turn: int) -> void:
 		_choices.clear()
 		_emit_answers()
 	_turn = turn
-	_expire_battlefields()
 	refresh()
 
 ## The band roster changed: note each camp's morale once per turn, so the aftermath can say where it was.
@@ -161,31 +154,20 @@ func _note_bands() -> void:
 		_morale_now[int(band.get("band_id", 0))] = float(band.get(HudCampStoryVocab.BAND_MORALE_KEY, 0.0))
 	refresh()
 
-## The snapshot's battles, whole. A battle that carries this turn's rounds is replayed once.
+## The snapshot's battles, whole: each leaves its mark on the map.
 func update_battles(list: Variant) -> void:
 	if not (list is Array):
 		return
 	_battles = list
 	for variant in _battles:
-		var battle: Dictionary = variant
-		_note_fought(battle)
-		_mark_battlefield(battle)
-		var log: Array = battle.get(HudCampStoryVocab.BATTLE_ROUND_LOG_KEY, [])
-		var settled := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, "")) != ""
-		var key := "%d:%d" % [int(battle.get(HudBattleVocab.BATTLE_ID_KEY, 0)),
-			int(battle.get(HudBattleVocab.BATTLE_ROUNDS_KEY, 0))]
-		if _replayed.has(key) or (log.is_empty() and not settled):
-			continue
-		_replayed[key] = true
-		if log.is_empty():
-			_enqueue_aftermath(battle)
-		elif _replay_active:
-			_replay_queue.append(battle)
-		else:
-			_play_replay(battle)
+		_note_fought(variant)
 	_emit_map()
 
 # ---- the threat cards ---------------------------------------------------------------------------------------------
+
+## A battle in the open fields, not at a camp.
+func _is_field(battle: Dictionary) -> bool:
+	return String(battle.get(HudBattleVocab.BATTLE_SITE_KEY, "")) == HudBattleVocab.SITE_FIELD
 
 ## Remember that the enemy army that attacked a camp has fought there.
 func _note_fought(battle: Dictionary) -> void:
@@ -842,170 +824,24 @@ func _sync_caption(gates: Dictionary) -> void:
 		_caption = text
 		end_turn_caption_changed.emit(text)
 
-## Whether a story card is up: the warning or gates card, the replay or the aftermath, or a camp at war.
+## Whether a story card is up: the warning or gates card, or a camp at war.
 func is_busy() -> bool:
-	return (_threat_card != null and is_instance_valid(_threat_card) and _threat_card.visible) \
-		or (_replay != null and is_instance_valid(_replay) and _replay.visible) \
-		or (_aftermath != null and is_instance_valid(_aftermath) and _aftermath.visible) \
-		or _caption != ""
+	return (_threat_card != null and is_instance_valid(_threat_card) and _threat_card.visible) or _caption != ""
 
-# ---- the replay and the aftermath -------------------------------------------------------------------------------
-
-func replay_overlay() -> BattleReplayOverlay:
-	return _replay if _replay != null and is_instance_valid(_replay) and _replay.visible else null
-
-func aftermath_card() -> CampAftermathCard:
-	return _aftermath if _aftermath != null and is_instance_valid(_aftermath) and _aftermath.visible else null
-
-func _my_units() -> Dictionary:
-	var out: Dictionary = {}
-	for variant in _units:
-		var unit: Dictionary = variant
-		out[int(unit.get(HudArmyVocab.UNIT_ID_KEY, 0))] = String(unit.get(HudArmyVocab.UNIT_NAME_KEY, ""))
-	return out
-
-func _is_field(battle: Dictionary) -> bool:
-	return String(battle.get(HudBattleVocab.BATTLE_SITE_KEY, "")) == HudBattleVocab.SITE_FIELD
-
-## `{camp_name, camp_mine, militia}` for a battle: the camp's name (`""` in the open) and whether it is the viewer's.
-func _camp_of(battle: Dictionary) -> Dictionary:
-	if _is_field(battle):
-		return {"camp_name": "", "camp_mine": false, "militia": 0}
-	var band := _band_by_id(int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, 0)))
-	if not band.is_empty():
-		return {"camp_name": HudFormat.band_name(band), "camp_mine": true, "militia": _militia_of(band)}
-	var label := _band_labor.host_label_for_id(int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, 0))) \
-		if _band_labor != null else ""
-	if label == "":
-		label = HudBattleVocab.BATTLE_CAMP_FALLBACK_FORMAT % int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, 0))
-	return {"camp_name": label, "camp_mine": false, "militia": 0}
-
-func battle_story(battle: Dictionary) -> Dictionary:
-	var camp := _camp_of(battle)
-	var my_units := _my_units()
-	return {
-		"camp": camp,
-		"verdict": HudCampStoryVocab.verdict(battle, String(camp["camp_name"]), bool(camp["camp_mine"]),
-			int(camp["militia"]), my_units),
-		"frames": HudCampStoryVocab.replay_frames(battle, bool(camp["camp_mine"]), my_units),
-		"cost": HudCampStoryVocab.cost(battle, bool(camp["camp_mine"]), my_units),
-	}
-
-func _play_replay(battle: Dictionary) -> void:
-	if _host == null:
-		return
-	var story := battle_story(battle)
-	var camp: Dictionary = story["camp"]
-	if _replay == null or not is_instance_valid(_replay):
-		_replay = BattleReplayOverlay.new()
-		_replay.cost_requested.connect(_on_cost_requested)
-		_host.add_child(_replay)
-	var title := HudCampStoryVocab.REPLAY_TITLE_FORMAT % String(camp["camp_name"]).to_upper() \
-		if String(camp["camp_name"]) != "" else HudCampStoryVocab.REPLAY_TITLE_FIELD
-	var you_name := HudCampStoryVocab.REPLAY_YOU_FALLBACK
-	var them_name := String(battle.get(HudBattleVocab.BATTLE_ATTACKER_NAME_KEY, "")) \
-		if bool(camp["camp_mine"]) else HudCampStoryVocab.REPLAY_THEM_FALLBACK
-	if bool(camp["camp_mine"]):
-		you_name = String(camp["camp_name"])
-	if them_name == "":
-		them_name = HudCampStoryVocab.REPLAY_THEM_FALLBACK
-	_pending_aftermath = battle
-	_replay_active = true
-	_replay.visible = true
-	_replay.play({
-		BattleReplayOverlay.M_TITLE: title, BattleReplayOverlay.M_YOU_NAME: you_name,
-		BattleReplayOverlay.M_THEM_NAME: them_name, BattleReplayOverlay.M_FRAMES: story["frames"],
-		BattleReplayOverlay.M_VERDICT: story["verdict"],
-	})
-
-func _on_cost_requested() -> void:
-	if _replay != null and is_instance_valid(_replay):
-		_replay.visible = false
-	var battle := _pending_aftermath
-	_pending_aftermath = {}
-	_replay_active = false
-	if not battle.is_empty():
-		_enqueue_aftermath(battle)
-	# Battles that settled together play one after another, each with its own aftermath.
-	if not _replay_queue.is_empty():
-		_play_replay(_replay_queue.pop_front())
-
-## The aftermath's lines for a battle: the cost, who holds the camp, and the morale it moved.
-func aftermath_model(battle: Dictionary) -> Dictionary:
-	var story := battle_story(battle)
-	var camp: Dictionary = story["camp"]
-	var verdict: Dictionary = story["verdict"]
-	var cost: Dictionary = story["cost"]
-	var lines: Array = []
-	if int(cost["yours"]) + int(cost["theirs"]) > 0:
-		lines.append(HudCampStoryVocab.AFTERMATH_COST_FORMAT % [cost["yours"], cost["theirs"]])
-	else:
-		lines.append(HudCampStoryVocab.AFTERMATH_COST_NONE)
-	var attacker := String(battle.get(HudBattleVocab.BATTLE_ATTACKER_NAME_KEY, ""))
-	var outcome := String(verdict["outcome"])
-	if bool(camp["camp_mine"]) and attacker != "":
-		if outcome == HudBattleVocab.OUTCOME_CAMP_TAKEN:
-			lines.append(HudCampStoryVocab.AFTERMATH_TAKEN_FORMAT % attacker)
-		elif outcome == HudBattleVocab.OUTCOME_CAMP_HELD:
-			lines.append(HudCampStoryVocab.AFTERMATH_HELD_FORMAT % attacker)
-	var band_id := int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, 0))
+## How the camp's morale moved across the turn, `{before, after}` (0..1), `{}` when it did not move or is not known.
+func morale_move(band_id: int) -> Dictionary:
 	if _morale_prev.has(band_id) and _morale_now.has(band_id) \
 			and not is_equal_approx(float(_morale_prev[band_id]), float(_morale_now[band_id])):
-		lines.append(HudCampStoryVocab.AFTERMATH_MORALE_FORMAT % [
-			roundi(float(_morale_prev[band_id]) * HudCampStoryVocab.GATES_STATUS_PERCENT),
-			roundi(float(_morale_now[band_id]) * HudCampStoryVocab.GATES_STATUS_PERCENT)])
-	return {CampAftermathCard.M_HEAD: String(verdict["head"]), CampAftermathCard.M_COLOR: verdict["color"],
-		CampAftermathCard.M_LINES: lines}
+		return {BattlePanel.MORALE_BEFORE_KEY: float(_morale_prev[band_id]),
+			BattlePanel.MORALE_AFTER_KEY: float(_morale_now[band_id])}
+	return {}
 
-## An aftermath waits for the card already on the stage: one card, one battle at a time.
-func _enqueue_aftermath(battle: Dictionary) -> void:
-	if _aftermath != null and is_instance_valid(_aftermath) and _aftermath.visible:
-		_aftermath_queue.append(battle)
-	else:
-		_show_aftermath(battle)
-
-func _show_aftermath(battle: Dictionary) -> void:
-	if _host == null:
-		return
-	if _aftermath == null or not is_instance_valid(_aftermath):
-		_aftermath = CampAftermathCard.new()
-		_aftermath.dismissed.connect(func() -> void:
-			_aftermath.visible = false
-			_stage.withdraw(HudStageVocab.ID_AFTERMATH)
-			if not _aftermath_queue.is_empty():
-				_show_aftermath(_aftermath_queue.pop_front()))
-		_host.add_child(_aftermath)
-	_aftermath.render(aftermath_model(battle))
-	_aftermath.visible = true
-	# The verdict is a question the game asks.
-	_stage.ask(HudStageVocab.ID_AFTERMATH, _aftermath, HudStageVocab.TITLE_AFTERMATH, _nothing, _nothing)
-	# ...but the player's own click ("See what it cost") asked for it, so it takes the stage over whatever is there.
-	_stage.take(HudStageVocab.ID_AFTERMATH)
+func set_battlefield_provider(provider: Callable) -> void:
+	_battlefield_provider = provider
 
 # ---- the map ---------------------------------------------------------------------------------------------------------
 
-func _mark_battlefield(battle: Dictionary) -> void:
-	var id := int(battle.get(HudBattleVocab.BATTLE_ID_KEY, 0))
-	if _battlefields.has(id):
-		_battlefields[id]["turn"] = _turn
-		return
-	var tile := Vector2i(-1, -1)
-	if _is_field(battle):
-		tile = Vector2i(int(battle.get(HudBattleVocab.BATTLE_FIELD_X_KEY, 0)),
-			int(battle.get(HudBattleVocab.BATTLE_FIELD_Y_KEY, 0)))
-	else:
-		var band := _band_by_id(int(battle.get(HudBattleVocab.BATTLE_CAMP_KEY, 0)))
-		if not band.is_empty():
-			tile = Vector2i(int(band.get("current_x", -1)), int(band.get("current_y", -1)))
-	if tile.x >= 0:
-		_battlefields[id] = {"tile": tile, "turn": _turn}
-
-func _expire_battlefields() -> void:
-	for id in _battlefields.keys():
-		if _turn - int(_battlefields[id]["turn"]) > HudCampStoryVocab.BATTLEFIELD_MARK_TURNS:
-			_battlefields.erase(id)
-
-## What the map draws: `{closing: [{from, to}], gates: [{from, to}], occupied: [tile], battlefields: [tile]}`.
+## What the map draws: `{closing: [{from, to}], gates: [{from, to}], occupied: [tile], battlefields: [{id, tile}]}`.
 func map_story() -> Dictionary:
 	var closing: Array = []
 	for army in HudCampStoryVocab.closing_armies(_sighted, _ignored, _fought):
@@ -1019,12 +855,12 @@ func map_story() -> Dictionary:
 		var band := _band_by_id(int((variant as Dictionary).get(HudCampStoryVocab.OCCUPATION_BAND_KEY, 0)))
 		if not band.is_empty():
 			occupied.append(Vector2i(int(band.get("current_x", 0)), int(band.get("current_y", 0))))
-	var fields: Array = []
-	for id in _battlefields:
-		var entry: Dictionary = _battlefields[id]
-		fields.append({"tile": entry["tile"],
-			"turns_left": HudCampStoryVocab.BATTLEFIELD_MARK_TURNS - (_turn - int(entry["turn"]))})
+	var fields: Array = _battlefield_provider.call() if _battlefield_provider.is_valid() else []
 	return {"closing": closing, "occupied": occupied, "battlefields": fields}
+
+## Re-publish the map's marks: the held battles changed.
+func republish_map() -> void:
+	_emit_map()
 
 func _emit_map() -> void:
 	map_story_changed.emit(map_story())
@@ -1040,21 +876,15 @@ func reset_world_state() -> void:
 	_scouted.clear()
 	_choices.clear()
 	_fought.clear()
-	_replayed.clear()
 	_morale_now.clear()
 	_morale_prev.clear()
 	_morale_turn = -1
-	_battlefields.clear()
-	_pending_aftermath = {}
-	_replay_queue.clear()
-	_aftermath_queue.clear()
-	_replay_active = false
 	_answers.clear()
 	_reopened.clear()
 	_sallied.clear()
-	for id in [HudStageVocab.ID_CAMP_WARNING, HudStageVocab.ID_CAMP_GATES, HudStageVocab.ID_AFTERMATH]:
+	for id in [HudStageVocab.ID_CAMP_WARNING, HudStageVocab.ID_CAMP_GATES]:
 		_stage.withdraw(id)
-	for node in [_threat_card, _replay, _aftermath]:
+	for node in [_threat_card]:
 		if node != null and is_instance_valid(node):
 			node.visible = false
 	_emit_answers()

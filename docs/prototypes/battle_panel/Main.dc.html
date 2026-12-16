@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Battle outline on the map</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e9e6df}
+@keyframes pulse{0%{stroke-opacity:1}50%{stroke-opacity:.35}100%{stroke-opacity:1}}
+@keyframes markSolid{0%{fill-opacity:.6}50%{fill-opacity:.95}100%{fill-opacity:.6}}
+.markSolid{animation:markSolid 1.4s ease-in-out infinite}
+@keyframes fillPulse{0%{fill-opacity:.55}50%{fill-opacity:.9}100%{fill-opacity:.55}}
+.fillPulse{animation:fillPulse 1.4s ease-in-out infinite}
+@keyframes mark{0%{fill-opacity:.22}50%{fill-opacity:.45}100%{fill-opacity:.22}}
+.mark{animation:mark 1.4s ease-in-out infinite}
+@keyframes wash{0%{fill-opacity:.05}50%{fill-opacity:.15}100%{fill-opacity:.05}}
+.pulse{animation:pulse 1.4s ease-in-out infinite}
+.wash{animation:wash 1.4s ease-in-out infinite}
+.seg{flex:1;background:#1d1812;border:1px solid #46372a;color:#bdab90;font:inherit;font-size:13px;padding:8px 0;cursor:pointer;min-height:40px}
+.seg-on{background:#3d3226;color:#fbf3e2;border-color:#a08d6d}
+</style>
+</helmet>
+<div style="width: 1320px; height: 700px; box-sizing: border-box; padding: 24px; display: flex; gap: 24px; font-family: 'Noto Sans', system-ui, sans-serif">
+
+<div style="position: relative; width: 880px; height: 652px; flex-shrink: 0; overflow: hidden; border-radius: 4px; background: #2b2219">
+<svg width="880" height="652" viewBox="{{viewBox}}" aria-hidden="true" style="display: block">
+<sc-for list="{{hexes}}" as="h" hint-placeholder-count="30">
+<polygon points="{{h.points}}" fill="{{h.fill}}" stroke="#7c6a52" stroke-opacity="0.45" stroke-width="1.5" vector-effect="non-scaling-stroke"></polygon>
+</sc-for>
+<polygon points="{{washHex}}" fill="{{washColor}}" fill-opacity="{{washOpacity}}" class="{{washClass}}"></polygon>
+<sc-if value="{{showMark}}" hint-placeholder-val="{{ true }}"><g transform="{{markAt}}" fill="{{lineColor}}" fill-opacity="{{markOpacity}}" class="{{markClass}}"><g transform="rotate(45)"><path d="M0,-54 L6,-45 L6,16 L-6,16 L-6,-45 Z"></path><rect x="-17" y="16" width="34" height="7" rx="2"></rect><rect x="-3.5" y="23" width="7" height="17"></rect><circle cx="0" cy="45" r="5.5"></circle></g><g transform="rotate(-45)"><path d="M0,-54 L6,-45 L6,16 L-6,16 L-6,-45 Z"></path><rect x="-17" y="16" width="34" height="7" rx="2"></rect><rect x="-3.5" y="23" width="7" height="17"></rect><circle cx="0" cy="45" r="5.5"></circle></g></g></sc-if>
+<polygon points="{{outerLine}}" fill="none" stroke="{{lineColor}}" stroke-width="{{lineW}}" stroke-dasharray="{{dash}}" class="{{lineClass}}" vector-effect="non-scaling-stroke" stroke-linejoin="round"></polygon>
+<polygon points="{{innerLine}}" fill="none" stroke="{{lineColor}}" stroke-width="{{innerW}}" stroke-dasharray="{{dash}}" stroke-opacity="0.7" class="{{lineClass}}" vector-effect="non-scaling-stroke" stroke-linejoin="round"></polygon>
+<sc-if value="{{selected}}" hint-placeholder-val="{{ true }}">
+<polygon points="{{battleHex}}" fill="none" stroke="#fbf3e2" stroke-width="3" vector-effect="non-scaling-stroke"></polygon>
+</sc-if>
+<sc-if value="{{near}}" hint-placeholder-val="{{ true }}">
+<image href="/_blob/2ccef693d30689dc177a6f56c613f253" x="{{iconA.x}}" y="{{iconA.y}}" width="{{iconSize}}" height="{{iconSize}}"></image>
+<image href="/_blob/3b083ed877df4cd26c87d36485702048" x="{{iconB.x}}" y="{{iconB.y}}" width="{{iconSize}}" height="{{iconSize}}"></image>
+<image href="/_blob/0f7be7acee9c2e18fac3dc7f70763e08" x="{{iconC.x}}" y="{{iconC.y}}" width="{{iconSize}}" height="{{iconSize}}"></image>
+</sc-if>
+<g transform="{{tentAt}}">
+<sc-if value="{{showCamp}}" hint-placeholder-val="{{ true }}"><image href="/_blob/de350809f7ca7f43a8c7709600df5a6e" x="-24" y="-26" width="48" height="48"></image></sc-if>
+<sc-if value="{{near}}" hint-placeholder-val="{{ true }}">
+<rect x="-44" y="22" width="88" height="22" rx="11" fill="#1b2b3a" stroke="#6f9fc4" stroke-width="1.5"></rect>
+<text x="0" y="38" text-anchor="middle" font-size="13" fill="#f4ead7">Rushford</text>
+</sc-if>
+</g>
+<g transform="{{partyAt}}">
+<polygon points="0,-18 18,0 0,18 -18,0" fill="#d9a35a" stroke="#1b1611" stroke-width="2"></polygon>
+<sc-if value="{{near}}" hint-placeholder-val="{{ true }}">
+<text x="0" y="38" text-anchor="middle" font-size="13" fill="#f4ead7" style="paint-order: stroke; stroke: #1b1611; stroke-width: 3px">Rookhollow war party</text>
+</sc-if>
+</g>
+</svg>
+<button onMouseEnter="{{hoverOn}}" onMouseLeave="{{hoverOff}}" onFocus="{{hoverOn}}" onBlur="{{hoverOff}}" onClick="{{toggleSel}}" aria-label="{{hexLabel}}" style="position: absolute; left: {{hitX}}px; top: {{hitY}}px; width: {{hitW}}px; height: {{hitH}}px; background: transparent; border: none; cursor: pointer; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%)"></button>
+<sc-if value="{{hover}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: {{tipX}}px; top: {{tipY}}px; width: 236px; background: #1b1611; border: 1px solid #46372a; border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; color: #f4ead7; box-shadow: 0 6px 18px rgba(0,0,0,.45); pointer-events: none">
+<span style="font-size: 14px; font-weight: 600">{{tipTitle}}</span>
+<span style="font-size: 12px; color: #bdab90">{{tipLine}}</span>
+<span style="font-size: 12px; color: {{tipInk}}">{{tipState}}</span>
+<span style="font-size: 11px; color: #8d7e68">Click the hex: its card lists "Battle this turn · Open ▸"</span>
+</div>
+</sc-if>
+</div>
+
+<div style="flex: 1; display: flex; flex-direction: column; gap: 16px; color: #2b2219">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; letter-spacing: .08em; color: #6b5d4a">PROTOTYPE CONTROLS · NOT IN THE GAME</span>
+<span style="font-size: 13px; color: #4a3f31; line-height: 1.4">Hover Rushford's hex. Click it to toggle the selection outline.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; font-weight: 600">The fight</span>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px">
+<sc-for list="{{states}}" as="s" hint-placeholder-count="4"><button class="{{s.cls}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; font-weight: 600">Zoom</span>
+<div style="display: flex; gap: 4px"><sc-for list="{{lods}}" as="z" hint-placeholder-count="3"><button class="{{z.cls}}" onClick="{{z.pick}}">{{z.label}}</button></sc-for></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45; color: #4a3f31">
+<span style="font-weight: 600; color: #2b2219">How it reads</span>
+<span>The battle is drawn into the hex itself: large faint crossed swords behind everything on it, and a double line just inside the edge. Neither takes a slot, so the band, its label and the corner icons keep their places.</span>
+<span><b>Fighting</b>: red, pulsing, with a faint red wash.</span>
+<span><b>Held</b>: gold, still.</span>
+<span><b>Fallen</b>: dark red over a darkened hex.</span>
+<span><b>Watching</b>: grey and dashed, someone else's fight.</span>
+<span><b>Near</b>: faint swords behind the camp and icons. <b>Far</b>: icons and names drop out, as in the game, and the swords turn solid. <b>Region</b>: hexes are a few pixels, so the battle hex fills with its colour.</span>
+<span>The selection outline sits on the hex edge, so both show at once.</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":700}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { st: 'fighting', lod: 'near', hover: false, sel: false }; }
+  renderVals() {
+    const R = 72, s3 = Math.sqrt(3);
+    const fills = ['#4a3a2a', '#53452f', '#3f4a2a', '#5e4f33', '#344026', '#4d3d2c', '#6a5a3a'];
+    const pts = (cx, cy, r) => [0,1,2,3,4,5].map(i => { const a = Math.PI / 3 * i; return (cx + r * Math.cos(a)).toFixed(1) + ',' + (cy + r * Math.sin(a)).toFixed(1); }).join(' ');
+    const hexes = [];
+    for (let c = -20; c < 28; c++) for (let r = -14; r < 18; r++) {
+      const cx = 60 + c * 1.5 * R, cy = 60 + r * s3 * R + (Math.abs(c) % 2 ? s3 * R / 2 : 0);
+      hexes.push({ points: pts(cx, cy, R), fill: fills[Math.abs(c * 7 + r * 3) % fills.length] });
+    }
+    const cx = 384, cy = 60 + 2 * s3 * R + s3 * R / 2;
+    const { st, lod } = this.state; const near = lod === 'near', far = lod === 'far', region = lod === 'region';
+    const zoom = near ? 1 : far ? 2.2 : 5;
+    const vbW = 880 * zoom, vbH = 652 * zoom, vbX = cx - vbW / 2 + (near ? 40 : 0), vbY = cy - vbH / 2;
+    const P = {
+      fighting: { markOp: 0.3, line: '#e8746a', cls: 'pulse', wash: '#e8746a', washOp: 0.1, washCls: 'wash', dash: '', state: 'Round 2 · still being fought', ink: '#e8746a' },
+      held: { markOp: 0.28, line: '#e0a63c', cls: '', wash: '#e0a63c', washOp: 0, washCls: '', dash: '', state: 'Held · 2 dead, 1 wounded', ink: '#e0a63c' },
+      fallen: { markOp: 0.32, line: '#b4483c', cls: '', wash: '#0b0806', washOp: 0.35, washCls: '', dash: '', state: 'Fallen · 3 dead, 1 wounded', ink: '#e8746a' },
+      watching: { markOp: 0.22, line: '#b8ad9c', cls: '', wash: '#b8ad9c', washOp: 0, washCls: '', dash: '9 6', state: 'Their fight, round 1 · you are watching', ink: '#bdab90' }
+    }[st];
+    const sx = (x) => (x - vbX) / vbW * 880, sy = (y) => (y - vbY) / vbH * 652;
+    const hw = 2 * R / zoom, hh = s3 * R / zoom;
+    const icon = 0.55 * R; const slot = (ox, oy) => ({ x: (cx + R * ox - icon / 2).toFixed(1), y: (cy + R * oy - icon / 2).toFixed(1) });
+    const labels = { fighting: 'Fighting', held: 'Held', fallen: 'Fallen', watching: 'Watching' };
+    return {
+      viewBox: vbX + ' ' + vbY + ' ' + vbW + ' ' + vbH, hexes, near,
+      battleHex: pts(cx, cy, R), washHex: pts(cx, cy, R - 1),
+      outerLine: pts(cx, cy, region ? R : R - 4 * zoom), innerLine: pts(cx, cy, region ? R : R - 11 * zoom),
+      lineColor: P.line, lineClass: P.cls, markAt: 'translate(' + cx + ' ' + cy + ') scale(' + (R / 72).toFixed(3) + ')', markOpacity: near ? P.markOp : 0.85, markClass: P.cls ? (near ? 'mark' : 'markSolid') : '', showMark: !region, showCamp: !region, dash: P.dash, lineW: 5, innerW: 2.5,
+      washColor: region ? P.line : P.wash, washOpacity: region ? 0.8 : far ? Math.max(P.washOp, 0.2) : P.washOp, washClass: region ? (P.cls ? 'fillPulse' : '') : P.washCls,
+      selected: this.state.sel,
+      iconA: slot(-0.61, -0.56), iconB: slot(0.61, -0.56), iconC: slot(-0.78, 0.07), iconSize: icon,
+      tentAt: 'translate(' + cx + ' ' + (cy - 6) + ')', partyAt: 'translate(492 309)',
+      hitX: sx(cx) - hw / 2, hitY: sy(cy) - hh / 2, hitW: hw, hitH: hh,
+      hover: this.state.hover,
+      hoverOn: () => this.setState({ hover: true }), hoverOff: () => this.setState({ hover: false }),
+      toggleSel: () => this.setState({ sel: !this.state.sel }),
+      tipX: sx(cx) + hw / 2 + 8, tipY: sy(cy) - 60,
+      tipTitle: st === 'watching' ? 'Saltreach vs Rookhollow' : 'Battle at Rushford',
+      tipLine: st === 'watching' ? '9 against 10' : '4 militia against 10 of Rookhollow',
+      tipState: P.state, tipInk: P.ink,
+      hexLabel: 'Rushford: battle, ' + P.state,
+      states: ['fighting', 'held', 'fallen', 'watching'].map(k => ({ label: labels[k], cls: 'seg' + (k === st ? ' seg-on' : ''), pick: () => this.setState({ st: k }) })),
+      lods: [['near', 'Near'], ['far', 'Far'], ['region', 'Region']].map(([k, l]) => ({ label: l, cls: 'seg' + (lod === k ? ' seg-on' : ''), pick: () => this.setState({ lod: k }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

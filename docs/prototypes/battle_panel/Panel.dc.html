@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Battle panel with playback</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e9e6df}
+.seg{background:#1d1812;border:1px solid #46372a;color:#bdab90;font:inherit;font-size:13px;padding:0 12px;cursor:pointer;min-height:36px}
+.seg-on{background:#3d3226;color:#fbf3e2;border-color:#a08d6d}
+.kn{width:100%;text-align:left;background:#f6f3ec;border:1px solid #cfc6b6;color:#2b2219;font:inherit;font-size:13px;padding:10px 12px;cursor:pointer;border-radius:4px;min-height:44px}
+.kn-on{background:#2b2219;color:#fbf3e2;border-color:#2b2219}
+.tb{background:#1d1812;border:1px solid #46372a;border-radius:6px;color:#f4ead7;width:40px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.ord{background:#1d1812;border:1px solid #46372a;color:#bdab90;font:inherit;font-size:12px;padding:0 10px;min-height:30px;border-radius:4px;cursor:pointer}
+.ord-on{background:#3d3226;color:#fbf3e2;border-color:#a08d6d}
+.seg-bar{height:14px;transition:width .2s linear}
+input[type=range]{accent-color:#d9a35a}
+</style>
+</helmet>
+<div style="width: 1320px; height: 900px; box-sizing: border-box; display: flex; font-family: 'Noto Sans', system-ui, sans-serif">
+
+<div style="width: 1030px; height: 900px; flex-shrink: 0; background: #2b2219; display: flex; align-items: flex-start; justify-content: center; padding-top: 60px; box-sizing: border-box">
+<div style="width: 860px; background: #1b1611; border: 1px solid #46372a; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.5); color: #f4ead7; display: flex; flex-direction: column">
+
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid #2f261d">
+<span style="font-size: 15px; letter-spacing: .06em">{{title}}</span>
+<button class="tb" aria-label="Close" style="width: 36px; height: 32px"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2L12 12M12 2L2 12" stroke="#f4ead7" stroke-width="1.8"></path></svg></button>
+</div>
+
+<div style="padding: 14px 18px 0; display: flex; flex-direction: column; gap: 10px">
+
+<div style="position: relative; height: 176px; background: #15110d; border: 1px solid #2f261d; border-radius: 6px; padding: 16px; box-sizing: border-box; display: flex; gap: 16px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 15px; color: #9cc0dd">{{youName}}</span><span style="font-size: 12px; color: #8d7e68">{{youMix}}</span></div>
+<div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 34px; line-height: 1">{{youStand}}</span><span style="font-size: 13px; color: #8d7e68">of {{youN}} standing</span><span style="font-size: 15px; color: #e8746a; opacity: {{youFlashOp}}">−{{youFlash}}</span></div>
+<div style="display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: #2f261d" title="{{youTip}}">
+<div class="seg-bar" style="width: {{youStandPct}}%; background: #6f9fc4"></div>
+<div class="seg-bar" style="width: {{youHurtPct}}%; background: #e0a63c"></div>
+<div class="seg-bar" style="width: {{youDeadPct}}%; background: #6b3a32"></div>
+</div>
+<div style="display: flex; gap: 14px; font-size: 13px"><span style="color: {{youDeadInk}}">{{youDead}} dead</span><span style="color: {{youHurtInk}}">{{youHurt}} wounded</span><sc-if value="{{youBroke}}" hint-placeholder-val="{{ false }}"><span style="color: #e8746a">line broke</span></sc-if></div>
+</div>
+
+<div style="width: 110px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px">
+<span style="font-size: 11px; color: #8d7e68; letter-spacing: .1em">ROUND</span>
+<span style="font-size: 34px; color: #e0a63c; line-height: 1">{{roundNo}}</span>
+<span style="font-size: 12px; color: #8d7e68">of {{roundCount}}</span>
+</div>
+
+<div style="flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 12px; color: #8d7e68">{{themMix}}</span><span style="font-size: 15px; color: #e09a7c">{{themName}}</span></div>
+<div style="display: flex; align-items: baseline; gap: 8px; justify-content: flex-end"><span style="font-size: 15px; color: #e8746a; opacity: {{themFlashOp}}">−{{themFlash}}</span><span style="font-size: 13px; color: #8d7e68">of {{themN}} standing</span><span style="font-size: 34px; line-height: 1">{{themStand}}</span></div>
+<div style="display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: #2f261d; justify-content: flex-end" title="{{themTip}}">
+<div class="seg-bar" style="width: {{themDeadPct}}%; background: #6b3a32"></div>
+<div class="seg-bar" style="width: {{themHurtPct}}%; background: #e0a63c"></div>
+<div class="seg-bar" style="width: {{themStandPct}}%; background: #c9714f"></div>
+</div>
+<div style="display: flex; gap: 14px; font-size: 13px; justify-content: flex-end"><sc-if value="{{themBroke}}" hint-placeholder-val="{{ false }}"><span style="color: #e8746a">line broke</span></sc-if><span style="color: {{themDeadInk}}">{{themDead}} dead</span><span style="color: {{themHurtInk}}">{{themHurt}} wounded</span></div>
+</div>
+
+<div style="position: absolute; inset: 0; border-radius: 6px; background: rgba(21,17,13,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; opacity: {{verdictOpacity}}; transition: opacity .5s; pointer-events: none">
+<span style="font-size: 30px; letter-spacing: .04em; color: {{verdictInk}}">{{verdictWord}}</span>
+<span style="font-size: 14px; color: #bdab90">{{verdictSub}}</span>
+<span style="font-size: 14px; color: #f4ead7">{{verdictCost}}</span>
+</div>
+</div>
+
+<div style="height: 22px; font-size: 14px; color: #d8cbb4; text-align: center">{{logLine}}</div>
+
+<div style="display: flex; align-items: center; gap: 8px; padding: 8px 0 12px; border-bottom: 1px solid #2f261d">
+<button class="tb" onClick="{{restart}}" aria-label="Replay from the start"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2v3h3" fill="none" stroke="#f4ead7" stroke-width="1.6"></path></svg></button>
+<button class="tb" onClick="{{toggle}}" aria-label="{{playLabel}}">
+<sc-if value="{{playing}}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" fill="#f4ead7"></rect><rect x="9.5" y="2" width="3.5" height="12" fill="#f4ead7"></rect></svg></sc-if>
+<sc-if value="{{paused}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z" fill="#f4ead7"></path></svg></sc-if>
+</button>
+<button class="tb" onClick="{{skip}}" aria-label="Skip to the result"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l7 6-7 6zM9 2l5 6-5 6" fill="#f4ead7"></path></svg></button>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 0 8px">
+<input type="range" min="0" max="{{total}}" step="10" value="{{t}}" onChange="{{scrub}}" aria-label="Battle timeline" style="width: 100%">
+<div style="display: flex"><sc-for list="{{ticks}}" as="k" hint-placeholder-count="1"><span style="flex: 1; font-size: 11px; color: {{k.ink}}; border-left: 1px solid #46372a; padding-left: 4px">{{k.label}}</span></sc-for></div>
+</div>
+<div style="display: flex" role="group" aria-label="Playback speed">
+<sc-for list="{{speeds}}" as="s" hint-placeholder-count="3"><button class="{{s.cls}}" onClick="{{s.pick}}" aria-pressed="{{s.on}}">{{s.label}}</button></sc-for>
+</div>
+</div>
+
+<div style="height: 26px; display: flex; align-items: center; font-size: 13px; color: {{moraleInk}}; opacity: {{moraleOpacity}}; transition: opacity .5s">{{morale}}</div>
+
+<sc-if value="{{live}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; border-top: 1px solid #2f261d">
+<span style="font-size: 11px; color: #8d7e68; letter-spacing: .1em">YOUR ORDERS FOR NEXT TURN</span>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; gap: 10px">
+<span style="width: 90px; font-size: 13px">{{g.name}}</span>
+<div style="width: 160px; height: 8px; background: #2f261d; border-radius: 4px; overflow: hidden"><div style="height: 8px; width: {{g.share}}%; background: #6f9fc4"></div></div>
+<span style="width: 110px; font-size: 12px; color: #8d7e68">{{g.left}}</span>
+<div style="display: flex; gap: 4px"><sc-for list="{{g.orders}}" as="o" hint-placeholder-count="3"><button class="{{o.cls}}" onClick="{{o.pick}}">{{o.label}}</button></sc-for></div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<div style="height: 12px"></div>
+</div>
+</div>
+</div>
+
+<div style="flex: 1; padding: 24px 20px; display: flex; flex-direction: column; gap: 12px; color: #2b2219; box-sizing: border-box">
+<span style="font-size: 12px; letter-spacing: .08em; color: #6b5d4a">PROTOTYPE CONTROLS · NOT IN THE GAME</span>
+<sc-for list="{{scens}}" as="s" hint-placeholder-count="4"><button class="{{s.cls}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for>
+<div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45; color: #4a3f31">
+<span style="font-weight: 600; color: #2b2219">What changed</span>
+<span>One bar per side, any size: standing, wounded (amber) and dead. The same panel works for 4 against 10 and 110 against 150.</span>
+<span>The big number is who is still standing. Each round's losses flash beside it (−12).</span>
+<span>The panel opens at full size, so nothing jumps. The result lands on the field at the end.</span>
+<span>Playback: restart, play/pause, skip, a timeline marked by round, and 1× 2× 4× Max. Max has no limit: one round a frame, so a short fight shows only its result. The chosen speed is kept.</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sc: 'city', t: 0, playing: true, speed: 1, orders: { army: 'Hold', militia: 'Hold' } }; }
+  componentDidMount() { this.timer = setInterval(() => this.tick(), 50); }
+  componentWillUnmount() { clearInterval(this.timer); }
+  data() {
+    const S = {
+      city: { title: 'BATTLE AT HIGHMERE', you: 'Highmere', youN: 110, youMix: '40 army · 70 militia', them: 'Rookhollow host', themN: 150, themMix: '150 fighting',
+        rounds: [{ y: [6, 9], t: [10, 8], log: 'The host hits the palisade along its whole length.' }, { y: [8, 7], t: [12, 9], log: 'The army holds the gate; the militia gives ground on the west.' }, { y: [5, 10], t: [15, 6], log: 'Highmere\'s spears push them back from the ditch.' }, { y: [3, 4], t: [20, 10], log: 'The host wavers.' }, { y: [1, 2], t: [8, 4], log: 'The host breaks and runs.' }],
+        word: 'HIGHMERE HELD', sub: '110 of yours drove off 150.', ink: '#e0a63c', morale: 'Morale rose 6: they held.', moraleInk: '#94a361', youBroke: false, themBroke: true },
+      rushford: { title: 'BATTLE AT RUSHFORD', you: 'Rushford', youN: 4, youMix: '4 militia', them: 'Rookhollow war party', themN: 10, themMix: '10 fighting',
+        rounds: [{ y: [3, 1], t: [0, 0], log: 'The war party storms the gate. Your militia breaks.' }],
+        word: 'RUSHFORD HAS FALLEN', sub: '4 militia faced 10.', ink: '#e8746a', morale: 'Morale fell 12: the camp was taken.', moraleInk: '#e8746a', youBroke: true, themBroke: false }
+    };
+    if (this.state.sc === 'live') {
+      const b = S.city;
+      return Object.assign({}, b, { rounds: b.rounds.slice(0, 2), word: 'STILL FIGHTING', sub: 'Round 3 is fought next turn. Give your orders below.', morale: '', live: true, youBroke: false, themBroke: false });
+    }
+    return S[this.state.sc];
+  }
+  tick() {
+    if (!this.state.playing) return;
+    const total = this.data().rounds.length * 2400;
+    const t = this.state.speed === 'max' ? Math.min(total, (Math.floor(this.state.t / 2400) + 1) * 2400) : Math.min(total, this.state.t + 50 * this.state.speed);
+    this.setState({ t, playing: t < total });
+  }
+  side(d, which, n, t, RM) {
+    let dead = 0, hurt = 0, flash = 0;
+    const cur = Math.floor(t / RM);
+    d.rounds.forEach((r, ri) => {
+      const [dd, ww] = which === 'y' ? r.y : r.t;
+      const into = t - ri * RM;
+      const f = into <= 0 ? 0 : Math.max(0, Math.min(1, (into - 0.25 * RM) / (0.6 * RM)));
+      const kd = Math.round(dd * f), kw = Math.round(ww * f);
+      dead += kd; hurt += kw;
+      if (ri === cur) flash = kd + kw;
+    });
+    const stand = n - dead - hurt;
+    return { dead, hurt, stand, flash, standPct: 100 * stand / n, hurtPct: 100 * hurt / n, deadPct: 100 * dead / n };
+  }
+  renderVals() {
+    const d = this.data(), RM = 2400, t = this.state.t, N = d.rounds.length, total = N * RM;
+    const done = t >= total;
+    const y = this.side(d, 'y', d.youN, t, RM), th = this.side(d, 't', d.themN, t, RM);
+    const cur = Math.min(N - 1, Math.floor(t / RM));
+    const into = t - cur * RM;
+    const log = done ? d.rounds[N - 1].log : (into > RM * 0.2 ? d.rounds[cur].log : (cur === 0 ? 'They close on the camp.' : ''));
+    const words = (a, b) => a + ' dead, ' + b + ' wounded';
+    const ord = (key, list) => list.map(o => ({ label: o, cls: 'ord' + (this.state.orders[key] === o ? ' ord-on' : ''), pick: () => this.setState({ orders: Object.assign({}, this.state.orders, { [key]: o }) }) }));
+    return {
+      title: d.title, youName: d.you, youMix: d.youMix, themName: d.them, themMix: d.themMix, youN: d.youN, themN: d.themN,
+      youStand: y.stand, themStand: th.stand, youFlash: y.flash, themFlash: th.flash,
+      youFlashOp: !done && y.flash ? 1 : 0, themFlashOp: !done && th.flash ? 1 : 0,
+      youStandPct: y.standPct, youHurtPct: y.hurtPct, youDeadPct: y.deadPct,
+      themStandPct: th.standPct, themHurtPct: th.hurtPct, themDeadPct: th.deadPct,
+      youTip: y.stand + ' standing · ' + words(y.dead, y.hurt), themTip: th.stand + ' standing · ' + words(th.dead, th.hurt),
+      youDead: y.dead, youHurt: y.hurt, themDead: th.dead, themHurt: th.hurt,
+      youDeadInk: y.dead ? '#f4ead7' : '#6b5d4a', youHurtInk: y.hurt ? '#e0a63c' : '#6b5d4a',
+      themDeadInk: th.dead ? '#f4ead7' : '#6b5d4a', themHurtInk: th.hurt ? '#e0a63c' : '#6b5d4a',
+      youBroke: done && d.youBroke, themBroke: done && d.themBroke,
+      roundNo: cur + 1, roundCount: N, logLine: log,
+      verdictOpacity: done ? 1 : 0, verdictWord: d.word, verdictSub: d.sub, verdictInk: d.ink,
+      verdictCost: 'Yours: ' + words(y.dead, y.hurt) + '   ·   Theirs: ' + words(th.dead, th.hurt),
+      morale: d.morale, moraleInk: d.moraleInk || '#bdab90', moraleOpacity: done && d.morale ? 1 : 0,
+      playing: this.state.playing, paused: !this.state.playing, playLabel: this.state.playing ? 'Pause' : 'Play',
+      toggle: () => { if (done) this.setState({ t: 0, playing: true }); else this.setState({ playing: !this.state.playing }); },
+      restart: () => this.setState({ t: 0, playing: true }),
+      skip: () => this.setState({ t: total, playing: false }),
+      scrub: (e) => this.setState({ t: Number(e.target.value), playing: false }),
+      t, total,
+      ticks: d.rounds.map((r, i) => ({ label: 'R' + (i + 1), ink: i === cur ? '#e0a63c' : '#8d7e68' })),
+      speeds: [1, 2, 4, 'max'].map(s => ({ label: s === 'max' ? 'Max' : s + '×', on: s === this.state.speed, cls: 'seg' + (s === this.state.speed ? ' seg-on' : ''), pick: () => this.setState({ speed: s }) })),
+      live: !!d.live,
+      groups: [{ name: 'Army · 40', share: 78, left: '31 standing', orders: ord('army', ['Hold', 'Regroup', 'Retreat']) }, { name: 'Militia · 70', share: 79, left: '55 standing', orders: ord('militia', ['Hold', 'Regroup']) }],
+      scens: [['city', 'Highmere: 110 against 150, five rounds, held'], ['live', 'Highmere: still being fought'], ['rushford', 'Rushford: 4 against 10, one round, falls']].map(([k, l]) => ({ label: l, cls: 'kn' + (this.state.sc === k ? ' kn-on' : ''), pick: () => this.setState({ sc: k, t: 0, playing: true }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

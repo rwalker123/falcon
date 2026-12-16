@@ -42,6 +42,9 @@ const NEGLECT_GRACE_ABSENT_SORT := 9999
 var _band_labor: HudBandLaborState = null
 # The Band/City panel — the orb's expedition/pen jumps reuse its own focus paths.
 var _bandpanel: BandPanelController = null
+## The battle controller's seams, handed in by `HudLayer` (`set_battle_hooks`): `holds(id) -> bool` and `reopen(id) -> bool`. Unset = no fight is held.
+var _battle_holds := Callable()
+var _battle_reopen := Callable()
 
 # --- The one retained HudLayer helper, injected as a Callable (see the class header) ---
 var _herd_label_for_id_fn: Callable
@@ -660,6 +663,17 @@ static func _is_idle_or_falling_row(row: Dictionary) -> bool:
         or kind == HudAttentionVocab.ATTENTION_KIND_LOW_YIELD \
         or kind == HudAttentionVocab.ATTENTION_KIND_SPOILING
 
+func set_battle_hooks(holds: Callable, reopen: Callable) -> void:
+    _battle_holds = holds
+    _battle_reopen = reopen
+
+## The id of the band's last camp battle when `BattleController` still holds it, else `0`.
+func _held_battle_of(entry: Dictionary) -> int:
+    if not MilitiaCard.has_last_battle(entry) or not _battle_holds.is_valid():
+        return 0
+    var id := MilitiaCard.last_battle_id(entry)
+    return id if bool(_battle_holds.call(id)) else 0
+
 func build_band_attention(player_bands: Array, player_expeditions: Array) -> Array:
     var attention: Array = []
     for i in player_bands.size():
@@ -701,9 +715,9 @@ func build_band_attention(player_bands: Array, player_expeditions: Array) -> Arr
                 "owner": entity,
                 "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
                 "label": "%s losing population" % band_name,
-                "detail": _decline_reason(turns, morale, morale_cause, last_emigrated, x, y, short),
+                "detail": _decline_reason(turns, morale, morale_cause, last_emigrated, x, y, short, entry),
                 "x": x, "y": y,
-            })
+            }.merged(_battle_subject(entry)))
         # Producer 3 — idle labor: working-age workers unassigned (amber/warn). Supersedes
         # the old activity==idle alert (a worker count is more actionable than a state flag).
         # The SAME idle the People bar and its idle card state (`HudBandLaborState.people_idle`:
@@ -830,7 +844,12 @@ func build_dealing_attention() -> Array:
 ## exact expedition so its drawer opens and the panel band isn't hijacked) rather than a second,
 ## weaker jump that would only recenter the hex and auto-select whatever occupant sits on it. Every
 ## other producer (band-located) keeps the plain recenter.
-func on_turn_orb_focus(x: int, y: int) -> void:
+func on_turn_orb_focus(x: int, y: int, kind: String = "", subject: int = TurnOrb.PANEL_SUBJECT_NONE) -> void:
+    # ONLY the losing-population row whose reason is a fight carries a battle (as its panel subject), so only it opens the battle
+    # panel; every other row on the band's tile keeps its own jump, and a battle that is gone recentres as any row does.
+    if kind == HudAttentionVocab.ATTENTION_KIND_LOSING_POPULATION and subject != TurnOrb.PANEL_SUBJECT_NONE \
+            and _battle_reopen.is_valid() and bool(_battle_reopen.call(subject)):
+        return
     var exp := _awaiting_expedition_at(x, y)
     if not exp.is_empty():
         _bandpanel.select_expedition(int(exp.get("entity", -1)), x, y)
@@ -1262,8 +1281,21 @@ func _awaiting_expedition_at(x: int, y: int) -> Dictionary:
 ## **`starving` IS ASKED OF THE SHORTFALL FIRST.** A band that came short of its meal is shrinking of
 ## hunger whatever its runway reads — the hand-to-mouth band's runway can sit above the threshold on a
 ## positive average rate while people die of the meal they could not eat.
+## The held battle that cost this band people, or 0: the decline row's reason is that fight, and the row carries its id.
+func _battle_loss_of(band: Dictionary) -> int:
+    var battle := _held_battle_of(band)
+    return battle if battle != 0 and MilitiaCard.last_battle_killed(band) > 0 else 0
+
+## The decline row's battle, as the panel subject the orb hands back on Jump (`{}` when the reason is not a fight).
+func _battle_subject(band: Dictionary) -> Dictionary:
+    var battle := _battle_loss_of(band)
+    return {HudAttentionVocab.ATTENTION_PANEL_SUBJECT: battle} if battle != 0 else {}
+
 func _decline_reason(turns: float, morale: float, morale_cause: int, last_emigrated: int,
-        x: int, y: int, short_of_food: bool = false) -> String:
+        x: int, y: int, short_of_food: bool = false, band: Dictionary = {}) -> String:
+    if _battle_loss_of(band) != 0:
+        return HudAttentionVocab.DECLINE_REASON_BATTLE_FORMAT % [MilitiaCard.last_battle_killed(band),
+            HudFormat.band_name(band), HudBattleVocab.turn_stamp(MilitiaCard.last_battle_turn(band))]
     if short_of_food:
         return HudAttentionVocab.DECLINE_REASON_STARVING
     if BandFoodStatus.is_limited(turns) and turns < BandFoodStatus.critical_turns():

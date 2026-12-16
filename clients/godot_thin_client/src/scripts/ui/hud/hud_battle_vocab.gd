@@ -24,6 +24,19 @@ const MILITIA_SHORT_KEY := "militia_short"
 const ARMY_SKILL_TIER_KEY := "army_skill_tier"
 const MILITIA_SKILL_TIER_KEY := "militia_skill_tier"
 
+## **THE BAND'S LAST CAMP BATTLE** (#975): whether it fought one, which, the sim tick of its latest round, the camp side's whole
+## count of dead and wounded (groups plus the hidden people -- the battle panel's "yours" cost line), the militia group's alone,
+## the turn the wounded are back, and the militia the muster would call if the camp were attacked now.
+const HAS_LAST_BATTLE_KEY := "has_last_battle"
+const LAST_BATTLE_ID_KEY := "last_battle_id"
+const LAST_BATTLE_TURN_KEY := "last_battle_turn"
+const LAST_BATTLE_KILLED_KEY := "last_battle_killed"
+const LAST_BATTLE_WOUNDED_KEY := "last_battle_wounded"
+const LAST_BATTLE_MILITIA_KILLED_KEY := "last_battle_militia_killed"
+const LAST_BATTLE_MILITIA_WOUNDED_KEY := "last_battle_militia_wounded"
+const LAST_BATTLE_HEAL_TURN_KEY := "last_battle_heal_turn"
+const MILITIA_CAN_ANSWER_KEY := "militia_can_answer"
+
 # ---- The wire: the `battles` section (`dict/battles.rs`) -------------------------------------------
 
 const BATTLES_KEY := "battles"
@@ -88,6 +101,44 @@ const MILITIA_LEVIED_FORMAT := "%d of %s's people serve as soldiers, levied by %
 const MILITIA_LEVIED_ONE_FORMAT := "1 of %s's people serves as a soldier, levied by %s."
 const MILITIA_LEVY_UNNAMED := "the tribe"
 const MILITIA_EQUIPMENT_TITLE := "MILITIA EQUIPMENT"
+
+# ---- The Militia card's loss line, shortfall and tooltips (#975) ------------------------------------------------
+
+## **THE FIGHT CHIP** (a pill link on the card while the battle is held): `T5`, `12 dead`, `8 wounded`, `›`, a part that is 0 dropped.
+## Its tooltip is the whole sentence: `Fight at the gates, turn 5: 12 dead, 8 wounded (back in 3 turns). Open the battle.`
+const FIGHT_CHIP_NODE := "MilitiaFightChip"
+const FIGHT_CHIP_ARROW := "›"
+const FIGHT_CHIP_TIP_FORMAT := "Fight at the gates, turn %d%s. Open the battle."
+const FIGHT_CHIP_TIP_LOSSES_FORMAT := ": %s%s"
+const FIGHT_CHIP_BACK_FORMAT := " (back in %d turns)"
+const FIGHT_CHIP_BACK_ONE := " (back in 1 turn)"
+## The title row's ⓘ: the card's description, and from the turn after a fight `Last fight (T5): 12 dead, 8 wounded.`
+const MILITIA_INFO_NODE := "MilitiaInfo"
+const MILITIA_INFO_GLYPH := "i"
+const MILITIA_LAST_FIGHT_FORMAT := " Last fight (%s): %s."
+## The number is the setting alone and can be typed (`MilitiaCount`); the bar under it is the share who can answer and the
+## hatched amber share who cannot, and `N ready` shows only when some cannot.
+const MILITIA_COUNT_NODE := "MilitiaCount"
+const MILITIA_ANSWER_BAR_NODE := "MilitiaAnswerBar"
+const MILITIA_READY_NODE := "MilitiaReady"
+const MILITIA_READY_FORMAT := "%d ready"
+const MILITIA_ALL_ANSWER_FORMAT := "All %d can answer."
+const SHORTFALL_TOOLTIP_FORMAT := "Not every worker set can answer the call: %s."
+const SHORTFALL_TOOLTIP_FALLBACK := "fewer working people in camp than the setting"
+const SHORTFALL_CAUSE_WOUNDED_FORMAT := "%d wounded"
+const SHORTFALL_CAUSE_UNFIT_FORMAT := "%d unfit to fight"
+const SHORTFALL_CAUSE_AWAY_FORMAT := "%d away on parties"
+const SHORTFALL_CAUSE_WARRIORS_FORMAT := "%d serving as warriors"
+const SHORTFALL_CAUSE_SEPARATOR := ", "
+## The PEOPLE block's line while the battle is held: `−6 workers: fell at Rushford (T2)`.
+const PEOPLE_LOSS_FORMAT := "−%d workers: fell at %s (%s)"
+const PEOPLE_LOSS_ONE_FORMAT := "−1 worker: fell at %s (%s)"
+const PEOPLE_LOSS_NODE := "BattleLossRow"
+const PEOPLE_LOSS_TOOLTIP := "The camp's whole loss in its last fight. The dead were workers, so there are fewer hands at work."
+
+## The turn stamp the event feed uses for a tick (`T2`): `last_battle_turn` is that tick.
+static func turn_stamp(tick: int) -> String:
+	return HudEventVocab.TURN_STAMP_FORMAT % tick
 const WAR_PARTY_BUTTON := "War party…"
 const WAR_PARTY_TOOLTIP := "Send some of the militia to raid another people's band. They do no work while away."
 const WAR_PARTY_TITLE := "WAR PARTY"
@@ -169,6 +220,13 @@ const BATTLE_HAS_ATTACKER_FACTION_KEY := "has_attacker_faction"
 const BATTLE_ATTACKER_UNIT_KEY := "attacker_unit"
 const BATTLE_ATTACKER_NAME_KEY := "attacker_name"
 ## Where a battle is fought: "camp" or "field" (a battle in the open: camp 0, no army/militia groups).
+## An onlooker's two names: the camp band's people (valid when `has_camp_faction`) and the camp band's name.
+const BATTLE_CAMP_FACTION_KEY := "camp_faction"
+const BATTLE_HAS_CAMP_FACTION_KEY := "has_camp_faction"
+const BATTLE_CAMP_NAME_KEY := "camp_name"
+## The camp's hex, valid when `has_camp_faction`.
+const BATTLE_CAMP_X_KEY := "camp_x"
+const BATTLE_CAMP_Y_KEY := "camp_y"
 const BATTLE_SITE_KEY := "site_kind"
 const BATTLE_FIELD_X_KEY := "field_x"
 const BATTLE_FIELD_Y_KEY := "field_y"
@@ -248,8 +306,7 @@ const BATTLE_TITLE := "BATTLE AT THE CAMP"
 ## A battle against a people's camp is titled by the camp, whoever marched.
 const BATTLE_TITLE_FORMAT := "BATTLE AT %s"
 const BATTLE_CAMP_FALLBACK_FORMAT := "Band %d"
-## `Hill Host: 14, strength 21`: the attackers' soldiers and their summed Strength (the groups' sim `strength`).
-const BATTLE_HEADER_FORMAT := "%s: %d, strength %s"
+## The sim's per-group `strength` (soldiers times their Readiness-weighted Strength), summed into a side's strength in the field box.
 const GROUP_STRENGTH_KEY := "strength"
 ## Retired as the row's label ("Holding", `HudCampStoryVocab.BATTLE_HOLDING`); kept for the tooltip-free callers.
 const BATTLE_WHERE_FRONT := "Holding"
@@ -265,8 +322,6 @@ const BATTLE_FIELD_THEIR_FORCE := "Their force"
 const BATTLE_FIELD_WON := "You won the field"
 const BATTLE_FIELD_LOST := "Beaten in the open"
 const BATTLE_FIELD_SPARED := "Both sides broke — the field is left"
-const BATTLE_SUMMARY_FORMAT := "%d rounds · you lost %d · they lost %d"
-const BATTLE_SUMMARY_ONE_ROUND := "1 round · you lost %d · they lost %d"
 const BATTLE_BAR_TOOLTIP_FORMAT := "%s: %d of %d still fighting (%d wounded, %d dead).\nThe bar is the group as it started: standing, wounded, dead."
 const BATTLE_BAR_TOOLTIP_BREAK_FORMAT := "\nThe white tick is where it breaks: after losing %d."
 const BATTLE_BROKEN_TOOLTIP_OURS := "Broken: too many lost to hold the front. Gone home to rebuild."
@@ -280,7 +335,7 @@ const BATTLE_MARK_BROKEN := "broken"
 const BATTLE_MARK_PURSUE := "pursue"
 const BATTLE_MARK_BROKEN_GLYPH := "✕"
 const BATTLE_MARK_PURSUE_GLYPH := "»"
-const BATTLE_WIDTH := 560.0
+const BATTLE_WIDTH := 760.0
 const BATTLE_ROW_SEPARATION := 6
 const BATTLE_ROW_LABEL_WIDTH := 96.0
 const BATTLE_WHERE_WIDTH := 40.0
@@ -311,7 +366,6 @@ const BATTLE_TAG_SURPRISED_TOOLTIP := "The attackers weren't seen coming: half t
 const BATTLE_TAG_CAUGHT_UNREADY := "Caught them unready"
 const BATTLE_TAG_CAUGHT_UNREADY_TOOLTIP := "They were caught unready: only part of their force fought round 1, and those who did landed fewer blows."
 const BATTLE_TAG_FONT_SIZE := 11
-const BATTLE_HEADER_SEPARATION := 10
 const BATTLE_DETAIL_SEPARATION := 2
 
 # ---- Group identity (a pack, the camp's army or militia, or a unit) ---------------------------------------

@@ -72,6 +72,8 @@ signal open_borders_requested(payload: Dictionary)
 # The tribe page's guard line was pressed: open the order of battle. Relayed to HudLayer's order-of-battle controller.
 ## The tribe page's guard link: the unit the order of battle opens on.
 signal order_of_battle_requested(unit_id: int)
+## A fight's link was pressed (the Militia card's loss line): open that battle's panel. `HudLayer` relays it to `BattleController.reopen`.
+signal battle_requested(battle_id: int)
 # The militia card's count stepper (`{ faction, band_id, militia }`, spelled by `Main.format_warrior_settings`) and its
 # war party form (`{ verb: war_party, faction, band_id, warriors, target_band, food? }`, spelled by
 # `Main.format_unit_order`): both relayed by HudLayer.
@@ -179,6 +181,8 @@ signal knowledge_requested
 signal band_verb_opened(mission: String)
 
 # --- Collaborators handed in by HudLayer (the SAME instances it holds) ---
+# `Callable(battle_id) -> bool`: whether that battle is still held (`BattleController.holds`), handed in by `HudLayer`. Unset = nothing is held.
+var _battle_holds := Callable()
 var _band_labor: HudBandLaborState = null
 # The party compose's quarry + autofill one-shots live on the shared compose state.
 var _compose: ComposeState = null
@@ -918,7 +922,7 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
     # THE OCCUPIED BANNER comes first: an enemy unit holds this camp and decides its fate on a clock.
     var occupation := _occupation_of(band)
     if not occupation.is_empty():
-        col.add_child(CampAftermathCard.build_occupied_banner(occupation, _band_labor.current_turn()))
+        col.add_child(OccupiedBanner.build_banner(occupation, _band_labor.current_turn()))
     # The leader block is first among the band's own blocks (#859).
     if with_vitals:
         var leader := _build_leader_block(band)
@@ -1242,6 +1246,9 @@ func _build_people_block(band: Dictionary) -> VBoxContainer:
     var wounds := _build_wounds_row(band)
     if wounds != null:
         block.add_child(wounds)
+    var battle_loss := _build_battle_loss_row(band)
+    if battle_loss != null:
+        block.add_child(battle_loss)
     if idle > 0:
         block.add_child(HudWidgets.build_idle_card(HudWorkVocab.IDLE_CARD_NUMBER_FORMAT % idle,
             HudWorkVocab.IDLE_CARD_REASON_BAND))
@@ -1281,6 +1288,28 @@ func _build_heart_rows(band: Dictionary) -> VBoxContainer:
         rows.add_child(_heart_row_label(HudWorkVocab.HEART_BOND_FORMAT % meter
             + HudWorkVocab.HEART_SEGMENT_SEPARATOR + seen, HudStyle.INK_DIM, tooltip))
     return rows
+
+## Whether the band's last camp battle is still this turn's: it has one and `BattleController` still holds it.
+func _last_battle_held(band: Dictionary) -> bool:
+    return MilitiaCard.has_last_battle(band) and _battle_holds.is_valid() \
+        and bool(_battle_holds.call(MilitiaCard.last_battle_id(band)))
+
+func set_battle_holds_provider(provider: Callable) -> void:
+    _battle_holds = provider
+
+## **THE CAMP'S LOSS IN WORK** (#975): ONE amber line under the PEOPLE key while the battle is held, the band's whole count of dead
+## (the battle panel's "yours" cost line) -- fewer hands at work that turn. Null when nothing fell or the turn has moved on.
+func _build_battle_loss_row(band: Dictionary) -> Label:
+    var killed := MilitiaCard.last_battle_killed(band)
+    if killed <= 0 or not _last_battle_held(band):
+        return null
+    var stamp := HudBattleVocab.turn_stamp(MilitiaCard.last_battle_turn(band))
+    var band_name := HudFormat.band_name(band)
+    var text := HudBattleVocab.PEOPLE_LOSS_ONE_FORMAT % [band_name, stamp] if killed == 1 \
+        else HudBattleVocab.PEOPLE_LOSS_FORMAT % [killed, band_name, stamp]
+    var row := _heart_row_label(text, HudStyle.WARN, HudBattleVocab.PEOPLE_LOSS_TOOLTIP)
+    row.name = HudBattleVocab.PEOPLE_LOSS_NODE
+    return row
 
 ## **THE BAND'S WOUNDED** (`docs/plan_battles.md`, "Scouts and wounds"): ONE amber line under the PEOPLE key, the
 ## wire's three counts with a short phrase each. Null when all three are 0 (nothing to say).
@@ -1651,39 +1680,46 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
         col.add_child(hint_label)
     return card
 
-## **THE MILITIA CARD** (`docs/plan_battles.md`, "Governments raise soldiers"): a band has no soldiers, only its
-## militia. Name · the count stepper with the amber `⚠ N short of weapons` alert beside it (pressing it opens the
-## militia's equipment grid) · the militia's skill · one line naming who levies soldiers from the band · the hint ·
-## `War party…` for a band in no tribe. The count is the band's own setting (`warrior_settings militia=<n>`), sent
-## one step per press; the cohort carries the answer back.
+## **THE MILITIA CARD** (`docs/plan_battles.md`, "Governments raise soldiers"): a band has no soldiers, only its militia.
+## Title row (`Militia` and an ⓘ holding the description, and from the turn after a fight the last fight's losses) · the
+## stepper, whose number is the setting ALONE and can be TYPED (Enter or leaving the field commits, clamped to the working-age
+## cap; one `militia_requested` either way) · the answer bar (who can answer, then an amber hatched share who cannot, with
+## `N ready` in amber only when short) · the FIGHT CHIP while the battle is held · the militia's skill · one line naming who
+## levies soldiers from the band · `War party…` for a band in no tribe. The count is the band's own setting
+## (`warrior_settings militia=<n>`); the cohort carries the answer back.
 func _build_militia_card(band: Dictionary) -> PanelContainer:
     var card := PanelContainer.new()
     card.name = "MilitiaCard"
     card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     card.size_flags_vertical = Control.SIZE_FILL
     card.add_theme_stylebox_override("panel", HudStyle.role_card_stylebox())
-    card.tooltip_text = HudBattleVocab.MILITIA_COUNT_TOOLTIP
+    var held := _last_battle_held(band)
     var col := VBoxContainer.new()
     col.add_theme_constant_override("separation", HudWorkVocab.ROLE_CARD_SEPARATION)
     card.add_child(col)
-    var title := Label.new()
-    title.text = HudBattleVocab.MILITIA_CARD_TITLE
-    title.add_theme_font_size_override("font_size", HudWorkVocab.ROLE_CARD_NAME_FONT_SIZE)
-    title.add_theme_color_override("font_color", HudStyle.INK)
-    col.add_child(title)
+    col.add_child(_build_militia_title_row(MilitiaCard.info_tooltip(band, held)))
     var count := MilitiaCard.militia_of(band)
     var cap := MilitiaCard.working_age_of(band)
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     var faction := int(band.get("faction", HudConst.PLAYER_FACTION_ID))
+    var set_militia := func(n: int) -> void:
+        militia_requested.emit({"faction": faction, "band_id": band_id, "militia": clampi(n, 0, cap)})
     var stepper := HBoxContainer.new()
     stepper.name = "MilitiaStepper"
     stepper.alignment = BoxContainer.ALIGNMENT_CENTER
     stepper.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    HudWidgets.add_stepper_controls(stepper, count, count < cap,
-        func(n: int) -> void:
-            militia_requested.emit({"faction": faction, "band_id": band_id, "militia": clampi(n, 0, cap)}),
-        false, {}, HudWorkVocab.STEPPER_NO_IDLE_REASON)
+    var value_label := HudWidgets.add_stepper_controls(stepper, count, count < cap, set_militia, false, {},
+        HudWorkVocab.STEPPER_NO_IDLE_REASON)
+    var slot := value_label.get_index()
+    stepper.remove_child(value_label)
+    value_label.queue_free()
+    var number := _build_militia_number(count, cap, set_militia)
+    stepper.add_child(number)
+    stepper.move_child(number, slot)
     col.add_child(stepper)
+    col.add_child(_build_militia_answer(band))
+    if held:
+        col.add_child(_build_fight_chip(band))
     var short := MilitiaCard.short_of(band)
     if short > 0:
         var alert := Button.new()
@@ -1701,15 +1737,11 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
         var levied_label := HudWidgets.alloc_hint_label(levied)
         levied_label.name = "MilitiaLevied"
         col.add_child(levied_label)
-    var hint := HudBattleVocab.MILITIA_CARD_HINT
-    var threat := _band_predator_threat_present(band)
-    if threat:
-        hint = HudWorkVocab.WARRIOR_THREAT_ALERT_FORMAT % count
-    var hint_label := HudWidgets.alloc_hint_label(hint)
-    if threat:
-        hint_label.add_theme_color_override("font_color", HudStyle.THREAT_ACCENT)
-    hint_label.custom_minimum_size = Vector2(0.0, HudWorkVocab.ROLE_CARD_HINT_HEIGHT)
-    col.add_child(hint_label)
+    if _band_predator_threat_present(band):
+        var threat_label := HudWidgets.alloc_hint_label(HudWorkVocab.WARRIOR_THREAT_ALERT_FORMAT % count)
+        threat_label.add_theme_color_override("font_color", HudStyle.THREAT_ACCENT)
+        threat_label.custom_minimum_size = Vector2(0.0, HudWorkVocab.ROLE_CARD_HINT_HEIGHT)
+        col.add_child(threat_label)
     if not HudBandLaborState.in_tribe(band):
         var party := Button.new()
         party.name = "WarPartyButton"
@@ -1718,12 +1750,160 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
         party.disabled = count <= 0
         party.focus_mode = Control.FOCUS_NONE
         HudStyle.apply_button(party, "ghost")
+        # The Scouting card's kit picker's size: the shared compact stepper font and padding.
+        HudWidgets.compact(party, HudWorkVocab.WORK_STEPPER_FONT_SIZE, HudWorkVocab.WORK_STEPPER_PADDING_V)
         party.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
         party.pressed.connect(func() -> void:
             MilitiaCard.open_war_party(_host, band,
                 func(people: int, food: int) -> void: _arm_war_party_pick(band, people, food)))
         col.add_child(party)
     return card
+
+## The title row: `Militia` and the round ⓘ whose tooltip is the card's description.
+func _build_militia_title_row(info: String) -> Control:
+    var row := HBoxContainer.new()
+    row.name = "MilitiaTitleRow"
+    var title := Label.new()
+    title.text = HudBattleVocab.MILITIA_CARD_TITLE
+    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    title.add_theme_font_size_override("font_size", HudWorkVocab.ROLE_CARD_NAME_FONT_SIZE)
+    title.add_theme_color_override("font_color", HudStyle.INK)
+    row.add_child(title)
+    var badge := PanelContainer.new()
+    badge.name = HudBattleVocab.MILITIA_INFO_NODE
+    badge.custom_minimum_size = Vector2(HudWorkVocab.MILITIA_INFO_SIZE, HudWorkVocab.MILITIA_INFO_SIZE)
+    badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    badge.mouse_filter = Control.MOUSE_FILTER_STOP
+    badge.tooltip_text = info
+    var ring := StyleBoxFlat.new()
+    ring.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+    ring.border_color = HudStyle.INK_FAINT
+    ring.set_border_width_all(1)
+    ring.set_corner_radius_all(int(HudWorkVocab.MILITIA_INFO_SIZE * 0.5))
+    badge.add_theme_stylebox_override("panel", ring)
+    var glyph := Label.new()
+    glyph.text = HudBattleVocab.MILITIA_INFO_GLYPH
+    glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    glyph.add_theme_font_size_override("font_size", HudWorkVocab.MILITIA_INFO_FONT_SIZE)
+    glyph.add_theme_color_override("font_color", HudStyle.INK_DIM)
+    badge.add_child(glyph)
+    row.add_child(badge)
+    return row
+
+## **THE NUMBER IS A FIELD** (`MilitiaCount`): the setting alone, digits only, committed on Enter or on leaving it, clamped to
+## `cap`, and sent through the same callable as the buttons. A `LineEdit` holding focus is what `TextEntryFocus` reads, so typing
+## here never moves the map (`.claude/rules/client/keyboard-arbiter.md`).
+func _build_militia_number(count: int, cap: int, send: Callable) -> LineEdit:
+    var field := LineEdit.new()
+    field.name = HudBattleVocab.MILITIA_COUNT_NODE
+    field.text = str(count)
+    field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+    field.custom_minimum_size = Vector2(HudWorkVocab.MILITIA_NUMBER_WIDTH, 0.0)
+    field.max_length = HudWorkVocab.MILITIA_NUMBER_MAX_DIGITS
+    field.select_all_on_focus = true
+    # The Scouting stepper's value is a plain Label at the theme's size; this field wears the same size and ink (and, through
+    # `apply_line_edit`, the buttons' own vertical padding) so the two stepper rows are one height.
+    HudStyle.apply_line_edit(field)
+    field.add_theme_color_override("font_color", HudStyle.INK if count > 0 else HudStyle.INK_FAINT)
+    # The last value this field sent, so Enter (which commits, then releases focus, which commits again) sends once.
+    var sent := [count]
+    var commit := func() -> void:
+        var typed := field.text.strip_edges()
+        var value := clampi(int(typed) if typed.is_valid_int() else sent[0], 0, cap)
+        field.text = str(value)
+        if value != sent[0]:
+            sent[0] = value
+            send.call(value)
+    field.text_changed.connect(func(text: String) -> void:
+        var digits := ""
+        for character in text:
+            if character >= "0" and character <= "9":
+                digits += character
+        if digits != text:
+            var caret := field.caret_column
+            field.text = digits
+            field.caret_column = mini(caret, digits.length()))
+    field.text_submitted.connect(func(_text: String) -> void:
+        commit.call()
+        field.release_focus())
+    field.focus_exited.connect(func() -> void: commit.call())
+    return field
+
+## The bar under the stepper (who can answer, then the amber hatched share who cannot), with `N ready` in amber only when short.
+func _build_militia_answer(band: Dictionary) -> Control:
+    var box := VBoxContainer.new()
+    box.name = HudBattleVocab.MILITIA_ANSWER_BAR_NODE
+    box.mouse_filter = Control.MOUSE_FILTER_STOP
+    box.add_theme_constant_override("separation", HudWorkVocab.ROLE_CARD_SEPARATION)
+    box.tooltip_text = MilitiaCard.answer_tooltip(band, _band_labor.band_party_workers(band),
+        int(_band_labor.effective_role_workers(band, HudConst.LABOR_KIND_WARRIOR)["workers"]))
+    var shares := MilitiaCard.answer_shares(band)
+    var bar := MilitiaCard.AnswerBar.new()
+    bar.ready_share = float(shares[0])
+    bar.short_share = float(shares[1])
+    bar.mouse_filter = Control.MOUSE_FILTER_PASS
+    box.add_child(bar)
+    if MilitiaCard.is_short_to_answer(band):
+        var ready := Label.new()
+        ready.name = HudBattleVocab.MILITIA_READY_NODE
+        ready.text = HudBattleVocab.MILITIA_READY_FORMAT % MilitiaCard.can_answer_of(band)
+        ready.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        ready.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        ready.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+        ready.add_theme_color_override("font_color", HudStyle.WARN)
+        box.add_child(ready)
+    return box
+
+## **THE FIGHT CHIP**, only while the battle is held: a pill link `⚔ T5 · 12 dead · 8 wounded · ›` (a part that is 0 dropped)
+## that opens the battle panel; its tooltip is the whole sentence.
+func _build_fight_chip(band: Dictionary) -> Control:
+    var chip := Button.new()
+    chip.name = HudBattleVocab.FIGHT_CHIP_NODE
+    chip.focus_mode = Control.FOCUS_NONE
+    chip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    chip.tooltip_text = MilitiaCard.fight_chip_tooltip(band, _band_labor.current_turn())
+    var pill := HudStyle.chip_stylebox(HudStyle.LINE)
+    pill.set_corner_radius_all(HudWorkVocab.MILITIA_CHIP_RADIUS)
+    var hover := pill.duplicate() as StyleBoxFlat
+    hover.border_color = HudStyle.WARN
+    for style_name in ["normal", "pressed", "focus", "disabled"]:
+        chip.add_theme_stylebox_override(style_name, pill)
+    chip.add_theme_stylebox_override("hover", hover)
+    var content := HBoxContainer.new()
+    content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    content.add_theme_constant_override("separation", HudWorkVocab.MILITIA_CHIP_SEPARATION)
+    content.alignment = BoxContainer.ALIGNMENT_CENTER
+    var glyph := MilitiaCard.CrossedSwordsGlyph.new()
+    glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    content.add_child(glyph)
+    for part_variant in MilitiaCard.fight_chip_parts(band):
+        var part: Dictionary = part_variant
+        var label := Label.new()
+        label.text = String(part["text"])
+        label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        label.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+        label.add_theme_color_override("font_color", part["ink"] as Color)
+        content.add_child(label)
+    var arrow := Label.new()
+    arrow.text = HudBattleVocab.FIGHT_CHIP_ARROW
+    arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    arrow.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+    arrow.add_theme_color_override("font_color", HudStyle.INK_DIM)
+    content.add_child(arrow)
+    chip.add_child(content)
+    # The content sits INSIDE the pill: inset by the pill's own margins, every child centred on the row's middle.
+    content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    content.offset_left = pill.content_margin_left
+    content.offset_right = -pill.content_margin_right
+    content.offset_top = pill.content_margin_top
+    content.offset_bottom = -pill.content_margin_bottom
+    chip.custom_minimum_size = content.get_combined_minimum_size() + pill.get_minimum_size()
+    var battle_id := MilitiaCard.last_battle_id(band)
+    chip.pressed.connect(func() -> void: battle_requested.emit(battle_id))
+    return chip
 
 ## **A WAR PARTY'S TARGET IS PICKED ON THE MAP**: arms the one verb pick under the raid mission. The click on a
 ## sighted army (in sight now, `ArmyTree.sighted_in_sight_at`, the same hit test March on... uses) sends the `unit=`

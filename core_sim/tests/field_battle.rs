@@ -219,6 +219,49 @@ fn units_that_meet_mid_route_fight_in_the_open() {
     assert!(!battle.groups[0].holds_side && battle.groups[1].holds_side);
 }
 
+/// **One count in the open (#974).** Each people gets one `battle_round` line carrying its own dead
+/// and wounded and the other side's, whole; one side's `theirs_*` is the other's own figures, and
+/// the lines add up to the battle's group ledgers. A field battle has no hidden people.
+#[test]
+fn a_field_battle_states_one_count_for_each_people() {
+    use core_sim::CommandEventLog;
+    let mut rig = rig(GAP_ADJACENT);
+    send_both(&mut rig);
+    run_turn(&mut rig.app);
+    let battle = field_battles(&rig.app).remove(0);
+    assert_eq!((battle.hidden_killed, battle.hidden_wounded), (0.0, 0.0));
+    let token = |detail: &str, key: &str| -> u32 {
+        detail
+            .split_whitespace()
+            .find_map(|t| t.strip_prefix(&format!("{key}=")))
+            .unwrap_or_else(|| panic!("{key}= in {detail}"))
+            .parse()
+            .unwrap_or_else(|_| panic!("{key}= is whole in {detail}"))
+    };
+    let lines: Vec<(FactionId, String)> = rig
+        .app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|e| e.kind.as_str() == "battle_round" && e.tick == battle.started_turn)
+        .map(|e| (e.faction, e.detail.clone().unwrap_or_default()))
+        .collect();
+    let of = |people: FactionId| -> &String {
+        &lines
+            .iter()
+            .find(|(f, _)| *f == people)
+            .unwrap_or_else(|| panic!("a line for {people:?}: {lines:?}"))
+            .1
+    };
+    let (mine, theirs) = (of(PLAYER), of(RIVAL));
+    assert_eq!(token(mine, "killed"), token(theirs, "theirs_killed"));
+    assert_eq!(token(mine, "wounded"), token(theirs, "theirs_wounded"));
+    assert_eq!(token(theirs, "killed"), token(mine, "theirs_killed"));
+    assert_eq!(token(theirs, "wounded"), token(mine, "theirs_wounded"));
+    let ledger: u32 = battle.groups.iter().map(|g| g.killed).sum::<f32>().round() as u32;
+    assert_eq!(token(mine, "killed") + token(theirs, "killed"), ledger);
+}
+
 #[test]
 fn two_hexes_apart_is_not_contact() {
     let mut rig = rig(GAP_TWO_APART);
@@ -325,7 +368,50 @@ fn a_field_battle_survives_a_checkpoint_and_reaches_both_peoples() {
         );
     }
     let third = frame_for(&mut rig.app, THIRD);
-    assert!(third.battles.is_empty(), "a third people never sees it");
+    assert!(
+        third.battles.is_empty(),
+        "a third people that cannot see it gets nothing"
+    );
+}
+
+/// **An onlooker gets a battle in the open (#988)** exactly when the field hex is `Active` on its map;
+/// the frame names the fight as a field battle with no camp side.
+#[test]
+fn a_third_people_that_can_see_the_field_receives_the_battle() {
+    let mut rig = rig(GAP_ADJACENT);
+    send_both(&mut rig);
+    run_turn(&mut rig.app);
+    let BattleSite::Field { tile } = field_battles(&rig.app)[0].site else {
+        unreachable!()
+    };
+    assert!(frame_for(&mut rig.app, THIRD).battles.is_empty());
+
+    // A hex beside the field is not the field.
+    let (width, height) = {
+        let registry = rig.app.world.resource::<TileRegistry>();
+        (registry.width, registry.height)
+    };
+    let beside = UVec2::new((tile.x + 2) % width, tile.y);
+    rig.app
+        .world
+        .resource_mut::<core_sim::VisibilityLedger>()
+        .ensure_faction(THIRD, width, height)
+        .mark_active(beside.x, beside.y, 0);
+    assert!(frame_for(&mut rig.app, THIRD).battles.is_empty());
+
+    rig.app
+        .world
+        .resource_mut::<core_sim::VisibilityLedger>()
+        .ensure_faction(THIRD, width, height)
+        .mark_active(tile.x, tile.y, 0);
+    let frame = frame_for(&mut rig.app, THIRD);
+    let state = frame.battles.first().expect("the lit field's battle");
+    assert_eq!(state.site_kind, "field");
+    assert_eq!((state.field_x, state.field_y), (tile.x, tile.y));
+    assert!(!state.has_camp_faction && state.camp_name.is_empty());
+    assert_eq!((state.camp_x, state.camp_y), (0, 0));
+    let factions: Vec<u32> = state.groups.iter().map(|g| g.unit_faction).collect();
+    assert_eq!(factions, vec![PLAYER.0, RIVAL.0], "both sides are named");
 }
 
 /// Camps this far apart would have the parties walk through each other in one turn (3 hexes each).

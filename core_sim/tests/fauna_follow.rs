@@ -179,6 +179,7 @@ fn spawn_hunter(app: &mut App, herd_id: &str, policy: f32) -> bevy::prelude::Ent
                 predators_kept_off: 0,
                 last_cohesion: Default::default(),
                 pending_war_shock: Default::default(),
+                last_camp_battle: None,
                 wounds: Default::default(),
                 last_leadership: Default::default(),
             },
