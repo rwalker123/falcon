@@ -2,8 +2,8 @@
 
 Playtest packages for Windows and macOS are produced two ways:
 
-- **Automatically in CI** — every merge to `main` refreshes a rolling **`latest`**
-  pre-release on GitHub with both zips attached (see *Automated releases* below).
+- **On demand in CI** — a manual run refreshes a rolling **`latest`** pre-release on
+  GitHub with both zips attached (see *CI releases* below).
 - **Locally**, with `scripts/build_windows.sh` / `scripts/build_macos.sh` — the same
   scripts CI uses, so a developer build and a CI build are identical.
 
@@ -67,10 +67,13 @@ launcher execs the inner binary directly rather than via `open`, so it keeps the
 child PID. It never touches the window server, so the only Dock tile is the
 client's.
 
-## Automated releases (CI)
+## CI releases
 
-`.github/workflows/release.yml` runs on every push to `main` (and on manual
-*Run workflow*). It builds **both** packages on a single `macos-latest` runner —
+`.github/workflows/release.yml` runs **only when started by hand** — it does not run
+on merge, because a ~27-minute macOS run per merge cost runner time for builds nobody
+played. Start it with **Actions ▸ Desktop Playtest Release ▸ Run workflow**, or
+`gh workflow run release.yml` (add `--ref <branch>` to build a branch other than
+`main`). It builds **both** packages on a single `macos-latest` runner —
 Windows via the cross-compile `build_windows.sh`, macOS via the native
 `build_macos.sh` (Godot's macOS editor exports both clients from one templates
 install) — then **deletes and recreates** a single pre-release tagged `latest` with
@@ -82,8 +85,6 @@ The repo is public, so anyone can download from the **Releases** page. Neither b
 is signed by a paid developer account — Windows SmartScreen and macOS Gatekeeper
 will warn once; each package's `README.txt` tells the tester how to proceed (macOS
 needs a one-time approval in System Settings ▸ Privacy & Security).
-
-To cut a build without merging: **Actions ▸ Desktop Playtest Release ▸ Run workflow**.
 
 ## Building locally
 
