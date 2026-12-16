@@ -1202,6 +1202,16 @@ mod tests {
         assert!(goals.net_income_per_turn > 0.0);
     }
 
+    /// The warriors a fight with the rival band wants, as the target reading counts them.
+    fn rival_fight(profile: &AiProfile) -> u32 {
+        Targeting::new(
+            FACTION,
+            builtin_tuning().war(),
+            profile.modifiers.fight_odds,
+        )
+        .army_wanted(RIVAL_PEOPLE)
+    }
+
     #[test]
     fn a_planned_attack_is_the_models_choice_and_the_plan_goes_military_over_it() {
         let profile = rover();
@@ -1213,8 +1223,8 @@ mod tests {
         assert_eq!(
             war_of(&plan),
             Some(WarGoals {
-                // The model said 0: the floor of an attack stands.
-                army_wanted: builtin_tuning().war().min_warriors_to_raid,
+                // The model said 0: what a fight with that band wants stands.
+                army_wanted: rival_fight(&profile),
                 after_win: VictoryOrder::Raid,
                 engage_armies: true,
                 army_odds: profile.modifiers.fight_odds,
@@ -1241,7 +1251,26 @@ mod tests {
         // The model's 1 is under the floor of any war.
         let mut two = rover_orchestrator(vec![recorded(1, &reply_text(RIVAL_BAND, 1))]);
         let plan = plan_in(&mut two, &view, &profile, &[]).unwrap();
-        assert_eq!(war_of(&plan).unwrap().army_wanted, floor);
+        assert_eq!(
+            war_of(&plan).unwrap().army_wanted,
+            floor.max(rival_fight(&profile))
+        );
+    }
+
+    #[test]
+    fn a_model_that_under_asks_is_raised_to_what_the_attack_wants() {
+        let profile = rover();
+        let wanted = rival_fight(&profile);
+        let asked = wanted - 1;
+        assert!(
+            asked >= builtin_tuning().war().min_warriors_to_raid,
+            "the ask is over the floor, so only the attack's own army can raise it"
+        );
+        let view = war_view(1);
+        let mut orchestrator =
+            rover_orchestrator(vec![recorded(1, &reply_text(RIVAL_BAND, asked))]);
+        let plan = plan_in(&mut orchestrator, &view, &profile, &[]).unwrap();
+        assert_eq!(war_of(&plan).unwrap().army_wanted, wanted);
     }
 
     #[test]

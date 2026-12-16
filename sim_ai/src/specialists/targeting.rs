@@ -34,6 +34,15 @@ pub fn any_unit_away(view: &SeatView) -> bool {
         .any(|unit| is_sendable(unit) && unit.status != STATUS_HOME)
 }
 
+/// Whether a sendable unit is away on a march against `band` (`UnitState.target_band`): a unit
+/// away chasing an army (`target_unit`) or against another band is not on this attack.
+pub fn any_unit_away_on(view: &SeatView, band: u64) -> bool {
+    view.snapshot
+        .army
+        .iter()
+        .any(|unit| is_sendable(unit) && unit.status != STATUS_HOME && unit.target_band == band)
+}
+
 /// One foreign band that may be attacked, as seen from one place.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Target {

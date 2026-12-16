@@ -14,7 +14,7 @@
 #       AI: no change — a host-only verb
 #       AI: #1234 (follow-up)
 #   The text is for the reviewer; the check only needs the line. What to weigh is in
-#   .claude/rules/core_sim/ai-driver.md -> "When the game gains a system".
+#   .claude/rules/core_sim/ai-coverage.md.
 #
 # Usage:  scripts/check_ai_coverage.sh <base-ref> <pr-body-file>
 #   CI:   scripts/check_ai_coverage.sh origin/main "$RUNNER_TEMP/pr_body.md"
@@ -42,7 +42,7 @@ if grep -qE '^[[:space:]>*-]*AI:[[:space:]]*[^[:space:]]' <<<"$body"; then
 fi
 
 echo "::error::This PR adds a command verb or snapshot data, and the PR body does not say what the AI does with it."
-echo "Add one line to the PR body (see .claude/rules/core_sim/ai-driver.md -> 'When the game gains a system'):"
+echo "Add one line to the PR body (see .claude/rules/core_sim/ai-coverage.md):"
 echo
 echo "    AI: uses it — <how> | AI: no change — <why> | AI: #<follow-up issue>"
 echo

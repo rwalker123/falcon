@@ -43,7 +43,7 @@ use super::{
 };
 use crate::board::{Entry, Grant, Resource, BARE_KIT_ID};
 use crate::profile::{AiProfile, FoodPurpose, Purposes, Tuning, WarTuning};
-use crate::specialists::targeting::{any_unit_away, Targeting};
+use crate::specialists::targeting::{any_unit_away, any_unit_away_on, Targeting};
 use crate::specialists::war::SPECIALIST_WAR;
 use crate::specialists::{SpecialistId, SPECIALIST_FOOD, SPECIALIST_LAND};
 use crate::view::{SeatMemory, SeatView};
@@ -279,7 +279,8 @@ impl RulesOrchestrator {
     /// away, is made once all are home again, and is dropped when its target no longer qualifies.
     ///
     /// - a band the people cannot attack (it will not raid, the band is not a target in reach, or
-    ///   no band of its own can raise the army a fight with it wants) is `0`;
+    ///   no band of its own can raise the army a fight with it wants) is `0` and leaves an attack
+    ///   in force untouched: only the model's own `0` drops one;
     /// - a new attack while the rest timer runs is `0`;
     /// - the attack in force while a unit is away on it is kept, whatever the model says;
     /// - otherwise the model's word sets, switches or drops the attack.
@@ -296,28 +297,35 @@ impl RulesOrchestrator {
         let in_force = self.attack.attack.as_ref().map(|attack| attack.band);
         let engaged = away || self.attack.attack.as_ref().is_some_and(|a| a.launched);
         let mut band = band;
+        // A band the rules refused is not the model saying 0: an attack in force survives it.
+        let mut refused = false;
         if band != NO_ATTACK && in_force != Some(band) {
             if !profile.behaviors.will_raid {
                 clamped.push(format!(
                     "attack_band {band} -> 0: this people does not raid"
                 ));
                 band = 0;
+                refused = true;
             } else if !targeting.candidates(view).iter().any(|c| c.band == band) {
                 clamped.push(format!("attack_band {band} -> 0: not a target in reach"));
                 band = 0;
+                refused = true;
             } else if targeting.best_from_own(view, Some(band)).is_none() {
                 clamped.push(format!(
                     "attack_band {band} -> 0: no band of yours can raise the army it wants"
                 ));
                 band = 0;
+                refused = true;
             } else if in_force.is_none() && self.military_state(profile, tick).rest_left.is_some() {
                 clamped.push(format!(
                     "attack_band {band} -> 0: the people is resting from its last attack"
                 ));
                 band = 0;
+                refused = true;
             }
         }
         match (in_force, band) {
+            (Some(_), NO_ATTACK) if refused => {}
             (Some(held), wanted) if wanted == held => {}
             (Some(held), wanted) if engaged => {
                 clamped.push(format!(
@@ -335,7 +343,7 @@ impl RulesOrchestrator {
                         size: target.size,
                         army_wanted: target.army_wanted,
                         since_tick: tick,
-                        launched: away,
+                        launched: any_unit_away_on(view, wanted),
                     });
                 }
             }
@@ -365,14 +373,19 @@ impl RulesOrchestrator {
                 let against_target = attack.map(|attack| attack.army_wanted);
                 against_threat.into_iter().chain(against_target).max()
             }
-            // The model's army, never under the floor of a war, and never talked out of defence.
+            // The model's army, never under the floor of a war, never talked out of defence and
+            // never under what the planned attack's own fight wants (a smaller party would be
+            // rejected by the target reading and nothing would be raised).
             Some(asked) => (threat.is_some() || attack.is_some()).then(|| {
                 let wanted = if asked == 0 {
                     against_threat.unwrap_or(0)
                 } else {
                     asked
                 };
-                wanted.max(self.war.min_warriors_to_raid)
+                let against_target = attack.map_or(0, |attack| attack.army_wanted);
+                wanted
+                    .max(against_target)
+                    .max(self.war.min_warriors_to_raid)
             }),
         };
         // The rules fight armies at the profile's odds and take the order a people's character
@@ -1402,6 +1415,7 @@ mod tests {
             id: 1,
             kind: "war_party".to_owned(),
             status: "marching".to_owned(),
+            target_band: RIVAL_BAND,
             ..Default::default()
         }];
         assert!(orchestrator.plan(&away, &memory, &profile, &[]).is_none());
@@ -1420,6 +1434,35 @@ mod tests {
             .plan(&world(3 + rest), &memory, &profile, &[])
             .expect("rested: the next attack is planned");
         assert!(again.war_goals().is_some());
+    }
+
+    /// **A band the rules refuse is not a model's 0**: an attack in force stays, with no rest
+    /// timer started; only the model's own 0 drops it.
+    #[test]
+    fn an_invalid_attack_band_leaves_the_attack_in_force_and_only_a_zero_drops_it() {
+        let memory = SeatMemory::default();
+        let mut orchestrator = rules(&[SPECIALIST_FOOD, SPECIALIST_LAND]);
+        let profile = raiding("rover");
+        orchestrator
+            .plan(&world(1), &memory, &profile, &[])
+            .unwrap();
+        let view = world(2);
+        let mut clamped = Vec::new();
+        let not_a_band = RIVAL_BAND + 1000;
+        orchestrator.choose_attack(&view, &profile, 2, not_a_band, &mut clamped);
+        assert_eq!(clamped.len(), 1, "the clamp is still recorded");
+        assert_eq!(
+            orchestrator.attack.attack.as_ref().map(|a| a.band),
+            Some(RIVAL_BAND),
+            "the attack in force survives a band that is no target"
+        );
+        assert_eq!(orchestrator.attack.last_end, None, "no rest timer");
+        orchestrator.choose_attack(&view, &profile, 3, NO_ATTACK, &mut Vec::new());
+        assert_eq!(
+            orchestrator.attack.attack, None,
+            "the model's own 0 drops it"
+        );
+        assert_eq!(orchestrator.attack.last_end, Some(3));
     }
 
     /// A people that will not raid, or does not expand, never plans an attack however weak the

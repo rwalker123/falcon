@@ -227,9 +227,11 @@ stamped after `tick`.
   `behaviors.will_raid && modifiers.expansionist`, no attack is planned and
   `tuning.attack_rest_turns` have passed since the last one ended. The target is the best one
   `specialists::targeting::Targeting::best_from_own` finds — the same reading `War` raises and
-  marches by. It **holds** while the target still qualifies or a unit is away, is **made** once a
-  unit was seen away and every unit is home again, and is **dropped** when no unit is away and the
-  target no longer qualifies; either ending starts the rest timer.
+  marches by. It **holds** while the target still qualifies or a unit is away on it, is **made** once a
+  unit was seen away on it (`UnitState.target_band` is the attack's band; a defence party chasing
+  an army has `target_unit` and no band, so it never launches or ends an attack) and none is out
+  on it now, and is **dropped** when no unit is away on it and the target no longer qualifies;
+  either ending starts the rest timer.
 
 The `plan` record and the observation's `plan` carry `stance` (the token), `triggers` (an array of
 sentences: `threat: army 41 (6 warriors) 3 hexes from band 2`, `planned attack: band 12 (size
@@ -2303,14 +2305,16 @@ unchanged**; the model never sees a loadout.
   - `attack_band` is `0` when the profile has `will_raid == false`, when the band is not in
     `Targeting::candidates` (foreign, met, in reach, with people), or when no own band can raise
     the army a fight with it wants (`best_from_own` finds nothing — the rules would drop the attack
-    the next turn);
+    the next turn). That clamp is recorded but is not the model's own `0`: **an attack in force is
+    left untouched by it** (no drop, no rest timer);
   - a **new** attack while the rest timer runs is `0`;
   - **keep the first**: while a unit is away on the attack in force (or it has been launched), a
     different `attack_band` — including `0` — changes nothing. With no unit away, a different band
-    switches the attack and `0` drops it (starting the rest timer);
+    switches the attack and the model's own `0` drops it (starting the rest timer);
   - `army_wanted` is clamped to `Σ Targeting::capacity` over the own bands; the plan's war army is
     then the model's, except that it is **never under `war_min_warriors_to_raid`** (a war's floor,
-    attack or defence) and, when the threat holds and the model said `0`, it is the rules' defend
+    attack or defence), **never under the planned attack's own `army_wanted`** (a smaller party is
+    rejected by the target reading, nothing would be raised and the attack would stall) and, when the threat holds and the model said `0`, it is the rules' defend
     size — the model cannot talk the people out of defending itself;
   - the goals are clamped to `INCOME_GOAL_*` / `RUNWAY_GOAL_*` and the reason cut to
     `REASON_MAX_CHARS`; the reason is prefixed `"llm: "`. The alarm shift is applied after, to

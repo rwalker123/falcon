@@ -8,12 +8,12 @@
 //!   after `tuning.threat_clear_turns` quiet turns ([`ThreatState`]).
 //! - **A planned attack**: the people's own intention, made only by an expansionist people that
 //!   will raid, against the best target `War`'s targeting would pick ([`AttackState`]). It holds
-//!   while the target still qualifies or a unit is away, is *made* once a unit was seen away and
-//!   all are home again, and is *dropped* when no unit is away and the target no longer qualifies;
+//!   while the target still qualifies or a unit is away, is *made* once a unit was seen away on it
+//!   and none is out on it now, and is *dropped* when no unit is away on it and the target no longer qualifies;
 //!   either ending starts the `tuning.attack_rest_turns` rest.
 
 use crate::geometry::Tile;
-use crate::specialists::targeting::{any_unit_away, estimated_size, Targeting};
+use crate::specialists::targeting::{any_unit_away_on, estimated_size, Targeting};
 use crate::view::{band_tile, SeatView};
 
 /// `SightedArmyState::status` of an army standing at a camp's gates (`army/mod.rs`).
@@ -224,8 +224,8 @@ impl AttackState {
         may_plan: bool,
         rest_turns: u32,
     ) {
-        let away = any_unit_away(view);
         if let Some(attack) = &mut self.attack {
+            let away_on = any_unit_away_on(view, attack.band);
             let target = targeting
                 .best_from_own(view, Some(attack.band))
                 .map(|(_, t)| t);
@@ -233,12 +233,13 @@ impl AttackState {
                 attack.size = target.size;
                 attack.army_wanted = target.army_wanted;
             }
-            if away {
+            if away_on {
                 attack.launched = true;
                 return;
             }
             if attack.launched || target.is_none() {
-                // Made (a unit went and all are home) or dropped (nothing to attack, nobody away).
+                // Made (a unit went against the band and none is out on it now) or dropped (nothing
+                // to attack, nobody away on it).
                 self.attack = None;
                 self.last_end = Some(tick);
             }
@@ -256,7 +257,7 @@ impl AttackState {
                 size: target.size,
                 army_wanted: target.army_wanted,
                 since_tick: tick,
-                launched: away,
+                launched: any_unit_away_on(view, target.band),
             });
         }
     }
@@ -432,8 +433,34 @@ mod tests {
             id: 1,
             kind: "war_party".to_owned(),
             status: "marching".to_owned(),
+            target_band: RIVAL_BAND,
             ..Default::default()
         }];
+    }
+
+    #[test]
+    fn a_unit_away_on_something_else_does_not_launch_a_planned_attack() {
+        let t = targeting();
+        let rest = AiProfiles::builtin().tuning.attack_rest_turns;
+        let mut state = AttackState::default();
+        let mut view = base();
+        // A defence party is out chasing an army when the attack is planned.
+        view.snapshot.army = vec![UnitState {
+            id: 1,
+            kind: "war_party".to_owned(),
+            status: "marching".to_owned(),
+            target_unit: 77,
+            ..Default::default()
+        }];
+        state.step(&view, &t, 1, true, rest);
+        assert!(state.attack.as_ref().is_some_and(|a| !a.launched));
+        state.step(&view, &t, 2, true, rest);
+        assert!(state.attack.as_ref().is_some_and(|a| !a.launched));
+        // It comes home: nothing marched on the target, so the attack is not made.
+        view.snapshot.army.clear();
+        state.step(&view, &t, 3, true, rest);
+        assert!(state.attack.is_some(), "not made, still held");
+        assert_eq!(state.last_end, None, "no rest timer started");
     }
 
     #[test]
