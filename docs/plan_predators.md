@@ -498,8 +498,9 @@ basic.
   `.claude/rules/core_sim/battles.md`): the pack and the camp's army and militia fight in rounds, both
   sides take whole losses, the pack breaks and is driven off, and nothing is taken from the larder.
   Phase 4 leaves the battle alone and changes **when** a pack attacks and **what the band sees
-  before it does**. Today the attack is incidental: any pack that wanders within `raid_radius` (2)
-  attacks at once, whether hungry or not, and the only warning is a client-side distance check.
+  before it does**. Before this phase the attack was incidental: any pack that wandered within
+  `raid_radius` (2) attacked at once, whether hungry or not, and the only warning was a client-side
+  distance check.
   Phase 4 splits the two questions that gate conflated: **awareness** ("can we see it?") and
   **intent** ("will it come for us?").
 
@@ -538,15 +539,20 @@ basic.
 
   - **A pack that has set off walks to the camp at its own speed.** Its movement attractor is the
     target camp's tile (the same `relocate_toward_resource` step that `pursue` uses, attractor = the camp),
-    at the species' `speed`. **It ignores the scouts' watched ring** (`fauna.md` → "A band's watched ring
+    at the pack's ordinary map pace (1 hex a turn today). **It ignores the scouts' watched ring** (`fauna.md` → "A band's watched ring
     pushes a wild carnivore off"); a pack that has not set off is still pushed out of the ring and kept
     from stepping into it.
-    - **The battle opens when it arrives.** `battle::resolve_battles` opens a battle at a camp only
-      against a pack whose `raid_target` is that band, within `predators.raid_radius` (2) of it.
-      **`raid_radius` stays**, and now means only "close enough to fight". A pack that has not set off
-      never opens a battle, however close it stands.
-    - **The target clears** when the battle ends (`fauna::drive_pack_off` still walks the pack out past
-      `raid_radius`) or when the target band is gone; the pack then rolls again from the next turn.
+    - **The pack attacks by moving onto the camp's hex.** `battle::resolve_battles` opens a battle at a
+      camp only against a pack whose `raid_target` is that band and that **stands on the camp's tile**.
+      Reach is the pack's movement and nothing else: at 1 hex a turn a pack steps next to the camp one
+      turn and moves in and attacks the next, so the player starts a turn with the pack beside the camp;
+      a species that moves 2 hexes a turn steps adjacent and attacks in one turn. This is the armies'
+      rule too: a march fights only once it is on the camp's tile. **`predators.raid_radius` is
+      retired.** A pack that has not set off never opens a battle, even standing on the camp.
+    - **After the battle the pack moves off.** Win, lose or spared, `fauna::drive_pack_off` gives it its
+      ordinary move away from the camp the same turn (1 hex today), and its target clears; it can come
+      back only by winning a new roll and walking in again. The target also clears when the target band
+      is gone; the pack then rolls again from the next turn.
 
   - **A starving pack looks for a camp.** A pack with `hunger > 0` whose `pursue` finds no reachable prey,
     and that has not set off, steers toward the nearest resident band instead of roaming (attractor =
@@ -572,8 +578,10 @@ basic.
   - A fed pack (hunger 0) outside `pursuit_radius` never sets off.
   - Overhunt the band's game until the pack starves: it steers toward the camp, comes into sight
     (`predator_sighted`), sets off (`predator_closing`), walks in through the watched ring, and the battle
-    opens when it reaches `raid_radius`.
-  - A pack that has not set off stands within `raid_radius` and no battle opens.
+    opens the turn it moves onto the camp's tile, never before.
+  - A pack 2 hexes out that has set off is adjacent after one turn and fights on the next.
+  - A pack that has not set off stands on or beside the camp and no battle opens.
+  - After a battle the pack stands one move from the camp with no target.
   - The roll's rate matches `P` over many seeds at fixed proximity and hunger.
   - Deterministic under rollback; `hunger` and `raid_target` survive a save and load.
 
