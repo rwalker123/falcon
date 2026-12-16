@@ -352,8 +352,8 @@ func battle_tile(battle: Dictionary) -> Vector2i:
 		return Vector2i(int(band.get("current_x", -1)), int(band.get("current_y", -1)))
 	return Vector2i(-1, -1)
 
-## `[{id, tile}]`, id order: every held battle whose hex is known. **THE ONE LIST** the map's mark, the click cycle and the tile
-## card's "Battle this turn" rows all read.
+## `[{id, tile, state}]`, id order: every held battle whose hex is known, with how the map draws it (`mark_state`). **THE ONE LIST**
+## the map's mark, the click cycle and the tile card's "Battle this turn" rows all read.
 func battle_marks() -> Array:
 	var marks: Array = []
 	var ids := _battles.keys()
@@ -361,8 +361,24 @@ func battle_marks() -> Array:
 	for id in ids:
 		var tile := battle_tile(_battles[id])
 		if tile.x >= 0 and tile.y >= 0:
-			marks.append({"id": int(id), "tile": tile})
+			marks.append({"id": int(id), "tile": tile, HudCampStoryVocab.BATTLE_STATE_KEY: mark_state(_battles[id])})
 	return marks
+
+## **HOW THE MAP DRAWS A BATTLE** (`HudCampStoryVocab.BATTLE_STATE_*`): another people's fight is WATCHING; a fight still on is
+## FIGHTING; a settled one is HELD when the viewer's side held the camp or won the field (or both sides broke and it was spared)
+## and FALLEN when the camp was taken or the field lost -- the same verdict the panel's overlay says (`HudCampStoryVocab.verdict`).
+func mark_state(battle: Dictionary) -> String:
+	var sides := _view(battle)
+	if bool(sides["onlooker"]):
+		return HudCampStoryVocab.BATTLE_STATE_WATCHING
+	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
+	if outcome == HudBattleVocab.OUTCOME_ONGOING:
+		return HudCampStoryVocab.BATTLE_STATE_FIGHTING
+	if outcome == HudBattleVocab.OUTCOME_SPARED:
+		return HudCampStoryVocab.BATTLE_STATE_HELD
+	var verdict := HudCampStoryVocab.verdict(battle, String(sides["camp_name"]), bool(sides["camp_mine"]),
+		int(sides["militia"]), sides["units"])
+	return HudCampStoryVocab.BATTLE_STATE_HELD if bool(verdict["won"]) else HudCampStoryVocab.BATTLE_STATE_FALLEN
 
 ## The held battles on `tile`, `[{id, title}]` in id order.
 func battles_on_tile(tile: Vector2i) -> Array:

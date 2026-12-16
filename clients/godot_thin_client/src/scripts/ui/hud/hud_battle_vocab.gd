@@ -94,7 +94,6 @@ const BATTLE_PURSUE_MESSAGE_OFF := "Pursuit called off."
 
 const MILITIA_CARD_TITLE := "Militia"
 const MILITIA_CARD_HINT := "Workers who take up weapons when the camp is attacked."
-const MILITIA_COUNT_TOOLTIP := "How many of the band's working people answer the call when the camp is attacked."
 const MILITIA_SHORT_FORMAT := "⚠ %d short of weapons"
 const MILITIA_SHORT_TOOLTIP := "Those without a weapon stay out of the fight. Press to see what the militia carries."
 const MILITIA_LEVIED_FORMAT := "%d of %s's people serve as soldiers, levied by %s."
@@ -104,23 +103,25 @@ const MILITIA_EQUIPMENT_TITLE := "MILITIA EQUIPMENT"
 
 # ---- The Militia card's loss line, shortfall and tooltips (#975) ------------------------------------------------
 
-## `6 fell at the gates (T2)` -- the dead and the turn stamp (`turn_stamp`).
-const LOSS_FELL_FORMAT := "%d fell at the gates (%s)"
-## `6 workers took their place` -- only said when the setting can still be met; the one-worker form reads on its own.
-const LOSS_REPLACED_FORMAT := "%d workers took their place"
-const LOSS_REPLACED_ONE := "1 worker took their place"
-## `1 wounded, back in 3 turns`; a wound that heals this turn or has no date reads `1 wounded`.
-const LOSS_WOUNDED_FORMAT := "%d wounded"
-const LOSS_WOUNDED_BACK_FORMAT := "%d wounded, back in %d turns"
-const LOSS_WOUNDED_BACK_ONE_FORMAT := "%d wounded, back in 1 turn"
-const LOSS_PART_SEPARATOR := " · "
-const LOSS_LINK_NODE := "MilitiaLossLink"
-const LOSS_LINK_TOOLTIP := "Open the fight in the battle panel."
-## The card's tooltip once the turn has moved on: the line folds into it.
-const LOSS_TOOLTIP_FORMAT := "Last fight: %s"
-## The count when fewer can answer than are set: `10 set · 8 can answer`, amber.
-const SHORTFALL_FORMAT := "%d set · %d can answer"
-const SHORTFALL_NODE := "MilitiaShortfall"
+## **THE FIGHT CHIP** (a pill link on the card while the battle is held): `T5`, `12 dead`, `8 wounded`, `›`, a part that is 0 dropped.
+## Its tooltip is the whole sentence: `Fight at the gates, turn 5: 12 dead, 8 wounded (back in 3 turns). Open the battle.`
+const FIGHT_CHIP_NODE := "MilitiaFightChip"
+const FIGHT_CHIP_ARROW := "›"
+const FIGHT_CHIP_TIP_FORMAT := "Fight at the gates, turn %d%s. Open the battle."
+const FIGHT_CHIP_TIP_LOSSES_FORMAT := ": %s%s"
+const FIGHT_CHIP_BACK_FORMAT := " (back in %d turns)"
+const FIGHT_CHIP_BACK_ONE := " (back in 1 turn)"
+## The title row's ⓘ: the card's description, and from the turn after a fight `Last fight (T5): 12 dead, 8 wounded.`
+const MILITIA_INFO_NODE := "MilitiaInfo"
+const MILITIA_INFO_GLYPH := "i"
+const MILITIA_LAST_FIGHT_FORMAT := " Last fight (%s): %s."
+## The number is the setting alone and can be typed (`MilitiaCount`); the bar under it is the share who can answer and the
+## hatched amber share who cannot, and `N ready` shows only when some cannot.
+const MILITIA_COUNT_NODE := "MilitiaCount"
+const MILITIA_ANSWER_BAR_NODE := "MilitiaAnswerBar"
+const MILITIA_READY_NODE := "MilitiaReady"
+const MILITIA_READY_FORMAT := "%d ready"
+const MILITIA_ALL_ANSWER_FORMAT := "All %d can answer."
 const SHORTFALL_TOOLTIP_FORMAT := "Not every worker set can answer the call: %s."
 const SHORTFALL_TOOLTIP_FALLBACK := "fewer working people in camp than the setting"
 const SHORTFALL_CAUSE_WOUNDED_FORMAT := "%d wounded"
@@ -306,7 +307,6 @@ const BATTLE_TITLE := "BATTLE AT THE CAMP"
 ## A battle against a people's camp is titled by the camp, whoever marched.
 const BATTLE_TITLE_FORMAT := "BATTLE AT %s"
 const BATTLE_CAMP_FALLBACK_FORMAT := "Band %d"
-const BATTLE_HEADER_FORMAT := "%s: %d fighting"
 ## Retired as the row's label ("Holding", `HudCampStoryVocab.BATTLE_HOLDING`); kept for the tooltip-free callers.
 const BATTLE_WHERE_FRONT := "Holding"
 const BATTLE_WHERE_TOOLTIP := "Where this group stands. In the brawl everyone holds the front."
@@ -334,7 +334,7 @@ const BATTLE_MARK_BROKEN := "broken"
 const BATTLE_MARK_PURSUE := "pursue"
 const BATTLE_MARK_BROKEN_GLYPH := "✕"
 const BATTLE_MARK_PURSUE_GLYPH := "»"
-const BATTLE_WIDTH := 640.0
+const BATTLE_WIDTH := 760.0
 const BATTLE_ROW_SEPARATION := 6
 const BATTLE_ROW_LABEL_WIDTH := 96.0
 const BATTLE_WHERE_WIDTH := 40.0
@@ -365,7 +365,6 @@ const BATTLE_TAG_SURPRISED_TOOLTIP := "The attackers weren't seen coming: half t
 const BATTLE_TAG_CAUGHT_UNREADY := "Caught them unready"
 const BATTLE_TAG_CAUGHT_UNREADY_TOOLTIP := "They were caught unready: only part of their force fought round 1, and those who did landed fewer blows."
 const BATTLE_TAG_FONT_SIZE := 11
-const BATTLE_HEADER_SEPARATION := 10
 const BATTLE_DETAIL_SEPARATION := 2
 
 # ---- Group identity (a pack, the camp's army or militia, or a unit) ---------------------------------------

@@ -6,7 +6,7 @@ extends RefCounted
 ## The Warrior card lives on the Band panel, so its frames and the real-input checks are
 ## `band_panel_preview`'s; this chapter judges what the HUD itself hosts.
 
-const EXPECTED_CHECKPOINTS := 38
+const EXPECTED_CHECKPOINTS := 39
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
@@ -58,9 +58,12 @@ func _battle(camp: int) -> void:
 	await h._settle()
 	var panel: BattlePanel = battles.battle_panel()
 	h._assert_hud("battle: a new battle opens its panel", battles.is_battle_open() and panel != null)
-	var header := panel.find_child("AttackerLine", true, false) as Label
-	h._assert_hud("battle: the header names the attacker and its count",
-		header != null and header.text.begins_with("Wolf: 9"))
+	var them_name := panel.find_child("Them", true, false).find_child("SideName", true, false) as Label
+	var them_mix := panel.find_child("Them", true, false).find_child("SideMix", true, false) as Label
+	h._assert_hud("battle: the field box names the attacker and its count",
+		them_name != null and them_name.text == "Wolf" and them_mix != null and them_mix.text == "9 fighting")
+	h._assert_hud("battle: the header line and the holding labels are gone",
+		panel.find_child("AttackerLine", true, false) == null and panel.find_child("HoldLabel", true, false) == null)
 	for kind in [HudBattleVocab.GROUP_ARMY, HudBattleVocab.GROUP_MILITIA, HudBattleVocab.GROUP_PACK]:
 		h._assert_hud("battle: a row for %s" % kind, panel.find_child("Row_" + kind, true, false) != null)
 	h._assert_hud("battle: the army's Hold is the current order (primary)",
@@ -72,8 +75,8 @@ func _battle(camp: int) -> void:
 		panel.find_child("Mark_broken", true, false) != null)
 	h._assert_hud("battle: the army's pursue switch is a button",
 		panel.find_child("Pursue_army", true, false) is Button)
-	h._assert_hud("battle: no outcome line while it is undecided",
-		panel.find_child("OutcomeLine", true, false) == null)
+	h._assert_hud("battle: no outcome line while it is undecided (the overlay says the fight goes on)",
+		panel.find_child("OutcomeLine", true, false) == null and panel.find_child("OngoingLine", true, false) != null)
 	_assert_clear_of_hud("battle", panel)
 	# The tick draws from the live `break_point` field: each bar's tick sits where its OWN group's loss
 	# share leaves it standing, three groups at three different shares.
@@ -169,8 +172,10 @@ func _settled(camp: int) -> void:
 		or not (panel.find_child("Order_army_hold", true, false) as Button).visible
 		or (panel.find_child("Order_army_hold", true, false) as Button).disabled)
 	await h._save("battle_settled")
-	h._assert_hud("settled: the panel carries its cost, one line a side",
-		panel.find_child("CostYours", true, false) != null and panel.find_child("CostTheirs", true, false) != null)
+	var cost := panel.find_child("VerdictCost", true, false) as Label
+	h._assert_hud("settled: the verdict overlay carries the cost, one clause a side (%s)" % (cost.text if cost else "none"),
+		cost != null and cost.text.begins_with("Yours: ") and cost.text.contains(" · Theirs: ")
+		and panel.find_child("AfterReplay", true, false) == null)
 	battles.close_battle_panel()
 	await h._settle()
 	h._assert_hud("settled: closing the panel closes it", not battles.is_battle_open())

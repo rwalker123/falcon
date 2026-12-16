@@ -158,6 +158,55 @@ static func battle(camp_id: int, outcome: String, rounds: int) -> Dictionary:
 	out["hidden_wounded"] = last["hidden_wounded"]
 	return out
 
+## **A LARGE BATTLE**: the camp's army (40) and militia (70) against a unit of 150, five rounds, held. The per-round deltas are
+## `[killed, wounded]` for the army, the militia and the attackers; the log's ledgers are cumulative over them, standing is
+## what is left of the start, and the camp's hidden people (non-combatants) fall in rounds 3 to 5. The whole fight is hundreds
+## of people, so a panel that draws one figure per person cannot show it.
+const LARGE_ARMY := 40
+const LARGE_MILITIA := 70
+const LARGE_THEM := 150
+const LARGE_DELTAS := [
+	[[2, 4], [4, 5], [10, 8]],
+	[[3, 4], [5, 3], [12, 9]],
+	[[2, 3], [6, 4], [15, 6]],
+	[[1, 2], [3, 1], [20, 10]],
+	[[0, 1], [1, 1], [8, 4]],
+]
+const LARGE_HIDDEN_KILLED := [0, 0, 2, 2, 3]
+const LARGE_HIDDEN_WOUNDED := [0, 0, 0, 1, 1]
+static func large_battle(camp_id: int, outcome: String = HudBattleVocab.OUTCOME_CAMP_HELD) -> Dictionary:
+	var fx := preload("res://tools/ui_preview/fixtures_battle.gd")
+	var out: Dictionary = fx.unit_attacked(camp_id)
+	out[HudBattleVocab.BATTLE_OUTCOME_KEY] = outcome
+	var starts := [float(LARGE_ARMY), float(LARGE_MILITIA), float(LARGE_THEM)]
+	var killed := [0, 0, 0]
+	var hurt := [0, 0, 0]
+	var log: Array = []
+	for round_index in range(LARGE_DELTAS.size()):
+		var ledgers: Array = []
+		for side in range(3):
+			killed[side] += int(LARGE_DELTAS[round_index][side][0])
+			hurt[side] += int(LARGE_DELTAS[round_index][side][1])
+			var last := round_index == LARGE_DELTAS.size() - 1
+			ledgers.append(_led(int(starts[side]) - killed[side] - hurt[side], killed[side], hurt[side],
+				last and outcome == HudBattleVocab.OUTCOME_CAMP_HELD and side == 2))
+		log.append(_round(round_index + 1, ledgers[0], ledgers[1], ledgers[2], LARGE_HIDDEN_KILLED[round_index],
+			LARGE_HIDDEN_WOUNDED[round_index]))
+	out["round_log"] = log
+	out[HudBattleVocab.BATTLE_ROUNDS_KEY] = log.size()
+	var final: Dictionary = log[log.size() - 1]
+	var groups: Array = out[HudBattleVocab.BATTLE_GROUPS_KEY]
+	for index in range(groups.size()):
+		var ledger: Dictionary = final["groups"][index]
+		groups[index][HudBattleVocab.GROUP_START_KEY] = starts[index]
+		groups[index][HudBattleVocab.GROUP_STANDING_KEY] = ledger["standing"]
+		groups[index][HudBattleVocab.GROUP_KILLED_KEY] = ledger["killed"]
+		groups[index][HudBattleVocab.GROUP_WOUNDED_KEY] = ledger["wounded"]
+		groups[index][HudBattleVocab.GROUP_BROKEN_KEY] = ledger["broken"]
+	out["hidden_killed"] = final["hidden_killed"]
+	out["hidden_wounded"] = final["hidden_wounded"]
+	return out
+
 ## The battle as it stood after its first `rounds` rounds (an earlier turn's frame): the log up to there and the groups'
 ## and hidden ledgers of that round.
 static func at_round(full: Dictionary, rounds: int) -> Dictionary:

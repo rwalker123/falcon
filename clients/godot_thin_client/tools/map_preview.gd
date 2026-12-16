@@ -9512,13 +9512,20 @@ func _unit_symbol_camp_states() -> void:
 	_display_camp_scenario(Vector2i(GRID_W, GRID_H), _symbol_home_army("home", SYMBOL_HOME_TILE), [], false)
 
 ## **THE CAMP-UNDER-ATTACK MARKS** (`CampStoryRenderer`): a dashed reach ring round the camp an army closes on and an
-## arrow from the army, the occupier's flag over an occupied camp, and a battle mark (crossed swords, constant size).
+## arrow from the army, the occupier's flag over an occupied camp, and a battle drawn INTO its hex (swords, a double outline
+## and a wash) in the state's ink, at the three zoom levels the map's own radius thresholds give.
 const STORY_FIELD_BATTLE_ID := 2
+const STORY_REGION_GRID := Vector2i(420, 280)
+const STORY_STATE_TILES := {
+	HudCampStoryVocab.BATTLE_STATE_FIGHTING: Vector2i(7, 6), HudCampStoryVocab.BATTLE_STATE_HELD: Vector2i(8, 6),
+	HudCampStoryVocab.BATTLE_STATE_FALLEN: Vector2i(9, 6), HudCampStoryVocab.BATTLE_STATE_WATCHING: Vector2i(10, 6)}
 func _camp_story_marks_state() -> void:
+	var battlefields := [{"id": STORY_FIELD_BATTLE_ID, "tile": SYMBOL_ENGAGED_TILE,
+		HudCampStoryVocab.BATTLE_STATE_KEY: HudCampStoryVocab.BATTLE_STATE_FIGHTING}]
 	_map.set_camp_story({
 		"closing": [{"from": SYMBOL_RAIDER_TILE, "to": SYMBOL_HOME_TILE}],
 		"occupied": [SYMBOL_STAFF_TILE],
-		"battlefields": [{"id": STORY_FIELD_BATTLE_ID, "tile": SYMBOL_ENGAGED_TILE}],
+		"battlefields": battlefields,
 	})
 	_center_symbols_on(SYMBOL_HOME_TILE)
 	await _settle()
@@ -9526,6 +9533,30 @@ func _camp_story_marks_state() -> void:
 	var story: Dictionary = _map.camp_story_marks().story()
 	_assert_map("camp story - the map holds a reach ring and arrow, a flag and a battlefield mark",
 		story["closing"].size() == 1 and story["occupied"].size() == 1 and story["battlefields"].size() == 1)
+	_assert_map("camp story - a fighting battle keeps the map redrawing for its pulse",
+		_map.camp_story_marks().has_fighting())
+	# One battle in each state, side by side, at the three zoom levels.
+	var fields: Array = []
+	var id := STORY_FIELD_BATTLE_ID
+	for state in STORY_STATE_TILES:
+		fields.append({"id": id, "tile": STORY_STATE_TILES[state], HudCampStoryVocab.BATTLE_STATE_KEY: state})
+		id += 1
+	var levels := {}
+	for scenario in [["near", Vector2i(GRID_W, GRID_H), CampStoryRenderer.Detail.NEAR],
+			["far", SYMBOL_FAR_GRID, CampStoryRenderer.Detail.FAR],
+			["region", STORY_REGION_GRID, CampStoryRenderer.Detail.REGION]]:
+		var tag: String = scenario[0]
+		_display_camp_scenario(scenario[1], [], [], false)
+		_map.set_camp_story({"battlefields": fields})
+		_center_symbols_on(STORY_STATE_TILES[HudCampStoryVocab.BATTLE_STATE_HELD])
+		await _settle()
+		var detail := CampStoryRenderer.detail_for(_map.last_hex_radius)
+		_assert_map("camp story - the %s zoom (radius %.1f) draws the %s detail level" % [tag, _map.last_hex_radius, tag],
+			detail == scenario[2])
+		levels[tag] = detail
+		await _save("map_camp_story_states_%s" % tag)
+	_assert_map("camp story - the three zooms reach three different detail levels", levels.values().size() == 3
+		and levels["near"] != levels["far"] and levels["far"] != levels["region"])
 	_map.set_camp_story({})
 	await _settle()
 	_assert_map("camp story - an empty story draws nothing", _map.camp_story_marks().story().is_empty())

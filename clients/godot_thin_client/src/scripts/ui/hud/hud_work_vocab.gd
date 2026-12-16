@@ -1007,6 +1007,14 @@ const ROLE_CARD_NAME_FONT_SIZE := 12
 ## Two lines of hint at ALLOC_SECTION_FONT_SIZE, so the two cards stay the same height whatever the
 ## hint wraps to.
 const ROLE_CARD_HINT_HEIGHT := 28.0
+## The Militia card: the round ⓘ in its title row, the typed number and the fight chip.
+const MILITIA_INFO_SIZE := 18.0
+const MILITIA_INFO_FONT_SIZE := 11
+const MILITIA_NUMBER_WIDTH := 72.0
+const MILITIA_NUMBER_FONT_SIZE := 20
+const MILITIA_NUMBER_MAX_DIGITS := 5
+const MILITIA_CHIP_RADIUS := 16
+const MILITIA_CHIP_SEPARATION := 8
 
 ## WORK BOARD geometry. Every one of these heights is BOTH what the element reserves in
 ## `_work_board_capacity` and what it actually draws at, so the page can never overflow its zone.

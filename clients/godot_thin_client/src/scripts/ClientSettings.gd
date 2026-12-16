@@ -42,6 +42,8 @@ const HudPalette := preload("res://src/scripts/ui/HudPalette.gd")
 ## Preloaded for the same reason as `HudPalette`: the toggle registry the `[map_toggles]` section is
 ## keyed by.
 const MapTogglesRegistry := preload("res://src/scripts/ui/overlay/MapToggles.gd")
+## Preloaded for the same reason: the replay speeds the battle panel offers, which a saved speed is checked against.
+const CampStoryVocab := preload("res://src/scripts/ui/hud/hud_camp_story_vocab.gd")
 
 const CONFIG_PATH := "user://client_settings.cfg"
 const SECTION := "map"
@@ -63,6 +65,11 @@ const MAP_TOGGLES_SECTION := "map_toggles"
 const NARRATION_SECTION := "narration"
 const NARRATION_ENABLED_KEY := "narration_enabled"
 const NARRATION_VOLUME_KEY := "narration_volume"
+## The battle panel's replay speed is the player's pick, kept across battles and sessions (`[battle] replay_speed`).
+const BATTLE_SECTION := "battle"
+const BATTLE_REPLAY_SPEED_KEY := "replay_speed"
+## The choices are the panel's own (`HudCampStoryVocab.REPLAY_SPEEDS`: 1x, 2x, 4x and 0 = Max, no limit); 1x ships.
+const BATTLE_REPLAY_SPEED_DEFAULT := 1
 
 const PAN_SPEED_MIN := 0.25
 const PAN_SPEED_MAX := 3.0
@@ -121,6 +128,7 @@ var map_toggles: Dictionary = {}
 var max_fps: int = MAX_FPS_DEFAULT
 var narration_enabled: bool = NARRATION_ENABLED_DEFAULT
 var narration_volume: float = NARRATION_VOLUME_DEFAULT
+var battle_replay_speed: int = BATTLE_REPLAY_SPEED_DEFAULT
 
 ## True only when the client booted as the GAME (the project's main scene is the current scene).
 ## The preview harnesses (`tools/*.tscn`) run this same project and load this autoload, and an
@@ -184,6 +192,8 @@ func _load() -> void:
 	narration_volume = clampf(
 		float(cfg.get_value(NARRATION_SECTION, NARRATION_VOLUME_KEY, NARRATION_VOLUME_DEFAULT)),
 		NARRATION_VOLUME_MIN, NARRATION_VOLUME_MAX)
+	battle_replay_speed = _valid_replay_speed(int(cfg.get_value(
+		BATTLE_SECTION, BATTLE_REPLAY_SPEED_KEY, BATTLE_REPLAY_SPEED_DEFAULT)))
 	map_toggles = {}
 	for row in MapTogglesRegistry.ROWS:
 		var key := String(row[MapTogglesRegistry.KEY])
@@ -212,6 +222,12 @@ func set_narration_enabled(v: bool) -> void:
 
 func set_narration_volume(v: float) -> void:
 	narration_volume = clampf(v, NARRATION_VOLUME_MIN, NARRATION_VOLUME_MAX)
+	_save()
+	changed.emit()
+
+## Persist the battle panel's replay speed (one of `HudCampStoryVocab.REPLAY_SPEEDS`; anything else falls to the default).
+func set_battle_replay_speed(v: int) -> void:
+	battle_replay_speed = _valid_replay_speed(v)
 	_save()
 	changed.emit()
 
@@ -260,6 +276,10 @@ func _valid_max_fps(v: int) -> int:
 	return v if MAX_FPS_CHOICES.has(v) else MAX_FPS_DEFAULT
 
 
+## A speed the panel offers, else the default: a hand-edited file must not set a speed with no button.
+func _valid_replay_speed(v: int) -> int:
+	return v if CampStoryVocab.REPLAY_SPEEDS.has(v) else BATTLE_REPLAY_SPEED_DEFAULT
+
 func restore_defaults() -> void:
 	pan_speed_multiplier = PAN_SPEED_DEFAULT
 	zoom_speed_multiplier = ZOOM_SPEED_DEFAULT
@@ -269,6 +289,7 @@ func restore_defaults() -> void:
 	max_fps = MAX_FPS_DEFAULT
 	narration_enabled = NARRATION_ENABLED_DEFAULT
 	narration_volume = NARRATION_VOLUME_DEFAULT
+	battle_replay_speed = BATTLE_REPLAY_SPEED_DEFAULT
 	map_toggles = {}
 	_save()
 	_apply_frame_cap()
@@ -285,6 +306,7 @@ func _save() -> void:
 	cfg.set_value(DISPLAY_SECTION, MAX_FPS_KEY, max_fps)
 	cfg.set_value(NARRATION_SECTION, NARRATION_ENABLED_KEY, narration_enabled)
 	cfg.set_value(NARRATION_SECTION, NARRATION_VOLUME_KEY, narration_volume)
+	cfg.set_value(BATTLE_SECTION, BATTLE_REPLAY_SPEED_KEY, battle_replay_speed)
 	# The section is rewritten whole, so a restore-to-defaults (an empty `map_toggles`) clears the
 	# saved choices rather than leaving the last ones in the file.
 	if cfg.has_section(MAP_TOGGLES_SECTION):

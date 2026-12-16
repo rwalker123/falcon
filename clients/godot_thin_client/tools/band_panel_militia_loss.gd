@@ -1,20 +1,22 @@
 extends RefCounted
 
-## **WHAT A CAMP FIGHT COST** (issue #975) - `band_panel_preview`'s states for the Militia card's loss line and shortfall,
-## the PEOPLE block's loss line and the turn orb's battle reason, in a file of their own so the fixtures do not grow the
-## harness. Driven from the harness's run order (`h`), rendering into the same long-lived panel, APPENDED LAST so no
-## earlier frame moves.
+## **WHAT A CAMP FIGHT COST** (issues #975, #974) - `band_panel_preview`'s states for the Militia card (the bare-number stepper
+## and its typeable field, the answer bar, the fight chip, the title's info tooltip), the PEOPLE block's loss line and the turn
+## orb's battle reason, in a file of their own so the fixtures do not grow the harness. Driven from the harness's run order
+## (`h`), rendering into the same long-lived panel, APPENDED LAST so no earlier frame moves.
 ##
-## The fixture is the Rushford fight of turn 2: the militia setting is 10, 8 can answer, 6 militia fell and 1 was wounded
-## (back 3 turns on), and the camp's whole loss is 7. Claims: the loss line and where it goes after the turn changes, the
-## shortfall and its causes, the PEOPLE line, the orb's reason and its Jump, and that the card's link and the orb's Jump
+## The fixture is the Rushford fight of turn 2: the militia setting is 70, 66 can answer, 6 militia fell and 1 was wounded
+## (back 3 turns on), and the camp's whole loss is 7. Claims: the number is the setting ALONE and typing commits the same
+## `warrior_settings_requested` the buttons send, the bar and its tooltips, the chip and where it goes after the turn changes
+## (and the ⓘ taking the figures over), the PEOPLE line, the orb's reason and its Jump, and that the chip and the orb's Jump
 ## both open the battle panel (`BattleController.reopen`).
 
 const BAND_NAME := "Rushford"
 const BAND_ENTITY := 904
 const BAND_SIZE_BEFORE := 30
-const MILITIA_SET := 10
-const CAN_ANSWER_SHORT := 8
+const MILITIA_SET := 70
+const CAN_ANSWER_SHORT := 66
+const TYPED_SETTING := 30
 const WORKING_AGE := 40
 const BATTLE_TURN := 2
 const HEAL_IN_TURNS := 3
@@ -56,13 +58,24 @@ func _band(size: int, last_battle: bool, battle_id: int, can_answer: int) -> Dic
 func _card() -> Node:
 	return h._panel.find_child("MilitiaCard", true, false)
 
-func _link() -> Button:
+func _chip() -> Button:
 	var card := _card()
-	return card.find_child(HudBattleVocab.LOSS_LINK_NODE, true, false) as Button if card != null else null
+	return card.find_child(HudBattleVocab.FIGHT_CHIP_NODE, true, false) as Button if card != null else null
 
-func _count_label() -> Label:
+func _count_field() -> LineEdit:
 	var card := _card()
-	return card.find_child(HudBattleVocab.SHORTFALL_NODE, true, false) as Label if card != null else null
+	return card.find_child(HudBattleVocab.MILITIA_COUNT_NODE, true, false) as LineEdit if card != null else null
+
+func _info_tip() -> String:
+	var card := _card()
+	var badge := card.find_child(HudBattleVocab.MILITIA_INFO_NODE, true, false) as Control if card != null else null
+	return badge.tooltip_text if badge != null else "(no info badge)"
+
+func _chip_texts(chip: Button) -> Array:
+	var texts: Array = []
+	for label in chip.find_children("*", "Label", true, false):
+		texts.append((label as Label).text)
+	return texts
 
 func _people_line() -> Label:
 	return h._panel.find_child(HudBattleVocab.PEOPLE_LOSS_NODE, true, false) as Label
@@ -93,46 +106,70 @@ func run(harness) -> void:
 	h._push_bands([_band(BAND_SIZE_BEFORE, false, id, MILITIA_SET)])
 	await h._settle()
 
-	# ---- 1. A fight the militia can still answer for: the loss line says the dead were replaced -------------------
+	# ---- 1. A fight the militia can still answer for: the number is the setting alone, the bar says all can answer ----
 	var healed := _band(BAND_SIZE_BEFORE - CAMP_KILLED, true, id, MILITIA_SET)
 	var orb_band := healed.duplicate(true)
 	hud.update_battles([battle])
 	h._push_bands([healed])
 	battles.close_battle_panel(id)
 	await h._settle()
-	var link := _link()
-	h._assert_band_panel("loss: the line reads the militia's dead, the replacements and the wounded (got %s)"
-			% (link.text if link != null else "no line"),
-		link != null and link.text == "6 fell at the gates (T2) · 6 workers took their place · 1 wounded, back in 3 turns")
-	h._assert_band_panel("loss: no shortfall when the whole setting can answer", _count_label() == null)
+	var field := _count_field()
+	h._assert_band_panel("card: the stepper's number is the bare setting (got %s)" % (field.text if field != null else "none"),
+		field != null and field.text == str(MILITIA_SET))
+	var bar := _card().find_child(HudBattleVocab.MILITIA_ANSWER_BAR_NODE, true, false) as Control
+	h._assert_band_panel("card: the bar's tooltip says all of them can answer (got %s)" % (bar.tooltip_text if bar != null else "none"),
+		bar != null and bar.tooltip_text == HudBattleVocab.MILITIA_ALL_ANSWER_FORMAT % MILITIA_SET)
+	h._assert_band_panel("card: no 'N ready' while the whole setting can answer",
+		_card().find_child(HudBattleVocab.MILITIA_READY_NODE, true, false) == null)
+	var chip := _chip()
+	var chip_texts: Array = _chip_texts(chip) if chip != null else []
+	h._assert_band_panel("chip: the fight at the gates reads T2, 6 dead, 1 wounded and an arrow (got %s)" % [chip_texts],
+		chip != null and chip_texts == ["T2", "6 dead", "1 wounded", "›"])
+	h._assert_band_panel("chip: its tooltip is the whole sentence (got %s)" % (chip.tooltip_text if chip != null else ""),
+		chip != null and chip.tooltip_text == "Fight at the gates, turn 2: 6 dead, 1 wounded (back in 3 turns). Open the battle.")
+	h._assert_band_panel("chip: while the chip shows, the info tooltip is only the description",
+		_info_tip() == HudBattleVocab.MILITIA_CARD_HINT)
+	h._assert_band_panel("chip: 'workers took their place' is gone from the card",
+		not _chip_texts(chip).any(func(t: String) -> bool: return t.contains("took their place")))
 
-	# ---- 2. The same fight with 8 able to answer: the shortfall, and no "took their place" ------------------------
+	# ---- 2. Typing a number commits on Enter, clamped to the cap, through the same signal the buttons use --------------
+	var sent: Array = []
+	var capture := func(payload: Dictionary) -> void: sent.append(payload)
+	hud.warrior_settings_requested.connect(capture)
+	field.text = str(TYPED_SETTING)
+	field.text_submitted.emit(field.text)
+	h._assert_band_panel("typed: Enter sends militia=%d (%s)" % [TYPED_SETTING, sent],
+		sent.size() == 1 and String(h.MAIN_SCRIPT.format_warrior_settings(sent[0]).get("line", "")).ends_with("militia=%d" % TYPED_SETTING))
+	field.text = str(TYPED_SETTING + 1000)
+	field.text_submitted.emit(field.text)
+	h._assert_band_panel("typed: a number over the cap is clamped to it (%s, field %s)" % [sent, field.text],
+		sent.size() == 2 and int(sent[1]["militia"]) == WORKING_AGE and field.text == str(WORKING_AGE) and int(field.text) < TYPED_SETTING + 1000)
+	field.text = "x%s" % str(TYPED_SETTING)
+	field.text_changed.emit(field.text)
+	h._assert_band_panel("typed: letters are dropped as they are typed (got %s)" % field.text, field.text == str(TYPED_SETTING))
+	hud.warrior_settings_requested.disconnect(capture)
+
+	# ---- 3. Short: the bar's amber share, 'N ready' and the shortfall sentence; the chip is unchanged -----------------
 	var short := _band(BAND_SIZE_BEFORE - CAMP_KILLED, true, id, CAN_ANSWER_SHORT)
 	h._push_bands([short])
 	await h._settle()
-	link = _link()
-	h._assert_band_panel("loss: the line is '6 fell at the gates (T2) · 1 wounded, back in 3 turns' (got %s)"
-			% (link.text if link != null else "no line"),
-		link != null and link.text == "6 fell at the gates (T2) · 1 wounded, back in 3 turns")
-	h._assert_band_panel("loss: ...and says nothing of replacements while short",
-		link != null and not link.text.contains("took their place"))
-	var count := _count_label()
-	h._assert_band_panel("shortfall: the count reads '10 set · 8 can answer' in amber (got %s)"
-			% (count.text if count != null else "no label"),
-		count != null and count.text == "10 set · 8 can answer"
-			and count.get_theme_color("font_color") == HudStyle.WARN)
+	field = _count_field()
+	h._assert_band_panel("card: short or not, the number is still the setting alone (got %s)" % (field.text if field != null else "none"),
+		field != null and field.text == str(MILITIA_SET))
+	var ready := _card().find_child(HudBattleVocab.MILITIA_READY_NODE, true, false) as Label
+	h._assert_band_panel("shortfall: '%d ready' in amber (got %s)" % [CAN_ANSWER_SHORT, ready.text if ready != null else "no label"],
+		ready != null and ready.text == HudBattleVocab.MILITIA_READY_FORMAT % CAN_ANSWER_SHORT
+			and ready.get_theme_color("font_color") == HudStyle.WARN)
+	bar = _card().find_child(HudBattleVocab.MILITIA_ANSWER_BAR_NODE, true, false) as Control
 	var parties: int = hud._band_labor.band_party_workers(short)
-	h._assert_band_panel("shortfall: the tooltip names wounded and unfit, and only the causes that are not 0 (got %s)"
-			% (count.tooltip_text if count != null else ""),
-		count != null and count.tooltip_text.contains("1 wounded") and count.tooltip_text.contains("1 unfit to fight")
-			and count.tooltip_text.contains("away on parties") == (parties > 0)
-			and not count.tooltip_text.contains(" 0 "))
-	# The fixture band has warriors on its Warrior row: the cause is that row's own reader, not spare_workers.
+	h._assert_band_panel("shortfall: the bar's tooltip names wounded and unfit, and only the causes that are not 0 (got %s)"
+			% (bar.tooltip_text if bar != null else ""),
+		bar != null and bar.tooltip_text.contains("1 wounded") and bar.tooltip_text.contains("1 unfit to fight")
+			and bar.tooltip_text.contains("away on parties") == (parties > 0) and not bar.tooltip_text.contains(" 0 "))
 	var reader_warriors := int(hud._band_labor.effective_role_workers(short, HudConst.LABOR_KIND_WARRIOR)["workers"])
 	h._assert_band_panel("shortfall: the warriors cause matches the Warrior row reader (%d > 0) (got %s)"
-			% [reader_warriors, count.tooltip_text if count != null else ""],
-		reader_warriors > 0 and count != null
-			and count.tooltip_text.contains("%d serving as warriors" % reader_warriors))
+			% [reader_warriors, bar.tooltip_text if bar != null else ""],
+		reader_warriors > 0 and bar != null and bar.tooltip_text.contains("%d serving as warriors" % reader_warriors))
 	var people := _people_line()
 	h._assert_band_panel("people: an amber '−7 workers: fell at Rushford (T2)' line under PEOPLE (got %s)"
 			% (people.text if people != null else "no line"),
@@ -154,12 +191,12 @@ func run(harness) -> void:
 		battles.panel_for(id).is_open() and alerts.is_empty())
 	battles.close_battle_panel(id)
 	await h._settle()
-	link = _link()
-	if link != null:
-		link.pressed.emit()
+	chip = _chip()
+	if chip != null:
+		chip.pressed.emit()
 	await h._settle()
-	h._assert_band_panel("card link: opens the same battle panel (reopen with the id)",
-		link != null and battles.panel_for(id).is_open())
+	h._assert_band_panel("chip: opens the same battle panel (reopen with the id)",
+		chip != null and battles.panel_for(id).is_open())
 	battles.close_battle_panel(id)
 	hud.alert_focus_requested.disconnect(focus)
 
@@ -169,12 +206,9 @@ func run(harness) -> void:
 	h._push_bands([short])
 	await h._settle()
 	h._assert_band_panel("next turn: the battle is no longer held", not battles.holds(id))
-	h._assert_band_panel("next turn: the loss line and the PEOPLE line are gone",
-		_link() == null and _people_line() == null)
-	var card := _card()
-	h._assert_band_panel("next turn: the card's tooltip carries 'Last fight: 6 fell at the gates (T2) · 1 wounded' (got %s)"
-			% (card.tooltip_text if card != null else ""),
-		card != null and card.tooltip_text.contains("Last fight: 6 fell at the gates (T2) · 1 wounded"))
+	h._assert_band_panel("next turn: the chip and the PEOPLE line are gone", _chip() == null and _people_line() == null)
+	h._assert_band_panel("next turn: the info tooltip adds 'Last fight (T2): 6 dead, 1 wounded.' (got %s)" % _info_tip(),
+		_info_tip() == HudBattleVocab.MILITIA_CARD_HINT + " Last fight (T2): 6 dead, 1 wounded.")
 	var later := _orb_detail(orb_band)
 	h._assert_band_panel("next turn: the orb falls back to the band's low morale (got %s)" % later,
 		later == HudAttentionVocab.DECLINE_REASON_LOW_MORALE or later == "")

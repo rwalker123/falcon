@@ -32,7 +32,7 @@ static func build(unit: Dictionary, current_turn: int) -> Control:
 	var mark := Label.new()
 	mark.name = "BrokenMark"
 	mark.text = HudCampStoryVocab.TROOP_BROKEN_MARK if broken else ""
-	mark.custom_minimum_size = Vector2(HudCampStoryVocab.REPLAY_FIGURE_SIZE.x, 0.0)
+	mark.custom_minimum_size = Vector2(HudCampStoryVocab.TROOP_MARK_WIDTH, 0.0)
 	mark.add_theme_font_size_override("font_size", HudCampStoryVocab.BODY_FONT_SIZE)
 	mark.add_theme_color_override("font_color", HudStyle.DANGER)
 	HudWidgets.set_label_tooltip(mark, HudCampStoryVocab.TROOP_BROKEN_TIP if broken else "")

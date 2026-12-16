@@ -1066,14 +1066,13 @@ func _assert_battle_stops(m: Node2D, seen: Array) -> void:
 		var name := String(node.name)
 		if name.begins_with("Order_") or name.begins_with("Pursue_") or name.begins_with("Front_"):
 			controls.append(name)
-	var cost_yours := panel.find_child("CostYours", true, false) as Label
-	var cost_theirs := panel.find_child("CostTheirs", true, false) as Label
-	h._assert_hud("battle stops: an onlooker's panel has no controls and names both peoples (%s | %s | %s)"
-		% [panel._title_label.text, cost_yours.text, cost_theirs.text],
+	var cost := panel.find_child("VerdictCost", true, false) as Label
+	h._assert_hud("battle stops: an onlooker's panel has no controls and names both peoples (%s | %s)"
+		% [panel._title_label.text, cost.text],
 		controls.is_empty() and panel._title_label.text == HudCampStoryVocab.ONLOOKER_TITLE_FORMAT % [
 			BattleFx.ONLOOKER_CAMP_PEOPLE, BattleFx.ONLOOKER_ATTACKER_PEOPLE]
-		and cost_yours.text == "%s: 2 dead, 1 wounded" % BattleFx.ONLOOKER_CAMP_PEOPLE
-		and cost_theirs.text == "%s: 3 dead, 1 wounded" % BattleFx.ONLOOKER_ATTACKER_PEOPLE)
+		and cost.text.contains("%s: 2 dead, 1 wounded" % BattleFx.ONLOOKER_CAMP_PEOPLE)
+		and cost.text.contains("%s: 3 dead, 1 wounded" % BattleFx.ONLOOKER_ATTACKER_PEOPLE))
 	var lit_row: Node = _battle_row_button(ids[0])
 	h._assert_hud("battle stops: the lit battle's tile-card row is its stop", lit_row != null and bool(
 		h._hud._selection.has_battle()) and int(h._hud._selection.battle()["id"]) == ids[0])

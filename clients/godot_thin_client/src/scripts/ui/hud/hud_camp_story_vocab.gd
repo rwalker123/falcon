@@ -46,18 +46,34 @@ const BAND_MORALE_WAR_KEY := "morale_war"
 
 # ---- the numbers ------------------------------------------------------------------------------------------------
 
-## How long the replay holds each round before the next, in seconds.
-const REPLAY_ROUND_SECONDS := 1.0
-const REPLAY_FIGURE_SIZE := Vector2(16.0, 22.0)
-const REPLAY_FIGURE_GAP := 4
-const REPLAY_SIDE_WIDTH := 250.0
+## **THE REPLAY'S CLOCK** (seconds). At 1x a round lasts `REPLAY_ROUND_SECONDS`; a round's losses count up in whole people
+## across the middle of it, from `REPLAY_LAND_START` to `REPLAY_LAND_END` (shares of the round). The log line of the
+## round shows once `REPLAY_LOG_APPEAR_SHARE` of it has passed.
+const REPLAY_ROUND_SECONDS := 2.4
+const REPLAY_LAND_START := 0.25
+const REPLAY_LAND_END := 0.85
+const REPLAY_LOG_APPEAR_SHARE := 0.2
+## Time within `REPLAY_BOUNDARY_EPSILON` of a round's start counts as ON the boundary (float error never skips a round).
+const REPLAY_BOUNDARY_EPSILON := 0.0001
+## The verdict overlay fades in over this many seconds.
+const REPLAY_VERDICT_FADE_SECONDS := 0.5
+## The playback speeds, the multiplier at 1x/2x/4x and `REPLAY_SPEED_MAX` (no limit: one round per frame).
+const REPLAY_SPEED_1 := 1
+const REPLAY_SPEED_2 := 2
+const REPLAY_SPEED_4 := 4
+const REPLAY_SPEED_MAX := 0
+const REPLAY_SPEEDS := [REPLAY_SPEED_1, REPLAY_SPEED_2, REPLAY_SPEED_4, REPLAY_SPEED_MAX]
+const REPLAY_SPEED_MAX_LABEL := "Max"
+const REPLAY_SPEED_FORMAT := "%d×"
+const REPLAY_SPEED_NODE_FORMAT := "Speed_%d"
+const REPLAY_SPEED_TOOLTIP := "Playback speed. Max has no limit: one round a frame."
+## The face of the dead segment is the side's ink darkened by this much.
+const FIELD_DEAD_DARKEN := 0.55
 const REPLAY_VERDICT_FONT_SIZE := 28
-const REPLAY_ROUND_FONT_SIZE := 28
 const REPLAY_NAME_FONT_SIZE := 14
-const REPLAY_HOLD_BAR_HEIGHT := 10.0
-const REPLAY_HOLD_BAR_MIN_SHARE := 0.0
 const REPLAY_FALLEN_DARKEN := 0.6
-const REPLAY_FIGURE_CAP := 30
+## A troop-bar mark column's width (`TroopStatusBar`'s broken cross).
+const TROOP_MARK_WIDTH := 16.0
 const WARNING_CARD_WIDTH := 600.0
 const GATES_CARD_WIDTH := 640.0
 const CARD_TOP_MARGIN := 16.0
@@ -81,20 +97,57 @@ const ARROW_WIDTH := 3.0
 const ARROW_HEAD := 12.0
 const ARROW_GAP_HEXES := 0.7
 const FLAG_HEIGHT := 1.0
-## **THE BATTLE MARK** (crossed swords on a disc), in SCREEN pixels, so it is the same size at every zoom: the map zooms
-## by recomputing the hex radius, so a constant here is a constant on screen. Its CENTRE sits `BATTLE_MARK_OFFSET_SHARE`
-## of a hex radius toward the hex's upper right, clear of the unit deck at the hex centre.
-const BATTLE_MARK_RADIUS_PX := 22.0
-const BATTLE_MARK_OFFSET_SHARE := 0.55
-const BATTLE_MARK_RING_WIDTH := 3.0
-## The blades run corner to corner of a square this share of the disc's radius, and each has a crossguard this wide.
-const BATTLE_MARK_BLADE_SHARE := 0.62
-const BATTLE_MARK_BLADE_WIDTH := 4.0
-const BATTLE_MARK_GUARD_SHARE := 0.28
-const BATTLE_MARK_GUARD_WIDTH := 2.5
-const BATTLE_MARK_DISC_ALPHA := 0.92
-## A fallen figure in the replay is drawn at this opacity.
-const REPLAY_FALLEN_ALPHA := 0.55
+
+# ---- the battle drawn INTO its hex on the map (`CampStoryRenderer`) -----------------------------------------------------
+## **THE BATTLE IS A MARK ON THE HEX AND TAKES NO SLOT**: large faint crossed swords behind the band token, a double line just
+## inside the hex edge and a wash of the hex. All sizes are SCREEN pixels (the map zooms by recomputing the hex radius, so a
+## constant here is constant on screen) except the swords, which scale with the hex.
+const BATTLE_STATE_KEY := "state"
+## The four states of a mark, from the battle (`BattleController.battle_marks`).
+const BATTLE_STATE_FIGHTING := "fighting"
+const BATTLE_STATE_HELD := "held"
+const BATTLE_STATE_FALLEN := "fallen"
+const BATTLE_STATE_WATCHING := "watching"
+## When two battles share a hex the one that reads loudest draws: first of these.
+const BATTLE_STATE_PRECEDENCE := [BATTLE_STATE_FIGHTING, BATTLE_STATE_FALLEN, BATTLE_STATE_HELD, BATTLE_STATE_WATCHING]
+## A fighting mark's clock: one full pulse every this many seconds.
+const BATTLE_PULSE_PERIOD := 1.4
+## The double line sits this many px inside the hex's corners; the inner one is the thinner and fainter.
+const BATTLE_OUTLINE_OUTER_INSET := 4.0
+const BATTLE_OUTLINE_INNER_INSET := 11.0
+const BATTLE_OUTLINE_OUTER_WIDTH := 4.0
+const BATTLE_OUTLINE_INNER_WIDTH := 2.5
+const BATTLE_OUTLINE_INNER_ALPHA := 0.7
+## A fighting line's stroke alpha swings between these.
+const BATTLE_OUTLINE_PULSE_MIN := 0.35
+const BATTLE_OUTLINE_PULSE_MAX := 1.0
+const BATTLE_DASH_LENGTH := 9.0
+## The swords' alpha at NEAR zoom (icons shown) and at FAR zoom (icons dropped), still and while a fight pulses.
+const BATTLE_SWORD_ALPHA_NEAR := 0.3
+const BATTLE_SWORD_PULSE_NEAR_MIN := 0.22
+const BATTLE_SWORD_PULSE_NEAR_MAX := 0.45
+const BATTLE_SWORD_ALPHA_FAR := 0.85
+const BATTLE_SWORD_PULSE_FAR_MIN := 0.6
+const BATTLE_SWORD_PULSE_FAR_MAX := 0.95
+## The hex's wash: a fighting hex pulses between these; a fallen one is darkened and still; FAR zoom raises every wash to at least the floor.
+const BATTLE_WASH_PULSE_MIN := 0.05
+const BATTLE_WASH_PULSE_MAX := 0.15
+const BATTLE_WASH_FALLEN_ALPHA := 0.35
+const BATTLE_WASH_FAR_FLOOR := 0.2
+## REGION zoom (hexes a few px wide): no swords, the hex fills with the state's colour.
+const BATTLE_REGION_FILL_ALPHA := 0.8
+const BATTLE_REGION_PULSE_MIN := 0.55
+const BATTLE_REGION_PULSE_MAX := 0.9
+## A fallen mark's red is the danger ink darkened by this much.
+const BATTLE_FALLEN_DARKEN := 0.25
+## The sword is drawn in a design space of this hex radius (a blade, a guard, a grip and a pommel), then scaled to the hex.
+const BATTLE_SWORD_DESIGN_RADIUS := 72.0
+const BATTLE_SWORD_ANGLE := PI * 0.25
+const BATTLE_SWORD_BLADE := [Vector2(0.0, -54.0), Vector2(6.0, -45.0), Vector2(6.0, 16.0), Vector2(-6.0, 16.0), Vector2(-6.0, -45.0)]
+const BATTLE_SWORD_GUARD := Rect2(-17.0, 16.0, 34.0, 7.0)
+const BATTLE_SWORD_GRIP := Rect2(-3.5, 23.0, 7.0, 17.0)
+const BATTLE_SWORD_POMMEL_CENTRE := Vector2(0.0, 45.0)
+const BATTLE_SWORD_POMMEL_RADIUS := 5.5
 const TROOP_BAR_HEIGHT := 12.0
 const TROOP_TICK_WIDTH := 2.0
 const TROOP_TICK_OVERSHOOT := 2.0
@@ -169,18 +222,11 @@ const THREAT_BANNER_GATES := "An army is at the gates. It attacks next turn."
 
 const REPLAY_TITLE_FORMAT := "BATTLE AT %s"
 const REPLAY_TITLE_FIELD := "BATTLE IN THE OPEN"
-const REPLAY_VS := "vs"
-const REPLAY_ROUND_FORMAT := "Round %d"
-const REPLAY_HOLDING_FORMAT := "holding %d%%"
-const REPLAY_SKIP_HINT := "click to skip"
 const REPLAY_YOU_FALLBACK := "Your side"
 const REPLAY_THEM_FALLBACK := "Their side"
-const REPLAY_LOG_FORMAT := "Round %d: %s"
-const REPLAY_LOG_SIDES_SEPARATOR := " · "
-const REPLAY_LOG_END := "."
-const REPLAY_LOG_NONE := "Nobody falls."
-const REPLAY_LOG_YOU_BREAK := " Your line breaks."
-const REPLAY_LOG_THEY_BREAK := " Theirs breaks."
+const REPLAY_LOG_EVENT_SEPARATOR := " "
+const REPLAY_LOG_YOU_BREAK := "Your line breaks."
+const REPLAY_LOG_THEY_BREAK := "Theirs breaks."
 
 const VERDICT_FALLEN := "%s HAS FALLEN"
 const VERDICT_HELD := "%s HELD"
@@ -190,14 +236,77 @@ const VERDICT_BEATEN := "BEATEN IN THE OPEN"
 const VERDICT_WON := "YOU WON THE FIELD"
 const VERDICT_SPARED := "BOTH SIDES BROKE"
 const VERDICT_PENDING := "THE FIGHT GOES ON"
-const WHY_FACED_FORMAT := "Your %d soldiers%s faced %d."
-const WHY_AND_MILITIA_FORMAT := " and %d militia"
+## The sub-line of the verdict: "40 soldiers and 70 militia faced 150.", a part that is 0 dropped.
+const WHY_FACED_FORMAT := "%s faced %d."
+const WHY_SOLDIERS_FORMAT := "%d soldiers"
+const WHY_MILITIA_FORMAT := "%d militia"
+const WHY_JOIN := " and "
+const WHY_YOUR_SIDE := "Your side"
 const WHY_MILITIA_HOME_FORMAT := " The militia stayed home (called: %d)."
 const WHY_THEY_BROKE := " They broke first."
 const WHY_YOU_BROKE := " Your line broke."
 const WHY_CAUGHT_UNREADY := " Caught unready: the first round was theirs."
 const WHY_SPARED := " Both sides broke and the camp was spared."
 const WHY_CONTINUES := " The fight is not over."
+
+# ---- the one battle panel's field, transport and morale slot -------------------------------------------------------------
+## **THE PANEL IS ITS FULL SIZE FROM THE FIRST FRAME**: every height below is reserved whether or not its content shows yet.
+const FIELD_HEIGHT := 176.0
+const FIELD_PADDING := 16
+const FIELD_GAP := 16
+const FIELD_MID_WIDTH := 110.0
+const FIELD_RADIUS := 6
+const FIELD_SIDE_SEPARATION := 8
+const FIELD_NAME_FONT_SIZE := 15
+const FIELD_MIX_FONT_SIZE := 12
+const FIELD_STAND_FONT_SIZE := 34
+const FIELD_OF_FONT_SIZE := 13
+const FIELD_FLASH_FONT_SIZE := 15
+const FIELD_FLASH_WIDTH := 52.0
+const FIELD_BAR_HEIGHT := 14.0
+const FIELD_BAR_RADIUS := 3
+const FIELD_COUNT_FONT_SIZE := 13
+const FIELD_COUNT_SEPARATION := 14
+const FIELD_ROUND_CAPTION_FONT_SIZE := 11
+const FIELD_ROUND_NUMBER_FONT_SIZE := 34
+const FIELD_ROUND_OF_FONT_SIZE := 12
+const FIELD_OVERLAY_ALPHA := 0.96
+const FIELD_VERDICT_FONT_SIZE := 30
+const FIELD_VERDICT_SUB_FONT_SIZE := 14
+const FIELD_VERDICT_SEPARATION := 6
+const FIELD_LINE_HEIGHT := 22.0
+const FIELD_LINE_FONT_SIZE := 14
+const MORALE_HEIGHT := 26.0
+const MORALE_FONT_SIZE := 13
+const TRANSPORT_SEPARATION := 8
+const TRANSPORT_BUTTON_SIZE := Vector2(40.0, 36.0)
+const TRANSPORT_GLYPH_SIZE := 16.0
+const TRANSPORT_GLYPH_WIDTH := 1.8
+const TRANSPORT_MARKS_HEIGHT := 16.0
+const TRANSPORT_MARKS_FONT_SIZE := 11
+const TRANSPORT_MARK_PAD := 4.0
+const TRANSPORT_SLIDER_STEP := 0.01
+## At most this many round marks carry a label ("R1 R2 ..."); the rest are a bare tick, so hundreds of rounds still fit.
+const TRANSPORT_MAX_LABELLED_MARKS := 10
+const TRANSPORT_SPEED_PADDING_H := 12
+const FIELD_STAND_FORMAT := "of %d standing"
+const FIELD_FLASH_FORMAT := "−%d"
+const FIELD_BROKE := "line broke"
+const FIELD_ROUND_CAPTION := "ROUND"
+const FIELD_ROUND_OF_FORMAT := "of %d"
+const FIELD_BAR_TIP_FORMAT := "%d standing · %d dead, %d wounded"
+const FIELD_MIX_SEPARATOR := " · "
+const FIELD_MIX_FORMAT := "%d %s"
+const FIELD_MIX_ARMY := "army"
+const FIELD_MIX_MILITIA := "militia"
+const FIELD_MIX_OTHER := "fighting"
+const FIELD_VERDICT_COST_SEPARATOR := " · "
+const ROUND_MARK_FORMAT := "R%d"
+const TRANSPORT_RESTART_TIP := "Replay from the start"
+const TRANSPORT_PLAY_TIP := "Play"
+const TRANSPORT_PAUSE_TIP := "Pause"
+const TRANSPORT_SKIP_TIP := "Skip to the result"
+const TRANSPORT_TIMELINE_TIP := "Battle timeline: drag to any moment"
 
 # ---- the battle panel's cleanup -------------------------------------------------------------------------------------
 
@@ -437,7 +546,7 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 	var head := VERDICT_PENDING
 	var ink := HudStyle.WARN
 	var won := false
-	var why := WHY_FACED_FORMAT % [mine, (WHY_AND_MILITIA_FORMAT % militia) if militia > 0 else "", theirs]
+	var why := WHY_FACED_FORMAT % [faced_words(mine, militia), theirs]
 	if outcome == HudBattleVocab.OUTCOME_ONGOING:
 		why += WHY_CONTINUES
 	elif outcome == HudBattleVocab.OUTCOME_SPARED:
@@ -464,6 +573,39 @@ static func verdict(battle: Dictionary, camp_name: String, camp_mine: bool, mili
 			and outcome != HudBattleVocab.OUTCOME_ONGOING:
 		why += WHY_CAUGHT_UNREADY
 	return {"head": head, "color": ink, "why": why.strip_edges(), "outcome": outcome, "won": won}
+
+## What the viewer's side fielded in words: "40 soldiers and 70 militia", "4 militia", a part that is 0 dropped.
+static func faced_words(soldiers: int, militia: int) -> String:
+	var parts: Array = []
+	if soldiers > 0:
+		parts.append(WHY_SOLDIERS_FORMAT % soldiers)
+	if militia > 0:
+		parts.append(WHY_MILITIA_FORMAT % militia)
+	return WHY_JOIN.join(parts) if not parts.is_empty() else WHY_YOUR_SIDE
+
+## One side's mix as the field box says it ("40 army · 70 militia"): the groups on `mine`'s side by kind, a part that is 0 dropped.
+## Anything that is not the camp's army or militia (a pack, a marching unit) is "fighting".
+static func side_mix(battle: Dictionary, camp_mine: bool, my_units: Dictionary, yours: bool) -> String:
+	var army := 0
+	var militia := 0
+	var other := 0
+	for group_variant in battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, []):
+		var group: Dictionary = group_variant
+		if group_is_mine(group, camp_mine, my_units) != yours:
+			continue
+		var start := roundi(float(group.get(HudBattleVocab.GROUP_START_KEY, 0.0)))
+		match String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")):
+			HudBattleVocab.GROUP_ARMY:
+				army += start
+			HudBattleVocab.GROUP_MILITIA:
+				militia += start
+			_:
+				other += start
+	var parts: Array = []
+	for pair in [[army, FIELD_MIX_ARMY], [militia, FIELD_MIX_MILITIA], [other, FIELD_MIX_OTHER]]:
+		if int(pair[0]) > 0:
+			parts.append(FIELD_MIX_FORMAT % [int(pair[0]), String(pair[1])])
+	return FIELD_MIX_SEPARATOR.join(parts)
 
 ## In the open `camp_taken` reads "the attacking side prevailed": the viewer prevailed when its side attacked and
 ## the attackers prevailed, or it did not attack and they did not.
@@ -616,7 +758,22 @@ static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Diction
 				them_broke = them_broke or broke
 			index += 1
 		var now := _tally(round_groups, mine_flags, entry, camp_mine)
+		var you_lost := maxi(int(now[LOSS_YOURS_DEAD]) - int(before[LOSS_YOURS_DEAD]), 0) \
+			+ maxi(int(now[LOSS_YOURS_WOUNDED]) - int(before[LOSS_YOURS_WOUNDED]), 0)
+		var them_lost := maxi(int(now[LOSS_THEIRS_DEAD]) - int(before[LOSS_THEIRS_DEAD]), 0) \
+			+ maxi(int(now[LOSS_THEIRS_WOUNDED]) - int(before[LOSS_THEIRS_WOUNDED]), 0)
+		# Standing before the round: the full start for a battle's first round, the previous frame's end after that, and for
+		# a battle already under way (`prior`) what this round's own losses add back to its end.
+		var you_before := you_start
+		var them_before := them_start
+		if not frames.is_empty():
+			you_before = int((frames[frames.size() - 1] as Dictionary)["you_standing"])
+			them_before = int((frames[frames.size() - 1] as Dictionary)["them_standing"])
+		elif not prior.is_empty():
+			you_before = mini(you_start, you_now + you_lost)
+			them_before = mini(them_start, them_now + them_lost)
 		frames.append({"round": int(entry.get(ROUND_NUMBER_KEY, frames.size() + 1)), "you_standing": you_now,
+			"you_before": you_before, "them_before": them_before,
 			"you_start": you_start, "them_standing": them_now, "them_start": them_start,
 			"you_broke": you_broke, "them_broke": them_broke,
 			"you_dead": maxi(int(now[LOSS_YOURS_DEAD]) - int(before[LOSS_YOURS_DEAD]), 0),
@@ -626,28 +783,49 @@ static func replay_frames(battle: Dictionary, camp_mine: bool, my_units: Diction
 		before = now
 	return frames
 
-## The one-line log of a replay frame: each side that lost anyone, dead and wounded apart.
-static func frame_log(frame: Dictionary, yours_format: String = COST_YOURS_FORMAT,
-		theirs_format: String = COST_THEIRS_FORMAT) -> String:
-	var parts: Array = []
-	var yours := loss_words(int(frame["you_dead"]), int(frame["you_wounded"]))
-	var theirs := loss_words(int(frame["them_dead"]), int(frame["them_wounded"]))
-	if yours != "":
-		parts.append(yours_format % yours)
-	if theirs != "":
-		parts.append(theirs_format % theirs)
-	var text := (REPLAY_LOG_SIDES_SEPARATOR.join(parts) + REPLAY_LOG_END) if not parts.is_empty() else REPLAY_LOG_NONE
+## The one-line log of a replay frame: only what HAPPENED that round (a side breaking), `""` when nothing did. The numbers are
+## the field box's, never repeated here.
+static func frame_log(frame: Dictionary) -> String:
+	var events: Array = []
 	if bool(frame["you_broke"]):
-		text += REPLAY_LOG_YOU_BREAK
+		events.append(REPLAY_LOG_YOU_BREAK)
 	if bool(frame["them_broke"]):
-		text += REPLAY_LOG_THEY_BREAK
-	return REPLAY_LOG_FORMAT % [int(frame["round"]), text]
+		events.append(REPLAY_LOG_THEY_BREAK)
+	return REPLAY_LOG_EVENT_SEPARATOR.join(events)
 
-## "holding N%" for a side: its standing against its start.
-static func holding_percent(standing: int, start: int) -> int:
-	if start <= 0:
-		return 0
-	return clampi(roundi(float(standing) * GATES_STATUS_PERCENT / float(start)), 0, int(GATES_STATUS_PERCENT))
+## **THE REPLAY AT TIME `t`** (seconds, `0..frames.size() * REPLAY_ROUND_SECONDS`), a pure function of the frames and the
+## tally before this turn's first round (`before`, zero for a battle's first turn): `{round_index, into, landed, done, you:
+## {dead, wounded, standing, flash}, them: {...}}`. The round in progress counts its losses up in whole people across the
+## middle of the round (`REPLAY_LAND_START..REPLAY_LAND_END`), so at every round BOUNDARY (and at the end) each side's dead and
+## wounded are `before` plus the whole rounds before it -- exactly `losses()` once the last round is in (#974, one count).
+## `flash` is the people the round in progress has taken so far.
+static func replay_at(frames: Array, before: Dictionary, t: float) -> Dictionary:
+	var count := frames.size()
+	var base: Dictionary = before if not before.is_empty() else zero_losses()
+	var total := float(count) * REPLAY_ROUND_SECONDS
+	var clamped := clampf(t, 0.0, total)
+	var index := clampi(int(floor(clamped / REPLAY_ROUND_SECONDS + REPLAY_BOUNDARY_EPSILON)), 0, maxi(count - 1, 0))
+	var into := clamped / REPLAY_ROUND_SECONDS - float(index)
+	var landed := clampf((into - REPLAY_LAND_START) / (REPLAY_LAND_END - REPLAY_LAND_START), 0.0, 1.0)
+	var out := {"round_index": index, "into": into, "landed": landed, "done": clamped >= total,
+		"you": {"dead": int(base[LOSS_YOURS_DEAD]), "wounded": int(base[LOSS_YOURS_WOUNDED]), "standing": 0, "flash": 0},
+		"them": {"dead": int(base[LOSS_THEIRS_DEAD]), "wounded": int(base[LOSS_THEIRS_WOUNDED]), "standing": 0, "flash": 0}}
+	if count == 0:
+		return out
+	for side in ["you", "them"]:
+		var tally: Dictionary = out[side]
+		var prefix := "you_" if side == "you" else "them_"
+		for r in range(index):
+			tally["dead"] += int((frames[r] as Dictionary)[prefix + "dead"])
+			tally["wounded"] += int((frames[r] as Dictionary)[prefix + "wounded"])
+		var frame: Dictionary = frames[index]
+		var dead_now := roundi(float(frame[prefix + "dead"]) * landed)
+		var hurt_now := roundi(float(frame[prefix + "wounded"]) * landed)
+		tally["dead"] += dead_now
+		tally["wounded"] += hurt_now
+		tally["flash"] = dead_now + hurt_now
+		tally["standing"] = roundi(lerpf(float(frame[prefix + "before"]), float(frame[prefix + "standing"]), landed))
+	return out
 
 ## The occupation countdown line: "decides in N turns" from the decide-by turn and now.
 static func decides_text(decide_by: int, turn: int) -> String:

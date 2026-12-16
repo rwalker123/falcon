@@ -126,6 +126,10 @@ func _order_of_battle() -> void:
 
 # ---- the battle panel -------------------------------------------------------------------------------------
 
+func _side_name(panel: BattlePanel, column: String) -> String:
+	var side := panel.find_child(column, true, false)
+	return (side.find_child("SideName", true, false) as Label).text if side != null else ""
+
 func _group_text(panel: BattlePanel, key: String) -> String:
 	var row := panel.find_child("Row_" + key, true, false)
 	if row == null:
@@ -147,8 +151,8 @@ func _battle_panel_attacking() -> void:
 		_group_text(panel, "unit_5") == BattleFx.MY_UNIT_NAME)
 	h._assert_hud("war: their side is the camp's army and militia, labelled as theirs",
 		_group_text(panel, "army") == "Their army" and _group_text(panel, "militia") == "Their militia")
-	h._assert_hud("war: the header names my unit",
-		(panel.find_child("AttackerLine", true, false) as Label).text.begins_with(BattleFx.MY_UNIT_NAME))
+	h._assert_hud("war: the field box names my unit, and the camp it marched on",
+		_side_name(panel, "You") == BattleFx.MY_UNIT_NAME and _side_name(panel, "Them") == "Cinderford")
 	h._assert_hud("war: my unit has all three orders", panel.find_child("Order_unit_5_hold", true, false) != null
 		and panel.find_child("Order_unit_5_regroup", true, false) != null
 		and panel.find_child("Order_unit_5_retreat", true, false) != null)
@@ -192,8 +196,9 @@ func _battle_panel_defending() -> void:
 		_group_text(panel, "unit_900") == BattleFx.RIVAL_UNIT_NAME)
 	h._assert_hud("war: my camp's army and militia keep their own names",
 		_group_text(panel, "army") == "Army" and _group_text(panel, "militia") == "Militia")
-	h._assert_hud("war: the header names the attacking unit and its count",
-		(panel.find_child("AttackerLine", true, false) as Label).text.begins_with("%s: 10" % BattleFx.RIVAL_UNIT_NAME))
+	h._assert_hud("war: the field box names the attacking unit and its count",
+		_side_name(panel, "Them") == BattleFx.RIVAL_UNIT_NAME
+		and (panel.find_child("Them", true, false).find_child("SideMix", true, false) as Label).text == "10 fighting")
 	h._assert_hud("war: orders on my army, NONE on the attacking unit",
 		panel.find_child("Order_army_hold", true, false) != null
 		and panel.find_child("Orders_unit_900", true, false) == null
@@ -251,7 +256,12 @@ func _battle_in_the_open() -> void:
 		HudBattleVocab.OUTCOME_CAMP_HELD: HudBattleVocab.BATTLE_FIELD_LOST.to_upper(),
 		HudBattleVocab.OUTCOME_SPARED: HudCampStoryVocab.VERDICT_SPARED,
 	}
+	var field_marks := {HudBattleVocab.OUTCOME_CAMP_TAKEN: HudCampStoryVocab.BATTLE_STATE_HELD,
+		HudBattleVocab.OUTCOME_CAMP_HELD: HudCampStoryVocab.BATTLE_STATE_FALLEN,
+		HudBattleVocab.OUTCOME_SPARED: HudCampStoryVocab.BATTLE_STATE_HELD}
 	for outcome in outcomes:
+		h._assert_hud("open: the map marks outcome %s as %s" % [outcome, field_marks[outcome]],
+			h._hud.battles().mark_state(BattleFx.field_battle(true, outcome)) == field_marks[outcome])
 		h._hud.battles().update_battles([BattleFx.field_battle(true, outcome)])
 		await h._settle()
 		h._assert_hud("open: my unit attacked, outcome %s reads '%s'" % [outcome, outcomes[outcome]],
@@ -263,7 +273,7 @@ func _battle_in_the_open() -> void:
 	await h._settle()
 	h._assert_hud("open: when they attack, their side carries the attacker's name",
 		_group_text(panel, "unit_900") == BattleFx.RIVAL_UNIT_NAME
-		and (panel.find_child("AttackerLine", true, false) as Label).text.begins_with(BattleFx.RIVAL_UNIT_NAME))
+		and _side_name(panel, "Them") == BattleFx.RIVAL_UNIT_NAME)
 	await h._save("open_battle_defending")
 	h._hud.battles().update_battles([BattleFx.field_battle(false, HudBattleVocab.OUTCOME_CAMP_TAKEN)])
 	await h._settle()

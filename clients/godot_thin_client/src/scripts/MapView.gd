@@ -2310,6 +2310,10 @@ func _draw() -> void:
 	# draws no roam-range above, so exactly one of the two ever renders.
 	_band_overlays.draw_pen_footprint_highlight(radius, origin)
 
+	# Every held BATTLE is drawn into its hex here, under the band tokens and the markers: swords behind the token, its label and
+	# the corner icons, a double line just inside the hex edge. It takes no slot.
+	_camp_story_marks.draw_battlefields(radius, origin)
+
 	# Selected + hovered hex outlines: the TOPMOST tile border, drawn after every per-tile overlay
 	# border above — each of those stamps an outline on EVERY tile of its disk, so a selection drawn
 	# earlier is erased on any tile inside one. Still under the markers, so tokens read on top.
@@ -5879,8 +5883,11 @@ func _process(delta: float) -> void:
 	if _annotations.has_targeting_overlay():
 		_annotations.advance_targeting_time(delta)
 		queue_redraw()
-	# Animate the battle ring on any hex whose unit symbols are fighting.
-	if _unit_symbols != null and _unit_symbols.has_engaged():
+	# Animate the battle ring on any hex whose unit symbols are fighting, and the battle marks of every held battle still being
+	# fought: ONE clock (`_symbol_time`), advanced and redrawn only while one of them pulses.
+	var engaged := _unit_symbols != null and _unit_symbols.has_engaged()
+	var fighting := _camp_story_marks != null and _camp_story_marks.has_fighting()
+	if engaged or fighting:
 		_symbol_time += delta
 		queue_redraw()
 	# Animate the awaiting-orders pulse on any expedition idle at its objective.
