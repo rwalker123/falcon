@@ -56,8 +56,18 @@
 #   1. Crop square, the hand roughly centred and a little low, the star in the upper right
 #      with margin from the edge (macOS rounding eats the corners).
 #   2. Save 1024x1024 PNG as assets/branding/app_icon.png.
-#   3. Wiring is separate work: project.godot `config/icon` (today res://assets/icon.svg) and the
-#      export presets' macOS/Windows icons.
+#   3. Make the SMALL-SIZE version, assets/branding/app_icon_small.png (256x256), for the 16–64px
+#      slots: the full image goes dark and soft below 64px, the fingers merging and the star
+#      fading. Crop the 1024 source to the 720px square (190,40)–(910,760), which keeps the
+#      fingers, palm and star; raise brightness, contrast and colour saturation by x1.35, x1.35
+#      and x1.25 (Pillow ImageEnhance); resize to 256. At 32px the fingers stay apart and the
+#      star stays bright, and at 16px it still reads as a hand.
+#   4. Wiring is separate work: project.godot `config/icon` (today res://assets/icon.svg) and the
+#      export presets' macOS/Windows icons, with the small version in the small slots.
+#
+# THE SHIPPED ICON was generated with gpt-image-2 from the prompt below, the better of two
+# candidates when shrunk: its glow is tighter, so the fingers stay separate, and its star sits
+# nearer the hand, so the reach still reads at small sizes.
 
 app_icon: A prehistoric cave-wall hand stencil, one human hand with fingers spread, pointing upward and slightly to the right, rendered as a crisp clean hand-shaped silhouette of bare dark rock surrounded by a soft halo of sprayed ochre pigment (#D98E3A), exactly like ancient hand stencils made by blowing pigment around a hand pressed to stone. Above and to the upper right of the fingertips, separated by a clear gap of empty space, a single small bright four-pointed star in warm bone-white (#EDE3CF) with a faint soft glow, the hand reaching toward it but not touching. The rock surface is a deep night-indigo stone (#171B2E to #232A45) with subtle fine grain and gentle cool highlights, lit softly as if by distant firelight from below. Simple bold composition: the hand fills about half the frame, centred slightly low, the star in the upper right with comfortable margin from the edges. Painterly, muted, earthy, hand-made texture, not photorealistic, not a 3D render, not a flat vector logo. Full-bleed square image filling the entire frame edge to edge, no frame, no border, no rounded corners, no vignette, no text, no letters, no watermark. Five fingers with natural adult proportions and a clearly separate thumb. Square 1:1, must read clearly as a hand and a star when shrunk to a tiny app icon.
 
