@@ -162,7 +162,9 @@ the save being played.
 
 **Only a transport failure re-asks a refused load**, the split `ForecastQuery` makes. `no_such_slot`
 and `unreadable` are statements about that slot and re-asking cannot change them, so the reason stands
-on the loading overlay (`_set_loading_overlay_text`) and the latch stays set.
+on the loading overlay (`_set_loading_overlay_text`) and the latch stays set. **A standing refusal
+also stops the answer-timeout re-send** (`_tick_new_game_retry`'s second phase), which would otherwise
+re-send the refused load every `NEW_GAME_ANSWER_TIMEOUT` for as long as the overlay stands.
 
 ## The config-drift notice names files, over the world it is about
 
@@ -212,7 +214,7 @@ state or signal. It is injected into `MenuShell` (`set_scenario_listing`) by `La
 - **A revealed scenario is recorded as an ATTACHED run** (`active_attach_epoch` = the revealed epoch,
   `active_load_slot` / `active_new_game` cleared). There is no `active_` scenario slot: re-arming the
   path on a theme apply would restart the scenario at turn 1, where attaching re-joins the world being
-  played. Abandon and `_return_to_landing` clear `pending_scenario_path` with the other slots.
+  played. `_return_to_landing` clears `pending_scenario_path` with the other pending slots.
 
 ## The saves panes pin their header and actions; ONE scroller holds the list
 

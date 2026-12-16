@@ -107,6 +107,12 @@ var _drift_notice: ConfigDriftNotice = null
 # latch. Held so it can be retried in _process if the command socket wasn't ready at _ready.
 var _new_game_command: Dictionary = {}
 var _new_game_sent: bool = false
+# **A NON-TRANSPORT REFUSAL OF `load_game` / `load_scenario` IS STANDING.** The server answered, and its
+# answer is about THIS slot or file, so re-asking cannot change it. Held separately from
+# `_new_game_sent` because phase 2 of `_tick_new_game_retry` clears that latch after
+# `NEW_GAME_ANSWER_TIMEOUT` whenever no world has revealed — which a refusal never produces — and would
+# otherwise re-send the refused request every timeout. Set by a refusal; the retry tick skips while set.
+var _world_request_refused: bool = false
 var _new_game_retry_accum: float = 0.0
 var _new_game_elapsed: float = 0.0
 # Time since the last ACCEPTED new_game with no world to show for it (see _tick_new_game_retry).
@@ -969,6 +975,9 @@ func _tick_new_game_retry(delta: float) -> void:
         # The request was answered; there is nothing left to chase.
         return
     if _new_game_command.is_empty():
+        return
+    if _world_request_refused:
+        # The refusal stands on the loading overlay; nothing more is sent for it.
         return
     if _new_game_sent:
         _new_game_answer_accum += delta
@@ -4535,13 +4544,15 @@ func _pump_forecast_queries() -> void:
 
 ## A `load_scenario` answer. Mirrors `_on_save_op_finished`: a refusal is put on the loading overlay
 ## (the first line, `(+N more)` when there are others) and warned in full, and only a transport failure
-## clears the retry latch — a refusal is about THIS file and re-asking cannot change it.
+## clears the retry latch. A refusal sets `_world_request_refused`, which stops the answer-timeout re-send:
+## it is about THIS file and re-asking cannot change it.
 func _on_scenario_load_finished(path: String, ok: bool, transport: bool, refusals: Array) -> void:
     if ok:
         return
     if transport:
         _new_game_sent = false
         return
+    _world_request_refused = true
     push_warning("load_scenario(%s) refused: %s" % [path, "; ".join(PackedStringArray(refusals))])
     var shown := String(refusals[0]) if not refusals.is_empty() else path
     if refusals.size() > 1:
@@ -4562,10 +4573,12 @@ func _on_save_op_finished(kind: String, slot: String, ok: bool, error: String, d
         # overlay — rather than leaving them on "Generating world…" forever.
         push_warning("load_game(%s) refused: %s" % [slot, error])
         _set_loading_overlay_text(SaveSlots.error_prose(error))
+        _world_request_refused = error != SaveSlots.ERROR_TRANSPORT
         # **ONLY A TRANSPORT FAILURE IS RE-ASKED** — the same split `ForecastQuery` makes. A token the
         # server spelled (`no_such_slot`, `unreadable`) is a statement about THIS slot and re-asking
-        # cannot change it, so the retry latch stays set and the reason stands on the overlay. A dead
-        # socket says nothing about the ask and heals on its own, so that one is chased.
+        # cannot change it, so `_world_request_refused` stops the retry tick from re-sending it and the
+        # reason stands on the overlay. A dead socket says nothing about the ask and heals on its own,
+        # so that one clears the latch and is chased.
         if error == SaveSlots.ERROR_TRANSPORT:
             _new_game_sent = false
         return
