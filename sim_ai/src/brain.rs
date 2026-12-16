@@ -605,7 +605,7 @@ impl UtilityBrain {
         // A duty, always on: each band's bench auto-craft follows its food.
         specialists.push(Box::new(Craft::new(
             faction,
-            profile.food.runway_floor_turns,
+            profile.food,
             profiles.tuning.craft_skip_after_turns,
         )));
         // The war: always on, gated by `will_raid` at the arbiter and started only by the plan's

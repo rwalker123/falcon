@@ -68,6 +68,8 @@ use crate::profile::FoodFloors;
 use crate::view::{band_tile, row_key, SeatMemory, SeatView, WORKED_DEAD_AT_ONCE};
 use ledger::{Book, Reassignment, BEST_FLOOR};
 
+pub(crate) use rules::reserve_reading;
+
 /// **Is the band short of food?** The reading the `FoodShort` alarm and the storage rule share,
 /// and `Craft` too: the band's runway is below the profile's `food.runway_floor_turns`.
 pub(crate) fn short_of_food(band: &PopulationCohortState, runway_floor_turns: f32) -> bool {

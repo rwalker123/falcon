@@ -199,8 +199,11 @@ impl Targeting {
             .sum()
     }
 
-    /// **The most an own band can field**: its published `warPartyMax`, or the warriors of a Squad
-    /// standing on it when those are more (a tribe's band is levied, not raised from).
+    /// **The most an own band can field**: for a lone band its published `warPartyMax`, or the
+    /// warriors of a Squad standing on it when those are more. **A band in a tribe is levied, never
+    /// raised from** (`War` raises a war party only from a lone band), so its `warPartyMax` is no
+    /// force: only the Squad homed on it counts, and none means nothing. Counting it planned
+    /// attacks no unit could ever launch.
     pub fn capacity(&self, view: &SeatView, band: &PopulationCohortState) -> u32 {
         let squad = view
             .snapshot
@@ -215,7 +218,11 @@ impl Targeting {
             .map(|unit| unit.warriors)
             .max()
             .unwrap_or(0);
-        band.war_party_max.max(squad)
+        if band.tribe_id != 0 {
+            squad
+        } else {
+            band.war_party_max.max(squad)
+        }
     }
 
     /// **The best target any own resident band could attack** (or the one `only` names), as the
@@ -350,5 +357,32 @@ mod tests {
             ..Default::default()
         }];
         assert!(t.best_from_own(&v, None).is_some(), "the squad can go");
+    }
+
+    /// **A tribe's band is levied, not raised from**: its `warPartyMax` is no force, so a target in
+    /// reach of only such a band (the tribe's Squad homed elsewhere) is not raisable — the plan
+    /// must never name an attack `War` cannot launch.
+    #[test]
+    fn a_tribe_bands_war_party_max_is_no_force_without_a_squad_on_it() {
+        let t = targeting();
+        let mut v = view(60, 3, CAPACITY);
+        v.snapshot.populations[0].tribe_id = 1;
+        assert_eq!(t.capacity(&v, &v.snapshot.populations[0]), 0);
+        assert!(t.best_from_own(&v, None).is_none(), "levied, not raised");
+        assert_eq!(t.total_capacity(&v), 0);
+        v.snapshot.army = vec![sim_runtime::UnitState {
+            id: 1,
+            kind: "guard".to_owned(),
+            home_band: OWN_BAND,
+            has_home_band: true,
+            warriors: 20,
+            ..Default::default()
+        }];
+        assert_eq!(t.capacity(&v, &v.snapshot.populations[0]), 20);
+        assert!(t.best_from_own(&v, None).is_some(), "its Squad can go");
+        // A lone band is unchanged.
+        v.snapshot.populations[0].tribe_id = 0;
+        v.snapshot.army.clear();
+        assert_eq!(t.capacity(&v, &v.snapshot.populations[0]), CAPACITY);
     }
 }

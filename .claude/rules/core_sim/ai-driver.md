@@ -1216,8 +1216,10 @@ profile's default: `conquer` when `modifiers.expansionist`, else `raid`); **a ma
   the visibility raster, or a `connections` edge of any strength from any own resident band names it)
   with `size > 0` within `war_reach_tiles`, and **weaker**: `army_wanted(size) = max(war_min_warriors_to_raid,
   ceil(size / war_people_per_warrior × fight_odds))` is at most what the own band can field
-  (`Targeting::capacity`: its published `warPartyMax`, or the warriors of a Squad standing on it when
-  those are more). `gain = army_wanted / capacity × (1 - distance / (reach + 1))`. Ties: nearer, then
+  (`Targeting::capacity`: a lone band's published `warPartyMax`, or the warriors of a Squad standing on
+  it when those are more; **a band in a tribe is levied, never raised from, so only its homed Squad
+  counts** — otherwise the plan names an attack from a tribe band whose `warPartyMax` no unit ever
+  launches, and `War` stays silent for the rest of the game). `gain = army_wanted / capacity × (1 - distance / (reach + 1))`. Ties: nearer, then
   lower band id.
 - **No claims.** A raise or march moves no worker, row or band, so `Cost::claimed` is empty. The sim
   refuses a march at a people not yet met, so an unmet band is never raised against or marched on; a
@@ -1238,12 +1240,20 @@ back). Always on like `Dealings` (`UtilityBrain::build` pushes it after the opti
 `DISABLEABLE_SPECIALISTS`), every proposal `standing` with an empty `Cost`; intents `craft:auto:<band>`
 and `craft:skip:<band>`. Per own resident band each turn, off the band's published `bench`:
 
-- **Auto-craft follows the food.** `bench.auto` is switched **off** while the band is short of food
-  and **on** while it is fed. Short is the one predicate `Food` and the `FoodShort` alarm use
-  (`specialists::food::short_of_food`: `turns_of_food < food.runway_floor_turns`). A toggle matching
-  the bench's current state is never sent.
-- **A stuck order is skipped.** The head order is `auto`, blocked `danger` (short of an input,
-  `BenchOrderState::blocked_severity`) and no order on the bench is being worked. After
+- **Auto-craft runs only on a reserve.** `bench.auto` is switched **on** while the band holds its
+  reserve and **off** otherwise. The reserve is the one reading *make room for the build* uses
+  (`specialists::food::reserve_reading`, shared with `Food::holds_the_reserve`): the steady book
+  (Σ `realized_yield`) projected over `food.projection_horizon_turns` survives and ends lasting at
+  least the plan's `goals.runway_turns`; `Craft` reads those goals off `Plan::food_goals()`. With no
+  food goals in the plan it falls back to `!short_of_food` (`turns_of_food <
+  food.runway_floor_turns`, the `FoodShort` alarm's reading). The reason names the reading. A toggle
+  matching the bench's current state is never sent.
+- **A stuck order is skipped.** The engine's `auto_craft_skip` refuses while ANY order is workable
+  (`BenchIsWorking`) and when the head is not auto, so the seat asks only when the head order is
+  `auto` and **every** order reads `danger` on `BenchOrderState::blocked_severity` (short of an input,
+  not workable; a crewless workable order reads `neutral` and a crewed one nothing, and both hold the
+  skip). The frame is the last turn's resolution, so a turn's change in stores can still refuse a skip
+  the frame allowed. After
   `tuning.craft_skip_after_turns` consecutive turns of that, `bench_auto_skip` is sent and the streak
   restarts. The streak is kept per band **keyed by tick**: a turn extends it only when the previous
   sighting was the tick before, so a rewind or a gap can never read as a continuation.

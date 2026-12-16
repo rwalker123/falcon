@@ -3089,12 +3089,7 @@ impl Food {
         goals: &FoodGoals,
         change: &Reassignment,
     ) -> bool {
-        let after = project(
-            &Self::steady_book(band),
-            change,
-            self.floors.projection_horizon_turns,
-        );
-        survives(&after) && after.runway_at_end >= goals.runway_turns
+        reserve_reading(band, goals, change, self.floors.projection_horizon_turns).0
     }
 
     /// **The band's book at its rows' steady income** — `realized_yield` summed, the long-run
@@ -3220,6 +3215,23 @@ impl Food {
             ))
         })
     }
+}
+
+/// **Does the band hold its reserve?** and the runway its steady book ends with: the book at its
+/// rows' steady income (`Food::steady_book`) under `change`, projected over `horizon_turns`,
+/// survives and lasts at least `goals.runway_turns`. The one reading *make room for the build*,
+/// *spare hands into hunts* and `Craft` share.
+pub(crate) fn reserve_reading(
+    band: &PopulationCohortState,
+    goals: &FoodGoals,
+    change: &Reassignment,
+    horizon_turns: u32,
+) -> (bool, f32) {
+    let after = project(&Food::steady_book(band), change, horizon_turns);
+    (
+        survives(&after) && after.runway_at_end >= goals.runway_turns,
+        after.runway_at_end,
+    )
 }
 
 #[cfg(test)]
