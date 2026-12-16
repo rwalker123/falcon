@@ -78,7 +78,7 @@ app_icon: A prehistoric cave-wall hand stencil, one human hand with fingers spre
 #   flat vector, neon, oversaturated
 
 # ============================================================================
-# splash_background  ->  assets/branding/splash_background.png  (2560x1440)
+# splash_background  ->  assets/branding/splash_background.png  (3840x2160)
 # ============================================================================
 #
 # THE SUBJECT: night falling over a ridge at the edge of the known world. A band's small
@@ -100,9 +100,15 @@ app_icon: A prehistoric cave-wall hand stencil, one human hand with fingers spre
 #     translatable.
 #
 # AFTER GENERATING:
-#   1. Generate at the widest landscape size the tool offers (1536x1024 on gpt-image-2), crop to
-#      16:9, upscale to 2560x1440.
-#   2. Save as assets/branding/splash_background.png.
+#   1. Generate at 16:9 at the largest size the tool offers: Nano Banana gives 5440x3060
+#      natively. (gpt-image-2 tops out at 1536x1024, 3:2, which needs a crop and an upscale; an
+#      upscale smears the painterly detail at full screen, so prefer a native 16:9 model.)
+#   2. DOWNSCALE to 3840x2160 (4K UHD) and save as assets/branding/splash_background.png.
+#      Why that size: the image is stretched to the window, and Godot only ever shrinks it on
+#      common screens (1920x1080, 2560x1440, 3840x2160, a 2880x1800 Retina laptop), and
+#      shrinking stays sharp. Larger than 4K only costs download size.
+#      16:10 and ultrawide screens crop the sides or top, so nothing important goes within ~6% of
+#      an edge (the composition rules above already keep the fire and star inside).
 #   3. Wiring is separate work: the landing screen paints this behind the menu, and the menu
 #      text may need a darker left-edge veil if the image is brighter than planned.
 
