@@ -15,7 +15,8 @@ use super::round::{fight_turn, rest_overnight, Bodies, RoundContext};
 use super::surprise::{is_surprised, WorldView};
 use super::system::{
     army_skill_mix, battle_seed, camp_muster, credit_army_skill, end_battle, garrison_of, line,
-    settle_camp, weapons_on_hand, BattleConfigs, Camp, CampParts, Settle, TurnTotals,
+    scaled_skill_change, settle_camp, weapons_on_hand, BattleConfigs, Camp, CampParts, Settle,
+    TurnTotals,
 };
 use super::{
     Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, GroupOrder,
@@ -411,11 +412,17 @@ fn fight_camp(
                 .map_or(camp_entity, |(_, expedition, ..)| expedition.home_band)
         })
         .collect();
-    for (f, home) in fielded.iter().zip(&homes) {
-        battle.groups[f.index].skill = bands
-            .get_mut(*home)
-            .map_or(0.0, |(_, _, _, alloc, _)| alloc.skill.army);
-    }
+    let unit_before: Vec<f32> = fielded
+        .iter()
+        .zip(&homes)
+        .map(|(f, home)| {
+            let skill = bands
+                .get_mut(*home)
+                .map_or(0.0, |(_, _, _, alloc, _)| alloc.skill.army);
+            battle.groups[f.index].skill = skill;
+            skill
+        })
+        .collect();
     // The camp side: skill in, the rounds, casualties and weapon wear.
     let army_before = army_skill_mix(bands, camp_id, &force);
     let reports;
@@ -493,9 +500,13 @@ fn fight_camp(
         ));
     }
     // Skill out, and each unit group's dead and worn weapons come off its own party.
-    for (f, home) in fielded.iter().zip(&homes) {
-        if let Ok((_, _, _, mut alloc, _)) = bands.get_mut(*home) {
-            alloc.skill.army = battle.groups[f.index].skill;
+    for ((f, home), before) in fielded.iter().zip(&homes).zip(&unit_before) {
+        // Only the party fought: its band's skill moves by the party's share of the band's army.
+        if let Ok((_, _, cohort, mut alloc, _)) = bands.get_mut(*home) {
+            let raised = cohort.fighting_warriors(alloc.workers_on(&crate::LaborTarget::Warrior));
+            let change = battle.groups[f.index].skill - *before;
+            let share = scaled_skill_change(change, battle.groups[f.index].start_count, raised);
+            alloc.skill.army = (*before + share).clamp(0.0, combat.battle.skill_max);
         }
         let killed: f32 = reports
             .iter()

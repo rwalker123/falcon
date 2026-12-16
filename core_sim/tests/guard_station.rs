@@ -641,3 +641,65 @@ fn a_mixed_garrison_battle_trains_both_origin_bands() {
         "the station band's skill is not diluted by the guests, and it is taught too"
     );
 }
+
+/// **Only the soldiers who fought are taught**: a home band with two Squads sends one to fight at a
+/// station, and its skill moves by that Squad's share of its army, not the fighting group's whole
+/// gain.
+#[test]
+fn only_the_squad_that_fought_earns_the_home_bands_skill() {
+    use core_sim::{Herd, HerdRegistry, SizeClass};
+    let mut rig = rig();
+    let (guard, home, kin) = (rig.guard, rig.home, rig.kin);
+    let half = SOLDIERS / 2;
+    {
+        let mut oob = rig.app.world.resource_mut::<OrderOfBattle>();
+        let mut second = oob.units[&guard].clone();
+        second.id = UnitId(oob.units.keys().map(|id| id.0).max().unwrap() + 1);
+        second.station = None;
+        second.warriors = half;
+        let id = second.id;
+        oob.units.insert(id, second);
+        let sent = oob.units.get_mut(&guard).unwrap();
+        sent.warriors = half;
+        sent.station = Some(kin);
+    }
+    let start = core_sim::CombatConfig::builtin().battle.skill_trained + SKILL_ABOVE_TRAINED;
+    set_skill(&mut rig.app, home, start, SOLDIERS);
+    let at = tile_of(&mut rig.app, kin);
+    rig.app
+        .world
+        .resource_mut::<HerdRegistry>()
+        .herds
+        .push(Herd::new(
+            "pred_wolf".to_string(),
+            "Grey Wolf Pack".to_string(),
+            SizeClass::Small,
+            vec![at],
+            120.0,
+            120.0,
+            0.0,
+            0.15,
+            30.0,
+            core_sim::shipped::root_standing(core_sim::shipped::animal()),
+        ));
+    run_turn(&mut rig.app);
+    let group_skill = {
+        let battles = rig.app.world.resource::<core_sim::battle::Battles>();
+        battles
+            .by_id
+            .values()
+            .find(|battle| battle.site.camp() == Some(kin))
+            .and_then(|battle| battle.group(core_sim::battle::GroupKind::Army))
+            .map(|group| (group.start_count, group.skill))
+            .expect("the stationed Squad fights at the station camp")
+    };
+    assert_eq!(group_skill.0, half as f32, "only one Squad fought");
+    let group_gain = group_skill.1 - start;
+    let home_gain = army_skill(&mut rig.app, home) - start;
+    assert!(group_gain > 0.0, "the fight taught its group");
+    let expected = group_gain * half as f32 / SOLDIERS as f32;
+    assert!(
+        (home_gain - expected).abs() < group_gain * 0.01,
+        "the home band earns its fighting Squad's half: gain {home_gain}, group {group_gain}"
+    );
+}

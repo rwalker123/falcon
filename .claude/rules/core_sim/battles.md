@@ -326,8 +326,11 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   (`Force::strike_wear` -> `Force::wear_shares`), while the militia's strikes wear the camp's own shelf only. **Army skill
   belongs to the home band**: `settle_raised_skill` settles each band's skill against the fighting soldiers of its own
   Warrior row wherever they stand (home, stationed or walking), never against a camp's garrison headcount. A camp's army
-  fights at the soldier-weighted mean of its origin homes' skill (`army_skill_mix`), and the change a fight teaches goes
-  to every origin band (`credit_army_skill`), so guests neither dilute the station band nor lose their own skill. A march
+  fights at the soldier-weighted mean of its origin homes' skill (`army_skill_mix`). A band's skill is the average of all
+  the soldiers it raised, so only the soldiers who fought are taught: each origin band's level moves by the group's change
+  x `fought / raised` (`scaled_skill_change`; `fought` = its heads in the fight, `raised` = its fighting Warrior row, none
+  raised = no credit), clamped to `[0, skill_max]`, on both the pack path and the marching-unit path
+  (`credit_army_skill`). Guests neither dilute the station band nor lose their own skill, and a Squad left at home earns nothing. A march
   from a stationed Squad sets out from the station band's tile and folds home to its home band.
 
 ## War between peoples (`army/march.rs`, `war.rs`)

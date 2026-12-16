@@ -368,9 +368,20 @@ pub(super) fn army_skill_mix(
     weighted / total
 }
 
-/// **Hand a fight's army skill change back to the bands that raised the soldiers.** The camp's
-/// group moved from `before` to `after`; every origin band's level moves by that same change, so the
-/// camp's soldier-weighted mix moves by exactly what the fight taught.
+/// **A band's share of what a fight taught**: its skill is the average of all its raised soldiers
+/// (`raised`), so when `fought` of them fought it moves by `change x fought / raised`. A band with
+/// none raised has nothing to credit.
+pub(super) fn scaled_skill_change(change: f32, fought: f32, raised: f32) -> f32 {
+    if raised <= 0.0 {
+        return 0.0;
+    }
+    change * fought.min(raised) / raised
+}
+
+/// **Hand a fight's army skill change back to the soldiers who fought.** The camp's group moved by
+/// `change`; each origin band's level moves by `change x fought / raised` (`scaled_skill_change`),
+/// where `fought` is the heads it fielded here and `raised` its fighting Warrior row, so a band
+/// whose Squad stayed home is credited only for the part that went.
 pub(super) fn credit_army_skill(
     bands: &mut Query<CampParts, With<ResidentBand>>,
     camp: BandId,
@@ -378,9 +389,13 @@ pub(super) fn credit_army_skill(
     change: f32,
     skill_max: f32,
 ) {
-    for (home, _) in skill_origins(camp, force) {
-        if let Some((_, _, _, mut alloc, _)) = bands.iter_mut().find(|(_, id, ..)| **id == home) {
-            alloc.skill.army = (alloc.skill.army + change).clamp(0.0, skill_max);
+    for (home, fought) in skill_origins(camp, force) {
+        if let Some((_, _, cohort, mut alloc, _)) =
+            bands.iter_mut().find(|(_, id, ..)| **id == home)
+        {
+            let raised = cohort.fighting_warriors(alloc.workers_on(&LaborTarget::Warrior));
+            let share = scaled_skill_change(change, fought as f32, raised);
+            alloc.skill.army = (alloc.skill.army + share).clamp(0.0, skill_max);
         }
     }
 }
