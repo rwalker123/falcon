@@ -27,7 +27,11 @@ usage() { sed -n '/^# Usage:/,/^# cancelled/p' "$0" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --ref) ref="${2:?--ref needs a branch name}"; shift 2 ;;
+        --ref)
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                echo "--ref needs a branch name" >&2; usage >&2; exit 2
+            fi
+            ref="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -42,8 +46,19 @@ fi
 
 # The runner builds the branch as it is on GitHub. Refuse a branch that is not there, or whose
 # local copy has commits GitHub does not, so nobody waits half an hour for a build of old code.
-if ! git fetch --quiet origin "refs/heads/$ref:refs/remotes/origin/$ref" 2>/dev/null; then
+# ls-remote exits 2 for "no such branch"; any other failure is network or auth, reported as-is.
+ls_status=0
+git ls-remote --exit-code --heads origin "refs/heads/$ref" >/dev/null || ls_status=$?
+if [[ "$ls_status" -eq 2 ]]; then
     echo "Branch '$ref' is not on GitHub. Push it first: git push -u origin $ref" >&2
+    exit 2
+elif [[ "$ls_status" -ne 0 ]]; then
+    echo "Could not reach GitHub to check branch '$ref' (git ls-remote exit $ls_status)." >&2
+    exit 2
+fi
+# The leading '+' lets a force-pushed branch replace a stale origin/<ref>.
+if ! git fetch --quiet origin "+refs/heads/$ref:refs/remotes/origin/$ref"; then
+    echo "Could not fetch branch '$ref' from GitHub." >&2
     exit 2
 fi
 if git rev-parse --verify --quiet "refs/heads/$ref" >/dev/null; then
@@ -65,7 +80,11 @@ fi
 
 echo "Starting the release build of '$ref' ($sha)..."
 started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-out="$(gh workflow run "$workflow" --ref "$ref" 2>&1)"
+if ! out="$(gh workflow run "$workflow" --ref "$ref" 2>&1)"; then
+    echo "Could not start the build. gh said:" >&2
+    echo "$out" >&2
+    exit 2
+fi
 run_id="$(grep -oE 'actions/runs/[0-9]+' <<<"$out" | head -n1 | cut -d/ -f3 || true)"
 
 # gh prints the new run's URL "if available"; when it does not, take the newest manual run of
@@ -92,7 +111,15 @@ echo "Build b$build_number: $run_url"
 echo "Waiting for it to finish (usually 20-35 minutes)..."
 
 begin=$SECONDS
-gh run watch "$run_id" --compact --interval "$poll_seconds" || true
+# gh run watch can return early on a network or API error while the run is still going, so
+# keep watching until GitHub itself says the run is completed.
+while true; do
+    gh run watch "$run_id" --compact --interval "$poll_seconds" || true
+    status="$(gh run view "$run_id" --json status -q .status 2>/dev/null || true)"
+    [[ "$status" == "completed" ]] && break
+    echo "Lost track of the run (status: ${status:-unknown}); still waiting..."
+    sleep "$poll_seconds"
+done
 minutes=$(( (SECONDS - begin) / 60 ))
 conclusion="$(gh run view "$run_id" --json conclusion -q .conclusion)"
 
