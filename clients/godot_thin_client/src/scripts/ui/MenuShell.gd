@@ -26,6 +26,7 @@ class_name MenuShell
 ## Signals out — the owner (LandingScreen / Main's PauseLayer) wires these:
 ##   new_game_requested(preset_id, width, height, seed, profile_id, archetype_counts)
 ##   load_requested(slot)
+##   scenario_load_requested(path, scenario_name)
 ##   resume_requested / abandon_requested / exit_requested / apply_theme_requested
 
 const HudStyle = preload("res://src/scripts/ui/HudStyle.gd")
@@ -58,6 +59,10 @@ signal apply_theme_requested
 ## (`.claude/rules/core_sim/world-handoff.md`). This file sends `save_game` / `delete_save` itself —
 ## those change a file and no world — but it never sends `load_game`.
 signal load_requested(slot: String)
+## A scenario row loaded from the same Load pane. `path` is exactly what the server listed (a public one
+## is `public:<file>.json`) and `scenario_name` is its display name, carried so the loading overlay can
+## say which scenario is coming. The handoff is the owner's, as it is for `load_requested`.
+signal scenario_load_requested(path: String, scenario_name: String)
 
 const LANDING := "landing"
 const PAUSE := "pause"
@@ -153,6 +158,10 @@ const DELETE_CANCEL_LABEL := "Cancel"
 ## The list's four states, as lines. `LIST_READY` with no rows is the genuine "nothing saved yet" and
 ## reads as an invitation, not as a failure.
 const SLOTS_PENDING_LINE := "Reading the saves folder…"
+## The two scenario groups under the saved runs. A group with no entries is not drawn at all.
+const SCENARIOS_HEADER := "Scenarios"
+const DEV_SCENARIOS_HEADER := "Developer scenarios"
+const SCENARIO_ROW_SEPARATION := 4
 const SLOTS_EMPTY_LINE := "No saved runs yet."
 const SLOTS_EMPTY_LINE_SAVE := "No saved runs yet — this will be the first."
 const SLOTS_RETRY_LABEL := "Try again"
@@ -445,6 +454,11 @@ var _save_slots: SaveSlots = null
 ## Which row the Load/Save panes are pointed at (`""` = none). Shared across the two panes on purpose:
 ## a player who just saved over "midwinter" and switches to Load is still talking about that slot.
 var _selected_slot := ""
+## **THE SCENARIO LISTING SEAM, INJECTED** (`set_scenario_listing`), and the scenario row the Load pane
+## is pointed at (`""` = none). ONE selection spans the pane: picking a scenario clears `_selected_slot`
+## and picking a save clears this, so the single Load button always loads exactly what is highlighted.
+var _scenario_listing: ScenarioListing = null
+var _selected_scenario := ""
 ## The Save pane's name field and its live text, held so a rebuild (an answer landing) restores what
 ## was typed instead of clearing it under the player's hands.
 var _save_name_edit: LineEdit = null
@@ -918,8 +932,65 @@ func _build_saves_pane(is_save: bool) -> void:
 		_add_status_line(String(_last_op_note.get("text", "")), bool(_last_op_note.get("ok", false)))
 
 
-## The rows, or the one line that honestly describes why there are none.
+## The saved runs, then (Load pane only) the scenario groups beneath them.
 func _build_slot_list(is_save: bool) -> void:
+	_build_save_rows(is_save)
+	if not is_save:
+		_build_scenario_groups()
+
+
+## The two scenario groups, public first. **A group with no entries draws nothing** — no "none" line —
+## and a failed or absent listing leaves both empty, because the saves area above already reports the
+## connection.
+func _build_scenario_groups() -> void:
+	if _scenario_listing == null:
+		return
+	_build_scenario_group(SCENARIOS_HEADER, _scenario_listing.public_scenarios)
+	_build_scenario_group(DEV_SCENARIOS_HEADER, _scenario_listing.developer_scenarios)
+
+
+func _build_scenario_group(header: String, entries: Array) -> void:
+	if entries.is_empty():
+		return
+	_add_field_label(header)
+	for entry_variant in entries:
+		if entry_variant is Dictionary:
+			_pane_body.add_child(_make_scenario_row(entry_variant as Dictionary))
+
+
+## One scenario: its name, with the file's note as a muted second line — ellipsized, the whole of it in
+## the tooltip.
+func _make_scenario_row(entry: Dictionary) -> PanelContainer:
+	var path := String(entry.get("path", ""))
+	var selected := path != "" and path == _selected_scenario
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _selectable_stylebox(selected))
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.gui_input.connect(_on_scenario_row_input.bind(path))
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", SCENARIO_ROW_SEPARATION)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(body)
+	var who := Label.new()
+	who.text = String(entry.get("name", path))
+	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	who.add_theme_font_size_override("font_size", CARD_NAME_SIZE)
+	who.add_theme_color_override("font_color", HudStyle.SIGNAL if selected else HudStyle.INK)
+	body.add_child(who)
+	var note := String(entry.get("note", "")).strip_edges()
+	if note != "":
+		var note_label := Label.new()
+		note_label.text = note
+		note_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		note_label.add_theme_font_size_override("font_size", HINT_SIZE)
+		note_label.add_theme_color_override("font_color", HudStyle.INK_FAINT)
+		body.add_child(note_label)
+		card.tooltip_text = note
+	return card
+
+
+## The rows, or the one line that honestly describes why there are none.
+func _build_save_rows(is_save: bool) -> void:
 	if _save_slots == null:
 		# No seam at all — the owner never injected one. A harness, or a client whose command bridge
 		# is missing; either way there is nothing to ask and nothing to promise.
@@ -983,7 +1054,7 @@ func _build_saves_actions(is_save: bool) -> HBoxContainer:
 	var in_run := mode == PAUSE
 	load_button.text = LOAD_BUTTON_LABEL_IN_RUN if in_run else LOAD_BUTTON_LABEL
 	HudStyle.apply_button(load_button, "armed" if in_run else "primary")
-	load_button.disabled = busy or _selected_slot == ""
+	load_button.disabled = busy or (_selected_slot == "" and _selected_scenario == "")
 	load_button.pressed.connect(_on_load_pressed)
 	actions.add_child(load_button)
 
@@ -2161,6 +2232,35 @@ func set_save_slots(seam: SaveSlots) -> void:
 		_open_saves_pane()
 
 
+## **INJECT THE SCENARIO LISTING**, the way `set_save_slots` injects the saves. Opening the Load pane
+## re-asks it; an answer rebuilds the pane.
+func set_scenario_listing(seam: ScenarioListing) -> void:
+	_scenario_listing = seam
+	if _scenario_listing == null:
+		return
+	if not _scenario_listing.listing_changed.is_connected(_on_scenario_listing_changed):
+		_scenario_listing.listing_changed.connect(_on_scenario_listing_changed)
+	if _built and _active_pane == PANE_LOAD:
+		_scenario_listing.refresh()
+
+
+func _on_scenario_listing_changed() -> void:
+	# A scenario that vanished from the listing cannot stay selected.
+	if _selected_scenario != "" and _scenario_listing.entry_for(_selected_scenario).is_empty():
+		_selected_scenario = ""
+	if _built and _active_pane == PANE_LOAD:
+		_show_pane(_active_pane)
+
+
+func _on_scenario_row_input(event: InputEvent, path: String) -> void:
+	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	_selected_scenario = path
+	_selected_slot = ""
+	_delete_armed_slot = ""
+	_refresh_saves_pane()
+
+
 func _is_saves_pane(pane_id: String) -> bool:
 	return pane_id == PANE_LOAD or pane_id == PANE_SAVE
 
@@ -2172,6 +2272,8 @@ func _open_saves_pane() -> void:
 	_delete_armed_slot = ""
 	_last_op_note = {}
 	_show_pane(_active_pane)
+	if _scenario_listing != null and _active_pane == PANE_LOAD:
+		_scenario_listing.refresh()
 	if _save_slots != null:
 		_save_slots.refresh()
 
@@ -2218,6 +2320,7 @@ func _on_slot_row_input(event: InputEvent, slot_name: String, is_save: bool) -> 
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
 	_selected_slot = slot_name
+	_selected_scenario = ""
 	_delete_armed_slot = ""
 	if is_save:
 		# Picking a row in the SAVE pane means "overwrite this one", so it fills the name field —
@@ -2280,6 +2383,11 @@ func _on_save_pressed() -> void:
 ## **THE LOAD IS EMITTED, NOT SENT.** Rebuilding the world is a world-handoff act and belongs to the
 ## owner; this file has said everything it can say about it.
 func _on_load_pressed() -> void:
+	if _selected_scenario != "" and _scenario_listing != null:
+		var entry := _scenario_listing.entry_for(_selected_scenario)
+		if not entry.is_empty():
+			emit_signal("scenario_load_requested", _selected_scenario, String(entry.get("name", _selected_scenario)))
+		return
 	if _selected_slot == "":
 		return
 	emit_signal("load_requested", _selected_slot)

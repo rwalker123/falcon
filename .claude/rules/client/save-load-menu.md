@@ -1,6 +1,7 @@
 ---
 paths:
   - "clients/godot_thin_client/src/scripts/SaveSlots.gd"
+  - "clients/godot_thin_client/src/scripts/ScenarioListing.gd"
   # `Main` owns the load handoff, the drift notice and the pause menu's focus release, so the rule
   # describing them has to load when Main is touched.
   - "clients/godot_thin_client/src/scripts/Main.gd"
@@ -185,11 +186,40 @@ an autowrap Label's minimum height is only right once the container has been sor
 width, so a same-pass measurement wraps the prose at zero width. The width goes on now and the height
 is taken a frame later.
 
+## Scenarios ride the Load pane, through a fourth handoff slot
+
+The Load pane lists scenarios under the saved runs, in two groups: **Scenarios** (public, built into
+the server, shipped in every build) then **Developer scenarios** (local fixtures, present only when the
+server finds the files). `ScenarioListing` asks `list_scenarios`, reads the reply's `listings`
+(`{path, name, note, public}`, public first) and splits on `public`; the server decides which is which.
+It is a separate seam from `WorkbenchScenarioHost`, which routes a reply to a Callable and holds no list
+state or signal. It is injected into `MenuShell` (`set_scenario_listing`) by `LandingScreen` and by
+`Main`'s pause menu, pumped from the same single drain, and re-asked whenever the Load pane opens.
+
+- **A group with no entries is not drawn**, and a failed or absent listing draws neither group: the
+  saves area already reports the connection.
+- **One selection spans the pane.** A scenario row clears `_selected_slot` and a save row clears
+  `_selected_scenario`; the one Load button loads whichever is selected, and Delete is only ever
+  enabled for a save. A row is the name with the note as a muted ellipsized second line, the whole note
+  in the tooltip.
+- **The path is armed exactly as listed** (a public one is `public:<file>.json`), never converted or
+  disk-checked client-side. `MenuShell` emits `scenario_load_requested(path, name)`; the owner arms
+  `GameLaunch.pending_scenario_path` + `pending_scenario_name`. Precedence in `Main`: attach >
+  scenario > load > new game. `Main` sends `load_scenario` through `ScenarioListing.request_load` on the
+  same `_new_game_sent` latch and reveal gate as `load_game` (it bumps the world epoch the same way).
+- **A refusal** (`load_finished` with `refusals`) is warned in full; the loading overlay shows the first
+  line plus `(+N more)`. Only a transport failure clears the latch for a retry.
+- **A revealed scenario is recorded as an ATTACHED run** (`active_attach_epoch` = the revealed epoch,
+  `active_load_slot` / `active_new_game` cleared). There is no `active_` scenario slot: re-arming the
+  path on a theme apply would restart the scenario at turn 1, where attaching re-joins the world being
+  played. Abandon and `_return_to_landing` clear `pending_scenario_path` with the other slots.
+
 ## Key scripts
 
 | Script | Purpose |
 |--------|---------|
 | `SaveSlots.gd` (`class_name SaveSlots`) | The save-channel seam, modelled on `ForecastQuery`: `set_sender`/`deliver`, `refresh`/`request_save`/`request_load`/`request_delete`, the `slots_changed` + `op_finished` signals, the four list states, the error-token → prose table, the slot-name whitelist, and the `format_size` / `format_when` renderers. **Owns no socket**; its ids come from `QueryRequestIds` so it can share `ForecastQuery`'s drain |
+| `ScenarioListing.gd` (`class_name ScenarioListing`) | The scenario seam beside `SaveSlots`: `set_sender`/`deliver`, `refresh` (`list_scenarios` split into `public_scenarios` / `developer_scenarios`), `request_load` (`load_scenario`), the `listing_changed` + `load_finished(path, ok, transport, refusals)` signals. Owns no socket; ids from `QueryRequestIds` |
 | `ui/ConfigDriftNotice.gd` (`class_name ConfigDriftNotice`) | The post-load warning: an `AutoSizingPanel` card over a scrim naming each config file whose tuning moved, one sentence per (saved → live) pair. Raised by `Main` on the reveal that follows a load, never by the menu |
 
 ## Verify

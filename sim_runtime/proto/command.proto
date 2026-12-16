@@ -1251,6 +1251,21 @@ message ScenarioOpReply {
   // `list_scenarios` only (empty otherwise): the scenario file's JSON Schema, as a JSON string,
   // generated from the structs the loader deserializes.
   string schema = 7;
+  // `list_scenarios` only (empty otherwise): what the Load Game menu lists — the built-in public
+  // scenarios first (path `public:<file>.json`), then the same entries as `files`, in its order.
+  repeated ScenarioListing listings = 8;
+}
+
+// One scenario as the Load Game menu lists it.
+message ScenarioListing {
+  // The path `load_scenario` accepts.
+  string path = 1;
+  // The file's top-level `name`; the file stem when it has none or does not parse.
+  string name = 2;
+  // The file's top-level `note`; empty when it has none.
+  string note = 3;
+  // True for a built-in scenario that ships in every build.
+  bool public = 4;
 }
 
 // DEV: list the scenario files and the scenario file's JSON Schema. Answered with `ScenarioOpReply`

@@ -1130,6 +1130,8 @@ func _run_saves_states() -> void:
 		_fail("no-server list: a refusal left the seam in %s" % _save_seam.list_state)
 	await _save("menu_load_no_server")
 
+	await _run_scenario_states()
+
 	# --- THE CONFIG-DRIFT NOTICE. Not part of the shell — `Main` raises it over the loaded world —
 	#     but it is the other half of this feature's UI and this is the harness that can see it.
 	_drift_notice = ConfigDriftNotice.new()
@@ -1143,6 +1145,153 @@ func _run_saves_states() -> void:
 	await _assert_text_focus_is_handed_back()
 	await _assert_caret_survives_a_mid_string_edit()
 	_assert_request_ids_do_not_repeat_across_seams()
+
+
+# ---- scenario-listing fixtures --------------------------------------------------------------------
+const SCENARIO_PUBLIC_PATH := "public:tutorial_valley.json"
+const SCENARIO_PUBLIC_NAME := "Tutorial Valley"
+const SCENARIO_PUBLIC_NOTE := "A gentle start for a first run."
+const SCENARIO_DEV_PATH := "scenarios/larder_stress.json"
+const SCENARIO_DEV_NAME := "Larder stress"
+const SCENARIO_DEV_NOTE := "Fifty hungry workers and a barren hex ring, built to check that the stores run dry exactly when the staffing math says they should, turn after turn."
+const SCENARIO_DEV_OTHER_PATH := "scenarios/battle_line.json"
+const SCENARIO_DEV_OTHER_NAME := "Battle line"
+const SCENARIO_DEV_OTHER_NOTE := "Two armies, one ford."
+const SCENARIO_REFUSAL_FIRST := "bands[0].tile: off the map"
+const SCENARIO_REFUSAL_SECOND := "herds[2].species: unknown"
+
+var _scenario_seam: ScenarioListing
+var _scenario_request_id := 0
+var _scenario_asks: Array = []
+
+
+## **THE SCENARIO GROUPS OF THE LOAD PANE**, over a fake transport, through the seam's real `deliver`.
+func _run_scenario_states() -> void:
+	_scenario_seam = ScenarioListing.new()
+	_scenario_seam.set_sender(_scenario_send)
+	_shell.set_scenario_listing(_scenario_seam)
+	var loads: Array = []
+	_shell.scenario_load_requested.connect(func(path: String, scenario_name: String) -> void:
+		loads.append({"path": path, "name": scenario_name}))
+	var finished: Array = []
+	_scenario_seam.load_finished.connect(func(path: String, ok: bool, transport: bool, refusals: Array) -> void:
+		finished.append({"path": path, "ok": ok, "transport": transport, "refusals": refusals}))
+
+	# --- developer entries only: the public group must not be drawn at all ------------------------
+	_bg.color = HudStyle.GROUND
+	_shell.mode = MenuShell.LANDING
+	_shell._activate_item(LOAD_PANE_ID)
+	_answer_list(_slot_fixtures())
+	_answer_scenarios([_scenario_row(SCENARIO_DEV_PATH, SCENARIO_DEV_NAME, SCENARIO_DEV_NOTE, false),
+		_scenario_row(SCENARIO_DEV_OTHER_PATH, SCENARIO_DEV_OTHER_NAME, SCENARIO_DEV_OTHER_NOTE, false)])
+	await _settle()
+	if _scenario_seam.public_scenarios.size() != 0 or _scenario_seam.developer_scenarios.size() != 2:
+		_fail("scenarios: a dev-only listing split into %d public / %d dev" % [
+			_scenario_seam.public_scenarios.size(), _scenario_seam.developer_scenarios.size()])
+	if _label_with_text(_shell, MenuShell.SCENARIOS_HEADER.to_upper()) != null:
+		_fail("scenarios: an empty public group was drawn")
+	if _label_with_text(_shell, MenuShell.DEV_SCENARIOS_HEADER.to_upper()) == null:
+		_fail("scenarios: the developer group header is missing")
+	await _save("menu_load_scenarios_dev")
+
+	# --- both groups, public first, with a scenario selected --------------------------------------
+	_shell._activate_item(LOAD_PANE_ID)
+	_answer_list(_slot_fixtures())
+	_answer_scenarios([_scenario_row(SCENARIO_PUBLIC_PATH, SCENARIO_PUBLIC_NAME, SCENARIO_PUBLIC_NOTE, true),
+		_scenario_row(SCENARIO_DEV_PATH, SCENARIO_DEV_NAME, SCENARIO_DEV_NOTE, false)])
+	_select(FIXTURE_SLOT_MIDWINTER)
+	_click_scenario(SCENARIO_PUBLIC_PATH)
+	await _settle()
+	if _shell._selected_slot != "":
+		_fail("scenarios: selecting a scenario left the save selected")
+	var load_button := _find_button(_shell, MenuShell.LOAD_BUTTON_LABEL)
+	if load_button == null or load_button.disabled:
+		_fail("scenarios: a selected scenario left the Load button unavailable")
+	await _save("menu_load_scenarios_both")
+	_select(FIXTURE_SLOT_MIDWINTER)
+	if _shell._selected_scenario != "":
+		_fail("scenarios: selecting a save left the scenario selected")
+	_click_scenario(SCENARIO_PUBLIC_PATH)
+	_shell._on_load_pressed()
+	if loads.size() != 1 or String(loads[0]["path"]) != SCENARIO_PUBLIC_PATH \
+			or String(loads[0]["name"]) != SCENARIO_PUBLIC_NAME:
+		_fail("scenarios: Load did not emit the listed path and name (%s)" % str(loads))
+
+	# --- in a run, the same pane under the destructive wording ------------------------------------
+	_bg.color = MAP_TONE
+	_shell.mode = MenuShell.PAUSE
+	_shell._activate_item(LOAD_PANE_ID)
+	_answer_list(_slot_fixtures())
+	_answer_scenarios([_scenario_row(SCENARIO_DEV_PATH, SCENARIO_DEV_NAME, SCENARIO_DEV_NOTE, false)])
+	_click_scenario(SCENARIO_DEV_PATH)
+	await _settle()
+	await _save("menu_load_scenarios_in_run")
+
+	# --- a failed listing shows NO scenario groups ------------------------------------------------
+	_shell.mode = MenuShell.LANDING
+	_shell._activate_item(LOAD_PANE_ID)
+	_scenario_seam.deliver([{"request_id": _scenario_request_id, "ok": false, "error": "transport"}])
+	if _scenario_seam.has_any():
+		_fail("scenarios: a failed listing left entries behind")
+	_answer_list(_slot_fixtures())
+	await _settle()
+	if _label_with_text(_shell, MenuShell.DEV_SCENARIOS_HEADER.to_upper()) != null:
+		_fail("scenarios: a failed listing still drew a group")
+
+	# --- the load ask and its answers --------------------------------------------------------------
+	if not _scenario_seam.request_load(SCENARIO_PUBLIC_PATH):
+		_fail("scenarios: request_load was refused with no load in flight")
+	if String(_scenario_asks.back()["ask"].get("path", "")) != SCENARIO_PUBLIC_PATH \
+			or String(_scenario_asks.back()["ask"].get("kind", "")) != ScenarioListing.KIND_LOAD:
+		_fail("scenarios: the load ask did not carry the path as listed: %s" % str(_scenario_asks.back()))
+	_scenario_seam.deliver([{"request_id": _scenario_request_id, "ok": false, "error": "",
+		"refusals": [SCENARIO_REFUSAL_FIRST, SCENARIO_REFUSAL_SECOND]}])
+	if finished.size() != 1 or bool(finished[0]["ok"]) or bool(finished[0]["transport"]) \
+			or (finished[0]["refusals"] as Array).size() != 2:
+		_fail("scenarios: a refusal reply finished as %s" % str(finished))
+	_scenario_seam.request_load(SCENARIO_PUBLIC_PATH)
+	_scenario_seam.deliver([{"request_id": _scenario_request_id, "ok": false, "error": "transport"}])
+	if finished.size() != 2 or not bool(finished[1]["transport"]):
+		_fail("scenarios: a transport failure was not reported as one: %s" % str(finished))
+	_scenario_seam.request_load(SCENARIO_PUBLIC_PATH)
+	_scenario_seam.deliver([{"request_id": _scenario_request_id, "ok": true, "refusals": []}])
+	if finished.size() != 3 or not bool(finished[2]["ok"]):
+		_fail("scenarios: a success reply finished as %s" % str(finished))
+
+
+func _scenario_send(request_id: int, ask: Dictionary) -> bool:
+	_scenario_request_id = request_id
+	_scenario_asks.append({"id": request_id, "ask": ask})
+	return true
+
+
+func _answer_scenarios(rows: Array) -> void:
+	# The listing's own in-flight ask is the one the pane open put there; find it by kind.
+	for held in _scenario_asks:
+		if String(held["ask"].get("kind", "")) == ScenarioListing.KIND_LIST:
+			_scenario_request_id = int(held["id"])
+	_scenario_seam.deliver([{"request_id": _scenario_request_id, "ok": true, "listings": rows}])
+
+
+func _scenario_row(path: String, scenario_name: String, note: String, is_public: bool) -> Dictionary:
+	return {"path": path, "name": scenario_name, "note": note, "public": is_public}
+
+
+func _click_scenario(path: String) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	_shell._on_scenario_row_input(click, path)
+
+
+func _label_with_text(node: Node, text: String) -> Label:
+	if node is Label and (node as Label).text == text:
+		return node as Label
+	for child in node.get_children():
+		var found := _label_with_text(child, text)
+		if found != null:
+			return found
+	return null
 
 
 ## **THE KEYBOARD IS BORROWED, NOT TAKEN** — the behavioural half of `MapView`'s polled-input guard,

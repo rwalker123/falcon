@@ -1484,6 +1484,23 @@ pub struct ScenarioOpReply {
     pub text: String,
     /// `list_scenarios` only: the scenario file's JSON Schema, as a JSON string. Empty otherwise.
     pub schema: String,
+    /// `list_scenarios` only: one entry per scenario the menu offers, public (built-in) entries
+    /// first in table order, then the dev entries in exactly the order of `files`. Empty otherwise.
+    pub listings: Vec<ScenarioListing>,
+}
+
+/// One scenario as the Load Game menu lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ScenarioListing {
+    /// The path `load_scenario` accepts: `public:<file>.json` for a built-in scenario, a file path
+    /// for a dev one.
+    pub path: String,
+    /// The file's top-level `name`, or its file stem when it has none or does not parse.
+    pub name: String,
+    /// The file's top-level `note`; empty when it has none.
+    pub note: String,
+    /// True for a built-in scenario that ships in every build; false for a dev fixture or export.
+    pub public: bool,
 }
 
 /// The answer to a world-status query.
@@ -4281,6 +4298,16 @@ impl QueryReplyEnvelope {
                     files: reply.files.clone(),
                     text: reply.text.clone(),
                     schema: reply.schema.clone(),
+                    listings: reply
+                        .listings
+                        .iter()
+                        .map(|listing| pb::ScenarioListing {
+                            path: listing.path.clone(),
+                            name: listing.name.clone(),
+                            note: listing.note.clone(),
+                            public: listing.public,
+                        })
+                        .collect(),
                 })
             }
             QueryReply::WorldStatus(reply) => {
@@ -4465,6 +4492,16 @@ impl QueryReplyEnvelope {
                     files: reply.files,
                     text: reply.text,
                     schema: reply.schema,
+                    listings: reply
+                        .listings
+                        .into_iter()
+                        .map(|listing| ScenarioListing {
+                            path: listing.path,
+                            name: listing.name,
+                            note: listing.note,
+                            public: listing.public,
+                        })
+                        .collect(),
                 }))
             }
             pb::query_reply_envelope::Reply::WorldStatus(reply) => {
@@ -4989,6 +5026,36 @@ mod tests {
                     },
                 ],
             }),
+        };
+        let bytes = reply.encode_to_vec().expect("encode");
+        assert_eq!(QueryReplyEnvelope::decode(&bytes).expect("decode"), reply);
+    }
+
+    /// **A scenario listing survives the wire**: both tiers, in order, every field a distinct value so
+    /// a transposition cannot pass. The Load pane reads nothing else to draw its two groups.
+    #[test]
+    fn the_scenario_listings_round_trip_through_the_wire() {
+        let reply = QueryReplyEnvelope {
+            request_id: 31,
+            reply: QueryReply::ScenarioOp(Box::new(ScenarioOpReply {
+                ok: true,
+                files: vec!["core_sim/scenarios/dev_one.json".to_string()],
+                listings: vec![
+                    ScenarioListing {
+                        path: "public:valley.json".to_string(),
+                        name: "Valley".to_string(),
+                        note: "A first run.".to_string(),
+                        public: true,
+                    },
+                    ScenarioListing {
+                        path: "core_sim/scenarios/dev_one.json".to_string(),
+                        name: "dev_one".to_string(),
+                        note: String::new(),
+                        public: false,
+                    },
+                ],
+                ..ScenarioOpReply::default()
+            })),
         };
         let bytes = reply.encode_to_vec().expect("encode");
         assert_eq!(QueryReplyEnvelope::decode(&bytes).expect("decode"), reply);

@@ -816,6 +816,16 @@ fn answer_to_dict(answer: &QueryAnswer) -> VarDictionary {
                 files.push(&file.to_variant());
             }
             let _ = dict.insert("files", &files);
+            let mut listings = VarArray::new();
+            for listing in &reply.listings {
+                let mut entry = VarDictionary::new();
+                let _ = entry.insert("path", listing.path.as_str());
+                let _ = entry.insert("name", listing.name.as_str());
+                let _ = entry.insert("note", listing.note.as_str());
+                let _ = entry.insert("public", listing.public);
+                listings.push(&entry.to_variant());
+            }
+            let _ = dict.insert("listings", &listings);
             let _ = dict.insert("text", reply.text.as_str());
             let _ = dict.insert("schema", reply.schema.as_str());
         }
