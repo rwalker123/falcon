@@ -108,7 +108,7 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   multiplies attack and defence by `(1 + skill)` (so it scales blow damage as well as the chance to land). The army trains in
   peace toward `skill_trained` at `train_rate_per_turn` on turns no pack reaches the camp; each round adds
   `battle_gain x (1 - skill / skill_max)` to an engaged Army or Militia group, never past `skill_max`; recruits dilute the army
-  by headcount-weighted mean (`settle_headcount`); the militia's skill is band-level and only battle raises it.
+  by headcount-weighted mean (`settle_headcount`, against the soldiers the band raised); the militia's skill is band-level and only battle raises it.
   `SkillTier::of` gives raw/trained/seasoned/veteran from the three tier cuts.
 - **Front order** (`FrontOrder::StrikeHard` default / `WearThemDown`) is `LaborAllocation::front_order` (inside its `PartialEq`),
   copied onto the army group at the muster and changeable mid-battle per group by `battle_order`.
@@ -322,7 +322,12 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   `Camp.warriors` nor its in-camp workers; the camp's militia and hidden people, and belief credit, stay at the camp.
   `settle_camp` puts the result back: the army's dead and wounded are whole people split over the homes by heads with
   largest remainder (`Force::split_losses`, each capped at its heads) and come off those cohorts' working bracket and
-  Warrior row; weapon wear is split by units over the shelves each item was drawn from (`Force::wear_shares`). A march
+  Warrior row; the army's weapon wear is split by units over the shelves each item was drawn from
+  (`Force::strike_wear` -> `Force::wear_shares`), while the militia's strikes wear the camp's own shelf only. **Army skill
+  belongs to the home band**: `settle_raised_skill` settles each band's skill against the fighting soldiers of its own
+  Warrior row wherever they stand (home, stationed or walking), never against a camp's garrison headcount. A camp's army
+  fights at the soldier-weighted mean of its origin homes' skill (`army_skill_mix`), and the change a fight teaches goes
+  to every origin band (`credit_army_skill`), so guests neither dilute the station band nor lose their own skill. A march
   from a stationed Squad sets out from the station band's tile and folds home to its home band.
 
 ## War between peoples (`army/march.rs`, `war.rs`)

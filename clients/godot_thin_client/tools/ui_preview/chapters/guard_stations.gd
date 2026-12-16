@@ -10,7 +10,7 @@ extends RefCounted
 ## Fixtures are shaped as the native decoder shapes them (`station_band`, `has_station`, `walking_to`, `walk_turns_left`,
 ## `station_walks`, and the cohort's `militia`).
 
-const EXPECTED_CHECKPOINTS := 26
+const EXPECTED_CHECKPOINTS := 29
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -198,6 +198,25 @@ func _chooser(oob) -> void:
 	h._assert_hud("stations: Esc puts the chooser away and leaves the view open", oob.chooser().is_empty() and oob.is_open())
 	h._assert_hud("stations: station_walks rows answer the walk between two bands",
 		ArmyStation.walk_turns([{"from_band": 1, "to_band": 2, "turns": 3}], 1, 2) == 3)
+	await _walking_chooser(oob)
+
+## The chooser for a unit already walking Rushford -> Duskmere: the sim walks it from the band it set out from, so every
+## row is timed from Rushford and Rushford itself is the turn-back.
+func _walking_chooser(oob) -> void:
+	oob.select_unit(SQUAD_FIVE)
+	await h._settle()
+	(oob.view_node().find_child(HudArmyVocab.STATION_BUTTON_NAME, true, false) as Button).pressed.emit()
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	h._assert_hud("stations: a walking unit's set-out band reads `turns back` (got '%s')" % _row_text(view, RUSHFORD),
+		_row_text(view, RUSHFORD).contains(HudArmyVocab.STATION_WALK_BACK))
+	h._assert_hud("stations: another band is timed from the set-out band, 1 turn from Rushford to Ashby, not 2 from Duskmere (got '%s')" % _row_text(view, ASHBY),
+		_row_text(view, ASHBY).contains(HudArmyVocab.STATION_WALK_ONE))
+	h._assert_hud("stations: the band it is walking to keeps `stationed here` (got '%s')" % _row_text(view, DUSKMERE),
+		_row_text(view, DUSKMERE).contains(HudArmyVocab.STATION_HERE))
+	await h._save("stations_chooser_walking")
+	oob.escape()
+	await h._settle()
 
 func _row_text(view: Node, band_id: int) -> String:
 	var row := view.find_child("StationRowBox_%d" % band_id, true, false)

@@ -37,6 +37,14 @@ const SLACK_TURNS: u32 = 2;
 const HOME_WORKERS: f32 = 80.0;
 /// Food each of them is stocked with, so no turn of the test starves the band.
 const FOOD_PER_WORKER: f32 = 40.0;
+/// Soldiers the kin band raises for its own Squad in the mixed-garrison test.
+const KIN_SOLDIERS: u32 = 6;
+/// A skill level above the trained level, so peace never raises it and a change is a real one.
+const SKILL_ABOVE_TRAINED: f32 = 0.1;
+/// A band's skill level well below the other's in the mixed-garrison test.
+const LOW_SKILL: f32 = 0.1;
+/// The higher skill level in the mixed-garrison test.
+const HIGH_SKILL: f32 = 0.4;
 
 struct Rig {
     app: App,
@@ -488,4 +496,148 @@ fn a_battle_at_the_station_camp_fields_the_stationed_soldiers() {
             "the wounded come off the home band's cohort"
         );
     }
+}
+
+fn army_skill(app: &mut App, band: BandId) -> f32 {
+    let entity = band_entity(app, band);
+    app.world.get::<LaborAllocation>(entity).unwrap().skill.army
+}
+
+/// Give a band its army skill `level`, settled against `heads` soldiers so nothing dilutes it.
+fn set_skill(app: &mut App, band: BandId, level: f32, heads: u32) {
+    let entity = band_entity(app, band);
+    let mut alloc = app.world.get_mut::<LaborAllocation>(entity).unwrap();
+    alloc.skill.army = level;
+    alloc.skill.army_headcount = heads as f32;
+}
+
+/// Run `turns` turns with the home band's Warrior row put back to [`SOLDIERS`] before each, the
+/// way a steady levy keeps it (the test world's labor planner does not).
+fn hold_levy(rig: &mut Rig, turns: u32) {
+    for _ in 0..turns {
+        let home = band_entity(&mut rig.app, rig.home);
+        common::army_rig::set_soldiers(&mut rig.app.world, home, SOLDIERS);
+        run_turn(&mut rig.app);
+    }
+}
+
+/// **A band's skill follows the soldiers it raised, not the camp's headcount**: stationing the
+/// Squad away and bringing it home again leaves the home band's skill where it was.
+#[test]
+fn stationing_a_squad_away_and_home_leaves_the_home_skill_alone() {
+    let mut rig = rig();
+    let trained = core_sim::CombatConfig::builtin().battle.skill_trained;
+    let level = trained + SKILL_ABOVE_TRAINED;
+    set_skill(&mut rig.app, rig.home, level, SOLDIERS);
+    let (guard, home, kin) = (rig.guard, rig.home, rig.kin);
+    let station = |rig: &mut Rig, at: Option<BandId>| {
+        let mut oob = rig.app.world.resource_mut::<OrderOfBattle>();
+        oob.units.get_mut(&guard).unwrap().station = at;
+    };
+    station(&mut rig, Some(kin));
+    hold_levy(&mut rig, SLACK_TURNS);
+    assert_eq!(
+        army_skill(&mut rig.app, home),
+        level,
+        "an emptied home camp does not wipe the skill"
+    );
+    station(&mut rig, None);
+    hold_levy(&mut rig, SLACK_TURNS);
+    assert_eq!(army_skill(&mut rig.app, home), level);
+}
+
+/// **A mixed garrison trains both homes and dilutes neither**: the station band's own Squad and
+/// the guest Squad fight a pack together, each origin's soldiers at its home band's skill, and the
+/// fight's teaching goes back to both bands.
+#[test]
+fn a_mixed_garrison_battle_trains_both_origin_bands() {
+    use core_sim::{Herd, HerdRegistry, SizeClass};
+    let mut rig = rig();
+    let (guard, home, kin) = (rig.guard, rig.home, rig.kin);
+    let kin_entity = band_entity(&mut rig.app, kin);
+    {
+        let mut cohort = rig
+            .app
+            .world
+            .get_mut::<PopulationCohort>(kin_entity)
+            .unwrap();
+        cohort.working = Scalar::from_f32(HOME_WORKERS);
+        cohort.sync_size();
+        cohort
+            .stores
+            .add_food("dry", Scalar::from_f32(HOME_WORKERS * FOOD_PER_WORKER));
+    }
+    if let Some(mut leadership) = rig
+        .app
+        .world
+        .get_mut::<core_sim::BandLeadership>(kin_entity)
+    {
+        leadership.leader = Some(core_sim::BandLeader {
+            name: "Tamsin".to_owned(),
+            kind: core_sim::LeaderKind::Chief,
+            since_turn: 0,
+        });
+    }
+    let kin_squad = {
+        let mut oob = rig.app.world.resource_mut::<OrderOfBattle>();
+        let mut squad = oob.units[&guard].clone();
+        squad.id = UnitId(oob.units.keys().map(|id| id.0).max().unwrap() + 1);
+        squad.band = Some(kin);
+        squad.station = None;
+        squad.warriors = KIN_SOLDIERS;
+        let id = squad.id;
+        oob.units.insert(id, squad);
+        oob.units.get_mut(&guard).unwrap().station = Some(kin);
+        id
+    };
+    core_sim::army::orders::apply_unit_resize(
+        &mut rig.app.world,
+        PLAYER,
+        kin_squad.0,
+        KIN_SOLDIERS,
+    )
+    .expect("the kin Squad is resized");
+    common::army_rig::set_soldiers(&mut rig.app.world, kin_entity, KIN_SOLDIERS);
+    set_skill(&mut rig.app, home, LOW_SKILL, SOLDIERS);
+    set_skill(&mut rig.app, kin, HIGH_SKILL, KIN_SOLDIERS);
+    let at = tile_of(&mut rig.app, kin);
+    rig.app
+        .world
+        .resource_mut::<HerdRegistry>()
+        .herds
+        .push(Herd::new(
+            "pred_wolf".to_string(),
+            "Grey Wolf Pack".to_string(),
+            SizeClass::Small,
+            vec![at],
+            120.0,
+            120.0,
+            0.0,
+            0.15,
+            30.0,
+            core_sim::shipped::root_standing(core_sim::shipped::animal()),
+        ));
+    run_turn(&mut rig.app);
+    let oob = rig.app.world.resource::<OrderOfBattle>();
+    assert_eq!(
+        oob.units[&kin_squad].stands_at(),
+        Some(kin),
+        "the kin band's own Squad stands at home"
+    );
+    let battles = rig.app.world.resource::<core_sim::battle::Battles>();
+    assert!(
+        battles
+            .by_id
+            .values()
+            .any(|battle| battle.site.camp() == Some(kin)),
+        "the pack raids the station camp"
+    );
+    assert!(
+        army_skill(&mut rig.app, home) > LOW_SKILL,
+        "the guests' home band is taught"
+    );
+    assert!(
+        army_skill(&mut rig.app, kin) > HIGH_SKILL,
+        "the station band's skill is not diluted by the guests, and it is taught too"
+    );
 }

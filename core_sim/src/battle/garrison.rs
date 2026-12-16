@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 
 use super::muster::Weapon;
+use super::GroupKind;
 use crate::army::OrderOfBattle;
 use crate::components::BandId;
 
@@ -158,6 +159,23 @@ pub fn force_at(
 }
 
 impl Force {
+    /// **Where a group's strikes wear**: the army's are split across the shelves it was armed from
+    /// ([`Force::wear_shares`]); the militia took up what the camp holds, so its strikes wear the
+    /// camp's own shelf only.
+    pub fn strike_wear(
+        &self,
+        camp: BandId,
+        group: GroupKind,
+        item: &str,
+        strikes: f32,
+    ) -> Vec<(BandId, f32)> {
+        if group == GroupKind::Army {
+            self.wear_shares(camp, item, strikes)
+        } else {
+            vec![(camp, strikes)]
+        }
+    }
+
     /// **Split `strikes` of wear on `item` across the shelves it was drawn from**, by units.
     /// An item with no recorded source wears the camp's own.
     pub fn wear_shares(&self, camp: BandId, item: &str, strikes: f32) -> Vec<(BandId, f32)> {
@@ -280,6 +298,27 @@ mod tests {
         assert_eq!(away.warriors, 3.0);
         assert_eq!(away.weapons[0].count, 3.0);
         assert_eq!(away.origin["spears"], vec![(BandId(1), 3.0)]);
+    }
+
+    #[test]
+    fn only_the_armys_strikes_wear_foreign_shelves() {
+        let force = Force {
+            parts: vec![(BandId(1), 3), (BandId(2), 3)],
+            warriors: 6.0,
+            origin: BTreeMap::from([(
+                "spears".to_string(),
+                vec![(BandId(1), 3.0), (BandId(2), 3.0)],
+            )]),
+            ..Force::default()
+        };
+        let army = force.strike_wear(BandId(2), GroupKind::Army, "spears", 4.0);
+        assert_eq!(army, vec![(BandId(1), 2.0), (BandId(2), 2.0)]);
+        let militia = force.strike_wear(BandId(2), GroupKind::Militia, "spears", 4.0);
+        assert_eq!(
+            militia,
+            vec![(BandId(2), 4.0)],
+            "the militia wears the camp's own"
+        );
     }
 
     #[test]

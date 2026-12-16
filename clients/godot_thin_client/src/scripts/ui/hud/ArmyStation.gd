@@ -142,7 +142,7 @@ static func soldiers_standing(units: Array, band_id: int, moving: Dictionary) ->
 	return total
 
 ## One row per member band: `{band, label, held, walk, already}`. `held` reads `<n> soldiers · <m> militia` (the soldiers
-## dropped at 0), `walk` the longest walk over the unit's leaves, `already` is true when every leaf stands (or is walking)
+## dropped at 0), `walk` the longest walk over the unit's leaves (a walking leaf timed from the band it set out from; that band's row reads "turns back" since picking it cancels), `already` is true when every leaf stands (or is walking)
 ## there, which the chooser greys.
 static func chooser_rows(units: Array, unit_id: int, bands: Dictionary, walks: Array) -> Array:
 	var moving_leaves := leaves(units, unit_id)
@@ -158,12 +158,18 @@ static func chooser_rows(units: Array, unit_id: int, bands: Dictionary, walks: A
 			held = HudArmyVocab.STATION_HELD_FORMAT % [ArmyTree.warriors_text(soldiers), held]
 		var already := not moving_leaves.is_empty()
 		var longest := 0
+		var cancels := false
 		for leaf in moving_leaves:
 			if destination(leaf) != band_id:
 				already = false
-			longest = maxi(longest, walk_turns(walks, destination(leaf), band_id))
+			# A walking leaf is timed from the band it set out from, and picking that band cancels the walk at once.
+			var origin := destination_from(leaf) if is_walking(leaf) else destination(leaf)
+			cancels = cancels or (is_walking(leaf) and origin == band_id)
+			longest = maxi(longest, walk_turns(walks, origin, band_id))
 		var walk := HudArmyVocab.STATION_WALK_NONE
-		if longest == 1:
+		if cancels and longest == 0:
+			walk = HudArmyVocab.STATION_WALK_BACK
+		elif longest == 1:
 			walk = HudArmyVocab.STATION_WALK_ONE
 		elif longest > 1:
 			walk = HudArmyVocab.STATION_WALK_FORMAT % longest

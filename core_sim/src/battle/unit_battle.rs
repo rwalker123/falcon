@@ -14,8 +14,8 @@ use super::muster::{muster, Bare, MusterInput};
 use super::round::{fight_turn, rest_overnight, Bodies, RoundContext};
 use super::surprise::{is_surprised, WorldView};
 use super::system::{
-    battle_seed, camp_muster, end_battle, garrison_of, line, settle_camp, weapons_on_hand,
-    BattleConfigs, Camp, CampParts, Settle, TurnTotals,
+    army_skill_mix, battle_seed, camp_muster, credit_army_skill, end_battle, garrison_of, line,
+    settle_camp, weapons_on_hand, BattleConfigs, Camp, CampParts, Settle, TurnTotals,
 };
 use super::{
     Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, GroupOrder,
@@ -417,27 +417,35 @@ fn fight_camp(
             .map_or(0.0, |(_, _, _, alloc, _)| alloc.skill.army);
     }
     // The camp side: skill in, the rounds, casualties and weapon wear.
+    let army_before = army_skill_mix(bands, camp_id, &force);
     let reports;
     {
         let Ok((_, _, _, mut alloc, _)) = bands.get_mut(camp_entity) else {
             return;
         };
-        alloc.skill.settle_headcount(camp.warriors);
         for group in &mut battle.groups {
             match group.kind {
-                GroupKind::Army => group.skill = alloc.skill.army,
+                GroupKind::Army => group.skill = army_before,
                 GroupKind::Militia => group.skill = alloc.skill.militia,
                 GroupKind::Pack | GroupKind::Unit => {}
             }
         }
         reports = fight_turn(battle, &ctx);
+        let mut army_after = army_before;
         for group in &battle.groups {
             match group.kind {
-                GroupKind::Army => alloc.skill.army = group.skill,
+                GroupKind::Army => army_after = group.skill,
                 GroupKind::Militia => alloc.skill.militia = group.skill,
                 GroupKind::Pack | GroupKind::Unit => {}
             }
         }
+        credit_army_skill(
+            bands,
+            camp_id,
+            &force,
+            army_after - army_before,
+            combat.battle.skill_max,
+        );
         let totals = TurnTotals::of(&reports);
         // Warriors lost at the camp shake the band (`war.warrior_lost_morale_shock` each).
         let warriors_lost: f32 = reports

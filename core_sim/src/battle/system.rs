@@ -327,6 +327,64 @@ pub(super) fn garrison_of(
     force_at(camp, &deployed, &weapons_of)
 }
 
+/// **A band's skill belongs to the band that raised the soldiers.** Each band settles its army
+/// skill against the fighting soldiers of its own Warrior row, wherever they stand (home, stationed
+/// or walking), so a camp's garrison headcount never moves a skill.
+pub(super) fn settle_raised_skill(bands: &mut Query<CampParts, With<ResidentBand>>) {
+    for (_, _, cohort, mut alloc, _) in bands.iter_mut() {
+        let raised = cohort.fighting_warriors(alloc.workers_on(&LaborTarget::Warrior));
+        alloc.skill.settle_headcount(raised);
+    }
+}
+
+/// The homes whose soldiers `force` fields, with their heads; an empty garrison is the camp's own.
+fn skill_origins(camp: BandId, force: &Force) -> Vec<(BandId, u32)> {
+    if force.parts.iter().any(|(_, heads)| *heads > 0) {
+        force.parts.clone()
+    } else {
+        vec![(camp, 1)]
+    }
+}
+
+/// **The army skill a camp fights at**: each origin's soldiers fight at their home band's skill, so
+/// it is the soldier-weighted mean of the origins' levels.
+pub(super) fn army_skill_mix(
+    bands: &Query<CampParts, With<ResidentBand>>,
+    camp: BandId,
+    force: &Force,
+) -> f32 {
+    let origins = skill_origins(camp, force);
+    let total: f32 = origins.iter().map(|(_, heads)| *heads as f32).sum();
+    let weighted: f32 = origins
+        .iter()
+        .map(|(home, heads)| {
+            let skill = bands
+                .iter()
+                .find(|(_, id, ..)| **id == *home)
+                .map_or(0.0, |(_, _, _, alloc, _)| alloc.skill.army);
+            skill * *heads as f32
+        })
+        .sum();
+    weighted / total
+}
+
+/// **Hand a fight's army skill change back to the bands that raised the soldiers.** The camp's
+/// group moved from `before` to `after`; every origin band's level moves by that same change, so the
+/// camp's soldier-weighted mix moves by exactly what the fight taught.
+pub(super) fn credit_army_skill(
+    bands: &mut Query<CampParts, With<ResidentBand>>,
+    camp: BandId,
+    force: &Force,
+    change: f32,
+    skill_max: f32,
+) {
+    for (home, _) in skill_origins(camp, force) {
+        if let Some((_, _, _, mut alloc, _)) = bands.iter_mut().find(|(_, id, ..)| **id == home) {
+            alloc.skill.army = (alloc.skill.army + change).clamp(0.0, skill_max);
+        }
+    }
+}
+
 /// What [`settle_camp`] needs besides the battle.
 pub(super) struct Settle<'a> {
     pub(super) equipment: &'a EquipmentConfig,
@@ -364,7 +422,7 @@ pub(super) fn settle_camp(
         let Some(item) = tally.weapon.as_deref() else {
             continue;
         };
-        for (source, strikes) in force.wear_shares(camp, item, tally.strikes) {
+        for (source, strikes) in force.strike_wear(camp, tally.group, item, tally.strikes) {
             *wear.entry((source, item.to_string())).or_default() += strikes;
         }
     }
@@ -513,6 +571,9 @@ pub fn resolve_battles(
     }
     battles.by_id.retain(|_, battle| battle.outcome.is_none());
 
+    // **Skill belongs to the band that raised the soldiers**: settled before any battle reads it.
+    settle_raised_skill(&mut bands);
+
     // **Marching units fight first**: a camp whose battle has a marching attacker is settled here
     // and left alone below; a unit at a camp already in a pack battle waits.
     if let Some(tree) = army.as_deref_mut() {
@@ -544,6 +605,7 @@ pub fn resolve_battles(
     for (band_id, entity) in order {
         // **The soldiers standing in this camp**, wherever their home band is.
         let force = garrison_of(band_id, army.as_deref(), &bands, &equipment);
+        let army_before = army_skill_mix(&bands, band_id, &force);
         let Ok((_, _, cohort, mut alloc, _)) = bands.get_mut(entity) else {
             continue;
         };
@@ -557,10 +619,6 @@ pub fn resolve_battles(
         if camp.working <= 0.0 {
             continue;
         }
-        // **Recruits dilute the army's skill** (`skill::BandSkill::settle_headcount`): a headcount
-        // that grew since the level was last settled means warriors at skill 0 joined.
-        alloc.skill.settle_headcount(camp.warriors);
-
         // Carry on a battle already fought, else open one if a pack has reached the camp.
         let carried = battles.at_camp(band_id).map(|battle| battle.id);
         // A battle with a marching attacker was fought above.
@@ -699,19 +757,27 @@ pub fn resolve_battles(
         // The band's skill is the authority; the groups work on a copy for the turn's rounds.
         for group in &mut battle.groups {
             group.skill = match group.kind {
-                GroupKind::Army => alloc.skill.army,
+                GroupKind::Army => army_before,
                 GroupKind::Militia => alloc.skill.militia,
                 GroupKind::Pack | GroupKind::Unit => 0.0,
             };
         }
         let reports = fight_turn(battle, &ctx);
+        let mut army_after = army_before;
         for group in &battle.groups {
             match group.kind {
-                GroupKind::Army => alloc.skill.army = group.skill,
+                GroupKind::Army => army_after = group.skill,
                 GroupKind::Militia => alloc.skill.militia = group.skill,
                 GroupKind::Pack | GroupKind::Unit => {}
             }
         }
+        credit_army_skill(
+            &mut bands,
+            band_id,
+            &force,
+            army_after - army_before,
+            combat.battle.skill_max,
+        );
         let totals = TurnTotals::of(&reports);
 
         // The pack's dead come off the herd's biomass — what closes #851.

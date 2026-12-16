@@ -336,6 +336,8 @@ const STATION_MILITIA_FORMAT := "%d militia"
 const STATION_WALK_FORMAT := "%d turns' walk"
 const STATION_WALK_ONE := "1 turn's walk"
 const STATION_WALK_NONE := "no walk"
+## The set-out band of a walking unit: picking it turns the unit round at once.
+const STATION_WALK_BACK := "turns back"
 const STATION_HERE := "stationed here"
 const STATION_BARE_FORMAT := "%s keeps only its %d militia."
 const STATION_GO_NAME := "StationGo"
