@@ -241,8 +241,14 @@ and builds nothing, and `ready` starts one full run on the commit that already c
 fixes.
 
 ```bash
-[ "$(gh pr view {PR_NUMBER} --json isDraft --jq .isDraft)" = "true" ] && gh pr ready {PR_NUMBER}
+.claude/skills/review-pr/scripts/mark_ready.sh {PR_NUMBER}
 ```
+
+**Never call `gh pr ready` directly here.** The script first waits for the runs Step 4's
+push started to finish (seconds — a draft run skips every job). Marking ready before they
+register lets those skipped runs land on the commit *after* the real ones, and the merge
+box then reads "All checks have passed — N skipped" while the real build is still running,
+and keeps reading it if that build fails. The script's header says how the wait is bounded.
 
 - **Nothing to fix, or every fix declined** → no commit; mark ready straight away.
 - **The run stopped on a problem** (a fix agent failed, the commit or push failed, a
