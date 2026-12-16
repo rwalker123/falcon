@@ -539,7 +539,7 @@ basic.
 
   - **A pack that has set off walks to the camp at its own speed.** Its movement attractor is the
     target camp's tile (the same `relocate_toward_resource` step that `pursue` uses, attractor = the camp),
-    at the pack's ordinary map pace (1 hex a turn today). **It ignores the scouts' watched ring** (`fauna.md` → "A band's watched ring
+    at the pack's ordinary map pace: one step per move turn, the species' `dwell_turns` cadence included, the same as roaming and pursuit (a wolf has one speed). **It ignores the scouts' watched ring** (`fauna.md` → "A band's watched ring
     pushes a wild carnivore off"); a pack that has not set off is still pushed out of the ring and kept
     from stepping into it.
     - **The pack attacks by moving onto the camp's hex.** `battle::resolve_battles` opens a battle at a
@@ -579,7 +579,7 @@ basic.
   - Overhunt the band's game until the pack starves: it steers toward the camp, comes into sight
     (`predator_sighted`), sets off (`predator_closing`), walks in through the watched ring, and the battle
     opens the turn it moves onto the camp's tile, never before.
-  - A pack 2 hexes out that has set off is adjacent after one turn and fights on the next.
+  - A pack 2 hexes out that has set off is adjacent after its first step, waits out its dwell, and fights the turn it next moves onto the camp.
   - A pack that has not set off stands on or beside the camp and no battle opens.
   - After a battle the pack stands one move from the camp with no target.
   - The roll's rate matches `P` over many seeds at fixed proximity and hunger.

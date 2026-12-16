@@ -4668,8 +4668,7 @@ fn advance_herd_roam(
     // cadence still applies: taming an animal — and pursuing prey — makes it *near*, not *faster* (a
     // wolf is not quicker than a deer).
     if let Some(targets) = attractor.filter(|targets| !targets.is_empty()) {
-        if herd.dwell_remaining > 0 {
-            herd.dwell_remaining -= 1;
+        if wait_out_dwell(herd) {
             return None;
         }
         if relocate_toward_resource(
@@ -4685,7 +4684,7 @@ fn advance_herd_roam(
                 .as_mut()
                 .map(|(ground, changed_by)| (*ground, &mut **changed_by)),
         ) {
-            herd.dwell_remaining = dwell_turns;
+            restart_dwell(herd, def);
             return None;
         }
         // Already at the target (or no acceptable step gets nearer) → fall through to the normal roam.
@@ -5068,7 +5067,8 @@ pub const NO_PACKS_KEPT_OFF: u32 = 0;
 
 /// **How many map steps a herd takes on a move turn** - the one seam for a pack's map pace. Every
 /// species takes one today; a faster species changes this body and nothing that asks. The set-off walk
-/// ([`march_on_camp`]) and the drive-off ([`drive_pack_off`]) both ask it. Not the in-battle speed
+/// ([`march_on_camp`], which keeps the species' dwell cadence like roaming and pursuit) and the
+/// drive-off ([`drive_pack_off`]) both ask it. Not the in-battle speed
 /// (`movement::hexes_this_turn`).
 pub fn map_steps_this_turn(_def: Option<&SpeciesDef>) -> u32 {
     MAP_STEPS_PER_MOVE_TURN
@@ -5077,10 +5077,28 @@ pub fn map_steps_this_turn(_def: Option<&SpeciesDef>) -> u32 {
 /// The map steps every species takes on a move turn today.
 const MAP_STEPS_PER_MOVE_TURN: u32 = 1;
 
+/// **Wait out the species' dwell** - a herd with `dwell_remaining > 0` spends the turn standing (the
+/// counter ticks down) and returns `true`; the caller then does not move it. The one pace every
+/// attractor step shares: roaming, pursuit and a set-off pack's walk.
+fn wait_out_dwell(herd: &mut Herd) -> bool {
+    if herd.dwell_remaining > 0 {
+        herd.dwell_remaining -= 1;
+        true
+    } else {
+        false
+    }
+}
+
+/// **Restart the species' dwell after a move** (`dwell_turns`, falling back to one without a def).
+fn restart_dwell(herd: &mut Herd, def: Option<&SpeciesDef>) {
+    herd.dwell_remaining = def.map_or(1, |d| d.dwell_turns);
+}
+
 /// **A set-off pack walks to its target camp**: [`map_steps_this_turn`] steps toward `camp`, stopping on
-/// its tile. It is committed, so the species' dwell cadence is skipped (a pack that has set off does not
-/// graze on the way), it is exempt from the watched ring, and the camp's own tile is always a legal step
-/// (the pack is coming to attack it, whatever the tile grazes). Standing on the camp it stays.
+/// its tile. It keeps the species' own dwell cadence - the same pace as roaming and pursuit, a wolf has
+/// one speed: a turn with dwell left is spent standing, and a move restarts the dwell. It is exempt from
+/// the watched ring, and the camp's own tile is always a legal step (the pack is coming to attack it,
+/// whatever the tile grazes). Standing on the camp it stays.
 #[allow(clippy::too_many_arguments)]
 fn march_on_camp(
     herd: &mut Herd,
@@ -5094,7 +5112,29 @@ fn march_on_camp(
     wrap: bool,
 ) {
     herd.next_pos = None;
-    herd.dwell_remaining = 0;
+    if wait_out_dwell(herd) {
+        return;
+    }
+    let before = herd.current_pos;
+    march_steps(herd, def, camp, registry, tiles, graze, width, height, wrap);
+    if herd.current_pos != before {
+        restart_dwell(herd, def);
+    }
+}
+
+/// The steps of one march turn, with no dwell bookkeeping.
+#[allow(clippy::too_many_arguments)]
+fn march_steps(
+    herd: &mut Herd,
+    def: Option<&SpeciesDef>,
+    camp: UVec2,
+    registry: &TileRegistry,
+    tiles: &Query<&Tile>,
+    graze: &GrazeRegistry,
+    width: u32,
+    height: u32,
+    wrap: bool,
+) {
     for _ in 0..map_steps_this_turn(def) {
         let current = hex_distance_wrapped(herd.current_pos, camp, width, wrap);
         if current == 0 {
@@ -5130,8 +5170,9 @@ fn march_on_camp(
 /// **A pack that ended a battle goes away**: it takes its ordinary map move
 /// ([`map_steps_this_turn`] steps) away from `camp`, each [`step_out_of_watch`]'s step (the one the
 /// watched ring pushes a wild carnivore by), stopping early when no step increases the distance. The
-/// species' dwell cadence is skipped - a pack leaving a camp does not wait out its dwell - and restarted
-/// after the last step, as a roam step restarts it.
+/// battle itself is the pack's pause, so this one move away is taken at once (any dwell left is cleared)
+/// and the species' dwell is restarted after it, as a roam step restarts it; from then on the pack keeps
+/// its ordinary dwell cadence like every other step.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn drive_pack_off(
     herd: &mut Herd,

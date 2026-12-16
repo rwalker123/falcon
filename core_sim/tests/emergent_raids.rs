@@ -267,11 +267,16 @@ fn a_set_off_pack_walks_to_its_camp() {
 
 /// A set-off wolf (with a deer beside it so it is not dispersed) `hops` hexes from the camp.
 fn set_off_wolf(hops: u32, set_off: bool) -> (App, BandId, UVec2) {
+    set_off_wolf_nth(hops, set_off, 0)
+}
+
+/// [`set_off_wolf`] on the `nth` land tile `hops` out.
+fn set_off_wolf_nth(hops: u32, set_off: bool, nth: usize) -> (App, BandId, UVec2) {
     let (mut app, _, band, camp) = arena();
     let spot = if hops == 0 {
         camp
     } else {
-        land_at(&mut app, camp, hops)[0]
+        land_at(&mut app, camp, hops)[nth]
     };
     seat(&mut app, "wolf", WOLF, spot, 120.0);
     seat(&mut app, "deer", DEER, spot, 1200.0);
@@ -297,20 +302,153 @@ fn battles(app: &App) -> usize {
         .len()
 }
 
-/// **A set-off pack 2 hexes out is adjacent after one turn and fights on the next, not before**: its
-/// reach is its movement, one hex a turn.
+/// The first land tile `hops` out from which a set-off wolf with no dwell left takes a step: a pack on
+/// ground with no way closer (barren all round) cannot walk, and these tests are about the pace.
+fn walkable_nth(hops: u32) -> usize {
+    let candidates = {
+        let (mut app, _, _, camp) = arena();
+        land_at(&mut app, camp, hops).len()
+    };
+    (0..candidates)
+        .find(|&nth| {
+            let (mut app, _, _) = set_off_wolf_nth(hops, true, nth);
+            set_dwell(&mut app, "wolf", 0);
+            let start = herd(&app, "wolf").current_pos;
+            app.world.run_system_once(advance_herds);
+            herd(&app, "wolf").current_pos != start
+        })
+        .expect("a walkable tile")
+}
+
+/// The wolf's own `dwell_turns` - the number of turns it stands between two steps.
+fn wolf_dwell() -> u32 {
+    FaunaConfigHandle::default()
+        .get()
+        .species_by_display(WOLF)
+        .expect("the wolf is on the roster")
+        .dwell_turns
+}
+
+fn set_dwell(app: &mut App, id: &str, dwell: u32) {
+    app.world
+        .resource_mut::<HerdRegistry>()
+        .herds
+        .iter_mut()
+        .find(|herd| herd.id == id)
+        .unwrap()
+        .dwell_remaining = dwell;
+}
+
+/// **A set-off pack 2 hexes out is beside the camp after its first step, waits out its dwell, then
+/// moves onto the camp and fights the turn it arrives**: its reach is its ordinary pace.
 #[test]
-fn a_set_off_pack_two_hexes_out_is_beside_the_camp_then_fights_next_turn() {
+fn a_set_off_pack_two_hexes_out_is_beside_the_camp_then_fights_when_it_next_moves() {
     let (mut app, _, camp) = set_off_wolf(2, true);
+    set_dwell(&mut app, "wolf", 0);
     raid_turn(&mut app);
     assert_eq!(distance(&app, herd(&app, "wolf").current_pos, camp), 1);
     assert_eq!(battles(&app), 0, "beside the camp is not at the camp");
+    for _ in 0..wolf_dwell() {
+        raid_turn(&mut app);
+        assert_eq!(
+            distance(&app, herd(&app, "wolf").current_pos, camp),
+            1,
+            "it waits out its dwell"
+        );
+        assert_eq!(battles(&app), 0, "a pack that waits does not fight");
+    }
     raid_turn(&mut app);
     assert_eq!(
         battles(&app),
         1,
         "it moved onto the camp and fought the turn it arrived"
     );
+}
+
+/// **A set-off pack walks at the species' own pace**: a pack with dwell left stands, and the move
+/// restarts the dwell.
+#[test]
+fn a_set_off_pack_with_dwell_left_stands_and_a_move_restarts_it() {
+    let (mut app, _, _) = set_off_wolf_nth(4, true, walkable_nth(4));
+    set_dwell(&mut app, "wolf", 1);
+    let start = herd(&app, "wolf").current_pos;
+    app.world.run_system_once(advance_herds);
+    assert_eq!(herd(&app, "wolf").current_pos, start, "it stood");
+    assert_eq!(herd(&app, "wolf").dwell_remaining, 0);
+    app.world.run_system_once(advance_herds);
+    assert_ne!(herd(&app, "wolf").current_pos, start, "it stepped");
+    assert_eq!(herd(&app, "wolf").dwell_remaining, wolf_dwell());
+}
+
+/// Steps a set-off wolf and a wolf pursuing prey, side by side from `start`, take over `turns` turns.
+fn paced_steps(nth: usize, turns: u32) -> (u32, u32) {
+    let (mut app, _, band, camp) = arena();
+    let start = land_at(&mut app, camp, PACE_HOPS)[nth];
+    // The pursuer's prey stands a few hexes off, a herd the roll never touches.
+    let prey_spot = land_at(&mut app, start, PREY_HOPS)[0];
+    seat(&mut app, "wolf_off", WOLF, start, 120.0);
+    seat(&mut app, "wolf_hunt", WOLF, start, 120.0);
+    seat(&mut app, "deer", DEER, prey_spot, 1200.0);
+    app.world
+        .resource_mut::<HerdRegistry>()
+        .herds
+        .iter_mut()
+        .filter(|herd| herd.id == "wolf_off")
+        .for_each(|herd| herd.raid_target = Some(band));
+    set_dwell(&mut app, "wolf_off", 0);
+    set_dwell(&mut app, "wolf_hunt", 0);
+    let (mut off_steps, mut hunt_steps) = (0, 0);
+    let (mut off_at, mut hunt_at) = (start, start);
+    for _ in 0..turns {
+        app.world.run_system_once(advance_herds);
+        // A pack dispersed for want of prey is no pacing fixture.
+        let find = |id: &str| {
+            app.world
+                .resource::<HerdRegistry>()
+                .herds
+                .iter()
+                .find(|herd| herd.id == id)
+                .map(|herd| herd.current_pos)
+        };
+        let (Some(off), Some(hunt)) = (find("wolf_off"), find("wolf_hunt")) else {
+            return (0, 0);
+        };
+        off_steps += u32::from(off != off_at);
+        hunt_steps += u32::from(hunt != hunt_at);
+        (off_at, hunt_at) = (off, hunt);
+    }
+    (off_steps, hunt_steps)
+}
+
+/// How far from the camp the pace fixtures start, and how far their prey stands from the start.
+const PACE_HOPS: u32 = 6;
+const PREY_HOPS: u32 = 3;
+
+/// **One speed**: a set-off pack and a pack pursuing prey, of the same species, take the same number
+/// of steps over the same turns (fixtures where neither is walled in by barren ground).
+#[test]
+fn a_set_off_pack_and_a_pursuing_pack_advance_at_the_same_cadence() {
+    const TURNS: u32 = 8;
+    // Fewer steps than this means the pack was boxed in by terrain, not paced.
+    const WALKING: u32 = 2;
+    let candidates = {
+        let (mut app, _, _, camp) = arena();
+        land_at(&mut app, camp, PACE_HOPS).len()
+    };
+    let mut compared = 0;
+    for nth in 0..candidates {
+        let (off, hunt) = paced_steps(nth, TURNS);
+        if off <= WALKING || hunt <= WALKING {
+            continue;
+        }
+        assert_eq!(off, hunt, "one speed for both (start {nth})");
+        assert!(
+            off <= TURNS.div_ceil(wolf_dwell() + 1),
+            "both keep the dwell cadence (start {nth})"
+        );
+        compared += 1;
+    }
+    assert!(compared > 0, "fixture: some start lets both walk");
 }
 
 /// **A pack that has not set off opens no battle even standing on the camp.**

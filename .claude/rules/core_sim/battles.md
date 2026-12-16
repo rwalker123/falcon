@@ -146,7 +146,7 @@ per-group losses, hidden losses, strikes by weapon (the wear seam) and the outco
   every weapon's `wield` block.
 - **A pack that ends a battle leaves.** After `end_battle`, `fauna::drive_pack_off` walks the herd away from the camp
   with the watched ring's own step (`step_out_of_watch`, `fauna.md` -> "A band's watched ring pushes a wild carnivore
-  off"), clearing its dwell, for `fauna::map_steps_this_turn` steps (its ordinary map move, one today) the same turn.
+  off"), clearing its dwell, for `fauna::map_steps_this_turn` steps (its ordinary map move, one today) the same turn, then restarting the dwell: the fight was the pause, and from there the pack keeps its ordinary cadence.
   This covers a won battle (`SniffAndLeave`), a routed pack and a spared camp; the pack is off the camp's tile and
   has no target, so no fresh battle opens until it wins a new roll and walks in again. A pack
   with no step that increases its distance (cornered) stays where it is. **The pack's `raid_target` is cleared
