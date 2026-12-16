@@ -78,7 +78,7 @@ app_icon: A prehistoric cave-wall hand stencil, one human hand with fingers spre
 #   flat vector, neon, oversaturated
 
 # ============================================================================
-# splash_background  ->  assets/branding/splash_background.png  (3840x2160)
+# splash_background  ->  assets/branding/splash_background.jpg  (3840x2160)
 # ============================================================================
 #
 # THE SUBJECT: night falling over a ridge at the edge of the known world. A band's small
@@ -103,7 +103,9 @@ app_icon: A prehistoric cave-wall hand stencil, one human hand with fingers spre
 #   1. Generate at 16:9 at the largest size the tool offers: Nano Banana gives 5440x3060
 #      natively. (gpt-image-2 tops out at 1536x1024, 3:2, which needs a crop and an upscale; an
 #      upscale smears the painterly detail at full screen, so prefer a native 16:9 model.)
-#   2. DOWNSCALE to 3840x2160 (4K UHD) and save as assets/branding/splash_background.png.
+#   2. DOWNSCALE to 3840x2160 (4K UHD) and save as assets/branding/splash_background.jpg at JPEG
+#      quality 90. The painting is 8.8MB as a PNG at this size and 0.76MB as a JPEG with no
+#      visible difference; Godot imports either.
 #      Why that size: the image is stretched to the window, and Godot only ever shrinks it on
 #      common screens (1920x1080, 2560x1440, 3840x2160, a 2880x1800 Retina laptop), and
 #      shrinking stays sharp. Larger than 4K only costs download size.
@@ -111,6 +113,13 @@ app_icon: A prehistoric cave-wall hand stencil, one human hand with fingers spre
 #      an edge (the composition rules above already keep the fire and star inside).
 #   3. Wiring is separate work: the landing screen paints this behind the menu, and the menu
 #      text may need a darker left-edge veil if the image is brighter than planned.
+#
+# THE SHIPPED SPLASH was generated with Nano Banana (gemini-nano-banana-3) at 5440x3060, the
+# better of two candidates. Its spark trail curves from the fire to the star, which is the whole
+# concept; the other let the sparks dissolve into the Milky Way, leaving the star unconnected.
+# Its left side is quiet enough that the menu reads over it with the mockup's left-edge veil
+# (#05070F at 88% fading to clear by 60% of the width). The bottom-right corner is lit rock rather
+# than the dark ground the prompt asked for, so the quote there wants a soft text shadow.
 
 splash_background: A wide cinematic painterly landscape at nightfall seen from a low ridge in a wild prehistoric world. The sky shades from deep night indigo (#080B17) at the top through dusky violet to a warm amber dawn glow (#E7A35A) along a distant horizon of layered blue mountain silhouettes. A faint soft band of the Milky Way crosses the upper right sky, with scattered small stars. In the right half of the image, on the dark near ground, a small campfire burns with a warm ochre glow (#F4A64A) that lights the ground around it, and three or four people sit and stand around the fire as simple dark silhouettes wrapped in hide cloaks, small in the frame. Glowing sparks rise from the fire, and above them a faint dotted trail of light curves gracefully up and to the right across the sky, ending at one single bright four-pointed star (#FFF3DC) high in the upper right corner with a soft glow, brighter than every other star. The left 40 percent of the image is calm and dark with very little detail: open night sky above and deep shadowed ground below, leaving clear quiet space for text to be placed over it later. The bottom right corner is dark foreground ground. Muted earthy palette of indigo, ochre, umber and bone white, painterly brushwork, atmospheric, hopeful and quiet, not horror, not ominous, not photorealistic, not a 3D render. No text, no letters, no title, no logo, no watermark, no frame, no border. Wide 16:9 landscape composition.
 
